@@ -9,6 +9,7 @@
 //      brighter colors or both"): every color the key names is INK's and every INK color that reaches the screen is in the
 //      key; drawNogo, drawLawBands and the page's drawSpeedZones draw with INK alone - no color literal in any of them - and
 //      the keep-outs and the speed rules are HATCHED, at two orientations a right angle apart (1b: the hatch's geometry);
+//      1c: a charted speed zone that does not bind this hull is not drawn at all (Andy, 2026-11-28: "don't display these");
 //   2. the page builds one row per entry, each swatch in its entry's own colors, each label with the depth floor in force;
 //   3. the key shows exactly while the overlay does, and its fold is kept;
 //   4. it is the chart's: hidden in the controls window, imported from the module that draws, refreshed with the NOGO row.
@@ -76,15 +77,15 @@ const widthsKeyed = NOGO_KEY.filter(k => k.width != null).map(k => k.width);
 const hatched = NOGO_KEY.filter(k => k.kind === "hatch");
 check("1. ONE PALETTE, NAMED WHOLE: every color the key names is chartlayers.js INK's and every INK color that reaches the "
       + "screen is in the key; drawNogo, drawLawBands and the page's drawSpeedZones hold no color literal - each draws by INK's "
-      + "names (the keep-outs' ten, the speed rules' three and the mask, the zones' five) and the hatch helper; the dashes the "
+      + "names (the keep-outs' ten, the speed rules' three and the mask, the zones' three) and the hatch helper; the dashes the "
       + "two overlays set are the key's and the key's are set; every width the key gives is one they stroke with; the two "
       + "hatched rows are the keep-outs at HATCH.keep and the speed rules at HATCH.speed, a right angle apart",
       () => !literals(DN).length && !literals(DL).length && !literals(DS).length
-            && [...keyed].every(c => inkVals.has(c)) && [...inkVals].every(c => keyed.has(c)) && inkVals.size >= 14
+            && [...keyed].every(c => inkVals.has(c)) && [...inkVals].every(c => keyed.has(c)) && inkVals.size >= 13
             && !uses(DN, ["keepFill", "keepHatch", "keepEdge", "surveyFill", "unreadFill", "failedFill", "failedEdge", "gapEdge", "inkFill", "inkEdge"]).length
             && /hatch\(ctx, INK\.keepHatch, HATCH\.keep\)/.test(DN)
             && !uses(DL, ["speedFill", "speedHatch", "speedEdge", "mask"]).length && /hatch\(sx, INK\.speedHatch, HATCH\.speed\)/.test(DL)
-            && !uses(DS, ["speedFill", "speedHatch", "speedEdge", "zoneOffFill", "zoneOffEdge"]).length && /hatch\(ctx, INK\.speedHatch, HATCH\.speed\)/.test(DS)
+            && !uses(DS, ["speedFill", "speedHatch", "speedEdge"]).length && /hatch\(ctx, INK\.speedHatch, HATCH\.speed\)/.test(DS)
             && dashesDrawn.size === 3 && [...dashesDrawn].every(d => dashesKeyed.has(d)) && [...dashesKeyed].every(d => dashesDrawn.has(d))
             && widthsKeyed.every(w => widthsDrawn.has(w))
             && hatched.length === 2 && hatched[0].hatch === INK.keepHatch && hatched[0].deg === HATCH.keep
@@ -92,9 +93,40 @@ check("1. ONE PALETTE, NAMED WHOLE: every color the key names is chartlayers.js 
       () => JSON.stringify({ literals: { nogo: literals(DN), law: literals(DL), zones: literals(DS) },
                              keyedNotInk: [...keyed].filter(c => !inkVals.has(c)), inkNotKeyed: [...inkVals].filter(c => !keyed.has(c)),
                              missing: { nogo: uses(DN, ["keepFill", "keepHatch", "keepEdge", "surveyFill", "unreadFill", "failedFill", "failedEdge", "gapEdge", "inkFill", "inkEdge"]),
-                                        law: uses(DL, ["speedFill", "speedHatch", "speedEdge", "mask"]), zones: uses(DS, ["speedFill", "speedHatch", "speedEdge", "zoneOffFill", "zoneOffEdge"]) },
+                                        law: uses(DL, ["speedFill", "speedHatch", "speedEdge", "mask"]), zones: uses(DS, ["speedFill", "speedHatch", "speedEdge"]) },
                              dashesDrawn: [...dashesDrawn], dashesKeyed: [...dashesKeyed], widthsKeyed, widthsDrawn: [...widthsDrawn],
                              hatched: hatched.map(h => h.deg) }));
+
+// ---- 1c. A ZONE THAT DOES NOT BIND THIS HULL IS NOT DRAWN (Andy, 2026-11-28: "don't display these" - NOAA's right whale
+//          areas, gray and labeled "10 kn (65 ft+)"): the page's own drawSpeedZones on a recording canvas, the real
+//          zoneApplies / zoneRuleTxt / eachRing; a hull they bind, and one whose length is not known, draws them ------- //
+const SZ = require(path.join(__dirname, "..", "static", "js", "speedzones.js"));
+const CG = require(path.join(__dirname, "..", "static", "js", "core_geometry.js"));
+const sqZone = (lon0, props) => ({ role: "speed_zone", props,
+  geometry: { type: "Polygon", coordinates: [[[lon0, 43], [lon0 + 0.01, 43], [lon0 + 0.01, 43.01], [lon0, 43.01], [lon0, 43]]] } });
+const WHALE = sqZone(-70.9, { rule: "limit", limit_kn: 10, min_length_m: 19.8, name: "a right whale area", source: "NOAA ENC", zone_id: "w" });
+const HARBOR = sqZone(-70.8, { rule: "limit", limit_kn: 5, name: "a harbor", source: "NOAA ENC", zone_id: "h" });
+function zonesDrawn(loa){
+  const rec = { fills: [], strokes: [], texts: [] };
+  const ctx = { font: "", fillStyle: "", strokeStyle: "", lineWidth: 1, save(){}, restore(){}, beginPath(){}, moveTo(){},
+    lineTo(){}, closePath(){}, setLineDash(){}, fill(){ rec.fills.push(this.fillStyle); }, stroke(){ rec.strokes.push(this.strokeStyle); },
+    measureText: (t) => ({ width: t.length * 6 }) };
+  const draw = new Function("ctx", "V", "speedZonesNow", "zoneApplies", "zoneId", "zoneHeld", "eachRing", "INK", "HATCH",
+    "hatch", "zoneRuleTxt", "fillHaloed", grab("drawSpeedZones") + "\nreturn drawSpeedZones;")(
+    ctx, { VESSEL: { hull: { loa_m: loa } } }, () => [WHALE, HARBOR], SZ.zoneApplies, SZ.zoneId, null, CG.eachRing, INK, HATCH,
+    hatch, SZ.zoneRuleTxt, (t) => rec.texts.push(t));
+  draw((lat, lon) => ({ x: (lon + 71) * 10000, y: (43.1 - lat) * 10000 }));
+  return rec;
+}
+const small = zonesDrawn(7.7), big = zonesDrawn(25), unknown = zonesDrawn(0);
+const speedInk = new Set([INK.speedFill, INK.speedHatch]);
+check("1c. A CHARTED ZONE THAT DOES NOT BIND THIS HULL IS NOT DRAWN (Andy, 2026-11-28: \"don't display these\"): a 7.7 m hull "
+      + "draws the harbor's 5 kn zone and not the right whale area (10 kn, 65 ft and over) - no wash, no edge, no label; a 25 m "
+      + "hull draws both, and a hull of unknown length both; every zone drawn in the speed rules' inks",
+      () => small.texts.join() === "5 kn" && small.strokes.length === 1 && small.fills.length === 2
+            && big.texts.join() === "10 kn,5 kn" && big.strokes.length === 2 && unknown.texts.join() === "10 kn,5 kn"
+            && [small, big, unknown].every(r => r.fills.every(f => speedInk.has(f)) && r.strokes.every(s => s === INK.speedEdge)),
+      () => JSON.stringify({ small, big: big.texts, unknown: unknown.texts }));
 
 // ---- 1b. the hatch itself, on a recording tile: the angle, the spacing, seamless across the tile, cached, and a plain
 //          color where no pattern can be made (the suites' recording contexts) -------------------------------------- //

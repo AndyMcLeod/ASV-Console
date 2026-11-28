@@ -146,7 +146,6 @@ export const INK = {
   keepFill: "rgba(217,83,79,0.10)", keepHatch: "rgba(217,83,79,0.95)", keepEdge: "rgba(217,83,79,0.85)",
   speedFill: "rgba(232,180,106,0.10)", speedHatch: "rgba(232,180,106,0.95)",
   speedEdge: "#e8b46a",                              // a zone's dashed outline; the solid line AT a shore rule's distance
-  zoneOffFill: "rgba(160,170,180,0.05)", zoneOffEdge: "rgba(160,170,180,0.6)",   // a charted zone this hull is not bound by
   surveyFill: "rgba(70,150,170,0.22)",
   unreadFill: "rgba(128,128,128,0.22)", failedFill: "rgba(150,150,150,0.30)", failedEdge: "rgba(200,200,200,0.8)",
   gapEdge: "rgba(255,150,30,0.95)",
@@ -199,8 +198,10 @@ export const NOGO_KEY = [
   {kind: "line", stroke: INK.keepEdge, width: 1.4, label: "Keep-out edge: shoreline, piers, hazard lines, cables too low"},
   {kind: "hatch", fill: INK.speedFill, hatch: INK.speedHatch, deg: HATCH.speed, edge: INK.speedEdge,
    label: "Speed-limited water: a state's shore rule (its line at the rule's distance) or a charted zone - she is held to the law's limit in it"},
-  {kind: "dash", fill: INK.zoneOffFill, stroke: INK.zoneOffEdge, width: 1.3, dash: "6 4",
-   label: "A charted speed zone that does not bind this hull"},
+  // the charted zone's own dashed edge (the page's drawSpeedZones); a zone that does not bind this hull is not drawn
+  // (Andy, 2026-11-28: "don't display these")
+  {kind: "dash", stroke: INK.speedEdge, width: 1.3, dash: "6 4",
+   label: "A charted speed zone's edge: she is held to its limit inside"},
   {kind: "area", fill: INK.surveyFill, label: "Outside the survey's depth window (while a survey is drawn)"},
   {kind: "area", fill: INK.unreadFill, label: "No chart here: a route through it is refused"},
   {kind: "dash", fill: INK.failedFill, stroke: INK.failedEdge, width: 1, dash: "4 3",

@@ -3208,7 +3208,7 @@ plain. `tests/path_card.js` 15.
    water shallower than **1 m corrected** (charted depth + live water level). `NOGO`
    toggles the red overlay, and while it shows, a **NOGO KEY** at the bottom left of the
    chart names each of its symbols (2026-10-18): the keep-out and its edge, speed-limited water
-   and a charted zone that does not bind this hull, the survey's depth window, water no chart
+   and a charted speed zone's dashed edge, the survey's depth window, water no chart
    covers or could not be read, the seabed's gaps, and what was read off the chart's picture -
    drawn in the overlay's own colors, the depth floor in force in its first line. **Since
    2026-10-19 the console's two rules are hatched, not washed** (Andy: the key "reveals user
@@ -3336,8 +3336,9 @@ plain. `tests/path_card.js` 15.
    speed back when she is clear. The zone taking her speed and letting it go are each said in a
    banner and logged (`speed_zone`). The Mission Status card's "for" row says which zone and until
    when. Zones are drawn in amber with their rule - hatched at 135 degrees since 2026-10-19, the
-   one texture for every water a speed rule holds her slow in, the shore bands too; one that does
-   not bind this hull is drawn gray, a wash with no hatch.
+   one texture for every water a speed rule holds her slow in, the shore bands too. One that does
+   not bind this hull is not drawn (Andy, 2026-11-28: "don't display these" - the right whale
+   areas, gray and labeled "10 kn (65 ft+)"); in one, a note says once that it does not bind her.
 
    **Entering a new area downloads *every* published layer.** The extract used to fetch
    only the ~45 classes the keep-out roles named, and that was the wrong trade: a cache

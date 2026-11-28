@@ -13676,30 +13676,33 @@ function clipToPoly(a,b,ring,ref,grid){
   return out;
 }
 // THE SPEED ZONES ON THE CHART (2026-10-16): each zone's edge in amber, dashed, faintly filled, and its rule at its middle
-// - "5 kn", "no wake" - so the operator sees the water that will take her speed before she gets there. One that does not
-// bind this hull (NOAA's right whale areas bind 65 ft and over) is drawn gray, its rule said with who it binds.
+// - "5 kn", "no wake" - so the operator sees the water that will take her speed before she gets there. ONE THAT DOES NOT
+// BIND THIS HULL IS NOT DRAWN (Andy, 2026-11-28: "don't display these" - NOAA's right whale areas, which bind 65 ft and
+// over: gray, labeled "10 kn (65 ft+)" - his chart off Cape Cod carried the label over and over). The governor passes them by and
+// says so once (zoneTrack); a hull they bind draws them as any other.
 function drawSpeedZones(toScreen){
   const zs = speedZonesNow(); if(!zs.length) return;
   const loa = (V.VESSEL && V.VESSEL.hull && V.VESSEL.hull.loa_m) || 0;
   ctx.save(); ctx.font = "10px Consolas,monospace";
   for(const z of zs){
-    const binds = zoneApplies(z, loa).applies, active = zoneHeld && zoneHeld.zone && zoneId(zoneHeld.zone) === zoneId(z);
+    if(!zoneApplies(z, loa).applies) continue;
+    const active = zoneHeld && zoneHeld.zone && zoneId(zoneHeld.zone) === zoneId(z);
     let sx = 0, sy = 0, n = 0, minX = 1e9, maxX = -1e9;
     eachRing(z.geometry, (rg) => {
       ctx.beginPath();
       rg.forEach((c, i) => { const s = toScreen(c[1], c[0]); i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y);
                              sx += s.x; sy += s.y; n++; minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); });
       ctx.closePath();
-      // a zone that binds her: the speed rules' wash and 135-degree hatch (chartlayers.js INK, the symbology note there),
-      // the same symbol as a state's shore band; one that does not: the gray wash alone
-      ctx.fillStyle = binds ? INK.speedFill : INK.zoneOffFill; ctx.fill();
-      if(binds){ ctx.fillStyle = hatch(ctx, INK.speedHatch, HATCH.speed); ctx.fill(); }
+      // the speed rules' wash and 135-degree hatch (chartlayers.js INK, the symbology note there), the same symbol as a
+      // state's shore band
+      ctx.fillStyle = INK.speedFill; ctx.fill();
+      ctx.fillStyle = hatch(ctx, INK.speedHatch, HATCH.speed); ctx.fill();
       ctx.setLineDash([6, 4]); ctx.lineWidth = active ? 2 : 1.3;
-      ctx.strokeStyle = binds ? INK.speedEdge : INK.zoneOffEdge; ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = INK.speedEdge; ctx.stroke(); ctx.setLineDash([]);
     });
     if(n && maxX - minX > 40){                     // a label only where the zone is big enough on screen to carry one
-      const t = zoneRuleTxt(z) + (binds ? "" : " (" + (z.props.min_length_m ? Math.round(z.props.min_length_m / 0.3048) + " ft+" : "not this hull") + ")");
-      ctx.fillStyle = binds ? INK.speedEdge : INK.zoneOffEdge;
+      const t = zoneRuleTxt(z);
+      ctx.fillStyle = INK.speedEdge;
       fillHaloed(t, sx / n - ctx.measureText(t).width / 2, sy / n);
     }
   }
