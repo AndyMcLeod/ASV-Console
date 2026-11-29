@@ -1838,9 +1838,10 @@ plain. `tests/path_card.js` 15.
    the date where it is a record ("2026-11-29 14:05:09": a history row's tooltip, the
    Survey window's folded line). A UTC time says so with **Z** (the TIME pill's second
    clock, and an AIS ETA, broadcast in UTC: "05-15 14:00:00Z"). The Survey window's
-   **Start** field steps by the second, but the browser draws that field in its own
-   language's form, so on an English (US) browser it reads 12-hour with AM/PM.
-   Durations keep their own forms ("1 h 09 min", "3m 05s"). One formatter
+   **Start** is typed the same way, 24-hour, `YYYY-MM-DD HH:mm:ss` (2026-11-29: the
+   browser's own date-time field drew 12-hour with AM/PM on an English (US) browser).
+   The seconds may be left off; a time that does not read changes nothing - the field
+   goes back to the start that stands and a note says what was not read. Durations keep their own forms ("1 h 09 min", "3m 05s"). One formatter
    (`clockHMS`, with `surgeWhen` and `dateHMS`), `tests/clock_hms.js`.
 
    **The Lines card (`LINES`).** A per-survey-line table: each line's length, its
@@ -2105,8 +2106,8 @@ plain. `tests/path_card.js` 15.
      (Also fixed: with the chart model not loaded, Upload from a survey - or a split - used to
      send no route at all, and the console then flew the WHOLE saved plan.)
    - *A survey's start time and duration* (2026-11-19, the survey window, phase 1). The Survey
-     tab has a **Start** (date and time, in this computer's time; blank = as soon as she gets
-     there) and a **Duration h** (the survey time only, not the transit to it; blank = its own
+     tab has a **Start** (date and time, in this computer's time, typed `YYYY-MM-DD HH:mm:ss`,
+     24-hour; blank = as soon as she gets there) and a **Duration h** (the survey time only, not the transit to it; blank = its own
      flight at the survey speed; 24 h at most). Under them a **tide strip** draws the water over
      the survey's window: the level at its start and its end, the change between, the low
      (marked) and the high, and, once punched, the level it is cut at (dashed). It is read when

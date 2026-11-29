@@ -717,7 +717,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   w.D["#sp_count"].textContent = "6"; w.D["#sp_len"].textContent = "314 m"; w.D["#sp_width"].textContent = "181 m";
   a.pathReadings(); const s0 = sum();
   w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased" }); w.D["#sp_maxdepth"].value = "40";
-  w.D["#sp_start"].value = "2026-11-22T06:30"; w.D["#sp_dur"].value = "3"; a.pathReadings(); const s1 = sum();
+  w.D["#sp_start"].value = "2026-11-22 06:30"; w.D["#sp_dur"].value = "3"; a.pathReadings(); const s1 = sum();
   w.env.V.STEERING_SETTLE_S = 4; a.pathReadings(); const s2 = sum()[1];
   const w2 = world({ asv_path_sv_run_fold_v1: false, asv_path_sv_window_fold_v1: true }); w2.api.pathRender();
   const kept = ["pattern", "run", "window"].map((k) => w2.D["#sv_sec_" + k].classList.contains("fold")).join(",");

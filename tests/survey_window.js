@@ -21,7 +21,8 @@
 //   5   cardRouteLevel / surveyLegKos: the card's legs at its cut while it waits; Upload's (no card) at the lower
 //   6   commitWaitsForStart: the hold goes on only for a start she will wait for
 //   7   surveyTideMoved: no flag before its start; after it, as before
-//   8   the start and duration fields: datetime-local <-> epoch, a half-typed time is no start; settings round trip
+//   8   the start and duration fields: the Start typed 24-hour <-> epoch, a half-typed time is no start; settings round
+//       trip; 8c the page's own surveyWindowChanged - a Start that does not read changes nothing, the field put back
 //   9   waitPlan (phase 4, in place of holdWaitRisk's refusal): the wait point searched at the lower of the water
 //       now and the lowest predicted at the start from her arrival to one tide past it, the chart read over the
 //       reach first; no point a refusal; an unread level the deep tier only; none without a start, a wait or a
@@ -258,11 +259,12 @@ console.log("A survey's start time and duration:");
     + "  get pb(){ return {only: patOnly, outline: patOutlineM, low: patOutlineLowM, sig: patOnlySig, say: patPlanBSay}; },"
     + "  setPb: (o) => { patOnly = o.only; patOutlineM = o.outline; patOutlineLowM = o.low; patOnlySig = o.sig ?? null; patPlanBSay = o.say || ''; },"
     + "  localInputOf, epochOfLocalInput, surveySettingsNow, applySurveySettings };")($);
-  // (2026-11-29, HH:mm:ss in every card: the field steps by the second, so a start keeps its seconds; a value with none -
-  // the browser drops ":00" - still reads)
+  // (2026-11-29, HH:mm:ss in every card, and the Start a 24-hour text field: a start keeps its seconds; one typed with
+  // none reads at :00; the forms it reads and refuses: tests/clock_hms.js 4)
   const t = Math.round(new Date(2026, 10, 20, 14, 30, 5).getTime() / 1000);
-  const shown = w.localInputOf(t), back = w.epochOfLocalInput(shown), noSec = w.epochOfLocalInput("2026-11-20T14:30");
-  const half = [w.epochOfLocalInput(""), w.epochOfLocalInput("2026-11-20T"), w.epochOfLocalInput(undefined)];
+  const shown = w.localInputOf(t), back = w.epochOfLocalInput(shown), noSec = w.epochOfLocalInput("2026-11-20 14:30");
+  const half = [w.epochOfLocalInput(""), w.epochOfLocalInput("2026-11-20 "), w.epochOfLocalInput("2026-11-20 14:"),
+                w.epochOfLocalInput(undefined)];
   w.st = t; w.dur = 2.5;
   const rec = w.surveySettingsNow();
   w.st = null; w.dur = null;
@@ -275,9 +277,9 @@ console.log("A survey's start time and duration:");
         + "reads at :00); blank or half typed is no "
         + "start; the survey's settings carry start_t and duration_h, ✎ puts both back on the card and in its fields, "
         + "a survey from before comes back with none, and a duration is at most 24 h",
-        () => shown === "2026-11-20T14:30:05" && back === t && noSec === t - 5 && half.every((v) => v === null)
+        () => shown === "2026-11-20 14:30:05" && back === t && noSec === t - 5 && half.every((v) => v === null)
               && rec.start_t === t && rec.duration_h === 2.5
-              && restored[0] === t && restored[1] === 2.5 && restored[2] === "2026-11-20T14:30:05" && restored[3] === "2.5"
+              && restored[0] === t && restored[1] === 2.5 && restored[2] === "2026-11-20 14:30:05" && restored[3] === "2.5"
               && old[0] === null && old[1] === null && old[2] === "" && old[3] === "" && w.dur === 24,
         () => JSON.stringify({ shown, back: back - t, noSec: noSec - t, rec: [rec.start_t, rec.duration_h], restored, old, cap: w.dur }));
   // 8b. A PLAN B'S SETTINGS THROUGH THE REAL PAIR (the phase 3 review, 2026-11-20: the round trip was pinned by source
@@ -302,6 +304,53 @@ console.log("A survey's start time and duration:");
               && noneB.only === null && noneB.outline === null && noneB.low === null
               && lone.only === null && lone.outline_low_m === null,
         () => JSON.stringify({ recB: [recB.only, recB.outline_m, recB.outline_low_m], backB, noneB, lone: [lone.only, lone.outline_low_m] }));
+}
+// 8c. THE START FIELD TYPED (2026-11-29, Andy: "Make the Start field a 24h text field"), through the page's own handler. A
+// typed field can hold a typo a date-time field never could: one that does not read must not silently become "on arrival"
+// (a start EARLIER than meant, the punch cut for the water from now) - it changes nothing, the field goes back to the
+// window's start, and the note says what was not read and what stands. A start that reads is written as the card writes it.
+// TEETH (sidecar mutants, 2026-11-29, 7 of 7 killed here): an unread start made no start; the field not put back; the
+// folded line not read again; a start that reads not written back; no note; a note without the start that stands; an
+// unread start swallowing the duration typed beside it.
+{
+  const els = {}, notes = [], calls = { read: 0, strip: 0 };
+  const $ = (q) => els[q] || (els[q] = { value: "" });
+  const w = new Function("$", "flashNote", "calls", "\"use strict\";\n"
+    + "let patStartT = null, patDurH = null, patClip = 'cut';\n" + decls("WATER_WINDOW_MAX_H")
+    + "const updatePatReadout = () => {}, render = () => {}, tideStripRefresh = () => { calls.strip++; },"
+    + " pathReadings = () => { calls.read++; };\n"
+    + fns("localInputOf", "epochOfLocalInput", "clockHMS", "dateHMS", "surveyWindowChanged")
+    + "return { get st(){ return patStartT; }, get dur(){ return patDurH; }, get clip(){ return patClip; },"
+    + "  set clip(v){ patClip = v; }, surveyWindowChanged };")($, (m) => notes.push(m), calls);
+  const S = $("#sp_start"), D = $("#sp_dur");
+  const t = Math.round(new Date(2026, 10, 20, 14, 30, 5).getTime() / 1000);
+  const t905 = Math.round(new Date(2026, 10, 20, 9, 5, 0).getTime() / 1000);
+  S.value = "2026-11-20 14:30:05"; w.surveyWindowChanged();
+  const a = { st: w.st === t, clip: w.clip, field: S.value, strip: calls.strip, notes: notes.length };
+  w.clip = "cut2"; const read0 = calls.read;
+  S.value = "2026-11-20 14:3O"; w.surveyWindowChanged();                 // a letter O for a zero
+  const b = { st: w.st === t, clip: w.clip, field: S.value, strip: calls.strip, note: notes[notes.length - 1] || "",
+              reread: calls.read > read0 };
+  S.value = "2026-11-20 9:05"; w.surveyWindowChanged();
+  const c = { st: w.st === t905, field: S.value, strip: calls.strip };
+  S.value = "  "; w.surveyWindowChanged();
+  const d = { st: w.st, field: S.value };
+  S.value = "tomorrow 9"; D.value = "2"; w.surveyWindowChanged();         // a duration typed beside it still counts
+  const e = { st: w.st, dur: w.dur, field: S.value, note: notes[notes.length - 1] || "", notes: notes.length };
+  check("8c. THE START, TYPED 24-HOUR, through the page's own surveyWindowChanged: a start that reads sets the window "
+        + "and drops the punch; one that does NOT read changes nothing - the start, the punch and the strip stay, the "
+        + "field goes back to it and the folded line is read again, and the note quotes it and says the start that "
+        + "stands (or on arrival); 9:05 is written back 09:05:00; blank is on arrival; a duration typed beside an "
+        + "unread start still counts",
+        () => a.st && a.clip === null && a.field === "2026-11-20 14:30:05" && a.strip === 1 && a.notes === 0
+              && b.st && b.clip === "cut2" && b.field === "2026-11-20 14:30:05" && b.strip === 1 && b.reread
+              && b.note.includes("\"2026-11-20 14:3O\"") && b.note.includes("HH:mm:ss, 24-hour")
+              && b.note.includes("The start is still 2026-11-20 14:30:05.")
+              && c.st && c.field === "2026-11-20 09:05:00" && c.strip === 2
+              && d.st === null && d.field === ""
+              && e.st === null && e.dur === 2 && e.field === "" && e.notes === 2
+              && e.note.includes("\"tomorrow 9\"") && e.note.includes("The survey still starts on arrival."),
+        () => JSON.stringify({ a, b, c, d, e }));
 }
 
 // ── 9. waitPlan (the survey window phase 4: where she waits, in place of holdWaitRisk's refusal) ────────────────

@@ -788,9 +788,12 @@
                there has Add to plan turn its HOLD on (the boat has no clock to wait on: she waits near its start - or at
                home, its row's Wait, phase 4 - until Continue). DURATION: its survey time, hours. The window its water is read over runs from the start for the
                longer of the duration and its own flight. Punch Out cuts at the lowest water predicted over that window
-               (flightWindow). The strip draws the water through it (tideStripRefresh, /api/water/series). -->
+               (flightWindow). The strip draws the water through it (tideStripRefresh, /api/water/series).
+               START IS TYPED, 24-HOUR (2026-11-29, Andy: "Make the Start field a 24h text field"): the browser's own
+               date-time field draws its language's form (12-hour on en-US), so it is a text field, YYYY-MM-DD HH:mm:ss,
+               read by epochOfLocalInput and written by localInputOf (tests/clock_hms.js). -->
           <div class="prow"><label>Start</label>
-            <input type="datetime-local" id="sp_start" step="1" style="width:188px;min-width:0" title="START TIME - when she is to begin this survey, in this computer's time. Blank = as soon as she gets there. Punch Out then cuts its lines at the lowest water predicted from this time through its duration, not from now. A start later than she can be there turns the survey's HOLD on when it is added to the plan: Upload sends her to WAIT for it - at water near its start that holds her at the lowest water of the wait, or at home (its row's Wait button) - until you press Continue on its row. Its row counts the wait down and says when it is time. Nothing releases her by itself."/></div>
+            <input type="text" id="sp_start" placeholder="YYYY-MM-DD HH:mm:ss" spellcheck="false" autocomplete="off" style="width:188px;min-width:0" title="START TIME - when she is to begin this survey, in this computer's time, typed YYYY-MM-DD HH:mm:ss, 24-hour (the seconds may be left off). A time that does not read changes nothing: the field goes back and a note says so. Blank = as soon as she gets there. Punch Out then cuts its lines at the lowest water predicted from this time through its duration, not from now. A start later than she can be there turns the survey's HOLD on when it is added to the plan: Upload sends her to WAIT for it - at water near its start that holds her at the lowest water of the wait, or at home (its row's Wait button) - until you press Continue on its row. Its row counts the wait down and says when it is time. Nothing releases her by itself."/></div>
           <div class="prow"><label>Duration h</label>
             <input type="number" id="sp_dur" value="" min="0.25" max="24" step="0.25" placeholder="flight" style="width:58px" title="DURATION - the hours this survey is to take, its survey time only (not the transit to it). Blank = its own flight, at the survey speed. The water is read over the longer of the two, so a duration shorter than the flight never shortens the window. At most 24 h: the predictions are read no further ahead."/></div>
           <div class="prow" style="gap:4px"><div id="sp_tide" style="flex:1;min-width:0;height:34px"></div>
@@ -14668,17 +14671,23 @@ function applySurveySettings(st){
   updateLeadNote(); updateEaseNote();
   return true;
 }
-/** An epoch as a datetime-local field holds it, in this computer's time ("2026-11-19T14:30:05" - the field steps by the
- *  second, so it shows them), or "" for none. */
+/** An epoch as the Start field shows it, in this computer's time, 24-hour ("2026-11-19 14:30:05"), or "" for none. */
 function localInputOf(t){
   if(!Number.isFinite(t) || t <= 0) return "";
-  return dateHMS(t * 1000).replace(" ", "T");
+  return dateHMS(t * 1000);
 }
-/** A datetime-local field's value as an epoch (it is this computer's time), or null - blank or half typed. */
+/** The Start field's text as an epoch (it is this computer's time), or null: blank, or not a date and time. Read as the
+ *  card writes it, YYYY-MM-DD HH:mm:ss, 24-hour (2026-11-29, Andy: "Make the Start field a 24h text field") - the seconds
+ *  may be left off (:00), the hour may be one digit, a T may stand for the space (a pasted ISO time) - and only a time
+ *  this computer's calendar has: the figures must come back from dateHMS as typed, so 24:00, 30 February and an hour the
+ *  clocks skip in spring are no time. */
 function epochOfLocalInput(v){
-  if(typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v)) return null;
-  const ms = new Date(v).getTime();
-  return Number.isFinite(ms) && ms > 0 ? Math.round(ms / 1000) : null;
+  const m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(typeof v === "string" ? v.trim() : "");
+  if(!m) return null;
+  const ms = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+  if(!(Number.isFinite(ms) && ms > 0)) return null;
+  const typed = m[1] + "-" + m[2] + "-" + m[3] + " " + m[4].padStart(2, "0") + ":" + m[5] + ":" + (m[6] || "00");
+  return dateHMS(ms) === typed ? Math.round(ms / 1000) : null;
 }
 /** The card's Start and Duration fields as patStartT / patDurH stand. */
 function showSurveyWindow(){
@@ -24359,9 +24368,21 @@ $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; p
 // Backwards (3a) is geometry like the alignment: a changed direction is a different plan, so the punch goes with it.
 $("#sp_reverse").onchange = ()=>{ patReverse = !!$("#sp_reverse").checked; patClip=null; updatePatReadout(); render(); };
 // THE SURVEY WINDOW (2026-11-19): a new start or duration is a new window - the punch on the card was cut for the old
-// one (patClip dropped, as Backwards drops it) and the strip reads the new one. A half-typed time is no start.
+// one (patClip dropped, as Backwards drops it) and the strip reads the new one. A blank Start is no start.
+// AN UNREAD START CHANGES NOTHING (2026-11-29, the field typed 24-hour): the field goes back to the window's own start,
+// so it never shows a start the plan does not have, and the note says what was not read and what stands. A start that
+// reads is written back as the card writes it ("9:05" reads 09:05:00), and the folded line is read again.
 function surveyWindowChanged(){
-  const t = epochOfLocalInput(($("#sp_start") || {}).value), h = parseFloat(($("#sp_dur") || {}).value);
+  const s = $("#sp_start") || {}, typed = String(s.value == null ? "" : s.value).trim();
+  let t = epochOfLocalInput(typed);
+  if(typed && t == null){
+    t = patStartT;
+    flashNote("Start not read: \"" + typed + "\" - type it as YYYY-MM-DD HH:mm:ss, 24-hour (the seconds may be left off). "
+      + (t != null ? "The start is still " + dateHMS(t * 1000) + "." : "The survey still starts on arrival."));
+  }
+  const shown = localInputOf(t);
+  if(s.value !== shown){ s.value = shown; pathReadings(); }
+  const h = parseFloat(($("#sp_dur") || {}).value);
   const durH = Number.isFinite(h) && h > 0 ? Math.min(WATER_WINDOW_MAX_H, h) : null;
   if(t === patStartT && durH === patDurH) return;
   patStartT = t; patDurH = durH;
