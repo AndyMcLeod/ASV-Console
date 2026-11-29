@@ -24,6 +24,18 @@
 //   5f-5k THE AREAS FROM A FILE: the list nearest first, Add to plan (the page's own commitPattern) naming, tagging and
 //         bringing the next area on with the spacing carried, what is in the plan read from the plan, the card's link,
 //         the rows' actions, the list read at startup.
+//   8-8c  MANY FILES AT ONCE (2026-11-29, Andy: "Is it possible to select multiple boundary files simultaneously"):
+//         mergeBoundaryFiles - one list in the order of the files' names, each area named, all or nothing on a file it
+//         cannot read, the list's budgets for the files together; 5r-5s the page's picker for several (the controls
+//         window sending their texts together) and one list of them through the page's own importAreaList, the same
+//         files again the same list.
+//
+// TEETH for 8-8c and 5r-5s (sidecar mutants, 2026-11-29, each killed): the files taken in the picker's order -> 8; a lone
+// unnamed area not named after its file, or a file of several without its name first -> 8; a bad file skipped instead
+// of refusing the pick -> 8b, 5r; the twin names left alike -> 8b; the byte total unchecked -> 8b; the budgets
+// per file only -> 8c; the controls window importing instead of sending -> 5r; a size refused only after reading ->
+// 5r; several files imported as the first alone -> 5r; the key from the picker's order -> 5s; the chart's relay of
+// several, or the input's `multiple`, gone -> 5d. 13 of 13.
 //
 //   node tests/boundary_file.js   # exit 0 = pass
 
@@ -296,6 +308,74 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
         () => (rc.areas ? rc.areas.map((a) => a.name + ":" + a.pts.length).join(" ") : rc.error) + " | " + JSON.stringify(rc.notes));
 }
 
+// ── 8. MANY FILES AT ONCE (2026-11-29, Andy: "GEOJSON file selection in survey-Boundaries allows only a single file
+// select at a time. Is it possible to select multiple boundary files simultaneously") ───────────────────────────────────
+// mergeBoundaryFiles: the files' areas made ONE list, as a file of several is - in the order of the files' NAMES (the same
+// files picked again are the same rows and key), each area named, ALL OR NOTHING on a file it cannot read, the list's
+// budgets for the files together.
+{
+  const sq = (de, dn) => [[SW[0] + de, SW[1] + dn], [SE[0] + de, SE[1] + dn], [NE[0] + de, NE[1] + dn], [NW[0] + de, NW[1] + dn], [SW[0] + de, SW[1] + dn]];
+  const F = (props, geometry) => ({ type: "Feature", properties: props, geometry });
+  const KMLS = '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Pier field</name>'
+    + "<Polygon><outerBoundaryIs><LinearRing><coordinates>" + kc(sq(0, -0.02)) + "</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>";
+  const FA = { name: "north_block.geojson", text: JSON.stringify(poly) }, FB = { name: "blocks.json", text: JSON.stringify(fc) };
+  const FK = { name: "south.kml", text: KMLS };
+  const m1 = B.mergeBoundaryFiles([FK, FA, FB]), m2 = B.mergeBoundaryFiles([FA, FB, FK]);
+  const nm = (m) => (m.areas || []).map((a) => a.name).join(" / ");
+  check("8. MANY FILES AT ONCE make ONE list, in the order of the files' NAMES whatever order they were picked in - the same "
+        + "rows, label and key either way; an area keeps its name, a file's lone unnamed area takes the file's name, a file "
+        + "of several puts its name first; the kinds joined; each file's notes said under its name",
+        () => nm(m1) === "blocks · Block A / blocks · Block B / north_block / Pier field" && nm(m2) === nm(m1)
+              && m1.label === "3 files: blocks.json, north_block.geojson, south.kml" && m2.label === m1.label
+              && m1.keyText === m2.keyText && m1.kind === "GeoJSON + KML" && m1.files === 3
+              && corners(m1.areas[2]) && m1.areas[0].holes === 1 && m1.areas[3].pts.length === 4
+              && m1.notes.length === 1 && /^blocks\.json: 1 of the areas have holes \(1 in all\), not used/.test(m1.notes[0]),
+        () => nm(m1) + " | " + m1.label + " | " + m1.kind + " | " + JSON.stringify(m1.notes));
+  const twin = (n) => ({ name: n + ".geojson", text: JSON.stringify(F({ name: "Block X" }, { type: "Polygon", coordinates: [sq(0, 0)] })) });
+  const mt = B.mergeBoundaryFiles([twin("b"), twin("a")]);
+  const changed = B.mergeBoundaryFiles([FA, FB, { name: FK.name, text: FK.text.replace("Pier field", "Pier yard") }]);
+  const TRACK = { name: "track.geojson", text: JSON.stringify({ type: "LineString", coordinates: RING.slice(0, 4) }) };
+  const bad = B.mergeBoundaryFiles([FA, TRACK, FB]), one = B.mergeBoundaryFiles([FA]), zero = B.mergeBoundaryFiles([]);
+  const half = B.BOUNDARY_FILE_MAX_BYTES / 2;
+  const huge = B.mergeBoundaryFiles([{ name: "h1.geojson", text: "x".repeat(half + 1) }, { name: "h2.geojson", text: "x".repeat(half) }]);
+  check("8b. two files' lone areas of ONE name each take their file's name first; a file changed is another list (its "
+        + "key); a file that cannot be read REFUSES THE WHOLE PICK, naming it - never a list short of an area; one file or "
+        + "none is no list; the files together past " + (B.BOUNDARY_FILE_MAX_BYTES >> 20) + " MB refused",
+        () => nm(mt) === "a · Block X / b · Block X" && changed.keyText !== m1.keyText && changed.label === m1.label
+              && /^track\.geojson: the GeoJSON holds no area - 1 line\(s\) that do not close on themselves/.test(bad.error || "")
+              && bad.file === "track.geojson" && !bad.areas
+              && /^two or more files make one list/.test(one.error || "") && /^two or more files make one list/.test(zero.error || "")
+              && huge.error === "the 2 files together are larger than " + (B.BOUNDARY_FILE_MAX_BYTES >> 20) + " MB",
+        () => nm(mt) + " | " + bad.error + " | " + one.error + " | " + huge.error);
+  // the list's budgets for the files together - areas: 150 + 60 + 1, the first 200 kept; corners: eight saw-tooth areas of
+  // 19 000 in two files, seven fit, the eighth and the small file after it not (a list never skips one area to take a
+  // smaller one after it); and a label of thirty long names cut, the rest counted
+  const lotsOf = (n, tag) => JSON.stringify({ type: "FeatureCollection", features: Array.from({ length: n }, (_, i) =>
+    F({ name: tag + (i + 1) }, { type: "Polygon", coordinates: [sq(0.02 * (i % 20), 0.02 * Math.floor(i / 20))] })) });
+  const ma = B.mergeBoundaryFiles([{ name: "a.geojson", text: lotsOf(150, "A") }, { name: "b.geojson", text: lotsOf(60, "B") },
+                                   { name: "c.geojson", text: lotsOf(1, "C") }]);
+  const sawRing = (k, n) => Array.from({ length: n + 1 }, (_, j) => { const i = j % n, a = 2 * Math.PI * i / n, r = i % 2 ? 0.9 : 1;
+    return [-70.7 + 0.07 * k + 0.0123 * r * Math.sin(a), 43.1 + 0.009 * r * Math.cos(a)]; });
+  const saws = (k0, tag) => JSON.stringify({ type: "FeatureCollection", features: Array.from({ length: 4 }, (_, k) =>
+    F({ name: tag + (k0 + k + 1) }, { type: "Polygon", coordinates: [sawRing(k0 + k, 19000)] })) });
+  const mc = B.mergeBoundaryFiles([{ name: "s1.geojson", text: saws(0, "S") }, { name: "s2.geojson", text: saws(4, "S") },
+                                   { name: "s3.geojson", text: JSON.stringify(poly) }]);
+  const many = Array.from({ length: 30 }, (_, i) => ({ name: "survey_area_boundary_file_number_" + String(i + 1).padStart(2, "0") + ".geojson",
+                                                        text: JSON.stringify(F({}, { type: "Polygon", coordinates: [sq(0.02 * (i % 20), 0.02 * Math.floor(i / 20))] })) }));
+  const ml = B.mergeBoundaryFiles(many);
+  check("8c. THE LIST'S BUDGETS HOLD FOR THE FILES TOGETHER: past " + B.AREA_LIST_MAX + " areas the rest are left out and "
+        + "SAID; past " + B.AREA_LIST_CORNERS_MAX + " corners the list STOPS at the area that would pass it, it and every "
+        + "one after left out and said; thirty files' label names what fits and counts the rest",
+        () => ma.areas && ma.areas.length === B.AREA_LIST_MAX && ma.areas[199].name === "b · B50"
+              && ma.notes.some((n) => n === "the files hold more areas than the " + B.AREA_LIST_MAX + " listed - the 11 after them were not read")
+              && mc.areas && mc.areas.length === 7 && mc.areas[6].name === "s2 · S7"
+              && mc.notes.some((n) => n === "the files hold more corners than the " + B.AREA_LIST_CORNERS_MAX + " one list keeps - their last 2 area(s) were not read")
+              && ml.areas.length === 30 && ml.areas[29].name === "survey_area_boundary_file_number_30"
+              && /^30 files: survey_area_boundary_file_number_01\.geojson, survey_area_boundary_file_number_02\.geojson and 28 more$/.test(ml.label),
+        () => (ma.areas ? ma.areas.length : ma.error) + " | " + JSON.stringify(ma.notes) + " | "
+              + (mc.areas ? mc.areas.map((a) => a.name + ":" + a.pts.length).join(" ") : mc.error) + " | " + JSON.stringify(mc.notes) + " | " + ml.label);
+}
+
 // ── 5. THE PAGE: the area read onto the card, and the controls window's way to it ──────────────────────────────────────
 // The page's own importBoundaryText / boundaryFilePicked / openBoundaryFile lifted out, over the real parser, with the
 // card's state and its effects recorded.
@@ -322,6 +402,7 @@ const pageWorld = (o) => {
     "let boundary = w.boundary, boundaryClosed = w.closed, surveyBounded = w.bounded, boundDrag = null, patClip = w.patClip, mode = w.mode;",
     "const asv = w.asv, UIROLE = w.role, uiBus = {postMessage: (m) => w.posted.push(m)};",
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, BOUNDARY_FILE_MAX_BYTES = B.BOUNDARY_FILE_MAX_BYTES;",
+    "const mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const hintEl = {textContent: ''}, fileEl = {value: 'old', click: () => { w.picks++; }};",
     "const $ = (s) => (s === '#bnd_hint' ? hintEl : s === '#bndFile' ? fileEl : null);",
     "const setMode = (m) => { mode = (mode === m) ? 'pan' : m; };",
@@ -331,9 +412,9 @@ const pageWorld = (o) => {
     "const depthSpacingAsk = (why) => { (w.depthAsks || (w.depthAsks = [])).push(why); };",
     "const showBanner = (t) => w.banners.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km';",
-    "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); return true; };",
-    grab("openBoundaryFile"), grab("boundaryFilePicked"), grab("importBoundaryText"),
-    "return {openBoundaryFile, boundaryFilePicked, importBoundaryText, st: () => ({boundary, boundaryClosed, surveyBounded, patClip, mode, hint: hintEl.textContent, file: fileEl.value})};",
+    "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); (w.listArgs || (w.listArgs = [])).push([n, t, r]); return true; };",
+    grab("openBoundaryFile"), grab("boundaryFilePicked"), grab("importBoundaryText"), grab("boundaryFilesPicked"), grab("importBoundaryFiles"),
+    "return {openBoundaryFile, boundaryFilePicked, importBoundaryText, boundaryFilesPicked, importBoundaryFiles, st:() => ({boundary, boundaryClosed, surveyBounded, patClip, mode, hint: hintEl.textContent, file: fileEl.value})};",
   ].join("\n");
   w.api = new Function("w", "B", src)(w, B);
   return w;
@@ -416,7 +497,7 @@ const pageWorld = (o) => {
 // labels; what they post to the console recorded.
 const G = require(path.join(APP, "static", "js", "geodesy.js"));
 const SVS = require(path.join(APP, "static", "js", "surveys.js"));
-const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "clearBoundary", "importBoundaryText", "importAreaList", "areaFileHash",
+const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "clearBoundary", "importBoundaryText", "importBoundaryFiles", "importAreaList", "areaFileHash",
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
   "areaLoadAsked", "areaLoad", "areaAdvance", "areaAct",
   "areaReorderShortest", "areaListClear", "loadAreaList", "areaListOk", "saveAreaList", "saveAreaState", "postAreas",
@@ -434,7 +515,7 @@ const listWorld = (o) => {
     "const areaFactsMemo = new WeakMap(); let areaPostChain = Promise.resolve(), areaListUnsaved = null;",
     "const asv = w.asv, UIROLE = w.role;",
     "const {distTo, azTo, atDA} = G, {surveyLabel} = SVS;",
-    "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle;",
+    "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const els = {'#bnd_hint': {textContent: ''}, '#bnd_list': {innerHTML: '', style: {display: 'none'}}, '#sp_align': {value: '0'}, '#sp_add': {disabled: false}};",
     "const $ = (s) => els[s] || null;",
     "const setMode = (m) => { mode = (mode === m) ? 'pan' : m; };",
@@ -786,6 +867,65 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
               && Big.api.st().boundary.length === 0,
         () => JSON.stringify({ picks: C.picks, sent: { t: sent.t, kind: sent.kind, id: sent.id, name: sent.name, len: (sent.text || "").length },
                                chart: M.api.st().boundary.length, big: Big.banners[0] }));
+  // 5r. MANY FILES PICKED (2026-11-29, Andy: "Is it possible to select multiple boundary files simultaneously"), through
+  // the page's own boundaryFilesPicked / importBoundaryFiles: in the controls window every file is read there and their
+  // texts sent at once; in the chart they are made ONE list (importAreaList, recorded here; the real one: 5s); one file
+  // goes the way it always did; a file too big - or all of them together - is refused UNREAD, and one that cannot be read
+  // or used refuses the whole pick, named, nothing imported.
+  const fA = file("north_block.geojson", JSON.stringify(poly)), fB = file("blocks.json", JSON.stringify(fc));
+  let reads = 0;
+  const counted = (name, text, size) => ({ name, size: size == null ? text.length : size, text: async () => { reads++; return text; } });
+  const MC = pageWorld({ role: "controls" }), MM = pageWorld(), M1 = pageWorld(), MB = pageWorld(), MT = pageWorld(), MR = pageWorld(), MX = pageWorld();
+  await MC.api.boundaryFilesPicked([fA, fB]);
+  await MM.api.boundaryFilesPicked([fA, fB]);
+  await M1.api.boundaryFilesPicked([file("job.kml", KML1)]);
+  await MB.api.boundaryFilesPicked([counted("a.geojson", "x"), counted("huge.kml", "x", B.BOUNDARY_FILE_MAX_BYTES + 1)]);
+  await MT.api.boundaryFilesPicked([counted("a.geojson", "x", B.BOUNDARY_FILE_MAX_BYTES / 2 + 1), counted("b.geojson", "x", B.BOUNDARY_FILE_MAX_BYTES / 2)]);
+  await MR.api.boundaryFilesPicked([fA, { name: "locked.kml", size: 10, text: async () => { throw new Error("locked"); } }]);
+  const mxOk = MX.api.importBoundaryFiles([{ name: "north_block.geojson", text: JSON.stringify(poly) },
+                                           { name: "track.geojson", text: JSON.stringify({ type: "LineString", coordinates: RING.slice(0, 4) }) }]);
+  const sentM = MC.posted[0] || {}, argM = (MM.listArgs || [])[0] || [];
+  const NOT = (n) => "^SURVEY AREAS NOT IMPORTED from " + n + " files: ";
+  const MAXMB = B.BOUNDARY_FILE_MAX_BYTES >> 20;
+  check("5r. MANY FILES PICKED AT ONCE: in the controls window all are read there and their TEXTS sent together (files) - "
+        + "nothing imported in that window; in the chart they are made ONE list, named for them; one file goes the way it "
+        + "always did; a file past " + MAXMB + " MB, or the files together, refused UNREAD; a file that cannot be read or "
+        + "used refuses the WHOLE pick, named - nothing imported, the area as it was",
+        () => sentM.t === "ev" && sentM.kind === "file" && sentM.id === "bnd_import" && Array.isArray(sentM.files) && sentM.files.length === 2
+              && sentM.files[0].name === "north_block.geojson" && sentM.files[1].text === JSON.stringify(fc)
+              && MC.lists.length === 0 && MC.api.st().boundary.length === 0
+              && MM.lists.join() === "3" && argM[0] === "2 files: blocks.json, north_block.geojson" && MM.posted.length === 0 && MM.banners.length === 0
+              && M1.api.st().boundary.length === 4 && M1.lists.length === 0
+              && reads === 0 && new RegExp(NOT(2) + "huge\\.kml is larger than " + MAXMB + " MB\\. Nothing from them was imported; the survey area is as it was\\.$").test(MB.banners[0] || "")
+              && new RegExp(NOT(2) + "together they are larger than " + MAXMB + " MB\\.").test(MT.banners[0] || "")
+              && new RegExp(NOT(2) + "locked\\.kml could not be read\\.").test(MR.banners[0] || "") && MR.lists.length === 0
+              && mxOk === false && new RegExp(NOT(2) + "track\\.geojson: the GeoJSON holds no area").test(MX.banners[0] || "")
+              && MX.lists.length === 0 && MX.api.st().boundary.length === 0
+              && MX.logs.some(([k, d]) => k === "boundary_import" && d.ok === false && d.files === 2),
+        () => JSON.stringify({ sent: { kind: sentM.kind, files: (sentM.files || []).map((f) => f.name) }, lists: MM.lists, label: argM[0], one: M1.api.st().boundary.length,
+                               reads, big: MB.banners[0], together: MT.banners[0], locked: MR.banners[0], bad: MX.banners[0] }));
+  // 5s. ... and through the page's own importAreaList: one list of both files' areas, in the shortest run from her, its key
+  // named for the files; the same files picked again in the other order are the SAME list, its order kept
+  const LM = listWorld();
+  const EAST = JSON.stringify({ type: "Polygon", coordinates: [sqR(0.10)] });
+  const okM = LM.api.importBoundaryFiles([{ name: "east.geojson", text: EAST }, { name: "blocks.geojson", text: FILE4 }]);
+  await LM.api.flush();
+  const lm1 = LM.api.st(), LL1 = lm1.areaList || {}, bm1 = LM.banners[0] || "";
+  LM.banners.length = 0;
+  LM.api.importBoundaryFiles([{ name: "blocks.geojson", text: FILE4 }, { name: "east.geojson", text: EAST }]);
+  await LM.api.flush();
+  const lm2 = LM.api.st(), bm2 = LM.banners[0] || "";
+  check("5s. MANY FILES, ONE LIST through the page's own importAreaList: both files' areas listed in the SHORTEST RUN from "
+        + "her, the first on the card, the list sent WHOLE, its key and file named for the files; the same files picked "
+        + "again, in the other order, are the SAME list - read again, its order kept",
+        () => okM === true && rowNames(lm1.html).join() === "blocks · Bravo,blocks · Charlie,blocks · Delta,blocks · Alpha,east"
+              && LL1.order.join() === "A2,A3,A4,A1,A5" && LL1.card === "A2" && LL1.file === "2 files: blocks.geojson, east.geojson"
+              && /^2 files: blocks\.geojson, east\.geojson#[0-9a-f]{8}\.\d+$/.test(LL1.key)
+              && LM.posts[0].areas && LM.posts[0].areas.rows.length === 5
+              && /^SURVEY AREAS IMPORTED from 2 files: blocks\.geojson, east\.geojson \(GeoJSON\): 5 areas, 20 corners, listed under the Area row in the SHORTEST RUN from her\. AREA 1, "blocks · Bravo"/.test(bm1)
+              && lm2.areaList.key === LL1.key && lm2.areaList.order.join() === "A2,A3,A4,A1,A5"
+              && /: the list that was here, read again - its order kept/.test(bm2),
+        () => JSON.stringify({ ok: okM, rows: rowNames(lm1.html), order: LL1.order, card: LL1.card, key: LL1.key, file: LL1.file, banner: bm1.slice(0, 220), again: bm2.slice(0, 160) }));
   // the wiring: the controls window opens the picker itself and relays nothing; the chart imports what it is sent; the
   // input lives outside every bridged card (the sync never replaces it); the buttons are bound; and the list's own
   const split = grab("setupUISplit"), commit = grab("commitPattern"), kept2 = grab("withCardKept"), applyS = grab("applySurveySettings");
@@ -793,11 +933,13 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
   const listAt = H.indexOf('<div id="bnd_list"'), bpAt = H.indexOf('id="boundPanel"'), mmAt = H.indexOf('id="sp_maxdepth"');
   const wiring = {
     controls: /if\(el\.id === "bnd_import"\)\{ openBoundaryFile\(\); e\.stopImmediatePropagation\(\); return; \}/.test(split),
-    chart: /else if\(m\.kind==="file" && m\.id==="bnd_import"\)\{ importBoundaryText\(String\(m\.name \|\| "a file"\), String\(m\.text \|\| ""\)\); \}/.test(split),
-    outside: inputAt > 0 && !(inputAt > panelAt && inputAt < panelEnd) && /<input type="file" id="bndFile" accept="\.geojson,\.json,\.kml,\.kmz,\.csv,\.txt"/.test(H),
-    bound: /\$\("#bnd_import"\)\.onclick = openBoundaryFile;/.test(H) && /\$\("#bndFile"\)\.onchange = \(e\) => boundaryFilePicked\(/.test(H)
+    chart: /else if\(m\.kind==="file" && m\.id==="bnd_import"\)\{ importBoundaryText\(String\(m\.name \|\| "a file"\), String\(m\.text \|\| ""\)\); \}/.test(split)
+           // (several files - 2026-11-29: their texts sent together, made one list)
+           && /else if\(m\.kind==="file" && m\.id==="bnd_import" && Array\.isArray\(m\.files\)\)\{\s+importBoundaryFiles\(m\.files\.map\(/.test(split),
+    outside: inputAt > 0 && !(inputAt > panelAt && inputAt < panelEnd) && /<input type="file" id="bndFile" accept="\.geojson,\.json,\.kml,\.kmz,\.csv,\.txt" multiple /.test(H),
+    bound: /\$\("#bnd_import"\)\.onclick = openBoundaryFile;/.test(H) && /\$\("#bndFile"\)\.onchange = \(e\) => boundaryFilesPicked\(e\.target\.files\);/.test(H)
            && /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveySetBounded\(false\);/.test(H) && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveySetBounded\(true\);/.test(H),
-    imported: /import \{ parseBoundaryFile, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES \} from "\/static\/js\/boundary_file\.js";/.test(H),
+    imported: /import \{ parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES \} from "\/static\/js\/boundary_file\.js";/.test(H),
     // the list: in the Area row's panel (a bridged card: mirrored, its clicks relayed by id), its clicks delegated
     listIn: listAt > bpAt && bpAt > 0 && listAt < mmAt,
     listClicks: /\$\("#bnd_list"\)\.addEventListener\("click", /.test(H) && /if\(t\.closest\("#bnd_lorder"\)\)\{ areaReorderShortest\(\); return; \}/.test(H)

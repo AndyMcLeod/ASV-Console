@@ -3235,6 +3235,16 @@ plain. `tests/path_card.js` 15.
    and the page sends no state after a list the console did not take. A list's command record in the
    session log is a summary, not its corners. **Reset** clears it with the plan.
 
+   **Several files at once** (2026-11-29; Andy: "Is it possible to select multiple boundary files
+   simultaneously"). **Import** takes several files in one pick (Ctrl- or Shift-click them), and
+   their areas make one list, as a file of several does (`mergeBoundaryFiles`). The files are taken
+   in the order of their names, so the same files picked again are the same list, its order kept.
+   An area keeps its own name; a file's lone unnamed area is named after the file, and the areas of
+   a file of several carry the file's name first ("blocks · Alpha"). The list's limits hold for the
+   files together: 200 areas, 150,000 corners and 20 MB. A file that cannot be read refuses the
+   whole pick, naming it, and nothing is imported: a list quietly short of an area would leave that
+   area unsurveyed. One file picked works as before.
+
    **Arbitrary survey-area boundary.** The Survey tab's **Area** row (Bounded) draws a **CAMP-style
    survey-area polygon** — press its **Draw**, click the chart to drop points, click the first point to close
    (vertices are draggable). The survey lines are clipped exactly to that polygon,

@@ -305,3 +305,63 @@ export function parseBoundaryFile(name, text){
   const a0 = areas[0];
   return {kind: label, areas, notes, pts: a0.pts, name: a0.name, holes: a0.holes, inFile: a0.inFile, dropped: a0.dropped};
 }
+
+/**
+ * SEVERAL FILES PICKED AT ONCE (2026-11-29, Andy: "GEOJSON file selection in survey-Boundaries allows only a single file
+ * select at a time. Is it possible to select multiple boundary files simultaneously"): their areas made ONE list, as a
+ * file of several areas is - {kind, areas, notes, label, keyText, files} for the page's importAreaList, or {error}.
+ *   - The files are taken IN THE ORDER OF THEIR NAMES, whatever order the picker gave them, so the same files picked
+ *     again give the same rows (A1..) and the same key (the page's: the label and a hash of keyText, which holds every
+ *     name and text) - the list's order, set for them, is kept, and the areas already in the plan are known.
+ *   - An area keeps its own name; one a file holds alone with none is named after its file ("north_block" from
+ *     north_block.geojson); the areas of a file of several carry its name first ("blocks · Alpha"), so two files' "Area 1"
+ *     are told apart; and one file's lone area named as another's is given its file's name first too.
+ *   - ALL OR NOTHING: a file it cannot read refuses the whole pick, named - a list quietly short of an area would leave
+ *     that area unsurveyed with nothing on the card to say so. Pick again without it, or fix it.
+ *   - The list's budgets hold for the files together, as for one file (AREA_LIST_MAX areas, AREA_LIST_CORNERS_MAX
+ *     corners): the list stops at its first area past either, said in `notes`. BOUNDARY_FILE_MAX_BYTES is what one pick
+ *     reads, its files together.
+ */
+export function mergeBoundaryFiles(files){
+  const fs = (Array.isArray(files) ? files : [])
+    .map((f) => ({name: String(f && f.name != null ? f.name : "a file"), text: f && f.text != null ? String(f.text) : ""}))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
+  if(fs.length < 2) return {error: "two or more files make one list - a single file is imported on its own"};
+  if(fs.reduce((s, f) => s + f.text.length, 0) > BOUNDARY_FILE_MAX_BYTES)
+    return {error: "the " + fs.length + " files together are larger than " + (BOUNDARY_FILE_MAX_BYTES >> 20) + " MB"};
+  const areas = [], notes = [], kinds = [];
+  let over = 0, stop = "", total = 0;
+  for(const f of fs){
+    const r = parseBoundaryFile(f.name, f.text);
+    if(r.error) return {error: f.name + ": " + r.error, file: f.name};
+    if(!kinds.includes(r.kind)) kinds.push(r.kind);
+    const stem = f.name.replace(/\.[^.]*$/, "") || f.name, alone = r.areas.length === 1;
+    for(const n of r.notes) notes.push(f.name + ": " + n);
+    for(const a of r.areas){
+      if(!stop && areas.length >= AREA_LIST_MAX) stop = "areas";
+      if(!stop && total + a.pts.length > AREA_LIST_CORNERS_MAX) stop = "corners";
+      if(stop){ over++; continue; }
+      total += a.pts.length;
+      areas.push(Object.assign({}, a, {name: alone ? (a.name || stem) : stem + " · " + a.name, stem, alone}));
+    }
+  }
+  const seen = new Map();
+  areas.forEach((a) => seen.set(a.name, (seen.get(a.name) || 0) + 1));
+  for(const a of areas){
+    if(a.alone && seen.get(a.name) > 1 && a.name !== a.stem) a.name = a.stem + " · " + a.name;
+    a.name = a.name.slice(0, AREA_NAME_MAX);
+    delete a.stem; delete a.alone;
+  }
+  if(over) notes.push(stop === "corners"
+    ? "the files hold more corners than the " + AREA_LIST_CORNERS_MAX + " one list keeps - their last " + over + " area(s) were not read"
+    : "the files hold more areas than the " + AREA_LIST_MAX + " listed - the " + over + " after them were not read");
+  let label = fs.length + " files: ", shown = 0;
+  for(const f of fs){
+    const add = (shown ? ", " : "") + f.name;
+    if(shown && label.length + add.length > 140) break;
+    label += add; shown++;
+  }
+  if(shown < fs.length) label += " and " + (fs.length - shown) + " more";
+  return {kind: kinds.join(" + "), areas, notes, label, keyText: fs.map((f) => f.name + "\u0000" + f.text).join("\u0000\u0000"),
+          files: fs.length};
+}

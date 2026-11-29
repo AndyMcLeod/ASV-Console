@@ -719,7 +719,7 @@
           <div class="pparea" id="boundPanel">
             <div class="prow"><label>Area</label><span class="ppbtns">
               <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.">Draw</button>
-              <button class="ctl small" id="bnd_import" title="IMPORT a survey area drawn elsewhere: a GeoJSON, KML or CSV file (a CSV: one corner a line, latitude then longitude, or a header naming the columns). A file of ONE area replaces the one here. A file of SEVERAL lists them all under this row, in the shortest run from her, and puts the first on the card: set it up, Punch Out, Add to plan - it is added as a survey of its own, named after the area - and the next comes onto the card, so the plan runs them in the list's order. The banner says what was read and where it is.">Import</button>
+              <button class="ctl small" id="bnd_import" title="IMPORT a survey area drawn elsewhere: a GeoJSON, KML or CSV file (a CSV: one corner a line, latitude then longitude, or a header naming the columns). A file of ONE area replaces the one here. A file of SEVERAL lists them all under this row, in the shortest run from her, and puts the first on the card: set it up, Punch Out, Add to plan - it is added as a survey of its own, named after the area - and the next comes onto the card, so the plan runs them in the list's order. SEVERAL FILES can be picked at once (Ctrl- or Shift-click them): their areas make ONE list the same way, in the order of the files' names - and if any file cannot be read, none is imported. The banner says what was read and where it is.">Import</button>
               <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
               <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
               <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.">Show</button></span></div>
@@ -1292,7 +1292,7 @@
 
   <!-- the survey area's file picker (bnd_import): OUTSIDE every bridged card on purpose - the controls window's sync never
        replaces it, so the handler set on it at load stands in both windows (openBoundaryFile) -->
-  <input type="file" id="bndFile" accept=".geojson,.json,.kml,.kmz,.csv,.txt" style="display:none"/>
+  <input type="file" id="bndFile" accept=".geojson,.json,.kml,.kmz,.csv,.txt" multiple style="display:none"/>
   <div class="qsback" id="qsBack" style="display:none"></div>
   <div class="qs" id="quickstart" style="display:none">
     <div class="qh"><b>Quick Start &mdash; Survey Planning</b><span class="qx" id="qsClose" title="Close">&times;</span></div>
@@ -1409,7 +1409,7 @@ import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate
 import { koCount as routeKoCount, packKo as routePackKo } from "/static/js/route_job.js";
 // OPEN WATER FIRST (2026-10-14): its words, for the banners and the Intent card (the planner itself is passage.js's).
 import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.js";
-import { parseBoundaryFile, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
+import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, inZone, lawZones, noWakeKnOf,
@@ -15788,6 +15788,43 @@ async function boundaryFilePicked(file){
   }
   importBoundaryText(file.name, text);
 }
+// SEVERAL FILES PICKED AT ONCE (2026-11-29, Andy: "Is it possible to select multiple boundary files simultaneously"): the
+// input takes `multiple`; one file goes the way it always did (boundaryFilePicked), two or more are read here - in the
+// window pressed, as one is - and made ONE list (mergeBoundaryFiles, static/js/boundary_file.js: in the order of their
+// names, each area named, the list's budgets for them together). ALL OR NOTHING: a file too big or unreadable refuses the
+// pick, named, and nothing changes - a list short of an area it was meant to hold would leave that area unsurveyed.
+async function boundaryFilesPicked(list){
+  const files = Array.from(list || []);
+  if(files.length < 2) return boundaryFilePicked(files[0]);
+  const nope = (why) => showBanner("SURVEY AREAS NOT IMPORTED from " + files.length + " files: " + why
+    + ". Nothing from them was imported; the survey area is as it was.");
+  const big = files.find(f => f.size > BOUNDARY_FILE_MAX_BYTES);
+  if(big){ nope(big.name + " is larger than " + (BOUNDARY_FILE_MAX_BYTES >> 20) + " MB"); return; }
+  if(files.reduce((s, f) => s + f.size, 0) > BOUNDARY_FILE_MAX_BYTES){
+    nope("together they are larger than " + (BOUNDARY_FILE_MAX_BYTES >> 20) + " MB"); return; }
+  const read = [];
+  for(const f of files){
+    try{ read.push({name: f.name, text: await f.text()}); }catch(e){ nope(f.name + " could not be read"); return; }
+  }
+  if(UIROLE === "controls"){
+    if(uiBus) uiBus.postMessage({t: "ev", kind: "file", id: "bnd_import", files: read});
+    return;
+  }
+  importBoundaryFiles(read);
+}
+/** Files' texts ([{name, text}]) imported: one as importBoundaryText takes it, two or more made one list. True when they
+ *  were. */
+function importBoundaryFiles(files){
+  if(files.length < 2) return files.length ? importBoundaryText(files[0].name, files[0].text) : false;
+  const r = mergeBoundaryFiles(files);
+  if(r.error){
+    showBanner("SURVEY AREAS NOT IMPORTED from " + files.length + " files: " + r.error
+      + ". Nothing from them was imported; the survey area is as it was.");
+    logClient("boundary_import", {name: files.length + " files", files: files.length, ok: false, why: String(r.error).slice(0, 200)});
+    return false;
+  }
+  return importAreaList(r.label, r.keyText, r);
+}
 /** A survey area's file, read onto the card - or, holding several, made the list under the Area row (importAreaList):
  *  true when it was. */
 function importBoundaryText(name, text){
@@ -24359,7 +24396,7 @@ $("#bnd_list").addEventListener("click", (e) => {
   areaPick = areaPick === id ? null : id; renderAreaList();
 });
 $("#bnd_import").onclick = openBoundaryFile;      // (in the controls window setupUISplit opens it there - see openBoundaryFile)
-$("#bndFile").onchange = (e) => boundaryFilePicked(e.target.files && e.target.files[0]);
+$("#bndFile").onchange = (e) => boundaryFilesPicked(e.target.files);
 $("#sv_mode_pattern").onclick = () => surveySetBounded(false);
 $("#sv_mode_bounded").onclick = () => surveySetBounded(true);
 $("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
@@ -25283,6 +25320,8 @@ function setupUISplit(){
       if(m.t!=="ev" || !supervising()) return;
       const el = document.getElementById(m.id); if(!el) return;
       if(m.kind==="click"){ el.click(); }
+      else if(m.kind==="file" && m.id==="bnd_import" && Array.isArray(m.files)){
+        importBoundaryFiles(m.files.map(f => ({name: String((f && f.name) || "a file"), text: String((f && f.text) || "")}))); }
       else if(m.kind==="file" && m.id==="bnd_import"){ importBoundaryText(String(m.name || "a file"), String(m.text || "")); }
       else if(m.kind==="val"){
         if(el.type==="checkbox"||el.type==="radio") el.checked = !!m.checked; else el.value = m.value;
