@@ -325,6 +325,35 @@ one length per hull) instead of the engine's flat ramp, publishes `drifting`, an
 to powered control at one knot. Measured on the same berth: powered arrival 4.00 kn / 2,922 J,
 drift-in 0.73 kn / 97 J — a **30× cut in the energy that reaches the pier**.
 
+**A coast that ends SHORT of the berth comes on at a walking pace, and it makes way in a set.**
+She does not get the plan speed back: for the rest of the approach her speed through the water
+is capped at 1 kn (`COAST_END_KN`) — or, where the set would leave her less than half a knot
+made good down her course (`HOLD_MAKES_WAY_KN`), at what makes that half knot good: the
+triangle an order over the ground is held by (`sog_hold_kn`: the set across her, squared up
+with the set against her plus the margin), and no slower than her crab can take the set across
+her off (the follower's crab stops at 64°). Dead ahead that is the set plus half a knot; in
+slack water and with the set dead astern it is the 1 kn it always was. Until 2026-11-29 only
+the part of the set AGAINST her counted, and on a leg ACROSS a 1 kn set all of her knot went
+into the crab (measured on the EM712, a 400 m leg): 0.0 kn over the ground, bow into the set,
+16 m short of the hold point for as long as the run lasted — and 2 kn across her carried her
+off her line altogether. Now she makes the half knot good at 1.12 kn through the water and
+arrives (`tests/coast_sim.py` 17c–17h). The price is a strong set on her QUARTER: to hold her
+line there she is run faster than a walking pace — the least that holds the line — and the
+set astern carries her on. 2 kn from 60° on the quarter brings her to the hold point at
+1.7–1.8 kn over the ground, where the old rule never brought her there at all; and 2 kn from
+30° on the quarter, which the old rule did bring in at 1.4–2.0 kn (clawing back to the point
+from down-set of it), now arrives on her line at 2.2 kn.
+
+**The set the cap reads is low-passed over 5 s (`SPENT_SET_TAU_S`), never last tick's as it
+stood.** A stream does not care which way she points; WIND does — the leeway depends on her
+heading — and a speed that follows the set one tick late is a tick behind the crab that
+divides by it. Traced on the first cut of this rule, 35 kn on the EM712's beam: the crab's
+sine read 0.918, 0.885, 0.918 ... and her bow swung 2.4° one way and 2.5° the other on
+alternate ticks for as long as the cap held. Read over a few seconds, the same wind is
+0.4–0.8° a tick on the suite's leg (the first cut 2.9–3.1°; the old rule 1.5–1.8°, and it
+never brought her in), and in a steady stream the low-passed set is the set to the digit
+(`tests/coast_sim.py` 17i, 17j).
+
 `Lc` comes from a **measurement a mariner can take**, `maneuvering.coast` in the vessel file:
 run up to `from_kn` in slack water, stop the prop, and log the distance to `to_kn`. It cannot
 be derived from anything else the profiles hold — mass is absent from two of the three hulls

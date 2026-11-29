@@ -6924,6 +6924,8 @@ WAVE_DRIFT_CD = 0.03          # mean wave-drift coeff (small boat, mostly wave-t
 COAST_END_KN = 1.0            # a coast hands back to powered control here - see the speed
                               # block in SimVcu.tick. Quadratic drag never reaches zero, so
                               # a coast without a speed floor never ends.
+SPENT_SET_TAU_S = 5.0         # the cap after a spent coast reads the set low-passed over this long, never tick by
+                              # tick (SimVcu.tick: a speed that follows the set a tick late makes her bow hunt)
 SPEED_RAMP_KN_S = 1.5         # the engine's ramp on a speed change (turns.js SPEED_RAMP_KN_S)
 SLOW_IDLE_MARGIN_KN = 0.25    # coast.js SLOW_IDLE_MARGIN_MS: in gear she cannot be cut below idle + this
 SLOW_LAG_RAMP_KN = 0.5        # coast.js SLOW_LAG_RAMP_MS: the dead time is whole from this far over the target
@@ -8481,6 +8483,7 @@ class SimVcu(VcuLink):
         self._coasting = False
         self._coast_s0 = None          # (lat,lon) at release, for the run made good
         self._coast_spent = False      # this plan has had its drift-in: no plan speed back
+        self._spent_set = None         # the set the spent-coast cap reads, (east, north) m/s low-passed; None until asked
         # THE DEAD TIME LEFT IN AN IN-GEAR CUT, or None outside one - see speed_step_kn. Only a hull
         # with a measured slow-down (SLOW_LAW) ever sets it.
         self._slow_lag = None
@@ -8979,14 +8982,44 @@ class SimVcu(VcuLink):
         # `course` says that branch ran this tick, and the station-keep takes over on the next. Skipped for that one
         # tick, the plan speed was the target at the hold point: a quarter second of ramp, 1.0 to 1.4 kn, that the
         # shaft's RPM on the frame now shows as one frame at the plan speed's RPM.)
+        #
+        # ⚠⚠ NOR BELOW THE SET ACROSS HER (2026-11-29, a review's measurement). The rule above counted the part of the
+        # set AGAINST her and nothing of the part ACROSS her - and at a walking pace all of her way goes into the crab.
+        # Measured on the EM712, a 400 m leg north with the drift-in armed 120 m out, 1 kn setting 090: the coast spent
+        # 74 m short, then 1.00 kn through the water and 0.43 falling to 0.00 kn over the ground - her bow on 270,
+        # stemming the set, and at the end of a half-hour run still 16 m short of the hold point and 5 m off her
+        # line: never arriving, never holding, no routed re-approach asked. And with 2 kn or more across her she
+        # could not hold the line at all (the follower's crab stops at 64 degrees): set 251 m off it and gone.
+        # So the cap is what MAKES HOLD_MAKES_WAY_KN GOOD DOWN THE COURSE SHE IS STEERED ALONG in the set as it is -
+        # the triangle an order over the ground is held by (sog_hold_kn: hypot of the set across her and of the set
+        # against her plus that margin), and never so slow that the set across her is more than her crab can take
+        # off (its `least`) - or a walking pace, the greater. Dead ahead that is the rule above, to the knot; in slack
+        # water and with the set dead astern it is COAST_END_KN exactly, as it was. Of the COURSE, not of the
+        # waypoint's bearing as it was: the crab is solved against the course, and off her line the two differ.
+        # ⚠ A STRONG SET ON HER QUARTER IS THE PRICE: to hold her line there she is run faster than a walking pace
+        # (the crab's stop: the set across her / 0.9 - the least that holds the line) and the set astern carries
+        # her on. 2 kn setting 060 brings her to the hold point at 1.7 kn over the ground, where the rule this
+        # replaces never brought her there at all; and 2 kn setting 030, which that rule did bring in - at 1.4-2.0 kn,
+        # clawing back to the point from down-set of it - now arrives on her line at 2.2 kn.
+        #
+        # ⚠⚠ AND THE SET IT READS IS LOW-PASSED (SPENT_SET_TAU_S), NEVER LAST TICK'S AS IT STANDS. Found by tracing
+        # the first cut of this in WIND, where the set is a leeway that depends on her heading: 35 kn on the EM712's
+        # beam, and her bow swung 2.4 degrees one way and 2.5 the other on alternate ticks for as long as the cap held
+        # (3.4 degrees a tick on average; the rule this replaces, 1.6). The cap followed the set one tick late, and
+        # the follower's crab is the set across her over the speed she HAS - so the crab's sine was this tick's set
+        # over a speed asked for last tick's: 0.918 (at its stop), 0.885, 0.918, 0.885 ... the set, the speed and her
+        # bow each alternating, each a tick behind the other. Read over a few seconds the speed no longer answers
+        # one tick's set, and the same wind is 0.8 degrees a tick - under the old rule's, and 249 s under the cap
+        # where that rule took 1016. In a steady stream the low-passed set IS the set, and nothing above changes by
+        # a digit (the 244 swept cases, line for line).
         if self._coast_spent and COAST_END_KN and (not self._holding or course is not None):
             cap = COAST_END_KN
-            if self._wp_index < len(self._plan):
-                w = self._plan[self._wp_index]
-                _d, brg_w = range_bearing(self.lat, self.lon, w["lat"], w["lon"])
-                de, dn = self._drift_en
-                head_kn = -(de * math.sin(math.radians(brg_w)) + dn * math.cos(math.radians(brg_w))) * 1.9438
-                cap = max(cap, head_kn + HOLD_MAKES_WAY_KN)
+            if self._wp_index < len(self._plan) and course is not None:
+                se, sn = self._spent_set or self._drift_en
+                k = 1.0 - math.exp(-dt / SPENT_SET_TAU_S)
+                se, sn = se + k * (self._drift_en[0] - se), sn + k * (self._drift_en[1] - sn)
+                self._spent_set = (se, sn)
+                cap = sog_hold_kn(HOLD_MAKES_WAY_KN, course, se, sn, COAST_END_KN, SPEED_KN["high"])[0]
             if cap < target_kn:
                 # ⚠ THE CAP, NOT THE ORDER, NOW SETS HER SPEED - and the frame must not say the order is held (the
                 # review, 2026-11-29): it said "sog ... holding" at 1.0 kn for the two minutes of a 7 kn approach, and
@@ -9034,6 +9067,7 @@ class SimVcu(VcuLink):
                 self._coast_from_m = None
                 self._coast_s0 = None
                 self._coast_spent = True        # ...and she does not get the plan speed back
+                self._spent_set = None          # ... and the cap reads THIS approach's set, from its first tick
         else:
             # THE ENGINE'S RAMP - OR, ON A HULL WITH A MEASURED SLOW-DOWN, A CUT FLOWN IN GEAR (2026-10-03).
             # Until then every hull came down 1.5 kn/s, and the DriX was taken from 7 to 4 kn in 2 s and

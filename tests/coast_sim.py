@@ -42,6 +42,29 @@ and THE ARRIVAL's (2026-10-08), each in a scratch copy of the tree:
     the cap never above a walking pace (a head set)             -> 17b
     the armed range not published                               -> 16b, 7c
     a transit that drops coast_from_m                           -> 7c
+and THE SET ACROSS HER's (2026-11-29, checks 17c-17j), 23 mutants in a scratch COPY of the tree with its own copy of
+this suite (APP here is this file's own folder: a sidecar console beside the real one would never be loaded), run -B,
+a control first - each killed by a named check, none by a crash:
+    the rule it replaced (the set against her, on the waypoint's bearing)   -> 17c, 17d, 17e, 17g, 17i
+    the triangle never asked: a walking pace flat, whatever the set         -> 17b-17j
+    asked of the waypoint's bearing; of her heading                         -> 17g; 17c, 17d, 17e, 17g
+    no margin; twice the margin                                             -> 17b, 17d, 17f-17h, 17j; 17c, 17d, 17f, 17g, 17j
+    no walking-pace floor under the triangle                                -> 6b, 17f, 17j
+    the cap never applied (the plan speed back)                             -> 3b, 3c, 16c, 17c-17g, 17i, 17j
+    the set's east and north the wrong way round                            -> 17b-17j
+    the triangle asked of a paused boat, which steers no course             -> 17h
+    the triangle kept on the tick she arrives                               -> 17f
+    the cap's top her LOW, not her top                                      -> 17f
+    the set read as it stood last tick (no low-pass, or one of a tick)      -> 17i
+    the low-passed set kept but never read; never moved from its first      -> 17i
+    the low-passed set not begun afresh when a coast is spent               -> 17j
+    and in sog_hold_kn itself: the crab's stop dropped, or at 1.0 not 0.9   -> 17e
+        a set astern raising the triangle                                   -> 17e, 17f
+        the set across her dropped; its sign turned                         -> 17d, 17g; 17c, 17d, 17e
+        the set down her course with the wrong sign                         -> 17b, 17d-17h, 17j
+17f, 17h and 17j PASS on the rule this replaced, and must: they are what was not to move.
+⚠ EVERY CHECK BUT 17i IS IN A STREAM, and a stream cannot show what 17i holds: a stream sets her the same whichever
+way she points, and the hunting it guards needs a set that depends on her heading - the wind's leeway.
 
 ⚠ THIS SUITE'S check() TAKES A VALUE, not a thunk - the shape hold_station.py and currents.py
 use. A lambda passed as `cond` is an object and always truthy. tests/coast.js is the other
@@ -594,6 +617,299 @@ check("17b. ... and the approach's cap is never BELOW THE SET ON HER NOSE: a coa
       r17b["release"] is not None and bool(h17b) and h17b[0] < 1200,
       ("released %.1f m out; holding from %.0f s" % (r17b["release"][0], h17b[0] / 4.0)) if h17b and r17b["release"]
       else "released: %s; never held in %d s" % (r17b["release"] is not None, len(r17b["frames"]) // 4))
+
+
+# --- 17c-17j: ... NOR BELOW THE SET ACROSS HER (2026-11-29) --------------------------- #
+#
+# A review's measurement on the simulator: after a spent drift-in on a leg ACROSS a 1 kn set she made 1.0 kn through the
+# water and 0.00-0.09 kn over the ground for the rest of the run. The cap counted the part of the set AGAINST her (17b)
+# and nothing of the part ACROSS her, and at a walking pace all of her way goes into the crab: bow into the set, 16 m
+# short of the hold point, never arriving, never holding, no routed re-approach asked. The cap is now what makes
+# HOLD_MAKES_WAY_KN good down the course she is steered along - the triangle an order over the ground is held by
+# (sog_hold_kn), and no slower than her crab can take the set across her off - or a walking pace, the greater.
+def _spent_run(set_kn, set_deg, coast_from_m=110.0, brg=0.0, secs=900.0, pause_s=0.0, key="low", wind=None):
+    """ONE 300 m LEG on `brg` to a hold point, the drift-in armed `coast_from_m` out, flown at LOW (or the NAMED speed
+    `key`) in a stream: what she does BETWEEN THE COAST BEING SPENT AND THE HOLD - the frames the spent-coast cap sets
+    her speed on. -> `spent` (s, m still to run), per capped tick her speed through the water `stw`, her heading `hdg`,
+    the meters she is off her line `xte` (+ to starboard) and the range left `rng`; `held` (s) and `arrive` (kn over
+    the ground, kn through the water) on the frame the hold begins. `pause_s`: 10 s under the cap she is PAUSED for
+    that long, then started again - `fault` is what a tick raised, if one did (reported as data: a crash here would
+    take every later check with it). `wind` (kn, from): the simulator's WIND by the operator's own override, taken
+    off again before this returns - a set that is a leeway, which a stream is not."""
+    _C.CURRENTS = _FakeCurrents(set_kn, set_deg)
+    _C.ENV.set_manual({"clear": True})
+    if wind:
+        _C.ENV.set_manual({"wind_kn": wind[0], "wind_from": wind[1]})
+    try:
+        return _spent_fly(coast_from_m, brg, secs, pause_s, key)
+    finally:
+        _C.ENV.set_manual({"clear": True})
+
+
+def _spent_fly(coast_from_m, brg, secs, pause_s, key):
+    v = _C.SimVcu(43.07, -70.71)
+    a0 = (v.lat, v.lon)
+    end = _C.dest_point(v.lat, v.lon, brg, 300.0)
+    v.heading = brg
+    v.upload_plan([{"lat": end[0], "lon": end[1]}], 2.0, key, 1.0, completion="loiter", hold_clear_m=60.0,
+                  coast_from_m=coast_from_m)
+    v.start()
+    v.sog_kn = 4.0
+    out = {"spent": None, "held": None, "arrive": None, "stw": [], "hdg": [], "xte": [], "rng": [], "fault": None,
+           "paused_kn": None}
+    for i in range(int(secs / 0.25)):
+        if pause_s and len(out["stw"]) == 40 and out["paused_kn"] is None:
+            v.pause()
+            try:
+                kn = []
+                for _ in range(int(pause_s / 0.25)):
+                    v.tick(0.25)
+                    kn.append(v.sog_kn)
+                out["paused_kn"] = max(kn)
+            except Exception as e:              # noqa: BLE001 - the check names it
+                out["fault"] = "%s: %s" % (type(e).__name__, e)
+                break
+            v.start()
+        tel = v.tick(0.25)
+        rng = _C.range_bearing(v.lat, v.lon, end[0], end[1])[0]
+        if tel["holding"]:
+            out["held"], out["arrive"] = i * 0.25, (tel["sog_kn"], v.sog_kn)
+            break
+        if v._coast_spent:
+            if out["spent"] is None:
+                out["spent"] = (i * 0.25, rng)
+            d_a, brg_a = _C.range_bearing(a0[0], a0[1], v.lat, v.lon)
+            out["stw"].append(v.sog_kn)
+            out["hdg"].append(v.heading)
+            out["xte"].append(d_a * math.sin(math.radians(brg_a - brg)))
+            out["rng"].append(rng)
+    return out
+
+
+def _settled(r):
+    """Her speed through the water under the cap from 10 s after the coast was spent: (least, most), or (-1, -1)."""
+    s = r["stw"][40:]
+    return (min(s), max(s)) if s else (-1.0, -1.0)
+
+
+def _made_kn(r):
+    """What she made good toward the hold point under the cap, kn (0 when no capped tick was flown)."""
+    n = len(r["rng"])
+    return (r["rng"][0] - r["rng"][-1]) / (n * 0.25) / 0.514444 if n > 1 else 0.0
+
+
+def _cap_say(r):
+    if r["spent"] is None:
+        return "the coast was never spent on the leg (held at %s)" % r["held"]
+    lo, hi = _settled(r)
+    return ("spent %.1f m out; %.0f s under the cap at %.3f-%.3f kn through the water, %.2f kn made good, at most %.2f m "
+            "off her line; %s" % (r["spent"][1], len(r["stw"]) * 0.25, lo, hi, _made_kn(r),
+                                  max(abs(x) for x in r["xte"]) if r["xte"] else -1,
+                                  ("holding from %.0f s at %.2f kn over the ground" % (r["held"], r["arrive"][0]))
+                                  if r["held"] is not None else "NEVER HELD, %.1f m short" % (r["rng"][-1] if r["rng"] else -1)))
+
+
+TRI = math.hypot(1.0, _C.HOLD_MAKES_WAY_KN)                    # 1 kn across her and the margin down her course: 1.118 kn
+r17c = [_spent_run(1.0, 90.0), _spent_run(1.0, 270.0), _spent_run(1.0, 135.0, brg=45.0)]
+check("17c. ... NOR BELOW THE SET ACROSS HER: a coast spent short of the hold point on a leg ACROSS a 1 kn set - on "
+      "either hand, and on a leg that is not north - still arrives and holds, on her line, making the half knot good "
+      "that a head set leaves her: %.3f kn through the water, the triangle of the knot across her and that margin. "
+      "Capped at 1 kn all of her way went into the crab: on this same leg she was still 18 m short when the run ended, "
+      "her bow into the set (the review's case, the EM712 on a 400 m leg: 0.00 kn over the ground, 16 m short, for "
+      "half an hour)" % TRI,
+      all(r["spent"] is not None and r["spent"][1] > 40.0 and r["held"] is not None and r["held"] < 600.0
+          and abs(_settled(r)[0] - TRI) < 0.01 and abs(_settled(r)[1] - TRI) < 0.01
+          and abs(_made_kn(r) - _C.HOLD_MAKES_WAY_KN) < 0.03 and max(abs(x) for x in r["xte"]) < 1.0
+          for r in r17c),
+      " | ".join(_cap_say(r) for r in r17c))
+
+# 17d. ON THE BOW, BOTH PARTS COUNT. 1.5 kn setting 225 on a leg north is 1.06 kn against her and 1.06 across: the old
+# rule gave her the 1.06 against her plus the margin, 1.56 kn - of which the crab took all but 0.08 kn made good.
+_h = 1.5 * math.cos(math.radians(45.0))
+BOW = math.hypot(_h, _h + _C.HOLD_MAKES_WAY_KN)
+r17d = [_spent_run(1.5, 225.0, coast_from_m=90.0), _spent_run(1.5, 135.0, coast_from_m=90.0)]
+check("17d. ... and with the set ON HER BOW both parts count: 1.5 kn from 45 degrees on either bow is 1.06 kn against "
+      "her and 1.06 across, and she is run at %.3f kn - the triangle of the set across her and the set against her "
+      "plus the margin - and makes the half knot good. Given the head part alone, 1.56 kn, she made 0.08 kn good and "
+      "was 50 m short when the run ended" % BOW,
+      all(r["spent"] is not None and r["spent"][1] > 40.0 and r["held"] is not None and r["held"] < 700.0
+          and abs(_settled(r)[0] - BOW) < 0.01 and abs(_settled(r)[1] - BOW) < 0.01
+          and abs(_made_kn(r) - _C.HOLD_MAKES_WAY_KN) < 0.03 and max(abs(x) for x in r["xte"]) < 1.0
+          for r in r17d),
+      " | ".join(_cap_say(r) for r in r17d))
+
+# 17e. ON THE QUARTER, THE CRAB'S STOP. A set abaft the beam needs no way of her own down her course - but all of the set
+# across her still has to come off, and the follower's crab stops at 64 degrees (0.9 of her speed - the clamp in
+# SimVcu.tick): slower than the set across her over 0.9 and it carries her off the line. 2 kn setting 030: 1.00 kn
+# across (so 1.111 kn), 1.73 astern.
+STOP = 2.0 * math.sin(math.radians(30.0)) / 0.9
+r17e = [_spent_run(2.0, 30.0, coast_from_m=170.0), _spent_run(2.0, 330.0, coast_from_m=170.0)]
+r17e2 = [_spent_run(2.0, 60.0, coast_from_m=150.0), _spent_run(2.0, 300.0, coast_from_m=150.0)]
+check("17e. ... and with the set ON HER QUARTER she is run no slower than her crab can take the set across her off: "
+      "2 kn from 30 degrees on either quarter is 1.00 kn across her, and she is run at %.3f kn (that knot over the "
+      "0.9 the follower's crab stops at) - NOT raised by the 1.73 kn astern, which the bare triangle would make 1.59 - "
+      "and stays on her line; and 2 kn from 60 degrees on the quarter, 1.73 kn across her, still arrives and holds, "
+      "back on the line the drift-in left her off. Under the rule this replaced that set carried her 314 m off her "
+      "line and away" % STOP,
+      all(r["spent"] is not None and r["spent"][1] > 20.0 and r["held"] is not None
+          and abs(_settled(r)[0] - STOP) < 0.03 and abs(_settled(r)[1] - STOP) < 0.03
+          and max(abs(x) for x in r["xte"]) < 1.0 for r in r17e)
+      and all(r["spent"] is not None and r["held"] is not None and r["held"] < 400.0
+              and abs(r["xte"][-1]) < 1.0 and max(abs(x) for x in r["xte"]) <= abs(r["xte"][0]) + 0.5 for r in r17e2),
+      " | ".join(_cap_say(r) for r in r17e + r17e2))
+
+# 17f. ACCEPTANCE - WHAT MUST NOT HAVE MOVED. Slack water and a set dead astern: COAST_END_KN on every capped tick after
+# the one the coast ends in (the measured berth approach the cap was made for), to a billionth of a knot. Dead ahead:
+# the set plus the margin, the 2026-10-08 rule - to a thousandth (that rule turned m/s to knots by 1.9438, the triangle
+# by 1 / 0.514444: 2.49995 and 2.50000). And on the tick she arrives the throttle is already coming down to the walking
+# pace: there is no leg left to make way down. AND THE CAP HAS NO TOP OF ITS OWN BELOW HER PLAN SPEED: 4 kn dead ahead
+# of a plan flown at SURVEY (7 kn) is 4.5 kn, over her 4 kn LOW - held to her low she would stem it and stand still.
+# This check passes on the rule this replaced, and must.
+r17f = {"slack": _spent_run(0.0, 0.0), "astern": _spent_run(2.0, 0.0, coast_from_m=170.0),
+        "ahead": _spent_run(2.0, 180.0, coast_from_m=60.0),
+        "4 kn ahead": _spent_run(4.0, 180.0, key="survey", secs=1500.0)}
+check("17f. ACCEPTANCE: in SLACK WATER and with the set DEAD ASTERN the cap is the walking pace on every tick, exactly "
+      "as it was - 1.000 kn through the water (1.0 and 3.0 kn over the ground) - and DEAD AHEAD it is the set plus the "
+      "margin, as it was: 2.500 kn in 2 kn of set, and 4.500 kn - over her 4 kn low - in 4 kn of it under a plan flown "
+      "at survey speed; and on the tick she arrives the throttle is already coming down to the walking pace (2.5 kn "
+      "to 2.125)",
+      all(r["spent"] is not None and r["held"] is not None and len(r["stw"]) > 100 for r in r17f.values())
+      and all(abs(s - _C.COAST_END_KN) < 1e-9 for k in ("slack", "astern") for s in r17f[k]["stw"][1:])
+      and abs(r17f["slack"]["arrive"][0] - 1.0) < 0.02 and abs(r17f["astern"]["arrive"][0] - 3.0) < 0.02
+      and all(abs(s - (2.0 + _C.HOLD_MAKES_WAY_KN)) < 1e-3 for s in r17f["ahead"]["stw"][40:])
+      and all(abs(s - (4.0 + _C.HOLD_MAKES_WAY_KN)) < 1e-3 for s in r17f["4 kn ahead"]["stw"][40:])
+      and abs(r17f["ahead"]["arrive"][1] - (2.5 - _C.SPEED_RAMP_KN_S * 0.25)) < 1e-3,
+      " | ".join("%s: %s (arrival tick %.3f kn through the water)" % (k, _cap_say(r), r["arrive"][1] if r["arrive"] else -1)
+                 for k, r in r17f.items()))
+
+
+# 17g. OF THE COURSE SHE IS STEERED ALONG, not of the waypoint's bearing. On her line the two are one; off it the
+# follower steers for a point WP_LOOKAHEAD_M on along the line, and the crab is solved against THAT course. Set down:
+# 10 m to starboard of a 200 m leg north, 100 m still to run, a spent coast behind her, 1 kn setting 090.
+def _rule_kn(direction_deg, set_kn, set_deg):
+    """The cap's rule on a direction, by plain trigonometry (not by the console's own function)."""
+    rel = math.radians(set_deg - direction_deg)
+    along, cross = set_kn * math.cos(rel), set_kn * math.sin(rel)
+    fwd = _C.HOLD_MAKES_WAY_KN - along
+    return max(_C.COAST_END_KN, abs(cross) / 0.9, math.hypot(fwd, cross) if fwd > 0 else 0.0)
+
+
+_C.CURRENTS = _FakeCurrents(1.0, 90.0)
+_vg = _C.SimVcu(43.07, -70.71)
+_g0 = (_vg.lat, _vg.lon)
+_gend = _C.dest_point(_g0[0], _g0[1], 0.0, 200.0)
+_vg.heading = 0.0
+_vg.upload_plan([{"lat": _gend[0], "lon": _gend[1]}], 2.0, "low", 1.0, completion="loiter", hold_clear_m=60.0)
+_vg.start()
+_vg.tick(0.25)                              # one tick first: the set she is in is last tick's, and the cap reads it
+_p = _C.dest_point(_g0[0], _g0[1], 0.0, 100.0)
+_vg.lat, _vg.lon = _C.dest_point(_p[0], _p[1], 90.0, 10.0)
+_vg._coast_spent, _vg.sog_kn, _vg.heading = True, 1.0, 290.0
+_before = (_vg.lat, _vg.lon)
+for _ in range(24):                         # 6 s: the ramp is long done, and she has barely moved
+    _before = (_vg.lat, _vg.lon)
+    _vg.tick(0.25)
+_da, _ba = _C.range_bearing(_g0[0], _g0[1], _before[0], _before[1])
+_tgt = _C.dest_point(_g0[0], _g0[1], 0.0, min(200.0, _da * math.cos(math.radians(_ba)) + _C.WP_LOOKAHEAD_M))
+_crs = _C.range_bearing(_before[0], _before[1], _tgt[0], _tgt[1])[1]
+_brg = _C.range_bearing(_before[0], _before[1], _gend[0], _gend[1])[1]
+_on_crs, _on_brg = _rule_kn(_crs, 1.0, 90.0), _rule_kn(_brg, 1.0, 90.0)
+check("17g. ... asked of THE COURSE SHE IS STEERED ALONG, which off her line is not the waypoint's bearing: set 10 m "
+      "down-set of a leg with 100 m to run, she steers back for the line some 20 degrees up-set of where the waypoint "
+      "bears, and is run at the speed that makes the half knot good down THAT course - asked of the waypoint's bearing "
+      "it is more than a tenth of a knot less, and less than the margin made good",
+      abs(_vg.sog_kn - _on_crs) < 0.005 and abs(_on_crs - _on_brg) > 0.05 and _vg._coast_spent,
+      "%.3f kn through the water; the rule on her course (%.1f) %.3f kn, on the waypoint's bearing (%.1f) %.3f kn"
+      % (_vg.sog_kn, _crs, _on_crs, _brg, _on_brg))
+
+# 17h. A PAUSE UNDER THE CAP. A paused boat steers no course, and the cap must not ask the triangle of one: no way on
+# while she is paused (the set still carries her), no fault from the tick, and started again she arrives. In a set
+# dead AHEAD, which the rule this replaced flew too: this check is the pause's, and passes on that rule.
+r17h = _spent_run(1.0, 180.0, pause_s=5.0)
+check("17h. ... and PAUSED under the cap she takes the way off and the tick does not fault (there is no course to ask "
+      "the triangle of); started again she arrives and holds",
+      r17h["fault"] is None and r17h["paused_kn"] == 0.0 and r17h["held"] is not None and r17h["held"] < 700.0,
+      "fault: %s; through the water while paused: %s kn; %s" % (r17h["fault"], r17h["paused_kn"], _cap_say(r17h)))
+
+
+# 17i. IN WIND THE SET IS A LEEWAY, AND IT DEPENDS ON HER HEADING - which a stream does not, and why every check above
+# is blind to this. The cap followed the set one tick late, and the follower's crab is the set across her over the
+# speed she HAS: the crab's sine was this tick's set over a speed asked for last tick's, so the set, her speed and
+# her bow each alternated, a tick behind one another (traced on the EM712, 35 kn on her beam: 0.918, 0.885, 0.918 ...
+# and 2.4 degrees one way, 2.5 the other, on alternate ticks). The cap now reads the set low-passed over
+# SPENT_SET_TAU_S - and still follows it: a gust it must meet is tens of seconds long.
+def _bow_swing(r):
+    """Mean swing of her bow in one tick under the cap, degrees, from 10 s after the coast was spent."""
+    h = r["hdg"][40:]
+    d = [abs(((b - a + 180.0) % 360.0) - 180.0) for a, b in zip(h, h[1:])]
+    return sum(d) / len(d) if d else -1.0
+
+
+def _speed_flips(r):
+    """How often a minute her speed through the water turned from rising to falling or back, under the cap."""
+    s = r["stw"][40:]
+    last = n = 0
+    for a, b in zip(s, s[1:]):
+        sg = 1 if b - a > 0.002 else -1 if b - a < -0.002 else 0
+        if sg and last and sg != last:
+            n += 1
+        if sg:
+            last = sg
+    return n / (len(s) * 0.25 / 60.0) if len(s) > 1 else -1.0
+
+
+r17i = [_spent_run(0.0, 0.0, wind=(35.0, 270.0)), _spent_run(0.0, 0.0, wind=(35.0, 90.0))]
+check("17i. ... and IN WIND - a set that depends on her heading - the cap does not chase the set tick by tick: with "
+      "35 kn on either beam she arrives and holds, near her line, her bow swinging under 1.2 degrees a tick on average "
+      "and her speed turning under 30 times a minute, while the cap still FOLLOWS the gusts (her speed through the "
+      "water ranging over 0.3 kn and more). Reading last tick's set as it stood, her bow swung 2.9 degrees a tick "
+      "and her speed turned 181 times a minute; and the rule this replaced never brought her in at all",
+      all(r["spent"] is not None and r["held"] is not None and r["held"] < 600.0
+          and 0.0 <= _bow_swing(r) < 1.2 and 0.0 <= _speed_flips(r) < 30.0
+          and max(r["stw"][40:]) - min(r["stw"][40:]) > 0.3 and max(abs(x) for x in r["xte"]) < 6.0 for r in r17i),
+      " | ".join("%s; bow %.2f deg a tick, speed turning %.1f a minute" % (_cap_say(r), _bow_swing(r), _speed_flips(r))
+                 for r in r17i))
+
+
+# 17j. THE SET IT READS IS THIS APPROACH'S. The low-passed set is kept on the link; a second plan's drift-in must not
+# begin by reading the first one's. 300 m north with 2 kn dead ahead (the cap 2.5 kn), on station a minute as the
+# stream goes slack, then 300 m on north: under the cap the second time she is at the walking pace from its first tick.
+def _second_approach():
+    """-> (the first approach's speeds through the water under the cap, the second's, whether each ended holding)."""
+    _C.ENV.set_manual({"clear": True})
+    _C.CURRENTS = _FakeCurrents(2.0, 180.0)
+    v = _C.SimVcu(43.07, -70.71)
+    out, held = [[], []], [False, False]
+    for leg, coast_from_m in ((0, 60.0), (1, 110.0)):
+        end = _C.dest_point(v.lat, v.lon, 0.0, 300.0)
+        v.heading = 0.0
+        v.upload_plan([{"lat": end[0], "lon": end[1]}], 2.0, "low", 1.0, completion="loiter", hold_clear_m=60.0,
+                      coast_from_m=coast_from_m)
+        v.start()
+        if leg == 0:
+            v.sog_kn = 4.0
+        for _ in range(4800):
+            tel = v.tick(0.25)
+            if tel["holding"]:
+                held[leg] = True
+                break
+            if v._coast_spent:
+                out[leg].append(v.sog_kn)
+        _C.CURRENTS = _FakeCurrents(0.0, 0.0)          # the stream goes slack, and she keeps station a minute
+        for _ in range(240):
+            v.tick(0.25)
+    return out[0], out[1], held
+
+
+f17j, s17j, h17j = _second_approach()
+check("17j. ... and the set the cap reads is THIS approach's: after a drift-in spent in 2 kn of head set (the cap at "
+      "2.5 kn), a second plan's drift-in in slack water is capped at the walking pace from its first tick - it does "
+      "not begin by reading the set the first one left behind",
+      h17j == [True, True] and len(f17j) > 100 and abs(max(f17j) - 2.5) < 1e-3 and len(s17j) > 100
+      and all(abs(s - _C.COAST_END_KN) < 1e-9 for s in s17j[1:]),
+      "first: %d capped ticks, to %.3f kn; second: %d capped ticks, %.6f-%.6f kn; held %s"
+      % (len(f17j), max(f17j) if f17j else -1, len(s17j), min(s17j[1:]) if len(s17j) > 1 else -1,
+         max(s17j[1:]) if len(s17j) > 1 else -1, h17j))
 
 # 18. ACCEPTANCE: a plan with no drift-in powers in as it always did, and publishes none armed.
 r18 = _route_run(None, BEND, secs=200.0)

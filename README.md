@@ -2509,6 +2509,28 @@ plain. `tests/path_card.js` 15.
    no slow-down block are commanded as before (`tests/coast.js` 8e–8h, 12, 29–32,
    `tests/coast_sim.py` 7c, 16–18, `tests/corner_slow.js` 19p–19r).
 
+   *Nor below the set ACROSS her* (2026-11-29, a review's measurement on the simulator). That
+   rule counted the part of the set against her and nothing of the part across her, and at a
+   walking pace all of her way goes into the crab: after a drift-in spent 74 m short on a leg
+   across a 1 kn set the EM712 made 1.0 kn through the water and 0.0 kn over the ground - bow
+   into the set, 16 m short of the hold point - for the rest of a half-hour run, never arriving,
+   never holding, no routed re-approach asked; with 2 kn across her she was carried off her line
+   altogether. The cap is now what makes half a knot good down the course she is steered along,
+   in the set as it is - the same triangle an order over the ground is held by (`sog_hold_kn`),
+   and no slower than her crab can take the set across her off - or a walking pace, the greater:
+   1.12 kn through the water in that 1 kn set, 0.5 kn made good, on her line, holding 283 s after
+   the coast was spent. Dead ahead it is the rule above, and in slack water and with the set dead
+   astern the 1 kn it always was. A strong set on her quarter is the price - held on her line she
+   is run faster than a walking pace (the least that holds the line) and the set astern carries
+   her on: 2 kn from 60 degrees on the quarter brings her to the hold point at 1.7 kn over the
+   ground, where the old rule never brought her there; and 2 kn from 30 degrees on the quarter,
+   which the old rule did bring in at 1.4–2.0 kn, clawing back to the point from down-set of it,
+   now arrives on her line at 2.2 kn (`tests/coast_sim.py` 17c–17h). And the set the cap reads is
+   low-passed over 5 s, never last tick's as it stood: in WIND the set is a leeway that depends on
+   her heading, and a speed that followed it a tick late had her bow swinging 2.9 degrees a tick
+   with 35 kn on the beam (the old rule: 1.5, and never arriving); read over a few seconds it is
+   0.4 to 0.8, and in a steady stream nothing changes by a digit (17i, 17j).
+
    *A lead is not coverage, but it is the survey speed.* The LINES table keeps `len m` as
    coverage and adds a `lead m` column beside it — the `plan` column times the whole run,
    because `actual` is clocked over the whole run — and the survey card's **Line len**
