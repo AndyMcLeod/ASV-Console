@@ -205,6 +205,43 @@ check("8. the chart's labels, the turn table, the line tip, the held-survey bar 
             && !/\b(const|let|var)\s+(lineNo|lineCount|drawnLines)\b/.test(H),
       () => "shadowing declarations: " + ((H.match(/\b(const|let|var)\s+(lineNo|lineCount|drawnLines)\b/g) || []).join(", ") || "none"));
 
+// 9. THE KEY IS KEPT WHILE THE LINES ARE THE SAME (2026-11-28, "It seems locked up and is not answering commands"):
+// lineNo is asked once for every line a render labels and every row of the LINES table, and with the key rebuilt on
+// every ask his largest area's 359 lines cost 109 ms a render. Counted by the key's own work - toFixed, four a line -
+// so asking again builds nothing; and a line changed IN PLACE (an end dragged, a survey reassigned) is seen on the
+// very next ask: a stale key would number lines the operator no longer has. TEETH (sidecar mutants, each killed): the
+// key always rebuilt; the compare blind to the survey, to b.lon, to a.lat; the key kept by the count alone.
+{
+  const lines = LINES.map(l => ({ a: { ...l.a }, b: { ...l.b } }));
+  page.set({ lines: [LINES[0]] }); page.lineNo(0);                 // another set first, so the next ask must build
+  page.set({ lines });
+  const tf = Number.prototype.toFixed; let n = 0;
+  Number.prototype.toFixed = function (...a) { n++; return tf.apply(this, a); };
+  const ask = () => [0, 1, 2, 3].map(page.lineNo).join(",");
+  let first, firstN, againN, moved, movedN, movedAgainN, back, sv, svN; const one = [];
+  try {
+    n = 0; first = ask(); firstN = n;                              // built once, for all four asks
+    n = 0; ask(); againN = n;                                      // the same lines: built no more
+    lines[2].a.lat += 0.0001; lines[2].b.lat += 0.0001;            // the cut line's second part dragged 11 m north
+    n = 0; moved = ask(); movedN = n;                              // seen at once: it is a line of its own
+    n = 0; ask(); movedAgainN = n;
+    lines[2].a.lat -= 0.0001; lines[2].b.lat -= 0.0001; back = ask();
+    for (const [end, c] of [["a", "lat"], ["a", "lon"], ["b", "lat"], ["b", "lon"]]) {   // each number alone, in place
+      lines[2][end][c] += 0.00001; n = 0; ask(); const built = n; n = 0; ask(); one.push(end + "." + c + " " + built + "/" + n);
+    }
+    lines[2].sv = "S2"; n = 0; sv = ask(); svN = n;                // reassigned to another survey, in place
+  } finally { Number.prototype.toFixed = tf; }
+  check("9. the line-set key is built once for every ask of the same lines, and a line changed in place - an end "
+        + "dragged off the line, any one of its four numbers moved, a part reassigned to another survey - is seen on "
+        + "the very next ask",
+        () => first === "1,2,2,3" && firstN === 16 && againN === 0 && moved === "1,2,3,4" && movedN === 16
+              && movedAgainN === 0 && back === "1,2,2,3" && one.every(s => / 16\/0$/.test(s)) && one.length === 4
+              && sv === "1,2,3,4" && svN === 16,
+        () => "toFixed calls: first " + firstN + ", again " + againN + ", after the drag " + movedN + " then " + movedAgainN
+              + ", one number moved (built/again) " + one.join(", ") + ", after the reassign " + svN
+              + "; numbers " + [first, moved, back, sv].join(" / "));
+}
+
 // -- EVERY "line N" GOES THROUGH lineNo() ------------------------------------------------
 // ⚠⚠ THE FIXTURE ABOVE IS WHY THIS MATTERS: four segments map to lineNo 1,2,2,3, because
 // the keep-outs cut the second drawn line in two. A raw `k + 1` calls those last two segments

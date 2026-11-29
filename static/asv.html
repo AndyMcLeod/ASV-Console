@@ -8606,6 +8606,41 @@ function trailScreenPath(pts, zoom, o, w, h){
   return out;
 }
 
+// Survey-line TURN waypoints — the line endpoints (reversals) and the teardrop
+// arc points between lines — carry no W# label: the line already has an L# label,
+// and the arc is a dense smooth loop whose per-point numbers are pure clutter. The
+// diamonds still draw. Non-survey waypoints (search-route / manually placed) keep
+// their labels. Endpoints match by exact coordinate (waypoint & line endpoints
+// share source values and stay synced on drag); arc points carry a `turn` flag.
+// ⚠ AN ARC POINT IS DRAWN ONLY WHERE IT SHOWS (2026-11-28, Andy: "It seems locked up and is not answering commands").
+// A turn is sampled every few meters, so a wide-spaced survey carries tens of thousands of arc points - his largest area
+// at 500 m lines, 30,418 - and each diamond was its own fill and stroke, every frame. Zoomed out, a whole 785 m turn
+// lands on a pixel or two, ~87 diamonds were painted over each other there, and one render took ~2 s (measured in a
+// lab: 0.2 s of script, then 1.5-2.7 s of GPU at zoom 8-9) at a render a second - the page never caught up. So an arc
+// point OFF THE CANVAS (`w` x `h`) is skipped, and so is one within a pixel of the arc point drawn just before it in the
+// same color: it would paint all but a sliver of that diamond's pixels (measured against drawing them all: 0.1-2.5% of
+// the inked pixels change by more than a quarter, the edges of stacked outlines). Line ends and labeled waypoints draw
+// as before. tests/survey_turn_draw.js
+function drawMissionWaypoints(toScreen, w, h){
+  let arcX = NaN, arcY = NaN, arcReached = null;
+  const turnKeys = new Set();
+  mission.lines.forEach(L=>{ turnKeys.add(L.a.lat+","+L.a.lon); turnKeys.add(L.b.lat+","+L.b.lon); });
+  mission.waypoints.forEach((p,i)=>{
+    const s = toScreen(p.lat,p.lon);
+    const reached = asv && (i < (window._wpIndex||0));
+    if(p.turn){
+      if(s.x < -8 || s.y < -8 || s.x > w + 8 || s.y > h + 8) return;
+      if(reached === arcReached && Math.abs(s.x - arcX) < 1 && Math.abs(s.y - arcY) < 1) return;
+      arcX = s.x; arcY = s.y; arcReached = reached;
+    } else arcX = arcY = NaN;                      // a diamond between them: the next arc point is drawn over it
+    ctx.beginPath();
+    ctx.moveTo(s.x,s.y-6); ctx.lineTo(s.x+6,s.y); ctx.lineTo(s.x,s.y+6); ctx.lineTo(s.x-6,s.y);
+    ctx.closePath(); ctx.fillStyle= reached ? "#3fbf6b" : "#ff9a3c"; ctx.fill();
+    ctx.lineWidth=1.5; ctx.strokeStyle="#160d02"; ctx.stroke();
+    const isTurn = p.turn || turnKeys.has(p.lat+","+p.lon);
+    if(!isTurn){ ctx.fillStyle="#ffb066"; ctx.fillText("W"+(i+1), s.x+8, s.y+4); }
+  });
+}
 function render(){
   const {w,h} = viewSize();
   cv.width = w; cv.height = h;
@@ -8733,24 +8768,7 @@ function render(){
     if(mg && mg.route === runRoute) drawMarginStretches(toScreen, mg, Math.min(window._wpIndex||0, runRoute.length));
     ctx.restore();
   }
-  // Survey-line TURN waypoints — the line endpoints (reversals) and the teardrop
-  // arc points between lines — carry no W# label: the line already has an L# label,
-  // and the arc is a dense smooth loop whose per-point numbers are pure clutter. The
-  // diamonds still draw. Non-survey waypoints (search-route / manually placed) keep
-  // their labels. Endpoints match by exact coordinate (waypoint & line endpoints
-  // share source values and stay synced on drag); arc points carry a `turn` flag.
-  const turnKeys = new Set();
-  mission.lines.forEach(L=>{ turnKeys.add(L.a.lat+","+L.a.lon); turnKeys.add(L.b.lat+","+L.b.lon); });
-  mission.waypoints.forEach((p,i)=>{
-    const s = toScreen(p.lat,p.lon);
-    const reached = asv && (i < (window._wpIndex||0));
-    ctx.beginPath();
-    ctx.moveTo(s.x,s.y-6); ctx.lineTo(s.x+6,s.y); ctx.lineTo(s.x,s.y+6); ctx.lineTo(s.x-6,s.y);
-    ctx.closePath(); ctx.fillStyle= reached ? "#3fbf6b" : "#ff9a3c"; ctx.fill();
-    ctx.lineWidth=1.5; ctx.strokeStyle="#160d02"; ctx.stroke();
-    const isTurn = p.turn || turnKeys.has(p.lat+","+p.lon);
-    if(!isTurn){ ctx.fillStyle="#ffb066"; ctx.fillText("W"+(i+1), s.x+8, s.y+4); }
-  });
+  drawMissionWaypoints(toScreen, w, h);          // the plan's waypoint diamonds (its arc points only where they show)
   drawRoc(toScreen);                              // ROC markers + their arrival points (under H/boat)
   if(S.home){                                     // home / launch point (active ROC arrival, or first-fix)
     const h = toScreen(S.home.lat, S.home.lon);
@@ -9206,8 +9224,31 @@ let lineStatsKey = null;
 function lineSetKey(){
   // ... and the survey each belongs to (2026-10-02): the drawn-line grouping and the reversal scale both read it, so
   // lines that stay put while their grouping changes are a different set.
-  return mission.lines.map(L=>L.a.lat.toFixed(6)+","+L.a.lon.toFixed(6)+","
-                            + L.b.lat.toFixed(6)+","+L.b.lon.toFixed(6)+","+(L.sv || "")).join(";");
+  // ⚠ KEPT WHILE THE LINES ARE THE SAME (2026-11-28, Andy: "It seems locked up and is not answering commands"). lineNo
+  // asks drawnLines and drawnLines asks this, once for every line a render labels and every row of the LINES table, so
+  // the whole string was built once a LINE: with his largest area's 359 lines, 109 ms of a 120 ms render (measured in a
+  // lab), every frame. "The same" is every number compared, as areaRingGrid compares its corners - a line is edited in
+  // place (a dragged end), so a count or the array itself would hand back a stale key - and what comes back is the
+  // string this always built, so every caller sees exactly what it saw before.
+  const L = mission.lines, n = L.length, m = lineSetKey.memo;
+  if(m && m.n === n){
+    let same = true;
+    for(let i = 0; i < n; i++){
+      const l = L[i], j = 4 * i;
+      if(m.ll[j] !== l.a.lat || m.ll[j + 1] !== l.a.lon || m.ll[j + 2] !== l.b.lat || m.ll[j + 3] !== l.b.lon
+         || m.sv[i] !== (l.sv || "")){ same = false; break; }
+    }
+    if(same) return m.key;
+  }
+  const key = L.map(L=>L.a.lat.toFixed(6)+","+L.a.lon.toFixed(6)+","
+                       + L.b.lat.toFixed(6)+","+L.b.lon.toFixed(6)+","+(L.sv || "")).join(";");
+  const ll = new Float64Array(4 * n), sv = new Array(n);
+  for(let i = 0; i < n; i++){
+    const l = L[i], j = 4 * i;
+    ll[j] = l.a.lat; ll[j + 1] = l.a.lon; ll[j + 2] = l.b.lat; ll[j + 3] = l.b.lon; sv[i] = l.sv || "";
+  }
+  lineSetKey.memo = {n, ll, sv, key};
+  return key;
 }
 // ⚠ A LINE IS WHAT THE OPERATOR DREW, NOT WHAT THE KEEP-OUTS LEFT OF IT (review #18, 2026-09-15). Punch Out cuts a
 // pattern line around a keep-out into segments, and each segment became a "line" of its own: an 8-line pattern read
@@ -23273,7 +23314,15 @@ async function punchOut(cut, slicer){
                      .filter(Boolean).join(", ");
       showBanner(`${nNoTurn} join(s) have no clean turn (${whyTxt}): the route folds back there tighter than the ASV can turn, so expect it to swing wide. Review those before adding the plan.${chanTxt}`); }
     else if(nTear){ clearViolation();
-      showBanner(`${nTear} turn(s) are teardrops at the ASV's ${minTurnR.toFixed(1)} m minimum radius — ${sp.spacing.toFixed(1)} m line spacing is below the ${needSpacing.toFixed(0)} m a plain semicircle needs at ${spdAtTxt(spdKey)}. They swing up to ${maxOutboard.toFixed(0)} m past the line ends; confirm that water is clear.${widenTxt?` ${widenTxt}`:``}`); }
+      // WHY THEY ARE TEARDROPS, the spacing named only when it is the cause (2026-11-28). A join is a teardrop when its
+      // two ends lie closer ACROSS THE LINE than a semicircle needs (teardropTurn's gate, at the hull's radius or the
+      // slower one): every reversal of a pattern spaced under that, or a few joins of a wider one - where an area's
+      // edge or a keep-out cut the lines at different places - and his 500 m survey of an area was told "500.0 m line
+      // spacing is below the 29 m a plain semicircle needs".
+      const tearWhy = canWiden
+        ? `${sp.spacing.toFixed(1)} m line spacing is below the ${needSpacing.toFixed(0)} m a plain semicircle needs at ${spdAtTxt(spdKey)}`
+        : `there the two line ends are closer together across the line than the ${needSpacing.toFixed(0)} m a plain semicircle needs at ${spdAtTxt(spdKey)} (the ${sp.spacing.toFixed(1)} m line spacing is not the cause)`;
+      showBanner(`${nTear} turn(s) are teardrops at the ASV's ${minTurnR.toFixed(1)} m minimum radius — ${tearWhy}. They swing up to ${maxOutboard.toFixed(0)} m past the line ends; confirm that water is clear.${widenTxt?` ${widenTxt}`:``}`); }
     else if(nRoute){ clearViolation(); showBanner(`${nRoute} transit(s) auto-routed around obstacles (amber). Review the detours before committing.`); }
     else { clearViolation(); showBanner("Chart-feature planning aid — ENC scale/currency varies; NOT hydrographic-certified. The operator remains responsible for the survey plan."); }
     updatePatReadout(); render();

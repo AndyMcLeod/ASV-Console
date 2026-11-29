@@ -3032,7 +3032,12 @@ plain. `tests/path_card.js` 15.
    a true reversal, line ends too close together, or a fold an obstacle forced on a
    detour — because a loop exists at *any* spacing, so a shortfall of turning radius is
    never the reason. `Widen the spacing` is offered only when the spacing is actually
-   below what a semicircle needs; above that there is nothing to widen towards.
+   below what a semicircle needs; above that there is nothing to widen towards. The same
+   holds for a **teardrop**: its banner blames the line spacing only when the spacing is
+   below what a semicircle needs. On a wider pattern a teardrop is one join whose own two
+   line ends lie closer together across the line (an area's edge or a keep-out cut the
+   neighbors at different places), and the banner says so (2026-11-28; a 500 m survey was
+   told its "500.0 m line spacing is below the 29 m").
 
    **The "not a reversal pair" cap comes from the line spacing, not from the hull**
    (`max(60 m, spacing × 1.6)`, the same factor the reversal gate uses). It was a bare
@@ -3095,7 +3100,13 @@ plain. `tests/path_card.js` 15.
    The turn waypoints — the line reversals and the arc points — are drawn
    **unlabeled** (each line already carries its own `L#` label, so per-point `W#`
    numbers are just clutter), and arcs are sampled coarsely (~3 m) so a wide-spacing
-   survey doesn't flood the plan with turn waypoints. Turns and any longer transit are
+   survey doesn't flood the plan with turn waypoints. An arc point is **drawn only where
+   it shows**: one off the chart is skipped, and so is one within a pixel of the arc point
+   drawn just before it in the same color. Zoomed out, a whole turn lands on a pixel or two,
+   and a large area at wide spacing carries tens of thousands of arc points; drawn every
+   one, once a second, they took the chart page 2-3 s a frame and it stopped answering
+   (Andy, 2026-11-28: *"It seems locked up and is not answering commands"*). Line ends and
+   labeled waypoints are always drawn. Turns and any longer transit are
    **nogo-validated**: a transit that would cross a keep-out is **auto-routed around
    it** (grid A\*, drawn amber); only a transit with *no* clear route stays **red**
    and flagged.
