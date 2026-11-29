@@ -9334,6 +9334,18 @@ function surveyLineAtPx(cx, cy, tol){ const o=originPx(); let best=-1, bd=tol||8
     const d=distPtSegPx(cx,cy, a.x-o.x,a.y-o.y, b.x-o.x,b.y-o.y); if(d<bd){ bd=d; best=i; } });
   return best;
 }
+// THE TIME TO THE END OF THE LINE BEING RUN, FROM ONE SPEED IN ONE UNIT (2026-11-29). `distM` is METERS and the
+// vessel's frame carries her speed over the ground in KNOTS (`sog_kn`). The tip below divided the one by the other, so
+// under way it read about HALF the true time - 1000 m at 7.0 kn as 2m 23s (143 "seconds" that were meters per knot),
+// where she needs 4m 38s (278 s) - while the stopped branch, which takes the plan's survey speed in m/s, was right, as
+// was the Mission card's To end row, which converts. The speed is chosen HERE and once: her own over the ground while
+// she makes more than 0.3 kn (`live`, which is also what the tip's "@ 7.0 kn" or "(plan spd)" goes by, so the time and
+// the words beside it cannot name two speeds), else the plan's, `planMs` in m/s. No speed at all is 0 s, never a
+// division. tests/drawn_lines.js 10 drives this and the tip.
+function lineEndEta(distM, sogKn, planMs){
+  const live = sogKn > 0.3, ms = live ? sogKn * 0.514444 : planMs;
+  return {live, sec: ms > 0 ? distM / ms : 0};
+}
 // Operational awareness: hovering the survey line the ASV is CURRENTLY on (during a
 // running survey) shows the time to the end of that line. Only the active line.
 function updateLineTip(e){
@@ -9350,8 +9362,8 @@ function updateLineTip(e){
   const end=(aE.e*fe+aE.n*fn) > (bE.e*fe+bE.n*fn) ? L.a : L.b;   // endpoint ahead of the boat
   const dist=distTo({lat:asv.lat,lon:asv.lon}, end);
   const sog=(S.status&&S.status.sog_kn)||0;
-  const spd=(sog>0.3?sog:roleSpeedMS("survey"));   // this is a COVERAGE line, by construction
-  tip.textContent="line "+lineNo(runLineIdx)+linePartTxt(runLineIdx)+" end · ~"+fmtETA(spd>0?dist/spd:0)+" · "+Math.round(dist)+" m"+(sog>0.3?" @ "+sog.toFixed(1)+" kn":" (plan spd)");
+  const eta=lineEndEta(dist, sog, roleSpeedMS("survey"));   // this is a COVERAGE line, by construction
+  tip.textContent="line "+lineNo(runLineIdx)+linePartTxt(runLineIdx)+" end · ~"+fmtETA(eta.sec)+" · "+Math.round(dist)+" m"+(eta.live?" @ "+sog.toFixed(1)+" kn":" (plan spd)");
   tip.style.left=(e.clientX+14)+"px"; tip.style.top=(e.clientY+14)+"px"; tip.style.display="block";
 }
 // --- per-component timing: coverage LINES and the TURNS between them ------------

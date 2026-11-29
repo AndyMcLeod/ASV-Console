@@ -7,7 +7,8 @@
 // line's, and a cut line reads as its parts: "120 + 120 (60 m gap)".
 // DRIVEN: the page's own linePartContinues, drawnLines, lineNo, lineCount, linePartTxt, buildLineTable,
 // renderLineTable, buildTurnTable, committedPatternInfo and currentActivity, on a three-line boustrophedon whose
-// middle line a keep-out cuts in two.
+// middle line a keep-out cuts in two. And, since 2026-11-29 (check 10), the line tip's own sentence: the page's
+// lineEndEta and updateLineTip, on that cut line run on until 1000 m of it are left.
 //
 //   node tests/drawn_lines.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -26,6 +27,7 @@ process.on("unhandledRejection", __crash);
 const fs = require("fs");
 const path = require("path");
 const G = require("../static/js/geodesy.js");
+const { fmtETA } = require("../static/js/units.js");   // the line tip writes its time through it (check 10)
 
 const ASV_HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html");
 const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
@@ -82,17 +84,26 @@ function bodyStub() {
     querySelectorAll() { return Object.values(nodes); },
   };
 }
-const els = { "#lineTablePanel": { style: { display: "block" } }, "#lineTableBody": bodyStub() };
+const els = { "#lineTablePanel": { style: { display: "block" } }, "#lineTableBody": bodyStub(),
+              "#lineTip": { style: {}, textContent: "" } };
 const world = {
   $: (s) => els[s], llEN: G.llEN, distTo: G.distTo, toEN: G.toEN, azTo: G.azTo, alignDeg: G.alignDeg,
-  fmtDist: (m) => Math.round(m) + " m", fmtMS: (s) => s + "s", roleSpeed: () => "Survey", roleSpeedMS: () => 2,
+  fmtDist: (m) => Math.round(m) + " m", fmtMS: (s) => s + "s", roleSpeed: () => "Survey",
+  // 2 m/s on every role, as checks 3-4 read it - until a check says what each role's speed is (planMs: check 10)
+  planMs: null, roleSpeedMS: (role) => (world.planMs ? world.planMs(role) : 2),
   scheduleTransitEst: () => {}, transitRowHtml: (label) => "<row>" + label + "</row>",
+  // the line tip (check 10): the real fmtETA; the pointer is over the segment `hover` names (-1: over none), which is
+  // the one stub - surveyLineAtPx is a hit test in chart pixels; and the chart starts at the window's corner
+  fmtETA, hover: -1, surveyLineAtPx: () => world.hover, mapEl: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
 };
 // eslint-disable-next-line no-eval
 const page = eval("(function(){ \"use strict\";\n"
   + "const $ = world.$, llEN = world.llEN, distTo = world.distTo, toEN = world.toEN, azTo = world.azTo, alignDeg = world.alignDeg,"
   + " fmtDist = world.fmtDist, fmtMS = world.fmtMS, roleSpeed = world.roleSpeed, roleSpeedMS = world.roleSpeedMS,"
   + " scheduleTransitEst = world.scheduleTransitEst, transitRowHtml = world.transitRowHtml;\n"
+  // the line tip (check 10) reads these: nothing on the chart is being dragged
+  + "const fmtETA = world.fmtETA, surveyLineAtPx = world.surveyLineAtPx, mapEl = world.mapEl,"
+  + " dragging = false, patDrag = null, boundDrag = null, searchDrag = false, roseDrag = false;\n"
   + "let mission = { lines: [], waypoints: [] }, S = {}, asv = null, runLineIdx = -1, curTurn = -1, turnSeg = [],"
   // the TRANSITS (2026-09-25): renderLineTable builds their table from buildHopTable
   + " hopSeg = [], curHop = -1, approachSec = 0, rthSec = 0,"
@@ -109,9 +120,9 @@ const page = eval("(function(){ \"use strict\";\n"
   + decl(/^let _lineTableShape = [^;]*;/m) + "\n"
   + ["lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount", "linePartTxt", "setCellText", "setHtmlIfChanged", "setStyleIfChanged",
      "lineTableSkeleton", "buildLineTable", "buildTurnTable", "reversalScaleM", "isReversalGap", "routeLenM", "hopVia", "buildHopTable",
-     "renderLineTable", "committedPatternInfo", "currentActivity"].map(grab).join("\n")
+     "renderLineTable", "committedPatternInfo", "currentActivity", "lineEndEta", "updateLineTip"].map(grab).join("\n")
   + "\nreturn { drawnLines, lineNo, lineCount, linePartTxt, linePartContinues, buildLineTable, renderLineTable,"
-  + " committedPatternInfo, currentActivity,"
+  + " committedPatternInfo, currentActivity, lineEndEta, updateLineTip,"
   + " set: (o) => { if ('lines' in o) mission.lines = o.lines; if ('run' in o) runLineIdx = o.run;"
   + "   if ('actual' in o) lineActual = o.actual; if ('turns' in o) turnSeg = o.turns; if ('S' in o) S = o.S; if ('asv' in o) asv = o.asv; } }; })()");
 
@@ -240,6 +251,55 @@ check("8. the chart's labels, the turn table, the line tip, the held-survey bar 
         () => "toFixed calls: first " + firstN + ", again " + againN + ", after the drag " + movedN + " then " + movedAgainN
               + ", one number moved (built/again) " + one.join(", ") + ", after the reassign " + svN
               + "; numbers " + [first, moved, back, sv].join(" / "));
+}
+
+// 10. THE LINE TIP'S TIME IS IN SECONDS (2026-11-29). Hovering the line being run shows the time to its end. The
+// distance is METERS and the vessel's frame carries her speed over the ground in KNOTS, and the tip divided the one by
+// the other: under way it read 1000 m at 7.0 kn as 2m 23s - meters per knot, about half - where she needs 4m 38s
+// (278 s). Stopped, on the plan's survey speed in m/s, it was right, which is how it stood so long. DRIVEN: the page's
+// own lineEndEta, and its own updateLineTip over the cut line's second part with 1000 m of it left to run, so the whole
+// sentence is read - the drawn line's number and its part with the time. The plan here is 4 kn on a coverage line and a
+// speed no boat makes on every other role, so WHICH role's speed the tip asks for is read too; and under way at exactly
+// the plan's speed the tip must read the time it reads stopped, whatever the units are called.
+// TEETH (sidecar mutants, each killed by this check): the knots not converted - in lineEndEta, and with the old
+// arithmetic written back into the tip beside it; the plan's m/s converted a second time; the two speeds swapped; the
+// plan asked of the transit role; the tip's words going by a test of their own; the 0.3 kn floor gone; a speed of
+// nothing divided by; the tip shown on a line she is not running.
+{
+  const KN = 0.514444, tip = els["#lineTip"];
+  const LONG = [LINES[0], LINES[1], { a: P(120, 20), b: P(-1200, 20) }];    // line 2's second part, run on west
+  const boat = { ...P(-200, 20), hdg: 270 };                                 // 1000 m short of its west end
+  const say = (sogKn, hover) => {
+    world.hover = hover; tip.textContent = ""; tip.style = {};
+    page.set({ lines: LONG, run: 2, asv: boat, S: { run: "running", behavior: "survey", status: { sog_kn: sogKn } } });
+    page.updateLineTip({ clientX: 50, clientY: 60 });
+    return tip.style.display === "block" ? tip.textContent : "(hidden)";
+  };
+  let moving, atPlan, stopped, creeping, other, eta7, eta0, none, err = null;
+  world.planMs = (role) => (role === "survey" ? 4 * KN : 99);
+  try {
+    moving = say(7.0, 2); atPlan = say(4.0, 2); stopped = say(0, 2); creeping = say(0.2, 2);
+    other = say(7.0, 0);                                                     // the pointer on line 1, she on line 2
+    eta7 = page.lineEndEta(1000, 7, 4 * KN); eta0 = page.lineEndEta(1000, 0, 2);
+    none = [page.lineEndEta(1000, 0, 0), page.lineEndEta(1000, 0, NaN)];     // no plan speed either: 0 s, not a division
+  } catch (e) { err = e; }                                                   // reported by the check, not the crash guard
+  finally { world.planMs = null; world.hover = -1; page.set({ lines: LINES, run: -1, asv: null, S: {} }); }
+  check("10. the line tip's time to the end of the line is in SECONDS: 1000 m at 7.0 kn over the ground reads 4m 38s "
+        + "(278 s), not the 2m 23s of meters divided by knots; under way at the plan's own speed it reads the time it "
+        + "reads stopped; stopped, or not making way, it is the plan's SURVEY speed's time and says so; no speed at "
+        + "all is 0 s, never a division; the sentence names the drawn line and its part; and it shows on the line "
+        + "being run alone",
+        () => { if (err) throw err;
+                return moving === "line 2 (part 2 of 2) end · ~4m 38s · 1000 m @ 7.0 kn"
+                    && atPlan === "line 2 (part 2 of 2) end · ~8m 06s · 1000 m @ 4.0 kn"
+                    && stopped === "line 2 (part 2 of 2) end · ~8m 06s · 1000 m (plan spd)" && creeping === stopped
+                    && other === "(hidden)"
+                    && eta7.live === true && Math.abs(eta7.sec - 1000 / (7 * KN)) < 1e-9 && Math.round(eta7.sec) === 278
+                    && eta0.live === false && eta0.sec === 500
+                    && none.every(x => x.live === false && x.sec === 0); },
+        () => "7.0 kn: '" + moving + "'; 4.0 kn, the plan's: '" + atPlan + "'; stopped: '" + stopped + "'; 0.2 kn: '"
+              + creeping + "'; pointer on line 1: " + other + "; lineEndEta 1000 m at 7 kn " + eta7.sec.toFixed(1)
+              + " s, stopped at 2 m/s " + eta0.sec + " s, no speed " + none.map(x => x.sec).join(" / ") + " s");
 }
 
 // -- EVERY "line N" GOES THROUGH lineNo() ------------------------------------------------
