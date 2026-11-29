@@ -83,6 +83,7 @@ function recalcForSpeed() { recalcs++; }
 eval(grabDecl("SPEED_ROLES") + "\n" + grabDecl("SPEED_SELECTS") + "\n" +
      grab("isStepKey") + "\n" + grab("spdTxt") + "\n" + grab("spdAtTxt") + "\n" + grab("slowestSelectableKey") + "\n" +
      grab("fillSpeedSelects") + "\n" + grab("updateSpeedNote") + "\n" + grab("setRoleSpeed") + "\n" +
+     grab("sogHull") + "\n" + grab("speedOrderTip") + "\n" + grab("hullTitle") + "\n" +     // what the knots ARE on the hull (2026-11-29; tests/sog_order.js)
      grab("roleSpeed") + "\n" + grab("roleSpeedMS") + "\n" +
      "function __roles(){ return SPEED_ROLES; }");
 
@@ -210,7 +211,8 @@ check("8. the route card's told and speeds rows and the vessel card read a whole
       + "its old form)",
       () => /isStepKey\(st\.speed_key\) \? " · told " \+ spdTxt\(st\.speed_key\)/.test(H)
             && /const txt = r \+ " " \+ \(isStepKey\(k\) \? spdTxt\(k\) : k \+/.test(H)
-            && /msp\.textContent = isStepKey\(k\) \? spdTxt\(k\) : k \+/.test(H));
+            && /msp\.textContent = speedRowText\(st\);/.test(H)      // (the vessel card's row is speedRowText's since 2026-11-29)
+            && /return isStepKey\(k\) \? spdTxt\(k\) \+ \(overGround \? " over ground" : ""\) : k \+/.test(H));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed");
 process.exit(fails ? 1 : 0);

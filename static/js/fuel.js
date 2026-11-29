@@ -33,6 +33,7 @@
 // in this file commands anything.
 
 import { legGroundMs } from "./targets.js";
+import { sogLeg } from "./sogorder.js";
 
 /** Knots to meters per second (targets.js's figure, restated so this module reads alone). */
 const FUEL_KN_MS = 0.514444;
@@ -118,29 +119,46 @@ export function legEnergy(model, m, twKn, groundMs) {
 }
 
 /**
+ * ONE LEG'S RUN: {twKn, groundMs} - the speed through the water she burns at and the speed over the ground she covers
+ * it at, its unit vector `u`, in the set `drift`. `kn` is through the water and the set along the leg is added to it,
+ * as on every hull until 2026-11-29 - or, with `sog` {floorKn, topKn} given, `kn` is ORDERED OVER THE GROUND and the
+ * shaft holds it (sogorder.js sogLeg: the Fuel planner's chain - the clock follows the order, the fuel follows what
+ * it took through the water; a stream on her nose costs fuel, not time).
+ */
+export function legRun(kn, drift, u, sog) {
+  if (sog) {
+    const r = sogLeg(kn, drift, u, sog.floorKn, sog.topKn, FUEL_MIN_GROUND_MS);
+    return { twKn: r.twKn, groundMs: r.groundMs };
+  }
+  return { twKn: kn, groundMs: legGroundMs(kn * FUEL_KN_MS, drift, u, FUEL_MIN_GROUND_MS) };
+}
+
+/**
  * The energy to get HOME from a point `distM` away along the water, at `twKn` through it, in the set `drift` {e, n} m/s
  * taken along `u` {e, n}, the straight line from the point to home (the water route bends; the set is one reading at
- * the boat). Null when the distance is unknown.
+ * the boat). Null when the distance is unknown. With `sog` {floorKn, topKn}, `twKn` is the speed ORDERED OVER THE
+ * GROUND (legRun).
  */
-export function homeEnergy(model, distM, twKn, drift, u) {
+export function homeEnergy(model, distM, twKn, drift, u, sog) {
   if (!model || !Number.isFinite(distM)) return null;
   if (distM <= 0) return 0;
-  return legEnergy(model, distM, twKn, legGroundMs(twKn * FUEL_KN_MS, drift, u || { e: 0, n: 0 }, FUEL_MIN_GROUND_MS));
+  const run = legRun(twKn, drift, u || { e: 0, n: 0 }, sog);
+  return legEnergy(model, distM, run.twKn, run.groundMs);
 }
 
 /**
  * The energy home along a WAY HOME of stretches, `pts` [{lat, lon}] from the point to home (2026-10-12: home along a
  * passage, which bends round headlands for hundreds of km): each stretch at `twKn` in the set `drift` taken along ITS
  * OWN direction - homeEnergy summed, so a way home of one straight stretch is exactly homeEnergy's. Each stretch is
- * measured flat at its own mean latitude.
+ * measured flat at its own mean latitude. `sog`: as homeEnergy's.
  */
-export function pathEnergy(model, pts, twKn, drift) {
+export function pathEnergy(model, pts, twKn, drift, sog) {
   if (!model || !Array.isArray(pts)) return null;
   let sum = 0;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], k = Math.cos((a.lat + b.lat) / 2 * Math.PI / 180);
     const e = (b.lon - a.lon) * M_PER_DEG * k, n = (b.lat - a.lat) * M_PER_DEG, L = Math.hypot(e, n);
-    if (L > 0) sum += homeEnergy(model, L, twKn, drift, { e: e / L, n: n / L });
+    if (L > 0) sum += homeEnergy(model, L, twKn, drift, { e: e / L, n: n / L }, sog);
   }
   return sum;
 }
@@ -178,7 +196,7 @@ export function fuelWatch(model, need, farM) {
 }
 
 /**
- * THE MISSION AHEAD, WALKED: `legs` [{a: {e, n}, b: {e, n}, twKn, idx}] in a plane, from where she is now, each flown at
+ * THE MISSION AHEAD, WALKED: `legs` [{a: {e, n}, b: {e, n}, twKn, idx, sog?}] in a plane, from where she is now, each flown at
  * twKn through the water in the set `drift`; `level0` her level now (or null: the usage is still projected);
  * `homeNeedAt(p)` the energy home from a point (or null where it is unknown). Returns
  *
@@ -204,10 +222,12 @@ export function projectMission(model, legs, drift, level0, homeNeedAt) {
     const de = g.b.e - g.a.e, dn = g.b.n - g.a.n, L = Math.hypot(de, dn);
     if (!(L > 0)) continue;
     const u = { e: de / L, n: dn / L };
-    const gms = legGroundMs((g.twKn || 0) * FUEL_KN_MS, drift, u, FUEL_MIN_GROUND_MS);
+    // (a leg ordered over the ground - `g.sog` {floorKn, topKn}, 2026-11-29 - takes its length over the order and
+    // burns at what the shaft made to hold it: legRun)
+    const run = legRun(g.twKn || 0, drift, u, g.sog), gms = run.groundMs;
     const n = Math.max(1, Math.ceil(L / FUEL_STEP_M)), step = L / n;
     for (let k = 1; k <= n; k++) {
-      out.used += legEnergy(model, step, g.twKn, gms);
+      out.used += legEnergy(model, step, run.twKn, gms);
       out.seconds += step / gms;
       alongM += step;
       probe({ e: g.a.e + u.e * step * k, n: g.a.n + u.n * step * k }, g.idx, alongM);

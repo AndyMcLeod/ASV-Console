@@ -36,7 +36,18 @@
       "survey": 7.0,
       "high": 10.0
     },
-    "source": "high 10.0 kn at 3100 rpm: Andy's direct experience with the DriX on the EM712 gondola (2026-10-09: 'absolute top speed at 10 knots with ERPM at 3100'); the 2024 speed law (Fuel planner, 9 points, 1020-3000 rpm) reads 9.3 kn there, low at the top end. low and survey unchanged."
+    "source": "high 10.0 kn at 3100 rpm: Andy's direct experience with the DriX on the EM712 gondola (2026-10-09: 'absolute top speed at 10 knots with ERPM at 3100'); the 2024 speed law (Fuel planner, 9 points, 1020-3000 rpm) reads 9.3 kn there, low at the top end. low and survey unchanged.",
+    "speed_order": "sog",
+    "shaft": {
+      "rpm_idle": 1010,
+      "points": [
+        [1020, 3.811],
+        [2500, 7.695],
+        [3100, 10.0]
+      ],
+      "measured": true,
+      "source": "SPEED IS ORDERED OVER THE GROUND AND THE SHAFT RPM CHANGES TO HOLD IT (Andy, 2026-11-29: 'Generate an interface that allows the user to select speed over ground and allows the SRPM to change in order to achieve the ordered speed'), as her guidance's regulated speed order does - measured on this hull with the EM2040 gondola (vessels/drix08.json, propulsion.shaft.source). points are [rpm, knots through the water]: the 2024 trials' speed law for THIS gondola, kt = 1.1348 + 0.0026241 rpm (Fuel planner, 9 points), from 1020 rpm to 2500 rpm - the window its fuel law was fitted over - and then a straight line to her top as Andy has seen it, 10.0 kn at 3100 rpm (propulsion.source): above 2500 rpm the law alone reads low (9.3 kn at 3100) and could not reach the top speed this file gives her. That last stretch is two sources joined by a line, NOT a measurement - measure it from EM712 logs when there are some. rpm_idle is the engine's logged idle (about 1010 rpm, the EM2040 logs: the same engine)."
+    }
   },
   "maneuvering": {
     "max_turn_rate_deg_s": 20,

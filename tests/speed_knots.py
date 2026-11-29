@@ -193,6 +193,11 @@ check("6. an upload at a whole knot starts at it (\"8\"); one the hull lacks fal
 # 7. COMMANDED SPEED, THROUGH THE WATER. In slack water she makes good what she is told; in a 1 kn stream dead ahead the
 #    throttle still holds 7 through the water and she makes good about 6 over the ground - the environment acts on the
 #    commanded speed, it does not replace it.
+#    ⚠ WHERE THIS RULE LIVES SINCE 2026-11-29 (Andy: "Generate an interface that allows the user to select speed over
+#    ground and allows the SRPM to change in order to achieve the ordered speed. This also works with BEN, but not the
+#    [small-class boat]. for [the small-class boat] stay with the existing paradigm for now"): on the SMALL-CLASS BOAT's whole knots, and on every
+#    hull's NAMED speeds - the console's own. The DriX's and BEN's whole knots are ordered over the ground and held by
+#    the shaft: tests/sog_order.py. So this check drives the small-class boat at 4 kn, and the DriX at her named survey.
 class _Stream:
     def __init__(self, kn, set_deg):
         self.kn, self.set_deg = kn, set_deg
@@ -225,15 +230,22 @@ def run_at(key, stream_kn):
 
 
 _real_currents = A.CURRENTS
-calm = run_at("7", 0.0)
-head = run_at("7", 1.0)
+use("zboat_1800hs")
+calm = run_at("4", 0.0)
+head = run_at("4", 1.0)
 A.CURRENTS = _real_currents                           # apply_vessel re-points the real one at the port's model
-check("7. COMMANDED THROUGH THE WATER: told 7 kn she runs 7 through the water either way, and makes good 7 kn over "
-      "the ground in slack water and about 6 in a 1 kn stream dead ahead",
-      lambda: calm[2] == head[2] == "7" and abs(calm[0] - 7.0) < 0.05 and abs(head[0] - 7.0) < 0.05
-      and abs(calm[1] - 7.0) < 0.15 and abs(head[1] - 6.0) < 0.25,
-      lambda: "slack: through the water %.2f, made good %.2f kn; 1 kn ahead: %.2f, made good %.2f kn"
-      % (calm[0], calm[1], head[0], head[1]))
+use("drix08_em712")
+named = run_at("survey", 1.0)                         # the console's own speed: through the water on every hull
+A.CURRENTS = _real_currents
+check("7. COMMANDED THROUGH THE WATER (the small-class boat's whole knots; every hull's named speeds): told 4 kn the "
+      "small-class boat runs 4 through the water either way, and makes good 4 kn over the ground in slack water and "
+      "about 3 in a 1 kn stream dead ahead; the DriX told her named survey runs 7.0 through the water and makes about "
+      "6 against that knot (her whole knots are held over the ground: tests/sog_order.py)",
+      lambda: calm[2] == head[2] == "4" and abs(calm[0] - 4.0) < 0.05 and abs(head[0] - 4.0) < 0.05
+      and abs(calm[1] - 4.0) < 0.15 and abs(head[1] - 3.0) < 0.25
+      and named[2] == "survey" and abs(named[0] - 7.0) < 0.05 and abs(named[1] - 6.0) < 0.25,
+      lambda: "small-class slack: through the water %.2f, made good %.2f kn; 1 kn ahead: %.2f, made good %.2f kn; "
+      "DriX survey, 1 kn ahead: %.2f, made good %.2f kn" % (calm[0], calm[1], head[0], head[1], named[0], named[1]))
 
 # 8. THE CONSOLE'S OWN SPEEDS ARE UNCHANGED. hold_speed_kn climbs the NAMED ladder: a set low no longer beats goes to
 #    survey (7), never to a whole knot between (5) - the steps are the operator's, not the hold's.

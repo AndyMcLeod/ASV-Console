@@ -313,7 +313,8 @@ console.log("CPA / TCPA — the closest two vessels will come, and when:");
   const minMs = +(/const CPA_MIN_LEG_MS = ([\d.]+);/.exec(RAW) || [])[1];
   const mkTrack = new Function("S", "asv", "nogo", "guardTrack", "groundVel", "runRoute", "runLegKeys", "V", "roleSpeed",
     "speedRole", "KN_TO_MS", "routeTrack", "legGroundMs", "let cpaTrackMemo = {key: null, route: null, val: null}; const CPA_MIN_LEG_MS = "
-    + minMs + ";\n" + grabFn("cpaTrack") + "\nreturn cpaTrack;");
+    + minMs + ";\n" + grabFn("sogHull") + "\n" + grabFn("isSogKey") + "\n" + grabFn("keyLegRun") + "\n"
+    + grabFn("cpaTrack") + "\nreturn cpaTrack;");
   const KN = 0.514444, COS42 = Math.cos(42 * Math.PI / 180);
   const at = (e, n) => ({ lat: 42.0 + n / M_PER_DEG_LAT_42, lon: -70.0 + e / (M_PER_DEG_LAT_42 * COS42) });
   const route = [at(0, 0), at(1000, 0), at(1000, 1000)];

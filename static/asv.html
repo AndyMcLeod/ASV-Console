@@ -1232,6 +1232,10 @@
         <div class="vrow"><span class="vk">Doing</span><span class="vv" id="mi_activity" style="text-transform:uppercase;" title="What the vessel is doing RIGHT NOW. SURVEYING means it is on a coverage line - and nothing else does. The approach from home, every reversal between lines, a hop between coverage regions, a Go-To and a Return-to-Home are all TRANSITING: the vehicle is under way but not acquiring survey coverage. This is the distinction any continuously-collected data (sonar) must be segmented by.">--</span></div>
         <div class="vrow"><span class="vk">Mode</span><span class="vv" id="mi_type" style="text-transform:uppercase;" title="The behavior the RUN is in: survey / search / goto / rth / transit. This stays the same for the whole run - it is not what the vessel is doing at this moment (see Doing).">--</span></div>
         <div class="vrow"><span class="vk">Speed</span><span class="vv" id="mi_speed" title="The speed the VESSEL is running to, as it reports it — not merely what the selector says. They should agree; if they do not, this is the one that is moving the boat.">--</span></div>
+        <!-- THE SHAFT (2026-11-29, Andy: "select speed over ground and allows the SRPM to change in order to achieve the
+             ordered speed"): the shaft RPM the vessel is ordered and her speed through the water, on a hull with a shaft
+             (the DriX, BEN) - shown only for one (shaftSay). Under an order over the ground it is the RPM that moves. -->
+        <div class="vrow" id="mi_shaft_row" style="display:none"><span class="vk">Shaft</span><span class="vv" id="mi_shaft">--</span></div>
         <div class="vrow"><span class="vk">Waypoint</span><span class="vv" id="v_wpt" title="Progress along the uploaded route. Before Upload it shows the planned waypoint count.">--</span></div>
         <div class="vrow"><span class="vk">Length</span><span class="vv" id="mi_len" title="Total routed run length (ENC-routed path, incl. the approach)">--</span></div>
         <div class="vrow"><span class="vk">To end</span><span class="vv" id="mi_toend" title="Remaining distance and ~time to the end of the plan (live SOG when moving, else the plan speed)">--</span></div>
@@ -1393,10 +1397,12 @@ import { scanChartSliced, EXPLAIN_PX as INK_EXPLAIN_PX, ATTACH_M as INK_ATTACH_M
 // serve - the floats at Pepperrell Cove (Andy, 2026-09-30). Pure, like chartink.js: features in, gaps out.
 import { skinGaps, skinGapFeature, SKIN_KIND, SKIN_CLASSES, skinOverHarbour } from "/static/js/skin.js";
 // Coming in on the drift: where to stop the prop, and whether it is safe to.
-import { coastLc, coastWorthIt, solveCoast, COAST_ARRIVE_MS, slowLaw, slowLeadM, leadWant, slowProfile } from "/static/js/coast.js";
+import { coastLc, coastWorthIt, solveCoast, COAST_ARRIVE_MS, slowLaw, slowLeadM, leadWant, slowProfile,
+         speedStep } from "/static/js/coast.js";
+import { sogHoldKn, sogLeg, shaftRpmFor } from "/static/js/sogorder.js";
 import { easeOffered } from "/static/js/turns.js";
 import { MAX_HALF_M, SKEW_LIMIT_DEG, arcPts, cornerSlowPlan, minTurnRadiusM, shortenSeg,
-         teardropTurn, turnWithRetry, joinBreaches, SPEED_CMD_LATENCY_S } from "/static/js/turns.js";
+         teardropTurn, turnWithRetry, joinBreaches, SPEED_CMD_LATENCY_S, SPEED_RAMP_KN_S } from "/static/js/turns.js";
 import { CHART_EDGE_M, LANE_FRAC, SEG_LEN_M, beyondChart, beyondChartSay, buoyChannelLane, buoyageNote, channelLaneRoute,
          channelSpanKeepouts, channelTurnKeepouts, deepNote, deepWhy, dilateGrid, gateLegClear, marginRunsAfter, offshoreNote,
          holdTarget, junctionKnot, legPath, narrowChannelLane, passageJoinVia, planNogoRoute, pruneJunctionKnots,
@@ -1934,6 +1940,113 @@ function roleSpeed(role){
 // ... and in m/s, which is what every duration estimate on this page actually wants.
 function roleSpeedMS(role){ return (V.SPEED_KN[roleSpeed(role)] || V.SPEED_KN.survey) * 0.514444; }
 
+// ── A SPEED ORDERED OVER THE GROUND (2026-11-29, Andy: "Generate an interface that allows the user to select speed over
+// ground and allows the SRPM to change in order to achieve the ordered speed. This also works with BEN, but not the
+// [small-class boat]. for [the small-class boat] stay with the existing paradigm for now") ──────────────────────────────────────────────────────────
+// On a hull whose file says propulsion.speed_order "sog" (the DriX with either gondola, BEN) the OPERATOR'S speeds - the
+// whole knots: the three selectors, a zone's speed, the No-wake speed - are over the ground, and the vessel changes her
+// shaft RPM to hold them (asv_console.py sog_hold_kn; static/js/sogorder.js is the same arithmetic for the page's own
+// predictions). This replaces, on those hulls, his rule of 2026-10-09 ("commanded speed that environmental forcing will
+// affect") - every other hull keeps it.
+// ⚠ THE NAMED SPEEDS ARE THROUGH THE WATER ON EVERY HULL - the guard's low, an escape's high, the hold's slowest that
+// makes way - so isSogKey is false for them, and everything below that asks "is this slower than that" asks it of the
+// speeds THROUGH THE WATER (keyTwKn). An order over the ground is never run slower through the water than her LOW
+// (sogLimitsKn's floor, the console's sog_floor_kn): a slow-down to low is then never FASTER than the order it replaces
+// - with the floor at her idle in gear, as the first cut had it, low sped her up with the stream astern (the review).
+/** Does the active hull's FILE order her over the ground: propulsion.speed_order "sog", with the shaft that holds it -
+ *  the console refuses a file that says one without the other (validate_vessel). What the selectors and their notes
+ *  say of the hull; what a KEY is on the link she is on is isSogKey's question. */
+function sogHull(){ const p = V.VESSEL && V.VESSEL.propulsion; return !!(p && p.speed_order === "sog" && p.shaft); }
+/** Is `k` a speed ordered over the ground - one of the operator's whole knots, on such a hull? A named speed never is.
+ *  ⚠ AND ON A LINK THAT SAYS SO: a vessel that holds an order over the ground says `speed_order` on every frame
+ *  (asv_console.py SimVcu, "sog" or "stw"). A link whose frames say nothing of it (none today - the simulator's is the
+ *  only link there is) holds no such order whatever the file says, and a whole knot is then a speed through the water:
+ *  floored against the set and reckoned as one, which is what the guard's look-ahead takes it for (guardTrack reads
+ *  the same word). Left to the file alone, half the page would model a boat the other half does not (the review). */
+function isSogKey(k){
+  if(!/^\d+$/.test(String(k)) || !sogHull()) return false;
+  const st = (typeof S !== "undefined" && S && S.status) || null;
+  return !(st && st.time != null && st.speed_order == null);
+}
+/** What an order over the ground is held within, through the water - her LOW, the slowest she is run, and her top
+ *  speed (asv_console.py sog_floor_kn and SPEED_KN.high) - and `slow`, her own throttle's step down to a slower speed
+ *  (coast.js speedStep with the hull's own law: the cut in gear where one is measured, the engine's ramp where not),
+ *  which the guard's look-ahead walks her down, and `lookaheadM`, how far ahead on the leg her line-follower steers
+ *  for (maneuvering.lookahead_m): one of the two courses her shaft is asked of there (guard.js projectRoute, opts.sog). */
+function sogLimitsKn(){
+  const kn = V.SPEED_KN || {}, man = (V.VESSEL && V.VESSEL.maneuvering) || {};
+  const law = slowLaw(man.slowdown);
+  return {floorKn: kn.low || 0, topKn: kn.high || 0, lookaheadM: +man.lookahead_m || 0,
+          slow: (v, want, dt, st) => speedStep(v, want, dt, st, law, SPEED_RAMP_KN_S * 0.514444)};
+}
+/**
+ * THE SPEED THROUGH THE WATER A KEY IS RUN AT, knots. Any key but one ordered over the ground: its own knots, as ever.
+ * One ordered over the ground: what the shaft must make to hold it down the COURSE she is making good (her heading
+ * while she has no way on) in the set now running - the vessel's own arithmetic (sogHoldKn: the course, never the
+ * heading), from her own report. It is the speed she SETTLES at on this course, not the one she is doing this instant
+ * nor the one another leg will want. With neither reported, the order itself (calm water's answer).
+ */
+function keyTwKn(key){
+  const kn = V.SPEED_KN ? V.SPEED_KN[key] : undefined;
+  if(kn == null || !isSogKey(key)) return kn;
+  const st = (typeof S !== "undefined" && S && S.status) || {};
+  const crs = (Number.isFinite(st.cog_deg) && st.sog_kn > 0.5) ? st.cog_deg
+            : Number.isFinite(st.heading_deg) ? st.heading_deg : Number.isFinite(st.cog_deg) ? st.cog_deg : null;
+  if(crs == null) return kn;
+  const dr = groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, lim = sogLimitsKn();
+  return sogHoldKn(kn, crs, dr.e, dr.n, lim.floorKn, lim.topKn).kn;
+}
+/**
+ * THE FASTEST A KEY CAN HAVE HER THROUGH THE WATER in the set now running, knots: a key ordered over the ground with
+ * the whole set dead on her nose - the order and the set, up to her top; any other key its own knots. For the
+ * questions that must not be answered low whatever course she is on when they come true: the speed a drift-in is
+ * released from, whether an arrival has speed to take off.
+ */
+function keyTwMaxKn(key){
+  const kn = V.SPEED_KN ? V.SPEED_KN[key] : undefined;
+  if(kn == null || !isSogKey(key)) return kn;
+  const lim = sogLimitsKn();
+  return Math.max(lim.floorKn, Math.min(lim.topKn || kn, kn + setMsNow() / 0.514444));
+}
+/**
+ * IS KEY `a` FASTER THAN KEY `b` FOR HER NOW? Two speeds of one kind - both through the water, or both ordered over the
+ * ground - by their knots, as it always was (and so on every hull not ordered over the ground). One of each, a named
+ * speed against a whole knot: through the water, down the course she is making good in the set now running (keyTwKn)
+ * - which is also which is the faster over the ground there. By their bare knots a 4 kn low and a 4 kn order are one
+ * speed; with 2 kn on her nose the order is 2 kn the faster, and a raise from one to the other went unseen by the
+ * governor's refusal to raise while a deviation settles, and a zone's speed could "cap" her upward (the review,
+ * 2026-11-29).
+ */
+function keyFaster(a, b){
+  const ka = (V.SPEED_KN && V.SPEED_KN[a]) || 0, kb = (V.SPEED_KN && V.SPEED_KN[b]) || 0;
+  if(isSogKey(a) === isSogKey(b)) return ka > kb;
+  return (keyTwKn(a) || 0) > (keyTwKn(b) || 0);
+}
+/**
+ * THE SPEED A RELEASE OF THE GUARD'S SLOW-DOWN PUTS BACK, in its own model: {key, ms, sog} - the role's key, her speed
+ * through the water at it (m/s; an order over the ground at what the shaft makes to hold it - keyTwKn), and for an
+ * order over the ground the `sog` the look-ahead walks it by (guard.js projectRoute), else null. The release's
+ * counterfactual asks "would this speed put the keep-out back inside the horizon" of exactly this.
+ */
+function restoreSpeed(){
+  const key = roleSpeed(speedRole());
+  return {key, ms: (keyTwKn(key) || 0) * 0.514444,
+          sog: isSogKey(key) ? {kn: V.SPEED_KN[key], ...sogLimitsKn()} : null};
+}
+/**
+ * A LEG FLOWN AT `key`, its unit vector `u` {e, n}, in the set `drift` {e, n} m/s: {groundMs, twKn, state} - her speed
+ * over the ground along it (never under `minMs`) and the speed through the water it takes. ONE answer for the AIS
+ * route clock and the mission's fuel, so the two cannot disagree about a leg. A key ordered over the ground makes its
+ * own knots over the ground while the shaft can hold them, and takes whatever that needs through the water (sogLeg:
+ * `state` "holding", "top" or "floor"); any other key is through the water, the set along the leg added to it
+ * (targets.js legGroundMs; `state` null).
+ */
+function keyLegRun(key, drift, u, minMs){
+  const kn = (V.SPEED_KN && V.SPEED_KN[key]) || 0;
+  if(isSogKey(key)){ const lim = sogLimitsKn(); return sogLeg(kn, drift, u, lim.floorKn, lim.topKn, minMs); }
+  return {groundMs: legGroundMs(kn * KN_TO_MS, drift, u, minMs), twKn: kn, state: null};
+}
+
 /**
  * THE SLOWEST SPEED THAT STILL MAKES WAY in the set now running, or null with no speed table.
  *
@@ -1971,8 +2084,25 @@ function slowestMakingWayKey(driftMs){
 function slowKeyFor(driftMs, runningKey){
   const k = slowestMakingWayKey(driftMs);
   if(!k) return null;
-  const run = V.SPEED_KN[runningKey];
-  return (run != null && V.SPEED_KN[k] >= run) ? null : k;
+  // ⚠ BOTH THROUGH THE WATER (2026-11-29): `k` is a named speed - through the water on every hull - and a key she runs
+  // that is ordered over the ground is run at whatever the shaft holds it with (keyTwKn). Holding 5 kn over the
+  // ground with 3 kn of stream astern she is already at her 4 kn low through the water - the slowest an order is run
+  // - and a 4 kn low has nothing to take off, though by their bare knots 4 is less than 5. Not sent, and said.
+  const run = keyTwKn(runningKey);
+  if(run != null && V.SPEED_KN[k] >= run) return null;
+  // ⚠ AND NOT A SPEED THAT IS FASTER ON ANOTHER COURSE (the review, 2026-11-29). In a set too strong for low the slowest
+  // named speed that makes way is survey or high - a speed THROUGH THE WATER, held on every leg after - and judged on
+  // the course she stems the set on it does slow her (the EM2040 at 5 kn in 3.6 kn: 8.6 through the water to 7). Then it
+  // carries her round the turn at 7 through the water with the set astern - 10.6 kn over the ground, where her own
+  // order would have had her at her low and 7.6. An order over the ground never runs her slower through the water
+  // than her low or the order less the whole set, the greater; a named speed faster than THAT is faster than the
+  // order on the leg the hazard may be on, and is no slow-down: not offered, and the rung says so, as it does when
+  // there is nothing to take off. Low itself never is (it is that floor), so in every lesser set nothing changes.
+  if(isSogKey(runningKey)){
+    const least = Math.max(sogLimitsKn().floorKn, (V.SPEED_KN[runningKey] || 0) - (driftMs > 0 ? driftMs : 0) / 0.514444);
+    if(V.SPEED_KN[k] > least + 1e-9) return null;
+  }
+  return k;
 }
 /**
  * ⚠ "ALREADY SLOW" IS WHAT SHE IS DOING, NOT WHAT SHE WAS TOLD (2026-10-03, Andy: "fix the guard's model of slowing
@@ -2004,7 +2134,8 @@ function cutAge(key, twMs){
   if(!sd || !key || !speedWant || speedWant.key !== key || !(speedWant.tw > 0) || !(twMs >= 0)) return null;
   const st = (S && S.status) || {};
   if(typeof st.speed_key === "string" && st.speed_key !== key) return null;
-  const law = slowLaw(sd), v1 = (V.SPEED_KN[key] || 0) * 0.514444;
+  // (the cut's target is a speed THROUGH THE WATER: a key ordered over the ground comes down to what holds it - keyTwKn)
+  const law = slowLaw(sd), v1 = (keyTwKn(key) || 0) * 0.514444;
   const prof = law ? slowProfile(speedWant.tw, v1, law, SPEED_CMD_LATENCY_S, 0) : null;
   if(!prof) return null;                                  // nothing to shed when it was sent: no cut
   const el = Math.max(0, (Date.now() - speedWant.at) / 1000);
@@ -2025,7 +2156,7 @@ function cutUnderWay(runningKey, twMs, making){
 function slowingOpts(v0, key){
   const sd = V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.slowdown;
   if(!sd || !key) return {};
-  const v1 = (V.SPEED_KN[key] || 0) * 0.514444;
+  const v1 = (keyTwKn(key) || 0) * 0.514444;           // through the water: an order over the ground at what holds it
   const prof = slowProfile(v0, v1, slowLaw(sd), SPEED_CMD_LATENCY_S, cutAge(key, v0) || 0);
   return prof ? {twMs: v0, twAt: prof} : {};
 }
@@ -2054,6 +2185,11 @@ function setMsNow(){
  * radius it builds is the radius she flies. Calm water: the key, untouched.
  */
 function makesWayKey(key){
+  // ⚠ A SPEED ORDERED OVER THE GROUND IS NOT FLOORED (2026-11-29): the floor exists for a speed through the water the
+  // set can beat, and an order over the ground cannot be beaten that way - the shaft makes whatever holds it, and a
+  // set stronger than her top speed is said by the vessel (sog_hold "top"), not answered by a faster order. Floored,
+  // a 4 kn turn in a 3.6 kn stream was sent as SURVEY - 7 kn through the water - which is no turn speed at all.
+  if(isSogKey(key)) return key;
   const floor = slowestMakingWayKey(setMsNow());
   return (floor && V.SPEED_KN && V.SPEED_KN[key] != null && V.SPEED_KN[floor] > V.SPEED_KN[key]) ? floor : key;
 }
@@ -2190,7 +2326,12 @@ function leadFor(want, prev){
     const relM = st.coast_from_m != null && st.coast_from_m > 0 ? +st.coast_from_m : 0;
     const d = Math.max(0, left - relM);
     const latched = (prev && prev.route === route && prev.arrival) ? 0 : -1;
-    const lw = leadWant((V.SPEED_KN[want] || 0) * 0.514444, v, j => (j === 0 ? {d, ms: arrMs} : null),
+    // ⚠ THE ARRIVAL'S SPEED IS THROUGH THE WATER (a named speed), SO THE ONE SHE RUNS IS ASKED THERE TOO (the review,
+    // 2026-11-29): by their bare knots a 4 kn order is no faster than a 4 kn low, and with 2 kn on her nose - 6 kn
+    // through the water - no slow-down was led at all. The most the order can have her through the water
+    // (keyTwMaxKn - the set dead ahead, whatever course the end is on), so the lead errs long; and it does not change
+    // at a turn, which the lead must not (leadWant: it does not let go half way).
+    const lw = leadWant((keyTwMaxKn(want) || 0) * 0.514444, v, j => (j === 0 ? {d, ms: arrMs} : null),
                         law, SPEED_CMD_LATENCY_S, latched, setAlong);
     return lw.j < 0 ? null : {route, idx: route.length, key: arrKey, d, arrival: true, coast: relM > 0};
   }
@@ -2207,9 +2348,24 @@ function leadFor(want, prev){
     return {d: cum[j], ms: (k && V.SPEED_KN[k] != null) ? ms(k) : Infinity}; };
   const latched = (prev && prev.route === route && prev.idx > wi) ? prev.idx - wi - 1 : -1;
   const lw = leadWant(ms(want), v, ahead, law, SPEED_CMD_LATENCY_S, latched, setAlong);
-  if(lw.j < 0) return null;
-  const idx = wi + 1 + lw.j;
-  return {route, idx, key: keyAt(idx), d: ahead(lw.j).d};
+  let j = lw.j;
+  // ⚠ A NAMED SPEED AHEAD IS THROUGH THE WATER, AND UNDER AN ORDER OVER THE GROUND SHE MAY BE FASTER THROUGH IT THAN THE
+  // ORDER'S KNOTS (the review, 2026-11-29). The lead above compares bare knots, which between two whole knots errs
+  // long; but a leg at 4 kn followed by a LOW leg - a flagged corner, a slow-radius turn - read "4 is not less than
+  // 4" and led nothing, while with 2 kn on her nose she is at 6 kn through the water and needs ~39 m to come down:
+  // she reached the corner the walk certified at low 2 kn fast. So the named legs ahead are asked again, against the
+  // most the order can have her through the water (keyTwMaxKn - it does not change at a turn, which a lead must not),
+  // and the slower through the water of the two answers is led - the nearer, if they are one speed.
+  if(isSogKey(want)){
+    const named = jj => { const a = ahead(jj), k = a ? keyAt(wi + 1 + jj) : null;
+      return !a ? null : (k && !isSogKey(k)) ? a : {d: a.d, ms: Infinity}; };
+    const ln = leadWant((keyTwMaxKn(want) || 0) * 0.514444, v, named, law, SPEED_CMD_LATENCY_S, latched, setAlong);
+    if(ln.j >= 0 && (j < 0 || (keyTwKn(keyAt(wi + 1 + ln.j)) || 0) < (keyTwKn(keyAt(wi + 1 + j)) || 0)
+                     || ((keyTwKn(keyAt(wi + 1 + ln.j)) || 0) === (keyTwKn(keyAt(wi + 1 + j)) || 0) && ln.j < j))) j = ln.j;
+  }
+  if(j < 0) return null;
+  const idx = wi + 1 + j;
+  return {route, idx, key: keyAt(idx), d: ahead(j).d};
 }
 function leadSpeedKey(want, prev){
   govLead = leadFor(want, prev);
@@ -2415,8 +2571,14 @@ function solveCoastFor(plan){
   const solveFrom = v0Ms => solveCoast({H: path[path.length-1], ko: nogo.ko, buf: nogo.buffer || 0,
                                         frame: nogo.frame, v0Ms, lc: lc.lc, setMs, setDeg: st.env_set_deg,
                                         path, holdClear: plan.holdClear});
-  const passKn = V.SPEED_KN[roleSpeed("transit")] || 0;
-  const vHigh = Math.max(passKn, st.sog_kn || 0) * KN;
+  // ⚠ THROUGH THE WATER (the review, 2026-11-29): the coast is a law of the water, and `v0` is her speed through it.
+  // A passage speed ordered over the ground has her FASTER through the water than its knots with the set on her nose
+  // - told 4 kn in 2 kn of head set she makes 6 - and solved from the order's bare knots the release came late and
+  // she carried past the hold point: the one error of the two above that hits a pier. So the most the order can have
+  // her through the water (keyTwMaxKn: the set dead ahead, up to her top), and her own speed through the water where
+  // she reports one. A speed through the water (a named speed, a hull not ordered over the ground) is its own knots.
+  const passKn = keyTwMaxKn(roleSpeed("transit")) || 0;
+  const vHigh = Math.max(passKn, st.sog_kn || 0, Number.isFinite(st.stw_kn) ? st.stw_kn : 0) * KN;
   const arrKey = roleSpeed("hold"), arrKn = V.SPEED_KN[arrKey];
   const law = slowLaw(man.slowdown);
   let sol = null;
@@ -2632,7 +2794,7 @@ function arrivalSay(kind, plan){
            + plan.coast.why
            + (plan.coast.lc && !plan.coast.lc.measured ? " (on an ESTIMATED coast length, never measured on this hull)" : "");
   if(!plan.degraded && slowLaw(((V.VESSEL && V.VESSEL.maneuvering) || {}).slowdown)
-     && arrKn < (V.SPEED_KN[roleSpeed("transit")] || 0))
+     && arrKn < (keyTwMaxKn(roleSpeed("transit")) || 0))      // through the water, as leadFor's arrival asks it
     return "slowing in gear to " + arrSay + " before the hold point - no drift-in solved, so the prop is not stopped";
   return null;
 }
@@ -3245,8 +3407,12 @@ function guardTrack(p, vel, drift){
   // astern of her, between runRoute[idx-1] and her: measured from that waypoint it read as already passed, and the
   // look-ahead ran up the line while she turned to run twelve lengths down it (the review's finding SR-2).
   const from = (legStart && legStart.idx === idx) ? legStart : (idx > 0 ? runRoute[idx - 1] : null);
+  // SHE HOLDS AN ORDER OVER THE GROUND (2026-11-29) when the vessel says so of a key that is one: the projection then
+  // walks her at what the shaft makes on each heading (guard.js projectRoute, opts.sog), not at one speed through the
+  // water carried round the turns. Her own report, never the selector: a named speed, a hold or a drift-in reads "stw".
+  const sog = (st.speed_order === "sog" && isSogKey(st.speed_key)) ? {kn: V.SPEED_KN[st.speed_key], ...sogLimitsKn()} : null;
   return {route: ahead.map(w=>nogo.frame.toEN(w)), idx, ahead,
-          hdgDeg: st.heading_deg, twMs,
+          hdgDeg: st.heading_deg, twMs, sog,
           turnRateDegS: V.MAX_TURN_RATE_DEG_S,
           approachM: Math.max(0.5, +(mission.approach_radius_m) || 1),
           prev: from ? nogo.frame.toEN(from) : null};
@@ -5678,7 +5844,11 @@ function clearanceGuard(){
       // ⚠ BUT NOT ON STATION (2026-09-30): there the release restores no plan speed - the hold role governs her - and
       // the ladder judges the drift, which the throttle does not change, so there is no counterfactual to ask.
       if(vel && !onStation){
-        const back = (V.SPEED_KN[roleSpeed(speedRole())] || 0) * 0.514444;
+        // ⚠ THE SPEED RESTORED IS ASKED IN ITS OWN MODEL (2026-11-29): a role speed ordered over the ground comes back
+        // as what the shaft makes to hold it (keyTwKn), and its projection walks the order round the turns (sogBack) -
+        // judged at its bare knots through the water, a 7 kn order with 2 kn of stream on her nose was released as 7
+        // where she comes back to 9.
+        const rs = restoreSpeed(), back = rs.ms, sogBack = rs.sog;
         const velBack = restoreVel(vel, drift, back);
         // ⚠⚠ AND OF THE CONTACTS IN REACH AT THAT SPEED (2026-09-29). The reach grows with the speed on a hull that
         // needs water to come down to LOW (aisReachM: the DriX's is 50 m at LOW, ~96 m at 7 kn), and the release is a
@@ -5694,7 +5864,7 @@ function clearanceGuard(){
         // velocity would ask a route-aware question at the speed the boat is doing now -
         // which is the speed that made it clear, and it would release every time.
         release = guardAssess(p, velBack, drift, koBack, buf,
-                              {...(trk||{}), twMs: trk ? back : undefined, edge:false}
+                              {...(trk||{}), twMs: trk ? back : undefined, sog: trk ? sogBack : null, edge:false}
                              ).level === "clear";
       }
       // ⚠ AND IT HAS TO KEEP SAYING SO. See RELEASE_HOLD_MS: the counterfactual is the
@@ -5925,7 +6095,7 @@ function clearanceGuard(){
         // the command's clock and nothing else), so the release check, not the governor, decides when she may speed up.
         clearance.slowed = true; clearance.slowKey = runningKey;
       } else if(speedWant && speedWant.key !== runningKey && runningKey === slowestMakingWayKey(driftMs)
-                && (V.SPEED_KN[speedWant.key] || 0) > (V.SPEED_KN[runningKey] || 0)){
+                && (keyTwKn(speedWant.key) || 0) > (V.SPEED_KN[runningKey] || 0)){   // (both through the water: keyTwKn)
         // A FASTER WANT STILL ON ITS WAY (2026-10-03, the review): she reports the slow key, but the console's last command
         // is faster - the governor raising her - and the vessel has not reported it yet. Seeing "nothing to take off" let that
         // raise through toward a hazard reading SLOW; the slow key is sent again, which replaces the raise, and the rung holds.
@@ -5936,7 +6106,9 @@ function clearanceGuard(){
         // Said once a minute rather than commanded silently - a boat below the set is standing
         // still, and the operator should know the rung is NOT what is holding her.
         const making = slowestMakingWayKey(driftMs);
-        const below = !!(making && V.SPEED_KN[runningKey] != null && V.SPEED_KN[making] > V.SPEED_KN[runningKey]);
+        // (a key ordered over the ground is never "below the set": the shaft holds it - she has nothing to take off
+        // because she is already as slow through the water as low would make her, and that needs no word)
+        const below = !!(making && !isSogKey(runningKey) && V.SPEED_KN[runningKey] != null && V.SPEED_KN[making] > V.SPEED_KN[runningKey]);
         if(below && Date.now() - (clearance.slowRefusedAt || 0) > 60000){
           clearance.slowRefusedAt = Date.now();
           flashNote("Keep-out " + (a.tEntry||0).toFixed(0) + " s ahead — NOT slowed: " + runningKey
@@ -6018,7 +6190,7 @@ function clearanceGuard(){
         // ⚠ FLOWN AS SHE FLIES IT (2026-10-03): from the speed she is doing, through the command's latency and the dead
         // time, down in gear - not at LOW from this instant (slowingOpts; {} on a hull with no measured slow-down).
         const atLow = guardAssess(p, restoreVel(vel, drift, lowMs), drift, koAll, buf,
-                                  {...trk, twMs: lowMs, edge: false, ...slowingOpts(trk.twMs, lieuKey)});
+                                  {...trk, sog: null, twMs: lowMs, edge: false, ...slowingOpts(trk.twMs, lieuKey)});   // (LOW is through the water: no order over the ground in this walk)
         if(atLow.level !== "hold" && atLow.level !== "helm"){
           clearance.slowed = true;
           clearance.slowKey = lieuKey;
@@ -6053,7 +6225,7 @@ function clearanceGuard(){
       const lowMs = (V.SPEED_KN[slowLieu.key || "low"] || 0) * 0.514444;
       const stillAnswers = !!(trk && vel && lowMs > 0) && ["hold", "helm"].indexOf(
         guardAssess(p, restoreVel(vel, drift, lowMs), drift, koAll, buf,
-                    {...trk, twMs: lowMs, edge: false, ...slowingOpts(trk.twMs, slowLieu.key || "low")}).level) < 0;
+                    {...trk, sog: null, twMs: lowMs, edge: false, ...slowingOpts(trk.twMs, slowLieu.key || "low")}).level) < 0;
       const taken = typeof st.speed_key === "string" ? st.speed_key === (slowLieu.key || "low")
                   : (st.sog_kn != null && slowLieu.sog != null && st.sog_kn <= slowLieu.sog - 0.2);
       if(!stillAnswers) lieuFailed = "slowing no longer answers it from here";
@@ -6616,8 +6788,7 @@ function zoneTrack(zc, jobKey, toldKey){
       + zoneApplies(z, (V.VESSEL && V.VESSEL.hull && V.VESSEL.hull.loa_m) || 0).why + ". Her speed is unchanged.");
   }
   if(zc && zc.key && zc.zone){
-    const id = zoneId(zc.zone), capping = toldKey === zc.key && jobKey !== zc.key
-                                         && (V.SPEED_KN[jobKey] || 0) > (V.SPEED_KN[zc.key] || 0);
+    const id = zoneId(zc.zone), capping = toldKey === zc.key && jobKey !== zc.key && keyFaster(jobKey, zc.key);
     const was = zoneHeld;
     zoneHeld = {id, key: zc.key, where: zc.where, d: zc.d, zone: zc.zone, capping, below: !!zc.below, jobKey};
     // the same zone and speed: nothing to SAY - where she is in it (ahead, in, leaving) is logged as it changes - and
@@ -6686,7 +6857,7 @@ function zoneOnlyGovern(st){
   const zc = zoneCap(null), cur = st.speed_key;
   if(zc && zc.key){
     if(!cur && zoneRestore == null){ zoneTrack(zc, null, null); return null; }   // no commanded speed to compare or cap (finding 19)
-    if(zoneRestore == null && cur && (V.SPEED_KN[cur] || 0) > (V.SPEED_KN[zc.key] || 0)) zoneRestore = cur;
+    if(zoneRestore == null && cur && keyFaster(cur, zc.key)) zoneRestore = cur;
     zoneTrack(zc, zoneRestore || cur, zoneRestore != null ? zc.key : cur);
     if(zoneRestore != null && commandedSpeed !== zc.key){ commandedSpeed = zc.key; commandSpeed(zc.key); }
     return zoneRestore != null ? zc.key : null;
@@ -6734,7 +6905,7 @@ function govHeldBy(){
 function govRaiseHeld(want){
   const ms = Date.now() - guardEdgeAt;
   if(commandedSpeed && want !== commandedSpeed
-     && (V.SPEED_KN[want] || 0) > (V.SPEED_KN[commandedSpeed] || 0)
+     && keyFaster(want, commandedSpeed)
      && ms < EDGE_REASSESS_MS)
     return "the clearance guard moved her " + (ms / 1000).toFixed(1) + " s ago, so she is held at "
            + spdTxt(commandedSpeed) + " until it has re-read the water at the speed above";
@@ -6814,7 +6985,7 @@ function speedGovernor(){
   // ⚠⚠ AND THE WATER'S LIMIT (2026-10-16): a speed zone she is in, still clearing, or coming to within her slow-down is a
   // ceiling on all of it - the slower of the two is commanded (zoneTrack says which, and when it lets go)
   const job = lead || planned, zc = zoneCap(indexedRoute());
-  const want = zc && zc.key && (V.SPEED_KN[zc.key] || 0) < (V.SPEED_KN[job] || 0) ? zc.key : job;
+  const want = zc && zc.key && keyFaster(job, zc.key) ? zc.key : job;
   zoneTrack(zc, job, want);
   // ⚠⚠ AND THE GOVERNOR MAY NOT RAISE THE SPEED WHILE A DEVIATION IS SETTLING. Rungs 2 and
   // 3 both begin `if(settling) return c;` - the deviation is supposed to answer the hazard, so
@@ -7698,14 +7869,14 @@ function cpaTrack(){
   const drift = groundVel(st.env_set_deg, st.env_set_kn) || {e:0, n:0};
   const trk = guardTrack(nogo.frame.toEN({lat:asv.lat, lon:asv.lon}), groundVel(st.cog_deg, st.sog_kn), drift);
   if(!trk) return null;
-  const key = [trk.idx, trk.ahead.length, asv.lat, asv.lon, drift.e, drift.n, JSON.stringify(V.SPEED_KN)].join("|");
+  const key = [trk.idx, trk.ahead.length, asv.lat, asv.lon, drift.e, drift.n, JSON.stringify(V.SPEED_KN), sogHull()].join("|");
   if(cpaTrackMemo.key === key && cpaTrackMemo.route === runRoute) return cpaTrackMemo.val;
   const keys = runLegKeys(runRoute), pts = [{lat:asv.lat, lon:asv.lon}, ...trk.ahead], legMs = [];
   for(let k = 0; k < trk.ahead.length; k++){
-    const kn = V.SPEED_KN[keys(trk.idx + k) || roleSpeed(speedRole())];
     const a = nogo.frame.toEN(pts[k]), b = nogo.frame.toEN(pts[k + 1]), L = Math.hypot(b.e - a.e, b.n - a.n);
     const u = L > 0 ? {e:(b.e - a.e)/L, n:(b.n - a.n)/L} : {e:0, n:0};
-    legMs.push(legGroundMs((kn || 0) * KN_TO_MS, drift, u, CPA_MIN_LEG_MS));
+    // (a leg ordered over the ground is walked at the order, whatever the set along it - keyLegRun, 2026-11-29)
+    legMs.push(keyLegRun(keys(trk.idx + k) || roleSpeed(speedRole()), drift, u, CPA_MIN_LEG_MS).groundMs);
   }
   cpaTrackMemo = {key, route: runRoute, val: routeTrack(pts, legMs)};
   return cpaTrackMemo.val;
@@ -10966,11 +11137,14 @@ function fuelModel(){
 // {need, m, water, along, why, twKn}, or null with no home.
 function fuelHomeNeed(model, ll){
   const hd = homeDistFrom(ll); if(!hd) return null;
-  const st = (S && S.status) || {}, twKn = V.SPEED_KN[roleSpeed("transit")] || V.SPEED_KN.survey || 0;
+  const st = (S && S.status) || {}, tKey = roleSpeed("transit"), twKn = V.SPEED_KN[tKey] || V.SPEED_KN.survey || 0;
+  // (a transit speed ordered over the ground gets her home in the distance over the order, burning at what the shaft
+  // makes against the set - fuel.js legRun, 2026-11-29; `twKn` is then the order, and is what the card says she flies at)
+  const sog = (V.SPEED_KN[tKey] && isSogKey(tKey)) ? sogLimitsKn() : null;
   const drift = groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0};
-  if(hd.line) return {need: pathEnergy(model, hd.line, twKn, drift), m: hd.m, water: true, along: hd.along, why: null, twKn};
+  if(hd.line) return {need: pathEnergy(model, hd.line, twKn, drift, sog), m: hd.m, water: true, along: hd.along, why: null, twKn};
   const h = planeFrame(ll).toEN(S.home), L = Math.hypot(h.e, h.n), u = L > 0 ? {e: h.e / L, n: h.n / L} : {e: 0, n: 0};
-  return {need: homeEnergy(model, hd.m, twKn, drift, u), m: hd.m, water: hd.water, along: hd.along || null, why: hd.why, twKn};
+  return {need: homeEnergy(model, hd.m, twKn, drift, u, sog), m: hd.m, water: hd.water, along: hd.along || null, why: hd.why, twKn};
 }
 // IS HOME IN RANGE FROM A POINT, and so which level she is watched against there (fuel.js fuelWatch): the energy home
 // (fuelHomeNeed) and the distance doRTH refuses a return by - the one test, so the monitor can never send an RTH that
@@ -11012,8 +11186,11 @@ function fuelProjection(){
   let end = here;
   if(rr && rr.length){
     const i0 = Math.min(idx, rr.length - 1), keys = runLegKeys(rr), pts = [here, ...rr.slice(i0)];
-    for(let k = 0; k + 1 < pts.length; k++)
-      legs.push({a: fr.toEN(pts[k]), b: fr.toEN(pts[k + 1]), twKn: V.SPEED_KN[keys(i0 + k) || roleSpeed(speedRole())] || 0, idx: i0 + k});
+    const lim = sogHull() ? sogLimitsKn() : null;
+    for(let k = 0; k + 1 < pts.length; k++){
+      const lk = keys(i0 + k) || roleSpeed(speedRole());        // (a leg ordered over the ground: `sog`, fuel.js legRun)
+      legs.push({a: fr.toEN(pts[k]), b: fr.toEN(pts[k + 1]), twKn: V.SPEED_KN[lk] || 0, idx: i0 + k, sog: isSogKey(lk) ? lim : null});
+    }
     end = rr[rr.length - 1];
   }
   // Each step asks the rule the monitor will ask when she is there: in range, the energy home (her RTH point); out of
@@ -11256,7 +11433,11 @@ function renderFuelRows(){
   if(ovr) tip = ovrSay + "\n" + tip;
   setCellText(fe, t); if(fe.className !== cls) fe.className = cls;
   setTip(fe, "PROJECTED " + what.toUpperCase() + " FOR THE REST OF THE MISSION. " + tip + "\nEach leg at the speed the plan flies it "
-    + "(survey, turn, transit), its time over the ground in the set now running, its burn at the speed through the water; "
+    + (sogHull()
+       ? "(survey, turn, transit) - ordered over the ground on this hull, so a leg takes its length at the order (where her "
+         + "top and her slowest can hold it) and burns at the speed through the water that takes in the set now running: "
+         + "the set moves the burn, not the time; "
+       : "(survey, turn, transit), its time over the ground in the set now running, its burn at the speed through the water; ")
     + "home by water at the transit speed - along the passage on the plan when home is past the water measured round it. "
     + "Station-keeping at the end is not included. The percentage is of "
     + (model.kind === "fuel" ? "the tank." : "the pack above its " + model.floor + " V alarm.") + "\n" + lawTip);
@@ -12140,7 +12321,16 @@ const WAIT_TIDE_S = 44700;                   // 12 h 25 min past the start: Cont
  *  review): a fairer stream on the way than the set where she is now brings her sooner - a 4 kn stream over 6 km, about
  *  6 minutes - and the wait point's margin is sized to the same floor. A residual, said in the tech manual. */
 function waitFastMS(){
-  return Math.max(0.1, roleSpeedMS("survey"), roleSpeedMS("transit")) + Math.max(WAIT_SET_FLOOR_MS, setMsNow() || 0);
+  const s = Math.max(WAIT_SET_FLOOR_MS, setMsNow() || 0);
+  // ⚠ A ROLE SPEED ORDERED OVER THE GROUND IS ALREADY HER SPEED OVER THE GROUND (the review, 2026-11-29): the shaft
+  // takes a set behind her OFF, it is not added - down to her low, the slowest she is run, where it does carry her
+  // (sogLimitsKn's floor). Added to the order, the DriX at a 9 kn transit was reckoned at 10.9 kn, and over 6 km the
+  // time to leave came about 4 minutes late for the survey's start. Any other speed: its knots and the set, as it was.
+  const fast = role => {
+    const k = roleSpeed(role), ms = roleSpeedMS(role);
+    return (isSogKey(k) && V.SPEED_KN[k] != null) ? Math.max(ms, sogLimitsKn().floorKn * 0.514444 + s) : ms + s;
+  };
+  return Math.max(0.1 + s, fast("survey"), fast("transit"));
 }
 /** The lowest water predicted at `p` over [t0, t1], read in pieces of WATER_WINDOW_MAX_H (the server reads no further
  *  in one): {m, say, read} - `read` false when chart datum stood in for a piece (sectionLevel) - or null. */
@@ -24837,20 +25027,118 @@ function fillSpeedSelects(){
     steps.forEach(n => { const o = document.createElement("option");
       o.value = String(n); o.textContent = n + " kn"; el.appendChild(o); });
     el.value = (mission.speeds || {})[role] || "";
+    // WHAT ITS KNOTS ARE ON THIS HULL (2026-11-29): the tooltip's last sentence - from "Whole knots," on - is the
+    // hull's, written here whenever the selectors are filled (a vessel switch fills them). Through the water: THE
+    // MARKUP'S OWN WORDS, kept the first time and put back untouched - a hull not ordered over the ground reads exactly
+    // as it did (the first cut rewrote all three to one sentence, and the Turn selector's shorter one grew: the
+    // review). Over the ground: that tail replaced by speedOrderTip's.
+    el.title = hullTitle(el, t => t.replace(/ Whole knots,[\s\S]*$/, "") + " " + speedOrderTip());
   });
+  // ... the No-wake speed is one of her whole knots too: its "COMMANDED through the water" is the markup's, and true
+  // of every hull but one ordered over the ground
+  const nw = $("#sp_nowake");
+  if(nw) nw.title = hullTitle(nw, t => t.replace("COMMANDED through the water.",
+                                                "ORDERED OVER THE GROUND on this hull: the shaft RPM changes to hold it."));
+  // ... and the two Time rows that are a length at the Transit speed (the Transit and Passage cards) say which it is
+  const og = sogHull(), trT = $("#tr_time"), psT = $("#ps_time");
+  if(trT) trT.title = "The drawn length at the Transit speed (Route rules), "
+    + (og ? "over the ground - the shaft RPM holds it against current and wind" : "through the water - current and wind change it");
+  if(psT) psT.title = "That length at the Transit speed (Route rules), " + (og ? "over the ground" : "through the water");
   updateSpeedNote();
 }
-// What the knots ARE - commanded, through the water - in one line under the selectors, and any role's speed its own
+/** A control's tooltip for the active hull: the markup's own words (kept on the element the first time it is asked)
+ *  on a hull not ordered over the ground, and `over(those words)` on one that is. */
+function hullTitle(el, over){
+  const d = el.dataset || (el.dataset = {});
+  if(d.titleStw == null) d.titleStw = String(el.title || "");
+  return sogHull() ? over(d.titleStw) : d.titleStw;
+}
+/** The speed selectors' last sentence on a hull ordered over the ground: what the whole knots ARE there. (A hull that
+ *  is not keeps the markup's own sentence - hullTitle.) */
+function speedOrderTip(){
+  return "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them against the current and the wind (the mission card's Shaft row shows it).";
+}
+/**
+ * THE MISSION CARD'S SHAFT ROW, from the vessel's own frame (2026-11-29, Andy: "select speed over ground and allows the
+ * SRPM to change in order to achieve the ordered speed"): {text, warn, tip}, or null for a frame with no shaft RPM - a
+ * hull with no shaft, a link that reports none - and the row is hidden. The RPM ordered and her speed through the
+ * water; and where an order over the ground is NOT being made good, that - at her top she makes less than ordered, at
+ * her slowest more - in the card's warning color, with both speeds.
+ * ⚠ EVERY SENTENCE IS ONE THE FRAME CAN MAKE TRUE (the review of the first cut, 2026-11-29): it said "SHAFT RPM ORDERED"
+ * of a boat never started, paused or E-STOPPED, "a console speed or no way on" of a drift-in, "she holds 4 kn" at 11,
+ * through the 13 s of a cut from 11 kn to 4, and "AT IDLE IN GEAR (0.0 kn through the water) ... she makes at least
+ * her idle speed" of a hull taken to a stop. So: no way asked reads "idle" and nothing more; a drift-in is said as
+ * one; "holding" is said only of a frame that says it, and "settling" of one still coming to the order.
+ */
+function shaftSay(st){
+  if(!st || !Number.isFinite(st.srpm)) return null;
+  const rpm = String(Math.round(st.srpm)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " rpm";
+  const tw = Number.isFinite(st.stw_kn) ? st.stw_kn.toFixed(1) + " kn through the water" : "";
+  const order = (V.SPEED_KN && st.speed_key != null && V.SPEED_KN[st.speed_key] != null) ? V.SPEED_KN[st.speed_key] + " kn" : "the speed";
+  const sog = Number.isFinite(st.sog_kn) ? st.sog_kn.toFixed(1) + " kn" : "?";
+  const low = (V.SPEED_KN && V.SPEED_KN.low != null) ? V.SPEED_KN.low.toFixed(1) + " kn" : "her low speed";
+  if(st.drifting)
+    return {text: rpm + " · idle, drifting in" + (tw ? " · " + tw : ""), warn: false,
+            tip: "DRIFTING IN: the prop is stopped and the way is coming off her against the hull's own drag, so the shaft is "
+               + "at its idle. No speed is ordered until the coast is spent."};
+  if(!(st.running && !st.paused && !st.estop) || !(st.speed_target_kn > 0))
+    return {text: rpm + " · idle", warn: false,
+            tip: "NO WAY IS ASKED OF HER (not started, paused, stopped or E-STOPPED): the shaft RPM ordered is her idle."};
+  if(st.sog_hold === "top")
+    return {text: rpm + " · AT HER TOP: " + sog + " of " + order + " over ground", warn: true,
+            tip: "AT HER TOP SPEED THROUGH THE WATER (" + tw + "): the current and the wind on her nose want more than she has, "
+               + "so she makes " + sog + " over the ground where " + order + " is ordered. She is LATE on this leg. A slower "
+               + "order is one she can hold."};
+  if(st.sog_hold === "floor")
+    return {text: rpm + " · AT HER SLOWEST: " + sog + " over ground, " + order + " ordered", warn: true,
+            tip: "AT THE SLOWEST SHE IS RUN (" + tw + "): with the current or the wind behind her, the " + order + " ordered "
+               + "over the ground wants less than that through the water. She is not run slower than her low speed (" + low
+               + "), which keeps the way she steers by, nor than holds her on her line in a set across her. She is FASTER "
+               + "over the ground than ordered: a turn is wider and a keep-out nearer in time than the plan's speed says."};
+  return {text: rpm + (tw ? " · " + tw : ""), warn: false,
+          tip: "SHAFT RPM ORDERED, and her speed through the water. "
+             + (st.sog_hold === "holding"
+                ? "She holds " + order + " OVER THE GROUND: this RPM changes as the current and the wind do, and the speed over "
+                  + "the ground stays. The fuel follows this row, not the order."
+                : st.sog_hold === "settling"
+                ? "She is COMING TO what " + order + " over the ground asks of her (" + sog + " over the ground now) and is "
+                  + "not there yet - a slow-down is flown in gear, the shaft at its idle until she is down. Whether she "
+                  + "can hold the order this row says once she is there."
+                : "The speed she runs to now is through the water (a console speed - low, high, a hold's, or a spent "
+                  + "drift-in's walking pace): the current and the wind change her speed over the ground.")};
+}
+/** The mission card's Shaft row, written from a frame: shown with shaftSay's text, its warning color and its tip for a
+ *  frame that carries a shaft RPM, hidden for any other. */
+function fillShaftRow(st){
+  const row = $("#mi_shaft_row"), el = $("#mi_shaft"), sh = shaftSay(st);
+  if(!row || !el) return;
+  row.style.display = sh ? "" : "none";
+  if(sh){ el.textContent = sh.text; el.className = "vv" + (sh.warn ? " warn" : ""); el.title = sh.tip; }
+}
+/** The mission card's Speed row for a frame that names a key: a whole knot as "7 kn" - "over ground" after it when the
+ *  vessel says the speed she runs to is an order over the ground, her own word (speed_order) of a key that is one - and
+ *  a named speed with its knots, as it always read. */
+function speedRowText(st){
+  const k = st.speed_key, kn = st.speed_target_kn;
+  const overGround = st.speed_order === "sog" && isSogKey(k);
+  return isStepKey(k) ? spdTxt(k) + (overGround ? " over ground" : "") : k + (kn != null ? " · " + kn.toFixed(1) + " kn" : "");
+}
+// What the knots ARE - commanded through the water, or (2026-11-29, a hull ordered over the ground: sogHull) ordered
+// over the ground with the shaft RPM holding them - in one line under the selectors, and any role's speed its own
 // selector cannot show (a named one from a plan older than the knots, or a knot this hull has no step for: the selector
 // reads blank). It no longer repeats the selectors' own values (2026-11-21, the path card review, item 4: "all three at
 // 7 kn" under two selectors saying 7, and the transit's in Route rules' line).
 function updateSpeedNote(){
   const el = $("#sp_spd_note"); if(!el) return;
   const kn = r => (V.SPEED_KN[roleSpeed(r)] != null ? V.SPEED_KN[roleSpeed(r)].toFixed(1) + " kn" : "--");
-  const one = r => isStepKey(roleSpeed(r)) ? spdTxt(roleSpeed(r)) : roleSpeed(r) + " (" + kn(r) + ")";
+  // (a NAMED speed is through the water on every hull: said, where the line's last words say the knots are over the ground)
+  const one = r => isStepKey(roleSpeed(r)) ? spdTxt(roleSpeed(r))
+                 : roleSpeed(r) + " (" + kn(r) + (sogHull() ? " through the water" : "") + ")";
   const unshown = SPEED_SELECTS.filter(([r, id]) => { const s = $(id); return !s || s.value !== String(roleSpeed(r)); });
   el.textContent = unshown.map(([r]) => r + " at " + one(r) + ", not on its selector").join(" · ")
-    + (unshown.length ? " · " : "") + "knots commanded through the water; current and wind change her speed over the ground";
+    + (unshown.length ? " · " : "")
+    + (sogHull() ? "knots ordered over the ground; the shaft RPM changes to hold them against current and wind"
+                 : "knots commanded through the water; current and wind change her speed over the ground");
 }
 // TWO DIFFERENT THINGS, and keeping them apart is the whole point:
 //   runCompletion() - what the run IN PROGRESS does at its end. A Go-To station-keeps,
@@ -30686,7 +30974,7 @@ function updateMissionCard(){
     const k = st.speed_key, kn = st.speed_target_kn;
     if(!k){ msp.textContent = "--"; msp.className = "vv"; }
     else {
-      msp.textContent = isStepKey(k) ? spdTxt(k) : k + (kn != null ? " · " + kn.toFixed(1) + " kn" : "");
+      msp.textContent = speedRowText(st);
       // Against the ROLE the boat is in, not against one setting - during a turn the
       // right answer IS the turn speed, and flagging that as a disagreement would train
       // the operator to ignore the one readout that catches a real one.
@@ -30721,6 +31009,8 @@ function updateMissionCard(){
                + speedRole() + " it is doing") + ". The vessel's value is the one moving it.";
     }
   }
+  // THE SHAFT ROW (2026-11-29): the RPM ordered and her speed through the water, on a frame that carries them (shaftSay)
+  fillShaftRow(st);
   // Waypoint progress is the top bar's WPT pill (written in onState) once a plan is
   // uploaded; before that there is no progress to report, so show what was PLANNED.
   if(!S.wp_total && runRoute && runRoute.length) $("#v_wpt").textContent = runRoute.length + " planned";

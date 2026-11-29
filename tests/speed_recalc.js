@@ -145,6 +145,7 @@ eval(
      grab("roleSpeed") + "\n" + grab("roleSpeedMS") + "\n" +
      grab("isStepKey") + "\n" + grab("spdTxt") + "\n" +    // the speed in words (2026-10-09, whole knots)
      grab("slowestMakingWayKey") + "\n" + grab("setMsNow") + "\n" + grab("makesWayKey") + "\n" +   // the speed a turn is flown at (2026-09-26)
+     grab("sogHull") + "\n" + grab("isSogKey") + "\n" +
      // The banner's prefix, GRABBED so check 5b tests the page's real coupling: the warning
      // and the branch that clears it share this one string, and they did not until the
      // rename to "Turn speed" broke the clear and this suite caught it.

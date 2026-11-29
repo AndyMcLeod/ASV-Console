@@ -87,6 +87,7 @@
 // readout already has.
 
 import { blocked, clearanceM } from "./keepouts.js";
+import { sogHoldKn, SOG_KN_MS } from "./sogorder.js";
 
 /** How far ahead to look, in seconds of ground track. */
 export const HORIZON_S = 45;
@@ -270,6 +271,19 @@ export const PROJECT_APPROACH_M = 2.0;
  *  crab angle, ~64 deg - the simulator's own line-follower clamp (SimVcu.tick). A cross-set stronger than that is
  *  not cancelled, and the projection carries her with it. */
 export const CRAB_MAX_SIN = 0.9;
+/** Under an order over the ground (projectRoute, opts.sog): how far off its aim her bow may be, degrees, and the walk
+ *  still be slowing her. Beyond it she is SWINGING THROUGH A CORNER, and is carried at the speed she has - as every
+ *  boat is in this walk, and as she was before her order was walked.
+ *  WHY (the review of the first cut, 2026-11-29, against the simulator's own track): the DriX told 7 kn, a square
+ *  reversal turning down a 3.5 kn stream. She comes to the first corner at 9.8 kn through the water and is cut in gear
+ *  along the 40 m across - and out of the second corner the SIMULATOR SPEEDS HER UP AGAIN, 5.2 to 6.8 kn: wide of the
+ *  new leg, her line-follower's course swings back across the stream and the order asks more. She swings 10.1 m
+ *  outside the return leg. This walk steers for the waypoint, is never as wide, and does not see that: slowed through
+ *  the corners it expected 8.2 m from her own frames (and anything up to 11 m by where a step happens to fall), and a
+ *  wall 2 m inside her true swing read HOLD 12 s ahead for the rung's 20. Carried through the swings it expects 13.9
+ *  to 14.0 m from every frame, as the walk at one speed did (14.0 to 14.2), and reads HOLD 22.5 s ahead. Twenty
+ *  planned ARC reversals in sets to 3.5 kn read HOLD 20.5 to 21.5 s ahead with it, as that walk did too. */
+export const SOG_SWING_DEG = 15;
 
 /**
  * HOW FAR THE CONSOLE MAY MOVE THE OPERATOR'S TRACK ON ITS OWN AUTHORITY.
@@ -369,6 +383,21 @@ export function timeToEntry(p, vel, ko, buf, horizonS = HORIZON_S, stepS = STEP_
  * `opts.twAt(t)` (optional): her through-water speed `t` s from now, for a boat that is SLOWING - coast.js slowProfile,
  * the in-gear cut as she flies it (2026-10-03). Each step is walked at the speed she has at its START, the faster end.
  * Without it every step is walked at `twMs`, as it always was.
+ * `opts.sog` (optional, 2026-11-29): {kn, floorKn, topKn, slow, lookaheadM} - she holds a speed ORDERED OVER THE GROUND,
+ * her shaft changing to keep it (sogorder.js, asv_console.py sog_hold_kn). `twMs` is then where she STARTS, and at every
+ * step the speed through the water she is making for is what holds the order down the course of that step (the bearing
+ * to the waypoint, or to the point `lookaheadM` ahead on the leg - the greater of the two), in this drift - so
+ * a boat that turns from a stream astern into one on her nose is walked out of the turn at the order, where a held
+ * speed through the water walked her out at the order less twice the stream and read the entry late.
+ * ⚠ SHE IS NEVER WALKED SLOWER THAN SHE CAN BE (the review of the first cut, 2026-11-29). That cut put her AT the
+ * order's speed from the first step - and a boat told 4 kn from 11 is at 11 for the dead time and then comes down in
+ * gear: the guard read a buffer edge 55 m ahead at 27 s that the simulator reaches in 15.5, so every rung came late
+ * by the difference. So: a speed she must come UP to is taken as reached at once
+ * (the faster reading), and one she must come DOWN to is flown as her own throttle flies it - `slow(v, want, dt, st)`,
+ * the page's coast.js speedStep with the hull's own law, a fresh dead time and each step walked at its faster end.
+ * With no `slow` she is not slowed at all.
+ * Not with `twAt`: a boat in a cut to a named speed is walked down that cut. A counterfactual at a speed through the
+ * water - "would LOW answer it" - passes none.
  * `opts.prev` (optional): the waypoint the boat was steered FROM - the one before `route[0]` - so the first target is
  * judged by the vessel's own along-track rule exactly as every later one is (2026-10-06). Without it the boat's own
  * position stands in, and only a first target inside the approach radius can be read as already reached.
@@ -392,6 +421,10 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
   const approach = opts.approachM ?? PROJECT_APPROACH_M;
   const dr = drift || { e: 0, n: 0 };
   const twAt = typeof opts.twAt === "function" ? opts.twAt : null;
+  const sog = (!twAt && opts.sog && opts.sog.kn > 0 && Number.isFinite(opts.sog.floorKn) && opts.sog.topKn > 0) ? opts.sog : null;
+  const sogSlow = sog && typeof sog.slow === "function" ? sog.slow : null;
+  const sogSt = { lag: null };                         // under an order over the ground: the cut she is walked down,
+  let twHeld = twMs, sogWant = twMs;                   // ... the speed through the water she has in the walk, and is asked
   let e = p.e, n = p.n, h = hdgDeg, i = 0;
   let prev = (opts.prev && Number.isFinite(opts.prev.e) && Number.isFinite(opts.prev.n))
     ? { e: opts.prev.e, n: opts.prev.n } : { e: p.e, n: p.n };
@@ -416,7 +449,7 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
   }
   for (let t = step; t <= horizon; t += step) {
     const tgt = route[i];
-    const tw = twAt ? twAt(t - step) : twMs;           // a boat slowing: her speed at the step's start
+    let tw = twAt ? twAt(t - step) : twMs;             // a boat slowing: her speed at the step's start
     // ⚠⚠ THE BOW IS CRABBED INTO THE SET, AS THE VESSEL'S OWN LINE-FOLLOWER CRABS IT (2026-09-29, the deviation
     // chatter). The projection swung the bow straight at the waypoint and ADDED the set, so in a cross-set it
     // predicted a boat that bows downstream of every leg - one that pursues the waypoint and is carried off it -
@@ -429,9 +462,40 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
     // is too strong to cancel (beyond CRAB_MAX_SIN of the way through the water) she is still carried, and the
     // projection says so. The swing from her present heading, at the hull's turn rate, is unchanged.
     const brg = Math.atan2(tgt.e - e, tgt.n - n);
+    if (sog) {
+      // AN ORDER OVER THE GROUND (opts.sog): what the shaft must make to hold it DOWN THE COURSE OF THIS STEP - the
+      // vessel's own arithmetic, asked of the course and never of the heading (sogorder.js). Coming UP to it she is
+      // taken as there at once; coming DOWN she is walked at the speed she has at the step's START - the faster end,
+      // as a boat in a cut is above - and then stepped down as her own throttle steps her (see `opts.sog`).
+      // ⚠ OF TWO COURSES, THE GREATER. This walk steers for the WAYPOINT; the vessel's line-follower steers for the point
+      // `lookaheadM` ahead ON THE LEG, and that is the course her shaft is asked of (asv_console.py tick, `course`):
+      // wide of a new leg after a corner it swings back across the stream and asks more speed. The walk is not where
+      // she is to the meter, so it asks both and takes the faster - never slower than either has her. Measured on the
+      // review's 36 square reversals with a swing over 2.5 m (2026-11-29): for BEN at 5 kn in 1 kn setting 045 a wall
+      // 2 m inside her true swing read HOLD 12 s ahead with it and 6.5 s without. With no look-ahead given, the
+      // bearing to the waypoint alone.
+      let want = sogHoldKn(sog.kn, brg / D2R, dr.e, dr.n, sog.floorKn, sog.topKn).kn * SOG_KN_MS;
+      if (sog.lookaheadM > 0) {
+        const se = tgt.e - prev.e, sn = tgt.n - prev.n, sl = Math.hypot(se, sn);
+        if (sl >= 1) {
+          const al = ((e - prev.e) * se + (n - prev.n) * sn) / sl;
+          const tl = Math.min(sl, Math.max(al, 0) + sog.lookaheadM);
+          const crs = Math.atan2(prev.e + se * tl / sl - e, prev.n + sn * tl / sl - n);
+          want = Math.max(want, sogHoldKn(sog.kn, crs / D2R, dr.e, dr.n, sog.floorKn, sog.topKn).kn * SOG_KN_MS);
+        }
+      }
+      if (want >= twHeld) { twHeld = want; sogSt.lag = null; }
+      tw = twHeld;
+      sogWant = want;
+    }
     const dCross = dr.e * Math.cos(brg) - dr.n * Math.sin(brg);          // the set, + = right of the way to it
-    const crab = Math.asin(Math.max(-CRAB_MAX_SIN, Math.min(CRAB_MAX_SIN, dCross / tw)));
-    h = turnToward(h, (brg - crab) / D2R, swing);
+    const crab = Math.asin(Math.max(-CRAB_MAX_SIN, Math.min(CRAB_MAX_SIN, dCross / Math.max(tw, 1e-6))));
+    const aim = (brg - crab) / D2R;
+    // ... AND SHE IS NOT SLOWED WHILE HER BOW IS STILL SWINGING THROUGH A CORNER (more than SOG_SWING_DEG off where
+    // this step aims it): see SOG_SWING_DEG. On a planned arc, a waypoint every few meters, it never is.
+    if (sog && sogSlow && sogWant < twHeld && Math.abs(((((aim - h) % 360) + 540) % 360) - 180) <= SOG_SWING_DEG)
+      twHeld = Math.max(sogWant, sogSlow(twHeld, sogWant, step, sogSt));
+    h = turnToward(h, aim, swing);
     const a = h * D2R;
     e += (tw * Math.sin(a) + dr.e) * step;
     n += (tw * Math.cos(a) + dr.n) * step;

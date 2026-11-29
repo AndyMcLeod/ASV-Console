@@ -654,7 +654,11 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   const { aisKeepouts, aisAvoidKeepouts, aisRoundKeepout, convexHull, AIS_KO_STALE_S,
           AIS_LOOKAHEAD_M, aisInReach, aisReachM } = require("../static/js/ais_keepout.js");   // the ladder's reach (2026-09-29)
   // the guard's model of slowing down (2026-10-03): the in-gear profile, and the console's command delay
-  const { slowLaw, slowProfile } = require("../static/js/coast.js"), { SPEED_CMD_LATENCY_S } = require("../static/js/turns.js");
+  const { slowLaw, slowProfile, speedStep } = require("../static/js/coast.js"), { SPEED_CMD_LATENCY_S, SPEED_RAMP_KN_S } = require("../static/js/turns.js");
+  // a speed ordered over the ground (2026-11-29): what the slow rung, the cuts and the look-ahead ask of a key and of the
+  // hull (isSogKey, keyTwKn, sogLimitsKn - lifted below). This world's hulls say no speed_order, so every key here is
+  // through the water, as it was; tests/sog_order.js is where a hull ordered over the ground is driven.
+  const { sogHoldKn } = require("../static/js/sogorder.js");
   const GUARD_HOLD_S = G4.HOLD_S;                    // the way round's run-out (2026-09-28)
   let aisVessels = [], aisPolledAt = Infinity, aisShow = false, aisAvoid = null;
   let aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = false, aisKoWantedAt = 0;
@@ -753,6 +757,10 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
                      + H.match(/const IN_CUT_MS = [^;]*;/)[0] + NL2 + grab(H, "cutAge") + NL2 + grab(H, "cutUnderWay") + NL2
                      + grab(H, "slowingOpts") + NL2 + grab(H, "twNowMs") + NL2
                      + grab(H, "setMsNow") + NL2 + grab(H, "makesWayKey") + NL2
+                     // which keys are ordered over the ground, and the speed through the water one is run at (2026-11-29)
+                     + grab(H, "sogHull") + NL2 + grab(H, "isSogKey") + NL2 + grab(H, "sogLimitsKn") + NL2 + grab(H, "keyTwKn") + NL2
+                     // ... the most a key can have her through the water, the faster of two keys, the speed a release restores
+                     + grab(H, "keyTwMaxKn") + NL2 + grab(H, "keyFaster") + NL2 + grab(H, "restoreSpeed") + NL2
                      // ⚠ THE LAUNCH GRANT (2026-09-19). clearanceGuard asks grantNow() on EVERY
                      // frame, above every branch, so a bundle without it is a bare ReferenceError on
                      // the first frame. In THIS world no berth is ever latched, so grantNow returns

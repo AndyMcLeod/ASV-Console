@@ -785,6 +785,42 @@ def validate_vessel(v, source="<vessel>"):
     if not (lo > 0 and math.floor(hi + 1e-9) >= math.ceil(lo - 1e-9)):
         raise ValueError("%s: propulsion.speeds_kn needs low > 0 and a whole knot from low (%r) to high (%r) - speed "
                          "is selected in whole knots" % (source, lo, hi))
+    # OPTIONAL SHAFT AND SPEED ORDER (2026-11-29, Andy: "Generate an interface that allows the user to select speed over
+    # ground and allows the SRPM to change in order to achieve the ordered speed"). propulsion.shaft is the hull's shaft
+    # RPM against her speed through the water - [rpm, kn] points, both rising, joined by straight lines - and
+    # propulsion.speed_order says what the operator's whole knots ARE: "stw" (absent: through the water, as every hull
+    # was) or "sog" (over the ground: the simulator changes the RPM to hold them - SimVcu.tick, sog_hold_kn). A hull
+    # ordered over the ground needs a shaft, and a shaft must reach the hull's own top speed - else her top has no RPM.
+    # A wrong shape is REFUSED, never read: these numbers set the throttle.
+    pr = v["propulsion"]
+    order = pr.get("speed_order", "stw")
+    if order not in ("stw", "sog"):
+        raise ValueError("%s: propulsion.speed_order must be \"stw\" (through the water) or \"sog\" (over the ground) - "
+                         "got %r" % (source, order))
+    if "shaft" in pr:
+        sh = pr["shaft"]
+
+        def _num(x):
+            # (an integer past a float's range is no RPM either: math.isfinite RAISES on one, and the vessel picker
+            # catches a ValueError, not an OverflowError - one such file would have failed the list for every hull)
+            try:
+                return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+            except OverflowError:
+                return False
+        pts = sh.get("points") if isinstance(sh, dict) else None
+        if not (isinstance(sh, dict) and _num(sh.get("rpm_idle")) and sh["rpm_idle"] > 0
+                and isinstance(pts, list) and len(pts) >= 2
+                and all(isinstance(q, list) and len(q) == 2 and _num(q[0]) and _num(q[1]) and q[1] > 0 for q in pts)
+                and all(b[0] > a[0] and b[1] > a[1] for a, b in zip(pts, pts[1:]))
+                and pts[0][0] >= sh["rpm_idle"]):
+            raise ValueError("%s: propulsion.shaft needs rpm_idle > 0 and points: two or more [rpm, kn] pairs, the rpm "
+                             "from rpm_idle up and both rising" % source)
+        if pts[-1][1] < hi - 1e-6:
+            raise ValueError("%s: propulsion.shaft.points stop at %r kn, short of the hull's top speed (%r kn) - her "
+                             "top would have no RPM" % (source, pts[-1][1], hi))
+    elif order == "sog":
+        raise ValueError("%s: propulsion.speed_order \"sog\" needs propulsion.shaft - the RPM is what holds a speed "
+                         "over the ground" % source)
     # Energy model: power.type selects which sub-block is required. Default
     # "battery" when absent (back-compat with the earliest profiles).
     ptype = v.get("power", {}).get("type", "battery") if isinstance(v.get("power"), dict) else None
@@ -844,7 +880,7 @@ def apply_vessel(v):
     global WP_APPROACH_M, WP_LOOKAHEAD_M, XTE_KI_DEG, XTE_I_MAX_DEG
     global BOAT_LEN_M, BOAT_BEAM_M, BOAT_ABOVE_H, BOAT_DRAFT_M, WIND_CD, HULL_CD
     global WIND_A_SIDE, WIND_A_FRONT, HULL_A_LAT, MAX_TURN_RATE_DEG_S, DRAIN_IDLE, DRAIN_LOAD
-    global COAST_LENGTH_M, SLOW_LAW
+    global COAST_LENGTH_M, SLOW_LAW, SHAFT, SOG_KEYS
     global SPAWN_LAT, SPAWN_LON, ARRIVAL_DEFAULT_M, NOGO_BUFFER_DEFAULT_M
     global POWER_TYPE, FUEL_CAPACITY_L, FUEL_BURN_IDLE, FUEL_BURN_FULL, FUEL_BURN_EXP
     global FUEL_WARN_FRAC, FUEL_CRIT_FRAC, UNDER_KEEL_CLEARANCE_M, MIN_NAV_DEPTH_M
@@ -876,6 +912,22 @@ def apply_vessel(v):
     SPEED_KN.update({str(n): float(n) for n in SPEED_STEPS_KN})
     # Published WITH the vessel so the page's selectors offer exactly these: derived here, never written to a file.
     p["speed_steps_kn"] = list(SPEED_STEPS_KN)
+    # THE SHAFT, AND WHAT THE WHOLE KNOTS ARE (Andy, 2026-11-29: "Generate an interface that allows the user to select
+    # speed over ground and allows the SRPM to change in order to achieve the ordered speed ... This also works with
+    # BEN, but not the [small-class boat]. for [the small-class boat] stay with the existing paradigm for now"). This REPLACES, for a hull whose file
+    # says propulsion.speed_order "sog", his rule of 2026-10-09 above ("commanded speed that environmental forcing will
+    # affect"): on such a hull the OPERATOR'S speeds - the whole knots, SOG_KEYS - are over the ground, and the
+    # simulator changes the shaft RPM to hold them against the stream and the wind (SimVcu.tick, sog_hold_kn), as the
+    # DriX's own guidance does in its regulated mode (measured: vessels/drix08.json, propulsion.shaft.source).
+    # ⚠ THE NAMED THREE STAY THROUGH THE WATER ON EVERY HULL: the guard's LOW, an escape's HIGH and the hold's ladder
+    # are the console's own, and everything that reasons about them - the way a slow-down makes against the set, the
+    # hold's margin - reasons about a speed through the water. A hull with no speed_order (the small-class boat) has no
+    # SOG_KEYS at all and is exactly as it was.
+    _sh = p.get("shaft")
+    SHAFT = ({"rpm_idle": float(_sh["rpm_idle"]), "pts": [(float(r), float(k)) for r, k in _sh["points"]]}
+             if isinstance(_sh, dict) else None)
+    SOG_KEYS = (frozenset(str(n) for n in SPEED_STEPS_KN) if SHAFT and p.get("speed_order") == "sog"
+                else frozenset())
     WP_APPROACH_M = float(m["approach_m"]); WP_LOOKAHEAD_M = float(m["lookahead_m"])
     MAX_TURN_RATE_DEG_S = float(m["max_turn_rate_deg_s"])
     ARRIVAL_DEFAULT_M = float(m["arrival_radius_m"])
@@ -1045,7 +1097,10 @@ class SessionLogger:
     TELEM_FIELDS = ("lat_deg", "lon_deg", "heading_deg", "cog_deg", "sog_kn", "speed_key",
                     "battery_v", "battery_pct", "battery_state", "holding", "laps",
                     "env_set_kn", "env_set_deg", "env_set_src", "crab_deg", "pitch_deg", "roll_deg",
-                    "speed_target_kn", "fuel_l", "fuel_pct", "fuel_state", "off_station_m", "drifting", "forcing")
+                    "speed_target_kn", "fuel_l", "fuel_pct", "fuel_state", "off_station_m", "drifting", "forcing",
+                    # (2026-11-29, a hull with a shaft: what the speed ordered is, her speed through the water, the
+                    # shaft RPM ordered for it, and whether an order over the ground is held - SimVcu.tick)
+                    "speed_order", "stw_kn", "srpm", "sog_hold")
     # ⚠ THE ENVIRONMENT IS ITS OWN STREAM, WRITTEN ON A VALUE CHANGE (2026-11-05). The four blocks were 43% of every
     # logged state and 95% repeats - only their ages ticked. They go into `env` records when a value changes (ages,
     # fetch stamps and page URLs are not values; a monitor_error IS one), in full at the first state after start and
@@ -1070,9 +1125,12 @@ class SessionLogger:
     # 4 Hz frames, and its own edge was spent. Each joining trigger gets its INCIDENT_POST_S - up to this long after
     # the FIRST, so a storm of triggers cannot hold one window open without end.
     INCIDENT_MAX_POST_S = 120.0
+    # (speed_order, stw_kn, sog_hold - 2026-11-29, LAST so a reader by position is undisturbed: the guard's look-ahead
+    # branches on the vessel's own speed_order, so a replay of these frames without it walks a different boat. None
+    # on a hull with no shaft.)
     INCIDENT_COLS = ("t", "lat", "lon", "hdg", "cog", "sog", "wp_index", "run", "autonomy", "behavior",
                      "env_set_kn", "env_set_deg", "holding", "hold_clear_m", "speed_key", "speed_target_kn",
-                     "avoiding")
+                     "avoiding", "speed_order", "stw_kn", "sog_hold")
     # the page's own safety episodes, as they arrive at /api/logevent (berth_grant only when the guard took the helm)
     INCIDENT_PAGE_KINDS = ("avoiding", "ais_avoid", "ais_around", "guard_override", "guard_low", "hold_disc")
 
@@ -1420,7 +1478,8 @@ class SessionLogger:
               ev.get("wp_index"), ev.get("run"), ev.get("autonomy"), ev.get("behavior"),
               _rec_num(st.get("env_set_kn"), 2), _rec_num(st.get("env_set_deg"), 0), bool(st.get("holding")),
               _rec_num(st.get("hold_clear_m"), 1), st.get("speed_key"), _rec_num(st.get("speed_target_kn"), 2),
-              bool(isinstance(sup, dict) and sup.get("avoiding"))]
+              bool(isinstance(sup, dict) and sup.get("avoiding")),
+              st.get("speed_order"), _rec_num(st.get("stw_kn"), 2), st.get("sog_hold")]
         p = self._prev_frame
         aut = ev.get("autonomy")
         fired = []
@@ -6928,6 +6987,102 @@ GUST_FACTOR_MAX = 3.0        # a buoy's GST / WSPD above this (or below 1) is a 
 GUST_SIM_FACTOR_MAX = 2.0    # the symmetric shape's lull reaches calm at 2x: the sim's peak stops there
 
 
+# --------------------------------------------------------------------------- #
+#  A speed ordered OVER THE GROUND, held by the shaft RPM (2026-11-29)
+# --------------------------------------------------------------------------- #
+# Andy: "The commanded speeds of ASV vessels are a simple simulation of their speed through water. For DriX in both
+# configurations a shaft RPM is ordered to match a speed through water that compensates for environmental forcing of
+# wind/wave/currents ... Generate an interface that allows the user to select speed over ground and allows the SRPM to
+# change in order to achieve the ordered speed. This also works with BEN, but not the [small-class boat]."
+#
+# THE CHAIN IS THE FUEL PLANNER'S (its engine: required SOG -> the speed through the water that makes it -> the RPM):
+# the hull must make through the water the ground velocity LESS the water's own - here the whole of what the simulator
+# sets her by, the stream and the wind and wave leeway together (SimVcu._drift_en) - and the shaft RPM is that speed
+# read off the hull's own curve (propulsion.shaft). THE CLOCK FOLLOWS THE ORDER AND THE FUEL FOLLOWS THE RPM: a leg
+# takes its length over the speed ordered, and burns at the speed through the water it took to hold it.
+#
+# MEASURED, the DriX's own logs (vessels/drix08.json, propulsion.shaft.source): regulated at 6 kn she held 6.0 kn
+# over the ground on every heading while the RPM ran 1500 to 1830; at a fixed 1650 rpm her speed over the ground ran
+# 5.7 kn down a line and 6.8 kn back.
+#
+# ⚠ WHAT IT CANNOT HOLD, IT SAYS (the `state`): "top" - the stream on her nose wants more than her top speed, so she
+# runs at the top and makes LESS than the order; "floor" - the stream astern wants less than the slowest she is run
+# (her LOW - sog_floor_kn), so she runs at that and makes MORE. Neither is hidden as a held speed.
+#
+# ⚠⚠ THREE THINGS THE REVIEW OF THE FIRST CUT FOUND (2026-11-29, before it was merged), each measured on the simulator:
+#   * THE SPEED IS ASKED OF THE COURSE, NOT OF THE HEADING. Asked of the heading she had, the speed depended on the
+#     crab and the crab (asin of the cross set over the speed, one tick late) on the speed: a loop whose gain is
+#     -tan^2(crab). From a 45 degree crab on it never settled - BEN told 2 kn in 2 kn across her swung her bow 6
+#     degrees on every tick for as long as she ran, her RPM sawing through 180. The course she is steered down and
+#     the drift know nothing of her heading, so there is no loop: sog_hold_kn takes the COURSE.
+#   * SHE IS NEVER RUN SLOWER THAN HER LOW. The floor was her idle in gear where a slow-down had been measured and
+#     NOTHING where it had not, and BEN - told 2 kn with 2 kn astern - was taken to no way on at all, beam-on to her
+#     track, the frame saying "holding". It was also below the guard's own slow-down on the DriX (the EM712: 3.30 kn
+#     against her 4 kn low), so with the stream astern "slowing" her to low SPED HER UP - 4.0 kn over the ground to
+#     4.7 - and five of the page's commands send low with no such test. At her low and no slower, a slow-down to low
+#     can never be faster than the order it replaces.
+#   * A FRAME SAYS "sog" ONLY WHILE THE ORDER SETS THE THROTTLE: under the spent-coast cap it said the order was held
+#     for two minutes at a walking pace, and the page's guard, taking her word, walked her at the order.
+SOG_CRAB_MAX_SIN = 0.9         # the line-follower's crab stops here (tick: clamp(d_cross / v_thru, -0.9, 0.9)) - 64 degrees
+
+
+def shaft_rpm_for(kn, shaft=None):
+    """The shaft RPM for `kn` through the water on the hull's own curve - propulsion.shaft's [rpm, kn] points joined by
+    straight lines, the first stretch carried on down to her idle - never under her idle RPM nor over her last
+    point's; None on a hull with no shaft."""
+    sh = SHAFT if shaft is None else shaft
+    if not sh:
+        return None
+    pts, idle = sh["pts"], sh["rpm_idle"]
+    if not (isinstance(kn, (int, float)) and math.isfinite(kn)) or kn <= 0:
+        return idle
+    if kn >= pts[-1][1]:
+        return pts[-1][0]
+    seg = (pts[0], pts[1])
+    for a, b in zip(pts, pts[1:]):                       # the stretch `kn` falls on - the first, for one below them all
+        seg = (a, b)
+        if kn <= b[1]:
+            break
+    (r0, k0), (r1, k1) = seg
+    return max(idle, r0 + (kn - k0) * (r1 - r0) / (k1 - k0))
+
+
+def sog_floor_kn():
+    """The slowest she is run through the water while a speed over the ground is held: her LOW - the slowest speed her
+    file gives her, where the whole knots begin, and the guard's own slow-down. No slower, so that she keeps the way
+    she steers by (BEN's jet steers by its thrust; a DriX in gear makes about this at idle) and so that a slow-down
+    to low is never FASTER through the water than the order it replaces (see the note above)."""
+    return SPEED_KN["low"]
+
+
+def sog_hold_kn(order_kn, course_deg, drift_e, drift_n, floor_kn, top_kn):
+    """THE SPEED THROUGH THE WATER THAT MAKES `order_kn` OVER THE GROUND DOWN `course_deg` -> (kn, state).
+
+    The Fuel planner's triangle: what she makes through the water is the ground velocity wanted less the water's own
+    (m/s east and north: the stream and the leeway together),
+        s = |order along the course - drift| = hypot(order - a, x),   a the drift along the course (+ with her),
+                                                                       x the drift across it,
+    and the bow that goes with it is the line-follower's own crab (sin = x / s). ⚠ THE COURSE SHE IS STEERED DOWN,
+    NEVER THE HEADING SHE HAS: see the note above - asked of the heading, the speed and the crab chase each other.
+
+    Held to what her file gives her. `top_kn`: she runs at her top and makes LESS than the order ("top").
+    The least she is run - `floor_kn`, or what keeps the follower's crab inside its stop (x / SOG_CRAB_MAX_SIN: any
+    slower and the set across her carries her off the line) - and she makes MORE than the order ("floor"); that is
+    also the answer when the drift down her course is the order or more (order - a <= 0), which no speed with her bow
+    forward of the beam can take off. Otherwise "holding"."""
+    cb = math.radians(course_deg)
+    along = (drift_e * math.sin(cb) + drift_n * math.cos(cb)) / 0.514444
+    cross = (drift_e * math.cos(cb) - drift_n * math.sin(cb)) / 0.514444
+    fwd = order_kn - along                               # what she must make through the water down the course
+    need = math.hypot(fwd, cross) if fwd > 0 else 0.0
+    least = max(floor_kn, abs(cross) / SOG_CRAB_MAX_SIN)
+    if need > top_kn:
+        return top_kn, "top"
+    if need < least:
+        return min(least, top_kn), "floor"
+    return need, "holding"
+
+
 def gust_multiplier(t, gust_factor=None):
     """The wind's gust multiplier at sim time t (s), applied to the blended mean wind each tick.
 
@@ -8638,6 +8793,7 @@ class SimVcu(VcuLink):
     def tick(self, dt):
         moving = self._running and not self._paused and not self._estop and self._plan
         target_kn = SPEED_KN[self._speed_key] if moving else 0.0
+        course = None                  # the ground course of the leg she steers: where a speed over the ground is held
 
         if moving and self._wp_index < len(self._plan):
             wp = self._plan[self._wp_index]
@@ -8665,6 +8821,7 @@ class SimVcu(VcuLink):
             # (2) XTE INTEGRAL TRIM - slow bias that zeroes the residual.
             self._xte_i = clamp(self._xte_i + XTE_KI_DEG * xte * dt,
                                 -XTE_I_MAX_DEG, XTE_I_MAX_DEG)
+            course = desired                               # the course wanted, before the bow is crabbed off it
             de, dn = self._drift_en
             if de or dn:
                 v_thru = max(0.4, self.sog_kn * 0.514444)  # through-water speed m/s
@@ -8766,6 +8923,26 @@ class SimVcu(VcuLink):
             # speed above is set before any branch has decided there is something to steer for.
             target_kn = 0.0
 
+        # ── THE ORDER IS OVER THE GROUND, AND THE SHAFT HOLDS IT (2026-11-29, Andy: "select speed over ground and
+        # allows the SRPM to change in order to achieve the ordered speed") ─────────────────────────────────────────
+        # On a hull ordered over the ground the OPERATOR'S speed (SOG_KEYS: the whole knots) is what she is to make
+        # over the ground, and what the throttle is asked for is the speed through the water that makes it - down the
+        # COURSE she is steered along (never the heading she has: sog_hold_kn), in the drift of the last tick, the same
+        # one-tick-late estimate the crab above steers by. ONLY WHILE SHE STEERS A LEG UNDER POWER: a hold's way back
+        # onto station, a drift-in and the console's own named speeds (the guard's LOW, an escape's HIGH) are through
+        # the water, as they always were - and the spent-coast cap below still has the last word. `sog_state` says
+        # whether the order is held.
+        # ⚠ THE TICK SHE ARRIVES ON (`_holding` is set in the leg's own branch above): the frame is a hold's - one
+        # saying both "keeping station" and "an order over the ground" says two things - but the throttle is still
+        # asked what the order NEEDS, not the order's bare knots: left to those for that one tick, with 2 kn astern she
+        # was stepped UP toward 7 kn through the water at the hold point itself (the review, 2026-11-29).
+        sog_state = None
+        if course is not None and target_kn > 0 and not self._coasting and self._speed_key in SOG_KEYS:
+            target_kn, sog_state = sog_hold_kn(target_kn, course, self._drift_en[0], self._drift_en[1],
+                                               sog_floor_kn(), SPEED_KN["high"])
+            if self._holding:
+                sog_state = None
+
         # ⚠⚠ A SPENT COAST DOES NOT GET THE PLAN SPEED BACK. The handover below exists so the
         # coast ENDS - not so the engine can put the shed energy straight back in over the
         # last few meters. Measured on the drix08 approach this suite drives: the coast
@@ -8798,7 +8975,11 @@ class SimVcu(VcuLink):
         # walking pace OR the set against her course plus the margin a hold makes way by
         # (HOLD_MAKES_WAY_KN), the greater: still a walking pace over the ground in a head set,
         # and exactly COAST_END_KN in slack water or a set astern - the measured case above.
-        if self._coast_spent and COAST_END_KN and not self._holding:
+        # (2026-11-29: ... and ON THE TICK SHE ARRIVES it still holds - `_holding` is set in the leg's own branch above,
+        # `course` says that branch ran this tick, and the station-keep takes over on the next. Skipped for that one
+        # tick, the plan speed was the target at the hold point: a quarter second of ramp, 1.0 to 1.4 kn, that the
+        # shaft's RPM on the frame now shows as one frame at the plan speed's RPM.)
+        if self._coast_spent and COAST_END_KN and (not self._holding or course is not None):
             cap = COAST_END_KN
             if self._wp_index < len(self._plan):
                 w = self._plan[self._wp_index]
@@ -8806,6 +8987,11 @@ class SimVcu(VcuLink):
                 de, dn = self._drift_en
                 head_kn = -(de * math.sin(math.radians(brg_w)) + dn * math.cos(math.radians(brg_w))) * 1.9438
                 cap = max(cap, head_kn + HOLD_MAKES_WAY_KN)
+            if cap < target_kn:
+                # ⚠ THE CAP, NOT THE ORDER, NOW SETS HER SPEED - and the frame must not say the order is held (the
+                # review, 2026-11-29): it said "sog ... holding" at 1.0 kn for the two minutes of a 7 kn approach, and
+                # the page's guard, taking that word, walked her at 7.
+                sog_state = None
             target_kn = min(target_kn, cap)
 
         # ── SPEED: THE THROTTLE (RAMP, OR A CUT IN GEAR), OR HULL-GOVERNED DECAY WHILE COASTING
@@ -8821,6 +9007,7 @@ class SimVcu(VcuLink):
         # speed is Lc·ln2 whatever you release at; under a ramp it goes as v0², so halving
         # from 14 kn would cost four times halving from 7. tests/coast.js check 3 is that
         # discrimination, and it is what stops the ramp quietly standing in for the physics.
+        was_coasting = self._coasting           # the prop was stopped THIS tick, even if the coast ends in it (the RPM below)
         if self._coasting and COAST_LENGTH_M:
             self._slow_lag = None               # the prop is out: no cut in gear is in progress
             v = self.sog_kn * 0.514444
@@ -8855,6 +9042,26 @@ class SimVcu(VcuLink):
             # the page's corner walk: speed_step_kn.
             self.sog_kn, self._slow_lag = speed_step_kn(self.sog_kn, target_kn, dt,
                                                         self._slow_lag, SLOW_LAW)
+        # THE SHAFT RPM ORDERED, on a hull with a shaft (2026-11-29): the speed through the water the throttle is asked
+        # for, read off her own curve (shaft_rpm_for) - whether that speed is the operator's order held over the ground
+        # or one of the console's own through the water. At her idle with the prop stopped (a drift-in) or no way asked;
+        # and, on a hull that slows in gear, for as long as she is more than SLOW_LAG_RAMP_KN over a lower speed she has
+        # been told: her logs show the revs start down toward idle 0.3-0.7 s after the order and stay there while she
+        # decays (vessels/drix08.json, maneuvering.slowdown.source). ⚠ It is the ORDER, not a tachometer: the engine's
+        # own response between the two is not modeled.
+        # ⚠ "HOLDING" IS SAID OF A SPEED SHE HAS, NOT OF ONE SHE IS COMING TO (the review, 2026-11-29): told 4 kn from 11
+        # the frames said "holding" through the 13 s of the cut, at up to 11 kn. While she is still more than
+        # SLOW_LAG_RAMP_KN from what the order needs, the word is "settling" - and of her top and her floor the same
+        # (the lab, the same day: cut from 10 kn toward her 4 kn low with the wind astern, the card read AT HER
+        # SLOWEST at 9 kn through the water for the ten seconds she took to get there).
+        if sog_state and abs(self.sog_kn - target_kn) > SLOW_LAG_RAMP_KN:
+            sog_state = "settling"
+        srpm = None
+        shaft = SHAFT                           # read ONCE: a vessel switch re-points the global from another thread
+        if shaft:
+            in_cut = SLOW_LAW is not None and self.sog_kn - target_kn > SLOW_LAG_RAMP_KN
+            srpm = (shaft["rpm_idle"] if (was_coasting or self._coasting or target_kn <= 0 or in_cut)
+                    else shaft_rpm_for(target_kn, shaft))
         self._t_sim += dt
         tt = self._t_sim                                  # sim-time phase (tick-rate independent)
 
@@ -9038,7 +9245,7 @@ class SimVcu(VcuLink):
                        if self._holding and self._plan else None)
         cog = gb if gd > 0.02 else (self.heading if self.sog_kn > 0.05 else None)
         crab = (((self.heading - cog + 180.0) % 360.0) - 180.0) if cog is not None else None
-        return {
+        out = {
             "lat_deg": round(self.lat, 6),
             "lon_deg": round(self.lon, 6),
             "heading_deg": round(self.heading, 1),
@@ -9102,6 +9309,19 @@ class SimVcu(VcuLink):
             # line. SimVcu only: a real link's frame has no `forcing`, because nothing here forces a real hull.
             "forcing": self._forcing(env, ws, wfrom, gust, rho_w, lee_e, lee_n, cur_e, cur_n),
         }
+        # THE SHAFT'S HALF OF THE SPEED (2026-11-29) - on a hull with a shaft only, so the small-class boat's frame is
+        # what it was. `speed_order`: what the speed she runs to IS on this frame - "sog", the operator's whole knots
+        # held over the ground on a leg; "stw", through the water (a named speed, a hold, a drift-in, a spent coast's
+        # walking pace, no way on). `stw_kn`: her speed through the water - what the burn and the RPM follow. `srpm`:
+        # the shaft RPM ordered. `sog_hold`: "settling" while she is still coming to what an order over the ground
+        # asks of her; then "holding" it, short of it at her "top", or over it at her "floor" (her low: the slowest
+        # she is run) - or None.
+        if shaft:
+            out.update({"speed_order": "sog" if sog_state else "stw",
+                        "stw_kn": round(self.sog_kn, 2),
+                        "srpm": int(round(srpm)) if srpm is not None else None,
+                        "sog_hold": sog_state})
+        return out
 
     @staticmethod
     def _forcing(env, ws, wfrom, gust, rho_w, lee_e, lee_n, cur_e, cur_n):
@@ -10849,7 +11069,14 @@ class Engine:
             # CURRENT speed's burn rate, plus a warn/crit band on the reserve.
             fl = st["fuel_l"]
             st["fuel_pct"] = round(clamp(fl / FUEL_CAPACITY_L * 100.0, 0, 100), 0)
-            frac = clamp((st.get("sog_kn") or 0.0) / max(1e-6, SPEED_KN["high"]), 0.0, 1.0)
+            # THE BURN FOLLOWS HER SPEED THROUGH THE WATER where the link reports one (2026-11-29, a hull with a
+            # shaft: `stw_kn`) - holding 7 kn over the ground against 2 kn of stream she burns at 9, and the tank and
+            # the range said from 7 would be the planner's "current moves the fuel, never the clock" got backward.
+            # A frame with none is reckoned from her speed over the ground, as every frame was. The RANGE below is
+            # the endurance at her speed over the ground either way: that is what covers it.
+            tw = st.get("stw_kn")
+            frac = clamp((tw if isinstance(tw, (int, float)) and not isinstance(tw, bool) else (st.get("sog_kn") or 0.0))
+                         / max(1e-6, SPEED_KN["high"]), 0.0, 1.0)
             burn_lph = FUEL_BURN_IDLE + (FUEL_BURN_FULL - FUEL_BURN_IDLE) * (frac ** FUEL_BURN_EXP)
             st["burn_lph"] = round(burn_lph, 2)
             st["endurance_h"] = round(fl / burn_lph, 1) if burn_lph > 0 else None

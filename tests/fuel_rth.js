@@ -983,15 +983,16 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
   const v = vessel("drix08_em712"), model = F.energyModel(v, v.propulsion.speeds_kn.high);
   const RTH_MAX = 10 * +(/const NOGO_RADIUS_M = ([\d.]+);/.exec(H) || [])[1];
   const mk = new Function("$", "fuelModel", "setCellText", "setTip", "fuelProjection", "fuelFmt", "fuelPct", "fmtMS", "fmtDist",
-    "fuelSay", "S", "RTH_MAX_M", "FUEL_RESERVE_FRAC", "N0",
-    "let fuelNow = N0;\n" + grab("renderFuelRows") + "\n" + grab("fuelPillLine") + "\n" + grab("fuelOutOfRangeSay") + "\n"
+    "fuelSay", "S", "RTH_MAX_M", "FUEL_RESERVE_FRAC", "N0", "V",
+    "let fuelNow = N0;\n" + grab("sogHull") + "\n"      // (the row's tip says what a leg's time is on the hull, 2026-11-29)
+    + grab("renderFuelRows") + "\n" + grab("fuelPillLine") + "\n" + grab("fuelOutOfRangeSay") + "\n"
     + grab("fuelReserveOf") + "\n" + grab("homeHowSay") + "\nreturn {rows: renderFuelRows, pill: fuelPillLine};");
   // (2026-11-10: `proj` the projection the card is handed - none before 9h - and `mdl` the hull; the Fuel row is returned too)
   const run = (N, proj, mdl) => {
     const els = {}, $ = (s) => (els[s] = els[s] || { className: "vv", text: "", tip: "" });
     const api = mk($, () => mdl || model, (e, t) => { e.text = t; }, (e, t) => { e.tip = t; }, () => proj || null, (m, x) => x.toFixed(1) + " L",
       (m, x) => Math.round(100 * (x - m.floor) / (m.full - m.floor)), (s) => s + " s", (m) => (m / 1000).toFixed(1) + " km",
-      () => "the sentence", { home: { lat: 0, lon: 0 }, behavior: "survey" }, RTH_MAX, F.FUEL_RESERVE_FRAC, N);
+      () => "the sentence", { home: { lat: 0, lon: 0 }, behavior: "survey" }, RTH_MAX, F.FUEL_RESERVE_FRAC, N, { VESSEL: v });
     api.rows();
     const r = $("#mi_rthpt"), fr = $("#mi_fuel");
     return { label: $("#mi_rthpt_k").text, row: r.text, cls: r.className, tip: r.tip, pill: api.pill(),
@@ -1126,7 +1127,8 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       "const planeFrame = (o) => ({toEN: (p) => ({e: (p.lon - o.lon) * M * Math.cos(o.lat * Math.PI / 180), n: (p.lat - o.lat) * M})});",
       "const fmtDist = (x) => (x / 1000).toFixed(1) + ' km', fuelFmt = w.fuelFmt || ((md, x) => x.toFixed(1) + ' L');",
       "const fmtVol = w.fmtVol || ((x, d) => x.toFixed(1) + ' L');",   // the SHORT sentence's tenths (10h hands the real one)
-      ["fineHomeDist", "homeDistFrom", "homeHowSay", "coarseHomeKey", "passageHome", "fuelHomeNeed", "fuelSay"].map(grab).join("\n"),
+      ["fineHomeDist", "homeDistFrom", "homeHowSay", "coarseHomeKey", "passageHome", "fuelHomeNeed", "fuelSay",
+       "sogHull", "isSogKey"].map(grab).join("\n"),      // (which keys are ordered over the ground (2026-11-29): makesWayKey asks)
       "return {homeDistFrom, fuelHomeNeed, fuelSay, key: coarseHomeKey};"].join("\n");
     return new Function("w", "HOME", "M", "KN", "distTo", "homeSections", "homeEnergy", "pathEnergy", "FUEL_RESERVE_FRAC", src)(
       w, HOME, M, KN, flatD, C.homeSections, F.homeEnergy, F.pathEnergy, F.FUEL_RESERVE_FRAC);
@@ -1327,7 +1329,8 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       "runLegKeys", "V", "roleSpeed", "speedRole", "projectMission", "fuelWatchAt", "endAction", "fuelHomeNeed",
       decl(/^const FUEL_PROJECT_MS = [^;]*;/m) + "\n"
       + (H.match(/^const FUEL_PROJECT_JUMP = [^;]*;/m) || ["const FUEL_PROJECT_JUMP = 0.01;"])[0] + "\n"   // (a page before it: unused there)
-      + decl(/^let fuelProj = [^;]*;/m) + "\n" + grab("fuelProjection") + "\nreturn {P: fuelProjection, MS: FUEL_PROJECT_MS};");
+      + decl(/^let fuelProj = [^;]*;/m) + "\n" + grab("sogHull") + "\n" + grab("isSogKey") + "\n"   // (which legs are ordered over the ground, 2026-11-29)
+      + grab("fuelProjection") + "\nreturn {P: fuelProjection, MS: FUEL_PROJECT_MS};");
     const api = mk({ now: () => clock }, () => model, { lat: 43, lon: -70 }, () => route, { get _wpIndex(){ return idx; } },
       { status: { fuel_l: 0 } }, () => level, () => ({ toEN: () => ({ e: 0, n: 0 }), fromEN: () => ({ lat: 43, lon: -70 }) }),
       () => null, () => () => null, { SPEED_KN: {} }, () => "7", () => "transit",
@@ -1367,6 +1370,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       "passageHomeRefusal",
       decl(/^const FUEL_PROJECT_MS = [^;]*;/m) + "\n" + (H.match(/^const FUEL_PROJECT_JUMP = [^;]*;/m) || ["const FUEL_PROJECT_JUMP = 0.01;"])[0] + "\n"
       + decl(/^let fuelProj = [^;]*;/m) + "\n" + decl(/^const RTH_MAX_M = [^;]*;/m) + "\n" + grab("rthTooFar") + "\n"
+      + grab("sogHull") + "\n" + grab("isSogKey") + "\n"       // (which legs are ordered over the ground, 2026-11-29)
       + grab("fuelProjection") + "\nreturn fuelProjection;");
     const proj = (home, no) => mk({ now: () => 0 }, () => model, { lat: 43, lon: -70 }, () => [{ lat: 43, lon: -70 }, { lat: 43.1, lon: -70 }],
       { _wpIndex: 0 }, { status: {}, home }, () => 200, () => ({ toEN: () => ({ e: 0, n: 0 }), fromEN: () => ({ lat: 43, lon: -70 }) }),

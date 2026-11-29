@@ -34,7 +34,17 @@
       "survey": 7.0,
       "high": 11.5
     },
-    "source": "high 11.5 kn: the measured EM2040 speed law (Fuel planner, 16 MCAP sessions Aug 2026, SOG-based, +-5% tidal) at 3054 rpm, inside its measured 1280-3080 rpm; Exail's spec says 14 kn, which neither gondola reaches in the logs. low and survey unchanged."
+    "source": "high 11.5 kn: the measured EM2040 speed law (Fuel planner, 16 MCAP sessions Aug 2026, SOG-based, +-5% tidal) at 3054 rpm, inside its measured 1280-3080 rpm; Exail's spec says 14 kn, which neither gondola reaches in the logs. low and survey unchanged.",
+    "speed_order": "sog",
+    "shaft": {
+      "rpm_idle": 1010,
+      "points": [
+        [1280, 4.566],
+        [3080, 11.603]
+      ],
+      "measured": true,
+      "source": "SPEED IS ORDERED OVER THE GROUND AND THE SHAFT RPM CHANGES TO HOLD IT (Andy, 2026-11-29: 'Generate an interface that allows the user to select speed over ground and allows the SRPM to change in order to achieve the ordered speed'). MEASURED from the DriX-8's own logs with this gondola (Aug 2026, analyzed 2026-11-29): her guidance takes a speed order two ways. REGULATED, on 5 Aug at 6 kn: for 36 minutes on every heading her speed over the ground sat at 6.0 kn (2-minute medians 5.96 to 6.06 kn) while the shaft RPM's medians ran 1497 to 1834. FIXED, on 13 Aug at a held 1650 rpm: 5.7 kn over the ground down a line and 6.8 kn back up it. speed_order 'sog' is the regulated way: the operator's whole knots are over the ground and the simulator finds the RPM. points are [rpm, knots through the water]: the Fuel planner's measured law kt = -0.4380 + 0.0039094 rpm (16 MCAP sessions, 04-15 Aug 2026) at the two ends of its measured 1280 to 3080 rpm - read again against 3458 steady minutes of the same logs, it is within 0.2 kn of the median in every 100-rpm bin holding 50 minutes or more. rpm_idle is her logged idle (loiter, about 1010 rpm). Her top, 11.5 kn, is 3054 rpm on this line."
+    }
   },
   "maneuvering": {
     "max_turn_rate_deg_s": 20,

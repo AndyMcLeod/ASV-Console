@@ -258,7 +258,10 @@ const gov = (o) => {
     // govRaiseHeld (2026-11-02): the ONE function the governor's refusal-to-raise and the zone's release
     // banner both ask, so the banner can no longer announce a restore the next statement declines. Lifted,
     // never stubbed - a copy is a copy no mutation has ever been run against.
-    ["speedZonesNow", "zoneCap", "zoneSpd", "zoneName", "govRaiseHeld", "zoneTrack", "zoneOnlyGovern",
+    // (keyFaster, 2026-11-29: which of two keys is the faster - this world's hull says no speed_order, so by their
+    //  knots, as it was; tests/sog_order.js is where a named speed meets an order over the ground)
+    ["sogHull", "isSogKey", "sogLimitsKn", "keyTwKn", "keyFaster",
+     "speedZonesNow", "zoneCap", "zoneSpd", "zoneName", "govRaiseHeld", "zoneTrack", "zoneOnlyGovern",
      "speedGovernor"].map(grab).join("\n"),
     // the guard's edge clock, so a check can put the governor inside its refusal-to-raise window
     "return {tick: () => { asv = w.pos; return speedGovernor(); }, held: () => zoneHeld,"

@@ -97,9 +97,14 @@ sea from the wind**; offline it goes calm.
   boat *visibly crabs* but its ground track rides the line itself, not a parallel
   offset of it.
 
-The **SOG** readout is the *true speed over ground* — it includes this set, so it
-reads higher than the commanded speed with a following wind, lower into a head wind,
-and stays non-zero when the boat is **paused and drifting** with the motors off.
+The **SOG** readout is the *true speed over ground* — it includes this set, so on a
+hull commanded through the water (the small-class boat, and every hull's named low /
+survey / high) it reads higher than the commanded speed with a following wind, lower
+into a head wind, and stays non-zero when the boat is **paused and drifting** with the
+motors off. On the DriX and BEN the whole knots are **ordered over the ground**
+(2026-11-29): the simulator changes the shaft RPM so the SOG *is* the order, and the
+mission card's **Shaft** row shows the RPM and her speed through the water moving
+instead (`README.md`, "A speed ordered over the ground").
 
 It's **sim only** (a real boat feels the real weather, so `RealVcu` is untouched).
 The vessel-status card shows **Wind / Sea / Set·crab**, which is where the effect is

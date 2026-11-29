@@ -368,7 +368,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
     new Function("env", "distTo", "SV", '"use strict";\n'
       + "const {surveyStartIdx} = SV; let pendingHold = null; const S = env.S; const mission = env.mission;\n"
       + "const canCommand = (s) => !!(s && s.armed && !s.estop) && env.supervising !== false;\n"
-      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0); const asv = env.asv || null;\n"
+      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0), roleSpeed = (r) => r, isSogKey = () => false; const asv = env.asv || null;\n"
       + decl(/^const WAIT_AT_M = [^;]*;/m) + "\n"
       + "const setMsNow = () => env.setMs || 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
       + grabs("heldSplitRun", "onSplitRun", "surveyStartT", "waitState", "waitFastMS", "waitLeaveT", "waitDur", "waitCountdownSay")
@@ -475,7 +475,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
     const w = new Function("env", "distTo", '"use strict";\n'
       + "const S = env.S; let asv = env.asv; const surveyById = (id) => env.surveys.find((s) => s.id === id) || null;\n"
       + "const surveyLabel = (s) => 'S' + s.no; const surgeWhen = () => 'Fri 13:05'; const fmtDist = (m) => Math.round(m / 1000) + ' km';\n"
-      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0); const RTH_MAX_M = 50000;\n"
+      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0), roleSpeed = (r) => r, isSogKey = () => false; const RTH_MAX_M = 50000;\n"
       + "const rthTooFar = (a, b) => { const m = distTo(a, b); return m > RTH_MAX_M ? {m} : null; };\n"
       + "const setMsNow = () => env.setMs || 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
       + grabs("surveyStartT", "waitFastMS", "waitHomeSplit") + "return { waitHomeSplit, set asv(v){ asv = v; } };")(env, G.distTo);
@@ -529,7 +529,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
       + "let mission = env.mission, asv = env.asv; const surgeWhen = () => 'Fri';\n"
       + "const setMsNow = () => env.setMs || 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
       + "const waitFastMS = () => 5;\n"
-      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0); const fmtDist = (m) => Math.round(m) + ' m';\n"
+      + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0), roleSpeed = (r) => r, isSogKey = () => false; const fmtDist = (m) => Math.round(m) + ' m';\n"
       + "const lineOfLeg = () => true; const flightOwnM = (pts) => { let L = 0; for(let i = 1; i < pts.length; i++) L += distTo(pts[i-1], pts[i]); return L; };\n"
       + "const waterAlongRead = async () => (env.low == null ? {points: []} : {points: [{low_m: env.low, km: 3, kind: 'predicted', name: 'Stn'}]});\n"
       + grabs("surveyStartT", "sectionLevel", "fmtLevel", "flightWindow", "uploadTideRisk")
@@ -553,7 +553,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
         + "const waterTrust = () => env.trust; " + decl(/^const PLANB_SLOT_S = [^;]*;/m) + "\n"
         + "const mission = env.mission, asv = env.asv; const surgeWhen = () => 'Fri';\n"
           + "const setMsNow = () => env.setMs || 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
-        + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0);\n" + grab("waitFastMS") + "\n"
+        + "const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0), roleSpeed = (r) => r, isSogKey = () => false;\n" + grab("waitFastMS") + "\n"
         + "const fmtDist = (m) => Math.round(m) + ' m';\n"
         + "const lineOfLeg = () => true; const flightOwnM = (pts) => { let L = 0; for(let i = 1; i < pts.length; i++) L += distTo(pts[i-1], pts[i]); return L; };\n"
         // (one point and no survey: the prediction where she IS, now - set against the water now for a far release)
@@ -624,7 +624,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
     new Function("env", "distTo", "SV", '"use strict";\n'
       + "const Date = {now: () => env.now * 1000};\n"
       + "const {surveyStartIdx} = SV; let pendingHold = env.rec; const S = env.S; const mission = env.mission;\n"
-      + "const canCommand = (s) => !!(s && s.armed && !s.estop); const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0);\n"
+      + "const canCommand = (s) => !!(s && s.armed && !s.estop); const roleSpeedMS = (r) => (r === 'transit' ? 4.0 : 2.0), roleSpeed = (r) => r, isSogKey = () => false;\n"
       + "const surveyById = (id) => (mission.surveys || []).find((s) => s.id === id) || null; const surveyLabel = (s) => 'S' + s.no;\n"
       + "const surgeWhen = (t) => 'at ' + Math.round(t - env.t0);\n"
       + "const holdNextTick = () => { env.nexts++; }; let rthChainFailed = false; let pendingNext = null, continueHoldBusy = false;\n"

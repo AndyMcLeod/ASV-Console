@@ -536,7 +536,11 @@ check("12. a coast of COAST_MIN_M (5 m) or less is not worth stopping the prop f
   const at0 = F.fromEN(0, 0);
   // eslint-disable-next-line no-new-func
   const solveFor = new Function("nogo", "asv", "S", "V", "roleSpeed", "coastLc", "solveCoast", "coastWorthIt",
-                                "slowLaw", "slowLeadM", "SPEED_CMD_LATENCY_S", grab("solveCoastFor") + "\nreturn solveCoastFor;");
+                                "slowLaw", "slowLeadM", "SPEED_CMD_LATENCY_S",
+                                // (the most the transit speed can have her through the water, 2026-11-29: this world's hull
+                                //  says no speed_order, so it is the key's own knots, as it was)
+                                ["sogHull", "isSogKey", "sogLimitsKn", "setMsNow", "keyTwMaxKn", "solveCoastFor"].map(grab).join("\n")
+                                + "\nreturn solveCoastFor;");
   const page = (o) => solveFor(
     { ready: true, frame: F, buffer: 5, ko: o.ko || OPEN }, { lat: at0.lat, lon: at0.lon },
     { status: { sog_kn: o.sog == null ? 14 : o.sog, env_set_kn: o.setKn || 0, env_set_deg: o.setDeg || 0 } },

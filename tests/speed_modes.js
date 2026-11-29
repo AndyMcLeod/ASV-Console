@@ -192,6 +192,9 @@ eval("let grant = null;" + grabDecl("SPEED_ROLES") + "\n" + grab("alongLineM") +
      grabDecl("SPEED_RESEND_MS") + "\n" + grabDecl("speedWant") + "\n" +
      // the floor under every command (2026-09-26): the slowest speed that makes way in the set
      grab("slowestMakingWayKey") + "\n" + grab("setMsNow") + "\n" + grab("makesWayKey") + "\n" +
+     grab("sogHull") + "\n" + grab("isSogKey") + "\n" +
+     // ... and what the governor's lead and its raise rule ask of a key (2026-11-29, the review)
+     grab("sogLimitsKn") + "\n" + grab("keyTwKn") + "\n" + grab("keyTwMaxKn") + "\n" + grab("keyFaster") + "\n" +
      grab("sendSpeed") + "\n" + grab("commandSpeed") + "\n"
      + grab("speedReconcile") + "\n" +
      "function __want(){ return speedWant; }\n" +

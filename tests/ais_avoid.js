@@ -180,7 +180,8 @@ let aisMarginHere = 0;
 // clear water of their own - this world's model is the bare hull; 27-28 drive the page as it runs
 const aisKeepouts = (v, f, o = {}) => AK_aisKeepouts(v, f, aisMarginHere == null ? o : { ...o, marginFrac: aisMarginHere, navRules: false });
 // the guard's model of slowing down (2026-10-03): the in-gear profile, and the console's command delay
-const { slowLaw, slowProfile } = require("../static/js/coast.js"), { SPEED_CMD_LATENCY_S } = require("../static/js/turns.js");
+const { slowLaw, slowProfile, speedStep } = require("../static/js/coast.js"), { SPEED_CMD_LATENCY_S, SPEED_RAMP_KN_S } = require("../static/js/turns.js");
+const { sogHoldKn } = require("../static/js/sogorder.js");   // a speed ordered over the ground (2026-11-29)
 const { clearanceM, blocked } = require("../static/js/keepouts.js");
 // The hold rung snapshots its own latches before writing them (2026-09-22), so a refusal
 // can put them back. `slowLieu` is one of them and is READ before anything writes it.
@@ -474,6 +475,7 @@ eval([
   grab("helmStoodDown"), grab("endGrant"),
   grabDecl("SPEED_RESEND_MS"), grabDecl("speedWant"), grab("commandSpeed"),
   grab("slowestMakingWayKey"), grab("slowKeyFor"), grab("setMsNow"), grab("makesWayKey"),   // the slow-down that makes way (2026-09-26)
+  grab("sogHull"), grab("isSogKey"), grab("sogLimitsKn"), grab("keyTwKn"), grab("keyTwMaxKn"), grab("keyFaster"), grab("restoreSpeed"),   // which keys are over the ground, and their speed through the water (2026-11-29)
   // ... and "already slow" judged by what she is doing, and the slow-down flown as she flies it (2026-10-03)
   H.match(/const IN_CUT_MS = [^;]*;/)[0], grab("cutAge"), grab("cutUnderWay"), grab("slowingOpts"), grab("twNowMs"),
   "function __setSpeedWant(v){ speedWant = v; }",            // the world's own record of the last speed sent (24g-24i)

@@ -619,6 +619,8 @@ check("20. the unrouted upload path clears the set rather than leaving a stale o
     grabFn("alongLineM"), grabFn("linePhase"), grabFn("currentActivity"), grabFn("speedRole"),
     grabFn("roleSpeed"), grabFn("roleSpeedMS"), grabFn("sendSpeed"), grabFn("commandSpeed"),
     grabFn("slowestMakingWayKey"), grabFn("setMsNow"), grabFn("makesWayKey"),   // the floor under every command (2026-09-26)
+    grabFn("sogHull"), grabFn("isSogKey"),                                       // which keys are ordered over the ground (2026-11-29): makesWayKey asks
+    grabFn("sogLimitsKn"), grabFn("keyTwKn"), grabFn("keyTwMaxKn"), grabFn("keyFaster"),   // ... and what the lead and the raise rule ask of a key
     // govRaiseHeld (2026-11-02): the governor's refusal-to-raise, which the speed-zone release banner asks
     // too, so the banner can no longer announce a restore the next statement declines. Lifted beside the
     // governor itself - it IS the raise rule this suite's own comment below names.

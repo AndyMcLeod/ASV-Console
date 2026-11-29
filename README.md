@@ -655,14 +655,68 @@ file's `notes` and `*.source` fields name every estimate.
 survey card's Survey, Turn and Transit kn, and the command bar's Transit kn - offer the hull's
 whole knots, from its low speed rounded up to its high speed rounded down: 4-10 kn on the DriX
 with the EM712 gondola, 4-11 with the EM2040, 2-5 on BEN and 2-6 on the small-class
-hull. The speed picked is **commanded through the water**: the current and the wind act on it,
-so the speed over the ground is the commanded speed plus the set - 7 kn into a 1 kn head current
-makes good about 6. The hull's named low / survey / high stay as the **console's own** speeds -
+hull. On the small-class hull the speed picked is **commanded through the water**: the current
+and the wind act on it, so the speed over the ground is the commanded speed plus the set - 4 kn
+into a 1 kn head current makes good about 3. On the DriX and BEN it is **ordered over the ground**
+(2026-11-29, the paragraph after this one). The hull's named low / survey / high stay as the **console's own** speeds -
 the guard's LOW, the escape's HIGH, the slowest speed a hold makes way at - and are on no
 selector, so advice to slow down names the slowest whole knot instead. A plan saved before this
 reads back at the nearest whole knot (only BEN's 5.5 kn survey and high speeds, held to her
 top whole knot of 5, the small-class hull's 1.5 kn low and the EM2040's 11.5 kn high move), and a vessel switch brings
 each speed inside the new hull's range.
+
+**A speed ordered over the ground, held by the shaft RPM** (2026-11-29; Andy: "Generate an
+interface that allows the user to select speed over ground and allows the SRPM to change in order
+to achieve the ordered speed. This also works with BEN, but not the ZBoat. for ZBoat stay with the
+existing paradigm for now"). On the DriX with either gondola and on BEN - a hull whose file says
+`propulsion.speed_order: "sog"` and gives its `propulsion.shaft` - the whole knots of the three
+selectors, a speed zone's and the No-wake speed are what she is to make **over the ground**, and
+the simulator changes her shaft RPM to hold them. On each leg it asks the throttle for the speed
+through the water that makes the order good down the course she is steered along, in the stream
+and the leeway she is set by, and reads the RPM off her own curve. Told 7 kn, the DriX on the
+EM712 gondola
+makes 7.0 kn over the ground at 2,235 rpm in slack water, at 2,579 rpm (8.0 kn through the water)
+with a knot of stream on her nose, and at 1,854 rpm (6.0 kn) with it astern. This is her
+guidance's own regulated mode, **measured in her logs** (Aug 2026, the EM2040 gondola): ordered
+6 kn she held 6.0 kn over the ground on every heading for 36 minutes while the RPM ran 1,500 to
+1,830; at a fixed 1,650 rpm she made 5.7 kn down a line and 6.8 kn back. It replaces, on these
+hulls, the rule of 2026-10-09 above; the small-class hull keeps it.
+
+- *The interface.* The note under the selectors and their tooltips say what the knots are on the
+  hull. The mission card's **Speed** row reads "7 kn over ground", and a **Shaft** row under it
+  shows the RPM ordered and her speed through the water ("2,579 rpm · 8.0 kn through the water").
+  While she is still coming to a new order its tip says so; with no way asked it reads idle, and a
+  drift-in is said as one.
+- *What she cannot hold, she says*, in the card's warning color. **AT HER TOP**: the stream on her
+  nose wants more than her top speed, so she makes less than ordered and is late on the leg.
+  **AT HER SLOWEST**: with the stream astern the order wants less through the water than her low
+  speed (4 kn on the DriX, 2 kn on BEN), and she is never run slower than that - she is faster than
+  the plan's speed, a turn is wider and a keep-out nearer in time. The floor is her low for two
+  reasons: it keeps the way she steers by, and a slow-down to LOW can then never be faster than
+  the order it replaces.
+- *The clock follows the order and the fuel follows the shaft* (the Fuel planner's chain): a leg
+  takes its length over the speed ordered and burns at the speed through the water it took. The
+  mission's fuel, the RTH point, the AIS route clock, and the tank's burn and range all take it so.
+- *The console's own speeds stay through the water on every hull* - the guard's LOW, an escape's
+  HIGH, a hold's. The guard judges a slow-down through the water, and offers none that is not
+  slower there. In a set too strong for LOW, where the slowest named speed that makes way is
+  survey, it offers none that would be faster than her order on another course either. The
+  governor compares a named speed with an order through the water too (its lead to a LOW leg, its
+  refusal to raise, a speed zone's cap), and a drift-in is released from the most the order can
+  have her through the water.
+- *The guard's look-ahead walks the order round every turn.* Coming up to a faster speed she is
+  taken as there at once; coming down she is walked as her own throttle takes her (a cut in gear
+  on the DriX), and not slowed at all while her bow swings through a square corner - so the walk
+  never has her slower than she can be. Walked at one speed through the water, as it was, a hazard
+  after a turn into 2 kn of stream was read more than two minutes late.
+- *The shaft curves* (`propulsion.shaft.points`, [rpm, kn through the water]). The EM2040's is the
+  Fuel planner's measured law (8 kn at 2,158 rpm). The EM712's is the 2024 trials' law to
+  2,500 rpm and then a straight line to her top as Andy has seen it, 10 kn at 3,100 rpm: that last
+  stretch is two sources joined, not a measurement. BEN's is an **estimate** - a straight line to
+  5.5 kn at her engine's rated 3,200 rpm - until her own RPM is logged against her speed.
+
+`asv_console.py` (`sog_hold_kn`, `shaft_rpm_for`), `static/js/sogorder.js`, `tests/sog_order.py`,
+`tests/sog_order.js`.
 
 Selecting a vessel also changes the **nogo model**: the minimum navigable depth is
 that vessel's `draft + under-keel clearance`, so the deep-draft DriX (2.9 m floor with the
@@ -1728,8 +1782,8 @@ only when it adds something**: a note that only repeated its control - "lead: no
 zeros, "turns: arc" under Arc, "all three at 7 kn" under selectors saying 7, the Area row's "Press
 Draw..." under the Survey switch's own note - is written empty and takes no room. A lead set still
 says the run it adds, Eased its spiral (or, on a hull that cannot ease, NOT AVAILABLE in amber); the
-speed note says the knots are commanded through the water and names any speed its selector cannot
-show. `tests/path_card.js` 12, `tests/speed_knots.js` 3b-3d. **The Survey tab in three
+speed note says what the knots are - commanded through the water or, on the DriX and BEN, ordered
+over the ground - and names any speed its selector cannot show. `tests/path_card.js` 12, `tests/speed_knots.js` 3b-3d. **The Survey tab in three
 sections**, headed and folding like Route rules: **Pattern** (the switch, Align, Backwards, Spacing,
 Direction, the readouts, the Area and Max depth), **Speeds, lead and turns** (Survey kn, Turn kn,
 Lead in/out, Turn shape - set for a hull and a sensor, then mostly left, so it starts FOLDED to one

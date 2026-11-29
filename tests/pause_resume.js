@@ -154,6 +154,10 @@ const { legClear, buildKeepouts } = require("../static/js/chart.js");
 var nogo = { ready: true, frame: null, ko: { polys: [], lines: [], points: [], marks: [] }, buffer: 3 };
 // the resume asks setMsNow() for the set now running (2026-09-26): the page's own groundVel
 const { groundVel, guardStandoffM } = require("../static/js/guard.js");
+// a speed ordered over the ground (2026-11-29): which keys are, and the speed through the water one is run at
+const { sogHoldKn } = require("../static/js/sogorder.js");
+const { slowLaw, speedStep } = require("../static/js/coast.js");
+const { SPEED_RAMP_KN_S } = require("../static/js/turns.js");
 // RESUME FROM HERE (2026-09-26): the chart's scale for the snap reach (IDENTIFY_PX = 14 px at zoom 15 and
 // this latitude is ~49 m - wide enough that a click between the fixture's two lines, 60 m apart, has BOTH in
 // reach, which is the only shape where "nearest" and "first in reach" differ; identify_layer 5b's lesson),
@@ -208,6 +212,7 @@ eval([
   grabDecl("SPEED_RESEND_MS"), grabDecl("speedWant"),
   grab("sendSpeed"), grab("commandSpeed"),
   grab("slowestMakingWayKey"), grab("slowKeyFor"), grab("setMsNow"), grab("makesWayKey"),   // the resume at the slowest speed that makes way (2026-09-26)
+  grab("sogHull"), grab("isSogKey"), grab("sogLimitsKn"), grab("keyTwKn"), grab("keyTwMaxKn"), grab("keyFaster"), grab("restoreSpeed"),
   grab("patClipBufM"),                                                     // the standoff the upload routes its transits at (2026-09-26)
   // ... and since 2026-10-06 the Upload hands routePlan the TRANSIT standoff (the turn radius at the plan speed); this
   // world drives the resume's sequencing, not that number, so the coverage clip stands in for it here.

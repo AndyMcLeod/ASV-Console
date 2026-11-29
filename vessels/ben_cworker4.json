@@ -25,7 +25,17 @@
       "survey": 5.5,
       "high": 5.5
     },
-    "source": "Andy, 2026-08-26: 5.5 kn through the water is her top speed, and 'BEN surveys at full throttle usually', so survey = high = 5.5 kn (the C-Worker 4 sheet's 'up to 9 knots' is not this boat). Selectable in whole knots, 2 to 5. low 2.0 kn is ESTIMATED (WorldView's loiter figure)."
+    "source": "Andy, 2026-08-26: 5.5 kn through the water is her top speed, and 'BEN surveys at full throttle usually', so survey = high = 5.5 kn (the C-Worker 4 sheet's 'up to 9 knots' is not this boat). Selectable in whole knots, 2 to 5. low 2.0 kn is ESTIMATED (WorldView's loiter figure).",
+    "speed_order": "sog",
+    "shaft": {
+      "rpm_idle": 850,
+      "points": [
+        [850, 1.46],
+        [3200, 5.5]
+      ],
+      "measured": false,
+      "source": "SPEED IS ORDERED OVER THE GROUND AND THE SHAFT RPM CHANGES TO HOLD IT (Andy, 2026-11-29: 'This also works with BEN'). ESTIMATED until her own RPM is logged against her speed: a straight line through zero to her top, 5.5 kn at full throttle (Andy), taken as the engine's rated speed - 3200 rpm, the maker's data sheet for the 3YM30AE (21.3 kW at 3200 rpm) - so her 2 kn is about 1160 rpm. rpm_idle 850 is this engine family's usual low idle, not read off this boat. She drives a waterjet through a centrifugal clutch: below the clutch's engagement the jet turns no water, which a straight line does not show."
+    }
   },
   "maneuvering": {
     "max_turn_rate_deg_s": 25,
