@@ -284,7 +284,7 @@ function World0() {
   const closed = W.sp();
   check("7. currentPattern lays the lines across the boundary only while one is closed (and the boundary, not the box, "
         + "sets the line length and width the card reads)",
-        () => !open.area && closed.area === true && /surveyPattern\(pat\.A, pat\.B, pat\.C, pat\.align, boundaryActive\(\) \? boundary : null\)/.test(grab("currentPattern"))
+        () => !open.area && closed.area === true && /surveyPattern\(pat\.A, pat\.B, pat\.C, pat\.align, boundaryActive\(\) \? boundary : null, pat\.defSp\)/.test(grab("currentPattern"))
               && Math.abs(closed.width - (1000 + 600) * Math.SQRT1_2) < 1 && Math.abs(closed.legLength - (1000 + 600) * Math.SQRT1_2) < 1,
         () => "open: " + open.count + " lines; closed: " + closed.count + " lines, " + closed.legLength.toFixed(0) + " x " + closed.width.toFixed(0) + " m");
 }

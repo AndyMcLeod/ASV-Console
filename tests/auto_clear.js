@@ -245,6 +245,7 @@ function makeWorld(opts) {
     + "let patStartT = null, patDurH = null, tideStrip = null, tideStripBusy = null, tideStripDrawn = null;\n"
     + "let patDefer = null, patDeferTime = null, patDeferMemo = null;\n"
     + "let patOnly = null, patOutlineM = null, patPlanBName = ''; const showPlanBNote = () => {}; let patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;\n"
+    + "let depthSp = null, depthSpSeq = 0; const renderDepthSpacing = () => {};\n"   // the default spacing's note: tests/depth_spacing.js
     + "let planKind = null, asv = null;\n"
     + "const mission = {lines: [], waypoints: [], surveys: [], approach_radius_m: 1, speeds: {}, speed: 'survey'};\n"
     // the chart read punchOut awaits: instant, unless a check puts something to happen DURING it (49)

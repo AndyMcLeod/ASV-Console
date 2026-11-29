@@ -1762,7 +1762,26 @@ plain. `tests/path_card.js` 15.
    direction are preserved exactly. An alignment option
    (start / center / finish) positions the leftover margin. Both **Spacing** and
    **Direction** are editable fields — type a value to force the spacing or rotate
-   the whole pattern to a bearing. `Add to plan` commits the lines + waypoints. Set the
+   the whole pattern to a bearing.
+
+   **Until you set the spacing, it is 3 × the shallowest charted depth in the box** (or in the
+   area, Bounded): the shallowest sounding or depth contour charted inside it, and a depth
+   band's lower limit only where it has neither. Depths are as charted (at datum, no tide), and
+   water the punch would not keep is not counted (shallower than its floor, which is the hull's or
+   the survey's Min depth if deeper, or past its Max depth). Two clicks lay the box, and its
+   lines move to that spacing as soon as the chart answers. An area's lines start at 5 m until it
+   does. The note under **Spacing** says the depth, whether it is a sounding, a contour or a band,
+   and the floor it was read against. When there is nothing to read, it says why: nothing charted,
+   a read that failed, or part of the water with no chart. The spacing is then left as it was,
+   and the note asks you to set it. Placing C, dragging it or typing a Spacing makes the spacing
+   yours, and the default never moves it again. While it is still the default, dragging A, B, the
+   grip or an area's corner, switching Bounded or typing a Direction reads the water again. A
+   Punch Out that lands first stands, and the note says what the default would have been. The
+   read takes the keep-out model's features where they cover the water, else an extract of the
+   water's own box, waited as long as any chart read of that box; it never changes the model.
+   `tests/depth_spacing.js`.
+
+   `Add to plan` commits the lines + waypoints. Set the
    arrival and approach radii and **completion** (the End of plan, below) under the card's
    **Waypoints and end of plan**, and the transit speed (whole knots, the hull's own range) under
    Route rules. The plan persists server-side (`mission.json`). Reads and writes are locked and
@@ -3180,8 +3199,10 @@ plain. `tests/path_card.js` 15.
    crossing in the run undone. The first area is put on the card, Bounded, its pattern laid across
    it. Then, area by area: set up its pattern, **Punch Out**, **Add to plan**. The survey added is
    named after the area and tagged with it (`area`: "<list>/<area>"), and the next area comes onto
-   the card by itself at the same line spacing and direction (the default, said so, when the survey
-   added had no spacing point). The plan's order is the run order. A row's **Load** puts any area
+   the card by itself at the same line direction (the default, said so, when the survey added had
+   no spacing point), its spacing 3 × the shallowest charted depth in its own water (above): every
+   area is different. The carried spacing stands only until that lands, or where the chart gives
+   none. The plan's order is the run order. A row's **Load** puts any area
    on the card (not while Punch all runs), asking first when that would throw away an edit, a Punch
    Out or a pattern moved since it was laid; an import of a list over an edit or a punch asks the
    same, and declined leaves the card as it was. **↑ ↓** move it in the

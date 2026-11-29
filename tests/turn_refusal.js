@@ -253,6 +253,7 @@ function makeWorld(opts) {
     + "const renderClearRow = () => {};\n"
     // the survey window (2026-11-19): no start or duration on the card, and its tide strip inert
     + "let patStartT = null, patDurH = null, tideStrip = null; const renderTideStrip = () => {};\n"
+    + "let depthSp = null, depthSpSeq = 0; const renderDepthSpacing = () => {};\n"   // the default spacing's note: tests/depth_spacing.js
     + "let patDefer = null, patDeferTime = null, patDeferMemo = null;\n"
     + "let patOnly = null, patOutlineM = null, patPlanBName = ''; const showPlanBNote = () => {}; let patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;\n"
     // no prediction read in this world (2026-11-07): every punch is cut at the water now, as it always was here

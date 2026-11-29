@@ -327,6 +327,8 @@ const pageWorld = (o) => {
     "const setMode = (m) => { mode = (mode === m) ? 'pan' : m; };",
     "const seedPatternFromBoundary = () => { w.seeds++; }, updatePatReadout = () => {}, saveMission = () => { w.saves++; };",
     "const viewBoundary = () => { w.views++; }, pathRender = () => {}, render = () => {};",
+    // the default spacing's read of the area's water (tests/depth_spacing.js drives it): asked, recorded
+    "const depthSpacingAsk = (why) => { (w.depthAsks || (w.depthAsks = [])).push(why); };",
     "const showBanner = (t) => w.banners.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km';",
     "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); return true; };",
@@ -441,6 +443,8 @@ const listWorld = (o) => {
     "const updatePatReadout = () => renderAreaList(), saveMission = () => { w.saves++; }, viewBoundary = () => { w.views++; }, pathRender = () => {}, render = () => {};",
     "const showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km';",
+    // the default spacing's read of an area's water (tests/depth_spacing.js drives it): asked, recorded - never landing here
+    "const depthSpacingAsk = (why) => { (w.depthAsks || (w.depthAsks = [])).push(why); };",
     "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
     "const surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
     "const guiConfirm = async () => { w.asks++; return w.confirm; };",
@@ -497,16 +501,19 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
   W.api.set("pat", Object.assign({}, s.pat, { C: G.atDA(s.pat.A, 25, 120) }));      // the operator sets 25 m lines at 030
   await commitAll(W, 1);
   const g1 = W.api.st(), sv1 = g1.mission.surveys[0] || {}, lastPost = W.posts[W.posts.length - 1] || {};
+  const asks1 = (W.depthAsks || []).slice();
   check("5g. ADD TO PLAN (the page's own commitPattern) adds the area as a survey NAMED after it and TAGGED '<key>/A2'; the "
-        + "NEXT area (Charlie) comes onto the card by itself at the SAME line spacing and direction (25 m, 120°) - kept for "
+        + "NEXT area (Charlie) comes onto the card by itself at the SAME line direction (120°), the carried spacing (25 m) "
+        + "standing only until its OWN water's default lands (2026-11-28: spAuto, and depthSpacingAsk asked) - kept for "
         + "the one after (carry) - and the banner says what was added and what is next; its row reads ✓ S1",
         () => sv1.name === "Bravo" && sv1.area === L.key + "/A2" && g1.areaList.card === "A3" && sameRing(g1.boundary, L.rows[2].pts)
               && Math.abs(G.distTo(g1.pat.A, g1.pat.C) - 25) < 0.01 && Math.abs(G.azTo(g1.pat.A, g1.pat.C) - 120) < 0.01
+              && g1.pat.spAuto === true && asks1[asks1.length - 1] === "area"
               && g1.areaList.carry && g1.areaList.carry.sp === 25 && Math.abs(g1.areaList.carry.ang - 120) < 1e-3
               && lastPost.state && lastPost.state.card === "A3" && lastPost.state.carry.sp === 25
-              && /^S1 Bravo ADDED TO THE PLAN\. NEXT AREA ON THE CARD: 2 of 4, "Charlie", at the same line spacing and direction - check its pattern, Punch Out, then Add to plan\. 2 more after it to add\.$/.test(W.banners[W.banners.length - 1])
+              && /^S1 Bravo ADDED TO THE PLAN\. NEXT AREA ON THE CARD: 2 of 4, "Charlie", at the same line direction and its line spacing 3 × its own shallowest charted depth \(the note under Spacing says what it came to\) - check its pattern, Punch Out, then Add to plan\. 2 more after it to add\.$/.test(W.banners[W.banners.length - 1])
               && rowSt(g1.html).join() === "✓ S1,card,,",
-        () => JSON.stringify({ sv1, card: g1.areaList.card, sp: G.distTo(g1.pat.A, g1.pat.C), az: G.azTo(g1.pat.A, g1.pat.C), banner: W.banners[W.banners.length - 1], st: rowSt(g1.html) }));
+        () => JSON.stringify({ sv1, card: g1.areaList.card, sp: G.distTo(g1.pat.A, g1.pat.C), az: G.azTo(g1.pat.A, g1.pat.C), spAuto: g1.pat.spAuto, asks: asks1, banner: W.banners[W.banners.length - 1], st: rowSt(g1.html) }));
   await commitAll(W, 3);
   const g4 = W.api.st(), svs = g4.mission.surveys;
   check("5g-b. ... and on through the list: the plan's surveys are the areas IN THE LIST'S ORDER, each named and tagged; "
@@ -671,13 +678,16 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
   const ow1 = O.api.st(), owCarry = Object.assign({}, ow1.areaList.carry); O.api.set("pat", { A: ow1.pat.A, B: ow1.pat.B, C: null, align: 0 });
   await commitAll(O, 1);                                               // Charlie with NO spacing point: Delta gets the default
   const ow2 = O.api.st(), owb = O.banners[O.banners.length - 1];
+  const asks2 = (O.depthAsks || []).slice();
   check("5o. A SURVEY ADDED WITH NO SPACING POINT CARRIES NONE (the review's finding 4): the next area is laid at the DEFAULT "
-        + "(5 m, 090) - not the spacing carried before it (25 m) - and its banner says so, never 'the same'",
+        + "(5 m, 090) - not the spacing carried before it (25 m) - its own water's default asked (2026-11-28), and its banner "
+        + "says the direction is the default, never 'the same'",
         () => owCarry.sp === 25 && ow2.areaList.card === "A4" && ow2.areaList.carry === null
               && Math.abs(G.distTo(ow2.pat.A, ow2.pat.C) - 5) < 0.01 && Math.abs(G.azTo(ow2.pat.A, ow2.pat.C) - 90) < 0.01
-              && /NEXT AREA ON THE CARD: 3 of 4, "Delta", at the DEFAULT line spacing and direction \(the survey added had no spacing point\) - set them, check its pattern, Punch Out, then Add to plan\./.test(owb)
-              && !/the same line spacing/.test(owb),
-        () => JSON.stringify({ carry: ow2.areaList.carry, sp: G.distTo(ow2.pat.A, ow2.pat.C), az: G.azTo(ow2.pat.A, ow2.pat.C), banner: owb.slice(0, 220) }));
+              && ow2.pat.spAuto === true && asks2[asks2.length - 1] === "area"
+              && /NEXT AREA ON THE CARD: 3 of 4, "Delta", at the DEFAULT line direction \(the survey added had no spacing point\) and its line spacing 3 × its own shallowest charted depth \(the note under Spacing says what it came to\) - check its pattern, Punch Out, then Add to plan\./.test(owb)
+              && !/the same line/.test(owb),
+        () => JSON.stringify({ carry: ow2.areaList.carry, sp: G.distTo(ow2.pat.A, ow2.pat.C), az: G.azTo(ow2.pat.A, ow2.pat.C), spAuto: ow2.pat.spAuto, asks: asks2, banner: owb.slice(0, 260) }));
 
   // ── 5p. finding 5: a load that would throw work away asks first ─────
   const Pq = listWorld(); Pq.api.importBoundaryText("blocks.geojson", FILE4); await Pq.api.flush();

@@ -184,6 +184,7 @@ function makeWorld(opts) {
     + "const stopClearingFor = () => {}, noteSurveyUpdated = () => {};\n"
     + "const renderClearRow = () => {};\n"
     + "let patStartT = null, patDurH = null, tideStrip = null; const renderTideStrip = () => {};\n"
+    + "let depthSp = null, depthSpSeq = 0; const renderDepthSpacing = () => {};\n"   // the default spacing's note: tests/depth_spacing.js
     + "let patDefer = null, patDeferTime = null, patDeferMemo = null;\n"
     + "let patOnly = null, patOutlineM = null, patPlanBName = ''; const showPlanBNote = () => {};\n"
     + "let patOutlineLowM = null, patOnlySig = null, patPlanBSay = '';\n"

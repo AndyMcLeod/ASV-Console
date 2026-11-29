@@ -703,7 +703,8 @@
               <option value="0" selected>Start</option><option value="1">Center</option><option value="2">Finish</option>
             </select></div>
           <div class="prow"><label>Backwards</label><input type="checkbox" id="sp_reverse" style="width:auto" title="RUN THE SURVEY BACKWARDS: Punch Out walks the pattern from its other end - entered at the far end of its last line, the lines in reverse order and each the other way. The same coverage; the turns and leads are built for the reversed path. Recorded with the survey (✎ puts it back)."/></div>
-          <div class="prow"><label>Spacing m</label><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - type to force it, or set it by placing the 3rd (C) point"/></div>
+          <div class="prow"><label>Spacing m</label><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point"/></div>
+          <div class="phint" id="sp_depthsp" style="display:none"></div>
           <div class="prow"><label>Direction°</label><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point"/></div>
           <!-- THE READOUTS (2026-11-21, the path card review, item 3): what a tab's drawing WORKS OUT TO, in one strip -
                a caption over each value, no boxes - so they no longer read as more rows to set among the ones that are.
@@ -1301,7 +1302,7 @@
             <li><b>Opposite / diagonal corner</b> (B) &mdash; sets each line's length and the area width</li>
             <li><b>Spacing &amp; direction</b> (C) &mdash; distance from A sets the line spacing; its bearing sets the line orientation</li>
           </ol>
-          Parallel survey lines fill the box automatically (boustrophedon). <b>Drag A / B / C</b> to adjust &mdash; spacing, line count and dimensions update live, or <b>type a Spacing</b> to force it. Click <span class="tag">Add&nbsp;to&nbsp;plan</span> to commit.</li>
+          Parallel survey lines fill the box automatically (boustrophedon). Until C is placed or a Spacing typed, the spacing is <b>3 &times; the shallowest charted depth</b> in the box (or area) &mdash; the note under Spacing says where it came from. <b>Drag A / B / C</b> to adjust &mdash; spacing, line count and dimensions update live, or <b>type a Spacing</b> to force it. Click <span class="tag">Add&nbsp;to&nbsp;plan</span> to commit.</li>
         <li><b>Survey area (optional).</b> The Survey tab's switch is on <span class="tag">Pattern</span> for the three-click survey above. When the survey must stay inside a set area, choose <span class="tag">Bounded</span>, then press <span class="tag">Draw</span> beside <b>Area</b> and drop points to draw <i>any</i> survey-area polygon (click the first point to close; drag vertices to adjust), or press <span class="tag">Import</span> and pick a <b>GeoJSON</b>, <b>KML</b> or <b>CSV</b> file of an area drawn elsewhere. The lines fill that area &mdash; concave shapes split legs correctly.</li>
         <li><b>Punch Out (optional).</b> Click <span class="tag">Punch&nbsp;Out</span> to trim the survey lines to the <b>same nogo zones every behavior avoids</b> (off land / docks, aids &amp; hazards, water below the 1&nbsp;m floor) &mdash; segments clip cyan, transits auto-route amber, unroutable flag red. The survey <b>Min / Max depth</b> is an extra <i>coverage</i> window on top of the nogo (survey only 3&ndash;10&nbsp;m, say). <b>Buffer</b> and the <b>enforce toggles</b> are <i>shared</i> &mdash; changing them re-routes Go-To / RTH / search too. Composes with the survey-area boundary. <span class="tag">CHRT</span> / <span class="tag">NOGO</span> show the chart / nogo overlays. Planning aid only &mdash; verify the plan.</li>
         <li><b>Search pattern (alternative to a survey).</b> On the <span class="tag">Search</span> tab, pick a pattern (<b>Expanding box</b> / <b>Sector</b> / <b>Parallel</b>), click the chart to set the <b>datum</b> (drag the D handle to move it), tune the params, then <span class="tag">Add&nbsp;to&nbsp;plan</span>. Legs clip to the nogo zones (cyan kept / amber routed-around / red blocked). The ASV runs it via the same Arm / Upload / Start flow.</li>
@@ -1406,6 +1407,8 @@ import { koCount as routeKoCount, packKo as routePackKo } from "/static/js/route
 // OPEN WATER FIRST (2026-10-14): its words, for the banners and the Intent card (the planner itself is passage.js's).
 import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.js";
 import { parseBoundaryFile, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
+// A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
+import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, inZone, lawZones, noWakeKnOf,
          NO_WAKE_DEFAULT_KN } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
@@ -7182,6 +7185,9 @@ const svFold = Object.fromEntries(SV_SECS.map(([k, key, d]) => [k, lsBool(key, d
 let gotoTarget = null;                          // the Go-To tab's point, {lat, lon} or null - in memory, like every draft   // no `activeLine`: the chart highlights runLineIdx
 // CAMP-style 3-click survey pattern: A=start, B=diagonal end, C=spacing/direction
 let pat = {A:null, B:null, C:null, align:0};   // align 0=start 1=center 2=finish
+// ... and, while its spacing is the default (`pat.spAuto`, or no C with `pat.defSp`): the default's last read and the ask
+// it answers (depthSpacingAsk, 2026-11-28), and the read in flight - ended when a newer ask takes its place
+let depthSp = null, depthSpSeq = 0, depthSpAbort = null;
 // THE SURVEY BEING EDITED (sequenced surveys phase 2, 2026-10-02): its id while its drawing is loaded back into the
 // editor (✎ in the survey table), else null. Add to plan then REPLACES that survey where it stands - its number, name
 // and place in the run order kept - instead of adding a new one. Reset, CLR PLAN or deleting it ends the edit.
@@ -8430,17 +8436,18 @@ async function switchVessel(id){
 // Azimuth 0=N, 90=E, clockwise - matching CAMP's QGeoCoordinate convention so
 // the survey-pattern maths below is a faithful port of CAMP surveypattern.cpp.
 // CAMP 3-click survey pattern (port of SurveyPattern::getLines). A=start,
-// B=diagonal end, C=spacing/direction (optional; defaults to diag/10 at 90deg).
+// B=diagonal end, C=spacing/direction (optional; defaults to `defSp` - the depth's default, depthSpacingAsk - else
+// diag/10, at 90deg).
 // Returns {lines:[[p0,p1],...] boustrophedon, spacing, direction, legLength,
 // width, count}. align: 0=start, 1=center, 2=finish. `area` (a closed boundary, [{lat, lon}] >= 3): the lines are
 // laid across IT instead of across the A-B box - see areaPattern.
 const MAX_SURVEY_LINES = 600;                  // safety/perf cap on derived count
-function surveyPattern(A, B, C, align, area){
+function surveyPattern(A, B, C, align, area, defSp){
   if(!A || !B) return null;
   const diagD = distTo(A, B), diagA = azTo(A, B);
   let spacing, spacingAngle;
   if(C){ spacing = distTo(A, C); spacingAngle = azTo(A, C); }
-  else { spacing = diagD/10; spacingAngle = 90; }
+  else { spacing = defSp > 0 ? defSp : diagD/10; spacingAngle = 90; }
   if(!(spacing > 0.01)) return null;
   const legHeading = spacingAngle - 90;
   const legLength = diagD*Math.cos((diagA-legHeading)*Math.PI/180);
@@ -11370,7 +11377,7 @@ function patHandleAt(cx, cy){
   return null;
 }
 // With a closed boundary the lines are laid across IT (areaPattern, 2026-10-11), not across the A-B box it clips.
-function currentPattern(){ return surveyPattern(pat.A, pat.B, pat.C, pat.align, boundaryActive() ? boundary : null); }
+function currentPattern(){ return surveyPattern(pat.A, pat.B, pat.C, pat.align, boundaryActive() ? boundary : null, pat.defSp); }
 // (an area applies only in BOUNDED - surveyBounded, 2026-10-16: in PATTERN the three clicks' box stands, whatever area is kept)
 function boundaryActive(){ return surveyBounded && boundaryClosed && boundary.length >= 3; }
 // ref for local ENU planning maths: centroid of the pattern's bounding box
@@ -14057,6 +14064,7 @@ function committedPatternInfo(sv){
 function updatePatReadout(){
   planBDrawingCheck();                         // a drawing changed under a Plan B's line numbers ends it (phase 3 review)
   const sp = currentPattern();
+  renderDepthSpacing();                        // the note under Spacing: its default's depth, while it is the default
   // CLEAR THE WARNING COLOR FIRST, unconditionally. The capped branch below
   // paints `sp_hint` amber, and `.phint` is deliberately faint — so a hint left
   // amber after the operator widens the spacing would say "still truncated"
@@ -14180,6 +14188,7 @@ function updatePatReadout(){
   }
 }
 function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=null; patClip=null;
+  depthSp = null; depthSpSeq++;                  // a default being read for the drawing that went is not this one's
   editingSv = null;                              // the edit IS the pattern: discarding one ends the other (phase 2)
   patReverse = false; { const rv = $("#sp_reverse"); if(rv) rv.checked = false; }   // a new drawing runs forwards (3a)
   // ... with no start time or duration, and no strip read for the drawing that went (the survey window, 2026-11-19)
@@ -15619,19 +15628,137 @@ function seedPatternFromBoundary(){          // convenience: lines appear as soo
   if(!boundaryActive() || (pat.A && pat.B)) return;   // don't clobber a pattern the user drew
   let S=1e9,N=-1e9,W=1e9,E=-1e9;
   boundary.forEach(p=>{S=Math.min(S,p.lat);N=Math.max(N,p.lat);W=Math.min(W,p.lon);E=Math.max(E,p.lon);});
-  pat.A={lat:S,lon:W}; pat.B={lat:N,lon:E}; pat.C=atDA(pat.A,5,90);   // 5 m N-S lines by default (small-boat scale)
+  pat.A={lat:S,lon:W}; pat.B={lat:N,lon:E}; pat.C=atDA(pat.A,5,90);   // 5 m N-S lines until the depth's default lands
+  pat.spAuto = true; depthSpacingAsk("area");
+}
+// ── THE DEFAULT LINE SPACING: 3 x THE SHALLOWEST CHARTED DEPTH IN THE PATTERN'S WATER (2026-11-28, Andy: "Default line
+// spacing for survey patterns should be 3x shallowest depth in the survey area/boundary box. Then the user can modify as
+// necessary.") ────────────────────────────────────────────────────────────────────────────────────────────────────
+// (its state, depthSp and depthSpSeq, is declared with `pat`'s: resetPattern and updatePatReadout run before this does)
+// THE SPACING IS THE DEFAULT UNTIL THE OPERATOR SETS IT (spacingIsDefault): a C the page placed (`pat.spAuto` - an area's
+// seed, or a list's next area, whose DIRECTION is carried and whose spacing is its own water's), or no C at all (a box of
+// two clicks: `pat.defSp`, which surveyPattern takes in place of a tenth of the diagonal). Clicking C, dragging it or
+// typing Spacing makes it his, and nothing here touches it again.
+// ASKED WHEN THE WATER IS LAID OR MOVED while the spacing is the default: an area seeded (seedPatternFromBoundary,
+// areaLoad), a box's B placed, a drag of A, B, the grip or an area's corner ended, Bounded switched, a typed Direction.
+// THE DEPTH is shoalestCharted's (static/js/depthspacing.js - the shallowest sounding or contour inside, a band's lower
+// limit only where there is neither; charted, at datum; only the water the punch keeps, its own window) over the keep-out
+// model's features where they cover the water, else an extract of the water's own box read for this alone - THE MODEL IS
+// NOT TOUCHED (a read into it drops the chart-image reads the guard is working with). While it reads, and where the chart
+// gives no depth, the spacing stays what it was - 5 m on an area, a tenth of a box's diagonal, a carried one - and the
+// note under Spacing says so. An answer for water the pattern has since left (`depthSpSeq`), or after the operator set
+// the spacing, or after a Punch Out (the punch stands as he made it), is not applied. tests/depth_spacing.js
+function spacingIsDefault(){ return !!(pat.A && pat.B && (!pat.C || pat.spAuto)); }
+/** The water the default is read over: the closed area, else the pattern's own box at its direction - A, the far corner
+ *  along its lines, B, the far corner across - never its lines, whose extent moves with the spacing. */
+function depthSpacingRing(){
+  if(boundaryActive()) return boundary.length >= 3 ? boundary.slice() : null;
+  if(!pat.A || !pat.B) return null;
+  const A = pat.A, B = pat.B, ang = pat.C ? azTo(A, pat.C) : 90, leg = ang - 90, r = Math.PI / 180;
+  const dD = distTo(A, B), dA = azTo(A, B);
+  return [A, atDA(A, dD * Math.cos((dA - leg) * r), leg), B, atDA(A, dD * Math.sin((dA - leg) * r), ang)];
+}
+/** punchOut's own depth window (its `dr`): the hull's floor or the survey's Min depth, the deeper - and its Max. */
+function depthSpacingDR(){ const s = depthRange(); return {min: Math.max(V.NOGO_MIN_DEPTH_M, s.min), max: s.max}; }
+async function depthSpacingAsk(why){
+  if(!spacingIsDefault()) return;
+  const seq = ++depthSpSeq;
+  if(depthSpAbort){ depthSpAbort.abort(); depthSpAbort = null; }   // a read for water left behind: drags do not stack them up
+  depthSp = {state: "reading", seq}; renderDepthSpacing();
+  await null;                                    // the caller lays the rest first (areaLoad records its seed after this)
+  if(seq !== depthSpSeq) return;
+  const ring = spacingIsDefault() ? depthSpacingRing() : null;
+  if(!ring){ depthSp = null; renderDepthSpacing(); return; }
+  const dr = depthSpacingDR();
+  let S = 90, N = -90, W = 180, E = -180;
+  for(const p of ring){ S = Math.min(S, p.lat); N = Math.max(N, p.lat); W = Math.min(W, p.lon); E = Math.max(E, p.lon); }
+  const bb = {W, S, E, N};
+  let feats = null, fail = null, unread = 0;
+  if(nogo.ready && nogo.features && bboxContains(nogo.bbox, bb)) feats = nogo.features;
+  else {
+    const tooBig = encSpanRefusal(bb);
+    if(tooBig) fail = "the chart is not read there: it would take " + tooBig;
+    else {
+      // waited as long as the page waits any read of this box (encReadMs - a cold read of an offshore area ran past a
+      // minute in the lab); a read given up is not lost, the console keeps the tiles it read
+      const waitMs = encReadMs(bb), ac = depthSpAbort = new AbortController(), t = setTimeout(() => ac.abort(), waitMs);
+      try{
+        const resp = await fetch(`/api/enc?bbox=${W.toFixed(5)},${S.toFixed(5)},${E.toFixed(5)},${N.toFixed(5)}&min_depth=${dr.min}`,
+                                 {signal: ac.signal});
+        if(!resp.ok) fail = "the chart read failed (the console answered " + resp.status + ")";
+        else {
+          const d = await resp.json();
+          feats = (d && Array.isArray(d.features)) ? d.features : [];
+          unread = ((d && d.unread) || []).length + ((d && d.unread_failed) || []).length;
+        }
+      }catch(e){
+        fail = "the chart read failed (" + (e && e.name === "AbortError" ? "no answer in " + Math.round(waitMs / 60000) + " min"
+                                                                          : String((e && e.message) || e)) + ")";
+      }finally{ clearTimeout(t); if(depthSpAbort === ac) depthSpAbort = null; }
+    }
+  }
+  if(seq !== depthSpSeq) return;                 // the water moved on while it read: the newer ask answers
+  const shoal = feats ? shoalestCharted(feats, ring, dr) : null;
+  const sp = shoal ? depthSpacingM(shoal.depth) : null;
+  depthSp = {state: shoal ? "found" : fail ? "failed" : "none", seq, shoal, sp, fail, unread, dr, applied: false,
+             punched: !!patClip, area: boundaryActive()};
+  if(shoal && spacingIsDefault() && !patClip){
+    const seeded = areaSeed != null && areaPatKey() === areaSeed;   // a list's area as laid: still as laid (areaLoadLoses)
+    if(pat.C) pat.C = atDA(pat.A, sp, azTo(pat.A, pat.C)); else pat.defSp = sp;
+    if(seeded) areaSeed = areaPatKey();
+    depthSp.applied = true;
+    updatePatReadout(); render();
+  } else renderDepthSpacing();
+  logClient("depth_spacing", {why, state: depthSp.state, depth: shoal ? shoal.depth : null, kind: shoal ? shoal.kind : null,
+                              sp, applied: depthSp.applied, fail, unread});
+}
+/** The note under Spacing: where its default came from, or why there is none - only while the spacing IS the default
+ *  (an answer a punch got ahead of says so too). */
+function renderDepthSpacing(){
+  const el = $("#sp_depthsp"); if(!el) return;
+  const d = depthSp, show = !!d && spacingIsDefault();
+  let txt = "";
+  if(show){
+    const where = (d.area != null ? d.area : boundaryActive()) ? "area" : "box";
+    const cur = currentPattern(), now = cur ? cur.spacing.toFixed(1) + " m" : "as it is";
+    const floorTxt = d.dr ? " (at chart datum; water under the " + d.dr.min.toFixed(1) + " m floor"
+                            + (d.dr.max > 0 ? " or past the " + d.dr.max.toFixed(1) + " m Max depth" : "") + " not counted)" : "";
+    const kind = !d.shoal ? "" : d.shoal.kind === "sounding" ? "the shallowest charted sounding"
+               : d.shoal.kind === "contour" ? "the shallowest depth contour"
+               : "the lower limit of the shallowest depth band";
+    const bandOnly = d.shoal && d.shoal.kind === "band" ? " - it has no charted sounding or contour" : "";
+    if(d.state === "reading") txt = "Default spacing: reading the chart for the shallowest depth in the " + where
+                                    + "… the spacing is " + now + " until it lands.";
+    else if(d.state === "found" && d.applied)
+      txt = "Default spacing " + d.sp.toFixed(1) + " m = " + SPACING_PER_DEPTH + " × " + d.shoal.depth.toFixed(1) + " m, " + kind
+            + " in the " + where + bandOnly + floorTxt + ". Type Spacing or place C to change it.";
+    else if(d.state === "found")
+      txt = "Default spacing would be " + d.sp.toFixed(1) + " m (" + SPACING_PER_DEPTH + " × " + d.shoal.depth.toFixed(1) + " m, "
+            + kind + ") - not applied: the pattern was punched at " + now + " first.";
+    else if(d.state === "none")
+      txt = "No charted sounding, contour or depth band in the " + where + floorTxt + ": the spacing is left at " + now
+            + " - set it.";
+    else txt = "Default spacing not read - " + d.fail + ": the spacing is left at " + now + " - set it.";
+    if(d.unread && d.state !== "reading")
+      txt += " Part of the " + where + " has no chart read: a shallower depth there is not counted.";
+  }
+  if(el.textContent !== txt) el.textContent = txt;
+  el.style.display = txt ? "" : "none";
+  el.style.color = show && d.state !== "reading" && !(d.state === "found" && d.applied) ? "var(--warn)" : "";
 }
 function closeBoundary(){
   if(boundary.length < 3){ $("#bnd_hint").textContent="Need at least 3 points to close the area."; return; }
   boundaryClosed = true; boundDrag = null; patClip = null; seedPatternFromBoundary();
   $("#bnd_hint").textContent = "Area set. Draw / adjust the survey pattern; lines clip to this area.";
   updatePatReadout(); saveMission(); pathRender(); render();
+  depthSpacingAsk("area");                         // a box drawn first now fills this area: its water (the seed's own ask, superseded)
 }
 function clearBoundary(){
   areaCardEnd();                                   // no area on the card: a listed one's link ends (THE AREAS FROM A FILE)
   boundary = []; boundaryClosed = false; boundDrag = null; patClip = null;
   $("#bnd_hint").textContent = "";   // how to draw one is the Survey switch's note (renderSurveyMode); this row says what happened
   updatePatReadout(); saveMission(); pathRender(); render();
+  depthSpacingAsk("bounded");                      // the pattern's own box again, if one is drawn
 }
 // ── IMPORTING A SURVEY AREA (Andy, 2026-10-16: "should have a draw mode or an input mode for pre-drawn surveys"; asked,
 // he chose importing a file) ───────────────────────────────────────────────────────────────────────────────────────
@@ -15671,6 +15798,7 @@ function importBoundaryText(name, text){
   seedPatternFromBoundary();                       // the lines appear at once - unless a pattern is drawn, which then sets them
   $("#bnd_hint").textContent = "Area imported from " + name + ". Draw / adjust the survey pattern; lines clip to this area.";
   updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();
+  depthSpacingAsk("area");                         // a pattern drawn first now fills this area: its water (as closeBoundary)
   const mid = ringMiddle(boundary), a = ringAreaM2(boundary);
   showBanner("SURVEY AREA IMPORTED from " + name + " (" + r.kind + (r.name ? ", \"" + r.name + "\"" : "") + "): "
     + boundary.length + " corners" + (r.dropped ? " (" + r.inFile + " in the file: the " + r.dropped + " on its straight edges dropped)" : "")
@@ -15879,6 +16007,10 @@ function areaLoad(id, why){
     boundary.forEach(p => { S = Math.min(S, p.lat); N = Math.max(N, p.lat); W = Math.min(W, p.lon); E = Math.max(E, p.lon); });
     pat.A = {lat: S, lon: W}; pat.B = {lat: N, lon: E}; pat.C = atDA(pat.A, c.sp, c.ang); pat.align = c.align | 0;
     const al = $("#sp_align"); if(al) al.value = String(pat.align);
+    // ... its DIRECTION and alignment the last survey's; its SPACING its own water's (2026-11-28: the default is 3 x the
+    // shallowest depth in the area, and every area is its own depth) - the carried one stands until that lands, and
+    // where the chart gives none
+    pat.spAuto = true; depthSpacingAsk("area");
   } else seedPatternFromBoundary();
   areaSeed = areaPatKey();
   const no = L.order.indexOf(id) + 1, inPlan = areaInPlan().get(id);
@@ -15903,16 +16035,17 @@ function areaAdvance(rec, row){
       + "plan, in the order they were added. The survey table runs them in that order; Upload when ready.");
     return;
   }
-  // the spacing and direction it gets: the survey just added's (commitPattern's carry), or - that one had no spacing
-  // point - the default; the banner says which (the review of 2026-11-27, finding 4)
+  // the direction it gets: the survey just added's (commitPattern's carry), or - that one had no spacing point - the
+  // default; the banner says which (the review of 2026-11-27, finding 4). Its spacing is its own water's either way
+  // (depthSpacingAsk, 2026-11-28): the note under Spacing says what it came to.
   const c = L.carry, carried = !!(c && c.sp > 0 && isFinite(c.ang));
   if(!areaLoad(next, "next")) return;
   const nr = L.rows.find(r => r.id === next), left = L.order.filter(id => !inPlan.has(id)).length - 1;
   showBanner(surveyLabel(rec) + " ADDED TO THE PLAN. NEXT AREA ON THE CARD: " + (L.order.indexOf(next) + 1) + " of "
     + L.order.length + ", \"" + (nr.name || next) + "\", "
-    + (carried ? "at the same line spacing and direction - check its pattern"
-               : "at the DEFAULT line spacing and direction (the survey added had no spacing point) - set them, check its pattern")
-    + ", Punch Out, then Add to plan." + (left ? " " + left + " more after it to add." : " It is the last of the list to add."));
+    + (carried ? "at the same line direction" : "at the DEFAULT line direction (the survey added had no spacing point)")
+    + " and its line spacing 3 × its own shallowest charted depth (the note under Spacing says what it came to) - check "
+    + "its pattern, Punch Out, then Add to plan." + (left ? " " + left + " more after it to add." : " It is the last of the list to add."));
 }
 /** A row's action: Load it, move it up or down the run order, or Remove it from the list. */
 function areaAct(act, id){
@@ -23450,8 +23583,17 @@ window.addEventListener("mouseup", e=>{
   if(roseDrag){ roseDrag=null; downAt=null; mapEl.style.cursor="";
     lsSet(ROSE_KEY, roseCentre());                  // remember where he put it
     render(); return; }
-  if(patDrag){ patDrag=null; patMoveLast=null; downAt=null; updatePatReadout(); saveMission(); return; }
-  if(boundDrag!=null){ boundDrag=null; downAt=null; patClip=null; updatePatReadout(); saveMission(); render(); return; }
+  if(patDrag){
+    // C MOVED IS THE OPERATOR'S SPACING (a grab let go where it was is not); A, B or the grip moved, the water the
+    // default spacing was read over moved with it (depthSpacingAsk asks only while the spacing is the default)
+    const h = patDrag, moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) >= 3 : true;
+    patDrag=null; patMoveLast=null; downAt=null;
+    if(h === "C" && moved) pat.spAuto = false;
+    updatePatReadout(); saveMission();
+    if(h !== "C" && moved) depthSpacingAsk("moved");
+    return; }
+  if(boundDrag!=null){ boundDrag=null; downAt=null; patClip=null; updatePatReadout(); saveMission(); render();
+    depthSpacingAsk("moved"); return; }
   if(searchDrag){ searchDrag=false; downAt=null; updateSearchPanel(); return; }
   if(wpDrag){ const moved=downAt?Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y):0;
     const i=wpDrag.i; wpDrag=null; downAt=null;
@@ -23501,9 +23643,11 @@ window.addEventListener("mouseup", e=>{
     // second job (selecting a run); the two would have fought, and the punch would have
     // lost. `placed` is what makes "the geometry changed" true rather than assumed.
     const placed = !pat.A || !pat.B || !pat.C;
+    const placedB = !!pat.A && !pat.B;           // this click lays the box (depthSpacingAsk below)
     if(!pat.A) pat.A = ll; else if(!pat.B) pat.B = ll; else if(!pat.C) pat.C = ll;
     if(placed) patClip=null;                   // geometry changed - invalidate any punch
     updatePatReadout(); render();
+    if(placedB) depthSpacingAsk("box");        // the box is laid: its default spacing, 3 x its shallowest depth
   } else if(mode === "bound"){
     if(!boundaryClosed){
       if(boundary.length>=3){                  // click the first vertex to close the ring
@@ -24011,6 +24155,7 @@ function surveySetBounded(on){
     if(on && boundaryActive()) seedPatternFromBoundary();
     else if(on && !boundary.length && pathTab === "survey" && mode !== "bound") setMode("bound");
     updatePatReadout(); saveMission();
+    if(boundaryActive() !== was) depthSpacingAsk("bounded");   // the lines fill other water: the area, or the box again
   }
   pathRender(); render();
 }
@@ -24232,15 +24377,20 @@ $("#sp_spacing").onchange = ()=>{
   if(!(v>0) || !pat.A) return;
   const ang = pat.C ? azTo(pat.A, pat.C) : 90;   // keep direction, set the distance = spacing
   pat.C = atDA(pat.A, v, ang);
+  pat.spAuto = false;                            // the operator's spacing now: the depth's default never moves it
   patClip=null; updatePatReadout(); render();
 };
 // force line direction: rotate the pattern to the typed bearing, keeping spacing + box
 $("#sp_dir").onchange = ()=>{
   const v = parseFloat($("#sp_dir").value);
   if(!isFinite(v) || !pat.A || !pat.B) return;
-  const spacing = pat.C ? distTo(pat.A, pat.C) : distTo(pat.A, pat.B)/10;   // keep spacing
+  // keep spacing - the default's, while it is the default (surveyPattern's own fallback with no C)
+  const wasDefault = spacingIsDefault();
+  const spacing = pat.C ? distTo(pat.A, pat.C) : (pat.defSp > 0 ? pat.defSp : distTo(pat.A, pat.B)/10);
   pat.C = atDA(pat.A, spacing, (((v%360)+360)%360) + 90);   // spacingAngle = direction + 90
+  if(wasDefault) pat.spAuto = true;              // a typed direction is not a typed spacing
   patClip=null; updatePatReadout(); render();
+  if(wasDefault) depthSpacingAsk("direction");   // a box turned covers other water
 };
 // Buffer + enforce toggles are the SHARED nogo controls (they define the keep-out
 // model every behavior routes clear of); fold them into nogo + rebuild live.

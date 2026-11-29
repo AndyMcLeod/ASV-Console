@@ -193,6 +193,7 @@ function world(ls) {
   const log = { renders: 0, readings: 0, ls: Object.assign({}, ls), seeds: 0, saves: 0 };
   const env = { D, bodies, log, mapEl: { style: {} },
     seedPatternFromBoundary() { log.seeds++; }, saveMission() { log.saves++; },
+    depthSpacingAsk(why) { (log.depthAsks || (log.depthAsks = [])).push(why); },   // the default spacing: tests/depth_spacing.js
     lsGet: (k, d) => (k in log.ls ? log.ls[k] : d), lsSet: (k, v) => { log.ls[k] = v; },
     updatePatReadout() {}, updateSearchPanel() {}, updateTransitPanel() {}, render() { log.renders++; },
     distTo: (a, b) => Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180)),
@@ -205,7 +206,7 @@ function world(ls) {
   const api = new Function("env", `"use strict";
     const $ = (s) => env.D[s] || null;
     const {mapEl, lsGet, lsSet, updatePatReadout, updateSearchPanel, updateTransitPanel, distTo, fmtDist, fmtDur, fmtBrgRange,
-           roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission} = env;
+           roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission, depthSpacingAsk} = env;
     const render = () => env.render();
     const renderAreaList = () => {};                  // a file's areas under the Area row: tests/boundary_file.js 5f-5k
     let surveyBounded = false, boundary = [], boundaryClosed = false, patClip = null;
