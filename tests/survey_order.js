@@ -28,6 +28,9 @@
 //   the reversal gap three spacings -> 10                           the turn margin a whole spacing -> 10
 //   (2026-09-16) Add to plan refusing EVERY punch -> 7 - its world commits a finished punch with nothing red, through
 //   the real punchRefusal; what IS refused, and when, is tests/turn_refusal.js
+//   (2026-11-28) 7c, an AREA's un-punched runs cell by cell (patUnpunchedRuns) - 4 sidecar mutants, 4/4 caught by 7c:
+//   the old order (patSourceLines'); the across axis never turned; a box ordered by cells too; the axis turned the
+//   wrong way round
 // ⚠ ONE PREDICTION WAS WRONG, AND THE RUN SAID SO: "the survey starts in the highest cell" was expected to redden 1 and
 // 2 and reddened 4 and 4b instead - with no keep-outs a pattern is ONE cell, so which cell comes first cannot move its
 // start. What does is the sweep inside the cell, which is why that mutation was added and does redden 1 and 2.
@@ -189,12 +192,14 @@ check("6. the drawn pattern is already a serpentine that starts at the start cor
 // FINISHED one with nothing red (patJoined, an empty patRed), asked through the real punchRefusal: what Add to plan
 // refuses, and when, is tests/turn_refusal.js.
 // eslint-disable-next-line no-new-func
-const commitWorld = new Function("\"use strict\";\n"
+const commitWorld = new Function("regionOrder", "llEN", "REF", "\"use strict\";\n"
   + "const mission = {lines: [], waypoints: []}; let planKind = null; const NO_LEAD = {in: 0, out: 0};\n"
   + "let patClip = null, patTransits = [], patLead = [], patRepunchT = null, punchInFlight = null, drawn = [];\n"
   + "let patRed = [], patJoined = true, patDropped = null, patFunnel = null; let turnSlowAt = {};\n"
   + "const $ = () => ({disabled: false}); const flushRepunch = async () => {}; const updatePatReadout = () => {};\n"
-  + "const currentPattern = () => ({}); const patSourceLines = () => drawn;\n"
+  // (2026-11-28, 7c: an AREA's un-punched runs are flown cell by cell - patUnpunchedRuns, over the real regionOrder)
+  + "let bounded = false, cur = {}; const boundaryActive = () => bounded; const planRef = () => REF;\n"
+  + "const currentPattern = () => cur; const patSourceLines = () => drawn;\n"
   + "const resetPattern = () => {}; const recalcCommittedForSpeed = () => {}; const saveMission = () => {};\n"
   + "const stopClearingFor = () => {}; const noteSurveyUpdated = () => {};   // the clearing: tests/auto_clear.js\n"
   + "const planBDrawingCheck = () => false;        // no Plan B here (the survey window phase 3: tests/survey_select.js)\n"
@@ -203,9 +208,9 @@ const commitWorld = new Function("\"use strict\";\n"
   + "let editingSv = null, cardSv = null; const surveySettingsNow = () => null; const replaceSurvey = () => {};\n"
   + "const sea = {waterOffset: 0};\n"                              // phase 3a: the water level the commit records
   + grab(H, "emptyPunchRefusal") + "\n" + grab(H, "punchRefusal") + "\n"
-  + grab(H, "patternWaypoints") + "\n" + grab(H, "commitPattern")
-  + "\nreturn { mission, commitPattern, set: (o) => { patClip = o.clip || null; patTransits = o.transits || [];"
-  + " patLead = o.lead || []; drawn = o.drawn || []; } };")();
+  + grab(H, "patUnpunchedRuns") + "\n" + grab(H, "patternWaypoints") + "\n" + grab(H, "commitPattern")
+  + "\nreturn { mission, commitPattern, patternWaypoints, set: (o) => { patClip = o.clip || null; patTransits = o.transits || [];"
+  + " patLead = o.lead || []; drawn = o.drawn || []; bounded = !!o.bounded; cur = o.sp || {}; } };")(regionOrder, G.llEN, REF);
 const tag = (p) => (p.turn ? "T" : "") + xy(p);
 const before7 = { a: at(-40, 0), b: at(-40, 400) };
 commitWorld.mission.lines.push({ ...before7, lead_in_m: 0, lead_out_m: 0 });
@@ -219,12 +224,55 @@ commitWorld.commitPattern();
 const lines7 = commitWorld.mission.lines.map((L) => xy(L.a) + ">" + xy(L.b) + "/" + L.lead_in_m + "+" + L.lead_out_m);
 const drawn7 = commitWorld.mission.waypoints.slice(8).map(tag).join(" ");
 check("7. Add to plan APPENDS to the plan already there: each punched run's two ends, then its joining points flagged "
-      + "turn, one line entry per run with its leads - and an un-punched pattern commits its drawn lines in order, with "
+      + "turn, one line entry per run with its leads - and an un-punched pattern (no area: 7c) commits its drawn lines in order, with "
       + "no joining points and no leads",
       () => punched7 === "-40,0 -40,400 0,0 0,400 T15,420 T25,420 40,400 40,0"
             && lines7.join(" ") === "-40,0>-40,400/0+0 0,0>0,400/5+6 40,400>40,0/0+0 80,0>80,400/0+0 120,400>120,0/0+0"
             && drawn7 === "80,0 80,400 120,400 120,0",
       () => punched7 + " | then " + drawn7);
+
+// 7c. AN AREA'S UN-PUNCHED RUNS, CELL BY CELL (2026-11-28, patUnpunchedRuns). Andy: "The path planner generated lines that
+// went outside of the intended boundary" - an area of several arms, added without a punch, flew each line's pieces end
+// to end, straight over the water between the arms. Here a U: a base 240 m deep under two arms 200 m wide with a 400 m
+// gap between them; east-west lines 40 m apart, handed in as patSourceLines hands an area's clipped lines - the drawing's
+// order, line by line, each line's pieces in the line's direction.
+const U_GAP = [200, 600];                      // x of the gap between the arms
+const uRuns = [];
+for (let k = 0; k < 10; k++) {
+  const y = 20 + 40 * k, east = k % 2 === 0;
+  const pieces = y < 120 ? [[0, 800]] : [[0, 200], [600, 800]];
+  const ordered = east ? pieces : pieces.slice().reverse();
+  for (const [x0, x1] of ordered) uRuns.push(east ? [at(x0, y), at(x1, y)] : [at(x1, y), at(x0, y)]);
+}
+const uSp = { direction: 90, spacing: 40 };
+const sideOf = (p) => { const x = G.llEN(p.lat, p.lon, A).e; return x < U_GAP[0] + 1 ? "W" : x > U_GAP[1] - 1 ? "E" : "gap"; };
+const crossings = (runs) => runs.filter((r, i) => i + 1 < runs.length && sideOf(r[1]) !== "gap" && sideOf(runs[i + 1][0]) !== "gap"
+                                                  && sideOf(r[1]) !== sideOf(runs[i + 1][0])).length;
+const sameLine = (runs) => runs.filter((r, i) => i + 1 < runs.length
+                                        && Math.abs(G.llEN(r[1].lat, r[1].lon, A).n - G.llEN(runs[i + 1][0].lat, runs[i + 1][0].lon, A).n) < 1).length;
+const runKey = (r) => [xy(r[0]), xy(r[1])].sort().join("~");
+const flown = (o) => { commitWorld.set(o); return commitWorld.patternWaypoints().lines.map((L) => [L.a, L.b]); };
+const uRaw = flown({ drawn: uRuns, bounded: false, sp: uSp });       // not an area: as drawn (the old order of all)
+const uCell = flown({ drawn: uRuns, bounded: true, sp: uSp });
+// ... and a drawing already ONE serpentine - each line one piece, overlapping the next - filling toward and away from
+// the third click: flown exactly as drawn
+const asIs = (sp) => { const f = flown({ drawn: sp.lines, bounded: true, sp });
+                       return f.length === sp.lines.length && f.every((r, i) => same(r[0], sp.lines[i][0]) && same(r[1], sp.lines[i][1])); };
+check("7c. an AREA added without a punch is flown CELL BY CELL, as a punch orders its runs (regionOrder): the base, then "
+      + "each arm on its own - the gap between the arms crossed ONCE, by the hop between cells, where line by line it was "
+      + "crossed by every line across both arms, and never along a line from one of its pieces to the next; every run "
+      + "kept; the survey starts on the drawing's first line as drawn; and a drawing already one serpentine (each line "
+      + "one piece, overlapping the next), filling toward or away from the third click, is flown exactly as drawn",
+      () => crossings(uRaw) === 7 && sameLine(uRaw) === 7
+            && crossings(uCell) === 1 && sameLine(uCell) === 0
+            && uCell.length === uRuns.length
+            && uCell.map(runKey).sort().join(" ") === uRuns.map(runKey).sort().join(" ")
+            && same(uCell[0][0], uRuns[0][0]) && same(uCell[0][1], uRuns[0][1])
+            && asIs(toward) && asIs(away),
+      () => "line by line: " + crossings(uRaw) + " gap crossings, " + sameLine(uRaw) + " joins along a line; by cells: "
+            + crossings(uCell) + ", " + sameLine(uCell) + "; " + uCell.length + " of " + uRuns.length + " runs; starts "
+            + xy(uCell[0][0]) + ">" + xy(uCell[0][1]) + "; one piece a line as drawn: toward " + asIs(toward)
+            + ", away " + asIs(away));
 // eslint-disable-next-line no-new-func
 const planWorld = new Function("\"use strict\";\n"
   + "const mission = {lines: [], waypoints: []}; const saveMission = () => {};\n"

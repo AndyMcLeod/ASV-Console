@@ -1965,7 +1965,15 @@ plain. `tests/path_card.js` 15.
      your third; every further line is one spacing further toward your second click and
      runs back the other way. So the drawn pattern is already a serpentine from the
      start corner — and **that is the order an un-punched plan commits in**, with no
-     generated turns, no leads and nothing clipped.
+     generated turns, no leads and nothing clipped by the chart. A pattern in an **area**
+     (Bounded) is the exception: where the area's shape cuts a line into pieces, as an
+     area of several arms does, an un-punched plan is run **cell by cell** just as Punch
+     Out runs it (below), so the boat is never sent along a line from one arm to the
+     next over the water outside the area. It still starts on line 1 as drawn, and a
+     drawing whose lines already make one serpentine (each line one piece, overlapping
+     the next) runs exactly as drawn. (2026-11-28, Andy: "The
+     path planner generated lines that went outside of the intended boundary" - an area
+     added without a punch had been run line by line, piece after piece.)
    - *Punch Out's order* (Boustrophedon Cellular Decomposition), so the boat never runs
      a leg straight through a punched-out area. The clipped runs are numbered across the
      pattern starting from the **outermost line on the side away from your third

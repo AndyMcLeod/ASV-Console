@@ -13202,13 +13202,47 @@ function pickStrike(blockers, n, lenOf){
 }
 
 /**
+ * THE RUNS AN UN-PUNCHED AREA PATTERN IS FLOWN IN: ITS CELLS, ONE AT A TIME (2026-11-28). Andy, of a survey area read from
+ * a file: "The path planner generated lines that went outside of the intended boundary." Every LINE was inside it - the
+ * clip is exact - but a line across an area of several arms is cut into a piece in each arm it crosses, and an
+ * un-punched pattern was flown in the order patSourceLines hands them: line by line, each line's pieces end to end. So
+ * from the end of one piece she flew straight on, over the water between the arms - outside the area - to the next
+ * piece of the same line, and back over it on the next line. MEASURED on his largest area, a basin of several arms
+ * (500 m lines, added to the plan without a punch): 70 joins longer than 5 km, almost all of their length outside the
+ * area; 78 joins strayed more than a line spacing outside it, the worst 15.7 km.
+ *   A PUNCH NEVER FLEW IT SO: punchOut orders its runs by regionOrder (passage.js), the boustrophedon cells - pieces of
+ * one line in different arms go to different cells, each cell is swept on its own, and one hop goes to the next. The
+ * un-punched pattern is ordered by the same cells now. On that area, as the lab added it: 8 joins over 5 km (the hops
+ * between cells) instead of 70, the joins 340 km in all instead of 1,764; 6 joins straying more than a spacing outside
+ * it, the worst 2.9 km - the hops a greedy order of cells makes across the area's bays (regionOrder's NEXT CELL). And on
+ * his smallest, a pocket with a notch, 5 m lines at 45 degrees: 17 joins across the notch line by line, 1 by cells.
+ *   ITS START IS THE DRAWING'S: the cells are swept in the direction the drawing's lines run - the across axis turned
+ * when its first line is the far one - so the survey starts where it did, on the drawing's first line as drawn, and a
+ * drawing whose lines already make one serpentine (each line one piece, overlapping the next) is flown exactly as
+ * drawn. A box pattern (no area) is not reordered. Nothing here reads the chart (none was read: `legSafe` answers
+ * yes); Upload routes the legs against it as it always has. tests/survey_order.js 7c.
+ */
+function patUnpunchedRuns(){
+  const src = patSourceLines();
+  if(src.length < 2 || !boundaryActive()) return src;
+  const sp = currentPattern();
+  if(!sp || !(sp.spacing > 0)) return src;
+  const ref = planRef(), r = sp.direction * Math.PI / 180, su = Math.sin(r), cu = Math.cos(r);
+  // regionOrder's across axis (starboard of the line heading) - its line 0 the least across; turned when the drawing's
+  // first line is across the far side, so line 0 is the drawing's first
+  const across = l => { const a = llEN(l[0].lat, l[0].lon, ref), b = llEN(l[1].lat, l[1].lon, ref);
+                        return ((a.e + b.e) * cu - (a.n + b.n) * su) / 2; };
+  const dir = across(src[0]) > across(src[src.length - 1]) ? (sp.direction + 180) % 360 : sp.direction;
+  return regionOrder(src.map(l => [l[0], l[1]]), ref, dir, sp.spacing, () => true).ordered;
+}
+/**
  * The lines and waypoints Add to plan commits for the punch on the card - commitPattern's own build, and the clearing's
  * dry run of Upload reads the same one, so the plan Upload is asked about is the plan that would be added.
  * `pairOf[i]` names the join waypoint i's INCOMING leg belongs to: k for patClip[k] -> patClip[k+1] (the turn or detour
  * points, and the next line's start), -1 for a line's own leg and for the first waypoint (the leg into the survey).
  */
 function patternWaypoints(){
-  const lines = patClip || patSourceLines();  // punched > boundary-clipped > full
+  const lines = patClip || patUnpunchedRuns();  // punched > an area's runs, cell by cell > full (patUnpunchedRuns)
   const transits = patClip ? patTransits : null;   // auto-routed detour waypoints
   // ⚠ LEADS ONLY EXIST ON A PUNCHED PLAN, and committing an un-punched one must carry
   // NONE. The lead is the one part of the geometry whose safety argument is the chart

@@ -165,6 +165,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "kindsSummary", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "commitPattern", "areaOnCard", "resetPattern", "updatePatReadout", "flushRepunch", "punchNow",
   "dropStruckFromPunch", "strikeSelectedRun", "scheduleRepunch", "applyWaterOffset",
   "patternWaypoints",                                    // commitPattern's lines and waypoints (2026-11-06)
+  "patUnpunchedRuns",                                    // ... an un-punched pattern's runs (2026-11-28: an area's cell by cell)
   // the level a punch is cut at (2026-11-07): punchOut's liveCut reads punchWaterM, its summary punchLevelSay - the
   // patClipBufM trap again (missing, every punch here was "0 runs, 0 turns built"). The read itself is auto_clear 5b-5f's.
   "liveCut", "punchWaterM", "punchLevelSay", "fmtLevel",

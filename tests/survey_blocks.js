@@ -220,6 +220,8 @@ const world = () => new Function("\"use strict\";\n"
   // ... and no area from a file on the card (THE AREAS FROM A FILE, 2026-11-27: tests/boundary_file.js 5f-5k)
   + "let areaList = null;\n" + grab(H, "areaOnCard") + "\n"
   + grab(H, "commitWaitsForStart") + "\n" + grab(H, "surveyStartT") + "\n"
+  // (no area here: an un-punched pattern is flown as drawn - an area's, cell by cell, is tests/survey_order.js 7c)
+  + "const boundaryActive = () => false;\n" + grab(H, "patUnpunchedRuns") + "\n"
   + grab(H, "emptyPunchRefusal") + "\n" + grab(H, "punchRefusal") + "\n" + grab(H, "patternWaypoints") + "\n" + grab(H, "commitPattern")
   + "\nreturn { mission, commitPattern, set: (o) => { patClip = o.clip || null; patTransits = o.transits || [];"
   + " patLead = o.lead || []; drawn = o.drawn || []; ANCHORS = o.anchors || null; } };")();
