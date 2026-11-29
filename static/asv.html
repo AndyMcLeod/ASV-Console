@@ -790,7 +790,7 @@
                longer of the duration and its own flight. Punch Out cuts at the lowest water predicted over that window
                (flightWindow). The strip draws the water through it (tideStripRefresh, /api/water/series). -->
           <div class="prow"><label>Start</label>
-            <input type="datetime-local" id="sp_start" style="width:168px;min-width:0" title="START TIME - when she is to begin this survey, in this computer's time. Blank = as soon as she gets there. Punch Out then cuts its lines at the lowest water predicted from this time through its duration, not from now. A start later than she can be there turns the survey's HOLD on when it is added to the plan: Upload sends her to WAIT for it - at water near its start that holds her at the lowest water of the wait, or at home (its row's Wait button) - until you press Continue on its row. Its row counts the wait down and says when it is time. Nothing releases her by itself."/></div>
+            <input type="datetime-local" id="sp_start" step="1" style="width:188px;min-width:0" title="START TIME - when she is to begin this survey, in this computer's time. Blank = as soon as she gets there. Punch Out then cuts its lines at the lowest water predicted from this time through its duration, not from now. A start later than she can be there turns the survey's HOLD on when it is added to the plan: Upload sends her to WAIT for it - at water near its start that holds her at the lowest water of the wait, or at home (its row's Wait button) - until you press Continue on its row. Its row counts the wait down and says when it is time. Nothing releases her by itself."/></div>
           <div class="prow"><label>Duration h</label>
             <input type="number" id="sp_dur" value="" min="0.25" max="24" step="0.25" placeholder="flight" style="width:58px" title="DURATION - the hours this survey is to take, its survey time only (not the transit to it). Blank = its own flight, at the survey speed. The water is read over the longer of the two, so a duration shorter than the flight never shortens the window. At most 24 h: the predictions are read no further ahead."/></div>
           <div class="prow" style="gap:4px"><div id="sp_tide" style="flex:1;min-width:0;height:34px"></div>
@@ -1515,19 +1515,18 @@ function renderAlertRecent(){
   const rows = actionLog.filter(a => a.kind === "banner" || a.kind === "note" || a.kind === "refused").slice(0, ALERT_RECENT_N);
   el.textContent = "";
   for(const a of rows){
-    const d = new Date(a.t), p = n => String(n).padStart(2, "0");
     const row = document.createElement("div"); row.className = "arow " + a.kind;
-    const at = document.createElement("span"); at.className = "at"; at.textContent = p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+    const at = document.createElement("span"); at.className = "at"; at.textContent = clockHMS(a.t);
     const ax = document.createElement("span"); ax.className = "ax"; ax.textContent = historyText(a) + (a.n > 1 ? " ×" + a.n : "");
     ax.title = historyText(a);
     row.appendChild(at); row.appendChild(ax); el.appendChild(row);
   }
 }
 function fillHistoryRow(row, a){
-  const d = new Date(a.t), p = n => String(n).padStart(2, "0"), txt = historyText(a);
-  setCellText(row.firstChild, p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()));
+  const txt = historyText(a);
+  setCellText(row.firstChild, clockHMS(a.t));
   setCellText(row.lastChild, (txt.length > HISTORY_SHOW ? txt.slice(0, HISTORY_SHOW - 1) + "…" : txt) + (a.n > 1 ? " ×" + a.n : ""));
-  row.title = d.toLocaleString() + " — " + txt + (a.n > 1 ? " (" + a.n + " times; the time is the last)" : "");
+  row.title = dateHMS(a.t) + " — " + txt + (a.n > 1 ? " (" + a.n + " times; the time is the last)" : "");
 }
 function historyRow(a){
   const row = document.createElement("div"), tm = document.createElement("span"), tx = document.createElement("span");
@@ -7610,7 +7609,7 @@ function supHeldSay(){
     const up = !!(b && b.style.display === "block" && (b.textContent || "").indexOf(SUP_HELD_BANNER) === 0);
     if(!supHeldSaid || !up){
       supHeldSaid = true;
-      const at = held.t ? new Date(held.t * 1000).toLocaleTimeString() : null;
+      const at = held.t ? clockHMS(held.t * 1000) : null;
       showBanner(SUP_HELD_BANNER + "this console took the way off" + (at ? " at " + at : "")
         + " because no browser tab was supervising her: the clearance guard and the speed governor run in the page, "
         + "and neither was running anywhere. The plan and her place in it are held. "
@@ -14669,11 +14668,11 @@ function applySurveySettings(st){
   updateLeadNote(); updateEaseNote();
   return true;
 }
-/** An epoch as a datetime-local field holds it, in this computer's time ("2026-11-19T14:30"), or "" for none. */
+/** An epoch as a datetime-local field holds it, in this computer's time ("2026-11-19T14:30:05" - the field steps by the
+ *  second, so it shows them), or "" for none. */
 function localInputOf(t){
   if(!Number.isFinite(t) || t <= 0) return "";
-  const d = new Date(t * 1000), p = (n) => String(n).padStart(2, "0");
-  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+  return dateHMS(t * 1000).replace(" ", "T");
 }
 /** A datetime-local field's value as an epoch (it is this computer's time), or null - blank or half typed. */
 function epochOfLocalInput(v){
@@ -21240,7 +21239,7 @@ function updateAisTip(e){ const tip=$("#aisTip");
   if(v.imo)      ident.push("IMO "+v.imo);
   if(v.callsign) ident.push(v.callsign);
   if(ident.length) rows.push(ident.join(" · "));
-  if(v.dest) rows.push("→ "+v.dest + (v.eta ? " · ETA "+v.eta : ""));
+  if(v.dest) rows.push("→ "+v.dest + (v.eta ? " · ETA "+aisEtaTxt(v.eta) : ""));
   // WHICH WAY SHE IS DRAWN, AND WHY (2026-09-30). The hull on the chart and the red keep-out round her point by ONE rule
   // (aisMotion), and it has three answers - said here, because a ship drawn across her berth, or as a circle, reads as
   // a fault until it is explained. A stopped ship's course is GNSS noise, and the tip says so beside the number.
@@ -24295,7 +24294,8 @@ function pathReadings(){
   set("#sv_sec_run .pprsum", "survey " + spdTxt(roleSpeed("survey")) + " · turn " + spdTxt(roleSpeed("turn"))
     + " · lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
     + (mission.turn_ease !== "eased" ? "arc turns" : (V.STEERING_SETTLE_S || 0) > 0 ? "eased turns" : "eased turns NOT AVAILABLE"));
-  set("#sv_sec_window .pprsum", "start " + (v("#sp_start") ? v("#sp_start").replace("T", " ") : "on arrival") + " · "
+  const st = epochOfLocalInput(v("#sp_start"));     // a field holding no seconds reads :00 here too (dateHMS)
+  set("#sv_sec_window .pprsum", "start " + (st != null ? dateHMS(st * 1000) : "on arrival") + " · "
     + (v("#sp_dur") ? v("#sp_dur") + " h" : "its own flight"));
 }
 PATH_TABS.forEach(t => { $("#pp_tab_" + t).onclick = () => pathSelect(t); });
@@ -27384,8 +27384,8 @@ function renderBreakControls(armed, estop, underWay){
     if(sel.dataset.key !== key){
       sel.dataset.key = key; sel.textContent = "";
       for(const x of list){
-        const o = document.createElement("option"), d = new Date(x.t), p2 = n => String(n).padStart(2, "0");
-        o.value = x.id; o.textContent = breakLabel(x) + " · " + p2(d.getHours()) + ":" + p2(d.getMinutes()) + (x.why === "fuel" ? " · fuel" : "");
+        const o = document.createElement("option");
+        o.value = x.id; o.textContent = breakLabel(x) + " · " + clockHMS(x.t) + (x.why === "fuel" ? " · fuel" : "");
         sel.appendChild(o);
       }
     }
@@ -27396,10 +27396,10 @@ function renderBreakControls(armed, estop, underWay){
             : !supervising() ? "this window is not supervising" : underWay ? "she is under way - stop her or let the RTH finish" : "";
   cb.disabled = !!why;
   cb.classList.toggle("flash", !why);
-  const {tail, to, backedM} = breakTail(b), d = new Date(b.t);
+  const {tail, to, backedM} = breakTail(b);
   setTip(cb, (why ? "CONTINUE - NOT YET: " + why + ".\n\n" : rd.note ? "" : "CONTINUE ")
     + (rd.note ? (why ? "Not held for fuel: " : "CONTINUE - NOT HELD FOR FUEL: ") + rd.note + ".\n\n" : "")
-    + breakLabel(b) + ", broken off at " + d.toLocaleTimeString() + (b.why === "fuel" ? " for LOW FUEL" : " for an RTH")
+    + breakLabel(b) + ", broken off at " + clockHMS(b.t) + (b.why === "fuel" ? " for LOW FUEL" : " for an RTH")
     + ". She is routed from wherever she is to " + (to ? "line " + b.line_no + ", " + fmtDist(backedM) + " back from where she broke off "
       + "(so the new coverage overlaps the old)" : "the survey's next waypoint (she broke off between lines)")
     + ", then flies the rest of it - " + tail.length + " waypoint(s) - and End of plan. The × beside it drops the break-off."
@@ -27588,8 +27588,8 @@ function renderStrikeControls(armed, estop, underWay){
     if(sel.dataset.key !== key){
       sel.dataset.key = key; sel.textContent = "";
       for(const x of list){
-        const o = document.createElement("option"), d = new Date(x.t || 0), p2 = n => String(n).padStart(2, "0");
-        o.value = x.id; o.textContent = strikeLabel(x) + " · " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+        const o = document.createElement("option");
+        o.value = x.id; o.textContent = strikeLabel(x) + " · " + clockHMS(x.t || 0);
         sel.appendChild(o);
       }
     }
@@ -27604,10 +27604,10 @@ function renderStrikeControls(armed, estop, underWay){
             : (guardHeld || guardHeldOffer()) ? "the guard holds the plan she was flying - resume it, or drop its remainder, first" : "";
   rb.disabled = !!why;
   rb.classList.toggle("flash", !why);
-  const who = Array.isArray(k.by) && k.by.length ? k.by.join(", ") : "a vessel", d = new Date(k.t || 0);
+  const who = Array.isArray(k.by) && k.by.length ? k.by.join(", ") : "a vessel";
   setTip(rb, (why ? "RE-FLY - NOT YET: " + why + ".\n\n" : "RE-FLY ")
     + "the struck coverage - " + strikeLabel(k) + (k.m ? " (" + fmtDist(k.m) + ")" : "") + ", struck at "
-    + d.toLocaleTimeString() + " when " + who + " sat on it. She is routed from wherever she is to the struck "
+    + clockHMS(k.t || 0) + " when " + who + " sat on it. She is routed from wherever she is to the struck "
     + "stretch, then flies it - " + k.wps.length + " waypoint(s) - and End of plan. The × beside it drops the record."
     + (list.length > 1 ? " The selector picks which struck stretch." : ""));
   // THE WATER CLEARED, SAID ONCE PER CLEARING (breakReadySaid's idiom, widened by the review's C4/C5): EVERY
@@ -30305,15 +30305,42 @@ function monitorErrTxt(r){
   return (r && r.monitor_error) ? "\n\nThe last update failed: " + r.monitor_error
     + ". The monitor carries on; the reading above is the last one it had." : "";
 }
+// ── A TIME OF DAY, AS EVERY CARD SHOWS IT: HH:mm:ss (2026-11-29, Andy: "In all cards ensure time references are
+// displayed as HH:mm:ss if appropriate") ──────────────────────────────────────────────────────────────────────────────
+// 24-hour and zero-padded, in this computer's time (the TIME pill's first clock), whatever the browser's locale would
+// print - toLocaleTimeString gave "11:38:55 PM", and the selectors and surgeWhen dropped the seconds. Every time of day a
+// card, a banner, a tooltip or a selector shows is clockHMS's: with its weekday (surgeWhen) or its date (dateHMS) where the
+// day matters; a UTC one says Z (the TIME pill's second clock, an AIS ETA). A DURATION is not a time of day and keeps its
+// own form (fmtDur, fmtETA, fmtAge, fmtMS). tests/clock_hms.js
+/** "14:05:09" - an epoch in ms (or a Date) as this computer's time of day; "--:--:--" for none. */
+function clockHMS(ms){
+  const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
+  return Number.isFinite(d.getTime()) ? p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) : "--:--:--";
+}
+/** "2026-11-29 14:05:09" - the date as well, this computer's. */
+function dateHMS(ms){
+  const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
+  return Number.isFinite(d.getTime()) ? d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + clockHMS(ms)
+                                      : "--";
+}
+/** An AIS ETA as the console has it ("05-15 14:00": the broadcast's month, day, hour and minute - UTC, and no year;
+ *  ais_service.py) in the cards' form, "05-15 14:00:00Z"; an hour or minute AIS sends as not available (24, 60) leaves
+ *  the date alone. */
+function aisEtaTxt(eta){
+  const m = /^(\d\d-\d\d) (\d\d):(\d\d)$/.exec(String(eta == null ? "" : eta));
+  if(!m) return String(eta == null ? "" : eta);
+  return +m[2] < 24 && +m[3] < 60 ? m[1] + " " + m[2] + ":" + m[3] + ":00Z" : m[1];
+}
 // THE SURGE ROW (Andy, 2026-10-13: "approve 1, 1b, 2 and 6" - item 2): NOAA's STOFS-3D level minus the tide prediction
 // at her tide station over the next 24 h - its lowest and when, or its highest when it never runs under (asv_console.py
 // surge_outlook). DISPLAY ONLY: the server plans a passage's water on the lower of the two (fetch_water_along), and the
 // water now stays the gauge's; nothing here changes a depth.
 const SURGE_SHOW_M = 0.05;          // a surge smaller than this either way reads as the tide
 const SURGE_WARN_M = 0.15;          // ... and one this far under it is in the caution color
+/** "Sun 14:05:09" - an epoch in SECONDS as its weekday and time of day: the page's time of a coming event (a start, a
+ *  wait, a tide's low, the surge's peak). */
 function surgeWhen(t){
-  const d = new Date(t * 1000), p = (n) => String(n).padStart(2, "0");
-  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(t * 1000).getDay()] + " " + clockHMS(t * 1000);
 }
 function surgeText(s){
   const have = !!(s && s.ok);
@@ -30883,7 +30910,7 @@ if(lsBool(AIS_KEY, false)) setAIS(true);        // restore AIS layer toggle
 
 // TIME pill: local + UTC, ticking every second (independent of state updates).
 function tickClock(){ const d=new Date(), p=n=>String(n).padStart(2,"0");
-  const L=p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+  const L=clockHMS(d.getTime());
   const U=p(d.getUTCHours())+":"+p(d.getUTCMinutes())+":"+p(d.getUTCSeconds());
   const el=$("#p_time"); if(el) el.textContent = L+" · "+U+"Z";
   // The Nogo row counts the seconds while an extract is in flight, so a chart service

@@ -1832,6 +1832,17 @@ plain. `tests/path_card.js` 15.
    read meters, chart tiles print feet as charted, the AIS card always reads nm,
    and a battery reads volts.
 
+   **Times of day read HH:mm:ss** (2026-11-29), 24-hour, in this computer's time,
+   on every card, banner, tooltip and selector. The weekday is added where the day
+   matters ("Fri 14:05:09": a survey's start, a wait, a tide low, the surge peak), and
+   the date where it is a record ("2026-11-29 14:05:09": a history row's tooltip, the
+   Survey window's folded line). A UTC time says so with **Z** (the TIME pill's second
+   clock, and an AIS ETA, broadcast in UTC: "05-15 14:00:00Z"). The Survey window's
+   **Start** field steps by the second, but the browser draws that field in its own
+   language's form, so on an English (US) browser it reads 12-hour with AM/PM.
+   Durations keep their own forms ("1 h 09 min", "3m 05s"). One formatter
+   (`clockHMS`, with `surgeWhen` and `dateHMS`), `tests/clock_hms.js`.
+
    **The Lines card (`LINES`).** A per-survey-line table: each line's length, its
    planned time at the plan speed, and the actual time once flown (actuals accrue
    while the survey runs and land in the session log, with the turns timed as their

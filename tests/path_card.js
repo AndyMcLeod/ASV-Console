@@ -168,7 +168,7 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_TAB_OF = .*$"), d
   decl("^const PATH_TAG = \\{[^}]*\\};"), decl("^const PATH_TAB_KEY = .*$"),
   grab("setMode"), grab("pathDrawing"), grab("pathEmpty"), grab("pathSelect"), grab("pathDraw"), grab("pathStopDrawing"),
   grab("pathEscape"), grab("searchShown"), grab("setGotoTarget"), grab("gotoFromInputs"), grab("pathLen"), grab("pathTimeTxt"),
-  grab("pathRender"), grab("pathReadings"),
+  grab("pathRender"), grab("pathReadings"), grab("epochOfLocalInput"), grab("clockHMS"), grab("dateHMS"),
   // the Survey tab's Pattern / Bounded switch (2026-10-16, 2e-2g)
   grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyMode"), grab("boundaryActive"),
   // the Survey tab's sections (2026-11-21, item 5, 13)
@@ -731,7 +731,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
                                    + "|start on arrival · its own flight"
               && s1.join("|") === "pattern · lines 6 · line len 314 m · width 181 m · max depth 40 m"
                                    + "|survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
-                                   + "|start 2026-11-22 06:30 · 3 h"
+                                   + "|start 2026-11-22 06:30:00 · 3 h"
               && s2 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns"
               && /SV_SECS\.forEach\(\(\[k, key\]\) => \{ \$\("#sv_sec_" \+ k \+ "_head"\)\.onclick = \(\) => \{ svFold\[k\] = !svFold\[k\]; lsSet\(key, svFold\[k\]\); pathRender\(\); \}; \}\);/.test(H)
               && /#pp_follow input, #pp_follow select, \.svsec input, \.svsec select/.test(H),

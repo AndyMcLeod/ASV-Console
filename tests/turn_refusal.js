@@ -170,7 +170,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   // patClipBufM trap again (missing, every punch here was "0 runs, 0 turns built"). The read itself is auto_clear 5b-5f's.
   "liveCut", "punchWaterM", "punchLevelSay", "fmtLevel",
   // ... and the start it is cut for (the survey window, 2026-11-19: none here - tests/survey_window.js's subject)
-  "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen",
+  "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen", "clockHMS",
   // ... and the window's selection (phase 2: none here either - tests/survey_select.js's subject)
   "windowSelects", "punchHighNow", "deferPastDuration", "deferSay",
   // ... and Plan B's drawing (phase 3: none here, so every line of the drawing)

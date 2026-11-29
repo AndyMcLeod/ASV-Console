@@ -188,7 +188,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   // THE RED HOPS AND UPLOAD'S SURVEY LEGS AT THE SURVEY'S OWN WATER (2026-11-08)
   "koAtLevel", "surveyRouteLevel", "surveyCutM", "surveyLegKos", "atWaterLevel", "planLegReasons", "planLegLevelsSay",
   // A SURVEY'S START TIME AND DURATION (2026-11-19): the cut stamped with its start, the card's legs at it, the strip
-  "punchStartT", "cutWaits", "punchStartSay", "cardRouteLevel", "commitWaitsForStart", "surveyStartT", "surgeWhen",
+  "punchStartT", "cutWaits", "punchStartSay", "cardRouteLevel", "commitWaitsForStart", "surveyStartT", "surgeWhen", "clockHMS",
   "renderTideStrip", "tideStripSvg", "tideStripSay",
   // ... AND THE WINDOW'S SELECTION (phase 2): none here - no start or duration, so nothing is deferred - but every punch
   // stamps the outline's high (punchHighNow), times its route for a duration (deferPastDuration) and says it (deferSay).

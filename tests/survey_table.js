@@ -1124,7 +1124,7 @@ function buildWorld(env) {
        "waitCountdownWrite", "waitContFace", "waitFastMS", "continueAsk",
        "surveysUploadBlocked", "noteSurveyUpdated",
        // the survey window (2026-11-19)
-       "surveyStartT", "surveyDurH", "surgeWhen", "commitWaitsForStart", "showSurveyWindow", "localInputOf",
+       "surveyStartT", "surveyDurH", "surgeWhen", "clockHMS", "dateHMS", "commitWaitsForStart", "showSurveyWindow", "localInputOf",
        // ... phase 2
        "deferredRecord", "surveyDeferredN", "deferredWhy", "fmtLevel",
        // ... phase 3

@@ -873,7 +873,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
       ["holdRecordTaken", "holdRec", "holdUploadedSay", "waitPart", "waitRefused", "waitHomeSplit", "waitHomeNothing", "waitDisc", "waitFastMS"]
         .map((f) => eval("(" + grab(f) + ")"));
     // eslint-disable-next-line no-eval
-    const [surveyStartT, surgeWhen] = ["surveyStartT", "surgeWhen"].map((f) => eval("(" + grab(f) + ")"));
+    const [surveyStartT, surgeWhen, clockHMS] = ["surveyStartT", "surgeWhen", "clockHMS"].map((f) => eval("(" + grab(f) + ")"));
     // eslint-disable-next-line no-eval
     const doUpload = eval("(" + grab("doUpload") + ")");
     const up = async (setup) => { calls.length = 0; unotes.length = 0; banners.length = 0; asked = null;
@@ -1306,7 +1306,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
       + ["WATER_ETA_SLACK", "WATER_WINDOW_PAD_S", "WATER_WINDOW_MAX_H", "TIDE_REBUILD_M", "UPLOAD_EARLY_S"]
           .map((n) => grabDecl(n)).join("\n") + "\n"
       // a survey's start time (2026-11-19): none here - its `early` is tests/survey_window.js 10's
-      + grab("surveyStartT") + "\n" + grab("surgeWhen") + "\n"
+      + grab("surveyStartT") + "\n" + grab("surgeWhen") + "\n" + grab("clockHMS") + "\n"
       + "const WATER_REMOTE_KM = " + require("fs").readFileSync(path.join(__dirname, "..", "static", "js", "chart.js"), "utf8")
           .match(/^export const WATER_REMOTE_KM = (\d+(?:\.\d+)?);/m)[1] + ";\n"   // chart.js's, which the page imports
       + "const waterAlongRead = async (line, t0, t1) => { reads.push({line: line.map(p => p.lat), h: (t1 - t0) / 3600,"

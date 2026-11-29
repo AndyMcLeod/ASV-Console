@@ -89,7 +89,7 @@ function grabDecl(name) {
 const decls = (...n) => n.map(grabDecl).join("\n") + "\n";
 const fns = (...n) => n.map(grab).join("\n") + "\n";
 const SPEEDS = "const roleSpeedMS = (r) => r === 'transit' ? 3.0 : r === 'turn' ? 1.0 : 1.5;\n";
-const WHEN = fns("surgeWhen");
+const WHEN = fns("surgeWhen", "clockHMS");
 
 console.log("A survey's start time and duration:");
 
@@ -252,14 +252,16 @@ console.log("A survey's start time and duration:");
     + "const updateLeadNote = () => {}; const updateEaseNote = () => {};\n"
     // (no area list here - THE AREAS FROM A FILE, 2026-11-27: tests/boundary_file.js 5f-5k)
     + "let areaList = null, areaLinkHold = 0; const saveAreaState = () => {}, renderAreaList = () => {};\n"
-    + fns("localInputOf", "epochOfLocalInput", "showSurveyWindow", "surveySettingsNow", "areaCardEnd", "applySurveySettings")
+    + fns("localInputOf", "epochOfLocalInput", "clockHMS", "dateHMS", "showSurveyWindow", "surveySettingsNow", "areaCardEnd", "applySurveySettings")
     + "return { get st(){ return patStartT; }, set st(v){ patStartT = v; }, get dur(){ return patDurH; }, set dur(v){ patDurH = v; },"
     // (a Plan B's own: its lines, its outline, the level its Max depth is anchored at - 8b)
     + "  get pb(){ return {only: patOnly, outline: patOutlineM, low: patOutlineLowM, sig: patOnlySig, say: patPlanBSay}; },"
     + "  setPb: (o) => { patOnly = o.only; patOutlineM = o.outline; patOutlineLowM = o.low; patOnlySig = o.sig ?? null; patPlanBSay = o.say || ''; },"
     + "  localInputOf, epochOfLocalInput, surveySettingsNow, applySurveySettings };")($);
-  const t = Math.round(new Date(2026, 10, 20, 14, 30).getTime() / 1000);
-  const shown = w.localInputOf(t), back = w.epochOfLocalInput(shown);
+  // (2026-11-29, HH:mm:ss in every card: the field steps by the second, so a start keeps its seconds; a value with none -
+  // the browser drops ":00" - still reads)
+  const t = Math.round(new Date(2026, 10, 20, 14, 30, 5).getTime() / 1000);
+  const shown = w.localInputOf(t), back = w.epochOfLocalInput(shown), noSec = w.epochOfLocalInput("2026-11-20T14:30");
   const half = [w.epochOfLocalInput(""), w.epochOfLocalInput("2026-11-20T"), w.epochOfLocalInput(undefined)];
   w.st = t; w.dur = 2.5;
   const rec = w.surveySettingsNow();
@@ -269,14 +271,15 @@ console.log("A survey's start time and duration:");
   w.applySurveySettings({ lead_mode: "m" });
   const old = [w.st, w.dur, $("#sp_start").value, $("#sp_dur").value];
   w.applySurveySettings({ duration_h: 40 });
-  check("8. the Start field holds this computer's time and reads back to the same second; blank or half typed is no "
+  check("8. the Start field holds this computer's time WITH ITS SECONDS and reads back to the same second (one with none "
+        + "reads at :00); blank or half typed is no "
         + "start; the survey's settings carry start_t and duration_h, ✎ puts both back on the card and in its fields, "
         + "a survey from before comes back with none, and a duration is at most 24 h",
-        () => shown === "2026-11-20T14:30" && back === t && half.every((v) => v === null)
+        () => shown === "2026-11-20T14:30:05" && back === t && noSec === t - 5 && half.every((v) => v === null)
               && rec.start_t === t && rec.duration_h === 2.5
-              && restored[0] === t && restored[1] === 2.5 && restored[2] === "2026-11-20T14:30" && restored[3] === "2.5"
+              && restored[0] === t && restored[1] === 2.5 && restored[2] === "2026-11-20T14:30:05" && restored[3] === "2.5"
               && old[0] === null && old[1] === null && old[2] === "" && old[3] === "" && w.dur === 24,
-        () => JSON.stringify({ shown, back: back - t, rec: [rec.start_t, rec.duration_h], restored, old, cap: w.dur }));
+        () => JSON.stringify({ shown, back: back - t, noSec: noSec - t, rec: [rec.start_t, rec.duration_h], restored, old, cap: w.dur }));
   // 8b. A PLAN B'S SETTINGS THROUGH THE REAL PAIR (the phase 3 review, 2026-11-20: the round trip was pinned by source
   // text only, and breaking the outline's restore passed every suite). Its lines come back sorted, once each, never
   // negative; its outline and the level its Max depth is anchored at come back as they were; the drawing they are of

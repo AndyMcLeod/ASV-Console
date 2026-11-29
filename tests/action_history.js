@@ -161,7 +161,7 @@ function makeWorld(store) {
     // recordAction also feeds the ALERTS card's own tail (2026-09-28) - stubbed here so the history's insert
     // economy (check 10) is measured alone; the real renderAlertRecent is check 13's subject. (Counted, check 14.)
     "const renderAlertRecent = () => { counts.alerts++; };",
-    ["recordAction", "historyText", "fillHistoryRow", "historyRow", "renderHistory", "newMission"].map(grab).join("\n"),
+    ["recordAction", "historyText", "fillHistoryRow", "historyRow", "renderHistory", "newMission", "clockHMS", "dateHMS"].map(grab).join("\n"),
     LOAD_CALL,
     STORAGE_LISTENER,
     grab("cmd").replace(/^function cmd/, "async function cmd"), grab("cmdLabel"), decl(/^let noteTimer = [^;]*;/m),
@@ -334,7 +334,7 @@ const rowText = (r) => r.lastChild.textContent;
       { t: t0 + 1000, kind: "banner", label: "b1", answer: "", n: 1 },
     ];
     const body13 = ["\"use strict\";", "const $ = (s) => els[s];", decl(/^const ALERT_WHERE_KEY = [^;]*;/m),
-                    grab("historyText"), grab("renderAlertRecent"), "renderAlertRecent(); return els;"].join("\n");
+                    grab("historyText"), grab("clockHMS"), grab("renderAlertRecent"), "renderAlertRecent(); return els;"].join("\n");
     let rows13 = null, err13 = null;
     try { new Function("els", "document", "actionLog", body13)(els13, { createElement: (t) => makeEl(t) }, log13); rows13 = els13["#alertRecent"].childNodes; }
     catch (e) { err13 = e.message; }

@@ -121,7 +121,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "commitPattern", "areaOnCard", "resetPattern", "updatePatReadout", "flushRepunch", "punchNow",
   "dropStruckFromPunch", "strikeSelectedRun", "scheduleRepunch", "applyWaterOffset", "patternWaypoints",
   "liveCut", "punchWaterM", "punchLevelSay", "fmtLevel", "punchLevelKey", "punchLevelFor",
-  "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen",
+  "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen", "clockHMS",
   // THE WINDOW'S SELECTION - the subject
   "windowSelects", "punchHighNow", "srcLineOf", "runSpanM", "coversRuns", "wholeLine", "deferHighDR", "deferOutlineKo",
   "deferTimeKey", "deferForWindow", "deferPastDuration", "deferSay", "deferredRecord", "turnTimeFactor",

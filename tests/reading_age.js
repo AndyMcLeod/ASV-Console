@@ -260,10 +260,11 @@ const sEl = el();
 const surgePage = new Function("sEl", "setTip", "\"use strict\"; const $ = (s) => (s === \"#v_surge\" ? sEl : null);\n"
   + "const fmtDist = (m, dp) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(dp == null ? 2 : dp) + ' km';\n"   // the tooltip's distances (2026-10-18)
   + decl("^const SURGE_SHOW_M = [^;]*;") + "\n" + decl("^const SURGE_WARN_M = [^;]*;") + "\n"
-  + ["surgeWhen", "surgeText", "updateSurgeUI"].map(grab).join("\n") + "\nreturn { surgeWhen, updateSurgeUI };")(sEl, setTip);
+  + ["surgeWhen", "clockHMS", "surgeText", "updateSurgeUI"].map(grab).join("\n") + "\nreturn { surgeWhen, updateSurgeUI };")(sEl, setTip);
 const T10 = Date.UTC(2026, 9, 14, 2, 0, 0) / 1000, T10b = T10 + 9 * 3600;
 const at10 = (t) => { const d = new Date(t * 1000); return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()] + " "
-  + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+  + ":" + String(d.getSeconds()).padStart(2, "0"); };              // HH:mm:ss in every card (2026-11-29)
 const sOk = (o) => Object.assign({ ok: true, low_m: -0.28, low_t: T10, high_m: 0.66, high_t: T10b, station: "8423898",
   name: "Fort Point", km: 0.1, cycle: "20261013", age_h: 10, how: "datum", fit_m: null }, o);
 const s10 = {};
