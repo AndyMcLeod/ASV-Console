@@ -40,7 +40,8 @@
 // TEETH (verified by mutation, not assumed): revert blocked() to a bare `buf` radius and
 // 4, 5, 6 and 12 fail. Revert the raster to a single-cell stamp and 9 fails. Drop the
 // VALSOU branch and 2 and 10 fail. Give every hazard class an extent and 1 and 8 fail.
-// Remove the bufferFloor() clamp and 11 fails.
+// Remove the bufferFloor() clamp and 11 fails. Draw the raster's disc round its rounded center at a rounded radius
+// again (the review of 2026-11-29) and 25 fails.
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -582,6 +583,53 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
         grab("punchOut").includes("(ko.wrecksOff?`, Shipwrecks OFF: ${ko.wrecksOff} charted wreck(s) in the area are "
                                   + "not keep-outs`:``)"),
         "the punch summary in punchOut");
+}
+
+// 25. A ROW OF ROCKS CLOSER THAN TWO BUFFERS IS A WALL (the review of 2026-11-29: F1 of the adversarial review of its
+// finding 1). The raster drew a rock's disc round its rounded center at a rounded radius, so its edge could lie past what
+// the dilation's slack covers: rocks 24.5 m apart - 4.5 m between their 10 m extents, under the 6 m a way between two of
+// them needs at a 3 m buffer - read open, and legPath, a survey hop, a Go-To and a drawn transit all went between two of
+// them 0.58 m off one; the gate gave up and shipped the search's own route unchecked. Every leg of each, measured here
+// against every rock's extent, keeps the buffer now - round the end of the row.
+{
+  const { legPath } = require("../static/js/routing.js");
+  const { routePlan, planNogoRoute } = require("../static/js/passage.js");
+  const { nogo } = require("../static/js/state.js");
+  const GF = planeFrame({ lat: 42.0, lon: -70.0 });
+  const LLc = (e, n) => { const q = GF.fromEN(e, n); return [q.lon, q.lat]; };
+  const gll = (e, n) => { const q = GF.fromEN(e, n); return { lat: q.lat, lon: q.lon }; };
+  const feats = [{ role: "depth_area", cls: "Depth_Area", props: { DRVAL1: 10, DRVAL2: 20 },
+                   geometry: { type: "Polygon", coordinates: [[LLc(-3000, -3000), LLc(3000, -3000), LLc(3000, 3000), LLc(-3000, 3000), LLc(-3000, -3000)]] } }];
+  for (let x = -700; x <= 700; x += 24.5) feats.push({ role: "hazard_point", cls: "Underwater_Awash_Rock_point", props: {},
+                                                       geometry: { type: "Point", coordinates: LLc(x + 2.2, 0) } });
+  const buf = 3, buf0 = V.NOGO_BUFFER_M, nogo0 = { ...nogo };
+  V.NOGO_BUFFER_M = buf;
+  const kr = buildKeepouts(GF, { land: true, depth: true, haz: true, area: false, wreck: true, chan: true }, { min: 4.0, max: 0 }, feats);
+  Object.assign(nogo, { ready: true, frame: GF, ko: kr, buffer: buf, bbox: null, unread: null, ais: null, failed: null });
+  const dPS = (p, a, b) => { const dx = b.e - a.e, dy = b.n - a.n, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / L2)) : 0;
+    return Math.hypot(p.e - a.e - t * dx, p.n - a.n - t * dy); };
+  const nearest = (route) => { if (!route) return null; const en = route.map((q) => GF.toEN(q)); let m = Infinity;
+    for (let i = 1; i < en.length; i++) for (const q of kr.points) m = Math.min(m, dPS(q, en[i - 1], en[i]) - q.r);
+    return m; };
+  const A = gll(13.7, -150), B = gll(-8.9, 160);
+  let got;
+  try {
+    const lp = legPath(A, B, GF, kr, buf), sv = routePlan(A, [{ ...A, sv: 1 }, { ...B, sv: 1 }], false, buf, undefined, {});
+    const go = planNogoRoute(A, B, {}), dt = routePlan(A, [B], true, buf);
+    got = { legPath: nearest(lp && [A, ...lp]), surveyHop: sv.unroutable.length ? null : nearest([A, ...sv.route]),
+            goTo: go.route ? nearest([A, ...go.route]) : null, transit: dt.unroutable.length ? null : nearest([A, ...dt.route]),
+            rocks: kr.points.length, extent: kr.points[0].r };
+  } finally {
+    V.NOGO_BUFFER_M = buf0;
+    for (const k of Object.keys(nogo)) delete nogo[k];
+    Object.assign(nogo, nogo0);
+  }
+  const vals = [got.legPath, got.surveyHop, got.goTo, got.transit];
+  check("25. A ROW OF ROCKS 4.5 m APART IS A WALL AT A 3 m BUFFER: legPath, a survey hop, a Go-To and a drawn transit across it "
+        + "each route, and every leg keeps the buffer off every rock's extent (was: between two of them, 0.58 m off one)",
+        got.rocks === 58 && got.extent === 10 && vals.every((v) => v != null && v >= buf - 0.01),
+        Object.entries(got).map(([k, v]) => k + " " + (v == null ? "refused" : +v.toFixed(2))).join(", "));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed");

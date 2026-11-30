@@ -321,6 +321,23 @@ console.log("A paused survey leaves a hole, and the resume has to close it:");
               && /\$\("#b_upload"\)\.disabled = !armed \|\| estop \|\| underWay \|\| uploadBusy;/.test(cmdState)
               && /\$\("#b_start"\)\.disabled = !armed \|\| estop \|\| !s\.plan_uploaded \|\| \(run==="running" && !s\.plan_staged\);/.test(cmdState),
         "without the staged clause Start is dead after a staged upload; without underWay Upload offers a click the server refuses");
+  // 1b2 (the review of 2026-11-29): the Upload title was written only while a measure ran - `if(uploadBusy) ...title = ` -
+  // and never cleared, so for the rest of the session it named a measure that was not running, and Upload from here on
+  // the survey list quoted it as its refusal (tests/survey_table.js 27). The page's own statement, run in each state.
+  const at = cmdState.indexOf('$("#b_upload").title = ');
+  const stmt = at < 0 ? "" : cmdState.slice(at, cmdState.indexOf(";", at) + 1);
+  const guarded = at >= 0 && /if\s*\([^)]*\)\s*$/.test(cmdState.slice(Math.max(0, at - 40), at));
+  const titleIn = (st) => { const b = {}; new Function("$", "estop", "armed", "underWay", "uploadBusy", stmt)(
+                              () => b, st.estop, st.armed, st.underWay, st.busy); return b.title; };
+  const T1c = stmt ? { estop: titleIn({ estop: true, armed: true }), unarmed: titleIn({ armed: false }),
+                       underWay: titleIn({ armed: true, underWay: true }), busy: titleIn({ armed: true, busy: true }),
+                       open: titleIn({ armed: true }) } : {};
+  check("1b2. ... and Upload's title says WHY on every pass, in the gate's own order - E-STOP, not armed, under way, "
+        + "measuring - and once open, what it does; never a measure that is not running",
+        () => !!stmt && !guarded && /E-STOP/.test(T1c.estop) && /ARM/.test(T1c.unarmed) && /under way/.test(T1c.underWay)
+              && /Measuring/.test(T1c.busy) && /Start/.test(T1c.open)
+              && [T1c.estop, T1c.unarmed, T1c.underWay, T1c.open].every((t) => !/Measuring/.test(t || "")),
+        () => (guarded ? "written only under an if; " : "") + JSON.stringify(T1c));
 }
 
 // ── 3-4. THE MARK IS TAKEN AT THE PRESS ────────────────────────────────────────────

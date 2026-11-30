@@ -268,21 +268,31 @@ export function rasterKeepouts(blk, W, H, x0, y0, cell, ko, buffer) {
   // the margin. A single-cell stamp would let the search plan straight through
   // a 50 m wreck that `legClear` then rejects — and the leg would just fail,
   // with the router insisting there was a way through.
+  // ⚠ EVERY GRID POINT WITHIN THE EXTENT AND HALF A CELL'S DIAGONAL OF THE TRUE CENTER, CLAMPED AS AN EDGE IS (the
+  // adversarial review of 2026-11-29, F1). The disc was drawn round the ROUNDED center at a ROUNDED radius, and only
+  // over the grid: its edge could lie 1.7 cells past what was stamped, beyond the one cell of slack the dilation keeps
+  // (a whole cell more than the buffer), so 380 of 400 rocks of 10 m at a 3 m buffer left a free cell center inside the
+  // buffer - and one whose center lay just off the grid was not clamped onto it. A row of rocks 4.5 m apart, under the
+  // two buffers a way between them needs at 3 m, read open: a Go-To, a drawn transit and a survey hop went between two
+  // of them 0.58 m off one. Now every point of the disc lies within half a cell of a stamped grid point (a polygon
+  // edge's within one: stampSeg), and a stamp within `pad` outside the grid lands on its edge, as an edge's does.
   for (const pt of ko.points) {
-    const gx = Math.round(gxOf(pt.e)), gy = Math.round(gyOf(pt.n));
-    const rc = Math.round((pt.r || 0) / cell);
-    if (rc <= 0) {
+    const r = pt.r || 0;
+    if (!(r > 0)) {
       // through the padded stamp, or a zero-radius hazard just off the grid
       // drops the same way a polygon edge used to
       stampSeg(blk, W, H, x0, y0, cell, pt, pt, pad);
       continue;
     }
-    for (let dy = -rc; dy <= rc; dy++) {
-      const gyy = gy + dy;
-      if (gyy < 0 || gyy >= H) continue;
-      const half = Math.floor(Math.sqrt(Math.max(0, rc * rc - dy * dy)));
-      const gxa = Math.max(0, gx - half), gxb = Math.min(W - 1, gx + half);
-      for (let gxx = gxa; gxx <= gxb; gxx++) blk[gyy * W + gxx] = 1;
+    const cx = gxOf(pt.e), cy = gyOf(pt.n), R = r / cell + Math.SQRT1_2 + 1e-9;
+    const ya = Math.max(-pad, Math.ceil(cy - R)), yb = Math.min(H - 1 + pad, Math.floor(cy + R));
+    for (let gyy = ya; gyy <= yb; gyy++) {
+      const dy = gyy - cy, half = Math.sqrt(Math.max(0, R * R - dy * dy));
+      const xa = Math.max(-pad, Math.ceil(cx - half)), xb = Math.min(W - 1 + pad, Math.floor(cx + half));
+      if (xa > xb) continue;
+      const row = (gyy < 0 ? 0 : (gyy >= H ? H - 1 : gyy)) * W;
+      const ca = xa < 0 ? 0 : (xa >= W ? W - 1 : xa), cb = xb < 0 ? 0 : (xb >= W ? W - 1 : xb);
+      for (let gxx = ca; gxx <= cb; gxx++) blk[row + gxx] = 1;
     }
   }
 

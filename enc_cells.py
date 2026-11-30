@@ -31,6 +31,7 @@ reads it past its age - the console serves what it reads then and does not keep 
 After a failed request the network is not asked again for DOWN_S, so an outage costs one timeout, not one per cell.
 """
 import hashlib
+import http.client
 import io
 import json
 import math
@@ -293,9 +294,28 @@ class CellSource:
     # -- the network ------------------------------------------------------------------------------------------------
     @staticmethod
     def _urlopen(url, context):
+        """The answer's bytes. ⚠ FETCH_TIMEOUT_S IS THE WHOLE ANSWER'S, NOT EACH RECEIVE'S (the review of 2026-11-29). A
+        socket timeout is per receive, so a host that sent a byte a second was never timed out: a tile's child read it
+        until it was killed at ENC_TILE_BUILD_TIMEOUT_S (15 minutes), leaving no hold-off mark - the next tile waited
+        again, and every read queued behind it (one build at a time). Read a receive at a time against a deadline, the
+        request ends at most one receive's timeout past it, fails as any silent host does (`_get` marks it down), and an
+        answer shorter than its Content-Length is a failure, not the file."""
+        deadline = time.monotonic() + FETCH_TIMEOUT_S
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S, context=context) as r:
-            return r.read()
+            if not hasattr(r, "read1"):              # not an HTTP answer (a stand-in): read whole, as before
+                return r.read()
+            parts = []
+            while True:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("no whole answer within %.0f s" % FETCH_TIMEOUT_S)
+                part = r.read1(1 << 16)
+                if not part:
+                    break
+                parts.append(part)
+            if getattr(r, "length", None):           # the connection closed short of its Content-Length
+                raise http.client.IncompleteRead(b"".join(parts), r.length)
+            return b"".join(parts)
 
     # ⚠ THE HOLD-OFFS ARE KEPT ON DISK, NOT ONLY HERE: the console builds each tile in a process of its own, so a hold
     # kept in memory began again with every tile - and with NOAA's host silent rather than refusing, every tile then
@@ -339,6 +359,18 @@ class CellSource:
             # a copy from the FUTURE is due too: its age is not known (the clock was set back since it was written), and
             # taken as young it was never refreshed until the clock caught up (the 2026-11-21 review)
             due = age is None or age > CATALOG_MAX_AGE_S or age < -CLOCK_SLACK_S
+            # ⚠ ... AND SO IS A COPY THAT DOES NOT READ, WHATEVER ITS AGE (the review of 2026-11-29). A young copy zeroed
+            # (a power cut before the replace reached the disk) or damaged was due only by its age: every chart read
+            # failed on it for up to a day - named as "the harbor cells could not be read (Expecting value ...)" - and
+            # the host was never asked. It is read here, as it would be below (the index keeps it), and refreshed now.
+            if not due:
+                try:
+                    st0 = os.stat(path)
+                    if self._index is None or (st0.st_mtime, st0.st_size) != self._index_key:
+                        self._index = self._parse_catalog(path)
+                        self._index_key = (st0.st_mtime, st0.st_size)
+                except (OSError, ValueError):
+                    due = True
             refreshed = False
             if due and time.monotonic() - self._catalog_tried > CATALOG_RETRY_S \
                     and not self._marked(self.CATALOG_MARK, CATALOG_RETRY_S):
@@ -352,6 +384,10 @@ class CellSource:
                         raise ValueError("%s cell catalog was refused: %s" % (self.WHO, why))
                     _write(path, data)
                     refreshed = True
+                    # what was just written is read again, whatever its (mtime, size): a refresh of the same size
+                    # inside one tick of the file clock kept the old index (tests/enc_cells.py 16 failed so, now and
+                    # then - the review of 2026-11-29)
+                    self._index = None
                 except (OSError, ValueError) as e:
                     # A FAILED refresh is not tried again for CATALOG_RETRY_S - in this process or the next (the mark).
                     self._catalog_tried = time.monotonic()
@@ -369,7 +405,12 @@ class CellSource:
                                   else time.strftime("%Y-%m-%d", time.gmtime(st.st_mtime)))
             key = (st.st_mtime, st.st_size)
             if self._index is None or key != self._index_key:
-                self._index = self._parse_catalog(path)
+                try:
+                    self._index = self._parse_catalog(path)
+                except ValueError as e:              # (the review of 2026-11-29: named, and the shipped copy read)
+                    self._index = None
+                    return self._shipped(OSError("%s cell catalog copy kept does not read (%s) and no fresh one could "
+                                                 "be had - asked again shortly" % (self.WHO, e)))
                 self._index_key = key
             return self._index
 
@@ -875,12 +916,15 @@ class RiverCells(CellSource):
         if not river_reaches(box):
             return False
         kept = os.path.join(self.root, self.CATALOG_FILE)
-        try:
-            if os.path.exists(kept) or not self.SHIPPED_CATALOG:
-                entries = self._parse_catalog(kept)
-            else:                                   # none kept: the copy shipped with the console, as catalog() reads
-                entries = self._parse_catalog(self.SHIPPED_CATALOG[0])
-        except (OSError, ValueError):
+        # the copy kept, else - none kept, or one that does not read (the review of 2026-11-29: a damaged copy answered
+        # True everywhere in RIVER_REACH, and no older tile was served) - the copy shipped, as catalog() reads
+        for path in ([kept] if os.path.exists(kept) else []) + ([self.SHIPPED_CATALOG[0]] if self.SHIPPED_CATALOG else []):
+            try:
+                entries = self._parse_catalog(path)
+                break
+            except (OSError, ValueError):
+                continue
+        else:
             return True
         return any(e["band"] == RIVER_BAND and not (e["bbox"][2] < box[0] or e["bbox"][0] > box[2]
                                                      or e["bbox"][3] < box[1] or e["bbox"][1] > box[3])

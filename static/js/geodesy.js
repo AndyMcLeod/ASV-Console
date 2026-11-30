@@ -24,7 +24,7 @@
 // keep-out buffer. Stated rather than hidden, and the core's differential prints it.
 //
 // Azimuth convention: 0 = N, 90 = E, clockwise - matching CAMP's QGeoCoordinate, so the
-// survey-pattern maths that consumes this stays a faithful port of surveypattern.cpp.
+// survey-pattern math that consumes this stays a faithful port of surveypattern.cpp.
 //
 // WHAT IS DELIBERATELY NOT HERE: originPx() and viewSize() look like they belong, but they
 // read `zoom`, `center` and the #map element - they are VIEW state, not geodesy, and
@@ -46,7 +46,7 @@ export const TILE = 256;                       // Web-Mercator tile edge, px
 // WHAT THE CORE IS TOLD IT DELEGATES. asv_core's differential suite reads this and refuses
 // to count a delegated metric as evidence: comparing a wrapper with the function it calls
 // compares a function with itself, and a tick that can only ever be green is worse than no
-// tick. Anything NOT listed here is still this console's own maths and is still
+// tick. Anything NOT listed here is still this console's own math and is still
 // differentially checked against the core.
 export const DELEGATES_TO_CORE = Object.freeze(
   ["distTo", "azTo", "atDA", "alignDeg", "M_PER_DEG_LAT"]);
@@ -86,7 +86,7 @@ export function atDA(p, dist, az){ return flatOffset(p.lat, p.lon, dist, az); }
 export function trueDistTo(a, b){ return geodesicDistanceM(a.lat, a.lon, b.lat, b.lon); }
 export function trueAzTo(a, b){ return geodesicBearingDeg(a.lat, a.lon, b.lat, b.lon); }
 
-// Local ENU about a reference point: meters east / north. The survey and routing maths
+// Local ENU about a reference point: meters east / north. The survey and routing math
 // works in this frame, because a flat plane is exact enough over a survey area and the
 // trigonometry stays readable.
 //
@@ -122,19 +122,26 @@ export function trueAzTo(a, b){ return geodesicBearingDeg(a.lat, a.lon, b.lat, b
 // scale as a Frame value IS that hoist, made deliberate — it is exactly the 3.7e-9 m the
 // core's differential reports against these three functions. That number is the reason to
 // leave the expressions alone, not a debt: there is no refactor pending (see above).
+//
+// ⚠ ACROSS THE 180TH MERIDIAN THE LONGITUDE IS TAKEN THE SHORT WAY (the review of 2026-11-29). A goal 1.4 km east of a
+// frame at 179.99 E lies at 179.99 W, and `p.lon - ref.lon` put it 24 671 km WEST: a Go-To searched round the globe for
+// 325 s, 1.6 GB, on the page's thread. The difference is brought into [-180, 180] - and only when it lies outside it,
+// so every other position gives the same bits as ever (a `% 360` would not) - and fromEN gives back a longitude in
+// [-180, 180] the same way.
+const wrapLon = (d) => d > 180 ? d - 360 : d < -180 ? d + 360 : d;
 export function toEN(p, ref){
-  return {e:(p.lon-ref.lon)*M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180),
+  return {e:wrapLon(p.lon-ref.lon)*M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180),
           n:(p.lat-ref.lat)*M_PER_DEG_LAT};
 }
 export function fromEN(e, n, ref){
   return {lat: ref.lat + n/M_PER_DEG_LAT,
-          lon: ref.lon + e/(M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180))};
+          lon: wrapLon(ref.lon + e/(M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180)))};
 }
 // The same transform taking loose lat/lon rather than a point. Kept as its own function
 // (not a wrapper) because it is the one with the most call sites — 63 in the source,
 // though see above for what that does and does not mean at runtime.
 export function llEN(lat, lon, ref){
-  return {e:(lon-ref.lon)*M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180),
+  return {e:wrapLon(lon-ref.lon)*M_PER_DEG_LAT*Math.cos(ref.lat*Math.PI/180),
           n:(lat-ref.lat)*M_PER_DEG_LAT};
 }
 
@@ -147,7 +154,7 @@ export function llEN(lat, lon, ref){
 // ⚠ IT DELEGATES TO THE FUNCTIONS ABOVE RATHER THAN HOISTING THE SCALE, AND THAT IS THE
 // WHOLE POINT. WorldView's tangentFrame computes `metersPerDegree` ONCE and closes over it;
 // doing the same here would be the hoist this file has always warned about — `(a*b)*c`
-// against `a*(b*c)`, about 4 nanometres of easting. Calling `toEN`/`fromEN` per invocation
+// against `a*(b*c)`, about 4 nanometers of easting. Calling `toEN`/`fromEN` per invocation
 // keeps the arithmetic character-for-character what it has always been, which is what makes
 // the adoption of the shared bodies a rename rather than a change of answer: measured
 // 0.000e+0 m across 156 vertices and a mixed feature set. The hoist is available and

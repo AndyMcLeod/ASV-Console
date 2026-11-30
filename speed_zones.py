@@ -322,11 +322,15 @@ def zones_for_bbox(bbox, cache_dir, ssl_ctx=None, sources=None, timeout=SPEED_TI
         for tile in _tiles(bbox):
             path = _cache_path(cache_dir, src["id"], tile)
             got, age = None, None
+            # A COPY THAT IS JSON IN THE WRONG SHAPE IS NO COPY, and is fetched again (the review of 2026-11-29): `[]`
+            # raised AttributeError here, out of zones_for_bbox, and failed this source's whole answer on every read.
             try:
                 with open(path, encoding="utf-8") as fh:
                     got = json.load(fh)
+                if not isinstance(got, dict) or not isinstance(got.get("features", []), list):
+                    raise ValueError("not a tile")
                 age = now - float(got.get("t", 0))
-            except (OSError, ValueError):
+            except (OSError, ValueError, TypeError):
                 got = None
             fresh = got is not None and age is not None and age < SPEED_CACHE_TTL_S
             with _lock:

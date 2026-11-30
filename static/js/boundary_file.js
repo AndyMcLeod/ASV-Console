@@ -12,13 +12,18 @@
 // can use is refused in words (`error`), never turned into a boundary somewhere else.
 //   GeoJSON (.geojson, .json): every Polygon - its outer ring - and every polygon of a MultiPolygon, in a Feature, a
 //     FeatureCollection or a GeometryCollection; a closed LineString as a ring. Coordinates are longitude, latitude (the
-//     standard's order). Each area is named by its feature - its id and its name, "T01 North Ledge", or the one
+//     standard's order). Each area is named by its feature - its id and its name, "P01 North Ledge", or the one
 //     it has (ID_KEYS, TITLE_KEYS; else the feature's own id) - else "Area <n>", n its feature's place in the file;
 //     and a feature of several polygons gives one area each, "(part k of n)".
 //   KML (.kml): each Placemark's Polygons (their outerBoundaryIs), or a closed LinearRing / LineString; "lon,lat[,alt]".
-//   CSV / text (.csv, .txt): one area, one corner a line. A header names the columns (lat/latitude/y,
+//   CSV / text (.csv, .txt): one corner a line. A header names the columns (lat/latitude/y,
 //     lon/long/lng/longitude/x); with none, latitude then longitude - the order the console's own fields use - unless
-//     the first column passes 90 where the second never does, which can only be longitude first (then said).
+//     the first column passes 90 where the second never does, which can only be longitude first (then said). One area,
+//     unless a header column names the area each line is in (an id, a block - CSV_AREA_COLS - or a name, TITLE_KEYS):
+//     then each of its values is an area, named by it (said). A file whose area's value comes back after another's is
+//     one area still.
+// Names left alike in a list are numbered, "North (2)". An outline that crosses itself, one over the 180th meridian, and
+// a GeoJSON that names a coordinate system other than longitude-latitude degrees are refused in their own words.
 // A KMZ is a zipped KML: refused, with what to do.
 //
 // ⚠ THE CORNERS ON A STRAIGHT EDGE GO, AND ONLY THOSE (2026-11-27). An exported area often carries corners part-way
@@ -40,11 +45,14 @@ export const STRAIGHT_TOL_M = 0.001;                       // a corner this clos
 export const STRAIGHT_RUN_MAX = 256;                       // corners dropped in a row, at most (bounds the work)
 const DUP_DEG = 1e-9;                                      // a corner repeated (the closing one, or doubled) is one corner
 // the properties that name an area - its NAME (first found wins) and its ID (first found wins, else the feature's own
-// id): an area with both is "<id> <name>" ("T01 North Ledge"), with one, that one (2026-11-27: his target file
+// id): an area with both is "<id> <name>" ("P01 North Ledge"), with one, that one (2026-11-27: his target file
 // names one area of thirteen, and numbers every one by `target_id`)
 const TITLE_KEYS = ["name", "Name", "NAME", "label", "Label", "LABEL", "title", "Title", "TITLE"];
 const ID_KEYS = ["area_id", "AREA_ID", "areaId", "target_id", "TARGET_ID", "targetId", "survey_id", "SURVEY_ID", "surveyId",
                  "block_id", "BLOCK_ID", "blockId", "id", "ID", "Id"];
+// a CSV's header columns that can name the area a line's corner is in (lower case - a header is read so)
+const CSV_AREA_COLS = ["area_id", "areaid", "target_id", "targetid", "survey_id", "surveyid", "block_id", "blockid",
+                       "polygon_id", "polygonid", "id", "area", "block", "target", "polygon", "feature", "part"];
 
 const M_PER_DEG = 111320;
 /** Square meters inside a ring of {lat, lon} (a local flat plane about its middle - survey scale). */
@@ -111,6 +119,90 @@ function kindOf(name, text){
 /** A candidate ring: its corners, its name, how many holes it had, and the feature (1, 2 ... in the file) it is part of. */
 const ring = (pts, name, holes, feat) => ({pts, name: name || "", holes: holes || 0, feat: feat || 1});
 
+/** NAMES LEFT ALIKE ARE TOLD APART (the review of 2026-11-29): the second "North" of a list is "North (2)", the third
+ *  "North (3)", in the list's order - two areas of one name made two surveys of one name, and the list's rows could not
+ *  be told apart. A name made so is never one the list already holds. In place; an empty name is left as it is. */
+function numberTwins(areas){
+  const seen = new Map(), used = new Set(areas.map((a) => a.name));
+  for(const a of areas){
+    const k = (seen.get(a.name) || 0) + 1;
+    seen.set(a.name, k);
+    if(k < 2 || !a.name) continue;
+    let i = k, nm;
+    do { const tail = " (" + i + ")"; nm = a.name.slice(0, AREA_NAME_MAX - tail.length) + tail; i++; } while(used.has(nm));
+    used.add(nm);
+    a.name = nm;
+  }
+}
+
+/** WHERE A RING'S OUTLINE CROSSES ITSELF, if it does - {lat, lon} of a crossing - else null (the review of 2026-11-29: a
+ *  bow-tie was refused as "its corners lie on one line", or taken with the DIFFERENCE of its two lobes as its area).
+ *  Two edges that are not neighbors cross when each one's ends lie either side of the other, by more than a millimeter:
+ *  corners that only touch an edge are not taken for a crossing. Each edge is binned into the cells of a grid over the
+ *  ring's own extent that it PASSES THROUGH (not its bounding box: a star's 19 000 spikes overlap box on box), so a ring
+ *  of BOUNDARY_FILE_MAX_PTS corners is read in a fraction of a second, not by every pair. */
+export function ringCrossing(pts){
+  const n = pts ? pts.length : 0;
+  if(n < 4) return null;
+  const lat0 = pts.reduce((s, p) => s + p.lat, 0) / n, kx = Math.cos(lat0 * Math.PI / 180);
+  const X = new Float64Array(n), Y = new Float64Array(n), L = new Float64Array(n);
+  for(let i = 0; i < n; i++){ X[i] = pts[i].lon * kx; Y[i] = pts[i].lat; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(let i = 0; i < n; i++){
+    x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]);
+    const j = (i + 1) % n;
+    L[i] = Math.hypot(X[j] - X[i], Y[j] - Y[i]) || 1;        // edge i's length: a side is judged by distance off it
+  }
+  const G = Math.max(1, Math.ceil(3 * Math.sqrt(n))), cw = (x1 - x0) / G || 1, ch = (y1 - y0) / G || 1;
+  const bx = (x) => Math.min(G - 1, Math.max(0, Math.floor((x - x0) / cw)));
+  const by = (y) => Math.min(G - 1, Math.max(0, Math.floor((y - y0) / ch)));
+  const padX = cw * 1e-6, padY = ch * 1e-6;                  // a crossing on a cell's border is in the cells either side
+  const TOL = 1e-8;                                          // degrees off a line (about a millimeter): on it, not across
+  const side = (a, b, c) => {                                // which side of edge a (a to b) corner c lies: -1, 0 or 1
+    const d = ((X[b] - X[a]) * (Y[c] - Y[a]) - (Y[b] - Y[a]) * (X[c] - X[a])) / L[a];
+    return d > TOL ? 1 : d < -TOL ? -1 : 0;
+  };
+  const cell = new Map();
+  let hit = null;
+  const meet = (i, i2, key) => {                             // edge i against the edges already in a cell, then into it
+    let list = cell.get(key);
+    if(!list) cell.set(key, (list = []));
+    const ix0 = Math.min(X[i], X[i2]), ix1 = Math.max(X[i], X[i2]), iy0 = Math.min(Y[i], Y[i2]), iy1 = Math.max(Y[i], Y[i2]);
+    for(let k = 0; k < list.length; k++){
+      const e = list[k], e2 = (e + 1) % n;
+      if(e === i2 || e2 === i) continue;                     // neighbors share a corner
+      if(ix1 < Math.min(X[e], X[e2]) || Math.max(X[e], X[e2]) < ix0 || iy1 < Math.min(Y[e], Y[e2]) || Math.max(Y[e], Y[e2]) < iy0) continue;
+      const s1 = side(i, i2, e), s2 = side(i, i2, e2);
+      if(!s1 || !s2 || s1 === s2) continue;
+      const s3 = side(e, e2, i), s4 = side(e, e2, i2);
+      if(s3 && s4 && s3 !== s4){
+        const ca = Math.abs((X[e2] - X[e]) * (Y[i] - Y[e]) - (Y[e2] - Y[e]) * (X[i] - X[e]));
+        const cb = Math.abs((X[e2] - X[e]) * (Y[i2] - Y[e]) - (Y[e2] - Y[e]) * (X[i2] - X[e]));
+        const t = ca / (ca + cb) || 0;
+        hit = {lat: Y[i] + t * (Y[i2] - Y[i]), lon: (X[i] + t * (X[i2] - X[i])) / kx};
+        return;
+      }
+    }
+    list.push(i);
+  };
+  for(let i = 0; i < n && !hit; i++){
+    const i2 = (i + 1) % n, ax = X[i], ay = Y[i], ex = X[i2] - ax, ey = Y[i2] - ay;
+    const lo = Math.min(ax, X[i2]), hi = Math.max(ax, X[i2]);
+    // each column the edge spans, and the rows its y covers within that column
+    for(let gx = bx(lo - padX), gx1 = bx(hi + padX); gx <= gx1 && !hit; gx++){
+      let ya = ay, yb = Y[i2];
+      if(ex !== 0){
+        const xa = Math.max(lo, x0 + gx * cw - padX), xb = Math.min(hi, x0 + (gx + 1) * cw + padX);
+        ya = ay + (xa - ax) / ex * ey; yb = ay + (xb - ax) / ex * ey;
+      }
+      for(let gy = by(Math.min(ya, yb) - padY), gy1 = by(Math.max(ya, yb) + padY); gy <= gy1 && !hit; gy++) meet(i, i2, gx * G + gy);
+    }
+  }
+  return hit;
+}
+const crossSay = (x) => "its outline crosses itself (near " + x.lat.toFixed(5) + ", " + x.lon.toFixed(5) + ") - an area's "
+  + "edges must not cross: redraw it, or make it two areas that do not";
+
 /** A feature's name: its id and its name - the first of ID_KEYS (else its own id) and of TITLE_KEYS its properties hold,
  *  text or a number - "<id> <name>", or the one it has, else "". A name that already holds its id is not given it twice. */
 function nameOf(o){
@@ -126,6 +218,16 @@ function geojsonRings(text){
   let g;
   try{ g = JSON.parse(String(text).replace(/^﻿/, "")); }
   catch(e){ return {error: "it is not valid JSON (" + String(e.message || e).slice(0, 80) + ")"}; }
+  // ⚠ A FILE THAT NAMES ITS COORDINATE SYSTEM (the old GeoJSON's `crs` member; the review of 2026-11-29): one naming a
+  // projected system was read as degrees. Only longitude-latitude degrees are taken (CRS84, EPSG 4326 / 4269 / 4258 /
+  // 4979); any other is refused by its name.
+  const crs = g && typeof g === "object" ? g.crs : null;
+  if(crs && typeof crs === "object"){
+    const cn = crs.properties && typeof crs.properties.name === "string" ? crs.properties.name : "";
+    if(!/CRS:?84\b|EPSG:(?:[\d.]*:)?(4326|4269|4258|4979)$/i.test(cn.trim()))
+      return {error: "it names its coordinate system as \"" + String(cn || crs.type || "?").slice(0, 60) + "\" - an area must be "
+                   + "in degrees of longitude and latitude: export it in WGS 84 (EPSG:4326)"};
+  }
   const out = [], open = [];
   const pos = (c) => Array.isArray(c) && c.length >= 2 ? {lat: +c[1], lon: +c[0]} : {lat: NaN, lon: NaN};
   // a LINE is an area only when it closes on itself; an open one is said, not joined up
@@ -199,22 +301,59 @@ function csvRings(text){
   const sep = (s) => s.includes("\t") ? "\t" : s.includes(";") ? ";" : s.includes(",") ? "," : null;
   const split = (s) => { const d = sep(s); return (d ? s.split(d) : s.split(/\s+/)).map((x) => x.trim().replace(/^"(.*)"$/, "$1")); };
   const num = (x) => x !== "" && Number.isFinite(+x);
-  let latCol = 0, lonCol = 1, header = false, notes = [];
+  let latCol = 0, lonCol = 1, header = false, notes = [], nm = [];
   const first = split(rows[0].s);
-  if(first.some((x) => !num(x))){
+  // an EMPTY field is not a word: a line ending in its separator ("43.1,-70.2,") is not a header (the review of 2026-11-29)
+  if(first.some((x) => x !== "" && !num(x))){
     header = true;
-    const nm = first.map((x) => x.toLowerCase());
+    nm = first.map((x) => x.toLowerCase());
     const la = nm.findIndex((x) => /^(lat|latitude|y)\b|lat/.test(x) && !/lon|lng/.test(x));
     const lo = nm.findIndex((x) => /^(lon|long|lng|longitude|x)\b|lon|lng/.test(x));
     if(la < 0 || lo < 0) return {error: "its header (\"" + rows[0].s.slice(0, 60) + "\") names no latitude and longitude columns"};
     latCol = la; lonCol = lo;
   }
-  const body = header ? rows.slice(1) : rows, pts = [];
+  const body = header ? rows.slice(1) : rows, pts = [], recs = [];
   for(const r of body){
     const f = split(r.s);
     const a = f[latCol], b = f[lonCol];
     if(!num(a) || !num(b)) return {error: "line " + r.n + " (\"" + r.s.slice(0, 40) + "\") is not two numbers in decimal degrees"};
     pts.push({lat: +a, lon: +b});
+    recs.push(f);
+  }
+  // ⚠ A CSV OF SEVERAL AREAS (the review of 2026-11-29): its corners were joined into ONE ring - two squares 9 km apart
+  // made one area between them. A header column that names an area (CSV_AREA_COLS - an id, an area, a block, a target, a
+  // polygon - or a name, label or title, TITLE_KEYS) whose value
+  // changes down the file, each value's lines together and one of them at least 3 long, makes each value its own area,
+  // named by it. A column of corner numbers (every line its own value) or one whose values come back (a ring closed on
+  // its first corner's number) is not such a column, and the file is one area, as before.
+  if(header && body.length){
+    const cols = (keys) => keys.map((k) => nm.indexOf(k)).filter((i, j, a) => i >= 0 && i !== latCol && i !== lonCol && a.indexOf(i) === j);
+    const runsOf = (c) => {
+      const runs = [], met = new Set();
+      for(let j = 0; j < recs.length; j++){
+        const v = String(recs[j][c] == null ? "" : recs[j][c]).trim(), last = runs[runs.length - 1];
+        if(last && last.v === v){ last.rows.push(j); continue; }
+        if(met.has(v)) return null;
+        met.add(v); runs.push({v, rows: [j]});
+      }
+      return runs.length >= 2 && runs.some((g) => g.rows.length >= 3) ? runs : null;
+    };
+    const idc = cols(CSV_AREA_COLS), tic = cols(TITLE_KEYS.map((k) => k.toLowerCase()));
+    for(const c of idc.concat(tic)){
+      const runs = runsOf(c);
+      if(!runs) continue;
+      // an id or a name beside the column that splits the file names the area only where it holds ONE value down that
+      // area's lines (the review of 2026-11-29, its second round): a column of corner numbers beside a name column named
+      // the areas after their first corner, "1 North", "1 South"
+      const val = (j, x) => String(recs[j][x] == null ? "" : recs[j][x]).trim();
+      const cell = (g, cs) => { for(const x of cs){ const v = val(g.rows[0], x); if(v && g.rows.every((j) => val(j, x) === v)) return v; } return ""; };
+      const rings = runs.map((g, k) => {
+        const id = idc.includes(c) ? g.v : cell(g, idc), title = tic.includes(c) ? g.v : cell(g, tic);
+        return ring(g.rows.map((j) => pts[j]), title && id && !title.includes(id) ? id + " " + title : title || id, 0, k + 1);
+      });
+      notes.push("read as " + runs.length + " areas, one for each value of its \"" + first[c] + "\" column");
+      return {rings, open: 0, notes};
+    }
   }
   // no header: latitude first, as the console's own fields - unless the FIRST column passes 90 where the second never
   // does, which only longitude can (in US waters both are inside 90, so this cannot rescue a longitude-first file there;
@@ -240,11 +379,23 @@ function cleanRing(raw){
   }
   if(pts.length > 1 && same(pts[0], pts[pts.length - 1])) pts.pop();
   if(pts.length < 3) return {error: "its area has " + pts.length + " corner(s) - an area needs at least 3"};
-  if(ringAreaM2(pts) < 1) return {error: "its area encloses nothing - its corners lie on one line"};
+  // ⚠ AN AREA OVER THE 180TH MERIDIAN (the review of 2026-11-29): its longitudes were taken at face value, so a 1.6 km²
+  // area at 180 degrees read as 28 000 km² spanning the world, its middle at longitude 0
+  let lo = Infinity, hi = -Infinity;
+  for(const p of pts){ if(p.lon < lo) lo = p.lon; if(p.lon > hi) hi = p.lon; }
+  if(hi - lo > 180)
+    return {error: "its area spans " + Math.round(hi - lo) + " degrees of longitude - it crosses the 180th meridian, which "
+                 + "an area here cannot: split it at 180 degrees"};
+  if(ringAreaM2(pts) < 1){
+    const x = ringCrossing(pts);
+    return {error: x ? crossSay(x) : "its area encloses nothing - its corners lie on one line"};
+  }
   const kept = dropStraight(pts);
   if(kept.length > BOUNDARY_FILE_MAX_PTS)
     return {error: "its area has " + pts.length + " corners" + (kept.length < pts.length ? " (" + kept.length + " once those on its straight edges go)" : "")
                  + ", more than " + BOUNDARY_FILE_MAX_PTS};
+  const cross = ringCrossing(kept);
+  if(cross) return {error: crossSay(cross)};
   if(kept.length < 3 || ringAreaM2(kept) < 1) return {error: "its area encloses nothing - its corners lie on one line"};
   return {pts: kept, inFile: pts.length, dropped: pts.length - kept.length};
 }
@@ -284,6 +435,7 @@ export function parseBoundaryFile(name, text){
     total += c.pts.length;
     areas.push({pts: c.pts, name: nm, holes: g.holes, inFile: c.inFile, dropped: c.dropped});
   }
+  numberTwins(areas);
   if(!areas.length){
     const w = skipped[0];
     return {error: many ? "none of its " + r.rings.length + " areas could be used - the first, \"" + w.name + "\": " + w.why : w.why};
@@ -315,7 +467,9 @@ export function parseBoundaryFile(name, text){
  *     name and text) - the list's order, set for them, is kept, and the areas already in the plan are known.
  *   - An area keeps its own name; one a file holds alone with none is named after its file ("north_block" from
  *     north_block.geojson); the areas of a file of several carry its name first ("blocks · Alpha"), so two files' "Area 1"
- *     are told apart; and one file's lone area named as another's is given its file's name first too.
+ *     are told apart; and one file's lone area named as another's is given its file's name first too. Names still alike
+ *     after that - a lone area named after its file, as x.geojson's and x.kml's both are - are numbered by numberTwins,
+ *     "x", "x (2)", as one file's two "North" areas are.
  *   - ALL OR NOTHING: a file it cannot read refuses the whole pick, named - a list quietly short of an area would leave
  *     that area unsurveyed with nothing on the card to say so. Pick again without it, or fix it.
  *   - The list's budgets hold for the files together, as for one file (AREA_LIST_MAX areas, AREA_LIST_CORNERS_MAX
@@ -352,6 +506,7 @@ export function mergeBoundaryFiles(files){
     a.name = a.name.slice(0, AREA_NAME_MAX);
     delete a.stem; delete a.alone;
   }
+  numberTwins(areas);
   if(over) notes.push(stop === "corners"
     ? "the files hold more corners than the " + AREA_LIST_CORNERS_MAX + " one list keeps - their last " + over + " area(s) were not read"
     : "the files hold more areas than the " + AREA_LIST_MAX + " listed - the " + over + " after them were not read");

@@ -357,14 +357,20 @@ try:
     # empty one, a mistyped one (tests/http_contract.py's own {"pct": 90}) - as OFF, answered 200 "Energy override OFF"
     # and dropped the override; the string "false" read as ON. With it ON, three such posts: each a 400 in words, and
     # the override still on after them.
+    # ⚠ A BODY THAT IS NOT AN OBJECT IS REFUSED BEFORE THIS ROUTE READS IT (the review of 2026-11-29): do_POST answers
+    # [] and 5 with its own 400, "the request must be a JSON object" (tests/post_json.py 11), so those two are held to
+    # THOSE words; the four objects are still the route's, and every one leaves the override on.
     cmd(port, "/api/cmd/energy", {"unlimited": True})
     bad = [post_raw("/api/cmd/energy", b) for b in ({}, {"pct": 90}, {"unlimited": "false"}, {"unlimited": 0}, [], 5)]
     st = state(port)
     check("14. /api/cmd/energy takes `unlimited` as true or false and nothing else: a body that names neither key, or gives "
-          "it as a string or a number, or a body that is not an object at all ([], 5), is a 400 in words - and the override it would have dropped is still ON",
-          lambda: all(c == 400 and "unlimited: true or false" in (r.get("error") or "") for c, r in bad)
+          "it as a string or a number, is a 400 in the route's words; a body that is not an object at all ([], 5) a 400 in "
+          "the console's - and the override it would have dropped is still ON",
+          lambda: all(c == 400 and "unlimited: true or false" in (r.get("error") or "") for c, r in bad[:4])
+          and all(c == 400 and "must be a JSON object" in (r.get("error") or "") for c, r in bad[4:])
           and st["status"].get("unlimited_energy") is True,
-          lambda: "codes %s, override after: %s" % ([c for c, _ in bad], st["status"].get("unlimited_energy")))
+          lambda: "codes %s, words %s, override after: %s" % ([c for c, _ in bad], [(r.get("error") or "")[:40] for _, r in bad],
+                                                               st["status"].get("unlimited_energy")))
 
     # 15. OVER HTTP, THE PATH HE TOOK (2026-11-10): the override ON, then Reset. The console said it was still on and
     # showed a full gauge while the new sim boat drained (tests/run_link_control.py 21 reads the link itself, on every

@@ -62,6 +62,7 @@ TEETH - the mutations run against a sidecar copy of asv_console.py and the check
     Engine.start's latch gate dropped                                -> 9
     the latch gate not keyed on run == "paused"                      -> 9c
     the latch not spent on a Start that gets through                 -> 9c
+    Supervision and StandDown aged on time.time() again (2026-11-29) -> 13, 13b (run on 1f63658, the code before)
 """
 
 import importlib.util as _ilu
@@ -553,6 +554,44 @@ check("12. /api/run_route serves Engine.run_route, and the watch loop calls the 
       and 'UI_REOPEN["open"] = lambda: opener.open(url, new=1)' in _SRC,
       "run_route endpoint %s, watch tick %s, opener %s"
       % ("/api/run_route" in _SRC, "STAND_DOWN.tick" in _SRC, 'UI_REOPEN["open"]' in _SRC))
+
+# ── 13. A STEP OF THE WALL CLOCK (the review of 2026-11-29) ───────────────────────────────────────────
+# Every age here was time.time(), and a wall clock steps (an NTP correction, a clock set by hand). Measured with the
+# real watch thread: +60 s stood her down 8.1 s into a run while the tab beat every 2 s, and -300 s after the tab died
+# left her running unwatched past 80 s. Both clocks are driven here, with the default `now` the console itself uses:
+# the WALL clock is stepped, and the MONOTONIC one advances only by the time that really passes.
+import time as _time  # noqa: E402
+_wall0, _mono0 = _time.time, _time.monotonic
+_off = {"wall": 0.0, "mono": 0.0}
+_time.time = lambda: _wall0() + _off["wall"]
+_time.monotonic = lambda: _mono0() + _off["mono"]
+try:
+    secs13, _ = _C.supervisor_lost_setting()
+    sup, sd, eng, log, opened = world()
+    sup.beat("tab-a")
+    _off["mono"] += 1.0                             # one second passes ...
+    _off["wall"] += 61.0                            # ... and the wall clock steps +60 s with it
+    q_fwd = sup.quiet_s()
+    sd.tick(q_fwd, sup.check_once())
+    fwd = (q_fwd, len(eng.pauses))
+    sup, sd, eng, log, opened = world()
+    sup.beat("tab-b")                               # its last beat: the tab dies here
+    _off["wall"] -= 300.0                           # the wall clock steps BACK 300 s ...
+    _off["mono"] += secs13 + 1.0                    # ... and supervisor_lost_s and a second really pass
+    _off["wall"] += secs13 + 1.0
+    q_back = sup.quiet_s()
+    sd.tick(q_back, sup.check_once())
+    back = (q_back, len(eng.pauses))
+finally:
+    _time.time, _time.monotonic = _wall0, _mono0
+check("13. a step of the WALL clock FORWARD between two beats stands nothing down - a tab is reporting (was: a +60 s "
+      "step read as a minute unwatched and took the way off a supervised boat)",
+      fwd == (None, 0), "quiet_s %r, pauses %d" % fwd)
+check("13b. ... and a step BACK after the tab died does not hold the stand-down off: at supervisor_lost_s of real "
+      "time she is stood down (was: a -300 s step left her running unwatched for minutes)",
+      back[0] is not None and abs(back[0] - (secs13 + 1.0)) < 0.5 and back[1] == 1,
+      "quiet_s %r after %.0f s, pauses %d" % (back[0], secs13 + 1.0, back[1]))
+restore_vessel()
 
 print("")
 print(("%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails else "all checks passed (%d)" % ran)

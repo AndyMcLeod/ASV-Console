@@ -325,6 +325,13 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
   check("8b. boxed in, the refusal remains and names the search cap",
         () => boxed.error && /nowhere within \d+ m/.test(boxed.error) && boxed.reason.mode === "target",
         boxed.error || "no error");
+  // (the review of 2026-11-29: a buffer that is not a number made the cap NaN, and the refusal said "nowhere within NaN m")
+  S.nogo.buffer = NaN;
+  const nanBuf = P.holdTarget(frame.fromEN(0, 0), { holdR: HOLD_R });
+  S.nogo.buffer = BUF;
+  check("8c. ... and with a buffer that is not a number it names that cause and quotes no cap (never \"NaN m\")",
+        () => nanBuf.error && /not a number/.test(nanBuf.error) && !/NaN/.test(nanBuf.error),
+        nanBuf.error || "no error");
   S.nogo.ko = KO;
 }
 

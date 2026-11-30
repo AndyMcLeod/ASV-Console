@@ -17,7 +17,11 @@ cache a temp folder - hermetic):
   5    a tile a week old is SERVED at once and read again BEHIND it (NOAA corrects its cells week by week; a tile was
        kept for ever): the new read replaces it in memory and on disk; a fresh one is not read again; a re-read that
        fails leaves the copy as it was; the layered read reports the oldest tile's date and how many are past a week;
-  6    the hull's overhead inputs (hull.air_draft_m, planning.overhead_clearance_m) are SAFETY inputs: a wrong type or a
+  5e   ... and so is a tile STAMPED IN THE FUTURE (the review of 2026-11-29). TEETH: on 1f63658 it fails - served for
+       good, read again 0 times, the layered read counting it current;
+  10f  a chart-image tile CUT MID-READ is neither served nor kept, and a cut copy on disk is read again (the review of
+       2026-11-29). TEETH: on 1f63658 IncompleteRead raised out of fetch_tile and a cut tile was cached for good;
+  6  the hull's overhead inputs (hull.air_draft_m, planning.overhead_clearance_m) are SAFETY inputs: a wrong type or a
        negative is refused at load; every shipped profile carries both;
   7    nothing here wrote to the app's own chart cache.
 
@@ -476,6 +480,32 @@ check("5d. A TILE WITH NO COPY WHOSE COVERAGE READ FAILS is held too: one read, 
               and A.ENC_TILE_RETRY_S - 5 < hold3 <= A.ENC_TILE_RETRY_S,
       lambda: "reads %d; first %s; same answer %s; held %.0f s" % (builds3, none1.get("unread_failed"), none2 is none1, hold3))
 
+# ── 5e. a tile STAMPED IN THE FUTURE is past its age too (the review of 2026-11-29) ──────────────────────────────────
+# `now - read_at > fresh` is never true of a read stamped ahead of this clock (a clock set back since, a tile copied from
+# a machine ahead), so such a tile was served for good and never read again. The catalog has held this rule since
+# 2026-11-21 (enc_cells.CLOCK_SLACK_S); the tiles and their grids hold it now.
+A.ENC_TILE_IN_PROCESS, A._enc_tile_build = True, fake_build
+try:
+    A._enc_tile_mem.clear()
+    A._enc_down_until = 0.0
+    del builds[:]
+    old_tile(TILE, -30)                                   # read 30 days AHEAD of this clock
+    ahead = A.fetch_enc_tile(TILE)
+    lay5e = A.fetch_enc_layered([-70.75, 43.05, -70.6, 43.2], 0.0)
+    settle()
+    reread5e = [b for b in builds if b == TILE]
+    disk5e = A._read_tile_jsonl(A._tile_path(TILE))
+finally:
+    A.ENC_TILE_IN_PROCESS, A._enc_tile_build = saved
+    A._enc_tile_mem.clear()
+check("5e. a tile stamped 30 days IN THE FUTURE is served and read again behind it, and the layered read counts it past "
+      "its age (was: served for good - `now - read_at` is never more than a week for a read ahead of the clock)",
+      lambda: [f["oid"] for f in ahead["features"]] == [1] and len(reread5e) >= 1 and lay5e["aged"] == 1
+              and disk5e and [f["oid"] for f in disk5e["features"]] == [2],
+      lambda: "served %s; read again %d time(s); layered aged %s; on disk now %s"
+              % ([f["oid"] for f in ahead["features"]], len(reread5e), lay5e["aged"],
+                 disk5e and [f["oid"] for f in disk5e["features"]]))
+
 # ── 6. the hull's overhead inputs ────────────────────────────────────────────────────────────────────────────────────
 profiles = {}
 for vid in ("zboat_1800hs", "ben_cworker4", "drix08", "drix08_em712"):
@@ -582,7 +612,7 @@ check("10. EVERY CHART QUERY shares ONE TLS context - the layer list, the id que
 # The Castine Upload's chart-image read: fetch_tile was the one NOAA fetch still building a context per request -
 # measured 9-11 tiles/s against 22-40 shared, 6 at a time as the page asks - and its cache write shared the fetch's
 # `except`, so an os.replace refused on Windows (another request reading the tile) marked NOAA down for 60 s.
-PNG = b"\x89PNG\r\n\x1a\n" + b"t" * 64
+PNG = b"\x89PNG\r\n\x1a\n" + b"t" * 64 + b"\x00\x00\x00\x00IEND\xaeB`\x82"     # read to its end (10f)
 tctx, tcalls = [], []
 
 
@@ -633,6 +663,54 @@ check("10c. A CACHE WRITE THAT FAILS IS NOT NOAA DOWN: os.replace refused (anoth
               and t4 is None and down_after_fetch > 0.0,
       lambda: "served %s, down %s, parts %s, next %s, asked %d, offline %s" % (
           t2 == PNG, down_after_write, left_parts, t3 == PNG, n_after_refused, down_after_fetch > 0.0))
+
+# ── 10f. a tile CUT MID-READ is neither served nor kept (the review of 2026-11-29) ────────────────────────────────────
+# With a Content-Length, a body cut short raised IncompleteRead - an http.client.HTTPException, not an OSError - past
+# fetch_tile's catch, out of the tile route and the chart prefetch. With none, the cut bytes were the tile, cached for
+# good. A copy on disk cut short is read again now, and served as it is only when that read fails.
+class _CutResp(_Resp):
+    def read(self, n=-1):
+        raise _hc.IncompleteRead(PNG[:20], len(PNG) - 20)
+
+
+TILES = tempfile.mkdtemp(prefix="asv_enc_acquire_cut_")
+cut_err = None
+try:
+    A.CHART_DIR = TILES
+    A._noaa_down_until = 0.0
+    A.urllib.request.urlopen = lambda req, timeout=None, **k: _CutResp(b"")
+    try:
+        c1 = A.fetch_tile(17, 40486, 47470)                         # cut, with a Content-Length
+    except Exception as e:
+        c1, cut_err = "raised", "%s: %s" % (type(e).__name__, e)
+    c1_kept = os.path.exists(A.tile_cache_path(17, 40486, 47470))
+    c1_down = A._noaa_down_until > 0.0
+    A._noaa_down_until = 0.0
+    A.urllib.request.urlopen = lambda req, timeout=None, **k: _Resp(PNG[:30])
+    c2 = A.fetch_tile(17, 40486, 47471)                             # cut, with none: the bytes that came
+    c2_kept = os.path.exists(A.tile_cache_path(17, 40486, 47471))
+    p3 = A.tile_cache_path(17, 40486, 47472)                         # a copy on disk cut short by an older build
+    os.makedirs(os.path.dirname(p3), exist_ok=True)
+    with open(p3, "wb") as f:
+        f.write(PNG[:30])
+    A.urllib.request.urlopen = lambda req, timeout=None, **k: (_ for _ in ()).throw(urllib.error.URLError("offline"))
+    c3_off = A.fetch_tile(17, 40486, 47472)                         # offline: the cut copy, as it is
+    A._noaa_down_until = 0.0
+    A.urllib.request.urlopen = tile_rec
+    c3 = A.fetch_tile(17, 40486, 47472)                             # online: read again, the whole one kept
+    with open(p3, "rb") as f:
+        c3_disk = f.read()
+finally:
+    A.urllib.request.urlopen = _urlopen
+    A.CHART_DIR, A._noaa_down_until = CHART_WAS, DOWN_WAS
+    shutil.rmtree(TILES, ignore_errors=True)
+check("10f. A TILE CUT MID-READ is neither served nor kept: cut with a Content-Length, unavailable (no exception) and "
+      "NOAA held off as for any failed fetch; cut with none, unavailable and not cached; a copy on disk cut short is read "
+      "again and the whole tile kept - served as it is only while NOAA cannot be reached",
+      lambda: cut_err is None and c1 is None and not c1_kept and c1_down and c2 is None and not c2_kept
+              and c3_off == PNG[:30] and c3 == PNG and c3_disk == PNG,
+      lambda: "with length: %s kept %s down %s; without: %s kept %s; cut copy offline %s, online %s, disk whole %s" % (
+          cut_err or c1, c1_kept, c1_down, c2 and len(c2), c2_kept, c3_off == PNG[:30], c3 == PNG, c3_disk == PNG))
 
 # ── 10d-10e. EVERY urlopen of the console's own, on a shared context (2026-11-14) ──────────────────────────────────
 # After the chart queries (10) and the tiles (10b), 18 more urlopen calls still built a context per request - each one

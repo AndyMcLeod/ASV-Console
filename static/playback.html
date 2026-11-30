@@ -756,7 +756,13 @@ function runText(r){
   const beh = String(e.behavior || s.behavior || "run").toUpperCase();
   const en = e.energy;
   const enTxt = en && en.used != null ? " · " + (en.kind || "energy") + " " + n2(en.used, en.unit === "L" ? 1 : en.unit === "V" ? 2 : 0) + " " + (en.unit || "") : "";
-  const how = r.end ? String(e.run || "ended").toUpperCase() + (e.note ? " — " + String(e.note).slice(0, 80) : "") : "still running when the recording ends";
+  // ⚠ A SUPERSEDED RUN NAMES WHAT SUPERSEDED IT (the review of 2026-11-29). Its note is the OLD run's last vessel note -
+  // where she was when the new command came - and "SUPERSEDED — loiter at waypoint 5" read as the cause.
+  const sup = e.run === "superseded" && e.next_run_seq != null;
+  const how = !r.end ? "still running when the recording ends"
+    : sup ? "SUPERSEDED by run " + e.next_run_seq + (e.next_behavior ? " (" + String(e.next_behavior) + ")" : "")
+            + (e.note ? " · her last note: " + String(e.note).slice(0, 80) : "")
+    : String(e.run || "ended").toUpperCase() + (e.note ? " — " + String(e.note).slice(0, 80) : "");
   return beh + (e.dur_s != null ? " · " + fmtDur(e.dur_s) : "") + (e.dist_m != null ? " · " + fmtKm(e.dist_m) : "") + enTxt
        + (e.wp_total ? " · wp " + (e.wp_index != null ? e.wp_index : "?") + "/" + e.wp_total : "") + " · " + how;
 }
@@ -1176,12 +1182,19 @@ function fmtGuardLevel(e){
   if(e.grant) bits.push("berth grant");
   return bits.join(" · ") + (e.why ? " — " + String(e.why).slice(0, 160) : "");
 }
+// A chart band in words: NOAA's key with `enc_` cut off, and its finest band in American (the page's bandWord, the review
+// of 2026-11-29 - the model line said "harbour").
+function bandWord(b){
+  if(!b) return "?";
+  const w = String(b).replace("enc_", "");
+  return w === "harbour" ? "harbor" : w;
+}
 // The keep-out model the guard and every planner clipped to (client:model), as one timeline line.
 function fmtModel(e){
   if(!e) return "—";
   if(!e.ready) return "no model" + (e.failed ? " — the read FAILED: " + String(e.failed).slice(0, 120) : "");
   const n = (+e.n_polys || 0) + (+e.n_lines || 0) + (+e.n_points || 0);
-  const bits = [String(e.band || "?").replace(/^enc_/, "") + " · " + n + " keep-out(s)"];
+  const bits = [bandWord(e.band) + " · " + n + " keep-out(s)"];
   if(numOr(e.floor) != null) bits.push("floor " + (+e.floor).toFixed(1) + " m");
   if(numOr(e.buffer) != null) bits.push("buffer " + (+e.buffer) + " m");
   if(+e.ink_n) bits.push("+" + e.ink_n + " off the chart image");

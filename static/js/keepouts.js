@@ -396,7 +396,7 @@ export function depthExcluded(f, dr, waterOffset = 0) {
  * feature carries a charted sounding over it proving there is water above.
  *
  * Absent VALSOU means UNKNOWN, and unknown is the conservative case. Without
- * this every point hazard was buffer-sized, so a charted wreck was modelled as
+ * this every point hazard was buffer-sized, so a charted wreck was modeled as
  * a 3 m dot and a route could thread past it.
  */
 export function hazExtent(f, opts = {}) {
@@ -1963,7 +1963,7 @@ export function clearanceM(p, ko, cap = 500) {
  * two copies would answer differently the first time either moved. So it builds a model of
  * one feature and asks the real function.
  *
- * The allocation is deliberate and it is not on a hot path: the grant memoises membership on
+ * The allocation is deliberate and it is not on a hot path: the grant memoizes membership on
  * the keep-out model's own identity, so this runs once per `rebuildNogo`, not once per frame.
  */
 export function featureClearanceM(p, f, cap = 500) {

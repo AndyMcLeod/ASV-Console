@@ -352,7 +352,7 @@ export function turnFlyable(E, F, pts, hE, ref, ko, buf, fly){
  * the `side` note in teardropTurn's wrapper above for the geometry.
  *
  * MEASURED against Andy's own plans, 2026-09-19 - every shipped turn re-derived from the
- * stored lines and matched to its rung to the millimetre: `mission.json.bak5` 4 of 17
+ * stored lines and matched to its rung to the millimeter: `mission.json.bak5` 4 of 17
  * reversals on this rung, `bak1` 1, `bak4` 1, and the Honolulu route of 2026-09-16 4 of
  * 62. The in-extremis escape at 19:11:50 fired at route vertex 18 - the 4th arc vertex of
  * one of them - after the boat had been asked to reverse 165° at the join and had lost

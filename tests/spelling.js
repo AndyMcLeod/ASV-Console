@@ -43,7 +43,7 @@ const ROOT = path.join(__dirname, "..");
 
 // """ + W + """ THE STEMS, not whole words: behaviours, metres, greyed and relabelled all have to be
 // caught, and a leading letter-boundary keeps a longer word that merely CONTAINS the letters
-// from matching.
+// from matching - except after one of a short list of prefixes (PREFIX, below RE's note).
 const BRITISH = ["behaviour", "colour", "centre", "metre", "kilometre", "centimetre",
                  "manoeuvre", "neighbour", "judgement", "honour", "favour", "cancelled",
                  "modelling", "labelled", "signalled", "fuelled", "travelled", "grey",
@@ -56,12 +56,35 @@ const BRITISH = ["behaviour", "colour", "centre", "metre", "kilometre", "centime
                  // ⚠ ADDED 2026-10-18: `harbour` sat in SHIPPED manual prose (both builders) and
                  // in the README with this suite green, because it was never on the list. NOAA's
                  // own name for its finest band IS spelled that way and stays - NOAA_NAME below.
-                 "harbour"];
+                 "harbour",
+                 // ⚠ ADDED 2026-11-29 (the review): the stem was `modelling` alone, and `modelled` sat on screen - the
+                 // AIS keep-out note, "3 AIS contacts modelled" - in a module this suite did not read (check 8).
+                 "modelled",
+                 // ⚠ ADDED 2026-11-29 (the review's second round): the -ise stems were `recognise`, `organis` and `practis`
+                 // alone, and OPTIMISATION, normalised, serialised and their kin sat in the page, the modules and the
+                 // server, and "idealised" in two shipped manuals, with this suite green. Not `optimis` or `idealis`
+                 // (optimism, idealist); the vendored geodesy's `normaliseBearing` ends in "ing", which the lookahead passes.
+                 "optimise", "optimisation", "normalis", "idealise", "idealisation", "serialis", "rasteris",
+                 "emphasise", "initialis", "initialiser",
+                 // ... and two doubled-l forms the list never held, in the technical manual and a module
+                 "travelling", "funnelled", "funnelling", "cancelling",
+                 // ⚠ ADDED 2026-11-30 (the check of the review's own prose): words no stem matched - "manoeuvring" (it
+                 // drops `manoeuvre`'s final e, so that stem is not in it, and a shorter stem, `manoeuvr`, would be carried
+                 // on by "ing", which the lookahead below refuses), "memoised", "learnt", and the -ise stems of
+                 // "recognisable" and "desynchronise", the last in the SHIPPED development guide. Not `synchronis`, which
+                 // would take the American "synchronism": `synchronise` and `synchronisation`, as `optimise` above
+                 "manoeuvring", "memois", "learnt", "synchronise", "synchronisation", "recognis"];
 // ⚠⚠ NOT `programme`. Every apparent hit in this tree is `programmer` or
 // `non-programmer`, which is correct American English - a stem match with no right edge would
 // have "corrected" a word that was already right. The lookahead refuses a stem carried on by
 // `er` or `ing`, which is what makes a stem list safe to widen.
-const RE = new RegExp("(?<![A-Za-z])(" + BRITISH.join("|") + ")(?![A-Za-z]*(?:er|ing)\\b)", "gi");
+// ⚠ AND A PREFIX MAY STAND BEFORE A STEM (2026-11-30, the check of the review's own prose). The note above said
+// "relabelled" had to be caught, and the leading letter-boundary kept it out: "relabelled", "unlabelled", "refuelled",
+// "millimetres" and "nanometres" sat in 10 comments of the page and five modules with this suite green (13 with
+// "recognisable" and "desynchronises", which no stem then on the list matched). A name in code whose stem follows
+// another letter (`roseCentre`, `skinOverHarbour`) still passes, as before; check 10.
+const PREFIX = "(?:re|un|de|pre|non|mis|milli|micro|nano)?";
+const RE = new RegExp("(?<![A-Za-z])" + PREFIX + "(" + BRITISH.join("|") + ")(?![A-Za-z]*(?:er|ing)\\b)", "gi");
 
 // """ + W + W + """ A VERBATIM QUOTATION IS EXEMPT, AND THE EXEMPTION IS NAMED RATHER THAN SILENT.
 // Rewording someone's own words without saying so is worse than the inconsistency, and
@@ -336,6 +359,83 @@ console.log("American spellings, everywhere the console speaks in its own voice:
            && pyStrips.some(([, l]) => /key = \(fin or "none"\)\.replace\("enc_", ""\)/.test(l)),
         () => "page strip lines: " + (strips.map(([n]) => n).join(",") || "none")
             + "; server strip lines: " + (pyStrips.map(([n]) => n).join(",") || "none"));
+}
+
+// -- 8. THE PAGE'S OWN MODULES AND THE PLAYBACK (the review of 2026-11-29) -------------------------
+// ⚠ THIS SUITE READ asv.html AND NOTHING THE PAGE IMPORTS: the AIS keep-out note the chart shows, "3 AIS contacts
+// modelled", is written in static/js/ais_keepout.js, and the playback - a page the operator reads after a mission -
+// printed NOAA's raw band key, "harbour". British spellings in the modules, most in comments, found the day they were
+// first read. Every module, and the playback page; the only exemptions allowed are the AIS field and NOAA's name.
+{
+  const fs2 = require("fs");
+  const mods = fs2.readdirSync(path.join(ROOT, "static", "js")).filter(f => /\.js$/.test(f)).map(f => "static/js/" + f);
+  const files = mods.concat(["static/playback.html"]);
+  const all = files.map(scan);
+  const hits = all.flatMap(x => x.hits), exempt = all.flatMap(x => x.exempt);
+  check("8. the page's own modules and the playback page carry none - read since the review of 2026-11-29 (" + files.length
+        + " files); the AIS field and NOAA's name the only exemptions",
+        () => mods.length >= 30 && hits.length === 0 && exempt.every(s => /\[(ais-field|noaa-name)\]$/.test(s)),
+        () => hits.length ? hits.length + " hit(s): " + hits.slice(0, 6).join(" | ")
+                          : files.length + " files clean, " + exempt.length + " line(s) exempt (" + kinds(exempt) + ")");
+}
+
+// -- 9. A REWRITE'S SLIP (the review of 2026-11-29) -----------------------------------------------------------------
+// An earlier sweep rewrote "centre" as "center" inside "centred", and left "centerd" in six places - neither spelling,
+// and invisible to a list of British stems. Each -re stem on the list, rewritten inside its -red form, must be nowhere
+// this suite reads.
+{
+  const fs2 = require("fs");
+  const SLIPS = BRITISH.filter(s => /re$/.test(s)).map(s => s.slice(0, -2) + "erd");   // centre -> centerd, metre -> meterd
+  const SLIP = new RegExp("(?<![A-Za-z])(" + SLIPS.join("|") + ")(?![A-Za-z])", "gi");
+  const files = ["static/asv.html", "static/playback.html", "asv_console.py",
+                 ...fs2.readdirSync(path.join(ROOT, "static", "js")).filter(f => /\.js$/.test(f)).map(f => "static/js/" + f),
+                 ...fs2.readdirSync(path.join(ROOT, "tools")).filter(f => /^build_.*\.js$/.test(f)).map(f => "tools/" + f)];
+  const hits = [];
+  for (const rel of files) fs2.readFileSync(path.join(ROOT, rel), "utf8").split(/\r?\n/)
+    .forEach((ln, i) => { for (const m of ln.matchAll(SLIP)) hits.push(rel + ":" + (i + 1) + " " + m[1]); });
+  check("9. no rewrite's slip: an -re stem rewritten inside its -red form (\"centred\" as \"centerd\") is nowhere in the "
+        + "page, its modules, the playback, the server or the builders (" + SLIPS.length + " forms)",
+        () => SLIPS.includes("centerd") && hits.length === 0,
+        () => hits.length ? hits.length + " hit(s): " + hits.slice(0, 6).join(" | ") : files.length + " files clean");
+}
+
+// -- 10. A PREFIX, AND THE WORDS NO STEM MATCHED (the check of the review's own prose, 2026-11-30) ------------------
+// Checks 1-3 and 8 count what the tree holds today; these lines are judged by the scan's own verdict, so dropping the
+// prefix group or any one of its nine prefixes, or one of the six stems added with this check, fails here whatever the
+// tree carries - and so does a rule widened past the names in code. (An older stem with a line here - `metre`,
+// `labelled`, `fuelled` or `initialis` - fails here too. Any other older stem passes this check when dropped, and
+// checks 1-3 and 8 cannot see the drop: they count only the stems still on the list. Such a drop fails only a check
+// that needs the stem - dropping `grey` fails 4 (the quotation), `draught` 4b (the AIS field), `colour` 5 (the S-57
+// lines), `harbour` 6 and 6b (NOAA's name) and `centre` 9 (the slips); dropping any other, such as `behaviour`,
+// `neighbour` or `whilst`, leaves the whole suite green.)
+{
+  const P = (ln) => { const j = judge(ln); return !j ? "clean" : (j.why || "HIT"); };
+  const probe = [
+    ["The rows are relabelled and gated", "HIT"], ["// UNLABELLED: these routes", "HIT"],
+    ["(refuelled, a nearer home)", "HIT"], ["tens of millimetres out", "HIT"], ["about 4 nanometres of easting", "HIT"],
+    ["a mislabelled row", "HIT"], ["within a few micrometres", "HIT"], ["the prelabelled marks", "HIT"],
+    ["a noninitialised field", "HIT"],
+    ["am I manoeuvring near a line end", "HIT"], ["memoised on the model's identity", "HIT"],
+    ["THE ENC CLIP IS MEMOISED", "HIT"], ["one of them learnt something", "HIT"],
+    ["what makes it recognisable on the chart", "HIT"], ["desynchronise the extractor", "HIT"],
+    ["a synchronisation step", "HIT"],
+    ["The rows are relabeled and gated", "clean"], ["// UNLABELED: these routes", "clean"],
+    ["(refueled, a nearer home)", "clean"], ["tens of millimeters out", "clean"], ["about 4 nanometers of easting", "clean"],
+    ["a mislabeled row", "clean"], ["within a few micrometers", "clean"], ["the prelabeled marks", "clean"],
+    ["a noninitialized field", "clean"],
+    ["am I maneuvering near a line end", "clean"], ["memoized on the model's identity", "clean"],
+    ["one of them learned something", "clean"], ["what makes it recognizable on the chart", "clean"],
+    ["desynchronize the extractor", "clean"], ["a synchronization step", "clean"], ["no synchronism between them", "clean"],
+    ["const c = roseCentre(at);", "clean"], ["return skinOverHarbour(feats, b, enc);", "clean"],
+    ["a programmer, and a non-programmer", "clean"]
+  ];
+  const wrong = probe.filter(([ln, want]) => P(ln) !== want);
+  check("10. a stem after each of the nine prefixes is caught (relabelled, unlabelled, millimetres, mislabelled, "
+        + "micrometres, noninitialised ...), and so are manoeuvring, "
+        + "memoised, learnt, recognisable and desynchronise; each American form is clean, and a name in code still passes",
+        () => wrong.length === 0,
+        () => wrong.length ? wrong.map(([ln, w]) => JSON.stringify(ln) + " -> " + P(ln) + ", want " + w).join(" | ")
+                           : probe.length + " lines judged as intended");
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed (" + ran + ")");

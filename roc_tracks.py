@@ -112,6 +112,7 @@ Design: this module owns ALL ROC state and imports NOTHING from the console
 takes get_fix/get_depth). stdlib-only. Nothing starts on import.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -158,7 +159,7 @@ SHIP_HEADING_DEFAULT = 0.0   # deg true
 # configure_vessel() at all, and then these values are what it runs on for ever -- so
 # they are exactly the constants such a console would otherwise hardcode: 50 m astern,
 # 6 kn. tests/roc_tracks.py in the core asserts that, because it is the whole reason an
-# unconfigured consumer can adopt this file without changing behaviour. Do not "tidy"
+# unconfigured consumer can adopt this file without changing behavior. Do not "tidy"
 # them toward some other default, and do not assume every consumer configures.
 SHIP_RECOVERY_M = 50.0        # placeholder; overwritten at import once a vessel loads
 ASV_MAX_SPEED_KN = 6.0        # placeholder; overwritten likewise
@@ -297,7 +298,7 @@ class GpsFeed(threading.Thread):
 
     def _emit(self, line):
         # NOT a second copy of the parser's guard - a BLAST-RADIUS LIMIT at the thread
-        # boundary. parse_nmea's contract is "-> dict or None" and it now honours it, but if
+        # boundary. parse_nmea's contract is "-> dict or None" and it now honors it, but if
         # anything in here ever raises, the exception unwinds the read loop, closes the
         # socket and is swallowed by run()'s catch-all: the LINK DROPS and reconnects three
         # seconds later. Measured with a checksum-valid sentence carrying a garbage speed -
@@ -600,28 +601,84 @@ class RocTracker:
         self._load()
 
     def _load(self):
+        # ⚠ A FILE THAT IS THERE BUT IS NOT ONE IS COPIED ASIDE AND SAID (the review of 2026-11-29). It was read as
+        # an empty registry without a word, and the next ROC placed wrote a fresh file over it - the operator's
+        # cards survived in no file. And one in the wrong SHAPE - a list, `rocs: null`, an id that was a number -
+        # raised out of here at import, and the console did not start. Now: `<file>.corrupt-<hash>`, a line on
+        # stderr, and an empty registry; a row that is not a ROC is skipped, in words. An EMPTY file holds nothing to
+        # keep: said, never copied - a copy of nothing kept nothing, and tests/roc_tracks.py's os.devnull ("nul") left
+        # nul.corrupt-da39a3ee5e in the folder the suite ran from (roc_persist 15c).
+        name = os.path.basename(self._config_path)
         try:
-            with open(self._config_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
+            with open(self._config_path, "rb") as f:
+                raw_b = f.read()
+        except FileNotFoundError:
             return
+        except OSError as e:
+            print("[roc] %s could not be read (%s) - no ROC is restored" % (name, e), file=sys.stderr)
+            return
+        if not raw_b.strip():
+            print("[roc] %s is empty - no ROC is restored" % name, file=sys.stderr)
+            return
+        try:
+            data = json.loads(raw_b.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("its top level is %s, not an object" % type(data).__name__)
+        except ValueError as e:
+            print("[roc] %s is not readable (%s)%s; no ROC is restored" % (name, e, self._keep_aside(raw_b)),
+                  file=sys.stderr)
+            return
+        rows = data.get("rocs")
+        no_list = "rocs" in data and not isinstance(rows, list)     # rocs null too: no file this console writes says it
+        skipped = no_list
+        if no_list:
+            print("[roc] %s: its rocs are not a list - none is read" % name, file=sys.stderr)
+        rows = rows if isinstance(rows, list) else []
+        good = [c for c in rows if isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("id")]
+        skipped = skipped or len(good) < len(rows)
         # Cap on the way IN as well as out: a file written by an older build (or by hand)
         # can be any size, and the operator should not have to delete it to get a usable
         # card. Whatever is dropped here is gone at the next save, which is the point.
-        raw = self._persist_keep([c for c in data.get("rocs", []) if isinstance(c, dict)],
-                                 data.get("home_id"), key=lambda c: c.get("id"))
+        raw = self._persist_keep(good, data.get("home_id"), key=lambda c: c.get("id"))
+
+        def num(v):                         # a number the arithmetic can take, or None (the default)
+            return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+        # ⚠ A VALUE OF THE WRONG TYPE IS ITS DEFAULT - SAID, AND THE FILE KEPT AS IT WAS (the review of 2026-11-29). It was
+        # the default without a word, and the next save wrote the default over it: a card's position, gone.
+        reset = []
         for c in raw:
             try:
-                r = Roc(c["id"], c.get("name"), c.get("kind", "shore"),
-                        lat=c.get("lat"), lon=c.get("lon"), status=c.get("status", "staged"),
-                        heading=c.get("heading"), speed_kn=c.get("speed_kn"),
-                        offset={"range_m": c.get("range_m"), "bearing_deg": c.get("bearing_deg"),
+                bad = [k for k in ("heading", "speed_kn", "range_m", "bearing_deg")
+                       if c.get(k) is not None and num(c.get(k)) is None]
+                if c.get("name") is not None and not isinstance(c.get("name"), str):
+                    bad.insert(0, "name")
+                lat, lon = num(c.get("lat")), num(c.get("lon"))
+                if lat is None or lon is None or not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+                    if c.get("lat") is not None or c.get("lon") is not None:
+                        bad.insert(0, "position")
+                    lat = lon = None
+                r = Roc(c["id"], c.get("name") if isinstance(c.get("name"), str) else None, c.get("kind", "shore"),
+                        lat=lat, lon=lon, status=c.get("status", "staged"),
+                        heading=num(c.get("heading")), speed_kn=num(c.get("speed_kn")),
+                        offset={"range_m": num(c.get("range_m")), "bearing_deg": num(c.get("bearing_deg")),
                                 "ref": c.get("ref")})
                 if r.lat is not None and r.source == "none":
                     r.source = "manual"     # a persisted placement reads as manual/ok
                 self._rocs[r.id] = r
-            except (KeyError, TypeError, ValueError):
+                if bad:
+                    reset.append("%s's %s" % (r.id, ", ".join(bad)))
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                print("[roc] %s: skipping a ROC record that is not one (%s: %s)" % (name, type(e).__name__, e),
+                      file=sys.stderr)
+                skipped = True
                 continue
+        if reset:
+            print("[roc] %s: %s not what it claims - read as the default" % (name, "; ".join(reset)), file=sys.stderr)
+        if skipped or reset:                # the next save writes over what was not read: keep the file as it was
+            what = ("no list of ROCs" if no_list else "records that are not ROCs" if skipped
+                    else "values of the wrong type")
+            print("[roc] %s had %s%s; the next save writes over them" % (name, what, self._keep_aside(raw_b)),
+                  file=sys.stderr)
         for rid in self._rocs:              # keep _seq ahead of any restored suffix
             try:
                 self._seq = max(self._seq, int(rid.rsplit("-", 1)[1]))
@@ -636,6 +693,17 @@ class RocTracker:
         # where the boat actually is. Old files still carry the key; it is read above only to
         # keep the ROC it names through the cap, never to select it.
         self._home_id = None
+
+    def _keep_aside(self, raw_b):
+        """Copy the config file's bytes aside - once per distinct content - as `<file>.corrupt-<hash>`, and say where."""
+        out = "%s.corrupt-%s" % (self._config_path, hashlib.sha1(raw_b).hexdigest()[:10])
+        try:
+            if not os.path.exists(out):
+                with open(out, "wb") as f:
+                    f.write(raw_b)
+            return " - kept as %s" % os.path.basename(out)
+        except OSError as e:
+            return " - and it could not be copied aside (%s)" % e
 
     def _save_locked(self):
         # ONLY the most recent ROC_PERSIST_MAX reach the file. The live registry is left

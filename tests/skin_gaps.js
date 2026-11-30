@@ -98,7 +98,7 @@ console.log("The seabed's own gaps - the objects the ENC charts and the vector s
         + "and the two notches close round it (the Z float)",
         r.gaps.length === 1 && near(r.gaps[0].areaM2, 400, 2) && west.geometry.coordinates.length === 1
         && east.geometry.coordinates.length === 1,
-        () => r.gaps.length + " gap(s): " + areas(r) + " m2; " + r.edges + " edges, " + r.cancelled + " cancelled");
+        () => r.gaps.length + " gap(s): " + areas(r) + " m2; " + r.edges + " edges, " + r.canceled + " canceled");
 }
 
 // 3-3d. A HOLE ANY GROUP 1 POLYGON FILLS IS NOT A GAP.

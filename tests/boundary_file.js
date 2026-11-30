@@ -259,7 +259,7 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
   const F = (props, geometry, extra) => Object.assign({ type: "Feature", properties: props, geometry }, extra || {});
   const fc7 = { type: "FeatureCollection", features: [
     F({ name: "Alpha" }, { type: "Polygon", coordinates: [sq(0, 0)] }),
-    F({ area_id: "GOM-US-002", jurisdiction: "US" }, { type: "Polygon", coordinates: [sq(0.02, 0)] }),
+    F({ area_id: "AREA-US-002", jurisdiction: "US" }, { type: "Polygon", coordinates: [sq(0.02, 0)] }),
     F({ depth_m: 40 }, { type: "Polygon", coordinates: [sq(0.04, 0)] }),
     F({}, { type: "MultiPolygon", coordinates: [[sq(0, 0.02)], [sq(0.02, 0.02)]] }),
     F({ name: "Projected" }, { type: "Polygon", coordinates: [[[350000, 4770000], [351000, 4770000], [351000, 4771000], [350000, 4770000]]] }),
@@ -267,17 +267,17 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
     F({ name: "x".repeat(300) }, { type: "Polygon", coordinates: [sq(0.06, 0)] }),
     // an id AND a name (his target file: `target_id` on every area, a name on one); an id with an empty name; a name
     // that holds its id already
-    F({ target_id: "T01", name: "North Ledge", area_km2: 12.5 }, { type: "Polygon", coordinates: [sq(0.08, 0)] }),
-    F({ target_id: "T02", name: "" }, { type: "Polygon", coordinates: [sq(0.10, 0)] }),
+    F({ target_id: "P01", name: "North Ledge", area_km2: 12.5 }, { type: "Polygon", coordinates: [sq(0.08, 0)] }),
+    F({ target_id: "P02", name: "" }, { type: "Polygon", coordinates: [sq(0.10, 0)] }),
     F({ area_id: "B7", name: "B7 north" }, { type: "Polygon", coordinates: [sq(0.12, 0)] }),
   ] };
   const r7 = B.parseBoundaryFile("areas.geojson", JSON.stringify(fc7));
   check("7. A FILE OF MANY AREAS: every area listed in the file's order, each named by its feature - a name, an area_id, "
-        + "the feature's own id; an id AND a name 'T01 North Ledge', never the id twice - else 'Area <n>' by its place in the file, a MultiPolygon's polygons each an area of their "
+        + "the feature's own id; an id AND a name 'P01 North Ledge', never the id twice - else 'Area <n>' by its place in the file, a MultiPolygon's polygons each an area of their "
         + "own ('part k of n'), a name cut to " + B.AREA_NAME_MAX + "; an area it cannot use is LEFT OUT and SAID, the rest "
         + "listed",
-        () => r7.areas && names(r7) === ["Alpha", "GOM-US-002", "Area 3", "Area 4 (part 1 of 2)", "Area 4 (part 2 of 2)", "blk-9", "x".repeat(B.AREA_NAME_MAX),
-                                            "T01 North Ledge", "T02", "B7 north"].join(" / ")
+        () => r7.areas && names(r7) === ["Alpha", "AREA-US-002", "Area 3", "Area 4 (part 1 of 2)", "Area 4 (part 2 of 2)", "blk-9", "x".repeat(B.AREA_NAME_MAX),
+                                            "P01 North Ledge", "P02", "B7 north"].join(" / ")
               && r7.areas.every((a) => a.pts.length === 4) && r7.name === "Alpha"
               && r7.notes.some((n) => /^1 area\(s\) in the file could not be used and are not listed: "Projected" \(a corner .* is not in degrees/.test(n)),
         () => names(r7).slice(0, 200) + " | notes " + JSON.stringify(r7.notes));
@@ -374,6 +374,92 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
               && /^30 files: survey_area_boundary_file_number_01\.geojson, survey_area_boundary_file_number_02\.geojson and 28 more$/.test(ml.label),
         () => (ma.areas ? ma.areas.length : ma.error) + " | " + JSON.stringify(ma.notes) + " | "
               + (mc.areas ? mc.areas.map((a) => a.name + ":" + a.pts.length).join(" ") : mc.error) + " | " + JSON.stringify(mc.notes) + " | " + ml.label);
+}
+
+// ── 9. THE REVIEW OF 2026-11-29: a CSV of several areas, a trailing separator, an outline that crosses itself, the 180th
+// meridian, a named coordinate system, names left alike ─────────────────────────────────────────────────────────────
+{
+  const sq = (de, dn) => [[SW[0] + de, SW[1] + dn], [SE[0] + de, SE[1] + dn], [NE[0] + de, NE[1] + dn], [NW[0] + de, NW[1] + dn]];
+  const F = (props, coords) => ({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [coords.concat([coords[0]])] } });
+  const FC = (...f) => JSON.stringify({ type: "FeatureCollection", features: f });
+  const at = (de, dn) => [SW[0] + de, SW[1] + dn];
+  const csvOf = (head, groups) => head + "\n" + groups.map(([lead, cs]) => cs.map((c) => (lead ? lead + "," : "") + c[1] + "," + c[0]).join("\n")).join("\n");
+  // two boxes 0.11 degrees apart, an area column (was: ONE 8-corner ring between them, no note)
+  const two = B.parseBoundaryFile("two.csv", csvOf("area_id,lat,lon", [["A", sq(0, 0)], ["B", sq(0.11, 0)]]));
+  const named = B.parseBoundaryFile("named.csv", csvOf("block,name,lat,lon", [["B1,North", sq(0, 0)], ["B2,South", sq(0, -0.02)]]));
+  // a column of corner numbers, and one that closes on its first corner's number: one area, as before
+  const num = B.parseBoundaryFile("n.csv", "id,lat,lon\n" + sq(0, 0).map((c, i) => (i + 1) + "," + c[1] + "," + c[0]).join("\n"));
+  const shut = B.parseBoundaryFile("s.csv", "id,lat,lon\n" + sq(0, 0).concat([sq(0, 0)[0]]).map((c, i) => ((i % 4) + 1) + "," + c[1] + "," + c[0]).join("\n"));
+  check("9. A CSV OF SEVERAL AREAS: a header column naming the area (an id, a block - with a name column, \"<id> <name>\") "
+        + "makes each of its values an area, said; a column of corner numbers, or one closing on its first corner's number, "
+        + "is one area as before",
+        () => two.areas && two.areas.length === 2 && two.areas[0].name === "A" && two.areas[1].name === "B"
+              && two.areas.every((a) => a.pts.length === 4) && near(two.areas[1].pts[0], at(0.11, 0))
+              && two.notes.includes("read as 2 areas, one for each value of its \"area_id\" column")
+              && named.areas && named.areas.map((a) => a.name).join("/") === "B1 North/B2 South"
+              && num.areas && num.areas.length === 1 && corners(num) && num.notes.length === 0
+              && shut.areas && shut.areas.length === 1 && corners(shut),
+        () => [two, named, num, shut].map((r) => r.error || r.areas.map((a) => a.name + ":" + a.pts.length).join(" ") + " " + JSON.stringify(r.notes)).join(" | "));
+  // a column of corner numbers BESIDE the name column that splits the file (the review of 2026-11-29, its second round:
+  // was "1 North", "1 South" - each area named after its first corner's number)
+  const cn = B.parseBoundaryFile("cn.csv", "id,name,lat,lon\n" + [["North", sq(0, 0)], ["South", sq(0, -0.02)]]
+    .map(([n, cs]) => cs.map((c, i) => (i + 1) + "," + n + "," + c[1] + "," + c[0]).join("\n")).join("\n"));
+  check("9f. an id column of corner numbers beside a name column names nothing: the areas are \"North\" and \"South\"",
+        () => cn.areas && cn.areas.map((a) => a.name).join("/") === "North/South",
+        () => cn.error || cn.areas.map((a) => a.name + ":" + a.pts.length).join(" ") + " " + JSON.stringify(cn.notes));
+  // a headerless file whose lines end in their separator (was: its first line taken for a header naming no columns)
+  const trail = B.parseBoundaryFile("t.csv", sq(0, 0).map((c) => c[1] + "," + c[0] + ",").join("\n"));
+  check("9b. a CSV with no header whose lines end in a comma is read, latitude first - an empty field is not a header's word",
+        () => corners(trail) && trail.notes.length === 0, () => say(trail));
+  // a bow-tie of equal lobes (its signed area nothing: was "its corners lie on one line") and of unequal ones (was
+  // taken, with the DIFFERENCE of its lobes for its area); an L, concave, taken; corners on one line still said so
+  const bowEq = B.parseBoundaryFile("bt.geojson", FC(F({}, [at(0, 0), at(0.01, 0.01), at(0.01, 0), at(0, 0.01)])));
+  const bowUn = B.parseBoundaryFile("bu.geojson", FC(F({}, [at(0, 0), at(0.02, 0.02), at(0.02, 0), at(0, 0.005)])));
+  const ell = B.parseBoundaryFile("l.geojson", FC(F({}, [at(0, 0), at(0.02, 0), at(0.02, 0.01), at(0.01, 0.01), at(0.01, 0.02), at(0, 0.02)])));
+  const line = B.parseBoundaryFile("ln.geojson", FC(F({}, [at(0, 0), at(0.01, 0), at(0.02, 0)])));
+  const xAt = typeof B.ringCrossing === "function" ? B.ringCrossing([at(0, 0), at(0.01, 0.01), at(0.01, 0), at(0, 0.01)].map(LL)) : null;
+  // a 19 000-corner star that does not cross itself, read in time (the crossing test is binned, not every pair)
+  const star = Array.from({ length: 19000 }, (_, i) => { const a = 2 * Math.PI * i / 19000, r = i % 2 ? 0.9 : 1;
+    return [-70.7 + 0.0123 * r * Math.sin(a), 43.1 + 0.009 * r * Math.cos(a)]; });
+  const t0 = Date.now(), big = B.parseBoundaryFile("star.geojson", FC(F({}, star))), ms = Date.now() - t0;
+  const cross = /^its outline crosses itself \(near 43\.06\d+, -70\.69\d+\) - an area's edges must not cross: redraw it, or make it two areas that do not$/;
+  check("9c. AN OUTLINE THAT CROSSES ITSELF is refused in those words, where it crosses - lobes equal or not; a concave "
+        + "outline is taken, corners on one line said so, and a 19 000-corner outline read in under 3 s",
+        () => cross.test(bowEq.error || "") && cross.test(bowUn.error || "")
+              && xAt && Math.abs(xAt.lat - (SW[1] + 0.005)) < 1e-7 && Math.abs(xAt.lon - (SW[0] + 0.005)) < 1e-7
+              && ell.pts && ell.pts.length === 6 && /its corners lie on one line/.test(line.error || "")
+              && big.pts && big.pts.length === 19000 && ms < 3000,
+        () => bowEq.error + " | " + bowUn.error + " | " + JSON.stringify(xAt) + " | " + say(ell) + " | " + line.error + " | "
+              + (big.error || big.pts.length) + " in " + ms + " ms");
+  // over the 180th meridian (was: a 1.6 km² area read as 28 000 km², its middle at longitude 0); beside it, taken
+  const anti = B.parseBoundaryFile("am.geojson", FC(F({}, [[179.995, 52], [-179.995, 52], [-179.995, 52.01], [179.995, 52.01]])));
+  const beside = B.parseBoundaryFile("bs.geojson", FC(F({}, [[179.98, 52], [179.995, 52], [179.995, 52.01], [179.98, 52.01]])));
+  // a named coordinate system: a projected one refused by its name (was: read as degrees); the degree ones taken
+  const crsOf = (name) => B.parseBoundaryFile("c.geojson", JSON.stringify({ type: "FeatureCollection", crs: { type: "name", properties: { name } },
+    features: [F({}, name.includes("32619") ? [[0.35, 4.77], [0.36, 4.77], [0.36, 4.78], [0.35, 4.78]] : sq(0, 0))] }));
+  const utm = crsOf("urn:ogc:def:crs:EPSG::32619");
+  const okCrs = ["urn:ogc:def:crs:OGC:1.3:CRS84", "urn:ogc:def:crs:EPSG::4326", "EPSG:4326", "urn:ogc:def:crs:EPSG:6.6:4269"].map(crsOf);
+  check("9d. AN AREA OVER THE 180TH MERIDIAN is refused, saying split it there (one beside it taken); a GeoJSON naming a "
+        + "projected coordinate system is refused by that name, one naming longitude-latitude degrees taken",
+        () => /^its area spans 360 degrees of longitude - it crosses the 180th meridian, which an area here cannot: split it at 180 degrees$/.test(anti.error || "")
+              && beside.pts && beside.pts.length === 4
+              && /^its GeoJSON could not be read: it names its coordinate system as "urn:ogc:def:crs:EPSG::32619" - an area must be in degrees of longitude and latitude: export it in WGS 84 \(EPSG:4326\)$/.test(utm.error || "")
+              && okCrs.every((r) => corners(r)),
+        () => anti.error + " | " + say(beside) + " | " + utm.error + " | " + okCrs.map(say).join(" ; "));
+  // names left alike: numbered in the list's order, never onto a name the list holds; two files of one stem (x.geojson,
+  // x.kml) whose lone areas are named after it
+  const tw = B.parseBoundaryFile("tw.geojson", FC(F({ name: "North" }, sq(0, 0)), F({ name: "North (2)" }, sq(0.02, 0)),
+                                                  F({ name: "North" }, sq(0.04, 0)), F({ name: "North" }, sq(0.06, 0)), F({ name: "South" }, sq(0.08, 0))));
+  const kml = '<?xml version="1.0"?><kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>'
+    + sq(0, -0.02).concat([sq(0, -0.02)[0]]).map((c) => c[0] + "," + c[1]).join(" ") + "</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>";
+  const xx = B.mergeBoundaryFiles([{ name: "x.geojson", text: FC(F({}, sq(0, 0))) }, { name: "x.kml", text: kml }]);
+  const long = B.parseBoundaryFile("lg.geojson", FC(F({ name: "y".repeat(200) }, sq(0, 0)), F({ name: "y".repeat(200) }, sq(0.02, 0))));
+  check("9e. NAMES LEFT ALIKE ARE NUMBERED - \"North\", \"North (2)\" ... in the list's order, never onto a name already "
+        + "there, within the name's length; two files of one stem make \"x\" and \"x (2)\"",
+        () => tw.areas.map((a) => a.name).join("/") === "North/North (2)/North (3)/North (4)/South"
+              && xx.areas && xx.areas.map((a) => a.name).join("/") === "x/x (2)"
+              && long.areas[1].name.length === B.AREA_NAME_MAX && long.areas[1].name.endsWith(" (2)") && long.areas[0].name !== long.areas[1].name,
+        () => tw.areas.map((a) => a.name).join("/") + " | " + (xx.error || xx.areas.map((a) => a.name).join("/")) + " | " + long.areas[1].name.slice(-8));
 }
 
 // ── 5. THE PAGE: the area read onto the card, and the controls window's way to it ──────────────────────────────────────

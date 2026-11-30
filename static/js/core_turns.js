@@ -85,7 +85,7 @@
  * this console's line shortening has always used the module-level FLAT
  * distTo, in the same flat plane the line is drawn in. A core that read
  * frame.distTo would move every survey line end by up to 1.113 m -- measured
- * -- and put the drawn length 0.131 per cent from the trimmed one.
+ * -- and put the drawn length 0.131 percent from the trimmed one.
  *
  * ONE ANSWER CHANGED ON PURPOSE, AND IT IS A DEFECT THE MERGE FOUND.
  * teardropTurn's reversal-pair guard was a bare 60 m here -- a hull-scale
@@ -213,7 +213,7 @@ export const SPIRAL_MIN_LS_M = 0.5;
  * The minimum turn radius the vessel can actually HOLD at a given speed.
  *
  * A turn tighter than this cannot be tracked: the vessel overshoots OUTBOARD — into
- * whatever the arc was hugging — even though the idealised arc validates clear. This is
+ * whatever the arc was hugging — even though the idealized arc validates clear. This is
  * the FLOOR every generated turn is built at; it is never the reason a turn is skipped
  * (see `teardropTurn`).
  *
@@ -502,7 +502,7 @@ export function racetrackTurn(E, F, hE, hF, frame, opts = {}) {
  * so the seed comes out at twice the right radius, both still converge to the same answer
  * in three steps: the seed is a convenience that saves iterations, and only the
  * FEASIBILITY test genuinely depends on the closed form. So do not "simplify" by trusting
- * the seed - at a long spiral it is tens of millimetres out, and nothing downstream would
+ * the seed - at a long spiral it is tens of millimeters out, and nothing downstream would
  * say so.
  *
  * The discriminant is that feasibility test: no radius spans a crossing narrower than

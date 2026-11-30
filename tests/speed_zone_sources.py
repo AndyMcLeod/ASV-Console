@@ -15,6 +15,8 @@ day: New Hampshire, Maine and Massachusetts publish no speed-zone layer (their r
           while, and its last good answer served, said stale; the chart served whatever happens
     3d-3f THE READ WAITS ONLY SO LONG (2026-10-16): the fetches together, to a deadline, stragglers into the cache behind
           the answer; two reads of one cold tile share the fetch; a tile cut short at the cap served, said, not kept
+    3g    A TILE'S COPY IN THE WRONG SHAPE (`[]`) is no copy: fetched again (the review of 2026-11-29). TEETH: on
+          1f63658 an AttributeError failed the source's whole answer
     4     THE WIRING: /api/enc merges them (asv_console.py _serve_enc)
     5-5f  WHOSE WATER, for New Hampshire's, Maine's and Massachusetts' rules (2026-10-16), against a stub boundary
           service: the clip to the chart's box; each state's water as a feature, clipped; cached a month, the last copy
@@ -262,6 +264,27 @@ try:
           "cut and is not kept - no cache file, so it is read again next time (it was cached as complete for a week)",
           lambda: len(cut) == 4 and not rep_cut[0]["ok"] and "cut short" in (rep_cut[0]["error"] or "") and kept == [],
           "zones %d; report %s; cached files %s" % (len(cut), json.dumps(rep_cut), kept))
+    # a tile's cache that is JSON in the wrong shape (the review of 2026-11-29)
+    SRC3 = dict(SRC, id="stub3")
+    CACHE3d = os.path.join(CACHE, "shape")
+    os.makedirs(CACHE3d)
+    shape_path = SZ._cache_path(CACHE3d, "stub3", SZ._tiles(one_tile)[0])
+    with open(shape_path, "w") as f:
+        f.write("[]")
+    try:
+        (shaped, rep_shaped), shape_err = SZ.zones_for_bbox(one_tile, CACHE3d, None, [SRC3], now=1000.0, deadline_s=5.0), None
+    except Exception as e:
+        shaped, rep_shaped, shape_err = [], [{}], "%s: %s" % (type(e).__name__, e)
+    try:
+        with open(shape_path, encoding="utf-8") as f:
+            shape_now = json.load(f)
+    except (OSError, ValueError):
+        shape_now = None
+    check("3g. A TILE'S CACHE THAT IS JSON IN THE WRONG SHAPE (`[]`) IS NO COPY: the service is asked, its six zones served "
+          "and the copy replaced (was: AttributeError out of the read - this source's whole answer failed on every read)",
+          lambda: shape_err is None and len(shaped) == 6 and rep_shaped[0].get("ok") and isinstance(shape_now, dict),
+          "%s; zones %d; report %s; copy now %s" % (shape_err or "answered", len(shaped), json.dumps(rep_shaped),
+                                                    type(shape_now).__name__))
 
     def boom(*a, **k):
         raise RuntimeError("the zone reader fell over")

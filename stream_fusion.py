@@ -306,8 +306,9 @@ class StationPredictions:
             if now - st.st_mtime < META_MAX_AGE_S:
                 with open(path, encoding="utf-8") as f:
                     rows = json.load(f)
-                self._meta, self._meta_at = rows, st.st_mtime
-                return rows
+                if isinstance(rows, list):       # JSON in another shape is no list: asked for again (review 2026-11-29)
+                    self._meta, self._meta_at = rows, st.st_mtime
+                    return rows
         except (OSError, ValueError):
             pass
         payload = self._fetch(COOPS_STATIONS_URL)
@@ -321,7 +322,8 @@ class StationPredictions:
             # keep a stale file over nothing at all
             try:
                 with open(path, encoding="utf-8") as f:
-                    self._meta = json.load(f)
+                    got = json.load(f)
+                self._meta = got if isinstance(got, list) else []
             except (OSError, ValueError):
                 self._meta = []
         return self._meta
@@ -331,10 +333,13 @@ class StationPredictions:
         return os.path.join(self.cache_dir, "pred2_%s_b%s.json" % (m["id"], m.get("bin")))
 
     def _load_table(self, m):
+        # A COPY THAT IS JSON IN THE WRONG SHAPE IS NO COPY, and is fetched again (the review of 2026-11-29): `null` or a
+        # list raised TypeError out of from_json - past this catch - so every later ensure() failed on that one station
+        # and none of the tables after it was read.
         try:
             with open(self._table_path(m), encoding="utf-8") as f:
                 return StationTable.from_json(json.load(f))
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
 
     def fetch_table(self, m):
@@ -433,6 +438,11 @@ ERDDAP_MODELS = [
 ]
 
 
+def _erddap_model(key):
+    """The ERDDAP model a window was read from, by its key - or None."""
+    return next((m for m in ERDDAP_MODELS if m["key"] == key), None)
+
+
 def erddap_model_for(lat, lon):
     for m in ERDDAP_MODELS:
         if m["lat"][0] <= lat <= m["lat"][1] and m["lon"][0] <= lon <= m["lon"][1]:
@@ -442,7 +452,7 @@ def erddap_model_for(lat, lon):
 
 class GridPatch:
     """A small gridded window of a model: ascending lats/lons/times (epoch), u/v [t][y][x] in m/s with None for land.
-    `at` is bilinear in space over the WATER nodes only (land dropped, weights renormalised - a query in a one-cell
+    `at` is bilinear in space over the WATER nodes only (land dropped, weights renormalized - a query in a one-cell
     channel leans on the water rather than averaging in a zero from the bank) and linear in time; None outside the
     window or with no water in reach - never a zero."""
 
@@ -458,6 +468,26 @@ class GridPatch:
         dx = (self.lons[-1] - self.lons[0]) / (len(self.lons) - 1)
         inside = (self.lats[0] + margin_cells * dy <= lat <= self.lats[-1] - margin_cells * dy
                   and self.lons[0] + margin_cells * dx <= lon <= self.lons[-1] - margin_cells * dx)
+        if t is None:
+            return inside
+        return inside and self.times[0] - 1e-6 <= t <= self.times[-1] + 1e-6
+
+    def holds(self, lat, lon, model, t=None, margin_cells=2):
+        """covers() with `margin_cells` of margin - but on a side the window shares with its MODEL's own edge, none: the
+        model's edge is the bound there. There is no water past it to fetch, so a window clipped to it can never have
+        the margin, and a boat within two cells of a PacIOOS model's edge had her window fetched again on every pass of
+        the sources thread, the thread woken by every telemetry frame (the review of 2026-11-29). `model` None: covers()."""
+        if model is None:
+            return self.covers(lat, lon, t, margin_cells)
+        if len(self.lats) < 2 or len(self.lons) < 2:
+            return False
+        dy = (self.lats[-1] - self.lats[0]) / (len(self.lats) - 1)
+        dx = (self.lons[-1] - self.lons[0]) / (len(self.lons) - 1)
+        s = model["lat"][0] if self.lats[0] - model["lat"][0] < dy else self.lats[0] + margin_cells * dy
+        n = model["lat"][1] if model["lat"][1] - self.lats[-1] < dy else self.lats[-1] - margin_cells * dy
+        w = model["lon"][0] if self.lons[0] - model["lon"][0] < dx else self.lons[0] + margin_cells * dx
+        e = model["lon"][1] if model["lon"][1] - self.lons[-1] < dx else self.lons[-1] - margin_cells * dx
+        inside = s <= lat <= n and w <= lon <= e
         if t is None:
             return inside
         return inside and self.times[0] - 1e-6 <= t <= self.times[-1] + 1e-6
@@ -758,7 +788,7 @@ class StreamSources:
         old, self._pos = self._pos, (lat, lon)
         p = self._patch
         moved = old is None or self._looked_at is None or             dist_m(self._looked_at[0], self._looked_at[1], lat, lon) > self.REFETCH_KM * 1000.0
-        left_window = p is not None and not p.covers(lat, lon, margin_cells=2)
+        left_window = p is not None and not p.holds(lat, lon, _erddap_model(p.key), margin_cells=2)
         entered_model = p is None and erddap_model_for(lat, lon) is not None and self._patch_note is None
         if moved or left_window or entered_model:
             self._force.set()
@@ -784,7 +814,7 @@ class StreamSources:
             self._patch, self._patch_note = None, None
             return
         p = self._patch
-        if (p is not None and p.key == model["key"] and p.covers(lat, lon, now, margin_cells=2)
+        if (p is not None and p.key == model["key"] and p.holds(lat, lon, model, now, margin_cells=2)
                 and now - (p.fetched or 0) < self.PATCH_MAX_AGE_S):
             return
         try:

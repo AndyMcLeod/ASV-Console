@@ -49,13 +49,13 @@ export function bboxContains(outer, inner){      // does the fetched coverage co
  * ⚠⚠ THE ACROSS-TRACK COMPONENT IS NOT THE DISTANCE, and the difference is the whole
  * reason this exists. Two survey lines one spacing apart are NEIGHBORS however far apart
  * their ends are along the line - and the chart clip leaves neighboring runs at different
- * extents routinely, so their ends can be a hundred metres apart while the lines are ten
- * metres apart. Asking the straight end-to-end distance answers a different question and
+ * extents routinely, so their ends can be a hundred meters apart while the lines are ten
+ * meters apart. Asking the straight end-to-end distance answers a different question and
  * reads as the first one.
  *
  * ⚠ THE AXIS IS THE WHOLE CONTENT OF THIS FUNCTION. Projecting onto the heading gives the
  * ALONG-track component; projecting onto its normal gives the ACROSS. Swapping them inverts
- * every judgement built on it, and reads almost identically - which is exactly what a
+ * every judgment built on it, and reads almost identically - which is exactly what a
  * mutation of this line did survive, back when it was inline trig nobody could drive.
  */
 export function acrossTrackM(from, to, headingDeg, ref) {
@@ -74,7 +74,7 @@ export function bboxAround(ll, radM){
 export function lerpLL(a,b,t){ return {lat:a.lat+(b.lat-a.lat)*t, lon:a.lon+(b.lon-a.lon)*t}; }
 
 // Distance from an ENU point to a SEGMENT (not the infinite line): t is clamped to [0,1],
-// which is what makes this usable for keep-out clearance rather than just bearing maths.
+// which is what makes this usable for keep-out clearance rather than just bearing math.
 
 // Parameter t along p1->p2 where it meets p3->p4, or null. Returns the PARAMETER, not the
 // point, because callers want "how far along my leg does it get blocked" more often than
@@ -94,7 +94,7 @@ export function segInt(p1,p2,p3,p4){
 // Each walker is a no-op on a geometry of the wrong type, so a caller can run all three
 // over a mixed feature list without testing `type` itself.
 
-// Is (lat,lon) inside a Polygon/MultiPolygon? Evaluated in an ENU frame CENTERD
+// Is (lat,lon) inside a Polygon/MultiPolygon? Evaluated in an ENU frame CENTERED
 // ON THE POINT ITSELF, so the point under test is the origin and each ring is
 // projected around it - which keeps the flat-earth error smallest exactly
 // where the answer is decided.

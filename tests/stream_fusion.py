@@ -23,6 +23,10 @@ What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp
     and the reading says why - while past the stations' reach it still fills in (GOMOFS at New Castle: about a tenth
     of the predicted strength at the 7 stations where it has water, no gain the calibration accepts, none accepted);
   * the station cache works OFFLINE once filled, and a failed refresh keeps what it has;
+  * (the review of 2026-11-29) a cached table or station list that is JSON in the wrong shape is no copy, and is
+    fetched again (22, 22b). TEETH: both fail on 1f63658 - a TypeError out of ensure(), and "no station within reach";
+  * (the same review) a model window clipped at its model's own edge holds her there: fetched once, no frame waking
+    the thread (12c). TEETH: on 1f63658, 5 fetches in 5 passes and 20 of 20 frames woke it;
   * the console's monitor: with no other layer its reading IS the OFS reading, unchanged; with stations it is the
     fusion; `field_at` varies with position and never raises; and the simulator is set by the stream at HER OWN
     position, every tick.
@@ -397,6 +401,51 @@ check("12b. a model both stations reject: the sources hold the two rejections be
       and len(srcs2.rejected()) == 2 and srcs2.status()["rejected"] == 2,
       lambda: "rejected %s; status %s" % (srcs2.rejected(), srcs2.status()))
 
+# 12c. A BOAT NEAR HER MODEL'S OWN EDGE (the review of 2026-11-29): the window is clipped to the model, so it can never
+# hold two cells of margin on that side - and it was fetched again on every pass, the thread woken by every frame.
+import urllib.parse                                   # noqa: E402
+STEP12 = 0.001
+OAHU = SF.ERDDAP_MODELS[0]
+grids12 = []
+
+
+def grid_fetch(url):
+    if "griddap" not in url:
+        return {"stations": []}                       # no CO-OPS station: the model window alone
+    grids12.append(url)
+    q = urllib.parse.unquote(url.split("?", 1)[1])
+    (t0s, _t1s), (la0, la1), (lo0, lo1) = re.findall(r"\[\(([^)]*)\):\(([^)]*)\)\]", q)[:3]
+    t0 = calendar.timegm(time.strptime(t0s, "%Y-%m-%dT%H:%M:%SZ"))
+    axis = lambda lo, hi, a, b: [lo + k * STEP12 for k in range(int((hi - lo) / STEP12) + 1)
+                                 if float(a) - 1e-9 <= lo + k * STEP12 <= float(b) + 1e-9]
+    lats, lons = axis(OAHU["lat"][0], OAHU["lat"][1], la0, la1), axis(OAHU["lon"][0], OAHU["lon"][1], lo0, lo1)
+    rows = [[time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0 + h * 3600)), 0.25, y, x, 0.3, 0.1]
+            for h in range(25) for y in lats for x in lons]
+    return {"table": {"columnNames": ["time", "depth", "latitude", "longitude", "u", "v"], "rows": rows}}
+
+
+edge12 = {}
+for label12, lat12 in (("mid", 21.28), ("edge", OAHU["lat"][1] - 0.0008)):     # 1 cell inside the north edge
+    del grids12[:]
+    s12 = SF.StreamSources(os.path.join(TMP, "edge12_" + label12), fetch=grid_fetch, start=False)
+    t12 = time.time()
+    for _ in range(5):                                # five passes of the sources thread, a minute apart
+        s12.run_once(lat12, -157.90, t12)
+        t12 += 60
+    s12.update_position(lat12, -157.90)              # her first frame wakes it, as any first frame does
+    s12._force.clear()
+    woke12 = 0
+    for _ in range(20):                               # twenty frames, she does not move
+        s12.update_position(lat12, -157.90)
+        woke12 += s12._force.is_set()
+        s12._force.clear()
+    edge12[label12] = (len(grids12), woke12, s12.patch() is not None)
+check("12c. A WINDOW CLIPPED AT ITS MODEL'S OWN EDGE HOLDS HER there: one cell inside the Oahu model's north edge, the "
+      "window is fetched once in five passes and no frame wakes the thread, as mid-model (was: fetched every pass, "
+      "woken by every frame - the margin asked for lies past the model)",
+      lambda: edge12["mid"] == (1, 0, True) and edge12["edge"] == (1, 0, True),
+      lambda: "(fetched in 5 passes, frames that woke it of 20, window held): %s" % edge12)
+
 # ── 13-15. THE CONSOLE: the monitor and the simulator ─────────────────────────────────────
 _spec = _ilu.spec_from_file_location("console_for_stream_fusion", os.path.join(APP, "asv_console.py"))
 C = _ilu.module_from_spec(_spec)
@@ -767,6 +816,54 @@ check("21. ONE TLS CONTEXT: every fetch passes the module's one context, made on
       and sh.check_hostname,
       lambda: "%d fetches, shared %s, verifies %s" % (len(fctx), [c is sh for c in fctx],
                                                        sh.verify_mode == _ssl.CERT_REQUIRED and sh.check_hostname))
+
+# ── 22. a cache file that is JSON in the WRONG SHAPE is no copy (the review of 2026-11-29) ───────────────────────────
+# One station's table written as `null` (another build, a hand edit) raised TypeError out of from_json, past
+# _load_table's catch: every later ensure() failed on it and that station was never fetched again. A station list that
+# is not a list was taken as one, and failed the same way.
+now22 = time.time()
+rows22 = [{"id": "PIR0001", "name": "Good", "lat": 43.07, "lng": -70.70, "currbin": 1, "depth": 3, "type": "H"},
+          {"id": "PIR0002", "name": "Bad", "lat": 43.08, "lng": -70.71, "currbin": 1, "depth": 3, "type": "H"}]
+asked22 = []
+
+
+def fetch22(url):
+    asked22.append(url)
+    if "mdapi" in url:
+        return {"stations": rows22}
+    cp = [{"Time": time.strftime("%Y-%m-%d %H:%M", time.gmtime(now22 - 86400 + k * 360)), "Velocity_Major": 1.0,
+           "meanFloodDir": 10, "meanEbbDir": 190} for k in range(8 * 240)]
+    return {"current_predictions": {"cp": cp}}
+
+
+cache22 = os.path.join(TMP, "shape22")
+sp22 = SF.StationPredictions(cache22, fetch=fetch22, now=lambda: now22)
+first22 = sp22.ensure(43.07, -70.70)
+
+
+def ensure22(what):
+    """A console started on the cache as it stands, with `what` written as `null` first: (its note or error, tables, asked)."""
+    with open(what, "w") as f:
+        f.write("null")
+    del asked22[:]
+    sp = SF.StationPredictions(cache22, fetch=fetch22, now=lambda: now22)
+    try:
+        note, err = sp.ensure(43.07, -70.70), None
+    except Exception as e:
+        note, err = None, "%s: %s" % (type(e).__name__, e)
+    return (err or note), len(sp.tables()), [("list" if "mdapi" in u else u.split("station=")[1][:7]) for u in asked22]
+
+
+got22 = ensure22(os.path.join(cache22, "pred2_PIR0002_b1.json"))
+got22b = ensure22(sp22._meta_path())
+check("22. A STATION'S TABLE THAT IS JSON IN THE WRONG SHAPE (`null`) IS NO COPY: that station is fetched again, the other "
+      "read from its copy, both tables held (was: TypeError out of ensure() on every read)",
+      lambda: first22 is None and got22 == (None, 2, ["PIR0002"]),
+      lambda: "control %r; then %r" % (first22, got22))
+check("22b. ... AND A STATION LIST THAT IS NOT A LIST (`null`) is asked for again (was: taken as the list - no station "
+      "within reach, read after read, until the file aged out)",
+      lambda: got22b == (None, 2, ["list"]),
+      lambda: "%r" % (got22b,))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))

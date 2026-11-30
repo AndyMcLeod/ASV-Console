@@ -22,7 +22,7 @@ completeness is there before anyone is standing on a pier waiting for it.
 ⚠ IT REPORTS PER ROLE, NOT JUST A TOTAL. A count of features is not evidence the extract
 is any good: NOAA's ENCDirect reports failure as a normal-looking EMPTY layer, so "0
 features" and "this area genuinely has none" are the same answer from the outside. The
-per-role table is what lets a human tell a quiet harbour from a dead fetch - a port with
+per-role table is what lets a human tell a quiet harbor from a dead fetch - a port with
 land and soundings but zero shoreline is a fetch that half-failed, not a lake.
 """
 
@@ -30,6 +30,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -85,7 +86,7 @@ def cached_files(enc_dir):
     prune announced 122 extracts and removed 124 files. The two extra were orphaned
     `.json.part` writes left by interrupted fetches at dead versions - dead weight, and
     removing them was right - but the number a human types DELETE against has to be the
-    number that goes, or the confirmation is theatre. The FIRST version of this tool got
+    number that goes, or the confirmation is theater. The FIRST version of this tool got
     the same class of thing wrong in the other direction (a bare tag compared against a
     whole prefix, which put the LIVE cache on the delete list), so this is twice now: a
     delete path is exactly where two ways of naming the same set stops being cosmetic.
@@ -93,10 +94,15 @@ def cached_files(enc_dir):
     for fn in os.listdir(enc_dir):
         if not fn.startswith("features_v"):
             continue
-        part = fn.endswith(".json.part")
+        # ... and the console's own temp names, <file>.<pid>.<thread>.part (_write_json_atomic, review #27): seen as
+        # neither here, a prune left every one of them behind (the review of 2026-11-29)
+        part = fn.endswith(".json.part") or bool(_WRITER_PART_RE.search(fn))
         if not (part or fn.endswith(".json")):
             continue
         yield fn.split("_")[1], fn, part
+
+
+_WRITER_PART_RE = re.compile(r"\.json\.\d+\.\d+\.part$")
 
 
 def prune_targets(enc_dir, dead):
@@ -107,7 +113,7 @@ def prune_targets(enc_dir, dead):
     extracts" then removed 124 FILES - the count required a `.json` suffix and the delete
     matched any `features_v*`, so two orphaned `.json.part` writes went with them. Nothing
     was lost that time; they were dead weight at dead versions. But a confirmation prompt
-    whose number is not the number that goes is theatre, and this was the SECOND predicate
+    whose number is not the number that goes is theater, and this was the SECOND predicate
     mismatch in this one tool (the first compared a bare tag against a whole prefix and
     put the LIVE cache on the delete list).
 
@@ -234,7 +240,7 @@ def main():
             worst = max(worst, 1)
             continue
         # ⚠ THE PER-ROLE LINE IS THE EVIDENCE. ENCDirect reports failure as an empty
-        # layer, so a bare total cannot tell a quiet harbour from a half-dead fetch.
+        # layer, so a bare total cannot tell a quiet harbor from a half-dead fetch.
         for r in sorted(roles, key=lambda k: -roles[k]):
             print("        %-14s %6d" % (r, roles[r]))
         for want in ("land", "shore_line", "depth_area"):

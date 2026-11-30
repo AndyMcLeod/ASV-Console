@@ -455,6 +455,44 @@ const world = (o) => {
               && /nogo\.unread, corridorRead\],\s*drawNogo/.test(H),
         "markup / onState / nogoDrawData");
 
+  // 1j (the review of 2026-11-29): A PAGE ON ITS WAY OUT IS NOT A CONSOLE THAT CANNOT BE REACHED. A reload kills the
+  // page's fetches with the TypeError a dead network gives - measured in the pane after beforeunload and before pagehide
+  // - and a reload during a chart read said and RECORDED "chart read given up: the console could not be reached" (seen
+  // in a lab's own log, then not after the repair). The page's corridorAsk and pageStays, with the clock and the timers
+  // in hand: a failure with the page staying is said at once; one caught just after beforeunload is held - nothing said
+  // - until PAGE_STAYS_MS from it is out, and then said (the page stayed: a cancelled navigation, a download).
+  {
+    const has = H.includes("function pageStays(");
+    const timers = [];
+    let now = 5e6;
+    const J = new Function("setTimeout", "clearTimeout", "Date",
+      /const CORRIDOR_ASK_MS = [^;]+;/.exec(H)[0] + "\n"
+      + (has ? "let pageLeaving = 0;\n" + /const PAGE_STAYS_MS = [^;]+;/.exec(H)[0] + "\n" + grab("pageStays") + "\n" : "")
+      + [grab("corridorFailure"), grab("corridorAsk")].join("\n")
+      + "\nreturn {corridorAsk, leave: (t) => { " + (has ? "pageLeaving = t;" : "") + " }, STAYS: " + (has ? "PAGE_STAYS_MS" : "0") + "};")(
+      (fn, ms) => { const t = { fn, ms, off: false }; timers.push(t); return t; }, (t) => { if (t) t.off = true; },
+      { now: () => now });
+    const dead = async () => { throw new TypeError("Failed to fetch"); };
+    const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+    const ask = (note) => { const o = { done: false }; J.corridorAsk(dead, note).then(() => { o.done = true; }); return o; };
+    const nA = {}, a = ask(nA); await settle();
+    J.leave(now - 200);                                       // beforeunload 0.2 s ago - the measured gap to the kill
+    const nB = {}, b = ask(nB); await settle();
+    const heldB = { done: b.done, why: nB.why };
+    const wait = timers.find((t) => !t.off && t.ms === J.STAYS - 200);
+    if (wait) wait.fn();
+    await settle();
+    const wired = /addEventListener\("beforeunload", \(\) => \{ pageLeaving = Date\.now\(\); \}\);/.test(H)
+                  && /addEventListener\("pageshow", \(\) => \{ pageLeaving = 0; \}\);/.test(H);
+    check("1j. a fetch killed as the page LEAVES is not said as a console that cannot be reached: with the page staying a "
+          + "failure is said at once; caught just after beforeunload it is held, nothing said, until PAGE_STAYS_MS from "
+          + "it is out - and said then if the page is still here; beforeunload marks the leaving, pageshow clears it",
+          () => a.done && nA.why === "the console could not be reached" && !heldB.done && heldB.why === undefined
+                && !!wait && b.done && nB.why === "the console could not be reached" && wired,
+          () => JSON.stringify({ staying: { done: a.done, why: nA.why }, leaving: heldB, held_ms: wait ? wait.ms : null,
+                                 after: { done: b.done, why: nB.why }, wired }));
+  }
+
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);
 })();

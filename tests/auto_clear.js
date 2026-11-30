@@ -194,7 +194,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   // stamps the outline's high (punchHighNow), times its route for a duration (deferPastDuration) and says it (deferSay).
   // tests/survey_select.js is its subject.
   "windowSelects", "punchHighNow", "punchDrawnM", "punchOwnM", "horizonHigh", "deferPastDuration", "deferSay",
-  "srcLineOf", "deferTimeKey", "deferredRecord",
+  "srcLineOf", "deferTimeKey", "deferredRecord", "deferredFit", "deferredCutSay",
   // ... and PLAN B's drawing (phase 3): none here, so every line of the drawing
   "patSourceAll", "patOnlyIdx", "patSourceIdx"];
 const PAGE_DECLS = [/^let areaList = null, [^;]*;/m, /^const NO_LEAD = [^;]*;/m, /^const LEAD_GIVE = [^;]*;/m, /^const MAX_SURVEY_LINES = [^;]*;/m,

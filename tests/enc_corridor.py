@@ -9,6 +9,8 @@ WHAT IS PINNED:
   1    the tiles a route reaches: along it, a row away only when the half-width reaches across, one point's tiles;
   2    the distance from a leg to a tile, against a brute-force sample (it decides which tiles are read);
   3    a request in words: no route, a point that is not one, off the earth, a width out of range, too many tiles;
+  3b   a leg across the 180th meridian refused saying so (the review of 2026-11-29). TEETH: on 1f63658 it was taken -
+       2880 tiles from an 11 km leg - and refused only as "read it in parts";
   4    the job, the tile read stubbed: every tile read once, counted as it lands, each tile filed under its finest
        scale, the unread squares near the route kept and those far from it left out, a tile that failed (coverage or
        a layer) listed with its reason; the same tiles asked again while running rejoin the job;
@@ -168,7 +170,7 @@ bad = {
     "width too wide": refused({"route": [{"lat": 43, "lon": -70}], "half_km": 99}),
 }
 try:
-    A.corridor_start({"route": [{"lat": 10, "lon": -170}, {"lat": 10, "lon": 170}], "half_km": 25})   # across the world
+    A.corridor_start({"route": [{"lat": 10, "lon": -170}, {"lat": 10, "lon": -10}], "half_km": 25})   # most of the way round
     too_many = None
 except ValueError as e:
     too_many = str(e)
@@ -177,6 +179,17 @@ check("3. A REQUEST IN WORDS: no route, an empty one, a point that is not a numb
       % (A.ENC_CORRIDOR_MAX_HALF_KM, A.ENC_CORRIDOR_MAX_TILES),
       lambda: all(bad.values()) and too_many and "at most %d" % A.ENC_CORRIDOR_MAX_TILES in too_many and "read it in parts" in too_many,
       lambda: "; ".join("%s: %s" % (k, (v or "ACCEPTED")[:50]) for k, v in bad.items()) + " | " + str(too_many)[:80])
+
+# 3b. A LEG ACROSS THE 180th MERIDIAN (the review of 2026-11-29): longitudes at face value made an 11 km leg from 179.9 E
+# to 179.9 W the whole way round - 2880 tiles, refused as "read it in parts", which no part could cure.
+across = refused({"route": [{"lat": 52.0, "lon": 179.925}, {"lat": 52.0, "lon": -179.925}]})
+across2 = refused({"route": [{"lat": 52.0, "lon": 179.5}, {"lat": 52.0, "lon": 179.9}, {"lat": 52.0, "lon": -179.9}]})
+east = refused({"route": [{"lat": 52.0, "lon": -179.85}, {"lat": 52.0, "lon": -179.70}]})
+check("3b. A LEG ACROSS THE 180th MERIDIAN is refused SAYING SO - an 11 km leg, and the same as a route's second leg - and "
+      "never as too many tiles; the same leg just east of it is taken (was: 2880 tiles, \"read it in parts\")",
+      lambda: across and "180th meridian" in across and "in parts" not in across
+              and across2 and "180th meridian" in across2 and east is None,
+      lambda: "across: %s | second leg: %s | east of it: %s" % (across, across2, east or "taken"))
 
 # ── 4. the job ────────────────────────────────────────────────────────────────────────────────────────────────────
 reads = []
@@ -306,7 +319,7 @@ try:
         nothing = (len(A._corridor_jobs), len(reads))
         # (and past the console's OWN limit too, the asker with a limit is told its count - the page says the way home
         # by it - not "read it in parts")
-        c6, world = A.corridor_post({"route": [{"lat": 10, "lon": -170}, {"lat": 10, "lon": 170}], "half_km": 25,
+        c6, world = A.corridor_post({"route": [{"lat": 10, "lon": -170}, {"lat": 10, "lon": -10}], "half_km": 25,
                                      "grids": True, "max_tiles": 60})
         c5, started = A.corridor_post(back)
         gate.set()

@@ -1304,6 +1304,84 @@ check("21e. UNDER THE OVERRIDE THE HOURS AND MILES ARE THE SHOWN TANK'S: a link 
       lambda: "on %s | off %s" % ({k: _d1.get(k) for k in ("fuel_l", "fuel_pct", "endurance_h", "range_nm")},
                                   {k: _d0.get(k) for k in ("fuel_l", "fuel_pct", "endurance_h", "range_nm")}))
 
+
+# ── 21g. AN EMPTY TANK OR PACK TAKES THE PROPULSION OFF (the review of 2026-11-29) ──────────────────────────────────────
+# The sim ran on at the full order with nothing in it: 0.0 L and 11 kn for ten minutes on the DriX, the small-class boat
+# at 18.0 V at 6 kn. Now, empty, nothing is ordered - the way comes off and she drifts - and the frame says `energy_out`;
+# the override (never empty) and a tank with fuel in it run as before. Each hull's own link, a Go-To 3 km north.
+def _empty_run(vid, level, unlimited=False):
+    _C.apply_vessel(_C.load_vessel(vid))
+    v = _C.SimVcu(43.07, -70.71)
+    end = _C.dest_point(v.lat, v.lon, 0.0, 3000.0)
+    v.upload_plan([{"lat": end[0], "lon": end[1]}], 5.0, "survey", 2.0, completion="loiter")
+    v.start()
+    for _ in range(240):
+        v.tick(0.25)
+    if _C.POWER_TYPE == "fuel":
+        v.fuel_l = level
+    else:
+        v.battery_v = level
+    v.set_unlimited_energy(unlimited)
+    fr = None
+    for _ in range(480):                                     # two minutes on
+        fr = v.tick(0.25)
+    return round(v.sog_kn, 2), bool(fr and fr.get("energy_out"))
+
+
+_vidE = _C.VESSEL["id"]
+_E0 = {vid: _empty_run(vid, 0.0 if vid != "zboat_1800hs" else 18.0) for vid in ("drix08", "ben_cworker4", "zboat_1800hs")}
+_E1 = {"fuel": _empty_run("drix08", 50.0), "override": _empty_run("drix08", 0.0, unlimited=True)}
+_C.apply_vessel(_C.load_vessel(_vidE))                     # the hull the rest of the suite was on
+check("21g. AN EMPTY TANK OR PACK TAKES THE PROPULSION OFF: the DriX and BEN at 0.0 L and the small-class boat at "
+      "18.0 V make no way two minutes on, and their frames say energy_out (was: the order flown, 7 / 5.5 / 3 kn); 50 L "
+      "in the tank, or the override on, runs at the order as before",
+      lambda: all(sog < 0.05 and out for sog, out in _E0.values())
+      and _E1["fuel"][0] > 3.0 and not _E1["fuel"][1] and _E1["override"][0] > 3.0 and not _E1["override"][1],
+      lambda: "empty %s | %s" % (_E0, _E1))
+
+
+# ── 21h. NO PRESENT-POSITION HOME FROM A LOST LINK; NO SECOND START WHILE SHE RUNS (the review of 2026-11-29) ──────────
+# A bodyless Set Home while the link was LOST took the last fix before it went (1.5-16.9 m off where she was by then); a
+# second Start while she ran, nothing staged, renumbered the run and began her leg afresh from where she was. The loop
+# is parked, as in 21: each call is this check's own.
+E._run = lambda stop: None
+_sh = {}
+try:
+    _sim()
+    E.status = dict(E.status or {}, lat_deg=43.07, lon_deg=-70.71)
+    _link0 = E.link
+    E.link = E.LINK_LOST
+    try:
+        E.set_home()
+        _sh["present"] = "taken"
+    except Exception as _e:                                   # noqa: BLE001 - a refusal is the answer
+        _sh["present"] = str(_e)
+    try:
+        E.set_home(43.08, -70.72)
+        _sh["point"] = "taken" if E.home and abs(E.home["lat"] - 43.08) < 1e-9 else "not set"
+    except Exception as _e:                                   # noqa: BLE001
+        _sh["point"] = str(_e)
+    E.link = _link0
+    _calls = []
+    _ln = E._link
+    _start0 = _ln.start
+    _ln.start = lambda *a, **k: _calls.append(1)
+    E.armed, E.plan_uploaded, E.run = True, True, "running"
+    _seq0 = E.run_seq
+    E.start()
+    _sh["second"] = (len(_calls), E.run_seq - _seq0, E.note)
+    _ln.start = _start0
+finally:
+    del E._run
+    E.armed, E.plan_uploaded, E.run = False, False, "idle"
+    E.disconnect()
+check("21h. WHILE THE LINK IS LOST a Set Home at her present position is refused, saying why, and one at a point on the "
+      "chart is taken; A SECOND START WHILE SHE RUNS, nothing staged, changes nothing - the link is not told, the run keeps "
+      "its number - and says so (was: home from the last fix; the run renumbered and her leg begun afresh)",
+      lambda: "link is lost" in _sh.get("present", "") and _sh.get("point") == "taken"
+      and _sh.get("second", (None,))[:2] == (0, 0) and "Already running" in (_sh["second"][2] or ""),
+      lambda: repr(_sh))
+
 # ── 22, 22d. A PORT OR VESSEL SWITCH IS RESET'S POWER-CYCLE (Andy, 2026-11-11: "fix the port switch home next") ──────
 # 22b-22c drive the two routes over HTTP; here the one body they share, with the slate an operator's session leaves -
 # a home off the spawn, a ROC owning it, a launch grant, a Go-To's behavior - and the release of the ROC counted.

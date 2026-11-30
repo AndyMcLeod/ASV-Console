@@ -206,6 +206,57 @@ check("6. THE POST RESPONDER AND THE FIRST SSE FRAME pass finite_only, and an op
       % ("self._send(code, json.dumps(finite_only(obj)))" in _src, "json.dumps(finite_only(ENGINE.state())).encode()" in _src,
          of_nan, of_inf, of_ok))
 
+
+# ── 7. THE SIMULATOR TAKES ONLY FINITE NUMBERS FROM ITS MONITORS (the review of 2026-11-29) ─────────────────────────────
+# One stream sample that was NaN (truthy, so `if fld and fld[0]` let it in) made her position NaN for good - the frame's
+# lat NaN, the run still "running"; an infinite one raised ("math domain error") and the link went down; a wind with no
+# direction raised in the tick (a None plus the veer) and counted a link fault. Each now applies as none for that tick.
+class _BadFor1:
+    def __init__(self, bad):
+        self.bad, self.n = bad, 0
+
+    def field_at(self, *a):
+        self.n += 1
+        return self.bad if self.n == 3 else (0.5, 90.0)
+
+    def snapshot(self):
+        return {"ok": True, "speed_kn": 0.5, "set_deg": 90.0, "source": "test"}
+
+    def update_position(self, *a):
+        pass
+
+
+_cur0, _fld0, _en0 = A.CURRENTS, A.ENV.field, A.ENV.is_enabled
+_bad = {}
+try:
+    A.ENV.is_enabled = lambda: True
+    for label, stream, env in (("stream NaN", (float("nan"), 90.0), None), ("stream inf", (float("inf"), 90.0), None),
+                               ("set NaN", (1.0, float("nan")), None),
+                               ("wind no direction", None, {"wind_from_deg": None, "wind_speed_ms": 7.0, "gust_factor": 1.0,
+                                                            "wave_from_deg": 0.0, "hs_m": 0.0, "tp_s": 4.0}),
+                               ("sea NaN", None, {"wind_from_deg": 270.0, "wind_speed_ms": 7.0, "gust_factor": 1.0,
+                                                  "wave_from_deg": float("nan"), "hs_m": 0.8, "tp_s": float("nan")})):
+        A.CURRENTS = _BadFor1(stream if stream is not None else (0.5, 90.0))
+        A.ENV.field = (lambda e=env: e)
+        v = A.SimVcu(43.07, -70.71)
+        end = A.dest_point(v.lat, v.lon, 0.0, 2000.0)
+        v.upload_plan([{"lat": end[0], "lon": end[1]}], 5.0, "survey", 2.0, completion="loiter")
+        v.start()
+        err, fr = None, None
+        try:
+            for _ in range(40):
+                fr = v.tick(0.25)
+        except Exception as e:                                     # noqa: BLE001 - the defect is a raise
+            err = "%s: %s" % (type(e).__name__, e)
+        _bad[label] = (err, all(math.isfinite(x) for x in (v.lat, v.lon, v.heading, v.sog_kn)),
+                       bool(fr and fr.get("running")))
+finally:
+    A.CURRENTS, A.ENV.field, A.ENV.is_enabled = _cur0, _fld0, _en0
+check("7. THE SIMULATOR TAKES ONLY FINITE NUMBERS FROM ITS MONITORS: a stream sample that is NaN or infinite, a set that is "
+      "NaN, a wind with no direction, a sea whose direction and period are NaN - for one tick or every tick - and she runs on "
+      "with a finite position, heading and speed, nothing raised (was: lat NaN for good, the link down, a link fault)",
+      all(e is None and fin and run for e, fin, run in _bad.values()), repr(_bad))
+
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))
 sys.exit(1 if fails else 0)

@@ -13,6 +13,11 @@
 // without an extent, buffers from under a cell to many cells - and the margin layer (`ko.deep`) with its released
 // stretches. stampSeg is unchanged and shared.
 //
+// ⚠ THE POINT HAZARD'S DISC IS THE ONE PIECE THE REFERENCE TAKES AS raster.js DRAWS IT NOW (the review of 2026-11-29,
+// F1 of the adversarial review of its finding 1): the old disc - round the rounded center at a rounded radius, over the
+// grid alone - was not conservative, and was changed on purpose. Checks 2-3b still hold the fill, the edges, the lines
+// and the dilation to the old code; check 5 holds the disc to its own rule instead.
+//
 //   node tests/raster_exact.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // TEETH: the reference IS the old code, so a difference is a cell. Five mutants of the new code, five caught (2026-10-17):
@@ -104,16 +109,18 @@ function refRasterKeepouts(blk, W, H, x0, y0, cell, ko, buffer) {
     if (bb.x1 < x0 - PM || bb.x0 > X1 + PM || bb.y1 < y0 - PM || bb.y0 > Y1 + PM) continue;
     for (let i = 1; i < ln.pts.length; i++) stampSeg(blk, W, H, x0, y0, cell, ln.pts[i - 1], ln.pts[i], pad);
   }
-  for (const pt of ko.points) {
-    const gx = Math.round(gxOf(pt.e)), gy = Math.round(gyOf(pt.n));
-    const rc = Math.round((pt.r || 0) / cell);
-    if (rc <= 0) { stampSeg(blk, W, H, x0, y0, cell, pt, pt, pad); continue; }
-    for (let dy = -rc; dy <= rc; dy++) {
-      const gyy = gy + dy;
-      if (gyy < 0 || gyy >= H) continue;
-      const half = Math.floor(Math.sqrt(Math.max(0, rc * rc - dy * dy)));
-      const gxa = Math.max(0, gx - half), gxb = Math.min(W - 1, gx + half);
-      for (let gxx = gxa; gxx <= gxb; gxx++) blk[gyy * W + gxx] = 1;
+  for (const pt of ko.points) {                     // (the disc as raster.js draws it since 2026-11-29 - see the header)
+    const r = pt.r || 0;
+    if (!(r > 0)) { stampSeg(blk, W, H, x0, y0, cell, pt, pt, pad); continue; }
+    const cx = gxOf(pt.e), cy = gyOf(pt.n), R = r / cell + Math.SQRT1_2 + 1e-9;
+    const ya = Math.max(-pad, Math.ceil(cy - R)), yb = Math.min(H - 1 + pad, Math.floor(cy + R));
+    for (let gyy = ya; gyy <= yb; gyy++) {
+      const dy = gyy - cy, half = Math.sqrt(Math.max(0, R * R - dy * dy));
+      const xa = Math.max(-pad, Math.ceil(cx - half)), xb = Math.min(W - 1 + pad, Math.floor(cx + half));
+      if (xa > xb) continue;
+      const row = (gyy < 0 ? 0 : (gyy >= H ? H - 1 : gyy)) * W;
+      const ca = xa < 0 ? 0 : (xa >= W ? W - 1 : xa), cb = xb < 0 ? 0 : (xb >= W ? W - 1 : xb);
+      for (let gxx = ca; gxx <= cb; gxx++) blk[row + gxx] = 1;
     }
   }
   refDilateGrid(blk, W, H, rad);
@@ -300,6 +307,42 @@ console.log("The routing grid, built faster, is the same grid:");
   check("4. BY HAND, where the arithmetic turns: edges level ON a row's center, a sliver narrower than a cell, a ring wider "
         + "than the window, one off it, vertices a hair off a row's center - the same cells at four buffers",
         () => bad.length === 0, () => bad.join(", ") || "all the same");
+}
+
+// ── 5. THE DISC'S OWN RULE (the review of 2026-11-29: F1 of the adversarial review of its finding 1) ──────────────────
+// The old disc left a free cell's center inside the buffer of 380 of 400 rocks of 10 m at a 3 m buffer, and of a rock
+// whose center lay just off the grid's edge: a row of rocks 4.5 m apart read open at 3 m, and a Go-To went between two
+// of them 0.58 m off one. Over seeded rocks of 0.5-30 m, buffers of 1-25 m, cells from the buffer's half to three times
+// that, a center anywhere in a cell or off each edge of the grid: no free cell's center lies within the buffer of a
+// rock's extent - measured here, center to center less the extent.
+{
+  let asked = 0, under = 0, worst = Infinity;
+  const say = [];
+  for (let k = 0; k < 600; k++) {
+    const buffer = 1 + rnd() * 24, cell = Math.max(3, buffer / 2) * (rnd() < 0.3 ? 1 + rnd() * 2 : 1);
+    const W = 40, H = 36, x0 = -20 * cell, y0 = -18 * cell, r = 0.5 + rnd() * 29.5;
+    let e = (rnd() - 0.5) * cell * 8, n = (rnd() - 0.5) * cell * 8;
+    if (k % 3 === 0) {                                 // the center off one of the four edges, its extent reaching in
+      const side = k % 4, off = rnd() * (r + buffer);
+      if (side === 0) e = x0 - off; else if (side === 1) e = x0 + (W - 1) * cell + off;
+      else if (side === 2) n = y0 - off; else n = y0 + (H - 1) * cell + off;
+    }
+    const blk = new Uint8Array(W * H);
+    R.rasterKeepouts(blk, W, H, x0, y0, cell, { polys: [], lines: [], points: [{ e, n, r, kind: "rock" }] }, buffer);
+    asked++;
+    let m = Infinity;
+    for (let gy = 0; gy < H; gy++) for (let gx = 0; gx < W; gx++)
+      if (!blk[gy * W + gx]) m = Math.min(m, Math.hypot(x0 + gx * cell - e, y0 + gy * cell - n) - r);
+    if (m < buffer - 1e-9) {
+      under++; worst = Math.min(worst, m - buffer);
+      if (say.length < 3) say.push("r " + r.toFixed(1) + " m at " + buffer.toFixed(1) + " m, cell " + cell.toFixed(1) + ": a free center "
+                                   + m.toFixed(2) + " m off its extent");
+    }
+  }
+  check("5. A POINT HAZARD'S DISC leaves no free cell's center within the buffer of its extent: 600 rocks of 0.5-30 m at "
+        + "buffers of 1-25 m, a third of them centered off the grid's edge (was: 110 of the 600)",
+        () => asked === 600 && under === 0,
+        () => under ? under + " of " + asked + " under, the worst " + (-worst).toFixed(2) + " m inside; " + say.join("; ") : "none of " + asked);
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

@@ -155,5 +155,23 @@ check("6. resetLineStats clears the hop records, the open hop, and the approach 
             && g6.lineActual.every((s) => s === 0),
       () => JSON.stringify(g6));
 
+// 7. THE RETURN HOME IS FROM THE LAST LINE RUN (the review of 2026-11-29): the stats belong to the line set, so an RTH
+// flown BEFORE the survey was counted into "RTH L<last> → home" - and an RTH broken off, then a Continue back onto the
+// lines, added its seconds to the final one. Six RTH frames with no line run, line 1, three RTH frames, back onto line 2,
+// then the real return home of five.
+W.plan(LINES, WPS);
+for (let i = 0; i < 6; i++) W.frame({ leg: -1, behavior: "rth", at: P(-100 - i * 30, 300), hdg: 225 });
+const g7a = W.get().rthSec;
+for (let i = 0; i < 6; i++) W.frame({ leg: 0, behavior: "survey", at: on(0, 0.3 + i * 0.05), hdg: 90 });
+for (let i = 0; i < 3; i++) W.frame({ leg: -1, behavior: "rth", at: P(320, -20 - i * 30), hdg: 180 });
+const g7b = W.get().rthSec;
+for (let i = 0; i < 6; i++) W.frame({ leg: 1, behavior: "survey", at: on(1, 0.2 + i * 0.05), hdg: 270 });
+for (let i = 0; i < 5; i++) W.frame({ leg: -1, behavior: "rth", at: P(-100 - i * 30, 300), hdg: 225 });
+const g7 = W.get();
+check("7. the RTH clock counts only the return from the LAST line run: nothing for an RTH before any line, the broken-off "
+      + "RTH's 3 s gone once she is back on a line, and the final return home its own 5 s",
+      () => g7a === 0 && Math.abs(g7b - 3) < 1e-6 && Math.abs(g7.rthSec - 5) < 1e-6 && g7.lastRunLine === 1,
+      () => "before any line " + g7a + " s; the broken-off RTH " + g7b + " s; the final " + g7.rthSec + " s (last line " + g7.lastRunLine + ")");
+
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

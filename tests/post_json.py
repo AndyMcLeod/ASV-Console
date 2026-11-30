@@ -23,6 +23,9 @@ byte afterwards), 12/12 caught:
     an E-STOP release honored unlabeled -> 5, 7         the old reading, bool(on) -> 6
     0 not a release -> 6                                the dispatcher reads bool(on) again -> 6
     a refusal answered but not logged -> 7              cross-origin access offered -> 8
+THE REVIEW OF 2026-11-29 (11-15): run on the code before (1f63658), 11, 12, 13, 14 and 15 FAIL; 11b - a stop taken
+whatever it carries - passes on both, and guards the refusal that 11 adds from reaching a stop. 13 fails on the first
+repair too, whose refusals named a cause they were not ("missing vessel id" for an id of 5) or spoke Python.
 
 LIVE (a temp console on port 8796 with logging, and a page served from port 8797 - another origin - in the in-app
 browser): a no-cors fetch POSTing {"on": true} as text/plain to /api/cmd/arm was SENT by the browser and refused by the
@@ -273,6 +276,131 @@ for rel, src in pages:
 check("9. every POST the console's own pages make is labeled application/json, so the rule refuses nothing of theirs",
       lambda: posts >= 5 and not unlabeled,
       lambda: "%d POSTs found; unlabeled: %s" % (posts, unlabeled or "none"))
+# 11-15. A BODY THAT IS NOT WHAT A ROUTE TAKES IS REFUSED IN WORDS, AND EVERY ONE IS ANSWERED (the review of 2026-11-29).
+# A list, a number or null answered 500 naming a Python exception on most routes (13 of the 16 the review probed); a
+# field of the wrong type did on six more; 50 000 nested brackets dropped the connection unanswered (a Stop among them); Content-Length -1 held the thread;
+# an AIS test contact at Infinity made GET /api/ais serve bare Infinity, which no JSON parser takes; and a page event's
+# own "t" was written over the record's time. (Before check 10, so the telemetry loop is held to all of it too.)
+JS = "application/json"
+shapes11 = {}
+for route in ("/api/supervisor", "/api/vessel", "/api/ports", "/api/roc", "/api/cmd/goto", "/api/ais/radius",
+              "/api/logevent", "/api/comms", "/api/env"):
+    for raw in ("[]", "null", "5"):
+        s11, o11, _ = post(route, raw, JS)
+        shapes11["%s %s" % (route, raw)] = (s11, err(o11)[:40])
+bad11 = {k: v for k, v in shapes11.items() if v[0] != 400 or "must be a JSON object" not in v[1]}
+check("11. a body that is JSON but not an object is REFUSED IN WORDS (400) on every route that reads one - a list, null "
+      "and a number, on nine routes (was: 500 naming a Python exception)",
+      lambda: not bad11, lambda: "%d refused in words; not: %s" % (len(shapes11) - len(bad11), bad11 or "none"))
+
+s11s, o11s, _ = post("/api/cmd/stop", "[]", JS)
+s11e, o11e, _ = post("/api/cmd/estop", "5", JS)
+latched11 = bool(E.estop)
+post("/api/cmd/estop", {"on": False}, JS)
+check("11b. ... except by a STOP: Stop with a list is taken, and an E-STOP that is a number LATCHES - a garbled stop is "
+      "still a stop",
+      lambda: s11s == 200 and s11e == 200 and latched11 and not E.estop,
+      lambda: "stop %s, estop %s (latched %s, released after: %s)" % (s11s, s11e, latched11, not E.estop))
+
+deep = "[" * 50000 + "]" * 50000
+answered12 = {}
+for route, ct in (("/api/cmd/stop", None), ("/api/logevent", JS), ("/api/mission", JS)):
+    try:
+        st12, o12, _ = post(route, deep, ct)
+        answered12[route] = st12
+    except Exception as e:                      # noqa: BLE001 - the connection dropped: the fault
+        answered12[route] = "NO ANSWER (%s)" % type(e).__name__
+_sk = socket.create_connection(("127.0.0.1", PORT), timeout=5)
+_sk.settimeout(4.0)
+t12 = time.time()
+_sk.sendall(b"POST /api/cmd/stop HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: -1\r\n\r\n")
+try:
+    neg12 = _sk.recv(64).split(b"\r\n")[0].decode("ascii", "replace")
+except socket.timeout:
+    neg12 = "NO ANSWER in 4 s"
+neg12_s = time.time() - t12
+_sk.close()
+check("12. a body nested too deep to parse is answered like any unreadable one - a Stop taken, a plan refused - and a "
+      "Content-Length below zero is no body, answered at once (was: the connection dropped, and a held thread)",
+      lambda: answered12 == {"/api/cmd/stop": 200, "/api/logevent": 200, "/api/mission": 400}
+      and neg12.endswith("200 OK") and neg12_s < 2.0,
+      lambda: "%s; Content-Length -1: %r in %.1f s" % (answered12, neg12, neg12_s))
+
+post("/api/cmd/arm", {"on": False}, JS)            # check 3 armed her: a port is changed only on a SAFE boat (409)
+typed13, words13 = {}, {}
+# each with the words its refusal must carry: the field and what it must be - never a Python exception's own words, and
+# never a cause it is not ("missing vessel id" for an id that was given; "unknown port ''" for one that was a number)
+for route, body, want in (("/api/vessel", {"id": 5}, "a vessel id must be text"),
+                          ("/api/ports", {"id": 5}, "a port id must be text"),
+                          ("/api/ports", {"name": 5, "lat": 43.0, "lon": -70.7}, "a port's name must be text"),
+                          ("/api/roc", {"op": "add", "kind": "ship", "offset": "far"}, "a ROC's offset must be an object"),
+                          ("/api/ais/radius", {"km": "wide"}, "km must be a number"),
+                          ("/api/ais/radius", {"km": [5]}, "km must be a number")):
+    s13, o13, _ = post(route, body, JS)
+    k13 = "%s %s" % (route, json.dumps(body))
+    typed13[k13] = (s13, err(o13)[:60])
+    words13[k13] = want in err(o13) and not re.search(r"object has no attribute|could not convert|argument of type|"
+                                                      r"invalid literal|has no attribute", err(o13))
+host13 = _C.COMMS.host
+post("/api/comms", {"host": {"a": 1}, "mode": ["wifi"]}, JS)
+s13s, o13s, _ = post("/api/supervisor", {"id": ["tabA"], "take": True}, JS)
+check("13. a field of the wrong type is refused in words (400) that name the field and what it must be, never a 500 nor a "
+      "Python exception's words - a vessel or port id that is a number, a port name that is a number, a ROC offset that "
+      "is text, an AIS radius that is a word or a list - and a comms host that is not text, or a tab id that is a list, "
+      "is not taken (was: stored, and the list took the post; then 'missing vessel id', \"unknown port ''\" and "
+      "\"'str' object has no attribute 'get'\")",
+      lambda: all(v[0] == 400 for v in typed13.values()) and all(words13.values()) and _C.COMMS.host == host13
+      and (o13s.get("supervisor") or {}).get("holder") != "['tabA']",
+      lambda: "%s; comms host %r; holder %r" % (typed13, _C.COMMS.host, (o13s.get("supervisor") or {}).get("holder")))
+
+
+def _strict(text):
+    """Parsed as a browser parses JSON - Infinity and NaN are not JSON - or the reason it is not."""
+    def _no(c):
+        raise ValueError("not JSON: %s" % c)
+    try:
+        return json.loads(text, parse_constant=_no)
+    except ValueError as e:
+        return "NOT STRICT JSON (%s)" % e
+
+
+def _get(path):
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    c.request("GET", path)
+    r = c.getresponse()
+    t = r.read().decode("utf-8", "replace")
+    c.close()
+    return r.status, t
+
+
+s14w, o14w, _ = post("/api/ais/test", {"lat": 43.0, "lon": -70.7, "sog": "fast"}, JS)
+s14i, o14i, _ = post("/api/ais/test", '{"lat": 43.0, "lon": -70.7, "sog": Infinity}', JS)
+s14h, o14h, _ = post("/api/ais/test", {"lat": 43.0, "lon": -70.7, "heading": "east"}, JS)
+with _C._AIS_TEST_LOCK:                             # and one put there by no route at all: the serving layer's own guard
+    _C.AIS_TEST_CONTACTS.append({"mmsi": 990000999, "name": "NAN", "lat": 43.0, "lon": -70.7, "sog": float("inf"),
+                                 "cog": float("nan"), "heading": 90.0, "type": None, "cat": "test", "nav": None,
+                                 "src": "test", "srcs": ["test"], "dim": None, "length": None, "beam": None})
+g14, t14 = _get("/api/ais?center=43,-70.7")
+parsed14 = _strict(t14)
+post("/api/ais/test", {"clear": True}, JS)
+check("14. an AIS test contact whose speed or heading is a word, or Infinity, is REFUSED in words - and GET /api/ais is "
+      "strict JSON even with a non-finite contact in hand (was: 500 for the word, and Infinity taken and served bare, "
+      "so the page's AIS poll failed every time)",
+      lambda: (s14w, s14i, s14h) == (400, 400, 400) and g14 == 200 and isinstance(parsed14, dict),
+      lambda: "sog word %s, Infinity %s, heading word %s; GET %s %s" % (s14w, s14i, s14h, g14,
+                                                                       parsed14 if isinstance(parsed14, str) else "strict"))
+
+events15 = []
+LOG.event = lambda kind, **kw: events15.append((kind, kw))
+s15, _o15, _ = post("/api/logevent", {"kind": "probe", "data": {"t": "not a time", "iso": "x", "v": 1}}, JS)
+del LOG.event
+kw15 = events15[0][1] if events15 else {}
+check("15. a page event's own \"t\" and \"iso\" are renamed, never written over the record's time (was: the record's t "
+      "replaced by whatever the page sent, and playback placed the event there)",
+      lambda: s15 == 200 and "t" not in kw15 and "iso" not in kw15 and kw15.get("t_") == "not a time"
+      and kw15.get("iso_") == "x" and kw15.get("v") == 1,
+      lambda: "%s %s" % (s15, sorted(kw15)))
+
 check("10. ... and the console's telemetry loop ran this whole suite without a fault - a stand-in recorder that answers "
       "a value the loop reads with a function makes it raise on every frame while every check above still passes",
       lambda: E.loop_fault is None,

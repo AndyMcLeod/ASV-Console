@@ -414,7 +414,7 @@ export function pullTaut(field, cells, ports) {
     return s * cellDistM(a.gx, a.gy, b.gx, b.gy) / n;
   };
   // the stretch a shortcut replaces is the cells BETWEEN its two ends: an end that is itself partly (a corner of the
-  // path beside a danger) is no licence for the shortcut to run on along other such cells (tests/passage_plan.js 9)
+  // path beside a danger) is no license for the shortcut to run on along other such cells (tests/passage_plan.js 9)
   const worstBetween = (i, j) => { let w = 0; for (let k = i + 1; k < j; k++) if (lv[k] > w) w = lv[k]; return w; };
   const clearSeg = (i, j) => {
     const allow = worstBetween(i, j);

@@ -211,7 +211,7 @@ report a voltage that sags with load, banded from `power.battery_v`. For
 | Full (start) | **26.5 V** | ~26–27 V at rest |
 | **Warn / alarm** | **23.0 V** | low-voltage alarm — bring the boat back |
 | Critical | 20.0 V | approaching loss of control |
-| Empty | 18.0 V | complete failure (steering fails first) |
+| Empty | 18.0 V | on the boat, complete failure (steering fails first); in the sim, the propulsion goes off (below) |
 
 **Fuel vessels** (`power.type: "fuel"` — both DriX profiles and `ben_cworker4`) report
 **fuel % plus live endurance (h) and range (nm)** at the current speed instead of a
@@ -223,6 +223,12 @@ battery powers hotel/payload loads only and isn't the propulsion energy source, 
 modeled as the endurance limit. BEN's block is her 100 L tank (Andy's figure) and a 5.0 L/h
 full-throttle burn derived from it and her 20 h of survey at 5.5 kn; her burn below full
 throttle (idle 1.0 L/h, exponent 3) is still a guess.
+
+**Run empty, the propulsion goes off** (the review of 2026-11-29). At 0 L in the tank, or
+at the pack's empty voltage, the sim orders no speed: the way comes off and she drifts
+with the set, and the mission status reads **OUT OF FUEL** or **BATTERY EMPTY —
+propulsion off, drifting with the environment**. Until then she ran on at the full order
+with nothing in her. The energy override never runs empty.
 
 > **Caveat carried from the manual:** on the real boat, battery voltage is
 > telemetered to the **RC transmitter**, and it is not yet confirmed to be on the
@@ -381,7 +387,7 @@ off cannot take a deviation at all.
 **THE LOOK-AHEAD FOLLOWS THE PLAN.** The run-time ladder is now `clear → edge → slow → hold
 → helm`, and its projection walks the ROUTE from the boat's actual position and heading, at
 the hull's own turn rate, with the drift added at every step. It used to extrapolate the
-present ground velocity in a straight line for up to 45 s — a manoeuvre nobody intends to
+present ground velocity in a straight line for up to 45 s — a maneuver nobody intends to
 make — while every planner here clips or routes to the buffer edge and then TURNS, so a plan
 was correct precisely when it grazed the buffer and the guard alarmed 40–60 m before that
 same edge. Measured at a pier, 5 m buffer, dead calm, no set at all: a correctly punched
@@ -407,7 +413,7 @@ decision about one situation, recorded in the session log, and it lapses on its 
 ways: when the episode ends, when the clearance falls materially below what the operator
 looked at, and the moment the situation goes in extremis.
 
-**`/api/cmd/escape`** is the in-extremis clearance guard's OWN manoeuvre (the helm rung of
+**`/api/cmd/escape`** is the in-extremis clearance guard's OWN maneuver (the helm rung of
 the run-time ladder, `static/js/guard.js`) — never the operator's, and structurally distinct
 from `goto` for exactly one reason: it sets `behavior` to `"escape"`, not `"goto"`, so its
 arrival can never be mistaken for an ordinary commanded run by the end-of-plan RTH chain.

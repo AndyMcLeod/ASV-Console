@@ -33,6 +33,9 @@ parsing the listing - which is not inside a check() thunk. They go through safel
 value no check can match. The same trap is recorded in tests/log_routes.py's header.
 (Two more, in tests/storage_watch.py 5/5b and one in tests/storage_banner.js 6, hold the other half of this: that the
 readouts say which policy is actually in force.)
+THE REVIEW OF 2026-11-29 (10b): a non-gzip '.gz' - or one that begins as a gzip and is not - sized by its last four
+bytes, and a recording with a byte that is not UTF-8 unreadable - 10b FAILS on the code before (1f63658), and on the
+first repair, which asked only the gzip's first two bytes.
 """
 
 import gzip
@@ -306,6 +309,35 @@ check("10. a pass that did something says so ONCE, with the figures, and writes 
       and re.search(r": \d+ KB -> \d+ KB$", said[0]) and int(re.findall(r"\d+", said[0])[-2]) > 100
       and [k for k, _p in log10.events] == ["logs_compressed"] and log10.events[0][1]["files"] == 1,
       lambda: (said[0] if said else "(nothing said)") + " | events " + str([k for k, _p in log10.events]))
+
+# 10b. THE REVIEW OF 2026-11-29: a ".gz" that is not a gzip is not measured by its last four bytes (this 25-byte file
+#      was listed at 1.90 GB), nor is one that BEGINS as a gzip and goes on as text (the reviewer's 20 bytes, at 1.89
+#      GB) - while a real gzip packed as tight as deflate goes (2 MB of zeros, about 1,000 to 1) is sized exactly; and a
+#      recording with a byte that is not UTF-8 is served with it replaced (it raised past _serve_log's catch and dropped
+#      the connection: the recording could not be played at all).
+wipe()
+fake_gz = os.path.join(_C.LOG_DIR, "asv_20260702-000000.jsonl.gz")
+with open(fake_gz, "wb") as f:
+    f.write(b'{"kind": "x"}\n' + b"\x00" * 7 + b"\xff\xff\xff\x70")
+head_gz = os.path.join(_C.LOG_DIR, "asv_20260704-000000.jsonl.gz")
+with open(head_gz, "wb") as f:
+    f.write(b"\x1f\x8b\x08\x00garbage-not-gzip")
+tight_gz = os.path.join(_C.LOG_DIR, "asv_20260705-000000.jsonl.gz")
+with open(tight_gz, "wb") as f:
+    f.write(gzip.compress(b"\x00" * 2000000, 9))
+bad_utf8 = os.path.join(_C.LOG_DIR, "asv_20260703-000000.jsonl")
+with open(bad_utf8, "wb") as f:
+    f.write(b'{"kind": "a", "t": 1}\n{"kind": "b\xff", "t": 2}\n{"kind": "c", "t": 3}\n')
+size10b = (_C._gz_raw_size(fake_gz), _C._gz_raw_size(head_gz), _C._gz_raw_size(tight_gz))
+text10b = safely(lambda: _C.read_log_text(bad_utf8))
+check("10b. a '.gz' that is not a gzip, or that begins as one and is not, is not sized by its last four bytes - a real "
+      "one packed as tight as deflate goes is, exactly - and a recording with a byte that is not UTF-8 is read with it "
+      "replaced, its other lines intact (was: listed at 1.90 GB and 1.89 GB; a UnicodeDecodeError that dropped the "
+      "connection)",
+      lambda: size10b == (None, None, 2000000) and isinstance(text10b, str) and text10b.count("\n") == 3
+      and '"kind": "a"' in text10b and '"kind": "c"' in text10b and "�" in text10b,
+      lambda: "sizes %r; text %s" % (size10b, ascii(text10b)[:90]))     # ascii: the console is cp1252
+wipe()
 
 # 11. LIVE: a real console, its own routes, the recording an operator would open
 print("  --- and through a real console's own routes:")

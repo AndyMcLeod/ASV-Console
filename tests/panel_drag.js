@@ -716,6 +716,83 @@ check("31. the card's position key has moved on from v1, whose stored left is th
       () => !!VARKEY.ALERTCARD_KEY && VARKEY.ALERTCARD_KEY !== "asv_alertcard_v1",
       () => "ALERTCARD_KEY = " + VARKEY.ALERTCARD_KEY);
 
+// 32. HOLD, RTH AND E-STOP UNDER THE MISSION STATUS CARD (the review of 2026-11-29). The card (.vcard, z 7) opens right
+// of center and as tall as the window, and the command bar (z 6) ran under it: below ~1150 px wide the card's default
+// spot lay over the bar's right end - HOLD, RTH, E-STOP - so a click there landed on the card. The bar is over every
+// card the chart shows unasked now, and still under a modal: the confirmation (.cfmwrap) above it, the quick start's
+// backdrop (.qsback) level with it and AFTER it in the page, so that backdrop is drawn over it.
+const ruleOf = sel => (STYLE_TEXT.match(new RegExp("(^|[},])\\s*" + sel.replace(/\./g, "\\.") + "\\{([^}]*)\\}")) || [])[2] || "";
+const zOf = sel => { const m = ruleOf(sel).match(/(^|;)\s*z-index:\s*(-?\d+)/); return m ? +m[2] : NaN; };
+const HELP_TAG = (H.match(/<button[^>]*id="helpBtn"[^>]*>/) || [""])[0];
+const HELP_Z = +((HELP_TAG.match(/z-index:\s*(\d+)/) || [])[1]);
+const Z = { cmdbar: zOf(".cmdbar"), vcard: zOf(".vcard"), vminipill: zOf(".vminipill"), guardbar: zOf(".guardbar"),
+            panel: zOf(".panel"), note: zOf(".note"), help: HELP_Z, qsback: zOf(".qsback"), cfmwrap: zOf(".cfmwrap") };
+check("32. HOLD, RTH and E-STOP are never under a card the chart shows unasked: the command bar is above the vessel and "
+      + "alerts cards, the vessel pill, the guard bar, the panels, the note and the ? button - and still under a modal "
+      + "(the confirmation above it, the quick start's backdrop level with it and after it in the page)",
+      () => ["vcard", "vminipill", "guardbar", "panel", "note", "help"].every(k => Number.isFinite(Z[k]) && Z.cmdbar > Z[k])
+            && Z.cmdbar < Z.cfmwrap && Z.cmdbar <= Z.qsback
+            && H.indexOf('<div class="cmdbar">') > 0 && H.indexOf('<div class="qsback"') > H.indexOf('<div class="cmdbar">'),
+      () => JSON.stringify(Z));
+
+// 32b. ... AND IT STAYS INSIDE THE WINDOW. One row, centered by left:50% and a translate, it ran off both edges of a
+// narrow window and under the ? button. It wraps now, and is centered by margins between two insets clear of that button
+// - not by left:50%, which leaves the bar only the half of the window right of its left edge to fill, so it wrapped at
+// twice the width it needed to (measured live: three rows at 1100 px where two do).
+const BAR = ruleOf(".cmdbar");
+const insetL = +((BAR.match(/(^|;)\s*left:\s*(\d+)px/) || [])[2]), insetR = +((BAR.match(/(^|;)\s*right:\s*(\d+)px/) || [])[2]);
+const helpRight = +((HELP_TAG.match(/left:\s*(\d+)px/) || [])[1]) + +((ruleOf(".ctl").match(/(^|;)\s*width:\s*(\d+)px/) || [])[2]);
+check("32b. ... and the bar wraps INSIDE the window, centered between two insets clear of the ? button - never left:50% "
+      + "with a translate, which runs a one-row bar off a narrow window and halves the room a wrapping one has",
+      () => /(^|;)\s*flex-wrap:\s*wrap/.test(BAR) && !/left:\s*50%/.test(BAR) && !/translateX/.test(BAR)
+            && /(^|;)\s*margin:\s*0 auto/.test(BAR) && /(^|;)\s*width:\s*fit-content/.test(BAR)
+            && Number.isFinite(helpRight) && insetL > helpRight && insetR === insetL,
+      () => "insets " + insetL + "/" + insetR + " px, the ? button's right edge at " + helpRight + " px; rule: " + BAR.trim().slice(0, 160));
+
+// 32c. ... AND WHAT STANDS ABOVE IT RISES WITH ITS ROWS (the review of 2026-11-29, finding 39, caught by the review of
+// that report). 32b's wrap put a second row where the RC banner - the failsafe's own words - the readout, the NOGO key
+// and the alerts card were placed for a bar of ONE row: measured live at 1100 x 800, 14 of the banner's 20 px and the
+// readout's last line under the bar. cmdbarLift sets --cmdbar-lift to the height the rows past the first add, and each
+// of the four stands that much higher. The rows below are the bar's buttons as measured at 1100 px (top, height).
+const LIFT_SRC = (() => { try { return grab("cmdbarLift"); } catch (e) { return null; } })();
+const liftFor = kids => {
+  let said = null;
+  const doc = { querySelector: s => (s === ".cmdbar" && kids) ? { children: kids } : null,
+                documentElement: { style: { setProperty: (k, v) => { said = k + "=" + v; } } } };
+  const ret = new Function("document", LIFT_SRC + "\nreturn cmdbarLift();")(doc);
+  return ret + " (" + said + ")";
+};
+const btn = (top, h) => ({ offsetTop: top, offsetHeight: h });
+const ROW1 = [btn(7, 31), btn(8, 30), btn(8, 30), btn(7, 31)], ROW2 = [btn(46, 30), btn(46, 30), btn(46, 30)];
+const LIFTED = [".rcbanner", ".readout", ".nogokey", ".alertcard"]
+  .map(sel => [sel, (ruleOf(sel).match(/(^|;)\s*bottom:\s*([^;]*)/) || [])[2] || "(none)"]);
+check("32c. ... and what stands above the bar rises with its rows: --cmdbar-lift is 0 on one row and the second row's "
+      + "height on two, and the RC banner, the readout, the NOGO key and the alerts card each add it to their bottom - "
+      + "re-measured when the bar changes size and on a window resize",
+      () => LIFT_SRC !== null
+            && liftFor(ROW1) === "0px (--cmdbar-lift=0px)"
+            && liftFor([...ROW1, ...ROW2]) === "38px (--cmdbar-lift=38px)"
+            && liftFor([btn(0, 0), btn(0, 0)]) === "0px (--cmdbar-lift=0px)" && liftFor(null) === "0px (--cmdbar-lift=0px)"
+            && LIFTED.every(([, b]) => /^calc\(\d+px \+ var\(--cmdbar-lift, 0px\)\)$/.test(b.trim()))
+            && /max-height:\s*calc\(100vh - \d+px - var\(--cmdbar-lift, 0px\)\)/.test(ruleOf(".alertcard"))
+            && /new ResizeObserver\(\s*cmdbarLift\s*\)\.observe\(/.test(H)
+            && /window\.addEventListener\("resize",\s*cmdbarLift\)/.test(H) && /^cmdbarLift\(\);/m.test(H),
+      () => LIFT_SRC === null ? "no cmdbarLift on the page"
+            : "one row " + liftFor(ROW1) + ", two " + liftFor([...ROW1, ...ROW2]) + ", hidden " + liftFor([btn(0, 0)])
+              + "; " + LIFTED.map(([s, b]) => s + " bottom:" + b.trim()).join(", "));
+
+// 33. THE GUARD AND LOCK BARS' BUTTONS ARE AS WIDE AS THEIR WORDS (the review of 2026-11-29). .ctl is the chart's 40 px
+// icon square, and nothing on the bars overrode it: measured in a lab, CONTINUE AT LOW SPEED, PROCEED and RELEASE LOW
+// were 40 x 34 px with their words running 46-91 px down out of them; after, 145-246 px wide and nothing spilling.
+const barCtl = [...STYLE_TEXT.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  .filter(m => m[1].split(",").map(s => s.trim()).some(s => s === ".guardbar .ctl") && m[1].split(",").map(s => s.trim()).some(s => s === ".lockbar .ctl"))
+  .map(m => m[2]);
+check("33. the guard and lock bars' buttons are as wide as their words - width:auto over .ctl's 40 px square, and free to "
+      + "grow taller when a narrow window wraps them",
+      () => barCtl.some(d => /(^|;)\s*width:\s*auto/.test(d) && /(^|;)\s*height:\s*auto/.test(d))
+            && /(^|[},])\s*\.ctl\{[^}]*width:\s*40px/.test(STYLE_TEXT),
+      () => barCtl.length ? barCtl.map(d => d.trim()).join(" | ") : "no rule for .guardbar .ctl and .lockbar .ctl");
+
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

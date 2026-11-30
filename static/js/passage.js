@@ -418,8 +418,9 @@ export function holdTarget(to, opts){
                               ? "the target has under "+need.toFixed(0)+" m of clear water"
                               : "the target has room for the boat but not for the "
                                 +holdR.toFixed(0)+" m it may wander while holding")
-                          +" and nowhere within "+cap.toFixed(0)
-                          +" m of it holds a boat clear",
+                          // (a cap that is not a number - a buffer that is not one - is not quoted: "nowhere
+                          //  within NaN m" said nothing; the review of 2026-11-29)
+                          +(Number.isFinite(cap) ? " and nowhere within "+cap.toFixed(0)+" m of it holds a boat clear" : ""),
                     reason:{mode:"target", info:bi, at:to}};
     if(sn.moved > 0){
       const nt = ref.fromEN(sn.e, sn.n);

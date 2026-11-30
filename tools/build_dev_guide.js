@@ -111,7 +111,7 @@ c.push(H3("4.4.1  How this harness breaks"));
 c.push(P("It ENUMERATES the functions it pulls, so it breaks silently when the code under test gains a new dependency. Known traps, all of which have actually happened:"));
 c.push(B("A grabber matching `function NAME(` silently drops an `async` prefix. The torn body was a syntax error — loud, and only by luck."));
 c.push(B("A stray top-level process exit after an asynchronous section ended the run at SUCCESS having skipped five checks. Suites now print how many checks RAN."));
-c.push(B("Nested backticks inside a template expression, and regular-expression literals containing a quote, desynchronise the extractor. Client code that harnesses read uses plain concatenation."));
+c.push(B("Nested backticks inside a template expression, and regular-expression literals containing a quote, desynchronize the extractor. Client code that harnesses read uses plain concatenation."));
 c.push(B("A suite left pointing at source files that do not exist in this repository, inherited from a port. The source a harness NAMES must be the source it READS."));
 c.push(H2("4.5  When a unit test is the wrong tool"));
 c.push(P("Some failures live in the INTERACTION between a command and persisted state, and a unit test of either half alone will miss them. One suite deliberately starts a real console and drives it over the API for exactly that reason. Reach for this when the bug is “these two things disagree”, not when it is “this function computes the wrong number”."));
@@ -131,7 +131,7 @@ c.push(P("This is how a control that was live, correct and completely invisible 
 c.push(H2("5.3  Verify against real data, not only fixtures"));
 c.push(P("Chart-facing changes are checked against the REAL cached chart for a real operating area, not only synthetic features. That is what turned an abstract clearance fix into a concrete statement: this many charted hazards are now sized, these ones remain passable for this vessel's floor, and here is why that is correct."));
 c.push(H2("5.4  What static checks cannot catch"));
-c.push(P("A clearance check on a PLANNED path does not catch FOLLOW OVERSHOOT. An idealised arc can validate perfectly clear and still be tighter than the vessel can hold, in which case the vessel overshoots outboard — into the very keep-out the arc was hugging. Path geometry has to be verified with a live run sampling vessel against keep-out, not with geometry alone."));
+c.push(P("A clearance check on a PLANNED path does not catch FOLLOW OVERSHOOT. An idealized arc can validate perfectly clear and still be tighter than the vessel can hold, in which case the vessel overshoots outboard — into the very keep-out the arc was hugging. Path geometry has to be verified with a live run sampling vessel against keep-out, not with geometry alone."));
 
 // 6 ---------------------------------------------------------------------------
 c.push(H1("6  Recurring defect shapes"));

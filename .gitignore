@@ -6,6 +6,12 @@ mission.json
 # earlier PLANS kept on a geometry change, and a corrupt plan file copied aside (review #5)
 mission.json.bak*
 mission.json.corrupt-*
+# ... and a plan replaced while a backup slot was held by a reader (the review of 2026-11-29)
+mission.json.kept-*
+# the settings files' own damaged copies, kept before a save can write over them (the review of 2026-11-29)
+ports.json.corrupt-*
+roc_config.json.corrupt-*
+comms_config.json.corrupt-*
 # the areas imported from a file and their state, kept beside the plan (asv_console.py areas_path, area_state_path),
 # and their writers' temp parts
 mission.json.areas.json*

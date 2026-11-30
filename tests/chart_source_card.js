@@ -89,7 +89,7 @@ const { V } = require("../static/js/state.js");
 // THE REAL MODULE, not its source text lifted out of the page. A renamed or
 // deleted export now fails HERE, at load, instead of quietly resolving to a stale
 // copy - and the checks below exercise the function that actually ships.
-const { qualityAt } = require("../static/js/chart.js");
+const { qualityAt, nogoDR } = require("../static/js/chart.js");   // nogoDR: the floor the Soundings row names (14)
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run - without it a sweep writes
 // its mutants to a file this suite never reads and scores every one as SURVIVED (audited
@@ -390,6 +390,21 @@ check("11. no ENC coverage still reads as a note, not an empty list",
               && !/NOAA/.test(rivPart) && /NOAA's chart service did not answer \(timed out\)/.test(noaaDown),
         () => JSON.stringify({ down: rivDown.trim().slice(0, 110), part: rivPart.trim().slice(0, 80),
                                noaa: noaaDown.trim().slice(0, 60) }));
+
+  // 14 (the review of 2026-11-29): the Soundings row named the hull's own floor (V.NOGO_MIN_DEPTH_M) as "the nogo floor
+  // for this vessel"; the chart is built at nogoDR() - the operator's Min depth where that is deeper.
+  {
+    const keep = [V.NOGO_MIN_DEPTH_M, V.OPER_MIN_DEPTH_M];
+    V.NOGO_MIN_DEPTH_M = 1.2; V.OPER_MIN_DEPTH_M = 3.5;
+    const deep = paint(LEWES, []);
+    V.OPER_MIN_DEPTH_M = 0;
+    const own = paint(LEWES, []);
+    V.NOGO_MIN_DEPTH_M = keep[0]; V.OPER_MIN_DEPTH_M = keep[1];
+    const said = (h) => (h.match(/The ENC data, the [^"<]{0,48}/) || [""])[0];
+    check("14. the Soundings row names the floor IN FORCE - the operator's Min depth where it is deeper than the hull's",
+          () => /the 3\.5 m nogo floor in force/.test(deep) && /the 1\.2 m nogo floor in force/.test(own),
+          () => JSON.stringify([said(deep), said(own)]));
+  }
 
   console.log(ran + " checks, " + fails + " failed");
   process.exit(fails ? 1 : 0);

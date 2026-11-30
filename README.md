@@ -433,6 +433,42 @@ names the floor the overlay is drawn at; every long distance follows the UNITS p
 window does not read red while the console restarts; a ship anchored just outside the chart box is in
 the plan's model; a dead NMEA peer is noticed within a minute.
 
+**Robustness and polish review (2026-11-29).** Six area reviews of the whole application at `1f63658`
+(131 commits past the 2026-10-18 review), every finding re-verified, the planner's repairs reviewed
+adversarially twice, 57 of its 60 findings repaired in the same session, each repair to the code with a
+check that fails on the code before it (31 and 51 by checks that failed there only now and then, 53 by
+the checks that read its renamed fixtures, green on both); the three open, and what other repairs leave,
+are listed in its Outcome; the report is [docs/review-2026-11-29.md](docs/review-2026-11-29.md). What an
+operator can see of it: a route keeps its buffer on the leg from each end into the search's grid, and
+from a berth alongside is led out no nearer what she lies alongside than she is, less a quarter of the
+buffer, never under 0.05 m (a berth nearer than that, and a Go-To's smoothed first leg out of one, are
+open: 58, 59); a berth far up a long slip is refused, in words that do not yet say why; a row of rocks
+too close to pass between reads as a wall, and the raster closes some narrow water it used to leave
+open; a goal across the 180th meridian no longer sends the planner round the world (the chart read
+across 180 degrees is still open, so a Go-To there is still refused), and a passage
+across it is refused in words; after a drift-in, Stop and Start fly the plan at its own speed; an empty
+tank or pack takes the way off and she drifts; Stop and the other commands no longer wait behind a big
+plan's autosave; a clock step neither stands her down nor holds the stand-down off; a refused save
+turns no backups, and a backup held open loses no plan; a settings file that will not parse is said in
+the console's window and, if it holds anything, copied aside - never written over unseen (one that cannot
+be opened is said, not copied) - and one in the wrong shape no longer stops the console starting; a
+chart-cell host (NOAA's or the Corps') that drips the body of its answer is given up at the deadline; a
+cut chart tile is never written to the cache; a survey that defers more lines than 2,000 runs can
+record says so; a CSV with a column naming its areas comes in as those areas; an area outline that
+crosses itself is refused at the crossing, as is one spanning 180 degrees or in a coordinate system the
+page does not know, and a port row whose id is a number is refused; the Duration field shows the
+duration it took, and 0, a negative or a word keeps the one that stood (only a blank clears it); on a
+narrow window the command bar wraps inside the window and is drawn over the vessel card, so the card
+no longer covers HOLD, RTH and E-STOP, and the RC banner, the readout, the NOGO key and the alerts card
+rise with it; a plan's buffer over 200 m loads at the control's 200 m cap (a hull's own larger buffer
+still floors it); the depth floor is said as the one in force; a reload during a chart read logs no
+failure; and the spelling suite, which now reads every page module and the playback and catches a stem
+after a short list of prefixes ("relabelled") and five words its list lacked ("manoeuvring", "learnt" and
+three more), finds none of its British spellings in the page, its modules, the playback, the server or
+the manuals' builders (a name in code, such as `roseCentre`, and a word its list still lacks, such as
+"maths", pass it; and it does not read this README or the notes beside it, the suites, the commit hook,
+the server's other Python files or the tools besides the builders).
+
 ## Run
 
 ```
@@ -1380,7 +1416,7 @@ in is the route, and a hold, a stop or the transmitter is not: then her present 
 speed stand in. Along a route the CPA is the closest over the **whole** route, not the first
 close pass; a contact the route only opens from shows its range now and no time (her route
 behind her is not walked); and the hover tip says *along her route* when it is. They are recomputed
-from the live kinematics every time they are read, so a **manoeuvre by either vessel is
+from the live kinematics every time they are read, so a **maneuver by either vessel is
 reflected immediately**; there is no cached figure to go stale. A contact already drawing
 away says so rather than showing its past closest approach as though it were ahead, and two
 vessels holding station on each other report a range with **no** time rather than an
@@ -1576,7 +1612,7 @@ stopped, with nothing on screen to say so. Each chart window tells the console w
 is and reports in as it handles the console's telemetry stream (at most every 2 s); the
 console grants supervision to ONE of them, refuses the others' commands in words (HTTP 409),
 and says on its own window when the supervising tab has not reported for 10 s. A view-only
-tab shows **👁 VIEW ONLY · TAKE OVER** in the top bar, greys its command bar, and draws
+tab shows **👁 VIEW ONLY · TAKE OVER** in the top bar, grays its command bar, and draws
 everything else exactly as before — a second screen is what it is for, and you can still
 draw and save a plan from it. Click the pill to supervise from there instead; the handover
 is immediate and recorded. Taking over reads the console's vessel again (since 2026-11-09:
@@ -1844,6 +1880,20 @@ plain. `tests/path_card.js` 15.
    plan's geometry keeps the previous plan as `mission.json.bak1`..`bak5`. A live speed command
    never writes the file - the commanded speed is the vessel's.
 
+   **The backups turn only after the new plan is written** (the review of 2026-11-29). They used
+   to turn first, so each save refused while another program held `mission.json` pushed one
+   more plan out of the history, and a backup slot that would not move lost the plan it was to
+   keep while the save answered as kept. Each move is retried now; a slot that still will not
+   move stops the turn there, and the plan replaced is kept as `mission.json.kept-<time>-<pid>`.
+   **The other settings files are kept the same way:** a `ports.json`, `roc_config.json`,
+   `comms_config.json` or area list (`mission.json.areas.json`, `.areas-state.json`) that is
+   there but does not read is copied aside as `<file>.corrupt-<hash>` before the next save can
+   write over it (an empty one holds nothing to keep: it is said, never copied), and it is said -
+   in the console's output, or for the area list in the page's banner. A list or a field of the
+   wrong type is read as none or as its default, said, and the file kept the same way before the
+   next save writes it without them; one in the wrong shape no longer stops the console starting.
+   An area import whose state cannot be written puts the list it replaced back.
+
    **A save is checked, and it is said when it is not kept.** A body posted as the plan that is
    not one - no waypoint list, a position that is not a position, a negative buffer - is refused
    in words and writes nothing (an explicitly empty plan, CLR PLAN, is still saved). The plan
@@ -1918,7 +1968,9 @@ plain. `tests/path_card.js` 15.
    marked **direct**. A plan-speed change re-times both rows instantly from the
    cached routed distance — no re-route — and the transit row stays **live during
    the run**, re-routing once per 50 m of real motion as the boat closes on line 1.
-   **The table is updated in place**: a telemetry frame rewrites only the figures
+   The RTH row's actual is the return from the LAST line she ran, and only that (the review of
+   2026-11-29: an RTH flown before the survey, or one broken off and the survey taken up again,
+   was added in). **The table is updated in place**: a telemetry frame rewrites only the figures
    that changed — a line's clock, the highlight on the line under way, the transit
    rows — so a tooltip, a selection and the scroll position survive the run (it
    used to be rebuilt four times a second). It is built afresh only when the plan,
@@ -2232,6 +2284,13 @@ plain. `tests/path_card.js` 15.
      for both), and a geometry edit on its card (Spacing, Align, a handle, the boundary) ends
      the Plan B, said: the card is then an ordinary survey of every line drawn. Punch all and
      Backwards do not put a discarded Plan B back on the empty card.
+     **The record holds 2,000 deferred runs**, and a window that defers more keeps the whole
+     lines that fit and SAYS the rest (the review of 2026-11-29: they were dropped from the
+     record, the dashes and Plan B with no word). The punch note says how many of the lines it
+     defers are too many to record (the card dashes them all until Add to plan), and the row's
+     tip and Plan B how many more deferred lines were: on the plan they are not dashed, and in no
+     Plan B, and the survey wants splitting to plan them. The plan carries the count as
+     `deferred_cut`.
    - *The wait* (2026-11-20, the survey window, phase 4; reviewed before the merge). A held
      survey whose start is still ahead has a **Wait** button on its row. **Wait: loiter** (the
      default): Upload sends the plan as far as a **wait point** near the survey's start, and she
@@ -2366,7 +2425,7 @@ plain. `tests/path_card.js` 15.
    lever.
 
    **Minimum survey line (per vessel).** A survey line costs two turns whatever its
-   length, so below some length the boat spends longer manoeuvring onto the line
+   length, so below some length the boat spends longer maneuvering onto the line
    than surveying it. That length belongs to the *hull*, so it is vessel
    configuration — `planning.min_survey_line_m`. Any segment shorter than it is cut
    from the plan and the boat runs straight on to the next one. The length judged is
@@ -2531,6 +2590,12 @@ plain. `tests/path_card.js` 15.
    with 35 kn on the beam (the old rule: 1.5, and never arriving); read over a few seconds it is
    0.4 to 0.8, and in a steady stream nothing changes by a digit (17i, 17j).
 
+   *A Stop ends the drift-in's spending* (the review of 2026-11-29). Stop sends her back to the
+   plan's first waypoint, but the spent drift-in was kept, so a Stop and Start after it - or a
+   Stop during it - re-flew the whole plan at a walking pace, 1.00 kn on a 7 kn order, with no
+   drift-in at its end. Stop now clears the coast and arms the plan's own drift-in again: the
+   same Start runs at the plan's speed and comes in on the drift (`tests/coast_sim.py` 6d3).
+
    *A lead is not coverage, but it is the survey speed.* The LINES table keeps `len m` as
    coverage and adds a `lead m` column beside it — the `plan` column times the whole run,
    because `actual` is clocked over the whole run — and the survey card's **Line len**
@@ -2572,7 +2637,7 @@ plain. `tests/path_card.js` 15.
 
    **Striking a run off by hand.** A minimum line length drops short coverage by
    *rule*; this is the same decision one line at a time, because "not worth
-   surveying" is a judgement about this water and this vessel that no threshold
+   surveying" is a judgment about this water and this vessel that no threshold
    makes. On a punched plan, **click a survey run to select it** — it highlights
    amber — and press **Delete** to strike it off. Escape, or a click on open water,
    deselects. The run leaves the plan and the survey is **re-punched around the
@@ -2844,7 +2909,7 @@ plain. `tests/path_card.js` 15.
    inside the 45 s look-ahead, with no margin and no dwell — so its trigger distance was
    exactly `buffer + 45 s × set`: **15.7 m at a 0.46 kn set and 45.5 m at 1.75 kn** on a 5 m
    buffer, which are the sets in the recorded sessions, against a planner that clips plans to
-   the buffer to within centimetres. Measured on the old rung, a drift track passing
+   the buffer to within centimeters. Measured on the old rung, a drift track passing
    **5.001 m** off read *clear* and one passing **4.999 m** off read *in extremis* — 2 mm,
    skipping every rung in between. It now asks two more questions, each anchored to something
    already established rather than to a new dial:
@@ -2857,7 +2922,7 @@ plain. `tests/path_card.js` 15.
 
    **And since the guard owns those two numbers, the planner now reads them.** The planner
    used to clip a survey to the operator's buffer and nothing else — measured on a real
-   plan, to within **three centimetres** (a 5.03 m minimum waypoint clearance against a 5 m
+   plan, to within **three centimeters** (a 5.03 m minimum waypoint clearance against a 5 m
    buffer, with nothing inside it). The guard then judged the boat against a band reaching
    further, so **96% of that plan's waypoints sat inside the band the guard alarms in**. A
    plan could be legal by construction and still be one the console would take the helm on.
@@ -3267,6 +3332,15 @@ plain. `tests/path_card.js` 15.
    file (not degrees), a line that does not close, under 3 or over 20,000 corners, corners on one
    line, and anything over 20 MB. In the controls window the picker opens there; the file is read
    there and its text sent to the chart, which imports it.
+   **Since the review of 2026-11-29:** a CSV whose header has a column naming each corner's area
+   (an id, an area, a block, a target, a polygon, or a name) is read as one area for each of its
+   values, named by it, and said - it was one ring joined across them all; a line ending in its
+   separator is a corner, not a header. A file whose area's value comes back after another's is
+   still one ring. An outline that crosses itself is refused naming where (it was refused as "its
+   corners lie on one line", or taken with the difference of its lobes as its area), an area over the
+   180th meridian is refused in those words, and a GeoJSON whose `crs` names anything but degrees
+   of longitude and latitude is refused by that name. Names left alike in a list are numbered,
+   "North (2)", so its surveys can be told apart.
 
    **The corners on a straight edge go** (2026-11-27; Andy's survey area of 5,999 corners was
    refused at the 2,000 there were then). An exported area often carries corners part way along a
@@ -3282,7 +3356,7 @@ plain. `tests/path_card.js` 15.
    come in with multiple survey areas. Generate a process to define each independently and
    sequence them for survey"). Every area in it, up to 200 and 150,000 corners in all, is listed
    under the Area row. Each is named by its feature: a name or title, an id (`area_id`,
-   `target_id`, `survey_id`, the feature's own), or both ("T01 North Ledge"); else "Area n".
+   `target_id`, `survey_id`, the feature's own), or both ("P01 North Ledge"); else "Area n".
    The list runs **in the shortest run from her** (`areaRunOrder`): nearest first, then every
    crossing in the run undone. The first area is put on the card, Bounded, its pattern laid across
    it. Then, area by area: set up its pattern, **Punch Out**, **Add to plan**. The survey added is
@@ -4011,7 +4085,11 @@ plain. `tests/path_card.js` 15.
    the count (a 400 with `over`, `total` and `max_tiles`) and nothing is read, joined or stopped
    (2026-11-15). The same tiles are one read, whoever asks, and the console counts the asks on it
    (`asks` in the status). `{cancel: id}` takes back one ask: the read stops only when none is left,
-   and an ask never joins a read that is being stopped. The page sends no cancel.
+   and an ask never joins a read that is being stopped. The page sends no cancel. A route with a
+   leg across the 180th meridian is refused in those words, with nothing read (the review of
+   2026-11-29: its longitudes were taken at face value, the tiles counted the long way round the
+   world, and the refusal said to read it in parts, which no part could): plan each side of 180
+   degrees on its own.
 
    **A chart read no longer stops the console (2026-10-11).** Reading the chart used to stop the
    telemetry stream for seconds at a time. Opening a cached tile (one JSON file of up to 30 MB) held
@@ -4665,7 +4743,7 @@ plain. `tests/path_card.js` 15.
    Rule 9 is written about "a narrow channel or fairway", and S-57 names both:
 
    * **FAIRWY** (`Fairway_area`) — the designated lane for larger vessels.
-   * **DRGARE** (`Dredged_Area`) — a maintained depth, so a deep-draught vessel
+   * **DRGARE** (`Dredged_Area`) — a maintained depth, so a deep-draft vessel
      "can safely navigate only within" it, which is Rule 9(b)'s own test.
 
    Either makes the water Rule 9 water **at any width**. Failing both, the rule still
@@ -5085,11 +5163,13 @@ plain. `tests/path_card.js` 15.
    bar drives one-off autonomy behaviors, all available once **Armed**:
    - **Go-To** — the card's **Go-To** tab (click a point or type it, then **Go**; it
      shows the bearing, range and time first), or right-click the chart; the boat
-     drives there (around obstacles) and holds. A Go-To from the chart menu fills the tab's
+     drives there (around obstacles) and holds - or, with **End of plan** RTH (the default),
+     returns home from it. A Go-To from the chart menu fills the tab's
      latitude and longitude with its point (2026-10-14), before it is commanded - so a refused
      one leaves the point there for **Go**.
    - **Transit** — the card's **Transit** tab, draw a single- or multi-segment line, then **Follow**; the
-     boat drives the line clear of obstacles and station-keeps at the end.
+     boat drives the line clear of obstacles and station-keeps at the end - or, with **End of
+     plan** RTH, returns home from it.
    - **Hold** — station-keep at the present position.
    - **RTH** — Return-to-Home: drive to the home point (auto-set at launch, or **Set
      Home**) and station-keep.
@@ -5307,7 +5387,13 @@ plain. `tests/path_card.js` 15.
    honored whatever they are labeled (a `curl` without `-H` labels its body a form), and an
    E-STOP body that cannot be read or does not say *off* **latches** — only `"on": false`
    (or `0`) releases, and a release must be JSON. It used to read a garbled E-STOP as a
-   release.
+   release. **And the body must be a JSON object** (the review of 2026-11-29): a list, a
+   number or `null` is refused `400` - "the request must be a JSON object" - with nothing done,
+   where most routes answered `500` naming a Python exception (every one that read a field, the
+   commands among them: thirteen of the sixteen the review probed); a stop still takes whatever it
+   carries. A vessel or port id, a port name, a ROC offset or an AIS radius of the wrong type is
+   refused in words too, a body nested too deep to read is no body, and a negative
+   `Content-Length` is read as none.
 
    **An E-STOP the vessel does not take still latches the console** — disarmed, idle, the
    flag set — and the note says the vessel did not take it (use the RC transmitter); a
@@ -5608,7 +5694,8 @@ python tests/sanitization.py
 
 **Review reports** are dated Markdown files beside the set - `docs/review-2026-10-16.md` is the
 2026-10-16 bug and reliability review, `docs/review-2026-10-18.md` the 2026-10-18 review of the updates
-since it - each with a Word rendering made from it:
+since it, `docs/review-2026-11-29.md` the 2026-11-29 robustness and polish review of the whole application -
+each with a Word rendering made from it:
 
 ```
 node tools/review_to_docx.js docs/review-2026-10-16.md
@@ -5701,7 +5788,7 @@ search and the one clear-water figure the vessel acts on without further check a
 node tests/buoy_lane.js
 ```
 
-The **Rule 9 channel lane** — the ASV riding starboard of the channel centreline, in
+The **Rule 9 channel lane** — the ASV riding starboard of the channel centerline, in
 marked *and* unmarked channels, both directions, with a lone buoy correctly *not* treated
 as a wall.
 

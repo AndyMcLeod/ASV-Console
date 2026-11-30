@@ -11,7 +11,9 @@
 //   3. each button is wired to openDoc with its own id, outside cmd() (a VIEW ONLY tab may read the manuals);
 //   4. the server names the four PDFs by id, each on disk and a PDF; serves one inline with the PDF type; opens nothing
 //      on its own machine (no /api/open_doc, no startfile);
-//   5. the manuals name the buttons and the PDFs.
+//   5. the manuals name the buttons and the PDFs;
+//   6. the quick start's map of the screen is the screen's, and Pause is said as the link does it (the review of
+//      2026-11-29).
 //
 //   node tests/doc_buttons.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -134,6 +136,41 @@ check("5. THE MANUALS NAME THE BUTTONS: the README and the operations manual say
       () => /QUICK[^\n]*OPS[^\n]*TECH[^\n]*DEV[^\n]*PDF/.test(README) && /QUICK[^\n]*OPS[^\n]*TECH[^\n]*DEV[^\n]*PDF/.test(OPS)
             && /`\/docs\/<id>`/.test(TECH) && !/`\/api\/open_doc`/.test(TECH),
       () => "");
+
+// ---- 6. the quick start's map of the screen, and Pause (the review of 2026-11-29) ------------------------------- //
+// ⚠ ITS MAP WAS THE SCREEN BEFORE 2026-10-15: "Button column - Chart layers and planning modes", "Bottom bar - Run
+// parameters and the commands". The planning modes and the run parameters are on the Path planning card, the chart's
+// own controls and the four manuals on the command bar, and the column holds what the page puts in it. And both manuals
+// said Pause HOLDS POSITION: the link takes the way off and steers nothing while paused (SimVcu.tick: `moving` is false),
+// so she drifts with any set - Hold is what station-keeps.
+{
+  const QS = fs.readFileSync(path.join(ROOT, "tools", "build_quickstart.js"), "utf8").split("\r\n").join("\n");
+  const row = (k) => (QS.match(new RegExp('\\["' + k + '[^"]*", "([^"]*)"\\]')) || [])[1] || "";
+  const col = (H.match(/<div class="controls">([\s\S]*?)<\/div>/) || [])[1] || "";
+  const colBtns = (col.match(/>([A-Z]+)<\/button>/g) || []).map((x) => x.slice(1, -9));
+  const bar = (H.match(/<div class="cmdbar">([\s\S]*?)id="b_reset"/) || [])[1] || "";
+  const barOwn = ["QUICK", "OPS", "TECH", "DEV", "BOAT"].filter((w) => bar.indexOf(">" + w + "<") >= 0)
+    .concat(/id="chrtBtn"/.test(bar) ? ["CHRT"] : [], /id="nogoBtn"/.test(bar) ? ["NOGO"] : []);
+  const colRow = row("Button column"), barRow = row("Command bar"), cardRow = row("Path planning card");
+  // the card's tabs as the page labels them, each named in the row's list of tabs (the review of 2026-11-29, its second
+  // round: the row named five of the six - not Waypoints, which its "Waypoints and end of plan" let a plain search pass)
+  const tabs = [...H.matchAll(/<button class="pptab" id="pp_tab_\w+"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+  const tabsSaid = (cardRow.match(/the ([^.]*?) tabs\b/) || [])[1] || "";
+  const pauseQS = row("`Pause`"), pauseOPS = (OPS.match(/\["`Pause`", "([^"]*)"/) || [])[1] || "";
+  const sim = /moving = self\._running and not self\._paused and not self\._estop and self\._plan/.test(PY);
+  check("6. THE QUICK START'S MAP IS THE SCREEN'S: its button-column row names each button the column holds, its "
+        + "command-bar row the bar's own chart controls and manuals, the Path planning card has a row of its own, and no "
+        + "row places planning modes or run parameters anywhere; and Pause is said as the link does it - the way taken "
+        + "off, nothing holding her on station - in the quick start and the operations manual, beside a Hold that does",
+        () => colBtns.length >= 4 && colBtns.every((b) => colRow.indexOf("`" + b + "`") >= 0)
+              && barOwn.length === 7 && barOwn.every((b) => barRow.indexOf(b) >= 0)
+              && tabs.length >= 6 && tabs.every((t) => new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(tabsSaid))
+              && !/planning modes|Run parameters/i.test(QS)
+              && sim && [pauseQS, pauseOPS].every((t) => /^Takes the way off/.test(t) && /drifts with any current or wind/.test(t)
+                                                   && !/Holds position/i.test(t))
+              && /Station-keeps where she is/.test(row("`Hold`")),
+        () => JSON.stringify({ colBtns, colRow: colRow.slice(0, 60), barOwn, tabs, tabsSaid, sim, pauseQS: pauseQS.slice(0, 40), pauseOPS: pauseOPS.slice(0, 40) }));
+}
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

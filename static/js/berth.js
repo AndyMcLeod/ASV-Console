@@ -94,7 +94,7 @@ export function berthNeedM(setMs) { return holdMarginM(setMs); }
  * ⚠ RE-DERIVED EVERY TIME, NEVER REMEMBERED. `rebuildNogo` replaces `nogo.ko` wholesale on
  * 0.1 m of tide, so a remembered feature object, signature or bounding box is a gate keyed
  * on invalidated state - the trap this estate has already paid for once. Remember the POINT;
- * re-derive the MODEL. The caller memoises on the `ko` object's own identity, which changes
+ * re-derive the MODEL. The caller memoizes on the `ko` object's own identity, which changes
  * exactly when the model is rebuilt.
  *
  * @returns {{structure:Array, depth:Array, all:Array, ungrantable:Array}}
@@ -209,7 +209,7 @@ export function corridorGate(spineEN, ko, buf, need0, opts = {}) {
  *
  * Within `halfM` of the spine, and no further along it than the gate. Outside it, nothing is
  * suppressed, ever - which is what stops a grant issued at a berth from covering a pier
- * three hundred metres down the bay that happens to be the same kind.
+ * three hundred meters down the bay that happens to be the same kind.
  */
 export function inCorridor(pEN, spineEN, gateIdx, halfM) {
   if (!pEN || !spineEN || spineEN.length < 2) return false;

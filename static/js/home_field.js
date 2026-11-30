@@ -8,8 +8,8 @@
 //
 // So the water distance to home is built ONCE per home and chart model - outward from home over the planner's own
 // conservative occupancy grid (raster.js rasterKeepouts: keep-outs dilated by the buffer, never under-approximated) -
-// and every question after that is a lookup. A Dijkstra over 16 neighbours: the four sides, the four diagonals and the
-// eight knight's moves, so a path in open water is within about 3% of the straight line it would be (8 neighbours alone
+// and every question after that is a lookup. A Dijkstra over 16 neighbors: the four sides, the four diagonals and the
+// eight knight's moves, so a path in open water is within about 3% of the straight line it would be (8 neighbors alone
 // are up to 8% long). No move cuts a blocked cell's corner: a diagonal needs both cells it passes between free, a
 // knight's move the two it passes through.
 //

@@ -46,6 +46,14 @@ Everything runs against a TEMP mission path - the module's MISSION_PATH is re-po
 anything is read or written - and check 10 RECORDS every write, replace or remove that names the
 app folder's plan files (review #16: a hash of mission.json compared before and after failed a commit
 whenever the operator's own console saved meanwhile). Re-pointing removed -> 2, 3, 8, 9, 10.
+
+THE REVIEW OF 2026-11-29 (9b-9f): the backups turn only after the new plan is on disk, a backup slot held by a reader
+loses no plan, a save serializes and parses nothing under the plan's lock, and an Upload reads the plan before the
+Engine's lock. Run on the code before (1f63658): 9b, 9c, 9d and 9f FAIL; 9e - the file written exactly as
+json.dumps(plan, indent=1) in text mode, the revision its last key - passes on both, and guards the splice that
+replaced the dumps under the lock. 19h: an area import whose state write fails puts the list it replaced back.
+And 20-20c: ports.json, comms_config.json and the area list keep their damaged
+bytes (.corrupt-<hash>) before a save writes over them, and a wrong-shaped ports.json loads - 19h and these all FAIL on 1f63658.
 """
 import builtins
 import importlib.util as _ilu
@@ -346,6 +354,165 @@ check("9. an EMPTY save over a real plan keeps the real plan in .bak1 - and an e
       % ("was refused: %s" % wipe_err if wipe_err else "was taken", len(wiped_kept.get("waypoints") or []),
          [n for n in os.listdir(TMP) if ".bak" in n]))
 
+# 9b-9e. THE BACKUPS TURN ONLY AFTER THE NEW PLAN IS ON DISK, A HELD SLOT LOSES NO PLAN, AND NOTHING SLOW IS DONE
+# UNDER THE PLAN'S LOCK (the review of 2026-11-29). The backups turned BEFORE the replace, so a save refused there (a
+# reader holding the file: 503) had already pushed a real plan out of .bak5 - three refusals and P1-P4 were gone; a
+# slot held by a reader stopped the turn half way and the plan replaced was kept in no file, the save answering 200;
+# and the plan was serialized and parsed twice under the lock an Upload then waited on inside the Engine's own.
+def _clear_baks():
+    for n in os.listdir(TMP):
+        if ".bak" in n or ".kept-" in n:
+            os.remove(os.path.join(TMP, n))
+
+
+def _plan_files():
+    """Every file this suite's plan folder holds a plan in: {name: bytes}."""
+    return {n: open(os.path.join(TMP, n), "rb").read() for n in sorted(os.listdir(TMP))
+            if n.startswith("mission.json") and not n.endswith(".part") and ".areas" not in n}
+
+
+def _geo(k):
+    return dict(PLAN, waypoints=PLAN["waypoints"][:300 - k])
+
+
+_clear_baks()
+for k in range(1, 4):                               # P1..P3: .bak1 = P2, .bak2 = P1, .bak3 = the first plan
+    _C.save_mission(_geo(k))
+held_before = _plan_files()
+
+
+def _refused_replace(src, dst):
+    if os.path.abspath(dst) == os.path.abspath(_C.MISSION_PATH):
+        raise PermissionError(5, "Access is denied (simulated reader holding the plan, every try)")
+    return _real_replace(src, dst)
+
+
+_C.os.replace = _refused_replace
+refusals9b = []
+try:
+    for k in range(4, 7):                           # three saves, each refused at the replace
+        _, err = attempt(_C.save_mission, _geo(k))
+        refusals9b.append(type(err).__name__ if err else "SAVED")
+finally:
+    _C.os.replace = _real_replace
+held_after = _plan_files()
+check("9b. a save REFUSED at the replace turns no backup over - three refusals in a row, and the plan file and every "
+      ".bak hold what they did (was: each refusal pushed the history down a slot, P3 copied into three of them and the "
+      "first plan gone by the third)",
+      refusals9b == ["PermissionError"] * 3 and held_after == held_before,
+      "refusals %s; files %s -> %s" % (refusals9b, sorted(held_before),
+                                       sorted(n for n in held_after if held_after.get(n) != held_before.get(n))
+                                       or "unchanged"))
+
+_C.save_mission(_geo(4))                            # .bak1 = P3, .bak2 = P2, .bak3 = P1, .bak4 = the first; the file P4
+before9c = _plan_files()
+replaced9c = before9c["mission.json"]
+held_slot = os.path.join(TMP, "mission.json.bak2")
+
+
+def _held_slot_replace(src, dst):
+    if os.path.abspath(src) == os.path.abspath(held_slot):
+        raise PermissionError(5, "Access is denied (simulated reader holding .bak2, every try)")
+    return _real_replace(src, dst)
+
+
+_C.os.replace = _held_slot_replace
+try:
+    _, err9c = attempt(_C.save_mission, _geo(5))
+finally:
+    _C.os.replace = _real_replace
+after9c = _plan_files()
+kept_in = [n for n, b in after9c.items() if b == replaced9c and n != "mission.json"]
+lost9c = [n for n, b in before9c.items() if n != "mission.json" and b not in after9c.values()]
+check("9c. a backup slot HELD by a reader loses no plan: the save is taken, the plan it replaced is kept in a file of "
+      "its own, and every plan the backups held is still held (was: the turn stopped half way and the plan replaced "
+      "was kept in no file at all)",
+      err9c is None and len(_C.load_mission()["waypoints"]) == 295 and kept_in and not lost9c,
+      "save %s; the plan replaced kept in %s; backups lost: %s" % (err9c or "taken", kept_in or "NO FILE",
+                                                                  lost9c or "none"))
+_clear_baks()
+
+
+class _LockSeen:
+    """Which of the plan's slow steps ran while _mission_lock was HELD - tried from another thread, since an RLock's
+    owner may always take it again."""
+    def __init__(self):
+        self.held = []
+
+    def __call__(self, what):
+        got = []
+
+        def _try():                                 # an RLock is released by the thread that took it
+            if _C._mission_lock.acquire(blocking=False):
+                _C._mission_lock.release()
+                got.append(True)
+        t = threading.Thread(target=_try)
+        t.start()
+        t.join()
+        if not got:
+            self.held.append(what)
+
+
+seen = _LockSeen()
+_dumps0, _loads0 = json.dumps, json.loads
+
+
+def _dumps_seen(obj, *a, **k):
+    if isinstance(obj, dict) and obj.get("waypoints"):
+        seen("dumps(indent=%s)" % k.get("indent"))
+    return _dumps0(obj, *a, **k)
+
+
+def _loads_seen(s, *a, **k):
+    seen("loads")
+    return _loads0(s, *a, **k)
+
+
+_C.save_mission(_geo(6))                            # the file on disk is now one this console wrote
+json.dumps, json.loads = _dumps_seen, _loads_seen
+try:
+    _, err9d = attempt(_C.save_mission, _geo(7))    # a geometry change: serialized, and a backup kept
+finally:
+    json.dumps, json.loads = _dumps0, _loads0
+on_disk9d = open(_C.MISSION_PATH, "rb").read()
+doc9d = _loads0(on_disk9d.decode("utf-8"))
+bak9d = open(os.path.join(TMP, "mission.json.bak1"), "rb").read() if os.path.exists(
+    os.path.join(TMP, "mission.json.bak1")) else b""
+check("9d. a save SERIALIZES AND PARSES NOTHING while it holds the plan's lock - the reads an Upload, a Go-To and the "
+      "page make wait on it (was: the plan's json.dumps with an indent, and two parses of the file it replaced)",
+      err9d is None and not seen.held and len(doc9d["waypoints"]) == 293 and len(_loads0(bak9d)["waypoints"]) == 294,
+      "save %s; under the lock: %s; the file holds %d waypoints, .bak1 %s"
+      % (err9d or "taken", seen.held or "nothing", len(doc9d["waypoints"]),
+         len(_loads0(bak9d)["waypoints"]) if bak9d else "MISSING"))
+check("9e. ... and the file is written as it always was: json.dumps(plan, indent=1) in text mode, the revision its "
+      "last key - a plan file from before this reads, and diffs, the same",
+      on_disk9d == _dumps0(doc9d, indent=1).replace("\n", os.linesep).encode("utf-8")
+      and list(doc9d)[-1] == "rev" and doc9d["rev"] == _C.load_mission()["rev"],
+      "%d bytes; last key %r" % (len(on_disk9d), list(doc9d)[-1]))
+_clear_baks()
+
+e9f = _C.Engine()
+e9f._link = _C.SimVcu(44.9, -67.0)
+e9f.armed = True
+_load0 = _C.load_mission
+engine_held = []
+
+
+def _load_seen(*a, **k):
+    engine_held.append(e9f._lock.locked())
+    return _load0(*a, **k)
+
+
+_C.load_mission = _load_seen
+try:
+    _, err9f = attempt(e9f.upload)
+finally:
+    _C.load_mission = _load0
+check("9f. an Upload reads the plan BEFORE it takes the Engine's lock - a big plan's autosave then delays the Upload "
+      "alone, never a Stop, a Hold or the telemetry (was: a Stop answered after 2124 ms)",
+      err9f is None and engine_held == [False] and e9f.plan_uploaded,
+      "upload %s; the plan read with the Engine's lock held: %s" % (err9f or "taken", engine_held))
+
 # 11-14. A BODY THAT IS NOT A PLAN IS REFUSED, AN EDIT TO AN OLDER REVISION IS REFUSED, AND EVERY
 # ROUTE ANSWERS (review #10). POST /api/mission saved whatever arrived: an unreadable body came back
 # from _read_json as {} and was written as an EMPTY plan; two pages that had loaded the same plan each
@@ -637,7 +804,8 @@ check("16g. a water level or its note, punch time or backwards flag that is not 
 # outline was cut at. Both dicts, type-checked; and NOTHING of them is a line or waypoint of the plan.
 P_A, P_B = {"lat": SV_WPS[0]["lat"], "lon": SV_WPS[0]["lon"]}, {"lat": SV_WPS[1]["lat"], "lon": SV_WPS[1]["lon"]}
 D_SURVEYS = [dict(SURVEYS[0], deferred=[{"i": 2, "a": P_A, "b": P_B, "why": "tide"},
-                                        {"i": 4, "a": P_B, "b": P_A, "why": "time"}], deferred_high_m=1.37),
+                                        {"i": 4, "a": P_B, "b": P_A, "why": "time"}], deferred_high_m=1.37,
+                  deferred_cut=67),        # (the deferred lines its record could not hold - the review of 2026-11-29)
              dict(SURVEYS[1], deferred=None, deferred_high_m=None)]
 d_plan = sv_plan(surveys=D_SURVEYS)
 _, d_err = attempt(_C.save_mission, d_plan)
@@ -661,7 +829,11 @@ d_bad = {"deferred lines not a list": sv_plan(surveys=[dict(SURVEYS[0], deferred
          "a deferred run that is a list": sv_plan(surveys=[dict(SURVEYS[0], deferred=[[P_A, P_B]])]),
          "the high water as text": sv_plan(surveys=[dict(SURVEYS[0], deferred_high_m="1.4")]),
          "the high water a bool": sv_plan(surveys=[dict(SURVEYS[0], deferred_high_m=True)]),
-         "the high water infinite": sv_plan(surveys=[dict(SURVEYS[0], deferred_high_m=float("inf"))])}
+         "the high water infinite": sv_plan(surveys=[dict(SURVEYS[0], deferred_high_m=float("inf"))]),
+         # (the review of 2026-11-29; on 1f63658 these three were taken as they came)
+         "the count left out as text": sv_plan(surveys=[dict(SURVEYS[0], deferred_cut="67")]),
+         "the count left out a bool": sv_plan(surveys=[dict(SURVEYS[0], deferred_cut=True)]),
+         "the count left out negative": sv_plan(surveys=[dict(SURVEYS[0], deferred_cut=-1)])}
 d_said = {k: refused(v) for k, v in d_bad.items()}
 check("16i. deferred lines or their high water that are not what they claim are REFUSED in words, naming the survey, "
       "and nothing is written",
@@ -918,8 +1090,8 @@ def _sq(i):
 
 
 AREAS = {"v": 1, "key": "survey_areas.geojson#1800000000000", "file": "survey_areas.geojson", "made": "2026-11-27T22:00:00Z",
-         "rows": [{"id": "A1", "name": "GOM-US-001 (part 1 of 2)", "pts": _sq(0), "holes": 0, "in_file": 4, "dropped": 0},
-                  {"id": "A2", "name": "GOM-US-001 (part 2 of 2)", "pts": _sq(1), "holes": 2, "in_file": 9, "dropped": 5}],
+         "rows": [{"id": "A1", "name": "AREA-US-001 (part 1 of 2)", "pts": _sq(0), "holes": 0, "in_file": 4, "dropped": 0},
+                  {"id": "A2", "name": "AREA-US-001 (part 2 of 2)", "pts": _sq(1), "holes": 2, "in_file": 9, "dropped": 5}],
          "order": ["A2", "A1"], "card": "A2", "carry": {"sp": 25.0, "ang": 90.0, "align": 1}}
 _C.MISSION_PATH = os.path.join(TMP, "mission.json")    # (15 re-pointed it with --mission; the plan's own path again)
 _C._MISSION_CACHE = None
@@ -1051,6 +1223,153 @@ check("19e. a survey's AREA tag - the list and area it was defined from - is sav
       and "area must be text" in refused(sv_plan(surveys=[dict(SURVEYS[0], area=7), SURVEYS[1]]))
       and "area must be text" in refused(sv_plan(surveys=[dict(SURVEYS[0], area="k" * 241), SURVEYS[1]])),
       "err %r; area %r" % (e19e, (m19e.get("surveys") or [{}])[0].get("area")))
+
+# 19h. AN IMPORT LANDS WHOLE, OR THE LIST IT REPLACED IS PUT BACK (the review of 2026-11-29). The list was written,
+#      then its state; a state write refused (a reader holding the file) left the NEW list beside the OLD list's state:
+#      503 to the page, the new list's states refused 409, and the old list's accepted 200 over a list not on disk.
+attempt(_C.save_areas, AREAS)
+held_l, held_s = open(_C.areas_path(), "rb").read(), open(_C.area_state_path(), "rb").read()
+NEW19 = dict(AREAS, key="other_areas.geojson#1800000000001", file="other_areas.geojson", order=["A1", "A2"], card="A1")
+_wja0 = _C._write_json_atomic
+
+
+def _state_refused(path, obj):
+    if os.path.abspath(path) == os.path.abspath(_C.area_state_path()):
+        raise PermissionError(13, "Access is denied (simulated reader holding the area state, every try)")
+    return _wja0(path, obj)
+
+
+_C._write_json_atomic = _state_refused
+try:
+    _, e19h = attempt(_C.save_areas, NEW19)
+finally:
+    _C._write_json_atomic = _wja0
+after_l, after_s = open(_C.areas_path(), "rb").read(), open(_C.area_state_path(), "rb").read()
+a19h = _C.load_areas()
+_, e19h_new = attempt(_C.save_area_state, {"v": 1, "key": NEW19["key"], "order": ["A1"], "card": "A1"})
+check("19h. an import whose STATE write fails puts the list it replaced BACK beside that list's own state - the import is "
+      "refused, the list held loads as it was, and a state for the list that failed is refused (was: the new list on "
+      "disk beside the old list's state)",
+      isinstance(e19h, OSError) and after_l == held_l and after_s == held_s and a19h == AREAS
+      and isinstance(e19h_new, _C.AreasStale),
+      "import %r; list %s, state %s; loads %s; the failed list's state %r"
+      % (e19h, "as it was" if after_l == held_l else "CHANGED", "as it was" if after_s == held_s else "CHANGED",
+         "the held list" if a19h == AREAS else (a19h or {}).get("key"), e19h_new))
+attempt(_C.save_areas, None)
+
+# 20. THE FILES BESIDE THE PLAN KEEP THEIR DAMAGED BYTES TOO (the review of 2026-11-29). ports.json and
+#     comms_config.json were read as "none" when they would not parse, and the next save wrote a fresh file over them -
+#     the operator's bases survived in no file; one in the wrong SHAPE (a list, a name that was a number) raised out of
+#     load_ports at import, and the console did not start. The area files were said (19d) and then overwritten.
+import contextlib  # noqa: E402
+import io  # noqa: E402
+_ports0, _comms0, _PORTS0 = _C.PORTS_PATH, _C.COMMS_CONFIG_PATH, _C.PORTS
+_C.PORTS_PATH = os.path.join(TMP, "ports.json")
+_C.COMMS_CONFIG_PATH = os.path.join(TMP, "comms_config.json")
+
+
+def _kept_copy(path, raw):
+    """The bytes of the .corrupt- copy of `raw` kept beside `path` (named by its hash), or None."""
+    import hashlib
+    p = "%s.corrupt-%s" % (path, hashlib.sha1(raw).hexdigest()[:10])
+    return open(p, "rb").read() if os.path.exists(p) else None
+
+
+def _boot(fn):
+    """fn() with stderr captured: (its value or the exception, what it said)."""
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        v, e = attempt(fn)
+    return (e if e is not None else v), err.getvalue()
+
+
+PORTS_BAD = b'{"active": "home", "ports": [{"id": "home", "name": "Home pier", "lat": 43.07, "lon": -70.71}, {"id": "b'
+COMMS_BAD = b'{"mode": "wifi", "host": "192.0.2.20", "user'
+with open(_C.PORTS_PATH, "wb") as f:
+    f.write(PORTS_BAD)
+with open(_C.COMMS_CONFIG_PATH, "wb") as f:
+    f.write(COMMS_BAD)
+try:
+    p20, said_p = _boot(_C.load_ports)
+    c20, said_c = _boot(_C._load_comms_config)
+    ports20 = list(p20["ports"]) if isinstance(p20, dict) else p20   # before the append below (the same dict)
+    _C.PORTS["ports"].append(_C.validate_port({"name": "Second pier", "lat": 43.0, "lon": -70.7}))
+    saved20 = _C.save_ports()                       # the next save writes a fresh registry over the damaged one
+    _C._save_comms_config("auto", "", "")
+    kept_p, kept_c = _kept_copy(_C.PORTS_PATH, PORTS_BAD), _kept_copy(_C.COMMS_CONFIG_PATH, COMMS_BAD)
+    check("20. a ports.json or comms_config.json that will not parse is COPIED ASIDE byte for byte and said, before the "
+          "next save writes over it - the console still starts, from the vessel spawn and the comms defaults (was: "
+          "read as none, and the operator's bases kept in no file)",
+          ports20 == [] and c20 == {"mode": "auto", "host": "", "username": ""}
+          and saved20 and kept_p == PORTS_BAD and kept_c == COMMS_BAD
+          and "kept as ports.json.corrupt-" in said_p and "kept as comms_config.json.corrupt-" in said_c,
+          "ports kept %s, comms kept %s; said %r / %r" % (kept_p == PORTS_BAD, kept_c == COMMS_BAD,
+                                                          said_p.strip()[:90], said_c.strip()[:90]))
+    shapes = {"a list": b"[]", "ports not a list": b'{"ports": 5}', "ports null": b'{"active": "home", "ports": null}',
+              "a name that is a number": b'{"ports": [{"name": 7, "lat": 43, "lon": -70}, '
+                                         b'{"name": "Good pier", "lat": 43.1, "lon": -70.7}]}',
+              "a model that is a number": b'{"ports": [{"name": "Odd", "lat": 43, "lon": -70, "ofs": 3}, '
+                                          b'{"name": "Good pier", "lat": 43.1, "lon": -70.7}]}'}
+    shaped = {}
+    for k, raw in shapes.items():
+        with open(_C.PORTS_PATH, "wb") as f:
+            f.write(raw)
+        r, _said = _boot(_C.load_ports)
+        shaped[k] = (sorted(p["name"] for p in r["ports"]) if isinstance(r, dict)
+                     else "RAISED %s: %s" % (type(r).__name__, r))
+        if _kept_copy(_C.PORTS_PATH, raw) == raw:
+            shaped[k] = (shaped[k], "kept")
+    COMMS_ODD = b'{"mode": 5, "host": ["x"], "username": "op"}'
+    with open(_C.COMMS_CONFIG_PATH, "wb") as f:
+        f.write(COMMS_ODD)
+    c20b, said_c20b = _boot(_C._load_comms_config)
+    with open(_C.COMMS_CONFIG_PATH, "wb") as f:     # ... and the file as the settings page writes it: neither
+        f.write(b'{"mode": "wifi", "host": "192.0.2.20", "username": "op"}')
+    c20b_ok, said_c20b_ok = _boot(_C._load_comms_config)
+    check("20b. a ports.json in the wrong SHAPE does not stop the console: a list, or ports null or not a list, reads as no "
+          "ports, a row with a name or model that is not text is skipped in words and the good rows load - each file KEPT "
+          "as it was, since the next save writes it without what was skipped; a comms field that is not text is its "
+          "default, SAID, and the file kept the same way; a whole comms file is neither (was: AttributeError out of "
+          "load_ports at import; then ports null and the comms defaults unsaid, and written over)",
+          shaped == {"a list": ([], "kept"), "ports not a list": ([], "kept"), "ports null": ([], "kept"),
+                     "a name that is a number": (["Good pier"], "kept"), "a model that is a number": (["Good pier"], "kept")}
+          and c20b == {"mode": "auto", "host": "", "username": "op"}
+          and "its mode, host are not text" in said_c20b and _kept_copy(_C.COMMS_CONFIG_PATH, COMMS_ODD) == COMMS_ODD
+          and c20b_ok == {"mode": "wifi", "host": "192.0.2.20", "username": "op"} and said_c20b_ok == "",
+          "%s; comms %r, said %r; a whole one %r, said %r" % (shaped, c20b, said_c20b.strip()[:120], c20b_ok,
+                                                             said_c20b_ok.strip()[:60]))
+    with open(_C.areas_path(), "wb") as f:
+        f.write(b'{"v": 1, "key": "trunc')
+    _, e20c = attempt(_C.load_areas)
+    check("20c. ... and an area list that will not parse is copied aside too, and its refusal names the copy - the next "
+          "import writes over it (19d said it, and kept nothing)",
+          isinstance(e20c, _C.MissionUnavailable) and _kept_copy(_C.areas_path(), b'{"v": 1, "key": "trunc') == b'{"v": 1, "key": "trunc'
+          and "kept as mission.json.areas.json.corrupt-" in str(e20c), repr(e20c)[:160])
+    # 20d. ... and an EMPTY file is said as empty and NOT copied: there is nothing in it to keep (roc_persist 15c - the
+    # ROC store's copy of nothing left nul.corrupt-da39a3ee5e where a suite ran; these are the console's own readers).
+    NOTHING = ".corrupt-da39a3ee5e"                 # a copy named by the sha1 of no bytes at all
+
+    def _copies_of_nothing():
+        return {n for d in {TMP, os.path.dirname(_C.areas_path())} for n in os.listdir(d) if n.endswith(NOTHING)}
+    before20d = _copies_of_nothing()
+    for pth in (_C.PORTS_PATH, _C.COMMS_CONFIG_PATH, _C.areas_path()):
+        with open(pth, "wb") as f:
+            f.write(b"")
+    p20d, said_p20d = _boot(_C.load_ports)
+    c20d, said_c20d = _boot(_C._load_comms_config)
+    _, e20d = attempt(_C.load_areas)
+    new20d = sorted(_copies_of_nothing() - before20d)
+    check("20d. ... and an EMPTY ports.json, comms_config.json or area list is said as empty and NOT copied aside - "
+          "there is nothing in it to keep (was: a `.corrupt-` copy of nothing, said as kept)",
+          isinstance(p20d, dict) and p20d.get("ports") == [] and c20d == {"mode": "auto", "host": "", "username": ""}
+          and "ports.json is empty" in said_p20d and "comms_config.json is empty" in said_c20d
+          and isinstance(e20d, _C.MissionUnavailable) and "it is empty" in str(e20d) and new20d == [],
+          "ports %r, said %r; comms %r, said %r; area list %r; copies of nothing %s"
+          % (p20d.get("ports") if isinstance(p20d, dict) else p20d, said_p20d.strip()[:70], c20d,
+             said_c20d.strip()[:70], str(e20d)[:90], new20d))
+finally:
+    _C.PORTS_PATH, _C.COMMS_CONFIG_PATH, _C.PORTS = _ports0, _comms0, _PORTS0   # nothing re-read from the app folder
+    attempt(_C.save_areas, None)
 
 
 # 10. None of it touched the operator's own plan.

@@ -593,6 +593,45 @@ async function check18() {
         + "write, or asks floorFollows after it - and there are exactly the three",
         () => said === "applyVesselToUI:floorFollows loadMission:floorFollows setMinDepth:rebuild",
         () => said);
+
+  // 18i. THE BUFFER'S CAP ON LOAD (the check of the review of 2026-11-29's own prose, 2026-11-30). The control holds the
+  // buffer to 0-200 m (setBuffer), but the console takes a plan's buffer_m at any finite size, and a plan written by hand
+  // or POSTed loaded its buffer as it stood - and the route search slows with the buffer, about tenfold for each tenfold
+  // from 1e6 m up, 11.8 s at 1e8 m on one 40 m square of land (freeNear leads an endpoint inside so large a buffer out
+  // at END_CLEAR_M, which legClearEN samples 2 m apart along each whole leg to the first free cell, three cells and more
+  // out, the cell half the buffer: routeAround's note on freeNear). A hull's own planning.nogo_buffer_m still floors
+  // the buffer above the cap (bufferFloor) - open, the review's Outcome.
+  PLAN = { waypoints: [], lines: [], buffer_m: 1e8, min_depth_m: 6, rev: 1 };
+  await Promise.race([page.loadMission(), new Promise((r) => setTimeout(r, 200))]);
+  const big18i = nogo.buffer;
+  PLAN = { waypoints: [], lines: [], buffer_m: 25, min_depth_m: 6, rev: 1 };
+  await Promise.race([page.loadMission(), new Promise((r) => setTimeout(r, 200))]);
+  const mid18i = nogo.buffer;
+  check("18i. a plan's buffer is loaded under the control's own 200 m cap: 1e8 m (a plan written by hand - the console "
+        + "takes any finite buffer) loads as 200 m, and 25 m as 25 m (was: 1e8 m, as it stood)",
+        () => big18i === 200 && mid18i === 25,
+        () => "1e8 m loaded as " + big18i + ", 25 m as " + mid18i);
+
+  // 18j. ... AND EVERY WRITER OF THE BUFFER: the census, as 18h's. A writer that takes the plan's or the control's value
+  // caps it at 200 m, and bufferFloor then floors it at the hull's own buffer, which nothing caps; applyVesselToUI
+  // re-floors the buffer in force at that hull buffer; setBuffer writes the value it capped.
+  // ⚠ A WRITER THAT WRITES A VARIABLE IS JUDGED WHERE THE VARIABLE IS SET (the check of the review's own prose,
+  // 2026-11-30): this read only the expression written, so setBuffer's `v` passed as "v" whatever v held - a copy of
+  // the page with setBuffer's cap removed passed every check here, and no other suite reads that cap.
+  const bw = [...code.matchAll(/nogo\.buffer\s*=(?!=)([^;\n]*)/g)].map((w) => {
+    const at = Math.max(code.lastIndexOf("\nfunction ", w.index), code.lastIndexOf("\nasync function ", w.index));
+    let rhs = w[1].trim();
+    if (/^[A-Za-z_$][\w$]*$/.test(rhs)) {       // the last assignment to that variable before the write, in its function
+      const set = [...code.slice(at, w.index).matchAll(new RegExp("(?<![\\w$.])" + rhs + "\\s*=(?![=>])([^;\\n]*)", "g"))].pop();
+      rhs = set ? rhs + "=" + set[1].trim() : rhs;
+    }
+    return (code.slice(at).match(/function (\w+)\(/) || [])[1] + ":" + (/Math\.min\(200,/.test(rhs) ? "capped" : rhs);
+  }).sort().join(" | ");
+  check("18j. the page writes nogo.buffer in exactly four places: the three that take the plan's or the control's value "
+        + "(loadMission, applyNogoControls, and setBuffer, judged where its v is set) cap it at the control's 200 m, and "
+        + "applyVesselToUI re-floors the buffer in force at the hull's own",
+        () => bw === "applyNogoControls:capped | applyVesselToUI:bufferFloor(nogo.buffer) | loadMission:capped | setBuffer:capped",
+        () => bw);
 }
 
 // 19. THE CONSOLE'S VESSEL, FOLLOWED (2026-11-09). The console flies ONE hull - /api/vessel serves it and every state
@@ -663,7 +702,9 @@ async function check19() {
     + " var lockWaiver = null; function lockFeatureKey(f){ return String(f); }\n" + DECL + "\n"
     + [grab(H, "bandWord"), grab(H, "modelFeatures"), grab(H, "inkFoldNow"), grab(H, "rebuildNogo"), grab(H, "floorFollows"),
        grab(H, "applyVesselToUI"), "async " + grab(H, "loadVessel"), grab(H, "vesselAdopted"),
-       grab(H, "vesselFollows"), "async " + grab(H, "switchVessel")].join("\n")
+       grab(H, "vesselFollows"), "async " + grab(H, "switchVessel"),
+       // the floor in force, said (the review of 2026-11-29; 19n) - absent from a build before it, which 19n then fails
+       H.includes("function nogoFloorSay(") ? grab(H, "nogoFloorSay") : ""].join("\n")
     + "\nreturn { loadVessel, vesselFollows, switchVessel, rebuildNogo, ASK_MS: VESSEL_ASK_MS,"
     + " get: () => ({ patClip, patDropped, busy: vesselBusy }), punch: (c) => { patClip = c; patDropped = null; } }; })()");
   const step = () => $("#sr_step").value, ids = () => V.VESSEL && V.VESSEL.id, last = () => notes[notes.length - 1];
@@ -830,6 +871,31 @@ async function check19() {
               && k2.held === "charlie" && k2.picker === "charlie" && k2.busy === 0
               && /^The console's vessel is now Charlie, switched outside this tab/.test(k2.note || ""),
         () => JSON.stringify({ k1, k2 }));
+
+  // 19n. THE FLOOR A NOTE NAMES IS THE ONE IN FORCE (the review of 2026-11-29). Both vessel notes quoted the hull's own
+  // floor (V.NOGO_MIN_DEPTH_M): with the operator's Min depth at 2 m, a switch to Alpha (her own 1 m) said "nogo floor
+  // 1.0 m" while the chart was built at 2 and the NOGO row said 2. Said now, and whose; a hull whose own floor is the
+  // deeper (Charlie, 4.5 m) says hers alone. And no text in the page fixes the floor at 1 m.
+  V.OPER_MIN_DEPTH_M = 2;
+  const n0 = notes.length;
+  CONSOLE = HULLS.alpha; refuse = "Disarm first";
+  await page.switchVessel("bravo");                     // refused - and the console flies Alpha now: loadVessel's note
+  refuse = null;
+  await page.switchVessel("charlie");                   // switchVessel's note, her own floor deeper
+  await page.switchVessel("alpha");                     // ... and the operator's
+  const n1 = notes.slice(n0).filter((t) => /nogo floor/.test(t));
+  V.OPER_MIN_DEPTH_M = 0;
+  await page.switchVessel("charlie");                   // back as 19k left her
+  const fixed1m = (H.match(/shallower than 1 m|1&nbsp;m floor|1&nbsp;m corrected/g) || []);
+  check("19n. the floor a vessel note names is the one IN FORCE - the operator's Min depth where deeper, and said so - "
+        + "and no text in the page fixes the floor at 1 m",
+        () => n1.length === 3
+              && n1[0] === "The console's vessel is now Alpha, switched outside this tab · nogo floor 2.0 m (your Min depth; "
+                          + "her own is 1.0 m) - this tab plans and guards for her"
+              && n1[1] === "Vessel: Charlie · nogo floor 4.5 m"
+              && n1[2] === "Vessel: Alpha · nogo floor 2.0 m (your Min depth; her own is 1.0 m)"
+              && fixed1m.length === 0,
+        () => JSON.stringify(n1) + (fixed1m.length ? "; fixed 1 m text: " + fixed1m.join(", ") : ""));
 
   // 19l. THE WIRING, as text: the frame, Take over, page start, and the console's frame.
   const on = noComments(grab(H, "onState"));

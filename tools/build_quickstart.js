@@ -35,8 +35,9 @@ c.push(H1("2  Get your bearings"));
 c.push(TBL(["Where", "What it is"], [
   ["Top bar", "Position, speed, heading, energy, and the SAFETY STATE — it reads SAFE until you arm"],
   ["Right-hand card", "The detailed vessel state, plus a RUN block once anything is planned"],
-  ["Button column", "Chart layers and planning modes"],
-  ["Bottom bar", "Run parameters and the commands"],
+  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table) and `SRC` (the chart source card)"],
+  ["Command bar, bottom", "The chart's own controls (`+` / `−`, BOAT, CHRT, NOGO), the four manuals (QUICK, OPS, TECH, DEV) and the commands, Arm to E-STOP"],
+  ["Path planning card", "Everything you plan with: the Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
   ["`?` bottom-left", "The built-in quick start card"],
 ], [1800, 7560]));
 c.push(P("Zoom with `+` / `−` (on the command bar, left of ARM), drag to pan, `BOAT` re-centers on the vessel. Turn on `NOGO` to see the keep-out zones the vessel will refuse to cross — that overlay is the single most useful thing on screen while you are learning. (Ops manual 4)"));
@@ -47,7 +48,7 @@ c.push(P("Nothing moves until you arm. That is the whole safety model in one sen
 c.push(B("Press `Arm`. The safety pill changes from SAFE."));
 c.push(B("RIGHT-CLICK a point on open water a few hundred meters away and choose GO-TO HERE. The chart's right-click menu is where the point commands live — Go-To, Set Home, Spawn, and the measuring tool. Until you arm, the Go-To row is grayed and tells you why."));
 c.push(B("Read the BANNER across the chart. It says whether the route went direct or was routed around obstacles, and how many waypoints it used."));
-c.push(P("The vessel drives there, around anything charted in the way, and station-keeps on arrival. Now try clicking a point on the far side of a pier or a shoal — the console will route a way round it, or REFUSE and pulse the offending feature with a cross. A refusal is a result, not a failure. (Ops manual 8.1, 2.4)"));
+c.push(P("The vessel drives there, around anything charted in the way, and station-keeps on arrival - then, with End of plan RTH (the default, section 5), comes back home. Set End of plan to Loiter to keep her at the point. Now try clicking a point on the far side of a pier or a shoal — the console will route a way round it, or REFUSE and pulse the offending feature with a cross. A refusal is a result, not a failure. (Ops manual 8.1, 2.4)"));
 
 // ------------------------------------------------------------------
 c.push(H1("4  Your first survey"));
@@ -77,7 +78,8 @@ c.push(P("The RUN block's `End mode` row tells you where THIS run will leave the
 // ------------------------------------------------------------------
 c.push(H1("6  Stopping"));
 c.push(TBL(["Control", "Effect"], [
-  ["`Pause`", "Holds position, keeps the next waypoint — `Start` resumes"],
+  ["`Pause`", "Takes the way off and keeps her place in the plan — `Start` resumes. Nothing holds her on station while paused: she drifts with any current or wind"],
+  ["`Hold`", "Station-keeps where she is, against current and wind"],
   ["`Stop`", "Aborts the run"],
   ["`E-STOP`", "Command-side motor cut and force-disarm. NOT the vessel's true failsafe — that is the transmitter."],
   ["`Reset`", "Simulator only: power-cycle back to a clean slate"],

@@ -139,7 +139,8 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
     att: /\$\("#p_pitch"\)\.textContent = st\.pitch_deg!=null \? st\.pitch_deg\+"°" : "--";/.test(H) && /self\.pitch = round\([^\n]*, 1\)/.test(PY),
     home: /homeTxt = String\(Math\.round\(brg\)%360\)\.padStart\(3,"0"\)\+"° · "\+fmtDist\(rng\);/.test(H),
     pos: /\$\("#p_pos"\)\.textContent = fmtLL\(asv\.lat, asv\.lon\);/.test(H),
-    wpt: /const wtxt = \(s\.wp_total \? \(s\.wp_index\|\|0\)\+" \/ "\+s\.wp_total : "--"\);/.test(H),
+    // numbered from 1 and capped at the route's count since the review of 2026-11-29 (check 7) - still N / N at its longest
+    wpt: /const wtxt = \(s\.wp_total \? Math\.min\(\(s\.wp_index\|\|0\)\+1, s\.wp_total\)\+" \/ "\+s\.wp_total : "--"\);/.test(H),
     time: /el\.textContent = L\+" · "\+U\+"Z";/.test(H),
     link: /\$\("#linktext"\)\.textContent = s\.mode \? \(s\.mode\+" · "\+\(s\.link\|\|"idle"\)\) : \(s\.link\|\|"idle"\);/.test(H),
     autonomy: /\$\("#autonomy"\)\.textContent = s\.estop \? "E-STOP" : auto;/.test(H) && /const auto = \(s\.autonomy\|\|"safe"\)\.toUpperCase\(\);/.test(H),
@@ -327,6 +328,28 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
   check("6d. A CONSOLE RESTART: the console's word lapses for a minute and comes back with no holder - nothing said (the chart's "
         + "stream is reconnecting); the chart back - nothing; the chart gone for the stale time FROM the return - red",
         () => backQuiet && chartBack && redFromReturn, () => JSON.stringify({ backQuiet, chartBack, redFromReturn }));
+
+  // 7 (the review of 2026-11-29): THREE READOUTS THAT SAID SOMETHING THE PAGE BESIDE THEM DID NOT. The WPT pill and the
+  // Mission Status row counted the waypoint she heads for from 0 ("0 / 31") beside the Intent card's "waypoint 1 of 31";
+  // the Run SPEED tip named a speed the COMMAND BAR selects, where no speed is selected; the port picker's tip told the
+  // operator to choose "+ Add port here...", a row the picker writes as "+ Save this view as a port…". Each held to what
+  // the page itself writes.
+  {
+    const wpt = (H.match(/const wtxt = [^;]*;/) || [""])[0];
+    const intent = /html \+= row\("waypoint", \(idx\+1\) \+ " of " \+ ir\.length/.test(H);
+    const barSelects = (H.slice(H.indexOf('<div class="cmdbar">'), H.indexOf('id="b_reset"')).match(/<select[^>]*id="([^"]+)"/g) || []);
+    const speedTip = /command bar (has selected|selects)/.test(H);
+    const addRow = (H.match(/add\.textContent="([^"]+)"/) || [])[1] || "";
+    const portTip = (H.match(/<select id="portSel"[^>]*title="([^"]*)"/) || [])[1] || "";
+    const named = addRow.replace(/[….]+$/, "");
+    check("7. the readouts say what the page beside them says: the WPT count numbers the waypoint she heads for from 1, as "
+          + "the Intent card does, never past the last; no tip names a speed the command bar selects (it has none); the "
+          + "port picker's tip names its last row as the picker writes it",
+          () => /Math\.min\(\(s\.wp_index\|\|0\)\+1, s\.wp_total\)/.test(wpt) && intent
+                && barSelects.every((x) => !/sp|speed/i.test(x)) && !speedTip
+                && named.length > 5 && portTip.indexOf("&quot;" + named) >= 0,
+          () => JSON.stringify({ wpt, intent, barSelects: barSelects.length, speedTip, addRow, inTip: portTip.indexOf("&quot;" + named) >= 0 }));
+  }
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);

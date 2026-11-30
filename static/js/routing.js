@@ -108,7 +108,7 @@
  * way" — the obstacle search and the COLREGS Rule 9 lane, which are mutually
  * recursive and therefore one module:
  *
- *   `routeAround(A, B, frame, ko, buf)`   A* around the keep-outs, rasterised
+ *   `routeAround(A, B, frame, ko, buf)`   A* around the keep-outs, rasterized
  *   `routeAroundSeg(...)`                 the same, split so a long leg keeps a fine grid
  *   `legPath(A, B, frame, ko, buf)`       the escalation ladder, or null
  *   `pruneStitch(full, frame, ko, buf)`   drop a vertex whose neighbors connect clear
@@ -265,14 +265,41 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
   // from the endpoint to it crosses no edge (legCrossesEN); the order is as it was, so a snap that never crossed
   // anything is the cell it always was. None within reach, and the endpoint is unroutable at this rung (the ladder
   // goes on; refused at every rung, the leg is refused rather than routed across).
+  // ⚠⚠ AND AN ENDPOINT CLEAR AT THE BUFFER IS JOINED TO ITS CELL BY A LEG CLEAR AT THE BUFFER (the review of
+  // 2026-11-29, finding 1). The raster over-approximates, so the cell a CLEAR endpoint falls in can be blocked, and the
+  // free cell taken in its place lay up to snapR cells off - the leg between them was neither the search's own path nor
+  // asked (the string-pull below takes a leg between consecutive points as it was). routeAroundSeg's split points,
+  // cleared by snapClearLL, met it whenever their cell was blocked: measured, a survey hop's 38.6 m leg 2.81 m off land
+  // at a 10 m buffer, shipped with no gate. Such an endpoint takes only a cell whose leg from it is legClearEN at the
+  // buffer; none within reach, and it is unroutable at this rung, as above. An endpoint INSIDE the buffer - a vessel
+  // alongside - is led out as before, across no edge (its leg cannot be clear at the buffer: it starts inside it).
+  // (Each radius asks only its own ring: a cell inside it was asked at a smaller radius and refused, so the cell taken,
+  // first in row-major order of the first radius with one, is the cell the whole square's walk took.)
+  // ⚠⚠ AND ONE INSIDE IT NO NEARER WHAT BLOCKS IT THAN IT IS (the adversarial review of that repair, 2026-11-29: F2).
+  // Asked only to cross no edge, and the ring walked from its south-west corner, the leg out of an endpoint 1.8 m off
+  // the end of a pier drawn as a line ran round the pier's end 0.07 m off it at a 5 m buffer, and a survey hop shipped
+  // it with no gate. It now keeps `endClearEN` - the endpoint's clearance less a quarter of the buffer, the radius
+  // gateLegClear asks of its run out of a blocked start, but never under END_CLEAR_M - and only one within END_CLEAR_M
+  // of what blocks it (touching) is led out across no edge alone, as before; legPath's `ends` asks the leg again at the
+  // same radius. (Open, the review's findings 58 and 59: at that floor legClearEN's samples, 0.1 m apart, let a leg by
+  // up to 0.05 m nearer; and the gate's own rule has no floor and is asked only at its samples.)
+  // (Open too, the check of the review's own prose, 2026-11-30: at a buffer far past the control's 200 m an endpoint is
+  //  inside it, led out at END_CLEAR_M, which legClearEN samples 2 m apart along each whole leg to the first free
+  //  cell, three cells and more out (the cell is half the buffer) - 79 and 106 million samples for the two legs round
+  //  one 40 m square at 1e8 m, where this search took 11.8 s, about tenfold for each tenfold buffer from 1e6 m up. The
+  //  page loads a plan's buffer under that cap (min_depth_floor 18i), but a hull file's own planning.nogo_buffer_m,
+  //  which the console takes at any size, still floors the buffer above it.)
   const snapR = Math.max(6, Math.ceil(90 / cell));
   const freeNear = (gx, gy, from) => {
+    const held = !blocked(from, ko, buffer);
+    const rIn = held ? buffer : endClearEN(from, ko, buffer), touching = !held && blocked(from, ko, rIn);
     for (let r = 0; r <= snapR; r++) {
       for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
+        for (let dx = -r; dx <= r; dx += (dy === -r || dy === r || dx === r) ? 1 : 2 * r) {
           const x = gx + dx, y = gy + dy;
-          if (x < 0 || y < 0 || x >= W || y >= H) continue;
-          if (!blk[y * W + x] && !legCrossesEN(from, { e: EX(x), n: NY(y) }, ko)) return [x, y];
+          if (x < 0 || y < 0 || x >= W || y >= H || blk[y * W + x]) continue;
+          const c = { e: EX(x), n: NY(y) };
+          if (!legCrossesEN(from, c, ko) && (touching || legClearEN(from, c, ko, rIn))) return [x, y];
         }
       }
     }
@@ -423,7 +450,16 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
 /** Nudge a point along ±(pe, pn) until it reaches clear water, or give up. */
 export function snapClearLL(p, frame, ko, buf, pe, pn) {
   if (!blocked(frame.toEN(p), ko, buf)) return p;
+  // (no clear water at a buffer that is not a finite number: at Infinity the step below never advanced, and the loop -
+  //  and routeAroundSeg, which asks it - ran for good; the adversarial review of 2026-11-29, F3. ⚠ Nor where the REACH
+  //  it derives is not: a finite buffer over about 9e306 m overflows buf * 20 to Infinity, and a snap whose every step
+  //  stayed blocked ran on (with no direction: no answer in 8 s); the check of the review's own prose, 2026-11-30. The
+  //  point a buffer's length off that it handed back there, longitude 1.2e302, was its first step's, not the overflow's:
+  //  a huge buffer under that can still get a point off the globe, a buffer or more out, and the route search at so
+  //  large a buffer is slow for a reason of its own (routeAround's note on freeNear) - both open, the planner at a huge
+  //  buffer, in the Outcome of docs/review-2026-11-29.md)
   const base = frame.toEN(p), lim = Math.max(150, buf * 20);
+  if (!(buf < Infinity && lim < Infinity)) return null;
   for (let d = Math.max(3, buf); d <= lim; d += Math.max(3, buf)) {
     for (const s of [1, -1]) {
       const e = base.e + pe * d * s, n = base.n + pn * d * s;
@@ -530,8 +566,20 @@ export function pruneStitch(full, frame, ko, buf, opts = {}) {
 }
 
 /** How near a keep-out a leg into (or out of) an endpoint inside the margin may come, beyond the blocked water the
- *  endpoint itself lies in: through none of it (see legPath). */
+ *  endpoint itself lies in: through none of it (see legPath). The least `endClearEN` answers. */
 export const END_CLEAR_M = 0.05;
+
+/** The radius a leg into (or out of) an endpoint `p` (frame meters) INSIDE the margin keeps: no nearer what blocks it
+ *  than `p` itself is, less a quarter of the buffer - the radius gateLegClear asks of the run out of a blocked start
+ *  (its `clearOf`, the largest radius clear round a point, by halving to the buffer, less a quarter of the buffer) -
+ *  and never under END_CLEAR_M, a floor the gate's own does not have.
+ *  ⚠ (the adversarial review of 2026-11-29, F2): at END_CLEAR_M alone the leg out of an endpoint 1.8 m off a pier's end
+ *  came round the end 0.07 m off it at a 5 m buffer, and a survey hop shipped it. */
+export function endClearEN(p, ko, buf) {
+  let lo = 0, hi = buf;
+  for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (blocked(p, ko, m)) hi = m; else lo = m; }
+  return Math.max(END_CLEAR_M, lo - buf / 4);
+}
 
 /** The leg P->Q is clear at `r` but for the blocked water contiguous with P (`pIn`) or with Q (`qIn`): sampled to find
  *  those runs, the rest asked with the exact `legClear`. */
@@ -580,10 +628,13 @@ export function clearButEnds(P, Q, frame, ko, r, pIn, qIn) {
 export function legPath(A, B, frame, ko, buf, opts = {}) {
   if (legClear(A, B, frame, ko, buf)) return [{ lon: B.lon, lat: B.lat }];
   const aIn = blocked(frame.toEN(A), ko, buf), bIn = blocked(frame.toEN(B), ko, buf);
+  // (each at that endpoint's own `endClearEN`: no nearer what blocks it than the endpoint is, less a quarter of the
+  //  buffer - END_CLEAR_M alone let a leg round a pier's end 0.07 m off it, F2 of the review of 2026-11-29)
+  const rA = aIn ? endClearEN(frame.toEN(A), ko, buf) : END_CLEAR_M, rB = bIn ? endClearEN(frame.toEN(B), ko, buf) : END_CLEAR_M;
   const ends = (pts) => {
     if (!pts || !pts.length) return null;
-    if (aIn && !clearButEnds(A, pts[0], frame, ko, END_CLEAR_M, true, false)) return null;
-    if (bIn && !clearButEnds(pts.length > 1 ? pts[pts.length - 2] : A, B, frame, ko, END_CLEAR_M, false, true)) return null;
+    if (aIn && !clearButEnds(A, pts[0], frame, ko, rA, true, false)) return null;
+    if (bIn && !clearButEnds(pts.length > 1 ? pts[pts.length - 2] : A, B, frame, ko, rB, false, true)) return null;
     return pts;
   };
 

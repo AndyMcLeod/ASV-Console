@@ -58,6 +58,8 @@ a control first - each killed by a named check, none by a crash:
     the set read as it stood last tick (no low-pass, or one of a tick)      -> 17i
     the low-passed set kept but never read; never moved from its first      -> 17i
     the low-passed set not begun afresh when a coast is spent               -> 17j
+and the review of 2026-11-29: stop() keeping the spent cap (or the coast) again, or not giving back the plan's
+own arming range -> 6d3 (the shipped code fails it: 1.00 kn of 7.0, armed None).
     and in sog_hold_kn itself: the crab's stop dropped, or at 1.0 not 0.9   -> 17e
         a set astern raising the triangle                                   -> 17e, 17f
         the set across her dropped; its sign turned                         -> 17d, 17g; 17c, 17d, 17e
@@ -335,6 +337,39 @@ v.start()
 moved_s = _made_good(v, end)
 check("6d2. ... and the same after a STOP, which is the other way to reach it",
       moved_s > 5.0, "made good %.1f m in 120 s" % moved_s)
+
+
+# ⚠ 6d3 - STOP SENDS HER BACK TO THE PLAN'S FIRST WAYPOINT, AND THE SPENT CAP DOES NOT GO WITH HER (the review of
+# 2026-11-29). The cap is the last approach's; it outlived Stop, and a three-waypoint plan whose drift-in was spent -
+# or stopped during it - was flown again from waypoint 0 at walking pace (1.00 kn on a 7 kn order). 6d2's one-leg plan
+# could not see it: its first waypoint IS its end, inside the arming range, where creeping in at the cap is right.
+def _three_wp(stop_when):
+    _C.CURRENTS = _FakeCurrents()
+    v = _C.SimVcu(43.07, -70.71)
+    wps = [_C.dest_point(v.lat, v.lon, 0.0, d) for d in (300.0, 600.0, 900.0)]
+    v.upload_plan([{"lat": a, "lon": b} for a, b in wps], 5.0, "survey", 2.0, completion="loiter", coast_from_m=140.0)
+    v.start()
+    for _ in range(8000):
+        v.tick(0.25)
+        if stop_when(v):
+            break
+    at = (v._coasting, v._coast_spent)
+    v.stop()
+    v.start()
+    for _ in range(480):                      # 2 min under way again
+        v.tick(0.25)
+    return at, v
+
+
+want_kn = _C.SPEED_KN["survey"]
+got3 = [(_three_wp(lambda v: v._coast_spent)), (_three_wp(lambda v: v._coasting))]
+check("6d3. a plan of three waypoints, its drift-in SPENT - or stopped DURING it - then Stop and Start: she flies back "
+      "to waypoint 0 at the plan's speed, the drift-in armed again at the plan's own range (was 1.00 kn, the spent cap)",
+      all(at[0] or at[1] for at, _ in got3)
+      and all(v.sog_kn >= 0.9 * want_kn and not v._coast_spent and v._coast_from_m == 140.0 and v._wp_index == 0
+              for _, v in got3),
+      "; ".join("stopped coasting=%s spent=%s -> %.2f kn of %.1f, spent=%s, armed=%s, wp %d"
+                % (at[0], at[1], v.sog_kn, want_kn, v._coast_spent, v._coast_from_m, v._wp_index) for at, v in got3))
 
 check("6e. ACCEPTANCE: the drift-in still HAPPENS - none of the above is satisfied by "
       "switching the coast off",

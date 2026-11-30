@@ -154,6 +154,21 @@ check("4. runs: r0's end with no start began dur_s before it; r1 paired by run_i
             && F.runText(R[0]) === "GOTO · 0:40 · 310 m · STOPPED — operator stop" && /still running when the recording ends$/.test(F.runText(R[2]))
             && F.runIdxAt(t0 + 300) === 1 && F.runIdxAt(t0 + 760) === -1 && F.runIdxAt(t0 + 880) === 2,
       () => R.map((r) => r.run_id + ": " + F.runText(r)).join(" | "));
+// 4b (the review of 2026-11-29): a SUPERSEDED run names what superseded it; its note is the old run's last vessel note -
+// where she was - and is said as that, not after a dash as if it were the cause. A record from before next_behavior
+// still names the run.
+const SUP = { run: "superseded", next_run_seq: 7, next_behavior: "rth", note: "loiter at waypoint 5", behavior: "goto", dur_s: 30 };
+const sup4 = F.runText({ end: SUP }), old4 = F.runText({ end: Object.assign({}, SUP, { next_behavior: undefined }) });
+check("4b. a superseded run says WHAT superseded it - the run and its behavior - and the old run's last note as hers",
+      () => sup4 === "GOTO · 0:30 · SUPERSEDED by run 7 (rth) · her last note: loiter at waypoint 5"
+            && old4 === "GOTO · 0:30 · SUPERSEDED by run 7 · her last note: loiter at waypoint 5",
+      () => sup4 + " | " + old4);
+// 4c (the review of 2026-11-29): the model line said NOAA's raw key - "harbour · 3 keep-out(s)"; the band in words, as the
+// chart page says it (its bandWord)
+const mod4 = F.fmtModel({ ready: true, band: "enc_harbour", n_polys: 3 }), mod4b = F.fmtModel({ ready: true, band: "enc_coastal", n_polys: 1 });
+check("4c. the model line says the band in words - harbor, not NOAA's key - and passes another band through stripped",
+      () => /^harbor · 3 keep-out\(s\)/.test(mod4) && /^coastal · 1 keep-out\(s\)/.test(mod4b) && !/harbour/.test(mod4),
+      () => mod4 + " | " + mod4b);
 
 // 5. THE PLAN TIMELINE, NO plan_loaded
 const rt = (wf, s) => { const p = wf.planAt(t0 + s); return p.route ? p.route.map((q) => Math.round((q.lat - LAT) * 1000)).join(",") : "none"; };

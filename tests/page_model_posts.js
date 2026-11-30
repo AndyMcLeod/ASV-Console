@@ -294,7 +294,7 @@ console.log("The page records what each decision was made against:");
   const { W, posts, env, nogo } = world();
   const t0 = env.now;
   let ko = koOf(VESSELS, FR, t0);
-  W.set.aisPolledAt(t0); W.set.aisVessels(VESSELS); W.set.aisKoNote(ko.length + " AIS contacts modelled");
+  W.set.aisPolledAt(t0); W.set.aisVessels(VESSELS); W.set.aisKoNote(ko.length + " AIS contacts modeled");
   W.set.clearance(liveClearance({ aisKo: ko, aisInReach: [ko[1]] }));
   W.logAisModel(); W.logAisModel();
   const A = of(posts, "ais_model"), d = A[0] && A[0].body.data;
@@ -306,7 +306,7 @@ console.log("The page records what each decision was made against:");
         + "which of them the ladder had in reach; asked twice it posts once",
         () => A.length === 1 && d.contacts.length === 3 && d.key === true && d.ids.length === 3
               && d.stale === false && d.blind === false && d.torn === false
-              && d.reach_m === 87.5 && d.poll_age_s === 0 && d.note === "3 AIS contacts modelled"
+              && d.reach_m === 87.5 && d.poll_age_s === 0 && d.note === "3 AIS contacts modeled"
               && mDist(mean, [21.2985, -157.8812]) < 1.5 && disc.hdg === null && disc.hdg_from === null
               && moored.hdg === 45 && moored.hdg_from === "heading" && moored.moving === false && typeof moored.rule === "string"
               && under.moving === true && under.hdg === 90 && under.hdg_from === "course" && under.in_reach === true

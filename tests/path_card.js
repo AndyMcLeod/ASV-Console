@@ -213,7 +213,7 @@ function world(ls) {
     let mode = "pan", rocPlaceKind = null, measPend = null, center = {lat: 43, lon: -70.7};
     let pathTab = "survey", pathFold = false, pathRulesFold = false, pathFollowFold = false, gotoTarget = null, searchRouted = env.searchRouted;
     let pat = {A: null, B: null, C: null}, search = {type: "expbox", datum: null}, transit = [], asv = {lat: 43.07, lon: -70.71};
-    let mission = {waypoints: [], lines: []}, armed = false, passageWps = [];
+    let mission = {waypoints: [], lines: []}, armed = false, passageWps = [], S = null;
     const canCommand = () => armed;
     const leadInM = () => env.lead[0], leadOutM = () => env.lead[1], V = env.V;
     ${SRC}
@@ -224,6 +224,7 @@ function world(ls) {
              set: (k, v) => { if(k === "pat") pat = v; else if(k === "transit") transit = v; else if(k === "search") search = v;
                               else if(k === "boundary"){ boundary = v; boundaryClosed = v.length >= 3; } else if(k === "patClip") patClip = v;
                               else if(k === "mission") mission = v; else if(k === "armed") armed = v; else if(k === "tab") pathTab = v;
+                              else if(k === "S") S = v;
                               else if(k === "rulesFold") pathRulesFold = v; else if(k === "followFold") pathFollowFold = v; } };`)(env);
   return { api, D, bodies, log, env };
 }
@@ -438,6 +439,29 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
         () => JSON.stringify(r));
   check("5e. ... drawn by render, after the passage layers (whose order passage_plan / passage_sail pin)",
         () => /drawPassage\(toScreen\);\s*\n\s*drawSail\(toScreen\);\s*\n\s*drawGotoTarget\(toScreen\);/.test(H));
+}
+// 5g (the review of 2026-11-29): THE HINT SAYS WHERE THE GO-TO LEAVES HER. It said "holds her at the point" under End of
+// plan RTH - the default - which sends her home from it (a Go-To is a chainable run: ops manual 11.5); the Go button's
+// tip said "hold there" and the Transit's Follow "station-keep at the end", with no word of the return.
+{
+  const w = world(), a = w.api, hint = () => w.D["#gt_hint"].textContent;
+  a.setGotoTarget({ lat: 43.09, lon: -70.72 });
+  const home = { lat: 43.07, lon: -70.71 }, said = {};
+  a.set("S", { completion: "rth", home }); a.pathReadings(); said.rthUnarmed = hint();
+  a.set("armed", true); a.pathReadings(); said.rth = hint();
+  a.set("S", { completion: "loiter", home }); a.pathReadings(); said.loiter = hint();
+  a.set("S", { completion: "rth", home: null }); a.pathReadings(); said.noHome = hint();
+  a.set("S", null); a.pathReadings(); said.noFrame = hint();
+  const goTip = (H.match(/id="gt_go"[^>]*title="([^"]*)"/) || [])[1] || "", trTip = (H.match(/id="tr_follow"[^>]*title="([^"]*)"/) || [])[1] || "";
+  check("5g. the Go-To hint says where the run leaves her: under End of plan RTH with a home, the point and then home; "
+        + "under Loiter, or with no home to go to, or before any frame, held at the point; the Go and Follow tips name both",
+        () => said.rth === "Go plans the route round the chart's keep-outs and takes her to the point, then End of plan RTH sends her home from it."
+              && /^ARM to Go \(and no E-STOP\)\. .*End of plan RTH sends her home from it\.$/.test(said.rthUnarmed)
+              && said.loiter === "Go plans the route round the chart's keep-outs and holds her at the point."
+              && said.noHome === said.loiter && said.noFrame === said.loiter
+              && /holds there/.test(goTip) && /End of plan RTH \(the default\), is sent home from it/.test(goTip)
+              && /station-keeps at its end/.test(trTip) && /End of plan RTH \(the default\), is sent home from it/.test(trTip),
+        () => JSON.stringify(said) + " | " + goTip + " | " + trTip);
 }
 
 // ── 6. the readings ────────────────────────────────────────────────────────────────────────────────────────────────────

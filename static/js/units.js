@@ -28,7 +28,7 @@ export const L_PER_GAL = 3.785411784;          // the US gallon
 let _distUnit = "km";                          // module-private; reach it via the accessors
 
 export function distUnit(){ return _distUnit; }
-// Returns the normalised value actually adopted, so a caller does not have to re-derive it.
+// Returns the normalized value actually adopted, so a caller does not have to re-derive it.
 export function setDistUnit(u){
   _distUnit = (u === "nm") ? "nm" : "km";
   return _distUnit;

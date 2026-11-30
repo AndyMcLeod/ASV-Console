@@ -14,6 +14,10 @@ source", and "the console should show the pontoons and the other features ENCDir
   5  the catalog and the downloads: refreshed by age, a failed refresh keeps the copy, a download that is not a whole
      cell refused, a cell the catalog does not name never read, the hold-offs kept on disk for the next process; a
      catalog past its age said in every process and what is read through it never kept; one from the future due;
+     (the review of 2026-11-29) a young copy that does not read due too, and named when no fresh one can be had (5e2).
+     TEETH: on 1f63658 5e2 fails - a JSON error on every read, NOAA never asked - and 16 failed now and then: a
+     refresh of the same size inside one tick of the file clock kept the old index; green in every run since; and
+     FETCH_TIMEOUT_S is the whole answer's (17) - on 1f63658 a host dripping a byte every 0.2 s was read to its end;
   6  a cell is parsed once: its read kept beside it, by this reader, and read back;
   7  the band pick, snap-to-water's read and the chart card read from the cells, ENCDirect only when they cannot be;
   8  the console's one TLS context; the child that builds a tile reads the console's cells and source;
@@ -639,6 +643,43 @@ check("5e. A CATALOG FROM THE FUTURE (written under a clock set back since) IS D
       lambda: fut.get("US5TSTAA") == 2 and asked_f == 1 and not src5f.catalog_stale and near and not far,
       lambda: "edition %s, asked %d, catalog_stale %s; a mark 1 s ahead %s, an hour ahead %s"
               % (fut.get("US5TSTAA"), asked_f, src5f.catalog_stale, near, far))
+
+# 5e2. A YOUNG CATALOG COPY THAT DOES NOT READ (the review of 2026-11-29): zeroed by a power cut before the replace
+# reached the disk, or damaged - due only by its age, every read failed on it for up to a day, named as a JSON error,
+# and NOAA was never asked.
+net5z = Net()
+src5z = fresh(net5z, os.path.join(TMP, "s57_zeroed"))
+src5z.catalog()                                      # kept, whole
+ZPATH = os.path.join(src5z.root, "enc.geojson")
+
+
+def zero5z():
+    size = os.path.getsize(ZPATH)
+    with open(ZPATH, "r+b") as f:                    # its bytes zeroed in place: the copy young by its mtime
+        f.write(b"\x00" * size)
+
+
+def cat5z():
+    try:
+        return len(again(net5z, src5z.root).catalog())
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+zero5z()
+n5z = net5z.calls.count(enc_cells.CATALOG_URL)
+z_up = cat5z()                                       # NOAA answering
+asked5z = net5z.calls.count(enc_cells.CATALOG_URL) - n5z
+zero5z()
+net5z.down.add("catalog")
+z_down = cat5z()                                     # NOAA silent
+mark5z = os.path.exists(os.path.join(src5z.root, "catalog.mark"))
+check("5e2. A YOUNG CATALOG COPY THAT DOES NOT READ IS DUE: refreshed at once, NOAA answering; NOAA silent, the read "
+      "fails as the CATALOG'S fault, in words (an OSError naming the copy kept) and the try marked (was: a JSON error "
+      "on every read, NOAA never asked, until the copy was a day old)",
+      lambda: z_up == len(BOXES) and asked5z == 1 and isinstance(z_down, str) and z_down.startswith("OSError")
+              and "catalog copy kept does not read" in z_down and mark5z,
+      lambda: "answering: %s (asked %d); silent: %s; marked %s" % (z_up, asked5z, z_down, mark5z))
 
 # ── 5f. a download kept as what it holds ────────────────────────────────────────────────────────────────────────────
 HU = [-70.20, 43.16, -70.10, 43.24]                  # a harbor cell of its own, north of HA
@@ -1827,6 +1868,71 @@ check("16. A REPLACE REFUSED WHILE ANOTHER PROCESS HOLDS THE FILE IS WAITED OUT:
               and held16[4] == [],
       lambda: "(edition, replaces, catalog_stale, marked, .part): held 0.2 s %s; throughout %s; the cell's read %s, "
               "kept %s" % (cat16, held16, rd16, kept16))
+
+# ── 17. a host that DRIPS (the review of 2026-11-29) ─────────────────────────────────────────────────────────────────
+# FETCH_TIMEOUT_S was each receive's: a host sending a byte a second was never timed out, a tile's child read it until
+# killed at ENC_TILE_BUILD_TIMEOUT_S (15 minutes) and left no hold-off mark. A local server, three ways: whole, a byte
+# every 0.2 s of 40 (8 s), and closed short of its Content-Length. FETCH_TIMEOUT_S 1 s here.
+import http.server as _hs                                       # noqa: E402
+import socketserver as _ss                                      # noqa: E402
+BODY17 = b"x" * 40
+
+
+class _H17(_hs.BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(BODY17)))
+            self.end_headers()
+            if self.path == "/whole":
+                self.wfile.write(BODY17)
+            elif self.path == "/drip":
+                for b in BODY17:
+                    time.sleep(0.2)
+                    self.wfile.write(bytes([b]))
+                    self.wfile.flush()
+            else:                                               # /short: half, then closed
+                self.wfile.write(BODY17[:20])
+                self.wfile.flush()
+                self.connection.shutdown(1)
+        except OSError:
+            pass
+
+    def log_message(self, *a):
+        pass
+
+
+class _TS17(_ss.ThreadingMixIn, _hs.HTTPServer):
+    daemon_threads = True
+
+
+srv17 = _TS17(("127.0.0.1", 0), _H17)
+threading.Thread(target=srv17.serve_forever, daemon=True).start()
+FT17 = enc_cells.FETCH_TIMEOUT_S
+enc_cells.FETCH_TIMEOUT_S = 1.0
+
+
+def get17(path):
+    t0 = time.monotonic()
+    try:
+        got = enc_cells.CellSource._urlopen("http://127.0.0.1:%d%s" % (srv17.server_address[1], path), None)
+        got = len(got)
+    except Exception as e:                                      # noqa: BLE001
+        got = type(e).__name__
+    return got, round(time.monotonic() - t0, 1)
+
+
+try:
+    whole17, drip17, short17 = get17("/whole"), get17("/drip"), get17("/short")
+finally:
+    enc_cells.FETCH_TIMEOUT_S = FT17
+    srv17.shutdown()
+check("17. FETCH_TIMEOUT_S IS THE WHOLE ANSWER'S: a host dripping a byte every 0.2 s is given up at the deadline (1 s "
+      "here) with a timeout, not read to its end 8 s on; an answer closed short of its Content-Length fails; a whole "
+      "one reads (was: the drip read to its end - a byte every 0.2 s never times a receive out)",
+      lambda: whole17[0] == len(BODY17) and drip17[0] == "TimeoutError" and drip17[1] < 2.0
+              and short17[0] == "IncompleteRead",
+      lambda: "(answer, seconds): whole %s, drip %s, short %s" % (whole17, drip17, short17))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n" + ("%d CHECK(S) FAILED (%d ran)" % (fails, ran) if fails else "all checks passed (%d)" % ran))

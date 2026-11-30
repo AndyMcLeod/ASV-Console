@@ -173,7 +173,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   // ... and the start it is cut for (the survey window, 2026-11-19: none here - tests/survey_window.js's subject)
   "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen", "clockHMS",
   // ... and the window's selection (phase 2: none here either - tests/survey_select.js's subject)
-  "windowSelects", "punchHighNow", "deferPastDuration", "deferSay",
+  "windowSelects", "punchHighNow", "deferPastDuration", "deferSay", "deferredFit", "deferredCutSay",
   // ... and Plan B's drawing (phase 3: none here, so every line of the drawing)
   "patSourceAll", "patOnlyIdx", "patSourceIdx"];
 const PAGE_DECLS = [/^let areaList = null, [^;]*;/m, /^const NO_LEAD = [^;]*;/m, /^const LEAD_GIVE = [^;]*;/m, /^const MAX_SURVEY_LINES = [^;]*;/m,

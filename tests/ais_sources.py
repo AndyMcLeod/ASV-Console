@@ -105,8 +105,14 @@ def wait_for(pred, timeout=6.0):
     return pred()
 
 
-def free_port():
-    s = socket.socket()
+def free_port(kind=socket.SOCK_STREAM):
+    # ⚠ A PORT FREE FOR TCP MAY BE ONE WINDOWS WILL NOT BIND FOR UDP (the review of 2026-11-29). The excluded port
+    # ranges are kept per protocol (`netsh int ipv4 show excludedportrange protocol=udp`): on the operator's machine
+    # 55662-56861 is reserved for UDP, nearly all of it free for TCP (all but 56580-56779 when checked), so while the
+    # OS's port counter passed through that window every port this picked by a TCP bind was refused for UDP (WinError
+    # 10013), the receiver retried every 3 s and 9c failed - intermittently, and under load. A port is asked for in the
+    # protocol it will be bound in.
+    s = socket.socket(socket.AF_INET, kind)
     s.bind(("127.0.0.1", 0))
     p = s.getsockname()[1]
     s.close()
@@ -479,7 +485,7 @@ check("9b. ... decoded to the documented vessel, provenance 'opencpn'",
               and 47.0 < vx.get("lat", 0) < 48.0 and -123.0 < vx.get("lon", 0) < -122.0,
       lambda: json.dumps(vx))
 
-udp_port = free_port()
+udp_port = free_port(socket.SOCK_DGRAM)
 src_udp = m.NmeaSource(reg_x, host="127.0.0.1", port=udp_port, udp=True,
                        label="nmea-udp-%d" % udp_port)
 src_udp.start()

@@ -162,6 +162,9 @@ const HELPERS = ["bandIndex", "indexFor", "ringIndexed", "ringInside", "ringDist
                  // A LEG ACROSS A CHARTED EDGE (the 2026-10-16 review, finding 1): asked at the snap, the ends and the gate
                  "segX", "legCrossesEN", "legCrosses",
                  "blockedInfo", "firstBlockAlong", "clearButEnds", "gateLegClear",
+                 // AN ENDPOINT INSIDE THE BUFFER IS LED OUT NO NEARER WHAT BLOCKS IT (the review of 2026-11-29): routeAround's
+                 // way out and legPath's ends ask the endpoint's own clearance of it
+                 "endClearEN",
                  "smoothTrack", "systemCenterline", "extendCenterline",
                  // A PRIVATE HELPER OF asv_core's routing module. The lane bodies grabbed
                  // above call it; this console's old copy inlined the same arc-length

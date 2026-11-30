@@ -228,6 +228,28 @@ check("4b. and canCommand - the gate on every chart-menu row that commands the b
         return viewOnly === false && W.canCommand({ armed: true, estop: false }) === true;
       },
       "armed and clear either way - the only difference is which tab is in charge");
+// 4c. THE TITLES COME BACK (the review of 2026-11-29): the sweep wrote VIEW ONLY over every dead control's title and
+// nothing put it back, so after TAKE OVER, Hold, RTH and Reset - authored titles nobody rewrites - went on saying
+// another tab was in charge. Two view-only passes (the second must not keep the VIEW ONLY words as the button's own),
+// then the take-over pass, in which Upload's own code has already written its title (applyCmdState runs first).
+const W4 = makeWorld("main");
+const by4 = (id) => W4.buttons.find((b) => b.id === id);
+const OWN4 = { b_hold: "Hold / station-keep at the present position", b_rth: "Return-to-Home: drive to the home point",
+               b_reset: "Sim power-cycle", b_upload: "ARM before uploading a plan" };
+for (const id in OWN4) by4(id).title = OWN4[id];
+W4.applySupervisor({ holder: "another-tab", stale: false, tabs: 2 });
+W4.applyViewOnly(); W4.applyViewOnly();
+const dead4 = ["b_hold", "b_rth", "b_reset", "b_upload"].every((id) => /VIEW ONLY/.test(by4(id).title));
+W4.applySupervisor({ holder: W4.CLIENT_ID, stale: false, tabs: 2 });
+by4("b_upload").title = "Send the plan on the chart to the boat.";
+W4.applyViewOnly();
+check("4c. ... and a tab back in charge gets each control's OWN words back - Hold, RTH and Reset their authored titles, "
+      + "Upload the one its code wrote this pass (not the one it had when the tab went view-only), and no control "
+      + "still says VIEW ONLY",
+      () => dead4 && ["b_hold", "b_rth", "b_reset"].every((id) => by4(id).title === OWN4[id])
+            && by4("b_upload").title === "Send the plan on the chart to the boat."
+            && W4.buttons.every((b) => !/VIEW ONLY/.test(b.title)),
+      () => "view-only " + dead4 + "; after TAKE OVER " + W4.buttons.map((b) => b.id + "='" + b.title.slice(0, 24) + "'").join(", "));
 // 5. the pill and the banner
 const W5 = makeWorld("main");
 W5.applySupervisor({ holder: "another-tab", stale: false, tabs: 2 });

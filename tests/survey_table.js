@@ -439,6 +439,13 @@ function commit(w, lines, anchors) {
           () => heldOff && tb.writes === writes + 1 && tb.innerHTML.includes('value="typed"'));
     v.w.renderSurveyTable();
     check("12e. ... and nothing changed, nothing is rewritten (the table is not rebuilt every frame)", () => tb.writes === writes + 1);
+    // 12e2 (the review of 2026-11-29): the units pill is a change - the rows kept km after a switch to nm
+    v.env.unit = "nm"; v.w.renderSurveyTable(); v.env.unit = undefined;
+    const inNm = tb.innerHTML, textNm = inNm.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");   // (the row holds its parts with no-break spaces)
+    check("12e2. ... but a units switch IS one: the table is rebuilt in the new unit",
+          () => tb.writes === writes + 2 && / nm\b/.test(textNm) && !/\d m\b/.test(textNm),
+          () => "writes " + (tb.writes - writes) + "; " + ((textNm.match(/[\d.]+ n?m\b/g) || []).slice(0, 4).join(", ")));
+    v.w.renderSurveyTable();
     v.w.editingSv = "S2"; v.w.renderSurveyTable();
     check("12f. the survey being edited is marked on its row, and the note under the table says what Update will do",
           () => /class="svrow[^"]* edit"[^>]*data-sv="S2"/.test(tb.innerHTML) && v.env.els["#sv_note"].style.display === ""
@@ -514,6 +521,20 @@ function commit(w, lines, anchors) {
                 && /load the 2 line\(s\) this survey's window deferred onto the card as a NEW survey/.test(tip2)
                 && /S2 Bob's &quot;&lt;pier&gt;&quot; stays as it is\.$/.test(tip2) && !!ls,   // (its name, escaped once)
           () => JSON.stringify(picks) + " | no drawing: " + (noDraw && noDraw.id) + " | tip ..." + tip2.slice(-90));
+    // 12k2. ... and the row's tip counts the lines its record could not hold among the deferred, never as drawn (the
+    // review of 2026-11-29, its second round: "5 line(s) DEFERRED - dashed lavender on the chart", then of 3 of them
+    // "not dashed")
+    svs.forEach((s) => { if (s.id === "S2") { s.deferred = [{ ...run, i: 1 }, { ...run, i: 3 }]; s.deferred_cut = 3; } });
+    v.w.renderSurveyTable();
+    const rowTip = (tb.innerHTML.match(/id="svr1" data-act="pick" data-sv="S2" title="([^"]*)"/) || [])[1] || "";
+    svs.forEach((s, k) => { s.deferred = keep[k]; delete s.deferred_cut; });
+    const at12 = rowTip.indexOf("DEFERRED");
+    check("12k2. a row whose record could not hold all its deferred lines counts them all and calls only the recorded "
+          + "ones dashed: \"5 line(s) DEFERRED by its window, not in the plan - 2 of them dashed lavender\" (was: all 5 "
+          + "\"dashed lavender\", then 3 of them \"not dashed\")",
+          () => /5 line\(s\) DEFERRED by its window, not in the plan - 2 of them dashed lavender on the chart: /.test(rowTip)
+                && /3 more deferred lines were too many to record/.test(rowTip),
+          () => "tip: ..." + rowTip.slice(Math.max(0, at12 - 12), at12 + 240));
     v.w.cardSv = null;
   }
 
@@ -836,6 +857,13 @@ function commit(w, lines, anchors) {
     v.env.els["#b_upload"].disabled = true; v.env.els["#b_upload"].title = "ARM before uploading a plan";
     await w.uploadFromSurvey("S2");
     const gated = v.env.log.uploads.length === 0 && /ARM before uploading a plan/.test(v.env.log.notes.slice(-1)[0] || "");
+    // 27b (the review of 2026-11-29): a reason that is a sentence of its own - the VIEW ONLY one - ends in a full stop,
+    // and the refusal used to add a second
+    v.env.els["#b_upload"].title = "VIEW ONLY — another browser tab is supervising this console. Stop, Pause and E-STOP work from any tab.";
+    await w.uploadFromSurvey("S2");
+    const note27b = v.env.log.notes.slice(-1)[0] || "";
+    check("27b. ... and quotes that reason ONCE-stopped: a reason ending in a full stop gets no second",
+          () => /work from any tab\.$/.test(note27b) && !/\.\.$/.test(note27b), () => JSON.stringify(note27b.slice(-40)));
     v.env.els["#b_upload"].disabled = false; await w.uploadFromSurvey("S2");
     check("27. Upload from here stands behind the Upload button's own gate and says its reason; open, it hands doUpload "
           + "the survey (1q-1s in tests/pause_resume.js drive what doUpload does with it)",
@@ -1062,7 +1090,9 @@ function buildWorld(env) {
     + "  if(!r){ patClip = null; return; }"
     + "  patClip = r.clip; patTransits = r.clip.slice(1).map(() => []); patLead = r.clip.map(() => ({in: 0, out: 0}));"
     + "  patRed = r.red || []; patJoined = true; ANCHORS = {A: pat.A, B: pat.B, C: pat.C, align: pat.align}; };\n"
-    + "const fmtDist = (m) => Math.round(m) + ' m';\n"
+    // (the distance unit the units pill sets - env.unit, 12e2; km, written in meters, unless a check switches it)
+    + "const distUnit = () => env.unit || 'km';\n"
+    + "const fmtDist = (m) => distUnit() === 'nm' ? (m / 1852).toFixed(2) + ' nm' : Math.round(m) + ' m';\n"
     + "let mission = {lines: [], waypoints: [], surveys: [], lead_mode: 'm', lead_in: 0, lead_out: 0, turn_ease: 'arc'};\n"
     + "let planKind = null; const NO_LEAD = {in: 0, out: 0};\n"
     + "let patClip = null, patTransits = [], patLead = [], patRepunchT = null, punchInFlight = null, drawn = [];\n"
@@ -1126,7 +1156,7 @@ function buildWorld(env) {
        // the survey window (2026-11-19)
        "surveyStartT", "surveyDurH", "surgeWhen", "clockHMS", "dateHMS", "commitWaitsForStart", "showSurveyWindow", "localInputOf",
        // ... phase 2
-       "deferredRecord", "surveyDeferredN", "deferredWhy", "fmtLevel",
+       "deferredRecord", "deferredFit", "deferredCutSay", "surveyDeferredN", "deferredWhy", "fmtLevel",
        // ... phase 3
        "showPlanBNote", "planBLines", "patOnlyIdx", "patSourceIdx"].map(grab).join("\n")
     + "\nreturn { get mission(){ return mission; }, set mission(v){ mission = v; },"

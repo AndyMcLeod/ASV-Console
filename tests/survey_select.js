@@ -14,14 +14,20 @@
 //   1-4   the pure parts: which drawn line a run lies on, cover / whole, the outline's depth window
 //   5     deferForWindow: what it defers and why - and what it never asks the outline of
 //   6     deferPastDuration: from the first line that ends past the duration, on the route's own meters and speeds
-//   7     the words: the punch summary, the empty-punch refusal, the survey's record, row count and tip
+//   7     the words: the punch summary, the empty-punch refusal, the survey's record, row count and tip; 7f more
+//         deferred runs than the record holds - whole lines kept, the rest counted and said (the review of 2026-11-29);
+//         7f2 the punch summary counts those among its own lines, dashed on the card until they are added.
+//         TEETH: on 1f63658 7f fails - the record cut at the 2000th run mid-line, 66 lines gone unsaid; 7f2 fails on the
+//         first repair, whose summary called them "more" and "not dashed" while the card dashed them
 //   8     the read: the horizon's high beside the window's low - only with a window - and the flight it is read over
 //   9     the high stamped on the cut: the live cut and the clearing's hold carry it
 //   10-12 THE REAL PUNCH over a real keep-out model: a shoal mid-line defers that line whole; no window and nothing is
 //         deferred; the outline keeps the water Max depth would take at the high (deferHighDR)
 //   13    STRIKES ARE NOT DEFERRALS: the window never touches a strike, and a line back from deferral keeps its own
 //   14    THE OUTLINE NEVER REACHES THE PLAN: Add to plan's lines and waypoints have none of it, the record has it - and
-//         every reader of the deferred lines is one that draws, says or records them (none routes, sends or flies)
+//         every reader of the deferred lines is one that draws, says or records them (none routes, sends or flies);
+//         14c the count a record too small for them left out is written at Add to plan (`deferred_cut`; the review of
+//         2026-11-29 - TEETH: a page that writes it null fails)
 //   15    the duration through punchNow: punched again without the lines past it, and Plan A inside it
 //   16    the outline's clips are kept through a strike's re-punch, and asked again for a new high
 //   17    the wiring: where the filter stands, the loop's order, what a press and a reset clear
@@ -82,6 +88,9 @@ function grabAt(name) {
   return { start, end: k + 1 };
 }
 function grab(name) { const r = grabAt(name); return H.slice(r.start, r.end); }
+// a function a build before it lacks - "" there, so 7f runs (and fails) on that build rather than the setup throwing
+// (the review of 2026-11-29: deferredFit and deferredCutSay); a page that has it calls it, so a rename still fails
+const grabNew = (name) => H.includes("function " + name + "(") ? grab(name) : "";
 function decl(re) {
   const m = H.match(re);
   if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
@@ -124,7 +133,8 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "punchStartT", "cutWaits", "punchStartSay", "commitWaitsForStart", "surveyStartT", "surgeWhen", "clockHMS",
   // THE WINDOW'S SELECTION - the subject
   "windowSelects", "punchHighNow", "srcLineOf", "runSpanM", "coversRuns", "wholeLine", "deferHighDR", "deferOutlineKo",
-  "deferTimeKey", "deferForWindow", "deferPastDuration", "deferSay", "deferredRecord", "turnTimeFactor",
+  "deferTimeKey", "deferForWindow", "deferPastDuration", "deferSay", "deferredRecord", "deferredFit", "deferredCutSay",
+  "turnTimeFactor",
   // ... AND PLAN B (phase 3): the water each deferred line needs, a drawing's own lines
   "needRungs", "needFloorM", "clipGridN", "uncoveredSamples", "deferNeedM", "patSourceAll", "patOnlyIdx", "patSourceIdx",
   // ... and the phase 3 review's: the drawing a Plan B's line numbers are of
@@ -195,7 +205,7 @@ function makeWorld(opts) {
     // (a moored ship where a check puts one - log.ais - in the punch's own plane: 10c)
     + "function aisMooredClipKeepouts(){ return {polys: log.ais || [], stale: false, note: null}; }\n"
     + "function aisClipSig(){ return String((log.ais || []).length); }\n"
-    + PAGE_FUNCS.map(grab).join("\n")
+    + PAGE_FUNCS.map((n) => (n === "deferredFit" || n === "deferredCutSay" ? grabNew : grab)(n)).join("\n")
     + "\nreturn { $, log, mission, punchOut, punchNow, punchRefusal, commitPattern, resetPattern, liveCut, punchHighNow,"
     + " strikeSelectedRun, flushRepunch, patCoverMid, deferPastDuration, roleSpeedMS, turnTimeFactor, srcLineOf,"
     + " get: () => ({pat, patClip, patRed, patJoined, patTransits, patUnsafe, patLead, patDefer, patDeferTime,"
@@ -367,7 +377,9 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
       + "const surgeWhen = (t) => 'Thu 14:00';\n"
       + decl(/^const SURVEY_DEFERRED_MAX = [^;]*;/m) + "\n"
       + ["fmtLevel", "deferSay", "emptyPunchRefusal", "deferredRecord", "surveyDeferredN", "deferredWhy"].map(grab).join("\n")
-      + "\nreturn {deferSay, emptyPunchRefusal, deferredRecord, surveyDeferredN, deferredWhy};")();
+      + "\n" + ["deferredFit", "deferredCutSay"].map(grabNew).join("\n")
+      + "\nreturn {deferSay, emptyPunchRefusal, deferredRecord, surveyDeferredN, deferredWhy, SURVEY_DEFERRED_MAX,"
+      + " deferredCutSay: typeof deferredCutSay === 'function' ? deferredCutSay : undefined};")();   // (7f2; "" before it)
     const d = { out: new Set([1, 3, 4]), tide: true, lowM: -0.12, highM: 1.04, highT: HIGH_T, durH: 2.5,
                 lines: [{ i: 1, why: "tide", runs: [[{ lat: 1, lon: 2 }, { lat: 1.001, lon: 2 }]] },
                         { i: 3, why: "time", runs: [[{ lat: 3, lon: 2 }, { lat: 3.001, lon: 2 }], [{ lat: 3.002, lon: 2 }, { lat: 3.003, lon: 2 }]] },
@@ -422,6 +434,60 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
                                             + "2 past its 2.5 h duration - they need -0.30 m to +0.50 m (outlined")
                 && Ww.deferSay(d1).includes("1 line DEFERRED - dashed on the chart, never flown: 1 past its 2.5 h duration - it needs +0.20 m (outlined"),
           () => Ww.deferredWhy(sn) + " | " + Ww.deferredWhy(s1n) + " | " + Ww.deferredWhy(stn) + " | " + Ww.deferSay(dn) + " | " + Ww.deferSay(d1));
+    // 7f. MORE DEFERRED RUNS THAN THE RECORD HOLDS (the review of 2026-11-29): 400 lines of 6 runs (a rocky shore) is 2400
+    // runs past SURVEY_DEFERRED_MAX. The record was cut at the cap's run, mid-line: 66 lines in no record, no row count
+    // and no Plan B, and nothing said.
+    const big = [];
+    for (let i = 0; i < 400; i++) {
+      const runs = [];
+      for (let r = 0; r < 6; r++) runs.push([{ lat: 43 + i * 1e-4, lon: -70.6 + r * 1e-3 }, { lat: 43 + i * 1e-4, lon: -70.6 + r * 1e-3 + 5e-4 }]);
+      big.push({ i, why: "time", runs, needM: 0.3 });
+    }
+    const dBig = { out: new Set(big.map((l) => l.i)), lines: big, of: [], tide: false, lowM: 0.1, highM: 1.2, highT: HIGH_T, durH: 2 };
+    let recBig, sayBig, whyBig, nBig, perLine;
+    try {
+      recBig = Ww.deferredRecord(dBig);
+      sayBig = Ww.deferSay(dBig);
+      perLine = new Map();
+      for (const r of recBig) perLine.set(r.i, (perLine.get(r.i) || 0) + 1);
+      const cut = 400 - perLine.size;                // what a record of whole lines leaves out
+      const sBig = { deferred: recBig, deferred_cut: cut };
+      whyBig = Ww.deferredWhy(sBig);
+      nBig = Ww.surveyDeferredN(sBig);
+    } catch (e) {
+      sayBig = whyBig = "THREW " + e.message;
+    }
+    check("7f. MORE DEFERRED RUNS THAN THE RECORD HOLDS: it keeps WHOLE lines (333, of 6 runs each) and the survey counts "
+          + "the 67 it could not hold - its row counts all 400, its tip and the punch summary say the 67 are in no Plan B "
+          + "(was: cut at the 2000th run mid-line, 66 lines gone unsaid)",
+          () => recBig && recBig.length === 1998 && perLine.size === 333 && [...perLine.values()].every((n) => n === 6)
+                && nBig === 400 && /67 more deferred lines were too many to record \(2000 runs at most\): not dashed, and in no Plan B/.test(whyBig)
+                && /67 of them are too many to record/.test(sayBig),
+          () => "record " + (recBig && recBig.length) + " runs of " + (perLine && perLine.size) + " lines; row counts " + nBig
+                + "; tip: " + String(whyBig).slice(-140) + " | summary: " + String(sayBig).slice(0, 200));
+    // 7f2. ... AND THE PUNCH SUMMARY COUNTS THEM AMONG ITS OWN (the review of 2026-11-29, its second round): it said "400
+    // lines DEFERRED - dashed on the chart" and then "67 MORE deferred lines ... not dashed" - but the 67 are of the 400,
+    // and on the card the punch dashes every one (patDefer's lines); only the plan's record leaves them undrawn. The row's
+    // tip, read from that record, counts them past its own as "more"; a record that holds none says "its N".
+    let cutCard1, cutAll1, cutAll5;
+    try {
+      cutCard1 = Ww.deferredCutSay(1, "card");
+      cutAll1 = Ww.deferredCutSay(1, "all");
+      cutAll5 = Ww.deferredCutSay(5, "all");
+    } catch (e) {
+      cutCard1 = cutAll1 = cutAll5 = "THREW " + e.message;
+    }
+    check("7f2. THE PUNCH SUMMARY COUNTS THE LINES ITS RECORD CANNOT HOLD AMONG ITS OWN: \"400 lines DEFERRED ... 67 of them "
+          + "are too many to record\" - dashed on the card, undrawn and in no Plan B once added - never \"67 more ... not "
+          + "dashed\"; a record that holds none says \"its 5 deferred lines\" (was: \"more\", and \"not dashed\" while the card "
+          + "dashed them)",
+          () => /400 lines DEFERRED - dashed on the chart, never flown: /.test(sayBig)
+                && /67 of them are too many to record \(2000 runs at most\): added to the plan, they are not dashed and in no Plan B - split the survey to plan them/.test(sayBig)
+                && !/67 more/.test(sayBig)
+                && cutCard1 === "1 of them is too many to record (2000 runs at most): added to the plan, it is not dashed and in no Plan B - split the survey to plan it"
+                && cutAll1 === "its deferred line was too many to record (2000 runs at most): not dashed, and in no Plan B - split the survey to plan it"
+                && cutAll5 === "its 5 deferred lines were too many to record (2000 runs at most): not dashed, and in no Plan B - split the survey to plan them",
+          () => "summary: " + String(sayBig).slice(0, 320) + " | card 1: " + cutCard1 + " | all 1: " + cutAll1 + " | all 5: " + cutAll5);
   }
 
   // 7d. the plan's surveys' deferred lines on the chart - but not the survey on the card, whose own punch draws its own
@@ -677,6 +743,27 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
                 && pyHits.every((l) => pyFn.includes(l) || /^SURVEY_DEFERRED_MAX = /.test(l) || /_check_survey_deferred\(sid, s\)/.test(l)),
           () => "named in " + [...where].join(", ") + (outside.length ? "; OUTSIDE: " + outside.join(", ") : "")
                 + "; server lines " + pyHits.length);
+    // 14c. ... AND A RECORD THAT CANNOT HOLD THEM ALL SAYS HOW MANY IT LEFT OUT (the review of 2026-11-29): the punch's own
+    // deferred lines grown past SURVEY_DEFERRED_MAX runs (400 more, of 6 runs each), then Add to plan. 7f judges the
+    // words and the record's helpers; this is the page's own write of the count, which nothing else pinned.
+    const wk = makeWorld();
+    wk.setWin(null, 10); wk.setLevel(READ);
+    await safely(() => wk.punchOut());
+    const dk = wk.get().patDefer;
+    if (dk && Array.isArray(dk.lines)) {
+      for (let i = 0; i < 400; i++) {
+        const runs = [];
+        for (let r = 0; r < 6; r++) runs.push([at(600 + r * 20, i * 5), at(610 + r * 20, i * 5)]);
+        dk.lines.push({ i: 2, why: "time", runs });
+      }
+    }
+    const pk = await safely(() => wk.commitPattern());
+    const reck = (wk.mission.surveys || [])[0] || {};
+    check("14c. ... and a punch whose deferred lines are more runs than the record holds (1 line of 1 run, then 400 of 6) "
+          + "is added with the whole lines that fit (334: 1,999 runs) and `deferred_cut` 67, the count of the rest",
+          () => !!dk && !pk.err && Array.isArray(reck.deferred) && reck.deferred.length === 1999 && reck.deferred_cut === 67,
+          () => (dk ? "" : "no deferred line to grow; ") + (pk.err ? "commit threw: " + pk.err.message + "; " : "")
+                + "record " + (reck.deferred && reck.deferred.length) + " runs, deferred_cut " + reck.deferred_cut);
   }
 
   // ── 15. the duration through punchNow ────────────────────────────────────────────────────────────────────────────

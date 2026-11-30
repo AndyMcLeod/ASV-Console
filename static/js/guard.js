@@ -269,7 +269,7 @@ export const PROJECT_TURN_RATE_DEG_S = 20;
 export const PROJECT_APPROACH_M = 2.0;
 /** The most of her way through the water the projected bow spends crabbing across a set: the sine of the widest
  *  crab angle, ~64 deg - the simulator's own line-follower clamp (SimVcu.tick). A cross-set stronger than that is
- *  not cancelled, and the projection carries her with it. */
+ *  not canceled, and the projection carries her with it. */
 export const CRAB_MAX_SIN = 0.9;
 /** Under an order over the ground (projectRoute, opts.sog): how far off its aim her bow may be, degrees, and the walk
  *  still be slowing her. Beyond it she is SWINGING THROUGH A CORNER, and is carried at the speed she has - as every

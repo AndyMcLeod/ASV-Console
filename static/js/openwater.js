@@ -257,7 +257,7 @@ function freeNear(fld, e, n) {
   return -1;
 }
 
-/** The field's free cells labelled by the connected water they lie in (1, 2, ...; 0 blocked), moving as the search
+/** The field's free cells labeled by the connected water they lie in (1, 2, ...; 0 blocked), moving as the search
  *  moves - eight ways, never cutting a blocked corner - so two cells share a label exactly when a search joins them. */
 function waterLabels(fld) {
   const { W, H, blk } = fld, N = W * H, lab = new Int32Array(N), q = new Int32Array(N);

@@ -53,6 +53,10 @@ runner scores a missing anchor as SKIP and a crash separately):
     demand "usage: /api/chartinfo?" and the re-run is caught by BOTH (enc 2c +
     chartinfo 2b). A mutation that survives the owner and is caught by a bystander is
     a WEAK CHECK finding, not a covered property.
+  * (the review of 2026-11-29) 11d and 14f fail on 1f63658 (11e, the acceptance beside 11d,
+    passes on both): warm_enc's inventory missed a writer's <file>.<pid>.<tid>.part, and
+    snap_to_water's timeout was never read (the answer waited 10 s for a read it was told
+    to give 0.5 s).
 """
 
 import json
@@ -225,6 +229,16 @@ try:
           lambda: get(port, "/api/chartinfo?bbox=1,2,3")[1].get("error", "")
           .startswith("usage: /api/chartinfo?"),
           lambda: get(port, "/api/chartinfo?bbox=1,2,3")[1].get("error", "")[:40])
+    # 2e. EDGES THAT ARE NOT NUMBERS (the review of 2026-11-29, finding 57): float() reads "nan" and "inf", and the box
+    # went on to the tile arithmetic - 502, "cannot convert float NaN to integer". Each route's own usage, 400.
+    nf = [("enc, NaN edges", "/api/enc?bbox=nan,nan,nan,nan", "usage: /api/enc?bbox="),
+          ("enc, infinite edges", "/api/enc?bbox=inf,0,inf,0", "usage: /api/enc?bbox="),
+          ("chartinfo, NaN edges", "/api/chartinfo?bbox=nan,nan,nan,nan", "usage: /api/chartinfo?bbox=")]
+    nf_got = [(label, want, get(port, p)) for label, p, want in nf]
+    check("2e. a box whose edges are not finite numbers (nan, inf) is each route's own usage, 400 - never a 502 in "
+          "Python's words (was: 502, \"cannot convert float NaN to integer\")",
+          lambda: all(c == 400 and (b.get("error") or "").startswith(want) for _, want, (c, b) in nf_got),
+          "; ".join("%s -> %d %s" % (label, c, (b.get("error") or "")[:44]) for label, _w, (c, b) in nf_got))
 
     # ⚠⚠ 2d. A BOX THE SIZE OF A STATE IS REFUSED, NOT EXTRACTED (2026-09-23). The page asked
     # for exactly this box - Erie to Delaware Bay, 5.05 x 3.38 degrees - because a stale home
@@ -528,6 +542,10 @@ else:
                    "features_v3_c.json.part",       # orphaned interrupted write, dead ver
                    "features_v5_a.json",
                    "features_v5_a.json.part",       # a LIVE part-write - must survive
+                   # the console's own temp names since review #27, <file>.<pid>.<thread>.part - dead and live; the
+                   # tool saw neither (the review of 2026-11-29), and a prune left the dead one behind
+                   "features_v3_d.json.4242.17.part",
+                   "features_v5_b.json.4242.17.part",
                    # NEITHER .json NOR .json.part, so the strict predicate rejects it and
                    # a loose `startswith("features_v")` accepts it. That divergence is the
                    # whole defect, and without a file of this shape in the fixture the
@@ -550,11 +568,11 @@ else:
         _announced = sum(_inv[v][0] for v in _dead) + sum(_inv[v][2] for v in _dead)
         _all = [f for _v, f, _p in _w.cached_files(_d)]
         check("11d. the prune deletes exactly the files its own inventory counted",
-              (lambda: _announced == len(_doomed) == 3),
+              (lambda: _announced == len(_doomed) == 4),
               "inventory says %d, prune_targets returns %d - a count and a delete reading "
               "the set two ways is how 122 became 124" % (_announced, len(_doomed)))
         check("11e. ... and it takes nothing it does not own",
-              (lambda: "features_v5_a.json.part" not in _doomed
+              (lambda: "features_v5_a.json.part" not in _doomed and "features_v5_b.json.4242.17.part" not in _doomed
                        and "features_v5_a.json" not in _doomed
                        and "features_v3_z.json.bak" not in _doomed
                        and "chartinfo_v1_x.json" not in _all),
@@ -891,6 +909,29 @@ try:
           lambda: snap_raise.get("ok") is False and snap_raise.get("failed") is True
                   and "not checked" in (snap_raise.get("note") or ""),
           "snap: %s" % snap_raise)
+
+    # 14f. THE TIMEOUT BOUNDS THE READ (the review of 2026-11-29): it was never read, and the port-by-name route - which
+    # counts on "snap_to_water (90 s)" - waited as long as the chart read took.
+    import threading as _th14
+    _go14 = _th14.Event()
+
+    def _slow(*a, **k):
+        _go14.wait(10.0)
+        return {"features": []}
+
+    A.fetch_enc_features = _slow
+    try:
+        _t14f = time.monotonic()
+        snap_slow = A.snap_to_water(20.05, -29.95, 1.0, timeout=0.5)
+        took14f = time.monotonic() - _t14f
+    finally:
+        _go14.set()                                   # the read behind the answer ends now
+        A.fetch_enc_features = _ff
+    check("14f. snap_to_water's TIMEOUT BOUNDS THE CHART READ: a read still going at 0.5 s answers then, `failed`, the "
+          "water not checked (was: the timeout never read - the answer waited for the read)",
+          lambda: took14f < 2.0 and snap_slow.get("ok") is False and snap_slow.get("failed") is True
+                  and "not checked" in (snap_slow.get("note") or ""),
+          "answered after %.2f s: %s" % (took14f, snap_slow))
 finally:
     A.ENC_DIR, A._enc_pick_band, A._enc_down_until = _sav14
     A._enc_down_until = 0.0

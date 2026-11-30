@@ -35,7 +35,7 @@ export const KN_TO_MS = 0.514444;
  *
  * Below this the relative velocity is dominated by report noise rather than by motion:
  * TCPA = -(R·V)/|V|² divides by |V|², so a near-zero relative speed produces enormous
- * times from millimetres of jitter. Two vessels drifting together at under this are not
+ * times from millimeters of jitter. Two vessels drifting together at under this are not
  * "converging in four hours", they are sitting there, and the honest answer is to say so.
  */
 export const MIN_REL_SPEED_MS = 0.05;      // ~0.1 kn
@@ -44,7 +44,7 @@ export const MIN_REL_SPEED_MS = 0.05;      // ~0.1 kn
  * Course-and-speed vector in meters per second, east/north.
  *
  * Course over GROUND, not heading: CPA is about where the hull is going, and a vessel
- * crabbing in a cross-set has a heading that points somewhere it is not travelling. Where
+ * crabbing in a cross-set has a heading that points somewhere it is not traveling. Where
  * COG is absent the contact is not reporting a track and there is nothing to project -
  * that is a null, not a zero, because a zero would assert the vessel is stopped.
  */
@@ -173,7 +173,7 @@ export function cpaAlong(track, target) {
  * AIS dimensions are referenced to the GNSS ANTENNA, not to the hull: A forward to the
  * bow, B aft to the stern, C to port, D to starboard. So the antenna - which is where the
  * reported lat/lon IS - sits at (C, A) within an (C+D) x (A+B) box, and on a 300 m ship
- * with the bridge aft that offset is most of the hull. Drawing the box centerd on the
+ * with the bridge aft that offset is most of the hull. Drawing the box centered on the
  * position would put a container ship's bow 100 m from where it really is.
  *
  * Returns null when nothing was broadcast, so the caller can fall back to a fixed glyph
@@ -189,7 +189,7 @@ export function hullBox(v) {
   const B = beam || (len ? len / 6 : 0);
   if (!(L > 0 && B > 0)) return null;
   // Where the reported position sits inside that box. Without the parts, assume the
-  // antenna is amidships - which is what a centerd glyph has always silently assumed.
+  // antenna is amidships - which is what a centered glyph has always silently assumed.
   const fwd = d && d.a ? d.a : L / 2;          // antenna -> bow
   const port = d && d.c ? d.c : B / 2;         // antenna -> port side
   return { lengthM: L, beamM: B, toBowM: fwd, toSternM: L - fwd,

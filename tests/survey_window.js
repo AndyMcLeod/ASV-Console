@@ -22,7 +22,9 @@
 //   6   commitWaitsForStart: the hold goes on only for a start she will wait for
 //   7   surveyTideMoved: no flag before its start; after it, as before
 //   8   the start and duration fields: the Start typed 24-hour <-> epoch, a half-typed time is no start; settings round
-//       trip; 8c the page's own surveyWindowChanged - a Start that does not read changes nothing, the field put back
+//       trip; 8c the page's own surveyWindowChanged - a Start that does not read changes nothing, the field put back;
+//       8d the Duration written back as what stands (the review of 2026-11-29). TEETH: on 1f63658 8d fails - 72
+//       taken as 24 h with the field still 72, and 0 or -1 as no duration, nothing said
 //   9   waitPlan (phase 4, in place of holdWaitRisk's refusal): the wait point searched at the lower of the water
 //       now and the lowest predicted at the start from her arrival to one tide past it, the chart read over the
 //       reach first; no point a refusal; an unread level the deep tier only; none without a start, a wait or a
@@ -351,6 +353,33 @@ console.log("A survey's start time and duration:");
               && e.st === null && e.dur === 2 && e.field === "" && e.notes === 2
               && e.note.includes("\"tomorrow 9\"") && e.note.includes("The survey still starts on arrival."),
         () => JSON.stringify({ a, b, c, d, e }));
+}
+// 8d. ... AND THE DURATION (the review of 2026-11-29): 72 was taken as 24 h, and 0 or -1 as none, the field (and its
+// folded line) still saying what was typed, nothing said.
+{
+  const els = {}, notes = [], calls = { read: 0, strip: 0 };
+  const $ = (q) => els[q] || (els[q] = { value: "" });
+  const w = new Function("$", "flashNote", "calls", "\"use strict\";\n"
+    + "let patStartT = null, patDurH = null, patClip = 'cut';\n" + decls("WATER_WINDOW_MAX_H")
+    + "const updatePatReadout = () => {}, render = () => {}, tideStripRefresh = () => { calls.strip++; },"
+    + " pathReadings = () => { calls.read++; };\n"
+    + fns("localInputOf", "epochOfLocalInput", "clockHMS", "dateHMS", "surveyWindowChanged")
+    + "return { get dur(){ return patDurH; }, surveyWindowChanged };")($, (m) => notes.push(m), calls);
+  const D = $("#sp_dur"), seen = {};
+  for (const typed of ["72", "0", "-1", "", "2.5", "abc"]) {
+    D.value = typed; notes.length = 0; w.surveyWindowChanged();
+    seen[typed] = { dur: w.dur, field: D.value, note: notes[0] || "" };
+  }
+  check("8d. THE DURATION is written back as what stands: 72 is 24 h, the field 24 and said at most 24 h; 0, -1 or no "
+        + "number changes nothing (the 24 h stands), the field put back and the note quoting it; blank is its own flight; "
+        + "2.5 stands as typed, nothing said",
+        () => seen["72"].dur === 24 && seen["72"].field === "24" && seen["72"].note.includes("at most 24 h")
+              && ["0", "-1"].every((k) => seen[k].dur === 24 && seen[k].field === "24"
+                                         && seen[k].note.includes("\"" + k + "\"") && seen[k].note.includes("The duration is still 24 h."))
+              && seen[""].dur === null && seen[""].field === "" && seen[""].note === ""
+              && seen["2.5"].dur === 2.5 && seen["2.5"].field === "2.5" && seen["2.5"].note === ""
+              && seen["abc"].dur === 2.5 && seen["abc"].field === "2.5" && seen["abc"].note.includes("The duration is still 2.5 h."),
+        () => JSON.stringify(seen));
 }
 
 // ── 9. waitPlan (the survey window phase 4: where she waits, in place of holdWaitRisk's refusal) ────────────────

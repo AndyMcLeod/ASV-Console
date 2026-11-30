@@ -40,6 +40,7 @@ TEETH (verified by mutation, with the checks each one produces):
     the cap is applied to the LIVE registry too               -> 7
     the offset default is overwritten by an absent field      -> 8
     a harness stops passing --roc-config                      -> 9, 10
+    the file's damaged bytes not kept / a wrong shape raising (the code before 2026-11-29, 1f63658) -> 15, 15b
 """
 
 import ast
@@ -325,6 +326,103 @@ check("14. A SAVE INTERRUPTED PART WAY (the disk full) leaves the file as it was
       "writes every ROC",
       lambda: after4 == before4 and left4 == [] and names(p4) == ["A", "B", "C"],
       lambda: "file %s; temp files %s; then %s" % ("unchanged" if after4 == before4 else "CHANGED: %r" % after4[:60], left4, names(p4)))
+
+# ---- 15. a file that is not one is KEPT and said, and a wrong shape cannot stop the console (the review of 2026-11-29) #
+# It was read as an empty registry without a word, and the next ROC placed wrote a fresh file over it; and a file in the
+# wrong shape raised out of _load - at import, so the console did not start.
+import contextlib  # noqa: E402
+import hashlib  # noqa: E402
+import io  # noqa: E402
+
+
+def _load_said(path):
+    """(the tracker or the exception, what it said on stderr)."""
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        try:
+            got = R.RocTracker(config_path=path)
+        except Exception as e:                      # noqa: BLE001 - reported by the check
+            got = e
+    return got, err.getvalue()
+
+
+BAD15 = b'{"rocs": [{"id": "shore-1", "name": "Pier office", "kind": "shore", "lat": 38.79, "lon": -75.1'
+p15 = fresh("trunc.json")
+with open(p15, "wb") as f:
+    f.write(BAD15)
+t15, said15 = _load_said(p15)
+kept15 = "%s.corrupt-%s" % (p15, hashlib.sha1(BAD15).hexdigest()[:10])
+if isinstance(t15, R.RocTracker):
+    t15.add("shore", name="New", lat=38.79, lon=-75.161)                    # the next placement writes a fresh file
+check("15. a roc_config.json that will not parse is COPIED ASIDE byte for byte and SAID before the next placement writes "
+      "over it (was: an empty registry without a word, and the operator's cards kept in no file)",
+      lambda: isinstance(t15, R.RocTracker) and os.path.exists(kept15) and open(kept15, "rb").read() == BAD15
+      and "kept as trunc.json.corrupt-" in said15 and names(p15) == ["New"],
+      lambda: "loaded %s; kept %s; said %r" % (type(t15).__name__, os.path.exists(kept15), said15.strip()[:100]))
+
+shapes15 = {"a list": b"[]", "rocs null": b'{"rocs": null}',
+            "an id that is a number": b'{"rocs": [{"id": 5, "name": "X"}, '
+                                      b'{"id": "shore-2", "name": "Good", "lat": 38.79, "lon": -75.16}]}',
+            "a name, a position and a heading that are not what they claim":
+                b'{"rocs": [{"id": "ship-3", "kind": "ship", "name": ["x"], "lat": "abc", "lon": -75.16, '
+                b'"heading": "east"}]}',
+            "a whole one, as this console writes it":
+                b'{"rocs": [{"id": "ship-4", "name": "Fine", "kind": "ship", "status": "staged", "range_m": 50.0, '
+                b'"bearing_deg": 180.0, "ref": "relative", "lat": 38.79, "lon": -75.16, "heading": 90.0, '
+                b'"speed_kn": 0.0}, {"id": "shore-5", "name": "Unplaced", "kind": "shore", "status": "staged", '
+                b'"range_m": 30.0, "bearing_deg": 0.0, "ref": "true", "lat": null, "lon": null}]}'}
+got15, said15b = {}, {}
+for k, raw in shapes15.items():
+    pk = fresh("shape-%d.json" % len(got15))
+    with open(pk, "wb") as f:
+        f.write(raw)
+    t, said15b[k] = _load_said(pk)
+    got15[k] = (sorted(r["id"] for r in t.snapshot()["rocs"]) if isinstance(t, R.RocTracker)
+                else "RAISED %s: %s" % (type(t).__name__, t))
+    if os.path.exists("%s.corrupt-%s" % (pk, hashlib.sha1(raw).hexdigest()[:10])):
+        got15[k] = (got15[k], "kept")
+_odd15 = "a name, a position and a heading that are not what they claim"
+check("15b. a roc_config.json in the wrong SHAPE does not stop the console: a list or rocs null is no ROC, a record whose id "
+      "is not text is skipped and the good one loads, and a name, position or heading that is not what it claims is the "
+      "default - each SAID, and the file KEPT as it was, since the next save writes it without them; a whole file is "
+      "neither (was: AttributeError / TypeError out of the registry at import; then rocs null and the defaults unsaid, "
+      "and written over)",
+      lambda: got15 == {"a list": ([], "kept"), "rocs null": ([], "kept"), "an id that is a number": (["shore-2"], "kept"),
+                        _odd15: (["ship-3"], "kept"), "a whole one, as this console writes it": ["ship-4", "shore-5"]}
+      and "its rocs are not a list" in said15b["rocs null"]
+      and "ship-3's position, name, heading not what it claims" in said15b[_odd15]
+      and said15b["a whole one, as this console writes it"] == "",
+      lambda: "%s; said %s" % (got15, {k: s.strip()[:110] for k, s in said15b.items()}))
+
+# ---- 15c. ... and an EMPTY file is said, and NOT copied: there is nothing in it to keep ------------------------------ #
+# The copy of 15 made a `.corrupt-` of nothing - and tests/roc_tracks.py names os.devnull ("nul" on Windows) as its
+# file, so the review's own sweep, run from the repo root, left nul.corrupt-da39a3ee5e there (2026-11-29). The null
+# device is read here with a scratch folder as the working directory, and that folder must stay empty.
+said15c, left15c = {}, {}
+for k, raw in {"empty": b"", "blank": b"  \r\n"}.items():
+    pk = fresh("empty-%s.json" % k)
+    with open(pk, "wb") as f:
+        f.write(raw)
+    t, said15c[k] = _load_said(pk)
+    left15c[k] = (sorted(r["id"] for r in t.snapshot()["rocs"]) if isinstance(t, R.RocTracker) else repr(t),
+                  sorted(n for n in os.listdir(TMP) if n.startswith(os.path.basename(pk) + ".")))
+cwd15c = fresh("cwd15c")                            # inside TMP, which goes at exit (tests/state_dir.py 1b)
+os.makedirs(cwd15c)
+_here15c = os.getcwd()
+os.chdir(cwd15c)
+try:
+    t_null, said_null = _load_said(os.devnull)
+finally:
+    os.chdir(_here15c)
+check("15c. ... and an EMPTY roc_config.json is said as empty and NOT copied aside - there is nothing in it to keep - nor "
+      "is the null device a suite names as its file (was: a `.corrupt-` copy of nothing, and nul.corrupt-da39a3ee5e "
+      "in the folder the suite ran from)",
+      lambda: all(v == ([], []) for v in left15c.values())
+      and all("is empty - no ROC is restored" in s for s in said15c.values())
+      and isinstance(t_null, R.RocTracker) and "is empty" in said_null and os.listdir(cwd15c) == [],
+      lambda: "left %s; said %s; the null device: %s, said %r, left in its folder %s"
+              % (left15c, {k: s.strip()[:60] for k, s in said15c.items()}, type(t_null).__name__,
+                 said_null.strip()[:60], os.listdir(cwd15c)))
 
 print("%d checks, %d failed" % (ran, fails))
 sys.exit(1 if fails else 0)

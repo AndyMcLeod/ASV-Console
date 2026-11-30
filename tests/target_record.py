@@ -550,10 +550,14 @@ check("19b. ... and an end in the state it reached, with the distance summed bet
       and re_[0]["energy"] == {"kind": "battery", "unit": "%", "start": 90.0, "end": 87.0, "used": 3.0},
       lambda: json.dumps(re_))
 LRUN.state(frame("running", 2))
-LRUN.state(frame("running", 3))
+LRUN.state(frame("running", 3, behavior="rth"))
 re2, rs2 = kinds(LRUN, "run_end"), kinds(LRUN, "run_start")
-check("19c. a new run_seq while running ends the run before it as 'superseded', naming the one that replaced it",
+# (and WHAT it was, the review of 2026-11-29: the new run's behavior, not the old one's - the playback says it, where it
+# had said the old run's last note as if it were the cause)
+check("19c. a new run_seq while running ends the run before it as 'superseded', naming the one that replaced it - its "
+      "run_seq and its behavior",
       lambda: len(re2) == 2 and re2[1]["run"] == "superseded" and re2[1]["run_seq"] == 2 and re2[1]["next_run_seq"] == 3
+      and re2[1].get("next_behavior") == "rth" and re2[1]["behavior"] == "goto"
       and [r["run_seq"] for r in rs2] == [1, 2, 3],
       lambda: json.dumps(re2[-1]))
 LRUN.quiet_on("t")

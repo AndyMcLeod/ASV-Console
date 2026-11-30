@@ -396,6 +396,12 @@ def validate_port(p, source="port"):
     in the Gulf of Guinea because a latitude was a string."""
     if not isinstance(p, dict):
         raise ValueError("%s: must be a JSON object" % source)
+    # ⚠ TEXT, OR REFUSED IN WORDS (the review of 2026-11-29): a name, model or note that was a NUMBER raised
+    # AttributeError from .strip() - out of load_ports at import, so a ports.json hand-edited that way stopped the
+    # console starting at all. An id that was one was taken as a number; it is refused with the rest now.
+    for k in ("name", "ofs", "note", "id"):
+        if p.get(k) is not None and not isinstance(p.get(k), str):
+            raise ValueError("%s: its %s must be text (got %r)" % (source, k, p.get(k)))
     name = (p.get("name") or "").strip()
     if not name:
         raise ValueError("%s: needs a name" % source)
@@ -514,16 +520,33 @@ def snap_to_water(lat, lon, min_depth, radius_km=12.0, timeout=90.0):
 
     Searches the ENC's depth areas around the point and walks OUTWARD in rings, so the
     berth chosen is the closest usable water rather than the first polygon in the file.
+
+    ⚠ `timeout` BOUNDS THE CHART READ (the review of 2026-11-29). It was never read: the port-by-name route, which
+    counts on "snap_to_water (90 s)", waited as long as the chart read took - a tile read is allowed 15 minutes - with
+    the operator's request held open. Past it the answer is `failed` (the water not checked) and the read carries on
+    behind it, so the tiles are on disk for the next try.
     """
     d = min(0.35, max(0.05, radius_km / 111.0))
     # ⚠ A CHART THAT COULD NOT BE READ IS NOT A PLACE WITH NO WATER (2026-11-21). NOAA's chart host went dark and this
     # answered "no charted depth areas within 12 km" for Nome - a harbor - so the port was flagged with a reason about
     # the place that was really about the service. A failed read says so (`failed`), and the route passes it on.
-    try:
-        data = fetch_enc_features((lon - d, lat - d, lon + d, lat + d), min_depth)
-    except Exception as e:
+    got = {}
+
+    def read():
+        try:
+            got["data"] = fetch_enc_features((lon - d, lat - d, lon + d, lat + d), min_depth)
+        except Exception as e:
+            got["error"] = e
+    reader = threading.Thread(target=read, name="snap-to-water", daemon=True)
+    reader.start()
+    reader.join(timeout)
+    if reader.is_alive():
         return {"ok": False, "failed": True,
-                "note": "the chart could not be read (%s) - the water was not checked" % type(e).__name__}
+                "note": "the chart was not read within %.0f s - the water was not checked" % timeout}
+    if "error" in got:
+        return {"ok": False, "failed": True,
+                "note": "the chart could not be read (%s) - the water was not checked" % type(got["error"]).__name__}
+    data = got["data"]
     if data.get("failed"):
         return {"ok": False, "failed": True,
                 "note": "%s - the water was not checked" % (data.get("note") or "the chart could not be read")}
@@ -577,27 +600,96 @@ def snap_to_water(lat, lon, min_depth, radius_km=12.0, timeout=90.0):
                             % (min_depth, radius_km)}
 
 
+def _quarantine_file(path, raw_b):
+    """Copy an unreadable file aside - once per distinct content - before anything can replace it, and return the
+    copy's path: `<path>.corrupt-<the first 10 hex of its bytes' sha1>`."""
+    out = "%s.corrupt-%s" % (path, hashlib.sha1(raw_b).hexdigest()[:10])
+    if not os.path.exists(out):
+        with open(out, "wb") as f:
+            f.write(raw_b)
+    return out
+
+
+def _read_settings_json(path, tag, then, keep=True):
+    """A settings file this console WRITES BACK (ports.json, comms_config.json) as a dict, or None - and never raises.
+
+    ⚠ A FILE THAT IS THERE BUT IS NOT ONE IS COPIED ASIDE FIRST (the review of 2026-11-29). Each of these was read as
+    "none" when it would not parse - ports.json with a line, comms_config.json without a word - and the next save
+    then wrote a fresh file over it: a truncated registry, measured, and the operator's bases survived in no file at
+    all. And one that parsed to the wrong SHAPE (a list, a name that was a number) raised out of the loader and the
+    console did not start. The plan file has kept its damaged bytes since review #5; these now do too, as
+    `<file>.corrupt-<hash>`, and say so - `then` is what the console does instead. `keep` False reads a file this
+    console never writes (the shipped ports.default.json), which is said and not copied. An EMPTY file holds nothing to
+    keep: it is said as empty and never copied - a copy of nothing kept nothing, and the ROC store's copy of the null
+    device a suite names as its file left `nul.corrupt-da39a3ee5e` in the folder the suite ran from."""
+    name = os.path.basename(path)
+    try:
+        with open(path, "rb") as f:
+            raw_b = f.read()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        print("[%s] %s could not be read (%s) - %s" % (tag, name, e, then), file=sys.stderr)
+        return None
+    if not raw_b.strip():
+        print("[%s] %s is empty - %s" % (tag, name, then), file=sys.stderr)
+        return None
+    try:
+        data = json.loads(raw_b.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("its top level is %s, not an object" % type(data).__name__)
+        return data
+    except ValueError as e:                        # UnicodeDecodeError is one
+        kept = ""
+        if keep:
+            try:
+                kept = " - kept as %s" % os.path.basename(_quarantine_file(path, raw_b))
+            except OSError as qe:
+                kept = " - and it could not be copied aside (%s)" % qe
+        print("[%s] %s is not readable (%s)%s; %s" % (tag, name, e, kept, then), file=sys.stderr)
+        return None
+
+
+def _keep_partly_read(path, tag, what="rows skipped"):
+    """A settings file that parsed but could not be taken WHOLE - a row skipped as not one, a field of the wrong type
+    read as its default - is copied aside as it is, because the next save writes it back without them (the review of
+    2026-11-29). `what` is what was not taken, as it is said."""
+    try:
+        with open(path, "rb") as f:
+            kept = os.path.basename(_quarantine_file(path, f.read()))
+        print("[%s] %s, %s and all, is kept as %s - the next save writes it without them"
+              % (tag, os.path.basename(path), what, kept), file=sys.stderr)
+    except OSError as e:
+        print("[%s] %s could not be copied aside (%s) - the next save writes it without the %s"
+              % (tag, os.path.basename(path), e, what), file=sys.stderr)
+
+
 def load_ports():
     """Read ports.json into PORTS. Never raises: a missing or corrupt registry leaves
-    the console working off the vessel's own spawn rather than refusing to start."""
+    the console working off the vessel's own spawn rather than refusing to start - and a
+    corrupt one is copied aside before the next save can write over it (_read_settings_json)."""
     global PORTS
     path = PORTS_PATH
     if not os.path.exists(path) and os.path.exists(PORTS_DEFAULT_PATH):
         path = PORTS_DEFAULT_PATH        # first run: start from what the repo ships
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-    except (OSError, ValueError) as e:
-        print("[ports] %s unreadable (%s) - falling back to the vessel spawn"
-              % (os.path.basename(PORTS_PATH), e), file=sys.stderr)
+    raw = _read_settings_json(path, "ports", "falling back to the vessel spawn", keep=(path == PORTS_PATH))
+    if raw is None:
         PORTS = {"active": None, "ports": []}
         return PORTS
+    rows = raw.get("ports")
+    skipped = "ports" in raw and not isinstance(rows, list)     # ports null too: no file this console writes says that
+    if skipped:
+        print("[ports] %s: its ports are not a list - none is read" % os.path.basename(path), file=sys.stderr)
+        rows = None
     out = []
-    for i, p in enumerate(raw.get("ports") or []):
+    for i, p in enumerate(rows or []):
         try:
             out.append(validate_port(p, "ports.json[%d]" % i))
         except ValueError as e:      # one bad row must not cost the whole registry
             print("[ports] skipping %s" % e, file=sys.stderr)
+            skipped = True
+    if skipped and path == PORTS_PATH:
+        _keep_partly_read(path, "ports")
     ids = [p["id"] for p in out]
     active = raw.get("active")
     PORTS = {"active": active if active in ids else (ids[0] if ids else None), "ports": out}
@@ -1100,7 +1192,9 @@ class SessionLogger:
                     "speed_target_kn", "fuel_l", "fuel_pct", "fuel_state", "off_station_m", "drifting", "forcing",
                     # (2026-11-29, a hull with a shaft: what the speed ordered is, her speed through the water, the
                     # shaft RPM ordered for it, and whether an order over the ground is held - SimVcu.tick)
-                    "speed_order", "stw_kn", "srpm", "sog_hold")
+                    "speed_order", "stw_kn", "srpm", "sog_hold",
+                    # (the review of 2026-11-29: the tank or pack empty, the propulsion off - SimVcu.tick)
+                    "energy_out")
     # ⚠ THE ENVIRONMENT IS ITS OWN STREAM, WRITTEN ON A VALUE CHANGE (2026-11-05). The four blocks were 43% of every
     # logged state and 95% repeats - only their ages ticked. They go into `env` records when a value changes (ages,
     # fetch stamps and page URLs are not values; a monitor_error IS one), in full at the first state after start and
@@ -1413,7 +1507,10 @@ class SessionLogger:
                 self._seq_hi = seq
             cur = self._run
             if cur is not None and seq != cur["seq"]:
-                self._end_run(cur, dict(cur["last"] or {}, run="superseded"), now, next_run_seq=seq)
+                # (and WHAT superseded it - this frame is the new run's: the review of 2026-11-29 found the playback
+                # saying "SUPERSEDED - <her last note>", which reads as the cause; the note is only where she was)
+                self._end_run(cur, dict(cur["last"] or {}, run="superseded"), now, next_run_seq=seq,
+                              next_behavior=ev.get("behavior"))
                 cur = self._run = None
             active = run in self.RUN_ACTIVE
             if cur is None and active and num and self._seq_ended is not None and seq <= self._seq_ended:
@@ -2079,6 +2176,11 @@ def _check_survey_deferred(sid, s):
                     and (nd is None or (isinstance(nd, (int, float)) and not isinstance(nd, bool) and math.isfinite(nd)))):
                 raise PlanRefused("survey %s's deferred line %d is not a run of its drawing (%s) - nothing was saved"
                                   % (sid, k + 1, repr(d)[:80]))
+    # ... and how many deferred lines that record could not hold (the review of 2026-11-29: the page cut them unsaid)
+    dc = s.get("deferred_cut")
+    if dc is not None and (isinstance(dc, bool) or not isinstance(dc, int) or dc < 0):
+        raise PlanRefused("survey %s's count of deferred lines left unrecorded must be a whole number (got %r) - "
+                          "nothing was saved" % (sid, dc))
     dh = s.get("deferred_high_m")
     if dh is not None and (isinstance(dh, bool) or not isinstance(dh, (int, float)) or not math.isfinite(dh)):
         raise PlanRefused("survey %s's deferred lines' high water must be a finite number of meters (got %r) - "
@@ -2138,31 +2240,6 @@ def _check_survey_settings(sid, st):
                           % (sid, v))
 
 
-def _stored_rev():
-    """The revision of the plan on disk: 0 for a plan saved before revisions existed, None when
-    there is no plan to be stale against (no file, or one that is not a JSON object - the save
-    replaces it and _keep_previous_plan copies it aside). A file that stays LOCKED is retried and
-    then refused, like every other read (review #5): a failed read must not restart the count."""
-    for _attempt in range(_MISSION_IO_TRIES):
-        try:
-            with open(MISSION_PATH, "rb") as f:
-                raw_b = f.read()
-        except FileNotFoundError:
-            return None
-        except OSError:
-            time.sleep(_MISSION_IO_WAIT_S)
-            continue
-        try:
-            old = json.loads(raw_b.decode("utf-8"))
-        except ValueError:
-            return None
-        if not isinstance(old, dict):
-            return None
-        r = old.get("rev")
-        return r if isinstance(r, int) and not isinstance(r, bool) and r >= 0 else 0
-    raise MissionUnavailable("mission.json could not be read to check its revision, so nothing was saved")
-
-
 _MISSION_CACHE = None      # the last plan read or written successfully - see mission_params
 _MISSION_IO_TRIES = 6      # a Windows sharing violation clears in milliseconds: ~0.3 s in all
 _MISSION_IO_WAIT_S = 0.05
@@ -2172,11 +2249,7 @@ MISSION_BACKUPS = 5        # mission.json.bak1 (newest) .. .bak5 - earlier PLANS
 def _quarantine_mission(raw_b):
     """Copy an unreadable plan file aside - once per distinct content - before anything can
     replace it, and return the copy's path."""
-    path = "%s.corrupt-%s" % (MISSION_PATH, hashlib.sha1(raw_b).hexdigest()[:10])
-    if not os.path.exists(path):
-        with open(path, "wb") as f:
-            f.write(raw_b)
-    return path
+    return _quarantine_file(MISSION_PATH, raw_b)
 
 
 def _read_mission_file():
@@ -2215,41 +2288,90 @@ def _read_mission_file():
     raise MissionUnavailable("mission.json could not be read (%s)" % last)
 
 
-def _keep_previous_plan(new_doc):
-    """Before a save replaces the file: copy a CORRUPT file aside, and when the plan's GEOMETRY is
-    changing, shift the previous plan into mission.json.bak1..bakN. Settings-only saves do not
-    churn the backups, and an empty plan never takes a slot - so a real plan saved over by an
-    empty one is always one file away. A backup that cannot be written is reported and does not
-    cost the operator the save; a corrupt file that cannot be copied aside DOES stop it."""
-    try:
-        with open(MISSION_PATH, "rb") as f:
-            raw_b = f.read()
-    except OSError:
-        return
+def _plan_geometry(d):
+    """What a backup slot is spent on: the plan's waypoints, lines and boundary - or None for a plan with no
+    waypoints and no lines (an empty plan never takes a slot). A survey TAG is not geometry (2026-10-02): the first save
+    of a plan from before surveys were kept tags every line and waypoint with S1 and moves nothing, and taking a backup
+    slot for it would push a real earlier plan out of .bak5 for a plan that has not changed."""
+    if not isinstance(d, dict) or not (d.get("waypoints") or d.get("lines")):
+        return None
+
+    def untagged(items):
+        return [{k: v for k, v in x.items() if k != "sv"} if isinstance(x, dict) else x for x in (items or [])]
+    return json.dumps([untagged(d.get("waypoints")), untagged(d.get("lines")), d.get("boundary") or []],
+                      sort_keys=True)
+
+
+# THE FILE AS THIS CONSOLE LAST WROTE IT: (its bytes, its revision, its geometry) - so the next save, finding those
+# bytes on disk, need not parse them back under the lock (the review of 2026-11-29). Anything else on disk is parsed.
+_LAST_SAVED = None
+
+
+def _plan_on_disk():
+    """The plan file as a save meets it, under _mission_lock: (raw bytes or None, its revision or None, its geometry
+    or None, corrupt). The revision is 0 for a plan saved before revisions existed and None when there is no plan to be
+    stale against (no file, one that is not JSON, or not an object). A file that stays LOCKED is retried and then
+    refused, like every other read (review #5): a failed read must not restart the count."""
+    for _attempt in range(_MISSION_IO_TRIES):
+        try:
+            with open(MISSION_PATH, "rb") as f:
+                raw_b = f.read()
+            break
+        except FileNotFoundError:
+            return None, None, None, False
+        except OSError:
+            time.sleep(_MISSION_IO_WAIT_S)
+    else:
+        raise MissionUnavailable("mission.json could not be read to check its revision, so nothing was saved")
+    if _LAST_SAVED is not None and _LAST_SAVED[0] == raw_b:
+        return raw_b, _LAST_SAVED[1], _LAST_SAVED[2], False
     try:
         old = json.loads(raw_b.decode("utf-8"))
     except ValueError:
-        _quarantine_mission(raw_b)
-        return
+        return raw_b, None, None, True
+    if not isinstance(old, dict):
+        return raw_b, None, None, False
+    r = old.get("rev")
+    return raw_b, (r if isinstance(r, int) and not isinstance(r, bool) and r >= 0 else 0), _plan_geometry(old), False
 
-    # A survey TAG is not geometry (2026-10-02): the first save of a plan from before surveys were kept tags every
-    # line and waypoint with S1 and moves nothing, and taking a backup slot for it would push a real earlier plan out
-    # of .bak5 for a plan that has not changed.
-    def untagged(items):
-        return [{k: v for k, v in x.items() if k != "sv"} if isinstance(x, dict) else x for x in (items or [])]
 
-    def geometry(d):
-        return json.dumps([untagged(d.get("waypoints")), untagged(d.get("lines")), d.get("boundary") or []],
-                          sort_keys=True)
-    if (not isinstance(old, dict) or not (old.get("waypoints") or old.get("lines"))
-            or geometry(old) == geometry(new_doc)):
-        return
+def _move_retrying(src, dst):
+    """os.replace of a backup slot, retried as _replace_retrying is (any reader holding either file refuses it on
+    Windows) - but on its last failure it RAISES and removes nothing: the file it could not move is a plan."""
+    for i in range(_MISSION_IO_TRIES):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == _MISSION_IO_TRIES - 1:
+                raise
+            time.sleep(_MISSION_IO_WAIT_S)
+
+
+def _keep_previous_plan(raw_b):
+    """AFTER a save has replaced the file: shift the plan it replaced (`raw_b`, its bytes) into mission.json.bak1..bakN.
+    Settings-only saves do not call it, and an empty plan never takes a slot - so a real plan saved over by an empty one
+    is always one file away (save_mission decides both).
+
+    ⚠ AFTER, NOT BEFORE (the review of 2026-11-29). It ran before the replace, so a save REFUSED there (a reader
+    holding the file: 503) had already turned the backups over - three refusals, and .bak1-.bak5 read P6 P6 P6 P6 P5,
+    P1-P4 gone. And a slot held by a reader stopped the turn half way with a bare os.replace: the plan replaced was then
+    kept in no file at all, and the save answered 200. Each move is retried now; a slot that will still not move stops
+    the turn there with nothing removed, and the plan replaced is kept under a name of its own
+    (mission.json.kept-<time>-<pid>) - never written over the plan still in .bak1. A backup that cannot be written is
+    reported and does not cost the operator the save (the plan itself is already on disk)."""
     try:
         for i in range(MISSION_BACKUPS, 1, -1):
             older = "%s.bak%d" % (MISSION_PATH, i - 1)
             if os.path.exists(older):
-                os.replace(older, "%s.bak%d" % (MISSION_PATH, i))
-        with open(MISSION_PATH + ".bak1", "wb") as f:
+                _move_retrying(older, "%s.bak%d" % (MISSION_PATH, i))
+        dst = MISSION_PATH + ".bak1"
+    except OSError as e:
+        dst = "%s.kept-%s-%d" % (MISSION_PATH, time.strftime("%Y%m%d-%H%M%S"), os.getpid())
+        print("[mission] a backup slot could not be moved (%s): the plan replaced is kept as %s"
+              % (e, os.path.basename(dst)), file=sys.stderr)
+    try:
+        with open(dst, "wb") as f:
             f.write(raw_b)
     except OSError as e:
         print("[mission] could not keep a backup of the previous plan: %s" % e, file=sys.stderr)
@@ -2427,14 +2549,27 @@ _LIST_KEYS = ("v", "key", "file", "made", "rows")
 
 
 def _read_json_or_none(p, what):
-    """A file's JSON; None for one not there. One that cannot be read raises MissionUnavailable in words."""
+    """A file's JSON; None for one not there. One that cannot be read raises MissionUnavailable in words - and one that
+    will not PARSE is copied aside first (the review of 2026-11-29), because the next import or state save writes over
+    it; the plan file has kept its damaged bytes so since review #5."""
     try:
-        with open(p, "r", encoding="utf-8") as f:
-            return json.load(f)
+        with open(p, "rb") as f:
+            raw_b = f.read()
     except FileNotFoundError:
         return None
-    except (OSError, ValueError) as e:
+    except OSError as e:
         raise MissionUnavailable("%s (%s) could not be read: %s" % (what, os.path.basename(p), e))
+    try:
+        return json.loads(raw_b.decode("utf-8"))
+    except ValueError as e:
+        if not raw_b.strip():                      # nothing in it to keep: said, never copied (_read_settings_json)
+            raise MissionUnavailable("%s (%s) could not be read: it is empty - nothing to keep"
+                                     % (what, os.path.basename(p)))
+        try:
+            kept = "kept as %s" % os.path.basename(_quarantine_file(p, raw_b))
+        except OSError as qe:
+            kept = "and it could not be copied aside (%s)" % qe
+        raise MissionUnavailable("%s (%s) could not be read: %s - %s" % (what, os.path.basename(p), e, kept))
 
 
 def load_areas():
@@ -2477,8 +2612,32 @@ def save_areas(a):
             _write_json_atomic(area_state_path(), None)
             _write_json_atomic(areas_path(), None)
         else:
+            # ⚠ AN IMPORT LANDS WHOLE, OR THE LIST IT REPLACED IS PUT BACK (the review of 2026-11-29). The list was
+            # written, then its state; a state write that failed (a reader holding the file) left the NEW list on disk
+            # beside the OLD list's state - the page told 503, the new list's own states refused 409, and the old
+            # list's accepted 200 over a list no longer there. The state write is atomic, so on its failure the old
+            # state is still on disk: the old list's bytes go back beside it, and the two agree again.
+            try:
+                with open(areas_path(), "rb") as f:
+                    prev = f.read()
+            except FileNotFoundError:
+                prev = None                     # no list held before: putting it back is removing the new one
             _write_json_atomic(areas_path(), {k: a.get(k) for k in _LIST_KEYS})
-            _write_json_atomic(area_state_path(), st)
+            try:
+                _write_json_atomic(area_state_path(), st)
+            except OSError:
+                try:
+                    if prev is None:
+                        os.remove(areas_path())
+                    else:
+                        tmp = "%s.%d.%d.part" % (areas_path(), os.getpid(), threading.get_ident())
+                        with open(tmp, "wb") as f:
+                            f.write(prev)
+                        _replace_retrying(tmp, areas_path())
+                except OSError as e:
+                    print("[areas] the import failed at its state, and the list it replaced could not be put back "
+                          "(%s): import the file again" % e, file=sys.stderr)
+                raise
 
 
 def save_area_state(st):
@@ -2672,20 +2831,36 @@ def save_mission(m):
     # ⚠ THE LOCK THE READS NOW HOLD TOO, the previous plan kept (_keep_previous_plan), a temp
     # file per writer, and the replace retried - review #5, see _read_mission_file. The revision is
     # read and written inside the same lock, so two saves cannot both pass as the next one.
+    #
+    # ⚠⚠ AND NOTHING SLOW IS DONE INSIDE IT (the review of 2026-11-29). The plan was serialized there (json.dumps with
+    # an indent is Python's slow encoder: 7.5 s for an area list's 150 000 corners), the file read and PARSED twice (the
+    # revision, then the backup's geometry), and an Upload's load_mission waited on the lock inside the Engine's own -
+    # measured: a Stop answered after 2124 ms and the telemetry stalled 2.09 s on a 1.86 MB plan. Now the plan is
+    # serialized and its geometry taken BEFORE the lock (the revision, the one thing that needs it, is spliced in as the
+    # last key, exactly where `doc["rev"] = ...` put it), the file is read once and parsed only when it is not the bytes
+    # this console last wrote, and the backups turn after the replace.
+    body = json.dumps(doc, indent=1)
+    geo_new = _plan_geometry(doc)
+    global _LAST_SAVED
     with _mission_lock:
-        cur = _stored_rev()
+        raw_b, cur, geo_old, corrupt = _plan_on_disk()
         if m.get("rev") is not None and cur is not None and m["rev"] != cur:
             raise PlanConflict("the plan was changed from somewhere else after this page loaded it - "
                                "another tab or window saved revision %d, and this edit was made to "
                                "revision %d - so nothing was saved; reload to pick up the newer plan"
                                % (cur, m["rev"]), cur)
         doc["rev"] = (cur or 0) + 1
-        data = json.dumps(doc, indent=1)
-        _keep_previous_plan(doc)
+        data = body[:-2] + ',\n "rev": %d\n}' % doc["rev"]          # = json.dumps(doc, indent=1), rev its last key
+        payload = data.replace("\n", os.linesep).encode("utf-8")      # the bytes a text-mode write put on disk
+        if corrupt:
+            _quarantine_mission(raw_b)                                  # (and a copy that fails stops the save)
         tmp = "%s.%d.%d.part" % (MISSION_PATH, os.getpid(), threading.get_ident())
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(data)
+        with open(tmp, "wb") as f:
+            f.write(payload)
         _replace_retrying(tmp, MISSION_PATH)
+        _LAST_SAVED = (payload, doc["rev"], geo_new)
+        if geo_old is not None and geo_old != geo_new:
+            _keep_previous_plan(raw_b)
         _MISSION_CACHE = doc
         _cache_plan_completion(doc["completion"])
     return doc["rev"]
@@ -2701,16 +2876,20 @@ def save_mission(m):
 # Config persists to comms_config.json (no secrets); the password is memory-only.
 
 def _load_comms_config():
-    try:
-        with open(COMMS_CONFIG_PATH, "r", encoding="utf-8") as f:
-            c = json.load(f)
-        if isinstance(c, dict):
-            return {"mode": c.get("mode") or "auto",
-                    "host": c.get("host") or "",
-                    "username": c.get("username") or ""}
-    except (OSError, ValueError):
-        pass
-    return {"mode": "auto", "host": "", "username": ""}
+    """The comms settings, or the defaults. A file that will not parse is copied aside first (_read_settings_json),
+    and a field that is not text is the default - SAID, and the file kept as it was (the review of 2026-11-29: it was
+    read as the default without a word, and the next save wrote the default over it)."""
+    c = _read_settings_json(COMMS_CONFIG_PATH, "comms", "the comms settings start from their defaults") or {}
+    bad = [k for k in ("mode", "host", "username") if c.get(k) is not None and not isinstance(c.get(k), str)]
+    if bad:
+        print("[comms] %s: its %s %s not text - read as the default" % (
+            os.path.basename(COMMS_CONFIG_PATH), ", ".join(bad), "is" if len(bad) == 1 else "are"), file=sys.stderr)
+        _keep_partly_read(COMMS_CONFIG_PATH, "comms", "fields read as their defaults")
+
+    def txt(k, dflt):
+        v = c.get(k)
+        return v if isinstance(v, str) and v else dflt
+    return {"mode": txt("mode", "auto"), "host": txt("host", ""), "username": txt("username", "")}
 
 
 def _save_comms_config(mode, host, username):
@@ -2894,17 +3073,35 @@ def tile_cache_path(z, x, y):
     return os.path.join(CHART_DIR, str(z), str(x), "%d.png" % y)
 
 
+_PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"      # a PNG's last chunk: IEND, no data, its fixed CRC
+
+
+def _png_whole(data):
+    """A PNG read to its end. Every encoder closes the file with the same 12-byte IEND chunk (measured 2026-11-29: 911 of
+    911 of NOAA's tiles in a working cache), so one cut short in transit has a signature and no end."""
+    return data.startswith(b"\x89PNG") and data.endswith(_PNG_END)
+
+
 def fetch_tile(z, x, y, timeout=12.0):
-    """Tile PNG bytes from the local cache, else NOAA (caching it). None offline."""
+    """Tile PNG bytes from the local cache, else NOAA (caching it). None offline.
+
+    ⚠ ONLY A WHOLE PNG IS SERVED FROM NOAA OR KEPT (the review of 2026-11-29). A body cut mid-read raised IncompleteRead
+    - an http.client.HTTPException, not an OSError - past the catch below, out of the tile route and the chart prefetch;
+    with no Content-Length the cut bytes were taken as the tile and cached for good. A copy on disk cut short (by an
+    older build) is read again, and served as it is only when that read fails."""
     global _noaa_down_until
     path = tile_cache_path(z, x, y)
+    cut = None
     try:
         with open(path, "rb") as f:
-            return f.read()
+            kept = f.read()
+        if _png_whole(kept):
+            return kept
+        cut = kept
     except OSError:
         pass
     if time.monotonic() < _noaa_down_until:
-        return None
+        return cut
     # ⚠ ONE TLS CONTEXT, THE CHART QUERIES' OWN (2026-11-14, the Castine Upload). This was the one NOAA fetch left building
     # a context per request (Windows' certificate store loaded every call): measured 6 at a time, as the page asks,
     # 9-11 tiles/s and ~85 ms of CPU a tile; shared, 22-40 tiles/s and ~8 ms. An Upload's chart-image read asks ~140
@@ -2915,11 +3112,11 @@ def fetch_tile(z, x, y, timeout=12.0):
                                      headers={"User-Agent": "ASV-Console/1.0"})
         with urllib.request.urlopen(req, timeout=timeout, context=_enc_ssl()) as r:
             data = r.read()
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         _noaa_down_until = time.monotonic() + 60.0
-        return None
-    if not data.startswith(b"\x89PNG"):
-        return None
+        return cut
+    if not _png_whole(data):
+        return cut
     # ⚠ A CACHE WRITE THAT FAILS IS NOT NOAA DOWN (2026-11-14). It shared the fetch's `except`, so a write that failed
     # marked NOAA down for 60 s and every tile in that minute came back None - and on Windows os.replace FAILS while any
     # other request has the tile open to read it (measured here: 487 of 588 replaces raised PermissionError beside a
@@ -3190,7 +3387,7 @@ ENC_ROLES = {
     #     we'll deal with later."
     #   RECTRC / Recommended_Track   - a recommended route is neither a narrow
     #     channel nor a fairway. Following one is good practice, not Rule 9.
-    #   DWRTPT / Deep_Water_Route    - a routeing measure, same reasoning.
+    #   DWRTPT / Deep_Water_Route    - a routing measure, same reasoning.
     "fairway":       ["Fairway_area"],
 }
 # CATLAM = category of lateral mark (1 port-hand, 2 starboard-hand, 3 pref-chan-to-
@@ -4076,6 +4273,15 @@ def _tile_fresh_s(got):
     """How long a kept tile (or its grid, by its header) is served before it is read again behind it: a day where the
     river band charts any of it (`bands`, ENC_RIVER_FRESH_S), else ENC_TILE_FRESH_S."""
     return ENC_RIVER_FRESH_S if ENC_RIVER in ((got or {}).get("bands") or ()) else ENC_TILE_FRESH_S
+
+
+def _tile_aged(read_at, got, now):
+    """Past its age (_tile_fresh_s) - OR STAMPED IN THE FUTURE (the review of 2026-11-29). `now - read_at > fresh` is
+    never true of a read stamped ahead of this clock (a clock set back, a tile copied from a machine ahead of this one),
+    so such a tile was served for good and never read again; the catalog has held this rule since 2026-11-21
+    (enc_cells.CLOCK_SLACK_S)."""
+    age = now - read_at
+    return age > _tile_fresh_s(got) or age < -enc_cells.CLOCK_SLACK_S
 ENC_TILE_RETRY_S = 120         # a tile served from an older copy is not read again for this long (offline: no hammering)
 # 4 (2026-11-21): NOAA's cells - a tile of 3 lacks what ENCDirect never served (the harbor band's pontoons above all).
 _ENC_TILE_READER = 4           # the reader a tile was written by; an older one is read again before it is served
@@ -5070,7 +5276,7 @@ def fetch_enc_tile(tile):
             if got is not None:
                 _tile_keep(key, got)
         if got is not None:
-            if now - got.get("read_at", now) > _tile_fresh_s(got):
+            if _tile_aged(got.get("read_at", now), got, now):
                 _tile_refresh_later(tile)
             return got
         got = _tile_build_now(tile)
@@ -5146,7 +5352,7 @@ def fetch_enc_layered(bbox, min_depth=0.0):
         cells_stale.update(d.get("stale_cells") or [])
         if isinstance(d.get("read_at"), (int, float)):
             read_at.append(d["read_at"])
-            if now - d["read_at"] > _tile_fresh_s(d):
+            if _tile_aged(d["read_at"], d, now):
                 aged += 1
                 aged_river += ENC_RIVER in (d.get("bands") or ())
         for ft in d.get("features") or []:
@@ -5276,6 +5482,14 @@ def _corridor_parse(body):
             raise ValueError("every corridor point needs a numeric lat and lon")
         if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
             raise ValueError("a corridor point off the earth: %r, %r" % (p.get("lat"), p.get("lon")))
+        # ⚠ A LEG ACROSS THE ANTIMERIDIAN IS REFUSED IN ITS OWN WORDS (the review of 2026-11-29). The tiles are found
+        # with longitudes at face value, so an 11 km leg from 179.9 E to 179.9 W reached 2880 tiles - the whole way
+        # round - and was refused as "read it in parts", which no part could cure. The chart read does not wrap at 180
+        # degrees (the planner's own frame does since this review: geodesy.js wrapLon); until it does, the operator is
+        # told that, not something else.
+        if route and abs(lon - route[-1][0]) > 180.0:
+            raise ValueError("this route crosses the 180th meridian, which the chart read does not handle - nothing "
+                             "was read (plan each side of 180 degrees on its own)")
         route.append([lon, lat])
     try:
         half = float(body.get("half_km", ENC_CORRIDOR_HALF_KM))
@@ -5776,7 +5990,7 @@ def fetch_enc_grid(tile):
     with lk:
         got = _grid_make(tile, key)
     when = got[0].get("read_at") if got[0] is not None else None
-    if isinstance(when, (int, float)) and time.time() - when > _tile_fresh_s(got[0]):
+    if isinstance(when, (int, float)) and _tile_aged(when, got[0], time.time()):
         _tile_refresh_later(tile)
     return got
 
@@ -7127,7 +7341,7 @@ def _load_ndbc_stations(timeout=30.0):
         lo = re.search(r'lon="([-0-9.]+)"', tag)
         if sid and la and lo:
             # NDBC lists coastal/C-MAN ids in lowercase (lwsd1, cman4), but the
-            # realtime2 data files are served under UPPERCASE ids - normalise here so
+            # realtime2 data files are served under UPPERCASE ids - normalize here so
             # the id is canonical for the data URL, the display, and the cache.
             stations.append({"id": sid.group(1).upper(), "lat": float(la.group(1)),
                              "lon": float(lo.group(1))})
@@ -7140,7 +7354,7 @@ def _fetch_ndbc_obs(station_id, timeout=15.0):
     """Latest realtime2 row -> {field: float|None}. 'MM' (missing) -> None."""
     try:
         # realtime2 filenames are UPPERCASE; upper() here too so a stale lowercase
-        # cache (written before id normalisation) still resolves instead of 404ing.
+        # cache (written before id normalization) still resolves instead of 404ing.
         txt = _env_http_get(NDBC_OBS_URL % station_id.upper(), timeout)
     except Exception:
         return None
@@ -8429,6 +8643,33 @@ class VcuLink:
 # See vessels/<id>.json.
 
 
+def _finite_or(x, dflt):
+    """`x` as a float when it is a finite number, else `dflt` (None, NaN, an infinity, text)."""
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return dflt
+    return f if math.isfinite(f) else dflt
+
+
+def _finite_env(env):
+    """THE ENVIRONMENT THE SIM APPLIES, NUMBERS ONLY (the review of 2026-11-29). A wind with no direction raised in the tick
+    (a None plus the veer) and counted a link fault; a wave the same. A wind or a sea whose speed, height or direction is
+    not a finite number is applied as none this tick; a period that is not one is the default 4 s; a gust factor that is
+    not one is none measured. None stays None (calm)."""
+    if not env:
+        return env
+    e = dict(env)
+    wd, ws = _finite_or(e.get("wind_from_deg"), None), _finite_or(e.get("wind_speed_ms"), None)
+    e["wind_from_deg"], e["wind_speed_ms"] = (wd, max(0.0, ws)) if wd is not None and ws is not None else (0.0, 0.0)
+    vd, hs = _finite_or(e.get("wave_from_deg"), None), _finite_or(e.get("hs_m"), None)
+    e["wave_from_deg"], e["hs_m"] = (vd, max(0.0, hs)) if vd is not None and hs is not None else (0.0, 0.0)
+    e["tp_s"] = _finite_or(e.get("tp_s"), 4.0)
+    if e.get("gust_factor") is not None:
+        e["gust_factor"] = _finite_or(e["gust_factor"], None)
+    return e
+
+
 class SimVcu(VcuLink):
     """A model of the ASV + VCU good enough to drive and validate the whole
     console with no hardware: a GPS fix from t0, a battery that drains under load,
@@ -8480,6 +8721,7 @@ class SimVcu(VcuLink):
         # exactly. Once inside it `_coasting` latches and the way comes off under hull drag
         # instead of the engine-governed ramp - see the speed block in tick().
         self._coast_from_m = None
+        self._plan_coast_from_m = None # the loaded plan's own arming range (stop() gives it back)
         self._coasting = False
         self._coast_s0 = None          # (lat,lon) at release, for the run made good
         self._coast_spent = False      # this plan has had its drift-in: no plan speed back
@@ -8589,6 +8831,7 @@ class SimVcu(VcuLink):
         self._hold_clear_m = p["hold_clear_m"]
         self._hold_wants_route = False
         self._coast_from_m = p["coast_from_m"]
+        self._plan_coast_from_m = p["coast_from_m"]   # the plan's own, for Stop to give back (stop())
         self._coasting = False
         self._coast_s0 = None
         self._coast_spent = False      # a FRESH plan runs at its own speed
@@ -8656,12 +8899,13 @@ class SimVcu(VcuLink):
         self._seg_start = {"lat": self.lat, "lon": self.lon}
         self._xte_i = 0.0              # a new leg: the old cross-track trim is not its trim
         # ⚠ AN AMENDMENT ENDS THE DRIFT-IN, AND DOES NOT RE-ARM IT. coast.js's own rule is
-        # that the coast runs only where the safety ladder is silent - it is an optimisation
+        # that the coast runs only where the safety ladder is silent - it is an optimization
         # for benign conditions, and the prop is off, so a coasting hull cannot take a
         # deviation at all. An amendment is the ladder speaking. She powers the last of it
         # under control instead, which is the same arrival every plan had before the coast
         # existed; the console re-solves and re-issues a release range if it still wants one.
         self._coast_from_m = None
+        self._plan_coast_from_m = None   # (and the amended plan has none for Stop to give back)
         self._coasting = False
         self._coast_s0 = None
         self._coast_spent = False
@@ -8692,6 +8936,15 @@ class SimVcu(VcuLink):
     @property
     def speed_key(self):                   # what the boat is ACTUALLY doing, for the state
         return self._speed_key
+
+    def _energy_out(self):  # (see tick: an empty tank or pack takes the propulsion off)
+        """The tank (fuel) or the pack (battery) is EMPTY - a configured one only: the module's unconfigured zeros are
+        not an empty vessel."""
+        if self._unlimited_energy:
+            return False
+        if POWER_TYPE == "fuel":
+            return FUEL_CAPACITY_L > 0 and self.fuel_l <= 0.0
+        return BATT_FULL_V > BATT_EMPTY_V and self.battery_v <= BATT_EMPTY_V
 
     def set_unlimited_energy(self, on):    # testing aid: full energy, no drain/burn (any time)
         self._unlimited_energy = bool(on)
@@ -8735,7 +8988,8 @@ class SimVcu(VcuLink):
         # DISARMING the range (see the speed block) - a mutation says so, because dropping
         # this block reddens nothing while dropping that one reddens four checks. The spent-
         # coast cap then holds her at walking pace for the rest of the plan, which is the
-        # safe answer beside a berth; uploading a new plan lifts it.
+        # safe answer beside a berth; uploading a new plan lifts it, and so does Stop, which sends
+        # her back to the plan's first waypoint (stop(); the review of 2026-11-29).
         self._seg_start = {"lat": self.lat, "lon": self.lon}    # first leg: here -> wp0
 
     def pause(self):
@@ -8761,6 +9015,18 @@ class SimVcu(VcuLink):
             self._apply_plan(self._staged)
         self._wp_index = 0
         self.sog_kn = 0.0
+        # ⚠ STOP SENDS HER BACK TO THE PLAN'S FIRST WAYPOINT, SO THE PLAN'S DRIFT-IN IS ITS OWN AGAIN (the review of
+        # 2026-11-29). The spent-coast cap is the LAST approach's - and it outlived Stop: a drift-in spent, Stop, Start,
+        # and the whole plan was flown again from waypoint 0 at walking pace (1.00 kn, 152 m of 849 in five minutes, a
+        # 7 kn order); stopped DURING the coast, the same. The plan's own arming range comes back and the coast state
+        # goes, as a fresh plan's does. Start alone still keeps it (see start()): a pause or E-STOP resumes where she is.
+        # A Go-To stopped inside its own arming range re-takes the coast at once and spends it - she creeps in at the
+        # cap, as before.
+        self._coast_from_m = self._plan_coast_from_m
+        self._coasting = False
+        self._coast_s0 = None
+        self._coast_spent = False
+        self._spent_set = None
 
     def estop(self, on):
         self._estop = bool(on)
@@ -8852,7 +9118,7 @@ class SimVcu(VcuLink):
             # `_running`, which switches OFF both the wind forcing and the tidal stream in
             # the block below - the boat would stop being SET at all, which is the exact
             # opposite of a drift-in, and env_set_kn would read 0.00 while the truth is
-            # "the set is no longer modelled". A coast is a state inside a running link.
+            # "the set is no longer modeled". A coast is a state inside a running link.
             if (self._coast_from_m is not None and not self._coasting
                     and COAST_LENGTH_M
                     and self._route_left_m(dist_b, self._coast_from_m) <= self._coast_from_m):
@@ -8959,8 +9225,9 @@ class SimVcu(VcuLink):
         # latch honestly is what exposed this, and one without the other is a worse console
         # than the bug: it powers a hull into a dock at the plan speed.
         #
-        # The cap lives until a new plan or a new Start, which is the same life as the coast
-        # it belongs to: an approach that has spent its coast ends at walking pace.
+        # The cap lives until a new plan or a Stop (which sends her back to the plan's first waypoint
+        # and re-arms its drift-in), which is the same life as the coast it belongs to: an approach
+        # that has spent its coast ends at walking pace.
         #
         # ⚠⚠ BUT NOT ONCE SHE IS STATION-KEEPING (2026-10-08). The cap is the APPROACH's - the
         # last meters to the hold point - and the station-keep branch above already asks for
@@ -9026,6 +9293,15 @@ class SimVcu(VcuLink):
                 # the page's guard, taking that word, walked her at 7.
                 sog_state = None
             target_kn = min(target_kn, cap)
+
+        # ⚠ AN EMPTY TANK OR PACK TAKES THE PROPULSION OFF (the review of 2026-11-29). The sim ran on at the full order
+        # with nothing in it - 0.0 L and 11 kn for ten minutes on the DriX, the small-class boat at its 18.0 V
+        # "complete failure" at 6 kn - so a rehearsal never showed what running a plan past its energy does. Empty,
+        # nothing is ordered: the way comes off at the engine's ramp, she drifts with the set, and the frame says why
+        # (`energy_out`). The unlimited-energy override never empties (it holds the source full above).
+        if self._energy_out():
+            target_kn = 0.0
+            sog_state = None
 
         # ── SPEED: THE THROTTLE (RAMP, OR A CUT IN GEAR), OR HULL-GOVERNED DECAY WHILE COASTING
         #
@@ -9116,7 +9392,7 @@ class SimVcu(VcuLink):
         # ends fired the helm rung. `deployed` gates the yaw, the motion and the position
         # integration exactly as `_running` did; the REPORT is no longer gated.
         deployed = self._running and not self._estop
-        env = ENV.field()
+        env = _finite_env(ENV.field())
         drift_e = drift_n = set_kn = 0.0
         set_dir = None
         rel_w = beam = 0.0
@@ -9202,10 +9478,16 @@ class SimVcu(VcuLink):
         # still carried the tide was neither. The READOUT still reports the forecast - the switch is the simulator's.
         fld = CURRENTS.field_at(self.lat, self.lon) if ENV.is_enabled() else None
         cur_e = cur_n = 0.0
-        if fld and fld[0]:
+        # ⚠ A STREAM SPEED THAT IS NOT A NUMBER IS NO STREAM THIS TICK (the review of 2026-11-29). `if fld and fld[0]` let
+        # a NaN through (NaN is truthy): one bad sample from the monitor and her position was NaN for good - the frame's
+        # lat NaN, the run still "running" - and an infinite one took the link down ("math domain error"). A SET that is
+        # not a number is taken as 000, as a missing one always was.
+        sk = _finite_or(fld[0] if fld else None, 0.0)
+        sd = _finite_or(fld[1] if fld and len(fld) > 1 else None, 0.0)
+        if sk:
             # the second value is the mariner's SET: the direction the stream flows TOWARD.
-            cv = float(fld[0]) * 0.514444
-            ct = math.radians(float(fld[1] or 0.0))
+            cv = sk * 0.514444
+            ct = math.radians(sd)
             cur_e, cur_n = cv * math.sin(ct), cv * math.cos(ct)
         # ⚠⚠ REPORTED ALWAYS, INTEGRATED ONLY WHILE DEPLOYED. The SNAPSHOT itself used to be
         # gated on `_running`, so a boat that had not been started published env_set_kn as
@@ -9312,6 +9594,8 @@ class SimVcu(VcuLink):
             # maneuver gave it a producer. `coast_run_m` is what she has actually made good
             # since the prop stopped, which is the number a coast-down trial reads off.
             "drifting": bool(self._coasting),
+            # ... and no propulsion at all: the tank or pack is empty (tick(); the review of 2026-11-29)
+            "energy_out": self._energy_out(),
             # ... and the drift-in still ARMED: the range left along the plan at which the prop will stop, or None
             # (none sent, spent, or disarmed by an amendment). The page's governor slows her in gear to the speed
             # the drift-in was solved from by THIS point, and to the hold point itself when there is none
@@ -9382,7 +9666,7 @@ def _turn_toward(cur, target, max_step):
     return (cur + d) % 360.0
 
 
-# The station-keep's re-approach speed: the slowest of the vessel's speeds that beats the modelled set (leeway plus
+# The station-keep's re-approach speed: the slowest of the vessel's speeds that beats the modeled set (leeway plus
 # stream, m/s) by this much, so a boat set off her hold point always makes good her way back to it. The page's own
 # margin for a slow-down that still makes way (slowestMakingWayKey's SLOW_MAKES_WAY_KN).
 HOLD_MAKES_WAY_KN = 0.5
@@ -9838,6 +10122,14 @@ class Engine:
         if completion is not None and completion != "loiter":
             raise VcuProtocolError("an upload may only ask to LOITER at its end (a hold before a survey), not %r - "
                                    "nothing was uploaded" % (completion,))
+        # ⚠ THE PLAN IS READ BEFORE THE ENGINE'S LOCK, NOT UNDER IT (the review of 2026-11-29). The read waits on the
+        # plan file's own lock, and a big plan's autosave holds that lock: read under self._lock, every Stop, Hold and
+        # telemetry frame queued behind the save - measured, a Stop answered after 2124 ms and the frames stalled
+        # 2.09 s. A read that fails is still said AFTER the refusals below, in the order it always was.
+        try:
+            m, m_err = load_mission(), None
+        except MissionUnavailable as e:
+            m, m_err = None, e
         with self._lock:
             link = self._link
             self._require(link is not None, "not connected")
@@ -9851,10 +10143,8 @@ class Engine:
             self._require(not (self.run == "running" and not self.status.get("holding")),
                           "the vessel is running a plan - Hold or Stop it first; an upload never "
                           "changes what the boat is doing, and Start applies the new plan")
-            try:
-                m = load_mission()
-            except MissionUnavailable as e:
-                raise VcuProtocolError("the plan could not be read, so nothing was uploaded: %s" % e)
+            if m_err is not None:
+                raise VcuProtocolError("the plan could not be read, so nothing was uploaded: %s" % m_err)
             # `route` (if given) is the client's ENC-aware run path: the mission
             # waypoints with obstacle-avoidance detours inserted AND the approach
             # from the present position routed clear of land / nogo. Fall back to
@@ -10092,6 +10382,12 @@ class Engine:
             # page chains the end-of-plan Return-to-Home from a survey that is holding: straight
             # back toward whatever the escape had just steered clear of. A staged plan is a new run.
             resuming = self.run == "paused" and not link.plan_staged   # read BEFORE start() clears it
+            # ⚠ A START WHILE SHE RUNS, WITH NOTHING STAGED, CHANGES NOTHING (the review of 2026-11-29). It was taken: the
+            # run renumbered ("Survey started" again, run_seq + 1), a frame pushed at waypoint 0, and the link's leg begun
+            # afresh from where she was. The page grays Start while she runs; any other caller is told, and nothing moves.
+            if self.run == "running" and not link.plan_staged:
+                self.note = "Already running - Start changes nothing (Pause or Stop first, or upload a new plan)."
+                return
             # ⚠ SPENT ON EVERY START THAT GETS THROUGH, released or not, so the latch can never go stale. The gate
             # above is keyed on `run == "paused"`, so a Start after a Stop passes it without a release - and a flag
             # left set there would refuse the operator's NEXT ordinary pause-and-continue for no reason at all.
@@ -10518,6 +10814,12 @@ class Engine:
                 # the caller named is the substitution this whole method exists to avoid.
                 raise VcuProtocolError("home needs both lat and lon, or neither")
             if given == 0:
+                # ⚠ AND NOT FROM A LINK THAT IS LOST (the review of 2026-11-29): the fix in hand is the last one before the
+                # link went, and she has moved since - measured 1.5-16.9 m off where she was. A point on the chart is
+                # still taken (it never came from telemetry).
+                self._require(self.link != self.LINK_LOST,
+                              "the link is lost - her last fix is not where she is now: set home at a point on the chart, "
+                              "or at her position once the link is back")
                 st = self.status
                 if st.get("lat_deg") is None:
                     raise VcuProtocolError("no position fix to set home")
@@ -11236,13 +11538,24 @@ INDEX_HTML = load_static("asv.html")
 def _gz_raw_size(path):
     """What a .gz says it holds, from its own trailer (ISIZE - exact for anything under 4 GiB), or None. A compressed
     recording is listed at the size of the RECORD, not of the file: the operator picks a session off that list by when
-    it ran and how long it is, and neither of those changed when the file did."""
+    it ran and how long it is, and neither of those changed when the file did.
+
+    ⚠ A TRAILER IS A SIZE ONLY IN A FILE THAT BEGINS AS A GZIP, AND ONLY ONE DEFLATE COULD HAVE PACKED INTO IT (the review
+    of 2026-11-29). Its last four bytes were read whatever the file was: one that is not a gzip at all (25 bytes) was
+    listed at 1.90 GB, and one that begins with a gzip's header and goes on as text (20 bytes, the reviewer's) at 1.89
+    GB. Deflate packs at most 1,032 bytes into one - a run of its longest matches at two bits each; a real gzip of zeros
+    reaches 1,028 - so a trailer claiming more than 1,032 times the file is not a size. (A gzip cut short mid-stream ends
+    in data, not a trailer, and can still pass: it is listed by those bytes.)"""
     try:
-        if os.path.getsize(path) < 18:
+        size = os.path.getsize(path)
+        if size < 18:
             return None
         with open(path, "rb") as f:
+            if f.read(2) != b"\x1f\x8b":       # not a gzip at all: its last 4 bytes are not a size
+                return None
             f.seek(-4, os.SEEK_END)
-            return int.from_bytes(f.read(4), "little")
+            n = int.from_bytes(f.read(4), "little")
+        return n if n <= 1032 * size else None
     except OSError:
         return None
 
@@ -11474,11 +11787,14 @@ def safe_log_path(name):
 
 
 def read_log_text(path):
-    """The recording's text, stored either way."""
+    """The recording's text, stored either way. ⚠ A BYTE THAT IS NOT UTF-8 IS REPLACED, NOT FATAL (the review of
+    2026-11-29): one raised UnicodeDecodeError past _serve_log's catch and dropped the connection, so a recording with
+    one damaged byte could not be played at all. Replaced, the line it is in fails to parse and playback skips that
+    line, as it skips any other it cannot read."""
     if path.endswith(".gz"):
-        with gzip.open(path, "rt", encoding="utf-8") as f:
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
             return f.read()
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
 
 
@@ -11611,11 +11927,14 @@ class Handler(BaseHTTPRequestHandler):
         # malformed body at this layer would refuse a garbled Stop as well; each route checks the
         # fields it needs instead, and the PLAN route refuses a body that is not a plan
         # (check_plan_body, review #10) - {} was being saved there as an empty plan.
+        # ⚠ AND SO DOES ONE NESTED TOO DEEP TO PARSE, AND A LENGTH BELOW ZERO (the review of 2026-11-29). 50 000 nested
+        # brackets raised RecursionError out of here - past every catch, the connection dropped unanswered, a Stop among
+        # them not taken - and Content-Length -1 read to the end of a stream that never ends, holding the thread.
         try:
             n = int(self.headers.get("Content-Length", 0))
-            raw = self.rfile.read(n) if n else b"{}"
+            raw = self.rfile.read(n) if n > 0 else b"{}"
             return json.loads(raw or b"{}")
-        except (ValueError, json.JSONDecodeError):
+        except (ValueError, RecursionError):        # JSONDecodeError and UnicodeDecodeError are ValueErrors
             return {}
 
     def _serve_doc(self, doc):
@@ -11833,7 +12152,9 @@ class Handler(BaseHTTPRequestHandler):
         # ⚠ THE ANSWER IS ais_traffic's, THE SAME FUNCTION THE SESSION RECORD ASKS (2026-11-05): the page and the record
         # cannot disagree about the radius, the lake, or the test contacts with the service up or down. This handler
         # writes NOTHING to the log any more - the TargetRecorder does, round the boat, whether or not a page polls.
-        self._send(200, json.dumps(ais_traffic(lat, lon, held=held, floor_km=floor_km)), "application/json")
+        # finite_only (the review of 2026-11-29, finding 19): nothing non-finite leaves by this GET either - the rule
+        # of the 2026-10-16 review's finding 21
+        self._send(200, json.dumps(finite_only(ais_traffic(lat, lon, held=held, floor_km=floor_km))), "application/json")
 
     def _bbox_from_query(self):
         """Parse ?bbox=W,S,E,N off self.path - plain commas or %2C, parse_qs decodes
@@ -11847,6 +12168,11 @@ class Handler(BaseHTTPRequestHandler):
         bbox = [float(v) for v in q["bbox"][0].split(",")]
         if len(bbox) != 4:
             raise ValueError("bbox wants four edges")
+        # ⚠ EDGES THAT ARE NUMBERS (the review of 2026-11-29, finding 57): float() reads "nan" and "inf", and a box of
+        # them went on to the tile arithmetic, where int() raised - answered 502 in Python's words ("cannot convert float
+        # NaN to integer"). Refused here, so each route answers its own usage.
+        if not all(math.isfinite(v) for v in bbox):
+            raise ValueError("bbox edges must be finite")
         return bbox, q
 
     def _serve_enc(self):
@@ -11924,6 +12250,16 @@ class Handler(BaseHTTPRequestHandler):
         rx_t = time.time()                       # when the operator's request ARRIVED (the record's own t is later)
         body = self._read_json()
         refused = post_refusal(self.path, self.headers.get("Content-Type"), body)   # review #25: JSON, or a stop
+        # ⚠ A BODY THAT IS JSON BUT NOT AN OBJECT IS REFUSED IN WORDS - EXCEPT BY A STOP (the review of 2026-11-29).
+        # Nearly every route reads body.get(...), so a list, a number or null answered 500 naming a Python exception: 13
+        # of the 16 routes the review's probe sent one. A stop is still taken whatever it carries, and an E-STOP that
+        # cannot say "off" latches (estop_wants_latch), so those three read it as {}.
+        if not refused and not isinstance(body, dict):
+            if self.path in SUPERVISOR_ANY:
+                body = {}
+            else:
+                refused = 400, {"error": "the request must be a JSON object, not %s - nothing was done"
+                                         % ("null" if body is None else type(body).__name__)}
         if not refused:              # review #14: one tab supervises; the others watch (a stop is still taken)
             refused = supervisor_refusal(self.path, self.headers.get("X-ASV-Client"), body)
         # perf_counter, NOT monotonic: on Windows monotonic is GetTickCount64, which steps every 15.6 ms - the first live
@@ -11996,8 +12332,9 @@ class Handler(BaseHTTPRequestHandler):
             code, out = corridor_post(body)
             return code, out             # (a literal pair, as every return here is: tests/http_contract.py 2)
         if path == "/api/supervisor":
-            # A tab reporting in (review #14). `take` claims the post; `release` gives it up on unload.
-            cid = body.get("id")
+            # A tab reporting in (review #14). `take` claims the post; `release` gives it up on unload. An id that is
+            # not text is no id (the review of 2026-11-29): a list was taken as the tab "['tabA']", and took the post.
+            cid = body.get("id") if isinstance(body.get("id"), str) else None
             snap = (SUPERVISION.release(cid) if body.get("release")
                     else SUPERVISION.beat(cid, take=bool(body.get("take")), busy_s=_busy_seconds(body.get("busy_s")),
                                           # the supervising page's AVOIDING flag, for every other page (2026-11-03).
@@ -12016,7 +12353,9 @@ class Handler(BaseHTTPRequestHandler):
             # caught it; reproduced live before fixing). RENAME rather than refuse: a
             # session log should swallow an odd field name, not reject the operator's
             # event over it - and the flat record shape stays intact for playback.
-            data = {(k + "_" if k in ("kind", "self") else k): v for k, v in data.items()}
+            # ... and "t" and "iso" too (the review of 2026-11-29): rec.update(payload) wrote a page's own "t" over the
+            # record's time, and playback then placed the event wherever that value said.
+            data = {(k + "_" if k in ("kind", "self", "t", "iso") else k): v for k, v in data.items()}
             # WHICH TAB SAID IT (2026-11-05): the first 8 characters of X-ASV-Client, the cut the supervisor_* records
             # make. A key the page cannot send (it would arrive as data); absent when the page sent no header.
             tab = (self.headers.get("X-ASV-Client") or "")[:8] if getattr(self, "headers", None) is not None else ""
@@ -12032,7 +12371,12 @@ class Handler(BaseHTTPRequestHandler):
             # Switch the active vessel. Only when SAFE (disarmed, not e-stopped,
             # idle) - swapping physics under a running boat is incoherent. In sim
             # mode we respawn so the new spawn/params take effect immediately.
-            vid = (body.get("id") or "").strip()
+            # (the review of 2026-11-29: an id that was a number answered 500 - and then "missing vessel id", which it
+            #  was not)
+            vid = body.get("id")
+            if vid is not None and not isinstance(vid, str):
+                return 400, {"error": "a vessel id must be text (got %r)" % (vid,)}
+            vid = (vid or "").strip()
             if not vid:
                 return 400, {"error": "missing vessel id"}
             st = ENGINE.state()
@@ -12067,6 +12411,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 409, {"error": why}
             found = None
             if body.get("name") is not None:
+                if not isinstance(body.get("name"), str):               # (the review of 2026-11-29: a 500)
+                    return 400, {"error": "a port's name must be text (got %r)" % (body.get("name"),)}
                 if body.get("lat") is None or body.get("lon") is None:
                     # NAME ONLY -> FIND THE PLACE. This is the difference between a
                     # bookmark and a way of starting work somewhere: the operator types
@@ -12126,7 +12472,10 @@ class Handler(BaseHTTPRequestHandler):
                 PORTS["ports"] = [q for q in PORTS["ports"] if q["id"] != p["id"]] + [p]
                 PORTS["active"] = p["id"]
             else:
-                pid = (body.get("id") or "").strip()
+                pid = body.get("id")                    # (2026-11-29: a number was a 500, then "unknown port ''")
+                if pid is not None and not isinstance(pid, str):
+                    return 400, {"error": "a port id must be text (got %r)" % (pid,)}
+                pid = (pid or "").strip()
                 if not any(q["id"] == pid for q in PORTS["ports"]):
                     return 400, {"error": "unknown port '%s'" % pid}
                 PORTS["active"] = pid
@@ -12147,8 +12496,12 @@ class Handler(BaseHTTPRequestHandler):
                 out["found"] = found          # what the name resolved to, and whether
             return 200, out                   # it had to be moved to reach water
         if path == "/api/comms":
-            COMMS.configure(mode=body.get("mode"), host=body.get("host"),
-                            username=body.get("username"), password=body.get("password"))
+            # TEXT, OR LEFT AS IT WAS (the review of 2026-11-29): a host that was an object was stored, written to
+            # comms_config.json and handed to the prober.
+            def _txt(k):
+                v = body.get(k)
+                return v if isinstance(v, str) else None
+            COMMS.configure(mode=_txt("mode"), host=_txt("host"), username=_txt("username"), password=_txt("password"))
             return 200, {"ok": True}
         if path == "/api/waterlevel":
             if "manual_offset" in body:
@@ -12189,6 +12542,10 @@ class Handler(BaseHTTPRequestHandler):
             op = body.get("op")
             try:
                 if op == "add":
+                    if body.get("offset") is not None and not isinstance(body.get("offset"), dict):
+                        # (the review of 2026-11-29: text here was a 500, then a 400 in Python's own words)
+                        return 400, {"error": "a ROC's offset must be an object {range_m, bearing_deg, ref} (got %r)"
+                                              % (body.get("offset"),)}
                     rid = ROC.add(body.get("kind", "shore"), body.get("name"),
                                   lat=_opt_coord(body.get("lat"), "lat"),
                                   lon=_opt_coord(body.get("lon"), "lon"), offset=body.get("offset"))
@@ -12239,7 +12596,7 @@ class Handler(BaseHTTPRequestHandler):
                                   cog=_opt_float(body.get("cog")), sog=_opt_float(body.get("sog")))
                     return (200 if ok else 404), {"ok": ok}
                 return 400, {"error": "unknown roc op: %r" % op}
-            except (KeyError, TypeError, ValueError) as e:
+            except (KeyError, TypeError, ValueError, AttributeError) as e:    # (an offset that was text: a 500, 2026-11-29)
                 return 400, {"error": "bad roc request: %s" % e}
         try:
             if path == "/api/connect":
@@ -12297,7 +12654,13 @@ class Handler(BaseHTTPRequestHandler):
                 # to see further than was collected would show nothing extra and quietly
                 # imply the sea beyond is empty.
                 global AIS_SHOW_RADIUS_KM
-                km = max(1.0, min(AIS_COLLECT_RADIUS_KM, float(body.get("km", AIS_SHOW_RADIUS_KM))))
+                try:                                    # a word or a list answered 500 (the review of 2026-11-29)
+                    km = float(body.get("km", AIS_SHOW_RADIUS_KM))
+                except (TypeError, ValueError):
+                    km = float("nan")
+                if not math.isfinite(km):
+                    return 400, {"error": "km must be a number of kilometers"}
+                km = max(1.0, min(AIS_COLLECT_RADIUS_KM, km))
                 AIS_SHOW_RADIUS_KM = km
                 # RETURN THE TUPLE, never send from here. _dispatch_post's contract is
                 # (code, obj) and do_POST both sends it AND logs it. Sending directly
@@ -12321,14 +12684,31 @@ class Handler(BaseHTTPRequestHandler):
                     return 400, {"error": "the test contact needs a position (lat, lon)"}
                 if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
                     return 400, {"error": "the test contact needs a position on the globe"}
+                # ⚠ NUMBERS, FINITE, OR REFUSED IN WORDS (the review of 2026-11-29). A word answered 500; Infinity was
+                # taken, and GET /api/ais then served it as bare Infinity/NaN, which no JSON parser takes - the page's
+                # AIS poll failed every time until the contacts were cleared.
+                nums = {}
+                for k in ("sog", "cog", "heading", "length", "beam"):
+                    x = body.get(k)
+                    if x is None:
+                        nums[k] = None
+                        continue
+                    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+                        return 400, {"error": "the test contact's %s must be a finite number (got %r)" % (k, x)}
+                    nums[k] = float(x)
+                dim = body.get("dim")
+                if dim is not None and not (isinstance(dim, dict) and set(dim) <= {"a", "b", "c", "d"} and all(
+                        isinstance(d, (int, float)) and not isinstance(d, bool) and math.isfinite(d)
+                        for d in dim.values())):
+                    return 400, {"error": "the test contact's dim must be {a, b, c, d}: finite meters from its antenna"}
                 with _AIS_TEST_LOCK:
                     n = len(AIS_TEST_CONTACTS) + 1
                     v = {"mmsi": 990000000 + n, "name": str(body.get("name") or ("TEST-%d" % n))[:20],
                          "lat": lat, "lon": lon,
-                         "sog": max(0.0, float(body.get("sog") or 0.0)), "cog": body.get("cog"),
-                         "heading": float(body.get("heading")) if body.get("heading") is not None else 90.0,
+                         "sog": max(0.0, nums["sog"] or 0.0), "cog": nums["cog"],
+                         "heading": nums["heading"] if nums["heading"] is not None else 90.0,
                          "type": None, "cat": "test", "nav": None, "src": "test", "srcs": ["test"],
-                         "dim": body.get("dim"), "length": body.get("length"), "beam": body.get("beam")}
+                         "dim": dim, "length": nums["length"], "beam": nums["beam"]}
                     AIS_TEST_CONTACTS.append(v)
                 return 200, {"ok": True, "vessel": v, "count": len(AIS_TEST_CONTACTS)}
             elif path == "/api/cmd/reset":             # sim power-cycle: full energy, spawn, clean slate
@@ -12506,7 +12886,7 @@ def station_window_report(w, label, power, noun="reading", applied="value"):
     Shared by both station windows because the disclosure problem is identical - a page
     that shows ONE station standing in front of a reading blended from three - and the
     only differences are the label and the IDW power the monitor actually used. Two
-    copies would drift the moment one of them learnt something."""
+    copies would drift the moment one of them learned something."""
     sid = w.get("station")
     if not sid:
         return None
@@ -12998,10 +13378,20 @@ def supervisor_lost_setting():
 
 
 class Supervision:
+    """WHICH TAB IS IN CHARGE, AND WHETHER ANY IS STILL REPORTING.
+
+    ⚠ EVERY AGE HERE IS ON THE MONOTONIC CLOCK (the review of 2026-11-29). They were time.time(), the wall clock, and a
+    wall clock STEPS - an NTP correction, a clock set by hand, a laptop's first sync after a night off the network.
+    Measured with the real watch thread and a tab beating every 2 s: a +60 s step stood her down 8.1 s into the run
+    ("No browser tab has supervised for 62 s") while the tab was still beating, and a -300 s step after the tab died
+    left her running unwatched past 80 s (45 s is the setting). `now`, where a caller passes one, is on the same
+    clock as every other `now` it passes - the suites drive this with their own. `since` alone is served as a wall
+    epoch, for a person to read."""
+
     def __init__(self):
         self._lock = threading.Lock()
         self._holder = None          # the tab in charge
-        self._since = None           # when it took charge
+        self._since = None           # when it took charge - WALL clock, served, never subtracted (see the class note)
         self._seen = {}              # every tab that has spoken -> when it last did
         self._said_stale = False
         self._busy_until = 0.0       # the holder said it is planning until then (0: it did not)
@@ -13144,7 +13534,7 @@ class Supervision:
         rather than its value. The page POSTs this endpoint for three different things - the beat, a TAKE OVER
         and "I am about to plan" (SUPERVISOR_BUSY_MAX_S) - and a None default would have let the busy POST, which
         says nothing about the flag, erase a maneuver that was still being flown."""
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         cid = str(client_id or "")[:64]
         if not cid:
             return self.snapshot(now)
@@ -13162,7 +13552,7 @@ class Supervision:
             steady = prev is not None and now - prev <= SUPERVISOR_STALE_S
             granted = False          # this beat is the one that handed this tab the post - see set_avoiding
             if held != cid and (held is None or take or (stale and steady)):
-                self._holder, self._since, self._said_stale = cid, now, False
+                self._holder, self._since, self._said_stale = cid, time.time(), False
                 self._busy_until, self._said_busy = 0.0, False
                 granted = True
                 # ⚠ THE RECORD IS KEPT AND OFFERED, NOT DROPPED - see _avoiding_orphan_until for the measurement.
@@ -13201,7 +13591,7 @@ class Supervision:
         ⚠ THIS, NOT `stale`, IS THE "NOBODY IS WATCHING" SIGNAL - see the paragraph above the constants. `stale`
         needs a named holder and the prune takes that away; a count of tabs seen within SUPERVISOR_STALE_S does
         not, so this answers the same for a crashed tab, a frozen tab and a window the operator closed."""
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         with self._lock:
             if not self._last_any:                 # no page has ever supervised: a harness, not a lost operator
                 return None
@@ -13213,7 +13603,7 @@ class Supervision:
         """A tab says it is going away. The post is open for the next heartbeat - and the AVOIDING record is
         KEPT for SUPERVISOR_FORGET_S, because this is a RELOAD as often as it is a close: `pagehide` fires on
         both and sends the same beacon, and the page cannot tell them apart. See _drop_holder."""
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         cid = str(client_id or "")[:64]
         with self._lock:
             self._seen.pop(cid, None)
@@ -13224,7 +13614,7 @@ class Supervision:
         return self.snapshot(now)
 
     def snapshot(self, now=None):
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         with self._lock:
             held, since = self._holder, self._since
             last = self._seen.get(held) if held else None
@@ -13270,7 +13660,7 @@ class Supervision:
     def check_once(self, now=None):
         """Said once when supervision lapses, and once when it comes back - and said AGAIN, on
         SUPERVISOR_RESAY_S, for as long as an armed boat is running with no tab reporting at all."""
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         # ⚠ THE PRUNE RUNS HERE NOW, AND NOT ONLY IN beat() (2026-11-02, HONOLULU). _prune was reachable from
         # beat() alone, so TOTAL page death was the one case it could never run: with no tab ever reporting again,
         # SUPERVISOR_FORGET_S never fired, the dead holder was never forgotten, and the snapshot published it as
@@ -13419,6 +13809,8 @@ class StandDown:
     presses Continue, having seen why she stopped."""
 
     def __init__(self):
+        # all three on the MONOTONIC clock, as Supervision's ages are (see its class note): a step of the wall clock
+        # must neither stand her down early nor hold off a retry for as long as the step
         self._at = 0.0           # when she was stood down (0: not this episode)
         self._tried_at = 0.0     # when the pause was last attempted - a refusal is retried, not latched
         self._ui_at = 0.0        # when a window was asked for (0: not this episode)
@@ -13432,7 +13824,7 @@ class StandDown:
 
     def tick(self, quiet_s, snap=None, now=None):
         """Called once a second from the supervision watch. `quiet_s` is Supervision.quiet_s()."""
-        now = time.time() if now is None else now
+        now = time.monotonic() if now is None else now
         # ⚠ `or self._at` IS NOT BELT AND BRACES. The stand-down makes her PAUSED, so armed_and_running() goes
         # false on the very next tick - and keyed on that alone the window retry was dead code in exactly the
         # case it exists for: she would be stopped, nobody would be watching, and no page would ever be asked
@@ -13746,7 +14138,7 @@ def use_state_dir(d):
     """Keep this console's own state in `d`, not beside the program (review #16, 2026-09-14).
 
     THE FILES A CONSOLE WRITES ABOUT ITS OPERATOR'S WORK: the plan (mission.json with its .bak1..5,
-    any .corrupt- copy and the per-writer .part), comms_config.json, ports.json, roc_config.json and
+    any .corrupt- or .kept- copy and the per-writer .part), comms_config.json, ports.json, roc_config.json and
     the session logs (logs/, which also takes ais_service.log and each gps_sim log). The chart and
     station CACHES stay in charts/ - shared lookups, not anybody's work.
 
@@ -13794,7 +14186,7 @@ def use_mission_path(path):
     ROC registry (--roc-config) already have, and like theirs it wins over --state-dir for its own file alone.
 
     Everything the plan writes goes with it, because each is named off MISSION_PATH at the moment it is written:
-    the .bak1..5 plan history, a .corrupt- copy and the per-writer .part. The folder is made if it is missing, as
+    the .bak1..5 plan history, a .corrupt- or .kept- copy and the per-writer .part. The folder is made if it is missing, as
     --state-dir's is; a file not there yet is a first run with no plan, as a fresh app folder is."""
     global MISSION_PATH, _MISSION_CACHE
     path = os.path.abspath(path)

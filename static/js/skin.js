@@ -63,14 +63,14 @@ const SPAN = 67108864;                      // 2^26 vertex ids, so an edge key a
  * @param {{W:number,S:number,E:number,N:number}} bbox   the box the extract was fetched over
  * @param {{partial?: string[]}} [opts]   the classes the server says failed to arrive
  * @returns {{gaps: Array<{ring: number[][], areaM2: number, wM: number, hM: number, lat: number, lon: number}>,
- *            refused: string|null, held: number, rings: number, edges: number, cancelled: number,
+ *            refused: string|null, held: number, rings: number, edges: number, canceled: number,
  *            chains: number, open: number, crossing: number, slivers: number}}
  *   `crossing` counts the holes that reach outside the box (unjudged: their filler may lie beyond it), `open` the
  *   leftover chains that never closed (zero on every extract measured - a broken topology would show here first),
  *   `slivers` the closed gaps under MIN_GAP_M2.
  */
 export function skinGaps(features, bbox, opts = {}) {
-  const out = { gaps: [], refused: null, held: 0, rings: 0, edges: 0, cancelled: 0, chains: 0, open: 0,
+  const out = { gaps: [], refused: null, held: 0, rings: 0, edges: 0, canceled: 0, chains: 0, open: 0,
                 crossing: 0, slivers: 0 };
   const failed = (opts.partial || []).filter(c => SKIN_SET.has(c));
   if (failed.length) {
@@ -197,7 +197,7 @@ export function skinGaps(features, bbox, opts = {}) {
     let fwd = 0, rev = 0, j = i;
     while (j < ne && Math.floor(keys[j] / 2) === u) { if (keys[j] % 2) rev++; else fwd++; j++; }
     const lo = Math.floor(u / ESPAN), hi = u - lo * ESPAN, c = Math.min(fwd, rev);
-    out.cancelled += 2 * c;
+    out.canceled += 2 * c;
     if (fwd > c) leave(lo, hi, fwd - c);
     if (rev > c) leave(hi, lo, rev - c);
     i = j;

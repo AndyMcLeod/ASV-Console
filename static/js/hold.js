@@ -132,6 +132,11 @@ export function snapClearRadial(p, ko, buf, holdR = HOLD_RADIUS_MIN_M, opts = {}
   if (ok(p)) return { e: p.e, n: p.n, moved: 0, brg: null, clr: clearanceM(p, ko) };
   const step = opts.stepM ?? Math.max(2, buf);
   const cap = opts.capM ?? snapCapM(buf);
+  // ⚠ A RING THAT NEVER GROWS (the review of 2026-11-29, finding 60, found by the second review of 1's repair): at a
+  // buffer of Infinity the step and the reach were both Infinity, `d <= cap` held for good, and holdTarget - so
+  // planNogoRoute, a Go-To or an RTH - never returned. A step or a reach that is not a finite positive number finds
+  // nothing: refused, as a buffer that is not a number is everywhere else (keepouts.js unknownAt).
+  if (!(Number.isFinite(step) && step > 0 && Number.isFinite(cap))) return null;
   const degStep = opts.degStep ?? SNAP_DEG_STEP;
   const setE = opts.setE || 0, setN = opts.setN || 0;
   const setMag = Math.hypot(setE, setN);

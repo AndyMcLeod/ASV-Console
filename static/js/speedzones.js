@@ -228,7 +228,7 @@ export function parseSpeedText(text){
   const wake = /\bNO[\s-]*WAKE\b/.test(up), headway = /\bHEADWAY\b/.test(up), idle = /\bIDLE\b/.test(up);
   const restricted = /\bSPEED\s+(RESTRICT|LIMIT)/.test(up) || /\bSLOW\b/.test(up);
   const len = /(\d+(?:\.\d+)?)\s*(?:FT|FEET|FOOT)\b[^.]{0,40}?(?:IN LENGTH|LONG)|(?:LENGTH|LONG)[^.]{0,20}?(\d+(?:\.\d+)?)\s*(?:FT|FEET)/.exec(up);
-  const lenM = /(\d+(?:\.\d+)?)\s*(?:M|METRES|METERS)\b[^.]{0,10}?(?:IN LENGTH|\/)|\/\s*(\d+(?:\.\d+)?)\s*(?:M|METRES|METERS)\b/.exec(up);
+  const lenM = /(\d+(?:\.\d+)?)\s*(?:M|MET(?:RES|ERS))\b[^.]{0,10}?(?:IN LENGTH|\/)|\/\s*(\d+(?:\.\d+)?)\s*(?:M|MET(?:RES|ERS))\b/.exec(up);
   let out = null;
   // A NO-WAKE ZONE THAT GIVES ITS SPEED IS THAT SPEED (Andy, 2026-11-20: "A 5 knot no wake zone should be recognized as a
   // speed in knots"): "5 knot no wake zone", "No wake - 5 MPH" are a 5 kn (4.3 kn) limit, said with its "no wake"

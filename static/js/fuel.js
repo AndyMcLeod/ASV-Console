@@ -55,7 +55,7 @@ export const FUEL_MIN_GROUND_MS = 0.3;
 export const FUEL_NEAR_FRAC = 0.05;
 
 /**
- * Back above the RTH point by this fraction of the usable span (refuelled, a nearer home), it re-arms. (The energy
+ * Back above the RTH point by this fraction of the usable span (refueled, a nearer home), it re-arms. (The energy
  * override does not re-arm by a level any more - under it there is none: rthDecision drops the latch outright.)
  */
 export const FUEL_REARM_FRAC = 0.02;
@@ -286,7 +286,7 @@ export function passageFuel(model, legs, twKn, level0) {
  *           ("rth") nor in the guard's in-extremis escape ("escape" - the RTH waits for the operator's next command
  *           there, as the end-of-plan chain does).
  *   latch - the crossing is answered: sent now, or already on her way home.
- *   rearm - back above the RTH point by FUEL_REARM_FRAC of the span (refuelled, a nearer home): the next crossing is
+ *   rearm - back above the RTH point by FUEL_REARM_FRAC of the span (refueled, a nearer home): the next crossing is
  *           acted on again. Under the override, always (below).
  *
  * `o.alertOnly` (fuelWatch's "alert": home out of range, `rth` the reserve itself): reached, it is never a send - the

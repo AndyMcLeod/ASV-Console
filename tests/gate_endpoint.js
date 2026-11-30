@@ -53,6 +53,11 @@
 //   legPath ships a snapped endpoint's leg unasked (through a spit)   -> 10
 //   the standoff's re-gate asks "never nearer" of the margin, not the floor -> 11, 12
 //   the planner's re-gate (keepStandoff) gives the gate no floor (round the goal) -> 12
+//   the raster's snap takes a CLEAR endpoint's cell with its leg unasked again (2026-11-29) -> 23
+//   the plane's longitude taken at face value across the 180th meridian again (2026-11-29) -> 24
+//   the snap or legPath's `ends` asks an endpoint inside the buffer at END_CLEAR_M alone again (2026-11-29) -> 25
+//   snapClearLL steps by a buffer that is not finite again (it never returns) (2026-11-29)  -> 26
+//   ... or guards the buffer and not the reach it derives (a finite buffer overflowing buf * 20) (2026-11-30) -> 26b
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -510,6 +515,199 @@ check("6. ⚠ AND THIS FILE IS ASV'S NOW — re-vendoring it from asv_core would
         + "out of the whole pipeline (before the fix: 19 of 614 routeAround legs and 12 of 446 shipped routes under it)",
         worst.routed >= 100 && worst.legPath >= -0.01 && worst.shipped >= -0.01,
         JSON.stringify({ routed: worst.routed, refused: worst.refused, underByLegPath: +worst.legPath.toFixed(3), underByShipped: +worst.shipped.toFixed(3), ex: worst.ex }));
+}
+
+// ── A CLEAR ENDPOINT'S LEG TO ITS CELL (the review of 2026-11-29, finding 1) ─────────────────────────────────────────────
+// The raster over-approximates, so the cell a CLEAR endpoint falls in can be blocked: the free cell taken in its place
+// lay cells off, and the leg between them was asked nothing - routeAroundSeg's split points (cleared by snapClearLL) met
+// it, and a survey hop's leg shipped 2.81 m off land at a 10 m buffer. Here a start in a 25-28 m gap between two islands,
+// 12.5-14 m off each (clear at 10 m) - its cell blocked by the dilation: before the fix the first leg ran out of the gap
+// diagonally, 0.16-1.43 m past an island's corner, in 8 of the 18 below.
+{
+  const { routeAround } = require("../static/js/routing.js");
+  const K = require("../static/js/keepouts.js");
+  const FR = planeFrame({ lat: 43.07, lon: -70.71 });
+  const box = (e0, n0, e1, n1) => { const r = [{ e: e0, n: n0 }, { e: e1, n: n0 }, { e: e1, n: n1 }, { e: e0, n: n1 }]; return { ring: r, bb: bbOf(r), kind: "land" }; };
+  // a leg's clearance, exactly (legClear bisected to a centimeter)
+  const legM = (a, b, ko) => { let lo = 0, hi = 30; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (K.legClear(a, b, FR, ko, m)) lo = m; else hi = m; } return lo; };
+  const buf = 10, got = [];
+  for (const half of [12.5, 13, 14]) for (const de of [0, 1.3, 2.6]) for (const be of [-300, -500]) {
+    const ko = { polys: [box(-20, -60, 20, -half), box(-20, half, 20, 60)], lines: [], points: [], marks: [], sys: [], chans: [] };
+    const A = FR.fromEN(de, 0), B = FR.fromEN(be, 0);
+    const via = routeAround(A, B, FR, ko, buf), lp = legPath(A, B, FR, ko, buf);
+    const worst = (r) => r ? Math.min(...r.slice(1).map((p, i) => legM(r[i], p, ko))) : null;
+    got.push({ half, de, be, clear: !K.blocked(FR.toEN(A), ko, buf), ra: worst(via && [A, ...via, B]), lp: worst(lp && [A, ...lp]) });
+  }
+  // ... and a start INSIDE the buffer (8 m off each island) is still led out, as tests/buoy_lane.js 18 asks of a berth
+  const koIn = { polys: [box(-20, -60, 20, -8), box(-20, 8, 20, 60)], lines: [], points: [], marks: [], sys: [], chans: [] };
+  const lpIn = legPath(FR.fromEN(0, 0), FR.fromEN(-300, 0), FR, koIn, buf);
+  check("23. ⚠ A START CLEAR AT THE BUFFER WHOSE CELL THE RASTER BLOCKS is joined to the search by a leg clear at the buffer: "
+        + "in a gap 12.5-14 m off two islands at a 10 m buffer, every leg of routeAround and of legPath keeps 10 m (before the "
+        + "fix: routeAround's first leg 0.16-1.43 m off an island's corner); a start inside the buffer there is still led out",
+        got.every((g) => g.clear && g.ra != null && g.ra >= buf - 0.01 && g.lp != null && g.lp >= buf - 0.01) && !!lpIn,
+        () => got.map((g) => g.half + "/" + g.de + "/" + g.be + ":" + (g.ra == null ? "-" : g.ra.toFixed(2)) + "," + (g.lp == null ? "-" : g.lp.toFixed(2))).join(" ")
+              + " | inside: " + (lpIn ? lpIn.length + " points" : "refused"));
+}
+
+// ── ACROSS THE 180TH MERIDIAN (the review of 2026-11-29, finding R3) ─────────────────────────────────────────────────────
+// The plane took `p.lon - ref.lon` at face value: a goal 1.4 km east of a frame at 179.99 E, at 179.99 W, lay 24 671 km
+// west, and a Go-To searched round the globe (325 s, 1.6 GB). Now the difference is taken the short way - only when it
+// passes 180, so every other position is the same bits as before.
+{
+  const G = require("../static/js/geodesy.js");
+  const FR = planeFrame({ lat: 52, lon: 179.99 });
+  const east = FR.toEN({ lat: 52, lon: -179.99 }), back = FR.fromEN(east.e, east.n);
+  const t0 = Date.now(), lp = legPath({ lat: 52, lon: 179.99 }, { lat: 52, lon: -179.99 }, FR,
+                                      { polys: [], lines: [], points: [], marks: [], sys: [], chans: [] }, 5), ms = Date.now() - t0;
+  // the same bits as the plain expression wherever the difference is inside 180 (a spread of frames and points)
+  const M = 111320, plain = (p, r) => ({ e: (p.lon - r.lon) * M * Math.cos(r.lat * Math.PI / 180), n: (p.lat - r.lat) * M });
+  let same = 0, asked = 0;
+  for (const r of [{ lat: 43.07, lon: -70.71 }, { lat: 28.4, lon: -80.6 }, { lat: -33.9, lon: 151.2 }, { lat: 64.1, lon: -21.9 }])
+    for (let k = 0; k < 50; k++) {
+      const p = { lat: r.lat + Math.sin(k) * 0.3, lon: r.lon + Math.cos(k * 1.7) * 0.4 }, a = G.toEN(p, r), b = plain(p, r);
+      const f = G.fromEN(a.e, a.n, r), fl = { lat: r.lat + a.n / M, lon: r.lon + a.e / (M * Math.cos(r.lat * Math.PI / 180)) };
+      asked++; if (a.e === b.e && a.n === b.n && f.lat === fl.lat && f.lon === fl.lon && G.llEN(p.lat, p.lon, r).e === b.e) same++;
+    }
+  check("24. ⚠ ACROSS THE 180TH MERIDIAN the plane takes the short way: a goal at 179.99 W from a frame at 179.99 E lies "
+        + "1.37 km EAST and comes back at 179.99 W; a leg to it is routed in a second, ending there; everywhere else toEN, "
+        + "llEN and fromEN give the same bits as before",
+        Math.abs(east.e - 1370.7) < 0.5 && Math.abs(back.lon + 179.99) < 1e-9 && lp && ms < 1000
+          && FR.distTo(lp[lp.length - 1], { lat: 52, lon: -179.99 }) < 1 && same === asked,
+        () => JSON.stringify({ e: +east.e.toFixed(1), backLon: back.lon, lp: lp ? lp.length : null, ms, same, asked }));
+}
+
+// ── AN ENDPOINT INSIDE THE BUFFER IS LED OUT NO NEARER WHAT BLOCKS IT THAN IT IS (the review of 2026-11-29: F2 of the
+// adversarial review of its finding 1) ─────────────────────────────────────────────────────────────────────────────────
+// The raster's snap asked the leg out of an endpoint inside the buffer only to cross no edge, and legPath's `ends` asked
+// it at END_CLEAR_M (0.05 m): the ring walked from its south-west corner, and the leg from an endpoint 1.8 m off the end
+// of a pier drawn as a line ran round the end 0.07 m off it at a 5 m buffer - and a survey hop ships it with no gate.
+// Both ask endClearEN now: no nearer than the endpoint is, less a quarter of the buffer - the radius the gate asks of its
+// run out of a blocked start, floored at END_CLEAR_M. Here, endpoints off the pier's end where that rule stands above
+// its floor, every leg into and out of them from points 300 m off, measured here segment to segment; before the fix 46
+// of these 1,104 legs came nearer (the review's own count, over legs of its own: 80 of 1,350), and none was refused.
+// (At the floor, open: the review's finding 58.)
+{
+  const { endClearEN } = require("../static/js/routing.js");
+  const FR = planeFrame({ lat: 43.07, lon: -70.71 });
+  const P0 = { e: -30, n: 0 }, P1 = { e: 0, n: 0 }, pts = [P0, P1];
+  const ko = { polys: [], lines: [{ pts, bb: bbOf(pts), kind: "a dock / pier" }], points: [], marks: [], sys: [], chans: [], restricted: [] };
+  const dPS = (p, a, b) => { const dx = b.e - a.e, dy = b.n - a.n, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / L2)) : 0;
+    return Math.hypot(p.e - a.e - t * dx, p.n - a.n - t * dy); };
+  const side = (o, a, b) => (a.e - o.e) * (b.n - o.n) - (a.n - o.n) * (b.e - o.e);
+  const offPier = (a, b) => ((side(P0, P1, a) > 0) !== (side(P0, P1, b) > 0) && (side(a, b, P0) > 0) !== (side(a, b, P1) > 0)) ? 0
+    : Math.min(dPS(a, P0, P1), dPS(b, P0, P1), dPS(P0, a, b), dPS(P1, a, b));
+  const buf = 5, far = [FR.fromEN(0, -300), FR.fromEN(0, 300), FR.fromEN(300, 0), FR.fromEN(-300, -300)];
+  let asked = 0, near = 0, refused = 0, worst = null;
+  for (let e = -1; e <= 4; e += 0.5) for (let n = -3.5; n <= 3.5; n += 0.5) {
+    const c0 = offPier({ e, n }, { e, n }), lim = c0 - buf / 4;
+    if (!(c0 < buf) || !(lim > 0.15)) continue;                     // inside the buffer, the rule above its floor
+    const B = FR.fromEN(e, n);
+    for (const A of far) {
+      for (const [r, leg] of [[legPath(A, B, FR, ko, buf), (q) => [q.length > 1 ? q[q.length - 2] : A, B]],
+                              [legPath(B, A, FR, ko, buf), (q) => [B, q[0]]]]) {
+        asked++;
+        if (!r) { refused++; continue; }
+        const [a, b] = leg(r).map((q) => FR.toEN(q)), m = offPier(a, b);
+        if (m < lim - 0.02) { near++; if (!worst || m < worst.m) worst = { m, c0, e, n }; }
+      }
+    }
+  }
+  check("25. ⚠ AN ENDPOINT INSIDE THE BUFFER IS LED OUT NO NEARER THE PIER THAN IT IS, less a quarter of the buffer: "
+        + "endpoints off the end of a pier drawn as a line at a 5 m buffer, every leg into and out of them keeps that (was: "
+        + "round the pier's end as near as 0.07 m from an endpoint 1.8 m off) and none is refused",
+        asked > 100 && near === 0 && refused === 0
+          && typeof endClearEN === "function" && Math.abs(endClearEN({ e: 1.2, n: 1.6 }, ko, buf) - (2 - buf / 4)) < 0.01,
+        () => asked + " legs, " + near + " nearer than allowed" + (worst ? " (worst " + worst.m.toFixed(3) + " m from an endpoint "
+              + worst.c0.toFixed(2) + " m off, at " + worst.e + "," + worst.n + ")" : "") + ", " + refused + " refused");
+}
+
+// ── A BUFFER OF INFINITY (the review of 2026-11-29: F3 of the adversarial review) ────────────────────────────────────────
+// snapClearLL stepped by the buffer, so at Infinity the step never advanced: the loop - and routeAroundSeg, which asks it
+// - never returned. Asked in a child process with a deadline, so the old code fails this check rather than hanging it.
+{
+  const { spawnSync } = require("child_process");
+  const js = require("path").join(__dirname, "..", "static", "js");
+  const src = "const path=require('path');const J=(f)=>path.join(" + JSON.stringify(js) + ",f);"
+    + "const {planeFrame}=require(J('geodesy.js'));const {bbOf}=require(J('geometry.js'));const R=require(J('routing.js'));"
+    + "const FR=planeFrame({lat:43.07,lon:-70.71});const ring=[{e:-20,n:-20},{e:20,n:-20},{e:20,n:20},{e:-20,n:20}];"
+    + "const ko={polys:[{ring,bb:bbOf(ring),kind:'land'}],lines:[],points:[],marks:[],sys:[],chans:[],restricted:[]};"
+    + "const a=R.snapClearLL(FR.fromEN(10,0),FR,ko,Infinity,1,0);"
+    + "const b=R.routeAroundSeg(FR.fromEN(30,0),FR.fromEN(-30,0),FR,ko,Infinity);"
+    + "const c=R.snapClearLL(FR.fromEN(10,0),FR,ko,5,1,0);"
+    + "console.log(JSON.stringify({a,b,c:!!c}));";
+  const t0 = Date.now(), r = spawnSync(process.execPath, ["-e", src], { timeout: 10000, encoding: "utf8" }), ms = Date.now() - t0;
+  let got = null;
+  try { got = JSON.parse((r.stdout || "").trim()); } catch (e) { got = null; }
+  check("26. A BUFFER OF INFINITY: snapClearLL answers null at once, and routeAroundSeg, which asks it, returns (was: neither "
+        + "ever did); at a finite buffer the snap still finds the clear water",
+        !!got && got.a === null && (got.b === null || Array.isArray(got.b)) && got.c === true,
+        () => (got ? JSON.stringify(got) + " in " + ms + " ms" : "no answer in " + ms + " ms" + (r.error ? " (" + r.error.code + ")" : "")
+              + ((r.stderr || "").trim() ? " | " + r.stderr.trim().split("\n")[0].slice(0, 120) : "")));
+}
+
+// ── ... AND A FINITE BUFFER WHOSE REACH OVERFLOWS (the check of the review's own prose, 2026-11-30) ──────────────────────
+// 26's guard asked the buffer alone. Its reach, buf * 20, overflows to Infinity past about 9e306 m, and a snap whose
+// every step stayed blocked ran on (with no direction: no answer in 8 s on 1f63658). The point a buffer's length off
+// that it handed back here, longitude 1.2e302, was its first step's, not the overflow's: a huge buffer under 9e306 m
+// can still get a point off the globe, a buffer or more out (1e8 m, in this geometry: its first step, at longitude 799,
+// is blocked, and its second, two buffers east, at longitude 2,029, is handed back), open with the planner at a huge
+// buffer. Asked in a child process, as 26.
+{
+  const { spawnSync } = require("child_process");
+  const js = require("path").join(__dirname, "..", "static", "js");
+  const src = "const path=require('path');const J=(f)=>path.join(" + JSON.stringify(js) + ",f);"
+    + "const {planeFrame}=require(J('geodesy.js'));const {bbOf}=require(J('geometry.js'));const R=require(J('routing.js'));"
+    + "const FR=planeFrame({lat:43.07,lon:-70.71});const ring=[{e:-20,n:-20},{e:20,n:-20},{e:20,n:20},{e:-20,n:20}];"
+    + "const ko={polys:[{ring,bb:bbOf(ring),kind:'land'}],lines:[],points:[],marks:[],sys:[],chans:[],restricted:[]};"
+    + "const a=R.snapClearLL(FR.fromEN(10,0),FR,ko,1e307,1,0);const b=R.snapClearLL(FR.fromEN(10,0),FR,ko,9e306,1,0);"
+    + "const c=R.snapClearLL(FR.fromEN(10,0),FR,ko,5,1,0);"
+    + "console.log(JSON.stringify({a,b,c:!!c}));";
+  const t0 = Date.now(), r = spawnSync(process.execPath, ["-e", src], { timeout: 10000, encoding: "utf8" }), ms = Date.now() - t0;
+  let got = null;
+  try { got = JSON.parse((r.stdout || "").trim()); } catch (e) { got = null; }
+  check("26b. ... AND A FINITE BUFFER WHOSE REACH OVERFLOWS (1e307 m, 9e306 m: buf * 20 is Infinity): snapClearLL answers "
+        + "null (was: a point a buffer's length off, at longitude 1.2e302); at 5 m it still finds the clear water",
+        !!got && got.a === null && got.b === null && got.c === true,
+        () => (got ? JSON.stringify(got) + " in " + ms + " ms" : "no answer in " + ms + " ms" + (r.error ? " (" + r.error.code + ")" : "")
+              + ((r.stderr || "").trim() ? " | " + r.stderr.trim().split("\n")[0].slice(0, 120) : "")));
+}
+
+// ── ... AND ONE CALL UP (the review of 2026-11-29, finding 60: the second review of 1's repair) ─────────────────────────
+// snapClearRadial stepped its rings by the buffer out to snapCapM(buf), so at Infinity both were Infinity and the ring
+// never grew: holdTarget, and planNogoRoute - a Go-To, an RTH - before it ever reached legPath, never returned. Asked in a
+// child process with a deadline, as 26. An 80 m square of land; IN is 1 m off its north face, FAR 160 m off its south.
+{
+  const { spawnSync } = require("child_process");
+  const js = require("path").join(__dirname, "..", "static", "js");
+  const src = "const path=require('path');const J=(f)=>path.join(" + JSON.stringify(js) + ",f);"
+    + "const {V,nogo,sea}=require(J('state.js'));const {planeFrame}=require(J('geodesy.js'));"
+    + "const {buildKeepouts,buildMargin}=require(J('chart.js'));const P=require(J('passage.js'));const H=require(J('hold.js'));"
+    + "Object.assign(V,{NOGO_MIN_DEPTH_M:3.15,OPER_MIN_DEPTH_M:4.0,AIR_DRAFT_M:2.85,OVERHEAD_CLEARANCE_M:1.0});"
+    + "const GF=planeFrame({lat:42,lon:-70});const LL=(e,n)=>{const q=GF.fromEN(e,n);return [q.lon,q.lat];};"
+    + "const g=(e,n)=>{const q=GF.fromEN(e,n);return {lat:q.lat,lon:q.lon};};"
+    + "const box=(e0,n0,e1,n1)=>[[LL(e0,n0),LL(e1,n0),LL(e1,n1),LL(e0,n1),LL(e0,n0)]];"
+    + "sea.waterOffset=0;const ENF={land:true,depth:true,haz:true,area:false,wreck:true,chan:true};"
+    + "const feats=[{role:'depth_area',cls:'Depth_Area',props:{DRVAL1:10,DRVAL2:20},"
+    + "geometry:{type:'Polygon',coordinates:box(-3000,-3000,3000,3000)}},"
+    + "{role:'land',cls:'Land_Area',props:{},geometry:{type:'Polygon',coordinates:box(-40,-40,40,40)}}];"
+    + "const ko=buildKeepouts(GF,ENF,{min:4,max:0},feats);ko.margin=buildMargin(GF,ENF,{min:4,max:0},feats,undefined,ko);"
+    + "const a0=GF.fromEN(-2800,-2800),b0=GF.fromEN(2800,2800);"
+    + "Object.assign(nogo,{ready:true,frame:GF,ko,buffer:Infinity,bbox:{W:a0.lon,S:a0.lat,E:b0.lon,N:b0.lat},"
+    + "unread:null,ais:null,failed:null});"
+    + "const IN=g(0,41),FAR=g(0,-200);"
+    + "const a=H.snapClearRadial(GF.toEN(IN),ko,Infinity);const b=P.holdTarget(FAR,{});const c=P.planNogoRoute(IN,FAR,{});"
+    + "const d=H.snapClearRadial(GF.toEN(IN),ko,3);"
+    + "console.log(JSON.stringify({a,b:(b&&b.error)||null,c:(c&&c.error)||null,d:d?d.moved:null}));";
+  const t0 = Date.now(), r = spawnSync(process.execPath, ["-e", src], { timeout: 10000, encoding: "utf8" }), ms = Date.now() - t0;
+  let got = null;
+  try { got = JSON.parse((r.stdout || "").trim().split("\n").pop()); } catch (e) { got = null; }
+  check("27. ... AND ONE CALL UP: at a buffer of Infinity snapClearRadial answers null at once, and holdTarget and a Go-To's "
+        + "planNogoRoute are refused naming a buffer that is not a number (was: none of them ever returned); at a finite "
+        + "buffer the snap still moves a point 1 m off the land out to water that holds",
+        !!got && got.a === null && /not a number/.test(got.b || "") && /not a number/.test(got.c || "") && got.d > 0,
+        () => (got ? JSON.stringify(got) + " in " + ms + " ms" : "no answer in " + ms + " ms" + (r.error ? " (" + r.error.code + ")" : "")
+              + ((r.stderr || "").trim() ? " | " + r.stderr.trim().split("\n")[0].slice(0, 120) : "")));
 }
 
 console.log("");

@@ -93,7 +93,7 @@ export const AIS_DR_MAX_S = 60;
 /** Below this speed over the ground a contact is stationary: not dead-reckoned, not swept. */
 export const AIS_MOVING_KN = 0.5;
 // NOT UNDER WAY, THOUGH SHE REPORTS A SPEED (2026-09-28). FRIGGA at New Castle: 0.4 to 0.8 kn, twenty minutes
-// between reports, at anchor - and at 0.8 kn she was modelled as under way, dead-reckoned a minute and swept 45 s
+// between reports, at anchor - and at 0.8 kn she was modeled as under way, dead-reckoned a minute and swept 45 s
 // ahead, 43 m of phantom hull pointing up her course that reached the way round her. A transponder under way
 // reports every few seconds; one reporting minutes apart at under AIS_MOVING_SURE_KN is a vessel at anchor or
 // moored with GPS jitter on her speed, and her navigational status, where she sends one, says so outright.
@@ -108,7 +108,7 @@ export const AIS_MOVING_SURE_KN = 2.0;    // ... at under this speed is a vessel
 export const AIS_NAV_STOPPED = new Set([1, 5, 6]);   // navigational status: at anchor, moored, aground ...
 export const AIS_NAV_TRUST_KN = 3.0;      // ... believed only while she is doing under this
 export function aisNavWord(nav) { return nav == 1 ? "at anchor" : nav == 5 ? "moored" : nav == 6 ? "aground" : null; }
-/** Contacts farther than this from the boat (now or at the end of their sweep) are not modelled. */
+/** Contacts farther than this from the boat (now or at the end of their sweep) are not modeled. */
 export const AIS_KO_RANGE_M = 3000;
 /** A poll older than this is no model at all - the guard says so rather than reading a quiet sea. */
 export const AIS_KO_STALE_S = 40;
@@ -335,7 +335,7 @@ export const AIS_NAV_MOORED = 5;
  * Class A heard so far only by her static report), 0 "under way using engine" (the status most often left set alongside),
  * 7 "engaged in fishing", 8 "under way sailing" and 15 "undefined" (the default). A vessel reporting one of these, stopped
  * and alongside a charted berth, is read as moored (aisNavRule). NOT 2 not under command, 3 restricted in her ability to
- * maneuver, 4 constrained by her draught, 6 aground or 14 an active AIS-SART: each declares a condition 20 m does not
+ * maneuver, 4 constrained by her draft, 6 aground or 14 an active AIS-SART: each declares a condition 20 m does not
  * answer, and she keeps half her length. Not 9-13 (reserved). 1 and 5 have their own rules.
  */
 export const AIS_NAV_INFER = new Set([null, 0, 7, 8, 15]);
@@ -401,7 +401,7 @@ export function aisCircleRule(rule) { return rule === "anchored" || rule === "sw
 /**
  * WHICH RULE SETS HER CLEAR WATER: "moored" (alongside), "swinging" (moored, not alongside), "anchored", or null (the
  * half-length rule). `m` is aisMotion's answer for her. Only a status already believed counts (m.navStopped), and never
- * while she is modelled as under way.
+ * while she is modeled as under way.
  */
 export function aisNavRule(v, m) {
   if (!m || m.moving) return null;
@@ -749,7 +749,7 @@ export function aisWithChart(vessels, feats, waterOffsetM = 0) {
 }
 
 /**
- * ONE contact as a keep-out polygon in `frame`, or null when she is not modelled (no position,
+ * ONE contact as a keep-out polygon in `frame`, or null when she is not modeled (no position,
  * or beyond `rangeM` of `own` both now and at the end of her sweep).
  *
  * opts: now (ms), polledAt (ms the contacts were fetched), own ({e,n} the boat), rangeM,
@@ -967,7 +967,7 @@ export function aisKeepouts(vessels, frame, opts = {}) {
     if (q) polys.push(q);
   }
   return { polys, stale: false,
-           note: polys.length + " AIS contact" + (polys.length === 1 ? "" : "s") + " modelled" };
+           note: polys.length + " AIS contact" + (polys.length === 1 ? "" : "s") + " modeled" };
 }
 
 /**

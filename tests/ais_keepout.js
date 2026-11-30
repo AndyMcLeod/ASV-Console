@@ -336,7 +336,7 @@ console.log("An AIS contact as a keep-out:");
   const vs = [contact(0, 100, { heading: 0 }), contact(0, 200, { heading: 0 })];
   const fresh = A.aisKeepouts(vs, ref, { now: NOW, polledAt: NOW - 10000, own: { e: 0, n: 0 } });
   check("8. a poll 10 s old models the contacts",
-        () => fresh.polys.length === 2 && !fresh.stale && /2 AIS contacts modelled/.test(fresh.note),
+        () => fresh.polys.length === 2 && !fresh.stale && /2 AIS contacts modeled/.test(fresh.note),
         () => fresh.polys.length + " polys, stale " + fresh.stale + ": " + fresh.note);
   const stale = A.aisKeepouts(vs, ref, { now: NOW, polledAt: NOW - 50000, own: { e: 0, n: 0 } });
   check("8b. a poll older than AIS_KO_STALE_S (" + A.AIS_KO_STALE_S + " s) is NO MODEL, said as stale with the age - never a quiet sea",

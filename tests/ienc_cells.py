@@ -22,7 +22,9 @@ charts in the Console" - and, asked where the two overlap, "NOAA harbor wins"):
      cell's depth under the inland class (depare) counted; with ENCDirect the source, no river band;
   5  A RIVER BAND THAT CANNOT BE READ IS UNKNOWN, NEVER ENCDIRECT'S: the tile's coverage_failed, its squares unread,
      ENCDirect not asked for it and its breaker not armed; snap-to-water's read and the chart card failed and said as
-     the Corps', never read from ENCDirect; NOAA's harbor chart still answers where it is finest;
+     the Corps', never read from ENCDirect; NOAA's harbor chart still answers where it is finest; (the review of
+     2026-11-29) a copy kept that does not read, the host silent, gives way to the shipped copy (5e3). TEETH: on
+     1f63658 it fails - the river band failed throughout the rivers' reach, may_chart True everywhere;
   6  a river cell or the buoy overlay read from an older copy, or either catalog past its age, said as the Corps' (the
      log too) - and the tile not called whole; a buoy that cannot be built leaves it partial;
   7  a tile kept before the river band: not current inside the rivers' reach, current outside it - and never the
@@ -778,6 +780,21 @@ try:
     rc5e2 = sources(Net(), "c5e2")[0]          # the host answering: its catalog is read and kept, the shipped one not
     cat5e2 = (sorted(e["name"] for e in rc5e2.catalog()), rc5e2.catalog_stale,
               os.path.exists(os.path.join(rc5e2.root, rc5e2.CATALOG_FILE)))
+    # 5e3: a copy KEPT that does not read - young, zeroed - and the host silent (the review of 2026-11-29)
+    rc5z = sources(net5e, "c5z")[0]
+    os.makedirs(rc5z.root, exist_ok=True)
+    with open(os.path.join(rc5z.root, rc5z.CATALOG_FILE), "wb") as f:
+        f.write(b"\x00" * 4096)
+    try:
+        cat5z = (sorted(e["name"] for e in rc5z.catalog()), rc5z.catalog_stale)
+    except Exception as e:
+        cat5z = "raised %s: %s" % (type(e).__name__, e)
+    for _m in os.listdir(rc5z.root):            # the try's marks gone: the older-tile fallback asks the copy alone
+        if _m.endswith(".mark"):
+            os.remove(os.path.join(rc5z.root, _m))
+    may5z = (rc5z.may_chart(TILE), rc5z.may_chart(TILE_RC))
+    A._enc_down_until = 0.0
+    t5z = A._enc_tile_build(TILE)
 finally:
     E.RiverCells.SHIPPED_CATALOG = None
 check("5e. A FIRST RUN WITH THE CORPS' HOST SILENT READS THE CATALOG SHIPPED WITH THE CONSOLE (review, 2026-11-23): "
@@ -797,6 +814,14 @@ check("5e. A FIRST RUN WITH THE CORPS' HOST SILENT READS THE CATALOG SHIPPED WIT
               "host answering %s" % (cat5e, may5e, t5e["coverage_failed"], len(at(t5e["features"], AP_OUT)),
                                      len(at(t5e["features"], AP_IN_RV)), len(t5e["unread_failed"]), ED,
                                      t5e_rc["coverage_failed"], len(t5e_rc["unread_failed"]), kept5e, cat5e2))
+check("5e3. ... AND SO DOES A COPY KEPT THAT DOES NOT READ (young, zeroed), the host silent (the review of 2026-11-29): "
+      "the shipped copy is read in its place, so a tile it names no river cell in is read as the first run's, and the "
+      "older-tile fallback asks the shipped copy too (was: the river band failed everywhere in the rivers' reach for up "
+      "to a day, and may_chart was True everywhere)",
+      lambda: cat5z == (["U37TSTAB", "U37TSTAC"], "2026-11-01") and may5z == (False, True)
+              and A.ENC_RIVER not in t5z["coverage_failed"] and not t5z["unread_failed"],
+      lambda: "catalog %s; may chart (TILE, inland river's) %s; TILE coverage_failed %s unread_failed %d"
+              % (cat5z, may5z, t5z["coverage_failed"], len(t5z["unread_failed"])))
 
 # ── 6. older copies, and the catalog past its age ────────────────────────────────────────────────────────────────────
 net6 = Net(dict(FILES, **{E.RIVER_CATALOG_URL: xml_catalog([("U37TSTAA", "52.1",) + RIVER_CELLS[0][2:]]

@@ -496,7 +496,7 @@ export function solveCoast(o) {
 
   // Walk the drift track against the same keep-out model the router used - release to berth,
   // and one certified-clear-water's worth PAST it, because a hull that carries further than
-  // modelled arrives with a little way still on. hold.js sized that water against this same
+  // modeled arrives with a little way still on. hold.js sized that water against this same
   // set, so it is the honest allowance for exactly this error.
   const overshootM = Math.max(0, o.holdClear || 0);
   const walkM = releaseM + overshootM;
@@ -530,7 +530,7 @@ export function solveCoast(o) {
 /**
  * Is a coast worth flying at all here?
  *
- * ⚠ THE COAST IS AN OPTIMISATION IN BENIGN CONDITIONS, NEVER A MANEUVER OF LAST RESORT.
+ * ⚠ THE COAST IS AN OPTIMIZATION IN BENIGN CONDITIONS, NEVER A MANEUVER OF LAST RESORT.
  * It is flown only while the look-ahead ladder says `clear`, and the first rung above that
  * ends it - see the caller. That single rule is what keeps guard.js untouched by this
  * feature: the ladder's hold/helm split is decided by a SECOND projection made with the
