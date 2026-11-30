@@ -49,6 +49,16 @@
 //         their words. 4 mutations, 4/4 caught: the ROC card back at 264 px (under the wider card); the card back to
 //         236 px; the survey rows' line not lifted; the buttons' 40 px back
 //
+//   12b   THE EASE NOTE AND THE APPROACH RADIUS (the review of 2026-11-30): where the approach radius keeps the
+//         eased rung from being offered (turns.js easeOffered, the punch's own test), the note says NOT ATTEMPTED
+//         in amber and why, and the folded line (13) says it too; read again when Approach m is typed, a hull is
+//         adopted or the turn speed changes. 7 mutations on a scratch copy of the tree, 7/7 caught: the note never
+//         saying it -> 12b; its amber not cleared -> 12b; the note restating the ladder's test -> 12b; the folded
+//         line never saying it -> 13; Approach m not reading the note -> 12b (and plan_save 14b); a hull adopted not
+//         reading it -> 12b; the survey speed, not the turn speed, reading it -> 12b
+//   12c   (the review of the review) WHERE NO APPROACH RADIUS WOULD SERVE, the note names the turn speed that would,
+//         or Arc alone, and the folded line says (turn speed); 5 mutations, 5/5 caught (12c, 13)
+//
 // TEETH (1d, 6b, 9) - 7 sidecar mutations RUN, 7/7 caught:
 //   Arr m back on the command bar -> 1d          the section before Route rules -> 1d
 //   the summary dropped -> 6b                    the fold not applied -> 6b
@@ -70,6 +80,8 @@ const fs = require("fs");
 const path = require("path");
 const ASV_HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html");
 const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
+// the turn ladder's own test for whether the EASED rung is offered at all (12b, 13: the review of 2026-11-30)
+const { easeOffered } = require(path.join(__dirname, "..", "static", "js", "turns.js"));
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -172,7 +184,9 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_TAB_OF = .*$"), d
   // the Survey tab's Pattern / Bounded switch (2026-10-16, 2e-2g)
   grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyMode"), grab("boundaryActive"),
   // the Survey tab's sections (2026-11-21, item 5, 13)
-  grab("lsBool"), decl("^const SV_SECS = .*$"), decl("^const svFold = .*$")].join("\n");
+  grab("lsBool"), decl("^const SV_SECS = .*$"), decl("^const svFold = .*$"),
+  // an eased turn's spiral, for the Run section's line (13; the review of 2026-11-30)
+  grab("easeLsM"), grab("easeRemedy")].join("\n");
 function world(ls) {
   const ids = ["#pathPanel", "#pp_draw", "#pp_fold", "#pp_rules", "#bnd_draw", "#r_draw", "#gt_lat", "#gt_lon", "#gt_range",
     "#gt_time", "#gt_go", "#gt_hint", "#tr_len", "#tr_time", "#sr_len", "#wp_n", "#wp_lines", "#wp_len", "#pp_plan .ppsum",
@@ -201,12 +215,12 @@ function world(ls) {
     fmtDur: (s) => Math.round(s / 60) + "m", fmtBrgRange: () => "045° · 2.00 km",
     // ROLE-AWARE: transit 6 kn, survey 4 kn - a reading taken at the wrong role's speed says so
     roleSpeed: (r) => (r === "transit" ? "6" : "4"), roleSpeedMS: (r) => (r === "transit" ? 6 : 4) * 0.514444, spdTxt: (k) => k + " kn",
-    searchRoute: () => [], searchRouted: null, lead: [0, 0], V: { STEERING_SETTLE_S: 0 } };
+    searchRoute: () => [], searchRouted: null, lead: [0, 0], V: { STEERING_SETTLE_S: 0 }, easeOffered };
   // eslint-disable-next-line no-new-func
   const api = new Function("env", `"use strict";
     const $ = (s) => env.D[s] || null;
     const {mapEl, lsGet, lsSet, updatePatReadout, updateSearchPanel, updateTransitPanel, distTo, fmtDist, fmtDur, fmtBrgRange,
-           roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission, depthSpacingAsk} = env;
+           roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission, depthSpacingAsk, easeOffered} = env;
     const render = () => env.render();
     const renderAreaList = () => {};                  // a file's areas under the Area row: tests/boundary_file.js 5f-5k
     let surveyBounded = false, boundary = [], boundaryClosed = false, patClip = null;
@@ -673,12 +687,13 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
 {
   const mk = () => ({ textContent: "stale", style: { color: "" } });
   const D = { "#sp_lead_note": mk(), "#sp_ease_note": mk() };
-  const w = { lin: 0, lout: 0, mission: { lead_mode: "m", turn_ease: "arc" }, V: { STEERING_SETTLE_S: 0, VESSEL: { name: "Test hull" } } };
+  const w = { lin: 0, lout: 0, mission: { lead_mode: "m", turn_ease: "arc", approach_radius_m: 2 },
+              V: { STEERING_SETTLE_S: 0, VESSEL: { name: "Test hull" } }, easeOffered };
   const api = new Function("w", "D", [
-    "const $ = (s) => D[s] || null, mission = w.mission, V = w.V;",
+    "const $ = (s) => D[s] || null, mission = w.mission, V = w.V, easeOffered = w.easeOffered;",
     "const leadInM = () => w.lin, leadOutM = () => w.lout, fmtDist = (m) => m.toFixed(0) + ' m';",
-    "const spdTxt = (k) => k + ' kn', roleSpeed = () => '7', roleSpeedMS = () => 3.6, easeLsM = () => 9;",
-    grab("updateLeadNote"), grab("updateEaseNote"),
+    "const spdTxt = (k) => k + ' kn', roleSpeed = () => '7', roleSpeedMS = () => 3.6, easeLsM = () => (w.ls != null ? w.ls : 9);",
+    grab("updateLeadNote"), grab("updateEaseNote"), grab("easeRemedy"),
     "return { updateLeadNote, updateEaseNote };"].join("\n"))(w, D);
   api.updateLeadNote(); api.updateEaseNote();
   const none = [D["#sp_lead_note"].textContent, D["#sp_ease_note"].textContent];
@@ -701,6 +716,58 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /\$\("#bnd_hint"\)\.textContent = "";/.test(grab("clearBoundary"))
               && /a chart click drops each corner, a click on the first closes it/.test(grab("renderSurveyMode")),
         () => JSON.stringify({ none, some, eased, tags }));
+  // 12b (the review of 2026-11-30). ASKED FOR, ABLE TO - AND NOT OFFERED: the same 9 m of spiral at a 4 m approach radius
+  // (the DriX's own since 2026-11-30) is under four waypoint spacings, so the ladder never offers the eased rung - by the
+  // ladder's OWN test, turns.js easeOffered, the real one here. The note says so in amber and names the radius; at 2 m it
+  // says the spiral again, in the note's own gray. And it is read again wherever the radius, the hull or the turn speed
+  // moves: the Approach field's handler, applyVesselToUI after it moves an untyped radius, a turn speed set.
+  w.mission.approach_radius_m = 4; api.updateEaseNote();
+  const unoffered = [D["#sp_ease_note"].textContent, D["#sp_ease_note"].style.color];
+  w.mission.approach_radius_m = 2; api.updateEaseNote();
+  const back = [D["#sp_ease_note"].textContent, D["#sp_ease_note"].style.color];
+  const AV = grab("applyVesselToUI"), SR = grab("setRoleSpeed");
+  const wired = [/\$\("#c_approach"\)\.onchange = \(\)=>\{\n  const v = radiusTyped\("approach", 0\.5\);\n  updateEaseNote\(\);/.test(H),
+                 AV.indexOf("updateEaseNote();") > AV.indexOf('mission.approach_radius_m = hullRadiusM("approach")'),
+                 /if\(role === "turn"\) updateEaseNote\(\);/.test(SR)];
+  check("12b. EASED, BUT NOT OFFERED AT THIS APPROACH RADIUS: a spiral under four waypoint spacings (9 m at a 4 m "
+        + "approach radius) says NOT ATTEMPTED in amber, naming the radius - the ladder's own test, never a restated one - "
+        + "and at 2 m the spiral again, not in amber; read again by the Approach field, a hull adopted and a turn speed set",
+        () => /^turns: eased NOT ATTEMPTED — 2\.5 s of steering settle at 7 kn = 9 m of spiral, and an eased turn needs /.test(unoffered[0])
+              && /the approach radius is 4\.0 m, so every reversal stays a plain arc/.test(unoffered[0])
+              && unoffered[1] === "var(--warn)"
+              && /^turns: eased — 2\.5 s of steering settle at 7 kn = 9 m of spiral each end/.test(back[0]) && back[1] === ""
+              && /easeOffered\(ls, \{approachM: mission\.approach_radius_m\}\)/.test(grab("updateEaseNote"))
+              && wired.every(Boolean),
+        () => JSON.stringify({ unoffered, back, wired }));
+  // 12c (the review of the review, 2026-11-30). WHERE NO APPROACH RADIUS WOULD SERVE, THE NOTE SAYS SO: 1.5 s of settle
+  // at 2 kn on the small-class boat is 1.54 m of spiral, under four times the least radius the field takes (0.5 m) - so
+  // "lower the approach radius" named a remedy that cannot work. It names the slowest whole knot the Turn selector offers
+  // whose spiral the least radius serves (3 kn: 2.31 m), or Arc alone where none does; where a lower radius would serve
+  // (12b's 9 m at 4 m) it still says lower it. The punch's readout says easeRemedy's own words.
+  // TEETH (each killed): the remedy judged at the plan's radius, not the least -> 12c; the turn speed never named ->
+  // 12c; the slowest knot not the first that serves -> 12c; the punch's old sentence back -> 12c; the folded line
+  // saying (approach radius) whatever the cause -> 13.
+  Object.assign(w.V, { STEERING_SETTLE_S: 1.5, SPEED_STEPS: [2, 3, 4, 5, 6] }); w.ls = 1.5 * 2 * 0.514444;
+  w.mission.approach_radius_m = 2; api.updateEaseNote();
+  const noRadius = [D["#sp_ease_note"].textContent, D["#sp_ease_note"].style.color];
+  w.V.SPEED_STEPS = [2]; api.updateEaseNote();
+  const noKnot = D["#sp_ease_note"].textContent;
+  Object.assign(w.V, { STEERING_SETTLE_S: 2.5, SPEED_STEPS: [2, 3, 4, 5, 6] }); w.ls = 9; w.mission.approach_radius_m = 4;
+  api.updateEaseNote();
+  const radiusStill = D["#sp_ease_note"].textContent;
+  w.ls = null; w.mission.approach_radius_m = 2;
+  const pAt = H.indexOf("EASED turns were NOT attempted"), PUNCH = pAt < 0 ? "" : H.slice(pAt, pAt + 500);
+  check("12c. WHERE NO APPROACH RADIUS WOULD SERVE: a spiral under four times the least radius the field takes (1.54 m "
+        + "at 2 kn, 1.5 s of settle) names the slowest turn speed that would serve (3 kn) - or Arc alone where none does - "
+        + "never a lower approach radius; where a lower radius would serve the note still says so; the punch's readout "
+        + "says the same words",
+        () => /reversal stays a plain arc\. No approach radius brings it at this turn speed - its 1\.5 m of spiral is under four times the least the field takes, 0\.5 m: a turn speed of 3 kn or more would, with the approach radius at 0\.5 m - a wider turn - or leave the turn shape on Arc\.$/.test(noRadius[0])
+              && noRadius[1] === "var(--warn)"
+              && /reversal stays a plain arc\. No approach radius brings it at this turn speed - its 1\.5 m of spiral is under four times the least the field takes, 0\.5 m: leave the turn shape on Arc\.$/.test(noKnot)
+              && /reversal stays a plain arc\. Lower the approach radius, or leave the turn shape on Arc\.$/.test(radiusStill)
+              && /`that spacing would ship as an arc wearing the word "eased"\. ` \+ easeRemedy\(easeLs\)\.say/.test(PUNCH)
+              && !/Lower the approach `/.test(PUNCH),
+        () => JSON.stringify({ noRadius, noKnot, radiusStill }));
 }
 
 // ── 13. THE SURVEY TAB IN THREE SECTIONS (2026-11-21, the card review's item 5). The tab ran a column of rows with nothing
@@ -740,15 +807,21 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   const sum = () => ["pattern", "run", "window"].map((k) => w.D["#sv_sec_" + k + " .pprsum"].textContent);
   w.D["#sp_count"].textContent = "6"; w.D["#sp_len"].textContent = "314 m"; w.D["#sp_width"].textContent = "181 m";
   a.pathReadings(); const s0 = sum();
-  w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased" }); w.D["#sp_maxdepth"].value = "40";
+  w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); w.D["#sp_maxdepth"].value = "40";
   w.D["#sp_start"].value = "2026-11-22 06:30"; w.D["#sp_dur"].value = "3"; a.pathReadings(); const s1 = sum();
   w.env.V.STEERING_SETTLE_S = 4; a.pathReadings(); const s2 = sum()[1];
+  // (the review of 2026-11-30) the same 8.2 m of spiral at a 4 m approach radius - under four spacings: never offered
+  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 4 }); a.pathReadings(); const s3 = sum()[1];
+  // (the review of the review) 0.9 s of settle at 4 kn is 1.85 m of spiral - no approach radius serves: the turn speed
+  w.env.V.STEERING_SETTLE_S = 0.9;
+  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); a.pathReadings(); const s4 = sum()[1];
   const w2 = world({ asv_path_sv_run_fold_v1: false, asv_path_sv_window_fold_v1: true }); w2.api.pathRender();
   const kept = ["pattern", "run", "window"].map((k) => w2.D["#sv_sec_" + k].classList.contains("fold")).join(",");
   check("13. THE SURVEY TAB IN THREE SECTIONS: Pattern, Speeds lead and turns, Survey window - in that order, each headed "
         + "and folding like Route rules, each control in its own, Punch Out, its reports and the Plan B note outside them "
         + "all, no row's old divider left; Speeds lead and turns FOLDED to start and a fold set by hand kept; folded, each "
-        + "line names what is in it - an eased turn this hull cannot fly, NOT AVAILABLE",
+        + "line names what is in it - an eased turn this hull cannot fly, NOT AVAILABLE, and one the approach radius keeps "
+        + "the ladder from offering, NOT ATTEMPTED",
         () => order.join(",") === "pattern,run,window" && wrong.length === 0 && heads && !/punchsep/.test(LP)
               && dflt.join("|") === '{"pattern":false,"run":true,"window":false}|false,true,false' && kept === "false,false,true"
               && s0.join("|") === "pattern · lines 6 · line len 314 m · width 181 m|survey 4 kn · turn 4 kn · lead none · arc turns"
@@ -757,9 +830,11 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
                                    + "|survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
                                    + "|start 2026-11-22 06:30:00 · 3 h"
               && s2 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns"
+              && s3 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (approach radius)"
+              && s4 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (turn speed)"
               && /SV_SECS\.forEach\(\(\[k, key\]\) => \{ \$\("#sv_sec_" \+ k \+ "_head"\)\.onclick = \(\) => \{ svFold\[k\] = !svFold\[k\]; lsSet\(key, svFold\[k\]\); pathRender\(\); \}; \}\);/.test(H)
               && /#pp_follow input, #pp_follow select, \.svsec input, \.svsec select/.test(H),
-        () => JSON.stringify({ order, wrong, heads, dflt, kept, s0, s1, s2 }));
+        () => JSON.stringify({ order, wrong, heads, dflt, kept, s0, s1, s2, s3, s4 }));
 }
 
 // ── 14. LARGER TYPE (2026-11-21, the card review's item 7). The card read at 7.5-9.5 px - captions, notes, section lines,

@@ -384,7 +384,13 @@ export function holdTarget(to, opts){
   // still gets the hull-scale floor; it never gets "not blocked" as an answer again.
   const setMs = Math.max(0, (opts && opts.setMs) || 0);
   const setDeg = (opts && opts.setDeg);
-  const need = holdMarginM(setMs);
+  // ⚠ MEASURED FROM THE EDGE OF HER DISC, NOT THE POINT (hold.js holdMarginM `holdR`, the review of 2026-11-30): the
+  // guard judges her where she is, and a boat holding in a set sits at her radius - the DriX's 4 m against her 5 m
+  // buffer parked her where the drift took the helm, an escape at her HIGH speed from her own hold point.
+  // (`opts.marginAtPoint`: the margin from the POINT, as it was before - asked ONLY by the routed way back onto a station
+  //  already held, and only once this one has found nothing (reapproachIfSetOff): there a refusal is not a command
+  //  declined but a boat left drifting with the way off. The disc is still asked whole - snapClearRadial's buf + holdR.)
+  const need = holdMarginM(setMs, opts && opts.marginAtPoint ? {} : {holdR});
   const sr = setDeg == null ? 0 : setDeg * Math.PI / 180;
   const setE = setMs * Math.sin(sr), setN = setMs * Math.cos(sr);
   let heldOff = null;

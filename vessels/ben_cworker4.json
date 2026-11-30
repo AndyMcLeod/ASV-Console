@@ -2,7 +2,7 @@
   "id": "ben_cworker4",
   "name": "BEN (C-Worker 4)",
   "class": "4 m survey ASV",
-  "notes": "BEN, the Bathymetric Explorer and Navigator: an ASV Global C-Worker 4 built in 2016, the 4 m ASV this console models (Andy, 2026-10-10: 'It is to be used as the 4m ASV in your current vessel file'). A Yanmar 3YM30AE diesel through a centrifugal clutch, direct drive to a waterjet, with a Kongsberg EM2040P on a ram amidships. MEASURED off ASV Global's general arrangement ASV-396-7-000-i0001-01-C, rev C, 08/03/2016 (embedded in 'BEN Calibration and Offsets Narrative for BEN_v1.0', UNH CCOM, 2018): length, hull draft, and the side areas above and below the waterline. Andy's own figures: 5.5 kn through the water, surveying at full throttle, for 20 h, and a 100 L tank. The beam is the C-Worker 4 sheet's. ESTIMATED, not measured: the front wind area, the turn rate, the loiter speed, the under-keel clearance, the buffer, the maneuvering and autopilot numbers, and the fuel burn below full throttle (see the fuel block's source). Until 2026-10-10 this place was held by example_usv_4m, an illustrative hull with a battery.",
+  "notes": "BEN, the Bathymetric Explorer and Navigator: an ASV Global C-Worker 4 built in 2016, the 4 m ASV this console models (Andy, 2026-10-10: 'It is to be used as the 4m ASV in your current vessel file'). A Yanmar 3YM30AE diesel through a centrifugal clutch, direct drive to a waterjet, with a Kongsberg EM2040P on a ram amidships. MEASURED off ASV Global's general arrangement ASV-396-7-000-i0001-01-C, rev C, 08/03/2016 (embedded in 'BEN Calibration and Offsets Narrative for BEN_v1.0', UNH CCOM, 2018): length, hull draft, and the side areas above and below the waterline. Andy's own figures: 5.5 kn through the water, surveying at full throttle, for 20 h, and a 100 L tank. The beam is the C-Worker 4 sheet's. ESTIMATED, not measured: the front wind area, the turn rate, the loiter speed, the under-keel clearance, the buffer, the maneuvering and autopilot numbers, and the fuel burn below full throttle (see the fuel block's source). The waypoint radii (maneuvering.arrival_radius_m and approach_m, 2 m each) are no estimate: they are Andy's defaults for BEN (2026-11-30). Until 2026-10-10 this place was held by example_usv_4m, an illustrative hull with a battery.",
   "hull": {
     "loa_m": 4.21,
     "beam_m": 1.6,
@@ -40,9 +40,9 @@
   "maneuvering": {
     "max_turn_rate_deg_s": 25,
     "steering_settle_s": 2.5,
-    "approach_m": 3.0,
+    "approach_m": 2.0,
     "lookahead_m": 8.0,
-    "arrival_radius_m": 5.0
+    "arrival_radius_m": 2.0
   },
   "autopilot": {
     "xte_ki_deg": 0.3,

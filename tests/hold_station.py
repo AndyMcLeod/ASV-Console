@@ -46,6 +46,8 @@ TEETH - mutations RUN, and the checks each one turned red:
     the re-approach not marked continuing                               -> 11e, 11f
     E-STOP keeps the hold AND the run gate removed                      -> 7f, 11e, 11f, 11g
     11b's Stop back to a GET (the 404 that made it timing-dependent)   -> 11b
+  the review of the review (2026-11-30), killed:
+    set_approach not patching the staged plan                          -> 7c2
 
 ⚠ THIS SUITE'S check() TAKES A VALUE, not a thunk - the same harness shape as currents.py.
 A lambda passed as `cond` is an object and always truthy. Values here.
@@ -257,6 +259,26 @@ check("7c. ... start() applies it - at the speed commanded AFTER the upload, not
       and t["speed_key"] == "low",
       "staged=%s running=%s holding=%s wp_total=%s speed_key=%s"
       % (v.plan_staged, t["running"], t["holding"], t["wp_total"], t["speed_key"]))
+# 7c2. THE APPROACH RADIUS TYPED WHILE SHE HOLDS (the review of the review, 2026-11-30). set_speed patched the staged
+#    plan's speed and set_approach did not, so start() - and stop() - installed the upload's own approach radius whole
+#    and undid an Approach m the operator typed after the upload.
+ap7c2 = {}
+for how in ("start", "stop"):
+    v, _ = _holding_boat(None)
+    v.upload_plan(FAR, 2.0, "high", 1.0, completion="rth")
+    v.set_approach(3.0)
+    staged = v.plan_staged
+    getattr(v, how)()
+    v.tick(0.1)
+    ap7c2[how] = (staged, v.plan_staged, v._approach_m)
+v = _C.SimVcu(HP["lat"], HP["lon"])
+v.upload_plan(FAR, 2.0, "high", 1.0, completion="rth")
+v.set_approach(3.0)
+idle7c2 = (v.plan_staged, v._approach_m)
+check("7c2. ... and an Approach m typed AFTER the upload is the radius start() and stop() install - not the upload's "
+      "own; an idle vessel's typed radius stands as before",
+      ap7c2 == {"start": (True, False, 3.0), "stop": (True, False, 3.0)} and idle7c2 == (False, 3.0),
+      "(staged before, staged after, approach) start/stop %r; idle %r" % (ap7c2, idle7c2))
 v, _ = _holding_boat(None)
 v.upload_plan(FAR, 2.0, "high", 1.0, completion="rth")
 v.stop()
@@ -670,7 +692,11 @@ try:
     tgt2 = {"lat": tgt["lat"], "lon": lon + 0.00005}          # a different point: its own frames
     code, r = api(port, "/api/cmd/goto", {"lat": tgt2["lat"], "lon": tgt2["lon"], "route": [tgt2], "hold_clear_m": 7.0})
     hp = None
-    for _ in range(80):
+    # ⚠ A WAIT, NOT A TIMING CHECK. She comes back from the 11d survey start, from rest, to a point she must reach
+    # within her approach radius before she holds: measured 18.8-19.0 s at the DriX's old 6 m and 17.8-20.6 s at her
+    # 4 m since 2026-11-30 (three runs each), against the 80 polls (about 20 s) this waited - red on a busy machine. What 12
+    # asks is the hold point named, so it waits a minute.
+    for _ in range(240):
         s = state(port)
         if s["status"].get("hold_clear_m") == 7.0 and s["status"].get("holding"):
             hp = s["status"].get("hold")

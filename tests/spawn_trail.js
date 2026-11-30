@@ -70,7 +70,7 @@ process.on("unhandledRejection", __crash);
 
 const fs = require("fs");
 const path = require("path");
-const G = require("../static/js/geodesy.js");     // distTo: the trail's step is in metres (review #21)
+const G = require("../static/js/geodesy.js");     // distTo: the trail's step is in meters (review #21)
 
 // ASV_HTML lets a mutation run point at a sidecar copy. Unset = the real page.
 const HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html");
@@ -118,7 +118,7 @@ const TRACK_SAVE_MS = Number(/TRACK_SAVE_MS\s*=\s*(\d+)/.exec(H)[1]);
 // rather than as separately-eval'd pieces - nothing is rewritten to be testable.
 //
 // localStorage is a PARAMETER, not a global. It was a global first, and that was a hole: a
-// later world replaced it, so an un-cancelled save timer belonging to an EARLIER world wrote
+// later world replaced it, so an un-canceled save timer belonging to an EARLIER world wrote
 // into the later world's store and check 13 could not see it - the clearTimeout mutation
 // would have survived. Each world now owns its store lexically, the way the page owns the
 // browser's.
@@ -136,12 +136,15 @@ function makeWorld(stored) {
     "function render(){ renders++; }",
     // (checkBoot gives up the old session's plan picture through the page's one door, 2026-10-09 - recorded here)
     "const gaveUp = []; function giveUpRoute(why){ gaveUp.push(why); }",
+    // (... and reads her hull again, 2026-11-30: loadVessel's restarted read - recorded here, 15b)
+    "const vesselReads = []; function loadVessel(o){ vesselReads.push(o === undefined ? null : o); }",
     grab("lsGet"), grab("lsSet"), grab("lsDel"),
     "const MAX_TRACK = " + MAX_TRACK + ";",
     TRACK_BLOCK,
     "function __push(a){ asv = a;\n" + PUSH + "\n}",
     "return { checkBoot, clearTrack, saveTrack, push: __push,",
-    "         get track(){ return track; }, get renders(){ return renders; }, get gaveUp(){ return gaveUp.slice(); } };",
+    "         get track(){ return track; }, get renders(){ return renders; }, get gaveUp(){ return gaveUp.slice(); },",
+    "         get vesselReads(){ return JSON.parse(JSON.stringify(vesselReads)); } };",
   ].join("\n");
   const w = new Function("localStorage", "distTo", body)(store, G.distTo);
   w.store = store;
@@ -304,9 +307,28 @@ check("15. a console restarted under an OPEN page gives up the plan it drew ther
             + "; a fresh page into a rebooted server: " + JSON.stringify(Wfresh.gaveUp)
             + " (its stored trail dropped: " + (Wfresh.track.length === 0) + ")");
 
+// 15b. ... AND HER HULL IS READ AGAIN (the review of 2026-11-30). A console restarted on the SAME vessel may fly her from
+//      a hull file that changed - the deploy of 2026-11-30 moved every hull's waypoint radii - and the frames' vessel_id
+//      cannot show it, so the open page asks loadVessel's restarted read (min_depth_floor.js 19p judges what that read
+//      adopts): once, at the restart. A page loaded fresh has just read her at page start, and a frame of the same boot
+//      asks nothing.
+const Wread = makeWorld();
+Wread.checkBoot("boot-A"); Wread.checkBoot("boot-A");
+const readSame = Wread.vesselReads.length;
+Wread.checkBoot("boot-B"); Wread.checkBoot("boot-B");
+const readAfter = Wread.vesselReads;
+const Wread2 = makeWorld({ bootId: "boot-A", track: OLD_TRAIL });
+Wread2.checkBoot("boot-B");
+check("15b. ... and asks for her hull again - once, as a restarted read - while a page loaded fresh into a rebooted "
+      + "server, or a frame of the same boot, asks nothing",
+      () => readSame === 0 && JSON.stringify(readAfter) === JSON.stringify([{ restarted: true }])
+            && Wread2.vesselReads.length === 0,
+      () => "same boot: " + readSame + "; after the restart: " + JSON.stringify(readAfter)
+            + "; a fresh page into a rebooted server: " + JSON.stringify(Wread2.vesselReads));
+
 // Check 13 has to outlive saveTrack's throttle (TRACK_SAVE_MS, read off the page - it was a
 // literal 900 ms here while the page waited 800, and review #21 made the page wait 3000: a
-// fixed wait shorter than the throttle passes whether or not the write was cancelled), so it
+// fixed wait shorter than the throttle passes whether or not the write was canceled), so it
 // settles last. It is a real check, not a formality: without clearTrack's clearTimeout the
 // armed write fires here and puts the trail back in the store after the operator was told it
 // was gone.
@@ -412,3 +434,6 @@ check("15. a console restarted under an OPEN page gives up the plan it drew ther
 // still holds the property it names; trail_persist.js 10 holds the rest (the trail laid after
 // a clear is saved again). clearTimeout stays in clearTrack as the plain statement of intent.
 // The 800 ms / 900 ms in check 13 became TRACK_SAVE_MS read off the page for the same review.
+//
+// THE REVIEW OF 2026-11-30 (15b), on a scratch copy of the tree: checkBoot no longer reading her hull again on a
+// restart -> 15b. (What that read adopts - a hull file changed under the restart - is tests/min_depth_floor.js 19p.)

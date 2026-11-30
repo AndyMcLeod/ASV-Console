@@ -77,6 +77,7 @@ function saveMission() { saved++; }
 function flashNote(m) { notes.push(m); }
 function releaseEscapeClaim(why) { released.push(why); }
 function updateLeadNote() {}
+function updateEaseNote() {}        // a turn speed set reads it again (tests/path_card.js 12b, the review of 2026-11-30)
 function recalcForSpeed() { recalcs++; }
 
 // eslint-disable-next-line no-eval

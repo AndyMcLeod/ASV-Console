@@ -272,7 +272,7 @@ export function trackGapM(fly){
   if(fly === false) return 0;
   const o = fly || {};
   return o.approachM
-    || (V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.approach_m) || 1;
+    || (V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.approach_m) || 2;
 }
 
 /**
@@ -295,7 +295,8 @@ export function trackGapM(fly){
  * VERTEX SPACING. `spiralTurn` emits its clothoids at `Ls / 8`, floored at 0.35 m - written
  * for a hull whose settle length is 15 m. This vessel's is 2.31 m (1.5 s at 3 kn), so the
  * spirals came out at 0.20-0.35 m per vertex, while the projection - and the VESSEL, whose
- * own approach radius is 1.0 m and arrival radius 2.0 m - advances to the next waypoint the
+ * own approach radius was then 1.0 m and arrival radius 2.0 m (both 2.0 m since 2026-11-30)
+ * - advances to the next waypoint the
  * moment it is within the approach radius. Nine vertices are consumed in a single step and
  * the "turn" is flown as a chord across its own inside. **A route sampled finer than the
  * approach radius that consumes it is not a finer route, it is a different one.**
@@ -645,7 +646,7 @@ function followerTerms(fly){
   const o = fly || {}, m = (V.VESSEL && V.VESSEL.maneuvering) || {}, a = (V.VESSEL && V.VESSEL.autopilot) || {};
   return {
     lookM:    +m.lookahead_m || 3.0,
-    approachM: o.approachM || +m.approach_m || 1,
+    approachM: o.approachM || +m.approach_m || 2,
     kiDeg:    (a.xte_ki_deg    != null) ? +a.xte_ki_deg    : 0.4,
     iMaxDeg:  (a.xte_i_max_deg != null) ? +a.xte_i_max_deg : 12.0,
     rate:      V.MAX_TURN_RATE_DEG_S || 20,

@@ -54,6 +54,19 @@ json.dumps(plan, indent=1) in text mode, the revision its last key - passes on b
 replaced the dumps under the lock. 19h: an area import whose state write fails puts the list it replaced back.
 And 20-20c: ports.json, comms_config.json and the area list keep their damaged
 bytes (.corrupt-<hash>) before a save writes over them, and a wrong-shaped ports.json loads - 19h and these all FAIL on 1f63658.
+
+THE WAYPOINT RADII (21-21f, 2026-11-30): a radius the operator did not type is the hull's, follows a hull switch with no
+write, one typed stays, a plan from before the flags is read by its value, a flag that is not a bool is refused. TEETH -
+10 mutations of _radii_of and its readers, each RUN on a scratch copy after a clean control run, 10 killed by these
+checks (a crash counted as no kill): every radius typed -> 21, 21b, 21d, 21e; the flag ignored -> 21b, 21c; the old
+defaults only the page's 2/1 -> 21d; the hull's number now not a default -> 21d, 21e; mission_params unresolved -> 21b;
+load_mission raw -> 21b, 21d; save_mission raw -> 21, 21e; a non-bool flag let through -> 21f; 0 a typed radius -> 21d;
+the default the old 2/1 -> 21, 21b, 21d, 21e.
+And the review of 2026-11-30 (21g-21i): the no-flag lists carry every shipped hull's numbers, a hull file's radius
+is checked at load, and each radius is its OWN field's default. TEETH - on a scratch copy of the tree, each killed:
+a hull file's radius not checked -> 21h; the lists without every shipped hull's numbers -> 21g (and plan_save 14e);
+each field taking the other's default -> 21i. And (the review of the review) the range the link flies unchecked, only
+> 0 -> 21h; arrival's floor the approach's 0.5 -> 21h; the ceiling 50 exclusive -> 21h.
 """
 import builtins
 import importlib.util as _ilu
@@ -1370,6 +1383,183 @@ try:
 finally:
     _C.PORTS_PATH, _C.COMMS_CONFIG_PATH, _C.PORTS = _ports0, _comms0, _PORTS0   # nothing re-read from the app folder
     attempt(_C.save_areas, None)
+
+
+# 21. THE WAYPOINT RADII ARE THE HULL'S UNTIL THE OPERATOR TYPES ONE (2026-11-30, Andy: Arrival m and Approach m
+# 2 m on the small-class boat and BEN, 4 m on the DriX). Each radius rides the plan with a flag; one not typed is
+# resolved against the hull in force at every READ, so a hull switch moves it with no write; a plan with no flag -
+# saved before them, or by a tab loaded before them - is read by its VALUE (asv_console.py _radii_of). The hull is
+# stood in by the two numbers apply_vessel publishes, and put back after.
+_hull0 = (_C.ARRIVAL_DEFAULT_M, _C.WP_APPROACH_M)
+
+
+def _as_hull(arrival, approach):
+    _C.ARRIVAL_DEFAULT_M, _C.WP_APPROACH_M = arrival, approach
+
+
+def _radii(m):
+    return (m.get("arrival_radius_m"), m.get("arrival_radius_set"), m.get("approach_radius_m"),
+            m.get("approach_radius_set"))
+
+
+def _legacy_file(**radii):
+    """A plan file as one written before the flags: the radii given, no flag beside either."""
+    with open(_C.MISSION_PATH, "w", encoding="utf-8") as f:
+        json.dump(dict(PLAN, **radii), f)
+
+
+try:
+    _as_hull(4.0, 4.0)                                                     # a DriX
+    _, e21 = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=2, approach_radius_m=1,
+                                           arrival_radius_set=False, approach_radius_set=False))
+    disk21 = json.load(open(_C.MISSION_PATH, encoding="utf-8"))
+    v21 = _C.load_mission()
+    check("21. a radius the operator did NOT type is the HULL'S: saved with its flag False and read back as the hull "
+          "in force has it - 4 m on a DriX, whatever number came beside the flag",
+          e21 is None and _radii(v21) == (4.0, False, 4.0, False) and _radii(disk21) == (4.0, False, 4.0, False),
+          "err %r; view %r; file %r" % (e21, _radii(v21), _radii(disk21)))
+    before21b = open(_C.MISSION_PATH, "rb").read()
+    _as_hull(2.0, 2.0)                                                     # switched: the small-class boat, or BEN
+    p21b = _C.mission_params()                                             # the cached plan, not re-read
+    v21b = _C.load_mission()
+    check("21b. ... and it FOLLOWS the hull: switched to a 2 m hull, the command paths' cached plan (mission_params) "
+          "and a fresh read both say 2 m, and nothing was written",
+          _radii(p21b) == (2.0, False, 2.0, False) and _radii(v21b) == (2.0, False, 2.0, False)
+          and open(_C.MISSION_PATH, "rb").read() == before21b,
+          "cached %r; read %r" % (_radii(p21b), _radii(v21b)))
+    _, e21c = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=5, approach_radius_m=1.5,
+                                            arrival_radius_set=True, approach_radius_set=True))
+    v21c2 = _C.load_mission()
+    _as_hull(4.0, 4.0)
+    p21c4, v21c4 = _C.mission_params(), _C.load_mission()
+    check("21c. a radius the operator TYPED stays as typed whatever the hull - 5 m (a value the old hulls shipped, so "
+          "the FLAG decides, not the number) and 1.5 m, on a 2 m hull and a 4 m one",
+          e21c is None and _radii(v21c2) == (5.0, True, 1.5, True) == _radii(v21c4) == _radii(p21c4),
+          "err %r; 2 m hull %r; 4 m hull %r, cached %r" % (e21c, _radii(v21c2), _radii(v21c4), _radii(p21c4)))
+    # On a DriX (4/4): every value a default path ever wrote reads as hers; any other was typed and stays.
+    LEG = [({"arrival_radius_m": 2, "approach_radius_m": 1}, (4.0, False, 4.0, False), "the page's 2/1"),
+           ({"arrival_radius_m": 5, "approach_radius_m": 3}, (4.0, False, 4.0, False), "BEN's old 5/3"),
+           ({"arrival_radius_m": 5, "approach_radius_m": 6}, (4.0, False, 4.0, False), "the DriX's old 5/6"),
+           ({"arrival_radius_m": 4, "approach_radius_m": 4}, (4.0, False, 4.0, False), "the hull's own now"),
+           ({}, (4.0, False, 4.0, False), "none at all"),
+           ({"arrival_radius_m": 0, "approach_radius_m": None}, (4.0, False, 4.0, False), "0 and null"),
+           ({"arrival_radius_m": 3, "approach_radius_m": 1.5}, (3.0, True, 1.5, True), "typed 3/1.5"),
+           ({"arrival_radius_m": 7, "approach_radius_m": 3}, (7.0, True, 4.0, False), "typed 7, BEN's old 3")]
+    got21d = []
+    for radii, want, what in LEG:
+        _legacy_file(**radii)
+        got21d.append((what, _radii(_C.load_mission()), want))
+    check("21d. a plan saved BEFORE the flags is read by its VALUE: one a default path ever wrote (the page's 2/1, a "
+          "hull file's numbers as they stood, the hull's own now) is the hull's, and any other was typed and stays",
+          all(g == w for _, g, w in got21d),
+          "; ".join("%s -> %s" % (what, g) for what, g, w in got21d if g != w) or "all %d as said" % len(got21d))
+    _, e21e = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=4, approach_radius_m=4))   # a tab from before
+    check("21e. ... and a save with NO flag - a tab loaded before them echoing the 4 m it was sent - is written as "
+          "the hull's, so it goes on following her",
+          e21e is None and _radii(json.load(open(_C.MISSION_PATH, encoding="utf-8"))) == (4.0, False, 4.0, False),
+          "err %r; file %r" % (e21e, _radii(json.load(open(_C.MISSION_PATH, encoding="utf-8")))))
+    before21f = open(_C.MISSION_PATH, "rb").read()
+    said21f = {"a string": refused(dict(PLAN, arrival_radius_set="true")),
+               "a number": refused(dict(PLAN, approach_radius_set=1)),
+               "a list": refused(dict(PLAN, approach_radius_set=[True]))}
+    check("21f. a flag that is not true or false is REFUSED in words and nothing is written",
+          all("must be true or false" in s for s in said21f.values())
+          and open(_C.MISSION_PATH, "rb").read() == before21f,
+          "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:60]) for k, v in said21f.items()))
+    # 21g. A TAB LOADED BEFORE THE FLAGS ECHOES WHAT IT WAS SENT - the radii resolved for the hull that flew when it
+    # read the plan - and a switch made in another tab, or a restart with another --vessel, may have changed her since
+    # (the review of 2026-11-30: read against the hull in force alone, the DriX's 4/4 echoed on the small-class boat was
+    # pinned as TYPED, and so was the small-class boat's 2 m approach echoed on a DriX). Every shipped hull's own radii,
+    # saved with no flag under every OTHER shipped hull, are that hull's and go on following her; a number no hull ships
+    # is still typed.
+    HULLS21 = {}
+    for fn in sorted(os.listdir(os.path.join(APP, "vessels"))):
+        if fn.endswith(".json"):
+            mv = json.load(open(os.path.join(APP, "vessels", fn), encoding="utf-8"))["maneuvering"]
+            HULLS21[fn[:-5]] = (float(mv["arrival_radius_m"]), float(mv["approach_m"]))
+    bad21g = []
+    for a, (aa, ap) in HULLS21.items():
+        for b, (ba, bp) in HULLS21.items():
+            if a == b:
+                continue
+            _as_hull(ba, bp)
+            _, e = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=aa, approach_radius_m=ap))
+            on_b = _radii(json.load(open(_C.MISSION_PATH, encoding="utf-8")))
+            _as_hull(aa, ap)
+            back_a = _radii(_C.load_mission())
+            if e is not None or on_b != (ba, False, bp, False) or back_a != (aa, False, ap, False):
+                bad21g.append("%s's %g/%g saved on %s: err %r, file %r, back on %s %r"
+                              % (a, aa, ap, b, e, on_b, a, back_a))
+    _as_hull(2.0, 2.0)
+    _, e21g = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=7, approach_radius_m=9))
+    typed21g = _radii(json.load(open(_C.MISSION_PATH, encoding="utf-8")))
+    check("21g. every shipped hull's own radii, saved with NO flag under every OTHER shipped hull (a tab loaded before "
+          "the flags, the hull switched since), are the hull's and go on following her - and a number no hull ships "
+          "(7/9) is still typed",
+          len(HULLS21) >= 4 and not bad21g and e21g is None and typed21g == (7.0, True, 9.0, True),
+          "; ".join(bad21g[:3]) or "%d hulls, %d pairs; typed 7/9 -> %r (err %r)"
+          % (len(HULLS21), len(HULLS21) * (len(HULLS21) - 1), typed21g, e21g))
+    # 21h. THE HULL'S RADII ARE EVERY UNTYPED PLAN'S, so a hull file whose radius is not a number > 0 is REFUSED at
+    # load, naming the field: 0, a negative, NaN or an infinity would be flown, served to the page (NaN is not JSON) and
+    # refused back by check_plan_body on every save - and the page reads anything but a positive number as 2 m. And one
+    # outside the range the link flies (the review of the review): upload_plan clamps arrival to 1-50 m and approach to
+    # 0.5-50 m, so a hull's 0.5 m arrival was flown as 1 m while the page and the plan file said 0.5. The edges load.
+    base21h = json.load(open(os.path.join(APP, "vessels", "zboat_1800hs.json"), encoding="utf-8"))
+    said21h, edge21h = {}, {}
+    for key, lo in (("arrival_radius_m", 1.0), ("approach_m", 0.5)):
+        for ok in (lo, 50.0):
+            v = json.loads(json.dumps(base21h))
+            v["maneuvering"][key] = ok
+            try:
+                _C.validate_vessel(v, "probe")
+                edge21h[(key, ok)] = None
+            except ValueError as ex:
+                edge21h[(key, ok)] = str(ex)
+        for bad in (0, -1.0, float("nan"), float("inf"), round(lo - 0.1, 2), 50.5):
+            v = json.loads(json.dumps(base21h))
+            v["maneuvering"][key] = bad
+            try:
+                _C.validate_vessel(v, "probe")
+                said21h[(key, repr(bad))] = None
+            except ValueError as ex:
+                said21h[(key, repr(bad))] = str(ex)
+    shipped21h = {}
+    for fn in sorted(os.listdir(os.path.join(APP, "vessels"))):
+        if fn.endswith(".json"):
+            try:
+                _C.validate_vessel(json.load(open(os.path.join(APP, "vessels", fn), encoding="utf-8")), fn)
+                shipped21h[fn] = None
+            except ValueError as ex:
+                shipped21h[fn] = str(ex)
+    check("21h. a hull file whose waypoint radius is 0, negative, NaN, infinite or outside the range the link flies "
+          "(arrival 1-50 m, approach 0.5-50 m) is REFUSED at load, naming the field - the edges load, and every "
+          "shipped hull loads",
+          len(said21h) == 12 and len(edge21h) == 4 and len(shipped21h) >= 4
+          and all(s and ("maneuvering." + k[0]) in s and "must be a number from" in s for k, s in said21h.items())
+          and not any(edge21h.values()) and not any(shipped21h.values()),
+          "; ".join("%s=%s: %s" % (k[0], k[1], (s or "NOT REFUSED")[:50]) for k, s in said21h.items()
+                    if not (s and "must be a number from" in s))
+          or "; ".join("edge %s=%s: %s" % (k[0], k[1], s[:60]) for k, s in edge21h.items() if s)
+          or "; ".join("%s: %s" % (k, s[:60]) for k, s in shipped21h.items() if s)
+          or "%d refused in words, %d shipped hulls load" % (len(said21h), len(shipped21h)))
+    # 21i. EACH RADIUS IS ITS OWN FIELD'S (the review of 2026-11-30). Every hull shipped has its arrival and approach
+    # radii equal, so a rule that took one field's default for the other read right on all of them. A hull of 4 m
+    # arrival and 2 m approach reads an untyped plan 4/2: saved with its flags False, read back, the command paths'
+    # cached plan, and a plan with no radius at all.
+    _as_hull(4.0, 2.0)
+    _, e21i = attempt(_C.save_mission, dict(PLAN, arrival_radius_m=9, approach_radius_m=9,
+                                            arrival_radius_set=False, approach_radius_set=False))
+    file21i = _radii(json.load(open(_C.MISSION_PATH, encoding="utf-8")))
+    read21i = _radii(_C.load_mission())
+    cached21i = _radii(_C.mission_params())
+    _legacy_file()
+    none21i = _radii(_C.load_mission())
+    check("21i. each radius is its OWN field's default: on a hull of 4 m arrival and 2 m approach an untyped plan is 4/2 "
+          "- saved, read, the command paths' cached plan, and a plan with no radius at all - never 2/4",
+          e21i is None and file21i == read21i == cached21i == none21i == (4.0, False, 2.0, False),
+          "err %r; file %r; read %r; cached %r; none %r" % (e21i, file21i, read21i, cached21i, none21i))
+finally:
+    _as_hull(*_hull0)
 
 
 # 10. None of it touched the operator's own plan.

@@ -64,6 +64,12 @@ function grab(src, name) {
   return src.slice(start, k + 1);
 }
 const noComments = s => s.replace(/\/\/[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+// The vessel's own waypoint radii and the fields that show them (2026-11-30): applyVesselToUI and loadMission call them,
+// and loadMission takes a plan view's radius through radiusLoaded, the console's no-flag defaults beside it (the review of
+// 2026-11-30). Lifted when the page has them, so this suite still runs against a build from before them.
+const RADII = [...(H.match(/^const RADIUS_DEFAULTS = [^;]*;/m) || []),
+               ...["hullRadiusM", "radiusLoaded", "radiiShown"].filter((n) => H.includes("function " + n + "("))
+                 .map((n) => grab(H, n))];
 
 // --- the page's own nogoDR, run against a settable V ------------------------ //
 // Lifted from chart.js rather than restated: a copy here would pass while the shipped one
@@ -391,7 +397,7 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
         + "leads through the deep water beside it",
         () => clipped.length === 5 && widest < 215 && widest > 195
               && red === 0 && built === 4 && leads.every(m => m > 29),
-        () => clipped.length + " runs, widest end " + widest.toFixed(0) + " m from centre "
+        () => clipped.length + " runs, widest end " + widest.toFixed(0) + " m from center "
             + "(the bank edge is 210 m, so the ceiling IS clipping coverage); turns built "
             + built + ", refused " + red + "; leads bought "
             + leads.map(m => m.toFixed(0)).join("/") + " m of the 30 asked for. Before the "
@@ -399,7 +405,7 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
             + "shallower than 2.3 m\" about charted 20-30 m water");
 }
 
-// 17b. AND THE TWO MODELS STAY BOUND TO THEIR OWN CONSUMERS. 17 drives the behaviour; this
+// 17b. AND THE TWO MODELS STAY BOUND TO THEIR OWN CONSUMERS. 17 drives the behavior; this
 // pins WHICH model each consumer spreads, because a half-revert is one identifier and the
 // behavioural fixture cannot tell a rename from a re-base in every direction. The pair is
 // the point: the ceiling must reach the clip (or Max depth stops applying to coverage at
@@ -472,6 +478,7 @@ async function check18() {
   const els = {};
   const $ = (sel) => (els[sel] = els[sel] || { value: 0, style: {} });
   const SPEED_ROLES = [], updateSpeedNote = () => {}, bufferFloor = (b) => b;
+  const document = { activeElement: null };    // applyVesselToUI asks which field is being typed in (radiiShown, 19q)
   const updateLeadNote = () => {}, updateEaseNote = () => {}, banners = [], showBanner = (t) => banners.push(t);
   let PLAN = null;
   const fetch = async () => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(PLAN)) });
@@ -488,7 +495,7 @@ async function check18() {
     + " let boundary = [], boundaryClosed = false, surveyBounded = false;"
     + " var lockWaiver = null; function lockFeatureKey(f){ return String(f); }\n" + DECL + "\n"
     + [grab(H, "bandWord"), grab(H, "modelFeatures"), grab(H, "inkFoldNow"), grab(H, "rebuildNogo"), grab(H, "floorFollows"),
-       grab(H, "punchRefusal"), grab(H, "applyVesselToUI"), "async " + grab(H, "loadMission")].join("\n")
+       grab(H, "punchRefusal"), ...RADII, grab(H, "applyVesselToUI"), "async " + grab(H, "loadMission")].join("\n")
     + "\nreturn { loadMission, applyVesselToUI, rebuildNogo, punchRefusal,"
     + " get: () => ({ patClip, patDropped, missionLoaded }), punch: (c) => { patClip = c; patDropped = null; } }; })()");
   const hull = (draft_m, ukc) => ({ hull: { draft_m }, planning: { under_keel_clearance_m: ukc } });
@@ -664,6 +671,7 @@ async function check19() {
   let asv = null, builds = 0, trails = 0, loads = 0;
   const notes = [], reads = [], pickers = [];
   const updateNogoUI = () => { builds++; }, updatePatReadout = () => {}, render = () => {};
+  const updateEaseNote = () => {};            // applyVesselToUI reads it again (tests/path_card.js 12b, the review of 2026-11-30)
   const clearTrack = () => { trails++; }, flashNote = (t) => { notes.push(t); }, loadMission = async () => { loads++; };
   const refreshNogo = (ll) => { reads.push(ll); };
   const fillVesselPicker = (available, active) => { pickers.push(active); };
@@ -674,6 +682,7 @@ async function check19() {
   const Date = { now: () => NOW };            // vesselFollows' clock, settable
   // THE CONSOLE: the hull it flies (GET /api/vessel serves it), a switch it takes or refuses, either answer held back
   let CONSOLE = null, refuse = null, gets = 0, posts = 0, getGate = null, postGate = null;
+  let failGet = [];                          // GET answers lost, in turn: "throw" (the network) or a status (19p2)
   const held = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
   const answer = (status, body) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(body)) });
   const fetch = async (url, opts) => {
@@ -687,10 +696,13 @@ async function check19() {
     }
     gets++;
     if (getGate) await getGate.p;
+    if (failGet.length) { const f = failGet.shift(); if (f === "throw") throw new TypeError("Failed to fetch");
+                          return answer(f, { error: "the console is starting" }); }
     return answer(200, { vessel: CONSOLE, available: LIST, active: CONSOLE && CONSOLE.id });
   };
   const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
   const DECL = ["^let vesselBusy = [^;]*;", "^let vesselAskedAt = [^;]*;", "^const VESSEL_ASK_MS = [^;]*;",
+                "^let vesselRestartRead = [^;]*;",
                 "^const NOGO_RETRY_MS = [^;]*;", "^let chartInk = [^;]*;"].map((re) => {
     const m = H.match(new RegExp(re, "m"));
     if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
@@ -701,11 +713,12 @@ async function check19() {
     + " let boundary = [], boundaryClosed = false, surveyBounded = false;"
     + " var lockWaiver = null; function lockFeatureKey(f){ return String(f); }\n" + DECL + "\n"
     + [grab(H, "bandWord"), grab(H, "modelFeatures"), grab(H, "inkFoldNow"), grab(H, "rebuildNogo"), grab(H, "floorFollows"),
-       grab(H, "applyVesselToUI"), "async " + grab(H, "loadVessel"), grab(H, "vesselAdopted"),
+       ...RADII, grab(H, "applyVesselToUI"), "async " + grab(H, "loadVessel"), grab(H, "vesselAdopted"),
        grab(H, "vesselFollows"), "async " + grab(H, "switchVessel"),
        // the floor in force, said (the review of 2026-11-29; 19n) - absent from a build before it, which 19n then fails
        H.includes("function nogoFloorSay(") ? grab(H, "nogoFloorSay") : ""].join("\n")
     + "\nreturn { loadVessel, vesselFollows, switchVessel, rebuildNogo, ASK_MS: VESSEL_ASK_MS,"
+    + " plan: () => mission, setPlan: (m) => { mission = m; },"
     + " get: () => ({ patClip, patDropped, busy: vesselBusy }), punch: (c) => { patClip = c; patDropped = null; } }; })()");
   const step = () => $("#sr_step").value, ids = () => V.VESSEL && V.VESSEL.id, last = () => notes[notes.length - 1];
 
@@ -897,6 +910,142 @@ async function check19() {
               && fixed1m.length === 0,
         () => JSON.stringify(n1) + (fixed1m.length ? "; fixed 1 m text: " + fixed1m.join(", ") : ""));
 
+  // 19o. THE WAYPOINT RADII FOLLOW THE HULL (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and
+  // BEN, 4 m on the DriX). A radius the operator has not typed is the hull's own and moves with her; one typed stays. A
+  // hull FOLLOWED from a switch made elsewhere reloads the vessel only, never the plan - so applyVesselToUI is this tab's
+  // one chance to move it, as the console moves it in the plan it reads (asv_console.py _radii_of). Both fields show it.
+  const hulls0 = { bravo: HULLS.bravo, charlie: HULLS.charlie };
+  HULLS.bravo = { ...HULLS.bravo, maneuvering: { arrival_radius_m: 4, approach_m: 4 } };      // a DriX's
+  HULLS.charlie = { ...HULLS.charlie, maneuvering: { arrival_radius_m: 2, approach_m: 2 } };  // BEN's
+  page.setPlan({ waypoints: [], arrival_radius_m: 2, arrival_radius_set: false, approach_radius_m: 1.5,
+                 approach_radius_set: true });
+  const radii = () => { const m = page.plan(); return [m.arrival_radius_m, m.arrival_radius_set, m.approach_radius_m,
+                                                       m.approach_radius_set, $("#c_arrival").value, $("#c_approach").value]; };
+  CONSOLE = HULLS.bravo; NOW += 1e6;
+  page.vesselFollows("bravo"); await settle();                // followed from elsewhere: the vessel read, not the plan
+  const r19o = { followed: ids(), atBravo: radii() };
+  await page.switchVessel("charlie");                         // a switch this tab makes
+  r19o.atCharlie = radii(); r19o.switched = ids();
+  // ... and the MIRROR (the review of 2026-11-30: with only the arrival untyped, a page whose approach never followed, or
+  // whose typed arrival was overwritten, passed): the arrival typed (5 m), the approach the hull's
+  page.setPlan({ waypoints: [], arrival_radius_m: 5, arrival_radius_set: true, approach_radius_m: 2,
+                 approach_radius_set: false });
+  CONSOLE = HULLS.bravo; NOW += 1e6;
+  page.vesselFollows("bravo"); await settle();
+  r19o.mirrorAtBravo = radii();
+  await page.switchVessel("charlie");
+  r19o.mirrorAtCharlie = radii();
+  Object.assign(HULLS, hulls0);
+  check("19o. the waypoint radius the operator has NOT typed follows the hull - 4 m on a hull FOLLOWED from elsewhere "
+        + "(the vessel read, not the plan), 2 m on one this tab switches to - and the one TYPED stays (1.5 m approach; "
+        + "and the mirror, a 5 m arrival with the approach the hull's); both fields show the plan's",
+        () => r19o.followed === "bravo" && JSON.stringify(r19o.atBravo) === "[4,false,1.5,true,4,1.5]"
+              && r19o.switched === "charlie" && JSON.stringify(r19o.atCharlie) === "[2,false,1.5,true,2,1.5]"
+              && JSON.stringify(r19o.mirrorAtBravo) === "[5,true,4,false,5,4]"
+              && JSON.stringify(r19o.mirrorAtCharlie) === "[5,true,2,false,5,2]",
+        () => JSON.stringify(r19o));
+
+  // 19p. A CONSOLE RESTARTED ON THE SAME HULL WITH HER FILE CHANGED (the review of 2026-11-30: the deploy of 2026-11-30
+  // moved every hull's radii, and the frames' vessel_id cannot show it). checkBoot asks loadVessel's restarted read
+  // (spawn_trail.js 15b), which compares her WHOLE: a change is adopted - the radius not typed moves, the typed one stays,
+  // her chart is rebuilt (a wider wreck radius here), a punch cut on the old one goes and is said, the operator is told,
+  // and the trail is not cleared (the same hull; checkBoot has dropped it already); the same hull unchanged adopts
+  // nothing and says nothing; and an ORDINARY read of her changed file adopts nothing - by id alone, as before.
+  const charlie0 = CONSOLE;                                   // the hull this tab holds now (19o's switch)
+  page.setPlan({ waypoints: [], arrival_radius_m: 2, arrival_radius_set: false, approach_radius_m: 1.5,
+                 approach_radius_set: true });
+  page.punch("runs cut for Charlie");
+  const p19p = { builds, trails, notes: notes.length };
+  CONSOLE = { ...charlie0, maneuvering: { arrival_radius_m: 3, approach_m: 3 },
+              planning: { ...charlie0.planning, wreck_radius_m: 30 } };
+  const r19p = { plain: await page.loadVessel() };
+  r19p.plainRadii = radii(); r19p.plainNotes = notes.length - p19p.notes; r19p.plainWreck = V.WRECK_RADIUS_M;
+  r19p.ch = await page.loadVessel({ restarted: true });
+  Object.assign(r19p, { radii: radii(), held: ids(), wreck: V.WRECK_RADIUS_M, builds: builds - p19p.builds,
+                        trails: trails - p19p.trails, note: notes.length > p19p.notes ? last() : null,
+                        dropped: page.get().patDropped, clip: page.get().patClip });
+  const q19p = { builds, notes: notes.length };
+  page.punch("runs cut again");
+  r19p.same = await page.loadVessel({ restarted: true });    // restarted again, her file as it is now
+  Object.assign(r19p, { sameBuilds: builds - q19p.builds, sameNotes: notes.length - q19p.notes,
+                        sameClip: page.get().patClip });
+  CONSOLE = charlie0;
+  check("19p. a console RESTARTED on the same hull with her file changed is adopted - the untyped radius moves to her "
+        + "new 3 m, the typed 1.5 m stays, her chart is rebuilt, the punch goes and is said, the operator is told, the "
+        + "trail kept - while the same file unchanged adopts and says nothing, and an ordinary read goes by id alone",
+        () => r19p.plain === false && JSON.stringify(r19p.plainRadii.slice(0, 4)) === "[2,false,1.5,true]"
+              && r19p.plainNotes === 0 && r19p.plainWreck === 10
+              && r19p.ch === true && JSON.stringify(r19p.radii) === "[3,false,1.5,true,3,1.5]" && r19p.held === "charlie"
+              && r19p.wreck === 30 && r19p.builds === 1 && r19p.trails === 0
+              && /^The console restarted with Charlie's hull file changed · nogo floor /.test(r19p.note || "")
+              && /^the console restarted with Charlie's hull file changed/.test(r19p.dropped || "") && r19p.clip === null
+              && r19p.same === false && r19p.sameBuilds === 0 && r19p.sameNotes === 0
+              && r19p.sameClip === "runs cut again",
+        () => JSON.stringify(r19p));
+
+  // 19p2. A RESTARTED READ LOST IS ASKED AGAIN (the review of the review, 2026-11-30). checkBoot asks the restarted read
+  // once; the frames' own ask is for a hull this tab does not hold, and the same id is exactly what it cannot see - so a
+  // fetch that failed, or an answer without her hull, left a changed hull file unread for as long as the tab stayed open.
+  // Lost twice here (a network failure, then a 503): the frames ask again only after VESSEL_ASK_MS each time, as a
+  // restarted read, and the third answer - her file changed again - is adopted; answered, it is never asked again.
+  // TEETH (each killed): the flag never raised; vesselFollows ignoring it; the flag lowered by an answer without her hull;
+  // no wait after a lost read; the flag never lowered; the read asked again as an ordinary read -> 19p2.
+  page.setPlan({ waypoints: [], arrival_radius_m: 3, arrival_radius_set: false, approach_radius_m: 1.5,
+                 approach_radius_set: true });
+  CONSOLE = { ...charlie0, maneuvering: { arrival_radius_m: 2.5, approach_m: 2.5 } };
+  const g19 = gets, n19 = notes.length;
+  failGet = ["throw", 503];
+  const r19p2 = { lost: await page.loadVessel({ restarted: true }) };   // checkBoot's read: the fetch fails
+  r19p2.afterLost = radii();
+  page.vesselFollows("charlie"); await settle();                        // the next frame, at once: not yet
+  r19p2.soon = gets - g19;
+  NOW += page.ASK_MS; page.vesselFollows("charlie"); await settle();    // asked again: answered 503, no hull
+  r19p2.afterErr = radii(); r19p2.errAsks = gets - g19;
+  NOW += 1000; page.vesselFollows("charlie"); await settle();           // within the wait: not yet
+  r19p2.wait = gets - g19;
+  NOW += page.ASK_MS; page.vesselFollows("charlie"); await settle();    // asked again: her hull, changed - adopted
+  r19p2.adopted = radii(); r19p2.note = notes.length > n19 ? last() : null;
+  NOW += page.ASK_MS; page.vesselFollows("charlie"); await settle();    // answered: the same hull never asked again
+  NOW += page.ASK_MS; page.vesselFollows("charlie"); await settle();
+  Object.assign(r19p2, { asks: gets - g19, held: ids(), left: failGet.length });
+  failGet = [];
+  CONSOLE = charlie0;
+  check("19p2. a restarted read LOST - a failed fetch, then an answer without her hull - is asked again by the frames "
+        + "every VESSEL_ASK_MS, as a restarted read, until one answers with her hull: her changed file is adopted (the "
+        + "untyped radius to 2.5 m, the typed 1.5 m kept, the operator told), and then never asked again",
+        () => r19p2.lost === false && JSON.stringify(r19p2.afterLost.slice(0, 4)) === "[3,false,1.5,true]"
+              && r19p2.soon === 1 && r19p2.errAsks === 2 && JSON.stringify(r19p2.afterErr.slice(0, 4)) === "[3,false,1.5,true]"
+              && r19p2.wait === 2
+              && JSON.stringify(r19p2.adopted) === "[2.5,false,1.5,true,2.5,1.5]" && r19p2.held === "charlie"
+              && /^The console restarted with Charlie's hull file changed · nogo floor /.test(r19p2.note || "")
+              && r19p2.asks === 3 && r19p2.left === 0,
+        () => JSON.stringify(r19p2));
+
+  // 19q. A VESSEL ARRIVING LEAVES A RADIUS BEING TYPED ALONE (the review of 2026-11-30: a switch picked up from another
+  // tab wrote her radius over a number half-typed in Arrival m, where every other write from a frame on the page skips
+  // the field that has the focus). The plan moves - its untyped radii are hers - and the field being typed in keeps its
+  // text until it is left; the other field shows hers at once; left with nothing committed, the field shows the plan's.
+  page.setPlan({ waypoints: [], arrival_radius_m: 2, arrival_radius_set: false, approach_radius_m: 2,
+                 approach_radius_set: false });
+  const fa = $("#c_arrival"), fp = $("#c_approach"), heard = [];
+  fa.value = "1"; fp.value = 2;                              // the "1" of a 1.5 being typed
+  fa.addEventListener = (type, fn, opt) => { heard.push([type, fn, !!(opt && opt.once)]); };
+  document.activeElement = fa;
+  CONSOLE = { ...HULLS.bravo, maneuvering: { arrival_radius_m: 4, approach_m: 4 } };   // a DriX's, followed
+  NOW += 1e6; page.vesselFollows("bravo"); await settle();
+  const r19q = { held: ids(), typing: radii() };
+  document.activeElement = null;
+  heard.filter(([t]) => t === "blur").forEach(([, fn]) => fn());   // she leaves the field, nothing committed
+  Object.assign(r19q, { left: radii(), heard: heard.map(([t, , once]) => t + (once ? " once" : "")) });
+  delete fa.addEventListener;
+  CONSOLE = charlie0;
+  check("19q. a vessel arriving while Arrival m is being typed in leaves that field's text alone - the plan's untyped "
+        + "radii move to her 4 m and Approach m shows hers at once - and the field, left with nothing committed, shows "
+        + "the plan's",
+        () => r19q.held === "bravo" && JSON.stringify(r19q.typing) === '[4,false,4,false,"1",4]'
+              && JSON.stringify(r19q.heard) === '["blur once"]' && JSON.stringify(r19q.left) === "[4,false,4,false,4,4]",
+        () => JSON.stringify(r19q));
+
   // 19l. THE WIRING, as text: the frame, Take over, page start, and the console's frame.
   const on = noComments(grab(H, "onState"));
   const pillAt = H.indexOf('$("#supPill").onclick');
@@ -1023,3 +1172,22 @@ check18().then(check19).then(() => {
 //   a NEW writer of the wreck radius that rebuilds nothing -> 19m
 //   loadVessel applies the hull itself, round vesselAdopted -> 19m (and 19b, 19f, 19j)
 // 23 mutations, 23 killed by their named check, none crashed. The master page (no vesselBusy) fails at FAIL 0.
+//
+// 2026-11-30 - THE WAYPOINT RADII FOLLOW THE HULL (19o), the same sidecar method, run with tests/plan_save.js 14-14c:
+//   a hull switch moves no radius                          -> 19o
+//   a hull switch moves a typed radius too                 -> 19o
+//   a hull switch does not refresh the fields              -> 19o
+// 3 mutations here, 3 killed (12 of 12 with plan_save's 9).
+//
+// THE REVIEW OF 2026-11-30 (19p): a console restarted on the same hull with her file changed. On a scratch copy of
+// the tree, each killed:
+//   a hull file changed under a restart is never adopted   -> 19p
+//   every read compares her whole, not only a restart's    -> 19p
+//   the restart's adoption said as a switch                -> 19p
+//   the dropped punch's reason says a switch               -> 19p
+//   (a restart that never reads her hull again             -> spawn_trail 15b)
+// and 19q, a vessel arriving while a radius is being typed, each killed:
+//   a frame writes over the focused field                  -> 19q
+//   the field left shows nothing again                     -> 19q
+//   applyVesselToUI writes as the operator would           -> 19q
+//   a listener added for every blur, not once              -> 19q

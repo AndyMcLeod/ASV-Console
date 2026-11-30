@@ -68,9 +68,11 @@ export function isDepthKind(kind) {
 /**
  * IS THIS WATER A BERTH? (R2)
  *
- * `holdTarget`'s own two-line test, lifted whole (static/js/passage.js) so the planner and
- * the grant cannot disagree about what a berth IS: blocked at the buffer, or with less
- * clear water than a hold point would need.
+ * The two-line test `holdTarget` was written with (static/js/passage.js): blocked at the
+ * buffer, or with less clear water than the BERTH's margin (berthNeedM). ⚠ Since 2026-11-30 a
+ * commanded hold point's margin also carries her hold radius (hold.js holdMarginM `holdR`)
+ * and a berth's does not, so the two differ by that radius: launch water this calls
+ * certified can be water holdTarget would move a hold point out of.
  *
  * ⚠ NO GRANT IS ISSUED WHERE THE CONSOLE CAN ALREADY CERTIFY THE WATER. If the launch water
  * certifies, nothing is latched and nothing is suppressed - and the case needs no handling,
@@ -81,7 +83,10 @@ export function isBerth(pEN, ko, buf, needM) {
   return !!blockedInfo(pEN, ko, buf) || holdClearM(pEN, ko, buf) < needM;
 }
 
-/** The margin a hold point needs at this set - the guard's own decision budget (R6). */
+/** The margin a hold point needs at this set - the guard's own decision budget (R6).
+ *  ⚠ WITHOUT the hold radius a commanded hold point's margin adds (hold.js holdMarginM `holdR`, 2026-11-30): a berth
+ *  is where she IS, not a point she is sent to hold, and a larger need here would only grant MORE water away from the
+ *  guard - more launches read as berths, and each grant held longer before the water certifies (R11). */
 export function berthNeedM(setMs) { return holdMarginM(setMs); }
 
 /**
@@ -158,8 +163,9 @@ export function corridorHalfM(loaM, minTurnLowM) {
 }
 
 /**
- * THE GATE: the first water on the way out that the console would ITSELF accept as a hold
- * point (R6), and the DEPTH GATE beside it (R7).
+ * THE GATE: the first water on the way out with the BERTH's margin (R6: berthNeedM, the hold
+ * margin without her hold radius - a hold point the console commands asks that radius more,
+ * since 2026-11-30), and the DEPTH GATE beside it (R7).
  *
  * Walks the spine - the berth, then the planner's own route - at the rate `legClear` and
  * `clipLine` already walk flown water, and stops at the first sample with
@@ -271,8 +277,9 @@ export function grantClockMs(spineLenM, lowKn, floorMs = 60000) {
  * those are in the conservative direction: a building set can make proof HARDER but can
  * never enlarge the granted set, because membership keeps the frozen `need0`.
  *
- * It is literally the second half of `snapClearRadial`'s own acceptance test, so a departure
- * ends in water the console would have chosen as a hold point.
+ * It is the second half of `snapClearRadial`'s acceptance at the berth's margin (berthNeedM),
+ * so a departure ends in water with the margin the guard decides in - short, by her hold
+ * radius, of the water the console now chooses a hold point in (2026-11-30).
  */
 export function grantProved(pEN, koFull, buf, liveNeedM) {
   if (!pEN || !koFull) return false;

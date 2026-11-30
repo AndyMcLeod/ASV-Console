@@ -40,7 +40,8 @@
 
 import { blocked, clearanceM } from "./keepouts.js";
 // The ladder's own decision margin. A hold point has to hold the boat for at least as long
-// as the guard is allowed to take deciding about it - see holdMarginM.
+// as the guard is allowed to take deciding about it - see holdMarginM - from wherever in her
+// disc she is when it judges her.
 import { HOLD_S } from "./guard.js";
 
 const D2R = Math.PI / 180;
@@ -61,12 +62,31 @@ const D2R = Math.PI / 180;
  *
  * Floored at hull scale, because a dead calm is not authority to park against a wall - the
  * boat still yaws, the fix still wanders, and the chart is not perfect.
+ *
+ * ⚠⚠ MEASURED FROM THE EDGE OF HER HOLD DISC, NOT ITS CENTER (`opts.holdR`, the review of
+ * 2026-11-30): the margin is the radius she may wander PLUS the water above. The guard judges
+ * her from where she IS - the helm when her drift reaches half the buffer inside HELM_S (guard.js
+ * assess; on station it judges the drift, and only the helm acts) - and a boat holding station
+ * in a steady set sits AT her radius: SimVcu lets her drift to it before it drives her back
+ * (measured: mean exactly the radius, past it half the time). Measured from the hold POINT, the
+ * margin kept the helm away only while the radius stayed inside half the buffer: the small-class
+ * boat's 2 m against half its 3 m buffer floor never did, and the DriX's 4 m approach (her own
+ * since 2026-11-30) against half her 5 m floor took the helm at her own HOME - 12 m off a pier
+ * face in a 0.58 kn set onto it, accepted where it stood; she settled 8 m off the face, where the
+ * drift reaches half the buffer in 18.5 s, and the helm escapes her at her HIGH speed (11.5 kn).
+ * Reaching only to that half buffer from her edge is not enough either: the helm line then
+ * stands ON her radius, and in a 0.9 m/s set she crossed it for up to 2.3 s at a stretch - past
+ * the page's 1.5 s helm dwell. From her edge to the whole buffer, the buffer's other half is the
+ * slack for her overshoot (0.07 to 1.0 m measured, every shipped hull, 0.3 to 1.2 m/s). A
+ * radius that is not a positive number adds nothing - the margin as it always was, which is
+ * what a launch berth keeps (berth.js berthNeedM: she is there, not sent there).
  */
 export const HOLD_MARGIN_MIN_M = 6.0;
 export function holdMarginM(setMs = 0, opts = {}) {
   const react = opts.reactS ?? HOLD_S;
   const floor = opts.minM ?? HOLD_MARGIN_MIN_M;
-  return Math.max(floor, Math.max(0, setMs || 0) * react);
+  const r = +opts.holdR;
+  return Math.max(floor, Math.max(0, setMs || 0) * react) + (Number.isFinite(r) && r > 0 ? r : 0);
 }
 
 /**

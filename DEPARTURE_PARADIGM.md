@@ -43,7 +43,7 @@ THE LATCH IS AT THE LAUNCH AND ONLY THERE. A berth is `{at:{lat,lon}, t, by}` ta
 
 ### R2
 
-NO GRANT IS ISSUED WHERE THE CONSOLE CAN ALREADY CERTIFY THE WATER. The latch requires `blockedInfo(p, ko, buf) || holdClearM(p, ko, buf) < need0` — `holdTarget`'s own two-line berth test (static/js/passage.js:322-323), lifted whole so the planner and the grant cannot disagree about what a berth IS. If the launch water certifies, nothing is latched, nothing is suppressed, and the case needs no handling because the guard would not have fired.
+NO GRANT IS ISSUED WHERE THE CONSOLE CAN ALREADY CERTIFY THE WATER. The latch requires `blockedInfo(p, ko, buf) || holdClearM(p, ko, buf) < need0` — `holdTarget`'s own two-line berth test (static/js/passage.js:322-323), lifted whole so the planner and the grant cannot disagree about what a berth IS. (Since 2026-11-30 a commanded hold point's margin also carries her hold radius, `holdMarginM(setMs, {holdR})`, and the berth's does not - `berthNeedM`, static/js/berth.js - so the two now differ by that radius.) If the launch water certifies, nothing is latched, nothing is suppressed, and the case needs no handling because the guard would not have fired.
 
 ### R3
 
@@ -59,7 +59,7 @@ THE GRANT'S PLACE IS THE CORRIDOR, AND THE CORRIDOR IS THE PLANNER'S OWN ROUTE. 
 
 ### R6
 
-THE GATE IS THE FIRST WATER THE CONSOLE WOULD ITSELF ACCEPT AS A HOLD POINT: the first spine sample with `holdClearM(q, ko, buf) >= need0`, sampled at `max(2, buf/2)` m — the rate `legClear` and `clipLine` already walk flown water at. `need0 = holdMarginM(setMs)` at the latch = `max(HOLD_MARGIN_MIN_M 6.0, setMs × HOLD_S)` (static/js/hold.js:65-70, tied to the guard's own decision budget by import at :44). Searched no further along the spine than `snapCapM(buf) = max(150, 20·buf)` (static/js/hold.js:92) — the cap the hold-point search already refuses beyond. No gate within the cap: REFUSED at Upload.
+THE GATE IS THE FIRST WATER THE CONSOLE WOULD ITSELF ACCEPT AS A HOLD POINT: the first spine sample with `holdClearM(q, ko, buf) >= need0`, sampled at `max(2, buf/2)` m — the rate `legClear` and `clipLine` already walk flown water at. `need0 = holdMarginM(setMs)` at the latch = `max(HOLD_MARGIN_MIN_M 6.0, setMs × HOLD_S)` (static/js/hold.js:65-70, tied to the guard's own decision budget by import at :44). Searched no further along the spine than `snapCapM(buf) = max(150, 20·buf)` (static/js/hold.js:92) — the cap the hold-point search already refuses beyond. No gate within the cap: REFUSED at Upload. (Since 2026-11-30 this is the BERTH's margin, `berthNeedM`: a hold point the console commands asks her hold radius more - `holdMarginM(setMs, {holdR})` - so the gate and R11's proof sit that radius short of hold-point water, by design: a larger need would only grant more water away from the guard.)
 
 ### R7
 

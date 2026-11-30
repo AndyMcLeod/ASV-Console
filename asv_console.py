@@ -837,6 +837,17 @@ def validate_vessel(v, source="<vessel>"):
     if not isinstance(v, dict):
         raise ValueError("%s: vessel config must be a JSON object" % source)
     _check_fields(v, _VESSEL_SCHEMA, source)
+    # THE WAYPOINT RADII ARE EVERY UNTYPED PLAN'S (the review of 2026-11-30): maneuvering.arrival_radius_m and approach_m
+    # are the radius of every plan the operator has not typed (_radii_of), so a 0, a negative, NaN or an infinity here
+    # would be flown, served to the page (NaN and Infinity are not JSON) and refused back by check_plan_body on every
+    # save - and the page reads anything but a positive number as 2 m (hullRadiusM), so the two ends would part. Refused
+    # at load, in words, as the other safety inputs are. AND WITHIN THE RANGE THE LINK FLIES (the review of the review):
+    # upload_plan clamps arrival to 1-50 m and approach to 0.5-50 m, so a hull's 0.5 m arrival was flown as 1 m while the
+    # page and the plan file said 0.5.
+    for key, lo in (("arrival_radius_m", 1.0), ("approach_m", 0.5)):
+        a = v["maneuvering"][key]
+        if not (math.isfinite(a) and lo <= a <= 50.0):
+            raise ValueError("%s: maneuvering.%s must be a number from %g to 50 meters (got %r)" % (source, key, lo, a))
     # OPTIONAL MEASURED AREAS (Andy, 2026-10-09: "fix the DriX windage height in the vessel file", then "fix the DriX
     # underwater lateral area"). Without them a hull's windage is its length, or its beam, times ONE height, and its
     # underwater lateral area its length times its draft - which describe neither a long low hull under a tall narrow
@@ -1139,7 +1150,10 @@ def _rec_num(v, nd):
 
 def _plan_digest(doc):
     """sha256 of a plan's CANONICAL JSON (sorted keys, no spaces): the same plan digests the same whatever wrote it,
-    so a `mission` record and a `mission_saved` record can be matched without carrying the body twice."""
+    so a `mission` record and a `mission_saved` record can be matched without carrying the body twice. ⚠ Both digest
+    the plan AS RESOLVED for the hull in force (_radii_of, 2026-11-30): a radius the operator did not type is the
+    hull's, so after a vessel switch, or a restart with another --vessel, the same revision on disk digests
+    differently - match a pair by its revision and the hull in force, not by the digest alone."""
     return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":"),
                                      default=str).encode("utf-8")).hexdigest()
 
@@ -1717,8 +1731,8 @@ LOG = None
 # --------------------------------------------------------------------------- #
 # Shared with the browser and persisted across restarts so a plan made at the
 # dock is there at sea. `arrival_radius_m` and `speed` are the run parameters the
-# VCU route plan needs: arrival radius ~5 m default, speed
-# one of Low / Survey / High.
+# VCU route plan needs: arrival radius the hull's own unless the operator typed one
+# (see _RADII), speed one of Low / Survey / High.
 _mission_lock = threading.RLock()     # the READS hold it too - see _read_mission_file
 
 
@@ -1883,6 +1897,10 @@ def check_plan_body(m):
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
                               or not math.isfinite(v) or v < 0):
             raise PlanRefused("%s must be a finite, non-negative number (got %r) - nothing was saved" % (k, v))
+    for k in ("arrival_radius_set", "approach_radius_set"):   # the operator typed it, or the hull's (_radii_of)
+        v = m.get(k)
+        if v is not None and not isinstance(v, bool):
+            raise PlanRefused("%s must be true or false (got %r) - nothing was saved" % (k, v))
     v = m.get("no_wake_kn")
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
                           or not 0 < v <= NO_WAKE_MAX_KN):
@@ -2672,16 +2690,55 @@ def _command_body(path, body):
     return body
 
 
+# ⚠ THE WAYPOINT RADII ARE THE HULL'S UNTIL THE OPERATOR TYPES ONE (2026-11-30, Andy's defaults for waypoints and the
+# end of plan: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m on both DriX variants). Each hull
+# file's maneuvering.arrival_radius_m and approach_m are that hull's DEFAULTS (ARRIVAL_DEFAULT_M,
+# WP_APPROACH_M). A plan carries each radius with a flag - `arrival_radius_set`, `approach_radius_set`: True, the
+# operator typed it, and it is kept whatever the hull; False, it is the hull's, and it FOLLOWS the hull in force. So it
+# is resolved at every READ (load_mission, mission_params) against the hull in force then - a hull switch, or a restart
+# with another --vessel on the same store, moves it with no write.
+#   A PLAN WITH NO FLAG (saved before them, or by a writer that sends none) cannot say which it was, so its VALUE
+# decides. One that a default path ever wrote is the hull's: the page's own 2 m / 1 m (a new plan, Reset, a field it
+# could not read); a hull file's numbers as they stood before 2026-11-30 (2/1 on the small-class boat, 5/3 on BEN and
+# the 4 m example before her, 5/6 on the DriX - the view of a store with no plan handed them to the page, and its
+# first save wrote them); and EVERY shipped hull's numbers now, 2 m and 4 m, besides the hull in force's own (a tab
+# loaded before this echoes what it was sent - resolved for whichever hull flew when it read the plan, and a switch
+# made in another tab, or a restart with another --vessel, may have changed her since: read against the hull in force
+# alone, the DriX's echoed 4/4 saved on the small-class boat, or her 2 m approach saved on a DriX, was pinned as TYPED
+# and never followed a hull again - the review of 2026-11-30). Any other value was typed, and is the operator's - so a
+# 2 or 4 typed before the flags reads as the hull's, the direction already taken for the old defaults. A radius that is
+# not a positive finite number (None, 0 - check_plan_body lets both through) is the hull's as well. ⚠ The page reads a
+# view with no flags by this same rule (asv.html RADIUS_DEFAULTS, tests/plan_save.js 14e holds the two lists equal).
+_RADII = (("arrival_radius_m", "arrival_radius_set", (2.0, 4.0, 5.0)),
+          ("approach_radius_m", "approach_radius_set", (1.0, 2.0, 3.0, 4.0, 6.0)))
+
+
+def _radii_of(m):
+    """Both waypoint radii of a plan dict and their flags, resolved as above: {key: meters, set_key: bool}."""
+    out = {}
+    for key, set_key, legacy in _RADII:
+        hull = ARRIVAL_DEFAULT_M if key == "arrival_radius_m" else WP_APPROACH_M
+        v, s = m.get(key), m.get(set_key)
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+        own = ok and (s if isinstance(s, bool) else float(v) not in legacy and float(v) != hull)
+        out[key] = float(v) if own else hull
+        out[set_key] = own
+    return out
+
+
 def mission_params():
     """The last good plan, for command paths that must not fail on a file read - a Go-To, a hold,
     the in-extremis escape. Reads the file only when nothing has been read yet, and answers {}
-    (every caller supplies its own defaults) rather than raise."""
+    (every caller supplies its own defaults) rather than raise. Its waypoint radii are resolved
+    against the hull in force NOW (_radii_of): a radius the operator did not type is the hull's."""
     if _MISSION_CACHE is None:
         try:
             return load_mission()
         except MissionUnavailable:
             return {}
-    return dict(_MISSION_CACHE)
+    c = dict(_MISSION_CACHE)
+    c.update(_radii_of(c))
+    return c
 
 
 def load_mission(refresh=True):
@@ -2695,11 +2752,12 @@ def load_mission(refresh=True):
     global _MISSION_CACHE
     m = _read_mission_file()
     if m is not None:
+        rad = _radii_of(m)                     # the hull's where the operator typed none (see _RADII)
         view = {
             "waypoints": m.get("waypoints") or [],
             "lines": m.get("lines") or [],
-            "arrival_radius_m": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
-            "approach_radius_m": m.get("approach_radius_m", WP_APPROACH_M),
+            "arrival_radius_m": rad["arrival_radius_m"], "arrival_radius_set": rad["arrival_radius_set"],
+            "approach_radius_m": rad["approach_radius_m"], "approach_radius_set": rad["approach_radius_set"],
             "speed": m.get("speed") or "survey",
             "speeds": _norm_speeds(m.get("speeds"), m.get("speed") or "survey"),
             # plan-run completion semantics (Survey/search as a typed behavior):
@@ -2766,8 +2824,7 @@ def load_mission(refresh=True):
             _MISSION_CACHE = view
             _cache_plan_completion(view["completion"])
         return dict(view)
-    view = {"waypoints": [], "lines": [], "arrival_radius_m": ARRIVAL_DEFAULT_M,
-            "approach_radius_m": WP_APPROACH_M, "speed": "survey",
+    view = {"waypoints": [], "lines": [], **_radii_of({}), "speed": "survey",
             "speeds": _norm_speeds(None), "completion": "rth",
             "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
@@ -2800,11 +2857,12 @@ def save_mission(m):
     revision (a script, a test, a page from before this) is written as before."""
     global _MISSION_CACHE
     check_plan_body(m)
+    rad = _radii_of(m)                         # with its flags; one the operator did not type is read as the hull's
     doc = {
         "waypoints": m.get("waypoints") or [],
         "lines": m.get("lines") or [],
-        "arrival_radius_m": m.get("arrival_radius_m", 2.0),
-        "approach_radius_m": m.get("approach_radius_m", WP_APPROACH_M),
+        "arrival_radius_m": rad["arrival_radius_m"], "arrival_radius_set": rad["arrival_radius_set"],
+        "approach_radius_m": rad["approach_radius_m"], "approach_radius_set": rad["approach_radius_set"],
         "speed": m.get("speed") or "survey",
         "speeds": _norm_speeds(m.get("speeds"), m.get("speed") or "survey"),
         # Validated here, CACHED only once the file is written (below): a save refused as stale must not
@@ -8630,8 +8688,10 @@ class VcuLink:
 # below are vessel-specific and come from the active vessel file (published by
 # apply_vessel()); the comments explain what each one does:
 #   WP_APPROACH_M   (maneuvering.approach_m) - how close the ASV follows the line
-#     before turning onto the next leg (~0.5 boat length; small so it doesn't cut
-#     corners).
+#     before turning onto the next leg: the hull's default for the plan's approach
+#     radius, which the operator may type over (see _RADII). Andy's defaults
+#     (2026-11-30): 2 m on the small-class boat and BEN, 4 m on the DriX - the corner
+#     each cuts grows with it.
 #   WP_LOOKAHEAD_M  (maneuvering.lookahead_m) - line-following look-ahead: the
 #     guidance aims this far ahead ON the line so the boat tracks the line
 #     (correcting cross-track error) instead of steering point-to-point.
@@ -8697,7 +8757,7 @@ class SimVcu(VcuLink):
         self._t_sim = 0.0              # accumulated sim time (drives wave/attitude phase)
 
         self._plan = []                # [{lat,lon}]
-        self._arrival_m = 5.0
+        self._arrival_m = ARRIVAL_DEFAULT_M   # the hull's (nothing in the sim reads it: the approach decides; see _RADII)
         self._approach_m = WP_APPROACH_M   # waypoint approach radius (GUI-tunable)
         self._speed_key = "survey"
         self._wp_index = 0
@@ -8764,7 +8824,7 @@ class SimVcu(VcuLink):
             # entry: `json.loads` accepts a bare `NaN` out of mission.json, `float()` keeps
             # it, and it would be published straight into the state frame. A plan that says
             # nothing usable falls back to the same default an absent field does.
-            "arrival_m": clamp(_finite(arrival_radius_m, 5.0), 1.0, 50.0),
+            "arrival_m": clamp(_finite(arrival_radius_m, ARRIVAL_DEFAULT_M), 1.0, 50.0),
             "approach_m": clamp(_finite(approach_radius_m, WP_APPROACH_M), 0.5, 50.0),
             "speed_key": speed if speed in SPEED_KN else "survey",
             # completion semantics at the last waypoint (goto/rth/hold -> loiter)
@@ -8913,6 +8973,11 @@ class SimVcu(VcuLink):
 
     def set_approach(self, m):             # live tuning of the approach radius
         self._approach_m = clamp(float(m), 0.5, 50.0)
+        # A radius typed AFTER an upload is the radius the staged plan starts with, as set_speed's speed is (the review
+        # of the review, 2026-11-30): start() and stop() install the staged plan whole, and its own approach_m undid an
+        # Approach m the operator typed while she held.
+        if self._staged is not None:
+            self._staged["approach_m"] = self._approach_m
 
     def set_hold_clear(self, m):
         """THE DISC RE-CERTIFIED WHILE SHE HOLDS (Engine.hold_clear, 2026-09-30). Only the radius changes - the hold
@@ -10161,11 +10226,11 @@ class Engine:
             # out is a real cost for the seconds before that frame arrives, and it is the
             # value that shows on the vessel card the instant the plan is uploaded.
             _sp = _norm_speeds(m.get("speeds"), m.get("speed", "survey"))
-            link.upload_plan(wpts, m.get("arrival_radius_m", 2.0), _sp["transit"],
+            link.upload_plan(wpts, m.get("arrival_radius_m", ARRIVAL_DEFAULT_M), _sp["transit"],
                              m.get("approach_radius_m", WP_APPROACH_M), completion=completion,
                              hold_clear_m=hold_clear_m, name="survey")
             # what the link was GIVEN, recorded after the lock (an upload is flown by the NEXT run: Start bumps run_seq)
-            plan_rec = {"behavior": "survey", "name": "survey", "arrival_radius_m": m.get("arrival_radius_m", 2.0),
+            plan_rec = {"behavior": "survey", "name": "survey", "arrival_radius_m": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
                         "approach_radius_m": m.get("approach_radius_m", WP_APPROACH_M), "speed_key": _sp["transit"],
                         "completion": completion, "hold_clear_m": hold_clear_m, "coast_from_m": None,
                         "staged": bool(link.plan_staged), "run_seq": self.run_seq,
@@ -10475,7 +10540,7 @@ class Engine:
             # the escape - and the speed the vessel is ACTUALLY running, not a copy of it on disk.
             m = mission_params()
             speed = getattr(link, "speed_key", None) or m.get("speed", "survey")
-            link.upload_plan(route, m.get("arrival_radius_m", 2.0), speed,
+            link.upload_plan(route, m.get("arrival_radius_m", ARRIVAL_DEFAULT_M), speed,
                              m.get("approach_radius_m", WP_APPROACH_M), completion="loiter",
                              hold_clear_m=hold_clear_m, coast_from_m=coast_from_m,
                              name=behavior)
@@ -10512,7 +10577,7 @@ class Engine:
                 self.status = dict(self.status, holding=False)
             self.behavior = link.loaded_name        # see the completion read-back above
             self.note = note
-            plan_rec = {"behavior": self.behavior, "name": behavior, "arrival_radius_m": m.get("arrival_radius_m", 2.0),
+            plan_rec = {"behavior": self.behavior, "name": behavior, "arrival_radius_m": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
                         "approach_radius_m": m.get("approach_radius_m", WP_APPROACH_M), "speed_key": speed,
                         "completion": "loiter", "hold_clear_m": hold_clear_m, "coast_from_m": coast_from_m,
                         "staged": False, "run_seq": self.run_seq, "continuing": bool(continuing), "_route": route}

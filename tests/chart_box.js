@@ -603,6 +603,28 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
         () => estH.rth && estH.rth.uncharted === true && Math.abs(estH.rth.m - 2000) < 1 && !estH.rth.err
               && /near the edge of the water the chart was read over - the command reads it first/.test(rowH) && !/unroutable/.test(rowH),
         () => JSON.stringify(estH.rth) + " -> " + rowH.replace(/<[^>]*>/g, ""));
+  // 7f (the review of the review, 2026-11-30): THE RTH ROW JUDGES HER HOLD AT HOME WITH HER RADIUS, as the RTH she would
+  // be sent does - with none the planner took the 2 m floor, 8 m of margin where the DriX's RTH asks 10, and the row
+  // showed a way home the command refused; the transit leg, which ends at a waypoint she runs on from, with none; the
+  // row's key carries it (RUN from the page's source), and the scheduler hands the same radius to both.
+  const asked = [];
+  planNogoRoute = (from, to, o) => { asked.push(o); return { route: [from, to], holdClear: 9 }; };
+  await transitEstCompute(A, [at(1000, 1000)], at(0, 0), 4);
+  const withR = asked.splice(0);
+  await transitEstCompute(A, [at(1000, 1000)], at(0, 0));
+  const without = asked.splice(0);
+  // eslint-disable-next-line no-new-func
+  const keyOf = (r) => new Function("nogo", "M_PER_DEG_LAT", "TRANSIT_REKEY_M", "V", grab("transitEstKey") + "\nreturn transitEstKey;")(
+    { bbox: null, ready: true, band: "enc_harbour", buffer: 5 }, 111320, 50, { REACH_ROCK: "land" })(A, [at(1000, 1000)], at(0, 0), r);
+  const sched = grab("scheduleTransitEst");
+  check("7f. the RTH row judges her hold at HOME with her radius, as the RTH does (the review of the review: with none "
+        + "it took the 2 m floor and showed a way home the DriX's RTH refused); the transit leg asks none; the row's key "
+        + "carries the radius, and the scheduler hands the same one to both",
+        () => withR.length === 2 && withR[0] === undefined && !!withR[1] && withR[1].holdR === 4
+              && without.length === 2 && without[1] === undefined && keyOf(2) !== keyOf(4)
+              && /const holdR = holdRadiusM\(\), key = transitEstKey\(boat, wps, home, holdR\);/.test(sched)
+              && /transitEstCompute\(transitEstBoat\(\), mission\.waypoints\|\|\[\], S&&S\.home, holdR\)/.test(sched),
+        () => JSON.stringify({ withR, without, keys: [keyOf(2) === keyOf(4) ? "SAME" : "differ"] }));
   const keySrc = grab("transitEstKey");
   check("7d. the estimate is computed again once the chart is read further: its cache key carries the box",
         () => /const bb = nogo\.bbox \? \[nogo\.bbox\.W, nogo\.bbox\.S, nogo\.bbox\.E, nogo\.bbox\.N\]/.test(keySrc)

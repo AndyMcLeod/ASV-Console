@@ -31,6 +31,14 @@
 //   29     the record's `unread`, Upload's disc, and a banner that says what the search did.
 //   30     THE REVIEW, the alert: never over an advisory or a refusal, no nag while Continue is closed, said again when
 //          her state changes, taken down when the wait ends, the home notice not during a Continue.
+//   1, 6, 7 (the review of 2026-11-30) the wait point's margin is measured from the edge of HER hold disc: a DriX's
+//          4 m radius asks 4 m more water than a 2 m boat's. TEETH - on a scratch copy of the tree, each killed: the
+//          margin from her point -> 1, 6, 7; a margin reaching only half the buffer past her edge -> 1, 6, 7;
+//          waitPointAt asking without her radius -> 1, 6, 7; asking with 2 m whatever hers -> 6.
+//   28b    (the review of the review, 2026-11-30) the way back onto a station asks the margin from the point where
+//          the one from her disc's edge finds no point (hold_point 6g4 holds the geometry), and says so. TEETH,
+//          each killed: no fallback, a fallback on any refusal, one taken silently, the flag not passed -> 28b;
+//          the first leg asking from the point -> 21, 28b.
 //
 //   node tests/survey_wait.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -133,7 +141,7 @@ function waitWorld(env) {
     + "const {nogo} = S; const {holdTarget, passageKo, armDeep, beyondChart, CHART_EDGE_M} = P; const {holdMarginM} = HOLD;\n"
     + "const {systemCenterline, riverChannelRings} = K;\n" + decl(/^const WAIT_LAYERS = [^;]*;/m) + "\n"
     + decl(/^const WAIT_REACH_M = [^;]*;/m) + "\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
-    + "const koAtLevel = (m) => modelAt(env.feats, m); const setMsNow = () => env.setMs || 0; const holdRadiusM = () => 2;\n"
+    + "const koAtLevel = (m) => modelAt(env.feats, m); const setMsNow = () => env.setMs || 0; const holdRadiusM = () => env.holdR || 2;\n"
     + "const nogoDR = () => ({min: " + FLOOR + ", max: 0}); const modelFeatures = () => env.feats;\n"
     // (chart.js's REAL buildMargin - a margin it did not hand through is the deep tier again - recording what was asked)
     + "const buildMargin = (ref, enf, dr, feats, level, ko, marginM, bandMaxM) => { env.margins.push(marginM);"
@@ -150,12 +158,13 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
   {
     const d = ask({ feats: NEAR() }, 0);
     // the SAME start on the floor's own model, by the same search: it "holds a boat" where it stands - in the 0-1.8 m band
-    const raw = HOLD.snapClearRadial(xy(START), modelAt(NEAR(), 0), BUF, 2, { need: 20 });
-    check("1. DEEP WATER FIRST: a start in the 0-1.8 m band is given a wait point in the basin 200 m east - 25 m and more "
-          + "inside it (the buffer and the margin of a 2 kn set), a disc that reaches into no margin water - though the "
+    const raw = HOLD.snapClearRadial(xy(START), modelAt(NEAR(), 0), BUF, 2, { need: 22 });
+    check("1. DEEP WATER FIRST: a start in the 0-1.8 m band is given a wait point in the basin 200 m east - 27 m and more "
+          + "inside it (the buffer, the margin of a 2 kn set and her 2 m hold radius: the margin is measured from the edge "
+          + "of the disc she may wander, hold.js holdMarginM), a disc that reaches into no margin water - though the "
           + "floor's own model, where a band is legal by its DEEPEST value, calls the start itself a place to hold",
-          () => d.to && d.tier === "deep" && d.e >= 225 && d.e <= 240 && Math.abs(d.n) < 40 && d.movedM >= 225 && d.movedM <= 245
-                && d.need === 20 && d.level === 0 && d.holdClear >= 20 && d.holdClear <= d.e - 200 - BUF + 1e-6
+          () => d.to && d.tier === "deep" && d.e >= 227 - 1e-6 && d.e <= 240 && Math.abs(d.n) < 40 && d.movedM >= 227 - 1e-6 && d.movedM <= 245
+                && d.need === 22 && d.level === 0 && d.holdClear >= 22 && d.holdClear <= d.e - 200 - BUF + 1e-6
                 && raw && raw.moved === 0,
           () => JSON.stringify({ tier: d.tier, e: d.e && +d.e.toFixed(1), moved: d.movedM, disc: d.holdClear, need: d.need, raw: raw && raw.moved, err: d.error }));
   }
@@ -210,11 +219,15 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
   {
     const own = ask({ feats: NEAR() }, 0, null, at(500, 0));
     const set = ask({ feats: NEAR(), setMs: 2.0 }, 0);
-    check("6. a start that holds her ITSELF is her wait point (nothing moves); and a set over the 2 kn floor asks its own "
-          + "margin - 40 m for a 4 kn stream",
+    const wide = ask({ feats: NEAR(), holdR: 4 }, 0);
+    check("6. a start that holds her ITSELF is her wait point (nothing moves); a set over the 2 kn floor asks its own "
+          + "margin - 40 m for a 4 kn stream, and her 2 m radius on it; and the radius is HER OWN (holdRadiusM): a 4 m "
+          + "radius asks 24 m in the 2 kn floor's set, and finds the point that far inside the basin",
           () => own.to && own.movedM === 0 && Math.abs(own.e - 500) < 1e-6 && own.tier === "deep"
-                && set.to && set.need === 40 && set.e >= 245,
-          () => JSON.stringify({ own: [own.movedM, own.e], set: [set.need, set.e && +set.e.toFixed(1)] }));
+                && set.to && set.need === 42 && set.e >= 247 - 1e-6
+                && wide.to && wide.need === 24 && wide.tier === "deep" && wide.e >= 229 - 1e-6 && wide.holdClear >= 24,
+          () => JSON.stringify({ own: [own.movedM, own.e], set: [set.need, set.e && +set.e.toFixed(1)],
+                                 wide: [wide.need, wide.tier, wide.e && +wide.e.toFixed(1), wide.holdClear] }));
   }
   {
     const none = ask({ feats: [area(-900, 900, -900, 900, 0, 1.8)] }, 0);
@@ -223,7 +236,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
     S.nogo.ready = true;
     check("7. NOTHING IN REACH is a refusal, never the point as it stands: in a band dry in part every tier fails, in the "
           + "search's own words; and with no chart there is nothing to search",
-          () => !none.to && /nowhere within 500 m/.test(none.error || "") && none.need === 20 && !nochart.to && /chart/.test(nochart.error)
+          () => !none.to && /nowhere within 500 m/.test(none.error || "") && none.need === 22 && !nochart.to && /chart/.test(nochart.error)
                 && none.error === "the target sits in water charted under her floor in part and nowhere within 500 m of it holds a boat clear",
           () => JSON.stringify({ none: none.error, nochart: nochart.error }));
   }
@@ -1146,7 +1159,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
         + "const koWithAis = () => (env.ship ? {polys: [env.P0, env.ship]} : nogo.ko);\n"
         + "const waitPointAt = (c, lv, o) => { env.asked.push({c, lv, o}); return env.wr; };\n"
         + "const holdOpts = () => ({}), patClipBufM = () => 5, planWhy = (p) => p.error, setViolation = () => {};\n"
-        + "const planNogoRoute = (from, to, o) => { env.legs.push({to, fly: !!o.flyThrough, ko: o.ko});"
+        + "const planNogoRoute = (from, to, o) => { env.legs.push({to, fly: !!o.flyThrough, atPoint: !!o.marginAtPoint, ko: o.ko});"
         + "  return env.plans.length ? env.plans.shift() : {route: [from, to], holdClear: 30}; };\n"
         + "const showBanner = (t) => env.said.push(t), sayUnlessAlarm = (t) => env.said.push(t), flashNote = (t) => env.notes.push(t);\n"
         + "const fmtDist = (m) => Math.round(m) + ' m', chainRunKey = (x) => x.run_seq; let planGen = 0, runRoute = null, runUnsafe = [];\n"
@@ -1199,6 +1212,28 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
                                  moved: body(moved).hold_clear_m, lost: [lost.legs.map((l) => l.fly), (lost.said[0] || "").slice(0, 80)],
                                  noFly: [noFly.legs.map((l) => l.fly), (noFly.said[0] || "").slice(0, 90)], noLevel: noLevel.legs.map((l) => l.fly),
                                  other: other.asked.length, pending: pending.posts.length }));
+
+    // 28b (the review of the review, 2026-11-30): WHERE THE POINT IS REFUSED AT THE MARGIN FROM HER DISC'S EDGE, THE
+    // WAY BACK ASKS ONCE MORE FROM THE POINT (hold_point 6g4 holds the geometry) - and SAYS so; a refused ROUTE is
+    // not asked again, and where both refuse she is left as before, the first refusal named.
+    const OTHER = { sv: "S2", mode: "loiter", p: at(900, 0), level_m: 0.29 }, MID = at(110, 45);
+    const EDGE = { error: "the target has under 8 m of clear water and nowhere within 150 m of it holds a boat clear", reason: { mode: "target" } };
+    const tightW = await run({ rec: OTHER, plans: [EDGE, { route: [HERE, MID], holdClear: 7 }] });
+    const both = await run({ rec: OTHER, plans: [EDGE, { error: "the target has under 6 m of clear water", reason: { mode: "target" } }] });
+    const routeX = await run({ rec: OTHER, plans: [{ error: "no way round the pier", reason: { mode: "blocked" } }] });
+    check("28b. WHERE NO POINT HAS THE MARGIN FROM HER DISC'S EDGE, THE WAY BACK ONTO HER STATION ASKS IT FROM THE "
+          + "POINT (the review of the review: she was refused and drifted with the way off) - sent, and SAID with the "
+          + "first refusal's cause; a refused ROUTE is not asked again; where both refuse, the banner as before; the "
+          + "ordinary way back asks her edge's margin alone",
+          () => tightW.legs.length === 2 && tightW.legs[0].atPoint === false && tightW.legs[1].atPoint === true
+                && tightW.legs[1].fly === false && tightW.legs[1].to.lat === W.lat && tightW.posts.length === 1 && body(tightW).hold_clear_m === 7
+                && /^⚠ SET OFF STATION IN TIGHT WATER: no hold point near her station has the margin from the edge of her disc \(the target has under 8 m of clear water/.test(tightW.said[0] || "")
+                && both.legs.length === 2 && both.posts.length === 0 && /NO clear route back.*under 8 m of clear water/.test(both.said[0] || "")
+                && routeX.legs.length === 1 && routeX.posts.length === 0 && /NO clear route back/.test(routeX.said[0] || "")
+                && a.legs.every((l) => l.atPoint === false) && a.said.length === 0,
+          () => JSON.stringify({ tight: [tightW.legs.map((l) => l.atPoint), tightW.posts.length, (tightW.said[0] || "").slice(0, 100)],
+                                 both: [both.legs.length, both.posts.length, (both.said[0] || "").slice(0, 100)],
+                                 route: [routeX.legs.length, routeX.posts.length] }));
   }
 
   // ── 29. the record's `unread`, Upload's disc, the banner's words ───────────────────────────────────────────────

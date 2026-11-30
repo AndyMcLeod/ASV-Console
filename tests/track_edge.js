@@ -265,10 +265,11 @@ check("8. THE TURN RATE IS THE HULL'S: the same corner is clear for a boat that 
 // swings it toward a point ASTERN, and the projection flies loops around the boat instead of
 // down the route.
 //
-// ⚠ THIS IS THE SHIPPED SPACING, NOT AN EXOTIC INPUT. The route gap floor in this console IS
-// the approach radius (thinTrack's 1 m floor), and guardTrack passes mission.json's
-// `approach_radius_m`, which ships as 1 m. At 6 kn a 0.5 s step covers 1.5 m, so every step
-// passed a waypoint.
+// ⚠ THIS WAS THE SHIPPED SPACING, NOT AN EXOTIC INPUT. The route gap floor in this console IS
+// the approach radius (thinTrack's floor), and guardTrack passes the plan's
+// `approach_radius_m`, which shipped as 1 m (since 2026-11-30 the hull's own unless typed:
+// 2 m on the small-class boat and BEN, 4 m on the DriX - and 1 m may still be typed). At
+// 6 kn a 0.5 s step covers 1.5 m, so every step passed a waypoint.
 //
 // MEASURED against a point hazard dead ahead, truth 17.5 s to the buffer: at a 1 m gap the
 // old projection returned NULL and `assess` answered CLEAR - the guard blind into a shoal it

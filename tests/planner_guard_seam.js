@@ -275,9 +275,14 @@ check("7. lines, leads and turns take the standoff; hops and transits try it fir
             //  move it off that answer; the hold point itself, and the fallback when the wait point cannot be flown
             //  to, are not. The same model and the same standoff either way: `leg`)
             && /const kc = koWithAis\(\) \|\| nogo\.ko;/.test(H)
-            && /const leg = \(to, fly\) => planNogoRoute\(\{lat:asv\.lat,lon:asv\.lon\}, to,\s*\{\.\.\.holdOpts\(\), standoffM: patClipBufM\(\), ko: kc, maneuver: true, \.\.\.\(fly \? \{flyThrough: true\} : \{\}\)\}\);/.test(H)
+            // (and since 2026-11-30, the review of the review: `atPoint`, the margin from the POINT - planNogoRoute's
+            //  `marginAtPoint` - asked ONCE, only after a refusal of the point itself, the same model and standoff;
+            //  survey_wait 28b drives it, hold_point 6g4 the margin)
+            && /const leg = \(to, fly, atPoint\) => planNogoRoute\(\{lat:asv\.lat,lon:asv\.lon\}, to,\s*\{\.\.\.holdOpts\(\), standoffM: patClipBufM\(\), ko: kc, maneuver: true, \.\.\.\(fly \? \{flyThrough: true\} : \{\}\),\s*\.\.\.\(atPoint \? \{marginAtPoint: true\} : \{\}\)\}\);/.test(H)
             && /let plan = leg\(wr && wr\.to \? wr\.to : \{lat:st\.hold\.lat, lon:st\.hold\.lon\}, !!\(wr && wr\.to\)\);/.test(H)
             && /plan = leg\(\{lat:st\.hold\.lat, lon:st\.hold\.lon\}, false\);/.test(H)
+            && (H.match(/\bleg\([^;\n]*, true\)/g) || []).length === 1
+            && /const p2 = leg\(\{lat:st\.hold\.lat, lon:st\.hold\.lon\}, false, true\);/.test(H)
             // the EIGHTH (2026-09-29): a held Go-To / RTH / transit's way in (resumeHeldLeg) - the leg's way round and
             // its return ride it - with the contacts in the model and a fly-through target, as the held survey's is.
             // ⚠⚠ TWO OF THOSE FOUR SITES NOW CARRY THE STANDOFF THE WALK USED, NOT A SECOND patClipBufM() CALL

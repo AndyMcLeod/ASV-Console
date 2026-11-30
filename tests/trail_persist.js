@@ -140,6 +140,7 @@ function makeWorld(store, clock) {
     "\"use strict\";",
     "let renders = 0;",
     "function giveUpRoute(){}",   // (checkBoot gives up the old session's plan picture, 2026-10-09 - spawn_trail 15 judges it)
+    "function loadVessel(){}",    // (... and reads her hull again, 2026-11-30 - spawn_trail 15b judges it)
     "function render(){ renders++; }",
     grab("lsGet"), grab("lsSet"), grab("lsDel"),
     "const MAX_TRACK = " + MAX_TRACK + ";",

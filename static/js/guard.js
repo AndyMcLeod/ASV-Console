@@ -506,9 +506,10 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
     // passes its target every step, `turnToward` then swings it toward a point ASTERN, and
     // the projection flies loops around the boat instead of down the route.
     //
-    // ⚠ THIS IS NOT A CORNER CASE - IT IS THE SHIPPED SPACING. The route gap floor in this
-    // console IS the approach radius (thinTrack's 1 m floor), and guardTrack passes
-    // `approachM` from mission.json, which ships as 1 m. At 6 kn a 0.5 s step covers 1.5 m,
+    // ⚠ THIS WAS NOT A CORNER CASE - IT WAS THE SHIPPED SPACING. The route gap floor in this
+    // console IS the approach radius (thinTrack's floor), and guardTrack passes `approachM`
+    // from the plan, which shipped as 1 m (since 2026-11-30 the hull's own unless typed: 2 m
+    // on the small-class boat and BEN, 4 m on the DriX). At 6 kn a 0.5 s step covers 1.5 m,
     // so every step passed a waypoint. Measured against a point hazard dead ahead, truth
     // 17.5 s to the buffer: at a 1 m gap projectRoute returned NULL and `assess` answered
     // CLEAR; at 60 deg/s it answered "entry in 41 s", 2.3x late, and the rung that should

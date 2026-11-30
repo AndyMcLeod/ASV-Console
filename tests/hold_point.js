@@ -18,7 +18,7 @@
 //   2. THE RE-APPROACH WAS A RAW BEARING. SimVcu's station-keep branch turned toward the
 //      hold point and drove, with no keep-out check, from any range. It is now told, with
 //      every holding command, how much water is certified clear round the hold point
-//      (`hold_clear_m`); inside that disc a chord back to the centre is clear by
+//      (`hold_clear_m`); inside that disc a chord back to the center is clear by
 //      construction, beyond it the boat takes the way off and the console supplies a ROUTED
 //      re-approach (reapproachIfSetOff -> /api/cmd/reapproach). The vessel side of that is
 //      tests/hold_station.py; this file holds the geometry and the page wiring.
@@ -34,6 +34,16 @@
 //   the page never calls reapproachIfSetOff                        -> 12
 //   reapproachIfSetOff loses its authority gate                    -> 11
 //   ... or its supervising gate, or stands down for rthPending()  -> 11 (and passage_sail 16j)
+// and the review of 2026-11-30 (6g2, 6g3, 10b, 21b), on a scratch copy of the tree, each killed:
+//   the margin from her point, not her disc's edge (no + R)       -> 6g3, 21b (and survey_wait 1, 6, 7)
+//   the margin reaching only half the buffer past her edge        -> 6g3, 21b (and survey_wait 1, 6, 7)
+//   holdTarget asks without her radius                            -> 6g2, 6g3 (and survey_wait 1, 6)
+//   the hold disc's CROWDED margin without her radius             -> 21b
+//   the mission card's hold line names the arrival radius again   -> 10b
+//   (6g2 stays green under the first: it holds the OUTCOME, and holdTarget's disc gate moves that point on its own)
+// and the review of the review (6g4; the page's half is survey_wait 28b), each killed:
+//   holdTarget ignores marginAtPoint (her edge's margin always) -> 6g4
+//   marginAtPoint drops the disc as well as the margin          -> 6g4
 //
 // ⚠ PAGE CHECKS READ CODE, NOT COMMENTS. Every function grabbed from the page has its
 // line comments stripped before a regex touches it - the self-matching trap has now been
@@ -49,7 +59,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 // the Doing row asks avoidingShown(), not avoidingNow(), since 2026-11-03 - two surfaces, one function, so a
 // view-only page cannot have the badge and the row disagree. Stood in for here, where the subject is the card.
@@ -134,8 +144,8 @@ check("1. a point in clear water is its own hold point — nothing moves",
 }
 
 {
-  // THE WHOLE DISC IS CLEAR, not just the centre. The boat wanders the hold radius before it
-  // re-approaches, so a hold point clear only at its centre alarms the moment the tide moves.
+  // THE WHOLE DISC IS CLEAR, not just the center. The boat wanders the hold radius before it
+  // re-approaches, so a hold point clear only at its center alarms the moment the tide moves.
   const r = H.snapClearRadial({ e: 0, n: 50 }, KO, BUF, HOLD_R);
   let bad = 0;
   for (let a = 0; a < 360; a += 10) {
@@ -144,7 +154,7 @@ check("1. a point in clear water is its own hold point — nothing moves",
   }
   check("4. the whole hold DISC round the snapped point is clear at the operator's buffer",
         () => bad === 0 && r.n <= 30 - (BUF + HOLD_R) + 1e-9,
-        bad + " of 36 points on the hold circle blocked; centre " + (30 - r.n).toFixed(1) + " m off the face");
+        bad + " of 36 points on the hold circle blocked; center " + (30 - r.n).toFixed(1) + " m off the face");
 }
 
 check("5. holdClearM is the water round a point LESS the buffer: 12 m off the face is 7 m of "
@@ -178,7 +188,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
         "calm " + H.holdMarginM(0) + " m; 1 m/s of set -> " + H.holdMarginM(1.0)
           + " m (HOLD_S=" + G.HOLD_S + " s); Eastport's 0.33 kn is under the floor");
 
-  // THE REPORTED CASE, to the metre: a pier face 6.5 m off gives 1.5 m of clear water at a
+  // THE REPORTED CASE, to the meter: a pier face 6.5 m off gives 1.5 m of clear water at a
   // 5 m buffer - what HOME actually had. It is not blocked. It must still be refused as a
   // place to leave a boat.
   const face = [{ e: -400, n: 6.5 }, { e: 400, n: 6.5 }, { e: 400, n: 306 }, { e: -400, n: 306 }];
@@ -251,28 +261,117 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
   // disc the vessel will actually use. Before the gate was removed this returned
   // heldOff: null, moved 0 and holdClear 8.0 - a boat sent to wander 20 m round a point with
   // 8 m of water, and told in `hold_clear_m` that it had room.
+  //
+  // ⚠ SINCE 2026-11-30 THE MARGIN CONTAINS THE DISC (hold.js holdMarginM: measured from the
+  // edge of the disc she may wander, so holdTarget's `need` is the radius plus the water it
+  // always asked - 6g3). The band this check stood in - margin satisfied, disc blocked - is
+  // gone: a 20 m radius is 26 m of margin. What it still holds is the outcome: room for the
+  // BOAT is no place to hold one that may wander 20 m, the margin holdTarget asked says so,
+  // and the disc the vessel is told of covers the disc she will use.
   {
     // The pier face is at n = 6.5 (see 6d), so a point at n = -10 is 16.5 m off it: 11.5 m
-    // of certified water, comfortably over the 6.0 m margin - and still inside the 25 m
-    // disc a 20 m hold radius needs. That band, margin-satisfied and disc-blocked, is the
-    // whole of this check; it does not exist at all when holdR is under the margin.
-    const WIDE = 20;                              // an operator-set Appr m, well over `need`
+    // of certified water, comfortably over the 6.0 m a point needs for the boat alone - and
+    // inside the 25 m disc a 20 m hold radius needs.
+    const WIDE = 20;                              // an operator-set Appr m, well over the floor
     const p13 = { e: 0, n: -10 };                 // 16.5 m off the face -> 11.5 m clear
-    const need13 = H.holdMarginM(0);
+    const need13 = H.holdMarginM(0, { holdR: WIDE });   // holdTarget's own margin: 26 m
     const wide = P.holdTarget(frame.fromEN(p13.e, p13.n), { holdR: WIDE });
     const wEn = wide.to ? frame.toEN(wide.to) : null;
     check("6g2. ... and the HOLD DISC is the other half of that gate: water enough for the "
-          + "BOAT is still no place to hold one that may wander 20 m",
-          () => H.holdClearM(p13, EAST, BUF) >= need13         // the MARGIN is satisfied...
-                && !wide.error && wide.heldOff && wide.heldOff.m > 0  // ...and it moves anyway
+          + "BOAT is still no place to hold one that may wander 20 m - the margin holdTarget asks carries the radius",
+          () => H.holdClearM(p13, EAST, BUF) >= H.holdMarginM(0)     // room for the boat alone...
+                && Math.abs(wide.need - need13) < 1e-9          // ...but the margin asked counts her disc
+                && !wide.error && wide.heldOff && wide.heldOff.m > 0  // ...so it moves
                 && wEn && !blocked(wEn, EAST, BUF + WIDE)      // onto water the DISC fits in
                 && wide.holdClear >= WIDE - 1e-9,              // ...and it says so
-          "16.5 m off the face: " + H.holdClearM(p13, EAST, BUF).toFixed(1) + " m clear (margin "
-          + need13.toFixed(1) + " m - SATISFIED), hold radius " + WIDE + " m -> "
+          "16.5 m off the face: " + H.holdClearM(p13, EAST, BUF).toFixed(1) + " m clear (the boat alone needs "
+          + H.holdMarginM(0).toFixed(1) + " m), hold radius " + WIDE + " m, margin asked "
+          + (wide.need != null ? wide.need.toFixed(1) : "?") + " m -> "
           + (wide.heldOff ? "moved " + wide.heldOff.m.toFixed(1) + " m, holdClear "
              + wide.holdClear.toFixed(1) + " m"
              : "NOT MOVED, holdClear " + (wide.holdClear != null
                 ? wide.holdClear.toFixed(1) : "?") + " m"));
+  }
+
+  // ⚠⚠ 6g3 (the review of 2026-11-30): THE MARGIN IS MEASURED FROM THE EDGE OF HER DISC. The
+  // guard judges her where she IS - on station the drift, and the helm when it reaches half the
+  // buffer inside HELM_S - and a boat holding in a set sits AT her radius (SimVcu: mean exactly
+  // the radius, past it half the time). Measured from the POINT, the DriX's 4 m against her
+  // 5 m buffer: a HOME 12 m off a pier face in a 0.3 m/s set onto it was accepted where it
+  // stood, and from 8 m off the face the drift reaches half the buffer in 18.5 s - the helm, an
+  // escape at her HIGH speed. Judged by the guard's own assess, a METER PAST the disc's
+  // down-set edge (her overshoot: 0.07 to 1.0 m in SimVcu, every shipped hull, 0.3 to
+  // 1.2 m/s), with the point the old margin accepted as the control - it must read helm, or
+  // this geometry proves nothing. Then every shipped hull's radius and floor buffer, at a point
+  // 1 cm outside the margin holdTarget ITSELF asks: it stands, and still reads hold - so a
+  // margin reaching only to half the buffer from her edge (the helm line ON her radius; past
+  // the 1.5 s dwell in a 0.9 m/s set) fails here as the old one does above.
+  {
+    const G = require("../static/js/guard.js");
+    const wallAt = (n) => { const r = [{ e: -400, n }, { e: 400, n }, { e: 400, n: n + 300 }, { e: -400, n: n + 300 }];
+      return { polys: [{ ring: r, bb: bbOf(r), kind: "a dock / pier" }], lines: [], points: [], marks: [], sys: [], chans: [] }; };
+    const SET = 0.3, drift = { e: 0, n: SET };                 // 0.58 kn, north - onto the face
+    const lvl = (en, ko, buf) => G.assess(en, drift, drift, ko, buf).level;   // on station the page judges the DRIFT
+    const hold = (ko, buf, holdR, from) => {
+      S.nogo.ko = ko; S.nogo.buffer = buf;
+      const ht = P.holdTarget(frame.fromEN(0, from || 0), { holdR, setMs: SET, setDeg: 0 });
+      const en = ht.to ? frame.toEN(ht.to) : null;
+      return { ht, en, past: en ? lvl({ e: en.e, n: en.n + holdR + 1 }, ko, buf) : null };
+    };
+    const W12 = wallAt(12);
+    const control = lvl({ e: 0, n: 4 }, W12, 5);               // the old margin's point, her 4 m edge
+    const drix = hold(W12, 5, 4);
+    const HULLS = [["DriX", 4, 5], ["small-class", 2, 3], ["BEN", 2, 8]];
+    const edges = HULLS.map(([name, holdR, buf]) => {
+      const need = hold(wallAt(1000), buf, holdR, 0).ht.need;      // the margin holdTarget asks, in open water
+      const r = hold(wallAt(buf + need + 0.01), buf, holdR);
+      return { name, holdR, buf, need, stood: !r.ht.error && !r.ht.heldOff, past: r.past };
+    });
+    S.nogo.buffer = BUF;
+    const arith = Math.abs(H.holdMarginM(SET, { holdR: 4 }) - (H.holdMarginM(SET) + 4)) < 1e-9
+                  && H.holdMarginM(SET, { holdR: 0 }) === H.holdMarginM(SET)
+                  && H.holdMarginM(SET, { holdR: NaN }) === H.holdMarginM(SET)
+                  && H.holdMarginM(SET, {}) === H.holdMarginM(SET);
+    check("6g3. THE MARGIN IS MEASURED FROM THE EDGE OF HER DISC: the DriX's 4 m HOME 12 m off a pier in a 0.58 kn set "
+          + "onto it is moved (the old margin left it, and from her edge the guard took the helm), and at every shipped "
+          + "hull's radius and buffer a point at the margin holdTarget asks still reads HOLD a meter past her edge",
+          () => control === "helm" && arith
+                && !drix.ht.error && drix.ht.heldOff && drix.ht.heldOff.m > 0 && drix.past === "hold"
+                && edges.every(x => x.stood && x.past === "hold"),
+          "control (the old margin's point, her 4 m edge): " + control + "; DriX 4 m at 12 m: "
+          + (drix.ht.error ? drix.ht.error : (drix.ht.heldOff ? "moved " + drix.ht.heldOff.m.toFixed(1) + " m" : "NOT MOVED")
+             + ", a meter past her edge " + drix.past)
+          + "; at the margin: " + edges.map(x => x.name + " " + x.holdR + " m/" + x.buf + " m need "
+             + (x.need != null ? x.need.toFixed(1) : "?") + (x.stood ? " stood, " : " MOVED, ") + x.past).join("; ")
+          + (arith ? "" : "; ARITHMETIC: holdMarginM(0.3, {holdR:4}) = " + H.holdMarginM(SET, { holdR: 4 })));
+  }
+
+  // ⚠ 6g4 (the review of the review, 2026-11-30): THE WAY BACK ONTO A STATION ASKS THE MARGIN FROM THE POINT WHERE
+  // THE ONE FROM HER DISC'S EDGE FINDS NOTHING (holdTarget's `marginAtPoint`; survey_wait 28b drives the page's half).
+  // The small-class boat (3 m buffer, 2 m radius) held 4.5 m off the south face of a 20 m fairway - a hold that
+  // snapped no point: from her disc's edge no point in it has the margin, and her way back was refused; from the
+  // point, the fairway's middle has it. And the disc is still asked whole: with an 8 m radius typed, the same
+  // fairway has room for the margin from the point and none for the disc - refused.
+  {
+    const fairway = (w) => {
+      const s = [{ e: -400, n: -304.5 }, { e: 400, n: -304.5 }, { e: 400, n: -4.5 }, { e: -400, n: -4.5 }];
+      const f = w - 4.5, nr = [{ e: -400, n: f }, { e: 400, n: f }, { e: 400, n: f + 300 }, { e: -400, n: f + 300 }];
+      return { polys: [{ ring: s, bb: bbOf(s), kind: "land" }, { ring: nr, bb: bbOf(nr), kind: "land" }],
+               lines: [], points: [], marks: [], sys: [], chans: [] }; };
+    const ask = (o) => { S.nogo.ko = fairway(20); S.nogo.buffer = 3;
+      const ht = P.holdTarget(frame.fromEN(0, 0), { holdR: 2, setMs: 0, setDeg: 0, ...o });
+      return { ht, en: ht.to ? frame.toEN(ht.to) : null }; };
+    const edge = ask({}), point = ask({ marginAtPoint: true }), disc = ask({ marginAtPoint: true, holdR: 8 });
+    S.nogo.buffer = BUF;
+    check("6g4. THE WAY BACK ONTO A STATION, WHERE THE MARGIN FROM HER DISC'S EDGE FINDS NOTHING, ASKS IT FROM THE "
+          + "POINT: the small-class boat 4.5 m off one face of a 20 m fairway is refused at her edge's 8 m and brought "
+          + "to the fairway's middle at the point's 6 m; and the disc is still asked whole - an 8 m radius typed, refused",
+          () => !!edge.ht.error && /under 8 m of clear water/.test(edge.ht.error)
+                && !point.ht.error && !!point.en && Math.abs(point.en.n - 5.5) < 1.5 && !!point.ht.heldOff && point.ht.need === 6
+                && !!disc.ht.error,                  // (the same water as `point`: only the disc differs)
+          "at her edge: " + (edge.ht.error || "NOT REFUSED") + "; from the point: "
+          + (point.ht.error || ("held at n=" + (point.en ? point.en.n.toFixed(1) : "?") + ", need " + point.ht.need))
+          + "; an 8 m radius: " + (disc.ht.error || "NOT REFUSED"));
   }
   S.nogo.ko = KO;
 }
@@ -416,6 +515,14 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
         () => /Math\.max\(HOLD_RADIUS_MIN_M, \+\(mission\.approach_radius_m\) \|\| 0\)/.test(hr)
               && Math.abs(H.HOLD_RADIUS_MIN_M - 2.0) < 1e-9,
         "SimVcu holds within max(approach, 2.0); the client's disc must be the same disc");
+  // 10b. ... and the mission card's hold line names THAT disc (the review of 2026-11-30). It named the arrival radius,
+  // which no hold reads: typed Arrival 10 m beside the DriX's 4 m approach, "6 m off (arrival 10 m)" read as inside her
+  // circle while the sim was still driving her in - and widening Arrival to settle a hold changes nothing.
+  const holdLine = (noComments(PAGE).match(/"LOITER — station-keeping at the last waypoint"\)[\s\S]{0,400}?SET OFF STATION/)
+                    || [""])[0];
+  check("10b. the mission card's hold line names the disc she holds within (holdRadiusM), never the arrival radius",
+        () => /\+ " \(holds within "\+holdRadiusM\(\)\+" m\)"/.test(holdLine) && !/arrival_radius_m/.test(holdLine),
+        holdLine ? holdLine.replace(/\s+/g, " ").slice(0, 160) : "the hold line was not found");
   // (2026-11-16: from the SUPERVISING tab only - a view-only one was refused before the wire, said, every 3 s - and no
   // longer stood down for a pending end-of-plan RTH: the far one plans for minutes, and she sat set off station with the
   // way off for all of it; its fences and the chain's re-arm do not move for the re-approach - tests/passage_sail.js 16j)
@@ -495,6 +602,7 @@ async function check21() {
     "const logClient = (k, d) => W.logged.push({ kind: k, data: d });",
     "const fmtDist = (m) => (Math.round(m * 10) / 10) + ' m';",
     "const setMsNow = () => W.setMs;",
+    "const holdRadiusM = () => 2;",                 // her hold radius - the small-class boat's 2 m (2026-11-30)
     "const aisNearestPoly = (p, polys) => polys[0] || null;",
     "let planIntent = { why: [] };",
     decl("HOLD_RECERT_MS"), decl("holdDiscAt"), decl("holdDiscCeil"),
@@ -525,7 +633,7 @@ async function check21() {
     M.setAis([hullAt(41)]);
     M.setAis([hullAt(40.6)]); const nH = W.sent.length; await step();                  // she shifts 0.4 m: inside the band
     const band = W.sent.length - nH; M.setAis([hullAt(41)]);
-    W.setMs = 0.9;                                                  // a 1.75 kn set: the working margin is 18 m
+    W.setMs = 0.9;                                                  // a 1.75 kn set: 18 m, and her 2 m radius - 20 m
     M.setAis([hullAt(10)]); await step(); took();                   // she closes to 10 m: CROWDED
     M.setAis([hullAt(8)]); await step(); took();                    // and 8 m: said once, not again
     const crowded = W.banners.filter(x => /HOLD POINT CROWDED/.test(x)).length;
@@ -542,8 +650,8 @@ async function check21() {
           band === 0 && /reapproachIfSetOff\(s, st\);[^\n]*\n\s*holdDiscTick\(s, st\);/.test(PAGE21),
           "0.4 m shift sent " + band + "; the state handler "
           + (/reapproachIfSetOff\(s, st\);[^\n]*\n\s*holdDiscTick\(s, st\);/.test(PAGE21) ? "calls holdDiscTick" : "does NOT call holdDiscTick"));
-    check("21b. ... and a disc under the working margin a hold point needs in the set (18 m in 1.75 kn) is said ONCE as a CROWDED hold point - moving it is the operator's",
-          crowded === 1 && /under the 18 m a hold point needs/.test(W.banners.find(x => /CROWDED/.test(x)) || ""),
+    check("21b. ... and a disc under the working margin a hold point needs in the set (18 m in 1.75 kn, measured from the edge of her 2 m disc: 20 m) is said ONCE as a CROWDED hold point - moving it is the operator's",
+          crowded === 1 && /under the 20 m a hold point needs/.test(W.banners.find(x => /CROWDED/.test(x)) || ""),
           "CROWDED said " + crowded + " time(s): " + JSON.stringify(W.banners.map(x => x.slice(0, 120))));
     // THE CEILING: a new hold (a new run) whose planned disc is 50 m in the same open water
     s.run_seq = 5; st.hold_clear_m = 50;

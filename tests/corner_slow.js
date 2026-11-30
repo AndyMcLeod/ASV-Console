@@ -74,6 +74,15 @@
 //   asv.html: read one line off (mission.lines[gap+1])                  -> 19, 19b-19d,
 //                                                                         speed_modes 5
 //
+//   ...and three for 28d (2026-11-30, the DriX's approach radius 6 m -> 4 m), in a scratch copy after a clean
+//   control run:
+//   turns.js: the walk's approach radius fixed at 6 m, not the hull's   -> 1-7, 10, 11, 14b, 15,
+//                                                                         16, 23, 27, 28d (and 28,
+//                                                                         at 6 m, green)
+//   turns.js: the leg change ignores the approach radius                -> 1, 2, 4-8, 11, 14b, 14e,
+//                                                                         27, 28, 28b, 28d, 29-29c
+//   vessels/drix08.json back at 6 m                                     -> 28d alone
+//
 // ⚠ AND 19f IS THE ONLY THING THAT KILLS THE PUNCHED GATE - the mutation that lets a
 // DRAWN pattern inherit the last punch's flags. The four end-to-end drives all commit a
 // punched pattern, so every one of them stayed green; it took the un-punched case, which
@@ -168,7 +177,9 @@ function check(name, cond, detail) {
 }
 
 // The small-class boat, the suites' own hull: 3.0 kn at survey, 60 deg/s, 1 m approach,
-// 3 m look-ahead. These are the vessel file's numbers and flownTrack reads them from V.
+// 3 m look-ahead. These were the vessel file's numbers when the fixtures were measured, and
+// flownTrack reads them from V. Her approach is 2 m since 2026-11-30 (Andy's default); 1 m
+// is still one an operator may type, so the fixtures keep the radius they were measured at.
 V.VESSEL = { maneuvering: { approach_m: 1.0, lookahead_m: 3.0, max_turn_rate_deg_s: 60 },
              autopilot: { xte_ki_deg: 0.4, xte_i_max_deg: 12.0 },
              hull: { loa_m: 1.9, beam_m: 0.75 } };
@@ -1173,29 +1184,55 @@ console.log("\n-- 28-30: a hull that slows IN GEAR, walked as she flies it (2026
 //      90 deg     4.183 kn  1.4765 m               7.000 kn   5.1151 m
 //     120 deg     4.183 kn  4.1245 m               7.000 kn  10.6378 m
 //     150 deg     4.183 kn  8.2900 m               7.000 kn  15.5020 m
+// ⚠ AT THE APPROACH RADIUS THEY WERE MEASURED AT: 6 m, the DriX's own until 2026-11-30, when Andy's default became 4 m.
+// The approach radius is the leg change, so it moves every corner's departure and every wall below with it; the block
+// keeps the 6 m it was measured at (a radius an operator may still type), and 28d measures the walk against SimVcu
+// again at the 4 m she ships with.
 await (async () => {
   const vSaved = V.VESSEL, kSaved = V.SPEED_KN, rSaved = V.MAX_TURN_RATE_DEG_S;
   const drix = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vessels", "drix08.json"), "utf8"));
+  const drix6 = { ...drix, maneuvering: { ...drix.maneuvering, approach_m: 6 } };
   const KN = 0.514444;
   try {
-    V.VESSEL = drix; V.SPEED_KN = { low: 4, survey: 7, high: 14 }; V.MAX_TURN_RATE_DEG_S = 20;
+    V.VESSEL = drix6; V.SPEED_KN = { low: 4, survey: 7, high: 14 }; V.MAX_TURN_RATE_DEG_S = 20;
     const corner = (defl, runIn = 300) => { const h = defl * Math.PI / 180, P = [[0, 0], [0, runIn]];
       P.push([P[1][0] + 60 * Math.sin(h), P[1][1] + 60 * Math.cos(h)]);
       P.push([P[2][0] + 80 * Math.sin(h), P[2][1] + 80 * Math.cos(h)]);
       return P.map(([e, n]) => ll(e, n)); };
     const ms = (i) => (i === 1 ? 7 : 4) * KN;
     const SIM = [[90, 1.4765, 5.1151], [120, 4.1245, 10.6378], [150, 8.29, 15.502]];
-    const rows = SIM.map(([defl, lead, none]) => {
+    const flyRows = (sims) => sims.map(([defl, lead, none]) => {
       const r = corner(defl);
       const wl = flownTrack(r, F, ms, null, 7 * KN, ms), wn = flownTrack(r, F, ms, null, 7 * KN);
       return { defl, lead, none, gotL: wl.corner[1] ? wl.corner[1].dev : NaN, gotN: wn.corner[1] ? wn.corner[1].dev : NaN };
     });
+    const rows = flyRows(SIM);
     check("28. the walk takes her IN-GEAR law and the governor's LEAD, and agrees with SimVcu to " + TOL_M + " m at three "
           + "corners both ways - with the lead each corner flies 29-53% of the departure LOW commanded at the corner gives",
           () => rows.every((x) => Math.abs(x.gotL - x.lead) <= TOL_M && Math.abs(x.gotN - x.none) <= TOL_M
                                    && x.gotL < 0.6 * x.gotN),
           rows.map((x) => x.defl + " deg: " + x.gotL.toFixed(3) + " vs sim " + x.lead + " (no lead " + x.gotN.toFixed(3)
                           + " vs " + x.none + ")").join("; "));
+    // 28d. THE SAME THREE CORNERS AT THE 4 m SHE SHIPS WITH (2026-11-30). SimVcu flown again at 4 m by a generator that
+    // first gave the six 6 m fixtures above to the fourth decimal, and both speeds (scratch gen_corner_fixture.py):
+    //                 with the lead                    without it (LOW only at the corner)
+    //      90 deg     4.101 kn  2.4959 m               7.000 kn   6.9157 m
+    //     120 deg     4.101 kn  5.8998 m               7.000 kn  12.1971 m
+    //     150 deg     4.101 kn  9.3015 m               7.000 kn  16.4023 m
+    // Every departure is larger than at 6 m (0.9-1.8 m): she changes leg 2 m nearer the corner, so she runs deeper into
+    // it. The walk must see that, because Upload's corner verdicts are the walk's.
+    const SIM4 = [[90, 2.4959, 6.9157], [120, 5.8998, 12.1971], [150, 9.3015, 16.4023]];
+    V.VESSEL = drix;
+    const rows4 = flyRows(SIM4);
+    V.VESSEL = drix6;
+    check("28d. ... and at the 4 m approach radius she ships with (2026-11-30) the walk agrees with SimVcu to " + TOL_M
+          + " m at the same three corners both ways - each one deeper than at 6 m",
+          () => drix.maneuvering.approach_m === 4
+                && rows4.every((x, k) => Math.abs(x.gotL - x.lead) <= TOL_M && Math.abs(x.gotN - x.none) <= TOL_M
+                                         && x.gotL > rows[k].gotL && x.gotN > rows[k].gotN),
+          "the hull's approach " + drix.maneuvering.approach_m + " m; "
+            + rows4.map((x) => x.defl + " deg: " + x.gotL.toFixed(3) + " vs sim " + x.lead + " (no lead "
+                              + x.gotN.toFixed(3) + " vs " + x.none + ")").join("; "));
     // 28b. A SLOWER LEG TWO LEGS AHEAD is led to from where the cut must begin, measured ALONG the route (the lead
     // counts the leg between), and after the slow legs she gains speed back on the engine's ramp, 1.5 kn/s.
     const KN2 = 0.514444, spd = (w, j) => Math.hypot(w.pts[j].e - w.pts[j - 1].e, w.pts[j].n - w.pts[j - 1].n) / TRACK_STEP_S / KN2;
@@ -1203,7 +1240,7 @@ await (async () => {
     const ms2 = (i) => (i === 3 ? 4 : 7) * KN;
     const w2 = flownTrack(r2, F, ms2, null, 7 * KN, ms2);
     // measured where she CROSSES each vertex (the route runs due north) - the walk advances its leg one approach
-    // radius early (6 m on the DriX), and the lead lands LOW at the vertex itself
+    // radius early (6 m here, the radius this block was measured at), and the lead lands LOW at the vertex itself
     const nOf = (p) => p.n, cross = (n0) => { for (let j = 1; j < w2.pts.length; j++) if (nOf(w2.pts[j]) >= n0) return j; return -1; };
     const N = (m) => F.toEN(ll(0, m)).n;
     const at1 = spd(w2, cross(N(300))), at2 = spd(w2, cross(N(312))), j3 = cross(N(340));

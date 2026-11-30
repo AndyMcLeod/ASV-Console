@@ -135,11 +135,11 @@ check("3b. ... and _finite refuses it, falling back to the same default an ABSEN
 # mechanism while its call sites went unguarded - setTip and lineNo were the other two.
 check("3d. ... and the plan's radii actually GO THROUGH it, which 3b does not establish",
       lambda: '_finite(approach_radius_m, WP_APPROACH_M)' in _src
-              and '_finite(arrival_radius_m, 5.0)' in _src
+              and '_finite(arrival_radius_m, ARRIVAL_DEFAULT_M)' in _src
               and 'float(approach_radius_m or' not in _src,
       lambda: "approach: %s | arrival: %s | raw cast gone: %s"
               % ('_finite(approach_radius_m, WP_APPROACH_M)' in _src,
-                 '_finite(arrival_radius_m, 5.0)' in _src,
+                 '_finite(arrival_radius_m, ARRIVAL_DEFAULT_M)' in _src,
                  'float(approach_radius_m or' not in _src))
 
 check("3c. ... and passes a good value straight through",

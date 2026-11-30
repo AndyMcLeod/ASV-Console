@@ -1801,7 +1801,28 @@ Transit kn, No-wake kn, Open water, Channel rocks, the chart features - and the 
 repeats Buffer, Min depth or Transit kn. **Waypoints and end of plan**, under every tab after Route
 rules (2026-10-14, Andy: "Move waypoint approach and arrival status and end of plan to the Path
 Planning card"), holds what the command bar did: the arrival radius (Arrival m), the approach
-radius (Approach m) and the End of plan; it folds to one line like Route rules. An End of plan
+radius (Approach m) and the End of plan; it folds to one line like Route rules. **The two radii
+are the vessel's own until one is typed** (2026-11-30, Andy's defaults: 2 m each on the small-class
+boat and BEN, 4 m each on both DriX variants): a radius typed stays with the plan whatever the
+vessel (a 0 is held to the field's minimum, as 80 is to 50), emptying the field puts the vessel's
+back, and a radius left untyped follows a vessel switch - and a console restarted with the vessel's
+file changed - though a field you are typing in when a vessel arrives is left as you have it until you
+leave it. A plan saved before this reads the numbers a default ever wrote (the page's 2 m / 1 m,
+a vessel file's old values, any vessel's own now) as the vessel's, and any other number as typed.
+A larger approach radius changes leg sooner, so it cuts each corner wider; a station-keeping vessel
+drifts that far (never less than 2 m) before she re-approaches, so a hold point the console
+chooses - the end of a Go-To, a return home or a plan, or a wait point - is chosen with that much
+more clear water round it, measured from the edge of the circle she holds in (in calm water 10 m
+on the DriX, 8 m on the small-class boat and BEN, where it was 6 m; a wait point, judged as if in a
+set of at least 1 m/s, 24 m and 22 m, where it was 20 m); so is the point her routed
+way back goes to when she is set off a station - but where no point near it has that much, she is
+brought back to one with the margin measured from the point, as before, and the console says SET
+OFF STATION IN TIGHT WATER (refused, she was left drifting with the way off); the mission card's
+hold line names that circle; and an eased
+turn is offered only where its settle length is four times the radius (at the new defaults: never
+on the small-class boat or BEN, on the DriX from 8 kn) - the Ease note and the Survey tab's Speeds,
+lead and turns line, folded, say NOT ATTEMPTED where it is not; type a smaller one to get it back, or, where
+even the least the field takes (0.5 m) is too wide at that turn speed, the faster turn speed the note names. An End of plan
 picked is kept until the console reports it: the console's echo of the old one, every frame
 until the save lands, used to put the old one back - picked in the controls window, the pick was
 lost. The plan as a whole (waypoints, length, CLR PLAN) is the card's foot. The WPT / SURV / BND /

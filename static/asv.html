@@ -972,8 +972,8 @@
     <div class="pprules" id="pp_follow">
       <div class="pprules-head" id="pp_follow_head" title="How she takes each waypoint of a plan and what she does at its last one. Click to fold or open."><span>Waypoints and end of plan</span><span class="pprsum"></span></div>
       <div class="pprules-body">
-        <div class="prow"><label>Arrival m</label><input id="c_arrival" type="number" value="2" min="1" max="50" step="1" title="Vendor VCU waypoint ARRIVAL radius, uploaded in the route plan: how close counts as reaching a waypoint. Separate from the Punch-Out Buffer."/></div>
-        <div class="prow"><label>Approach m</label><input id="c_approach" type="number" value="1" min="0.5" max="50" step="0.5" title="Waypoint APPROACH radius: the ASV follows the line to within this of each turn before turning onto the next leg (about 1 m recommended). Separate from the arrival radius and the Punch-Out buffer. Applies live to the simulator."/></div>
+        <div class="prow"><label>Arrival m</label><input id="c_arrival" type="number" value="2" min="1" max="50" step="1" title="Vendor VCU waypoint ARRIVAL radius, uploaded in the route plan: how close counts as reaching a waypoint. The vessel's own default until you type one; a value you type stays with the plan whatever the vessel, and emptying the field puts the vessel's back. Separate from the Punch-Out Buffer."/></div>
+        <div class="prow"><label>Approach m</label><input id="c_approach" type="number" value="2" min="0.5" max="50" step="0.5" title="Waypoint APPROACH radius: the ASV follows the line to within this of each turn before turning onto the next leg, so a larger one cuts each corner wider. The vessel's own default until you type one; a value you type stays with the plan whatever the vessel, and emptying the field puts the vessel's back. Separate from the arrival radius and the Punch-Out buffer. Applies live to the simulator."/></div>
         <div class="prow"><label>End of plan</label><select id="c_completion" title="What the ASV does at the end of the plan (Survey / search route): RTH = chain the Return-to-Home behavior (ENC-routed) and station-keep at home (default); Complete = stop; Loiter = station-keep at the last waypoint; Repeat = loop the route until Stop.">
           <option value="rth" selected>RTH</option><option value="complete">Complete</option><option value="loiter">Loiter</option><option value="repeat">Repeat</option>
         </select></div>
@@ -1880,7 +1880,14 @@ function checkBoot(id){
     // first command of the new one. Given up through the one door, which says why on the card. Only by a page that saw
     // the console BEFORE this frame (`live`): one loaded fresh into a rebooted server has drawn nothing, and saying it
     // cleared something would be false.
-    if(live) giveUpRoute("the console restarted, so this is a new session");
+    if(live){
+      giveUpRoute("the console restarted, so this is a new session");
+      // ... AND HER HULL IS READ AGAIN (the review of 2026-11-30): a console restarted on the SAME vessel may fly her from
+      // a hull file that changed - the deploy of 2026-11-30 moved every hull's waypoint radii - and the frames' vessel_id
+      // cannot show it, so nothing else would make this tab read her again. loadVessel compares her whole and adopts a
+      // change (a radius the operator did not type moves with her, as the console's does).
+      loadVessel({restarted: true});
+    }
     render();
   }
 }
@@ -1891,10 +1898,51 @@ addEventListener("pagehide", flushTrack);
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "hidden") flushTrack(); });
 
 // --- mission plan -------------------------------------------------------- //
-let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 1, speed: "survey",
+// The waypoint radii start as the vessel's own and FOLLOW it until the operator types one (hullRadiusM below).
+let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 2,
+               arrival_radius_set: false, approach_radius_set: false, speed: "survey",
                speeds: {transit:"survey", turn:"survey", survey:"survey"}, completion: "rth", buffer_m: 3,
                no_wake_kn: NO_WAKE_DEFAULT_KN,
                lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc", surveys: []};
+// THE VESSEL'S OWN WAYPOINT RADII (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m
+// on the DriX): her hull file's maneuvering.arrival_radius_m and approach_m. A plan's radius is hers until the operator
+// types one - its flag, arrival_radius_set / approach_radius_set, says which - and asv_console.py's _radii_of is the
+// rule the console reads the plan by, so both ends agree. Before any vessel has arrived: 2 m, the least any hull ships.
+function hullRadiusM(kind){
+  const m = (V.VESSEL && V.VESSEL.maneuvering) || {};
+  const v = +(kind === "arrival" ? m.arrival_radius_m : m.approach_m);
+  return Number.isFinite(v) && v > 0 ? v : 2;
+}
+// A PLAN VIEW'S RADIUS AS THIS TAB HOLDS IT (loadMission; the review of 2026-11-30): [meters, typed?].
+//   - A console that keeps the flags resolved it for the hull it flew when it read the plan, and says which. One typed
+//     is the operator's, as typed. One not typed is THIS TAB'S vessel's (hullRadiusM) once she is held: an answer read
+//     under a hull this tab has since followed away from - a switch made in another tab, adopted from a frame before the
+//     answer landed - must not put the old hull's radius back. No vessel held yet: the console's, as it resolved it.
+//   - A console from BEFORE the flags flies the number it holds, so that is the number - and whether it was typed is
+//     read off it by the console's own rule for a plan with no flag (asv_console.py _RADII; tests/plan_save.js 14e holds
+//     the two lists equal): a number a default ever wrote, or her own, is hers and follows her (into a restart on this
+//     build, loadVessel's restarted read); any other was typed and stays - through this tab's next save and that restart.
+const RADIUS_DEFAULTS = {arrival: [2, 4, 5], approach: [1, 2, 3, 4, 6]};
+function radiusLoaded(m, kind){
+  const v = m[kind + "_radius_m"], s = m[kind + "_radius_set"];
+  if(typeof s === "boolean")
+    return s ? [v ?? hullRadiusM(kind), true] : [V.VESSEL ? hullRadiusM(kind) : (v ?? hullRadiusM(kind)), false];
+  const ok = typeof v === "number" && Number.isFinite(v) && v > 0;
+  return ok ? [v, !RADIUS_DEFAULTS[kind].includes(v) && v !== hullRadiusM(kind)] : [hullRadiusM(kind), false];
+}
+// Both fields show what the plan holds - after it loads, a vessel arrives, a field is typed in or emptied.
+// ⚠ A VESSEL ARRIVING LEAVES A FIELD BEING TYPED IN ALONE (`frame`; the review of 2026-11-30). A switch picked up
+// from another tab wrote her radius over a number half-typed, and what was typed next ran on into hers - where every
+// other write from a frame on the page skips the field that has the focus. The field keeps what is in it until it is
+// left: its change commits that (radiusTyped), and leaving it without one shows the plan's.
+function radiiShown(frame){
+  for(const [id, v] of [["#c_arrival", mission.arrival_radius_m], ["#c_approach", mission.approach_radius_m]]){
+    const el = $(id);
+    if(!el) continue;
+    if(frame && document.activeElement === el){ el.addEventListener("blur", () => radiiShown(), {once: true}); continue; }
+    el.value = v;
+  }
+}
 // --- SPEED BY ROLE: transit, turn, survey ----------------------------------------- //
 // Andy, 2026-08-31: "Vessel speed should be selectable for various modes. Allow separate
 // speed selection for transits, turns, and survey. These values may be temporarily
@@ -2428,6 +2476,26 @@ function easeLsM(){
   if(mission.turn_ease !== "eased") return 0;
   const t = V.STEERING_SETTLE_S || 0;
   return t > 0 ? t * roleSpeedMS("turn") : 0;
+}
+/**
+ * WHERE THE EASED RUNG IS NOT OFFERED, WHICH CONTROL BRINGS IT (the review of the review, 2026-11-30). The ladder
+ * offers it only where the spiral is four waypoint spacings (turns.js easeOffered, asked here as everywhere), and the
+ * spiral is the hull's settle time at the turn speed: where even the least approach radius the field takes (0.5 m, the
+ * field's min and the link's clamp) is too wide - 1.5 s at 2 kn on the small-class boat is 1.5 m of spiral, under four
+ * times 0.5 m - "lower the approach radius" named a remedy that cannot work. Then it is the turn speed: the slowest
+ * whole knot the Turn selector offers whose spiral the least radius serves, or none, and Arc. {radius, kn, say}.
+ */
+function easeRemedy(ls){
+  const lo = 0.5;
+  if(easeOffered(ls, {approachM: lo})) return {radius: true, kn: null, say: "Lower the approach radius, or leave the turn shape on Arc"};
+  const t = V.STEERING_SETTLE_S || 0;
+  const kn = (V.SPEED_STEPS || []).find(n => easeOffered(t * n * 0.514444, {approachM: lo}));
+  return {radius: false, kn: kn == null ? null : kn,
+          say: "No approach radius brings it at this turn speed - its " + ls.toFixed(1) + " m of spiral is under four "
+               + "times the least the field takes, " + lo + " m: "
+               + (kn == null ? "leave the turn shape on Arc"
+                  : "a turn speed of " + kn + " kn or more would, with the approach radius at " + lo + " m - a wider "
+                    + "turn - or leave the turn shape on Arc")};
 }
 /** Along-track distance of `p` from L.a, in meters, signed along a→b. */
 function alongLineM(L, p){
@@ -8006,9 +8074,15 @@ async function loadMission(){
       // real setting. Found by reading the Intent card's own speeds row in a running
       // console - every unit check passed, because they all drive `mission` directly and
       // never go through this rebuild.
+      const radA = radiusLoaded(m, "arrival"), radP = radiusLoaded(m, "approach");
       mission = {waypoints:m.waypoints||[], lines:m.lines||[],
-                 arrival_radius_m:m.arrival_radius_m ?? 2,
-                 approach_radius_m:m.approach_radius_m ?? 1, speed:m.speed||"survey",
+                 // THE WAYPOINT RADII - the operator's where typed, the vessel's where not - WITH THE FLAGS THAT SAY WHICH
+                 // (2026-11-30): left out here, the next save sends none and the console must guess from the value, and a
+                 // typed 2 or 5 reads as the vessel's. Taken as radiusLoaded says (its review of 2026-11-30 on why the
+                 // vessel's is THIS tab's, and how a view from a console before the flags is read).
+                 arrival_radius_m:radA[0], arrival_radius_set:radA[1],
+                 approach_radius_m:radP[0], approach_radius_set:radP[1],
+                 speed:m.speed||"survey",
                  speeds:m.speeds||{},
                  completion:m.completion||"rth", buffer_m:m.buffer_m ?? 3,
                  // ... and THE NO-WAKE SPEED (2026-11-20), through this whitelist too, or the next save writes the default
@@ -8052,8 +8126,7 @@ async function loadMission(){
         const b = $("#encbanner");
         if(b && /PLAN NOT LOADED/.test(b.textContent || "")) b.style.display = "none";
       }
-      $("#c_arrival").value = mission.arrival_radius_m ?? 2;
-      $("#c_approach").value = mission.approach_radius_m ?? 1;
+      radiiShown();
       // MIGRATE FORWARD, so an upgrade is a no-op: a mission that only has the legacy
       // single `speed` starts all three roles there rather than at a default that would
       // silently change what the boat does.
@@ -8164,6 +8237,15 @@ function applyVesselToUI(v){
   setDefault("sr_length",  s.parallel_length_m);
   setDefault("sr_spacing", s.parallel_spacing_m);
   setDefault("sr_lanes",   s.parallel_lanes);
+  // THE WAYPOINT RADII FOLLOW HER (2026-11-30): one the operator has not typed is hers (hullRadiusM), moved here as the
+  // console moves it in the plan it reads (_radii_of) - so a tab that follows a switch made elsewhere, and reloads only
+  // the vessel, flies, guards and shows the radius the console will. One the operator typed stays as typed.
+  if(!mission.arrival_radius_set) mission.arrival_radius_m = hullRadiusM("arrival");
+  if(!mission.approach_radius_set) mission.approach_radius_m = hullRadiusM("approach");
+  radiiShown(true);                              // ... never over a field being typed in (radiiShown)
+  // ... and the Ease note reads them again: her settle time, her turn speed's knots and her approach radius are what it
+  // says the eased rung comes to - or that the ladder will not offer it (the review of 2026-11-30)
+  updateEaseNote();
   // THE HULL'S FLOOR MOVED THE GUARD'S CHART WITH IT (2026-11-09): this function writes V.NOGO_MIN_DEPTH_M and builds
   // nothing. Every caller now comes through vesselAdopted, which rebuilds for the WHOLE hull after it (her buffer, wreck
   // radius and air need are built in too) and skips that rebuild when this one has just been made - so this names the
@@ -8563,6 +8645,7 @@ function fillVesselPicker(available, activeId){
 let vesselBusy = 0;                  // a switch or a read in flight: the frames' own ask waits for it
 let vesselAskedAt = 0;               // when a frame's ask last came back WITHOUT the hull the frame named
 const VESSEL_ASK_MS = 5000;          // ... which is asked again only after this, not on every frame (4 Hz)
+let vesselRestartRead = false;      // a restarted read (checkBoot) not yet answered with her hull: asked again
 /**
  * THE DEPTH FLOOR IN FORCE, SAID (the review of 2026-11-29): the one nogoDR() builds the chart at - the hull's own
  * (V.NOGO_MIN_DEPTH_M, draft plus under-keel clearance) or the operator's Min depth where that is deeper, and then whose.
@@ -8573,28 +8656,41 @@ function nogoFloorSay(){
   const eff = nogoDR().min, hull = (typeof V.NOGO_MIN_DEPTH_M === "number") ? V.NOGO_MIN_DEPTH_M : 0;
   return eff.toFixed(1) + " m" + (eff > hull + 1e-9 ? " (your Min depth; her own is " + hull.toFixed(1) + " m)" : "");
 }
-async function loadVessel(){
+// `o.restarted` (checkBoot, the review of 2026-11-30): the console restarted under this tab, so the hull it serves under
+// the SAME id is compared whole with the one held - a hull file edited between the two boots is adopted like a new hull.
+// Any other read adopts by id alone: the console reads a hull file only when it starts or switches to her.
+// ⚠ A RESTARTED READ LOST IS ASKED AGAIN (the review of the review, 2026-11-30): checkBoot asks it once, and the frames'
+// own ask (vesselFollows) is for a hull this tab does not hold - the same id is exactly the case it cannot see - so a
+// fetch that failed, or an answer without her hull, left a changed hull file unread for as long as the tab stayed open.
+// The flag stays up until a restarted read is answered with a hull, and a lost one waits VESSEL_ASK_MS to be asked again.
+async function loadVessel(o){
+  const restarted = !!(o && o.restarted === true);
+  if(restarted) vesselRestartRead = true;
   vesselBusy++;
   try{ const r = await fetch("/api/vessel"); const d = await r.json();
     const v = d && d.vessel, was = V.VESSEL;
+    if(restarted && v && v.id) vesselRestartRead = false;
     const changed = !!(v && v.id) && !(was && was.id === v.id);
-    if(changed){
+    const edited = !changed && restarted && !!(v && v.id) && JSON.stringify(v) !== JSON.stringify(was);
+    if(changed || edited){
       vesselAdopted(v);
-      if(was) flashNote("The console's vessel is now " + (v.name || v.id) + ", switched outside this tab · nogo floor "
-                        + nogoFloorSay() + " - this tab plans and guards for her");
+      if(was) flashNote((edited ? "The console restarted with " + (v.name || v.id) + "'s hull file changed"
+                                : "The console's vessel is now " + (v.name || v.id) + ", switched outside this tab")
+                        + " · nogo floor " + nogoFloorSay() + " - this tab plans and guards for her");
     }
     fillVesselPicker(d.available, d.active);
-    return changed;
+    return changed || edited;
   }catch(e){ return false; }
-  finally{ vesselBusy--; }
+  finally{ vesselBusy--; if(restarted && vesselRestartRead) vesselAskedAt = Date.now(); }
 }
 // A HULL THIS TAB DID NOT HOLD, ADOPTED - the one path a switch that took (switchVessel) and a hull followed from the
-// console (loadVessel) share. Her parameters (applyVesselToUI); the trail cleared when she REPLACES another, since the
-// console respawns the sim boat at the new hull's spawn point; and the guard's chart rebuilt for her over the water already
-// read, because the floor is not the only input buildKeepouts reads once (koOpts: her buffer, wreck radius and air need are
-// built in too) - unless applyVesselToUI's floorFollows has just rebuilt it. A rebuild, not a re-read: /api/enc serves every
-// depth area whatever floor it is asked at (setMinDepth). A punch cut on the old hull's chart goes and is SAID, as for the
-// tide and the floor (patDropped), so Add to plan waits for Punch Out again.
+// console (loadVessel) share - or the one it held, served with her hull file changed by a console that restarted under
+// it (loadVessel's restarted read, 2026-11-30). Her parameters (applyVesselToUI); the trail cleared when she REPLACES
+// another, since the console respawns the sim boat at the new hull's spawn point; and the guard's chart rebuilt for her
+// over the water already read, because the floor is not the only input buildKeepouts reads once (koOpts: her buffer,
+// wreck radius and air need are built in too) - unless applyVesselToUI's floorFollows has just rebuilt it. A rebuild, not
+// a re-read: /api/enc serves every depth area whatever floor it is asked at (setMinDepth). A punch cut on the old hull's
+// chart goes and is SAID, as for the tide and the floor (patDropped), so Add to plan waits for Punch Out again.
 function vesselAdopted(v){
   const was = V.VESSEL, ko0 = nogo.ko, punched = patClip !== null;
   if(was && was.id !== v.id) clearTrack();
@@ -8602,7 +8698,9 @@ function vesselAdopted(v){
   if(nogo.ko === ko0 && nogo.features && nogo.features.length) rebuildNogo();
   if(punched){
     patClip = null;
-    patDropped = "the vessel changed to " + (v.name || v.id)
+    // (the same id is a hull file changed under a console restart - loadVessel's restarted read)
+    patDropped = (was && was.id === v.id ? "the console restarted with " + (v.name || v.id) + "'s hull file changed"
+                                         : "the vessel changed to " + (v.name || v.id))
                + (nogo.ko !== ko0 ? " and the guard's chart was rebuilt for her" : "");
     updatePatReadout();
   }
@@ -8610,11 +8708,15 @@ function vesselAdopted(v){
 }
 // Every state frame names the hull the console flies: one this tab does not hold is read and adopted (loadVessel),
 // whichever tab - or tool - switched her. Not while a switch or a read is in flight (page start's own read among them),
-// and a read that came back without that hull is asked again only after VESSEL_ASK_MS.
+// and a read that came back without that hull is asked again only after VESSEL_ASK_MS. A restarted read not yet answered
+// with her hull (loadVessel's flag) is asked again too, as a restarted read, even for the hull this tab holds.
 function vesselFollows(id){
-  if(typeof id !== "string" || !id || vesselBusy || (V.VESSEL && V.VESSEL.id === id)) return;
+  if(typeof id !== "string" || !id || vesselBusy) return;
+  const again = vesselRestartRead;
+  if(!again && V.VESSEL && V.VESSEL.id === id) return;
   if(Date.now() - vesselAskedAt < VESSEL_ASK_MS) return;
-  loadVessel().then(() => { if(!(V.VESSEL && V.VESSEL.id === id)) vesselAskedAt = Date.now(); });
+  (again ? loadVessel({restarted: true}) : loadVessel())
+    .then(() => { if(!(V.VESSEL && V.VESSEL.id === id)) vesselAskedAt = Date.now(); });
 }
 async function switchVessel(id){
   vesselBusy++;                    // the frames wait: the console may name her in a frame before this answer lands
@@ -10535,7 +10637,7 @@ let transitEst = {key:"", busy:false, transit:null, rth:null};
 function routeLenM(from, route){ let m=0, prev=from;
   for(const p of (route||[])){ m += distTo(prev, p); prev = p; } return m; }
 function transitEstBoat(){ return asv; }
-function transitEstKey(boat, wps, home){
+function transitEstKey(boat, wps, home, holdR){
   if(!wps || !wps.length) return "";
   const w0=wps[0], wL=wps[wps.length-1];
   // the boat's cell only re-keys past TRANSIT_REKEY_M of real motion (~50 m in lat/lon)
@@ -10547,9 +10649,11 @@ function transitEstKey(boat, wps, home){
   return [cell, w0.lat,w0.lon, wL.lat,wL.lon, home?home.lat+","+home.lon:"-",
           nogo.ready, nogo.band, nogo.buffer, wps.length, bb].join("|")
     // (and the rock model the route is laid with: the page's "Channel rocks" changes the route, not the chart)
-    + "|" + V.REACH_ROCK;
+    + "|" + V.REACH_ROCK
+    // (and the radius her hold at HOME is judged with: a radius typed, or another vessel, is another hold point)
+    + "|" + holdR;
 }
-async function transitEstCompute(boat, wps, home){
+async function transitEstCompute(boat, wps, home, holdR){
   // Pure of the DOM and of the cache: route the two legs and report honestly.
   //   {m, direct}  routed meters (direct=true when nogo wasn't loaded - a straight guess)
   //   {err}        the planner REFUSED (start/target in a keep-out, no clear route)
@@ -10563,7 +10667,11 @@ async function transitEstCompute(boat, wps, home){
   //   motion; they now run in the "est" worker (planOffThread), never in front of a command's.
   const out = {transit:null, rth:null};
   if(!wps || !wps.length) return out;
-  const plan = (a, b) => planOffThread({op: "nogo", args: {from: a, to: b}}, () => planNogoRoute(a, b), undefined, "est");
+  // ⚠ THE RTH ROW'S HOLD AT HOME IS JUDGED WITH HER RADIUS (`holdR`, holdRadiusM; the review of the review, 2026-11-30):
+  // with none, the planner took the 2 m floor - a margin of 8 m in calm water where the RTH she would be sent asks 10 on
+  // the DriX - and the row showed a way home the command then refused. The set is left out: the row forecasts the end
+  // of the plan, not the water now. (The transit leg ends at a waypoint she runs on from: no hold, no radius.)
+  const plan = (a, b, o) => planOffThread({op: "nogo", args: {from: a, to: b, opts: o}}, () => planNogoRoute(a, b, o), undefined, "est");
   if(boat){
     const p = await plan({lat:boat.lat,lon:boat.lon}, {lat:wps[0].lat,lon:wps[0].lon});
     out.transit = p.uncharted ? {m:routeLenM(boat, p.uncharted.route), uncharted:true, outM:p.uncharted.outM}
@@ -10571,7 +10679,7 @@ async function transitEstCompute(boat, wps, home){
   }
   if(home){
     const last = wps[wps.length-1];
-    const q = await plan({lat:last.lat,lon:last.lon}, {lat:home.lat,lon:home.lon});
+    const q = await plan({lat:last.lat,lon:last.lon}, {lat:home.lat,lon:home.lon}, holdR > 0 ? {holdR} : undefined);
     out.rth = q.uncharted ? {m:routeLenM(last, q.uncharted.route), uncharted:true, outM:q.uncharted.outM}
             : q.error ? {err:q.error} : {m:routeLenM(last, q.route), direct:!!q.degraded};
   }
@@ -10579,11 +10687,11 @@ async function transitEstCompute(boat, wps, home){
 }
 function scheduleTransitEst(){
   const boat=transitEstBoat(), wps=mission.waypoints||[], home=S&&S.home;
-  const key = transitEstKey(boat, wps, home);
+  const holdR = holdRadiusM(), key = transitEstKey(boat, wps, home, holdR);
   if(!key || key===transitEst.key || transitEst.busy) return;
   transitEst.busy = true;
   setTimeout(async ()=>{
-    try{ const r = await transitEstCompute(transitEstBoat(), mission.waypoints||[], S&&S.home);
+    try{ const r = await transitEstCompute(transitEstBoat(), mission.waypoints||[], S&&S.home, holdR);
          transitEst = {key, busy:false, transit:r.transit, rth:r.rth}; }
     catch(e){ transitEst = {key, busy:false, transit:null, rth:null}; }
     renderLineTable();                       // paint the fresh answer
@@ -12423,7 +12531,8 @@ function waitPointAt(center, level, o){
   o = o || {};
   if(!nogo.ready || !nogo.ko || !nogo.frame) return {error: "the chart is not loaded", level};
   const base = koAtLevel(level, true), buf = nogo.buffer || 0;
-  const setMs = Math.max(WAIT_SET_FLOOR_MS, setMsNow() || 0), need = holdMarginM(setMs);
+  // (the margin holdTarget asks below: measured from the edge of her hold disc - hold.js holdMarginM, 2026-11-30)
+  const setMs = Math.max(WAIT_SET_FLOOR_MS, setMsNow() || 0), need = holdMarginM(setMs, {holdR: holdRadiusM()});
   const chanKept = !(nogo.enf && nogo.enf.chan === false), depthJudged = !(nogo.enf && nogo.enf.depth === false);
   const rivers = chanKept ? waitRiverChannels() : [];
   const chans = chanKept ? [...(base.chans || []).filter(c => c && c.ring).map(c => ({ring: c.ring, bb: c.bb, kind: "a navigation channel"})),
@@ -23743,8 +23852,7 @@ async function punchOut(cut, slicer){
         ? `. EASED turns were NOT attempted: the ${easeLs.toFixed(1)} m settle length needs `
           + `waypoints closer than a quarter of it, and this plan's approach radius is `
           + `${(mission.approach_radius_m || 1).toFixed(1)} m - a curvature ramp thinned to `
-          + `that spacing would ship as an arc wearing the word "eased". Lower the approach `
-          + `radius, or leave the turn shape on Arc`
+          + `that spacing would ship as an arc wearing the word "eased". ` + easeRemedy(easeLs).say
         : ``)+
       (nEased?`, ${nEased} eased turn(s) @ R ${minTurnR.toFixed(1)}+ m with `+
         `${fmtDist(easeLs)} of spiral each end (${easedWpts} waypoints; a plain arc would be about half that)`+
@@ -24709,14 +24817,18 @@ function pathReadings(){
   set("#pp_follow .pprsum", "arrive " + (v("#c_arrival") || "--") + " m · approach " + (v("#c_approach") || "--") + " m · "
     + (end && end.selectedIndex >= 0 ? end.options[end.selectedIndex].text : "--"));
   // The Survey tab's sections (item 5): each one's line, read while it is folded, names what is in it - an eased turn
-  // this hull cannot fly included, since its amber note folds away with the section.
+  // this hull cannot fly included, since its amber note folds away with the section; and one the approach radius keeps
+  // the ladder from offering (updateEaseNote; the review of 2026-11-30) - or the turn speed, where no radius the field
+  // takes would serve (easeRemedy; the review of the review).
   const txt = sel => { const el = $(sel); return el ? el.textContent : "--"; };
   set("#sv_sec_pattern .pprsum", (surveyBounded ? "bounded" : "pattern") + " · lines " + txt("#sp_count") + " · line len "
     + txt("#sp_len") + " · width " + txt("#sp_width") + (v("#sp_maxdepth") ? " · max depth " + v("#sp_maxdepth") + " m" : ""));
   const li = leadInM(), lo = leadOutM();
   set("#sv_sec_run .pprsum", "survey " + spdTxt(roleSpeed("survey")) + " · turn " + spdTxt(roleSpeed("turn"))
     + " · lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
-    + (mission.turn_ease !== "eased" ? "arc turns" : (V.STEERING_SETTLE_S || 0) > 0 ? "eased turns" : "eased turns NOT AVAILABLE"));
+    + (mission.turn_ease !== "eased" ? "arc turns" : !((V.STEERING_SETTLE_S || 0) > 0) ? "eased turns NOT AVAILABLE"
+      : easeOffered(easeLsM(), {approachM: mission.approach_radius_m}) ? "eased turns"
+      : "eased turns NOT ATTEMPTED (" + (easeRemedy(easeLsM()).radius ? "approach radius" : "turn speed") + ")"));
   const st = epochOfLocalInput(v("#sp_start"));     // a field holding no seconds reads :00 here too (dateHMS)
   set("#sv_sec_window .pprsum", "start " + (st != null ? dateHMS(st * 1000) : "on arrival") + " · "
     + (v("#sp_dur") ? v("#sp_dur") + " h" : "its own flight"));
@@ -24964,9 +25076,23 @@ function updateEaseNote(){
       + " declares no steering settle time, so every reversal stays a plain arc";
     return;
   }
+  // ⚠ ASKED FOR, ABLE TO - AND STILL NOT OFFERED (the review of 2026-11-30). The ladder offers the eased rung only when
+  // the waypoints are closer than a quarter of the spiral (turns.js easeOffered, the LADDER'S OWN test, asked as the
+  // punch's readout asks it), and the approach radius is that spacing: the DriX's own 4 m since 2026-11-30 wants 16 m
+  // of spiral first. Short of it every reversal is a plain arc, and a note quoting the spiral would say "eased" where
+  // the punch then says none was attempted. Read again wherever the radius, the hull or the turn speed moves.
+  const ls = easeLsM();
+  if(!easeOffered(ls, {approachM: mission.approach_radius_m})){
+    el.style.color = "var(--warn)";
+    el.textContent = "turns: eased NOT ATTEMPTED — " + t.toFixed(1) + " s of steering settle at "
+      + spdTxt(roleSpeed("turn")) + " = " + fmtDist(ls) + " of spiral, and an eased turn needs waypoints closer than a "
+      + "quarter of that; the approach radius is " + (+mission.approach_radius_m || 0).toFixed(1) + " m, so every "
+      + "reversal stays a plain arc. " + easeRemedy(ls).say + ".";
+    return;
+  }
   el.style.color = "";
   el.textContent = "turns: eased — " + t.toFixed(1) + " s of steering settle at "
-    + spdTxt(roleSpeed("turn")) + " = " + fmtDist(easeLsM()) + " of spiral each end. "
+    + spdTxt(roleSpeed("turn")) + " = " + fmtDist(ls) + " of spiral each end. "
     + "Costs a little outboard water and about twice the waypoints; Punch Out reports both.";
 }
 $("#sp_turn_ease").onchange = ()=>setTurnEase($("#sp_turn_ease").value);
@@ -25044,10 +25170,24 @@ async function clearPlan(){
   giveUpRoute("this page cleared the drawn plan"); saveMission(); render();
 }
 $("#ln_clr").onclick = clearPlan;
-$("#c_arrival").onchange = ()=>{ mission.arrival_radius_m = Math.max(1, Math.min(50, parseFloat($("#c_arrival").value)||2)); saveMission(); };
+// A RADIUS TYPED IS THE OPERATOR'S; AN EMPTIED FIELD IS THE VESSEL'S AGAIN (2026-11-30). A number, held to the field's
+// own bounds, stays with the plan whatever the vessel (its flag set) - a 0 or a negative too, held to the minimum as 80
+// is to 50 (the review of 2026-11-30: a 0 typed for the tightest corners used to give a DriX her own 4 m); a field
+// emptied, or one that does not read as a number, takes her own back (hullRadiusM) and follows her again. Before this
+// an unreadable field read as 2 m arrival and 1 m approach, whatever the vessel.
+function radiusTyped(kind, lo){
+  const key = kind + "_radius_m", t = parseFloat($("#c_" + kind).value);
+  const own = Number.isFinite(t);
+  mission[key] = own ? Math.max(lo, Math.min(50, t)) : hullRadiusM(kind);
+  mission[kind + "_radius_set"] = own;
+  radiiShown();
+  return mission[key];
+}
+$("#c_arrival").onchange = ()=>{ radiusTyped("arrival", 1); saveMission(); };
 $("#c_approach").onchange = ()=>{
-  const v = Math.max(0.5, Math.min(50, parseFloat($("#c_approach").value)||1));
-  mission.approach_radius_m = v; $("#c_approach").value = v; saveMission();
+  const v = radiusTyped("approach", 0.5);
+  updateEaseNote();                              // the spacing the eased rung is offered at (the review of 2026-11-30)
+  saveMission();
   cmd("/api/cmd/approach", {m:v});               // apply live to the running sim
 };
 // PLAN SPEED IS AN INPUT TO THE PLAN, NOT A LABEL ON IT. Everything below depends on it:
@@ -25214,6 +25354,9 @@ function setRoleSpeed(role, v){
   // different number of meters; without this it would keep quoting the old one until the
   // next keystroke in a field they have no reason to touch.
   if(role === "survey" && mission.lead_mode === "s") updateLeadNote();
+  // ... and the TURN speed is the other factor of an eased turn's spiral, so the Ease note says what it comes to now -
+  // or that it is now too short for the ladder to offer at this approach radius (the review of 2026-11-30)
+  if(role === "turn") updateEaseNote();
   // The TURN speed is not only a throttle: it sets the radius every generated turn is
   // built at, so changing it can make a committed plan's reversals unflyable (or make
   // ones that were refused fit). recalcForSpeed is what re-checks and says so.
@@ -25547,11 +25690,25 @@ async function reapproachIfSetOff(s, st){
     const contacts = kc && nogo.ko && kc !== nogo.ko ? kc.polys.slice(nogo.ko.polys.length) : [];
     let wr = wrec ? waitPointAt(st.hold, Math.min(wrec.level_m, sea.waterOffset || 0), {deepOnly: !!wrec.unread, polys: contacts}) : null;
     const lost = wrec && !(wr && wr.to) ? (wr && wr.error) || "no water there holds her" : null;
-    const leg = (to, fly) => planNogoRoute({lat:asv.lat,lon:asv.lon}, to,
-                               {...holdOpts(), standoffM: patClipBufM(), ko: kc, maneuver: true, ...(fly ? {flyThrough: true} : {})});
+    const leg = (to, fly, atPoint) => planNogoRoute({lat:asv.lat,lon:asv.lon}, to,
+                               {...holdOpts(), standoffM: patClipBufM(), ko: kc, maneuver: true, ...(fly ? {flyThrough: true} : {}),
+                                ...(atPoint ? {marginAtPoint: true} : {})});
     let plan = leg(wr && wr.to ? wr.to : {lat:st.hold.lat, lon:st.hold.lon}, !!(wr && wr.to));
     let lostFly = null;
     if(plan.error && wr && wr.to){ lostFly = planWhy(plan); wr = null; plan = leg({lat:st.hold.lat, lon:st.hold.lon}, false); }
+    // ⚠ NEVER LEFT DRIFTING FOR WANT OF THE WIDER MARGIN (the review of the review, 2026-11-30). A hold point the
+    // console picks is measured from the EDGE of her disc (hold.js holdMarginM `holdR`) - and the way back onto a station
+    // asks it too, where the hold itself snapped no point (the operator's Hold, the guard's hold rung, a Loiter at a
+    // line end: held where she was, its disc measured at the boat). In a fairway too narrow for that margin - the
+    // small-class boat 4.5 m off one face of a 20 m one - the way back was REFUSED: she kept the way off and drifted
+    // with the set, refused again every REAPPROACH_MIN_MS, until the helm took her at HIGH; the margin from the point,
+    // as it was before, brings her to the fairway's middle - more water than the hold she was left on. So a refusal OF
+    // THE POINT (mode "target"; a blocked route is not helped by it) asks once more at that margin, and is SAID.
+    let tight = null;
+    if(plan.error && plan.reason && plan.reason.mode === "target"){
+      const p2 = leg({lat:st.hold.lat, lon:st.hold.lon}, false, true);
+      if(!p2.error){ tight = planWhy(plan); plan = p2; }
+    }
     if(plan.error){
       setViolation(plan.reason);
       showBanner("Set "+fmtDist(st.off_station_m||0)+" off station and "
@@ -25584,6 +25741,13 @@ async function reapproachIfSetOff(s, st){
       +" off station, beyond the "+fmtDist(st.hold_clear_m||0)+" certified clear — re-approaching on a routed path of "
       +plan.route.length+" waypoint(s) rather than a bearing"});
     flashNote("Set "+fmtDist(st.off_station_m||0)+" off station — re-approaching on a routed path ("+plan.route.length+" wpts).");
+    if(tight){
+      planIntent.why.unshift({t:"warn", s:"no hold point near her station has the margin from the edge of her disc (" + tight
+        + ") - the way back holds her where the margin from the point is met, tighter than a hold point the console picks"});
+      sayUnlessAlarm("⚠ SET OFF STATION IN TIGHT WATER: no hold point near her station has the margin from the edge of her "
+        + "disc (" + tight + "). The way back holds her where the margin from the point is met - closer to the hazard than "
+        + "a hold point the console picks. Take her to open water (a Go-To or RTH) when you can.");
+    }
     // (a wait point that could not be found again at the wait's low is not the ordinary way back: where she holds now
     //  was picked on the chart at the water NOW)
     if(lost || lostFly){
@@ -25645,7 +25809,8 @@ async function holdDiscTick(s, st){
       + " to " + fmtDist(want) + " (was " + fmtDist(have) + "): " + why});
     logClient("hold_disc", {from_m: Math.round(have * 10) / 10, to_m: Math.round(want * 10) / 10,
                             by: byContact ? "contact" : "chart", mmsi: (q && q.mmsi != null) ? q.mmsi : null});
-    const margin = holdMarginM(setMsNow());
+    // (the margin a hold point is chosen to: measured from the edge of her hold disc - hold.js holdMarginM, 2026-11-30)
+    const margin = holdMarginM(setMsNow(), {holdR: holdRadiusM()});
     if(shrink && want < margin && !holdDiscCeil.crowded){
       holdDiscCeil.crowded = true;
       showBanner("⚠ HOLD POINT CROWDED — " + why + ": " + fmtDist(want) + " of clear water round it, under the "
@@ -25719,7 +25884,9 @@ function setupUISplit(){
   if(UIROLE === "controls"){
     const fwdVal = e=>{ if(!e.isTrusted) return; const el=e.target;
       if(!el.id || !el.closest || !el.closest(sel)) return;
-      uiBus.postMessage({t:"ev", kind:"val", id:el.id, value:el.value, checked:el.checked});
+      // (`ev`: which event this was - a keystroke is an input, the commit a change; the chart carries out only a change
+      //  as one, the review of 2026-11-30 - see the chart's side below)
+      uiBus.postMessage({t:"ev", kind:"val", id:el.id, value:el.value, checked:el.checked, ev:e.type});
       e.stopImmediatePropagation(); };               // block the local handler; main owns the logic
     document.addEventListener("input", fwdVal, true);
     document.addEventListener("change", fwdVal, true);
@@ -25784,7 +25951,20 @@ function setupUISplit(){
     // 2026-10-10) is tracked as one anonymous page, as every page was before. GONE (2026-10-18): a page that holds its
     // lock when the browser frees it - closed, reloaded or crashed - and only then (UI_LOCK); one that holds none, by its
     // bye or its silence (uiPeersPrune), as before. Either way the toolbar comes back.
-    const peerBye = id=>{ uiPeers.delete(id || "anon"); uiSplitApply(); };
+    // ⚠ A DRAFT FROM A CONTROLS PAGE THAT WENT MID-EDIT IS NOT KEPT (the review of the review, 2026-11-30). A keystroke
+    // there is carried out here as an input alone (the relay, below), so this window's field holds the typed text until
+    // the commit's change - and a controls page reloaded or killed with the focus still in the field sends no change at
+    // all: the field kept text never applied, and the next hello's push showed it in both windows as the value set (a
+    // Buffer then cut at the next Punch Out, and never saved). So each field's committed text is kept at its first
+    // keystroke-only relay, dropped at its change, and put back when a controls page says hello or goes - only where
+    // the field still holds the last text relayed, so a writer of this window's (a vessel's radius, moved) stands. An
+    // edit that never got its commit is dropped, as a reload of one window drops it; nothing is committed as the page
+    // goes, which would commit a value typed part-way.
+    const uiDrafts = new Map();                      // id -> {was, now}: the committed text, the last text relayed
+    const uiDraftsBack = ()=>{ for(const [id, d] of uiDrafts){ const el = document.getElementById(id);
+        if(el && el.value === d.now) el.value = d.was; }
+      uiDrafts.clear(); };
+    const peerBye = id=>{ uiDraftsBack(); uiPeers.delete(id || "anon"); uiSplitApply(); };
     const uiWatch = k=>{ try{
         if(typeof navigator === "undefined" || !navigator.locks) return;
         uiWatched.add(k);
@@ -25809,7 +25989,7 @@ function setupUISplit(){
     // this is the usual way back: 6-7 s. The 6 s itself stays: it is what rides out this page's measured 1.5-4.1 s
     // stalls without flapping. A page that holds its lock is never pruned (2026-10-18).
     setInterval(()=>{ if(document.hidden) return;
-      if(uiPeersPrune(Date.now())) uiSplitApply(); }, 1000);
+      if(uiPeersPrune(Date.now())){ uiDraftsBack(); uiSplitApply(); } }, 1000);
     // ⚠ THE CHART WINDOW SAYS WHEN IT CANNOT BE SEEN (2026-10-17, the performance review: 4.75 hours of the chart page
     // logged asleep in his last 40 sessions; on 16 October his Controls window was a tab in front of it). The clearance guard, the speed governor
     // and the RTH chain run in THIS page, and a browser throttles a page it cannot show and then puts it to sleep - so
@@ -25821,7 +26001,7 @@ function setupUISplit(){
                                             sup: supervising()});
     document.addEventListener("visibilitychange", sayVis);
     uiBus.onmessage = ev=>{ const m=ev.data; if(!m) return;
-      if(m.t==="hello"){ peerSeen(m.from, m.lock); pushUISync(true); sayVis(); return; }
+      if(m.t==="hello"){ uiDraftsBack(); peerSeen(m.from, m.lock); pushUISync(true); sayVis(); return; }
       if(m.t==="vis?"){ sayVis(); return; }
       if(m.t==="ping"){ peerSeen(m.from, m.lock); return; }
       if(m.t==="bye"){ peerBye(m.from); return; }
@@ -25836,9 +26016,17 @@ function setupUISplit(){
         importBoundaryFiles(m.files.map(f => ({name: String((f && f.name) || "a file"), text: String((f && f.text) || "")}))); }
       else if(m.kind==="file" && m.id==="bnd_import"){ importBoundaryText(String(m.name || "a file"), String(m.text || "")); }
       else if(m.kind==="val"){
-        if(el.type==="checkbox"||el.type==="radio") el.checked = !!m.checked; else el.value = m.value;
+        if(el.type==="checkbox"||el.type==="radio") el.checked = !!m.checked;
+        else { const d = uiDrafts.get(m.id), was = d ? d.was : el.value;      // (a draft: uiDrafts, above)
+               el.value = m.value;
+               if(m.ev === "input") uiDrafts.set(m.id, {was, now: el.value}); else uiDrafts.delete(m.id); }
         el.dispatchEvent(new Event("input",{bubbles:true}));
-        el.dispatchEvent(new Event("change",{bubbles:true}));
+        // ⚠ A CHANGE ONLY WHEN THE CONTROLS WINDOW'S FIELD CHANGED (the review of 2026-11-30). Every keystroke there was
+        // carried out here as a change too, so a value part-way through an edit was COMMITTED: an Approach m emptied to
+        // retype it sent the vessel's own radius to the boat live (4 m on a DriX surveying at a typed 1.5), and "12" in
+        // Buffer applied 1 m first. A keystroke is an input here, and the commit - Enter, the field left, a step, a pick
+        // - the change, as for a field typed in this window. A message from a controls page before `ev` is both, as it was.
+        if(m.ev !== "input") el.dispatchEvent(new Event("change",{bubbles:true}));
       } };
     // Debounced mirror push. MUST use setTimeout, NOT requestAnimationFrame: rAF is
     // paused when the main (chart) window is hidden/occluded (the usual single-monitor
@@ -30262,7 +30450,8 @@ async function resetMission(){
     +"returns the sim boat to its spawn point, and reloads the page fresh — as if shut down and restarted. (Simulator only.)",
     {always: true})) return;
   // clear the persisted plan + the trail so the reloaded page comes up clean
-  mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 1,
+  mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
+             arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
              speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, surveys: []};
   boundary = []; boundaryClosed = false;
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
@@ -31297,7 +31486,9 @@ function updateMissionCard(){
         : rthPending() ? "END OF PLAN — returning home (RTH)"
         : "LOITER — station-keeping at the last waypoint")
       + (dEnd!=null? ": "+fmtDist(dEnd)+" off" : "")
-      + " (arrival "+(mission.arrival_radius_m||2)+" m)"
+      // the radius she HOLDS within - the sim's max(approach, 2 m), holdRadiusM - not the arrival radius, which no hold
+      // reads (the review of 2026-11-30: "(arrival 10 m)" read as inside her circle while she was still being driven in)
+      + " (holds within "+holdRadiusM()+" m)"
       + (st.hold_wants_route ? " · SET OFF STATION — beyond the "+fmtDist(st.hold_clear_m||0)
                                +" certified clear; way off, routed re-approach pending" : "");
   } else if(run==="running"){

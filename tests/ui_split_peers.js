@@ -26,6 +26,11 @@
 //     browser without Web Locks) still goes by its silence, 6-7 s after its last word (6b);
 //   * the chart's swap pill and the controls window's own buttons move the cards between the two while both are open;
 //     only the supervising chart heeds them; a controls window coming after none takes the cards again (9, 9b).
+// And (the review of 2026-11-30): a field typed in the controls window is committed as it is on the chart - on Enter
+// or on leaving it, never part-way through the typing - so the relay says which event it carries, and the chart
+// runs a field's change only for a change (10). TEETH - on a scratch copy of the tree, each killed: the controls
+// window saying no event -> 10; the chart committing every keystroke again -> 10. And (the review of the review) a
+// controls page gone mid-edit leaves no uncommitted text in the chart's fields (10b; 7 mutations, 7/7 caught).
 //
 // The pages here are the page's OWN functions - setupUISplit, pushUISync, applyUISync, the peer table, the split rule,
 // the supervision hook - each evaluated in its own world, connected by a fake channel that delivers to every other
@@ -146,7 +151,11 @@ const STATE = ["uiPeers", "uiWatched", "uiClosed", "uiYielded", "uiLockFree", "u
 function makePage(role, id, born, opts) {
   const closeBlocked = !!(opts && opts.closeBlocked);    // a browser that will not let a page close a window it did not open
   const noLocks = !!(opts && opts.noLocks);              // a page with no Web Locks: one loaded before them, or a browser without
-  const p = { role, id, closed: false, got: [], sent: [], clicks: [], renders: 0, listeners: {}, mo: null, dom: {}, hidden: false,
+  // (`fired`: the events this page dispatched on a relayed field, [id, type]; `docOn`: its document's listeners, by
+  //  event - the controls window's relay of a keystroke and of a commit, 10)
+  const p = { role, id, closed: false, got: [], sent: [], clicks: [], fired: [], docOn: {}, renders: 0, listeners: {}, mo: null,
+              els: {},     // its fields, each the same one every time it is asked for, its value kept (10b)
+              dom: {}, hidden: false,
               // the markup's buttons: the chart's pill, and the controls window's own two (static since 2026-10-18)
               made: { cardsSwapCtl: { onclick: null }, cardsHere: { onclick: null } },
               swapPill: { textContent: "", title: "", onclick: null } };
@@ -159,6 +168,8 @@ function makePage(role, id, born, opts) {
     querySelectorAll: () => [], contains: () => false,
   });
   const made = e => { if (e.id) p.made[e.id] = e; (e.kids || []).forEach(made); };    // what the page put on its body
+  p.el = i => (p.els[i] = p.els[i] || { id: i, type: "button", value: "", style: {}, click: () => p.clicks.push(i),
+                                       dispatchEvent: e => { p.fired.push([i, e.type]); } });
   const world = {
     UIROLE: role, CLIENT_ID: id, born,
     uiBus: p.bus,
@@ -169,8 +180,8 @@ function makePage(role, id, born, opts) {
               appendChild: e => made(e) },
       get hidden() { return p.hidden; }, activeElement: null,
       querySelector: s => el(s),
-      getElementById: i => ({ id: i, type: "button", style: {}, click: () => p.clicks.push(i), dispatchEvent: () => {} }),
-      addEventListener: () => {},
+      getElementById: i => p.el(i),
+      addEventListener: (ev, fn) => { (p.docOn[ev] = p.docOn[ev] || []).push(fn); },
       createElement: tag => ({ tagName: tag.toUpperCase(), id: "", className: "", textContent: "", title: "", style: {},
                                onclick: null, kids: [], appendChild(c) { this.kids.push(c); } }),
     },
@@ -370,6 +381,79 @@ check("9b. the cards on the chart and the controls window closed: they stay on t
       + "after takes them again",
       () => !closedAway && E.split() && E.api.home() === "controls" && !C7.away(),
       () => "after the close split " + closedAway + "; the new window: split " + E.split() + ", home " + E.api.home());
+
+// 10. A KEYSTROKE IS AN INPUT, THE COMMIT A CHANGE (the review of 2026-11-30). Every keystroke in a controls-window field
+// was carried out in the chart as a change too, so a value part-way through an edit was COMMITTED: an Approach m emptied
+// to retype it sent the vessel's own radius to the boat live, and "12" in Buffer applied 1 m first. The controls window
+// now says which event it relayed (its own capture listeners, driven here with a keystroke's events and a commit's), and
+// the supervising chart dispatches a change for a change alone - and both for a message from a controls page before
+// that word, as it always did.
+{
+  const fire = (ev, id, value) => C7.docOn[ev].forEach(fn => fn({ isTrusted: true, type: ev, stopImmediatePropagation() {},
+    target: { id, value, checked: false, closest: () => ({}) } }));
+  const n0 = C7.sent.length;
+  E.fired.length = 0;
+  fire("input", "c_approach", ""); fire("input", "c_approach", ""); fire("input", "c_approach", "2.5");
+  fire("change", "c_approach", "2.5");
+  C7.bus.postMessage({ t: "ev", kind: "val", id: "sp_buffer", value: "12", checked: false });   // a page before `ev`
+  const relayed = C7.sent.slice(n0).map(m => m.ev || "(none)");
+  check("10. a keystroke in a controls-window field is relayed as an INPUT and only its commit as a CHANGE - the chart "
+        + "dispatches no change while the operator types (an emptied Approach m commits nothing) - and a message with no "
+        + "word on which, from a controls page before it, is both, as before",
+        () => JSON.stringify(relayed) === JSON.stringify(["input", "input", "input", "change", "(none)"])
+              && JSON.stringify(E.fired) === JSON.stringify([["c_approach", "input"], ["c_approach", "input"],
+                   ["c_approach", "input"], ["c_approach", "input"], ["c_approach", "change"],
+                   ["sp_buffer", "input"], ["sp_buffer", "change"]])
+              && F.fired.length === 0,
+        () => "relayed " + JSON.stringify(relayed) + "; the supervising chart fired " + JSON.stringify(E.fired)
+              + "; the view-only one " + JSON.stringify(F.fired));
+}
+
+// 10b. A DRAFT LEFT BY A CONTROLS PAGE THAT WENT MID-EDIT IS NOT KEPT (the review of the review, 2026-11-30). A keystroke
+// is an input in the chart alone, so the chart's field holds the typed text until the commit - and a controls page
+// reloaded or killed with the focus in the field sends no change at all: the chart's field kept text never applied, and
+// the next hello's push showed it in both windows as the value set. Each field's committed text is put back when a
+// controls page goes - its lock freed, or its silence - or says hello: only where the field still holds the last text
+// relayed, so the chart's own writer (a vessel's radius moved by a switch) stands; a field committed keeps its value; and
+// nothing is committed as the page goes.
+// TEETH (each killed): nothing put back; put back over the chart's own writer; put back after a commit; not put back on
+// a page's lock freed, on its silence, or on a hello; committed as it goes -> 10b.
+{
+  const fire = (pg, ev, id, value) => pg.docOn[ev].forEach(fn => fn({ isTrusted: true, type: ev, stopImmediatePropagation() {},
+    target: { id, value, checked: false, closest: () => ({}) } }));
+  const fv = (id) => E.el(id).value;
+  E.el("c_arrival").value = "4";
+  E.fired.length = 0;
+  fire(C7, "input", "c_approach", "1"); fire(C7, "input", "c_approach", "1.5");     // typed, never committed
+  fire(C7, "input", "sp_buffer", "15");
+  fire(C7, "input", "c_arrival", "3");
+  E.el("c_arrival").value = "2";            // the chart's own writer meanwhile: a vessel switch moved the untyped radius
+  fire(C7, "input", "sp_spacing", "40"); fire(C7, "change", "sp_spacing", "40");     // typed AND committed
+  const typed = { approach: fv("c_approach"), buffer: fv("sp_buffer"), arrival: fv("c_arrival"), spacing: fv("sp_spacing") };
+  close(C7); await advance(10);             // reloaded mid-edit: no change, no bye - its lock freed
+  const freed = { approach: fv("c_approach"), buffer: fv("sp_buffer"), arrival: fv("c_arrival"), spacing: fv("sp_spacing") };
+  const G = makePage("controls", "ctl-8", 60000, { noLocks: true });    // a page with no lock, gone by its silence
+  await advance(3500);
+  fire(G, "input", "c_approach", "9");
+  const typedG = fv("c_approach");
+  close(G); await advance(8000);
+  const silent = fv("c_approach");
+  const K = makePage("controls", "ctl-10", 70000);                      // a hello: a reload's, before its old page is known gone
+  await advance(3500);
+  fire(K, "input", "sp_buffer", "7");
+  const typedK = fv("sp_buffer");
+  E.bus.onmessage({ data: { t: "hello", from: "ctl-10", born: 70000, lock: true } });
+  const hello = fv("sp_buffer");
+  const changes = E.fired.filter(f => f[1] === "change").map(f => f[0]);
+  check("10b. a controls page gone MID-EDIT leaves no uncommitted text in the chart's fields: put back to the committed "
+        + "value when its lock is freed, when it falls silent, or on a hello - where the field still holds the text "
+        + "relayed; the chart's own writer stands, a committed field keeps its value, and nothing is committed as it goes",
+        () => JSON.stringify(typed) === JSON.stringify({ approach: "1.5", buffer: "15", arrival: "2", spacing: "40" })
+              && JSON.stringify(freed) === JSON.stringify({ approach: "2.5", buffer: "12", arrival: "2", spacing: "40" })
+              && typedG === "9" && silent === "2.5" && typedK === "7" && hello === "12"
+              && JSON.stringify(changes) === JSON.stringify(["sp_spacing"]) && F.fired.length === 0,
+        () => JSON.stringify({ typed, freed, typedG, silent, typedK, hello, changes, viewOnly: F.fired.length }));
+}
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed");
 process.exit(fails ? 1 : 0);

@@ -175,7 +175,7 @@ check("5b. TEETH: the PLACE conjunct actually refuses - a pier 300 m down the ba
 
 // ── R6 / R7: THE GATE, AND THE DEPTH GATE ──────────────────────────────────────────────
 const gate = B.corridorGate(SPINE, ko, BUF, NEED0);
-check("6. the gate is the first water the console would ITSELF accept as a hold point (R6)",
+check("6. the gate is the first water with the berth's margin - a hold point's without her radius (R6)",
   () => gate && !gate.capped && gate.idx > 0
         && holdClearM(gate.at, ko, BUF) >= NEED0,
   "gate at " + gate.m.toFixed(1) + " m along the spine, where holdClearM = "

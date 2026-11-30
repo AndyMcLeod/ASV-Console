@@ -27,6 +27,19 @@
 //   CLR PLAN with no question -> 10               CLR PLAN answered by the simulator -> 10
 //   dropping a held survey answered by the simulator -> 11
 //
+// THE WAYPOINT RADII (14-14c, 2026-11-30): the vessel's own until the operator types one. TEETH - 12 sidecar mutations
+// of the page side, run with tests/min_depth_floor.js (19o) after a clean control, 12 killed (9 here, by the check
+// written for it): loadMission drops the flags -> 14; loadMission shows no field -> 14; an emptied field reads the old
+// 2/1 -> 14b; a typed number never flagged -> 14b; not held to its bounds -> 14b; Approach m not sent live -> 14b; a
+// field not refreshed to what the plan holds -> 14b; the vessel's approach read from her arrival -> 14b; Reset flags
+// the radii as typed -> 14c.
+// And the review of 2026-11-30 (14d, 14e; 14b widened): an untyped radius is THIS tab's vessel's once she is held,
+// a 0 typed is held to the field's minimum, and the no-flag lists carry every shipped hull's numbers. TEETH - on a
+// scratch copy of the tree, each killed: the page's no-flag lists without them -> 14e; an untyped radius answered
+// late putting the old hull's back -> 14d; a no-flag view read as typed whatever its value -> 14, 14d; a 0 typed
+// the vessel's own again -> 14b; the console's lists without them -> 14e (and mission_store 21g); Approach m not
+// reading the Ease note -> 14b (and path_card 12b).
+//
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
@@ -83,6 +96,12 @@ const DECL = ["^let missionRev = [^;]*;", "^let missionLoaded = [^;]*;", "^const
     if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
     return m[0];
   }).join("\n");
+// The vessel's own waypoint radii and the two fields that show them (2026-11-30): loadMission and resetMission call
+// them - and loadMission takes a plan view's radius through radiusLoaded, the console's no-flag defaults beside it (the
+// review of 2026-11-30). Lifted when the page has them, so this suite still runs against a build from before them.
+const RADII = [...(H.match(/^const RADIUS_DEFAULTS = [^;]*;/m) || []),
+               ...["hullRadiusM", "radiusLoaded", "radiiShown"].filter((n) => H.includes("function " + n + "(")).map(grab)]
+  .join("\n");
 
 console.log("Saving the plan - against a revision, one at a time, and said when it is not kept:");
 
@@ -118,7 +137,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // features) rebuilds nothing - tests/min_depth_floor.js 18 is its subject.
   // eslint-disable-next-line no-eval
   const page = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
-    + grab("floorFollows") + "\n" + grab("loadMission") + "\n"
+    + grab("floorFollows") + "\n" + RADII + "\n" + grab("loadMission") + "\n"
     + "return { saveMission, flushMission, loadMission, get: () => ({ missionRev, missionSaving, "
     + "missionSaveAgain, missionConflict, missionLoaded, surveyBounded }), setRev: (v) => { missionRev = v; }, "
     + "setLoaded: (v) => { missionLoaded = v; } }; })()");
@@ -269,7 +288,8 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const loadingPage = () => eval("(function(){ const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };"
     + " const clearTimeout = () => {}; const $ = (sel) => els[sel] || { value: 0 };"
     + " const showBanner = (t) => { banners.push(t); els['#encbanner'].textContent = t; els['#encbanner'].style.display = 'block'; };\n"
-    + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n" + grab("floorFollows") + "\n" + grab("loadMission") + "\n"
+    + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n" + grab("floorFollows") + "\n" + RADII + "\n"
+    + grab("loadMission") + "\n"
     + "return { loadMission, flushMission, get: () => ({ missionLoaded, missionRev }) }; })()");
   const page5 = loadingPage();
   const tryLoad = async (p, reply) => {        // reply: [status, body] or "no answer"
@@ -332,7 +352,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
     + " const fetch = (u, o) => { posted.push(JSON.parse(o.body)); return Promise.resolve({ ok: true }); };"
     + " const cmd = (p) => { commanded.push(p); return Promise.resolve({ ok: true }); };"
     + " const location = { pathname: '/', replace: (u) => replaced.push(u) };\n"
-    + grab("resetMission") + "\nreturn { resetMission, plan: () => mission }; })()");
+    + RADII + "\n" + grab("resetMission") + "\nreturn { resetMission, plan: () => mission }; })()");
   answerYes = false;
   await within(resetPage.resetMission());
   const resetNo = { q: asked[asked.length - 1], posted: posted.length, commanded: commanded.length, replaced: replaced.length,
@@ -463,6 +483,150 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
           () => kept && postedBack && emptied,
           () => "kept=" + kept + " postedBack=" + postedBack + " (body.strikes "
                 + JSON.stringify(body && body.strikes) + ") emptied=" + emptied);
+  }
+
+  // ── 14-14c. THE WAYPOINT RADII ARE THE VESSEL'S UNTIL THE OPERATOR TYPES ONE (2026-11-30) ───────────────────
+  // Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m on the DriX. The console resolves the plan's
+  // radii (asv_console.py _radii_of; tests/mission_store.py 21-21f), so the page must carry the flags that say which were
+  // typed through loadMission's whitelist - left out, the next save sends none and the console guesses from the number -
+  // show both fields, take a typed number as the operator's and an emptied field as the vessel's, and Reset to hers.
+  {
+    els["#c_arrival"] = { value: "" }; els["#c_approach"] = { value: "" };
+    const page8 = loadingPage();
+    await tryLoad(page8, [200, { waypoints: [], lines: [], rev: 60, arrival_radius_m: 5, arrival_radius_set: true,
+                                 approach_radius_m: 4, approach_radius_set: false }]);
+    const got = [mission.arrival_radius_m, mission.arrival_radius_set, mission.approach_radius_m, mission.approach_radius_set];
+    const shown = [els["#c_arrival"].value, els["#c_approach"].value];
+    const nf = calls.length;
+    const ff = page8.flushMission();
+    await settle();
+    const body = calls.length > nf ? calls[nf].body : null;
+    if (calls.length > nf) answer(nf, 200, { ok: true, rev: 61 });
+    await within(ff);
+    // a plan view with no flags (from a console before them) loads both as the vessel's - false, never undefined
+    await tryLoad(page8, [200, { waypoints: [], lines: [], rev: 62, arrival_radius_m: 2, approach_radius_m: 1 }]);
+    const noFlags = [mission.arrival_radius_set, mission.approach_radius_set];
+    delete els["#c_arrival"]; delete els["#c_approach"];
+    check("14. the waypoint radii come in through loadMission's whitelist WITH THEIR FLAGS - a typed 5 m arrival and the "
+          + "vessel's 4 m approach - both fields show them, and the next save posts them back flags and all; a plan with "
+          + "no flags loads both as the vessel's (false), never undefined",
+          () => JSON.stringify(got) === "[5,true,4,false]" && shown[0] === 5 && shown[1] === 4
+                && !!body && body.arrival_radius_m === 5 && body.arrival_radius_set === true
+                && body.approach_radius_m === 4 && body.approach_radius_set === false
+                && noFlags[0] === false && noFlags[1] === false,
+          () => "loaded " + JSON.stringify(got) + "; shown " + JSON.stringify(shown) + "; posted " + JSON.stringify(body
+                && [body.arrival_radius_m, body.arrival_radius_set, body.approach_radius_m, body.approach_radius_set])
+                + "; no flags " + JSON.stringify(noFlags));
+  }
+  {
+    // The two fields' own handlers, run as the page runs them: lifted whole, over a vessel whose radii are 3 m arrival
+    // and 4 m approach - two numbers, so a field that took the other's default would show.
+    const HM = H.match(/^\$\("#c_arrival"\)\.onchange = .*\n\$\("#c_approach"\)\.onchange = [\s\S]*?\n\};/m);
+    const fe = { "#c_arrival": { value: "" }, "#c_approach": { value: "" } };
+    const saves = [], cmds = [], eases = [];
+    // eslint-disable-next-line no-eval
+    const F = HM && H.includes("function radiusTyped(") ? eval("(function(){ let mission = { arrival_radius_m: 3, "
+      + "arrival_radius_set: false, approach_radius_m: 4, approach_radius_set: false };"
+      + " const V = { VESSEL: { maneuvering: { arrival_radius_m: 3, approach_m: 4 } } };"
+      + " const $ = (s) => fe[s]; const saveMission = () => { saves.push(JSON.stringify(mission)); };"
+      + " const cmd = (p, b) => { cmds.push([p, b && b.m]); };"
+      // the Ease note, read again at the radius the plan now holds (path_card.js 12b; the review of 2026-11-30)
+      + " const updateEaseNote = () => { eases.push(mission.approach_radius_m); };\n"
+      + RADII + "\n" + grab("radiusTyped") + "\n" + HM[0] + "\nreturn { plan: () => mission }; })()") : null;
+    const step = (sel, text) => {
+      fe[sel].value = text; fe[sel].onchange();
+      const m = F.plan();
+      return [m.arrival_radius_m, m.arrival_radius_set, m.approach_radius_m, m.approach_radius_set, fe[sel].value];
+    };
+    const seen = F ? {
+      arrival7: step("#c_arrival", "7"), approachTiny: step("#c_approach", "0.2"), arrival80: step("#c_arrival", "80"),
+      approachEmpty: step("#c_approach", ""), arrivalWord: step("#c_arrival", "abc"), approach3: step("#c_approach", "3"),
+      // (the review of 2026-11-30: a 0 or a negative is a number, held to the minimum - not the vessel's own - and
+      //  Arrival m's minimum is its own 1 m)
+      approachZero: step("#c_approach", "0"), arrivalLow: step("#c_arrival", "0.4"), arrivalNeg: step("#c_arrival", "-3"),
+    } : null;
+    const want = { arrival7: [7, true, 4, false, 7], approachTiny: [7, true, 0.5, true, 0.5],
+                   arrival80: [50, true, 0.5, true, 50], approachEmpty: [50, true, 4, false, 4],
+                   arrivalWord: [3, false, 4, false, 3], approach3: [3, false, 3, true, 3],
+                   approachZero: [3, false, 0.5, true, 0.5], arrivalLow: [1, true, 0.5, true, 1],
+                   arrivalNeg: [1, true, 0.5, true, 1] };
+    check("14b. a number TYPED in Arrival m or Approach m is the operator's - held to the field's bounds (1-50 m, 0.5-50 m), "
+          + "a 0 or a negative to the minimum, and shown as held - and an EMPTIED field, or one that is not a number, is "
+          + "the vessel's own again; each is saved, and Approach m is sent live as the plan holds it - and the Ease note "
+          + "read again at it, the spacing the eased rung is offered at",
+          () => !!seen && JSON.stringify(seen) === JSON.stringify(want) && saves.length === 9
+                && JSON.stringify(cmds) === JSON.stringify([["/api/cmd/approach", 0.5], ["/api/cmd/approach", 4],
+                                                            ["/api/cmd/approach", 3], ["/api/cmd/approach", 0.5]])
+                && JSON.stringify(eases) === JSON.stringify([0.5, 4, 3, 0.5]),
+          () => (seen ? JSON.stringify(seen) : "the handlers or radiusTyped not found") + "; saves " + saves.length
+                + "; sent " + JSON.stringify(cmds) + "; Ease note read at " + JSON.stringify(eases));
+  }
+  {
+    // Reset, over a vessel whose radii are 4 m: the plan it writes holds hers, flagged as hers.
+    V.VESSEL = { maneuvering: { arrival_radius_m: 4, approach_m: 4 } };
+    answerYes = true;
+    const n14 = posted.length;
+    await within(resetPage.resetMission());
+    delete V.VESSEL;
+    const p14 = posted.length > n14 ? posted[posted.length - 1] : null;
+    check("14c. RESET writes the vessel's own radii, flagged as hers (false) - not 2 m and 1 m whatever the vessel",
+          () => !!p14 && p14.arrival_radius_m === 4 && p14.arrival_radius_set === false
+                && p14.approach_radius_m === 4 && p14.approach_radius_set === false,
+          () => JSON.stringify(p14 && [p14.arrival_radius_m, p14.arrival_radius_set, p14.approach_radius_m,
+                                        p14.approach_radius_set]));
+  }
+  {
+    // 14d. A PLAN VIEW'S RADIUS AS THIS TAB HOLDS IT (radiusLoaded, the review of 2026-11-30). One the console resolved
+    // as the vessel's is THIS TAB'S vessel's once she is held: a view read under the small-class boat (2/2, flagged as
+    // hers) that lands after this tab followed a switch to a DriX (4/4) must not put 2 m back. One typed stays as typed.
+    // A view from a console BEFORE the flags is taken as sent - that console flies the number - typed or not by the
+    // console's own no-flag rule, so a typed 7 survives the next save and the restart into a console that keeps flags.
+    // With no vessel held yet, the console's own resolution.
+    els["#c_arrival"] = { value: "" }; els["#c_approach"] = { value: "" };
+    const held = () => [mission.arrival_radius_m, mission.arrival_radius_set, mission.approach_radius_m,
+                        mission.approach_radius_set, els["#c_arrival"].value, els["#c_approach"].value];
+    const page9 = loadingPage();
+    V.VESSEL = { maneuvering: { arrival_radius_m: 4, approach_m: 4 } };                        // a DriX, held
+    const seen = {};
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 70, arrival_radius_m: 2, arrival_radius_set: false,
+                                 approach_radius_m: 2, approach_radius_set: false }]);
+    seen.late = held();
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 71, arrival_radius_m: 7, arrival_radius_set: true,
+                                 approach_radius_m: 2, approach_radius_set: false }]);
+    seen.typed = held();
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 72, arrival_radius_m: 7, approach_radius_m: 1 }]);
+    seen.oldTyped = held();
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 73, arrival_radius_m: 5, approach_radius_m: 4 }]);
+    seen.oldDefaults = held();
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 74, arrival_radius_m: 0, approach_radius_m: "3" }]);
+    seen.oldJunk = held();
+    delete V.VESSEL;                                                                         // none held yet
+    await tryLoad(page9, [200, { waypoints: [], lines: [], rev: 75, arrival_radius_m: 2, arrival_radius_set: false,
+                                 approach_radius_m: 2, approach_radius_set: false }]);
+    seen.noVessel = held();
+    delete els["#c_arrival"]; delete els["#c_approach"];
+    const want = { late: [4, false, 4, false, 4, 4], typed: [7, true, 4, false, 7, 4], oldTyped: [7, true, 1, false, 7, 1],
+                   oldDefaults: [5, false, 4, false, 5, 4], oldJunk: [4, false, 4, false, 4, 4],
+                   noVessel: [2, false, 2, false, 2, 2] };
+    check("14d. a radius the console answers as the vessel's is THIS TAB'S vessel's once she is held - a late answer "
+          + "for the hull it left cannot put hers back - one typed stays; a view from a console before the flags is "
+          + "taken as sent, typed or not by the console's own rule, and junk is the vessel's; with no vessel held, the "
+          + "console's own",
+          () => JSON.stringify(seen) === JSON.stringify(want),
+          () => JSON.stringify(seen));
+  }
+  {
+    // 14e. ONE NO-FLAG RULE AT BOTH ENDS: the page's RADIUS_DEFAULTS are the console's _RADII lists, number for number - a
+    // number added at one end only would read as typed there and as the vessel's at the other.
+    const PY = fs.readFileSync(process.env.ASV_APP || path.join(__dirname, "..", "asv_console.py"), "utf8");
+    const nums = (s) => (s || "").split(",").map((x) => +x.trim()).filter((x) => x === x).sort((a, b) => a - b);
+    const py = { arrival: nums((PY.match(/\("arrival_radius_m", "arrival_radius_set", \(([^)]*)\)\)/) || [])[1]),
+                 approach: nums((PY.match(/\("approach_radius_m", "approach_radius_set", \(([^)]*)\)\)/) || [])[1]) };
+    const pm = H.match(/^const RADIUS_DEFAULTS = \{arrival: \[([^\]]*)\], approach: \[([^\]]*)\]\};/m) || [];
+    const pg = { arrival: nums(pm[1]), approach: nums(pm[2]) };
+    check("14e. the page reads a plan with no flag by the console's own lists - arrival and approach, number for number",
+          () => py.arrival.length > 0 && py.approach.length > 0 && JSON.stringify(py) === JSON.stringify(pg),
+          () => "console " + JSON.stringify(py) + "; page " + JSON.stringify(pg));
   }
 
   __finished = true;

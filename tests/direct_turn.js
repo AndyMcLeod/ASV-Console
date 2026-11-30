@@ -173,6 +173,8 @@ const F = planeFrame({ lat: 42.1396, lon: -80.0902 });
 const { V } = require("../static/js/state.js");
 V.SPEED_KN = { low: 1.5, survey: 3.0, high: 6.0 };
 V.MAX_TURN_RATE_DEG_S = 60;
+// ... and the approach radius her plans flew when these were measured, 1 m. Hers is 2 m since 2026-11-30 (Andy's
+// default); 1 m is still one an operator may type, so the fixtures keep the radius they were measured at.
 V.VESSEL = { maneuvering: { approach_m: 1.0 } };
 const MIN_R = 2.06, MIN_R_SLOW = 1.03, BUF = 3, SPACING = 31.5;
 const MAXHALF = Math.max(60, SPACING * 1.6);
@@ -450,6 +452,8 @@ console.log("Direct (racetrack) reversal — the shape a boat with a tight helm 
     // The 8 m survey USV profile's own numbers (vessels/drix08.json). minR and the slow
     // radius are DERIVED from them rather than typed, so a change to the tracking margin
     // moves the fixture with the hull instead of leaving it describing a boat that is gone.
+    // Its approach was 6 m when the window below was measured; it is 4 m since 2026-11-30
+    // (Andy's default), and 6 m is still one an operator may type, so the fixture keeps it.
     V.SPEED_KN = { low: 4.0, survey: 7.0, high: 14.0 };
     V.MAX_TURN_RATE_DEG_S = 20;
     V.VESSEL = { maneuvering: { approach_m: 6.0 } };

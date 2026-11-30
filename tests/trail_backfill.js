@@ -97,6 +97,7 @@ function makeWorld(store) {
     "let asv = null, renders = 0;",
     "function render(){ renders++; }",
     "function giveUpRoute(){}",
+    "function loadVessel(){}",   // (checkBoot reads her hull again after a restart, 2026-11-30 - spawn_trail 15b judges it)
     grab("lsGet"), grab("lsSet"), grab("lsDel"),
     "const MAX_TRACK = " + MAX_TRACK + ";",
     TRACK_BLOCK,
