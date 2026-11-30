@@ -63,6 +63,18 @@ export function tracePx(ctx, toScreen, pts){
   }
 }
 
+/** A CHARTED HAZARD'S OR LAND POINT'S CROSS - one definition (2026-11-30, the review of the review): drawn in the layer
+ *  (drawENC) and again over the survey areas' ink (asv.html drawENCCrossesOverAreas), which is drawn over the layer.
+ *  `encCrossPath` adds one cross at screen point `s` to the path; the caller strokes it in ENC_CROSS_INK at ENC_CROSS_W. */
+export const ENC_CROSS_INK = "#d9534f", ENC_CROSS_W = 1.6;
+export function encCrossPath(ctx, s){ ctx.moveTo(s.x-4,s.y-4); ctx.lineTo(s.x+4,s.y+4); ctx.moveTo(s.x+4,s.y-4); ctx.lineTo(s.x-4,s.y+4); }
+/** Every hazard and land point of an extract as [lon, lat] - what drawENC draws a cross at. */
+export function encPointCoords(feats){
+  const out = [];
+  for(const f of feats || []) if(f && (f.role==="hazard_point"||f.role==="land_point")) eachPoint(f.geometry, c => out.push(c));
+  return out;
+}
+
 /** THE ENC LAYER. `D`: {features (the extract's), wreckOff (Shipwrecks unchecked), hazExtent (chart.js's)}. */
 export function drawENC(toScreen, ctx, D){
   const feats = (D && D.features) || [];
@@ -108,8 +120,7 @@ export function drawENC(toScreen, ctx, D){
         if(rpx>2){ ctx.strokeStyle="rgba(217,83,79,0.55)"; ctx.lineWidth=1.2; ctx.setLineDash([4,3]);
           ctx.beginPath(); ctx.arc(s.x,s.y,rpx,0,2*Math.PI); ctx.stroke(); ctx.setLineDash([]);
           ctx.fillStyle="rgba(217,83,79,0.10)"; ctx.fill(); } }
-      ctx.strokeStyle="#d9534f"; ctx.lineWidth=1.6; ctx.beginPath();
-      ctx.moveTo(s.x-4,s.y-4); ctx.lineTo(s.x+4,s.y+4); ctx.moveTo(s.x+4,s.y-4); ctx.lineTo(s.x-4,s.y+4); ctx.stroke(); });
+      ctx.strokeStyle=ENC_CROSS_INK; ctx.lineWidth=ENC_CROSS_W; ctx.beginPath(); encCrossPath(ctx, s); ctx.stroke(); });
     else if(r==="sounding") eachPoint(g,c=>{ const s=toScreen(c[1],c[0]);
       ctx.fillStyle="rgba(139,160,173,0.5)"; ctx.beginPath(); ctx.arc(s.x,s.y,1.1,0,2*Math.PI); ctx.fill(); }); }
   ctx.restore();

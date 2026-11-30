@@ -207,7 +207,10 @@ check("7. on the second part of the cut line the activity says line 2 of 3, part
       () => /on coverage line 2 of 3 \(part 2 of 2\)/.test(act.detail), () => act.detail);
 
 // 8. wiring the grab cannot reach
-const draw = H.slice(H.indexOf("drawBoundary(toScreen);") - 3000, H.indexOf("drawBoundary(toScreen);"));
+// (render()'s committed-lines block itself - the last lines.forEach before the survey labels: it was the 3000 characters
+//  before drawBoundary, which moved under the marks and the plan on 2026-11-30)
+const LBEND = H.indexOf("drawSurveyLabels(toScreen);");
+const draw = H.slice(H.lastIndexOf("mission.lines.forEach((L,i)=>{", LBEND), LBEND);
 check("8. the chart's labels, the turn table, the line tip, the held-survey bar and the resume notes all speak drawn lines, "
       + "and nothing in the page shadows lineNo",
       () => /ctx\.fillText\("L"\+lineNo\(i\)/.test(draw) && /const no=n=>n>=1\?lineNo\(n-1\):n;/.test(H)

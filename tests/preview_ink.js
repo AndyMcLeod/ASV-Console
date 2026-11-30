@@ -143,7 +143,10 @@ check("3. the preview says what it is on the chart - PREVIEW — not in plan, in
 
 // 5-6. the other inks, and the words
 const routeBlock = H.slice(H.indexOf("if(runRoute && runRoute.length && (S.run===\"running\""), H.indexOf("if(runUnsafe.length){"));
-const commitBlock = H.slice(H.indexOf("drawBoundary(toScreen);") - 2600, H.indexOf("drawBoundary(toScreen);"));
+// (render()'s committed-lines block itself - the last lines.forEach before the survey labels: it was the 2600 characters
+//  before drawBoundary, which moved under the marks and the plan on 2026-11-30)
+const LBEND = H.indexOf("drawSurveyLabels(toScreen);");
+const commitBlock = H.slice(H.lastIndexOf("mission.lines.forEach((L,i)=>{", LBEND), LBEND);
 check("5. the uploaded route is still the only green line and the committed plan still yellow - three inks, three meanings",
       () => /strokeStyle="rgba\(63,191,107,0\.7\)"/.test(routeBlock) && /rgba\(255,215,106,0\.55\)/.test(commitBlock)
             && (H.match(/rgba\(63,191,107/g) || []).length === 1,

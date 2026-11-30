@@ -1362,6 +1362,7 @@ import { V, NOGO_ENF, nogo, sea } from "/static/js/state.js";
 // THE THREE CACHED LAYERS' DRAWING (2026-10-17): moved to chartlayers.js so the chart worker draws them off this thread
 import { LAYER_PAD_PX, LAW_BAND_MIN_PX, featureBox, layerSees, tracePx, drawENC as clDrawENC, drawNogo as clDrawNogo,
          INK, HATCH, hatch, drawLawBands as clDrawLawBands, NOGO_KEY } from "/static/js/chartlayers.js";
+import { ENC_CROSS_INK, ENC_CROSS_W, encCrossPath, encPointCoords } from "/static/js/chartlayers.js";   // drawENCCrossesOverAreas
 // CPA / TCPA and the hull footprint an AIS contact broadcasts. Pure kinematics, so
 // the numbers follow a maneuver by either vessel the moment the next report lands -
 // see the module header for why nothing is cached.
@@ -8874,6 +8875,14 @@ function render(){
   if(encShow) drawENCCached(toScreen, w, h, o);   // cached layer; see drawENCCached for the key
   drawLawBandsCached(toScreen, w, h, o);           // the states' shore-distance rules (2026-10-16); cached too
   drawNogoCached(toScreen, w, h, o);               // cached too; see drawNogoCached (2026-09-29)
+  // THE SURVEY AREAS: OVER THE CHART AND ITS KEEP-OUT HATCHING, UNDER EVERYTHING THE BOAT AND THE PLAN DRAW (the review
+  // of 2026-11-30). Their ink is heavier now - a dark casing, a lilac line, a band inside the edge - and drawn where they
+  // were, after the marks, the contacts, the trail and the plan's lines and labels, it covered three-quarters of a
+  // channel mark on an area's edge, striped an AIS contact's glyph and name, and sat on the L# labels of the survey
+  // laid in it. Still under the pattern preview, as they always were.
+  drawAreaList(toScreen);
+  drawBoundary(toScreen);
+  drawENCCrossesOverAreas(toScreen);               // the chart's dangers over the areas' ink (the review of the review)
   drawMarks(toScreen);
   drawAIS(toScreen);                               // nearby AIS vessels (under own track/plan/boat)
   // ⚠ THE KEEP-OUTS OVER THE SHIPS, NOT UNDER THEM (2026-09-30). While the AIS layer pointed a moored ship along her
@@ -8924,8 +8933,6 @@ function render(){
   drawSurveyLabels(toScreen);
   drawDeferredSurveys(toScreen);
   drawSpeedZones(toScreen);
-  drawAreaList(toScreen);
-  drawBoundary(toScreen);
   drawPattern(toScreen);
   drawSearch(toScreen);
   drawTransit(toScreen);
@@ -14053,21 +14060,64 @@ function drawLawBands(zs, toScreen, lctx){
   clDrawLawBands(zs, toScreen, lctx, {features: (sea.enc && sea.enc.features) || [], scratch: lawScratch});
 }
 const BOUND_DOT_GAP_PX = 8;                    // the card's area: a corner's dot this far from the last drawn, at least
+// ⚠ THE SURVEY AREA ON A DARK CASING, ITS INSIDE EDGE BANDED (2026-11-30, Andy: "Imported boundary lines need to be more
+// distinct in the display"). The area was a 1.8 px lilac line on no casing - under the 3:1 WCAG asks of a graphic against
+// the chart's white water - lost under the pattern it frames, among the chart's own thin magenta lines and the NOGO
+// hatching; the list's other areas fainter still. Both now take the passage's treatment (strokeCased: a dark casing, the
+// color over it - Andy, 2026-10-14, of a line "hard to see") at AREA_W, and a band of the area's color AREA_BAND_PX wide
+// along the INSIDE of the edge (the path stroked twice that wide, clipped to the area): a mark no other line on the chart
+// carries, so an area reads as an area over any chart, pattern or hatching - and a list's dashed area is not taken for the
+// passage's dashed violet line. The list's other areas (drawAreaList) dashed and narrower, their numbers larger and
+// haloed; one already in the plan dimmed, as it was. Hand-drawn or imported, an area on the card is drawn the same.
+const AREA_INK = "#c878dc", AREA_BAND = "rgba(200,120,220,0.30)", AREA_W = 2.6, AREA_BAND_PX = 6;
+/** A band `px` wide, in `color`, along the inside of the edge `path()` traces (a closed ring). */
+// (EVEN-ODD, the band's clip and the tint, as the pattern is clipped - core_geometry pinp; the review of the review,
+//  2026-11-30: a ring drawn by hand is not checked for crossing itself, and where it winds a middle twice the default
+//  nonzero rule tinted and banded that middle as inside - a band on both sides of its inner edges - where no line runs.)
+function areaBand(path, px, color){
+  ctx.save(); path(); ctx.clip("evenodd");
+  path(); ctx.setLineDash([]); ctx.lineJoin = "round"; ctx.strokeStyle = color; ctx.lineWidth = 2 * px; ctx.stroke();
+  ctx.restore();
+}
+// ⚠ THE CHART'S DANGERS OVER THE AREAS' INK (the review of the review, 2026-11-30). The survey areas are drawn over the
+// chart, and the chart layer carries every charted aid and danger but the lateral marks (drawMarks, drawn after the
+// areas): isolated-danger, cardinal, safe-water and special-purpose buoys and beacons, piles, wrecks, obstructions and
+// rocks - each a red cross. On an area's edge the casing and the band covered most of one, where the operations manual
+// said an area never hides a buoy or a beacon. So while an area is drawn, every cross on the chart is drawn again over
+// its ink - the layer's own symbol (chartlayers.js encCrossPath), opaque, so twice is once wherever no area lies - in
+// one path, the extract's points listed once per extract. Shown when drawBoundary or drawAreaList draws.
+let encCrossMemo = {feats: null, pts: []};
+function drawENCCrossesOverAreas(toScreen){
+  if(!encShow || !surveyBounded || (!boundaryShow && mode !== "bound")) return;
+  if(!boundary.length && !(areaList && areaList.rows && areaList.rows.length)) return;
+  const feats = sea.enc.features;
+  if(encCrossMemo.feats !== feats) encCrossMemo = {feats, pts: encPointCoords(feats)};
+  if(!encCrossMemo.pts.length) return;
+  const {w, h} = viewSize();
+  ctx.save(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.strokeStyle = ENC_CROSS_INK; ctx.lineWidth = ENC_CROSS_W; ctx.beginPath();
+  for(const c of encCrossMemo.pts){ const s = toScreen(c[1], c[0]);
+    if(s.x > -8 && s.y > -8 && s.x < w + 8 && s.y < h + 8) encCrossPath(ctx, s); }
+  ctx.stroke(); ctx.restore();
+}
 function drawBoundary(toScreen){
   if(!boundary.length || (!boundaryShow && mode!=="bound")) return;  // hidden, unless editing
   if(!surveyBounded) return;                       // PATTERN (2026-10-16): an area kept for Bounded is not shown, as it is not applied
   ctx.save();
-  const pts = boundary.map(p=>toScreen(p.lat,p.lon));
-  ctx.beginPath(); pts.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y));
-  if(boundaryActive()) ctx.closePath();
-  ctx.setLineDash(boundaryActive()?[]:[6,4]);
-  ctx.strokeStyle = boundaryActive() ? "rgba(200,120,220,0.95)" : "rgba(200,120,220,0.7)";
-  ctx.lineWidth = 1.8; ctx.stroke();
-  if(boundaryActive()){ ctx.fillStyle="rgba(200,120,220,0.08)"; ctx.fill(); }
-  ctx.setLineDash([]);
+  const pts = boundary.map(p=>toScreen(p.lat,p.lon)), closed = boundaryActive();
+  const path = () => { ctx.beginPath(); pts.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)); if(closed) ctx.closePath(); };
+  if(closed){
+    path(); ctx.fillStyle = "rgba(200,120,220,0.08)"; ctx.fill("evenodd");      // (even-odd: areaBand)
+    areaBand(path, AREA_BAND_PX, AREA_BAND);
+  }
+  path(); strokeCased(closed ? AREA_INK : "rgba(200,120,220,0.85)", AREA_W, closed ? [] : [6,4]);   // being drawn: dashed
   // THE CORNERS' DOTS, THINNED (2026-11-27): an imported area's thousands of corners drew a solid bead of dots, a frame's
   // worth of them. A dot is drawn only on the chart and at least BOUND_DOT_GAP_PX from the last one drawn - always the
   // first (the close target while drawing) and the one being dragged. Every corner still clips the lines.
+  // ... AND ONLY WHILE THE AREA IS EDITED (2026-11-30, with the casing above): a dot is the handle a corner is dragged by,
+  // and a corner is dragged in the Area row's Draw (mode "bound") alone; drawn the rest of the time, a dense imported
+  // ring's dots, 8 px across and 8 px apart, beaded over its line (Andy, 2026-11-28, of an import: "a series of points
+  // and line segments").
+  if(mode !== "bound"){ ctx.restore(); return; }
   const {w: vw, h: vh} = viewSize();
   let lx = -1e9, ly = -1e9;
   pts.forEach((s,i)=>{
@@ -16509,31 +16559,31 @@ function renderAreaList(){
           + `<button class="ctl small" id="bnd_lr${i}_x" data-act="x" title="REMOVE it from the list: it is not surveyed from here (importing the file again brings it back). A survey already made from it stays in the plan.">Remove</button></span>`)
         + `</div>`; }).join("") + `</div>`;
 }
-/** The list's other areas on the chart, faint, each with its number in the run order - the one on the card is drawn
- *  by drawBoundary. Only on BOUNDED, and with the area shown. */
+/** The list's other areas on the chart, dashed on a dark casing, the band inside their edge (skipped on an area too
+ *  small on the chart to hold it), each with its number in the run order; one already in the plan dimmed - the one on
+ *  the card is drawn by drawBoundary. Only on BOUNDED, and with the area shown. */
 function drawAreaList(toScreen){
   const L = areaList;
   if(!L || !surveyBounded || (!boundaryShow && mode !== "bound")) return;
   const card = areaOnCard(), inPlan = areaInPlan(), byId = new Map(L.rows.map(r => [r.id, r]));
   const {w, h} = viewSize();
-  ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.font = "bold 10px Consolas,monospace";
+  ctx.save(); ctx.font = "bold 12px Consolas,monospace";
   L.order.forEach((id, i) => {
     const r = byId.get(id); if(!r || r === card) return;
     const f = areaFacts(r), nw = toScreen(f.N, f.W), se = toScreen(f.S, f.E);
     if(se.x < 0 || se.y < 0 || nw.x > w || nw.y > h) return;          // off the chart (a region's list)
-    const m = toScreen(f.mid.lat, f.mid.lon);
+    const m = toScreen(f.mid.lat, f.mid.lon), done = inPlan.has(id);
     // its outline as ONE path, a corner within a pixel and a half of the last one drawn left out (a region's areas are
     // thousands of corners, most of them under a pixel apart zoomed out)
-    ctx.beginPath();
+    const scr = [];
     let lx = 0, ly = 0;
     r.pts.forEach((p, k) => { const s = toScreen(p.lat, p.lon);
-      if(!k){ ctx.moveTo(s.x, s.y); lx = s.x; ly = s.y; }
-      else if(Math.abs(s.x - lx) >= 1.5 || Math.abs(s.y - ly) >= 1.5){ ctx.lineTo(s.x, s.y); lx = s.x; ly = s.y; } });
-    ctx.closePath();
-    ctx.strokeStyle = inPlan.has(id) ? "rgba(200,120,220,0.35)" : "rgba(200,120,220,0.7)"; ctx.stroke();
-    const t = String(i + 1) + (inPlan.has(id) ? " ✓" : "");
-    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(10,20,28,0.85)"; ctx.setLineDash([]); ctx.strokeText(t, m.x - 6, m.y + 4);
-    ctx.fillStyle = "#c878dc"; ctx.fillText(t, m.x - 6, m.y + 4); ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+      if(!k || Math.abs(s.x - lx) >= 1.5 || Math.abs(s.y - ly) >= 1.5){ scr.push(s); lx = s.x; ly = s.y; } });
+    const path = () => { ctx.beginPath(); scr.forEach((s, k) => k ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)); ctx.closePath(); };
+    ctx.globalAlpha = done ? 0.5 : 1;
+    if(se.x - nw.x > 4 * AREA_BAND_PX && se.y - nw.y > 4 * AREA_BAND_PX) areaBand(path, AREA_BAND_PX, AREA_BAND);
+    path(); strokeCased(AREA_INK, 2, [10, 4]);                     // a dash no other line on the chart draws
+    ctx.fillStyle = AREA_INK; fillHaloed(String(i + 1) + (done ? " ✓" : ""), m.x - 7, m.y + 4);
   });
   ctx.restore();
 }
@@ -24234,10 +24284,33 @@ function identifyAt(ll){
       + "It is not committed and the vessel will not run it: press ADD TO PLAN to commit it, or Reset on the Survey tab to "
       + "clear the anchors and the preview with them.");
   }
-  // 4. the survey-area boundary the pattern is clipped to (the LIVE one the page holds, not the saved copy)
-  if(surveyBounded && (boundary || []).length > 1)   // (not in PATTERN: it is not drawn there - 2026-10-16)
-    scan(boundary.map(at), !!boundaryClosed, "boundary",
-      "the SURVEY AREA boundary — the polygon the pattern is clipped to, not a line the vessel runs. Clear on the Survey tab's Area row clears it.");
+  // 4. the survey-area boundary the pattern is clipped to (the LIVE one the page holds, not the saved copy) - named as
+  //    drawBoundary draws it (the review of 2026-11-30): not in PATTERN (2026-10-16) nor with the Area layer hidden, when
+  //    it is not drawn; closed, banded; still being drawn, dashed and not yet clipping anything
+  if(surveyBounded && (boundaryShow || mode === "bound") && (boundary || []).length > 1){
+    const closed = boundaryActive();
+    scan(boundary.map(at), closed, "boundary", closed
+      ? "the SURVEY AREA boundary (the lilac line on a dark casing, banded inside) — the polygon the pattern is clipped to, not a line the vessel runs. Clear on the Survey tab's Area row clears it."
+      : "the SURVEY AREA being drawn (the dashed lilac line on a dark casing) — not closed yet, so nothing is clipped to it, and not a line the vessel runs. Clear on the Survey tab's Area row clears it.");
+  }
+  // 4b. THE LIST'S OTHER AREAS (the review of 2026-11-30): drawAreaList draws each - dashed on a dark casing, banded
+  //     inside, numbered - and asked about one this answered "Nothing the console drew", the one thing this readout must
+  //     never say of the console's own ink. Gated as drawAreaList is; the card's own is 4. An area's box is asked first,
+  //     as the keep-outs' are below: a region's areas run to thousands of corners.
+  if(areaList && surveyBounded && (boundaryShow || mode === "bound")){
+    const card = areaOnCard(), inPlan = areaInPlan(), n = areaList.order.length;
+    const byId = new Map(areaList.rows.map(r => [r.id, r]));
+    areaList.order.forEach((id, i) => {
+      const r = byId.get(id); if(!r || r === card || !(r.pts || []).length) return;
+      const f = areaFacts(r), nw = at({lat: f.N, lon: f.W}), se = at({lat: f.S, lon: f.E});
+      if(P.x < Math.min(nw.x, se.x) - IDENTIFY_PX || P.x > Math.max(nw.x, se.x) + IDENTIFY_PX
+         || P.y < Math.min(nw.y, se.y) - IDENTIFY_PX || P.y > Math.max(nw.y, se.y) + IDENTIFY_PX) return;
+      scan(r.pts.map(at), true, "area", "AREA " + (i + 1) + " of the " + n + (areaList.file ? " from " + areaList.file : "") + ", \""
+        + (r.name || r.id) + "\" (the dashed lilac line on a dark casing)" + (inPlan.has(id) ? " — IN THE PLAN already, so dimmed" : "")
+        + ". A survey area, not a line the vessel runs: pick its row in the list under the Survey tab's Area row, then "
+        + "Load, to lay its pattern.");
+    });
+  }
   // 5. a measurement the operator drew - MAGENTA, the mariner's own ink, never uploaded
   for(const m of measures.concat(measPend && measPend.b ? [measPend] : [])){
     if(!m || !m.a || !m.b) continue;
@@ -24297,7 +24370,7 @@ function sayWhatIsHere(ll){
   const hit = identifyAt(ll);
   showBanner(hit ? "◈ " + hit.what
                  : "◈ Nothing the console drew is within " + IDENTIFY_PX + " pixels of that point — no survey line, "
-                   + "route, preview, boundary, measurement, trail or keep-out edge. Try clicking nearer the line.");
+                   + "route, preview, survey area, measurement, trail or keep-out edge. Try clicking nearer the line.");
 }
 
 function openChartMenu(clientX, clientY, ll){

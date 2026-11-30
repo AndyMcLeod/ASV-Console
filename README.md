@@ -1738,7 +1738,9 @@ names the layer it belongs to: a committed survey line (yellow, with its number,
 heading), the uploaded route (green, the only green), the **pattern preview** (cyan, *not in the
 plan* — ADD TO PLAN commits it, Reset on the Survey tab clears it), a **red join** in that preview (which two
 runs it joins, and whether it is a reversal with no flyable turn — Add to plan refused — or a
-hop Upload will route again), the survey boundary, a measurement you
+hop Upload will route again), the survey area (lilac on a dark casing, banded inside; one still
+being drawn is dashed and said to be not closed yet) and each other area of a file's list, by its
+number and name, a measurement you
 drew (magenta, never uploaded), the vessel's trail, or a keep-out read off the chart. The
 NEAREST thing within 14 px wins, and a click near nothing says so rather than naming the nearest
 line. The row reads rather than commands, so it is never gated on the link, the arm state or
@@ -3347,10 +3349,34 @@ plain. `tests/path_card.js` 15.
    straight edge: a densified line, or a raster outline's steps. A corner within 1 mm of the edge
    that replaces it is dropped (at most 256 in a row), so a curve keeps every corner its outline
    needs. The 20,000-corner limit counts the corners kept, and the banner gives both counts. On the
-   chart an area's ring is drawn through every corner and its corner dots one every 8 px; the
+   chart an area's ring is drawn through every corner and, while it is edited, its corner dots one
+   every 8 px; the
    lines are clipped to it through a grid of its edges (`ringGrid`, `static/js/geometry.js`), each
    line asking only the edges near it, with the full scan's answer bit for bit
    (`tests/survey_area.js` 9).
+
+   **The area stands out on the chart** (2026-11-30; Andy: "Imported boundary lines need to be
+   more distinct in the display"). The area was a thin lilac line with no casing, under the 3:1
+   contrast WCAG asks of a graphic against the chart's white water, and it was lost under the
+   pattern it frames, among the chart's own thin magenta lines and the keep-out hatching; a list's
+   other areas were fainter still. Its line is now drawn on the passage's dark casing (below), with
+   a band of lilac along the inside of its edge, a mark no other line on the chart carries. A list's
+   other areas are dashed, in a dash no other line on the chart draws, on the same casing and
+   banded the same way (an area too small on the chart for the band keeps its line), their numbers
+   on a dark halo, and an area already in the plan is dimmed. An area drawn by hand looks the same;
+   one still being drawn is dashed, with no band. The corner dots, the handles a corner is dragged
+   by, show only while the area is edited (the Area row's Draw): drawn all the time, a dense
+   imported ring's dots beaded over its line. The areas are drawn over the chart and its keep-out
+   hatching but under the marks, the AIS contacts, the trail and the plan, so the heavier ink
+   never covers a channel mark on an area's edge or the line labels of the survey laid in it; the
+   chart's other buoys, beacons and dangers - its red crosses - are drawn again over an area while
+   one is shown. The band and the tint are even-odd, as the pattern is clipped, so a ring drawn by
+   hand that crosses itself is not banded where no line runs.
+   **What is this line?** names an area as the survey area, banded inside, or as one still being
+   drawn and not closed yet, and a list's other areas by their number, name and whether they are
+   in the plan. The playback page draws a recorded area in the same ink, under the plan's lines,
+   wherever the plan was Bounded (`tests/boundary_file.js` 5e-5e7, `tests/identify_layer.js`
+   3d-3f).
 
    **A file of several areas is a list** (2026-11-27; Andy: "a GEOJSON boundary survey file may
    come in with multiple survey areas. Generate a process to define each independently and
@@ -3397,7 +3423,7 @@ plain. `tests/path_card.js` 15.
 
    **Arbitrary survey-area boundary.** The Survey tab's **Area** row (Bounded) draws a **CAMP-style
    survey-area polygon** — press its **Draw**, click the chart to drop points, click the first point to close
-   (vertices are draggable). The survey lines are clipped exactly to that polygon,
+   (vertices are draggable while Draw is on, and their dots show only then). The survey lines are clipped exactly to that polygon,
    including concave shapes (legs crossing a notch split into two). **With a boundary
    closed, the lines are laid across the boundary itself** (2026-10-11), at the pattern's
    bearing and spacing, so it stays full of lines end to end through any change of

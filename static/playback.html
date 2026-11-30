@@ -1543,6 +1543,7 @@ function render(){
   // planned survey lines / waypoints / routes: the plan timeline at the cursor (plansFinish - built once)
   if(showPlan){
     const plan = planAt(absT), mission = plan.mission, route = plan.route;
+    drawPlanArea(mission, toScreen);                  // the survey area first: under the plan's own lines, as the chart has it
     if(mission && Array.isArray(mission.waypoints) && mission.waypoints.length > 1 && !(route && route.length)){
       // the plan on disk, not (yet) being flown: faint
       ctx.beginPath(); mission.waypoints.forEach((p,i)=>{ const q = llOf(p); if(!q) return; const s=toScreen(q.lat,q.lon); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); });
@@ -1556,11 +1557,6 @@ function render(){
       mission.lines.forEach(L=>{ if(!L.a||!L.b) return; const a=toScreen(L.a.lat,L.a.lon), b=toScreen(L.b.lat,L.b.lon);
         ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
         ctx.setLineDash([7,5]); ctx.strokeStyle="rgba(255,215,106,0.5)"; ctx.lineWidth=1.5; ctx.stroke(); ctx.setLineDash([]); });
-    }
-    if(mission && mission.boundary && mission.boundary.length>1){
-      ctx.beginPath(); mission.boundary.forEach((p,i)=>{ const s=toScreen(p.lat,p.lon); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); });
-      if(mission.boundary_closed) ctx.closePath();
-      ctx.setLineDash(mission.boundary_closed?[]:[6,4]); ctx.strokeStyle="rgba(200,120,220,0.8)"; ctx.lineWidth=1.6; ctx.stroke(); ctx.setLineDash([]);
     }
     if(route && route.length){                        // the uploaded / commanded run path
       ctx.beginPath(); route.forEach((p,i)=>{ const s=toScreen(p.lat,p.lon); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); });
@@ -1706,6 +1702,32 @@ function inkMerc(r){
     const a = mercUnit(+s[0], +s[1]), b = mercUnit(+s[2], +s[3]); lines[i*4] = a.x; lines[i*4+1] = a.y; lines[i*4+2] = b.x; lines[i*4+3] = b.y; });
   const areas = A.filter(ring => Array.isArray(ring) && ring.length > 2).map(ring => ring.map(p => mercUnit(+p[0], +p[1])));
   return (r._merc = {lines, areas});
+}
+/**
+ * THE SURVEY AREA THE RECORDED PLAN KEPT, IN THE CHART'S INK (asv.html drawBoundary, 2026-11-30) - and only where that
+ * plan APPLIED it (the review of 2026-11-30). An area is kept on the plan whichever way the Survey tab was set, and on
+ * PATTERN it clips nothing: the chart does not draw it there, and drawn here a pattern's lines ran through and past a
+ * lilac area they were never clipped to. So `survey_bounded` decides, read as the page's loadMission reads it - a
+ * recorded true or false wins; a plan from before the switch (none) is Bounded exactly when its area is a closed ring of
+ * three or more corners. Closed: the area's 0.08 tint, a band of its color along the inside of its edge (the ring
+ * stroked 2 x 6 px wide, clipped to it), then its line on the passage's dark casing; still being drawn: the dashed line
+ * on the casing alone. The colors and widths are the page's AREA_* and PASSAGE_CASING (tests/boundary_file.js 5e4).
+ */
+function drawPlanArea(m, toScreen){
+  const ring = m && Array.isArray(m.boundary) ? m.boundary : [];
+  if(ring.length < 2) return;
+  const bounded = typeof m.survey_bounded === "boolean" ? m.survey_bounded : (!!m.boundary_closed && ring.length >= 3);
+  if(!bounded) return;
+  const closed = !!m.boundary_closed && ring.length >= 3, pts = ring.map(p => toScreen(p.lat, p.lon));
+  const path = () => { ctx.beginPath(); pts.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)); if(closed) ctx.closePath(); };
+  ctx.save(); ctx.lineJoin = "round"; ctx.setLineDash([]);
+  if(closed){
+    path(); ctx.fillStyle = "rgba(200,120,220,0.08)"; ctx.fill("evenodd");   // (even-odd, as the chart: asv.html areaBand)
+    ctx.save(); path(); ctx.clip("evenodd"); path(); ctx.strokeStyle = "rgba(200,120,220,0.30)"; ctx.lineWidth = 12; ctx.stroke(); ctx.restore();
+  }
+  path(); ctx.strokeStyle = "rgba(10,20,28,0.85)"; ctx.lineWidth = 5.6; ctx.stroke();
+  ctx.setLineDash(closed ? [] : [6,4]); ctx.strokeStyle = closed ? "#c878dc" : "rgba(200,120,220,0.85)"; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.restore();
 }
 function drawKo(cards, toScreen, o, sc, w, h){
   const K = cards.ko;

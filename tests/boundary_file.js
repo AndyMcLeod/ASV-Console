@@ -19,8 +19,11 @@
 //         refused; the area and middle (ringAreaM2, ringMiddle); the kind by name, else by content;
 //   6-6b  THE CORNERS ON A STRAIGHT EDGE dropped (within 1 mm), and only those; the cap counts the corners kept;
 //   7-7c  A FILE OF MANY AREAS: each named (an id and a name), the unusable said, the list's area and corner budgets;
-//   5-5e  THE PAGE: one area onto the card, a file of none refused, the picker in the window pressed, the wiring, the
-//         corners' dots thinned;
+//   5-5e5 THE PAGE: one area onto the card, a file of none refused, the picker in the window pressed, the wiring, the
+//         corners' dots thinned; the areas' ink - a band clipped inside its own ring, a dark casing, the list's own
+//         dash (5e-5e3), the playback page's same ink only where the plan was Bounded (5e4), and the areas drawn over
+//         the chart and its keep-outs but under the marks, the AIS and the plan (5e5); the band and tint even-odd,
+//         as the pattern is clipped (5e6), and the chart's dangers' crosses drawn again over them (5e7);
 //   5f-5k THE AREAS FROM A FILE: the list nearest first, Add to plan (the page's own commitPattern) naming, tagging and
 //         bringing the next area on with the spacing carried, what is in the plan read from the plan, the card's link,
 //         the rows' actions, the list read at startup.
@@ -36,6 +39,13 @@
 // per file only -> 8c; the controls window importing instead of sending -> 5r; a size refused only after reading ->
 // 5r; several files imported as the first alone -> 5r; the key from the picker's order -> 5s; the chart's relay of
 // several, or the input's `multiple`, gone -> 5d. 13 of 13.
+// TEETH for 5e2-5e5 (sidecar mutants, the review of 2026-11-30, each killed): the band's clip never undone, or clipped
+// to a box and not the ring -> 5e2, 5e3; the areas drawn back over the marks and the plan, or under the keep-out
+// hatching -> 5e5; playback drawing an area kept on Pattern, reading an old plan's open ring as Bounded, with no tint,
+// its band's clip never undone, over the plan's lines, or in a thinner casing than the page's -> 5e4. 10 of 10.
+// TEETH for 5e6-5e7 (the review of the review, each killed): the card's or playback's clip or tint nonzero -> 5e6;
+// the crosses' pass gone from render, or before the areas; drawn with ENC off, on Pattern, hidden, or with no area;
+// not culled off the chart; the layer drawing its own inline cross -> 5e7. 12 of 12.
 //
 //   node tests/boundary_file.js   # exit 0 = pass
 
@@ -540,19 +550,52 @@ const pageWorld = (o) => {
               && /^SURVEY AREA NOT IMPORTED from track\.geojson: the GeoJSON holds no area - 1 line\(s\).*\. The survey area is as it was\.$/.test(P5b.banners[0] || ""),
         () => JSON.stringify({ no, banner: P5b.banners[0] }));
 }
+// A CANVAS THAT KEEPS WHAT A REAL ONE KEEPS, for 5e-5e4 (the review of 2026-11-30): the path traced since beginPath, the
+// clip (the path it was set to) and the save/restore stack that undoes it. The stateless one before recorded `clip` as a
+// name only, so a band whose clip was never undone - the casing and the line then clipped inside the ring, and on a list
+// every later area clipped away - and a band clipped to a box rather than its ring both passed 47 of 47. Each stroke is
+// [color, width, dash, alpha, clip, path]: `clip` the path the drawing is clipped to (null: none), `path` the one
+// stroked, both "x,y x,y ... Z"; `fills` each fill's color; `state` the canvas, so a check can see what was left set.
+function canvasRec(ops) {
+  const KEEP = ["strokeStyle", "lineWidth", "__dash", "globalAlpha", "fillStyle", "lineJoin", "__clip"];
+  const t = { __pts: [], __clip: null, __stack: [] };
+  // (each its own list: `ops.at || []` is Array.prototype.at, a function, on an array)
+  for (const k of ["at", "strokes", "texts", "fills", "rules"]) if (!Array.isArray(ops[k])) ops[k] = [];
+  ops.state = t;
+  return new Proxy(t, { get: (t, k) => (k in t ? t[k] : (...a) => { ops.push(k);
+      if (k === "beginPath") t.__pts = [];
+      else if (k === "moveTo" || k === "lineTo") t.__pts.push(a[0] + "," + a[1]);
+      else if (k === "closePath") t.__pts.push("Z");
+      else if (k === "clip") { t.__clip = t.__pts.join(" "); ops.rules.push("clip:" + (a[0] || "nonzero")); }   // (5e6: the rule)
+      else if (k === "save") t.__stack.push(KEEP.map((p) => t[p]));
+      else if (k === "restore") { const s = t.__stack.pop(); if (s) KEEP.forEach((p, i) => { t[p] = s[i]; }); }
+      else if (k === "arc") ops.at.push(a[0] + "," + a[1]);
+      else if (k === "setLineDash") t.__dash = a[0].join(",");
+      else if (k === "fill") { ops.fills.push(t.fillStyle); ops.rules.push("fill:" + (a[0] || "nonzero")); }
+      else if (k === "stroke") ops.strokes.push([t.strokeStyle, t.lineWidth, t.__dash || "", t.globalAlpha ?? 1, t.__clip, t.__pts.join(" ")]);
+      else if (k === "fillText") ops.texts.push([a[0], t.fillStyle, t.globalAlpha ?? 1]); }),
+    set: (t, k, v) => { t[k] = v; return true; } });
+}
+// banded: clipped to exactly the ring its line is drawn along; the casing and the line after it clipped to nothing
+const clippedTo = (band, line) => !!band && !!line && !!band[4] && band[4] === line[5];
+const unclipped = (s) => !!s && s[4] === null;
+const allUndone = (ops) => ops.state.__stack.length === 0 && ops.state.__clip === null;
 {
   // 5e. ON PATTERN THE KEPT AREA IS NOT DRAWN (it is not applied - a purple ring there would claim it is); on Bounded it
   // is. ... AND ITS CORNERS' DOTS ARE THINNED (2026-11-27): one at least BOUND_DOT_GAP_PX from the last drawn, on the
   // chart only - always the first and the one being dragged - while the ring itself keeps every corner.
   const GAP = +(H.match(/const BOUND_DOT_GAP_PX = (\d+);/) || [])[1];
-  const draw = (bounded, ring, drag, proj) => {
-    const ops = [];
-    ops.at = [];                                                                       // where each dot was drawn
-    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { ops.push(k); if (k === "arc") ops.at.push(a[0] + "," + a[1]); }),
-                                set: (t, k, v) => { t[k] = v; return true; } });
-    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX",
-      "let boundaryShow = true, mode = 'pan', boundaryClosed = true; const viewSize = () => ({w: 1000, h: 800});"
-      + grab("boundaryActive") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, bounded, proj, drag, GAP);
+  // the page's own declarations of the area's ink (2026-11-30) and the casing it shares with the passage
+  const decl = (name) => { const m = H.match(new RegExp("const " + name + " = [^;]*;"));
+    if (!m) throw new Error("const " + name + " not found in the page (renamed?)"); return m[0] + "\n"; };
+  const AREA_DECLS = decl("PASSAGE_CASING") + decl("AREA_INK");
+  const INK = new Function(AREA_DECLS + "return {PASSAGE_CASING, AREA_INK, AREA_BAND, AREA_W, AREA_BAND_PX};")();
+  const draw = (bounded, ring, drag, proj, closed = true, md = "bound") => {        // md: the chart's mode (Draw = "bound")
+    const ops = [];                                                                    // .at: where each dot was drawn; .strokes: each stroke's ink
+    const ctx = canvasRec(ops);
+    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md",
+      "let boundaryShow = true, mode = md; const viewSize = () => ({w: 1000, h: 800});" + AREA_DECLS
+      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, bounded, proj, drag, GAP, closed, md);
     return ops;
   };
   const px = (lat, lon) => ({ x: (lon + 70.71) * 1e4, y: (43.07 - lat) * 1e4 });    // SW at (100, 100), SE at (223, 100)
@@ -563,18 +606,223 @@ const pageWorld = (o) => {
     for (let x = 600; x > 0; x--) P(x0 + x, 500); for (let y = 400; y > 0; y--) P(x0, 100 + y); return r; };
   const asLL = (r) => r.map((p) => ({ lat: p.y, lon: p.x })), ident = (lat, lon) => ({ x: lon, y: lat });
   const dots = (ops) => ops.filter((k) => k === "arc").length, lines = (ops) => ops.filter((k) => k === "lineTo").length;
+  const traces = (ops) => ops.filter((k) => k === "moveTo").length;                 // the ring is traced once per pass: fill, clip, band, line
   const full = draw(true, asLL(sqPx(100)), null, ident), half = draw(true, asLL(sqPx(700)), null, ident);
   const dragged = draw(true, asLL(sqPx(100)), 3, ident);
-  check("5e. on PATTERN the kept area is not drawn at all; on BOUNDED it is (its ring, filled, its corners); an area of 2000 "
-        + "corners a pixel apart draws its ring through EVERY corner and a dot only every " + GAP + " px - fewer still half off "
-        + "the chart, and the corner being dragged always",
+  // ... THE DOTS ONLY WHILE THE AREA IS EDITED (2026-11-30): out of the Area row's Draw the ring is drawn, its dots not
+  const offEdit = draw(true, [LL(SW), LL(SE), LL(NE)], null, px, true, "pan"), offEditBig = draw(true, asLL(sqPx(100)), null, ident, true, "survey");
+  check("5e. on PATTERN the kept area is not drawn at all; on BOUNDED it is (its ring, filled, its corners while it is edited - "
+        + "none out of its Draw); an area of 2000 corners a pixel apart draws its ring through EVERY corner each time it traces "
+        + "it and a dot only every " + GAP + " px - fewer still half off the chart, and the corner being dragged always",
         () => GAP > 0 && onPattern.length === 0 && onBounded.includes("stroke") && onBounded.includes("fill") && dots(onBounded) === 3
-              && lines(full) === 1999 && dots(full) >= 2000 / GAP - 4 && dots(full) <= 2000 / GAP + 4
-              && lines(half) === 1999 && dots(half) < dots(full) * 0.75 && dots(half) > dots(full) * 0.3
+              && offEdit.includes("stroke") && offEdit.includes("fill") && dots(offEdit) === 0
+              && dots(offEditBig) === 0 && lines(offEditBig) === traces(offEditBig) * 1999 && traces(offEditBig) >= 1
+              && traces(full) >= 1 && lines(full) === traces(full) * 1999 && dots(full) >= 2000 / GAP - 4 && dots(full) <= 2000 / GAP + 4
+              && traces(half) >= 1 && lines(half) === traces(half) * 1999 && dots(half) < dots(full) * 0.75 && dots(half) > dots(full) * 0.3
               && !full.at.includes("103,100") && dragged.at.includes("103,100"),
-        () => "pattern: " + onPattern.length + " ops; bounded: " + dots(onBounded) + " dots; 2000 corners: " + lines(full) + " lines, "
-            + dots(full) + " dots; half off: " + dots(half) + "; dragging corner 3 (103,100): drawn " + dragged.at.includes("103,100")
-            + ", without the drag " + full.at.includes("103,100") + " (gap " + GAP + ")");
+        () => "pattern: " + onPattern.length + " ops; bounded: " + dots(onBounded) + " dots (out of its Draw: " + dots(offEdit) + ", and "
+            + dots(offEditBig) + " on 2000 corners, " + lines(offEditBig) + " lines in " + traces(offEditBig) + " traces); 2000 corners: " + lines(full) + " lines in "
+            + traces(full) + " traces, " + dots(full) + " dots; half off: " + dots(half) + "; dragging corner 3 (103,100): drawn "
+            + dragged.at.includes("103,100") + ", without the drag " + full.at.includes("103,100") + " (gap " + GAP + ")");
+  // 5e2. THE AREA ON THE CARD READS AS AN AREA (2026-11-30, Andy: "Imported boundary lines need to be more distinct in the
+  // display"): closed, its tint, then a band of its ink inside its edge (clipped to it), then the line on a dark casing -
+  // the passage's casing, wider than the line - in the area's ink; being drawn, no tint and no band, the line dashed on
+  // the same casing. The dots after.
+  const sq = [LL(SW), LL(SE), LL(NE)], open = draw(true, sq, null, px, false);
+  const S = onBounded.strokes, O = open.strokes, at = (ops, k) => ops.indexOf(k);
+  const is = (s, color, w, dash) => !!s && s[0] === color && s[1] === w && s[2] === dash;
+  check("5e2. the card's area is BANDED and CASED: closed, its tint, a band of its ink " + INK.AREA_BAND_PX + " px wide clipped "
+        + "inside its edge - to the ring itself, and undone before its line is drawn on the passage's dark casing; being "
+        + "drawn, the dashed line on that casing, no band",
+        () => is(S[0], INK.AREA_BAND, 2 * INK.AREA_BAND_PX, "") && at(onBounded, "fill") < at(onBounded, "clip")
+              && at(onBounded, "clip") < at(onBounded, "stroke")
+              && clippedTo(S[0], S[2]) && unclipped(S[1]) && unclipped(S[2]) && S.slice(3).every(unclipped) && allUndone(onBounded)
+              && is(S[1], INK.PASSAGE_CASING, INK.AREA_W + 3, "") && is(S[2], INK.AREA_INK, INK.AREA_W, "")
+              && S.slice(3).every((s) => s[0] === "#160d02") && S.length === 3 + dots(onBounded)
+              && !open.includes("clip") && !open.slice(0, at(open, "stroke")).includes("fill")         // (the dots fill, after)
+              && is(O[0], INK.PASSAGE_CASING, INK.AREA_W + 3, "")
+              && O[1] && O[1][1] === INK.AREA_W && O[1][2] === "6,4" && /200,120,220/.test(O[1][0]),
+        () => JSON.stringify({ closed: S.slice(0, 3).map((s) => s.slice(0, 5)), ring: S[2] && S[2][5], open: O.slice(0, 2).map((s) => s.slice(0, 5)),
+                               ops: onBounded.slice(0, 12), left: { stack: onBounded.state.__stack.length, clip: onBounded.state.__clip } }));
+}
+{
+  // 5e3. THE LIST'S OTHER AREAS READ AS AREAS TOO (2026-11-30): each dashed on the casing, banded inside its edge - not an
+  // area too small on the chart to hold the band - its number haloed; one already in the plan DIMMED (as it was faint),
+  // the one on the card left to drawBoundary, one off the chart not drawn.
+  const decl = (name) => H.match(new RegExp("const " + name + " = [^;]*;"))[0] + "\n";
+  const DECLS = decl("PASSAGE_CASING") + decl("AREA_INK");
+  const INK = new Function(DECLS + "return {PASSAGE_CASING, AREA_INK, AREA_BAND, AREA_W, AREA_BAND_PX};")();
+  const box = (x, y, w, h) => [{ lat: y, lon: x }, { lat: y, lon: x + w }, { lat: y + h, lon: x + w }, { lat: y + h, lon: x }];
+  const rows = [{ id: "A1", pts: box(100, 100, 200, 100) }, { id: "A2", pts: box(400, 100, 200, 100) },
+                { id: "A3", pts: box(100, 300, 200, 100) }, { id: "A4", pts: box(400, 300, 10, 10) }, { id: "A5", pts: box(5000, 100, 50, 50) }];
+  const ops = [];
+  const ctx = canvasRec(ops);
+  new Function("ctx", "rows",
+    "let surveyBounded = true, boundaryShow = true, mode = 'pan';" + DECLS
+    + "const areaList = {order: rows.map((r) => r.id), rows}, toScreen = (lat, lon) => ({x: lon, y: lat});"
+    + "const areaOnCard = () => rows[0], areaInPlan = () => new Map([['A3', {id: 's1'}]]), viewSize = () => ({w: 1000, h: 800});"
+    + "const areaFacts = (r) => { const ys = r.pts.map((p) => p.lat), xs = r.pts.map((p) => p.lon);"
+    + "  return {N: Math.min(...ys), S: Math.max(...ys), W: Math.min(...xs), E: Math.max(...xs),"
+    + "          mid: {lat: (Math.min(...ys) + Math.max(...ys)) / 2, lon: (Math.min(...xs) + Math.max(...xs)) / 2}}; };"
+    + grab("strokeCased") + grab("fillHaloed") + grab("areaBand") + grab("drawAreaList") + "drawAreaList(toScreen);")(ctx, rows);
+  const S = ops.strokes, is = (s, color, w, dash, a) => !!s && s[0] === color && s[1] === w && s[2] === dash && s[3] === a;
+  const band = (a) => [INK.AREA_BAND, 2 * INK.AREA_BAND_PX, "", a], casing = (a) => [INK.PASSAGE_CASING, 5, "", a], ink = (a) => [INK.AREA_INK, 2, "10,4", a];
+  // its dash is its own: no other line the page or its modules draw is dashed 10, 4 (the deferred runs are 8, 5)
+  const JSDIR = path.join(APP, "static", "js");
+  const JS = fs.readdirSync(JSDIR).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(JSDIR, f), "utf8")).join("\n");
+  const dash10 = ((H + "\n" + JS).match(/\[\s*10\s*,\s*4\s*\]/g) || []).length;
+  check("5e3. the list's other areas: each dashed in the area's ink on the passage's casing - a dash written nowhere else in "
+        + "the page or its modules - banded inside its edge, clipped to its own ring and undone before its line (not one too "
+        + "small on the chart for the band), numbered on a halo; one in the plan dimmed; the card's and one off the chart not drawn",
+        () => dash10 === 1 && S.length === 3 + 3 + 2
+              && is(S[0], ...band(1)) && is(S[1], ...casing(1)) && is(S[2], ...ink(1))                     // A2: not in the plan
+              && is(S[3], ...band(0.5)) && is(S[4], ...casing(0.5)) && is(S[5], ...ink(0.5))               // A3: in the plan, dimmed
+              && is(S[6], ...casing(1)) && is(S[7], ...ink(1))                                             // A4: 10 px, no band
+              && clippedTo(S[0], S[2]) && clippedTo(S[3], S[5]) && S[0][4] !== S[3][4]                    // each to its own ring
+              && [1, 2, 4, 5, 6, 7].every((i) => unclipped(S[i])) && allUndone(ops)
+              && ops.filter((k) => k === "clip").length === 2 && ops.filter((k) => k === "strokeText").length === 3
+              && ops.texts.map((t) => t[0]).join("|") === "2|3 ✓|4" && ops.texts.every((t) => t[1] === INK.AREA_INK),
+        () => JSON.stringify({ dash10, strokes: S.map((s) => s.slice(0, 5)), texts: ops.texts,
+                               left: { stack: ops.state.__stack.length, clip: ops.state.__clip } }));
+}
+{
+  // 5e4. PLAYBACK DRAWS A RECORDED AREA IN THE CHART'S INK, AND ONLY WHERE ITS PLAN APPLIED IT (the review of 2026-11-30:
+  // it drew every kept area whatever the Survey tab said - on PATTERN a lilac area the pattern's lines ran through and
+  // past - and the README and the technical manual cited 5e2 for a parity no test read). static/playback.html's own
+  // drawPlanArea, over the canvas above: survey_bounded read as the page's loadMission reads it (a recorded true or
+  // false wins; none - a plan from before the switch - is Bounded exactly when the ring is closed with 3 or more
+  // corners); the tint, the band, the casing and the line in the PAGE's own ink; and drawn before the plan's lines.
+  const PB = fs.readFileSync(process.env.ASV_PLAYBACK || path.join(APP, "static", "playback.html"), "utf8");
+  const grabPB = (name) => { const start = PB.indexOf("function " + name + "(");
+    if (start < 0) throw new Error("function " + name + " not found in playback.html (renamed?)");
+    let k = PB.indexOf("{", PB.indexOf(")", start)), depth = 0;
+    for (;;) { const c = PB[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
+    return PB.slice(start, k + 1); };
+  const decl = (name) => H.match(new RegExp("const " + name + " = [^;]*;"))[0] + "\n";
+  const INK = new Function(decl("PASSAGE_CASING") + decl("AREA_INK") + "return {PASSAGE_CASING, AREA_INK, AREA_BAND, AREA_W, AREA_BAND_PX};")();
+  const DB = grab("drawBoundary");                                   // the page's tint, and its line while being drawn
+  const TINT = (DB.match(/ctx\.fillStyle = "([^"]+)"; ctx\.fill\((?:"evenodd")?\)/) || [])[1], OPEN = (DB.match(/closed \? AREA_INK : "([^"]+)"/) || [])[1];
+  const px = (lat, lon) => ({ x: (lon + 70.71) * 1e4, y: (43.07 - lat) * 1e4 });
+  const draw = (m) => { const ops = []; const ctx = canvasRec(ops);
+    new Function("ctx", "m", "toScreen", grabPB("drawPlanArea") + "drawPlanArea(m, toScreen);")(ctx, m, px); return ops; };
+  const ring = [LL(SW), LL(SE), LL(NE)];
+  const kept = draw({ boundary: ring, boundary_closed: true, survey_bounded: false });     // PATTERN: kept, not applied
+  const on = draw({ boundary: ring, boundary_closed: true, survey_bounded: true });
+  const old = draw({ boundary: ring, boundary_closed: true });                            // before the switch, closed
+  const oldOpen = draw({ boundary: ring, boundary_closed: false });                       // ... and open
+  const open = draw({ boundary: ring, boundary_closed: false, survey_bounded: true });    // still being drawn
+  const S = on.strokes, O = open.strokes;
+  const is = (s, color, w, dash) => !!s && s[0] === color && s[1] === w && s[2] === dash;
+  const body = PB.slice(PB.indexOf("if(showPlan){"), PB.indexOf("if(route && route.length){", PB.indexOf("if(showPlan){")));
+  const under = body.indexOf("drawPlanArea(mission, toScreen);"), lines = body.indexOf("mission.lines.forEach(");
+  check("5e4. PLAYBACK draws a recorded area in the chart's own ink and only where its plan applied it: nothing for an area "
+        + "kept on PATTERN (or, from before the switch, an open ring); Bounded, the tint, the band clipped to the ring and "
+        + "undone, the line on the casing - the page's colors and widths; being drawn, the dashed line alone; under the plan's lines",
+        () => kept.length === 0 && oldOpen.length === 0 && !!TINT && !!OPEN
+              && JSON.stringify(old.strokes) === JSON.stringify(S) && S.length === 3
+              && on.fills.length === 1 && on.fills[0] === TINT
+              && is(S[0], INK.AREA_BAND, 2 * INK.AREA_BAND_PX, "") && is(S[1], INK.PASSAGE_CASING, INK.AREA_W + 3, "")
+              && is(S[2], INK.AREA_INK, INK.AREA_W, "") && clippedTo(S[0], S[2]) && unclipped(S[1]) && unclipped(S[2]) && allUndone(on)
+              && !open.includes("clip") && !open.includes("fill") && O.length === 2
+              && is(O[0], INK.PASSAGE_CASING, INK.AREA_W + 3, "") && is(O[1], OPEN, INK.AREA_W, "6,4")
+              && under > 0 && lines > under,
+        () => JSON.stringify({ kept: kept.length, oldOpen: oldOpen.length, tint: [TINT, on.fills], on: S.map((s) => s.slice(0, 5)),
+                               open: O.map((s) => s.slice(0, 5)), order: [under, lines] }));
+}
+{
+  // 5e5. THE AREAS UNDER WHAT THE BOAT AND THE PLAN DRAW (the review of 2026-11-30): the heavier ink, drawn where the thin
+  // line was - after the marks, the contacts, the trail and the plan's lines and labels - covered three-quarters of a
+  // channel mark on an area's edge and striped an AIS contact. In render(): over the chart and its keep-out hatching,
+  // under every one of those, and still under the pattern preview.
+  const R = grab("render"), pos = (s) => R.indexOf(s);
+  const area = pos("drawAreaList(toScreen);"), card = pos("drawBoundary(toScreen);");
+  const over = ["drawNogoCached(toScreen", "drawLawBandsCached(toScreen"];
+  const under = ["drawMarks(toScreen);", "drawAIS(toScreen);", "drawAisKeepouts(toScreen);", "trailScreenPath(track",
+                 "mission.lines.forEach((L,i)=>{", "drawSurveyLabels(toScreen);", "drawDeferredSurveys(toScreen);",
+                 "drawSpeedZones(toScreen);", "drawPattern(toScreen);", "drawMissionWaypoints(toScreen"];
+  const missing = over.concat(under).filter((s) => pos(s) < 0);
+  check("5e5. the survey areas are drawn OVER the chart and its keep-out hatching and UNDER the marks, the AIS contacts and "
+        + "their keep-outs, the trail, the plan's lines, labels and waypoints, the speed zones and the pattern preview",
+        () => !missing.length && area > 0 && card > area && R.split("drawBoundary(toScreen);").length === 2
+              && over.every((s) => pos(s) < area) && under.every((s) => pos(s) > card),
+        () => missing.length ? "not found in render(): " + missing.join(", ")
+            : "areas at " + area + "/" + card + "; drawn before them: " + over.map((s) => s.split("(")[0] + " " + pos(s)).join(", ")
+              + "; of the layers meant over them, drawn before them: "
+              + (under.filter((s) => pos(s) < card).map((s) => s.split("(")[0]).join(", ") || "none"));
+}
+
+{
+  // 5e6 (the review of the review, 2026-11-30): EVEN-ODD, as the pattern is clipped (core_geometry pinp). A ring drawn
+  // by hand is not checked for crossing itself, and where it winds its middle twice the canvas's default nonzero rule
+  // tinted and banded that middle as inside - a band on both sides of its inner edges - where no line runs. The card's
+  // band and tint, and playback's, even-odd.
+  // 5e7: THE CHART'S DANGERS OVER THE AREAS' INK. The chart layer carries every charted aid and danger but the lateral
+  // marks - isolated-danger, cardinal, safe-water and special-purpose buoys and beacons, piles, wrecks, obstructions,
+  // rocks: each a red cross - and the areas are drawn over it, their casing and band over most of a cross on an edge.
+  // While an area is drawn every cross on the chart is drawn again over its ink: the page's own drawENCCrossesOverAreas
+  // over chartlayers.js's own symbol (the layer draws its crosses with the same encCrossPath), one path, the chart's
+  // crosses only - in render() after the areas and before the marks; none with ENC off, on Pattern, or no area drawn.
+  const decl = (name) => { const m = H.match(new RegExp("(?:const|let) " + name + " = [^;]*;"));
+    if (!m) throw new Error(name + " not found in the page (renamed?)"); return m[0] + "\n"; };
+  const DECLS = decl("PASSAGE_CASING") + decl("AREA_INK");
+  const px = (lat, lon) => ({ x: (lon + 70.71) * 1e4, y: (43.07 - lat) * 1e4 });
+  const ring = [LL(SW), LL(SE), LL(NE)];
+  const card = (() => { const ops = []; const ctx = canvasRec(ops);
+    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md",
+      "let boundaryShow = true, mode = md; const viewSize = () => ({w: 1000, h: 800});" + DECLS
+      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, true, px, null, 8, true, "pan");
+    return ops; })();
+  const PB = fs.readFileSync(process.env.ASV_PLAYBACK || path.join(APP, "static", "playback.html"), "utf8");
+  const grabPB = (name) => { const start = PB.indexOf("function " + name + "(");
+    if (start < 0) throw new Error("function " + name + " not found in playback.html (renamed?)");
+    let k = PB.indexOf("{", PB.indexOf(")", start)), depth = 0;
+    for (;;) { const c = PB[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
+    return PB.slice(start, k + 1); };
+  const pb = (() => { const ops = []; const ctx = canvasRec(ops);
+    new Function("ctx", "m", "toScreen", grabPB("drawPlanArea") + "drawPlanArea(m, toScreen);")(ctx, { boundary: ring, boundary_closed: true, survey_bounded: true }, px);
+    return ops; })();
+  const EO = '["fill:evenodd","clip:evenodd"]';
+  check("5e6. the card's band and tint, and playback's, are EVEN-ODD - as the pattern is clipped: a ring drawn by hand that "
+        + "crosses itself is not tinted or banded inside where it winds twice and no line runs",
+        () => JSON.stringify(card.rules) === EO && JSON.stringify(pb.rules) === EO,
+        () => JSON.stringify({ card: card.rules, playback: pb.rules }));
+
+  const CL = require(path.join(APP, "static", "js", "chartlayers.js"));
+  const FEATS = [{ role: "hazard_point", geometry: { type: "Point", coordinates: [-70.70, 43.06] } },           // the area's SW corner, (100, 100)
+                 { role: "land_point", geometry: { type: "MultiPoint", coordinates: [[-70.69, 43.05], [-70.90, 43.0]] } },  // (200, 200), and far off the chart
+                 { role: "land", geometry: { type: "Polygon", coordinates: [[[-70.7, 43.0], [-70.6, 43.0], [-70.6, 43.1], [-70.7, 43.0]]] } },
+                 { role: "sounding", geometry: { type: "Point", coordinates: [-70.695, 43.055] } }];
+  const crosses = (o) => { const ops = []; const ctx = canvasRec(ops);
+    new Function("ctx", "env", "toScreen", "ENC_CROSS_INK", "ENC_CROSS_W", "encCrossPath", "encPointCoords",
+      "let encShow = env.enc, surveyBounded = env.bounded, boundaryShow = env.show, mode = env.mode, boundary = env.boundary, areaList = env.list;"
+      + "const sea = {enc: {features: env.feats}}; const viewSize = () => ({w: 1000, h: 800});"
+      + decl("encCrossMemo") + grab("drawENCCrossesOverAreas") + "drawENCCrossesOverAreas(toScreen);")(
+        ctx, { enc: true, bounded: true, show: true, mode: "pan", boundary: ring, list: null, feats: FEATS, ...(o || {}) },
+        px, CL.ENC_CROSS_INK, CL.ENC_CROSS_W, CL.encCrossPath, CL.encPointCoords);
+    return ops; };
+  const shown = crosses(), listOnly = crosses({ boundary: [], list: { rows: [{ id: 1 }] } }), none = crosses({ boundary: [], list: null });
+  const encOff = crosses({ enc: false }), pattern = crosses({ bounded: false }), hidden = crosses({ show: false });
+  const editing = crosses({ show: false, mode: "bound" });
+  const at = (ops) => ((ops.strokes[0] || [])[5] || "").split(" ").filter(Boolean)
+    .map((q) => q.split(",").map((v) => Math.round(+v)).join(","));
+  const one = (ops) => ops.strokes.length === 1 && ops.strokes[0][0] === CL.ENC_CROSS_INK && ops.strokes[0][1] === CL.ENC_CROSS_W
+                      && ops.strokes[0][2] === "" && ops.strokes[0][3] === 1 && ops.strokes[0][4] === null;
+  const R = grab("render"), pos = (q) => R.indexOf(q);
+  const CLS = fs.readFileSync(path.join(APP, "static", "js", "chartlayers.js"), "utf8");
+  const dENC = CLS.slice(CLS.indexOf("export function drawENC("), CLS.indexOf("\n}", CLS.indexOf("export function drawENC(")));
+  check("5e7. THE CHART'S DANGERS OVER THE AREAS' INK: while an area is drawn (the card's, a list's, or one being edited), "
+        + "every charted hazard and land point's cross on the chart is drawn again over it - the layer's own symbol, one "
+        + "path, none off the chart, no other feature - after the areas and before the marks in render(); none with ENC off, "
+        + "on Pattern, with the areas hidden or none drawn; and the layer draws its crosses with the same encCrossPath",
+        () => one(shown) && JSON.stringify(at(shown)) === JSON.stringify(["96,96", "104,104", "104,96", "96,104", "196,196", "204,204", "204,196", "196,204"])
+              && one(listOnly) && one(editing)
+              && none.strokes.length === 0 && encOff.strokes.length === 0 && pattern.strokes.length === 0 && hidden.strokes.length === 0
+              && pos("drawENCCrossesOverAreas(toScreen);") > pos("drawBoundary(toScreen);") && pos("drawBoundary(toScreen);") > 0
+              && pos("drawENCCrossesOverAreas(toScreen);") < pos("drawMarks(toScreen);")
+              && /encCrossPath\(ctx, s\)/.test(dENC) && !/moveTo\(s\.x-4/.test(dENC),
+        () => JSON.stringify({ shown: [shown.strokes.length, at(shown)], list: listOnly.strokes.length, editing: editing.strokes.length,
+                               none: none.strokes.length, encOff: encOff.strokes.length, pattern: pattern.strokes.length, hidden: hidden.strokes.length,
+                               order: [pos("drawBoundary(toScreen);"), pos("drawENCCrossesOverAreas(toScreen);"), pos("drawMarks(toScreen);")] }));
 }
 
 // ── 5f-5k. THE AREAS FROM A FILE (2026-11-27, Andy: "a GEOJSON boundary survey file may come in with multiple survey

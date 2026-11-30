@@ -3,10 +3,10 @@
 // Andy, on his own console at Eastport: "This should be a simple survey pattern. What is the story with the line
 // heading out to the northwest?", then "there is a line drawn from buoy 7 to buoy 9", then "its a green dashed line
 // like a survey line". That is a LAYER question, and answering it by inference cost most of a session - the console
-// draws seven things that look like lines and only their colour and dash tell them apart. Whatever that one was, the
+// draws seven things that look like lines and only their color and dash tell them apart. Whatever that one was, the
 // operator should not have to ask twice: the chart answers it now.
 //
-// ⚠ THE COLOUR CONVENTION IS THE TRAP, so every answer names it: committed survey lines are YELLOW and are what the
+// ⚠ THE COLOR CONVENTION IS THE TRAP, so every answer names it: committed survey lines are YELLOW and are what the
 // vessel runs; the uploaded route is the ONLY green; the pattern preview is CYAN and is NOT in the plan (review #19);
 // a measurement is MAGENTA, the mariner's own ink, never uploaded.
 // DRIVEN: the page's own identifyAt / idSegDist / idScreen and sayWhatIsHere, over a fixture chart with every layer
@@ -20,12 +20,16 @@
 //   anything answers however far the click was -> 4, 7 the distance is measured to the line's START -> 1, 2, 3, 5, 6, 7
 //   the uploaded route is never identified -> 3        the measurement being drawn is missed -> 6
 //   nothing found is answered with silence -> 7        the row is gated on arming, like a command -> 8
-//   the committed line no longer names its colour -> 1
+//   the committed line no longer names its color -> 1
 //   the keep-outs read as lat/lon again, not in the model's plane -> 3   the model read with the wrong shape -> 3
 //   the box skip rejects a keep-out that IS in reach -> 3b
 // 2026-09-16, THE RED JOIN (check 9) - 4 more, 4 caught: a red join never identified -> 9; scanned after the preview
 //   runs, so a tie at the shared run end names the run -> 9; the reversal and hop wording swapped -> 9; a stale red
 //   list answered with no punch on the chart -> 9
+// THE REVIEW OF 2026-11-30, THE SURVEY AREAS (3d-3f) - 9 more, 9 caught: an open ring said banded -> 3d; the card's
+//   area named while hidden, or hidden even while being edited -> 3e; the list's areas never asked, asked while hidden,
+//   the card's own row asked as a list area, the box skip with no reach, IN THE PLAN not said, the area's name
+//   dropped -> 3f
 // ⚠ THE KEEP-OUT BRANCH WAS WRONG AND THIS SUITE AGREED WITH IT. The model's entries are {pts} / {ring} of {e,n} in
 // the console's FLAT PLANE; the first version read them as bare lat/lon arrays, found nothing, said nothing, and the
 // fixture had copied its shape from the code rather than from the model. THE LIVE CHECK is what caught it - a grid of
@@ -133,6 +137,12 @@ const makePage = (W) => new Function("W", "banners", "distTo", "azTo", "\"use st
   "      nogo = W.nogo, zoom = 15;" +
   // the Survey tab's switch (2026-10-16): BOUNDED unless a world says Pattern - 3c
   "const surveyBounded = W.surveyBounded !== false;" +
+  // the Area layer shown unless a world hides it, the chart's mode, and the list of areas from a file (2026-11-30: 3d-3f)
+  "const boundaryShow = W.boundaryShow !== false, mode = W.mode || 'pan', areaList = W.areaList || null;" +
+  "const areaOnCard = () => W.areaOnCard || null, areaInPlan = () => new Map((W.areaInPlan || []).map((id) => [id, {}]));" +
+  "const areaFacts = (r) => { let S = 90, N = -90, Wd = 180, E = -180;" +
+  "  for(const p of r.pts){ S = Math.min(S, p.lat); N = Math.max(N, p.lat); Wd = Math.min(Wd, p.lon); E = Math.max(E, p.lon); }" +
+  "  return {S, N, W: Wd, E}; };" +
   // the page's projection, replaced by a flat one so a pixel distance in the checks is a stated number
   "const originPx = () => ({ x: 0, y: 0 });" +
   // the map centre and the model's own bounding-box test: identifyAt skips a keep-out whose box is out of
@@ -144,6 +154,7 @@ const makePage = (W) => new Function("W", "banners", "distTo", "azTo", "\"use st
   "const lineNo = (k) => k + 1, lineCount = () => mission.lines.length, linePartTxt = () => '';" +
   "const showBanner = (t) => banners.push(t);" +
   decl(/^const IDENTIFY_PX = [^;]*;/m) + "\n" +
+  grab("boundaryActive") + "\n" +
   grab("idScreen") + "\n" + grab("idSegDist") + "\n" + grab("identifyAt") + "\n" + grab("sayWhatIsHere") + "\n" +
   "return { identifyAt, idSegDist, sayWhatIsHere };")(W, banners, distTo, azTo);
 const page = makePage(world);
@@ -152,7 +163,7 @@ const hitAt = (dLat, dLon) => page.identifyAt(P(dLat, dLon));
 
 // 1. the committed survey line, which is what the operator hopes any line is
 const l1 = hitAt(0, 0.005);
-check("1. a click on a committed survey line names it, numbers it, and says it is the plan - in the colour the "
+check("1. a click on a committed survey line names it, numbers it, and says it is the plan - in the color the "
       + "legend uses",
       () => l1 && l1.layer === "survey" && /COMMITTED survey line — L1 of 2/.test(l1.what)
             && /Yellow/.test(l1.what) && /the vessel will run it/.test(l1.what),
@@ -188,6 +199,46 @@ const patPage = makePage(Object.assign({}, world, { surveyBounded: false }));
 const onArea = patPage.identifyAt(P(0.004, 0.005));
 check("3c. on PATTERN the kept area is not drawn, so a click on it does not name it",
       () => !onArea || onArea.layer !== "boundary", () => onArea ? onArea.layer : "nothing there");
+
+// 3d-3f. THE AREAS AS THE CHART DRAWS THEM (the review of 2026-11-30). 3d: the card's area named in the ink it is drawn
+//     in - closed, banded; still being drawn, dashed and not yet clipping anything (the first wording said "banded
+//     inside" of both) - 3e: not at all with the Area layer hidden (it is not drawn) unless it is being edited (it is);
+//     3f: the list's other areas, which drawAreaList draws dashed and numbered and this answered "Nothing the console
+//     drew" about - each by its number, its file and its name, one in the plan said so, the card's own left to 3d, and an
+//     area whose box is out of reach not scanned.
+const area3 = P(0.004, 0.005);
+const openPage = makePage(Object.assign({}, world, { boundaryClosed: false })).identifyAt(area3);
+const closedHit = page.identifyAt(area3);
+const hiddenHit = makePage(Object.assign({}, world, { boundaryShow: false })).identifyAt(area3);
+const editHit = makePage(Object.assign({}, world, { boundaryShow: false, mode: "bound" })).identifyAt(area3);
+check("3d. the card's area is named as it is drawn: closed, 'banded inside'; still being drawn, the DASHED line, not "
+      + "closed, nothing clipped to it - and never 'banded' then",
+      () => closedHit && closedHit.layer === "boundary" && /banded inside/.test(closedHit.what) && /clipped to/.test(closedHit.what)
+            && openPage && openPage.layer === "boundary" && /being drawn \(the dashed lilac line/.test(openPage.what)
+            && /nothing is clipped to it/.test(openPage.what) && !/banded/.test(openPage.what),
+      () => (closedHit ? closedHit.what.slice(0, 70) : "nothing") + " | " + (openPage ? openPage.what.slice(0, 90) : "nothing"));
+check("3e. with the Area layer hidden the card's area is not drawn, and a click on it does not name it - unless it is "
+      + "being edited (the Area row's Draw), when it is drawn",
+      () => (!hiddenHit || hiddenHit.layer !== "boundary") && editHit && editHit.layer === "boundary",
+      () => "hidden: " + (hiddenHit ? hiddenHit.layer : "nothing") + "; editing: " + (editHit ? editHit.layer : "nothing"));
+{
+  const box = (dLat, dLon, h, w) => [P(dLat, dLon), P(dLat, dLon + w), P(dLat + h, dLon + w), P(dLat + h, dLon)];
+  const rows = [{ id: "A1", name: "North block", pts: box(0.0004, 0.02, 0.0002, 0.002) },     // on the card
+                { id: "A2", name: "Mid", pts: box(0.0004, 0.03, 0.0002, 0.002) },
+                { id: "A3", name: "", pts: box(0.0004, 0.04, 0.0002, 0.002) }];               // unnamed, in the plan
+  const L = { file: "job.geojson", order: ["A1", "A2", "A3"], rows };
+  const lp = (o) => makePage(Object.assign({}, world, { areaList: L, areaOnCard: rows[0], areaInPlan: ["A3"] }, o || {}));
+  const a2 = lp().identifyAt(P(0.0004, 0.031)), a3 = lp().identifyAt(P(0.0004, 0.041));
+  const a1 = lp().identifyAt(P(0.0004, 0.021)), off = lp().identifyAt(P(0.0004, 0.035));
+  const pat = lp({ surveyBounded: false }).identifyAt(P(0.0004, 0.031)), hid = lp({ boundaryShow: false }).identifyAt(P(0.0004, 0.031));
+  check("3f. the LIST'S OTHER AREAS answer as themselves - their number in the run order, the file, the name (else the id), "
+        + "'in the plan' for one that is; not the card's (3d names that one), not between them, not on PATTERN or hidden",
+        () => a2 && a2.layer === "area" && /^AREA 2 of the 3 from job\.geojson, "Mid" \(the dashed lilac line/.test(a2.what)
+              && !/IN THE PLAN/.test(a2.what) && /not a line the vessel runs/.test(a2.what)
+              && a3 && a3.layer === "area" && /^AREA 3 of the 3 from job\.geojson, "A3"/.test(a3.what) && /IN THE PLAN already/.test(a3.what)
+              && !a1 && !off && !pat && !hid,
+        () => [a2, a3, a1, off, pat, hid].map((h) => h ? h.layer + ": " + h.what.slice(0, 60) : "nothing").join(" | "));
+}
 
 // 3b. ⚠ NEAR a keep-out, not ON it. The model's boxes are what keep a thousand-feature model off the main thread
 //     (measured live at New Castle: 210-320 ms a click without the skip, 1-36 ms with it), and a keep-out line's own
