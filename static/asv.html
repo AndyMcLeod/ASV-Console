@@ -25190,6 +25190,50 @@ $("#c_approach").onchange = ()=>{
   saveMission();
   cmd("/api/cmd/approach", {m:v});               // apply live to the running sim
 };
+// A RADIUS KEYED IN AS THE NUMBER ALREADY SHOWN IS TYPED TOO (2026-11-30; Andy: "Fix the typed-field nit"). A browser
+// fires a field's change only when its text differs from the text it held at its last commit - its focus, or a change -
+// so the vessel's own 4 m keyed in as 4, to keep it through a switch, committed nothing: radiusTyped never ran and the
+// radius stayed hers, to follow the next vessel. Emptying the field and keying the 4 again was no way round: the text
+// is the same when the field is left (both measured in Edge on the page before this). So a radius field notes the
+// TEXT its operator's last keystroke left - an input the operator made, never a relayed or scripted one, and only one
+// that PUT text in (its inputType insert...): a deletion drops the note - until its next change, and a field LEFT, or
+// entered, STILL HOLDING that text is committed as if it had changed. Only then: a field clicked into and left commits
+// nothing, as before; one whose text did change has the browser's own change, which comes before the blur and before
+// Enter's timer (both measured) and clears the note - so never this commit too. THE REVIEW OF 2026-11-30: a key pressed
+// and taken back (5, then Backspace) is not the number typed - with a vessel switch landing meanwhile it pinned the old
+// vessel's radius and sent it live - so the deletion drops the note; emptied and keyed again, the last key puts the
+// number in. And a field a script wrote under the cursor since the last keystroke - loadMission's radiiShown() writes
+// the plan's radius over a focused field, a vessel switch's load among them - is left to the browser, as before this:
+// committing it saved a number the operator never typed (the new vessel's own 2 m, as typed). Enter's commit waits
+// for the browser's change, and is dropped if the text has moved since the key (a hidden page's timer can wait a
+// second); the field is still committed when it is left. The chart window's fields commit by a change of their own
+// (below); the controls window's input and change go to the chart (setupUISplit, fwdVal), so it keeps its own note and
+// RELAYS the commit, which the chart carries out as a change.
+function retypeCommits(commit){
+  const ids = ["c_arrival", "c_approach"], keyed = new Map();      // id -> the text the operator's last key left
+  const due = el => { const t = keyed.get(el.id); if(keyed.delete(el.id) && t === el.value) commit(el); };
+  return {
+    ids,
+    input: e => { const el = e.target;
+      if(!e.isTrusted || !el || !ids.includes(el.id)) return;
+      if(/^insert/.test(e.inputType || "")) keyed.set(el.id, el.value); else keyed.delete(el.id); },
+    change: e => { if(e.target) keyed.delete(e.target.id); },
+    left: e => { if(e.target) due(e.target); },
+    key: e => { const el = e.target;
+      if(e.key !== "Enter" || !el || !keyed.has(el.id)) return;
+      const was = el.value;
+      setTimeout(() => { if(el.value === was) due(el); }, 0); },
+  };
+}
+if(UIROLE !== "controls"){
+  const rc = retypeCommits(el => el.dispatchEvent(new Event("change", {bubbles: true})));
+  for(const id of rc.ids){
+    const el = document.getElementById(id);
+    if(!el) continue;
+    el.addEventListener("input", rc.input); el.addEventListener("change", rc.change);
+    el.addEventListener("blur", rc.left); el.addEventListener("keydown", rc.key);
+  }
+}
 // PLAN SPEED IS AN INPUT TO THE PLAN, NOT A LABEL ON IT. Everything below depends on it:
 // the minimum turn radius the boat can hold, and therefore whether each line-to-line
 // reversal is a semicircle, a teardrop or untrackable; the survey and approach durations;
@@ -25882,14 +25926,20 @@ function setupUISplit(){
   if(!uiBus) return;
   const sel = UI_BRIDGED.join(",");
   if(UIROLE === "controls"){
+    // a radius keyed in as the number shown, then left or entered, is relayed as its commit (retypeCommits)
+    const rc = retypeCommits(el => uiBus.postMessage({t:"ev", kind:"val", id:el.id, value:el.value, checked:el.checked,
+                                                       ev:"change"}));
     const fwdVal = e=>{ if(!e.isTrusted) return; const el=e.target;
       if(!el.id || !el.closest || !el.closest(sel)) return;
+      (e.type === "input" ? rc.input : rc.change)(e);
       // (`ev`: which event this was - a keystroke is an input, the commit a change; the chart carries out only a change
       //  as one, the review of 2026-11-30 - see the chart's side below)
       uiBus.postMessage({t:"ev", kind:"val", id:el.id, value:el.value, checked:el.checked, ev:e.type});
       e.stopImmediatePropagation(); };               // block the local handler; main owns the logic
     document.addEventListener("input", fwdVal, true);
     document.addEventListener("change", fwdVal, true);
+    document.addEventListener("focusout", rc.left, true);
+    document.addEventListener("keydown", rc.key, true);
     document.addEventListener("click", e=>{ if(!e.isTrusted) return;
       const el = e.target.closest("[id]");
       if(!el || !el.closest(sel)) return;

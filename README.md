@@ -1803,7 +1803,8 @@ rules (2026-10-14, Andy: "Move waypoint approach and arrival status and end of p
 Planning card"), holds what the command bar did: the arrival radius (Arrival m), the approach
 radius (Approach m) and the End of plan; it folds to one line like Route rules. **The two radii
 are the vessel's own until one is typed** (2026-11-30, Andy's defaults: 2 m each on the small-class
-boat and BEN, 4 m each on both DriX variants): a radius typed stays with the plan whatever the
+boat and BEN, 4 m each on both DriX variants): a radius typed - even the number the field already
+shows - stays with the plan whatever the
 vessel (a 0 is held to the field's minimum, as 80 is to 50), emptying the field puts the vessel's
 back, and a radius left untyped follows a vessel switch - and a console restarted with the vessel's
 file changed - though a field you are typing in when a vessel arrives is left as you have it until you

@@ -628,6 +628,100 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
           () => py.arrival.length > 0 && py.approach.length > 0 && JSON.stringify(py) === JSON.stringify(pg),
           () => "console " + JSON.stringify(py) + "; page " + JSON.stringify(pg));
   }
+  {
+    // 14f. A RADIUS KEYED IN AS THE NUMBER ALREADY SHOWN IS TYPED TOO (2026-11-30; Andy: "Fix the typed-field nit"). A
+    // browser fires a field's change only when its text differs from the text at its last commit, so the vessel's own
+    // 4 m keyed in as 4 committed nothing and stayed hers. The chart window's two fields, their own handlers and the
+    // page's wiring (retypeCommits), driven with the events a browser sends - measured in Edge: a keystroke is a trusted
+    // input; a changed text's change comes before the blur, and Enter's before any timer; the same text has none. A
+    // field keyed and left, or entered, commits once; one only clicked into, or given a relayed input, commits nothing;
+    // one whose text changed commits by the browser's change alone; Enter's commit is dropped when the text moved after
+    // the key; and the controls window wires none of it here (its relay is ui_split_peers 10c). And (the review of
+    // 2026-11-30) a key taken back (5, then Backspace) is not the number typed, nor is a field a script wrote since the
+    // key - loadMission writes the plan's radius over a focused field - so neither commits; emptied and keyed again
+    // does. The field's value is TEXT here, as an input's is: a plain property kept radiiShown's NUMBER, so the Enter
+    // timer's text test failed for a reason no browser has, and a timer that ignored the note passed.
+    const HM = H.match(/^\$\("#c_arrival"\)\.onchange = .*\n\$\("#c_approach"\)\.onchange = [\s\S]*?\n\};/m);
+    const WIRE = H.match(/^if\(UIROLE !== "controls"\)\{\n  const rc = retypeCommits\([\s\S]*?\n\}\n/m);
+    const has = !!(HM && WIRE && H.includes("function retypeCommits("));
+    const mk = (id, value) => {
+      const L = {};
+      let text = String(value);
+      const el = { id, get value() { return text; }, set value(v) { text = String(v); }, onchange: null, L,
+        addEventListener: (t, fn) => { (L[t] = L[t] || []).push(fn); },
+        // a dispatched event as the page's handlers see it: the onchange property first (set before the wiring), then
+        // the listeners in the order added
+        dispatchEvent: (ev) => { const e = { type: ev.type, isTrusted: !!ev.isTrusted, key: ev.key, inputType: ev.inputType,
+                                             target: el };
+          if (e.type === "change" && el.onchange) el.onchange(e);
+          (L[e.type] || []).forEach((f) => f(e)); } };
+      return el;
+    };
+    const world = (role) => {
+      const els = { c_arrival: mk("c_arrival", "3"), c_approach: mk("c_approach", "4") };
+      const saves = [], cmds = [], timers = [];
+      // eslint-disable-next-line no-eval
+      const F = has ? eval("(function(){ let mission = { arrival_radius_m: 3, arrival_radius_set: false, "
+        + "approach_radius_m: 4, approach_radius_set: false };"
+        + " const V = { VESSEL: { maneuvering: { arrival_radius_m: 3, approach_m: 4 } } };"
+        + " const UIROLE = " + JSON.stringify(role) + ";"
+        + " const $ = (s) => els[s.slice(1)]; const document = { activeElement: null, getElementById: (i) => els[i] || null };"
+        + " const setTimeout = (fn) => { timers.push(fn); };"
+        + " const saveMission = () => { saves.push(1); }; const cmd = (p, b) => { cmds.push(b && b.m); };"
+        + " const updateEaseNote = () => {};\n"
+        + RADII + "\n" + grab("radiusTyped") + "\n" + HM[0] + "\n" + grab("retypeCommits") + "\n" + WIRE[0]
+        + "\nreturn { plan: () => mission }; })()") : null;
+      return { els, saves, cmds, timers, F };
+    };
+    const W = world("main");
+    // a keystroke that puts text in, one that takes it out, and a script's write (no event at all)
+    const key = (id, text) => { W.els[id].value = text;
+      W.els[id].dispatchEvent({ type: "input", isTrusted: true, inputType: "insertText" }); };
+    const del = (id, text) => { W.els[id].value = text;
+      W.els[id].dispatchEvent({ type: "input", isTrusted: true, inputType: "deleteContentBackward" }); };
+    const script = (id, text) => { W.els[id].value = text; };
+    // a relayed or scripted input - the page's relay sends a bare Event; this one even names an insertion - notes nothing
+    const relayed = (id, text) => { W.els[id].value = text;
+      W.els[id].dispatchEvent({ type: "input", isTrusted: false, inputType: "insertText" }); };
+    const change = (id) => W.els[id].dispatchEvent({ type: "change", isTrusted: true });
+    const leave = (id) => W.els[id].dispatchEvent({ type: "blur", isTrusted: true });
+    const enter = (id) => W.els[id].dispatchEvent({ type: "keydown", isTrusted: true, key: "Enter" });
+    const tick = () => W.timers.splice(0).forEach((f) => f());
+    const snap = () => { const m = W.F.plan(); return [m.arrival_radius_set, m.approach_radius_set, W.saves.length, W.cmds.join()]; };
+    const seen = {};
+    if (has) {
+      leave("c_approach"); seen.clickedAndLeft = snap();
+      relayed("c_arrival", "3"); leave("c_arrival"); seen.relayed = snap();
+      key("c_arrival", "35"); del("c_arrival", "3"); leave("c_arrival"); seen.takenBack = snap();
+      key("c_arrival", "3"); script("c_arrival", "2"); leave("c_arrival"); seen.scriptWrite = snap(); script("c_arrival", "3");
+      key("c_arrival", "1"); script("c_arrival", "3"); leave("c_arrival"); seen.writtenBack = snap();
+      key("c_arrival", "3"); W.els.c_arrival.dispatchEvent({ type: "keydown", isTrusted: true, key: "ArrowLeft" }); tick();
+      seen.otherKey = snap(); leave("c_arrival"); seen.sameLeft = snap();
+      key("c_approach", "4"); script("c_approach", "2"); enter("c_approach"); tick(); seen.scriptEnter = snap();
+      script("c_approach", "4");
+      del("c_approach", ""); key("c_approach", "4"); enter("c_approach"); seen.sameEnterKey = snap(); tick(); seen.sameEnter = snap();
+      leave("c_approach"); seen.sameEnterLeft = snap();
+      key("c_approach", "5"); change("c_approach"); leave("c_approach"); seen.changedLeft = snap();
+      key("c_approach", "6"); enter("c_approach"); change("c_approach"); tick(); leave("c_approach"); seen.changedEnter = snap();
+      key("c_approach", "6"); enter("c_approach"); key("c_approach", "65"); tick(); seen.movedTick = snap();
+      change("c_approach"); leave("c_approach"); seen.movedLeft = snap();
+    }
+    const C = has ? world("controls") : null;
+    const wiredHere = C ? Object.keys(C.els.c_arrival.L).length + Object.keys(C.els.c_approach.L).length : -1;
+    const want = { clickedAndLeft: [false, false, 0, ""], relayed: [false, false, 0, ""], takenBack: [false, false, 0, ""],
+                   scriptWrite: [false, false, 0, ""], writtenBack: [false, false, 0, ""], otherKey: [false, false, 0, ""],
+                   sameLeft: [true, false, 1, ""], scriptEnter: [true, false, 1, ""],
+                   sameEnterKey: [true, false, 1, ""], sameEnter: [true, true, 2, "4"], sameEnterLeft: [true, true, 2, "4"],
+                   changedLeft: [true, true, 3, "4,5"], changedEnter: [true, true, 4, "4,5,6"],
+                   movedTick: [true, true, 4, "4,5,6"], movedLeft: [true, true, 5, "4,5,6,50"] };
+    check("14f. a radius KEYED IN AS THE NUMBER ALREADY SHOWN is typed too - the field left, or entered (after the key), "
+          + "commits it once, saved and Approach m sent live, emptied and keyed again too; a field only clicked into, given "
+          + "a relayed input or another key, a key taken back, or a field a script wrote since the key commits nothing; one whose text changed commits by the browser's change alone; Enter's commit is dropped when the "
+          + "text moved after the key, and the leave commits it; the controls window wires none of it on its fields",
+          () => has && JSON.stringify(seen) === JSON.stringify(want) && wiredHere === 0,
+          () => (has ? JSON.stringify(seen) : "retypeCommits, its wiring or the handlers not found")
+                + "; listeners on the controls window's fields " + wiredHere);
+  }
 
   __finished = true;
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

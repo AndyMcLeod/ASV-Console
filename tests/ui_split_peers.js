@@ -125,6 +125,9 @@ const lockApi = page => ({ request: (name, cb) => new Promise(done => { locks.qu
 
 const SRC = [grabDecl("UI_BRIDGED"), grabDecl("UI_PEER_GONE_MS"), grabDecl("UI_LOCK"), grab("uiCardsTo"),
              grab("setupUISplit"), grab("pushUISync"), grab("applyUISync"),
+             // the controls window's relay of a radius keyed in as the number shown (2026-11-30; 10c) - lifted when the
+             // page has it, so the suite still runs against a build from before it
+             ...(H.includes("function retypeCommits(") ? [grab("retypeCommits")] : []),
              grabDecl("uiMirrored"), grab("uiSameNode"), grab("uiMorph"),      // the mirror's patch (ui_tooltips 17-18)
              grab("uiPeersPrune"), grab("uiSplitApply"), grab("uiSupervisionChanged"), grab("uiOlder"), grab("uiYield"),
              // ⚠ applySupervisor ALSO ADOPTS AN AVOIDING RECORD THE CONSOLE KEPT ACROSS A HANDOVER since
@@ -453,6 +456,64 @@ check("9b. the cards on the chart and the controls window closed: they stay on t
               && typedG === "9" && silent === "2.5" && typedK === "7" && hello === "12"
               && JSON.stringify(changes) === JSON.stringify(["sp_spacing"]) && F.fired.length === 0,
         () => JSON.stringify({ typed, freed, typedG, silent, typedK, hello, changes, viewOnly: F.fired.length }));
+}
+
+// 10c. A RADIUS KEYED IN AS THE NUMBER ALREADY SHOWN IS TYPED TOO (2026-11-30; Andy: "Fix the typed-field nit"). A
+// browser fires a field's change only when its text differs from the text at its last commit, so in the controls
+// window the vessel's own 4 m keyed in as 4 relayed only inputs, and the chart never committed it. The controls window
+// notes a keystroke in Arrival m or Approach m until the field's next change, and a field left (focusout), or entered
+// (after the key's own change), with one noted RELAYS the commit - the chart carries it out as a change. A field only
+// clicked into commits nothing; one whose text changed is relayed by its own change alone; Enter's commit is dropped
+// when the text moved after the key; another field (Buffer) is left to the browser; and an untrusted input notes nothing.
+// And (the review of 2026-11-30) a key taken back (5, then Backspace) relays nothing, nor does a field written since the
+// key; a changed text entered is relayed once, by its own change.
+{
+  const K = pages.filter(p => p.role === "controls" && !p.closed).pop();
+  const fld = {};
+  const at = (id, value) => { const t = fld[id] = fld[id] || { id, value: "", checked: false, closest: () => ({}) };
+                              if (value != null) t.value = value; return t; };
+  const fire = (ev, id, value, more) => (K.docOn[ev] || []).forEach(fn => fn(Object.assign({ isTrusted: true, type: ev,
+    inputType: ev === "input" ? "insertText" : undefined, stopImmediatePropagation() {}, target: at(id, value) }, more || {})));
+  const n0 = K.sent.length;
+  const commits = () => K.sent.slice(n0).filter(m => m.t === "ev" && m.ev === "change").map(m => m.id + "=" + m.value);
+  E.fired.length = 0;
+  const seen = {};
+  fire("focusout", "c_approach", "4"); seen.clickedAndLeft = commits().join();
+  fire("input", "c_approach", "4", { isTrusted: false }); fire("focusout", "c_approach"); seen.untrusted = commits().join();
+  fire("input", "c_approach", "4"); fire("keydown", "c_approach", null, { key: "ArrowLeft" }); await advance(10);
+  seen.otherKey = commits().join(); fire("focusout", "c_approach"); seen.sameLeft = commits().join();
+  fire("input", "c_approach", "45"); fire("input", "c_approach", "4", { inputType: "deleteContentBackward" });
+  fire("focusout", "c_approach"); seen.takenBack = commits().join();
+  fire("input", "c_approach", "4"); at("c_approach", "2"); fire("focusout", "c_approach"); seen.scriptWrite = commits().join();
+  at("c_approach", "4");
+  fire("input", "c_approach", "5"); fire("change", "c_approach", "5"); fire("focusout", "c_approach");
+  seen.changedLeft = commits().join();
+  fire("input", "sp_buffer", "12"); fire("focusout", "sp_buffer"); seen.buffer = commits().join();
+  fire("input", "c_arrival", "3"); fire("keydown", "c_arrival", null, { key: "Enter" }); seen.sameEnterKey = commits().join();
+  await advance(10); seen.sameEnter = commits().join();
+  fire("focusout", "c_arrival"); seen.sameEnterLeft = commits().join();
+  fire("input", "c_arrival", "3"); fire("keydown", "c_arrival", null, { key: "Enter" }); fire("input", "c_arrival", "35");
+  await advance(10); seen.movedTick = commits().join();
+  fire("change", "c_arrival", "35"); fire("focusout", "c_arrival"); seen.movedLeft = commits().join();
+  fire("input", "c_arrival", "7"); fire("keydown", "c_arrival", null, { key: "Enter" }); fire("change", "c_arrival", "7");
+  await advance(10); fire("focusout", "c_arrival"); seen.changedEnter = commits().join();
+  const changes = E.fired.filter(f => f[1] === "change").map(f => f[0]);
+  const want = { clickedAndLeft: "", untrusted: "", otherKey: "", sameLeft: "c_approach=4", takenBack: "c_approach=4",
+                 scriptWrite: "c_approach=4", changedLeft: "c_approach=4,c_approach=5",
+                 buffer: "c_approach=4,c_approach=5", sameEnterKey: "c_approach=4,c_approach=5",
+                 sameEnter: "c_approach=4,c_approach=5,c_arrival=3", sameEnterLeft: "c_approach=4,c_approach=5,c_arrival=3",
+                 movedTick: "c_approach=4,c_approach=5,c_arrival=3",
+                 movedLeft: "c_approach=4,c_approach=5,c_arrival=3,c_arrival=35",
+                 changedEnter: "c_approach=4,c_approach=5,c_arrival=3,c_arrival=35,c_arrival=7" };
+  check("10c. a radius KEYED IN AS THE NUMBER ALREADY SHOWN in the controls window is relayed as a commit when left or "
+        + "entered, and the supervising chart carries it out as a change; a field only clicked into, given an untrusted "
+        + "input or another key, a key taken back or a field written since the key relays none; a changed one its own change alone; Enter's is dropped when the text moved after the key; "
+        + "Buffer is left to the browser",
+        () => !!K && K.id === "ctl-10" && JSON.stringify(seen) === JSON.stringify(want)
+              && JSON.stringify(changes) === JSON.stringify(["c_approach", "c_approach", "c_arrival", "c_arrival", "c_arrival"])
+              && F.fired.length === 0,
+        () => "controls page " + (K && K.id) + "; " + JSON.stringify(seen) + "; the chart's changes " + JSON.stringify(changes)
+              + "; the view-only chart " + F.fired.length);
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed");
