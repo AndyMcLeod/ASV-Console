@@ -1558,8 +1558,19 @@ def make_handler(reg, sources):
             # "authorise this IP" hint. Provenance and health are different
             # questions; only the second needs the transport.
             # ... with the data clock read now (Source.health: `quiet_s`), so the page needs no clock of its own
-            return {getattr(s, "health_name", s.name): (s.health() if hasattr(s, "health") else dict(s.status))
-                    for s in sources}
+            out = {}
+            for s in sources:
+                st = s.health() if hasattr(s, "health") else dict(s.status)
+                # ⚠ A FEED WHOSE THREAD HAS ENDED SAYS SO (2026-12-01, Andy: "fix the AIS hung service gap"). Every
+                # feed's loop catches its own errors, so its thread ends only on a fault that escaped it - and then
+                # it never reconnects, while its last status ("connected") stood on the card and the service still
+                # answered. STARTED and ended, not merely never started (a source built and not run, as a test does).
+                if getattr(s, "ident", None) is not None and not s.is_alive():
+                    st.update(state="error", feed_ended=True,
+                              note="this feed has stopped (its thread ended) - it will not reconnect until the AIS "
+                                   "service is started again")
+                out[getattr(s, "health_name", s.name)] = st
+            return out
 
         def do_GET(self):
             path, _, qs = self.path.partition("?")

@@ -24,6 +24,23 @@ TEETH - 11 mutations RUN in a scratch clone (sidecar original, atomic writes, no
 restarts spun the suite until the runner gave up - a hang, which names nothing, not a catch. Every wait here is bounded.
 And check 8 first failed on the unmutated code for a reason of the suite's own: the module took its first wait from the
 constant at import, before the suite shortened the constant.
+
+AND ONE THAT HANGS (2026-12-01, Andy: "fix the AIS hung service gap"): 11-16. A service that stopped working without
+exiting ran on unwatched. The watchdog now asks its /health every AIS_PROBE_S (_ais_probe, stubbed here for 1-14) and
+stops it as hung after AIS_HUNG_PROBES unwell answers in a row. 11-14 drive the look on the explicit clock over a stub
+probe; 15 the REAL probe against ais_service.make_handler, a wedged listener, an empty port and a wrapped refusal; 16
+the console's own start and stop over a REAL child process that listens and never answers.
+TEETH - 17 more mutations RUN on a scratch copy of the tree (-B), 17/17 caught:
+    the service never asked -> 11-13, 16          hung at the first unwell answer -> 11, 12, 16
+    a good answer keeps the count -> 12           the hung service not stopped -> 11, 16
+    the hang reported as an exit -> 11, 16        the hang named by its last look only -> 11b
+    the hang not logged -> 11                     a replaced/stopped service's answer counted -> 13
+    asked on every look -> 11, 12, 14             up but unwell earns the short wait -> 14
+    a new service inherits the count -> 13        the probe ignores an ended feed / an answer not ok -> 15
+    the probe names the URLError, not its cause -> 15   the probe dials AIS_BASE's spelling -> 15
+    the service never marks an ended feed / marks a never-started one -> 15
+LIVE (2026-12-01): a lab console's real service, suspended (NtSuspendProcess): found hung 57 s later - "no answer to
+/health (TimeoutError)", the last look REFUSED (its 5-deep queue full) - stopped, and a new one serving in seconds.
 """
 
 import importlib.util as _ilu
@@ -109,6 +126,8 @@ class _Log:
 LOG = _Log()
 _C.LOG = LOG
 _C._ais_watchdog = "held by the suite"          # no real thread for 1-7: every look is made here, on an explicit clock
+REAL_PROBE = _C._ais_probe                      # 15 asks real services with it
+_C._ais_probe = lambda: None                    # 1-10: a running service answers well (11-14 answer otherwise)
 starts = []
 
 
@@ -132,6 +151,8 @@ def reset(proc=None):
         _C._ais_down_since = None
         _C._ais_restart_wait = _C.AIS_RESTART_MIN_S
         _C._ais_restarts = 0
+        _C._ais_probe_at = 0.0
+        _C._ais_unwell = 0
 
 
 def look(now):
@@ -211,6 +232,7 @@ _R = _ilu.module_from_spec(_spec2)
 _spec2.loader.exec_module(_R)
 _R.use_state_dir(STATE.dir)
 _R._ais_watchdog = "held by the suite"
+_R._ais_probe = lambda: None                    # its watchdog thread (8) must never ask a real port
 _R._ais_local_port = lambda: ("127.0.0.1", 9)
 _R._port_alive = lambda h, p: True
 buf = io.StringIO()
@@ -326,6 +348,7 @@ _spec3.loader.exec_module(_F)
 _F.use_state_dir(STATE.dir)
 _F.LOG = _Log()
 _F._ais_watchdog = "held by the suite"
+_F._ais_probe = lambda: None
 _F._ais_local_port = lambda: ("127.0.0.1", 9)
 _F._port_alive = lambda h, p: False
 fspawned = []
@@ -391,6 +414,332 @@ check("10. THE AIS AREA FOLLOWS A SPAWN: one inside the subscribed box restarts 
               % (n0, near, n_near, far, tuple(round(x, 3) for x in c_far), area_far, fspawned[0].code == -15, erie,
                  tuple(round(x, 2) for x in box_erie), tuple(round(x, 2) for x in want_erie), back,
                  tuple(round(x, 3) for x in c_back), area_back, wired))
+
+# ---- 11-16. A SERVICE THAT RUNS BUT DOES NOT WORK (2026-12-01, Andy: "fix the AIS hung service gap") --------------- #
+# The watchdog asked only proc.poll(): a service whose HTTP wedged, or a feed's thread ended inside it, ran on unasked.
+BAD = "no answer to /health (TimeoutError)"
+PROBE, HUNG = _C.AIS_PROBE_S, _C.AIS_HUNG_PROBES
+asked = []
+
+
+def probing(*answers):
+    """A stub _ais_probe answering `answers` in turn (None = well), the last one for ever after; each ask recorded."""
+    seq = list(answers)
+
+    def probe():
+        asked.append(len(asked))
+        return seq.pop(0) if len(seq) > 1 else seq[0]
+    return probe
+
+
+def run_looks(t0, t1, step=1.0):
+    """A look every `step` s from t0 to t1, on the explicit clock: [(t, result, said)]."""
+    out, t = [], t0
+    while t <= t1:
+        r, said = look(t)
+        out.append((t, r, said))
+        t += step
+    return out
+
+
+# 11. one that runs and never answers
+proc11 = FakeProc()
+reset(proc11)
+LOG.events.clear()
+asked.clear()
+_C._start_ais_service = fake_start()
+_C._ais_probe = probing(BAD)
+seq11 = run_looks(0.0, PROBE * HUNG + MIN + 5)
+res11 = [r for _, r, _ in seq11]
+t_hung = next((t for t, r, _ in seq11 if r == "hung"), None)
+t_rest = next((t for t, r, _ in seq11 if r == "restarted"), None)
+said11 = "".join(s for _, _, s in seq11)
+ev11 = [kw for k, kw in LOG.events if k == "ais_service_hung"]
+check("11. A SERVICE THAT RUNS AND DOES NOT ANSWER IS STOPPED AND STARTED AGAIN: asked every AIS_PROBE_S (not every "
+      "look), unwell AIS_HUNG_PROBES - 1 times, HUNG at the AIS_HUNG_PROBES-th - stopped, said with the reason, logged "
+      "as ais_service_hung and never as an exit, which it was not - and started again after the exit path's wait",
+      lambda: (len(asked) == HUNG and res11.count("unwell") == HUNG - 1 and res11.count("hung") == 1
+               and t_hung == PROBE * HUNG and proc11.code == -15 and t_rest == t_hung + MIN and len(starts) == 1
+               and ("running but not working - %s, %d looks in a row" % (BAD, HUNG)) in said11
+               and ("starting it again in %.0f s" % MIN) in said11 and "exited (code" not in said11
+               and not any(k == "ais_service_exit" for k, _ in LOG.events)
+               and len(ev11) == 1 and ev11[0].get("why") == BAD and ev11[0].get("looks") == HUNG
+               and ev11[0].get("restart_in_s") == MIN and _C._ais_proc is not proc11 and _C._ais_proc.poll() is None),
+      lambda: "asked %d; unwell %d, hung at %s, restarted at %s; stopped %s; events %s; said: %s"
+              % (len(asked), res11.count("unwell"), t_hung, t_rest, proc11.code, ev11, said11.strip()[:200]))
+
+# 11b. said by where the streak BEGAN, the last look's beside it - measured live on a suspended service: its queue
+#      filled with the looks it never took, and the sixth was REFUSED, which alone reads as nothing there
+reset(FakeProc())
+LOG.events.clear()
+asked.clear()
+REFUSED = "no answer to /health (ConnectionRefusedError)"
+_C._start_ais_service = fake_start()
+_C._ais_probe = probing(*([BAD] * (HUNG - 1) + [REFUSED]))
+seq11b = run_looks(0.0, PROBE * HUNG)
+said11b = "".join(s for _, _, s in seq11b)
+ev11b = [kw for k, kw in LOG.events if k == "ais_service_hung"]
+check("11b. A HANG IS SAID BY WHERE IT BEGAN, with the last look's reason beside it when that differs - a frozen "
+      "service's full queue refuses the later looks, and 'refused' alone reads as nothing there",
+      lambda: (("running but not working - %s; at the last look %s, %d looks in a row" % (BAD, REFUSED, HUNG)) in said11b
+               and len(ev11b) == 1 and ev11b[0].get("why") == BAD and ev11b[0].get("last") == REFUSED
+               and ev11[0].get("last") == BAD and ("not working - %s, %d looks" % (BAD, HUNG)) in said11),
+      lambda: "events %s; said: %s" % (ev11b, said11b.strip()[:240]))
+
+# 12. one good answer starts the count over
+reset(FakeProc())
+asked.clear()
+_C._ais_probe = probing(*([BAD] * (HUNG - 1) + [None] + [BAD] * HUNG))
+seq12 = run_looks(0.0, PROBE * (2 * HUNG + 1))
+t12 = next((t for t, r, _ in seq12 if r == "hung"), None)
+said12 = "".join(s for _, _, s in seq12)
+check("12. ONE GOOD ANSWER STARTS THE COUNT OVER - a service busy for a moment is not stopped for it: AIS_HUNG_PROBES - 1 "
+      "unwell, one well (said: it answers again), and hung only after AIS_HUNG_PROBES more in a row",
+      lambda: t12 == PROBE * 2 * HUNG and ("answers again (after %d unwell look(s))" % (HUNG - 1)) in said12,
+      lambda: "hung at %s (want %s); said: %s" % (t12, PROBE * 2 * HUNG, said12.strip()[:200]))
+
+# 13. an answer for a service replaced, or stopped, while it was being asked
+reset(FakeProc())
+old13, new13 = _C._ais_proc, FakeProc()
+
+
+def replaced_while_asked():
+    with _C._ais_lock:                            # a rescope's restart, landing while the old one was being asked
+        _C._ais_proc = new13
+        _C._ais_wanted_now(new13)
+    return BAD
+
+
+_C._ais_probe = replaced_while_asked
+with _C._ais_lock:
+    _C._ais_unwell = HUNG - 1                     # the old one a bad answer from hung: the new one must not inherit it
+r13, _ = look(PROBE)
+count13 = _C._ais_unwell
+reset(FakeProc())
+stopped13 = _C._ais_proc
+
+
+def stopped_while_asked():
+    with redirect_stdout(io.StringIO()):
+        _C._stop_ais_service()                    # the console's exit, or the stop half of a rescope
+    return BAD
+
+
+_C._ais_probe = stopped_while_asked
+r13b, _ = look(PROBE)
+check("13. AN ANSWER FOR A SERVICE REPLACED OR STOPPED WHILE IT WAS ASKED IS NOBODY'S: the look ends quietly - the new "
+      "service not charged with it, nothing restarted",
+      lambda: (r13 is None and count13 == 0 and new13.code is None and old13.code is None and _C._ais_proc is None
+               and r13b is None and _C._ais_unwell == 0 and stopped13.code == -15 and not starts),
+      lambda: "replaced: look %s, count %d, new stopped %s; stopped: look %s, count %d; starts %d"
+              % (r13, count13, new13.code, r13b, _C._ais_unwell, len(starts)))
+
+# 14. "stayed up" is up AND well
+reset(FakeProc())
+with _C._ais_lock:
+    _C._ais_restart_wait = MAX
+    _C._ais_unwell = 1
+    _C._ais_probe_at = 1e9                        # not asked on these looks
+look(STABLE + 1.0)
+kept14 = _C._ais_restart_wait
+with _C._ais_lock:
+    _C._ais_unwell = 0
+look(STABLE + 2.0)
+check("14. A SERVICE UP AIS_STABLE_S BUT ANSWERING BADLY KEEPS ITS LONG WAIT - stayed up is up AND well - and goes back "
+      "to the shortest once it answers well",
+      lambda: kept14 == MAX and _C._ais_restart_wait == MIN,
+      lambda: "while unwell %s; once well %s" % (kept14, _C._ais_restart_wait))
+
+# 15. the REAL probe, against the service's own HTTP (ais_service.make_handler) and against what a hang looks like
+import json                                                     # noqa: E402
+import socket                                                   # noqa: E402
+import urllib.error                                             # noqa: E402
+import urllib.request                                           # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+_sa = _ilu.spec_from_file_location("ais_service_restart", os.path.join(APP, "ais_service.py"))
+A = _ilu.module_from_spec(_sa)
+_sa.loader.exec_module(A)
+
+
+class Running(A.Source):
+    name = "aisstream"
+
+    def run(self):
+        self._ok("connected")
+        while True:
+            time.sleep(0.05)
+
+
+class Dies(A.Source):
+    name = "nmea"
+
+    def run(self):
+        self._ok("tcp 127.0.0.1:10110")
+        raise RuntimeError("a fault its loop did not catch")
+
+
+class Built(A.Source):
+    name = "digitraffic"                          # built and never started, as ais_stall 6 builds one
+
+
+class NotOk(BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = b'{"ok": false}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def log_message(self, *a):
+        pass
+
+
+def serve(handler):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+reg15 = A.Registry()
+running15, dies15, built15 = Running(reg15), Dies(reg15), Built(reg15)
+running15.start()
+_hook = threading.excepthook
+threading.excepthook = lambda a: None             # the fault's traceback, which the service's log would take
+dies15.start()
+dies15.join(3)
+threading.excepthook = _hook
+servers15 = {"well": serve(A.make_handler(reg15, [running15])),
+             "ended": serve(A.make_handler(reg15, [running15, dies15, built15])),
+             "not ok": serve(NotOk)}
+ports15 = {k: s.server_address[1] for k, s in servers15.items()}
+wedged15 = socket.socket()                        # takes the connection (the kernel's backlog) and never answers
+wedged15.bind(("127.0.0.1", 0))
+wedged15.listen(8)
+ports15["wedged"] = wedged15.getsockname()[1]
+ports15["nothing"] = free_port()
+row15 = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/health" % ports15["ended"], timeout=5).read())["sources"]
+base_was, timeout_was = _C.AIS_BASE, _C.AIS_PROBE_TIMEOUT_S
+_C.AIS_PROBE_TIMEOUT_S = 0.5
+said15, took15 = {}, {}
+for k, p in ports15.items():
+    _C.AIS_BASE = "http://127.0.0.1:%d" % p
+    t0 = time.monotonic()
+    said15[k] = REAL_PROBE()
+    took15[k] = round(time.monotonic() - t0, 2)
+# asked where the console STARTED it - 127.0.0.1 and the port - whatever AIS_BASE's spelling (0.0.0.0 cannot be dialed
+# on Windows): AIS_BASE here names a dead port on a host that is not 127.0.0.1, the started service is the well one
+_lp = _C._ais_local_port
+_C._ais_local_port = lambda: ("127.0.0.1", ports15["well"])
+_C.AIS_BASE = "http://0.0.0.0:%d" % ports15["nothing"]
+said15["spelled"] = REAL_PROBE()
+_C._ais_local_port = _lp
+_urlopen = urllib.request.urlopen                 # a URLError names the cause it wraps, not itself
+
+
+def _refused(*a, **k):
+    raise urllib.error.URLError(ConnectionRefusedError(10061, "refused"))
+
+
+urllib.request.urlopen = _refused
+try:
+    said15["wrapped"] = REAL_PROBE()
+finally:
+    urllib.request.urlopen = _urlopen
+_C.AIS_BASE, _C.AIS_PROBE_TIMEOUT_S = base_was, timeout_was
+for s in servers15.values():
+    s.shutdown()
+wedged15.close()
+check("15. THE REAL PROBE: a service answering /health well is well; one whose feed thread ENDED says so in /health - "
+      "an error that will not reconnect, the never-started one not - and is unwell, naming the feed; an answer not ok, "
+      "a port that takes the connection and never answers (within AIS_PROBE_TIMEOUT_S), and nothing there are unwell",
+      lambda: (said15["well"] is None and said15["ended"] == "its nmea feed has stopped (the thread ended)"
+               and row15["nmea"].get("feed_ended") is True and row15["nmea"]["state"] == "error"
+               and "will not reconnect" in row15["nmea"]["note"]
+               and "feed_ended" not in row15["digitraffic"] and "feed_ended" not in row15["aisstream"]
+               and said15["not ok"] == "/health answered, but not ok"
+               and said15["wedged"].startswith("no answer to /health (") and "imeout" in said15["wedged"]
+               and took15["wedged"] < 2.5
+               # nothing there: refused - or, on Windows, which retries a refused local connect for ~2 s, this 0.5 s
+               and said15["nothing"].startswith("no answer to /health (")
+               and said15["wrapped"] == "no answer to /health (ConnectionRefusedError)"
+               and said15["spelled"] is None),
+      lambda: "said %s; took %s; nmea row %s; digitraffic row has feed_ended %s"
+              % (said15, took15, {k: row15["nmea"].get(k) for k in ("state", "feed_ended")},
+                 "feed_ended" in row15["digitraffic"]))
+
+# 16. A REAL WEDGED PROCESS - the console's own start and stop, a real child that listens and never answers - on a fourth
+#     copy of the module whose Popen launches it
+_sh = _ilu.spec_from_file_location("asv_console_ais_hung", os.path.join(APP, "asv_console.py"))
+_H = _ilu.module_from_spec(_sh)
+_sh.loader.exec_module(_H)
+_H.use_state_dir(STATE.dir)
+_H.LOG = _Log()
+_H._ais_watchdog = "held by the suite"
+port16 = free_port()
+_H.AIS_BASE = "http://127.0.0.1:%d" % port16
+_H.AIS_PROBE_TIMEOUT_S = 0.3
+WEDGED = ("import socket, sys, time\n"
+          "s = socket.socket(); s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(8)\n"
+          "time.sleep(120)\n")
+import subprocess as _sp                                        # noqa: E402
+real16 = []
+
+
+class _Wedge:
+    DEVNULL, STDOUT = _sp.DEVNULL, _sp.STDOUT
+
+    @staticmethod
+    def Popen(cmd, **kw):
+        pr = _sp.Popen([sys.executable, "-I", "-c", WEDGED, str(port16)])
+        real16.append(pr)
+        return pr
+
+
+def listening(port, want, within=8.0):
+    end = time.time() + within
+    while time.time() < end:
+        if _H._port_alive("127.0.0.1", port) == want:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+_H.subprocess = _Wedge
+_H.atexit = type("A", (), {"register": staticmethod(lambda *a, **k: None)})
+out16 = io.StringIO()
+try:
+    with redirect_stdout(out16):
+        _H._start_ais_service()
+    up16 = listening(port16, True)
+    t16 = _H._ais_probe_at
+    with redirect_stdout(out16):
+        r16 = [_H._ais_watch_once(now=t16 + PROBE * k) for k in range(1, HUNG + 1)]
+    first_gone = real16[0].poll() is not None if real16 else False
+    freed16 = listening(port16, False)
+    with redirect_stdout(out16):
+        r16b = _H._ais_watch_once(now=t16 + PROBE * HUNG + _H.AIS_RESTART_MIN_S)
+    second_up = len(real16) == 2 and real16[1].poll() is None and _H._ais_proc is real16[1] and _H._ais_wanted is True
+finally:
+    with redirect_stdout(io.StringIO()):
+        _H._stop_ais_service()
+    for pr in real16:
+        if pr.poll() is None:
+            pr.kill()
+check("16. A REAL WEDGED PROCESS - listening, never answering, its port passing the TCP check - is found HUNG by the "
+      "real probe after AIS_HUNG_PROBES looks, really stopped (its port free), and a new one started after the wait",
+      lambda: (up16 and r16 == ["unwell"] * (HUNG - 1) + ["hung"] and first_gone and freed16 and r16b == "restarted"
+               and second_up and "running but not working - no answer to /health (" in out16.getvalue()),
+      lambda: "listening %s; looks %s; first gone %s, port freed %s; then %s, second up %s; said: %s"
+              % (up16, r16, first_gone, freed16, r16b, second_up, out16.getvalue().strip()[-200:]))
 
 print("\n" + ("%d CHECK(S) FAILED (%d ran)" % (fails, ran) if fails else "all checks passed (%d)" % ran))
 sys.exit(1 if fails else 0)

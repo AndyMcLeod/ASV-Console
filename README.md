@@ -1592,6 +1592,19 @@ stopped; one already listening on the port when the console starts is used, and 
 on. Until this a crashed service left the layer empty for the rest of the session, reading
 exactly like a quiet sea.
 
+**And one that hangs is stopped and started again** (2026-12-01, Andy: "fix the AIS hung service
+gap"). A service that stops working without exiting - its HTTP wedged, or a feed's thread ended
+inside it, so that feed never reconnects - used to run on unwatched: the watchdog asked only
+whether the process had exited, and a wedged process's port still takes connections. Now the
+console asks the service's own `/health` every 10 s, giving it 5 s to answer. Six answers in a
+row that are missing, not ok, or name a feed whose thread has ended - about a minute - and the
+service is stopped, said with the reason the trouble began (and the last look's, when that
+differs), written to the session log as `ais_service_hung`, and started again after the same
+wait an exit gets. One good answer starts the count over, so a service busy for a moment is not
+stopped for it. The service's `/health` says when a feed's thread has ended: that feed's row
+reads as an error, *this feed has stopped (its thread ended) - it will not reconnect until the
+AIS service is started again*.
+
 **A feed that is connected but not populating is said, and its connection made again every
 minute** (2026-10-20, Andy: "generate an alert when the AIS card is not populating even though its connected to the given service. Force retry connection every minute if this condition persists."). A push feed can
 keep its connection open and send nothing, and the card then read "connected" over contacts that

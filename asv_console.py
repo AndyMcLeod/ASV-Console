@@ -13974,6 +13974,15 @@ _ais_proc = None
 # restarted service has stayed up AIS_STABLE_S. It restarts only a service THIS console started and has not stopped:
 # `_ais_wanted` is cleared by _stop_ais_service (exit, and the stop half of a rescope).
 AIS_WATCH_S, AIS_RESTART_MIN_S, AIS_RESTART_MAX_S, AIS_STABLE_S = 2.0, 5.0, 300.0, 120.0
+# ⚠ AND ONE THAT HANGS (2026-12-01, Andy: "fix the AIS hung service gap"). The watchdog asked only proc.poll(), so a
+# service that stopped working without exiting - its HTTP wedged, or a feed's thread ended inside it, which never
+# reconnects - was left alone for the session, and a TCP connect cannot tell: a wedged process's listening socket still
+# completes the handshake. So every AIS_PROBE_S it asks the service's own /health, outside the lock, for at most
+# AIS_PROBE_TIMEOUT_S (_ais_probe); AIS_HUNG_PROBES unwell answers IN A ROW - about a minute - make it HUNG: said with
+# the last reason, logged (ais_service_hung), stopped, and started again by the exit path's own wait and doubling. One
+# good answer starts the count over, so a service busy for a moment is not killed for it; and a count of looks, not a
+# span of the clock, so a machine that slept is not judged by the gap.
+AIS_PROBE_S, AIS_PROBE_TIMEOUT_S, AIS_HUNG_PROBES = 10.0, 5.0, 6
 _ais_lock = threading.RLock()
 _ais_wanted = False
 _ais_started_at = None
@@ -13981,6 +13990,9 @@ _ais_down_since = None
 _ais_restart_wait = AIS_RESTART_MIN_S
 _ais_restarts = 0
 _ais_watchdog = None
+_ais_probe_at = 0.0             # when the service was last asked (monotonic)
+_ais_unwell = 0                 # unwell answers in a row
+_ais_unwell_why = None          # ... and the first one's reason
 
 
 # WHERE THE SUBSCRIPTION IS, AND WHERE A SPAWN PUT IT (Andy, 2026-10-13: "on spawn, the app should read charts associated
@@ -14103,11 +14115,12 @@ def _start_ais_service():
 
 def _ais_wanted_now(proc):
     """Mark `proc` as the service this console wants running, and make sure something is watching it."""
-    global _ais_wanted, _ais_started_at, _ais_down_since, _ais_watchdog
+    global _ais_wanted, _ais_started_at, _ais_down_since, _ais_watchdog, _ais_probe_at, _ais_unwell
     with _ais_lock:
         _ais_wanted = proc is not None
-        _ais_started_at = time.monotonic()
+        _ais_started_at = _ais_probe_at = time.monotonic()      # first asked AIS_PROBE_S after its start
         _ais_down_since = None
+        _ais_unwell = 0                                         # a new service owes nothing of the last one's count
         if _ais_watchdog is None:
             _ais_watchdog = threading.Thread(target=_ais_watch_loop, name="ais-watchdog", daemon=True)
             _ais_watchdog.start()
@@ -14122,10 +14135,35 @@ def _ais_watch_loop():
             print("[ais] watchdog: %s: %s" % (type(e).__name__, e), file=sys.stderr)
 
 
+def _ais_probe():
+    """Ask the service this console started whether it is WORKING, not just running: None when it answers /health
+    within AIS_PROBE_TIMEOUT_S, ok, with no feed whose thread has ended (ais_service: `feed_ended`); else why not.
+    Asked where the console STARTED it (_ais_local_port: 127.0.0.1 and the port), not at AIS_BASE's spelling - an
+    `--ais http://0.0.0.0:8788` starts it there too, and a connect to 0.0.0.0 fails on Windows, every time."""
+    hp = _ais_local_port()
+    if not hp:
+        return None                                    # not a service this console starts, so not one it watches
+    try:
+        req = urllib.request.Request("http://%s:%d/health" % hp, headers={"User-Agent": "asv-console/ais-watchdog"})
+        with urllib.request.urlopen(req, timeout=AIS_PROBE_TIMEOUT_S, context=_enc_ssl()) as r:   # shared (enc_acquire 10d)
+            d = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception as e:
+        cause = getattr(e, "reason", None)                 # a URLError names the failure it wraps
+        return "no answer to /health (%s)" % type(cause if isinstance(cause, BaseException) else e).__name__
+    if not isinstance(d, dict) or d.get("ok") is not True:
+        return "/health answered, but not ok"
+    srcs = d.get("sources") if isinstance(d.get("sources"), dict) else {}
+    ended = sorted(str(n) for n, s in srcs.items() if isinstance(s, dict) and s.get("feed_ended") is True)
+    if ended:
+        return "its %s feed%s stopped (the thread ended)" % (", ".join(ended), "s have" if len(ended) > 1 else " has")
+    return None
+
+
 def _ais_watch_once(now=None):
     """One look at the service this console started. Returns None (nothing to do), "down" (it has exited and a
-    restart is waiting out its delay) or "restarted"."""
-    global _ais_proc, _ais_down_since, _ais_restart_wait, _ais_restarts
+    restart is waiting out its delay), "restarted", "unwell" (it is running and did not answer well, not yet
+    AIS_HUNG_PROBES times in a row) or "hung" (it had not, and was stopped: its restart waits as an exit's does)."""
+    global _ais_proc, _ais_down_since, _ais_restart_wait, _ais_restarts, _ais_probe_at, _ais_unwell, _ais_unwell_why
     now = time.monotonic() if now is None else now
     with _ais_lock:
         proc = _ais_proc
@@ -14133,24 +14171,60 @@ def _ais_watch_once(now=None):
             _ais_down_since = None
             return None
         code = proc.poll()
-        if code is None:
-            if _ais_started_at is not None and now - _ais_started_at >= AIS_STABLE_S:
-                _ais_restart_wait = AIS_RESTART_MIN_S      # it has stayed up: the next failure starts short again
+        if code is not None:
+            if _ais_down_since is None:             # set already when the watchdog stopped it as hung (below)
+                _ais_down_since = now
+                print("[ais] the AIS service exited (code %s) - starting it again in %.0f s" % (code, _ais_restart_wait))
+                if LOG is not None:
+                    LOG.event("ais_service_exit", code=code, restart_in_s=_ais_restart_wait)
+                return "down"
+            if now - _ais_down_since < _ais_restart_wait:
+                return "down"
             _ais_down_since = None
-            return None
-        if _ais_down_since is None:
-            _ais_down_since = now
-            print("[ais] the AIS service exited (code %s) - starting it again in %.0f s" % (code, _ais_restart_wait))
-            if LOG is not None:
-                LOG.event("ais_service_exit", code=code, restart_in_s=_ais_restart_wait)
-            return "down"
-        if now - _ais_down_since < _ais_restart_wait:
-            return "down"
+            _ais_restart_wait = min(AIS_RESTART_MAX_S, _ais_restart_wait * 2)
+            _ais_restarts += 1
+            _start_ais_service()      # replaces _ais_proc when it starts; a failed start leaves the dead one to try again
+            return "restarted" if _ais_proc is not proc else "down"
+        if _ais_unwell == 0 and _ais_started_at is not None and now - _ais_started_at >= AIS_STABLE_S:
+            _ais_restart_wait = AIS_RESTART_MIN_S      # it has stayed up, and well: the next failure starts short again
         _ais_down_since = None
-        _ais_restart_wait = min(AIS_RESTART_MAX_S, _ais_restart_wait * 2)
-        _ais_restarts += 1
-        _start_ais_service()          # replaces _ais_proc when it starts; a failed start leaves the dead one to try again
-        return "restarted" if _ais_proc is not proc else "down"
+        if now - _ais_probe_at < AIS_PROBE_S:
+            return None
+        _ais_probe_at = now
+    why = _ais_probe()                                  # OUTSIDE the lock: a hung service holds this look for seconds
+    with _ais_lock:
+        if _ais_proc is not proc or not _ais_wanted:
+            return None                                 # stopped or replaced while it was asked: not this one's answer
+        if why is None:
+            if _ais_unwell:
+                print("[ais] the AIS service answers again (after %d unwell look(s))" % _ais_unwell)
+            _ais_unwell = 0
+            return None
+        if _ais_unwell == 0:
+            _ais_unwell_why = why                       # where the streak BEGAN
+        _ais_unwell += 1
+        if _ais_unwell < AIS_HUNG_PROBES:
+            return "unwell"
+        looks, _ais_unwell = _ais_unwell, 0
+        _ais_down_since = now                           # the exit path's wait, without its "exited (code)": not the cause
+        # ⚠ SAID BY WHERE IT BEGAN, and the last look's beside it when that differs: a frozen service's queue (5 deep)
+        # fills with the looks it never took, and the later ones are REFUSED - which alone reads as nothing there
+        # (measured on a suspended service, 2026-12-01: timeouts, then "ConnectionRefusedError" at the sixth).
+        first = _ais_unwell_why or why
+        said = first if why == first else "%s; at the last look %s" % (first, why)
+        print("[ais] the AIS service is running but not working - %s, %d looks in a row - stopping it, starting it "
+              "again in %.0f s" % (said, looks, _ais_restart_wait))
+        if LOG is not None:
+            LOG.event("ais_service_hung", why=first, last=why, looks=looks, restart_in_s=_ais_restart_wait)
+        try:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except Exception:
+                proc.kill()
+        except Exception as e:                          # still running: the next look asks it again, and stops it again
+            print("[ais] could not stop the hung AIS service: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+        return "hung"
 
 
 def _stop_ais_service():
