@@ -1807,8 +1807,8 @@ boat and BEN, 4 m each on both DriX variants): a radius typed - even the number 
 shows - stays with the plan whatever the
 vessel (a 0 is held to the field's minimum, as 80 is to 50), emptying the field puts the vessel's
 back, and a radius left untyped follows a vessel switch - and a console restarted with the vessel's
-file changed - though a field you are typing in when a vessel arrives is left as you have it until you
-leave it. A plan saved before this reads the numbers a default ever wrote (the page's 2 m / 1 m,
+file changed - though a field you are typing in when a vessel arrives, or a plan loads, is left as you
+have it until you leave it. A plan saved before this reads the numbers a default ever wrote (the page's 2 m / 1 m,
 a vessel file's old values, any vessel's own now) as the vessel's, and any other number as typed.
 A larger approach radius changes leg sooner, so it cuts each corner wider; a station-keeping vessel
 drifts that far (never less than 2 m) before she re-approaches, so a hold point the console

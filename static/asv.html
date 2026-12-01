@@ -1931,15 +1931,19 @@ function radiusLoaded(m, kind){
   return ok ? [v, !RADIUS_DEFAULTS[kind].includes(v) && v !== hullRadiusM(kind)] : [hullRadiusM(kind), false];
 }
 // Both fields show what the plan holds - after it loads, a vessel arrives, a field is typed in or emptied.
-// ⚠ A VESSEL ARRIVING LEAVES A FIELD BEING TYPED IN ALONE (`frame`; the review of 2026-11-30). A switch picked up
+// ⚠ A VESSEL ARRIVING LEAVES A FIELD BEING TYPED IN ALONE (`waitLeave`; the review of 2026-11-30). A switch picked up
 // from another tab wrote her radius over a number half-typed, and what was typed next ran on into hers - where every
 // other write from a frame on the page skips the field that has the focus. The field keeps what is in it until it is
-// left: its change commits that (radiusTyped), and leaving it without one shows the plan's.
-function radiiShown(frame){
+// left: its change commits that (radiusTyped), and leaving it without one shows the plan's. AND SO DOES A PLAN LOADING
+// (2026-11-30; Andy, "yes, do it", on the review's offer): loadMission - a vessel switch's, the boot read, Take over,
+// the not-loaded retry - wrote the plan's radius over the field too: the number typed was lost, and where the plan's
+// differed from the text the field had at its focus, the PLAN'S was committed as typed (the browser's change, at the
+// leave) - and a key after the write ran on into the plan's number.
+function radiiShown(waitLeave){
   for(const [id, v] of [["#c_arrival", mission.arrival_radius_m], ["#c_approach", mission.approach_radius_m]]){
     const el = $(id);
     if(!el) continue;
-    if(frame && document.activeElement === el){ el.addEventListener("blur", () => radiiShown(), {once: true}); continue; }
+    if(waitLeave && document.activeElement === el){ el.addEventListener("blur", () => radiiShown(), {once: true}); continue; }
     el.value = v;
   }
 }
@@ -8126,7 +8130,7 @@ async function loadMission(){
         const b = $("#encbanner");
         if(b && /PLAN NOT LOADED/.test(b.textContent || "")) b.style.display = "none";
       }
-      radiiShown();
+      radiiShown(true);                          // ... never over a field being typed in (radiiShown)
       // MIGRATE FORWARD, so an upgrade is a no-op: a mission that only has the legacy
       // single `speed` starts all three roles there rather than at a default that would
       // silently change what the boat does.
@@ -25202,11 +25206,12 @@ $("#c_approach").onchange = ()=>{
 // Enter's timer (both measured) and clears the note - so never this commit too. THE REVIEW OF 2026-11-30: a key pressed
 // and taken back (5, then Backspace) is not the number typed - with a vessel switch landing meanwhile it pinned the old
 // vessel's radius and sent it live - so the deletion drops the note; emptied and keyed again, the last key puts the
-// number in. And a field a script wrote under the cursor since the last keystroke - loadMission's radiiShown() writes
-// the plan's radius over a focused field, a vessel switch's load among them - is left to the browser, as before this:
-// committing it saved a number the operator never typed (the new vessel's own 2 m, as typed). Enter's commit waits
-// for the browser's change, and is dropped if the text has moved since the key (a hidden page's timer can wait a
-// second); the field is still committed when it is left. The chart window's fields commit by a change of their own
+// number in. And a field a script wrote under the cursor since the last keystroke - loadMission's radiiShown() wrote
+// the plan's radius over a focused field, a vessel switch's load among them, until it too waited for the leave - is
+// left to the browser, as before this: committing it saved a number the operator never typed (the new vessel's own
+// 2 m, as typed). Enter's commit waits for the browser's change, and is dropped if the text has moved since the key
+// (a hidden page's timer can wait a second); the field is still committed when it is left. The chart window's fields
+// commit by a change of their own
 // (below); the controls window's input and change go to the chart (setupUISplit, fwdVal), so it keeps its own note and
 // RELAYS the commit, which the chart carries out as a change.
 function retypeCommits(commit){

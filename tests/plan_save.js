@@ -131,6 +131,9 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
   const $ = () => ({ value: 0 }), SPEED_ROLES = [], V = {}, nogo = {};
+  // loadMission shows the radii as a vessel arriving does - never over the field being typed in (radiiShown(true)), so
+  // it asks which has the focus: none here, but in 14g.
+  const document = { activeElement: null };
   const updateSpeedNote = () => {}, bufferFloor = (b) => b, updateLeadNote = () => {};
   const updateEaseNote = () => {}, updatePatReadout = () => {}, render = () => {};
   // loadMission asks floorFollows after its Min depth (2026-11-09): the REAL one, which with no chart here (nogo has no
@@ -721,6 +724,51 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
           () => has && JSON.stringify(seen) === JSON.stringify(want) && wiredHere === 0,
           () => (has ? JSON.stringify(seen) : "retypeCommits, its wiring or the handlers not found")
                 + "; listeners on the controls window's fields " + wiredHere);
+  }
+  {
+    // 14g. A PLAN LOADING LEAVES A FIELD BEING TYPED IN ALONE (2026-11-30; Andy, "yes, do it", on the typed-field
+    // review's offer). loadMission - a vessel switch's, the boot read, Take over, the not-loaded retry - wrote the plan's
+    // radius over a field the operator was typing in: the number typed was lost, and the plan's committed AS TYPED by
+    // the browser's change at the leave wherever it differed from the text at the focus. Now it waits for the leave, as
+    // a vessel arriving does (min_depth_floor 19q): the other field shows the plan's at once, the one being typed in
+    // keeps its text through one load and the next, and once left (nothing committed) shows the plan's latest - one
+    // blur heard, then none.
+    const mk = (text) => {
+      const ls = [];
+      return { value: text, ls, addEventListener: (t, fn, o) => { ls.push({ t, fn, once: !!(o && o.once) }); } };
+    };
+    const leave = (el) => {
+      document.activeElement = null;
+      const now = el.ls.filter((l) => l.t === "blur");
+      for (let i = el.ls.length - 1; i >= 0; i--) if (el.ls[i].t === "blur" && el.ls[i].once) el.ls.splice(i, 1);
+      now.forEach((l) => l.fn());
+    };
+    els["#c_arrival"] = mk("2"); els["#c_approach"] = mk("3");        // Approach m: 3 keyed over the 2 it showed
+    const shown = () => [els["#c_arrival"].value, els["#c_approach"].value, mission.approach_radius_m,
+                         els["#c_approach"].ls.filter((l) => l.t === "blur").length];
+    const page10 = loadingPage();
+    const seen = {};
+    document.activeElement = els["#c_approach"];
+    await tryLoad(page10, [200, { waypoints: [], lines: [], rev: 80, arrival_radius_m: 4, arrival_radius_set: false,
+                                  approach_radius_m: 4, approach_radius_set: false }]);
+    seen.load = shown();
+    await tryLoad(page10, [200, { waypoints: [], lines: [], rev: 81, arrival_radius_m: 4, arrival_radius_set: false,
+                                  approach_radius_m: 6, approach_radius_set: true }]);
+    seen.again = shown();
+    leave(els["#c_approach"]);
+    seen.left = shown();
+    // nothing focused: both shown at once, as before
+    await tryLoad(page10, [200, { waypoints: [], lines: [], rev: 82, arrival_radius_m: 5, arrival_radius_set: true,
+                                  approach_radius_m: 2, approach_radius_set: false }]);
+    seen.unfocused = shown();
+    document.activeElement = null;
+    delete els["#c_arrival"]; delete els["#c_approach"];
+    const want = { load: [4, "3", 4, 1], again: [4, "3", 6, 2], left: [4, 6, 6, 0], unfocused: [5, 2, 2, 0] };
+    check("14g. a plan LOADING leaves the radius field being typed in alone - the other field shows the plan's at once, "
+          + "the one typed in keeps its text through this load and the next, and once left shows the plan's latest; with "
+          + "no field focused both show the plan's at once",
+          () => JSON.stringify(seen) === JSON.stringify(want),
+          () => JSON.stringify(seen));
   }
 
   __finished = true;
