@@ -342,7 +342,11 @@ run. The row's tooltip names what the reading was built from: the stations with 
 distances and shares, the model with its gain and lag, or why no model is in it. River
 discharge is not a layer (it adds about 0.01 kn in the tidal water measured), nor yet the
 global ocean model or live current meters; a position with no station in reach and no
-model water still reads `--` with the reason. `--no-stream-predictions` runs on the model
+model water still reads `--` with the reason. A source that cannot be read - a model's
+server or NOAA's station list not answering - is in that reason with what failed (a
+timeout, a refused connection, an HTTP status) and when it is asked again: after 1, 2, 4
+and 8 minutes, then every 15 (2026-11-30; it had waited the whole 15 from the first
+failure). `--no-stream-predictions` runs on the model
 alone, as before: a deterministic or offline rehearsal, and what every test harness's
 console is given, so no suite passes at slack water and fails at full ebb. Set is **where the water goes**, degrees true. Unlike the wind rows this is
 **not** simulator-only: a real hull sits in real water, and while the simulator invents

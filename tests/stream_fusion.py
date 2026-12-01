@@ -29,7 +29,11 @@ What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp
     the thread (12c). TEETH: on 1f63658, 5 fetches in 5 passes and 20 of 20 frames woke it;
   * the console's monitor: with no other layer its reading IS the OFS reading, unchanged; with stations it is the
     fusion; `field_at` varies with position and never raises; and the simulator is set by the stream at HER OWN
-    position, every tick.
+    position, every tick;
+  * (2026-11-30, Andy at Pago Pago: "fix it") a model window or a station list that could not be read is asked again
+    after 1, 2, 4 and 8 min, then every POLL_S, and a read that works starts the waits over; the note names what
+    failed - the cause a URLError wraps, an HTTP status - and when it is asked again (23-23c). TEETH: on a374416 the
+    wait was POLL_S after every failure and the note said "(URLError)".
 
     python tests/stream_fusion.py      # exit 0 = pass, 1 = fail   (stdlib only, no network)
 """
@@ -864,6 +868,110 @@ check("22b. ... AND A STATION LIST THAT IS NOT A LIST (`null`) is asked for agai
       "within reach, read after read, until the file aged out)",
       lambda: got22b == (None, 2, ["list"]),
       lambda: "%r" % (got22b,))
+
+# ── 23. A FAILED READ IS ASKED AGAIN SOON, AND SAYS WHAT FAILED (2026-11-30; Andy, at Pago Pago: "fix it") ─────────────
+# His console's PacIOOS Samoa read failed with a bare "URLError" a minute into the session, and the next try was the
+# next POLL_S pass - fifteen minutes on - so the readout said "unreachable" for the whole of it, though the server
+# answered the same request in under a second that night. Driven directly, no thread, no network.
+import urllib.error
+PAGO = (-14.2718, -170.6944)
+state23 = {"mode": "down"}
+asked23 = []
+
+
+def fetch23(url):
+    if "griddap" not in url:
+        if state23["mode"] == "nolist":
+            raise urllib.error.URLError(OSError("[Errno 11001] getaddrinfo failed"))
+        return {"stations": []}                       # no CO-OPS station in reach: the model window alone
+    asked23.append(state23["mode"])
+    if state23["mode"] == "down":
+        raise urllib.error.URLError(TimeoutError("timed out"))
+    if state23["mode"] == "http":
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", None, None)
+    q = urllib.parse.unquote(url.split("?", 1)[1])
+    (t0s, _t1s), (la0, la1), (lo0, lo1) = re.findall(r"\[\(([^)]*)\):\(([^)]*)\)\]", q)[:3]
+    t0 = calendar.timegm(time.strptime(t0s, "%Y-%m-%dT%H:%M:%SZ"))
+    ax = lambda a, b: [float(a) + k * 0.02 for k in range(int((float(b) - float(a)) / 0.02) + 1)]
+    rows = [[time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0 + h * 3600)), 0.25, y, x, 0.2, 0.1]
+            for h in range(25) for y in ax(la0, la1) for x in ax(lo0, lo1)]
+    return {"table": {"columnNames": ["time", "depth", "latitude", "longitude", "u", "v"], "rows": rows}}
+
+
+s23 = SF.StreamSources(os.path.join(TMP, "s23"), fetch=fetch23, start=False)
+seen23 = []
+for k, mode in enumerate(("down", "down", "http", "down", "down", "down", "up", "down")):
+    state23["mode"] = mode
+    at = PAGO if k < 7 else (-13.9, -171.5)              # the last pass off the window read: one more to read, in Samoa
+    s23.run_once(at[0], at[1], now=NOW)
+    seen23.append((mode, s23.retry_wait(), s23._patch_note, s23.patch() is not None))
+want_waits = [60.0, 120.0, 240.0, 480.0, 900.0, 900.0, 900.0, 60.0]
+check("23. a model window that could not be read is asked again after 1, 2, 4 and 8 min, then every POLL_S; a read that "
+      "works starts the waits over (was: POLL_S after every failure - fifteen minutes of 'unreachable')",
+      lambda: [w for _, w, _, _ in seen23] == want_waits and asked23 == [m for m, _, _, _ in seen23]
+      # (the last pass is off the window read, so the failed read leaves no window: the old one does not cover her)
+      and [h for _, _, _, h in seen23] == [False] * 6 + [True, False],
+      lambda: "waits %s, asked %s, held %s" % ([w for _, w, _, _ in seen23], asked23, [h for _, _, _, h in seen23]))
+check("23b. ... and the readout says WHAT failed and when it is asked again: the cause a URLError wraps, an HTTP status "
+      "(was: '(URLError)' alone, which reads like a URL that has changed); a window read clears it",
+      lambda: seen23[0][2] == "PacIOOS Samoa unreachable (TimeoutError: timed out) - asked again in 1 min"
+      and seen23[2][2] == "PacIOOS Samoa unreachable (HTTP 503) - asked again in 4 min"
+      and seen23[4][2].endswith("- asked again in 15 min") and seen23[6][2] is None
+      and seen23[7][2].endswith("(TimeoutError: timed out) - asked again in 1 min"),
+      lambda: " | ".join(str(n) for _, _, n, _ in seen23))
+# The station list unreachable at all counts as a failed read too; a station table refused while its copy stands does not.
+state23["mode"] = "nolist"
+s23b = SF.StreamSources(os.path.join(TMP, "s23b"), fetch=fetch23, start=False)
+s23b.run_once(43.07, -70.71, now=NOW)                    # New Castle: no model window to read
+nolist23 = (s23b.retry_wait(), s23b.status()["note"])
+state23["mode"] = "up"
+s23b.run_once(43.07, -70.71, now=NOW)
+listed23 = (s23b.retry_wait(), s23b.status()["note"])
+# A pass that raised past run_once (the loop's catch) is a failure too: one pass of the loop, its wait not slept.
+s23c = SF.StreamSources(os.path.join(TMP, "s23c"), fetch=fetch23, start=False)
+s23c._pos = PAGO
+
+
+class _Woke:
+    """The loop's wake-up, recording the wait it was asked for and answering at once."""
+    def __init__(self):
+        self.waits = []
+
+    def wait(self, t):
+        self.waits.append(t)
+        return True
+
+    def clear(self):
+        pass
+
+    def set(self):
+        pass
+
+
+def boom23(lat, lon, now=None):
+    s23c._stop.set()
+    raise RuntimeError("a surprise")
+
+
+s23c._force = _Woke()
+s23c.run_once = boom23
+s23c._loop()
+check("23c. a station list that cannot be read at all is asked again in 1 min, the note naming the cause, and served "
+      "the waits go back to POLL_S; a pass that raised past run_once is asked again soon too",
+      lambda: nolist23 == (60.0, "NOAA current-prediction stations unreachable (OSError: [Errno 11001] getaddrinfo "
+                                 "failed)")
+      and listed23[0] == 900.0 and s23c._force.waits == [60.0] and (s23c.error or "").startswith("RuntimeError"),
+      lambda: "no list %r; listed %r; raised: the loop waited %r, error %r" % (nolist23, listed23, s23c._force.waits,
+                                                                            s23c.error))
+long23 = SF.fail_why(urllib.error.URLError(OSError("[WinError 10060] A connection attempt failed because the "
+                                                   "connected party did not properly respond after a period of time")))
+check("23d. fail_why: the wrapped cause, held to FAIL_WHY_CHARS; an HTTP status; a reason that is only words; any "
+      "other exception by its class and words, or its class alone",
+      lambda: long23.startswith("OSError: [WinError 10060] A connection attempt failed") and long23.endswith("...")
+      and len(long23) == SF.FAIL_WHY_CHARS
+      and SF.fail_why(urllib.error.URLError("unknown url type: x")) == "URLError: unknown url type: x"
+      and SF.fail_why(TimeoutError("timed out")) == "TimeoutError: timed out" and SF.fail_why(ValueError()) == "ValueError",
+      lambda: "long %r" % long23)
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))

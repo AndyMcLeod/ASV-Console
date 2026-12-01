@@ -45,6 +45,7 @@ import os
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -127,6 +128,26 @@ def fetch_json(url, timeout=FETCH_TIMEOUT_S):
     req = urllib.request.Request(url, headers={"User-Agent": "asv-console (stream_fusion)"})
     with urllib.request.urlopen(req, timeout=timeout, context=_tls()) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
+
+
+# A FAILED READ SAYS WHAT FAILED (2026-11-30; Andy, at Pago Pago: "fix it"). The readout said "PacIOOS Samoa unreachable
+# (URLError)" for the whole of a session, and URLError is only the class: a connection that timed out, one refused, a
+# name that did not resolve and a TLS handshake that failed all read alike - and read like a URL that had changed, which
+# it had not (its ERDDAP answered the same request in under a second that night). The reason a URLError wraps is said.
+FAIL_WHY_CHARS = 90
+
+
+def fail_why(e):
+    """A fetch failure in a few words: an HTTP status, or the cause a URLError wraps, or the exception's own words."""
+    if isinstance(e, urllib.error.HTTPError):
+        return "HTTP %s" % e.code
+    if isinstance(e, urllib.error.URLError):
+        r = e.reason
+        why = ("%s: %s" % (type(r).__name__, r)) if isinstance(r, BaseException) else ("URLError: %s" % r)
+    else:
+        why = ("%s: %s" % (type(e).__name__, e)) if str(e) else type(e).__name__
+    why = " ".join(why.split())
+    return why if len(why) <= FAIL_WHY_CHARS else why[:FAIL_WHY_CHARS - 3].rstrip() + "..."
 
 
 def _write_json_atomic(path, obj):
@@ -288,6 +309,7 @@ class StationPredictions:
         self._meta_at = 0.0
         self._center = None
         self.last_note = None
+        self.unreachable = False         # the last ensure() could not read the station list at all (StreamSources.RETRY_S)
 
     def tables(self):
         return self._tables
@@ -362,12 +384,14 @@ class StationPredictions:
     def ensure(self, lat, lon):
         """Hold a table covering now .. now + 2 days for every station within SELECT_RADIUS_KM. Returns None when done,
         or the reason it could not be (the tables already held, and any read from disk, stand either way)."""
+        self.unreachable = False
         try:
             rows = self.load_meta()
         except Exception as e:                                   # the station list itself unreachable
             rows = self._meta or []
             if not rows:
-                self.last_note = "NOAA current-prediction stations unreachable (%s)" % type(e).__name__
+                self.unreachable = True
+                self.last_note = "NOAA current-prediction stations unreachable (%s)" % fail_why(e)
                 return self.last_note
         picks = pick_stations(rows, lat, lon)
         now = self._now()
@@ -739,6 +763,14 @@ class StreamSources:
     calibration is redone when that key, the station tables or the model window change."""
 
     POLL_S = 900.0
+    # ⚠ A FAILED READ IS ASKED AGAIN SOON (2026-11-30; Andy, at Pago Pago: "fix it"). A model window that could not be
+    # read, or a station list that could not be read at all, waited the whole POLL_S for its next try: the PacIOOS Samoa
+    # read failed once a minute into his session and the readout said so for the next fifteen, though the server answered
+    # again within the hour (11-11: failed 22:13, read 22:28, the next pass; 11-30: failed at both of a 19-minute
+    # session's passes). A pass that leaves such a failure looks again after these waits in turn, then every POLL_S;
+    # one that leaves none starts the waits over. A station whose table could not be refreshed is not a failure here:
+    # its cached table stands, and asking every minute for a table NOAA no longer serves would only add load.
+    RETRY_S = (60.0, 120.0, 240.0, 480.0)
     REFETCH_KM = 15.0
     PATCH_HALF_DEG = 0.05            # ~5.5 km each way: a boat at 14 kn crosses it in about 25 minutes
     PATCH_BACK_S = 12 * 3600         # a day's window round now: enough for the calibration (two tidal cycles)
@@ -752,6 +784,7 @@ class StreamSources:
         self._model_provider = model_provider
         self._patch = None
         self._patch_note = None
+        self._fails = 0                  # passes in a row that left a failed read (RETRY_S)
         self._cals = {}
         self._rejected = {}
         self._cal_key = None
@@ -805,27 +838,39 @@ class StreamSources:
         now = time.time() if now is None else now
         self._looked_at = (lat, lon)
         self.stations.ensure(lat, lon)
-        self._ensure_patch(lat, lon, now)
+        read = self._ensure_patch(lat, lon, now)
         self._recalibrate(now)
+        self._fails = self._fails + 1 if (read is False or self.stations.unreachable) else 0
+        if read is False:
+            self._patch_note += " - asked again in %d min" % round(self.retry_wait() / 60.0)
+
+    def retry_wait(self):
+        """How long the sources thread waits before its next pass: the next of RETRY_S while a read is failing, else
+        POLL_S (a move, or a refresh asked for, still cuts any wait short)."""
+        return self.RETRY_S[self._fails - 1] if 0 < self._fails <= len(self.RETRY_S) else self.POLL_S
 
     def _ensure_patch(self, lat, lon, now):
+        """The model window round her: None where none is needed or the one held stands, True when one was read, False
+        when the read failed (said in _patch_note)."""
         model = erddap_model_for(lat, lon)
         if model is None:
             self._patch, self._patch_note = None, None
-            return
+            return None
         p = self._patch
         if (p is not None and p.key == model["key"] and p.holds(lat, lon, model, now, margin_cells=2)
                 and now - (p.fetched or 0) < self.PATCH_MAX_AGE_S):
-            return
+            return None
         try:
             self._patch = fetch_erddap_patch(model, lat, lon, now - self.PATCH_BACK_S, now + self.PATCH_AHEAD_S,
                                              half_deg=self.PATCH_HALF_DEG, fetch=self._fetch)
             self._patch_note = None
+            return True
         except Exception as e:
             # the old window stands if it still covers her; otherwise the model layer is simply absent, and SAID
             if p is not None and not p.covers(lat, lon, now):
                 self._patch = None
-            self._patch_note = "%s unreachable (%s)" % (model["label"], type(e).__name__)
+            self._patch_note = "%s unreachable (%s)" % (model["label"], fail_why(e))
+            return False
 
     def _recalibrate(self, now):
         uv, label, key = (self._model_provider() if self._model_provider else (None, None, None))
@@ -849,5 +894,6 @@ class StreamSources:
                     self.error = None
                 except Exception as e:               # the thread must outlive any surprise, and say what it was
                     self.error = "%s: %s" % (type(e).__name__, str(e)[:120])
-            if self._force.wait(self.POLL_S):
+                    self._fails += 1                 # ... and look again soon, as for a read that failed
+            if self._force.wait(self.retry_wait()):
                 self._force.clear()
