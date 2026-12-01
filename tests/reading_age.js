@@ -22,6 +22,9 @@
 //   the current's age always shown -> 7                            the current's age never shown -> 7
 //   hours without their minutes padded -> 1                        the tooltip says nothing of the age -> 3
 //   an age's spaces break -> 1-7
+// AND 5 more (2026-12-01, the model note's label, on a scratch copy by ASV_HTML), 5/5 caught: the line before the
+//   fix -> 7p; the OFS label always -> 7r; the labels swapped -> 7r, 7p; the note dropped with a model in it -> 7p;
+//   the label keyed on the model's weight, not its presence -> 7p
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT - so the functions under test are
 // evaluated strict here too.
@@ -212,6 +215,18 @@ check("7r. where the stations reject the model the tooltip names the stations al
             && /No model in it: gomofs left out here - the 7 NOAA stations within 15 km where it has water reject its fit/.test(curRej)
             && !/Model gomofs, cycle/.test(curRej) && !/weight/.test(curRej),
       () => "tooltip '" + curRej.replace(/\n/g, " ").slice(0, 300) + "'");
+// 7p. WITH A MODEL IN THE READING THE NOTE IS SAID AS THE OFS'S (2026-12-01, Andy at Pago Pago: "fix the tooltip
+//     contradiction"): the reading as the console sent it there - a PacIOOS window alone, no station, no OFS named for
+//     the port - had read "model PacIOOS Samoa, weight 100%. No model in it: no forecast model named for this port".
+page.updateCurrentUI(cur({ source: "PacIOOS Samoa", tag: null, w_stations: 0, stations: [], near_station_m: null,
+  model: { label: "PacIOOS Samoa", gain: 1, lag_s: 0, calibrated_by: 0 },
+  model_note: "no forecast model named for this port" }));
+const curPac = els["#v_current"].title;
+check("7p. with a PacIOOS window carrying the reading, the OFS's reason is said as the OFS's - not as 'No model in it' "
+      + "(7r: a model left out still says that)",
+      () => /model PacIOOS Samoa, weight 100%\. NOAA OFS: no forecast model named for this port/.test(curPac)
+            && !/No model in it/.test(curPac),
+      () => "tooltip '" + curPac.replace(/\n/g, " ").slice(0, 300) + "'");
 // 7b. THE FUSED READING SAYS WHAT IT WAS BUILT FROM (2026-10-07, stream_fusion.py): the NOAA prediction stations with
 //     their distance and share, and the model with the gain and lag that calibrated it - while an OFS-only reading's
 //     tooltip still names the model and its cycle (7 above).

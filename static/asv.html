@@ -31401,7 +31401,11 @@ function currentBasisTxt(cur){
     parts.push("Model " + ((m && m.label) || cur.source || "?") + ", cycle " + (cur.tag || "?")
       + (cur.cycle_start_utc ? " covering " + cur.cycle_start_utc + " to " + cur.cycle_end_utc : "")
       + (cur.via === "s3" ? " (read from NOAA's S3 copy - its model server was down)" : ""));   // ofs_s3, 2026-10-09
-  if(cur.model_note) parts.push("No model in it: " + cur.model_note);
+  // WHOSE REASON THE NOTE IS (2026-12-01, Andy at Pago Pago: "fix the tooltip contradiction"). With a model in the
+  // reading the note is the OFS's own reason - fuse names a model left out only when it drops it, and the OFS's
+  // no-cycle reason rides here while a PacIOOS window carries the reading - so it is said as the OFS's. It used to
+  // read "model PacIOOS Samoa, weight 100%. No model in it: no forecast model named for this port".
+  if(cur.model_note) parts.push((m ? "NOAA OFS: " : "No model in it: ") + cur.model_note);
   return parts.join(". ");
 }
 // --- RUN block (inside the Mission Status card) ---------------------------- //
