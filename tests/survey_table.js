@@ -843,17 +843,62 @@ function commit(w, lines, anchors) {
           () => JSON.stringify(v.env.log.punches.map((x) => x.reverse)));
   }
 
-  // ── 26-27. Go-To start and Upload from here ─────────────────────────────────────────────────────────────────────
+  // ── 26. THE ROW'S GO-TO RUNS THE SURVEY (Andy, 2026-12-01) ────────────────────────────────────────────────────────
+  // It was a bare Go-To to the survey's first waypoint: she arrived, held, and End of plan RTH took her home from its first
+  // line. Now it is Upload from and Start in one press, through their own code (the held survey's Continue's shape).
+  {
+    const v = pageWorldWithEnv(), w = v.w, L = v.env.log;
+    await commit(w, pattern(2, 100, 10, 0, 0), ANCH(0));
+    await commit(w, pattern(2, 100, 10, 0, 300), ANCH(300));
+    const none = () => L.asked.length === 0 && L.uploads.length === 0 && L.starts.length === 0 && L.gotos.length === 0;
+    v.env.armed = false; await w.goToSurvey("S2");
+    const unarmed = none() && /^Go-To S2: arm first \(and clear E-STOP\)\.$/.test(L.notes.slice(-1)[0] || "");
+    v.env.armed = true;
+    v.env.els["#b_upload"].disabled = true;
+    v.env.els["#b_upload"].title = "She is under way on a plan, and an upload never changes what the boat is doing: Pause, Hold or Stop her first";
+    await w.goToSurvey("S2");
+    const gated = none() && /^Go-To S2: not now - She is under way on a plan, .*: Pause, Hold or Stop her first\.$/.test(L.notes.slice(-1)[0] || "");
+    v.env.els["#b_upload"].disabled = false;
+    v.env.answer = false; await w.goToSurvey("S2");
+    const declined = L.asked.length === 1 && L.asked[0].title === "Start the autonomous survey" && L.uploads.length === 0
+                     && L.starts.length === 0;
+    v.env.answer = true; v.env.uploadTakes = false; await w.goToSurvey("S2");
+    const notTaken = L.uploads.length === 1 && L.starts.length === 0;
+    v.env.uploadTakes = true; v.env.uploadStages = { n: 7, seq: 3 };            // taken STAGED: its record banked
+    let again = null, notedThen = null;
+    // (the second press once, from inside the first's Start: unhooked first, so a press that is NOT refused ends too)
+    v.env.startHook = async () => { v.env.startHook = null; const u = L.uploads.length; notedThen = L.notes.slice(-1)[0] || "";
+                                    await w.goToSurvey("S2"); again = L.uploads.length - u; };
+    await w.goToSurvey("S2");
+    v.env.startHook = null; v.env.uploadStages = undefined;
+    const st = L.starts[0] || {};
+    const kept = typeof st.stillStaged === "function" ? st.stillStaged() : "no stillStaged";
+    w.pendingNext = null;                                                       // the staged slot taken by something else
+    const gone = typeof st.stillStaged === "function" ? st.stillStaged() : null;
+    check("26. the survey row's GO-TO RUNS THE SURVEY (Andy, 2026-12-01 - it was a bare Go-To to its first waypoint, and End "
+          + "of plan RTH took her home from there): refused unarmed, in words; behind the Upload button's own gate, its "
+          + "reason quoted; Start's own question FIRST - a No sends nothing; then Upload FROM the survey (its hold not "
+          + "released) and Start, confirmed and FRESH, through their own code - never a Go-To; an upload not taken starts "
+          + "nothing; a second press while the first is in its Start does nothing; the re-approach stands down from the "
+          + "upload to the Start's answer and no longer; and a staged plan replaced meanwhile starts nothing, said",
+          () => unarmed && gated && declined && notTaken && L.gotos.length === 0
+                && L.uploads.length === 2 && L.uploads.every((u) => u.fromSv === "S2" && u.release === undefined)
+                && L.starts.length === 1 && st.confirmed === true && st.fresh === true && st.stagedAt > 0 && again === 0
+                && /^Go-To S2: uploading the plan from it on - routed to its first line - to start it\.$/.test(notedThen)
+                && w.continueStagedAt === 0 && kept === null
+                && /^⚠ GO-TO S2: the plan it staged is no longer aboard - .* NOTHING WAS STARTED: press Go-To on its row again\.$/.test(gone || ""),
+          () => JSON.stringify({ unarmed, gated, declined, notTaken, gotos: L.gotos.length, uploads: L.uploads,
+                                 st: { c: st.confirmed, f: st.fresh, at: st.stagedAt }, starts: L.starts.length, again,
+                                 notedThen, csa: w.continueStagedAt, kept, gone, notes: L.notes.slice(-3) }));
+    const sqOf = (src) => { const m = src.match(/guiConfirm\("Start the autonomous survey",\s*"([^"]+)"\)/); return m ? m[1] : null; };
+    check("26c. ... and the question it asks first is startRun's own, word for word",
+          () => sqOf(grab("goToSurvey")) !== null && sqOf(grab("goToSurvey")) === sqOf(grab("startRun")));
+  }
+  // ── 27. Upload from here ─────────────────────────────────────────────────────────────────────────────────────────
   {
     const v = pageWorldWithEnv(), w = v.w;
     await commit(w, pattern(2, 100, 10, 0, 0), ANCH(0));
     await commit(w, pattern(2, 100, 10, 0, 300), ANCH(300));
-    v.env.armed = false; await w.goToSurvey("S2");
-    const refused = v.env.log.gotos.length === 0 && /arm first/.test(v.env.log.notes.slice(-1)[0] || "");
-    v.env.armed = true; await w.goToSurvey("S2");
-    const first = w.mission.waypoints.find((p) => p.sv === "S2");
-    check("26. Go-To start is refused unarmed, in words; armed it is a Go-To to the survey's FIRST waypoint",
-          () => refused && v.env.log.gotos.length === 1 && v.env.log.gotos[0].lat === first.lat && v.env.log.gotos[0].lon === first.lon);
     v.env.els["#b_upload"].disabled = true; v.env.els["#b_upload"].title = "ARM before uploading a plan";
     await w.uploadFromSurvey("S2");
     const gated = v.env.log.uploads.length === 0 && /ARM before uploading a plan/.test(v.env.log.notes.slice(-1)[0] || "");
@@ -1078,12 +1123,15 @@ function buildWorld(env) {
     + "const canCommand = () => !!env.armed;\n"
     // the hold before a survey (3b): what the vessel says about holding, the split's record, Start as a press
     + "let S = env.S; let pendingHold = null; const setPendingHold = (v) => { pendingHold = v; };\n"
-    + "const startRun = async () => { env.log.starts.push(1); return env.startTakes !== false; };\n"
+    // (what it was handed, and the re-approach's stand-down as it stood at the Start - the row's Go-To, 26)
+    + "const startRun = async (o) => { env.log.starts.push({...(o || {}), stagedAt: continueStagedAt});"
+    + "  if(env.startHook) await env.startHook(o); return env.startTakes !== false; };\n"
     // punchRefusal's wording asks these about a red reversal (the refusal itself is tests/turn_refusal.js's subject)
     + "const roleSpeed = () => 'survey', minTurnRadiusM = () => 5, kindsSummary = () => 'a dock / pier';\n"
     // punchRefusal judges a slower turn against the slowest WHOLE KNOT on offer (2026-10-09): none in this world
     + "const V = { SPEED_KN: { low: 1.5, survey: 3.0, high: 6.0 }, SPEED_STEPS: [] };\n"
-    + "const doGoTo = async (t) => { env.log.gotos.push(t); }; const doUpload = async (o) => { env.log.uploads.push(o); return env.uploadTakes !== false; };\n"
+    + "const doGoTo = async (t) => { env.log.gotos.push(t); }; const doUpload = async (o) => { env.log.uploads.push(o);"
+    + "  if(env.uploadStages !== undefined) pendingNext = env.uploadStages; return env.uploadTakes !== false; };\n"
     // the punch, as the suite says it came out: {clip, red} - or null for a punch that did not finish (no chart)
     + "const punchNow = async () => { env.log.punches.push({reverse: patReverse, A: pat.A && {...pat.A}});"
     + "  const r = env.punch ? env.punch({pat, reverse: patReverse}) : null;"
@@ -1134,7 +1182,7 @@ function buildWorld(env) {
     // THE WAIT (the survey window phase 4): the row's Wait button, its countdown, and Continue's one answer. The run's
     // kind and End of plan ride env.S; what is aboard is never short here (the fuel question: tests/survey_wait.js)
     + decl(/^let continueHoldBusy = [^;]*;/m) + "\n" + decl(/^const CHAINABLE_BEHAVIORS = [^;]*;/m) + "\n"
-    + decl(/^let continueStagedAt = [^;]*;/m) + "\n"
+    + decl(/^let continueStagedAt = [^;]*;/m) + "\n" + decl(/^let goToSurveyBusy = [^;]*;/m) + "\n"
     + "const waitFuelShort = () => env.fuelShort || null; const fuelFmt = (m, x) => String(x); const logClient = () => {};\n"
     + "const roleSpeedMS = () => 2.0; const setMsNow = () => 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
     // (a staged upload's record, kept beside the hold's: none here but what a check sets)
@@ -1169,6 +1217,7 @@ function buildWorld(env) {
     + " trackLineCoverage, saveLineCov, lineDoneFrac, lineDoneSpans, surveyProgress, surveyTideMoved, goToSurvey, uploadFromSurvey,"
     + " repunchSurvey, punchAll, reverseSurvey, clearSurveyProgress, lineGeoKey, toggleSurveyHold, continueHold,"
     + " get pendingHold(){ return pendingHold; }, set pendingHold(v){ pendingHold = v; },"
+    + " set pendingNext(v){ pendingNext = v; }, get continueStagedAt(){ return continueStagedAt; },"
     + " set runUnsafe(v){ runUnsafe = v; }, set patFunnel(v){ patFunnel = v; },"
     + " get lineCov(){ return lineCov; }, set lineCov(v){ lineCov = v; }, get patReverse(){ return patReverse; },"
     + " setPatReverse: (v) => { patReverse = v; }, at: (k, p) => { runLineIdx = k; asv = p; },"

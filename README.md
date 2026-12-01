@@ -2219,8 +2219,12 @@ plain. `tests/path_card.js` 15.
      with the survey's own plan and actual times in front of each survey's lines when there is
      more than one.
    - *Running the surveys* (2026-10-02, phase 3a). Click a row and it shows four more
-     buttons. **Go-To** sends the boat to the survey's start (its first waypoint), routed as any
-     Go-To. **Upload from** uploads the plan *from* that survey on - it and everything after it,
+     buttons. **Go-To** runs the survey: one press uploads the plan *from* that survey on - the
+     approach routed from the boat to its first line, then its lines and everything after it - and
+     starts it, as **Upload from** and **Start** would (since 2026-12-01: it used to send her only
+     to the survey's first waypoint, where a Go-To ends, and End of plan RTH took her home from
+     there). Start's question comes first, and Upload's gates stand: she must be at rest, holding or
+     paused, and with the survey's Hold on she waits at its start for Continue. **Upload from** uploads the plan *from* that survey on - it and everything after it,
      the approach routed from the boat; the surveys before it are left out, and the banner says
      so. **Backwards** punches the survey again from its other end - entered at the far end of
      its last line, the lines in reverse order and each the other way - and puts it back where it

@@ -329,12 +329,16 @@ const homeAt = (o) => world(Object.assign({ asv: LL(-200, -100),
                 && bank > tookAt && tookAt > 0 && /breakWhy: "fuel"/.test(grab("fuelTick")),
           "doRTH / fuelTick");
     const bar = H.slice(H.indexOf('id="b_start"'), H.indexOf('id="b_pause"'));
-    check("6b. CONTINUE sits beside Start; Start skips its pause-resume and its question only for Continue's fresh, "
-          + "already-confirmed plan; the plan's loader keeps the break-offs (or the next save would drop them)",
+    check("6b. CONTINUE sits beside Start; Start skips its pause-resume and its question only for an already-confirmed "
+          + "fresh plan - Continue's, the re-fly's, the survey row's Go-To's; the plan's loader keeps the break-offs (or "
+          + "the next save would drop them)",
           () => /id="b_continue"/.test(bar) && /id="b_contSel"/.test(bar) && /id="b_contDrop"/.test(bar)
                 && /if\(S && S\.run === "paused" && !fresh\) return resumeRun\(\);/.test(grab("startRun"))
-                && (H.match(/fresh: true/g) || []).length === 2 && /fresh: true/.test(grab("continueSurvey"))
+                && (H.match(/fresh: true/g) || []).length === 3 && /fresh: true/.test(grab("continueSurvey"))
                 && /fresh: true/.test(grab("reflyStrike"))   // the re-fly is the second already-confirmed fresh start (2026-11-05)
+                // ... and the survey row's Go-To the third (2026-12-01): it asks Start's question itself, then uploads the
+                // plan from the survey and starts THAT - a paused run's old plan is not the one it means
+                && /confirmed: true, fresh: true/.test(grab("goToSurvey"))
                 && /if\(!confirmed && !await guiConfirm\("Start the autonomous survey"/.test(grab("startRun"))
                 && /breaks:Array\.isArray\(m\.breaks\) \? m\.breaks : \[\]/.test(grab("loadMission"))
                 && /renderBreakControls\(armed, estop, underWay\)/.test(grab("applyCmdState")),

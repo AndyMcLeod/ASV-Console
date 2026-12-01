@@ -15282,7 +15282,7 @@ function renderSurveyTable(){
         + ". Click for LOITER."
       : "WHERE SHE WAITS for its start: LOITER - Upload sends her to water near its start that holds her at the lowest water of the wait, out of navigation channels while Shipping channels is checked. Click for HOME: she returns home to wait (and refuel). Upload says which the fuel aboard suggests.";
     const acts = !on ? "" : `<span class="svbr"></span><span class="svacts">`
-      + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO this survey's START - the first waypoint of its first line, where the plan enters it - routed as any Go-To. Arm first.">Go-To</button>`
+      + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO THIS SURVEY AND RUN IT: one press uploads the plan from this survey on - the approach routed from the boat to its first line, then its lines and everything after it - and starts it (Upload from and Start together). She runs the lines; End of plan comes where the plan ends. With its Hold on she waits at its start for Continue. Arm first; she must be at rest, holding or paused - an upload never changes what she is doing under way.">Go-To</button>`
       + `<button class="ctl small" id="svr${i}_from" data-act="from" data-sv="${rocEsc(s.id)}" title="UPLOAD the plan FROM this survey on: it and everything after it, the approach routed from the boat to its first line. The surveys before it are left out of the plan sent. Start then runs it.">Upload from</button>`
       + `<button class="ctl small" id="svr${i}_rev" data-act="rev" data-sv="${rocEsc(s.id)}"${canEdit ? "" : " disabled"} title="${canEdit
           ? "RUN IT BACKWARDS (or forwards again): punch this survey again from its other end - entered at the far end of its last line, the lines in reverse order and each the other way - and replace it where it stands."
@@ -15417,14 +15417,45 @@ function renameSurvey(id, name){
   s.name = v; saveMission(); renderSurveyTable(); renderLineTable(); render();
 }
 // --- THE PICKED ROW'S ACTIONS AND PUNCH ALL (sequenced surveys phase 3a, 2026-10-02) ------------------------------ //
-/** Go-To the survey's START - its first waypoint, where the plan enters it - as any Go-To. */
+/**
+ * GO-TO A SURVEY RUNS IT (Andy, 2026-12-01: "When initiating a survey, the goto is selected in the survey planning mode.
+ * The ASV proceeds to the first line in the survey but instead of starting to run the survey lines it turns around and
+ * heads home. Correct this."). The row's Go-To was a bare Go-To to the survey's first waypoint: she arrived and held
+ * there, a Go-To that arrives is an END OF PLAN, and End of plan RTH (Andy, 2026-11-12: every end of mission goes home)
+ * took her home from the survey's first line. Now one press does what Upload from and Start do, through their own code,
+ * as the held survey's Continue does: the plan FROM this survey on - the approach routed from her to its first line,
+ * its lines, everything after it - uploaded and started. She runs the lines, and the end of plan comes where the plan
+ * ends. Upload's gates and questions all stand: she must be at rest, holding or paused (an upload never changes what
+ * she is doing under way - its button's own reason is quoted), a survey with its Hold on is still split there (she
+ * waits at its start for Continue - its hold, so End of plan leaves her there), one that waits at home still waits there.
+ * ⚠ START'S OWN QUESTION FIRST, before anything is staged (continueHold's reason: from the upload's reply to the Start's
+ * the guard's re-approach stands down - continueStagedAt - so it must wait on a post, never on a dialog), in startRun's
+ * words (tests/survey_table.js 26c holds them equal); the Start then goes out confirmed and FRESH - a pause it would
+ * otherwise "resume" belonged to the plan this upload replaced.
+ */
+let goToSurveyBusy = false;
 async function goToSurvey(id){
   const s = surveyById(id), i = surveyStartIdx(mission, id);
   if(!s || i < 0) return;
-  if(!canCommand()){ flashNote("Go-To " + surveyLabel(s) + "'s start: arm first (and clear E-STOP)."); return; }
-  const p = mission.waypoints[i];
-  flashNote("Go-To " + surveyLabel(s) + "'s start - the first waypoint of its first line.");
-  await doGoTo({lat: p.lat, lon: p.lon});
+  if(!canCommand()){ flashNote("Go-To " + surveyLabel(s) + ": arm first (and clear E-STOP)."); return; }
+  if(goToSurveyBusy || continueHoldBusy) return;            // (a second press while the first is between its Upload and its Start)
+  const b = $("#b_upload");
+  if(b && b.disabled){ flashNote("Go-To " + surveyLabel(s) + ": not now - "
+                                 + (b.title || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
+  goToSurveyBusy = true;
+  let stagedAt = 0;
+  try{
+    if(!await guiConfirm("Start the autonomous survey",
+      "The transit is planned clear of ENC obstacles (green path). Confirm the routed path looks safe and no uncharted obstacle is in the way.")) return;
+    flashNote("Go-To " + surveyLabel(s) + ": uploading the plan from it on - routed to its first line - to start it.");
+    if(!await doUpload({fromSv: id})) return;
+    stagedAt = continueStagedAt = Date.now();
+    const bank = pendingNext;            // (its staged plan's banked record - null when the vessel took it at once)
+    await startRun({confirmed: true, fresh: true, stillStaged: () => bank && pendingNext !== bank
+      ? "⚠ GO-TO " + surveyLabel(s) + ": the plan it staged is no longer aboard - her way back onto station (the guard's "
+        + "re-approach) or another upload replaced it while Start was asked. NOTHING WAS STARTED: press Go-To on its row again."
+      : null});
+  } finally { goToSurveyBusy = false; if(stagedAt && continueStagedAt === stagedAt) continueStagedAt = 0; }
 }
 /** Upload the plan FROM this survey on (doUpload's fromSv), behind the Upload button's own gate and its reason. */
 async function uploadFromSurvey(id){
