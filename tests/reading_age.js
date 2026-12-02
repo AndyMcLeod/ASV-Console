@@ -150,8 +150,8 @@ page.updateEnvUI(env({ wind: { speed_kn: 4.8, dir_from_deg: 310, gust_kn: 6.4, g
 const windGust = { row: els["#v_wind"].textContent, tip: els["#v_wind"].title };
 check("6. the wind row says how old the buoy reports are, and both weather tooltips name it as the oldest in the blend; "
       + "none under a manual override or with the simulator's weather off; a failed update is in the tooltip",
-      () => wind.row === "4.8 kn @ 310° · 50" + NB + "min" && /Observed 50\u00a0min ago \(the oldest buoy report in the blend\)/.test(wind.tip)
-            && /Observed 50\u00a0min ago/.test(wind.sea) && windManual === "4.8 kn @ 310°" && windOff === "-- (sim only)"
+      () => wind.row === "4.8 kn @ 310° · 50" + NB + "min" && /observed 50\u00a0min ago \(the oldest buoy report in the blend\)/i.test(wind.tip)
+            && /observed 50\u00a0min ago/i.test(wind.sea) && windManual === "4.8 kn @ 310°" && windOff === "-- (sim only)"
             && /The last update failed: KeyError: 'WSPD'/.test(windErr),
       () => "row '" + wind.row + "'; manual '" + windManual + "'; off '" + windOff + "'");
 // 6d. THE WATER'S DENSITY (2026-10-09): measured, estimated, and off
@@ -190,7 +190,7 @@ page.updateCurrentUI({ ok: false, note: "gomofs does not cover this position", m
 const curErr = els["#v_current"].title;
 check("7. the current - recomputed every minute - shows its age only once it is past CURRENT_AGE_SHOW_S, in the caution "
       + "color; the tooltip always says when it was computed; and a failed update is said even when there is no reading",
-      () => curFresh.row === "0.45 kn @ 120°" && curFresh.col === "" && /Computed <1\u00a0min ago/.test(curFresh.tip)
+      () => curFresh.row === "0.45 kn @ 120°" && curFresh.col === "" && /computed <1\u00a0min ago/i.test(curFresh.tip)
             && curOld.row === "0.45 kn @ 120° · 10" + NB + "min" && /warn/.test(curOld.col)
             && /The last update failed: RuntimeError: boom/.test(curErr),
       () => "fresh '" + curFresh.row + "'; old '" + curOld.row + "' " + curOld.col + "; not-ok tooltip '"
@@ -224,7 +224,7 @@ page.updateCurrentUI(cur({ source: "PacIOOS Samoa", tag: null, w_stations: 0, st
 const curPac = els["#v_current"].title;
 check("7p. with a PacIOOS window carrying the reading, the OFS's reason is said as the OFS's - not as 'No model in it' "
       + "(7r: a model left out still says that)",
-      () => /model PacIOOS Samoa, weight 100%\. NOAA OFS: no forecast model named for this port/.test(curPac)
+      () => /model PacIOOS Samoa, weight 100%; NOAA OFS: no forecast model named for this port/.test(curPac)
             && !/No model in it/.test(curPac),
       () => "tooltip '" + curPac.replace(/\n/g, " ").slice(0, 300) + "'");
 // 7b. THE FUSED READING SAYS WHAT IT WAS BUILT FROM (2026-10-07, stream_fusion.py): the NOAA prediction stations with
@@ -291,7 +291,7 @@ check("10. THE SURGE ROW: under the tide it reads the lowest and when, in the ca
       + "the cycle and how it was tied (NOAA's datums where the gauge is down); within 5 cm it reads 'with the tide', tied "
       + "to the gauge (to the fit); over the tide only, the highest; with no forecast, '--' and why",
       () => s10.under.txt === "-0.28 m · " + at10(T10) && s10.under.col === "var(--warn)" && /Fort Point/.test(s10.under.tip)
-            && /Fort Point, 100 m from her/.test(s10.under.tip) && /Cycle 20261013 12Z, 10 h old/.test(s10.under.tip) && /NOAA's datums \(its gauge is not reporting\)/.test(s10.under.tip)
+            && /Fort Point, 100 m from her/.test(s10.under.tip) && /cycle 20261013 12Z, 10 h old/i.test(s10.under.tip) && /NOAA's datums \(its gauge is not reporting\)/.test(s10.under.tip)
             && s10.flat.txt === "with the tide" && s10.flat.col === "" && /tied to its gauge's observations \(to 0\.06 m\)/.test(s10.flat.tip)
             && s10.over.txt === "+0.33 m · " + at10(T10b) && s10.over.col === ""
             && s10.none.txt === "--" && /not loaded yet/.test(s10.none.tip),

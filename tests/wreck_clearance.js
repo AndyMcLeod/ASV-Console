@@ -382,7 +382,10 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
   check("20. the model accounts for what it dropped, where the operator can find it",
         /Passed over: 3 charted hazards/.test(said) && /clears 2\.3 m by 1 m/.test(said)
         && /chart carries a sounding/.test(said) && /live water level/.test(said)
-        && /Still DRAWN on the chart/.test(said) && /no charted sounding is unknown/.test(said)
+        && /Still DRAWN on the chart/.test(said)
+        // (the bubble is two sentences and a manual section now - tests/tip_brevity.js: the rule for a hazard with no
+        // sounding is in the section it names)
+        && /A hazard with no charted sounding is unknown/.test(fs.readFileSync(path.join(__dirname, "..", "tools", "build_ops_manual.js"), "utf8"))
         && !/Passed over/.test(silent),
         "with 3 dropped the Nogo row's tooltip says so, and says the AUTHORITY (the chart's " +
         "own sounding, tide-corrected) rather than only the arithmetic; with none it says " +

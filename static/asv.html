@@ -505,7 +505,7 @@
 <body>
   <div id="map"><div id="tiles"></div><canvas id="overlay"></canvas></div>
   <div id="lineTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.94);color:#bfe8c8;border:1px solid #2a7a45;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
-  <div id="uiTip" style="position:fixed;z-index:70;display:none;pointer-events:none;background:rgba(10,20,28,0.96);color:#c8dbe6;border:1px solid #3a6a8a;border-radius:4px;padding:5px 9px;font:11px/1.45 Consolas,monospace;max-width:340px;box-shadow:0 2px 10px rgba(0,0,0,0.5);"></div>
+  <div id="uiTip" style="position:fixed;z-index:70;display:none;pointer-events:none;background:rgba(10,20,28,0.96);color:#c8dbe6;border:1px solid #3a6a8a;border-radius:4px;padding:5px 9px;font:11px/1.45 Consolas,monospace;max-width:340px;white-space:pre-line;box-shadow:0 2px 10px rgba(0,0,0,0.5);"></div>
   <div id="aisTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.95);color:#c8dbe6;border:1px solid #3a6a8a;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
   <!-- CHART CONTEXT MENU. Right-click anywhere on the chart. Every row acts AT THE POINT
        the menu was opened over, so the menu carries a coordinate (its header shows which)
@@ -561,7 +561,7 @@
     <div id="aisTablePanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#10287; AIS traffic</span><span id="aisTableClose" title="Close (reopen from the AIS chip)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
     <div id="aisRangeRow" style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid #24506a;">
       <span style="font-size:9px;letter-spacing:.06em;color:var(--ink-faint);text-transform:uppercase;">Range</span>
-      <input type="number" id="aisRange" min="1" step="1" value="5" title="How far out to SHOW traffic, in NAUTICAL MILES — the same unit the contact list reports range in, and like the list to a tenth of a mile below 10 nm. The service collects a wider area than this, so widening is instant: it is a filter, not a new subscription. Ignored on a Great Lake, where the whole lake is shown. While a passage is being sailed the card shows at least 15 nm (the note beside this says so); this setting is kept, and is back when the passage ends."
+      <input type="number" id="aisRange" min="1" step="1" value="5" title="How far out to show traffic, in nautical miles: a filter, so widening is instant. On a passage the card shows at least 15 nm; on a Great Lake, the whole lake.&#10;More: Operations manual 6.5 Traffic"
         style="width:58px;background:var(--abyss);border:1px solid var(--line2);color:var(--ink);font-family:var(--mono);font-size:11px;padding:3px 4px;border-radius:2px;"/>
       <span style="font-size:10px;color:var(--ink-faint);">nm</span>
       <span id="aisRangeNote" style="margin-left:auto;font-size:9px;color:var(--ink-faint);text-align:right;"></span>
@@ -583,12 +583,12 @@
          supervisor) are LAST, so one showing moves nothing that was already there. -->
     <div class="tbrow tbgroup">
     <div class="brand"><b>ASV</b> Status</div>
-    <select id="portSel" class="pill" title="Operating PORT - where the console opens and, in sim, where the boat spawns. Pick a base here and the vessel separately: a port is where you are, the ASV is what you are driving. Choose &quot;+ Save this view as a port…&quot; to save the chart's current center as a new base - it is retained in this list from then on. (Disarm and stop the run first.)"></select>
-    <select id="vesselSel" class="pill" title="Active vessel profile — switch to study another ASV (disarm and stop the run first)"></select>
+    <select id="portSel" class="pill" title="Operating port: where the console opens and, in the simulator, where she spawns; &quot;+ Save this view as a port…&quot; adds one. Disarm and stop the run first.&#10;More: Operations manual 4.2 The top status bar"></select>
+    <select id="vesselSel" class="pill" title="Active vessel profile — switch to study another ASV (disarm and stop the run first)&#10;More: Operations manual 5 Choosing the vessel"></select>
     <div class="pill"><span class="dot" id="dot"></span><span id="linktext">idle</span></div>
     <div class="pill state safe" id="p_autonomy"><b id="autonomy">SAFE</b></div>
     <a class="pill" href="/playback" target="_blank" title="Open the session playback viewer — review a recorded run" style="text-decoration:none;color:var(--ink-dim);">▶ Playback</a>
-    <div class="pill" id="ctlReopen" title="Reopen the controls window (it closed or crashed — the toolbar and panels moved back to this window)" style="cursor:pointer;color:var(--ink-dim);">⏏ Controls</div>
+    <div class="pill" id="ctlReopen" title="Reopen the controls window (it closed or crashed — the toolbar and panels moved back to this window)&#10;More: Operations manual 15 Working across your screens" style="cursor:pointer;color:var(--ink-dim);">⏏ Controls</div>
     <div class="pill" id="cardsSwap" style="cursor:pointer;color:var(--ink-dim);">⇄ Cards here</div>
     <div class="pill" id="tideWin" style="display:none;cursor:pointer;color:var(--ink-dim);">⏏ Tide</div>
     <div class="pill" id="wxWin" style="display:none;cursor:pointer;color:var(--ink-dim);">⏏ Weather</div>
@@ -602,24 +602,24 @@
     <div class="pill"><span class="k">POS</span><b id="p_pos">no fix</b></div>
     <div class="pill"><span class="k">SOG</span><b id="p_sog">--</b></div>
     <div class="pill"><span class="k">HDG</span><b id="p_hdg">--</b></div>
-    <div class="pill" title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line)."><span class="k">COG</span><b id="p_cog">--</b></div>
+    <div class="pill" title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line).&#10;More: Operations manual 4.2 The top status bar"><span class="k">COG</span><b id="p_cog">--</b></div>
     <div class="pill" title="Bearing and range from Home to the ASV."><span class="k">HOME→</span><b id="p_home">--</b></div>
-    <div class="pill" title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most)."><span class="k">PITCH</span><b id="p_pitch">--</b></div>
-    <div class="pill" title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most)."><span class="k">ROLL</span><b id="p_roll">--</b></div>
-    <div class="pill batt" id="battPill" title="Click to toggle the energy-full override (report the battery/fuel as full and stop the sim drain/burn). Turns MAGENTA when on. Applies in every mode. While it is on the low-fuel monitor is OFF: no alert, no automatic RTH."><span class="k" id="p_batt_k">BATT</span><b id="p_batt">--</b></div>
+    <div class="pill" title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most).&#10;More: Operations manual 4.2 The top status bar"><span class="k">PITCH</span><b id="p_pitch">--</b></div>
+    <div class="pill" title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most).&#10;More: Operations manual 4.2 The top status bar"><span class="k">ROLL</span><b id="p_roll">--</b></div>
+    <div class="pill batt" id="battPill" title="Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point"><span class="k" id="p_batt_k">BATT</span><b id="p_batt">--</b></div>
     <div class="pill"><span class="k">WPT</span><b id="p_wpt">--</b></div>
-    <div class="pill" id="unitsPill" style="cursor:pointer" title="Display units: METRIC - long distances (route lengths, remaining distance, HOME range, tide-station distance) in kilometers and fuel in liters - or SAE - nautical miles and US gallons. Click to toggle (persisted, both windows). Short distances (line spacing, buffers, depths, the LINES table) always read in meters, chart-tile soundings stay in feet, the AIS card always reads nm, and a battery reads volts."><span class="k">UNITS</span><b id="p_units">METRIC</b></div>
+    <div class="pill" id="unitsPill" style="cursor:pointer" title="Click to switch long distances and fuel between METRIC (kilometers, liters) and SAE (nautical miles, US gallons). Short distances always read in meters.&#10;More: Operations manual 4.2 The top status bar"><span class="k">UNITS</span><b id="p_units">METRIC</b></div>
     <div class="pill" title="Local time · UTC"><span class="k">TIME</span><b id="p_time">--</b></div>
     </div>
   </div>
 
   <div class="controls">
     <!-- + / - / BOAT / CHRT / NOGO LEFT THIS COLUMN on 2026-10-15: they are the chart's own, on its command bar (below). -->
-    <button class="ctl small" id="aisBtn" title="AIS: show nearby vessels (name, position, course, speed) from the AIS service (ais_service.py, proxied at /api/ais). Colored by ship type, drawn to scale when the chart can show her, each ship points the way her BOW does: her true heading; her course over the ground only while she is under way, because a stopped ship's course is noise. A dashed circle: stopped with no heading reported — she can lie any way round; stopped alongside a charted berth, she is drawn along it. The red outline round a contact near your boat is the clearance guard's KEEP-OUT: the same hull, pointed by the same rule, dashed ahead where she will be within the look-ahead. Hover a ship for details. Needs the AIS service running.">AIS</button>
-    <button class="ctl small" id="rocBtn" title="Remote Operations Centers + HOME: track each ROC (shore or ship/Mothership) from its position data stream, set the launch/recovery offset, and pick one as HOME. A ship HOME moves and Return-to-Home chases it live.">ROC</button>
+    <button class="ctl small" id="aisBtn" title="Show nearby AIS traffic and its table, each ship pointed by her heading. The red outline round a contact is the clearance guard's keep-out; hover a ship for details.&#10;More: Operations manual 6.5 Traffic">AIS</button>
+    <button class="ctl small" id="rocBtn" title="Remote Operations Centers: track each shore or ship ROC, set its recovery offset, and pick one as HOME. A ship chosen as HOME moves, and Return-to-Home chases it live.&#10;More: Operations manual 12 Remote Operations Centers and a moving HOME">ROC</button>
     <button class="ctl small" id="clear" title="Clear the displayed track">CLR</button>
-    <button class="ctl small" id="linesBtn" title="Show / hide the per-survey-line table: length, planned time and actual time, plus the ENC-routed transit time from the boat to line 1 and the RTH time from the last line home. Actuals accrue while the survey runs and are written to the session log.">LINES</button>
-    <button class="ctl small" id="srcBtn" title="Chart source: the ENC's title block — EVERY cell in view (the vessel's own marked), scale band, sounding units and datum (with the live water-level correction), and the ZONE OF CONFIDENCE + survey dates under the vessel right now.">SRC</button>
+    <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
+    <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
   </div>
   <!-- Quick Start / help button — pinned to the LOWER-LEFT corner (opens the popup, which also anchors there). -->
   <button class="ctl" id="helpBtn" title="Quick start / help" style="position:absolute;left:14px;bottom:14px;z-index:7;">?</button>
@@ -636,15 +636,15 @@
        The bodies keep the ids the four mode cards had: the controls window relays clicks and edits BY ID. -->
   <div class="panel" id="pathPanel">
     <div class="phead" id="pathPanelHead" title="Drag to move"><span class="pptitle">Path planning</span>
-      <button class="ctl small" id="pp_draw" title="Arm the chart for this tab: each click draws (Survey corners, the search datum, transit points, the Go-To point; on Waypoints, edits). Press again, or Esc, to go back to panning.">Draw</button>
+      <button class="ctl small" id="pp_draw" title="Arm the chart for this tab: each click draws (Survey corners, the search datum, transit points, the Go-To point; on Waypoints, edits). Press again, or Esc, to go back to panning.&#10;More: Operations manual 8 Direct behaviors">Draw</button>
       <button class="ctl small" id="pp_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
     <div class="pptabs">
-      <button class="pptab" id="pp_tab_survey" title="Survey patterns: the plan's surveys in run order, the pattern, its area, depths, speeds, leads and turns, Punch Out">Survey</button>
-      <button class="pptab" id="pp_tab_search" title="Search patterns: expanding box, sector, parallel">Search</button>
-      <button class="pptab" id="pp_tab_transit" title="A drawn transit line: Follow it now">Transit</button>
-      <button class="pptab" id="pp_tab_passage" title="A long passage: read along it, planned coarse and its two ends in detail, sailed a section at a time (diesel hulls)">Passage</button>
-      <button class="pptab" id="pp_tab_goto" title="Go-To a point">Go-To</button>
-      <button class="pptab" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them">Waypoints</button>
+      <button class="pptab" id="pp_tab_survey" title="Survey patterns: the plan's surveys in run order, the pattern, its area, depths, speeds, leads and turns, Punch Out&#10;More: Operations manual 9 Planning a survey">Survey</button>
+      <button class="pptab" id="pp_tab_search" title="Search patterns: expanding box, sector, parallel&#10;More: Operations manual 10 Search patterns">Search</button>
+      <button class="pptab" id="pp_tab_transit" title="A drawn transit line: Follow it now&#10;More: Operations manual 8.2 Transit">Transit</button>
+      <button class="pptab" id="pp_tab_passage" title="A long passage: read along it, planned coarse and its two ends in detail, sailed a section at a time (diesel hulls)&#10;More: Operations manual 8.7 Passages">Passage</button>
+      <button class="pptab" id="pp_tab_goto" title="Go-To a point.&#10;More: Operations manual 8.1 Go-To">Go-To</button>
+      <button class="pptab" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
     </div>
     <div class="ppbody" id="linePanel" data-tab="survey">
       <!-- THE SURVEYS IN THE PLAN (sequenced surveys, phase 2, 2026-10-02): one row per survey, in the order the plan
@@ -699,7 +699,7 @@
            each), SURVEY WINDOW (the start, the duration, the water). A fold set by hand is kept (SV_SECS). Punch Out, Add to
            plan and what they report stay outside them, and so does the Plan B note: no fold hides what the punch says. -->
       <div class="pprules svsec" id="sv_sec_pattern">
-        <div class="pprules-head" id="sv_sec_pattern_head" title="The survey's lines - Pattern or Bounded, where the margin goes, which end it starts, spacing, direction, the area and the deepest water to survey - and what they work out to. Click to fold or open."><span>Pattern</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_pattern_head" title="The survey's lines, their area and depth limit, and what they work out to. Click to fold or open.&#10;More: Operations manual 9.1 The three-click pattern"><span>Pattern</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <!-- PATTERN OR BOUNDED (Andy, 2026-10-16: "For some surveys the boundary box is critical and should have a draw mode
                or an input mode for pre-drawn surveys. Otherwise, allow the unbounded survey pattern 3 point draw
@@ -707,17 +707,17 @@
                applied - the Area row hidden, an area already drawn kept for Bounded. BOUNDED fills an area - drawn here, or
                imported - and A, B and C set only the lines' start, spacing and direction (surveySetBounded). -->
           <div class="prow" id="sv_moderow"><label>Survey</label><span class="ppbtns">
-            <button class="ctl small" id="sv_mode_pattern" title="PATTERN: the three-click survey. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction. Nothing bounds the lines.">Pattern</button>
-            <button class="ctl small" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.">Bounded</button></span></div>
+            <button class="ctl small" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
+            <button class="ctl small" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button></span></div>
           <div class="phint" id="sv_mode_hint"></div>
           <div class="prow"><label>Align</label>
             <select id="sp_align" title="Where the leftover margin goes across the survey width">
               <option value="0" selected>Start</option><option value="1">Center</option><option value="2">Finish</option>
             </select></div>
-          <div class="prow"><label>Backwards</label><input type="checkbox" id="sp_reverse" style="width:auto" title="RUN THE SURVEY BACKWARDS: Punch Out walks the pattern from its other end - entered at the far end of its last line, the lines in reverse order and each the other way. The same coverage; the turns and leads are built for the reversed path. Recorded with the survey (✎ puts it back)."/></div>
-          <div class="prow"><label>Spacing m</label><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point"/></div>
+          <div class="prow"><label>Backwards</label><input type="checkbox" id="sp_reverse" style="width:auto" title="Punch Out runs the survey from its other end: the lines in reverse order, each the other way, for the same coverage. The survey keeps the setting.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
+          <div class="prow"><label>Spacing m</label><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
           <div class="phint" id="sp_depthsp" style="display:none"></div>
-          <div class="prow"><label>Direction°</label><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point"/></div>
+          <div class="prow"><label>Direction°</label><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
           <!-- THE READOUTS (2026-11-21, the path card review, item 3): what a tab's drawing WORKS OUT TO, in one strip -
                a caption over each value, no boxes - so they no longer read as more rows to set among the ones that are.
                The ids and their writers are unchanged (the controls window relays by id; the suites read them). -->
@@ -730,21 +730,21 @@
                lives with the survey. Draw arms the chart for it ("bound"); the AREA show/hide toggle came with it. -->
           <div class="pparea" id="boundPanel">
             <div class="prow"><label>Area</label><span class="ppbtns">
-              <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.">Draw</button>
-              <button class="ctl small" id="bnd_import" title="IMPORT a survey area drawn elsewhere: a GeoJSON, KML or CSV file (a CSV: one corner a line, latitude then longitude, or a header naming the columns). A file of ONE area replaces the one here. A file of SEVERAL lists them all under this row, in the shortest run from her, and puts the first on the card: set it up, Punch Out, Add to plan - it is added as a survey of its own, named after the area - and the next comes onto the card, so the plan runs them in the list's order. SEVERAL FILES can be picked at once (Ctrl- or Shift-click them): their areas make ONE list the same way, in the order of the files' names - and if any file cannot be read, none is imported. The banner says what was read and where it is.">Import</button>
+              <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.&#10;More: Operations manual 9.3 Constraining the area">Draw</button>
+              <button class="ctl small" id="bnd_import" title="Imports survey areas from GeoJSON, KML or CSV files: one area replaces the one here, several make a list to survey in turn. If any file cannot be read, none is imported.&#10;More: Operations manual 9.3 Constraining the area">Import</button>
               <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
               <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
-              <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.">Show</button></span></div>
+              <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.&#10;More: Operations manual 9.3 Constraining the area">Show</button></span></div>
             <div class="phint" id="bnd_hint"></div>
             <!-- THE AREAS FROM A FILE (2026-11-27): a file of several areas lists them here, in the order they are to be
                  surveyed. Built by renderAreaList; every control carries an id (the controls window relays clicks BY ID). -->
             <div id="bnd_list" style="display:none"></div>
           </div>
-          <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum. Blank = no maximum (deep water is fine to survey). Deep water is never a nogo — the boat may transit it."/></div>
+          <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum; blank = no maximum. Deep water is never a nogo — the boat may transit it.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_run">
-        <div class="pprules-head" id="sv_sec_run_head" title="The survey and turn speeds, the lead-in and lead-out, and the turn shape - set for a hull and a sensor, then mostly left. Folded, its line names each. Click to fold or open."><span>Speeds, lead and turns</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_run_head" title="The survey and turn speeds, the lead-in and lead-out, and the turn shape - set for a hull and a sensor, then mostly left. Click to fold or open.&#10;More: Operations manual 9.2 Adjusting the pattern"><span>Speeds, lead and turns</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <!-- SPEED BY ROLE. A survey run is three jobs and they do not want one speed; the
                console commands each as the boat moves between them. They start EQUAL, so a
@@ -752,9 +752,9 @@
                IN WHOLE KNOTS since 2026-10-09, the hull's own range: the options are filled from the
                vessel (fillSpeedSelects), so the markup carries none. -->
           <div class="prow"><label>Survey kn</label>
-            <select id="sp_spd_survey" title="Speed held on the COVERAGE LINES — the one the sensor is specified at. The per-line plan times in the LINES table are computed from it. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ."></select></div>
+            <select id="sp_spd_survey" title="Speed on the coverage lines, the one the sensor is specified at. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ.&#10;More: Operations manual 11.1 Run parameters"></select></div>
           <div class="prow"><label>Turn kn</label>
-            <select id="sp_spd_turn" title="Speed through the REVERSALS between lines. It also sets the RADIUS every generated turn is built at — a hull can only hold v/ω — so a slower turn is tighter and reaches less far outboard, which is what buys clearance from a dock at the end of a line. Whole knots, COMMANDED through the water."></select></div>
+            <select id="sp_spd_turn" title="Speed through the turns between lines: a slower turn is tighter, reaching less far past the line ends. Whole knots, COMMANDED through the water.&#10;More: Operations manual 11.1 Run parameters"></select></div>
           <div class="phint" id="sp_spd_note">speeds: --</div>
           <!-- LEAD-IN / LEAD-OUT. The first stretch of a survey line is not usable data: the
                steering is still settling onto the track after the reversal, and the IMU is
@@ -767,9 +767,9 @@
                flying it at anything else is what the settling is there to avoid. -->
           <div class="prow"><label>Lead in/out</label>
             <span style="display:flex;gap:3px;align-items:center;">
-              <input type="number" id="sp_lead_in" value="0" min="0" max="2000" step="1" style="min-width:0" title="LEAD-IN — how far (or how long) the boat runs ON the line BEFORE the coverage starts, so steering and IMU are settled by the first usable ping. 0 = none. Applied by Punch Out, which is what checks the extra water is clear."/>
-              <input type="number" id="sp_lead_out" value="0" min="0" max="2000" step="1" style="min-width:0" title="LEAD-OUT — how far (or how long) the boat keeps running past the END of the coverage before the turn begins. 0 = none. Applied by Punch Out, which is what checks the extra water is clear."/>
-              <select id="sp_lead_mode" style="width:46px" title="Whether the two figures are a DISTANCE in meters or a DURATION in seconds. A duration is converted at the survey speed.">
+              <input type="number" id="sp_lead_in" value="0" min="0" max="2000" step="1" style="min-width:0" title="How far, or how long, she runs on the line before the coverage starts, so steering and IMU have settled by the first usable ping. 0 = none; Punch Out applies it.&#10;More: Operations manual 9.2 Adjusting the pattern"/>
+              <input type="number" id="sp_lead_out" value="0" min="0" max="2000" step="1" style="min-width:0" title="How far, or how long, she keeps running past the end of the coverage before the turn begins. 0 = none; Punch Out applies it.&#10;More: Operations manual 9.2 Adjusting the pattern"/>
+              <select id="sp_lead_mode" style="width:46px" title="Whether the two figures are a DISTANCE in meters or a DURATION in seconds. A duration is converted at the survey speed.&#10;More: Operations manual 9.2 Adjusting the pattern">
                 <option value="m" selected>m</option><option value="s">s</option>
               </select>
             </span></div>
@@ -785,14 +785,14 @@
                exactly the turns it always did. The spiral length is the VESSEL's steering settle
                time times the turn speed, so a profile that does not declare one cannot ease. -->
           <div class="prow"><label>Turn shape</label>
-            <select id="sp_turn_ease" title="ARC is the plain reversal this console has always drawn: its curvature steps from zero to 1/R at the line end, which the hull answers by overshooting and settling. EASED ramps the curvature in and out over a spiral, so the steering rate is constant and the boat arrives on the next line already straight — at the cost of a little more outboard water and about twice the waypoints. Needs the vessel profile to declare a steering settle time.">
+            <select id="sp_turn_ease" title="Arc is the plain reversal, which she overshoots and settles from. Eased ramps in and out so she reaches the next line straight, for a little more water past the line ends.&#10;More: Operations manual 9.2 Adjusting the pattern">
               <option value="arc" selected>Arc</option><option value="eased">Eased</option>
             </select></div>
           <div class="phint" id="sp_ease_note"></div>
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_window">
-        <div class="pprules-head" id="sv_sec_window_head" title="When the survey is to start and how long it is given, and the water predicted over that window. Click to fold or open."><span>Survey window</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_window_head" title="When the survey is to start and how long it is given, and the water predicted over that window. Click to fold or open.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"><span>Survey window</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <!-- THE SURVEY WINDOW (2026-11-19, Andy: "During survey planning, institute a start time and duration
                functionality. Using this feature, examine tide level at start and total change through the duration of
@@ -805,18 +805,18 @@
                date-time field draws its language's form (12-hour on en-US), so it is a text field, YYYY-MM-DD HH:mm:ss,
                read by epochOfLocalInput and written by localInputOf (tests/clock_hms.js). -->
           <div class="prow"><label>Start</label>
-            <input type="text" id="sp_start" placeholder="YYYY-MM-DD HH:mm:ss" spellcheck="false" autocomplete="off" style="width:188px;min-width:0" title="START TIME - when she is to begin this survey, in this computer's time, typed YYYY-MM-DD HH:mm:ss, 24-hour (the seconds may be left off). A time that does not read changes nothing: the field goes back and a note says so. Blank = as soon as she gets there. Punch Out then cuts its lines at the lowest water predicted from this time through its duration, not from now. A start later than she can be there turns the survey's HOLD on when it is added to the plan: Upload sends her to WAIT for it - at water near its start that holds her at the lowest water of the wait, or at home (its row's Wait button) - until you press Continue on its row. Its row counts the wait down and says when it is time. Nothing releases her by itself."/></div>
+            <input type="text" id="sp_start" placeholder="YYYY-MM-DD HH:mm:ss" spellcheck="false" autocomplete="off" style="width:188px;min-width:0" title="When she is to begin, YYYY-MM-DD HH:mm:ss, 24-hour; blank is as soon as she gets there. A start later than she can be there holds her until you press Continue on its row.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
           <div class="prow"><label>Duration h</label>
-            <input type="number" id="sp_dur" value="" min="0.25" max="24" step="0.25" placeholder="flight" style="width:58px" title="DURATION - the hours this survey is to take, its survey time only (not the transit to it). Blank = its own flight, at the survey speed. The water is read over the longer of the two, so a duration shorter than the flight never shortens the window. At most 24 h: the predictions are read no further ahead."/></div>
+            <input type="number" id="sp_dur" value="" min="0.25" max="24" step="0.25" placeholder="flight" style="width:58px" title="Hours for the survey itself, not the transit to it; blank is its own flight at the survey speed. Punch Out flies only the lines that fit and defers the rest.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
           <div class="prow" style="gap:4px"><div id="sp_tide" style="flex:1;min-width:0;height:34px"></div>
-            <button class="ctl small" id="sp_tide_ref" style="width:auto;min-width:22px;padding:0 5px" title="Read the water over the survey's window again - the strip is read when the start or duration changes, at Punch Out and at ✎, not as the drawing moves.">↻</button></div>
+            <button class="ctl small" id="sp_tide_ref" style="width:auto;min-width:22px;padding:0 5px" title="Read the water over the survey's window again - the strip is read when the start or duration changes, at Punch Out and at ✎, not as the drawing moves.&#10;More: Operations manual 9.9 The order the vessel runs the plan in">↻</button></div>
           <div class="phint" id="sp_tide_note">tide: draw a pattern, then set a start or press Punch Out</div>
         </div>
       </div>
       <!-- PLAN B (the survey window phase 3): which of the drawing's lines a Plan B flies, and the outline it is judged
            against - shown only for a Plan B (showPlanBNote). -->
       <div class="phint" id="sp_planb_note" style="display:none"></div>
-      <button class="ctl small punch" id="sp_punch" title="Trim survey-line extents to ENC chart features (shoreline, docks, aids, hazards, water below min depth)">Punch Out</button>
+      <button class="ctl small punch" id="sp_punch" title="Trim survey-line extents to ENC chart features (shoreline, docks, aids, hazards, water below min depth)&#10;More: Operations manual 9.5 Punch Out">Punch Out</button>
       <button class="ctl small" id="sp_add" disabled>Add to plan</button>
       <!-- WHY ADD TO PLAN IS REFUSED (punchRefusal), directly under the button it explains - in amber like the
            truncated-pattern hint: nothing has reached the boat, the pattern is what has to change. -->
@@ -825,7 +825,7 @@
            on, Stop; then what it found. Under the refusal it answers; renderClearRow writes it. -->
       <div class="phint" id="sp_clear" style="display:none"></div>
       <div class="prow" style="gap:4px">
-        <button class="ctl small" id="sp_reset" title="Discard the pattern being drawn" style="flex:1">Reset</button>
+        <button class="ctl small" id="sp_reset" title="Discard the pattern being drawn&#10;More: Operations manual 9.8 Committing" style="flex:1">Reset</button>
       </div>
       <div class="phint" id="sp_hint">Click the survey start corner (A).</div>
       <!-- STRIKING A PUNCHED RUN OFF. Its own row rather than another branch of `sp_hint`:
@@ -839,7 +839,7 @@
     <div class="ppbody" id="searchPanel" data-tab="search">
       <div style="font-family:var(--mono);font-size:9px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;">Search pattern</div>
       <div class="prow"><label>Pattern</label>
-        <select id="sr_type" title="Canned search-pattern generator (à la Project-11 track_patterns)">
+        <select id="sr_type" title="Canned search-pattern generator&#10;More: Operations manual 10 Search patterns">
           <option value="expbox" selected>Expanding box</option>
           <option value="sector">Sector</option>
           <option value="parallel">Parallel</option>
@@ -862,7 +862,7 @@
       <div class="prow sr-parallel" style="display:none"><label>Lanes</label><input type="number" id="sr_lanes" value="8" min="1" max="80" step="1" title="Number of lanes"/></div>
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Route</label><span class="phint" id="sr_count" style="color:var(--ink);">--</span></div>
-        <div class="prow"><label>Length</label><span class="phint" id="sr_len" style="color:var(--ink);" title="The pattern's length as drawn (or as routed clear of the chart, once that is worked out)">--</span></div>
+        <div class="prow"><label>Length</label><span class="phint" id="sr_len" style="color:var(--ink);" title="The pattern's length as drawn (or as routed clear of the chart, once that is worked out)&#10;More: Operations manual 10 Search patterns">--</span></div>
       </div>
       <button class="ctl small" id="sr_add" disabled>Add to plan</button>
       <button class="ctl small" id="sr_reset" title="Discard the search pattern being drawn">Reset</button>
@@ -872,10 +872,10 @@
       <div style="font-family:var(--mono);font-size:9px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;">Transit line</div>
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Points</label><span class="phint" id="tr_count" style="color:var(--ink);">0</span></div>
-        <div class="prow"><label>Length</label><span class="phint" id="tr_len" style="color:var(--ink);" title="The drawn line's length, point to point. Follow routes it clear of the chart, which can be longer.">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="tr_time" style="color:var(--ink);" title="The drawn length at the Transit speed (Route rules), through the water - current and wind change it">--</span></div>
+        <div class="prow"><label>Length</label><span class="phint" id="tr_len" style="color:var(--ink);" title="The drawn line's length, point to point. Follow routes it clear of the chart, which can be longer.&#10;More: Operations manual 8.2 Transit">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="tr_time" style="color:var(--ink);" title="The drawn length at the Transit speed (Route rules), through the water - current and wind change it&#10;More: Operations manual 8.2 Transit">--</span></div>
       </div>
-      <button class="ctl small punch" id="tr_follow" disabled title="Drive the transit line now (ENC-routed around obstacles). She station-keeps at its end - or, with End of plan RTH (the default), is sent home from it. Requires ARM.">Follow</button>
+      <button class="ctl small punch" id="tr_follow" disabled title="Drive the transit line now (ENC-routed around obstacles); requires ARM. She station-keeps at its end - or, with End of plan RTH (the default), is sent home from it.&#10;More: Operations manual 8.2 Transit">Follow</button>
       <div class="prow" style="gap:4px">
         <button class="ctl small" id="tr_undo" title="Remove the last transit point" style="flex:1">Undo</button>
         <button class="ctl small" id="tr_clr" title="Discard the transit line" style="flex:1">Clear</button>
@@ -896,10 +896,10 @@
       <div class="ppsub">A long passage (diesel hulls)</div>
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Points</label><span class="phint" id="ps_count" style="color:var(--ink);">0</span></div>
-        <div class="prow"><label>Length</label><span class="phint" id="ps_len" style="color:var(--ink);" title="Her position, then the line's points, straight - the passage planned round the chart can be longer">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="ps_time" style="color:var(--ink);" title="That length at the Transit speed (Route rules), through the water">--</span></div>
+        <div class="prow"><label>Length</label><span class="phint" id="ps_len" style="color:var(--ink);" title="Her position, then the line's points, straight - the passage planned round the chart can be longer&#10;More: Operations manual 8.7 Passages">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="ps_time" style="color:var(--ink);" title="That length at the Transit speed (Route rules), through the water&#10;More: Operations manual 8.7 Passages">--</span></div>
       </div>
-      <div class="prow"><label>Lat</label><input type="number" id="ps_lat" step="0.00001" min="-90" max="90" placeholder="or click chart" title="A point's latitude, decimal degrees (north +). Add puts it at the end of the line: the new arrival."/></div>
+      <div class="prow"><label>Lat</label><input type="number" id="ps_lat" step="0.00001" min="-90" max="90" placeholder="or click chart" title="A point's latitude, decimal degrees (north +). Add puts it at the end of the line: the new arrival.&#10;More: Operations manual 8.7 Passages"/></div>
       <div class="prow"><label>Lon</label><input type="number" id="ps_lon" step="0.00001" min="-180" max="180" placeholder="or click chart" title="A point's longitude, decimal degrees (east +, so west is negative)."/></div>
       <div class="prow" style="gap:4px">
         <button class="ctl small" id="ps_add" title="Add the typed point to the end of the line: the new arrival" style="flex:1">Add</button>
@@ -907,11 +907,11 @@
         <button class="ctl small" id="ps_clr" title="Discard the passage's line" style="flex:1">Clear</button>
       </div>
       <div class="phint" id="ps_hint">Press Draw and click the chart to drop the passage's points (the last is the arrival), or type one and Add. Click a point again to make it a fuel stop. Then Plan passage.</div>
-      <button class="ctl small" id="tr_plan" disabled title="Plan the line as a PASSAGE (diesel hulls): read the chart along it, plan it coarse over the whole length, and check her fuel leg by leg - each leg between fuel stops must arrive with 20% of the tank. Click a point to make it a fuel stop. The water round each port and the narrow stretches are planned in detail as she comes to them. Moves nothing.">Plan passage</button>
+      <button class="ctl small" id="tr_plan" disabled title="Plan the line as a passage (diesel hulls): read the chart along it, plan it coarse and check her fuel - each leg between fuel stops must arrive with 20% of the tank. Moves nothing.&#10;More: Operations manual 8.7 Passages">Plan passage</button>
       <div class="phint" id="tr_plan_st"></div>
-      <button class="ctl small punch" id="tr_sail" disabled title="Sail the planned passage: section by section, each planned in detail by the console as she nears it and sent ahead of her. She HOLDS at the end of the last section sent if the next is not, and waits at each fuel stop for Continue passage (beside Start). Requires ARM.">Sail passage</button>
+      <button class="ctl small punch" id="tr_sail" disabled title="Sail the planned passage section by section, each planned as she nears it; requires ARM. She HOLDS at the end of the last section sent and waits at fuel stops for Continue passage.&#10;More: Operations manual 8.7 Passages">Sail passage</button>
       <div class="phint" id="tr_sail_st"></div>
-      <button class="ctl small" id="tr_read" disabled title="Read the chart along the line now - every chart tile within 5 km of the boat and the line's points, at whatever scale charts it - and keep it, so the passage's chart is on hand (offline too). A route through water no chart covers is refused; this shows where that is before you plan. Moves nothing.">Read chart</button>
+      <button class="ctl small" id="tr_read" disabled title="Read the chart within 5 km of the boat and the line's points and keep it, offline too; moves nothing. It shows water no chart covers - a route there is refused - before you plan.&#10;More: Operations manual 8.7 Passages">Read chart</button>
       <div class="phint" id="tr_read_st"></div>
     </div>
     <!-- GO-TO (Andy, 2026-10-13: "add Go-To"). The point is set by a chart click while drawing, or typed; a click
@@ -919,13 +919,13 @@
          "Go-To here" row runs it. The readings are straight-line: the route Go plans goes round the chart's keep-outs. -->
     <div class="ppbody" id="gotoPanel" data-tab="goto">
       <div class="ppsub">Go-To a point</div>
-      <div class="prow"><label>Lat</label><input type="number" id="gt_lat" step="0.00001" min="-90" max="90" placeholder="click chart" title="The point's latitude, decimal degrees (north +). Set by a chart click while drawing, or typed."/></div>
-      <div class="prow"><label>Lon</label><input type="number" id="gt_lon" step="0.00001" min="-180" max="180" placeholder="click chart" title="The point's longitude, decimal degrees (east +, so west is negative). Set by a chart click while drawing, or typed."/></div>
+      <div class="prow"><label>Lat</label><input type="number" id="gt_lat" step="0.00001" min="-90" max="90" placeholder="click chart" title="The point's latitude, decimal degrees (north +). Set by a chart click while drawing, or typed.&#10;More: Operations manual 8.1 Go-To"/></div>
+      <div class="prow"><label>Lon</label><input type="number" id="gt_lon" step="0.00001" min="-180" max="180" placeholder="click chart" title="The point's longitude, decimal degrees (east +, so west is negative). Set by a chart click while drawing, or typed.&#10;More: Operations manual 8.1 Go-To"/></div>
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Brg · range</label><span class="phint" id="gt_range" style="color:var(--ink);" title="From the boat, straight line">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="gt_time" style="color:var(--ink);" title="The straight-line range at the Transit speed (Route rules). The route Go plans goes round the chart's keep-outs and can be longer.">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="gt_time" style="color:var(--ink);" title="The straight-line range at the Transit speed (Route rules). The route Go plans goes round the chart's keep-outs and can be longer.&#10;More: Operations manual 8.1 Go-To">--</span></div>
       </div>
-      <button class="ctl small punch" id="gt_go" disabled title="Route her to the point, clear of the chart's keep-outs. She holds there - or, with End of plan RTH (the default), is sent home from it. Requires ARM.">Go</button>
+      <button class="ctl small punch" id="gt_go" disabled title="Route her to the point, clear of the chart's keep-outs; requires ARM. She holds there - or, with End of plan RTH (the default), is sent home from it.&#10;More: Operations manual 8.1 Go-To">Go</button>
       <button class="ctl small" id="gt_clr" title="Discard the point">Clear</button>
       <div class="phint" id="gt_hint">Press Draw and click the chart to set the point, or type it. Then Go.</div>
     </div>
@@ -941,28 +941,28 @@
       <div class="phint" id="wp_hint">Press Edit, then: drag a waypoint to move it, click one to delete it, click open water to add one, SHIFT-click a survey line to delete it. Edit a punched plan before Upload.</div>
     </div>
     <div class="pprules" id="pp_rules">
-      <div class="pprules-head" id="pp_rules_head" title="What every behavior routes by - Go-To, RTH, transit, search and survey. Click to fold or open."><span>Route rules</span><span class="pprsum"></span></div>
+      <div class="pprules-head" id="pp_rules_head" title="What every behavior routes by - Go-To, RTH, transit, search and survey. Click to fold or open.&#10;More: Operations manual 8 Direct behaviors"><span>Route rules</span><span class="pprsum"></span></div>
       <div class="pprules-body">
-        <div class="prow punchsep"><label>Min depth m</label><input type="number" id="sp_mindepth" value="2" min="0" max="500" step="0.5" title="MINIMUM WATER for every route - Go-To, RTH, transit, search and survey alike - and the shallow edge of survey coverage. The floor actually used is the deeper of this and the hull's own (draft + under-keel clearance), so a lower number here cannot narrow her clearance. Max depth (Survey tab) is coverage only: deep water is never a keep-out."/></div>
+        <div class="prow punchsep"><label>Min depth m</label><input type="number" id="sp_mindepth" value="2" min="0" max="500" step="0.5" title="MINIMUM WATER for every route, and the shallow edge of survey coverage. The floor used is the deeper of this and the hull's own, so a lower number here cannot narrow her clearance.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
         <div class="prow"><label>Water m</label>
           <span style="display:flex;gap:3px;align-items:center;">
-            <input type="number" id="sp_water" step="0.05" placeholder="auto" title="Live water level above chart datum (LWD in the Great Lakes, MLLW in the oceans), ADDED to charted depths. Blank = auto from the nearest NOAA tide station; type a value to override."/>
+            <input type="number" id="sp_water" step="0.05" placeholder="auto" title="Live water level above chart datum (LWD in the Great Lakes, MLLW in the oceans), ADDED to charted depths. Blank = auto from the nearest NOAA tide station; type a value to override.&#10;More: Operations manual 7.1 The water level is part of the safety model"/>
             <button class="ctl small" id="sp_water_ref" style="width:22px;height:22px;padding:0;font-size:13px;" title="Refresh from the nearest tide station">&#8635;</button>
           </span></div>
         <div class="phint" id="sp_water_note">tide station: --</div>
-        <div class="prow"><label>Buffer m</label><input type="number" id="sp_buffer" value="3" min="0" max="200" step="1" title="Keep-clear buffer around every nogo zone. SHARED — this is the buffer all behaviors (Go-To / RTH / search / survey) route clear by."/></div>
+        <div class="prow"><label>Buffer m</label><input type="number" id="sp_buffer" value="3" min="0" max="200" step="1" title="Keep-clear buffer around every nogo zone. SHARED — this is the buffer all behaviors (Go-To / RTH / search / survey) route clear by.&#10;More: Operations manual 11.1 Run parameters"/></div>
         <div class="prow"><label>Transit kn</label>
-          <select id="sp_spd_transit" title="Speed on everything that is not coverage and not a turn: the approach out to the survey area, hops between separated regions, and the Go-To / RTH / Transit behaviors. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ."></select></div>
-        <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="The speed a SPEED ZONE WITH NO NUMBER is flown at - no wake, headway, idle, slow, speed restricted: the fastest whole knot she has at or under this, never faster than her own speed for the job, and under a law's own cap where it has one (Massachusetts' headway: 6 mph at most). A zone that states its speed - '5 knot no wake' - is flown at that speed instead. COMMANDED through the water. New Hampshire, Maine and Massachusetts define headway as the slowest speed that keeps steerage way: set this to her slowest to follow that. Saved with the plan."/></div>
-        <div class="prow" title="OPEN WATER FIRST. On a passage leg of 3 km or more - a Go-To, an RTH, Continue, the way out to a survey and into each later one, a long passage's sections - the planner looks at the whole water between her and the point and keeps a berth of up to 1 km off charted dangers where the water allows, rather than threading islands, ledges and shoals by the shortest way: the chart may be wrong by tens of meters, or miss a rock. A buoyed or charted channel and the water round a safe-water buoy count as safer; an isolated-danger buoy and a lone channel mark are kept clear. It is taken when it cuts the route's time near dangers by 10% or more at no more than twice the length; the banner says what it added. A DRAWN transit keeps its own line where that is clear - only a leg the router has to bend round something goes the open-water way round it. OFF: the shortest clear way, as before. The next plan reads it (a fresh page starts on First)."><label>Open water</label><select id="enf_openwater"><option value="first" selected>First</option><option value="off">Off</option></select></div>
-        <div class="prow" title="HOW A ROCK IN A BUOYED CHANNEL IS PASSED by the Rule 9 lane - a charted rock, wreck or obstruction, a small shoal patch or islet with water all round it. It is never the channel's edge: the lane holds its line and passes it to EITHER side. LAND gives it the lane's own clearance from a bank (twice the buffer and two meters, or more). SHOAL gives it only the keep-clear - the buffer, or the guard's standoff in a set - and two meters (half the buffer where that is more), as a shallow point of the sea bottom: any spot of water shallower than the floor. Anything built - a pier, a pile, a dolphin, a float, a bridge support - and every buoy or beacon is the bank either way - except a fish weir or other structure charted only as an obstruction, which cannot be told from a rock and is passed as one. This is the lane between SINGLE channel marks only: in a charted channel, between buoy pairs or in unmarked narrow water a rock is passed at the ordinary keep-clear either way. For trying both: the next Go-To, RTH, transit, survey approach or leg into a later survey is planned with what this says (a fresh page starts on Land)."><label>Channel rocks</label><select id="enf_rock"><option value="land" selected>Land</option><option value="bottom">Shoal</option></select></div>
-        <div class="enf" title="Which ENC features form the NOGO model — SHARED by every behavior (Go-To / RTH / search / survey), not just Punch Out. Toggling these re-routes all behaviors.">
+          <select id="sp_spd_transit" title="Speed for the way out to a survey, hops between regions, and Go-To, RTH and Transit. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
+        <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="Speed for a zone with no number - no wake, headway, slow: her fastest whole knot at or under this, COMMANDED through the water. A zone's stated speed wins.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+        <div class="prow" title="First keeps any leg of 3 km or more up to 1 km off charted dangers where the water allows, as the chart may be wrong. Off plans the shortest clear way; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Open water</label><select id="enf_openwater"><option value="first" selected>First</option><option value="off">Off</option></select></div>
+        <div class="prow" title="How the Rule 9 lane between single channel marks passes a lone charted rock: Land at a bank's clearance, Shoal at only the buffer and 2 m. The next route reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel rocks</label><select id="enf_rock"><option value="land" selected>Land</option><option value="bottom">Shoal</option></select></div>
+        <div class="enf" title="Which ENC features form the NOGO model — SHARED by every behavior (Go-To / RTH / search / survey), not just Punch Out. Toggling these re-routes all behaviors.&#10;More: Operations manual 9.5 Punch Out">
           <label><input type="checkbox" id="enf_land" checked/>Land / shore / docks</label>
           <label><input type="checkbox" id="enf_depth" checked/>Water shallower than floor</label>
           <label><input type="checkbox" id="enf_haz" checked/>Aids &amp; hazards</label>
           <label><input type="checkbox" id="enf_area"/>Dredged / restricted</label>
-          <label title="Charted WRECKS - wreck points and wreck areas - as keep-outs. Uncheck to DISREGARD them: every behavior (survey, Go-To, RTH, search) may then route and survey over a charted wreck, so check the chart and the water first. It only ever narrows: with Aids &amp; hazards off (wreck points) or Land / shore / docks off (wreck areas), wrecks are off whatever this says."><input type="checkbox" id="enf_wreck" checked/>Shipwrecks</label>
-          <label title="The SURVEY's channel rules: a navigation channel a survey line runs all the way ACROSS is cut out of the coverage, and a channel no coverage line enters is closed to the reversal turns and the line order. Uncheck to DISREGARD them: lines keep their coverage across the channel and turns may use channel water - survey in traffic only with that in mind. Survey only: Go-To, RTH and transits still keep right in a channel (COLREGS Rule 9)."><input type="checkbox" id="enf_chan" checked/>Shipping channels</label>
+          <label title="Charted WRECKS as keep-outs; uncheck to let every behavior route over them - check the chart first. It only narrows: Aids &amp; hazards or Land / shore / docks off takes them off too.&#10;More: Operations manual 9.5 Punch Out"><input type="checkbox" id="enf_wreck" checked/>Shipwrecks</label>
+          <label title="The SURVEY's channel rules: a channel a line runs across is cut from its coverage and kept clear of turns. Uncheck for the survey only: Go-To, RTH and transits still keep right.&#10;More: Operations manual 9.5 Punch Out"><input type="checkbox" id="enf_chan" checked/>Shipping channels</label>
         </div>
       </div>
     </div>
@@ -970,11 +970,11 @@
          what she does at its last one. Shared by every tab, like Route rules: the arrival and approach radii go up with
          every plan (Upload, Go-To, RTH, Transit), and the end of plan is the uploaded plan's. Folds like Route rules. -->
     <div class="pprules" id="pp_follow">
-      <div class="pprules-head" id="pp_follow_head" title="How she takes each waypoint of a plan and what she does at its last one. Click to fold or open."><span>Waypoints and end of plan</span><span class="pprsum"></span></div>
+      <div class="pprules-head" id="pp_follow_head" title="How she takes each waypoint of a plan and what she does at its last one. Click to fold or open.&#10;More: Operations manual 11.1 Run parameters"><span>Waypoints and end of plan</span><span class="pprsum"></span></div>
       <div class="pprules-body">
-        <div class="prow"><label>Arrival m</label><input id="c_arrival" type="number" value="2" min="1" max="50" step="1" title="Vendor VCU waypoint ARRIVAL radius, uploaded in the route plan: how close counts as reaching a waypoint. The vessel's own default until you type one; a value you type stays with the plan whatever the vessel, and emptying the field puts the vessel's back. Separate from the Punch-Out Buffer."/></div>
-        <div class="prow"><label>Approach m</label><input id="c_approach" type="number" value="2" min="0.5" max="50" step="0.5" title="Waypoint APPROACH radius: the ASV follows the line to within this of each turn before turning onto the next leg, so a larger one cuts each corner wider. The vessel's own default until you type one; a value you type stays with the plan whatever the vessel, and emptying the field puts the vessel's back. Separate from the arrival radius and the Punch-Out buffer. Applies live to the simulator."/></div>
-        <div class="prow"><label>End of plan</label><select id="c_completion" title="What the ASV does at the end of the plan (Survey / search route): RTH = chain the Return-to-Home behavior (ENC-routed) and station-keep at home (default); Complete = stop; Loiter = station-keep at the last waypoint; Repeat = loop the route until Stop.">
+        <div class="prow"><label>Arrival m</label><input id="c_arrival" type="number" value="2" min="1" max="50" step="1" title="How close counts as reaching a waypoint, uploaded with the route. The vessel's own until you type one; a typed value stays with the plan, and emptying the field puts hers back.&#10;More: Operations manual 11.1 Run parameters"/></div>
+        <div class="prow"><label>Approach m</label><input id="c_approach" type="number" value="2" min="0.5" max="50" step="0.5" title="How close to each turn she follows the line before the next leg: a larger one cuts corners wider. The vessel's own until you type one; emptying the field puts hers back.&#10;More: Operations manual 11.1 Run parameters"/></div>
+        <div class="prow"><label>End of plan</label><select id="c_completion" title="What she does when a plan, Go-To or Transit ends: RTH goes home and station-keeps (default), Complete stops, Loiter holds at the last waypoint, Repeat loops until Stop.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel">
           <option value="rth" selected>RTH</option><option value="complete">Complete</option><option value="loiter">Loiter</option><option value="repeat">Repeat</option>
         </select></div>
       </div>
@@ -1029,17 +1029,17 @@
       a confirmed ship steams, and only a confirmed ROC can be HOME.</div>
     <div id="roc_list"><div class="phint">No ROC yet — click + Shore or + Ship, then click the chart to place it.</div></div>
     <div class="prow" style="gap:4px;margin-top:6px;">
-      <button class="ctl small" id="roc_add_shore" title="Place a shore ROC: click here, then click the chart. Position is editable below; Confirm to activate." style="flex:1">+ Shore</button>
-      <button class="ctl small" id="roc_add_ship" title="Place a ship / Mothership ROC: click here, then click the chart. Enter heading + speed below; Confirm to start it steaming." style="flex:1">+ Ship</button>
+      <button class="ctl small" id="roc_add_shore" title="Place a shore ROC: click here, then click the chart. Position is editable below; Confirm to activate.&#10;More: Operations manual 12.1 Place, edit, confirm" style="flex:1">+ Shore</button>
+      <button class="ctl small" id="roc_add_ship" title="Place a ship / Mothership ROC: click here, then click the chart. Enter heading + speed below; Confirm to start it steaming.&#10;More: Operations manual 12.1 Place, edit, confirm" style="flex:1">+ Ship</button>
     </div>
-    <button class="ctl small" id="roc_home_clear" title="No ROC HOME — revert to the boat's own launch / first-fix home point" style="width:100%;margin-top:4px;">No ROC HOME (use launch point)</button>
+    <button class="ctl small" id="roc_home_clear" title="No ROC HOME — revert to the boat's own launch / first-fix home point&#10;More: Operations manual 12.1 Place, edit, confirm" style="width:100%;margin-top:4px;">No ROC HOME (use launch point)</button>
     <div class="phint" id="roc_hint" style="margin-top:5px;">Pick a ROC's HOME radio to anchor Return-to-Home to it.</div>
   </div>
 
   <!-- THE CHART SAYS WHEN A CLICK DRAWS (2026-10-13). Its own pill at the top of the chart, not in the readout strip:
        on a single window the Path planning card sits over the strip's left end, and with the card in the controls
        window this is the only word on the chart that a click will draw. -->
-  <div class="drawtag" id="r_draw" style="display:none" title="The chart is armed by the Path planning card: a click draws. Esc (or Draw on the card) puts it back to panning."></div>
+  <div class="drawtag" id="r_draw" style="display:none" title="The chart is armed by the Path planning card: a click draws. Esc (or Draw on the card) puts it back to panning.&#10;More: Operations manual 8 Direct behaviors"></div>
   <!-- ⚠ NO `title` HERE (2026-11-03, review). .avoidtag is `pointer-events:none` so the chart underneath keeps
        the mouse, and a `title` on it can never be opened: an advisory on a surface the operator cannot reach is
        worse than none, which is the same rule that had the superseded wording taken off it in the first place.
@@ -1060,7 +1060,7 @@
   <!-- THE CARDS' BUTTONS IN THE CONTROLS WINDOW (2026-10-18): hidden unless this is the controls window (the CSS beside
        .nogokey), wired by setupUISplit. Static, so the controls-window CSS that names them names something real
        (tests/ui_split.js 4). -->
-  <div class="pill" id="cardsSwapCtl" title="Move the toolbar and the cards to the Chart window. They stay there until you bring them back - with the button that appears here, or the ⇄ pill on the chart's top bar. (Closing this window moves them too.)">⇄ Cards to chart</div>
+  <div class="pill" id="cardsSwapCtl" title="Move the toolbar and the cards to the Chart window. They stay there until you bring them back - with the button that appears here, or the ⇄ pill on the chart's top bar.&#10;More: Operations manual 15 Working across your screens">⇄ Cards to chart</div>
   <div id="cardsAway">THE CONTROLS ARE ON THE CHART WINDOW.<button id="cardsHere">⇄ Bring the controls here</button></div>
 
   <!-- THE ALERTS CARD (Andy, 2026-09-28: "The pop-up alert messages are blocking each other or covering standing
@@ -1076,7 +1076,7 @@
        chart hides it while that window is alive; ON CHART puts it above the command bar instead. The choice is one
        localStorage key (asv_alerts_where) both windows read, so the card is in one place, never two. -->
   <div class="vcard alertcard" id="alertCard">
-    <div class="vhead" id="alertHead"><span>ALERTS</span><button class="ctl small alertwhere" id="alertWhere" title="Where this card lives: in the controls window, or on the chart above the command bar. One place at a time.">ON CHART</button></div>
+    <div class="vhead" id="alertHead"><span>ALERTS</span><button class="ctl small alertwhere" id="alertWhere" title="Where this card lives: in the controls window, or on the chart above the command bar. One place at a time.&#10;More: Operations manual 11.1 Run parameters">ON CHART</button></div>
     <div class="vbody" id="alertBody">
       <!-- THE CLEARANCE GUARD'S OWN BAR, and the operator's way past it.
            A banner scrolls a sentence at somebody and then expects them to find a control
@@ -1089,12 +1089,12 @@
           <span class="gb-why" id="gb_why"></span>
         </div>
         <div class="gb-row">
-          <button class="ctl small" id="gb_around" style="display:none" title="Route round what she is held for NOW, carrying on beyond it - a contact at one ship-length from her center, a charted feature at the standoff her plan was laid at. The console does this itself - round a contact met under way without stopping, round charted water as soon as she is on station; press this to ask now.">ROUTE ROUND HER NOW</button>
-          <button class="ctl small" id="gb_low" title="Keep surveying, but slowly. The console stops STOPPING the boat for this situation and holds it at LOW speed until you press RELEASE LOW on this bar or change a speed selector. It keeps watching, keeps reporting, keeps deviating where there is water, and still takes the helm in extremis.">CONTINUE AT LOW SPEED</button>
-          <button class="ctl small" id="gb_proceed" title="You have assessed the water ahead and are taking responsibility for it. The console stops slowing and stopping the boat for this situation. It keeps watching, keeps reporting, and still takes the helm in extremis.">PROCEED — I have assessed it</button>
-          <button class="ctl small" id="gb_cancel" style="display:none" title="Hand the situation back to the console. Ends the low speed you asked for as well.">CANCEL OVERRIDE</button>
-          <button class="ctl small" id="gb_release" style="display:none" title="Give the throttle back to the plan: the survey, turn and transit speeds the run was set up with. Ends the low speed you asked for (CONTINUE AT LOW SPEED, RESUME AT LOW, or a pause resume).">RELEASE LOW — BACK TO THE PLAN'S SPEED</button>
-          <button class="ctl small" id="gb_drop" style="display:none" title="Leave the boat station-keeping and forget the unflown remainder. The survey would then have to be run again from waypoint one.">LEAVE IT HOLDING</button>
+          <button class="ctl small" id="gb_around" style="display:none" title="Route round what she is held for and carry on beyond it: a contact at one ship-length from her center, a charted feature at her plan's standoff. The console tries this itself too.&#10;More: Operations manual 6.5 Traffic">ROUTE ROUND HER NOW</button>
+          <button class="ctl small" id="gb_low" title="CONTINUE or RESUME at LOW speed: the console stops STOPPING her until RELEASE LOW, keeps watching and still takes the helm in extremis. TAKE THE HELM NOW lets it steer at once.&#10;More: Operations manual 11.1 Run parameters">CONTINUE AT LOW SPEED</button>
+          <button class="ctl small" id="gb_proceed" title="PROCEED: you take responsibility for the water ahead, so the console stops slowing and stopping her for it but still takes the helm in extremis. HOLD THE GRANT keeps the grant.&#10;More: Operations manual 11.1 Run parameters">PROCEED — I have assessed it</button>
+          <button class="ctl small" id="gb_cancel" style="display:none" title="Hand the situation back to the console. Ends the low speed you asked for as well.&#10;More: Operations manual 11.1 Run parameters">CANCEL OVERRIDE</button>
+          <button class="ctl small" id="gb_release" style="display:none" title="Give the throttle back to the plan: the survey, turn and transit speeds the run was set up with. Ends the low speed you asked for.&#10;More: Operations manual 11.1 Run parameters">RELEASE LOW — BACK TO THE PLAN'S SPEED</button>
+          <button class="ctl small" id="gb_drop" style="display:none" title="Leave her station-keeping and forget the unflown remainder. As DROP THE GRANT it stops her and ends the launch grant.&#10;More: Operations manual 11.1 Run parameters">LEAVE IT HOLDING</button>
         </div>
       </div>
       <!-- THE LOCK TRANSIT (Andy, 2026-10-18): offered when a Go-To is refused with a lock between her and the point, and
@@ -1102,8 +1102,8 @@
       <div class="lockbar" id="lockBar" style="display:none">
         <div class="lk-row"><span class="lk-rung" id="lk_rung">LOCK</span><span class="lk-why" id="lk_why"></span></div>
         <div class="lk-row">
-          <button class="ctl small" id="lk_go" title="The next stage of the lock transit - taken only on your word.">TRANSIT THE LOCK</button>
-          <button class="ctl small" id="lk_cancel" title="End the lock transit. She is not stopped (STOP and HOLD are where they always are); a lock's gates come back into the keep-out model once she is out of it.">NO</button>
+          <button class="ctl small" id="lk_go" title="The next stage of the lock transit - taken only on your word.&#10;More: Operations manual 6.1 Layers">TRANSIT THE LOCK</button>
+          <button class="ctl small" id="lk_cancel" title="End the lock transit. A lock's gates come back into the keep-out model once she is out of it.&#10;More: Operations manual 6.1 Layers">NO</button>
         </div>
       </div>
       <div class="encbanner" id="encbanner"></div>
@@ -1156,8 +1156,8 @@
     <button class="ctl" id="zin" title="Zoom in">+</button>
     <button class="ctl" id="zout" title="Zoom out">&minus;</button>
     <button class="ctl small on" id="follow" title="Keep the boat centered">BOAT</button>
-    <button class="ctl small on" id="chrtBtn" title="Show / hide ENC chart features (shoreline, docks, depths, hazards) fetched by Punch Out">CHRT</button>
-    <button class="ctl small" id="nogoBtn" title="Show / hide the ENC NOGO zones (shoreline, manmade features, water shallower than the depth floor, corrected for the tide - the vessel's draft plus its under-keel clearance, or your Min depth where that is deeper). Every behavior routes clear of these. Click to toggle; established automatically at startup.">NOGO</button>
+    <button class="ctl small on" id="chrtBtn" title="Show / hide ENC chart features (shoreline, docks, depths, hazards)&#10;More: Operations manual 6.1 Layers">CHRT</button>
+    <button class="ctl small" id="nogoBtn" title="Show / hide the ENC NOGO zones: shoreline, manmade features and water shallower than the depth floor, corrected for the tide. Every behavior routes clear of these.&#10;More: Operations manual 6.1 Layers">NOGO</button>
     <span class="cdiv"></span>
     <button class="cbtn arm" id="b_arm">Arm</button>
     <button class="cbtn" id="b_upload" disabled>Upload</button>
@@ -1166,14 +1166,14 @@
          while the plan holds one; the selector only when it holds more than one. -->
     <button class="cbtn go" id="b_continue" style="display:none" disabled>Continue</button>
     <select id="b_contSel" style="display:none" title="Which broken-off survey Continue picks up"></select>
-    <button class="cbtn" id="b_contDrop" style="display:none" title="Drop this survey break-off: Continue will no longer offer it">&#215;</button>
+    <button class="cbtn" id="b_contDrop" style="display:none" title="Drop this survey break-off: Continue will no longer offer it&#10;More: Operations manual 4.3.3 Continuing a survey broken off">&#215;</button>
     <button class="cbtn go" id="b_passage" style="display:none" disabled>Continue passage</button>
-    <button class="cbtn" id="b_passDrop" style="display:none" title="Drop the passage being sailed: no further section is sent (she is not stopped)">&#215;</button>
+    <button class="cbtn" id="b_passDrop" style="display:none" title="Drop the passage being sailed: no further section is sent (she is not stopped)&#10;More: Operations manual 8.7 Passages">&#215;</button>
     <!-- RE-FLY (2026-11-05): coverage struck for a vessel sitting on it, offered back when the water tests clear.
          Shown only while the plan banks a strike; the selector only when it banks more than one. -->
     <button class="cbtn go" id="b_refly" style="display:none" disabled>Re-fly</button>
     <select id="b_reflySel" style="display:none" title="Which struck stretch Re-fly flies"></select>
-    <button class="cbtn" id="b_reflyDrop" style="display:none" title="Drop this struck-coverage record: Re-fly will no longer offer it">&#215;</button>
+    <button class="cbtn" id="b_reflyDrop" style="display:none" title="Drop this struck-coverage record: Re-fly will no longer offer it&#10;More: Operations manual 6.5 Traffic">&#215;</button>
     <button class="cbtn" id="b_pause" disabled>Pause</button>
     <button class="cbtn" id="b_stop" disabled>Stop</button>
     <span class="cdiv"></span>
@@ -1184,11 +1184,11 @@
          home/placement commands in one place. The GATES that used to live on these
          buttons' .disabled now live in canCommand() / canSpawn() / canSetHome(), because
          the menu used to derive from the buttons and there is no button left to ask. -->
-    <button class="cbtn" id="b_hold" disabled title="Hold / station-keep at the present position">Hold</button>
-    <button class="cbtn" id="b_rth" disabled title="Return-to-Home: drive to the home point and station-keep">RTH</button>
+    <button class="cbtn" id="b_hold" disabled title="Hold / station-keep at the present position&#10;More: Operations manual 8.3 Hold">Hold</button>
+    <button class="cbtn" id="b_rth" disabled title="Return-to-Home: drive to the home point and station-keep&#10;More: Operations manual 8.4 Return-to-Home">RTH</button>
     <span class="cdiv"></span>
     <button class="cbtn estop" id="b_estop">E-STOP</button>
-    <button class="cbtn reset" id="b_reset" title="Sim power-cycle: full energy, boat back at spawn, all plans/lines cleared, SAFE — then reloads the page fresh (cache-busting). As if shut down and restarted.">Reset</button>
+    <button class="cbtn reset" id="b_reset" title="Sim power-cycle: full energy, boat back at spawn, all plans/lines cleared, SAFE — then reloads the page fresh. As if shut down and restarted.&#10;More: Operations manual 8.6 Simulator-only controls">Reset</button>
   </div>
 
   <!-- MISSION STATUS (Andy, 2026-09-06: "Rename Vessel status Card to Mission Status").
@@ -1215,17 +1215,17 @@
            block and comms. Don't re-add a row here that a pill already shows.
            THE ONE THING THAT WAS NOT A DUPLICATE went to the BATT pill's tooltip - see the
            energy gauge in onState. -->
-      <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only.">--</span></div>
-      <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (sig. wave height / period / direction) pushing the sim boat. Sim only.">--</span></div>
-      <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.">--</span></div>
-      <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set (leeway) the boat is fighting, and the crab angle (heading minus course made good).">--</span></div>
-      <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's own position, from a NOAA Operational Forecast System (dbofs by default). Set is where the water GOES, degrees true. This is a model prediction for real water — not a measurement, and not the same thing as the Set/crab row above, which is the leeway the boat is actually fighting.">--</span></div>
-      <div class="vrow"><span class="vk">Water lvl</span><span class="vv" id="v_water" title="Live water level above chart datum, added to charted depths">--</span></div>
-      <div class="vrow"><span class="vk">Surge</span><span class="vv" id="v_surge" title="NOAA's surge forecast (STOFS-3D) at the boat's tide station against the tide prediction, next 24 h. A passage is planned on the lower of the two.">--</span></div>
+      <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (wave height / period / direction) pushing the sim boat. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set the boat is fighting, and the crab angle (heading minus course made good).&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's position: set is where the water GOES, degrees true. A model prediction, not the Set / crab row, which is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Water lvl</span><span class="vv" id="v_water" title="Live water level above chart datum, added to charted depths&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
+      <div class="vrow"><span class="vk">Surge</span><span class="vv" id="v_surge" title="NOAA's surge forecast (STOFS-3D) at the boat's tide station against the tide prediction, next 24 h. A passage is planned on the lower of the two.&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
       <!-- Nogo: text + tooltip are both written by updateNogoUI() -> nogoReadout(), which
            names the STATE (reading / n zones / clear water / no chart) rather than a bare
            count. This title is only what shows before the first paint. -->
-      <div class="vrow"><span class="vk">Nogo</span><span class="vv" id="v_nogo" title="The charted keep-out model every commanded motion routes clear of. Not read yet.">--</span></div>
+      <div class="vrow"><span class="vk">Nogo</span><span class="vv" id="v_nogo" title="The charted keep-out model every commanded motion routes clear of. Not read yet.&#10;More: Operations manual 6.2.1 Reading the Nogo row">--</span></div>
       <!-- RUN block: one readout for every commanded run (survey / search / go-to /
            RTH / transit), fed by updateMissionCard() from runRoute + the reported state.
            It was a separate pop-out card; the operator was reading the boat on one card
@@ -1241,22 +1241,22 @@
            the name. -->
       <div class="vsec" id="v_mission" style="display:none;">
         <div class="vsechead">Run</div>
-        <div class="vrow"><span class="vk">Doing</span><span class="vv" id="mi_activity" style="text-transform:uppercase;" title="What the vessel is doing RIGHT NOW. SURVEYING means it is on a coverage line - and nothing else does. The approach from home, every reversal between lines, a hop between coverage regions, a Go-To and a Return-to-Home are all TRANSITING: the vehicle is under way but not acquiring survey coverage. This is the distinction any continuously-collected data (sonar) must be segmented by.">--</span></div>
-        <div class="vrow"><span class="vk">Mode</span><span class="vv" id="mi_type" style="text-transform:uppercase;" title="The behavior the RUN is in: survey / search / goto / rth / transit. This stays the same for the whole run - it is not what the vessel is doing at this moment (see Doing).">--</span></div>
-        <div class="vrow"><span class="vk">Speed</span><span class="vv" id="mi_speed" title="The speed the VESSEL is running to, as it reports it — not merely what the selector says. They should agree; if they do not, this is the one that is moving the boat.">--</span></div>
+        <div class="vrow"><span class="vk">Doing</span><span class="vv" id="mi_activity" style="text-transform:uppercase;" title="What the vessel is doing RIGHT NOW. Only SURVEYING is acquiring coverage; under way anywhere else, the turns between lines included, it reads TRANSITING.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">Mode</span><span class="vv" id="mi_type" style="text-transform:uppercase;" title="The behavior the RUN is in: survey / search / goto / rth / transit. This stays the same for the whole run - it is not what the vessel is doing at this moment (see Doing).&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">Speed</span><span class="vv" id="mi_speed" title="The speed the VESSEL is running to, as it reports it — not merely what the selector says. They should agree; if they do not, this is the one that is moving the boat.&#10;More: Operations manual 11.1 Run parameters">--</span></div>
         <!-- THE SHAFT (2026-11-29, Andy: "select speed over ground and allows the SRPM to change in order to achieve the
              ordered speed"): the shaft RPM the vessel is ordered and her speed through the water, on a hull with a shaft
              (the DriX, BEN) - shown only for one (shaftSay). Under an order over the ground it is the RPM that moves. -->
         <div class="vrow" id="mi_shaft_row" style="display:none"><span class="vk">Shaft</span><span class="vv" id="mi_shaft">--</span></div>
-        <div class="vrow"><span class="vk">Waypoint</span><span class="vv" id="v_wpt" title="Progress along the uploaded route: the waypoint she is heading for, numbered from 1 as the Intent card numbers it, of the route's waypoints. Before Upload it shows the planned waypoint count.">--</span></div>
-        <div class="vrow"><span class="vk">Length</span><span class="vv" id="mi_len" title="Total routed run length (ENC-routed path, incl. the approach)">--</span></div>
-        <div class="vrow"><span class="vk">To end</span><span class="vv" id="mi_toend" title="Remaining distance and ~time to the end of the plan (live SOG when moving, else the plan speed)">--</span></div>
-        <div class="vrow"><span class="vk" id="mi_fuel_k">Fuel</span><span class="vv" id="mi_fuel" title="Projected fuel for the rest of the mission: what it takes to the end of the plan (and home, when the run ends in an RTH), and what she has left there. Each leg at the speed the plan flies it, in the set.">--</span></div>
-        <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with 20% of her tank: the fuel home from where she is, by water, at the transit speed, plus the 20% reserve. When she reaches it the console alerts and sends her home. With home out of range the row is the low-fuel alert: 20% of the tank, alerted once, nothing commanded.">--</span></div>
-        <div class="vrow"><span class="vk">End mode</span><span class="vv" id="mi_endmode" style="text-transform:uppercase;" title="Where this run leaves the boat. Reads RTH whenever an end-of-plan Return-to-Home will chain — a Go-To, Transit or Survey under End of Plan = RTH ends at HOME, not at its last waypoint.">--</span></div>
-        <div class="vrow"><span class="vk">Run time</span><span class="vv" id="v_runtime" title="Live once Started: time elapsed, estimated time remaining to finish the whole run, and percent complete. Ticks from Start, including the approach to the survey.">--</span></div>
-        <div class="vrow"><span class="vk">Survey</span><span class="vv" id="v_surveydur" title="Estimated survey run time (coverage lines + inter-line transits) at the plan speed, from the last Punch Out">--</span></div>
-        <div class="vrow"><span class="vk">Approach</span><span class="vv" id="v_approach" title="Estimated transit time from the boat to the survey start (straight-line; the real approach is ENC-routed at Upload)">--</span></div>
+        <div class="vrow"><span class="vk">Waypoint</span><span class="vv" id="v_wpt" title="The waypoint she is heading for, of the uploaded route's waypoints, numbered from 1 as the Intent section numbers them. Before Upload it shows the planned count.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">Length</span><span class="vv" id="mi_len" title="Total routed run length (ENC-routed path, incl. the approach)&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">To end</span><span class="vv" id="mi_toend" title="Remaining distance and ~time to the end of the plan (live SOG when moving, else the plan speed)&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk" id="mi_fuel_k">Fuel</span><span class="vv" id="mi_fuel" title="Projected fuel for the rest of the mission, home included when the run ends in an RTH, and what she will have left there. Amber below her reserve, red if she would run out.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
+        <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with 20% of her tank. When she reaches it the console alerts and sends her home.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
+        <div class="vrow"><span class="vk">End mode</span><span class="vv" id="mi_endmode" style="text-transform:uppercase;" title="Where this run leaves the boat. It reads RTH whenever an end-of-plan Return-to-Home will follow, so a Go-To, Transit or Survey under End of plan RTH ends at HOME.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel">--</span></div>
+        <div class="vrow"><span class="vk">Run time</span><span class="vv" id="v_runtime" title="Live once Started: time elapsed, estimated time remaining to finish the whole run, and percent complete. Ticks from Start, including the approach to the survey.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">Survey</span><span class="vv" id="v_surveydur" title="Estimated survey run time (coverage lines + inter-line transits) at the plan speed, from the last Punch Out&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
+        <div class="vrow"><span class="vk">Approach</span><span class="vv" id="v_approach" title="Estimated transit time from the boat to the survey start (straight-line; the real approach is ENC-routed at Upload)&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vdetail" id="mi_status">--</div>
       </div>
       <!-- INTENT: what the vessel is doing, WHY the planner chose it, and what it intends
@@ -9718,10 +9718,8 @@ let avoiding = null;   // {why, kind, since, rejoin, rejoinWp} - why: "deviated"
 // THE SENTENCE THAT SAYS WHEN THE FLAG COMES DOWN, on the one surface that can be hovered - the Mission card's
 // Doing row. It was on the badge's own `title` until review pointed out that .avoidtag takes no pointer events,
 // so the browser resolved the hover to the chart canvas and the tooltip never opened (2026-11-03).
-const AVOID_TIP = "The console has her off her planned track to keep clear of something, and will put her back. "
-  + "It comes down when she passes the waypoint the maneuver puts her back on her plan at - or, after an IN "
-  + "EXTREMIS escape, which chains nothing, when she is next commanded. It stays up while she is paused, and "
-  + "shows nothing at all while she is stopped, e-stopped or disarmed.";
+const AVOID_TIP = "She is off her track to keep clear of something, and will be put back. It comes down at the waypoint "
+  + "that rejoins her plan, or after an IN EXTREMIS escape, at her next command.";
 /**
  * ⚠⚠ THE REJOIN IS A WAYPOINT, AND THE INDEX IS ONLY WHERE IT SAT WHEN THE COMMAND WENT (2026-11-03, the third
  * review, measured). An index into `runRoute` is worth no more than `runRoute` standing still, and two OPERATOR
@@ -10744,7 +10742,7 @@ function lineTableSkeleton(lines, anyLead, tt, total, ht, groups){
     `<td id="lt_r${r.i}_plan" style="${cell}"></td><td id="lt_r${r.i}_act" style="${cell}"></td></tr>`).join("");
   let html=`<span id="lt_speed" style="color:var(--ink-faint)"></span><div id="lt_transit"></div>`+
     `<table style="border-collapse:collapse;margin-top:5px"><tr><td style="${head}">#</td><td style="${head}">len m</td>`+
-    (anyLead?`<td style="${head}" title="Lead-in + lead-out on this line: run distance that is NOT coverage. The plan column times the whole run; the len column is the coverage inside it.">lead m</td>`:``)+
+    (anyLead?`<td style="${head}" title="Lead-in + lead-out on this line: run distance that is NOT coverage. The plan column times the whole run; the len column is the coverage inside it.\nMore: Operations manual 9.7 The LINES table">lead m</td>`:``)+
     `<td style="${head}">plan</td><td style="${head}">actual</td></tr>${rows}`+
     `<tr style="border-top:1px solid #24506a;color:var(--ink)"><td style="${cell}">Σ</td><td style="${cell}">${total.len}</td>`+
     (anyLead?`<td style="${cell};color:var(--ink-faint)">${total.lead}</td>`:``)+
@@ -10795,7 +10793,7 @@ function renderLineTable(){
         ? parts.map(r=>r.len_m).join(" + ") + ` <span style="color:var(--ink-faint)">(${gaps.join(" + ")} m gap)</span>`
         : String(sum("len_m")),
       tip: parts.length > 1
-        ? `Line ${i+1} is cut by a keep-out into ${parts.length} parts: ${parts.map(r=>r.len_m+" m").join(" + ")}, with ${gaps.map(g=>g+" m").join(" and ")} between them.` : ""};
+        ? `Line ${i+1} is cut by a keep-out into ${parts.length} parts: ${parts.map(r=>r.len_m+" m").join(" + ")}, with ${gaps.map(g=>g+" m").join(" and ")} between them.\nMore: Operations manual 9.7 The LINES table` : ""};
   });
   const tt=buildTurnTable(), ht=buildHopTable();
   // THE SURVEYS' HEADINGS (phase 2): one in front of each survey's first drawn line, when there is more than one.
@@ -10896,7 +10894,7 @@ let runElapsed=0, runClock=null, runTotalM=0, runTotalKey=null;
 // between the last telemetry frame and the command.
 let runSeq=null, jobElapsed=0, jobClock=null, runMotions=0;
 const RUNTIME_TIP = "Live once Started: time elapsed, estimated time remaining to finish the whole run, and percent "
-  + "complete. Ticks from Start, including the approach to the survey.";
+  + "complete. Ticks from Start, including the approach to the survey.\nMore: Operations manual 4.3.1 The RUN block";
 function resetRunTimer(){ runElapsed=0; runClock=null; runTotalM=0; runTotalKey=null; jobElapsed=0; jobClock=null; runMotions=1; }
 // The motion's clock starts AT the command, not at the frame after it: the frame that reports a new run_seq is up to
 // a quarter second late, and that is time this motion has been running.
@@ -10910,7 +10908,7 @@ function accumRunTime(){
 function runTimeTip(){
   return runMotions>1
     ? "This commanded motion: "+fmtMS(runElapsed)+". Since the boat last got under way: "+fmtMS(jobElapsed)
-      +" over "+runMotions+" commanded motions. " + RUNTIME_TIP
+      +" over "+runMotions+" commanded motions.\nMore: Operations manual 4.3.1 The RUN block"
     : RUNTIME_TIP;
 }
 // ⚠⚠ WHICH ARRAY DOES `window._wpIndex` COUNT INTO? THE UPLOADED ROUTE. The corner block in
@@ -11565,14 +11563,14 @@ function renderFuelRows(){
   if(fk) setCellText(fk, model.kind === "fuel" ? "Fuel" : "Battery");
   const f = (x) => fuelFmt(model, x), N = fuelNow || {}, P = fuelProjection();
   const src = model.source || "the vessel file's energy model";
-  const lawTip = "Burn: " + (/^\s*(MEASURED|ESTIMATED)\b/i.test(src) ? "" : (model.measured ? "MEASURED - " : "ESTIMATED - ")) + src;
+  const lawTip = "burn " + (model.measured ? "MEASURED" : "ESTIMATED");
   // ⚠ UNDER THE ENERGY OVERRIDE BOTH ROWS SAY SO, AND NEITHER SHOWS A FIGURE DRAWN FROM THE FORCED-FULL GAUGE (2026-11-10).
   // The one sentence that said it ended the tip, after the burn law's long source line, while the rows above it went on
   // reading "left", "REACHED · RTH due" and "reached in 2 nm" in amber and red off a full tank that is not hers. Her
   // level is not read under it (fuel.js energyLevel), so what the plan TAKES is still shown and what is LEFT is not.
   const ovr = !!N.override;
-  const ovrSay = "THE ENERGY OVERRIDE IS ON: the gauge reads full whatever she has, her level is not read, and NOTHING IS "
-    + "MONITORED - no low-" + what + " alert and no automatic RTH - until the " + (model.kind === "fuel" ? "FUEL" : "BATT")
+  const ovrSay = "THE ENERGY OVERRIDE IS ON: NOTHING IS MONITORED - no low-" + what + " alert and no automatic RTH - until the "
+    + (model.kind === "fuel" ? "FUEL" : "BATT")
     + " pill is clicked again.";
   // 1. THE MISSION'S FUEL - in the row, what it takes and what is left at the end of it (at home, when the run ends in an
   // RTH); in the tip, how each part was reckoned. The card is narrow: the row says the two numbers that are acted on.
@@ -11580,31 +11578,23 @@ function renderFuelRows(){
   if(P && P.legs){
     const home = P.home && Number.isFinite(P.home.need) ? P.home : null;
     t = "~" + f(P.used + (home ? home.need : 0)) + (ovr ? " · override on" : "");
-    tip = "To the end of the plan: ~" + f(P.used) + " over ~" + fmtMS(P.seconds)
-      + (home ? "; home from there: " + f(home.need) + ", " + fmtDist(home.m) + homeHowSay(home, false) + " at " + home.twKn + " kn" : "")
-      + (!home && P.homeFar ? "; home from there is " + fmtDist(P.homeFar.m) + " - past the " + fmtDist(RTH_MAX_M) + " a straight "
-         + "return is certified for: End of plan RTH goes home along the passage on the plan, a port at a time, each leg "
-         + "sent only with fuel for its port and 20% - or, where no passage home can be planned, is refused" : "")
-      + (ovr ? ". What is left is not shown: her level is not read under the override."
-         : P.levelEnd != null ? ". She has " + f(N.level) + " now." : ". The vessel reports no level, so what is left is not known.");
+    tip = " - ~" + f(P.used) + " to the end of the plan over ~" + fmtMS(P.seconds)
+      + (home ? ", home from there " + f(home.need) + " for " + fmtDist(home.m) + homeHowSay(home, false) + " at " + home.twKn + " kn" : "")
+      + (!home && P.homeFar ? "; home is " + fmtDist(P.homeFar.m) + " from there, past the " + fmtDist(RTH_MAX_M) + " of a straight return: End of plan RTH "
+         + "goes home along the passage on the plan, or is refused" : "")
+      + (ovr ? "; what is left is not shown"
+         : P.levelEnd != null ? "; she has " + f(N.level) + " now" : "; her level is not reported");
     if(!ovr && P.levelEnd != null){
       const lv = P.levelEnd - (home ? home.need : 0);
       t += " · " + f(lv) + " (" + fuelPct(model, lv) + "%) " + (home ? "at home" : "left");
       if(lv < model.floor) cls = "vv critical"; else if(P.turn || lv < model.floor + model.reserve) cls = "vv warn";
     }
-  } else if(ovr){ t = "override on · no plan"; tip = "No plan ahead to project."; }
-  else if(N.level != null){ t = f(N.level) + " (" + fuelPct(model, N.level) + "%) · no plan"; tip = "No plan ahead to project."; }
-  if(ovr) tip = ovrSay + "\n" + tip;
+  } else if(ovr){ t = "override on · no plan"; tip = " - no plan ahead to project"; }
+  else if(N.level != null){ t = f(N.level) + " (" + fuelPct(model, N.level) + "%) · no plan"; tip = " - no plan ahead to project"; }
   setCellText(fe, t); if(fe.className !== cls) fe.className = cls;
-  setTip(fe, "PROJECTED " + what.toUpperCase() + " FOR THE REST OF THE MISSION. " + tip + "\nEach leg at the speed the plan flies it "
-    + (sogHull()
-       ? "(survey, turn, transit) - ordered over the ground on this hull, so a leg takes its length at the order (where her "
-         + "top and her slowest can hold it) and burns at the speed through the water that takes in the set now running: "
-         + "the set moves the burn, not the time; "
-       : "(survey, turn, transit), its time over the ground in the set now running, its burn at the speed through the water; ")
-    + "home by water at the transit speed - along the passage on the plan when home is past the water measured round it. "
-    + "Station-keeping at the end is not included. The percentage is of "
-    + (model.kind === "fuel" ? "the tank." : "the pack above its " + model.floor + " V alarm.") + "\n" + lawTip);
+  setTip(fe, (ovr ? ovrSay + " " : "") + "PROJECTED " + what.toUpperCase() + tip + ". The percentage is of the "
+    + (model.kind === "fuel" ? "tank" : "pack above its " + model.floor + " V alarm") + "; " + lawTip
+    + ".\nMore: Operations manual 4.3.2 Fuel, and the RTH point");
   // 2. THE RTH POINT - in the row, the level and how far above it she is (or where on this plan she reaches it); in the
   // tip, the sentence the alert says. OUT OF RANGE the row is the LOW-FUEL ALERT instead (its label says so): the
   // reserve itself, and nothing the console will command at it.
@@ -11627,31 +11617,27 @@ function renderFuelRows(){
   // a battery hull's point is above full, so the click that ends the override sends her home on the next frame.
   setTip(re, ovr
     ? ovrSay + (alertOnly || !N.h || N.rth == null ? ""
-        : "\nWith the override off the RTH point here is " + f(N.rth) + " (home " + fmtDist(N.h.m) + homeHowSay(N.h, true)
-          + ", " + f(N.h.need) + " at " + N.h.twKn + " kn, arriving with the " + Math.round(FUEL_RESERVE_FRAC * 100) + "% reserve)"
+        : " With the override off the RTH point here is " + f(N.rth) + " (home " + fmtDist(N.h.m) + homeHowSay(N.h, true)
+          + ", " + f(N.h.need) + " at " + N.h.twKn + " kn)"
           + (N.rth >= model.full ? " - ABOVE a full " + (model.kind === "fuel" ? "tank" : "pack")
              + ": turning the override off here raises the low-" + what + " alert at once, and "
-             + (N.w && N.w.farM != null ? "the RTH is REFUSED - home is " + fmtDist(N.w.farM) + " away, past the " + fmtDist(RTH_MAX_M)
-                  + " the console will route a return in one box" + (N.w.farWhy ? ", and no passage home can be planned (" + N.w.farWhy + ")" : "")
+             + (N.w && N.w.farM != null ? "the RTH is REFUSED - home is " + fmtDist(N.w.farM) + " away, past " + fmtDist(RTH_MAX_M)
+                  + (N.w.farWhy ? ", and no passage home can be planned (" + N.w.farWhy + ")" : "")
                   + ": Set Home where she is." : "sends her home if she is armed.") : "."))
-      + "\n" + lawTip
+      + "\nMore: Operations manual 4.3.2 Fuel, and the RTH point"
     : alertOnly && N.level != null
-    ? "THE LOW-" + what.toUpperCase() + " ALERT: " + fuelOutOfRangeSay(model, N.w) + ", so the console will NOT send her home. "
-      + "It alerts once when she comes down to " + fuelReserveOf(model) + " (" + f(N.rth) + "), for you to find a port to "
-      + "refuel. She has " + f(N.level) + " now."
-      + (P && P.turn ? "\nON THIS PLAN SHE REACHES IT " + fmtDist(P.turn.alongM) + " AHEAD, before waypoint " + (P.turn.idx + 1)
-        + ": the console will alert there." : "")
-      + "\nWith home in range (within " + fmtDist(RTH_MAX_M) + ", or past it where a passage home can be planned, and a full "
-      + (model.kind === "fuel" ? "tank" : "pack")
-      + " reaching it with the reserve) this row is the RTH point, and the console sends her home at it.\n" + lawTip
+    ? "THE LOW-" + what.toUpperCase() + " ALERT: " + fuelOutOfRangeSay(model, N.w) + ", so the console will NOT send her home; "
+      + "it alerts once at " + fuelReserveOf(model) + " (" + f(N.rth) + ") for you to find a port, and she has " + f(N.level) + " now."
+      + (P && P.turn ? " ON THIS PLAN SHE REACHES IT " + fmtDist(P.turn.alongM) + " AHEAD, before waypoint " + (P.turn.idx + 1) + "." : "")
+      + "\nMore: Operations manual 4.3.2 Fuel, and the RTH point"
     : N.h && N.level != null && N.rth != null
-    ? "THE RTH POINT: " + fuelSay(model, N.rth, N.rth, N.h) + " She has " + f(N.level) + " now."
-      + (P && P.turn ? "\nON THIS PLAN SHE REACHES IT " + fmtDist(P.turn.alongM) + " AHEAD, before waypoint " + (P.turn.idx + 1)
-        + ": the mission will be cut short there and she will be sent home." : "")
-      + "\nWhen she comes down to it the console alerts and sends her home (RTH), once; an RTH you then change stands.\n" + lawTip
+    ? "THE RTH POINT: " + fuelSay(model, N.rth, N.rth, N.h) + " She has " + f(N.level) + " now"
+      + (P && P.turn ? "; ON THIS PLAN SHE REACHES IT " + fmtDist(P.turn.alongM) + " AHEAD, before waypoint " + (P.turn.idx + 1)
+        + ", where she is sent home" : "; when she comes down to it, the console alerts and sends her home")
+      + ".\nMore: Operations manual 4.3.2 Fuel, and the RTH point"
     : (N.level == null ? "The vessel reports no " + what + " level, so the RTH point is NOT MONITORED."
        : (asv ? "No home is set" : "No position fix") + ", so the RTH point is NOT MONITORED.")
-      + "\n" + lawTip);
+      + "\nMore: Operations manual 4.3.2 Fuel, and the RTH point");
 }
 // The pill's tip carries the RTH point when there is one (the Run block is hidden without a plan) - or, out of range,
 // the low-fuel alert.
@@ -14015,7 +14001,7 @@ function renderClearRow(){
   if(ph === "running" || ph === "checking")
     return show("CLEARING BLOCKED LINES - " + clr.say + " " + punchBlockers().length + " join(s) blocked; "
                 + clr.strikes.length + " struck (at most " + clr.capN + ")." + held + " ", "var(--warn)",
-                {label: "Stop", title: "Stop clearing. The lines struck so far stay struck - Put them back restores them.",
+                {label: "Stop", title: "Stop clearing. The lines struck so far stay struck - Put them back restores them.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns",
                  fn: () => endClearing("stopped", "you pressed Stop")});
   if(ph === "ready" && onThis && patClip && clr.verdictClip === patClip) return show("✓ " + clr.say + held, "var(--ok)", null);
   if((ph === "stopped" || ph === "capped") && onThis && (patClip || patDropped))
@@ -14023,8 +14009,8 @@ function renderClearRow(){
                 + " join(s) still blocked." + held + " ", "var(--warn)",
                 {label: ph === "capped" ? "Keep clearing" : "Clear again",
                  title: ph === "capped" ? "Carry on striking, one line at a time, up to " + CLEAR_CAP_STRIKES + " more lines or "
-                                          + (100 * CLEAR_CAP_FRAC).toFixed(0) + "% more of the coverage"
-                                        : "Clear again: judge the punch, strike what blocks one line at a time, and check Upload's route",
+                                          + (100 * CLEAR_CAP_FRAC).toFixed(0) + "% more of the coverage.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns"
+                                        : "Clear again: judge the punch, strike what blocks one line at a time, and check Upload's route.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns",
                  // recheck ALWAYS: with nothing blocked it still runs the check of Upload's route and says so - "Clear
                  // again" that did nothing at all, with nothing blocked, was a button that lied (review 2026-11-06)
                  fn: () => startClearing("the operator", {resume: true, raise: ph === "capped", recheck: true})});
@@ -14032,7 +14018,7 @@ function renderClearRow(){
   if(n && !punchBusy)
     return show(n + " join(s) block Add to plan or Upload. ", "",
                 {label: "Clear blocked lines", title: "Strike the runs beside them off one at a time, re-punching and judging "
-                 + "again after each, until nothing blocks Add to plan or Upload", fn: () => startClearing("the operator")});
+                 + "again after each, until nothing blocks Add to plan or Upload.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns", fn: () => startClearing("the operator")});
   hide();
 }
 /**
@@ -14486,10 +14472,10 @@ function updatePatReadout(){
   // on a button that is no longer refused.
   // EDITING A SURVEY, the button says what it will do to it (phase 2): it replaces that survey, not adds one.
   const edSv = editingSv ? (mission.surveys || []).find(s => s.id === editingSv) : null;
-  const addTip = refused ? "Refused: " + refused.short + " — the note under this button says why and what fixes it"
+  const addTip = refused ? "Refused: " + refused.short + " — the note under this button says why and what fixes it.\nMore: Operations manual 9.8 Committing"
                : edSv ? "Replace S" + edSv.no + " with this pattern, where it stands in the run order: its runs, and the "
-                        + "turns between them if it was punched. Its number and name are kept."
-                      : "Add the pattern to the plan: its runs, and the turns between them if it was punched";
+                        + "turns between them if it was punched. Its number and name are kept.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+                      : "Add the pattern to the plan: its runs, and the turns between them if it was punched.\nMore: Operations manual 9.8 Committing";
   if($("#sp_add").title !== addTip) $("#sp_add").title = addTip;
   const addTxt = edSv ? "Update S" + edSv.no : "Add to plan";
   if($("#sp_add").textContent !== addTxt) $("#sp_add").textContent = addTxt;
@@ -14525,7 +14511,7 @@ function updatePatReadout(){
       el.appendChild(document.createTextNode(`${struck} run(s) struck off by hand. `));
       const b = document.createElement("button");
       b.type = "button"; b.className = "ctl small"; b.textContent = "Put them back";
-      b.title = "Restore every run struck off by hand and rebuild the survey around them";
+      b.title = "Restore every run struck off by hand and rebuild the survey around them.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns";
       b.onclick = ()=>{ stopClearingFor("you put the struck runs back"); if(restoreStruckRuns()){ forgetClearingStrikes(); render(); } };
       el.appendChild(b);
     }
@@ -15217,8 +15203,8 @@ function renderSurveyTable(){
   if(pa){ const can = list.some(s => s.pattern && s.pattern.A && s.pattern.B);
     pa.disabled = !can || punchAllBusy;
     pa.title = punchAllBusy ? "Punch all is running" : can
-      ? "PUNCH ALL: re-punch every survey that has a recorded drawing, each with its own settings, against the chart and the water level NOW, and replace each where it stands. A survey the punch refuses is left as it was, and the banner says which and why."
-      : "No survey here has a recorded drawing to punch again."; }
+      ? "PUNCH ALL: re-punch every survey with a recorded drawing against the chart and the water NOW, each with its own settings, in its place. One the punch refuses stays as it was.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+      : "No survey here has a recorded drawing to punch again.\nMore: Operations manual 9.9 The order the vessel runs the plan in"; }
   const nowK = Date.now() / 1000, pendK = pendingHold ? surveyById(pendingHold.sv) : null;
   const wsK = pendingHold ? waitState(pendingHold, S, S && S.status) : null;
   const leaveK = pendK ? waitLeaveT(pendingHold, pendK) : null;
@@ -15250,13 +15236,13 @@ function renderSurveyTable(){
                    : p.any ? "PARTIAL - " + p.done + " of " + p.of + " line(s) run" : "not run yet";
     // THE TIDE SINCE THE PUNCH (3a): its depth window was judged at the level it was cut at - a fall only (surveyTideMoved).
     const tideSay = t == null ? "" : " ⚠ The water has FALLEN " + Math.abs(t).toFixed(2) + " m under the level it was cut "
-      + "at, so its lines were cut for deeper water than there is now - Punch all re-cuts them.";
+      + "at: its lines were cut for deeper water than there is now, and Punch all re-cuts them.";
     const dN = surveyDeferredN(s);
     // (those its record could not hold are counted in dN but never drawn - the review of 2026-11-29, its second round:
     // the tip called all of them "dashed lavender", then said of some "not dashed")
     const dCut = Number.isInteger(s.deferred_cut) && s.deferred_cut > 0 ? Math.min(s.deferred_cut, dN) : 0;
     const svStart = surveyStartT(s), startSay = svStart == null ? ""
-      : " Its start is " + surgeWhen(svStart) + (svStart > Date.now() / 1000 ? "" : " (passed)") + ": it was cut for the water from then.";
+      : "; its start is " + surgeWhen(svStart) + (svStart > Date.now() / 1000 ? "" : " (passed)");
     const tip = rocEsc(surveyLabel(s) + ": " + f.lines + " line(s), " + fmtDist(f.m) + " of coverage"
       + (s.punched ? ", punched" : ", NOT punched")
       + (s.water_m != null ? " at a water level of " + (s.water_m >= 0 ? "+" : "") + s.water_m.toFixed(2) + " m"
@@ -15265,39 +15251,40 @@ function renderSurveyTable(){
       // its start time and duration (the survey window, 2026-11-19)
       + (svStart != null ? ", to start " + surgeWhen(svStart) : "") + (surveyDurH(s) != null ? ", " + surveyDurH(s) + " h" : "")
       // ... and the lines its window deferred (phase 2), dashed on the chart and never flown
-      + (dN ? ". " + dN + " line(s) DEFERRED by its window, not in the plan - "
+      + (dN ? "; " + dN + " line(s) DEFERRED by its window, not in the plan - "
             + (dCut >= dN ? "none dashed on the chart" : (dCut ? (dN - dCut) + " of them " : "") + "dashed lavender on the chart")
             + ": " + deferredWhy(s) : "")
-      + ". " + stateSay + ". Run " + (i + 1) + " of " + n
-      + "." + tideSay + " Click the row to show its figures on this card and its actions.");
+      + "; " + stateSay + "; run " + (i + 1) + " of " + n
+      + "." + tideSay + "\nMore: Operations manual 9.9 The order the vessel runs the plan in");
     const on = s.id === pick;
     // (HOME IN EFFECT only with the hold on and a start ahead - shown ON without them, Upload flew it straight through
     //  and nothing said so: the review)
     const ahead = svStart != null && svStart > Date.now() / 1000, homeOn = s.wait === "home" && !!s.hold && ahead;
     const waitTip = homeOn
-      ? "WAIT AT HOME is ON: Upload sends the plan as far as the end of what comes before this survey - with no hold there - and End of plan RTH takes her home, where she waits (and can be refueled) until you press Continue on this row. It needs End of plan RTH and a fixed home. Click for LOITER."
+      ? "WAIT AT HOME is ON: once what comes before this survey is flown, she goes home to refuel and wait for Continue here. It needs End of plan RTH and a fixed home; click for LOITER.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
       : s.wait === "home"
       ? "WAIT AT HOME is set but NOT IN EFFECT: it needs Hold on and a start ahead, and " + (!s.hold ? "Hold is off - she flies it as she gets there"
           : svStart == null ? "it has no start time - she holds at its start until Continue" : "its start has passed - she holds at its start until Continue")
-        + ". Click for LOITER."
-      : "WHERE SHE WAITS for its start: LOITER - Upload sends her to water near its start that holds her at the lowest water of the wait, out of navigation channels while Shipping channels is checked. Click for HOME: she returns home to wait (and refuel). Upload says which the fuel aboard suggests.";
+        + ". Click for LOITER.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+      : "LOITER: she waits near its start, in water that holds her at the wait's lowest, out of navigation channels while Shipping channels is checked. Click for HOME.\nMore: Operations manual 9.9 The order the vessel runs the plan in";
     const acts = !on ? "" : `<span class="svbr"></span><span class="svacts">`
-      + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO THIS SURVEY AND RUN IT: one press uploads the plan from this survey on - the approach routed from the boat to its first line, then its lines and everything after it - and starts it (Upload from and Start together). She runs the lines; End of plan comes where the plan ends. With its Hold on she waits at its start for Continue. Arm first; she must be at rest, holding or paused - an upload never changes what she is doing under way.">Go-To</button>`
-      + `<button class="ctl small" id="svr${i}_from" data-act="from" data-sv="${rocEsc(s.id)}" title="UPLOAD the plan FROM this survey on: it and everything after it, the approach routed from the boat to its first line. The surveys before it are left out of the plan sent. Start then runs it.">Upload from</button>`
+      + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO THIS SURVEY AND RUN IT: upload the plan from it on, approach included, and start it - Upload from and Start in one press. Arm first; she must be at rest, holding or paused.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Go-To</button>`
+      + `<button class="ctl small" id="svr${i}_from" data-act="from" data-sv="${rocEsc(s.id)}" title="UPLOAD the plan FROM this survey on: it and everything after it, with the approach routed from the boat to its first line, leaving out the surveys before it. Start then runs it.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Upload from</button>`
       + `<button class="ctl small" id="svr${i}_rev" data-act="rev" data-sv="${rocEsc(s.id)}"${canEdit ? "" : " disabled"} title="${canEdit
-          ? "RUN IT BACKWARDS (or forwards again): punch this survey again from its other end - entered at the far end of its last line, the lines in reverse order and each the other way - and replace it where it stands."
-          : "No drawing was recorded for this survey, so it cannot be punched again."}">${(s.settings && s.settings.reverse) ? "Forwards" : "Backwards"}</button>`
-      + `<button class="ctl small" id="svr${i}_clr" data-act="clr" data-sv="${rocEsc(s.id)}"${p.any ? "" : " disabled"} title="CLEAR this survey's progress: forget which of its lines this page has seen run, so it reads as not run.">Clear</button>`
+          ? "RUN IT BACKWARDS (or forwards again): punch this survey again from its other end, the lines in reverse order and each the other way, and replace it where it stands.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+          : "No drawing was recorded for this survey, so it cannot be punched again.\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${(s.settings && s.settings.reverse) ? "Forwards" : "Backwards"}</button>`
+      + `<button class="ctl small" id="svr${i}_clr" data-act="clr" data-sv="${rocEsc(s.id)}"${p.any ? "" : " disabled"} title="CLEAR this survey's progress: forget which of its lines this page has seen run, so it reads as not run.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Clear</button>`
       + `<button class="ctl small" id="svr${i}_hold" data-act="hold" data-sv="${rocEsc(s.id)}" title="${(s.hold
-          ? "HOLD BEFORE THIS SURVEY is ON: Upload sends the plan only as far as this survey's start, where she station-keeps (loiter) until you press Continue on this row. Click to turn it off."
-          : "HOLD BEFORE THIS SURVEY: Upload will send the plan only as far as this survey's start, where she station-keeps (loiter) until you press Continue on this row. Nothing releases her by itself.")
-          + (svStart != null && svStart > Date.now() / 1000 ? " WITH ITS START AHEAD she waits where its Wait button says: at water near its start that holds her at the lowest water of the wait (it may not be the start itself), or at home." : "")
-          + rocEsc(startSay + (svStart != null && !s.hold ? " Without the hold she flies it as she gets there - Upload asks if that is before its start." : ""))}">${s.hold ? "Hold: on" : "Hold: off"}</button>`
+          ? "HOLD is ON: Upload sends the plan only up to this survey, and she waits for Continue on this row at its start"
+          : "If on, Upload sends the plan only up to this survey, and she waits for Continue on this row at its start")
+          + (svStart != null && svStart > Date.now() / 1000 ? " or where its Wait says" : "")
+          + rocEsc(startSay + (svStart != null && !s.hold ? "; without it she flies it on arrival" : ""))
+          + ".\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${s.hold ? "Hold: on" : "Hold: off"}</button>`
       // WHERE SHE WAITS FOR ITS START (phase 4): near its start (loiter) or at home - on a survey that waits
       + ((s.wait === "home" || (s.hold && ahead))
           ? `<button class="ctl small" id="svr${i}_wait" data-act="wait" data-sv="${rocEsc(s.id)}" title="${rocEsc(waitTip)}">${homeOn ? "Wait: home" : s.wait === "home" ? "Wait: home (off)" : "Wait: loiter"}</button>` : "")
       // PLAN B (the survey window phase 3): the lines its window deferred, as a new survey with a start that has the water
-      + (canEdit && planBLines(s).length ? `<button class="ctl small" id="svr${i}_planb" data-act="planb" data-sv="${rocEsc(s.id)}" title="PLAN B: load the ${dN} line(s) this survey's window deferred onto the card as a NEW survey, with the start in the next ${WATER_WINDOW_MAX_H} h that gives them the water they need over its flight (the earliest), then Punch Out. Each is judged against the outline it was deferred at and flown whole or not at all. ${rocEsc(surveyLabel(s))} stays as it is.">Plan B</button>` : "")
+      + (canEdit && planBLines(s).length ? `<button class="ctl small" id="svr${i}_planb" data-act="planb" data-sv="${rocEsc(s.id)}" title="PLAN B: load the ${dN} line(s) this survey's window deferred onto the card as a NEW survey, started when the next ${WATER_WINDOW_MAX_H} h first give them their water, and Punch Out. ${rocEsc(surveyLabel(s))} stays as it is.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Plan B</button>` : "")
       + `</span>`;
     // CONTINUE (3b): on the held survey's row, whether or not it is picked - it is the answer the run is waiting for.
     // (phase 4: where she is and whether it is open is waitState's one answer; from its leave time the button flashes -
@@ -15310,21 +15297,21 @@ function renderSurveyTable(){
     const cd = svStart != null && (waiting || (s.hold && !p.any)) ? `<span class="svbr"></span><span class="svinfo svwait" id="svr${i}_cd"></span>` : "";
     // UNBLOCK (2026-11-06): on a survey holding a leg the last Upload refused, whether or not it is picked - it is the
     // way on from that refusal. ✎, Punch Out and the clearing, which leaves Update S# ready (unblockSurvey).
-    const unb = !(blk && canEdit) ? "" : `<span class="svbr"></span><button class="ctl small svcont" id="svr${i}_unb" data-act="unblock" data-sv="${rocEsc(s.id)}" title="UNBLOCK: load this survey back onto the card and Punch Out; the lines beside the joins Upload refused are struck off one at a time, re-punching after each, until nothing blocks. Then press Update S${s.no} and Upload.">Unblock ${rocEsc(surveyLabel(s))}</button>`;
+    const unb = !(blk && canEdit) ? "" : `<span class="svbr"></span><button class="ctl small svcont" id="svr${i}_unb" data-act="unblock" data-sv="${rocEsc(s.id)}" title="UNBLOCK: load this survey back onto the card and Punch Out, striking the lines beside the joins Upload refused one at a time until nothing blocks. Then press Update S${s.no} and Upload.\nMore: Operations manual 9.5.1 What Punch Out tells you about the turns">Unblock ${rocEsc(surveyLabel(s))}</button>`;
     return `<div class="svrow${s.id === pick ? " on" : ""}${s.id === editingSv ? " edit" : ""}" id="svr${i}" data-act="pick" data-sv="${rocEsc(s.id)}" title="${tip}">`
       + `<span class="svno">S${s.no}</span>`
-      + `<input class="svname" id="svr${i}_name" data-sv="${rocEsc(s.id)}" maxlength="120" placeholder="name" value="${rocEsc(s.name || "")}" title="The survey's name - shown on the chart and in the LINES card. Its number S${s.no} stays with it."/>`
+      + `<input class="svname" id="svr${i}_name" data-sv="${rocEsc(s.id)}" maxlength="120" placeholder="name" value="${rocEsc(s.name || "")}" title="The survey's name - shown on the chart and in the LINES card. Its number S${s.no} stays with it.\nMore: Operations manual 9.9 The order the vessel runs the plan in"/>`
       // (item 6: in words, each part named - it read "⏸⚠3/6 2L(+2) 668m"; the glyphs kept in front of their words; each
       //  part held whole by no-break spaces, so a second line starts at a " · ", never inside "2 lines" - the lab)
       + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", state,
           f.lines + (f.lines === 1 ? " line" : " lines") + (dN ? " +" + dN + " deferred" : ""), fmtDist(f.m)].filter(Boolean)
           .map(x => x.replace(/ /g, "\u00a0")).join(" · ")}</span>`
-      + `<button class="ctl small" id="svr${i}_up" data-act="up" data-sv="${rocEsc(s.id)}"${i === 0 ? " disabled" : ""} title="Run this survey one place EARLIER. Upload sends the new order.">▲</button>`
-      + `<button class="ctl small" id="svr${i}_dn" data-act="dn" data-sv="${rocEsc(s.id)}"${i === n - 1 ? " disabled" : ""} title="Run this survey one place LATER. Upload sends the new order.">▼</button>`
+      + `<button class="ctl small" id="svr${i}_up" data-act="up" data-sv="${rocEsc(s.id)}"${i === 0 ? " disabled" : ""} title="Run this survey one place EARLIER. Upload sends the new order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">▲</button>`
+      + `<button class="ctl small" id="svr${i}_dn" data-act="dn" data-sv="${rocEsc(s.id)}"${i === n - 1 ? " disabled" : ""} title="Run this survey one place LATER. Upload sends the new order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">▼</button>`
       + `<button class="ctl small" id="svr${i}_ed" data-act="edit" data-sv="${rocEsc(s.id)}"${canEdit ? "" : " disabled"} title="${canEdit
-          ? "EDIT: load this survey's drawing back onto the card - its pattern, boundary, Max depth, leads and turn shape. Punch Out, then Update replaces it where it stands."
-          : "No drawing was recorded for this survey (it was planned before surveys were kept), so it cannot be loaded back. Draw it again, Add to plan, and delete this one."}">✎</button>`
-      + `<button class="ctl small" id="svr${i}_del" data-act="del" data-sv="${rocEsc(s.id)}" title="DELETE this survey from the plan: its lines and waypoints. The others keep their numbers and order.">✕</button>`
+          ? "EDIT: load this survey's drawing back onto the card - its pattern, boundary, Max depth, leads and turn shape. Punch Out, then Update replaces it where it stands.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+          : "No drawing was recorded for this survey (it was planned before surveys were kept), so it cannot be loaded back. Draw it again, Add to plan, and delete this one.\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">✎</button>`
+      + `<button class="ctl small" id="svr${i}_del" data-act="del" data-sv="${rocEsc(s.id)}" title="DELETE this survey from the plan: its lines and waypoints. The others keep their numbers and order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">✕</button>`
       + acts + cont + cd + unb + `</div>`;
   }).join("");
   waitCountdownWrite(rows);
@@ -15441,7 +15428,7 @@ async function goToSurvey(id){
   if(goToSurveyBusy || continueHoldBusy) return;            // (a second press while the first is between its Upload and its Start)
   const b = $("#b_upload");
   if(b && b.disabled){ flashNote("Go-To " + surveyLabel(s) + ": not now - "
-                                 + (b.title || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
+                                 + (tipBody(b.title) || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
   goToSurveyBusy = true;
   let stagedAt = 0;
   try{
@@ -15462,7 +15449,7 @@ async function uploadFromSurvey(id){
   const s = surveyById(id); if(!s) return;
   const b = $("#b_upload");
   if(b && b.disabled){ flashNote("Upload from " + surveyLabel(s) + ": not now - "
-                                 + (b.title || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
+                                 + (tipBody(b.title) || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
   await doUpload({fromSv: id});
 }
 /**
@@ -15679,7 +15666,8 @@ function waitContFace(s){
              : " · start " + surgeWhen(svStart).slice(4);
   const title = (there ? "CONTINUE: upload the plan from this survey on and start it - " + ws.say + "."
                        : "Continue is closed: " + (ws ? ws.say : "nothing is waiting") + ".")
-    + (early ? " Its start time is " + surgeWhen(svStart) + ": its lines were cut for the water from then. Continue before it and Upload judges them again against the water from now, asking if they were cut for deeper water." : "");
+    + (early ? " Its start is " + surgeWhen(svStart) + ": Continue before it and Upload asks if its lines were cut for deeper water." : "")
+    + "\nMore: Operations manual 9.9 The order the vessel runs the plan in";
   return {ws, there, due, title, text: there ? "Continue " + surveyLabel(s) + " ▶" + when : "Continue closed: " + ((ws && ws.short) || "")};
 }
 /** The countdown, written IN PLACE on each row that has one and only when it changed (the table is not rebuilt for
@@ -16681,26 +16669,26 @@ function renderAreaList(){
   el.style.display = "";
   const done = rows.filter(r => inPlan.has(r.id)).length, n = rows.length;
   el.innerHTML = `<div class="alhead"><span class="alsay" title="${rocEsc("THE AREAS FROM " + L.file + ": " + n + " in the order "
-      + "they are to be surveyed. Add to plan adds the area on the card as a survey of its own, named after it, and the next "
-      + "not yet in the plan comes onto the card. Pick a row for its actions.")}">${rocEsc(n + " areas from " + L.file + " · " + done + " in the plan")}</span>`
-    + `<button class="ctl small" id="bnd_lorder" title="SHORTEST RUN: put the list in order again from where she is now - the order that takes her through the areas in the shortest run between them (nearest first, then no leg crossing another). It changes which area comes onto the card next, not the surveys already in the plan.">Shortest run</button>`
-    + `<button class="ctl small" id="bnd_lclr" title="CLEAR THE LIST: forget this file's areas (asked first). The surveys already in the plan stay, and the area on the card stays on it.">Clear list</button></div>`
+      + "they are to be surveyed. Add to plan adds the one on the card as a survey named after it, and the next comes onto "
+      + "the card.\nMore: Operations manual 9.3 Constraining the area")}">${rocEsc(n + " areas from " + L.file + " · " + done + " in the plan")}</span>`
+    + `<button class="ctl small" id="bnd_lorder" title="SHORTEST RUN: reorder the list from where she is now, nearest first with no leg crossing another. It changes which area comes onto the card next, not the surveys in the plan.\nMore: Operations manual 9.3 Constraining the area">Shortest run</button>`
+    + `<button class="ctl small" id="bnd_lclr" title="CLEAR THE LIST: forget this file's areas (asked first). The surveys already in the plan stay, and the area on the card stays on it.\nMore: Operations manual 9.3 Constraining the area">Clear list</button></div>`
     + `<div class="alrows" id="bnd_lrows">` + rows.map((r, i) => {
       const s = inPlan.get(r.id), on = r.id === areaPick, isCard = !!card && card.id === r.id, f = areaFacts(r);
       const st = isCard ? "card" : s ? "✓ S" + s.no : "";
       const tip = rocEsc((r.name || r.id) + ": " + r.pts.length + " corners"
         + (r.dropped ? " (" + r.in_file + " in the file - those on its straight edges dropped)" : "")
         + ", " + (f.m2 / 1e6).toFixed(f.m2 < 1e5 ? 3 : 2) + " km²" + (r.holes ? ", " + r.holes + " hole(s) not used" : "")
-        + ". " + (isCard ? "ON THE CARD now." : s ? "IN THE PLAN as " + surveyLabel(s) + "." : "Not in the plan yet.")
-        + " Area " + (i + 1) + " of " + n + ". Click to show its actions.");
+        + "; " + (isCard ? "ON THE CARD now" : s ? "IN THE PLAN as " + surveyLabel(s) : "not in the plan yet")
+        + "; area " + (i + 1) + " of " + n + " - click to show its actions.\nMore: Operations manual 9.3 Constraining the area");
       return `<div class="alrow${isCard ? " card" : ""}${on ? " on" : ""}" id="bnd_lr${i}" data-area="${rocEsc(r.id)}" title="${tip}">`
         + `<span class="alno">${i + 1}</span><span class="alname">${rocEsc(r.name || r.id)}</span>`
         + `<span class="alst${s ? " done" : ""}">${rocEsc(st)}</span>`
         + (!on ? "" : `<span class="alacts">`
-          + `<button class="ctl small" id="bnd_lr${i}_load" data-act="load" title="LOAD this area onto the card in place of what is there${s ? " - it is IN THE PLAN already as " + rocEsc(surveyLabel(s)) + ", and Add to plan adds it again" : ""}: its pattern laid across it at the spacing and direction carried, the chart taken to it.">Load</button>`
+          + `<button class="ctl small" id="bnd_lr${i}_load" data-act="load" title="LOAD this area onto the card in place of what is there${s ? " - it is IN THE PLAN already as " + rocEsc(surveyLabel(s)) + ", and Add to plan adds it again" : ""}: its pattern laid across it at the spacing and direction carried, the chart taken to it.\nMore: Operations manual 9.3 Constraining the area">Load</button>`
           + `<button class="ctl small" id="bnd_lr${i}_up" data-act="up"${i ? "" : " disabled"} title="Move it UP the run order: it is added sooner.">↑</button>`
           + `<button class="ctl small" id="bnd_lr${i}_dn" data-act="dn"${i < n - 1 ? "" : " disabled"} title="Move it DOWN the run order: it is added later.">↓</button>`
-          + `<button class="ctl small" id="bnd_lr${i}_x" data-act="x" title="REMOVE it from the list: it is not surveyed from here (importing the file again brings it back). A survey already made from it stays in the plan.">Remove</button></span>`)
+          + `<button class="ctl small" id="bnd_lr${i}_x" data-act="x" title="REMOVE it from the list: it is not surveyed from here (importing the file again brings it back). A survey already made from it stays in the plan.\nMore: Operations manual 9.3 Constraining the area">Remove</button></span>`)
         + `</div>`; }).join("") + `</div>`;
 }
 /** The list's other areas on the chart, dashed on a dark casing, the band inside their edge (skipped on an area too
@@ -17715,38 +17703,33 @@ function nogoReadout(){
   // shallow-water part of it is derived from THIS vessel's draft - or, when they have asked
   // for more water than the hull needs, that it is THEIR number doing the work.
   const air = airNeedM();
-  const why = "\n\nThe keep-out model every commanded motion routes clear of: charted land and "
-    + "shoreline, docks and manmade features, charted hazards, and water shallower than "
-    + floor + (byOperator
-        ? " - YOUR Min depth setting, which is deeper than this vessel's own floor of "
-          + hull.toFixed(1) + " m (draft + under-keel clearance), so it is the one in force"
-        : " = this vessel's own floor (draft + under-keel clearance)")
-    + ", corrected for the live water level - dredged channels by the depth they are kept to, and unsurveyed water "
-    + "always"
+  const why = "\n\nEvery route keeps clear of charted land, structures and hazards, and of water shallower than " + floor
+    + (byOperator ? " (YOUR Min depth, deeper than her own floor of " + hull.toFixed(1) + " m: draft + under-keel clearance)"
+                  : " (her own floor: draft + under-keel clearance)")
+    + " at the live water level - dredged channels by the depth they are kept to, and unsurveyed water always"
     + (air > 0 ? "; and any bridge or overhead line charted lower than " + air.toFixed(2) + " m (her air draft "
                  + V.AIR_DRAFT_M.toFixed(2) + " m + " + (V.OVERHEAD_CLEARANCE_M || 0).toFixed(1) + " m), or with no "
                  + "clearance charted - an opening bridge as if shut"
                : "; nothing overhead is judged - this vessel declares no air draft")
-    + ". Press NOGO to show the zones on the chart.";
+    + ".\nMore: Operations manual 6.2.1 Reading the Nogo row";
   if(nogo.busy){
     const s = nogo.since ? Math.max(0, Math.round((Date.now() - nogo.since)/1000)) : 0;
     return {text: "reading chart… " + s + " s", cls: "warn",
-      title: "Extracting the ENC for the operating area. Normally a few seconds; longer the "
-           + "first time a new area is fetched. The zone count replaces this when it lands - "
-           + "if the seconds keep climbing, the chart service is not answering." + why};
+      title: "Extracting the ENC for the operating area: normally a few seconds, longer the first time an area is "
+           + "fetched - if the seconds keep climbing, the chart service is not answering." + why};
   }
   if(!nogo.band){                               // never fetched, no coverage, or the fetch failed
     const note = nogo.note || "not loaded";
     return {text: note.length > 34 ? note.slice(0, 32)+"…" : note, cls: "warn",
-      title: note + "\n\nThere is NO keep-out model, so Go-To / RTH / transit / survey will "
-           + "route DIRECT. Verify the path by eye before committing to it." + why};
+      title: note + "\n\nThere is NO keep-out model, so every route goes DIRECT: verify the path by eye before "
+           + "committing to it." + why};
   }
   const counts = nogoKindCounts(), kinds = Object.keys(counts);
   const n = kinds.reduce((t, k)=> t + counts[k], 0);
   const band = bandWord(nogo.band);
   if(!n) return {text: "clear — none charted", cls: "",
-    title: "The chart was read (ENC band " + band + ") and there is nothing to avoid within "
-         + "the operating area - open water. This is NOT the same as having no chart data." + why};
+    title: "The chart was read (ENC band " + band + ") and there is nothing to avoid within the operating area: "
+         + "open water, which is NOT the same as having no chart data." + why};
   const brk = kinds.sort((a, b)=> counts[b] - counts[a]).map(k=> counts[k] + " × " + k).join(", ");
   // ⚠ WHETHER THE CHART IMAGE WAS COMPARED IS ITS OWN SENTENCE, and it is on the readout
   // rather than only in a banner because "the ENC has nothing there" and "nobody looked" are
@@ -17760,13 +17743,10 @@ function nogoReadout(){
   const inkTxt = chartInk.note
     ? "\n\nChart image: " + chartInk.note
       + (inkN
-          ? " — these are read from the RENDERED chart, not from the ENC, and are drawn in "
-            + "magenta (footprints as a filled hull, so the water between a marina's floats "
-            + "is refused too). NOAA's renderer carries structures its vector service does "
-            + "not; verify them by eye before relying on the plan."
+          ? " — read from the RENDERED chart, not from the ENC, and drawn in magenta: verify them by eye "
+            + "before relying on the plan."
           : "")
-    : "\n\nChart image: not compared here yet — it is read over the water of each commanded "
-      + "plan, just before the route is built.";
+    : "\n\nChart image: not compared here yet.";
   // ⚠ WHAT THE MODEL LEFT OUT IS PART OF WHAT THE MODEL IS. Since 2026-09-09 a charted
   // wreck, hulk, obstruction or awash rock carrying a sounding that clears the floor by
   // the margin is DROPPED rather than left as a buffered dot - so the vessel passes over
@@ -17778,12 +17758,10 @@ function nogoReadout(){
   const one = past === 1;
   const pastTxt = past
     ? "\n\nPassed over: " + past + " charted hazard" + (one ? "" : "s")
-      + " " + (one ? "is" : "are") + " NOT in this model. The chart carries a sounding over "
+      + " " + (one ? "is" : "are") + " NOT in this model: the chart carries a sounding over "
       + (one ? "it" : "each of them") + " that clears " + floor + " by "
-      + WRECK_CLEAR_MARGIN_M + " m or more at the live water level, so the vessel goes over "
-      + (one ? "it" : "them") + " rather than round. Still DRAWN on the chart - this is the "
-      + "keep-out model, not the chart. A hazard with no charted sounding is unknown, and "
-      + "unknown keeps its full berth."
+      + WRECK_CLEAR_MARGIN_M + " m or more at the live water level, so she goes over "
+      + (one ? "it" : "them") + ". Still DRAWN on the chart."
     : "";
   // THE SEABED'S GAPS ARE COUNTED FROM THE MODEL, not from the list they came in: with the structure toggle off
   // they are not keep-outs, and a count that says otherwise is the undercount above in the other direction.
@@ -17792,23 +17770,19 @@ function nogoReadout(){
   const skinTxt = !sk ? ""
     : sk.refused ? "\n\nSeabed gaps: NOT checked - " + sk.refused + "."
     : sk.gaps.length
-      ? "\n\nSeabed gaps: " + sk.gaps.length + " place(s) where the charted seabed has a hole - "
-        + sk.gaps.map(g => Math.round(g.areaM2) + " m²").join(", ") + ". S-57 tiles the seabed with depth "
-        + "areas, land and docks and leaves no gaps, so a hole is an object the ENC charts that NOAA's vector "
-        + "service does not serve - a float or pontoon, most often. "
-        + (skinN ? "Each is a keep-out, outlined in orange dashes." : "NOT enforced: structures are switched off.")
-      : "\n\nSeabed gaps: none - every part of the charted seabed in this extract is a depth area, land or a "
-        + "structure the console holds.";
+      ? "\n\nSeabed gaps: " + sk.gaps.length + " place(s) where the charted seabed has a hole, most often a float - "
+        + sk.gaps.map(g => Math.round(g.areaM2) + " m²").join(", ") + ": "
+        + (skinN ? "each is a keep-out, outlined in orange dashes." : "NOT enforced: structures are switched off.")
+      : "\n\nSeabed gaps: none.";
   // THE OPERATOR'S TWO "DISREGARD" OPTIONS (2026-09-30), said where the model is described. Wrecks are on the row as
   // well, because they leave EVERY behavior's model; the channel rules shape only a survey punch, so the tip says it.
   const enfNow = nogo.enf || {};
   const wOff = enfNow.wreck === false, wN = (nogo.ko && nogo.ko.wrecksOff) || 0;
   const offTxt = (wOff ? "\n\nShipwrecks OFF: " + (wN ? wN + " charted wreck" + (wN === 1 ? " is" : "s are")
                          : "no charted wreck is") + " in this model - every behavior may route and survey "
-                         + "over a charted wreck. Check the chart and the water before relying on it." : "")
+                         + "over a charted wreck." : "")
                + (enfNow.chan === false ? "\n\nShipping channels OFF: the survey's channel rules are disregarded - "
-                         + "survey lines keep their coverage across a channel and the turns may use channel water. "
-                         + "Go-To, RTH and transits still keep right in a channel." : "");
+                         + "its lines and turns may use channel water - but Go-To, RTH and transits still keep right in a channel." : "");
   // THE CHART IN LAYERS (2026-10-11): which scales were read, and the water none of them covers - said where the model
   // is, because a square nobody charted holds nothing and the planners refuse to route through it.
   const encNow = sea.enc || {}, bandsTxt = (encNow.layered && encNow.bands && encNow.bands.length > 1
@@ -17832,16 +17806,16 @@ function nogoReadout(){
                    + " (" + (ageD === 0 ? "today" : ageD + " day" + (ageD === 1 ? "" : "s") + " ago") + ", the oldest tile)"
                    + (encNow.aged ? " - " + agedSay : ""))
     + (staleL.length ? "\n\nOLDER CHART IN USE: " + staleL.join(" | ") + "." : "")
-    + (partL.length ? "\n\nNOT READ WHOLE: " + partL.join(", ") + " did not arrive. "
+    + (partL.length ? "\n\nNOT READ WHOLE: " + partL.join(", ") + " did not arrive - "
                       + ((encNow.partialNamed || []).length
-                          ? (encNow.partialNamed || []).join(", ") + " the model acts on, so that water is unread (below) "
+                          ? (encNow.partialNamed || []).join(", ") + " the model acts on, so that water is unread "
                             + "until it is read again."
-                          : "None of them is a layer the model acts on; nothing is refused for it.") : "");
+                          : "none of them a layer the model acts on, so nothing is refused for it.") : "");
   const un = nogo.unread || [], unFailed = un.filter(r => r.failed).length;
   const unTxt = un.length ? "\n\nUnread water: " + un.length + " area(s) of this box " + (unFailed === un.length
-      ? "whose chart could not be read (its chart host did not answer: NOAA, or the Corps for a river chart) - read again on the next command"
+      ? "whose chart could not be read - read again on the next command"
       : "no chart at any scale covers" + (unFailed ? ", " + unFailed + " of them because the chart could not be read" : ""))
-      + ". Drawn gray with the zones; a route through, or within " + fmtDist(CHART_EDGE_M) + " of, one is refused." : "";
+      + ": drawn gray, and a route through, or within " + fmtDist(CHART_EDGE_M) + " of, one is refused." : "";
   return {text: n + " zones · floor " + floor + (skinN ? " · +" + skinN + " seabed" : "")
                 + (inkN ? " · +" + inkN + " chart" : "") + (wOff ? " · wrecks off" : "") + (un.length ? " · unread" : "")
                 + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : ""),
@@ -18742,7 +18716,10 @@ function updateTransitPanel(){
   if(pb){
     pb.disabled = !passageWps.length || passageBusy || corridorBusy || !!pwhy;
     pb.textContent = passageBusy ? "Planning passage…" : "Plan passage";
-    if(pwhy) pb.title = "Not for this vessel: " + pwhy + ".";
+    // the refusal while this hull cannot plan one, and the markup's own words back on one that can (kept the first
+    // time: the refusal used to stay on after a switch to a hull that could)
+    const d = pb.dataset; if(d.ownTitle == null) d.ownTitle = pb.title;
+    pb.title = pwhy ? "Not for this vessel: " + pwhy + ".\nMore: Operations manual 8.7 Passages" : d.ownTitle;
   }
   if(ps) ps.textContent = passageBusy ? passageStatus : passage ? passageLine(passage) : "";
   updateSailButton();
@@ -20137,7 +20114,7 @@ function renderPassageControls(armed, estop, underWay){
   const why = continueRefusal(P);
   b.disabled = !!why;
   b.classList.toggle("flash", !why);
-  setTip(b, (why ? "CONTINUE PASSAGE - NOT YET: " + why + ".\n\n" : "CONTINUE PASSAGE ") + sailLine(P) + ".");
+  setTip(b, (why ? "CONTINUE PASSAGE - NOT YET: " + why + ".\n\n" : "CONTINUE PASSAGE ") + sailLine(P) + ".\nMore: Operations manual 8.7 Passages");
 }
 /** Where the passage stands, in a line. */
 function sailLine(P){
@@ -21629,7 +21606,8 @@ function renderAisTable(){
       + (v.dest ? " · → " + v.dest : "")
       + (x.state === "live" ? " · " + Math.round(v.age) + "s ago"
          : " · NOT REPORTING - her last report, " + Math.round(x.age + (v.age || 0)) + "s ago")
-      + (x.state === "live" ? "" : " · x removes her; she comes back if she comes back into range");
+      + (x.state === "live" ? "" : " · x removes her; she comes back if she comes back into range")
+      + "\nMore: Operations manual 6.5 Traffic";
     // ⚠ THROUGH setTip: `tr.title` is "" while this row is the hovered one, so the
     // inequality is always true then and the old line re-attached the native tip on the very
     // next render pass rather than only when the age ticked over.
@@ -21702,10 +21680,9 @@ function aisPaintHead(el){
   // an arrow would claim an order the list is not kept in)
   row.innerHTML = AIS_HEAD_COLS.map(([k, label, align]) => {
     const style = head + ";text-align:" + align;
-    const once = " - once: the list then stays in that order, new contacts joining at the bottom; click again to reverse";
+    const once = " - once: the list then stays in that order, new contacts joining at the bottom; click again to reverse\nMore: Operations manual 6.5 Traffic";
     const title = k === "cpa"
-      ? "Sort by closest point of approach: CLOSING contacts first (nearest miss, then "
-        + "soonest), then those holding station, then those already opening" + once
+      ? "Sort by CPA: closing contacts first, then holding, then opening" + once
       : "Sort by " + label + once;
     return `<td data-sort="${k}" style="${style}" title="${title}">${label}</td>`;
   }).join("") + `<td style="${head}"></td>`;
@@ -21831,6 +21808,10 @@ let tipTimer=null, tipEl=null, tipStash="";
 // what comes back - it simply does not reappear beneath the pointer. And if the custom tip is
 // showing for this element it is updated in place, so a live readout does not freeze at
 // whatever it said when the hover began.
+// A bubble ends with its manual section on a line of its own ("More: Operations manual 9.5 Punch Out" - Andy,
+// 2026-12-01: two sentences and a manual page). Code that QUOTES a control's title as a reason takes that line off
+// first: the reason reads as a reason, not as a pointer to the manual.
+function tipBody(text){ return String(text || "").replace(/\n+More: Operations manual [^\n]*$/, ""); }
 function setTip(el, text){
   if(!el) return;
   if(tipEl === el){ tipSay(text); return; }
@@ -25489,8 +25470,9 @@ function fillSpeedSelects(){
   // ... and the two Time rows that are a length at the Transit speed (the Transit and Passage cards) say which it is
   const og = sogHull(), trT = $("#tr_time"), psT = $("#ps_time");
   if(trT) trT.title = "The drawn length at the Transit speed (Route rules), "
-    + (og ? "over the ground - the shaft RPM holds it against current and wind" : "through the water - current and wind change it");
-  if(psT) psT.title = "That length at the Transit speed (Route rules), " + (og ? "over the ground" : "through the water");
+    + (og ? "over the ground - the shaft RPM holds it against current and wind" : "through the water - current and wind change it")
+    + "\nMore: Operations manual 8.2 Transit";
+  if(psT) psT.title = "That length at the Transit speed (Route rules), " + (og ? "over the ground" : "through the water") + "\nMore: Operations manual 8.7 Passages";
   updateSpeedNote();
 }
 /** A control's tooltip for the active hull: the markup's own words (kept on the element the first time it is asked)
@@ -25503,7 +25485,7 @@ function hullTitle(el, over){
 /** The speed selectors' last sentence on a hull ordered over the ground: what the whole knots ARE there. (A hull that
  *  is not keeps the markup's own sentence - hullTitle.) */
 function speedOrderTip(){
-  return "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them against the current and the wind (the mission card's Shaft row shows it).";
+  return "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them.\nMore: Operations manual 11.1 Run parameters";
 }
 /**
  * THE MISSION CARD'S SHAFT ROW, from the vessel's own frame (2026-11-29, Andy: "select speed over ground and allows the
@@ -25533,26 +25515,22 @@ function shaftSay(st){
             tip: "NO WAY IS ASKED OF HER (not started, paused, stopped or E-STOPPED): the shaft RPM ordered is her idle."};
   if(st.sog_hold === "top")
     return {text: rpm + " · AT HER TOP: " + sog + " of " + order + " over ground", warn: true,
-            tip: "AT HER TOP SPEED THROUGH THE WATER (" + tw + "): the current and the wind on her nose want more than she has, "
-               + "so she makes " + sog + " over the ground where " + order + " is ordered. She is LATE on this leg. A slower "
-               + "order is one she can hold."};
+            tip: "AT HER TOP SPEED THROUGH THE WATER (" + tw + "): she makes " + sog + " over the ground where " + order
+               + " is ordered, so she is LATE on this leg. A slower order is one she can hold."};
   if(st.sog_hold === "floor")
     return {text: rpm + " · AT HER SLOWEST: " + sog + " over ground, " + order + " ordered", warn: true,
-            tip: "AT THE SLOWEST SHE IS RUN (" + tw + "): with the current or the wind behind her, the " + order + " ordered "
-               + "over the ground wants less than that through the water. She is not run slower than her low speed (" + low
-               + "), which keeps the way she steers by, nor than holds her on her line in a set across her. She is FASTER "
-               + "over the ground than ordered: a turn is wider and a keep-out nearer in time than the plan's speed says."};
+            tip: "AT THE SLOWEST SHE IS RUN (" + tw + "), never below her low speed (" + low + "): she is FASTER over "
+               + "the ground than the " + order + " ordered, so a turn is wider and a keep-out nearer than planned."};
   return {text: rpm + (tw ? " · " + tw : ""), warn: false,
           tip: "SHAFT RPM ORDERED, and her speed through the water. "
              + (st.sog_hold === "holding"
-                ? "She holds " + order + " OVER THE GROUND: this RPM changes as the current and the wind do, and the speed over "
-                  + "the ground stays. The fuel follows this row, not the order."
+                ? "She holds " + order + " OVER THE GROUND: this RPM changes with the current and the wind, and the fuel "
+                  + "follows this row, not the order."
                 : st.sog_hold === "settling"
-                ? "She is COMING TO what " + order + " over the ground asks of her (" + sog + " over the ground now) and is "
-                  + "not there yet - a slow-down is flown in gear, the shaft at its idle until she is down. Whether she "
-                  + "can hold the order this row says once she is there."
-                : "The speed she runs to now is through the water (a console speed - low, high, a hold's, or a spent "
-                  + "drift-in's walking pace): the current and the wind change her speed over the ground.")};
+                ? "She is COMING TO what " + order + " over the ground asks of her (" + sog + " over the ground now) - a "
+                  + "slow-down is flown in gear, the shaft at its idle until she is down."
+                : "The speed she runs to now is through the water (a console speed), so the current and the wind change "
+                  + "her speed over the ground.")};
 }
 /** The mission card's Shaft row, written from a frame: shown with shaftSay's text, its warning color and its tip for a
  *  frame that carries a shaft RPM, hidden for any other. */
@@ -25560,7 +25538,7 @@ function fillShaftRow(st){
   const row = $("#mi_shaft_row"), el = $("#mi_shaft"), sh = shaftSay(st);
   if(!row || !el) return;
   row.style.display = sh ? "" : "none";
-  if(sh){ el.textContent = sh.text; el.className = "vv" + (sh.warn ? " warn" : ""); el.title = sh.tip; }
+  if(sh){ el.textContent = sh.text; el.className = "vv" + (sh.warn ? " warn" : ""); el.title = sh.tip + "\nMore: Operations manual 11.1 Run parameters"; }
 }
 /** The mission card's Speed row for a frame that names a key: a whole knot as "7 kn" - "over ground" after it when the
  *  vessel says the speed she runs to is an order over the ground, her own word (speed_order) of a key that is one - and
@@ -26221,7 +26199,7 @@ function controlsAvoidShow(a){
     el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:100001;"
       + "padding:4px 12px;border-radius:3px;background:rgba(10,17,25,.95);border:1px solid #d9534f;"
       + "color:#d9534f;font:700 11px/1.3 ui-monospace,monospace;letter-spacing:.08em;white-space:nowrap";
-    el.title = AVOID_TIP;
+    el.title = AVOID_TIP + "\nMore: Operations manual 11.4 What you should be watching";
     document.body.appendChild(el);
   }
   if(!a){ el.style.display = "none"; el.textContent = ""; return; }
@@ -26368,8 +26346,8 @@ function uiSplitApply(){
   document.body.classList.toggle("ui-peer", peer);          // ⇄ shows, ⏏ Controls hides (2026-10-18)
   const sw = $("#cardsSwap");
   if(sw){ sw.textContent = on ? "⇄ Cards here" : "⇄ Cards to Controls";
-    sw.title = on ? "Bring the toolbar and the cards to this window. They stay here until you send them back - with this "
-                    + "pill or the button in the Controls window. (Closing the Controls window brings them here too.)"
+    sw.title = on ? "Bring the toolbar and the cards to this window. They stay here until you send them back, with this "
+                    + "pill or the button in the Controls window.\nMore: Operations manual 15 Working across your screens"
                   : "Send the toolbar and the cards back to the Controls window"; }
   if(document.body.classList.contains("ui-split") !== on){ document.body.classList.toggle("ui-split", on); render(); }
 }
@@ -26562,7 +26540,8 @@ function updateStationWinPills(){
       el.style.cursor = cfg.want ? "pointer" : "default";
       if(ghost){
         el.title = "No " + cfg.label.toLowerCase() + " data at the boat right now" + (w.note ? " (" + w.note + ")" : "") + ". "
-          + (cfg.want ? "Opens the window for " + (w.page_for || "the " + cfg.what) + "." : "There is nothing to open here.");
+          + (cfg.want ? "Opens the window for " + (w.page_for || "the " + cfg.what) + "." : "There is nothing to open here.")
+          + "\nMore: Operations manual 15.3 The tide and weather windows";
         continue;
       }
       el.title = "Open the " + cfg.label.toLowerCase() + " window for "
@@ -26570,7 +26549,7 @@ function updateStationWinPills(){
         // ⚠ THROUGH fmtDist, WHICH THE PILL DRIVES. The pill's tooltip names
         // tide-station distance in its own scope; these printed raw km whatever it said.
         + (w.dist_km != null ? " (" + fmtDist(w.dist_km * 1000, 1) + " off)" : "")
-        + " — it then follows the boat: change port and this same tab re-points itself.";
+        + " — it then follows the boat: change port and this same tab re-points itself.\nMore: Operations manual 15.3 The tide and weather windows";
     }
   }
 }
@@ -26947,7 +26926,7 @@ function updateChartCard(){
     const u = ENC_USAGE_LBL[c.name.charAt(2)] || "";
     const t = c.props.TITLE ? String(c.props.TITLE) + " — " : "";
     const tip = (t + "ENC cell " + c.name + (u ? " (" + u + " band)" : "")
-                 + (c.here ? " — the vessel is inside this cell" : "")).split('"').join("&quot;");
+                 + (c.here ? " — the vessel is inside this cell" : "") + "\nMore: Operations manual 6.3 Survey confidence — the SRC card").split('"').join("&quot;");
     // data-cell keys the row by the thing it describes (the AIS table's data-mmsi
     // pattern): one stable hook for the tests and for anything that later has to
     // find a row without parsing inline styles.
@@ -26989,24 +26968,23 @@ function updateChartCard(){
     // is deeper - nogoDR(), the floor the chart is built at (the review of 2026-11-29) - so quote it live.
     h += row("Soundings", 'chart <b style="color:var(--ink);">' + CHART_DISPLAY_UNITS +
              '</b> · data ' + CHART_DATA_UNITS,
-             "The chart image prints soundings in FEET (NOAA chart service default). "+
-             "The ENC data, the " + nogoDR().min.toFixed(1) + " m nogo floor in force "+
-             "and every depth the console computes or logs are METERS. "+
-             "They do not match - convert before comparing.");
+             "The chart image prints soundings in FEET; the ENC data, the " + nogoDR().min.toFixed(1) + " m nogo floor "+
+             "in force and every depth the console computes or logs are METERS. Convert before comparing."+
+             "\nMore: Operations manual 6.3 Survey confidence — the SRC card");
     // ⚠ A RIVER CELL IS NOT ON THE TIDE'S DATUM (2026-11-23): the Corps' river cells chart depths below the river's own
     // low-water reference plane, and the console adds no station's level to them (keepouts.js asCharted) - the card
     // said the station's datum and its live correction for a chart neither applies to.
     const riverCell = !!(mine && mine.charAt(2) === "7");
     if(riverCell){
       h += row("Datum", "river low-water reference",
-               "The Corps' river cells chart depths below the river's own low-water reference plane, which the river "
-               + "stands above nearly all the time - not below the tide's datum. The console reads them as charted.");
+               "The Corps' river cells chart depths below the river's own low-water reference plane, not the tide's "
+               + "datum. The console reads them as charted.\nMore: Operations manual 7.1 The water level is part of the safety model");
       h += row("Correction", `<span style="color:var(--ink-faint);">none: river depths as charted</span>`,
                "No tide station's level is added to a river cell's depths, whatever station is near: it is not "
-               + "measured from the same datum.");
+               + "measured from the same datum.\nMore: Operations manual 7.1 The water level is part of the safety model");
     } else {
     h += row("Datum", dat || "--",
-             "Chart datum of the depth data. The console corrects to it live.");
+             "Chart datum of the depth data. The console corrects to it live.\nMore: Operations manual 7.1 The water level is part of the safety model");
     // The correction can be an IDW BLEND of up to three stations, and naming only the
     // primary made a blended number read as one station's own level. The row still shows
     // the primary - it is the station whose page the third browser window opens, so the
@@ -27025,7 +27003,7 @@ function updateChartCard(){
              (off != null ? `${off>=0?"+":""}${off.toFixed(2)} m live`
                           : `<span style="color:var(--ink-faint);">none (uncorrected)</span>`)
              + (wsta.length > 1 ? ` <span style="color:var(--ink-faint);">idw ${wsta.length}</span>` : ``),
-             corrTip);
+             corrTip + "\nMore: Operations manual 7.2 How far away is the tide you are using");
     }
     h += row("Horizontal", "WGS 84 · Mercator");
     const q = qualityAt(here.lat, here.lon);
@@ -27035,7 +27013,7 @@ function updateChartCard(){
       const poor = Number(q.CATZOC) >= 4;
       h += row("Confidence", `<b style="color:${poor?"#e0a33f":"var(--ink)"};">${z[0]}</b>`+
                ` <span style="color:var(--ink-faint);">${z[1]}</span>`,
-               "IHO zone of confidence (CATZOC "+q.CATZOC+") - position accuracy of the charted data here");
+               "IHO zone of confidence (CATZOC "+q.CATZOC+") - position accuracy of the charted data here\nMore: Operations manual 6.3 Survey confidence — the SRC card");
       if(q.SURSTA || q.SUREND)
         h += row("Surveyed", (fmtEncDate(q.SURSTA)||"?") + " → " + (fmtEncDate(q.SUREND)||"?"),
                  "Dates of the hydrographic survey this data came from");
@@ -27193,15 +27171,15 @@ function applySupervisor(sup){
     pill.style.display = viewOnly || others ? "" : "none";
     if(viewOnly){
       pill.textContent = sup.busy ? "👁 VIEW ONLY · the other tab is planning" : "👁 VIEW ONLY · TAKE OVER";
-      pill.title = "Another browser tab is supervising this console: its clearance guard and speed governor are the "
-        + "ones commanding the boat. This tab shows everything and commands nothing, except Stop, Pause and E-STOP, "
-        + "which are taken from any tab. Click to take supervision over here."
-        + (sup.busy ? "\nThat tab is planning a route just now, and keeps supervision while it does." : "");
+      pill.title = "Another browser tab supervises this console and commands the boat; this tab commands nothing but "
+        + "Stop, Pause and E-STOP. Click to take supervision over here."
+        + (sup.busy ? "\nThat tab is planning a route just now, and keeps supervision while it does." : "")
+        + "\nMore: Operations manual 15.1 ONE TAB IS IN CHARGE";
     } else if(others){
       pill.textContent = "⚠ " + (others + 1) + " CHART TABS";
       pill.title = "This tab supervises. " + others + " other chart tab" + (others > 1 ? "s are" : " is") + " open on this "
         + "console: " + (others > 1 ? "they watch" : "it watches") + " and alarm" + (others > 1 ? "" : "s") + ", commands "
-        + "nothing, and can take supervision over. Close the chart tabs you are not using.";
+        + "nothing, and can take supervision over. Close the chart tabs you are not using.\nMore: Operations manual 15.1 ONE TAB IS IN CHARGE";
     }
   }
   if(!supervising() && !supSaidViewOnly){
@@ -28247,10 +28225,9 @@ function renderBreakControls(armed, estop, underWay){
   setTip(cb, (why ? "CONTINUE - NOT YET: " + why + ".\n\n" : rd.note ? "" : "CONTINUE ")
     + (rd.note ? (why ? "Not held for fuel: " : "CONTINUE - NOT HELD FOR FUEL: ") + rd.note + ".\n\n" : "")
     + breakLabel(b) + ", broken off at " + clockHMS(b.t) + (b.why === "fuel" ? " for LOW FUEL" : " for an RTH")
-    + ". She is routed from wherever she is to " + (to ? "line " + b.line_no + ", " + fmtDist(backedM) + " back from where she broke off "
-      + "(so the new coverage overlaps the old)" : "the survey's next waypoint (she broke off between lines)")
-    + ", then flies the rest of it - " + tail.length + " waypoint(s) - and End of plan. The × beside it drops the break-off."
-    + (list.length > 1 ? " The selector picks which broken-off survey." : ""));
+    + ": she is routed back to " + (to ? "line " + b.line_no + ", " + fmtDist(backedM) + " back from where she broke off"
+      : "the survey's next waypoint") + ", and flies the rest of it - " + tail.length + " waypoint(s) - and End of plan."
+    + "\nMore: Operations manual 4.3.3 Continuing a survey broken off");
   // ON REFUEL, SAID ONCE: the option to regain the survey is PRESENTED, not left for the operator to find.
   if(rd.ok && rd.refueled && b.why === "fuel" && breakReadySaid !== b.id){
     breakReadySaid = b.id;
@@ -28427,7 +28404,7 @@ function renderStrikeControls(armed, estop, underWay){
     // written every frame, like rb's own disabled: applyViewOnly disables every .cbtn in a view-only tab and
     // re-enables NOTHING on a takeover (review C7) - a control that wants to live again must say so itself
     drop.disabled = !k;
-    drop.title = "Drop this struck-coverage record: Re-fly will no longer offer it";
+    drop.title = "Drop this struck-coverage record: Re-fly will no longer offer it\nMore: Operations manual 6.5 Traffic";
   }
   if(sel){
     sel.style.display = list.length > 1 ? "" : "none";
@@ -28452,11 +28429,10 @@ function renderStrikeControls(armed, estop, underWay){
   rb.disabled = !!why;
   rb.classList.toggle("flash", !why);
   const who = Array.isArray(k.by) && k.by.length ? k.by.join(", ") : "a vessel";
-  setTip(rb, (why ? "RE-FLY - NOT YET: " + why + ".\n\n" : "RE-FLY ")
+  setTip(rb, (why ? "RE-FLY - NOT YET: " + why + ".\n\nRe-fly " : "RE-FLY ")
     + "the struck coverage - " + strikeLabel(k) + (k.m ? " (" + fmtDist(k.m) + ")" : "") + ", struck at "
-    + clockHMS(k.t || 0) + " when " + who + " sat on it. She is routed from wherever she is to the struck "
-    + "stretch, then flies it - " + k.wps.length + " waypoint(s) - and End of plan. The × beside it drops the record."
-    + (list.length > 1 ? " The selector picks which struck stretch." : ""));
+    + clockHMS(k.t || 0) + " when " + who + " sat on it: she is routed to the struck stretch and flies it - "
+    + k.wps.length + " waypoint(s) - and End of plan.\nMore: Operations manual 6.5 Traffic");
   // THE WATER CLEARED, SAID ONCE PER CLEARING (breakReadySaid's idiom, widened by the review's C4/C5): EVERY
   // banked record is watched, not only the selected one - the memo answers per record, so the extra asks cost
   // nothing - and a berth that RE-OCCUPIES re-arms its banner, because water, unlike a refuel, is not
@@ -29296,11 +29272,11 @@ $("#gb_around").onclick = ()=>{ aisAroundNow(); };
 // title promising "one ship-length off her" was asserting a CONTACT's rule over a pier, which gets no ring growth
 // at all and is kept off at the standoff its own plan was laid at. aroundMarginSay is the one place that knows
 // which; a static title cannot ask it, so it says both.
-$("#gb_around").title = "Route round what she is held for NOW, carrying on beyond it - a contact at one "
-  + "ship-length from her center, a charted feature at the standoff her plan was laid at."
-  + " The console does this itself - round a contact met under way without stopping (since 4 November 2026), round "
-  + "charted water as soon as she is on station - and tries again whenever anything that could change the answer changes; press this to ask while she is "
-  + "paused, or to force a try the automatic one has refused.";
+$("#gb_around").title = "Route round what she is held for and carry on beyond it: "
+  + "a contact at one ship-length from her center, "
+  + "a charted feature at her plan's standoff."
+  + " The console tries this itself too."
+  + "\nMore: Operations manual 6.5 Traffic";
 
 // PAUSE IS A TOGGLE NOW. It flashes while the run is held, and pressing it again is the
 // resume — so the control that stopped the boat is the control that starts it, and the
@@ -30638,7 +30614,7 @@ const VIEW_ONLY_LIVE = ["b_stop", "b_pause", "b_estop"];
 function applyViewOnly(){
   const viewOnly = !supervising();
   const say = "VIEW ONLY — another browser tab is supervising this console. Press TAKE OVER in the top bar to "
-    + "command from this tab. Stop, Pause and E-STOP work from any tab.";
+    + "command from this tab. Stop, Pause and E-STOP work from any tab.\nMore: Operations manual 15.1 ONE TAB IS IN CHARGE";
   for(const b of document.querySelectorAll(".cbtn")){
     if(VIEW_ONLY_LIVE.indexOf(b.id) >= 0) continue;
     if(viewOnly){
@@ -30668,7 +30644,7 @@ function applyCmdState(s){
     : !armed ? "ARM before uploading a plan"
     : underWay ? "She is under way on a plan, and an upload never changes what the boat is doing: Pause, Hold or Stop her first"
     : uploadBusy ? "Measuring the plan’s corners — the route has not been sent yet"
-    : "Send the plan on the chart to the boat. She flies it when you press Start.";
+    : "Send the plan on the chart to the boat. She flies it when you press Start.\nMore: Operations manual 11.2 The sequence";
   $("#b_start").disabled = !armed || estop || !s.plan_uploaded || (run==="running" && !s.plan_staged);
   renderBreakControls(armed, estop, underWay);   // Continue, beside Start (2026-10-11)
   renderStrikeControls(armed, estop, underWay);  // Re-fly, beside Continue (2026-11-05)
@@ -30683,11 +30659,11 @@ function applyCmdState(s){
   $("#b_pause").textContent = held ? "Resume" : "Pause";
   $("#b_pause").classList.toggle("flash", held);
   $("#b_pause").title = held
-    ? "RESUME. The boat backs " + RESUME_BACK_LENGTHS + " boat lengths down the line it was "
-      + "running before the pause, so the new coverage overlaps the old, then carries on at "
-      + "LOW speed until you press RELEASE LOW on the guard bar (or change a speed selector)."
+    ? "RESUME: she backs " + RESUME_BACK_LENGTHS + " boat lengths down the line she was running, so the coverage "
+      + "overlaps, and carries on at LOW speed until you press RELEASE LOW on the guard bar."
+      + "\nMore: Operations manual 11.3 Pause, Stop, E-STOP"
     : "Hold the run where it is. The prop stops; the boat is set by wind and stream while it "
-      + "waits, and this button becomes RESUME.";
+      + "waits, and this button becomes RESUME.\nMore: Operations manual 11.3 Pause, Stop, E-STOP";
   $("#b_stop").disabled = !(run==="running" || run==="paused");
   $("#b_rth").disabled = !canCommand(s) || !s.home;
   $("#b_hold").disabled = !canCommand(s);
@@ -30823,9 +30799,9 @@ function onState(s){
   // "repeated elsewhere" covers. They are the pill's TOOLTIP now, so the long form is one
   // hover from the short one and nothing was lost with the row.
   const pbk = $("#p_batt_k"), pb = $("#p_batt"), pill = $("#battPill");
-  const OVR_TIP = "Click to toggle the energy-full override (report the battery/fuel as full "
-                + "and stop the sim drain/burn). Turns MAGENTA when on. Applies in every mode. "
-                + "While it is on the low-fuel monitor is OFF: no alert, no automatic RTH.";
+  const OVR_TIP = "Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill "
+                + "turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH."
+                + "\nMore: Operations manual 4.3.2 Fuel, and the RTH point";
   if(st.energy_type==="fuel" || st.fuel_l!=null){
     const fstate = st.fuel_state || "unknown";
     const fcls = fstate==="critical"?"critical":fstate==="warn"?"warn":fstate==="ok"?"ok":"";
@@ -31019,7 +30995,7 @@ function storageCheck(){
   if(pill && pill._said !== said){
     pill._said = said;
     pill.textContent = low ? "⚠ DISK LOW · " + fmtStorageMb(st.free_mb) + " free" : "";
-    pill.title = said;
+    pill.title = said ? said + "\nMore: Operations manual 4.4 Banners and the note line" : "";
     pill.style.display = low ? "" : "none";
   }
   if(low && !storageLowSaid){
@@ -31099,16 +31075,16 @@ function buildCheck(){
   let say = "", tip = "";
   if(st.type === "state" && !("build" in st)){
     say = "⚠ RESTART CONSOLE";
-    tip = "This page is newer than the console program answering it: the program was updated after the console "
-        + "started, and it reports no version. Controls on this page may not work until the console is restarted.";
+    tip = "This page is newer than the console program, which was updated after it started and reports no version. "
+        + "Controls here may not work until the console is restarted.\nMore: Operations manual 13.9 RESTART CONSOLE or RELOAD PAGE";
   } else if(st.build && st.build_on_disk && st.build !== st.build_on_disk){
     say = "⚠ RESTART CONSOLE";
     tip = "The console's program changed on disk after it started - version " + st.build + " is running and "
-        + st.build_on_disk + " is on disk. This page may not match the program answering it until the console is restarted.";
+        + st.build_on_disk + " is on disk. This page may not match the program answering it until the console is restarted.\nMore: Operations manual 13.9 RESTART CONSOLE or RELOAD PAGE";
   } else if(st.build && /^[0-9a-f]{12}$/.test(PAGE_BUILD) && PAGE_BUILD !== st.build){
     say = "⚠ RELOAD PAGE";
     tip = "The console is running version " + st.build + ", and this page was loaded from version " + PAGE_BUILD
-        + ". Reload the page to match it, when the vessel is not under way.";
+        + ". Reload the page to match it, when the vessel is not under way.\nMore: Operations manual 13.9 RESTART CONSOLE or RELOAD PAGE";
   }
   pill.style.display = say ? "" : "none";
   pill.textContent = say;
@@ -31167,7 +31143,7 @@ function fmtAge(s){
 // What the console's monitor said about its last update, when that update failed - for a row's tooltip.
 function monitorErrTxt(r){
   return (r && r.monitor_error) ? "\n\nThe last update failed: " + r.monitor_error
-    + ". The monitor carries on; the reading above is the last one it had." : "";
+    + " - the monitor carries on, and the reading above is the last one it had." : "";
 }
 // ── A TIME OF DAY, AS EVERY CARD SHOWS IT: HH:mm:ss (2026-11-29, Andy: "In all cards ensure time references are
 // displayed as HH:mm:ss if appropriate") ──────────────────────────────────────────────────────────────────────────────
@@ -31208,7 +31184,7 @@ function surgeWhen(t){
 }
 function surgeText(s){
   const have = !!(s && s.ok);
-  if(!have) return {txt: "--", tip: "No surge forecast" + (s && s.note ? ": " + s.note : "") + "."};
+  if(!have) return {txt: "--", tip: "No surge forecast" + (s && s.note ? ": " + s.note : "") + ".\nMore: Operations manual 7.2 How far away is the tide you are using"};
   const sgn = (v) => (v >= 0 ? "+" : "") + v.toFixed(2) + " m";
   const txt = s.low_m <= -SURGE_SHOW_M ? sgn(s.low_m) + " · " + surgeWhen(s.low_t)
             : s.high_m >= SURGE_SHOW_M ? sgn(s.high_m) + " · " + surgeWhen(s.high_t) : "with the tide";
@@ -31221,8 +31197,9 @@ function surgeText(s){
     + (Number.isFinite(s.from_km) ? fmtDist(s.from_km * 1000, 1) : "close") + " from it)" : "";
   return {txt, tip: "NOAA STOFS-3D at " + at + (Number.isFinite(s.km) ? ", " + fmtDist(s.km * 1000, 0) + " from her" : "") + lent
     + " against the tide prediction, next 24 h: lowest " + sgn(s.low_m)
-    + " (" + surgeWhen(s.low_t) + "), highest " + sgn(s.high_m) + " (" + surgeWhen(s.high_t) + "). Cycle " + s.cycle + " 12Z, "
-    + s.age_h + " h old; " + tie + ". A passage is planned on the lower of the forecast and the prediction; the water now is the gauge's."};
+    + " (" + surgeWhen(s.low_t) + "), highest " + sgn(s.high_m) + " (" + surgeWhen(s.high_t) + "), cycle " + s.cycle + " 12Z, "
+    + s.age_h + " h old, " + tie + ". A passage is planned on the lower of it and the prediction; the water now is the gauge's."
+    + "\nMore: Operations manual 7.2 How far away is the tide you are using"};
 }
 function updateSurgeUI(s){
   const el = $("#v_surge"); if(!el) return;
@@ -31258,8 +31235,7 @@ function updateWaterUI(wl){
   const farTxt = trust.km==null ? "" :
     (trust.level==="remote" ? `
 
-STATION IS ${fmtDist(trust.km*1000, 0)} AWAY — this is not the local tide.
-It is NOT being applied to charted depths: routing uses chart datum.
+STATION IS ${fmtDist(trust.km*1000, 0)} AWAY — not the local tide, so it is NOT being applied to charted depths: routing uses chart datum.
 Use the manual override if you know the real local level.`
    : trust.level==="far"    ? `
 
@@ -31268,11 +31244,10 @@ Nearest station is ${fmtDist(trust.km*1000, 0)} away — indicative only.` : "")
   const ageTxt = trust.age_s==null ? "" : " · " + fmtAge(trust.age_s);
   const staleTxt = !trust.stale ? "" : `
 
-READING IS ${fmtAge(trust.age_s)} OLD — nothing newer has reached the console (past ${Math.round(WATER_STALE_S/60)} min is stale).
-It is NOT being applied to charted depths: routing uses chart datum.`;
+READING IS ${fmtAge(trust.age_s)} OLD — nothing newer has reached the console, so it is NOT being applied to charted depths: routing uses chart datum.`;
   // "(datum)" spells out that the number on screen is NOT the one correcting depths.
   const vw = $("#v_water"); if(vw){ vw.textContent = val+mark+ageTxt+(notApplied?" ⚠ (datum)":"");
-    setTip(vw, tip+farTxt+staleTxt+monitorErrTxt(wl));
+    setTip(vw, tip+farTxt+staleTxt+monitorErrTxt(wl)+"\nMore: Operations manual 7.2 How far away is the tide you are using");
     vw.style.color = warnCol ? "var(--warn)" : "";
     vw.style.opacity = ghost;
     vw.style.fontStyle = (trust.level==="local" && !trust.stale) ? "" : "italic"; }
@@ -31283,7 +31258,7 @@ It is NOT being applied to charted depths: routing uses chart datum.`;
     swn.textContent = detail + (why.length ? ` — ${why.join(", ")}; NOT applied to depths (using chart datum)`
                               : trust.level==="far" ? ` — ${fmtDist(trust.km*1000, 0)} away, indicative` : "")
                      + (!trust.stale && trust.age_s!=null ? ` · ${fmtAge(trust.age_s)} old` : "");
-    setTip(swn, tip+farTxt+staleTxt+monitorErrTxt(wl));
+    setTip(swn, tip+farTxt+staleTxt+monitorErrTxt(wl)+"\nMore: Operations manual 7.2 How far away is the tide you are using");
     swn.style.color = warnCol ? "var(--warn)" : "";
     swn.style.opacity = ghost;
     swn.style.fontStyle = (trust.level==="local" && !trust.stale) ? "" : "italic"; }
@@ -31332,22 +31307,23 @@ function updateEnvUI(env, st){
   $("#v_set").textContent = (set!=null && set>0.01) ? (set.toFixed(2)+" kn @ "+dirTxt(sd) + (setFc ? " · stream forecast" : "")
                                                        + (crab!=null?" · crab "+(crab>=0?"+":"")+crab.toFixed(0)+"°":"")) : "--";
   { const vset = $("#v_set"); if(vset) setTip(vset, setFc
-      ? "This link reports no set of its own, so this is NOAA's FORECAST of the tidal stream under the boat - what the guard and the planner are using. The wind's leeway is not in it."
-      : "The set the vessel reports: the ground drift that would remain with the engines stopped, leeway and stream together."); }
+      ? "This link reports no set of its own, so this is NOAA's FORECAST of the tidal stream under the boat - what the guard and the planner are using. The wind's leeway is not in it.\nMore: Operations manual 7.4 Wind and sea"
+      : "The set the vessel reports: the ground drift that would remain with the engines stopped, leeway and stream together.\nMore: Operations manual 7.4 Wind and sea"); }
   const vw=$("#v_wind"); if(vw) vw.style.color = (!env.enabled||simOff)?"var(--ink-faint)":"";
   const ageTip = (!simOff && typeof env.age_s==="number")
-    ? "\nObserved " + fmtAge(env.age_s) + " ago (the oldest buoy report in the blend). A buoy whose last report is over 2 h old is left out while a fresher one is in reach." : "";
+    ? ", observed " + fmtAge(env.age_s) + " ago (the oldest buoy report in the blend)" : "";
   // THE GUST IS THE BUOYS' (2026-10-09): G is their peak gust, blended like the wind, and the sim's gusts top out
   // there; with none reported the sim uses its own default size, and the row says nothing rather than invent one.
   const gustTip = (!simOff && w && w.speed_kn!=null)
     ? (w.gust_kn!=null
-       ? "\nG " + w.gust_kn + " kn: the gust, " + (w.gust_src==="manual" ? "set by hand" : "the buoys' own peak gust (NDBC GST), blended like the wind")
-         + ". The sim's gusts reach it, up to twice the mean; their timing and the veer are the sim's own."
-       : "\nNo gust reported: the sim's gusts use its default size, peaking at 1.33x the mean.") : "";
-  if(vw) setTip(vw, "Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only." + gustTip + ageTip + monitorErrTxt(env));
+       ? " G " + w.gust_kn + " kn is " + (w.gust_src==="manual" ? "the gust, set by hand" : "the buoys' own peak gust (NDBC GST)")
+         + ", and the sim's gusts reach it."
+       : " No gust reported: the sim's gusts use its default size.") : "";
+  if(vw) setTip(vw, "Wind pushing the sim boat (sim only), from the nearest NOAA buoys" + ageTip + "." + gustTip
+    + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
   const vs=$("#v_sea");
-  if(vs) setTip(vs, "Sea state (sig. wave height / period / direction) pushing the sim boat. "
-    + "Sim only." + ageTip + monitorErrTxt(env));
+  if(vs) setTip(vs, "Sea state pushing the sim boat (sim only): significant wave height / period / direction"
+    + ageTip + "." + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
 }
 // THE WATER'S DENSITY at the boat (2026-10-09; Andy: "Water density is set to fresh water (1000 kg/m3) at every port,
 // salt water included. Estimate or find realtime sources..."). Salinity from a NOAA CO-OPS station within 25 km, 0 in
@@ -31358,11 +31334,11 @@ function updateDensityUI(d){
   d = d || {};
   if(d.source === "off"){
     el.textContent = "-- (sim only)"; el.style.color = "var(--ink-faint)";
-    setTip(el, "Water density used by the sim boat's hull drag and wave drift. Sim only."); return;
+    setTip(el, "Water density used by the sim boat's hull drag and wave drift. Sim only.\nMore: Operations manual 7.4 Wind and sea"); return;
   }
   if(!d.ok || typeof d.rho !== "number"){
     el.textContent = d.note ? "-- (" + d.note + ")" : "--"; el.style.color = "var(--ink-faint)";
-    setTip(el, "Water density at the boat. " + (d.note || "No reading yet.") + " Until there is one the sim uses fresh water, 1000 kg/m³." + monitorErrTxt(d)); return;
+    setTip(el, "Water density at the boat. " + (d.note || "No reading yet.") + " Until there is one the sim uses fresh water, 1000 kg/m³." + monitorErrTxt(d) + "\nMore: Operations manual 7.4 Wind and sea"); return;
   }
   const s = d.salinity || {}, t = d.temp || {};
   const at = (x) => (x.name || x.station) + " (" + fmtDist((x.dist_km || 0) * 1000, 1) + " off)";
@@ -31375,10 +31351,9 @@ function updateDensityUI(d){
   const tTxt = t.source === "measured" ? "temperature " + t.c.toFixed(1) + " °C measured at " + at(t)
     : t.source === "buoy" ? "temperature " + t.c.toFixed(1) + " °C from the weather buoys"
     : "temperature " + t.c + " °C ESTIMATED (" + (t.note || "none reported nearby") + ")";
-  setTip(el, "Water density at the boat (UNESCO EOS-80, at the surface) from " + salTxt + " and " + tTxt
-    + ". The sim's hull drag and wave drift use it; between fresh and salt water it changes the wind-driven drift by about 1%."
-    + (typeof d.age_s === "number" ? "\n" + (d.obs_t ? "Measured " : "Worked out ") + fmtAge(d.age_s) + " ago." : "")
-    + monitorErrTxt(d));
+  setTip(el, "Water density at the surface (UNESCO EOS-80) from " + salTxt + " and " + tTxt
+    + (typeof d.age_s === "number" ? ", " + (d.obs_t ? "measured " : "worked out ") + fmtAge(d.age_s) + " ago" : "")
+    + ". The sim's hull drag and wave drift use it." + monitorErrTxt(d) + "\nMore: Operations manual 7.4 Wind and sea");
 }
 // SURFACE CURRENT at the boat's own position (NOAA OFS via /api/currents, on the state).
 // A FORECAST for real water, so unlike the wind rows it is NOT sim-gated. Every way this
@@ -31394,7 +31369,7 @@ function updateCurrentUI(cur){
     el.textContent = cur.note ? "-- (" + cur.note + ")" : "--";
     el.style.color = "var(--ink-faint)";
     el.title = "Surface current forecast at the vessel's position. " +
-               (cur.note || "No reading yet.") + monitorErrTxt(cur);
+               (cur.note || "No reading yet.") + monitorErrTxt(cur) + "\nMore: Operations manual 7.4 Wind and sea";
     return;
   }
   // HOW OLD (review #13): the forecast is recomputed every minute, so an age is only worth showing once
@@ -31405,10 +31380,10 @@ function updateCurrentUI(cur){
                  + (stale ? " · " + fmtAge(cur.age_s) : "");
   // A projected value is an ESTIMATE and must not read like a measurement - nor an old one like a current one.
   el.style.color = (proj || stale) ? "var(--warn, #e8d9a0)" : "";
-  el.title = "Surface current at the vessel's position, set = where the water GOES (true). " + currentBasisTxt(cur)
-           + (proj ? ". ~ = " + cur.note : "")
-           + (typeof cur.age_s==="number" ? ". Computed " + fmtAge(cur.age_s) + " ago" : "")
-           + monitorErrTxt(cur);
+  el.title = "Surface current at the vessel's position, set = where the water GOES (true), from " + currentBasisTxt(cur)
+           + (proj ? "; ~ = " + cur.note : "")
+           + (typeof cur.age_s==="number" ? "; computed " + fmtAge(cur.age_s) + " ago" : "")
+           + "." + monitorErrTxt(cur) + "\nMore: Operations manual 7.4 Wind and sea";
 }
 /** WHAT THE READING WAS BUILT FROM (2026-10-07, stream_fusion.py). NOAA's tidal current predictions at the stations
  *  round the boat come first, each with its distance and its share; a gridded model gives the pattern away from them,
@@ -31437,7 +31412,7 @@ function currentBasisTxt(cur){
   // no-cycle reason rides here while a PacIOOS window carries the reading - so it is said as the OFS's. It used to
   // read "model PacIOOS Samoa, weight 100%. No model in it: no forecast model named for this port".
   if(cur.model_note) parts.push((m ? "NOAA OFS: " : "No model in it: ") + cur.model_note);
-  return parts.join(". ");
+  return parts.join("; ");
 }
 // --- RUN block (inside the Mission Status card) ---------------------------- //
 // One readout paradigm for EVERY commanded run. Survey / Search / Go-To / RTH / Transit
@@ -31479,7 +31454,7 @@ function updateMissionCard(){
       el.textContent = (av ? "AVOIDING · " : "") + act.activity;
       el.title = (av ? avoidingSay(av) + ". " + AVOID_TIP + " "
                      : "") + act.detail + (act.surveying ? " — acquiring coverage"
-                                                        : " — under way, NOT acquiring coverage");
+                                                        : " — under way, NOT acquiring coverage") + "\nMore: Operations manual 11.4 What you should be watching";
       el.style.color = av ? "var(--bad)"
                           : act.surveying ? "#7fd6a0" : (act.activity==="idle" ? "" : "#e8c07a");
     }
@@ -31513,12 +31488,12 @@ function updateMissionCard(){
         ? "The vessel is running to " + k + " (" + (kn != null ? kn.toFixed(1) + " kn" : "?")
           + "), which is " + (escapeThrottle
             ? "the in-extremis escape's claim on the throttle — it holds until you command "
-              + "her somewhere, hold her, or set a speed by hand."
+              + "her somewhere, hold her, or set a speed by hand.\nMore: Operations manual 11.1 Run parameters"
             : (shown && shown.key)
             ? (shown.arrival ? "the speed she arrives at (" + (shown.coast ? "the drift-in" : "the hold point") + " ahead), commanded "
                              : "the speed of the slower leg ahead (to waypoint " + (shown.idx + 1) + "), commanded ")
-              + fmtDist(shown.d) + " early because she sheds speed in gear and needs that water."
-            : "what the plan's speed selectors set for the " + speedRole() + " it is doing.")
+              + fmtDist(shown.d) + " early because she sheds speed in gear and needs that water.\nMore: Operations manual 11.1 Run parameters"
+            : "what the plan's speed selectors set for the " + speedRole() + " it is doing.\nMore: Operations manual 11.1 Run parameters")
         : "DISAGREEMENT: the vessel is running to " + spdTxt(k) + " but this console commands "
           + (escapeThrottle ? "high (the in-extremis escape's claim)"
              : clearance.slowed ? "low (safety override)"
@@ -31526,7 +31501,7 @@ function updateMissionCard(){
              : (shown && shown.key) ? spdTxt(shown.key) + " (slowing ahead of " + (shown.arrival ? (shown.coast ? "the drift-in" : "the hold point")
                                                                           : "the leg to waypoint " + (shown.idx + 1)) + ")"
              : spdTxt(roleSpeed(speedRole())) + " for the "
-               + speedRole() + " it is doing") + ". The vessel's value is the one moving it.";
+               + speedRole() + " it is doing") + ". The vessel's value is the one moving it.\nMore: Operations manual 11.1 Run parameters";
     }
   }
   // THE SHAFT ROW (2026-11-29): the RPM ordered and her speed through the water, on a frame that carries them (shaftSay)
@@ -31642,7 +31617,7 @@ function renderRoc(){
             (gpson
               ? '<span class="rocgpson" data-fld="gps">GPS ● '+r.gps.host+':'+r.gps.port+(r.gps.spawned?" (sim)":"")+'</span>'+
                 '<button class="ctl small roc-gps-detach" id="rocgpsx_'+rid+'" data-id="'+rid+'" title="Detach the GPS feed (position returns to manual)">Detach</button>'
-              : '<button class="ctl small roc-gps" id="rocgps_'+rid+'" data-id="'+rid+'" title="Attach a simulated GPS feed — spawns gps_sim.py and drives this ROC from its NMEA stream">GPS sim</button>'+
+              : '<button class="ctl small roc-gps" id="rocgps_'+rid+'" data-id="'+rid+'" title="Attach a simulated GPS feed that drives this ROC from its NMEA stream\nMore: Operations manual 12.1 Place, edit, confirm">GPS sim</button>'+
                 '<input class="roc-gpsaddr" id="rocgpsaddr_'+rid+'" data-id="'+rid+'" type="text" placeholder="host:port" title="External real GPS NMEA feed (TCP), e.g. 127.0.0.1:10110">'+
                 '<button class="ctl small roc-gps-connect" id="rocgpsc_'+rid+'" data-id="'+rid+'" title="Connect to the external NMEA feed at host:port">Conn</button>')+
           '</div>'+

@@ -102,12 +102,12 @@ check("2. a drive gone low raises ONE banner in twenty frames - naming the room 
             && /logs\/ occupies 475 MB \(329 MB of it older than 30 days\) and charts\/ 4\.6 GB/.test(banner.textContent)
             && /Recordings over 30 days are compressed, but nothing is deleted\.$/.test(banner.textContent),
       () => posted.length + " posted: " + banner.textContent.slice(0, 200));
-check("2b. ... and the pill on the top bar goes up with the room left on it and the whole warning on hover - written once in "
-      + "those twenty frames, not on every one",
-      () => pillAt2.display === "" && pillAt2.text === "⚠ DISK LOW · 1.5 GB free" && pillAt2.title === banner.textContent
+check("2b. ... and the pill on the top bar goes up with the room left on it and the whole warning on hover (then its manual "
+      + "section) - written once in those twenty frames, not on every one",
+      () => pillAt2.display === "" && pillAt2.text === "⚠ DISK LOW · 1.5 GB free" && pillAt2.title === banner.textContent + "\nMore: Operations manual 4.4 Banners and the note line"
             && pillAt2.writes === 1,
       () => "display '" + pillAt2.display + "', text '" + pillAt2.text + "', " + pillAt2.writes + " write(s), title "
-            + (pillAt2.title === banner.textContent ? "= the banner" : "'" + pillAt2.title.slice(0, 60) + "'"));
+            + (pillAt2.title === banner.textContent + "\nMore: Operations manual 4.4 Banners and the note line" ? "= the banner + its section" : "'" + pillAt2.title.slice(0, 60) + "'"));
 
 // 2c. while it stays low, it does not take the slot back from a banner posted after it
 const warning = banner.textContent;

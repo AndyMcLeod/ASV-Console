@@ -109,7 +109,9 @@ function fakeSelect(title) {
     get value() { return this._v; },
     set value(x) { this._v = this.options.some(o => o.value === String(x)) ? String(x) : ""; } };
 }
-const tipOf = (id) => { const m = new RegExp('<(?:select|input type="number") id="' + id + '"[^>]*? title="([^"]*)"').exec(H); if (!m) throw new Error("no " + id); return m[1]; };
+const tipOf = (id) => { const m = new RegExp('<(?:select|input type="number") id="' + id + '"[^>]*? title="([^"]*)"').exec(H); if (!m) throw new Error("no " + id);
+  // as the browser reads it: a bubble's manual line is &#10; in the markup (tests/tip_brevity.js)
+  return m[1].replace(/&#10;/g, "\n").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"); };
 const MARKUP = { survey: tipOf("sp_spd_survey"), turn: tipOf("sp_spd_turn"), transit: tipOf("sp_spd_transit"), nowake: tipOf("sp_nowake") };
 const DOM = { "#sp_spd_transit": fakeSelect(MARKUP.transit), "#sp_spd_turn": fakeSelect(MARKUP.turn),
               "#sp_spd_survey": fakeSelect(MARKUP.survey), "#sp_spd_note": { textContent: "" },
@@ -785,7 +787,7 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
         + "water; a drift-in said as one; no way asked - never started, paused, E-STOPPED - reading idle and no more; "
         + "and NO row for a frame with no shaft RPM (the small-class boat, a link that reports none)",
         () => hold.text === "2,579 rpm · 8.0 kn through the water" && hold.warn === false
-              && /She holds 7 kn OVER THE GROUND/.test(hold.tip) && /The fuel follows this row/.test(hold.tip)
+              && /She holds 7 kn OVER THE GROUND/.test(hold.tip) && /the fuel follows this row/i.test(hold.tip)
               && settling.text === "1,010 rpm · 9.3 kn through the water" && settling.warn === false
               && /COMING TO what 4 kn over the ground asks of her \(9\.3 kn over the ground now\)/.test(settling.tip) && !/She holds/.test(settling.tip)
               && top.text === "3,100 rpm · AT HER TOP: 6.5 kn of 7 kn over ground" && top.warn === true && /LATE on this leg/.test(top.tip)
@@ -847,7 +849,8 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
   use(HULLS.small); mission.speeds = { transit: "nope", turn: "2", survey: "3" };
   fillSpeedSelects(); const fallenSmall = DOM["#sp_spd_note"].textContent;
   mission.speeds = { transit: "7", turn: "4", survey: "7" };
-  const OG = "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them against the current and the wind (the mission card's Shaft row shows it).";
+  const OG = "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them.\nMore: Operations manual 11.1 Run parameters";
+  const words = (t) => t.replace(/\nMore: Operations manual [^\n]*$/, "");      // a bubble before its manual line
   const NW_OG = "ORDERED OVER THE GROUND on this hull: the shaft RPM changes to hold it.";
   check("11. THE SELECTORS AND THE NOTE UNDER THEM SAY WHAT THE KNOTS ARE ON THE HULL (fillSpeedSelects, updateSpeedNote): "
         + "on the DriX and BEN \"ORDERED OVER THE GROUND: the shaft RPM changes to hold them\", the No-wake speed the "
@@ -859,7 +862,7 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
         () => og.tips.every((t, i) => t === base[i] + " " + OG) && JSON.stringify(og2) === JSON.stringify(og)
               && ben.tips.every((t, i) => t === base[i] + " " + OG) && base.every((b) => b.length > 40)
               && tw.tips.every((t, i) => t === markup[i]) && tw.nw === MARKUP.nowake && JSON.stringify(tw2) === JSON.stringify(tw)
-              && markup[1].endsWith("Whole knots, COMMANDED through the water.") && markup[0].endsWith("make her speed over the ground differ.")
+              && words(markup[1]).endsWith("Whole knots, COMMANDED through the water.") && words(markup[0]).endsWith("make her speed over the ground differ.")
               && og.nw === MARKUP.nowake.replace("COMMANDED through the water.", NW_OG) && og.nw.includes(NW_OG)
               && !og.nw.includes("COMMANDED through the water") && MARKUP.nowake.includes("COMMANDED through the water.")
               && og.note === "knots ordered over the ground; the shaft RPM changes to hold them against current and wind"
@@ -867,8 +870,9 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
               && /knots ordered over the ground/.test(ben.note)
               && fallen === "transit at survey (7.0 kn through the water), not on its selector · knots ordered over the ground; the shaft RPM changes to hold them against current and wind"
               && /^transit at survey \(3\.0 kn\), not on its selector · knots commanded through the water/.test(fallenSmall)
-              && /over the ground - the shaft RPM holds it against current and wind$/.test(og.tr) && /over the ground$/.test(og.ps)
-              && /through the water - current and wind change it$/.test(tw.tr) && /through the water$/.test(tw.ps),
+              && /over the ground - the shaft RPM holds it against current and wind$/.test(words(og.tr)) && /over the ground$/.test(words(og.ps))
+              && /through the water - current and wind change it$/.test(words(tw.tr)) && /through the water$/.test(words(tw.ps))
+              && [og.tr, og.ps, tw.tr, tw.ps].every((t) => /\nMore: Operations manual 8\.(2 Transit|7 Passages)$/.test(t)),
         () => JSON.stringify({ og: og.note, tw: tw.note, fallen, fallenSmall, turnTw: tw.tips[1].slice(-60), nw: og.nw.slice(og.nw.indexOf("ORDERED"), og.nw.indexOf("ORDERED") + 75) }));
 }
 

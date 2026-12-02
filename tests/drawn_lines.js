@@ -177,7 +177,7 @@ const html = els["#lineTableBody"].innerHTML, cellOf = (id) => els["#lineTableBo
 const rows = html.split("<tr").slice(2, -1);                  // past the header row, before the sum row
 check("3. the LINES table has ONE row per drawn line, and the cut line reads as its parts with the gap between them",
       () => rows.length === 3 && /120 \+ 120 <span[^>]*>\(60 m gap\)<\/span>/.test(rows[1])
-            && /title="Line 2 is cut by a keep-out into 2 parts: 120 m \+ 120 m, with 60 m between them\."/.test(rows[1]),
+            && /title="Line 2 is cut by a keep-out into 2 parts: 120 m \+ 120 m, with 60 m between them\.\nMore: Operations manual 9\.7 The LINES table"/.test(rows[1]),
       () => rows.length + " rows; row 2: " + (rows[1] || "").replace(/style="[^"]*"/g, "").slice(0, 160));
 check("4. ... its plan and actual are its parts' sums, it is under way while either part is, and the totals do not "
       + "move - the RTH row leaves from line 3, the last drawn line",

@@ -933,11 +933,19 @@ check("8. the row template provides the marker and name spans the patch writes t
               && /Stopped alongside a charted berth, broadcasting status 0, under way using engine: read as moored - kept 20 m off her hull/.test(tB),
         () => "drawn " + JSON.stringify(drawn2) + " box " + JSON.stringify(boxes2[0] && [boxes2[0].toBowM, boxes2[0].toSternM]) + " | " + tB.replace(/<br>/g, " | ").slice(0, 300));
   const tip = (H.match(/id="aisBtn" title="([^"]*)"/) || [])[1] || "";
-  check("23c. ... and the AIS button says it in words: the bow, the heading, the course only while under way, the circle, and that the red outline is the guard's keep-out by the same rule - not the old 'Triangles point along course' or 'Situational awareness only'",
-        () => /points the way her BOW does/.test(tip) && /course over the ground only while she is under way/.test(tip)
-              && /dashed circle/.test(tip) && /KEEP-OUT/.test(tip) && !/Triangles point along course/.test(tip)
-              && /stopped alongside a charted berth, she is drawn along it/.test(tip)
-              && !/Situational awareness only/.test(tip),
+  // (the button's bubble is two sentences and its manual section since 2026-12-01 - tests/tip_brevity.js: the bow, the
+  // course only while under way, the circle and the berth are said in 6.5 Traffic, the section it names)
+  const OPS65 = (() => { const m = fs.readFileSync(path.join(__dirname, "..", "tools", "build_ops_manual.js"), "utf8");
+    const a = m.indexOf('c.push(H2("6.5  Traffic"))'); return a < 0 ? "" : m.slice(a, m.indexOf("c.push(H", a + 10)); })();
+  check("23c. ... and the AIS button says it in words: each ship pointed by her heading and the red outline the guard's keep-out, "
+        + "naming 6.5 Traffic - where the bow, the course only while under way, the circle and the berth are said - and not the "
+        + "old 'Triangles point along course' or 'Situational awareness only'",
+        () => /pointed by her heading/.test(tip) && /red outline round a contact is the clearance guard's keep-out/.test(tip)
+              && /&#10;More: Operations manual 6\.5 Traffic$/.test(tip)          // (the markup's own text: &#10; is its line break)
+              && /pointing the way her bow does: her true heading; her course over the ground only while/.test(OPS65)
+              && /a dashed circle when she is stopped and reports no heading/.test(OPS65)
+              && /STOPPED AT A CHARTED BERTH/.test(OPS65)
+              && !/Triangles point along course/.test(tip) && !/Situational awareness only/.test(tip),
         () => "title: " + tip.slice(0, 160));
 }
 

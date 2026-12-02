@@ -596,7 +596,11 @@ them"): the controls window brings each card up to date IN PLACE after its first
 so the control under a still pointer is the same one through every reading change (it was
 rebuilt, and its tip restarted, on each); and in either window a readout that rewrites its
 tip while you read it changes the tip's words, never brings the browser's own tip back
-under the pointer. Pass
+under the pointer. **A tip is two sentences** (2026-12-01, Andy: they were "far too long and involved"),
+then a line of its own naming the Operations manual section that says more -
+`More: Operations manual 9.5 Punch Out`; what the tips no longer say is in those sections.
+`tests/tip_brevity.js` holds every tip in the chart page's markup to it and every
+reference in the page to a section the manual has. Pass
 `--single-window` to skip the second window. Those two are all the console opens at
 start-up. The official pages behind its readings are **offered, not opened** (2026-09-02):
 a **`⏏ Tide`** pill on the top bar opens the NOAA CO-OPS water-levels page for the station

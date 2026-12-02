@@ -519,7 +519,7 @@ function commit(w, lines, anchors) {
           + "leaves this one as it is; the table's click sends it to planBFrom",
           () => picks.S1 === "" && picks.S2 === "svr1_planb:S2" && picks.S3 === "" && noDraw && noDraw.id === "S3"
                 && /load the 2 line\(s\) this survey's window deferred onto the card as a NEW survey/.test(tip2)
-                && /S2 Bob's &quot;&lt;pier&gt;&quot; stays as it is\.$/.test(tip2) && !!ls,   // (its name, escaped once)
+                && /S2 Bob's &quot;&lt;pier&gt;&quot; stays as it is\.\nMore: Operations manual 9\.9 [^\n]*$/.test(tip2) && !!ls,   // (its name, escaped once)
           () => JSON.stringify(picks) + " | no drawing: " + (noDraw && noDraw.id) + " | tip ..." + tip2.slice(-90));
     // 12k2. ... and the row's tip counts the lines its record could not hold among the deferred, never as drawn (the
     // review of 2026-11-29, its second round: "5 line(s) DEFERRED - dashed lavender on the chart", then of 3 of them
@@ -748,7 +748,7 @@ function commit(w, lines, anchors) {
     check("22b. ... and says so on the row: ⚠ before its figures, FALLEN under the level it was cut at and what it means "
           + "in its tip",
           () => /svinfo">⚠/.test(html)
-                && /FALLEN 0\.89 m under the level it was cut at, so its lines were cut for deeper water than there is now/.test(html),
+                && /FALLEN 0\.89 m under the level it was cut at: its lines were cut for deeper water than there is now/.test(html),
           () => (html.match(/svinfo">[^<]*/) || [""])[0] + " | " + (html.match(/FALLEN[^"]*/) || [""])[0]);
     v.env.sea.waterOffset = 0.64; w.renderSurveyTable();
     const htmlRise = v.env.els["#sv_table"].innerHTML;
@@ -986,8 +986,8 @@ function commit(w, lines, anchors) {
           + "(\"Continue S2 ▶\") once she holds where she waits - and a hold somewhere else is said as that, not as "
           + "holding where she waits",
           () => /id="svr1_cont"[^>]* disabled[^>]*>Continue closed: On her way</.test(enRoute) && !/svr0_cont/.test(enRoute)
-                && /id="svr1_cont"(?![^>]* disabled)[^>]*title="CONTINUE: upload the plan from this survey on and start it - she is holding where she waits for it\."[^>]*>Continue S2 ▶</.test(there)
-                && /id="svr1_cont"(?![^>]* disabled)[^>]*she is holding \(goto\), not where she was to wait\."[^>]*>Continue S2 ▶</.test(elsewhere),
+                && /id="svr1_cont"(?![^>]* disabled)[^>]*title="CONTINUE: upload the plan from this survey on and start it - she is holding where she waits for it\.\nMore: [^"]*"[^>]*>Continue S2 ▶</.test(there)
+                && /id="svr1_cont"(?![^>]* disabled)[^>]*she is holding \(goto\), not where she was to wait\.\nMore: [^"]*"[^>]*>Continue S2 ▶</.test(elsewhere),
           () => (there.match(/svr1_cont[^<]*/) || [""])[0] + " || " + (enRoute.match(/svr1_cont[^<]*<?[^<]*/) || [""])[0].slice(-60));
     // 31b. THE COUNTDOWN'S LINE (phase 4): a survey with a start that waits - held, or the one aboard is waiting for -
     // has a line of its own for it, written in place each frame; one she has BEGUN has none unless she is waiting for
@@ -1046,7 +1046,7 @@ function commit(w, lines, anchors) {
             + "the waiting row's Continue is written IN PLACE - closed and opened again with a name box in focus and the "
             + "table not rebuilt",
             () => />Wait: home</.test(homeOn) && /title="WAIT AT HOME is ON/.test(homeOn)
-                  && />Wait: home \(off\)</.test(homeOff) && /title="WAIT AT HOME is set but NOT IN EFFECT: it needs Hold on and a start ahead, and Hold is off - she flies it as she gets there\. Click for LOITER\."/.test(homeOff)
+                  && />Wait: home \(off\)</.test(homeOff) && /title="WAIT AT HOME is set but NOT IN EFFECT: it needs Hold on and a start ahead, and Hold is off - she flies it as she gets there\. Click for LOITER\.\nMore: [^"]*"/.test(homeOff)
                   && /^Hold before S2 is off - so it does not wait at home either: she flies it as she gets there\.$/.test(offNote)
                   && />Wait: loiter</.test(loiterTip) && /out of navigation channels while Shipping channels is checked\./.test(loiterTip)
                   && closedInPlace && openInPlace,
@@ -1183,6 +1183,8 @@ function buildWorld(env) {
     // kind and End of plan ride env.S; what is aboard is never short here (the fuel question: tests/survey_wait.js)
     + decl(/^let continueHoldBusy = [^;]*;/m) + "\n" + decl(/^const CHAINABLE_BEHAVIORS = [^;]*;/m) + "\n"
     + decl(/^let continueStagedAt = [^;]*;/m) + "\n" + decl(/^let goToSurveyBusy = [^;]*;/m) + "\n"
+    // (the Upload button's title is quoted as the refusal reason without its manual line - tests/tip_brevity.js 4)
+    + grab("tipBody") + "\n"
     + "const waitFuelShort = () => env.fuelShort || null; const fuelFmt = (m, x) => String(x); const logClient = () => {};\n"
     + "const roleSpeedMS = () => 2.0; const setMsNow = () => 0;\n" + decl(/^const WAIT_SET_FLOOR_MS = [^;]*;/m) + "\n"
     // (a staged upload's record, kept beside the hold's: none here but what a check sets)

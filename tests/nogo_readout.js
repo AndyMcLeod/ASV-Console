@@ -191,7 +191,7 @@ check("17. a chart-image scan that FOUND something is on the row and in its tip,
 check("17b. ... and FOOTPRINTS are counted with the lines",
       (()=>{ const r = read({}, {note:"3 structure(s) read off the chart",
                                  lines:[{lengthM:10}], areas:[{lengthM:20},{lengthM:30}]});
-             return /\+3 chart/.test(r.text) && /footprints as a filled hull/.test(r.title); })(),
+             return /\+3 chart/.test(r.text) && /read from the RENDERED chart/.test(r.title); })(),
       "a readout that undercounts the model looks like an answer");
 check("18. ... and a scan that has NOT been made says so, rather than reading as clean",
       (()=>{ const r = read({}, {note:null, lines:[]});
@@ -237,7 +237,7 @@ check("18. ... and a scan that has NOT been made says so, rather than reading as
         + "the model acts on (that water unread) - or that none of them is, and nothing is refused for it",
         () => /· incomplete/.test(r32.text) && r32.cls === "warn" && /NOT READ WHOLE: Building_Single_point, Depth_Area/.test(r32.title)
               && /Depth_Area the model acts on, so that water is unread/.test(r32.title)
-              && /None of them is a layer the model acts on; nothing is refused/.test(r32b.title),
+              && /none of them a layer the model acts on, so nothing is refused/.test(r32b.title),
         r32.text + " | " + r32b.text);
   V.AIR_DRAFT_M = 2.85; V.OVERHEAD_CLEARANCE_M = 1.0;
   const r33 = withEnc({});

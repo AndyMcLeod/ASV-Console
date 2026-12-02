@@ -1034,7 +1034,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
                  && /^THE ENERGY OVERRIDE IS ON: /.test(x.tip) && /NOTHING IS MONITORED - no low-fuel alert and no automatic RTH/.test(x.tip)
                  && /^\nRTH point: NOT MONITORED while the energy override is on/.test(x.pill))
               && [oPlan, oStale].every((x) => x.fuel === "~20.0 L · override on" && x.fuelCls === "vv" && !/left|at home/.test(x.fuel)
-                 && /THE ENERGY OVERRIDE IS ON: /.test(x.fuelTip) && /What is left is not shown/.test(x.fuelTip))
+                 && /^THE ENERGY OVERRIDE IS ON: NOTHING IS MONITORED/.test(x.fuelTip) && /what is left is not shown/.test(x.fuelTip))
               && oNone.fuel === "override on · no plan"
               && /With the override off the RTH point here is 61\.0 L/.test(oPlan.tip) && !/ABOVE a full/.test(oPlan.tip)
               && /ABOVE a full pack: turning the override off here raises the low-battery alert at once/.test(oBatt.tip)
@@ -1053,7 +1053,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
         + "not 'at home' off one tank, and the tip says End of plan RTH goes home along the passage a port at a time, or - where "
         + "no passage home can be planned (2026-11-13) - is refused",
         () => /left$/.test(farHome.fuel) && !/at home/.test(farHome.fuel)
-              && /home from there is 110\.0 km - past the 50\.0 km a straight return is certified for: End of plan RTH goes home along the passage on the plan, a port at a time, each leg sent only with fuel for its port and 20% - or, where no passage home can be planned, is refused/.test(farHome.fuelTip),
+              && /home is 110\.0 km from there, past the 50\.0 km of a straight return: End of plan RTH goes home along the passage on the plan, or is refused/.test(farHome.fuelTip),
         () => JSON.stringify({ fuel: farHome.fuel, tip: farHome.fuelTip.slice(0, 320) }));
   // 9j (2026-11-10 review). THE OVERRIDE'S ROW IN THE STATES 9h DID NOT HAVE: home by the straight line (no "straight
   // line" tag - nothing is measured - and nothing amber off it); home OUT OF RANGE (no "the RTH point here is" - there is
@@ -1069,7 +1069,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
         () => oLine.row === "NOT MONITORED · override on" && oLine.cls === "vv warn"
               && oFar.row === "NOT MONITORED · override on" && /^THE ENERGY OVERRIDE IS ON: /.test(oFar.tip) && !/RTH point here is/.test(oFar.tip)
               && zf.mode === "rth" && zf.level >= zm.full
-              && /turning the override off here raises the low-battery alert at once, and the RTH is REFUSED - home is 80\.0 km away, past the 50\.0 km the console will route a return in one box(, and no passage home can be planned \([^)]*\))?: Set Home where she is\./.test(oBfar.tip)
+              && /turning the override off here raises the low-battery alert at once, and the RTH is REFUSED - home is 80\.0 km away, past 50\.0 km(, and no passage home can be planned \([^)]*\))?: Set Home where she is\./.test(oBfar.tip)
               && !/sends her home/.test(oBfar.tip) && /alert at once, and sends her home if she is armed\./.test(oBatt.tip),
         () => JSON.stringify({ line: [oLine.row, oLine.cls], far: (oFar.tip.match(/RTH point here[^\n]*/) || ["(none)"])[0].slice(0, 80),
                                bfar: (oBfar.tip.match(/turning the override off[^\n]*/) || [""])[0].slice(0, 200) }));
