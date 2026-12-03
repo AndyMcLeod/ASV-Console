@@ -81,6 +81,7 @@ import speed_zones                         # the states' no-wake / speed polygon
 import roc_tracks                          # Remote Operations Center tracking + moving HOME
 import s57                                 # NOAA's S-57 chart cells, read with the standard library (phase 1)
 import enc_cells                           # ... as the chart source: NOAA's catalog, the cells, per band and box
+import notices                             # the Coast Guard's Local Notice to Mariners, for the Alert card (/api/notices)
 
 # --------------------------------------------------------------------------- #
 #  Paths / constants                                                          #
@@ -89,6 +90,10 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(APP_DIR, "static")
 CHART_DIR = os.path.join(APP_DIR, "charts")
 SPEED_ZONE_DIR = os.path.join(CHART_DIR, "speed")   # the states' speed zones, a tile per source (speed_zones.py)
+# THE LOCAL NOTICE TO MARINERS (notices.py, 2026-12-02): the console's copy and when it first saw each notice - in the
+# state folder when there is one (use_state_dir), so a harness's console never writes it beside the program.
+NOTICES_PATH = os.path.join(CHART_DIR, "notices.json")
+NOTICES = None                              # notices.Notices, made in main() once the state folder is known
 MISSION_PATH = os.path.join(APP_DIR, "mission.json")
 COMMS_CONFIG_PATH = os.path.join(APP_DIR, "comms_config.json")
 # Session recordings: every command / setting / action + a telemetry trace, one
@@ -148,7 +153,7 @@ BOOT_ID = "%d-%d" % (os.getpid(), int(time.time() * 1000))
 # of the program (tests/state_dir.py, tests/build_id.py) copy THIS list - so a new module is added here or a copied
 # console dies at import (stream_fusion.py, 2026-10-07: both suites hung on a console that never came up).
 BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "stofs.py", "roc_tracks.py", "ais_service.py",
-            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py")
+            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "notices.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
@@ -12120,6 +12125,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(load_mission()))
             except MissionUnavailable as e:
                 self._send(503, json.dumps({"error": str(e)}))
+        elif root == "/api/notices":
+            self._serve_notices()
         elif self.path == "/api/areas":
             # THE AREAS FROM A FILE (2026-11-27; load_areas): {areas: the list with its state, or null}; one that
             # cannot be read is a 503 in words, never "no list"
@@ -12220,6 +12227,23 @@ class Handler(BaseHTTPRequestHandler):
         # finite_only (the review of 2026-11-29, finding 19): nothing non-finite leaves by this GET either - the rule
         # of the 2026-10-16 review's finding 21
         self._send(200, json.dumps(finite_only(ais_traffic(lat, lon, held=held, floor_km=floor_km))), "application/json")
+
+    def _serve_notices(self):
+        """/api/notices?bbox=W,S,E,N[&fresh=S][&now=1] -> the Local Notice to Mariners in the box (notices.py): each
+        notice with its summary, link, dates, geometry and when this console first saw it, and how the read stands. The
+        page filters them to its plan (asv.html ntmMatch). `fresh`: the oldest read the page will take, s; `now=1`:
+        read again now (the card's Read now). A read older than `fresh` is started BEHIND this answer."""
+        try:
+            bbox, q = self._bbox_from_query()
+            fresh = float(q.get("fresh", ["3600"])[0])
+            if not math.isfinite(fresh):
+                raise ValueError("fresh is not finite")
+        except (KeyError, ValueError, IndexError):
+            return self._send(400, json.dumps({"error": "usage: /api/notices?bbox=W,S,E,N[&fresh=S][&now=1]"}))
+        if NOTICES is None:
+            return self._send(503, json.dumps({"error": "the notices are not set up"}))
+        force = q.get("now", ["0"])[0] == "1"
+        self._send(200, json.dumps(finite_only(NOTICES.query(bbox, fresh_s=fresh, force=force))))
 
     def _bbox_from_query(self):
         """Parse ?bbox=W,S,E,N off self.path - plain commas or %2C, parse_qs decodes
@@ -14291,13 +14315,14 @@ def use_state_dir(d):
     Re-read here, because three of these were read at IMPORT: the ports registry, the comms settings
     and the ROC registry. A file not yet in `d` is the same first run as a fresh app folder - no plan,
     the ports from ports.default.json."""
-    global MISSION_PATH, COMMS_CONFIG_PATH, LOG_DIR, PORTS_PATH, _MISSION_CACHE
+    global MISSION_PATH, COMMS_CONFIG_PATH, LOG_DIR, PORTS_PATH, _MISSION_CACHE, NOTICES_PATH
     d = os.path.abspath(d)
     os.makedirs(d, exist_ok=True)
     MISSION_PATH = os.path.join(d, "mission.json")
     COMMS_CONFIG_PATH = os.path.join(d, "comms_config.json")
     LOG_DIR = os.path.join(d, "logs")
     PORTS_PATH = os.path.join(d, "ports.json")
+    NOTICES_PATH = os.path.join(d, "notices.json")   # the Local Notice to Mariners' copy (notices.py)
     with _mission_lock:
         _MISSION_CACHE = None
         _cache_plan_completion(None)
@@ -15118,7 +15143,7 @@ register_target_sensor("roc", _roc_targets)
 def main():
     global AIS_BASE, AIS_COLLECT_RADIUS_KM, AIS_SHOW_RADIUS_KM
     global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN
-    global PORTS_PATH, ENC_SOURCE
+    global PORTS_PATH, ENC_SOURCE, NOTICES
     ap = argparse.ArgumentParser(description="ASV Simulator Console (Phase 0, sim-first).")
     ap.add_argument("--host", default="127.0.0.1", help="bind address for the web UI")
     ap.add_argument("--port", type=int, default=DEFAULT_WEB_PORT, help="web UI port")
@@ -15223,6 +15248,11 @@ def main():
                          "only where they cannot be had) or 'encdirect' (that service alone, as before). "
                          "A test harness that seeds the chart cache passes 'encdirect', so its console "
                          "never reads or downloads the cells")
+    ap.add_argument("--notices-source", default=notices.SOURCE_DEFAULT, metavar="URL",
+                    help="where the Local Notice to Mariners is read for the Alert card: NAVCEN's MSI data folder "
+                         "(the default), another folder of the same files (a test's file:// fixture), or 'off' - "
+                         "nothing read, nothing listed. Every test harness's console passes 'off' "
+                         "(tests/lib/console_state.py)")
     args = ap.parse_args()
     ENC_SOURCE = args.enc_source               # before any chart is read; a tile's child is told it (--enc-source)
 
@@ -15232,6 +15262,7 @@ def main():
         use_state_dir(args.state_dir)
     if args.mission:
         use_mission_path(args.mission)
+    NOTICES = notices.Notices(args.notices_source, NOTICES_PATH)   # after the state folder: its copy goes there
 
     # A harness that drives a real console MUST be able to keep its ROCs out of the
     # operator's registry. Without this every run of the HTTP-contract suite, which POSTs

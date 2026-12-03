@@ -38,7 +38,9 @@ class ConsoleState:
         alone (2026-10-07). With the NOAA station predictions the stream at New Castle, the default port, is the
         river's own, up to ~4 kn: a suite driving the boat there would pass at slack water and fail at full ebb. A
         suite that wants the fused stream drives stream_fusion.py in-process (tests/stream_fusion.py)."""
-        return ["--state-dir", self.dir, "--no-stream-predictions"]
+        # ... and no Local Notice to Mariners (2026-12-02): a suite's console reads nothing from NAVCEN - a suite that
+        # wants notices names its own fixture folder after these arguments (tests/notices.py)
+        return ["--state-dir", self.dir, "--no-stream-predictions", "--notices-source", "off"]
 
     def path(self, *parts):
         return os.path.join(self.dir, *parts)

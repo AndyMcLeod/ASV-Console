@@ -460,6 +460,25 @@
      did not wrap. min-width:0 lets the row's text narrow past its longest word; `anywhere` breaks a long token. */
   .alertrecent .arow .ax{min-width:0;overflow-wrap:anywhere;}
   .alertrecent .arow.banner .ax{color:var(--warn);}
+  /* THE LOCAL NOTICE TO MARINERS (2026-12-02): the card's subsection (renderNtm). A NEW notice is marked in the
+     caution color; every line wraps, as the rest of the card's do. */
+  .ntmbox{display:flex;flex-direction:column;gap:2px;font-family:var(--mono);font-size:10px;color:var(--ink-dim);
+    border-top:1px solid var(--line);padding-top:3px;margin-top:2px;}
+  .ntmbox .ntm-head,.ntmbox .ntm-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .ntmbox .ntm-title{font-weight:700;letter-spacing:.08em;color:var(--ink);}
+  .ntmbox .ntm-sum{flex:1 1 auto;min-width:0;}
+  .ntmbox .ntm-list{display:flex;flex-direction:column;gap:3px;}
+  .ntmbox .ntm-none{color:var(--ink-faint);padding:2px 4px;}
+  .ntmbox .ntm-row{display:flex;flex-direction:column;gap:1px;padding:1px 0 1px 6px;border-left:2px solid var(--line2);}
+  .ntmbox .ntm-row.new{border-left-color:var(--warn);}
+  .ntmbox .ntm-top{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;}
+  .ntmbox .ntm-what{color:var(--ink);font-weight:700;}
+  .ntmbox .ntm-new{color:#04121c;background:var(--warn);border-radius:2px;padding:0 4px;font-weight:700;}
+  .ntmbox .ntm-txt,.ntmbox .ntm-meta,.ntmbox .ntm-where,.ntmbox #ntmFootTxt{min-width:0;overflow-wrap:anywhere;}
+  .ntmbox .ntm-txt{color:var(--ink);}
+  .ntmbox .ntm-meta,.ntmbox .ntm-foot{color:var(--ink-faint);}
+  .ntmbox a{color:var(--track);}
+  .ntmbox .ctl{width:auto;min-width:44px;height:auto;min-height:22px;padding:2px 8px;}
   /* MOVING BASE. Deliberately the loudest thing on the chart while it is up (Andy: "show
      some more obvious and overt indication that a shift of port is in process"). It is
      bigger than the note, sits over the middle of the chart rather than at an edge, and
@@ -1112,6 +1131,14 @@
            what left a permanent box sitting on the status bar. -->
       <div class="note" id="note"></div>
       <div class="alertnone" id="alertNone">Nothing standing — the console is clear.</div>
+      <!-- THE LOCAL NOTICE TO MARINERS (Andy, 2026-12-02): the notices in force within NTM_RADIUS_NM of her position and
+           her plan while she is there - each a short summary and a link to its source. Built by renderNtm from the
+           console's /api/notices (notices.py); hidden until the console answers, and while its source is off. -->
+      <div class="ntmbox" id="ntmBox" style="display:none">
+        <div class="ntm-head"><span class="ntm-title">NOTICES TO MARINERS</span><span class="ntm-sum" id="ntmSum"></span><button class="ctl small" id="ntmRead" title="Ask the console to read the Local Notice to Mariners from NAVCEN now. The list is matched to her plan again when the read is in.&#10;More: Operations manual 4.7 Notices to Mariners">READ NOW</button></div>
+        <div class="ntm-list" id="ntmList"></div>
+        <div class="ntm-foot" id="ntmFoot"><span id="ntmFootTxt"></span><a href="https://navcen.uscg.gov/msi" target="_blank" rel="noopener noreferrer" title="Opens NAVCEN's map of every district's notices in a new tab. It shows each notice where it lies.&#10;More: Operations manual 4.7 Notices to Mariners">MSI map</a><button class="ctl small" id="ntmAll" style="display:none" title="Show every notice that matters to the plan, or only the first 6. NEW ones come first, then the nearest.&#10;More: Operations manual 4.7 Notices to Mariners">SHOW ALL</button></div>
+      </div>
       <div class="alertrecent" id="alertRecent"></div>
     </div>
   </div>
@@ -25957,6 +25984,8 @@ function setupUISplit(){
     document.addEventListener("click", e=>{ if(!e.isTrusted) return;
       const el = e.target.closest("[id]");
       if(!el || !el.closest(sel)) return;
+      // A LINK OPENS FROM HERE (2026-12-02: a notice's source, the MSI map): relayed, the chart would click a container
+      if(e.target.closest("a[href]")) return;
       if(UI_BRIDGED.includes("#"+el.id) || el.classList.contains("controls")) return;  // a container, not a control
       if(/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;                          // handled via change/input
       // A FILE PICKER OPENS HERE (2026-10-16): relayed, the click is no user gesture in the chart window and no picker
@@ -31130,6 +31159,394 @@ function connect(){
   setInterval(logGuardChange, 2000);              // the guard bar into the log, on change (playback's cards)
   setInterval(logModelTick, 2000);                // the keep-out model, chart ink, AIS keep-outs and rung, on change
   setInterval(logLinesTick, 30000);               // the LINES table + run-time readouts, while running
+  ntmStart();                                     // the Alert card's Notices to Mariners (a chart page asks)
+}
+// ── THE LOCAL NOTICE TO MARINERS (Andy, 2026-12-02) ──────────────────────────────────────────────────────────────────
+// "In the Alert card add a subsection for relevant Notice to Mariners warnings based on location and time of survey."
+// Asked, he chose: a notice within NTM_RADIUS_NM (he first answered 50 nm, then "ok, 10 nm"), of the surveys AND the
+// transits. Then: "During the transit and the survey, the ASV may reach into an area of a new Notice. Make sure that is
+// available" - and: "In the Alert Card create a short summary of the Notice and then an HTML link to the source."
+// THE CONSOLE reads the Coast Guard's Local Notice to Mariners from NAVCEN and answers /api/notices for a box, each
+// notice with its geometry, dates, short summary and source link (notices.py). THIS PAGE says which matter: a notice is
+// listed when its point, line or area comes within NTM_RADIUS_NM of a part of the plan (ntmPlanParts) AND it is in force
+// while she is there - it starts before she leaves that part and ends after she reaches it (ntmInForce); a notice with
+// no dates is always in force. Each row: what it is, NEW, where it lies from the plan, the summary, and a link to its
+// source - the district's Local Notice to Mariners page, opened in a new tab.
+// NEW: a notice NAVCEN created, or this console first saw, within NTM_NEW_S. WHILE A RUN IS UNDER WAY the console is
+// asked for a read no older than NTM_FRESH_RUN_S, and a notice that ENTERS the list - published mid-run, or reached by a
+// plan changed under way - is said the moment it does (a note, so the history and the card's Recent list keep it, and
+// the session log: client:ntm_alert), by the supervising chart only. Only a chart page asks; the controls window shows
+// the card's mirror, and a link clicked there opens from there (the click relay passes links by).
+// tests/ntm_alert.js (the matching, the windows, the alert), tests/notices.py (the console's side)
+const NTM_RADIUS_NM = 10;              // his call, 2026-12-02 ("ok, 10 nm")
+const NTM_TICK_MS = 30 * 1000;         // the list is matched to the plan again this often, and a due read asked for
+const NTM_POLL_MS = 5 * 60 * 1000;     // the console is asked this often
+const NTM_BUSY_MS = 30 * 1000;         // ... and this soon again while it is reading, or after it failed to answer
+const NTM_FRESH_RUN_S = 900;           // the oldest read taken while a run is under way (NAVCEN rewrites every 15 min)
+const NTM_FRESH_IDLE_S = 3600;         // ... and otherwise
+const NTM_NEW_S = 86400;               // NEW for a day
+const NTM_DAY_PAD_S = 43200;           // a notice's days are taken this much wider each side (ntmInForce: its days are local)
+const NTM_SHOW_N = 6;                  // the rows shown before SHOW ALL
+const NTM_LINK_RE = /^https:\/\/navcen\.uscg\.gov\//;   // the only links a row carries: the ones notices.py builds
+const NTM_TIP_LINK = "Opens the source in a new tab: the district's Local Notice to Mariners. The summary here is the "
+  + "console's, cut short.\nMore: Operations manual 4.7 Notices to Mariners";
+let ntmAns = null;          // the console's last answer (notices.py query), and when it came (ms)
+let ntmAnsAt = 0;
+let ntmAsked = null;        // {t (ms), box [W, S, E, N] asked for, running}
+let ntmBusy = false;
+let ntmErr = null;          // the last ask's failure, in words; null once one is answered
+let ntmPlanErr = null;      // why the plan could not be matched (ntmParts), in words
+let ntmList = [];           // the listed notices: {it, d (nm), part, isNew}, in the card's order
+let ntmKnown = null;        // every id listed since the first READ answer (null before one): an id not in it ENTERED -
+                            // so a notice that leaves the list and comes back (one about NTM_RADIUS_NM from her) is said once
+let ntmShowAll = false;
+let ntmShown = "";          // what the list was last built from (renderNtm builds it again only when that changes)
+
+/** Whether a run is under way: running or paused. */
+function ntmRunning(){ return !!(S && (S.run === "running" || S.run === "paused")); }
+/** The convex outline of points [[lon, lat], ...] (monotone chain; affine-invariant, so degrees serve). */
+function ntmHull(pts){
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if(p.length < 3) return p;
+  const x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for(const q of p){ while(lo.length >= 2 && x(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for(let i = p.length - 1; i >= 0; i--){ const q = p[i];
+    while(hi.length >= 2 && x(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+/** Whether point q lies inside ring r (both [lon, lat]; the ring open or closed). */
+function ntmInRing(q, r){
+  let inside = false;
+  for(let i = 0, j = r.length - 1; i < r.length; j = i++){
+    const a = r[i], b = r[j];
+    if((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+/** The plane distance from point p to segment ab. */
+function ntmPtSeg(p, a, b){
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+/** The plane distance between segments ab and cd: 0 when they cross. */
+function ntmSegSeg(a, b, c, d){
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  if(((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+  return Math.min(ntmPtSeg(a, c, d), ntmPtSeg(b, c, d), ntmPtSeg(c, a, b), ntmPtSeg(d, a, b));
+}
+/** A geometry's segments ({t, parts}: a point is a segment of no length, an area's ring is closed). */
+function ntmSegs(g){
+  const out = [];
+  for(const part of g.parts){
+    if(g.t === "pt" || part.length === 1){ for(const q of part) out.push([q, q]); continue; }
+    for(let k = 1; k < part.length; k++) out.push([part[k - 1], part[k]]);
+    if(g.t === "pg" && part.length > 2) out.push([part[part.length - 1], part[0]]);
+  }
+  return out;
+}
+/** ntmSegs of a plan part's geometry, made once per geometry (a match asks it once per notice) - keyed by the geometry
+ *  itself, so a part given another geometry never meets the old one's segments. */
+const ntmSegMemo = new WeakMap();
+function ntmSegsOf(g){
+  let s = ntmSegMemo.get(g);
+  if(!s){ s = ntmSegs(g); ntmSegMemo.set(g, s); }
+  return s;
+}
+/**
+ * How far notice `it` lies from plan part `part`, nm: 0 when either holds the other or they cross; Infinity when it is
+ * plainly beyond `R` (no segment of the part comes within R of the notice's box). In a plane about the notice, nm east
+ * and north - true to well under a tenth of a mile at these distances.
+ */
+function ntmDistNm(it, part, R){
+  const g = it.geom, bb = it.bbox, lat0 = (bb[1] + bb[3]) / 2;
+  const ky = 60, kx = 60 * Math.max(0.05, Math.cos(lat0 * Math.PI / 180));
+  const W = bb[0] - R / kx, E = bb[2] + R / kx, So = bb[1] - R / ky, N = bb[3] + R / ky;
+  // a part's area holding the notice (a survey with the notice inside it)
+  if(part.geo.t === "pg" && g.parts[0] && g.parts[0][0] && part.geo.parts.some(r => r.length > 2 && ntmInRing(g.parts[0][0], r))) return 0;
+  const near = ntmSegsOf(part.geo).filter(([a, b]) => Math.max(a[0], b[0]) >= W && Math.min(a[0], b[0]) <= E
+                                                  && Math.max(a[1], b[1]) >= So && Math.min(a[1], b[1]) <= N);
+  if(!near.length) return Infinity;
+  // the notice's area holding a point of the part
+  if(g.t === "pg" && near.some(([a, b]) => g.parts.some(r => r.length > 2 && (ntmInRing(a, r) || ntmInRing(b, r))))) return 0;
+  const X = q => [q[0] * kx, q[1] * ky];
+  const mine = ntmSegs(g).map(([a, b]) => [X(a), X(b)]);
+  let best = Infinity;
+  for(const [a, b] of near){ const A = X(a), B = X(b);
+    for(const [c, d] of mine){ const v = ntmSegSeg(A, B, c, d); if(v < best){ best = v; if(best === 0) return 0; } } }
+  return best;
+}
+/**
+ * Whether a notice is in force at some time from t0 to t1 (epoch s): it begins by t1 and ends no sooner than t0. ⚠ NAVCEN'S DATES ARE DAYS, NOT INSTANTS (measured on its data 2026-12-02:
+ * every BEGIN_DATE in every layer at 00:00:00 UTC, every END_DATE at 23:59:59 or 00:00:00 UTC; a narrative's "From:
+ * 2026-10-19 To: 2027-04-20" is exactly those days). A day is the local one where the notice is, so a notice is taken
+ * as in force from NTM_DAY_PAD_S before its first day's UTC midnight to NTM_DAY_PAD_S after its last day ends: read as
+ * instants, a notice dropped off the list at 7 pm Eastern on its last day. A list errs to listing.
+ */
+function ntmInForce(it, t0, t1){
+  const D = 86400;
+  const b = Number.isFinite(it.begin) ? Math.floor(it.begin / D) * D - NTM_DAY_PAD_S : null;
+  const e = Number.isFinite(it.end) ? (Math.floor(it.end / D) + 1) * D + NTM_DAY_PAD_S : null;
+  return (b == null || b <= t1) && (e == null || e >= t0);
+}
+/** NEW: NAVCEN created it, or this console first saw it, within NTM_NEW_S of `now` (epoch s). */
+function ntmIsNew(it, now){
+  const fs = Number.isFinite(it.first_seen) ? it.first_seen : null, cr = Number.isFinite(it.created) ? it.created : null;
+  return (fs != null && now - fs < NTM_NEW_S) || (cr != null && now - cr < NTM_NEW_S);
+}
+/**
+ * THE PLAN, AS THE PARTS A NOTICE IS MATCHED TO: {name, geo {t, parts [[[lon, lat], ...]]}, t0, t1} (epoch s; t1
+ * Infinity where her time there cannot be said - a notice is then in force there whenever it is). Her position; her
+ * plan's track from her through every waypoint and on home (End of plan RTHs: the standing rule), a survey's own legs
+ * left to the survey; the route she was sent (runRoute); a passage's sections; each survey in the plan, as the outline
+ * of its waypoints over its own window (flightWindow: its start time and duration, as the punch and Upload read them);
+ * and the survey on the card while it is not in the plan.
+ * ⚠ WHILE A RUN IS UNDER WAY EVERY WINDOW BEGINS NOW: the plan's waypoints are the whole plan, flown or not, so her time
+ * to a survey counted along them would count again what she has flown - and a notice that ends before a late arrival
+ * would drop off the list of a survey she is already in. A wider window lists more, never less.
+ */
+function ntmPlanParts(){
+  const now = Date.now() / 1000, parts = [], running = ntmRunning();
+  const ok = p => !!p && Number.isFinite(+p.lat) && Number.isFinite(+p.lon);
+  const LL = p => [+p.lon, +p.lat];
+  const vs = Math.max(0.1, roleSpeedMS("survey"));
+  const lenM = pts => { let L = 0; for(let k = 1; k < pts.length; k++) L += distTo(pts[k - 1], pts[k]); return L; };
+  const late = m => { const t = now + m / vs * WATER_ETA_SLACK + WATER_WINDOW_PAD_S; return Number.isFinite(t) ? t : Infinity; };
+  const win = (t0, t1) => ({t0: running || !Number.isFinite(t0) ? now : Math.max(now, t0), t1: Number.isFinite(t1) ? t1 : Infinity});
+  const here = ok(asv) ? {lat: +asv.lat, lon: +asv.lon} : null;
+  if(here) parts.push({name: "her position", geo: {t: "pt", parts: [[LL(here)]]}, t0: now, t1: now + WATER_WINDOW_PAD_S});
+  const wps = (mission.waypoints || []).filter(ok);
+  const home = S && ok(S.home) ? {lat: +S.home.lat, lon: +S.home.lon} : null;
+  // EACH SURVEY IN THE PLAN, over its window
+  let lastT1 = now;
+  const line = here ? [here, ...wps] : wps, off = here ? 1 : 0, cum = [0];
+  for(let i = 1; i < line.length; i++) cum.push(cum[i - 1] + distTo(line[i - 1], line[i]));
+  for(const s of (mission.surveys || [])){
+    if(!s || !s.id) continue;
+    let i0 = -1, i1 = -1;
+    for(let i = 0; i < wps.length; i++) if(wps[i].sv === s.id){ if(i0 < 0) i0 = i; i1 = i; }
+    if(i0 < 0) continue;
+    const pts = wps.slice(i0, i1 + 1).filter(w => w.sv === s.id).map(LL);
+    const ring = ntmHull(pts);
+    const w = flightWindow(cum[i0 + off] || 0, flightOwnM(wps.slice(i0, i1 + 1), (a, b) => !!lineOfLeg(a, b)),
+                           surveyStartT(s), surveyDurH(s));
+    const ww = win(w.t0, w.t1);
+    if(ww.t1 > lastT1) lastT1 = ww.t1;
+    parts.push({name: surveyLabel(s), geo: ring.length > 2 ? {t: "pg", parts: [ring]} : {t: "ln", parts: [ring]}, ...ww});
+  }
+  // HER PLAN'S TRACK: from her, through the waypoints, home - a leg inside one survey is that survey's
+  const track = [...(here ? [here] : []), ...wps, ...(home && wps.length ? [home] : [])];
+  if(track.length > 1 || (track.length === 1 && !here)){
+    const runs = [];
+    let cur = [LL(track[0])];
+    for(let k = 1; k < track.length; k++){
+      const a = track[k - 1], b = track[k];
+      if(a.sv && a.sv === b.sv){ if(cur.length > 1) runs.push(cur); cur = [LL(b)]; continue; }
+      cur.push(LL(b));
+    }
+    if(cur.length > 1 || !runs.length) runs.push(cur);
+    parts.push({name: "her plan", geo: {t: "ln", parts: runs}, t0: now, t1: Math.max(lastT1, late(lenM(track)))});
+  }
+  // THE ROUTE SHE WAS SENT
+  const rr = Array.isArray(runRoute) ? runRoute.filter(ok) : [];
+  if(rr.length) parts.push({name: "her route", geo: {t: "ln", parts: [rr.map(LL)]}, t0: now,
+                            t1: Math.max(lastT1, late(lenM([...(here ? [here] : []), ...rr])))});
+  // A PASSAGE'S SECTIONS
+  const P = mission.passage;
+  if(P && Array.isArray(P.sections) && (P.state === "ready" || PASSAGE_ONGOING.includes(P.state))){
+    const secs = P.sections.map(c => [c && c.from, ...((c && c.via) || []), c && c.to].filter(ok));
+    const t1 = late(secs.reduce((L, s) => L + lenM(s), 0));
+    secs.forEach((s, k) => { if(s.length) parts.push({name: "the passage's section " + (k + 1), geo: {t: "ln", parts: [s.map(LL)]}, t0: now, t1}); });
+  }
+  // THE SURVEY ON THE CARD, not yet in the plan
+  const lines = editingSv ? [] : patSourceLines();
+  if(lines.length){
+    const ring = ntmHull(lines.flatMap(l => [LL(l[0]), LL(l[1])]));
+    const w = flightWindow(punchPreM(lines), punchOwnM(lines), patStartT, patDurH);
+    parts.push({name: "the survey on the card", geo: ring.length > 2 ? {t: "pg", parts: [ring]} : {t: "ln", parts: [ring]},
+                ...win(w.t0, w.t1)});
+  }
+  return parts;
+}
+/** ntmPlanParts, its failure said (ntmPlanErr) rather than thrown: no part then, so nothing listed and the card says why. */
+function ntmParts(){
+  try{ const p = ntmPlanParts(); ntmPlanErr = null; return p; }
+  catch(e){ ntmPlanErr = "the plan could not be matched to them (" + ((e && e.message) || e) + ")"; return []; }
+}
+/** The box the parts lie in, grown by `R` nm: [W, S, E, N], or null with no part. */
+function ntmBox(parts, R){
+  let W = 180, So = 90, E = -180, N = -90;
+  for(const p of parts) for(const part of p.geo.parts) for(const q of part){
+    W = Math.min(W, q[0]); E = Math.max(E, q[0]); So = Math.min(So, q[1]); N = Math.max(N, q[1]); }
+  if(W > E) return null;
+  const kx = 60 * Math.max(0.05, Math.cos(Math.max(Math.abs(So), Math.abs(N)) * Math.PI / 180));
+  return [Math.max(-180, W - R / kx), Math.max(-90, So - R / 60), Math.min(180, E + R / kx), Math.min(90, N + R / 60)];
+}
+/** Whether box `a` holds box `b` whole. */
+function ntmCovers(a, b){ return !!a && !!b && a[0] <= b[0] && a[1] <= b[1] && a[2] >= b[2] && a[3] >= b[3]; }
+/** The notices that matter to the plan: each in force while she is at a part within NTM_RADIUS_NM of it, with the
+ *  nearest such part - NEW first, then the nearest. */
+function ntmMatch(items, parts, now){
+  const out = [];
+  for(const it of items || []){
+    if(!it || !it.geom || !Array.isArray(it.geom.parts) || !Array.isArray(it.bbox) || it.bbox.length !== 4) continue;
+    let best = null;
+    for(const p of parts){
+      if(!ntmInForce(it, p.t0, p.t1)) continue;
+      const d = ntmDistNm(it, p, NTM_RADIUS_NM);
+      if(d <= NTM_RADIUS_NM && (!best || d < best.d)) best = {d, part: p};
+    }
+    if(best) out.push({it, d: best.d, part: best.part, isNew: ntmIsNew(it, now)});
+  }
+  out.sort((a, b) => (b.isNew - a.isNew) || (a.d - b.d) || String(a.it.id).localeCompare(String(b.it.id)));
+  return out;
+}
+/** Where a listed notice lies from the plan, in words. */
+function ntmWhere(x){
+  const p = x.part;
+  if(x.d < 0.05) return (p.geo.t === "pg" ? "inside " : x.it.geom.t === "pg" ? "over " : "on ") + p.name;
+  return fmtDist(x.d * 1852, 1) + " from " + p.name;
+}
+/** What a notice is: its category, and for one that is not an aid's, its type (an aid's summary names the aid, its
+ *  status or the change; its type, "ATON Changes", only said the category again). */
+function ntmWhat(it){
+  const aid = /^(disc|tmpChange|change)/.test(String(it.layer || ""));
+  return (it.cat || "Notice") + (!aid && it.kind ? ": " + it.kind : "");
+}
+/** When a notice is in force, in words: its days as NAVCEN gives them - UTC calendar days (ntmInForce), so never this computer's zone: in one west of
+ *  UTC every first day read as the day before. No clock: NAVCEN's times are always midnight and 23:59:59. */
+function ntmDates(it){
+  const b = Number.isFinite(it.begin) ? it.begin : null, e = Number.isFinite(it.end) ? it.end : null;
+  const day = t => { const d = new Date(t * 1000); return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : "?"; };
+  if(b == null && e == null) return "no dates given";
+  if(e == null) return "from " + day(b) + ", no end given";
+  if(b == null) return "until " + day(e);
+  return day(b) === day(e) ? "on " + day(b) : "from " + day(b) + " to " + day(e);
+}
+/** The link a row carries: the notice's own source, else the MSI map - only ever a navcen.uscg.gov address. */
+function ntmLink(it){
+  if(it && NTM_LINK_RE.test(String(it.link || ""))) return {href: it.link,
+    text: Number.isFinite(it.district) && /local-notices-to-mariners/.test(it.link) ? "District " + it.district + " Local Notice to Mariners" : "NAVCEN MSI map"};
+  return ntmAns && NTM_LINK_RE.test(String(ntmAns.map || "")) ? {href: ntmAns.map, text: "NAVCEN MSI map"} : null;
+}
+/** A notice entered the list while a run is under way: say it - a note (the history and the card's Recent list keep
+ *  it) and the session log. The supervising chart only. */
+function ntmAlert(entered){
+  if(!entered.length || !supervising()) return;
+  const x = entered[0], more = entered.length - 1;
+  flashNote("NOTICE TO MARINERS" + (x.isNew ? " (NEW)" : "") + " now on her plan: " + ntmWhat(x.it) + ", " + ntmWhere(x)
+    + (x.it.summary ? ". " + x.it.summary : "") + (more > 0 ? " And " + more + " more" : "")
+    + " - the Alert card lists " + (more > 0 ? "them" : "it") + " with the source.");
+  logClient("ntm_alert", {n: entered.length, ids: entered.slice(0, 20).map(y => y.it.id),
+                          nearest_nm: +x.d.toFixed(2), part: x.part.name, isNew: x.isNew});
+}
+/** Match the console's last answer to the plan as it is now, say what entered, and show it. */
+function ntmFill(parts){
+  if(UIROLE === "controls") return;
+  if(!parts) parts = ntmParts();
+  const now = Date.now() / 1000;
+  const list = ntmAns && ntmAns.source !== "off" ? ntmMatch(ntmAns.items, parts, now) : [];
+  // the first answer that has a READ in it is the baseline: what is on the list then entered nothing
+  if(ntmAns && ntmAns.fetched_t != null){
+    if(ntmKnown && ntmRunning()) ntmAlert(list.filter(x => !ntmKnown.has(x.it.id)));
+    if(!ntmKnown) ntmKnown = new Set();
+    for(const x of list) ntmKnown.add(x.it.id);
+  }
+  ntmList = list;
+  renderNtm(parts.length > 0);
+}
+/** Ask the console for the notices in `box` - a read no older than the run's or the idle freshness, or now (`now1`). */
+async function ntmAsk(box, now1, running){
+  ntmBusy = true;
+  ntmAsked = {t: Date.now(), box, running};
+  try{
+    const r = await fetch("/api/notices?bbox=" + box.map(v => v.toFixed(4)).join(",")
+      + "&fresh=" + (running ? NTM_FRESH_RUN_S : NTM_FRESH_IDLE_S) + (now1 ? "&now=1" : ""), {cache: "no-store"});
+    const j = await r.json().catch(() => null);
+    if(!r.ok || !j || !Array.isArray(j.items)) throw new Error((j && j.error) || "HTTP " + r.status);
+    ntmAns = j; ntmAnsAt = Date.now(); ntmErr = null;
+  }catch(e){ ntmErr = "the console did not answer for the notices (" + ((e && e.message) || e) + ")"; }
+  finally{ ntmBusy = false; }
+  ntmFill(null);
+}
+/** Every NTM_TICK_MS: the plan as it is, a read asked for when one is due, and the list matched again. `force`: the
+ *  card's READ NOW. */
+function ntmTick(force){
+  if(UIROLE === "controls") return;
+  const parts = ntmParts();
+  const box = ntmBox(parts, NTM_RADIUS_NM), now = Date.now(), running = ntmRunning();
+  const due = force === true || !ntmAsked || now - ntmAsked.t >= NTM_POLL_MS
+    || ((ntmErr || (ntmAns && ntmAns.reading)) && now - ntmAsked.t >= NTM_BUSY_MS)
+    || !ntmCovers(ntmAsked.box, box) || (running && !ntmAsked.running);
+  // the box asked for is grown by the radius again, so a boat moving inside it is not a new ask
+  if(box && due && !ntmBusy){ ntmAsk(ntmBox(parts, 2 * NTM_RADIUS_NM), force === true, running); return; }
+  ntmFill(parts);
+}
+/** The card's subsection: hidden until the console answers, and while its source is off. */
+function renderNtm(hasParts){
+  const box = $("#ntmBox"); if(!box) return;
+  const off = ntmAns && ntmAns.source === "off";
+  box.style.display = off || (!ntmAns && !ntmErr) ? "none" : "";
+  if(box.style.display === "none") return;
+  const read = ntmAns && ntmAns.fetched_t != null;
+  const nNew = ntmList.filter(x => x.isNew).length;
+  const sum = $("#ntmSum");
+  if(sum) sum.textContent = !read ? (ntmAns && ntmAns.reading ? "reading…" : "not read yet")
+    : !hasParts ? "no plan or position to match"
+    : ntmList.length ? ntmList.length + " within " + NTM_RADIUS_NM + " nm" + (nNew ? ", " + nNew + " NEW" : "")
+    : "none within " + NTM_RADIUS_NM + " nm";
+  const rows = ntmShowAll ? ntmList : ntmList.slice(0, NTM_SHOW_N);
+  const key = JSON.stringify([read, hasParts, rows.map(x => [x.it.id, x.isNew, ntmWhere(x), x.it.summary, ntmDates(x.it), x.it.link])]);
+  const list = $("#ntmList");
+  if(list && key !== ntmShown){
+    ntmShown = key;
+    list.textContent = "";
+    const say = t => { const d = document.createElement("div"); d.className = "ntm-none"; d.textContent = t; list.appendChild(d); };
+    if(!read) say(ntmErr && !ntmAns ? "Not read: " + ntmErr + "." : "Reading the Local Notice to Mariners from NAVCEN…");
+    else if(!hasParts) say("No plan and no position yet: nothing to match the notices to.");
+    else if(!rows.length) say("None in force within " + NTM_RADIUS_NM + " nm of her position or her plan.");
+    for(const x of rows){
+      const it = x.it, row = document.createElement("div");
+      row.className = "ntm-row" + (x.isNew ? " new" : "");
+      const top = document.createElement("div"); top.className = "ntm-top";
+      const what = document.createElement("span"); what.className = "ntm-what"; what.textContent = ntmWhat(it);
+      top.appendChild(what);
+      if(x.isNew){ const n = document.createElement("span"); n.className = "ntm-new"; n.textContent = "NEW"; top.appendChild(n); }
+      const where = document.createElement("span"); where.className = "ntm-where"; where.textContent = ntmWhere(x);
+      top.appendChild(where);
+      const txt = document.createElement("div"); txt.className = "ntm-txt";
+      txt.textContent = it.summary || it.title || "(no text given)";
+      const meta = document.createElement("div"); meta.className = "ntm-meta";
+      meta.appendChild(document.createTextNode([it.waterway || it.title, ntmDates(it)].filter(Boolean).join(" · ") + " · "));
+      const ln = ntmLink(it);
+      if(ln){ const a = document.createElement("a"); a.href = ln.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+              a.textContent = ln.text; a.title = NTM_TIP_LINK; meta.appendChild(a); }
+      else meta.appendChild(document.createTextNode("no source link"));
+      row.appendChild(top); row.appendChild(txt); row.appendChild(meta); list.appendChild(row);
+    }
+  }
+  const foot = $("#ntmFoot");
+  if(foot){
+    const age = read ? fmtAge(Math.max(0, (ntmAns.age_s || 0) + (Date.now() - ntmAnsAt) / 1000)) : "";
+    const t = (read ? "NAVCEN, read " + age + " ago" : "NAVCEN") + (ntmAns && ntmAns.reading && read ? " · reading again…" : "")
+      + (ntmAns && ntmAns.partial ? " · " + ntmAns.partial + " file(s) not read: their notices are the last read's" : "")
+      + (ntmErr && ntmAns ? " · ⚠ " + ntmErr : ntmAns && ntmAns.error && !ntmAns.partial ? " · ⚠ " + ntmAns.error : "")
+      + (ntmPlanErr ? " · ⚠ " + ntmPlanErr : "");
+    const ft = $("#ntmFootTxt"); if(ft && ft.textContent !== t) ft.textContent = t;
+    const all = $("#ntmAll");
+    if(all){ all.style.display = ntmList.length > NTM_SHOW_N ? "" : "none";
+      const w = ntmShowAll ? "SHOW FEWER" : "SHOW ALL " + ntmList.length; if(all.textContent !== w) all.textContent = w; }
+  }
+}
+/** Start: the buttons, the tick. A chart page only (connect). */
+function ntmStart(){
+  const rd = $("#ntmRead"), all = $("#ntmAll");
+  if(rd) rd.onclick = () => ntmTick(true);         // (the buttons' bubbles are in the markup)
+  if(all) all.onclick = () => { ntmShowAll = !ntmShowAll; ntmFill(null); };
+  setInterval(ntmTick, NTM_TICK_MS);
+  setTimeout(ntmTick, 5000);          // after the plan and the ports have loaded
 }
 // HOW OLD A READING IS, for the water, weather and current rows (review #13): whole minutes, then hours. The
 // spaces inside an age do not break, so a narrow card row wraps before the age and not through it - the wind

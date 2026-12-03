@@ -812,6 +812,31 @@ python asv_console.py --fetch-charts "42.137,-80.087,3" --zooms 8-16
 A **Quick Start** card opens on first launch (and any time via the `?` button)
 with the survey-planning and command steps below.
 
+### Notices to Mariners (the Alert card)
+
+The Alert card's **NOTICES TO MARINERS** list (2026-12-02, Andy: "In the Alert card add a subsection
+for relevant Notice to Mariners warnings based on location and time of survey") shows the Coast
+Guard's Local Notice to Mariners that matter to what she is doing: every notice within **10 nm**
+(his call) of her position, her plan, the route she was sent, a passage, each survey in the plan or
+the survey on the card, **and in force while she is there** - a survey's time is its own window from
+its start time, and while a run is under way every window starts now. A notice with no dates is
+always listed; NAVCEN dates a notice by the day (in UTC), so its days are taken half a day wider
+each side and it is not dropped before its last day is over. Each row says what the notice is, where
+it lies from the plan, a **short summary** and a **link to its source** - the district's Local
+Notice to Mariners on navcen.uscg.gov, in a new tab ("In the Alert Card create a short summary of
+the Notice and then an HTML link to the source"). Six rows show, NEW ones first; SHOW ALL lists the
+rest.
+
+The console reads the data behind NAVCEN's MSI map (`notices.py`): every district's notices, not
+the buoys and not an aid reported back on station. NAVCEN rewrites it every 15 minutes; the
+console reads it again when its copy is more than 15 minutes old while a run is under way, an hour
+otherwise, and only while a page asks (`/api/notices`). **During a run** ("the ASV may reach into
+an area of a new Notice. Make sure that is available") a notice that comes onto the list - newly
+published, or reached because the plan changed - is said at once: a note beginning NOTICE TO
+MARINERS, kept in the history and the card's Recent list, and `client:ntm_alert` in the session
+log. A notice NAVCEN created, or this console first saw, within a day is marked NEW. **It is a list,
+not a keep-out**: nothing in it reaches the nogo model, the route or the guard.
+
 ### AIS layer (nearby vessels)
 
 **What each contact carries.** Beyond position, course and speed, every contact carries
@@ -5662,6 +5687,11 @@ exist yet is given the folder (`tests/state_dir.py` 4-4c).
 ENCDirect, only where they cannot be had; `encdirect` reads that service alone, as before. A suite
 that seeds the chart cache passes `encdirect`, so its console never reads or downloads the cells
 (`tests/energy_chartinfo.py`).
+
+**`--notices-source URL|off`** says where the Alert card's Local Notice to Mariners is read from:
+NAVCEN's MSI data folder (the default), another folder of the same files (a test's `file://`
+fixture), or `off` - nothing read, nothing listed, and the card's subsection hidden. Every test
+harness's console passes `off` (`tests/lib/console_state.py`); `tests/notices.py` gives its own.
 
 **Playback.** Open **`/playback`** (or the **▶ Playback** link in the top bar) to
 replay any recording on the same chart: the boat drives its recorded track, the

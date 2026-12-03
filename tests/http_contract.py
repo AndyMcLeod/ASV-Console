@@ -297,7 +297,8 @@ SENDERS = {"_send", "end_headers", "_serve_events", "_serve_tile", "_serve_log",
            "_serve_enc", "_serve_chartinfo", "_serve_ais",
            "_serve_corridor",          # the chart read along a route (2026-10-11) - itself judged below
            "_serve_grid",              # a tile's planning grid (2026-10-12, the passage planner) - judged below too
-           "_serve_doc"}               # one of the four documents, a PDF inline (2026-10-19; PDFs 2026-11-19) - judged below too
+           "_serve_doc",               # one of the four documents, a PDF inline (2026-10-19; PDFs 2026-11-19) - judged below too
+           "_serve_notices"}           # the Local Notice to Mariners in a box (2026-12-02, the Alert card) - judged below too
 
 
 def is_send_call(n):
