@@ -352,7 +352,7 @@ function note(s, t) { s.addNotes(t); }
   titleBar(s, "Effort economics", "The same method, applied to this project");
   const comps = [
     ["ENC chart integration & nogo model (tiles, feature extraction, depth gating, offline prep)", 8, 16, 32],
-    ["Route planning (A* raster, hazard extents, Rule 9 channel lane, turn geometry, survey/search patterns)", 10, 20, 40],
+    ["Route planning (A* raster, hazard extents, keep-right channel lane, turn geometry, survey/search patterns)", 10, 20, 40],
     ["Vessel simulator (hull physics, autopilot, battery & diesel energy, live-weather environment)", 8, 16, 30],
     ["Command & safety model (VCU seam, arm/SAFE/E-STOP gating, run lifecycle, honest refusals)", 6, 12, 24],
     ["Shore-station UI (chart + controls windows, draggable/resizable cards, survey editor, readouts)", 20, 40, 70],

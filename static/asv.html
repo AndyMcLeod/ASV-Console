@@ -974,7 +974,9 @@
           <select id="sp_spd_transit" title="Speed for the way out to a survey, hops between regions, and Go-To, RTH and Transit. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
         <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="Speed for a zone with no number - no wake, headway, slow: her fastest whole knot at or under this, COMMANDED through the water. A zone's stated speed wins.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
         <div class="prow" title="First keeps any leg of 3 km or more up to 1 km off charted dangers where the water allows, as the chart may be wrong. Off plans the shortest clear way; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Open water</label><select id="enf_openwater"><option value="first" selected>First</option><option value="off">Off</option></select></div>
-        <div class="prow" title="How the Rule 9 lane between single channel marks passes a lone charted rock: Land at a bank's clearance, Shoal at only the buffer and 2 m. The next route reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel rocks</label><select id="enf_rock"><option value="land" selected>Land</option><option value="bottom">Shoal</option></select></div>
+        <div class="prow" title="First brings a passage that runs beside a charted channel, along it, into the channel, where she keeps right. Off leaves her route as the search found it; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel first</label><select id="enf_channel"><option value="first" selected>First</option><option value="off">Off</option></select></div>
+        <div class="prow" title="Keep right holds her right of center between banks up to 500 m apart where no chart or buoy marks a channel. Off keeps right only in marked channels and water under 150 m wide; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Natural channels</label><select id="enf_natural"><option value="right" selected>Keep right</option><option value="off">Off</option></select></div>
+        <div class="prow" title="How the lane between single channel marks passes a lone charted rock: Land at a bank's clearance, Shoal at only the buffer and 2 m. A natural channel gives one 50 m or more; the next route reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel rocks</label><select id="enf_rock"><option value="land" selected>Land</option><option value="bottom">Shoal</option></select></div>
         <div class="enf" title="Which ENC features form the NOGO model — SHARED by every behavior (Go-To / RTH / search / survey), not just Punch Out. Toggling these re-routes all behaviors.&#10;More: Operations manual 9.5 Punch Out">
           <label><input type="checkbox" id="enf_land" checked/>Land / shore / docks</label>
           <label><input type="checkbox" id="enf_depth" checked/>Water shallower than floor</label>
@@ -1455,6 +1457,8 @@ import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate
 import { koCount as routeKoCount, packKo as routePackKo } from "/static/js/route_job.js";
 // OPEN WATER FIRST (2026-10-14): its words, for the banners and the Intent card (the planner itself is passage.js's).
 import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.js";
+// CHANNEL FIRST (2026-12-02): its words, the same way (channelfirst.js; the planner's own call is passage.js's).
+import { channelNote, channelWhy } from "/static/js/channelfirst.js";
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
@@ -2853,32 +2857,45 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
   const arrive = arrivalSay(kind, plan);
   if(arrive) w.push({t:"lane", s:arrive});
   if(plan.lane){
-    // WHICH KEEP-RIGHT IT WAS (2026-10-03). There are four, and they put her in different water: the chart's own
-    // channel, the water single marks buoy where the chart draws none (2026-10-05), the lane off a pair of buoy
-    // lines or a narrow cut's banks, and lateral marks left one by one on their proper hand. `plan.how` says which (passage.js laneHow words the banner from the same field); a plan that
+    // WHICH KEEP-RIGHT IT WAS (2026-10-03). There are five, and they put her in different water: the chart's own
+    // channel, the water single marks buoy where the chart draws none (2026-10-05), a natural channel - a river, a gut
+    // between two banks (2026-12-02), the lane off a pair of buoy lines or a narrow cut's banks, and lateral marks left
+    // one by one on their proper hand. (SAID AS KEEPING RIGHT, 2026-12-02, Andy: "Lets remove the specific phrasing of
+    // the 'Rule 9 Stay Right'" - the words name what she does and where, not a rule.) `plan.how` says which (passage.js laneHow words the banner from the same field); a plan that
     // carries none reads as it always did.
     const how = plan.how, mk = how && how.marks;
     const gaps = plan.partial && (!how || how.gaps);
     if(how && how.charted)
-      w.push({t:"lane", s:"riding the Rule 9 lane in the CHARTED channel - a quarter of its width in from its starboard edge"});
+      w.push({t:"lane", s:"keeping right in the CHARTED channel - a quarter of its width in from its starboard edge"});
     if(how && how.reach)
-      w.push({t:"lane", s:"riding the Rule 9 lane in the BUOYED channel - right of center between the marks and the banks"});
+      w.push({t:"lane", s:"keeping right in the BUOYED channel - right of center between the marks and the banks"});
+    if(how && how.natural)
+      // (... AND IN A CHARTED CHANNEL THROUGH PART OF IT, THAT CHANNEL'S OWN STARBOARD HALF - the review, 2026-12-03: the
+      //  line said "where no chart or buoy marks one" of a stretch whose lane rode a charted cut's own line, three
+      //  quarters of the way across it. routing.js buoyedReachLane, A CHARTED CHANNEL SHE IS NOT IN.)
+      //  ... AND SAID ONLY WHERE HER LINE RODE ONE (`how.naturalCut`, the second review, 2026-12-03): it was said of every
+      //  natural channel, a river with no charted water in it among them.)
+      w.push({t:"lane", s:"keeping right in the NATURAL channel - right of center between its banks" + (how.naturalCut ? ", and right of center in a charted channel through part of it" : "")});
     if(how ? (how.pairs || how.narrow) : !plan.partial)
-      w.push({t:"lane", s:"riding the Rule 9 channel lane - a quarter width to starboard, centerline to port"});
+      w.push({t:"lane", s:"keeping right in the channel lane - a quarter width to starboard, centerline to port"});
     // "PASSED CLOSE" IS SAID OF THE BUOYS THAT WERE (`buoys`, `close`: marksKept): said of every one, it
     // covered a buoy there was no clear water to bring her to, shipped 35 m off. No cause is named for the
     // rest - the stage has several, and the route is on the map.
     if(mk && mk.kept)
-      w.push({t:"lane", s:"riding the Rule 9 marks - " + [mk.stbd ? mk.stbd + " left to starboard" : "", mk.port ? mk.port + " left to port" : ""].filter(Boolean).join(", ")
+      w.push({t:"lane", s:"keeping the lateral marks on their proper hand - " + [mk.stbd ? mk.stbd + " left to starboard" : "", mk.port ? mk.port + " left to port" : ""].filter(Boolean).join(", ")
                           + (mk.buoys == null ? " (a buoy kept to starboard is passed close)"
                              : !mk.buoys ? ""
                              : mk.close === mk.buoys ? (mk.buoys === 1 ? " (the buoy kept to starboard passed close)" : " (each buoy kept to starboard passed close)")
                              : " (" + mk.close + " of the " + mk.buoys + " buoys kept to starboard passed close)")});
     if(mk && mk.wrong)
       w.push({t:"warn", s:mk.wrong + " lateral mark" + (mk.wrong === 1 ? "" : "s") + " NOT left on the proper hand - check the route against the chart"});
+    // (WORDED AS THE BANNER WORDS IT, the second review, 2026-12-03: a plan with no kind of lane left in it and no
+    //  mark kept - passage.js buoyageNote's "no lane kept" - read "keeping right, but PARTIAL" here.)
+    const kept = !how || how.charted || how.reach || how.natural || how.pairs || how.narrow || !!(mk && mk.kept);
     if(gaps)
-      w.push({t:"warn", s:"Rule 9 lane ridden, but PARTIAL - some of this route is not laned (a second channel, or a stretch handed back to the router)"});
+      w.push({t:"warn", s:(kept ? "keeping right, but PARTIAL" : "no lane kept - PARTIAL") + " - some of this route is not laned (a second channel, or a stretch handed back to the router)"});
   }
+  w.push(...channelWhy(plan.channel, fmtDist));       // channel first (channelfirst.js), asked of every plan
   // OFFSHORE MARKS (2026-10-12, routing.js offshoreDangerSide): kept between her and the danger each marks - no Rule 9 claim,
   // so said whether or not a lane was ridden; and one NOT so kept is a warning, lane or no lane (offshoreWhy).
   w.push(...offshoreWhy(plan));
@@ -10440,7 +10457,8 @@ function nogoModelSig(){
   if(!nogo.ko && !nogo.failed && !nogo.band) return "";
   const ko = nogo.ko || {}, e = nogo.enf || {}, b = nogo.bbox, f = nogo.frame, enc = sea.enc || {};
   return [nogo.ready ? 1 : 0, nogo.band || "", b ? [b.W, b.S, b.E, b.N].join(",") : "", V.NOGO_MIN_DEPTH_M, nogoDR().min,
-          nogo.buffer, e.land, e.depth, e.haz, e.area, e.wreck, e.chan, V.OPEN_WATER !== false, nogo.builtOffset,
+          nogo.buffer, e.land, e.depth, e.haz, e.area, e.wreck, e.chan, V.OPEN_WATER !== false, V.CHANNEL_FIRST !== false,
+          V.NATURAL_CHANNELS !== false, nogo.builtOffset,
           (ko.polys || []).length, (ko.lines || []).length, (ko.points || []).length, nogoInkN(),
           nogo.skin ? (nogo.skin.refused ? "refused" : (nogo.skin.gaps || []).length) : "", (nogo.unread || []).length,
           nogo.failed ? nogo.failed.why : "", (enc.partial || []).join(","), (enc.stale || []).join(","),
@@ -10476,7 +10494,7 @@ function logNogoModel(){
         center: c ? {lat: recNum(c.lat, 6), lon: recNum(c.lon, 6)} : null,
         min_depth_req: recNum(V.NOGO_MIN_DEPTH_M, 2), floor: recNum(nogoDR().min, 2), buffer: recNum(nogo.buffer, 1),
         enf: {land: flag("land"), depth: flag("depth"), haz: flag("haz"), area: flag("area"), wreck: flag("wreck"), chan: flag("chan")},
-        open_water: V.OPEN_WATER !== false,
+        open_water: V.OPEN_WATER !== false, channel_first: V.CHANNEL_FIRST !== false, natural_channels: V.NATURAL_CHANNELS !== false,
         built_offset_m: recNum(nogo.builtOffset, 2), water_offset_m: recNum(sea.waterOffset, 2),
         n_polys: (ko.polys || []).length, n_lines: (ko.lines || []).length, n_points: (ko.points || []).length,
         ink_n: nogoInkN(), skin_gaps: nogo.skin && !nogo.skin.refused ? (nogo.skin.gaps || []).length : null,
@@ -10679,6 +10697,10 @@ function transitEstKey(boat, wps, home, holdR){
           nogo.ready, nogo.band, nogo.buffer, wps.length, bb].join("|")
     // (and the rock model the route is laid with: the page's "Channel rocks" changes the route, not the chart)
     + "|" + V.REACH_ROCK
+    // (... and the other route rules it is laid by - "Open water", "Channel first", "Natural channels": each changes the
+    //  route and its length, and none was here. The review, 2026-12-03: with one switched, the rows went on giving the
+    //  other setting's distance and time until she had moved TRANSIT_REKEY_M or something else in the key changed.)
+    + "|" + [V.OPEN_WATER, V.CHANNEL_FIRST, V.NATURAL_CHANNELS].map(x => x !== false ? 1 : 0).join("")
     // (and the radius her hold at HOME is judged with: a radius typed, or another vessel, is another hold point)
     + "|" + holdR;
 }
@@ -18034,7 +18056,7 @@ async function doGoTo(target, how){
   runRoute = plan.route; runUnsafe = []; setPlanIntent("goto", plan, plan.route, false, pressedAt); updateMissionCard();   // draw the transit line + waypoints like a survey
   newMission(missionAt, "Go-To");
   legStartsHere(0, r);                           // her first leg begins where she is (SimVcu.start), not at a waypoint
-  const note = [openWaterNote(plan.openWater, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
   if(plan.heldOff) showBanner("Go-To: "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
     +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
   else if(plan.routed || note || plan.insideStandoff) showBanner("Go-To: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
@@ -18529,7 +18551,7 @@ async function doRTH(opts){
   runRoute = plan.route; runUnsafe = []; setPlanIntent("rth", plan, plan.route, false, fence.press); updateMissionCard();   // draw the transit line + waypoints like a survey
   if(missionAt != null) newMission(missionAt, "RTH");
   legStartsHere(0, r);                           // see doGoTo
-  const note = [openWaterNote(plan.openWater, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
   if(plan.heldOff) showBanner(why+"RTH: Home "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
     +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
   else if(plan.routed || note || plan.insideStandoff) showBanner(why+"RTH: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
@@ -21045,7 +21067,7 @@ async function doTransit(){
   legStartsHere(0, r);                           // see doGoTo
   if(plan.heldOff) showBanner("Transit: the last point "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)+" off it, in water a boat can sit in.");
   const added = plan.route.length - transit.length;
-  const note = [openWaterNote(plan.openWater, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // accumulated over every leg of THIS plan
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // accumulated over every leg of THIS plan
   if(added>0 || note) showBanner("Transit: "+(added>0?("routed clear of ENC obstacles ("+added+" detour waypoint(s) added)"):"clear")+(note?" \u00b7 "+note:"")+".");
   setMode("pan"); render();
 }
@@ -24517,7 +24539,7 @@ function identifyAt(ll){
         scan(chain.map(enAt), false, "buoyline",
           "the " + side + " chain of a CHANNEL the console found in the chart — a dashed line "
           + "joining its lateral marks in order, not anything the vessel runs. Where the chart "
-          + "draws no fairway or dredged area, the Rule 9 keep-right lane is measured from these "
+          + "draws no fairway or dredged area, the keep-right lane is measured from these "
           + "chains; inside one, from the charted channel itself. The marks carry their own "
           + "numbers.");
       }
@@ -24862,7 +24884,8 @@ function pathReadings(){
   set("#pp_rules .pprsum", "min " + (v("#sp_mindepth") || "--") + " m · buffer " + (v("#sp_buffer") || "--") + " m · water "
     + (v("#sp_water") ? v("#sp_water") + " m" : "auto") + " · transit " + spdTxt(roleSpeed("transit"))
     + " · no-wake " + (v("#sp_nowake") || "--") + " kn"
-    + (v("#enf_openwater") === "off" ? " · open water off" : ""));
+    + (v("#enf_openwater") === "off" ? " · open water off" : "")
+    + (v("#enf_channel") === "off" ? " · channel first off" : "") + (v("#enf_natural") === "off" ? " · natural channels off" : ""));
   const end = $("#c_completion");
   set("#pp_follow .pprsum", "arrive " + (v("#c_arrival") || "--") + " m · approach " + (v("#c_approach") || "--") + " m · "
     + (end && end.selectedIndex >= 0 ? end.options[end.selectedIndex].text : "--"));
@@ -25153,6 +25176,23 @@ $("#enf_rock").onchange = ()=>{ V.REACH_ROCK = $("#enf_rock").value === "bottom"
 // is sent the whole V block with each job), and by the coarse passage and home searches (sent with each); the coarse home
 // field is built again for it (coarseHomeKey).
 $("#enf_openwater").onchange = ()=>{ V.OPEN_WATER = $("#enf_openwater").value !== "off"; pathReadings(); };
+// Channel first, and keeping right in natural channels (2026-12-02; channelfirst.js, routing.js buoyedReachLane; state.js
+// V.CHANNEL_FIRST, V.NATURAL_CHANNELS): each read by the next plan, the route worker's included, as open water first is.
+$("#enf_channel").onchange = ()=>{ V.CHANNEL_FIRST = $("#enf_channel").value !== "off"; pathReadings(); };
+$("#enf_natural").onchange = ()=>{ V.NATURAL_CHANNELS = $("#enf_natural").value !== "off"; pathReadings(); };
+// ⚠ AND V IS WHAT THE CARD SHOWS FROM THE PAGE'S START (syncRouteRules; the review, 2026-12-03). Each of the four route
+// rules above was written to V only when its select CHANGED. Wherever a browser sets a select with no change said -
+// a form's state restored with a page brought back - the card could read Off while the planners, the route worker and
+// the log's manifest, which read V, ran First. So V is read from the card once here, and again whenever the page is
+// shown; the summary is worded again then, as a change words it.
+function syncRouteRules(){
+  V.REACH_ROCK = $("#enf_rock").value === "bottom" ? "bottom" : "land";
+  V.OPEN_WATER = $("#enf_openwater").value !== "off";
+  V.CHANNEL_FIRST = $("#enf_channel").value !== "off";
+  V.NATURAL_CHANNELS = $("#enf_natural").value !== "off";
+}
+syncRouteRules();
+window.addEventListener("pageshow", ()=>{ syncRouteRules(); pathReadings(); });
 // enforce toggles rebuild the shared nogo (affect Go-To / RTH / search too)
 ["#enf_land","#enf_depth","#enf_haz","#enf_area","#enf_wreck","#enf_chan"].forEach(id=>{
   $(id).onchange = ()=>{ applyNogoControls(); patClip=null; updatePatReadout(); render(); };

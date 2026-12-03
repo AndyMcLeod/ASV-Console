@@ -60,6 +60,7 @@ import { HOLD_RADIUS_MIN_M, holdClearM, holdMarginM, snapCapM, snapClearRadial }
 // The vessels NOT under way, laid round by a passage as a pier is (passageKo, 2026-10-07).
 import { aisMooredKeepouts } from "./ais_keepout.js";
 import { OPEN_WATER, openWaterLeg } from "./openwater.js";
+import { CHANNEL_FIRST, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
 import { DEEP_BERTH_M, DEEP_MARGIN_M, bbOf, blocked, clearanceM, deepSplit } from "./keepouts.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
@@ -96,6 +97,7 @@ export function channelLaneRoute(pathLL, ref, ko, buf, opts){
   const r = coreChannelLaneRoute(pathLL, ref, ko, buf,
                                  {channelReachM: V.CHANNEL_REACH_M != null ? V.CHANNEL_REACH_M : 0,
                                   rockModel: V.REACH_ROCK === 'bottom' ? 'bottom' : 'land',
+                                  natural: V.NATURAL_CHANNELS !== false,   // (routing.js buoyedReachLane: A NATURAL CHANNEL)
                                   ...(opts || {})});
   sea.laneUsed = r.lane;
   sea.lanePartial = r.partial;
@@ -203,6 +205,9 @@ export function laneHow(how){
   if(how && how.charted) parts.push("right of center in the charted channel");
   // (the stretch of her route between single marks, where the chart draws no channel: routing.js buoyedReachLane)
   if(how && how.reach) parts.push("right of center in the buoyed channel");
+  // (water with no mark and no charted channel that is a channel by its shape - a river, a passage between two banks:
+  //  routing.js buoyedReachLane, A NATURAL CHANNEL, 2026-12-02)
+  if(how && how.natural) parts.push("right of center in the natural channel");
   if(!how || how.pairs || how.narrow) parts.push("channel lane, centerline to port");
   const mk = how && how.marks;
   if(mk && mk.kept){
@@ -228,7 +233,7 @@ export function buoyageNote(lane, partial, how){
   // starboard - either direction of travel.
   //
   // A PARTIAL LANE SAYS SO. The banner is the only thing telling the operator whether
-  // the boat is keeping right, and "Rule 9: channel lane" over a route that rides one
+  // the boat is keeping right, and "Keeping right: channel lane" over a route that rides one
   // channel's centerline dead on, or that lost the lane to a spliced detour, is worse
   // than no banner: it is a claim they would otherwise have checked.
   if(!lane) return "";
@@ -236,9 +241,20 @@ export function buoyageNote(lane, partial, how){
   // ⚠ A MARK ON THE WRONG HAND IS SAID AS THAT, not folded into "not laned": it is the one
   // thing here the operator can check against the chart at a glance, and the one a pilot
   // would ask about first.
-  return "Rule 9: " + laneHow(how).join("; ")
+  // (SAID AS WHAT SHE DOES, 2026-12-02, Andy: "Lets remove the specific phrasing of the 'Rule 9 Stay Right' and just try
+  //  to identify channels marked on charts and natural channels wherein the ASV should stay to the right" - the banner
+  //  said "Rule 9:" until then.)
+  // (NOTHING TO SAY OF A LANE IS NO BANNER - the review, 2026-12-03: "Keeping right: " with nothing after it was what a
+  //  lane with no kind left in it and no mark counted came to; keepStandoff no longer claims one. A mark on its wrong
+  //  hand is said whatever else is, and so is a route that is PARTIAL with no kind of lane left (`gaps`: the chart's
+  //  lane ridden short, a stretch the re-gate spliced, a second channel not kept): "no lane kept", where the words
+  //  before the dash used to be missing. A lane that was dropped and left no gap says nothing - the second review,
+  //  2026-12-03: this note said every route "not laned where it was to be" is said.)
+  const parts = laneHow(how), gaps = partial && (!how || how.gaps);
+  if(!parts.length && !wrong && !gaps) return "";
+  return "Keeping right: " + (parts.length ? parts.join("; ") : "no lane kept")
        + (wrong ? " — " + wrong + " mark" + (wrong === 1 ? "" : "s") + " NOT left on the proper hand" : "")
-       + (partial && (!how || how.gaps) ? " — PARTIAL: some of this route is not laned" : "");
+       + (gaps ? " — PARTIAL: some of this route is not laned" : "");
 }
 // One entry point, applied to EVERY mode: lane off the buoys where a channel is marked,
 // off the water's own edges where it isn't, then smooth + set the waypoint spacing.
@@ -1016,6 +1032,140 @@ export function buoysOutrankOpenWater(from, to, ref, ko, buf, routerLeg, owLeg, 
   return {...P, leg: owLeg, held: 0, router: false};
 }
 
+/**
+ * CHANNEL FIRST ON ONE PASSAGE LEG, JUDGED ON THE ROUTE THAT SHIPS (2026-12-02, channelfirst.js). `p0` is the leg, her
+ * position first; `run(path)` the stages after the search on a path ({kr, df}: deep water first, the lanes, the
+ * standoff's re-gate); `verdicts(route, marks)` a marks list's verdicts on a route. Where channel first moves a stretch
+ * the leg is planned BOTH ways, and the moved one ships only where the route it comes to is in a charted channel for
+ * more of its length than her own and no worse than it (channelShipFault) - else her own ships, each stretch taken said
+ * as refused, and why. A leg with no stretch taken is planned once, as it always was. Returns {kr, df, cf}: `cf`
+ * channelFirst's own answer for the path that ships - with `gainM` and `dLenM` where a stretch stands: how much more of
+ * the route that ships is in a charted channel than the route her own path came to, and how much longer it is (what the
+ * page says of it, unless the planner measures them again: channelGainShipped) - or null where the model charts no
+ * channel. And `own`, where the moved route ships: what the same stages made of her own path on this leg ({kr, df}).
+ *   ⚠ ONE STRETCH AT FAULT COSTS THAT STRETCH (the review, 2026-12-03). All or nothing, a leg past two channels lost
+ * the first - 2 km of fairway on her way - to an islet in the second, 4 km on, and both were said refused for the
+ * islet. With more than one stretch taken the leg is laid again without the stretch NEAREST the fault (channelFirst's
+ * `wins`, `opts.skip`) and judged again, CHANNEL_FIRST.RETRIES times at most; a fault with no place of its own ("no
+ * more") or one stretch alone is the whole leg's.
+ */
+export function channelFirstPass(p0, ref, ko, buf, found, run, verdicts){
+  const said = (c, more) => (c ? {path: c.path, taken: c.taken, refused: c.refused, asked: c.asked, ...(more || {})} : c);
+  const skip = [];
+  let B = null;
+  for(let round = 0; ; round++){
+    const cf = channelFirst(p0, ref, ko, buf, {clr: found, skip});
+    if(!cf || !cf.taken.length) return {...(B || run(p0)), cf: said(cf)};
+    const A = run(cf.path);
+    B = B || run(p0);
+    const f = channelShipFault(A, B, ref, ko, buf, found, verdicts);
+    if(!f.why) return {...A, cf: said(cf, {gainM: f.gainM, dLenM: f.dLenM}), own: B};
+    // (the stretch nearest the fault: by the line it was laid on)
+    let k = -1;
+    if(cf.taken.length > 1 && f.at && round < CHANNEL_FIRST.RETRIES){
+      let bd = Infinity;
+      cf.wins.forEach((w, j) => {
+        for(let i = 1; i < w.neu.length; i++){
+          const a = w.neu[i - 1], c = w.neu[i], dx = c.e - a.e, dy = c.n - a.n, l2 = dx * dx + dy * dy;
+          const s = l2 > 0 ? Math.max(0, Math.min(1, ((f.at.e - a.e) * dx + (f.at.n - a.n) * dy) / l2)) : 0;
+          const d = Math.hypot(f.at.e - a.e - s * dx, f.at.n - a.n - s * dy);
+          if(d < bd){ bd = d; k = j; }
+        }
+      });
+    }
+    if(k < 0) return {...B, cf: {path: p0, taken: [], asked: cf.asked,
+                                 refused: [...cf.refused, ...cf.taken.map((x) => ({why: f.why, m: x.m, at: x.at}))]}};
+    skip.push({f0: cf.wins[k].f0, f1: cf.wins[k].f1, why: f.why});
+  }
+}
+/**
+ * WHAT THE ROUTE THAT SHIPS IS JUDGED ON (channelFirstPass): `A` and `B` are what the stages after the search made of
+ * the moved path and of her own ({kr, df}). {why: null, gainM, dLenM} where the moved route stands, else {why, at (frame
+ * meters, or null)} - in this order:
+ *   "unread"   A runs beyond the water the chart was read over, or within its edge, and B does not (beyondChart: the
+ *              whole plan is refused for that, and a channel REACH_M beside her can lie past the edge of the water her
+ *              own route was read with - a Go-To her own route planned was refused "uncharted", whole; the review);
+ *   "mark", "berth", "danger", "turn"   channelfirst.js channelFault;
+ *   "shallow"  A has more than SHALLOW_M more of its length in margin water OUTSIDE every charted channel than B has
+ *              (marginRuns, as the plan says it: a river's own channel is not margin water here, and neither is a
+ *              charted channel's - that is the channel she is brought into). ⚠ DEEP WATER FIRST'S MEASURE, ASKED OF
+ *              THIS STAGE TOO: the danger rule reads the hard keep-outs under the lanes' floor and nothing else, and at
+ *              Salem a moved route shipped with 391 m more margin water outside any charted channel than her own, 49 m
+ *              from water under her floor that her own route stood 100 m off (the review, 2026-12-03). ⚠ PLACED IN
+ *              THE WATER HER OWN ROUTE DOES NOT CROSS: `at` picks the stretch given up for the fault
+ *              (channelFirstPass), and put at the moved route's LARGEST run it could lie in water BOTH routes cross.
+ *              Past two fairways, with a band of margin water on her way into the first and a bar of it across the
+ *              whole water beyond the second, the fault was put at the bar: the second stretch was given up for it,
+ *              the first alone was shallow still, and both were refused, each said "shallow" - where the leg laid
+ *              without the first ships the second. So each run counts by the part of it more than SHARED_M from her
+ *              own route, and the fault is the middle of that part of the run with most of it (the largest run still,
+ *              where her own route crosses every one - the second review, 2026-12-03);
+ *   "no more"  A is not in a charted channel for SHIP_GAIN_M more than B is (channelfirst.js inChannelM). ⚠ ASKED OF
+ *              THE TWO ROUTES. The stretch as laid is in the channel by construction; what ships is what deep water
+ *              first and the lanes made of it - and where a charted channel is margin water with deeper water beside
+ *              it, deep water first takes her back out of it: the banner said "4.03 km of her route brought into the
+ *              charted channel" of a route with 0 m in one (the review).
+ */
+export function channelShipFault(A, B, ref, ko, buf, found, verdicts){
+  const rA = A.kr.route, rB = B.kr.route;
+  const oA = beyondChart(rA, nogo.bbox, undefined, nogo.unread);
+  if(oA && !beyondChart(rB, nogo.bbox, undefined, nogo.unread)) return {why: "unread", at: ref.toEN(oA.at)};
+  const f = channelFault(rA, rB, ref, ko, buf, found, verdicts(rA, A.kr.marks), verdicts(rB, A.kr.marks));
+  if(f) return f;
+  const tB = rB.map((q) => ref.toEN(q));
+  const offB = (p) => {                                       // (how far `p` is from her own route)
+    let bd = Infinity;
+    for(let i = 1; i < tB.length; i++){
+      const a = tB[i - 1], c = tB[i], dx = c.e - a.e, dy = c.n - a.n, l2 = dx * dx + dy * dy;
+      const s = l2 > 0 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2)) : 0;
+      bd = Math.min(bd, Math.hypot(p.e - a.e - s * dx, p.n - a.n - s * dy));
+    }
+    return bd;
+  };
+  // {m: meters of X's route in margin water outside every charted channel; at: where a fault for it is placed}
+  const shoal = (X, moved) => {
+    let m = 0, most = 0, at = null, mostOwn = 0, atOwn = null;
+    for(const r of marginRuns(X.kr.route, ref, ko, found, X.df ? X.df.ko.deep.soft : [])){
+      if(r.channel) continue;
+      const o = lenLL(ref, r.pts) - inChannelM(r.pts, ref, ko);
+      m += o;
+      if(o > most){ most = o; at = ref.toEN(r.at); }
+      if(!moved) continue;
+      const S = sampleEN(r.pts.map((q) => ref.toEN(q)), 10), far = S.filter((p) => offB(p) > CHANNEL_FIRST.SHARED_M);
+      const own = o * far.length / S.length;                  // (the part of it that is the moved route's alone)
+      if(own > mostOwn){ mostOwn = own; const q = far[far.length >> 1]; atOwn = {e: q.e, n: q.n}; }
+    }
+    return {m, at: atOwn || at};
+  };
+  const sA = shoal(A, true), sB = shoal(B, false);
+  if(sA.m > sB.m + CHANNEL_FIRST.SHALLOW_M) return {why: "shallow", at: sA.at};
+  const gain = inChannelM(rA, ref, ko) - inChannelM(rB, ref, ko);
+  if(!(gain >= CHANNEL_FIRST.SHIP_GAIN_M)) return {why: "no more", at: null};
+  return {why: null, gainM: gain, dLenM: lenLL(ref, rA) - lenLL(ref, rB)};
+}
+
+/**
+ * WHAT CHANNEL FIRST GAINED, AGAINST THE ROUTE THAT SHIPS WITHOUT IT (the second review, 2026-12-03). channelFirstPass
+ * measures the moved route against her own route ON THE SAME LEG: what it is judged on. But where open water first's
+ * leg was used the buoys judge what ships (buoysOutrankOpenWater), and they can leave a different leg standing with
+ * channel first than without it: brought into the channel, her route passes on its proper hand a buoy that open water's
+ * own route leaves wrong - so with channel first the wider way stands, and with it off the close-in way ships. Said
+ * against her own route on the leg, a Go-To at Boston read "2.23 km more of her route in the charted channel beside it,
+ * 76 m longer" on a plan 1.63 km more in one, and 1.80 km longer, than the plan with channel first off. So where a
+ * stretch stands on an open-water plan the two numbers are measured again, against the route that ships with channel
+ * first OFF: her own route on open water's leg, judged by the buoys exactly as the plan is (`own`: what the stages
+ * after the search made of that leg without channel first - {kr, df}; `plain(leg)`: the same of another leg;
+ * `outrank(P, pass)`: buoysOutrankOpenWater on P with those stages). Nothing is planned again unless that route leaves
+ * a mark wrong. `S` is the plan as it ships ({kr, df, cf}); returns its `cf`, with the numbers as they are said.
+ */
+export function channelGainShipped(S, own, plain, outrank, ref, ko){
+  const cf = S.cf;
+  if(!cf || !cf.taken.length) return cf;
+  const O = outrank({kr: own.kr, df: own.df, cf: null}, plain);
+  return {...cf, gainM: inChannelM(S.kr.route, ref, ko) - inChannelM(O.kr.route, ref, ko),
+          dLenM: lenLL(ref, S.kr.route) - lenLL(ref, O.kr.route)};
+}
+
 export function planNogoRoute(from, to, opts){
   if(!nogo.ready) return chartFailedRefusal() || {route:[{lat:to.lat,lon:to.lon}], direct:true, degraded:true};
   const ref=nogo.frame, ko=(opts && opts.ko) || passageKo(nogo.ko), buf=nogo.buffer;   // opts.ko: see holdTarget (2026-09-27)
@@ -1076,15 +1226,25 @@ export function planNogoRoute(from, to, opts){
   const laneOpts = {standoffM: insideStandoff ? 0 : want, marks: passage, charted: passage};
   const lanePass = (pth, kP) => insideStandoff || !(want > buf + 0.05) ? channelLaneRoute(pth, ref, kP, buf, laneOpts)
                                                                      : keepStandoff(channelLaneRoute(pth, ref, kP, buf, laneOpts), pth, ref, kP, want);
-  const passLeg = (lg) => { const p0 = [{lat:from.lat,lon:from.lon}, ...lg];
-    return passage ? deepLanePass(p0, ref, ko, found, lanePass) : {kr: lanePass(p0, ko), df: null}; };
-  let {kr, df} = passLeg(leg), owHeld = 0;
+  // CHANNEL FIRST (2026-12-02, channelfirst.js): a passage leg that runs BESIDE a charted channel, along it, is brought
+  // into the channel before anything below - and the lanes then keep her right in it, as in any channel her route is
+  // in. At the clearance the leg was found at; `V.CHANNEL_FIRST === false` turns it off (the operator's Route rules).
+  const run = (p) => (passage ? deepLanePass(p, ref, ko, found, lanePass) : {kr: lanePass(p, ko), df: null});
+  const plainLeg = (lg) => ({...run([{lat:from.lat,lon:from.lon}, ...lg]), cf: null});
+  const passLeg = (lg) => (passage && V.CHANNEL_FIRST !== false
+    ? channelFirstPass([{lat:from.lat,lon:from.lon}, ...lg], ref, ko, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || []))
+    : plainLeg(lg));
+  const first = passLeg(leg);
+  let {kr, df, cf} = first, owHeld = 0;
   // A BUOY OUTRANKS OPEN WATER (buoysOutrankOpenWater, above): the wider way judged by the marks it leaves wrong
   if(openWater && openWater.used){
-    const B = buoysOutrankOpenWater(from, to, ref, ko, found, routerLeg, leg, {kr, df}, passLeg,
-                                    (k) => markVerdicts(k.route, ref, k.marks || []), owChart);
-    ({kr, df} = B); leg = B.leg; owHeld = B.held;
+    const owLeg = leg;
+    const outrank = (P, pass) => buoysOutrankOpenWater(from, to, ref, ko, found, routerLeg, owLeg, P, pass,
+                                                       (k) => markVerdicts(k.route, ref, k.marks || []), owChart);
+    const B = outrank({kr, df, cf}, passLeg);
+    ({kr, df, cf} = B); leg = B.leg; owHeld = B.held;
     if(B.router) openWater = {...openWater, used: false, why: "a buoy's proper hand"};
+    cf = channelGainShipped({kr, df, cf}, first.own || first, plainLeg, outrank, ref, ko);   // (said against what ships without it)
   }
   const routed = (df ? df.path : [{lat:from.lat,lon:from.lon}, ...leg]).length > 2;
   // (the knot prune that used to run here moved INTO channelLaneRoute — the producer —
@@ -1104,6 +1264,7 @@ export function planNogoRoute(from, to, opts){
                                    lenRouterM: openWater.lenRouterM ?? null, clearM: openWater.clearM ?? null, exposure: openWater.exposure ?? null,
                                    exposureRouter: openWater.exposureRouter ?? null, ends: openWater.ends ?? null},
           moored: mooredPassed([{lat: from.lat, lon: from.lon}, ...route], ref, ko.moored),
+          channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
           deep: df ? deepSaid([df], marginRuns([{lat: from.lat, lon: from.lon}, ...route], ref, ko, found, df.ko.deep.soft)
                                      .map((r) => ({...r, w1: r.v1 - 1}))) : null};   // (w1: the stretch's end in plan.route)
 }
@@ -1196,7 +1357,7 @@ export function keepStandoff(kr, fallback, ref, ko, want){
     const route = pruneStitch(g.route, ref, ko, want, {keep: r.keep, stubs: kr.stubs});   // (the marks' runs: see channelLaneRoute)
     return {g, route, keep: r.keep, v: markVerdicts(route, ref, kr.marks)};
   };
-  let shipped = gate(kr), reach = !!(kr.how && kr.how.reach);
+  let shipped = gate(kr), reach = !!(kr.how && (kr.how.reach || kr.how.natural));   // (a natural channel's lane is the reach lane's)
   // ⚠ THE BUOYED REACH IS ASKED AGAIN OF THE ROUTE THAT SHIPS HERE. channelLaneRoute kept it only
   // where its route at the BUFFER was no worse for it - and the splices made here, at the
   // standoff, have no notion of a side: a green buoy that both the lane's route and the route
@@ -1204,9 +1365,21 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   // WRONG hand with the lane, and on its proper hand without it (a 0.9 kn set at the DriX's
   // 5 m buffer). So the route without it is re-gated too, and ships where the laned one has a
   // mark wrong that it has right, or was abandoned where it was not.
+  //   (... or, where a natural channel moved her, an OFFSHORE mark inside its berth that the route without the lane
+  // gives its berth - as channelLaneRoute's own judge asks of the route at the buffer: the review, 2026-12-03.)
+  //   (NOT ASKED AGAIN HERE, AND WRITTEN DOWN - README, the keep-right section's item 6: a natural channel's berth of
+  // a DANGER. channelLaneRoute's judge asks it of the route as the lane stage finishes it; where this re-gate replaces
+  // a leg of that route with a patch of the search's own (gateLegClear: pruned, not smoothed, from wherever the lane
+  // left her) she is not on the route that ships without the lane - past the lane's own water as well as in it. In
+  // the real-chart sweep of 2026-12-03, 643 routed plans, the most it came to was 6 m: a shoal patch off Honolulu
+  // 35 m off, 41 m with Natural channels off, at a splice 190 m beyond the last sample the lane moved - both routes
+  // stood over 50 m from it as the lane stage left them, and each was spliced once.
+  // Shipping `plain` where the re-gated lane is the nearer would cost her the lane wherever it fired - an open call.)
+  //   (Nor the judge's turn test, which was never asked here of a reach's lane: the same sweep ships 56 degrees at a
+  // splice 11 m out of her start, and 48 and 49 degrees in a buoyed reach, on routes the judge had passed.)
   if(reach && kr.withoutReach){
-    const plain = gate(kr.withoutReach);
-    const worse = shipped.v.some((x, i) => !x.proper && plain.v[i] && plain.v[i].proper);
+    const plain = gate(kr.withoutReach), nat = !!(kr.how && kr.how.natural);
+    const worse = shipped.v.some((x, i) => plain.v[i] && plain.v[i].proper && (!x.proper || (nat && x.inside && !plain.v[i].inside)));
     if(worse || (shipped.g.abandoned && !plain.g.abandoned)){ shipped = plain; reach = false; }
   }
   const {g, route} = shipped;
@@ -1221,9 +1394,19 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   const ride = lane && kr.chartOwn ? chartedRide(route, ref, kr.chartOwn) : null;
   const short = !!ride && ride.shortM > Math.max(2 * kr.chartOwn.STEP, 0.05 * ride.ownedM);
   const how = {pairs: lane && !!h.pairs, charted: lane && !!h.charted && (!ride || ride.shortM <= ride.ownedM / 2),
-               narrow: lane && !!h.narrow, reach: lane && reach, marks: mk, gaps: lane && (!!h.gaps || g.splices > 0 || short),
+               narrow: lane && !!h.narrow, reach: lane && reach && !!h.reach, natural: lane && reach && !!h.natural,
+               naturalCut: lane && reach && !!h.natural && !!h.naturalCut,   // (the natural lane rode a charted channel's line)
+               marks: mk, gaps: lane && (!!h.gaps || g.splices > 0 || short),
                chartedShortM: ride ? ride.shortM : (h.chartedShortM || 0)};
-  return {route, lane, partial: lane && (how.gaps || mk.wrong > 0), how, marks: kr.marks, keep: shipped.keep};
+  // ⚠ AND A LANE WITH NOTHING LEFT TO SAY OF IT IS NOT CLAIMED (the review, 2026-12-03). Where the reach's lane - or a
+  // natural channel's - was all the lane a plan had, and the route without it is what ships (above), `lane` stood true
+  // over a `how` with no kind of lane in it and no mark counted, and the banner worded that as "Keeping right: " and
+  // stopped. That is no lane, and no banner. A mark counted on the route that ships - kept, or on its wrong hand - is
+  // still something to say, and is said; and so is a lane some of whose route is NOT laned (`gaps`: the chart's lane
+  // with its claim gone at this re-gate is PARTIAL, as it always was - the operator is told she is not keeping right
+  // in water where she was to).
+  const said = lane && (how.pairs || how.charted || how.narrow || how.reach || how.natural || how.gaps || mk.kept > 0 || mk.wrong > 0);
+  return {route, lane: said, partial: said && (how.gaps || mk.wrong > 0), how, marks: kr.marks, keep: shipped.keep};
 }
 /** The model a plan's leg INTO `wp` is routed on when it is a survey's own leg (routePlan's `ropts.svKo`, keyed by the
  *  survey's id on the waypoint), or null - the chart's own. routePlan records it beside each leg it refuses
@@ -1273,8 +1456,10 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // back afterwards: this runs channelLaneRoute once per leg, so a per-call flag would
   // report only whichever leg happened to be last.
   let lane = false, partial = false, insideStandoff = 0;
-  const how = {pairs: false, charted: false, narrow: false, reach: false, gaps: false, marks: {kept: 0, wrong: 0, stbd: 0, port: 0}};
+  const how = {pairs: false, charted: false, narrow: false, reach: false, natural: false, gaps: false,
+               marks: {kept: 0, wrong: 0, stbd: 0, port: 0}};
   const dfs = [], runs = [];                                     // deep water first, each transit leg's (deepFirst)
+  const cfs = {taken: [], refused: [], gainM: 0, dLenM: 0};       // channel first, each transit leg's (channelfirst.js)
   const want = (standoffM > buf + 0.05) ? standoffM : buf;
   // ⚠ EACH LEG'S MARKS ARE JUDGED ON THAT LEG'S OWN PART OF THE ROUTE THAT SHIPS, and every pass
   // counts - but ONE pass, of a mark beside the waypoint two legs share, is counted once (both
@@ -1291,6 +1476,10 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // line stands wherever it is clear; only a leg the router has to take round something takes the open water round it).
   // Default: "detours" for a pure transit (keepRightAll), "all" for a plan's transit legs. V.OPEN_WATER === false: off.
   const owMode = V.OPEN_WATER === false ? false : ((ropts && ropts.openWater) || (keepRightAll ? "detours" : "all"));
+  // CHANNEL FIRST on each transit leg (2026-12-02, channelfirst.js), as planNogoRoute does - and on the same legs as open
+  // water first, for its reason: a DRAWN transit's own line stands wherever it is clear, and only a leg the router has to
+  // take round something is brought into a charted channel beside it. V.CHANNEL_FIRST === false: off.
+  const cfMode = V.CHANNEL_FIRST === false ? false : ((ropts && ropts.openWater) || (keepRightAll ? "detours" : "all"));
   const owLegs = [];
   wps.forEach((wp, i)=>{
     const transit = keepRightAll || i===0 || !!(transitAt && transitAt.has(i));   // the legs the page routes itself
@@ -1339,26 +1528,41 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       // the buffer - counted in insideStandoff - keeps the buffer's pass.
       // DEEP WATER FIRST on each transit leg, as planNogoRoute does (deepFirst): at the clearance the leg was found at.
       const found = atStandoff ? want : buf;
-      const passLeg = (lg) => deepLanePass([prev, ...lg], ref, koT, found, (pth, kD) => {
+      const cfOn = cfMode && (cfMode === "all" || routerLeg.length > 1);
+      const legEnds = {start: i > 0, end: i < wps.length - 1};
+      const run = (p) => deepLanePass(p, ref, koT, found, (pth, kD) => {
         const kr0 = channelLaneRoute(pth, ref, kD, buf, {standoffM: atStandoff ? want : 0});   // see planNogoRoute
         return atStandoff ? keepStandoff(kr0, pth, ref, kD, want) : kr0;
       });
-      let {kr, df} = passLeg(leg);
+      const plainLeg = (lg) => ({...run([prev, ...lg]), cf: null});
+      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, koT, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || [], legEnds))
+                                    : plainLeg(lg));
+      const first = passLeg(leg);
+      let {kr, df, cf} = first;
       // A BUOY OUTRANKS OPEN WATER (buoysOutrankOpenWater), as in planNogoRoute
       if(owEntry && owEntry.used){
-        const B = buoysOutrankOpenWater(prev, wp, ref, koT, found, routerLeg, leg, {kr, df}, passLeg,
-                                        (k) => markVerdicts(k.route, ref, k.marks || [], {start: i > 0, end: i < wps.length - 1}), owChart);
-        ({kr, df} = B); leg = B.leg; owEntry.held = B.held;
+        const owLeg = leg;
+        const outrank = (P, pass) => buoysOutrankOpenWater(prev, wp, ref, koT, found, routerLeg, owLeg, P, pass,
+                                                           (k) => markVerdicts(k.route, ref, k.marks || [], {start: i > 0, end: i < wps.length - 1}), owChart);
+        const B = outrank({kr, df, cf}, passLeg);
+        ({kr, df, cf} = B); leg = B.leg; owEntry.held = B.held;
         if(B.router){ owEntry.used = false; owEntry.why = "a buoy's proper hand"; }
+        cf = channelGainShipped({kr, df, cf}, first.own || first, plainLeg, outrank, ref, koT);   // (as planNogoRoute)
       }
       if(df) dfs.push(df);
+      if(cf){
+        for(const t of cf.taken) cfs.taken.push({...t, leg: i});
+        for(const r of cf.refused) cfs.refused.push({...r, leg: i});
+        if(cf.taken.length){ cfs.gainM += cf.gainM || 0; cfs.dLenM += cf.dLenM || 0; }   // (what shipped: channelFirstPass)
+      }
       seg = kr.route; if(kr.lane) lane = true; if(kr.partial) partial = true;
       // (its margin water as it ships: from her position on the first leg, at its end on the last - else at a waypoint)
       if(df) for(const r of marginRuns(seg, ref, koT, found, df.ko.deep.soft))   // (as the leg was planned: softened)
         runs.push({...r, w1: out.length + r.v1 - 1,             // (the stretch's end in the plan's route: seg[k] is out[out.length + k - 1])
                    end: (r.end === "start" && i === 0) || (r.end === "end" && i === wps.length - 1) ? r.end : r.end ? "waypoint" : null});
       if(kr.how){
-        for(const f of ["pairs", "charted", "narrow", "reach", "gaps"]) if(kr.how[f]) how[f] = true;
+        for(const f of ["pairs", "charted", "narrow", "reach", "natural", "gaps"]) if(kr.how[f]) how[f] = true;
+        if(kr.how.naturalCut) how.naturalCut = true;   // (said by the Intent card with `natural`: asv.html setPlanIntent)
       }
       // (a mark too near this leg's start or end is counted where that end is a waypoint between two of its legs - not
       // at the transit's own start, the vessel's position, nor at its last waypoint: see markPassRoute's `reach`)
@@ -1390,6 +1594,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
           deep: dfs.length ? deepSaid(dfs, runs) : null,
+          // (channel first: every transit leg's together - what it gained and cost only where a stretch stands)
+          channel: cfs.taken.length ? cfs : cfs.refused.length ? {taken: [], refused: cfs.refused} : null,
           // (beside `unroutable`, in its order: the survey whose own chart refused each leg, or null - the chart's own.
           //  Only with survey charts handed in, so a plan routed without them answers exactly as it always did.)
           ...(ropts && ropts.svKo ? {unroutableSv} : {})};

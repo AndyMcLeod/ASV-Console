@@ -210,7 +210,7 @@ check("9. SINGLES FAR APART ARE NOT ONE CHANNEL: a red 2 and a green 1 of other 
 // ── THE WORDS ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const say1 = P.offshoreNote({ marks: { offshore: 2, offshoreWrong: 0 } }), say2 = P.offshoreNote({ marks: { offshore: 1, offshoreWrong: 1 } });
 const say0 = P.offshoreNote({ marks: { kept: 3, offshore: 0 } }), rule9 = P.buoyageNote(false, false, south.how);
-const banners = (H.match(/\[openWaterNote\(plan\.openWater, fmtDist\), buoyageNote\(plan\.lane, plan\.partial, plan\.how\), offshoreNote\(plan\.how\), deepNote\(plan\.deep, fmtDist\), mooredNote\(plan\)\]/g) || []).length;
+const banners = (H.match(/\[openWaterNote\(plan\.openWater, fmtDist\), channelNote\(plan\.channel, fmtDist\), buoyageNote\(plan\.lane, plan\.partial, plan\.how\), offshoreNote\(plan\.how\), deepNote\(plan\.deep, fmtDist\), mooredNote\(plan\)\]/g) || []).length;
 // the Intent card's own lines, DRIVEN (the page's offshoreWhy), and asked of every plan - after the lane's block, not in it
 const grabFn = (name) => { const st = H.indexOf("function " + name + "("); let k = H.indexOf("{", st), dp = 0;
   for (;;) { const c = H[k]; if (c === "{") dp++; else if (c === "}") { dp--; if (!dp) break; } k++; } return H.slice(st, k + 1); };
@@ -225,7 +225,7 @@ check("8. THE WORDS: the banner says the offshore marks kept - and any NOT kept 
             && say0 === "" && rule9 === "" && banners === 3
             && why2.length === 2 && why2[0].t === "lane" && /kept off the dangers of 2 offshore marks/.test(why2[0].s)
             && why2[1].t === "warn" && /^1 offshore mark NOT kept between her and the danger beside it/.test(why2[1].s) && why0.length === 0
-            && iLane > 0 && iCall > iLane && SPI.indexOf("}", SPI.indexOf("Rule 9 lane ridden, but PARTIAL")) < iCall,
+            && iLane > 0 && iCall > iLane && SPI.indexOf("}", SPI.indexOf("keeping right, but PARTIAL")) < iCall,
       () => JSON.stringify([say1, say2, say0, rule9]) + "; banners " + banners + "; card " + JSON.stringify(why2.map((x) => x.t + ": " + x.s.slice(0, 40)))
             + "; called after the lane block " + (iCall > iLane));
 
@@ -233,20 +233,31 @@ check("8. THE WORDS: the banner says the offshore marks kept - and any NOT kept 
 // Two unnumbered marks in a river 400 m wide (no fairway charted, no channel's marks about), each beside its own bank: each
 // is an offshore mark - the red off the west bank, the green off the east - and she is on the safe side of both already.
 // They make no buoyed reach: she is not laned right of center between them (buoyedReachLane's `known`), and nothing moves.
+// (2026-12-02, NATURAL CHANNELS: a river 400 m wide between two banks is a channel by its shape, and she keeps right in
+// it - so "nothing moves" is asked of the lane as it was, natural channels not asked for; and asked for (`natural: true`,
+// as the planner asks by the operator's Route rules) it is the BANKS that lane her, said as that - `how.natural`, never
+// `how.reach` - with both marks offshore marks still, on their safe hands.)
 const riverMarks = [mk(-160, 1000, 1, undefined, "unnamed"), mk(150, 1800, -1, undefined, "unnamed")];
 const river = { polys: banks, lines: [], marks: riverMarks, sys: [], chans: [],
                 points: riverMarks.map((m) => ({ e: m.e, n: m.n, r: 0, kind: "a channel buoy" })) };
-const rv = R.channelLaneRoute([gll(-100, -1500), gll(-100, 4500)], GF, river, 5, {});
-const eRiver = [1200, 1400, 1600].map((n) => { const pts = rv.route.map((q) => GF.toEN(q));
+const riverRun = [gll(-100, -1500), gll(-100, 4500)];
+const eAtN = (r) => [1200, 1400, 1600].map((n) => { const pts = r.route.map((q) => GF.toEN(q));
   for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i];
     if ((a.n - n) * (b.n - n) <= 0 && a.n !== b.n) return a.e + (b.e - a.e) * (n - a.n) / (b.n - a.n); } return null; });
+const rv = R.channelLaneRoute(riverRun, GF, river, 5, {}), eRiver = eAtN(rv);
+const rvN = R.channelLaneRoute(riverRun, GF, river, 5, { natural: true }), eNat = eAtN(rvN);
 check("10. NO REACH BETWEEN OFFSHORE MARKS: an unnumbered red off a river's west bank and an unnumbered green off its east, "
       + "800 m apart along her route, are both offshore marks on their safe hands - and no buoyed reach is laid between them: "
-      + "she is not laned right of center, nothing moves",
-      () => rv.marks.filter((k) => k.offshore).length === 2 && rv.how.reach === false && rv.how.marks.offshore === 2
-            && eRiver.every((e) => e != null && Math.abs(e + 100) < 1),
-      () => "offshore " + rv.marks.filter((k) => k.offshore).length + "; reach " + rv.how.reach + "; e at n 1200/1400/1600 = "
-            + eRiver.map(f1).join(", ") + " (her path: -100)");
+      + "natural channels not asked for, she is not laned right of center, nothing moves; asked for, it is the river's BANKS that "
+      + "lane her right of center (said as a natural channel, not a buoyed one), both marks offshore marks on their safe hands still",
+      () => rv.marks.filter((k) => k.offshore).length === 2 && rv.how.reach === false && !rv.how.natural && rv.how.marks.offshore === 2
+            && eRiver.every((e) => e != null && Math.abs(e + 100) < 1)
+            && rvN.marks.filter((k) => k.offshore).length === 2 && rvN.how.reach === false && rvN.how.natural === true
+            && rvN.how.marks.offshore === 2 && !rvN.how.marks.offshoreWrong
+            && eNat.every((e) => e != null && e > 50 && e < 150 - 30),
+      () => "natural off: offshore " + rv.marks.filter((k) => k.offshore).length + "; reach " + rv.how.reach + "; e at n 1200/1400/1600 = "
+            + eRiver.map(f1).join(", ") + " (her path: -100); natural on: natural " + rvN.how.natural + ", reach " + rvN.how.reach
+            + ", marks " + JSON.stringify(rvN.how.marks) + ", e = " + eNat.map(f1).join(", "));
 
 // ── THE WHOLE BERTH (Andy, 2026-10-13: "yes, hold offshore marks to the full 30 m berth") ─────────────────────────
 // Live off Rockport, deep water first's route came past Oak Rock Buoy 2 already on its safe side, 15 m off: the stage moved

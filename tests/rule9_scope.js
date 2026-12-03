@@ -10,6 +10,15 @@
 //    the channel. In open bay or open ocean transits and while running various survey
 //    patterns the rule should not be considered."
 //
+// SINCE 2026-12-02 the feature is KEEPING RIGHT IN CHANNELS, not "Rule 9" (Andy: "Lets remove the specific
+// phrasing of the 'Rule 9 Stay Right' and just try to identify channels marked on charts and natural channels
+// wherein the ASV should stay to the right based on its direction of travel"), and wider water between two banks
+// is laned again where it is a NATURAL CHANNEL - by a test of its own (width, length, both banks seen), said as
+// its own kind, and only where a passage ASKS for it (`opts.natural`: tests/natural_channel.js). Nothing in this
+// suite asks. It pins the scope of the lane's own stages - the pair lane and the narrow-water lane - and that
+// scope stands exactly: 300 m of open bay is not narrow water, and a survey pattern is never laned. The suite
+// keeps its name, and COLREGS Rule 9 is still the reasoning behind where the lane lies.
+//
 // THE GEOMETRY WAS NEVER THE PROBLEM - THE SCOPE WAS. tests/buoy_lane.js already pins the
 // lane itself (the quarter-width offset, both directions, the six invariants that each
 // cost a live failure). Nothing here touches any of that. This suite is about the two

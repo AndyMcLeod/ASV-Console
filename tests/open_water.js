@@ -298,8 +298,11 @@ const BA = gll(0, 11000), BB = gll(0, -11000);
   const b6 = P.buoysOutrankOpenWater(BA, BB, GF, BAY, 5, legR, legO, pass(legO), pass, insideOnly, null);
   // the wiring: both planners judge the wider way, after the stages, with the router's own leg
   const PJ = fs.readFileSync(JS("passage.js"), "utf8").split("\r\n").join("\n");
-  const wired = /let \{kr, df\} = passLeg\(leg\), owHeld = 0;[^\n]*\n[^\n]*\n\s*if\(openWater && openWater\.used\)\{\s*\n\s*const B = buoysOutrankOpenWater\(from, to, ref, ko, found, routerLeg, leg, \{kr, df\}, passLeg,/.test(PJ)
-    && /let \{kr, df\} = passLeg\(leg\);[^\n]*\n[^\n]*\n\s*if\(owEntry && owEntry\.used\)\{\s*\n\s*const B = buoysOutrankOpenWater\(prev, wp, ref, koT, found, routerLeg, leg, \{kr, df\}, passLeg,/.test(PJ)
+  // (`cf` rides with them since 2026-12-02: channel first's answer for the path that ships - tests/channel_first.js;
+  //  and since 2026-12-03 the judging is a function of its own there, `outrank`, which channelGainShipped asks a second
+  //  time of the route with channel first off - tests/channel_first.js 16d)
+  const wired = /const first = passLeg\(leg\);\n\s*let \{kr, df, cf\} = first, owHeld = 0;\n[^\n]*\n\s*if\(openWater && openWater\.used\)\{\s*\n\s*const owLeg = leg;\n\s*const outrank = \(P, pass\) => buoysOutrankOpenWater\(from, to, ref, ko, found, routerLeg, owLeg, P, pass,[^\n]*\n[^\n]*\n\s*const B = outrank\(\{kr, df, cf\}, passLeg\);/.test(PJ)
+    && /const first = passLeg\(leg\);\n\s*let \{kr, df, cf\} = first;\n[^\n]*\n\s*if\(owEntry && owEntry\.used\)\{\s*\n\s*const owLeg = leg;\n\s*const outrank = \(P, pass\) => buoysOutrankOpenWater\(prev, wp, ref, koT, found, routerLeg, owLeg, P, pass,[^\n]*\n[^\n]*\n\s*const B = outrank\(\{kr, df, cf\}, passLeg\);/.test(PJ)
     && /if\(B\.router\) openWater = \{\.\.\.openWater, used: false, why: "a buoy's proper hand"\};/.test(PJ)
     && /if\(B\.router\)\{ owEntry\.used = false; owEntry\.why = "a buoy's proper hand"; \}/.test(PJ)
     && /held: owHeld,/.test(PJ) && /owEntry\.held = B\.held;/.test(PJ);
@@ -396,9 +399,9 @@ const BA = gll(0, 11000), BB = gll(0, -11000);
   // eslint-disable-next-line no-new-func
   if (handler) { new Function("V", "$", "pathReadings", handler[0])(Vp, () => sw, () => readings++);
                  sw.onchange(); afterOff = Vp.OPEN_WATER; sw.value = "first"; sw.onchange(); }
-  const banners = (H.match(/\[openWaterNote\(plan\.openWater, fmtDist\), buoyageNote\(/g) || []).length;
+  const banners = (H.match(/\[openWaterNote\(plan\.openWater, fmtDist\), channelNote\(plan\.channel, fmtDist\), buoyageNote\(/g) || []).length;
   const SPI = new Function("deepWhy", "openWaterWhy", "fmtDist", ["let planGen = 0, cmdGen = 0, escapeGen = 0, cmdKind = null, cmdUnstamped = 0, cmdPressedMax = 0, sentGen = 0, sentKind = null, planIntent = null, guardOverride, edgeSpentM, edgeCount, guardActedAt, holdWant, edgeSearchAt;",
-    "const arrivalSay = () => null, offshoreWhy = () => [], wptRole = () => '';", grab("setPlanIntent"), "return setPlanIntent;"].join("\n"))(() => [], OW.openWaterWhy, fmt);
+    "const arrivalSay = () => null, offshoreWhy = () => [], channelWhy = () => [], wptRole = () => '';", grab("setPlanIntent"), "return setPlanIntent;"].join("\n"))(() => [], OW.openWaterWhy, fmt);
   const at10 = gll(0, 0);
   const piOW = SPI("goto", { routed: true, lane: false, openWater: one }, [at10, at10]), piNone = SPI("goto", { routed: true, lane: false }, [at10, at10]);
   check("10. THE PAGE: \"Open water\" under Route rules, First by default; Off sets V.OPEN_WATER false, First back true, and "

@@ -331,7 +331,7 @@ const PRELUDE = [
   // (deep water first's words, 2026-10-12: no margin layer in this world - tests/deep_first.js is theirs)
   "const deepNote = () => '';",
   // (open water first's words, 2026-10-14: tests/open_water.js is theirs)
-  "const openWaterNote = () => '';",
+  "const openWaterNote = () => '', channelNote = () => '';",   // (channel first's words ride the same banners, 2026-12-02)
   "const fmtDist = (m) => Math.round(m) + ' m';",
   // doRTH now asks rthTooFar() before it routes (2026-09-23), and that needs a distance. The
   // page's distTo is an import from geodesy.js, which a new Function cannot reach; this is

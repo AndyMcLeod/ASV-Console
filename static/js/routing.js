@@ -1212,7 +1212,7 @@ function tangentsEN(samp, h = 1) {
  * path outright, it also reshaped the lane at a square corner of that path, where "across it"
  * means little: the bay into Roosevelt Inlet.)
  */
-function slewField(T, g, pin, jog) {
+export function slewField(T, g, pin, jog) {
   const N = T.length, F = new Float64Array(N), B = new Float64Array(N), E = new Float64Array(N);
   const gi = (i) => g + ((jog && jog[i]) || 0);                    // between i-1 and i
   for (let i = 1; i < N; i++) F[i] = Math.max(F[i - 1] - gi(i), Math.min(F[i - 1] + gi(i), T[i]));
@@ -1258,7 +1258,7 @@ function median(a) {
  * @returns {?object} {samp, st, N, STEP, SB, TAN, ch, own, ramp, T, en} or null with no
  *   charted channel in reach.
  */
-export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf) {
+export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf, opts = {}) {
   const rings = chartRings(ko);
   if (!pathLL || pathLL.length < 2 || !rings.length) return null;
   const en = pathLL.map((p) => frame.toEN(p));
@@ -1378,7 +1378,9 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf)
   };
 
   // 'good': measured; 'in': in charted water and not measured (or an opening); 'out': neither.
-  const CAPTURE = LANE_CAPTURE_STANDOFF_M(buf);
+  // (`opts.captureM`: CHANNEL FIRST's own reach, channelfirst.js - how far beside a channel her route may run and still be
+  //  measured against it. The lane's own capture is what it always was.)
+  const CAPTURE = opts.captureM ?? LANE_CAPTURE_STANDOFF_M(buf);
   const ch = new Array(N).fill(null), kind = new Array(N).fill('out');
   for (let i = 1; i < N - 1; i++) {
     const c = chord(i, CAPTURE);
@@ -2784,6 +2786,124 @@ export const REACH_ANCHOR_GAP = 6;
 export const REACH_HOLD_ROUNDS = 3;
 
 /**
+ * A NATURAL CHANNEL (Andy, 2026-12-02: "just try to identify channels marked on charts and natural channels wherein the
+ * ASV should stay to the right based on its direction of travel"; and "A river may be treated as a natural channel, but
+ * may also have a designated charted channel through a portion of it").
+ *
+ * Until then a reach was water MARKS had said was a channel, and unmarked water was laned only between banks no more
+ * than NARROW_MAX_M apart (his 2026-08-31 call, after a keep-right lane had been laid down open bays: "It applies only
+ * within narrow channels"). A natural channel is the reach lane's own cross-section with no mark to say so, and what says so
+ * instead is the water's SHAPE, each part of it a policy number said out loud:
+ *   - two edges - a bank, a shoal at her floor, a local restricted area - each within REACH_EDGE_M of her, an opening
+ *     read across as in any reach, and no more than NATURAL_MAX_WIDTH_M apart as they typically stand over the window
+ *     round her - bank to bank, whatever she keeps off them (a bay, a sound, a harbor's outer roads are wider, and
+ *     are open water);
+ *   - for at least NATURAL_RATIO times its width along her route, and NATURAL_MIN_M (a cove she runs the length of, a
+ *     basin, the gap between an islet and the shore are about as wide as they are long, and are no channel) - stretches
+ *     NATURAL_JOIN_M apart read as one, and a marked reach it runs straight on from as part of its length;
+ *   - and NOTHING ELSE SAYING WHERE THE CHANNEL IS. Not where the chart's lane rides her, nor in a reach her marks
+ *     delimit; not where a buoyed channel (`ko.chans`: the gates of two buoy lines) lies anywhere across the water
+ *     between her banks, nor in a charted one (a Fairway, a Dredged Area) the chart's lane does not ride her in; and
+ *     not in a river the Corps chart (keepouts.js AS_CHARTED_BANDS), which has a navigation channel its whole length,
+ *     the water from it to the banks the shallows (A RIVER'S CHANNEL HAS EDGES, in buoyedReachLane).
+ *   - A CHARTED CHANNEL THROUGH PART OF IT is the chart's lane's where her path is in or by it, and channel first has
+ *     brought her into it where it is on her way (channelfirst.js). Where neither has, she keeps the natural channel's
+ *     starboard side on past it - and never a charted channel's PORT half: where the natural line falls there, hers
+ *     is three quarters of the way across the charted one (A CHARTED CHANNEL SHE IS NOT IN, in buoyedReachLane).
+ * The lane itself is a reach's own: three quarters of the way across, only ever to starboard, the cone at every mark, a
+ * rock passed and never an edge, the route that ships judged against the route without the lane - and a natural stretch
+ * that fails that costs her no buoyed reach and no other natural stretch: channelLaneRoute lays the lane again without
+ * the stretch at fault (the nearest to what the judge found, within NATURAL_FAULT_M; NATURAL_DROP_ROUNDS times), and
+ * without any natural one where that does not mend it.
+ *   ⚠ BUT NOT ITS MARGINS (the review, 2026-12-03). A reach has its marks to say where the channel is, and the lane's
+ * own margins - its standoff inside the bank, its floor off a rock, a channel buoy's pass distance - are margins
+ * inside water those marks vouch for. Nothing vouches for a natural channel but the chart. So where the NATURAL lane
+ * moves her (buoyedReachLane `natD`) each of them is the wider one:
+ *   - NATURAL_BERTH_M off a rock (below), and off everything else on her starboard hand - the bank, and whatever is
+ *     the bank to the lane: a pile, a pier, an islet charted as a point, a rock with a buoy beside it (NO NEARER
+ *     ANYTHING ON HER STARBOARD HAND THAN THAT CHANNEL'S BERTH);
+ *   - an offshore mark's whole berth, as in open water (AN OFFSHORE MARK ITS WHOLE BERTH);
+ *   - the line of a mark no reach vouches for - a mark whose hand was not read, or an offshore mark - held for
+ *     MARK_NEIGHBOR_M either side of the mark, a mark's berth inside it (A MARK'S LINE HOLDS BEYOND THE MARK);
+ *   - and a stretch of her marks' own too short to carry the marks' lane, which the natural lane carries her through
+ *     at its own line, is the natural channel's in all of this (A SHORT REACH IN A NATURAL CHANNEL).
+ * Between the marks of a reach long enough to be one the lane is the marks' own, as it was before natural channels
+ * were read - FROM ABOUT 300 m INSIDE ITS END MARKS (the review, 2026-12-03; tests/natural_channel.js 3b, 3d). At a
+ * reach's ends she comes to the marks' lane from the natural channel's line and not from her own route: 12.5 m to
+ * starboard of the lane not asked at the first mark of a reach of beacons in a river 400 m wide, and nowhere between
+ * the marks to port of it. And the berth of a rock in the natural water just outside a reach carries on into it: one
+ * on the river's line 150 m short of the first mark is passed 50.1 m off (41.9 m not asked), and that pass and the
+ * ease after it stand 58.4 m to port of the lane not asked just inside the mark - toward the marked channel's middle
+ * and never past it - with the reach's own lane again by its second mark. Cut off at the reach's first mark, the pass
+ * would take her nearer the rock.
+ */
+export const NATURAL_MAX_WIDTH_M = 500;
+export const NATURAL_RATIO = 3;
+/** (⚠ As things stand this floor never binds, and the SHORTEST natural channel is about 600 m. Water under about 150 m
+ *  wide is the narrow-water lane's, so NATURAL_RATIO widths is about 460 m or more; and from there to 200 m wide a
+ *  channel is read as one from about 600 m of length - 680 m at a 10 m buffer - and not from its three widths, 480 to
+ *  600 m: her banks' typical distance is the middle one over a window of CHART_EDGE_WINDOW_M either way, and over a
+ *  shorter channel most of that window is the open water past its ends. From about 210 m wide the three widths govern
+ *  (within 3 m of them from 230 m: ITS LENGTH IS THE CHART'S TOO). Measured 2026-12-03 between two islands, at buffers
+ *  of 3, 5 and 10 m; a shorter one is not laned - her own route, as before natural channels were read.) */
+export const NATURAL_MIN_M = 300;
+export const NATURAL_JOIN_M = 200;
+/** How closely a natural channel's two banks are read where its length is near the limit (meters; buoyedReachLane, ITS
+ *  LENGTH IS THE CHART'S TOO): a tolerance on the chart's own outline, with no vessel's buffer or standoff in it - so the
+ *  same water is the same channel to every vessel. */
+export const NATURAL_END_M = 0.5;
+export const NATURAL_FAULT_M = 1000;
+export const NATURAL_DROP_ROUNDS = 3;
+/**
+ * ⚠ A ROCK IN A NATURAL CHANNEL IS GIVEN A WIDE BERTH (2026-12-03). Between her marks the lane passes a ROCK (below: a
+ * charted rock, wreck or obstruction, a small shoal patch or islet) at the lane's own floor, its `rockModel`'s: the
+ * marks vouch for the water between them. Nothing vouches for a natural channel but the chart's depths, and a charted
+ * danger is where those are least to be trusted ("There should be an awareness that although the ENC is an excellent
+ * source of data it can be inaccurate in some instances" - Andy, 2026-10-12, of the shallow spot the margin layer
+ * exists for). So abeam of a natural channel a rock's floor is this berth, where the lane's own is less: deep water
+ * first's berth off the same dangers (keepouts.js DEEP_BERTH_M; the two are asserted equal in
+ * tests/natural_channel.js), which the lane pass keeps already wherever that margin is armed - this is the same
+ * berth where it is RELEASED, a harbor's end or a stretch with no deeper way.
+ *   Replayed off Honolulu before it (21.318 N 157.894 W: the last kilometer of a plan, the margin released at her
+ * destination), the natural lane up a trough beside a charted fairway passed two charted obstructions and a wreck
+ * 22.0, 27.9 and 22.4 m off, where her own route passed them 85.2, 96.9 and 48.8 m off; and in a river 400 m wide a
+ * rock on the three-quarter line was passed 8.7 m off at a 3 m buffer, between the rock and the bank.
+ *   ⚠ AND ON THE SIDE HER LINE PASSES IT, NOT WHICHEVER IS THE SMALLER MOVE. Between marks the lane takes the smaller
+ * move, at its floor either side; here that put her between a rock on the three-quarter line and the bank, 105 m of
+ * water, with 295 m of river on its other side. In a natural channel:
+ *   - a rock ON the line (the line no further to starboard of it than the lane's own floor), or to starboard of the
+ *     line, is passed on HER OWN PATH'S side - the line comes toward her path, toward the middle of the channel - and
+ *     she is never brought nearer it than her own path passes it: a rock her route passes inside the berth is passed
+ *     as her route passes it;
+ *   - a rock the line already leaves to port, by that floor or more, is left to port: the pass is widened to the berth
+ *     on that side - she keeps her side of the channel past a rock in its middle - but only where the berth then holds
+ *     BOTH ways, off the rock and off the bank beyond it; where it does not, on her own path's side as above. And this
+ *     is asked however near her own path passes the rock on its other side: beyond it she is not on her path's side of
+ *     it at all (in a river 300 m wide the narrow-water lane had laid her path 43 m from a rock in its middle, and
+ *     the line passed it 47 m off on the other hand unasked);
+ *   - a rock the line already clears by the berth, on either side, moves nothing, as ever.
+ *   ⚠ AND NOT ONLY A ROCK (the review, 2026-12-03): the bank has this berth too, and all that is the bank to the lane
+ * - A NATURAL CHANNEL, above: BUT NOT ITS MARGINS.
+ */
+export const NATURAL_BERTH_M = 50;
+/**
+ * How much further off than that berth the natural lane lays its own line, meters (the second review, 2026-12-03).
+ * The berth is the ROUTE's, and two things stand between the line and the route that ships. A bank ray reads its edge
+ * to half its own step, either way - so half a step comes off as well, where the berth is laid - and the smoothing
+ * that follows rounds the foot of an ease a little way back toward what a limit is for, past the flat the limit is
+ * held over. Laid at the berth itself, the line rode a river's bank 48.7 m off it in a river 160 m wide, and a pile
+ * the line passed 50 m off was passed 46.0 m off by the route - where her route without the lane passes it 55.0.
+ * (And the route is asked: channelLaneRoute, ITS BERTH - OF THE ROUTE THAT SHIPS.)
+ */
+export const NATURAL_BERTH_EASE_M = 3;
+/** (how far round a sample of a bank ray the banks' clearance is asked, meters: buoyedReachLane `skipOf` - the further,
+ *  the more of an open ray one question clears, and the more of the chart that question reads) */
+const RAY_LOOK_M = 150;
+/** (how finely the water between her banks is asked for a charted or buoyed channel, meters: half the narrowest
+ *  dredged cut on the charts replayed) */
+const NATURAL_ACROSS_STEP_M = 10;
+
+/**
  * A ROCK: a keep-out no bigger than this across - a charted rock, wreck or obstruction, a small shoal
  * patch or islet, or a cluster of them - standing at least twice the lane's floor off everything else.
  * It is a shallow point on the sea bottom to be passed, on either side, and not an edge of the
@@ -2817,6 +2937,10 @@ export const NEW_TURN_NEAR_M = 30;
 /** Does route B (EN points) turn more than MARK_JOIN_MAX_DEG anywhere route A does not turn as sharply (within 5
  *  degrees) within NEW_TURN_NEAR_M? - the reach lane's own turns, judged where they are (channelLaneRoute's `finish`). */
 export function newLaneTurn(A, B) {
+  return !!newLaneTurnAt(A, B);
+}
+/** ... and WHERE: the first such vertex of B, or null (channelLaneRoute: the natural stretch at fault). */
+export function newLaneTurnAt(A, B) {
   const turnsOf = (t) => {
     const o = [];
     for (let i = 1; i < t.length - 1; i++) {
@@ -2826,8 +2950,9 @@ export function newLaneTurn(A, B) {
     return o;
   };
   const tA = turnsOf(A);
-  return turnsOf(B).some((q) => q.d > MARK_JOIN_MAX_DEG + 0.5
+  const q = turnsOf(B).find((q) => q.d > MARK_JOIN_MAX_DEG + 0.5
     && !tA.some((r) => r.d >= q.d - 5 && Math.hypot(r.p.e - q.p.e, r.p.n - q.p.n) <= NEW_TURN_NEAR_M));
+  return q ? q.p : null;
 }
 
 /** Two marks of one hand give the channel's edge between them where the water's course from
@@ -2912,7 +3037,12 @@ export const RESTRICTED_LOCAL_M2 = 1e6;
  * @param {function} [opts.owns]    (EN point) -> in water the chart's lane rides, how far short of
  *                                  its own line that lane left her there (meters); else null
  * @param {number} [opts.standoffM] the guard's standoff in this set
- * @returns {{path:Array, used:boolean}}
+ * @param {boolean} [opts.natural]  true: natural channels are reaches too (A NATURAL CHANNEL, above)
+ * @param {Array} [opts.noNatural]  EN points, in turn: the natural stretch nearest each (within NATURAL_FAULT_M,
+ *                                  of those still laid) is not laid
+ * @returns {{path:Array, used:boolean, natural?:boolean, marked?:boolean, dropped?:number}} `natural`: a natural
+ *   channel moved her; `marked`: a reach her marks delimit, or a river's channel, did; `dropped`: the natural
+ *   stretches `opts.noNatural` left out
  */
 export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   const nil = { path: pathLL, used: false };
@@ -2920,7 +3050,8 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // (a river's margin where deep water first armed it - its water outside the channel: A RIVER'S CHANNEL HAS EDGES, below)
   const chanOut = ko && ko.deep ? { polys: (ko.deep.polys || []).filter((q) => q.river), lines: [], points: [] } : null;
   const chanOn = !!chanOut && chanOut.polys.length > 0;
-  if (!pathLL || pathLL.length < 2 || !ko || !(gov.length || chanOn)) return nil;
+  const natOn = opts.natural === true;                         // (A NATURAL CHANNEL, above)
+  if (!pathLL || pathLL.length < 2 || !ko || !(gov.length || chanOn || natOn)) return nil;
   const en = pathLL.map((p) => frame.toEN(p));
   const STEP = Math.max(25, buf * 7), MS = Math.max(2, buf / 2), STANDOFF = Math.max(buf + 2, 6);
   // ⚠ THE SAMPLES ARE ANCHORED AT THE REACH'S OWN MARKS (2026-10-10, resampleAnchoredEN): where each mark stands
@@ -2964,7 +3095,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     const a = delim[i - 1], c = delim[i];
     if ((known(a) || known(c)) && c.s - a.s <= MARK_NEIGHBOR_M && c.s - a.s > 1) spans.push([a.s, c.s, !!(a.k.m.river || c.k.m.river)]);
   }
-  if (!spans.length && !chanOn) return nil;
+  if (!spans.length && !chanOn && !natOn) return nil;
   const inReach = (i) => spans.some(([a, c]) => cum[i] >= a && cum[i] <= c);
   const riverAt = (i) => spans.some(([a, c, r]) => r && cum[i] >= a && cum[i] <= c);   // (a reach a river buoy delimits)
   const iAt = (s) => { let i = 0; while (i < N - 1 && cum[i + 1] <= s) i++; return i; };
@@ -3151,12 +3282,29 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   const markIn = chanOn ? gov.filter((k) => k.m && Number.isFinite(k.m.e) && k.keepStbd !== undefined && !k.offshore && inChan(k.m)).map((k) => k.m) : [];
   const chanIn = chanOn ? samp.map((p) => inChan(p) && !markIn.some((m) => Math.hypot(p.e - m.e, p.n - m.n) <= MARK_NEIGHBOR_M)) : null;
   const chanEdge = new Uint8Array(N), chanSide = [new Uint8Array(N), new Uint8Array(N)];   // [starboard, port]
+  // ⚠ A RAY SKIPS THE WATER IT KNOWS IS CLEAR (`skipOf`; the review, 2026-12-03). Marched a step at a time a ray asks
+  // `blocked` of every MS of its REACH_EDGE_M - 240 times at a 5 m buffer - and a natural channel asks two rays of
+  // every sample with a bank within half a reach's width, whether a lane is laid there or not: 585,151 questions
+  // for the 2,964 rays of a 20 nm Go-To into a harbor (169,267 for 798 with natural channels not asked), where
+  // 10,777 of `blocked` and 9,615 of the banks' clearance now read the same rays to the same edges.
+  //   The banks' clearance at a point (`clearanceM`) is clear water every way from it, so no point nearer than that
+  // less `clr` can be blocked, and the samples of the ray that far on are not asked. Every other is asked as it was,
+  // in the same order - `blocked` still decides each - so the edge a ray reads is the edge it read.
+  //   (Not in a river's channel, `inC`, whose edge is not the banks' alone, nor where a restricted area's limit is
+  // asked beside them, `lim`: those rays are marched whole.)
+  const clear0 = new Float64Array(N).fill(-1);                 // (the banks' clearance at each sample, asked once)
+  const clearAt = (i) => (clear0[i] >= 0 ? clear0[i] : (clear0[i] = clearanceM(samp[i], koWall, REACH_MAX_WIDTH_M / 2 + clr + 1)));
+  const skipOf = (c) => (c > clr ? Math.floor((c - clr - 0.05) / MS) : 0);   // (how many samples on are clear for certain)
   const bank = (i, sg) => {
     const P = samp[i], u = [sg * SB[i][0], sg * SB[i][1]], lim = limits.filter((_, k) => !within[k][i]);
     const inC = !!(chanIn && chanIn[i]), side = chanSide[sg > 0 ? 0 : 1];
-    for (let d = MS; d <= REACH_EDGE_M; d += MS) {
+    const skip = !inC && !lim.length;
+    let d = MS;
+    if (skip) for (let k = skipOf(clearAt(i)); k > 0; k--) d += MS;
+    for (; d <= REACH_EDGE_M; d += MS) {
       const p = { e: P.e + u[0] * d, n: P.n + u[1] * d };
       if (blocked(p, koWall, clr) || lim.some((c) => inRing(p, c))) { if (inC && chanSay) side[i] = 1; return d - MS / 2; }
+      if (skip) { for (let k = skipOf(clearanceM(p, koWall, RAY_LOOK_M)); k > 0; k--) d += MS; continue; }
       // (the channel left `clr` ahead of her, and clear of every ring of it by half a meter: where another chart overlaps
       //  the river's, the console serves the river's areas cut to squares - asv_console.py, SQUARES - and a hairline gap
       //  at a cut reads as no edge; a guard, never met on a chart replayed)
@@ -3216,13 +3364,69 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // (her starboard bank, then: the ray's reading or the nearest thing between the rays - and
   // none at all where the lane would take her further into a restricted area she is in)
   const bankS = (i) => (deeper[i] ? 0 : Math.min(bank(i, 1), Math.max(0, obs[i] - clr)));
+  // ── A NATURAL CHANNEL'S SAMPLES (`natAt`, where `opts.natural`): outside every reach, with something of the bank near
+  // enough for the water to be one at all - within half REACH_MAX_WIDTH_M, so open water costs one clearance a sample
+  // and no ray - and NOTHING ELSE SAYING WHERE THE CHANNEL IS: not a river the Corps chart (`riverSaid`: its margin
+  // water and its channel, armed or not - asked of the whole cross-section, since at a floor the channel is no margin
+  // water of, only the water beside it says so), no buoyed channel anywhere across the water between her banks, and
+  // no charted channel she is IN (`saidAcross`: the chart's lane has ridden that or declined it, and it is not this
+  // lane's to say otherwise).
+  //   ⚠ A CHARTED CHANNEL SHE IS NOT IN DOES NOT END THE NATURAL ONE (2026-12-02; "A river may be treated as a natural
+  // channel, but may also have a designated charted channel through a portion of it", Andy). Where her path is in or
+  // by that channel the chart's lane rides it and its samples are never asked here (`owned`); where it is not -
+  // channel first off, or refused - this lane stood down wherever charted water lay anywhere across the river, and
+  // let her back to her own path for its length: laid on a river 400 m wide with a cut 100 m wide through 1.5 km of
+  // it, her path 50 m to port of the cut, she was taken to the river's starboard side, back ACROSS the cut to her
+  // path, and across it again beyond. She keeps the river's starboard side on past it - and NEVER A CHARTED CHANNEL'S
+  // PORT HALF, where a vessel bound the other way keeps right: where the river's own line falls there, hers is three
+  // quarters of the way across the charted one (`cutLine`).
+  const natAt = new Uint8Array(N);
+  const riverSaid = (() => {
+    const L = natOn ? ko.margin || ko.deep : null;
+    const polys = L ? [...(L.polys || []).filter((q) => q.river), ...(L.sayOnly || [])] : [];
+    return polys.length ? { polys, lines: [], points: [] } : null;
+  })();
+  const chansSaid = natOn ? (ko.chans || []).filter((c) => !c.charted) : [];
+  const chansCut = natOn ? (ko.chans || []).filter((c) => c.charted) : [];
+  const inCut = (q) => { for (const c of chansCut) if (inRing(q, c)) return true; return false; };
+  const saidAcross = (i, s, p) => {
+    if (chansCut.length && inCut(samp[i])) return true;
+    if (!chansSaid.length && !riverSaid) return false;
+    for (let x = -Math.min(p, REACH_EDGE_M); x <= Math.min(s, REACH_EDGE_M); x += NATURAL_ACROSS_STEP_M) {
+      const q = at(i, x);
+      for (const c of chansSaid) if (inRing(q, c)) return true;
+      if (riverSaid && blocked(q, riverSaid, 0)) return true;
+    }
+    return false;
+  };
+  // (the charted channel's own cross-section about the point `t` of sample i's, walked out 5 m at a time and halved to
+  //  under a meter each side: `t` where it is in no charted channel or in one's starboard half, else three quarters
+  //  of the way across that one - no further than the water's own starboard edge `xR`, and never to port of `t`)
+  const cutLine = (i, t, xR) => {
+    if (!inCut(at(i, t))) return t;
+    const edge = (sg) => {
+      let a = t;
+      for (let k = 0; k < 200 && inCut(at(i, a + sg * 5)); k++) a += sg * 5;
+      let b = a + sg * 5;
+      for (let k = 0; k < 3; k++) { const m = (a + b) / 2; if (inCut(at(i, m))) a = m; else b = m; }
+      return a;
+    };
+    const cL = edge(-1), cR = edge(1);
+    return t >= (cL + cR) / 2 ? t : Math.max(t, Math.min(xR, cL + (0.5 + LANE_FRAC / 2) * (cR - cL)));
+  };
+  const nearBank = (i) => clearAt(i) <= REACH_MAX_WIDTH_M / 2 + clr;
   const isCand = new Uint8Array(N);
   const bS = new Float64Array(N).fill(Infinity), bP = new Float64Array(N).fill(Infinity);
   for (let i = 1; i < N - 1; i++) {
-    if (owned(i) || blocked(samp[i], ko, buf) || !(inReach(i) || chanOn)) continue;
+    if (owned(i) || blocked(samp[i], ko, buf)) continue;
+    const reachHere = inReach(i), nat = natOn && !reachHere && !(chanIn && chanIn[i]) && nearBank(i);
+    if (!(reachHere || chanOn || nat)) continue;
     const s = bankS(i), p = bank(i, -1);
     if (chanIn && chanIn[i] && chanSide[0][i] && chanSide[1][i]) chanEdge[i] = 1;   // (both edges: A RIVER'S CHANNEL HAS EDGES)
-    if (!inReach(i) && !chanEdge[i]) continue;   // (a river's channel is a reach: A RIVER'S CHANNEL HAS EDGES)
+    if (!reachHere && !chanEdge[i]) {              // (a river's channel is a reach: A RIVER'S CHANNEL HAS EDGES)
+      if (!nat || saidAcross(i, s, p)) continue;
+      natAt[i] = 1;                                // (... and so is a natural channel: A NATURAL CHANNEL)
+    }
     isCand[i] = 1;
     bS[i] = s; bP[i] = p;
   }
@@ -3239,9 +3443,14 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // side at a time, that was an "opening" on the outside of every bend she cut.
   const WIN = Math.max(2, Math.round(CHART_EDGE_WINDOW_M / STEP)), FAR = 2 * REACH_EDGE_M;
   const far = (v) => (Number.isFinite(v) ? v : FAR);
+  // (A NATURAL CHANNEL COSTS HER NO BUOYED REACH, here too: a marked reach's window reads the reach's own samples and
+  // never a natural channel's beside it, so its edges stand where they stood before natural channels were read at
+  // all. Read together, the natural samples short of Portland's Diamond Island Pass moved the pass's typical banks
+  // 20 m, its lane 14 m - and a lane the judge had refused for its turn shipped, with a 56 degree corner. A natural
+  // sample reads them all: the water is the same water.)
   const typical = (f, i) => {
-    const a = [];
-    for (let j = Math.max(1, i - WIN); j <= Math.min(N - 2, i + WIN); j++) if (isCand[j]) a.push(f(j));
+    const a = [], own = !natAt[i];
+    for (let j = Math.max(1, i - WIN); j <= Math.min(N - 2, i + WIN); j++) if (isCand[j] && !(own && natAt[j])) a.push(f(j));
     return median(a);
   };
   // (`tS`, `tP`: each bank's own typical distance over the same window - Infinity where that side
@@ -3268,8 +3477,10 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // way, which is what this lane is here to mend. Between two buoys on the outside of a bend
   // it is the straight line from the one pass to the other, and by that line "straight" the
   // bend is not there at all.
+  //   (Read off a reach's own samples, never a natural channel's: the course is what the marks' lines are run along,
+  // and those stand where they stood before natural channels were read - A NATURAL CHANNEL COSTS HER NO BUOYED REACH.)
   const LOOK = MARK_COURSE_LOOK_M, H = Math.max(1, Math.round(LOOK / STEP));
-  const mid = samp.map((_, i) => (isCand[i] && Number.isFinite(eS[i]) && Number.isFinite(eP[i]) ? at(i, (eS[i] - eP[i]) / 2) : null));
+  const mid = samp.map((_, i) => (isCand[i] && !natAt[i] && Number.isFinite(eS[i]) && Number.isFinite(eP[i]) ? at(i, (eS[i] - eP[i]) / 2) : null));
   const W = TAN.map((t, i) => {
     let a = null, c = null;
     for (let j = i; j >= Math.max(0, i - H); j--) if (mid[j]) a = mid[j];
@@ -3360,7 +3571,9 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // furthest to starboard she may stand there, and `capB`, the part of that a bank sets.
   const HOLD = Math.max(45, buf * 13), KH = Math.ceil(HOLD / STEP);
   const T = new Float64Array(N), have = new Uint8Array(N), cap = new Float64Array(N).fill(Infinity);
-  const capB = new Float64Array(N).fill(Infinity);
+  const capB = new Float64Array(N).fill(Infinity), wAt = new Float64Array(N);
+  // (each cross-section's port edge as it stands abeam of the sample, and its two edges as they TYPICALLY stand there)
+  const xLat = new Float64Array(N), tLat = new Float64Array(N), tRat = new Float64Array(N);
   for (let i = 1; i < N - 1; i++) {
     if (!isCand[i]) continue;
     capB[i] = Math.max(0, eS[i] - STANDOFF);
@@ -3395,9 +3608,129 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     // something to stay off (`capB`), and no cross-section of a channel.
     const tR = Math.min(tS[i] - STANDOFF, S ? S.x - (S.fixed ? BEACON : D) : Infinity);
     const tL = Pm && Pm.x > 0 ? Pm.x : -Math.min(tP[i] - STANDOFF, Pm ? -Pm.x : Infinity);
-    if (!(tR - tL <= REACH_MAX_WIDTH_M)) continue;
+    // (a natural channel is narrower: no mark has said this water is one - NATURAL_MAX_WIDTH_M, of the typical width,
+    //  which does not flicker from one sample to the next as the width abeam of her does)
+    //   ⚠ AND A NATURAL CHANNEL'S WIDTH IS ITS BANKS' OWN (`wNat`; the review, 2026-12-03). A reach's width is the water
+    // the lane may use: the rays stop `clr` short of each bank, and the lane's standoff comes off that. Asked of a
+    // natural channel, that made its limit a number that moved with her: 524 m from bank to bank was a natural
+    // channel at a 5 m buffer, 544 m at a standoff of 14.7 m and 560 m at one of 27.2 m. What is a channel is the
+    // chart's to say, not her speed's or the set's: bank to bank, whatever she keeps off them. (Its length is asked
+    // against the same width: NATURAL_RATIO, below.)
+    const wNat = tS[i] + tP[i] + 2 * clr;
+    if (!(natAt[i] ? wNat <= NATURAL_MAX_WIDTH_M : tR - tL <= REACH_MAX_WIDTH_M)) continue;
     T[i] = Math.max(0, Math.min(xR, w > 2 * STANDOFF ? xL + (0.5 + LANE_FRAC / 2) * w : (xL + xR) / 2));
-    cap[i] = Math.max(0, xR); have[i] = 1;
+    if (natAt[i] && chansCut.length) T[i] = cutLine(i, T[i], xR);   // (A CHARTED CHANNEL SHE IS NOT IN, above)
+    cap[i] = Math.max(0, xR); have[i] = 1; wAt[i] = natAt[i] ? wNat : tR - tL; xLat[i] = xL; tLat[i] = tL; tRat[i] = tR;
+  }
+  // ⚠ AND A NATURAL CHANNEL IS LONG FOR ITS WIDTH (NATURAL_RATIO, NATURAL_MIN_M): with no mark to say the water is a
+  // channel, its shape must - a cove 400 m wide she runs 700 m of, a basin, the water between an islet and the shore
+  // have two banks and are none. Stretches NATURAL_JOIN_M apart are one (a side channel's mouth, a charted cut across
+  // the water), and a marked reach it runs straight on from counts as its length: the same water, a mark further on.
+  let dropped = 0;
+  if (natOn) {
+    const JN = Math.max(1, Math.round(NATURAL_JOIN_M / STEP));
+    // ⚠ AND ITS LENGTH IS THE CHART'S TOO (the second review, 2026-12-03). Counted a sample at a time the length was
+    // her route's: each sample a whole step - 25 m, or seven buffers - from wherever her route began, a sample up to
+    // her clearance PAST the end of a bank still saw that bank (its ray meeting the keep-clear round the corner), and
+    // the width it was asked against was read a ray's step at a time. A river 400 m wide and 1,180 m long was a natural
+    // channel at a 3 m buffer and at a 27.2 m standoff and none at a 5 m buffer; one 1,150 m long, at a 10 m buffer in
+    // a 27.2 m standoff only. So where the count alone does not settle the limit - it can be a step long, and two
+    // steps and twice her clearance short, and its width a ray's step out - the stretch is MEASURED: each end the last
+    // station of her route with a bank on both hands, the samples between at the stations they stand at (they are a
+    // little under a step apart), and its width each sample's own from bank to bank - all off the chart's outline
+    // itself (`bankM`: to NATURAL_END_M, no buffer or standoff in it).
+    //   (An end where the banks only draw apart, where the stretch runs on into a reach of marks, or that a local
+    // restricted area bounds is left as counted - `endOf` null.)
+    // (how far the bank stands from P on the hand `sg`; Infinity where none does within the lane's reach)
+    const bankM = (P, sb, sg) => {
+      for (let d = 0; d <= REACH_EDGE_M;) {
+        const c = clearanceM({ e: P.e + sg * sb[0] * d, n: P.n + sg * sb[1] * d }, koWall, RAY_LOOK_M);
+        if (c < NATURAL_END_M) return d + c;
+        d += c;                                               // (clear water every way for `c`: the ray goes on by it)
+      }
+      return Infinity;
+    };
+    const twoBanks = (P, sb) => Number.isFinite(bankM(P, sb, 1)) && Number.isFinite(bankM(P, sb, -1));
+    const WN = Math.ceil(clr / STEP) + 1;                    // (how many samples past a bank's end can have seen it)
+    // (the station where the two banks end beyond counted sample k, going `sg` along her route)
+    const endOf = (k, sg) => {
+      let at = k, w = 0;
+      while (!twoBanks(samp[at], SB[at])) { at -= sg; if (++w > WN || at < 1 || at > N - 2) return null; }
+      const o = at + sg;
+      if (o < 0 || o > N - 1 || twoBanks(samp[o], SB[o])) return null;
+      let lo = 0, hi = 1;
+      for (let it = 0; it < 12 && (hi - lo) * Math.abs(cum[o] - cum[at]) > NATURAL_END_M; it++) {
+        const m = (lo + hi) / 2;
+        const P = { e: samp[at].e + (samp[o].e - samp[at].e) * m, n: samp[at].n + (samp[o].n - samp[at].n) * m };
+        if (twoBanks(P, SB[m < 0.5 ? at : o])) lo = m; else hi = m;
+      }
+      return cum[at] + sg * ((lo + hi) / 2) * Math.abs(cum[o] - cum[at]);
+    };
+    for (let i = 0; i < N; i++) {
+      if (!(have[i] && natAt[i])) continue;
+      let last = i;
+      for (let j = i + 1; j < N && j - last <= JN; j++) if (have[j] && natAt[j]) last = j;
+      const ws = [];
+      for (let k = i; k <= last; k++) if (have[k] && natAt[k]) ws.push(wAt[k]);
+      let a = i, b = last;
+      while (a > 0 && have[a - 1] && !natAt[a - 1]) a--;
+      while (b < N - 1 && have[b + 1] && !natAt[b + 1]) b++;
+      // (ITS LENGTH IS THE WATER WITH TWO BANKS SEEN, not the stretch the opening rule carries those banks across: past
+      // the ends of a basin 400 m wide and 900 m long both rays find nothing, the typical bank stands in for each, and
+      // counted, that open water made the basin long enough to be a channel)
+      const counts = (k) => k >= a && k <= b && have[k] && (!natAt[k] || (Number.isFinite(bS[k]) && Number.isFinite(bP[k])));
+      let seen = 0, kA = -1, kB = -1;                        // (... and the first and last natural samples counted)
+      for (let k = a; k <= b; k++) if (counts(k)) { seen++; if (natAt[k]) { if (kA < 0) kA = k; kB = k; } }
+      let need = Math.max(NATURAL_MIN_M, NATURAL_RATIO * median(ws)), len = seen * STEP;
+      const slop = NATURAL_RATIO * MS;                       // (what a width read a ray's step at a time can be out by)
+      if (kA >= 0 && len + STEP + slop >= need && len - (2 * WN + 1) * STEP - slop < need) {
+        const wf = [];
+        for (let k = kA; k <= kB; k++) {
+          if (!(have[k] && natAt[k])) continue;
+          const w = bankM(samp[k], SB[k], 1) + bankM(samp[k], SB[k], -1);
+          if (Number.isFinite(w)) wf.push(w);
+        }
+        if (wf.length) need = Math.max(NATURAL_MIN_M, NATURAL_RATIO * median(wf));
+        // (each counted sample's own part of her route: half way to the sample either side of it)
+        const from = (k) => (cum[Math.max(0, k - 1)] + cum[k]) / 2, to = (k) => (cum[k] + cum[Math.min(N - 1, k + 1)]) / 2;
+        len = 0;
+        for (let k = a; k <= b; k++) if (counts(k)) len += to(k) - from(k);
+        const xA = counts(kA - 1) ? null : endOf(kA, -1), xB = counts(kB + 1) ? null : endOf(kB, 1);
+        if (xA != null) len += from(kA) - xA;
+        if (xB != null) len += xB - to(kB);
+      }
+      if (len < need)
+        for (let k = i; k <= last; k++) if (natAt[k]) { natAt[k] = 0; have[k] = 0; T[k] = 0; }
+      i = last;
+    }
+    //   ⚠ AND A STRETCH THE JUDGE FOUND AT FAULT IS LEFT OUT ALONE (`opts.noNatural`: where the route that shipped
+    // with the lane was the worse for it - channelLaneRoute). The lane is judged whole, and one stretch at fault used
+    // to cost her every natural channel on the route. For each fault in turn, the stretch still laid that stands
+    // NEAREST it, within NATURAL_FAULT_M, is not laid (`dropped`: how many were not).
+    //   (Nearest, not "the one it is in": the fault is where the smoothing, the gate or a joint with the next reach
+    // made it - a 46 degree corner at a bend in a pass between two islands, 480 m on from the natural stretch across
+    // the sound that led her into the pass on a different line.)
+    const faults = opts.noNatural || [];
+    if (faults.length) {
+      const groups = [];
+      for (let i = 0; i < N; i++) {
+        if (!(have[i] && natAt[i])) continue;
+        let last = i;
+        for (let j = i + 1; j < N && j - last <= JN; j++) if (have[j] && natAt[j]) last = j;
+        groups.push([i, last]); i = last;
+      }
+      const gone = new Set();
+      for (const f of faults) {
+        let best = -1, bd = NATURAL_FAULT_M;
+        groups.forEach(([a, b], g) => {
+          if (gone.has(g)) return;
+          for (let k = a; k <= b; k++) if (have[k] && natAt[k]) { const d = Math.hypot(samp[k].e - f.e, samp[k].n - f.n); if (d <= bd) { bd = d; best = g; } }
+        });
+        if (best >= 0) gone.add(best);
+      }
+      for (const g of gone) { const [a, b] = groups[g]; for (let k = a; k <= b; k++) if (natAt[k]) { natAt[k] = 0; have[k] = 0; T[k] = 0; } }
+      dropped = gone.size;
+    }
   }
   // ⚠ A CHANNEL HAS LENGTH. Whether there are two edges is asked a sample at a time, and one
   // sample can answer yes where there is no channel: a rock abeam of her in a river a
@@ -3406,6 +3739,16 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // back. A stretch of cross-sections (no gap in it over a smoothing step) shorter than
   // REACH_MIN_M is none, and a lane over a longer one stands no further off her path than
   // that stretch is long at LANE_SLEW.
+  // (`runM`: the length of the stretch each MARKED cross-section stands in as the marks alone make it - what this rule
+  //  read before natural channels were: A SHORT REACH IN A NATURAL CHANNEL, below)
+  const runM = new Float64Array(N);
+  if (natOn) for (let i = 0; i < N; i++) {
+    if (!have[i] || natAt[i]) continue;
+    let last = i;
+    for (let j = i + 1; j < N && j - last <= KH; j++) if (have[j] && !natAt[j]) last = j;
+    for (let k = i; k <= last; k++) if (have[k] && !natAt[k]) runM[k] = (last - i + 1) * STEP;
+    i = last;
+  }
   for (let i = 0; i < N; i++) {
     if (!have[i]) continue;
     let last = i;
@@ -3417,6 +3760,24 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     }
     i = last;
   }
+  // ⚠ A SHORT REACH IN A NATURAL CHANNEL IS THE NATURAL CHANNEL'S (`natD`: the samples the NATURAL lane moves her at;
+  // the review, 2026-12-03). A stretch of the marks' own shorter than REACH_MIN_M is no reach, and a longer one stands no
+  // further off her path than it is long at LANE_SLEW - the rule above, which is asked of the natural stretches and the
+  // marked ones TOGETHER where they join, so the natural lane runs on through a short reach at its own line and does
+  // not dip to the reach's and back. But then it is the natural channel that has her there and not the marks, and what
+  // the marks vouch for between them they vouch for at THEIR lane: in a river 400 m wide, an islet on the three-quarter
+  // line between two buoys 300 m apart was passed 12.0 m off, between it and the bank - a reach's rock at the lane's
+  // floor, the smaller move - where her route without natural channels passed it 71.5 m off. So a marked sample the
+  // natural lane carries further than its own stretch would (`runM`: none at all, or less) is a natural channel's: its
+  // rocks are that channel's (NATURAL_BERTH_M, and the side her line passes them), and so is its berth off the bank.
+  //   (`anyNat`: a natural stretch is laid at all. Every rule of a natural channel's below asks it first, so a lane
+  // with none - not asked for, no water of that shape, or every stretch left out for a fault - is the lane of
+  // 2026-12-01 to the point.)
+  const natD = new Uint8Array(N);
+  if (natOn) for (let i = 0; i < N; i++) {
+    if (have[i]) natD[i] = natAt[i] || runM[i] < REACH_MIN_M || T[i] > LANE_SLEW * runM[i] + 0.01 ? 1 : 0;
+  }
+  const anyNat = natD.some((v) => v === 1);
   // ⚠ THE CONE, as in the chart's lane: eased no steeper than LANE_SLEW, she is inside every
   // starboard limit ahead and astern by the time she reaches it - above all a mark she keeps
   // to starboard, measured or not. Without it the easing itself carried the lane across the
@@ -3443,7 +3804,17 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   const govOf = new Map(gov.map((k) => [k.m, k]));
   const every = uniqueMarks(ko.marks).map((m) => ({ m, k: govOf.get(m) || null, ...projectEN(samp, cum, m) }))
     .filter((q) => !q.beyond && q.x > 0 && q.x <= REACH_EDGE_M);
-  const offOf = (q) => (q.k && q.k.keepStbd === true && !q.m.fixed ? D : BEACON);
+  //   ⚠ AND AN OFFSHORE MARK ITS WHOLE BERTH, where a natural channel is laid (`anyNat`; the review, 2026-12-03). An
+  // offshore mark stands in no reach of marks, and until the natural lane nothing this lane laid came abeam of one.
+  // Read here as a buoy she keeps close to starboard, a lone red buoy 95 m to starboard of her route up a river 400 m
+  // wide was passed 8.7 m off - a channel buoy's pass distance, inside the berth the marks stage holds it to ("yes,
+  // hold offshore marks to the full 30 m berth", Andy, 2026-10-13) - where her route without the lane passed it 95 m
+  // off. It is given a mark's berth (BEACON, which is that berth or more), and over TWO smoothing steps either side
+  // (below): the smoothing takes two passes over points a step apart. (What the second step is worth is small - the
+  // second review, 2026-12-03, held it over one step in 64 worlds and lost 0.1 to 0.2 m of berth, never a pass inside
+  // it - and the mark's own line, `capN` below, kept the berth alone in every world tried: a margin, not the rule.)
+  const offshoreQ = (q) => anyNat && !!(q.k && q.k.offshore);
+  const offOf = (q) => (q.k && q.k.keepStbd === true && !q.m.fixed && !offshoreQ(q) ? D : BEACON);
   for (const q of every) {
     const i = iAt(q.s), lim = Math.max(0, q.x - offOf(q));
     for (const j of [i, i + 1]) if (j >= 0 && j < N) capB[j] = Math.min(capB[j], lim);
@@ -3463,6 +3834,12 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     }
     for (let i = 0; i < N; i++) cap[i] = Math.min(cap[i], capB[i]);
   }
+  // (an offshore mark's limit, over two smoothing steps either side: AN OFFSHORE MARK ITS WHOLE BERTH, above)
+  for (const q of every) {
+    if (!offshoreQ(q)) continue;
+    const i = iAt(q.s), lim = Math.max(0, q.x - offOf(q));
+    for (let j = Math.max(0, i - 2 * KH); j <= Math.min(N - 1, i + 1 + 2 * KH); j++) cap[j] = Math.min(cap[j], lim);
+  }
   for (const q of every) {
     const m = q.m, off = offOf(q);
     for (let i = 0; i < N; i++) {
@@ -3470,6 +3847,45 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
       if (de * SB[i][0] + dn * SB[i][1] > 0) cap[i] = Math.min(cap[i], Math.max(0, Math.hypot(de, dn) - off));
     }
   }
+  // ⚠ AND IN A NATURAL CHANNEL A MARK'S LINE HOLDS BEYOND THE MARK, WHATEVER THE MARK IS (`capN`; the review,
+  // 2026-12-03). The cone above keeps every mark on her starboard hand there, abeam of it; and a mark whose hand was
+  // READ bounds her cross-section along the water's course as well (`lineAt`). A mark whose hand was not - no number,
+  // a junction mark, no direction of buoyage read, a buoy alone - and an offshore mark bound nothing but the water
+  // abeam of themselves, and until the natural lane no lane was laid past one that stood in no reach of read marks.
+  // Laid up a river 450 m wide with one red buoy 40 m to starboard of her route, the natural lane rode the
+  // three-quarter line 65.9 m BEYOND the buoy's line either side of it and swung in to round the buoy on her own
+  // route's side, 27.3 m off, where her route without the lane passed it 40 m off on a straight course: the mark
+  // counted for nothing either side of itself, and as a hand to keep abeam of itself. So where the natural lane moves
+  // her (`natD`), the mark's line is her starboard limit, a mark's berth inside it (BEACON), for MARK_NEIGHBOR_M
+  // either way along her route - the reach a read mark's line has.
+  //   ⚠ ITS LINE IS THE MARK'S OWN PLACE ACROSS THE WATER, carried from cross-section to cross-section (`f`: the same
+  // fraction of the way from the one edge to the other) - not a straight line through it along her course. Her course
+  // is the search's, and where the mark stands on it she swerves round the mark: read off that swerve, 150 m either
+  // side of a buoy in mid-river, the "line" ran off toward the bank and let her 60 m beyond the buoy's line a
+  // kilometer on. And a river bends; the water's own cross-sections bend with it.
+  //   ⚠ ACROSS THE WATER AS IT TYPICALLY STANDS (`tL`, `tR`: each edge over the opening rule's window), not as it
+  // stands abeam of each sample: a charted rock off the bank is the bank abeam of itself, and carried across that one
+  // narrowed cross-section the line of a buoy 30 m short of the rock stepped in at the rock - and took her 56 m to
+  // port and back, round a rock her lane already cleared by that channel's berth.
+  //   ⚠ BUT THE MARK'S OWN PLACE IS MEASURED FROM THE PORT EDGE AS IT STANDS ABEAM OF THE MARK (`xLat`), her route's
+  // own swerve there counted: a buoy ON the mid-river line, her route passing 40 m to port of it, was read 40 m to
+  // starboard of the water's typical middle - which is the middle of her route's typical place, not the water's - and
+  // she was laid 10 m beyond the buoy's line either side of it, to pass it 14.3 m off.
+  //   (A LIMIT ONLY. On which side of such a mark the channel lies is not known, and this does not guess: she passes
+  // it on the side her route without the lane does, and stays that side of its line. And it is not cut off at the
+  // next mark, as a read mark's edge is: cut there, a second mark just short of the first would let her cross the
+  // first's line and swing in to it all the same.)
+  const capN = new Float64Array(N).fill(Infinity);
+  if (anyNat) for (const q of every) {
+    if (q.k && known(q)) continue;                             // (a read mark's line bounds her already: lineAt)
+    const near = (j) => j >= 0 && j < N && natD[j] && tRat[j] - tLat[j] > 1 && Math.abs(cum[j] - q.s) <= MARK_NEIGHBOR_M;
+    let ref = -1;                                              // (the natural cross-section nearest the mark's own)
+    for (let d = 0, i0 = iAt(q.s); d < N && ref < 0; d++) ref = near(i0 + d) ? i0 + d : near(i0 - d) ? i0 - d : -1;
+    if (ref < 0) continue;
+    const f = (q.x - xLat[ref]) / (tRat[ref] - tLat[ref]);
+    for (let j = 0; j < N; j++) if (near(j)) capN[j] = Math.min(capN[j], Math.max(0, tLat[j] + f * (tRat[j] - tLat[j]) - BEACON));
+  }
+  if (anyNat) for (let j = 0; j < N; j++) if (natD[j]) cap[j] = Math.min(cap[j], capN[j]);
   for (const q of ms) {
     if (q.k.keepStbd !== true) continue;
     const m = q.k.m, off = m.fixed ? BEACON : D;
@@ -3501,12 +3917,69 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   //   (A sample with no cross-section of its own, T 0, is held by its neighbors: layLine carries the lane across it at
   // theirs, held or not. Should that bring her inside the floor, the judging sees the graze again and the lane is
   // dropped, as it was.)
+  //   ⚠ A NATURAL CHANNEL'S BERTH IS HELD BY DEGREES (`h.berth`; the second review, 2026-12-03). What the route came
+  // inside there is a berth of 50 m, not a floor of nine, and the bank it is asked of runs the length of the river:
+  // "not moved at all" wherever a shift could bring her within it would take the whole lane off a river under 180 m
+  // wide for one corner the smoothing cut. So she is moved no nearer it than `r` - on her STARBOARD hand only (moved
+  // to starboard she closes nothing to port of her) - and that is held over two smoothing steps either side, as the
+  // berth itself is.
   if (opts.hold) for (const h of opts.hold) {
     const K1 = h.f.ring ? { polys: [h.f], lines: [], points: [] } : h.f.pts ? { polys: [], lines: [h.f], points: [] }
                                                                            : { polys: [], lines: [], points: [h.f] };
+    if (h.berth) {
+      const c1 = new Float64Array(N).fill(Infinity);
+      for (let i = 0; i < N; i++) {
+        const shift = Math.min(cap[i], Math.max(0, T[i]));
+        if (!(shift > 0)) continue;
+        const d = clearanceM(samp[i], K1, h.r + shift + 1);
+        if (!(d < h.r + shift)) continue;
+        if (!(clearanceM(at(i, Math.min(shift, 5)), K1, h.r + shift + 1) < d)) continue;
+        c1[i] = Math.max(0, d - h.r);
+      }
+      for (let i = 0; i < N; i++) {
+        if (c1[i] === Infinity) continue;
+        for (let j = Math.max(0, i - 2 * KH); j <= Math.min(N - 1, i + 2 * KH); j++) cap[j] = Math.min(cap[j], c1[i]);
+      }
+      continue;
+    }
     for (let i = 0; i < N; i++) {
       const shift = Math.min(cap[i], Math.max(0, T[i]));
       if (shift > 0 && clearanceM(samp[i], K1, h.r + shift + 1) < h.r + shift) cap[i] = 0;
+    }
+  }
+  // ⚠ AND IN A NATURAL CHANNEL, NO NEARER ANYTHING ON HER STARBOARD HAND THAN THAT CHANNEL'S BERTH (NATURAL_BERTH_M;
+  // the review, 2026-12-03). A reach's lane stands STANDOFF inside its bank, and a bank is whatever is no ROCK: the
+  // shore, a pier, a pile - and a charted rock with a buoy beside it, one within two lane floors of the shore, an
+  // islet charted as a point. Between her marks the marks vouch for that; in a natural channel nothing does, and the
+  // lane had inherited it: a charted rock 40 m from a lone buoy was passed 35.0 m off its charted position where the
+  // same rock with no buoy was given 59.9 m, and her route without the lane 151.4 m; a rock 24 m off the bank of a river
+  // 180 m wide, 28.6 m (43.4 without); an islet charted as a point, in deep water in mid-route, 34.8 m (95.0 without).
+  // So where the NATURAL lane moves her (`natD`), her starboard limit is the bank less this berth (`NSO` inside the
+  // edge the rays read, which stands `clr` off the bank already), held over two smoothing steps either side as an
+  // offshore mark's is - and where her own path is nearer the bank than that, she is not moved at all.
+  //   (To starboard only: the lane moves her nowhere else. And the three-quarter line itself is not asked for it -
+  // in a channel under some 200 m wide that line is nearer the bank than the berth, and she rides the berth's line.)
+  //   ⚠ AND HELD INTO A REACH OF MARKS THAT ADJOINS IT. The hold is there so the smoothing rounds nothing back toward
+  // what the limit is for, and the smoothing does not know where the natural channel ends: asked of natural samples
+  // only, the hold stopped at a reach's first sample, the reach's own lane came up from there, and a bridge support
+  // 10 m to starboard of her route, 87.5 m short of the reach's first mark, was passed 8.6 m off at a 5 m buffer -
+  // nearer than her route passes it. Held on into the reach, 9.9 m.
+  //   ⚠ BUT A CHARTED CHANNEL'S OWN LINE IS THE CHART'S (`cutRide`): where her line stands in a charted channel - three
+  // quarters of the way across one the natural line fell in the port half of, `cutLine` - the chart vouches for that
+  // water, as it does wherever the chart's lane rides her, and the bank is the reach's own STANDOFF off.
+  //   ⚠ AND THE LINE IS LAID A LITTLE FURTHER OFF THAN THE BERTH (NATURAL_BERTH_EASE_M, and half a ray's step: the
+  // second review, 2026-12-03): the berth is the route's, and the route is what the smoothing makes of this line.
+  const NSO = Math.max(STANDOFF, NATURAL_BERTH_M - clr) + NATURAL_BERTH_EASE_M + MS / 2, cutRide = new Uint8Array(N);
+  if (natOn) {
+    const c0 = new Float64Array(N).fill(Infinity);
+    for (let i = 0; i < N; i++) {
+      if (!natD[i]) continue;
+      if (chansCut.length && inCut(at(i, Math.min(T[i], cap[i])))) cutRide[i] = 1;
+      else c0[i] = Math.max(0, eS[i] - NSO);
+    }
+    for (let i = 0; i < N; i++) {
+      if (c0[i] === Infinity) continue;
+      for (let j = Math.max(0, i - 2 * KH); j <= Math.min(N - 1, i + 2 * KH); j++) if (!cutRide[j]) cap[j] = Math.min(cap[j], c0[i]);
     }
   }
   const close = () => {
@@ -3515,7 +3988,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     for (let i = 0; i < N; i++) T[i] = Math.min(T[i], cap[i]);
   };
   close();
-  if (!T.some((v, i) => have[i] && v > 0.5)) return nil;
+  if (!T.some((v, i) => have[i] && v > 0.5)) return { ...nil, dropped };
 
   // ── THE LINE: held past each stretch's end while it eases off, eased everywhere no steeper
   // than LANE_SLEW, and spliced into her path.
@@ -3525,12 +3998,14 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // the chart's lane left (channelLaneRoute), so "no shift" there is the chart's line and
   // not the search's. A short stretch with no cross-section between two that have one is
   // held across the same way, from either side.
+  //   (`heldN`: the samples held past a stretch the NATURAL lane moves her in - natural water too, for its rocks, and
+  // open there to that channel's berth off the bank and not the lane's own: NO NEARER ANYTHING ON HER STARBOARD HAND.)
   const layLine = () => {
-  const tgt = Float64Array.from(T), free = Uint8Array.from(have);
+  const tgt = Float64Array.from(T), free = Uint8Array.from(have), heldN = new Uint8Array(N);
   for (const sg of [1, -1]) {
     for (let i = sg > 0 ? 1 : N - 2; i > 0 && i < N - 1; i += sg) {
       if (!have[i] || have[i + sg] || free[i + sg]) continue;
-      const v = tgt[i], n = Math.ceil(v / g);
+      const v = tgt[i], n = Math.ceil(v / g), berth = natD[i] && !cutRide[i] ? NSO - STANDOFF : 0;
       for (let k = 1; k <= n; k++) {
         const j = i + sg * k;
         if (j <= 0 || j >= N - 1 || have[j] || (free[j] && tgt[j] > v)) break;
@@ -3542,8 +4017,9 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
         // smoothing rounds the foot of an ease toward whatever stands beside it)
         let open = Infinity;
         for (let m = Math.max(1, j - KH); m <= Math.min(N - 2, j + KH); m++) open = Math.min(open, room(m));
-        if (open < dj || blocked(at(j, dj), koKeep, buf)) break;
+        if (open < dj + berth || blocked(at(j, dj), koKeep, buf)) break;
         tgt[j] = Math.max(tgt[j], vj); free[j] = 1;
+        if (natD[i]) heldN[j] = 1;
       }
     }
   }
@@ -3571,9 +4047,9 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     if (blocked(p, koKeep, clr)) { E[i] = 0; p = samp[i]; } else E[i] = d;
     pts.push(p);
   }
-  return { E, pts };
+  return { E, pts, heldN };
   };
-  let { E, pts } = layLine();
+  let { E, pts, heldN } = layLine();
   // ⚠ AND THEN THE ROCKS: each one the lane brings her nearer than its floor (FLOOR, its model's),
   // and nearer than her own path was, is passed on whichever side is the smaller move from the line
   // - the FAR side by moving the lane's own line up past it (inside a reach only, and only within the
@@ -3590,6 +4066,33 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // has made impossible (the line capped short of it over its own window) becomes a near pass - two
   // rocks either side of the line 30-240 m apart, one sent each way, locked the first inside its floor
   // and lost the whole lane. Sides only ever change far to near, so the rounds converge.
+  //   ⚠ AND IN A NATURAL CHANNEL AT A WIDE BERTH (NATURAL_BERTH_M, above): a rock abeam of water the NATURAL lane moves
+  // her in - a natural stretch, a short reach it carries her through (`natD`), and the line held on past one's end or
+  // across a gap from one - has that for its floor where the lane's own is less (`fl`), and whatever its floor is
+  // passed on the side her line passes it (`nat`: `lineFar`, `natFar`). Where no natural stretch is laid there is no
+  // such water, and every rock is passed exactly as it was; and a rock abeam of a reach the marks' own lane carries
+  // her through, at that lane's line, is passed as it was too.
+  //   ⚠ THAT WATER IS READ FROM THE LINE AS IT IS LAID, EVERY ROUND (`natW`, `markNat`; the review, 2026-12-03): the
+  // samples layLine itself held past a natural stretch (`heldN`), and a smoothing step and a sample on past them,
+  // where the smoothing rounds the foot of the ease. Read once, from the first line's lengths, a rock abeam of the
+  // foot of an ease - or of a hold a far pass had since lengthened - kept the lane's own floor.
+  const natW = new Uint8Array(N), natCore = new Uint8Array(N), wide = new Set();
+  const markNat = (held) => {
+    let grew = false;
+    for (let i = 0; i < N; i++) if ((natD[i] || held[i]) && !natCore[i]) { natCore[i] = 1; grew = true; }
+    if (!grew) return false;
+    for (let i = 0; i < N; i++) {
+      if (!natCore[i]) continue;
+      natW[i] = 1;
+      for (const sg of [1, -1]) for (let k = 1; k <= KH + 1; k++) {
+        const j = i + sg * k;
+        if (j <= 0 || j >= N - 1 || have[j]) break;
+        natW[j] = 1;
+      }
+    }
+    return true;
+  };
+  if (anyNat) markNat(heldN);
   if (rocks.length) {
     const near = (poly, rk, cap0) => {
       let m = cap0;
@@ -3606,6 +4109,14 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     // rock across its own cross-section - its OUTLINE, each vertex and a point's extent; and the samples its pass
     // spans: its length, its floor and the reach of the smoothing either side (two of its steps), so the smoothing
     // that follows rounds nothing back toward it.
+    //   ⚠ A KNOWN LIMIT: ONE STATION (`ic`, the sample of her route nearest the rock - as it has been since the rock
+    // pass was written). Where a rock lies nearer ANOTHER leg of the same route than the leg whose lane comes to it -
+    // a Go-To round the end of a wall, the rock beside the leg beyond it - the pass is widened at the wrong leg and
+    // the rock stays inside its floor on the line. The judge then refuses that lane, or holds it off the rock: she
+    // sails the route without the lane there, or her own path round the rock - the lane is what it costs her, and the
+    // route that ships is still asked the rock's floor (channelLaneRoute `grazed`). A reach's lane was lost the same
+    // way before natural channels were read; a natural channel's 50 m berth makes it likelier than a reach's floor
+    // did (the review, 2026-12-03). Not mended here.
     //   ⚠ THE PASS MOVES THE LANE'S OWN LINE, it does not cap the lane at the rock's offset from her path: offsets
     // are measured across the path the lane is laid on, and where that path crosses the river on a diagonal (short
     // of a charted fairway it eases toward the fairway's line) a flat cap from it is a line parallel to the
@@ -3621,10 +4132,15 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
       for (const it of rk.members) for (const v of it.V) {
         along = Math.max(along, Math.abs((v.e - samp[ic].e) * TAN[ic][0] + (v.n - samp[ic].n) * TAN[ic][1]) + it.r);
       }
+      // (a natural channel's rock - abeam of water the natural lane moves her in: its floor is that channel's berth
+      // where the lane's own is less, and whatever its floor it is passed on the side her line passes it)
+      let nat = false;
+      if (anyNat) for (let j = 0; j < N && !nat; j++) nat = !!natW[j] && Math.abs(cum[j] - cum[ic]) <= along + STEP / 2;
+      const fl = nat ? Math.max(FLOOR, NATURAL_BERTH_M) : FLOOR;
       const win = [], abeam = [], xa = new Map(), xb = new Map();
       for (let j = 0; j < N; j++) {
         const s = Math.abs(cum[j] - cum[ic]);
-        if (s > along + FLOOR + 2 * HOLD + STEP) continue;
+        if (s > along + fl + 2 * HOLD + STEP) continue;
         win.push(j);
         if (s > along + STEP / 2) continue;
         let a = Infinity, z = -Infinity;
@@ -3634,18 +4150,18 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
         }
         abeam.push(j); xa.set(j, a); xb.set(j, z);
       }
-      const g = { ic, xa, xb, win, abeam };
+      const g = { ic, xa, xb, win, abeam, fl, nat };
       geo.set(rk, g);
       return g;
     };
     const side = new Map(), more = new Map();
-    const loAt = (rk, j) => Math.max(0, geoOf(rk).xa.get(j) - FLOOR - (more.get(rk) || 0));
-    const hiAt = (rk, j) => geoOf(rk).xb.get(j) + FLOOR + (more.get(rk) || 0);
+    const loAt = (rk, j) => Math.max(0, geoOf(rk).xa.get(j) - geoOf(rk).fl - (more.get(rk) || 0));
+    const hiAt = (rk, j) => geoOf(rk).xb.get(j) + geoOf(rk).fl + (more.get(rk) || 0);
     // (how far the line must come down, or go up, abeam of the rock - the most any abeam sample needs. Down is
     // measured to the rock's limit even where that lies past her path: where her own path runs inside the floor the
     // abeam samples sit on it after the first pass, a need clamped at her path is then 0, and the widening never
     // lowered the approach again - it stayed 11 m to starboard 33 m short of the rock and the smoothing cut 6 m from it.)
-    const downBy = (rk) => Math.max(0, ...geoOf(rk).abeam.map((j) => E[j] - (geoOf(rk).xa.get(j) - FLOOR - (more.get(rk) || 0))));
+    const downBy = (rk) => Math.max(0, ...geoOf(rk).abeam.map((j) => E[j] - (geoOf(rk).xa.get(j) - geoOf(rk).fl - (more.get(rk) || 0))));
     const upBy = (rk) => Math.max(0, ...geoOf(rk).abeam.map((j) => hiAt(rk, j) - E[j]));
     const passNear = (rk) => {
       const g = geoOf(rk), d = downBy(rk);
@@ -3656,6 +4172,16 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
       const g = geoOf(rk), u = upBy(rk);
       for (const j of g.win) T[j] = Math.max(T[j], E[j] + u);
       for (const j of g.abeam) T[j] = Math.max(T[j], hiAt(rk, j));
+    };
+    // A NATURAL CHANNEL'S ROCK (NATURAL_BERTH_M): `lineFar`, the line already leaves it to port by the lane's own floor
+    // or more; `natFar`, and widened to its berth there the berth holds off the bank beyond as well - `cap` itself where
+    // the natural lane moves her (the bank less that berth: NO NEARER ANYTHING ON HER STARBOARD HAND), and where the
+    // marks' own lane does, the bank less the lane's floor, so the berth less that floor inside it - over a reach's own
+    // samples only, as any far pass.
+    const lineFar = (rk) => geoOf(rk).nat && geoOf(rk).abeam.every((j) => E[j] >= geoOf(rk).xb.get(j) + FLOOR - 0.5);
+    const natFar = (rk, u) => {
+      const g = geoOf(rk), in0 = g.fl - FLOOR, lim = (j) => cap[j] - (natD[j] ? 0 : in0);
+      return lineFar(rk) && g.win.every((j) => have[j] && E[j] + u <= lim(j)) && g.abeam.every((j) => hiAt(rk, j) <= lim(j));
     };
     const smoothed = () => smoothTrack(spliceShifted(en, samp, st, TAN, STEP, E, pts).map((p) => frame.fromEN(p.e, p.n)), frame, ko, buf)
       .map((p) => frame.toEN(p));
@@ -3668,9 +4194,14 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
       const sm = smoothed();
       const bad = [], ride = [];
       for (const rk of rocks) {
-        const dl = Math.min(near(pts, rk, FLOOR + 1), near(sm, rk, FLOOR + 1));
-        if (dl < FLOOR - 0.5 && dl < near(samp, rk, FLOOR + 1) - 0.5) bad.push({ rk, dl });
-        else if (dl < FLOOR - 0.5 && side.get(rk) === 'near' && !onPath.has(rk)) ride.push(rk);
+        // (every rock's station is read only where a natural stretch is laid: else its floor is the lane's)
+        const fl = anyNat ? geoOf(rk).fl : FLOOR;
+        const dl = Math.min(near(pts, rk, fl + 1), near(sm, rk, fl + 1));
+        // (... and a natural channel's rock the line leaves to port inside its berth, however near her own path
+        // passes it on its other side)
+        const beyond = anyNat && geoOf(rk).nat && (side.get(rk) === 'far' || (!side.has(rk) && lineFar(rk)));
+        if (dl < fl - 0.5 && (beyond || dl < near(samp, rk, fl + 1) - 0.5)) bad.push({ rk, dl });
+        else if (dl < fl - 0.5 && side.get(rk) === 'near' && !onPath.has(rk)) ride.push(rk);
       }
       if (!bad.length && !ride.length) break;
       for (const rk of ride) { onPath.add(rk); for (const j of geoOf(rk).win) cap[j] = 0; }
@@ -3680,9 +4211,10 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
         if (!s0) {
           const u = upBy(rk), d = downBy(rk);
           const farOK = g.win.every((j) => have[j] && E[j] + u <= cap[j]) && g.abeam.every((j) => hiAt(rk, j) <= cap[j]);
-          s0 = farOK && u <= d ? 'far' : 'near';
+          // (a natural channel's rock on the side her line passes it, not the smaller move: NATURAL_BERTH_M)
+          s0 = (g.nat ? natFar(rk, u) : farOK && u <= d) ? 'far' : 'near';
           side.set(rk, s0);
-        } else more.set(rk, (more.get(rk) || 0) + Math.max(0.5, FLOOR - dl));   // (passed, and still cut into)
+        } else more.set(rk, (more.get(rk) || 0) + Math.max(0.5, g.fl - dl));   // (passed, and still cut into)
         if (side.get(rk) === 'far') passFar(rk);
         else passNear(rk);
       }
@@ -3701,15 +4233,47 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
         }
         if (changed) close();
       }
-      ({ E, pts } = layLine());
+      ({ E, pts, heldN } = layLine());
+      // (a rock the lane's new hold has come abeam of is read again: it may be a natural channel's now - and one that
+      //  is has its side chosen again, by that channel's rule. Once each at most: natural water only ever grows.)
+      if (anyNat && markNat(heldN)) for (const [rk, g0] of [...geo]) {
+        if (g0.nat) continue;
+        geo.delete(rk);
+        if (geoOf(rk).nat) { side.delete(rk); more.delete(rk); onPath.delete(rk); }
+      }
     }
+    // (the natural channel's rocks: the judge asks their berth of the route that ships - channelLaneRoute)
+    if (anyNat) for (const rk of rocks) if (geoOf(rk).nat) for (const it of rk.members) wide.add(it.f);
   }
-  if (!E.some((v) => v > 0.5)) return nil;
+  if (!E.some((v) => v > 0.5)) return { ...nil, dropped };
   // (Whether a mark ends on its wrong hand is asked of the route that SHIPS - channelLaneRoute's
   // `finish` - after the smoothing, the gate and the prune have had their say: asked of this
   // line as well, nothing was ever found that the cone had not already kept.)
   const out = spliceShifted(en, samp, st, TAN, STEP, E, pts);
-  return { path: out.map((p) => frame.fromEN(p.e, p.n)), used: true, E, rocks: isRock, rockFloor: FLOOR };
+  // (which water moved her: a natural channel, and a reach her marks delimit or a river's channel)
+  // (`naturalCut`: and her line there stands in a charted channel she was not in - A CHARTED CHANNEL'S OWN LINE IS
+  //  THE CHART'S, `cutRide` - which is all the page may say "a charted channel through part of it" of: said of every
+  //  natural channel, it was said of rivers with no charted water in them at all. The second review, 2026-12-03.)
+  let natural = false, marked = false, naturalCut = false;
+  // (a short reach the natural lane carries her through is the natural channel's; the marks' too where they make a
+  //  reach of their own at all - A SHORT REACH IN A NATURAL CHANNEL)
+  for (let i = 0; i < N; i++) if (have[i] && E[i] > 0.5) {
+    if (natAt[i] || natD[i]) { natural = true; if (cutRide[i]) naturalCut = true; }
+    if (!natAt[i] && !(natD[i] && runM[i] < REACH_MIN_M)) marked = true;
+  }
+  // (the natural channel's water as her line is laid in it, for the judge - its berth is asked of the route that ships:
+  //  each sample the natural lane moves her at or holds her past, where it stands, her starboard hand there, whether
+  //  the lane moved her there (`moved`) and whether it did within its smoothing's reach of it (`near`: two smoothing
+  //  steps either side). Not where her line rides a charted channel - A CHARTED CHANNEL'S OWN LINE IS THE CHART'S.)
+  const berth = [];
+  if (anyNat) for (let i = 0; i < N; i++) {
+    if (!natCore[i] || cutRide[i]) continue;
+    let near = false;
+    for (let j = Math.max(0, i - 2 * KH); j <= Math.min(N - 1, i + 2 * KH) && !near; j++) near = E[j] > 0.5;
+    berth.push({ e: pts[i].e, n: pts[i].n, sb: SB[i], moved: E[i] > 0.5, near });
+  }
+  return { path: out.map((p) => frame.fromEN(p.e, p.n)), used: true, E, rocks: isRock, rockFloor: FLOOR, wide, natural, marked, dropped,
+           naturalCut, berth, berthStep: STEP };
 }
 
 // ── The unmarked lane ───────────────────────────────────────────────────────
@@ -4217,10 +4781,13 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
     };
   })();
   // (laid with `hold`: the hazards the route that ships found an earlier laying grazing - see the judging, below)
-  const layReach = (hold) => (marksOn
-    ? buoyedReachLane(charted.path, frame, ko, buf, { marks: passed.marks, owns, standoffM: opts.standoffM, rockModel: opts.rockModel, hold })
+  // NATURAL CHANNELS (2026-12-02, buoyedReachLane `natural`) where the caller asks for them (`opts.natural === true`:
+  // passage.js's wrapper does, by the operator's Route rules) and on a passage only - a maneuver is laned as it always
+  // was. Not asked, every lane here is the lane of 2026-12-01 exactly.
+  const naturalOn = marksOn && chartOn && opts.natural === true;
+  const layReach = (hold, natural, noNatural) => (marksOn
+    ? buoyedReachLane(charted.path, frame, ko, buf, { marks: passed.marks, owns, standoffM: opts.standoffM, rockModel: opts.rockModel, hold, natural, noNatural })
     : { path: charted.path, used: false });
-  let reach = layReach(null);
   // (a run the reach lane moved is no longer a run: only the vertices still on her path are kept)
   const onPathOf = (rc) => {
     if (!rc.used) return () => true;
@@ -4245,20 +4812,27 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   // pass a comparison of counts. And where the lane is kept, the route without it goes back
   // with it (`withoutReach`), for a caller that re-gates the route at the standoff to ask
   // again of the route IT ships - passage.js keepStandoff.)
-  const worseFor = (laned, without) => {
+  //   (... NOR, WHERE A NATURAL CHANNEL MOVED HER (`nat`), AN OFFSHORE MARK INSIDE ITS BERTH that the route without
+  // the lane gives its berth: `inside`. The lane's own limit holds that berth - buoyedReachLane, AN OFFSHORE MARK ITS
+  // WHOLE BERTH - and this asks it of the route that ships. The review, 2026-12-03.)
+  const worseAt = (laned, without, nat) => {                 // (the mark: null where the laned route is no worse)
     const a = markVerdicts(laned, frame, passed.marks), b = markVerdicts(without, frame, passed.marks);
-    return a.some((v, i) => !v.proper && b[i] && b[i].proper);
+    const v = a.find((v, i) => b[i] && b[i].proper && (!v.proper || (nat && v.inside && !b[i].inside)));
+    return v ? v.k.m : null;
   };
+  const worseFor = (laned, without) => !!worseAt(laned, without);
   // The route without the reach lane: the same for every laying of it, so finished once and only when asked for.
   let plainFin = null;
   const plainOf = () => (plainFin || (plainFin = finish(charted.path, keep0, passed.pass || keep0)));
-  // JUDGED: {ok, other, grazed, fin, keep, pass, plain}. `grazed` are the hazards the laid lane passes nearer than its
-  // floor by more than the slack; `other`, any of the other reasons it is not kept - those are never answered locally.
+  // JUDGED: {ok, other, grazed, fin, keep, pass, plain, at}. `grazed` are the hazards the laid lane passes nearer than
+  // its floor by more than the slack; `other`, any of the other reasons it is not kept - those are never answered
+  // locally; `at`, where the fault is (EN: the mark left wrong or lain across, the new turn's vertex, the lane's point
+  // nearest what it grazes - null where the gate abandoned it, which is nowhere in particular).
   const judge = (rc) => {
     const onPath = onPathOf(rc);
     const keep = keep0.filter(onPath), pass = passed.pass ? passed.pass.filter(onPath) : keep;
     const fin = finish(rc.path, keep, pass);
-    if (!rc.used) return { ok: false, other: true, grazed: [], fin, keep, pass, plain: null };
+    if (!rc.used) return { ok: false, other: true, grazed: [], fin, keep, pass, plain: null, at: null };
     const plain = plainOf();
     const A = plain.clean.map((p) => frame.toEN(p)), B = fin.clean.map((p) => frame.toEN(p));
     const between = A.concat(B.slice().reverse());              // (the water the lane moved her across)
@@ -4266,7 +4840,8 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
     // above, and asked here as well, every lane that put a counted mark RIGHT lay across it and
     // was vetoed: green 15, seed 2194, shipped on her wrong hand for it)
     const counted = new Set(markVerdicts(fin.clean, frame, passed.marks).map((v) => v.k.m));
-    const crossed = uniqueMarks(ko.marks).some((m) => !counted.has(m) && pinp(m, between));
+    const crossedAt = uniqueMarks(ko.marks).find((m) => !counted.has(m) && pinp(m, between)) || null;
+    const crossed = !!crossedAt;
     // ⚠ AND NO NEARER A HAZARD THAN ITS OWN FLOOR - BY MORE THAN THE BUFFER OR 3 M - THAN THE ROUTE WITHOUT IT.
     // The lane lays its points at least clr + STANDOFF off what bounds it; the smoothing that follows
     // rounds the V the lane makes round a rock and can cut inside that - a rock 15 m off her path
@@ -4294,7 +4869,9 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       return m;
     };
     const walls = [...(ko.polys || []), ...(ko.lines || []), ...(ko.points || []).filter((q) => q.kind !== 'a channel buoy')];
-    const floorOf = (f) => (rc.rocks && rc.rocks.has(f) ? rc.rockFloor : floorM);
+    // (... and a rock abeam of a natural channel at that channel's berth: buoyedReachLane `wide`, NATURAL_BERTH_M)
+    const floorOf = (f) => (rc.rocks && rc.rocks.has(f)
+      ? (rc.wide && rc.wide.has(f) ? Math.max(rc.rockFloor, NATURAL_BERTH_M) : rc.rockFloor) : floorM);
     const grazed = [];
     for (const f of walls) {
       // (a rock at its own floor: the lane passes it, either side, at that - `rockModel`)
@@ -4303,25 +4880,131 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       if (!(dl < fl - 0.5)) continue;
       if (dl < nearest(dA, f, fl + slackM + 1) - slackM) grazed.push({ f, r: fl });
     }
+    // ⚠ AND IN A NATURAL CHANNEL, ITS BERTH - OF THE ROUTE THAT SHIPS (NATURAL_BERTH_M; the second review, 2026-12-03).
+    // The natural lane lays her line that berth off everything that is the bank to it on her starboard hand
+    // (buoyedReachLane: AND IN A NATURAL CHANNEL, NO NEARER ANYTHING ON HER STARBOARD HAND), and nothing asked it of the
+    // route: the smoothing rounded the foot of an ease back toward a pile the line had been laid 50 m off, and she
+    // shipped 46.0 m off it where her route without the lane passes it 55.0 - and a pier her route passes 48.1 m off,
+    // 42.7. So it is asked twice, of whatever is the bank to the lane (a rock's berth is its floor's, above: `wide`):
+    //   - OF THE LINE, where the natural lane moved her (`rc.berth`, `moved`): no nearer than the berth, measured every
+    //     way from her and not across her beam alone, as the lane's rays read it;
+    //   - OF THE ROUTE, in the water that lane moved her (within its smoothing's reach of a sample it moved: `near`):
+    //     no nearer than the berth - or than her route without the lane passes it THERE, or the line was laid THERE,
+    //     where either is less - by more than the slack a floor is asked with.
+    // One that is, is a graze like any other: the lane is laid again held further off it (`hold`, by degrees: `berth`),
+    // and where that does not answer it the natural stretch is left out (below).
+    //   (THE ROUTE AS THIS STAGE FINISHES IT. On a passage, passage.js keepStandoff re-gates it at the standoff
+    // afterwards and asks the marks again, not this berth: a limit, written down there and in the README.)
+    //   (THERE, not anywhere: a bank is one keep-out the length of the river, and her route without the lane passes it
+    // close somewhere - at the berth she left. And the line as well as that route: where the lane did not move her the
+    // two routes differ by what the smoothing makes of the same water twice - a pier her own path passes 29 m off was
+    // passed 43.6 m off by the one and 38.1 by the other - and that is not the lane's.)
+    if (rc.berth && rc.berth.length) {
+      const R = NATURAL_BERTH_M, C = Math.max(25, rc.berthStep || 25);
+      const cellOf = (e, n) => (Math.floor(e / C) + 32768) * 65536 + Math.floor(n / C) + 32768;
+      const cells = new Map();
+      for (const b of rc.berth) { if (!b.near) continue; const k = cellOf(b.e, b.n); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
+      // (the route's points in that water, each with her starboard hand there: the nearest such sample's, within a step)
+      const natPts = [];
+      if (cells.size) for (const q of dB) {
+        let best = null, bd = C;
+        for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+          const L = cells.get(cellOf(q.e + a * C, q.n + c * C));
+          if (L) for (const b of L) { const d = Math.hypot(b.e - q.e, b.n - q.n); if (d <= bd) { bd = d; best = b; } }
+        }
+        if (best) natPts.push({ e: q.e, n: q.n, sb: best.sb });
+      }
+      const movedAt = rc.berth.filter((b) => b.moved);
+      // (a polyline's nearest point to `q`: her route without the lane there, and her line as the lane laid it)
+      const laid = rc.path.map((p) => frame.toEN(p));
+      const footOf = (poly, q) => {
+        let bd = Infinity, at = poly[0];
+        for (let i = 1; i < poly.length; i++) {
+          const a = poly[i - 1], b = poly[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy;
+          const t = l2 > 0 ? Math.max(0, Math.min(1, ((q.e - a.e) * dx + (q.n - a.n) * dy) / l2)) : 0;
+          const e = a.e + t * dx, n = a.n + t * dy, d = Math.hypot(q.e - e, q.n - n);
+          if (d < bd) { bd = d; at = { e, n }; }
+        }
+        return at;
+      };
+      const had = new Set(grazed.map((q) => q.f));
+      if (natPts.length || movedAt.length) for (const f of walls) {
+        if (had.has(f) || (rc.rocks && rc.rocks.has(f))) continue;
+        const bb = bbOfF(f), K1 = one(f);
+        // (on her starboard hand there: moved to starboard, she closes nothing to port of her)
+        const stbd = (q, c) => { const d = Math.min(5, c / 2); return clearanceM({ e: q.e + q.sb[0] * d, n: q.n + q.sb[1] * d }, K1, R + 5) < c; };
+        let worst = null;
+        for (const q of movedAt) {
+          if (!inBB(q, bb, R)) continue;
+          const c = clearanceM(q, K1, R);
+          if (c < R - 0.5 && stbd(q, c) && (!worst || R - c > worst.short)) worst = { short: R - c, c, q };
+        }
+        for (const q of natPts) {
+          if (!inBB(q, bb, R)) continue;
+          const c = clearanceM(q, K1, R);
+          if (!(c < R - 0.5) || !stbd(q, c)) continue;
+          const short = Math.min(R, clearanceM(footOf(A, q), K1, R + 1), clearanceM(footOf(laid, q), K1, R + 1)) - slackM - c;
+          if (short > 0 && (!worst || short > worst.short)) worst = { short, c, q };
+        }
+        // (held off it by the berth, the line's own ease, and what the route cut this time)
+        if (worst) grazed.push({ f, r: R + NATURAL_BERTH_EASE_M + (R - worst.c), berth: true, at: { e: worst.q.e, n: worst.q.n } });
+      }
+    }
     // (a turn is the lane's where the route without it has none as sharp near it: compared as
     // whole-route maxima, a 57 degree S-turn the lane laid beside Seavey Island shipped because
     // the route without it turned 75 degrees 3.4 km away)
-    const other = worseFor(fin.clean, plain.clean) || (fin.g.abandoned && !plain.g.abandoned) || crossed || newLaneTurn(A, B);
-    return { ok: !other && !grazed.length, other: !!other, grazed, fin, keep, pass, plain };
+    const wrongAt = worseAt(fin.clean, plain.clean, !!rc.natural), turnAt = newLaneTurnAt(A, B);
+    const abandoned = fin.g.abandoned && !plain.g.abandoned;
+    const other = !!wrongAt || abandoned || crossed || !!turnAt;
+    // (where: a graze's own is the lane's point nearest the hazard)
+    const nearOf = (f) => { const K1 = one(f); let m = Infinity, at = null; for (const q of dB) { const d = clearanceM(q, K1, 200); if (d < m) { m = d; at = q; } } return at; };
+    const at = abandoned ? null : wrongAt || crossedAt || turnAt || (grazed.length ? grazed[0].at || nearOf(grazed[0].f) : null);
+    return { ok: !other && !grazed.length, other, grazed, fin, keep, pass, plain, at: at ? { e: at.e, n: at.n } : null };
   };
   // ⚠⚠ A GRAZE IS ANSWERED WHERE IT IS (2026-10-08). The lane is laid again HELD OFF what it grazed (buoyedReachLane
   // `hold`) and judged again, up to REACH_HOLD_ROUNDS times; only a lane that still grazes, or fails any other way, is
   // dropped, as before, for the whole route. Dropped whole for one graze, one dock at the Memorial Bridge cost his RTH
   // keep-right past Pierce Island and Henderson Point, 1-2 km on, and in Little Bay, 12 km back up the river.
-  let J = judge(reach), hold = [];
-  for (let round = 0; round < REACH_HOLD_ROUNDS && reach.used && !J.ok && !J.other && J.grazed.length; round++) {
-    // (a round with nothing new to hold would lay the same lane again: the one before it is the last)
-    const fresh = J.grazed.filter((q) => !hold.some((h) => h.f === q.f));
-    if (!fresh.length) break;
-    hold = hold.concat(fresh);
-    const again = layReach(hold);
-    if (!again.used) break;
-    reach = again; J = judge(again);
+  const layJudged = (natural, noNatural) => {
+    let rc = layReach(null, natural, noNatural), Jr = judge(rc), hold = [];
+    for (let round = 0; round < REACH_HOLD_ROUNDS && rc.used && !Jr.ok && !Jr.other && Jr.grazed.length; round++) {
+      // (a round with nothing new to hold would lay the same lane again: the one before it is the last)
+      // (... but a natural channel's BERTH grazed again by a keep-out already held for it is new: a bank is one
+      //  keep-out the length of the river, and it is held further off by what the route cut this time)
+      const fresh = Jr.grazed.filter((q) => !hold.some((h) => h.f === q.f));
+      const more = Jr.grazed.filter((q) => q.berth && hold.some((h) => h.f === q.f && h.berth));
+      if (!fresh.length && !more.length) break;
+      hold = hold.map((h) => { const q = more.find((q) => q.f === h.f); return q ? { ...h, r: h.r + (q.r - NATURAL_BERTH_M - NATURAL_BERTH_EASE_M) + 1 } : h; })
+        .concat(fresh);
+      const again = layReach(hold, natural, noNatural);
+      if (!again.used) break;
+      rc = again; Jr = judge(again);
+    }
+    return { rc, Jr };
+  };
+  let { rc: reach, Jr: J } = layJudged(naturalOn);
+  // ⚠ A NATURAL CHANNEL COSTS HER NO BUOYED REACH, AND ONE NATURAL STRETCH NO OTHER. The lane is judged whole, and one
+  // natural stretch the route that ships is worse for would drop her marked reaches and every other natural channel
+  // with it. So it is laid again without the natural ones - the lane of 2026-12-01 exactly - and judged as that; and
+  // where THAT is no worse (or lays nothing: the fault is a natural stretch's), again with them less the stretch at
+  // fault (buoyedReachLane `noNatural`: the nearest to where the judge found it, `at`), NATURAL_DROP_ROUNDS times - a
+  // round that leaves no further stretch out, or none at all in, is the last. The first that is no worse ships.
+  //   (Where the lane without them is the worse for a MARKED reach, no natural stretch is tried without: the lane is
+  // not kept at all there, as it never was, and every further laying is a second of a plan's time.)
+  if (naturalOn && reach.used && reach.natural && !J.ok) {
+    let at = J.at;
+    ({ rc: reach, Jr: J } = layJudged(false));
+    if (J.ok || !reach.used) {
+      let faults = [], had = 0;
+      for (let round = 0; round < NATURAL_DROP_ROUNDS && at; round++) {
+        faults = faults.concat([at]);
+        const again = layJudged(true, faults);
+        if (!((again.rc.dropped || 0) > had) || !again.rc.used || !again.rc.natural) break;
+        had = again.rc.dropped;
+        if (again.Jr.ok) { reach = again.rc; J = again.Jr; break; }
+        at = again.Jr.at;
+      }
+    }
   }
   let reachUsed = !!reach.used && J.ok, withoutReach = null;
   let fin = J.fin, keep = J.keep, pass = J.pass;
@@ -4371,13 +5054,15 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   const pairsStand = !!marked.used && stands(marked.path, pathLL);
   const narrowStand = !!unmarked.used && stands(unmarked.path, marked.path);
   const reachStand = reachUsed && stands(reach.path, charted.path);
+  const reachNat = reachStand && !!reach.natural;             // (a natural channel moved her, and the lane ships)
   return {
     route: clean,
     lane: used,
     partial: (gaps || mk.wrong > 0) && used,
     how: { pairs: ridden && pairsStand, charted: ridden && !!charted.used && ride.shortM <= ride.ownedM / 2,
-           narrow: ridden && narrowStand, reach: ridden && reachStand, marks: mk, gaps: gaps && used,
-           chartedShortM: ride.shortM },
+           narrow: ridden && narrowStand, reach: ridden && reachStand && (!reach.natural || !!reach.marked),
+           natural: ridden && reachNat, naturalCut: ridden && reachNat && !!reach.naturalCut,
+           marks: mk, gaps: gaps && used, chartedShortM: ride.shortM },
     marks: passed.marks,
     keep: pass,
     stubs,

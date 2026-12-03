@@ -263,7 +263,7 @@ card is resizable and remembers its size):
   not E-STOPped and not holding.
 * **Why this route** — the planner's own reasoning, **captured when the plan was
   committed**: routed clear of the keep-out model via *N* waypoints, or direct because
-  the straight line was already clear; whether it rode the Rule 9 lane and whether that
+  the straight line was already clear; whether it rode the keep-right lane and whether that
   lane was only **partial**; legs with **no clear detour** (unsafe, in red); a plan built
   with **no nogo model loaded**, which is not the same as a clean direct run. Plus mean
   **waypoint spacing** — the fastest way to tell a resampled smooth track (points meters
@@ -1843,7 +1843,7 @@ point added to a plan. A tab with nothing drawn yet arms itself (Waypoints never
 there adds a waypoint); **Esc**, Add to plan, Follow, Sail passage and Go put the chart back to
 panning, and while it draws the chart says so (*DRAWING SURVEY PATTERN · ESC TO STOP*).
 **Route rules** under every tab is what every behavior routes by - Min depth, Water, Buffer,
-Transit kn, No-wake kn, Open water, Channel rocks, the chart features - and the only copy: the command bar no longer
+Transit kn, No-wake kn, Open water, Channel first, Natural channels, Channel rocks, the chart features - and the only copy: the command bar no longer
 repeats Buffer, Min depth or Transit kn. **Waypoints and end of plan**, under every tab after Route
 rules (2026-10-14, Andy: "Move waypoint approach and arrival status and end of plan to the Path
 Planning card"), holds what the command bar did: the arrival radius (Arrival m), the approach
@@ -2030,7 +2030,7 @@ plain. `tests/path_card.js` 15.
    card's line count and spacing, and every "line N of M" count it the same way. Above and below the table sit the **transit and RTH rows**:
    the **ENC-routed** time and distance from the boat to line 1, and from the last
    line back home — routed by the same planner every behavior flies (keep-outs +
-   the Rule 9 channel lane), because at this console's home water the straight
+   the keep-right channel lane), because at this console's home water the straight
    line to the survey area crosses land and a straight-line "estimate" would be a
    different route's time. Each row degrades alone and honestly: no fix, no
    transit row; no home, no RTH row; planner refusal, the refusal itself in the
@@ -2123,7 +2123,7 @@ plain. `tests/path_card.js` 15.
      channel that a survey line runs all the way across is no longer cut out of the
      coverage, and the reversal turns and the line order may use channel water that no
      coverage line enters. It is **survey-only** — Go-To, RTH and transits still keep
-     right in a channel under COLREGS Rule 9 — and the punch summary says *shipping-channel
+     right in a channel — and the punch summary says *shipping-channel
      rules OFF*.
 
    **Charted hazards have a SIZE, not just a position.** A wreck symbol on a chart is a
@@ -3079,14 +3079,14 @@ plain. `tests/path_card.js` 15.
    before. The legs between a
    plan's own waypoints keep the buffer: they are the punch's geometry, already built at the
    standoff where it matters. **And the standoff survives the finishing pass** (2026-09-28): the
-   Go-To / RTH / resume router searched at the standoff and then ran the Rule 9 lane, the
+   Go-To / RTH / resume router searched at the standoff and then ran the keep-right lane, the
    smoothing, the gate and the knot prune at the bare buffer, so every corner they cut was cut
    back to 3 m — round a hull-sized block in a 1.75 kn set, the search's 20 to 23 m came out at
    6 to 14 m. Its result is re-gated at the margin the leg was found at (`keepStandoff` in
    `static/js/passage.js`); the lane stands wherever it is clear of that. The Upload router
    (`routePlan`) had the same pass for its transit legs, and since 28 September its result is
    re-gated the same way. A leg found only at the buffer, where no line keeps the standoff,
-   keeps its Rule 9 lane as in calm water. **The trade this makes, deliberately:** in a buoyed
+   keeps its keep-right lane as in calm water. **The trade this makes, deliberately:** in a buoyed
    channel between two and four standoffs wide (39 to 78 m in a 1.75 kn set), a transit runs
    the centerline rather than the keep-right lane, because the lane a quarter of the width in
    would pass inside the guard's standoff from the starboard bank and the centerline keeps it;
@@ -3299,7 +3299,7 @@ plain. `tests/path_card.js` 15.
    sweep every pair two gate widths along, however wide: at the Northward Channel
    (Portsmouth) buoys 244 m apart either side of a charted strip about 20 m wide made a
    corridor holding the strip and both banks, so a survey drawn across the channel there
-   read as *inside* a channel and was never cut. The Rule 9 lane reads the same list; the
+   read as *inside* a channel and was never cut. The keep-right lane reads the same list; the
    transits checked through both harbors route identically before and after (the lane
    engaged on the Lewes routes, and on none of the Portsmouth paths tried).
 
@@ -3310,7 +3310,7 @@ plain. `tests/path_card.js` 15.
    last one kept a 612 x 678 m corridor over water no channel runs through, so a survey
    drawn across it there was cut. Now a mark pairs only within its own channel, by its
    charted name, with a channel's entrance buoys counted as part of it (the same rule the
-   Rule 9 lane groups buoys by). Unnamed marks pair only with each other. Lewes and
+   keep-right lane groups buoys by). Unnamed marks pair only with each other. Lewes and
    Bellingham pair exactly as before, and the lane routes there are identical.
 
    **Turn water.** The keep-out set the turns answer to is *stricter* than the one
@@ -3676,7 +3676,7 @@ plain. `tests/path_card.js` 15.
    one object — the point and area forms were already fetched, the line was not),
    **bridge supports** (a pylon is a pier that happens to hold something up), and
    **cardinal buoys** (which are placed to mark a danger, so they are hazards —
-   deliberately *not* lateral marks, which would let them invent a Rule 9 fairway out of
+   deliberately *not* lateral marks, which would let them invent a channel out of
    a warning). The bridge **span** is fetched to draw and is *never* a keep-out: a
    `Bridge_area` covers the water it crosses, so enforcing it would refuse passage under
    every bridge on the chart. Also fixed here: `Restricted_Area` had never resolved to a
@@ -4249,7 +4249,7 @@ plain. `tests/path_card.js` 15.
    the land, not in square steps round each cell's corner. `tests/passage_plan.js` 5b, 5c, 6b, 6c.
    **A section that leaves or makes a port is planned as a Go-To is** (2026-10-14, Andy: "ASV exit
    from port through channel looks like the ASV is drunk ... should all harbor entrance/exit be
-   goto?"): in one leg to its end - the Rule 9 lane, the marks and open water first over all of it -
+   goto?"): in one leg to its end - the keep-right lane, the marks and open water first over all of it -
    with none of the coarse route's turning points, which cross a port's water on ~100 m cells (and
    blocked ones, where no water way leads out); its chart is still read, and its water judged, along
    them. The sections out at
@@ -4799,10 +4799,25 @@ plain. `tests/path_card.js` 15.
    "nothing has been checked and every route is direct" both look like zero zones and mean
    opposite things, so only the second is flagged amber and says so.
 
-   **Keep right in narrow channels (COLREGS Rule 9).** The rule applies **only
-   within a narrow channel or fairway, and only on a transit** — Go-To, RTH, the
-   drawn Transit line, and the approach out to a pattern. Those ride a
+   **Keeping right in channels.** On a **transit** — Go-To, RTH, the drawn Transit
+   line, and the approach out to a pattern — the vessel keeps to the **starboard side
+   of any channel she runs along**, for the way she is going. Those ride a
    **channel lane** — and only for as long as the route is genuinely *in* that channel.
+
+   *What a channel is changed on 2026-12-02.* Andy, of a Go-To into Portland Harbor
+   that ran beside the charted channel instead of in it: *"Lets remove the specific
+   phrasing of the 'Rule 9 Stay Right' and just try to identify channels marked on
+   charts and natural channels wherein the ASV should stay to the right based on its
+   direction of travel."* Until then this section was headed "Keep right in narrow
+   channels (COLREGS Rule 9)", the banner began "Rule 9:", and a channel was a charted
+   fairway or dredged area, a buoyed one, or water under about 150 m wide — and
+   nothing else. Now a channel is also a **natural** one — water that is a channel by
+   its shape (item 6 below) — and a route that runs **beside** a charted channel is
+   brought into it (**channel first**, below). The COLREGS reasoning further down is
+   still why the lane lies where it does; it is no longer the feature's name, nor the
+   limit of where she keeps right. What stands from his earlier calls: only a transit,
+   never a survey pattern; the chart before the buoys; and a route leaving a channel
+   for a destination beside it is not held in it.
    The lane is spliced over the stretch inside the buoys plus a fixed standoff, and the
    rest of the leg is handed back to the routed path, so the vessel keeps right
    **through** the channel and then **aims at its destination**. That standoff is a
@@ -4836,6 +4851,10 @@ plain. `tests/path_card.js` 15.
    called the water a channel if anything answered within 150 m on both sides, so a
    bay with shores 300 m apart was laned and the card reported compliance with a rule
    of the road. Routed detours inside a plan were laned too, which laned patterns.
+   (Since 2026-12-02 water 300 m between two shores is laned again where it is a
+   **natural channel** — both banks seen, for three widths or more — by a test of its
+   own, said on the banner as its own kind, and with its own switch. Patterns are
+   still never laned.)
 
    **A narrow channel is a charted object**, not a shape inferred from two distances.
    Rule 9 is written about "a narrow channel or fairway", and S-57 names both:
@@ -4849,7 +4868,11 @@ plain. `tests/path_card.js` 15.
    because Rule 9 does not require a channel to be charted, and a 100 m cut between
    two banks is a narrow channel whether or not an ENC draws a fairway over it. That
    150 m is a **policy number**: COLREGS defines no width, so it is named
-   (`NARROW_MAX_M`) and documented rather than buried in a comparison.
+   (`NARROW_MAX_M`) and documented rather than buried in a comparison. (It is the
+   narrow-water lane's limit still, and that lane measures it inside her buffer:
+   153 m from bank to bank at a 3 m buffer and 159 m at 5 m, measured on the final
+   build, 2026-12-03. Wider water between two banks is a natural
+   channel's to read, item 6 below.)
 
    Traffic separation schemes (**TCTSBL**) are **Rule 10**, and recommended tracks
    (**RECTRC**) are neither a narrow channel nor a fairway; neither is treated as
@@ -5075,6 +5098,234 @@ plain. `tests/path_card.js` 15.
       channel, a buoy-pair lane, the banks' lane and a mark's own pass are laid where
       the chart, the buoys or the banks put them, restricted area or not.
 
+   6. **A natural channel** (2026-12-02) — water no chart and no buoy marks, which is
+      a channel by its **shape**: a bank on **each** hand (the shore, a pier, shoal
+      water below the depth floor — a rock is never an edge), no more than **500 m**
+      apart as they typically stand — **bank to bank**, whatever her buffer and
+      whatever standoff the set gives her — for at least **three times that width**
+      along her route and 300 m, measured over water with both banks seen. She rides
+      three quarters of the way across it, as in a buoyed reach, and is **only ever
+      moved to starboard**: a route already right of that line is left where the
+      search put it. One bank, a gap between two islands she passes straight through,
+      a cove, a basin and wider water are not channels; water under about 150 m wide
+      keeps the narrow-water lane, with this rule on or off.
+      *What is a channel is the chart's to say*, and each review of 2026-12-03 found
+      a place where it was not. The **width** was measured over the water left inside
+      her clearances, so the limit moved with her speed and the set: 524 m of river
+      was a natural channel at a 5 m buffer and 560 m in a 2.4 kn set. And the
+      **length** was counted in steps of her route from wherever it began: a river
+      400 m wide and 1,180 m long was a natural channel at a 3 m buffer and none at
+      5 m. Both are measured off the chart's own outline now — that river is a
+      channel at 1,203 m and not at 1,197 m, at each of eight buffer and standoff
+      settings on three tracks (`tests/natural_channel.js` 5c).
+      *A limit to know:* a natural channel **under about 200 m wide** is read as one
+      only from about **600 m** of length (680 m at a 10 m buffer), not from its
+      three widths: her banks' typical distance is taken over a window 600 m either
+      way, and over a shorter channel most of that window is open water. A shorter
+      one is not laned — she sails her own route, as before this lane — and the
+      300 m floor never binds.
+      *A rock in one is given a wide berth* (2026-12-03): a charted rock, wreck or
+      obstruction is passed **50 m** from its charted extent (`NATURAL_BERTH_M`, deep
+      water first's own berth), where between marks the lane passes one at its own
+      floor — marks vouch for the water between them, and nothing vouches for a
+      natural channel but the chart's depths. The sweep found it off Honolulu: two
+      charted obstructions and a wreck passed 22–28 m off where her own route passed
+      them 49–97 m off. And it is passed **on the side her line passes it**, not on
+      whichever is the smaller move: a rock on the line, or to starboard of it, on her
+      own route's side — toward the middle — and never nearer than that route passes
+      it; a rock the line already leaves to port is left to port, but only where the
+      berth holds both ways, off the rock and off the bank beyond.
+      *And so is everything else on her starboard hand* (the review, 2026-12-03). A
+      buoyed reach's lane stands a few meters inside its bank and passes a channel
+      buoy close, because the marks vouch for the water between them. Nothing vouches
+      for a natural channel but the chart, and the natural lane had inherited those
+      margins: a charted rock with a buoy 40 m from it was passed 35 m off where the
+      same rock with no buoy was given 60 m, and a lone red buoy in a river 400 m
+      wide was passed 9 m off, as a channel buoy is. So where the **natural** lane
+      moves her:
+      the bank, and all that is the bank to the lane — a pier, a pile, a bridge
+      support, a jetty charted as a line, an islet charted as a point, a rock with a
+      buoy beside it — is given the same **50 m**, held on into a buoyed reach that
+      adjoins it (in a natural channel under about 200 m wide she therefore rides the
+      berth's line, nearer the middle than three quarters across; and where her own
+      route is already nearer the bank than the berth she is not moved at all). A
+      charted channel's own line is the exception: the chart vouches for that water.
+      *And the berth is asked of the route that ships* (the second review,
+      2026-12-03). The lane laid its **line** 50 m off, and the smoothing after it
+      rounded the foot of an ease back toward what the limit was for: a river's bank
+      was passed 48.7 m off in a river 160 m wide, and a pile the line cleared by
+      50 m was passed 46.0 m off by the route — where her route without the lane
+      passes it 55.0. So the line is laid a little further off than the berth (3 m,
+      and half a bank ray's step: about 53 to 55 m off the bank in a river 170 to
+      190 m wide at a 3 or 5 m buffer), and the judge asks the berth of the
+      **route**: a lane that would ship inside it — nearer than her route without
+      the lane passes the same thing there, by more than the 3 m of slack every
+      floor is asked with — is laid again held further off, by degrees, and failing
+      that the natural stretch is left out. With the line laid further off the
+      judge is a backstop: of some 5,700 worlds tried it decided one that a chart
+      could draw, which is its fixture (`tests/natural_channel.js` 12z).
+      *How near that comes, end to end:* in 110 plans up seeded rivers built from
+      chart features (piers, piles, bridge supports, islets, a rock with a buoy),
+      the natural lane's nearest pass of anything her own route passes wider was
+      47.0 m — inside the berth by that slack and no more — and a pier head her own
+      route passes 93.5 m off was passed 47.6 m off, where the first build passed
+      it 24.3 m off. *A known limit beside it:* where the **narrow-water**
+      lane already rides her inside the berth, a natural stretch elsewhere on the
+      route can move that finished pass by a few meters through the finishing of
+      the route — the smoothing, and the gate and the prune after it
+      (45.9 to 41.7 m off a pile was the most; never under her buffer). That is the
+      narrow lane's line, which this lane does not own.
+      An **offshore mark** keeps its whole berth, as in open water (30 m at a 5 m
+      buffer), and is never passed close. A mark **no reach vouches for** — one whose
+      hand was not read, or an offshore mark — holds her inside its line, a mark's
+      berth inside it, for 1,500 m either side of the mark, so she does not ride
+      beyond a buoy's line and swing in to round it. And a stretch between marks too
+      short to be a reach, which the natural lane carries her through at its own
+      line, is the natural channel's in all of this.
+      *A charted channel through part of a river governs there* (Andy, the same day:
+      *"A river may be treated as a natural channel, but may also have a designated
+      charted channel through a portion of it"*): in it she rides the chart's own line;
+      beside one she is not in she keeps the river's line, but **never in that
+      channel's port half** — there she takes the charted channel's own line. (Her
+      *line*, that is. The ease onto it and off it is a slant, and a route that ends
+      at a charted channel's port edge comes off the river's line through that half:
+      one of the last sweep's 643 routed Go-Tos did, at Newburyport — its last 315 m
+      up to 44 m inside a fairway's port edge, where the route with Natural channels
+      off runs 1 to 21 m outside it. Leaving her on her own route there is an open
+      call.) Charted water the chart's lane leaves alone (a basin) is left alone by
+      this lane too.
+      The Intent card adds *"and right of center in a charted channel through part of
+      it"* only where her line rode one (`plan.how.naturalCut`; the second review: it
+      was said of every natural channel, a river with no charted water among them). A
+      buoyed channel across the water, and the Corps' river water, stand it down; and a
+      natural channel **costs her no buoyed reach**: from about 300 m inside a reach's
+      end marks the lane between the marks is the same, asked or not. At a reach's
+      ends she comes to the marks' lane from the natural channel's line and not from
+      her own route (12 m further to starboard at the first mark of a reach in a river
+      400 m wide), and the berth of a rock in the natural water just outside a reach
+      carries a little way into it — toward the marked channel's middle, never past
+      it, the rock given its 50 m. The lane is judged whole on the route
+      that ships, so where one natural stretch is at fault the lane is laid again
+      without the stretch nearest the fault (within 1 km of it, three rounds at most),
+      and failing that she gets the lane she had before natural channels.
+      *A known limit, older than this lane:* the rock pass reads each rock at one
+      station on her route, the nearest. Where a rock lies nearer **another leg** of
+      the same route — a Go-To round the end of a breakwater, the rock beside the leg
+      beyond it — the pass is laid at the wrong leg, the judge refuses the lane or
+      holds it off the rock, and she sails her own route past the rock instead of the
+      lane. A buoyed reach's lane has always been lost the same way; a natural
+      channel's wider berth makes it likelier. It costs her the lane there, not the
+      berth: the route that ships is still asked the rock's floor.
+      *A limit of the berth itself, found by the last real-chart sweep (2026-12-03):*
+      "the route that ships", above, is the route as the lane stage finishes it.
+      Where her standoff stands above her buffer, the standoff's re-gate runs after
+      it (`passage.js` `keepStandoff`): a leg not clear of the standoff is replaced
+      by a patch of the search's own, pruned and not smoothed, from wherever the
+      lane left her — so past a splice she is not quite on the route she would
+      sail with the rule off, beyond the lane's own water as well as in it. That
+      re-gate asks the marks again, and an offshore mark's berth; a danger's berth
+      it does not ask. In 643 routed real-chart Go-Tos the most it came to was 6 m:
+      off Honolulu a shoal patch passed 35 m off where the route with Natural
+      channels off passes it 41 m off — at a splice 190 m beyond the last water
+      the lane had moved her in, both routes more than 50 m from the shoal before
+      the re-gate spliced each of them — on a plan whose nearest pass of anything
+      is no nearer with the rule than without. The banner says PARTIAL of such a
+      plan. Not mended here: shipping the route without the lane wherever the
+      re-gated lane passes a danger the nearer would cost her the lane wherever it
+      fired — an open call.
+      Nor is the lane's turn test asked again there (it never was, of a reach's
+      lane). Over the 643 the turns over 45 degrees fall from 527 to 503 with the
+      rules on — more on 2 plans, fewer on 15 — but a plan can ship one the judge
+      would not pass: 56 degrees eleven meters out of her start on the Piscataqua,
+      at a splice, and 48 and 49 degrees in a buoyed reach off Honolulu.
+      *What it costs to plan:* the lane is judged on the route that ships, and laid and judged
+      again for each hold and each stretch left out, so a plan through natural water
+      takes longer. Measured on a two-core laptop with the planner's clock stopped: a
+      20 nm Go-To into Portland with no natural channel on it, 12.6 s against 11.6 s
+      without the rule (the cost of looking); and the slowest of the real-chart
+      sweep's plans with a natural lane on them, 6.4 km at Honolulu with 1.7 km of it
+      moved by the lane, 51 to 65 s against 21 s — the lane's own laying and judging, and more of the standoff's
+      re-gate after it. The numbers
+      are **policy numbers**, named in `routing.js` (`NATURAL_MAX_WIDTH_M`,
+      `NATURAL_RATIO`, `NATURAL_MIN_M`, `NATURAL_JOIN_M`, `NATURAL_FAULT_M`,
+      `NATURAL_DROP_ROUNDS`, `NATURAL_BERTH_M`). *Route rules → Natural channels* (Keep right / Off);
+      `tests/natural_channel.js`.
+
+   **Channel first (2026-12-02).** Every lane above answers *where in a channel* she
+   rides, and each starts from the search's own route — which knows no channel. A
+   route that ran **beside** a charted channel stayed beside it: into Portland Harbor,
+   outside the fairway for 2.1 km and up to 264 m from it, with a green buoy on its edge
+   204 m on her wrong hand. So on a passage leg, before the lanes, a stretch where a
+   charted channel (no wider than 800 m) runs beside her — within 500 m — and along
+   her way for 150 m or more is moved into the channel, eased in and out, and the
+   chart's lane then keeps her right in it. It is taken only where the channel is **on
+   her way**: water outside a channel is priced at three times water in it, the moved
+   stretch must cost a fifth less than the one it replaces, and it stays inside deep
+   water first's detour cap — so a crossing, a brush past a channel's end, and a route
+   leaving it for a destination off to one side (*"stay right and then aim right at
+   the beginning of the survey"*, 2026-09-01) are left exactly as they were. Where a
+   channel runs beside her on each hand, each is its own stretch — she is never led
+   out of the one, across her own track and into the other — and where the two
+   crowd each other the one with more of her route beside it is asked (and a
+   stretch left for one that is then itself left is asked again: the second
+   review, 2026-12-03). And it is
+   **judged on the route that ships**: what is laid is a path for the stages after
+   it — deep water first, the lanes, the standoff's re-gate — and what they make of
+   it is what she sails. So the leg is planned both ways, and the channel is taken
+   only where the route it comes to is **in a charted channel for at least 50 m
+   more** than the route her own path comes to, and is no worse than it:
+   no buoy of its own count on its wrong hand, or inside its berth, that her own
+   route keeps — mark by mark (a buoy abeam of the charted channel she is brought
+   into is the chart's to answer for, as for any route up that channel: the chart
+   before the buoys); no danger passed closer, inside the lanes' own floor, than her
+   own route passes that part of it; no sharp turn where her own route makes none;
+   no more shallow water outside every charted channel than her own route has, 50 m
+   aside; and nothing beyond the water the chart was read over. Where a leg has more
+   than one stretch taken, a fault costs only the stretch nearest it: the leg is
+   planned again without that one, twice at most — and a shallow-water fault is
+   placed in the water her own route does **not** cross, so the stretch given up is
+   the one that took her there (the second review: placed at the moved route's
+   largest run, a bar that both routes cross cost a leg both of its stretches).
+   (The review of 2026-12-03 found the first build judging only the marks and the
+   dangers. Measured after it over the sweep's 31 Go-Tos with a stretch taken, 7
+   shipped a route no more in a charted channel than her own, and 8 a turn of 46 to
+   60 degrees her own route does not make.) The banner says what **shipped**,
+   against the route that ships with Channel first **off** — *"channel first:
+   4.01 km more of her route in the charted channel beside it, 116 m longer"*, the
+   length only where it differs by 50 m or more. (A stretch is judged against her
+   own route on the same leg; but where open water first's leg is used the buoys
+   can leave a different leg standing with channel first than without it, and said
+   against her own route on the leg a Go-To at Boston read *"2.23 km more … 76 m
+   longer"* on a plan 1.63 km more in a channel, and 1.80 km longer, than the plan
+   with Channel first off. The second review.) The Intent card says how far outside
+   the channel she ran and each stretch left as routed, and why: not on her way; too
+   long a way round; no clear way into it; no room to bring her into it; a buoy on
+   its wrong hand, an offshore buoy inside its berth, a danger, a sharp turn or
+   shallow water that her own route does not have; beyond the water the chart was
+   read over; or the route it came to no more in the charted channel than her own.
+   Open water first is asked before it, so a leg open water takes wide of a danger
+   near a channel may no longer have the channel beside it; and a danger in a
+   channel's middle refuses that stretch whole. *A limit to know, and an open call:*
+   of a danger the judge asks the lanes' own floor and no more, as the lanes do of
+   themselves. So a land islet inside a charted fairway that the chart's lane and
+   the standoff take her round outside that floor does not stop the stretch, and she
+   then passes it at that distance: 25.3 m off at a 14.7 m standoff, in a world of
+   the second review's, where her route beside the channel passed it 360 m off. (An
+   islet nearer the channel's middle, in the lane's way, refuses the stretch; and a
+   charted rock in that islet's place refused it too — a sharp turn her own route
+   does not make — and her own route shipped.) The chart vouches for a charted
+   channel's water, as it does for a route already in one. *What it costs to plan:*
+   a leg with a stretch taken is planned both ways — her own route and the route
+   brought into the channel — and again for each stretch given up; and every leg the
+   planner tries for a passage (open water first's wider way, the router's own) is
+   asked in its turn. Measured on a two-core laptop with the planner's clock stopped:
+   the 20 nm Go-To into Portland, 21.6 s against 11.6 s with channel first off; that
+   6.4 km Go-To at Honolulu, 36 s against 21 s, where the stretch was on a leg that
+   did not ship — and about 80 s with natural channels
+   kept right as well. A leg with no charted channel beside it is planned once, as
+   before. *Route rules → Channel first* (First /
+   Off); `static/js/channelfirst.js`, `tests/channel_first.js`.
+
    **The two buoy-made channels, geometrically:**
 
    * **Marked channels** — each port-hand buoy is paired with its nearest
@@ -5137,9 +5388,10 @@ plain. `tests/path_card.js` 15.
    fixed spacing and lightly smoothed, and generated Go-To / RTH / Transit waypoints
    draw as unlabeled diamonds.
 
-   **The banner says what was ridden, and how much of it** — for example *"Rule 9:
-   right of center in the charted channel; channel lane, centerline to port; 7 marks
-   left to starboard, 6 marks left to port"*. Each part is claimed only where it
+   **The banner says what was ridden, and how much of it** — for example *"Keeping
+   right: right of center in the charted channel; channel lane, centerline to port;
+   7 marks left to starboard, 6 marks left to port"* (and *"right of center in the
+   natural channel"* between two banks). Each part is claimed only where it
    stands on the route that ships (after the smoothing, the gate and, in a set, the
    standoff re-gate): the chart's lane where the finished route crosses its water
    more than half way over (and not at all where most of that water was crossed short
@@ -5155,11 +5407,22 @@ plain. `tests/path_card.js` 15.
    neither kept mark by mark nor ridden by the chart, or the charted water was ridden
    less than half way across for more than a few samples. A banner claiming
    keep-right over a route that is not keeping right is worse than no banner: it is a
-   claim you would otherwise have checked yourself.
+   claim you would otherwise have checked yourself. So a lane with **nothing left to
+   say of it is no banner** (2026-12-03): where the only lane a plan had — a natural
+   channel's, a buoyed reach's — is not on the route that ships (in a set the
+   standoff's re-gate shipped the route without it) and no mark is counted, nothing
+   is claimed, where the banner used to read *"Keeping right: "* and stop. A route
+   with **no kind of lane left on it that is PARTIAL** — the chart's lane ridden
+   short, say, or a stretch the standoff's re-gate handed back to the router —
+   says so: *"Keeping right: no lane kept — PARTIAL: some of this route is not
+   laned"*, and the Intent card with it, *"no lane kept - PARTIAL"* (the second
+   review, 2026-12-03: the card read *"keeping right, but PARTIAL"* under that
+   banner).
 
    **A maneuver is laned as it always was.** The way round a contact, the way back
    onto a line and the way back onto station are a few hundred meters of avoidance,
-   not a passage up a channel: no chart lane, no marks.
+   not a passage up a channel: no chart lane, no marks, no channel first and no
+   natural channel.
 
    **Offshore marks are kept off their dangers, not followed (2026-10-12).** A
    lateral mark whose direction of buoyage cannot be read, with no channel about it, is
@@ -5174,7 +5437,7 @@ plain. `tests/path_card.js` 15.
    danger. On a Go-To past Thacher Island off Rockport the route had run 90 m outside
    Oak Rock Buoy 2 and Thacher Island Buoy 1; it now passes between them, with Oak Rock 2
    its berth to starboard. The banner and the Intent card count offshore marks apart
-   from the Rule 9 marks ("2 offshore marks kept between her and their dangers"), and
+   from the channel marks ("2 offshore marks kept between her and their dangers"), and
    one NOT so kept is always said (`tests/offshore_marks.js`).
 
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
@@ -5233,7 +5496,7 @@ plain. `tests/path_card.js` 15.
    cuts a corner nearer a hazard than the path it straightens. That Go-To, replayed on his charts:
    132.2 km against 128.6, 4.8 km of it within 250 m of a charted danger against 22.7 km (10.4 km
    within 500 m against 55.3), 16 turns against 29. Open water's own route keeps 56.6 m or more off
-   every danger; the Rule 9 lane through Hussey Sound's buoyed channel then passes a shoal at its
+   every danger; the keep-right lane through Hussey Sound's buoyed channel then passes a shoal at its
    edge 22 m off. The banner says how far each harbor end was planned in detail. Plan passage's coarse route
    and the fuel monitor's way home keep the same berth. His Go-To from Castine to the Fox
    Islands Thorofare now runs down the open bay west of North Haven, as his drawing did:
@@ -5891,7 +6154,7 @@ search and the one clear-water figure the vessel acts on without further check a
 node tests/buoy_lane.js
 ```
 
-The **Rule 9 channel lane** — the ASV riding starboard of the channel centerline, in
+The **keep-right channel lane** — the ASV riding starboard of the channel centerline, in
 marked *and* unmarked channels, both directions, with a lone buoy correctly *not* treated
 as a wall.
 

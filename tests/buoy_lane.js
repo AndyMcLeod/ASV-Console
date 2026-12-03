@@ -180,7 +180,7 @@ const HELPERS = ["bandIndex", "indexFor", "ringIndexed", "ringInside", "ringDist
                  // AN OFFSHORE MARK (2026-10-12): kept between her and the danger it marks - the side read off the chart
                  "offshoreDangerSide",
                  // THE BUOYED REACH (2026-10-05): one more lane stage, and the splice it shares with the chart's.
-                 "spliceShifted", "buoyedReachLane", "newLaneTurn",
+                 "spliceShifted", "buoyedReachLane", "newLaneTurn", "newLaneTurnAt",
                  "buoyChannelLane", "narrowChannelLane", "channelLaneRoute"];
 // ... and their tuning, read from the module like every other number here.
 const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "CHART_ALONG_RATIO",
@@ -191,7 +191,19 @@ const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "
                     "MARK_STAGE_LEGS", "MARK_STAGE_ROUNDS", "MARK_CLEAR_SEARCH_M", "GATE_PATCH_RATIO", "GATE_PATCH_SLACK_M", "END_CLEAR_M", "EDGE_T_EPS", "bbTouch", "LEG_FINE_M", "unknownAt", "UNKNOWN_KIND",
                     "MARK_PORT_BERTH", "MARK_PASS_M", "MARK_RUN_TURN_DEG", "MARK_JOIN_MAX_DEG", "MARK_TRACK_COS", "MARK_GATE_M", "MARK_BESIDE_RATIO",
                     "OFFSHORE_DANGER_M", "OFFSHORE_BEAM_DEG", "OFFSHORE_SIDE_RATIO", "MARK_BERTH_SLACK_M",
-                    "REACH_EDGE_M", "REACH_MAX_WIDTH_M", "REACH_MIN_M", "REACH_ANCHOR_GAP", "REACH_HOLD_ROUNDS", "ROCK_MAX_M", "ROCK_MARKED_M", "ROCK_CLASSES", "ROCK_ROUNDS", "NEW_TURN_NEAR_M", "REACH_STRAIGHT_COS", "REACH_RUN_COS", "RESTRICTED_LOCAL_M2",
+                    "REACH_EDGE_M", "REACH_MAX_WIDTH_M", "REACH_MIN_M", "REACH_ANCHOR_GAP", "REACH_HOLD_ROUNDS",
+                    // A NATURAL CHANNEL (2026-12-02): buoyedReachLane reads its own numbers whether or not it is asked for one
+                    "NATURAL_MAX_WIDTH_M", "NATURAL_RATIO", "NATURAL_MIN_M", "NATURAL_JOIN_M", "NATURAL_ACROSS_STEP_M", "NATURAL_FAULT_M", "NATURAL_DROP_ROUNDS",
+                    // (... and a natural channel's berth, which the lane's starboard limit is laid from, and how much
+                    // further off than it the lane lays its own line: 2026-12-03)
+                    "NATURAL_BERTH_M", "NATURAL_BERTH_EASE_M",
+                    // (... and how closely its banks are read where its length is near the limit: 2026-12-03. That name
+                    // and the one before it were missing, and the full sweep found it: FAIL 0, where the reach's lane
+                    // first read them)
+                    "NATURAL_END_M",
+                    // (... and how far round a sample of a bank ray the banks' clearance is asked: 2026-12-03)
+                    "RAY_LOOK_M",
+                    "ROCK_MAX_M", "ROCK_MARKED_M", "ROCK_CLASSES", "ROCK_ROUNDS", "NEW_TURN_NEAR_M", "REACH_STRAIGHT_COS", "REACH_RUN_COS", "RESTRICTED_LOCAL_M2",
                     "markName"];
 const M_PER_DEG_LAT = 111320.0;
 
@@ -401,6 +413,10 @@ for (const [tag, dir, base] of [
 // The SAME geometry as check 5, widened past the bound and nothing else changed: banks
 // that make a channel 100 m apart make a bay at 400 m, and width is the only thing the
 // code is allowed to respond to here.
+// (Since 2026-12-02 two banks 400 m apart for three widths or more are a NATURAL CHANNEL
+// where a passage asks for one - `opts.natural`, tests/natural_channel.js. This check asks
+// as the page does, by its wrapper with V as shipped, and its route runs 1,000 m of that
+// water: under three widths, so no natural channel, and the lane's own stages lay nothing.)
 {
   const bank = (e0, e1) => { const ring = [{ e: e0, n: -200 }, { e: e1, n: -200 },
                                            { e: e1, n: 1200 }, { e: e0, n: 1200 }];
@@ -409,7 +425,7 @@ for (const [tag, dir, base] of [
                         lines: [], points: [], marks: [], sys: [], chans: [] });
   const track = runLane(wide(), [{ e: 0, n: 0 }, { e: 0, n: 1000 }]);
   const es = MIDS.map((n) => eAtN(track, n));
-  check("5a. OPEN BAY (400 m between shores): NO Rule 9 lane — the reported defect",
+  check("5a. OPEN BAY (400 m between shores, her route 1,000 m of it - under the three widths a natural channel is): NO lane — the reported defect",
         es.every((e) => e != null && Math.abs(e) < 3),
         "e=" + es.map((e) => e == null ? "null" : e.toFixed(1)).join(",")
           + " (400 m > the " + NARROW_MAX_M + " m narrow bound, and nothing charts a channel"

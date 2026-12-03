@@ -887,17 +887,19 @@ const PASS = R.MARK_PASS_M(BUF, 0);
     all: P.buoyageNote(true, true, { charted: true, pairs: false, narrow: true, marks: mk(4, 1, 2, 2), gaps: true }),
     wrongOnly: P.buoyageNote(true, true, { charted: true, pairs: false, narrow: false, marks: mk(2, 1, 2, 0), gaps: false }),
   };
+  // (SAID AS KEEPING RIGHT, 2026-12-02 - Andy: "Lets remove the specific phrasing of the 'Rule 9 Stay Right'": the
+  // banner leads "Keeping right:" and the Intent card's rows say what she does and where, not a rule's number.)
   check("37. buoyageNote: silent without a lane; the old words for a plan that carries no `how`; and each keep-right in "
         + "its own words, a mark on the wrong hand said as that and not as \"not laned\"",
-        got.off === "" && got.old === "Rule 9: channel lane, centerline to port"
-          && got.oldPartial === "Rule 9: channel lane, centerline to port — PARTIAL: some of this route is not laned"
-          && got.charted === "Rule 9: right of center in the charted channel"
-          && got.pairs === "Rule 9: channel lane, centerline to port"
-          && got.marks === "Rule 9: 3 marks left to starboard, 2 marks left to port"
-          && got.one === "Rule 9: 1 mark left to starboard"
-          && got.all === "Rule 9: right of center in the charted channel; channel lane, centerline to port; 2 marks left to "
+        got.off === "" && got.old === "Keeping right: channel lane, centerline to port"
+          && got.oldPartial === "Keeping right: channel lane, centerline to port — PARTIAL: some of this route is not laned"
+          && got.charted === "Keeping right: right of center in the charted channel"
+          && got.pairs === "Keeping right: channel lane, centerline to port"
+          && got.marks === "Keeping right: 3 marks left to starboard, 2 marks left to port"
+          && got.one === "Keeping right: 1 mark left to starboard"
+          && got.all === "Keeping right: right of center in the charted channel; channel lane, centerline to port; 2 marks left to "
                        + "starboard, 2 marks left to port — 1 mark NOT left on the proper hand — PARTIAL: some of this route is not laned"
-          && got.wrongOnly === "Rule 9: right of center in the charted channel; 2 marks left to starboard — 1 mark NOT left on the proper hand",
+          && got.wrongOnly === "Keeping right: right of center in the charted channel; 2 marks left to starboard — 1 mark NOT left on the proper hand",
         JSON.stringify(got));
 }
 
@@ -910,8 +912,8 @@ const PASS = R.MARK_PASS_M(BUF, 0);
   check("38. the page words Go-To's, RTH's and the Transit's banner from `plan.how`, and the Intent card has a row for "
         + "the charted channel, the marks, and a mark on the wrong hand",
         calls === 3 && bare === 0 && /const how = plan\.how/.test(body) && /in the CHARTED channel/.test(body)
-          && /riding the Rule 9 marks/.test(body) && /NOT left on the proper hand/.test(body)
-          && /riding the Rule 9 channel lane/.test(body) && /PARTIAL/.test(body),
+          && /keeping the lateral marks on their proper hand - /.test(body) && /NOT left on the proper hand/.test(body)
+          && /keeping right in the channel lane/.test(body) && /PARTIAL/.test(body) && !/Rule 9/.test(body.replace(/^\s*\/\/.*$/gm, "")),
         calls + " banner call(s) with plan.how, " + bare + " without");
 }
 
@@ -1599,9 +1601,11 @@ const along = (t, step, fn) => {                 // every `step` m of a track
           && dn.how.marks.wrong === 0 && legsClear(dn, w),
         "bound down e@" + ns.join(",") + " = " + ed.map(f1).join(",") + "; the greens lie " + gOff.map(f1).join(",") + " m to starboard (want "
           + PASS + "); apart " + eu.map((e, i) => f1(e - ed[i])).join(","));
-  // THE CONTROL: the same banks with no marks. Two banks 400 m apart are no channel (Andy, 2026-08-31), and nothing moves.
+  // THE CONTROL: the same banks with no marks. NATURAL CHANNELS ARE NOT ASKED FOR HERE (`opts.natural`, 2026-12-02:
+  // tests/natural_channel.js): two banks 400 m apart are then no reach - the lane as his 2026-08-31 call left it - and
+  // nothing moves.
   const bare = lane(model({ polys: REACH_BANKS }), REACH_UP), eb = ns.map((n) => eAtN(bare.track, n));
-  check("69c. THE CONTROL: the same water with NO marks is no channel - nothing moves, nothing is claimed",
+  check("69c. THE CONTROL: the same water with NO marks, natural channels not asked, is no reach - nothing moves, nothing is claimed",
         eb.every((e) => e != null && Math.abs(e + 100) < 1) && bare.lane === false && !bare.how.reach,
         "e = " + eb.map(f1).join(",") + "; lane " + bare.lane);
 }
@@ -1612,7 +1616,7 @@ const along = (t, step, fn) => {                 // every `step` m of a track
 {
   const far2 = [mark(-150, 400, GREEN, 1, "able rock"), mark(-150, 2500, GREEN, 3, "cast ledge")];
   const r = lane(model({ polys: REACH_BANKS, marks: far2 }), REACH_UP), e = [900, 1450, 2000].map((n) => eAtN(r.track, n));
-  check("69d. ... and two marks further apart than MARK_NEIGHBOR_M are no reach: nothing is laned between them",
+  check("69d. ... and two marks further apart than MARK_NEIGHBOR_M are no reach: nothing is laned between them (natural channels not asked)",
         e.every((x) => x != null && Math.abs(x + 100) < 1) && !r.how.reach && r.how.marks.offshore === 2 && r.how.marks.kept === 0
           && R.MARK_NEIGHBOR_M === 1500,
         "e = " + e.map(f1).join(",") + " (the search's path: -100); how.reach " + r.how.reach + "; " + JSON.stringify(r.how.marks));
@@ -3247,10 +3251,11 @@ const reaches = (parts) => {
   const page = fs.readFileSync(ASV_HTML, "utf8"), pj = fs.readFileSync(path.join(__dirname, "..", "static", "js", "passage.js"), "utf8");
   check("77. THE WORDS: a buoyed reach is said on the banner and the Intent card, and travels through the standoff's "
         + "re-gate and a drawn transit's legs",
-        withR === "Rule 9: right of center in the charted channel; right of center in the buoyed channel; 2 marks left to starboard, 3 marks left to port"
-          && only === "Rule 9: right of center in the buoyed channel; 2 marks left to starboard, 3 marks left to port"
+        withR === "Keeping right: right of center in the charted channel; right of center in the buoyed channel; 2 marks left to starboard, 3 marks left to port"
+          && only === "Keeping right: right of center in the buoyed channel; 2 marks left to starboard, 3 marks left to port"
           && !/buoyed/.test(none) && /how && how\.reach/.test(page) && /BUOYED channel/.test(page)
-          && /reach: lane && reach,/.test(pj) && /\["pairs", "charted", "narrow", "reach", "gaps"\]/.test(pj),
+          && /reach: lane && reach && !!h\.reach, natural: lane && reach && !!h\.natural,/.test(pj)
+          && /\["pairs", "charted", "narrow", "reach", "natural", "gaps"\]/.test(pj),
         "\"" + only + "\"");
 }
 // 50. The Rule 9 lane's routes ask the knot prune for the stub rule, and a maneuver's do not (see 45).

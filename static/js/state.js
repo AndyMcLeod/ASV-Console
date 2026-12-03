@@ -77,6 +77,18 @@ export const V = {
   // its ends at a berth off charted dangers, not threaded close in. false - the shortest clear way, as before. The page's
   // "Open water" (Route rules) sets it; a fresh page starts on true.
   OPEN_WATER: true,
+  // CHANNEL FIRST (2026-12-02, Andy: "the GOTO course coming into Portland Harbor is not traveling the channel as it
+  // should"; channelfirst.js): a passage leg that runs beside a charted channel, along it, is brought into the channel,
+  // where the lanes keep her right. false - her route as the search found it, laned only where it already runs in a
+  // channel. The page's "Channel first" (Route rules) sets it; a fresh page starts on true.
+  CHANNEL_FIRST: true,
+  // NATURAL CHANNELS (2026-12-02, Andy: "identify channels marked on charts and natural channels wherein the ASV should
+  // stay to the right based on its direction of travel"; routing.js buoyedReachLane, A NATURAL CHANNEL): she keeps right
+  // in water that is a channel by its shape - a river, a passage between two banks NATURAL_MAX_WIDTH_M apart or less -
+  // with no mark and no charted channel to say so. false - kept right only in charted and buoyed channels, and between
+  // banks NARROW_MAX_M apart, as before (a gut that narrow is the narrow lane's either way).
+  // The page's "Natural channels" (Route rules) sets it; a fresh page starts on true.
+  NATURAL_CHANNELS: true,
   // Shortest survey line worth running, in meters, AS RUN (after the turn margin is taken
   // off both ends). A survey line costs two turns whatever its length, so below some
   // length the boat spends more time maneuvering onto the line than surveying it - and

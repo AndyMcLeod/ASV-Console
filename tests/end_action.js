@@ -404,7 +404,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // (setPlanIntent asks offshoreWhy for the Intent card's offshore lines, 2026-10-12 - tests/offshore_marks.js 8; and
   // passage.js deepWhy for deep water first's, which says nothing of a plan without a margin layer - tests/deep_first.js)
   // (and openwater.js openWaterWhy for open water first's, 2026-10-14 - tests/open_water.js)
-  var deepWhy = () => [], openWaterWhy = () => [], fmtDist = (m) => Math.round(m) + " m";
+  // (and channelfirst.js channelWhy for channel first's, 2026-12-02 - tests/channel_first.js)
+  var deepWhy = () => [], openWaterWhy = () => [], channelWhy = () => [], fmtDist = (m) => Math.round(m) + " m";
   // (cmdGen, escapeGen and cmdKind are eval-scoped lets: read through the var below, never re-declared out here - 18b)
   eval(grabDecl("planGen") + "\n" + grabDecl("cmdGen") + "\n" + grab("offshoreWhy") + "\n" + grab("setPlanIntent") + "\n" + grab("wptRole")
        // (and sentGen / sentKind, the pictures of something SENT, and planGen, every picture's own count: 18c)
@@ -489,8 +490,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // centreline, the head-on position, for the rest.
   const full = setPlanIntent("transit", {routed: true, lane: true, partial: false}, R(9));
   const part = setPlanIntent("transit", {routed: true, lane: true, partial: true}, R(9));
-  check("19. a PARTIAL Rule 9 lane reads as partial, and a full one does not",
-        full.why.some(w => /riding the Rule 9/.test(w.s)) &&
+  check("19. a PARTIAL keep-right lane reads as partial, and a full one does not",
+        full.why.some(w => /keeping right in the channel lane/.test(w.s)) &&
         !full.why.some(w => /PARTIAL/.test(w.s)) &&
         part.why.some(w => /PARTIAL/.test(w.s)),
         "full: " + full.why[1].s.slice(0, 30) + " | partial: " + part.why[1].s.slice(0, 30));
@@ -505,11 +506,11 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   check("19b. a route in a CHARTED channel says so, and does not also claim the buoy lane it did not ride",
         chartedOnly.some(w => w.t === "lane" && /CHARTED channel/.test(w.s)) &&
         !chartedOnly.some(w => /channel lane - a quarter width/.test(w.s)) &&
-        !chartedOnly.some(w => /Rule 9 marks/.test(w.s)) && !chartedOnly.some(w => w.t === "warn"),
+        !chartedOnly.some(w => /lateral marks on their proper hand/.test(w.s)) && !chartedOnly.some(w => w.t === "warn"),
         chartedOnly.map(w => w.t + ":" + w.s.slice(0, 44)).join(" | "));
   const marksOnly = rows({charted: false, pairs: false, narrow: false, marks: mk(5, 0, 3, 2), gaps: false});
   check("19c. a route shaped by lateral marks counts them by hand: 3 left to starboard, 2 left to port",
-        marksOnly.some(w => w.t === "lane" && /riding the Rule 9 marks - 3 left to starboard, 2 left to port/.test(w.s)) &&
+        marksOnly.some(w => w.t === "lane" && /keeping the lateral marks on their proper hand - 3 left to starboard, 2 left to port/.test(w.s)) &&
         !marksOnly.some(w => /CHARTED channel/.test(w.s)) && !marksOnly.some(w => /channel lane - a quarter width/.test(w.s)),
         marksOnly.map(w => w.t + ":" + w.s.slice(0, 60)).join(" | "));
   const wrongOnly = rows({charted: true, pairs: false, narrow: false, marks: mk(2, 1, 2, 0), gaps: false}, true);
