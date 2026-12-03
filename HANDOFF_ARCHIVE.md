@@ -3247,7 +3247,7 @@ what the diff had already said was fine. Ask "can the operator SEE it and REACH 
   the estop_chain rule: pick by CONSEQUENCE, and drive a real console for anything
   whose failure is an interaction.
 - **BLOCKED, WAITING ON ANDY — MARINETRAFFIC AIS.** He is negotiating API access under
-  `andy.mcleod@unh.edu` and said **"hold this for now"**. Nothing has been built. When it
+  [an email address of his, removed 2026-12-03] and said **"hold this for now"**. Nothing has been built. When it
   lands, two things are needed before a line is written: **(1) which service is enabled** on
   the account, and **(2) one sample response with the key REDACTED** — the response shape
   differs per service and a wrong guess costs real metered credits to discover.

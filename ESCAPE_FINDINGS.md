@@ -10,7 +10,7 @@ Method: seven agents reconstructed every recorded escape from the session logs a
 one synthesized. Their measurements come from **rebuilding Andy's own keep-out model** in node from the
 cached ENC extracts (`charts/enc/features_v5_*.json`) with the console's own modules, and replaying the
 recorded frames through the real `assess`. Raw transcripts:
-`.claude/projects/C--Users-Andy-McLeod-Starlink/<session>/subagents/workflows/wf_cfb80832-12f/` (escapes)
+`.claude/projects/<project>/<session>/subagents/workflows/wf_cfb80832-12f/` (escapes)
 and `wf_49c7cc9c-627/` (design). **The session log is the fixture nobody has to build** — the
 `/api/cmd/upload` body IS the route the vessel was given, and telemetry is ~1 Hz beside it.
 
