@@ -18594,12 +18594,19 @@ function fillHaloed(t, x, y){                      // a label in the current fil
   ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = PASSAGE_CASING; ctx.strokeText(t, x, y); ctx.fillText(t, x, y);
 }
 /** The Passage tab's line (2026-10-14): her position to its points, numbered P1..., a fuel stop ringed amber - violet, so
- *  it is not the transit line (cyan), the plan (amber) or the route (green). On a dark casing (PASSAGE_CASING). */
+ *  it is not the transit line (cyan), the plan (amber) or the route (green). On a dark casing (PASSAGE_CASING).
+ *  ⚠ THE LINE ONLY UNTIL THE PASSAGE IS PLANNED (Andy, 2026-12-02: "Lets delete the line after the secondary path with
+ *  the white line is planned. It becomes unnecessary and visually obstructive."): it is the DRAFT, drawn from wherever
+ *  she is now, so once the plan's white line is drawn (passage) or the passage is sailed (mission.passage) it only
+ *  crossed that line - its first leg following her as she went. The numbered points stay: they are the passage's own
+ *  (its fuel stops, its arrival). An edit of the points drops the plan (passageEdited) and a dropped passage ends the
+ *  sail, so the line is back whenever there is no white line to show. */
 function drawPassageWps(toScreen){
   if(!passageWps.length) return;
   ctx.save();
   const line = [...(asv ? [{lat: asv.lat, lon: asv.lon}] : []), ...passageWps];
-  if(line.length > 1){
+  const planned = !!(passage || (mission && mission.passage));
+  if(line.length > 1 && !planned){
     ctx.beginPath(); line.forEach((p, i) => { const q = toScreen(p.lat, p.lon); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
     strokeCased("#aa8cff", 2.2, [7, 5]);
   }

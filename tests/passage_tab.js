@@ -26,6 +26,8 @@
 //         in time, the network, the console's own HTTP 5xx) said as that and {late}; an end's route search past its limit
 //         the same; the second end not waited on after a first given up, or for a plan no longer wanted
 //   6     THE DRAWING: P1..., FUEL, ARRIVAL; drawn after the transit draft and before the plan
+//   6b    (2026-12-02) THE LINE ONLY UNTIL THE PASSAGE IS PLANNED: with the plan's white line or the passage sailed, the
+//         violet line from her is not drawn - the numbered points are; with neither, the line is back
 //
 //   node tests/passage_tab.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -416,18 +418,40 @@ function gotoWorld(o) {
         () => JSON.stringify({ o1, nogo: m1.state.nogo, frame: m1.state.frameRef, o2, here: A2.w.here, planHere: A2.w.planHere }));
 
   // ── 6. THE DRAWING ───────────────────────────────────────────────────────────────────────────────────────────────────
-  const ops = [];
-  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { ops.push([k, ...a]); }), set: (t, k, v) => { t[k] = v; return true; } });
-  // eslint-disable-next-line no-new-func
-  new Function("ctx", "w", `"use strict"; const asv = {lat: 0, lon: 0}, passageWps = w;
-    ${(/const PASSAGE_CASING = [^;]*;/.exec(H) || [""])[0]} ${grab("strokeCased")} ${grab("fillHaloed")}
-    ${grab("drawPassageWps")} drawPassageWps((lat, lon) => ({x: lon, y: -lat}));`)(ctx, [{ lat: 1, lon: 1 }, { lat: 2, lon: 2, fuel: true }, { lat: 3, lon: 3 }]);
+  // the Passage tab's drawing, given the plan (`passage`) and the passage sailed (`mission.passage`) as they stand
+  const drawWps = (plan, sailed) => {
+    const ops = [];
+    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { ops.push([k, ...a]); }), set: (t, k, v) => { t[k] = v; return true; } });
+    // eslint-disable-next-line no-new-func
+    new Function("ctx", "w", "passage", "mission", `"use strict"; const asv = {lat: 0, lon: 0}, passageWps = w;
+      ${(/const PASSAGE_CASING = [^;]*;/.exec(H) || [""])[0]} ${grab("strokeCased")} ${grab("fillHaloed")}
+      ${grab("drawPassageWps")} drawPassageWps((lat, lon) => ({x: lon, y: -lat}));`)(ctx, [{ lat: 1, lon: 1 }, { lat: 2, lon: 2, fuel: true }, { lat: 3, lon: 3 }],
+      plan, sailed);
+    return ops;
+  };
+  const ops = drawWps(null, { passage: null });
   const labels = ops.filter((o) => o[0] === "fillText").map((o) => o[1]);
   check("6. THE DRAWING: her position to the line's points, each named - P1, P2 FUEL (ringed), P3 ARRIVAL - and drawn after "
         + "the transit draft and before the plan",
         () => labels.join("|") === "P1|P2 FUEL|P3 ARRIVAL" && ops.filter((o) => o[0] === "arc").length === 4
+              && ops.filter((o) => o[0] === "lineTo").length === 3
               && /drawTransit\(toScreen\);\s*\n\s*drawPassageWps\(toScreen\);\s*\n\s*drawPassage\(toScreen\);/.test(H),
         () => labels.join("|"));
+  // Andy, 2026-12-02: "Lets delete the line after the secondary path with the white line is planned. It becomes
+  // unnecessary and visually obstructive."
+  const shape = (o) => ({ lines: o.filter((x) => x[0] === "lineTo").length, strokes: o.filter((x) => x[0] === "stroke").length,
+                          arcs: o.filter((x) => x[0] === "arc").length,
+                          labels: o.filter((x) => x[0] === "fillText").map((x) => x[1]).join("|") });
+  const draft = shape(ops), planned = shape(drawWps({ legs: [], points: [] }, { passage: null })),
+        sailed = shape(drawWps(null, { passage: { state: "running", sections: [] } })),
+        dropped = shape(drawWps(null, null));
+  check("6b. THE LINE ONLY UNTIL THE PASSAGE IS PLANNED: with the plan's white line drawn (passage), or the passage sailed "
+        + "(mission.passage), the violet line from her through the points is not drawn - the numbered points are, P2 FUEL "
+        + "still ringed; with neither (an edit dropped the plan, the passage was dropped) the line is back",
+        () => draft.lines === 3 && [planned, sailed].every((s) => s.lines === 0 && s.arcs === 4
+              && s.labels === "P1|P2 FUEL|P3 ARRIVAL" && s.strokes === draft.strokes - 2)
+              && JSON.stringify(dropped) === JSON.stringify(draft),
+        () => JSON.stringify({ draft, planned, sailed, dropped }));
 
   // ── 7. THE INK: EVERY PASSAGE LINE ON A DARK CASING (2026-10-14) ─────────────────────────────────────────────────────
   // Andy: "the passage line drawn on the chart is hard to see. higher contrast or change color". A NOAA tile is pale - white
@@ -459,7 +483,7 @@ function gotoWorld(o) {
     };
     const toS = "(lat, lon) => ({x: lon * 1000, y: -lat * 1000})";
     const drawings = {
-      "the Passage tab's line": inked(["drawPassageWps"], "const asv = {lat: 0, lon: 0}, passageWps = [{lat: 1, lon: 1}, {lat: 2, lon: 2, fuel: true}, {lat: 3, lon: 3}];",
+      "the Passage tab's line": inked(["drawPassageWps"], "const asv = {lat: 0, lon: 0}, passageWps = [{lat: 1, lon: 1}, {lat: 2, lon: 2, fuel: true}, {lat: 3, lon: 3}], passage = null, mission = null;",
                                       `drawPassageWps(${toS});`),
       "the planned passage": inked(["drawPassage"], "const PASSAGE_PORT_R_M = 1500, M_PER_DEG_LAT = 111320, FUEL_RESERVE_FRAC = 0.2;\n"
         + "const passage = {points: [{lat: 0, lon: 0, port: true}, {lat: 1, lon: 1}, {lat: 2, lon: 2, port: true}], reserveAt: [null, {lat: 1.5, lon: 1.5}],\n"
