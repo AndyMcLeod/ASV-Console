@@ -6113,7 +6113,11 @@ that list had drifted: a commit touching only `currents.py`, a vessel file or `p
 ran nothing - so now only Markdown and git's own metadata files skip it. A suite that hangs is
 stopped after 10 minutes and blocks the commit as timed out, every suite has its own line of
 failure advice, and the suites that read a console's output count a real exception - a traceback,
-or a route that raised - rather than any line that happens to contain "Error". The hook is
+or a route that raised - rather than any line that happens to contain "Error". That advice is
+double-quoted shell text, where the shell runs a backticked word as a command when the advice
+prints: a backtick, a dollar sign or a double quote in it is written with a backslash in front, and
+`tests/precommit_hook.py` fails on a bare one (2026-12-03: 78 backticks stood bare in 22 of those
+lines, so a failing suite's advice printed "command not found" and lost the word). The hook is
 versioned in `.githooks/`; **enable it once per clone**:
 
 ```

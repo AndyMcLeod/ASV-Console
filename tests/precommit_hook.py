@@ -28,6 +28,39 @@ TEETH - 11 mutations RUN in a scratch clone, 11/11 caught (recorded results):
   * a suite back on the broad match                       -> caught by 7
   * END TO END: the water-level cast unguarded in the console -> env_water.py 7 and 9, and 9 names the line
     "[http] /api/waterlevel raised: ValueError: ..." - the finder still sees a route that raises
+
+AND WHAT THE ADVICE ITSELF IS (2026-12-03; checks 9, 9b, 10). Each arm of advice_for() is double-quoted shell, and
+inside double quotes sh still runs a backticked word as a COMMAND and expands a $name - not when the hook is read
+(`sh -n` passes it) but when that suite fails and its advice prints. 78 bare backticks stood in 22 arms, 39 words:
+the advice came out with "since: command not found" on stderr and the word gone from its sentence, and one of the
+39, `route`, is a program on Windows - ROUTE.EXE ran, with no arguments, each time chart_box.js's advice printed.
+Each is written with a backslash in front now, and:
+  9   reads every arm by sh's own rule for double quotes and names each bare backtick, each $ that begins an
+      expansion and each bare double quote; every line of the case statement must be one arm on one line;
+  9b  holds that reader to ten refusals and six acceptances of its own;
+  10  has the real sh define the hook's own advice_for and print every arm: each must come out as written, with
+      nothing on stderr. Its PATH is pointed at nothing and it runs in a folder of its own, so a hook that IS
+      broken starts no program here.
+
+TEETH for 9-10 - 19 mutations RUN on scratch copies of .githooks/ and tests/ (the real files hashed unchanged
+after), 19/19 caught, each failing exactly the checks named (recorded results):
+  * one bare backtick pair put back in an arm                                -> 9, 10
+  * the hook as it stood on master 801e382, 78 bare backticks                -> 9, 10
+  * one UNPAIRED bare backtick                                               -> 9, 10 - and 1, 3, 4: sh cannot
+    parse the hook once a commit stages a source file (2 passes: Markdown alone exits before the function is read)
+  * a $(date) in an arm; a $fail in an arm                                   -> 9, 10 (each)
+  * bare double quotes round a word in an arm                                -> 9, 10
+  * a backticked word behind ESCAPED backslashes in an arm                   -> 9, 10
+  * a bare backtick pair on an echo line outside advice_for                  -> 9
+  * an arm written over two lines                                            -> 9
+  * a bare pair that writes a file and prints nothing (stderr stays empty)   -> 9, 10, and 10 names the file
+  * an arm labeled with a pattern, which 10 cannot call by name              -> 5, 10
+  * a bare pair in an arm, with the reader blind to backticks                -> 9b, 10 (9 passes; 9b is why it cannot stay so)
+  * the reader taking a backslash without the character behind it            -> 9, 9b
+  * the reader blind to $; blind to a bare double quote; a digit beginning no expansion -> 9b (each)
+  * "a backtick with no backslash in front of it" in place of the one-pass rule -> 9b
+  * what sh prints, read with the escape left on a backtick                  -> 9b, 10
+  * check 10's shell left with the machine's own PATH                        -> 10
 """
 
 import os
@@ -111,6 +144,62 @@ def hook(staged, limit=None, timeout=120):
     r = subprocess.run([SH, HOOK], cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=timeout)
     return r.returncode, r.stdout + r.stderr, time.time() - t0
+
+
+# ── what sh does with the text of an advice arm, besides print it (checks 9-10) ─────────────────────────────
+#
+# An arm is   <suite>)  echo "  ...text..." ;;   and the text is DOUBLE-QUOTED SHELL: a backticked word is run as a
+# command and its output put in the word's place, a $name is expanded, and a bare " ends the text. Inside double
+# quotes a backslash keeps its meaning only in front of  $  `  "  \  - and takes that character with it - so the
+# text is read in ONE pass, a backslash and the character behind it together. "A backtick with no backslash in
+# front of it" is not the rule: in  \\`  the backslash is itself escaped and the backtick is BARE.
+ARM = re.compile(r'^(\s+)(\S+)\)(\s+)echo "(.*)"\s*;;\s*$')
+BEGINS_EXPANSION = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_({@*#?!$-")
+
+
+def shell_reads(body):
+    """Every place sh would do more than print inside these double quotes: [(offset, what it is)]."""
+    found, i, n = [], 0, len(body)
+    while i < n:
+        c = body[i]
+        if c == "\\":
+            if i + 1 >= n:
+                found.append((i, "a backslash that escapes the closing quote"))
+            i += 2
+            continue
+        if c == "`":
+            found.append((i, "a bare backtick (sh runs the word as a command)"))
+        elif c == "$" and i + 1 < n and body[i + 1] in BEGINS_EXPANSION:
+            found.append((i, "a $ that begins an expansion"))
+        elif c == '"':
+            found.append((i, "a bare double quote (the text leaves its quotes there)"))
+        i += 1
+    return found
+
+
+def shell_prints(body):
+    """What sh prints for these double quotes when nothing in them expands: the text with its escapes taken off."""
+    out, i, n = [], 0, len(body)
+    while i < n:
+        if body[i] == "\\" and i + 1 < n and body[i + 1] in '$`"\\':
+            out.append(body[i + 1])
+            i += 2
+        else:
+            out.append(body[i])
+            i += 1
+    return "".join(out)
+
+
+def asc(s, n=260):
+    """A detail that prints on any console: the advice holds characters a Windows code page does not."""
+    s = str(s).encode("ascii", "backslashreplace").decode("ascii")
+    return s if len(s) <= n else s[:n] + " ..."
+
+
+def first_difference(got, want):
+    """Where two texts part, shown both ways."""
+    k = next((i for i, (x, y) in enumerate(zip(got, want)) if x != y), min(len(got), len(want)))
+    return "sh printed %r where the hook writes %r" % (got[max(0, k - 30):k + 20], want[max(0, k - 30):k + 20])
 
 
 try:
@@ -234,6 +323,130 @@ try:
           lambda: "%d page read(s) across the suites, %s"
                   % (page_reads, ("all guarded" if not unguarded
                                   else "UNGUARDED: " + ", ".join(unguarded))))
+
+    # ── 9-10. THE ADVICE IS DOUBLE-QUOTED SHELL, AND sh READS IT BEFORE IT PRINTS IT ────────────────────────
+    #
+    # MEASURED 2026-12-03 on the hook as it stood: 78 bare backticks - 39 words in 22 arms. When one of those
+    # suites failed, its advice came out with "since: command not found" on stderr and the word gone from the
+    # sentence. And one of the 39, `route`, is a program on Windows: ROUTE.EXE ran, with no arguments, every time
+    # chart_box.js's advice printed. `sh -n` passes all of it - the word is run only when the advice prints.
+    #
+    # 9 READS the arms, 9b is that reader's own teeth, and 10 ASKS sh: advice_for() is lifted out of the hook as
+    # text, defined by the real sh and called once for every arm. Two things keep 10 harmless on a hook that IS
+    # broken: PATH is pointed at a folder that does not exist, so a word sh would run finds no program, and it
+    # runs in a folder of its own, where a file a redirection made would be seen (and goes with the folder).
+    hook_lines = text.split("\n")
+    lo = next((k for k, ln in enumerate(hook_lines) if ln.strip() == "advice_for() {"), None)
+    cs = next((k for k in range(lo, len(hook_lines)) if hook_lines[k].strip().startswith("case ")), None) if lo is not None else None
+    hi = next((k for k in range(cs, len(hook_lines)) if hook_lines[k].strip() == "esac"), None) if cs is not None else None
+    close = next((k for k in range(hi, len(hook_lines)) if hook_lines[k] == "}"), None) if hi is not None else None
+    arms, not_arms = [], []
+    for k in (range(cs + 1, hi) if close is not None else []):
+        m = ARM.match(hook_lines[k])
+        if m:
+            arms.append((k + 1, m.group(2), m.group(4)))
+        elif hook_lines[k].strip() and not hook_lines[k].lstrip().startswith("#"):
+            not_arms.append(k + 1)
+    arm_labels = [label for _, label, _ in arms]
+    reads = [(no, label, what, body[max(0, i - 24):i + 24]) for no, label, body in arms for i, what in shell_reads(body)]
+    by_arm = {}
+    for no, label, what, near in reads:
+        by_arm.setdefault((no, label), []).append((what, near))
+    ticks_to_print = sum(shell_prints(body).count("`") for _, _, body in arms)
+    echo_lines, elsewhere = 0, []
+    for k, ln in enumerate(hook_lines):                 # every other echo line: the count's own rule
+        if 'echo "' not in ln or ln.lstrip().startswith("#"):
+            continue
+        echo_lines += 1
+        if not (close is not None and cs < k < hi) and re.search(r"(?<!\\)`", ln[ln.index('echo "') + 6:]):
+            elsewhere.append(k + 1)
+    check("9. no advice arm holds text sh would run or expand: inside an arm's double quotes every backtick is "
+          "escaped, no $ begins an expansion and no quote ends the text early; no other echo line holds a bare "
+          "backtick; and every line of advice_for's case statement was read, as one arm on one line",
+          lambda: close is not None and not not_arms and not reads and not elsewhere
+          and "*" in arm_labels and set(labels) <= set(arm_labels),
+          lambda: asc("%d arm(s) read%s, %d backtick(s) to print, %d echo line(s) in the hook; %s%s%s"
+                      % (len(arms), (" on lines %d-%d" % (arms[0][0], arms[-1][0])) if arms else " - advice_for() not found",
+                         ticks_to_print, echo_lines,
+                         ("nothing sh would run or expand" if not reads else "%d PLACE(S) IN %d ARM(S): " % (len(reads), len(by_arm))
+                          + "; ".join("line %d %s - %d, the first %s at %r" % (no, label, len(v), v[0][0], v[0][1])
+                                      for (no, label), v in list(by_arm.items())[:5])
+                          + ("" if len(by_arm) <= 5 else "; and %d more arm(s)" % (len(by_arm) - 5))),
+                         ("" if not not_arms else "; NOT ONE ARM ON ONE LINE: line(s) %s" % not_arms),
+                         ("" if not elsewhere else "; A BARE BACKTICK ON ANOTHER ECHO LINE: line(s) %s" % elsewhere)), 900))
+
+    REFUSED = [
+        ("a backticked word", r"the test on `since`."),
+        ("an unpaired backtick", r"the test on `since."),
+        ("a backticked word behind ESCAPED backslashes", r"a path C:\\`dir\\` here"),
+        ("a command substitution", r"printed $(date) here"),
+        ("a parameter in braces", r"under ${HOME} here"),
+        ("a named parameter", r"the $fail flag"),
+        ("a positional parameter", r"costs $5 a day"),
+        ("the shell's own process id", r"pid $$ here"),
+        ("a bare double quote", r'the "word" here'),
+        ("a backslash before the closing quote", "ends in a backslash" + "\\"),
+    ]
+    ACCEPTED = [
+        ("escaped backticks", r"the test on \`since\`.", "the test on `since`."),
+        ("an escaped dollar", r"costs \$5 a day, \$(not run), \${HOME}", "costs $5 a day, $(not run), ${HOME}"),
+        ("an escaped quote", r'the \"word\" here', 'the "word" here'),
+        ("an escaped backslash", r"a path C:\\dir here", "a path C:" + "\\" + "dir here"),
+        ("a dollar that begins nothing", "costs $ 5, 5$ and $.", "costs $ 5, 5$ and $."),
+        ("an apostrophe and the rest of sh's punctuation", "the suite's own (check 3) | a > b; c & d * ? ~ # !",
+         "the suite's own (check 3) | a > b; c & d * ? ~ # !"),
+    ]
+    let_through = [name for name, sample in REFUSED if not shell_reads(sample)]
+    wrongly = [name for name, sample, prints in ACCEPTED if shell_reads(sample) or shell_prints(sample) != prints]
+    check("9b. ... and the reader that says so has teeth: it refuses a backticked word, an unpaired backtick, a "
+          "backticked word behind escaped backslashes, $( ), ${ }, $name, a positional parameter, $$, a bare quote and "
+          "a backslash before the closing quote - and accepts each escaped form, reading it as sh prints it",
+          lambda: not let_through and not wrongly,
+          lambda: "refused %d of %d%s; accepted %d of %d%s"
+                  % (len(REFUSED) - len(let_through), len(REFUSED), (" - LET THROUGH: %s" % let_through) if let_through else "",
+                     len(ACCEPTED) - len(wrongly), len(ACCEPTED), (" - WRONG ON: %s" % wrongly) if wrongly else ""))
+
+    NOBODY = "no_such_suite.zz"                          # matches no arm: the default advice
+    PLAIN = re.compile(r"[A-Za-z0-9_.-]+")
+    uncallable = [label for label in arm_labels if label != "*" and not PLAIN.fullmatch(label)]
+    want = {}
+    for _, label, body in arms:
+        if PLAIN.fullmatch(label):
+            want.setdefault(label, shell_prints(body) + "\n")
+        elif label == "*":
+            want.setdefault(NOBODY, shell_prints(body) + "\n")
+    printed, adv_code, adv_err, left, stray = {}, None, "", [], ""
+    if SH and close is not None:
+        ADV = os.path.join(WORK, "advice")
+        os.makedirs(ADV)
+        script = os.path.join(ADV, "run.sh")
+        with open(script, "w", encoding="utf-8", newline="\n") as f:
+            f.write("PATH=/asv-no-such-dir\nexport PATH\n")
+            # ... and the script says so itself if that ever stops being true: with PATH pointed at nothing sh
+            # finds no program called sh, and anything printed before the first arm fails the check.
+            f.write('command -v sh >/dev/null 2>&1 && printf \'%s\\n\' "a program can still be found on PATH"\n')
+            f.write("\n".join(hook_lines[lo:close + 1]) + "\n")
+            f.write('for n in "$@"; do\n  printf \'%s\\n\' "@@ARM $n"\n  advice_for "$n"\ndone\n')
+        r = subprocess.run([SH, script] + list(want), cwd=ADV, capture_output=True, timeout=120)
+        adv_code, adv_err = r.returncode, r.stderr.decode("utf-8", "replace")
+        parts = re.split(r"^@@ARM (.*)\n", r.stdout.decode("utf-8", "replace").replace("\r\n", "\n"), flags=re.M)
+        stray, printed = parts[0], dict(zip(parts[1::2], parts[2::2]))
+        left = sorted(os.listdir(ADV))
+    differ = [n for n in want if printed.get(n) != want[n]]
+    ticks_printed = sum(v.count("`") for v in printed.values())
+    check("10. ... and sh agrees: every arm's advice, printed by the hook's own advice_for under the real sh, is its "
+          "text as written, backticked words and all - nothing on stderr, nothing run, nothing dropped, no file made",
+          lambda: SH and close is not None and arms and not uncallable and adv_code == 0 and adv_err == "" and stray == ""
+          and len(printed) == len(want) and not differ and ticks_printed == ticks_to_print and left == ["run.sh"],
+          lambda: asc("sh: %s; %d of %d arm(s) printed as written, %d of %d backtick(s); exit %s; stderr: %s%s%s%s%s"
+                      % (SH, len(want) - len(differ), len(want), ticks_printed, ticks_to_print, adv_code,
+                         ("empty" if not adv_err else "%d line(s), the first: %s"     # sh's own words, less the folder it ran in
+                          % (len(adv_err.strip().split("\n")), adv_err.strip().split("\n")[0].split("run.sh: ", 1)[-1][:120])),
+                         ("" if not differ else "; DIFFERENT: " + "; ".join(
+                             "%s - %s" % (n, first_difference(printed[n], want[n]) if n in printed else "not printed at all") for n in differ[:3])),
+                         ("" if not stray else "; BEFORE THE FIRST ARM: %s" % stray.strip()[:120]),
+                         ("" if not uncallable else "; AN ARM THIS CHECK CANNOT CALL BY NAME: %s" % uncallable),
+                         ("" if left in ([], ["run.sh"]) else "; FILES LEFT IN ITS FOLDER: %s" % left)), 1100))
 
 finally:
     shutil.rmtree(WORK, ignore_errors=True)
