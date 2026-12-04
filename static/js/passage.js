@@ -61,6 +61,7 @@ import { HOLD_RADIUS_MIN_M, holdClearM, holdMarginM, snapCapM, snapClearRadial }
 import { aisMooredKeepouts } from "./ais_keepout.js";
 import { OPEN_WATER, openWaterLeg } from "./openwater.js";
 import { CHANNEL_FIRST, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
+import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
 import { DEEP_BERTH_M, DEEP_MARGIN_M, bbOf, blocked, clearanceM, deepSplit } from "./keepouts.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
@@ -208,6 +209,8 @@ export function laneHow(how){
   // (water with no mark and no charted channel that is a channel by its shape - a river, a passage between two banks:
   //  routing.js buoyedReachLane, A NATURAL CHANNEL, 2026-12-02)
   if(how && how.natural) parts.push("right of center in the natural channel");
+  // (a local track she takes past a feature no lane can see the shape of: localtracks.js, 2026-12-03)
+  if(how && how.tracks && how.tracks.length) parts.push("on the local track past " + how.tracks.join(", "));
   if(!how || how.pairs || how.narrow) parts.push("channel lane, centerline to port");
   const mk = how && how.marks;
   if(mk && mk.kept){
@@ -1246,6 +1249,20 @@ export function planNogoRoute(from, to, opts){
     if(B.router) openWater = {...openWater, used: false, why: "a buoy's proper hand"};
     cf = channelGainShipped({kr, df, cf}, first.own || first, plainLeg, outrank, ref, ko);   // (said against what ships without it)
   }
+  // LOCAL TRACKS (2026-12-03, localtracks.js): past a feature whose shape no lane can see - Henderson Point, seaward -
+  // the stretch of the finished route that runs past it in the track's direction is replaced by the track, where the
+  // track is clear at the clearance the leg was found at, turns her no more than its limit at the joins, leaves no mark
+  // wrong that the route kept and lies in the water the chart was read over; else the route stands and the plan says
+  // why. Last of the stages, so nothing after it moves the track. A passage only (a maneuver is laned as it always was);
+  // `opts.localTracks` false turns it off, an array is the tracks asked instead of LOCAL_TRACKS (the suite's).
+  let tracks = null;
+  if(passage && !(opts && opts.localTracks === false)){
+    const lt = localTrackPass(kr.route, ref, ko, found, (opts && Array.isArray(opts.localTracks)) ? opts.localTracks : LOCAL_TRACKS,
+                             (r) => markVerdicts(r, ref, kr.marks || []), (r) => !!beyondChart(r, nogo.bbox, undefined, nogo.unread));
+    if(lt.taken.length || lt.refused.length) tracks = {taken: lt.taken, refused: lt.refused};
+    if(lt.taken.length) kr = {...kr, route: lt.route,
+                              how: {...(kr.how || {}), marks: marksKept(lt.route, ref, kr.marks || []), tracks: lt.taken.map((t) => t.name)}};
+  }
   const routed = (df ? df.path : [{lat:from.lat,lon:from.lon}, ...leg]).length > 2;
   // (the knot prune that used to run here moved INTO channelLaneRoute — the producer —
   // after the Upload path, which never pruned, shipped a splice-seam knot to the boat)
@@ -1265,6 +1282,7 @@ export function planNogoRoute(from, to, opts){
                                    exposureRouter: openWater.exposureRouter ?? null, ends: openWater.ends ?? null},
           moored: mooredPassed([{lat: from.lat, lon: from.lon}, ...route], ref, ko.moored),
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
+          tracks,
           deep: df ? deepSaid([df], marginRuns([{lat: from.lat, lon: from.lon}, ...route], ref, ko, found, df.ko.deep.soft)
                                      .map((r) => ({...r, w1: r.v1 - 1}))) : null};   // (w1: the stretch's end in plan.route)
 }

@@ -5326,6 +5326,26 @@ plain. `tests/path_card.js` 15.
    before. *Route rules → Channel first* (First /
    Off); `static/js/channelfirst.js`, `tests/channel_first.js`.
 
+   **Local tracks (2026-12-03).** Here and there the shape of a channel defeats the
+   general rules. Seaward past Henderson Point on the Piscataqua the bend is so
+   sharp that the line from green 11 to green 9 runs along the point's shore and
+   red 10 stands on the point, so every lane built from the marks rode the inside
+   of the bend: an RTH of 3 December passed almost on the point's shoreline. A
+   *local track* (`static/js/localtracks.js`, `LOCAL_TRACKS`) is a way past one
+   feature, drawn by hand in one direction. Last of a passage's stages, where her
+   finished route passes within 60 m of a track's first point and then of its last,
+   and keeps within 300 m of it between, that stretch is replaced by the track; the
+   route before and after it is untouched. It is taken only where every 2 m of it
+   is clear at the clearance her route was planned at, no join turns her more than
+   45°, no mark her route kept is left on its wrong hand (nor an offshore mark
+   inside its berth), and it lies inside the water the chart was read over;
+   otherwise her route stands and the Intent card says why. The banner adds "on
+   the local track past …" for a track taken. One track ships: Henderson Point,
+   seaward — red 10 left to port, green 9 to starboard. Upriver the lanes keep her
+   right on the Henderson Point side, and there is no track. A new track is drawn
+   on the chart and replayed through a plan on the real chart before it ships. Not
+   asked of a drawn transit or Upload's legs (`routePlan`); `tests/local_tracks.js`.
+
    **The two buoy-made channels, geometrically:**
 
    * **Marked channels** — each port-hand buoy is paired with its nearest

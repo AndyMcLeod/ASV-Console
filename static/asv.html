@@ -1459,6 +1459,8 @@ import { koCount as routeKoCount, packKo as routePackKo } from "/static/js/route
 import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.js";
 // CHANNEL FIRST (2026-12-02): its words, the same way (channelfirst.js; the planner's own call is passage.js's).
 import { channelNote, channelWhy } from "/static/js/channelfirst.js";
+// LOCAL TRACKS (2026-12-03): the Intent card's words for a track taken or not (localtracks.js; the planner's call is passage.js's).
+import { trackWhy } from "/static/js/localtracks.js";
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
@@ -2896,6 +2898,7 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
       w.push({t:"warn", s:(kept ? "keeping right, but PARTIAL" : "no lane kept - PARTIAL") + " - some of this route is not laned (a second channel, or a stretch handed back to the router)"});
   }
   w.push(...channelWhy(plan.channel, fmtDist));       // channel first (channelfirst.js), asked of every plan
+  w.push(...trackWhy(plan.tracks));                   // local tracks (localtracks.js), asked of every plan
   // OFFSHORE MARKS (2026-10-12, routing.js offshoreDangerSide): kept between her and the danger each marks - no Rule 9 claim,
   // so said whether or not a lane was ridden; and one NOT so kept is a warning, lane or no lane (offshoreWhy).
   w.push(...offshoreWhy(plan));
