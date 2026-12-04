@@ -65,6 +65,19 @@
 //        what it gained said against the route that ships WITHOUT channel first (16d, the second review);
 //   17   THE PAGE: the Route rules row and its two-sentence bubble, the switch, the summary, the three banners, the
 //        Intent card, the import, the model's signature and the log's manifest.
+//   18   JOINED AT ITS SEAWARD END (Andy, 2026-12-04, channelfirst.js approachEntry): a route that closes on a charted
+//        approach at an angle is taken to its seaward end, lined up outside it, and up it on her starboard side - from
+//        either side of it; never back out to sea for it, nor from inside it (18b); a detour past channel first's cap
+//        refused "too long" (18c); an end within READ_EDGE_M of the water read handed back for a read (`approachRead`:
+//        the end itself) and refused "end unread" until it is read (18d; the page's read: tests/chart_box.js 4q-4u); a
+//        transit's legs the same (18e);
+//        and the words (18f); two pieces of a deep-water route with a precautionary area between them (a junction's
+//        circle) are one approach, joined at the outer piece's end, and with open water between them are not (18g);
+//        an entry with a danger her own route does not pass is refused and her own route ships (18h); and the route
+//        is judged by its own HEAD, where it is not her own route laid again (entryHead, 18i). And the review's (the
+//        same day): a piece that goes on as a one-way lane or a separation zone has no end there (18j); an end on the
+//        far side of the approach is not asked (18k); a junction the read cuts is read before it is joined (18l); the
+//        cap asked again of the way the search finds (18m); and what is said gained, against channel first off (18n).
 //
 // TEETH (2026-12-03): the 263 single-line mutants that tests/natural_channel.js describes (its TEETH note) include
 // 107 of channel first - of channelfirst.js, of passage.js's channelFirstPass, channelShipFault and
@@ -951,10 +964,195 @@ const up = plan(W1, A1, B1), down = plan(W1, B1, A1), east = plan(W1, gll(300, -
         + "imported from channelfirst.js; and the model's signature and the log's manifest carry the switch",
         () => banners === 3 && (H.match(new RegExp(order.source, "g")) || []).length === 3
               && /w\.push\(\.\.\.channelWhy\(plan\.channel, fmtDist\)\);/.test(grab("setPlanIntent"))
-              && /import \{ channelNote, channelWhy \} from "\/static\/js\/channelfirst\.js";/.test(H)
+              && /import \{ APPROACH, channelNote, channelWhy \} from "\/static\/js\/channelfirst\.js";/.test(H)
               && /V\.OPEN_WATER !== false, V\.CHANNEL_FIRST !== false,/.test(grab("nogoModelSig"))
               && /channel_first: V\.CHANNEL_FIRST !== false/.test(H),
         () => banners + " banners; intent " + /channelWhy/.test(grab("setPlanIntent")) + "; signature " + /CHANNEL_FIRST/.test(grab("nogoModelSig")));
+}
+
+// ── 18. the seaward end ──────────────────────────────────────────────────────────────────────────────────────────────
+// WE: a charted fairway 300 m wide and 8 km long up the n axis (e -150..150, n 0..8000), her destination at its north
+// end. From 3 km west of its south end and 500 m short of it her own route closes on it at 20 degrees and meets it 400 m
+// from her destination - no stretch of it runs BESIDE the fairway and along it, so channel first alone asks nothing.
+{
+  const WE = world([fairway(-150, 0, 150, 8000)]);
+  const ZE = gll(0, 7900), AE = gll(-3000, -500), UP = [500, 1000, 3000, 5000, 7000];
+  const boxE = (e0, n0, e1, n1) => { const a = GF.fromEN(e0, n0), b = GF.fromEN(e1, n1); return { W: a.lon, S: a.lat, E: b.lon, N: b.lat }; };
+  const WIDE = boxE(-12000, -6000, 6000, 12000), EDGE = boxE(-12000, -6000, 1500, 12000);
+  const joinedE = plan(WE, AE, ZE, {}, {}, WIDE), eastE = plan(WE, gll(3000, -500), ZE, {}, {}, WIDE);
+  const offE = plan(WE, AE, ZE, { CHANNEL_FIRST: false }, {}, WIDE);
+  const ent = (r) => (r.channel && r.channel.taken.length === 1 && r.channel.taken[0].entry ? r.channel.taken[0] : null);
+  const entries = (r) => (r.channel ? [...r.channel.taken, ...r.channel.refused].filter((x) => x.entry) : []);
+  check("18. JOINED AT ITS SEAWARD END (Andy, 2026-12-04: \"yes, join at the seaward end\"; channelfirst.js approachEntry): a "
+        + "Go-To whose own route closes on a charted fairway at 20 degrees and meets it 400 m from her destination is taken "
+        + "to its south end, lined up with it before she reaches it, and up all 8 km of it a quarter of its width in from "
+        + "its starboard edge (75 m east of its middle) - and the same from its other side; the plan says it, joined 7.76 "
+        + "km out along it; OFF, her own route",
+        () => !joinedE.error && !!ent(joinedE) && near(ent(joinedE).outM, 7763, 30) && all(joinedE.track, UP, 75, 3)
+              && Math.abs(eAtN(joinedE.track, -150)) < 100 && joinedE.approachRead === null
+              && !eastE.error && !!ent(eastE) && all(eastE.track, UP, 75, 3) && Math.abs(eAtN(eastE.track, -150)) < 100
+              && !offE.error && offE.channel === null && near(eAtN(offE.track, 3000), -1750, 2),
+        () => "joined: " + chSaid(joinedE) + ", e " + es(joinedE.track, [-150, ...UP]) + "; from the east: " + chSaid(eastE)
+              + ", e " + es(eastE.track, [-150, ...UP]) + "; off: e " + es(offE.track, [3000]));
+  const behindE = plan(WE, gll(-3000, 9000), ZE, {}, {}, WIDE), inE = plan(WE, gll(0, 3000), ZE, {}, {}, WIDE);
+  // (each of the two "on her way" tests alone: a start nearer her destination than the end is, but nearer the end than
+  //  her destination - and a destination near the fairway's south end, its only end past her destination from a start
+  //  9.4 km west of it, her straight way to that end clear of the fairway (so not across it). With either test off,
+  //  each is refused "too long" where it is not asked at all.)
+  const seawardE = plan(WE, gll(-4500, 2500), ZE, {}, {}, WIDE), pastE = plan(WE, gll(-9000, 3000), gll(0, 300), {}, {}, WIDE);
+  const lineE = plan(WE, gll(0, -1500), ZE, {}, {}, WIDE);
+  check("18b. ... NEVER BACK OUT TO SEA FOR IT, NOR PAST HER DESTINATION, NOR FROM INSIDE IT, NOR WHERE HER OWN ROUTE "
+        + "TAKES IT UP AT ITS END: from 3 km west of her destination and 1.1 km past it, or 4.5 km west and 5.4 km short of "
+        + "it (the end farther from her destination than she is), nothing of the end is asked - her own route, straight; "
+        + "nor of an end beyond her destination (a destination 300 m into the fairway, from 9.4 km west of it); nor from "
+        + "inside the fairway; nor from 1.5 km south of the end on its line (her own route takes it up there: MIN_GAIN_M)",
+        () => !behindE.error && !entries(behindE).length && behindE.approachRead === null && near(lenOf(behindE.track), Math.hypot(3000, 1100), 1)
+              && !seawardE.error && !entries(seawardE).length && !pastE.error && !entries(pastE).length
+              && !inE.error && !entries(inE).length && inE.approachRead === null && !lineE.error && !entries(lineE).length,
+        () => "behind: " + chSaid(behindE) + ", " + f0(lenOf(behindE.track)) + " m; seaward of her: " + chSaid(seawardE) + "; past her destination: "
+              + chSaid(pastE) + "; in it: " + chSaid(inE) + "; on its line: " + chSaid(lineE));
+  const farE = plan(WE, gll(-7000, 1500), ZE, {}, {}, WIDE);
+  check("18c. ... AND NO ABSURD DETOUR (channel first's own cap, DETOUR 1.5): from 7 km west of the fairway the way round "
+        + "its end is 15 km against her own 9.5 km - refused \"too long\", her own route",
+        () => !farE.error && !ent(farE) && entries(farE).length === 1 && entries(farE)[0].why === "too long"
+              && near(lenOf(farE.track), Math.hypot(7000, 6400), 1),
+        () => chSaid(farE) + ", " + f0(lenOf(farE.track)) + " m");
+  const edgeE = plan(WE, AE, ZE, {}, {}, EDGE);
+  const rd = edgeE.approachRead && edgeE.approachRead.length === 1 ? en(edgeE.approachRead[0]) : null;
+  check("18d. ... AN END PAST THE WATER READ IS READ FIRST: with the chart read to 1.5 km east of the fairway (its end "
+        + "within READ_EDGE_M, 3 km, of the edge) the end is not joined - refused \"end unread\", her own route - and "
+        + "handed back to be read (`approachRead`: the end itself, which the edge was asked of)",
+        () => CF.APPROACH.READ_EDGE_M === 3000 && CF.APPROACH.READ_PAD_M === 3500
+              && CF.APPROACH.READ_EDGE_M >= CF.APPROACH.BRIDGE_M + CF.APPROACH.END_M && CF.APPROACH.READ_PAD_M > CF.APPROACH.READ_EDGE_M
+              && !edgeE.error && !ent(edgeE) && entries(edgeE).length === 1
+              && entries(edgeE)[0].why === "end unread"
+              && !!rd && Math.abs(rd.e) < 200 && near(rd.n, 12, 15) && near(eAtN(edgeE.track, 3000), -1750, 2),
+        () => chSaid(edgeE) + "; read " + (rd ? f0(rd.e) + ", " + f0(rd.n) : JSON.stringify(edgeE.approachRead)));
+  const rpE = (bbox) => withV({}, () => { onWorld(WE, bbox); const r = P.routePlan(AE, [ZE], false, 0); onWorld(WE);
+    r.track = [AE, ...r.route].map(en); return r; });
+  const legE = rpE(WIDE), legEdge = rpE(EDGE);
+  check("18e. ... A TRANSIT'S LEGS THE SAME (routePlan): a plan's approach joined at the end, its leg said; past the water "
+        + "read, refused and handed back",
+        () => legE.channel && legE.channel.taken.length === 1 && legE.channel.taken[0].entry && legE.channel.taken[0].leg === 0
+              && all(legE.track, UP, 75, 3) && legE.approachRead === null
+              && legEdge.channel && !legEdge.channel.taken.length && legEdge.channel.refused.some((x) => x.entry && x.why === "end unread")
+              && legEdge.approachRead && legEdge.approachRead.length === 1,
+        () => "leg: " + JSON.stringify(legE.channel && legE.channel.taken.map((x) => [!!x.entry, x.leg])) + ", e " + es(legE.track, UP)
+              + "; past the read: " + JSON.stringify(legEdge.channel && legEdge.channel.refused.map((x) => x.why)));
+  const fmt = (m) => (m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m");
+  const note = CF.channelNote(joinedE.channel, fmt), why = CF.channelWhy(joinedE.channel, fmt);
+  const whyFar = CF.channelWhy(farE.channel, fmt), whyEdge = CF.channelWhy(edgeE.channel, fmt);
+  const two = CF.channelWhy({ taken: [{ entry: true, m: 5000, outM: 6000, offM: 0 }, { entry: true, m: 4000, outM: 4500, offM: 0 }], refused: [], gainM: 3000, dLenM: 900 }, fmt);
+  const outNote = CF.channelNote({ taken: [{ entry: true, m: 5000, outM: 6000, offM: 0 }], refused: [], gainM: 3000, dLenM: 900 }, fmt);
+  const whyRun = CF.channelWhy({ taken: [], refused: [{ entry: true, why: "unread", m: 4000 }] }, fmt);
+  check("18f. THE WORDS: the banner and the Intent card say the approach was joined at its seaward end and how far out "
+        + "along it, then what the route that ships gained and cost, in charted channels; a transit's two said as two; "
+        + "and an end not joined, and why - its own words for an END past the water read, and channel first's for a "
+        + "route the entry came to that runs past it",
+        () => /^channel first: joined the charted approach at its seaward end, 7\.7\d km out along it - \d\.\d\d km more of her route in charted channels, \d\.\d\d km longer$/.test(note)
+              && why.length === 1 && why[0].t === "lane" && why[0].s === note
+              && whyFar.length === 1 && whyFar[0].t === "route" && whyFar[0].s === "channel first: the charted approach's seaward end not joined - too long a way round"
+              && whyEdge.length === 1 && whyEdge[0].s === "channel first: the charted approach's seaward end not joined - its end lies past the water the chart was read over"
+              && two.length === 1 && two[0].s === "channel first: joined 2 charted approaches at their seaward ends - 3.00 km more of her route in charted channels, 900 m longer"
+              && outNote === "channel first: joined the charted approach at its seaward end, 6.00 km out along it - 3.00 km more of her route in charted channels, 900 m longer"
+              && whyRun.length === 1 && whyRun[0].s === "channel first: the charted approach's seaward end not joined - it would take her beyond the water the chart was read over",
+        () => note + " | " + whyFar.map((x) => x.s).join(" | ") + " | " + whyEdge.map((x) => x.s).join(" | ") + " | " + two.map((x) => x.s).join(" | "));
+  // (Portland's deep-water route meets its branches in precautionary circles 1.4 km across: GAP_M, BRIDGE_M)
+  const piece = (e0, n0, e1, n1) => ({ role: "route", cls: "Deep_Water_Route_Part_area", props: { TRAFIC: 4, ORIENT: 0 }, geometry: { type: "Polygon", coordinates: rect(e0, n0, e1, n1) } });
+  const caution = (e0, n0, e1, n1) => ({ role: "precaution", cls: "Precautionary_Area", props: {}, geometry: { type: "Polygon", coordinates: rect(e0, n0, e1, n1) } });
+  const PIECES = [piece(-150, 0, 150, 3000), piece(-150, 4000, 150, 8000)];
+  const bridged = plan(world([...PIECES, caution(-800, 3000, 800, 4000)]), AE, ZE, {}, {}, WIDE), gap = plan(world(PIECES), AE, ZE, {}, {}, WIDE);
+  check("18g. ... ACROSS A JUNCTION'S PRECAUTIONARY AREA: two pieces of a deep-water route 1 km apart with a precautionary "
+        + "area between them are one approach - joined at the OUTER piece's end, 7.76 km out, and up both pieces on her "
+        + "starboard side; with open water between them they are two, and the inner piece's end is joined, 3.79 km out",
+        () => !bridged.error && !!ent(bridged) && near(ent(bridged).outM, 7763, 30) && all(bridged.track, [500, 1500, 2500, 4500, 6000, 7500], 75, 3)
+              && !gap.error && !!ent(gap) && near(ent(gap).outM, 3788, 30) && near(en(ent(gap).at).n, 4112, 30) && all(gap.track, [4500, 6000, 7500], 75, 3),
+        () => "bridged: " + chSaid(bridged) + ", out " + f0(ent(bridged) && ent(bridged).outM) + " m, e " + es(bridged.track, [500, 1500, 2500, 3500, 4500, 6000, 7500])
+              + "; open gap: " + chSaid(gap) + ", out " + f0(ent(gap) && ent(gap).outM) + " m");
+  // an islet on her lane in the fairway's outer part, 2 km in: the entry would pass it inside the lanes' floor, her own
+  // route passes it 2 km off
+  const isleE = plan(world([fairway(-150, 0, 150, 8000), land(60, 2000, 90, 2030)]), AE, ZE, {}, {}, WIDE);
+  check("18h. ... AND JUDGED ON THE ROUTE THAT SHIPS: with an islet on her lane 2 km up the fairway the entry is refused "
+        + "(\"danger\": nearer than her own route passes it) and her own route ships",
+        () => !isleE.error && !ent(isleE) && entries(isleE).length === 1 && entries(isleE)[0].why === "danger"
+              && near(eAtN(isleE.track, 3000), -1750, 2),
+        () => chSaid(isleE) + ", e " + es(isleE.track, [3000]));
+  // entryHead, on routes given in meters: her own route up the n axis; the entry's 100 m west of it to n 2000, across to
+  // it, and on it (vertices every 100 m) - and the same route as her own
+  const LLs = (pts) => pts.map(([e, n]) => gll(e, n));
+  const own18 = LLs([[0, -1000], [0, 8000]]);
+  const head = CF.entryHead(LLs([[-100, -1000], [-100, 2000], [0, 2000], [0, 2100], [0, 2200], [0, 2300], [0, 8000]]), own18, GF);
+  const same = CF.entryHead(own18, own18, GF);
+  const ps = fs.readFileSync(JS("passage.js"), "utf8").split("\r\n").join("\n");
+  check("18i. ... BY ITS OWN HEAD (entryHead): up to JOIN_M (300 m) past its last point more than SHARED_M (60 m) from her "
+        + "own route - the rest is her own route laid again - and nothing of a route that is her own; and channelFirstPass "
+        + "asks channelShipFault so, with the turn onto the approach skipped",
+        () => CF.APPROACH.SHARED_M === 60 && CF.APPROACH.JOIN_M === 300 && head === 5 && same === 0
+              && /channelShipFault\(E, own, ref, ko, buf, found, verdicts,[^\n]*\n\s*\{turnSkip: ae\.skip, headN: entryHead\(E\.kr\.route, own\.kr\.route, ref\)\}\)/.test(ps),
+        () => "head " + head + " (want 5), same route " + same);
+
+  // ── the review's (2026-12-04) ──
+  // 18j: a scheme's one-way lane going on from the fairway's south end (10 m off it), or its separation zone 270 m off it
+  // (inside BEYOND_M; nearer, the zone - a keep-out - holds the point she would be lined up at, and the end is not asked
+  // for that) - and the lane 700 m off it, past BEYOND_M
+  const owLane = (e0, n0, e1, n1) => ({ role: "route", cls: "Traffic_Separation_Scheme_Lane_Part_area", props: { ORIENT: 0 }, geometry: { type: "Polygon", coordinates: rect(e0, n0, e1, n1) } });
+  const sepZ = (e0, n0, e1, n1) => ({ role: "tss_zone", cls: "Traffic_Separation_Zone_area", props: {}, geometry: { type: "Polygon", coordinates: rect(e0, n0, e1, n1) } });
+  const onLane = plan(world([fairway(-150, 0, 150, 8000), owLane(-150, -4000, 150, -10)]), AE, ZE, {}, {}, WIDE);
+  const onZone = plan(world([fairway(-150, 0, 150, 8000), sepZ(-150, -4000, 150, -270)]), AE, ZE, {}, {}, WIDE);
+  const offLane = plan(world([fairway(-150, 0, 150, 8000), owLane(-150, -4000, 150, -700)]), AE, ZE, {}, {}, WIDE);
+  // (... and a two-way deep-water route 1.2 km wide that holds the fairway, and goes on 3 km past its end: left out of the
+  //  approach for the channel it holds - keepouts.js ringHolds - it is not asked)
+  const heldIn = plan(world([fairway(-150, 0, 150, 8000), piece(-600, -3000, 600, 8000)]), AE, ZE, {}, {}, WIDE);
+  check("18j. ... AN END IS WHERE THE CHARTED WATER ENDS: a fairway that goes on as a scheme's one-way lane - never part of "
+        + "the approach - or meets its separation zone within BEYOND_M has no end there, and nothing is asked (east of Portland a two-way "
+        + "piece's end at a scheme's lanes was joined, and she turned back down it: the review); with the lane 700 m off "
+        + "the end (past BEYOND_M, 300 m) it is an end, and joined; and inside a two-way route that holds the fairway "
+        + "(left out of the approach for the channel it holds), its end stands",
+        () => CF.APPROACH.BEYOND_M === 300 && !onLane.error && !entries(onLane).length && near(eAtN(onLane.track, 3000), -1750, 2)
+              && !onZone.error && !entries(onZone).length && near(eAtN(onZone.track, 3000), -1750, 2)
+              && !offLane.error && !!ent(offLane) && near(ent(offLane).outM, 7763, 30)
+              && !heldIn.error && !!ent(heldIn) && near(ent(heldIn).outM, 7763, 30),
+        () => "on a lane: " + chSaid(onLane) + "; on a zone: " + chSaid(onZone) + "; lane 700 m off: " + chSaid(offLane) + "; held in a route: " + chSaid(heldIn));
+  // 18k: a branch 4 km west off the fairway, 2 km up it; from 3 km east of the fairway her straight way to the branch's
+  // end crosses the fairway and runs up the branch
+  const BR = world([fairway(-150, 0, 150, 8000), fairway(-4000, 2000, -150, 2300)]);
+  const acrossE = plan(BR, gll(3000, 1000), ZE, {}, {}, WIDE);
+  check("18k. ... NEVER ACROSS IT: an end on the far side of the approach - her straight way to it more than ACROSS_M "
+        + "(150 m) inside it - is not asked (without the rule it is refused \"too long\"); her own route",
+        () => CF.APPROACH.ACROSS_M === 150 && !acrossE.error && !entries(acrossE).length && near(lenOf(acrossE.track), Math.hypot(3000, 6900), 5),
+        () => chSaid(acrossE) + ", " + f0(lenOf(acrossE.track)) + " m");
+  // 18l: the inner piece of a deep-water route (18g) with the chart read only to 2.3 km south of it - as east of Portland,
+  // where the piece past a junction lay 100 m past the read and the end left 2.2 km inside it - so what joins it on is
+  // not read, and its south end is the end of the approach as read
+  const cut = plan(world([piece(-150, 4000, 150, 8000)]), gll(-3000, 3200), ZE, {}, {}, boxE(-12000, 1700, 6000, 12000));
+  const cutRd = cut.approachRead && cut.approachRead.length === 1 ? en(cut.approachRead[0]) : null;
+  check("18l. ... AND WHERE THE READ CUTS IT, READ BEFORE IT IS JOINED: a piece's end 2.3 km inside the water read - where "
+        + "what joins it on (across a junction's circle, BRIDGE_M) was not read - is not joined: refused \"end unread\", "
+        + "the end handed back (east of Portland an end in the middle of the route was joined so: the review)",
+        () => !cut.error && !ent(cut) && entries(cut).length === 1 && entries(cut)[0].why === "end unread"
+              && !!cutRd && Math.abs(cutRd.e) < 200 && near(cutRd.n, 4012, 15),
+        () => chSaid(cut) + "; read " + (cutRd ? f0(cutRd.e) + ", " + f0(cutRd.n) : JSON.stringify(cut.approachRead)));
+  // 18m: a wall of land between her and the fairway's end (e -1600..-1500, n -4000..3000): her own route passes north of
+  // it; the straight way to the end is inside channel first's cap and the way round the wall some 4 km longer
+  const wallE = plan(world([fairway(-150, 0, 150, 8000), land(-1600, -4000, -1500, 3000)]), AE, ZE, {}, {}, WIDE);
+  check("18m. ... THE CAP ASKED AGAIN OF THE WAY THE SEARCH FINDS: an end whose straight way is inside channel first's cap "
+        + "and whose way round a wall of land is not is refused \"too long\"; her own route",
+        () => !wallE.error && !ent(wallE) && entries(wallE).length === 1 && entries(wallE)[0].why === "too long",
+        () => chSaid(wallE));
+  // 18n: her own route straight up the n axis from 12 km south, beside a fairway 250 m east of her for 5 km (channel first
+  // brings her into it), to a destination in a fairway 8 km long at 20 degrees to her (its seaward end 2.7 km west of
+  // her way): the entry ships, and what it gained and cost is said against the plan with channel first off
+  const polyF = (P) => ({ role: "fairway", cls: "Fairway", props: {}, geometry: { type: "Polygon", coordinates: [[...P.map(([e, n]) => LLc(e, n)), LLc(P[0][0], P[0][1])]] } });
+  const SKEW = world([fairway(100, -10000, 400, -5000), polyF([[-2877, -7467], [-2595, -7569], [244, 231], [-38, 333]])]);
+  const SKEWBOX = boxE(-12000, -16000, 6000, 6000);
+  const skewOn = plan(SKEW, gll(0, -12000), gll(0, 0), {}, {}, SKEWBOX), skewOff = plan(SKEW, gll(0, -12000), gll(0, 0), { CHANNEL_FIRST: false }, {}, SKEWBOX);
+  const skewGain = !skewOn.error && !skewOff.error ? CF.inChannelM(skewOn.full, GF, SKEW) - CF.inChannelM(skewOff.full, GF, SKEW) : NaN;
+  const skewLen = !skewOn.error && !skewOff.error ? lenOf(skewOn.track) - lenOf(skewOff.track) : NaN;
+  check("18n. ... AND WHAT IT GAINED IS SAID AGAINST CHANNEL FIRST OFF: where channel first brought her own route into a "
+        + "channel beside it, the entry is judged against that route but said against her route with channel first off "
+        + "(not 5 km less: the review)",
+        () => !!ent(skewOn) && skewGain > 6000 && near(skewOn.channel.gainM, skewGain, 60) && near(skewOn.channel.dLenM, skewLen, 60),
+        () => chSaid(skewOn) + "; against channel first off: " + f0(skewGain) + " m more, " + f0(skewLen) + " m longer");
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

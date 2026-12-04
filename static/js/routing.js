@@ -3272,7 +3272,7 @@ export function newLaneTurn(A, B) {
   return !!newLaneTurnAt(A, B);
 }
 /** ... and WHERE: the first such vertex of B, or null (channelLaneRoute: the natural stretch at fault). */
-export function newLaneTurnAt(A, B) {
+export function newLaneTurnAt(A, B, skip = []) {
   const turnsOf = (t) => {
     const o = [];
     for (let i = 1; i < t.length - 1; i++) {
@@ -3283,7 +3283,8 @@ export function newLaneTurnAt(A, B) {
   };
   const tA = turnsOf(A);
   const q = turnsOf(B).find((q) => q.d > MARK_JOIN_MAX_DEG + 0.5
-    && !tA.some((r) => r.d >= q.d - 5 && Math.hypot(r.p.e - q.p.e, r.p.n - q.p.n) <= NEW_TURN_NEAR_M));
+    && !tA.some((r) => r.d >= q.d - 5 && Math.hypot(r.p.e - q.p.e, r.p.n - q.p.n) <= NEW_TURN_NEAR_M)
+    && !skip.some((s) => Math.hypot(s.e - q.p.e, s.n - q.p.n) <= s.r));
   return q ? q.p : null;
 }
 

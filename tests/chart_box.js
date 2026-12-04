@@ -49,8 +49,9 @@ const { planeFrame, M_PER_DEG_LAT } = require("../static/js/geodesy.js");
 const { nogo, sea } = require("../static/js/state.js");   // sea: the water level readPassageAis adds to a charted depth
 const P = require("../static/js/passage.js");
 const K = require("../static/js/keepouts.js");
-const { bbOf } = require("../static/js/geometry.js");
+const { bbOf, bboxContains } = require("../static/js/geometry.js");
 const { boxAround } = require("../static/js/inkreads.js");
+const { APPROACH } = require("../static/js/channelfirst.js");   // (READ_PAD_M: the approach's end read round, 4q-4u)
 const { fmtDist, fmtMS } = require("../static/js/units.js");
 
 let fails = 0, ran = 0;
@@ -205,6 +206,8 @@ let banners = [], downs = [], covers = [], aisTaken = 0, coverAnswer = null;
 function showBanner(t) { banners.push(t); }
 function takeDownBanner(re) { downs.push(re); }
 function aisKeepoutsNow() { aisTaken++; return []; }
+let logs = [];                                      // (the page's log lines: the approach read's, 4q)
+function logClient(kind, data) { logs.push({ kind, data }); }
 // ⚠ A READ THAT FAILS FAILS THE WAY THE REAL ONE DOES (found by the review: this stand-in used to answer false and
 // leave the model up - a state the real refreshNogo never leaves - so 4e and 4j certified a refusal the page did not
 // give). Without `keep` the real refreshNogo drops the model (nogo.ready = false); with it the model stands and
@@ -258,7 +261,7 @@ const openWaterRead = async () => null;
 const commandReads = eval("(" + grab("commandReads") + ")");
 // eslint-disable-next-line no-eval
 const planInsideChart = eval("(" + grab("planInsideChart") + ")");
-const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; coverAnswer = null; };
+const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; coverAnswer = null; logs = []; };
 
 (async () => {
   // 4. THE LOOP, END TO END, on the miniature world
@@ -458,6 +461,90 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
         () => joinedLoop && joinedLoop.uncharted && jPlans === 1 && covers.length === 0 && joinedLoop.uncharted.cause === "size"
               && /reading the chart over it as well as the water already read \(1\.99° × 0\.0\d°\) would take an extract of 2\.0[1-9]° × 0\.0\d°/.test(joinedLoop.uncharted.say),
         () => joinedLoop && joinedLoop.uncharted ? jPlans + " plan(s), " + covers.length + " read(s): " + joinedLoop.uncharted.say : "?");
+
+  // 4q-4u. THE APPROACH'S SEAWARD END, READ (2026-12-04, channelfirst.js approachEntry): a plan that hands back an end
+  // past the water read (`approachRead`) has the chart read READ_PAD_M round it and is made again - once; where the read
+  // cannot be had the plan already made stands, and where it was read the plan made again ships, refused or not (the
+  // caller's state is that run's: the review). (From due south of Portland Head the deep-water route's seaward end lay
+  // 845 m past the water the page reads for a Go-To from 7 nm off.)
+  const SEA_END = (k) => at(0, 3000 * k);
+  const aPlan = (n, o = {}) => ({ route: [B], unroutable: [], uncharted: null, approachRead: [SEA_END(n)], n, ...o });
+  fresh();
+  let ar = null, arPlans = 0, arCovers = [], arBanners = [], arDowns = [], arBox = null;
+  try {
+    world(SMALL, extract(SMALL));
+    ar = await planInsideChart([A, B], undefined, () => aPlan(++arPlans), "Go-To");
+    arCovers = covers.slice(); arBanners = banners.slice(); arDowns = downs.slice(); arBox = nogo.bbox;
+  } finally { restore(); }
+  check("4q. AN APPROACH'S SEAWARD END PAST THE WATER READ (`approachRead`): the chart is read READ_PAD_M (3.5 km) round "
+        + "it - a `keep` read that says what it is - then the plan's own water again, and the plan is made again over "
+        + "it, and that plan ships; ONCE - a plan made again that hands back another end is not read for",
+        () => ar && ar.n === 2 && arPlans === 2 && arCovers.length === 2 && APPROACH.READ_PAD_M === 3500
+              && arCovers[0].padM === APPROACH.READ_PAD_M && arCovers[0].pts.length === 1 && arCovers[0].pts[0].lat === SEA_END(1).lat
+              && arCovers[0].opts.keep === true && arCovers[0].opts.say === "Go-To: reading the chart out to the seaward end of the approach…"
+              && arCovers[1].padM === null && arCovers[1].pts.length === 2 && arCovers[1].opts.keep === true
+              && arBanners.length === 1 && arBanners[0] === "Go-To: planning again over the chart read out to the approach's end…"
+              && arDowns.length === 1 && arDowns[0].test(arBanners[0]) && aisTaken === 2
+              && arBox && arBox.N >= SEA_END(1).lat + 0.99 * APPROACH.READ_PAD_M / M_PER_DEG_LAT,
+        () => arPlans + " plans, shipped plan " + (ar && ar.n) + "; reads " + arCovers.map((c) => c.pts.length + "pt/" + c.padM).join(", ")
+              + "; banners " + JSON.stringify(arBanners));
+  fresh();
+  let arF = null, arFPlans = 0, arFUp = null, arFLogs = [];
+  try {
+    world(SMALL, extract(SMALL));
+    coverAnswer = () => false;
+    arF = await planInsideChart([A, B], undefined, () => aPlan(++arFPlans), "RTH");
+    arFUp = nogo.ready; arFLogs = logs.slice();
+  } finally { restore(); }
+  check("4r. ... a read of it that FAILS leaves the plan already made - one read, no second plan, no error, the model she is "
+        + "running on still up - and the log says so",
+        () => arF && arF.n === 1 && !arF.error && arFPlans === 1 && covers.length === 1 && covers[0].opts.keep === true && arFUp === true
+              && banners.length === 0 && arFLogs.some((l) => l.kind === "approach_read" && l.data.read === false && l.data.failed === FAIL_WHY),
+        () => arFPlans + " plan(s), " + covers.length + " read(s), shipped plan " + (arF && arF.n) + "; logs " + JSON.stringify(arFLogs));
+  fresh();
+  let arR = null, arRPlans = 0, arRLogs = [];
+  try {
+    world(SMALL, extract(SMALL));
+    arR = await planInsideChart([A, B], undefined, () => (++arRPlans === 1 ? aPlan(1) : { error: "no clear route to the target" }), "Go-To");
+    arRLogs = logs.slice();
+  } finally { restore(); }
+  check("4s. ... and a plan made again that is REFUSED is the plan that ships - the caller's state (its hold point) is that "
+        + "run's, and the model the one read - said in the log",
+        () => arR && arR.error === "no clear route to the target" && arRPlans === 2
+              && arRLogs.some((l) => l.kind === "approach_read" && l.data.again === "refused" && l.data.why === "no clear route to the target"),
+        () => arRPlans + " plans, shipped " + (arR && (arR.error || "plan " + arR.n)) + "; logs " + JSON.stringify(arRLogs));
+  fresh();
+  let arIn = null, arInPlans = 0, arBig = null, arBigPlans = 0, arBigLogs = [], arErr = null, arErrPlans = 0, reads = [];
+  try {
+    world(SMALL, extract(SMALL));
+    nogo.bbox = union(SMALL, boxAround([SEA_END(1)], APPROACH.READ_PAD_M + 100));
+    arIn = await planInsideChart([A, B], undefined, () => aPlan(++arInPlans), "Go-To");
+    reads.push(covers.length);
+    world(SMALL, extract(SMALL));
+    arBig = await planInsideChart([A, B], undefined, () => aPlan(++arBigPlans, { approachRead: [at(0, 300000)] }), "Go-To");
+    reads.push(covers.length); arBigLogs = logs.slice();
+    world(SMALL, extract(SMALL));
+    arErr = await planInsideChart([A, B], undefined, () => aPlan(++arErrPlans, { error: "no clear route to the target" }), "Go-To");
+    reads.push(covers.length);
+  } finally { restore(); }
+  check("4t. ... NOT READ where it is already read, where the read would be wider than the server extracts (logged, the "
+        + "plan made stands), or where the plan was refused",
+        () => arIn && arIn.n === 1 && arInPlans === 1 && arBig && arBig.n === 1 && arBigPlans === 1 && arErr && arErr.error && arErrPlans === 1
+              && reads.join() === "0,0,0" && banners.length === 0
+              && arBigLogs.some((l) => l.kind === "approach_read" && l.data.read === false && /^an extract of /.test(l.data.why)),
+        () => "plans " + [arInPlans, arBigPlans, arErrPlans].join("/") + ", reads " + reads.join("/") + "; logs " + JSON.stringify(arBigLogs));
+  fresh();
+  let arPart = null, arPartPlans = 0, arPartCovers = [];
+  try {
+    world(SMALL, extract(SMALL));
+    nogo.bbox = union(SMALL, boxAround([SEA_END(1)], 2000));
+    arPart = await planInsideChart([A, B], undefined, () => aPlan(++arPartPlans), "Go-To");
+    arPartCovers = covers.slice();
+  } finally { restore(); }
+  check("4u. ... and READ where the water round the end is read less than READ_PAD_M (2 km): read, it is read round it, "
+        + "so that the plan made again finds it more than READ_EDGE_M inside the water read",
+        () => arPart && arPart.n === 2 && arPartPlans === 2 && arPartCovers.length === 2 && arPartCovers[0].padM === APPROACH.READ_PAD_M,
+        () => arPartPlans + " plans, reads " + arPartCovers.map((c) => c.pts.length + "pt/" + c.padM).join(", "));
 
   // 4m-4n. WHAT TO DO ABOUT IT, by cause; and the planner's own words in the operator's units.
   check("4m. the advice names what can help: a read that FAILED is 'command it again once the chart can be read', "

@@ -70,7 +70,7 @@
  * (a pair's half-width and 60 m; a single mark 500 m); a natural channel - a river, a passage between two banks - holds her
  * route between its banks already, and the reach lane keeps her right in it (routing.js buoyedReachLane).
  */
-import { blocked, clearanceM, legClearEN } from './keepouts.js';
+import { blocked, clearanceM, flowLegClear, legClearEN } from './keepouts.js';
 import { inBB, pinp } from './geometry.js';
 import { CHART_OPENING_FRAC, CHART_OPENING_M, chartOwnership, legPath, newLaneTurnAt, slewField } from './routing.js';
 import { markNotWall } from './aids.js';
@@ -460,9 +460,18 @@ export function inChannelM(routeLL, frame, ko, rings = cfRings(ko)) {
  *             asked to make one of its legs clear: at Salem a 22 m sidestep, 55 degrees in and 43 out, where the
  *             planning of her own path ran straight through 15 m away (the review).
  */
-export function channelFault(A, B, frame, ko, buf, clr, vA, vAonB) {
+export function channelFault(A, B, frame, ko, buf, clr, vA, vAonB, opts) {
   const bad = (x) => !x.proper || x.inside;
-  const iM = (vA || []).findIndex((x, i) => bad(x) && vAonB && vAonB[i] && !bad(vAonB[i]));
+  // (`opts.headN`: only A's first headN points are judged - approachEntry's route, from where it runs with her own route
+  //  to her destination, is her own route laid again: entryHead)
+  const hN = opts && opts.headN > 0 ? Math.min(A.length, opts.headN) : A.length;
+  const inHead = (m) => {
+    if (hN >= A.length || !m || !Number.isFinite(m.e)) return true;
+    let bd = Infinity, bi = 0;
+    A.forEach((q, i) => { const p = frame.toEN(q), d = Math.hypot(p.e - m.e, p.n - m.n); if (d < bd) { bd = d; bi = i; } });
+    return bi < hN;
+  };
+  const iM = (vA || []).findIndex((x, i) => bad(x) && vAonB && vAonB[i] && !bad(vAonB[i]) && inHead(x.k && x.k.m));
   if (iM >= 0) {
     const m = vA[iM].k && vA[iM].k.m;
     return { why: vA[iM].proper ? 'berth' : 'mark', at: m && Number.isFinite(m.e) && Number.isFinite(m.n) ? { e: m.e, n: m.n } : null };
@@ -478,7 +487,7 @@ export function channelFault(A, B, frame, ko, buf, clr, vA, vAonB) {
     if (t.length) o.push(t[t.length - 1]);
     return o;
   };
-  const dA = dense(tA);
+  const dA = dense(tA.slice(0, hN));
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const p of dA) { x0 = Math.min(x0, p.e); x1 = Math.max(x1, p.e); y0 = Math.min(y0, p.n); y1 = Math.max(y1, p.n); }
   const one = (f) => (f.ring ? { polys: [f], lines: [], points: [] } : f.pts ? { polys: [], lines: [f], points: [] } : { polys: [], lines: [], points: [f] });
@@ -524,14 +533,414 @@ export function channelFault(A, B, frame, ko, buf, clr, vA, vAonB) {
       if (a < b - slackM) return { why: 'danger', at: { e: p.e, n: p.n } };
     }
   }
-  const turn = newLaneTurnAt(tB, tA);
+  const turn = newLaneTurnAt(tB, tA.slice(0, Math.min(tA.length, hN + 1)), (opts && opts.turnSkip) || []);   // (but the turn onto an approach at its end: approachEntry)
   if (turn) return { why: 'turn', at: { e: turn.e, n: turn.n } };
   return null;
 }
+/** HOW MUCH OF THE ENTRY'S ROUTE `A` IS ITS OWN (approachEntry; LL, as channelFault takes them): its points up to where it
+ *  comes within APPROACH.SHARED_M of her own route `B` and stays so to her destination, and APPROACH.JOIN_M past there -
+ *  the rest is her own route laid again, where the lanes, begun from another start, lay it a few meters aside. */
+export function entryHead(A, B, frame, P = APPROACH) {
+  const tA = A.map((p) => frame.toEN(p)), tB = B.map((p) => frame.toEN(p));
+  const offB = (p) => {
+    let bd = Infinity;
+    for (let i = 1; i < tB.length; i++) bd = Math.min(bd, dSegEN(p, tB[i - 1], tB[i]));
+    return tB.length === 1 ? Math.hypot(p.e - tB[0].e, p.n - tB[0].n) : bd;
+  };
+  let far = -1;
+  for (let i = tA.length - 1; i >= 0 && far < 0; i--) {
+    if (offB(tA[i]) > P.SHARED_M) { far = i; break; }
+    if (i > 0) {
+      const a = tA[i - 1], b = tA[i], n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / 10));
+      for (let k = n - 1; k > 0; k--) if (offB({ e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n }) > P.SHARED_M) { far = i - 1; break; }
+    }
+  }
+  if (far < 0) return 0;
+  let s = 0, j = far;
+  while (j + 1 < tA.length && s < P.JOIN_M) { s += Math.hypot(tA[j + 1].e - tA[j].e, tA[j + 1].n - tA[j].n); j++; }
+  return j + 1;
+}
+const dSegEN = (p, a, b) => {
+  const dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy, s = l2 > 0 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2)) : 0;
+  return Math.hypot(p.e - a.e - s * dx, p.n - a.n - s * dy);
+};
 /** ... and only WHY: "mark", "berth", "danger", "turn" or null (channelFault's `why`). */
 export function channelWorse(A, B, frame, ko, buf, clr, vA, vAonB) {
   const f = channelFault(A, B, frame, ko, buf, clr, vA, vAonB);
   return f ? f.why : null;
+}
+
+// ── THE SEAWARD END (Andy, 2026-12-04) ─────────────────────────────────────────────────────────────────────────────
+/**
+ * JOINED AT ITS SEAWARD END. His report, a Go-To into Portland from offshore: "The ASV did not seek out a fairway/channel
+ * ENC feature until close into shore, then it followed as expected" - and his call: "yes, join at the seaward end". Channel
+ * first brings her into a channel that runs BESIDE her and ALONG her way; a route that closes an approach at an angle has
+ * no such stretch until it is nearly in. Replayed from 7 nm off Portland Head, on bearings 120 to 180 degrees, her route
+ * first entered Portland's deep-water route 1.8 to 3.9 nm from the entrance, where the route's seaward end lies 5.7 nm out.
+ * With this, all five join it at that end, and ride it on its starboard side to the entrance.
+ *
+ * THE APPROACH SHE ARRIVES BY is the chart's channels as channel first reads them (cfRings: a Fairway, a Dredged Area, a
+ * track's corridor, a two-way route's lane - never a one-way lane), joined where they meet (GAP_M) or where the straight way
+ * from one to the next lies in a precautionary area (BRIDGE_M: a junction's circle), that her destination lies in or within
+ * CHANNEL_FIRST.REACH_M of. Each point of it is measured ALONG it to her destination (approachField). Its ENDS are where
+ * that distance peaks - nothing of the approach within TIP_M is farther along - with nothing on past them: of the
+ * approach, or of a one-way lane or a scheme's separation zone (BEYOND_M). A scheme's one-way lanes are never part of
+ * the approach, so where it goes on as them, the piece there would end in the chart's water: east of Portland a two-way
+ * piece's end at a scheme's lanes was joined, 6.6 to 8.0 km longer, and she turned back down it (the review).
+ *   ⚠ AN END PAST THE WATER READ IS READ FIRST. The page reads the chart round her start and her destination, and beside
+ * them as far as open water first looks (openWaterBox: 5.6 km for a 16 km Go-To) - and from due south of Portland Head
+ * the deep-water route's seaward end lay 845 m past that. A channel reaching into the water read comes in whole, so its
+ * end is drawn; the water round it is not - nor what joins it past the read: where the read cuts the approach at a
+ * junction, the piece left ends there, and what joins it on can lie BRIDGE_M past that piece (east of Portland an end
+ * in the middle of the route, 2.2 km inside the water read, was joined so; the piece past the junction lay 100 m past
+ * the read - the review). So an end within READ_EDGE_M (BRIDGE_M + END_M) of the edge of the water read, or past
+ * it, is never joined: where it is on her way and would be joined (all of the below but the leg to it, which runs over
+ * water not read), the end itself is handed back (`read`), and the page reads the chart READ_PAD_M round it and plans
+ * again, once (asv.html planInsideChart). Read, it is an end like any other; where the read cannot be had, her route is
+ * planned without it.
+ *
+ * WHEN IT IS JOINED AT AN END. Not where she starts in the approach; and an end is taken only where it
+ *   - lies MIN_GAIN_M or more farther out along the approach than where her own route takes it up - runs within SPLICE_M
+ *     of its line, along it (her destination, where her own route never does),
+ *   - is no farther from her destination than her start is (she is never sent back out to sea for it), and nearer her
+ *     start than her destination is (never past it),
+ *   - is reached without crossing the approach: her straight way to the point outside it runs no more than ACROSS_M
+ *     inside it (an end on its far side is one she would cross it for, and turn back from),
+ *   - costs no more than channel first's own cap on the length added (DETOUR, DETOUR_MIN_M: an absurd detour is refused,
+ *     not a long one) - asked of the straight way to it, and again of the way the search finds;
+ * of those, the one that costs least, a meter outside the approach OUT_COST times a meter in it.
+ *
+ * HOW. Her way to a point LEAD_M outside the end, lined up with the channel (the planner's own search, `opts.search`); in
+ * to the channel's middle IN_M from the end; up the approach along its measured line, string-pulled inside it, to where her
+ * own route takes it up (from SPLICE_BACK_M short of there), and her own route from there - or to her destination. Every leg of it clear at the clearance the leg was found at, and with
+ * a traffic lane's flow (flowLegClear, a leg of any length). The planner then judges it on the route that ships exactly as
+ * it judges a stretch channel first moved (passage.js channelFirstPass / channelShipFault) - but for the turn she makes
+ * onto the approach outside its end (`skip`), in water the search found clear: the turn a ship makes onto the range.
+ *
+ * Returns null where there is no approach, she starts in it, or her own route already joins it at an end; else
+ * {path (LL, her start first), at (LL, where she enters), m (meters farther out along the approach than where her own
+ * route takes it up), outM (the approach's length from there to her destination), skip: [{e, n, r}]} - or {why, at, m} where an end
+ * was found and not taken ("too long", "blocked"; "end unread" where an end past the water read would be joined and none
+ * in it was). Either carries `read` (LL points: the ends) where an end past the water read would be joined: the chart to
+ * read before planning again.
+ */
+export const APPROACH = {
+  CELL_M: 25,            // the approach's raster: cells this size, coarser where MAX_DIM needs
+  MAX_DIM: 1200,
+  PAD_M: 15000,          // its channels read this far round her start and her destination
+  GAP_M: 40,             // two charted channels this near are one way
+  BRIDGE_M: 2000,        // ... and two this near where the straight way between them lies in a precautionary area
+  TIP_M: 200,            // an end: no water of the approach within this is farther along it -
+  END_M: 1000,           // ... nor within this (where two ways round a loop of channels meet, or a junction's corner, is
+                         // a peak of a few hundred meters, and the approach goes on beside it)
+  BEYOND_M: 300,         // ... and none of it, nor a one-way lane or a separation zone, this far on past it
+  EDGE_M: 500,           // an end this near the edge of the channels asked of (PAD_M) is not one
+  READ_EDGE_M: 3000,     // an end this near the edge of the water read, or past it, is read before it is joined: where the
+                         // read cuts the approach, what joins the piece left on lies up to BRIDGE_M past the piece, whose
+                         // end can lie inside it by up to END_M (east of Portland, 2.2 km from the edge: the review)
+  READ_PAD_M: 3500,      // ... read this far round it (asv.html planInsideChart): read, it lies more than READ_EDGE_M in
+  ACROSS_M: 150,         // an end her straight way to it runs more than this inside the approach for is on its far side
+  GROUP_M: 400,          // two ends this near are one
+  IN_M: 150,             // she is brought to the channel's middle this far in from its end
+  LEAD_M: 250,           // ... lined up with it for this much outside it
+  MIN_GAIN_M: 500,       // an end is joined only this much farther out along the approach than her own route joins it
+  ACROSS_MAX_M: 1500,    // (how far across the channel its middle is looked for)
+  SPLICE_M: 100,         // her own route is taken up again where it runs within this of the approach's line, along it
+  SPLICE_DEG: 30,        // ... (along it: within this of its direction)
+  SPLICE_BACK_M: 300,    // ... left from this far back along the line, so the join is no sharp jog
+  SHARED_M: 60,          // from where the two routes stay this near to her destination, it is her own route, laid again:
+  JOIN_M: 300,           // ... the entry is judged up to there and this far past it (passage.js channelFirstPass)
+};
+
+const AE_FIELD = new WeakMap();                     // ko.chans -> {key, f}: one plan asks it again and again
+/** The approach's raster about `Z` (frame meters) - every charted channel within PAD_M of `box` - and each cell's
+ *  distance along it to Z (`D`, Infinity where it does not reach Z), with the next cell toward Z (`par`). */
+export function approachField(ko, Z, box, P = APPROACH) {
+  const rings = cfRings(ko);
+  if (!rings.length) return null;
+  const key = [Z.e, Z.n, box.x0, box.y0, box.x1, box.y1, ko.routes ? ko.routes.length : 0, P.CELL_M, P.PAD_M].map((v) => Math.round(v)).join(',');
+  const was = ko.chans && AE_FIELD.get(ko.chans);
+  if (was && was.key === key && was.routes === ko.routes && was.tracks === ko.trackChans) return was.f;
+  const X0 = box.x0 - P.PAD_M, X1 = box.x1 + P.PAD_M, Y0 = box.y0 - P.PAD_M, Y1 = box.y1 + P.PAD_M;
+  const net = rings.filter((c) => !(c.bb.x0 > X1 || c.bb.x1 < X0 || c.bb.y0 > Y1 || c.bb.y1 < Y0));
+  if (!net.length) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of net) { x0 = Math.min(x0, c.bb.x0); y0 = Math.min(y0, c.bb.y0); x1 = Math.max(x1, c.bb.x1); y1 = Math.max(y1, c.bb.y1); }
+  x0 = Math.min(x0, Z.e) - 100; y0 = Math.min(y0, Z.n) - 100; x1 = Math.max(x1, Z.e) + 100; y1 = Math.max(y1, Z.n) + 100;
+  const c = Math.max(P.CELL_M, (x1 - x0) / P.MAX_DIM, (y1 - y0) / P.MAX_DIM);
+  const W = Math.ceil((x1 - x0) / c) + 1, H = Math.ceil((y1 - y0) / c) + 1;
+  const g = new Uint8Array(W * H);
+  const cellOf = (p) => { const i = Math.floor((p.e - x0) / c), j = Math.floor((p.n - y0) / c); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };
+  const mark = (a, b) => {                          // (a line: every cell it passes through)
+    const n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / (c / 2)));
+    for (let k = 0; k <= n; k++) { const q = cellOf({ e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n }); if (q >= 0) g[q] = 1; }
+  };
+  for (const r of net) {
+    const R = r.ring;
+    const j0 = Math.max(0, Math.floor((r.bb.y0 - y0) / c)), j1 = Math.min(H - 1, Math.floor((r.bb.y1 - y0) / c));
+    for (let j = j0; j <= j1; j++) {
+      const y = y0 + (j + 0.5) * c, xs = [];
+      for (let i = 0, k = R.length - 1; i < R.length; k = i++) {
+        const a = R[k], b = R[i];
+        if ((a.n > y) !== (b.n > y)) xs.push(a.e + (y - a.n) * (b.e - a.e) / (b.n - a.n));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[k] - x0) / c - 0.5)), i1 = Math.min(W - 1, Math.floor((xs[k + 1] - x0) / c - 0.5));
+        for (let i = i0; i <= i1; i++) g[j * W + i] = 1;
+      }
+    }
+    for (let i = 0, k = R.length - 1; i < R.length; k = i++) mark(R[k], R[i]);   // (a channel narrower than a cell stays joined)
+  }
+  // JOINED WHERE THEY MEET: near enough, or across a precautionary area
+  const prec = ko.precautions || [];
+  const inPrec = (p) => prec.some((a) => inBB(p, a.bb, 0) && pinp(p, a.ring));
+  const nearest = (A, B) => {                       // (the nearest points of two rings: a vertex of one to an edge of the other)
+    let bd = Infinity, pa = null, pb = null;
+    const one = (U, V, swap) => {
+      for (const p of U) for (let i = 0, k = V.length - 1; i < V.length; k = i++) {
+        const a = V[k], b = V[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy;
+        const s = l2 > 0 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2)) : 0;
+        const q = { e: a.e + s * dx, n: a.n + s * dy }, d = Math.hypot(p.e - q.e, p.n - q.n);
+        if (d < bd) { bd = d; pa = swap ? q : p; pb = swap ? p : q; }
+      }
+    };
+    one(A.ring, B.ring, false); one(B.ring, A.ring, true);
+    return { d: bd, pa, pb };
+  };
+  for (let i = 0; i < net.length; i++) for (let j = i + 1; j < net.length; j++) {
+    const A = net[i], B = net[j];
+    if (A.bb.x0 > B.bb.x1 + P.BRIDGE_M || B.bb.x0 > A.bb.x1 + P.BRIDGE_M || A.bb.y0 > B.bb.y1 + P.BRIDGE_M || B.bb.y0 > A.bb.y1 + P.BRIDGE_M) continue;
+    const m = nearest(A, B);
+    if (!(m.d > 0) || m.d > P.BRIDGE_M) continue;
+    const lim = Math.min(P.BRIDGE_M, m.d + 300);
+    const ok = (a, b) => {
+      const L = Math.hypot(b.e - a.e, b.n - a.n);
+      if (L <= P.GAP_M) return true;
+      if (L > lim) return false;
+      const n = Math.max(2, Math.ceil(L / c));
+      for (let k = 1; k < n; k++) if (!inPrec({ e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n })) return false;
+      return true;
+    };
+    if (!ok(m.pa, m.pb)) continue;
+    mark(m.pa, m.pb);
+    if (m.d <= P.GAP_M) continue;
+    // (across a junction's area the way is as wide as the channels' facing ends: each point of one's edge to the other)
+    const onRing = (V, p) => { let bd = Infinity, q = null;
+      for (let i = 0, k = V.length - 1; i < V.length; k = i++) {
+        const a = V[k], b = V[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2)) : 0;
+        const x = { e: a.e + t * dx, n: a.n + t * dy }, d = Math.hypot(p.e - x.e, p.n - x.n);
+        if (d < bd) { bd = d; q = x; }
+      }
+      return q; };
+    const fan = (U, V) => {
+      for (let i = 0, k = U.length - 1; i < U.length; k = i++) {
+        const a = U[k], b = U[i], n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / c));
+        for (let t = 0; t < n; t++) { const p = { e: a.e + (b.e - a.e) * t / n, n: a.n + (b.n - a.n) * t / n }, q = onRing(V, p); if (ok(p, q)) mark(p, q); }
+      }
+    };
+    fan(A.ring, B.ring); fan(B.ring, A.ring);
+  }
+  // ALONG IT TO HER DESTINATION: from every cell of it within REACH_M of Z
+  const D = new Float64Array(W * H).fill(Infinity), par = new Int32Array(W * H).fill(-1);
+  const hp = [], hd = [];                           // (a binary heap of cells, by D)
+  const push = (q, d) => { hp.push(q); hd.push(d); let k = hp.length - 1;
+    while (k > 0) { const u = (k - 1) >> 1; if (hd[u] <= hd[k]) break; [hp[u], hp[k]] = [hp[k], hp[u]]; [hd[u], hd[k]] = [hd[k], hd[u]]; k = u; } };
+  const pop = () => { const q = hp[0], d = hd[0], lq = hp.pop(), ld = hd.pop();
+    if (hp.length) { hp[0] = lq; hd[0] = ld; let k = 0;
+      for (;;) { const l = 2 * k + 1, r = l + 1; let m = k;
+        if (l < hp.length && hd[l] < hd[m]) m = l; if (r < hp.length && hd[r] < hd[m]) m = r;
+        if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; [hd[m], hd[k]] = [hd[k], hd[m]]; k = m; } }
+    return [q, d]; };
+  const reach = CHANNEL_FIRST.REACH_M, rc = Math.ceil(reach / c), zi = Math.floor((Z.e - x0) / c), zj = Math.floor((Z.n - y0) / c);
+  for (let j = Math.max(0, zj - rc); j <= Math.min(H - 1, zj + rc); j++) for (let i = Math.max(0, zi - rc); i <= Math.min(W - 1, zi + rc); i++) {
+    const q = j * W + i;
+    if (!g[q]) continue;
+    const d = Math.hypot(x0 + (i + 0.5) * c - Z.e, y0 + (j + 0.5) * c - Z.n);
+    if (d <= reach && d < D[q]) { D[q] = d; push(q, d); }
+  }
+  if (!hp.length) { const f = { none: true }; if (ko.chans) AE_FIELD.set(ko.chans, { key, routes: ko.routes, tracks: ko.trackChans, f }); return f; }
+  const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  while (hp.length) {
+    const [q, d] = pop();
+    if (d > D[q]) continue;
+    const i = q % W, j = (q - i) / W;
+    for (const [di, dj, w] of NB) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+      const u = jj * W + ii;
+      if (!g[u]) continue;
+      const nd = d + w * c;
+      if (nd < D[u]) { D[u] = nd; par[u] = q; push(u, nd); }
+    }
+  }
+  const f = { x0, y0, c, W, H, g, D, par, cellOf, at: (q) => ({ e: x0 + (q % W + 0.5) * c, n: y0 + (Math.floor(q / W) + 0.5) * c }) };
+  if (ko.chans) AE_FIELD.set(ko.chans, { key, routes: ko.routes, tracks: ko.trackChans, f });
+  return f;
+}
+
+export function approachEntry(pathLL, frame, ko, buf, opts = {}) {
+  const P = { ...APPROACH, ...(opts.params || {}) }, CF = { ...CHANNEL_FIRST, ...(opts.cfParams || {}) };
+  if (!pathLL || pathLL.length < 2 || !cfRings(ko).length) return null;
+  const clr = Math.max(buf, opts.clr || 0);
+  const path = pathLL.map((q) => frame.toEN(q)), A = path[0], Z = path[path.length - 1];
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const p of path) { bx0 = Math.min(bx0, p.e); by0 = Math.min(by0, p.n); bx1 = Math.max(bx1, p.e); by1 = Math.max(by1, p.n); }
+  const F = approachField(ko, Z, { x0: bx0, y0: by0, x1: bx1, y1: by1 }, P);
+  if (!F || F.none) return null;
+  const { c, W, H, g, D, par, cellOf, at } = F;
+  const Dat = (p) => { const q = cellOf(p); return q >= 0 && g[q] ? D[q] : Infinity; };
+  if (Number.isFinite(Dat(A))) return null;                     // (she starts in the approach)
+  // HER OWN ROUTE, sampled: each sample's distance along it and its direction
+  const cum = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].e - path[i - 1].e, path[i].n - path[i - 1].n));
+  const Lown = cum[cum.length - 1], smp = [];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], L = Math.hypot(b.e - a.e, b.n - a.n);
+    if (!(L > 0)) continue;
+    const u = { e: (b.e - a.e) / L, n: (b.n - a.n) / L }, n = Math.max(1, Math.ceil(L / (c / 2)));
+    for (let k = 1; k <= n; k++) smp.push({ p: { e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n }, s: cum[i - 1] + L * k / n, u, i });
+  }
+  // ITS ENDS: where its distance along it peaks, clear of the edge of the water read
+  const box = opts.chart && opts.chart.box ? (() => { const a = frame.toEN({ lat: opts.chart.box.S, lon: opts.chart.box.W }),
+    b = frame.toEN({ lat: opts.chart.box.N, lon: opts.chart.box.E }); return { x0: a.e, y0: a.n, x1: b.e, y1: b.n }; })() : null;
+  const rT = Math.max(1, Math.ceil(P.TIP_M / c)), tips = [];
+  for (let q = 0; q < W * H; q++) {
+    const d = D[q];
+    if (!Number.isFinite(d) || d < P.MIN_GAIN_M) continue;
+    const i = q % W, j = (q - i) / W;
+    let peak = true;
+    for (let jj = Math.max(0, j - rT); jj <= Math.min(H - 1, j + rT) && peak; jj++)
+      for (let ii = Math.max(0, i - rT); ii <= Math.min(W - 1, i + rT); ii++) if (D[jj * W + ii] > d && Number.isFinite(D[jj * W + ii])) { peak = false; break; }
+    if (!peak) continue;
+    const p = at(q);
+    // (the edge of the channels this asked of: one beyond PAD_M of her way was not read into it)
+    if (p.e - (bx0 - P.PAD_M) < P.EDGE_M || bx1 + P.PAD_M - p.e < P.EDGE_M || p.n - (by0 - P.PAD_M) < P.EDGE_M || by1 + P.PAD_M - p.n < P.EDGE_M) continue;
+    const edge = !!box && (p.e - box.x0 < P.READ_EDGE_M || box.x1 - p.e < P.READ_EDGE_M || p.n - box.y0 < P.READ_EDGE_M || box.y1 - p.n < P.READ_EDGE_M);
+    tips.push({ q, d, p, edge });
+  }
+  // (an end is the farthest of the approach for END_M round it, with open water past it)
+  const rE = Math.ceil(P.END_M / c), rE2 = (P.END_M / c) ** 2;
+  for (let k = tips.length - 1; k >= 0; k--) {
+    const t = tips[k], i = t.q % W, j = (t.q - i) / W;
+    let top = true;
+    for (let jj = Math.max(0, j - rE); jj <= Math.min(H - 1, j + rE) && top; jj++)
+      for (let ii = Math.max(0, i - rE); ii <= Math.min(W - 1, i + rE); ii++)
+        if ((ii - i) ** 2 + (jj - j) ** 2 <= rE2 && D[jj * W + ii] > t.d && Number.isFinite(D[jj * W + ii])) { top = false; break; }
+    if (!top) tips.splice(k, 1);
+  }
+  const back = (q, m) => { let d0 = D[q], u = q; while (par[u] >= 0 && d0 - D[par[u]] < m) u = par[u]; return u; };
+  const inNet = (p) => { const q = cellOf(p); return q >= 0 && g[q] === 1; };
+  for (let k = tips.length - 1; k >= 0; k--) {
+    const t = tips[k], u = at(back(t.q, 100)), L = Math.hypot(t.p.e - u.e, t.p.n - u.n);
+    if (!(L > 0)) { tips.splice(k, 1); continue; }
+    const o = { e: (t.p.e - u.e) / L, n: (t.p.n - u.n) / L };
+    for (let d = 2 * c; d <= P.BEYOND_M; d += c / 2) if (Number.isFinite(Dat({ e: t.p.e + o.e * d, n: t.p.n + o.n * d }))) { tips.splice(k, 1); break; }
+  }
+  // (a one-way lane - never part of the approach - or a scheme's separation zone: where the approach goes on as a
+  //  scheme's lanes, its piece there is no end. A two-way route left out of the approach - one holding a charted
+  //  channel, whose channel is in it - is not asked: the channel's end in it stands.)
+  const lanes = [...((ko && ko.routes) || []).filter((r) => r.oneWay), ...((ko && ko.sepZones) || [])];
+  const inLane = (p) => lanes.some((r) => inBB(p, r.bb, 0) && pinp(p, r.ring));
+  tips.sort((a, b) => b.d - a.d);
+  const ends = [];
+  for (const t of tips) if (!ends.some((u) => Math.hypot(u.p.e - t.p.e, u.p.n - t.p.n) < P.GROUP_M)) ends.push(t);
+  if (!ends.length) return null;
+  // EACH END: the channel's middle IN_M in from it, the way in along it, a point LEAD_M outside it, the approach's line
+  // from there to her destination, and where her own route runs along that line (its splice)
+  const dAZ = Math.hypot(A.e - Z.e, A.n - Z.n), cap = Math.max(CF.DETOUR * Lown, Lown + CF.DETOUR_MIN_M);
+  const cosS = Math.cos(P.SPLICE_DEG * Math.PI / 180), kAhead = Math.max(1, Math.round(100 / c));
+  let best = null, refused = null;
+  const read = [];                                              // (ends past the water read that would be joined)
+  for (const t of ends) {
+    const m0 = back(t.q, P.IN_M), m1 = back(m0, 100);
+    if (m1 === m0) continue;
+    const a0 = at(m0), a1 = at(m1), L = Math.hypot(a1.e - a0.e, a1.n - a0.n) || 1, v = { e: (a1.e - a0.e) / L, n: (a1.n - a0.n) / L };
+    const w = { e: v.n, n: -v.e };
+    const across = (s) => { let d = 0; while (d < P.ACROSS_MAX_M && inNet({ e: a0.e + w.e * s * (d + c / 2), n: a0.n + w.n * s * (d + c / 2) })) d += c / 2; return d; };
+    const dp = across(1), dm = across(-1);
+    let Q = { e: a0.e + w.e * (dp - dm) / 2, n: a0.n + w.n * (dp - dm) / 2 };
+    if (!Number.isFinite(Dat(Q))) Q = a0;
+    // NOTHING PAST IT BUT WATER: no one-way lane or separation zone across the end's whole width within BEYOND_M on (the
+    // end's peak can be a corner, and a line on from it miss a lane square across the end)
+    let goesOn = false;
+    for (let d = c / 2; d <= P.BEYOND_M && !goesOn && lanes.length; d += c / 2)
+      for (let s = -dm; s <= dp && !goesOn; s += c / 2) goesOn = inLane({ e: a0.e - v.e * (P.IN_M + d) + w.e * s, n: a0.n - v.n * (P.IN_M + d) + w.n * s });
+    if (goesOn) continue;
+    const DQ = Dat(Q);
+    if (!(DQ >= P.MIN_GAIN_M)) continue;
+    // ON HER WAY: no farther from her destination than her start is (never back out to sea for it), and nearer her start
+    // than her destination is (never past it, up a river beyond her berth)
+    if (Math.hypot(Q.e - Z.e, Q.n - Z.n) > dAZ || !(Math.hypot(Q.e - A.e, Q.n - A.n) < dAZ)) continue;
+    // NOT ACROSS IT: her straight way to the point outside the end runs no more than ACROSS_M inside the approach (an end
+    // on its far side is one she would cross it for, and turn back down it from)
+    const o0 = { e: Q.e - v.e * (P.IN_M + P.LEAD_M), n: Q.n - v.n * (P.IN_M + P.LEAD_M) }, L0 = Math.hypot(o0.e - A.e, o0.n - A.n);
+    let acrossM = 0;
+    for (let k = 1, n0 = Math.max(1, Math.ceil(L0 / (c / 2))); k < n0; k++)
+      if (Number.isFinite(Dat({ e: A.e + (o0.e - A.e) * k / n0, n: A.n + (o0.n - A.n) * k / n0 }))) acrossM += L0 / n0;
+    if (acrossM > P.ACROSS_M) continue;
+    const line = [{ e: Q.e, n: Q.n, d: DQ }];
+    for (let u = cellOf(Q); u >= 0; u = par[u]) line.push({ ...at(u), d: D[u] });
+    let sp = null;
+    for (const x of smp) {
+      if (!Number.isFinite(Dat(x.p))) continue;
+      let bk = -1, bd = P.SPLICE_M;
+      for (let k = 0; k < line.length; k++) { const d = Math.hypot(line[k].e - x.p.e, line[k].n - x.p.n); if (d <= bd) { bd = d; bk = k; } }
+      if (bk < 0) continue;
+      const k2 = Math.min(line.length - 1, bk + kAhead), lx = line[k2].e - line[bk].e, ly = line[k2].n - line[bk].n, ll = Math.hypot(lx, ly);
+      if (ll > 0 && (lx * x.u.e + ly * x.u.n) / ll < cosS) continue;
+      sp = { x, d: line[bk].d };
+      break;
+    }
+    const DS = sp ? sp.d : 0, gain = DQ - DS;
+    if (!(gain >= P.MIN_GAIN_M)) continue;                     // (her own route joins it near enough the end already)
+    if (t.edge) {                                               // (past the water read: read it first, if it is not too far -
+      // the END handed back, which the edge was asked of: read round it, it is READ_EDGE_M inside the water read)
+      if (Math.hypot(Q.e - A.e, Q.n - A.n) + gain + (sp ? Lown - sp.x.s : 0) <= cap) read.push(frame.fromEN(t.p.e, t.p.n));
+      continue;
+    }
+    let Qo = null;
+    for (const lead of [P.LEAD_M, P.LEAD_M / 2, 0]) {
+      const o = { e: Q.e - v.e * (P.IN_M + lead), n: Q.n - v.n * (P.IN_M + lead) };
+      if (clearanceM(o, ko, clr + 1) >= clr && legClearEN(o, Q, ko, clr)) { Qo = o; break; }
+    }
+    if (!Qo) continue;
+    const out = Math.hypot(Qo.e - A.e, Qo.n - A.n), len = out + Math.hypot(Q.e - Qo.e, Q.n - Qo.n) + gain + (sp ? Lown - sp.x.s : 0);
+    if (len > cap) { if (!refused) refused = { why: 'too long', at: frame.fromEN(Q.e, Q.n), m: gain }; continue; }
+    const cost = CF.OUT_COST * out + gain;
+    if (!best || cost < best.cost) best = { cost, Q, Qo, DQ, gain, line, sp };
+  }
+  // (an end past the water read that would be joined is the one said where none in it was: it is the farther out)
+  const said = (r) => (!read.length ? r : r && r.path ? { ...r, read } : { why: 'end unread', at: read[0], m: 0, read });
+  if (!best) return said(refused);
+  // THE WAY UP IT, string-pulled inside it, every leg clear and with any lane's flow, to her own route where it runs along
+  // it (from SPLICE_BACK_M short of there) - or to her destination
+  const legOk = (a, b) => legClearEN(a, b, ko, clr) && !(ko.flow && !flowLegClear(a, b, ko.flow));
+  const inside = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / (c / 2)));
+    for (let k = 1; k < n; k++) if (!inNet({ e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n })) return false; return true; };
+  const { line, sp } = best;
+  let kEnd = line.length - 1;
+  if (sp) { kEnd = 0; for (let k = 0; k < line.length; k++) if (line[k].d >= sp.d + P.SPLICE_BACK_M) kEnd = k; }
+  const pts = [...line.slice(0, kEnd + 1), sp ? sp.x.p : Z];
+  const up = [pts[0]];
+  for (let i = 0; i < pts.length - 1;) {
+    let j = i + 1;
+    while (j + 1 < pts.length && (j + 1 === pts.length - 1 || inside(pts[i], pts[j + 1])) && legOk(pts[i], pts[j + 1])) j++;
+    if (!legOk(pts[i], pts[j])) return said({ why: 'blocked', at: frame.fromEN(pts[i].e, pts[i].n), m: best.gain });
+    up.push(pts[j]); i = j;
+  }
+  const g1 = opts.search ? opts.search(frame.fromEN(A.e, A.n), frame.fromEN(best.Qo.e, best.Qo.n)) : null;
+  if (!g1 || !g1.length) return said({ why: 'blocked', at: frame.fromEN(best.Qo.e, best.Qo.n), m: best.gain });
+  const ll = (p) => frame.fromEN(p.e, p.n);
+  const rest = sp ? path.slice(sp.x.i).map(ll) : [];
+  const way = [pathLL[0], ...g1, ...up.map(ll), ...rest];
+  // (the cap asked again of the way the search found: the straight line to the end was the least that way could be)
+  let wayM = 0;
+  for (let i = 1; i < way.length; i++) { const a = frame.toEN(way[i - 1]), b = frame.toEN(way[i]); wayM += Math.hypot(b.e - a.e, b.n - a.n); }
+  if (wayM > cap) return said({ why: 'too long', at: ll(best.Q), m: best.gain });
+  return said({ path: way, at: ll(best.Q), m: best.gain, outM: best.DQ,
+                skip: [{ e: best.Qo.e, n: best.Qo.n, r: P.LEAD_M + P.IN_M + 50 }] });
 }
 
 // ── THE WORDS (the Go-To, RTH and transit banners; the Intent card) ─────────────────────────────────────────────────
@@ -558,24 +967,37 @@ const CF_KEPT = {
   shallow: 'it would take her through more shallow water outside the channel than her own route',
   unread: 'it would take her beyond the water the chart was read over',
 };
+// (an approach's seaward end not joined: approachEntry's own causes; the rest are channelShipFault's, as above - its
+//  "unread" too, the route the entry came to running past the water read)
+const CF_ENTRY_KEPT = { ...CF_KEPT, 'end unread': 'its end lies past the water the chart was read over' };
 const cfShipped = (cf, f) => {
   const g = cf && cf.gainM, d = cf && cf.dLenM;
-  return (Number.isFinite(g) && g > 0 ? f(g) + ' more of her route in the charted channel beside it' : 'her route brought into the charted channel beside it')
+  const where = ((cf && cf.taken) || []).some((x) => x.entry) ? 'charted channels' : 'the charted channel beside it';
+  return (Number.isFinite(g) && g > 0 ? f(g) + ' more of her route in ' + where : 'her route brought into ' + where)
     + (Number.isFinite(d) && Math.abs(d) >= 50 ? ', ' + f(Math.abs(d)) + (d > 0 ? ' longer' : ' shorter') : '');
 };
+// (the approaches joined at their seaward ends: how far out along each she joined it - `outM`, measured along it)
+const cfJoined = (e, f) => (e.length === 1 ? 'joined the charted approach at its seaward end, ' + f(e[0].outM) + ' out along it'
+                                            : 'joined ' + e.length + ' charted approaches at their seaward ends');
 /** The banner's words: nothing unless a stretch was brought into a channel. `fmt` formats meters (the page's fmtDist). */
 export function channelNote(cf, fmt) {
-  const f = fmt || ((m) => Math.round(m) + ' m'), t = (cf && cf.taken) || [];
+  const f = fmt || ((m) => Math.round(m) + ' m'), t = (cf && cf.taken) || [], e = t.filter((x) => x.entry);
   if (!t.length) return '';
-  return 'channel first: ' + cfShipped(cf, f);
+  return 'channel first: ' + (e.length ? cfJoined(e, f) + ' - ' : '') + cfShipped(cf, f);
 }
-/** The Intent card's lines: what was brought into a channel, and each stretch beside one that was left, and why. */
+/** The Intent card's lines: what was brought into a channel, and each stretch beside one that was left, and why - and
+ *  the approach joined at its seaward end, or not and why (`entry`: approachEntry, passage.js channelFirstPass). */
 export function channelWhy(cf, fmt) {
-  const f = fmt || ((m) => Math.round(m) + ' m'), t = (cf && cf.taken) || [], r = (cf && cf.refused) || [];
+  const f = fmt || ((m) => Math.round(m) + ' m'), all = (cf && cf.taken) || [], rAll = (cf && cf.refused) || [];
+  const e = all.filter((x) => x.entry), t = all.filter((x) => !x.entry), re = rAll.filter((x) => x.entry), r = rAll.filter((x) => !x.entry);
   const out = [];
+  if (e.length) out.push({ t: 'lane', s: 'channel first: ' + cfJoined(e, f) + (t.length ? '' : ' - ' + cfShipped(cf, f)) });
   if (t.length)
     out.push({ t: 'lane', s: 'channel first: ' + f(t.reduce((s, x) => s + x.m, 0)) + ' of her route ran beside a charted channel, up to '
       + f(Math.max(...t.map((x) => x.offM))) + ' outside it, and was brought into it - ' + cfShipped(cf, f) });
+  if (re.length)
+    out.push({ t: 'route', s: 'channel first: ' + (re.length === 1 ? "the charted approach's seaward end" : re.length + " charted approaches' seaward ends")
+      + ' not joined - ' + [...new Set(re.map((x) => CF_ENTRY_KEPT[x.why] || x.why))].join('; ') });
   if (r.length)
     out.push({ t: 'route', s: 'channel first: ' + r.length + ' stretch' + (r.length === 1 ? '' : 'es') + ' beside a charted channel left as routed - '
       + [...new Set(r.map((x) => CF_KEPT[x.why] || x.why))].join('; ') });

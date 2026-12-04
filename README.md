@@ -5327,6 +5327,61 @@ plain. `tests/path_card.js` 15.
    before. *Route rules → Channel first* (First /
    Off); `static/js/channelfirst.js`, `tests/channel_first.js`.
 
+   **Joined at its seaward end (2026-12-04).** Andy, of a Go-To into Portland from
+   offshore: *"The ASV did not seek out a fairway/channel ENC feature until close
+   into shore, then it followed as expected"* — and, asked, *"yes, join at the
+   seaward end"*. Channel first moves a stretch that runs **beside** a channel; a
+   route that closes on a harbor's approach at an angle has no such stretch until it
+   is nearly in. Replayed from 7 nm off Portland Head on bearings 120 to 180 degrees,
+   her route first entered the deep-water route or the fairway 1.8 to 3.9 nm from the
+   entrance, where the route's seaward end lies 5.7 nm out. Now **the approach she
+   arrives by** — the charted channels channel first reads (a fairway, a dredged area,
+   a recommended track's corridor, a two-way or deep-water route; never a one-way
+   lane), joined where they meet or across a junction's precautionary area, that her
+   destination lies in — is measured along its length to her destination, and its
+   **ends** are where that distance peaks and the charted water ends: where the
+   approach goes on as a traffic separation scheme's one-way lanes, or meets its
+   separation zone, the piece there is no end. An end is joined where it lies at
+   least 500 m farther out along the approach than where her own route takes it up,
+   is no farther from her destination than her start is (never back out to sea for
+   it), is reached without crossing the approach, and keeps within channel first's
+   limit on added length — asked of the straight way to it and again of the way the
+   planner finds; of those, the one that costs least. She is taken to a point 250 m
+   outside the end, lined up with it, in to its middle and up the approach to where
+   her own route takes it up, and the chart's lane keeps her right in it. It is
+   judged on the route that ships as a moved stretch is — no buoy left wrong, no
+   danger passed nearer, no new sharp turn — but for the turn she makes onto the
+   approach outside its end, in water the search found clear.
+   **An end near the edge of the water read is read first.** The page reads the
+   chart round her start and her destination, and beside them as far as open water
+   first looks; from due south of Portland Head the route's seaward end lay 845 m
+   past that. And where that read cuts the approach at a junction, what is left of it
+   ends there: from due east of Portland such an end, 2.2 km inside the water read,
+   was joined in the middle of the route (the review). So an end within 3 km of the
+   edge of the water read is not joined. The plan hands it back, the page reads the
+   chart 3.5 km round it (*"reading the chart out to the seaward end of the
+   approach…"*) and plans again, once, and that plan ships; where the read cannot be
+   had, her route is planned without the end and the Intent card says so (*"its end
+   lies past the water the chart was read over"*). Replayed over the chart as the
+   page reads it, from 7 nm off on bearings 80 to 210 degrees: from 100 to 180
+   degrees she joins the deep-water route at its seaward end and rides it on the
+   starboard side to the entrance, 0.2 to 3.7 nm longer than before (100 degrees the
+   most, 13.5 nm against 9.9); from 80 to 95 and 190 to 210 degrees her route is as
+   before. From 85 to 95 and 190 to 210 degrees the first read reaches a junction,
+   and read, the end lies past it in turn and is not read again — so those Go-Tos
+   plan twice for the same route. Where the water out to the end is read already —
+   the console keeps what earlier commands read — they join it too: over the whole
+   chart, from 95 and 190 to 210 degrees, 3.2 to 4.6 nm longer (210 degrees: 16.3
+   nm against 11.7). The banner: *"channel first: joined the charted
+   approach at its seaward end, 8.55 nm out along it - …"*, then what the route
+   gained and cost against channel first **Off**. Planning on this machine, both
+   plans, the planner's clock stopped: 8 to 32 s where she joins it against 4 to
+   10 s, and up to 61 s against 34 s where she plans twice for her own route. The
+   line table's transit and RTH rows, which read no chart, are planned without that
+   read, so they can show a shorter route than the one the command sails. Channel
+   first **Off** turns it off as well. `tests/channel_first.js` 18–18n,
+   `tests/chart_box.js` 4q–4u.
+
    **Local tracks (2026-12-03).** Here and there the shape of a channel defeats the
    general rules. Seaward past Henderson Point on the Piscataqua the bend is so
    sharp that the line from green 11 to green 9 runs along the point's shore and

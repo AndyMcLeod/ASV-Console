@@ -1459,7 +1459,7 @@ import { koCount as routeKoCount, packKo as routePackKo } from "/static/js/route
 // OPEN WATER FIRST (2026-10-14): its words, for the banners and the Intent card (the planner itself is passage.js's).
 import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.js";
 // CHANNEL FIRST (2026-12-02): its words, the same way (channelfirst.js; the planner's own call is passage.js's).
-import { channelNote, channelWhy } from "/static/js/channelfirst.js";
+import { APPROACH, channelNote, channelWhy } from "/static/js/channelfirst.js";
 // LOCAL TRACKS (2026-12-03): the Intent card's words for a track taken or not (localtracks.js; the planner's call is passage.js's).
 import { trackWhy } from "/static/js/localtracks.js";
 import { simBuoyList } from "/static/js/watchcircles.js";   // the simulator's drifting buoys (simBuoysTick, 2026-12-04)
@@ -23227,6 +23227,37 @@ async function planInsideChart(pts, opts, plan, what){
     aisKeepoutsNow();                                   // the contacts, in the frame the new extract set
     p = await plan();
     gone = off(); if(gone) return gone;
+  }
+  // THE APPROACH'S SEAWARD END, READ (2026-12-04, channelfirst.js approachEntry). A plan that would join the approach she
+  // arrives by at an end past the water read hands that end back (`approachRead`): the chart is read APPROACH.READ_PAD_M
+  // round it - the end then lies more than READ_EDGE_M inside the water read, and anything joining it on is read too -
+  // and the plan made again, once. Like open water first's read, it is the plan's own wish, not the command's water:
+  // where it cannot be had (too wide, failed) the plan already made stands - her route as the water read draws it, the
+  // end said not joined. Read, the plan made again is the one that ships, refused or not: the caller's own state (a
+  // hold point, `ht`) is that run's, and the model is the one read (the review). (A read given up for no answer, after
+  // the extract dropped the plan's own chart image, is refused as the widening's is: lateRefusal.)
+  if(p && !p.error && !p.uncharted && p.approachRead && p.approachRead.length && !rd.late){
+    const aBox = boxAround(p.approachRead, APPROACH.READ_PAD_M);
+    const tooBig = bboxContains(nogo.bbox, aBox) ? null : encSpanRefusal(bbUnion(nogo.bbox, aBox));
+    if(!bboxContains(nogo.bbox, aBox) && !tooBig){
+      const ask = {say: what + ": reading the chart out to the seaward end of the approach…", keep: true, read: rd};
+      const read = await ensureNogoCovers(p.approachRead, APPROACH.READ_PAD_M, ask);
+      gone = off(); if(gone) return gone;
+      logClient("approach_read", {what, read, failed: ask.failed || null});
+      if(read && !rd.late){
+        await ensureNogoCovers(pts, null, {...(opts || {}), keep: true});   // the plan's own water, read again (as above)
+        gone = off(); if(gone) return gone;
+        if(rd.late) return lateRefusal();
+        showBanner(what + ": planning again over the chart read out to the approach's end…");
+        await new Promise(r=>setTimeout(r,50));
+        aisKeepoutsNow();
+        const p2 = await plan();
+        gone = off(); if(gone) return gone;
+        takeDownBanner(/planning again over the chart read out to the approach/);
+        if(!(p2 && !p2.error && !p2.uncharted)) logClient("approach_read", {what, again: "refused", why: (p2 && (p2.error || "uncharted")) || "no plan"});
+        p = p2;
+      }
+    } else if(tooBig) logClient("approach_read", {what, read: false, why: tooBig});
   }
   gone = off(); if(gone) return gone;
   if(p && p.uncharted){

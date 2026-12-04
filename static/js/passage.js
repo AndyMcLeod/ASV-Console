@@ -60,7 +60,7 @@ import { HOLD_RADIUS_MIN_M, holdClearM, holdMarginM, snapCapM, snapClearRadial }
 // The vessels NOT under way, laid round by a passage as a pier is (passageKo, 2026-10-07).
 import { aisMooredKeepouts } from "./ais_keepout.js";
 import { OPEN_WATER, openWaterLeg } from "./openwater.js";
-import { CHANNEL_FIRST, cfCharted, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
+import { CHANNEL_FIRST, approachEntry, cfCharted, channelFault, channelFirst, entryHead, inChannelM } from "./channelfirst.js";
 import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
 // AIDS BY ROLE (2026-12-03): the special-purpose marks near her route, named on the Intent card.
 import { SPECIAL_NEAR_M, specialNear } from "./aids.js";
@@ -1078,7 +1078,33 @@ export function buoysOutrankOpenWater(from, to, ref, ko, buf, routerLeg, owLeg, 
  * `wins`, `opts.skip`) and judged again, CHANNEL_FIRST.RETRIES times at most; a fault with no place of its own ("no
  * more") or one stretch alone is the whole leg's.
  */
-export function channelFirstPass(p0, ref, ko, buf, found, run, verdicts){
+export function channelFirstPass(p0, ref, ko, buf, found, run, verdicts, entry){
+  const own = channelFirstLeg(p0, ref, ko, buf, found, run, verdicts);
+  if(!entry) return own;
+  // JOINED AT ITS SEAWARD END (his call, 2026-12-04 - channelfirst.js approachEntry): the leg laid again from the end of
+  // the approach she arrives by, channel first asked of it as of any leg, and judged against her own route as a moved
+  // stretch is (channelShipFault) - but for the turn onto the approach outside its end. Taken, it is said as a stretch
+  // taken (`entry: true`); not, as one refused, and why. An end past the water read that would be joined is handed to
+  // the plan (`entry.read`): the page reads the chart out to it and plans again (asv.html planInsideChart).
+  const ae = approachEntry(p0, ref, ko, buf, {clr: found, search: entry.search, chart: entry.chart});
+  if(ae && ae.read && entry.read) for(const q of ae.read) entry.read.push(q);
+  const refuse = (why, at, m) => ({...own, cf: {...(own.cf || {path: p0, taken: [], asked: 0}),
+                                              refused: [...((own.cf && own.cf.refused) || []), {why, m: m || 0, at, entry: true}]}});
+  if(!ae) return own;
+  if(!ae.path) return refuse(ae.why, ae.at, ae.m);
+  const E = channelFirstLeg(ae.path, ref, ko, buf, found, run, verdicts);
+  const f = channelShipFault(E, own, ref, ko, buf, found, verdicts,                          // (against what ships without it)
+                             {turnSkip: ae.skip, headN: entryHead(E.kr.route, own.kr.route, ref)});
+  if(f.why) return refuse(f.why, f.at ? ref.fromEN(f.at.e, f.at.n) : ae.at, ae.m);
+  const cf = E.cf || {path: ae.path, taken: [], refused: [], asked: 0};
+  // (what it gained and cost is said against her route with channel first OFF - her own path's, `own.own` where channel
+  //  first moved a stretch of it - not against the route it was judged on, which holds that stretch: the review)
+  const base = own.own || own;
+  return {...E, own: base,
+          cf: {...cf, taken: [{entry: true, m: ae.m, outM: ae.outM, offM: 0, at: ae.at}, ...cf.taken],
+               gainM: inChannelM(E.kr.route, ref, ko) - inChannelM(base.kr.route, ref, ko), dLenM: lenLL(ref, E.kr.route) - lenLL(ref, base.kr.route)}};
+}
+function channelFirstLeg(p0, ref, ko, buf, found, run, verdicts){
   const said = (c, more) => (c ? {path: c.path, taken: c.taken, refused: c.refused, asked: c.asked, ...(more || {})} : c);
   const skip = [];
   let B = null;
@@ -1135,11 +1161,11 @@ export function channelFirstPass(p0, ref, ko, buf, found, run, verdicts){
  *              it, deep water first takes her back out of it: the banner said "4.03 km of her route brought into the
  *              charted channel" of a route with 0 m in one (the review).
  */
-export function channelShipFault(A, B, ref, ko, buf, found, verdicts){
+export function channelShipFault(A, B, ref, ko, buf, found, verdicts, opts){
   const rA = A.kr.route, rB = B.kr.route;
   const oA = beyondChart(rA, nogo.bbox, undefined, nogo.unread);
   if(oA && !beyondChart(rB, nogo.bbox, undefined, nogo.unread)) return {why: "unread", at: ref.toEN(oA.at)};
-  const f = channelFault(rA, rB, ref, ko, buf, found, verdicts(rA, A.kr.marks), verdicts(rB, A.kr.marks));
+  const f = channelFault(rA, rB, ref, ko, buf, found, verdicts(rA, A.kr.marks), verdicts(rB, A.kr.marks), opts);
   if(f) return f;
   const tB = rB.map((q) => ref.toEN(q));
   const offB = (p) => {                                       // (how far `p` is from her own route)
@@ -1325,8 +1351,9 @@ export function planNogoRoute(from, to, opts){
   // in. At the clearance the leg was found at; `V.CHANNEL_FIRST === false` turns it off (the operator's Route rules).
   const run = (p) => (passage ? deepLanePass(p, ref, ko, found, lanePass) : {kr: lanePass(p, ko), df: null});
   const plainLeg = (lg) => ({...run([{lat:from.lat,lon:from.lon}, ...lg]), cf: null});
+  const entry = {search: (a, b) => legPath(a, b, ref, ko, found), chart: owChart, read: []};   // (the seaward end: approachEntry)
   const passLeg = (lg) => (passage && V.CHANNEL_FIRST !== false
-    ? channelFirstPass([{lat:from.lat,lon:from.lon}, ...lg], ref, ko, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || []))
+    ? channelFirstPass([{lat:from.lat,lon:from.lon}, ...lg], ref, ko, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || []), entry)
     : plainLeg(lg));
   const first = passLeg(leg);
   let {kr, df, cf} = first, owHeld = 0;
@@ -1378,6 +1405,7 @@ export function planNogoRoute(from, to, opts){
                                    exposureRouter: openWater.exposureRouter ?? null, ends: openWater.ends ?? null},
           moored: mooredPassed([{lat: from.lat, lon: from.lon}, ...route], ref, ko.moored),
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
+          approachRead: entry.read.length ? entry.read : null,   // (an approach's end past the water read: asv.html planInsideChart)
           tracks,
           special: specialSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
           precaution: precautionSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
@@ -1731,6 +1759,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
                marks: {kept: 0, wrong: 0, stbd: 0, port: 0}};
   const dfs = [], runs = [];                                     // deep water first, each transit leg's (deepFirst)
   const cfs = {taken: [], refused: [], gainM: 0, dLenM: 0};       // channel first, each transit leg's (channelfirst.js)
+  const aeRead = [];                                               // (... and the approaches' ends past the water read)
   const want = (standoffM > buf + 0.05) ? standoffM : buf;
   // WATCH CIRCLES on each transit leg (2026-12-03, watchcircles.js), in planNogoRoute's order: the circles at the standoff,
   // today's model at the standoff, the circles at the buffer, today's at the buffer - and the leg's stages on the model
@@ -1821,7 +1850,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
         return atStandoff ? keepStandoff(kr0, pth, ref, kD, want) : kr0;
       });
       const plainLeg = (lg) => ({...run([prev, ...lg]), cf: null});
-      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, kL, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || [], legEnds))
+      const entry = {search: (a, b) => legPath(a, b, ref, kL, found), chart: owChart, read: aeRead};   // (the seaward end: approachEntry)
+      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, kL, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || [], legEnds), entry)
                                     : plainLeg(lg));
       const first = passLeg(leg);
       let {kr, df, cf} = first;
@@ -1899,6 +1929,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
           deep: dfs.length ? deepSaid(dfs, runs) : null,
           // (channel first: every transit leg's together - what it gained and cost only where a stretch stands)
           channel: cfs.taken.length ? cfs : cfs.refused.length ? {taken: [], refused: cfs.refused} : null,
+          approachRead: aeRead.length ? aeRead : null,   // (an approach's end past the water read: asv.html planInsideChart)
           // (beside `unroutable`, in its order: the survey whose own chart refused each leg, or null - the chart's own.
           //  Only with survey charts handed in, so a plan routed without them answers exactly as it always did.)
           ...(ropts && ropts.svKo ? {unroutableSv} : {})};
