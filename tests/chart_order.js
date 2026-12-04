@@ -110,7 +110,7 @@ const UP = [{ e: 0, n: -800 }, { e: 0, n: 4800 }], DOWN = UP.slice().reverse();
   const inFair = model({ chans: [fair] }).trackChans;
   const beside = model({ feats: [line("Recommended_Track_line", TRACK), line("Navigation_Line", [{ e: 100, n: -2000 }, { e: 100, n: 6000 }])] }).trackChans;
   check("1b. A TRACK ON A RANGE LINE IS THE RANGE'S ('range') - a range line 100 m beside it is not its line ('track'); a "
-        + "range line alone lays nothing (no category says a leading line from a clearing line); a river's sailing line "
+        + "range line alone lays nothing (7: nor does a leading line); a river's sailing line "
         + "lays nothing; and where the track runs in a Fairway the polygon is the channel - two corridors, one either side "
         + "of it, none in it",
         () => range.length === 1 && range[0].src === "range" && beside.length === 1 && beside[0].src === "track"
@@ -386,6 +386,32 @@ const UP = [{ e: 0, n: -800 }, { e: 0, n: 4800 }], DOWN = UP.slice().reverse();
                 + " safe " + f1g.how.marks.safe + " wrong [" + f1g.how.chartWrong.map((c) => c.name) + "] gaveWay ["
                 + (f1g.how.gaveWay || []).map((c) => c.name) + "]");
   }
+}
+
+// ── 7. a leading line (2026-12-04, Andy: "keep CATNAV") ─────────────────────────────────────────────────────────────
+{
+  // a range line, its category (CATNAV) as the chart read serves it: absent where it was not read
+  const nav = (pts, CATNAV) => ({ ...line("Navigation_Line", pts), props: CATNAV === undefined ? {} : { CATNAV } });
+  // ... and the review's case: the far piece of a range read in a box, its track on the piece the box does not hold
+  const FAR = [{ e: 0, n: 0 }, { e: 0, n: 4000 }], NEAR = [{ e: 0, n: 4000 }, { e: 0, n: 9000 }];
+  const ws = { "code '3'": model({ feats: [nav(TRACK, "3")] }), "number 3": model({ feats: [nav(TRACK, 3)] }),
+               "in words": model({ feats: [nav(TRACK, "leading line bearing a recommended track")] }),
+               "far piece, box cut short of its track": model({ feats: [nav(FAR, "3")] }),
+               "whole, track on its near piece": model({ feats: [nav(FAR, "3"), nav(NEAR, "3"), line("Recommended_Track_line", NEAR)] }) };
+  check("7. A LEADING LINE LAYS NO CORRIDOR OF ITS OWN (the review of CATNAV): CATNAV 3 - its code as text or as a number, or "
+        + "its words - lays nothing, nor is it one of ko.trackLines; the far piece of a range whose track lies on a piece the "
+        + "read does not hold lays nothing (the corridors laid toward Kaneohe Bay's range lights); read whole, its track's "
+        + "corridor alone",
+        () => Object.entries(ws).every(([k, w]) => (k.startsWith("whole")
+              ? w.trackChans.length === 1 && w.trackChans[0].line.every((q) => q.n >= 4000 - 1) && w.trackLines.length === 1
+              : w.trackChans.length === 0 && w.trackLines.length === 0)),
+        () => Object.entries(ws).map(([k, w]) => k + " " + w.trackChans.length + "/" + w.trackLines.length).join(", "));
+  const PY = fs.readFileSync(path.join(__dirname, "..", "asv_console.py"), "utf8");
+  const keep = (PY.match(/ENC_KEEP_PROPS = \(([^)]*)\)/) || [])[1] || "", num = (PY.match(/ENC_NUMERIC_PROPS = frozenset\(\(([^)]*)\)\)/) || [])[1] || "";
+  check("7b. THE CHART READ KEEPS IT: CATNAV is one of asv_console.py's ENC_KEEP_PROPS, as ENCDirect or the cell gives it "
+        + "(not one of ENC_NUMERIC_PROPS: its words are kept as words)",
+        () => /"CATNAV"/.test(keep) && !/"CATNAV"/.test(num) && num.length > 0,
+        () => "kept: " + /"CATNAV"/.test(keep) + ", numeric: " + /"CATNAV"/.test(num));
 }
 
 // ── 5. what the plan says ───────────────────────────────────────────────────────────────────────────────────────────

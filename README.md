@@ -5538,8 +5538,11 @@ plain. `tests/path_card.js` 15.
    buoy abeam of it, by the buoy's watch circle. The lane rides three quarters of the way
    across, right of the line. The banner says "right of the recommended track", or
    "right of the range line" where the track lies on a range. A range line with no track
-   on it lays nothing, because the chart does not say whether it is a line to steer or a
-   clearing line. A river's sailing line and the water inside a Fairway lay no corridor.
+   on it lays nothing - not even one the chart calls a leading line (its category, CATNAV,
+   is kept in the chart read). The chart is read in a box and a range line is cut at cell
+   edges, so a box holding a range's far piece without its track laid corridors toward the
+   range's lights; read whole, every leading line on NOAA's charts has a track on it. A
+   river's sailing line and the water inside a Fairway lay no corridor.
    Channel first still brings her only into Fairways and Dredged Areas. So on each chart
    read the chart's lanes come first, then the buoyed channel, the natural channel and
    the single-mark pass. The buoy's hand is the final check: a lateral buoy's side is a

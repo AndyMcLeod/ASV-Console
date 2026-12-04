@@ -1157,11 +1157,18 @@ export function nogoKind(role, depthbad, opts = {}) {
  * chartOwnership, chartedChannelLane): three quarters of the way across - half the corridor's half-width to starboard of
  * the line for the way she runs, the centerline to port.
  *   ⚠ A RANGE IS LAID BY ITS TRACK. A range line (Navigation_Line) runs on past the water it leads through, out to its
- * lights - over the shoals and the land between them - and the chart read keeps no category for one (CATNAV), so a
- * leading line cannot be told from a clearing line, which marks the edge of a danger, not a lane. The water a range leads
- * through is charted as a recommended track ON it: in his Portsmouth chart each of the four tracks lies on a range line,
- * each range running on past its track. So only tracks lay a corridor, and a corridor on a range line (TRACK_ON_RANGE_M)
- * is the range's: `src` 'range', and the banner says "right of the range line".
+ * lights - over the shoals and the land between them. The water a range leads through is charted as a recommended track
+ * ON it: in his Portsmouth chart each of the four tracks lies on a range line, each range running on past its track. So
+ * only tracks lay a corridor, and a corridor on a range line (TRACK_ON_RANGE_M) is the range's: `src` 'range', and the
+ * banner says "right of the range line".
+ *   ⚠ ... EVEN A LEADING LINE (2026-12-04). The chart read keeps a range line's category now (asv_console.py
+ * ENC_KEEP_PROPS: CATNAV, Andy's "keep CATNAV"), so a leading line (3) can be told from a clearing line (1) or a transit
+ * line (2). It lays no corridor of its own all the same. Built first to lay one where no track lies on it, the review
+ * found it laying corridors on a range's run toward its lights, past its track: the chart is read in a box, a range
+ * line is cut at cell and tile edges, and a box that holds a range's far piece without the piece its track lies on
+ * held a leading line with no track on it (Kaneohe Bay: two corridors, 375 m and 140 m; master none). Read whole, every
+ * one of the 67 leading lines in NOAA's cells on disk has a track on it - so a corridor of its own buys nothing on
+ * NOAA's charts, and can only be wrong (tests/chart_order.js 7).
  *   ⚠ NO BUOY INSIDE IT (his call: a lateral buoy's side is a HARD veto). Within TRACK_MARK_HOLD_M along the line of a
  * lateral or safe-water mark abeam of it, the corridor reaches no nearer the line than the mark does, less the mark's
  * watch circle (a floating buoy's charted depth, TRACK_MARK_CIRCLE_MAX_M at most - watchcircles.js watchRadiusM's rule),

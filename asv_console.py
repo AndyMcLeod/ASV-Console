@@ -3476,10 +3476,16 @@ ENC_ROLES = {
 #           dolphin, bollard, tie-up wall or post is a berth a vessel lies at; a mooring buoy (7) is one she swings round.
 #           Never kept until today, so every dolphin read as no berth. Code or text, as ENCDirect publishes it; a tile
 #           read before carries none until it is read again within ENC_TILE_FRESH_S.
+#   CATNAV (2026-12-04, Andy: "keep CATNAV"): what a range line (Navigation_Line) is - a leading line bearing a
+#           recommended track (3), a transit line (2) or a clearing line (1), which marks the edge of a danger, not a
+#           lane. Kept for the page; no rule reads it yet - a leading line lays no lane of its own (static/js/keepouts.js,
+#           A RANGE IS LAID BY ITS TRACK: read in a box, one cut short of its track laid corridors toward its lights).
+#           Code or text, as ENCDirect publishes it; a tile read before carries none until it is read again within
+#           ENC_TILE_FRESH_S.
 ENC_KEEP_PROPS = ("DRVAL1", "DRVAL2", "VALSOU", "VALDCO", "OBJNAM", "CATLAM", "COLOUR",
                   "CATREA", "INFORM", "RESTRN", "WATLEV", "QUASOU", "EXPSOU", "CATWRK", "CATOBS", "CATCAM",
                   "CONDTN", "TRAFIC", "VERCLR", "VERCCL", "VERCOP", "HORCLR", "CATBRG", "CATSLC", "CATSCF", "CATHAF",
-                  "CATMOR", "CATGAT")
+                  "CATMOR", "CATNAV", "CATGAT")
 # ...and the ones the nogo model does ARITHMETIC or comparison on, which have to be NUMBERS.
 ENC_NUMERIC_PROPS = frozenset(("DRVAL1", "DRVAL2", "VALSOU", "VALDCO", "WATLEV",
                                "VERCLR", "VERCCL", "VERCOP", "HORCLR"))
