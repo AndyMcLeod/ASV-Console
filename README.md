@@ -5475,11 +5475,38 @@ plain. `tests/path_card.js` 15.
    ("1 safe-water mark kept to port"), and one NOT kept to port is always said. A
    special-purpose mark carries a rule the planner does not read (a speed limit, a
    no-entry or swim area), so the Intent card warns of those within 200 m of her
-   route, the nearest five by name, to check the chart (`tests/aid_roles.js`). Not
-   yet: a buoy's
-   watch circle and a mooring buoy's swing circle, which both need the charted depth
-   at the buoy; and a safe-water buoy in a natural channel with no lateral marks is
-   not governed, since no channel is read about it there.
+   route, the nearest five by name, to check the chart (`tests/aid_roles.js`). A
+   safe-water buoy in a natural channel with no lateral marks is not governed, since no
+   channel is read about it there.
+
+   **Buoys are passed outside their watch circles (2026-12-03).** A buoy floats on a
+   chain, so it can lie anywhere within its watch circle, not only at its charted
+   position. A passage (a Go-To, an RTH, a transit, the leg into a survey) is planned
+   with each floating buoy as a circle whose diameter is twice the charted depth there:
+   the radius is the depth (the deeper bound of the depth area, capped at 80 m). She
+   passes outside it on its proper hand: a buoy she keeps close is passed a close pass
+   out from the circle's edge, and a mark kept to port gets its berth from the edge. A
+   mooring buoy's circle is a moored boat's swing: its watch circle, 3 m of mooring line
+   and 12 m for the boat. A beacon stands on its rock and stays a point, and so does a
+   buoy with no charted depth. Where a circle would close water she could use, that buoy
+   is passed at the usual distance and named on the Intent card:
+   - a red and a green buoy whose circles leave less than two close passes between them;
+   - a lateral buoy whose circle leaves less than that in ANY passage past it, to the
+     shore, a danger or a beacon. Which side of a lateral mark the channel lies on is the
+     buoyage's to say, not the water's: the water between it and the shore may be the
+     channel it marks;
+   - any other buoy whose circle leaves less than that in its widest passage, unless it
+     has open water beside it (she goes round it);
+   - and a buoy within 200 m of her start or her end, so she leaves and reaches her berth
+     as before.
+   Otherwise a mooring's swing circle is never given up. The circles never take her round
+   a buoy to its other side: where the way outside them would, or where no way outside
+   them is found, the leg is planned as before, and the Intent card says which. The card
+   counts the buoys her route passes outside their circles, measured on the route, and
+   warns of any it passes inside one: with hazards off, a buoy no stage moves her for is
+   not held off. The guard, the punch, a survey's own lines and the way round a contact
+   are unchanged: the circles are a planning margin, not a wall the boat is held off
+   (`tests/watch_circles.js`).
 
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
    wrong, so a passage (a Go-To, an RTH, a transit, the leg into a survey) is planned

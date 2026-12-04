@@ -300,9 +300,10 @@ const BA = gll(0, 11000), BB = gll(0, -11000);
   const PJ = fs.readFileSync(JS("passage.js"), "utf8").split("\r\n").join("\n");
   // (`cf` rides with them since 2026-12-02: channel first's answer for the path that ships - tests/channel_first.js;
   //  and since 2026-12-03 the judging is a function of its own there, `outrank`, which channelGainShipped asks a second
-  //  time of the route with channel first off - tests/channel_first.js 16d)
+  //  time of the route with channel first off - tests/channel_first.js 16d; a transit's leg on the model it was laid on,
+  //  `kL`, since the watch circles of 2026-12-03 - tests/watch_circles.js)
   const wired = /const first = passLeg\(leg\);\n\s*let \{kr, df, cf\} = first, owHeld = 0;\n[^\n]*\n\s*if\(openWater && openWater\.used\)\{\s*\n\s*const owLeg = leg;\n\s*const outrank = \(P, pass\) => buoysOutrankOpenWater\(from, to, ref, ko, found, routerLeg, owLeg, P, pass,[^\n]*\n[^\n]*\n\s*const B = outrank\(\{kr, df, cf\}, passLeg\);/.test(PJ)
-    && /const first = passLeg\(leg\);\n\s*let \{kr, df, cf\} = first;\n[^\n]*\n\s*if\(owEntry && owEntry\.used\)\{\s*\n\s*const owLeg = leg;\n\s*const outrank = \(P, pass\) => buoysOutrankOpenWater\(prev, wp, ref, koT, found, routerLeg, owLeg, P, pass,[^\n]*\n[^\n]*\n\s*const B = outrank\(\{kr, df, cf\}, passLeg\);/.test(PJ)
+    && /const first = passLeg\(leg\);\n\s*let \{kr, df, cf\} = first;\n[^\n]*\n\s*if\(owEntry && owEntry\.used\)\{\s*\n\s*const owLeg = leg;\n\s*const outrank = \(P, pass\) => buoysOutrankOpenWater\(prev, wp, ref, kL, found, routerLeg, owLeg, P, pass,[^\n]*\n[^\n]*\n\s*const B = outrank\(\{kr, df, cf\}, passLeg\);/.test(PJ)
     && /if\(B\.router\) openWater = \{\.\.\.openWater, used: false, why: "a buoy's proper hand"\};/.test(PJ)
     && /if\(B\.router\)\{ owEntry\.used = false; owEntry\.why = "a buoy's proper hand"; \}/.test(PJ)
     && /held: owHeld,/.test(PJ) && /owEntry\.held = B\.held;/.test(PJ);

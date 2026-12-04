@@ -697,6 +697,18 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
     const q = routeAround(A, B, frame, ko, buf, 2700, 2000, opts.cellDiv);
     return q ? ends(compose([A, ...q, B])) : null;
   }
+  // `opts.regions` (passage.js legCircled, the watch circles' model): BOTH wider regions, and no escape. Where the circles
+  // close her way, the escape ladder is what costs (a basin closed by its mooring's swing circle: 6.5 s); a long river leg
+  // the circles leave open may need the widest region all the same (his RTH, Adams Point to New Castle: not found in the
+  // 2,700 m region, found in the 8,100 m in 0.9 s). Not bounded by the clock: the same answer on a busy machine.
+  if (opts.regions) {
+    for (const m of [2700, 8100]) {
+      const q = routeAround(A, B, frame, ko, buf, m, 2000);
+      const r = q ? ends(compose([A, ...q, B])) : null;
+      if (r) return r;
+    }
+    return null;
+  }
   let c = wide(A, B);                                        // (1) wider regions
   if (c) { const r = ends(compose([A, ...c, B])); if (r) return r; }
 
@@ -2054,6 +2066,10 @@ function projectEN(poly, cum, q) {
 // (a river buoy the model numbered from the sailing line has no charted name or number: it names itself, `label` -
 //  keepouts.js numberRiverBuoys)
 export const markName = (m) => m.label || ((m.sys || '') + (m.num != null ? ' ' + m.num : '')).trim() || 'another mark';
+/** The radius of the WATCH CIRCLE a passage's model drew about the buoy at `m`'s charted position (watchcircles.js
+ *  circleKo: `ko.circleR`, keyed as its circleKey keys it - the position's two numbers), or 0: a beacon, a buoy with no
+ *  charted depth, one whose circle would close water she could use, and every mark of a model with no circles. */
+export const markCircleR = (ko, m) => (ko && ko.circleR && m && ko.circleR.get(m.e + ',' + m.n)) || 0;
 
 function uniqueMarks(marks) {
   const seen = new Set(), out = [];
@@ -2457,14 +2473,18 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
   const pulls = gov.filter((k) => k.pull && !k.safeWater);           // (a gate's: the lateral buoys kept to starboard)
   for (const k of gov) {
     if (k.skip && !k.guard) continue;
-    let want = D;
+    // (a buoy's WATCH CIRCLE where the passage's model drew one - watchcircles.js, 2026-12-03: she passes outside it, so
+    //  each distance below is from the circle's edge, not the charted position - R = 0 for a beacon, a buoy with no
+    //  charted depth, and every mark of a maneuver's model)
+    const R = markCircleR(ko, k.m);
+    let want = D + R;
     // (an offshore mark is given the berth of a mark left to port on either hand: it stands by its danger; and so is a
     // river buoy, which stands outside its channel - item 6 above)
     if ((!k.keepStbd && !(k.safeWater && k.pull)) || k.offshore || k.m.river) {
-      want = Math.max(D, MARK_PORT_BERTH * MARK_PASS_M(buf, 0));
+      want = Math.max(D, MARK_PORT_BERTH * MARK_PASS_M(buf, 0)) + R;
       for (const p of pulls) {
-        const gap = Math.hypot(p.m.e - k.m.e, p.m.n - k.m.n);
-        if (gap < want + D) want = Math.max(D, gap - D);
+        const gap = Math.hypot(p.m.e - k.m.e, p.m.n - k.m.n), Rp = markCircleR(ko, p.m);
+        if (gap < want + D + Rp) want = Math.max(D + R, gap - D - Rp);
       }
     }
     k.want = want;
@@ -2481,7 +2501,7 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
     // offshore marks to the full 30 m berth"): live off Rockport deep water first's route already passed Oak Rock Buoy 2 on
     // its safe side, 15 m off, and at D (10 m at the DriX's 5 m buffer) the stage had nothing to move her for.
     // (and a river buoy to its whole berth too: nearer it is nearer the water outside the channel)
-    k.min = (k.offshore || k.m.river) ? k.want : D;
+    k.min = (k.offshore || k.m.river) ? k.want : D + R;
     if (!k.runs.length) { k.unplaced = 'no clear water to pass her in'; continue; }
     Object.assign(k, k.runs[0]);
   }
@@ -3583,7 +3603,11 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     for (const q of L) { if (q.s <= s) a = q; else { c = q; break; } }
     if (a && c && c.s - a.s <= MARK_NEIGHBOR_M && a.shi >= c.s - LOOK && c.slo <= a.s + LOOK) {
       const h = meets(i, a.k.m, [c.k.m.e - a.k.m.e, c.k.m.n - a.k.m.n]);
-      if (h && h.t >= -0.1 && h.t <= 1.1) return { x: h.x, fixed: !!(h.t <= 0.5 ? a : c).k.m.fixed, by: [a, c] };
+      if (h && h.t >= -0.1 && h.t <= 1.1) {
+        // (`R`: the marks' watch circles where the passage's model drew them, read along the line between them)
+        const u = Math.max(0, Math.min(1, h.t)), R = markCircleR(ko, a.k.m) * (1 - u) + markCircleR(ko, c.k.m) * u;
+        return { x: h.x, fixed: !!(h.t <= 0.5 ? a : c).k.m.fixed, by: [a, c], R };
+      }
     }
     let p = null, n = null;                                   // the stretch she is in: from mark p to mark n
     for (const q of ms) { if (q.s <= s) p = q; else { n = q; break; } }
@@ -3591,7 +3615,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     const q = by(p) && by(n) ? (s - p.s <= n.s - s ? p : n) : by(p) ? p : by(n) ? n : null;
     if (!q) return null;
     const h = meets(i, q.k.m, W[s < q.s ? q.ib : q.ia]);       // (the water's course into it, or out of it)
-    return h ? { x: h.x, fixed: !!q.k.m.fixed, by: [q] } : null;
+    return h ? { x: h.x, fixed: !!q.k.m.fixed, by: [q], R: markCircleR(ko, q.k.m) } : null;
   };
 
   // ⚠ NO BANK STANDS BETWEEN HER PATH AND HER LANE: at any sample she is moved no further than
@@ -3637,7 +3661,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     // a river buoy delimits, a sample with no starboard-hand line is no cross-section.
     // (... unless she is in the river's channel, which bounds it: A RIVER'S CHANNEL HAS EDGES, above)
     if (riverAt(i) && !S && !chanEdge[i]) continue;
-    const xR = Math.min(eS[i] - STANDOFF, S ? S.x - (S.fixed ? BEACON : D) : Infinity);
+    const xR = Math.min(eS[i] - STANDOFF, S ? S.x - (S.fixed ? BEACON : D) - S.R : Infinity);
     // (the port-hand marks' line to STARBOARD of her, the marks themselves to port: she is outside
     // the channel as their line runs on, to port of it)
     const xL = Pm && Pm.x > 0 ? Pm.x : -Math.min(eP[i] - STANDOFF, Pm ? -Pm.x : Infinity);
@@ -3649,7 +3673,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     // stand over the window (`tS`, `tP`), not as they stand abeam of this one sample: a rock
     // 300 m to starboard of her in a river a kilometer wide, an islet off an open shore, is
     // something to stay off (`capB`), and no cross-section of a channel.
-    const tR = Math.min(tS[i] - STANDOFF, S ? S.x - (S.fixed ? BEACON : D) : Infinity);
+    const tR = Math.min(tS[i] - STANDOFF, S ? S.x - (S.fixed ? BEACON : D) - S.R : Infinity);
     const tL = Pm && Pm.x > 0 ? Pm.x : -Math.min(tP[i] - STANDOFF, Pm ? -Pm.x : Infinity);
     // (a natural channel is narrower: no mark has said this water is one - NATURAL_MAX_WIDTH_M, of the typical width,
     //  which does not flicker from one sample to the next as the width abeam of her does)
@@ -3857,7 +3881,9 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // second review, 2026-12-03, held it over one step in 64 worlds and lost 0.1 to 0.2 m of berth, never a pass inside
   // it - and the mark's own line, `capN` below, kept the berth alone in every world tried: a margin, not the rule.)
   const offshoreQ = (q) => anyNat && !!(q.k && q.k.offshore);
-  const offOf = (q) => (q.k && q.k.keepStbd === true && !q.m.fixed && !offshoreQ(q) ? D : BEACON);
+  // (... and outside a buoy's WATCH CIRCLE where the passage's model drew one - the review, 2026-12-03: the cone held her
+  //  her pass distance off the charted position, and with the hazards off nothing else held her off the circle)
+  const offOf = (q) => (q.k && q.k.keepStbd === true && !q.m.fixed && !offshoreQ(q) ? D : BEACON) + (q.m.fixed ? 0 : markCircleR(ko, q.m));
   for (const q of every) {
     const i = iAt(q.s), lim = Math.max(0, q.x - offOf(q));
     for (const j of [i, i + 1]) if (j >= 0 && j < N) capB[j] = Math.min(capB[j], lim);
@@ -3926,12 +3952,16 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     for (let d = 0, i0 = iAt(q.s); d < N && ref < 0; d++) ref = near(i0 + d) ? i0 + d : near(i0 - d) ? i0 - d : -1;
     if (ref < 0) continue;
     const f = (q.x - xLat[ref]) / (tRat[ref] - tLat[ref]);
-    for (let j = 0; j < N; j++) if (near(j)) capN[j] = Math.min(capN[j], Math.max(0, tLat[j] + f * (tRat[j] - tLat[j]) - BEACON));
+    // (the berth from the buoy's WATCH CIRCLE where the passage's model drew one - watchcircles.js, 2026-12-03: held
+    //  from the charted position, the marks stage brought her out round the circle at the mark and she jogged; an
+    //  offshore buoy's berth was inside the circle's, and the judge took the lane down)
+    const off = BEACON + markCircleR(ko, q.m);
+    for (let j = 0; j < N; j++) if (near(j)) capN[j] = Math.min(capN[j], Math.max(0, tLat[j] + f * (tRat[j] - tLat[j]) - off));
   }
   if (anyNat) for (let j = 0; j < N; j++) if (natD[j]) cap[j] = Math.min(cap[j], capN[j]);
   for (const q of ms) {
     if (q.k.keepStbd !== true) continue;
-    const m = q.k.m, off = m.fixed ? BEACON : D;
+    const m = q.k.m, off = m.fixed ? BEACON : D + markCircleR(ko, m);
     const via = q.k.placed && q.k.via ? q.k.via : [];
     const run = via.length > 2 ? via.slice(1, -1) : via;
     // (3) ... and a mark she keeps to starboard that has NO run of its own - its pass could not

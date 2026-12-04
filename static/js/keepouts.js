@@ -229,6 +229,8 @@ import {
 // AIDS BY ROLE (2026-12-03, aids.js): what each buoy and beacon says - a channel's edge, the middle of safe water, a
 // danger, a rule, a tie-up spot - and whether it floats.
 import { aidRole } from './aids.js';
+// WATCH CIRCLES (2026-12-03, watchcircles.js): the charted depth at a floating buoy, which its circle is sized from.
+import { chartDepthAt } from './chart_depth.js';
 
 export { bbOf, inBB, dSeg, pinp, eachRing, eachPath, eachPoint };
 
@@ -1158,6 +1160,21 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const polys = [], lines = [], points = [], marks = [], aids = [];
   let passed = 0;              // hazards the chart proves passable, and this drops
   let wrecksOff = 0;           // wrecks the operator disregards, and this drops
+  // WATCH CIRCLES (2026-12-03, watchcircles.js): a FLOATING buoy carries the charted depth at its charted position
+  // (`depthM`: the deeper bound of the depth area or dredged area it lies in - chart_depth.js), which its watch circle is
+  // sized from; only where the chart gives one. A beacon stands still and carries none. Read here because the route
+  // worker that plans with the circles holds the model, not the chart's features.
+  let depthFeats = null;
+  const depthOf = new Map();
+  const depthAt = (c) => {
+    const k = c[0] + ',' + c[1];
+    if (depthOf.has(k)) return depthOf.get(k);
+    if (!depthFeats) depthFeats = (feats || []).filter((f) => f && (f.role === 'depth_area' || f.role === 'dredged'));
+    const d = depthFeats.length ? chartDepthAt(depthFeats, c[1], c[0]) : null;
+    const o = d && Number.isFinite(d.deepM) ? { depthM: d.deepM } : {};
+    depthOf.set(k, o);
+    return o;
+  };
   for (const f of feats || []) {
     const g = f.geometry, r = f.role;
     // AIDS BY ROLE (2026-12-03, aids.js aidRole): every aid that is not a lateral mark is listed in `aids` - its role,
@@ -1168,7 +1185,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
       eachPoint(g, (c) => {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
         aids.push({ e: q.e, n: q.n, role: ar.role, floating: ar.floating, cls: f.cls,
-                    ...(f.props && f.props.OBJNAM ? { name: f.props.OBJNAM } : {}) });
+                    ...(f.props && f.props.OBJNAM ? { name: f.props.OBJNAM } : {}), ...(ar.floating ? depthAt(c) : {}) });
       });
     }
     // ⚠ `bridge` IS THE SUPPORTS, NOT THE SPAN. A bridge pylon is a pier that happens
@@ -1245,8 +1262,10 @@ export function buildKeepouts(frame, feats, opts = {}) {
         if (fixed) m.fixed = true;
         if (junction) m.junction = true;
         if (riverBuoy) m.riverBuoy = true;
+        const dp = fixed ? {} : depthAt(c);      // (a buoy's charted depth: its watch circle - above)
+        Object.assign(m, dp);
         marks.push(m);
-        if (enf.haz) points.push({ e: q.e, n: q.n, r: 0, kind: 'a channel buoy' });
+        if (enf.haz) points.push({ e: q.e, n: q.n, r: 0, kind: 'a channel buoy', ...dp });
       });
       continue;
     }
@@ -1301,7 +1320,8 @@ export function buildKeepouts(frame, feats, opts = {}) {
       const radius = hazExtent(f, o);
       eachPoint(g, (c) => {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
-        points.push({ e: q.e, n: q.n, r: radius, kind, cls: f.cls, ...(ar ? { role: ar.role, floating: ar.floating } : {}) });
+        points.push({ e: q.e, n: q.n, r: radius, kind, cls: f.cls, ...(ar ? { role: ar.role, floating: ar.floating } : {}),
+                      ...(ar && ar.floating ? depthAt(c) : {}) });
       });
     }
     // Everything else — depth areas inside the window, contours, soundings —

@@ -4,7 +4,7 @@
 // navigable water all around it, whereas other buoys mark channel edges, hazards, rules, or tie-up spot. Most of your
 // path planning is treating buoys as edge markers and you are mostly correct, but this should be considered." And:
 // "buoys are dynamic in position but within a given watch circle they can be treated as position blobs rather than
-// discrete fixed points" (phase 2: this file says which aids float; their circles are not drawn yet).
+// discrete fixed points" (phase 2: this file says which aids float; watchcircles.js draws their circles).
 //
 // WHAT WAS WRONG: the chart's safe-water, isolated-danger, cardinal, special-purpose and mooring points all arrived as
 // one role, `hazard_point`, and the channel lanes read every one of them as the BANK - a wall the lane is laid off - so
@@ -13,8 +13,8 @@
 // depends on the branch); a SAFE-WATER mark is the middle of the passage, water all round it, kept close to port where
 // a channel is about it (routing.js markPassRoute) and never a wall (markNotWall); an ISOLATED-DANGER or CARDINAL mark
 // stands by a danger and stays the bank it was; a SPECIAL-PURPOSE mark carries a rule the planner does not read, so it
-// is named on the Intent card (specialNear); a MOORING buoy is a tie-up spot (its swing circle is phase 2's, with the
-// watch circles: both need the charted depth at the buoy).
+// is named on the Intent card (specialNear); a MOORING buoy is a tie-up spot (its swing circle: watchcircles.js, with
+// the watch circles, from the charted depth at the buoy).
 //
 // FLOATING OR FIXED: a buoy (Buoy_*, a light float, a mooring buoy) floats on a chain and moves within its watch circle;
 // a beacon (Beacon_*) stands on the rock or the shore it marks and does not.

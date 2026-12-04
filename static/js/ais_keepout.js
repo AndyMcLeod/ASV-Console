@@ -60,6 +60,7 @@ import { bbOf } from "./geometry.js";
 import { HORIZON_S } from "./guard.js";
 import { clearanceM } from "./keepouts.js";
 import { coastLc, coastRun, slowLaw, slowRun, SLOW_LAG_RAMP_MS } from "./coast.js";
+import { chartDepthAt, featBB, inPolygonLL } from "./chart_depth.js";
 
 /** The hull assumed for a contact that broadcasts no size, meters. Andy's numbers. */
 export const AIS_DEFAULT_LENGTH_M = 20;
@@ -531,56 +532,8 @@ export function aisNavRuleText(q) {
 //   * THE DEPTH UNDER HER: the depth area or dredged area her position lies in, its DEEPER bound (DRVAL2, else DRVAL1) -
 //     more water means more cable and a wider circle, so the deeper bound errs wide;
 //   * HOW FAR HER HULL LIES FROM A CHARTED BERTH OR SHORE (moored only): whether she is alongside.
-const FEAT_BB = new WeakMap();
-function featBB(f) {
-  let bb = FEAT_BB.get(f);
-  if (bb !== undefined) return bb;
-  bb = null;
-  const scan = (c) => {
-    if (typeof c[0] === "number") {
-      if (!bb) bb = { W: c[0], E: c[0], S: c[1], N: c[1] };
-      else { bb.W = Math.min(bb.W, c[0]); bb.E = Math.max(bb.E, c[0]); bb.S = Math.min(bb.S, c[1]); bb.N = Math.max(bb.N, c[1]); }
-    } else for (const x of c) scan(x);
-  };
-  const g = f && f.geometry;
-  if (g && g.coordinates) scan(g.coordinates);
-  FEAT_BB.set(f, bb);
-  return bb;
-}
-/** Is (lon, lat) inside a GeoJSON polygon's rings (even-odd: the first ring is the outline, the rest its holes)? */
-function inPolygonLL(rings, lon, lat) {
-  let c = false;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const a = ring[i], b = ring[j];
-      if ((a[1] > lat) !== (b[1] > lat) && lon < (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
-    }
-  }
-  return c;
-}
-/**
- * The charted depth at (lat, lon): {deepM, shallowM} of the depth area or dredged area there (the deepest, where two
- * overlap), or null where no feature in `feats` covers the point.
- */
-export function chartDepthAt(feats, lat, lon) {
-  if (!feats || !feats.length || !Number.isFinite(+lat) || !Number.isFinite(+lon)) return null;
-  let best = null;
-  for (const f of feats) {
-    if (!f || (f.role !== "depth_area" && f.role !== "dredged")) continue;
-    const g = f.geometry;
-    if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) continue;
-    const d1 = f.props && f.props.DRVAL1 != null ? +f.props.DRVAL1 : null;
-    const d2 = f.props && f.props.DRVAL2 != null ? +f.props.DRVAL2 : null;
-    const deep = Number.isFinite(d2) && d2 != null ? d2 : (Number.isFinite(d1) && d1 != null ? d1 : null);
-    if (deep == null) continue;
-    const bb = featBB(f);
-    if (!bb || lon < bb.W || lon > bb.E || lat < bb.S || lat > bb.N) continue;
-    const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
-    if (!polys.some((rings) => inPolygonLL(rings, +lon, +lat))) continue;
-    if (!best || deep > best.deepM) best = { deepM: deep, shallowM: d1 != null && Number.isFinite(d1) ? d1 : deep };
-  }
-  return best;
-}
+// (chartDepthAt, featBB and inPolygonLL live in chart_depth.js now, 2026-12-03; chartDepthAt is exported from here as before)
+export { chartDepthAt };
 
 /** The roles a vessel lies alongside: land, the shoreline, and the structures charted as areas or lines. */
 const BERTH_ROLES = new Set(["land", "shore_line", "dock", "dock_line"]);

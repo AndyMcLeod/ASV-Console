@@ -38,6 +38,7 @@ const { buildKeepouts, buildMargin, legClear } = require(JS("chart.js"));
 const { bbOf } = require(JS("geometry.js"));
 const P = require(JS("passage.js"));
 const R = require(JS("routing.js"));
+const WC = require(JS("watchcircles.js"));
 const ASV_HTML = process.env.ASV_HTML || path.join(APP, "static", "asv.html");
 const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
 
@@ -276,15 +277,20 @@ chart(KOM);
 const live0 = P.planNogoRoute(LIVE_A, LIVE_B, { holdR: 20, setMs: 0 }), live10 = P.planNogoRoute(LIVE_A, LIVE_B, { holdR: 20, setMs: 0, standoffM: 10 });
 chart(KO);
 const kOak = (r) => (r.marks || []).find((k) => /oak rock/.test(k.m.sys));
+// (its WATCH CIRCLE, 2026-12-03 - watchcircles.js: a passage is planned with the buoy a circle of its charted depth, and
+//  the berth is laid from the circle's edge - the circle the plan's own model drew)
+const rOak = kOak(live0) ? R.markCircleR(WC.circleKo(KOM, 5, 5), kOak(live0).m) : NaN;
 const chanD = inChan.marks.filter((k) => !k.skip && !k.offshore);
 check("11. THE WHOLE BERTH, ON THE SAFE SIDE TOO: on the live run's water with deep water first, Oak Rock Buoy 2 - which the "
       + "route already passed on its safe side, 12-16 m off, and was left there - is passed at its berth (30 m at her 5 m "
-      + "buffer) with no standoff and at 10 m; the offshore mark's limit is its berth, a channel mark's still the close pass",
-      () => !live0.error && !live10.error && passOak([LIVE_A, ...live0.route]) >= berth - 1 && passOak([LIVE_A, ...live10.route]) >= berth - 1
-            && kOak(live0).min === berth && live0.how.marks.offshoreClose === 0 && live0.how.marks.offshoreWrong === 0
+      + "buffer) from the edge of its watch circle (2026-12-03) with no standoff and at 10 m; the offshore mark's limit is "
+      + "its berth, a channel mark's still the close pass",
+      () => !live0.error && !live10.error && rOak > 0 && passOak([LIVE_A, ...live0.route]) >= berth + rOak - 1
+            && passOak([LIVE_A, ...live10.route]) >= berth + rOak - 1
+            && kOak(live0).min === berth + rOak && live0.how.marks.offshoreClose === 0 && live0.how.marks.offshoreWrong === 0
             && chanD.length > 0 && chanD.every((k) => k.min === R.MARK_PASS_M(5, 0)) && R.MARK_BERTH_SLACK_M === 1,
       () => "Oak Rock 2 passed " + f1(passOak([LIVE_A, ...live0.route])) + " m (no standoff), " + f1(passOak([LIVE_A, ...live10.route]))
-            + " m (10 m); its limit " + f1(kOak(live0) && kOak(live0).min) + " (berth " + f1(berth) + "); channel marks' "
+            + " m (10 m); its limit " + f1(kOak(live0) && kOak(live0).min) + " (berth " + f1(berth) + ", its circle " + f1(rOak) + "); channel marks' "
             + [...new Set(chanD.map((k) => k.min))].join(", "));
 // ... and where the water gives her less, it is SAID: a lone red buoy, a rock 50 m east of it (bound north she keeps it to
 // starboard, west of her), her line 12 m west of it, and a pier from the west shore ending 20 m west of the buoy's line 70 m

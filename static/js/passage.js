@@ -64,7 +64,10 @@ import { CHANNEL_FIRST, channelFault, channelFirst, inChannelM } from "./channel
 import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
 // AIDS BY ROLE (2026-12-03): the special-purpose marks near her route, named on the Intent card.
 import { SPECIAL_NEAR_M, specialNear } from "./aids.js";
+// WATCH CIRCLES (2026-12-03): each floating buoy a circle of its charted depth, in a passage's model.
+import { circleEnds, circleKo, circlesSaid } from "./watchcircles.js";
 import { DEEP_BERTH_M, DEEP_MARGIN_M, bbOf, blocked, clearanceM, deepSplit } from "./keepouts.js";
+import { pinp } from "./core_geometry.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
 import { LANE_FRAC, SEG_LEN_M, buoyChannelLane, narrowChannelLane, smoothTrack,
@@ -1176,9 +1179,50 @@ export function channelGainShipped(S, own, plain, outrank, ref, ko){
           dLenM: lenLL(ref, S.kr.route) - lenLL(ref, O.kr.route)};
 }
 
+// ⚠ A LEG WITH THE WATCH CIRCLES: TODAY'S MODEL SEARCHED FIRST (2026-12-03). The circles' model `koC` holds every keep-out
+// of `ko` and the circles besides, so a leg the search cannot find on `ko` it cannot find on `koC` either - and a search
+// that finds nothing is the dearest thing a plan asks: on his RTH (Adams Point to New Castle) the leg at the guard's
+// standoff is found on neither, and searched on the circles' model and then on today's it cost 21.8 s where today's alone
+// cost 10.3 s. So `ko` is searched first, and `koC` only where it found a leg; what is preferred is as it was - the
+// circles' leg, else today's ({leg, ko}: the model it was found on; null where neither has one; `side`: today's, for the
+// reason below).
+//   (AND NOT SEARCHED AGAIN WHERE TODAY'S LEG IS CLEAR OF THE CIRCLES: it is the circles' leg. AND SEARCHED ONLY BY
+// REGIONS (legPath `regions`: the fine region and the two wider, no escape) - the review, 2026-12-03: where swing circles
+// closed a basin the circles' search climbed its whole escape ladder before it failed, 6.5 s where today's found its
+// leg in 30 ms, 10.6 s at a standoff - every Go-To, RTH and transit leg into a mooring field. Bounded by regions, not by
+// a clock, it gives the same answer on a busy machine as on an idle one; a leg the regions do not find is planned on
+// today's model, and said. (Both wider regions, not one: searched in the 2,700 m region alone, his RTH from Adams Point
+// found no way outside the circles and was planned on today's model past four buoys 10 m off in 18 m circles; the
+// 8,100 m region finds it in 0.9 s.)
+//   ⚠ AND NEVER TO A BUOY'S OTHER SIDE (the review, 2026-12-03). A circle is a wider berth on the side she passes a
+// buoy, never a reason to pass it on the other: where a circle closed the channel between a red buoy and the bank, the
+// circles' leg went round the outside of six reds, each on her wrong hand, and the stages after it laid the lane on that
+// leg. So where any lateral or safe-water mark lies between the circles' leg and today's - one passes it on one hand
+// and the other on the other - today's leg is planned (`side`), whichever hand is the proper one: today's is what the
+// stages after it were built to bring to the proper hand.
+export function legCircled(A, B, ref, ko, koC, r){
+  const g0 = legPath(A, B, ref, ko, r);
+  if(!g0) return null;
+  const P0 = [A, ...g0];
+  if(P0.every((p, i) => i === 0 || legClear(P0[i - 1], p, ref, koC, r))) return {leg: g0, ko: koC};
+  const g1 = legPath(A, B, ref, koC, r, {regions: true});
+  if(!g1) return {leg: g0, ko};
+  return sidesSwapped(P0, [A, ...g1], ref, koC) ? {leg: g0, ko, side: true} : {leg: g1, ko: koC};
+}
+/** Does a lateral or safe-water mark of `ko` lie between the polylines `P` and `Q` (lat/lon, the same start and end) - so
+ *  that the one passes it on one hand and the other on the other? (legCircled) */
+export function sidesSwapped(P, Q, ref, ko){
+  const ring = [...P.map((p) => ref.toEN(p)), ...Q.slice().reverse().map((p) => ref.toEN(p))];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const q of ring){ x0 = Math.min(x0, q.e); x1 = Math.max(x1, q.e); y0 = Math.min(y0, q.n); y1 = Math.max(y1, q.n); }
+  const marks = [...(ko.marks || []), ...(ko.aids || []).filter((a) => a.role === "safe-water")];
+  return marks.some((m) => m.e >= x0 && m.e <= x1 && m.n >= y0 && m.n <= y1 && pinp(m, ring));
+}
+
 export function planNogoRoute(from, to, opts){
   if(!nogo.ready) return chartFailedRefusal() || {route:[{lat:to.lat,lon:to.lon}], direct:true, degraded:true};
-  const ref=nogo.frame, ko=(opts && opts.ko) || passageKo(nogo.ko), buf=nogo.buffer;   // opts.ko: see holdTarget (2026-09-27)
+  const ref=nogo.frame, buf=nogo.buffer;
+  let ko=(opts && opts.ko) || passageKo(nogo.ko);   // opts.ko: see holdTarget (2026-09-27); the circles' once the leg is found
   const ht = holdTarget(to, ko === nogo.ko ? opts : {...(opts || {}), ko});
   if(ht.error) return ht;
   to = ht.to;
@@ -1189,16 +1233,32 @@ export function planNogoRoute(from, to, opts){
   // on a detour routed at 3 m in a 1.75 kn set. `standoffM` is the planner/guard seam's own
   // number (patClipBufM in the page); calm water leaves it equal to the buffer.
   const want = (opts && opts.standoffM > buf + 0.05) ? opts.standoffM : buf;
-  let leg = legPath(from, to, ref, ko, want), insideStandoff = false;
-  if(!leg && want > buf){ leg = legPath(from, to, ref, ko, buf); insideStandoff = !!leg; }
+  // (a passage or a maneuver - below, where it is said)
+  const passage = !(opts && (opts.flyThrough || opts.maneuver));
+  // WATCH CIRCLES (2026-12-03, watchcircles.js): a passage is planned with each floating buoy a circle of its charted
+  // depth, passed outside it - at the standoff first, as always; where the circles close her way at the standoff and the
+  // points do not, today's model at the standoff (the guard holds her at it, and sees no circle); then the circles at
+  // the buffer; then today's at the buffer. Laid on today's model, every stage below is, and the plan says so
+  // (`circles.closed`). A maneuver is planned on today's model. (legCircled: today's model is searched first.)
+  // (... and a circle about her start or her end is a point: she leaves and comes to her berth's buoys as today -
+  //  watchcircles.js circleEnds)
+  const koC = passage ? circleEnds(circleKo(ko, buf, want), [ref.toEN(from), ref.toEN(to)]) : ko;
+  const hasC = koC !== ko && !!koC.circleR && koC.circleR.size > 0;
+  const at = (r) => { if(hasC) return legCircled(from, to, ref, ko, koC, r);
+                      const g = legPath(from, to, ref, koC, r); return g ? {leg: g, ko: koC} : null; };
+  let got = at(want), insideStandoff = false;
+  if(!got && want > buf){ got = at(buf); insideStandoff = !!got; }
+  let leg = got ? got.leg : null;
+  const kP = got ? got.ko : koC;
   if(!leg){ const fb=firstBlockAlong(from, to, ref, ko, buf);
     return {error:"no clear route to the target — every path crosses "+(fb?fb.info.kind:"a nogo zone"),
             reason:{mode:"boxed", info:fb?fb.info:null, at:fb?fb.at:null, target:to}}; }
+  const circlesClosed = kP !== koC, circlesSide = !!(got && got.side);   // (... and why: legCircled `side`)
+  ko = kP;
   // A MANEUVER IS LANED AS IT ALWAYS WAS. The way round a contact and the way back onto a line
   // (`flyThrough`) and the way back onto station (`maneuver`) are a few hundred meters of avoidance,
   // not a passage up a channel: neither is brought to a charted channel's starboard quarter nor sent
-  // off to a buoy half a kilometer away. Go-To, RTH, a transit and the ETA rows are passages.
-  const passage = !(opts && (opts.flyThrough || opts.maneuver));
+  // off to a buoy half a kilometer away. Go-To, RTH, a transit and the ETA rows are passages. (`passage`: above)
   // OPEN WATER FIRST (2026-10-14, openwater.js): a passage leg through a bay or open water takes the way that keeps off
   // the chart's hazards - and through the water its buoys vouch for - where that cuts the route's exposure enough for
   // the distance it costs; otherwise the search's own route stands. At the clearance the leg was found at. Everything
@@ -1291,6 +1351,9 @@ export function planNogoRoute(from, to, opts){
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
           tracks,
           special: specialSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
+          circles: passage ? circlesSaid(circlesClosed ? [] : [[{lat: from.lat, lon: from.lon}, ...route]],
+                                         circlesClosed ? [[{lat: from.lat, lon: from.lon}, ...route]] : [], ref, koC, circlesClosed ? 1 : 0,
+                                         circlesSide ? 1 : 0) : null,
           deep: df ? deepSaid([df], marginRuns([{lat: from.lat, lon: from.lon}, ...route], ref, ko, found, df.ko.deep.soft)
                                      .map((r) => ({...r, w1: r.v1 - 1}))) : null};   // (w1: the stretch's end in plan.route)
 }
@@ -1495,6 +1558,14 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   const dfs = [], runs = [];                                     // deep water first, each transit leg's (deepFirst)
   const cfs = {taken: [], refused: [], gainM: 0, dLenM: 0};       // channel first, each transit leg's (channelfirst.js)
   const want = (standoffM > buf + 0.05) ? standoffM : buf;
+  // WATCH CIRCLES on each transit leg (2026-12-03, watchcircles.js), in planNogoRoute's order: the circles at the standoff,
+  // today's model at the standoff, the circles at the buffer, today's at the buffer - and the leg's stages on the model
+  // it was laid on. A survey's own legs are not (a pattern's lines are the survey's).
+  // (... a circle about her start or the plan's last waypoint a point, as planNogoRoute's: circleEnds)
+  const koTC = circleEnds(circleKo(koT, buf, want), [ref.toEN(start), wps.length ? ref.toEN(wps[wps.length - 1]) : null]);
+  const circledT = koTC !== koT && !!koTC.circleR && koTC.circleR.size > 0;
+  const cRoutes = [], cPlain = [];
+  let cClosed = 0, cSide = 0;
   // ⚠ EACH LEG'S MARKS ARE JUDGED ON THAT LEG'S OWN PART OF THE ROUTE THAT SHIPS, and every pass
   // counts - but ONE pass, of a mark beside the waypoint two legs share, is counted once (both
   // legs excused it there: `nearEnd`), and wrong if either leg's part leaves it wrong. Summed
@@ -1519,10 +1590,17 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
     const transit = keepRightAll || i===0 || !!(transitAt && transitAt.has(i));   // the legs the page routes itself
     // (a transit's model holds the vessels not under way; a survey's own leg is on its survey's water - `svKo`)
     const kSv = transit ? null : surveyLegKo(ropts, wp);
-    const kL = transit ? koT : (kSv || ko);
-    let leg = legPath(prev, wp, ref, kL, transit ? want : buf);  // the standoff first (2026-09-26)
+    let kL = transit ? koTC : (kSv || ko);
     let atStandoff = transit && want > buf + 0.05;               // ... and whether the leg was FOUND there
-    if(!leg && transit && want > buf){ leg = legPath(prev, wp, ref, kL, buf); if(leg){ insideStandoff++; atStandoff = false; } }
+    // (with the watch circles drawn: today's model searched first, the circles' where it found a leg - legCircled)
+    const viaC = transit && circledT;
+    let leg = viaC ? null : legPath(prev, wp, ref, kL, transit ? want : buf);  // the standoff first (2026-09-26)
+    if(viaC){
+      let f = legCircled(prev, wp, ref, koT, koTC, want);
+      if(!f && want > buf){ f = legCircled(prev, wp, ref, koT, koTC, buf); if(f){ insideStandoff++; atStandoff = false; } }
+      if(f){ leg = f.leg; kL = f.ko; if(f.side) cSide++; }
+    }
+    else if(!leg && transit && want > buf){ leg = legPath(prev, wp, ref, kL, buf); if(leg){ insideStandoff++; atStandoff = false; } }
     if(!leg){
       unroutable.push([prev, {lat:wp.lat,lon:wp.lon}]); unroutableSv.push(kSv ? wp.sv : null);
       out.push({lat:wp.lat,lon:wp.lon}); prev=wp; return;
@@ -1564,24 +1642,24 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       const found = atStandoff ? want : buf;
       const cfOn = cfMode && (cfMode === "all" || routerLeg.length > 1);
       const legEnds = {start: i > 0, end: i < wps.length - 1};
-      const run = (p) => deepLanePass(p, ref, koT, found, (pth, kD) => {
+      const run = (p) => deepLanePass(p, ref, kL, found, (pth, kD) => {
         const kr0 = channelLaneRoute(pth, ref, kD, buf, {standoffM: atStandoff ? want : 0});   // see planNogoRoute
         return atStandoff ? keepStandoff(kr0, pth, ref, kD, want) : kr0;
       });
       const plainLeg = (lg) => ({...run([prev, ...lg]), cf: null});
-      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, koT, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || [], legEnds))
+      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, kL, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || [], legEnds))
                                     : plainLeg(lg));
       const first = passLeg(leg);
       let {kr, df, cf} = first;
       // A BUOY OUTRANKS OPEN WATER (buoysOutrankOpenWater), as in planNogoRoute
       if(owEntry && owEntry.used){
         const owLeg = leg;
-        const outrank = (P, pass) => buoysOutrankOpenWater(prev, wp, ref, koT, found, routerLeg, owLeg, P, pass,
+        const outrank = (P, pass) => buoysOutrankOpenWater(prev, wp, ref, kL, found, routerLeg, owLeg, P, pass,
                                                            (k) => markVerdicts(k.route, ref, k.marks || [], {start: i > 0, end: i < wps.length - 1}), owChart);
         const B = outrank({kr, df, cf}, passLeg);
         ({kr, df, cf} = B); leg = B.leg; owEntry.held = B.held;
         if(B.router){ owEntry.used = false; owEntry.why = "a buoy's proper hand"; }
-        cf = channelGainShipped({kr, df, cf}, first.own || first, plainLeg, outrank, ref, koT);   // (as planNogoRoute)
+        cf = channelGainShipped({kr, df, cf}, first.own || first, plainLeg, outrank, ref, kL);   // (as planNogoRoute)
       }
       if(df) dfs.push(df);
       if(cf){
@@ -1591,7 +1669,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       }
       seg = kr.route; if(kr.lane) lane = true; if(kr.partial) partial = true;
       // (its margin water as it ships: from her position on the first leg, at its end on the last - else at a waypoint)
-      if(df) for(const r of marginRuns(seg, ref, koT, found, df.ko.deep.soft))   // (as the leg was planned: softened)
+      if(df) for(const r of marginRuns(seg, ref, kL, found, df.ko.deep.soft))   // (as the leg was planned: softened)
         runs.push({...r, w1: out.length + r.v1 - 1,             // (the stretch's end in the plan's route: seg[k] is out[out.length + k - 1])
                    end: (r.end === "start" && i === 0) || (r.end === "end" && i === wps.length - 1) ? r.end : r.end ? "waypoint" : null});
       if(kr.how){
@@ -1601,6 +1679,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       // (a mark too near this leg's start or end is counted where that end is a waypoint between two of its legs - not
       // at the transit's own start, the vessel's position, nor at its last waypoint: see markPassRoute's `reach`)
       legVerdicts.push({leg: i, v: markVerdicts(seg, ref, kr.marks || [], {start: i > 0, end: i < wps.length - 1})});
+      if(kL === koTC) cRoutes.push(seg); else { cPlain.push(seg); cClosed++; }   // (the circles: what the plan says)
     }
     for(let k=1;k<seg.length;k++) out.push({lat:seg[k].lat, lon:seg[k].lon});
     prev = wp;
@@ -1628,6 +1707,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
           special: specialSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
+          circles: circlesSaid(cRoutes, cPlain, ref, koTC, cClosed, cSide),
           deep: dfs.length ? deepSaid(dfs, runs) : null,
           // (channel first: every transit leg's together - what it gained and cost only where a stretch stands)
           channel: cfs.taken.length ? cfs : cfs.refused.length ? {taken: [], refused: cfs.refused} : null,

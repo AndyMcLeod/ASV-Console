@@ -2818,6 +2818,42 @@ function offshoreWhy(plan){
                         + (sp.marks.length > NAMED ? " and " + (sp.marks.length - NAMED) + " more" : "")
                         + " - a rule may apply there (a speed limit, a no-entry or swim area) that the planner does not read;"
                         + " check the chart"});
+  // (the WATCH CIRCLES, 2026-12-03, watchcircles.js: each floating buoy a circle of its charted depth - the radius - and
+  //  she passes outside it; a buoy whose circle would close water she could use is passed as a point, at the usual
+  //  distance, and so is every buoy of a leg whose circles closed her way)
+  const wc = plan && plan.circles, bz = (n) => n + " buoy" + (n === 1 ? "" : "s"), its = (n) => (n === 1 ? "its" : "their");
+  if(wc && wc.kept)
+    out.push({t:"lane", s:bz(wc.kept) + " within " + wc.nearM + " m of her route passed outside " + its(wc.kept)
+                        + " watch circle - a buoy may lie anywhere within the charted depth of its charted position"});
+  // (MEASURED on the route as it ships - the review, 2026-12-03: with the hazards off a buoy no stage governs is no
+  //  keep-out, and its circle holds her off nothing)
+  if(wc && wc.inside)
+    out.push({t:"warn", s:bz(wc.inside) + " within " + wc.nearM + " m of her route passed INSIDE " + its(wc.inside)
+                        + " watch circle - check the route against the chart"});
+  // (each waived buoy's cause, as the waiver gave it: watchcircles.js circleKo, circleEnds)
+  const WAIVED_WHY = {"another buoy": "a circle there would close water she could use",
+                      "the shore or a danger": "a circle there would close water she could use",
+                      "her start or end": "her route starts or ends among them"};
+  if(wc && wc.waived && wc.waived.length)
+    out.push({t:"warn", s:bz(wc.waived.length) + " passed at the usual distance from " + its(wc.waived.length)
+                        + " charted position, not outside " + its(wc.waived.length) + " watch circle - "
+                        + wc.waived.slice(0, NAMED).map((q) => q.name).join(", ")
+                        + (wc.waived.length > NAMED ? " and " + (wc.waived.length - NAMED) + " more" : "")
+                        + " - " + [...new Set(wc.waived.map((q) => WAIVED_WHY[q.why] || "a circle there would close water she could use"))].join(", or ")
+                        + "; check the route against the chart"});
+  // (a leg planned on today's model, and why: no way outside the circles found by the regions searched, or one that
+  //  passed a buoy on its other side - passage.js legCircled)
+  const nSide = (wc && wc.side) || 0, nNone = wc ? Math.max(0, (wc.closed || 0) - nSide) : 0;
+  const legs = (n, s) => (n === 1 ? s : "on " + n + " legs, " + s);
+  if(nNone)
+    out.push({t:"warn", s:legs(nNone, "no way outside the watch circles was found")
+                        + ": planned with every buoy a point, at the usual distance - check the route against the chart"});
+  if(nSide)
+    out.push({t:"warn", s:legs(nSide, "the way outside the watch circles passed a buoy on its other side")
+                        + ": planned with every buoy a point, at the usual distance - check the route against the chart"});
+  if(wc && wc.noDepth)
+    out.push({t:"warn", s:bz(wc.noDepth) + " near her route with no charted depth: passed as "
+                        + (wc.noDepth === 1 ? "a point" : "points") + ", with no watch circle"});
   return out;
 }
 function setPlanIntent(kind, plan, route, guardOwn, pressedAt){

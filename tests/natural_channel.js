@@ -1482,7 +1482,10 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
         () => "asked " + es(sNat, [0, ...IN, 2600, 3000, 3500]) + " (" + howOf(sNat) + "); not asked " + es(sOff, IN) + " (" + howOf(sOff) + ")");
   // THE PLANNER: a Go-To up 17's river, 8 km of it, past one charted red buoy
   const gbuoy = (e, n, name) => ({ role: "chan_mark", cls: "Buoy_Lateral_point", props: { CATLAM: 2, OBJNAM: name }, geometry: { type: "Point", coordinates: LLc(e, n) } });
-  const PB6 = gll(-100, 6500), G40 = world([...RIVER_FEATS, gbuoy(40, 1000, "Long Reach Buoy 2")]), G0 = world([...RIVER_FEATS, gbuoy(0, 1000, "Long Reach Buoy 2")]);
+  // (each a POINT: its charted depth taken off - in SEA's 30 m a passage's model draws a buoy as a watch circle 30 m about,
+  //  and these ask of the lane and a mark's point; the circle's own check is 22lb - watch_circles.js, 2026-12-03)
+  const pointBuoys = (ko) => { for (const q of [...ko.marks, ...ko.points, ...(ko.aids || [])]) delete q.depthM; return ko; };
+  const PB6 = gll(-100, 6500), G40 = pointBuoys(world([...RIVER_FEATS, gbuoy(40, 1000, "Long Reach Buoy 2")])), G0 = pointBuoys(world([...RIVER_FEATS, gbuoy(0, 1000, "Long Reach Buoy 2")]));
   const b40 = { e: 40, n: 1000 }, b0 = { e: 0, n: 1000 };
   const p40 = plan(G40, PA, PB6), p40s = plan(G40, PA, PB6, {}, { standoffM: 14.74 }), p40off = plan(G40, PA, PB6, { NATURAL_CHANNELS: false });
   const p0 = plan(G0, PA, PB6), p0s = plan(G0, PA, PB6, {}, { standoffM: 14.74 }), p0off = plan(G0, PA, PB6, { NATURAL_CHANNELS: false });
@@ -1510,13 +1513,24 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
               + f1(leastTo(p0s.track, b0)) + " m, turn " + f1(turnMax(p0s.track)) + (p0s.partial ? " PARTIAL" : "") + "; off " + f1(leastTo(p0off.track, b0))
               + " m, turn " + f1(turnMax(p0off.track)));
   // an offshore mark through the planner: the banner counts it, and no longer inside its berth
-  const G95 = world([...RIVER_FEATS, gbuoy(95, 1000, "Long Reach Buoy 2")]), b95 = { e: 95, n: 1000 }, p95 = plan(G95, PA, PB6), p95s = plan(G95, PA, PB6, {}, { standoffM: 14.74 });
+  const G95 = pointBuoys(world([...RIVER_FEATS, gbuoy(95, 1000, "Long Reach Buoy 2")])), b95 = { e: 95, n: 1000 }, p95 = plan(G95, PA, PB6), p95s = plan(G95, PA, PB6, {}, { standoffM: 14.74 });
   check("22l. ... AND AN OFFSHORE MARK: a buoy on the river's three-quarter line is passed 30 m off by the route that ships, in "
         + "calm water and at the standoff (9 m and 16 m until the review), and what is said of it is that it was kept between "
         + "her and its danger - not that she is inside its berth",
         () => [p95, p95s].every((r) => !r.error && near(leastTo(r.track, b95), 30.0, 0.7) && all(r, PN, 65.0, 1.0) && !!r.how.natural && !r.partial
                  && !(r.how.marks.offshoreClose > 0) && P.offshoreNote(r.how) === "1 offshore mark kept between her and its danger"),
         () => es(p95, PN) + ", " + f1(leastTo(p95.track, b95)) + " m; at the standoff " + f1(leastTo(p95s.track, b95)) + " m; \"" + P.offshoreNote(p95.how) + "\"");
+  // ... and the same buoy in SEA's 30 m of water: a passage's model draws it as its watch circle, 30 m about
+  const G95c = world([...RIVER_FEATS, gbuoy(95, 1000, "Long Reach Buoy 2")]), p95c = plan(G95c, PA, PB6), p95cs = plan(G95c, PA, PB6, {}, { standoffM: 14.74 });
+  const R95 = G95c.marks[0].depthM;
+  check("22lb. ... AND OUTSIDE ITS WATCH CIRCLE (watch_circles.js, 2026-12-03): the same buoy in " + R95 + " m of water is passed its "
+        + "30 m berth from the circle's edge - the natural channel's line held that far inside it, in calm water and at the "
+        + "standoff, the lane kept and what is said of it the same (with the line held from the buoy's charted position, "
+        + "the circle's berth was inside the lane, and the lane was taken down: her route as the search found it, 95 m off)",
+        () => R95 === 30 && [p95c, p95cs].every((r) => !r.error && near(leastTo(r.track, b95), 30.0 + R95, 0.7) && all(r, PN, 65.0 - R95, 1.0)
+                 && !!r.how.natural && !r.partial && !(r.how.marks.offshoreClose > 0) && P.offshoreNote(r.how) === "1 offshore mark kept between her and its danger"),
+        () => es(p95c, PN) + ", " + f1(leastTo(p95c.track, b95)) + " m; at the standoff " + es(p95cs, PN) + ", " + f1(leastTo(p95cs.track, b95))
+              + " m; natural " + !!p95c.how.natural + "; \"" + P.offshoreNote(p95c.how) + "\"");
   // THE JUDGE'S OWN ASKING (the second review, 2026-12-03). Her route jogs toward the buoy past a charted rock, and the
   // marks stage takes her round the buoy on its far side, 30 m off - asked or not, and on the lane of 2026-12-01. A
   // natural lane laid to that route passes the buoy 27 to 29 m off: the tree with the judge's clause removed

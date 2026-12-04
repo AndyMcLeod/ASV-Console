@@ -320,7 +320,9 @@ check("8. Upload routes mission.waypoints IN ORDER from the fix, laning only leg
             // the chart's alone, `ko`)
             // (2026-11-08: a survey's own leg on its survey's chart where one is handed in - `kSv`, null for a transit)
             && /wps\.forEach\(\(wp, i\)=>\{/.test(routePlan) && /const kSv = transit \? null : surveyLegKo\(ropts, wp\);/.test(routePlan)
-            && /const kL = transit \? koT : \(kSv \|\| ko\);/.test(routePlan)
+            // (2026-12-03: a transit leg in that model with the watch circles drawn, `koTC` - today's where they close
+            //  her way: tests/watch_circles.js)
+            && /let kL = transit \? koTC : \(kSv \|\| ko\);/.test(routePlan)
             && /legPath\(prev, wp, ref, kL, transit \? want : buf\)/.test(routePlan)
             && /const transit = keepRightAll \|\| i===0 \|\| !!\(transitAt && transitAt\.has\(i\)\);/.test(routePlan)
             && /if\(transit\)\{/.test(routePlan)

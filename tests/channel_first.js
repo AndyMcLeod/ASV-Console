@@ -913,7 +913,9 @@ const up = plan(W1, A1, B1), down = plan(W1, B1, A1), east = plan(W1, gll(300, -
   const left = P.channelGainShipped({ kr: { route: ownRoute }, df: null, cf: leftCf }, ownLeg, plainOf, outrank, GF, W1), judged2 = judged;
   const PJ16 = fs.readFileSync(JS("passage.js"), "utf8").split("\r\n").join("\n");
   const wiredGain = [/\(\{kr, df, cf\} = B\); leg = B\.leg; owHeld = B\.held;\n[^\n]*\n {4}cf = channelGainShipped\(\{kr, df, cf\}, first\.own \|\| first, plainLeg, outrank, ref, ko\);/,
-                     /\(\{kr, df, cf\} = B\); leg = B\.leg; owEntry\.held = B\.held;\n[^\n]*\n {8}cf = channelGainShipped\(\{kr, df, cf\}, first\.own \|\| first, plainLeg, outrank, ref, koT\);/].map((re) => re.test(PJ16));
+                     /\(\{kr, df, cf\} = B\); leg = B\.leg; owEntry\.held = B\.held;\n[^\n]*\n {8}cf = channelGainShipped\(\{kr, df, cf\}, first\.own \|\| first, plainLeg, outrank, ref, kL\);/].map((re) => re.test(PJ16));
+  // (routePlan's leg on the model it was laid on, `kL`: a transit's with the watch circles, or without where they closed it -
+  //  watch_circles.js, 2026-12-03)
   check("16d. ... AND WHAT IT GAINED IS SAID AGAINST THE ROUTE THAT SHIPS WITHOUT IT (passage.js channelGainShipped; the "
         + "second review): on an open-water leg the buoys judge what ships, and they can leave a different leg standing "
         + "with channel first than without it - so her own route on the leg is judged by the buoys as the plan was, with "

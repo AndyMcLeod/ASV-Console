@@ -280,21 +280,30 @@ check("11. SHE STARTS IN MARGIN WATER: she leaves it the short way - the water a
 // ── HIS WATER AT OAK ROCK ─────────────────────────────────────────────────────────────────────────────────────────────
 onOak(OAK);
 const south = P.planNogoRoute(NORTH, SOUTH, O), north = P.planNogoRoute(SOUTH, NORTH, O);
-onOak(OAK0);
+// (the CONTROL and the layer alone with each buoy a POINT, its charted depth taken off: since 2026-12-03 a passage's model
+//  draws Oak Rock Buoy 2 as its watch circle, 18.2 m about - watch_circles.js - and its berth from the circle's edge
+//  alone keeps today's planner off the patch, so the control said nothing of the layer: 0 m over it, 48 m east of the buoy)
+const pointBuoys = (ko) => ({ ...ko, marks: ko.marks.map(({ depthM, ...m }) => m), points: ko.points.map(({ depthM, ...p }) => p),
+                              aids: (ko.aids || []).map(({ depthM, ...a }) => a) });
+onOak(pointBuoys(OAK0));
 const south0 = P.planNogoRoute(NORTH, SOUTH, O);
+onOak(pointBuoys(OAK));
+const southP = P.planNogoRoute(NORTH, SOUTH, O);
 const legsClear = (route, ko) => { for (let i = 1; i < route.length; i++) if (!legClear(route[i - 1], route[i], OF, ko, 5)) return false; return true; };
 const patchAt = (r, from) => { const s = sampled(OF, [from, ...r.route], 2); let m = 0;
   for (let i = 1; i < s.length; i++) if (nearPair(s[i].n) && patchRings.some((rg) => pip(s[i], rg))) m += Math.hypot(s[i].e - s[i - 1].e, s[i].n - s[i - 1].n);
   return m; };
 check("12. HIS GO-TO'S WATER, BOUND SOUTH: between Oak Rock Buoy 2 and Thacher Island Buoy 1 and NONE of it over the 5.4-9.1 m "
       + "patch about them (the shallow spot) - both offshore marks still kept, every leg clear of the floor's model, no stretch "
-      + "between her start and her end said at her floor; the CONTROL (today's planner, no layer) between them too, but over the "
-      + "patch's edge",
+      + "between her start and her end said at her floor; and with the buoys as points (no watch circles), the layer alone "
+      + "keeps her off the patch where the CONTROL (today's planner, no layer) passes between them too, but over the patch's edge",
       () => !south.error && patchAt(south, NORTH) === 0 && atPair([NORTH, ...south.route]) > OAK2.e && atPair([NORTH, ...south.route]) < THA1.e
             && south.how.marks.offshore === 2 && south.how.marks.offshoreWrong === 0 && legsClear([NORTH, ...south.route], OAK0)
-            && south.deep.runs.every((r) => r.end) && !south0.error && patchAt(south0, NORTH) > 20,
+            && south.deep.runs.every((r) => r.end) && !southP.error && patchAt(southP, NORTH) === 0 && southP.how.marks.offshoreWrong === 0
+            && !south0.error && patchAt(south0, NORTH) > 20,
       () => "deep: over the patch " + f0(patchAt(south, NORTH)) + " m, " + f0(atPair([NORTH, ...south.route]) - OAK2.e) + " m east of Oak Rock 2, "
             + JSON.stringify(south.how.marks) + ", runs " + JSON.stringify(south.deep.runs.map((r) => [f0(r.m), r.why]))
+            + "; points, the layer alone: over it " + f0(patchAt(southP, NORTH)) + " m, " + f0(atPair([NORTH, ...southP.route]) - OAK2.e) + " m east of Oak Rock 2"
             + "; control: over it " + f0(patchAt(south0, NORTH)) + " m, " + f0(atPair([NORTH, ...south0.route]) - OAK2.e) + " m east of Oak Rock 2");
 check("13. ... AND BOUND NORTH THE SAME",
       () => !north.error && patchAt(north, SOUTH) === 0 && atPair([SOUTH, ...north.route]) > OAK2.e && atPair([SOUTH, ...north.route]) < THA1.e
