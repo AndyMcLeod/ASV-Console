@@ -529,6 +529,8 @@ function world(opts) {
                            // read takes nothing and each plan is laid in the chart's model; the read itself is
                            // tests/chart_box.js's subject (10). The banner's words for what one names are the page's own.
                            + 'const readPassageAis = async () => { out.aisReads++; }, openWaterRead = async () => { out.owReads++; if (W.owRead) W.owRead(out.owReads); return null; };' + "\n" + grab("mooredNote") + "\n"
+                           // (the routing measures' words, 2026-12-04: the page's own)
+                           + grab("precautionWords") + "\n" + grab("precautionNote") + "\n" + grab("flowNote") + "\n"
                            // THE ROUTE WORKER (2026-10-12) is not here: each search runs on this thread as it always did (tests/route_worker.js);
                            // and the four stop-class presses withdraw a plan in flight - the page's own (tests/route_worker.js 12-13)
                            // (W.searching: what is pressed while the search runs - 54d)

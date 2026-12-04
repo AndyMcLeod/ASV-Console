@@ -194,7 +194,7 @@
 import { inBB, pinp, segSamplesEN } from './geometry.js';
 import {
   blocked, legClear, legClearEN, firstBlockAlong, clearanceM, legCrosses, legCrossesEN,
-  extendCenterline, systemCenterline, channelPolys, deepSoftAt, TRACK_HALF_MAX_M,
+  extendCenterline, systemCenterline, channelPolys, deepSoftAt, TRACK_HALF_MAX_M, flowDirOk,
 } from './keepouts.js';
 import { stampSeg, dilateGrid, rasterKeepouts } from './raster.js';
 // A MARK IS NOT A WALL - a lateral mark, and a safe-water mark (2026-12-03, aids.js).
@@ -225,6 +225,41 @@ const MAX_DIM = 1400;
 // ── Occupancy raster ────────────────────────────────────────────────────────
 
 // ── The search ──────────────────────────────────────────────────────────────
+
+/** The course of each of routeAround's eight moves (its `nb`, in that order), degrees true. */
+const NB_BRG = [90, 270, 0, 180, 45, 135, 315, 225];
+/**
+ * TRAFFIC LANES WITH THE FLOW, ON THE SEARCH'S GRID (keepouts.js armFlow, 2026-12-04): each cell's moves, a bit for each
+ * of the eight (NB_BRG's order) - set where a move that way keeps the rule in every flow area the cell is in or within a
+ * cell of (rasterKeepouts' own fill and dilation, at no buffer: a cell a lane's edge passes near is held to the lane, so
+ * a run of the search's own cells keeps the rule wherever the exact test asks it, legClearEN). Null where `flow` has no
+ * area over the grid.
+ *   ⚠ EACH AREA FILLED IN ITS OWN WINDOW OF THE GRID (the review, 2026-12-04): its box and FLOW_RASTER_PAD cells about
+ * it, on the grid's own cells. Filled over the whole grid - a fill, a dilation and a pass for each group of areas - it
+ * cost 25-55 ms a group on every search, 124-661 ms a search on grids 1400-2000 cells a side, wherever the lanes lay.
+ */
+const FLOW_RASTER_PAD = 3;
+export function flowRaster(flow, W, H, x0, y0, cell) {
+  if (!flow || !flow.areas || !flow.areas.length) return null;
+  let fm = null;
+  for (const c of flow.areas) {
+    const gx0 = Math.max(0, Math.floor((c.bb.x0 - x0) / cell) - FLOW_RASTER_PAD);
+    const gy0 = Math.max(0, Math.floor((c.bb.y0 - y0) / cell) - FLOW_RASTER_PAD);
+    const gx1 = Math.min(W - 1, Math.ceil((c.bb.x1 - x0) / cell) + FLOW_RASTER_PAD);
+    const gy1 = Math.min(H - 1, Math.ceil((c.bb.y1 - y0) / cell) + FLOW_RASTER_PAD);
+    if (!(gx0 <= gx1 && gy0 <= gy1)) continue;
+    let m = 0;
+    for (let k = 0; k < 8; k++) if (flowDirOk(NB_BRG[k], c)) m |= 1 << k;
+    const w = gx1 - gx0 + 1, h = gy1 - gy0 + 1, g = new Uint8Array(w * h);
+    rasterKeepouts(g, w, h, x0 + gx0 * cell, y0 + gy0 * cell, cell, { polys: [{ ring: c.ring, bb: c.bb }], lines: [], points: [] }, 0);
+    if (!fm) fm = new Uint8Array(W * H).fill(255);
+    for (let y = 0; y < h; y++) {
+      const r = (gy0 + y) * W + gx0, q = y * w;
+      for (let x = 0; x < w; x++) if (g[q + x]) fm[r + x] &= m;
+    }
+  }
+  return fm;
+}
 
 /**
  * Route a blocked transit A→B around the keep-outs.
@@ -259,6 +294,8 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
   const NY = (gy) => y0 + gy * cell;
   const blk = new Uint8Array(W * H);
   rasterKeepouts(blk, W, H, x0, y0, cell, ko, buffer);
+  // (a traffic lane's flow, where a planner armed it: the moves each cell allows - flowRaster)
+  const fm = ko.flow ? flowRaster(ko.flow, W, H, x0, y0, cell) : null;
 
   // Start and goal may themselves sit in the buffer — a vessel alongside a
   // dock, or a line end at marginal charted depth. Snap to the nearest free
@@ -294,7 +331,9 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
   //  page loads a plan's buffer under that cap (min_depth_floor 18i), but a hull file's own planning.nogo_buffer_m,
   //  which the console takes at any size, still floors the buffer above it.)
   const snapR = Math.max(6, Math.ceil(90 / cell));
-  const freeNear = (gx, gy, from) => {
+  // (`toEnd`: the goal's snap - she sails that leg from the cell TO the goal, and a traffic lane's flow is judged that
+  //  way: legClearEN(c, goal), the review 2026-12-04)
+  const freeNear = (gx, gy, from, toEnd = false) => {
     const held = !blocked(from, ko, buffer);
     const rIn = held ? buffer : endClearEN(from, ko, buffer), touching = !held && blocked(from, ko, rIn);
     for (let r = 0; r <= snapR; r++) {
@@ -303,14 +342,14 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
           const x = gx + dx, y = gy + dy;
           if (x < 0 || y < 0 || x >= W || y >= H || blk[y * W + x]) continue;
           const c = { e: EX(x), n: NY(y) };
-          if (!legCrossesEN(from, c, ko) && (touching || legClearEN(from, c, ko, rIn))) return [x, y];
+          if (!legCrossesEN(from, c, ko) && (touching || (toEnd ? legClearEN(c, from, ko, rIn) : legClearEN(from, c, ko, rIn)))) return [x, y];
         }
       }
     }
     return null;
   };
   const s = freeNear(Math.round((ae.e - x0) / cell), Math.round((ae.n - y0) / cell), ae);
-  const g = freeNear(Math.round((be.e - x0) / cell), Math.round((be.n - y0) / cell), be);
+  const g = freeNear(Math.round((be.e - x0) / cell), Math.round((be.n - y0) / cell), be, true);
   if (!s || !g) return null;
 
   const gS = s[1] * W + s[0], gG = g[1] * W + g[0], N = W * H;
@@ -371,11 +410,16 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
     closed[cur] = 1;
     if (cur === gG) { found = true; break; }
     const cgx = cur % W, cgy = (cur / W) | 0;
-    for (const [dx, dy, w] of nb) {
+    for (let k = 0; k < 8; k++) {
+      const [dx, dy, w] = nb[k];
       const nx = cgx + dx, ny = cgy + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const ni = ny * W + nx;
       if (blk[ni]) continue;
+      // A TRAFFIC LANE WITH ITS FLOW (flowRaster): a move that way must keep the rule in the cell it enters and in the
+      // cell it leaves - but the first: her own position may lie in a lane she has to leave (or a split point in one),
+      // and the cell she enters next holds her to it.
+      if (fm && (!((fm[ni] >> k) & 1) || (cur !== gS && !((fm[cur] >> k) & 1)))) continue;
       // No diagonal CORNER-CUT: squeezing between two blocked cells that touch
       // only at a corner is a path through a gap of zero width.
       //
@@ -1199,9 +1243,47 @@ export const CHART_GIVE_WAY_M = 300;
 /** The charted channels of a model: its Fairway and Dredged Area rings, not the buoy-gate corridors - and (2026-12-04,
  *  phase 4 of chart first, buoys by role) the corridors about its recommended tracks and ranges (keepouts.js trackChans):
  *  the chart's lane rides a track as it rides a fairway, right of the line. (`tracks` false: the Fairway and Dredged Area
- *  rings alone - channel first's channels to bring her into, channelfirst.js.) */
-const chartRings = (ko, tracks = true) => [...((ko && ko.chans) || []).filter((c) => c.charted),
-                                           ...(tracks ? (ko && ko.trackChans) || [] : [])];
+ *  rings alone.)
+ *  ... AND THE LANES OF THE CHART'S ROUTES (2026-12-04, the routing measures - keepouts.js routeAreas, `ko.routes`): a
+ *  two-way route and a deep-water route are ridden as a fairway is (his call: "Like a fairway"), and a traffic lane WITH
+ *  ITS FLOW on its starboard edge (his call: "Use lanes with the flow") - chartOwnership, WHERE SHE RIDES A ROUTE'S LANE. A one-way lane
+ *  is ridden only where she runs with its flow (routeAlong), and one whose direction the chart copy does not carry is
+ *  not ridden at all. `routes`: 'all' (the lane), 'twoway' (channel first's: the routes she is brought into -
+ *  channelfirst.js cfRings), false (none). A lane that holds a charted channel or a track's corridor is none of them
+ *  (keepouts.js ringHolds, `holdsChannel`): the channel governs there. */
+export const chartRings = (ko, tracks = true, routes = 'all') => [
+  ...((ko && ko.chans) || []).filter((c) => c.charted),
+  ...(tracks ? (ko && ko.trackChans) || [] : []),
+  ...(routes ? ((ko && ko.routes) || []).filter((c) => !c.unread && !c.holdsChannel && (routes === 'all' || !c.oneWay)) : []),
+];
+/** The chart's lane's names for the lanes of a route (keepouts.js routeAreas `src`). */
+export const ROUTE_SRCS = new Set(['route', 'deepwater', 'tss']);
+/** A route this wide across her track or more has no middle to ride three quarters across: she keeps to its starboard
+ *  half, no nearer the middle than ROUTE_HALF_IN of its width and no nearer its starboard edge than that (his call,
+ *  2026-12-04, "Like a fairway": ridden as a fairway, and in one too wide for a middle - Boston's whale routes - kept to
+ *  its starboard half wherever she is in one). Channel first's own MAX_WIDTH_M (meters). */
+export const ROUTE_WIDE_M = 800;
+/** ... an eighth of the width (my number: 460 m in Boston's 3.7 km whale routes). */
+export const ROUTE_HALF_IN = 1 / 8;
+/** A traffic lane is ridden on its starboard edge, as a ship keeps to it (his call, "Use lanes with the flow"): this share of its
+ *  width in from that edge, the standoff at least (my number: an eighth - 250-350 m in Boston's 2-3 km lanes). */
+export const ROUTE_TSS_IN = 1 / 8;
+/** Her course runs along a route's lane where it is within this of the line the chart says the lane runs on (ORIENT) - its
+ *  reciprocal too in a two-way lane, its flow alone in a one-way one (degrees; my number). */
+export const ROUTE_ALONG_DEG = 30;
+/** How far a route's lane is marched across her track (meters: Boston's whale routes are 2.6-3.7 km wide, its traffic
+ *  lanes 2-3 km), at ROUTE_MARCH_STEP_M and then to the lane's own step. */
+export const ROUTE_MARCH_MAX_M = 8000;
+export const ROUTE_MARCH_STEP_M = 20;
+/** The smaller angle between two bearings, degrees 0-180. */
+const bearingGap = (a, b) => { const d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; };
+/** Whether a course `brg` (degrees true) runs along the route lane `c` (ROUTE_ALONG_DEG): null where the lane carries no
+ *  direction (the caller measures it instead). */
+export function routeAlong(brg, c) {
+  if (c.orient == null) return null;
+  const d = bearingGap(brg, c.orient);
+  return c.oneWay ? d <= ROUTE_ALONG_DEG : (d <= ROUTE_ALONG_DEG || d >= 180 - ROUTE_ALONG_DEG);
+}
 
 /** The unit tangent and its starboard normal at each point of an EN polyline, over `h`
  *  points either way. */
@@ -1285,7 +1367,7 @@ function median(a) {
  *   the marks the chart's lane gives way to (CHART_GIVE_WAY_M).
  */
 export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf, opts = {}) {
-  const rings = chartRings(ko, opts.tracks !== false);
+  const rings = chartRings(ko, opts.tracks !== false, opts.routes ?? 'all');
   if (!pathLL || pathLL.length < 2 || !rings.length) return null;
   const en = pathLL.map((p) => frame.toEN(p));
   const STEP = Math.max(25, buf * 7), MS = Math.max(2, buf / 2), STANDOFF = Math.max(buf + 2, 6);
@@ -1328,10 +1410,16 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
   // ⚠ ... AND EITHER BEFORE A TRACK'S CORRIDOR (keepouts.js trackChans, 2026-12-04): one begun in a Fairway or a Dredged
   // Area is measured on those rings alone, one begun in a corridor on the corridors alone. Measured on all of them, a
   // track 120 m beside a Dredged Area took her lane out of the dredged channel to 190 m (the review of phase 4).
-  const real = rings.filter((c) => c.src !== 'track' && c.src !== 'range');
+  // ⚠ ... AND ANY OF THEM BEFORE A ROUTE'S LANE (the routing measures, 2026-12-04): a cross-section begun in a Fairway, a
+  // Dredged Area or a track's corridor is measured on those, one begun in a route's lane on the routes' lanes alone - a
+  // deep-water route about a dredged channel is the channel's water where she is in the channel.
+  const real = rings.filter((c) => c.src !== 'track' && c.src !== 'range' && !ROUTE_SRCS.has(c.src));
   const lanes = rings.filter((c) => c.src === 'track' || c.src === 'range');
+  const routesS = rings.filter((c) => ROUTE_SRCS.has(c.src));
   const setAt = (p) => (fair.length && inSet(p, fair) ? fair : real.length && inSet(p, real) ? real
-    : lanes.length && inSet(p, lanes) ? lanes : rings);
+    : lanes.length && inSet(p, lanes) ? lanes : routesS.length && inSet(p, routesS) ? routesS : rings);
+  // (the route lanes a point stands in)
+  const routesAt = (p) => routesS.filter((c) => inBB(p, c.bb, 0) && pinp(p, c.ring));
   // INVARIANT 1, as in the unmarked lane: a mark is not a wall.
   const koWall = {
     polys: ko.polys || [], lines: ko.lines || [],
@@ -1347,8 +1435,20 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
   // the first on the other, so it is put half a step back (taken at the step that found it,
   // both edges read a step wide and the lane sat 1.5 m to starboard of the three-quarter line).
   const edge = (i, sg, from, S) => {
+    if (S === routesS && routesS.length) return routeEdge(i, sg, from, S);
     for (let d = from + MS; d <= from + CHART_MARCH_MAX_M; d += MS) if (!inSet(at(i, sg * d), S)) return d - MS / 2;
     return null;
+  };
+  // A ROUTE'S LANE IS MARCHED FURTHER, AND COARSE FIRST (2026-12-04): Boston's whale routes are 3.7 km wide and its traffic
+  // lanes 3 km, past CHART_MARCH_MAX_M from a sample near one edge - so to ROUTE_MARCH_MAX_M, ROUTE_MARCH_STEP_M at a time,
+  // and the last step again at the lane's own (MS): the edge to the half step, as edge's.
+  const routeEdge = (i, sg, from, S) => {
+    const D = ROUTE_MARCH_STEP_M;
+    let d = from;
+    while (d + D <= from + ROUTE_MARCH_MAX_M && inSet(at(i, sg * (d + D)), S)) d += D;
+    if (d + D > from + ROUTE_MARCH_MAX_M) return null;
+    for (let q = d + MS; q < d + D; q += MS) if (!inSet(at(i, sg * q), S)) return q - MS / 2;
+    return d + D - MS / 2;
   };
   const chord = (i, reach) => {
     if (inAny(samp[i])) {
@@ -1398,6 +1498,25 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
   // three quarters across THE PATCH, 216 m to port of the fairway's middle.
   const along = (i, c) => {
     const m = at(i, (c.xL + c.xR) / 2), need = Math.max(CHART_ALONG_RATIO * (c.xR - c.xL), MIN_RUN);
+    // A ROUTE'S LANE SAYS WHICH WAY IT RUNS (ORIENT, 2026-12-04): she runs along it where her course is within
+    // ROUTE_ALONG_DEG of that line - of its flow alone in a one-way lane, so a lane she would run against is never hers
+    // to ride (routeAlong). A lane 3 km wide is 4.5 km "along" by the measure below, past any march; and a lane cut at
+    // the cells' seams into pieces 300 m long says nothing by its extent. Where no lane there carries a direction, the
+    // extent is measured as a channel's is, coarse.
+    if (c.S === routesS) {
+      const rs = routesAt(m), brg = (Math.atan2(TAN[i][0], TAN[i][1]) * 180 / Math.PI + 360) % 360;
+      const said = rs.map((r) => routeAlong(brg, r)).filter((v) => v != null);
+      if (said.length) return said.some((v) => v);
+      let ext = 0;
+      for (const sg of [1, -1]) {
+        for (let d = ROUTE_MARCH_STEP_M; d <= ROUTE_MARCH_MAX_M; d += ROUTE_MARCH_STEP_M) {
+          if (!inSet({ e: m.e + TAN[i][0] * sg * d, n: m.n + TAN[i][1] * sg * d }, c.S)) break;
+          ext += ROUTE_MARCH_STEP_M;
+          if (ext >= need) return true;
+        }
+      }
+      return false;
+    }
     let ext = 0;
     for (const sg of [1, -1]) {
       for (let d = AS; d <= CHART_MARCH_MAX_M; d += AS) {
@@ -1525,6 +1644,22 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
     for (let i = 0; i < N; i++) if (Math.abs(st[i] - pr.s) <= CHART_GIVE_WAY_M) { kind[i] = 'out'; gave[i] = 1; }
   }
   // A real stretch, with her actually IN the channel somewhere along it (MIN_RUN, above).
+  // WHERE SHE RIDES A ROUTE'S LANE (his calls, 2026-12-04). `rk[i]`: what the lane at sample i rides, where it is a
+  // route's - 'tss' (a traffic separation scheme's lane or a recommended traffic lane: on its STARBOARD EDGE, an eighth
+  // of its width in from it and never nearer than the standoff - ROUTE_TSS_IN); 'routeWide' / 'deepwaterWide' (a
+  // two-way or a deep-water route wider than ROUTE_WIDE_M: anywhere in its STARBOARD HALF, an eighth of its width in
+  // from the middle and from the edge - ROUTE_HALF_IN - where she already is if she is in that band, else its nearest
+  // edge); 'route' / 'deepwater' (one no wider: three quarters across, as a fairway). A lane in a traffic lane AND a
+  // route at once is the traffic lane's: its flow is the stricter. (null: a Fairway's, a Dredged Area's, a track's.)
+  const rk = new Array(N).fill(null);
+  const routeMode = (k, c) => {
+    if (c.S !== routesS) return null;
+    let rs = routesAt(at(k, (c.xL + c.xR) / 2));
+    if (!rs.length) rs = routesAt(samp[k]);
+    if (rs.some((r) => r.src === 'tss')) return 'tss';
+    const dw = rs.length > 0 && rs.every((r) => r.src === 'deepwater');
+    return (dw ? 'deepwater' : 'route') + (c.xR - c.xL > ROUTE_WIDE_M ? 'Wide' : '');
+  };
   const T = new Float64Array(N), own = new Uint8Array(N);
   for (let i = 1; i < N - 1; i++) {
     if (kind[i] !== 'good') continue;
@@ -1532,9 +1667,15 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
     while (j < N - 1 && kind[j] === 'good') { if (ch[j].inside) anyIn = true; j++; }
     if (anyIn && (j - i) * STEP >= MIN_RUN) {
       for (let k = i; k < j; k++) {
-        const c = ch[k], w = c.xR - c.xL;
+        const c = ch[k], w = c.xR - c.xL, mode = routeMode(k, c);
         let x = c.xL + w * (0.5 + LANE_FRAC / 2);
         x = w > 2 * STANDOFF ? Math.max(c.xL + STANDOFF, Math.min(c.xR - STANDOFF, x)) : (c.xL + c.xR) / 2;
+        if (mode === 'tss' && w > 2 * STANDOFF) x = Math.max((c.xL + c.xR) / 2, c.xR - Math.max(STANDOFF, w * ROUTE_TSS_IN));
+        else if (mode && /Wide$/.test(mode)) {
+          const hi = c.xR - Math.max(STANDOFF, w * ROUTE_HALF_IN), lo = Math.min(hi, c.xL + w * (0.5 + ROUTE_HALF_IN));
+          x = Math.max(lo, Math.min(hi, 0));
+        }
+        rk[k] = mode;
         // INVARIANT 4: where the quarter-width point is foul (a pier, a bridge's pier, a shoal),
         // the nearest to it that is clear either way, never to port of the middle of the channel
         // nor nearer its starboard edge than the standoff. Where none is, the sample is still
@@ -1548,7 +1689,9 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
         // of the buffer, as before: the standoff's re-gate splices what is left)
         found: for (const r of clr > buf ? [clr, buf] : [buf]) {
           for (const df of cands) {
-            const f = 0.5 + LANE_FRAC / 2 + df, xc = c.xL + w * f;
+            // (about the route's own line where she rides one - the fraction across that `xs` is - else three quarters,
+            //  as it always was)
+            const f = (mode ? (xs - c.xL) / w : 0.5 + LANE_FRAC / 2) + df, xc = c.xL + w * f;
             if (f < 0.5 - 1e-9 || (w > 2 * STANDOFF && (xc < c.xL + STANDOFF - 1e-9 || xc > c.xR - STANDOFF + 1e-9))) continue;
             if (!blocked(at(k, df === 0 ? xs : xc), ko, r)) { x = df === 0 ? xs : xc; break found; }
           }
@@ -1725,7 +1868,7 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
     }
     i = j;
   }
-  return { samp, st, N, STEP, SB, TAN, ch, own, gave, ramp, T, lat, en, at, total: rs.total };
+  return { samp, st, N, STEP, SB, TAN, ch, own, gave, ramp, T, lat, en, at, rk, total: rs.total };
 }
 
 /**
@@ -3578,8 +3721,10 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     return polys.length ? { polys, lines: [], points: [] } : null;
   })();
   const chansSaid = natOn ? (ko.chans || []).filter((c) => !c.charted) : [];
-  // (a track's corridor the same, 2026-12-04: the chart's lane - keepouts.js trackChans)
-  const chansCut = natOn ? chartRings(ko) : [];
+  // (a track's corridor the same, 2026-12-04: the chart's lane - keepouts.js trackChans. NOT a route's lane: a two-way
+  //  route 3 km wide about a river's mouth is no cut through it to keep three quarters across - the chart's lane rides
+  //  a route where she is in one, by its own rules)
+  const chansCut = natOn ? chartRings(ko, true, false) : [];
   const inCut = (q) => { for (const c of chansCut) if (inRing(q, c)) return true; return false; };
   const saidAcross = (i, s, p) => {
     if (chansCut.length && inCut(samp[i])) return true;
@@ -5393,9 +5538,12 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
         const set = (O.ch && O.ch[i] && O.ch[i].S) || all;
         let hit = at(O.at(i, O.T[i]), set);
         if (!hit.length) hit = at(O.samp[i], set);
-        for (const c of hit) by.add(c.src === 'track' || c.src === 'range' ? c.src : 'channel');
+        // (a route's lane says how she rode it - chartOwnership's `rk`: 'route', 'routeWide', 'deepwater', 'deepwaterWide',
+        //  'tss' - 2026-12-04)
+        for (const c of hit) by.add(c.src === 'track' || c.src === 'range' ? c.src
+          : ROUTE_SRCS.has(c.src) ? (O.rk && O.rk[i]) || c.src : 'channel');
       }
-      return ['channel', 'track', 'range'].filter((s) => by.has(s));
+      return ['channel', 'track', 'range', 'route', 'routeWide', 'deepwater', 'deepwaterWide', 'tss'].filter((s) => by.has(s));
     })();
     // (and a mark the chart's lane governs, on its wrong hand on this route: THE BUOY'S HAND IS THE FINAL CHECK, below)
     const chartWrong = chartWrongSaid(clean, frame, passed.marks);

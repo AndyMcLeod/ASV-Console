@@ -60,14 +60,14 @@ import { HOLD_RADIUS_MIN_M, holdClearM, holdMarginM, snapCapM, snapClearRadial }
 // The vessels NOT under way, laid round by a passage as a pier is (passageKo, 2026-10-07).
 import { aisMooredKeepouts } from "./ais_keepout.js";
 import { OPEN_WATER, openWaterLeg } from "./openwater.js";
-import { CHANNEL_FIRST, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
+import { CHANNEL_FIRST, cfCharted, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
 import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
 // AIDS BY ROLE (2026-12-03): the special-purpose marks near her route, named on the Intent card.
 import { SPECIAL_NEAR_M, specialNear } from "./aids.js";
 // WATCH CIRCLES (2026-12-03): each floating buoy a circle of its charted depth, in a passage's model.
 import { circleEnds, circleKo, circlesSaid } from "./watchcircles.js";
-import { DEEP_BERTH_M, DEEP_MARGIN_M, bbOf, blocked, clearanceM, deepSplit } from "./keepouts.js";
-import { pinp } from "./core_geometry.js";
+import { DEEP_BERTH_M, DEEP_MARGIN_M, FLOW_MIN_LEG_M, FLOW_WITH_DEG, armFlow, bbOf, blocked, clearanceM, deepSplit, flowBlockAlong, flowDirOk } from "./keepouts.js";
+import { dSeg, inBB, pinp } from "./core_geometry.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
 import { LANE_FRAC, SEG_LEN_M, buoyChannelLane, narrowChannelLane, smoothTrack,
@@ -215,6 +215,13 @@ export function laneHow(how){
     if(by.includes("channel")) parts.push("right of center in the charted channel");
     if(by.includes("track")) parts.push("right of the recommended track");
     if(by.includes("range")) parts.push("right of the range line");
+    // (the chart's routing measures, 2026-12-04 - his calls: a two-way route and a deep-water route ridden like a
+    //  fairway, in the starboard half of one wider than 800 m; a traffic lane on its starboard edge, with its flow)
+    if(by.includes("route")) parts.push("right of center in the two-way route");
+    if(by.includes("routeWide")) parts.push("in the starboard half of the two-way route");
+    if(by.includes("deepwater")) parts.push("right of center in the deep-water route");
+    if(by.includes("deepwaterWide")) parts.push("in the starboard half of the deep-water route");
+    if(by.includes("tss")) parts.push("on the starboard edge of the traffic lane, with its flow");
   }
   // (the stretch of her route between single marks, where the chart draws no channel: routing.js buoyedReachLane)
   if(how && how.reach) parts.push("right of center in the buoyed channel");
@@ -1144,12 +1151,15 @@ export function channelShipFault(A, B, ref, ko, buf, found, verdicts){
     }
     return bd;
   };
-  // {m: meters of X's route in margin water outside every charted channel; at: where a fault for it is placed}
+  // {m: meters of X's route in margin water outside every charted channel - a Fairway, a Dredged Area: not a route's
+  //  lane or a track's corridor, which promise no depth (cfCharted, the review 2026-12-04); at: where a fault for it is
+  //  placed}
+  const charted = cfCharted(ko);
   const shoal = (X, moved) => {
     let m = 0, most = 0, at = null, mostOwn = 0, atOwn = null;
     for(const r of marginRuns(X.kr.route, ref, ko, found, X.df ? X.df.ko.deep.soft : [])){
       if(r.channel) continue;
-      const o = lenLL(ref, r.pts) - inChannelM(r.pts, ref, ko);
+      const o = lenLL(ref, r.pts) - inChannelM(r.pts, ref, ko, charted);
       m += o;
       if(o > most){ most = o; at = ref.toEN(r.at); }
       if(!moved) continue;
@@ -1251,6 +1261,10 @@ export function planNogoRoute(from, to, opts){
   // (`circles.closed`). A maneuver is planned on today's model. (legCircled: today's model is searched first.)
   // (... and a circle about her start or her end is a point: she leaves and comes to her berth's buoys as today -
   //  watchcircles.js circleEnds)
+  // TRAFFIC LANES WITH THE FLOW (2026-12-04, his call "Use lanes with the flow" - keepouts.js armFlow): a passage is laid
+  // with a traffic lane's flow ARMED, and every stage below plans on it; a maneuver is not held to it (the way round a
+  // contact, the way back onto a line or onto station - a few hundred meters of avoidance).
+  if(passage) ko = armFlow(ko, [ref.toEN(from), ref.toEN(to)]);
   const koC = passage ? circleEnds(circleKo(ko, buf, want), [ref.toEN(from), ref.toEN(to)]) : ko;
   const hasC = koC !== ko && !!koC.circleR && koC.circleR.size > 0;
   const at = (r) => { if(hasC) return legCircled(from, to, ref, ko, koC, r);
@@ -1259,7 +1273,8 @@ export function planNogoRoute(from, to, opts){
   if(!got && want > buf){ got = at(buf); insideStandoff = !!got; }
   let leg = got ? got.leg : null;
   const kP = got ? got.ko : koC;
-  if(!leg){ const fb=firstBlockAlong(from, to, ref, ko, buf);
+  // (nothing on her straight line, in a passage: the traffic lane whose rule it breaks - keepouts.js flowBlockAlong)
+  if(!leg){ const fb=firstBlockAlong(from, to, ref, ko, buf) || (passage ? flowBlockAlong(from, to, ref, ko) : null);
     return {error:"no clear route to the target — every path crosses "+(fb?fb.info.kind:"a nogo zone"),
             reason:{mode:"boxed", info:fb?fb.info:null, at:fb?fb.at:null, target:to}}; }
   const circlesClosed = kP !== koC, circlesSide = !!(got && got.side);   // (... and why: legCircled `side`)
@@ -1365,6 +1380,8 @@ export function planNogoRoute(from, to, opts){
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
           tracks,
           special: specialSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
+          precaution: precautionSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
+          flow: flowSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
           circles: passage ? circlesSaid(circlesClosed ? [] : [[{lat: from.lat, lon: from.lon}, ...route]],
                                          circlesClosed ? [[{lat: from.lat, lon: from.lon}, ...route]] : [], ref, koC, circlesClosed ? 1 : 0,
                                          circlesSide ? 1 : 0) : null,
@@ -1378,6 +1395,77 @@ export function planNogoRoute(from, to, opts){
 export function specialSaid(routeLL, ref, ko){
   const marks = specialNear(routeLL, ref, ko && ko.aids);
   return marks.length ? {nearM: SPECIAL_NEAR_M, marks} : null;
+}
+/** THE PRECAUTIONARY AREAS a plan's route enters (keepouts.js routeAreas, `ko.precautions`): {n, names (each area's own
+ *  name, in the order she enters them; "" for one the chart names not)}, or null. His call (2026-12-04, "Name it, no
+ *  route change"): an area where the chart asks a vessel to navigate with particular caution - a harbor's entrance, where
+ *  a scheme's lanes meet - is NAMED on the Intent card and the plan's note, and the route is not changed for it. Read
+ *  along the route as it ships, every PRECAUTION_STEP_M or less: a route that only starts or ends in one enters it too.
+ */
+export const PRECAUTION_STEP_M = 20;
+export function precautionSaid(routeLL, ref, ko){
+  const areas = (ko && ko.precautions) || [];
+  if(!areas.length || !routeLL || routeLL.length < 1 || !ref) return null;
+  const E = routeLL.map((p) => ref.toEN(p)), hit = new Set();
+  const look = (p) => { for(let a = 0; a < areas.length; a++) if(!hit.has(a) && inBB(p, areas[a].bb, 0) && pinp(p, areas[a].ring)) hit.add(a); };
+  look(E[0]);
+  for(let i = 1; i < E.length; i++){
+    const a = E[i - 1], b = E[i], n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / PRECAUTION_STEP_M));
+    for(let k = 1; k <= n; k++) look({e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n});
+  }
+  if(!hit.size) return null;
+  return {n: hit.size, names: [...hit].map((a) => areas[a].name || "")};
+}
+/** WHAT A PLAN SAYS OF THE TRAFFIC LANES (keepouts.js armFlow, 2026-12-04): {with, across, against (her route's runs
+ *  through one-way lanes, each judged by its LEGS against the lane's flow there: `against` a run with FLOW_MIN_LEG_M or
+ *  more of it on courses the lane's rule refuses (flowDirOk) - however short each leg, so a chain of legs each too short
+ *  for the planner to judge is said - `with` a run whose legs run within FLOW_WITH_DEG of the flow for most of its
+ *  length, else `across`), released (the unread lanes her plan starts or ends in, the rule lifted there), unread (the unread LANES -
+ *  not zones - she was kept out of within FLOW_NEAR_M of her route, measured to the lane itself)}, or null where `ko`
+ *  carries no armed flow or none of it touches her route. Read every FLOW_SAY_STEP_M along the route as it ships.
+ *    ⚠ BY ITS LEGS, NOT ITS CHORD (the review, 2026-12-04). Judged by its course from where it entered to where it left,
+ *  a south-bound route that stepped into a north-bound lane square to the flow and out again square - every leg
+ *  lawful - was said to have run AGAINST the flow: its entry and exit points lay south of each other. */
+export const FLOW_SAY_STEP_M = 20;
+export const FLOW_NEAR_M = 1000;
+export function flowSaid(routeLL, ref, ko){
+  const fl = ko && ko.flow;
+  if(!fl || !routeLL || routeLL.length < 2 || !ref) return null;
+  const lanes = fl.areas.filter((c) => !c.zone && c.orient != null);
+  const E = routeLL.map((p) => ref.toEN(p)), S = [];
+  for(let i = 1; i < E.length; i++){
+    const a = E[i - 1], b = E[i], n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / FLOW_SAY_STEP_M));
+    for(let k = i === 1 ? 0 : 1; k <= n; k++) S.push({e: a.e + (b.e - a.e) * k / n, n: a.n + (b.n - a.n) * k / n});
+  }
+  const laneAt = (p) => lanes.find((c) => inBB(p, c.bb, 0) && pinp(p, c.ring)) || null;
+  const gap = (x, y) => Math.abs((((x - y) % 360) + 540) % 360 - 180);
+  let w = 0, x = 0, ag = 0;
+  for(let i = 0; i < S.length; i++){
+    if(!laneAt(S[i])) continue;
+    let j = i;
+    while(j + 1 < S.length && laneAt(S[j + 1])) j++;
+    // (each step of the run, in the lane its middle stands in: FLOW_MIN_LEG_M of steps the lane's rule refuses make the
+    //  run AGAINST)
+    let mBad = 0, mW = 0, mAll = 0;
+    for(let k = i; k < j; k++){
+      const a = S[k], b = S[k + 1], L = Math.hypot(b.e - a.e, b.n - a.n);
+      const c = L > 0 ? laneAt({e: (a.e + b.e) / 2, n: (a.n + b.n) / 2}) : null;
+      if(!c) continue;
+      const brg = (Math.atan2(b.e - a.e, b.n - a.n) * 180 / Math.PI + 360) % 360;
+      if(!flowDirOk(brg, c)) mBad += L;
+      if(gap(brg, c.orient) <= FLOW_WITH_DEG) mW += L;
+      mAll += L;
+    }
+    if(mAll > 0){ if(mBad >= FLOW_MIN_LEG_M) ag++; else if(mW > mAll / 2) w++; else x++; }
+    i = j;
+  }
+  const ringM = (p, c) => { let d = Infinity; const rg = c.ring;
+    for(let a = 0, b = rg.length - 1; a < rg.length; b = a++) d = Math.min(d, dSeg(p, rg[b], rg[a]));
+    return d; };
+  const near = (c) => S.some((p) => inBB(p, c.bb, FLOW_NEAR_M) && (pinp(p, c.ring) || ringM(p, c) <= FLOW_NEAR_M));
+  const unread = fl.areas.filter((c) => !c.zone && c.orient == null && near(c)).length;
+  const released = (fl.released || []).length;
+  return w || x || ag || unread || released ? {with: w, across: x, against: ag, released, unread} : null;
 }
 /** What a plan says of deep water first: {marginM, berthM (the layer's), repaired, released (each stretch kept at the
  *  floor, as deepFirst found it), runs (marginRuns: the margin water the route that SHIPS is in - what is said - each
@@ -1631,7 +1719,9 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   const ref=nogo.frame, ko=nogo.ko, buf=nogo.buffer;
   // THE TRANSIT LEGS ARE LAID ROUND THE VESSELS NOT UNDER WAY (passageKo, 2026-10-07); a pattern's own legs - its
   // coverage lines and the hops between them - are not: a moored ship reconfigures no survey (Andy, 2026-09-25).
-  const koT = passageKo(ko);
+  // (... and a traffic lane's flow ARMED on them - TRAFFIC LANES WITH THE FLOW, 2026-12-04, as planNogoRoute's - released
+  //  only in an unread lane the plan starts in or has a waypoint in: keepouts.js armFlow)
+  const koT = armFlow(passageKo(ko), [ref.toEN(start), ...wps.map((p) => ref.toEN(p))]);
   const out=[]; const unroutable=[], unroutableSv=[]; let prev={lat:start.lat, lon:start.lon};
   // ANY leg riding a lane makes it true for the plan. Accumulated here rather than read
   // back afterwards: this runs channelLaneRoute once per leg, so a per-call flag would
@@ -1803,6 +1893,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
           special: specialSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
+          precaution: precautionSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
+          flow: flowSaid([{lat: start.lat, lon: start.lon}, ...out], ref, koT),
           circles: circlesSaid(cRoutes, cPlain, ref, koTC, cClosed, cSide),
           deep: dfs.length ? deepSaid(dfs, runs) : null,
           // (channel first: every transit leg's together - what it gained and cost only where a stretch stands)

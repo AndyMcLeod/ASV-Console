@@ -2820,6 +2820,28 @@ function offshoreWhy(plan){
                         + (sp.marks.length > NAMED ? " and " + (sp.marks.length - NAMED) + " more" : "")
                         + " - a rule may apply there (a speed limit, a no-entry or swim area) that the planner does not read;"
                         + " check the chart"});
+  // (and the PRECAUTIONARY AREAS her route enters, 2026-12-04 - his call, "Name it, no route change": the chart asks for
+  //  particular caution there - a harbor's entrance, where a scheme's lanes meet - and the route is not changed for it.
+  //  passage.js precautionSaid)
+  const pc = plan && plan.precaution;
+  if(pc && pc.n)
+    out.push({t:"warn", s:"her route enters " + precautionWords(pc) + " - the chart asks for particular caution there;"
+                        + " the route is not changed for it"});
+  // (and the TRAFFIC LANES, 2026-12-04 - his call, "Use lanes with the flow": with a lane's flow or square across it,
+  //  never against it, never along a separation zone. passage.js flowSaid)
+  const fw = plan && plan.flow, nL = (k, w) => k + " " + w + (k === 1 ? "" : "s");
+  if(fw && fw.with)
+    out.push({t:"lane", s:nL(fw.with, "stretch").replace(/hs$/, "hes") + " in a traffic lane, with its flow"});
+  if(fw && fw.across)
+    out.push({t:"lane", s:"crosses " + nL(fw.across, "traffic lane") + " square to the flow - never along one against it"});
+  if(fw && fw.against)
+    out.push({t:"warn", s:nL(fw.against, "stretch").replace(/hs$/, "hes") + " in a traffic lane AGAINST its flow - check the route against the chart"});
+  if(fw && fw.unread)
+    out.push({t:"warn", s:nL(fw.unread, "traffic lane") + " near her route kept out of - this chart copy does not carry "
+                        + (fw.unread === 1 ? "its" : "their") + " direction (the chart is read again behind it)"});
+  if(fw && fw.released)
+    out.push({t:"warn", s:"her route starts or ends in a traffic lane whose direction this chart copy does not carry - no"
+                        + " flow is kept there; check the chart"});
   // (the WATCH CIRCLES, 2026-12-03, watchcircles.js: each floating buoy a circle of its charted depth - the radius - and
   //  she passes outside it; a buoy whose circle would close water she could use is passed as a point, at the usual
   //  distance, and so is every buoy of a leg whose circles closed her way)
@@ -2934,6 +2956,18 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
         w.push({t:"lane", s:"keeping right of the chart's RECOMMENDED TRACK, the track to port - half as far off it as the nearer edge of the water or a buoy beside it, 75 m at most"});
       if(by.includes("range"))
         w.push({t:"lane", s:"keeping right of the chart's RANGE LINE, the range line to port - half as far off it as the nearer edge of the water or a buoy beside it, 75 m at most"});
+      // (the chart's routing measures, 2026-12-04 - his calls: a two-way route and a deep-water route ridden like a
+      //  fairway, in the starboard half of one wider than 800 m; a traffic lane on its starboard edge, with its flow)
+      if(by.includes("route"))
+        w.push({t:"lane", s:"keeping right in the chart's TWO-WAY ROUTE - a quarter of its width in from its starboard edge"});
+      if(by.includes("routeWide"))
+        w.push({t:"lane", s:"keeping to the starboard half of the chart's TWO-WAY ROUTE - an eighth of its width clear of its middle and of its starboard edge"});
+      if(by.includes("deepwater"))
+        w.push({t:"lane", s:"keeping right in the chart's DEEP-WATER ROUTE - a quarter of its width in from its starboard edge"});
+      if(by.includes("deepwaterWide"))
+        w.push({t:"lane", s:"keeping to the starboard half of the chart's DEEP-WATER ROUTE - an eighth of its width clear of its middle and of its starboard edge"});
+      if(by.includes("tss"))
+        w.push({t:"lane", s:"in a TRAFFIC LANE with its flow, on its starboard edge - an eighth of its width in"});
     }
     if(how && how.reach)
       w.push({t:"lane", s:"keeping right in the BUOYED channel - right of center between the marks and the banks"});
@@ -18132,7 +18166,7 @@ async function doGoTo(target, how){
   runRoute = plan.route; runUnsafe = []; setPlanIntent("goto", plan, plan.route, false, pressedAt); updateMissionCard();   // draw the transit line + waypoints like a survey
   newMission(missionAt, "Go-To");
   legStartsHere(0, r);                           // her first leg begins where she is (SimVcu.start), not at a waypoint
-  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
   if(plan.heldOff) showBanner("Go-To: "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
     +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
   else if(plan.routed || note || plan.insideStandoff) showBanner("Go-To: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
@@ -18627,7 +18661,7 @@ async function doRTH(opts){
   runRoute = plan.route; runUnsafe = []; setPlanIntent("rth", plan, plan.route, false, fence.press); updateMissionCard();   // draw the transit line + waypoints like a survey
   if(missionAt != null) newMission(missionAt, "RTH");
   legStartsHere(0, r);                           // see doGoTo
-  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // this plan's lane, not the last plan's
   if(plan.heldOff) showBanner(why+"RTH: Home "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
     +" off it, at the nearest clear water"+(plan.routed?(", routed via "+plan.route.length+" waypoints"):"")+(note?" · "+note:"")+".");
   else if(plan.routed || note || plan.insideStandoff) showBanner(why+"RTH: "+(plan.routed?("routed around nogo zone(s) via "+plan.route.length+" waypoints"):"direct")+(note?" \u00b7 "+note:"")+(plan.insideStandoff?" ⚠ inside the "+(+plan.standoffM).toFixed(1)+" m transit standoff (no route at that clearance) — expect the guard to slow or hold her there":"")+".");
@@ -21143,7 +21177,7 @@ async function doTransit(){
   legStartsHere(0, r);                           // see doGoTo
   if(plan.heldOff) showBanner("Transit: the last point "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)+" off it, in water a boat can sit in.");
   const added = plan.route.length - transit.length;
-  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan)].filter(Boolean).join(" \u00b7 ");   // accumulated over every leg of THIS plan
+  const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // accumulated over every leg of THIS plan
   if(added>0 || note) showBanner("Transit: "+(added>0?("routed clear of ENC obstacles ("+added+" detour waypoint(s) added)"):"clear")+(note?" \u00b7 "+note:"")+".");
   setMode("pan"); render();
 }
@@ -22910,6 +22944,27 @@ async function readPassageAis(pts){
     // sent the features, and reads her depth and her berth from her record
     nogo.ais = {vessels: aisWithChart([...byId.values()], nogo.features, sea.waterOffset || 0), polledAt: Date.now()};
   }catch(e){ nogo.ais = null; }
+}
+/** The precautionary areas a plan's route enters (passage.js precautionSaid), in words: "the precautionary area <name>",
+ *  "a precautionary area" where the chart names it not, "N precautionary areas (<names>)". */
+function precautionWords(pc){
+  const names = [...new Set((pc.names || []).filter(Boolean))];
+  if(pc.n === 1) return names.length ? "the precautionary area " + names[0] : "a precautionary area";
+  return pc.n + " precautionary areas" + (names.length ? " (" + names.join(", ") + ")" : "");
+}
+/** ... and in the plan's note (his call, 2026-12-04: named, the route not changed for it). */
+function precautionNote(plan){
+  const pc = plan && plan.precaution;
+  return pc && pc.n ? "through " + precautionWords(pc) : "";
+}
+/** The traffic lanes in the plan's note (passage.js flowSaid, 2026-12-04): lanes crossed, any stretch against a lane's
+ *  flow, lanes kept out of for a direction the chart copy does not carry. */
+function flowNote(plan){
+  const fw = plan && plan.flow, n = (k, w) => k + " " + w + (k === 1 ? "" : "s");
+  if(!fw) return "";
+  return [fw.across ? "crosses " + n(fw.across, "traffic lane") : "",
+          fw.against ? n(fw.against, "stretch").replace(/hs$/, "hes") + " AGAINST a traffic lane's flow" : "",
+          fw.unread ? n(fw.unread, "traffic lane") + " kept out of (direction unread)" : ""].filter(Boolean).join(", ");
 }
 /** What a passage was laid round that the chart does not hold (passageKo): the vessels not under way it passes near. */
 function mooredNote(plan){

@@ -1316,6 +1316,272 @@ export function trackLines(frame, feats) {
   return riverSailingLines(frame, feats, seaLine('Recommended_Track_line'));
 }
 
+// ── THE CHART'S ROUTING MEASURES (2026-12-04) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * THE CHART'S ROUTING MEASURES, AS FACTS (Andy, 2026-12-04: "In the ENC there is other types of channels that the ASV is
+ * not recognizing. Approaches to harbors have Fairways, Recommended Tracks, Navigation Lines, Two-Way Route, etc. Take
+ * these ENC components and apply them to the path following routines so the ASV recognizes them."). The console serves
+ * them as the roles `route`, `tss_zone` and `precaution` (asv_console.py ENC_ROLES); none of them is a keep-out, and none
+ * is in `ko.chans` - the survey's channel rules, the Rule 9 scope and deep water first read that list and stay as they
+ * were. Each is a ring of its own list, in the frame's meters, outer rings only (a lane is cut at the cells' seams into
+ * pieces that touch, and a march across them reads them as one):
+ *   `ko.routes`      [{ring, bb, kind, src, orient, oneWay, unread, name}] - each lane of a route:
+ *                    kind 'twoway' (a two-way route part), 'deepwater' (a deep-water route part), 'tss' (a traffic
+ *                    separation scheme's lane), 'reclane' (a recommended traffic lane part);
+ *                    `orient` the line it runs on, degrees true (ORIENT) - for a one-way lane the direction of its flow -
+ *                    or null where the chart copy carries none;
+ *                    `oneWay` a scheme's lane and a recommended traffic lane always, a route part whose TRAFIC is 1, 2 or
+ *                    3 (inbound, outbound, one-way); `unread` a one-way lane with no direction: it is kept out of, never
+ *                    guessed (routeFlow);
+ *                    `src` what the chart's lane calls it: 'route', 'deepwater', 'tss' (routing.js chartRings);
+ *                    `name` its INFORM or OBJNAM ("Boston Harbor Traffic Lane Outbound"), '' where it has neither;
+ *                    `holdsChannel` a lane that holds a charted channel or a track's corridor (ringHolds, below).
+ *   `ko.sepZones`    [{ring, bb}] - a scheme's separation zones.
+ *   `ko.precautions` [{ring, bb, name}] - precautionary areas, named on the plan (his call: no route change).
+ * HIS CALLS on what each is FOR (2026-12-04): a two-way route and a two-way deep-water route are ridden like a fairway
+ * (routing.js chartRings, channelfirst.js); a scheme's lanes are used with the flow, on the starboard edge, never against
+ * it, the separation zone never run along, a lane crossed square to its flow (routeFlow); a precautionary area is named
+ * (passage.js precautionSaid).
+ */
+export const ROUTE_KIND = {
+  Two_Way_Route_Part_area: 'twoway', Deep_Water_Route_Part_area: 'deepwater',
+  Traffic_Separation_Scheme_Lane_Part_area: 'tss', Recommended_Traffic_Lane_Part_area: 'reclane',
+};
+const ROUTE_SRC = { twoway: 'route', deepwater: 'deepwater', tss: 'tss', reclane: 'tss' };
+/** The outer rings of a polygon feature, in the frame's meters (3 points or more). */
+function outerRings(frame, g) {
+  const outers = !g ? [] : g.type === 'Polygon' ? [g.coordinates[0]]
+    : g.type === 'MultiPolygon' ? g.coordinates.map((p) => p[0]) : [];
+  return outers.filter((rg) => rg && rg.length >= 3).map((rg) => rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] })));
+}
+/** A chart attribute that should be a number, as one - or null (absent is unknown, never 0). */
+const numOr = (v) => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+                       return Number.isFinite(x) ? x : null; };
+export function routeAreas(frame, feats, held = []) {
+  const routes = [], sepZones = [], precautions = [];
+  for (const f of feats || []) {
+    if (!f || !f.geometry) continue;
+    const pr = f.props || {};
+    const name = String(pr.INFORM || pr.OBJNAM || '').trim();
+    if (f.role === 'route') {
+      const kind = ROUTE_KIND[f.cls];
+      if (!kind) continue;
+      const o = numOr(pr.ORIENT), orient = o == null ? null : ((o % 360) + 360) % 360;
+      const tr = numOr(pr.TRAFIC);
+      const oneWay = kind === 'tss' || kind === 'reclane' || tr === 1 || tr === 2 || tr === 3;
+      for (const ring of outerRings(frame, f.geometry))
+        routes.push({ ring, bb: bbOf(ring), kind, src: ROUTE_SRC[kind], orient, oneWay, unread: oneWay && orient == null,
+                      name });
+    } else if (f.role === 'tss_zone') {
+      for (const ring of outerRings(frame, f.geometry)) sepZones.push({ ring, bb: bbOf(ring) });
+    } else if (f.role === 'precaution') {
+      for (const ring of outerRings(frame, f.geometry)) precautions.push({ ring, bb: bbOf(ring), name });
+    }
+  }
+  for (const r of routes) r.holdsChannel = held.some((c) => ringHolds(r, c));
+  return { routes, sepZones, precautions };
+}
+
+/** A ROUTE'S LANE THAT HOLDS A CHARTED CHANNEL IS THE CHANNEL'S THERE (the review, 2026-12-04). Ridden as a route, a
+ *  deep-water route laid about a dredged channel took her out of the channel: in the route already, she was measured in
+ *  it and never brought into the channel 150 m beside her - 37 m east of the channel's middle before the routing
+ *  measures, 201-250 m east of it in a 1.6 km route. A lane whose ring holds a Fairway's or a Dredged Area's ring or a
+ *  track's corridor (`held`: buildKeepouts) - a corner of one inside the other and more than ROUTE_HOLDS_TOL_M from its
+ *  edge, or an edge of one across an edge of the other at ROUTE_HOLDS_DEG or more, clear of both ends - is marked
+ *  `holdsChannel`, and is no ring of the chart's lane or of channel first (routing.js chartRings, channelfirst.js
+ *  cfRings): there the channel governs as it did before. Its flow is still held (armFlow reads ko.routes). Two charted
+ *  side by side - one edge shared, cut at one seam - hold neither. */
+export const ROUTE_HOLDS_TOL_M = 1;
+export const ROUTE_HOLDS_DEG = 5;
+const bbMeet = (a, b) => !(a.x0 > b.x1 || b.x0 > a.x1 || a.y0 > b.y1 || b.y0 > a.y1);
+const ringEdgeDist = (p, rg) => {
+  let d = Infinity;
+  for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) d = Math.min(d, dSeg(p, rg[j], rg[i]));
+  return d;
+};
+export function ringHolds(r, c) {
+  if (!bbMeet(r.bb, c.bb)) return false;
+  const deep = (p, A) => inBB(p, A.bb, 0) && pinp(p, A.ring) && ringEdgeDist(p, A.ring) > ROUTE_HOLDS_TOL_M;
+  for (const p of c.ring) if (deep(p, r)) return true;
+  for (const p of r.ring) if (deep(p, c)) return true;
+  const S = Math.sin(ROUTE_HOLDS_DEG * Math.PI / 180), T = ROUTE_HOLDS_TOL_M;
+  const A = r.ring, B = c.ring;
+  for (let i = 0, j = A.length - 1; i < A.length; j = i++) {
+    const a = A[j], b = A[i], ux = b.e - a.e, uy = b.n - a.n, lu = Math.hypot(ux, uy);
+    if (!(lu > 2 * T) || !bbMeet({ x0: Math.min(a.e, b.e), x1: Math.max(a.e, b.e), y0: Math.min(a.n, b.n), y1: Math.max(a.n, b.n) }, c.bb)) continue;
+    for (let k = 0, l = B.length - 1; k < B.length; l = k++) {
+      const p = B[l], q = B[k], vx = q.e - p.e, vy = q.n - p.n, lv = Math.hypot(vx, vy), den = ux * vy - uy * vx;
+      if (!(lv > 2 * T) || Math.abs(den) < S * lu * lv) continue;
+      const t = ((p.e - a.e) * vy - (p.n - a.n) * vx) / den, s = ((p.e - a.e) * uy - (p.n - a.n) * ux) / den;
+      if (t * lu > T && (1 - t) * lu > T && s * lv > T && (1 - s) * lv > T) return true;
+    }
+  }
+  return false;
+}
+
+// ── TRAFFIC LANES WITH THE FLOW (2026-12-04) ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * HIS CALL (2026-12-04, "Use lanes with the flow"): in a traffic separation scheme she uses a lane WITH ITS FLOW - as a
+ * ship does - never against it; never along the separation zone; and crosses a lane, or the zone, square to the flow.
+ * A one-way lane of any routing measure the same (a recommended traffic lane part; a deep-water route part whose TRAFIC
+ * says one way).
+ *
+ * THE RULE, OF A COURSE `brg` AT A POINT (flowDirOk): in a one-way lane, within FLOW_WITH_DEG of its flow, or within
+ * FLOW_CROSS_DEG of square to it (either way across); in a separation zone, square to the flow of the lanes beside it
+ * only; in a one-way lane whose direction the chart copy does not carry (`unread`, routeAreas), never - it is kept out
+ * of, not guessed - unless her route starts or ends in it (armFlow: there it is released, and said).
+ *
+ * ⚠ AN ARMED LAYER, NOT A KEEP-OUT (`ko.flow`, as `ko.deep` is). A planner that lays a PASSAGE arms it (armFlow:
+ * passage.js planNogoRoute and routePlan's transit legs); legClearEN then refuses a leg against it, and the route search
+ * moves on the grid only in the directions it allows (routing.js routeAround, flowRaster). The guard, the punch, the
+ * readouts and a maneuver never see it: a lane is no wall to a vessel already in it, and the way round a contact is not
+ * held to it.
+ */
+export const FLOW_WITH_DEG = 45;     // with the flow: within this of it (my number; an 8-way grid's own step is 45)
+export const FLOW_CROSS_DEG = 25;    // crossing: within this of square to it (my number; an 8-way grid needs 22.5)
+export const FLOW_MIN_LEG_M = 30;    // a leg shorter than this is not judged: her own position or a split point joined
+                                     // to the search's grid (a cell or less), a smoothing step - the grid's moves are
+                                     // held to it cell by cell (routing.js flowRaster). OPEN (the review, 2026-12-04):
+                                     // a chain of such legs is judged by none of them; the reach lane's own gate
+                                     // refused the one the review built.
+const flowGap = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+/** Whether a course `brg` (degrees true) keeps the rule in the flow area `c` (FLOW, above). */
+export function flowDirOk(brg, c) {
+  if (c.orient == null) return false;
+  const d = flowGap(brg, c.orient);
+  return Math.abs(90 - d) <= FLOW_CROSS_DEG || (!c.zone && d <= FLOW_WITH_DEG);
+}
+/** The flow areas of a model (routeAreas): each one-way lane {ring, bb, orient (null: unread), zone: false, name} and
+ *  each separation zone {ring, bb, orient: the flow of the nearest one-way lane whose direction is read (a scheme's two
+ *  lanes run opposite ways either side of its zone, and square to one is square to the other), zone: true}. Null where
+ *  there are none. */
+export function flowAreas(ko) {
+  const lanes = ((ko && ko.routes) || []).filter((c) => c.oneWay)
+    .map((c) => ({ ring: c.ring, bb: c.bb, orient: c.unread ? null : c.orient, zone: false, name: c.name || '' }));
+  const told = lanes.filter((c) => c.orient != null);
+  // (the nearest lane first by its box: a lane whose box lies further off than the nearest found is not walked - the
+  //  review, 2026-12-04: walked whole, 8-16 lanes of 600 points took 1-3 s)
+  const bbGap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+  const zones = ((ko && ko.sepZones) || []).map((z) => {
+    let best = null, bd = Infinity;
+    const byBox = told.map((c) => [bbGap(z.bb, c.bb), c]).sort((x, y) => x[0] - y[0]);
+    for (const [gp, c] of byBox) {
+      if (gp > bd) break;
+      for (const p of z.ring) {
+        for (let i = 0, j = c.ring.length - 1; i < c.ring.length; j = i++) {
+          const d = dSeg(p, c.ring[j], c.ring[i]);
+          if (d < bd) { bd = d; best = c; }
+        }
+      }
+    }
+    return { ring: z.ring, bb: z.bb, orient: best ? best.orient : null, zone: true, name: '' };
+  });
+  const areas = [...lanes, ...zones];
+  return areas.length ? areas : null;
+}
+// (the areas cached on the CHART's lists - ko.routes, ko.sepZones - not on the model: a passage's model is a new object
+//  each time it carries the contacts moored about her (passage.js passageKo), and keyed on it each plan read the areas
+//  again - the review, 2026-12-04. The armed model is cached on the model itself: never another's.)
+const FLOW_AREAS = new WeakMap(), FLOW_ARMED = new WeakMap();
+function flowAreasOf(ko) {
+  const r = ko.routes, z = ko.sepZones;
+  if (!r) return flowAreas(ko);
+  const hit = FLOW_AREAS.get(r);
+  if (hit && hit.z === z) return hit.all;
+  const all = flowAreas(ko);
+  FLOW_AREAS.set(r, { z, all });
+  return all;
+}
+/**
+ * `ko` with its flow ARMED for a passage from and to the points `ends` (frame meters): `ko.flow` = {areas, bb, released}
+ * - `released` the unread lanes her route starts or ends in, the rule lifted in them (a route out of one has no
+ * direction to keep, and kept out of it, she could not leave). `ko` itself where it has no flow area. Cached per model
+ * where nothing is released.
+ */
+export function armFlow(ko, ends = []) {
+  if (!ko) return ko;
+  const all = flowAreasOf(ko);
+  if (!all) return ko;
+  const at = (c) => ends.some((p) => p && inBB(p, c.bb, 0) && pinp(p, c.ring));
+  const released = all.filter((c) => c.orient == null && at(c));
+  const areas = released.length ? all.filter((c) => !released.includes(c)) : all;
+  if (!released.length) { const hit = FLOW_ARMED.get(ko); if (hit) return hit; }
+  const out = { ...ko, flow: { areas, bb: areas.length ? bbOf(areas.flatMap((c) => [{ e: c.bb.x0, n: c.bb.y0 }, { e: c.bb.x1, n: c.bb.y1 }])) : null,
+                               released } };
+  if (!released.length) FLOW_ARMED.set(ko, out);
+  return out;
+}
+/** Whether a course `brg` keeps the rule at the point `p` in every flow area of `flow` it lies in. */
+export function flowOkAt(p, brg, flow) {
+  for (const c of flow.areas) if (inBB(p, c.bb, 0) && pinp(p, c.ring) && !flowDirOk(brg, c)) return false;
+  return true;
+}
+/** Whether the leg ae -> be (frame meters) keeps the rule wherever it is in a flow area - a leg under FLOW_MIN_LEG_M is
+ *  not judged. EXACT: a leg whose course an area does not allow is refused if it touches that area at all (an end in it,
+ *  or an edge of it crossed). (Asked at samples 10 m apart, a leg south past the corner of a north-bound lane clipped
+ *  6 m of it unseen - the suite's first run.) */
+export function flowLegClear(ae, be, flow) {
+  if (!flow || !flow.bb) return true;
+  const de = be.e - ae.e, dn = be.n - ae.n, L = Math.hypot(de, dn);
+  if (!(L >= FLOW_MIN_LEG_M)) return true;
+  const x0 = Math.min(ae.e, be.e), x1 = Math.max(ae.e, be.e), y0 = Math.min(ae.n, be.n), y1 = Math.max(ae.n, be.n);
+  const b = flow.bb;
+  if (x1 < b.x0 || x0 > b.x1 || y1 < b.y0 || y0 > b.y1) return true;
+  const brg = (Math.atan2(de, dn) * 180 / Math.PI + 360) % 360;
+  for (const c of flow.areas) {
+    if (x1 < c.bb.x0 || x0 > c.bb.x1 || y1 < c.bb.y0 || y0 > c.bb.y1 || flowDirOk(brg, c)) continue;
+    if (pinp(ae, c.ring) || pinp(be, c.ring)) return false;
+    const rg = c.ring;
+    for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) if (segsCross(ae, be, rg[j], rg[i])) return false;
+  }
+  return true;
+}
+/** Whether the segments a-b and c-d meet (touching counts). */
+function segsCross(a, b, c, d) {
+  const o = (p, q, r) => { const v = (q.e - p.e) * (r.n - p.n) - (q.n - p.n) * (r.e - p.e); return v > 0 ? 1 : v < 0 ? -1 : 0; };
+  const on = (p, q, r) => Math.min(p.e, r.e) <= q.e && q.e <= Math.max(p.e, r.e) && Math.min(p.n, r.n) <= q.n && q.n <= Math.max(p.n, r.n);
+  const o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+  if (o1 !== o2 && o3 !== o4) return true;
+  return (o1 === 0 && on(a, c, b)) || (o2 === 0 && on(a, d, b)) || (o3 === 0 && on(c, a, d)) || (o4 === 0 && on(c, b, d));
+}
+/** WHAT REFUSED A PASSAGE LEG THAT NOTHING ON ITS STRAIGHT LINE BLOCKS: a traffic lane's rule (the review, 2026-12-04).
+ *  A Go-To across a strait spanned by a lane whose direction the chart copy does not carry was refused "every path
+ *  crosses a nogo zone" - a zone that was not there - and a transit's refused leg was said blocked by one. In
+ *  firstBlockAlong's shape - {at (lat/lon), info: {kind, type 'poly', ring}, distance} - the first flow area along a -> b
+ *  whose rule its course breaks (`ko`'s own armed flow, else armFlow's for a passage from a to b), or null: a leg under
+ *  FLOW_MIN_LEG_M, or none. */
+export const FLOW_KIND_AGAINST = 'a traffic lane against its flow';
+export const FLOW_KIND_UNREAD = 'a traffic lane whose direction this chart copy does not carry';
+export const FLOW_KIND_ZONE = 'a traffic separation zone (crossed only square)';
+export function flowBlockAlong(a, b, frame, ko) {
+  if (!ko || !frame || !a || !b) return null;
+  const ae = frame.toEN(a), be = frame.toEN(b), de = be.e - ae.e, dn = be.n - ae.n, L = Math.hypot(de, dn);
+  if (!(L >= FLOW_MIN_LEG_M)) return null;
+  const fl = (ko.flow ? ko : armFlow(ko, [ae, be])).flow;
+  if (!fl || !fl.areas) return null;
+  const brg = (Math.atan2(de, dn) * 180 / Math.PI + 360) % 360;
+  let best = null;
+  for (const c of fl.areas) {
+    if (flowDirOk(brg, c)) continue;
+    let t = pinp(ae, c.ring) ? 0 : Infinity;
+    const rg = c.ring;
+    for (let i = 0, j = rg.length - 1; t > 0 && i < rg.length; j = i++) {
+      const p = rg[j], q = rg[i];
+      if (!segsCross(ae, be, p, q)) continue;
+      const vx = q.e - p.e, vy = q.n - p.n, den = de * vy - dn * vx;
+      const u = den ? ((p.e - ae.e) * vy - (p.n - ae.n) * vx) / den : ((p.e - ae.e) * de + (p.n - ae.n) * dn) / (L * L);
+      t = Math.min(t, Math.max(0, Math.min(1, u)));
+    }
+    if (t < Infinity && (!best || t < best.t)) best = { t, c };
+  }
+  if (!best) return null;
+  const c = best.c, p = { e: ae.e + de * best.t, n: ae.n + dn * best.t };
+  return { at: frame.fromEN(p.e, p.n), distance: L * best.t,
+           info: { kind: c.zone ? FLOW_KIND_ZONE : c.orient == null ? FLOW_KIND_UNREAD : FLOW_KIND_AGAINST, type: 'poly', ring: c.ring } };
+}
+
 // ── The model ───────────────────────────────────────────────────────────────
 
 /**
@@ -1559,14 +1825,18 @@ export function buildKeepouts(frame, feats, opts = {}) {
   // staggered, not in pairs (numberRiverBuoys).
   numberRiverBuoys(frame, feats, marks);
   const chans = channelPolys(frame, feats, marks);
+  const tChans = trackChans(frame, feats, { polys, lines, points, marks, aids }, chans);
   return {
     polys, lines, points, marks, aids, passed, wrecksOff,
     sys: markSystems(marks.filter((m) => !m.river)),
     chans,
     // (the chart's lane on a recommended track or a range, 2026-12-04: trackChans - read by the lane alone)
-    trackChans: trackChans(frame, feats, { polys, lines, points, marks, aids }, chans),
+    trackChans: tChans,
     trackLines: trackLines(frame, feats),
     restricted,
+    // (the chart's routing measures, 2026-12-04: routeAreas - facts, not keep-outs; a lane that holds a charted channel
+    //  or a track's corridor marked so - ringHolds)
+    ...routeAreas(frame, feats, [...chans.filter((c) => c.charted), ...tChans]),
   };
 }
 
@@ -2262,7 +2532,9 @@ export function legClearEN(ae, be, ko, buf) {
   // the leg comes near a softened region the river's water is asked again at the least `at`'s step, each sample against
   // the most any point of the leg within half a step of it is held to (softPass) - and only there.
   const sp = softPass(ae, be, k, buf);
-  return !sp || softClear(ae, be, L, sp);
+  if (sp && !softClear(ae, be, L, sp)) return false;
+  // (and, where a planner armed it, a traffic lane's flow: flowLegClear - TRAFFIC LANES WITH THE FLOW, 2026-12-04)
+  return !(ko && ko.flow) || flowLegClear(ae, be, ko.flow);
 }
 /** `ko` with only the softened regions of its armed layer that soften anything at `buf` (softUnder) - `ko` itself where
  *  that is all of them. */

@@ -257,7 +257,9 @@ console.log("ENC roles — each one reaches exactly one branch, and the context 
   // Roles that are chart CONTEXT by design reach no bucket on purpose. Check 15 is what
   // keeps that list honest — a role cannot escape this check by being added to it there
   // without a reason written beside it.
-  const CONTEXT = new Set(["depth_area", "depth_contour", "sounding", "fairway"]);
+  // (the routing measures, 2026-12-04: facts read beside the channels - keepouts.js routeAreas - never a keep-out; check 15
+  //  says why each)
+  const CONTEXT = new Set(["depth_area", "depth_contour", "sounding", "fairway", "route", "tss_zone", "precaution"]);
   const MAKE = { area: poly, line: line, point: point };
   const total = (ko) => ko.polys.length + ko.lines.length + ko.points.length + ko.marks.length;
   const lost = [], unsuffixed = [];
@@ -387,6 +389,9 @@ console.log("ENC roles — each one reaches exactly one branch, and the context 
     depth_contour: "drawn, not enforced",
     sounding:      "drawn, not enforced",
     fairway:       "where Rule 9 is in force; the opposite of a keep-out",
+    route:         "a routing measure's lane (keepouts.js routeAreas): ridden, its flow held in a passage - never a keep-out",
+    tss_zone:      "a separation zone (routeAreas): crossed only square in a passage - never a keep-out",
+    precaution:    "a precautionary area (routeAreas): named on the plan, the route not changed for it (his call)",
   };
   // NOT line-anchored, and deliberately the same pattern check 8 reads the table with. It
   // was `/^\s*"([a-z_]+)":\s*\[/gm` and a MUTATION SLIPPED THROUGH THE GAP: a role

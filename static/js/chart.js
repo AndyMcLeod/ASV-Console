@@ -50,7 +50,7 @@ import { HAZ_UNKNOWN_EXTENT, WRECK_CLEAR_MARGIN_M, MARK_TAIL, CL_EXTEND_CAP_M,
          buildKeepouts as coreBuildKeepouts, hazExtent as coreHazExtent,
          hazPassable as coreHazPassable, overheadBlocks, overheadClearance,
          depthExcluded as coreDepthExcluded, nogoKind as coreNogoKind,
-         deepKeepouts as coreDeepKeepouts, trackChans } from "./keepouts.js";
+         deepKeepouts as coreDeepKeepouts, trackChans, flowBlockAlong } from "./keepouts.js";
 export { HAZ_UNKNOWN_EXTENT, WRECK_CLEAR_MARGIN_M, MARK_TAIL, CL_EXTEND_CAP_M,
          blocked, blockedInfo, clearanceM, legClear, legCrossesEN, firstBlockAlong,
          markId, markSystems, systemCenterline, extendCenterline, pairGates, channelPolys, riverChannelRings, trackChans };
@@ -183,10 +183,12 @@ export function nogoKindCounts(){                      // tally the keep-outs by
     }
   return c;
 }
-// Offending feature + spot for one unroutable leg a->b (its direct line is blocked).
+// Offending feature + spot for one unroutable leg a->b (its direct line is blocked) - or, where nothing on it is, the
+// traffic lane whose rule its course breaks (keepouts.js flowBlockAlong, 2026-12-04: a passage's leg refused for a lane
+// was said blocked by "a nogo zone" that was not there).
 export function legReason(a, b){
   if(!nogo.ready) return null;
-  const fb=firstBlockAlong(a, b, nogo.frame, nogo.ko, nogo.buffer);
+  const fb=firstBlockAlong(a, b, nogo.frame, nogo.ko, nogo.buffer) || flowBlockAlong(a, b, nogo.frame, nogo.ko);
   return fb ? {mode:"leg", info:fb.info, at:fb.at} : null;
 }
 export function legReasons(legs){ return (legs||[]).map(([a,b])=>legReason(a,b)).filter(Boolean); }

@@ -263,7 +263,7 @@ console.log("The passage, sailed:");
       "const setViolation = () => {}, clearViolation = () => {}, unchartedTip = () => '', CHART_FAILED_TIP = '';",
       // (the page's own: a banner lifted by its text, and one said in place of another only while that one stands - 16i)
       grab("takeDownBanner"), grab("swapBanner"), grab("sayUnlessAlarm"), decl("RTH_WAITING_RE"),
-      "const openWaterNote = () => '', channelNote = () => '', buoyageNote = () => '', offshoreNote = () => '', deepNote = () => '', mooredNote = () => '', heldOffWhy = () => '';",
+      "const openWaterNote = () => '', channelNote = () => '', buoyageNote = () => '', offshoreNote = () => '', deepNote = () => '', mooredNote = () => '', precautionNote = () => '', flowNote = () => '', heldOffWhy = () => '';",
       "let fuelNow = null;",
       "let passagePreRead = w.preRead || null;",   // section 1's chart read, begun at planning (4c)
       "const surveyBreakNow = () => w.brk || null, bankBreak = (b) => w.banked.push(b);",

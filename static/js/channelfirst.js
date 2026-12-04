@@ -57,8 +57,15 @@
  * Go-Tos with a stretch taken, 7 shipped a route no more in a charted channel than her own - 2 of them the same route,
  * 5 with less of it in one - and 8 a turn of 46 to 60 degrees that her own route does not make.)
  *
- * WHAT A CHANNEL IS HERE: the chart's own - a Fairway or a Dredged Area (`ko.chans`, charted) no wider across her track
- * than MAX_WIDTH_M (a harbor's whole charted basin, a safety fairway kilometers wide, has no middle to bring her to). A
+ * WHAT A CHANNEL IS HERE: the chart's own - a Fairway or a Dredged Area (`ko.chans`, charted), a recommended track's
+ * corridor (`ko.trackChans`), a two-way route or a two-way deep-water route (`ko.routes`, keepouts.js routeAreas) - no
+ * wider across her track than MAX_WIDTH_M (a harbor's whole charted basin, a safety fairway kilometers wide, a whale
+ * route 3 km wide, has no middle to bring her to: in a route that wide she keeps to its starboard half where she is in
+ * one, routing.js chartOwnership). THE TRACKS AND THE ROUTES ARE HIS CALLS (2026-12-04, of "In the ENC there is other
+ * types of channels that the ASV is not recognizing. Approaches to harbors have Fairways, Recommended Tracks, Navigation
+ * Lines, Two-Way Route, etc."): she is brought onto a recommended track, and into a two-way route, as into a fairway -
+ * the same reach, the same checks on the route that ships. NOT a traffic lane or any one-way route: it is used with its
+ * flow and never against it (keepouts.js routeFlow), and a lane beside her may run the other way (`cfRings`). A
  * buoyed channel the chart draws no polygon for is the pair lane's and the marks stage's, which reach for it themselves
  * (a pair's half-width and 60 m; a single mark 500 m); a natural channel - a river, a passage between two banks - holds her
  * route between its banks already, and the reach lane keeps her right in it (routing.js buoyedReachLane).
@@ -101,6 +108,16 @@ export const CHANNEL_FIRST = {
   RETRIES: 2,            // how many times a leg is planned again without the stretch nearest a fault
 };
 
+/** THE CHANNELS SHE IS BROUGHT INTO, and that she is judged to have gained (WHAT A CHANNEL IS HERE, above): a Fairway's
+ *  and a Dredged Area's rings, a recommended track's corridors, a two-way route's lanes - its direction read or not (a
+ *  two-way lane has no wrong way) - but not a route's lane that holds a charted channel or a track's corridor (keepouts.js
+ *  ringHolds): she is brought into the channel there, as she was before the routing measures. */
+export const cfRings = (ko) => [
+  ...((ko && ko.chans) || []).filter((c) => c.charted),
+  ...((ko && ko.trackChans) || []),
+  ...((ko && ko.routes) || []).filter((c) => !c.oneWay && !c.holdsChannel),
+];
+
 const lenOf = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i].e - p[i - 1].e, p[i].n - p[i - 1].n); return L; };
 
 /**
@@ -124,12 +141,13 @@ const lenOf = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.h
  */
 export function channelFirst(pathLL, frame, ko, buf, opts = {}) {
   const P = { ...CHANNEL_FIRST, ...(opts.params || {}) };
-  const rings = ((ko && ko.chans) || []).filter((c) => c.charted);
+  const rings = cfRings(ko);
   if (!pathLL || pathLL.length < 2 || !rings.length) return null;
   const clr = Math.max(buf, opts.clr || 0);
-  // (the Fairway and Dredged Area rings alone, as `rings` above: a track's corridor - keepouts.js trackChans, 2026-12-04 -
-  //  is the chart's lane to ride where she runs along it, not water to bring her into)
-  const O = chartOwnership(pathLL, frame, ko, buf, null, clr, { captureM: P.REACH_M, tracks: false });
+  // (the rings above: a Fairway and a Dredged Area, a track's corridor, a two-way route's lane - never a one-way lane,
+  //  which may run the other way beside her - his calls, 2026-12-04. Until then a track's corridor was the chart's lane to
+  //  ride where she ran along it, and not water to bring her into.)
+  const O = chartOwnership(pathLL, frame, ko, buf, null, clr, { captureM: P.REACH_M, tracks: true, routes: 'twoway' });
   if (!O) return null;
   // WHAT THE LANE ALREADY RIDES OF THIS ROUTE (its own capture, a track's corridor included): left to it.
   const OL = chartOwnership(pathLL, frame, ko, buf, null, clr);
@@ -384,10 +402,13 @@ export function channelFirst(pathLL, frame, ko, buf, opts = {}) {
   return { path, taken, refused, asked, wins: laid.map((w) => ({ f0: w.f0, f1: w.f1, neu: w.neu })) };
 }
 
-/** How many meters of the route `routeLL` lie inside a charted channel of `ko` (a Fairway or a Dredged Area), sampled
- *  every 10 m or less: what channel first is judged to have GAINED, on the route that ships. */
-export function inChannelM(routeLL, frame, ko) {
-  const rings = ((ko && ko.chans) || []).filter((c) => c.charted);
+/** How many meters of the route `routeLL` lie inside a charted channel of `ko` (a Fairway or a Dredged Area, a track's
+ *  corridor, a two-way route's lane: `cfRings`), sampled every 10 m or less: what channel first is judged to have
+ *  GAINED, on the route that ships. (`rings`: other rings to measure - the ship judge's margin water is excused in a
+ *  Fairway or a Dredged Area alone, `cfCharted`: a channel is kept to its depth, a route's lane and a track's corridor
+ *  promise none - the review, 2026-12-04.) */
+export const cfCharted = (ko) => ((ko && ko.chans) || []).filter((c) => c.charted);
+export function inChannelM(routeLL, frame, ko, rings = cfRings(ko)) {
   if (!rings.length || !routeLL || routeLL.length < 2) return 0;
   const t = routeLL.map((p) => frame.toEN(p));
   let m = 0;

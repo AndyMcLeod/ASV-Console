@@ -77,6 +77,10 @@
 // NOT HERE, AND DELIBERATELY: TCTSBL / Traffic_Separation_* is RULE 10, and RECTRC /
 // Recommended_Track is neither a narrow channel nor a fairway. Andy: "There are other
 // rules that should apply which we'll deal with later."
+// (... and LATER CAME, 2026-12-04, as roles of their own: a scheme's lanes, the two-way and
+// deep-water routes are `route`, its zones `tss_zone` - keepouts.js routeAreas, `ko.routes`,
+// beside `ko.chans` and never in it; tests/routing_measures.js. Check 1c holds the line that
+// matters here: none of them is fetched AS the fairway or a dredged area.)
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -144,9 +148,17 @@ console.log("Rule 9 scope - a narrow channel, and a transit. Not a bay, and not 
   {
     const roles = PY.slice(PY.indexOf("ENC_ROLES"), PY.indexOf("ENC_KEEP_PROPS"))
                     .split(/\r?\n/).map((l) => l.replace(/#.*$/, "")).join("\n");
-    check("1c. ... and TSS / recommended tracks are NOT fetched as Rule 9 channels",
-          () => !/Traffic_Separation/.test(roles) && !/Recommended_Track/.test(roles) &&
-                /Fairway_area/.test(roles),
+    // (each Rule 9 role's own list - "fairway" and "dredged": the routing measures are read
+    //  now, 2026-12-04, as roles of their own, and what must not happen is one of them read AS
+    //  a fairway or a dredged area, where the survey's channel rules and the Rule 9 scope read it)
+    const roleList = (r) => { const m = roles.match(new RegExp('"' + r + '":\\s*\\[([^\\]]*)\\]'));
+                              return m ? m[1] : null; };
+    const rule9 = (roleList("fairway") || "") + (roleList("dredged") || "");
+    check("1c. ... and TSS / recommended tracks / routes are NOT fetched as Rule 9 channels",
+          () => roleList("fairway") != null && roleList("dredged") != null &&
+                !/Traffic_Separation|Recommended_Track|Two_Way_Route|Deep_Water_Route|Recommended_Traffic_Lane/.test(rule9) &&
+                /Fairway_area/.test(rule9) &&
+                /Traffic_Separation_Scheme_Lane_Part_area/.test(roles.replace(rule9, "")),
           "TCTSBL is Rule 10; RECTRC is neither a narrow channel nor a fairway — and the "
             + "comment saying so is not what is being tested");
   }

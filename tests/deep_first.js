@@ -489,7 +489,7 @@ check("20. THE WORDS: the banner says nothing of a route that keeps the margin t
       () => JSON.stringify([P.deepNote(dMix, fmt), wMix[0].t, wEnds[0].t]));
 // the page: the three passage banners carry deepNote; the Intent card asks deepWhy of every plan (DRIVEN, below); both
 // models the planner is handed carry the layer, the section's at its own water
-const banners = (H.match(/offshoreNote\(plan\.how\), deepNote\(plan\.deep, fmtDist\), mooredNote\(plan\)\]/g) || []).length;
+const banners = (H.match(/offshoreNote\(plan\.how\), deepNote\(plan\.deep, fmtDist\), mooredNote\(plan\), precautionNote\(plan\), flowNote\(plan\)\]/g) || []).length;
 const grabFn = (name) => { const st = H.indexOf("function " + name + "("); let k = H.indexOf("{", st), dp = 0;
   for (;;) { const c = H[k]; if (c === "{") dp++; else if (c === "}") { dp--; if (!dp) break; } k++; } return H.slice(st, k + 1); };
 const RB = grabFn("rebuildNogo");

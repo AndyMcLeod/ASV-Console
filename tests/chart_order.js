@@ -169,8 +169,8 @@ const UP = [{ e: 0, n: -800 }, { e: 0, n: 4800 }], DOWN = UP.slice().reverse();
               && P.laneHow({ charted: false, chartedBy: ["track"], reach: true }).join("; ") === "right of center in the buoyed channel",
         () => [["track"], ["range"], ["channel", "track"], undefined].map((b) => P.laneHow({ charted: true, chartedBy: b }).join("; ")).join(" | "));
   const O = R.chartOwnership(UP.map((p) => ll(p.e, p.n)), F, w, BUF), OF = R.chartOwnership(UP.map((p) => ll(p.e, p.n)), F, w, BUF, null, BUF, { tracks: false });
-  check("3c. CHANNEL FIRST'S CHANNELS ARE STILL THE FAIRWAYS AND DREDGED AREAS: chartOwnership with `tracks` false reads no "
-        + "corridor (channelfirst.js brings her into those alone), and reads it by default",
+  check("3c. chartOwnership with `tracks` false reads no corridor, and reads it by default (channel first asks it with tracks "
+        + "since his call of 2026-12-04, \"Yes, bring her onto them\": 3d, routing_measures.js 8)",
         () => !!O && O.own.some((v) => v) && OF === null,
         () => "default " + (O ? O.own.reduce((s, v) => s + v, 0) + " owned" : "null") + "; tracks false " + (OF ? "measured" : "null"));
   // channelFirst itself: a route 220 m east of the track, in water 600 m wide either side (the corridor 150 m), beside
@@ -178,15 +178,17 @@ const UP = [{ e: 0, n: -800 }, { e: 0, n: 4800 }], DOWN = UP.slice().reverse();
   const w6 = model({ polys: wallsAt(-600, 600) }), BES = [{ e: 220, n: -800 }, { e: 220, n: 4800 }].map((p) => ll(p.e, p.n));
   const cfT = CF.channelFirst(BES, F, w6, 5, { clr: 5 });
   const cfC = CF.channelFirst(BES, F, { ...w6, chans: w6.trackChans.map((c) => ({ ...c, src: "fairway" })), trackChans: [] }, 5, { clr: 5 });
-  check("3d. ... AND channelFirst DOES NOT BRING HER INTO A TRACK'S CORRIDOR: a route beside one the whole way is left where "
-        + "it is (null), and the same water drawn as a Fairway is taken (the control)",
-        () => cfT === null && !!cfC && cfC.taken.length === 1,
+  // (REVERSED BY HIS CALL, 2026-12-04 - the routing measures: "Yes, bring her onto them". Until then channel first left a
+  //  track's corridor to the lane, and this check said it was not brought into.)
+  check("3d. ... AND channelFirst BRINGS HER INTO A TRACK'S CORRIDOR (his call, 2026-12-04): a route beside one the whole way "
+        + "is taken, as the same water drawn as a Fairway is (the control)",
+        () => !!cfT && cfT.taken.length === 1 && !!cfC && cfC.taken.length === 1,
         () => "track " + (cfT ? "asked " + cfT.asked + " taken " + cfT.taken.length : "null") + "; as a fairway " + (cfC ? "asked " + cfC.asked + " taken " + cfC.taken.length : "null"));
-  // (... with a Fairway elsewhere on the chart, so the stage runs: it does not measure the corridor beside her)
+  // (... with a Fairway elsewhere on the chart too: the corridor beside her is still the one asked and taken)
   const farRing = rect(-500, 6000, -400, 7000);
   const cfF = CF.channelFirst(BES, F, { ...w6, chans: [{ ring: farRing, bb: bbOf(farRing), charted: true, src: "fairway" }] }, 5, { clr: 5 });
-  check("3e. ... NOR ASKS IT, WITH A FAIRWAY ELSEWHERE ON THE CHART: nothing beside her asked",
-        () => !!cfF && cfF.asked === 0 && cfF.taken.length === 0,
+  check("3e. ... AND WITH A FAIRWAY ELSEWHERE ON THE CHART: the corridor beside her asked and taken, once",
+        () => !!cfF && cfF.asked === 1 && cfF.taken.length === 1,
         () => cfF ? "asked " + cfF.asked + " taken " + cfF.taken.length : "null");
 }
 

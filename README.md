@@ -4876,7 +4876,8 @@ plain. `tests/path_card.js` 15.
 
    Traffic separation schemes (**TCTSBL**) are **Rule 10**, and recommended tracks
    (**RECTRC**) are neither a narrow channel nor a fairway; neither is treated as
-   Rule 9 water.
+   Rule 9 water. (Since 2026-12-04 each is read by a rule of its own - the chart's
+   routing measures, below - and still not as Rule 9 water.)
 
    **Rule 9(b) always binds here.** Every hull this console drives is well under
    20 m (DriX 7.71 m, Z-Boat 1.9 m), so "shall not impede a vessel which can safely
@@ -5559,7 +5560,8 @@ plain. `tests/path_card.js` 15.
    edges, so a box holding a range's far piece without its track laid corridors toward the
    range's lights; read whole, every leading line on NOAA's charts has a track on it. A
    river's sailing line and the water inside a Fairway lay no corridor.
-   Channel first still brings her only into Fairways and Dredged Areas. So on each chart
+   Channel first brings her into Fairways and Dredged Areas (and, since the routing
+   measures below, onto a recommended track and into a two-way route). So on each chart
    read the chart's lanes come first, then the buoyed channel, the natural channel and
    the single-mark pass. The buoy's hand is the final check: a lateral buoy's side is a
    hard veto, and a safe-water buoy on a recommended track or in the chart's water is kept
@@ -5572,6 +5574,44 @@ plain. `tests/path_card.js` 15.
    passes is the worse for it. Otherwise the first is flown: the banner counts the buoy
    among the marks not left on the proper hand, the plan is PARTIAL, and the card names
    the buoy (`tests/chart_order.js`).
+
+   **The chart's routing measures (2026-12-04).** A harbor approach is charted with more
+   than Fairways: two-way routes, deep-water routes, traffic separation schemes and
+   precautionary areas. Each is now read, by the rule Andy chose for it:
+   - A **two-way route**, or a deep-water route used both ways, is ridden like a fairway:
+     three quarters of the way across for the way she is going, and only where she runs
+     along the line the chart gives it (its ORIENT, within 30 degrees). Channel first brings
+     her into one beside her, as it does a Fairway. One wider than 800 m has no middle to
+     ride (Boston's whale-avoidance routes are 2.6-3.7 km wide): there she keeps to its
+     starboard half, anywhere an eighth of its width clear of its middle and of its
+     starboard edge, and is moved only when she is outside that band.
+   - A **traffic separation scheme's lane** is used with its flow, on its starboard edge,
+     an eighth of its width in from it. A passage never runs in a lane against its flow,
+     never runs along the separation zone, and crosses a lane or the zone square to the
+     flow: a leg in a lane runs within 45 degrees of its flow or within 25 degrees of
+     square across it, and a leg in the zone only square across. A recommended traffic
+     lane, and a deep-water route the chart marks one-way, are held the same way. Only
+     the planner of a passage holds this rule (a Go-To, an RTH, a transit, the leg into a
+     survey); the clearance guard, Punch Out and a maneuver never see it. A leg under
+     30 m is not judged.
+   - A lane whose **direction the chart copy does not carry** is kept out of, not guessed,
+     and the plan says so - unless her route starts or ends in it. A chart tile read before
+     this change carries no direction on any route; the console reads it again behind the
+     copy it serves.
+   - Channel first also brings her **onto a recommended track**, into its corridor, and
+     never into a one-way lane.
+   - A **precautionary area** her route enters is named on the Intent card and the banner.
+     The route is not changed for it.
+   - A route charted **around a Fairway, a dredged channel or a recommended track** leaves
+     that water to the channel: she is brought into the channel as before, and the route's
+     lane is not ridden there.
+   - A Go-To or transit leg **refused for a traffic lane names the lane**, not "a nogo zone".
+
+   The banner names what placed the lane: "right of center in the two-way route", "in the
+   starboard half of the two-way route", the same of a deep-water route, and "on the
+   starboard edge of the traffic lane, with its flow". The Intent card says each stretch
+   in a lane with its flow, each lane crossed, and any lane kept out of
+   (`tests/routing_measures.js`).
 
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
    wrong, so a passage (a Go-To, an RTH, a transit, the leg into a survey) is planned

@@ -3456,6 +3456,26 @@ ENC_ROLES = {
     #     channel nor a fairway. Following one is good practice, not Rule 9.
     #   DWRTPT / Deep_Water_Route    - a routing measure, same reasoning.
     "fairway":       ["Fairway_area"],
+    # ── THE CHART'S ROUTING MEASURES (Andy, 2026-12-04: "In the ENC there is other types of channels that the ASV is
+    # not recognizing. Approaches to harbors have Fairways, Recommended Tracks, Navigation Lines, Two-Way Route, etc.
+    # Take these ENC components and apply them to the path following routines so the ASV recognizes them.") ─────────
+    # The "later" the note above kept TSS and the deep-water routes for: their own roles, NOT the fairway's - a routing
+    # measure is no Rule 9 object, and the survey's channel rules, the Rule 9 scope and deep water first read the
+    # fairway role and nothing here (keepouts.js routeAreas: `ko.routes`, beside `ko.chans`, not in it). His calls:
+    #   a TWO-WAY ROUTE and a DEEP-WATER ROUTE are ridden like a fairway - three quarters across, she is brought into
+    #     one beside her, and in one wider than 800 m she keeps to its starboard half (Portland's whole harbor approach
+    #     is charted as a deep-water route; Boston's whale-avoidance routes as two-way routes 2.6-3.7 km wide);
+    #   a TRAFFIC SEPARATION SCHEME's lanes are used WITH THE FLOW (ORIENT, kept below), on the lane's starboard edge,
+    #     never against it; never along the separation zone; crossed square to the flow (a recommended traffic lane
+    #     part, one-way by its own definition, the same);
+    #   a PRECAUTIONARY AREA is named on the plan; the route is not changed for it (harbor entrances lie inside them).
+    # NOT READ: a separation line, a scheme crossing or roundabout, an inshore traffic zone, a recommended route
+    # centerline - none in the 336 cells his charts are read from (2026-12-04); a ferry route, a deep-water route's
+    # centerline and a scheme's boundary - no rule asked of them. All stay `extra`, held and drawable.
+    "route":         ["Two_Way_Route_Part_area", "Deep_Water_Route_Part_area",
+                      "Traffic_Separation_Scheme_Lane_Part_area", "Recommended_Traffic_Lane_Part_area"],
+    "tss_zone":      ["Traffic_Separation_Zone_area"],
+    "precaution":    ["Precautionary_Area"],
 }
 # CATLAM = category of lateral mark (1 port-hand, 2 starboard-hand, 3 pref-chan-to-
 # stbd, 4 pref-chan-to-port); COLOUR for the buoy symbol. Kept for chan_mark use.
@@ -3480,6 +3500,10 @@ ENC_ROLES = {
 #           dolphin, bollard, tie-up wall or post is a berth a vessel lies at; a mooring buoy (7) is one she swings round.
 #           Never kept until today, so every dolphin read as no berth. Code or text, as ENCDirect publishes it; a tile
 #           read before carries none until it is read again within ENC_TILE_FRESH_S.
+#   ORIENT (2026-12-04, the routing measures - ENC_ROLES "route"): the direction of a traffic lane's flow, or the line a
+#           two-way route or a deep-water route runs on, degrees true - a NUMBER (ENC_NUMERIC_PROPS). A tile written before
+#           it was kept carries none on any route, and is read again behind the copy served (_enc_route_unread): a
+#           lane whose direction is unread is kept out of, never guessed (keepouts.js routeAreas).
 #   CATNAV (2026-12-04, Andy: "keep CATNAV"): what a range line (Navigation_Line) is - a leading line bearing a
 #           recommended track (3), a transit line (2) or a clearing line (1), which marks the edge of a danger, not a
 #           lane. Kept for the page; no rule reads it yet - a leading line lays no lane of its own (static/js/keepouts.js,
@@ -3488,11 +3512,11 @@ ENC_ROLES = {
 #           ENC_TILE_FRESH_S.
 ENC_KEEP_PROPS = ("DRVAL1", "DRVAL2", "VALSOU", "VALDCO", "OBJNAM", "CATLAM", "COLOUR",
                   "CATREA", "INFORM", "RESTRN", "WATLEV", "QUASOU", "EXPSOU", "CATWRK", "CATOBS", "CATCAM",
-                  "CONDTN", "TRAFIC", "VERCLR", "VERCCL", "VERCOP", "HORCLR", "CATBRG", "CATSLC", "CATSCF", "CATHAF",
-                  "CATMOR", "CATNAV", "CATGAT")
+                  "CONDTN", "TRAFIC", "ORIENT", "VERCLR", "VERCCL", "VERCOP", "HORCLR", "CATBRG", "CATSLC", "CATSCF",
+                  "CATHAF", "CATMOR", "CATNAV", "CATGAT")
 # ...and the ones the nogo model does ARITHMETIC or comparison on, which have to be NUMBERS.
 ENC_NUMERIC_PROPS = frozenset(("DRVAL1", "DRVAL2", "VALSOU", "VALDCO", "WATLEV",
-                               "VERCLR", "VERCCL", "VERCOP", "HORCLR"))
+                               "VERCLR", "VERCCL", "VERCOP", "HORCLR", "ORIENT"))
 # A CLASS'S ROLE IS DECIDED HERE AND APPLIED WHERE A FEATURE IS SERVED (2026-10-12), not only where it was fetched: a tile
 # written before a class had a role carries it as `extra`, and the 151 islets in his Portsmouth tiles were exactly that.
 # fetch_enc_layered and the passage grid re-tag every feature by this table (_enc_retag), so a role given to a class
@@ -4838,7 +4862,7 @@ def _enc_tile_build(tile):
     out = {"tile": tile, "features": feats, "bands": present, "partial": sorted(failed),
            "unread_failed": [list(x) for x in _merge_rects([lf[0] for lf in not_read if len(lf) > 3 and lf[3] == "unknown"])],
            "unread": [list(x) for x in _merge_rects([lf[0] for lf in not_read if len(lf) < 4 or lf[3] == "none"])],
-           "leaves": len(leaves), "read_at": time.time(), "reader": _ENC_TILE_READER,
+           "leaves": len(leaves), "read_at": time.time(), "reader": _ENC_TILE_READER, "orient": True,
            "coverage_failed": sorted(cov_failed), "coverage_stale": sorted(cov_stale), "sources": sources,
            "stale_cells": sorted(set(cells_stale) | set(river_stale)),
            "cells_reader": enc_cells.reader_tag() if cells_on else None}
@@ -5286,6 +5310,20 @@ def _tile_keep(key, got):
 _enc_tile_refreshing = set()
 
 
+_ENC_ROUTE_ROLES = ("route", "tss_zone")
+
+
+def _enc_route_unread(got):
+    """A tile written before ORIENT was kept (2026-12-04: no `orient` in its header) that holds a routing measure - a
+    traffic lane, a two-way or deep-water route, a separation zone. Its lanes' directions were never kept, so it is read
+    again BEHIND the copy served (_tile_refresh_later), and until then the page keeps out of a one-way lane whose
+    direction it cannot read (keepouts.js routeAreas) - never guessed. A tile with none is served as it was: nothing
+    in it needs the direction."""
+    if (got or {}).get("orient"):
+        return False
+    return any(_ENC_ROLE_OF.get(ft.get("cls")) in _ENC_ROUTE_ROLES for ft in (got or {}).get("features") or ())
+
+
 def _tile_refresh_later(tile):
     """Read the tile again BEHIND the copy being served (ENC_TILE_FRESH_S): one read per tile at a time, kept - on disk by
     the read itself, in memory here - only when it is whole. A read that fails leaves the copy as it was."""
@@ -5349,7 +5387,7 @@ def fetch_enc_tile(tile):
             if got is not None:
                 _tile_keep(key, got)
         if got is not None:
-            if _tile_aged(got.get("read_at", now), got, now):
+            if _tile_aged(got.get("read_at", now), got, now) or _enc_route_unread(got):
                 _tile_refresh_later(tile)
             return got
         got = _tile_build_now(tile)

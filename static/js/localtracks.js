@@ -21,7 +21,7 @@
 // her more than MAX_TURN_DEG, it leaves no lateral mark on its wrong hand (nor an offshore mark inside its berth) that
 // the route kept, and it lies inside the water the chart was read over. Otherwise the route stands as planned and the
 // plan says the track was not taken, and why (trackWhy).
-import { blocked } from "./keepouts.js";
+import { blocked, flowLegClear } from "./keepouts.js";
 
 export const LOCAL_TRACK = Object.freeze({
   CATCH_M: 60,        // her route passes within this of the track's first point, and (after it) of its last
@@ -101,6 +101,9 @@ function spliceTrack(routeLL, frame, ko, clr, tk, verdicts, beyond) {
   for (let v = j0; v <= j1 + 1; v++) {
     const p = NE[v - 1], q = NE[v], n = Math.max(1, Math.ceil(Math.hypot(q.e - p.e, q.n - p.n) / LOCAL_TRACK.STEP_M));
     for (let k = 0; k <= n; k++) if (blocked({ e: p.e + (q.e - p.e) * k / n, n: p.n + (q.n - p.n) * k / n }, ko, clr)) return { why: "blocked" };
+    // (and, in a passage that holds a traffic lane's flow, each leg of it with the flow - keepouts.js flowLegClear; the
+    //  review, 2026-12-04: a track spliced in was asked its keep-outs alone)
+    if (ko && ko.flow && !flowLegClear(p, q, ko.flow)) return { why: "lane" };
   }
   if (verdicts) {
     const was = verdicts(routeLL), now = verdicts(route);
@@ -138,6 +141,7 @@ const TRACK_NOT = {
   mark: "it would leave a lateral mark on its wrong hand",
   berth: "it would pass an offshore mark inside its berth",
   unread: "it runs over water the chart was not read over",
+  lane: "it would run in a traffic lane against its flow",
 };
 /** The Intent card's lines for a plan's local tracks (plan.tracks): one taken is the lane's, one not taken a warning -
  *  she sails the route as planned there, which is the way the track was drawn to replace. */
