@@ -5424,8 +5424,9 @@ plain. `tests/path_card.js` 15.
    every one. A mark on
    its wrong hand is said as that — *"1 mark NOT left on the proper hand"*. **PARTIAL**
    is said when a stretch was handed back to the router, a second buoyed channel was
-   neither kept mark by mark nor ridden by the chart, or the charted water was ridden
-   less than half way across for more than a few samples. A banner claiming
+   neither kept mark by mark nor ridden by the chart, the charted water was ridden
+   less than half way across for more than a few samples, or a stretch of the
+   keep-right lane was left out for a fault the judge found in it. A banner claiming
    keep-right over a route that is not keeping right is worse than no banner: it is a
    claim you would otherwise have checked yourself. So a lane with **nothing left to
    say of it is no banner** (2026-12-03): where the only lane a plan had — a natural
@@ -5507,6 +5508,21 @@ plain. `tests/path_card.js` 15.
    not held off. The guard, the punch, a survey's own lines and the way round a contact
    are unchanged: the circles are a planning margin, not a wall the boat is held off
    (`tests/watch_circles.js`).
+
+   **One stretch at fault costs her that stretch alone (2026-12-04).** The keep-right
+   lane (a buoyed reach, a river's channel, a natural channel) is judged on the route
+   that will be flown against the route without it. A fault anywhere on it used to cost
+   her the lane for the whole route: a mark the lane would leave on its wrong hand, a mark
+   it would carry her across, a turn sharper than her route without it makes there, or a
+   hazard passed nearer than its berth. Now the lane is laid again without the stretch
+   nearest the fault, within 1 km of the water that stretch moves her through (its ease
+   in and out included), and judged again, up to three times. The first laying that
+   passes is flown. Her route as planned runs through each stretch left out, the banner
+   says PARTIAL, and the Intent card names each stretch: where its fault was found and
+   what the lane would have done there. Where the planner's re-gate at the standoff leaves
+   a mark on its wrong hand, the stretch nearest that mark is left out the same way, once.
+   Where leaving stretches out does not clear the fault, no lane is kept, as before
+   (`tests/reach_stretch.js`).
 
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
    wrong, so a passage (a Go-To, an RTH, a transit, the leg into a survey) is planned

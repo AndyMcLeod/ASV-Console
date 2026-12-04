@@ -2849,6 +2849,27 @@ export const REACH_ANCHOR_GAP = 6;
 export const REACH_HOLD_ROUNDS = 3;
 
 /**
+ * ⚠ ONE STRETCH AT FAULT COSTS HER THAT STRETCH ALONE (2026-12-04, phase 3 of "chart first, buoys by role" - Andy's
+ * plan of 2026-12-03). The reach lane - a buoyed reach, a river's channel, a natural channel - is judged on the route
+ * that ships against the route without it (channelLaneRoute's `judge`), and a fault anywhere on it - a mark left on its
+ * wrong hand that the route without the lane has right, a mark the lane carried her across, a turn the lane made that
+ * the route without it does not, a hazard still grazed after REACH_HOLD_ROUNDS - cost her the lane for the WHOLE route:
+ * replayed, his Go-To of 2026-12-03 down the Piscataqua lost keep-right in every buoyed reach on it for one turn.
+ * So where the judge can say WHERE the fault is (`at`), the lane is laid again without the stretch nearest it
+ * (buoyedReachLane `noReach`: a run of the lane's cross-sections, within REACH_FAULT_M of the fault) and judged again,
+ * REACH_DROP_ROUNDS times - a round that leaves no further stretch out, or lays nothing, is the last. The first laying
+ * the judge passes ships, and the stretches left out are named on the Intent card, each with its fault and where it
+ * was found (`how.reachCut`), and make the lane PARTIAL. Where none passes, or the fault is nowhere in particular (a
+ * lane the gate had to abandon), the lane is not kept, as before; and where the planner re-gates the route at the
+ * standoff (passage.js keepStandoff) a mark the re-gate leaves wrong costs the stretch nearest that mark the same way,
+ * once.
+ *   (A stretch, not the fault's own few hundred meters: the lane's line is eased into and out of every stretch of it
+ * as a whole (LANE_SLEW, the cone), and a cut inside one would be a new end to ease - a new place to cut a corner.)
+ */
+export const REACH_DROP_ROUNDS = 3;
+export const REACH_FAULT_M = 1000;
+
+/**
  * A NATURAL CHANNEL (Andy, 2026-12-02: "just try to identify channels marked on charts and natural channels wherein the
  * ASV should stay to the right based on its direction of travel"; and "A river may be treated as a natural channel, but
  * may also have a designated charted channel through a portion of it").
@@ -3103,9 +3124,11 @@ export const RESTRICTED_LOCAL_M2 = 1e6;
  * @param {boolean} [opts.natural]  true: natural channels are reaches too (A NATURAL CHANNEL, above)
  * @param {Array} [opts.noNatural]  EN points, in turn: the natural stretch nearest each (within NATURAL_FAULT_M,
  *                                  of those still laid) is not laid
- * @returns {{path:Array, used:boolean, natural?:boolean, marked?:boolean, dropped?:number}} `natural`: a natural
- *   channel moved her; `marked`: a reach her marks delimit, or a river's channel, did; `dropped`: the natural
- *   stretches `opts.noNatural` left out
+ * @param {Array} [opts.noReach]    EN points, in turn: the stretch of the lane - marked or natural - nearest each
+ *                                  (within REACH_FAULT_M, of those still laid) is not laid (ONE STRETCH AT FAULT)
+ * @returns {{path:Array, used:boolean, natural?:boolean, marked?:boolean, dropped?:number, cut?:number}} `natural`: a
+ *   natural channel moved her; `marked`: a reach her marks delimit, or a river's channel, did; `dropped`: the natural
+ *   stretches `opts.noNatural` left out; `cut`: the stretches `opts.noReach` left out
  */
 export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   const nil = { path: pathLL, used: false };
@@ -3827,6 +3850,42 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     }
     i = last;
   }
+  // ⚠ AND A STRETCH THE JUDGE FOUND AT FAULT IS NOT LAID (`opts.noReach`: ONE STRETCH AT FAULT COSTS HER THAT STRETCH
+  // ALONE, REACH_DROP_ROUNDS). A stretch is a run of cross-sections as the rule above reads one - no gap in it over a
+  // smoothing step - marked or natural; for each fault in turn, the one still laid that stands NEAREST it, within
+  // REACH_FAULT_M, is not (`cut`: how many were not). Nearest and not "the one it is in", as for a natural stretch:
+  // the fault is where the smoothing, the gate or a joint with the next stretch made it.
+  //   (Nearest the water the stretch MOVES her through: its cross-sections and its ease in and out, as far as its
+  // offset eases off at LANE_SLEW. Measured from its cross-sections alone, a turn at a bend 1,160 m past a reach's
+  // last buoy - which the reach's 520 m ease out brought her to on another line - was no stretch's, and the turn
+  // cost her every reach on the route.)
+  let cut = 0;
+  const noReach = opts.noReach || [];
+  if (noReach.length) {
+    const runs = [];
+    for (let i = 0; i < N; i++) {
+      if (!have[i]) continue;
+      let last = i;
+      for (let j = i + 1; j < N && j - last <= KH; j++) if (have[j]) last = j;
+      runs.push([i, last]); i = last;
+    }
+    const gone = new Set();
+    for (const f of noReach) {
+      let best = -1, bd = REACH_FAULT_M;
+      runs.forEach(([a, b], g) => {
+        if (gone.has(g)) return;
+        let off = 0;
+        for (let k = a; k <= b; k++) if (have[k]) off = Math.max(off, Math.abs(T[k]));
+        const ease = Math.ceil(off / LANE_SLEW / STEP);
+        for (let k = Math.max(0, a - ease); k <= Math.min(N - 1, b + ease); k++) {
+          const d = Math.hypot(samp[k].e - f.e, samp[k].n - f.n); if (d <= bd) { bd = d; best = g; }
+        }
+      });
+      if (best >= 0) gone.add(best);
+    }
+    for (const g of gone) { const [a, b] = runs[g]; for (let k = a; k <= b; k++) { have[k] = 0; T[k] = 0; natAt[k] = 0; } }
+    cut = gone.size;
+  }
   // ⚠ A SHORT REACH IN A NATURAL CHANNEL IS THE NATURAL CHANNEL'S (`natD`: the samples the NATURAL lane moves her at;
   // the review, 2026-12-03). A stretch of the marks' own shorter than REACH_MIN_M is no reach, and a longer one stands no
   // further off her path than it is long at LANE_SLEW - the rule above, which is asked of the natural stretches and the
@@ -4061,7 +4120,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     for (let i = 0; i < N; i++) T[i] = Math.min(T[i], cap[i]);
   };
   close();
-  if (!T.some((v, i) => have[i] && v > 0.5)) return { ...nil, dropped };
+  if (!T.some((v, i) => have[i] && v > 0.5)) return { ...nil, dropped, cut };
 
   // ── THE LINE: held past each stretch's end while it eases off, eased everywhere no steeper
   // than LANE_SLEW, and spliced into her path.
@@ -4318,7 +4377,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     // (the natural channel's rocks: the judge asks their berth of the route that ships - channelLaneRoute)
     if (anyNat) for (const rk of rocks) if (geoOf(rk).nat) for (const it of rk.members) wide.add(it.f);
   }
-  if (!E.some((v) => v > 0.5)) return { ...nil, dropped };
+  if (!E.some((v) => v > 0.5)) return { ...nil, dropped, cut };
   // (Whether a mark ends on its wrong hand is asked of the route that SHIPS - channelLaneRoute's
   // `finish` - after the smoothing, the gate and the prune have had their say: asked of this
   // line as well, nothing was ever found that the cone had not already kept.)
@@ -4345,7 +4404,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     for (let j = Math.max(0, i - 2 * KH); j <= Math.min(N - 1, i + 2 * KH) && !near; j++) near = E[j] > 0.5;
     berth.push({ e: pts[i].e, n: pts[i].n, sb: SB[i], moved: E[i] > 0.5, near });
   }
-  return { path: out.map((p) => frame.fromEN(p.e, p.n)), used: true, E, rocks: isRock, rockFloor: FLOOR, wide, natural, marked, dropped,
+  return { path: out.map((p) => frame.fromEN(p.e, p.n)), used: true, E, rocks: isRock, rockFloor: FLOOR, wide, natural, marked, dropped, cut,
            naturalCut, berth, berthStep: STEP };
 }
 
@@ -4858,8 +4917,8 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   // passage.js's wrapper does, by the operator's Route rules) and on a passage only - a maneuver is laned as it always
   // was. Not asked, every lane here is the lane of 2026-12-01 exactly.
   const naturalOn = marksOn && chartOn && opts.natural === true;
-  const layReach = (hold, natural, noNatural) => (marksOn
-    ? buoyedReachLane(charted.path, frame, ko, buf, { marks: passed.marks, owns, standoffM: opts.standoffM, rockModel: opts.rockModel, hold, natural, noNatural })
+  const layReach = (hold, natural, noNatural, noReach) => (marksOn
+    ? buoyedReachLane(charted.path, frame, ko, buf, { marks: passed.marks, owns, standoffM: opts.standoffM, rockModel: opts.rockModel, hold, natural, noNatural, noReach })
     : { path: charted.path, used: false });
   // (a run the reach lane moved is no longer a run: only the vertices still on her path are kept)
   const onPathOf = (rc) => {
@@ -5032,14 +5091,19 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
     // (where: a graze's own is the lane's point nearest the hazard)
     const nearOf = (f) => { const K1 = one(f); let m = Infinity, at = null; for (const q of dB) { const d = clearanceM(q, K1, 200); if (d < m) { m = d; at = q; } } return at; };
     const at = abandoned ? null : wrongAt || crossedAt || turnAt || (grazed.length ? grazed[0].at || nearOf(grazed[0].f) : null);
-    return { ok: !other && !grazed.length, other, grazed, fin, keep, pass, plain, at: at ? { e: at.e, n: at.n } : null };
+    // (and WHAT it is, in the same order, for the Intent card - ONE STRETCH AT FAULT, REACH_DROP_ROUNDS: the mark's name
+    //  where the fault is a mark)
+    const why = abandoned ? 'abandoned' : wrongAt ? 'wrong' : crossedAt ? 'crossed' : turnAt ? 'turn' : grazed.length ? 'graze' : null;
+    const name = (wrongAt || crossedAt || {}).label || null;
+    return { ok: !other && !grazed.length, other, grazed, fin, keep, pass, plain, at: at ? { e: at.e, n: at.n } : null, why, name };
   };
   // ⚠⚠ A GRAZE IS ANSWERED WHERE IT IS (2026-10-08). The lane is laid again HELD OFF what it grazed (buoyedReachLane
   // `hold`) and judged again, up to REACH_HOLD_ROUNDS times; only a lane that still grazes, or fails any other way, is
   // dropped, as before, for the whole route. Dropped whole for one graze, one dock at the Memorial Bridge cost his RTH
   // keep-right past Pierce Island and Henderson Point, 1-2 km on, and in Little Bay, 12 km back up the river.
-  const layJudged = (natural, noNatural) => {
-    let rc = layReach(null, natural, noNatural), Jr = judge(rc), hold = [];
+  //   (... dropped for its STRETCH, since phase 3: below, ONE STRETCH AT FAULT.)
+  const layJudged = (natural, noNatural, noReach) => {
+    let rc = layReach(null, natural, noNatural, noReach), Jr = judge(rc), hold = [];
     for (let round = 0; round < REACH_HOLD_ROUNDS && rc.used && !Jr.ok && !Jr.other && Jr.grazed.length; round++) {
       // (a round with nothing new to hold would lay the same lane again: the one before it is the last)
       // (... but a natural channel's BERTH grazed again by a keep-out already held for it is new: a bank is one
@@ -5049,7 +5113,7 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       if (!fresh.length && !more.length) break;
       hold = hold.map((h) => { const q = more.find((q) => q.f === h.f); return q ? { ...h, r: h.r + (q.r - NATURAL_BERTH_M - NATURAL_BERTH_EASE_M) + 1 } : h; })
         .concat(fresh);
-      const again = layReach(hold, natural, noNatural);
+      const again = layReach(hold, natural, noNatural, noReach);
       if (!again.used) break;
       rc = again; Jr = judge(again);
     }
@@ -5064,9 +5128,11 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   // round that leaves no further stretch out, or none at all in, is the last. The first that is no worse ships.
   //   (Where the lane without them is the worse for a MARKED reach, no natural stretch is tried without: the lane is
   // not kept at all there, as it never was, and every further laying is a second of a plan's time.)
+  //   (... and where it is worse for a marked reach, that reach's stretch is left out, below: ONE STRETCH AT FAULT.)
+  let cur = { natural: naturalOn };                             // (how the lane in hand was laid)
   if (naturalOn && reach.used && reach.natural && !J.ok) {
     let at = J.at;
-    ({ rc: reach, Jr: J } = layJudged(false));
+    ({ rc: reach, Jr: J } = layJudged(false)); cur = { natural: false };
     if (J.ok || !reach.used) {
       let faults = [], had = 0;
       for (let round = 0; round < NATURAL_DROP_ROUNDS && at; round++) {
@@ -5074,75 +5140,116 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
         const again = layJudged(true, faults);
         if (!((again.rc.dropped || 0) > had) || !again.rc.used || !again.rc.natural) break;
         had = again.rc.dropped;
-        if (again.Jr.ok) { reach = again.rc; J = again.Jr; break; }
+        if (again.Jr.ok) { reach = again.rc; J = again.Jr; cur = { natural: true, noNatural: faults }; break; }
         at = again.Jr.at;
       }
     }
   }
-  let reachUsed = !!reach.used && J.ok, withoutReach = null;
-  let fin = J.fin, keep = J.keep, pass = J.pass;
-  if (reach.used && !J.ok) {
-    fin = J.plain; keep = keep0; pass = passed.pass || keep0;
-  } else if (reachUsed && !J.plain.g.abandoned) {
-    withoutReach = { route: J.plain.clean, keep: passed.pass || keep0 };
-  }
-  const { g, clean, mk } = fin;
-  // ⚠ THE KNOT PRUNE KEEPS A RUN'S PASS POINT, NOT ITS ENDS (`pass`) - an end gives way and the
-  // pass point never does (markPassRoute). With every vertex kept, a standoff splice that
-  // overshot a run's first vertex and turned back onto it shipped a Z: 101 degrees, 12.6 m,
-  // 106 degrees; pruned, the marks are counted the same. (The smoothing and the chart's hold
-  // keep them all: neither may bend a run.)
-  // An abandoned lane ships the pre-lane input, and no claim about it stands (see gateLegClear).
-  const ridden = !g.abandoned;
-  const ride = ridden && charted.used ? chartedRide(clean, frame, charted.own) : { ownedM: 0, shortM: 0 };
-  const short = ride.shortM > Math.max(2 * (charted.own ? charted.own.STEP : 25), 0.05 * ride.ownedM);
-  // (and the chart's lane is not CLAIMED where most of the water it owns was crossed short of
-  // it: "right of center in the charted channel" over a route that rode 2,225 m of 2,225 m
-  // short of it is a claim the operator would have checked - PARTIAL says the rest)
-  const used = ridden && (marked.used || charted.used || unmarked.used || reachUsed || mk.kept > 0);
-  // A SECOND BUOYED CHANNEL IS NO LONGER RIDDEN DOWN ITS MIDDLE UNSAID: its marks are kept
-  // one by one, or the chart's lane rides it. It is still a gap where neither did.
-  const sameMark = (a, b) => a.side === b.side && Math.hypot(a.e - b.e, a.n - b.n) < 3;
-  const stray = (marked.others || []).filter((sy) => !passed.marks.some((k) => (!k.skip || /charted channel/.test(k.skip))
-    && [...(sy.port || []), ...(sy.stbd || [])].some((m) => sameMark(m, k.m))));
-  const gaps = !!marked.patchy || stray.length > 0 || g.splices > 0 || short;
-  // ⚠ THE PAIR LANE IS CLAIMED ONLY WHERE IT STANDS. Where every vertex it moved lies in water
-  // the chart's lane owns (or eases off past), the line she rides there is the chart's, and
-  // "channel lane, centerline to port" was said of buoys 300 m apart round a 200 m fairway
-  // whose quarter line she was actually on. AND THE BANKS' LANE THE SAME: a 60 m charted cut
-  // between banks 120 m apart was ridden on the chart's quarter line and said as the banks'
-  // lane too. (`stands(moved, from)`: some vertex `moved` moved off `from` lies in water the
-  // chart does not ride.)
-  const stands = (moved, from) => !(charted.used && charted.own && (() => {
-    const O = charted.own, base = from.map((p) => frame.toEN(p)), bc = cumEN(base);
-    for (const p of moved) {
-      const q = frame.toEN(p);
-      if (Math.abs(projectEN(base, bc, q).x) < 1) continue;                // not one the lane moved
-      let bi = 0, bd = Infinity;
-      for (let i = 0; i < O.N; i++) { const d = Math.hypot(O.samp[i].e - q.e, O.samp[i].n - q.n); if (d < bd) { bd = d; bi = i; } }
-      if (!(O.own[bi] || O.ramp[bi])) return false;
+  // ⚠ ONE STRETCH AT FAULT COSTS HER THAT STRETCH ALONE (REACH_DROP_ROUNDS, 2026-12-04). Where the lane in hand still
+  // fails and the judge says where (`at`), it is laid again as it was laid, without the stretch nearest the fault
+  // (buoyedReachLane `noReach`), and judged again: the first laying that passes ships, with the stretches left out
+  // (`cuts`: where each fault was found, and what it was). None passing, the lane is not kept, as before, and no stretch
+  // is said - nothing of the lane ships to have been cut from.
+  let cuts = [];
+  if (reach.used && !J.ok && J.at) {
+    let at = J.at, why = J.why, name = J.name, had = 0, faults = [];
+    const tried = [];
+    for (let round = 0; round < REACH_DROP_ROUNDS && at; round++) {
+      faults = faults.concat([at]);
+      const again = layJudged(cur.natural, cur.noNatural, faults);
+      if (!((again.rc.cut || 0) > had)) break;                 // (no further stretch near it to leave out)
+      had = again.rc.cut; tried.push({ at, why, name });
+      if (!again.rc.used) break;                                // (nothing of the lane left)
+      if (again.Jr.ok) { reach = again.rc; J = again.Jr; cur = { ...cur, noReach: faults }; cuts = tried; break; }
+      at = again.Jr.at; why = again.Jr.why; name = again.Jr.name;
     }
-    return true;
-  })());
-  const pairsStand = !!marked.used && stands(marked.path, pathLL);
-  const narrowStand = !!unmarked.used && stands(unmarked.path, marked.path);
-  const reachStand = reachUsed && stands(reach.path, charted.path);
-  const reachNat = reachStand && !!reach.natural;             // (a natural channel moved her, and the lane ships)
-  return {
-    route: clean,
-    lane: used,
-    partial: (gaps || mk.wrong > 0) && used,
-    how: { pairs: ridden && pairsStand, charted: ridden && !!charted.used && ride.shortM <= ride.ownedM / 2,
-           narrow: ridden && narrowStand, reach: ridden && reachStand && (!reach.natural || !!reach.marked),
-           natural: ridden && reachNat, naturalCut: ridden && reachNat && !!reach.naturalCut,
-           marks: mk, gaps: gaps && used, chartedShortM: ride.shortM },
-    marks: passed.marks,
-    keep: pass,
-    stubs,
-    chartOwn: ridden && charted.used ? charted.own : null,   // (for a caller that re-gates: chartedRide)
-    withoutReach: ridden ? withoutReach : null,              // (... and asks again whether the reach lane is kept)
-    reachLaid: !!reach.used,                                 // (the reach lane was laid, kept or not: `how.reach` says if it ships)
+  }
+  const out = resultOf(reach, J, cuts);
+  // (for a caller that re-gates the route at the standoff and finds a mark wrong there - passage.js keepStandoff: the
+  //  lane laid again as it was, without the stretch nearest that mark too, and judged here at the buffer as every laying
+  //  is. Null where the lane in hand is not kept, nothing new is left out, nothing is left laid, or the judge does not
+  //  pass it.)
+  out.relay = (at, why, name) => {
+    if (!(reach.used && J.ok) || !at) return null;
+    const faults = (cur.noReach || []).concat([{ e: at.e, n: at.n }]);
+    const again = layJudged(cur.natural, cur.noNatural, faults);
+    if (!((again.rc.cut || 0) > (reach.cut || 0)) || !again.rc.used || !again.Jr.ok) return null;
+    return resultOf(again.rc, again.Jr, cuts.concat([{ at: { e: at.e, n: at.n }, why, name: name || null }]));
   };
+  return out;
+  // What ships, from the lane as it is kept (or not): `reach` and its judgment `J`, and the stretches `cuts` left out.
+  function resultOf(reach, J, cuts) {
+    let reachUsed = !!reach.used && J.ok, withoutReach = null;
+    let fin = J.fin, keep = J.keep, pass = J.pass;
+    if (reach.used && !J.ok) {
+      fin = J.plain; keep = keep0; pass = passed.pass || keep0;
+    } else if (reachUsed && !J.plain.g.abandoned) {
+      withoutReach = { route: J.plain.clean, keep: passed.pass || keep0 };
+    }
+    const { g, clean, mk } = fin;
+    // ⚠ THE KNOT PRUNE KEEPS A RUN'S PASS POINT, NOT ITS ENDS (`pass`) - an end gives way and the
+    // pass point never does (markPassRoute). With every vertex kept, a standoff splice that
+    // overshot a run's first vertex and turned back onto it shipped a Z: 101 degrees, 12.6 m,
+    // 106 degrees; pruned, the marks are counted the same. (The smoothing and the chart's hold
+    // keep them all: neither may bend a run.)
+    // An abandoned lane ships the pre-lane input, and no claim about it stands (see gateLegClear).
+    const ridden = !g.abandoned;
+    const ride = ridden && charted.used ? chartedRide(clean, frame, charted.own) : { ownedM: 0, shortM: 0 };
+    const short = ride.shortM > Math.max(2 * (charted.own ? charted.own.STEP : 25), 0.05 * ride.ownedM);
+    // (and the chart's lane is not CLAIMED where most of the water it owns was crossed short of
+    // it: "right of center in the charted channel" over a route that rode 2,225 m of 2,225 m
+    // short of it is a claim the operator would have checked - PARTIAL says the rest)
+    const used = ridden && (marked.used || charted.used || unmarked.used || reachUsed || mk.kept > 0);
+    // A SECOND BUOYED CHANNEL IS NO LONGER RIDDEN DOWN ITS MIDDLE UNSAID: its marks are kept
+    // one by one, or the chart's lane rides it. It is still a gap where neither did.
+    const sameMark = (a, b) => a.side === b.side && Math.hypot(a.e - b.e, a.n - b.n) < 3;
+    const stray = (marked.others || []).filter((sy) => !passed.marks.some((k) => (!k.skip || /charted channel/.test(k.skip))
+      && [...(sy.port || []), ...(sy.stbd || [])].some((m) => sameMark(m, k.m))));
+    // (and a stretch the reach lane was left out of is a gap: water where she was to keep right and does not - ONE STRETCH
+    //  AT FAULT)
+    const cutSaid = ridden && reachUsed ? cuts : [];
+    const gaps0 = !!marked.patchy || stray.length > 0 || g.splices > 0 || short, gaps = gaps0 || cutSaid.length > 0;
+    // ⚠ THE PAIR LANE IS CLAIMED ONLY WHERE IT STANDS. Where every vertex it moved lies in water
+    // the chart's lane owns (or eases off past), the line she rides there is the chart's, and
+    // "channel lane, centerline to port" was said of buoys 300 m apart round a 200 m fairway
+    // whose quarter line she was actually on. AND THE BANKS' LANE THE SAME: a 60 m charted cut
+    // between banks 120 m apart was ridden on the chart's quarter line and said as the banks'
+    // lane too. (`stands(moved, from)`: some vertex `moved` moved off `from` lies in water the
+    // chart does not ride.)
+    const stands = (moved, from) => !(charted.used && charted.own && (() => {
+      const O = charted.own, base = from.map((p) => frame.toEN(p)), bc = cumEN(base);
+      for (const p of moved) {
+        const q = frame.toEN(p);
+        if (Math.abs(projectEN(base, bc, q).x) < 1) continue;                // not one the lane moved
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < O.N; i++) { const d = Math.hypot(O.samp[i].e - q.e, O.samp[i].n - q.n); if (d < bd) { bd = d; bi = i; } }
+        if (!(O.own[bi] || O.ramp[bi])) return false;
+      }
+      return true;
+    })());
+    const pairsStand = !!marked.used && stands(marked.path, pathLL);
+    const narrowStand = !!unmarked.used && stands(unmarked.path, marked.path);
+    const reachStand = reachUsed && stands(reach.path, charted.path);
+    const reachNat = reachStand && !!reach.natural;             // (a natural channel moved her, and the lane ships)
+    return {
+      route: clean,
+      lane: used,
+      partial: (gaps || mk.wrong > 0) && used,
+      how: { pairs: ridden && pairsStand, charted: ridden && !!charted.used && ride.shortM <= ride.ownedM / 2,
+             narrow: ridden && narrowStand, reach: ridden && reachStand && (!reach.natural || !!reach.marked),
+             natural: ridden && reachNat, naturalCut: ridden && reachNat && !!reach.naturalCut,
+             marks: mk, gaps: gaps && used, chartedShortM: ride.shortM,
+             // (each stretch the lane was left out of: where its fault was found, lat/lon, and what it was)
+             reachCut: cutSaid.map((c) => ({ ...frame.fromEN(c.at.e, c.at.n), why: c.why, name: c.name })) },
+      marks: passed.marks,
+      keep: pass,
+      stubs,
+      chartOwn: ridden && charted.used ? charted.own : null,   // (for a caller that re-gates: chartedRide)
+      withoutReach: ridden ? withoutReach : null,              // (... and asks again whether the reach lane is kept)
+      reachLaid: !!reach.used,                                 // (the reach lane was laid, kept or not: `how.reach` says if it ships)
+      gapsBase: gaps0 && used,                                 // (`how.gaps` but the stretches cut: for keepStandoff, which may not keep it)
+    };
+  }
 }
 
 // ── The survey's own channel rules ──────────────────────────────────────────

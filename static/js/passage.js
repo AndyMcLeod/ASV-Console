@@ -1402,6 +1402,34 @@ const DEEP_WHY = {start: "where she starts", end: "where she ends", waypoint: "a
                   time: "not searched in the time allowed", reach: "no deeper water near her",
                   channel: "in a river's channel, the deepest water its chart draws"};
 const latLonSay = (q) => Math.abs(q.lat).toFixed(4) + (q.lat < 0 ? " S " : " N ") + Math.abs(q.lon).toFixed(4) + (q.lon < 0 ? " W" : " E");
+/** The Intent card's line for the stretches the keep-right lane was left out of (routing.js REACH_DROP_ROUNDS, ONE STRETCH
+ *  AT FAULT, 2026-12-04): each stretch's fault - what the lane would have done there that the route without it does
+ *  not - and where it was found. A warning: water where she was to keep right and does not. [] where none was. */
+export function reachCutWhy(how){
+  const cuts = (how && how.reachCut) || [];
+  if(!cuts.length) return [];
+  const mark = (c, what) => (c.name ? c.name : what);
+  const say = (c) => {
+    switch(c.why){
+      case "wrong": return "it would have left " + mark(c, "a lateral mark") + " on its wrong hand";
+      case "crossed": return "it would have taken her to the other side of " + mark(c, "a mark");
+      case "turn": return "it would have turned her more sharply than her route without it";
+      case "graze": return "it would have passed a hazard nearer than its berth";
+      case "standoff": return "re-gated at the standoff, it left " + mark(c, "a lateral mark") + " on its wrong hand";
+      default: return "the route with it was the worse";
+    }
+  };
+  // (stretches said alike - the same place to the card's four decimals, the same fault - are said once, with their count:
+  //  a transit's legs may each leave out the stretch at one mark)
+  const said = [];
+  for(const c of cuts){
+    const s = "near " + latLonSay(c), w = say(c), q = said.find((x) => x.s === s && x.w === w);
+    if(q) q.n++; else said.push({s, w, n: 1});
+  }
+  return [{t: "warn", s: "keep-right lane left out over " + cuts.length + " stretch" + (cuts.length === 1 ? "" : "es")
+           + ", her route as planned there - "
+           + said.map((x) => x.s + (x.n > 1 ? " (" + x.n + " stretches)" : "") + ": " + x.w).join("; ")}];
+}
 /** The banner's words for deep water first (deepSaid): nothing where the route keeps the margin the whole way, else the
  *  margin water it is in at her floor, and why. `fmt` formats meters (the page's fmtDist). */
 export function deepNote(deep, fmt){
@@ -1474,10 +1502,22 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   // Shipping `plain` where the re-gated lane is the nearer would cost her the lane wherever it fired - an open call.)
   //   (Nor the judge's turn test, which was never asked here of a reach's lane: the same sweep ships 56 degrees at a
   // splice 11 m out of her start, and 48 and 49 degrees in a buoyed reach, on routes the judge had passed.)
+  //   ⚠ AND A MARK IT LEAVES WRONG COSTS THE STRETCH NEAREST IT, NOT THE LANE (routing.js REACH_DROP_ROUNDS, ONE STRETCH
+  // AT FAULT, 2026-12-04): the lane is laid again without the stretch nearest that mark (`kr.relay`, judged at the
+  // buffer as every laying is) and re-gated here, and ships where the route without the lane is no worse than it - once:
+  // a second mark wrong, or the gate abandoning it, and the route without the lane ships, as before. (A lane this
+  // re-gate abandons is abandoned nowhere in particular, and is not kept, as before.)
   if(reach && kr.withoutReach){
-    const plain = gate(kr.withoutReach), nat = !!(kr.how && kr.how.natural);
-    const worse = shipped.v.some((x, i) => plain.v[i] && plain.v[i].proper && (!x.proper || (nat && x.inside && !plain.v[i].inside)));
-    if(worse || (shipped.g.abandoned && !plain.g.abandoned)){ shipped = plain; reach = false; }
+    const plain = gate(kr.withoutReach);
+    const worseOf = (s, k) => { const nat = !!(k.how && k.how.natural);
+      return s.v.find((x, i) => plain.v[i] && plain.v[i].proper && (!x.proper || (nat && x.inside && !plain.v[i].inside))) || null; };
+    const bad = worseOf(shipped, kr);
+    if(bad || (shipped.g.abandoned && !plain.g.abandoned)){
+      const k2 = bad && !shipped.g.abandoned && kr.relay ? kr.relay(bad.k.m, "standoff", bad.k.m.label || null) : null;
+      const s2 = k2 && k2.withoutReach && k2.how && (k2.how.reach || k2.how.natural) ? gate(k2) : null;
+      if(s2 && !s2.g.abandoned && !worseOf(s2, k2)){ shipped = s2; kr = k2; }
+      else { shipped = plain; reach = false; }
+    }
   }
   const {g, route} = shipped;
   // The marks are counted on THIS route: a splice has no notion of a side (see planNogoRoute).
@@ -1493,7 +1533,11 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   const how = {pairs: lane && !!h.pairs, charted: lane && !!h.charted && (!ride || ride.shortM <= ride.ownedM / 2),
                narrow: lane && !!h.narrow, reach: lane && reach && !!h.reach, natural: lane && reach && !!h.natural,
                naturalCut: lane && reach && !!h.natural && !!h.naturalCut,   // (the natural lane rode a charted channel's line)
-               marks: mk, gaps: lane && (!!h.gaps || g.splices > 0 || short),
+               // (the stretches the reach lane was left out of, where it ships - and they are a gap: ONE STRETCH AT FAULT.
+               //  `kr.gapsBase`: its gaps but those, so a lane not kept here is not PARTIAL for stretches cut from it)
+               reachCut: lane && reach ? (h.reachCut || []) : [],
+               marks: mk, gaps: lane && ((kr.gapsBase != null ? kr.gapsBase : !!h.gaps) || g.splices > 0 || short
+                                         || (reach && !!(h.reachCut && h.reachCut.length))),
                chartedShortM: ride ? ride.shortM : (h.chartedShortM || 0)};
   // ⚠ AND A LANE WITH NOTHING LEFT TO SAY OF IT IS NOT CLAIMED (the review, 2026-12-03). Where the reach's lane - or a
   // natural channel's - was all the lane a plan had, and the route without it is what ships (above), `lane` stood true
@@ -1675,6 +1719,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       if(kr.how){
         for(const f of ["pairs", "charted", "narrow", "reach", "natural", "gaps"]) if(kr.how[f]) how[f] = true;
         if(kr.how.naturalCut) how.naturalCut = true;   // (said by the Intent card with `natural`: asv.html setPlanIntent)
+        // (the stretches each leg's reach lane was left out of: routing.js ONE STRETCH AT FAULT - reachCutWhy says them)
+        if(kr.how.reachCut && kr.how.reachCut.length) how.reachCut = (how.reachCut || []).concat(kr.how.reachCut);
       }
       // (a mark too near this leg's start or end is counted where that end is a waypoint between two of its legs - not
       // at the transit's own start, the vessel's position, nor at its last waypoint: see markPassRoute's `reach`)

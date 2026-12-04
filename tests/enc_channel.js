@@ -3055,11 +3055,20 @@ const reaches = (parts) => {
   const s = reaches([[229, MA, PLA, PATHA, 0, 0], [853, MB, PLB, PATHB, -6263, 100]]);
   const r = lane(s.world, s.route, { standoffM: 12, marks: true, charted: true }, 5);
   const g7 = s.marks.find((m) => m.num === 7), r106 = s.marks.find((m) => m.num === 106);
+  // (⚠ SINCE 2026-12-04, ONE STRETCH AT FAULT - routing.js REACH_DROP_ROUNDS: the lane is not kept WHERE it leaves green 7
+  //  wrong - the stretch nearest it is left out and named - and is kept in the second reach, where it puts red 106 right.
+  //  Before, the lane was not kept anywhere: no buoyed reach was claimed.)
+  const cut = r.how.reachCut || [];
   check("95b. THE REACH LANE IS KEPT MARK BY MARK, NOT BY THE COUNT: a lane that puts green 7 on her wrong hand and red 106 "
-        + "on its proper one is not kept - green 7 ships to starboard, and no buoyed reach is claimed",
-        r.reachLaid === true && r.how.reach === false && offOf(r.track, g7) > 0,
+        + "on its proper one is not kept where it leaves green 7 wrong - the stretches about green 7 are left out, each said "
+        + "for a mark on its wrong hand there, and green 7 ships to starboard - and is kept where it puts red 106 right: the "
+        + "buoyed reach is claimed, red 106 to port, no mark wrong",
+        r.reachLaid === true && r.how.reach === true && offOf(r.track, g7) > 0 && offOf(r.track, r106) < 0 && r.how.marks.wrong === 0
+          && cut.length >= 1 && cut.every((c) => c.why === "wrong" && Math.hypot(F.toEN(c).e - g7.e, F.toEN(c).n - g7.n) < 50),
         "laid " + r.reachLaid + ", claimed " + r.how.reach + "; green 7 lies " + f1(offOf(r.track, g7)) + " m to starboard, red 106 "
-          + f1(offOf(r.track, r106)) + " (kept to port); " + JSON.stringify(r.how.marks) + " (compared by the count: green 7 -9.3, the reach claimed)");
+          + f1(offOf(r.track, r106)) + " (kept to port); " + JSON.stringify(r.how.marks) + "; cut (why, m from green 7, from red 106) "
+          + JSON.stringify(cut.map((c) => [c.why, Math.round(Math.hypot(F.toEN(c).e - g7.e, F.toEN(c).n - g7.n)), Math.round(Math.hypot(F.toEN(c).e - r106.e, F.toEN(c).n - r106.n))]))
+          + " (compared by the count: green 7 -9.3, the reach claimed)");
 }
 // 95c. ... AND SO WHERE THE PLANNER RE-GATES (passage.js keepStandoff): the reach lane is asked again, mark by mark, of
 // the routes the re-gate ships. Asked of routes already clear at the standoff - so nothing the re-gate splices decides

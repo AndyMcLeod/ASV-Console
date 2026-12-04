@@ -1449,7 +1449,7 @@ import { CHART_EDGE_M, LANE_FRAC, SEG_LEN_M, beyondChart, beyondChartSay, buoyCh
          channelSpanKeepouts, channelTurnKeepouts, deepNote, deepWhy, dilateGrid, gateLegClear, marginRunsAfter, offshoreNote,
          holdTarget, junctionKnot, legPath, narrowChannelLane, passageJoinVia, planNogoRoute, pruneJunctionKnots,
          armDeep, passageKo,
-         pruneStitch, rasterKeepouts, regionOrder,
+         pruneStitch, rasterKeepouts, reachCutWhy, regionOrder,
          routeAround, routeAroundSeg, routePlan, smoothTrack, stampSeg, chartFailedRefusal } from "/static/js/passage.js";
 import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate, gateMiddle, featureKey as lockFeatureKey } from "/static/js/locks.js";
 // THE ROUTE SEARCH OFF THIS PAGE'S THREAD (2026-10-12): the model's feature count, which the worker checks the model it
@@ -2949,8 +2949,11 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
     // (WORDED AS THE BANNER WORDS IT, the second review, 2026-12-03: a plan with no kind of lane left in it and no
     //  mark kept - passage.js buoyageNote's "no lane kept" - read "keeping right, but PARTIAL" here.)
     const kept = !how || how.charted || how.reach || how.natural || how.pairs || how.narrow || !!(mk && mk.kept);
+    // (... and a stretch the keep-right lane was left out of is one of its causes, named on its own line: passage.js
+    //  reachCutWhy - routing.js ONE STRETCH AT FAULT, 2026-12-04)
     if(gaps)
-      w.push({t:"warn", s:(kept ? "keeping right, but PARTIAL" : "no lane kept - PARTIAL") + " - some of this route is not laned (a second channel, or a stretch handed back to the router)"});
+      w.push({t:"warn", s:(kept ? "keeping right, but PARTIAL" : "no lane kept - PARTIAL") + " - some of this route is not laned (a second channel, a stretch handed back to the router, or a stretch the keep-right lane was left out of)"});
+    w.push(...reachCutWhy(how));
   }
   w.push(...channelWhy(plan.channel, fmtDist));       // channel first (channelfirst.js), asked of every plan
   w.push(...trackWhy(plan.tracks));                   // local tracks (localtracks.js), asked of every plan

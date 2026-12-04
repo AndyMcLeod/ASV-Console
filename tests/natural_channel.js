@@ -1359,7 +1359,7 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
   // it says of a lane is what the banner says of it (the second review, 2026-12-03: a route with gaps and no lane kept
   // was "keeping right, but PARTIAL" on the card and "no lane kept - PARTIAL" in the banner).
   const cardOf = (plan) => {
-    const real = { fmtDist: (m) => Math.round(m) + " m", arrivalSay: () => null, channelWhy: () => [], trackWhy: () => [], offshoreWhy: () => [], openWaterWhy: () => [], deepWhy: () => [] };
+    const real = { fmtDist: (m) => Math.round(m) + " m", arrivalSay: () => null, channelWhy: () => [], trackWhy: () => [], offshoreWhy: () => [], openWaterWhy: () => [], deepWhy: () => [], reachCutWhy: () => [] };
     const sb = new Proxy(real, { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : 0),
                                  set: (t, k, v) => { t[k] = v; return true; } });
     // eslint-disable-next-line no-new-func
@@ -1368,7 +1368,7 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
   };
   const hw = (o) => ({ pairs: false, charted: false, narrow: false, reach: false, natural: false, gaps: false, marks: { kept: 0, wrong: 0, stbd: 0, port: 0 }, ...o });
   const NATL = "lane: keeping right in the NATURAL channel - right of center between its banks";
-  const PART = "PARTIAL - some of this route is not laned (a second channel, or a stretch handed back to the router)";
+  const PART = "PARTIAL - some of this route is not laned (a second channel, a stretch handed back to the router, or a stretch the keep-right lane was left out of)";
   const cards = { natural: cardOf({ lane: true, partial: false, how: hw({ natural: true }) }),
                   cut: cardOf({ lane: true, partial: false, how: hw({ natural: true, naturalCut: true }) }),
                   natGaps: cardOf({ lane: true, partial: true, how: hw({ natural: true, gaps: true }) }),
