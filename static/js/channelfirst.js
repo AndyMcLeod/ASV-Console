@@ -127,9 +127,11 @@ export function channelFirst(pathLL, frame, ko, buf, opts = {}) {
   const rings = ((ko && ko.chans) || []).filter((c) => c.charted);
   if (!pathLL || pathLL.length < 2 || !rings.length) return null;
   const clr = Math.max(buf, opts.clr || 0);
-  const O = chartOwnership(pathLL, frame, ko, buf, null, clr, { captureM: P.REACH_M });
+  // (the Fairway and Dredged Area rings alone, as `rings` above: a track's corridor - keepouts.js trackChans, 2026-12-04 -
+  //  is the chart's lane to ride where she runs along it, not water to bring her into)
+  const O = chartOwnership(pathLL, frame, ko, buf, null, clr, { captureM: P.REACH_M, tracks: false });
   if (!O) return null;
-  // WHAT THE LANE ALREADY RIDES OF THIS ROUTE (its own capture): left to it.
+  // WHAT THE LANE ALREADY RIDES OF THIS ROUTE (its own capture, a track's corridor included): left to it.
   const OL = chartOwnership(pathLL, frame, ko, buf, null, clr);
   const { samp, N, STEP, st, ch, TAN, en } = O;
   const laned = (i) => !!(OL && OL.N === N && OL.own[i]);

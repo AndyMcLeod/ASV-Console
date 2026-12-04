@@ -71,7 +71,7 @@ import { pinp } from "./core_geometry.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
 import { LANE_FRAC, SEG_LEN_M, buoyChannelLane, narrowChannelLane, smoothTrack,
-         chartedChannelLane, markPassRoute, marksKept, markVerdicts, tallyMarks, chartedRide,
+         chartedChannelLane, markPassRoute, marksKept, markVerdicts, tallyMarks, chartedRide, chartWrongSaid, handVerdicts,
          gateLegClear, channelSpanKeepouts, channelTurnKeepouts,
          routeAround, routeAroundSeg, pruneStitch, legPath,
          channelLaneRoute as coreChannelLaneRoute,
@@ -208,7 +208,14 @@ export function regionOrder(segs, ref, legHeading, spacing, legSafe){
 // one on their proper hand. A plan that carries no `how` reads as it always did.
 export function laneHow(how){
   const parts = [];
-  if(how && how.charted) parts.push("right of center in the charted channel");
+  // (WHAT PLACED THE CHART'S LANE, 2026-12-04, phase 4 of chart first, buoys by role: a Fairway or a Dredged Area, a
+  //  recommended track, a range - `chartedBy`, routing.js channelLaneRoute. A plan that carries none: the charted channel.)
+  if(how && how.charted){
+    const by = how.chartedBy && how.chartedBy.length ? how.chartedBy : ["channel"];
+    if(by.includes("channel")) parts.push("right of center in the charted channel");
+    if(by.includes("track")) parts.push("right of the recommended track");
+    if(by.includes("range")) parts.push("right of the range line");
+  }
   // (the stretch of her route between single marks, where the chart draws no channel: routing.js buoyedReachLane)
   if(how && how.reach) parts.push("right of center in the buoyed channel");
   // (water with no mark and no charted channel that is a channel by its shape - a river, a passage between two banks:
@@ -250,7 +257,9 @@ export function buoyageNote(lane, partial, how){
   // channel's centerline dead on, or that lost the lane to a spliced detour, is worse
   // than no banner: it is a claim they would otherwise have checked.
   if(!lane) return "";
-  const wrong = (how && how.marks && how.marks.wrong) || 0;
+  // (... a mark the chart's lane governs, left on its wrong hand, counted with them: routing.js THE BUOY'S HAND IS THE FINAL
+  //  CHECK, 2026-12-04 - `chartWrong`)
+  const wrong = ((how && how.marks && how.marks.wrong) || 0) + ((how && how.chartWrong && how.chartWrong.length) || 0);
   // ⚠ A MARK ON THE WRONG HAND IS SAID AS THAT, not folded into "not laned": it is the one
   // thing here the operator can check against the chart at a glance, and the one a pilot
   // would ask about first.
@@ -991,7 +1000,7 @@ export function deepLanePass(path0, ref, ko, margin, lanePass){
   // stretch, no deeper way, so nothing to be near, and she passed inside the berth with the layer the only cause.
   const L = df.ko.deep, layer = {polys: L.polys, lines: L.lines, points: L.points};
   const near = (m) => df.bore.some((p) => Math.hypot(p.e - m.e, p.n - m.n) < DEEP_MARK_M) || blocked(m, layer, DEEP_MARK_M);
-  const hold = markVerdicts(kr.route, ref, kr.marks || []).filter((v) => !v.proper || v.inside).map((v) => v.k.m).filter(near);
+  const hold = handVerdicts(kr.route, ref, kr.marks || []).filter((v) => !v.proper || v.inside).map((v) => v.k.m).filter(near);
   if(!hold.length) return {kr, df};
   const df2 = deepFirst(path0, ref, ko, margin, {hold});
   const kr2 = lanePass(df2.path, df2.ko);
@@ -999,7 +1008,7 @@ export function deepLanePass(path0, ref, ko, margin, lanePass){
   // buoy the deeper way traded for one the floor's own way leaves wrong is a trade made back. Where it puts none of them
   // right, the first stands, deeper water and all.)
   // (an offshore mark passed inside its berth is a mark the margin was bought with, as one on its wrong hand is: 2026-10-13)
-  const wrongs = (k) => markVerdicts(k.route, ref, k.marks || []).filter((v) => !v.proper || v.inside).map((v) => v.k.m);
+  const wrongs = (k) => handVerdicts(k.route, ref, k.marks || []).filter((v) => !v.proper || v.inside).map((v) => v.k.m);
   const w1 = wrongs(kr), w2 = wrongs(kr2);
   return w2.length < w1.length || (w2.length === w1.length && hold.some((m) => !w2.includes(m))) ? {kr: kr2, df: df2} : {kr, df};
 }
@@ -1302,7 +1311,7 @@ export function planNogoRoute(from, to, opts){
   const run = (p) => (passage ? deepLanePass(p, ref, ko, found, lanePass) : {kr: lanePass(p, ko), df: null});
   const plainLeg = (lg) => ({...run([{lat:from.lat,lon:from.lon}, ...lg]), cf: null});
   const passLeg = (lg) => (passage && V.CHANNEL_FIRST !== false
-    ? channelFirstPass([{lat:from.lat,lon:from.lon}, ...lg], ref, ko, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || []))
+    ? channelFirstPass([{lat:from.lat,lon:from.lon}, ...lg], ref, ko, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || []))
     : plainLeg(lg));
   const first = passLeg(leg);
   let {kr, df, cf} = first, owHeld = 0;
@@ -1310,7 +1319,7 @@ export function planNogoRoute(from, to, opts){
   if(openWater && openWater.used){
     const owLeg = leg;
     const outrank = (P, pass) => buoysOutrankOpenWater(from, to, ref, ko, found, routerLeg, owLeg, P, pass,
-                                                       (k) => markVerdicts(k.route, ref, k.marks || []), owChart);
+                                                       (k) => handVerdicts(k.route, ref, k.marks || []), owChart);
     const B = outrank({kr, df, cf}, passLeg);
     ({kr, df, cf} = B); leg = B.leg; owHeld = B.held;
     if(B.router) openWater = {...openWater, used: false, why: "a buoy's proper hand"};
@@ -1325,10 +1334,15 @@ export function planNogoRoute(from, to, opts){
   let tracks = null;
   if(passage && !(opts && opts.localTracks === false)){
     const lt = localTrackPass(kr.route, ref, ko, found, (opts && Array.isArray(opts.localTracks)) ? opts.localTracks : LOCAL_TRACKS,
-                             (r) => markVerdicts(r, ref, kr.marks || []), (r) => !!beyondChart(r, nogo.bbox, undefined, nogo.unread));
+                             // (and the marks the chart's lane governs: a track may not take her to one's wrong hand either -
+                             //  routing.js handVerdicts, 2026-12-04)
+                             (r) => handVerdicts(r, ref, kr.marks || []), (r) => !!beyondChart(r, nogo.bbox, undefined, nogo.unread));
     if(lt.taken.length || lt.refused.length) tracks = {taken: lt.taken, refused: lt.refused};
-    if(lt.taken.length) kr = {...kr, route: lt.route,
-                              how: {...(kr.how || {}), marks: marksKept(lt.route, ref, kr.marks || []), tracks: lt.taken.map((t) => t.name)}};
+    if(lt.taken.length){
+      const cw = chartWrongSaid(lt.route, ref, kr.marks || []);
+      kr = {...kr, route: lt.route, partial: kr.partial || (kr.lane && cw.length > 0),
+            how: {...(kr.how || {}), marks: marksKept(lt.route, ref, kr.marks || []), chartWrong: cw, tracks: lt.taken.map((t) => t.name)}};
+    }
   }
   const routed = (df ? df.path : [{lat:from.lat,lon:from.lon}, ...leg]).length > 2;
   // (the knot prune that used to run here moved INTO channelLaneRoute — the producer —
@@ -1430,6 +1444,20 @@ export function reachCutWhy(how){
            + ", her route as planned there - "
            + said.map((x) => x.s + (x.n > 1 ? " (" + x.n + " stretches)" : "") + ": " + x.w).join("; ")}];
 }
+/** The Intent card's lines for THE BUOY'S HAND IN THE CHART'S WATER (routing.js channelLaneRoute, CHART_GIVE_WAY_M,
+ *  2026-12-04): where the chart's lane gave way to a mark it would have left on its wrong hand, and any mark the chart's
+ *  lane governs that is still on its wrong hand - a warning, by name. [] where neither. */
+export function chartHandWhy(how){
+  const name = (c) => c.name || "a mark near " + latLonSay(c);
+  const list = (cs) => { const ns = [...new Set(cs.map(name))]; return ns.join(", "); };
+  const out = [];
+  const gave = (how && how.gaveWay) || [], wrong = (how && how.chartWrong) || [];
+  if(gave.length) out.push({t: "lane", s: "the chart's lane gave way at " + list(gave) + " - it would have left "
+                                          + (gave.length === 1 ? "it" : "them") + " on the wrong hand, and the marks set her way past there"});
+  if(wrong.length) out.push({t: "warn", s: wrong.length + " mark" + (wrong.length === 1 ? "" : "s") + " in the chart's lane NOT left on the proper hand ("
+                                           + list(wrong) + ") - check the route against the chart"});
+  return out;
+}
 /** The banner's words for deep water first (deepSaid): nothing where the route keeps the margin the whole way, else the
  *  margin water it is in at her floor, and why. `fmt` formats meters (the page's fmtDist). */
 export function deepNote(deep, fmt){
@@ -1483,6 +1511,7 @@ export function keepStandoff(kr, fallback, ref, ko, want){
     return {g, route, keep: r.keep, v: markVerdicts(route, ref, kr.marks)};
   };
   let shipped = gate(kr), reach = !!(kr.how && (kr.how.reach || kr.how.natural));   // (a natural channel's lane is the reach lane's)
+  const gave = (kr.how && kr.how.gaveWay) || [];    // (where the chart's lane gave way to a mark: kept through a relay, below)
   // ⚠ THE BUOYED REACH IS ASKED AGAIN OF THE ROUTE THAT SHIPS HERE. channelLaneRoute kept it only
   // where its route at the BUFFER was no worse for it - and the splices made here, at the
   // standoff, have no notion of a side: a green buoy that both the lane's route and the route
@@ -1539,6 +1568,16 @@ export function keepStandoff(kr, fallback, ref, ko, want){
                marks: mk, gaps: lane && ((kr.gapsBase != null ? kr.gapsBase : !!h.gaps) || g.splices > 0 || short
                                          || (reach && !!(h.reachCut && h.reachCut.length))),
                chartedShortM: ride ? ride.shortM : (h.chartedShortM || 0)};
+  // (THE BUOY'S HAND IN THE CHART'S WATER, 2026-12-04 - routing.js channelLaneRoute: what placed the chart's lane, where
+  //  it gave way to a mark, and each mark it governs judged again on THIS route, as the marks are above)
+  how.chartedBy = how.charted ? (h.chartedBy || []) : [];
+  how.chartWrong = lane ? chartWrongSaid(route, ref, kr.marks) : [];
+  //  (a mark the lane gave way to that this re-gate leaves on its wrong hand is said wrong, not said given way to - wrong
+  //  in the chart's lane, or wrong as the marks stage counts it: the review of phase 4, green 1 re-gated 0.5 m onto her
+  //  starboard hand and still named given way to)
+  const wrongHere = shipped.v.filter((v) => !v.proper).map((v) => ref.fromEN(v.k.m.e, v.k.m.n));
+  const same = (a, b) => Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lon - b.lon) < 1e-7;
+  how.gaveWay = lane ? gave.filter((g) => !how.chartWrong.some((c) => same(c, g)) && !wrongHere.some((c) => same(c, g))) : [];
   // ⚠ AND A LANE WITH NOTHING LEFT TO SAY OF IT IS NOT CLAIMED (the review, 2026-12-03). Where the reach's lane - or a
   // natural channel's - was all the lane a plan had, and the route without it is what ships (above), `lane` stood true
   // over a `how` with no kind of lane in it and no mark counted, and the banner worded that as "Keeping right: " and
@@ -1546,8 +1585,9 @@ export function keepStandoff(kr, fallback, ref, ko, want){
   // still something to say, and is said; and so is a lane some of whose route is NOT laned (`gaps`: the chart's lane
   // with its claim gone at this re-gate is PARTIAL, as it always was - the operator is told she is not keeping right
   // in water where she was to).
-  const said = lane && (how.pairs || how.charted || how.narrow || how.reach || how.natural || how.gaps || mk.kept > 0 || mk.wrong > 0);
-  return {route, lane: said, partial: said && (how.gaps || mk.wrong > 0), how, marks: kr.marks, keep: shipped.keep};
+  const said = lane && (how.pairs || how.charted || how.narrow || how.reach || how.natural || how.gaps || mk.kept > 0 || mk.wrong > 0
+                        || how.chartWrong.length > 0);
+  return {route, lane: said, partial: said && (how.gaps || mk.wrong > 0 || how.chartWrong.length > 0), how, marks: kr.marks, keep: shipped.keep};
 }
 /** The model a plan's leg INTO `wp` is routed on when it is a survey's own leg (routePlan's `ropts.svKo`, keyed by the
  *  survey's id on the waypoint), or null - the chart's own. routePlan records it beside each leg it refuses
@@ -1691,7 +1731,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
         return atStandoff ? keepStandoff(kr0, pth, ref, kD, want) : kr0;
       });
       const plainLeg = (lg) => ({...run([prev, ...lg]), cf: null});
-      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, kL, buf, found, run, (route, marks) => markVerdicts(route, ref, marks || [], legEnds))
+      const passLeg = (lg) => (cfOn ? channelFirstPass([prev, ...lg], ref, kL, buf, found, run, (route, marks) => handVerdicts(route, ref, marks || [], legEnds))
                                     : plainLeg(lg));
       const first = passLeg(leg);
       let {kr, df, cf} = first;
@@ -1699,7 +1739,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
       if(owEntry && owEntry.used){
         const owLeg = leg;
         const outrank = (P, pass) => buoysOutrankOpenWater(prev, wp, ref, kL, found, routerLeg, owLeg, P, pass,
-                                                           (k) => markVerdicts(k.route, ref, k.marks || [], {start: i > 0, end: i < wps.length - 1}), owChart);
+                                                           (k) => handVerdicts(k.route, ref, k.marks || [], {start: i > 0, end: i < wps.length - 1}), owChart);
         const B = outrank({kr, df, cf}, passLeg);
         ({kr, df, cf} = B); leg = B.leg; owEntry.held = B.held;
         if(B.router){ owEntry.used = false; owEntry.why = "a buoy's proper hand"; }
@@ -1721,6 +1761,16 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
         if(kr.how.naturalCut) how.naturalCut = true;   // (said by the Intent card with `natural`: asv.html setPlanIntent)
         // (the stretches each leg's reach lane was left out of: routing.js ONE STRETCH AT FAULT - reachCutWhy says them)
         if(kr.how.reachCut && kr.how.reachCut.length) how.reachCut = (how.reachCut || []).concat(kr.how.reachCut);
+        // (what placed each leg's chart lane, where it gave way to a mark, and a mark it governs left wrong: routing.js
+        //  channelLaneRoute, THE BUOY'S HAND IS THE FINAL CHECK, 2026-12-04 - laneHow and chartHandWhy say them)
+        if(kr.how.chartedBy && kr.how.chartedBy.length) how.chartedBy = [...new Set([...(how.chartedBy || []), ...kr.how.chartedBy])];
+        if(kr.how.gaveWay && kr.how.gaveWay.length) how.gaveWay = (how.gaveWay || []).concat(kr.how.gaveWay);
+        // (each leg's marks in the chart's lane judged with its waypoints as the marks stage's are - a mark beside a
+        //  waypoint between two legs counted, not excused - and a mark two legs both judge said once: the review of phase 4)
+        const cw = kr.lane ? chartWrongSaid(seg, ref, kr.marks || [], {start: i > 0, end: i < wps.length - 1}) : [];
+        for(const c of cw) if(!(how.chartWrong || []).some((q) => Math.abs(q.lat - c.lat) < 1e-7 && Math.abs(q.lon - c.lon) < 1e-7))
+          how.chartWrong = [...(how.chartWrong || []), c];
+        if(cw.length) partial = true;
       }
       // (a mark too near this leg's start or end is counted where that end is a waypoint between two of its legs - not
       // at the transit's own start, the vessel's position, nor at its last waypoint: see markPassRoute's `reach`)

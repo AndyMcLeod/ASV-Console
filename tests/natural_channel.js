@@ -1359,7 +1359,7 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
   // it says of a lane is what the banner says of it (the second review, 2026-12-03: a route with gaps and no lane kept
   // was "keeping right, but PARTIAL" on the card and "no lane kept - PARTIAL" in the banner).
   const cardOf = (plan) => {
-    const real = { fmtDist: (m) => Math.round(m) + " m", arrivalSay: () => null, channelWhy: () => [], trackWhy: () => [], offshoreWhy: () => [], openWaterWhy: () => [], deepWhy: () => [], reachCutWhy: () => [] };
+    const real = { fmtDist: (m) => Math.round(m) + " m", arrivalSay: () => null, channelWhy: () => [], trackWhy: () => [], offshoreWhy: () => [], openWaterWhy: () => [], deepWhy: () => [], reachCutWhy: () => [], chartHandWhy: () => [] };
     const sb = new Proxy(real, { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : 0),
                                  set: (t, k, v) => { t[k] = v; return true; } });
     // eslint-disable-next-line no-new-func

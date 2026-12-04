@@ -181,7 +181,10 @@ const HELPERS = ["bandIndex", "indexFor", "ringIndexed", "ringInside", "ringDist
                  "offshoreDangerSide",
                  // THE BUOYED REACH (2026-10-05): one more lane stage, and the splice it shares with the chart's.
                  "spliceShifted", "buoyedReachLane", "newLaneTurn", "newLaneTurnAt",
-                 "buoyChannelLane", "narrowChannelLane", "channelLaneRoute"];
+                 "buoyChannelLane", "narrowChannelLane", "channelLaneRoute",
+                 // THE BUOY'S HAND IN THE CHART'S WATER (2026-12-04, phase 4 of chart first, buoys by role): channelLaneRoute
+                 // asks the route that ships of each mark the chart's lane governs
+                 "chartHandVerdicts", "handVerdicts", "chartWrongSaid"];
 // ... and their tuning, read from the module like every other number here.
 const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "CHART_ALONG_RATIO",
                     "LANE_SLEW", "CHART_INTERP_M", "CHART_GAP_M", "CHART_OPENING_M", "CHART_OPENING_FRAC",
@@ -207,7 +210,10 @@ const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "
                     "markName",
                     // AIDS BY ROLE (2026-12-03, aids.js): a mark is not a wall - a lateral mark, and a safe-water mark - in
                     // every lane; and the model's safe-water marks, which the marks stage keeps close to port
-                    "markNotWall", "safeAids"];
+                    "markNotWall", "safeAids",
+                    // THE CHART'S LANES FIRST (2026-12-04): how far along her path the chart's lane gives way to a mark on
+                    // its wrong hand, and how near a track's line a safe-water mark is one the track's corridor closes
+                    "CHART_GIVE_WAY_M", "TRACK_HALF_MAX_M"];
 const M_PER_DEG_LAT = 111320.0;
 
 // One classic scope, exactly like the browser (routing.js + the inline script share

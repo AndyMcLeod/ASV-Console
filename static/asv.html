@@ -1449,7 +1449,7 @@ import { CHART_EDGE_M, LANE_FRAC, SEG_LEN_M, beyondChart, beyondChartSay, buoyCh
          channelSpanKeepouts, channelTurnKeepouts, deepNote, deepWhy, dilateGrid, gateLegClear, marginRunsAfter, offshoreNote,
          holdTarget, junctionKnot, legPath, narrowChannelLane, passageJoinVia, planNogoRoute, pruneJunctionKnots,
          armDeep, passageKo,
-         pruneStitch, rasterKeepouts, reachCutWhy, regionOrder,
+         pruneStitch, rasterKeepouts, reachCutWhy, chartHandWhy, regionOrder,
          routeAround, routeAroundSeg, routePlan, smoothTrack, stampSeg, chartFailedRefusal } from "/static/js/passage.js";
 import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate, gateMiddle, featureKey as lockFeatureKey } from "/static/js/locks.js";
 // THE ROUTE SEARCH OFF THIS PAGE'S THREAD (2026-10-12): the model's feature count, which the worker checks the model it
@@ -1468,7 +1468,7 @@ import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, i
          NO_WAKE_DEFAULT_KN } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
          WRECK_CLEAR_MARGIN_M, airNeedM, blocked, blockedInfo, bufferFloor, buildKeepouts, buildMargin, clearanceM,
-         channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, overheadBlocks,
+         channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, overheadBlocks, trackChans,
          legClear, legCrossesEN, legReason, legReasons, markId, markSystems, nogoDR, nogoKind,
          nogoKindCounts, pairGates, qualityAt, riverChannelRings, snapClearLL, systemCenterline, waterTrust } from "/static/js/chart.js";
 // THE SURVEYS IN THE PLAN (sequenced surveys, phase 1, 2026-10-02): which survey each line and waypoint belongs to,
@@ -2922,8 +2922,17 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
     // carries none reads as it always did.
     const how = plan.how, mk = how && how.marks;
     const gaps = plan.partial && (!how || how.gaps);
-    if(how && how.charted)
-      w.push({t:"lane", s:"keeping right in the CHARTED channel - a quarter of its width in from its starboard edge"});
+    // (... and WHAT PLACED THE CHART'S LANE, 2026-12-04: a Fairway or a Dredged Area, a recommended track, a range -
+    //  `how.chartedBy`, routing.js channelLaneRoute; a plan that carries none reads as the charted channel, as before)
+    if(how && how.charted){
+      const by = how.chartedBy && how.chartedBy.length ? how.chartedBy : ["channel"];
+      if(by.includes("channel"))
+        w.push({t:"lane", s:"keeping right in the CHARTED channel - a quarter of its width in from its starboard edge"});
+      if(by.includes("track"))
+        w.push({t:"lane", s:"keeping right of the chart's RECOMMENDED TRACK, the track to port - half as far off it as the nearer edge of the water or a buoy beside it, 75 m at most"});
+      if(by.includes("range"))
+        w.push({t:"lane", s:"keeping right of the chart's RANGE LINE, the range line to port - half as far off it as the nearer edge of the water or a buoy beside it, 75 m at most"});
+    }
     if(how && how.reach)
       w.push({t:"lane", s:"keeping right in the BUOYED channel - right of center between the marks and the banks"});
     if(how && how.natural)
@@ -2954,6 +2963,9 @@ function setPlanIntent(kind, plan, route, guardOwn, pressedAt){
     if(gaps)
       w.push({t:"warn", s:(kept ? "keeping right, but PARTIAL" : "no lane kept - PARTIAL") + " - some of this route is not laned (a second channel, a stretch handed back to the router, or a stretch the keep-right lane was left out of)"});
     w.push(...reachCutWhy(how));
+    // (where the chart's lane gave way to a mark, and a mark it governs still on its wrong hand: passage.js chartHandWhy -
+    //  routing.js THE BUOY'S HAND IS THE FINAL CHECK, 2026-12-04)
+    w.push(...chartHandWhy(how));
   }
   w.push(...channelWhy(plan.channel, fmtDist));       // channel first (channelfirst.js), asked of every plan
   w.push(...trackWhy(plan.tracks));                   // local tracks (localtracks.js), asked of every plan
@@ -22288,6 +22300,10 @@ function foldChartInk(ko, frame){
     const ring = A.ring.map(q=>frame.toEN(q));
     ko.polys.push({ring, bb: bbOf(ring), kind: CHART_INK_AREA_KIND, fromChart: true});
   }
+  // (and the corridors about the chart's recommended tracks laid again on the model with them: built before them,
+  //  keepouts.js trackChans never stopped at a pier read off the chart - the review of phase 4, 2026-12-04)
+  if((lines.length || areas.length) && ko.trackChans && nogo.features)
+    ko.trackChans = trackChans(frame, nogo.features, ko, ko.chans);
   return lines.length + areas.length;
 }
 

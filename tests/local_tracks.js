@@ -202,8 +202,9 @@ check("2. NOT HER WAY: the same water south-bound - the track's last point first
 }
 check("6c. ... AND passage.js ASKS IT OF THE ROUTE THAT SHIPS (kr.route), at the clearance the leg was FOUND at (`found`: "
       + "the guard's standoff where her route was found at it, not the bare buffer), the marks by the lanes' own (kr.marks) "
-      + "and the read box of the chart (beyondChart on nogo.bbox, nogo.unread)",
-      () => /localTrackPass\(kr\.route, ref, ko, found,[^;]*\(r\) => markVerdicts\(r, ref, kr\.marks \|\| \[\]\), \(r\) => !!beyondChart\(r, nogo\.bbox, undefined, nogo\.unread\)\)/.test(PSRC));
+      + "and the read box of the chart (beyondChart on nogo.bbox, nogo.unread) - the marks' hands by handVerdicts, so a mark "
+      + "the chart's lane governs counts too (phase 4 of chart first, buoys by role, 2026-12-04)",
+      () => /localTrackPass\(kr\.route, ref, ko, found,[^;]*\(r\) => handVerdicts\(r, ref, kr\.marks \|\| \[\]\), \(r\) => !!beyondChart\(r, nogo\.bbox, undefined, nogo\.unread\)\)/.test(PSRC));
 
 // ── 7. UNREAD ────────────────────────────────────────────────────────────────────────────────────────────────────────
 {

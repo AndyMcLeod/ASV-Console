@@ -406,7 +406,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // (and openwater.js openWaterWhy for open water first's, 2026-10-14 - tests/open_water.js)
   // (and channelfirst.js channelWhy for channel first's, 2026-12-02 - tests/channel_first.js; localtracks.js trackWhy
   //  for a local track's, 2026-12-03 - tests/local_tracks.js)
-  var deepWhy = () => [], openWaterWhy = () => [], channelWhy = () => [], trackWhy = () => [], reachCutWhy = () => [], fmtDist = (m) => Math.round(m) + " m";
+  var deepWhy = () => [], openWaterWhy = () => [], channelWhy = () => [], trackWhy = () => [], reachCutWhy = () => [], chartHandWhy = () => [], fmtDist = (m) => Math.round(m) + " m";
   // (cmdGen, escapeGen and cmdKind are eval-scoped lets: read through the var below, never re-declared out here - 18b)
   eval(grabDecl("planGen") + "\n" + grabDecl("cmdGen") + "\n" + grab("offshoreWhy") + "\n" + grab("setPlanIntent") + "\n" + grab("wptRole")
        // (and sentGen / sentKind, the pictures of something SENT, and planGen, every picture's own count: 18c)

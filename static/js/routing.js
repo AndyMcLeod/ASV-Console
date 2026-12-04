@@ -194,7 +194,7 @@
 import { inBB, pinp, segSamplesEN } from './geometry.js';
 import {
   blocked, legClear, legClearEN, firstBlockAlong, clearanceM, legCrosses, legCrossesEN,
-  extendCenterline, systemCenterline, channelPolys, deepSoftAt,
+  extendCenterline, systemCenterline, channelPolys, deepSoftAt, TRACK_HALF_MAX_M,
 } from './keepouts.js';
 import { stampSeg, dilateGrid, rasterKeepouts } from './raster.js';
 // A MARK IS NOT A WALL - a lateral mark, and a safe-water mark (2026-12-03, aids.js).
@@ -1191,9 +1191,17 @@ export const CHART_CONE_REACH_M = 600;
  *  on the stretch she runs straight along with the sample may take its lane to port of the
  *  middle (see chartOwnership's cone). */
 export const CHART_CONE_STRAIGHT_COS = Math.cos(3 * Math.PI / 180);
+/** THE CHART'S LANE GIVES WAY TO A BUOY IT WOULD LEAVE ON ITS WRONG HAND (2026-12-04, phase 4 of chart first, buoys by
+ *  role): the water within this of the mark, along her path either way, is not the chart's, and the marks stage brings her
+ *  past it on its proper hand (meters; my number - room for the marks stage's run past a mark and its joins). */
+export const CHART_GIVE_WAY_M = 300;
 
-/** The charted channels of a model: its Fairway and Dredged Area rings, not the buoy-gate corridors. */
-const chartRings = (ko) => ((ko && ko.chans) || []).filter((c) => c.charted);
+/** The charted channels of a model: its Fairway and Dredged Area rings, not the buoy-gate corridors - and (2026-12-04,
+ *  phase 4 of chart first, buoys by role) the corridors about its recommended tracks and ranges (keepouts.js trackChans):
+ *  the chart's lane rides a track as it rides a fairway, right of the line. (`tracks` false: the Fairway and Dredged Area
+ *  rings alone - channel first's channels to bring her into, channelfirst.js.) */
+const chartRings = (ko, tracks = true) => [...((ko && ko.chans) || []).filter((c) => c.charted),
+                                           ...(tracks ? (ko && ko.trackChans) || [] : [])];
 
 /** The unit tangent and its starboard normal at each point of an EN polyline, over `h`
  *  points either way. */
@@ -1273,9 +1281,11 @@ function median(a) {
  *
  * @returns {?object} {samp, st, N, STEP, SB, TAN, ch, own, ramp, T, en} or null with no
  *   charted channel in reach.
+ * `opts.tracks` false: the Fairway and Dredged Area rings alone, not the tracks' corridors (chartRings). `opts.giveWay`:
+ *   the marks the chart's lane gives way to (CHART_GIVE_WAY_M).
  */
 export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf, opts = {}) {
-  const rings = chartRings(ko);
+  const rings = chartRings(ko, opts.tracks !== false);
   if (!pathLL || pathLL.length < 2 || !rings.length) return null;
   const en = pathLL.map((p) => frame.toEN(p));
   const STEP = Math.max(25, buf * 7), MS = Math.max(2, buf / 2), STANDOFF = Math.max(buf + 2, 6);
@@ -1315,7 +1325,13 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
   const inAny = (p) => inSet(p, rings);
   // THE FAIRWAY BEFORE A DREDGED AREA BESIDE IT: a cross-section begun in a fairway is
   // measured on the fairway's rings alone.
-  const setAt = (p) => (fair.length && inSet(p, fair) ? fair : rings);
+  // ⚠ ... AND EITHER BEFORE A TRACK'S CORRIDOR (keepouts.js trackChans, 2026-12-04): one begun in a Fairway or a Dredged
+  // Area is measured on those rings alone, one begun in a corridor on the corridors alone. Measured on all of them, a
+  // track 120 m beside a Dredged Area took her lane out of the dredged channel to 190 m (the review of phase 4).
+  const real = rings.filter((c) => c.src !== 'track' && c.src !== 'range');
+  const lanes = rings.filter((c) => c.src === 'track' || c.src === 'range');
+  const setAt = (p) => (fair.length && inSet(p, fair) ? fair : real.length && inSet(p, real) ? real
+    : lanes.length && inSet(p, lanes) ? lanes : rings);
   // INVARIANT 1, as in the unmarked lane: a mark is not a wall.
   const koWall = {
     polys: ko.polys || [], lines: ko.lines || [],
@@ -1496,6 +1512,18 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
     i = j;
   }
 
+  // ⚠ THE CHART'S LANE GIVES WAY TO A BUOY IT WOULD LEAVE ON ITS WRONG HAND (`opts.giveWay`, 2026-12-04, phase 4 of chart
+  // first, buoys by role; his call: a lateral buoy's side is a HARD veto, and where the chart's lane and the buoys
+  // disagree she is shifted within the channel to put the buoy on its hand). Within CHART_GIVE_WAY_M along her path of
+  // each such mark the water is not the chart's: the marks stage brings her past it on its proper hand there, as it does
+  // any mark outside the chart's water (channelLaneRoute). (`gave`: those samples - the chart's channel is still about
+  // a mark there, and markPassRoute keeps a safe-water mark there to port as it would beside a lateral mark.)
+  const gave = new Uint8Array(N);
+  for (const g of opts.giveWay || []) {
+    const pr = projectEN(samp, cumEN(samp), g);
+    if (pr.beyond || Math.abs(pr.x) > MARK_REACH_M) continue;
+    for (let i = 0; i < N; i++) if (Math.abs(st[i] - pr.s) <= CHART_GIVE_WAY_M) { kind[i] = 'out'; gave[i] = 1; }
+  }
   // A real stretch, with her actually IN the channel somewhere along it (MIN_RUN, above).
   const T = new Float64Array(N), own = new Uint8Array(N);
   for (let i = 1; i < N - 1; i++) {
@@ -1697,7 +1725,7 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
     }
     i = j;
   }
-  return { samp, st, N, STEP, SB, TAN, ch, own, ramp, T, lat, en, at, total: rs.total };
+  return { samp, st, N, STEP, SB, TAN, ch, own, gave, ramp, T, lat, en, at, total: rs.total };
 }
 
 /**
@@ -1720,7 +1748,7 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
 export function chartedChannelLane(pathLL, frame, ko, buf, opts = {}) {
   const nil = { path: pathLL, used: false, own: null, E: null };
   // (the marks stage measured this same path already when it moved nothing: `opts.own`)
-  const O = opts.own || chartOwnership(pathLL, frame, ko, buf, opts.base, opts.clr);
+  const O = opts.own || chartOwnership(pathLL, frame, ko, buf, opts.base, opts.clr, { giveWay: opts.giveWay });
   if (!O || !O.own.some((v) => v)) return { ...nil, own: O };
   const { samp, N, STEP, TAN, en, st } = O;
   const HOLD = Math.max(45, buf * 13);
@@ -2144,15 +2172,26 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
   const tanAt = (s) => unit(atS(s - STEP), atS(s + STEP)) || [0, 1];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
   const O = opts.own && opts.own.N === N ? opts.own : null;       // the same path at the same step: the same samples
-  const ownedAt = (s) => {
-    if (!O) return false;
+  const sampAt = (s) => {
     let lo = 0, hi = N - 1;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] < s) lo = m; else hi = m; }
-    const i = s - cum[lo] < cum[hi] - s ? lo : hi;
-    // (the ramp past a channel's end is water the chart does not own: a buoy 20-50 m beyond
-    // the end, on her wrong hand, was left to the lane easing off and shipped 135 m wrong)
-    return !!O.own[i];
+    return s - cum[lo] < cum[hi] - s ? lo : hi;
   };
+  // (the ramp past a channel's end is water the chart does not own: a buoy 20-50 m beyond
+  // the end, on her wrong hand, was left to the lane easing off and shipped 135 m wrong)
+  const ownedAt = (s) => !!O && !!O.own[sampAt(s)];
+  // (... and water the chart's lane GAVE WAY in, to a mark it would have left on its wrong hand - chartOwnership's
+  //  `giveWay`, 2026-12-04: the chart's channel is still about a mark there)
+  const gaveAt = (s) => !!O && !!O.gave && !!O.gave[sampAt(s)];
+  // (... and a point within TRACK_HALF_MAX_M of a sea chart's recommended track: keepouts.js trackLines)
+  const onTrack = (p) => (ko.trackLines || []).some((L) => {
+    for (let i = 1; i < L.length; i++) {
+      const a = L[i - 1], b = L[i], dx = b.e - a.e, dy = b.n - a.n, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / l2));
+      if (Math.hypot(p.e - a.e - t * dx, p.n - a.n - t * dy) <= TRACK_HALF_MAX_M) return true;
+    }
+    return false;
+  });
   // Land between her and a mark puts it on other water. Shoals and rocks do not: the mark
   // is there BECAUSE of them, and a route on its wrong hand has them in between.
   const koLand = {
@@ -2325,6 +2364,40 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
     return !!u && dot(u, tanAt(back ? k.s - MARK_COURSE_LOOK_M : k.s + MARK_COURSE_LOOK_M)) < MARK_ALONG_COS;
   };
 
+  // A MARK'S DIRECTION OF BUOYAGE FOR THE WAY SHE RUNS, read from the marks about it: {dir, nb}, or why it is not read -
+  // `unknown` (no number, or nothing about it says), `river` (a river buoy of a river she is not running), `why`. ONE
+  // READING, for the marks this stage governs and for the hand of a mark in the chart's water (`chartHand`, below).
+  const readDir = (k) => {
+    if (k.m.num == null) return { unknown: true };
+    // ⚠ A RIVER BUOY IS READ ONLY WHERE SHE RUNS ITS OWN RIVER (review 2026-11-23, M2b): the sailing line nearest her at
+    // the buoy's station is its own. Up a main river past a tributary leaving it 30 degrees off, the tributary's port-hand
+    // buoy 300 m up it, between the two rivers and 138 m off her route, took the direction of the tributary's buoys along
+    // her course and was kept to port: she was taken 178 m across toward the tributary's mouth to pass it so. Not read,
+    // it is a mark of no known direction, as every river buoy was before they were numbered (an offshore mark, below,
+    // where the dangers say which it marks).
+    if (k.m.river && offItsRiver(k)) return { river: true };
+    const nb = neighbors(k);
+    if (nb.crosses) return { why: 'its own channel crosses her route' };
+    const dirs = [nb.behind, nb.ahead].filter(Boolean).map((r) => r.dir);
+    // ⚠ A RIVER BUOY NO NUMBERED MARK NEAR IT SPEAKS FOR IS READ FROM THE SAILING LINE (2026-11-23): the model gave it
+    // the direction of buoyage there (`along`, keepouts.js numberRiverBuoys), and her course past it says which way she
+    // runs it - where she runs along the river, not across it. The Corps' buoys stand kilometers apart on a long reach:
+    // replayed at Pine Bluff, a port-hand buoy 94 m off the sailing line with no buoy within 2 km of it along the river
+    // was passed on its wrong hand both ways.
+    if (!dirs.length && k.m.along) {
+      const c = dot(tanAt(k.s), k.m.along);
+      if (Math.abs(c) >= MARK_ALONG_COS) dirs.push(Math.sign(c));
+    }
+    if (!dirs.length) return { unknown: true };
+    if (dirs.length === 2 && dirs[0] !== dirs[1]) return { why: 'the numbers either side of it disagree' };
+    return { dir: dirs[0], nb };
+  };
+  // OPEN WATER BETWEEN HER AND A MARK, to within D of it: land between puts it on other water (koLand, above).
+  const openTo = (k) => {
+    const here = atS(k.s), L = Math.abs(k.x), ux = (k.m.e - here.e) / (L || 1), uy = (k.m.n - here.n) / (L || 1);
+    for (let d = 0; d < L - D; d += MS) if (blocked({ e: here.e + ux * d, n: here.n + uy * d }, koLand, 0)) return false;
+    return true;
+  };
   const gov = [];
   for (const k of near) {
     // ⚠ A MARK OF THE PAIRS SHE RODE IS THE PAIR LANE'S ONLY WHERE THAT LANE LEFT IT ON ITS
@@ -2336,41 +2409,29 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
     const why = (w) => gov.push({ ...k, skip: laned ? 'ridden as a pair' : w });
     if (k.m.junction) { gov.push({ ...k, skip: 'a junction mark: which branch she takes is not known' }); continue; }
     // (a pair's mark in water the chart owns is the chart's, and says so)
-    if (ownedAt(k.s)) { gov.push({ ...k, skip: 'in a charted channel (the chart\'s lane governs)' }); continue; }
-    const here = atS(k.s);
-    const L = Math.abs(k.x), ux = (k.m.e - here.e) / (L || 1), uy = (k.m.n - here.n) / (L || 1);
-    let open = true;
-    for (let d = 0; d < L - D && open; d += MS) {
-      if (blocked({ e: here.e + ux * d, n: here.n + uy * d }, koLand, 0)) open = false;
+    // ⚠ ... AND THE HAND IT IS KEPT ON IS STILL READ (`chartHand`, true to starboard - 2026-12-04, phase 4 of chart first,
+    // buoys by role; his call: a lateral buoy's side is a HARD veto). The chart's lane places her there, and channelLaneRoute
+    // asks the route that ships which side of the mark she passes (CHART_GIVE_WAY_M). Not read - no direction of buoyage,
+    // or a channel she is leaving or joins beyond it - none is asked.
+    // (... and only of a mark with open water between her and it: land between puts it on other water, below - read
+    //  across an island, its hand was asked of a route the island keeps on the right side of it)
+    if (ownedAt(k.s)) {
+      const rd = readDir(k);
+      const hand = rd.dir && openTo(k) && !(!laned && (offChannel(k, rd.dir, false) || offChannel(k, rd.dir, true)))
+        ? { chartHand: k.m.side * rd.dir > 0 } : {};
+      gov.push({ ...k, skip: 'in a charted channel (the chart\'s lane governs)', ...hand });
+      continue;
     }
-    if (!open) { why('land between'); continue; }
+    if (!openTo(k)) { why('land between'); continue; }
     // ⚠⚠ A MARK WITH NO DIRECTION OF BUOYAGE MAY BE AN OFFSHORE MARK (2026-10-12; see OFFSHORE_DANGER_M) - decided once
     // every mark has been read, below (`offshoreMarks`): one in a channel whose other marks give its direction is no
     // offshore mark, however it is named or numbered.
     const unknown = () => { if (laned) why('ridden as a pair'); else gov.push({ ...k, skip: 'direction of buoyage not known', undirected: true }); };
-    if (k.m.num == null) { unknown(); continue; }
-    // ⚠ A RIVER BUOY IS READ ONLY WHERE SHE RUNS ITS OWN RIVER (review 2026-11-23, M2b): the sailing line nearest her at
-    // the buoy's station is its own. Up a main river past a tributary leaving it 30 degrees off, the tributary's port-hand
-    // buoy 300 m up it, between the two rivers and 138 m off her route, took the direction of the tributary's buoys along
-    // her course and was kept to port: she was taken 178 m across toward the tributary's mouth to pass it so. Not read,
-    // it is a mark of no known direction, as every river buoy was before they were numbered (an offshore mark, below,
-    // where the dangers say which it marks).
-    if (k.m.river && offItsRiver(k)) { gov.push({ ...k, skip: 'a buoy of a river she is not running', undirected: true }); continue; }
-    const nb = neighbors(k);
-    if (nb.crosses) { why('its own channel crosses her route'); continue; }
-    const dirs = [nb.behind, nb.ahead].filter(Boolean).map((r) => r.dir);
-    // ⚠ A RIVER BUOY NO NUMBERED MARK NEAR IT SPEAKS FOR IS READ FROM THE SAILING LINE (2026-11-23): the model gave it
-    // the direction of buoyage there (`along`, keepouts.js numberRiverBuoys), and her course past it says which way she
-    // runs it - where she runs along the river, not across it. The Corps' buoys stand kilometers apart on a long reach:
-    // replayed at Pine Bluff, a port-hand buoy 94 m off the sailing line with no buoy within 2 km of it along the river
-    // was passed on its wrong hand both ways.
-    if (!dirs.length && k.m.along) {
-      const c = dot(tanAt(k.s), k.m.along);
-      if (Math.abs(c) >= MARK_ALONG_COS) dirs.push(Math.sign(c));
-    }
-    if (!dirs.length) { unknown(); continue; }
-    if (dirs.length === 2 && dirs[0] !== dirs[1]) { why('the numbers either side of it disagree'); continue; }
-    const dir = dirs[0];
+    const rd = readDir(k);
+    if (rd.unknown) { unknown(); continue; }
+    if (rd.river) { gov.push({ ...k, skip: 'a buoy of a river she is not running', undirected: true }); continue; }
+    if (rd.why) { why(rd.why); continue; }
+    const { dir, nb } = rd;
     // the channel's course past it, as SHE runs it: from the mark behind, to the mark ahead
     const uIn = nb.behind && nb.behind.a >= MARK_COURSE_COS ? unit(nb.behind.j.m, k.m) : tanAt(k.s - MARK_COURSE_LOOK_M);
     const uOut = nb.ahead && nb.ahead.a >= MARK_COURSE_COS ? unit(k.m, nb.ahead.j.m) : tanAt(k.s + MARK_COURSE_LOOK_M);
@@ -2439,12 +2500,19 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
       const m = { e: a.e, n: a.n, side: 0, num: null, sys: '', label: a.name || 'a safe-water mark', safeWater: true,
                   ...(a.floating ? {} : { fixed: true }) };
       const k = { m, x: pr.x, s: pr.s, safeWater: true };
-      if (ownedAt(k.s)) { gov.push({ ...k, skip: 'in a charted channel (the chart\'s lane governs)' }); continue; }
+      // (... the chart's lane's check asks it kept to port all the same: `chartHand`, as a lateral mark's, above)
+      if (ownedAt(k.s)) { gov.push({ ...k, skip: 'in a charted channel (the chart\'s lane governs)', ...(openTo(k) ? { chartHand: false } : {}) }); continue; }
       const here = atS(k.s), L = Math.abs(k.x), ux = (m.e - here.e) / (L || 1), uy = (m.n - here.n) / (L || 1);
       let open = true;
       for (let d = 0; d < L - D && open; d += MS) if (blocked({ e: here.e + ux * d, n: here.n + uy * d }, koLand, 0)) open = false;
       if (!open) { gov.push({ ...k, skip: 'land between' }); continue; }
-      if (!gov.some((q) => !q.safeWater && channelled(q) && Math.abs(q.s - k.s) <= MARK_NEIGHBOR_M)) {
+      // (a mark the chart's lane gave way to stands in the chart's channel: a channel is about it - `gaveAt`. Left alone
+      //  as open water, her route as planned passed one 39 m on its starboard hand and the plan said the marks had set her
+      //  way past it: the review of phase 4's own suite, 2026-12-04)
+      // (... and so does one ON A RECOMMENDED TRACK, within TRACK_HALF_MAX_M of its line - keepouts.js trackLines: one on
+      //  or near the line closes the track's corridor about it, and left as open water it was passed 9 m on her starboard
+      //  hand under "right of the recommended track" - the review of phase 4)
+      if (!gaveAt(k.s) && !onTrack(m) && !gov.some((q) => !q.safeWater && channelled(q) && Math.abs(q.s - k.s) <= MARK_NEIGHBOR_M)) {
         gov.push({ ...k, skip: 'no channel about it: open water, either side' });
         continue;
       }
@@ -2775,6 +2843,43 @@ export function markVerdicts(routeLL, frame, marks, ends = null) {
     const x = projectEN(en, cum, k.m).x, proper = k.keepStbd ? x > 0 : x < 0;
     return { k, x, proper, inside: !!k.offshore && proper && k.min != null && Math.abs(x) < k.min - MARK_BERTH_SLACK_M };
   });
+}
+
+/** THE BUOY'S HAND IN THE CHART'S WATER (2026-12-04, phase 4 of chart first, buoys by role): each mark the marks stage
+ *  left to the chart's lane whose hand was read (`chartHand`, markPassRoute) against a route - `{k, x, proper}`, as
+ *  markVerdicts - where the route runs past it (not off either end). These are not counted with the marks the stage
+ *  governs (the banner's count of marks kept is what it was); one on its wrong hand is - channelLaneRoute gives the
+ *  chart's lane way there, and what is still wrong is said (`chartWrongSaid`).
+ *  ⚠ A MARK BESIDE HER START OR HER END IS NOT ONE SHE PASSES (the review of phase 4): no further along from that end than
+ *  MARK_BESIDE_RATIO times it stands off her route, it is her berth's or her destination's, as markPassRoute's `reach`
+ *  excuses a mark the marks stage governs - unless that end is a waypoint between two legs of a transit (`ends`, as
+ *  markVerdicts'). A Go-To ending 20 m on past a green in a track's corridor was PARTIAL and laid twice for it. */
+export function chartHandVerdicts(routeLL, frame, marks, ends = null) {
+  const live = (marks || []).filter((k) => k.chartHand !== undefined && /charted channel/.test(k.skip || ''));
+  if (!live.length || !routeLL || routeLL.length < 2) return [];
+  const en = routeLL.map((p) => frame.toEN(p)), cum = cumEN(en), total = cum[cum.length - 1], out = [];
+  for (const k of live) {
+    const pr = projectEN(en, cum, k.m);
+    if (pr.beyond) continue;
+    const by = MARK_BESIDE_RATIO * Math.abs(pr.x);
+    if ((pr.s <= by && !(ends && ends.start)) || (total - pr.s <= by && !(ends && ends.end))) continue;
+    out.push({ k, x: pr.x, proper: k.chartHand ? pr.x > 0 : pr.x < 0 });
+  }
+  return out;
+}
+/** markVerdicts, and after them a verdict for EVERY mark the chart's lane governs whose hand was read, in the marks'
+ *  order - one past either end of the route counted on its proper hand (nothing to say of it there) - so two routes'
+ *  lists compare index by index (localtracks.js spliceTrack). */
+export function handVerdicts(routeLL, frame, marks, ends = null) {
+  const c = new Map(chartHandVerdicts(routeLL, frame, marks, ends).map((v) => [v.k, v]));
+  return [...markVerdicts(routeLL, frame, marks, ends),
+          ...(marks || []).filter((k) => k.chartHand !== undefined && /charted channel/.test(k.skip || ''))
+            .map((k) => c.get(k) || { k, x: 0, proper: true, inside: false })];
+}
+/** ... and those on their wrong hand, as the plan says them: [{lat, lon, name}] (`name`: markName's). */
+export function chartWrongSaid(routeLL, frame, marks, ends = null) {
+  return chartHandVerdicts(routeLL, frame, marks, ends).filter((v) => !v.proper)
+    .map((v) => ({ ...frame.fromEN(v.k.m.e, v.k.m.n), name: markName(v.k.m) }));
 }
 
 /** The count of a set of verdicts: `kept` (`stbd` / `port`), `wrong`, and the buoys kept to
@@ -3473,7 +3578,8 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
     return polys.length ? { polys, lines: [], points: [] } : null;
   })();
   const chansSaid = natOn ? (ko.chans || []).filter((c) => !c.charted) : [];
-  const chansCut = natOn ? (ko.chans || []).filter((c) => c.charted) : [];
+  // (a track's corridor the same, 2026-12-04: the chart's lane - keepouts.js trackChans)
+  const chansCut = natOn ? chartRings(ko) : [];
   const inCut = (q) => { for (const c of chansCut) if (inRing(q, c)) return true; return false; };
   const saidAcross = (i, s, p) => {
     if (chansCut.length && inCut(samp[i])) return true;
@@ -4882,13 +4988,14 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
   // standoff re-gate's to splice (see gateLegClear). Where it has none, at the buffer as before:
   // eased toward the search's path instead, she was taken left of the middle.
   const clr = Math.max(buf, opts.standoffM || 0);
-  const own = chartOn ? chartOwnership(unmarked.path, frame, ko, buf, pathLL, clr) : null;
+  // (`opts.giveWay`: the marks the chart's lane gives way to - CHART_GIVE_WAY_M, THE BUOY'S HAND IS THE FINAL CHECK, below)
+  const own = chartOn ? chartOwnership(unmarked.path, frame, ko, buf, pathLL, clr, { giveWay: opts.giveWay }) : null;
   const passed = marksOn
     ? markPassRoute(unmarked.path, frame, ko, buf, { standoffM: opts.standoffM, laned: marked.laned, own })
     : { path: unmarked.path, used: false, marks: [], keep: [] };
   const keep0 = passed.keep || [];
   const charted = chartOn
-    ? chartedChannelLane(passed.path, frame, ko, buf, { hold: keep0, own: passed.used ? null : own, base: pathLL, clr })
+    ? chartedChannelLane(passed.path, frame, ko, buf, { hold: keep0, own: passed.used ? null : own, base: pathLL, clr, giveWay: opts.giveWay })
     : { path: passed.path, used: false, own: null };
   // THE BUOYED REACH (2026-10-05): where those marks buoy a channel the chart does not draw, she
   // rides its starboard side between them. Laid LAST, on the path the chart's lane left, and
@@ -5176,7 +5283,47 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
     if (!((again.rc.cut || 0) > (reach.cut || 0)) || !again.rc.used || !again.Jr.ok) return null;
     return resultOf(again.rc, again.Jr, cuts.concat([{ at: { e: at.e, n: at.n }, why, name: name || null }]));
   };
-  return out;
+  return giveWayTo(out);
+  // ⚠ THE BUOY'S HAND IS THE FINAL CHECK (2026-12-04, phase 4 of chart first, buoys by role; his calls: a lateral buoy's
+  // side is a HARD veto, and where the chart's lane and the buoys disagree she is shifted within the channel to put the
+  // buoy on its hand and it is named on the Intent card - else her route as planned ships for that stretch). The marks
+  // the chart's lane governs (markPassRoute's `chartHand`) are asked of the route that ships; where one is on its wrong
+  // hand the lane is laid again, ONCE, giving way to each (`giveWay`, CHART_GIVE_WAY_M: that water is not the chart's, and
+  // there the marks stage brings her past the mark on its proper hand, or her route as planned runs). That laying ships
+  // where no mark either route judges is the worse for it - mark by mark, the marks stage's and the chart lane's - and says
+  // where the lane gave way (`how.gaveWay`). Else the first ships. Either way a mark still on its wrong hand is said
+  // (`how.chartWrong`: PARTIAL, the banner's count of marks not on their proper hand, and the Intent card by name) - never
+  // passed unsaid.
+  //   ⚠ AND A MARK THE CHART'S LANE GOVERNED IS STILL ASKED ITS HAND ON THE NEW LAYING. Where the marks stage did not take
+  // it up there - a safe-water mark with no channel it knows of about it, a mark with land between - the hand the chart's
+  // lane read stays on it (`chartHand`), so the route that ships is judged and said by it wherever it ships (keepStandoff,
+  // the local tracks, the transit); and `gaveWay` names only a mark the new laying passes on its proper hand. (The first
+  // cut named every mark it gave way to: a safe-water buoy left as open water was passed 39 m on its starboard hand, and
+  // the card said the marks had set her way past it - the mutants of phase 4's own suite, 2026-12-04.)
+  function giveWayTo(first) {
+    if (opts.giveWay || !(first.how.chartWrong || []).length) return first;
+    const key = (k) => k.m.e + ',' + k.m.n;
+    const bad = chartHandVerdicts(first.route, frame, first.marks).filter((v) => !v.proper).map((v) => v.k);
+    const again = channelLaneRoute(pathLL, frame, ko, buf, { ...opts, giveWay: bad.map((k) => ({ e: k.m.e, n: k.m.n })) });
+    const taken = new Set(again.marks.filter((k) => markCounted(k) || k.chartHand !== undefined).map(key));
+    for (const k of first.marks) {
+      if (k.chartHand === undefined || !/charted channel/.test(k.skip || '') || taken.has(key(k))) continue;
+      const i = again.marks.findIndex((q) => key(q) === key(k));
+      const held = { ...(i >= 0 ? again.marks[i] : k), chartHand: k.chartHand, skip: 'in a charted channel (the chart\'s lane gave way to it)' };
+      if (i >= 0) again.marks[i] = held; else again.marks.push(held);
+    }
+    const hands = (r) => {
+      const m = new Map();
+      for (const v of [...markVerdicts(r.route, frame, r.marks), ...chartHandVerdicts(r.route, frame, r.marks)]) m.set(key(v.k), v.proper);
+      return m;
+    };
+    const b = hands(again);
+    for (const [kk, ok] of hands(first)) if (ok && b.get(kk) === false) return first;
+    again.how.chartWrong = chartWrongSaid(again.route, frame, again.marks);
+    again.partial = again.partial || (again.lane && again.how.chartWrong.length > 0);
+    again.how.gaveWay = bad.filter((k) => b.get(key(k)) === true).map((k) => ({ ...frame.fromEN(k.m.e, k.m.n), name: markName(k.m) }));
+    return again;
+  }
   // What ships, from the lane as it is kept (or not): `reach` and its judgment `J`, and the stretches `cuts` left out.
   function resultOf(reach, J, cuts) {
     let reachUsed = !!reach.used && J.ok, withoutReach = null;
@@ -5231,11 +5378,36 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
     const narrowStand = !!unmarked.used && stands(unmarked.path, marked.path);
     const reachStand = reachUsed && stands(reach.path, charted.path);
     const reachNat = reachStand && !!reach.natural;             // (a natural channel moved her, and the lane ships)
+    const chartedOn = ridden && !!charted.used && ride.shortM <= ride.ownedM / 2;
+    // WHAT PLACED THE CHART'S LANE (2026-12-04, phase 4): the rings her owned samples' lane points stand in - a Fairway or a
+    // Dredged Area ('channel'), a recommended track's corridor ('track'), a range's ('range'); the banner names each.
+    // (... the rings each sample's cross-section was MEASURED on, `ch[i].S` - chartOwnership's setAt: a lane point in a
+    //  Fairway beside a track's corridor is the Fairway's, and "right of the recommended track" was said of a lane in the
+    //  Fairway with the track 96 m to her starboard - the review of phase 4)
+    const chartedBy = (() => {
+      if (!chartedOn || !charted.own) return [];
+      const O = charted.own, all = chartRings(ko), by = new Set();
+      const at = (p, set) => set.filter((c) => inBB(p, c.bb, 0) && pinp(p, c.ring));
+      for (let i = 0; i < O.N; i++) {
+        if (!O.own[i]) continue;
+        const set = (O.ch && O.ch[i] && O.ch[i].S) || all;
+        let hit = at(O.at(i, O.T[i]), set);
+        if (!hit.length) hit = at(O.samp[i], set);
+        for (const c of hit) by.add(c.src === 'track' || c.src === 'range' ? c.src : 'channel');
+      }
+      return ['channel', 'track', 'range'].filter((s) => by.has(s));
+    })();
+    // (and a mark the chart's lane governs, on its wrong hand on this route: THE BUOY'S HAND IS THE FINAL CHECK, below)
+    const chartWrong = chartWrongSaid(clean, frame, passed.marks);
+    // ⚠ ... SAID WHETHER OR NOT A LANE MOVED HER (the review of phase 4): beside a track, the chart's lane moving nothing,
+    // the marks stage left two greens to the chart's lane and they shipped 31 m on her starboard hand with no lane said
+    // and no banner. A mark the chart's lane governs, on its wrong hand, is something to say.
+    const said = used || chartWrong.length > 0;
     return {
       route: clean,
-      lane: used,
-      partial: (gaps || mk.wrong > 0) && used,
-      how: { pairs: ridden && pairsStand, charted: ridden && !!charted.used && ride.shortM <= ride.ownedM / 2,
+      lane: said,
+      partial: (gaps || mk.wrong > 0 || chartWrong.length > 0) && said,
+      how: { pairs: ridden && pairsStand, charted: chartedOn, chartedBy, chartWrong,
              narrow: ridden && narrowStand, reach: ridden && reachStand && (!reach.natural || !!reach.marked),
              natural: ridden && reachNat, naturalCut: ridden && reachNat && !!reach.naturalCut,
              marks: mk, gaps: gaps && used, chartedShortM: ride.shortM,

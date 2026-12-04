@@ -402,7 +402,7 @@ const BA = gll(0, 11000), BB = gll(0, -11000);
                  sw.onchange(); afterOff = Vp.OPEN_WATER; sw.value = "first"; sw.onchange(); }
   const banners = (H.match(/\[openWaterNote\(plan\.openWater, fmtDist\), channelNote\(plan\.channel, fmtDist\), buoyageNote\(/g) || []).length;
   const SPI = new Function("deepWhy", "openWaterWhy", "fmtDist", ["let planGen = 0, cmdGen = 0, escapeGen = 0, cmdKind = null, cmdUnstamped = 0, cmdPressedMax = 0, sentGen = 0, sentKind = null, planIntent = null, guardOverride, edgeSpentM, edgeCount, guardActedAt, holdWant, edgeSearchAt;",
-    "const arrivalSay = () => null, offshoreWhy = () => [], channelWhy = () => [], trackWhy = () => [], reachCutWhy = () => [], wptRole = () => '';", grab("setPlanIntent"), "return setPlanIntent;"].join("\n"))(() => [], OW.openWaterWhy, fmt);
+    "const arrivalSay = () => null, offshoreWhy = () => [], channelWhy = () => [], trackWhy = () => [], reachCutWhy = () => [], chartHandWhy = () => [], wptRole = () => '';", grab("setPlanIntent"), "return setPlanIntent;"].join("\n"))(() => [], OW.openWaterWhy, fmt);
   const at10 = gll(0, 0);
   const piOW = SPI("goto", { routed: true, lane: false, openWater: one }, [at10, at10]), piNone = SPI("goto", { routed: true, lane: false }, [at10, at10]);
   check("10. THE PAGE: \"Open water\" under Route rules, First by default; Off sets V.OPEN_WATER false, First back true, and "

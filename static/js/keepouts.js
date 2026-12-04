@@ -228,7 +228,7 @@ import {
 } from './geometry.js';
 // AIDS BY ROLE (2026-12-03, aids.js): what each buoy and beacon says - a channel's edge, the middle of safe water, a
 // danger, a rule, a tie-up spot - and whether it floats.
-import { aidRole } from './aids.js';
+import { aidRole, markNotWall } from './aids.js';
 // WATCH CIRCLES (2026-12-03, watchcircles.js): the charted depth at a floating buoy, which its circle is sized from.
 import { chartDepthAt } from './chart_depth.js';
 
@@ -925,11 +925,16 @@ export const RIVER_PLACE_PASSES = 4;
  * nearest and straightest such ends first, each end joined once and never back into its own line. The server cuts a line at every
  * tile's edge and a cell's line stops at the cell's, so one river comes as many pieces, in either sense; a piece
  * served twice is read once.
+ *   (`take`, 2026-12-04: which features are the lines - the river band's sailing lines unless it says otherwise. A sea
+ * chart's recommended tracks and its range lines are joined the same way: trackChans.)
  */
-export function riverSailingLines(frame, feats) {
+const isRiverLine = (f) => f.band === RIVER_BAND && f.cls === 'Recommended_Track_line';
+// (a sea chart's line of class `cls`: trackChans, trackLines)
+const seaLine = (cls) => (f) => f.band !== RIVER_BAND && f.cls === cls;
+export function riverSailingLines(frame, feats, take = isRiverLine) {
   const pieces = [], seen = new Set();
   for (const f of feats || []) {
-    if (f.band !== RIVER_BAND || f.cls !== 'Recommended_Track_line') continue;
+    if (!take(f)) continue;
     eachPath(f.geometry, (p) => {
       const pts = [];
       for (const c of p || []) {
@@ -1133,6 +1138,175 @@ export function nogoKind(role, depthbad, opts = {}) {
   if (role === 'restricted') return 'a restricted area';
   if (role === 'shore_line') return 'the shoreline';
   return 'land';
+}
+
+// ── THE CHART'S LANE ON A RECOMMENDED TRACK (2026-12-04) ────────────────────────────────────────────────────────────
+
+/**
+ * A RECOMMENDED TRACK IS THE CHART'S LANE, AND A RANGE WITH IT (2026-12-04, phase 4 of "chart first, buoys by role" -
+ * Andy's plan of 2026-12-03, and his call on it: recommended tracks and ranges count as the chart's lane, and a range
+ * line is kept to the right of). Until now only a Fairway and a Dredged Area were (channelPolys): the chart's lane rode
+ * three quarters of the way across either, and a track - good practice, not Rule 9 - was read nowhere but on a river, as
+ * the frame the Corps' buoys are numbered on (riverSailingLines). A mariner reads the chart's lanes first, and a track is
+ * one: the line the chart says to run.
+ *
+ * WHAT THIS LAYS. For each recommended track of a sea chart (Recommended_Track_line), its pieces joined end to end as a
+ * river's sailing line's are, a CORRIDOR about it: at each TRACK_STEP_M of it, as far either side as the water runs square
+ * to it (the first wall on the model with no mark in it - a mark is no wall), no further than TRACK_HALF_MAX_M, and the
+ * SAME both sides - the nearer - so the line is its middle. The chart's lane rides it as it rides a fairway (routing.js
+ * chartOwnership, chartedChannelLane): three quarters of the way across - half the corridor's half-width to starboard of
+ * the line for the way she runs, the centerline to port.
+ *   ⚠ A RANGE IS LAID BY ITS TRACK. A range line (Navigation_Line) runs on past the water it leads through, out to its
+ * lights - over the shoals and the land between them - and the chart read keeps no category for one (CATNAV), so a
+ * leading line cannot be told from a clearing line, which marks the edge of a danger, not a lane. The water a range leads
+ * through is charted as a recommended track ON it: in his Portsmouth chart each of the four tracks lies on a range line,
+ * each range running on past its track. So only tracks lay a corridor, and a corridor on a range line (TRACK_ON_RANGE_M)
+ * is the range's: `src` 'range', and the banner says "right of the range line".
+ *   ⚠ NO BUOY INSIDE IT (his call: a lateral buoy's side is a HARD veto). Within TRACK_MARK_HOLD_M along the line of a
+ * lateral or safe-water mark abeam of it, the corridor reaches no nearer the line than the mark does, less the mark's
+ * watch circle (a floating buoy's charted depth, TRACK_MARK_CIRCLE_MAX_M at most - watchcircles.js watchRadiusM's rule),
+ * so the corridor stops inside the buoys; a mark ON the line closes it there. Which hand she passes each mark on is
+ * still the marks' to say: routing.js channelLaneRoute gives the chart's lane way where it would leave one on its wrong
+ * hand (CHART_GIVE_WAY_M).
+ *   ⚠ THE LEAST OVER TRACK_EASE_M EITHER SIDE, so a wall or a mark abeam of one step narrows the corridor before it and
+ * after it too: the lane is eased to it, not stepped at it. And where the line bends, no wider than the bend's radius,
+ * so the corridor's inside edge never folds over itself.
+ *   (Where the corridor is narrower than TRACK_MIN_HALF_M either side there is no room to keep right of the line, and
+ * none is laid there: the stages after it - the buoyed reach, the natural channel, the marks - lane her as before.)
+ *   (Where the line runs in a Fairway or a Dredged Area the polygon is the channel and the line lays nothing there: the
+ * polygon's own edges say how wide the channel is, the line does not. And a corridor beside one stops at its edge, as at
+ * a wall: a track 120 m beside a Dredged Area, its corridor across the dredged channel, took her lane out of it - the
+ * review of phase 4.)
+ *   ⚠ THE WALLS ARE READ EVERY TRACK_RAY_M ALONG THE LINE, not only at its samples: a jetty 10 m wide between two
+ * samples 25 m apart was inside a corridor 150 m wide, and the lane rode at it (the review of phase 4). Each sample's
+ * half-width is the least of its rays.
+ *   (Not a river's sailing line: it already says which side of it each of the Corps' buoys stands, and on a river the
+ * channel the Corps dredges is the river's deep water - ON A RIVER, THE CHANNEL FIRST. A lane on it is a later call.)
+ * Each corridor is a ring of `ko.trackChans` (`charted`, `src` 'track' or 'range', `line`: the line in meters) - beside
+ * `ko.chans`, not in it: the survey's span and turn rules, channel first and the deep-water rules read `ko.chans` and
+ * stay as they were. Only the lane's chart rings read both (routing.js chartRings).
+ */
+export const TRACK_STEP_M = 25;
+/** The walls either side of the line are read this often along it (meters). */
+export const TRACK_RAY_M = 5;
+/** The farthest a corridor reaches either side of its line, meters (my number, 2026-12-04: she rides at most half of it,
+ *  75 m, to starboard of the line). */
+export const TRACK_HALF_MAX_M = 150;
+/** A corridor narrower than this either side of its line is no lane (meters). */
+export const TRACK_MIN_HALF_M = 15;
+/** How far along the line a mark abeam of it bounds the corridor either way (meters). */
+export const TRACK_MARK_HOLD_M = 200;
+/** The corridor is the least over this either side along the line (meters). */
+export const TRACK_EASE_M = 100;
+/** A track this near a range line, at the median of its samples, is the range's (meters). */
+export const TRACK_ON_RANGE_M = 5;
+/** A buoy's watch circle at most, meters - watchcircles.js WATCH_DEPTH_CAP_M, named here because watchcircles.js imports
+ *  this module (tests/chart_order.js holds the two equal). */
+export const TRACK_MARK_CIRCLE_MAX_M = 80;
+
+export function trackChans(frame, feats, model, chans) {
+  const out = [];
+  const real = (chans || []).filter((c) => c.charted);
+  const inReal = (p) => real.some((c) => inBB(p, c.bb, 0) && pinp(p, c.ring));
+  const walls = { polys: model.polys || [], lines: model.lines || [], points: (model.points || []).filter((p) => !markNotWall(p)) };
+  const circleR = (q, floats) => (floats && Number.isFinite(q.depthM) ? Math.min(TRACK_MARK_CIRCLE_MAX_M, Math.max(0, q.depthM)) : 0);
+  // (the marks a corridor stops inside: every lateral mark, buoy or beacon, and every safe-water aid)
+  const holds = [...(model.marks || []).map((m) => ({ e: m.e, n: m.n, R: circleR(m, !m.fixed) })),
+                 ...(model.aids || []).filter((a) => a.role === 'safe-water').map((a) => ({ e: a.e, n: a.n, R: circleR(a, !!a.floating) }))];
+  const ranges = riverSailingLines(frame, feats, seaLine('Navigation_Line'));
+  const onRange = (p) => {
+    let d = Infinity;
+    for (const L of ranges) for (let i = 1; i < L.length; i++) d = Math.min(d, dSeg(p, L[i - 1], L[i]));
+    return d;
+  };
+  // (the first wall square to the line, marched by the clearance to the walls, TRACK_HALF_MAX_M at most - and the edge
+  //  of a Fairway or a Dredged Area, read every TRACK_RAY_M out)
+  const firstWall = (o, ux, uy) => {
+    let t = 0, w = TRACK_HALF_MAX_M;
+    for (let k = 0; k < 400 && t < TRACK_HALF_MAX_M; k++) {
+      const c = clearanceM({ e: o.e + ux * t, n: o.n + uy * t }, walls, TRACK_HALF_MAX_M - t + 1);
+      if (c < 0.5) { w = t; break; }
+      t += c;
+    }
+    if (real.length) for (let d = TRACK_RAY_M; d < w; d += TRACK_RAY_M) if (inReal({ e: o.e + ux * d, n: o.n + uy * d })) return d - TRACK_RAY_M / 2;
+    return w;
+  };
+  const lay = (line) => {
+    // (the line resampled every TRACK_STEP_M)
+    const S = [line[0]];
+    let carry = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], L = Math.hypot(b.e - a.e, b.n - a.n);
+      let d = TRACK_STEP_M - carry;
+      for (; d < L; d += TRACK_STEP_M) S.push({ e: a.e + (b.e - a.e) * d / L, n: a.n + (b.n - a.n) * d / L });
+      carry = L - (d - TRACK_STEP_M);
+    }
+    const z = line[line.length - 1], y = S[S.length - 1];
+    if (Math.hypot(z.e - y.e, z.n - y.n) > 1) S.push(z);
+    const N = S.length;
+    if (N < 3) return;
+    // (her heading along the line at each sample, over a step either way)
+    const U = S.map((_, i) => {
+      const a = S[Math.max(0, i - 1)], b = S[Math.min(N - 1, i + 1)], L = Math.hypot(b.e - a.e, b.n - a.n) || 1;
+      return [(b.e - a.e) / L, (b.n - a.n) / L];
+    });
+    const RAYS = Math.floor(TRACK_STEP_M / 2 / TRACK_RAY_M);
+    const w0 = S.map((p, i) => {
+      if (inReal(p) || clearanceM(p, walls, 1) < 0.5) return 0;
+      const [ux, uy] = U[i];
+      let w = TRACK_HALF_MAX_M;
+      // (each ray square to the line, TRACK_RAY_M apart along it about the sample)
+      for (let r = -RAYS; r <= RAYS && w > 0; r++) {
+        const o = { e: p.e + ux * r * TRACK_RAY_M, n: p.n + uy * r * TRACK_RAY_M };
+        w = Math.min(w, firstWall(o, uy, -ux), firstWall(o, -uy, ux));
+      }
+      // (where the line bends, no wider than the bend's radius: its inside edge never folds over itself)
+      const a = U[Math.max(0, i - 1)], b = U[Math.min(N - 1, i + 1)];
+      const th = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1])));
+      if (th > 1e-6) w = Math.min(w, 0.9 * (2 * TRACK_STEP_M) / th);
+      return w;
+    });
+    // NO BUOY INSIDE IT: each mark abeam of the line, within TRACK_MARK_HOLD_M along it
+    for (const m of holds) {
+      let bi = -1, bd = Infinity;
+      for (let i = 0; i < N; i++) { const d = Math.hypot(S[i].e - m.e, S[i].n - m.n); if (d < bd) { bd = d; bi = i; } }
+      if (bd > TRACK_HALF_MAX_M + m.R) continue;                                   // (far off it)
+      const [ux, uy] = U[bi], al = (m.e - S[bi].e) * ux + (m.n - S[bi].n) * uy;
+      if ((bi === 0 && al < -TRACK_STEP_M) || (bi === N - 1 && al > TRACK_STEP_M)) continue;   // (off either end)
+      const x = Math.abs((m.e - S[bi].e) * uy - (m.n - S[bi].n) * ux), lim = Math.max(0, x - m.R);
+      const k = Math.ceil(TRACK_MARK_HOLD_M / TRACK_STEP_M);
+      for (let i = Math.max(0, bi - k); i <= Math.min(N - 1, bi + k); i++) w0[i] = Math.min(w0[i], lim);
+    }
+    const k = Math.max(1, Math.round(TRACK_EASE_M / TRACK_STEP_M));
+    const w = w0.map((_, i) => { let v = Infinity; for (let j = Math.max(0, i - k); j <= Math.min(N - 1, i + k); j++) v = Math.min(v, w0[j]); return v; });
+    // each run TRACK_MIN_HALF_M or more either side, three samples at least, a corridor of its own
+    for (let i = 0; i < N;) {
+      if (!(w[i] >= TRACK_MIN_HALF_M)) { i++; continue; }
+      let j = i;
+      while (j + 1 < N && w[j + 1] >= TRACK_MIN_HALF_M) j++;
+      if (j - i >= 2) {
+        const L = [], R = [], ds = [];
+        for (let q = i; q <= j; q++) {
+          const [ux, uy] = U[q];
+          L.push({ e: S[q].e - uy * w[q], n: S[q].n + ux * w[q] });
+          R.push({ e: S[q].e + uy * w[q], n: S[q].n - ux * w[q] });
+          ds.push(onRange(S[q]));
+        }
+        ds.sort((a, b) => a - b);
+        const ring = [...R, ...L.reverse()];
+        out.push({ ring, bb: bbOf(ring), charted: true, src: ds[ds.length >> 1] <= TRACK_ON_RANGE_M ? 'range' : 'track',
+                   line: S.slice(i, j + 1) });
+      }
+      i = j + 1;
+    }
+  };
+  for (const line of trackLines(frame, feats)) lay(line);
+  return out;
+}
+/** A sea chart's recommended tracks, each joined end to end (EN polylines) - `ko.trackLines`: routing.js markPassRoute
+ *  keeps a safe-water mark within TRACK_HALF_MAX_M of one to port, close, as it does one with a channel about it. */
+export function trackLines(frame, feats) {
+  return riverSailingLines(frame, feats, seaLine('Recommended_Track_line'));
 }
 
 // ── The model ───────────────────────────────────────────────────────────────
@@ -1377,10 +1551,14 @@ export function buildKeepouts(frame, feats, opts = {}) {
   // The Corps' river buoys, numbered from the sailing line - and left out of the pair lane's systems: they stand
   // staggered, not in pairs (numberRiverBuoys).
   numberRiverBuoys(frame, feats, marks);
+  const chans = channelPolys(frame, feats, marks);
   return {
     polys, lines, points, marks, aids, passed, wrecksOff,
     sys: markSystems(marks.filter((m) => !m.river)),
-    chans: channelPolys(frame, feats, marks),
+    chans,
+    // (the chart's lane on a recommended track or a range, 2026-12-04: trackChans - read by the lane alone)
+    trackChans: trackChans(frame, feats, { polys, lines, points, marks, aids }, chans),
+    trackLines: trackLines(frame, feats),
     restricted,
   };
 }

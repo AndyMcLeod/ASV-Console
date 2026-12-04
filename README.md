@@ -5337,12 +5337,17 @@ plain. `tests/path_card.js` 15.
    and keeps within 300 m of it between, that stretch is replaced by the track; the
    route before and after it is untouched. It is taken only where every 2 m of it
    is clear at the clearance her route was planned at, no join turns her more than
-   45°, no mark her route kept is left on its wrong hand (nor an offshore mark
-   inside its berth), and it lies inside the water the chart was read over;
+   45°, no mark her route kept is left on its wrong hand (nor a mark the chart's
+   lane passed on its proper hand, nor an offshore mark inside its berth), and it
+   lies inside the water the chart was read over;
    otherwise her route stands and the Intent card says why. The banner adds "on
    the local track past …" for a track taken. One track ships: Henderson Point,
    seaward — red 10 left to port, green 9 to starboard. Upriver the lanes keep her
-   right on the Henderson Point side, and there is no track. A new track is drawn
+   right on the Henderson Point side, and there is no track. Once the chart's
+   recommended track there placed the lane (4 December 2026), the passage was planned
+   again without the local track: the chart's lane holds her off the point, but
+   nearer it and nearer red 10 than the local track does, so the track stays as the
+   last resort. A new track is drawn
    on the chart and replayed through a plan on the real chart before it ships. Not
    asked of a drawn transit or Upload's legs (`routePlan`); `tests/local_tracks.js`.
 
@@ -5523,6 +5528,31 @@ plain. `tests/path_card.js` 15.
    a mark on its wrong hand, the stretch nearest that mark is left out the same way, once.
    Where leaving stretches out does not clear the fault, no lane is kept, as before
    (`tests/reach_stretch.js`).
+
+   **The chart's lanes first, and the buoy's hand the final check (2026-12-04).** On a
+   sea chart, a recommended track or a range now places the keep-right lane, as a
+   Fairway or a Dredged Area does. Each recommended track lays a corridor about its
+   line. The corridor reaches as far either side as the water runs (the nearer side's
+   width on both sides, 150 m at most), and stops at the edge of a Fairway or Dredged Area
+   beside it: there the polygon is the channel. It stops short of any lateral or safe-water
+   buoy abeam of it, by the buoy's watch circle. The lane rides three quarters of the way
+   across, right of the line. The banner says "right of the recommended track", or
+   "right of the range line" where the track lies on a range. A range line with no track
+   on it lays nothing, because the chart does not say whether it is a line to steer or a
+   clearing line. A river's sailing line and the water inside a Fairway lay no corridor.
+   Channel first still brings her only into Fairways and Dredged Areas. So on each chart
+   read the chart's lanes come first, then the buoyed channel, the natural channel and
+   the single-mark pass. The buoy's hand is the final check: a lateral buoy's side is a
+   hard veto, and a safe-water buoy on a recommended track or in the chart's water is kept
+   close to port. A buoy with land between her and it marks other water and is not asked,
+   nor is one beside her start or her end. Where the chart's lane would
+   leave a buoy in its water on the wrong hand,
+   the lane is laid again giving way to that buoy for 300 m either side of it along her
+   path. There the marks bring her past it on its proper hand, and the Intent card says
+   where the lane gave way. The second laying is flown only where no mark either laying
+   passes is the worse for it. Otherwise the first is flown: the banner counts the buoy
+   among the marks not left on the proper hand, the plan is PARTIAL, and the card names
+   the buoy (`tests/chart_order.js`).
 
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
    wrong, so a passage (a Go-To, an RTH, a transit, the leg into a survey) is planned

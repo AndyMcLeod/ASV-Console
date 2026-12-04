@@ -209,7 +209,7 @@ const ST = [-2800, -2500, -800, 550, 1050];
   const intent = grab("setPlanIntent");
   const cardOf = (plan) => {
     const real = { fmtDist: (m) => Math.round(m) + " m", arrivalSay: () => null, channelWhy: () => [], trackWhy: () => [], offshoreWhy: () => [],
-                   openWaterWhy: () => [], deepWhy: () => [], reachCutWhy: P.reachCutWhy };
+                   openWaterWhy: () => [], deepWhy: () => [], reachCutWhy: P.reachCutWhy, chartHandWhy: P.chartHandWhy };
     const sb = new Proxy(real, { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : 0),
                                  set: (t, k, v) => { t[k] = v; return true; } });
     // eslint-disable-next-line no-new-func
