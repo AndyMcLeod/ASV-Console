@@ -5460,6 +5460,27 @@ plain. `tests/path_card.js` 15.
    from the channel marks ("2 offshore marks kept between her and their dangers"), and
    one NOT so kept is always said (`tests/offshore_marks.js`).
 
+   **Buoys and beacons are read by role (2026-12-03).** A safe-water buoy marks the
+   middle of a safe passage, with water all round it; the other aids mark a channel's
+   edge, a danger, a rule or a tie-up spot. Each aid is now read for what it is, from
+   its chart class (`static/js/aids.js`): lateral and junction marks, safe-water,
+   isolated-danger, cardinal and special-purpose marks, mooring buoys and light floats,
+   each a floating buoy or a fixed beacon. Before, every lane took all but the lateral
+   marks for the bank, so a safe-water buoy in a channel pushed her lane off the water
+   it marks as safe. Now a safe-water mark is never a bank. Where a buoyed channel is
+   about it, she keeps it **close to port** whichever way she runs, so the two
+   directions pass port to port; a safe-water beacon, which stands on a structure, gets
+   a port mark's berth. In open water, in a charted channel (the chart's lane governs
+   there) or with land between, it is left alone. The banner and the Intent card say it
+   ("1 safe-water mark kept to port"), and one NOT kept to port is always said. A
+   special-purpose mark carries a rule the planner does not read (a speed limit, a
+   no-entry or swim area), so the Intent card warns of those within 200 m of her
+   route, the nearest five by name, to check the chart (`tests/aid_roles.js`). Not
+   yet: a buoy's
+   watch circle and a mooring buoy's swing circle, which both need the charted depth
+   at the buoy; and a safe-water buoy in a natural channel with no lateral marks is
+   not governed, since no channel is read about it there.
+
    **Deep water first (2026-10-12).** The chart is an excellent source of data but can be
    wrong, so a passage (a Go-To, an RTH, a transit, the leg into a survey) is planned
    first keeping **2 m of water over her depth floor and 50 m off charted rocks and shoal

@@ -197,6 +197,10 @@ import {
   extendCenterline, systemCenterline, channelPolys, deepSoftAt,
 } from './keepouts.js';
 import { stampSeg, dilateGrid, rasterKeepouts } from './raster.js';
+// A MARK IS NOT A WALL - a lateral mark, and a safe-water mark (2026-12-03, aids.js).
+import { markNotWall } from './aids.js';
+/** The model's safe-water marks (ko.aids, keepouts.js; 2026-12-03). */
+const safeAids = (ko) => ((ko && ko.aids) || []).filter((a) => a.role === 'safe-water');
 
 export { stampSeg, dilateGrid, rasterKeepouts };
 
@@ -1303,7 +1307,7 @@ export function chartOwnership(pathLL, frame, ko, buf, baseLL = null, clr = buf,
   // INVARIANT 1, as in the unmarked lane: a mark is not a wall.
   const koWall = {
     polys: ko.polys || [], lines: ko.lines || [],
-    points: (ko.points || []).filter((p) => p.kind !== 'a channel buoy'),
+    points: (ko.points || []).filter((p) => !markNotWall(p)),
   };
   // ACROSS HER COURSE, NOT HER LEG: each cross-section is taken square to the path over
   // CHART_TAN_M either way. Square to a 100 m leg that stepped 120 m across a fairway, the
@@ -1973,7 +1977,7 @@ export function offshoreDangerSide(m, t, ko) {
     for (let i = 1; i < l.pts.length; i++) seg(l.pts[i - 1], l.pts[i]);
   }
   for (const q of (ko && ko.points) || []) {
-    if (q.kind === 'a channel buoy' || vessel(q)) continue;              // the marks themselves are not what they mark
+    if (markNotWall(q) || vessel(q)) continue;                         // the marks themselves are not what they mark
     take(q, Math.max(0, Math.hypot(q.e - m.e, q.n - m.n) - (q.r || 0)));
   }
   const near = Math.min(stbdM, portM), far = Math.max(stbdM, portM);
@@ -2101,7 +2105,7 @@ function uniqueMarks(marks) {
 export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
   let legs = 0;                                              // (MARK_STAGE_LEGS)
   const nil = { path: pathLL, used: false, marks: [], keep: [], passM: 0 };
-  if (!pathLL || pathLL.length < 2 || !ko || !(ko.marks || []).length) return nil;
+  if (!pathLL || pathLL.length < 2 || !ko || !((ko.marks || []).length || safeAids(ko).length)) return nil;
   const en = pathLL.map((p) => frame.toEN(p));
   const STEP = Math.max(25, buf * 7), SMOOTH = Math.max(45, buf * 13), MS = Math.max(2, buf / 2);
   const rs = resampleEN(en, STEP);
@@ -2170,7 +2174,7 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
     if (pr.beyond || Math.abs(pr.x) > MARK_REACH_M) continue;
     near.push({ m, x: pr.x, s: pr.s });
   }
-  if (!near.length) return nil;
+  if (!near.length && !safeAids(ko).length) return nil;
   near.sort((a, b) => a.s - b.s);
   // The nearest numbered mark of her channel's count behind and ahead of k ALONG HER ROUTE,
   // the line to it along her track (same hand preferred: a gate partner is across).
@@ -2397,6 +2401,41 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
     Object.assign(k, { dir: 0, uIn: tanAt(k.s - MARK_COURSE_LOOK_M), uOut: tanAt(k.s + MARK_COURSE_LOOK_M),
                        keepStbd: od.side > 0, pull: false, offshore: { stbdM: od.stbdM, portM: od.portM } });
   }
+  // ⚠ A SAFE-WATER MARK IS THE MIDDLE OF THE PASSAGE, NOT ITS EDGE (2026-12-03, aids.js; Andy: "A mid-channel marker
+  // (also called a safe water or fairway buoy) marks the center of a safe passage with navigable water all around it,
+  // whereas other buoys mark channel edges, hazards, rules, or tie-up spot"; and, asked which side: keep it close to
+  // port, so the two directions pass port to port about it). One within MARK_REACH_M of her route, with open water
+  // between, in water the chart does not own (there the chart's lane governs, as it does a lateral mark's), and with a
+  // CHANNEL ABOUT IT - a lateral mark along her route whose direction was read, ridden as a pair or in a charted channel,
+  // within MARK_NEIGHBOR_M (`channelled`, as for an offshore mark) - is kept to PORT whichever way she runs, and a
+  // safe-water BUOY is brought close (`pull`), MARK_PASS_M off it: she rides just right of the middle. In open water
+  // with no channel about it either side is good water (open water first trusts the water round it) and it is left
+  // alone. A safe-water BEACON stands on a structure: kept to port at a port mark's berth, never brought close.
+  // It is counted apart from the lateral marks (`safeWater`, tallyMarks `safe`): it is no channel's edge, and never a
+  // buoyed reach's.
+  {
+    const seen = [];
+    for (const a of safeAids(ko)) {
+      if (seen.some((q) => Math.hypot(q.e - a.e, q.n - a.n) < 3)) continue;     // (charted twice: one mark)
+      seen.push(a);
+      const pr = projectEN(samp, cum, a);
+      if (pr.beyond || Math.abs(pr.x) > MARK_REACH_M) continue;
+      const m = { e: a.e, n: a.n, side: 0, num: null, sys: '', label: a.name || 'a safe-water mark', safeWater: true,
+                  ...(a.floating ? {} : { fixed: true }) };
+      const k = { m, x: pr.x, s: pr.s, safeWater: true };
+      if (ownedAt(k.s)) { gov.push({ ...k, skip: 'in a charted channel (the chart\'s lane governs)' }); continue; }
+      const here = atS(k.s), L = Math.abs(k.x), ux = (m.e - here.e) / (L || 1), uy = (m.n - here.n) / (L || 1);
+      let open = true;
+      for (let d = 0; d < L - D && open; d += MS) if (blocked({ e: here.e + ux * d, n: here.n + uy * d }, koLand, 0)) open = false;
+      if (!open) { gov.push({ ...k, skip: 'land between' }); continue; }
+      if (!gov.some((q) => !q.safeWater && channelled(q) && Math.abs(q.s - k.s) <= MARK_NEIGHBOR_M)) {
+        gov.push({ ...k, skip: 'no channel about it: open water, either side' });
+        continue;
+      }
+      gov.push({ ...k, dir: 0, uIn: tanAt(k.s - MARK_COURSE_LOOK_M), uOut: tanAt(k.s + MARK_COURSE_LOOK_M),
+                 keepStbd: false, pull: !m.fixed });
+    }
+  }
 
   // The run past her is two smoothing steps of straight water each way (see runPast), and
   // there is no shorter one than 1.5: where the water has no room for that she is not
@@ -2415,13 +2454,13 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
   };
   // Her pass point at each: D off a mark kept to starboard; a wider berth off one kept to
   // port, but never across the pass line of a buoy kept to starboard beside it (a gate).
-  const pulls = gov.filter((k) => k.pull);
+  const pulls = gov.filter((k) => k.pull && !k.safeWater);           // (a gate's: the lateral buoys kept to starboard)
   for (const k of gov) {
     if (k.skip && !k.guard) continue;
     let want = D;
     // (an offshore mark is given the berth of a mark left to port on either hand: it stands by its danger; and so is a
     // river buoy, which stands outside its channel - item 6 above)
-    if (!k.keepStbd || k.offshore || k.m.river) {
+    if ((!k.keepStbd && !(k.safeWater && k.pull)) || k.offshore || k.m.river) {
       want = Math.max(D, MARK_PORT_BERTH * MARK_PASS_M(buf, 0));
       for (const p of pulls) {
         const gap = Math.hypot(p.m.e - k.m.e, p.m.n - k.m.n);
@@ -2578,7 +2617,8 @@ export function markPassRoute(pathLL, frame, ko, buf, opts = {}) {
   // everything else, off the wrong hand or out from nearer than it should be.
   const wants = (k, x) => {
     if (k.unplaced || k.skip) return false;
-    if (k.pull) return !(x >= k.off - 0.5 && x <= k.off + 5);
+    // (a safe-water buoy is brought close on her PORT hand: its offset is measured to port)
+    if (k.pull) { const sx = k.keepStbd ? x : -x; return !(sx >= k.off - 0.5 && sx <= k.off + 5); }
     return !proper(k, x) || (k.keepStbd ? x < k.min - 0.5 : x > -(k.min - 0.5));
   };
   const NO_JOIN = 'no join to her route under ' + MARK_JOIN_MAX_DEG + ' degrees';
@@ -2726,8 +2766,11 @@ export function tallyMarks(verdicts) {
   // whose only marks are offshore is laned by nothing - `offshore` kept, `offshoreWrong` on the danger's side)
   // (... and `offshoreClose`, 2026-10-13: of the offshore marks kept, those passed inside their berth - the water gave her
   // no more there - which the banner and the Intent card say)
-  const out = { kept: 0, wrong: 0, stbd: 0, port: 0, buoys: 0, close: 0, offshore: 0, offshoreWrong: 0, offshoreClose: 0 };
+  // (... and a SAFE-WATER mark, 2026-12-03 (aids.js): kept to port, it is no channel's edge - `safe` kept, `safeWrong` not)
+  const out = { kept: 0, wrong: 0, stbd: 0, port: 0, buoys: 0, close: 0, offshore: 0, offshoreWrong: 0, offshoreClose: 0,
+                safe: 0, safeWrong: 0 };
   for (const { k, x, proper, inside } of verdicts || []) {
+    if (k.safeWater) { if (proper) out.safe++; else out.safeWrong++; continue; }
     if (k.offshore) { if (!proper) out.offshoreWrong++; else { out.offshore++; if (inside) out.offshoreClose++; } continue; }
     if (!proper) { out.wrong++; continue; }
     out.kept++;
@@ -3087,7 +3130,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // (an OFFSHORE mark makes no reach, 2026-10-12: it guides her off its danger, not down a channel - markPassRoute. Nor
   // does the cone below need to know one: an offshore mark has no channel within MARK_NEIGHBOR_M of it along her route,
   // so it never stands in a reach, which runs between two marks that near.)
-  const known = (q) => q.k.keepStbd !== undefined && !q.k.offshore
+  const known = (q) => q.k.keepStbd !== undefined && !q.k.offshore && !q.k.safeWater
     && !(q.k.skip && (notHers.test(q.k.skip) || q.k.skip === 'ridden as a pair'));
   const delim = ms.filter((q) => known(q) || /charted channel|ridden as a pair/.test(q.k.skip || ''));
   const spans = [];
@@ -3104,7 +3147,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   // INVARIANT 1, as in every lane: a mark is not a wall.
   const koAll = {
     polys: ko.polys || [], lines: ko.lines || [],
-    points: (ko.points || []).filter((p) => p.kind !== 'a channel buoy'),
+    points: (ko.points || []).filter((p) => !markNotWall(p)),
   };
   // ⚠ A ROCK IS A SHALLOW POINT ON THE SEA BOTTOM, NOT AN EDGE OF THE CHANNEL (Andy, 2026-10-05: "hold
   // the lane and pass the rock wide. do not use a rock as an assumed buoy for path planning purposes.
@@ -3279,7 +3322,7 @@ export function buoyedReachLane(pathLL, frame, ko, buf, opts = {}) {
   const chanSay = chanOn && ko.margin && ko.margin.sayOnly && ko.margin.sayOnly.length
     ? { polys: ko.margin.sayOnly, lines: [], points: [] } : null;
   const inChan = (p) => (chanSay ? blocked(p, chanSay, 0) : !blocked(p, chanOut, 0));
-  const markIn = chanOn ? gov.filter((k) => k.m && Number.isFinite(k.m.e) && k.keepStbd !== undefined && !k.offshore && inChan(k.m)).map((k) => k.m) : [];
+  const markIn = chanOn ? gov.filter((k) => k.m && Number.isFinite(k.m.e) && k.keepStbd !== undefined && !k.offshore && !k.safeWater && inChan(k.m)).map((k) => k.m) : [];
   const chanIn = chanOn ? samp.map((p) => inChan(p) && !markIn.some((m) => Math.hypot(p.e - m.e, p.n - m.n) <= MARK_NEIGHBOR_M)) : null;
   const chanEdge = new Uint8Array(N), chanSide = [new Uint8Array(N), new Uint8Array(N)];   // [starboard, port]
   // ⚠ A RAY SKIPS THE WATER IT KNOWS IS CLEAR (`skipOf`; the review, 2026-12-03). Marched a step at a time a ray asks
@@ -4349,7 +4392,7 @@ export function narrowChannelLane(pathLL, frame, ko, buf, opts = {}) {
   // every clearance check below, so the lane never plans onto a buoy.
   const koWall = {
     polys: ko.polys || [], lines: ko.lines || [],
-    points: (ko.points || []).filter((p) => p.kind !== 'a channel buoy'),
+    points: (ko.points || []).filter((p) => !markNotWall(p)),
   };
   const march = (s, de, dn) => {
     for (let d = MS; d <= CONFINE; d += MS) {
@@ -4868,7 +4911,7 @@ export function channelLaneRoute(pathLL, frame, ko, buf, opts = {}) {
       for (const q of pts) if (inBB(q, bb, m)) m = Math.min(m, clearanceM(q, K1, m));
       return m;
     };
-    const walls = [...(ko.polys || []), ...(ko.lines || []), ...(ko.points || []).filter((q) => q.kind !== 'a channel buoy')];
+    const walls = [...(ko.polys || []), ...(ko.lines || []), ...(ko.points || []).filter((q) => !markNotWall(q))];
     // (... and a rock abeam of a natural channel at that channel's berth: buoyedReachLane `wide`, NATURAL_BERTH_M)
     const floorOf = (f) => (rc.rocks && rc.rocks.has(f)
       ? (rc.wide && rc.wide.has(f) ? Math.max(rc.rockFloor, NATURAL_BERTH_M) : rc.rockFloor) : floorM);

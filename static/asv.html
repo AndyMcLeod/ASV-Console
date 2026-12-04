@@ -2786,7 +2786,8 @@ let planGen = 0;
 // showing her on the Go-To withdrew the RTH as another window's command.
 let cmdGen = 0, escapeGen = 0, cmdKind = null, cmdUnstamped = 0, cmdPressedMax = 0, sentGen = 0, sentKind = null;
 /** The Intent card's lines for a plan's OFFSHORE MARKS (2026-10-12, routing.js offshoreDangerSide): those kept between her
- *  and the danger each marks, and a warning for any that were NOT - asked of every plan, laned or not. */
+ *  and the danger each marks, and a warning for any that were NOT - asked of every plan, laned or not. And (2026-12-03,
+ *  aids.js) its SAFE-WATER marks, kept to port or not, and the SPECIAL-PURPOSE marks near her route (plan.special). */
 function offshoreWhy(plan){
   const mk = plan && plan.how && plan.how.marks, out = [];
   if(mk && mk.offshore)
@@ -2799,6 +2800,24 @@ function offshoreWhy(plan){
   if(mk && mk.offshoreWrong)
     out.push({t:"warn", s:mk.offshoreWrong + " offshore mark" + (mk.offshoreWrong === 1 ? "" : "s")
                         + " NOT kept between her and the danger beside it - check the route against the chart"});
+  // (a SAFE-WATER mark, 2026-12-03, aids.js: the middle of the passage, water all round it - kept close to port where a
+  //  channel is about it, so the two directions pass port to port)
+  if(mk && mk.safe)
+    out.push({t:"lane", s:mk.safe + " safe-water mark" + (mk.safe === 1 ? "" : "s") + " kept to port - "
+                        + (mk.safe === 1 ? "it marks" : "each marks") + " the middle of the passage, water all round it"});
+  if(mk && mk.safeWrong)
+    out.push({t:"warn", s:mk.safeWrong + " safe-water mark" + (mk.safeWrong === 1 ? "" : "s")
+                        + " NOT kept to port - check the route against the chart"});
+  // (and the SPECIAL-PURPOSE marks near her route: each may carry a rule the planner does not read. The nearest NAMED of
+  //  them by name and the rest counted: up the Piscataqua his RTH passes 25, most of them oil-boom deployment and
+  //  turning-basin buoys, and a line naming every one is not read)
+  const sp = plan && plan.special, NAMED = 5;
+  if(sp && sp.marks && sp.marks.length)
+    out.push({t:"warn", s:sp.marks.length + " special-purpose mark" + (sp.marks.length === 1 ? "" : "s") + " within "
+                        + sp.nearM + " m of her route - " + sp.marks.slice(0, NAMED).map((q) => q.name).join(", ")
+                        + (sp.marks.length > NAMED ? " and " + (sp.marks.length - NAMED) + " more" : "")
+                        + " - a rule may apply there (a speed limit, a no-entry or swim area) that the planner does not read;"
+                        + " check the chart"});
   return out;
 }
 function setPlanIntent(kind, plan, route, guardOwn, pressedAt){

@@ -66,6 +66,7 @@
 import { blocked, clearanceM, legClearEN } from './keepouts.js';
 import { inBB, pinp } from './geometry.js';
 import { CHART_OPENING_FRAC, CHART_OPENING_M, chartOwnership, legPath, newLaneTurnAt, slewField } from './routing.js';
+import { markNotWall } from './aids.js';
 
 export const CHANNEL_FIRST = {
   REACH_M: 500,          // how far beside her a charted channel may run and still be one she is brought into (a policy
@@ -476,7 +477,7 @@ export function channelFault(A, B, frame, ko, buf, clr, vA, vAonB) {
     return q;
   };
   let dB = null;
-  for (const f of [...(ko.polys || []), ...(ko.lines || []), ...(ko.points || []).filter((q) => q.kind !== 'a channel buoy')]) {
+  for (const f of [...(ko.polys || []), ...(ko.lines || []), ...(ko.points || []).filter((q) => !markNotWall(q))]) {
     const bb = bbOfF(f);
     if (bb.x0 > x1 + floorM || bb.x1 < x0 - floorM || bb.y0 > y1 + floorM || bb.y1 < y0 - floorM) continue;
     const K1 = one(f);

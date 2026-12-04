@@ -226,6 +226,9 @@
 import {
   bbOf, inBB, dSeg, pinp, eachRing, eachPath, eachPoint,
 } from './geometry.js';
+// AIDS BY ROLE (2026-12-03, aids.js): what each buoy and beacon says - a channel's edge, the middle of safe water, a
+// danger, a rule, a tie-up spot - and whether it floats.
+import { aidRole } from './aids.js';
 
 export { bbOf, inBB, dSeg, pinp, eachRing, eachPath, eachPoint };
 
@@ -1152,11 +1155,22 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const dr = opts.depthRange || { min: o.minDepthM, max: 0 };
   const enf = enforcement(opts.enforce);
 
-  const polys = [], lines = [], points = [], marks = [];
+  const polys = [], lines = [], points = [], marks = [], aids = [];
   let passed = 0;              // hazards the chart proves passable, and this drops
   let wrecksOff = 0;           // wrecks the operator disregards, and this drops
   for (const f of feats || []) {
     const g = f.geometry, r = f.role;
+    // AIDS BY ROLE (2026-12-03, aids.js aidRole): every aid that is not a lateral mark is listed in `aids` - its role,
+    // whether it floats, its name - whatever the hazard toggle says, as the lateral marks are collected (turning hazards
+    // off does not take the safe water away); and a keep-out point it makes carries the same role.
+    const ar = aidRole(f);
+    if (ar && ar.role !== 'lateral' && ar.role !== 'junction' && g) {
+      eachPoint(g, (c) => {
+        const q = frame.toEN({ lon: c[0], lat: c[1] });
+        aids.push({ e: q.e, n: q.n, role: ar.role, floating: ar.floating, cls: f.cls,
+                    ...(f.props && f.props.OBJNAM ? { name: f.props.OBJNAM } : {}) });
+      });
+    }
     // ⚠ `bridge` IS THE SUPPORTS, NOT THE SPAN. A bridge pylon is a pier that happens
     // to hold something up and is enforced exactly like one; the DECK (`bridge_span`)
     // is overhead and is enforced ONLY WHERE IT IS TOO LOW FOR HER (the overhead branch
@@ -1287,7 +1301,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
       const radius = hazExtent(f, o);
       eachPoint(g, (c) => {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
-        points.push({ e: q.e, n: q.n, r: radius, kind, cls: f.cls });
+        points.push({ e: q.e, n: q.n, r: radius, kind, cls: f.cls, ...(ar ? { role: ar.role, floating: ar.floating } : {}) });
       });
     }
     // Everything else — depth areas inside the window, contours, soundings —
@@ -1344,7 +1358,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
   // staggered, not in pairs (numberRiverBuoys).
   numberRiverBuoys(frame, feats, marks);
   return {
-    polys, lines, points, marks, passed, wrecksOff,
+    polys, lines, points, marks, aids, passed, wrecksOff,
     sys: markSystems(marks.filter((m) => !m.river)),
     chans: channelPolys(frame, feats, marks),
     restricted,

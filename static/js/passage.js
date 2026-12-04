@@ -62,6 +62,8 @@ import { aisMooredKeepouts } from "./ais_keepout.js";
 import { OPEN_WATER, openWaterLeg } from "./openwater.js";
 import { CHANNEL_FIRST, channelFault, channelFirst, inChannelM } from "./channelfirst.js";
 import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
+// AIDS BY ROLE (2026-12-03): the special-purpose marks near her route, named on the Intent card.
+import { SPECIAL_NEAR_M, specialNear } from "./aids.js";
 import { DEEP_BERTH_M, DEEP_MARGIN_M, bbOf, blocked, clearanceM, deepSplit } from "./keepouts.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
@@ -224,11 +226,16 @@ export function laneHow(how){
 export function offshoreNote(how){
   const mk = how && how.marks, kept = (mk && mk.offshore) || 0, wrong = (mk && mk.offshoreWrong) || 0;
   const close = (mk && mk.offshoreClose) || 0;
+  // (a SAFE-WATER mark, 2026-12-03, aids.js: the middle of the passage, kept close to port where a channel is about it)
+  const safe = (mk && mk.safe) || 0, safeWrong = (mk && mk.safeWrong) || 0;
+  const sw = (k) => k + " safe-water mark" + (k === 1 ? "" : "s");
   const n = (k) => k + " offshore mark" + (k === 1 ? "" : "s");
   return [kept ? n(kept) + " kept between her and " + (kept === 1 ? "its danger" : "their dangers") : "",
           close ? (close === kept ? (close === 1 ? "inside its berth" : "all inside their berths")
                                   : close + " of them inside " + (close === 1 ? "its berth" : "their berths")) : "",
-          wrong ? n(wrong) + " NOT kept between her and " + (wrong === 1 ? "its danger" : "their dangers") : ""].filter(Boolean).join(" - ");
+          wrong ? n(wrong) + " NOT kept between her and " + (wrong === 1 ? "its danger" : "their dangers") : "",
+          safe ? sw(safe) + " kept to port" : "",
+          safeWrong ? sw(safeWrong) + " NOT kept to port" : ""].filter(Boolean).join(" - ");
 }
 export function buoyageNote(lane, partial, how){
   // Go-To / RTH / Transit ride the CHANNEL LANE: offset to starboard of the buoy-pair
@@ -1283,8 +1290,17 @@ export function planNogoRoute(from, to, opts){
           moored: mooredPassed([{lat: from.lat, lon: from.lon}, ...route], ref, ko.moored),
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
           tracks,
+          special: specialSaid([{lat: from.lat, lon: from.lon}, ...route], ref, ko),
           deep: df ? deepSaid([df], marginRuns([{lat: from.lat, lon: from.lon}, ...route], ref, ko, found, df.ko.deep.soft)
                                      .map((r) => ({...r, w1: r.v1 - 1}))) : null};   // (w1: the stretch's end in plan.route)
+}
+/** The special-purpose marks a plan's route passes near (aids.js specialNear): {nearM, marks: [{name, m}]}, nearest
+ *  first, or null. A special mark carries a rule - a speed limit, a no-entry or swim area, a cable - the planner does
+ *  not read; the Intent card names them so the operator looks (2026-12-03, phase 1 of "chart first, buoys by role").
+ */
+export function specialSaid(routeLL, ref, ko){
+  const marks = specialNear(routeLL, ref, ko && ko.aids);
+  return marks.length ? {nearM: SPECIAL_NEAR_M, marks} : null;
 }
 /** What a plan says of deep water first: {marginM, berthM (the layer's), repaired, released (each stretch kept at the
  *  floor, as deepFirst found it), runs (marginRuns: the margin water the route that SHIPS is in - what is said - each
@@ -1611,6 +1627,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   const uncharted = beyondChart([{lat: start.lat, lon: start.lon}, ...out], nogo.bbox, undefined, nogo.unread);
   return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
+          special: specialSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
           deep: dfs.length ? deepSaid(dfs, runs) : null,
           // (channel first: every transit leg's together - what it gained and cost only where a stretch stands)
           channel: cfs.taken.length ? cfs : cfs.refused.length ? {taken: [], refused: cfs.refused} : null,

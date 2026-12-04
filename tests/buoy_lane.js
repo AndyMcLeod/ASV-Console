@@ -204,7 +204,10 @@ const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "
                     // (... and how far round a sample of a bank ray the banks' clearance is asked: 2026-12-03)
                     "RAY_LOOK_M",
                     "ROCK_MAX_M", "ROCK_MARKED_M", "ROCK_CLASSES", "ROCK_ROUNDS", "NEW_TURN_NEAR_M", "REACH_STRAIGHT_COS", "REACH_RUN_COS", "RESTRICTED_LOCAL_M2",
-                    "markName"];
+                    "markName",
+                    // AIDS BY ROLE (2026-12-03, aids.js): a mark is not a wall - a lateral mark, and a safe-water mark - in
+                    // every lane; and the model's safe-water marks, which the marks stage keeps close to port
+                    "markNotWall", "safeAids"];
 const M_PER_DEG_LAT = 111320.0;
 
 // One classic scope, exactly like the browser (routing.js + the inline script share
