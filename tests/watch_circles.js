@@ -598,5 +598,125 @@ const O = { holdR: 20, setMs: 0 };
         () => (plan.error || "routed") + ", farthest east " + f1(far) + " m, said " + JSON.stringify(plan.circles));
 }
 
-console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");
-process.exit(fails ? 1 : 0);
+// ── 21-24. THE SIMULATOR'S BUOYS (2026-12-04, his pick "Buoys drift in the sim"; sim_buoys.py, tests/sim_buoys.py) ───
+// The chart page sends the simulator its model's floating buoys (simBuoyList), draws where the stream has laid them and
+// says her passes on the vessel-status card (the page's simBuoysTick / simBuoysShow / drawSimBuoys, lifted from asv.html
+// and run here).
+{
+  const ko = model({
+    marks: [mark(0, 0, RED, 4, "R", 12), mark(50, 0, GREEN, 3, "G", 200), { ...mark(100, 0, RED, 6, "R", 9), fixed: true },
+            mark(150, 0, RED, null, "", null)],
+    aids: [aid(0, 0, "special", { name: "SPOT", depthM: 12 }), aid(200, 0, "mooring", { name: "MOOR", depthM: 10 }),
+           aid(250, 0, "safe-water", { name: "PI", depthM: 30 }), aid(300, 0, "isolated", { floating: false, name: "ROCK" })],
+  });
+  const L = W.simBuoyList(ko, F);
+  const by = (nm) => L.find((q) => q.name === nm);
+  const ll0 = F.fromEN(0, 0);
+  check("21. THE SIMULATOR'S BUOYS: every floating buoy once - a lateral buoy and a floating aid at the same place are one "
+        + "(its mark's name), no beacon, no aid that does not float; each at its charted position",
+        () => L.length === 5 && by("R 4") && !by("SPOT") && !by("R 6") && !by("ROCK")
+              && Math.abs(by("R 4").lat - ll0.lat) < 1e-6 && Math.abs(by("R 4").lon - ll0.lon) < 1e-6,
+        () => JSON.stringify(L.map((q) => [q.name, q.r])));
+  check("21b. ... each with its OWN watch circle: its charted depth, 80 m at most; a mooring buoy's without the line and the "
+        + "craft; no depth, no circle (0); no name, null",
+        () => by("R 4").r === 12 && by("G 3").r === 80 && by("MOOR").r === 10 && by("PI").r === 30
+              && L.some((q) => q.name === null && q.r === 0),
+        () => JSON.stringify(L.map((q) => [q.name, q.r])));
+}
+// (the page's own functions, lifted with their declarations into a world with a fetch, a chart and a top bar of stubs)
+function fnText(name) {
+  const i = H.indexOf("\nfunction " + name + "(");
+  if (i < 0) throw new Error("no function " + name + " in the page");
+  let j = H.indexOf("{", i), d = 0;
+  for (let k = j; k < H.length; k++) { if (H[k] === "{") d++; else if (H[k] === "}" && --d === 0) return H.slice(i + 1, k + 1); }
+  throw new Error("unbalanced " + name);
+}
+const declOf = (re) => { const m = H.match(re); if (!m) throw new Error("no declaration " + re); return m[0]; };
+function pageWorld(env) {
+  const decls = [declOf(/const SIM_BUOYS_RETRY_MS = [^;]+;/), declOf(/let simBuoysSent = [^;]+;/), declOf(/let simBuoyStrikesSeen = [^;]+;/)];
+  const names = ["simBuoysTick", "simBuoyTrue", "simBuoyPassSaid", "simBuoysShow", "drawSimBuoys"];
+  const keys = Object.keys(env);
+  const body = decls.join("\n") + "\n" + names.map(fnText).join("\n") + "\nreturn {" + names.join(", ")
+             + ", get S(){ return S; }, set S(v){ S = v; } };";
+  return new Function(...keys, "let S = null;\n" + body)(...keys.map((k) => env[k]));
+}
+(async () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const posts = [];
+  let answer = 200;
+  const ko1 = model({ marks: [mark(0, 0, RED, 4, "R", 12)] }), ko2 = model({ marks: [mark(0, 0, RED, 4, "R", 12)] });
+  const ko3 = model({ marks: [mark(0, 0, RED, 4, "R", 12), mark(60, 0, GREEN, 5, "G", 8)] });
+  const nogoW = { ready: true, ko: ko1, frame: F };
+  const env = (role) => ({ UIROLE: role, nogo: nogoW, simBuoyList: W.simBuoyList, logHeaders: () => ({}), M_PER_DEG_LAT: 111320,
+    fetch: (url, o) => { posts.push({ url, body: JSON.parse(o.body) }); return Promise.resolve({ ok: answer === 200, status: answer }); },
+    console: { warn() {}, error() {} }, Date, $: () => null, showBanner() {}, ctx: null });
+  const P1 = pageWorld(env("main")), PC = pageWorld(env("controls"));
+  PC.simBuoysTick({ mode: "sim", boot_id: "b1" }); await tick();
+  P1.simBuoysTick({ mode: "tcp", boot_id: "b1" }); await tick();
+  check("22. SENT FROM A CHART PAGE IN THE SIMULATOR ONLY: the controls window and a real link send nothing",
+        () => posts.length === 0, () => posts.length + " sent");
+  P1.simBuoysTick({ mode: "sim", boot_id: "b1" }); await tick();
+  const sent1 = posts.length;
+  P1.simBuoysTick({ mode: "sim", boot_id: "b1" }); await tick();
+  nogoW.ko = ko2; P1.simBuoysTick({ mode: "sim", boot_id: "b1" }); await tick();
+  check("22b. ... once a model is built: to /api/sim/buoys, its list; the same model, or a model built again with the same "
+        + "buoys, sends nothing more",
+        () => sent1 === 1 && posts[0].url === "/api/sim/buoys" && posts[0].body.buoys.length === 1
+              && posts[0].body.buoys[0].name === "R 4" && posts.length === 1,
+        () => posts.length + " sent: " + JSON.stringify(posts.map((p) => p.body.buoys.length)));
+  P1.simBuoysTick({ mode: "sim", boot_id: "b2" }); await tick();
+  nogoW.ko = ko3; P1.simBuoysTick({ mode: "sim", boot_id: "b2" }); await tick();
+  check("22c. ... the console restarted (a new boot id): sent again; a model with another buoy: sent again",
+        () => posts.length === 3 && posts[2].body.buoys.length === 2, () => posts.length + " sent");
+  answer = 500;
+  nogoW.ko = model({ marks: [mark(0, 0, RED, 4, "R", 13)] });
+  P1.simBuoysTick({ mode: "sim", boot_id: "b2" }); await tick();
+  answer = 200;
+  P1.simBuoysTick({ mode: "sim", boot_id: "b2" }); await tick();
+  check("22d. ... a send that fails is not tried again before SIM_BUOYS_RETRY_MS (15 s)",
+        () => posts.length === 4, () => posts.length + " sent");
+  // the vessel-status card's Buoys row and the banner
+  const el = (id) => ({ id, style: { display: "none" }, textContent: "" });
+  const pill = el("r_buoys"), txt = el("v_buoys"), banners = [];
+  const PS = pageWorld({ ...env("main"), $: (q) => (q === "#r_buoys" ? pill : q === "#v_buoys" ? txt : null),
+                          showBanner: (t) => banners.push(t) });
+  const pass = (n, hull, strike) => ({ name: "R 8", hull_m: hull, chart_hull_m: 14, off_m: 9.5, r_m: 12, strike, n });
+  const fr = (sb, mode) => ({ mode: mode || "sim", status: { sim_buoys: sb } });
+  PS.simBuoysShow(fr({ held: 3, passes: 1, strikes: 1, last: [pass(1, 0.4, true)] }));
+  const opened = banners.length;
+  PS.simBuoysShow(fr({ held: 3, passes: 2, strikes: 1, last: [pass(1, 0.4, true), pass(2, 8.2, false)] }));
+  const shown = txt.textContent, vis = pill.style.display;
+  PS.simBuoysShow(fr({ held: 3, passes: 3, strikes: 2, last: [pass(2, 8.2, false), pass(3, 0.2, true)] }));
+  check("23. THE BUOYS ROW (the vessel-status card): the last pass - the buoy, her hull's clearance from where it lay and from its charted position "
+        + "- and the strikes; a page opened after a strike says nothing of it, a strike after says it on the banner",
+        () => opened === 0 && vis === "" && shown === "⚠ 1 struck · R 8 8.2 m (charted 14.0 m)" && txt.style.color === "var(--warn)"
+              && banners.length === 1
+              && /SHE STRUCK R 8 where the stream had laid it, 9\.5 m off its charted position/.test(banners[0]),
+        () => JSON.stringify({ opened, shown, banners }));
+  PS.simBuoysShow(fr({ held: 3, passes: 3, strikes: 2, last: [] }, "tcp"));
+  check("23b. ... and on a real link the row is gone; it is the card's, not the top bar's (whose rows stay steady)",
+        () => pill.style.display === "none" && /<div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys<\/span><span class="vv" id="v_buoys"/.test(H)
+              && !/buoyPill/.test(H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'))));
+  // the drawing
+  const arcs = [];
+  const ctx = { save() {}, restore() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+                arc: (x, y) => arcs.push([x, y]) };
+  const PD = pageWorld({ ...env("main"), ctx });
+  const toScreen = (lat, lon) => ({ x: lon * 1e5, y: -lat * 1e5 });
+  PD.S = fr({ held: 1, off: [[43.07, -70.71, 20, 0], [43.07, -70.71, NaN, 0]] }, "tcp");
+  PD.drawSimBuoys(toScreen);
+  const realArcs = arcs.length;
+  PD.S = fr({ held: 1, off: [[43.07, -70.71, 20, 0], [43.07, -70.71, NaN, 0]] });
+  PD.drawSimBuoys(toScreen);
+  const want = toScreen(43.07, -70.71 + 20 / (111320 * Math.cos(43.07 * Math.PI / 180)));
+  check("24. DRAWN WHERE IT LIES: a ring 20 m east of the charted position, in the simulator only; a buoy that is not "
+        + "numbers is not drawn",
+        () => realArcs === 0 && arcs.length === 1 && Math.abs(arcs[0][0] - want.x) < 1e-6 && Math.abs(arcs[0][1] - want.y) < 1e-6,
+        () => JSON.stringify({ realArcs, arcs, want }));
+  check("24b. ... and the page calls them: the post and the Buoys row on each frame, the drawing over the chart's marks",
+        () => /try\{ simBuoysTick\(s\); simBuoysShow\(s\); \}catch/.test(H) && /drawMarks\(toScreen\);\n\s*drawSimBuoys\(toScreen\);/.test(H)
+              && /import \{ simBuoyList \} from "\/static\/js\/watchcircles\.js";/.test(H));
+})().then(() => {
+  console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");
+  process.exit(fails ? 1 : 0);
+});

@@ -82,6 +82,7 @@ import roc_tracks                          # Remote Operations Center tracking +
 import s57                                 # NOAA's S-57 chart cells, read with the standard library (phase 1)
 import enc_cells                           # ... as the chart source: NOAA's catalog, the cells, per band and box
 import notices                             # the Coast Guard's Local Notice to Mariners, for the Alert card (/api/notices)
+import sim_buoys                           # the simulator's floating buoys, laid by the stream within their watch circles
 
 # --------------------------------------------------------------------------- #
 #  Paths / constants                                                          #
@@ -153,7 +154,7 @@ BOOT_ID = "%d-%d" % (os.getpid(), int(time.time() * 1000))
 # of the program (tests/state_dir.py, tests/build_id.py) copy THIS list - so a new module is added here or a copied
 # console dies at import (stream_fusion.py, 2026-10-07: both suites hung on a console that never came up).
 BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "stofs.py", "roc_tracks.py", "ais_service.py",
-            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "notices.py")
+            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "notices.py", "sim_buoys.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
@@ -2684,7 +2685,10 @@ def save_area_state(st):
 
 def _command_body(path, body):
     """The body a command record carries: the posted body, except an AREA LIST's, which is summarized - its corners are
-    what the list is for and the log has no use for them (the store's header). A state is small, and recorded whole."""
+    what the list is for and the log has no use for them (the store's header). A state is small, and recorded whole.
+    And the SIMULATOR'S BUOYS (/api/sim/buoys, 2026-12-04): a count - the chart holds their places."""
+    if path == "/api/sim/buoys" and isinstance(body, dict) and isinstance(body.get("buoys"), list):
+        return {"buoys": len(body["buoys"])}           # (the simulator's buoys: a count - the chart has their places)
     if path == "/api/areas" and isinstance(body, dict):
         a = body.get("areas")
         if isinstance(a, dict):
@@ -8493,6 +8497,10 @@ class CurrentsMonitor:
 
 
 CURRENTS = CurrentsMonitor()
+# BUOYS DRIFT IN THE SIMULATOR (2026-12-04, sim_buoys.py): the chart page's floating buoys (POST /api/sim/buoys), laid by
+# the stream within their watch circles each SimVcu tick, and her passes by where they really lie. Nothing but the
+# simulator's frame reads them: the planner and the guard keep the charted positions.
+SIM_BUOYS = sim_buoys.SimBuoys()
 # The active port names its own forecast model, but apply_port ran during import - before
 # this line existed - so its CURRENTS.set_ofs was a no-op. Re-apply now that the monitor
 # is here. (Boot ORDER, not logic: the same class of trap as the module-global staleness
@@ -9637,6 +9645,22 @@ class SimVcu(VcuLink):
                        if self._holding and self._plan else None)
         cog = gb if gd > 0.02 else (self.heading if self.sog_kn > 0.05 else None)
         crab = (((self.heading - cog + 180.0) % 360.0) - 180.0) if cog is not None else None
+        # BUOYS DRIFT (2026-12-04, sim_buoys.py): the page's floating buoys near her, laid by the stream at each - the
+        # field she is set by, so none in a calm run - and her passes by where they really lie, each in the session
+        # log. Whatever fails here, her frame does not: the error rides the block.
+        try:
+            calm = not ENV.is_enabled()
+            for rec in SIM_BUOYS.step(dt, self.lat, self.lon, self.heading,
+                                      (lambda la, lo: None) if calm else CURRENTS.field_at, BOAT_LEN_M, BOAT_BEAM_M):
+                if LOG is not None:
+                    LOG.event("sim_buoy_pass", **{k: v for k, v in rec.items() if k != "t"})
+            SIM_BUOYS.error = None
+        except Exception as e:  # noqa: BLE001 - a rehearsal aid never takes the simulator's tick down
+            SIM_BUOYS.error = "%s: %s" % (type(e).__name__, e)
+        try:
+            sim_b = SIM_BUOYS.telemetry()
+        except Exception as e:  # noqa: BLE001
+            sim_b = {"error": "%s: %s" % (type(e).__name__, e)}
         out = {
             "lat_deg": round(self.lat, 6),
             "lon_deg": round(self.lon, 6),
@@ -9702,6 +9726,8 @@ class SimVcu(VcuLink):
             # carried her, and the sea and density applied - so a replay can say whether wind or tide set her off the
             # line. SimVcu only: a real link's frame has no `forcing`, because nothing here forces a real hull.
             "forcing": self._forcing(env, ws, wfrom, gust, rho_w, lee_e, lee_n, cur_e, cur_n),
+            # the buoys as the stream has laid them, and her passes (sim_buoys.py telemetry), or None with none loaded
+            "sim_buoys": sim_b,
         }
         # THE SHAFT'S HALF OF THE SPEED (2026-11-29) - on a hull with a shaft only, so the small-class boat's frame is
         # what it was. `speed_order`: what the speed she runs to IS on this frame - "sog", the operator's whole knots
@@ -12614,6 +12640,17 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("refresh"):
                 WATER.refresh_now()
             return 200, {"ok": True, "water": WATER.snapshot()}
+        if path == "/api/sim/buoys":
+            # BUOYS DRIFT (2026-12-04, sim_buoys.py): {buoys: [{lat, lon, r, name}]} - the chart page's floating buoys,
+            # their watch circles' radii and names, added to the simulator's (a buoy held keeps where it lies). The
+            # simulator's only: a real boat meets her buoys where the water has put them.
+            if ENGINE._mode != "sim":
+                return 409, {"error": "drifting buoys are a simulator rehearsal - a real boat meets the real ones"}
+            try:
+                got = SIM_BUOYS.load(body.get("buoys"))
+            except ValueError as e:
+                return 400, {"error": "%s - nothing was loaded" % e}
+            return 200, dict(got, ok=True)
         if path == "/api/env":
             # SIM environmental override / control (see EnvMonitor).
             if "enabled" in body:

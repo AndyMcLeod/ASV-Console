@@ -248,3 +248,30 @@ export function circlesSaid(routes, near, frame, koC, closed = 0, side = 0) {
   const noDepth = C.items.length ? C.noDepth.filter((q) => dist(q, all) <= CIRCLE_NEAR_M).length : 0;
   return kept || inside || waived.length || noDepth || closed ? { nearM: CIRCLE_NEAR_M, kept, inside, waived, noDepth, closed, side } : null;
 }
+
+/**
+ * BUOYS DRIFT IN THE SIMULATOR (2026-12-04, sim_buoys.py): the model's floating buoys as the simulator is given them
+ * (POST /api/sim/buoys) - [{lat, lon, r, name}], each buoy once: every lateral buoy (not a beacon) and every floating aid,
+ * at its charted position. `r` is the buoy's OWN watch circle (watchRadiusM's, without a mooring's line and craft: the
+ * simulator moves the buoy, and models no craft lying to it), 0 where the chart gives no depth - it stays where it is
+ * charted; `name` its mark's name or the chart's, or null. Built from `ko.marks` and `ko.aids`, which keepouts.js lists
+ * whatever the hazard toggle says: the buoys are in the water whether or not she is held off them.
+ */
+export function simBuoyList(ko, frame) {
+  if (!ko || !frame) return [];
+  const by = new Map();
+  const take = (q, name) => {
+    const k = circleKey(q), r = watchRadiusM({ depthM: q.depthM }) || 0;
+    const had = by.get(k);
+    if (had) { if (!had.name && name) had.name = name; had.r = Math.max(had.r, Math.round(r * 10) / 10); return; }
+    const g = frame.fromEN(q.e, q.n);
+    by.set(k, { lat: +g.lat.toFixed(7), lon: +g.lon.toFixed(7), r: Math.round(r * 10) / 10, name: name || null });
+  };
+  for (const m of ko.marks || []) {
+    if (m.fixed) continue;
+    const nm = markName(m);
+    take(m, nm === "another mark" ? null : nm);
+  }
+  for (const a of ko.aids || []) if (a.floating) take(a, a.name || null);
+  return [...by.values()];
+}

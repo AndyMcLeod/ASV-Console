@@ -1247,6 +1247,7 @@
       <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (wave height / period / direction) pushing the sim boat. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys</span><span class="vv" id="v_buoys" title="Sim only: each floating buoy lies where the modeled stream laid it in its watch circle, drawn orange. The last she passed: her hull's clearance from where it lay, and from its charted position.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set the boat is fighting, and the crab angle (heading minus course made good).&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's position: set is where the water GOES, degrees true. A model prediction, not the Set / crab row, which is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Water lvl</span><span class="vv" id="v_water" title="Live water level above chart datum, added to charted depths&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
@@ -1461,6 +1462,7 @@ import { openWaterBox, openWaterNote, openWaterWhy } from "/static/js/openwater.
 import { channelNote, channelWhy } from "/static/js/channelfirst.js";
 // LOCAL TRACKS (2026-12-03): the Intent card's words for a track taken or not (localtracks.js; the planner's call is passage.js's).
 import { trackWhy } from "/static/js/localtracks.js";
+import { simBuoyList } from "/static/js/watchcircles.js";   // the simulator's drifting buoys (simBuoysTick, 2026-12-04)
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
@@ -9107,6 +9109,7 @@ function render(){
   drawBoundary(toScreen);
   drawENCCrossesOverAreas(toScreen);               // the chart's dangers over the areas' ink (the review of the review)
   drawMarks(toScreen);
+  drawSimBuoys(toScreen);                          // the simulator's buoys where the stream has laid them (2026-12-04)
   drawAIS(toScreen);                               // nearby AIS vessels (under own track/plan/boat)
   // ⚠ THE KEEP-OUTS OVER THE SHIPS, NOT UNDER THEM (2026-09-30). While the AIS layer pointed a moored ship along her
   // course noise the two drawings of her fell apart and both showed; pointed by the same rule (aisMotion) her hull lies
@@ -21183,6 +21186,82 @@ function nogoDrawData(){
 function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), features: nogo.features, depthExcluded}); }
 // Lateral channel marks (buoys/beacons) the console uses to define the channel:
 // green = port-hand (CATLAM 1/3), red = starboard-hand (CATLAM 2/4), amber = other.
+// ── BUOYS DRIFT IN THE SIMULATOR (2026-12-04, sim_buoys.py; his pick from the plan of 2026-12-03) ──────────────────────
+// The simulator is given the chart model's floating buoys (watchcircles.js simBuoyList: charted position, watch circle,
+// name) and lays each one near her where the modeled stream puts it within its circle; the planner and the guard keep the
+// charted positions. This page sends them, draws where they lie, and says her passes by them (the Buoys row, on the
+// vessel-status card beside the simulator's other rows - NOT the top bar, whose rows stay steady: tests/status_bar.js).
+//   SENT BY A CHART PAGE ONLY, IN THE SIMULATOR ONLY, once a model is built, again when the model is built again or the
+// console restarts (its boot id), and only when the list has changed; a failed send is tried again after
+// SIM_BUOYS_RETRY_MS. Every chart tab sends the same list for the same chart, and the simulator keeps each buoy once.
+const SIM_BUOYS_RETRY_MS = 15000, SIM_BUOY_INK = "#ff9a3c";
+let simBuoysSent = null, simBuoysKo = null, simBuoysBoot = null, simBuoysFailAt = 0, simBuoysBusy = false;
+let simBuoyStrikesSeen = null;
+function simBuoysTick(s){
+  if(UIROLE !== "main" || !s || s.mode !== "sim" || !nogo.ready || !nogo.ko || !nogo.frame || simBuoysBusy) return;
+  const ko = nogo.ko, boot = s.boot_id;
+  if(ko === simBuoysKo && boot === simBuoysBoot) return;
+  if(simBuoysFailAt && Date.now() - simBuoysFailAt < SIM_BUOYS_RETRY_MS) return;
+  const list = simBuoyList(ko, nogo.frame), body = JSON.stringify({buoys: list});
+  if(!list.length || (body === simBuoysSent && boot === simBuoysBoot)){ simBuoysKo = ko; simBuoysBoot = boot; return; }
+  simBuoysBusy = true;
+  fetch("/api/sim/buoys", {method: "POST", headers: typeof logHeaders === "function" ? logHeaders() : {"Content-Type":"application/json"}, body})
+    .then(r => { if(!r.ok) throw new Error("the console answered " + r.status);
+                 simBuoysSent = body; simBuoysKo = ko; simBuoysBoot = boot; simBuoysFailAt = 0; })
+    .catch(e => { simBuoysFailAt = Date.now(); console.warn("[asv] the simulator's buoys were not sent:", e); })
+    .finally(() => { simBuoysBusy = false; });
+}
+/** Where a buoy charted at (lat, lon) lies, laid (de, dn) meters east and north of it (sim_buoys.py's own plane). */
+function simBuoyTrue(lat, lon, de, dn){
+  return {lat: lat + dn / M_PER_DEG_LAT, lon: lon + de / (M_PER_DEG_LAT * Math.cos(lat * Math.PI / 180))};
+}
+/** A pass as the Buoys row says it: the buoy, her hull's clearance from where it lay, and from its charted position. */
+function simBuoyPassSaid(r){
+  const m = (x) => (Number.isFinite(+x) ? (+x).toFixed(1) : "?");
+  return (r.name || "a buoy") + " " + m(r.hull_m) + " m (charted " + m(r.chart_hull_m) + " m)";
+}
+/** The Buoys row, and a STRIKE said on the banner: her hull within a buoy's body of where it lay (sim_buoys.py
+ *  BUOY_BODY_M). A page opened after a strike says nothing of it - the session log has every pass. */
+function simBuoysShow(s){
+  const row = $("#r_buoys"), txt = $("#v_buoys");
+  const sb = s && s.mode === "sim" && s.status && s.status.sim_buoys;
+  if(!sb || !sb.held){
+    if(row && row.style.display !== "none") row.style.display = "none";
+    return;
+  }
+  const last = (sb.last || [])[(sb.last || []).length - 1], k = sb.strikes || 0;
+  const said = (k ? "⚠ " + k + " struck · " : "") + (last ? simBuoyPassSaid(last) : "no pass yet");
+  if(txt && txt.textContent !== said){
+    txt.textContent = said;
+    txt.style.color = k ? "var(--warn)" : "";
+  }
+  if(row && row.style.display === "none") row.style.display = "";
+  if(simBuoyStrikesSeen == null || k < simBuoyStrikesSeen){ simBuoyStrikesSeen = k; return; }
+  if(k > simBuoyStrikesSeen){
+    simBuoyStrikesSeen = k;
+    const hit = (sb.last || []).filter(r => r.strike).pop();
+    if(hit) showBanner("⚠ SIMULATOR: SHE STRUCK " + (hit.name || "A BUOY") + " where the stream had laid it, "
+      + (+hit.off_m).toFixed(1) + " m off its charted position (its watch circle " + (+hit.r_m).toFixed(1) + " m); her hull passed "
+      + (+hit.chart_hull_m).toFixed(1) + " m off the charted position. The planner and the guard keep to the charted one.");
+  }
+}
+/** Each buoy near her that the stream has laid off its charted position: a dashed line from where it is charted to
+ *  where it lies, and an orange ring there. The simulator's only. */
+function drawSimBuoys(toScreen){
+  const sb = S && S.mode === "sim" && S.status && S.status.sim_buoys;
+  if(!sb || !Array.isArray(sb.off) || !sb.off.length) return;
+  ctx.save();
+  ctx.strokeStyle = SIM_BUOY_INK; ctx.lineWidth = 1.4;
+  for(const q of sb.off){
+    if(!Array.isArray(q) || !q.slice(0, 4).every(Number.isFinite)) continue;
+    const [lat, lon, de, dn] = q, t = simBuoyTrue(lat, lon, de, dn), a = toScreen(lat, lon), b = toScreen(t.lat, t.lon);
+    ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, 2 * Math.PI); ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawMarks(toScreen){
   const feats = (nogo.features && nogo.features.length) ? nogo.features : (sea.enc && sea.enc.features);
   if(!feats) return;
@@ -30877,6 +30956,7 @@ function onState(s){
   // the chart read ahead of her (step 3, 2026-10-11) - caught: a read is a convenience, never the frame's business
   try{ corridorAheadTick(s); }catch(e){ console.error(e); }
   try{ passageTick(s); }catch(e){ console.error(e); }      // the passage, sailed (2026-10-12)
+  try{ simBuoysTick(s); simBuoysShow(s); }catch(e){ console.error(e); }   // the simulator's drifting buoys (2026-12-04)
   // End-of-Plan RTH: the sim safely HOLDS at the last waypoint; the console chains the
   // existing Return-to-Home behavior (ENC-routed doRTH) exactly as if the operator had
   // pressed RTH. One-shot per run, and never re-chained off the RTH run itself.

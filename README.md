@@ -5514,6 +5514,22 @@ plain. `tests/path_card.js` 15.
    are unchanged: the circles are a planning margin, not a wall the boat is held off
    (`tests/watch_circles.js`).
 
+   **Buoys drift in the simulator (2026-12-04).** In the simulator a buoy is not where the
+   chart prints it. The chart page sends the simulator its floating buoys, each with its
+   watch circle, and each buoy within 2 km of her is laid downstream of its charted
+   position by the modeled stream at the buoy: at the circle's edge in a stream of 1 kn or
+   more, that share of the radius in a weaker one, and at its charted position at slack
+   or in a calm run. It swings round as the stream turns, over a couple of minutes. The
+   chart draws each buoy that lies off its charted position as an orange ring, with a
+   dashed line back to where it is charted. As she passes a buoy the simulator writes
+   down her hull's least clearance from where it really lay, and from where it is
+   charted, in the session log (`sim_buoy_pass`). The Buoys row on the vessel-status card
+   reads the last pass; a pass within a meter of her hull is a strike, said on the banner. A mooring
+   buoy moves within its own circle, with no boat modeled on it, and a buoy with no
+   charted depth stays put. The planner, the guard and the punch still use the charted
+   positions: the drift tests the margins they plan with and does not steer her
+   (`sim_buoys.py`, `tests/sim_buoys.py`).
+
    **One stretch at fault costs her that stretch alone (2026-12-04).** The keep-right
    lane (a buoyed reach, a river's channel, a natural channel) is judged on the route
    that will be flown against the route without it. A fault anywhere on it used to cost
