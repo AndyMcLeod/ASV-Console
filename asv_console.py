@@ -174,6 +174,17 @@ def ask_unavailable_js(why):
     return ("(function(){var m=%s;function f(){Array.prototype.forEach.call(document.querySelectorAll("
             "'[data-ask-manuals]'),function(r){r.textContent=m;});}if(document.readyState==='loading')"
             "document.addEventListener('DOMContentLoaded',f);else f();})();\n" % json.dumps(msg))
+
+
+def ask_model_words(lib):
+    """The start-up line's word on the model: where it is, or that answers are quoted (an older program,
+    or settings that name none)."""
+    m = getattr(lib, "model", None)
+    if not m or not getattr(m, "on", False):
+        return ", quoting only (no model is set)"
+    return ", summarizing with the model at %s (checked before it is shown)" % m.where()
+
+
 # Per-vessel configuration files (one self-contained JSON per modeled ASV). The
 # active vessel supplies every hull/propulsion/maneuvering/power parameter the
 # simulator and the UI use, so those values live in ONE place (the vessel file)
@@ -12158,21 +12169,37 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_ask(self, method, path, body=b""):
         """/ask* - the manuals' question box (load_ask): its widget, its status, a question, a document by its index id.
-        The program answers; this only carries its (code, headers, bytes) out. Not loaded: the widget says why on the
-        card, and every other route is a 503 that says it."""
+        The program answers; this only carries its (code, headers, body) out. Not loaded: the widget says why on the
+        card, and every other route is a 503 that says it. A QUESTION'S ANSWER IS STREAMED (phase 3): http_stream
+        hands back its lines as they happen - the sources at once, a model's progress while it writes (minutes on a
+        small machine), then the answer - and each is written and flushed as it comes, the connection closed after,
+        so the card shows the sources while the model is still writing. This request's own thread waits on the model;
+        no lock is held and no other request waits with it."""
         lib = ASK["lib"]
         if lib is None:
             if method == "GET" and path == "/ask/widget.js":
                 return self._send(200, ask_unavailable_js(ASK["why"]), "text/javascript; charset=utf-8")
             return self._send(503, json.dumps({"error": "Ask the manuals is not available on this console: %s"
                                                         % ASK["why"]}))
-        code, headers, data = lib.http(method, path, body)
+        answer = getattr(lib, "http_stream", None) or lib.http   # http: a phase-1 program, which does not stream
+        code, headers, data = answer(method, path, body)
         self.send_response(code)
         for k, v in headers:
             self.send_header(k, v)
-        self.send_header("Content-Length", str(len(data)))
+        if isinstance(data, bytes):
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        self.send_header("Connection", "close")    # no length: the end of the answer is the end of the connection
         self.end_headers()
-        self.wfile.write(data)
+        self.close_connection = True
+        try:
+            for chunk in data:
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except OSError:                   # the reader closed the card or the page: nobody is left to tell
+            pass
 
     def _ask_post(self):
         """POST /ask - a QUESTION, NOT A COMMAND: answered for any tab, the controls window and a view-only tab alike
@@ -15579,8 +15606,8 @@ def main():
     print("  RC transmitter is master - this console is additive shore-side C2.")
     if LOG.enabled:
         print("  Recording session to %s" % LOG.path)
-    print("  Ask the manuals: %s" % ("answering from %s" % _rel_to_app(ASK["lib"].root) if ASK["lib"]
-                                     else "NOT AVAILABLE - %s" % ASK["why"]))
+    print("  Ask the manuals: %s" % (("answering from %s" % _rel_to_app(ASK["lib"].root)) + ask_model_words(ASK["lib"])
+                                     if ASK["lib"] else "NOT AVAILABLE - %s" % ASK["why"]))
     print("  (Ctrl-C to stop)")
 
     # ⚠ SET BEFORE, AND OUTSIDE, THE BROWSER BLOCK. These say whether the station windows

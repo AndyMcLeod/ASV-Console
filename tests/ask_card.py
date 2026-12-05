@@ -12,6 +12,9 @@ holds the joins:
         Start sent beside it, and no /ask;
   7-9   in process: a POST /ask not labeled JSON is refused 415 and one over ASK_MAX_BODY 413, unread; with the program
         missing or failing to load the console still loads, says why, and the card says it in words instead of a box;
+  9b-9d (phase 3, a model summarizes) an answer is STREAMED through the console: each line written and flushed before the
+        next is made, no Content-Length, the connection closed after; a reader who closes the card ends it quietly; the
+        start-up line says whether a model summarizes, and where;
   10-13 the page: the card is LOCAL - not in UI_BRIDGED and inside no bridged container, so it is never mirrored from the
         chart and its keys and clicks are never relayed there - and a CARD there (UI_CARD_TITLES, RESIZABLE_CARDS, hidden
         on the chart while the controls window holds the cards); its ASK buttons sit outside every bridged container;
@@ -146,7 +149,8 @@ srvlog = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
 NO_AIS = ["--ais", "http://127.0.0.1:1"]             # a closed port: never the operator's own AIS service
 proc = subprocess.Popen([sys.executable, "-u", "asv_console.py", "--sim", "--browser", "none", "--port", str(port),
                          "--no-ais-service", "--no-tide-window", "--no-weather-window", *NO_AIS, *STATE.args()],
-                        cwd=APP, stdout=srvlog, stderr=subprocess.STDOUT)
+                        cwd=APP, stdout=srvlog, stderr=subprocess.STDOUT,
+                        env=dict(os.environ, ASK_MANUALS_LOCAL="0"))   # never this machine's own model
 try:
     up = False
     for _ in range(80):
@@ -295,6 +299,73 @@ check("9. ... and the card says it in words instead of a question box: /ask/widg
               and fs.sent[0] == 503 and "not available on this console" in fs.sent[1]
               and fq.sent[0] == 503,
       lambda: json.dumps([fw.sent and fw.sent[0], fs.sent, fq.sent and fq.sent[0]]))
+
+
+# ---- 9b-9d. phase 3: an answer is streamed through the console ------------------------------------------------------ #
+class LogWire:
+    """A wfile that logs each write and flush - and, if told to, fails like a reader who closed the card."""
+    def __init__(self, log, fail_at=None):
+        self.log, self.fail_at, self.writes = log, fail_at, 0
+
+    def write(self, b):
+        self.writes += 1
+        if self.fail_at and self.writes >= self.fail_at:
+            raise ConnectionAbortedError("the reader went away")
+        self.log.append(("write", b))
+
+    def flush(self):
+        self.log.append(("flush",))
+
+
+class StreamLib:
+    """A stand-in for the program: POST /ask answers with lines made one at a time, as a model writes."""
+    def __init__(self, log):
+        self.log = log
+        self.model = type("M", (), {"on": True, "where": lambda self: "http://127.0.0.1:1/v1"})()
+
+    def http_stream(self, method, path, body=b""):
+        def lines():
+            for i, part in enumerate((b'{"sources": []}\n', b'{"progress": {"words": 3}}\n', b'{"final": {}}\n')):
+                self.log.append(("made", i))
+                yield part
+        return 200, [("Content-Type", "application/x-ndjson; charset=utf-8")], lines()
+
+
+saved = dict(A.ASK)
+try:
+    slog = []
+    A.ASK.update({"lib": StreamLib(slog), "why": ""})
+    fstream = FakeHandler()
+    fstream.wfile = LogWire(slog)
+    fstream._serve_ask("POST", "/ask", b'{"q": "x"}')
+    dlog = []
+    A.ASK["lib"] = StreamLib(dlog)
+    fgone = FakeHandler()
+    fgone.wfile = LogWire(dlog, fail_at=2)
+    gone_threw = None
+    try:
+        fgone._serve_ask("POST", "/ask", b'{"q": "x"}')
+    except Exception as e:                                    # noqa: BLE001
+        gone_threw = "%s: %s" % (type(e).__name__, e)
+    words_on = A.ask_model_words(A.ASK["lib"])
+    words_off = A.ask_model_words(type("L", (), {"model": type("M", (), {"on": False})()})())
+finally:
+    A.ASK.clear()
+    A.ASK.update(saved)
+made_at = [i for i, e in enumerate(slog) if e[0] == "made"]
+flush_at = [i for i, e in enumerate(slog) if e[0] == "flush"]
+check("9b. an answer is STREAMED through the console: each line is written and flushed before the next is made (the card "
+      "shows the sources while a model is still writing), with no Content-Length and the connection closed after",
+      lambda: fstream.code == 200 and len(made_at) == 3 and len(flush_at) == 3
+              and all(made_at[i] < flush_at[i] < made_at[i + 1] for i in range(2))
+              and not any(k.lower() == "content-length" for k, _ in fstream.hdrs)
+              and ("Connection", "close") in fstream.hdrs and fstream.close_connection,
+      lambda: "%s | %s" % ([e[0] for e in slog], fstream.hdrs))
+check("9c. a reader who closes the card mid-answer ends the stream quietly - no traceback, nothing more made for nobody",
+      lambda: gone_threw is None and len([e for e in dlog if e[0] == "made"]) <= 2, lambda: gone_threw or dlog)
+check("9d. the start-up line says whether a model summarizes, and where, or that answers are quoted",
+      lambda: "summarizing with the model at http://127.0.0.1:1/v1" in words_on and "quoting only" in words_off,
+      lambda: "%r | %r" % (words_on, words_off))
 
 
 # ---- 10-13. the page ------------------------------------------------------------------------------------------------ #

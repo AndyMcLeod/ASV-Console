@@ -59,3 +59,5 @@ ports.json
 
 # Ask the manuals: the index docs/ask_manuals.py builds beside the manuals (rebuilt from them on demand)
 .ask_manuals/
+# ...and this machine's own settings for it (where its model runs): docs/ask_manuals.local.json
+ask_manuals.local.json

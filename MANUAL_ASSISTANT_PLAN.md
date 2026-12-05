@@ -362,3 +362,103 @@ nothing on the window bus; OPEN served the PDF inline.
   5 with coverage 0.79, already a marginal hit. The suite's floor is 90%, so **one more miss fails it**: the next
   manual change that moves a question should be met by better retrieval (phase 4) or more questions, not by
   rewording a manual to suit the question set.
+
+## 17. Phase 3 as built (2026-12-05)
+
+**What it is.** A model is optional and set per machine. `docs/ask_manuals.local.json` (git-ignored) names any
+OpenAI-compatible chat endpoint, `{"model": {"url": "http://127.0.0.1:8081/v1", "chat": "<name>"}}`, and its keys
+are merged one by one over any in the shared `docs/ask_manuals.json`, which names none. With no url every answer is
+quoted, as in phases 1-2. With one, an answer that would be **quoted** (never the gate's "not covered", never a
+procedure) goes to the model, and what it writes replaces the quotes only if every check passes. The console's card,
+the standalone page and `--ask` all show it the same way. `tests/ask_model.py` holds it against a stub model in the
+suite's own process (53 checks; 26 of 26 mutants of the program caught), and `tests/ask_card.py` 9b-9d holds the
+console's streaming (3 of 3 mutants caught).
+
+**Measured on this PC** (llama.cpp `llama-server` b13002 CPU build, Qwen2.5-1.5B-Instruct Q4_K_M, 2 threads, one
+slot, a 4096-token context; the 2-core i5-7Y57, 8 GB), with `--eval tests/fixtures/ask_manuals_eval.json --answers`:
+
+| | |
+|---|---|
+| Prompt reading | 17-27 tokens/s: the 1,100-1,700-token prompt of 4 passages takes 45-75 s |
+| Writing | 5-8 tokens/s |
+| Time to an answer | 58 s median, 128 s slowest (the sources are on the card at once) |
+| In-scope questions that reached the model | 28 of 36 (6 are procedures and 2 were gated: neither goes to a model) |
+| Summaries that passed every check first time | **19 of 28 (68%)** |
+| ... of which the checks added a citation | 19 (all of them) |
+| Failed a check, so quoted | 7 |
+| The model said NOT_IN_MANUALS | 2 |
+| Did not answer | 0 |
+| The same run scored by the final checks | 19 of 28: one more passes (a quotation, below), and one fewer (ports.json, below) |
+| An earlier run, before the prompt's last change and the docs' rebuild | 20 of 28 (71%), 58 s median, 137 s slowest |
+
+**Why the 7 failed**, scored by the final checks: two repeated themselves, one was cut off at `max_tokens`, three had
+a sentence in none of the excerpts (on the boustrophedon pattern, the multi-monitor split, and what makes a test worth
+having), and one named a file, `ports.json`, that the excerpt it cited never names. Each was shown as the quoted
+answer with that reason in words.
+
+**Read by hand, a pass is not always right.** Of the 19 that pass the final checks, most say what their excerpts
+say, a few clumsily or without quite answering the question, and 2 join true phrases into a claim the excerpts do not
+make: "Punch Out tells you about the
+turns by cutting them at the lowest water" (it cuts the *lines*), and "The console core is vendor-neutral because the
+sibling console's identity is not present in the code" (the reason is the wrong way round). Every word of each is in
+the excerpt it cites. A check of words, numbers and names cannot see a wrong relation between right words; only a
+better model, or the operator reading the sources the card shows under every summary, can. The manual's note "A
+SUMMARY IS STILL A SUMMARY" (Operations 15.4) says so.
+
+**Not yet measured: a networked machine.** The done-when of section 13 asks for one, and this PC has no other machine
+to point at. It is one line of `ask_manuals.local.json` on this PC once there is one, and `--eval ... --answers`
+gives the same table.
+
+**What the measurements changed from sections 7-9:**
+- **A citation the checks add.** The 1.5B model writes faithful sentences - mostly copied from one excerpt - and
+  leaves the `[n]` off, whatever the prompt says: with the plan's prompt 0 of 4 trial answers carried a citation on
+  every sentence, and two prompt variants (the rule repeated after the question; a worked example) did no better
+  and the example's words leaked into an answer. So a sentence the model did not cite is checked against each
+  excerpt in turn and cited by the program to the one that bears it out best; the card says how many it added. A
+  sentence the model *did* cite is still checked against what it cited, and a citation of an excerpt not sent
+  fails. What the plan's rule was for - every sentence traceable to a passage - is checked either way.
+- **A support check, which the plan did not have.** Numbers, names and quoted words catch the dangerous invention
+  but not a plain claim the excerpt does not make ("it then sounds the horn"). Each sentence's own words (after
+  stop-words and a crude stem) must be at least 60% in the excerpt that bears it out (`SUPPORT_MIN`). A paraphrase
+  that drifts fails, which costs a summary but never shows a wrong one.
+- **File and code names are names.** "Ports.json is a JSON file that contains ..." passed every check of the first
+  runs: no capitals, no quotes, and most of its words in the file table it cited. A file, a path, a snake_case name
+  or a `--option` (`CODE_RE`) must now be in the excerpt, its case aside; "e.g." and "and/or" are not names.
+- **A quotation is one piece.** A sentence end inside quotes ("reading chart... 6 s") no longer splits it, and the
+  manual's curly quotes, dashes and ellipsis match a model's plain ones (`PLAIN`); a comma the model put inside the
+  closing quote is the sentence's, not the phrase's. Without this, faithful readings of the alert table failed.
+- **A citation may come first.** A small model writes "[1] ... [2] ..." as often as "... [1]"; a line that opens
+  with a citation is read that way.
+- **Also refused:** a repeated sentence (the 1.5B model repeats), an empty reply, and a reply cut off at
+  `max_tokens` (`finish_reason` "length"; 400 tokens), whose last sentence could otherwise pass. A lead-in ending in
+  a colon ("The differences are:") needs no citation, its names and numbers still checked; an acronym the model makes
+  of words the excerpt has ("Remote Operations Center (ROC)") is not a new name; a trailing "NOT_IN_MANUALS" after an
+  answer is dropped and the rest checked.
+- **The reason never quotes the model.** A failed summary is replaced by the quotes with a line saying which check
+  failed, in words ("a number in it is in no excerpt that sentence cites"), never the model's sentence or its number:
+  unchecked text is not shown, even as the reason. The detail that quotes it stays in the program, for `--answers`.
+- **Progress, not text, is streamed** (section 9.3 planned `{"delta"}` pieces). The checks need the whole answer,
+  so nothing the model writes can be shown as it arrives; the card shows the sources at once and then "The model is
+  writing a summary (N words, S s)". The lines are `{"sources"}`, `{"progress": {stage, words, s}}`, `{"final"}`.
+- **No default url.** Port 8080, llama-server's default, was already taken on this PC, and a model is per machine
+  anyway, so the shared settings name none and the program asks nothing until a machine's own file does.
+- **The prompt** keeps the plan's rules and adds "at most four short sentences, in the excerpts' own words" and "do
+  not repeat yourself". It shows no example or pattern of the answer's form (a pattern line's words leaked into
+  answers), and it ends the user message with the rule once more, after the question (`ANSWER_CUE`): a small model
+  follows what it read last. The cue does not mention citations - "like [1]" made the model list the excerpts out.
+- **llama-server on 8 GB:** with its default four slots and RAM prompt cache it was ended by Windows' memory-leak
+  detection mid-run (RADAR_PRE_LEAK_64). One slot and no cache (`-np 1 --cache-ram 0`) ran both measurements.
+
+**Verdict for section 14's decision 2.** A 1.5B model on this PC does not meet the done-when: 68% of summaries pass
+first time against the 90% asked, an answer takes about a minute, and 2 of its 19 passes are wrong in a way no check
+of words sees. The checks did their part - nothing unchecked was shown, and every failure fell back to the quotes -
+so phase 3 is safe to keep, and it is off unless a machine's own file names a model. Recommended:
+1. **Quoting stays the default everywhere**: the shared settings keep naming no model, as now.
+2. **For regular use, a 7-8B instruct model on a networked machine** with a GPU or a fast CPU (Qwen2.5-7B-Instruct
+   Q4_K_M is about 4.7 GB), scored with the same `--answers` run. That run is also the networked-machine measurement
+   the done-when asks for, and it decides whether the 90% is reachable at all.
+3. **Not a 3B on this PC.** It would take about twice as long per answer on these two cores, for a size that still
+   writes from the excerpts' vocabulary more than their meaning.
+4. **Phase 4 is not called for by these numbers.** The failures are the model's. One of the 7 ("How do I send the
+   boat to a point on the chart?") is also a miss of the search, one of phase 1's three already listed; for the
+   other six the search found the section the question set expects. One miss does not justify embeddings.

@@ -6328,7 +6328,7 @@ standard-library file that reads the folder it sits in and every folder under it
 SQLite's full-text search, and answers by **quoting** the best-matching sections, each under its heading path with a
 link that opens the document's PDF. A "how do I..." question over a list of steps is quoted as a **procedure**, word
 for word; a question the manuals do not cover gets "not in the manuals" and the nearest sections, never an answer
-from anywhere else. Nothing is generated yet; a local language model is phase 3.
+from anywhere else. Without a model nothing is generated; with one (phase 3, below) it can summarize, checked.
 
 ```
 python docs/ask_manuals.py                 # its own page on 127.0.0.1:8765, opened in the browser
@@ -6350,6 +6350,37 @@ with it. It is a local card, not mirrored from the chart: each window runs its o
 nothing typed in it reaches the console's shortcuts or the controls relay, and a question is not a command, so any
 tab may ask and questions are not written to the session record. Operations manual 15.4 is the operator's view;
 Technical manual 6.2 and 10 the design and the routes. `tests/ask_card.py` holds it.
+
+**With a model, summarized and checked** (phase 3). A local language model can summarize what the search found.
+It is optional and set on each PC, in `docs/ask_manuals.local.json`, which git ignores:
+
+```
+{"model": {"url": "http://127.0.0.1:8081/v1", "chat": "qwen2.5-1.5b-instruct"}}
+```
+
+Any OpenAI-compatible server will do: llama.cpp's `llama-server`, Ollama, LM Studio, here or on another machine on
+the network. On this PC, with llama.cpp's portable CPU build and a small model downloaded outside the repository:
+
+```
+llama-server -m qwen2.5-1.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 8081 -c 4096 -np 1 --cache-ram 0 -t 2
+```
+
+(one slot and no prompt cache: with its defaults it ran out of memory on 8 GB). The model is sent the passages and the
+question and nothing else, and its answer is shown only after every sentence has been found in a passage it cites -
+its numbers with their units, its names in capitals, quotes or file names, and most of its words; a sentence it left
+uncited is cited by the checks to the passage that has it. Anything else, or a model that is down or slow, is the
+quoted answer with the reason in words. The card shows the sources at once and the summary when it is checked: on this
+PC that is a minute or more, so it is for trying the idea, not for use at sea. Score a model with
+
+```
+python docs/ask_manuals.py --eval tests/fixtures/ask_manuals_eval.json --answers --save answers.json
+```
+
+On this PC, with Qwen2.5-1.5B-Instruct, 19 of the 28 in-scope questions that reach the model got a summary that passed
+every check (68%; the plan asks for 90%), in 58 s at the median. Read by hand, 2 of those 19 still join true phrases
+into a claim the passages do not make - checks of words cannot see that - so the sources stay on the card under every
+summary. `--no-model` quotes whatever the settings say. `tests/ask_model.py` holds the checks against a stub model, so
+no model is needed to run it; `MANUAL_ASSISTANT_PLAN.md` section 17 has the measurements and the decisions.
 
 How well it finds things is measured, not assumed: `tests/fixtures/ask_manuals_eval.json` holds 36 questions the
 manuals answer and 12 they do not, and

@@ -96,7 +96,7 @@ print("Ask the manuals (phase 1: quoting):")
 
 # ---- the console's own folder ---------------------------------------------------------------------------------- #
 t0 = time.time()
-LIB = AM.Library(DOCS, cache_dir=temp_dir())
+LIB = AM.Library(DOCS, cache_dir=temp_dir(), local=False)   # this machine's model is not under test here
 LIB.refresh(force=True)
 cold_s = time.time() - t0
 STATUS = LIB.status()
