@@ -310,32 +310,6 @@
   .note{position:absolute;left:50%;transform:translateX(-50%);bottom:88px;z-index:6;display:none;
     font-family:var(--mono);font-size:10.5px;
     color:var(--ink-dim);background:rgba(10,17,25,.85);border:1px solid var(--line);border-radius:3px;padding:3px 10px;max-width:70vw;text-align:center;}
-  /* quick-start help card */
-  .qsback{position:absolute;inset:0;z-index:8;background:rgba(3,6,10,.55);}
-  /* Bounded to the viewport (max-height) and laid out as a column so the header
-     stays pinned and the BODY scrolls - otherwise a long quick-start overflows
-     past the top and bottom of the screen and gets clipped with no way to reach it. */
-  /* anchored to the LOWER-LEFT corner (clear of the bottom-right NOAA-ENC link). */
-  .qs{position:absolute;left:14px;bottom:14px;z-index:9;width:430px;max-width:92vw;
-    max-height:88vh;display:flex;flex-direction:column;
-    background:rgba(10,17,25,.98);border:1px solid var(--line2);border-radius:6px;box-shadow:0 10px 44px rgba(0,0,0,.6);font-family:var(--sans);}
-  .qs .qh{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line);
-    background:linear-gradient(180deg,#182636,#101c28);border-radius:6px 6px 0 0;flex:0 0 auto;}
-  .qs .qh b{font-family:var(--mono);letter-spacing:.1em;font-size:12px;color:var(--bronze);text-transform:uppercase;}
-  .qs .qh .qx{cursor:pointer;color:var(--ink-faint);font-size:18px;line-height:1;} .qs .qh .qx:hover{color:var(--bad);}
-  /* min-height:0 is required - a flex child defaults to min-height:auto, which
-     refuses to shrink below its content and would defeat the scroll. */
-  /* bound the body directly (not just via flex) so it ALWAYS scrolls when the card is
-     bottom-anchored - a flex child under an absolute, content-sized card doesn't
-     reliably inherit a scroll height. 46px ≈ the header. */
-  .qs .qb{padding:12px 16px;font-size:12.5px;line-height:1.5;color:var(--ink-dim);
-    overflow-y:auto;min-height:0;flex:1 1 auto;max-height:calc(88vh - 46px);border-radius:0 0 6px 6px;}
-  .qs .qb ol{margin:0;padding-left:18px;} .qs .qb li{margin:5px 0;}
-  .qs .qb ol[type="a"]{margin:3px 0 3px 0;}
-  .qs .qb b{color:var(--ink);} .qs .qb .tag{font-family:var(--mono);font-size:11px;color:var(--bronze);
-    border:1px solid var(--line2);border-radius:2px;padding:0 4px;}
-  .qs .qnote{margin-top:10px;font-family:var(--mono);font-size:10.5px;color:#160d02;background:var(--bronze);
-    border-radius:3px;padding:5px 9px;}
   /* punch-out controls */
   .panel input[type=number]{width:50px;background:var(--abyss);border:1px solid var(--line2);color:var(--ink);
     font-family:var(--mono);font-size:11px;padding:2px 4px;border-radius:2px;}
@@ -640,8 +614,10 @@
     <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
     <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
   </div>
-  <!-- Quick Start / help button — pinned to the LOWER-LEFT corner (opens the popup, which also anchors there). -->
-  <button class="ctl" id="helpBtn" title="Quick start / help" style="position:absolute;left:14px;bottom:14px;z-index:7;">?</button>
+  <!-- THE QUICK START ON ONE PAGE (Andy, 2026-12-04: "generate a one page version of the quick start. attach it to the
+       question mark chip instead of the longer version."): the ? button, pinned to the LOWER-LEFT corner, opens its PDF in a
+       tab of its own, as QUICK on the command bar opens the full one. It opened a long in-page Quick Start card before. -->
+  <button class="ctl" id="helpBtn" title="Open the Quick Start on one page (PDF, in a new tab)" style="position:absolute;left:14px;bottom:14px;z-index:7;">?</button>
 
   <!-- THE PATH PLANNING CARD (Andy, 2026-10-13: "Consider a single path planning card that holds all these behaviors
        and presents the necessary controls and readings for each when chosen. Kill the chips and permanently load the Path
@@ -1339,32 +1315,6 @@
   <!-- the survey area's file picker (bnd_import): OUTSIDE every bridged card on purpose - the controls window's sync never
        replaces it, so the handler set on it at load stands in both windows (openBoundaryFile) -->
   <input type="file" id="bndFile" accept=".geojson,.json,.kml,.kmz,.csv,.txt" multiple style="display:none"/>
-  <div class="qsback" id="qsBack" style="display:none"></div>
-  <div class="qs" id="quickstart" style="display:none">
-    <div class="qh"><b>Quick Start &mdash; Survey Planning</b><span class="qx" id="qsClose" title="Close">&times;</span></div>
-    <div class="qb">
-      <ol>
-        <li><b>The Path planning card</b> holds every way a path is drawn: pick a tab (<span class="tag">Survey</span>, <span class="tag">Search</span>, <span class="tag">Transit</span>, <span class="tag">Go-To</span>, <span class="tag">Waypoints</span>) and press <span class="tag">Draw</span> to make chart clicks draw for it; <b>Esc</b> (or Draw again) puts the chart back to panning. <b>Route rules</b> under every tab is what every behavior routes by: min depth, water, buffer, transit speed and the chart features kept clear of.</li>
-        <li><b>Plan a survey area.</b> On the <span class="tag">Survey</span> tab press <span class="tag">Draw</span>, then click three points on the chart:
-          <ol type="a">
-            <li><b>Start corner</b> (A)</li>
-            <li><b>Opposite / diagonal corner</b> (B) &mdash; sets each line's length and the area width</li>
-            <li><b>Spacing &amp; direction</b> (C) &mdash; distance from A sets the line spacing; its bearing sets the line orientation</li>
-          </ol>
-          Parallel survey lines fill the box automatically (boustrophedon). Until C is placed or a Spacing typed, the spacing is <b>3 &times; the shallowest charted depth</b> in the box (or area) &mdash; the note under Spacing says where it came from. <b>Drag A / B / C</b> to adjust &mdash; spacing, line count and dimensions update live, or <b>type a Spacing</b> to force it. Click <span class="tag">Add&nbsp;to&nbsp;plan</span> to commit.</li>
-        <li><b>Survey area (optional).</b> The Survey tab's switch is on <span class="tag">Pattern</span> for the three-click survey above. When the survey must stay inside a set area, choose <span class="tag">Bounded</span>, then press <span class="tag">Draw</span> beside <b>Area</b> and drop points to draw <i>any</i> survey-area polygon (click the first point to close; drag vertices to adjust), or press <span class="tag">Import</span> and pick a <b>GeoJSON</b>, <b>KML</b> or <b>CSV</b> file of an area drawn elsewhere. The lines fill that area &mdash; concave shapes split legs correctly.</li>
-        <li><b>Punch Out (optional).</b> Click <span class="tag">Punch&nbsp;Out</span> to trim the survey lines to the <b>same nogo zones every behavior avoids</b> (off land / docks, aids &amp; hazards, water below the depth floor) &mdash; segments clip cyan, transits auto-route amber, unroutable flag red. The survey <b>Min / Max depth</b> is an extra <i>coverage</i> window on top of the nogo (survey only 3&ndash;10&nbsp;m, say). <b>Buffer</b> and the <b>enforce toggles</b> are <i>shared</i> &mdash; changing them re-routes Go-To / RTH / search too. Composes with the survey-area boundary. <span class="tag">CHRT</span> / <span class="tag">NOGO</span> show the chart / nogo overlays. Planning aid only &mdash; verify the plan.</li>
-        <li><b>Search pattern (alternative to a survey).</b> On the <span class="tag">Search</span> tab, pick a pattern (<b>Expanding box</b> / <b>Sector</b> / <b>Parallel</b>), click the chart to set the <b>datum</b> (drag the D handle to move it), tune the params, then <span class="tag">Add&nbsp;to&nbsp;plan</span>. Legs clip to the nogo zones (cyan kept / amber routed-around / red blocked). The ASV runs it via the same Arm / Upload / Start flow.</li>
-        <li><b>NOGO zones (automatic).</b> On startup the console extracts ENC nogo boundaries for the operating area &mdash; shoreline, manmade features, and water shallower than <b>the depth floor, corrected</b> (charted depth + live water level) &mdash; the floor is the vessel's draft plus its under-keel clearance, or your <b>Min depth</b> where that is deeper; hover the NOGO row to see which. <span class="tag">NOGO</span> shows / hides the red overlay; while it shows, the <b>NOGO KEY</b> names each of its colors: drag it by its title, resize it by its corner, fold it with &#9662;. <b>Every</b> behavior avoids them: <span class="tag">Go-To</span> and <span class="tag">RTH</span> route around them (or refuse an unreachable target), and search / survey legs clip to clear water. If there's no ENC coverage the console warns and routes direct &mdash; verify the plan.</li>
-        <li>Or, on the <span class="tag">Waypoints</span> tab, press <span class="tag">Edit</span> to move, remove or add individual waypoints.</li>
-        <li>Set the <b>arrival radius</b>, the <b>approach radius</b> and the <b>end of plan</b> under the Path planning card's <b>Waypoints and end of plan</b>, on every tab (the speeds are on the Survey tab and under Route rules) &mdash; <b>RTH</b> (Return-to-Home at the end, ENC-routed, then station-keep &mdash; the default), <b>Complete</b> (stop at the end), <b>Loiter</b> (station-keep at the last waypoint), or <b>Repeat</b> (loop the route until Stop). Applies on the next Upload; shown as <i>Type</i> and <i>End mode</i> in the <b>Run</b> section of the <b>Mission Status</b> card.</li>
-        <li>Command a <b>survey / search</b> plan: <span class="tag">Arm</span> &rarr; <span class="tag">Upload</span> &rarr; <span class="tag">Start</span>. Use <span class="tag">Pause</span> / <span class="tag">Stop</span> / <span class="tag">E-STOP</span> as needed.</li>
-        <li><b>A long passage (diesel hulls).</b> On the <span class="tag">Passage</span> tab, drop the passage's points (the last is the arrival; click one again for a fuel stop), then <span class="tag">Plan&nbsp;passage</span> - its two ends are planned in detail first - and <span class="tag">Sail&nbsp;passage</span>. A Go-To past 50&nbsp;km on a diesel hull is planned as a passage by itself.</li>
-        <li><b>Transit (no survey needed).</b> On the <span class="tag">Transit</span> tab, click the chart to draw a single- or multi-segment transit line, then <span class="tag">Arm</span> and press <span class="tag">Follow</span> &mdash; the ASV drives the line clear of ENC obstacles and station-keeps at the end &mdash; or, with End of plan RTH (the default), returns home from it, as a Go-To does. <span class="tag">Go-To</span> (single point: its own tab on the card, or right-click the chart), <span class="tag">Hold</span>, and <span class="tag">RTH</span> are the other plan-free behaviors &mdash; all available once Armed, no survey plan required.</li>
-      </ol>
-      <div class="qnote">The RC transmitter is master &mdash; Sw A &amp; the RC E-STOP are the true failsafe.</div>
-    </div>
-  </div>
 
 <script type="module">
 // A MODULE, not a classic script (2026-08-09). Three consequences worth knowing before
@@ -25449,7 +25399,9 @@ $("#chrtBtn").onclick = ()=>{ encShow=!encShow; $("#chrtBtn").classList.toggle("
 // console serves inline as a PDF: the browser's own viewer shows it, on any machine, and none needs Word. Opened IN THE
 // CLICK, with nothing awaited before it, so the browser takes it for the operator's own and not a pop-up; one it blocks
 // anyway is said, with the address. Not through cmd(): a VIEW ONLY tab may read the manuals.
-const DOC_NAMES = {quick: "Quick Start", ops: "Operations Manual", tech: "Technical Manual", dev: "Development Guide"};
+// The ? button, lower left, opens a fifth through openDoc: the Quick Start on one page (onepage, 2026-12-04).
+const DOC_NAMES = {quick: "Quick Start", ops: "Operations Manual", tech: "Technical Manual", dev: "Development Guide",
+                   onepage: "Quick Start on one page"};
 function openDoc(id){
   const name = "the " + (DOC_NAMES[id] || id), url = "/docs/" + id;
   const w = window.open(url, "_blank");
@@ -32452,19 +32404,16 @@ $("#sp_water_ref").onclick = ()=>{
     body: JSON.stringify({refresh:true})}).catch(()=>{});
 };
 
-// --- quick-start help ---------------------------------------------------- //
+// --- the ? button: the Quick Start on one page ---------------------------------------------------------------------- //
+// (Andy, 2026-12-04: "generate a one page version of the quick start. attach it to the question mark chip instead of the
+// longer version.") It opens /docs/onepage, the PDF, in a tab of its own - through openDoc, IN THE CLICK, as QUICK on
+// the command bar opens the full one; the long in-page card it opened is gone. A tab cannot be opened unasked (the
+// browser takes it for a pop-up), so the first run is marked instead: the button is LIT until it has been pressed once.
+// QS_KEY is the card's own key, so a console whose card was dismissed is not lit again; and it asks whether anything is
+// stored at all, so unreadable storage lights it - the safe answer, as the card showed.
 const QS_KEY = "asv_qs_seen_v1";
-function showQS(v){
-  $("#quickstart").style.display = v ? "block" : "none";
-  $("#qsBack").style.display = v ? "block" : "none";
-}
-$("#helpBtn").onclick = ()=>showQS(true);
-$("#qsClose").onclick = ()=>{ showQS(false); lsSet(QS_KEY, true); };
-$("#qsBack").onclick = ()=>{ showQS(false); lsSet(QS_KEY, true); };
-// Quick Start shows until it has been DISMISSED, so this asks whether anything is stored
-// at all rather than what. Unreadable storage therefore shows it, as it always did - the
-// first-run card is the safe answer when the console cannot tell whether you have seen it.
-if(lsGet(QS_KEY, null) == null) showQS(true);
+$("#helpBtn").onclick = () => { openDoc("onepage"); lsSet(QS_KEY, true); $("#helpBtn").classList.remove("on"); };
+if(lsGet(QS_KEY, null) == null) $("#helpBtn").classList.add("on");
 boundaryShow = lsBool(BND_VIS_KEY, true);       // shown unless explicitly turned off
 $("#areaBtn").classList.toggle("on", boundaryShow);
 if(lsBool(AIS_KEY, false)) setAIS(true);        // restore AIS layer toggle

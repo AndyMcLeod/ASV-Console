@@ -173,9 +173,10 @@ c.push(H1("7  Documentation discipline — and how the documents are rebuilt"));
 c.push(H2("7.1  Same change, not later"));
 c.push(P("When a change alters user-facing behavior, the relevant documents are updated in the SAME change. Documentation that lags is documentation nobody trusts, and untrusted documentation gets ignored rather than fixed."));
 c.push(H2("7.2  The generated set: rebuilding and checking it"));
-c.push(P("Every Word document in `docs/` is GENERATED from a build script in `tools/`, and the four scripts share one formatting module, `tools/docx_kit.js`. NEVER hand-edit a generated document: the next rebuild destroys the edit. Edit the script and rebuild. If one is hand-edited in a word processor anyway, diff the text against the generated version, fold the edits back into the script marked as the author's, and rebuild."));
+c.push(P("Every Word document in `docs/` is GENERATED from a build script in `tools/`, and the scripts share one formatting module, `tools/docx_kit.js`. NEVER hand-edit a generated document: the next rebuild destroys the edit. Edit the script and rebuild. If one is hand-edited in a word processor anyway, diff the text against the generated version, fold the edits back into the script marked as the author's, and rebuild."));
 c.push(TBL(["Generator, in tools/", "Writes, in docs/"], [
   ["`build_quickstart.js`", "`asv-simulator-quick-start.docx`"],
+  ["`build_quickstart_page.js`", "`asv-simulator-quick-start-one-page.docx`, the Quick Start on one page: the chart's ? button opens its PDF, and one page is the point (tests/doc_buttons.js 7b)"],
   ["`build_ops_manual.js`", "`asv-simulator-operations-manual.docx`"],
   ["`build_tech_manual.js`", "`asv-simulator-technical-manual.docx`. Its suite table is read from `tests/` as it builds, so it changes when a suite does, and a new suite needs an entry in its GUARDS table."],
   ["`build_dev_guide.js`", "`asv-simulator-development-guide.docx`, this guide"],
@@ -184,7 +185,7 @@ c.push(P("The procedure is one command to build and three to check, and nothing 
 c.push(CODE([
   "cd tools",
   "npm install               # once per clone: the docx library",
-  "node build_docs.js        # all four documents, then their PDFs",
+  "node build_docs.js        # all five documents, then their PDFs",
   "node build_dev_guide.js   # or any one generator on its own ...",
   "python build_pdfs.py      # ... and then its PDF",
 ]));

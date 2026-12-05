@@ -719,20 +719,19 @@ check("31. the card's position key has moved on from v1, whose stored left is th
 // 32. HOLD, RTH AND E-STOP UNDER THE MISSION STATUS CARD (the review of 2026-11-29). The card (.vcard, z 7) opens right
 // of center and as tall as the window, and the command bar (z 6) ran under it: below ~1150 px wide the card's default
 // spot lay over the bar's right end - HOLD, RTH, E-STOP - so a click there landed on the card. The bar is over every
-// card the chart shows unasked now, and still under a modal: the confirmation (.cfmwrap) above it, the quick start's
-// backdrop (.qsback) level with it and AFTER it in the page, so that backdrop is drawn over it.
+// card the chart shows unasked now, and still under a modal: the confirmation (.cfmwrap) above it. (The quick start's
+// backdrop, .qsback, was the other until 2026-12-04, when the ? button came to open the Quick Start on one page as a PDF.)
 const ruleOf = sel => (STYLE_TEXT.match(new RegExp("(^|[},])\\s*" + sel.replace(/\./g, "\\.") + "\\{([^}]*)\\}")) || [])[2] || "";
 const zOf = sel => { const m = ruleOf(sel).match(/(^|;)\s*z-index:\s*(-?\d+)/); return m ? +m[2] : NaN; };
 const HELP_TAG = (H.match(/<button[^>]*id="helpBtn"[^>]*>/) || [""])[0];
 const HELP_Z = +((HELP_TAG.match(/z-index:\s*(\d+)/) || [])[1]);
 const Z = { cmdbar: zOf(".cmdbar"), vcard: zOf(".vcard"), vminipill: zOf(".vminipill"), guardbar: zOf(".guardbar"),
-            panel: zOf(".panel"), note: zOf(".note"), help: HELP_Z, qsback: zOf(".qsback"), cfmwrap: zOf(".cfmwrap") };
+            panel: zOf(".panel"), note: zOf(".note"), help: HELP_Z, cfmwrap: zOf(".cfmwrap") };
 check("32. HOLD, RTH and E-STOP are never under a card the chart shows unasked: the command bar is above the vessel and "
       + "alerts cards, the vessel pill, the guard bar, the panels, the note and the ? button - and still under a modal "
-      + "(the confirmation above it, the quick start's backdrop level with it and after it in the page)",
+      + "(the confirmation above it)",
       () => ["vcard", "vminipill", "guardbar", "panel", "note", "help"].every(k => Number.isFinite(Z[k]) && Z.cmdbar > Z[k])
-            && Z.cmdbar < Z.cfmwrap && Z.cmdbar <= Z.qsback
-            && H.indexOf('<div class="cmdbar">') > 0 && H.indexOf('<div class="qsback"') > H.indexOf('<div class="cmdbar">'),
+            && Z.cmdbar < Z.cfmwrap && H.indexOf('<div class="cmdbar">') > 0,
       () => JSON.stringify(Z));
 
 // 32b. ... AND IT STAYS INSIDE THE WINDOW. One row, centered by left:50% and a translate, it ran off both edges of a

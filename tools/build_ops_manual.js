@@ -100,7 +100,7 @@ c.push(TBL(["Option", "Effect"], [
 ], [2600, 6760]));
 c.push(NOTE("BEFORE A JOB", "If the operating area has poor connectivity, pre-cache the chart with `--fetch-charts` while you still have a network. The keep-out model and the chart display both come from cached data once fetched."));
 c.push(H2("3.3  First-run orientation"));
-c.push(P("A Quick Start card opens the first time, and afterwards from the `?` button in the lower-left corner. The console remembers your window layout, card positions and display toggles between sessions."));
+c.push(P("The `?` button in the lower-left corner opens the Quick Start on one page, a PDF in a tab of its own (QUICK on the command bar opens the full Quick Start); until you first press it, it is lit. The console remembers your window layout, card positions and display toggles between sessions."));
 c.push(P("EVERY HELP BUBBLE NAMES ITS SECTION. Rest the pointer on a control or a readout and a bubble says, in two sentences or so, what it is and the one thing to know about it. Its last line names the section of this manual that says more - More: Operations manual 9.5 Punch Out is section 9.5, Punch Out."));
 c.push(P("Saved card positions are always kept on the chart. If you place a card near the edge on a large display and later open the console in a smaller window, it is drawn at the nearest position that keeps it fully visible instead of off the edge where you could not reach it. Your saved position is not overwritten — widen the window again and the card returns to exactly where you put it. If a card ever appears to be missing, reloading the page brings it back. The CONTROLS WINDOW’S cards keep the same promise: a card whose saved position falls outside a smaller window is drawn at the nearest reachable spot — grip and resize handle on screen — while its saved position is preserved for the larger display it was set on. Dragging a card re-places it for good."));
 c.push(P("OPENING A CARD NEVER CHANGES WHAT YOU ARE DRAWING. A card — `LINES`, `AIS`, `SRC`, `ROC` — is a thing to look at, not a tool: opening one leaves the Path planning card drawing whatever it was drawing (chapter 8), so you can check HOME or a contact mid-layout and carry straight on. Arming a ROC PLACEMENT with `+ Shore` or `+ Ship` is the exception, and deliberately so: the next click on the chart has to mean “put it here”, so it takes over from the tool you were using."));
@@ -713,7 +713,7 @@ c.push(TBL(["Button", "Does"], [
   ["`LINES`", "Per-line planned versus actual table"],
   ["`SRC`", "Chart source and survey confidence"],
   ["`CLR`", "Clear the displayed track"],
-  ["`?`", "Quick start card"],
+  ["`?`", "The Quick Start on one page (PDF)"],
   ["right-click", "Chart menu at that point — measure, Go-To here, Set Home, Spawn here, copy position (4.1); while the run is paused, RESUME FROM HERE; over an AIS contact, ROUTE ROUND <name>; in the simulator, PLACE A TEST CONTACT HERE and CLEAR TEST CONTACTS (11.3)"],
   ["`Esc`", "Close the chart menu; then the half-drawn measurement; then all measurements; then the ruler; then the Path planning card's drawing"],
 ], [2100, 7260]));

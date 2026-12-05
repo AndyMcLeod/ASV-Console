@@ -89,8 +89,10 @@ function NOTE(label, text, fill) {
 const TITLE = (t) => new Paragraph({ text: t, heading: HeadingLevel.TITLE, spacing: { after: 80 } });
 
 // Assemble + write. `name` is the docx basename; the path is script-relative so the
-// generators can be run from anywhere.
-function write(name, children) {
+// generators can be run from anywhere. `opts.margin` is the page margin in twips (an inch,
+// 1440, unless a builder asks: the one-page Quick Start has half an inch).
+function write(name, children, opts = {}) {
+  const margin = opts.margin ?? 1440;
   // FLATTEN FIRST. CODE() returns an ARRAY of paragraphs (one per line) while every other
   // helper returns a single object, so `c.push(CODE([...]))` pushed the array itself as ONE
   // child. The docx serializer emitted it as the literal element `<0/>` - an element name
@@ -126,7 +128,7 @@ function write(name, children) {
       ],
     },
     sections: [{
-      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: margin, bottom: margin, left: margin, right: margin } } },
       children,
     }],
   });

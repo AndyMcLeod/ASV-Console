@@ -193,10 +193,11 @@ def expected_code_lines():
 
 print("Generated documents — valid packages that a reader will open, with their content intact:")
 
-# THE SET is the four manuals, by name: a dated review report rendered to Word (docs/review-*.docx, from its Markdown by
+# THE SET is the five generated documents, by name - the four manuals and, since 2026-12-04, the Quick Start on one page
+# (the chart's ? button): a dated review report rendered to Word (docs/review-*.docx, from its Markdown by
 # tools/review_to_docx.js) sits beside them and is not one of them - sanitization.py reads it with the rest.
 docs = sorted(glob.glob(os.path.join(DOCS, "asv-simulator-*.docx")))
-check("1. the generated set is present", len(docs) == 4,
+check("1. the generated set is present", len(docs) == 5,
       ", ".join(os.path.basename(d) for d in docs) or "none found")
 
 zip_bad = []
@@ -282,7 +283,7 @@ check("7. no document ships a note addressed to its own maintainer",
       else "no placeholder, TODO or FIXME reached a reader")
 
 # -- 8. THE PDFs (2026-11-19, Andy: "convert them from word to PDF") --------------------------------------------------
-# The chart's four buttons open these, not the .docx, so a reader is handed the PDF - and a PDF is only as current as
+# The chart's buttons open these, not the .docx, so a reader is handed the PDF - and a PDF is only as current as
 # the document it was converted from. tools/build_pdfs.py records, in docs/pdf_sources.json, the CONTENT each PDF was
 # built from (content_sha256 - the same function, imported from it, never a copy); a .docx changed since and not
 # converted again is a stale PDF, and fails here. The text the PDFs carry is the .docx's, which sanitization.py reads.
@@ -313,8 +314,8 @@ for d in docs:
                        "build_docs.js)" % n)
 check("8. each document has its PDF: a whole PDF (header, end marker, pages), converted from the document's CURRENT "
       "content (docs/pdf_sources.json, tools/build_pdfs.py)",
-      len(docs) == 4 and not pdf_bad,
-      lambda: "; ".join(pdf_bad[:4]) if pdf_bad else "four PDFs, each built from its document as it stands")
+      len(docs) == 5 and not pdf_bad,
+      lambda: "; ".join(pdf_bad[:4]) if pdf_bad else "five PDFs, each built from its document as it stands")
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))

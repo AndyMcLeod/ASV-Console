@@ -86,7 +86,7 @@ def post(port, path, body, client="tab-A"):
         return e.code, json.loads(e.read().decode("utf-8"))
 
 
-IDS = ("quick", "ops", "tech", "dev")
+IDS = ("quick", "ops", "tech", "dev", "onepage")      # onepage: the ? button's Quick Start on one page (2026-12-04)
 print("The four documents' routes:")
 
 # ---- the console ---------------------------------------------------------------------------------------------------- #
@@ -120,7 +120,7 @@ try:
         code, hdr, body = get(port, "/docs/" + d)
         disk = open(os.path.join(APP, "docs", A.DOC_FILES[d]), "rb").read()
         got[d] = (code, hdr.get("Content-Type"), hdr.get("Content-Disposition"), body == disk, len(body), body[:5])
-    check("1. GET /docs/<id> serves each of the four as a PDF for the browser's own viewer: 200, application/pdf, 'inline' "
+    check("1. GET /docs/<id> serves each of the five as a PDF for the browser's own viewer: 200, application/pdf, 'inline' "
           "with its own .pdf file name, and the file's own bytes, whole - a PDF (%PDF-)",
           lambda: all(g[0] == 200 and g[1] == "application/pdf" and g[2] == 'inline; filename="%s"' % A.DOC_FILES[d]
                       and A.DOC_FILES[d].endswith(".pdf") and g[3] and g[4] > 1000 and g[5] == b"%PDF-"
@@ -131,10 +131,10 @@ try:
     c1, _, b1 = get(port, "/docs/nope")
     c2, _, b2 = get(port, "/docs/")
     c3, _, b3 = get(port, "/docs/../asv_console.py")
-    check("2. an id the bar does not know, no id, and a path are each a 404 in words naming the four ids - the id picks the "
+    check("2. an id the bar does not know, no id, and a path are each a 404 in words naming the five ids - the id picks the "
           "file, a path never does",
           lambda: c1 == 404 and c2 == 404 and c3 == 404
-                  and all(b"no such document" in b and b"dev, ops, quick, tech" in b for b in (b1, b2, b3)),
+                  and all(b"no such document" in b and b"dev, onepage, ops, quick, tech" in b for b in (b1, b2, b3)),
           lambda: "%d %r | %d %r | %d %r" % (c1, b1[:60], c2, b2[:60], c3, b3[:60]))
 
     # ---- 3. the Word opener is gone ----------------------------------------------------------------------------- #

@@ -1,4 +1,4 @@
-"""tools/build_pdfs.py - the four manuals as PDFs, converted from their .docx by LibreOffice (headless).
+"""tools/build_pdfs.py - the generated documents as PDFs, converted from their .docx by LibreOffice (headless).
 
     python tools/build_pdfs.py          # build_docs.js runs this after it writes the .docx
 
@@ -31,7 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "..", "docs")
 MANIFEST = os.path.join(DOCS, "pdf_sources.json")
 NAMES = ["asv-simulator-quick-start", "asv-simulator-operations-manual", "asv-simulator-technical-manual",
-         "asv-simulator-development-guide"]
+         "asv-simulator-development-guide",
+         "asv-simulator-quick-start-one-page"]      # the chart's ? button (2026-12-04)
 CONVERT_TIMEOUT_S = 600
 SOFFICE_PLACES = [r"C:\Program Files\LibreOffice\program\soffice.exe",
                   r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",

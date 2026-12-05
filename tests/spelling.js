@@ -165,14 +165,14 @@ console.log("American spellings, everywhere the console speaks in its own voice:
 // pass edited these files and not the output.
 {
   const b = ["tools/build_tech_manual.js", "tools/build_ops_manual.js",
-             "tools/build_dev_guide.js", "tools/build_quickstart.js", "tools/build_deck.js"]
+             "tools/build_dev_guide.js", "tools/build_quickstart.js", "tools/build_quickstart_page.js", "tools/build_deck.js"]
     .map(scan);
   const hits = b.flatMap(x => x.hits);
   check("1. the document BUILDERS carry no British spelling - the generated manuals are "
         + "rebuilt from them, so this is the only place the fix holds",
         () => hits.length === 0,
         () => hits.length ? hits.slice(0, 6).join(" | ")
-                          : "five builders clean; his .docx hand-edits are not destroyed by "
+                          : "six builders clean; his .docx hand-edits are not destroyed by "
                             + "the next rebuild");
 }
 
@@ -246,7 +246,7 @@ console.log("American spellings, everywhere the console speaks in its own voice:
 // manual, so a builder line exempt here fails too.
 {
   const files = ["asv_console.py", "static/asv.html", "tools/build_tech_manual.js",
-                 "tools/build_ops_manual.js", "tools/build_dev_guide.js", "tools/build_quickstart.js",
+                 "tools/build_ops_manual.js", "tools/build_dev_guide.js", "tools/build_quickstart.js", "tools/build_quickstart_page.js",
                  "tools/build_deck.js"];
   const noaa = files.flatMap(f => { const s = scan(f);
     return s.exempt.filter(e => /\[noaa-name\]$/.test(e)).map(e => ({ e, ln: s.lines[e.split(" ")[0]] })); });

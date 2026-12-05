@@ -13,7 +13,10 @@
 //      on its own machine (no /api/open_doc, no startfile);
 //   5. the manuals name the buttons and the PDFs;
 //   6. the quick start's map of the screen is the screen's, and Pause is said as the link does it (the review of
-//      2026-11-29).
+//      2026-11-29);
+//   7. the ? button opens the Quick Start ON ONE PAGE (Andy, 2026-12-04), through openDoc, in the click, lit until first
+//      pressed; the long in-page card is gone; the server names its PDF, which is on disk and ONE page; and the build
+//      lists, the builder and the manuals carry it.
 //
 //   node tests/doc_buttons.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -170,6 +173,63 @@ check("5. THE MANUALS NAME THE BUTTONS: the README and the operations manual say
                                                    && !/Holds position/i.test(t))
               && /Station-keeps where she is/.test(row("`Hold`")),
         () => JSON.stringify({ colBtns, colRow: colRow.slice(0, 60), barOwn, tabs, tabsSaid, sim, pauseQS: pauseQS.slice(0, 40), pauseOPS: pauseOPS.slice(0, 40) }));
+}
+
+// ---- 7. the ? button: the Quick Start on one page (Andy, 2026-12-04) ------------------------------------------------ //
+// "generate a one page version of the quick start. attach it to the question mark chip instead of the longer version."
+// The button opened a long in-page Quick Start card; it opens /docs/onepage now, the PDF, through openDoc as the bar's
+// buttons do. A tab cannot be opened unasked, so the first run lights the button instead, until it is pressed (QS_KEY,
+// the card's own key, so a console whose card was dismissed is not lit again).
+{
+  const HELP = (H.match(/<button class="ctl" id="helpBtn" title="([^"]*)"[^>]*>\?<\/button>/) || [])[1] || "";
+  const wire = (H.match(/\$\("#helpBtn"\)\.onclick = [^\n]*/) || [""])[0];
+  const lit = (H.match(/if\(lsGet\(QS_KEY, null\) == null\) \$\("#helpBtn"\)\.classList\.add\("on"\);/) || [""])[0];
+  // a world of its own: the button, the page's storage (`stored` undefined: nothing stored), and openDoc as the page has it
+  function helpWorld(stored) {
+    const w = { opened: [], notes: [], store: stored === undefined ? {} : { asv_qs_seen_v1: stored }, cls: new Set() };
+    const btn = { onclick: null, classList: { add: c => w.cls.add(c), remove: c => w.cls.delete(c) } };
+    const src = grabDecl("DOC_NAMES") + "\n" + grab("openDoc") + "\n" + grabDecl("QS_KEY") + "\n" + wire + "\n" + lit;
+    // eslint-disable-next-line no-new-func
+    new Function("$", "lsGet", "lsSet", "window", "flashNote", src)(
+      sel => (sel === "#helpBtn" ? btn : null), (k, f) => (k in w.store ? w.store[k] : f), (k, v) => { w.store[k] = v; },
+      { open: (u, t) => { w.opened.push([u, t]); return {}; } }, m => w.notes.push(m));
+    w.btn = btn;
+    return w;
+  }
+  const fresh = helpWorld(), seen = helpWorld(true);
+  const litFirst = fresh.cls.has("on"), litSeen = seen.cls.has("on");
+  if (typeof fresh.btn.onclick === "function") fresh.btn.onclick();
+  check("7. THE ? BUTTON OPENS THE QUICK START ON ONE PAGE: its title names it as a PDF in a new tab; pressed, openDoc "
+        + "opens /docs/onepage in a new tab, IN THE CLICK, and says so; it is lit on a first run (nothing stored) and "
+        + "not where the card's key is stored, and a press stores the key and puts the light out; and the long in-page "
+        + "card it opened is gone (no #quickstart, no backdrop, no showQS)",
+        () => HELP === "Open the Quick Start on one page (PDF, in a new tab)"
+              && fresh.opened.length === 1 && fresh.opened[0][0] === "/docs/onepage" && fresh.opened[0][1] === "_blank"
+              && fresh.notes[0] === "Opened the Quick Start on one page (PDF) in a new tab."
+              && litFirst && !litSeen && !fresh.cls.has("on") && fresh.store.asv_qs_seen_v1 === true
+              && !/\bawait\b/.test(wire)
+              && !/id="quickstart"|id="qsBack"|\bshowQS\b|\.qsback\{/.test(H),
+        () => JSON.stringify({ HELP, wire: wire.slice(0, 80), opened: fresh.opened, note: fresh.notes[0], litFirst, litSeen,
+                               after: [...fresh.cls], stored: fresh.store }));
+  // the PDF: named by the server, on disk, and ONE page - the counter read first on the full Quick Start, which is not
+  const pdfOf = f => { try { return fs.readFileSync(path.join(ROOT, "docs", f)); } catch (e) { return null; } };
+  const pagesOf = b => (b ? (b.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length : -1);
+  const ONE = "asv-simulator-quick-start-one-page", one = pdfOf(ONE + ".pdf"), full = pdfOf(FILES.quick);
+  const DOCS_JS = fs.readFileSync(path.join(ROOT, "tools", "build_docs.js"), "utf8");
+  const PDFS_PY = fs.readFileSync(path.join(ROOT, "tools", "build_pdfs.py"), "utf8");
+  const PAGE_JS = fs.readFileSync(path.join(ROOT, "tools", "build_quickstart_page.js"), "utf8");
+  const QS = fs.readFileSync(path.join(ROOT, "tools", "build_quickstart.js"), "utf8");
+  check("7b. ... AND ITS PDF IS ONE PAGE: the server names it by id (DOC_FILES onepage), it is on disk and a PDF of ONE "
+        + "page (the page count reads the full Quick Start as more than one); build_docs.js runs its builder, which "
+        + "writes its .docx, and build_pdfs.py converts it; the full Quick Start's map, the operations manual and the "
+        + "README say the ? button opens it",
+        () => docFiles.includes(`"onepage": "${ONE}.pdf"`) && !!one && one.slice(0, 5).toString() === "%PDF-" && pagesOf(one) === 1
+              && pagesOf(full) > 1
+              && /"build_quickstart_page\.js"/.test(DOCS_JS) && PDFS_PY.includes(`"${ONE}"`)
+              && PAGE_JS.includes(`write("${ONE}.docx"`)
+              && /\["`\?` bottom-left", "The Quick Start on one page/.test(QS)
+              && /`\?` button[^\n]*Quick Start on one page/.test(OPS) && /`\?` button[^\n]*Quick Start on one page/.test(README),
+        () => JSON.stringify({ onDisk: !!one, pages: pagesOf(one), fullPages: pagesOf(full) }));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

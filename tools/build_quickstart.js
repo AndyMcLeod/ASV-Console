@@ -38,7 +38,7 @@ c.push(TBL(["Where", "What it is"], [
   ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table) and `SRC` (the chart source card)"],
   ["Command bar, bottom", "The chart's own controls (`+` / `−`, BOAT, CHRT, NOGO), the four manuals (QUICK, OPS, TECH, DEV) and the commands, Arm to E-STOP"],
   ["Path planning card", "Everything you plan with: the Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
-  ["`?` bottom-left", "The built-in quick start card"],
+  ["`?` bottom-left", "The Quick Start on one page (PDF, in a new tab)"],
 ], [1800, 7560]));
 c.push(P("Zoom with `+` / `−` (on the command bar, left of ARM), drag to pan, `BOAT` re-centers on the vessel. Turn on `NOGO` to see the keep-out zones the vessel will refuse to cross — that overlay is the single most useful thing on screen while you are learning. (Ops manual 4)"));
 

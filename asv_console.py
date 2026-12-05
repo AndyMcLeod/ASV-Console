@@ -107,8 +107,11 @@ LOG_DIR = os.path.join(APP_DIR, "logs")
 # (the POST /api/open_doc that opened Word there is gone): the same from every machine, and none needs Word. The PDFs
 # are built from the .docx, which stay the source (tools/build_pdfs.py, by LibreOffice; tests/docs_valid.py 8).
 DOCS_DIR = os.path.join(APP_DIR, "docs")
+# And a fifth, the Quick Start ON ONE PAGE (Andy, 2026-12-04: "generate a one page version of the quick start. attach it to
+# the question mark chip instead of the longer version."): the chart's ? button opens it, by its id, the same way.
 DOC_FILES = {"quick": "asv-simulator-quick-start.pdf", "ops": "asv-simulator-operations-manual.pdf",
-             "tech": "asv-simulator-technical-manual.pdf", "dev": "asv-simulator-development-guide.pdf"}
+             "tech": "asv-simulator-technical-manual.pdf", "dev": "asv-simulator-development-guide.pdf",
+             "onepage": "asv-simulator-quick-start-one-page.pdf"}
 PDF_MIME = "application/pdf"
 
 
@@ -12078,7 +12081,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def _serve_doc(self, doc):
-        """GET /docs/<id>: one of the four documents as a PDF, INLINE, for the browser's own viewer (the command bar's
+        """GET /docs/<id>: one of the documents as a PDF, INLINE, for the browser's own viewer (the command bar's
         buttons, 2026-10-19; PDFs since 2026-11-19), with its file name; an id the bar does not know is a 404 in words, as
         is a file not on disk, which names the rebuild."""
         p = doc_path(doc)
@@ -12125,7 +12128,7 @@ class Handler(BaseHTTPRequestHandler):
                         self._send(200, f.read(), "text/javascript; charset=utf-8")
                 except OSError:
                     self._send(404, json.dumps({"error": "no such module"}))
-        elif root.startswith("/docs/"):              # one of the four documents, a PDF inline (the bar's buttons)
+        elif root.startswith("/docs/"):              # one of the documents, a PDF inline (the bar's buttons, the ? button)
             self._serve_doc(root[len("/docs/"):])
         elif self.path == "/playback" or self.path.startswith("/playback?"):
             try:

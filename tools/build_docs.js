@@ -4,7 +4,7 @@
 //
 // Each generator is standalone and can still be run on its own; this exists so the
 // "rebuild the docs" step in the development loop is ONE command and cannot silently
-// leave one of four documents stale. Every script writes into ../docs.
+// leave one of the documents stale. Every script writes into ../docs.
 //
 // Adding a document: write tools/build_<name>.js against ./docx_kit, add it to the list
 // below, and add it to the document-set table in the technical manual and the README.
@@ -12,6 +12,7 @@ const path = require("path");
 
 const SCRIPTS = [
   "build_quickstart.js",
+  "build_quickstart_page.js",      // the Quick Start on one page: the chart's ? button (2026-12-04)
   "build_ops_manual.js",
   "build_tech_manual.js",
   "build_dev_guide.js",

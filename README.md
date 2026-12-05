@@ -809,8 +809,9 @@ Offline chart prep (bulk-cache NOAA ENC tiles for a survey area):
 python asv_console.py --fetch-charts "42.137,-80.087,3" --zooms 8-16
 ```
 
-A **Quick Start** card opens on first launch (and any time via the `?` button)
-with the survey-planning and command steps below.
+The `?` button, lower left, opens the **Quick Start on one page** (a PDF, in a tab of
+its own; lit until you first press it), and QUICK on the command bar the full Quick
+Start. The survey-planning and command steps are below.
 
 ### Notices to Mariners (the Alert card)
 
@@ -6256,21 +6257,23 @@ Four documents in `docs/`, each aimed at a different reader:
 | Document | For | Covers |
 |---|---|---|
 | **Quick Start** | first-time users | Running it, a first commanded behavior, a first survey — about twenty minutes |
+| **Quick Start on one page** | first-time users | The Quick Start cut to one page; the chart's `?` button opens it |
 | **Operations Manual** | operators | Safety model, the display, chart awareness, every behavior, planning depth, contingencies, checklists, glossary |
 | **Technical Manual** | engineers | Architecture, the vessel-configuration system, subsystems, the HTTP API, formats, constants, extension recipes |
 | **Development Guide** | contributors | How the project is built and verified: testing philosophy and its failure modes, recurring defect shapes, worked case studies, extension recipes |
 
-All four are **generated** from scripts in `tools/`, sharing one formatting module
+All five are **generated** from scripts in `tools/`, sharing one formatting module
 (`tools/docx_kit.js`). **Never hand-edit a document** — edit its script and rebuild:
 
 ```
 cd tools && npm install && node build_docs.js
 ```
 
-Each generator is standalone (`build_quickstart.js`, `build_ops_manual.js`,
-`build_tech_manual.js`, `build_dev_guide.js`) if you only want to rebuild one.
+Each generator is standalone (`build_quickstart.js`, `build_quickstart_page.js`,
+`build_ops_manual.js`, `build_tech_manual.js`, `build_dev_guide.js`) if you only want to
+rebuild one.
 
-The `.docx` are the source; the command bar's buttons open each one's **PDF** beside it in
+The `.docx` are the source; the command bar's buttons and the `?` button open each one's **PDF** beside it in
 `docs/`. `build_docs.js` ends by running `tools/build_pdfs.py`, which converts with LibreOffice
 headless (once per machine: `winget install --id TheDocumentFoundation.LibreOffice -e`, or set
 `ASV_SOFFICE` to its `soffice`). It converts only a document whose content changed - the hash of its
