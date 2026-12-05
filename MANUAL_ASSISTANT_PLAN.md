@@ -462,3 +462,15 @@ so phase 3 is safe to keep, and it is off unless a machine's own file names a mo
 4. **Phase 4 is not called for by these numbers.** The failures are the model's. One of the 7 ("How do I send the
    boat to a point on the chart?") is also a miss of the search, one of phase 1's three already listed; for the
    other six the search found the section the question set expects. One miss does not justify embeddings.
+
+**Tried anyway: the 7B on this PC (2026-12-05, the operator's choice).** Qwen2.5-7B-Instruct Q4_K_M (4.7 GB in two
+parts, each one's SHA-256 matching Qwen's) took 6 minutes to load, then read the prompt at 3.25 tokens/s and wrote at
+about ONE TOKEN A MINUTE (57-59 s each). With the tools of a working session open, only about 1.2 GB of the 8 GB was
+free, so Windows read the weights back from disk for every token it wrote. The first question took 17.5 minutes to
+come back NOT_IN_MANUALS, and the run was stopped there: a whole run would have taken days. A 7B wants a machine with
+the model's size free in memory and some to spare, or a GPU - as recommended above.
+
+**Decided: stop here (2026-12-05).** Offered a networked machine, a retry after a restart, or stopping, the operator
+chose to stop. Quoting is the only mode, on this PC too: its own `ask_manuals.local.json` names no url. The model
+files stay outside the repository, unused. A model comes back only with a machine that can run one, and the
+done-when of section 13 stays unmet until then.
