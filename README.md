@@ -6321,6 +6321,36 @@ Its icon set is pre-rendered in `tools/deck_icons.json`; regenerate that only
 when changing icons (`tools/build_deck_icons.js`, which documents its own
 extra dependencies).
 
+### Asking the manuals (`docs/ask_manuals.py`)
+
+A question box over the manuals, answered **only from them** (phase 1 of `MANUAL_ASSISTANT_PLAN.md`). It is one
+standard-library file that reads the folder it sits in and every folder under it, indexes the documents with
+SQLite's full-text search, and answers by **quoting** the best-matching sections, each under its heading path with a
+link that opens the document's PDF. A "how do I..." question over a list of steps is quoted as a **procedure**, word
+for word; a question the manuals do not cover gets "not in the manuals" and the nearest sections, never an answer
+from anywhere else. Nothing is generated yet; a local language model is phase 3.
+
+```
+python docs/ask_manuals.py                 # its own page on 127.0.0.1:8765, opened in the browser
+python docs/ask_manuals.py --ask "How do I draw a survey pattern?"
+python docs/ask_manuals.py --index         # what was read, what was skipped and why
+```
+
+`docs/ask_manuals.json` says which files are manuals (the four documents, not the one-page Quick Start, the
+reviews or the deck) and their short names. The index is kept in `docs/.ask_manuals/` (ignored by git) and
+follows a rebuilt document on the next question. The program names no application: copied into another
+application's document folder, it answers from that folder's manuals instead. The console's Ask card is phase 2.
+
+How well it finds things is measured, not assumed: `tests/fixtures/ask_manuals_eval.json` holds 36 questions the
+manuals answer and 12 they do not, and
+
+```
+python docs/ask_manuals.py --eval tests/fixtures/ask_manuals_eval.json --verbose
+```
+
+scores them (2026-12-04: 34 of 36 found in the top 5, 12 of 12 stopped). `tests/ask_manuals.py` holds that score
+to at least 90% and every out-of-scope question stopped, in the pre-commit suite.
+
 ## Tests & git hooks
 
 The regression suites in `tests/` guard behavior that has bitten — and, since the

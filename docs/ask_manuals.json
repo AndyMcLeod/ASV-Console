@@ -1,0 +1,12 @@
+{
+  "title": "ASV Simulator manuals",
+  "include": ["asv-simulator-*.docx", "asv-simulator-*.pdf"],
+  "exclude": ["*one-page*"],
+  "titles": {
+    "asv-simulator-quick-start": "Quick Start",
+    "asv-simulator-operations-manual": "Operations manual",
+    "asv-simulator-technical-manual": "Technical manual",
+    "asv-simulator-development-guide": "Development guide"
+  },
+  "skip_headings": ["Contents"]
+}
