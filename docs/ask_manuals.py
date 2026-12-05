@@ -1343,6 +1343,7 @@ WIDGET_JS = r"""// Ask the manuals - the question box. Answers come only from th
   function mount(root) {
     if (root.getAttribute("data-am-mounted")) return;
     root.setAttribute("data-am-mounted", "1");
+    root.textContent = "";                // what the host page says if the widget never loads
     var key = root.getAttribute("data-ask-manuals") || "ask_manuals_thread";
     var thread = [];
     try { thread = JSON.parse(localStorage.getItem(key) || "[]") || []; } catch (e) { thread = []; }
@@ -1357,6 +1358,7 @@ WIDGET_JS = r"""// Ask the manuals - the question box. Answers come only from th
     [head, scope, status, list, form].forEach(function (x) { box.appendChild(x); });
     root.appendChild(box);
 
+    var stick = true;                     // the list is at its newest answer (see the scroll listener)
     function save() { try { localStorage.setItem(key, JSON.stringify(thread.slice(-KEEP))); } catch (e) {} }
     function render() {
       list.textContent = "";
@@ -1366,6 +1368,7 @@ WIDGET_JS = r"""// Ask the manuals - the question box. Answers come only from th
         item.appendChild(answerView(ex.res));
         list.appendChild(item);
       });
+      stick = true;
       list.scrollTop = list.scrollHeight;
     }
     function refreshStatus() {
@@ -1413,6 +1416,31 @@ WIDGET_JS = r"""// Ask the manuals - the question box. Answers come only from th
     });
     ["keyup", "keypress"].forEach(function (t) { ta.addEventListener(t, function (e) { e.stopPropagation(); }); });
     clear.addEventListener("click", function () { thread = []; save(); render(); ta.focus(); });
+    // the same conversation in another window of this page (a host that moves the box between its
+    // windows): what was asked there is shown here too, as the browser says it changed
+    window.addEventListener("storage", function (e) {
+      if (e.key !== key) return;
+      try { thread = JSON.parse(e.newValue || "[]") || []; } catch (x) { thread = []; }
+      render();
+    });
+    // the list keeps to its newest answer whenever it changes size - a host that hid the box (a closed
+    // card, a window it moved away from) and showed it again, a box resized - unless the reader has
+    // scrolled up to an older one. (A list drawn while hidden cannot be scrolled at all.) Only the
+    // READER's scrolling counts: the scroll this box makes itself is reported a frame later, by when a
+    // box still being laid out has changed size again, and read then it looked like a scroll up.
+    var userAt = 0, held = false;
+    function touched() { userAt = Date.now(); }
+    list.addEventListener("wheel", touched, {passive: true});
+    list.addEventListener("touchmove", touched, {passive: true});
+    list.addEventListener("pointerdown", function () { held = true; touched(); });
+    window.addEventListener("pointerup", function () { held = false; });
+    list.addEventListener("scroll", function () {
+      if (!list.clientHeight || !(held || Date.now() - userAt < 1000)) return;
+      stick = list.scrollTop + list.clientHeight >= list.scrollHeight - 8;
+    });
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { if (stick) list.scrollTop = list.scrollHeight; }).observe(list);
+    }
     render(); refreshStatus();
   }
 

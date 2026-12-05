@@ -212,6 +212,11 @@
   #cardsSwapCtl,#cardsAway{display:none;}
   body.ui-controls #cardsSwapCtl{display:flex;position:fixed;right:12px;top:8px;z-index:21;cursor:pointer;}
   body.ui-controls.ui-away #cardsSwapCtl{display:none;}
+  /* the controls window's ASK button (2026-12-04): at the foot of the button column, clear of every card - a fixed pill
+     beside the cards' button sat on the alerts card's ON CHART - and gone with the column while the cards are away */
+  #askCtl{display:none;}
+  body.ui-controls #askCtl{display:block;position:fixed;left:12px;bottom:12px;z-index:6;}
+  body.ui-controls.ui-away #askCtl{display:none;}
   body.ui-controls.ui-away #cardsAway{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;
     justify-content:center;gap:14px;background:#0a141c;color:#e8b46a;font:600 15px var(--mono,Consolas,monospace);
     text-align:center;padding:24px;z-index:20;}
@@ -567,6 +572,21 @@
   <div id="chartPanel" style="position:absolute;z-index:41;display:none;right:14px;top:300px;width:288px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
     <div id="chartPanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#9635; Chart source</span><span id="chartClose" title="Close (reopen with SRC)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
     <div id="chartBody" style="max-height:46vh;overflow:auto;padding:7px 9px;"></div>
+  </div>
+  <!-- ASK THE MANUALS (2026-12-04, phase 2 of MANUAL_ASSISTANT_PLAN.md; the operator: "I'd create the UI in a separate
+       card in the controls browser"). A question box that answers ONLY from the four documents, by quoting them: the
+       widget is docs/ask_manuals.py's own (/ask/widget.js, mounted on #askBody), and the console answers /ask through
+       that program (asv_console.load_ask). A LOCAL card: it is NOT in UI_BRIDGED, so it is never mirrored from the chart
+       and its keys and clicks are never relayed there - it runs in whichever window shows it, and asks the console
+       itself. Wrapped as a card in the controls window (UI_CARD_TITLES), it goes to the chart and back with the others;
+       open or closed is one localStorage key both windows read (askApply), and so is the conversation (asv_ask_thread).
+       The text below is what it says if the widget never loads. -->
+  <div id="askCard" style="position:absolute;z-index:41;display:none;right:330px;top:96px;width:400px;height:520px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:12px/1.4 var(--sans);color:var(--ink);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
+    <!-- the column inside: the card itself is a plain block, its display derived by showPanel like any pop-out -->
+    <div id="askCol" style="display:flex;flex-direction:column;height:100%;">
+    <div id="askCardHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font:9px Consolas,monospace;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;flex:none;"><span>? Ask the manuals</span><span id="askClose" title="Close (reopen with ASK)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
+    <div id="askBody" data-ask-manuals="asv_ask_thread" style="flex:1 1 auto;min-height:0;padding:8px 10px;box-sizing:border-box;">Ask the manuals is not available: the console did not serve its question box (/ask/widget.js). Restart the console; its terminal says why.</div>
+    </div>
   </div>
 
   <div class="vminipill" id="aisReopen" title="Show AIS traffic table" style="display:none;right:14px;top:120px;">AIS &#10287;</div>
@@ -1059,6 +1079,10 @@
        (tests/ui_split.js 4). -->
   <div class="pill" id="cardsSwapCtl" title="Move the toolbar and the cards to the Chart window. They stay there until you bring them back - with the button that appears here, or the ⇄ pill on the chart's top bar.&#10;More: Operations manual 15 Working across your screens">⇄ Cards to chart</div>
   <div id="cardsAway">THE CONTROLS ARE ON THE CHART WINDOW.<button id="cardsHere">⇄ Bring the controls here</button></div>
+  <!-- ... and its ASK button (2026-12-04): the command bar's ASK is the chart window's; this is the controls window's, which
+       has no command bar. Outside every bridged panel - the column above it is the chart's, mirrored - so its click is
+       handled here (askApply). -->
+  <button class="ctl small" id="askCtl" title="Ask the manuals: a question box that answers only from the four documents, quoting them word for word. Opens or closes its card.&#10;More: Operations manual 15.4 Asking the manuals">ASK</button>
 
   <!-- THE ALERTS CARD (Andy, 2026-09-28: "The pop-up alert messages are blocking each other or covering standing
        messages at the bottom center of the chart screen above the tool bar. Create a new card for this information
@@ -1157,6 +1181,8 @@
     <button class="ctl small doc" id="doc_ops" data-doc="ops" title="Open the Operations Manual (PDF, in a new tab)">OPS</button>
     <button class="ctl small doc" id="doc_tech" data-doc="tech" title="Open the Technical Manual (PDF, in a new tab)">TECH</button>
     <button class="ctl small doc" id="doc_dev" data-doc="dev" title="Open the Development Guide (PDF, in a new tab)">DEV</button>
+    <!-- ASK (2026-12-04): opens or closes the Ask card - in the controls window while it holds the cards (askApply) -->
+    <button class="ctl small" id="askBtn" title="Ask the manuals: a question box that answers only from these four documents, quoting them word for word. Opens or closes its card - in the Controls window while that window holds the cards.&#10;More: Operations manual 15.4 Asking the manuals">ASK</button>
     <span class="cdiv"></span>
     <button class="ctl" id="zin" title="Zoom in">+</button>
     <button class="ctl" id="zout" title="Zoom out">&minus;</button>
@@ -1707,8 +1733,13 @@ document.body.classList.add("ui-" + UIROLE);
   "body.ui-controls.ui-away .controls,body.ui-controls.ui-away .uicard,body.ui-controls.ui-away #aisReopen{display:none!important;}"+
   "body.ui-split .controls,body.ui-split #pathPanel,"+
   "body.ui-split #rocPanel,body.ui-split #lineTablePanel,body.ui-split #aisTablePanel,"+
-  "body.ui-split #chartPanel,"+
+  "body.ui-split #chartPanel,body.ui-split #askCard,"+
   "body.ui-split #aisReopen{display:none!important;}"+
+  // THE ASK CARD in its .uicard (2026-12-04): the WRAPPER has a height of its own, so the card fills it and its
+  // conversation scrolls inside, the question box at the foot - a card sized by its contents grew past the window
+  // with the box out of sight. (26 px: the grip.)
+  "body.ui-controls .uicard[data-for='#askCard']{width:420px;height:70vh;}"+
+  "body.ui-controls #askCard{height:calc(100% - 26px)!important;}"+
   // THE ALERTS CARD IS IN ONE PLACE (2026-09-28): while a controls window is alive and the operator has it there,
   // the chart hides it; when they put it ON CHART, the controls window hides it. No peer at all - single window,
   // or the controls window closed - and the chart shows it whatever the setting says, so the alerts never vanish.
@@ -26657,7 +26688,8 @@ function uiYield(){
 // the card the operator answers from (2026-09-28); a saved layout still wins for every card.
 const UI_CARD_TITLES = {"#alertCard":"Alerts",
   "#pathPanel":"Path planning", "#rocPanel":"ROC · HOME",
-  "#lineTablePanel":"Lines", "#aisTablePanel":"AIS traffic", "#chartPanel":"Chart source"};
+  "#lineTablePanel":"Lines", "#aisTablePanel":"AIS traffic", "#chartPanel":"Chart source",
+  "#askCard":"Ask the manuals"};                      // LOCAL, not in UI_BRIDGED (2026-12-04: see its markup)
 const UI_LAYOUT_KEY = "asv_ui_cards_v1";
 function loadUILayout(){ return lsGet(UI_LAYOUT_KEY, {}); }
 function saveUILayout(){                                // persist every card's position + size
@@ -26859,6 +26891,7 @@ const RESIZABLE_CARDS = [
   {sel:"#rocPanel",       body:"#roc_list"},       // one row per operations center
   {sel:"#pathPanel"},                              // the Path planning card (2026-10-13): one form, scroll whole
   {sel:"#nogoKey",        body:".nkbody"},         // the NOGO key (2026-10-18: "too small to read and cannot be moved")
+  {sel:"#askCard"},                                // Ask the manuals (2026-12-04): a fixed height its conversation scrolls in
 ];
 function loadCardSizes(){ return lsGet(CARD_SIZE_KEY, {}); }
 // ONLY A SIZE THE OPERATOR SET. Several cards carry an authored inline width in the markup,
@@ -32414,6 +32447,30 @@ $("#sp_water_ref").onclick = ()=>{
 const QS_KEY = "asv_qs_seen_v1";
 $("#helpBtn").onclick = () => { openDoc("onepage"); lsSet(QS_KEY, true); $("#helpBtn").classList.remove("on"); };
 if(lsGet(QS_KEY, null) == null) $("#helpBtn").classList.add("on");
+
+// --- ASK THE MANUALS: the question box (2026-12-04, phase 2 of MANUAL_ASSISTANT_PLAN.md) ------------------------------ //
+// (The operator: "I'd create the UI in a separate card in the controls browser".) The card's markup says what it is; the
+// widget inside it is docs/ask_manuals.py's, which mounts itself on #askBody and asks the console (/ask). This is only
+// whether the card is OPEN - one localStorage key, so the command bar's ASK, the controls window's pill and the card's x
+// all set the same thing, in whichever window, and the storage event carries it to the other. Open until closed: the
+// card is the way in. Where it shows is the split's, as for every card (body.ui-split hides it on the chart while the
+// controls window holds the cards; ui-away hides that window's cards while the chart holds them).
+const ASK_OPEN_KEY = "asv_ask_open_v1";
+const ASKCARD_KEY = "asv_askcard_pos_v1";
+function askOpen(){ return lsBool(ASK_OPEN_KEY, true); }
+function askApply(){
+  const open = askOpen();
+  showPanel($("#askCard"), open);
+  for(const id of ["#askBtn", "#askCtl"]){ const b = $(id); if(b) b.classList.toggle("on", open); }
+  syncUICards();                                  // the controls window: its .uicard follows the card (a no-op elsewhere)
+}
+function askSet(open){ lsSet(ASK_OPEN_KEY, !!open); askApply(); }
+$("#askBtn").onclick = () => askSet(!askOpen());
+$("#askCtl").onclick = () => askSet(!askOpen());
+$("#askClose").onclick = e => { e.stopPropagation(); askSet(false); };
+window.addEventListener("storage", e => { if(e.key === ASK_OPEN_KEY) askApply(); });
+makeDraggablePanel($("#askCard"), $("#askCardHead"), {key: ASKCARD_KEY, unanchor: "right", ignore: "#askClose"});
+askApply();
 boundaryShow = lsBool(BND_VIS_KEY, true);       // shown unless explicitly turned off
 $("#areaBtn").classList.toggle("on", boundaryShow);
 if(lsBool(AIS_KEY, false)) setAIS(true);        // restore AIS layer toggle
@@ -32437,5 +32494,7 @@ setupUISplit();
 // the controls window asks the console whether the chart is still running (chartWatchVerdict)
 if(UIROLE === "controls") chartWatchStart();
 </script>
+<!-- the Ask card's question box: docs/ask_manuals.py's own widget, served by the console (asv_console.load_ask) -->
+<script src="/ask/widget.js"></script>
 </body>
 </html>

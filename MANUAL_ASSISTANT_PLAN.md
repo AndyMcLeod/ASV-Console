@@ -325,3 +325,40 @@ console's server.
 
 This is the gap phase 4's embeddings exist to close. It is now a measured gap rather than a guess, and the
 question set will show whether they close it.
+
+## 16. Phase 2 as built (2026-12-04)
+
+**What it is.** The console loads `docs/ask_manuals.py` by path at start-up (`load_ask`), builds the index on a
+background thread, and answers the four routes of section 9.3 through `Library.http`. The page has `#askCard`, a
+local card that mounts the program's own widget, and two ASK buttons. `tests/ask_card.py` holds it: 16 checks,
+about 4 s, 13 of 13 mutants caught across the page, the widget and the console.
+
+**Done when, checked live on a scratch console:** a question asked in the controls window is answered there; after
+"⇄ Cards to chart" the card is on the chart window with the same conversation, scrolled to the newest answer, and
+it comes back the same way; a reload keeps the conversation; typing in the box, its keys and sending put
+nothing on the window bus; OPEN served the PDF inline.
+
+**Decisions made while building it:**
+- **The card's OPEN links use `/ask/doc/<id>`, not `/docs/<id>`** (section 9.1 said the latter). The program's
+  own route opens a document by its id in the index, under the same rule as `/docs/<id>` (never a path), and it
+  keeps the widget the same in the console and standalone. `/docs/<id>` stays for the command bar's buttons.
+- **Open or closed is one flag, `asv_ask_open_v1`,** open by default and followed by the other window through the
+  storage event, so the command bar's ASK can close the card while it sits in the controls window.
+- **Where the ASK buttons are.** One on the chart's command bar after DEV, and one fixed at the controls window's
+  lower left. A pill at the top right was tried first and covered the Alerts card's ON CHART button.
+- **The thread keeps to its newest answer when it is shown again.** Hidden by a swap, the list cannot be scrolled;
+  shown again, a ResizeObserver scrolls it to the end unless the reader has scrolled up. Only the reader's wheel,
+  touch or held pointer counts: the list's own scroll is reported a frame late, and read as a scroll up it left
+  the thread half-way (measured 711 of 1,420 px).
+- **A question is not a command.** `POST /ask` is handled before the command path: any tab may ask, nothing is
+  written to the session record, and it is still held to the console's rule for a POST (labeled JSON or 415; a
+  body over 64 KB is 413, unread).
+- **A broken or missing program costs only the card.** The console starts, its start-up lines say why, and
+  `/ask/widget.js` writes that reason into the card as text.
+- **The question set, re-scored on the rebuilt manuals:** 33 of 36 in scope found and answered (92%, was 34),
+  12 of 12 out of scope stopped. The new miss is "Why is the console disarmed when it starts up?". The Technical
+  manual's new 5.3 text on `load_ask` talks about the console's start-up lines, so 5.3 now ranks second, and none
+  of the top three passages holds "disarmed": coverage 0.62, under the 0.65 gate. Before this it was found at rank
+  5 with coverage 0.79, already a marginal hit. The suite's floor is 90%, so **one more miss fails it**: the next
+  manual change that moves a question should be met by better retrieval (phase 4) or more questions, not by
+  rewording a manual to suit the question set.

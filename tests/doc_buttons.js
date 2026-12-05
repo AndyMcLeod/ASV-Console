@@ -77,7 +77,8 @@ check("1. FOUR BUTTONS ON THE CHART'S COMMAND BAR, at its left end: each .ctl.sm
             && /Technical Manual/.test(btn("tech")[1]) && /Development Guide/.test(btn("dev")[1])
             && at("quick") < at("ops") && at("ops") < at("tech") && at("tech") < at("dev")
             && at("dev") < bar.indexOf('id="zin"') && at("dev") < bar.indexOf('id="b_arm"') && at("dev") < bar.indexOf('id="b_estop"')
-            && /id="doc_dev"[^\n]*\n\s*<span class="cdiv"><\/span>\s*\n\s*<button class="ctl" id="zin"/.test(bar),
+            // the Ask card's ASK (2026-12-04, tests/ask_card.py) is the one button that may close the group
+            && /id="doc_dev"[^\n]*\n(\s*<!--[^\n]*-->\s*\n\s*<button class="ctl small" id="askBtn"[^\n]*\n)?\s*<span class="cdiv"><\/span>\s*\n\s*<button class="ctl" id="zin"/.test(bar),
       () => JSON.stringify({ found: IDS.map(id => !!btn(id)), titles: IDS.map(id => btn(id) && btn(id)[1]) }));
 
 // ---- 2-3. openDoc and the wiring, in a world of their own ------------------------------------------------------- //

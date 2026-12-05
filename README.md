@@ -6339,7 +6339,17 @@ python docs/ask_manuals.py --index         # what was read, what was skipped and
 `docs/ask_manuals.json` says which files are manuals (the four documents, not the one-page Quick Start, the
 reviews or the deck) and their short names. The index is kept in `docs/.ask_manuals/` (ignored by git) and
 follows a rebuilt document on the next question. The program names no application: copied into another
-application's document folder, it answers from that folder's manuals instead. The console's Ask card is phase 2.
+application's document folder, it answers from that folder's manuals instead.
+
+**In the console, the Ask card** (phase 2). The console loads `docs/ask_manuals.py` at start-up and answers
+`/ask`, `/ask/status`, `/ask/doc/<id>` and `/ask/widget.js` through it; its start-up lines say
+`Ask the manuals: answering from docs`, or `NOT AVAILABLE` and why, in which case only the card is lost. The card
+is its own card in the controls window: **ASK** at the controls window's lower left opens and closes it, as does
+**ASK** on the chart's command bar, and it moves with **⇄ Cards to chart** like the other cards, its conversation
+with it. It is a local card, not mirrored from the chart: each window runs its own and asks the console itself,
+nothing typed in it reaches the console's shortcuts or the controls relay, and a question is not a command, so any
+tab may ask and questions are not written to the session record. Operations manual 15.4 is the operator's view;
+Technical manual 6.2 and 10 the design and the routes. `tests/ask_card.py` holds it.
 
 How well it finds things is measured, not assumed: `tests/fixtures/ask_manuals_eval.json` holds 36 questions the
 manuals answer and 12 they do not, and
@@ -6348,7 +6358,8 @@ manuals answer and 12 they do not, and
 python docs/ask_manuals.py --eval tests/fixtures/ask_manuals_eval.json --verbose
 ```
 
-scores them (2026-12-04: 34 of 36 found in the top 5, 12 of 12 stopped). `tests/ask_manuals.py` holds that score
+scores them (2026-12-04: 34 of 36 found in the top 5, 12 of 12 stopped; 33 of 36 once the manuals described
+the Ask card, `MANUAL_ASSISTANT_PLAN.md` section 16 says why). `tests/ask_manuals.py` holds that score
 to at least 90% and every out-of-scope question stopped, in the pre-commit suite.
 
 ## Tests & git hooks

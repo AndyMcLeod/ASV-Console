@@ -48,6 +48,7 @@ import collections
 import gc
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -119,6 +120,60 @@ def doc_path(doc):
     """The document's file for an id the bar knows (DOC_FILES), or None: the id picks the file, never the caller."""
     name = DOC_FILES.get(str(doc or ""))
     return os.path.join(DOCS_DIR, name) if name else None
+
+
+# ASK THE MANUALS (2026-12-04, phase 2 of MANUAL_ASSISTANT_PLAN.md; the operator: "I'd create the UI in a separate card in
+# the controls browser"). docs/ask_manuals.py is a drop-in program that answers a question from the manuals in its own
+# folder, and from nothing else, by QUOTING them. The console LOADS it from there by its path at start-up - it is the docs
+# folder's file, not a module of the console's - and answers /ask* through its Library.http: the Ask card on the page
+# asks it. Its index is brought up to date on a thread of its own, so the first question does not wait for the read. A
+# console without the file, or with one that will not load, runs as before: /ask* says why, in words, and so does the card.
+ASK = {"lib": None, "why": "it has not been loaded"}
+ASK_MAX_BODY = 64 * 1024                      # the program's own cap on a question's request (MAX_BODY there)
+
+
+def _rel_to_app(path):
+    try:
+        return os.path.relpath(path, APP_DIR).replace(os.sep, "/")
+    except ValueError:                        # another drive (a test's temp folder): the path as it is
+        return path
+
+
+def load_ask(path=None, index=True):
+    """Load the question box from `path` (default docs/ask_manuals.py): its Library over the folder the file is in, and -
+    with `index` - that folder read on a daemon thread. -> the Library, or None with ASK["why"] saying why."""
+    path = path or os.path.join(DOCS_DIR, "ask_manuals.py")
+    rel = _rel_to_app(path)
+    if not os.path.isfile(path):
+        ASK.update(lib=None, why="%s is not on this console's disk" % rel)
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("ask_manuals", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        lib = mod.Library(os.path.dirname(os.path.abspath(path)))
+    except Exception as e:                    # noqa: BLE001 - whatever the file does, the console still starts
+        ASK.update(lib=None, why="%s did not load (%s: %s)" % (rel, type(e).__name__, e))
+        return None
+    ASK.update(lib=lib, why=None)
+    if index:
+        threading.Thread(target=_ask_index, args=(lib,), daemon=True, name="ask-index").start()
+    return lib
+
+
+def _ask_index(lib):
+    try:
+        lib.refresh(force=True)
+    except Exception as e:                    # noqa: BLE001 - said, and the next question tries again
+        print("[ask] the manuals could not be read: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+
+
+def ask_unavailable_js(why):
+    """/ask/widget.js when the program is not loaded: the card says why, as text, in place of the question box."""
+    msg = "Ask the manuals is not available on this console: %s." % why
+    return ("(function(){var m=%s;function f(){Array.prototype.forEach.call(document.querySelectorAll("
+            "'[data-ask-manuals]'),function(r){r.textContent=m;});}if(document.readyState==='loading')"
+            "document.addEventListener('DOMContentLoaded',f);else f();})();\n" % json.dumps(msg))
 # Per-vessel configuration files (one self-contained JSON per modeled ASV). The
 # active vessel supplies every hull/propulsion/maneuvering/power parameter the
 # simulator and the UI use, so those values live in ONE place (the vessel file)
@@ -12101,6 +12156,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _serve_ask(self, method, path, body=b""):
+        """/ask* - the manuals' question box (load_ask): its widget, its status, a question, a document by its index id.
+        The program answers; this only carries its (code, headers, bytes) out. Not loaded: the widget says why on the
+        card, and every other route is a 503 that says it."""
+        lib = ASK["lib"]
+        if lib is None:
+            if method == "GET" and path == "/ask/widget.js":
+                return self._send(200, ask_unavailable_js(ASK["why"]), "text/javascript; charset=utf-8")
+            return self._send(503, json.dumps({"error": "Ask the manuals is not available on this console: %s"
+                                                        % ASK["why"]}))
+        code, headers, data = lib.http(method, path, body)
+        self.send_response(code)
+        for k, v in headers:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _ask_post(self):
+        """POST /ask - a QUESTION, NOT A COMMAND: answered for any tab, the controls window and a view-only tab alike
+        (nothing in it moves the boat), and kept out of the session record, which is the record of what was commanded.
+        It is held to the console's own rule for a POST all the same: labeled JSON, or refused 415 (post_refusal - a page
+        on another site cannot make a browser ask it), and a body over ASK_MAX_BODY is refused unread."""
+        refused = post_refusal("/ask", self.headers.get("Content-Type"), {})
+        if refused:
+            return self._send(refused[0], json.dumps(refused[1]))
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            n = 0
+        if n > ASK_MAX_BODY:
+            self.close_connection = True      # the body is not read, so this connection cannot carry another request
+            return self._send(413, json.dumps({"error": "a question's request is limited to %d bytes" % ASK_MAX_BODY}))
+        self._serve_ask("POST", "/ask", self.rfile.read(n) if n > 0 else b"")
+
     def do_GET(self):
         root = self.path.split("?", 1)[0]            # tolerate a ?cb= cache-buster on the page URL
         if root == "/" or root.startswith("/index"):
@@ -12130,6 +12220,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(404, json.dumps({"error": "no such module"}))
         elif root.startswith("/docs/"):              # one of the documents, a PDF inline (the bar's buttons, the ? button)
             self._serve_doc(root[len("/docs/"):])
+        elif root == "/ask" or root.startswith("/ask/"):   # the manuals' question box (load_ask; the Ask card)
+            self._serve_ask("GET", root)
         elif self.path == "/playback" or self.path.startswith("/playback?"):
             try:
                 html = load_static("playback.html")
@@ -12409,6 +12501,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps(data))
 
     def do_POST(self):
+        if self.path.split("?", 1)[0] == "/ask":   # a question to the manuals, not a command (_ask_post): before the
+            return self._ask_post()                 # body is parsed as one, refused as one or recorded as one
         rx_t = time.time()                       # when the operator's request ARRIVED (the record's own t is later)
         body = self._read_json()
         refused = post_refusal(self.path, self.headers.get("Content-Type"), body)   # review #25: JSON, or a stop
@@ -15448,6 +15542,7 @@ def main():
     STORAGE.start()                               # sizes of logs/ and charts/, and a warning when a drive runs low
     SUPERVISION.start()                           # says when the supervising tab stops reporting (review #14)
     STOFS.start()                                 # NOAA STOFS-3D's surge forecast, fetched for the domain she is in
+    load_ask()                                    # the manuals' question box (the Ask card), its index read alongside
     if LOG.enabled:
         LOG.event("session_start", pid=os.getpid(), argv=_argv_redacted(sys.argv[1:]),
                   host=args.host, port=args.port)
@@ -15484,6 +15579,8 @@ def main():
     print("  RC transmitter is master - this console is additive shore-side C2.")
     if LOG.enabled:
         print("  Recording session to %s" % LOG.path)
+    print("  Ask the manuals: %s" % ("answering from %s" % _rel_to_app(ASK["lib"].root) if ASK["lib"]
+                                     else "NOT AVAILABLE - %s" % ASK["why"]))
     print("  (Ctrl-C to stop)")
 
     # ⚠ SET BEFORE, AND OUTSIDE, THE BROWSER BLOCK. These say whether the station windows
