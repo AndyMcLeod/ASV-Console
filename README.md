@@ -2078,7 +2078,20 @@ plain. `tests/path_card.js` 15.
    the vessel can sit in — it widens the ENC extract to cover the point first, so a distant
    home can't read as "clear" merely because nothing is loaded near it. It warns rather
    than refuses: the point you picked is the point you asked for, and RTH still refuses a
-   route it cannot plan. **Measure** is click → move → click: the leg follows the
+   route it cannot plan. **The test is the hold-point test a return is planned with, and it
+   warns for tight water too (2026-12-06):** a return holds her *off* a HOME inside a
+   keep-out, or in clear water too tight to hold in, at the nearest clear water within
+   max(150 m, 20 x the buffer) of it, and refuses only a HOME with no such water inside that
+   reach. The banner says which of the two a Return-to-Home *now* would do, and why (what
+   the point sits in, or how little clear water it has):
+   `would hold her N m off it, at the nearest clear water`, or `would be REFUSED`. It is
+   judged by the chart, the hold radius and the set she is in at that moment; a return is
+   planned round the vessels not under way as well, which this test does not see. Before,
+   the test asked only whether the point lay inside a keep-out, so the banner said
+   `may be REFUSED` of a HOME the return merely holds her off, and nothing of one in tight
+   water. A point that could not be checked (the keep-out model not loaded, or the chart not
+   read over it) still says so, and that a return `may be REFUSED`.
+   **Measure** is click → move → click: the leg follows the
    pointer and the reading — **distance and true bearing** — is drawn **along the
    line**, rotated to it and flipped so it never reads upside-down. Distance goes
    through the same `fmtDist()` as every other long distance, so a measurement follows
