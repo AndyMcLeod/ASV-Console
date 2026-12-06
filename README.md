@@ -940,7 +940,9 @@ contact under a mile away read 26 nm and never closed); its AIS card is the char
 crossing the survey area reconfigures nothing**. A vessel **not under way** - moored, at anchor or stopped - is
 the one exception, and only for a **passage** (2026-10-07): a Go-To, an RTH, a drawn transit and an Upload's
 transit legs are planned round her at the standoff, as round a pier, from the traffic read along the whole route
-as it is planned, and the banner names her; a survey's own committed lines are never moved for
+as it is planned - and read again before a plan made again after a wider chart read (2026-12-06) - and the
+banner names her. The END of a Go-To, an RTH, a drawn transit and a passage section is held off her as off a
+pier (a transit's last point and a section's end since 2026-12-06). A survey's own committed lines are never moved for
 her - though since 4 November a NEW pattern's **Punch Out** clips its coverage round every vessel
 not under way at punch time (the summary counts them; a stale feed clips round nothing and says
 so), and coverage she settles on later is struck at the resume. After a contact has stopped or steered the
@@ -1365,7 +1367,8 @@ ship near the point was inside it: held 51 m short of FRIGGA, the vessel was tol
 counts the contacts the guard sees - for the guard's own hold, the Hold button, an escape, the end
 of an uploaded plan, and a Go-To, Return-to-Home or drawn transit, whose planned disc is cut to
 the smaller of the two before anything reads it - and a boat set beyond it is routed back round
-the contact too. Plans still never see a contact. **A link that reports no set is given the
+the contact too. Plans still never see a contact under way (since 2026-10-07 they count those not
+under way). **A link that reports no set is given the
 stream forecast.** Only the simulator wrote the set (`env_set_kn`), so a vessel link that
 reports none read as slack water to everything that uses it: the guard's drift and standoff, the
 slowest speed that makes way, the hold margins. The console already fetches NOAA's forecast of
@@ -2092,17 +2095,24 @@ plain. `tests/path_card.js` 15.
    ship moored, at anchor or stopped the banner says what a return would do about her: hold
    her off it, or refuse it where the ship leaves no clear water in reach (deep inside the
    watch circle of one at anchor, say). It names the ship, unless the point also lies in a
-   charted keep-out, which is named in her place. A HOME just outside that water, with too
-   little room to hold in, is said as too tight to hold in, as it is beside any keep-out. A
-   vessel under way is not counted (the guard answers her), and an AIS feed that does not
-   answer leaves the chart alone, which is all a return planned at that moment would have.
-   So does a HOME more than 50 km from her: the way home from there is not that plan but a
-   passage (or is refused, where none can be planned), and a passage's hold point is tested
-   against the chart alone, so the vessels are neither read nor counted for it
-   (`tests/measure_tool.js` 15b7-15b7f, `tests/chart_box.js` 10b-10c, `tests/ais_keepout.js` M10).
-   One difference is older than this test and is left as it was: a return whose chart read
-   has to be widened plans again with the vessels it read first, and counts none of them
-   once that read is over 40 s old. Before,
+   charted keep-out area, which is named in her place. A HOME just outside that water, with
+   too little room to hold in, is said as too tight to hold in, as it is beside any keep-out.
+   A vessel under way is not counted (the
+   guard answers her), and an AIS feed that does not answer leaves the chart alone, which is
+   all a return planned at that moment would have. **The vessels are counted at any distance
+   from her (2026-12-06).** From more than 50 km the way home is a passage (or is refused,
+   where none can be planned), and a passage section's end is now tested in the model its
+   route is laid in - the vessels not under way included - as a drawn transit's last point
+   is; both were tested against the chart alone, so for a HOME that far the vessels were
+   neither read nor counted. And a return whose chart read has to be widened (53 to 65 s on
+   the live checks), or read out to an approach's end, now reads the vessels again before it
+   plans again, along the route that read covers (where the feed answers: a read made again
+   that gets no answer leaves the first): it planned again with the vessels it had read
+   first, and counted none of them once that read was over 40 s old. One difference
+   stays: a passage tests a section's end at the lowest water predicted while she sails it,
+   where this test takes the water now (`tests/measure_tool.js` 15b7-15b7f,
+   `tests/chart_box.js` 10b-10k, `tests/ais_keepout.js` M10-M11, `tests/route_worker.js` 3c).
+   Before,
    the test asked only whether the point lay inside a keep-out, so the banner said
    `may be REFUSED` of a HOME the return merely holds her off, and nothing of one in tight
    water or beside a moored ship. A point that could not be checked (the keep-out model not
@@ -4330,7 +4340,8 @@ plain. `tests/path_card.js` 15.
    sails it. The coarse plan is cut into **sections** of about 20 km, each ending at a port (a fuel
    stop or the arrival) or at a point with water clear all round it to hold in, and never beside a
    danger or inside a port's 4 km circle. Each section is planned in detail by the console's own
-   planner as a Transit is (lanes, the chart image, moored AIS, against the guard's own chart), and
+   planner as a Transit is (lanes, the chart image, moored AIS - its end held off a vessel not under
+   way, as a Transit's last point is, since 2026-12-06 - against the guard's own chart), and
    sent as a Transit of what she has left plus the section, so the new end carries its own hold disc
    and arrival coast. In the supervising window the next section is planned and sent **a whole
    section ahead of her** (2026-10-15, Andy: "between passage segments there should be no pause"):

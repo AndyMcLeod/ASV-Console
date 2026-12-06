@@ -468,7 +468,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
   const BHOLD_SRC = noComments(PAGE.slice(BH, PAGE.indexOf('$("#', BH + 10)));
   check("9b. ... and RTH, Transit, Hold and the guard's hold rung all send it too",
         () => /routeCmd\("\/api\/cmd\/rth", \{route:plan\.route, hold_clear_m:plan\.holdClear,[\s\S]{0,120}?\}\)/.test(rth)
-              && /tgt = transit\[transit\.length-1\], o = holdOpts\(\)/.test(tran) && /ht = holdTarget\(tgt, o\);/.test(tran)
+              && /tgt = transit\[transit\.length-1\], o = holdOpts\(\)/.test(tran) && /ht = passageHoldTarget\(tgt, o\);/.test(tran)
               && /\{op: "holdRoute", args: \{target: tgt, holdOpts: o,/.test(tran)
               && /routeCmd\("\/api\/cmd\/transit", \{route: plan\.route, hold_clear_m: plan\.holdClear,[\s\S]{0,120}?\}\)/.test(tran)
               && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}\)/.test(guard)
@@ -477,8 +477,10 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
               // the window - a check measuring distance rather than the property.
               && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}\)/.test(BHOLD_SRC),
         "every holding command tells the vessel how much water it has");
-  // 9b2. ... AND THE DISC A PLANNED HOLD SENDS COUNTS THE CONTACTS (2026-09-29). The plan's disc is measured against
-  // the chart alone, so Go-To, RTH and Transit correct it (holdClearWithContacts) BEFORE anything reads it: the coast
+  // 9b2. ... AND THE DISC A PLANNED HOLD SENDS COUNTS THE CONTACTS (2026-09-29). The plan's disc is measured in
+  // passageKo's model - the chart's, and the vessels not under way in the plan's read (a drawn transit's since
+  // 2026-12-06) - and never a contact under way, so Go-To, RTH and Transit correct it (holdClearWithContacts) BEFORE
+  // anything reads it: the coast
   // solve, the command and the Intent card all take `plan.holdClear`, and a correction after the coast solve would let
   // a coast-in be judged against water with a ship in it. What ships is tested in tests/command_result.js 10b.
   const before = (src, a, ...later) => { const i = src.indexOf(a);
@@ -490,7 +492,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
                         "solveCoastFor(plan)", 'routeCmd("/api/cmd/rth", {route:plan.route')
               && before(tran, "plan.holdClear = holdClearWithContacts(ht.to, ht.holdClear)",
                         'routeCmd("/api/cmd/transit", {route: plan.route'),
-        "a disc measured against the chart alone lets a boat set off station drive back through a moored ship");
+        "a disc measured without the contacts the guard sees lets a boat set off station drive back through a ship");
   // 9c. EVERY hold point is chosen against the SAME water. Four call sites reach the
   // planner; if one of them forgets the set, a berth commanded from that button is sized by
   // a different rule than the others - and the one that forgets is the one that hits a pier.

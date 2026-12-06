@@ -3,8 +3,9 @@
 // ⚠ WHY (2026-10-12, Andy: "move the route planner into a worker"). A Go-To up the Piscataqua held his supervising
 // page's thread 11 s, read the chart wider, and held it 17.8 s more: the clearance guard, the readouts and the controls
 // all stopped for as long as the search ran, a second chart tab took supervision from the silent one, and the Go-To it
-// then sent was refused. The search is passage.js's own - planNogoRoute, routePlan, holdTarget - unchanged; only WHERE
-// it runs moves. The page (asv.html planOffThread) sends what the planner reads and takes back what it returns.
+// then sent was refused. The search is passage.js's own - planNogoRoute, routePlan, holdTarget (and passageHoldTarget,
+// holdTarget in the model a route is laid in, since 2026-12-06) - unchanged; only WHERE it runs moves. The page
+// (asv.html planOffThread) sends what the planner reads and takes back what it returns.
 //
 // WHAT THE PLANNER READS, and so all that is sent (passage.js, and the chart.js / keepouts.js / hold.js / routing.js
 // bodies it calls, which take the model as an argument): nogo.ko, nogo.frame, nogo.buffer, nogo.bbox, nogo.unread,
@@ -22,7 +23,7 @@
 // each decided for themselves would drift; this one does as it is told, in the order the searches were sent.
 import { V, nogo, sea } from "./state.js";
 import { planeFrame } from "./geodesy.js";
-import { planNogoRoute, routePlan, holdTarget, legPath, beyondChart } from "./passage.js";
+import { planNogoRoute, routePlan, passageHoldTarget, legPath, beyondChart } from "./passage.js";
 
 const models = new Map();
 
@@ -112,10 +113,11 @@ function withSvKo(ropts){
 function run(op, a){
   if(op === "nogo") return planNogoRoute(a.from, a.to, withKo(a.opts));
   if(op === "route") return routePlan(a.start, a.wps, a.keepRightAll, a.standoffM, a.transitAt, withSvKo(a.ropts));
-  // A drawn transit and a passage's section: where she will hold (holdTarget), then the route to it - one search,
-  // as the page's own closure runs them, and the hold point back with the plan.
+  // A drawn transit and a passage's section: where she will hold, then the route to it - one search, as the page's own
+  // closure runs them, and the hold point back with the plan. Where she will hold is asked in the model the route to it
+  // is laid in - the vessels not under way with the chart's (passageHoldTarget, 2026-12-06) - as planNogoRoute asks it.
   if(op === "holdRoute"){
-    const ht = holdTarget(a.target, a.holdOpts);
+    const ht = passageHoldTarget(a.target, a.holdOpts);
     if(ht.error) return {ht, plan: null};
     return {ht, plan: routePlan(a.start, [...(a.via || []), ht.to], a.keepRightAll, a.standoffM, undefined, a.ropts)};
   }

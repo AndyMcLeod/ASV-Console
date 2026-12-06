@@ -621,6 +621,39 @@ console.log("An AIS contact as a keep-out:");
           && open.polys.length === 0 && !("moored" in open),
         "handed a read: " + named(kMine) + "; handed null: " + (kNull === open ? "the chart's model" : named(kNull))
           + "; handed nothing: " + named(kPlan) + "; no plan's read, handed one: " + named(kMine2));
+  // PROVEN BY MUTATION, 2026-12-06 - 3 mutants of passage.js passageHoldTarget, each ONE change on a scratch clone of
+  // the tree with this suite run there, 3 of 3 caught:
+  //   it lays no vessels (the chart's model alone)              -> M11
+  //   it ignores a model the caller hands in                    -> M11
+  //   it drops the caller's options with the vessels' model     -> M11
+  // M11 (2026-12-06; Andy: "Yes fix both"). WHERE SHE WILL HOLD AT A ROUTE'S END, TESTED IN THE MODEL THE ROUTE IS LAID IN
+  // (passage.js passageHoldTarget). A drawn transit's last point and a passage section's end (route_job.js holdRoute, the
+  // page's closures in doTransit and sailSend) were tested in the chart's model alone, while planNogoRoute tests its own
+  // hold point in passageKo's - and routePlan lays every leg round the vessels not under way. Beside a stopped ship it now
+  // holds her off as planNogoRoute's own hold point does: the same point, the same distance, named for her. With no read
+  // it is holdTarget's own answer; a model the caller hands in (`opts.ko`) is tested as it is; and the caller's options
+  // - the set she holds in - go with the model (1 m/s here: 72 m off, where with no set it is 60).
+  const TP = ll(0, 31), O11 = { holdR: 2, setMs: 1.0, setDeg: 0 };
+  nogo.ais = { vessels: [ship()], polledAt: Date.now() };
+  const hp = P.passageHoldTarget(TP, O11), bx11 = P.planNogoRoute(ll(-700, 600), TP, O11);
+  const own11 = P.passageHoldTarget(TP, { ...O11, ko: open }), calm11 = P.passageHoldTarget(TP, { holdR: 2, setMs: 0 });
+  nogo.ais = null;
+  const bare11 = P.passageHoldTarget(TP, O11), chart11 = P.holdTarget(TP, O11);
+  const end11 = bx11.route && bx11.route.length ? ref.toEN(bx11.route[bx11.route.length - 1]) : null;
+  const at11 = hp && hp.to ? ref.toEN(hp.to) : null;
+  check("M11. WHERE SHE WILL HOLD AT A ROUTE'S END IS TESTED IN THE MODEL THE ROUTE IS LAID IN (passageHoldTarget: a drawn "
+        + "transit's last point, a passage section's end): 31 m off a stopped ship's center she is held off her clear water "
+        + "as the boxed plan's own hold point is - the same point, the same distance, named for her; with no read it is "
+        + "holdTarget's own answer; a model handed in is tested as it is; and the caller's set goes with the model",
+        !!hp.heldOff && hp.heldOff.kind === "AIS: TESTSHIP (132 x 22 m, stopped)" && !!bx11.heldOff && hp.heldOff.m === bx11.heldOff.m
+          && hp.heldOff.m === 72 && end11 && at11 && Math.hypot(end11.e - at11.e, end11.n - at11.n) < 0.5
+          && own11.heldOff === null && !!calm11.heldOff && calm11.heldOff.m === 60
+          && bare11.heldOff === null && JSON.stringify(bare11) === JSON.stringify(chart11),
+        "held off " + (hp.heldOff ? hp.heldOff.m + " m (" + hp.heldOff.kind + ")" : "nowhere") + "; the boxed plan "
+          + (bx11.heldOff ? bx11.heldOff.m + " m" : "not held off") + (end11 && at11 ? ", its end " + Math.hypot(end11.e - at11.e, end11.n - at11.n).toFixed(2) + " m from it" : "")
+          + "; a model handed in: " + (own11.heldOff ? own11.heldOff.m + " m" : "not held off") + "; no set: "
+          + (calm11.heldOff ? calm11.heldOff.m + " m" : "not held off") + "; no read: "
+          + (bare11.heldOff ? bare11.heldOff.m + " m" : "not held off") + (JSON.stringify(bare11) === JSON.stringify(chart11) ? ", holdTarget's own" : ", NOT holdTarget's"));
   nogo.ais = null;
   Object.assign(nogo, saved);
 }

@@ -203,6 +203,7 @@ const ENC_MAX_SPAN_DEG = declValue("ENC_MAX_SPAN_DEG");
 const STALL_TICK_MS = +(H.match(/const STALL_TICK_MS = (\d+)/) || [])[1];
 const beyondChartSay = P.beyondChartSay, beyondChart = P.beyondChart;
 let banners = [], downs = [], covers = [], aisTaken = 0, coverAnswer = null;
+let onCover = null;                                 // (what happens while a read is waited on - the clock moved on: 10d-10k)
 function showBanner(t) { banners.push(t); }
 function takeDownBanner(re) { downs.push(re); }
 function aisKeepoutsNow() { aisTaken++; return []; }
@@ -215,6 +216,7 @@ function logClient(kind, data) { logs.push({ kind, data }); }
 const FAIL_WHY = "ENC offline (no cache for this area)";
 async function ensureNogoCovers(pts, padM, opts) {
   covers.push({ pts: pts.map((p) => ({ lat: p.lat, lon: p.lon })), padM, opts: opts && { ...opts } });
+  if (onCover) onCover(pts, padM, opts);
   await Promise.resolve();
   if (coverAnswer) {
     const ok = coverAnswer();
@@ -261,7 +263,7 @@ const openWaterRead = async () => null;
 const commandReads = eval("(" + grab("commandReads") + ")");
 // eslint-disable-next-line no-eval
 const planInsideChart = eval("(" + grab("planInsideChart") + ")");
-const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; coverAnswer = null; logs = []; };
+const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; coverAnswer = null; logs = []; onCover = null; };
 
 (async () => {
   // 4. THE LOOP, END TO END, on the miniature world
@@ -599,7 +601,7 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
         () => /mode==="uncharted" \? unchartedTip\(plan\.uncharted, "Go-To a point part of the way there first\."\)/.test(go)
               && /plan\.reason\.mode==="uncharted" \? unchartedTip\(plan\.uncharted, "Go-To a point on the way home first, or set Home nearer\."\)/.test(rth),
         "doGoTo / doRTH");
-  const iTrPlan = tr.indexOf("await planInsideChart("), iTrHt = tr.indexOf("ht = holdTarget("),
+  const iTrPlan = tr.indexOf("await planInsideChart("), iTrHt = tr.indexOf("ht = passageHoldTarget("),
         iTrUn = tr.indexOf("if(plan.uncharted){"), iTrPost = tr.indexOf('routeCmd("/api/cmd/transit"'), iTrDraw = tr.indexOf("runRoute = plan.route");
   check("6c. the Transit works out its hold point INSIDE the plan (on the model the route is judged by), and refuses "
         + "an uncharted plan before it draws or posts anything",
@@ -607,7 +609,7 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
               && /const from = \{lat:asv\.lat,lon:asv\.lon\}, tgt = transit\[transit\.length-1\], o = holdOpts\(\), via = transit\.slice\(0,-1\),\s*\n\s*std = transitStandoffM\(\);/.test(tr)
               && /return routePlan\(from, line, true, std\);/.test(tr)
               && /if\(ht !== null && ht\.error\)\{/.test(tr),                   // null when refused before any planning (4h)
-        "planInsideChart " + iTrPlan + ", holdTarget " + iTrHt + ", uncharted refusal " + iTrUn + ", post " + iTrPost + ", draw " + iTrDraw);
+        "planInsideChart " + iTrPlan + ", passageHoldTarget " + iTrHt + ", uncharted refusal " + iTrUn + ", post " + iTrPost + ", draw " + iTrDraw);
   const iUpPlan = up.indexOf("await planInsideChart("), iUpUn = up.indexOf("if(plan.uncharted){"),
         iUpPost = up.indexOf('cmd("/api/cmd/upload", {route: plan.route'), iUpDraw = up.indexOf("runRoute = plan.route");
   check("6d. the Upload plans through it with its own {plan: true} (each survey's water read again), and refuses an "
@@ -633,7 +635,7 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
   // out inside the plan, an uncharted plan refused before anything is posted or drawn. (Posted as a Transit, or as an
   // RTH on the way home along a passage - step 6.)
   const ss = grab("sailSend");
-  const iSsPlan = ss.indexOf("await planInsideChart("), iSsHt = ss.indexOf("ht = holdTarget("),
+  const iSsPlan = ss.indexOf("await planInsideChart("), iSsHt = ss.indexOf("ht = passageHoldTarget("),
         iSsUn = ss.indexOf("if(plan.uncharted)"), iSsPost = ss.indexOf('const r = await routeCmd(home ? "/api/cmd/rth" : "/api/cmd/transit"'),
         iSsDraw = ss.indexOf("runRoute = route");
   check("6c2. a passage's section plans as the Transit does: inside planInsideChart, its hold point inside the plan, an "
@@ -643,7 +645,7 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
               // (a port's section planned as a Go-To is: `line` drops the coarse points there, 2026-10-14 - tests/passage_sail.js 8c)
               // (open water first on every leg of a section, 2026-10-14 - tests/open_water.js)
               && /return routePlan\(from, \[\.\.\.via, ht\.to\], true, std, undefined, \{openWater: ow\}\);/.test(ss),
-        "planInsideChart " + iSsPlan + ", holdTarget " + iSsHt + ", uncharted refusal " + iSsUn + ", post " + iSsPost + ", draw " + iSsDraw);
+        "planInsideChart " + iSsPlan + ", passageHoldTarget " + iSsHt + ", uncharted refusal " + iSsUn + ", post " + iSsPost + ", draw " + iSsDraw);
   const pv = fs.readFileSync(path.join(__dirname, "..", "static", "js", "passage.js"), "utf8").split("\r\n").join("\n");
   // (with the water no chart covers, nogo.unread, since 2026-10-11 - the layered chart; tests/unread_water.js)
   check("6f. planNogoRoute judges the route AS FLOWN - after the lane pass, from the start - and routePlan the whole "
@@ -877,6 +879,220 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
               + ", the request " + (handed ? (handed.aborted ? "aborted" : "NOT aborted") : "given no abort signal")
               + ", the abort armed with " + JSON.stringify(armed) + " ms, the page's bound " + PASSAGE_AIS_TIMEOUT_MS + " ms");
     } finally { globalThis.fetch = realFetch; nogo.ais = null; }
+  }
+
+  // ── 10d-10k. A PLAN MADE AGAIN READS THE VESSELS AGAIN (2026-12-06; Andy: "Yes fix both") ───────────────────────────
+  // planInsideChart reads the vessels along the command before its first plan. A plan it makes again follows a wider
+  // chart read - 53 to 65 s on the live checks - and passageKo counts no vessel from a read over AIS_KO_STALE_S (40 s)
+  // old: the plan made again was laid as if none lay moored. Run here on the miniature world with the page's own
+  // readPassageAis against a stand-in proxy (one vessel stopped, near A), the clock moved on by the wide read, and the
+  // real passageKo asked, as each plan is made, what it would lay round.
+  // PROVEN BY MUTATION, 2026-12-06 - 15 mutants of planInsideChart's read made again, each ONE change on a scratch
+  // clone of the tree with this suite run there, 15 of 15 caught:
+  //   no read made again after a wide chart read                    -> 10d, 10f, 10g, 10h, 10i, 10j
+  //   no read made again after an approach's read                   -> 10e, 10g, 10h, 10i, 10k
+  //   the read made again written straight into nogo.ais            -> 10f
+  //   the read made again taken but never adopted                   -> 10d, 10e, 10i
+  //   the read made again BEFORE the wide chart read                -> 10d, 10i, 10j
+  //   no withdrawal check after it (the wide read's)                -> 10g
+  //   one that got no answer adopted (the plan's read emptied)      -> 10f
+  //   no withdrawal check after it (the approach's)                 -> 10g
+  //   after a wide read, along the command's own line only          -> 10h, 10j
+  //   after an approach's read, along the command's own line only   -> 10h, 10k
+  //   before the paint wait (the wide read's)                       -> 10i
+  //   before the paint wait (the approach's)                        -> 10i
+  //   after a wide read, the line, a jump back, then the route      -> 10j
+  //   after an approach's, the line and its end (detour dropped)    -> 10k
+  //   after an approach's, along its end alone                      -> 10h, 10k
+  // (and a transit's closure asking the chart's model alone, in place of passageHoldTarget -> 6c)
+  {
+    const realFetch = globalThis.fetch, realNow = Date.now, AIS_KO_STALE_S = require("../static/js/ais_keepout.js").AIS_KO_STALE_S;
+    const SHIP = { mmsi: 990000003, name: "TEST MOORED", lat: at(-200, 200).lat, lon: at(-200, 200).lon, sog: 0, cog: null,
+                   heading: 90, length: 60, age: 0 };
+    // (on a lake one read is the whole lake; at sea - 10h - each answers within show_km, cut to 1 km here so that where it
+    //  reads shows: every center asked is kept, with how many plans had been made when it was asked)
+    let clock = realNow(), reads = 0, answer = () => true, seen = [], atSea = false, asked = [], reachKm = () => 1.0;
+    globalThis.fetch = async (url) => {
+      reads++;
+      const [lat, lon] = String(url).split("center=")[1].split(",").map(Number);
+      asked.push({ lat, lon, plans: seen.length });
+      const ok = answer(reads);
+      return { json: async () => (!ok ? { ok: false, vessels: [] }
+        : { ok: true, vessels: [SHIP], area: atSea ? { mode: "sea", show_km: reachKm(seen.length) } : { mode: "lake", name: "Lake Test", show_km: 9.26 } }) };
+    };
+    // what each plan would lay round, asked as it is made: the read it has, how old, and the vessels passageKo counts
+    const look = () => { const a = nogo.ais, k = P.passageKo(nogo.ko);
+                         seen.push({ read: a, age: a ? clock - a.polledAt : null, moored: (k && k.moored || []).length }); };
+    // one command, end to end: `hook` is what happens while a chart read is waited on (here: the clock moves on)
+    const runWith = async (hook, plan, what) => {
+      fresh(); seen = []; reads = 0; nogo.ais = null;
+      try { world(SMALL, extract(SMALL)); onCover = hook;
+            return await planInsideChart([A, B], undefined, () => { look(); return plan(); }, what); }
+      finally { restore(); nogo.ais = null; onCover = null; }
+    };
+    const said = () => JSON.stringify(seen.map((s) => ({ age: s.age, moored: s.moored }))) + ", " + reads + " read(s)";
+    Date.now = () => clock;
+    try {
+      // 10d. the wide read takes 60 s
+      const got = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) clock += 60000; }, () => P.planNogoRoute(A, B, {}), "Go-To");
+      const s10d = said(), seen10d = seen.slice(), reads10d = reads;
+      check("10d. A PLAN MADE AGAIN AFTER A WIDE CHART READ (60 s, past AIS_KO_STALE_S) READS THE VESSELS AGAIN: each plan "
+            + "has a read of its own, taken after the chart read before it - none older than the plan - and the plan made "
+            + "again counts the stopped vessel as the first did",
+            () => !!got && !got.error && !!got.route && seen10d.length >= 2 && reads10d === seen10d.length
+                  && seen10d.every((s) => s.read && s.age === 0 && s.moored === 1) && seen10d[1].read !== seen10d[0].read
+                  && AIS_KO_STALE_S * 1000 < 60000,
+            () => (got ? got.error || "planned" : "no answer") + "; per plan: " + s10d);
+      // 10e. ... and the plan made again over an approach's seaward end
+      let n10e = 0;
+      const got10e = await runWith((pts, padM) => { if (padM === APPROACH.READ_PAD_M) clock += 60000; }, () => aPlan(++n10e), "Go-To");
+      const s10e = said(), seen10e = seen.slice(), reads10e = reads;
+      check("10e. ... and so does the plan made again over the chart read out to an approach's seaward end (60 s): its "
+            + "own read, the vessel counted",
+            () => !!got10e && got10e.n === 2 && seen10e.length === 2 && reads10e === 2
+                  && seen10e.every((s) => s.read && s.age === 0 && s.moored === 1),
+            () => (got10e ? "plan " + got10e.n + " shipped" : "no answer") + "; per plan: " + s10e);
+      // 10f. a read made again that gets NO answer leaves the first (10 s old here) - whose age passageKo still judges
+      answer = (k) => k === 1;
+      const got10f = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) clock += 10000; }, () => P.planNogoRoute(A, B, {}), "Go-To");
+      const s10f = said(), seen10f = seen.slice(), reads10f = reads;
+      answer = () => true;
+      check("10f. ... a read made again that gets NO ANSWER leaves the first one standing, not emptied - here 10 s old, and "
+            + "its vessel still counted (passageKo judges its age, as ever)",
+            () => !!got10f && !got10f.error && seen10f.length >= 2 && reads10f === seen10f.length
+                  && seen10f[1].read === seen10f[0].read && seen10f[1].age === 10000 && seen10f[1].moored === 1,
+            () => (got10f ? got10f.error || "planned" : "no answer") + "; per plan: " + s10f);
+      // 10g. a Stop pressed while the vessels are read again - after the wide read, and after the approach's
+      answer = (k) => { if (k === 2) { routeStopGen++; routeStopName = "STOP"; } return true; };
+      const got10g = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) clock += 60000; }, () => P.planNogoRoute(A, B, {}), "Go-To");
+      const s10g = said(), seen10g = seen.slice(), reads10g = reads;
+      let n10g = 0;
+      const got10gA = await runWith((pts, padM) => { if (padM === APPROACH.READ_PAD_M) clock += 60000; }, () => aPlan(++n10g), "Go-To");
+      const s10gA = said(), seen10gA = seen.slice(), reads10gA = reads;
+      answer = () => true; routeStopName = null;
+      check("10g. ... and a STOP pressed while the vessels are read again withdraws the plan there: no plan made again - "
+            + "after a wide chart read, and after the read out to an approach's end",
+            () => !!got10g && got10g.withdrawn === true && seen10g.length === 1 && reads10g === 2
+                  && !!got10gA && got10gA.withdrawn === true && seen10gA.length === 1 && reads10gA === 2,
+            () => "the wide read: " + JSON.stringify(got10g && { withdrawn: got10g.withdrawn, error: got10g.error }) + "; per plan: " + s10g
+                  + " | the approach: " + JSON.stringify(got10gA && { withdrawn: got10gA.withdrawn, error: got10gA.error }) + "; per plan: " + s10gA);
+      // 10h. ... READ ALONG THE WATER THE PLAN MADE AGAIN IS LAID IN (the review, 2026-12-06): a route widened past the
+      // chart can run farther from the command's own line than a read reaches. At sea, each answering within 1 km: after
+      // the wide read, the vessels are read along the route the chart was read along (the first plan's, refused - it ran
+      // round the island, into water the extract did not hold); after the approach's read, out to the approach's end.
+      atSea = true; asked = [];
+      let first10h = null;
+      const got10h = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) clock += 60000; },
+                                   () => { const r = P.planNogoRoute(A, B, {}); if (!first10h) first10h = r; return r; }, "Go-To");
+      const asked10h = asked.slice();
+      let n10h = 0; asked = [];
+      const got10hA = await runWith((pts, padM) => { if (padM === APPROACH.READ_PAD_M) clock += 60000; }, () => aPlan(++n10h), "Go-To");
+      const asked10hA = asked.slice();
+      atSea = false; asked = [];
+      const REACH = 1000, reached = (cs, q) => cs.some((c) => distTo(c, q) <= REACH + 1);
+      const at10 = (cs, k) => cs.filter((c) => c.plans === k);
+      const refused = first10h && first10h.uncharted && first10h.uncharted.pts ? first10h.uncharted.pts : [];
+      const beyond = refused.filter((q) => !reached(at10(asked10h, 0), q));   // the refused route's water the first read missed
+      const en = (q) => { const p = F.toEN(q); return Math.round(p.e) + "," + Math.round(p.n); };
+      check("10h. ... and READ ALONG THE WATER THE PLAN MADE AGAIN IS LAID IN, not the command's own line alone: at sea, each "
+            + "read answering within 1 km - after a wide chart read, every point of the route the chart was read along "
+            + "(the first plan's, refused) is within a read made again, those the first read missed included; after an "
+            + "approach's read, the approach's end is, and so is the plan's own water (it REPLACES the first read)",
+            () => !!got10h && !got10h.error && refused.length > 0 && beyond.length > 0
+                  && refused.every((q) => reached(at10(asked10h, 1), q))
+                  && !!got10hA && got10hA.n === 2 && !reached(at10(asked10hA, 0), SEA_END(1)) && reached(at10(asked10hA, 1), SEA_END(1))
+                  && reached(at10(asked10hA, 1), A) && reached(at10(asked10hA, 1), B),
+            () => (got10h ? got10h.error || "planned" : "no answer") + "; the refused route " + refused.length + " point(s), "
+                  + beyond.length + " past the first read (e.g. " + (beyond[0] ? en(beyond[0]) : "-") + " m), "
+                  + refused.filter((q) => !reached(at10(asked10h, 1), q)).length + " past the read made again; centers: first "
+                  + at10(asked10h, 0).map(en).join(" ") + " | again " + at10(asked10h, 1).map(en).join(" ")
+                  + " || the approach: " + (got10hA ? "plan " + got10hA.n : "no answer") + ", its end "
+                  + (reached(at10(asked10hA, 1), SEA_END(1)) ? "read again" : "NOT read again") + "; centers again "
+                  + at10(asked10hA, 1).map(en).join(" "));
+      // 10i. ... and AFTER THE LAST WAIT BEFORE THE PLAN (the review, 2026-12-06): the 50 ms wait for the banner's paint
+      // lasts a second in a hidden tab, and a minute once it has been hidden five. Here each such wait lasts a minute
+      // (the chart reads none): read before it, the vessels would be a minute old when the plan is made.
+      // (each such wait is counted: a page whose paint wait is no longer 50 ms fails this check, rather than passing it
+      //  with no wait moved - the review, 2026-12-06)
+      const realSetTimeout = globalThis.setTimeout;
+      let waits = 0;
+      globalThis.setTimeout = (fn, ms, ...rest) => { if (ms === 50) { clock += 60000; waits++; } return realSetTimeout(fn, ms, ...rest); };
+      let got10i = null, got10iA = null, seen10i = [], seen10iA = [], s10i = "", s10iA = "", n10i = 0, w10i = 0, w10iA = 0;
+      try {
+        got10i = await runWith(null, () => P.planNogoRoute(A, B, {}), "Go-To");
+        seen10i = seen.slice(); s10i = said(); w10i = waits; waits = 0;
+        got10iA = await runWith(null, () => aPlan(++n10i), "Go-To");
+        seen10iA = seen.slice(); s10iA = said(); w10iA = waits;
+      } finally { globalThis.setTimeout = realSetTimeout; }
+      check("10i. ... and the vessels are read again AFTER the last wait before the plan made again (a hidden tab's paint "
+            + "wait, a minute here - one before each plan made again): each plan's read is its own and none is older "
+            + "than the plan - after a wide chart read, and after an approach's",
+            () => !!got10i && !got10i.error && seen10i.length >= 2 && seen10i.every((s) => s.read && s.age === 0 && s.moored === 1)
+                  && w10i === seen10i.length - 1
+                  && !!got10iA && got10iA.n === 2 && seen10iA.length === 2 && seen10iA.every((s) => s.read && s.age === 0 && s.moored === 1)
+                  && w10iA === 1,
+            () => "the wide read: per plan " + s10i + ", " + w10i + " paint wait(s) | the approach: per plan " + s10iA + ", "
+                  + w10iA + " paint wait(s)");
+      // 10j. ... SPENT ON THE ROUTE (the review, 2026-12-06). A read is PASSAGE_AIS_MAX_READS centers at most, spread evenly
+      // where its line is longer than they reach; read along the command's own line and a jump back to her start before
+      // the refused route, they are spent off it - on a long command, spread past covering it. Here each read made again
+      // answers within just what eight centers need to cover the refused route alone (its length / 14, plus 5 %):
+      // every point of it is within one.
+      atSea = true; asked = [];
+      let first10j = null, len10j = 0;
+      reachKm = (k) => (k >= 1 && len10j > 0 ? len10j / 14 * 1.05 / 1000 : 1.0);
+      const got10j = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) clock += 60000; },
+        () => { const r = P.planNogoRoute(A, B, {});
+                if (!first10j) { first10j = r; const q = (r && r.uncharted && r.uncharted.pts) || [];
+                                 for (let i = 1; i < q.length; i++) len10j += distTo(q[i - 1], q[i]); }
+                return r; }, "Go-To");
+      const asked10j = asked.slice();
+      atSea = false; asked = []; reachKm = () => 1.0;
+      const R10j = len10j / 14 * 1.05, again10j = at10(asked10j, 1);
+      const refused10j = (first10j && first10j.uncharted && first10j.uncharted.pts) || [];
+      const missed10j = refused10j.filter((q) => !again10j.some((c) => distTo(c, q) <= R10j + 1));
+      check("10j. ... and the read made again after a wide chart read is SPENT ON THE REFUSED ROUTE, from her: with each read "
+            + "answering within just what " + PASSAGE_AIS_MAX_READS + " need to cover that route alone, every point of it "
+            + "is within one",
+            () => !!got10j && !got10j.error && refused10j.length > 1 && len10j > 0 && again10j.length > 0
+                  && again10j.length <= PASSAGE_AIS_MAX_READS && missed10j.length === 0,
+            () => (got10j ? got10j.error || "planned" : "no answer") + "; the refused route " + Math.round(len10j) + " m, "
+                  + refused10j.length + " point(s), each read reaching " + Math.round(R10j) + " m; " + again10j.length
+                  + " read(s) made again, " + missed10j.length + " point(s) past them (e.g. "
+                  + (missed10j[0] ? en(missed10j[0]) : "-") + "); centers " + again10j.map(en).join(" "));
+      // 10k. ... AND AFTER A WIDER READ AND THEN AN APPROACH'S (the review, 2026-12-06): the plan that ships is the one made
+      // again over the approach's end, laid with the last read made - which REPLACES the one along the detour. So it is
+      // read along that plan's own route (round the island, where the widening sent it) out to the approach's end, each
+      // read reaching just what eight need to cover that line: every point of it is within one.
+      atSea = true; asked = [];
+      const plans10k = []; let approached = -1, len10k = 0;
+      reachKm = (k) => (approached >= 0 && k > approached && len10k > 0 ? len10k / 14 * 1.05 / 1000 : 1.0);
+      const got10k = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M || padM === APPROACH.READ_PAD_M) clock += 60000; },
+        () => { let r = P.planNogoRoute(A, B, {});
+                if (approached < 0 && plans10k.length > 0 && r && !r.error && !r.uncharted && r.route && r.route.length) {
+                  approached = plans10k.length; r = { ...r, approachRead: [SEA_END(1)] };
+                  const q = [A, ...r.route, SEA_END(1)];
+                  for (let i = 1; i < q.length; i++) len10k += distTo(q[i - 1], q[i]);
+                }
+                plans10k.push(r); return r; }, "Go-To");
+      const asked10k = asked.slice();
+      atSea = false; asked = []; reachKm = () => 1.0;
+      const R10k = len10k / 14 * 1.05, p10k = approached >= 0 ? plans10k[approached] : null;
+      const last10k = at10(asked10k, plans10k.length - 1), first10k = at10(asked10k, 0);
+      const own10k = p10k ? [A, ...p10k.route, SEA_END(1)] : [];
+      const missed10k = own10k.filter((q) => !last10k.some((c) => distTo(c, q) <= R10k + 1));
+      const off10k = own10k.filter((q) => !first10k.some((c) => distTo(c, q) <= 1001));
+      check("10k. ... and after a WIDER chart read AND THEN an approach's, the read the shipped plan is laid with runs along "
+            + "the plan's own route - the detour the widening made - out to the approach's end: every point of it within "
+            + "a read, those the command's own line does not reach included",
+            () => approached >= 1 && plans10k.length === approached + 2 && !!got10k && !got10k.error
+                  && off10k.length > 0 && missed10k.length === 0 && last10k.length <= PASSAGE_AIS_MAX_READS,
+            () => (got10k ? got10k.error || "planned" : "no answer") + "; " + plans10k.length + " plan(s), the approach's at "
+                  + approached + "; its line " + Math.round(len10k) + " m, " + own10k.length + " point(s), " + off10k.length
+                  + " past the first read; each read reaching " + Math.round(R10k) + " m, " + missed10k.length
+                  + " point(s) past the last read (e.g. " + (missed10k[0] ? en(missed10k[0]) : "-") + "); centers "
+                  + last10k.map(en).join(" "));
+    } finally { Date.now = realNow; globalThis.fetch = realFetch; nogo.ais = null; onCover = null; routeStopName = null; }
   }
 
   console.log(fails ? fails + " CHECK(S) FAILED of " + ran : "all checks passed (" + ran + ")");

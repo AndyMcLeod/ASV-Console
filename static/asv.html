@@ -1429,7 +1429,7 @@ import { MAX_HALF_M, SKEW_LIMIT_DEG, arcPts, cornerSlowPlan, minTurnRadiusM, sho
 import { CHART_EDGE_M, LANE_FRAC, SEG_LEN_M, beyondChart, beyondChartSay, buoyChannelLane, buoyageNote, channelLaneRoute,
          channelSpanKeepouts, channelTurnKeepouts, deepNote, deepWhy, dilateGrid, gateLegClear, marginRunsAfter, offshoreNote,
          holdTarget, junctionKnot, legPath, narrowChannelLane, passageJoinVia, planNogoRoute, pruneJunctionKnots,
-         armDeep, passageKo,
+         armDeep, passageKo, passageHoldTarget,
          pruneStitch, rasterKeepouts, reachCutWhy, chartHandWhy, regionOrder,
          routeAround, routeAroundSeg, routePlan, smoothTrack, stampSeg, chartFailedRefusal } from "/static/js/passage.js";
 import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate, gateMiddle, featureKey as lockFeatureKey } from "/static/js/locks.js";
@@ -2712,14 +2712,16 @@ function holdClearAt(ll){
   // a keep-out: held 51 m short of FRIGGA, the disc sent was 64 m, and a boat set past her would have driven
   // back through her. The contacts the guard sees are in it now (koWithAis: the charted model plus this frame's
   // hulls, a moving one swept ahead), so the disc stops short of her and a boat set beyond it asks for a ROUTED
-  // way back - routed round her too (reapproachIfSetOff). Plans still never see a contact; this is the vessel's
-  // own safety margin, as the guard's model is.
+  // way back - routed round her too (reapproachIfSetOff). No command's plan (a Go-To, an RTH, a Transit, an
+  // Upload) sees a contact under way - its hold point counts only the vessels not under way in the plan's read
+  // (passageKo); this is the vessel's own safety margin, as the guard's model is.
   return holdClearM(nogo.frame.toEN({lat:ll.lat, lon:ll.lon}), koWithAis() || nogo.ko, nogo.buffer || 0);
 }
 /**
  * THE DISC A PLANNED HOLD SHIPS WITH (2026-09-29). Go-To, Return-to-Home and a drawn transit take their disc from
- * the PLAN (`holdClear`, passage.js holdTarget), and a plan is measured against the charted model alone - plans
- * never see a contact. The disc is the vessel's own safety margin, not a plan: the water she may drive a straight
+ * the PLAN (`holdClear`, passage.js holdTarget), and a plan is measured in passageKo's model - the chart's, and the
+ * vessels not under way in the plan's read (a drawn transit's too since 2026-12-06: passageHoldTarget) - never a
+ * contact under way. The disc is the vessel's own safety margin, not a plan: the water she may drive a straight
  * chord back through when set off station. So what ships is the smaller of the plan's disc and the one counting
  * the contacts round `ll`, the hold point - and it is written back onto the plan, so the Intent card's "clear water
  * round it", the coast solve and the command all read the one number. No model (holdClearAt null): the plan's own.
@@ -18408,8 +18410,7 @@ $("#lk_cancel").onclick = () => { if(lockTransit) lockEnd(lockTransit.stage === 
 // point, at the nearest clear water within max(150 m, 20 x the buffer) of it (hold.js
 // snapCapM), and REFUSES only a home with no such water inside that reach. So the point is
 // put to that same test NOW - in the model a return is planned in (passageKo: the chart's,
-// and the vessels not under way that AIS reports round the point - within a boxed return's
-// reach of her, where that is the return she would be given: see the read, below), with the
+// and the vessels not under way that AIS reports round the point), with the
 // hold radius and live set a return would be planned with (holdOpts) - at the one moment the operator is
 // looking at the spot and can pick a better one, and the banner says which of the two a
 // return would do.
@@ -18448,7 +18449,7 @@ async function doSetHome(ll){
   const covered = await ensureNogoCovers([{lat:ll.lat, lon:ll.lon}], 400, ask);
   if(gen !== setHomeGen) return;                   // (a newer Set Home replaced this one while it read: that one says its own)
   // THE VESSELS NOT UNDER WAY ROUND THE POINT, READ AS A RETURN'S PLAN READS THEM (2026-12-06; Andy: "Make Set Home's test
-  // count moored vessels"). A BOXED return is planned in passageKo's model - the chart's, and the vessels not under way in the
+  // count moored vessels"). A return is planned in passageKo's model - the chart's, and the vessels not under way in the
   // AIS read its plan takes (planInsideChart) - so its hold-point test holds her off a HOME beside a ship moored there, or
   // refuses it; this test, asked of the chart alone, said nothing of her. It is the same read, asked of the water round
   // the point: AFTER the chart (it is good for AIS_KO_STALE_S, and a chart read can take longer than that), into a holder
@@ -18458,21 +18459,16 @@ async function doSetHome(ll){
   // Set Home given while it is waited on withdraws this one as it does one still reading the chart: nothing is sent for
   // it. Read after the point was sent, the older Home would stand with nothing said of it - the newer one's banner in
   // its place - and what is said of a Home would no longer follow the moment it took.
-  // ⚠ ONLY WITHIN A BOXED RETURN'S REACH (the review of this change, 2026-12-06). Past RTH_MAX_M the way home is not that
-  // plan but a PASSAGE where one can be had (doRTH's `far`; refused where none can - a battery hull, a passage being
-  // sailed that home is not on), and a passage section's hold point is tested in the chart's model alone (sailSend's
-  // holdTarget, route_job.js holdRoute - held by tests/measure_tool.js 15b7f): counted there, this test said "would hold
-  // her N m off" a ship that return sails her up to. So for a HOME that far from her the vessels are neither read nor
-  // counted, and the banner is the chart's test alone, as it was before this change (of the distance it says nothing,
-  // also as before). Judged by doRTH's own rule (rthTooFar), from her fix to the CHOSEN point - Home is not there yet.
-  // With no fix there is nothing to measure from, and they are counted.
-  // ⚠ IF A PASSAGE SECTION'S HOLD POINT COMES TO COUNT THE VESSELS, THIS RULE GOES WITH IT: 15b7f fails then, and says so.
-  // (One difference is older than this test and not this function's: a plan made AGAIN after its chart read was widened
-  //  uses the vessels its first plan read - planInsideChart - and passageKo counts none of them once that read is past
-  //  AIS_KO_STALE_S. A return planned that way does not hold her off the ship this banner named.)
-  const far = rthTooFar(asv ? {lat: asv.lat, lon: asv.lon} : null, {lat: ll.lat, lon: ll.lon});
+  // ⚠ AT ANY DISTANCE FROM HER (2026-12-06; Andy: "Yes fix both"). This read was taken only within a boxed return's
+  // reach (RTH_MAX_M): past it the way home is a passage, and a passage section's hold point was tested in the chart's
+  // model alone, so a banner that counted the ship there promised a hold-off that return did not make. A passage
+  // section's end is now tested in passageKo's model too (passageHoldTarget: sailSend, and route_job.js holdRoute), and a
+  // plan made again after a wider chart read reads the vessels again (planInsideChart), so a return lays round the ship
+  // this banner names however far she is and however long its chart read took - while the vessels' feed answers: a read
+  // made again that gets no answer leaves the first, which passageKo counts for AIS_KO_STALE_S (40 s) and no longer
+  // (tests/measure_tool.js 15b7e-15b7f, tests/chart_box.js 10d-10k).
   const seen = {ais: null};
-  if(nogo.ready && covered && !far){
+  if(nogo.ready && covered){
     await readPassageAis([{lat: ll.lat, lon: ll.lon}], seen);
     if(gen !== setHomeGen) return;                 // (... or while its vessels were read)
   }
@@ -20000,7 +19996,7 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
     return planOffThread({op: "holdRoute", ko: koLv, args: {target: c.to, holdOpts: o, start: from, via, keepRightAll: true, standoffM: std,
                                                             ropts: {openWater: ow}}},   // a passage: open water on every leg (a port's joined line: round what blocks it)
       () => atWaterLevel(lv.m, () => {
-        ht = holdTarget(c.to, o);
+        ht = passageHoldTarget(c.to, o);          // (the vessels not under way too, as its route: 2026-12-06)
         if(ht.error) return null;
         return routePlan(from, [...via, ht.to], true, std, undefined, {openWater: ow});
       }, koLv),
@@ -21197,7 +21193,9 @@ async function doTransit(){
   const rd = commandReads();          // (its reads as one: see planGoToLeg)
   await ensureNogoCovers([{lat:asv.lat,lon:asv.lon}, ...transit], null, {read: rd});   // cover distant transit vertices
   // The LAST vertex is where the boat will hold, so it is a hold point like any other: a
-  // vertex dropped in a keep-out is held OFF at the nearest clear water rather than refused.
+  // vertex dropped in a keep-out is held OFF at the nearest clear water rather than refused -
+  // and so is one dropped in the clear water kept round a vessel moored, at anchor or stopped,
+  // which the route to it is laid round (passageHoldTarget, 2026-12-06).
   // Worked out INSIDE the plan below, so a wider read of the chart (planInsideChart) holds it on the model the route
   // is judged by; a refusal of it ends the planning (null) and is said here.
   let ht = null;
@@ -21207,7 +21205,7 @@ async function doTransit(){
     // In the route worker (planOffThread), the hold point back beside the plan; on this thread as before if it cannot.
     return planOffThread({op: "holdRoute", args: {target: tgt, holdOpts: o, start: from, via, keepRightAll: true, standoffM: std}},
       () => {
-        ht = holdTarget(tgt, o);
+        ht = passageHoldTarget(tgt, o);
         if(ht.error) return null;
         const line = [...via, ht.to];
         return routePlan(from, line, true, std);   // pure transit: keep right (Rule 9), at the transit standoff where the water allows
@@ -23069,8 +23067,8 @@ function mooredNote(plan){
 // A route search held this thread for as long as it ran - 11 s, then 17.8 s, on his Go-To up the Piscataqua - and with it
 // the clearance guard, the readouts, the controls and supervision's report: a second chart tab took the post from the
 // silent one, and the Go-To was refused when it went. The search now runs in route_worker.js (route_job.js: passage.js's
-// own planNogoRoute / routePlan / holdTarget, unchanged), and this page waits for its answer with the thread free. TWO
-// workers, so an ETA row's search (transitEstCompute) never stands in front of a command's.
+// own planNogoRoute / routePlan / holdTarget and passageHoldTarget, unchanged), and this page waits for its answer
+// with the thread free. TWO workers, so an ETA row's search (transitEstCompute) never stands in front of a command's.
 //
 // ⚠ THE WORKER IS AN ACCELERATOR, NEVER A SECOND PLANNER. Whatever it cannot do - no Worker, a worker that would not
 // load or died, a model or an answer that cannot be copied, a search that throws, one that has not answered in
@@ -23278,6 +23276,20 @@ async function planInsideChart(pts, opts, plan, what){
   gone = off(); if(gone) return gone;
   await readPassageAis(pts);                     // the vessels not under way along it, for passageKo (2026-10-07)
   aisKeepoutsNow();
+  // ⚠ ... AND READ AGAIN BEFORE A PLAN IS MADE AGAIN (2026-12-06; Andy: "Yes fix both"). The read above is the first
+  // plan's; a plan made again follows a wider chart read (53 to 65 s on the live checks), and passageKo counts no vessel
+  // from a read more than AIS_KO_STALE_S (40 s) old - so the plan made again was laid as if none lay moored, and a return
+  // could end on a HOME that Set Home had said she would be held off. Read into a holder of its own, and taken only if it
+  // answered: one that gets no answer leaves the first, whose age passageKo still judges - emptied, it would count none
+  // of them even where the first read is still fresh. Read AFTER the last wait before the plan (the 50 ms paint wait
+  // lasts a second in a hidden tab, a minute once hidden five minutes), and ALONG THE WATER THE PLAN MADE AGAIN IS
+  // LAID IN - a detour round a headland can lie farther from the command's own line than a read reaches: after a wider
+  // chart read, along the refused route it was read along, from her (not the command's own line first and a jump back to
+  // her start, which spends the reads - PASSAGE_AIS_MAX_READS - off the route and spreads them past covering it on a long
+  // command); after the read out to an approach's end, along the plan's own route - which may be that detour - out to it.
+  // The read made again REPLACES the first: what it does not reach, the plan made again does not lay round (the review,
+  // 2026-12-06). (tests/chart_box.js 10d-10k)
+  const readAgain = async (along) => { const again = {ais: null}; await readPassageAis(along, again); if(again.ais) nogo.ais = again.ais; };
   // THE SEARCH RUNS IN THE ROUTE WORKER (planOffThread), or on this thread with the console told (planHere): `plan` is the
   // caller's, and either way its answer is awaited.
   let p = await plan(), why = null, cause = null, round = 0;
@@ -23316,6 +23328,8 @@ async function planInsideChart(pts, opts, plan, what){
     if(rd.late) return lateRefusal();                   // (that read given up: the plan's own water - as its first, above)
     showBanner(what + ": planning again over the chart read along the route" + n);
     await new Promise(r=>setTimeout(r,50));             // the rebuild's paint, and this banner's, before the routing takes the thread
+    await readAgain(p.uncharted.pts && p.uncharted.pts.length ? p.uncharted.pts : want);   // the vessels again (above), along the refused route
+    gone = off(); if(gone) return gone;
     aisKeepoutsNow();                                   // the contacts, in the frame the new extract set
     p = await plan();
     gone = off(); if(gone) return gone;
@@ -23326,7 +23340,8 @@ async function planInsideChart(pts, opts, plan, what){
   // and the plan made again, once. Like open water first's read, it is the plan's own wish, not the command's water:
   // where it cannot be had (too wide, failed) the plan already made stands - her route as the water read draws it, the
   // end said not joined. Read, the plan made again is the one that ships, refused or not: the caller's own state (a
-  // hold point, `ht`) is that run's, and the model is the one read (the review). (A read given up for no answer, after
+  // hold point, `ht`) is that run's, and the model is the one read (the review) - the vessels read again with it
+  // (readAgain, above: 2026-12-06). (A read given up for no answer, after
   // the extract dropped the plan's own chart image, is refused as the widening's is: lateRefusal.)
   if(p && !p.error && !p.uncharted && p.approachRead && p.approachRead.length && !rd.late){
     const aBox = boxAround(p.approachRead, APPROACH.READ_PAD_M);
@@ -23342,6 +23357,9 @@ async function planInsideChart(pts, opts, plan, what){
         if(rd.late) return lateRefusal();
         showBanner(what + ": planning again over the chart read out to the approach's end…");
         await new Promise(r=>setTimeout(r,50));
+        // the vessels again, as above: along the plan's own route (any detour a wider read made) out to the approach's end
+        await readAgain([pts[0], ...(p.route && p.route.length ? p.route : pts.slice(1)), ...p.approachRead]);
+        gone = off(); if(gone) return gone;
         aisKeepoutsNow();
         const p2 = await plan();
         gone = off(); if(gone) return gone;

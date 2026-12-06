@@ -308,6 +308,7 @@ const PRELUDE = [
   "const planNogoRoute = () => W.plan;",
   "const routePlan = () => W.plan;",
   "const holdTarget = (p) => ({to: p, heldOff: null, holdClear: 12});",
+  "const passageHoldTarget = holdTarget;",          // (a drawn transit's end, in the vessels' model since 2026-12-06: none here)
   "const holdOpts = () => ({}); const solveCoastFor = () => null;",
   // ⚠ THE GENERATION LIVES WHERE THE PAGE PUTS IT - inside setPlanIntent, which is called
   // at every site that installs a NEW commanded route and at neither of the two that AMEND
@@ -1290,7 +1291,8 @@ console.log("\n-- 9-11: the same rule at the other two commanded motions --");
 }
 
 // 10b. THE DISC A PLANNED HOLD SHIPS WITH COUNTS THE CONTACTS (2026-09-29). Go-To, RTH and a drawn Transit took
-// `hold_clear_m` from the PLAN, which is measured against the charted model alone (plans never see a contact), so a
+// `hold_clear_m` from the PLAN, which was measured against the charted model alone (plans saw no contact then; since
+// 2026-10-07 they count the vessels not under way in the plan's read, and never one under way), so a
 // ship moored by the hold point sat inside the water the vessel drives a straight chord back through. Each now ships
 // the SMALLER of the plan's disc and the one counting the contacts round the hold point (holdClearWithContacts), and
 // writes it back onto the plan, so the Intent card's "clear water round it" and the command are one number. A wider

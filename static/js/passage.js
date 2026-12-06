@@ -407,7 +407,9 @@ export function chartFailedRefusal(){
 export function holdTarget(to, opts){
   if(!nogo.ready) return chartFailedRefusal() || {to:{lat:to.lat,lon:to.lon}, heldOff:null, holdClear:null, degraded:true};
   // `opts.ko` (2026-09-27): a model in place of the charted one - the page routes a way in round the
-  // AIS contacts as well, and those live in the guard's model, never in nogo.ko.
+  // AIS contacts as well, and those live in the guard's model, never in nogo.ko. And a COMMAND's planned hold point
+  // is asked in passageKo's (the chart's, and the vessels not under way in the plan's read): planNogoRoute's own, Set
+  // Home's, and passageHoldTarget's - a drawn transit's last point and a passage section's end (2026-12-06).
   const ref=nogo.frame, ko=(opts && opts.ko) || nogo.ko, buf=nogo.buffer;
   // A FLY-THROUGH TARGET IS NOT A BERTH (2026-09-27, found on the first rehearsal with a test contact). The way in
   // to a survey's rejoin point ends at a waypoint the boat passes THROUGH at speed - the plan's own next leg
@@ -632,6 +634,20 @@ export function passageKo(base = nogo.ko, now = Date.now(), a = nogo.ais){
   // track), where waiving it ran her along that side at 36-40 m - the very closeness he asked to end
   const r = aisMooredKeepouts(a.vessels, nogo.frame, {now, polledAt: a.polledAt, bbox: nogo.bbox});
   return r.polys.length ? {...base, polys: (base.polys || []).concat(r.polys), moored: r.polys} : base;
+}
+/**
+ * WHERE SHE WILL HOLD AT THE END OF A ROUTE, TESTED IN THE MODEL THAT ROUTE IS LAID IN (2026-12-06; Andy: "Yes fix
+ * both"): passageKo's - the chart's, and the vessels not under way in the plan's read - as planNogoRoute tests its own.
+ * routePlan lays a transit's and a section's legs round those vessels, but their ends - a drawn transit's last point and a
+ * passage section's end (route_job.js holdRoute, and the page's own closures in doTransit and sailSend) - were tested in
+ * the chart's model alone: a section could
+ * end inside the clear water kept round a ship moored at the HOME it returns to, where a boxed return holds her off it.
+ * `opts.ko`, where a caller hands a model of its own, is tested as it is; with no read, or none stopped in the box, this is
+ * holdTarget's own answer. (tests/ais_keepout.js M11, tests/route_worker.js 3c, tests/measure_tool.js 15b7f)
+ */
+export function passageHoldTarget(to, opts){
+  const ko = (opts && opts.ko) || passageKo(nogo.ko);
+  return holdTarget(to, ko === nogo.ko ? opts : {...(opts || {}), ko});
 }
 /** The vessels not under way that a route passes within this of, in meters: the ones its banner names (a chart box
  *  can hold dozens at their berths, and naming every one would say nothing about this route). */

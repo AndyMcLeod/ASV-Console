@@ -3,7 +3,8 @@
 // Andy: "move the route planner into a worker". A Go-To up the Piscataqua held his supervising page's thread 11 s, then
 // 17.8 s: the clearance guard, the readouts and supervision's report all stopped, a second chart tab took the post, and
 // the Go-To was refused. The page now hands each command's search to static/js/route_worker.js (route_job.js: passage.js's
-// own planNogoRoute / routePlan / holdTarget) through planOffThread, and waits with its thread free.
+// own planNogoRoute / routePlan / holdTarget and passageHoldTarget) through planOffThread, and waits with its
+// thread free.
 //
 // A WORKER THAT PLANS ON A DIFFERENT WORLD FROM THE PAGE'S IS A SECOND PLANNER, and nothing on the chart would show it.
 // So this suite drives the PAGE'S OWN planOffThread (lifted from static/asv.html) against the REAL route_worker.js, run in
@@ -226,7 +227,8 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
   // 3. A drawn transit: its last point on the island, held off, and routed to (doTransit's closure, as one search).
   let htW = null;
   const via = [LL(0, -500)], o3 = { ...O };
-  const hereT = () => { const ht = P.holdTarget(isle, o3); if (ht.error) return { ht, plan: null };
+  // (the page's closure, as it reads since 2026-12-06: passageHoldTarget - with no read of the vessels, holdTarget's own)
+  const hereT = () => { const ht = P.passageHoldTarget(isle, o3); if (ht.error) return { ht, plan: null };
                         return { ht, plan: P.routePlan(from, [...via, ht.to], true, 12) }; };
   const tW = await page.planOffThread({ op: "holdRoute", args: { target: isle, holdOpts: o3, start: from, via, keepRightAll: true, standoffM: 12 } },
                                       () => { throw new Error("the fallback ran"); }, (r) => { htW = r.ht; return r.plan; });
@@ -240,11 +242,45 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
   const inland = LL(-2000, 1500);
   const tR = await page.planOffThread({ op: "holdRoute", args: { target: inland, holdOpts: o3, start: from, via, keepRightAll: true, standoffM: 12 } },
                                       () => { throw new Error("the fallback ran"); }, (r) => { htR = r.ht; return r.plan; });
-  const dR = P.holdTarget(inland, o3);
+  const dR = P.passageHoldTarget(inland, o3);
   check("3b. ... and a hold point in the land with no clear water near it is REFUSED in the worker as here: the same error, "
         + "and no plan",
         () => tR === null && htR && htR.error && htR.error === dR.error && !diff(htR, dR),
         () => "worker: " + (htR && htR.error) + "; here: " + dR.error);
+  // PROVEN BY MUTATION, 2026-12-06 - 2 mutants, each ONE change on a scratch clone of the tree with this suite run
+  // there (its check 13 fails at base, and is not counted), 2 of 2 caught:
+  //   passageHoldTarget lays no vessels (the chart's model alone)   -> 3c
+  //   the worker's holdRoute asks holdTarget in the chart's model   -> 3c
+  // 3c. ... AND ONE ENDING BESIDE A VESSEL NOT UNDER WAY (2026-12-06; Andy: "Yes fix both"). Its route was laid round her
+  // (passageKo - check 5), but its end was tested in the chart's model alone: a passage section's end, or a drawn
+  // transit's, set at a moored barge's bow (20 m from her center along her heading) was where she was sent, inside the
+  // clear water the route kept round her. The end
+  // is now asked in the model its route is laid in (passage.js passageHoldTarget): held off her in the worker as here, as
+  // a Go-To to the same point is, and routed to where she will hold.
+  const onR = g.d.route.map((q) => F.toEN(q)).reduce((b, q) => Math.abs(q.n - 2420) < Math.abs(b.n - 2420) ? q : b);
+  const bargeC = LL(onR.e, 2420), endC = LL(onR.e, 2440);
+  const chartC = P.holdTarget(endC, o3);
+  nogo.ais = { polledAt: Date.now(), vessels: [{ mmsi: 367000002, name: "TEST BARGE", lat: bargeC.lat, lon: bargeC.lon,
+                                                 sog: 0, cog: 0, heading: 0, nav: 5, length: 40, beam: 12 }] };
+  let htC = null;
+  const tC = await page.planOffThread({ op: "holdRoute", args: { target: endC, holdOpts: o3, start: from, via, keepRightAll: true, standoffM: 12 } },
+                                      () => { throw new Error("the fallback ran"); }, (r) => { htC = r.ht; return r.plan; });
+  const hC = P.passageHoldTarget(endC, o3), pC = hC.error ? null : P.routePlan(from, [...via, hC.to], true, 12);
+  const gC = P.planNogoRoute(from, endC, { ...o3, standoffM: 12 });
+  nogo.ais = null;
+  const endOf = (r) => r && r.route && r.route.length ? F.toEN(r.route[r.route.length - 1]) : null;
+  const gapC = (p, q) => p && q ? Math.hypot(p.e - q.e, p.n - q.n) : Infinity;
+  check("3c. ... AND ONE ENDING BESIDE A VESSEL NOT UNDER WAY (a moored barge, the end 20 m off her center): its end is "
+        + "tested in the model its route is laid in - held off her clear water in the worker as here, as a Go-To to the same "
+        + "point holds her off (the same distance, named for her), and routed to where she will hold; the chart's model "
+        + "alone leaves the point where it is",
+        () => !!htC && !diff(htC, hC) && !diff(tC, pC) && !!htC.heldOff && /^AIS: TEST BARGE/.test(htC.heldOff.kind)
+              && !!gC.heldOff && htC.heldOff.m === gC.heldOff.m && chartC.heldOff === null && !chartC.error
+              && gapC(endOf(tC), F.toEN(htC.to)) < 0.5 && gapC(endOf(gC), F.toEN(htC.to)) < 0.5,
+        () => (htC ? (diff(htC, hC) || diff(tC, pC) || "identical") + "; held off "
+                     + (htC.heldOff ? htC.heldOff.m + " m (" + htC.heldOff.kind + ")" : "nowhere") : "no answer")
+              + "; a Go-To: " + (gC.heldOff ? gC.heldOff.m + " m" : "not held off") + "; the chart alone: "
+              + (chartC.heldOff ? chartC.heldOff.m + " m" : chartC.error || "not held off"));
 
   // 4. The way round a contact: a model of its own (koRoundHer), sent BESIDE the chart's - her hull ON the way in the
   // chart's model alone gives (a fly-through, as resumeFromHere's is), so a worker that planned without it would not match.

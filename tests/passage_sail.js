@@ -230,6 +230,7 @@ console.log("The passage, sailed:");
       "const planInsideChart = async (pts, opts, plan) => { if (w.duringPlan) w.duringPlan(w, api, opts); return plan(); };",
       decl("CHART_READ_GONE_MS"),
       "const holdTarget = (to) => ({to, heldOff: null, holdClear: 40});",
+      "const passageHoldTarget = holdTarget;",       // (a section's end, in the vessels' model since 2026-12-06: none here)
       "const holdClearWithContacts = (p, m) => m, routeTooLong = () => false, solveCoastFor = () => ({groundM: 55});",
       "const routePlan = (from, line, kr, std, ta, ro) => { w.planned.push({from, line, ow: ro && ro.openWater}); return {route: line.map((p) => ({lat: p.lat, lon: p.lon})), unroutable: Array(w.unroutable).fill(0)}; };",
       // (the command's answer is the world's `post` when it sets one - refused, lost, never sent (16g) - and taken otherwise;
@@ -1840,7 +1841,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
     // at it, if the worker cannot answer: tests/route_worker.js 6)
     wrapped: /const o = holdOpts\(\), via = line\.slice\(0, -1\), std = transitStandoffM\(\), koLv = koAtLevel\(lv\.m\);/.test(grab("sailSend"))
              // (and open water first on every leg of it, 2026-10-14 - tests/open_water.js)
-             && /planOffThread\(\{op: "holdRoute", ko: koLv, args: \{target: c\.to, holdOpts: o, start: from, via, keepRightAll: true, standoffM: std,\s*\n\s*ropts: \{openWater: ow\}\}\},[^\n]*\n\s*\(\) => atWaterLevel\(lv\.m, \(\) => \{\s*\n\s*ht = holdTarget\(c\.to, o\);/.test(grab("sailSend")),
+             && /planOffThread\(\{op: "holdRoute", ko: koLv, args: \{target: c\.to, holdOpts: o, start: from, via, keepRightAll: true, standoffM: std,\s*\n\s*ropts: \{openWater: ow\}\}\},[^\n]*\n\s*\(\) => atWaterLevel\(lv\.m, \(\) => \{\s*\n\s*ht = passageHoldTarget\(c\.to, o\);/.test(grab("sailSend")),
     // its chart read along it as a ROUTE, where the read can find something - and any wider read the planning makes
     // (with the section's reads as one since 2026-11-16 - `read: rd`, commandReads - and the read given up answered at once)
     routeInk: /await ensureNogoCovers\(\[from, \.\.\.pts\], null, \{route: true, read: rd\}\);/.test(grab("sailSend")),
@@ -1848,7 +1849,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
     // (the read is waterAlongRead since 2026-11-07 - one read for a section and a survey's punch, sectionWater asks it)
     endpoint: /"\/api\/water\/along\?pts="/.test(grab("waterAlongRead")) && /await waterAlongRead\(line, t0, t1\)/.test(grab("sectionWater")),
   };
-  check("14e. THE WIRING: each section's water read before it is planned, the holdTarget and the route both planned "
+  check("14e. THE WIRING: each section's water read before it is planned, the hold point (passageHoldTarget) and the route both planned "
         + "inside atWaterLevel at it, the level kept on the section and said on the passage's line; the live level keeps "
         + "its one writer",
         () => Object.values(wiring14).every(Boolean),
