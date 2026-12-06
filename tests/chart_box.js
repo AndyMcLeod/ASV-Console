@@ -779,11 +779,12 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
   {
     const realFetch = globalThis.fetch, asked = [];
     const vessels = [0, 4000, 9000, 13500, 18000].map((n, i) => { const p = F.fromEN(0, n); return { mmsi: 100 + i, lat: p.lat, lon: p.lon, sog: 0 }; });
-    let mode = "sea", up = true;
+    let mode = "sea", up = true, bad = false;
     globalThis.fetch = async (url) => {
       const [lat, lon] = url.split("center=")[1].split(",").map(Number);
       asked.push({ lat, lon });
       if (!up) return { json: async () => ({ ok: false, vessels: [] }) };
+      if (bad) return { json: async () => ({ ok: true, vessels: [null], area: { mode: "sea", show_km: 9.26 } }) };   // (10b: it throws)
       const within = mode === "lake" ? vessels : vessels.filter((v) => distTo({ lat, lon }, v) <= 9260);
       // (the real proxy sends no radius with a lake; this one does, so it is the lake rule that holds it to one read)
       return { json: async () => ({ ok: true, vessels: within, area: mode === "lake" ? { mode: "lake", name: "Lake Test", show_km: 9.26 }
@@ -812,6 +813,69 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
               && capped === PASSAGE_AIS_MAX_READS && lake === 1 && down.reads === 1 && down.ais === null,
             "sea: " + sea.reads + " reads, vessels " + sea.ids + ", covered " + sea.covered + "; 180 km: " + capped
               + " reads; lake: " + lake + "; down: " + down.reads + " read, nogo.ais " + JSON.stringify(down.ais));
+      // 10b. A READ ASKED INTO A HOLDER OF ITS OWN (2026-12-06: Set Home's test asks the vessels round the chosen point -
+      // asv.html doSetHome, tests/measure_tool.js 15b7) is written THERE and nowhere else: the read a plan is holding in
+      // nogo.ais is neither emptied nor replaced under it. One point is one read; no answer is null, in the holder.
+      // An answer the read cannot take (it throws inside) is null in the holder too, the plan's read untouched.
+      // PROVEN BY MUTATION, 2026-12-06 - 8 mutants of the page's readPassageAis, each on a scratch clone of the tree with
+      // this suite run there, 8 of 8 caught. By 10b: the read written on the plan's whatever holder it is handed; the
+      // plan's read emptied whatever holder it is handed; the holder's last read left standing when nothing answers;
+      // a read that throws empties the plan's read. By 10c: no bound on a read (the abort never armed); the abort not
+      // handed to the request; the bound raised past the 4 s the README states; the bound multiplied where it is used.
+      const PLANS = { vessels: [], polledAt: 1 };                  // the read a plan being laid is holding
+      nogo.ais = PLANS; asked.length = 0; mode = "sea"; up = true;
+      const own = {};
+      await readPassageAis([A10], own);
+      const mine = { reads: asked.length, at: asked.length === 1 && distTo(asked[0], A10) < 2,
+                     ids: (own.ais && own.ais.vessels.map((v) => v.mmsi).sort().join(",")) || "",
+                     fresh: !!(own.ais && Date.now() - own.ais.polledAt < 5000), plans: nogo.ais === PLANS };
+      up = false;
+      await readPassageAis([A10], own);
+      const mineDown = { ais: own.ais, plans: nogo.ais === PLANS };
+      up = true; bad = true; own.ais = "untouched";
+      await readPassageAis([A10], own);
+      const mineBad = { ais: own.ais, plans: nogo.ais === PLANS };
+      bad = false;
+      check("10b. ... and a read asked INTO A HOLDER OF ITS OWN (Set Home's test of the chosen point) is written there and "
+            + "nowhere else: one read at the one point, the vessels round it; no answer, or an answer it cannot take, "
+            + "null in the holder - and the read a plan is holding in nogo.ais is neither emptied nor replaced",
+            mine.reads === 1 && mine.at && mine.ids === "100,101,102" && mine.fresh && mine.plans
+              && mineDown.ais === null && mineDown.plans && mineBad.ais === null && mineBad.plans,
+            "holder: " + mine.reads + " read" + (mine.at ? " at the point" : " NOT at the point") + ", vessels " + mine.ids
+              + ", the plan's read " + (mine.plans ? "untouched" : "CHANGED") + "; down: holder " + JSON.stringify(mineDown.ais)
+              + ", the plan's read " + (mineDown.plans ? "untouched" : "CHANGED") + "; a bad answer: holder "
+              + JSON.stringify(mineBad.ais) + ", the plan's read " + (mineBad.plans ? "untouched" : "CHANGED"));
+      // 10c. THE READ IS BOUNDED (2026-12-06, the review of Set Home's test). Set Home's point is now sent only after this
+      // read, so its bound - PASSAGE_AIS_TIMEOUT_MS, the "4 s at most" the README states - is all that stands between a
+      // proxy that takes the request and never answers and a Home never sent. The page's own function once more, built
+      // with a 60 ms bound in place of the 4 s, against a proxy that settles only when its request is aborted.
+      // (`armed`: the delay the abort's timer is handed, taken where the function asks for it - the bound ITSELF, where
+      //  "given up inside 3 s" would pass a bound multiplied at its use. The skeptic's note on this check, 2026-12-06.)
+      const armed = [];
+      const readShort = (() => {
+        const PASSAGE_AIS_TIMEOUT_MS = 60;
+        // eslint-disable-next-line no-shadow
+        const setTimeout = (fn, ms) => { armed.push(ms); return globalThis.setTimeout(fn, ms); };
+        // eslint-disable-next-line no-eval
+        return eval("(" + grab("readPassageAis") + ")");
+      })();
+      let handed = null;
+      globalThis.fetch = (url, o) => new Promise((res, rej) => {
+        handed = o && o.signal ? o.signal : null;
+        if (handed) handed.addEventListener("abort", () => rej(new Error("aborted")));
+      });
+      nogo.ais = PLANS;
+      const slow = { ais: "untouched" }, t10c = Date.now();
+      const settled = await Promise.race([readShort([A10], slow).then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))]);
+      const took10c = Date.now() - t10c;
+      check("10c. ... and the read is BOUNDED: a proxy that takes the request and never answers is given up at the bound "
+            + "(PASSAGE_AIS_TIMEOUT_MS: 4 s on the page, 60 ms here - the abort armed with the bound itself, once) with "
+            + "nothing read - so the Home that waits on it is sent",
+            settled === true && slow.ais === null && nogo.ais === PLANS && !!handed && handed.aborted === true
+              && armed.length === 1 && armed[0] === 60 && PASSAGE_AIS_TIMEOUT_MS === 4000,
+            (settled ? "given up after " + took10c + " ms" : "NOT given up in 3 s") + ", holder " + JSON.stringify(slow.ais)
+              + ", the request " + (handed ? (handed.aborted ? "aborted" : "NOT aborted") : "given no abort signal")
+              + ", the abort armed with " + JSON.stringify(armed) + " ms, the page's bound " + PASSAGE_AIS_TIMEOUT_MS + " ms");
     } finally { globalThis.fetch = realFetch; nogo.ais = null; }
   }
 

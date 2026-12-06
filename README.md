@@ -2085,12 +2085,28 @@ plain. `tests/path_card.js` 15.
    reach. The banner says which of the two a Return-to-Home *now* would do, and why (what
    the point sits in, or how little clear water it has):
    `would hold her N m off it, at the nearest clear water`, or `would be REFUSED`. It is
-   judged by the chart, the hold radius and the set she is in at that moment; a return is
-   planned round the vessels not under way as well, which this test does not see. Before,
+   judged in the model a return would be planned in at that moment: the chart, **the
+   vessels not under way that AIS reports round the point**, the hold radius and the set
+   she is in. The vessels are read for this test as a return's plan reads them, before the
+   point is sent (one read, 4 s at most), so for a HOME inside the clear water kept round a
+   ship moored, at anchor or stopped the banner says what a return would do about her: hold
+   her off it, or refuse it where the ship leaves no clear water in reach (deep inside the
+   watch circle of one at anchor, say). It names the ship, unless the point also lies in a
+   charted keep-out, which is named in her place. A HOME just outside that water, with too
+   little room to hold in, is said as too tight to hold in, as it is beside any keep-out. A
+   vessel under way is not counted (the guard answers her), and an AIS feed that does not
+   answer leaves the chart alone, which is all a return planned at that moment would have.
+   So does a HOME more than 50 km from her: the way home from there is not that plan but a
+   passage (or is refused, where none can be planned), and a passage's hold point is tested
+   against the chart alone, so the vessels are neither read nor counted for it
+   (`tests/measure_tool.js` 15b7-15b7f, `tests/chart_box.js` 10b-10c, `tests/ais_keepout.js` M10).
+   One difference is older than this test and is left as it was: a return whose chart read
+   has to be widened plans again with the vessels it read first, and counts none of them
+   once that read is over 40 s old. Before,
    the test asked only whether the point lay inside a keep-out, so the banner said
    `may be REFUSED` of a HOME the return merely holds her off, and nothing of one in tight
-   water. A point that could not be checked (the keep-out model not loaded, or the chart not
-   read over it) still says so, and that a return `may be REFUSED`.
+   water or beside a moored ship. A point that could not be checked (the keep-out model not
+   loaded, or the chart not read over it) still says so, and that a return `may be REFUSED`.
    **Measure** is click → move → click: the leg follows the
    pointer and the reading — **distance and true bearing** — is drawn **along the
    line**, rotated to it and flipped so it never reads upside-down. Distance goes

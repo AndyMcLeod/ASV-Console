@@ -621,9 +621,11 @@ export function beyondChartSay(u, fmt){
  * object - so nothing that plans without a read changes. Folded into a COPY: `nogo.ko` itself stays the chart's,
  * because the punch, the readouts and the guard's own AIS layer are built from it (the guard models every contact
  * itself, moving or not, and would hold her twice). `moored` names what was added.
+ * `a` (2026-12-06) is the read to lay round where it is not the plan's own in `nogo.ais`: Set Home's test (asv.html
+ * doSetHome) asks the vessels round the chosen point, and neither uses nor disturbs the read a plan is holding. Handed
+ * null it is no read at all - the chart's own model - whatever `nogo.ais` holds.
  */
-export function passageKo(base = nogo.ko, now = Date.now()){
-  const a = nogo.ais;
+export function passageKo(base = nogo.ko, now = Date.now(), a = nogo.ais){
   if(!base || !a || !nogo.frame) return base;
   // each with her CLEAR WATER (ais_keepout.js AIS_MARGIN_FRAC, 2026-10-17) - kept even round a plan that starts inside it:
   // the router lays her out of it the short way (measured: from 40 m off a 132 m ship's side, 101 m off within 81 m of

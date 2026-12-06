@@ -18407,14 +18407,19 @@ $("#lk_cancel").onclick = () => { if(lockTransit) lockEnd(lockTransit.stage === 
 // HOME as a HOLD POINT (passage.js holdTarget, since 2026-09-03): it holds her OFF such a
 // point, at the nearest clear water within max(150 m, 20 x the buffer) of it (hold.js
 // snapCapM), and REFUSES only a home with no such water inside that reach. So the point is
-// put to that same test NOW - the same keep-out model, hold radius and live set a return
-// would be planned with (holdOpts) - at the one moment the operator is looking at the spot
-// and can pick a better one, and the banner says which of the two a return would do.
+// put to that same test NOW - in the model a return is planned in (passageKo: the chart's,
+// and the vessels not under way that AIS reports round the point - within a boxed return's
+// reach of her, where that is the return she would be given: see the read, below), with the
+// hold radius and live set a return would be planned with (holdOpts) - at the one moment the operator is
+// looking at the spot and can pick a better one, and the banner says which of the two a
+// return would do.
 // (Corrected 2026-12-05. This said such a home "will be refused LATER — mid-mission", the
 //  rule before the hold point; and the code asked blockedInfo alone - is the point INSIDE a
 //  keep-out at the buffer - so it said "may be REFUSED" of a home the return holds her off,
 //  and said nothing of a home in clear water too tight to hold in, which the return also
-//  moves. Andy, asked 2026-12-05: "Warn for tight water too".)
+//  moves. Andy, asked 2026-12-05: "Warn for tight water too". AND 2026-12-06: it asked the
+//  chart's model alone, and said nothing of a home beside a ship moored there, which a
+//  return's plan lays her off - Andy: "Make Set Home's test count moored vessels".)
 //
 // The extract is widened to cover the point first, exactly as Go-To does: without that,
 // a home outside the modeled box tests "clear" because there is nothing loaded near it,
@@ -18423,13 +18428,16 @@ $("#lk_cancel").onclick = () => { if(lockTransit) lockEnd(lockTransit.stage === 
 // ⚠ A NEWER SET HOME WITHDRAWS ONE STILL WAITING ON ITS CHART READ (the 2026-11-16 review, finding 3). The read has an end
 // now, up to 30 min and more: given up, the older Home was then sent - over the newer one set meanwhile, and a far RTH in
 // flight withdrawn for "home moved" by it. Its read is withdrawn at the newer press (`gone`), and nothing is sent for it.
+// (2026-12-06: the same for one still waiting on its read of the vessels round the point, which is also taken before
+//  anything is sent.)
 let setHomeGen = 0;
 async function doSetHome(ll){
   const gen = ++setHomeGen;
   // Says what it is doing before it blocks, exactly as Go-To does: a point outside the
   // modeled box makes ensureNogoCovers FETCH, which can take seconds. In the common case
-  // (a right-click on chart already modeled) it returns at once and this banner is
-  // replaced within the same frame.
+  // (a right-click on chart already modeled) it returns at once, and this banner stands
+  // only for the read of the vessels round the point (bounded: PASSAGE_AIS_TIMEOUT_MS) and
+  // the sending of the point. (2026-12-06: it said "replaced within the same frame".)
   showBanner("Setting Home at the chosen point… checking it against the keep-out model.");
   // (`covered`: a read given up, or refused for its size, KEEPS the model of the water already read - refreshNogo - and
   //  a point outside it would test clear against nothing; said as not checked, by the read's own cause)
@@ -18439,6 +18447,35 @@ async function doSetHome(ll){
   const ask = {read: rd};
   const covered = await ensureNogoCovers([{lat:ll.lat, lon:ll.lon}], 400, ask);
   if(gen !== setHomeGen) return;                   // (a newer Set Home replaced this one while it read: that one says its own)
+  // THE VESSELS NOT UNDER WAY ROUND THE POINT, READ AS A RETURN'S PLAN READS THEM (2026-12-06; Andy: "Make Set Home's test
+  // count moored vessels"). A BOXED return is planned in passageKo's model - the chart's, and the vessels not under way in the
+  // AIS read its plan takes (planInsideChart) - so its hold-point test holds her off a HOME beside a ship moored there, or
+  // refuses it; this test, asked of the chart alone, said nothing of her. It is the same read, asked of the water round
+  // the point: AFTER the chart (it is good for AIS_KO_STALE_S, and a chart read can take longer than that), into a holder
+  // of its OWN (`nogo.ais` is the read a plan being laid may be holding), and only for a point that will be tested. A
+  // feed that does not answer leaves the chart's model alone: all that a return planned at this moment would have.
+  // ⚠ BEFORE THE POINT IS SENT, as the chart is read before it. The read is bounded (PASSAGE_AIS_TIMEOUT_MS), and a newer
+  // Set Home given while it is waited on withdraws this one as it does one still reading the chart: nothing is sent for
+  // it. Read after the point was sent, the older Home would stand with nothing said of it - the newer one's banner in
+  // its place - and what is said of a Home would no longer follow the moment it took.
+  // ⚠ ONLY WITHIN A BOXED RETURN'S REACH (the review of this change, 2026-12-06). Past RTH_MAX_M the way home is not that
+  // plan but a PASSAGE where one can be had (doRTH's `far`; refused where none can - a battery hull, a passage being
+  // sailed that home is not on), and a passage section's hold point is tested in the chart's model alone (sailSend's
+  // holdTarget, route_job.js holdRoute - held by tests/measure_tool.js 15b7f): counted there, this test said "would hold
+  // her N m off" a ship that return sails her up to. So for a HOME that far from her the vessels are neither read nor
+  // counted, and the banner is the chart's test alone, as it was before this change (of the distance it says nothing,
+  // also as before). Judged by doRTH's own rule (rthTooFar), from her fix to the CHOSEN point - Home is not there yet.
+  // With no fix there is nothing to measure from, and they are counted.
+  // ⚠ IF A PASSAGE SECTION'S HOLD POINT COMES TO COUNT THE VESSELS, THIS RULE GOES WITH IT: 15b7f fails then, and says so.
+  // (One difference is older than this test and not this function's: a plan made AGAIN after its chart read was widened
+  //  uses the vessels its first plan read - planInsideChart - and passageKo counts none of them once that read is past
+  //  AIS_KO_STALE_S. A return planned that way does not hold her off the ship this banner named.)
+  const far = rthTooFar(asv ? {lat: asv.lat, lon: asv.lon} : null, {lat: ll.lat, lon: ll.lon});
+  const seen = {ais: null};
+  if(nogo.ready && covered && !far){
+    await readPassageAis([{lat: ll.lat, lon: ll.lon}], seen);
+    if(gen !== setHomeGen) return;                 // (... or while its vessels were read)
+  }
   const r = await cmd("/api/cmd/sethome", {lat:ll.lat, lon:ll.lon});
   // TEST FOR SUCCESS, NOT FOR FAILURE. cmd() returns {} on a network error (having already
   // flashed it), so `if(r.error)` would fall straight through and announce "Home set" for a
@@ -18447,6 +18484,8 @@ async function doSetHome(ll){
   if(!took(r)) return;                             // cmd() already surfaced the reason; saying
                                                     // it twice is the tide-note defect again
   const back = "or right-click over the vessel to put Home back on the boat.";
+  // (asked NOW, every wait behind it: a model that went while the vessels were read, or while the point was sent, is said
+  //  as not checked - never tested as clear)
   let warn = "";
   if(!nogo.ready) warn = "the keep-out model is not loaded, so it was not checked";
   else if(!covered) warn = "the chart could not be read over it (" + (ask.failed || "it was not read there") + "), so it was not checked";
@@ -18454,8 +18493,11 @@ async function doSetHome(ll){
     showBanner("Home set at the chosen point, but "+warn+" — Return-to-Home may be REFUSED from here. Pick open water, " + back);
     render(); return;
   }
-  // THE RETURN'S OWN HOLD-POINT TEST (holdTarget with holdOpts - see above): held off, refused, or neither.
-  const ht = holdTarget({lat: ll.lat, lon: ll.lon}, holdOpts());
+  // THE RETURN'S OWN HOLD-POINT TEST (holdTarget with holdOpts - see above), IN THE RETURN'S OWN MODEL (passageKo, handed
+  // this test's read; the model travels with the options only where it is not the chart's own, as planNogoRoute hands
+  // it): held off, refused, or neither.
+  const koH = passageKo(nogo.ko, Date.now(), seen.ais);
+  const ht = holdTarget({lat: ll.lat, lon: ll.lon}, koH === nogo.ko ? holdOpts() : {...holdOpts(), ko: koH});
   if(ht.error) showBanner("Home set at the chosen point, but " + String(ht.error).replace(/^the target /, "the point ")
     + " — a Return-to-Home now would be REFUSED. Pick open water, " + back);
   else if(ht.heldOff) showBanner("Home set at the chosen point, but the point " + heldOffWhy(ht.heldOff)
@@ -22963,8 +23005,11 @@ function passageReadCenters(pts, stepM, max){
   }
   return out;
 }
-async function readPassageAis(pts){
-  nogo.ais = null;
+// (`to`, 2026-12-06: where the read is written - `nogo`, the plan's own, unless the caller hands a holder of its own. Set
+//  Home's test does (doSetHome): it asks the vessels round the chosen point, and a plan being laid at that moment must not
+//  find its read emptied or replaced under it.)
+async function readPassageAis(pts, to = nogo){
+  to.ais = null;
   if(typeof fetch !== "function" || !pts || !pts.length) return;
   const read = async (c) => {
     const ac = typeof AbortController === "function" ? new AbortController() : null;
@@ -22989,8 +23034,8 @@ async function readPassageAis(pts){
     }
     // with what the chart says of each vessel moored or at anchor written on her (aisWithChart): the route worker is not
     // sent the features, and reads her depth and her berth from her record
-    nogo.ais = {vessels: aisWithChart([...byId.values()], nogo.features, sea.waterOffset || 0), polledAt: Date.now()};
-  }catch(e){ nogo.ais = null; }
+    to.ais = {vessels: aisWithChart([...byId.values()], nogo.features, sea.waterOffset || 0), polledAt: Date.now()};
+  }catch(e){ to.ais = null; }
 }
 /** The precautionary areas a plan's route enters (passage.js precautionSaid), in words: "the precautionary area <name>",
  *  "a precautionary area" where the chart names it not, "N precautionary areas (<names>)". */

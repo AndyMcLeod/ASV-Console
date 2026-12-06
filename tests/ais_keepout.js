@@ -600,6 +600,27 @@ console.log("An AIS contact as a keep-out:");
         !fromIn.error && endOk(fromIn) && passBare(fromIn.route, IN) >= 40 - 0.5 && out100 != null && out100 >= 66,
         (fromIn.error ? "ERROR " + fromIn.error + "; " : "") + (endOk(fromIn) ? "nearest " + passBare(fromIn.route, IN).toFixed(1)
           + " m off her hull, " + (out100 == null ? "-" : out100.toFixed(1)) + " m off it 100 m on" : "no route to the target"));
+  // M10 (2026-12-06). THE READ TO LAY ROUND CAN BE HANDED TO IT. Set Home's test (asv.html doSetHome; tests/measure_tool.js
+  // 15b7) asks the vessels round the chosen point into a read of its own, and neither uses nor disturbs the one a plan
+  // holds in nogo.ais: handed a read, passageKo lays round THAT one; handed null, round none - the chart's own model -
+  // whatever nogo.ais holds; handed nothing, round nogo.ais as before.
+  // PROVEN BY MUTATION, 2026-12-06 - 3 mutants of passage.js passageKo, each on a scratch clone of the tree with this
+  // suite run there, 3 of 3 caught: it ignores the read it is handed (always the plan's) -> M10; handed null, it falls
+  // back to the plan's read -> M10; handed nothing, it lays round no read -> M3, M7, M9, M9b, M10.
+  const tM = Date.now();
+  const mine = { vessels: [ship({ mmsi: 7, name: "MINE", lat: ll(0, 900).lat })], polledAt: tM };
+  const named = (k) => (k.moored || []).map((q) => q.name).join(",") || "none";
+  nogo.ais = { vessels: [ship()], polledAt: tM };
+  const kMine = P.passageKo(open, tM, mine), kNull = P.passageKo(open, tM, null), kPlan = P.passageKo(open, tM);
+  nogo.ais = null;
+  const kNone = P.passageKo(open, tM), kMine2 = P.passageKo(open, tM, mine);
+  check("M10. THE READ TO LAY ROUND CAN BE HANDED TO passageKo (Set Home's test of the chosen point): handed a read, the "
+        + "vessels not under way in THAT read, not the plan's; handed null, none - the chart's own model, the same object - "
+        + "whatever nogo.ais holds; handed nothing, the plan's read in nogo.ais, as before",
+        named(kMine) === "MINE" && kNull === open && named(kPlan) === "TESTSHIP" && kNone === open && named(kMine2) === "MINE"
+          && open.polys.length === 0 && !("moored" in open),
+        "handed a read: " + named(kMine) + "; handed null: " + (kNull === open ? "the chart's model" : named(kNull))
+          + "; handed nothing: " + named(kPlan) + "; no plan's read, handed one: " + named(kMine2));
   nogo.ais = null;
   Object.assign(nogo, saved);
 }

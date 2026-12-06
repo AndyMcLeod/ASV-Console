@@ -41,6 +41,38 @@
 // 7 of 7 caught): tight water passed in silence again, a home held off said as refused, a refusal passed in silence, the
 // held-off distance not said, a bad home not set at all -> 15b6; the hold test asked without the return's own options
 // -> 15b2, 15b6; the not-checked warning lost -> 15b4
+// PROVEN BY MUTATION, 2026-12-06 (Set Home's test counts the vessels not under way round the point - Andy: "Make Set
+// Home's test count moored vessels"): 25 mutants, each ONE change on a scratch clone of the tree with the clone's own
+// suite run there, 25 of 25 caught, none by a throw. In the page's doSetHome (19):
+//   the vessels never read (the chart's model alone, as before)       -> 15b7, 15b7b, 15b7c, 15b7d, 15b7e, 15b7f
+//   the read written into the plan's own read (nogo.ais)              -> 15b7, 15b7b, 15b7e
+//   the model laid round the plan's read, not this test's             -> 15b7, 15b7b, 15b7d, 15b7e, 15b7f
+//   the hold-point test asked in the chart's model alone              -> 15b2, 15b7, 15b7b, 15b7d, 15b7e, 15b7f
+//   the vessels' model handed without the return's own options        -> 15b2, 15b7
+//   a newer Set Home given while the vessels are read not honored     -> 15b7c
+//   the vessels read AFTER the Home is sent                           -> 15b7, 15b7b, 15b7c, 15b7d, 15b7e
+//   the model's presence decided BEFORE the vessels are read          -> 15b7c, 15b7d
+//   the vessels read for a point the chart was not read over          -> 15b7c
+//   the vessels read with no model loaded                             -> 15b7c
+//   the vessels read somewhere other than the chosen point            -> 15b7, 15b7b, 15b7c, 15b7e
+//   the read laid round whatever its age                              -> 15b7b
+//   the generation check after the CHART read removed                 -> 15b5
+//     (the review of this change: the check after the vessels' read masked it while 15b5's stand-in answered a
+//     withdrawn read as read - it answers false now)
+//   the model's presence decided before the point is sent             -> 15b7d
+//   the model built before the point is sent                          -> 15b7d
+//   a HOME past a boxed return's reach tested with the vessels        -> 15b7e
+//   the reach judged from where Home WAS, not the chosen point        -> 15b7e
+//   with no fix, the HOME taken as past the reach                     -> 15b7e
+//   the rule inverted (the vessels read only past the reach)          -> 15b7, 15b7b, 15b7c, 15b7d, 15b7e, 15b7f
+// and in passage.js passageKo (3; tests/ais_keepout.js M10 catches each of them too):
+//   it ignores the read it is handed (always the plan's)              -> 15b7, 15b7b, 15b7d, 15b7e, 15b7f
+//   handed null, it falls back to the plan's read                     -> 15b7b
+//   handed nothing, it lays round no read (the plans' default gone)   -> 15b7, 15b7f
+// and of the reach rule's PREMISE (3): a passage section's hold point made to count the vessels -
+//   in the route worker's own job (route_job.js holdRoute)            -> 15b7f
+//   in the page's own closure (sailSend)                              -> 15b7f
+//   in the hold options the page hands the worker                     -> 15b7f
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -516,7 +548,9 @@ check("15b Set Home acts at the CLICKED POINT, and the row says so",
 const SETHOME_SRC = grab("doSetHome");
 check("15b2 ... and the chosen point is CHECKED against the keep-out model, then warned about",
   () => /ensureNogoCovers\(/.test(SETHOME_SRC)          // extract widened before testing
-    && /holdTarget\(\{lat: ll\.lat, lon: ll\.lon\}, holdOpts\(\)\)/.test(SETHOME_SRC)   // the return's own test, on the real model
+    // the return's own test, with the return's own options, in the model a return is planned in (2026-12-06: the
+    // chart's, and the vessels not under way that this test reads round the point - run in 15b7)
+    && /holdTarget\(\{lat: ll\.lat, lon: ll\.lon\}, koH === nogo\.ko \? holdOpts\(\) : \{\.\.\.holdOpts\(\), ko: koH\}\)/.test(SETHOME_SRC)
     && !/blockedInfo\(/.test(SETHOME_SRC)                // ... and not the narrower one it replaced
     && /nogo\.ready/.test(SETHOME_SRC)                   // an unloaded model is not "clear"
     && /showBanner\(/.test(SETHOME_SRC)                  // and the operator is told
@@ -545,15 +579,27 @@ check("15b3 ... and it confirms Home only on the server's OWN ok, never on silen
 // "not checked"; read and clear, plainly set. ⚠ doSetHome AWAITS, and check() is synchronous - a promise handed to it would
 // read as a pass - so the scenario is run here and checked at the END of the suite, once it has settled (15b4, below).
 // (one world: its own setHomeGen, the read stubbed by W.cover, every post recorded)
+// (the reach of a boxed return, 2026-12-06: the page's own two lines, for the page's own rthTooFar - 15b7e)
+const NOGO_RADIUS_LINE = (H.match(/^const NOGO_RADIUS_M = \d+;/m) || ["<no NOGO_RADIUS_M>"])[0];
+const RTH_MAX_LINE = (H.match(/^const RTH_MAX_M = [^;\r\n]+;/m) || ["<no RTH_MAX_M>"])[0];
 const setHomeWorld = (W) =>
   // eslint-disable-next-line no-new-func
-  new Function("W", "const showBanner = (t) => W.said.push(t), render = () => {}, took = (r) => !!(r && r.ok);\n"
+  new Function("W", "distTo", "const showBanner = (t) => W.said.push(t), render = () => {}, took = (r) => !!(r && r.ok);\n"
     + "let setHomeGen = 0;\n"
     + "const ensureNogoCovers = async (pts, pad, ask) => W.cover(pts, pad, ask);\n"
-    + "const cmd = async (u, b) => { W.posts.push(b); return {ok: true}; }, nogo = W.nogo || {ready: true, frame: null, ko: null, buffer: 3};\n"
+    // (`W.sending`: what happens while the point is sent - a model that goes, a new extract that lands: 15b7d)
+    + "const cmd = async (u, b) => { W.posts.push(b); if(W.sending) await W.sending(); return {ok: true}; }, nogo = W.nogo || {ready: true, frame: null, ko: null, buffer: 3};\n"
     // the return's hold-point test (2026-12-05): "nothing wrong with the point" here; the REAL one, over a real model, in 15b6
     + "const holdTarget = W.holdTarget || ((to) => ({to, heldOff: null})), holdOpts = W.holdOpts || (() => ({holdR: 2, setMs: 0}));\n"
-    + "const fmtDist = W.fmtDist;\n" + grab("heldOffWhy") + "\nasync " + SETHOME_SRC + "\nreturn doSetHome;")(W);
+    // the vessels round the point (2026-12-06): no feed answers here and the model is the chart's own, unless a world
+    // says otherwise - the REAL passageKo over a read with a ship in it, in 15b7
+    + "const readPassageAis = async (pts, to) => { if(W.ais) await W.ais(pts, to); }, passageKo = W.passageKo || ((base) => base);\n"
+    // the boat's fix and the reach of a boxed return (2026-12-06): the page's own rthTooFar over its own RTH_MAX_M. No
+    // fix unless a world gives one (W.asv). `S.home` - where Home WAS - is here so that a reach judged from it, as
+    // doRTH judges the Home it returns to, answers wrongly in 15b7e and not by a throw.
+    + "const asv = W.asv || null, S = {home: W.home || null};\n"
+    + NOGO_RADIUS_LINE + "\n" + RTH_MAX_LINE + "\n" + grab("rthTooFar") + "\n"
+    + "const fmtDist = W.fmtDist;\n" + grab("heldOffWhy") + "\nasync " + SETHOME_SRC + "\nreturn doSetHome;")(W, distTo);
 const run15b4 = async (covered, failed) => {
   const W = { said: [], posts: [], cover: async (pts, pad, ask) => { if (ask && failed) ask.failed = failed; return covered; } };
   await setHomeWorld(W)({ lat: 38.75, lon: -74.25 });
@@ -564,8 +610,12 @@ const run15b4 = async (covered, failed) => {
 // (the record's poll, which ends a read waited on within a second), and it posts nothing.
 const run15b5 = async () => {
   let release = null; const held = new Promise((r) => { release = r; }); const seen = [];
+  // (The stand-in answers a WITHDRAWN read as the page's does: not read - refreshNogo returns at `gone` and
+  //  ensureNogoCovers answers false. Answering true, it sent the withdrawn Set Home on into the read of the vessels,
+  //  whose own generation check then held it back in place of the one after the chart read - which is the only one a
+  //  withdrawn read meets on the page. The review of 2026-12-06.)
   const W = { said: [], posts: [], cover: async (pts, pad, ask) => {
-    if (pts[0].lat === 1) { await held; seen.push(ask.read.gone(), ask.read.withdrawn && ask.read.withdrawn.by); }
+    if (pts[0].lat === 1) { await held; const gone = ask.read.gone(); seen.push(gone, ask.read.withdrawn && ask.read.withdrawn.by); return !gone; }
     return true; } };
   const doSetHome = setHomeWorld(W);
   const first = doSetHome({ lat: 1, lon: 1 });
@@ -604,6 +654,128 @@ const run15b6 = async () => {
              open: await at(PIER, 0, -100),       // open water
              boxed: await at(LAND, 0, 0) };       // land for 400 m every way: past the 150 m the test searches
   } finally { Object.assign(ST.nogo, was); }
+};
+// 15b7. ... IN THE MODEL A RETURN IS PLANNED IN: THE VESSELS NOT UNDER WAY ROUND THE POINT ARE COUNTED (2026-12-06; Andy:
+// "Make Set Home's test count moored vessels"). A return is planned in passageKo's model - the chart's, and the vessels
+// not under way in the AIS read its plan takes - so it holds her off a HOME beside a ship moored there, or refuses it;
+// Set Home asked the chart alone and said nothing of her. Run on the SHIPPED doSetHome with the REAL holdTarget and
+// passageKo (static/js/passage.js) in open water - nothing charted - beside a 132 m ship stopped at the origin, bow east
+// (her clear water 66 m round her), HOME 20 m off her side. The read is this world's stand-in for readPassageAis (the
+// page's own read, into a holder of its own: tests/chart_box.js 10b; passageKo handed a read: tests/ais_keepout.js M10).
+const run15b7 = async () => {
+  const { planeFrame } = require("../static/js/geodesy.js");
+  const ST = require("../static/js/state.js"), P = require("../static/js/passage.js"), K = require("../static/js/keepouts.js");
+  const frame = planeFrame({ lat: 43.07, lon: -70.76 }), at = (e, n) => frame.fromEN(e, n);
+  const box = { W: at(-4000, -4000).lon, S: at(-4000, -4000).lat, E: at(4000, 4000).lon, N: at(4000, 4000).lat };
+  const OPEN = { polys: [], lines: [], points: [], marks: [], sys: K.markSystems([]), chans: [], restricted: [] };
+  const OPTS = { holdR: 2, setMs: 0 }, HOME = at(0, 31);
+  // HER FIX: 0.9 km from the point unless a scenario says otherwise - where the return's own plan below starts from.
+  // REACH: the page's own RTH_MAX_M, past which the way home is not that plan - a passage where one can be had (15b7e;
+  // what a passage section does with the point: 15b7f).
+  // eslint-disable-next-line no-new-func
+  const BOAT = at(-700, 600), REACH = new Function(NOGO_RADIUS_LINE + "\n" + RTH_MAX_LINE + "\nreturn RTH_MAX_M;")();
+  // a NEW EXTRACT, as one lands: another model object, in a frame re-centered 1.4 km off (15b7d)
+  const OPEN2 = { ...OPEN, polys: [], tag: "second" }, frame2 = planeFrame({ lat: 43.08, lon: -70.75 });
+  const ship = (o = {}) => ({ mmsi: 374033000, name: "TESTSHIP", lat: at(0, 0).lat, lon: at(0, 0).lon, sog: 0, cog: null,
+                              heading: 90, length: 132, age: 0, ...o });
+  const read = (...vs) => ({ vessels: vs, polledAt: Date.now() });
+  const water = (o = {}) => Object.assign(ST.nogo, { ready: true, frame, ko: OPEN, buffer: 3, bbox: box, failed: null, ais: null, ...o });
+  const was = { ready: ST.nogo.ready, frame: ST.nogo.frame, ko: ST.nogo.ko, buffer: ST.nogo.buffer, bbox: ST.nogo.bbox,
+                failed: ST.nogo.failed, ais: ST.nogo.ais, unread: ST.nogo.unread };
+  const seaWas = { laneUsed: ST.sea.laneUsed, lanePartial: ST.sea.lanePartial };   // (the route job writes them: 15b7f)
+  // One Set Home at HOME. `answer(to)` is what the read of the vessels does with the holder it is handed (none: the feed
+  // does not answer, and the holder is left as it was given); `o.plans` is the read a plan being laid holds in nogo.ais.
+  const go = async (answer, o = {}) => {
+    const PLANS = o.plans || null;
+    water({ ready: o.ready !== false, ais: PLANS });
+    const W = { said: [], posts: [], asked: [], reads: [], nogo: ST.nogo, fmtDist, holdOpts: () => OPTS, passageKo: P.passageKo,
+                cover: async () => o.covered !== false, sending: o.sending, asv: "boat" in o ? o.boat : BOAT, home: o.home,
+                ais: async (pts, to) => { W.reads.push({ pts, own: !!to && to !== ST.nogo, posts: W.posts.length }); if (answer) await answer(to); },
+                holdTarget: (to, opts) => { const ht = P.holdTarget(to, opts); W.asked.push({ opts, ht }); return ht; } };
+    await setHomeWorld(W)(HOME);
+    const a = W.asked.length === 1 ? W.asked[0] : null, ht = a ? a.ht : {}, rd = W.reads.length === 1 ? W.reads[0] : null;
+    return { said: W.said[W.said.length - 1] || "", posted: W.posts.length, asked: W.asked.length, reads: W.reads.length,
+             // the one read: at the chosen point alone, into a holder that is not the plan's, before the Home is sent
+             read: !!rd && rd.pts.length === 1 && rd.pts[0].lat === HOME.lat && rd.pts[0].lon === HOME.lon && rd.own && rd.posts === 0,
+             own: !!a && a.opts === OPTS,                           // the return's own options, in the chart's own model
+             moored: a && a.opts.ko && a.opts.ko.moored ? a.opts.ko.moored.length : 0,
+             tag: a && a.opts.ko ? a.opts.ko.tag || null : null,   // which chart model the vessels were laid into
+             holdR: a ? a.opts.holdR : null, setMs: a ? a.opts.setMs : null,
+             m: ht.heldOff ? ht.heldOff.m : null, kind: ht.heldOff ? ht.heldOff.kind : null,
+             plans: ST.nogo.ais === PLANS,                          // the plan's read: neither emptied nor replaced
+             chart: ST.nogo.ko === OPEN && OPEN.polys.length === 0 && !("moored" in OPEN) };
+  };
+  // A NEWER Set Home given while the older one's vessels are read: the older is withdrawn, as one still reading the chart
+  // is (15b5) - nothing is sent for it, and it says nothing.
+  const newer = async () => {
+    water();
+    let release = null; const wait = new Promise((r) => { release = r; });
+    const W = { said: [], posts: [], reads: 0, nogo: ST.nogo, fmtDist, holdOpts: () => OPTS, passageKo: P.passageKo,
+                holdTarget: P.holdTarget, cover: async () => true, asv: BOAT,
+                ais: async (pts, to) => { W.reads++; if (pts[0].lat === HOME.lat) { await wait; to.ais = read(ship()); } } };
+    const doSetHome = setHomeWorld(W);
+    const first = doSetHome(HOME);
+    await new Promise((r) => setTimeout(r, 0));                   // the older one waits on its read of the vessels
+    const sent = W.posts.length, reading = W.reads;
+    await doSetHome(at(0, 500));                                  // the newer one, in open water, start to finish
+    release(); await first;
+    return { sent, reading, posts: W.posts.map((p) => Math.round(frame.toEN(p).n)), reads: W.reads,
+             set: W.said.filter((t) => /^Home set/.test(t)).length, last: W.said[W.said.length - 1] };
+  };
+  // THE PREMISE OF THE REACH RULE (15b7f): what a PASSAGE SECTION - the far return's - does with the same point beside the
+  // same ship. The route worker's own job (static/js/route_job.js routeReply) on `holdRoute`, the search sailSend hands
+  // it: holdTarget, then routePlan to where she will hold - with the plan's read of the vessels sent as the page sends
+  // it. And the same job on `nogo`, the boxed plan's search, for the two side by side. (Last of the scenarios: the job
+  // writes nogo and the sea flags as a worker's own state, and the `finally` below puts them back.)
+  const passageSection = () => {
+    const RJ = require("../static/js/route_job.js");
+    const job = (op, args) => RJ.routeReply({ id: 1, op, args, ko: { id: 1, n: RJ.koCount(OPEN) }, models: [{ id: 1, ko: OPEN }],
+      keep: [], state: { V: { ...ST.V }, nogo: { ready: true, buffer: 3, bbox: box, unread: null, ais: read(ship()) },
+                         frameRef: frame.ref, laneUsed: false, lanePartial: false } });
+    const en = (ll) => { const p = frame.toEN(ll); return [Math.round(p.e), Math.round(p.n)]; };
+    const sec = job("holdRoute", { target: HOME, holdOpts: OPTS, start: BOAT, via: [], keepRightAll: true, standoffM: 20,
+                                   ropts: { openWater: "all" } });
+    const bx = job("nogo", { from: BOAT, to: HOME, opts: { ...OPTS, standoffM: 20 } });
+    const ht = sec.ok && sec.out ? sec.out.ht : null, pl = sec.ok && sec.out ? sec.out.plan : null;
+    const bo = bx.ok ? bx.out : null;
+    return { ok: !!(sec.ok && bx.ok), error: sec.ok ? (bx.ok ? null : String(bx.error).slice(0, 200)) : String(sec.error).slice(0, 200),
+             heldOff: ht ? ht.heldOff : "no answer", to: ht && ht.to ? en(ht.to) : null,
+             end: pl && pl.route && pl.route.length ? en(pl.route[pl.route.length - 1]) : null,
+             unroutable: pl && pl.unroutable ? pl.unroutable.length : null,
+             boxedM: bo && bo.heldOff ? bo.heldOff.m : null, boxedKind: bo && bo.heldOff ? bo.heldOff.kind : null,
+             boxedEnd: bo && bo.route && bo.route.length ? en(bo.route[bo.route.length - 1]) : null };
+  };
+  try {
+    const moored = await go((to) => { to.ais = read(ship()); }, { plans: read() });   // (the plan's read holds no vessel)
+    // what a RETURN planned at that moment does with the same point: its plan's own read holds the same ship
+    water({ ais: read(ship()) });
+    const rt = P.planNogoRoute(BOAT, HOME, { ...OPTS, standoffM: 20 });
+    const plan = { error: rt.error || null, m: rt.heldOff ? rt.heldOff.m : null, kind: rt.heldOff ? rt.heldOff.kind : null };
+    return { moored, plan,
+             silent: await go(null, { plans: read(ship()) }),      // the feed does not answer - while a plan's read holds her
+             // a read too old to trust is no read, by passageKo's own rule (the page's is seconds old: the command's own
+             // timeout is inside the 40 s a read is good for - so this is the rule kept, not a case the page meets)
+             stale: await go((to) => { to.ais = { vessels: [ship()], polledAt: Date.now() - 60000 }; }),
+             underway: await go((to) => { to.ais = read(ship({ sog: 6, cog: 90 })); }),
+             big: await go((to) => { to.ais = read(ship({ length: 400 })); }),          // 400 m: no clear water within 150 m
+             uncovered: await go((to) => { to.ais = read(ship()); }, { covered: false }),
+             notReady: await go((to) => { to.ais = read(ship()); }, { ready: false }),
+             went: await go((to) => { ST.nogo.ready = false; to.ais = read(ship()); }),  // the model went while they were read
+             // ... and while the point was SENT: gone, and a new extract landed
+             sentGone: await go((to) => { to.ais = read(ship()); }, { sending: () => { ST.nogo.ready = false; } }),
+             sentMoved: await go((to) => { to.ais = read(ship()); },
+                                 { sending: () => { ST.nogo.ko = OPEN2; ST.nogo.frame = frame2; } }),
+             // THE REACH OF A BOXED RETURN (15b7e), each side of the page's own RTH_MAX_M by 2 %: just inside it the ship
+             // is counted (Home having been far past it, which is nothing to this point); just past it she is neither
+             // read nor counted (Home having been beside her, likewise nothing); and with no fix there is nothing to
+             // measure from
+             inReach: await go((to) => { to.ais = read(ship()); }, { boat: at(0, 31 - 0.98 * REACH), home: at(0, 3 * REACH) }),
+             far: await go((to) => { to.ais = read(ship()); }, { boat: at(0, 31 - 1.02 * REACH), home: at(0, 1031 - 1.02 * REACH) }),
+             noFix: await go((to) => { to.ais = read(ship()); }, { boat: null }),
+             reach: REACH,
+             newer: await newer(),
+             passage: passageSection() };
+  } finally { Object.assign(ST.nogo, was); Object.assign(ST.sea, seaWas); }
 };
 
 // Andy moved all three off the command bar. A button left behind is a SECOND path to a
@@ -816,6 +988,91 @@ process.on("exit", (code) => {
       && r15b6.open.said === "Home set at the chosen point." && r15b6.open.m === null
       && [r15b6.onPier, r15b6.tight, r15b6.boxed, r15b6.open].every((r) => r.posted === 1 && r.own === true),
     () => r15b6 ? JSON.stringify(r15b6) : "THREW: " + e15b6);
+  let r15b7 = null, e15b7 = null;
+  try { r15b7 = await Promise.race([run15b7(), new Promise((r, j) => setTimeout(() => j(new Error("never settled (60 s)")), 60000))]); }
+  catch (e) { e15b7 = e.message; }
+  const notChecked = (why) => "Home set at the chosen point, but " + why + ", so it was not checked — Return-to-Home may be "
+    + "REFUSED from here. Pick open water, " + BACK;
+  check("15b7 ... in the model a RETURN is planned in - the chart's AND THE VESSELS NOT UNDER WAY round the point, read as a "
+        + "return's plan reads them: a home 20 m off the side of a ship stopped there is held off as the return's own plan "
+        + "holds her off it (the same distance, for the same cause), where the chart alone said nothing; the read is the "
+        + "test's own - one, at the point, before the Home is sent - and the read a plan holds, and the chart's model, are "
+        + "left as they were",
+    () => !!r15b7 && held(r15b7.moored, "sits in AIS: TESTSHIP (132 x 22 m, stopped)") && r15b7.moored.m >= 46
+      && r15b7.moored.read && r15b7.moored.posted === 1 && r15b7.moored.asked === 1
+      && r15b7.moored.moored === 1 && r15b7.moored.holdR === 2 && r15b7.moored.setMs === 0 && r15b7.moored.own === false
+      && r15b7.moored.plans && r15b7.moored.chart
+      && r15b7.plan.error === null && r15b7.plan.m === r15b7.moored.m && r15b7.plan.kind === r15b7.moored.kind,
+    () => r15b7 ? JSON.stringify({ moored: r15b7.moored, plan: r15b7.plan }) : "THREW: " + e15b7);
+  check("15b7b ... and only what a return planned at that moment would have: a feed that does not answer leaves the chart's "
+        + "model alone - the return's own options, whatever read a plan is holding - and so does a read too old to trust; "
+        + "the same ship UNDER WAY is not counted (she is the guard's); a ship that leaves no clear water in reach, REFUSED "
+        + "- and every one of them IS set",
+    () => !!r15b7 && r15b7.silent.said === "Home set at the chosen point." && r15b7.silent.own && r15b7.silent.read && r15b7.silent.plans
+      && r15b7.stale.said === "Home set at the chosen point." && r15b7.stale.own && r15b7.stale.read
+      && r15b7.underway.said === "Home set at the chosen point." && r15b7.underway.own && r15b7.underway.read
+      && r15b7.big.said === "Home set at the chosen point, but the point sits in AIS: TESTSHIP (400 x 67 m, stopped) and nowhere "
+                            + "within 150 m of it holds a boat clear — a Return-to-Home now would be REFUSED. Pick open water, " + BACK
+      && r15b7.big.read
+      && [r15b7.silent, r15b7.stale, r15b7.underway, r15b7.big].every((r) => r.posted === 1 && r.asked === 1 && r.chart),
+    () => r15b7 ? JSON.stringify({ silent: r15b7.silent, stale: r15b7.stale, underway: r15b7.underway, big: r15b7.big })
+                : "THREW: " + e15b7);
+  check("15b7c ... and the vessels are read only for a point that will be tested - not for one the chart could not be read "
+        + "over, nor with no model loaded, each said as NOT CHECKED as before; a model that WENT while they were read is "
+        + "said so too, never tested as clear; and a NEWER Set Home given while they are read withdraws this one as it "
+        + "does one still reading the chart - nothing is sent for it, and only the newer Home is set and said",
+    () => !!r15b7 && r15b7.uncovered.reads === 0 && r15b7.uncovered.asked === 0 && r15b7.uncovered.posted === 1
+      && r15b7.uncovered.said === notChecked("the chart could not be read over it (it was not read there)")
+      && r15b7.notReady.reads === 0 && r15b7.notReady.asked === 0 && r15b7.notReady.posted === 1
+      && r15b7.notReady.said === notChecked("the keep-out model is not loaded")
+      && r15b7.went.reads === 1 && r15b7.went.asked === 0 && r15b7.went.posted === 1
+      && r15b7.went.said === notChecked("the keep-out model is not loaded")
+      && r15b7.newer.sent === 0 && r15b7.newer.reading === 1 && JSON.stringify(r15b7.newer.posts) === "[500]"
+      && r15b7.newer.reads === 2 && r15b7.newer.set === 1 && r15b7.newer.last === "Home set at the chosen point.",
+    () => r15b7 ? JSON.stringify({ uncovered: r15b7.uncovered, notReady: r15b7.notReady, went: r15b7.went, newer: r15b7.newer })
+                : "THREW: " + e15b7);
+  check("15b7d ... and the model is asked with EVERY wait behind it, the sending of the point too: one that went while the "
+        + "point was sent is said as NOT CHECKED, and where a new extract landed meanwhile the point is tested in THAT "
+        + "model, the vessels laid into it in its own frame - held off the ship still",
+    () => !!r15b7 && r15b7.sentGone.reads === 1 && r15b7.sentGone.asked === 0 && r15b7.sentGone.posted === 1
+      && r15b7.sentGone.said === notChecked("the keep-out model is not loaded")
+      && held(r15b7.sentMoved, "sits in AIS: TESTSHIP (132 x 22 m, stopped)") && r15b7.sentMoved.m >= 46
+      && r15b7.sentMoved.moored === 1 && r15b7.sentMoved.tag === "second" && r15b7.sentMoved.posted === 1,
+    () => r15b7 ? JSON.stringify({ sentGone: r15b7.sentGone, sentMoved: r15b7.sentMoved }) : "THREW: " + e15b7);
+  check("15b7e ... and ONLY WITHIN THE REACH OF A BOXED RETURN, by the page's own rule (rthTooFar over RTH_MAX_M, from her "
+        + "fix to the chosen point - wherever Home was): just inside it the ship is counted as from 0.9 km; just past it "
+        + "the vessels are neither read nor counted, and the banner is the chart's test alone, as it was before; with no "
+        + "fix they are counted",
+    () => !!r15b7 && r15b7.reach > 10000
+      && held(r15b7.inReach, "sits in AIS: TESTSHIP (132 x 22 m, stopped)") && r15b7.inReach.m === r15b7.moored.m
+      && r15b7.inReach.read && r15b7.inReach.moored === 1 && r15b7.inReach.posted === 1
+      && r15b7.far.reads === 0 && r15b7.far.said === "Home set at the chosen point." && r15b7.far.own === true
+      && r15b7.far.asked === 1 && r15b7.far.posted === 1 && r15b7.far.chart
+      && held(r15b7.noFix, "sits in AIS: TESTSHIP (132 x 22 m, stopped)") && r15b7.noFix.m === r15b7.moored.m
+      && r15b7.noFix.read && r15b7.noFix.moored === 1 && r15b7.noFix.posted === 1,
+    () => r15b7 ? JSON.stringify({ reach: r15b7.reach, inReach: r15b7.inReach, far: r15b7.far, noFix: r15b7.noFix })
+                : "THREW: " + e15b7);
+  // 15b7f. WHY THE RULE STOPS AT THAT REACH: past it the way home is a passage, and a passage section's hold point is
+  // tested in the chart's model alone - so a banner that counted the ship there would promise a hold-off that return
+  // does not make. That is a statement about ANOTHER function, and 15b7e cannot see it: a later change that gives the
+  // passage's hold point the vessels (a natural repair - that return sails her to 20 m off a moored ship's side) would
+  // leave 15b7e green and Set Home silent past the reach where the return now holds her off. So the premise is held
+  // here, both ways it is asked: the route worker's own job, run; and the page's own closure in sailSend, which is the
+  // same two calls on this thread, read (it cannot be run without the page's whole passage state).
+  const SAIL_HOLD = /const o = holdOpts\(\), via = line\.slice\(0, -1\), std = transitStandoffM\(\), koLv = koAtLevel\(lv\.m\);/.test(H)
+    && /planOffThread\(\{op: "holdRoute", ko: koLv, args: \{target: c\.to, holdOpts: o, /.test(H)
+    && /\n\s+ht = holdTarget\(c\.to, o\);\r?\n/.test(H);
+  check("15b7f ... and THE PREMISE OF THAT RULE IS HELD: a PASSAGE SECTION'S hold point - the far return's - is tested in "
+        + "the chart's model alone. The route worker's own job (route_job.js holdRoute), handed the same point and the same "
+        + "ship in the plan's read, does not move the point, and its route ends ON it, 20 m off her side - where the boxed "
+        + "plan from the same job holds her off it as Set Home said; and the page's own closure (sailSend) asks holdTarget "
+        + "with the return's options and no model of its own. ⚠ IF THIS FAILS BECAUSE A PASSAGE NOW COUNTS HER, SET HOME'S "
+        + "REACH RULE GOES WITH IT (doSetHome: count the vessels at any distance) - do not only repair this check",
+    () => !!r15b7 && r15b7.passage.ok && r15b7.passage.heldOff === null && r15b7.passage.unroutable === 0
+      && JSON.stringify(r15b7.passage.to) === "[0,31]" && JSON.stringify(r15b7.passage.end) === "[0,31]"
+      && r15b7.passage.boxedM === r15b7.moored.m && r15b7.passage.boxedKind === r15b7.moored.kind && SAIL_HOLD,
+    () => r15b7 ? JSON.stringify(r15b7.passage) + "; the page's own closure " + (SAIL_HOLD ? "as read" : "NOT as read")
+                : "THREW: " + e15b7);
   finished = true;
   console.log("\n" + (fails ? "FAILED " + fails + " of " + ran : "PASSED all " + ran + " checks"));
   process.exit(fails ? 1 : 0);
