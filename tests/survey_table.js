@@ -32,6 +32,13 @@
 //          4 mutations, 4/4 caught: the lines "2L" again; the done state a bare "✓"; the line cut off (nowrap) again;
 //          the parts not held whole
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 3 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 3 caught here, none by a throw alone:
+//   * the stamp not written           -> 22e
+//   * an un-punched survey stamped    -> 22e
+//   * the stamp not rounded to the mm -> 22e
+//
 //   node tests/survey_table.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // ASV_HTML, SURVEYS_JS and PASSAGE_JS point this at SIDECAR copies for a mutation run.
@@ -822,6 +829,17 @@ function commit(w, lines, anchors) {
           + "that say where it came from - capped at 400 characters, as the server takes it; with no cut on record, none",
           () => s3.water_m === -0.31 && s3.water === say && s4.water.length === 400 && s1.water === null,
           () => JSON.stringify([s3.water_m, s3.water, s4.water && s4.water.length, s1.water]));
+    // 22e: the radius its turns were built at - the punch's own (patFunnel.turnR), to the millimeter; none un-punched
+    w.patFunnel = { turnR: 4.81431, cut: { bufM: 3, waterM: 0, setKn: null, held: false, say } };
+    await commit(w, pattern(1, 100, 10, 0, 1200), ANCH(1200));
+    const s5 = w.mission.surveys[w.mission.surveys.length - 1];
+    w.set({ clip: null, drawn: pattern(1, 50, 10, 0, 1500), anchors: ANCH(1500) }); await w.commitPattern();   // un-punched
+    const s6 = w.mission.surveys[w.mission.surveys.length - 1];
+    w.patFunnel = null;
+    check("22e. Add to plan stamps a punched survey with the radius its punch built the turns at, to the millimeter; an "
+          + "un-punched one (the last punch's record still standing) and a punch with no radius on record, with none",
+          () => s5.turn_r_m === 4.814 && s6.turn_r_m === null && s3.turn_r_m === null,
+          () => JSON.stringify([s5.turn_r_m, s6.turn_r_m, s3.turn_r_m]));
   }
 
   // ── 23. the row's state and the picked row's actions ────────────────────────────────────────────────────────────
@@ -1201,6 +1219,7 @@ function buildWorld(env) {
     + "let pat = {A: null, B: null, C: null, align: 0}, mode = 'pan', boundary = [], boundaryClosed = false, boundDrag = null;\n"
     + "let surveyBounded = true;\n"   // the Survey tab's switch (2026-10-16): BOUNDED, as these checks assumed; 9e drives it
     + decl(/^let editingSv = [^;]*;/m) + "\n" + decl(/^let cardSv = [^;]*;/m) + "\n"
+    + decl(/^let patNoChart = [^;]*;/m) + "\n"   // what the last Punch Out found with no chart: punchRefusal says it
     + decl(/^const LEAD_MAX_M = [^;]*;/m) + "\n" + decl(/^const LINE_PART_OFFSET_M = [^;]*;/m) + "\n"
     + decl(/^let _drawnLines = [^;]*;/m) + "\n" + decl(/^let _svTableKey = [^;]*;/m) + "\n"
     + decl(/^let patReverse = [^;]*;/m) + "\n" + decl(/^const SURVEY_TIDE_FLAG_M = [^;]*;/m) + "\n"

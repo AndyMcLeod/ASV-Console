@@ -32,6 +32,18 @@
 //   POS, SOG, HOME→, WPT, TIME, the link's words, the autonomy word each too narrow -> 4 (seven mutants)
 //   the speed written in a longer format -> 4  the bar's padding grown to 26 px (about 107 px tall) -> 5
 // (a padding of 20 px - about 95 by the estimate, 89 in fact - still clears 96, so it is not a fault)
+//
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 8 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 8 caught here, none by a throw alone:
+//   * the literal back in the caller              -> 6b
+//   * the host with its port (location.host)      -> 6b
+//   * the window's origin (location.origin)       -> 6b
+//   * the host ignored in the words               -> 6b
+//   * the other-address sentence dropped          -> 6b
+//   * the advice dropped from the banner          -> 6b
+//   * the old flat sentence back                  -> 6b
+//   * 127.0.0.1 dropped from the two-sites clause -> 6b
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -182,7 +194,9 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
     return H.slice(i, H.indexOf(";", i) + 1) + "\n"; };
   // the page's own watch, in a world of its own: a document, the channel, the console's answers queued, a clock
   const mkWorld = () => {
-    const w = { els: {}, posts: [], listeners: {}, intervals: [], fetched: [], answers: [], now: 1e9 };
+    const w = { els: {}, posts: [], listeners: {}, intervals: [], fetched: [], answers: [], now: 1e9,
+                // the address the Controls window is at: the sleep advice names its host (6b)
+                loc: { hostname: "localhost", host: "localhost:8791", origin: "http://localhost:8791" } };
     const body = { kids: [], appendChild(e) { this.kids.push(e); w.els[e.id] = e; } };
     w.body = body;
     w.doc = { getElementById: (id) => w.els[id] || null, body, visibilityState: "visible",
@@ -194,17 +208,17 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
     // that window opens no stream, so this is the only place it can be drawn from. Lifted BESIDE its caller, or
     // the render is a bare ReferenceError; its WORDING is tests/supervisor_page.js 6i's subject, so `avoidingSay`
     // and the tip are stand-ins here, which is the same division this suite already draws for the verdict.
-    const src = grabDecl("SUPERVISOR_BEAT_MS") + grabDecl("CHART_WATCH_MS") + grabDecl("chartWatch") + grabDecl("CHART_COVERED_SAY") + grabDecl("CHART_SLEEP_SAY")
+    const src = grabDecl("SUPERVISOR_BEAT_MS") + grabDecl("CHART_WATCH_MS") + grabDecl("chartWatch") + grabDecl("CHART_COVERED_SAY")
       + "\nconst AVOID_TIP = \"when the badge comes down\";"
       + "\nconst avoidingSay = (a) => \"AVOIDING - \" + a.why.toUpperCase() + \" \" + a.kind;\n"
-      + ["chartStoppedSay", "chartNoneSay", "chartWatchVerdict", "chartWatchNote", "chartWatchVis", "chartWatchRender",
+      + ["chartSleepSay", "chartStoppedSay", "chartNoneSay", "chartWatchVerdict", "chartWatchNote", "chartWatchVis", "chartWatchRender",
          "chartWatchPoll", "chartWatchStart", "chartWarnShow", "controlsAvoidShow"].map(grabFn).join("\n")
       + "\nreturn {chartWatch, chartWatchVerdict, chartWatchVis, chartWatchPoll, chartWatchStart, chartWarnShow,"
       + "        controlsAvoidShow};";
     // eslint-disable-next-line no-new-func
-    w.api = new Function("document", "uiBus", "fetch", "setInterval", "setTimeout", "clearTimeout", "AbortController", "Date", src)(
+    w.api = new Function("document", "uiBus", "fetch", "setInterval", "setTimeout", "clearTimeout", "AbortController", "Date", "location", src)(
       w.doc, { postMessage: (m) => w.posts.push(m) }, fetchStub, (fn, ms) => w.intervals.push([fn, ms]),
-      setTimeout, clearTimeout, AbortController, { now: () => w.now });
+      setTimeout, clearTimeout, AbortController, { now: () => w.now }, w.loc);
     return w;
   };
 
@@ -258,12 +272,19 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
     none: V({ holder: null, stale: false, stale_s: 10 }, { lastFresh: NOW - 12000 }),
     forgotten: lv(V({ holder: null, stale: false, stale_s: 10 }, { lastFresh: NOW - 130000 })),
   };
+  // the same stale post read in a Controls window at another address: --host <address>, a machine name, a second PC,
+  // the loopback typed by hand - the port in the bar too, which the advice must not carry
+  const staleAt = (hostname) => { E.loc.hostname = hostname; E.loc.host = hostname + ":8791"; E.loc.origin = "http://" + hostname + ":8791";
+    try { const v = V({ ...fresh, stale: true, age_s: 14.2 }, { hidden: [["A", true]] }); return v ? v.text : ""; }
+    finally { E.loc.hostname = "localhost"; E.loc.host = "localhost:8791"; E.loc.origin = "http://localhost:8791"; } };
+  const atLan = staleAt("192.168.1.50"), atName = staleAt("asv-shore"), atLoop = staleAt("127.0.0.1");
   check("6b. RED ON THE CONSOLE'S WORD, AMBER FOR THE SUPERVISING CHART COVERED: no word from the console, or one older than "
         + "CHART_WATCH_FRESH_MS, says nothing; the supervising chart covered is amber, in view nothing, and another chart's "
         + "word nothing; a stale post is red and says how long, even with the chart's word that it is covered, and names "
-        + "the Edge setting that keeps the console awake (\"Never put these sites to sleep\") and the site to add to it, "
-        + "localhost - the address the console's own launcher opens its windows at - with 127.0.0.1 named only as the "
-        + "address typed by hand; a post held "
+        + "the Edge setting that keeps the console awake (\"Never put these sites to sleep\") and the site to add to it: "
+        + "the address this window is at, never with its port - localhost as the console opens it by default, the address "
+        + "itself under --host <address> or a machine name, 127.0.0.1 typed by hand - and that a window at another "
+        + "address needs that one too; a post held "
         + "by a chart that is planning is not red; no chart holding the post is nothing for the stale time - a chart loading "
         + "alongside - and red after it, and still red once the console has forgotten a chart that stopped long ago",
         () => got.noWord === "none" && got.oldWord === "none" && got.covered === "amber:hidden" && got.inView === "none"
@@ -271,13 +292,18 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
               && got.stale && got.stale.level === "red" && got.stale.why === "stale" && /STOPPED ANSWERING/.test(got.stale.text)
               && /for 14 s/.test(got.stale.text) && /closed, asleep in the browser, or stuck/.test(got.stale.text)
               // and the one Edge setting that keeps a tab from being put to sleep, and what to add to it (2026-10-18).
-              // ⚠ THE SITE IS THE ONE THE CONSOLE OPENS (2026-12-05): Edge takes localhost and 127.0.0.1 for two sites,
-              // and the launcher opens localhost - the banner said 127.0.0.1, an exception that covered no window the
-              // console had opened. So: localhost is what to add, 127.0.0.1 only for an address typed by hand, and the
-              // launcher's own line is read here, so a launcher that opens another host fails this beside the banner.
+              // ⚠ THE SITE IS THE ADDRESS THIS WINDOW IS AT (2026-12-05, and the review of b664da5): Edge takes localhost
+              // and 127.0.0.1 for two sites; the banner said 127.0.0.1, then said as a fact that the console opens its
+              // windows at localhost, which --host <address> makes false. So it names the page's own host, driven here at
+              // four addresses, never with the port. The launcher's line is still read because the README says what it
+              // opens by default (localhost for 127.0.0.1 and 0.0.0.0, the address itself otherwise).
               && /add localhost under "Never put these sites to sleep"/.test(got.stale.text)
               && !/add 127\.0\.0\.1 under/.test(got.stale.text)
-              && /add 127\.0\.0\.1 as well only if you type that address by hand/.test(got.stale.text)
+              && /That is the address this window is at: Edge takes localhost and 127\.0\.0\.1 for two sites, so a console window opened at another address needs that address added as well\./.test(got.stale.text)
+              && /add 192\.168\.1\.50 under "Never put these sites to sleep"/.test(atLan) && !/add localhost|8791|http/.test(atLan)
+              && /add asv-shore under "Never put these sites to sleep"/.test(atName) && !/add localhost/.test(atName)
+              && /add 127\.0\.0\.1 under "Never put these sites to sleep"/.test(atLoop) && !/add localhost/.test(atLoop)
+              && !/opens its windows at/.test(got.stale.text + atLan)
               && /url = "http:\/\/%s:%d\/" % \("localhost" if args\.host in \("0\.0\.0\.0", "127\.0\.0\.1"\) else args\.host, args\.port\)/.test(PY)
               && /edge:\/\/settings\/system\/managePerformance/.test(got.stale.text)
               && got.planning === "none" && got.noneYet === "none"

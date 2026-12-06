@@ -72,6 +72,36 @@ by a crash:
   * density: the change of link not counted                     -> caught by 13g
   * density: still "off" on the next simulator link             -> caught by 13g
   * density: "waiting for a GPS fix" said on a real link        -> caught by 13f, 13g
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 26 mutations RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 26 caught here, none by a throw alone:
+  * switched on, no weather read                      -> 13h
+  * switched on, no density read                      -> 13h
+  * the reads woken on the wrong edge                 -> 13h
+  * the weather's note: the fix test inverted         -> 13c, 13i, 13k
+  * the weather's note: on and off swapped            -> 13i, 13k
+  * the weather's note never reworded                 -> 13i, 13k
+  * any unread answer's own note reworded             -> 13j
+  * the density's note blind to the switch            -> 13i
+  * the density's note never reworded                 -> 13i, 13k
+  * the density's note: the fix test inverted         -> 13i, 13k
+  * forget bumps no generation                        -> 13l, 13l2
+  * forget keeps the position                         -> 13l
+  * forget keeps the reading                          -> 13l, 13l2
+  * forget keeps the fetch time                       -> 13l, 13l2
+  * forget keeps the failure                          -> 13l2
+  * forget keeps the tide chart                       -> 13l
+  * forget keeps the surge                            -> 13l, 13l2
+  * a read of a place forgotten kept                  -> 13l
+  * a surge of a place forgotten kept                 -> 13l, 13l2
+  * a failure at a place forgotten said               -> 13l2
+  * the loop hands no generation                      -> 13l, 13l2
+  * the staleness test inverted                       -> 2, 3, 13l2
+  * the weather's failed read said as 'reading'       -> 13k
+  * the density's failed read said as 'reading'       -> 13k
+  * the failed-read note's words changed              -> 13k
+  * a tide chart read for a place forgotten is cached -> 13l3
 """
 
 import calendar
@@ -725,6 +755,217 @@ try:
         _m._stop.set()
         _m._force.set()
     A.ENV, A.fetch_density = real_ENV, real_fetch_density
+
+    # ── 13h-13i. THE ENVIRONMENT SWITCH TURNED ON READS AT ONCE, AND "WAITING" IS SAID ONLY WITHOUT A FIX (the
+    # 2026-12-06 review of b664da5). A wake that came while the switch was off - the next simulator link's first fix -
+    # was spent reading nothing, and switching on set no wake, so neither monitor read until its ten-minute poll: the
+    # sim applied no wind or waves and fresh water's density, and the reply said "waiting for a GPS fix" with a fix in
+    # hand. The poll is 30 s here, so a read inside a check is the switch's own.
+    sw = {"n": 0, "hold": None, "held": 0}
+    sd = {"n": 0, "hold": None, "held": 0}
+    A.fetch_environment = counted_fetch(sw, {
+        "ok": True, "source": "buoy", "note": "NDBC buoys", "sea": None, "obs_t": time.time() - 600,
+        "wind": {"dir_from_deg": 200.0, "speed_kn": 9.7, "speed_ms": 5.0}, "station": "PSBM1",
+        "stations": [{"id": "PSBM1", "dist_km": 2.1}], "water_temp": None, "buoys": []})
+    A.fetch_density = counted_fetch(sd, {
+        "ok": True, "rho": 1024.5, "salinity": {"psu": 33.0, "source": "station"}, "temp": {"c": 11.5, "source": "buoy"},
+        "estimated": False, "obs_t": time.time() - 300, "note": "UNESCO EOS-80 at the surface"})
+
+    class SwitchEnv(A.EnvMonitor):
+        POLL_S = 30.0
+
+    class SwitchDensity(A.WaterDensity):
+        POLL_S = 30.0
+
+    real_DENSITY = A.DENSITY
+    WE, WD = SwitchEnv(), SwitchDensity()
+    A.ENV, A.DENSITY = WE, WD                    # set_enabled wakes the console's DENSITY; its loop asks the console's ENV
+    try:
+        for _m in (WE, WD):
+            _m.update_position(*SIM_FIX)
+        until(lambda: WE.snapshot().get("ok") and WD.snapshot().get("ok"), 3.0)
+        WE.set_enabled(False)                    # a calm rehearsal ...
+        for _m in (WE, WD):
+            _m.set_active(False)                 # ... a real link ...
+        for _m in (WE, WD):
+            _m.set_active(True)                  # ... and the simulator again, the switch still off
+        nofix = (WE.snapshot().get("note"), WD.snapshot().get("note"))
+        for _m in (WE, WD):
+            _m.update_position(*NEXT_FIX)        # its first fix: the wake the switch spends reading nothing
+        until(lambda: not WE._force.is_set() and not WD._force.is_set(), 2.0)   # both loops have taken that wake
+        time.sleep(0.3)
+        n_off = (sw["n"], sd["n"])
+        off_notes = (WE.snapshot().get("note"), WD.snapshot().get("note"))
+        sw["hold"], sd["hold"] = _th.Event(), _th.Event()      # the reads the switch starts wait in flight
+        WE.set_enabled(True)                     # POST /api/env {"enabled": true}
+        reply = WE.snapshot()                    # what the handler answers with
+        in_flight = until(lambda: sw["held"] >= 1 and sd["held"] >= 1, 2.0)
+        d_flight = WD.snapshot().get("note")
+        sw["hold"].set()
+        sd["hold"].set()
+        read = until(lambda: WE.snapshot().get("ok") and WD.snapshot().get("ok"), 2.0)
+        sw["hold"] = sd["hold"] = None
+        at = ((WE._last or {}).get("at"), (WD._last or {}).get("at"))
+        check("13h. THE ENVIRONMENT SWITCH TURNED ON READS AT ONCE: switched off across a real link, the next simulator "
+              "link's first fix reads nothing - and switching it on reads the weather AND the water density at her fix "
+              "within 2 s (the poll is 30 s), so the wind and the density are applied again",
+              lambda: n_off == (1, 1) and in_flight and read and at == (list(NEXT_FIX), list(NEXT_FIX))
+              and WE.field() is not None and WD.rho() == 1024.5,
+              lambda: "reads while off %s; switched on: in flight %s, read %s at %s, field %s, rho %s"
+              % (n_off, in_flight, read, at, WE.field() is not None, WD.rho()))
+        check("13i. ... and WAITING FOR A GPS FIX is said only with no fix: with one in hand the switch's state is "
+              "said - 'environment switched off - not read' while off, and the reply that switches it on says the "
+              "buoys are being read, the Density row the stations",
+              lambda: nofix == ("waiting for a GPS fix", "waiting for a GPS fix")
+              and off_notes == ("environment switched off - not read", "environment switched off - not read")
+              and reply.get("enabled") is True and reply.get("ok") is False
+              and reply.get("note") == "reading the nearest buoys" and d_flight == "reading the nearest stations",
+              lambda: "no fix %s | off %s | reply enabled %s ok %s %r | density in flight %r"
+              % (nofix, off_notes, reply.get("enabled"), reply.get("ok"), reply.get("note"), d_flight))
+        A.fetch_environment = lambda lat, lon: {"ok": False, "source": "none", "note": "no NDBC buoy within 300 km"}
+        WE.refresh_now()
+        own = until(lambda: WE.snapshot().get("note") == "no NDBC buoy within 300 km", 2.0)
+        check("13j. CONTROL - a read that ANSWERED with nothing keeps its own note: only the placeholder is reworded",
+              lambda: own, lambda: "note %r" % WE.snapshot().get("note"))
+
+        # ── 13k. ... AND A FIRST READ THAT FAILED IS NOT SAID TO BE ON ITS WAY (the review of the 2026-12-06 fixes) ─────
+        # "reading the nearest buoys" was said over a read that had raised, with the next one a poll away (30 s here).
+        def refused(*_a, **_k):
+            raise OSError("the server did not answer")
+
+        A.fetch_environment, A.fetch_density = refused, refused
+        FE, FD = SwitchEnv(), SwitchDensity()
+        try:
+            for _m in (FE, FD):
+                _m.update_position(*NEXT_FIX)
+            failed = until(lambda: FE.snapshot().get("monitor_error") and FD.snapshot().get("monitor_error"), 2.0)
+            f_notes = (FE.snapshot().get("note"), FD.snapshot().get("note"))
+            f_errs = (FE.snapshot().get("monitor_error"), FD.snapshot().get("monitor_error"))
+            A.fetch_density = lambda *_a, **_k: {"ok": False, "note": "no salinity station within 100 km"}
+            FD.refresh_now()
+            d_own = until(lambda: FD.snapshot().get("note") == "no salinity station within 100 km", 2.0)
+        finally:
+            for _m in (FE, FD):
+                _m._stop.set()
+                _m._force.set()
+        check("13k. ... and a FIRST READ THAT FAILED is not said to be on its way: with a fix in hand and the read raised, "
+              "the weather and the Density row say it failed (monitor_error says what) - not 'reading', with the next "
+              "read a poll away - and a density read that ANSWERED with nothing keeps its own note",
+              lambda: failed and f_notes == ("not read yet - the last read failed",) * 2
+              and all("did not answer" in (e or "") for e in f_errs) and d_own,
+              lambda: "failed %s: notes %s, errors %s | an answered nothing: %r"
+              % (failed, f_notes, f_errs, FD.snapshot().get("note")))
+    finally:
+        for _m in (WE, WD):
+            _m._stop.set()
+            _m._force.set()
+        A.ENV, A.DENSITY, A.fetch_density = real_ENV, real_DENSITY, real_fetch_density
+
+    # ── 13l. A CHANGE OF BASE WITH NO LINK FORGETS WHERE SHE WAS (the review of b664da5) ─────────────────────────────
+    # The water level's position for her is the last fix fed, and with no link up that is the old base's: the level read
+    # there stood in /api/ports' reply and on every tab as "the nearest station's" at the new base. /api/ports now calls
+    # forget_position (that wiring is tests/run_link_control.py 22h): nothing read, no surge, no failure, no tide chart,
+    # until a fix lands, which reads at once; and a read IN FLIGHT at the old place is not kept when it lands - its
+    # level, its surge or its failure. The poll is 30 s here, so a read inside a check is a fix's or a Refresh's own.
+    lv = {"n": 0, "hold": None, "held": 0, "raise": False}
+
+    def level_at(lat, lon, *_more):
+        lv["n"] += 1
+        gate = lv["hold"]
+        if gate is not None:
+            lv["held"] += 1
+            gate.wait(5.0)                       # a read IN FLIGHT: it lands when the check lets it
+        if lv["raise"]:
+            raise OSError("CO-OPS did not answer")
+        return {"ok": True, "offset_m": 0.42, "t": None, "station": "8410140", "lake": True, "at": [lat, lon]}
+
+    real_fwl, real_surge, real_tides = A.fetch_water_level, A.surge_outlook, A.fetch_tide_series
+    A.fetch_water_level = level_at
+    A.surge_outlook = lambda res, pos=None: {"ok": True, "note": "surge read at %s" % (list(pos),)}
+    A.fetch_tide_series = lambda lat, lon, *_m: {"ok": True, "at": [lat, lon]}
+
+    class BaseWater(A.WaterLevel):
+        POLL_S = 30.0
+
+    BW = BaseWater()
+    try:
+        BW.update_position(*SIM_FIX)             # the old base: a fix, and a reading there
+        read_old = until(lambda: (BW._last or {}).get("at") == list(SIM_FIX)
+                         and "surge read at" in (BW.snapshot().get("surge") or {}).get("note", ""), 2.0)
+        tide_old = BW.tide_series()
+        lv["hold"] = _th.Event()                 # the next read at the old base waits in flight ...
+        BW.refresh_now()
+        flight1 = until(lambda: lv["held"] >= 1, 2.0)
+        BW.forget_position()                     # /api/ports: the base changed, no link
+        forgot, tide_forgot = BW.snapshot(), BW.tide_series()
+        lv["hold"].set()                         # ... and lands after the change of base
+        time.sleep(0.3)
+        lv["hold"] = None
+        landed, n_landed = BW.snapshot(), lv["n"]
+        time.sleep(0.3)
+        idle = lv["n"] == n_landed               # nothing more is read with no position
+        BW.update_position(*NEXT_FIX)            # a fix at the new base: read at once (the poll is 30 s)
+        read_new = until(lambda: (BW._last or {}).get("at") == list(NEXT_FIX)
+                         and str(list(NEXT_FIX)) in (BW.snapshot().get("surge") or {}).get("note", ""), 2.0)
+        tide_new = BW.tide_series()
+        lv["raise"] = True                       # a read that FAILS at the new base: said, as any failure is
+        BW.refresh_now()
+        err_seen = until(lambda: BW.snapshot().get("monitor_error"), 2.0)
+        err_said = BW.snapshot().get("monitor_error")
+        lv["hold"] = _th.Event()                 # ... then one in flight when the base changes again, and it fails
+        BW.refresh_now()
+        flight2 = until(lambda: lv["held"] >= 2, 2.0)
+        BW.forget_position()
+        forgot2 = BW.snapshot()                  # the failure said before it goes with the rest ...
+        lv["hold"].set()
+        time.sleep(0.3)
+        lv["hold"] = None
+        failed_landed = BW.snapshot()            # ... and the one in flight is not said when it lands
+        lv["raise"] = False
+        BW.update_position(*NEXT_FIX)            # a fix again ...
+        until(lambda: (BW._last or {}).get("at") == list(NEXT_FIX), 2.0)
+        tide_in, tide_hold = [], _th.Event()
+
+        def held_tides(lat, lon, *_m):
+            tide_in.append((lat, lon))
+            tide_hold.wait(5.0)                  # a tide chart IN FLIGHT: it lands when the check lets it
+            return {"ok": True, "at": [lat, lon]}
+
+        A.fetch_tide_series = held_tides
+        t_tide = _th.Thread(target=BW.tide_series, kwargs={"force": True}, daemon=True)
+        t_tide.start()
+        tide_flight = until(lambda: len(tide_in) >= 1, 2.0)
+        BW.forget_position()                     # ... the base changes while it is read ...
+        tide_hold.set()
+        t_tide.join(5.0)
+        BW.update_position(*SIM_FIX)             # ... and a fix at the next base asks for the chart
+        tide_next = BW.tide_series()
+    finally:
+        BW._stop.set()
+        BW._force.set()
+        A.fetch_water_level, A.surge_outlook, A.fetch_tide_series = real_fwl, real_surge, real_tides
+    _f = lambda s: (s.get("source"), s.get("note"), s.get("offset_m"), s.get("fetched_at"), s.get("monitor_error"),  # noqa: E731
+                    (s.get("surge") or {}).get("note"))
+    GONE = ("none", "waiting for a GPS fix", None, None, None, "waiting for a tide station")
+    check("13l. A CHANGE OF BASE WITH NO LINK FORGETS WHERE SHE WAS: the level read at the old base, its surge and its tide "
+          "chart are gone - chart datum, 'waiting for a GPS fix' - a read in flight there is not kept when it lands, "
+          "nothing more is read, and the next fix reads at once, at the new base",
+          lambda: read_old and tide_old.get("at") == list(SIM_FIX) and flight1 and _f(forgot) == GONE
+          and tide_forgot == {"ok": False, "note": "waiting for a GPS fix"} and _f(landed) == GONE and idle
+          and read_new and tide_new.get("at") == list(NEXT_FIX),
+          lambda: "read at the old base %s (tide %s) | forgotten %s, tide %s | the read in flight landed as %s, then idle %s "
+          "| new fix: read %s, tide %s" % (read_old, tide_old.get("at"), _f(forgot), tide_forgot.get("note"), _f(landed),
+                                           idle, read_new, tide_new.get("at")))
+    check("13l2. ... and a read in flight that FAILS after the change of base is not said either: the failure said "
+          "before it went with the rest",
+          lambda: err_seen and "did not answer" in (err_said or "") and flight2 and _f(forgot2) == GONE
+          and _f(failed_landed) == GONE,
+          lambda: "failure said at the new base: %r | in flight %s | forgotten: %s | after it landed: %s"
+          % (err_said, flight2, _f(forgot2), _f(failed_landed)))
+    check("13l3. ... and a TIDE CHART read in flight when the base changes is not kept either: the next base's fix gets "
+          "its own chart, not the one read for the place forgotten",
+          lambda: tide_flight and tide_next.get("at") == list(SIM_FIX),
+          lambda: "a chart in flight %s; the next base's chart read at %s" % (tide_flight, tide_next.get("at")))
 finally:
     sys.stderr = real_err
 

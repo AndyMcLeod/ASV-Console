@@ -75,6 +75,29 @@
 // page was written to a sidecar the suite never read. The thirteen above cannot have
 // been produced the way this header says either. The override is in now.
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 19 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 19 caught here, none by a throw alone:
+//   * what stands is always the station sentence                -> 17f2, 17g
+//   * what stands is always chart datum                         -> 17f, 17g, 17g2
+//   * the reply's level not taken                               -> 17f2
+//   * the port post not counted as this tab's own               -> 17f2
+//   * the port post uncounted only when answered                -> 17f2
+//   * another tab never says the clearing                       -> 17g, 17g2
+//   * this tab's own request said as another tab's              -> 17g
+//   * any frame without a manual level said as a clearing       -> 17g
+//   * the base noted on every manual frame                      -> 17g
+//   * the base never named                                      -> 17g, 17g2
+//   * the base always named                                     -> 17g, 17g2
+//   * a level of 0 m not said by another tab                    -> 17g
+//   * onState does not call the follower                        -> 17g
+//   * onState hands the follower the new level twice            -> 17g
+//   * the Water m post not counted                              -> 17h
+//   * the Water m post uncounted only when answered             -> 17h
+//   * the reply's level shown but not applied                   -> 17f2
+//   * the base taken only from a frame that saw the level go on -> 17g2
+//   * the base never let go                                     -> 17g2
+//
 // TWO OF THEM SURVIVED THE FIRST PASS, and both were gaps in the checks rather than dead
 // mutations - which is the whole reason to run them:
 //   * "clamp at total-1" was invisible because check 1 flies a LONG move, whose last phase
@@ -385,7 +408,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
   // after it, and a departure point captured before the request rather than read off
   // `center` after it.
   const sp = grab("switchPort"), st = grab("startPortSlew");
-  const beforeFetch = s => { const i = s.indexOf("await fetch("); return i < 0 ? "" : s.slice(0, i); };
+  const beforeFetch = s => { const i = s.search(/await (fetch|portsPost)\(/); return i < 0 ? "" : s.slice(0, i); };
   check("15b. ... and the departure point and the follow-hold are both taken BEFORE the request",
         () => /portMoving\s*=\s*true;/.test(beforeFetch(sp))
               && /const wasName[^;]*fromLL\s*=\s*\{lat:center\.lat,\s*lon:center\.lon\}/.test(beforeFetch(sp))
@@ -502,6 +525,8 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
     console, JSON, Math, Date, String, Number, Object, Array, Promise, setTimeout,
     PORT_FIND: "__find__", PORT_ADD: "__add__",
     portMoving: false, portActive: "home", portList: [{ id: "home", name: "Home" }],
+    water: {}, waterAsking: 0, waterManualPort: null, applied: [], askingAtFetch: null, waterAtReset: null,
+    applyWaterOffset: (w) => { ctx.applied.push(w); }, updateWaterUI: () => {}, render: () => {},
     center: { lat: 43.07, lon: -70.76 }, follow: true, slew: null,
     cards: [], picker: 0, banners: [], notes: [],
     portName: (id) => "port:" + id,
@@ -511,7 +536,7 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
     startPortSlew: () => {}, showBanner: (b) => ctx.banners.push(b),
     flashNote: (n) => ctx.notes.push(n), fmtLL: () => "x",
     resetNotes: [],
-    resetForNewArea: async (at, note) => { ctx.resetNotes.push(note); },   // (the note it is handed: 17f)
+    resetForNewArea: async (at, note) => { ctx.resetNotes.push(note); ctx.waterAtReset = ctx.water; },   // (17f)
     window: { prompt: () => "Nome, Alaska" },
     fetch: () => Promise.reject(new TypeError("Failed to fetch")),
   });
@@ -521,14 +546,15 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
   // (waterClearedSay and the page's own fmtLevel since 2026-12-06: a port change that goes through reads its reply
   //  for the manual water level the console cleared - check 17f. Without them 17e's find threw inside its own catch.)
   vm.runInContext([grabAsync("switchPort"), grabAsync("findPortByName"),
-                   grabAsync("addPortHere"), grab("waterClearedSay"), grab("fmtLevel")].join("\n"), ctx);
+                   grabAsync("addPortHere"), grabAsync("portsPost"), grab("waterAdopt"), grab("waterClearedSay"),
+                   grab("waterNowSay"), grab("waterClearFollows"), grab("fmtLevel")].join("\n"), ctx);
 
   const drive = async (call) => {
     Object.assign(ctx, mk());
     let threw = null;
     try { await vm.runInContext(call, ctx); } catch (e) { threw = String(e); }
     return { threw, moving: ctx.portMoving, said: ctx.cards[ctx.cards.length - 1] || null,
-             picker: ctx.picker,
+             picker: ctx.picker, asking: ctx.waterAsking,
              follows: ctx.follow && !ctx.slew && !ctx.portMoving };   // the page's own gate
   };
 
@@ -602,13 +628,15 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
       + "from the nearest tide station again. Type it in the Water m box again if it holds here.";
     const driveOk = async (call, extra) => {
       Object.assign(ctx, mk());
-      ctx.fetch = () => Promise.resolve({ ok: true, json: async () => ({
+      ctx.fetch = () => { ctx.askingAtFetch = ctx.waterAsking; return Promise.resolve({ ok: true, json: async () => ({
         ports: [{ id: "lewes", name: "Lewes" }], active: "lewes", saved: true, spawn: { lat: 38.79, lon: -75.16 },
-        found: { geocoded: "Nome, Alaska", snapped: true, note: "" }, ...extra }) });
+        found: { geocoded: "Nome, Alaska", snapped: true, note: "" }, ...extra }) }); };
       let threw = null;
       try { await vm.runInContext(call, ctx); } catch (e) { threw = String(e); }
       return { threw, note: ctx.resetNotes.length === 1 ? ctx.resetNotes[0] : "(" + ctx.resetNotes.length + " notes)",
-               failed: ctx.cards.length };          // portMoveDone is the FAILURE path's here (resetForNewArea is stubbed)
+               failed: ctx.cards.length,           // portMoveDone is the FAILURE path's here (resetForNewArea is stubbed)
+               askingAtFetch: ctx.askingAtFetch, asking: ctx.waterAsking, atReset: ctx.waterAtReset,
+               applied: ctx.applied.map((w) => w && w.source) };
     };
     const swC = await driveOk('switchPort("lewes")', { water_cleared: 1.25 });
     const swN = await driveOk('switchPort("lewes")', {});
@@ -629,6 +657,94 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
                 && junk.every(n => n === "Operating port: port:lewes"),
           "switch: \"" + swC.note + "\" | none cleared: \"" + swN.note + "\" | find: \"" + fpC.note + "\" / " + fpN.note
             + " | add: \"" + apC.note + "\" | not a number: " + JSON.stringify([...new Set(junk)]));
+
+    // 17f2. ... AND SAYS WHAT STANDS NOW, AND THIS TAB TAKES IT BEFORE THE NEW AREA IS READ (the review of b664da5). With
+    // no fix the console reads no station, and "read from the nearest tide station again" was untrue; and the reply's
+    // level was never taken, so with no link this tab went on applying the level the console had just cleared - and
+    // built the new base's chart at it. The request is this tab's own while it is in flight (waterAsking), and only then.
+    const NONE = { ok: false, source: "none", note: "waiting for a GPS fix" };
+    const DATUM = "no tide station is read (waiting for a GPS fix), so charted depths stand at chart datum.";
+    const swD = await driveOk('switchPort("lewes")', { water_cleared: 1.2, water: NONE });
+    const apD = await driveOk("addPortHere()", { water_cleared: 0, water: NONE });
+    check("17f2. ... and says what stands under the charted depths now - chart datum when no station is read - and the "
+          + "tab takes the reply's level before the new area is read, the request counted as its own only while in flight",
+          () => [swD, apD].every(r => r.threw === null && r.failed === 0 && r.askingAtFetch === 1 && r.asking === 0
+                                     && r.atReset && r.atReset.source === "none"
+                                     && r.applied.length === 1 && r.applied[0] === "none")
+                && swD.note === "Operating port: port:lewes. The manual water level (+1.20 m) was CLEARED with the change of "
+                                + "base: " + DATUM + " Type it in the Water m box again if it holds here."
+                && apD.note === "Port \"Nome, Alaska\" added at x and retained. The manual water level (+0.00 m) was "
+                                + "CLEARED with the change of base: " + DATUM + " Type it in the Water m box again if it holds here."
+                && sw.asking === 0 && fp.asking === 0 && ap.asking === 0,
+          "switch: " + JSON.stringify({ note: swD.note, asking: swD.askingAtFetch + "->" + swD.asking,
+                                         atReset: swD.atReset && swD.atReset.source })
+            + " | add: " + JSON.stringify({ note: apD.note, atReset: apD.atReset && apD.atReset.source, applied: apD.applied })
+            + " | after a refused fetch: " + [sw.asking, fp.asking, ap.asking].join("/"));
+
+    // 17g. A MANUAL LEVEL CLEARED OUTSIDE THIS TAB IS SAID HERE (the review of b664da5). Any chart tab may change the
+    // port; every other tab learned the clearing only from its next frame, and said nothing. Driven: the page's own
+    // follower over a run of frames as onState hands them to it (the water it held, the frame's, the frame's base).
+    const MAN = (m) => ({ ok: true, source: "manual", offset_m: m, note: "manual override" });
+    const STN = { ok: true, source: "station", offset_m: 0.31 };
+    const ELSE = (lvl, base, now) => "The manual water level (" + lvl + ") was CLEARED outside this tab"
+      + (base ? ", with the change of base to port:" + base : "") + ": " + now + " Type it in the Water m box again if it holds here.";
+    const AGAIN = "the level is read from the nearest tide station again.";
+    const ADOPT = {};                // a "frame" that is this tab's own reply adopted (waterAdopt): no frame sees it
+    const follow = (frames, asking) => {
+      Object.assign(ctx, mk()); ctx.waterAsking = asking || 0;
+      let was = {};
+      for (const [w, pid] of frames) {
+        if (pid === ADOPT) { was = w; continue; }
+        vm.runInContext("waterClearFollows", ctx)(was, w, pid); was = w;
+      }
+      return ctx.notes.slice();
+    };
+    const gA = follow([[MAN(1.2), "p1"], [MAN(1.2), "p1"], [STN, "p2"], [STN, "p2"]]);
+    const gB = follow([[MAN(0), "p1"], [NONE, "p1"]]);
+    const gC = follow([[MAN(1.2), "p1"], [STN, "p2"]], 1);
+    const gD = follow([[STN, "p1"], [STN, "p2"], [MAN(0.5), "p2"], [MAN(0.8), "p2"]]);
+    const gE = follow([[MAN(1.2), "p1"], [MAN(1.2), "p2"], [STN, "p2"]]);
+    const ON = grab("onState");
+    const wired = /const waterWas = water;\s*\n\s*water = s\.water \|\| \{\};\s*\n\s*waterClearFollows\(waterWas, water, s\.port_id\);/.test(ON);
+    check("17g. a manual level cleared OUTSIDE this tab is said in it, once, naming the base when it changed and what "
+          + "stands now - a level of 0 m too - and never this tab's own request, nor a frame that cleared nothing",
+          () => gA.length === 1 && gA[0] === ELSE("+1.20 m", "p2", AGAIN)
+                && gB.length === 1 && gB[0] === ELSE("+0.00 m", null, DATUM)
+                && gC.length === 0 && gD.length === 0
+                && gE.length === 1 && gE[0] === ELSE("+1.20 m", "p2", AGAIN) && wired,
+          JSON.stringify({ gA, gB, gC: gC.length, gD: gD.length, gE, wired }));
+
+    // 17g2. THE BASE NAMED IS THE ONE THAT LEVEL WAS IN FORCE AT (the review of the 2026-12-06 fixes). It was taken only
+    // from a frame that saw the level go on and was never let go, so a level begun by this tab's own reply - adopted
+    // before any frame saw it - kept the base of the level before it: cleared where it was typed, it named "the change of
+    // base"; and with no level before it, a real change of base was never named.
+    const gF = follow([[MAN(1.2), "p1"], [STN, "p2"], [MAN(0.5), ADOPT], [MAN(0.5), "p2"], [STN, "p2"]]);
+    const gG = follow([[STN, "p1"], [MAN(0.5), ADOPT], [MAN(0.5), "p1"], [STN, "p2"]]);
+    check("17g2. ... and the base named is the one THAT level was in force at: a level this tab's own reply put in force "
+          + "and another tab cleared where it was typed names no change of base, after an earlier level cleared at "
+          + "another base; and one cleared by a real change of base names it",
+          () => gF.length === 2 && gF[0] === ELSE("+1.20 m", "p2", AGAIN) && gF[1] === ELSE("+0.50 m", null, AGAIN)
+                && gG.length === 1 && gG[0] === ELSE("+0.50 m", "p2", AGAIN),
+          JSON.stringify({ gF, gG }));
+
+    // 17h. ... AND THE WATER M BOX'S OWN POST IS THIS TAB'S TOO: counted while in flight, answered or not.
+    const hs = H.indexOf('$("#sp_water").onchange = ');
+    let hk = H.indexOf("{", hs), hd = 0;
+    for (;;) { const c = H[hk]; if (c === "{") hd++; else if (c === "}") { hd--; if (!hd) break; } hk++; }
+    const handlerSrc = H.slice(H.indexOf("=", hs) + 1, hk + 1);
+    const box = async (fetchImpl) => {
+      Object.assign(ctx, mk());
+      ctx.$ = () => ({ value: "" });
+      ctx.fetch = (...a) => { ctx.askingAtFetch = ctx.waterAsking; return fetchImpl(...a); };
+      vm.runInContext("(" + handlerSrc + ")", ctx)();
+      await new Promise((r) => setTimeout(r, 20));
+      return { during: ctx.askingAtFetch, after: ctx.waterAsking };
+    };
+    const hOk = await box(() => Promise.resolve({ json: async () => ({ ok: true, water: STN }) }));
+    const hBad = await box(() => Promise.reject(new TypeError("Failed to fetch")));
+    check("17h. ... and the Water m box's own post is this tab's while it is in flight, answered or refused",
+          () => hOk.during === 1 && hOk.after === 0 && hBad.during === 1 && hBad.after === 0,
+          JSON.stringify({ hOk, hBad }));
   })();
 })();
 

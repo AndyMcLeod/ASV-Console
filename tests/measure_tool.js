@@ -76,6 +76,14 @@
 //   the page's transit closure (doTransit) asks the chart alone       -> 15b7f; hold_point.js 9b; chart_box.js 6c
 //   the page no longer imports passageHoldTarget                      -> 15b7f
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 4 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 4 caught here, none by a throw alone:
+//   * the condition dropped (b664da5's sentence back)               -> 15b6, 15b7, 15b7d, 15b7e, 15b8
+//   * the refusal said softly                                       -> 15b6, 15b7, 15b7d, 15b7e, 15b8
+//   * the condition made about the point, not the water             -> 15b6, 15b7, 15b7d, 15b7e, 15b8
+//   * Set Home plans a route from her fix (a search on this thread) -> 15b8
+//
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
@@ -782,6 +790,44 @@ const run15b7 = async () => {
              passage: passageSection() };
   } finally { Object.assign(ST.nogo, was); Object.assign(ST.sea, seaWas); }
 };
+// 15b8. ... AND IT SAYS THE HOLD, NOT A ROUTE (the review of b664da5, safety-lens #3). "The nearest clear water" is the
+// nearest to the POINT: on an island's quay above a lagoon no entrance joins to the sea, it is the lagoon - water a
+// return from the sea finds no route to, and refuses ("no clear route to the target"). Set Home does not look for that
+// route (a refusal runs the planner's whole ladder: 18 to 20 s measured on this water), so it says the hold with that
+// condition, never that she comes back. Run on the SHIPPED doSetHome with the REAL holdTarget and passageKo; the return's
+// own plan is run from INSIDE the lagoon (found in milliseconds, ending at the same point). The lagoon's ring is closed by
+// construction; the refusal from the sea is not run here, for its cost.
+const run15b8 = async () => {
+  const { planeFrame } = require("../static/js/geodesy.js");
+  const { bbOf } = require("../static/js/geometry.js");
+  const ST = require("../static/js/state.js"), P = require("../static/js/passage.js"), K = require("../static/js/keepouts.js");
+  const frame = planeFrame({ lat: 43.07, lon: -70.76 }), at = (e, n) => frame.fromEN(e, n);
+  const rect = (e0, n0, e1, n1, kind) => { const ring = [{ e: e0, n: n0 }, { e: e1, n: n0 }, { e: e1, n: n1 }, { e: e0, n: n1 }];
+    return { ring, bb: bbOf(ring), kind }; };
+  // an island 600 m across; the lagoon e -100..100, n 100..300, closed on every side - a lock's gates to the south
+  const ISLAND = { polys: [rect(-300, 0, 300, 100, "a lock"), rect(-300, 100, -100, 300, "land"), rect(100, 100, 300, 300, "land"),
+                           rect(-300, 300, 300, 600, "land")],
+                   lines: [], points: [], marks: [], sys: K.markSystems([]), chans: [], restricted: [] };
+  const box = { W: at(-3000, -3000).lon, S: at(-3000, -3000).lat, E: at(3000, 3000).lon, N: at(3000, 3000).lat };
+  const OPTS = { holdR: 2, setMs: 0 }, HOME = at(0, 320), SEA = at(0, -500);   // 20 m up the quay; her fix in the sea
+  const was = { ready: ST.nogo.ready, frame: ST.nogo.frame, ko: ST.nogo.ko, buffer: ST.nogo.buffer, bbox: ST.nogo.bbox,
+                failed: ST.nogo.failed, ais: ST.nogo.ais, unread: ST.nogo.unread };
+  try {
+    Object.assign(ST.nogo, { ready: true, frame, ko: ISLAND, buffer: 3, bbox: box, failed: null, ais: null, unread: null });
+    const W = { said: [], posts: [], asked: [], nogo: ST.nogo, fmtDist, holdOpts: () => OPTS, passageKo: P.passageKo, asv: SEA,
+                cover: async () => true, holdTarget: (to, o) => { const ht = P.holdTarget(to, o); W.asked.push(ht); return ht; } };
+    await setHomeWorld(W)(HOME);
+    const ht = W.asked.length === 1 ? W.asked[0] : {}, to = ht.to ? frame.toEN(ht.to) : null;
+    const inside = P.planNogoRoute(at(0, 150), HOME, { ...OPTS, standoffM: 20 });
+    const end = inside.route && inside.route.length ? frame.toEN(inside.route[inside.route.length - 1]) : null;
+    return { said: W.said[W.said.length - 1] || "", posted: W.posts.length, asked: W.asked.length,
+             m: ht.heldOff ? ht.heldOff.m : null, kind: ht.heldOff ? ht.heldOff.kind : null,
+             to: to ? [Math.round(to.e), Math.round(to.n)] : null,
+             lagoon: !!to && to.e > -100 && to.e < 100 && to.n > 100 && to.n < 300,
+             inside: { error: inside.error || null, m: inside.heldOff ? inside.heldOff.m : null,
+                       end: end ? [Math.round(end.e), Math.round(end.n)] : null } };
+  } finally { Object.assign(ST.nogo, was); }
+};
 
 // Andy moved all three off the command bar. A button left behind is a SECOND path to a
 // vessel command, gated by whatever that button happens to still say.
@@ -980,9 +1026,10 @@ process.on("exit", (code) => {
   try { r15b6 = await run15b6(); } catch (e) { e15b6 = e.message; }
   const BACK = "or right-click over the vessel to put Home back on the boat.";
   const held = (r, why) => !!r && r.m > 0 && r.said === "Home set at the chosen point, but the point " + why
-    + " — a Return-to-Home now would hold her " + fmtDist(r.m) + " off it, at the nearest clear water. Pick open water to bring "
+    + " — a Return-to-Home now would hold her " + fmtDist(r.m) + " off it, at the nearest clear water, if it finds a route to "
+    + "that water: Set Home does not look for one, and a return that finds none is REFUSED. Pick open water to bring "
     + "her back to the point itself, " + BACK;
-  check("15b6 ... and it says what a RETURN would do with the point, by the return's own hold-point test (its options the "
+  check("15b6 ... and it says what the return's hold-point test makes of the point (its options the "
         + "return's own): a home on a pier, held off N m at the nearest clear water; one in clear water too tight to hold in "
         + "- which the old test passed in silence - held off too; one with no clear water in reach, REFUSED; open water, "
         + "plainly set - and every one of them IS set",
@@ -1078,6 +1125,17 @@ process.on("exit", (code) => {
       && r15b7.passage.bareHeld === null && JSON.stringify(r15b7.passage.bareTo) === "[0,31]" && SAIL_HOLD,
     () => r15b7 ? JSON.stringify(r15b7.passage) + "; the page's own closures " + (SAIL_HOLD ? "as read" : "NOT as read")
                 : "THREW: " + e15b7);
+  let r15b8 = null, e15b8 = null;
+  try { r15b8 = await run15b8(); } catch (e) { e15b8 = e.message; }
+  check("15b8 ... and it says the HOLD, not a route: the nearest clear water is the nearest to the POINT, and on an island's "
+        + "quay above a closed lagoon it is the lagoon, where a return from the sea finds no route and is REFUSED. Set Home "
+        + "does not look for that route, so the held-off banner says the hold stands only if a return finds a route to "
+        + "that water, and that one finding none is refused - never that she comes back; the hold is the return's own "
+        + "(planned from inside the lagoon, the route ends at the same point); Set Home plans no route; and the Home IS set",
+    () => !!r15b8 && held(r15b8, "sits in land") && r15b8.lagoon && r15b8.posted === 1 && r15b8.asked === 1
+      && r15b8.inside.error === null && r15b8.inside.m === r15b8.m && JSON.stringify(r15b8.inside.end) === JSON.stringify(r15b8.to)
+      && !/\b(planNogoRoute|legPath|planOffThread|planInsideChart|routePlan)\s*\(/.test(SETHOME_SRC.replace(/\/\/[^\n]*/g, "")),
+    () => r15b8 ? JSON.stringify(r15b8) : "THREW: " + e15b8);
   finished = true;
   console.log("\n" + (fails ? "FAILED " + fails + " of " + ran : "PASSED all " + ran + " checks"));
   process.exit(fails ? 1 : 0);

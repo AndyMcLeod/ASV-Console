@@ -24,6 +24,11 @@ PROVEN BY MUTATION (each verified by mutation, 2026-10-09):
     gust_multiplier ignores the factor                          -> 4, 5
     the 2x cap is gone (the lull goes below calm)               -> 4
     (and the page dropping the G from the wind row              -> reading_age.js 6g)
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 1 mutation RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 1 caught here:
+  * EnvMonitor's _pos class default gone -> the suite's own crash, before any check (FAIL 0: the attribute is missing)
 """
 
 import importlib.util

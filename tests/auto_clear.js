@@ -238,6 +238,7 @@ function makeWorld(opts) {
     + PAGE_DECLS.map(decl).join("\n") + "\n"
     + "let pat = {A:null, B:null, C:null, align:0}, patDrag = null, patMoveLast = null, patClip = null, patLead = [], patTrim = [];\n"
     + "let patUnsafe = [], patRed = [], patJoined = false, patDropped = null, patFunnel = null, patRoutes = [], patTransits = [];\n"
+    + "let patNoChart = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
     + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"

@@ -64,6 +64,11 @@
 //         by 16: the second rule back in updateTransitPanel, or the write back in applyCmdState; the rule without the tab
 //         in charge, without a line, or wanting two points; pathReadings not writing the button; the hint keyed on armed
 //         alone, or without its VIEW ONLY or E-STOP words; updateTransitPanel no longer ending in pathReadings
+//   16b   THE HINT'S ORDER (the review of b664da5): in a view-only tab, unarmed or under an E-STOP, the hint is VIEW
+//         ONLY - 16's view-only tab is armed and clear, where every order of the three reads the same. 6 mutations on
+//         scratch copies (ASV_HTML), 6/6 caught by 16b, every one passed by 16: VIEW ONLY asked after the E-STOP, after
+//         ARM, or only when it is the one term missing, or only when armed or under an E-STOP; the two reorders the
+//         review named (E-STOP, ARM, VIEW ONLY and E-STOP, VIEW ONLY, ARM)
 //   17    A REFUSAL'S ADVICE NAMES A CONTROL BY THE LABEL ON IT (2026-12-05): "Buffer m", read from the markup. 3
 //         mutations on scratch copies, 3/3 caught by 17: "Buf m" back in the Go-To's tip, or in the Return-to-Home's;
 //         the control relabeled under the tips
@@ -929,6 +934,15 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && H.split('$("#tr_follow")').length === 3              // its click binding, and pathReadings' one write
               && /function canFollow\(s\)\{ return transit\.length >= 1 && canCommand\(s\); \}/.test(H),
         () => JSON.stringify(r));
+  // 16b. THE HINT'S ORDER, which only a view-only tab with a SECOND term missing can show: in 16 the view-only tab is armed
+  // and clear, so VIEW ONLY is the one term missing there and any order of the three reads the same (the review of b664da5).
+  const vo = { unarmed: at({ armed: false, estop: false }, LINE, "another-tab"),
+               estop: at({ armed: false, estop: true }, LINE, "another-tab") };
+  const VIEW = "VIEW ONLY: press TAKE OVER in the top bar to Follow from this tab." + MORE;
+  check("16b. ... and in a view-only tab the hint is VIEW ONLY whatever else is missing - unarmed, or under an E-STOP - "
+        + "since neither ARM nor clearing the E-STOP lights Follow there; TAKE OVER is the first step",
+        () => vo.unarmed[0] === true && vo.unarmed[1] === VIEW && vo.estop[0] === true && vo.estop[1] === VIEW,
+        () => JSON.stringify(vo));
 }
 
 // 17. A REFUSAL'S ADVICE NAMES A CONTROL BY THE LABEL ON IT (2026-12-05). The Go-To's and the Return-to-Home's refusal tips

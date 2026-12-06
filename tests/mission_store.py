@@ -67,6 +67,14 @@ is checked at load, and each radius is its OWN field's default. PROVEN BY MUTATI
 a hull file's radius not checked -> 21h; the lists without every shipped hull's numbers -> 21g (and plan_save 14e);
 each field taking the other's default -> 21i. And (the review of the review) the range the link flies unchecked, only
 > 0 -> 21h; arrival's floor the approach's 0.5 -> 21h; the ceiling 50 exclusive -> 21h.
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 4 mutations RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 4 caught here, none by a throw alone:
+  * the console's check of the stamp removed -> 16s
+  * a stamp of zero or less let through      -> 16s
+  * a stamp of True let through              -> 16s
+  * an infinite or NaN stamp let through     -> 16s
 """
 import builtins
 import importlib.util as _ilu
@@ -950,6 +958,24 @@ nw_said = {k: refused(dict(PLAN, no_wake_kn=v)) for k, v in
 check("16q. a No-wake speed that is not a speed in (0, 30] knots is REFUSED in words, and nothing is written",
       all("no_wake_kn" in v for v in nw_said.values()) and open(_C.MISSION_PATH, "rb").read() == nw_before,
       "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:50]) for k, v in nw_said.items()))
+
+# 16r-16s. THE RADIUS A SURVEY'S TURNS WERE BUILT AT (turn_r_m): the punch's own, stamped at Add to plan, so the page's
+# turn-speed check can tell a survey rebuilt for the speed set now from one built for a slower one. Through both dicts;
+# anything but a positive number of meters refused.
+TR_SURVEYS = [dict(SURVEYS[0], turn_r_m=4.814), dict(SURVEYS[1], turn_r_m=None)]
+_, tr_err = attempt(_C.save_mission, sv_plan(surveys=TR_SURVEYS))
+tr_back = _C.load_mission().get("surveys")
+check("16r. a survey's turn radius - the radius its punch built the turns at - is saved and loaded as it was",
+      tr_err is None and tr_back == TR_SURVEYS, "save: %s; loaded %s" % (tr_err or "ok", json.dumps(tr_back)[:140]))
+tr_before = open(_C.MISSION_PATH, "rb").read()
+tr_said = {k: refused(sv_plan(surveys=[dict(SURVEYS[0], turn_r_m=v)])) for k, v in
+           (("text", "4.8"), ("a bool", True), ("zero", 0), ("negative", -2.0), ("infinite", float("inf")),
+            ("NaN", float("nan")))}
+check("16s. a turn radius that is not a positive number of meters is REFUSED in words, naming the survey, and nothing "
+      "is written",
+      all(tr_said.values()) and all("S1" in v and "turn radius" in v for v in tr_said.values())
+      and open(_C.MISSION_PATH, "rb").read() == tr_before,
+      "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:50]) for k, v in tr_said.items()))
 
 # 17-17b. THE SURVEY BREAK-OFFS (2026-10-11, Andy: "When an ASV breaks off a survey to RTH for refueling the survey
 # departure point must be recorded"). The page banks each on the plan - so a page reloaded or a console restarted while

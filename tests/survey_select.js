@@ -32,6 +32,18 @@
 //   16    the outline's clips are kept through a strike's re-punch, and asked again for a new high
 //   17    the wiring: where the filter stands, the loop's order, what a press and a reset clear
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 7 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 6 caught here, 1 more caught by another suite alone, none by a throw
+// alone:
+//   * the stamp not written                                 -> 14d
+//   * the stamp not rounded to the mm                       -> 14d
+//   * the live radius at the press stamped, not the punch's -> 14d
+//   * the punch keeps no radius                             -> 14d
+//   * the punch keeps half the spacing                      -> 14d
+//   * the punch keeps the survey speed's radius             -> 14d
+//   * an un-punched survey stamped                          -> (another suite: survey_table.js 22e)
+//
 //   node tests/survey_select.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT; these functions are evaluated strict here.
@@ -170,6 +182,7 @@ function makeWorld(opts) {
     + PAGE_DECLS.map(decl).join("\n") + "\n"
     + "let pat = {A:null, B:null, C:null, align:0}, patDrag = null, patMoveLast = null, patClip = null, patLead = [], patTrim = [];\n"
     + "let patUnsafe = [], patRed = [], patJoined = false, patDropped = null, patFunnel = null, patRoutes = [], patTransits = [];\n"
+    + "let patNoChart = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
     + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"
@@ -766,7 +779,25 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
                 + "record " + (reck.deferred && reck.deferred.length) + " runs, deferred_cut " + reck.deferred_cut);
   }
 
-  // ── 15. the duration through punchNow ────────────────────────────────────────────────────────────────────────────
+  // ── 14d. THE RADIUS ITS TURNS WERE BUILT AT: a real punch at a turn speed that is not the survey speed, then Add to plan
+  {
+    const wr = makeWorld();
+    wr.mission.speeds = { transit: "survey", turn: "low", survey: "survey" };
+    const pr = await safely(() => wr.punchOut());
+    const fr = wr.get().patFunnel, turnR = fr && fr.turnR;
+    // (the radius the speeds imply can move under a punch with no re-punch - the set's floor, makesWayKey - so what is
+    // stamped is the punch's own, never the radius at the press)
+    wr.mission.speeds = { transit: "survey", turn: "survey", survey: "survey" };
+    const pc = await safely(() => wr.commitPattern());
+    const recr = (wr.mission.surveys || [])[0] || {}, rLow = T.minTurnRadiusM("low"), rSv = T.minTurnRadiusM("survey");
+    check("14d. a punch keeps the radius it built the turns at - the TURN speed's - and Add to plan stamps it on the survey, "
+          + "to the millimeter",
+          () => !pr.err && !pc.err && turnR === rLow && rLow !== rSv && recr.turn_r_m === Math.round(rLow * 1000) / 1000,
+          () => (pr.err ? "punch threw: " + pr.err.message + "; " : "") + (pc.err ? "commit threw: " + pc.err.message + "; " : "")
+                + "punch " + turnR + ", record " + recr.turn_r_m + " (low " + rLow + ", survey " + rSv + ")");
+  }
+
+  // ── 15. the duration through punchNow────────────────────────────────────────────────────────────────────────────
   {
     // measure the route a no-window punch makes, then give it a duration that ends inside its third line
     // (a chart with nothing near the lines - an empty one is no chart, and the punch leaves the lines un-punched)

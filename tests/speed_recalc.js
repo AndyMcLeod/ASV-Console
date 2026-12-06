@@ -41,6 +41,23 @@
 // named (5c); one survey named over lines that are not its own (5f); Update named without the survey's number
 // (5c, 5d); "or drop the speed" no longer offered (5c-5f); the survey's position said for its number (5d).
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 12 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 11 caught here, 1 more caught by another suite alone, none by a throw
+// alone:
+//   * the stamp never asked (the banner as before)                -> 5g, 5i, 5j
+//   * the millimeter's tolerance removed                          -> 5g, 5i, 5j
+//   * the tolerance widened to a centimeter                       -> 5h
+//   * the comparison inverted                                     -> 5g, 5h, 5i, 5j
+//   * any stamp counts as built for this speed                    -> 5g, 5h, 5i
+//   * a plan of one survey never reads its stamp                  -> 5g, 5j
+//   * the only survey's stamp read over lines not its own         -> 5j
+//   * several surveys never read their own stamps                 -> 5i
+//   * the stamp asked only of the tightest, once chosen           -> 5i
+//   * a stamp of text counts (the type not asked)                 -> 5k
+//   * the remedy named for the only survey over lines not its own -> 5f, 5j
+//   * the radius from the SURVEY speed                            -> (another suite: speed_modes.js 10)
+//
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
@@ -261,7 +278,8 @@ function commitSurveys(list, loose) {
   for (const s of list) {
     lay(s.n, s.sp, s.e0, { sv: "S" + s.no });
     surveys.push({ id: "S" + s.no, no: s.no, name: "", punched: true,
-                   pattern: s.drawing ? { A: at(s.e0, 0), B: at(s.e0, 400), C: at(s.e0 + s.sp, 0), align: 0 } : null });
+                   pattern: s.drawing ? { A: at(s.e0, 0), B: at(s.e0, 400), C: at(s.e0 + s.sp, 0), align: 0 } : null,
+                   ...("r" in s ? { turn_r_m: s.r } : {}) });      // (5g-5k: the radius its punch built its turns at)
   }
   if (loose) lay(loose.n, loose.sp, loose.e0, {});       // lines of no survey: a plan from before surveys were kept
   mission = { speed: mission.speed, speeds: mission.speeds, lines, waypoints: wps, surveys };
@@ -299,6 +317,58 @@ const REDRAW = "— re-draw and Punch Out again to rebuild them, or drop the spe
   check("5f. ... and one survey among lines that are not its own is not named for a plan judged whole",
         mixed.endsWith(REDRAW) && !/✎|Update S/.test(mixed), mixed.slice(mixed.indexOf("—")));
   run("low");                                        // (the warning cleared, as 5b leaves it)
+}
+
+// 5g-5k. A SURVEY REBUILT FOR THE SPEED SET NOW IS NOT NAMED AGAIN. Under twice the radius Punch Out builds teardrops at
+// the radius set now, and Add to plan stamps the survey with it (turn_r_m, to the millimeter); the banner judged the
+// spacing alone, so the Update that carried out its remedy raised it again word for word.
+{
+  const R = s => minTurnRadiusM(s);
+  const down = r => Math.floor(r * 1000) / 1000;    // a stamp rounded DOWN: the worst the millimeter can do
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: down(R("low")) }]);
+  const was = run("survey");
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: down(R("survey")) }]);   // ✎, Punch Out, Update S1
+  const rebuilt = run("survey"), shown = EL["#encbanner"].style.display;
+  check("5g. a survey REBUILT at the speed set now is not named: the Update that carried out the remedy clears the banner",
+        was.endsWith(EDIT(1)) && rebuilt === "" && shown === "none",
+        "before: " + was.slice(was.indexOf("—")) + " | after: " + JSON.stringify(rebuilt) + ", display " + shown);
+
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: down(R("survey")) }]);
+  const faster = run("high");
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: R("survey") - 0.01 }]);
+  const cm = run("survey");
+  check("5h. ... but a survey built for a SLOWER turn is still named: built at survey and flown at high, or a centimeter "
+        + "under the radius set now",
+        faster.endsWith(EDIT(1)) && faster.indexOf(need("high").toFixed(1)) >= 0 && cm.endsWith(EDIT(1)),
+        "high: " + faster.slice(faster.indexOf("—")) + " | 1 cm under: " + cm.slice(cm.indexOf("—")));
+  run("low");
+
+  commitSurveys([{ no: 1, n: 6, sp: tight - 1, e0: 0, drawing: true, r: down(R("survey")) },
+                 { no: 4, n: 6, sp: tight, e0: 3000, drawing: true, r: down(R("low")) }]);
+  const pass = run("survey");
+  commitSurveys([{ no: 1, n: 6, sp: tight - 1, e0: 0, drawing: true, r: down(R("survey")) },
+                 { no: 4, n: 6, sp: tight, e0: 3000, drawing: true, r: down(R("survey")) }]);
+  const both = run("survey");
+  check("5i. of SEVERAL, a tighter survey rebuilt for this speed is passed over and the one still built for a slower speed "
+        + "is named, with its own spacing; once it is rebuilt too, nothing",
+        pass.endsWith(EDIT(4)) && pass.indexOf("the committed plan's S4 " + tight.toFixed(1) + " m spacing") >= 0
+          && !/S1\b/.test(pass) && both === "",
+        pass.slice(pass.indexOf(": the committed") + 2, pass.indexOf(" is inside")) + " | both rebuilt: " + JSON.stringify(both));
+
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: down(R("survey")) }]);
+  const whole = run("survey");
+  commitSurveys([{ no: 1, n: 3, sp: tight, e0: 0, drawing: true, r: down(R("survey")) }], { n: 3, sp: tight, e0: 3 * tight });
+  const mixed = run("survey");
+  check("5j. a plan judged WHOLE reads its only survey's stamp when every line is its own, and not when lines of no "
+        + "survey sit beside it",
+        whole === "" && mixed.endsWith(REDRAW),
+        "own lines: " + JSON.stringify(whole) + " | with lines of no survey: " + mixed.slice(mixed.indexOf("—")));
+  run("low");
+
+  const odd = ["99", null].map(r => { commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r }]); return run("survey"); });
+  check("5k. a stamp that is not a number (text, null) is no stamp: the survey is judged by its spacing, as before",
+        odd.every(t => t.endsWith(EDIT(1))), odd.map(t => t.slice(t.indexOf("—"), t.indexOf("—") + 12)).join(" | "));
+  run("low");
 }
 
 // 6-8. The durations are the other half of "recalculate on input" - they were computed

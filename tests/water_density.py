@@ -23,6 +23,11 @@ PROVEN BY MUTATION (each verified by mutation, 2026-10-09):
     the buoys' temperature ignored                                -> 2, 3
     the sim keeps the fixed 1000                                  -> 4
     the buoys' WTMP not blended into the weather reading          -> 5
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 1 mutation RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 1 caught here:
+  * WaterDensity's _pos class default gone -> the suite's own crash, before any check (FAIL 0: the attribute is missing)
 """
 
 import importlib.util

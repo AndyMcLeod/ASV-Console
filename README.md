@@ -68,7 +68,15 @@ all (2026-12-06):** both monitors stop when a real link connects and hold no rea
 used to go on reading at the simulator's last position every ten minutes; the next simulator
 link's first fix starts them again, and a manual override and the on/off switch are kept. There is no ENV card — override or disable the forcing over
 the API (`POST /api/env`); disabled, the simulator applies no wind, no waves and no tidal
-stream, which is what a calm, repeatable rehearsal needs. A **wind rose** sits on the chart itself — a graduated
+stream, which is what a calm, repeatable rehearsal needs. **Switched back on, it reads the buoys and the
+water's density at once (2026-12-06):** a switch that was off at the next simulator link's first fix, or
+through a move of more than 5 km such as a port switch, used to leave the wind off, or the old water's
+density, for up to ten minutes. With nothing read yet - after a real link, or at a start -
+`/api/env` and the Density row say `reading the nearest buoys` / `reading the nearest stations`
+until the first reading is in, `not read yet - the last read failed` when that read failed, or
+`environment switched off - not read` while it is off; `waiting for a GPS fix` is said only with
+no fix. After a port switch the old water's reading stands until the new one lands.
+A **wind rose** sits on the chart itself — a graduated
 compass ring with the wind needle and `wind N.N kn DDD°` (speed, from-direction) beneath it,
 drawn with a transparent background (no card, no chip) and **draggable anywhere on
 the chart**; it remembers where you put it and is clamped back into view if the
@@ -774,9 +782,16 @@ can cross.
 
 **If the default vessel's own file does not load (2026-12-06)** - a wrong field, not JSON, or
 missing - the console no longer ends in a traceback, which it did on every start, `--vessel`
-naming a good file included, because the default is loaded first. It names the file and the
-field and stops (exit code 2), listing the vessels whose files do load; with `--vessel` naming
-one of those it starts on that hull and says the default's file is broken.
+naming a good file included, because the default is loaded first. It names the file - and the
+field, where the file's checks find it - and stops (exit code 2), listing the vessels whose
+files do load; with `--vessel` naming one of those it starts on that hull and says the
+default's file is broken. A console started
+that way reads the chart as on any other start: its chart workers (the child processes that read
+a tile and make its grid) need no hull, and the broken file no longer stops them. A program that
+imports the console's module is held to the same rule: it stops with the same message, or, when
+its own command line names `--vessel` with a file that loads, it is on that hull and says so on
+stderr. The vessels listed as loading never include the default or a `--vessel` that has just
+failed.
 
 Pick the active vessel with `--vessel <id>`, or switch live from the **vessel
 selector** in the top bar (allowed only when disarmed and stopped — swapping
@@ -1727,13 +1742,16 @@ session; while it held it, nothing ran the guard.) A window
 that is merely **out of sight** keeps supervising: the browser slows its timers but keeps
 delivering the telemetry stream, and the checks run on the stream. A tab the browser actually
 put to **sleep** is the lapse — when it wakes it says how long it was gone and writes
-`page_asleep` to the session log — so keep the console out of Edge's sleeping tabs: add
-`localhost` under Settings → System and performance → "Never put these sites to sleep"
-(`edge://settings/system/managePerformance`), once, for every console window on any port. The
-console opens its windows at `http://localhost:<port>/`, and Edge takes `localhost` and
-`127.0.0.1` for two sites, so add `127.0.0.1` as well only if you type that address by hand. It is
-not a per-tab switch - Edge has none - and the console cannot set it from the page; the controls
-window's red banner names it. (Measured 2026-10-18: a chart tab behind another, Edge's sleeping
+`page_asleep` to the session log — so keep the console out of Edge's sleeping tabs: add the
+address the console's windows are at under Settings → System and performance → "Never put these
+sites to sleep" (`edge://settings/system/managePerformance`), once, for every console window on
+any port. That is `localhost` as the console opens them with the default `--host` (and with
+`--host 0.0.0.0`); started with `--host <address>` it opens them at that address, and a second
+PC watching it is at the server's address. Edge takes `localhost` and `127.0.0.1` for two sites,
+so a window opened at another address - `127.0.0.1` typed by hand, say - needs that address
+added as well. It is not a per-tab switch - Edge has none - and the console cannot set it from
+the page; the controls window's red banner names it, by the address that window is at
+(2026-12-06). (Measured 2026-10-18: a chart tab behind another, Edge's sleeping
 tabs on, stopped at five minutes.) A tab that has only
 just come back from a silence of its own cannot take supervision on that report
 (`tests/supervisor.py`, `tests/supervisor_page.js`).
@@ -2084,10 +2102,20 @@ plain. `tests/path_card.js` 15.
    route it cannot plan. **The test is the hold-point test a return is planned with, and it
    warns for tight water too (2026-12-06):** a return holds her *off* a HOME inside a
    keep-out, or in clear water too tight to hold in, at the nearest clear water within
-   max(150 m, 20 x the buffer) of it, and refuses only a HOME with no such water inside that
-   reach. The banner says which of the two a Return-to-Home *now* would do, and why (what
-   the point sits in, or how little clear water it has):
-   `would hold her N m off it, at the nearest clear water`, or `would be REFUSED`. It is
+   max(150 m, 20 x the buffer) of it, and the test refuses a HOME with no such water inside
+   that reach. The banner says which of the two the test makes of the point, and why (what
+   the point sits in, or how little clear water it has): `would hold her N m off it, at the
+   nearest clear water, if it finds a route to that water`, or `would be REFUSED`. **It tests
+   the point, not the way to it (2026-12-06):** the nearest clear water is the nearest to the
+   *point*, and a return then needs a route to it from wherever she is when she returns - the
+   water of a basin behind a lock, or of a lagoon not joined to hers at the buffer, has none,
+   and the return is refused there (`no clear route to the target`). Set Home does not look for
+   that route: it is the slow part of a plan (a refusal runs the whole search, 18 to 20 s
+   measured on a closed lagoon), and where it would start is not known until she returns. So a
+   HOME held off is said with that condition, and one left where it is is said plainly set,
+   which promises no route either (`tests/measure_tool.js` 15b8). With survey lines on the
+   plan, the Survey lines table, while it is open, plans the way home from the plan's last
+   waypoint in its RTH row and shows a refusal there. The Set Home test is
    judged in the model a return would be planned in at that moment: the chart, **the
    vessels not under way that AIS reports round the point**, the hold radius and the set
    she is in. The vessels are read for this test as a return's plan reads them, before the
@@ -2290,9 +2318,14 @@ plain. `tests/path_card.js` 15.
      turn shape, which each survey now records at Add to plan. Punch Out, and the button reads
      **Update S*n***: it replaces that survey **where it stands**, keeping its number, name and
      place in the run. **For a survey that was punched, Update S*n* stays gray until Punch Out
-     has run on the edit (2026-12-06)**, with the reason on the button and in the note under it:
+     has punched the edit (2026-12-06)**, with the reason on the button and in the note under it:
      ✎ loads the drawing back with no punch on it, and an Update pressed then replaced the
-     survey's clipped runs and its turns with its lines as drawn. A survey that was added
+     survey's clipped runs and its turns with its lines as drawn. A Punch Out that gets no chart
+     for the edit (no ENC there, the chart source not reached, a read that failed) punches
+     nothing, so the button stays gray - as Punch all leaves a survey it cannot punch as it was -
+     and the note says what that punch found and the ways on: Punch Out again once the chart can
+     be read there, with the pattern over charted water (and smaller, if the read was refused
+     for its size), or Reset, which keeps the survey as it is. A survey that was added
      un-punched can still be updated as drawn. Reset cancels. **✕** deletes the survey (it asks; the others keep their
      numbers and order, and the plan as it was is kept as `mission.json.bak1`). The buffer, the
      three speeds, End of plan and Min depth stay **plan-wide** - Min depth is the routing floor
@@ -2492,7 +2525,13 @@ plain. `tests/path_card.js` 15.
    *The turn speed is not only a throttle.* A hull can only hold `v/ω`, so it also sets the
    **radius every generated turn is built at** — a slower turn is a tighter one that reaches
    less far outboard, which is what buys clearance from a dock at the end of a line. Changing
-   it re-checks the committed plan and says so if its reversals no longer fit.
+   it re-checks the committed plan and says so if its reversals no longer fit. Each survey
+   records the radius its punch built the turns at (Add to plan, 2026-12-06), so a survey
+   punched or updated at the turn speed set now, or a faster one, is not reported - under twice
+   that radius its turns are teardrops at it, which she holds; before, the Update that rebuilt
+   a survey as the banner asked was answered by the same banner, word for word. A survey with
+   no record (added before then, or added un-punched) is judged by its spacing alone, as
+   before; ✎, Punch Out and Update, or Punch all, give it one.
 
    Two overrides sit above the operator's choice, in this order: the **clearance guard**
    (see the Intent card's clearance row) drops the boat to low speed when it is inside the
@@ -3601,7 +3640,10 @@ plain. `tests/path_card.js` 15.
    any scale the console warns and routes direct — verify the plan. Where a chart
    exists but NOAA did not serve it (2026-10-18, after a Go-To at the Canaveral lock
    ran over land), nothing is routed, not even straight: the command is refused saying
-   so, and the chart is read again every 30 s; the earlier read's zones stand for their
+   so, and the chart is read again every 30 s while she has a position fix - with none (no
+   link, or a link that reports no position) nothing reads it again by itself, and the Nogo
+   row's tip says to press `NOGO`, which reads it at once, round the place the failed read was
+   for (2026-12-06); the earlier read's zones stand for their
    own water, the NOGO row saying beside them that the chart over her could not be read.
 
    **Locks (2026-10-18).** A lock's gates are keep-outs like any structure, so no route
@@ -4618,7 +4660,8 @@ plain. `tests/path_card.js` 15.
    up is refused even when all its points lie in water already read. A read of
    other water does not blind the guard: the model it has stands. The operating area's own read,
    given up while she is in the water the last read covered, keeps that model, says so on the
-   Nogo row and is asked again every 30 s, not on every frame. A read given up after another read
+   Nogo row and is asked again every 30 s while she has a position fix, not on every frame. A
+   read given up after another read
    has covered the same water meanwhile is not reported. A second Set Home given while the
    first is still being checked replaces it, and the first sends nothing. A Stop pressed while a
    passage's next section is read is not reported as a section that could not be planned. Sending
@@ -6261,10 +6304,22 @@ Beyond 75 km the level is also **not applied to charted depths** — routing fal
 to **chart datum**, the same as when there is no data at all. A tide from another coast
 would otherwise credit the boat with depth nobody has measured here. A *far* reading is
 still applied (indicative), and a **manual override always is** — it is your own number.
-**A change of operating port clears it (2026-12-06):** switching, finding or adding a port drops
-the manual level, so the new base reads its own tide station, and the port-change note says
-which level was cleared (the session log's `port` record keeps it as `water_cleared_m`). Type it
-in the Water m box again if it holds at the new base. A change the console refuses clears nothing.
+**A change of operating port clears it (2026-12-06):** switching to another port, finding one
+or adding one drops the manual level, so the level is read from the tide stations nearest her
+again - chart datum while the console has no position for her - and the port-change note says
+which level was cleared and which of those now stands (the session log's `port` record keeps it
+as `water_cleared_m`). Every other open chart tab says so too, as it learns of it, with or
+without a link, naming the change of base only when the base it was set at changed. A level
+typed or emptied in the Water m box reaches every tab at once too, with or without a link.
+With no boat link (none since the start, or a real link disconnected) the console forgets the
+position it last had for her, so the old base's station is not read for the new one: chart
+datum stands until a fix comes in. On a real link that is up her next fix reads it again, and
+chart datum stands until that read lands, a few seconds. After a simulator, connected or
+disconnected, the change starts it again at the new base, and the old base's level stands until
+the first reading there lands. Type it in the Water m box again if it holds at the new base. A
+change the
+console refuses clears nothing, and nor does a switch to the port already in force, at the same
+place.
 
 **And how old it is.** The water level, the weather and the surface current each carry their
 **age**. The WATER LVL row reads `+0.19 m · 11 min`, timed from the station's own observation
@@ -6682,7 +6737,9 @@ node tests/speed_recalc.js
 **Speed recalculation** — that changing the plan speed actually recalculates (the console
 advises on speed, so acting on that advice has to change something), and that a plan already
 committed is re-checked against the turn radius the new speed implies: slowing down is always
-safe, speeding up can make a committed reversal untrackable while the plan looks identical.
+safe, speeding up can make a committed reversal untrackable while the plan looks identical - and
+that a survey rebuilt for the speed set now is not reported again (the radius its turns were
+built at is recorded at Add to plan).
 
 ```
 python tests/live_speed.py

@@ -109,7 +109,12 @@ instead (`README.md`, "A speed ordered over the ground").
 It's **sim only** (a real boat feels the real weather, so `RealVcu` is untouched).
 On a real link the buoys and the water's density are not read at all (2026-12-06): both
 monitors stop when a real link connects, and the next simulator link's first fix starts them
-again. A manual override and the on/off switch are kept across it.
+again. A manual override and the on/off switch are kept across it. Switching the forcing back
+on (`enabled: true`) reads both at once, whatever woke them while it was off (2026-12-06). With
+nothing read yet (after a real link, or at a start) the reply says `reading the nearest buoys`
+until that first reading is in - `not read yet - the last read failed` if it failed - or
+`environment switched off - not read` while it is off; after a port switch the old water's
+reading stands until the new one lands.
 The vessel-status card shows **Wind / Sea / Set·crab**, which is where the effect is
 read. There is no ENV card: **disable** the forcing (deterministic clean tracking) or
 **manually override** wind/sea for demos and tuning over the API — `POST /api/env`
@@ -472,7 +477,7 @@ curl -s -X POST localhost:8791/api/vessel -d '{"id":"ben_cworker4"}'  # switch (
 | Flag | Default | Purpose |
 |---|---|---|
 | `--sim` | off | Auto-connect the simulator at start. |
-| `--host` | `127.0.0.1` | Web UI bind address. |
+| `--host` | `127.0.0.1` | Web UI bind address. The console opens its windows at it - at `localhost` for `127.0.0.1` and `0.0.0.0`. |
 | `--port` | `8791` | Web UI port. |
 | `--browser` | `edge` | `edge` / `chrome` / `default` / `none`. |
 | `--vessel ID` | `drix08` | Active vessel profile from `vessels/<id>.json` (hull/speeds/turn/battery/…). |

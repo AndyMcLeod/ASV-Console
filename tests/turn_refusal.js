@@ -87,6 +87,24 @@
 //   the hint still offers the Update -> 21 (and 14)           the tooltip without the reason -> 21 (and 3, 20)
 //   the note under the button never shown -> 21, 21c, 21e     the survey's number dropped from the words -> 21, 21c
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 14 mutations RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 14 caught here, none by a throw alone:
+//   * the no-chart words dropped (the refusal as before) -> 21f, 21g, 21h
+//   * the refusal lifted after a no-chart punch          -> 21f, 21g, 21h
+//   * a punch with no coverage not recorded              -> 21f, 21h
+//   * a punch whose read failed not recorded             -> 21g
+//   * not cleared as a punch starts                      -> 21g
+//   * not cleared by Reset                               -> 21h
+//   * any edit refused after a no-chart punch            -> 21h
+//   * the edit not asked for                             -> 14e, the suite's own crash after it (FAIL 0)
+//   * the press noted as 'Not added to the plan'         -> 21f
+//   * Reset not named                                    -> 21f, 21g
+//   * the punch's cause not named                        -> 21f, 21g
+//   * the tooltip still says Punch Out first             -> 21f, 21h
+//   * the way on still 'Punch Out, then Update'          -> 21f
+//   * the no-chart refusal says nothing of the size      -> 21f
+//
 // NOTE: the page's script is <script type="module">, which runs STRICT; these functions are evaluated strict here.
 
 function __crash(e) {
@@ -227,6 +245,7 @@ function makeWorld(opts) {
     + PAGE_DECLS.map(decl).join("\n") + "\n"
     + "let pat = {A:null, B:null, C:null, align:0}, patDrag = null, patMoveLast = null, patClip = null, patLead = [], patTrim = [];\n"
     + "let patUnsafe = [], patRed = [], patJoined = false, patDropped = null, patFunnel = null, patRoutes = [], patTransits = [];\n"
+    + "let patNoChart = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
     + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"
@@ -1079,6 +1098,93 @@ const redList = (w) => redOf(w.get().patRed);
               && btn21e.disabled === true && btn21e.note === ref21e.text,
         () => "clean before: " + clean21e + "; dropped: " + g21e.patDropped + "; refusal: "
               + (ref21e ? ref21e.text.slice(0, 60) : "NONE"));
+
+  // ── 21f-21h. ... AND A PUNCH OF THE EDIT THAT HAD NO CHART (the 2026-12-06 review): no ENC there, the chart source not
+  // reached, a read that failed. That punch trims nothing, and a punch that did not finish leaves a survey as it was (as
+  // Punch all's does), so Update S# stays refused - but the refusal used to say "Punch Out first" to a punch that had just
+  // run, and every further Punch Out gave the same banner and the same words. Now it says what that punch found and the
+  // ways on that can work: punch where and when the chart can be read, or Reset, which keeps the survey as it is.
+  const nc = makeWorld({ features: [FAR()] });
+  nc.mission.surveys = PLAN21();
+  nc.setEdit("S1"); nc.updatePatReadout();
+  const fNc = S.nogo.features, nNc = S.nogo.note;
+  S.nogo.features = []; S.nogo.note = "no ENC coverage here";      // the console answered: no chart at any scale here
+  await safely(() => nc.punchOut());
+  const banner21f = nc.log.banners.slice(-1)[0] || "";
+  const ref21f = nc.punchRefusal(), btn21f = card(nc), saves21f = nc.log.saves;
+  const c21f = await safely(() => nc.commitPattern());
+  await safely(() => nc.punchOut());                                 // and Punch Out again: the same answer, the same words
+  const ref21f2 = nc.punchRefusal();
+  S.nogo.features = fNc; S.nogo.note = nNc;
+  check("21f. THE EDIT OF A PUNCHED SURVEY, PUNCHED WHERE THERE IS NO CHART: Update S1 stays gray and a press commits "
+        + "nothing - but the reason says what that punch found and the ways on that can work (punch where the chart can "
+        + "be read, or Reset), never 'Punch Out first' to a punch that has just run",
+        () => /^Punch Out found no ENC coverage here/.test(banner21f)
+              && ref21f && ref21f.text === "UPDATE S1 REFUSED — S1 was punched, and Punch Out could not punch this edit "
+                 + "of it: no chart came back for it (no ENC coverage here). Updating now would replace its runs and "
+                 + "turns with the pattern UN-punched - its lines as drawn, through anything in the way, with no turns "
+                 + "between them. Punch Out again once the chart can be read there, with the pattern over charted water "
+                 + "(and smaller, if the read was refused for its size) - or Reset, which keeps S1 as it is."
+              && btn21f.disabled === true && btn21f.face === "Update S1" && btn21f.note === ref21f.text && btn21f.shown
+              && btn21f.title.indexOf("Refused: S1 was punched and Punch Out had no chart to punch this edit against — ") === 0
+              && !/Punch Out first|Punch Out, then Update/.test(btn21f.title + btn21f.note)
+              && !c21f.err && nc.mission.lines.length === 0 && nc.log.saves === saves21f && nc.edit() === "S1"
+              && nc.log.notes.some((n) => /^Not updated — S1 was punched and Punch Out had no chart to punch this edit against\.$/.test(n))
+              && ref21f2 && ref21f2.text === ref21f.text,
+        () => "banner: " + banner21f.slice(0, 50) + "; refusal: " + (ref21f ? ref21f.text.slice(0, 140) : "NONE")
+              + "; button disabled " + btn21f.disabled + "; tip: " + btn21f.title.slice(0, 80) + "; committed "
+              + nc.mission.lines.length + " lines; note: " + (nc.log.notes.slice(-1)[0] || "none").slice(0, 80));
+  // A READ OVER THE SURVEY THAT FAILED: its cause in the note - then a read that lands lifts the refusal, and a corner
+  // moved after THAT punch asks for Punch Out again in the plain words (no stale "no chart" from the punch before it).
+  const fr = makeWorld({ features: [FAR()] });
+  fr.mission.surveys = PLAN21();
+  fr.setEdit("S1");
+  fr.log.area = (ask) => { ask.failed = "the console gave no answer it could use to the chart read (unanswered in 30 min)"; ask.late = true; return false; };
+  await safely(() => fr.punchOut());
+  const ref21g = fr.punchRefusal(), btn21g = card(fr);
+  fr.log.area = null;                                                 // the chart can be read now
+  await safely(() => fr.punchOut());
+  const ref21g2 = fr.punchRefusal(), btn21g2 = card(fr), clip21g = (fr.get().patClip || []).length;
+  fr.clearClip(); fr.updatePatReadout();                              // a corner moved after the punch that found the chart
+  const ref21g3 = fr.punchRefusal();
+  check("21g. ... a read over the edit that FAILED is named by its cause and refused the same way; the punch that then "
+        + "reads the chart lifts it, and a corner moved after that punch asks 'Punch Out first' again - not the "
+        + "earlier punch's 'no chart'",
+        () => ref21g && ref21g.text.indexOf("UPDATE S1 REFUSED — S1 was punched, and Punch Out could not punch this edit "
+                 + "of it: the chart could not be read over it (the console gave no answer it could use to the "
+                 + "chart read (unanswered in 30 min)). Updating now") === 0
+              && /or Reset, which keeps S1 as it is\.$/.test(ref21g.text) && btn21g.disabled === true
+              && clip21g === 5 && ref21g2 === null && btn21g2.disabled === false
+              && ref21g3 && ref21g3.short === "S1 was punched and this edit of it is not - Punch Out first"
+              && /Punch Out, then Update S1\.$/.test(ref21g3.text),
+        () => "failed read: " + (ref21g ? ref21g.text.slice(0, 160) : "NONE") + "; after a read that landed: "
+              + clip21g + " runs, refusal " + (ref21g2 ? ref21g2.short : "none") + "; after a corner moved: "
+              + (ref21g3 ? ref21g3.short : "NONE"));
+  // THE CONTROLS: only the edit of a survey that WAS punched, and only until the edit is put down.
+  const ctl = makeWorld({ features: [FAR()] });
+  ctl.mission.surveys = PLAN21();
+  const fCtl = S.nogo.features;
+  S.nogo.features = [];
+  ctl.setEdit("S2");                                                  // the edit of a survey added UN-punched
+  await safely(() => ctl.punchOut());
+  const refS2 = ctl.punchRefusal(), btnS2 = card(ctl);
+  ctl.setEdit(null); ctl.updatePatReadout();                          // no edit at all: a new pattern
+  const refNew21h = ctl.punchRefusal(), btnNew21h = card(ctl);
+  ctl.setEdit("S1"); ctl.updatePatReadout();
+  const refS1 = ctl.punchRefusal();
+  ctl.resetPattern();                                                 // Reset - and ✎ S1 again (editSurvey resets first)
+  ctl.setPat(at(0, 0), at(45, 200), at(10, 0)); ctl.setEdit("S1"); ctl.updatePatReadout();
+  const refAgain = ctl.punchRefusal();
+  S.nogo.features = fCtl;
+  check("21h. CONTROLS - after the same no-chart punch the edit of a survey added un-punched is live (Update S2, as "
+        + "drawn) and so is a new pattern (Add to plan); the edit of the punched one is refused in the punch's words, "
+        + "and after Reset and ✎ again it is the plain 'Punch Out first' - nothing carried to the next edit",
+        () => refS2 === null && btnS2.disabled === false && btnS2.face === "Update S2"
+              && refNew21h === null && btnNew21h.disabled === false && btnNew21h.face === "Add to plan"
+              && refS1 && refS1.short === "S1 was punched and Punch Out had no chart to punch this edit against"
+              && refAgain && refAgain.short === "S1 was punched and this edit of it is not - Punch Out first",
+        () => "S2's edit: " + (refS2 ? refS2.short : "live") + "; a new pattern: " + (refNew21h ? refNew21h.short : "live")
+              + "; S1's edit: " + (refS1 ? refS1.short : "live") + "; after Reset and ✎: " + (refAgain ? refAgain.short : "live"));
 
   __finished = true;
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

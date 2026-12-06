@@ -111,6 +111,12 @@ a sidecar copy of the console (ASV_APP), 3/3 caught, each by 12w:
   * the route does not hand it to the record
   * recorded on every change, cleared or not
 (1f reads the hook from THIS tree whatever ASV_APP names: a sidecar copy of the app carries no .githooks.)
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 2 mutations RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 2 caught here, none by a throw alone:
+  * the reply's water_cleared by truthiness (0 m dropped)         -> 12w2
+  * the port record's water_cleared_m by truthiness (0 m dropped) -> 12w2
 """
 
 import io
@@ -826,6 +832,20 @@ try:
           lambda: "reply %r | lewes record(s) %s | test_basin record(s) %s"
           % (sw.get("water_cleared"), [r.get("water_cleared_m", "absent") for r in _lew],
              [r.get("water_cleared_m", "absent") for r in _tb]))
+    # 12w2. ... AND A LEVEL OF EXACTLY 0 m IS NAMED AS ONE (the review of b664da5). Typed as 0 it holds the charted depths
+    # at datum against the station's tide, and a truthiness slip (`if water_cleared:`) would drop it from the reply
+    # and the record alike while every other check passed.
+    api(port, "/api/waterlevel", {"manual_offset": 0})
+    c12z, swz = api(port, "/api/ports", {"id": "lewes_de"})
+    time.sleep(0.3)
+    _z = [r for r in (read_session(spath) if spath else []) if r.get("kind") == "port" and r.get("why") == "switch"
+          and (r.get("port") or {}).get("id") == "lewes_de"]
+    check("12w2. ... and a manual level of exactly 0 m is named as one: the reply's water_cleared and the record's "
+          "water_cleared_m are 0, not absent",
+          lambda: c12z == 200 and "water_cleared" in swz and swz["water_cleared"] == 0
+          and len(_z) == 2 and "water_cleared_m" in _z[-1] and _z[-1]["water_cleared_m"] == 0,
+          lambda: "reply %s %r | lewes record(s) %s" % (c12z, swz.get("water_cleared", "absent"),
+                                                     [r.get("water_cleared_m", "absent") for r in _z]))
 
     # 12d. Malformed input is an ANSWER - never a 500, and never a silent accept that
     # would spawn the boat off the globe.

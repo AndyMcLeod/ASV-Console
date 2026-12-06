@@ -56,6 +56,11 @@
 //   card: drops the commanded speed / the role row /          -> 17 / 17b /
 //         the safety-override wording / the three settings       17c / 17d
 //
+// PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+// 2026-12-06: "Yes, fix them") - 1 mutation RUN against this suite, each one change in a scratch clone of the tree
+// with this suite run there as the hook runs it; 1 caught here, none by a throw alone:
+//   * the radius from the SURVEY speed -> 10
+//
 // ⚠ "RE-DERIVE THE ROLE" IS CAUGHT BY CHECK 16 AND BY NOTHING ELSE, which is the point of
 // having it: reading runLineIdx and curTurn directly gives the SAME answer everywhere
 // except a run stopped mid-reversal, where `curTurn` is stale and the Return-to-Home that

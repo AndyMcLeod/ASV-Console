@@ -792,6 +792,13 @@ def active_port():
     return None
 
 
+def base_in_force():
+    """The active port as (id, lat, lon), None with none: what /api/ports measures a change of base against - a
+    switch to the port already in force, at the same place, is not one (the review of b664da5)."""
+    p = active_port()
+    return (p["id"], p["lat"], p["lon"]) if p else None
+
+
 #: The model named by --currents-ofs: the fallback for a port that names none ("" = no model). Set by main().
 CURRENTS_CLI_OFS = ""
 
@@ -1203,7 +1210,7 @@ def loadable_vessel_ids():
     return out
 
 
-def boot_vessel(argv):
+def boot_vessel(argv, program="import"):
     """Apply the vessel every module global is read from, at import: the default's - or, ONLY when the default's own
     file cannot be loaded, the one `--vessel` names in `argv`. Returns the default file's fault in words (None when it
     loaded). Raises SystemExit(2), the fault printed and no traceback, when there is no vessel to start on.
@@ -1215,22 +1222,39 @@ def boot_vessel(argv):
     names the file and the field; it is what is said now, without the traceback around it.
       * the command line names another vessel and its file loads: the console starts on THAT hull - the one main()
         was about to switch to - and main() says the default's file is broken;
-      * otherwise there is no hull to describe the boat with, and nothing in this module can run without one: the
-        message, the vessels that DO load, and exit 2. For a program that imports this module too - it gets the
-        message in place of the traceback, never a console quietly running on some other hull."""
+      * otherwise there is no hull to describe the boat with, and neither the console nor a program that imports
+        this module can run without one: the message, the vessels that DO load, and exit 2. An importer gets the
+        message in place of the traceback, never a console quietly running on some other hull. The vessels named
+        never include the default or a --vessel that has just failed: loadable_vessel_ids only reads and validates,
+        so a file that passes and still cannot be applied would be offered as one that loads.
+
+    `program` SAYS WHO IS STARTING (the review of b664da5; tests/state_dir.py 5g-5i):
+      * "worker": one of the console's own chart workers (dispatched at the foot of this file). It reads charts and
+        never a hull - its tile and grid were measured identical with no hull applied - so it goes on, and says
+        nothing: the console it works for has said the fault. It used to stop here with exit 2, so a console started
+        on --vessel over a broken default could read no chart it had not cached. It relies on nothing on the chart
+        path reading a hull global: one that did would read the placeholders, and 5g would not see it.
+      * "import": a program that imports this module. main() never runs in it, so a fallback to its own command
+        line's --vessel is said here, on stderr (its stdout may be parsed), or never.
+      * "console": the console itself; main() says the fault."""
     try:
         apply_vessel(load_vessel(DEFAULT_VESSEL_ID))
         return None
     except (OSError, ValueError) as e:
         fault = "the default vessel's file, vessels/%s.json, could not be loaded: %s" % (DEFAULT_VESSEL_ID, e)
+    if program == "worker":          # a chart worker reads charts, never a hull: the console it works for said this
+        return fault
     asked = _asked_vessel(argv)
     if asked and asked != DEFAULT_VESSEL_ID:
         try:
             apply_vessel(load_vessel(asked))
+            if program == "import":      # main() never runs in an importer: it is told here, or never
+                print("[vessel] NOTE: %s. Imported on --vessel %s, as this program's own command line asks - not on "
+                      "the default." % (fault, asked), file=sys.stderr, flush=True)
             return fault
         except (OSError, ValueError) as e:
             fault += "; and the vessel asked for (--vessel %s) could not be loaded either: %s" % (asked, e)
-    good = loadable_vessel_ids()
+    good = [vid for vid in loadable_vessel_ids() if vid not in (DEFAULT_VESSEL_ID, asked)]   # those two just failed
     print("ASV console cannot start: %s.\nFix that file, or start on a vessel whose file loads: --vessel ID (%s)."
           % (fault, ("the files that load: " + ", ".join(good)) if good else "no file in vessels/ loads"),
           file=sys.stderr, flush=True)
@@ -1240,7 +1264,13 @@ def boot_vessel(argv):
 # Load the default vessel at import so every module global is populated before
 # any class method or the mission store reads it. --vessel overrides in main().
 load_ports()                      # before the first apply_vessel: the boot spawn
-VESSEL_BOOT_FAULT = boot_vessel(sys.argv[1:])   # None, or why the default's file did not load (main() says it)
+# WHO IS STARTING, for boot_vessel: one of the console's own chart workers (dispatched at the foot of this file by the
+# same first argument - a worker flag added there goes here too, or that worker stops on a broken default), the console
+# itself (main() says a fault), or a program that imported this module. `__name__` decides the last, so an importer
+# whose own first argument is a worker flag is still an importer, and is stopped or told as one.
+_BOOT_PROGRAM = (("worker" if sys.argv[1:2] in (["--enc-tile-worker"], ["--enc-grid-worker"]) else "console")
+                 if __name__ == "__main__" else "import")
+VESSEL_BOOT_FAULT = boot_vessel(sys.argv[1:], _BOOT_PROGRAM)   # None, or why the default's file did not load
 
 
 # --------------------------------------------------------------------------- #
@@ -2235,7 +2265,8 @@ def _check_surveys(m):
     """The plan's SURVEYS and the tags that name them (sequenced surveys, phase 1, 2026-10-02) are what they claim, or
     nothing is saved. `surveys` lists them in run order, each with an id and a whole-number `no` - the survey's number,
     which stays with it - both unique; a name, a pattern (its corners positions, its alignment 0-2) and `punched` are
-    optional. A line or waypoint may carry `sv`, its survey's id.
+    optional, and so is `turn_r_m`, the radius its punch built the turns at (a positive number of meters; the page's
+    turn-speed check reads it). A line or waypoint may carry `sv`, its survey's id.
 
     TYPES ONLY, deliberately. Whether the tags name listed surveys and sit together is the PAGE's to judge on load
     (normalizeSurveys), and a plan that fails it is flown as ONE survey - the plan as it was before surveys were kept -
@@ -2301,6 +2332,12 @@ def _check_surveys(m):
             pa = s.get("punched_at")
             if pa is not None and not (isinstance(pa, str) and len(pa) <= 40):
                 raise PlanRefused("survey %s's punch time must be a time stamp (got %r) - nothing was saved" % (sid, pa))
+            # THE RADIUS ITS TURNS WERE BUILT AT: the punch's own, which the page's turn-speed check reads
+            tr = s.get("turn_r_m")
+            if tr is not None and (isinstance(tr, bool) or not isinstance(tr, (int, float)) or not math.isfinite(tr)
+                                   or tr <= 0):
+                raise PlanRefused("survey %s's turn radius must be a positive number of meters (got %r) - nothing was "
+                                  "saved" % (sid, tr))
             _check_survey_deferred(sid, s)
     for what, items in (("waypoint", m.get("waypoints") or []), ("survey line", m.get("lines") or [])):
         for i, x in enumerate(items):
@@ -7224,12 +7261,15 @@ class WaterLevel:
     browser always has the current offset to apply to charted depths."""
 
     POLL_S = 360.0
+    WAITING = {"ok": False, "note": "waiting for a GPS fix", "source": "none"}
+    _gen = 0        # forget_position's count: a read begun before the last one is not kept (a class default, as the
+                    # weather's, for a subclass a suite builds)
 
     def __init__(self):
         self._lock = threading.Lock()
         self._pos = None
         self._manual = None
-        self._last = {"ok": False, "note": "waiting for a GPS fix", "source": "none"}
+        self._last = dict(self.WAITING)
         self._fetched_at = None       # when _last was fetched (epoch)
         self._error = None            # the last pass's failure, if it raised - see _monitor_pass
         self._tide_cache = None       # (epoch, result) for the tide-chart series
@@ -7261,6 +7301,29 @@ class WaterLevel:
 
     def refresh_now(self):
         self._force.set()
+
+    def forget_position(self):
+        """FORGET WHERE SHE WAS, AND WHAT WAS READ THERE (the review of b664da5): for a change of base with no boat
+        reporting her position. The position held is the last fix fed - the old base's, with no link up - and the level
+        read there went on standing as "the nearest station's" in /api/ports' reply and on every tab, at a base it was
+        never read for. Back to a console with no fix: nothing read, no surge, no tide chart, no failure, until a fix
+        lands (update_position, which reads at once). A read begun before this is not kept when it lands - neither its
+        level, its surge, its failure nor a tide chart (`_gen`). tests/reading_age.py 13l-13l3, tests/run_link_control.py
+        22h and 22i (a switch to the port already in force forgets nothing)."""
+        with self._lock:
+            self._gen += 1
+            self._pos = None
+            self._last = dict(self.WAITING)
+            self._fetched_at = None
+            self._error = None
+            self._tide_cache = None
+            self._surge = {"ok": False, "note": "waiting for a tide station"}
+
+    def _stale(self, gen):
+        """True when `gen` is not the generation in force: the read was begun before forget_position. (None is a
+        caller that took no generation - tests/stofs.py's one-argument _surge_pass - and is never stale.)"""
+        with self._lock:
+            return gen is not None and gen != self._gen
 
     def snapshot(self):
         with self._lock:
@@ -7294,7 +7357,7 @@ class WaterLevel:
         """Tide-chart series (past observed + future predicted) for the vessel's
         nearest station. Cached ~5 min (CO-OPS' cadence) unless `force`."""
         with self._lock:
-            pos = self._pos
+            pos, gen = self._pos, self._gen
             cached = self._tide_cache
         if not pos:
             return {"ok": False, "note": "waiting for a GPS fix"}
@@ -7303,28 +7366,36 @@ class WaterLevel:
             return cached[1]
         res = fetch_tide_series(pos[0], pos[1])
         with self._lock:
-            self._tide_cache = (now, res)
+            if gen == self._gen:          # a place forgotten while it was read (forget_position): not cached
+                self._tide_cache = (now, res)
         return res
 
     def _loop(self):
         while not self._stop.is_set():
             with self._lock:
-                pos = self._pos
+                pos, gen = self._pos, self._gen
             if pos:
-                _monitor_pass(self, "water", lambda: self._fetch(pos))
-                self._surge_pass(pos)
+                _monitor_pass(self, "water", lambda: self._fetch(pos, gen))
+                self._surge_pass(pos, gen)
             # Cleared only when the wait says it was SET: clearing after a wait that timed out swallowed a
             # refresh, or a 3 km move, that landed between the two calls - until the next poll (review #13).
             if self._force.wait(self.POLL_S):
                 self._force.clear()
 
-    def _fetch(self, pos):
-        res = fetch_water_level(pos[0], pos[1])
+    def _fetch(self, pos, gen=None):
+        try:
+            res = fetch_water_level(pos[0], pos[1])
+        except Exception:                           # noqa: BLE001 - re-raised for _monitor_pass, unless forgotten
+            if self._stale(gen):
+                return                              # a place forgotten: its failure is not said either
+            raise
         with self._lock:
+            if gen is not None and gen != self._gen:
+                return                              # a place forgotten (forget_position): not kept
             self._last = res
             self._fetched_at = time.time()
 
-    def _surge_pass(self, pos):
+    def _surge_pass(self, pos, gen=None):
         """The card's surge outlook (surge_outlook), with failures of its own: a STOFS answer that cannot be had must
         never mark the LEVEL as failed (_monitor_pass's `_error` is the level's). Asks the STOFS thread for her domain at
         sea - never on a Great Lake, where STOFS has no gauge. Never raises."""
@@ -7337,6 +7408,8 @@ class WaterLevel:
         except Exception as e:                      # noqa: BLE001 - said on the card, the level untouched
             out = {"ok": False, "note": "the surge outlook failed: %s: %s" % (type(e).__name__, e)}
         with self._lock:
+            if gen is not None and gen != self._gen:
+                return                              # a place forgotten (forget_position): not kept
             self._surge = out
 
 
@@ -7809,7 +7882,15 @@ class EnvMonitor:
     POLL_S = 600.0                   # 10 min: a buoy's new row is on the card within it (was 20)
     WAITING = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
     OFF = {"ok": False, "source": "off", "note": "simulator only - not read on a real link"}
-    _active, _gen = True, 0          # (class defaults: a monitor a suite builds without __init__ is an active one)
+    # WHAT WAITING SAYS ONCE A FIX IS IN HAND (2026-12-06): "waiting for a GPS fix" was said with one held - in the
+    # reply that switched the environment on, and on the Density row through a whole calm run. _effective, and
+    # WaterDensity.snapshot with its own READING_NOTE.
+    READING_NOTE = "reading the nearest buoys"
+    SWITCHED_OFF_NOTE = "environment switched off - not read"
+    # ... and with the last read FAILED (the review of the 2026-12-06 fixes): "reading" promised a reading on its way
+    # while the read had raised and the next one is a poll away. `monitor_error` says what failed. Both monitors.
+    FAILED_NOTE = "not read yet - the last read failed"
+    _active, _gen, _pos = True, 0, None   # (class defaults: a monitor a suite builds without __init__ is an active one)
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -7850,8 +7931,16 @@ class EnvMonitor:
             self._error = None
 
     def set_enabled(self, on):
+        """The Environment switch. SWITCHED ON, THE WEATHER AND THE WATER DENSITY ARE READ AT ONCE (2026-12-06): a
+        wake that came while it was off - a first fix, a move of more than 5 km - was spent reading nothing, so after a
+        real link (which drops the reading) or a port switch made with it off, switching it on applied no wind, or the
+        old water's, for up to POLL_S. tests/reading_age.py 13h, 13i."""
+        on = bool(on)
         with self._lock:
-            self._enabled = bool(on)
+            was, self._enabled = self._enabled, on
+        if on and not was:
+            self._force.set()
+            DENSITY.refresh_now()        # its loop asks this switch too (WaterDensity._loop)
 
     def is_enabled(self):
         """The rehearsal switch (POST /api/env {"enabled": false}): off is a DETERMINISTIC CALM run - no wind, no
@@ -7892,7 +7981,10 @@ class EnvMonitor:
             base = dict(self._last)
             man = dict(self._manual)
             enabled = self._enabled
-            fetched, err = self._fetched_at, self._error
+            fetched, err, pos = self._fetched_at, self._error, self._pos
+        if base == self.WAITING and pos is not None:      # nothing read yet, with a fix in hand
+            base["note"] = (self.SWITCHED_OFF_NOTE if not enabled else self.FAILED_NOTE if err
+                            else self.READING_NOTE)
         wind = dict(base.get("wind") or {}) if base.get("wind") else None
         sea = dict(base.get("sea") or {}) if base.get("sea") else None
         if man:
@@ -8146,7 +8238,8 @@ class WaterDensity:
     REFETCH_KM = 5.0
     WAITING = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
     OFF = {"ok": False, "source": "off", "note": "simulator only - not read on a real link"}
-    _active, _gen = True, 0          # (class defaults, as EnvMonitor's)
+    READING_NOTE = "reading the nearest stations"     # WAITING's note once a fix is in hand (EnvMonitor says why)
+    _active, _gen, _pos = True, 0, None   # (class defaults, as EnvMonitor's)
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -8194,7 +8287,10 @@ class WaterDensity:
     def snapshot(self):
         with self._lock:
             out = dict(self._last)
-            at, err = self._sampled_at, self._error
+            at, err, pos = self._sampled_at, self._error, self._pos
+        if out == self.WAITING and pos is not None:       # nothing read yet, with a fix in hand
+            out["note"] = (EnvMonitor.SWITCHED_OFF_NOTE if not ENV.is_enabled() else EnvMonitor.FAILED_NOTE if err
+                           else self.READING_NOTE)
         # aged from the oldest station reading in it; a wholly estimated one from when it was worked out
         out["age_s"] = _age_s(out.get("obs_t") or at) if out.get("ok") else None
         out["monitor_error"] = err
@@ -12887,6 +12983,7 @@ class Handler(BaseHTTPRequestHandler):
                     p["unverified"] = not found["snapped"]
                 # An id collision REPLACES rather than duplicating: re-adding "Lewes, DE"
                 # with a corrected position must fix the entry, not leave two of them.
+                base_was = base_in_force()
                 PORTS["ports"] = [q for q in PORTS["ports"] if q["id"] != p["id"]] + [p]
                 PORTS["active"] = p["id"]
             else:
@@ -12896,6 +12993,7 @@ class Handler(BaseHTTPRequestHandler):
                 pid = (pid or "").strip()
                 if not any(q["id"] == pid for q in PORTS["ports"]):
                     return 400, {"error": "unknown port '%s'" % pid}
+                base_was = base_in_force()
                 PORTS["active"] = pid
             saved = save_ports()
             apply_port()
@@ -12904,10 +13002,12 @@ class Handler(BaseHTTPRequestHandler):
             # change, and was then added to every charted depth at the new base IN PLACE OF that water's own station -
             # one harbor's figure under another's chart - until someone emptied the box. It is dropped HERE, once the
             # change has gone through: a refused or malformed one returned above and touched nothing. The reply says
-            # which number went, so the page's port-change note can, and the port's record keeps it. Nothing else is
-            # asked of the monitor: it polls its stations under an override too, and the simulator's respawn at the
-            # new base moves her fix, which asks it again (WaterLevel.update_position).
-            water_cleared = WATER.clear_manual()
+            # which number went, so the page's port-change note can, and the port's record keeps it. The monitor
+            # polls its stations under an override too; what it holds for the old base is dealt with below.
+            # ... AND ONLY WHEN THE BASE CHANGED (the review of b664da5): a switch to the port already in force, at the same
+            # place - a second tab whose picker had not followed - cleared the level typed for that very water.
+            changed = base_in_force() != base_was
+            water_cleared = WATER.clear_manual() if changed else None
             # the base in force, its spawn and model, as a record of its own
             log_port_record("switch", found=found, water_cleared=water_cleared)
             if st.get("mode") == "sim":
@@ -12916,10 +13016,27 @@ class Handler(BaseHTTPRequestHandler):
                 _act = next((q for q in PORTS["ports"] if q["id"] == PORTS["active"]), None) or {}
                 ENGINE.power_cycle(None, "Base changed to %s - fresh sim boot at its spawn: energy full, SAFE, no "
                                          "plan or home." % (_act.get("name") or PORTS["active"]))
+            else:
+                # ⚠ AND THE LEVEL READ AT THE OLD BASE GOES WITH HER POSITION THERE (the review of b664da5). With no link
+                # up the monitor's position for her is the last fix it was fed, at the old base, and the level read there
+                # stood in this reply and on every tab as "the nearest station's" at a base it was never read for. It is
+                # forgotten: chart datum, said "waiting for a GPS fix", until a fix lands, which reads at once. On a real
+                # link that is up her next fix reads it again (her water is where she is, whatever the base), and chart
+                # datum is said until that read lands - a few seconds, a station's 15 s timeout at most. The simulator's
+                # power-cycle above (a simulator disconnected too: its mode stays "sim", and the change starts it again)
+                # moves her fix to the new base, which asks it again (update_position) - there the old base's level
+                # stands until that read lands.
+                if changed:
+                    WATER.forget_position()
+                # ⚠ EVERY TAB HEARS OF IT NOW, LINK OR NONE (the review of b664da5). A tab reads the level in force off a
+                # state frame, and with no link up nothing published one: the tab that changed the port went on showing
+                # and applying the level just cleared, and no other tab heard. The power-cycle above publishes its own.
+                ENGINE._push_state()
             # a different base is a different sea area - re-point the AIS subscription
             _rescope_ais_service()
             out = {"ok": True, "active": PORTS["active"], "ports": PORTS["ports"],
-                   "saved": saved, "spawn": {"lat": SPAWN_LAT, "lon": SPAWN_LON}}
+                   "saved": saved, "spawn": {"lat": SPAWN_LAT, "lon": SPAWN_LON},
+                   "water": WATER.snapshot()}          # the level in force now: the page adopts it, as /api/waterlevel's
             if water_cleared is not None:
                 out["water_cleared"] = round(water_cleared, 3)   # the manual level dropped, m (absent: there was none)
             if found:
@@ -12946,6 +13063,11 @@ class Handler(BaseHTTPRequestHandler):
                     WATER.set_manual(None if mo in (None, "") else float(mo))
                 except (TypeError, ValueError):
                     return 400, {"error": "manual_offset must be numeric (meters), or empty to clear"}
+                # ⚠ EVERY TAB HEARS OF IT NOW, LINK OR NONE (the review of the 2026-12-06 fixes), as of a port change: a
+                # tab reads the level in force off a state frame, and with no link up nothing published one - a level
+                # typed, or emptied, in one tab was applied to no other tab's depths until a link came up.
+                # tests/run_link_control.py 22k.
+                ENGINE._push_state()
             if body.get("refresh"):
                 WATER.refresh_now()
             return 200, {"ok": True, "water": WATER.snapshot()}
@@ -15644,8 +15766,10 @@ def main():
             print("ASV console cannot start: %s.\nFix that file, or start on a vessel whose file loads: --vessel ID."
                   % VESSEL_BOOT_FAULT, file=sys.stderr, flush=True)
             raise SystemExit(2)
-        print("[vessel] NOTE: %s. Started on --vessel %s, as asked. The default is not offered in the vessel list "
-              "until its file is fixed." % (VESSEL_BOOT_FAULT, args.vessel), flush=True)
+        # (it said "not offered in the vessel list": the list validates each file, and one that passes its checks and
+        # still cannot be applied is offered there - the review of the 2026-12-06 fixes)
+        print("[vessel] NOTE: %s. Started on --vessel %s, as asked. Do not switch to the default until its file is "
+              "fixed." % (VESSEL_BOOT_FAULT, args.vessel), flush=True)
 
     if args.fetch_charts:
         try:
@@ -15843,6 +15967,7 @@ def main():
 
 if __name__ == "__main__":
     # A CHART TILE BUILT FOR THE CONSOLE in a process of its own (_enc_tile_build_child) - nothing else starts.
+    # (A worker flag added here goes in _BOOT_PROGRAM too: boot_vessel lets a chart worker run on a broken default.)
     if len(sys.argv) > 1 and sys.argv[1] == "--enc-tile-worker":
         sys.exit(_enc_tile_worker_main(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "--enc-grid-worker":       # a cached tile's grid (THE PASSAGE GRID)

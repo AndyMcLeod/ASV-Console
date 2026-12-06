@@ -119,10 +119,29 @@ is up - Andy, asked 2026-12-05: "Stop it on a real link"; what each monitor then
   * connect() tells the density monitor only
   * connect() tells them backwards (on for a real link)
 
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 14 mutations RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 14 caught here, none by a throw alone:
+  * no frame published with no link                                      -> 22h
+  * the frame published before the clear                                 -> 22h
+  * the reply carries no level                                           -> 22h
+  * the reply's level read before the clear                              -> 22h
+  * the reply's water_cleared by truthiness (0 m dropped)                -> 22h
+  * every change clears (the port already in force too)                  -> 22i, 22j
+  * the base compared by its id alone                                    -> 22j
+  * an add's base taken after the registry is rewritten                  -> 22e, 22g, 22j
+  * the route never forgets her position                                 -> 22h
+  * forget keeps the position                                            -> 22h
+  * forget keeps the reading                                             -> 22h
+  * the Water m post publishes no frame                                  -> 22k
+  * every change of base names a level cleared (0 when none)             -> 22g
+  * the position forgotten on every port switch (the base unchanged too) -> 22i
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
 
+import http.client
 import json
 import math
 import os
@@ -561,13 +580,140 @@ try:
           lambda: "vessel %s | home before %s, after %s | berth %s | note %r"
           % (r_ves.get("ok", r_ves.get("error")), pre.get("home"), _hv, st.get("berth"), (st.get("note") or "")[:80]))
     # 22g. With NO override in force the reply names none: `water_cleared` is the number dropped, not a flag that a
-    # port changed (the page's note is built from it). The base just added, switched to again by its id.
-    r_again = cmd(port, "/api/ports", {"id": r_port.get("active")})
-    check("22g. ... and a port change with no override in force names none: the reply carries no water_cleared at all",
-          lambda: r_again.get("ok") is True and r_again.get("active") == r_port.get("active")
-          and "water_cleared" not in r_again,
-          lambda: "reply: ok %s active %s water_cleared %r" % (r_again.get("ok", r_again.get("error")),
-                                                            r_again.get("active"), r_again.get("water_cleared", "absent")))
+    # port changed (the page's note is built from it). A REAL change of base: the port the console started at, switched
+    # back to by its id (the review of the 2026-12-06 fixes: this switched to the port already in force, which since
+    # then is no change of base, so it held whatever the route did).
+    w_pre_g = state(port).get("water") or {}
+    _back = next((q["id"] for q in (r_port.get("ports") or []) if q["id"] != r_port.get("active")), None)
+    r_again = cmd(port, "/api/ports", {"id": _back})
+    check("22g. ... and a CHANGE OF BASE with no override in force names none: the reply carries no water_cleared at all",
+          lambda: w_pre_g.get("source") != "manual" and _back is not None and r_again.get("ok") is True
+          and r_again.get("active") == _back and _back != r_port.get("active") and "water_cleared" not in r_again,
+          lambda: "before: %s | to %s from %s | reply: ok %s active %s water_cleared %r"
+          % (w_pre_g.get("source"), _back, r_port.get("active"), r_again.get("ok", r_again.get("error")),
+             r_again.get("active"), r_again.get("water_cleared", "absent")))
+
+    # 22h-22j. WITH NO LINK UP EVERY TAB HEARS OF IT (the review of b664da5). A tab reads the level in force off a state
+    # frame, and with no link nothing published one: the tab that changed the port went on showing and applying the
+    # level just cleared, and no other tab heard. No link here is a real link to a dead host, then Disconnect - the
+    # mode stays real, so the change does not power-cycle a simulator. The level is 0 m: an override all the same.
+    cmd(port, "/api/connect", {"mode": "real", "host": "127.0.0.1", "port": free_port()})
+    cmd(port, "/api/disconnect")
+    st_nl = state(port)
+    cmd(port, "/api/waterlevel", {"manual_offset": 0})
+    w_nl = state(port).get("water") or {}
+
+    def tide_note(timeout):
+        """/api/tide's note: "waiting for a GPS fix" at once with no position, the network's answer with one."""
+        try:
+            return api(port, "/api/tide", timeout=timeout).get("note")
+        except (socket.timeout, OSError, ValueError) as e:
+            return "(no answer in %d s - it went to the network: %s)" % (timeout, type(e).__name__)
+
+    tide_before = tide_note(40)                          # the position the simulator's fixes left: held
+    r_same0 = cmd(port, "/api/ports", {"id": st_nl.get("port_id")})     # no change of base: nothing is forgotten
+    tide_same0 = tide_note(40)
+    _to = next((q["id"] for q in (r_again.get("ports") or []) if q["id"] != st_nl.get("port_id")), None)
+    _frames, r_nl = [], {}
+    _sse = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
+    try:
+        _sse.request("GET", "/events")
+        _rs = _sse.getresponse()
+        _rs.readline()
+        _rs.readline()                                   # the frame the stream opens with, and its blank line
+        r_nl = cmd(port, "/api/ports", {"id": _to})
+        _t0 = time.time()
+        while not _frames and time.time() - _t0 < 3.0:
+            _ln = _rs.readline()
+            if not _ln:
+                break
+            _ln = _ln.decode("utf-8", "replace").rstrip("\r\n")
+            if _ln.startswith("data: ") and '"type"' in _ln:
+                _frames.append(json.loads(_ln[6:]))
+    except (socket.timeout, OSError):
+        pass
+    finally:
+        _sse.close()
+    _fr = _frames[0] if _frames else {}
+    tide_after = tide_note(40)
+    _wn = lambda w: ((w or {}).get("source"), (w or {}).get("note"))      # noqa: E731
+    WAIT = ("none", "waiting for a GPS fix")
+    check("22h. WITH NO LINK UP A PORT CHANGE REACHES EVERY TAB AT ONCE: a frame follows it, at the new base with the "
+          "manual level gone, and the reply names the level cleared - 0 m is one - and carries the level now in force: "
+          "with the old base's position forgotten (the review of b664da5), chart datum, 'waiting for a GPS fix', and no "
+          "tide chart for the old base",
+          lambda: st_nl.get("streaming") is False and st_nl.get("mode") != "sim"
+          and w_nl.get("source") == "manual" and w_nl.get("offset_m") == 0
+          and r_nl.get("ok") is True and "water_cleared" in r_nl and r_nl["water_cleared"] == 0
+          and _wn(r_nl.get("water")) == WAIT and _fr.get("port_id") == _to and _wn(_fr.get("water")) == WAIT
+          and tide_before != "waiting for a GPS fix" and tide_after == "waiting for a GPS fix",
+          lambda: "no link: mode %s streaming %s | before: %s %s, tide %r | reply: water_cleared %r, water %s | frames "
+          "after: %d, port %s, water %s | tide after %r"
+          % (st_nl.get("mode"), st_nl.get("streaming"), w_nl.get("source"), w_nl.get("offset_m"), tide_before,
+             r_nl.get("water_cleared", "absent"), _wn(r_nl.get("water")), len(_frames), _fr.get("port_id"),
+             _wn(_fr.get("water")), tide_after))
+    cmd(port, "/api/waterlevel", {"manual_offset": 0.6})
+    r_same = cmd(port, "/api/ports", {"id": _to})
+    w_same = state(port).get("water") or {}
+    check("22i. ... and a switch to the port already in force is no change of base: the level typed for that water "
+          "stands, and the reply names none - and with no link the position held is not forgotten either (the tide "
+          "chart still answers for it, where a forgotten one says 'waiting for a GPS fix')",
+          lambda: r_same.get("ok") is True and r_same.get("active") == _to and "water_cleared" not in r_same
+          and w_same.get("source") == "manual" and w_same.get("offset_m") == 0.6
+          and r_same0.get("ok") is True and "water_cleared" not in r_same0
+          and tide_before != "waiting for a GPS fix" and tide_same0 == tide_before,
+          lambda: "reply: ok %s active %s water_cleared %r | after: %s %s | the same port with a position held: reply %s, "
+          "tide %r -> %r" % (r_same.get("ok", r_same.get("error")), r_same.get("active"),
+                             r_same.get("water_cleared", "absent"), w_same.get("source"), w_same.get("offset_m"),
+                             r_same0.get("ok", r_same0.get("error")), tide_before, tide_same0))
+    _p = next((q for q in (r_same.get("ports") or []) if q["id"] == _to), {"name": "", "lat": 0.0, "lon": 0.0})
+    r_moved = cmd(port, "/api/ports", {"name": _p["name"], "lat": _p["lat"] + 0.01, "lon": _p["lon"]})
+    w_moved = state(port).get("water") or {}
+    check("22j. ... but that port saved again at another place is one: the level goes, and the reply names it",
+          lambda: r_moved.get("ok") is True and r_moved.get("active") == _to and r_moved.get("water_cleared") == 0.6
+          and w_moved.get("source") in ("station", "none"),
+          lambda: "reply: ok %s active %s water_cleared %r | after: %s"
+          % (r_moved.get("ok", r_moved.get("error")), r_moved.get("active"), r_moved.get("water_cleared", "absent"),
+             w_moved.get("source")))
+
+    # 22k. ... AND SO DOES A LEVEL TYPED OR EMPTIED IN THE WATER M BOX (the review of the 2026-12-06 fixes). A tab reads
+    # the level in force off a state frame, and with no link up nothing published one: a level set in one tab was
+    # applied to no other tab's depths. Still no link: a level set, then emptied, each followed by a frame saying it.
+    def frame_after(body, limit=3.0):
+        got, reply = [], {}
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
+        try:
+            c.request("GET", "/events")
+            rs = c.getresponse()
+            rs.readline()
+            rs.readline()                                # the frame the stream opens with, and its blank line
+            reply = cmd(port, "/api/waterlevel", body)
+            t0 = time.time()
+            while not got and time.time() - t0 < limit:
+                ln = rs.readline()
+                if not ln:
+                    break
+                ln = ln.decode("utf-8", "replace").rstrip("\r\n")
+                if ln.startswith("data: ") and '"type"' in ln:
+                    got.append(json.loads(ln[6:]))
+        except (socket.timeout, OSError):
+            pass
+        finally:
+            c.close()
+        return reply, (got[0].get("water") or {}) if got else None
+
+    st_k = state(port)
+    r_kset, f_kset = frame_after({"manual_offset": 0.85})
+    r_kclr, f_kclr = frame_after({"manual_offset": ""})
+    check("22k. ... and with NO LINK UP a level typed in the Water m box reaches every tab at once, and so does emptying "
+          "it: a frame follows each, the level set, then gone",
+          lambda: st_k.get("streaming") is False and r_kset.get("ok") is True and r_kclr.get("ok") is True
+          and f_kset is not None and f_kset.get("source") == "manual" and f_kset.get("offset_m") == 0.85
+          and f_kclr is not None and f_kclr.get("source") in ("station", "none"),
+          lambda: "no link: streaming %s | set: reply %s, frame %s | emptied: reply %s, frame %s"
+          % (st_k.get("streaming"), r_kset.get("ok", r_kset.get("error")),
+             f_kset and (f_kset.get("source"), f_kset.get("offset_m")), r_kclr.get("ok", r_kclr.get("error")),
+             f_kclr and f_kclr.get("source")))
 
 finally:
     try:

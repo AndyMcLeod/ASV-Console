@@ -7722,6 +7722,12 @@ let patFunnel = null;
 // un-punched - right for a pattern the operator never punched, wrong for one whose punch vanished under them - so
 // punchRefusal refuses while this is set. Cleared when Punch Out produces runs again, and by resetPattern.
 let patDropped = null;
+// WHAT THE LAST PUNCH OUT FOUND WHEN IT HAD NO CHART TO PUNCH AGAINST, in its words, or null (punchOut's no-chart
+// answer). Read only by punchRefusal's refusal of the edit of a survey that WAS punched: that refusal still stands after
+// such a punch - a punch that did not finish leaves a survey as it was, as Punch all's does (repunchSurvey) - and it says
+// what the punch found and the ways on that can work, not "Punch Out first" to a punch that has just run. Nulled as each
+// punch starts, and by resetPattern.
+let patNoChart = null;
 let patRoutes = [];                            // transits auto-routed around obstacles (amber polylines)
 let patTransits = [];                          // per-gap detour waypoints, interleaved on commit
 // Gaps whose turn only fits at the SLOW radius, keyed by gap index. The run commands the
@@ -8631,13 +8637,62 @@ async function loadPorts(){
  * the Water m box used to go with the console to the new base, and was added to every charted depth there in place of
  * that water's own station until someone emptied the box. The console drops it as the change goes through and names
  * the number in its reply (`water_cleared`, meters; absent when there was none): this is that reply as a sentence for
- * the port-change note - "" when nothing was cleared. The box empties itself on the next state frame (updateWaterUI).
+ * the port-change note - "" when nothing was cleared. This tab's box empties as the reply's level is adopted
+ * (portsPost, waterAdopt); every other tab's on its next frame (waterClearFollows).
  */
 function waterClearedSay(d){
   const m = d ? d.water_cleared : null;
   if(typeof m !== "number" || !isFinite(m)) return "";
-  return "The manual water level (" + fmtLevel(m) + ") was CLEARED with the change of base: the level is read from the "
-    + "nearest tide station again. Type it in the Water m box again if it holds here.";
+  return "The manual water level (" + fmtLevel(m) + ") was CLEARED with the change of base: " + waterNowSay(d.water)
+    + " Type it in the Water m box again if it holds here.";
+}
+// WHAT STANDS UNDER THE CHARTED DEPTHS ONCE A MANUAL LEVEL IS CLEARED (the review of b664da5): with no fix the console
+// reads no station at all, and "read from the nearest tide station again" was untrue.
+function waterNowSay(w){
+  return (w && w.source === "none")
+    ? "no tide station is read (" + (w.note || "no reading") + "), so charted depths stand at chart datum."
+    : "the level is read from the nearest tide station again.";
+}
+// ⚠ A MANUAL LEVEL CLEARED OUTSIDE THIS TAB IS SAID IN THIS TAB (the review of b664da5). Any chart tab may change the
+// port, and the tab that did says the clearing in its port-change note; every other tab learned it only from its next
+// frame - the box emptied, the row's "*" went and the guard's chart was rebuilt at the level now in force, without a
+// word. Now that frame says it here, naming the base when it changed. Not this tab's own request (`waterAsking`: a
+// port change or the Water m box in flight) - its reply says what it did.
+// ⚠ THE BASE NAMED IS THE ONE THIS MANUAL LEVEL WAS IN FORCE AT (the review of the 2026-12-06 fixes). It was taken
+// only from a frame that saw the level go on, and never let go: a level begun by this tab's own reply (adopted before
+// any frame, so no frame saw it go on) kept the base of the level before it, and its clearing with no change of base
+// named "the change of base" to the port it was typed at. So it is taken from the first frame that sees the level in
+// force, and let go with it. tests/port_slew.js 17g2.
+let waterAsking = 0;              // this tab's own port change or Water m post, in flight
+let waterManualPort = null;       // the base in force when this tab first saw this manual level in force
+function waterClearFollows(was, now, portId){
+  if(now.source === "manual"){
+    if(!was || was.source !== "manual" || waterManualPort == null) waterManualPort = portId;
+    return;
+  }
+  const base = waterManualPort;
+  waterManualPort = null;         // no manual level in force: the next one's base is its own
+  if(!was || was.source !== "manual" || waterAsking) return;
+  const m = was.offset_m;
+  if(typeof m !== "number" || !isFinite(m)) return;
+  const moved = portId != null && base != null && portId !== base;
+  flashNote("The manual water level (" + fmtLevel(m) + ") was CLEARED outside this tab"
+    + (moved ? ", with the change of base to " + portName(portId) : "") + ": " + waterNowSay(now)
+    + " Type it in the Water m box again if it holds here.");
+}
+// The level in force as a reply names it: this tab's readouts and the guard's chart (/api/waterlevel, /api/ports).
+function waterAdopt(w){ if(!w) return; water = w; applyWaterOffset(water); updateWaterUI(water); }
+// A POST to /api/ports. Its reply's level is adopted before the new area is read, so the new base's chart is built at
+// the level now in force, and the clearing it may make is said by that reply and not by a frame (waterClearFollows).
+async function portsPost(body){
+  waterAsking++;
+  try{
+    const r = await fetch("/api/ports", {method:"POST", headers:{"Content-Type":"application/json"},
+                                         body: JSON.stringify(body)});
+    const d = await r.json().catch(()=>({}));
+    if(r.ok) waterAdopt(d.water);
+    return {r, d};
+  } finally { waterAsking--; }
 }
 async function switchPort(id){
   if(id === PORT_FIND){ await findPortByName(); return; }
@@ -8661,9 +8716,7 @@ async function switchPort(id){
   // `catch`, not `finally`: the success path already calls portMoveDone through
   // resetForNewArea, and a finally would flash a second note over the first.
   try{
-    const r = await fetch("/api/ports", {method:"POST", headers:{"Content-Type":"application/json"},
-                                         body: JSON.stringify({id})});
-    const d = await r.json().catch(()=>({}));
+    const {r, d} = await portsPost({id});
     if(!r.ok){ portMoveDone("Port: " + (d.error || r.status)); fillPortPicker(); return; }
     portList = d.ports || portList; portActive = d.active; fillPortPicker();
     const nm = portName(d.active);
@@ -8695,9 +8748,7 @@ async function findPortByName(){
   // plus a water snap is the longest request in the console, so it is the likeliest of the
   // three to meet a link that has gone.
   try{
-    const r = await fetch("/api/ports", {method:"POST", headers:{"Content-Type":"application/json"},
-                                         body: JSON.stringify({name:q})});
-    const d = await r.json().catch(()=>({}));
+    const {r, d} = await portsPost({name:q});
     if(!r.ok){ portMoveDone("Find port: " + (d.error || r.status)); fillPortPicker(); return; }
     portList = d.ports || portList; portActive = d.active; fillPortPicker();
     if(d.spawn) startPortSlew(d.spawn, (d.found && d.found.geocoded) || q, wasName, fromLL);
@@ -8730,9 +8781,7 @@ async function addPortHere(){
   // request. What a rejection costs here is the PICKER - fillPortPicker is skipped, so
   // "+ Save this view as a port…" stays selected as though it were the operating port.
   try{
-  const r = await fetch("/api/ports", {method:"POST", headers:{"Content-Type":"application/json"},
-                                       body: JSON.stringify(body)});
-  const d = await r.json().catch(()=>({}));
+  const {r, d} = await portsPost(body);
   if(!r.ok){ flashNote("Add port: " + (d.error || r.status)); fillPortPicker(); return; }
   portList = d.ports || portList; portActive = d.active; fillPortPicker();
   // NO SLEW HERE, and that is not an omission: this port IS the view already on screen, so
@@ -14748,6 +14797,7 @@ function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=n
   patOnly = null; patOutlineM = null; patPlanBName = ""; patOutlineLowM = null; patOnlySig = null; patPlanBSay = ""; showPlanBNote();   // ... and no Plan B: every line (phase 3)
   { const s = $("#sp_start"), d = $("#sp_dur"); if(s) s.value = ""; if(d) d.value = ""; }
   patUnsafe=[]; patRed=[]; patJoined=false; patDropped=null; patFunnel=null; patRoutes=[]; patTransits=[]; patTrim=[]; $("#encbanner").style.display="none";
+  patNoChart = null;                             // ... and no punch's "no chart" said of the next drawing or edit
   // The strikes go with the pattern they were made against, and so does any rebuild still
   // scheduled for it — a timer left running would re-punch a pattern that no longer
   // exists and end in a render against state this just cleared.
@@ -14844,8 +14894,20 @@ function punchRefusal(){
   // change that makes different runs nulls patClip, so it is asked again after one. ONLY for a survey that WAS punched:
   // one added un-punched is still the operator's to update as drawn, and an edit whose survey has left the plan commits
   // as a new survey (commitPattern), as any un-punched pattern may. Read inline, as commitPattern reads the edit.
+  // ⚠ AND STILL AFTER A PUNCH OF THE EDIT THAT HAD NO CHART (patNoChart, 2026-12-06 review): no ENC there, the chart
+  // source not reached, a read that failed. That punch trims nothing, and a punch that did not finish leaves a survey as
+  // it was, as Punch all's does (repunchSurvey) - so the refusal stands, but in that punch's words: "Punch Out first" to
+  // a punch that had just run named no way on. Its ways on are the ones that can work: punch where and when the chart
+  // can be read, or Reset, which keeps the survey as it is.
   if(!patClip){
     const ed = editingSv ? (mission.surveys || []).find(s => s.id === editingSv) : null;
+    if(ed && ed.punched && patNoChart) return {short: "S" + ed.no + " was punched and Punch Out had no chart to punch this edit against",
+      note: "Not updated",
+      text: "UPDATE S" + ed.no + " REFUSED — S" + ed.no + " was punched, and Punch Out could not punch this edit of it: "
+          + patNoChart + ". Updating now would replace its runs and turns with the pattern UN-punched - its lines as drawn, "
+          + "through anything in the way, with no turns between them. Punch Out again once the chart can be read there, "
+          + "with the pattern over charted water (and smaller, if the read was refused for its size) - or Reset, which "
+          + "keeps S" + ed.no + " as it is."};
     return !(ed && ed.punched) ? null : {short: "S" + ed.no + " was punched and this edit of it is not - Punch Out first",
       note: "Not updated",                     // commitPattern's note: the press was Update S#, not Add to plan
       text: "UPDATE S" + ed.no + " REFUSED — S" + ed.no + " was punched, and this edit of it has not been. Updating now would "
@@ -16234,6 +16296,10 @@ async function commitPattern(){
     // chart datum where nothing could be read - in the punch's own words, for the row's tip and the mission file.
     water: patClip && patFunnel && patFunnel.cut && typeof patFunnel.cut.say === "string" ? (patFunnel.cut.stamp || patFunnel.cut.say).slice(0, 400) : null,
     punched_at: patClip ? new Date().toISOString() : null,
+    // THE RADIUS ITS TURNS WERE BUILT AT: the punch's own (patFunnel.turnR), so the turn-speed check can tell a survey
+    // rebuilt for the speed set now from one built for a slower one (recalcCommittedForSpeed). None for an un-punched one.
+    turn_r_m: patClip && patFunnel && Number.isFinite(patFunnel.turnR) && patFunnel.turnR > 0
+              ? Math.round(patFunnel.turnR * 1000) / 1000 : null,
     // THE LINES ITS WINDOW DEFERRED (the survey window phase 2): each run of each, the line of the drawing it lies on and
     // why - drawn on the chart, NEVER a line or waypoint of the plan - and the high water the outline was cut at: what
     // a Plan B made from it is judged against (phase 3), so it is kept whenever there was an outline and a line deferred.
@@ -17496,7 +17562,7 @@ function rebuildNogo(){                         // (re)build the keep-out model 
                   : "no nogo features in this area")
     // a read that FAILED since this model was built: said beside it - these are the earlier read's zones (2026-10-18 review)
     + (nogo.failed ? " · the chart over her could NOT be read (" + nogo.failed.why + "): these zones are the earlier read's; "
-                     + "reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s" : "");
+                     + "reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix" : "");
   updateNogoUI();
 }
 // THE MODEL FOLLOWS THE TIDE. buildKeepouts reads sea.waterOffset once, when it runs: depth
@@ -17598,7 +17664,12 @@ let nogoPending = null;
 // resetForNewArea bounds ITS wait at, and for the same reason: /api/enc is fetched with no
 // timeout, so an extract that never returns must not take the console's planning with it.
 const NOGO_QUEUE_MAX_MS = 8000;
-// A READ THAT FAILED IS ASKED AGAIN this often while it stays failed (2026-10-18, A3: nothing is routed meanwhile).
+// A READ THAT FAILED IS ASKED AGAIN this often while it stays failed (2026-10-18, A3: nothing is routed meanwhile) - by
+// onState, on a frame that carries her position (its fix-only block): with no link, or a link that reports none, nothing
+// asks it again by itself. So every promise of it says "while she has a position fix", and over a model stood down names
+// NOGO, whose press reads it (the review of b664da5; tests/nogo_readout.js 36e) - with no fix, at the failed read's own
+// place (`nogo.failed.ll`, the operating area's read's center; null for a box a caller handed in): read with nothing in
+// hand it fell back to HOME or the chart's middle, water the failed read was not for.
 const NOGO_RETRY_MS = 30000;
 // what a command refused for a failed read is told to do (chartFailedRefusal, passage.js)
 const CHART_FAILED_TIP = "Nothing was sent: she carries on as she was. Command it again once the NOGO row no longer says the chart could not be read.";
@@ -17755,17 +17826,17 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
       if(stands){
         // the operating area: read again every NOGO_RETRY_MS (onState), and the row says it beside the zones - the one note
         // rebuildNogo writes over a failed read (their water's own model, unchanged: sea.enc was not written)
-        if(!bbox && !keep){ nogo.failed = {at: Date.now(), why}; rebuildNogo(); }
+        if(!bbox && !keep){ nogo.failed = {at: Date.now(), why, ll}; rebuildNogo(); }
         else updateNogoUI();
         nogoStatus(bbox || keep ? "Chart NOT read over that water: " + why + ". The model of the water already read is kept."
           : "Nogo: the chart round her could NOT be read again - " + why + ". The earlier read's zones are kept (she is in the "
-            + "water it read), and it is read again every " + Math.round(NOGO_RETRY_MS / 1000) + " s.");
+            + "water it read), and it is read again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix.");
         render(); return;
       }
       nogo.ready = false; nogo.note = "chart read failed: " + why;
-      nogo.failed = {at: Date.now(), why: nogo.note};              // a failed read, not a sea with no chart (A3)
+      nogo.failed = {at: Date.now(), why: nogo.note, ll: bbox ? null : ll};   // a failed read, not a sea with no chart (A3)
       updateNogoUI(); nogoStatus("Nogo extraction failed: " + why + " - nothing is routed until the chart is read: reading it "
-                                 + "again every " + Math.round(NOGO_RETRY_MS / 1000) + " s.");
+                                 + "again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix (with none, press NOGO to read it now).");
       render(); return;
     }
     if(keep && (!d || !d.band)){ keptOn((d&&(d.note || d.error)) || "no ENC coverage / offline"); return; }
@@ -17787,10 +17858,11 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
       // answered "Could not find service". Failed (`unread_failed` squares, or the server's {error}): the planners
       // REFUSE (passage.js chartFailedRefusal) and the read is asked again every NOGO_RETRY_MS (onState). No chart at
       // any scale: direct, said, as before.
-      nogo.failed = (d && ((d.unread_failed || []).length || d.error)) ? {at: Date.now(), why: nogo.note} : null;
+      nogo.failed = (d && ((d.unread_failed || []).length || d.error)) ? {at: Date.now(), why: nogo.note, ll: bbox ? null : ll}
+                                                                        : null;
       updateNogoUI();
       nogoStatus(nogo.failed ? "Nogo: the chart here could NOT be read (" + nogo.note + ") - nothing is routed until it is: "
-                               + "reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s."
+                               + "reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix (with none, press NOGO to read it now)."
                              : "Nogo: "+nogo.note+" — behaviors will route DIRECT (verify the plan manually).");
       render(); return;
     }
@@ -17855,9 +17927,9 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     if(keep) keptOn("chart read failed: " + e);
     else { nogo.busy=false; nogo.ready=false;
       nogo.note = "chart read failed: "+e;          // say WHY, don't leave the previous note standing
-      nogo.failed = {at: Date.now(), why: nogo.note};   // a read that threw is a failed read, not a sea with no chart (A3)
+      nogo.failed = {at: Date.now(), why: nogo.note, ll: bbox ? null : ll};   // a read that threw is a failed read (A3)
       updateNogoUI(); nogoStatus("Nogo extraction failed: "+e+" - nothing is routed until the chart is read: reading it "
-                                 + "again every " + Math.round(NOGO_RETRY_MS / 1000) + " s."); } }
+                                 + "again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix (with none, press NOGO to read it now)."); } }
   // EVERY path releases the waiters - the early no-coverage return, the throw and the
   // success - because a FAILED extract must end a waiting Go-To in the ordinary refusal,
   // never in an await that never returns.
@@ -17919,7 +17991,8 @@ function nogoReadout(){
     return {text: note.length > 34 ? note.slice(0, 32)+"…" : note, cls: "warn",
       title: note + (failedRead
           ? "\n\nThe chart here could NOT be read, so NOTHING is routed - not even a straight line - until it is. The "
-            + "console reads it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s, and this row shows the zones once it has."
+            + "console reads it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix; with "
+            + "none, press NOGO to read it now. This row shows the zones once it is read."
           : "\n\nThere is NO keep-out model - no chart has been read for this water - so every route goes DIRECT: verify "
             + "the path by eye before committing to it.") + why};
   }
@@ -18408,12 +18481,23 @@ $("#lk_cancel").onclick = () => { if(lockTransit) lockEnd(lockTransit.stage === 
 // too tight to hold this hull in is not where she will end up. The return's planner takes
 // HOME as a HOLD POINT (passage.js holdTarget, since 2026-09-03): it holds her OFF such a
 // point, at the nearest clear water within max(150 m, 20 x the buffer) of it (hold.js
-// snapCapM), and REFUSES only a home with no such water inside that reach. So the point is
+// snapCapM), and REFUSES only a home with no such water inside that reach (and one it finds
+// no route to: below). So the point is
 // put to that same test NOW - in the model a return is planned in (passageKo: the chart's,
 // and the vessels not under way that AIS reports round the point), with the
 // hold radius and live set a return would be planned with (holdOpts) - at the one moment the operator is
-// looking at the spot and can pick a better one, and the banner says which of the two a
-// return would do.
+// looking at the spot and can pick a better one, and the banner says which of the two that
+// test makes of it.
+// ⚠ THE TEST IS OF THE POINT, NOT OF THE WAY TO IT (the review of b664da5, safety-lens #3). "The nearest clear water" is
+// the nearest to the POINT - hold.js snapClearRadial knows nothing of where she is - and a return then needs a route to
+// it (planNogoRoute's leg, from wherever she is when she returns) and REFUSES a home it finds none to: "no clear route
+// to the target" - a basin behind a lock, a lagoon not joined to her water at the buffer. That search is not made
+// here: it is the slow part of a plan (a refusal runs the whole ladder - 18 to 20 s measured for a closed lagoon,
+// tests/measure_tool.js 15b8), and
+// where it would start is not known until she returns. So a home held off is said with that condition - never as a
+// promise that she comes back - and a home left where it is is said plainly set, which promises no route either
+// (with survey lines on the plan, the Survey lines table, while it is open, routes the way home from the plan's last waypoint in
+// its RTH row, off this thread, and shows a refusal there: transitEstCompute).
 // (Corrected 2026-12-05. This said such a home "will be refused LATER — mid-mission", the
 //  rule before the hold point; and the code asked blockedInfo alone - is the point INSIDE a
 //  keep-out at the buffer - so it said "may be REFUSED" of a home the return holds her off,
@@ -18497,7 +18581,8 @@ async function doSetHome(ll){
   if(ht.error) showBanner("Home set at the chosen point, but " + String(ht.error).replace(/^the target /, "the point ")
     + " — a Return-to-Home now would be REFUSED. Pick open water, " + back);
   else if(ht.heldOff) showBanner("Home set at the chosen point, but the point " + heldOffWhy(ht.heldOff)
-    + " — a Return-to-Home now would hold her " + fmtDist(ht.heldOff.m) + " off it, at the nearest clear water. Pick open water "
+    + " — a Return-to-Home now would hold her " + fmtDist(ht.heldOff.m) + " off it, at the nearest clear water, if it finds a "
+    + "route to that water: Set Home does not look for one, and a return that finds none is REFUSED. Pick open water "
     + "to bring her back to the point itself, " + back);
   else showBanner("Home set at the chosen point.");
   render();
@@ -23412,6 +23497,7 @@ async function punchOut(cut, slicer){
   if(!sp){ $("#sp_hint").textContent="Draw a survey pattern first (Survey tab, Draw, then 3 clicks)."; return; }
   applyNogoControls();                             // fold panel buffer/enforce into the shared nogo
   punchBusy=true; $("#sp_punch").disabled=true; $("#sp_hint").textContent="Extracting ENC / nogo for the survey area…";
+  patNoChart = null;                               // THIS punch's answer: set below only if it has no chart
   try{
     const areaAsk = {};
     const ok=await ensureNogoArea(areaAsk);
@@ -23423,17 +23509,21 @@ async function punchOut(cut, slicer){
     encShow=true; $("#chrtBtn").classList.add("on"); render();
     if(!ok || !nogo.features || !nogo.features.length){
       // THIS punch's answer, said in the banner below: no chart, so the un-punched pattern is what Add to plan
-      // commits, as it always has - which is why a punch the tide threw away earlier stops refusing here.
+      // commits, as it always has - which is why a punch the tide threw away earlier stops refusing here. All but the
+      // edit of a survey that WAS punched: punchRefusal keeps Update S# refused, and says what this punch found
+      // (patNoChart) and the ways on.
       patClip=null; patDropped=null; patDefer=null;
       // (a read that did not land over the survey - given up for no answer, refused for its size - is said by ITS cause:
       //  the model kept is of other water, and its note is not about this one - 2026-11-16)
       if(!ok && areaAsk.failed){
+        patNoChart = "the chart could not be read over it (" + areaAsk.failed + ")";
         $("#sp_hint").textContent="Punch Out: the chart could not be read over the survey — lines unchanged.";
         showBanner("Punch Out: the chart could not be read over the survey ("+areaAsk.failed+") — survey lines were NOT trimmed."
           + (areaAsk.late ? " Punch Out again to ask for it again" + lateKeeps(areaAsk.failed) + "." : ""));
         updatePatReadout(); return;
       }
       const why=nogo.note||"no ENC features returned";
+      patNoChart = "no chart came back for it (" + why + ")";
       $("#sp_hint").textContent="Punch Out: "+why+" — lines unchanged.";
       showBanner("Punch Out found no ENC coverage here ("+why+") — survey lines were NOT trimmed. Verify the plan manually.");
       updatePatReadout(); return;
@@ -23766,6 +23856,8 @@ async function punchOut(cut, slicer){
                                        time: patDefer.lines.filter(x => x.why === "time").length, lowM: patDefer.lowM,
                                        durH: patDefer.durH} : null,
                  slivers: ro.ordered.length - shortened.length, short: nShort, minLine, chans: chanExcl.length,
+                 // (the radius every turn of THIS punch is built at: Add to plan stamps it on the survey, turn_r_m)
+                 turnR: minTurnR,
                  // (the level said as it stood at THIS punch: Add to plan stamps it on the survey - 2026-11-07)
                  cut: {...cutAt, say: punchLevelSay(cutAt.waterM, false, cutAt.held),
                        stamp: punchLevelSay(cutAt.waterM, true, cutAt.held)}};
@@ -25603,7 +25695,7 @@ function cmdbarLift(){
 window.addEventListener("resize", cmdbarLift);
 cmdbarLift();
 $("#nogoBtn").onclick = ()=>{                     // toggle overlay; if nogo never loaded, extract it now
-  if(!nogo.ready && !nogo.busy){ refreshNogo(); return; }
+  if(!nogo.ready && !nogo.busy){ refreshNogo(asv ? undefined : (nogo.failed && nogo.failed.ll) || undefined); return; }
   nogoShow=!nogoShow; updateNogoUI(); render();
 };
 // CLR PLAN. ⚠ IT ASKS, IN THE SIMULATOR TOO (review #11): it deletes every waypoint and survey line of the saved
@@ -25789,26 +25881,35 @@ function recalcCommittedForSpeed(){
   // THE CHECK THAT MATTERS. The committed turn waypoints were generated at whatever speed
   // was set when the plan was punched. SLOWING DOWN only ever makes them easier - the
   // minimum radius shrinks. SPEEDING UP can make a reversal the boat can no longer hold,
-  // and the plan looks exactly the same on the chart. The line spacing is derivable, so
-  // say so rather than letting it be discovered on the water.
+  // and the plan looks exactly the same on the chart. The line spacing is derivable - and since 2026-12-06 so is the
+  // radius each survey's turns were built at (turn_r_m) - so say so rather than letting it be discovered on the water.
   // EVERY SURVEY, each judged by its own spacing (phase 2): the tightest one is the one a faster turn breaks first, and
   // the banner names it. A plan with one survey (or none recorded) asks the whole plan, exactly as before.
+  const rNow = minTurnRadiusM(makesWayKey(roleSpeed("turn"))), need = 2 * rNow;   // the TURN speed - as flown - sets the radius
+  // (the plan's only survey, when every line of the plan is its own: the survey a plan judged whole is)
+  const one = (mission.surveys || []).length === 1 ? mission.surveys[0] : null;
+  const whole = one && (mission.lines || []).every(l => (l.sv || "") === one.id) ? one : null;
+  // ⚠ NOT A SURVEY WHOSE TURNS WERE BUILT FOR THIS SPEED (2026-12-06, the review of b664da5). The test is the spacing,
+  // and under twice the radius Punch Out builds TEARDROPS at the radius set now - flyable, and committable - so a survey
+  // rebuilt as this banner asks (or punched at this speed in the first place) was named again, word for word, by the
+  // Update that rebuilt it. Add to plan stamps the radius its punch built at (turn_r_m); one built at this radius or a
+  // wider one is passed over, and the tightest of the rest is named. A survey with no stamp (un-punched, or added before
+  // the stamp) is judged by its spacing, as before. (Not `R`: committedRoleLengths' is above.)
+  const built = s => !!s && typeof s.turn_r_m === "number" && s.turn_r_m >= rNow - 0.001;   // (stamped to the mm)
   const svs = (mission.surveys || []).length > 1 ? mission.surveys : [null];
   let ci = null, ciSv = null;
   for(const s of svs){
     const c = committedPatternInfo(s ? s.id : undefined);
-    if(c && c.spacing != null && (!ci || c.spacing < ci.spacing)){ ci = c; ciSv = s; }
+    if(c && c.spacing != null && c.spacing < need && !built(s || whole) && (!ci || c.spacing < ci.spacing)){ ci = c; ciSv = s; }
   }
-  const need = 2 * minTurnRadiusM(makesWayKey(roleSpeed("turn")));   // the TURN speed - as flown - sets the radius
-  if(ci && ci.spacing != null && ci.spacing < need){
+  if(ci){
     // ⚠ THE REMEDY IS THE SURVEY'S OWN ✎ (corrected 2026-12-06). The banner said only "re-draw and Punch Out again",
     // from before a survey kept its drawing: since the sequenced surveys of 2026-10-02, ✎ on its row loads the drawing
     // back onto the card, Punch Out rebuilds the turns for the speed set NOW, and Update S# replaces the survey where
     // it stands (editSurvey, commitPattern) - nothing is drawn again. Named for the survey JUDGED: the tightest of
     // several, or the plan's only one when every line of the plan is its own. And only when it HAS a recorded drawing
     // (editSurvey's own test, which refuses the others): a plan without one is still drawn again.
-    const one = (mission.surveys || []).length === 1 ? mission.surveys[0] : null;
-    const fixSv = ciSv || (one && (mission.lines || []).every(l => (l.sv || "") === one.id) ? one : null);
+    const fixSv = ciSv || whole;
     const drawn = fixSv && fixSv.pattern;
     const remedy = drawn && drawn.A && drawn.B
       ? "✎ S" + fixSv.no + " on its row, Punch Out, then Update S" + fixSv.no + " to rebuild them where it stands"
@@ -26583,21 +26684,27 @@ const CHART_COVERED_SAY = "Chart window covered or minimized: the browser slows 
 // Edge puts a tab it thinks idle to sleep, and the console cannot stop that from the page; one Edge setting does, per site,
 // set once (2026-10-18: measured, a Chart tab behind another with Edge's sleeping tabs on stopped at 5 minutes) - so the
 // banner names it where the operator will be looking when it matters.
-// ⚠ THE SITE TO ADD IS THE ONE THE CONSOLE OPENS, localhost (2026-12-05): asv_console.py main() opens both windows at
-// http://localhost:<port>/, and Edge takes localhost and 127.0.0.1 for two sites - the banner said 127.0.0.1, so the
-// exception it asked for covered no window the console had opened. 127.0.0.1 is named only as the address typed by hand.
-// (A plain literal with no semicolon in its words: tests/status_bar.js and tests/ui_split_peers.js lift this declaration
-// alone, cut at its first semicolon.)
-const CHART_SLEEP_SAY = "If Edge put it to sleep: add localhost under \"Never put these sites to sleep\" "
-  + "(edge://settings/system/managePerformance) - once, for every console window. The console opens its windows at "
-  + "localhost - add 127.0.0.1 as well only if you type that address by hand, since Edge takes it for another site.";
+// ⚠ THE SITE TO ADD IS THE ADDRESS THIS WINDOW IS AT (2026-12-05, and the review of b664da5): Edge's exception is by
+// site, and it takes localhost and 127.0.0.1 for two sites. The banner said 127.0.0.1, which covered no window the
+// console opens by default; then it said, as a fact, that the console opens its windows at localhost - true only for the
+// default --host and 0.0.0.0 (asv_console.py main()); started with --host <another address> it opens them at that
+// address, and a second PC watching a --host 0.0.0.0 console is at the server's address. The page is served at the
+// address its own browser is at, so it names location.hostname - the host alone: one exception covers every port. The
+// Chart window this watches is at the same address: the console opens both at one URL, and the chart's own reopen of
+// this window (#ctlReopen) uses its location.origin. A window opened by hand at another address needs that one too.
+function chartSleepSay(host){
+  return "If Edge put it to sleep: add " + host + " under \"Never put these sites to sleep\" "
+    + "(edge://settings/system/managePerformance) - once, for every console window. That is the address this window "
+    + "is at: Edge takes localhost and 127.0.0.1 for two sites, so a console window opened at another address needs that "
+    + "address added as well.";
+}
 function chartStoppedSay(s){
   // "closed" too: a window closed does not always get its release to the console (pagehide's beacon), and then its post
   // goes stale like a sleeping one's - seen live, 2026-10-17, a closed chart tab read stale 10 s later
   return "⚠ THE CHART WINDOW HAS STOPPED ANSWERING: it has not handled the console's telemetry for " + Math.round(s) + " s - "
     + "closed, asleep in the browser, or stuck. The clearance guard, the speed governor and the RTH chain run only in it, "
     + "and are not running; nothing has been stopped. Bring the Chart window back on screen or open it again, and reload it "
-    + "if this stays. " + CHART_SLEEP_SAY;
+    + "if this stays. " + chartSleepSay(location.hostname);
 }
 function chartNoneSay(s){
   return "⚠ NO CHART WINDOW IS RUNNING: none has reported to the console for " + Math.round(s) + " s. The clearance guard, "
@@ -31335,7 +31442,9 @@ function onState(s){
   $("#v_commsdetail").textContent = cm.detail || cm.note || "no link";
 
   // real-time water level (corrects charted depths); applied in depthExcluded
+  const waterWas = water;
   water = s.water || {};
+  waterClearFollows(waterWas, water, s.port_id);   // a manual level cleared outside this tab, said here (b664da5 review)
   // ONE WRITER for the offset, and it rebuilds the keep-out model once the level has moved far
   // enough from the one the model was built at - HERE, before the clearance guard reads that
   // model further down this same frame. See applyWaterOffset.
@@ -32154,10 +32263,11 @@ READING IS ${fmtAge(trust.age_s)} OLD — nothing newer has reached the console,
 }
 $("#sp_water").onchange = ()=>{
   const v = $("#sp_water").value.trim();
+  waterAsking++;                                  // its own clearing is not said back to it as another tab's
   fetch("/api/waterlevel", {method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({manual_offset: v==="" ? null : parseFloat(v)})})
     .then(r=>r.json()).then(j=>{ if(j.water){ water=j.water;
-      applyWaterOffset(water); updateWaterUI(water); render(); }}).catch(()=>{});
+      applyWaterOffset(water); updateWaterUI(water); render(); }}).catch(()=>{}).finally(()=>{ waterAsking--; });
 };
 
 // --- environment READOUTS on the vessel-status card ----------------------- //

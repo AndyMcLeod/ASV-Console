@@ -24,13 +24,15 @@ tests/lib/console_state.py), and nothing a test does is written beside the progr
   4-4c. --mission PATH (2026-09-30): the plan alone goes to PATH - read there, saved there with its .bak1 beside it,
         winning over --state-dir for the plan while the comms settings still land in the state folder - and a
         PATH whose folder does not exist yet is given the folder.
-  5-5f. THE DEFAULT VESSEL'S FILE DOES NOT LOAD (2026-12-06; Andy, asked 2026-12-05: "Catch it, name the field"): the
+  5-5i. THE DEFAULT VESSEL'S FILE DOES NOT LOAD (2026-12-06; Andy, asked 2026-12-05: "Catch it, name the field"): the
         default is applied when the console's module is imported, and one wrong field in its file ended every start
         in a traceback, --vessel naming a good file included. Now the console says which file and which field and
         stops (exit 2), listing the vessels that do load; with --vessel naming a file that loads it starts on that
         hull and says the default's file is broken; it never starts on a hull the arguments did not ask for; a
         program that imports the module gets the same message; a file that is not JSON, and one that is not there,
-        stop the same way. Here because this suite already starts consoles from a COPY of the program: the file
+        stop the same way. And (5g-5i, the review of b664da5) the console's own chart workers still read the chart,
+        an importer naming --vessel is told the hull it is on, and the vessels listed as loading never include one
+        that has just failed. Here because this suite already starts consoles from a COPY of the program: the file
         broken is the copy's, never the tree's.
 PROVEN BY MUTATION - 11 mutations RUN in a scratch clone, 11 killed, no crash:
     the plan / comms settings / port registry not moved         -> 2, 2b, 3 (each)
@@ -55,6 +57,23 @@ a crash of the suite:
     --vessel ID (two words) not read                             -> 5c
     the vessels that load not listed                             -> 5
     only a wrong field caught (a missing file is a traceback)    -> 5f
+
+PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
+2026-12-06: "Yes, fix them") - 13 mutations RUN against this suite, each one change in a scratch clone of the tree with
+this suite run there as the hook runs it; 13 caught here, none by a throw alone:
+  * a chart worker stopped on a broken default (no early return) -> 5g
+  * the tile worker's flag alone is a worker                     -> 5g
+  * the grid worker's flag alone is a worker                     -> 5g
+  * an importer with a worker flag taken for a worker            -> 5h
+  * a chart worker prints the stop message                       -> 5g
+  * an importer's fallback said nowhere                          -> 5h
+  * the console says the fallback here too (twice in all)        -> 5h
+  * the importer's note without the fault                        -> 5h
+  * the importer's note without the hull                         -> 5h
+  * the module's own call says nobody is starting                -> 5g, 5h
+  * the default listed among the files that load                 -> 5i
+  * the --vessel that just failed listed among them              -> 5i
+  * the boot note's old words (not offered in the list)          -> 5b
 """
 
 import ast
@@ -469,7 +488,7 @@ check("4c. ... and a --mission path whose folder does not exist yet is given the
       lambda: up_n and fresh and fresh[0] == 200 and len(jload(NEW_FILE).get("waypoints") or []) == 1,
       lambda: "came up=%s answer=%s; the file %s" % (up_n, fresh and fresh[0], jload(NEW_FILE) or "missing"))
 
-# ── 5-5f. THE DEFAULT VESSEL'S FILE DOES NOT LOAD (Andy, asked 2026-12-05: "Catch it, name the field") ───────────────
+# ── 5-5i. THE DEFAULT VESSEL'S FILE DOES NOT LOAD (Andy, asked 2026-12-05: "Catch it, name the field") ────────────────
 # The default vessel is applied when the console's module is IMPORTED, before main() has read an argument, and that
 # load was unguarded: one wrong field in vessels/<default>.json ended every start in a traceback - `--vessel` naming a
 # good file included, because the default was loaded first whatever was asked. Now (asv_console.boot_vessel): no
@@ -538,9 +557,10 @@ finally:
 out.seek(0)
 o_other = out.read()
 check("5b. ... with --vessel naming a file that LOADS, it STARTS on that hull - and says the default's file is "
-      "broken, the file and the field named - no traceback",
+      "broken, the file and the field named, and not to switch to it until it is fixed - no traceback",
       lambda: up_v and active == OTHER_INNER and "Traceback" not in o_other and "[vessel] NOTE:" in o_other
-      and NAMES_IT in o_other and "'hull.loa_m'" in o_other and ("Started on --vessel %s" % OTHER_ID) in o_other,
+      and NAMES_IT in o_other and "'hull.loa_m'" in o_other and ("Started on --vessel %s" % OTHER_ID) in o_other
+      and "Do not switch to the default until its file is fixed." in o_other,
       lambda: "came up=%s on %s (asked %s); said: %s"
       % (up_v, active, OTHER_ID, " | ".join(l for l in o_other.splitlines() if "[vessel]" in l)[:300] or "nothing of it"))
 
@@ -568,6 +588,70 @@ check("5e. a PROGRAM THAT IMPORTS the console's module gets the same message in 
       and "'hull.loa_m'" in o_imp,
       lambda: "exit %s; said: %s" % (c_imp, " | ".join(o_imp.strip().splitlines()[-2:])[:300]))
 
+# ── 5g. A BROKEN DEFAULT DOES NOT STOP THE CONSOLE'S OWN CHART WORKERS (the review of b664da5) ────────────────────────
+# THE CONSOLE'S OWN CHART WORKERS (the finding: started on --vessel with the default broken, every child the console
+# runs for a chart died at the import's vessel guard, exit 2). Each is run here as the console runs it
+# (_enc_tile_build_child, _grid_make), from the COPY whose default is broken; NOAA stood in for by ASV_ENC_TILE_FAKE.
+WENC = os.path.join(COPY, "worker_enc")
+os.makedirs(WENC)
+W_TILE = [-70.75, 43.0, -70.5, 43.25]
+W_ARG = "--tile=" + ",".join(repr(float(v)) for v in W_TILE)
+
+
+def w_sq(W, S, E, N):
+    return [[W, S], [E, S], [E, N], [W, N], [W, S]]
+
+
+W_FAKE = {"coverage": {"enc_harbour": [[w_sq(-70.70, 43.05, -70.55, 43.20)]],
+                       "enc_coastal": [[w_sq(-70.75, 43.0, -69.25, 43.25)]]},
+          "features": {"enc_harbour": [{"role": "dock", "cls": "Shoreline_Construction_area", "props": {}, "oid": 1,
+                                        "geometry": {"type": "Polygon", "coordinates": [w_sq(-70.66, 43.10, -70.659, 43.101)]}}],
+                       "enc_coastal": [{"role": "land", "cls": "Land_Area", "props": {}, "oid": 2,
+                                        "geometry": {"type": "Polygon", "coordinates": [w_sq(-70.74, 43.11, -70.51, 43.14)]}}]}}
+with open(os.path.join(WENC, "fake.json"), "w", encoding="utf-8") as f:
+    json.dump(W_FAKE, f)
+W_OUT, W_GRID = os.path.join(WENC, "tile.build"), os.path.join(WENC, "grid.build")
+os.environ["ASV_ENC_TILE_FAKE"] = os.path.join(WENC, "fake.json")
+try:
+    c_tw, o_tw = run_to_end([os.path.join(COPY, "asv_console.py"), "--enc-tile-worker", W_ARG, "--enc-dir", WENC,
+                             "--out", W_OUT, "--grid-out", W_GRID, "--enc-source", "encdirect"])
+finally:
+    os.environ.pop("ASV_ENC_TILE_FAKE", None)
+try:
+    with open(W_OUT, "r", encoding="utf-8") as f:
+        w_head = json.loads(f.readline())
+except (OSError, ValueError):
+    w_head = {}
+c_gw, o_gw = run_to_end([os.path.join(COPY, "asv_console.py"), "--enc-grid-worker", W_ARG,
+                         "--enc-dir", os.path.join(WENC, "none_cached"), "--out", os.path.join(WENC, "g2.build")])
+check("5g. ... and the console's OWN CHART WORKERS still read the chart: the tile worker run as the console runs it "
+      "builds the tile whole and its grid, and the grid worker answers for itself (exit 4: that tile is not cached) "
+      "- neither stops at the vessel guard, and neither says 'cannot start' in the console's window",
+      lambda: c_tw == 0 and w_head.get("complete") is True and w_head.get("n", 0) > 0 and os.path.exists(W_GRID)
+      and c_gw == 4 and "cannot start" not in o_tw + o_gw and "[vessel]" not in o_tw + o_gw
+      and "Traceback" not in o_tw + o_gw,
+      lambda: "tile worker exit %s (complete %s, %s features, grid %s) | grid worker exit %s | said: %s"
+      % (c_tw, w_head.get("complete"), w_head.get("n"), os.path.exists(W_GRID), c_gw,
+         " | ".join((o_tw + o_gw).strip().splitlines()[-2:])[:300] or "nothing"))
+
+# ── 5h. A PROGRAM THAT IMPORTS THE MODULE IS TOLD WHICH HULL IT IS ON (the review of b664da5) ─────────────────────────
+# boot_vessel let a program that imports the module, naming --vessel on its own command line, run on that
+# hull without a word: main() says the fault, and main() never runs in an importer. It is said on stderr now
+# (an importer's stdout may be parsed). An importer whose first argument is a worker flag is still an importer
+# (`__name__` decides), so it stops as one.
+IMP = "import asv_console as C; print('IMPORTED on', C.VESSEL['id'])"
+c_wimp, o_wimp = run_to_end(["-c", IMP, "--enc-tile-worker"])
+c_vimp, o_vimp = run_to_end(["-c", IMP, "--vessel", OTHER_ID])
+check("5h. a PROGRAM THAT IMPORTS the module and names --vessel on its own command line is on that hull and SAYS so "
+      "(the default's file and field, the hull it is on, not the default) - where the console says it once; and an "
+      "importer is never taken for a chart worker",
+      lambda: c_vimp == 0 and ("IMPORTED on %s" % OTHER_INNER) in o_vimp and "[vessel] NOTE:" in o_vimp
+      and NAMES_IT in o_vimp and "'hull.loa_m'" in o_vimp and ("--vessel %s" % OTHER_ID) in o_vimp
+      and "not on the default" in o_vimp and o_other.count("[vessel] NOTE:") == 1
+      and c_wimp == 2 and "IMPORTED" not in o_wimp and "cannot start" in o_wimp,
+      lambda: "--vessel: exit %s, said %r | the console's NOTEs %d | worker flag: exit %s"
+      % (c_vimp, " ".join(o_vimp.split())[:260], o_other.count("[vessel] NOTE:"), c_wimp))
+
 write_default(DEF_TEXT[: len(DEF_TEXT) // 2])       # not JSON at all: half the file
 c_json, o_json = console_to_end([])
 write_default(None)                                  # and no file
@@ -582,6 +666,28 @@ check("5f. a default file that is not JSON, and one that is NOT THERE, stop the 
       lambda: "not JSON: exit %s (%s) | missing: exit %s (%s) | as shipped: exit %s (%s)"
       % (c_json, " ".join(o_json.split())[:110], c_gone, " ".join(o_gone.split())[:110], c_ok,
          " ".join(o_ok.split())[-60:]))
+
+# ── 5i. THE VESSELS LISTED AS LOADING NEVER INCLUDE ONE THAT HAS JUST FAILED (the review of b664da5) ──────────────────
+# loadable_vessel_ids reads and validates, so a default - or a --vessel hull - that passes the file's checks
+# and cannot be APPLIED was offered as a file that loads. apply_vessel is made to refuse both here.
+with open(DEF_FILE, "r", encoding="utf-8") as f:
+    DEF_INNER = json.load(f)["id"]
+BOOT_BOTH_FAIL = ("import asv_console as C\n"
+                  "real = C.apply_vessel\n"
+                  "def refuse(v):\n"
+                  "    if v['id'] in (%r, %r):\n"
+                  "        raise ValueError('could not convert string to float: ' + repr('sea trial'))\n"
+                  "    return real(v)\n"
+                  "C.apply_vessel = refuse\n"
+                  "C.boot_vessel(['--vessel', %r])\n") % (DEF_INNER, OTHER_INNER, OTHER_ID)
+c_app, o_app = run_to_end(["-c", BOOT_BOTH_FAIL])
+_m = re.search(r"the files that load: ([^)]*)\)", o_app)
+listed = _m.group(1).split(", ") if _m else []
+check("5i. a default that passes the file's checks but cannot be APPLIED, and a --vessel hull the same: the stop names "
+      "both faults and lists the files that load WITHOUT those two - it never offers a file that has just failed",
+      lambda: c_app == 2 and "Traceback" not in o_app and "could not be loaded either" in o_app and listed
+      and DEFAULT_ID not in listed and OTHER_ID not in listed,
+      lambda: "exit %s; the files that load: %s" % (c_app, listed or " ".join(o_app.split())[-200:]))
 
 shutil.rmtree(COPY, ignore_errors=True)
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails else ("\nall checks passed (%d)" % ran))

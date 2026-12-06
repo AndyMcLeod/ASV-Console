@@ -39,6 +39,10 @@
 //     the reason dropped from the row, or from its tip                 -> 15
 //     an override, or a prediction, called "live"                      -> 15b
 //     an override's tip naming the stations; its row showing a blend   -> 15b
+// AND 3 more (the review of b664da5, RUN the same way), 3/3, each passed by the suite before it - the override fixture
+// had one station and no blend was left out:
+//     an override's row given the count of the blend it replaced (`&& !wManual` deleted)               -> 15b
+//     a blend left out called "the applied offset" in its tip, or described as one station alone       -> 15
 //
 // THREE OF THOSE CHECKS ONLY BECAME RIGOROUS ON THE SECOND ATTEMPT, and each failure was
 // a scenario that could not tell the bug from the fix - the shape the dev guide
@@ -424,27 +428,35 @@ check("11. no ENC coverage still reads as a note, not an empty list",
     const corr = (w) => { const h = paint(LEWES, [], null, undefined, w);
       const m = h.match(/<span style="min-width:84px;[^>]*>Correction<\/span><span style="flex:1;" title="([^"]*)">([\s\S]*?)<\/span><\/div>/);
       return m ? { tip: m[1], html: m[2], row: plain(m[2]).trim() } : { tip: "", html: "", row: "(no Correction row)" }; };
+    // (two stations: a blend. An override keeps the stations of the console's last read - asv_console.py WaterLevel.snapshot
+    //  builds it over that reading - so an override over a blend is the ordinary shape on a coast: the review of b664da5)
+    const two = (km) => st(km).concat([{ id: "8760001", name: "Other", dist_km: 9, offset_m: 0.5 }]);
     const live = corr(rd({})), remote = corr(rd({ dist_km: 800, stations: st(800) }));
     const stale = corr(rd({ age_s: 42 * 60 })), both = corr(rd({ age_s: 42 * 60, dist_km: 800, stations: st(800) }));
-    const manual = corr(rd({ source: "manual", offset_m: 1.2, age_s: null, stations: st(800), dist_km: 800 }));
+    const staleBlend = corr(rd({ age_s: 42 * 60, stations: two(1.2) }));
+    const manual = corr(rd({ source: "manual", offset_m: 1.2, age_s: null, stations: two(800), dist_km: 800 }));
     const pred = corr(rd({ data_kind: "predicted" })), none = corr({ water: { ok: false, datum: "MLLW" } });
-    const blend = corr(rd({ stations: st(1.2).concat([{ id: "8760001", name: "Other", dist_km: 9, offset_m: 0.5 }]) }));
+    const blend = corr(rd({ stations: two(1.2) }));
     const atLimit = corr(rd({ age_s: WATER_STALE_S, dist_km: WATER_REMOTE_KM, stations: st(WATER_REMOTE_KM) }));
     const MORE = /\nMore: Operations manual 7\.2 How far away is the tide you are using$/;
     check("15. the Correction row says what is ADDED to charted depths: a station's reading that is not applied - remote, "
-          + "stale, or both - reads \"none: +0.42 m NOT applied\" with the reason, never \"live\"; one that is applied "
-          + "reads live, at the gate's own limits too",
+          + "stale, or both, one station or a blend - reads \"none: +0.42 m NOT applied\" with the reason, never \"live\", "
+          + "and a blend left out is named the reading, not the applied offset; one that is applied reads live, at the "
+          + "gate's own limits too",
           () => live.row === "+0.42 m live" && atLimit.row === "+0.42 m live"
                 && remote.row === "none: +0.42 m NOT applied (station 800 km away)"
                 && stale.row === "none: +0.42 m NOT applied (42 min old)"
                 && both.row === "none: +0.42 m NOT applied (station 800 km away, 42 min old)"
-                && [remote, stale, both].every((r) => !/live/.test(r.row) && /color:var\(--warn\)/.test(r.html)
+                && staleBlend.row === stale.row
+                && /the reading is an inverse-distance blend of 2 stations/.test(staleBlend.tip) && !/applied offset/.test(staleBlend.tip)
+                && [remote, stale, both, staleBlend].every((r) => !/live/.test(r.row) && /color:var\(--warn\)/.test(r.html)
                      && /\n\nNOT APPLIED to charted depths \(.*\): every depth is read at chart datum\./.test(r.tip) && MORE.test(r.tip))
                 && !/NOT APPLIED/.test(live.tip) && MORE.test(live.tip) && none.row === "none (uncorrected)",
-          () => JSON.stringify([live.row, atLimit.row, remote.row, stale.row, both.row, none.row]));
+          () => JSON.stringify([live.row, atLimit.row, remote.row, stale.row, both.row, staleBlend.row, none.row,
+                                (staleBlend.tip.match(/the [a-z ]+ is an inverse-distance blend of \d+ stations/) || [""])[0]]));
     check("15b. ... and an applied number is named for what it is: the operator's own reads \"manual override\" - never "
-          + "live, never left out for a far station, its tip the Water m box and not a station - a tide prediction reads "
-          + "\"predicted\", and a blend keeps its count",
+          + "live, never left out for a far station, never given the count of the station blend it replaced, its tip "
+          + "the Water m box and not a station - a tide prediction reads \"predicted\", and a blend keeps its count",
           () => manual.row === "+1.20 m manual override" && /^Manual override: the number typed in the Water m box/.test(manual.tip)
                 && !/CO-OPS|blend|NOT APPLIED/.test(manual.tip) && MORE.test(manual.tip)
                 && pred.row === "+0.42 m predicted" && /A tide PREDICTION, not a measurement/.test(pred.tip)
