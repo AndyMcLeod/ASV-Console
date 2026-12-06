@@ -474,3 +474,89 @@ the model's size free in memory and some to spare, or a GPU - as recommended abo
 chose to stop. Quoting is the only mode, on this PC too: its own `ask_manuals.local.json` names no url. The model
 files stay outside the repository, unused. A model comes back only with a machine that can run one, and the
 done-when of section 13 stays unmet until then.
+
+## 18. The helper: the question box on a second PC (2026-12-05)
+
+**Why.** Section 17's verdict: a model good enough for the 90% does not run on this PC, and the 7B tried here wrote
+about a token a minute. The operator's direction: "the second machine run Ollama with access to the manuals ... the
+interface should be in a separate browser", pointed at the folder of manuals and at the browsers running the
+applications, "for potential future interaction of the application and the helper chatbot". So the model and the
+question box move together to a second PC on the same network (PC B); this PC (PC A) shares its manuals, read-only.
+
+**What it is.** The same program, started as the helper: `python ask_manuals.py --helper`, settings in
+`ask_helper.json` beside it (`HELPER_NAME`). It holds:
+- **Several folders of manuals** ("libraries", at most `HELPER_MAX` = 20), each a `Library` of its own served at
+  `/lib/<id>/` with every route of section 9.3 under it, and its own conversation (`thread_key` "ask_helper_<id>";
+  the page loads `ask/widget.js` relative to itself, so the widget asks its own folder). A folder is a path on PC B
+  or a share, `\\PC-A\asv-docs`. It is read by its own `ask_manuals.json` (which files are manuals, their titles),
+  never by its `ask_manuals.local.json`, which is PC A's own; its index is kept in PC B's user folder
+  (`%LOCALAPPDATA%\ask_manuals\helper\<key>`), never in the shared folder.
+- **The applications** ("apps": a name, an address, the folder of manuals that is theirs). The helper looks at each
+  with ONE GET, no body, no proxy, side by side, no more often than every `APP_RECHECK_S` = 15 s, and shows whether
+  anything answers and its page's title (`check_app`). It sends an application nothing else; any HTTP answer, a 404
+  included, counts as answering.
+- **One model** for all of them (`"model"`, as section 17's `ask_manuals.local.json` has it), every check of section
+  17 unchanged.
+- **A page**: a button per folder over that folder's question box (in a frame), the model's state, the applications
+  strip (a green dot, OPEN, ITS MANUALS), and a SETTINGS panel - folders, applications, model, each with a CHECK -
+  that saves the settings whole (`.tmp`, then replace) and uses them at once. The page writes no HTML: every value is
+  set as text.
+
+**A folder that cannot be reached** (PC A off, the share away) keeps its index and is answered from it, and the box
+says so (`Library.unreachable`, the status's `reachable`). It is looked for again only every `AWAY_RECHECK_S` = 60 s,
+since a share that is away can take many seconds to say so; a folder never reached at all is remembered as away for
+as long (`Helper._away`), its reason shown as text. A restart while it is away answers from the index and from the
+folder's settings kept beside it (`folder_settings.json`). A walk that fails part-way (`scan_folder`'s errors) drops
+no document it did not see.
+
+**Security, as decided.**
+- **The console stays on 127.0.0.1 on Monday.** It has no login: anyone who can reach it can send Start, Stop or
+  E-STOP. So the helper lists it and finds nothing there, which is right. The operator's "future interaction" needs a
+  read-only way to see the console from another PC that cannot command her (a second port serving only GETs of
+  state), and the helper stays a reader of it: **the helper never commands an application.**
+- **The settings change only at PC B.** `_refuse_change` refuses a change from another PC (403), one that is not JSON
+  (415: a form from another page cannot send it without asking first), one whose Host is not a loopback name (a site
+  whose name was made to point at 127.0.0.1) and one whose Origin is another site's or "null". The settings are shown
+  only to PC B itself, so no page elsewhere can point the helper at a folder of its choosing or read where things are.
+- **The helper listens on 127.0.0.1** unless the settings or `--host 0.0.0.0` say otherwise; then other PCs may ask
+  questions, never change anything.
+- **The share is read-only**, made by `tools/helper/share_manuals.ps1` on PC A as Administrator: it shares `docs\`
+  as "asv-docs" to Everyone for reading and changes nothing else - it only reports the network profile and the File
+  and Printer Sharing firewall group, which are the operator's to set.
+
+**A cut-off guard, found on the way.** Section 17 refused a reply cut off at `max_tokens` when the server said
+`finish_reason` "length". Not every OpenAI-compatible server says it reliably, so a reply is also counted cut off when
+it used every token it was allowed - by the server's count (`stream_options.include_usage`, asked for) or, without
+one, one per streamed piece - and a stream that ends with neither a reason nor [DONE] is a model that stopped
+part-way, the quoted answer with why. `tests/ask_model.py` 5k, 5l, 8f.
+
+**`--check [QUESTION]`** reports each part on a line, ok / FAIL / "--": Python and FTS5; the model, and whether it
+has the model named; whether a reply cut off at its limit is known to be cut; a model that writes its reasoning
+(`<think>`) into its replies (FAIL: the checks would refuse every answer); each folder, its documents and whether it is
+reachable; the question asked of the first folder; each application ("--" when it is not answering, as the console
+will be). `--eval FILE --answers` in helper mode scores the first folder (or the one `--library` names) on the
+helper's model: the measurement
+section 17 left open.
+
+**The package.** `python tools/make_helper_package.py` builds `dist/asv-helper` and its zip (git-ignored): the program
+byte for byte, `ask_helper.json` filled in with this PC's name, the share and the console's port, `start_helper.bat`,
+`check_helper.bat`, `measure_helper.bat` (the `--eval --answers` run, saved and shown), `HELPER_SETUP.txt` (Part A on
+PC A, Part B on PC B with Ollama's settings `OLLAMA_CONTEXT_LENGTH` 8192 and `OLLAMA_KEEP_ALIVE` 30m and the model
+`qwen2.5:7b-instruct`, Part C the measurement), a copy of the manuals (the fallback folder, if the share cannot be
+reached) and the question set, with `PACKAGE.txt` giving the build's date, commit and each file's SHA-256. It refuses to
+build over a folder that is not one of its own. The settings it writes are checked by `clean_helper_settings` first.
+
+**Tests.** `tests/ask_helper.py` (45 checks, about 8 s, no model, no network beyond this PC's loopback): the settings
+(1); each folder its own box, its own manuals, its own cache, one model (2); a folder away, back, restarted, never
+reached, walked part-way (3); the applications, one GET each, side by side, at most every 15 s (4); the settings'
+refusals and CHECK (5); the real server, local by default, no `innerHTML` (6); `--check` (7); the command line (8); the
+package (9). 26 of 26 mutants of the program caught, each on the check written for it (the list is in the suite's
+docstring), and the 5 of the cut-off guard by `tests/ask_model.py`.
+
+**Not yet done, and why.**
+- **Measured on PC B.** Nothing here has run against a real Ollama, a real share or PC B's hardware: Part C of
+  HELPER_SETUP.txt is the run that decides whether the 90% is reachable.
+- **The read-only console port** of the "future interaction". Not before the console has one, and not as part of
+  the helper.
+- **The model files tried on this PC were deleted** (2026-12-05, the operator's choice), and llama.cpp with them; this
+  PC's `ask_manuals.local.json` names no model, so it quotes, as section 17 decided.

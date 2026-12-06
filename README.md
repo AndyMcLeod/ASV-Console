@@ -6382,6 +6382,35 @@ into a claim the passages do not make - checks of words cannot see that - so the
 summary. `--no-model` quotes whatever the settings say. `tests/ask_model.py` holds the checks against a stub model, so
 no model is needed to run it; `MANUAL_ASSISTANT_PLAN.md` section 17 has the measurements and the decisions.
 
+**On a second PC: the helper** (`MANUAL_ASSISTANT_PLAN.md` section 18). A model good enough to meet the 90% will not
+run on this PC, so the question box can run on another PC on the network, in a browser window of its own, with the
+model (Ollama) beside it. It is the same program, started as the helper:
+
+```
+python ask_manuals.py --helper                 # its page on 127.0.0.1:8765; SETTINGS there
+python ask_manuals.py --helper --check "What does Return-to-Home do?"
+python ask_manuals.py --helper --eval questions/ask_manuals_eval.json --answers --save results.json
+```
+
+It serves several folders of manuals, each its own question box at `/lib/<id>/`, the applications they are for, and
+one model for all of them, as `ask_helper.json` beside it says; its **SETTINGS** panel changes them, only on the PC
+it runs on. A folder may be another PC's share (`\\PC-A\asv-docs`): it is read by its own `ask_manuals.json` but not
+its `ask_manuals.local.json`, its index is kept in the helper's user folder, and while the share is away the helper
+answers from that index. An application is an address the helper only looks at - one GET, to show whether it answers.
+The console listens only on its own PC and has no login, so it stays off the network and the helper shows it as not
+answering; that is intended. `--host 0.0.0.0` lets other PCs ask the helper (never change it).
+
+To carry it to the other PC:
+
+```
+python tools/make_helper_package.py            # dist/asv-helper and dist/asv-helper.zip (git-ignored)
+```
+
+The package holds the program, its settings (this PC's share and console, a local Ollama model), `start_helper.bat`,
+`check_helper.bat`, `measure_helper.bat`, a copy of the manuals, the question set and `HELPER_SETUP.txt`, the steps on
+each PC. On this PC, `tools\helper\share_manuals.ps1` (as Administrator) shares `docs\` read-only and changes nothing
+else. `tests/ask_helper.py` holds the helper and the package.
+
 How well it finds things is measured, not assumed: `tests/fixtures/ask_manuals_eval.json` holds 36 questions the
 manuals answer and 12 they do not, and
 

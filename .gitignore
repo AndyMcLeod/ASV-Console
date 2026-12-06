@@ -61,3 +61,6 @@ ports.json
 .ask_manuals/
 # ...and this machine's own settings for it (where its model runs): docs/ask_manuals.local.json
 ask_manuals.local.json
+
+# The helper's package for the second PC, built by tools/make_helper_package.py (rebuilt from the repo on demand)
+dist/

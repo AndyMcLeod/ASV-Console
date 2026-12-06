@@ -1,0 +1,90 @@
+THE HELPER - SETTING UP THE SECOND PC
+=====================================
+
+Built {DATE} on {PC}, from commit {COMMIT}.
+
+WHAT IT IS
+
+The helper answers questions from the ASV manuals in a browser window of its own. A local model
+(Ollama) writes a short summary from the passages it finds, and every summary is checked against
+the manuals before it is shown: a number, a name or a claim the passages do not have, and the
+passages themselves are quoted instead. Nothing leaves your network.
+
+  PC A = {PC}, the PC with the ASV console and the manuals.
+  PC B = the second PC, which runs the helper and the model.
+
+The helper reads the manuals from a folder PC A shares, read-only. It lists the console on PC A
+and shows whether it answers. It sends the console nothing: for now the console listens only on
+PC A itself, so the helper will show it as "not answering". That is expected.
+
+
+PART A - ON PC A, ONCE: SHARE THE MANUALS, READ-ONLY
+
+These change PC A's settings, so they are yours to do.
+
+ 1. Make sure the network is a private one: Settings > Network & internet > your connection >
+    Network profile type: Private.
+ 2. Turn on file sharing for private networks: Control Panel > Network and Sharing Center >
+    Change advanced sharing settings > Private networks > File and printer sharing: On.
+ 3. Share the docs folder, read-only. In the ASV folder, open PowerShell as Administrator and run:
+        powershell -ExecutionPolicy Bypass -File tools\helper\share_manuals.ps1
+    It shares the folder as \\{PC}\{SHARE} with read access only, and says whether steps 1 and 2
+    are done. To stop sharing later:  Remove-SmbShare -Name {SHARE}
+
+
+PART B - ON PC B
+
+ 1. Copy this whole folder to PC B, for example to C:\ASV-Helper.
+ 2. Install Python 3 from python.org. In the installer, tick "Add python.exe to PATH".
+ 3. Install Ollama from ollama.com. It runs in the background and starts with Windows.
+ 4. Give Ollama two settings. Windows Settings > System > About > Advanced system settings >
+    Environment Variables > User variables > New:
+        OLLAMA_CONTEXT_LENGTH   8192    (so a long question is never cut short without a word)
+        OLLAMA_KEEP_ALIVE       30m     (so the model stays loaded between questions)
+    Then quit Ollama from its icon by the clock, and start it again from the Start menu.
+ 5. Fetch the model (about 4.7 GB). In a Command Prompt:
+        ollama pull qwen2.5:7b-instruct
+ 6. Open \\{PC}\{SHARE} in File Explorer once. If it asks you to sign in, use an account on PC A -
+    for a Microsoft account, its email address and password (not the PIN) - and tick
+    "Remember my credentials". You should see the manuals.
+ 7. Double-click check_helper.bat. Each line says ok, FAIL (to put right) or -- (worth knowing).
+    The console on PC A will be "--" (not answering): that is expected for now.
+ 8. Double-click start_helper.bat. The helper opens in the browser. Leave its black window open:
+    closing it stops the helper. To start it with Windows, put a shortcut to start_helper.bat in
+    the Startup folder (Win+R, type  shell:startup , Enter).
+
+
+PART C - MEASURE THE MODEL, ONCE
+
+Double-click measure_helper.bat and leave it running (from a few minutes to an hour, depending
+on PC B). It asks each question in the question set, checks every summary, and prints how many
+passed every check the first time. Bring measure_results.txt and measure_results.json back to
+PC A: they are the measurement on a second machine that phase 3 of the plan still asks for.
+
+
+USING IT
+
+ - The buttons at the top choose the manuals. The question box works as in the console's Ask card:
+   SUMMARY means the model wrote it and it passed every check; QUOTED means the passages are shown
+   word for word (no model, or its summary failed a check - the card says which).
+ - APPLICATIONS lists the console with a green dot when it answers. OPEN opens it in a new tab.
+ - SETTINGS (on PC B only) changes the folders of manuals, the applications and the model. Each
+   has a CHECK button. The settings are kept in ask_helper.json in this folder.
+ - To ask from PC A as well: start the helper with  start_helper.bat --host 0.0.0.0  and allow it
+   through PC B's firewall when Windows asks (private networks only). Then open
+   http://<PC B's name>:8765/ on PC A. Anyone on the network can then ask questions; the settings
+   still change only on PC B.
+
+
+IF SOMETHING IS WRONG
+
+ - "the folder \\{PC}\{SHARE} cannot be reached": PC A is off, the folder is not shared (Part A),
+   or PC B has not signed in to it (Part B step 6). Until it is fixed, the helper answers from the
+   index it made last time. Or use the copy of the manuals in this folder: SETTINGS > MANUALS >
+   change the folder to  manuals  > SAVE. The copy does not change when the manuals do.
+ - "the model at http://127.0.0.1:11434/v1 is not answering": Ollama is not running. Start it
+   from the Start menu.
+ - "the model "qwen2.5:7b-instruct" is not among them": Part B step 5.
+ - Answers take minutes: PC B is too slow for a 7B model. Without a graphics card it needs a
+   recent processor and 16 GB of memory; with one of 8 GB or more, answers take seconds.
+ - The page shows "The helper is not answering": its black window was closed. Start it again.

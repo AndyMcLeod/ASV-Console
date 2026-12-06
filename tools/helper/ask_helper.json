@@ -1,0 +1,11 @@
+{
+  "libraries": [
+    {"id": "asv", "name": "ASV Simulator manuals", "path": "\\\\{PC}\\{SHARE}"}
+  ],
+  "apps": [
+    {"name": "ASV console on {PC}", "url": "http://{PC}:{PORT}/", "library": "asv"}
+  ],
+  "model": {"url": "http://127.0.0.1:11434/v1", "chat": "qwen2.5:7b-instruct", "timeout_s": 180},
+  "host": "127.0.0.1",
+  "port": 8765
+}
