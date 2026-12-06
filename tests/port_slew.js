@@ -60,6 +60,16 @@
 // that - the console's note, "the PLACE CENTER, not a berth", find it again once the chart answers - never as
 // "which is on land"; a place with no water near it still is. Mutants in the commit's runner.
 //
+// AND 17f, 2026-12-06 (Andy, asked 2026-12-05: "Clear it"): a port change CLEARS a manual water level, and the note
+// of the change says which - on a switch, a find by name and an add alike - and says nothing when none was cleared.
+// The console's half (the level dropped, the reply's `water_cleared`, the refused change that clears nothing) is
+// tests/run_link_control.py 22e-22g and tests/data_routes.py 12w. PROVEN BY MUTATION: 7 sidecar mutations of the
+// page RUN against this suite, 7 caught, all by 17f:
+//   the switch's note says nothing of the cleared level       the find's note says nothing of it
+//   the add's note says nothing of it                         the sentence without the number
+//   said on every port change, cleared or not                 a figure that is not a number said as one
+//   a cleared level of zero not said
+//
 // ⚠ AND THE FIRST SWEEP OF THOSE SIX SCORED ALL SIX AS SURVIVED, for a reason that had
 // nothing to do with the checks: this suite had no ASV_HTML override, so every mutant
 // page was written to a sidecar the suite never read. The thirteen above cannot have
@@ -500,15 +510,18 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
     fillPortPicker: () => { ctx.picker++; },
     startPortSlew: () => {}, showBanner: (b) => ctx.banners.push(b),
     flashNote: (n) => ctx.notes.push(n), fmtLL: () => "x",
-    resetForNewArea: async () => {},
+    resetNotes: [],
+    resetForNewArea: async (at, note) => { ctx.resetNotes.push(note); },   // (the note it is handed: 17f)
     window: { prompt: () => "Nome, Alaska" },
     fetch: () => Promise.reject(new TypeError("Failed to fetch")),
   });
   Object.assign(ctx, mk());
   ctx.globalThis = ctx;
   vm.createContext(ctx);
+  // (waterClearedSay and the page's own fmtLevel since 2026-12-06: a port change that goes through reads its reply
+  //  for the manual water level the console cleared - check 17f. Without them 17e's find threw inside its own catch.)
   vm.runInContext([grabAsync("switchPort"), grabAsync("findPortByName"),
-                   grabAsync("addPortHere")].join("\n"), ctx);
+                   grabAsync("addPortHere"), grab("waterClearedSay"), grab("fmtLevel")].join("\n"), ctx);
 
   const drive = async (call) => {
     Object.assign(ctx, mk());
@@ -579,6 +592,43 @@ const NEWBASE = { lat: 38.7800, lon: -75.1400 };
                 && dry.threw === null && /no charted depth areas/.test(dry.banner) && /which is on land/.test(dry.banner)
                 && !/once the chart answers/.test(dry.banner),
           "chart unread: \"" + unread.banner + "\" | read and dry: \"" + dry.banner + "\"");
+
+    // 17f. A PORT CHANGE THAT CLEARED A MANUAL WATER LEVEL SAYS WHICH (Andy, asked 2026-12-05: "Clear it"). The console
+    // drops the number typed in the Water m box as the base changes and names it in its reply (`water_cleared`, meters;
+    // tests/run_link_control.py 22e-22g). All three ways of changing the base read it into the port-change note - the
+    // one resetForNewArea hands to portMoveDone when the new area is ready - and none says a word when nothing was
+    // cleared. Driven: the three entry points, the fetch answering as the console does.
+    const SAID = lvl => "The manual water level (" + lvl + ") was CLEARED with the change of base: the level is read "
+      + "from the nearest tide station again. Type it in the Water m box again if it holds here.";
+    const driveOk = async (call, extra) => {
+      Object.assign(ctx, mk());
+      ctx.fetch = () => Promise.resolve({ ok: true, json: async () => ({
+        ports: [{ id: "lewes", name: "Lewes" }], active: "lewes", saved: true, spawn: { lat: 38.79, lon: -75.16 },
+        found: { geocoded: "Nome, Alaska", snapped: true, note: "" }, ...extra }) });
+      let threw = null;
+      try { await vm.runInContext(call, ctx); } catch (e) { threw = String(e); }
+      return { threw, note: ctx.resetNotes.length === 1 ? ctx.resetNotes[0] : "(" + ctx.resetNotes.length + " notes)",
+               failed: ctx.cards.length };          // portMoveDone is the FAILURE path's here (resetForNewArea is stubbed)
+    };
+    const swC = await driveOk('switchPort("lewes")', { water_cleared: 1.25 });
+    const swN = await driveOk('switchPort("lewes")', {});
+    const fpC = await driveOk("findPortByName()", { water_cleared: -0.4 });
+    const fpN = await driveOk("findPortByName()", {});
+    const apC = await driveOk("addPortHere()", { water_cleared: 0 });
+    const apN = await driveOk("addPortHere()", {});
+    const junk = [];
+    for (const v of [null, "1.25", NaN, Infinity, true, {}])
+      junk.push((await driveOk('switchPort("lewes")', { water_cleared: v })).note);
+    check("17f. a port change that CLEARED a manual water level says which, on all three ways in - and nothing when "
+          + "none was cleared, or when the reply's figure is not a number",
+          () => [swC, swN, fpC, fpN, apC, apN].every(r => r.threw === null && r.failed === 0)
+                && swC.note === "Operating port: port:lewes. " + SAID("+1.25 m") && swN.note === "Operating port: port:lewes"
+                && fpC.note === SAID("-0.40 m") && fpN.note === null
+                && apC.note === "Port \"Nome, Alaska\" added at x and retained. " + SAID("+0.00 m")
+                && apN.note === "Port \"Nome, Alaska\" added at x and retained"
+                && junk.every(n => n === "Operating port: port:lewes"),
+          "switch: \"" + swC.note + "\" | none cleared: \"" + swN.note + "\" | find: \"" + fpC.note + "\" / " + fpN.note
+            + " | add: \"" + apC.note + "\" | not a number: " + JSON.stringify([...new Set(junk)]));
   })();
 })();
 

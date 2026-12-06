@@ -1174,10 +1174,73 @@ def apply_vessel(v):
     return v
 
 
+def _asked_vessel(argv):
+    """The vessel a command line asks for: `--vessel ID` or `--vessel=ID`, the last one given (as argparse reads it), or
+    None. Read by hand because the vessel is applied at IMPORT, before main() has parsed anything (boot_vessel)."""
+    asked = None
+    args = [a for a in (argv or []) if isinstance(a, str)]
+    for i, a in enumerate(args):
+        if a == "--vessel" and i + 1 < len(args):
+            asked = args[i + 1]
+        elif a.startswith("--vessel="):
+            asked = a.split("=", 1)[1]
+    return asked
+
+
+def loadable_vessel_ids():
+    """Every id `--vessel` can name: each vessels/<id>.json that loads, sorted. The FILE's name is the id asked by."""
+    try:
+        names = sorted(n[:-5] for n in os.listdir(VESSELS_DIR) if n.endswith(".json"))
+    except OSError:
+        return []
+    out = []
+    for vid in names:
+        try:
+            load_vessel(vid)
+            out.append(vid)
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def boot_vessel(argv):
+    """Apply the vessel every module global is read from, at import: the default's - or, ONLY when the default's own
+    file cannot be loaded, the one `--vessel` names in `argv`. Returns the default file's fault in words (None when it
+    loaded). Raises SystemExit(2), the fault printed and no traceback, when there is no vessel to start on.
+
+    ⚠ A DEFAULT VESSEL FILE THAT CANNOT BE READ USED TO END EVERY START IN A TRACEBACK (Andy, asked 2026-12-05: "Catch
+    it, name the field"). This load runs at import and was unguarded: one wrong field in vessels/<default>.json - a
+    hand edit, a bad merge - raised out of the module before main() had read an argument, so `--vessel` naming a GOOD
+    file died the same way, because the default was loaded first whatever was asked. load_vessel's own message already
+    names the file and the field; it is what is said now, without the traceback around it.
+      * the command line names another vessel and its file loads: the console starts on THAT hull - the one main()
+        was about to switch to - and main() says the default's file is broken;
+      * otherwise there is no hull to describe the boat with, and nothing in this module can run without one: the
+        message, the vessels that DO load, and exit 2. For a program that imports this module too - it gets the
+        message in place of the traceback, never a console quietly running on some other hull."""
+    try:
+        apply_vessel(load_vessel(DEFAULT_VESSEL_ID))
+        return None
+    except (OSError, ValueError) as e:
+        fault = "the default vessel's file, vessels/%s.json, could not be loaded: %s" % (DEFAULT_VESSEL_ID, e)
+    asked = _asked_vessel(argv)
+    if asked and asked != DEFAULT_VESSEL_ID:
+        try:
+            apply_vessel(load_vessel(asked))
+            return fault
+        except (OSError, ValueError) as e:
+            fault += "; and the vessel asked for (--vessel %s) could not be loaded either: %s" % (asked, e)
+    good = loadable_vessel_ids()
+    print("ASV console cannot start: %s.\nFix that file, or start on a vessel whose file loads: --vessel ID (%s)."
+          % (fault, ("the files that load: " + ", ".join(good)) if good else "no file in vessels/ loads"),
+          file=sys.stderr, flush=True)
+    raise SystemExit(2)
+
+
 # Load the default vessel at import so every module global is populated before
 # any class method or the mission store reads it. --vessel overrides in main().
 load_ports()                      # before the first apply_vessel: the boot spawn
-apply_vessel(load_vessel(DEFAULT_VESSEL_ID))
+VESSEL_BOOT_FAULT = boot_vessel(sys.argv[1:])   # None, or why the default's file did not load (main() says it)
 
 
 # --------------------------------------------------------------------------- #
@@ -7189,6 +7252,13 @@ class WaterLevel:
         with self._lock:
             self._manual = None if offset is None else float(offset)
 
+    def clear_manual(self):
+        """Drop the manual override and return the number it held (meters) - None when there was none. For a caller
+        that has to SAY what it dropped: a port change (/api/ports, 2026-12-06)."""
+        with self._lock:
+            was, self._manual = self._manual, None
+        return was
+
     def refresh_now(self):
         self._force.set()
 
@@ -7727,14 +7797,24 @@ class EnvMonitor:
     SimVcu reads `field()` each tick for the wind + wave vectors it pushes the boat
     with. A manual override (set any of wind/sea by hand) and an enable toggle make
     it easy to demo the effect or run a deterministic (calm) sim. `snapshot()` rides
-    Engine.state() as `env`."""
+    Engine.state() as `env`.
+
+    ⚠ IT WORKS ONLY WHILE THE LINK IS A SIMULATOR'S (Andy, asked 2026-12-05: "Stop it on a real link"). Its fix is fed
+    by a simulator link alone, but a fix once fed was KEPT: after one simulator session, a console moved onto a real
+    link went on reading the buoys at the simulator's last position every ten minutes, and each new buoy row went
+    into the recording beside the real vessel's own readings. Engine.connect() says which link is up (set_active): on
+    a real link this reads nothing and holds neither a reading nor a buoy row, and the next simulator link's first
+    fix starts it afresh. tests/reading_age.py 13-13e, tests/run_link_control.py 17i2."""
 
     POLL_S = 600.0                   # 10 min: a buoy's new row is on the card within it (was 20)
+    WAITING = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
+    OFF = {"ok": False, "source": "off", "note": "simulator only - not read on a real link"}
+    _active, _gen = True, 0          # (class defaults: a monitor a suite builds without __init__ is an active one)
 
     def __init__(self):
         self._lock = threading.Lock()
         self._pos = None
-        self._last = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
+        self._last = dict(self.WAITING)
         self._manual = {}                # partial override: any of wind/sea fields
         self._fetched_at = None          # when _last was fetched (epoch)
         self._error = None               # the last pass's failure, if it raised - see _monitor_pass
@@ -7745,10 +7825,29 @@ class EnvMonitor:
 
     def update_position(self, lat, lon):
         with self._lock:
+            if not self._active:         # not a simulator's link: its fix is not this monitor's (set_active)
+                return
             old = self._pos
             self._pos = (lat, lon)
         if old is None or _haversine_km(old[0], old[1], lat, lon) > 5.0:
             self._force.set()
+
+    def set_active(self, on):
+        """Whether the link is a SIMULATOR'S - Engine.connect() says, with the mode it sets. A change EITHER WAY drops
+        the fix and the reading with it: a real link holds neither, and a simulator link that follows one starts as a
+        console just booted does (waiting for a fix; the first fix reads at once). The manual override and the
+        Environment switch are the operator's, and are kept. A simulator link after a simulator link (a Reset, a
+        Spawn, a port or vessel switch) changes nothing here: the reading in hand is still that water's."""
+        on = bool(on)
+        with self._lock:
+            if on == self._active:
+                return
+            self._active = on
+            self._gen += 1               # a read in flight was for the link that went: its answer is dropped (_fetch)
+            self._pos = None
+            self._last = dict(self.WAITING if on else self.OFF)
+            self._fetched_at = None
+            self._error = None
 
     def set_enabled(self, on):
         with self._lock:
@@ -7883,16 +7982,19 @@ class EnvMonitor:
     def _loop(self):
         while not self._stop.is_set():
             with self._lock:
-                pos = self._pos
+                pos = self._pos              # (None on a real link: set_active drops it, update_position refuses one)
                 enabled = self._enabled
+                gen = self._gen
             if pos and enabled:
-                _monitor_pass(self, "weather", lambda: self._fetch(pos))
+                _monitor_pass(self, "weather", lambda: self._fetch(pos, gen))
             if self._force.wait(self.POLL_S):          # cleared only when set - see WaterLevel._loop
                 self._force.clear()
 
-    def _fetch(self, pos):
+    def _fetch(self, pos, gen=None):
         res = fetch_environment(pos[0], pos[1])
         with self._lock:
+            if gen is not None and gen != self._gen:
+                return                   # the link changed while this was read (set_active): not this link's reading
             self._last = res
             self._fetched_at = time.time()
 
@@ -8037,15 +8139,19 @@ class WaterDensity:
     """SIM-ONLY water density at the boat, refreshed every 10 min, on a >5 km move or on demand - on its own
     thread, so no tick or request ever waits on NOAA. SimVcu reads `rho()` every tick; `snapshot()` rides
     Engine.state() as `density`. Fetches nothing while the environment is switched off (the calm run uses no
-    water density at all)."""
+    water density at all) - and nothing on a REAL LINK, where it holds no reading either (set_active, as the
+    weather's: EnvMonitor says why. tests/reading_age.py 13f, 13g)."""
 
     POLL_S = 600.0
     REFETCH_KM = 5.0
+    WAITING = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
+    OFF = {"ok": False, "source": "off", "note": "simulator only - not read on a real link"}
+    _active, _gen = True, 0          # (class defaults, as EnvMonitor's)
 
     def __init__(self):
         self._lock = threading.Lock()
         self._pos = None
-        self._last = {"ok": False, "source": "none", "note": "waiting for a GPS fix"}
+        self._last = dict(self.WAITING)
         self._sampled_at = None
         self._error = None
         self._force = threading.Event()
@@ -8054,10 +8160,27 @@ class WaterDensity:
 
     def update_position(self, lat, lon):
         with self._lock:
+            if not self._active:         # not a simulator's link (set_active)
+                return
             old = self._pos
             self._pos = (lat, lon)
         if old is None or _haversine_km(old[0], old[1], lat, lon) > self.REFETCH_KM:
             self._force.set()
+
+    def set_active(self, on):
+        """Whether the link is a SIMULATOR'S (Engine.connect() says). A change either way drops the fix and the
+        reading: nothing is read or held on a real link, and the next simulator link's first fix reads at once -
+        rho() is the fallback until then, as it is on a console just booted. EnvMonitor.set_active is the same rule."""
+        on = bool(on)
+        with self._lock:
+            if on == self._active:
+                return
+            self._active = on
+            self._gen += 1               # a read in flight was for the link that went: its answer is dropped (_pass)
+            self._pos = None
+            self._last = dict(self.WAITING if on else self.OFF)
+            self._sampled_at = None
+            self._error = None
 
     def refresh_now(self):
         self._force.set()
@@ -8077,18 +8200,21 @@ class WaterDensity:
         out["monitor_error"] = err
         return out
 
-    def _pass(self, pos):
+    def _pass(self, pos, gen=None):
         res = fetch_density(pos[0], pos[1], ENV.water_temp())
         with self._lock:
+            if gen is not None and gen != self._gen:
+                return                   # the link changed while this was read (set_active): not this link's reading
             self._last = res
             self._sampled_at = time.time()
 
     def _loop(self):
         while not self._stop.is_set():
             with self._lock:
-                pos = self._pos
+                pos = self._pos              # (None on a real link, as the weather's)
+                gen = self._gen
             if pos and ENV.is_enabled():
-                _monitor_pass(self, "density", lambda: self._pass(pos))
+                _monitor_pass(self, "density", lambda: self._pass(pos, gen))
             if self._force.wait(self.POLL_S):          # cleared only when set - see WaterLevel._loop
                 self._force.clear()
 
@@ -10164,6 +10290,15 @@ class Engine:
         self.disconnect()
         with self._lock:
             self._mode = mode
+            # ⚠ THE SIMULATOR'S WEATHER AND WATER DENSITY GO WITH THE SIMULATOR'S LINK (Andy, asked 2026-12-05: "Stop it
+            # on a real link"). Only a simulator link feeds them a fix (_run), but a fix once fed was kept: a console
+            # moved from the simulator onto a real link went on reading the buoys and the salinity stations at the
+            # simulator's last position every ten minutes, and each new buoy row went into the recording (the `env`
+            # record's extra) beside the real vessel's readings. Told HERE, with the mode: on a real link both read
+            # nothing and hold nothing, and the next simulator link's first fix starts them afresh. A simulator link
+            # after a simulator link (Reset, Spawn, a port or vessel switch) changes nothing in either.
+            ENV.set_active(mode == "sim")
+            DENSITY.set_active(mode == "sim")
             self._host = host
             self._port = int(port) if port else DEFAULT_VCU_PORT
             if mode == "sim":
@@ -12764,7 +12899,17 @@ class Handler(BaseHTTPRequestHandler):
                 PORTS["active"] = pid
             saved = save_ports()
             apply_port()
-            log_port_record("switch", found=found)  # the base in force, its spawn and model, as a record of its own
+            # ⚠ A MANUAL WATER LEVEL DOES NOT GO WITH THE CONSOLE TO ANOTHER BASE (Andy, asked 2026-12-05: "Clear it").
+            # The number typed in the Water m box is the level of the water it was typed for. It used to survive the
+            # change, and was then added to every charted depth at the new base IN PLACE OF that water's own station -
+            # one harbor's figure under another's chart - until someone emptied the box. It is dropped HERE, once the
+            # change has gone through: a refused or malformed one returned above and touched nothing. The reply says
+            # which number went, so the page's port-change note can, and the port's record keeps it. Nothing else is
+            # asked of the monitor: it polls its stations under an override too, and the simulator's respawn at the
+            # new base moves her fix, which asks it again (WaterLevel.update_position).
+            water_cleared = WATER.clear_manual()
+            # the base in force, its spawn and model, as a record of its own
+            log_port_record("switch", found=found, water_cleared=water_cleared)
             if st.get("mode") == "sim":
                 # respawn at the new base - a POWER-CYCLE, not a bare reconnect: HOME stayed at the OLD base (only
                 # reset() cleared it), so the RTH was refused and nothing re-armed it (Engine.power_cycle)
@@ -12775,6 +12920,8 @@ class Handler(BaseHTTPRequestHandler):
             _rescope_ais_service()
             out = {"ok": True, "active": PORTS["active"], "ports": PORTS["ports"],
                    "saved": saved, "spawn": {"lat": SPAWN_LAT, "lon": SPAWN_LON}}
+            if water_cleared is not None:
+                out["water_cleared"] = round(water_cleared, 3)   # the manual level dropped, m (absent: there was none)
             if found:
                 out["found"] = found          # what the name resolved to, and whether
             return 200, out                   # it had to be moved to reach water
@@ -14922,9 +15069,10 @@ def log_vessel_record(why):
         LOG.event("vessel", why=why, error="%s: %s" % (type(e).__name__, e))
 
 
-def log_port_record(why, found=None):
+def log_port_record(why, found=None, water_cleared=None):
     """The base in force: its registry entry (named fields only), where the sim spawns, and the current model it
-    put in force - and, for a base found by name, what the name resolved to."""
+    put in force - and, for a base found by name, what the name resolved to; and the manual water level the change
+    dropped, when it dropped one (`water_cleared_m`, 2026-12-06)."""
     if LOG is None:
         return
     try:
@@ -14937,6 +15085,8 @@ def log_port_record(why, found=None):
             pay["unverified"] = bool(p.get("unverified"))
         if found:
             pay["found"] = found
+        if water_cleared is not None:
+            pay["water_cleared_m"] = round(float(water_cleared), 3)
         LOG.event("port", **finite_only(pay))
     except Exception as e:                    # noqa: BLE001
         LOG.event("port", why=why, error="%s: %s" % (type(e).__name__, e))
@@ -15486,6 +15636,16 @@ def main():
         except (OSError, ValueError) as e:
             print("vessel '%s' could not be loaded: %s" % (args.vessel, e))
             raise SystemExit(2)
+    # THE DEFAULT'S FILE DID NOT LOAD (boot_vessel, 2026-12-06): the console is on the hull --vessel named, and says so.
+    # And never on a hull nobody asked for: if the arguments as argparse reads them come to the DEFAULT after all (an
+    # abbreviated flag is one way), there is nothing to start on.
+    if VESSEL_BOOT_FAULT:
+        if args.vessel == DEFAULT_VESSEL_ID:
+            print("ASV console cannot start: %s.\nFix that file, or start on a vessel whose file loads: --vessel ID."
+                  % VESSEL_BOOT_FAULT, file=sys.stderr, flush=True)
+            raise SystemExit(2)
+        print("[vessel] NOTE: %s. Started on --vessel %s, as asked. The default is not offered in the vessel list "
+              "until its file is fixed." % (VESSEL_BOOT_FAULT, args.vessel), flush=True)
 
     if args.fetch_charts:
         try:

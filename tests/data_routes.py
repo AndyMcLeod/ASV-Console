@@ -103,6 +103,14 @@ separately, source restored byte-for-byte):
   * the mode whitelist dropped                          -> caught by 7
   * roc's unknown-op 400 becomes a generic 200          -> caught by 11
   * roc's feed-unknown-id 404 becomes 200               -> caught by 12
+
+12w PROVEN BY MUTATION, 2026-12-06 (the recording says which manual water level a port change cleared - Andy, asked
+2026-12-05: "Clear it"; the clearing itself and the reply are tests/run_link_control.py 22e-22g) - 3 mutations RUN on
+a sidecar copy of the console (ASV_APP), 3/3 caught, each by 12w:
+  * the port record does not carry the cleared level
+  * the route does not hand it to the record
+  * recorded on every change, cleared or not
+(1f reads the hook from THIS tree whatever ASV_APP names: a sidecar copy of the app carries no .githooks.)
 """
 
 import io
@@ -148,7 +156,9 @@ def _crash_report(_t, _e, _tb):
 sys.excepthook = _crash_report
 
 
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# (ASV_APP: a sidecar copy of the app, for a console mutation run - 2026-12-06, as tests/run_link_control.py takes
+#  one; without it, this tree)
+APP = os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, APP)
 
 fails = 0
@@ -510,7 +520,9 @@ try:
     # 1f. THE HOOK'S LIMIT IS READ OUT OF THE HOOK, never restated here (the enc_extract
     # cache-version lesson): change SUITE_LIMIT_S and this check moves with it. Without this
     # the skip is unreachable in the case it exists for - the suite is killed first.
-    _hook = open(os.path.join(APP, ".githooks", "pre-commit"), encoding="utf-8").read()
+    # (the hook is THIS tree's, never the app copy's: a sidecar copy for a mutation run carries the program only)
+    _hook = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".githooks", "pre-commit"),
+                 encoding="utf-8").read()
     _lim = re.search(r"SUITE_LIMIT_S=\$\{ASV_SUITE_LIMIT_S:-(\d+)\}", _hook)
     _limit = int(_lim.group(1)) if _lim else None
     _worst = NET_BUDGET_S * len(NET_UPSTREAMS)
@@ -775,6 +787,8 @@ try:
           % (c_gate, (r_gate.get("error") or "")[:44], after_gate.get("active")))
 
     # 12. Switching moves the boat - proving apply_port ran AND the sim respawned.
+    # (a manual water level is in force for this one: 12w, below, reads what the change did with it)
+    api(port, "/api/waterlevel", {"manual_offset": 0.75})
     c12, sw = api(port, "/api/ports", {"id": "lewes_de"})
     st12 = wait_for(port, lambda s: ((s.get("status") or {}).get("lat_deg") or 99) < 40.0, limit=25)
     lat12 = (st12.get("status") or {}).get("lat_deg")
@@ -796,6 +810,22 @@ try:
     check("12c. ... and it is PERSISTED, so it survives a restart",
           any(q["id"] == "test_basin" for q in on_disk.get("ports") or []),
           "registry on disk holds %s" % [q["id"] for q in on_disk.get("ports") or []])
+
+    # 12w. THE RECORDING SAYS WHICH MANUAL WATER LEVEL A PORT CHANGE CLEARED (Andy, asked 2026-12-05: "Clear it" -
+    # tests/run_link_control.py 22e-22g hold the clearing itself, and the reply the page's note is built from). The
+    # change's own `port` record carries the number dropped, so a recording read later shows why the level under the
+    # charted depths stepped at that moment; a change that cleared nothing (12b's add) carries no such field.
+    time.sleep(0.3)
+    _prs = [r for r in (read_session(spath) if spath else []) if r.get("kind") == "port" and r.get("why") == "switch"]
+    _lew = [r for r in _prs if (r.get("port") or {}).get("id") == "lewes_de"]
+    _tb = [r for r in _prs if (r.get("port") or {}).get("id") == "test_basin"]
+    check("12w. the port change that CLEARED a manual water level records the number it dropped (0.75 m) in its own "
+          "port record, the reply names it too, and a change that cleared none records none",
+          lambda: sw.get("water_cleared") == 0.75 and len(_lew) == 1 and _lew[0].get("water_cleared_m") == 0.75
+          and "water_cleared" not in add and len(_tb) == 1 and "water_cleared_m" not in _tb[0],
+          lambda: "reply %r | lewes record(s) %s | test_basin record(s) %s"
+          % (sw.get("water_cleared"), [r.get("water_cleared_m", "absent") for r in _lew],
+             [r.get("water_cleared_m", "absent") for r in _tb]))
 
     # 12d. Malformed input is an ANSWER - never a 500, and never a silent accept that
     # would spawn the boat off the globe.

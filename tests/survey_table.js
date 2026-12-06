@@ -13,6 +13,11 @@
 //          it is the hop it always was (the CONTROL); a one-survey plan routes identically either way;
 //   8      the page's commitPattern while a survey is being EDITED: replaced where it stands, its number and name
 //          kept, its settings recorded; the old rule (append) as the control; a deleted survey's edit adds a new one;
+//   8e-8g  (2026-12-06; Andy, asked 2026-12-05: "Refuse if it was punched") Update S# on the edit of a PUNCHED survey
+//          that has not been punched itself is refused - the plan untouched, nothing saved, the edit still on the
+//          card - until Punch Out has run on it; a survey added un-punched is still updated as drawn (the control).
+//          The button, its tooltip and the note under it: tests/turn_refusal.js 21-21e. PROVEN BY MUTATION: 9
+//          sidecar mutations of the page RUN against this suite, 9 caught (the table is in that suite's header);
 //   9      editSurvey / applySurveySettings: the drawing and the five settings back on the card, exact values;
 //   10     deleteSurvey and moveSurveyRow through the real surveys.js; the confirmation honoured;
 //   11     committedPatternInfo(sv): each survey described on its own - two surveys at different headings read BLANK
@@ -299,6 +304,54 @@ function commit(w, lines, anchors) {
           () => ids(w.mission) === "S1,S2,S4,S5" && !w.mission.surveys.some((s) => s.no === 3),
           () => ids(w.mission));
     w.setBoundary([]);
+  }
+  // ── 8e-8g. THE EDIT OF A SURVEY THAT WAS PUNCHED IS NOT UPDATED UN-PUNCHED (Andy, asked 2026-12-05: "Refuse if it
+  // was punched"). ✎ loads the survey's drawing back with no punch on it, and Update S# used to be live from that
+  // moment: one press replaced the survey's clipped runs and built turns with its lines as drawn. Refused until Punch
+  // Out has run on the edit (punchRefusal - the button, its tooltip and the note under it are tests/turn_refusal.js
+  // 21-21e) - ONLY for a survey that was punched: one added un-punched is still the operator's to update as drawn.
+  // Here because this world has the real editSurvey and the real replaceSurvey: what the PLAN holds after the press.
+  {
+    const v = pageWorldWithEnv(), w = v.w;
+    await commit(w, pattern(2, 100, 10, 0, 0), ANCH(0));                            // S1, PUNCHED
+    w.set({ clip: null, drawn: pattern(2, 100, 10, 0, 300), anchors: ANCH(300) });
+    await w.commitPattern();                                                         // S2, added UN-punched
+    const held = () => JSON.stringify([w.mission.lines, w.mission.waypoints, w.mission.surveys]);
+    const before = held(), punchedWas = w.mission.surveys.map((s) => s.punched).join();
+    await w.editSurvey("S1");                                                        // ✎: its drawing back, no punch on it
+    const loaded = w.editingSv;
+    w.set({ clip: null, drawn: pattern(3, 80, 12, 0, 0, 200), anchors: ANCH(5) });   // redrawn - and NOT punched
+    const saves0 = v.env.log.saves;
+    await w.commitPattern();                                                         // a press of Update S1
+    check("8e. Update S1 on the edit of a PUNCHED survey that has not been punched itself is REFUSED: the plan is "
+          + "untouched - S1's clipped runs and its turns where they were - nothing is saved, the edit stays on the "
+          + "card, and the banner and the note say Punch Out first",
+          () => punchedWas === "true,false" && loaded === "S1" && held() === before && w.editingSv === "S1"
+                && v.env.log.saves === saves0
+                && v.env.log.banners.some((b) => /^UPDATE S1 REFUSED — S1 was punched, and this edit of it has not been\./.test(b)
+                                                 && /Punch Out, then Update S1\.$/.test(b))
+                && v.env.log.notes.some((n) => /^Not updated — S1 was punched and this edit of it is not - Punch Out first\.$/.test(n)),
+          () => "plan untouched: " + (held() === before) + "; editing " + w.editingSv + "; saves " + saves0 + " -> "
+                + v.env.log.saves + "; banner: " + (v.env.log.banners.slice(-1)[0] || "none").slice(0, 60)
+                + "; note: " + (v.env.log.notes.slice(-1)[0] || "none").slice(0, 60));
+    await commit(w, pattern(3, 80, 12, 0, 0, 200), ANCH(5));                         // Punch Out has run on the edit
+    const m = w.mission, s1 = m.surveys.find((s) => s.id === "S1");
+    check("8f. ... and once Punch Out has run on the edit, Update S1 replaces S1 where it stands - its three new lines "
+          + "in, still first in the order, still punched - and the edit ends",
+          () => ids(m) === "S1,S2" && tags(m.lines) === "S1 S1 S1 S2 S2" && s1.punched === true && sound(m)
+                && w.editingSv === null,
+          () => ids(m) + " | " + tags(m.lines) + " | punched " + s1.punched + " | editing " + w.editingSv);
+    const bannersWere = v.env.log.banners.length;
+    await w.editSurvey("S2");                                                        // S2 was ADDED un-punched
+    w.set({ clip: null, drawn: pattern(4, 60, 10, 0, 300), anchors: ANCH(300) });
+    await w.commitPattern();
+    const s2 = w.mission.surveys.find((s) => s.id === "S2");
+    check("8g. CONTROL - a survey that was ADDED un-punched is still the operator's to update as drawn: S2's edit, "
+          + "un-punched, replaces it with its four lines and no refusal is said",
+          () => ids(w.mission) === "S1,S2" && tags(w.mission.lines) === "S1 S1 S1 S2 S2 S2 S2" && s2.punched === false
+                && w.editingSv === null && v.env.log.banners.length === bannersWere && sound(w.mission),
+          () => ids(w.mission) + " | " + tags(w.mission.lines) + " | S2 punched " + s2.punched + " | banners "
+                + bannersWere + " -> " + v.env.log.banners.length);
   }
 
   // ── 9. editSurvey / applySurveySettings ────────────────────────────────────────────────────────────────────────

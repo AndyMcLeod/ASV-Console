@@ -11,6 +11,8 @@
 // Upload: REFUSE ADD TO PLAN - the pattern is still live there, so every remedy is one re-punch away, whereas a committed
 // red pair cannot be fixed short of CLR PLAN. A RED HOP (no route found between runs) does NOT refuse: Upload routes every
 // hop again with legPath and refuses the upload itself if that fails too.
+// (So it stood that day. Since the sequenced surveys of 2026-10-02 a committed survey is rebuilt where it stands: ✎ on
+//  its row, Punch Out, then Update S# - corrected here 2026-12-06. And see 21-21e: that Update waits for the punch.)
 //
 // AND A PUNCH THE PAGE THROWS AWAY ITSELF (checks 14-14e), found on the live check of this very change: every change
 // of the water level - a station update, a few centimeters - drops the punch, and that used to be all it did. One tide
@@ -73,6 +75,17 @@
 // and it read the hint after other commits had reset it. Both are captured straight after the punch now. And 8's first
 // cut failed its FIRST punch - a world where patJoined starts false cannot tell "cleared on every punch" from "never
 // set", so it punches clean first.
+// AND THE EDIT OF A SURVEY THAT WAS PUNCHED (21-21e; Andy, asked 2026-12-05: "Refuse if it was punched"): Update S# is
+// refused until Punch Out has run on the edit - only for a survey that was punched; one added un-punched is still the
+// operator's to update as drawn. PROVEN BY MUTATION, 2026-12-06: 14 sidecar mutations of the page RUN against this
+// suite, 14 caught, none by a crash (9 of them also RUN against tests/survey_table.js 8e-8g: 9 caught):
+//   the edit not refused, as it was -> 21, 21b, 21c           every un-punched edit refused -> 21d
+//   the punched flag read backwards -> 21, 21b, 21c, 21d      any punched survey in the plan refuses every pattern -> 21d
+//   read off the card's survey, not the edit -> 21, 21b, 21c  a thrown-away punch said in the edit's words -> 21e
+//   the note still "Not added to the plan" -> 21              commitPattern does not ask -> 21, 21b, 21c (and 4, 8, 9, 14, 20)
+//   the button stays live -> 21, 21c, 21e (and 3, 14, 20)     the way on dropped from the words -> 21
+//   the hint still offers the Update -> 21 (and 14)           the tooltip without the reason -> 21 (and 3, 20)
+//   the note under the button never shown -> 21, 21c, 21e     the survey's number dropped from the words -> 21, 21c
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT; these functions are evaluated strict here.
 
@@ -289,6 +302,8 @@ function makeWorld(opts) {
     + " setPat: (A, B, Cc) => { pat = {A, B, C: Cc, align: 0}; },"
     + " select: (m) => { patSel = m; },"
     + " clearClip: () => { patClip = null; },"
+    // the survey ✎ has loaded (21-21e): the page's own editingSv, which editSurvey sets and resetPattern clears
+    + " setEdit: (id) => { editingSv = id; }, edit: () => editingSv,"
     + " setRed: (r, joined) => { patRed = r; patJoined = joined; },"
     + " pending: () => { patRepunchT = setTimeout(() => {}, 0); } };")(
     G, U, S, T, PS, C, GU, GEOM, $, document, log, turnWithRetry, joinBreaches, require("../static/js/coast.js"));
@@ -973,6 +988,97 @@ const redList = (w) => redOf(w.get().patRed);
         () => w20e.get().patClip.length === 5 && w20e.punchRefusal() === null
               && /Add to plan\.$/.test(h20e) && !/NOTHING LEFT/.test(h20e),
         () => "…" + h20e.slice(-120));
+
+  // ── 21-21e. THE EDIT OF A SURVEY THAT WAS PUNCHED IS NOT UPDATED UN-PUNCHED (Andy, asked 2026-12-05: "Refuse if it
+  // was punched") ──────────────────────────────────────────────────────────────────────────────────────────────────
+  // ✎ on a survey's row loads its drawing back with NO punch on it (editSurvey), and its note says "Punch Out, then
+  // Update S#" - but the button was live from the first frame, and one press replaced the survey's clipped runs and
+  // built turns with its lines as drawn: through anything in the way, with no turns between them. Refused now until
+  // Punch Out has run on the edit, the reason on the button and under it - ONLY for a survey that was punched: one
+  // added un-punched is still the operator's to update as drawn. The edit here is the page's own `editingSv` and the
+  // survey's record, as commitPattern reads them; what the PLAN holds after the press - over the real editSurvey and
+  // the real replaceSurvey - is tests/survey_table.js 8e-8g.
+  const PLAN21 = () => [{ id: "S1", no: 1, name: "", punched: true }, { id: "S2", no: 2, name: "", punched: false }];
+  const card = (w) => ({ disabled: w.$("#sp_add").disabled, title: w.$("#sp_add").title, face: w.$("#sp_add").textContent,
+                         note: w.$("#sp_refuse").textContent, shown: w.$("#sp_refuse").style.display !== "none",
+                         hint: w.$("#sp_hint").textContent });
+  const ed = makeWorld({ features: [FAR()] });
+  ed.mission.surveys = PLAN21();
+  ed.setEdit("S1");                                  // ✎ S1: its drawing on the card (makeWorld's), no punch on it
+  ed.updatePatReadout();
+  const ref21 = ed.punchRefusal(), btn21 = card(ed), saves21 = ed.log.saves;
+  const c21 = await safely(() => ed.commitPattern());   // a press that got through all the same
+  check("21. THE EDIT OF A SURVEY THAT WAS PUNCHED, not punched itself: Update S1 is gray, the reason is its tooltip "
+        + "and the note under it, the hint offers Punch Out and not the Update - and a press commits nothing, and says "
+        + "it was not UPDATED",
+        () => ref21 && /^UPDATE S1 REFUSED — S1 was punched, and this edit of it has not been\./.test(ref21.text)
+              && /UN-punched/.test(ref21.text) && /Punch Out, then Update S1\.$/.test(ref21.text)
+              && btn21.disabled === true && btn21.face === "Update S1"
+              && btn21.title.indexOf("Refused: S1 was punched and this edit of it is not - Punch Out first — ") === 0
+              && btn21.note === ref21.text && btn21.shown
+              && /or Punch Out again\.$/.test(btn21.hint) && !/Update S1/.test(btn21.hint)
+              && !c21.err && ed.mission.lines.length === 0 && ed.mission.waypoints.length === 0
+              && ed.log.saves === saves21 && ed.edit() === "S1" && ed.log.banners.includes(ref21.text)
+              && ed.log.notes.some((n) => /^Not updated — S1 was punched/.test(n))
+              && !ed.log.notes.some((n) => /^Not added to the plan/.test(n)),
+        () => "refusal: " + (ref21 ? ref21.short : "NONE") + "; button disabled " + btn21.disabled + " '" + btn21.face
+              + "'; hint '…" + btn21.hint.slice(-36) + "'; committed " + ed.mission.lines.length + " lines; notes: "
+              + (ed.log.notes.slice(-1)[0] || "none").slice(0, 70));
+  await safely(() => ed.punchOut());                 // Punch Out on the edit
+  const ref21b = ed.punchRefusal(), btn21b = card(ed), g21b = ed.get();
+  check("21b. ... Punch Out on the edit lifts it: the button is live again, still Update S1, and its tooltip says what "
+        + "it replaces",
+        () => g21b.patClip && g21b.patClip.length === 5 && ref21b === null && btn21b.disabled === false
+              && btn21b.face === "Update S1" && /^Replace S1 with this pattern/.test(btn21b.title)
+              && !btn21b.shown && btn21b.note === "",
+        () => (g21b.patClip || []).length + " runs; refusal: " + (ref21b ? ref21b.short : "none") + "; button disabled "
+              + btn21b.disabled + " '" + btn21b.face + "'; tip: " + btn21b.title.slice(0, 40));
+  ed.clearClip(); ed.updatePatReadout();             // a corner moved: what every change that makes different runs does
+  const ref21c = ed.punchRefusal(), btn21c = card(ed);
+  check("21c. ... and a change that makes different runs (a corner moved) asks for Punch Out again before the Update",
+        () => ref21c && /^UPDATE S1 REFUSED/.test(ref21c.text) && btn21c.disabled === true && btn21c.note === ref21c.text
+              && btn21c.shown,
+        () => "refusal: " + (ref21c ? ref21c.short : "NONE") + "; button disabled " + btn21c.disabled);
+  // THE CONTROLS: only the edit of a survey that WAS punched.
+  const un = makeWorld({ features: [FAR()] });
+  un.mission.surveys = PLAN21();
+  un.setEdit("S2"); un.updatePatReadout();           // S2 was ADDED un-punched
+  const refUn = un.punchRefusal(), btnUn = card(un);
+  un.setEdit("S9"); un.updatePatReadout();           // an edit whose survey has left the plan: it commits as a new one
+  const refGone = un.punchRefusal(), btnGone = card(un);
+  un.setEdit(null); un.updatePatReadout();           // no edit at all: a new pattern, beside a punched survey in the plan
+  const refNew = un.punchRefusal(), btnNew = card(un);
+  const c21d = await safely(() => un.commitPattern());
+  check("21d. CONTROLS - only the edit of a survey that WAS punched: the edit of one added un-punched is live (Update "
+        + "S2, as drawn), so is an edit whose survey has left the plan, and so is a new pattern beside a punched survey "
+        + "- which commits its five drawn lines as it always has",
+        () => refUn === null && btnUn.disabled === false && btnUn.face === "Update S2" && !btnUn.shown
+              && /\/ Update S2\.$/.test(btnUn.hint)
+              && refGone === null && btnGone.disabled === false && btnGone.face === "Add to plan"
+              && refNew === null && btnNew.disabled === false && btnNew.face === "Add to plan"
+              && /\/ Add to plan\.$/.test(btnNew.hint)
+              && !c21d.err && un.mission.lines.length === 5 && un.mission.surveys.length === 3,
+        () => "S2's edit: " + (refUn ? refUn.short : "live") + " '" + btnUn.face + "'; a survey gone: "
+              + (refGone ? refGone.short : "live") + " '" + btnGone.face + "'; a new pattern: "
+              + (refNew ? refNew.short : "live") + ", committed " + un.mission.lines.length + " lines");
+  // A PUNCH OF THE EDIT THE PAGE THREW AWAY says why it went - the water moved - which the edit's own words would hide.
+  const w21 = S.sea.waterOffset, b21 = S.nogo.builtOffset;
+  S.sea.waterOffset = 0; S.nogo.builtOffset = 0;
+  const thrown = makeWorld({ features: [FAR()] });
+  thrown.mission.surveys = PLAN21();
+  thrown.setEdit("S1");
+  await safely(() => thrown.punchOut());
+  const clean21e = thrown.punchRefusal() === null && thrown.get().patClip !== null;
+  thrown.water(0.34);                                // the tide throws the punch away, as in 14
+  const ref21e = thrown.punchRefusal(), btn21e = card(thrown), g21e = thrown.get();
+  S.sea.waterOffset = w21; S.nogo.builtOffset = b21;
+  check("21e. ... and a punch of the edit that the page THREW AWAY keeps its own words - why it went, the water moved - "
+        + "and is refused all the same",
+        () => clean21e && g21e.patClip === null && ref21e && /thrown away when the water level moved/.test(ref21e.text)
+              && !/^UPDATE S1 REFUSED/.test(ref21e.text) && /Punch Out again\.$/.test(ref21e.text)
+              && btn21e.disabled === true && btn21e.note === ref21e.text,
+        () => "clean before: " + clean21e + "; dropped: " + g21e.patDropped + "; refusal: "
+              + (ref21e ? ref21e.text.slice(0, 60) : "NONE"));
 
   __finished = true;
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

@@ -34,6 +34,11 @@
 //     the per-row usage label is dropped                               -> 7b
 //     the bullet legend / not-inside-any sentence is dropped           -> 8, 9
 //     rows lose their data-cell key                                    -> 2, 4
+// AND 10 more (2026-12-05, the Correction row says what is applied; RUN on scratch copies through ASV_HTML), 10/10:
+//     a reading left out read as applied - any, a stale one, a remote one -> 15     a far one read as left out -> 15
+//     the reason dropped from the row, or from its tip                 -> 15
+//     an override, or a prediction, called "live"                      -> 15b
+//     an override's tip naming the stations; its row showing a blend   -> 15b
 //
 // THREE OF THOSE CHECKS ONLY GREW TEETH ON THE SECOND ATTEMPT, and each failure was
 // a scenario that could not tell the bug from the fix - the shape the dev guide
@@ -89,7 +94,9 @@ const { V } = require("../static/js/state.js");
 // THE REAL MODULE, not its source text lifted out of the page. A renamed or
 // deleted export now fails HERE, at load, instead of quietly resolving to a stale
 // copy - and the checks below exercise the function that actually ships.
-const { qualityAt, nogoDR } = require("../static/js/chart.js");   // nogoDR: the floor the Soundings row names (14)
+const { qualityAt, nogoDR, waterTrust, WATER_STALE_S, WATER_REMOTE_KM } = require("../static/js/chart.js");   // nogoDR: the floor the Soundings row names (14)
+// ... and the Correction row asks the real gate whether a reading is applied (15), and says distances as the page does
+const { fmtDist } = require("../static/js/units.js");
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run - without it a sweep writes
 // its mutants to a file this suite never reads and scores every one as SURVIVED (audited
@@ -142,7 +149,7 @@ for (const d of ["CHART_DISPLAY_UNITS", "CHART_DATA_UNITS", "CATZOC_LBL", "ENC_U
 // ptInGeom and qualityAt are REQUIRED at the top of this file, so the sandbox is handed
 // the real ones through its parameter list rather than a second copy eval'd beside them.
 for (const d of ["CHART_RETRY_MS", "CHART_PART_WORDS"]) code += grabDecl(d) + "\n";
-for (const f of ["bandWord", "cellName", "fmtEncDate", "chartPartialSay", "updateChartCard"]) code += grab(f) + "\n";
+for (const f of ["bandWord", "cellName", "fmtEncDate", "chartPartialSay", "fmtAge", "updateChartCard"]) code += grab(f) + "\n";
 // (`wat`, checks 13: {water: the water reading the card shows, info: what the answer carries besides - its band, its
 //  `river`}; none, the empty reading and the harbor band every other check paints)
 code += "(function(cells, quality, at, retrying, wat){\n"
@@ -404,6 +411,45 @@ check("11. no ENC coverage still reads as a note, not an empty list",
     check("14. the Soundings row names the floor IN FORCE - the operator's Min depth where it is deeper than the hull's",
           () => /the 3\.5 m nogo floor in force/.test(deep) && /the 1\.2 m nogo floor in force/.test(own),
           () => JSON.stringify([said(deep), said(own)]));
+  }
+
+  // 15-15b (2026-12-05). THE CORRECTION ROW SAYS WHAT IS APPLIED. It read "+1.16 m live" for a station 800 km away and
+  // for a reading 42 minutes old - neither is added to a charted depth (chart.js effectiveWaterOffset) - and "live" for
+  // the operator's own override and for a tide prediction. The real gate (waterTrust) decides, as it does for the model.
+  {
+    // (the row is read through `plain`, whose \s folds an age's no-break space into a plain one)
+    const st = (km) => [{ id: "8760000", name: "Test Station", dist_km: km, offset_m: 0.42 }];
+    const rd = (extra) => ({ water: Object.assign({ ok: true, datum: "MLLW", offset_m: 0.42, name: "Test Station", station: "8760000",
+      source: "station", data_kind: "observed", dist_km: 1.2, age_s: 11 * 60, stations: st(1.2) }, extra) });
+    const corr = (w) => { const h = paint(LEWES, [], null, undefined, w);
+      const m = h.match(/<span style="min-width:84px;[^>]*>Correction<\/span><span style="flex:1;" title="([^"]*)">([\s\S]*?)<\/span><\/div>/);
+      return m ? { tip: m[1], html: m[2], row: plain(m[2]).trim() } : { tip: "", html: "", row: "(no Correction row)" }; };
+    const live = corr(rd({})), remote = corr(rd({ dist_km: 800, stations: st(800) }));
+    const stale = corr(rd({ age_s: 42 * 60 })), both = corr(rd({ age_s: 42 * 60, dist_km: 800, stations: st(800) }));
+    const manual = corr(rd({ source: "manual", offset_m: 1.2, age_s: null, stations: st(800), dist_km: 800 }));
+    const pred = corr(rd({ data_kind: "predicted" })), none = corr({ water: { ok: false, datum: "MLLW" } });
+    const blend = corr(rd({ stations: st(1.2).concat([{ id: "8760001", name: "Other", dist_km: 9, offset_m: 0.5 }]) }));
+    const atLimit = corr(rd({ age_s: WATER_STALE_S, dist_km: WATER_REMOTE_KM, stations: st(WATER_REMOTE_KM) }));
+    const MORE = /\nMore: Operations manual 7\.2 How far away is the tide you are using$/;
+    check("15. the Correction row says what is ADDED to charted depths: a station's reading that is not applied - remote, "
+          + "stale, or both - reads \"none: +0.42 m NOT applied\" with the reason, never \"live\"; one that is applied "
+          + "reads live, at the gate's own limits too",
+          () => live.row === "+0.42 m live" && atLimit.row === "+0.42 m live"
+                && remote.row === "none: +0.42 m NOT applied (station 800 km away)"
+                && stale.row === "none: +0.42 m NOT applied (42 min old)"
+                && both.row === "none: +0.42 m NOT applied (station 800 km away, 42 min old)"
+                && [remote, stale, both].every((r) => !/live/.test(r.row) && /color:var\(--warn\)/.test(r.html)
+                     && /\n\nNOT APPLIED to charted depths \(.*\): every depth is read at chart datum\./.test(r.tip) && MORE.test(r.tip))
+                && !/NOT APPLIED/.test(live.tip) && MORE.test(live.tip) && none.row === "none (uncorrected)",
+          () => JSON.stringify([live.row, atLimit.row, remote.row, stale.row, both.row, none.row]));
+    check("15b. ... and an applied number is named for what it is: the operator's own reads \"manual override\" - never "
+          + "live, never left out for a far station, its tip the Water m box and not a station - a tide prediction reads "
+          + "\"predicted\", and a blend keeps its count",
+          () => manual.row === "+1.20 m manual override" && /^Manual override: the number typed in the Water m box/.test(manual.tip)
+                && !/CO-OPS|blend|NOT APPLIED/.test(manual.tip) && MORE.test(manual.tip)
+                && pred.row === "+0.42 m predicted" && /A tide PREDICTION, not a measurement/.test(pred.tip)
+                && blend.row === "+0.42 m live idw 2" && /the applied offset is an inverse-distance blend of 2 stations/.test(blend.tip),
+          () => JSON.stringify([manual.row, pred.row, blend.row, manual.tip.slice(0, 60)]));
   }
 
   console.log(ran + " checks, " + fails + " failed");

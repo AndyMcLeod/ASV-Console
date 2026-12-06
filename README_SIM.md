@@ -107,6 +107,9 @@ mission card's **Shaft** row shows the RPM and her speed through the water movin
 instead (`README.md`, "A speed ordered over the ground").
 
 It's **sim only** (a real boat feels the real weather, so `RealVcu` is untouched).
+On a real link the buoys and the water's density are not read at all (2026-12-06): both
+monitors stop when a real link connects, and the next simulator link's first fix starts them
+again. A manual override and the on/off switch are kept across it.
 The vessel-status card shows **Wind / Sea / Set·crab**, which is where the effect is
 read. There is no ENV card: **disable** the forcing (deterministic clean tracking) or
 **manually override** wind/sea for demos and tuning over the API — `POST /api/env`
@@ -534,7 +537,9 @@ again. It is the file that stops, never the simulation.
 
 - **A real link's wind, sea and density.** The console has no such feed on a real
   link (those blocks read off), and `forcing` is the sim's alone. The water level
-  and the current are recorded in both modes.
+  and the current are recorded in both modes. No buoy row is recorded on a real link
+  either (2026-12-06): a console that had flown the simulator first used to go on
+  reading the buoys at the simulator's last position and writing their rows.
 - **Raw AIS reports.** The record holds the AIS service's merged picture round the
   boat, asked every 10 s, not the position reports or aisstream's static reports
   themselves. A contact the service holds with no position yet (heard only by a

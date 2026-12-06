@@ -371,7 +371,8 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
   const RO = grab("nogoReadout");
   // eslint-disable-next-line no-eval
   eval(grab("bandWord"));               // the readout says the band through it (2026-11-04)
-  const nogo = { band: "enc_harbour", busy: false, ko: { passed: 3 } };
+  // (`ready`: the row reads a model's zones only while it is in force - 2026-12-05, tests/nogo_readout.js 36b)
+  const nogo = { band: "enc_harbour", busy: false, ready: true, ko: { passed: 3 } };
   const chartInk = { lines: [], areas: [], note: null };
   const nogoKindCounts = () => ({ land: 40, "a charted hazard": 7 });
   // eslint-disable-next-line no-eval

@@ -63,7 +63,10 @@ and the safety gates. Sim mode also runs an **environmental simulator**: it pull
 **real-time wind + sea state** from the nearest NOAA buoys and pushes the boat off
 course (a steady crab + a gust-driven wander the autopilot steers out) — toggle or
 read the effect on the vessel card's **Wind / Sea / Set·crab** rows (sim only; a real
-boat feels real weather). There is no ENV card — override or disable the forcing over
+boat feels real weather). **On a real link neither the buoys nor the water's density is read at
+all (2026-12-06):** both monitors stop when a real link connects and hold no reading, where they
+used to go on reading at the simulator's last position every ten minutes; the next simulator
+link's first fix starts them again, and a manual override and the on/off switch are kept. There is no ENV card — override or disable the forcing over
 the API (`POST /api/env`); disabled, the simulator applies no wind, no waves and no tidal
 stream, which is what a calm, repeatable rehearsal needs. A **wind rose** sits on the chart itself — a graduated
 compass ring with the wind needle and `wind N.N kn DDD°` (speed, from-direction) beneath it,
@@ -189,7 +192,8 @@ is: the hull, the base, the build and git commit, the clock zone, and the plan o
 plan the link is given is a `plan_loaded` record, and every run has a `run_start` and a
 `run_end` (time, distance, energy, how it ended). A full `state` snapshot is written at least
 every 10 s (comms, ROCs, the supervising tab). The environment is its own `env` stream, written
-when a value changes (wind, sea, set, current, water level, density and each buoy's own row).
+when a value changes (wind, sea, set, current, water level, density and each buoy's own row -
+the buoys' rows on a simulator link only: a real link's recording carries none, 2026-12-06).
 Targets are recorded by the console itself, every 10 s, with no page needed: AIS and the ROCs
 today, and any sensor registered later. Sixty seconds before and thirty after a safety event
 are kept at 4 Hz. The page posts what only it knows on change: the nogo readout, History rows,
@@ -767,6 +771,12 @@ that vessel's `draft + under-keel clearance`, so the deep-draft DriX (2.9 m floo
 EM2040 gondola, 3.15 m with the EM712)
 avoids shallow water that BEN (1.31 m, surveying) and the shallow-draft `zboat_1800hs` (1.0 m)
 can cross.
+
+**If the default vessel's own file does not load (2026-12-06)** - a wrong field, not JSON, or
+missing - the console no longer ends in a traceback, which it did on every start, `--vessel`
+naming a good file included, because the default is loaded first. It names the file and the
+field and stops (exit code 2), listing the vessels whose files do load; with `--vessel` naming
+one of those it starts on that hull and says the default's file is broken.
 
 Pick the active vessel with `--vessel <id>`, or switch live from the **vessel
 selector** in the top bar (allowed only when disarmed and stopped — swapping
@@ -1715,8 +1725,10 @@ that is merely **out of sight** keeps supervising: the browser slows its timers 
 delivering the telemetry stream, and the checks run on the stream. A tab the browser actually
 put to **sleep** is the lapse — when it wakes it says how long it was gone and writes
 `page_asleep` to the session log — so keep the console out of Edge's sleeping tabs: add
-`127.0.0.1` under Settings → System and performance → "Never put these sites to sleep"
-(`edge://settings/system/managePerformance`), once, for every console window on any port. It is
+`localhost` under Settings → System and performance → "Never put these sites to sleep"
+(`edge://settings/system/managePerformance`), once, for every console window on any port. The
+console opens its windows at `http://localhost:<port>/`, and Edge takes `localhost` and
+`127.0.0.1` for two sites, so add `127.0.0.1` as well only if you type that address by hand. It is
 not a per-tab switch - Edge has none - and the console cannot set it from the page; the controls
 window's red banner names it. (Measured 2026-10-18: a chart tab behind another, Edge's sleeping
 tabs on, stopped at five minutes.) A tab that has only
@@ -2238,7 +2250,11 @@ plain. `tests/path_card.js` 15.
      onto the card - its drawing **and its own settings**: its boundary, Max depth, leads and
      turn shape, which each survey now records at Add to plan. Punch Out, and the button reads
      **Update S*n***: it replaces that survey **where it stands**, keeping its number, name and
-     place in the run. Reset cancels. **✕** deletes the survey (it asks; the others keep their
+     place in the run. **For a survey that was punched, Update S*n* stays gray until Punch Out
+     has run on the edit (2026-12-06)**, with the reason on the button and in the note under it:
+     ✎ loads the drawing back with no punch on it, and an Update pressed then replaced the
+     survey's clipped runs and its turns with its lines as drawn. A survey that was added
+     un-punched can still be updated as drawn. Reset cancels. **✕** deletes the survey (it asks; the others keep their
      numbers and order, and the plan as it was is kept as `mission.json.bak1`). The buffer, the
      three speeds, End of plan and Min depth stay **plan-wide** - Min depth is the routing floor
      every behavior and the guard use. Click a row to have the card's Spacing, Direction, Line
@@ -6205,6 +6221,10 @@ Beyond 75 km the level is also **not applied to charted depths** — routing fal
 to **chart datum**, the same as when there is no data at all. A tide from another coast
 would otherwise credit the boat with depth nobody has measured here. A *far* reading is
 still applied (indicative), and a **manual override always is** — it is your own number.
+**A change of operating port clears it (2026-12-06):** switching, finding or adding a port drops
+the manual level, so the new base reads its own tide station, and the port-change note says
+which level was cleared (the session log's `port` record keeps it as `water_cleared_m`). Type it
+in the Water m box again if it holds at the new base. A change the console refuses clears nothing.
 
 **And how old it is.** The water level, the weather and the surface current each carry their
 **age**. The WATER LVL row reads `+0.19 m · 11 min`, timed from the station's own observation

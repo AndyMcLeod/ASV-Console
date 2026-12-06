@@ -25,6 +25,9 @@
 // AND 5 more (2026-12-01, the model note's label, on a scratch copy by ASV_HTML), 5/5 caught: the line before the
 //   fix -> 7p; the OFS label always -> 7r; the labels swapped -> 7r, 7p; the note dropped with a model in it -> 7p;
 //   the label keyed on the model's weight, not its presence -> 7p
+// AND 5 more (2026-12-05, the WATER M box under an override, the same way), 5/5 caught by 5b: the box never written under
+//   an override (the line before the fix); rewritten when it already says the number; written while the operator types in
+//   it; not emptied when the override is cleared; the override shown only in an empty box
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT - so the functions under test are
 // evaluated strict here too.
@@ -134,6 +137,32 @@ check("5. a manual override shows no age; a failed update is in the tooltip, nam
       () => !/min/.test(manual) && /The last update failed: KeyError: 'lng'/.test(errTip) && /the reading above is the last one it had/.test(errTip)
             && els["#v_water"].textContent === "+0.19 m · 16" + NB + "min",
       () => "manual row '" + manual + "'; tooltip tail '" + errTip.slice(-110).replace(/\n/g, " ") + "'");
+
+// 5b. THE WATER M BOX SHOWS THE OVERRIDE IN FORCE (2026-12-05). The override is the console's, so it outlives a page
+// reload and reaches a window that never typed it; the box was written only while there was none, so a page loaded under
+// one showed an empty box reading "auto" - and emptying the box is how an override is cleared.
+{
+  const box = els["#sp_water"], man = (m) => station({ source: "manual", offset_m: m, age_s: null });
+  box.value = ""; box.placeholder = "auto"; world.document.activeElement = null;
+  page.updateWaterUI(man(1.2));                               // a page loaded under an override
+  const loaded = box.value;
+  box.value = "1.20"; page.updateWaterUI(man(1.2));           // already says it, as typed: left as typed
+  const typed = box.value;
+  box.value = "0.5"; world.document.activeElement = box;      // being typed in: not touched
+  page.updateWaterUI(man(1.2));
+  const typing = box.value;
+  world.document.activeElement = null;
+  page.updateWaterUI(man(-0.35));                             // changed from another window: this one follows
+  const other = box.value;
+  page.updateWaterUI(station({ age_s: 60 }));                 // cleared: empty again, the live level its placeholder
+  const cleared = { value: box.value, placeholder: box.placeholder };
+  check("5b. the WATER M box holds a manual override in force - on a page loaded under one, and when another window "
+        + "changes it - leaves what the operator typed as typed, is never written while they type in it, and is empty "
+        + "again, the live level its placeholder, once the override is cleared",
+        () => loaded === "1.2" && typed === "1.20" && typing === "0.5" && other === "-0.35"
+              && cleared.value === "" && cleared.placeholder === "0.19",
+        () => JSON.stringify({ loaded, typed, typing, other, cleared }));
+}
 
 // 6. the weather
 const env = (extra) => Object.assign({ ok: true, enabled: true, source: "buoy", wind: { speed_kn: 4.8, dir_from_deg: 310 },

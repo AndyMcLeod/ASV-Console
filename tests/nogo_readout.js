@@ -36,6 +36,9 @@
 // never keeps the model (35, 35c), one that keeps it wherever she is (35b), the command's record not marked late or its
 // short-circuit dropped (35e), a withdrawal taken for a give-up during the read or while queued (35f), and the Nogo row left
 // without the failure said beside the zones it kept (35).
+// And 36-36c (2026-12-05, which kind of "no model"; 7 page mutants RUN the same way, all killed): the branch keyed on the
+// band alone again, or blind to a failed read or to a no-chart read after a good one (36b); one wording for both causes
+// (36, 36b); and the stand-down taken for any model that is not ready, or for a failed re-read whose model stands (36c).
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -523,12 +526,15 @@ async function drive(fetchResult) {
       // a. the operating area's own read, she in the water the earlier one read (`asv` null here: the area is hers)
       await built(); FETCH = noAnswer("unanswered in 30 min"); const askA = {};
       await refreshNogo(null, null, askA); const a = seen(askA);
+      const aRow = nogoReadout();                           // (36c: the row over a model that STANDS)
       // b. ... she OUTSIDE it: the earlier model is not hers to keep
       await built(); asv = { lat: 5, lon: 5 }; FETCH = noAnswer("the console could not be reached");
       await refreshNogo(); const b = seen();
+      const bRow = Object.assign(nogoReadout(), { last: painted[painted.length - 1] });   // (36b: the row over one stood down)
       // c. a box handed in, she outside the earlier one: it stands, and is not marked to be read again (the caller's business)
       await built(); asv = { lat: 5, lon: 5 }; FETCH = noAnswer("HTTP 502 - bad gateway"); const askC = {};
       await refreshNogo(null, BOX, askC); const c = seen(askC);
+      const cRow = nogoReadout();
       // d. no model at all: nothing stands
       asv = asvWas; logs.length = 0; const d0 = await drive(noAnswer("a reply that was not JSON")); const d = Object.assign(seen(), { last: d0.last });
       check("35. a read GIVEN UP over the water she is in keeps the earlier model (ready), marks the read to be asked again "
@@ -554,6 +560,56 @@ async function drive(fetchResult) {
       check("35d. with NO model, a given-up read leaves none, said as a failed read with its cause (not 'no coverage')",
             d.ready === false && /chart read failed: .*not JSON/.test(d.note || "") && /failed/.test(d.last || "") && !/coverage/.test(d.last || ""),
             JSON.stringify(d));
+      // 36-36c. THE ROW SAYS WHICH KIND OF "NO MODEL" - AND SAYS IT AFTER A GOOD READ TOO (2026-12-05). Its tip said "every
+      // route goes DIRECT" for a read that FAILED, where nothing is routed at all (passage.js chartFailedRefusal); and the
+      // branch was keyed on `nogo.band`, which nothing clears, so after one good read a later failed read - or a sea with
+      // no chart - left the row showing the earlier read's zones, healthy, with `ready` false. The rows above are the
+      // page's own refreshNogo's (a, b, c); two more here; and the states a first read leaves, set by hand.
+      {
+        const tail = "\nMore: Operations manual 6.2.1 Reading the Nogo row";
+        const FAILED = /\n\nThe chart here could NOT be read, so NOTHING is routed - not even a straight line - until it is\. The console reads it again every 30 s, and this row shows the zones once it has\.\n\nEvery route keeps clear/;
+        const DIRECT = /\n\nThere is NO keep-out model - no chart has been read for this water - so every route goes DIRECT: verify the path by eye before committing to it\.\n\nEvery route keeps clear/;
+        // NOAA's own error, and a sea with no chart, each AFTER a good read, she outside the water it read
+        await built(); asv = { lat: 5, lon: 5 };
+        FETCH = () => ({ band: null, note: "ENC enc_coastal/158: Could not find service", unread_failed: [[0, 0, 1, 1]] });
+        await refreshNogo(); const svcRow = Object.assign(nogoReadout(), { ready: nogo.ready, band: nogo.band });
+        await built(); asv = { lat: 5, lon: 5 }; FETCH = () => ({ band: null });
+        await refreshNogo(); const noneRow = Object.assign(nogoReadout(), { ready: nogo.ready, band: nogo.band, failed: nogo.failed });
+        asv = asvWas;
+        // a FIRST read (no band yet): failed, no chart, never asked - and clear water, which is none of them
+        const why = "chart read failed: Error: connection reset";
+        const first = read({ ready: false, band: null, ko: null, note: why, failed: { at: 1, why } });
+        const noChart = read({ ready: false, band: null, ko: null, note: "no ENC coverage / offline", failed: null });
+        const never = read({ ready: false, band: null, ko: null, note: "nogo not loaded", failed: null });
+        const clear = read({ ready: false, failed: null, note: "no nogo features in this area", ko: { polys: [], lines: [], points: [] } });
+        const ends = (r) => r.title.slice(-tail.length) === tail;
+        check("36. the Nogo row's tip tells a read that FAILED - nothing is routed, read again every " + NOGO_RETRY_MS / 1000
+              + " s - from a sea no chart was read for - every route DIRECT; neither says the other's; both name the manual",
+              FAILED.test(first.title) && !/DIRECT/.test(first.title) && first.cls === "warn" && first.text.length <= 34
+              && first.title.indexOf(why) === 0
+              && DIRECT.test(noChart.title) && !/could NOT be read|NOTHING is routed/.test(noChart.title) && noChart.cls === "warn"
+              && noChart.text === "no ENC coverage / offline"
+              && DIRECT.test(never.title) && never.text === "nogo not loaded" && never.cls === "warn"
+              && [first, noChart, never].every(ends) && NOGO_RETRY_MS === 30000,
+              JSON.stringify([first.title.slice(0, 150), noChart.title.slice(0, 150)]));
+        check("36b. AFTER a good read, a read that fails over water she is not in - given up, or NOAA's own error - leaves the "
+              + "row saying so with the failed-read tip, and a sea with no chart leaves it saying that with the DIRECT tip: "
+              + "never the earlier read's zones, healthy, over a model that is not in force",
+              b.ready === false && bRow.text === "chart read failed: the console g…" && bRow.last === bRow.text
+              && bRow.cls === "warn" && FAILED.test(bRow.title) && !/DIRECT/.test(bRow.title)
+              && svcRow.ready === false && svcRow.band === "enc_5" && svcRow.text === "ENC enc_coastal/158: Could not f…"
+              && svcRow.cls === "warn" && FAILED.test(svcRow.title) && !/DIRECT/.test(svcRow.title)
+              && noneRow.ready === false && noneRow.band === "enc_5" && noneRow.failed === null
+              && noneRow.text === "no ENC coverage / offline" && noneRow.cls === "warn" && DIRECT.test(noneRow.title)
+              && ![bRow, svcRow, noneRow].some((r) => /zones/.test(r.text)),
+              JSON.stringify([bRow.text, svcRow.text, noneRow.text]));
+        check("36c. ... while a model that STANDS still reads its zones - the earlier read's, kept over a re-read that failed "
+              + "(she in its water) and over a box a caller handed in - and water read and found clear still reads clear",
+              a.ready === true && aRow.text === "2 zones · floor 2.3 m" && !FAILED.test(aRow.title) && !DIRECT.test(aRow.title)
+              && c.ready === true && cRow.text === "2 zones · floor 2.3 m"
+              && /clear/.test(clear.text) && clear.cls === "" && !DIRECT.test(clear.title) && !FAILED.test(clear.title),
+              JSON.stringify([aRow.text, cRow.text, clear.text]));
+      }
       // e. ONE COMMAND'S READS (commandReads): the first given up, the next on the same record is answered at once, not asked
       await built(); asv = asvWas; const rd = commandReads(); const fE = noAnswer("unanswered in 30 min"); FETCH = fE;
       const askE1 = { read: rd }; await refreshNogo(null, BOX, askE1);

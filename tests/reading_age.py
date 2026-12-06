@@ -19,7 +19,12 @@ THE CONTRACTS, in-process, with each monitor's fetch stubbed and its poll shorte
   * the weather's `age_s` is its OLDEST contributing buoy observation, read off the NDBC row;
   * the current is a forecast for NOW, so it is recomputed from the cached cycle every
     SAMPLE_S, while the cycle itself is looked for every POLL_S (or at once when forced) - and
-    when no cycle can be had, the reading says WHY rather than "no cycle cached yet".
+    when no cycle can be had, the reading says WHY rather than "no cycle cached yet";
+  * (13-13g, 2026-12-06) the weather and the water density are the SIMULATOR'S: on a real link each reads nothing
+    and holds neither a reading nor a buoy row for the recording, and the next simulator link's first fix starts it
+    afresh - where a console moved from the simulator onto a real link used to go on reading at the simulator's
+    last position every ten minutes (Andy, asked 2026-12-05: "Stop it on a real link"). Engine.connect() tells them
+    which link is up: that wiring is tests/run_link_control.py 17i2.
 The page half - a stale water level is not applied to charted depths, and every row says its
 age - is tests/water_trust.js 16-21 and tests/reading_age.js.
 
@@ -47,6 +52,26 @@ TEETH - 20 mutations RUN in a scratch clone on the final code, 20/20 caught, non
   * the weather loop clears it after any wait again        -> caught by 10b (weather)
   * the current's loop clears it after any wait again      -> caught by 10b (current) - the race that failed a
     commit under load on 2026-09-15; check 10 then waited 0.3 s for a look the loop had wiped
+
+13-13g PROVEN BY MUTATION, 2026-12-06 - 17 mutations RUN on a sidecar copy of the console (ASV_APP), 17 caught, none
+by a crash:
+  * weather: the fix kept on a real link (it goes on reading)   -> caught by 13, 13b, 13c, 13d
+  * weather: the reading kept (the simulator's wind, its rows)  -> caught by 13, 13b, 13c, 13d
+  * weather: a fix taken on a real link                         -> caught by 13b, 13c
+  * weather: a read in flight stored when it lands              -> caught by 13d
+  * weather: the change of link not counted                     -> caught by 13d
+  * weather: a simulator link after a simulator link drops the reading (a Reset) -> caught by 13e
+  * weather: the operator's manual wind dropped with the link   -> caught by 13e
+  * weather: the Environment switch turned back on with it      -> caught by 13e
+  * weather: still "off" on the next simulator link             -> caught by 13c
+  * weather: "waiting for a GPS fix" said on a real link        -> caught by 13, 13b, 13d
+  * density: the fix kept on a real link                        -> caught by 13f, 13g
+  * density: the reading kept                                   -> caught by 13f, 13g
+  * density: a fix taken on a real link                         -> caught by 13f, 13g
+  * density: a read in flight stored when it lands              -> caught by 13g
+  * density: the change of link not counted                     -> caught by 13g
+  * density: still "off" on the next simulator link             -> caught by 13g
+  * density: "waiting for a GPS fix" said on a real link        -> caught by 13f, 13g
 """
 
 import calendar
@@ -66,7 +91,9 @@ def _crash_report(_t, _e, _tb):
 
 sys.excepthook = _crash_report
 
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# (ASV_APP: a sidecar copy of the app, for a console mutation run - 2026-12-06, as tests/run_link_control.py takes
+#  one; without it, this tree)
+APP = os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
@@ -528,6 +555,176 @@ try:
           "note after 0.5 s of samples that did not look: %s (sampled since: %s)" % (ns.get("note"), sampled_since))
     N._stop.set()
     N._force.set()
+
+    # ── 13-13g. THE SIMULATOR'S WEATHER AND WATER DENSITY STOP ON A REAL LINK (Andy, asked 2026-12-05: "Stop it on a
+    # real link") ───────────────────────────────────────────────────────────────────────────────────────────────
+    # Both are fed a fix by a simulator link alone, but a fix once fed was KEPT: after one simulator session, a console
+    # moved onto a real link went on reading the buoys and the salinity stations at the simulator's last position
+    # every ten minutes, and each new buoy row went into the recording beside the real vessel's own readings.
+    # Engine.connect() now says which link is up (set_active; that wiring is tests/run_link_control.py 17i2): on a
+    # real link neither reads, and neither holds a reading or a buoy row; the next simulator link's first fix starts
+    # them afresh. The monitors here are the console's own classes with the poll shortened and the fetch stubbed - a
+    # fetch that COUNTS, and can be held in flight.
+    SIM_FIX, REAL_FIX, NEXT_FIX = (44.9, -66.98), (21.3, -157.87), (43.07, -70.71)
+
+    def counted_fetch(log, answer):
+        def fetch(lat, lon, *_more):
+            log["n"] += 1
+            gate = log["hold"]
+            if gate is not None:
+                log["held"] += 1
+                gate.wait(5.0)                   # a read IN FLIGHT: it lands when the check lets it
+            return dict(answer, at=[lat, lon])
+        return fetch
+
+    def settled(counter, quiet=0.15, limit=3.0):
+        """True once `counter` has not moved for `quiet` s - any read in flight has landed. A monitor still polling
+        (every 0.03 s here) never goes that quiet, so this is False for one that did not stop."""
+        t0, last, t_last = time.time(), counter(), time.time()
+        while time.time() - t0 < limit:
+            time.sleep(0.01)
+            now = counter()
+            if now != last:
+                last, t_last = now, time.time()
+            elif time.time() - t_last >= quiet:
+                return True
+        return False
+
+    wx = {"n": 0, "hold": None, "held": 0}
+    A.fetch_environment = counted_fetch(wx, {
+        "ok": True, "source": "buoy", "note": "NDBC buoys", "sea": None, "obs_t": time.time() - 600,
+        "wind": {"dir_from_deg": 200.0, "speed_kn": 9.7, "speed_ms": 5.0}, "station": "PSBM1",
+        "stations": [{"id": "PSBM1", "dist_km": 2.1}], "water_temp": {"c": 11.5, "stations": [{"id": "PSBM1", "dist_km": 2.1}]},
+        "buoys": [{"id": "PSBM1", "dist_km": 2.1, "WSPD": 4.0}, {"id": "44027", "dist_km": 30.2, "WSPD": 6.0}]})
+
+    class LinkEnv(A.EnvMonitor):
+        POLL_S = 0.03
+
+    real_ENV, real_fetch_density = A.ENV, A.fetch_density
+    LE = LinkEnv()
+    A.ENV = LE                                   # _env_extra, and the density monitor below, read the console's own
+    rows = lambda: A._env_extra({})["buoys"]     # noqa: E731 - the rows the recording writes beside an `env` record
+    LE.update_position(*SIM_FIX)                 # a simulator link: its fix
+    reading = until(lambda: LE.snapshot().get("ok") and wx["n"] >= 3)        # it reads, and reads again
+    rows_sim, wind_sim = rows(), (LE.snapshot().get("wind") or {}).get("speed_kn")
+    LE.set_active(False)                         # A REAL LINK IS UP
+    stopped = settled(lambda: wx["n"])
+    n_off = wx["n"]
+    time.sleep(0.4)                              # a dozen polls' worth
+    snap_off, rows_off = LE.snapshot(), rows()
+    check("13. THE WEATHER MONITOR STOPS ON A REAL LINK: reading every poll at the simulator's fix, it reads NOTHING more "
+          "once the link is real, and holds no reading - it says simulator only, not the simulator's last wind - and "
+          "NO BUOY ROW is left for the recording",
+          lambda: reading and len(rows_sim) == 2 and wind_sim == 9.7 and stopped and wx["n"] == n_off
+          and snap_off.get("ok") is False and snap_off.get("source") == "off"
+          and "simulator only" in snap_off.get("note", "") and snap_off.get("wind") is None
+          and snap_off.get("station") is None and snap_off.get("age_s") is None and rows_off == []
+          and LE.field() is None and LE.water_temp() is None,
+          lambda: "on the simulator: reading %s, %d rows, wind %s kn | real link: stopped %s, reads %d -> %d, snapshot "
+          "%s / %r, wind %s, %d rows" % (reading, len(rows_sim), wind_sim, stopped, n_off, wx["n"], snap_off.get("source"),
+                                         snap_off.get("note"), snap_off.get("wind"), len(rows_off)))
+    LE.update_position(*REAL_FIX)                # a fix that reaches it on a real link all the same
+    LE.refresh_now()                             # ... and a Refresh
+    time.sleep(0.3)
+    check("13b. ... a fix that reaches it on a real link is not taken, and a Refresh reads nothing either",
+          lambda: wx["n"] == n_off and LE.snapshot().get("source") == "off" and rows() == [],
+          lambda: "reads %d -> %d; snapshot %s" % (n_off, wx["n"], LE.snapshot().get("source")))
+    LE.set_active(True)                          # THE NEXT SIMULATOR LINK
+    waiting = LE.snapshot()
+    time.sleep(0.2)
+    idle = wx["n"] == n_off                      # before its first fix: nothing is read at the fix that went
+    LE.update_position(*NEXT_FIX)
+    back = until(lambda: LE.snapshot().get("ok"), 3.0)
+    at_next = (LE._last or {}).get("at")
+    check("13c. ... and the NEXT SIMULATOR LINK starts it afresh: waiting for a fix as a console just booted does - "
+          "nothing read at the fix that went - then reading at once at the new simulator's first fix, rows and all",
+          lambda: waiting.get("ok") is False and waiting.get("source") == "none" and "waiting" in waiting.get("note", "")
+          and idle and back and at_next == list(NEXT_FIX) and len(rows()) == 2,
+          lambda: "before a fix: %s / %r, idle %s | after: reading %s at %s, %d rows"
+          % (waiting.get("source"), waiting.get("note"), idle, back, at_next, len(rows())))
+    wx["hold"] = _th.Event()                     # the next read waits in flight
+    in_flight = until(lambda: wx["held"] >= 1, 3.0)
+    LE.set_active(False)                         # the link goes real under it ...
+    wx["hold"].set()                             # ... and the read lands
+    time.sleep(0.2)
+    wx["hold"] = None
+    landed, rows_landed = LE.snapshot(), rows()
+    check("13d. a read IN FLIGHT when the link went real is dropped when it lands: the monitor holds nothing still, "
+          "and no buoy row",
+          lambda: in_flight and landed.get("ok") is False and landed.get("source") == "off" and rows_landed == [],
+          lambda: "a read was in flight: %s; after it landed: %s, %d rows" % (in_flight, landed.get("source"), len(rows_landed)))
+    LE.set_active(True)
+    LE.update_position(*NEXT_FIX)
+    until(lambda: LE.snapshot().get("ok"), 3.0)
+    LE.set_manual({"wind_kn": 12.0})
+    LE.set_enabled(False)
+    held_before = dict(LE._last)
+    LE.set_active(True)                          # a Reset or a Spawn: a simulator link after a simulator link
+    same_link = LE._last == held_before and LE._pos == NEXT_FIX
+    LE.set_active(False)                         # ... and a real link between two simulators
+    LE.set_active(True)
+    theirs = (dict(LE._manual), LE.is_enabled())
+    LE.set_manual({"clear": True})
+    LE.set_enabled(True)
+    check("13e. CONTROL - a simulator link after a simulator link (a Reset, a Spawn) changes nothing: the reading in "
+          "hand and its fix are kept. And the operator's own settings - the manual wind, the Environment switch - "
+          "outlive a real link between two simulators",
+          lambda: held_before.get("ok") is True and same_link and theirs == ({"wind_kn": 12.0}, False),
+          lambda: "reading kept across a simulator reconnect: %s; after a real link: manual %s, switch %s"
+          % (same_link, theirs[0], "on" if theirs[1] else "off"))
+
+    dn = {"n": 0, "hold": None, "held": 0}
+    A.fetch_density = counted_fetch(dn, {
+        "ok": True, "rho": 1024.5, "salinity": {"psu": 33.0, "source": "station"}, "temp": {"c": 11.5, "source": "buoy"},
+        "estimated": False, "obs_t": time.time() - 300, "note": "UNESCO EOS-80 at the surface"})
+
+    class LinkDensity(A.WaterDensity):
+        POLL_S = 0.03
+
+    LD = LinkDensity()
+    LD.update_position(*SIM_FIX)
+    d_reading = until(lambda: LD.snapshot().get("ok") and dn["n"] >= 3)
+    rho_sim = LD.rho()
+    LD.set_active(False)                         # A REAL LINK IS UP
+    d_stopped = settled(lambda: dn["n"])
+    d_n_off = dn["n"]
+    time.sleep(0.3)
+    LD.update_position(*REAL_FIX)
+    LD.refresh_now()
+    time.sleep(0.3)
+    d_off, rho_off = LD.snapshot(), LD.rho()
+    check("13f. THE WATER DENSITY MONITOR STOPS THE SAME WAY: nothing more is read on a real link - a fix or a Refresh "
+          "that reaches it included - and it holds no reading: simulator only, and the physics' fallback density",
+          lambda: d_reading and rho_sim == 1024.5 and d_stopped and dn["n"] == d_n_off
+          and d_off.get("ok") is False and d_off.get("source") == "off" and "simulator only" in d_off.get("note", "")
+          and d_off.get("rho") is None and d_off.get("age_s") is None and rho_off == A.RHO_WATER,
+          lambda: "on the simulator: reading %s, rho %s | real link: stopped %s, reads %d -> %d, snapshot %s / %r, rho %s"
+          % (d_reading, rho_sim, d_stopped, d_n_off, dn["n"], d_off.get("source"), d_off.get("note"), rho_off))
+    LD.set_active(True)                          # THE NEXT SIMULATOR LINK
+    d_wait = LD.snapshot()
+    time.sleep(0.2)
+    d_idle = dn["n"] == d_n_off
+    LD.update_position(*NEXT_FIX)
+    d_back = until(lambda: LD.snapshot().get("ok"), 3.0)
+    d_at = (LD._last or {}).get("at")
+    dn["hold"] = _th.Event()
+    d_flight = until(lambda: dn["held"] >= 1, 3.0)
+    LD.set_active(False)                         # the link goes real under a read in flight
+    dn["hold"].set()
+    time.sleep(0.2)
+    dn["hold"] = None
+    d_landed = LD.snapshot()
+    check("13g. ... the next simulator link starts it afresh - waiting, nothing read at the fix that went, then a "
+          "reading at its first fix - and a read in flight when the link went real is dropped when it lands",
+          lambda: d_wait.get("ok") is False and d_wait.get("source") == "none" and d_idle and d_back
+          and d_at == list(NEXT_FIX) and d_flight and d_landed.get("ok") is False and d_landed.get("source") == "off"
+          and LD.rho() == A.RHO_WATER,
+          lambda: "before a fix: %s, idle %s | after: reading %s at %s | in flight %s, landed as %s, rho %s"
+          % (d_wait.get("source"), d_idle, d_back, d_at, d_flight, d_landed.get("source"), LD.rho()))
+    for _m in (LE, LD):
+        _m._stop.set()
+        _m._force.set()
+    A.ENV, A.fetch_density = real_ENV, real_fetch_density
 finally:
     sys.stderr = real_err
 

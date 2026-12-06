@@ -18,7 +18,8 @@
 //
 // This suite covers the part that can hurt someone. Where a pattern is still drawn the
 // recalculation is just punchOut() run again, which its own suites already cover. Where the
-// plan is COMMITTED it cannot be re-punched - the anchors are gone - so the console has to
+// plan is COMMITTED nothing is re-punched by a speed change - no pattern is on the card (the
+// operator loads one back with a survey's own edit button, checks 5c-5f) - so the console has to
 // decide whether the committed turns are still flyable at the new speed:
 //
 //   SLOWING DOWN  is always safe. The minimum radius shrinks, so every existing turn
@@ -33,6 +34,12 @@
 // regression, not a safety margin). Never clear a raised warning and 5b fails. Compute the
 // durations at a fixed speed instead of the mission's and 7 fails; stop recomputing them
 // at all and 6, 7 and 7b fail.
+//
+// PROVEN BY MUTATION, 2026-12-06 (5c-5f, the remedy the banner names; 8 page mutants RUN against a sidecar copy,
+// 8 of 8 caught): the old banner back, always "re-draw" (5c, 5d); the edit named for a survey with no recorded
+// drawing (5e); the plan's first survey named in place of the one judged (5d, 5e, 5f); a plan's only survey not
+// named (5c); one survey named over lines that are not its own (5f); Update named without the survey's number
+// (5c, 5d); "or drop the speed" no longer offered (5c-5f); the survey's position said for its number (5d).
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -235,6 +242,64 @@ run("survey");                                     // warn
 const cleared = (run("low"), EL["#encbanner"] && EL["#encbanner"].style.display);
 check("5b. ... and slowing back down CLEARS a warning it raised",
       cleared === "none", "banner display after slowing back: " + cleared);
+
+// 5c-5f. THE REMEDY IT NAMES IS THE ONE THAT WORKS (2026-12-06). The banner said only "re-draw and Punch Out again",
+// from before a survey kept its drawing. Since the sequenced surveys, the ✎ on a survey's row loads its drawing back,
+// Punch Out rebuilds the turns for the speed set now, and Update S# replaces the survey where it stands - so that is
+// what the banner says, for the survey it judged, and only where that survey HAS a drawing to load (the ✎ of one
+// without is disabled, and editSurvey refuses it). A plan of SURVEYS, tagged as commitPattern tags one: each
+// `{no, n, sp, e0, drawing}` is `n` lines `sp` apart from east `e0`, listed with or without a recorded drawing.
+function commitSurveys(list, loose) {
+  const lines = [], wps = [], surveys = [];
+  const lay = (n, sp, e0, tag) => {
+    for (let i = 0; i < n; i++) {
+      const e = e0 + i * sp, a = at(e, 0), b = at(e, 400);
+      const [p, q] = i % 2 ? [b, a] : [a, b];
+      lines.push({ a: p, b: q, ...tag }); wps.push({ ...p, ...tag }, { ...q, ...tag });
+    }
+  };
+  for (const s of list) {
+    lay(s.n, s.sp, s.e0, { sv: "S" + s.no });
+    surveys.push({ id: "S" + s.no, no: s.no, name: "", punched: true,
+                   pattern: s.drawing ? { A: at(s.e0, 0), B: at(s.e0, 400), C: at(s.e0 + s.sp, 0), align: 0 } : null });
+  }
+  if (loose) lay(loose.n, loose.sp, loose.e0, {});       // lines of no survey: a plan from before surveys were kept
+  mission = { speed: mission.speed, speeds: mission.speeds, lines, waypoints: wps, surveys };
+}
+const EDIT = n => "— ✎ S" + n + " on its row, Punch Out, then Update S" + n + " to rebuild them where it stands, or drop the speed.";
+const REDRAW = "— re-draw and Punch Out again to rebuild them, or drop the speed.";
+{
+  commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true }]);
+  const one = run("survey");
+  check("5c. a plan's ONE survey, with its drawing recorded: the banner says ✎, Punch Out, Update S1 - nothing is drawn again",
+        one.endsWith(EDIT(1)) && !/re-draw/.test(one) && one.indexOf(tight.toFixed(1)) >= 0,
+        one.slice(one.indexOf("—")));
+
+  // (numbers that are not positions: the survey's number stays with it, so the second listed is S4 here)
+  commitSurveys([{ no: 1, n: 6, sp: 60, e0: 0, drawing: true }, { no: 4, n: 6, sp: tight, e0: 3000, drawing: true }]);
+  const two = run("survey");
+  check("5d. of SEVERAL, the one judged - the tightest - is the one named to edit, by its own number",
+        two.endsWith(EDIT(4)) && two.indexOf("the committed plan's S4 " + tight.toFixed(1) + " m spacing") >= 0
+          && !/S1\b/.test(two),
+        two.slice(two.indexOf(": the committed") + 2, two.indexOf(" is inside")) + " ... " + two.slice(two.indexOf("—")));
+
+  commitSurveys([{ no: 1, n: 6, sp: 60, e0: 0, drawing: true }, { no: 4, n: 6, sp: tight, e0: 3000, drawing: false }]);
+  const bare = run("survey");
+  commit(6, 400, tight);
+  const none = run("survey");
+  check("5e. a survey with NO recorded drawing has no ✎ to press, and neither has a plan of no surveys: those are drawn again",
+        bare.endsWith(REDRAW) && !/✎|Update S/.test(bare) && bare.indexOf("the committed plan's S4 ") >= 0
+          && none.endsWith(REDRAW) && !/✎|Update S/.test(none),
+        "no drawing: " + bare.slice(bare.indexOf("—")) + "  |  no surveys: " + none.slice(none.indexOf("—")));
+
+  // One survey listed, and lines in the plan that are not its own: the WHOLE plan was judged, so no one survey is
+  // the thing to edit - S1's ✎ would rebuild S1 and leave the rest as they were.
+  commitSurveys([{ no: 1, n: 3, sp: tight, e0: 0, drawing: true }], { n: 3, sp: tight, e0: 3 * tight });
+  const mixed = run("survey");
+  check("5f. ... and one survey among lines that are not its own is not named for a plan judged whole",
+        mixed.endsWith(REDRAW) && !/✎|Update S/.test(mixed), mixed.slice(mixed.indexOf("—")));
+  run("low");                                        // (the warning cleared, as 5b leaves it)
+}
 
 // 6-8. The durations are the other half of "recalculate on input" - they were computed
 // once at Punch Out and then described whatever speed was set at the time, forever.

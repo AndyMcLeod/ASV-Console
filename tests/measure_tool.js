@@ -37,6 +37,10 @@
 //   * the viewport clamp dropped                          -> 18 fails
 //   * setMode stops dropping the pending leg              -> 21 fails
 //   * drawMeasure moved above the boat in render()        -> 22 fails
+// PROVEN BY MUTATION, 2026-12-05 (Set Home says what a return would do: 7 page mutants on scratch copies through ASV_HTML,
+// 7 of 7 caught): tight water passed in silence again, a home held off said as refused, a refusal passed in silence, the
+// held-off distance not said, a bad home not set at all -> 15b6; the hold test asked without the return's own options
+// -> 15b2, 15b6; the not-checked warning lost -> 15b4
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -499,16 +503,21 @@ check("15b Set Home acts at the CLICKED POINT, and the row says so",
   () => g15b.ok ? JSON.stringify(g15b.value.acted) : "THREW: " + g15b.err);
 
 // RTH DRIVES TO HOME. A home on land, inside a charted structure, or in water this hull
-// cannot sit in is a return that gets refused LATER - mid-mission, when it is least useful
-// to find out. doSetHome must therefore (a) widen the keep-out extract to cover the point,
-// or a home outside the modelled box tests "clear" because nothing is loaded near it and
-// silence reads as approval, and (b) WARN rather than refuse, because the operator asked
-// for the point they picked and this console's rule is that a refusal is a result, not a
-// veto to work around.
+// cannot hold in is not where a return ends: the return's planner takes HOME as a hold point
+// (passage.js holdTarget) and holds her OFF it, at the nearest clear water within
+// max(150 m, 20 x the buffer) - refusing only a home with no such water inside that reach.
+// (Corrected 2026-12-05: this said the return "gets refused LATER - mid-mission", the rule
+// before the hold point.) doSetHome must therefore (a) widen the keep-out extract to cover
+// the point, or a home outside the modeled box tests "clear" because nothing is loaded near
+// it and silence reads as approval, (b) put the point to the return's OWN hold-point test, so
+// the warning says what a return would do (15b6), and (c) WARN rather than refuse, because
+// the operator asked for the point they picked and this console's rule is that a refusal is
+// a result, not a veto to work around.
 const SETHOME_SRC = grab("doSetHome");
 check("15b2 ... and the chosen point is CHECKED against the keep-out model, then warned about",
   () => /ensureNogoCovers\(/.test(SETHOME_SRC)          // extract widened before testing
-    && /blockedInfo\(/.test(SETHOME_SRC)                 // tested against the real model
+    && /holdTarget\(\{lat: ll\.lat, lon: ll\.lon\}, holdOpts\(\)\)/.test(SETHOME_SRC)   // the return's own test, on the real model
+    && !/blockedInfo\(/.test(SETHOME_SRC)                // ... and not the narrower one it replaced
     && /nogo\.ready/.test(SETHOME_SRC)                   // an unloaded model is not "clear"
     && /showBanner\(/.test(SETHOME_SRC)                  // and the operator is told
     && !/return\s*;\s*}\s*$/.test(SETHOME_SRC.replace(/\s+/g, " ")),  // warns, never refuses
@@ -541,8 +550,10 @@ const setHomeWorld = (W) =>
   new Function("W", "const showBanner = (t) => W.said.push(t), render = () => {}, took = (r) => !!(r && r.ok);\n"
     + "let setHomeGen = 0;\n"
     + "const ensureNogoCovers = async (pts, pad, ask) => W.cover(pts, pad, ask);\n"
-    + "const cmd = async (u, b) => { W.posts.push(b); return {ok: true}; }, nogo = {ready: true, frame: null, ko: null, buffer: 3};\n"
-    + "const blockedInfo = () => null, llEN = () => ({e: 0, n: 0});\nasync " + SETHOME_SRC + "\nreturn doSetHome;")(W);
+    + "const cmd = async (u, b) => { W.posts.push(b); return {ok: true}; }, nogo = W.nogo || {ready: true, frame: null, ko: null, buffer: 3};\n"
+    // the return's hold-point test (2026-12-05): "nothing wrong with the point" here; the REAL one, over a real model, in 15b6
+    + "const holdTarget = W.holdTarget || ((to) => ({to, heldOff: null})), holdOpts = W.holdOpts || (() => ({holdR: 2, setMs: 0}));\n"
+    + "const fmtDist = W.fmtDist;\n" + grab("heldOffWhy") + "\nasync " + SETHOME_SRC + "\nreturn doSetHome;")(W);
 const run15b4 = async (covered, failed) => {
   const W = { said: [], posts: [], cover: async (pts, pad, ask) => { if (ask && failed) ask.failed = failed; return covered; } };
   await setHomeWorld(W)({ lat: 38.75, lon: -74.25 });
@@ -562,6 +573,37 @@ const run15b5 = async () => {
   await doSetHome({ lat: 2, lon: 2 });
   release(); await first;
   return { posts: W.posts.map((p) => p.lat), gone: seen, set: W.said.filter((t) => /^Home set/.test(t)).length, last: W.said[W.said.length - 1] };
+};
+// 15b6. SET HOME SAYS WHAT A RETURN WOULD DO WITH THE POINT (2026-12-05; Andy, asked: "Warn for tight water too"). It asked
+// only whether the point lay INSIDE a keep-out at the buffer, and then said "may be REFUSED" - of a home the return in fact
+// holds her off - and said nothing of a home in clear water too tight to hold in, which the return also moves. Now it asks
+// the return's own hold-point test. Run on the SHIPPED doSetHome with the REAL holdTarget (static/js/passage.js) over a real
+// keep-out model: a pier lying east-west, its near face at n = 30 m; and land on every side for the refusal.
+const run15b6 = async () => {
+  const { planeFrame } = require("../static/js/geodesy.js");
+  const { bbOf } = require("../static/js/geometry.js");
+  const ST = require("../static/js/state.js"), P = require("../static/js/passage.js");
+  const frame = planeFrame({ lat: 44.9, lon: -66.98 });
+  const model = (r, kind) => ({ polys: [{ ring: r, bb: bbOf(r), kind }], lines: [], points: [], marks: [], sys: [], chans: [] });
+  const PIER = model([{ e: -400, n: 30 }, { e: 400, n: 30 }, { e: 400, n: 330 }, { e: -400, n: 330 }], "a dock / pier");
+  const LAND = model([{ e: -400, n: -400 }, { e: 400, n: -400 }, { e: 400, n: 400 }, { e: -400, n: 400 }], "land");
+  const OPTS = { holdR: 2, setMs: 0 };
+  const was = { ready: ST.nogo.ready, frame: ST.nogo.frame, ko: ST.nogo.ko, buffer: ST.nogo.buffer, bbox: ST.nogo.bbox, failed: ST.nogo.failed };
+  const at = async (ko, e, n) => {
+    Object.assign(ST.nogo, { ready: true, frame, ko, buffer: 5, bbox: null, failed: null });
+    const W = { said: [], posts: [], asked: [], cover: async () => true, nogo: ST.nogo, fmtDist, holdOpts: () => OPTS,
+                holdTarget: (to, o) => { const ht = P.holdTarget(to, o); W.asked.push({ own: o === OPTS, ht }); return ht; } };
+    await setHomeWorld(W)(frame.fromEN(e, n));
+    const ht = W.asked.length === 1 ? W.asked[0].ht : {};
+    return { said: W.said[W.said.length - 1] || "", posted: W.posts.length, own: W.asked.length === 1 && W.asked[0].own,
+             m: ht.heldOff ? ht.heldOff.m : null, tight: ht.heldOff ? ht.heldOff.tight : null, need: ht.heldOff ? ht.heldOff.need : null };
+  };
+  try {
+    return { onPier: await at(PIER, 0, 50),       // 20 m inside the pier
+             tight: await at(PIER, 0, 24),        // clear of the pier by 6 m - outside the 5 m buffer - with no room to hold
+             open: await at(PIER, 0, -100),       // open water
+             boxed: await at(LAND, 0, 0) };       // land for 400 m every way: past the 150 m the test searches
+  } finally { Object.assign(ST.nogo, was); }
 };
 
 // Andy moved all three off the command bar. A button left behind is a SECOND path to a
@@ -757,6 +799,23 @@ process.on("exit", (code) => {
     () => !!r15b5 && JSON.stringify(r15b5.posts) === "[2]" && r15b5.gone[0] === true && r15b5.gone[1] === "a newer Set Home"
       && r15b5.set === 1 && r15b5.last === "Home set at the chosen point.",
     () => r15b5 ? JSON.stringify(r15b5) : "THREW: " + e15b5);
+  let r15b6 = null, e15b6 = null;
+  try { r15b6 = await run15b6(); } catch (e) { e15b6 = e.message; }
+  const BACK = "or right-click over the vessel to put Home back on the boat.";
+  const held = (r, why) => !!r && r.m > 0 && r.said === "Home set at the chosen point, but the point " + why
+    + " — a Return-to-Home now would hold her " + fmtDist(r.m) + " off it, at the nearest clear water. Pick open water to bring "
+    + "her back to the point itself, " + BACK;
+  check("15b6 ... and it says what a RETURN would do with the point, by the return's own hold-point test (its options the "
+        + "return's own): a home on a pier, held off N m at the nearest clear water; one in clear water too tight to hold in "
+        + "- which the old test passed in silence - held off too; one with no clear water in reach, REFUSED; open water, "
+        + "plainly set - and every one of them IS set",
+    () => !!r15b6 && held(r15b6.onPier, "sits in a dock / pier") && r15b6.onPier.tight === false
+      && r15b6.tight.tight === true && held(r15b6.tight, "had under " + fmtDist(r15b6.tight.need) + " of clear water - too tight to hold in this set")
+      && r15b6.boxed.said === "Home set at the chosen point, but the point sits in land and nowhere within 150 m of it holds a "
+                              + "boat clear — a Return-to-Home now would be REFUSED. Pick open water, " + BACK
+      && r15b6.open.said === "Home set at the chosen point." && r15b6.open.m === null
+      && [r15b6.onPier, r15b6.tight, r15b6.boxed, r15b6.open].every((r) => r.posted === 1 && r.own === true),
+    () => r15b6 ? JSON.stringify(r15b6) : "THREW: " + e15b6);
   finished = true;
   console.log("\n" + (fails ? "FAILED " + fails + " of " + ran : "PASSED all " + ran + " checks"));
   process.exit(fails ? 1 : 0);

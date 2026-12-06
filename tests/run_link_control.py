@@ -102,6 +102,23 @@ showing it ON) - 5 mutations RUN, each on a scratch copy of the app with this su
   * the hours and miles derived before the liters forced  -> caught by 21e
   * the click no longer tells the link in hand            -> caught by 21d
 
+22e-22g PROVEN BY MUTATION, 2026-12-06 (a port change CLEARS a manual water level and its reply says which - Andy, asked
+2026-12-05: "Clear it"; the page's note of it is tests/port_slew.js 17f, the session log's record tests/data_routes.py
+12w) - 6 mutations RUN, each on a sidecar copy of the app (ASV_APP) with this suite run there, 6/6 caught:
+  * the override survives the port change again           -> caught by 22e
+  * cleared, but the reply does not say which             -> caught by 22e
+  * the reply names it but nothing is cleared             -> caught by 22e, 22g
+  * cleared before the gate (a refused change drops it)   -> caught by 22e, 22f
+  * cleared before the port is known (an unknown port)    -> caught by 22e, 22f
+  * the reply carries water_cleared on every change       -> caught by 22g
+
+17i2 PROVEN BY MUTATION, 2026-12-06 (connect() tells the simulator-only weather and water-density monitors which link
+is up - Andy, asked 2026-12-05: "Stop it on a real link"; what each monitor then does is tests/reading_age.py 13-13g) -
+3 mutations RUN the same way, 3/3 caught, each by 17i2:
+  * connect() tells the weather monitor only
+  * connect() tells the density monitor only
+  * connect() tells them backwards (on for a real link)
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -474,8 +491,19 @@ try:
     # stayed where the old one left them - so a switch to a base far away kept home at the OLD base (the RTH refused,
     # nothing re-armed it: home is seeded only while empty). Each is now Reset's power-cycle (Engine.power_cycle).
     # This console's state folder is the suite's own, so the base it adds is written there and nowhere else.
+    #
+    # ⚠ 22e-22g. AND A PORT CHANGE CLEARS A MANUAL WATER LEVEL, SAYING WHICH (Andy, asked 2026-12-05: "Clear it"). The
+    # number typed in the Water m box went with the console to the new base and was added to every charted depth there
+    # in place of that water's own station. Set here while she is still armed from 13b, so the two changes that must
+    # NOT clear it come first: one REFUSED (armed) and one MALFORMED - each returns before anything is touched.
+    cmd(port, "/api/waterlevel", {"manual_offset": 1.25})
+    w_set = state(port).get("water") or {}
+    r_armed = cmd(port, "/api/ports", {"name": "Lab base", "lat": 10.0, "lon": 10.0})
+    w_armed = state(port).get("water") or {}
     cmd(port, "/api/cmd/arm", {"on": False})
     st = wait_for(port, lambda s: s.get("armed") is False and s.get("home") is not None, limit=15)
+    r_nowhere = cmd(port, "/api/ports", {"id": "no-such-port"})
+    w_nowhere = state(port).get("water") or {}
     h0 = st.get("home") or {"lat": 0.0, "lon": 0.0}
     cmd(port, "/api/cmd/sethome", {"lat": h0["lat"] + 0.01, "lon": h0["lon"]})          # her home, set off the spawn
     cmd(port, "/api/cmd/berth", {"lat": h0["lat"], "lon": h0["lon"], "by": "test"})       # and a launch grant latched
@@ -497,6 +525,24 @@ try:
           % (r_port.get("ok", r_port.get("error")), pre.get("home"), _hp,
              None if not _hp else round(dist_m((_hp["lat"], _hp["lon"]), NEW)), pre.get("berth") is not None,
              st.get("berth"), st.get("behavior"), (st.get("note") or "")[:80]))
+    w_after = st.get("water") or {}
+    check("22e. A PORT CHANGE CLEARS A MANUAL WATER LEVEL AND SAYS WHICH: the override in force before it (1.25 m) is gone "
+          "from the state after it, and the reply names the number dropped",
+          lambda: w_set.get("source") == "manual" and w_set.get("offset_m") == 1.25
+          and r_port.get("ok") is True and r_port.get("water_cleared") == 1.25
+          and w_after.get("source") in ("station", "none") and "manual" not in (w_after.get("note") or ""),
+          lambda: "before: source %s offset %s | reply water_cleared %r | after: source %s offset %s note %r"
+          % (w_set.get("source"), w_set.get("offset_m"), r_port.get("water_cleared"), w_after.get("source"),
+             w_after.get("offset_m"), (w_after.get("note") or "")[:50]))
+    check("22f. ... and a change that did NOT go through clears nothing: refused while she was armed, and one naming no "
+          "port the console has, the override stood as typed",
+          lambda: "disarm" in (r_armed.get("error") or "") and "water_cleared" not in r_armed
+          and w_armed.get("source") == "manual" and w_armed.get("offset_m") == 1.25
+          and "unknown port" in (r_nowhere.get("error") or "") and "water_cleared" not in r_nowhere
+          and w_nowhere.get("source") == "manual" and w_nowhere.get("offset_m") == 1.25,
+          lambda: "armed: %r, water %s %s | unknown port: %r, water %s %s"
+          % ((r_armed.get("error") or "")[:40], w_armed.get("source"), w_armed.get("offset_m"),
+             (r_nowhere.get("error") or "")[:30], w_nowhere.get("source"), w_nowhere.get("offset_m")))
     # a vessel switch at that base: her home set off the spawn again, then a different hull
     cmd(port, "/api/cmd/sethome", {"lat": NEW[0] + 0.01, "lon": NEW[1]})
     cmd(port, "/api/cmd/berth", {"lat": NEW[0], "lon": NEW[1], "by": "test"})
@@ -514,6 +560,14 @@ try:
           and "Vessel switched to" in (st.get("note") or "") and st.get("boot_id") != pre.get("boot_id"),
           lambda: "vessel %s | home before %s, after %s | berth %s | note %r"
           % (r_ves.get("ok", r_ves.get("error")), pre.get("home"), _hv, st.get("berth"), (st.get("note") or "")[:80]))
+    # 22g. With NO override in force the reply names none: `water_cleared` is the number dropped, not a flag that a
+    # port changed (the page's note is built from it). The base just added, switched to again by its id.
+    r_again = cmd(port, "/api/ports", {"id": r_port.get("active")})
+    check("22g. ... and a port change with no override in force names none: the reply carries no water_cleared at all",
+          lambda: r_again.get("ok") is True and r_again.get("active") == r_port.get("active")
+          and "water_cleared" not in r_again,
+          lambda: "reply: ok %s active %s water_cleared %r" % (r_again.get("ok", r_again.get("error")),
+                                                            r_again.get("active"), r_again.get("water_cleared", "absent")))
 
 finally:
     try:
@@ -985,9 +1039,24 @@ try:
         E.connect("real", "127.0.0.1", _lst.getsockname()[1], "tcp")
         quiet_lost = _until(lambda: E.link == E.LINK_LOST, 10.0)
         quiet = {"note": E.note or "", "armed": E.armed, "run": E.run}
+        wx_real = (_C.ENV.snapshot().get("source"), _C.DENSITY.snapshot().get("source"))   # 17i2
     finally:
         _lst.close()
         E.connect("sim", "", _C.DEFAULT_VCU_PORT, "tcp")
+    wx_sim = (_C.ENV.snapshot().get("source"), _C.DENSITY.snapshot().get("source"))
+    E.connect("serial", "", _C.DEFAULT_VCU_PORT, "serial")
+    wx_serial = (_C.ENV.snapshot().get("source"), _C.DENSITY.snapshot().get("source"))
+    E.connect("sim", "", _C.DEFAULT_VCU_PORT, "tcp")
+    wx_sim2 = (_C.ENV.snapshot().get("source"), _C.DENSITY.snapshot().get("source"))
+    # 17i2. THE SIMULATOR'S WEATHER AND WATER DENSITY GO WITH THE SIMULATOR'S LINK (Andy, asked 2026-12-05: "Stop it on a
+    # real link"). connect() tells both monitors which link is up; what each then does - reads nothing, holds no reading
+    # and no buoy row, starts afresh at the next simulator's first fix - is tests/reading_age.py 13-13g.
+    check("17i2. connect() tells the simulator-only weather and water-density monitors which link is up: on a REAL link "
+          "(TCP, and serial) both are off, and on the simulator link that follows both are on again",
+          lambda: wx_real == ("off", "off") and wx_serial == ("off", "off")
+          and "off" not in wx_sim and "off" not in wx_sim2,
+          "weather / density - real: %s | simulator after it: %s | serial: %s | simulator after it: %s"
+          % (wx_real, wx_sim, wx_serial, wx_sim2))
     check("17i. a real link that answers the transport and sends no frame is LINK LOST after 12 ticks - saying NO TELEMETRY "
           "and that the protocol is not implemented, not a failsafe; disarmed, idle",
           lambda: quiet_lost is not None and "NO TELEMETRY" in quiet["note"] and "not implemented" in quiet["note"]

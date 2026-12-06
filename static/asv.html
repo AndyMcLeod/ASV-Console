@@ -1049,7 +1049,11 @@
       <button class="ctl small" id="roc_add_shore" title="Place a shore ROC: click here, then click the chart. Position is editable below; Confirm to activate.&#10;More: Operations manual 12.1 Place, edit, confirm" style="flex:1">+ Shore</button>
       <button class="ctl small" id="roc_add_ship" title="Place a ship / Mothership ROC: click here, then click the chart. Enter heading + speed below; Confirm to start it steaming.&#10;More: Operations manual 12.1 Place, edit, confirm" style="flex:1">+ Ship</button>
     </div>
-    <button class="ctl small" id="roc_home_clear" title="No ROC HOME — revert to the boat's own launch / first-fix home point&#10;More: Operations manual 12.1 Place, edit, confirm" style="width:100%;margin-top:4px;">No ROC HOME (use launch point)</button>
+    <!-- WHAT THE BUTTON DOES, NOT WHAT IT ONCE DID (2026-12-05): its label, its tip and the hint below said HOME goes back
+         to the launch point. It does not: the console drops a HOME that was a ROC's and plants HOME at the boat's
+         PRESENT fix on the same frame (asv_console.py, the Engine's home branch), and with no ROC as HOME the button
+         changes nothing. tests/roc_card.js 11 holds the three to the console's own rule. -->
+    <button class="ctl small" id="roc_home_clear" title="Stops Return-to-Home following a ROC. If a ROC was HOME, HOME moves to the boat's present position, not back to her launch point.&#10;More: Operations manual 12.1 Place, edit, confirm" style="width:100%;margin-top:4px;">No ROC HOME (HOME to her position)</button>
     <div class="phint" id="roc_hint" style="margin-top:5px;">Pick a ROC's HOME radio to anchor Return-to-Home to it.</div>
   </div>
 
@@ -8620,6 +8624,19 @@ async function loadPorts(){
     if(p && !asv){ center = {lat:p.lat, lon:p.lon}; render(); }
   }catch(e){ /* no registry - the vessel's own spawn still drives everything */ }
 }
+/**
+ * ⚠ A PORT CHANGE CLEARS A MANUAL WATER LEVEL, AND SAYS WHICH (Andy, asked 2026-12-05: "Clear it"). The number typed in
+ * the Water m box used to go with the console to the new base, and was added to every charted depth there in place of
+ * that water's own station until someone emptied the box. The console drops it as the change goes through and names
+ * the number in its reply (`water_cleared`, meters; absent when there was none): this is that reply as a sentence for
+ * the port-change note - "" when nothing was cleared. The box empties itself on the next state frame (updateWaterUI).
+ */
+function waterClearedSay(d){
+  const m = d ? d.water_cleared : null;
+  if(typeof m !== "number" || !isFinite(m)) return "";
+  return "The manual water level (" + fmtLevel(m) + ") was CLEARED with the change of base: the level is read from the "
+    + "nearest tide station again. Type it in the Water m box again if it holds here.";
+}
 async function switchPort(id){
   if(id === PORT_FIND){ await findPortByName(); return; }
   if(id === PORT_ADD){ await addPortHere(); return; }
@@ -8649,8 +8666,9 @@ async function switchPort(id){
     portList = d.ports || portList; portActive = d.active; fillPortPicker();
     const nm = portName(d.active);
     if(d.spawn) startPortSlew(d.spawn, nm, wasName, fromLL);
+    const wcs = waterClearedSay(d);
     await resetForNewArea(d.spawn,
-      "Operating port: " + nm + (d.saved ? "" : " (not saved - registry read-only)"));
+      "Operating port: " + nm + (d.saved ? "" : " (not saved - registry read-only)") + (wcs ? ". " + wcs : ""));
   }catch(e){
     portMoveDone("Port change failed: " + e + " — still on " + wasName + ".");
     fillPortPicker();
@@ -8696,7 +8714,7 @@ async function findPortByName(){
                  + " — this is the PLACE CENTER, which is on land. Pan to a berth and use "
                  + "\"Save this view as a port\" before spawning here.");
     }
-    await resetForNewArea(d.spawn, null);
+    await resetForNewArea(d.spawn, waterClearedSay(d) || null);   // (the banner above is the find's; this is the water's)
   }catch(e){
     portMoveDone("Find port failed: " + e + " — still on " + wasName + ".");
     fillPortPicker();
@@ -8721,9 +8739,10 @@ async function addPortHere(){
   // that work is exactly what the card exists to make visible.
   portMoving = true;
   portMoveShow(name, 0);
+  const wcs = waterClearedSay(d);
   await resetForNewArea(d.spawn || body,
     "Port \"" + name + "\" added at " + fmtLL(body.lat, body.lon)
-    + (d.saved ? " and retained" : " (NOT saved - registry read-only)"));
+    + (d.saved ? " and retained" : " (NOT saved - registry read-only)") + (wcs ? ". " + wcs : ""));
   }catch(e){
     portMoveDone("Add port failed: " + e + " — nothing was added.");
     fillPortPicker();
@@ -14683,8 +14702,9 @@ function updatePatReadout(){
       // boat is not in danger.
       $("#sp_hint").style.color = "var(--warn)";
     }
-    // With no punch, Add to plan is refused only when the page threw the punch away (patDropped) - and then this line
-    // must not offer it: the note under the button says why, and Punch Out is the way on.
+    // With no punch, Add to plan is refused only when the page threw the punch away (patDropped) or the card holds the
+    // edit of a survey that was punched (2026-12-06) - and then this line must not offer it: the note under the button
+    // says why, and Punch Out is the way on.
     else if(!patClip) $("#sp_hint").textContent = pat.C
       ? "Drag A / B / C to adjust, the center grip to move the whole pattern, or Punch Out" + (refused ? " again." : " / " + addTxt + ".")
       : "Click a 3rd point to set line spacing + direction (or type Spacing, or Punch Out" + (refused ? " again" : " / " + (edSv ? addTxt : "Add"))
@@ -14745,8 +14765,11 @@ function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=n
  * feature that refused the turn, the wharf class tests/clearance_guard.js exists for. It happened on his own console
  * that evening: a 74-line Honolulu plan was uploaded twice carrying 17 of them. Asked whether to refuse here, or to save
  * the red pairs into the plan and refuse Upload, he chose here. The pattern is still live here, so every remedy is one
- * re-punch away; once committed, nothing short of CLR PLAN fixes a red pair - WPT cannot insert a turn, and deleting
- * either line of the pair (or both) only moves the zero-radius reversal to the next waypoint.
+ * re-punch away. Once committed, a red pair is fixed by loading the survey back - ✎ on its row, Punch Out, then
+ * Update S# (editSurvey, since the sequenced surveys of 2026-10-02), which rebuilds it where it stands - and, for a
+ * survey with no recorded drawing, only by deleting it and drawing it again: WPT cannot insert a turn, and deleting
+ * either line of the pair (or both) only moves the zero-radius reversal to the next waypoint. (Corrected 2026-12-06:
+ * this said nothing short of CLR PLAN fixes a committed red pair, which was so until ✎ came.)
  *
  * A RED HOP DOES NOT REFUSE (his call, the same day): Upload routes every hop again with legPath, and refuses the upload
  * if it still finds no way round. ⚠ AMENDED 2026-11-06 (the blocker clearing, approved by him): the punch now ASKS
@@ -14754,7 +14777,9 @@ function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=n
  * hop Upload would refuse, and here a strike is one re-punch away. A hop it routes still passes (drawn amber).
  *
  * ⚠ KEYED ON THE LIVE PUNCH. Every change that makes different runs nulls patClip, and an un-punched pattern was never
- * judged at all - so with no patClip there is nothing here to refuse, whatever patRed still holds.
+ * judged at all - so with no patClip there is nothing of the PUNCH's here to refuse, whatever patRed still holds. (An
+ * un-punched pattern is refused for two things that are not the punch's verdict, both in the function's first lines:
+ * the page threw its punch away, or it is the edit of a survey that was punched - 2026-12-06.)
  *
  * ⚠ AND THE REMEDIES ARE ONLY THE ONES THAT CAN WORK. The red banner used to offer "shorten the lead" for every refused
  * reversal, and the ladder has already tried the pair at ZERO lead before it gives up (LEAD_GIVE ends at 0); a slower
@@ -14806,10 +14831,25 @@ function punchRefusal(){
   // No punch: an un-punched pattern is the operator's to add, as it always was - unless the page threw the punch away
   // under them (patDropped), in which case adding would commit something they never saw.
   // (the short one names no cause: the water and the routing floor both throw a punch away - patDropped says which)
-  if(!patClip) return !patDropped ? null : {short: "the punch was thrown away when the chart or the water it was cut for moved",
+  if(!patClip && patDropped) return {short: "the punch was thrown away when the chart or the water it was cut for moved",
     text: "ADD TO PLAN REFUSED — Punch Out's runs were thrown away when " + patDropped + ": they were cut for "
         + "water, or against a chart, that is not there now. Adding now would commit the pattern UN-punched - its lines as drawn, through "
         + "anything in the way, with no turns between them. Punch Out again."};
+  // ⚠ ... AND UNLESS IT IS THE EDIT OF A SURVEY THAT WAS PUNCHED (Andy, asked 2026-12-05: "Refuse if it was punched").
+  // ✎ loads the survey's drawing back with NO punch on it, and its note says "Punch Out, then Update S#" - but Update
+  // was live from the first frame, and one press replaced the survey's clipped runs and built turns with its lines as
+  // drawn: through anything in the way, with no turns between them. Refused until Punch Out has run on the edit; every
+  // change that makes different runs nulls patClip, so it is asked again after one. ONLY for a survey that WAS punched:
+  // one added un-punched is still the operator's to update as drawn, and an edit whose survey has left the plan commits
+  // as a new survey (commitPattern), as any un-punched pattern may. Read inline, as commitPattern reads the edit.
+  if(!patClip){
+    const ed = editingSv ? (mission.surveys || []).find(s => s.id === editingSv) : null;
+    return !(ed && ed.punched) ? null : {short: "S" + ed.no + " was punched and this edit of it is not - Punch Out first",
+      note: "Not updated",                     // commitPattern's note: the press was Update S#, not Add to plan
+      text: "UPDATE S" + ed.no + " REFUSED — S" + ed.no + " was punched, and this edit of it has not been. Updating now would "
+          + "replace its runs and turns with the pattern UN-punched - its lines as drawn, through anything in the way, with "
+          + "no turns between them. Punch Out, then Update S" + ed.no + "."};
+  }
   // A punch still JOINING (it hands the page back between joins - punchNow): not yet a part-way one, and not said as one.
   if(!patJoined && punchBusy) return {short: "Punch Out is still joining the runs",
     text: "ADD TO PLAN REFUSED — Punch Out is still joining the runs. Wait for it to finish."};
@@ -16133,7 +16173,7 @@ async function commitPattern(){
   const refused = punchRefusal();
   if(refused){
     showBanner(refused.text);
-    flashNote("Not added to the plan — " + refused.short + ".");
+    flashNote((refused.note || "Not added to the plan") + " — " + refused.short + ".");
     updatePatReadout();
     return;
   }
@@ -17858,14 +17898,29 @@ function nogoReadout(){
       title: "Extracting the ENC for the operating area: normally a few seconds, longer the first time an area is "
            + "fetched - if the seconds keep climbing, the chart service is not answering." + why};
   }
-  if(!nogo.band){                               // never fetched, no coverage, or the fetch failed
-    const note = nogo.note || "not loaded";
-    return {text: note.length > 34 ? note.slice(0, 32)+"…" : note, cls: "warn",
-      title: note + "\n\nThere is NO keep-out model, so every route goes DIRECT: verify the path by eye before "
-           + "committing to it." + why};
-  }
   const counts = nogoKindCounts(), kinds = Object.keys(counts);
   const n = kinds.reduce((t, k)=> t + counts[k], 0);
+  // ⚠ NO MODEL IN FORCE - AND WHICH KIND, BECAUSE THE TWO DO OPPOSITE THINGS (2026-12-05). Two faults were here.
+  // (1) The tip said "every route goes DIRECT" for both. That is true only where no chart was read for the water: a read
+  //     that FAILED is refused - nothing is routed, not even straight (passage.js chartFailedRefusal) - which the banner
+  //     beside this row has said since 2026-10-18 and this tip had not.
+  // (2) The branch was keyed on `nogo.band` alone, which a good read sets and nothing clears. So after ONE good read, a
+  //     later read that failed, or found no chart, stood the model down (`nogo.ready = false`, its note written, this
+  //     row repainted) and the row went on showing the EARLIER read's zones, healthy - over commands being refused
+  //     "once the NOGO row no longer says the chart could not be read" (CHART_FAILED_TIP), or sent straight. Measured on
+  //     the page's own refreshNogo: "2 zones · floor 2.3 m", no warning, with `ready` false. The model on hand is not in
+  //     force when the read failed, or when it holds keep-outs and `ready` is false (rebuildNogo leaves `ready` true
+  //     whenever it built any) - the planners' own two tests, so the row says what a command will be told.
+  const failedRead = !nogo.ready && !!nogo.failed;
+  if(!nogo.band || failedRead || (!nogo.ready && n > 0)){   // never read, no chart for this water, or the read failed
+    const note = nogo.note || "not loaded";
+    return {text: note.length > 34 ? note.slice(0, 32)+"…" : note, cls: "warn",
+      title: note + (failedRead
+          ? "\n\nThe chart here could NOT be read, so NOTHING is routed - not even a straight line - until it is. The "
+            + "console reads it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s, and this row shows the zones once it has."
+          : "\n\nThere is NO keep-out model - no chart has been read for this water - so every route goes DIRECT: verify "
+            + "the path by eye before committing to it.") + why};
+  }
   const band = bandWord(nogo.band);
   if(!n) return {text: "clear — none charted", cls: "",
     title: "The chart was read (ENC band " + band + ") and there is nothing to avoid within the operating area: "
@@ -18102,7 +18157,7 @@ async function doGoTo(target, how){
     const tip = mode==="target" ? "Pick a point nearer open water."
       : mode==="uncharted" ? unchartedTip(plan.uncharted, "Go-To a point part of the way there first.")
       : mode==="chart_failed" ? CHART_FAILED_TIP
-      : "Try a point on the near side of it, or lower the Buf m / relax the nogo enforce toggles.";
+      : "Try a point on the near side of it, or lower the Buffer m / relax the nogo enforce toggles.";
     showBanner("Go-To refused: "+plan.error+" — highlighted on the chart. "+tip);
     flashNote("Go-To refused: "+plan.error);
     // a lock between her and the point: offered, never taken (2026-10-18) - not for a refusal about the chart or the target,
@@ -18347,16 +18402,24 @@ $("#lk_cancel").onclick = () => { if(lockTransit) lockEnd(lockTransit.stage === 
 //
 // IT WARNS, IT DOES NOT REFUSE. The operator asked for the point they picked, and this
 // console's rule is that a refusal is a RESULT rather than a veto to work around. But
-// Return-to-Home DRIVES TO HOME: a home on land, inside a charted structure or in water
-// too shallow for this hull is a return that will be refused LATER — mid-mission, at the
-// moment it is least useful to discover. So the point is tested against the same keep-out
-// model every behavior routes by, and anything wrong with it is said NOW, at the one
-// moment the operator is looking at that spot and can pick a better one.
+// Return-to-Home DRIVES TO HOME, and a home on land, inside a charted structure or in water
+// too tight to hold this hull in is not where she will end up. The return's planner takes
+// HOME as a HOLD POINT (passage.js holdTarget, since 2026-09-03): it holds her OFF such a
+// point, at the nearest clear water within max(150 m, 20 x the buffer) of it (hold.js
+// snapCapM), and REFUSES only a home with no such water inside that reach. So the point is
+// put to that same test NOW - the same keep-out model, hold radius and live set a return
+// would be planned with (holdOpts) - at the one moment the operator is looking at the spot
+// and can pick a better one, and the banner says which of the two a return would do.
+// (Corrected 2026-12-05. This said such a home "will be refused LATER — mid-mission", the
+//  rule before the hold point; and the code asked blockedInfo alone - is the point INSIDE a
+//  keep-out at the buffer - so it said "may be REFUSED" of a home the return holds her off,
+//  and said nothing of a home in clear water too tight to hold in, which the return also
+//  moves. Andy, asked 2026-12-05: "Warn for tight water too".)
 //
 // The extract is widened to cover the point first, exactly as Go-To does: without that,
 // a home outside the modeled box tests "clear" because there is nothing loaded near it,
-// and silence would read as approval. `blockedInfo` names WHAT blocks it, not just that
-// something does.
+// and silence would read as approval. The test names WHAT is wrong with the point (the
+// kind it sits in, or how little clear water it has), not just that something is.
 // ⚠ A NEWER SET HOME WITHDRAWS ONE STILL WAITING ON ITS CHART READ (the 2026-11-16 review, finding 3). The read has an end
 // now, up to 30 min and more: given up, the older Home was then sent - over the newer one set meanwhile, and a far RTH in
 // flight withdrawn for "home moved" by it. Its read is withdrawn at the newer press (`gone`), and nothing is sent for it.
@@ -18383,14 +18446,21 @@ async function doSetHome(ll){
   // widening above exists for. The server answers {ok:true} and nothing else does.
   if(!took(r)) return;                             // cmd() already surfaced the reason; saying
                                                     // it twice is the tide-note defect again
+  const back = "or right-click over the vessel to put Home back on the boat.";
   let warn = "";
   if(!nogo.ready) warn = "the keep-out model is not loaded, so it was not checked";
   else if(!covered) warn = "the chart could not be read over it (" + (ask.failed || "it was not read there") + "), so it was not checked";
-  else {
-    const bi = blockedInfo(llEN(ll.lat, ll.lon, nogo.frame), nogo.ko, nogo.buffer);
-    if(bi) warn = "it sits in a keep-out zone ("+(bi.kind||"charted feature")+")";
+  if(warn){
+    showBanner("Home set at the chosen point, but "+warn+" — Return-to-Home may be REFUSED from here. Pick open water, " + back);
+    render(); return;
   }
-  if(warn) showBanner("Home set at the chosen point, but "+warn+" — Return-to-Home may be REFUSED from here. Pick open water, or right-click over the vessel to put Home back on the boat.");
+  // THE RETURN'S OWN HOLD-POINT TEST (holdTarget with holdOpts - see above): held off, refused, or neither.
+  const ht = holdTarget({lat: ll.lat, lon: ll.lon}, holdOpts());
+  if(ht.error) showBanner("Home set at the chosen point, but " + String(ht.error).replace(/^the target /, "the point ")
+    + " — a Return-to-Home now would be REFUSED. Pick open water, " + back);
+  else if(ht.heldOff) showBanner("Home set at the chosen point, but the point " + heldOffWhy(ht.heldOff)
+    + " — a Return-to-Home now would hold her " + fmtDist(ht.heldOff.m) + " off it, at the nearest clear water. Pick open water "
+    + "to bring her back to the point itself, " + back);
   else showBanner("Home set at the chosen point.");
   render();
 }
@@ -18589,7 +18659,7 @@ async function doRTH(opts){
     showBanner("RTH refused: "+plan.error+" — highlighted on the chart. "
       + (plan.reason && plan.reason.mode==="uncharted" ? unchartedTip(plan.uncharted, "Go-To a point on the way home first, or set Home nearer.")
          : plan.reason && plan.reason.mode==="chart_failed" ? CHART_FAILED_TIP
-                                                      : "Reposition Home to clear water, or relax the nogo (Buf m / enforce toggles)."));
+                                                      : "Reposition Home to clear water, or relax the nogo (Buffer m / enforce toggles)."));
     flashNote("RTH refused: "+plan.error); render(); return;
   }
   clearViolation();
@@ -18871,11 +18941,7 @@ function updateTransitPanel(){
   if(ps) ps.textContent = passageBusy ? passageStatus : passage ? passageLine(passage) : "";
   updateSailButton();
   if(rs) rs.textContent = corridorReadLine(c);
-  $("#tr_follow").disabled = !(transit.length>=1 && S.armed && !S.estop);
-  $("#tr_hint").textContent = transit.length
-    ? (S.armed ? "Follow to drive the transit (ENC-routed), or click to add more points."
-               : "ARM to Follow. Click to add more points.")
-    : "Press Draw, then click the chart to drop transit points (1+). Then Follow.";
+  // (Follow's gate and the hint beside it are pathReadings', below: ONE rule - canFollow - written in one place, 2026-12-05)
   // the Passage tab's own line (2026-10-14)
   const pc = $("#ps_count"); if(pc) pc.textContent = passageWps.length;
   const ph = $("#ps_hint");
@@ -25091,6 +25157,15 @@ function pathReadings(){
   set("#gt_range", gotoTarget && here ? fmtBrgRange(here, gotoTarget) : "--");
   set("#gt_time", gotoTarget && here ? pathTimeTxt(distTo(here, gotoTarget)) : "--");
   const go = $("#gt_go"); if(go){ const off = !(gotoTarget && can); if(go.disabled !== off) go.disabled = off; }
+  // FOLLOW'S GATE AND ITS HINT, WRITTEN HERE AND NOWHERE ELSE (2026-12-05, canFollow): on every frame and on every edit of
+  // the line, so the two cannot disagree. Off, the hint says which of the gate's terms is missing - the tab not in
+  // charge first, since ARM does nothing for Follow in a view-only tab; an E-STOP disarms, so it is cleared and then ARM.
+  const fol = $("#tr_follow"), folOn = canFollow();
+  if(fol && fol.disabled !== !folOn) fol.disabled = !folOn;
+  set("#tr_hint", !transit.length ? "Press Draw, then click the chart to drop transit points (1+). Then Follow."
+    : folOn ? "Follow to drive the transit (ENC-routed), or click to add more points."
+    : (!supervising() ? "VIEW ONLY: press TAKE OVER in the top bar to Follow from this tab."
+       : S && S.estop ? "Clear the E-STOP, then ARM to Follow." : "ARM to Follow.") + " Click to add more points.");
   // WHAT THE GO-TO'S END LEADS TO, from the End of plan setting in force (the review of 2026-11-29: this said "holds her
   // at the point" under End of plan RTH - the default - which sends her home from it: a Go-To is a chainable run). The
   // setting and a home are read here; the chain's other terms (ARM, no E-STOP) are the hint's own first line.
@@ -25567,9 +25642,11 @@ function recalcForSpeed(){
     updatePatReadout(); renderLineTable(); updateMissionCard();
     return;
   }
-  // A COMMITTED plan cannot be re-punched - its anchors are gone (see the survey-card
-  // section). Recompute what the committed plan itself supports, and re-check the one
-  // thing a speed change can genuinely break.
+  // A COMMITTED plan is not re-punched HERE: no pattern is on the card, and loading one back is the operator's act -
+  // ✎ on the survey's row, Punch Out, then Update S# (editSurvey), which the banner below names. (Corrected
+  // 2026-12-06: this said it CANNOT be re-punched because its anchors are gone, which was so until a survey kept its
+  // drawing, 2026-10-02.) Recompute what the committed plan itself supports, and re-check the one thing a speed
+  // change can genuinely break.
   recalcCommittedForSpeed();
   updatePatReadout(); renderLineTable(); updateMissionCard();
 }
@@ -25661,10 +25738,21 @@ function recalcCommittedForSpeed(){
   }
   const need = 2 * minTurnRadiusM(makesWayKey(roleSpeed("turn")));   // the TURN speed - as flown - sets the radius
   if(ci && ci.spacing != null && ci.spacing < need){
+    // ⚠ THE REMEDY IS THE SURVEY'S OWN ✎ (corrected 2026-12-06). The banner said only "re-draw and Punch Out again",
+    // from before a survey kept its drawing: since the sequenced surveys of 2026-10-02, ✎ on its row loads the drawing
+    // back onto the card, Punch Out rebuilds the turns for the speed set NOW, and Update S# replaces the survey where
+    // it stands (editSurvey, commitPattern) - nothing is drawn again. Named for the survey JUDGED: the tightest of
+    // several, or the plan's only one when every line of the plan is its own. And only when it HAS a recorded drawing
+    // (editSurvey's own test, which refuses the others): a plan without one is still drawn again.
+    const one = (mission.surveys || []).length === 1 ? mission.surveys[0] : null;
+    const fixSv = ciSv || (one && (mission.lines || []).every(l => (l.sv || "") === one.id) ? one : null);
+    const drawn = fixSv && fixSv.pattern;
+    const remedy = drawn && drawn.A && drawn.B
+      ? "✎ S" + fixSv.no + " on its row, Punch Out, then Update S" + fixSv.no + " to rebuild them where it stands"
+      : "re-draw and Punch Out again to rebuild them";
     showBanner(SPEED_WARN_PREFIX + spdTxt(roleSpeed("turn")) + ": the committed plan's " + (ciSv ? "S" + ciSv.no + " " : "") + ci.spacing.toFixed(1)
       + " m spacing is inside the " + need.toFixed(1) + " m a plain reversal needs at this speed. "
-      + "Its turn waypoints were generated for the SPEED IT WAS PUNCHED AT — re-draw and Punch Out "
-      + "again to rebuild them, or drop the speed.");
+      + "Its turn waypoints were generated for the SPEED IT WAS PUNCHED AT — " + remedy + ", or drop the speed.");
     speedWarnShown = true;
   } else if(speedWarnShown){
     // A WARNING THAT DOES NOT CLEAR IS A WRONG READOUT. Slowing back down makes the same
@@ -26432,8 +26520,14 @@ const CHART_COVERED_SAY = "Chart window covered or minimized: the browser slows 
 // Edge puts a tab it thinks idle to sleep, and the console cannot stop that from the page; one Edge setting does, per site,
 // set once (2026-10-18: measured, a Chart tab behind another with Edge's sleeping tabs on stopped at 5 minutes) - so the
 // banner names it where the operator will be looking when it matters.
-const CHART_SLEEP_SAY = "If Edge put it to sleep: add 127.0.0.1 under \"Never put these sites to sleep\" "
-  + "(edge://settings/system/managePerformance) - once, for every console window.";
+// ⚠ THE SITE TO ADD IS THE ONE THE CONSOLE OPENS, localhost (2026-12-05): asv_console.py main() opens both windows at
+// http://localhost:<port>/, and Edge takes localhost and 127.0.0.1 for two sites - the banner said 127.0.0.1, so the
+// exception it asked for covered no window the console had opened. 127.0.0.1 is named only as the address typed by hand.
+// (A plain literal with no semicolon in its words: tests/status_bar.js and tests/ui_split_peers.js lift this declaration
+// alone, cut at its first semicolon.)
+const CHART_SLEEP_SAY = "If Edge put it to sleep: add localhost under \"Never put these sites to sleep\" "
+  + "(edge://settings/system/managePerformance) - once, for every console window. The console opens its windows at "
+  + "localhost - add 127.0.0.1 as well only if you type that address by hand, since Edge takes it for another site.";
 function chartStoppedSay(s){
   // "closed" too: a window closed does not always get its release to the console (pagehide's beacon), and then its post
   // goes stale like a sleeping one's - seen live, 2026-10-17, a closed chart tab read stale 10 s later
@@ -27293,19 +27387,43 @@ function updateChartCard(){
     // the primary - it is the station whose page the third browser window opens, so the
     // two can never disagree - and the tooltip names every contributor with its distance
     // and says outright when the applied offset is a blend.
+    // ⚠ WHAT IS APPLIED, NOT WHAT THE STATION SAYS (2026-12-05). The row read "+1.16 m live" for a station 800 km away
+    // and for a reading an hour old - neither is added to a charted depth (chart.js effectiveWaterOffset: routing uses
+    // chart datum, which the WATER row's "(datum)" says) - and "live" for the operator's own override and for a tide
+    // PREDICTION, which are applied and are not live measurements; an override's tip named the stations as its source.
+    // It leads with what is added to the chart: the number and its kind, or "none" and the reading left out, with why.
     const wsta = (water && water.stations) || [];
-    let corrTip = (water && water.name) ? "CO-OPS " + water.station + " " + water.name : "live water level";
-    if(wsta.length > 1){
-      corrTip += " — the applied offset is an inverse-distance blend of " + wsta.length + " stations: "
-               + wsta.map(g=>(g.id + " " + (g.name||"") + " " + (g.dist_km!=null ? fmtDist(g.dist_km * 1000, 1) : "")).trim()).join("; ")
-               + ". The station named here is the nearest reporting one, not the whole answer.";
-    } else if(water && water.dist_km!=null){
-      corrTip += " — " + fmtDist(water.dist_km * 1000, 1) + " away, this station alone";
+    const wTrust = waterTrust(water);
+    const wOut = off != null && (wTrust.level === "remote" || wTrust.stale);     // effectiveWaterOffset's own test
+    const wManual = !!water && water.source === "manual";
+    const wKind = wManual ? "manual override" : (water && water.data_kind === "predicted") ? "predicted" : "live";
+    const wWhy = [wTrust.level === "remote" ? "station " + fmtDist(wTrust.km * 1000, 0) + " away" : "",
+                  wTrust.stale ? fmtAge(wTrust.age_s) + " old" : ""].filter(Boolean).join(", ");
+    const offTxt = off != null ? (off >= 0 ? "+" : "") + off.toFixed(2) + " m" : "";
+    let corrTip;
+    if(wManual){
+      corrTip = "Manual override: the number typed in the Water m box, added to every charted depth in place of any "
+              + "station's level. Empty the box to go back to the station.";
+    } else {
+      corrTip = (water && water.name) ? "CO-OPS " + water.station + " " + water.name : "live water level";
+      if(wsta.length > 1){
+        corrTip += " — the " + (wOut ? "reading" : "applied offset") + " is an inverse-distance blend of " + wsta.length + " stations: "
+                 + wsta.map(g=>(g.id + " " + (g.name||"") + " " + (g.dist_km!=null ? fmtDist(g.dist_km * 1000, 1) : "")).trim()).join("; ")
+                 + ". The station named here is the nearest reporting one, not the whole answer.";
+      } else if(water && water.dist_km!=null){
+        corrTip += " — " + fmtDist(water.dist_km * 1000, 1) + " away, this station alone";
+      }
+      if(wOut) corrTip += "\n\nNOT APPLIED to charted depths (" + wWhy + "): every depth is read at chart datum. Type the "
+                        + "real local level in the Water m box if you know it.";
+      else if(wKind === "predicted") corrTip += "\n\nA tide PREDICTION, not a measurement: no station here is reporting "
+                                              + "an observed level. It is applied.";
     }
     h += row("Correction",
-             (off != null ? `${off>=0?"+":""}${off.toFixed(2)} m live`
-                          : `<span style="color:var(--ink-faint);">none (uncorrected)</span>`)
-             + (wsta.length > 1 ? ` <span style="color:var(--ink-faint);">idw ${wsta.length}</span>` : ``),
+             (off == null ? `<span style="color:var(--ink-faint);">none (uncorrected)</span>`
+              : wOut ? `<span style="color:var(--warn);">none: ${offTxt} NOT applied</span>`
+                       + ` <span style="color:var(--ink-faint);">(${wWhy})</span>`
+              : `${offTxt} ${wKind}`
+                + (wsta.length > 1 && !wManual ? ` <span style="color:var(--ink-faint);">idw ${wsta.length}</span>` : ``)),
              corrTip + "\nMore: Operations manual 7.2 How far away is the tide you are using");
     }
     h += row("Horizontal", "WGS 84 · Mercator");
@@ -30902,6 +31020,13 @@ function linkConnected(s){ s = s || S; return !!((s.link && s.link !== "idle") |
 // ⚠ AND THE TAB HAS TO BE THE ONE IN CHARGE (review #14): every control this gates commands the boat, so a view-only
 // tab offers none of them. The stop-class controls are gated separately, and never on this.
 function canCommand(s){ s = s || S; return !!(s.armed && !s.estop) && supervising(); }
+// ⚠ FOLLOW HAS ONE RULE (2026-12-05): a transit line to drive, and the motion gate. Two lines grayed the Transit tab's
+// Follow and they did not agree: applyCmdState, on every frame, asked canCommand - armed, no E-STOP, THIS TAB IN CHARGE -
+// and updateTransitPanel, on every edit of the line, asked armed and no E-STOP alone. So in a view-only tab each point
+// dropped on the chart lit Follow until the next frame put it out - a live command button in a tab that may not command
+// (review #14) - and the hint beside it, written on an edit alone, went on saying "ARM to Follow" after she was armed.
+// pathReadings writes the button and the hint, from this; both of those callers end in it.
+function canFollow(s){ return transit.length >= 1 && canCommand(s); }
 function canSpawn(s){   s = s || S; return s.mode === "sim"; }        // a real boat can't be teleported
 function canSetHome(s){ return linkConnected(s); }                    // needs a live fix, not an arm
 
@@ -30975,10 +31100,8 @@ function applyCmdState(s){
   $("#b_reset").disabled = !canSpawn(s);         // sim power-cycle only (a real boat can't be refilled)
   // (the old "never leave placement armed on a real link" reset went with the spawn MODE:
   //  the menu row commands the spawn outright, so there is no armed state to leave behind.)
-  // transit Follow follows the same motion gate as Go-To (no survey plan needed)
-  const trf = $("#tr_follow");
-  if(trf) trf.disabled = !(transit.length>=1 && canCommand(s));
-  pathReadings();                                // the Path planning card: Go-To range and gate, the plan at its foot
+  // (transit Follow follows the same motion gate as Go-To - no survey plan needed - and pathReadings writes it: canFollow)
+  pathReadings();                                // the Path planning card: Go-To range and gate, Follow's gate, the plan at its foot
 }
 
 // --- live data via SSE --------------------------------------------------- //
@@ -31954,8 +32077,17 @@ READING IS ${fmtAge(trust.age_s)} OLD — nothing newer has reached the console,
     swn.style.color = warnCol ? "var(--warn)" : "";
     swn.style.opacity = ghost;
     swn.style.fontStyle = (trust.level==="local" && !trust.stale) ? "" : "italic"; }
+  // ⚠ THE BOX SHOWS THE OVERRIDE IN FORCE (2026-12-05). The override is the CONSOLE's (WaterLevel._manual), not this
+  // page's: it outlives a reload, and a second console window never typed it. The box was written only while there was NO
+  // override, so a page loaded under one showed an empty box reading "auto" beside a row marked "*" - and emptying the box
+  // is how an override is cleared, so the box said the opposite of what was in force. Now it holds that number. Never
+  // while the operator is typing in it, and not rewritten when it already says that number (what they typed stands as
+  // they typed it: "1.20" is not turned into "1.2").
   const so = $("#sp_water");
-  if(so && wl.source!=="manual" && document.activeElement!==so){ so.value=""; so.placeholder = off!=null ? off.toFixed(2) : "auto"; }
+  if(so && document.activeElement!==so){
+    if(wl.source!=="manual"){ so.value=""; so.placeholder = off!=null ? off.toFixed(2) : "auto"; }
+    else if(off!=null && parseFloat(so.value)!==off) so.value = String(off);
+  }
 }
 $("#sp_water").onchange = ()=>{
   const v = $("#sp_water").value.trim();
@@ -32354,7 +32486,9 @@ function renderRoc(){
         ? (home.closable ? " — MOVING, Return-to-Home chases it"
                          : " — MOVING FASTER THAN THIS ASV: Return-to-Home cannot overhaul it")
         : " (fixed)"))
-    : "No ROC HOME — Return-to-Home uses the boat's launch point.";
+    // (not "the launch point": HOME is wherever it now stands - her first fix, a Set Home point, or where she lay when a
+    //  ROC that was HOME was let go - 2026-12-05)
+    : "No ROC HOME — Return-to-Home goes to the boat's own HOME point, marked on the chart.";
 }
 // MOVING tag, with the vessel-dependent closing rate. `closable` comes from the server,
 // which compares the ship's speed against the ACTIVE V.VESSEL's top speed - the same

@@ -58,6 +58,15 @@
 //         reading it -> 12b; the survey speed, not the turn speed, reading it -> 12b
 //   12c   (the review of the review) WHERE NO APPROACH RADIUS WOULD SERVE, the note names the turn speed that would,
 //         or Arc alone, and the folded line says (turn speed); 5 mutations, 5/5 caught (12c, 13)
+//   16    FOLLOW HAS ONE RULE (2026-12-05): a line to drive and the motion gate (armed, no E-STOP, this tab in charge),
+//         written by pathReadings alone - the button and the hint beside it - on every frame and every edit of the line.
+//         Driven with the page's own canCommand and supervising. 10 mutations on scratch copies (ASV_HTML), 10/10 caught
+//         by 16: the second rule back in updateTransitPanel, or the write back in applyCmdState; the rule without the tab
+//         in charge, without a line, or wanting two points; pathReadings not writing the button; the hint keyed on armed
+//         alone, or without its VIEW ONLY or E-STOP words; updateTransitPanel no longer ending in pathReadings
+//   17    A REFUSAL'S ADVICE NAMES A CONTROL BY THE LABEL ON IT (2026-12-05): "Buffer m", read from the markup. 3
+//         mutations on scratch copies, 3/3 caught by 17: "Buf m" back in the Go-To's tip, or in the Return-to-Home's;
+//         the control relabeled under the tips
 //
 // TEETH (1d, 6b, 9) - 7 sidecar mutations RUN, 7/7 caught:
 //   Arr m back on the command bar -> 1d          the section before Route rules -> 1d
@@ -181,15 +190,17 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_TAB_OF = .*$"), d
   grab("setMode"), grab("pathDrawing"), grab("pathEmpty"), grab("pathSelect"), grab("pathDraw"), grab("pathStopDrawing"),
   grab("pathEscape"), grab("searchShown"), grab("setGotoTarget"), grab("gotoFromInputs"), grab("pathLen"), grab("pathTimeTxt"),
   grab("pathRender"), grab("pathReadings"), grab("epochOfLocalInput"), grab("clockHMS"), grab("dateHMS"),
+  grab("canFollow"),                 // Follow's one rule, which pathReadings writes the button and its hint from (16)
   // the Survey tab's Pattern / Bounded switch (2026-10-16, 2e-2g)
   grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyMode"), grab("boundaryActive"),
   // the Survey tab's sections (2026-11-21, item 5, 13)
   grab("lsBool"), decl("^const SV_SECS = .*$"), decl("^const svFold = .*$"),
   // an eased turn's spiral, for the Run section's line (13; the review of 2026-11-30)
   grab("easeLsM"), grab("easeRemedy")].join("\n");
-function world(ls) {
+// (`opts.realGate`, check 16: the page's own canCommand and supervising instead of the stub keyed on `armed`)
+function world(ls, opts) {
   const ids = ["#pathPanel", "#pp_draw", "#pp_fold", "#pp_rules", "#bnd_draw", "#r_draw", "#gt_lat", "#gt_lon", "#gt_range",
-    "#gt_time", "#gt_go", "#gt_hint", "#tr_len", "#tr_time", "#sr_len", "#wp_n", "#wp_lines", "#wp_len", "#pp_plan .ppsum",
+    "#gt_time", "#gt_go", "#gt_hint", "#tr_len", "#tr_time", "#tr_follow", "#tr_hint", "#sr_len", "#wp_n", "#wp_lines", "#wp_len", "#pp_plan .ppsum",
     "#pp_rules .pprsum", "#sp_mindepth", "#sp_buffer", "#sp_water", "#sp_nowake",
     "#pp_follow", "#pp_follow .pprsum", "#c_arrival", "#c_approach", "#c_completion",
     "#pp_tab_survey", "#pp_tab_search", "#pp_tab_transit", "#pp_tab_passage", "#pp_tab_goto", "#pp_tab_wpt",
@@ -228,7 +239,11 @@ function world(ls) {
     let pathTab = "survey", pathFold = false, pathRulesFold = false, pathFollowFold = false, gotoTarget = null, searchRouted = env.searchRouted;
     let pat = {A: null, B: null, C: null}, search = {type: "expbox", datum: null}, transit = [], asv = {lat: 43.07, lon: -70.71};
     let mission = {waypoints: [], lines: []}, armed = false, passageWps = [], S = null;
-    const canCommand = () => armed;
+    // the motion gate: a stub keyed on \`armed\` for the card's other checks; for Follow's one rule (16) the page's own
+    // canCommand and supervising, over the three names supervising reads
+    let SUPERVISES = true, supHolder = null; const CLIENT_ID = "this-tab";
+    ${opts && opts.realGate ? grab("supervising") + "\n" + grab("canCommand")
+                            : "const canCommand = () => armed, supervising = () => true;"}
     const leadInM = () => env.lead[0], leadOutM = () => env.lead[1], V = env.V;
     ${SRC}
     return { setMode, pathSelect, pathDraw, pathEscape, pathStopDrawing, searchShown, setGotoTarget, gotoFromInputs, pathRender,
@@ -238,7 +253,7 @@ function world(ls) {
              set: (k, v) => { if(k === "pat") pat = v; else if(k === "transit") transit = v; else if(k === "search") search = v;
                               else if(k === "boundary"){ boundary = v; boundaryClosed = v.length >= 3; } else if(k === "patClip") patClip = v;
                               else if(k === "mission") mission = v; else if(k === "armed") armed = v; else if(k === "tab") pathTab = v;
-                              else if(k === "S") S = v;
+                              else if(k === "S") S = v; else if(k === "supHolder") supHolder = v;
                               else if(k === "rulesFold") pathRulesFold = v; else if(k === "followFold") pathFollowFold = v; } };`)(env);
   return { api, D, bodies, log, env };
 }
@@ -881,6 +896,53 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /color:var\(--ink-faint\);/.test(SUM) && /font-weight:400;/.test(SUM)
               && /\n  #pathPanel \.pprules-head\{font-size:12px;\}/.test(H),
         () => JSON.stringify({ SEC, HEAD, SUM }));
+}
+
+// 16. FOLLOW HAS ONE RULE (2026-12-05). Two lines grayed the Transit tab's Follow and they did not agree: applyCmdState, on
+// every frame, asked canCommand (armed, no E-STOP, this tab in charge); updateTransitPanel, on every edit of the line,
+// asked armed and no E-STOP alone - so a view-only tab's Follow lit at each point dropped, until the next frame - and the
+// hint beside it, written on an edit alone, went stale. Driven: the page's own canFollow, canCommand, supervising and
+// pathReadings, the state set as the console's frames set it.
+{
+  const w = world(null, { realGate: true }), a = w.api, fol = w.D["#tr_follow"], hint = w.D["#tr_hint"];
+  const LINE = [{ lat: 43.07, lon: -70.71 }, { lat: 43.08, lon: -70.70 }];
+  const at = (S, transit, holder) => { a.set("S", S); a.set("transit", transit); a.set("supHolder", holder === undefined ? null : holder);
+                                       fol.disabled = "unset"; a.pathReadings(); return [fol.disabled, hint.textContent]; };
+  const ON = { armed: true, estop: false }, MORE = " Click to add more points.";
+  const r = { empty: at(ON, []), unarmed: at({ armed: false, estop: false }, LINE), on: at(ON, LINE),
+              one: at(ON, LINE.slice(0, 1)), viewOnly: at(ON, LINE, "another-tab"), mine: at(ON, LINE, "this-tab"),
+              estop: at({ armed: false, estop: true }, LINE), estopArmed: at({ armed: true, estop: true }, LINE) };
+  const PANEL = grab("updateTransitPanel"), CMD = grab("applyCmdState");
+  check("16. FOLLOW HAS ONE RULE - a line to drive, and the motion gate (armed, no E-STOP, THIS TAB IN CHARGE) - written in "
+        + "one place: lit with a line of one point or more by the tab in charge, armed; off - the hint saying which term "
+        + "is missing - with no line, unarmed, under an E-STOP, and in a view-only tab however armed; and neither "
+        + "updateTransitPanel nor applyCmdState writes the button or its hint - each ends in pathReadings, which does",
+        () => r.empty[0] === true && /^Press Draw, then click the chart to drop transit points/.test(r.empty[1])
+              && r.unarmed[0] === true && r.unarmed[1] === "ARM to Follow." + MORE
+              && r.on[0] === false && r.on[1] === "Follow to drive the transit (ENC-routed), or click to add more points."
+              && r.one[0] === false && r.mine[0] === false && r.mine[1] === r.on[1]
+              && r.viewOnly[0] === true && r.viewOnly[1] === "VIEW ONLY: press TAKE OVER in the top bar to Follow from this tab." + MORE
+              && r.estop[0] === true && r.estop[1] === "Clear the E-STOP, then ARM to Follow." + MORE
+              && r.estopArmed[0] === true && r.estopArmed[1] === r.estop[1]
+              && !/tr_follow|tr_hint/.test(PANEL) && !/tr_follow|tr_hint/.test(CMD)
+              && /\n  pathReadings\(\);\n\}$/.test(PANEL) && /\n  pathReadings\(\);[^\n]*\n\}$/.test(CMD)
+              && H.split('$("#tr_follow")').length === 3              // its click binding, and pathReadings' one write
+              && /function canFollow\(s\)\{ return transit\.length >= 1 && canCommand\(s\); \}/.test(H),
+        () => JSON.stringify(r));
+}
+
+// 17. A REFUSAL'S ADVICE NAMES A CONTROL BY THE LABEL ON IT (2026-12-05). The Go-To's and the Return-to-Home's refusal tips
+// said to lower the "Buf m"; the control, under Route rules on this card, is labeled "Buffer m". The label is read from
+// the markup here, not retyped, so the two cannot part again without this going red.
+{
+  const LBL = (H.match(/<label>([^<]*)<\/label><input[^>]*id="sp_buffer"/) || [])[1];
+  const GOTO = grab("doGoTo"), RTH = grab("doRTH");
+  check("17. the Go-To's and the RTH's refusal tips name the buffer control by the label on it (Buffer m), and no "
+        + "text in the page calls it anything shorter",
+        () => LBL === "Buffer m" && GOTO.includes('"Try a point on the near side of it, or lower the ' + LBL + ' / relax the nogo enforce toggles."')
+              && RTH.includes('"Reposition Home to clear water, or relax the nogo (' + LBL + ' / enforce toggles)."')
+              && !/\bBuf m\b/.test(H),
+        () => JSON.stringify({ label: LBL, goto: (GOTO.match(/or lower the [^"]*/) || [""])[0], rth: (RTH.match(/or relax the nogo [^"]*/) || [""])[0] }));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

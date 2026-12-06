@@ -261,15 +261,24 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
   check("6b. RED ON THE CONSOLE'S WORD, AMBER FOR THE SUPERVISING CHART COVERED: no word from the console, or one older than "
         + "CHART_WATCH_FRESH_MS, says nothing; the supervising chart covered is amber, in view nothing, and another chart's "
         + "word nothing; a stale post is red and says how long, even with the chart's word that it is covered, and names "
-        + "the Edge setting that keeps the console awake (\"Never put these sites to sleep\", 127.0.0.1); a post held "
+        + "the Edge setting that keeps the console awake (\"Never put these sites to sleep\") and the site to add to it, "
+        + "localhost - the address the console's own launcher opens its windows at - with 127.0.0.1 named only as the "
+        + "address typed by hand; a post held "
         + "by a chart that is planning is not red; no chart holding the post is nothing for the stale time - a chart loading "
         + "alongside - and red after it, and still red once the console has forgotten a chart that stopped long ago",
         () => got.noWord === "none" && got.oldWord === "none" && got.covered === "amber:hidden" && got.inView === "none"
               && got.unasked === "none" && got.otherTab === "none"
               && got.stale && got.stale.level === "red" && got.stale.why === "stale" && /STOPPED ANSWERING/.test(got.stale.text)
               && /for 14 s/.test(got.stale.text) && /closed, asleep in the browser, or stuck/.test(got.stale.text)
-              // and the one Edge setting that keeps a tab from being put to sleep, and what to add to it (2026-10-18)
-              && /add 127\.0\.0\.1 under "Never put these sites to sleep"/.test(got.stale.text)
+              // and the one Edge setting that keeps a tab from being put to sleep, and what to add to it (2026-10-18).
+              // ⚠ THE SITE IS THE ONE THE CONSOLE OPENS (2026-12-05): Edge takes localhost and 127.0.0.1 for two sites,
+              // and the launcher opens localhost - the banner said 127.0.0.1, an exception that covered no window the
+              // console had opened. So: localhost is what to add, 127.0.0.1 only for an address typed by hand, and the
+              // launcher's own line is read here, so a launcher that opens another host fails this beside the banner.
+              && /add localhost under "Never put these sites to sleep"/.test(got.stale.text)
+              && !/add 127\.0\.0\.1 under/.test(got.stale.text)
+              && /add 127\.0\.0\.1 as well only if you type that address by hand/.test(got.stale.text)
+              && /url = "http:\/\/%s:%d\/" % \("localhost" if args\.host in \("0\.0\.0\.0", "127\.0\.0\.1"\) else args\.host, args\.port\)/.test(PY)
               && /edge:\/\/settings\/system\/managePerformance/.test(got.stale.text)
               && got.planning === "none" && got.noneYet === "none"
               && got.none && got.none.level === "red" && got.none.why === "none" && /NO CHART WINDOW/.test(got.none.text)

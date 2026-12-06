@@ -29,6 +29,9 @@
 //     the isFinite guard dropped from the roc-motion handler      -> 9
 //     the guard written `if(rng && brg)` instead of isFinite      -> 3   (a real 0 refused)
 //     the activeElement guard dropped from the write-back         -> 7   (fights the typist)
+//   2026-12-05, check 11 (the No ROC HOME wording), 4 sidecar mutations, each -> 11:
+//     the label back to "(use launch point)"; the tip back to "revert to the boat's own launch / first-fix home
+//     point"; the hint back to "uses the boat's launch point"; the button posting another op
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -46,6 +49,8 @@ const vm = require("vm");
 // ASV_HTML points this at a SIDECAR copy for a mutation run - see the note in ais_table.js.
 const ASV_HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html");
 const H = fs.readFileSync(ASV_HTML, "utf8");
+// the console's own source, for check 11: what the card SAYS about HOME is held to what the console DOES with it
+const PY = fs.readFileSync(path.join(process.env.ASV_APP || path.join(__dirname, ".."), "asv_console.py"), "utf8");
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -307,6 +312,35 @@ check("1. the live-refresh branch writes the offset and motion boxes back, not j
   check("10. a SHORE row, which has no motion boxes, survives the live branch",
         () => !threw && String(offVal) === "15",
         () => threw ? "THREW: " + threw : "shore offset box reads " + JSON.stringify(offVal));
+}
+
+// 11. THE "No ROC HOME" BUTTON SAYS WHAT IT DOES (2026-12-05). Its label read "(use launch point)", its tip "revert to
+// the boat's own launch / first-fix home point" and the card's hint "Return-to-Home uses the boat's launch point". The
+// console does none of that: when the ROC that was HOME is let go, the Engine drops that HOME and plants HOME at the
+// boat's PRESENT fix on the same frame (tests/run_link_control.py 9d drives it), and with no ROC as HOME the button
+// changes nothing - HOME stays wherever it stands (her first fix, a Set Home point). So the three say that, and the
+// console's rule is read here beside them: a console that did something else with HOME fails this, not the operator.
+{
+  const btn = H.match(/<button class="ctl small" id="roc_home_clear" title="([^"]*)"[^>]*>([^<]*)<\/button>/) || [];
+  const tip = (btn[1] || "").replace(/&#10;/g, "\n"), label = btn[2] || "";
+  const none = card(Object.assign(snap(), { home_id: null }));          // a ROC on the card, none of them HOME
+  const hintNone = none.ctx.$("#roc_hint").textContent;
+  const hintHome = card().ctx.$("#roc_hint").textContent;              // the same ROC as HOME: the hint names it
+  const rule = /if self\.home_source is not None:\s+self\.home = None\s+self\.note = \("Home was following a ROC that is no longer selected - "\s+"home is now the present position\."\)/.test(PY);
+  const posts = /\$\("#roc_home_clear"\)\.onclick = \(\)=> rocPost\(\{op:"clear_home"\}\);/.test(H);
+  check("11. THE No ROC HOME BUTTON SAYS WHAT IT DOES: the console drops a HOME that was a ROC's and HOME becomes the "
+        + "boat's present position (its own rule and note, read from asv_console.py), so the button's label says HOME "
+        + "goes to her position, its tip that HOME moves to the boat's present position and NOT back to her launch "
+        + "point, and the hint with no ROC as HOME that Return-to-Home goes to the boat's own HOME point - none of the "
+        + "three promises the launch point; the button posts clear_home; and a ROC that is HOME is still named",
+        () => rule && posts
+              && label === "No ROC HOME (HOME to her position)"
+              && /^Stops Return-to-Home following a ROC\. If a ROC was HOME, HOME moves to the boat's present position, not back to her launch point\.\nMore: Operations manual /.test(tip)
+              && !/revert|first-fix/.test(tip)
+              && /^No ROC HOME/.test(hintNone) && /Return-to-Home goes to the boat's own HOME point/.test(hintNone)
+              && !/launch/i.test(hintNone)
+              && /^HOME: Mothership/.test(hintHome),
+        () => JSON.stringify({ rule, posts, label, tip: tip.split("\n")[0], hintNone, hintHome }));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
