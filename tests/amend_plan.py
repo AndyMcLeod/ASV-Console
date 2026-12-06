@@ -30,7 +30,7 @@ Checks 1-8 drive `SimVcu` in-process. Checks 9-16 drive a REAL console over the 
 because the gates on the amendment are an interaction between the endpoint, the engine's
 run state and the link - and a 409 in words rather than a 500 is a property of that seam.
 
-TEETH - ELEVEN mutations RUN against a sidecar copy of asv_console.py, all eleven killed,
+PROVEN BY MUTATION - ELEVEN mutations RUN against a sidecar copy of asv_console.py, all eleven killed,
 and the checks each one turned red:
     amend_plan resets _wp_index (i.e. it is upload_plan again)      -> 3, 10
     the flown prefix is discarded rather than kept                  -> 3, 10

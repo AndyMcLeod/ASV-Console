@@ -10,7 +10,7 @@
 //
 //   node tests/storage_banner.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 11 sidecar mutations RUN, 11/11 caught:
+// PROVEN BY MUTATION - 11 sidecar mutations RUN, 11/11 caught:
 //   the banner claims the compression whatever the console does -> 6
 //   posted on every frame -> 2c, 3, 3b, 4             never taken down -> 3, 3b, 4
 //   takes down any banner -> 3                        not measured read as low -> 4

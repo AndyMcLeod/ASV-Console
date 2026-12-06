@@ -28,7 +28,7 @@ has already cost this repo a `speeds` field out of a mission load. The keys are 
 once in STATIC_KEYS now, and this check reads THAT list rather than restating it, so adding
 a particular cannot silently fail to ship.
 
-TEETH - six mutations RUN against a sidecar copy; the predictions below are what the runs
+PROVEN BY MUTATION - six mutations RUN against a sidecar copy; the predictions below are what the runs
 actually printed, not what was guessed first:
   drop Dimension from _static_from_aisstream   -> 8, 8b
   make _dims treat all-zero as a real hull     -> 4, 8b

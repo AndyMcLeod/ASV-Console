@@ -23,7 +23,7 @@
 //   7   surveyTideMoved: no flag before its start; after it, as before
 //   8   the start and duration fields: the Start typed 24-hour <-> epoch, a half-typed time is no start; settings round
 //       trip; 8c the page's own surveyWindowChanged - a Start that does not read changes nothing, the field put back;
-//       8d the Duration written back as what stands (the review of 2026-11-29). TEETH: on 1f63658 8d fails - 72
+//       8d the Duration written back as what stands (the review of 2026-11-29). PROVEN BY MUTATION: on 1f63658 8d fails - 72
 //       taken as 24 h with the field still 72, and 0 or -1 as no duration, nothing said
 //   9   waitPlan (phase 4, in place of holdWaitRisk's refusal): the wait point searched at the lower of the water
 //       now and the lowest predicted at the start from her arrival to one tide past it, the chart read over the
@@ -311,7 +311,7 @@ console.log("A survey's start time and duration:");
 // typed field can hold a typo a date-time field never could: one that does not read must not silently become "on arrival"
 // (a start EARLIER than meant, the punch cut for the water from now) - it changes nothing, the field goes back to the
 // window's start, and the note says what was not read and what stands. A start that reads is written as the card writes it.
-// TEETH (sidecar mutants, 2026-11-29, 7 of 7 killed here): an unread start made no start; the field not put back; the
+// PROVEN BY MUTATION (sidecar mutants, 2026-11-29, 7 of 7 killed here): an unread start made no start; the field not put back; the
 // folded line not read again; a start that reads not written back; no note; a note without the start that stands; an
 // unread start swallowing the duration typed beside it.
 {

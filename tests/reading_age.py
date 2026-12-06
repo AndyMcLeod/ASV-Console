@@ -30,7 +30,7 @@ age - is tests/water_trust.js 16-21 and tests/reading_age.js.
 
     python tests/reading_age.py     # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 20 mutations RUN in a scratch clone on the final code, 20/20 caught, none by a crash (recorded results):
+PROVEN BY MUTATION - 20 mutations RUN in a scratch clone on the final code, 20/20 caught, none by a crash (recorded results):
   * a raising pass ends the monitor again (no handler)    -> caught by 2, 3, 4, 5, 7, 11
   * the monitor's error never cleared                     -> caught by 3, 7, 11
   * the failure printed on every failing pass             -> caught by 3

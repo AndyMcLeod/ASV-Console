@@ -32,7 +32,7 @@
 //
 //   node tests/port_slew.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH. Thirteen whole-function mutations run against a sidecar copy of the page; the
+// PROVEN BY MUTATION. Thirteen whole-function mutations run against a sidecar copy of the page; the
 // check numbers below are the ones that ACTUALLY went red, not the ones that looked likely:
 //   planSlew: drop the antimeridian unwrap (fly the long way)  -> 8, 9
 //   planSlew: never zoom out (a straight pan at survey zoom)   -> 3, 4, 6, 7
@@ -107,7 +107,7 @@ const path = require("path");
 const { TILE, worldPx, worldToLatLon, distTo } = require("../static/js/geodesy.js");
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run. The header above says the
-// teeth were verified against one -- and there was no way to point it at one: every
+// checks were proven by mutation against one -- and there was no way to point it at one: every
 // mutation had to be made in static/asv.html itself. A sweep run without this reads the
 // REAL page and scores every mutant as SURVIVED, which is how six of them looked when
 // check 17 was written (2026-09-21).

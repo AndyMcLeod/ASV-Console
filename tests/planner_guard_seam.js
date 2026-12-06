@@ -41,7 +41,7 @@
 // the router sends them at the operator's plain buffer, and the guard is what covers them -
 // which is what it is for.
 //
-// TEETH (recorded 2026-09-19; each mutation applied to a sidecar, the suite and the four
+// PROVEN BY MUTATION (recorded 2026-09-19; each mutation applied to a sidecar, the suite and the four
 // punch/guard suites re-run, source restored and verified byte-identical after each):
 //   guardStandoffM returns the bare buffer (the seam reopened)      -> 1, 3
 //   guardStandoffM drops the buffer FLOOR (calm water narrows)      -> 1, 2

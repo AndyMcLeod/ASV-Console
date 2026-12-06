@@ -63,7 +63,7 @@
 //        and got the whole defect back): its build's ask with no limit, then its cancel, put to the console as it sends
 //        them, in both orders - the way home's read is never stopped, and she is planned on her FIRST ask (the console
 //        counts the asks on a read; a cancel takes back one; an ask never joins a read being stopped).
-//   TEETH (scratchpad mut_cc.py: 13 page mutants on scratch copies through ASV_HTML, 17 of asv_console.py on a sidecar app
+//   PROVEN BY MUTATION (scratchpad mut_cc.py: 13 page mutants on scratch copies through ASV_HTML, 17 of asv_console.py on a sidecar app
 //   through ASV_APP, 1 with both; killed = the suite red AND the named check red; the real sources' sha1 unchanged):
 //     THE ORIGINAL DEFECT (no limit in the ask, the read past 60 tiles canceled)      -> 16s (and 16u; fuel_rth 11f)
 //     the limit dropped from the ask (and 16u); the error judged before the count; the

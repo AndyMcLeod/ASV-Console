@@ -46,7 +46,7 @@ THE CONTRACTS OTHERWISE (read from the code, asserted live):
 
     python tests/home_spawn.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH (recorded results, not predictions; the runner scores a missing anchor as SKIP and a
+PROVEN BY MUTATION (recorded results, not predictions; the runner scores a missing anchor as SKIP and a
 crash as its own outcome, never as "caught"):
   * sethome IGNORES an explicit lat/lon (the pre-2026-08-08 rule)  -> caught by 2a
   * ... and the mirror: a bodyless sethome uses the LAST explicit  -> caught by 2b, which

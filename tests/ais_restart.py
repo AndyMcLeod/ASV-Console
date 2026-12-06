@@ -12,7 +12,7 @@ watchdog only ever asks proc.poll()) and a start function that counts, so no ser
 
     python tests/ais_restart.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 11 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
+PROVEN BY MUTATION - 11 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
 11/11 caught:
     a dead service never started again -> 1, 2, 3, 6, 8   restarted at once, no wait -> 1, 2, 6
     the wait never doubles -> 2, 6                        the wait has no ceiling -> 2
@@ -30,7 +30,7 @@ exiting ran on unwatched. The watchdog now asks its /health every AIS_PROBE_S (_
 stops it as hung after AIS_HUNG_PROBES unwell answers in a row. 11-14 drive the look on the explicit clock over a stub
 probe; 15 the REAL probe against ais_service.make_handler, a wedged listener, an empty port and a wrapped refusal; 16
 the console's own start and stop over a REAL child process that listens and never answers.
-TEETH - 17 more mutations RUN on a scratch copy of the tree (-B), 17/17 caught:
+PROVEN BY MUTATION - 17 more mutations RUN on a scratch copy of the tree (-B), 17/17 caught:
     the service never asked -> 11-13, 16          hung at the first unwell answer -> 11, 12, 16
     a good answer keeps the count -> 12           the hung service not stopped -> 11, 16
     the hang reported as an exit -> 11, 16        the hang named by its last look only -> 11b

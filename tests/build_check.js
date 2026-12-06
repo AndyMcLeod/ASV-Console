@@ -14,7 +14,7 @@
 //
 //   node tests/build_check.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 8 sidecar mutations RUN, 8/8 caught:
+// PROVEN BY MUTATION - 8 sidecar mutations RUN, 8/8 caught:
 //   the disk change not said -> 2, 4          an older console not said -> 3
 //   a reload never asked for -> 4             an unfilled page claims a version -> 5
 //   the pill never hidden again -> 6          the tooltip left behind -> 6

@@ -31,7 +31,7 @@ would have missed.
 
   python tests/completion_modes.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH (verified by mutation, not assumed): publish `run_completion` as the state's
+PROVEN BY MUTATION (verified by mutation, not assumed): publish `run_completion` as the state's
 "completion" and 3, 7, 8 and 9 fail. Have `_run_route` write the setting - the exact old
 code - and 3 and 7 fail. Have `start()` ignore `plan_completion()` and 10 fails. Break the
 mission-store cache refresh and 8 fails.

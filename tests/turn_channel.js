@@ -30,7 +30,7 @@
 // navigation channel") and 0 arc points remain inside. The checks below rebuild the
 // class hermetically - a synthetic channel + pile row, no network, no ENC cache.
 //
-// TEETH (verified by mutation, with the checks each one produces):
+// PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
 //     punchOut hands the turns plain `ko` again (the shipped fault)     -> 10
 //     channelTurnKeepouts grant inverted (!entered -> entered)          -> 2, 4
 //     channelTurnKeepouts neutered (always [])                          -> 2, 8, 9

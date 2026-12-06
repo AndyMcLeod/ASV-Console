@@ -25,7 +25,7 @@
 //
 //   node tests/hold_point.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - mutations RUN against sidecar copies, and the checks that went red:
+// PROVEN BY MUTATION - mutations RUN against sidecar copies, and the checks that went red:
 //   snapClearRadial searches ONE axis (degStep 180)                -> 3
 //   the snap margin drops the hold radius (buf only)               -> 4
 //   holdTarget ignores the snap and returns the operator's point   -> 7, 7b
@@ -257,7 +257,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
   // BELOW the hold radius: room for the boat, none for its wander. That band is where this
   // check has to stand, and it is reachable from the panel - Appr m accepts 0.5 to 50 m.
   //
-  // The last clause is the one with teeth: the disc the vessel is TOLD it has must cover the
+  // The last clause is the rigorous one: the disc the vessel is TOLD it has must cover the
   // disc the vessel will actually use. Before the gate was removed this returned
   // heldOff: null, moved 0 and holdClear 8.0 - a boat sent to wander 20 m round a point with
   // 8 m of water, and told in `hold_clear_m` that it had room.

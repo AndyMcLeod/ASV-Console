@@ -20,7 +20,7 @@
 //
 //   node tests/pattern_move_grip.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH (verified by mutation, not assumed): put the grip drawing back inside
+// PROVEN BY MUTATION (verified by mutation, not assumed): put the grip drawing back inside
 // drawPattern() and 5 fails. Drop the drawPatMoveGrip() call so nothing draws it after the
 // boat and 6 fails. Drop the grip mention from EITHER hint string and 7 fails. Take the
 // midpoint from the wrong anchor pair and 1 and 2 fail. Let the grip win a hit-test tie

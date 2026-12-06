@@ -19,7 +19,7 @@
 //
 //   node tests/unread_water.js   # exit 0 = pass
 //
-// TEETH - seventeen mutations RUN on scratch copies (scratchpad mutate_layered.py), all caught:
+// PROVEN BY MUTATION - seventeen mutations RUN on scratch copies (scratchpad mutate_layered.py), all caught:
 //   beyondChart ignores the unread squares                    -> 1, 1b, 3, 3b
 //   legs not sampled                                          -> 1, 1b, 3b
 //   no margin round a square                                  -> 1

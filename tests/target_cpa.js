@@ -40,7 +40,7 @@
 // check whose pattern occurs in its own subject's prose matches the prose. They strip line
 // comments before matching now.
 //
-// TEETH - five mutations RUN against a sidecar copy:
+// PROVEN BY MUTATION - five mutations RUN against a sidecar copy:
 //   CPA sign flipped (a past approach reported as future) -> 1, 2, 3, 4b, 6
 //   holding-station guard removed (divide by ~zero)       -> 4
 //   hull box centred instead of anchored on the antenna   -> 7

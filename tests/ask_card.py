@@ -23,7 +23,7 @@ holds the joins:
         handler the page has is accounted for, each scoped to its own fields or standing aside for a text field; the
         controls window relays only what is inside UI_BRIDGED.
 
-TEETH (2026-12-04): 13 mutants, all caught, each on the check written for it - in the page (ASV_HTML): the card added to
+PROVEN BY MUTATION (2026-12-04): 13 mutants, all caught, each on the check written for it - in the page (ASV_HTML): the card added to
 UI_BRIDGED (10), the window keydown's text-field guard removed (15), a new document-wide shortcut (15), the card left
 showing on the split chart (11), the controls ASK moved into the bridged column (12), the storage follow removed (13), the
 relay acting on every click (16), rc.ids widened to any field (15); in the widget (ASK_MANUALS_PY): the box's keydown not

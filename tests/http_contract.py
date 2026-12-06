@@ -49,7 +49,7 @@ SEQUENCE (arm -> upload -> start -> stop), which single-shot POSTs cannot reprod
 one covers BREADTH - every endpoint, including the ones no other suite touches. Both are
 worth having.
 
-TEETH (verified by mutation, with the check numbers each one actually produced):
+PROVEN BY MUTATION (verified by mutation, with the check numbers each one actually produced):
 
   POST side
     THE SHIPPED BUG - /api/ais/radius returns self._send(...)      -> 2, 3, 16
@@ -66,7 +66,7 @@ TEETH (verified by mutation, with the check numbers each one actually produced):
     a handler that BLOCKS instead of returning                     -> 6, 14
       RE-RUN 2026-09-19 against BOTH kinds of route, because the networked ones are retried
       now: /api/env (local, judged on one attempt) -> 6, 14; /api/tide (networked, so it has
-      to time out TWICE) -> 6, 14. The retry does not cost check 14 its teeth.
+      to time out TWICE) -> 6, 14. The retry does not cost check 14 its rigor.
   the networked-GET budget and its retry (2026-09-19)
     NET_GETS emptied - every GET back to one 25 s attempt          -> 14b
     the retry removed                                              -> 14b
@@ -470,8 +470,8 @@ try:
     # its header carries the measurements. This was found from there, 2026-09-19.)
     #
     # ⚠ A STALL IS RETRIED ONCE HERE RATHER THAN SKIPPED, and that is deliberate: check 14's
-    # teeth are a handler that BLOCKS instead of returning, and skipping these two routes
-    # would take those teeth off them. A blocked handler blocks again. A slow upstream does
+    # rigor rests on a handler that BLOCKS instead of returning, and skipping these two routes
+    # would remove that rigor from them. A blocked handler blocks again. A slow upstream does
     # not, because the abandoned fetch completes server-side and the answer is cached after
     # it - tide_series holds its series 300 s, fetch_tile writes the tile to disk (measured:
     # an abandoned cold chart extract answered in 1.30 s on the next call). Only a SECOND
@@ -576,7 +576,7 @@ check("14. ... and none of them HUNG — a GET that never sends looks exactly li
 # never runs, so nothing else here would notice it going wrong, or going away. getp is
 # stubbed because the point is the DECISION, not a real stalled upstream: a networked route
 # that stalls once and then answers is the upstream, one that stalls TWICE is a hang, and a
-# route with no upstream gets no second chance at all - which is where check 14's teeth live
+# route with no upstream gets no second chance at all - which is where check 14's rigor lives
 # (the blocking-handler mutation, above).
 _calls = []
 

@@ -32,7 +32,7 @@ tests/lib/console_state.py), and nothing a test does is written beside the progr
         program that imports the module gets the same message; a file that is not JSON, and one that is not there,
         stop the same way. Here because this suite already starts consoles from a COPY of the program: the file
         broken is the copy's, never the tree's.
-TEETH - 11 mutations RUN in a scratch clone, 11 killed, no crash:
+PROVEN BY MUTATION - 11 mutations RUN in a scratch clone, 11 killed, no crash:
     the plan / comms settings / port registry not moved         -> 2, 2b, 3 (each)
     the session logs / ROC registry not moved                   -> 2b, 3 (each)
     the logger's folder left at its class-definition default    -> 2b, 3

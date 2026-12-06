@@ -21,7 +21,7 @@
 //
 //   node tests/survey_lead.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH — 28 mutations against a SIDECAR (ASV_HTML), all killed, 2026-09-08. Six of them
+// PROVEN BY MUTATION — 28 mutations against a SIDECAR (ASV_HTML), all killed, 2026-09-08. Six of them
 // are graded by OTHER suites, because that is where the seam they break is driven:
 // tests/strike_run.js 24b-24e (the coverage midpoint a strike is matched on) and
 // tests/survey_transit_roles.js 15-15e (the real accumLineTime / currentLegLine, flown).
@@ -525,7 +525,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
 // not fit. The alternative to shortening it is shipping the pair UNSAFE and blocking
 // Upload over a settling distance the operator would have given up in a heartbeat.
 //
-// TEETH - 7 more mutations against the sidecar, all killed, 2026-09-08:
+// PROVEN BY MUTATION - 7 more mutations against the sidecar, all killed, 2026-09-08:
 //   LEAD_GIVE never reaches 0 / is not descending      -> 36
 //   the ladder fires on every reversal, not a refusal  -> 36
 //   patClip re-cut but patLead left saying the old figure -> 36

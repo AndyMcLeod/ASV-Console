@@ -151,7 +151,7 @@ check("4c. the model the ladder is handed keeps the wreck and the far bank, and 
   "true model " + nPolys(ko) + " features -> filtered " + nPolys(koG)
   + "; the wreck and the far bank still earn every rung on the same frame");
 
-check("4d. TEETH: emptying UNGRANTABLE_KINDS would grant the wreck at a berth",
+check("4d. PROVEN BY MUTATION: emptying UNGRANTABLE_KINDS would grant the wreck at a berth",
   () => B.UNGRANTABLE_KINDS.length === 4
         && B.UNGRANTABLE_KINDS.every(k => !B.grantableKind(k))
         && B.grantableKind("a dock / pier") && B.grantableKind("the shoreline"),
@@ -166,7 +166,7 @@ check("5. the corridor half-width is the hull's own scale, and is BUFFER-INDEPEN
   + "buffer: anchoring it to the buffer meant raising the buffer for safety WIDENED the "
   + "exemption, which is a control that makes the console more cautious making it less so");
 
-check("5b. TEETH: the PLACE conjunct actually refuses - a pier 300 m down the bay is outside it",
+check("5b. PROVEN BY MUTATION: the PLACE conjunct actually refuses - a pier 300 m down the bay is outside it",
   () => B.inCorridor({ e: 4, n: 20 }, SPINE, 3, HALF)
         && !B.inCorridor({ e: 300, n: 20 }, SPINE, 3, HALF)
         && !B.inCorridor({ e: 4, n: 300 }, SPINE, 3, HALF),
@@ -223,7 +223,7 @@ check("12. the give self-scales, and at the RECORDED 0.97 m berth a flat 5 m cou
   + "can never fire, so the best set-back detector in the design was blind in the one place "
   + "it was needed (New Castle, 2026-09-18)");
 
-check("12b. TEETH: a flat 5 m give is UNDETECTABLE at the recorded berth - this is the check for it",
+check("12b. PROVEN BY MUTATION: a flat 5 m give is UNDETECTABLE at the recorded berth - this is the check for it",
   () => {
     // The grant ends when berthClearM < cMax - give. With a FLAT 5 m give that threshold is
     // NEGATIVE at a 0.97 m berth, so no clearance she can physically report ever crosses it -
@@ -438,7 +438,7 @@ check("15c. the stand-down is ASKED at the escape, in front of the older episode
   + "stripped). A new gate in front of an old one silently takes that gate's coverage away, "
   + "which is why 15b exists as well as 15");
 
-check("15d. TEETH: only the ACTION is held - the alarm, the readout and the lower rungs are not",
+check("15d. PROVEN BY MUTATION: only the ACTION is held - the alarm, the readout and the lower rungs are not",
   () => {
     const esc = HC.indexOf("guardEscapeAt = Date.now();");
     const helmGate = HC.indexOf("!heldMs");

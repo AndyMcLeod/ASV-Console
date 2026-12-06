@@ -24,15 +24,15 @@ What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp
     of the predicted strength at the 7 stations where it has water, no gain the calibration accepts, none accepted);
   * the station cache works OFFLINE once filled, and a failed refresh keeps what it has;
   * (the review of 2026-11-29) a cached table or station list that is JSON in the wrong shape is no copy, and is
-    fetched again (22, 22b). TEETH: both fail on 1f63658 - a TypeError out of ensure(), and "no station within reach";
+    fetched again (22, 22b). PROVEN BY MUTATION: both fail on 1f63658 - a TypeError out of ensure(), and "no station within reach";
   * (the same review) a model window clipped at its model's own edge holds her there: fetched once, no frame waking
-    the thread (12c). TEETH: on 1f63658, 5 fetches in 5 passes and 20 of 20 frames woke it;
+    the thread (12c). PROVEN BY MUTATION: on 1f63658, 5 fetches in 5 passes and 20 of 20 frames woke it;
   * the console's monitor: with no other layer its reading IS the OFS reading, unchanged; with stations it is the
     fusion; `field_at` varies with position and never raises; and the simulator is set by the stream at HER OWN
     position, every tick;
   * (2026-11-30, Andy at Pago Pago: "fix it") a model window or a station list that could not be read is asked again
     after 1, 2, 4 and 8 min, then every POLL_S, and a read that works starts the waits over; the note names what
-    failed - the cause a URLError wraps, an HTTP status - and when it is asked again (23-23c). TEETH: on a374416 the
+    failed - the cause a URLError wraps, an HTTP status - and when it is asked again (23-23c). PROVEN BY MUTATION: on a374416 the
     wait was POLL_S after every failure and the note said "(URLError)".
 
     python tests/stream_fusion.py      # exit 0 = pass, 1 = fail   (stdlib only, no network)

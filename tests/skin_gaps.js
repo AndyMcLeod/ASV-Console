@@ -24,7 +24,7 @@
 //   * a gap becomes a `dock` feature with its OWN kind, the keep-out model takes that kind, and it follows the
 //     structure toggle (9-9c).
 //
-// TEETH (each a mutation of static/js/skin.js or keepouts.js, run against this suite):
+// PROVEN BY MUTATION (each a mutation of static/js/skin.js or keepouts.js, run against this suite):
 //   * no edge cancels, every ring left standing                              -> 3-3e fail (2 does not: with the
 //     shared edges left in, the turn rule still traces the Z gap out of the raw rings - 2 is the multi-polygon
 //     gap's check, 3 is the cancellation's)

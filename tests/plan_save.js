@@ -10,7 +10,7 @@
 //
 //   node tests/plan_save.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 8 mutations against a sidecar (ASV_HTML), 8 killed, each by the check written for it:
+// PROVEN BY MUTATION - 8 mutations against a sidecar (ASV_HTML), 8 killed, each by the check written for it:
 //   the revision not sent -> 1, 2          the answer's revision not adopted -> 1, 2, 4
 //   saves not one at a time -> 2           a conflict handled like any failure -> 3
 //   a conflict does not stop saving -> 3   other failures silent -> 4
@@ -20,21 +20,21 @@
 // stops before its summary line reports FAIL 0.
 //
 // REVIEW #11 (7-11): a page that has not loaded the plan saves nothing and retries the load; RESET, CLR PLAN
-// and dropping a held survey ask even in the simulator. TEETH - 9 more sidecar mutations, 9 killed:
+// and dropping a held survey ask even in the simulator. PROVEN BY MUTATION - 9 more sidecar mutations, 9 killed:
 //   saves go before the plan has loaded -> 7      a failed load taken as a plan -> 8, 8b
 //   no retry after a failed load -> 8, 8b         the banner left up after the plan loads -> 8b
 //   an empty plan taken as a failed load -> 5, 8c RESET answered by the simulator again -> 9
 //   CLR PLAN with no question -> 10               CLR PLAN answered by the simulator -> 10
 //   dropping a held survey answered by the simulator -> 11
 //
-// THE WAYPOINT RADII (14-14c, 2026-11-30): the vessel's own until the operator types one. TEETH - 12 sidecar mutations
+// THE WAYPOINT RADII (14-14c, 2026-11-30): the vessel's own until the operator types one. PROVEN BY MUTATION - 12 sidecar mutations
 // of the page side, run with tests/min_depth_floor.js (19o) after a clean control, 12 killed (9 here, by the check
 // written for it): loadMission drops the flags -> 14; loadMission shows no field -> 14; an emptied field reads the old
 // 2/1 -> 14b; a typed number never flagged -> 14b; not held to its bounds -> 14b; Approach m not sent live -> 14b; a
 // field not refreshed to what the plan holds -> 14b; the vessel's approach read from her arrival -> 14b; Reset flags
 // the radii as typed -> 14c.
 // And the review of 2026-11-30 (14d, 14e; 14b widened): an untyped radius is THIS tab's vessel's once she is held,
-// a 0 typed is held to the field's minimum, and the no-flag lists carry every shipped hull's numbers. TEETH - on a
+// a 0 typed is held to the field's minimum, and the no-flag lists carry every shipped hull's numbers. PROVEN BY MUTATION - on a
 // scratch copy of the tree, each killed: the page's no-flag lists without them -> 14e; an untyped radius answered
 // late putting the old hull's back -> 14d; a no-flag view read as typed whatever its value -> 14, 14d; a 0 typed
 // the vessel's own again -> 14b; the console's lists without them -> 14e (and mission_store 21g); Approach m not

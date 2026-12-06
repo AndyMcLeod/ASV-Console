@@ -27,7 +27,7 @@ Drives a REAL console, the way tests/hold_station.py's back half does, because t
 of a run is state living behind the ARM gate and the link - not something a unit test of
 Engine.escape() in isolation would be exercising honestly.
 
-TEETH - mutations RUN, and the checks each one turned red:
+PROVEN BY MUTATION - mutations RUN, and the checks each one turned red:
     Engine.escape() passes "goto" instead of "escape" to _run_route      -> 2, 6
     the escape command drops its ARM gate                                -> 5
     reapproach() after an escape hold forgets the run's own behaviour    -> 6
@@ -236,7 +236,7 @@ try:
           "after STOP behavior=%s; after START behavior=%s; plan aboard %s -> %s waypoint(s)"
           % (s_stop["behavior"], s_re["behavior"], wp_before, wp_after))
 
-    # 9. THE CONTROL, and it is what gives 8 its teeth: an actual survey must still come back
+    # 9. THE CONTROL, and it is what makes 8 rigorous: an actual survey must still come back
     # a survey through the same two commands.
     api(port, "/api/cmd/stop", {})
     time.sleep(0.4)

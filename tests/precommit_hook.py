@@ -15,7 +15,7 @@ decides, and nothing is committed anywhere.
 
     python tests/precommit_hook.py     # exit 0 = pass, 1 = fail   (stdlib only; needs the sh Git ships)
 
-TEETH - 11 mutations RUN in a scratch clone, 11/11 caught (recorded results):
+PROVEN BY MUTATION - 11 mutations RUN in a scratch clone, 11/11 caught (recorded results):
   * the old list of paths that count restored             -> caught by 1, 2
   * nothing staged skips the suites                       -> caught by 1
   * Markdown alone runs the suites                        -> caught by 2
@@ -42,7 +42,7 @@ Each is written with a backslash in front now, and:
       nothing on stderr. Its PATH is pointed at nothing and it runs in a folder of its own, so a hook that IS
       broken starts no program here.
 
-TEETH for 9-10 - 19 mutations RUN on scratch copies of .githooks/ and tests/ (the real files hashed unchanged
+PROVEN BY MUTATION for 9-10 - 19 mutations RUN on scratch copies of .githooks/ and tests/ (the real files hashed unchanged
 after), 19/19 caught, each failing exactly the checks named (recorded results):
   * one bare backtick pair put back in an arm                                -> 9, 10
   * the hook as it stood on master 801e382, 78 bare backticks                -> 9, 10
@@ -284,8 +284,8 @@ try:
     #
     # A mutation sweep writes its mutants to a copy of static/asv.html and points the suite
     # at it with ASV_HTML. A suite that reads a FIXED path never sees them and scores every
-    # mutant as SURVIVED - which is worse than having no teeth at all, because the header
-    # then claims teeth it never had. Three suites were caught this way in two days
+    # mutant as SURVIVED - which is worse than having no rigor at all, because the header
+    # then claims rigor it never had. Three suites were caught this way in two days
     # (port_slew.js, off_track.js, turn_geometry.js), each time by a sweep that came back
     # unanimously clean.
     #
@@ -316,7 +316,7 @@ try:
                 unguarded.append("%s:%d" % (os.path.basename(js), src.count("\n", 0, m.start()) + 1))
     check("8. every read of static/asv.html in a suite goes through ASV_HTML, so a mutation "
           "sweep can point it at a sidecar - a suite reading a fixed path scores every "
-          "mutant SURVIVED and its teeth table is fiction",
+          "mutant SURVIVED and its proven-by-mutation table is fiction",
           # the floor proves the SCAN found them: a parser that matched nothing would
           # otherwise report "all guarded" and pass for ever. 32 today.
           lambda: not unguarded and page_reads >= 25,
@@ -331,7 +331,7 @@ try:
     # sentence. And one of the 39, `route`, is a program on Windows: ROUTE.EXE ran, with no arguments, every time
     # chart_box.js's advice printed. `sh -n` passes all of it - the word is run only when the advice prints.
     #
-    # 9 READS the arms, 9b is that reader's own teeth, and 10 ASKS sh: advice_for() is lifted out of the hook as
+    # 9 READS the arms, 9b is that reader's own proof by mutation, and 10 ASKS sh: advice_for() is lifted out of the hook as
     # text, defined by the real sh and called once for every arm. Two things keep 10 harmless on a hook that IS
     # broken: PATH is pointed at a folder that does not exist, so a word sh would run finds no program, and it
     # runs in a folder of its own, where a file a redirection made would be seen (and goes with the folder).
@@ -398,7 +398,7 @@ try:
     ]
     let_through = [name for name, sample in REFUSED if not shell_reads(sample)]
     wrongly = [name for name, sample, prints in ACCEPTED if shell_reads(sample) or shell_prints(sample) != prints]
-    check("9b. ... and the reader that says so has teeth: it refuses a backticked word, an unpaired backtick, a "
+    check("9b. ... and the reader that says so is rigorous: it refuses a backticked word, an unpaired backtick, a "
           "backticked word behind escaped backslashes, $( ), ${ }, $name, a positional parameter, $$, a bare quote and "
           "a backslash before the closing quote - and accepts each escaped form, reading it as sh prints it",
           lambda: not let_through and not wrongly,

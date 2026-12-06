@@ -30,7 +30,7 @@ THE OTHER CONTRACTS (read from the code, asserted live):
 
     python tests/log_routes.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - seven items RUN: six caught, one survival PREDICTED and earned by its pair
+PROVEN BY MUTATION - seven items RUN: six caught, one survival PREDICTED and earned by its pair
 (recorded results; house rules: missing anchor = SKIP, crash scored separately, source
 restored byte-for-byte):
   * THE DEFECT RESTORED: the collision rename dropped       -> caught by 3, 8

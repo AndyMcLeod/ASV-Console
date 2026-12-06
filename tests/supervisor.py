@@ -35,7 +35,7 @@ minutes between the two windows the console opens itself. The console's half of 
 
     python tests/supervisor.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 12 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
+PROVEN BY MUTATION - 12 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
 12/12 caught:
     the first tab in is not granted the post -> 2, 3, 4, 9   a second tab takes it by reporting in -> 3, 4
     a non-holder's command is not refused -> 4, 7            a stop is refused like anything else -> 5
@@ -49,7 +49,7 @@ which a mutation runner scores as a SURVIVAL. Everything outside a check() thunk
 recorded in tests/log_compress.py's header, three items earlier, which is how it was spotted here.
 (Written when 8b said "another tab takes the post by simply reporting in"; that line is now 8b + 8c, below.)
 
-TEETH for the 2026-09-16 fix - 9 mutations RUN the same way, 9/9 caught, none by a crash:
+PROVEN BY MUTATION for the 2026-09-16 fix - 9 mutations RUN the same way, 9/9 caught, none by a crash:
     a stale post goes to any tab that reports (the old rule) -> 8b
     a stale post goes to nobody -> 8c, 9, 10               steady ignores how old the previous report is -> 8b
     a first-ever report counts as steady -> 8b, 8c, 9, 10  stale after 6 s again -> 8
@@ -460,7 +460,7 @@ check("14. the supervising tab's AVOIDING record is served to every page - from 
       and served(busyKept, for_s=3.0, inherited=False)
       and lowered["avoiding"] is None and stalePub["avoiding"] is None and released["avoiding"] is None
       and forgotten["avoiding"] is None
-      # ⚠ TEETH (2026-11-03, the fourth review): the released null is the REPORTING GATE's answer - the record
+      # ⚠ PROVEN BY MUTATION (2026-11-03, the fourth review): the released null is the REPORTING GATE's answer - the record
       # itself is KEPT across a release, because a reload says "I am leaving" in exactly the same beacon as a
       # close. The forgotten null is the DROP's. Without these two internals the whole repair can be undone and
       # this check stays green - measured, 22/22 on the undone sidecar.

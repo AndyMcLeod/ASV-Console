@@ -42,7 +42,7 @@ after it, all four open - operations manual 15 pages / 6368 words, technical man
 6025, development guide 8 / 3604, quick start 3 / 965. This suite is the cheap stand-in for
 that, since Word is not available on every machine and cannot run in a hook.
 
-TEETH (verified by mutation, with the checks each one produces):
+PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
     remove the flatten in write(), restoring the original fault   -> 2, 5
     flatten but drop the arrays (valid XML, no code blocks)       -> 5
     corrupt one part's XML                                        -> 2

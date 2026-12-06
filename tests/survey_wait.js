@@ -32,11 +32,11 @@
 //   30     THE REVIEW, the alert: never over an advisory or a refusal, no nag while Continue is closed, said again when
 //          her state changes, taken down when the wait ends, the home notice not during a Continue.
 //   1, 6, 7 (the review of 2026-11-30) the wait point's margin is measured from the edge of HER hold disc: a DriX's
-//          4 m radius asks 4 m more water than a 2 m boat's. TEETH - on a scratch copy of the tree, each killed: the
+//          4 m radius asks 4 m more water than a 2 m boat's. PROVEN BY MUTATION - on a scratch copy of the tree, each killed: the
 //          margin from her point -> 1, 6, 7; a margin reaching only half the buffer past her edge -> 1, 6, 7;
 //          waitPointAt asking without her radius -> 1, 6, 7; asking with 2 m whatever hers -> 6.
 //   28b    (the review of the review, 2026-11-30) the way back onto a station asks the margin from the point where
-//          the one from her disc's edge finds no point (hold_point 6g4 holds the geometry), and says so. TEETH,
+//          the one from her disc's edge finds no point (hold_point 6g4 holds the geometry), and says so. PROVEN BY MUTATION,
 //          each killed: no fallback, a fallback on any refusal, one taken silently, the flag not passed -> 28b;
 //          the first leg asking from the point -> 21, 28b.
 //

@@ -27,7 +27,7 @@
 //
 //   node tests/buoy_lane.js      # exit 0 = pass, 1 = fail   (stdlib Node, no deps)
 //
-// TEETH: flip the starboard unit in channelLaneRoute (sbe/sbn), drop LANE_FRAC to 0, or
+// PROVEN BY MUTATION: flip the starboard unit in channelLaneRoute (sbe/sbn), drop LANE_FRAC to 0, or
 // neuter the function, and the side / lane-position assertions below fail.
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
@@ -557,7 +557,7 @@ const badLegsOf = (wps, world) => { let bad=0;
 const ungated = (()=>{
   const o = narrowChannelLane(buoyChannelLane(NB, ref, WW, 3).path, ref, WW, 3);
   return [NB[0], ...smoothTrack(o.path, ref, WW, 3)]; })();
-check("15. the scenario has TEETH: the un-gated lane pipeline crosses the pier",
+check("15. the scenario is RIGOROUS: the un-gated lane pipeline crosses the pier",
       badLegsOf(ungated, WW) >= 1,
       badLegsOf(ungated, WW) + " unlawful leg(s) without the gate - the Erie class, synthetically");
 const gatedRun = laneRun(WW, [{e:-80,n:0},{e:-80,n:1000}]);

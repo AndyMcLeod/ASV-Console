@@ -45,7 +45,7 @@
 //   * The console slows, and never steers. It commands nothing unless the boat is under
 //     autonomous command.
 //
-// TEETH: FIFTEEN mutations run against a sidecar copy of the page and the two modules;
+// PROVEN BY MUTATION: FIFTEEN mutations run against a sidecar copy of the page and the two modules;
 // the check numbers are the ones that actually went red, not the ones that looked likely.
 //   clearanceM: drop the "inside a poly is zero" test        -> 1, 2
 //   clearanceM: ignore ko.lines                              -> 1, 3
@@ -67,7 +67,7 @@
 //   page: the guard is never called from the tick            -> 17
 //   page: the clearance row never reaches the Intent card    -> 18
 //
-// TEETH, 2026-09-19 - THE HELM RUNG'S DWELL AND ITS BANNER (Andy: *"no dwell... and a cause
+// PROVEN BY MUTATION, 2026-09-19 - THE HELM RUNG'S DWELL AND ITS BANNER (Andy: *"no dwell... and a cause
 // the banner asserts that the code hasn't established"*). Five mutations landing here, run
 // against a sidecar page with every guard suite re-run; nothing survived:
 //   the dwell unwired from the action                       -> 15r, 15t
@@ -79,7 +79,7 @@
 //   firstOfEpisode always true (re-solve throttle gone)     -> 15v
 //   the first-action clause dropped (throttle only)         -> 15u
 //
-// TEETH, 2026-09-19 - THE BLIND READOUT (stage 0 of the departure work). Seven mutations,
+// PROVEN BY MUTATION, 2026-09-19 - THE BLIND READOUT (stage 0 of the departure work). Seven mutations,
 // all four guard suites plus frame_health, off_track, end_action and page_strict re-run for
 // each; nothing survived:
 //   blind substituted back to clear (the defect itself)    -> 15w, 15y, 15z
@@ -886,7 +886,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   // CONSECUTIVE frames with guardLevel and `slowed` carried and the clock stepped - the
   // transient a single-statement fixture never contains.
   //
-  // TEETH, sidecar ASV_HTML, 8 mutations, 8 killed (numbers are the checks that went red):
+  // PROVEN BY MUTATION, sidecar ASV_HTML, 8 mutations, 8 killed (numbers are the checks that went red):
   //   the in-lieu check removed                           -> 15k, 15m, 15n
   //   the slow-down always counted as taken               -> 15k, 15n
   //   the vessel's speed_key ignored, SOG only            -> 15o (SURVIVED until 15o was added:
@@ -1194,7 +1194,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
           + ". On the rising-edge test that second frame sent nothing at all, and nor did any "
           + "frame after it, because hold(3) never out-ranks helm(4)");
 
-    // 15p. THE SLOW RUNG READS THE BOAT'S SPEED, NOT THE SETTING (review #6). TEETH: the gate reading the setting again -> 15p (killed). Its gate asked
+    // 15p. THE SLOW RUNG READS THE BOAT'S SPEED, NOT THE SETTING (review #6). PROVEN BY MUTATION: the gate reading the setting again -> 15p (killed). Its gate asked
     // whether the role was CONFIGURED low - so a boat whose role is set low but is actually
     // running faster (a lost command, a resume, a transit) was never slowed. At 70 m and 6 kn
     // this guard reads `slow`.
@@ -1213,7 +1213,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
     // heading "enters" at zero seconds by definition, so "every heading enters a keep-out"
     // explained nothing there - what escapeCourse refuses from inside is a way OUT. Driven
     // through the helm rung with the escape refused, from 30 m off and from 3 m off (inside).
-    // TEETH, sidecar ASV_HTML, 2 mutations, 2 killed: the inside wording dropped -> 15q; the
+    // PROVEN BY MUTATION, sidecar ASV_HTML, 2 mutations, 2 killed: the inside wording dropped -> 15q; the
     // inside test inverted -> 15q.
     const boxedIn = (n0) => {
       fresh(); banners = []; clock = T0 + 60000;
@@ -1286,7 +1286,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
           /BOXED IN/.test(two.said),
           "after " + (HELM_DWELL_MS + 250) + " ms of continuous in extremis the helm branch "
           + (/BOXED IN/.test(two.said) ? "ran" : "DID NOT RUN"));
-    // ⚠ 15t IS THE ONE WITH TEETH. The dwell must RESTART when the water reads good, not
+    // ⚠ 15t IS THE RIGOROUS ONE. The dwell must RESTART when the water reads good, not
     // merely accumulate: a clock that only counted up would let two in-extremis frames half a
     // minute apart, with clear water between them, steer the boat on the second.
     const broken = helmRun([0, -(HELM_DWELL_MS - 200), HELM_DWELL_MS + 250]);
@@ -1347,7 +1347,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   // (clearanceGuard is synchronous and hands its verdict back to a 4 Hz caller), so the
   // check yields between frames instead - which is also what the page does.
   //
-  // TEETH - twelve mutations against a sidecar, control run and READ first across eight
+  // PROVEN BY MUTATION - twelve mutations against a sidecar, control run and READ first across eight
   // suites. Measured, not predicted:
   //   escape: the whole retraction deleted (the finding restored)   -> 15z5, 15z6
   //   escape: the ROUTE is not put back (the false CLEAR returns)   -> 15z5

@@ -26,7 +26,7 @@
 // 4-5b are the same geometry drawn plainly, at the end she enters by and the end she leaves by: the refusal (a lane to
 // port is not held) and its acceptance (a lane to starboard still is) - so neither "never hold" nor "always hold" passes.
 //
-// TEETH (2026-10-10, each mutation on a scratch copy of routing.js, this suite run against it):
+// PROVEN BY MUTATION (2026-10-10, each mutation on a scratch copy of routing.js, this suite run against it):
 //   drop the guard at both ends (the shipped tree, d9eabed)    -> 1, 2, 3, 4, 4b
 //   drop it at the end she enters by only                      -> 1, 2, 3, 4
 //   drop it at the end she leaves by only                      -> 4b

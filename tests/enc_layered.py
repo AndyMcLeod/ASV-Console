@@ -30,7 +30,7 @@ WHAT IS PINNED (asv_console.py's layered block, hermetic - the service is stubbe
 
   python tests/enc_layered.py   # exit 0 = pass
 
-TEETH - sixteen mutations RUN on scratch copies (scratchpad mutate_layered.py), fifteen caught; three of them
+PROVEN BY MUTATION - sixteen mutations RUN on scratch copies (scratchpad mutate_layered.py), fifteen caught; three of them
 SURVIVED the first cut and the checks named were written for them:
   shared edges not canceled vertex for vertex                   -> 2, 4b
   no interval cancellation on a grid line                       -> 2, 4, 4b, 6

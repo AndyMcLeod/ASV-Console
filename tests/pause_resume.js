@@ -14,7 +14,7 @@
 //
 //   node tests/pause_resume.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 19 mutations against a SIDECAR (ASV_HTML), all 19 killed, 2026-09-09:
+// PROVEN BY MUTATION - 19 mutations against a SIDECAR (ASV_HTML), all 19 killed, 2026-09-09:
 //   the resume never backs up at all (the CONTROL)               -> 9, 10, 12
 //   the mark is re-read on resume, so it returns the DRIFT       -> 3, 6, 10
 //   a mark is kept when she was not on a coverage line           -> 4
@@ -563,7 +563,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
   // governor from ever correcting it. And cmd() answered a network error with {}, which every
   // `r.error` check in the page read as success.
   //
-  // TEETH, sidecar ASV_HTML, 3 mutations, 3 killed:
+  // PROVEN BY MUTATION, sidecar ASV_HTML, 3 mutations, 3 killed:
   //   resumeRun ignores a refused LOW                  -> 12c
   //   cmd() answers a network error with {} again      -> 12d
   //   cmd() drops ok:false on an HTTP refusal          -> 12e
@@ -682,7 +682,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
   // model) stood down. DRIVEN: the page's own doUpload and guiConfirm, the world stubbed.
   // Async, so it lives in the driven block rather than in finish().
   //
-  // TEETH, sidecar ASV_HTML, 5 mutations, 5 killed:
+  // PROVEN BY MUTATION, sidecar ASV_HTML, 5 mutations, 5 killed:
   //   the no-fix refusal removed                        -> 1c
   //   the model-not-ready branch goes back to silent    -> 1d, 1e
   //   the question loses {always: true}                 -> 1d
@@ -979,7 +979,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
     // 1h-1j. A PLAN OVER THE CONSOLE'S WAYPOINT LIMIT IS NEVER SENT (review #9). The server kept the
     // first 1000 waypoints and dropped the rest with a 200; it refuses the whole route now and
     // publishes `route_max_wpts`, which doUpload checks before it draws or sends anything.
-    // TEETH, sidecar ASV_HTML, 5 mutations, 5 killed:
+    // PROVEN BY MUTATION, sidecar ASV_HTML, 5 mutations, 5 killed:
     //   routeTooLong never blocks                          -> 1h, 1i
     //   the ROUTED check removed (the plan fits, its route does not) -> 1h
     //   the saved-plan check removed (the unrouted branch asks and sends) -> 1i
@@ -1434,7 +1434,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
   // rthFence, taken as the end-of-plan chain takes it before the Upload and asked after, through both of doUpload's
   // not-drawn doors (routed; unrouted, the chart model not ready and the operator saying yes). THE PAIR: a REFUSED Upload
   // moves nothing and the fence stands.
-  // TEETH, sidecar ASV_HTML (2026-11-16): the routed door's count removed -> 1n2; the unrouted door's -> 1n2; either door's
+  // PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the routed door's count removed -> 1n2; the unrouted door's -> 1n2; either door's
   // name (cmdKind) not written, and the fence naming the picture up again -> 1n2.
   {
     let routeStopGen = 0, routeStopName = null;
@@ -1486,7 +1486,7 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
     // OLD plan (Start is gated on the vessel's flag, which a blocked Upload does not clear), her behavior moves to survey,
     // and the press is withdrawn by that - read as this picture's own (the blocked plan is a survey too), it withdrew
     // nothing, and the RTH pressed before that Start was sent over the survey just started. THE PAIR: 1n2's Upload, TAKEN.
-    // TEETH, sidecar ASV_HTML (2026-11-16): the blocked draw handed its press again, as a command -> 1n3.
+    // PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the blocked draw handed its press again, as a command -> 1n3.
     {
       const LOWKO = { lowChart: true }, keptM = mission;
       svLegs = () => ({ svKo: { S1: LOWKO }, levels: { S1: -0.3 }, cuts: { S1: -0.3 }, base: nogo.ko });

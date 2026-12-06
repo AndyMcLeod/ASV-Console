@@ -23,7 +23,7 @@ nothing in it removes anything.
 
     python tests/storage_watch.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 15 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
+PROVEN BY MUTATION - 15 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
 15/15 caught - the last two are the retention readout, with tests/log_compress.py:
     the report claims the compression whatever the console does -> 5b
     the state does not say which policy is in force -> 5, 5b

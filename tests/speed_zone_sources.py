@@ -15,7 +15,7 @@ day: New Hampshire, Maine and Massachusetts publish no speed-zone layer (their r
           while, and its last good answer served, said stale; the chart served whatever happens
     3d-3f THE READ WAITS ONLY SO LONG (2026-10-16): the fetches together, to a deadline, stragglers into the cache behind
           the answer; two reads of one cold tile share the fetch; a tile cut short at the cap served, said, not kept
-    3g    A TILE'S COPY IN THE WRONG SHAPE (`[]`) is no copy: fetched again (the review of 2026-11-29). TEETH: on
+    3g    A TILE'S COPY IN THE WRONG SHAPE (`[]`) is no copy: fetched again (the review of 2026-11-29). PROVEN BY MUTATION: on
           1f63658 an AttributeError failed the source's whole answer
     4     THE WIRING: /api/enc merges them (asv_console.py _serve_enc)
     5-5f  WHOSE WATER, for New Hampshire's, Maine's and Massachusetts' rules (2026-10-16), against a stub boundary

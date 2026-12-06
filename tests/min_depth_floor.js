@@ -988,7 +988,7 @@ async function check19() {
   // fetch that failed, or an answer without her hull, left a changed hull file unread for as long as the tab stayed open.
   // Lost twice here (a network failure, then a 503): the frames ask again only after VESSEL_ASK_MS each time, as a
   // restarted read, and the third answer - her file changed again - is adopted; answered, it is never asked again.
-  // TEETH (each killed): the flag never raised; vesselFollows ignoring it; the flag lowered by an answer without her hull;
+  // PROVEN BY MUTATION (each killed): the flag never raised; vesselFollows ignoring it; the flag lowered by an answer without her hull;
   // no wait after a lost read; the flag never lowered; the read asked again as an ordinary read -> 19p2.
   page.setPlan({ waypoints: [], arrival_radius_m: 3, arrival_radius_set: false, approach_radius_m: 1.5,
                  approach_radius_set: true });
@@ -1084,7 +1084,7 @@ check18().then(check19).then(() => {
   process.exit(fails ? 1 : 0);
 });
 
-// TEETH - asv.html mutated in a SIDECAR (ASV_HTML); chart.js and asv_console.py have no env
+// PROVEN BY MUTATION - asv.html mutated in a SIDECAR (ASV_HTML); chart.js and asv_console.py have no env
 // override, so those were written, run, and restored from a saved buffer in a finally, with
 // `git diff` checked clean afterwards. Numbers are the checks that actually went red.
 //

@@ -39,7 +39,7 @@ WHY WP1 IS CLOSE AND THE SPEED HIGH: the pause checks want wp_index >= 1 first, 
 zero looks identical. The first leg is ~250 m at 14 kn with a 30 m approach radius, so the
 boat rolls onto leg 1 inside a minute and the preserved index is a real number.
 
-TEETH - nine mutations RUN, 9/9 caught (not planned numbers - these are the recorded
+PROVEN BY MUTATION - nine mutations RUN, 9/9 caught (not planned numbers - these are the recorded
 results; the runner scores a missing anchor as SKIP and a crash as its own outcome):
   * SimVcu.pause loses its halt                      -> caught by 6
   * THE SEAM CUT: Engine.pause never calls link.pause() -> caught by 6 AND 11 - the
@@ -56,27 +56,27 @@ results; the runner scores a missing anchor as SKIP and a crash as its own outco
   * connect stops forcing a fresh link SAFE          -> caught by 9 (reset's internal
     reconnect carries the running boat's armed state across) and 13
 
-TEETH for 15-15f (the frame race, found fixing review #8) - 8 mutations RUN in a scratch clone
+PROVEN BY MUTATION for 15-15f (the frame race, found fixing review #8) - 8 mutations RUN in a scratch clone
 against this file trimmed to its in-process part, 8/8 caught, each by the check written for it:
   * the stale-frame check removed from Engine._run      -> caught by 15, 15b, 15c, 15d, 15e, 15f
   * the generation read AFTER the tick, not before      -> caught by 15, 15b, 15c, 15d, 15e, 15f
   * Stop / Pause / Start / E-STOP / disarm / _run_route not marking the command
                                           -> caught by 15 / 15b / 15c / 15d / 15e / 15f
 
-TEETH for 7c, 15g and 15h (review #23, WHICH COMMANDED MOTION the page's clock is timing) - 4 mutations RUN in a
+PROVEN BY MUTATION for 7c, 15g and 15h (review #23, WHICH COMMANDED MOTION the page's clock is timing) - 4 mutations RUN in a
 scratch clone, 4/4 caught:
   * run_seq never moves on a command                     -> caught by 15g
   * a resume counts as a new motion                      -> caught by 7c, 15g, 15h
   * a re-approach counts as a new motion                 -> caught by 15h
   * the state stops publishing run_seq                   -> caught by 7c
 
-TEETH for 3c and 16 (review #9, the route waypoint limit) - 4 mutations RUN in a scratch clone, 4/4 caught:
+PROVEN BY MUTATION for 3c and 16 (review #9, the route waypoint limit) - 4 mutations RUN in a scratch clone, 4/4 caught:
   * the route cut short again with no refusal            -> caught by 3c
   * the limit back to 1000                               -> caught by 3c (it must fit the largest plan logged)
   * the saved plan's bound removed                       -> caught by 16
   * the state stops publishing the limit                 -> caught by 3c
 
-TEETH for 17-17g (review #12, the telemetry loop survives its own faults) - 15 mutations RUN in a scratch clone
+PROVEN BY MUTATION for 17-17g (review #12, the telemetry loop survives its own faults) - 15 mutations RUN in a scratch clone
 against this file trimmed to its setup and 17-17g, 15/15 caught (recorded results):
   * Engine._run with no handler again                     -> caught by 17, 17b, 17c, 17d, 17e, 17f, 17g
   * a fault not pushed to the page                        -> caught by 17
@@ -94,7 +94,7 @@ against this file trimmed to its setup and 17-17g, 15/15 caught (recorded result
   * the fault report unguarded (a closed stderr raises)   -> caught by 17g
   * the recovery report unguarded                         -> caught by 17g
 
-TEETH for 21-21e (2026-11-10, the energy override that failed live: every new link dropped it while the console went on
+PROVEN BY MUTATION for 21-21e (2026-11-10, the energy override that failed live: every new link dropped it while the console went on
 showing it ON) - 5 mutations RUN, each on a scratch copy of the app with this suite run there, 5/5 caught:
   * connect() does not tell the new link                  -> caught by 21, 21b, 21d
   * the link always told OFF                              -> caught by 21, 21b, 21d

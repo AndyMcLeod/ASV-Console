@@ -22,7 +22,7 @@
 //
 // ASV_HTML points this at a SIDECAR copy for a mutation run - every read of the page goes through it.
 //
-// TEETH - 22 sidecar mutations RUN (ASV_HTML), 22/22 caught, none by a crash:
+// PROVEN BY MUTATION - 22 sidecar mutations RUN (ASV_HTML), 22/22 caught, none by a crash:
 //   the controls window reports and supervises -> 6b       supervising() ignores the window's role -> 6b
 //   supervisorReport has no role guard -> 6b               the controls window's refusal says VIEW ONLY -> 6b
 //   a report on every frame (no rate limit) -> 7b, 7d      the rate ignores the console's beat -> 7d

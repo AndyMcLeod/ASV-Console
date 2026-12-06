@@ -26,7 +26,7 @@
 // across those seven plus seven whole recorded routes, rounded up one decimal - not a
 // number picked to make the checks pass. If a change moves the walk, these go red.
 //
-// TEETH - thirty-six mutations RUN against a sidecar copy that is restored in a
+// PROVEN BY MUTATION - thirty-six mutations RUN against a sidecar copy that is restored in a
 // `finally` and confirmed with `git diff` at the end of the run. These are what the runs
 // printed, not what was predicted of them; five predictions were wrong (10, 17, 22, 23, 7):
 //
@@ -222,7 +222,7 @@ const TOL_CHAIN_M = 0.8;
 
 // ⚠ NO SILENT ZERO. This returned 0 when the walk charged NOTHING to the vertex, and
 // check 7's fixture (0.125 m against a 0.35 m tolerance) accepts 0 - so the check passed
-// on the ABSENCE of a measurement. The tell was in this file's own TEETH table: check 7
+// on the ABSENCE of a measurement. The tell was in this file's own PROVEN BY MUTATION table: check 7
 // appeared in none of the kill lists while every neighbour appeared in several. NaN fails
 // every comparison, so a corner that was never measured now reds instead of agreeing.
 function devAt(route, key, i) {

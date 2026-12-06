@@ -23,7 +23,7 @@
 //       time, the page asks /api/track by boot, since and until; the console stamps server_t, keeps the track every
 //       TRACK_STEP_M of the page's, as many points as MAX_TRACK, feeds it from the telemetry loop and serves it.
 //
-// TEETH (2026-10-17, scratchpad perf/mutate_trail.py): 12 mutants of the page's half, 10 caught; the 2 left are one
+// PROVEN BY MUTATION (2026-10-17, scratchpad perf/mutate_trail.py): 12 mutants of the page's half, 10 caught; the 2 left are one
 // EQUIVALENT PAIR - a clear both empties the trail and forgets its time (clearTrack), and layTrack asks only with a
 // trail and a time, so either guard alone holds: a clear that kept the time is stopped by the empty trail, a missing
 // empty-trail test by the time forgotten. The console's half: tests/track_history.py, 7 of 7.

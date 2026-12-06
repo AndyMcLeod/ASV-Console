@@ -73,7 +73,7 @@
 // water: wide, LARGE, SPARSE (the two real marinas fill 7% and 10% of their own bounding box
 // against a 35% ceiling) and ATTACHED on the same proportional rule a pier obeys.
 //
-// TEETH: THIRTY mutations RUN against a sidecar copy of chartink.js and the page, all thirty
+// PROVEN BY MUTATION: THIRTY mutations RUN against a sidecar copy of chartink.js and the page, all thirty
 // killed. The check numbers are the ones that actually went red.
 //   ink threshold ignored (everything is ink)                 -> 1, 2, 4, 5, 5b, 5c, 6-9, 16
 //   the explained mask is not subtracted                      -> 2, 4, 5, 5b, 5c, 8, 16
@@ -115,7 +115,7 @@
 //
 // ⚠⚠ FOURTH ROUND (2026-10-01, Bellingham): A DASH THAT ENDS IN A DOT IS A LINE SYMBOL. Andy: *"identified a cable
 // way as a shore attached feature to be avoided ... visually identified as a cable way by the segmented line, but each
-// segment has a dot on one end."* Chaining joined 103 of its dashes into a 1,440 m "pier". Checks 23-23g. TEETH: 13
+// segment has a dot on one end."* Chaining joined 103 of its dashes into a 1,440 m "pier". Checks 23-23g. PROVEN BY MUTATION: 13
 // mutations of endDot / dashDotWhy / the chain's dot count / the verdict, all 13 killed:
 //   the dash-dot verdict never fires -> 23, 23f    no fraction gate -> 23d      no minimum count -> 23c, 23f
 //   a T-head is compact enough -> 23e              no ratio gate -> 17, 17d, 23e, 6

@@ -25,7 +25,7 @@
 //
 //   node tests/status_bar.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 15 sidecar mutations RUN, 15/15 caught:
+// PROVEN BY MUTATION - 15 sidecar mutations RUN, 15/15 caught:
 //   the spacer back -> 1                       the readouts packed from the left -> 1
 //   one wrapping row again -> 1, 5             a readout in the upper row -> 2
 //   a new pill between the link and the autonomy word -> 2 (two mutants)

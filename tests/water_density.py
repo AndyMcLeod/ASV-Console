@@ -15,7 +15,7 @@ drag both carry the density and it cancels.
 
     python tests/water_density.py     # exit 0 = pass, 1 = fail   (in-process: no console, no network)
 
-TEETH (each verified by mutation, 2026-10-09):
+PROVEN BY MUTATION (each verified by mutation, 2026-10-09):
     an EOS-80 coefficient wrong                                  -> 1
     the Great Lakes rule dropped (lake water read as ocean)       -> 2
     the salinity reach ignored (a station 30 km off used)         -> 2

@@ -11,7 +11,7 @@
 //
 //   node tests/coast.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - the mutations run against a sidecar, and the checks that went red:
+// PROVEN BY MUTATION - the mutations run against a sidecar, and the checks that went red:
 //   the drag law replaced by a flat ramp                       -> 3   (the halving invariant)
 //   coastLc accepts a malformed / absent block                 -> 2
 //   the solver picks its own heading instead of the route's    -> 6

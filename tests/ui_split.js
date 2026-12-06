@@ -26,7 +26,7 @@
 // console - which arranges its own windows differently - is exactly how #vcard would get
 // re-added without anyone noticing.
 //
-// TEETH (verified by mutation, not assumed): put "#vcard" back in UI_BRIDGED and 5 fails;
+// PROVEN BY MUTATION (verified by mutation, not assumed): put "#vcard" back in UI_BRIDGED and 5 fails;
 // back in UI_CARD_TITLES and 6 fails; drop the controls-window hide rule and 7 fails; add
 // "#vcard" to the ui-split hide list, which would strip it from the CHART window too, and 8
 // fails. Break any bridged selector and 2 fails; any card title and 3; any id in the

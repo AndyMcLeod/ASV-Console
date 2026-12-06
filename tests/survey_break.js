@@ -33,7 +33,7 @@
 //         tests/ais_avoid.js 33-33c; the page-side plan whitelist is tests/plan_save.js 13.
 //   (The plan store's side - saved, loaded, refused in words - is tests/mission_store.py 17-17b and 18-18b.)
 //
-// TEETH - fifteen mutations RUN on scratch copies of static/, tests/ and vessels/, all caught (the first cut of check 2
+// PROVEN BY MUTATION - fifteen mutations RUN on scratch copies of static/, tests/ and vessels/, all caught (the first cut of check 2
 // let 'a survey keeps every break-off' SURVIVE: its sequence answered the same with or without the rule - rewritten):
 //   rejoined 100 m FORWARD, over water not yet run          -> 4, 4b, 5
 //   no overlap: rejoined where she broke off                -> 4, 4b, 5

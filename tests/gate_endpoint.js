@@ -34,7 +34,7 @@
 // exempt water is now the blocked run contiguous with the endpoint, never nearer what blocks
 // it than the endpoint is (less buf/4).
 //
-// TEETH - mutations RUN against a sidecar copy of routing.js:
+// PROVEN BY MUTATION - mutations RUN against a sidecar copy of routing.js:
 //   the exemption drops the endpoint test again (the reported 0.47 m)  -> 2
 //   the exemption is dropped entirely (a moored boat is re-routed)     -> 3, 8
 //   startIn / goalIn are computed at 2·buf instead of the buffer       -> 2

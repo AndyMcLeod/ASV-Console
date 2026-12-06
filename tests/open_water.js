@@ -46,7 +46,7 @@
 //        entry that do the WHOLE leg best (seeds, goals: driven on a plain field); the router's own route only where the
 //        fine field finds none (a 40 m inlet); and no shortcut of the spine nearer a hazard than the stretch it replaces.
 //
-// TEETH (11-11f) - 11 sidecar mutations RUN, 11/11 caught (the search always from her, the fine ends not searched, the
+// PROVEN BY MUTATION (11-11f) - 11 sidecar mutations RUN, 11/11 caught (the search always from her, the fine ends not searched, the
 // router's head dropped, the fine way out dropped, an exit's or an entry's cost ignored, the first water the route
 // meets, the harbor field at the leg's resolution, the banner or the Intent card silent, a shortcut nearer).
 //

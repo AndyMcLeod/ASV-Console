@@ -41,7 +41,7 @@ THE WATERLEVEL CONTRACTS:
 
     python tests/env_water.py       # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - six mutations RUN, 6/6 caught (recorded results; house rules: missing anchor =
+PROVEN BY MUTATION - six mutations RUN, 6/6 caught (recorded results; house rules: missing anchor =
 SKIP, crash scored separately, source restored byte-for-byte):
   * THE DEFECT RESTORED: waterlevel's float unguarded again  -> caught by 7 AND 9 - the
     two halves of the fix's proof: the 400 stops existing (7, connection dropped) and

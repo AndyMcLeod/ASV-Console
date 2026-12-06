@@ -17,10 +17,10 @@ cache a temp folder - hermetic):
   5    a tile a week old is SERVED at once and read again BEHIND it (NOAA corrects its cells week by week; a tile was
        kept for ever): the new read replaces it in memory and on disk; a fresh one is not read again; a re-read that
        fails leaves the copy as it was; the layered read reports the oldest tile's date and how many are past a week;
-  5e   ... and so is a tile STAMPED IN THE FUTURE (the review of 2026-11-29). TEETH: on 1f63658 it fails - served for
+  5e   ... and so is a tile STAMPED IN THE FUTURE (the review of 2026-11-29). PROVEN BY MUTATION: on 1f63658 it fails - served for
        good, read again 0 times, the layered read counting it current;
   10f  a chart-image tile CUT MID-READ is neither served nor kept, and a cut copy on disk is read again (the review of
-       2026-11-29). TEETH: on 1f63658 IncompleteRead raised out of fetch_tile and a cut tile was cached for good;
+       2026-11-29). PROVEN BY MUTATION: on 1f63658 IncompleteRead raised out of fetch_tile and a cut tile was cached for good;
   6  the hull's overhead inputs (hull.air_draft_m, planning.overhead_clearance_m) are SAFETY inputs: a wrong type or a
        negative is refused at load; every shipped profile carries both;
   7    nothing here wrote to the app's own chart cache.

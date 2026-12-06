@@ -25,7 +25,7 @@ whatever cache exists, so none of them REQUIRES a NOAA fetch to pass. A check th
 would need the network says so and degrades to a skip rather than a false failure -
 a suite that fails on a train is a suite people stop running.
 
-TEETH (verified by mutation, table in the commit): swallow the projection flag and 4
+PROVEN BY MUTATION (verified by mutation, table in the commit): swallow the projection flag and 4
 fails; let _sample raise instead of returning a refusal and 2 fails; sim-gate the
 snapshot and 6 fails; report a projected value without the flag and 5 fails.
 """

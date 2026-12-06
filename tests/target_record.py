@@ -27,7 +27,7 @@ WHAT IS PINNED HERE, with stubs and an injected clock (the live console is tests
     python tests/target_record.py      # exit 0 = pass, 1 = fail   (stdlib only)
     ASV_APP=<a copy of the app> python tests/target_record.py      # a mutation run against a copy
 
-TEETH: every check was run against a mutant of the code it guards, on a COPY of the app (ASV_APP), never the source in
+PROVEN BY MUTATION: every check was run against a mutant of the code it guards, on a COPY of the app (ASV_APP), never the source in
 place - the list and the results are in the mission-record build report.
 """
 

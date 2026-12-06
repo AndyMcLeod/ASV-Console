@@ -15,7 +15,7 @@
 // ASV_HTML and PASSAGE_JS point this at SIDECAR copies for a mutation run - every read of those two files goes
 // through them.
 //
-// TEETH - 20 sidecar mutations RUN (ASV_HTML / PASSAGE_JS), 20/20 caught, none by a crash:
+// PROVEN BY MUTATION - 20 sidecar mutations RUN (ASV_HTML / PASSAGE_JS), 20/20 caught, none by a crash:
 //   the survey starts in the cell with the HIGHEST index -> 4, 4b   every cell swept from its HIGHEST line -> 1, 2, ...
 //   the across axis points away from the third click -> 1-5b        runs never re-oriented against the exit -> 3, 5
 //   the FARTHEST cell taken next -> 4, 4b                           a cell swept from whichever end is nearer -> 4

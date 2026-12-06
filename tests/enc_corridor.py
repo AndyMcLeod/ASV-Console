@@ -9,7 +9,7 @@ WHAT IS PINNED:
   1    the tiles a route reaches: along it, a row away only when the half-width reaches across, one point's tiles;
   2    the distance from a leg to a tile, against a brute-force sample (it decides which tiles are read);
   3    a request in words: no route, a point that is not one, off the earth, a width out of range, too many tiles;
-  3b   a leg across the 180th meridian refused saying so (the review of 2026-11-29). TEETH: on 1f63658 it was taken -
+  3b   a leg across the 180th meridian refused saying so (the review of 2026-11-29). PROVEN BY MUTATION: on 1f63658 it was taken -
        2880 tiles from an 11 km leg - and refused only as "read it in parts";
   4    the job, the tile read stubbed: every tile read once, counted as it lands, each tile filed under its finest
        scale, the unread squares near the route kept and those far from it left out, a tile that failed (coverage or
@@ -33,7 +33,7 @@ WHAT IS PINNED:
 
   python tests/enc_corridor.py   # exit 0 = pass
 
-TEETH - thirteen mutations RUN on scratch copies (scratchpad mutate_corridor.py), all caught:
+PROVEN BY MUTATION - thirteen mutations RUN on scratch copies (scratchpad mutate_corridor.py), all caught:
   the half-width ignored (every tile in the box)     -> 1
   a leg always touches a tile                        -> 1, 2
   longitude not shrunk by latitude                   -> 1, 2

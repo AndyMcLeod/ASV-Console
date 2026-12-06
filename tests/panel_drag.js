@@ -52,7 +52,7 @@
 // released their anchors and restored across a reload, and the three close buttons
 // refused to start a drag while a plain header still did.
 //
-// TEETH (verified by mutation, not assumed): drop the SRC card's `key` and 6 fails - that
+// PROVEN BY MUTATION (verified by mutation, not assumed): drop the SRC card's `key` and 6 fails - that
 // is the original defect restored. Drop LINES' `unanchor` and 7 fails; drop the AIS
 // `ignore` and 8 fails. Point two panels at the same storage key and 5 fails. Re-add a
 // second window mousemove that reads panelDrag and 2 fails. Leave a per-panel drag

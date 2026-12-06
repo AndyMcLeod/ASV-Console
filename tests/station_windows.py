@@ -27,7 +27,7 @@ is stated rather than left for the operator to infer.
 
     python tests/tide_window.py     # exit 0 = pass, 1 = fail   (stdlib only, hermetic)
 
-TEETH (verified by mutation, with the checks each one produces):
+PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
     a station id is hardcoded anywhere in the console            -> 1
     the URL stops being built from the id                        -> 2, 3
     an empty/missing id yields a URL instead of None             -> 3

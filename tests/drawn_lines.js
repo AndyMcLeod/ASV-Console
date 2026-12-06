@@ -223,7 +223,7 @@ check("8. the chart's labels, the turn table, the line tip, the held-survey bar 
 // lineNo is asked once for every line a render labels and every row of the LINES table, and with the key rebuilt on
 // every ask his largest area's 359 lines cost 109 ms a render. Counted by the key's own work - toFixed, four a line -
 // so asking again builds nothing; and a line changed IN PLACE (an end dragged, a survey reassigned) is seen on the
-// very next ask: a stale key would number lines the operator no longer has. TEETH (sidecar mutants, each killed): the
+// very next ask: a stale key would number lines the operator no longer has. PROVEN BY MUTATION (sidecar mutants, each killed): the
 // key always rebuilt; the compare blind to the survey, to b.lon, to a.lat; the key kept by the count alone.
 {
   const lines = LINES.map(l => ({ a: { ...l.a }, b: { ...l.b } }));
@@ -264,7 +264,7 @@ check("8. the chart's labels, the turn table, the line tip, the held-survey bar 
 // sentence is read - the drawn line's number and its part with the time. The plan here is 4 kn on a coverage line and a
 // speed no boat makes on every other role, so WHICH role's speed the tip asks for is read too; and under way at exactly
 // the plan's speed the tip must read the time it reads stopped, whatever the units are called.
-// TEETH (sidecar mutants, each killed by this check): the knots not converted - in lineEndEta, and with the old
+// PROVEN BY MUTATION (sidecar mutants, each killed by this check): the knots not converted - in lineEndEta, and with the old
 // arithmetic written back into the tip beside it; the plan's m/s converted a second time; the two speeds swapped; the
 // plan asked of the transit role; the tip's words going by a test of their own; the 0.3 kn floor gone; a speed of
 // nothing divided by; the tip shown on a line she is not running.

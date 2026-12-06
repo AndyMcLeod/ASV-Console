@@ -21,7 +21,7 @@
 //   node tests/page_model_posts.js      # exit 0 = pass, 1 = fail
 // ASV_HTML points this at a SIDECAR copy for a mutation run.
 //
-// TEETH - 42 mutations of the page RUN on a sidecar copy (the real file hashed before and after, unchanged), all caught:
+// PROVEN BY MUTATION - 42 mutations of the page RUN on a sidecar copy (the real file hashed before and after, unchanged), all caught:
 // 40 here, and two - the guard bar's whole text, the elapsed-digit key - by page_log_posts.js (1b, 3):
 //   no tab header / the header read bare in the TDZ -> 1        model keyed on the water READING, not the built level -> 2
 //   the enforce toggles or the built-at level dropped -> 2      the lock waiver, chart-ink count or unread squares -> 2c

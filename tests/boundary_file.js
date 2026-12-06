@@ -33,17 +33,17 @@
 //         window sending their texts together) and one list of them through the page's own importAreaList, the same
 //         files again the same list.
 //
-// TEETH for 8-8c and 5r-5s (sidecar mutants, 2026-11-29, each killed): the files taken in the picker's order -> 8; a lone
+// PROVEN BY MUTATION for 8-8c and 5r-5s (sidecar mutants, 2026-11-29, each killed): the files taken in the picker's order -> 8; a lone
 // unnamed area not named after its file, or a file of several without its name first -> 8; a bad file skipped instead
 // of refusing the pick -> 8b, 5r; the twin names left alike -> 8b; the byte total unchecked -> 8b; the budgets
 // per file only -> 8c; the controls window importing instead of sending -> 5r; a size refused only after reading ->
 // 5r; several files imported as the first alone -> 5r; the key from the picker's order -> 5s; the chart's relay of
 // several, or the input's `multiple`, gone -> 5d. 13 of 13.
-// TEETH for 5e2-5e5 (sidecar mutants, the review of 2026-11-30, each killed): the band's clip never undone, or clipped
+// PROVEN BY MUTATION for 5e2-5e5 (sidecar mutants, the review of 2026-11-30, each killed): the band's clip never undone, or clipped
 // to a box and not the ring -> 5e2, 5e3; the areas drawn back over the marks and the plan, or under the keep-out
 // hatching -> 5e5; playback drawing an area kept on Pattern, reading an old plan's open ring as Bounded, with no tint,
 // its band's clip never undone, over the plan's lines, or in a thinner casing than the page's -> 5e4. 10 of 10.
-// TEETH for 5e6-5e7 (the review of the review, each killed): the card's or playback's clip or tint nonzero -> 5e6;
+// PROVEN BY MUTATION for 5e6-5e7 (the review of the review, each killed): the card's or playback's clip or tint nonzero -> 5e6;
 // the crosses' pass gone from render, or before the areas; drawn with ENC off, on Pattern, hidden, or with no area;
 // not culled off the chart; the layer drawing its own inline cross -> 5e7. 12 of 12.
 //

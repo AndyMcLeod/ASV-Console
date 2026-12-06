@@ -6477,7 +6477,7 @@ The regression suites in `tests/` guard behavior that has bitten — and, since 
 E-STOP suite, behavior whose failure would be worst, whether or not it has failed yet.
 **The directory is the authority**: the pre-commit hook derives its run list from
 `tests/` itself, so a new suite runs from the day it is written, and each suite's own
-docstring says what it guards and how its teeth were verified. This section describes a
+docstring says what it guards and how it was verified by mutation. This section describes a
 representative sample, not the full set. Most suites run the real page code against
 synthetic worlds with stdlib Node and no server; the Python ones include several that
 drive a **real console** over the API. Run everything at once with:

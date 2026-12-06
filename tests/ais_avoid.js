@@ -36,7 +36,7 @@
 // that records the model it was handed. Every page suite declares its own world - see that file for
 // why each symbol is where it is.
 //
-// TEETH - see the mutation sweep recorded in CLAUDE.md for this change; the check numbers below are
+// PROVEN BY MUTATION - see the mutation sweep recorded in CLAUDE.md for this change; the check numbers below are
 // the ones that went red for each mutation of static/asv.html and static/js/ais_keepout.js.
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
@@ -4690,7 +4690,7 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
   // ⚠⚠ ANSWERED, NOT SPENT, AND THE DIFFERENCE IS A WHOLE MANEUVER (2026-11-03, review). This arm used to
   // DESTROY the record, so one frame of `armed:false` - a partial frame, a re-arm, the moment between an e-stop
   // and its reset - permanently erased a maneuver that was still being flown, with nothing able to put it back.
-  // The second arm below is the one with teeth: the SAME record, re-read on a good frame, must still be there,
+  // The second arm below is the rigorous one: the SAME record, re-read on a good frame, must still be there,
   // and the old code could not pass it. guardHeldOffer asks the same question about the same boat and makes
   // exactly this distinction in its own first paragraph; a "not on this frame" must not answer for ever.
   {

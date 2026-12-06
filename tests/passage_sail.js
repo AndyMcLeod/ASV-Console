@@ -54,7 +54,7 @@
 //         and the planner ITSELF (passagePlanFor lifted, the console's read answering "canceled") answers a read
 //         stopped from elsewhere late, not kept, naming the cause; handed that, the chain is asked again and not
 //         recorded refused, the monitor told late, the operator told to press again.
-//         TEETH (scratchpad mut_cc.py, the page on scratch copies through ASV_HTML), each caught by 17x (and by
+//         PROVEN BY MUTATION (scratchpad mut_cc.py, the page on scratch copies through ASV_HTML), each caught by 17x (and by
 //         passage_plan 16t): the stopped-read branch dead; answered without late; said kept; not logged; said in the
 //         old words. (The Passage tab's line left "reading" is passage_plan 16t's alone: this suite stubs the line.)
 //
@@ -1698,7 +1698,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   // was pressed read as the re-approach's own, and the RTH was sent over the survey she had just started. DRIVEN: the page's
   // own reapproachIfSetOff and rthFence; an Upload staged before the RTH press, she set off and routed back, then Start (her
   // behavior: the survey) - withdrawn, "she was commanded elsewhere (survey now)"; THE PAIR, no re-approach: the same.
-  // TEETH, sidecar ASV_HTML (2026-11-16): the re-approach drawn under the last picture's kind again -> 16u.
+  // PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the re-approach drawn under the last picture's kind again -> 16u.
   const u16 = async (reapproach) => {
     const w = j16(); w.api.setPlanIntent("survey", null, [], false, performance.now());   // (an Upload staged while she holds)
     const fence = w.api.rthFence(false);                                                  // (the RTH button, pressed after it)
@@ -1908,7 +1908,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   };
   const saved17 = srvCheck(H17), oldPath = srvCheck({ ...H17, path: H17.sections }), oldFrom = srvCheck({ ...H17, from: { id: null, sec: 0 } });
   check("17s. THE SERVER TAKES THE RECORD (asv_console.py's own _check_passage, which every save of the plan runs): the way "
-        + "home planned from here is saved as it is - and the first build's two faults are refused, so the check has teeth: a "
+        + "home planned from here is saved as it is - and the first build's two faults are refused, so the check is rigorous: a "
         + "path ending at home, a `from` with no passage named",
         () => saved17 === "ok" && /^REFUSED: .*passage section 3 must end at a hold or a port/.test(oldPath) && /^REFUSED: .*its from must name/.test(oldFrom),
         () => JSON.stringify({ saved: saved17, oldPath, oldFrom }));
@@ -2686,7 +2686,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   // ... and that wait ENDED where its promise stood (the review of the merge of 2026-11-16: "unknown" waits in 813932e's
   // fenced retry since that merge, whose RTH_WAITING_RE did not match the lost reply's promise - the end was a 4 s note under
   // "it is asked again in 15 s"): End of plan switched to LOITER in the wait, the timer run - the chain recorded, the
-  // promise replaced by its end. TEETH, sidecar ASV_HTML (2026-11-16): the promise unmatched again -> 17y (lostEnds).
+  // promise replaced by its end. PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the promise unmatched again -> 17y (lostEnds).
   const uLo = farWorld17({ S: S17q(HOLDING), post: lost17y }); uLo.api.set("rthChained", true);
   const ouLo = await capped17y(uLo.api.doRTH({ chained: true }));
   const uLoWait = said17(uLo);

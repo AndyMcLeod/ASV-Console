@@ -55,7 +55,7 @@
 //          still does without one); a leg along the survey's own lines is said; the words; Add to plan stops a
 //          clearing; the cut is taken AFTER the chart read; the hops on the background lane, four a message
 //
-// TEETH (2026-11-06; 58 mutations of a SIDECAR copy of the page, run through ASV_HTML, the real page diffed unchanged
+// PROVEN BY MUTATION (2026-11-06; 58 mutations of a SIDECAR copy of the page, run through ASV_HTML, the real page diffed unchanged
 // after; predictions corrected by the runs). The first run killed 44. Of the 14 left, one did not apply as written (J5,
 // its text corrected) and eleven were holes, each closed by a check above and killed on the re-run (S1 12b, C2 27, C8 28,
 // E2 29, C7 30, F2 31, F3 32, T2 33, U2 34, O2 35, O3 7). Two mutants still live, and both are EQUIVALENT IN OUTCOME:

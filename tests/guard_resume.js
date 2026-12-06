@@ -27,7 +27,7 @@
 //
 //   node tests/guard_resume.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 22 mutations against a SIDECAR (ASV_HTML), all 22 killed, 2026-09-09:
+// PROVEN BY MUTATION - 22 mutations against a SIDECAR (ASV_HTML), all 22 killed, 2026-09-09:
 //   the survey is never captured at all (the CONTROL)             -> 5,6,8-15
 //   the capture happens AFTER the hold, at the hold's own index   -> 5, 6
 //   ...or is moved below the command outright                     -> 5, 6, 7, 10-13
@@ -1069,7 +1069,7 @@ async function resumeFrom(opts) {
   // 15b. EACH STEP HAS TO LAND BEFORE THE NEXT GOES (review #6). The resume sent Start after a
   // LOW it never checked: refused, she resumed beside the feature at whatever speed the upload
   // left, the banner said LOW, and the override stopped the guard from holding her.
-  // TEETH, sidecar ASV_HTML: resumeHeldSurvey ignores a refused LOW -> 15b (killed).
+  // PROVEN BY MUTATION, sidecar ASV_HTML: resumeHeldSurvey ignores a refused LOW -> 15b (killed).
   const noLow = await resumeFrom({ refuse: "/api/cmd/speed" });
   check("15b. a resume whose LOW is refused does NOT start - she is put back on station, the offer stays",
         () => !noLow.paths.includes("/api/cmd/start")

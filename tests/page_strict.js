@@ -12,7 +12,7 @@
 //
 //   node tests/page_strict.js      # exit 0 = pass, 1 = fail   (stdlib Node; runs `node --check` on temp .mjs copies)
 //
-// TEETH - 6 mutations RUN on sidecars (ASV_HTML, ASV_JS_DIR, and a scratch suite file removed afterwards), 6/6 caught:
+// PROVEN BY MUTATION - 6 mutations RUN on sidecars (ASV_HTML, ASV_JS_DIR, and a scratch suite file removed afterwards), 6/6 caught:
 //   an octal literal in a page function -> 1          a repeated parameter in a page function -> 1
 //   a with statement in a page function -> 1          a second, classic inline script in the page -> 1
 //   a module under static/js with a repeated parameter -> 2    a suite with the old note back -> 4

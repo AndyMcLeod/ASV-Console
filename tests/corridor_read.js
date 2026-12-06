@@ -23,7 +23,7 @@
 //
 //   node tests/corridor_read.js   # exit 0 = pass
 //
-// TEETH - fourteen mutations RUN on scratch copies (scratchpad mutate_corridor.py), all caught:
+// PROVEN BY MUTATION - fourteen mutations RUN on scratch copies (scratchpad mutate_corridor.py), all caught:
 //   the corridor without the boat / a different width / never polled /
 //   the unread squares not kept / the end not logged                    -> 1
 //   left busy after                                                     -> 1, 1b

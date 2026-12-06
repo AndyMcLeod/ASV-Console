@@ -23,7 +23,7 @@
 // that min="0" on the input does NOT suppress the change event, which is exactly why the
 // -50 case reaches the server at all.
 //
-// TEETH (verified by mutation on a sidecar, with the checks each one produces):
+// PROVEN BY MUTATION (verified by mutation on a sidecar, with the checks each one produces):
 //     the four write-back lines removed from the live branch      -> 1, 4, 5, 6
 //     the isFinite guard dropped from the roc-off handler         -> 2
 //     the isFinite guard dropped from the roc-motion handler      -> 9

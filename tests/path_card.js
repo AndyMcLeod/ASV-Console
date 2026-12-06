@@ -68,7 +68,7 @@
 //         mutations on scratch copies, 3/3 caught by 17: "Buf m" back in the Go-To's tip, or in the Return-to-Home's;
 //         the control relabeled under the tips
 //
-// TEETH (1d, 6b, 9) - 7 sidecar mutations RUN, 7/7 caught:
+// PROVEN BY MUTATION (1d, 6b, 9) - 7 sidecar mutations RUN, 7/7 caught:
 //   Arr m back on the command bar -> 1d          the section before Route rules -> 1d
 //   the summary dropped -> 6b                    the fold not applied -> 6b
 //   the echo not waited for -> 9                 the pick never recorded -> 9
@@ -759,7 +759,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   // "lower the approach radius" named a remedy that cannot work. It names the slowest whole knot the Turn selector offers
   // whose spiral the least radius serves (3 kn: 2.31 m), or Arc alone where none does; where a lower radius would serve
   // (12b's 9 m at 4 m) it still says lower it. The punch's readout says easeRemedy's own words.
-  // TEETH (each killed): the remedy judged at the plan's radius, not the least -> 12c; the turn speed never named ->
+  // PROVEN BY MUTATION (each killed): the remedy judged at the plan's radius, not the least -> 12c; the turn speed never named ->
   // 12c; the slowest knot not the first that serves -> 12c; the punch's old sentence back -> 12c; the folded line
   // saying (approach radius) whatever the cause -> 13.
   Object.assign(w.V, { STEERING_SETTLE_S: 1.5, SPEED_STEPS: [2, 3, 4, 5, 6] }); w.ls = 1.5 * 2 * 0.514444;

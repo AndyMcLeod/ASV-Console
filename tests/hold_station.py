@@ -29,7 +29,7 @@ does, because the whole question is what the hull does when the WATER moves it. 
 drive a REAL console over the API, because the gate on the re-approach is an interaction
 between the endpoint, the engine's holding state and the link.
 
-TEETH - mutations RUN, and the checks each one turned red:
+PROVEN BY MUTATION - mutations RUN, and the checks each one turned red:
     the station-keep branch ignores hold_clear_m (always drives)        -> 3, 3b
     the branch never raises hold_wants_route                            -> 3b
     the direct band uses the HOLD radius rather than the certified disc -> 4

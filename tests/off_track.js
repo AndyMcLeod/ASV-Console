@@ -34,7 +34,7 @@
 //   * No leg passed yet, a finished route, or a zero-length leg -> no reading at all. A
 //     displacement from a line of advance that does not exist is not zero, it is absent.
 //
-// TEETH. Ten mutations of offTrack, each RUN against a sidecar copy of the page - the check
+// PROVEN BY MUTATION. Ten mutations of offTrack, each RUN against a sidecar copy of the page - the check
 // numbers below are the ones that actually went red, not the ones that looked likely:
 //   clamp t to [0,1] - point-to-SEGMENT, as the old value did  -> 3a, 3b, 4, 5, 6, 7
 //   wrap the result in Math.abs (the old Math.hypot)           -> 3a, 3b, 4, 6, 7

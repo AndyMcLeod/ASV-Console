@@ -15,7 +15,7 @@ folder (use_state_dir), and requests made with http.client so every header is ex
 
     python tests/post_json.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 12 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, the source compared byte for
+PROVEN BY MUTATION - 12 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, the source compared byte for
 byte afterwards), 12/12 caught:
     no JSON rule (the reported fault) -> 1, 2, 5, 7     do_POST ignores the refusal -> 1, 2, 5, 7
     the label compared whole (charset/capitals) -> 3    Stop and Pause refused like the rest -> 4

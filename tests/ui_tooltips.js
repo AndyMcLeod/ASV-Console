@@ -10,7 +10,7 @@
 // stash, placement, no-overlap, bottom-edge flip, restore, and the mid-hover-writer
 // guard all measured in a browser.
 //
-// TEETH - five mutations RUN against static/asv.html, 5/5 caught (recorded results):
+// PROVEN BY MUTATION - five mutations RUN against static/asv.html, 5/5 caught (recorded results):
 //   * tipPos loses its bottom-edge flip            -> caught by 2
 //   * tipPos loses its horizontal clamp            -> caught by 3
 //   * the stash stops suppressing the native tip

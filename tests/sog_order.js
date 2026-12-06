@@ -37,7 +37,7 @@
 //
 // ASV_HTML and ASV_APP point this at SIDECAR copies for a mutation run, never the real page or modules.
 //
-// TEETH: see the mutant list this suite is run against (the technical manual's GUARDS row has the count).
+// PROVEN BY MUTATION: see the mutant list this suite is run against (the technical manual's GUARDS row has the count).
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -476,7 +476,7 @@ const FR = planeFrame({ lat: 43.07, lon: -70.71 }), LL = (e, n) => FR.fromEN(e, 
   const tw0 = sogHoldKn(7, 0, drift.e, drift.n, lim.floorKn, lim.topKn).kn;              // stemming it up the first leg
   // THE START IS ONE OF HER OWN FRAMES on the first leg, 35 s before her widest point in the simulator's run: half a
   // meter off the line, her bow crabbed 14.5 degrees into the set, 9.75 kn through the water. (From a tidy made-up
-  // start the walk without the rule reads 10 to 11 m by where its steps fall, and a check of it had no teeth.)
+  // start the walk without the rule reads 10 to 11 m by where its steps fall, and a check of it was not rigorous.)
   const START = { p: { e: -0.49, n: 71.02 }, hdg: 345.5, tw: 9.754 * KN };
   const swing = (sog) => {                    // the farthest east of the return leg the walk goes: a wall's edge, bisected
     let lo = 30, hi = 80;

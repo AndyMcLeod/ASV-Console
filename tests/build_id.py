@@ -16,7 +16,7 @@ The page half - the pill that says RESTART CONSOLE or RELOAD PAGE - is tests/bui
 
     python tests/build_id.py     # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 8 mutations RUN in a scratch clone, 8/8 caught, none by a crash (recorded results):
+PROVEN BY MUTATION - 8 mutations RUN in a scratch clone, 8/8 caught, none by a crash (recorded results):
   * line endings part of the fingerprint                 -> caught by 2, 3, 5
   * the files never looked at again after start          -> caught by 3, 4, 5
   * build_on_disk always the version at start            -> caught by 3, 4, 5

@@ -34,7 +34,7 @@
 //     rather than a convenience: a hull holds v/omega, so the radius a reversal is BUILT at
 //     must be the speed it is FLOWN at.
 //
-// TEETH: TWENTY-ONE mutations run against a sidecar copy of the page; the check numbers
+// PROVEN BY MUTATION: TWENTY-ONE mutations run against a sidecar copy of the page; the check numbers
 // are the ones that actually went red, not the ones that looked likely.
 //   speedRole: hard-code survey, ignoring the classifier      -> 2, 2b, 5, 6, 15, 15b, 16
 //   speedRole: RE-DERIVE the role instead of asking it        -> 16
@@ -567,7 +567,7 @@ console.log("Speed by mode - three settings, and the console governs which one i
 // commandedSpeed before the answer and the guard set `slowed` before it - so one lost or
 // refused command left a segment, or a slow-down beside a pier, at the wrong speed for good.
 //
-// TEETH, sidecar ASV_HTML, 6 mutations, 6 killed:
+// PROVEN BY MUTATION, sidecar ASV_HTML, 6 mutations, 6 killed:
 //   the reconcile never re-sends                    -> 9, 19a, 19d
 //   it re-sends before SPEED_RESEND_MS              -> 19a, 19d
 //   it re-sends a speed the vessel already has      -> 19b

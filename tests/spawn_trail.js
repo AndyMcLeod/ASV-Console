@@ -51,7 +51,7 @@
 // refused one leaves it alone (check 6b). If those ever stop holding, this suite passes
 // while the console is broken - so they are named here rather than assumed.
 //
-// TEETH (recorded results, run against a SIDECAR copy of asv.html - the real file is never
+// PROVEN BY MUTATION (recorded results, run against a SIDECAR copy of asv.html - the real file is never
 // mutated, and `git diff` was checked after every run):
 //   see the block at the foot of this file.
 
@@ -399,7 +399,7 @@ check("15b. ... and asks for her hull again - once, as a restarted read - while 
   process.exit(fails ? 1 : 0);
 })();
 
-// TEETH - every line below was RUN against a sidecar copy of static/asv.html, never the
+// PROVEN BY MUTATION - every line below was RUN against a sidecar copy of static/asv.html, never the
 // real file, with `git diff` checked clean after each. Numbers are the checks that actually
 // went red, not the ones that looked likely.
 //
@@ -423,7 +423,7 @@ check("15b. ... and asks for her hull again - once, as a restarted read - while 
 // so 14 is not only about the redraw, it is a second independent witness that the clear ran
 // at all. And "drop lsDel" takes out 13 as well as 12, because 13 asks whether the store is
 // empty AFTER the throttle window and both halves of clearTrack feed that. 13 still has its
-// own teeth: the clearTimeout mutation is caught by 13 ALONE.
+// own rigor: the clearTimeout mutation is caught by 13 ALONE.
 //
 // ⚠ SINCE REVIEW #21 (2026-09-15) "drop clearTrack's clearTimeout" SURVIVES, AND IT IS AN
 // EQUIVALENT MUTANT, NOT A GAP. The old armed write serialized whatever `track` was when it

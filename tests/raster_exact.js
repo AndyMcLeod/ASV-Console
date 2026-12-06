@@ -20,7 +20,7 @@
 //
 //   node tests/raster_exact.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH: the reference IS the old code, so a difference is a cell. Five mutants of the new code, five caught (2026-10-17):
+// PROVEN BY MUTATION: the reference IS the old code, so a difference is a cell. Five mutants of the new code, five caught (2026-10-17):
 // an edge's rows starting one late, the strict row test loosened, the dilation's reach one short along a row and down a
 // column, a level edge skipped by a tolerance. A sixth - an edge's rows ENDING one sooner - is the same grid in exact
 // arithmetic (the row level with an edge's top is never crossed under the strict test), so it cannot be caught; that

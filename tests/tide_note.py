@@ -22,7 +22,7 @@ tide_note() was split out of fetch_tide precisely so this can run with no networ
 function that surrounds it does live HTTP, and a test that needs a working NOAA to tell you
 whether a STRING is well formed is a test that fails for the wrong reason.
 
-TEETH (verified by mutation, with the checks each one actually produced):
+PROVEN BY MUTATION (verified by mutation, with the checks each one actually produced):
     the de-duplication removed, so one cause prints twice     -> 1, 1b
     de-duplicating on the FIRST note only, ignoring equality  -> 2
     the combined message drops "and no predictions"           -> 1

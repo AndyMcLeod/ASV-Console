@@ -15,7 +15,7 @@ source", and "the console should show the pontoons and the other features ENCDir
      cell refused, a cell the catalog does not name never read, the hold-offs kept on disk for the next process; a
      catalog past its age said in every process and what is read through it never kept; one from the future due;
      (the review of 2026-11-29) a young copy that does not read due too, and named when no fresh one can be had (5e2).
-     TEETH: on 1f63658 5e2 fails - a JSON error on every read, NOAA never asked - and 16 failed now and then: a
+     PROVEN BY MUTATION: on 1f63658 5e2 fails - a JSON error on every read, NOAA never asked - and 16 failed now and then: a
      refresh of the same size inside one tick of the file clock kept the old index; green in every run since; and
      FETCH_TIMEOUT_S is the whole answer's (17) - on 1f63658 a host dripping a byte every 0.2 s was read to its end;
   6  a cell is parsed once: its read kept beside it, by this reader, and read back;

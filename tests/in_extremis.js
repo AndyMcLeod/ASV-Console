@@ -20,7 +20,7 @@
 //
 //   node tests/in_extremis.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH — nine mutations RUN against a sidecar copy:
+// PROVEN BY MUTATION — nine mutations RUN against a sidecar copy:
 //   the drift-only second projection dropped (helm unreachable)  -> 5, 6
 //   helm fires on any predicted entry (steers on every approach) -> 2, 3, 4, 11b
 //   already-inside reports null instead of zero                  -> 7
@@ -31,7 +31,7 @@
 //   the old run/holding gate comes back (clearance_guard)        -> 14
 //   restoreVel stops rescaling (the counterfactual release)      -> 11b, 11c
 //
-// TEETH, 2026-09-19 - THE RUNG'S SELECTION TEST (Andy: *"reach versus danger, no dwell, no
+// PROVEN BY MUTATION, 2026-09-19 - THE RUNG'S SELECTION TEST (Andy: *"reach versus danger, no dwell, no
 // margin, and a cause the banner asserts that the code hasn't established"*). Ten more
 // mutations, run against sidecar copies of guard.js and the page with all the guard suites
 // re-run each time. NOTHING SURVIVED and nothing crashed. The five that land here:
@@ -432,7 +432,7 @@ check("7. a point already inside the buffer reports zero seconds, not 'no entry'
   // And the tie-break was ground distance, so with the set running along a face the escape ran
   // ALONG the face. The comment said "distance made good away from trouble"; now the code does.
   //
-  // TEETH, 7 mutations run against a scratch-clone copy of guard.js, 7 killed:
+  // PROVEN BY MUTATION, 7 mutations run against a scratch-clone copy of guard.js, 7 killed:
   //   inside the buffer scored the old way (timeToEntry)   -> 10b, 10e, 10g, 10h
   //   the tie-break back to ground distance                -> 10b, 10c, 10e, 10g
   //   the hard check dropped from the inside walk          -> 10d

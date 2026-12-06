@@ -25,7 +25,7 @@ TWO RULES THAT ARE NOT SYMMETRIC, and both are asserted:
     ON A LAKE     NO FILTER AT ALL. The area is the whole lake and every contact stands,
                   because "50 km of Lake Erie" is not a useful thing to ask for.
 
-TEETH (verified by mutation, not assumed): drop the sea-mode filter and 3 and 4 fail. Apply
+PROVEN BY MUTATION (verified by mutation, not assumed): drop the sea-mode filter and 3 and 4 fail. Apply
 the filter on a lake too and 6 fails. Filter by the bounding BOX instead of true range and 5
 fails - a vessel in the box corner is inside 1.4x the radius but outside the circle. Let the
 requested radius exceed what was collected and 7 fails, which would show nothing extra while

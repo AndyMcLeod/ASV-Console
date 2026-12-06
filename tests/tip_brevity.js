@@ -12,7 +12,7 @@
 // the builders that other code READS back: the Upload button's title quoted as a refusal reason, the speed selectors'
 // tail swapped on a hull ordered over the ground.
 //
-// TEETH: check 1's rule is run on made-up bubbles first (check 0): a third sentence, a long body, a reference to no
+// PROVEN BY MUTATION: check 1's rule is run on made-up bubbles first (check 0): a third sentence, a long body, a reference to no
 // section, a reference on the same line are each refused, and a good bubble is accepted.
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
@@ -95,7 +95,7 @@ function breaks(text) {
   return null;
 }
 
-// --- 0. the rule's own teeth ------------------------------------------------------------------------------------- //
+// --- 0. the rule's own rigor ------------------------------------------------------------------------------------- //
 const good = "Trims the lines to water she can work. Read what it reports.\nMore: Operations manual 9.5 Punch Out";
 const bad = {
   "a third sentence": "One. Two. Three.\nMore: Operations manual 9.5 Punch Out",

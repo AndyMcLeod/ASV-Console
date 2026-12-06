@@ -53,7 +53,7 @@ that hold now, and what each one is protecting against, are in the block above n
     also the honest answer for a place with no water near it. 12g's detail prints the
     console's note now.
 
-TEETH, THE NETWORKED SKIP (2026-09-19) - twelve mutations RUN, 11 caught, and the one
+PROVEN BY MUTATION, THE NETWORKED SKIP (2026-09-19) - twelve mutations RUN, 11 caught, and the one
 survivor recorded as a survivor. Two fixture defects and one non-determinism came out of
 RUNNING them, each noted where it was fixed:
   * console_alive always True                            -> 1c
@@ -85,7 +85,7 @@ RUNNING them, each noted where it was fixed:
     that, and the same mutation reds 14 (and 6) there - verified. That division of labour is
     why both suites moved together rather than this one alone.
 
-TEETH - eight mutations RUN, 8/8 caught after one weak check was exposed and
+PROVEN BY MUTATION - eight mutations RUN, 8/8 caught after one weak check was exposed and
 strengthened (recorded results; house rules: missing anchor = SKIP, crash scored
 separately, source restored byte-for-byte):
   * the switch's SAFE gate dropped                      -> caught by 8
@@ -645,7 +645,7 @@ try:
     # TELEMETRY STALE. The registry is persisted, so that survives a page reload AND a
     # console restart.
     #
-    # ⚠ THE LAST ASSERTION IS THE ONE WITH TEETH. After the bad pushes /api/state must still
+    # ⚠ THE LAST ASSERTION IS THE RIGOROUS ONE. After the bad pushes /api/state must still
     # be parseable JSON - a check that read only the status code would pass happily on a
     # console that had already been poisoned.
     _bad = [float("nan"), float("inf"), 1e12, 95.0]

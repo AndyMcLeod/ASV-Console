@@ -14,7 +14,7 @@
 //
 //   node tests/identify_layer.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 13 sidecar mutations RUN, 13/13 caught:
+// PROVEN BY MUTATION - 13 sidecar mutations RUN, 13/13 caught:
 //   the preview is never identified -> 2, 7            the preview is called part of the plan -> 2, 7
 //   the first layer in reach wins, not the nearest -> 5b
 //   anything answers however far the click was -> 4, 7 the distance is measured to the line's START -> 1, 2, 3, 5, 6, 7
@@ -34,7 +34,7 @@
 // the console's FLAT PLANE; the first version read them as bare lat/lon arrays, found nothing, said nothing, and the
 // fixture had copied its shape from the code rather than from the model. THE LIVE CHECK is what caught it - a grid of
 // clicks over New Castle's 1,083 features identified not one of them - and the fixture goes through a real planeFrame
-// and real bbOf boxes now. Same family as [[tests-with-teeth]]: a fixture agreeing with the code is not coverage.
+// and real bbOf boxes now. Same family as [[tests-proven-by-mutation]]: a fixture agreeing with the code is not coverage.
 // ⚠ "THE FIRST LAYER IN REACH WINS" SURVIVED THE FIRST SWEEP: every fixture had one line in reach at a time, so
 // "first" and "nearest" could not differ. Check 5b puts a measurement 2 px under a survey line 4 px away, with the
 // survey lines scanned FIRST - the only shape where the two answers differ.

@@ -74,7 +74,7 @@
 //   19   THE WORKER (route_job.js) carries the switch;
 //   20   THE WORDS: "Keeping right: right of center in the natural channel" - and no operator-facing "Rule 9", in any
 //        spelling, in the banner, the page, the playback page, any module or the server (20b: a reader that knows a
-//        comment from a string, with planted lines for its own teeth); and nothing left to say of a lane is no banner
+//        comment from a string, with planted lines for its own rigor); and nothing left to say of a lane is no banner
 //        (20c, 20d);
 //   21   THE PAGE: the Route rules row and its two-sentence bubble, the switch, the summary, the Intent card's line,
 //        the model's signature and the log's manifest; the LINES table's transit and RTH rows routed again when a
@@ -87,7 +87,7 @@
 //        was (22i); through the planner (22j-22l); and the judge asks that berth of the route that ships (22m, the
 //        second review).
 //
-// TEETH (2026-12-03): 263 single-line mutants of the two features - 124 of routing.js (the natural lane, its length,
+// PROVEN BY MUTATION (2026-12-03): 263 single-line mutants of the two features - 124 of routing.js (the natural lane, its length,
 // its berth and its judging), 52 of passage.js, 67 of channelfirst.js and 20 of the page - each run against this
 // suite and tests/channel_first.js on a sidecar copy of static/, the tree itself only read. 250 fail a check in one
 // suite or the other. TEN ARE STATED, NOT CAUGHT: each was run beside a clean tree over the worlds that decide its
@@ -1215,7 +1215,7 @@ const PA = gll(-100, -1500), PB = gll(-100, 4500), PMID = [0, 1000, 2000, 3000];
     }
     return { hits, open: block ? block.end : null };
   };
-  // ITS OWN TEETH: planted lines, each with how many mentions it must find shown
+  // ITS OWN RIGOR: planted lines, each with how many mentions it must find shown
   const PLANT = [
     ["js", 'const s = "Rule 9: keep right";', 1], ["js", 'const u = "http://x/y", t = "rule nine";', 1],
     ["js", "const t = 'x'; // Rule 9 was said here", 0], ["js", "/* Rule 9 */ const a = 1;", 0], ["js", "/* one\n Rule 9\n*/ const a = 1;", 0],

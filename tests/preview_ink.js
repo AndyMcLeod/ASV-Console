@@ -9,7 +9,7 @@
 //
 //   node tests/preview_ink.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 10 sidecar mutations RUN, 10/10 caught:
+// PROVEN BY MUTATION - 10 sidecar mutations RUN, 10/10 caught:
 //   punched coverage green again -> 1, 5          coverage under a lead green again -> 1, 5
 //   the selected run green inside -> 1, 2, 5      the survey preview unlabelled -> 3
 //   the label without its halo -> 3               search kept legs green again -> 4, 5

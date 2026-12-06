@@ -28,7 +28,7 @@ heading while her RPM ran 1500 to 1830; at a fixed 1650 rpm she made 5.7 kn down
 
 The page's half is tests/sog_order.js - and the two pin sog_hold_kn / sogHoldKn to ONE table (check 4, the same rows).
 
-TEETH (sidecar mutants beside the console, 2026-11-29, 22 of 22 killed): the order asked through the water as it stands,
+PROVEN BY MUTATION (sidecar mutants beside the console, 2026-11-29, 22 of 22 killed): the order asked through the water as it stands,
 with the drift's sign turned, or without its cross part -> 4, 5; her top or her idle floor reported as held -> 4, 6, 6b;
 the floor without its margin -> 4b; a named speed held over the ground -> 2, 7; the arrival tick still an order -> 7b;
 every hull given SOG_KEYS -> 2, 8; the curve read under her idle or past her top -> 3; the RPM read off her present

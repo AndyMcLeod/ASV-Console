@@ -30,7 +30,7 @@ THE CONTRACTS, each with its own check:
                                     # fake AISHub HTTP server + loopback sockets,
                                     # no real network, no console)
 
-TEETH - mutations RUN with PYTHONDONTWRITEBYTECODE=1 (ais_service.py is CRLF - the
+PROVEN BY MUTATION - mutations RUN with PYTHONDONTWRITEBYTECODE=1 (ais_service.py is CRLF - the
 runner reads/writes newline=''), results recorded here:
   * stale-position guard comparison dropped            -> caught by 4b (old poll
     overwrote the fresh live fix)

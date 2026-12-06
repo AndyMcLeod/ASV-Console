@@ -12,7 +12,7 @@
 //
 //   node tests/reading_age.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 17 mutations RUN in a scratch clone against this suite and water_trust.js together, 17/17 caught:
+// PROVEN BY MUTATION - 17 mutations RUN in a scratch clone against this suite and water_trust.js together, 17/17 caught:
 //   a water level never stale -> water_trust 17, 18; here 3, 4     stale AT the limit -> water_trust 16
 //   a stale level applied anyway -> water_trust 17, 18             the manual exemption lost for age -> water_trust 19
 //   any age value read as a number -> water_trust 20               a far band rescues a stale level -> water_trust 18; here 4

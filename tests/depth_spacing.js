@@ -16,7 +16,7 @@
 // ASV_HTML and DEPTHSPACING_JS point this at SIDECAR copies for a mutation run - every read of those two files goes
 // through them.
 //
-// TEETH (sidecar mutants, 2026-11-28, each killed): a sounding counted by the box alone -> 1 and 6; the floor not held
+// PROVEN BY MUTATION (sidecar mutants, 2026-11-28, each killed): a sounding counted by the box alone -> 1 and 6; the floor not held
 // -> 2; a contour's crossing not looked for -> 3; bands asked before soundings -> 4; a band's hole not subtracting -> 5;
 // the spacing not rounded to 0.1 m -> 7; no seq check (a stale answer applied) -> 13; a newer ask not ending the read
 // in flight -> 13; the read waited a flat minute, not the page's wait for its box -> 10; applied though the operator set

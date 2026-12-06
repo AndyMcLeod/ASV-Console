@@ -29,7 +29,7 @@ WHAT THIS GUARDS, and each of these is a way to get it wrong that would look fin
 
     python tests/coast_sim.py     # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - mutations RUN, and the checks each turned red:
+PROVEN BY MUTATION - mutations RUN, and the checks each turned red:
     the decay replaced by the engine ramp                       -> 2
     the speed floor removed (the boat glides for ever)          -> 3
     COAST_LENGTH_M defaulted instead of None for a bare hull    -> 4

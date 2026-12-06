@@ -43,7 +43,7 @@
 //   grids not fetched, the search stopped at COARSE_WORKER_MS in its worker - a new one for the next build. The build
 //   sends no cancel any more - 11f).
 //
-// TEETH - twenty-one mutations RUN, each on a scratch copy of static/, tests/, vessels/ and asv_console.py, all caught:
+// PROVEN BY MUTATION - twenty-one mutations RUN, each on a scratch copy of static/, tests/, vessels/ and asv_console.py, all caught:
 //   the reserve 25% (the Fuel planner's), not his 20%          -> 4, 5, 8
 //   the fuel burn not clamped at top speed                     -> 1
 //   the battery drain clamped (the sim's is not)               -> 1

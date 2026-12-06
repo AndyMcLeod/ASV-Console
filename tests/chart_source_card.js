@@ -24,7 +24,7 @@
 //   node tests/chart_source_card.js      # exit 0 = pass, 1 = fail
 //
 // The card builds an HTML string, so these run the REAL updateChartCard body
-// against a stub DOM and assert on what it wrote. TEETH (10/10 by mutation):
+// against a stub DOM and assert on what it wrote. PROVEN BY MUTATION (10/10 by mutation):
 //     the list renders only the primary (the old "+N in view" shape)   -> 2, 3
 //     cells are not folded by name (a 2-polygon cell lists twice)      -> 4
 //     inside-ness OVERWRITES per polygon instead of latching           -> 5
@@ -40,7 +40,7 @@
 //     an override, or a prediction, called "live"                      -> 15b
 //     an override's tip naming the stations; its row showing a blend   -> 15b
 //
-// THREE OF THOSE CHECKS ONLY GREW TEETH ON THE SECOND ATTEMPT, and each failure was
+// THREE OF THOSE CHECKS ONLY BECAME RIGOROUS ON THE SECOND ATTEMPT, and each failure was
 // a scenario that could not tell the bug from the fix - the shape the dev guide
 // calls out in 6.4. Recorded here because the next person writing a list-rendering
 // test will reach for exactly the same three:

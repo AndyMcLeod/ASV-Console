@@ -11,7 +11,7 @@
 //
 //   node tests/action_history.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 33 sidecar mutations RUN, 33/33 caught:
+// PROVEN BY MUTATION - 33 sidecar mutations RUN, 33/33 caught:
 //   a command not recorded -> 1, 2, 5b, 6              the reply's note always the answer -> 2, 6
 //   the reply's note never taken -> 1, 2, 6            a refusal recorded as a plain command -> 3
 //   a refusal flashed through flashNote (two lines) -> 3, 4    a dropped command not recorded -> 4

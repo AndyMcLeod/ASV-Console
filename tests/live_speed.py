@@ -24,7 +24,7 @@ ACCELERATE to prove the point: asserting that the command was accepted proves no
 the old code accepted the selector change too. Only speed over ground settling on the new
 value proves the vessel was told.
 
-TEETH (verified by mutation, not assumed): drop `SimVcu.set_speed`'s assignment so the
+PROVEN BY MUTATION (verified by mutation, not assumed): drop `SimVcu.set_speed`'s assignment so the
 command lands nowhere - PRECISELY THE REPORTED BUG RESTORED - and 6 and 7 fail, the two that
 measure speed over ground actually moving. Stop publishing `speed_key` and 1 fails at the
 readiness gate, before anything else can report a misleading result. Accept any string

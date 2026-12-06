@@ -32,7 +32,7 @@ different bug from E-STOP that does not latch, and check 11 pairs with 12: relea
 the vessel SAFE and disarmed (it must not silently re-arm or resume), and after a
 deliberate re-arm the boat runs again (it must not be a one-way trip).
 
-TEETH - eight mutations RUN, not predicted. Six are caught alone; the two that survive do so
+PROVEN BY MUTATION - eight mutations RUN, not predicted. Six are caught alone; the two that survive do so
 because a second mechanism genuinely carries the property, and each pair was then removed
 TOGETHER to prove that (the technique from the roc_tracks audit: a layer that survives alone
 is only acceptable once the pair is shown to be load-bearing).

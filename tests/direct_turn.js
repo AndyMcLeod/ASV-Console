@@ -43,7 +43,7 @@
 // pass either. 10b was the check that used to do this and no longer does; its own note
 // says so, and the two sit next to each other for that reason.
 //
-// TEETH - ten mutations RUN against a sidecar copy, and the predictions were corrected by
+// PROVEN BY MUTATION - ten mutations RUN against a sidecar copy, and the predictions were corrected by
 // what the runs printed rather than the other way round:
 //
 //   racetrack centred on the midpoint (loses its anchor) -> 1b, 12

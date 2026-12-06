@@ -30,7 +30,7 @@
 //   * Once the chain has been TRIED AND REFUSED (no route home), the boat stays at its
 //     endpoint - retract the promise rather than keep displaying it.
 //
-// TEETH (verified by mutation, not assumed): drop the runHolds() guard from rthPending and
+// PROVEN BY MUTATION (verified by mutation, not assumed): drop the runHolds() guard from rthPending and
 // 10 and 11 fail. Drop the `rc === "rth" -> "loiter"` fallback in endAction and 6 and 12
 // fail. Read run_completion instead of the live setting in rthPending and 1, 2 and 12 fail.
 // Drop the rthChainFailed guard and 9 fails. Drop the armed/estop guards and 7 and 8 fail.

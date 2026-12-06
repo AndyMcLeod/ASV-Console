@@ -27,7 +27,7 @@
 //   SPEEDING UP   can make a reversal untrackable, and THE PLAN LOOKS IDENTICAL ON THE
 //                 CHART. That is the case that has to be reported.
 //
-// TEETH (verified by mutation, not assumed): compare the spacing against `minTurnRadiusM`
+// PROVEN BY MUTATION (verified by mutation, not assumed): compare the spacing against `minTurnRadiusM`
 // instead of TWICE it and 2, 3 and 5b fail - the threshold is a DIAMETER, because a
 // reversal has to fit a half-circle between the lines, not a radius. Warn on every speed
 // change rather than only when the geometry fails and 1, 4, 5 and 5b fail (cry-wolf is a

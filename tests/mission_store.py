@@ -24,7 +24,7 @@ THE RULES:
   python tests/mission_store.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
 REVIEW #10 (11-14): a body that is not a plan is refused, an edit to an older revision is refused,
-and every POST route answers. TEETH - 10 mutations RUN in a scratch clone, 10 killed, no crash:
+and every POST route answers. PROVEN BY MUTATION - 10 mutations RUN in a scratch clone, 10 killed, no crash:
   the plan body not checked -> 11, 13     waypoint positions not checked -> 11
   an explicitly empty plan refused -> 9, 11b     the revision compare removed -> 12, 13
   the revision not bumped -> 12, 13     load_mission drops the revision -> 12, 13
@@ -56,14 +56,14 @@ And 20-20c: ports.json, comms_config.json and the area list keep their damaged
 bytes (.corrupt-<hash>) before a save writes over them, and a wrong-shaped ports.json loads - 19h and these all FAIL on 1f63658.
 
 THE WAYPOINT RADII (21-21f, 2026-11-30): a radius the operator did not type is the hull's, follows a hull switch with no
-write, one typed stays, a plan from before the flags is read by its value, a flag that is not a bool is refused. TEETH -
+write, one typed stays, a plan from before the flags is read by its value, a flag that is not a bool is refused. PROVEN BY MUTATION -
 10 mutations of _radii_of and its readers, each RUN on a scratch copy after a clean control run, 10 killed by these
 checks (a crash counted as no kill): every radius typed -> 21, 21b, 21d, 21e; the flag ignored -> 21b, 21c; the old
 defaults only the page's 2/1 -> 21d; the hull's number now not a default -> 21d, 21e; mission_params unresolved -> 21b;
 load_mission raw -> 21b, 21d; save_mission raw -> 21, 21e; a non-bool flag let through -> 21f; 0 a typed radius -> 21d;
 the default the old 2/1 -> 21, 21b, 21d, 21e.
 And the review of 2026-11-30 (21g-21i): the no-flag lists carry every shipped hull's numbers, a hull file's radius
-is checked at load, and each radius is its OWN field's default. TEETH - on a scratch copy of the tree, each killed:
+is checked at load, and each radius is its OWN field's default. PROVEN BY MUTATION - on a scratch copy of the tree, each killed:
 a hull file's radius not checked -> 21h; the lists without every shipped hull's numbers -> 21g (and plan_save 14e);
 each field taking the other's default -> 21i. And (the review of the review) the range the link flies unchecked, only
 > 0 -> 21h; arrival's floor the approach's 0.5 -> 21h; the ceiling 50 exclusive -> 21h.
@@ -954,7 +954,7 @@ check("16q. a No-wake speed that is not a speed in (0, 30] knots is REFUSED in w
 # 17-17b. THE SURVEY BREAK-OFFS (2026-10-11, Andy: "When an ASV breaks off a survey to RTH for refueling the survey
 # departure point must be recorded"). The page banks each on the plan - so a page reloaded or a console restarted while
 # she is refueled still offers Continue - and they ride both dicts and are type-checked like the surveys.
-# TEETH: four mutations RUN on scratch copies, all caught - not saved -> 17; not loaded -> 17; a remainder's
+# PROVEN BY MUTATION: four mutations RUN on scratch copies, all caught - not saved -> 17; not loaded -> 17; a remainder's
 # positions not checked -> 17b; a line's direction not checked -> 17b.
 BRK = {"id": "Bx1", "t": 1791721000000, "why": "fuel", "sv": "S1", "no": 1, "name": "North basin", "line_no": 2,
        "line": {"a": SV_WPS[2], "b": SV_WPS[3], "along": 129.5, "fwd": 1}, "at": SV_WPS[2],

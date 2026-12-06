@@ -26,7 +26,7 @@ session file back STRICTLY:
     python tests/mission_record.py      # exit 0 = pass, 1 = fail   (stdlib only; ~75 s)
     ASV_APP=<a copy of the app> python tests/mission_record.py      # a mutation run against a copy
 
-TEETH: every check was run against a mutant on a COPY of the app (ASV_APP), never the source in place - the list and
+PROVEN BY MUTATION: every check was run against a mutant on a COPY of the app (ASV_APP), never the source in place - the list and
 the results are in the mission-record build report.
 """
 

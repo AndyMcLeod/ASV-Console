@@ -21,7 +21,7 @@
 // fake storage that can be made to throw on demand, which is the failure this exists for
 // and one a browser will not reproduce on request.
 //
-// TEETH (verified by mutation, not assumed): drop the "1" arm of lsBool and 7 fails - that
+// PROVEN BY MUTATION (verified by mutation, not assumed): drop the "1" arm of lsBool and 7 fails - that
 // is the migration break. Make lsGet return its fallback for any falsy value and 10 fails
 // (a stored `false` is a real answer, not a missing one). Strip lsGet's try/catch and 3+4
 // fail as THREW; lsSet's and 5 fails; lsDel's and 6 fails. Have lsSet write the raw value

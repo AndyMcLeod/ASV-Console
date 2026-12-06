@@ -25,7 +25,7 @@
 // by a successful extract), `nogo.note`, and the keep-out counts. No new state field was
 // added, so nothing can drift out of step with the model the behaviours route against.
 //
-// TEETH (verified by mutation, not assumed): RESTORE THE ORIGINAL BUG - rebuild the model
+// PROVEN BY MUTATION (verified by mutation, not assumed): RESTORE THE ORIGINAL BUG - rebuild the model
 // before clearing `busy` - and 10 and 11 fail. Key the "have chart data" test off
 // `nogo.ready` instead of `nogo.band` and 4 and 6 fail (an empty-but-read area claims to
 // have no chart). Drop the busy branch and 1, 2 and 12 fail. Drop the `nogo.since` elapsed

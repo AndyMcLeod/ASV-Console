@@ -30,7 +30,7 @@ bbox is a 400 with the usage string - never a 500, never a hang.
 
     python tests/energy_chartinfo.py    # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - seven mutations RUN plus one pair, recorded results (runner rules as ever:
+PROVEN BY MUTATION - seven mutations RUN plus one pair, recorded results (runner rules as ever:
 missing anchor = SKIP, crash scored separately, source restored byte-for-byte):
   * sim tick burns straight through the override          -> caught by 8 (the ~0.13 L
     burned during the masked window appears the moment the override lifts)

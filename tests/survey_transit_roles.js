@@ -682,7 +682,7 @@ plan();
 console.log("\n" + (fails ? fails + " CHECK(S) FAILED" : "all " + ran + " checks passed"));
 process.exit(fails ? 1 : 0);
 
-// TEETH - run against a SIDECAR copy of static/asv.html, never the real file, with
+// PROVEN BY MUTATION - run against a SIDECAR copy of static/asv.html, never the real file, with
 // `git diff` checked clean after each. Numbers are the checks that actually went red.
 //
 //   restore the sticky curTurn (drop the close branch)     -> 6c

@@ -23,7 +23,7 @@ THE FIX, three parts, each with its own check and mutation:
                                         # no console - the real run() loop is driven
                                         # through a scripted fake WSClient)
 
-TEETH - mutations RUN, results recorded here (house rules; NOTE ais_service.py is CRLF,
+PROVEN BY MUTATION - mutations RUN, results recorded here (house rules; NOTE ais_service.py is CRLF,
 anchors must match its line endings via the runner's newline='' discipline):
   * THE SWALLOW RESTORED (error branch dropped)      -> caught by 3 and 4
   * the timeout path stops holding the error         -> caught by 4

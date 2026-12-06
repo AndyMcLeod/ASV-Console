@@ -15,7 +15,7 @@ the slow veer are still the sim's own, since a buoy reports only its period's pe
 
     python tests/wind_gust.py     # exit 0 = pass, 1 = fail   (in-process: no console, no network)
 
-TEETH (each verified by mutation, 2026-10-09):
+PROVEN BY MUTATION (each verified by mutation, 2026-10-09):
     the blend drops GST again                                   -> 1, 2, 3
     the factor is divided by ALL the wind weights, not renormalized -> 1, 2
     near-calm / implausible buoys are let into the factor       -> 2

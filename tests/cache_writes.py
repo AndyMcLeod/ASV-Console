@@ -13,7 +13,7 @@ the three ENC writers are read as source (a live ENC fetch is out of reach) for 
 
     python tests/cache_writes.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 7 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
+PROVEN BY MUTATION - 7 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
 7/7 caught:
     one fixed temp name per cache again (the old code) -> 1, 4   no replace retry -> 1, 3, 4
     a failed write leaves its temp -> 2                          the NDBC list written straight over the file -> 3, 5

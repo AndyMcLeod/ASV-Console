@@ -47,7 +47,7 @@
 //   * PROCEED suppresses the two rungs that impede the boat, and nothing else - not the
 //     alarm, not a deviation, and not the helm (checks 20-24).
 //
-// TEETH: TWENTY-FIVE mutations run against a sidecar copy of guard.js and the page,
+// PROVEN BY MUTATION: TWENTY-FIVE mutations run against a sidecar copy of guard.js and the page,
 // twenty-three killed. The check numbers are the ones that actually went red, not the ones
 // that looked likely.
 //   projection ignores the route (THE REPORTED DEFECT)          -> 1, 2, 8, 10
@@ -661,7 +661,7 @@ check("25. the deviation says what it did, in words, on the banner and the Inten
   const notYet = G.projectRoute({ e: 0, n: -3 }, 0, TW, SLACK, legs(0, 5), ROCK, BUF, { ...OPTS, prev: { e: 0.1, n: -65 } });
   check("28b. ... and a target astern beyond the approach radius is read as passed only by the along-track rule from " +
         "the waypoint she was steered from (opts.prev): without it the loop, with it the route; a target 3 m AHEAD on " +
-        "that leg reads clear too (it is not consumed - but the route reads clear either way there, so the teeth are the " +
+        "that leg reads clear too (it is not consumed - but the route reads clear either way there, so the rigor comes from the " +
         "two cases before it)",
         () => !!noPrev && noPrev.t > 0 && withPrev === null && notYet === null,
         "4 m past it, no prev -> " + (noPrev ? "entry in " + noPrev.t.toFixed(1) + " s" : "clear")
@@ -686,7 +686,7 @@ check("25. the deviation says what it did, in words, on the banner and the Inten
         "last waypoint 0.5 m astern -> " + (over ? "entry in " + over.t + " s" : "clear")
             + "; 4 m astern with prev -> " + (overPrev ? "entry in " + overPrev.t + " s" : "clear")
             + "; inside a pile at her reached destination -> " + (inside ? "t = " + inside.t : "clear"));
-  // TEETH for 28-28c (scratchpad/mut_guard_idx.py, 2026-10-06; the header table above records the ORIGINAL sweep and the
+  // PROVEN BY MUTATION for 28-28c (scratchpad/mut_guard_idx.py, 2026-10-06; the header table above records the ORIGINAL sweep and the
   // suite's convention since is a note beside the block): nine mutants, eight killed - the start rule removed (28), prev
   // ignored (28b), a target ten radii off consumed (28, 28b), a reached route answered as a hit (28c), the page's length
   // test removed / inverted / prev not handed / the wrong neighbor as prev (clearance_guard 19-19b) - and one kept as an

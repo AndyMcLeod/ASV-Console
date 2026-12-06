@@ -42,7 +42,7 @@
 // and a leg is Rule 9 water only if it is a TRANSIT: a Go-To, an RTH, a drawn transit, or
 // the approach out to a pattern. Never the pattern itself.
 //
-// TEETH: FOURTEEN mutations run against a sidecar of the page, three modules and the
+// PROVEN BY MUTATION: FOURTEEN mutations run against a sidecar of the page, three modules and the
 // server; graded on this suite PLUS buoy_lane and turn_channel, since the scope change
 // touches all three. The check numbers are the ones that actually went red:
 //   routing: drop the narrow-channel gate entirely (the defect) -> 4

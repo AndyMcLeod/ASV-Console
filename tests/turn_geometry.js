@@ -22,7 +22,7 @@
 //
 //   node tests/turn_geometry.js      # exit 0 = pass, 1 = fail   (stdlib Node, no deps)
 //
-// TEETH: restore the old "return null when half the offset is under minR" clamp and
+// PROVEN BY MUTATION: restore the old "return null when half the offset is under minR" clamp and
 // checks 5-9 fail (no turn is produced for the big boat at all). Keep the teardrop but
 // build it at half the offset instead of minR, or flip either outer arc's direction,
 // and the curvature / alignment / turn-away checks fail. Drop the legClear sweep and
@@ -173,7 +173,7 @@ const maxStep = (pts) => pts.reduce((m, p, i) => i ? Math.max(m, Math.hypot(p.e 
 
 // --- assertions ------------------------------------------------------------ //
 let fails = 0;
-// ⚠⚠ A THUNK IS EVALUATED, NOT COUNTED AS TRUTHY - AND THAT COST SIX CHECKS THEIR TEETH
+// ⚠⚠ A THUNK IS EVALUATED, NOT COUNTED AS TRUTHY - AND THAT COST SIX CHECKS THEIR RIGOR
 // (2026-09-19). This helper used to take `cond` as a plain value only. Every other turn
 // suite in this repo (tests/direct_turn.js, tests/turn_refusal.js) takes `() => ...`, so
 // checks 50-56 were written that way out of habit - and an arrow function IS TRUTHY, so
@@ -470,7 +470,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // arrives on the next one crabbing. The fix is what racetrackTurn and the teardrop branch
 // have always done - run the offset out ON THE LINE, arc between the abeam points.
 //
-// TEETH - 18 mutations across this suite, strike_run, survey_lead and clearance_guard,
+// PROVEN BY MUTATION - 18 mutations across this suite, strike_run, survey_lead and clearance_guard,
 // 2026-09-08; core_turns.js has no ASV_HTML override, so those were applied to a COPY that
 // is restored in a `finally` and confirmed with `git diff` at the end of the run. The six
 // graded here:
@@ -574,7 +574,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // circular core, and ramps back, so the helm rate is constant and finite and the boat rolls
 // out onto the next line already straight.
 //
-// TEETH - 19 mutations, 17 killed, 2026-09-08 (core_turns.js and turns.js have no
+// PROVEN BY MUTATION - 19 mutations, 17 killed, 2026-09-08 (core_turns.js and turns.js have no
 // ASV_HTML override, so those were applied to COPIES restored in a `finally`):
 //   the entry ramp is a step / the exit ramp never comes off   -> 37, 39
 //   the core is not shortened for what the spirals turned      -> 37, 39, 43
@@ -962,13 +962,13 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // of 2026-09-16 4 of 62. The in-extremis escape at 19:11:50 fired at route vertex 18 - the
 // 4th arc vertex of one of them.
 //
-// ⚠⚠ AND THE FIRST DRAFT OF THESE CHECKS HAD NO TEETH AT ALL - read `check` above. They
+// ⚠⚠ AND THE FIRST DRAFT OF THESE CHECKS WAS NOT RIGOROUS AT ALL - read `check` above. They
 // were written as `() => ...` thunks, which this file's helper did not evaluate, so all
 // six printed "ok" while testing nothing. Three mutations SURVIVED, and that is the only
-// reason it was found. The TEETH list below is what the mutation run RECORDED after the
+// reason it was found. The PROVEN BY MUTATION list below is what the mutation run RECORDED after the
 // helper was fixed - not what the checks were expected to do.
 //
-// TEETH (recorded 2026-09-19; each mutation applied to static/js/turns.js, all four turn
+// PROVEN BY MUTATION (recorded 2026-09-19; each mutation applied to static/js/turns.js, all four turn
 // suites re-run, source restored and verified byte-identical after each. tg =
 // turn_geometry, dt = direct_turn; nothing survived):
 //   drop `turnJoinable(...)` from turnWithRetry's accept condition  -> tg 50,53; dt 10

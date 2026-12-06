@@ -44,7 +44,7 @@ onto a station nobody certified is worse, and in a harbor it is much worse.
 ⚠ THIS SUITE'S check() TAKES A VALUE, not a thunk - the same harness shape as hold_station.py and amend_plan.py.
 A lambda passed as `cond` is an object and always truthy.
 
-TEETH - the mutations run against a sidecar copy of asv_console.py and the checks each one turned red:
+PROVEN BY MUTATION - the mutations run against a sidecar copy of asv_console.py and the checks each one turned red:
     _prune moved back inside beat() only (the shipped bug)           -> 2, 2b
     check_once's repeat latched again (said once, as before)         -> 3
     the repeat not gated on armed-and-running                        -> 3b

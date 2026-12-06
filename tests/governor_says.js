@@ -35,7 +35,7 @@
 // commanding nothing in each stand-down is tests/speed_modes.js; the console half of the stand-down and of
 // /api/run_route is tests/supervision_standdown.py.
 //
-// TEETH - mutations run against a sidecar copy of static/asv.html, and the checks each one turned red:
+// PROVEN BY MUTATION - mutations run against a sidecar copy of static/asv.html, and the checks each one turned red:
 //     govHeldBy answers null for a view-only tab                      -> 2
 //     govHeldBy answers null when indexedRoute() is null              -> 4
 //     govHeldBy answers null while she is coasting                    -> 3

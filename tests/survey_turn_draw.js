@@ -13,7 +13,7 @@
 //
 //   node tests/survey_turn_draw.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH (sidecar mutants, 2026-11-28, each killed): no cull -> check 2; no skip -> 1 and 4; a 3 px skip -> 3; the skip
+// PROVEN BY MUTATION (sidecar mutants, 2026-11-28, each killed): no cull -> check 2; no skip -> 1 and 4; a 3 px skip -> 3; the skip
 // blind to the color -> 4; no reset after a line end -> 5; the skip on every waypoint -> 5 and 6; the spacing named
 // unconditionally -> 7. The line-set key's memo is tests/drawn_lines.js check 9.
 

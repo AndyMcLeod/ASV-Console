@@ -17,7 +17,7 @@
 //   7     the words: the punch summary, the empty-punch refusal, the survey's record, row count and tip; 7f more
 //         deferred runs than the record holds - whole lines kept, the rest counted and said (the review of 2026-11-29);
 //         7f2 the punch summary counts those among its own lines, dashed on the card until they are added.
-//         TEETH: on 1f63658 7f fails - the record cut at the 2000th run mid-line, 66 lines gone unsaid; 7f2 fails on the
+//         PROVEN BY MUTATION: on 1f63658 7f fails - the record cut at the 2000th run mid-line, 66 lines gone unsaid; 7f2 fails on the
 //         first repair, whose summary called them "more" and "not dashed" while the card dashed them
 //   8     the read: the horizon's high beside the window's low - only with a window - and the flight it is read over
 //   9     the high stamped on the cut: the live cut and the clearing's hold carry it
@@ -27,7 +27,7 @@
 //   14    THE OUTLINE NEVER REACHES THE PLAN: Add to plan's lines and waypoints have none of it, the record has it - and
 //         every reader of the deferred lines is one that draws, says or records them (none routes, sends or flies);
 //         14c the count a record too small for them left out is written at Add to plan (`deferred_cut`; the review of
-//         2026-11-29 - TEETH: a page that writes it null fails)
+//         2026-11-29 - PROVEN BY MUTATION: a page that writes it null fails)
 //   15    the duration through punchNow: punched again without the lines past it, and Plan A inside it
 //   16    the outline's clips are kept through a strike's re-punch, and asked again for a new high
 //   17    the wiring: where the filter stands, the loop's order, what a press and a reset clear

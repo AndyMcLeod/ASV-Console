@@ -40,7 +40,7 @@
 //
 // ASV_HTML points this at a SIDECAR copy for a mutation run - every read of the page goes through it.
 //
-// TEETH - 40 sidecar mutations of the page were RUN across this suite and the five beside it (identify_layer,
+// PROVEN BY MUTATION - 40 sidecar mutations of the page were RUN across this suite and the five beside it (identify_layer,
 // clearance_guard, survey_order, strike_run, min_depth_floor). 34 aim at what this suite drives: 33 caught, none by a
 // crash, 1 inert. The check numbers are the ones that went red here:
 //   commitPattern ignores the refusal -> 4, 8, 9, 14      asked BEFORE the pending re-punch settles -> 9

@@ -14,7 +14,7 @@ and the shared mechanisms now under it:
                             is exactly how the ais_service %-decoding bug shipped.
 The mutation runner for this suite therefore runs BOTH suites per mutation: breaking a
 shared helper must be caught from BOTH sides, which is the payoff of the dedupe made
-visible - see the TEETH table.
+visible - see the PROVEN BY MUTATION table.
 
 THE ENDPOINT'S OWN CONTRACTS (read from fetch_enc_features, asserted hermetically):
   * `?bbox=W,S,E,N&min_depth=X`; anything malformed - no query, missing bbox, three
@@ -36,7 +36,7 @@ THE ENDPOINT'S OWN CONTRACTS (read from fetch_enc_features, asserted hermeticall
 
     python tests/enc_extract.py     # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - six mutations RUN (recorded results; shared-code mutations run BOTH suites; the
+PROVEN BY MUTATION - six mutations RUN (recorded results; shared-code mutations run BOTH suites; the
 runner scores a missing anchor as SKIP and a crash separately):
   * SHARED _bbox_key format broken (%.3f)   -> caught-BOTH: enc 3/4/5/5b/6 AND
     chartinfo 3 - ONE mutation, watched from two suites: the dedupe's guarantee,

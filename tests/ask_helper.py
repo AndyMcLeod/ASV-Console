@@ -26,7 +26,7 @@ runs the helper against folders of manuals it writes itself, a STUB model and a 
   9   the package: the program byte for byte, settings that pass the program's own checks, the manuals the program
       would read and their settings, the question set, CRLF batch files that run the helper, a guide that names each.
 
-TEETH (2026-12-05): 26 mutants of the program, all caught, each on the check written for it - the helper's model not
+PROVEN BY MUTATION (2026-12-05): 26 mutants of the program, all caught, each on the check written for it - the helper's model not
 given to a folder (2c), the index kept in the folder of manuals (2b), a folder out of reach not said (3), a walk that
 failed part-way dropping documents (3g), a folder out of reach looked for at every question (3b) or one never reached
 at every request (3h), a restart while a folder is away forgetting its index (3e), an application sent a body (4b),

@@ -35,7 +35,7 @@
 // on the floor. No error, no count, no gap: a hazard silently absent from the model.
 // Check 8 is the general form of it and would have caught it on any role.
 //
-// TEETH (verified by mutation against a sidecar copy, and the predictions were CORRECTED
+// PROVEN BY MUTATION (verified by mutation against a sidecar copy, and the predictions were CORRECTED
 // by what the runs actually printed rather than the other way round):
 //   'bridge_span' added to isLand           -> 6, 16
 //   'hazard_point' moved to the ring branch -> 8, 9, 16, 17
@@ -52,7 +52,7 @@
 // gap. The `bridge` role requests only `_area` classes, so every bridge feature takes the
 // ring branch either way. Crossing a role into two branches is only a defect once the
 // role also requests a geometry the winning branch cannot draw - which is precisely the
-// pairing check 8 tests. Claiming a catch here would be claiming teeth this file does not
+// pairing check 8 tests. Claiming a catch here would be claiming rigor this file does not
 // have.
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this

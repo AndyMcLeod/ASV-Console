@@ -39,7 +39,7 @@
 //
 //   node tests/line_stats.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - mutations RUN against a sidecar copy of the page; the checks each one turned red:
+// PROVEN BY MUTATION - mutations RUN against a sidecar copy of the page; the checks each one turned red:
 //   syncLineStats compares the LENGTH again, not the line set       -> 3, 4
 //   syncLineStats is not called from accumLineTime                  -> 6
 //   the line-set key drops the endpoints (counts lines only)        -> 3
@@ -48,7 +48,7 @@
 //   the route signature drops its length                            -> 8, 9
 //   routeRemainingM stops reporting the route's length              -> 7
 //   resetRunTimer does not clear the key                            -> 10
-// TEETH for 12-15 (review #23, the clock that spanned back-to-back runs) - 6 sidecar mutations, 6/6 caught:
+// PROVEN BY MUTATION for 12-15 (review #23, the clock that spanned back-to-back runs) - 6 sidecar mutations, 6/6 caught:
 //   the clock spans motions again (the old code)                    -> 15    a page opening mid-run restarts it -> 15
 //   the job shares the motion's clock (one clock, as before)        -> 12, 13, 14
 //   a new motion zeroes the job too                                 -> 13, 14

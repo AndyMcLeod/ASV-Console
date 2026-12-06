@@ -13,7 +13,7 @@
 //
 //   node tests/line_table_patch.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 18 sidecar mutations RUN, 18/18 caught:
+// PROVEN BY MUTATION - 18 sidecar mutations RUN, 18/18 caught:
 //   rebuilt every frame (the fault) -> 1, 1b, 2, 2b, 3-7   style compared against its readback -> 1, 2, 2b, 3, 5
 //   setCellText writes unconditionally -> 1, 2, 3, 4, 5    cells looked up every frame -> 1b
 //   shape ignores the turn count -> 5                      shape ignores the lead -> 6

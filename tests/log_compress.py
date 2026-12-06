@@ -18,7 +18,7 @@ is not a claim an in-process check can make.
 
     python tests/log_compress.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH - 14 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
+PROVEN BY MUTATION - 14 mutations RUN in a scratch clone (sidecar original, atomic writes, no bytecode, byte-compared afterwards),
 14/14 caught:
     no age cut - every recording compressed -> 1, 2, 9      the session being recorded now compressed too -> 1, 2
     the copy never read back before the original goes -> 5  a failed attempt leaves its temp behind -> 4

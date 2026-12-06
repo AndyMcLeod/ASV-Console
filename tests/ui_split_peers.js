@@ -28,7 +28,7 @@
 //     only the supervising chart heeds them; a controls window coming after none takes the cards again (9, 9b).
 // And (the review of 2026-11-30): a field typed in the controls window is committed as it is on the chart - on Enter
 // or on leaving it, never part-way through the typing - so the relay says which event it carries, and the chart
-// runs a field's change only for a change (10). TEETH - on a scratch copy of the tree, each killed: the controls
+// runs a field's change only for a change (10). PROVEN BY MUTATION - on a scratch copy of the tree, each killed: the controls
 // window saying no event -> 10; the chart committing every keystroke again -> 10. And (the review of the review) a
 // controls page gone mid-edit leaves no uncommitted text in the chart's fields (10b; 7 mutations, 7/7 caught).
 //
@@ -419,7 +419,7 @@ check("9b. the cards on the chart and the controls window closed: they stay on t
 // controls page goes - its lock freed, or its silence - or says hello: only where the field still holds the last text
 // relayed, so the chart's own writer (a vessel's radius moved by a switch) stands; a field committed keeps its value; and
 // nothing is committed as the page goes.
-// TEETH (each killed): nothing put back; put back over the chart's own writer; put back after a commit; not put back on
+// PROVEN BY MUTATION (each killed): nothing put back; put back over the chart's own writer; put back after a commit; not put back on
 // a page's lock freed, on its silence, or on a hello; committed as it goes -> 10b.
 {
   const fire = (pg, ev, id, value) => pg.docOn[ev].forEach(fn => fn({ isTrusted: true, type: ev, stopImmediatePropagation() {},

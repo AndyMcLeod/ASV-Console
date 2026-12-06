@@ -21,7 +21,7 @@ It also can't tell you that a 6 kn boat will never overhaul a 5.8 kn mothership.
 
   python tests/roc_tracks.py      # exit 0 = pass, 1 = fail   (stdlib only)
 
-TEETH: drop the "relative" branch in Roc._abs_bearing and check 4 fails. Let a
+PROVEN BY MUTATION: drop the "relative" branch in Roc._abs_bearing and check 4 fails. Let a
 staged ROC be selected HOME and check 6 fails. Hardcode SHIP_RECOVERY_M and checks
 9-11 fail. Skip configure_vessel in a vessel switch and check 11 fails. Stop
 verifying the NMEA checksum and check 13 fails.

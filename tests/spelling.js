@@ -268,7 +268,7 @@ console.log("American spellings, everywhere the console speaks in its own voice:
         () => "noaa-name-exempt: " + (noaa.map(x => x.e).join(" | ") || "NOTHING")
             + ". enc_harbour is ENCDirect's band name; renaming it would break every chart read");
 
-  // ⚠⚠ AND THE RULE HAS TEETH BOTH WAYS. Check 6 counts what the tree holds today; these lines
+  // ⚠⚠ AND THE RULE IS RIGOROUS BOTH WAYS. Check 6 counts what the tree holds today; these lines
   // are judged by the same verdict the scan uses, so a stem dropped from BRITISH, an exemption
   // widened to the whole line, or one widened to the word itself each fails here, whatever the
   // tree happens to carry.
@@ -291,7 +291,7 @@ console.log("American spellings, everywhere the console speaks in its own voice:
     ["the band word map turns harbour into harbor", "HIT"],
   ];
   const wrong = probe.filter(([ln, want]) => P(ln) !== want);
-  check("6b. ... and the rule has teeth: prose `harbour` is caught in every case, and beside "
+  check("6b. ... and the rule is rigorous: prose `harbour` is caught in every case, and beside "
         + "NOAA's name on the same line; NOAA's name alone passes; the American spelling is clean",
         () => wrong.length === 0,
         () => wrong.length ? wrong.map(([ln, w]) => JSON.stringify(ln) + " -> " + P(ln) + ", want " + w).join(" | ")

@@ -23,7 +23,7 @@
 //
 //   node tests/survey_card.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH for the CAP checks (18-28), verified by mutation 2026-08-18: adopt WorldView's
+// PROVEN BY MUTATION for the CAP checks (18-28), verified by mutation 2026-08-18: adopt WorldView's
 // `capped: count >= MAX` and 20 fails (it fires at exactly MAX, where nothing was dropped
 // and the box IS covered). Set `capped: false` - the silent clamp, restored - and 21 fails.
 // Keep the flag but drop the card warning and 25 fails. Print a bare count instead of
@@ -31,7 +31,7 @@
 // reads - and 29 fails. Never clear the colour, so amber sticks after the operator widens
 // the spacing, and 30 fails. Put the drag hint ahead of the warning and 25 + 29 fail.
 //
-// TEETH (verified by mutation, not assumed): restore the original blanking - report
+// PROVEN BY MUTATION (verified by mutation, not assumed): restore the original blanking - report
 // nothing once the anchors are gone - and 1 fails loudly (the suite then cannot continue,
 // which is the point). Drop the parallel test and 8 fails. Use the FIRST line's length
 // instead of the longest and 5 fails. Compute width as spacing x (n-1) from the first pair

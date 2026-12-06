@@ -28,7 +28,7 @@
 //     a row re-sorted from last to first was the SAME NODE (moved, not remade)
 //     empty -> hides the table, keeps the skeleton, leaves no stale rows; and refills
 //
-// TEETH (verified by mutation, with the checks each one produces):
+// PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
 //     renderAisTable assigns innerHTML again (the reported fault)   -> 1
 //     the status line is rewritten every cycle rather than on change -> 1b
 //     the skeleton is rebuilt every call instead of once            -> 2

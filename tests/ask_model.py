@@ -31,7 +31,7 @@ behind the same endpoint (llama.cpp's llama-server, Ollama, LM Studio):
   12    one answer waiting on the model holds up nothing else;
   13    the program is pure ASCII.
 
-TEETH (2026-12-05): 26 mutants of the program, all caught, each on the check written for it - the rejected text or
+PROVEN BY MUTATION (2026-12-05): 26 mutants of the program, all caught, each on the check written for it - the rejected text or
 the checks' quoting detail sent (5'), the support, name, number or quoted-phrase check off (5f, 5d, 5c, 5e), a cut-off
 reply accepted (5i), the repeat check off (5g), an unsent citation dropped instead of refused (5b), anything added to the
 prompt (3), a warm temperature (3c), a procedure sent to the model (9), the model's words in a progress line (11b), a

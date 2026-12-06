@@ -39,7 +39,7 @@
 // exactly the trap the earlier reproduction of this finding fell into, which kept "passing"
 // against hand-written {ok:false} objects after cmd() had grown the fields it was testing.
 //
-// TEETH - fourteen mutations RUN against a sidecar copy of the page (ASV_HTML). These are
+// PROVEN BY MUTATION - fourteen mutations RUN against a sidecar copy of the page (ASV_HTML). These are
 // the checks that actually went red, not the ones predicted of them:
 //   doRTH: the r.ok gate deleted (the finding restored)            -> 3, 3b, 4, 4b, 5, 6
 //   doRTH: gated on `if(r.error)` - doSetHome's named trap         -> 6
@@ -76,7 +76,7 @@
 // the check's own detail line was stating something false. The answer that genuinely has no
 // `ok` AND no `error` is a 200 whose body will not parse, which cmd() maps to {}.
 //
-// TEETH, SECOND ROUND (2026-09-22, checks 15-19) - fourteen more mutations against a
+// PROVEN BY MUTATION, SECOND ROUND (2026-09-22, checks 15-19) - fourteen more mutations against a
 // sidecar, CONTROL RUN AND READ FIRST across ten suites:
 //   cmd(): the unreadable arm deleted (a bare {} again)             -> 15, 15b
 //   cmd(): an unreadable answer reported as a REFUSAL               -> 6, 15, 15b
@@ -106,7 +106,7 @@
 // seconds. A bound tested by mocking the clock is a bound nobody runs - and 15b exists
 // because the bound shipped on 2026-09-22 covered only HALF of what it was for.
 //
-// TEETH, THIRD ROUND (checks 20-25, SHAPE B) - ten mutations against a sidecar, control run
+// PROVEN BY MUTATION, THIRD ROUND (checks 20-25, SHAPE B) - ten mutations against a sidecar, control run
 // and READ first across ten suites:
 //   b_hold: the gate deleted (clears again on a refusal)           -> 20
 //   b_hold: guardHeld cleared before the gate again                -> 20, guard_resume 8
@@ -131,7 +131,7 @@
 // than by the check written for it.
 //
 // ⚠⚠ CHECKS 26-29 CAME FROM AN ADVERSARIAL PASS, NOT FROM A SWEEP, and one of them was
-// BLOCKING. Mutations say whether the checks have teeth; they cannot say whether the design
+// BLOCKING. Mutations say whether the checks are rigorous; they cannot say whether the design
 // is right, because a self-consistently wrong design passes its own mutations:
 //   26  THE THIRD ANSWER. 20 and 21 drove only a refusal and a success, so narrowing either
 //       gate from took() to `r.refused` survived TEN suites - a lost Stop would then wipe the
@@ -600,7 +600,7 @@ console.log("-- 54: a new mission's history (newMission) --");
   // and the route before it posts (7.3 s in the session that found it), the operator's answer to the monitor's banner is
   // a click on the energy pill, and under the override nothing is monitored. Asked just before the post: nothing sent,
   // no break-off banked, the banner says so. The operator's OWN RTH with the override on is his, and goes.
-  // TEETH - four mutations RUN on a sidecar page: the withdrawal removed; made for ANY RTH under the override; made
+  // PROVEN BY MUTATION - four mutations RUN on a sidecar page: the withdrawal removed; made for ANY RTH under the override; made
   // whatever the override says; made over a lock transit it had ended - each caught here (the third by 54 as well).
   const B = { id: "B1", why: "fuel" };
   const stood = world({ fuelNow: { override: true }, brk: B }); await stood.doRTH({ why: "LOW FUEL", breakWhy: "fuel" });
@@ -983,7 +983,7 @@ console.log("-- 54f-54h: the boxed return's press, kept (rthFence) --");
   // the read record's withdrawal STANDS: with home moved back after the read was let go (the fence quiet again at its next
   // ask), planInsideChart hands it back unsaid, and it is the fence's - the chain asked again for home moved - not a Stop's
   // (recorded failed, by none). THE PAIR: the same world with nothing happening reads its 50 turns and sends.
-  // TEETH, sidecar ASV_HTML (2026-11-16): the read handed no fence -> 54l (let go at the read's end); the unsaid hand-back
+  // PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the read handed no fence -> 54l (let go at the read's end); the unsaid hand-back
   // read as a Stop's again -> 54l.
   {
     const T3 = (ev) => ({ 3: ev });
@@ -1023,7 +1023,7 @@ console.log("-- 54f-54h: the boxed return's press, kept (rthFence) --");
   // Start is pressed and the OLD plan runs: her behavior moves onto the blocked picture's kind, and that IS another command
   // (pause_resume 1n3 drives it through doUpload). THE WIRING: "unsent" is handed in two places only, each a branch that
   // returns having posted nothing - doTransit's and doUpload's blocked legs.
-  // TEETH, sidecar ASV_HTML (2026-11-16): doTransit's blocked draw handed its press again -> 54m; the fence asking the last
+  // PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): doTransit's blocked draw handed its press again -> 54m; the fence asking the last
   // picture's kind again -> 54m; a third "unsent" draw, on a path that posts -> 54m.
   {
     const BLOCKED = () => ({ route: [{ lat: 43.0, lon: -70.5 }, { lat: 43.01, lon: -70.49 }], holdClear: 12, routed: true, lane: null,
@@ -2077,7 +2077,7 @@ function codeOnlyH(){ return H.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/
 
   // 41. AND HOLD ENDS IT TOO, with the same fence - a boat the operator has deliberately
   // stopped and station-kept is not escaping, and the rung's own banner promises Hold
-  // overrides it. The refused twin is what gives `took()` its teeth here.
+  // overrides it. The refused twin is what makes `took()` rigorous here.
   const hy = world({});
   hy.seed(ROUTE2, { kind: "escape" });
   await hy.bHold();
@@ -2317,7 +2317,7 @@ console.log("\n-- 55: a chart read the console gave no answer is not a refusal o
   //      the chain asked again 15 s on, an RTH over the operator's word. And the ENERGY OVERRIDE before the give-up, as the
   //      far return asks it (sailHomeFreshRun): below it the monitor's give-up said "Low-fuel RTH WAITING ... asked again in
   //      15 s" under the override, which asks nothing again.
-  //      TEETH, sidecar ASV_HTML (2026-11-16): the give-up's block moved above the fence's -> 55d; the override asked below
+  //      PROVEN BY MUTATION, sidecar ASV_HTML (2026-11-16): the give-up's block moved above the fence's -> 55d; the override asked below
   //      the give-up again -> 55d.
   const pm = world({ nogo: NOGO(), brk: { id: "B2", why: "fuel" } });
   pm.W.routing = (n) => { if (n === 2) { pm.W.coverLate = LATE; pm.landed("goto", performance.now()); } };

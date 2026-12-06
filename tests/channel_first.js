@@ -79,7 +79,7 @@
 //        far side of the approach is not asked (18k); a junction the read cuts is read before it is joined (18l); the
 //        cap asked again of the way the search finds (18m); and what is said gained, against channel first off (18n).
 //
-// TEETH (2026-12-03): the 263 single-line mutants that tests/natural_channel.js describes (its TEETH note) include
+// PROVEN BY MUTATION (2026-12-03): the 263 single-line mutants that tests/natural_channel.js describes (its PROVEN BY MUTATION note) include
 // 107 of channel first - of channelfirst.js, of passage.js's channelFirstPass, channelShipFault and
 // channelGainShipped and their two callers, and of the page - each run against this suite and that one on a sidecar
 // copy of static/, the tree itself only read. Every one of the 107 fails a check, here or there: none is stated.

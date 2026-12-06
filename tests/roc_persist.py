@@ -32,7 +32,7 @@ the file deleted the card opens on "No ROC yet"; five placed all stay live; Remo
 31 ms and the row leaves the DOM; and after a real console restart exactly the three
 most recent come back.
 
-TEETH (verified by mutation, with the checks each one produces):
+PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
     the save-side cap is dropped                              -> 1, 2
     the load-side cap is dropped (no self-heal)               -> 5
     the cap keeps the OLDEST instead of the newest            -> 2, 6

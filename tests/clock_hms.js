@@ -18,7 +18,7 @@
 //
 // ASV_HTML points this at a SIDECAR copy for a mutation run.
 //
-// TEETH (sidecar mutants, 2026-11-29, each killed): the seconds dropped -> 1; a 12-hour clock -> 1; the month off by one
+// PROVEN BY MUTATION (sidecar mutants, 2026-11-29, each killed): the seconds dropped -> 1; a 12-hour clock -> 1; the month off by one
 // -> 2; surgeWhen back to HH:MM -> 3; the Start field without its seconds -> 4; an AIS ETA without Z, or its "not
 // available" hour shown -> 5; a selector or a tooltip back to its own format -> 6 and 7; the Start field's seconds step
 // gone, the AIS card's ETA raw -> 7. The typed Start (2026-11-29, 7 of 7 killed): written with a T, or read without

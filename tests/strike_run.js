@@ -41,7 +41,7 @@
 // which run is going before it goes", that is the feature missing. Check 13 pins the
 // width relationship; only counting rendered pixels found it. See [[verify-the-ink]].
 //
-// TEETH (verified by mutation against a sidecar copy, predictions corrected by the runs):
+// PROVEN BY MUTATION (verified by mutation against a sidecar copy, predictions corrected by the runs):
 //   filter above the clip (the reverted build)      -> 5, 6, 7
 //   filter after regionOrder instead of before      -> 6
 //   commit stops flushing the pending rebuild       -> 10

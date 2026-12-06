@@ -23,7 +23,7 @@ charts in the Console" - and, asked where the two overlap, "NOAA harbor wins"):
   5  A RIVER BAND THAT CANNOT BE READ IS UNKNOWN, NEVER ENCDIRECT'S: the tile's coverage_failed, its squares unread,
      ENCDirect not asked for it and its breaker not armed; snap-to-water's read and the chart card failed and said as
      the Corps', never read from ENCDirect; NOAA's harbor chart still answers where it is finest; (the review of
-     2026-11-29) a copy kept that does not read, the host silent, gives way to the shipped copy (5e3). TEETH: on
+     2026-11-29) a copy kept that does not read, the host silent, gives way to the shipped copy (5e3). PROVEN BY MUTATION: on
      1f63658 it fails - the river band failed throughout the rivers' reach, may_chart True everywhere;
   6  a river cell or the buoy overlay read from an older copy, or either catalog past its age, said as the Corps' (the
      log too) - and the tile not called whole; a buoy that cannot be built leaves it partial;

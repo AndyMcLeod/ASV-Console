@@ -15,7 +15,7 @@
 //
 //   node tests/trail_persist.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 25 sidecar mutations RUN against this suite and spawn_trail.js together, 24 caught, 1 equivalent:
+// PROVEN BY MUTATION - 25 sidecar mutations RUN against this suite and spawn_trail.js together, 24 caught, 1 equivalent:
 //   the debounce restored (the fault) -> 1, 1b, 2, 10    flushTrack does nothing -> 3, 6, 7, 8, 11
 //   flushTrack writes with nothing pending -> 3          the step back in degrees -> 1, 4
 //   the cap back to 8000 -> 5, 7                         the old {lat,lon} storage shape -> 6
@@ -29,7 +29,7 @@
 //   the edge rule tests two points, not three -> 13b     the boat's end can be left out -> 12, 13
 //   drawn at zoom 0's scale -> 12, 13                    render draws every point again -> 14
 //   EQUIVALENT: clearTrack does not cancel the armed write - writeTrack writes nothing for an empty trail, so the
-//   write that fires after a clear has nothing to put back (see spawn_trail.js's TEETH note).
+//   write that fires after a clear has nothing to put back (see spawn_trail.js's PROVEN BY MUTATION note).
 // ⚠ THREE FIXTURE MISTAKES, ALL MINE, CAUGHT BY THE FIRST RUN: a boat 0.9 m a frame lays a point every THIRD frame
 // (2.7 m, not 2 m - the step is met on a frame, not between them); a "within a meter" wander drawn as a Lissajous
 // spanned 2.5 m; and points exactly 2.000 m apart are a floating-point coin toss against `>= 2`.

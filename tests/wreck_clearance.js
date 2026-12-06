@@ -37,7 +37,7 @@
 //
 //   node tests/wreck_clearance.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH (verified by mutation, not assumed): revert blocked() to a bare `buf` radius and
+// PROVEN BY MUTATION (verified by mutation, not assumed): revert blocked() to a bare `buf` radius and
 // 4, 5, 6 and 12 fail. Revert the raster to a single-cell stamp and 9 fails. Drop the
 // VALSOU branch and 2 and 10 fail. Give every hazard class an extent and 1 and 8 fail.
 // Remove the bufferFloor() clamp and 11 fails. Draw the raster's disc round its rounded center at a rounded radius

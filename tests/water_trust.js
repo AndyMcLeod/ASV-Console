@@ -27,7 +27,7 @@
 // And (review #13) how OLD it is: past WATER_STALE_S a reading is not applied either - checks 16-21. Their
 // mutations are recorded in tests/reading_age.js, which ran them against both suites together.
 //
-// TEETH (verified by mutation, not assumed): average the distances instead of taking the
+// PROVEN BY MUTATION (verified by mutation, not assumed): average the distances instead of taking the
 // minimum and 6 fails. Drop the manual exemption and 4 fails. Swap the two thresholds and
 // 2 and 8 fail. Apply a remote offset to depths anyway and 12 and 15 fail. Gate `far` as
 // well as `remote` and 11 fails.

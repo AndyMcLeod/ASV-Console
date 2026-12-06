@@ -13,7 +13,7 @@
 //
 //   node tests/frame_health.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// TEETH - 17 sidecar mutations RUN (ASV_HTML), 17/17 caught, none by a crash:
+// PROVEN BY MUTATION - 17 sidecar mutations RUN (ASV_HTML), 17/17 caught, none by a crash:
 //   a failed frame not caught -> 1, 2, 2b, 6b     one failed frame is a fault -> 1, 2b
 //   cleared on the first good frame -> 2, 2b       good frames between faults count toward the clear -> 2b
 //   stale keyed on the link being "ok" -> 4        stale after 5 s -> 4, 6b
@@ -23,14 +23,14 @@
 //   the console's loop fault not said -> 6, 6b     a page fault hides the console's -> 6b
 //   stale does not replace the faults -> 6b        the pill still says ok when stale -> 4
 //   the old swallow-everything handler -> 8
-// TEETH for 9-12b (review #29, the page's own watchdog) - 10 sidecar mutations, 10/10 caught:
+// PROVEN BY MUTATION for 9-12b (review #29, the page's own watchdog) - 10 sidecar mutations, 10/10 caught:
 //   a stall is never recorded -> 10, 11, 12           every tick is a stall (no threshold) -> 9, 10, 11, 12
 //   a hidden tab counts as a stall -> 11, 12          the record says how long but not what the page was doing -> 10
 //   the last thing the operator did is left out -> 10 the pattern corners are left out -> 10
 //   a felt stall is never said -> 12                  said on every stall, however short -> 10, 11, 12
 //   said again and again while it keeps happening -> 12
 //   the watchdog rides the telemetry frames it is meant to outlive -> 12b
-// TEETH for 11-11c (2026-09-16: WHERE A GAP BEGAN decides what it is) - 4 sidecar mutations, 4/4 caught:
+// PROVEN BY MUTATION for 11-11c (2026-09-16: WHERE A GAP BEGAN decides what it is) - 4 sidecar mutations, 4/4 caught:
 //   the old rule, where the gap ENDED -> 11b, 11c, 12      no visibility test at all -> 11, 11b, 11c, 12
 //   the watchdog's visibility never updated -> 11, 11b, 11c, 12
 //   a stall that ended off screen is said anyway -> 11c

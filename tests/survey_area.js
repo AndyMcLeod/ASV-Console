@@ -25,7 +25,7 @@
 //   6   no boundary: the A-B box's pattern exactly as before; the cap still applies, and says so;
 //   7   the wiring: currentPattern lays the lines across the boundary only while it is closed.
 //
-// TEETH - eleven mutations RUN on scratch copies of static/ and tests/; ten caught, and the eleventh taught the code:
+// PROVEN BY MUTATION - eleven mutations RUN on scratch copies of static/ and tests/; ten caught, and the eleventh taught the code:
 //   the boundary clips the A-B box's lines again (the fault)  -> 1, 2, 3, 3b, 4, 4b, 5, 6, 7
 //   no inset from the outermost edge                         -> 3b, 5
 //   slivers kept                                             -> 5
