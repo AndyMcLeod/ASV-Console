@@ -14,13 +14,74 @@ and fills the selectors. A plan holding anything else is moved to the nearest wh
 ladder - on no selector, meaning what they meant. And the speed is COMMANDED, through the water: the stream is added,
 so her speed over the ground is the sum (check 7).
 
+VESSEL FILES ARE CHECKED WHOLE (checks 11-11j, 2026-12-06). Everything that loads a vessel - the start, --vessel, a
+switch, the picker's list - catches OSError and ValueError and nothing else, so that a fault in the CODE still shows
+its traceback. A shape of FILE that validate_vessel answered with any other exception, or accepted and apply_vessel
+then raised on, was therefore a traceback at the start and a 500 on a switch with the new hull half applied: a
+maneuvering.coast that was a number, an integer past a float's range, an infinite top speed, a note among the speeds,
+a file nested too deeply to parse. 11 asks EVERY field of EVERY shipped file, made wrong twenty ways: refused in words
+- the file and the field named - or applied, and nothing else. 11b-11g hold each shape that was found to the words it
+is refused in, and to what is still accepted. 11h-11j ask the places a vessel is loaded: the file as it is read, the
+picker's list, a switch, the start. They are in THIS suite because the whole-knot derivation is where three of those
+shapes raised, and its check 9 already paired the validator's refusals with the shipped hulls loading.
+
+11-11j PROVEN BY MUTATION, 2026-12-06 - 43 mutations RUN on a sidecar copy of the console (ASV_APP), 43 caught, none by
+a crash of the suite and none by a check outside 11-11j:
+    an integer past a float's range in a required number is not refused first -> 11, 11b, 11h, 11i
+    _past_float never says so                                      -> 11, 11b, 11c, 11e, 11f, 11g, 11h, 11i
+    _finite_number asks math.isfinite of such an integer (which raises) -> 11, 11c, 11g
+    the last check, that a required number is finite, is not made  -> 11b
+    the last check asks the hull's numbers and not the power block's -> 11b
+    a NaN passes for a finite number                               -> 11b, 11c
+    an infinity passes for a finite number                         -> 11b, 11c, 11g
+    the finite refusal (asked first) does not name the field       -> 11, 11b, 11h, 11i
+    the finite refusal (asked last) does not name the file         -> 11, 11b
+    the finite refusal (asked last) does not name the field        -> 11, 11b
+    the measured areas asked as they were (no finite check)        -> 11, 11g
+    the air draft and the overhead clearance asked as they were (math.isfinite alone) -> 11, 11g
+    the supervision time asked as it was (math.isfinite alone)     -> 11, 11g
+    a refusal quotes a long value whole                            -> 11g
+    a coast that is not an object is not refused                   -> 11, 11e, 11g, 11h, 11i, 11j
+    a coast of 0, false, "" or [] is taken for none                -> 11e
+    the coast refusal does not name the file                       -> 11, 11e, 11g, 11h, 11i
+    the coast refusal does not quote what was there                -> 11e, 11g, 11j
+    coast.from_kn past a float's range is not asked                -> 11, 11e
+    coast.to_kn past a float's range is not asked                  -> 11, 11e
+    coast.distance_m past a float's range is not asked             -> 11, 11e
+    slowdown.idle_kn past a float's range is not asked             -> 11, 11f
+    slowdown.length_m past a float's range is not asked            -> 11, 11f
+    slowdown.lag_s past a float's range is not asked               -> 11, 11f
+    roc.ship_recovery_m past a float's range is not asked          -> 11, 11f
+    that refusal names the block and not the key                   -> 11e, 11f
+    an infinite low reaches the rounding                           -> 11, 11b, 11d
+    an infinite or NaN high reaches the rounding                   -> 11, 11b, 11d
+    an entry in speeds_kn beside the named three is not asked      -> 11, 11c, 11h
+    "5" and true are taken as speeds (what float() takes)          -> 11c
+    a NaN or an infinite entry is taken as a speed                 -> 11c
+    the entry's refusal does not name it                           -> 11b, 11c, 11h
+    no limit on the top speed                                      -> 11, 11d
+    the limit refuses 100 kn itself                                -> 11d
+    the limit is 1000 kn                                           -> 11d
+    the limit is asked before the shaft's own rule                 -> 11d
+    the limit's refusal does not name the file                     -> 11, 11d
+    a file nested too deeply is not caught where it is read        -> 11h
+    a file nested too deeply is not skipped by the picker's list   -> 11h
+    the too-deep refusal does not name the file                    -> 11h
+    the switch answers without the file's fault                    -> 11i
+    the switch does not catch a refusal (a 500)                    -> 11i
+    the start does not say which files load                        -> 11j
+RUN AGAIN 2026-12-07 when this work was brought onto master, whose boot_vessel(argv, program) is told who is starting
+(11j asks it as the console's own start): the same 43 mutations, each caught by the same checks as above.
+
 The page's half is tests/speed_knots.js.
 
     python tests/speed_knots.py     # exit 0 = pass, 1 = fail   (in-process: no console, no network)
 """
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import math
 import os
@@ -29,7 +90,9 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.dirname(HERE)
+# (ASV_APP: a sidecar COPY of the app, for a mutation run of the console - 2026-12-06, as tests/state_dir.py takes
+#  one; without it, this tree. ASV_CONSOLE, below, is the older way: one mutated file beside the real one.)
+APP = os.environ.get("ASV_APP") or os.path.dirname(HERE)
 sys.path.insert(0, APP)        # the app's modules first: tests/currents.py is a SUITE, and would shadow currents.py
 
 fails = 0
@@ -287,6 +350,435 @@ check("9. a hull whose low and high hold no whole knot (4.2-4.8), or whose low i
 check("10. speed_txt: \"7\" reads \"7 kn\", `low` reads \"low (4.0 kn)\", an unknown key reads as itself",
       lambda: (A.speed_txt("7"), A.speed_txt("low"), A.speed_txt("warp")) == ("7 kn", "low (4.0 kn)", "warp"),
       lambda: str((A.speed_txt("7"), A.speed_txt("low"), A.speed_txt("warp"))))
+
+# 11-11j. THE WHOLE FILE IS CHECKED, AND WHAT IS ACCEPTED IS APPLIED (2026-12-06).
+# The operator, asked 2026-12-05 about a default file that would not load: "Catch it, name the field". Everything that
+# loads a vessel - the start, --vessel, a switch, the picker's list - catches OSError and ValueError and nothing else,
+# on purpose: a fault in the CODE must still show its traceback. So a shape of FILE that made validate_vessel raise
+# anything else, or that it accepted and apply_vessel then raised on, was a traceback at the start and, on a switch,
+# a 500 with the new hull half applied. The audit of 2026-12-06 found these, each now refused in words, its field named:
+#   * maneuvering.coast that is not an object                       AttributeError, out of apply_vessel
+#   * an integer past a float's range, in any number that is read   OverflowError, from float() or math.isfinite()
+#   * an infinity or a NaN in speeds_kn.low or .high                OverflowError; and a ValueError naming nothing
+#   * a top speed no list of whole knots could hold (1e300)         OverflowError, from list(range(...))
+#   * an entry in speeds_kn that is not a number (a note, a null)   TypeError; and a ValueError naming nothing
+#   * a file nested too deeply to parse                             RecursionError, from json.load
+# HERE because the whole-knot derivation this suite is about is where three of the six raised, and its check 9 already
+# pairs the validator's refusals with the shipped hulls loading.
+HUGE = 10 ** 400                 # an integer past a float's range: float() and math.isfinite() both RAISE on it
+NAN, INF = float("nan"), float("inf")
+WRONG = [None, True, False, 0, -1, 5, 2.5, HUGE, -HUGE, NAN, INF, -INF, 1e300, "x", "5", "", [], [1, 2], {}, {"a": 1}]
+REAL_VESSELS = A.VESSELS_DIR
+SM, DX = "zboat_1800hs.json", "drix08.json"     # the hull with no shaft and a battery; a hull with a shaft and fuel
+
+
+def said(v, src="probe.json"):
+    """What validate_vessel says of `v`: None when it accepts it, its refusal in words, or "RAISED <type>" - which is
+    NOT a refusal: everything that loads a vessel catches a ValueError and nothing else."""
+    try:
+        A.validate_vessel(v, src)
+        return None
+    except ValueError as x:
+        return str(x)
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80])
+
+
+def worded(m, src="probe.json"):
+    """A refusal in words: a ValueError's text that begins with the file's name. (One out of Python's own arithmetic -
+    "cannot convert float NaN to integer" - names neither the file nor the field, and is not.)"""
+    return isinstance(m, str) and m.startswith(src + ": ")
+
+
+def takes(v):
+    """None when apply_vessel takes `v`; else "RAISED <type>"."""
+    try:
+        A.apply_vessel(copy.deepcopy(v))
+        return None
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80])
+
+
+def put(v, dotted, val):
+    """`v` with the field at `dotted` set to `val`, its parents made where the file has none."""
+    cur, keys = v, dotted.split(".")
+    for k in keys[:-1]:
+        if not isinstance(cur.get(k), dict):
+            cur[k] = {}
+        cur = cur[k]
+    cur[keys[-1]] = copy.deepcopy(val)
+    return v
+
+
+def _paths(x, pre=()):
+    """Every place in a file: each key at every depth, and each item of every list."""
+    for k, val in (x.items() if isinstance(x, dict) else enumerate(x) if isinstance(x, list) else ()):
+        yield pre + (k,)
+        for p in _paths(val, pre + (k,)):
+            yield p
+
+
+def _holder(v, path):
+    for k in path[:-1]:
+        v = v[k]
+    return v
+
+
+# 11. EVERY FIELD OF EVERY SHIPPED FILE, MADE WRONG. Not a list of the shapes the audit found: every place in every
+#     file, so a field read tomorrow is asked the day its file carries it. OPTIONAL is what the server reads and a
+#     shipped file may not carry, each with the block it stands in.
+#     (EVERY file in vessels/ that loads as it stands, and the four shipped must be among them. A hull of the
+#      operator's own, half written there, is no base to make wrong: it is left out, and said - it must not fail or
+#      crash this suite, which is the one that lists the folder.)
+_COAST, _SLOW ={"from_kn": 6.0, "to_kn": 2.0, "distance_m": 40.3}, {"idle_kn": 3.65, "length_m": 23.8, "lag_s": 3.3}
+OPTIONAL = ([("maneuvering.coast", None), ("maneuvering.slowdown", None), ("planning.roc", None)]
+            + [("maneuvering.coast." + k, ("maneuvering.coast", _COAST)) for k in _COAST]
+            + [("maneuvering.slowdown." + k, ("maneuvering.slowdown", _SLOW)) for k in _SLOW]
+            + [("planning.roc.ship_recovery_m", ("planning.roc", {"ship_recovery_m": 30}))]
+            + [(k, None) for k in ("propulsion.shaft", "propulsion.speed_order", "propulsion.speeds_kn.cruise",
+                                   "hull.wind_area_side_m2", "hull.wind_area_front_m2",
+                                   "hull.underwater_lateral_area_m2", "hull.air_draft_m",
+                                   "planning.overhead_clearance_m", "planning.supervisor_lost_s",
+                                   "planning.supervisor_lost_action", "power.type")])
+tally = {"asked": 0, "refused": 0, "applied": 0}
+offenders = []
+
+
+def ask(fn, v, where, keys, label):
+    tally["asked"] += 1
+    m = said(v, fn)
+    if m is None:
+        t = takes(v)
+        if t is None:
+            tally["applied"] += 1
+        else:
+            offenders.append("%s %s <- %s: accepted, and then apply_vessel %s" % (fn, where, label, t))
+    elif worded(m, fn) and (not keys or any(k in m for k in keys)):
+        tally["refused"] += 1
+    else:
+        offenders.append("%s %s <- %s: %s" % (fn, where, label, m[:90]))
+
+
+BASES, left_out = {}, []
+for fn in sorted(n for n in os.listdir(os.path.join(APP, "vessels")) if n.endswith(".json")):
+    try:
+        whole = raw(fn[:-5])
+    except (OSError, ValueError, RecursionError):
+        whole = None
+    if whole is None or said(whole, fn) is not None:
+        left_out.append(fn)
+        continue
+    BASES[fn] = whole
+    for x in WRONG:                                      # the file itself: not an object, or an object with nothing
+        ask(fn, copy.deepcopy(x), "(the whole file)", (), repr(x)[:14])
+    for path in list(_paths(whole)):
+        where, keys = ".".join(str(k) for k in path), [k for k in path if isinstance(k, str)]
+        v = copy.deepcopy(whole)
+        del _holder(v, path)[path[-1]]
+        ask(fn, v, where, keys, "left out")
+        for x in WRONG:
+            v = copy.deepcopy(whole)
+            _holder(v, path)[path[-1]] = copy.deepcopy(x)
+            ask(fn, v, where, keys, repr(x)[:14])
+    for dotted, stand_in in OPTIONAL:
+        for x in WRONG:
+            v = copy.deepcopy(whole)
+            if stand_in:
+                put(v, stand_in[0], stand_in[1])
+            ask(fn, put(v, dotted, x), dotted, dotted.split("."), repr(x)[:14])
+use("drix08_em712")
+check("11. EVERY FIELD OF EVERY SHIPPED FILE, MADE WRONG: each key at every depth and each list item left out, or set "
+      "to each of %d wrong values (null, the booleans, numbers, an integer past a float's range, NaN, the infinities, "
+      "1e300, text, lists, objects), and the optional blocks the same - validate_vessel REFUSES IN WORDS, the file "
+      "and a field of the path named, or accepts; it never raises anything else; and whatever it accepts, "
+      "apply_vessel takes" % len(WRONG),
+      lambda: not offenders and all(vid + ".json" in BASES for vid in WANT)
+      and tally["asked"] >= 5000 and tally["refused"] >= 1500 and tally["applied"] >= 1500,
+      lambda: "%d files, %d asked: %d refused in words, %d accepted and applied%s%s"
+      % (len(BASES), tally["asked"], tally["refused"], tally["applied"],
+         ("; left out, as not loading as it stands: " + ", ".join(left_out)) if left_out else "",
+         ("; %d NOT, e.g. %s" % (len(offenders), " | ".join(offenders[:3]))) if offenders else ""))
+
+# 11b. A REQUIRED NUMBER IS A FINITE ONE. The fields are written out here, not read from the validator's own schema.
+REQUIRED = ["hull.loa_m", "hull.beam_m", "hull.above_water_h_m", "hull.draft_m", "hull.wind_cd", "hull.hull_cd",
+            "propulsion.speeds_kn.low", "propulsion.speeds_kn.survey", "propulsion.speeds_kn.high",
+            "maneuvering.max_turn_rate_deg_s", "maneuvering.approach_m", "maneuvering.lookahead_m",
+            "maneuvering.arrival_radius_m", "autopilot.xte_ki_deg", "autopilot.xte_i_max_deg",
+            "planning.nogo_buffer_m", "planning.under_keel_clearance_m", "spawn.lat", "spawn.lon"]
+POWER = {"zboat_1800hs": ["power.battery_v.full", "power.battery_v.warn", "power.battery_v.crit",
+                          "power.battery_v.empty", "power.drain.idle", "power.drain.load"],
+         "drix08": ["power.fuel.capacity_l", "power.fuel.burn_lph_idle", "power.fuel.burn_lph_full",
+                    "power.fuel.burn_exp", "power.fuel.warn_frac", "power.fuel.crit_frac"]}
+unfinite = {}
+for vid, power in POWER.items():
+    for field in REQUIRED + power:
+        for x in (NAN, INF, -INF, HUGE, -HUGE):
+            m = said(put(raw(vid), field, x), vid + ".json")
+            block, leaf = field.rsplit(".", 1)             # named: the block it stands in, and its own key
+            if not (worded(m, vid + ".json") and block in m and leaf in m):
+                unfinite["%s %s <- %s" % (vid, field, repr(x)[:8])] = m
+exact = said(put(raw("drix08"), "hull.loa_m", NAN), DX)
+own_words = (said(put(raw("drix08"), "maneuvering.arrival_radius_m", NAN), DX),
+             said(put(raw("zboat_1800hs"), "power.battery_v.warn", NAN), SM),
+             said(put(raw("drix08"), "propulsion.speeds_kn.low", NAN), DX))
+check("11b. A REQUIRED NUMBER IS A FINITE ONE: NaN, either infinity and an integer past a float's range are refused in "
+      "words in every required number of a battery hull and of a fuel hull (%d fields, 5 values each), the file and "
+      "the field named - \"field 'hull.loa_m' must be a finite number (got nan)\" - and a rule that had words of its "
+      "own for one keeps them (the waypoint radii, the battery's order, the whole knots)"
+      % sum(len(REQUIRED) + len(p) for p in POWER.values()),
+      lambda: not unfinite and exact == "drix08.json: field 'hull.loa_m' must be a finite number (got nan)"
+      and "maneuvering.arrival_radius_m must be a number from 1 to 50 meters" in own_words[0]
+      and "full > warn > crit > empty" in own_words[1] and "needs low > 0" in own_words[2],
+      lambda: ("%d NOT refused in words naming the field, e.g. %s" % (len(unfinite), list(unfinite.items())[:2]))
+      if unfinite else "hull.loa_m NaN: %r; radius: %r" % (exact, (own_words[0] or "")[:70]))
+
+# 11c. EVERY ENTRY IN speeds_kn IS A SPEED: apply_vessel makes a SPEED_KN key of each, not of the named three alone.
+entries = {repr(x)[:12]: said(put(raw("zboat_1800hs"), "propulsion.speeds_kn.cruise", x), SM)
+           for x in (None, "x", "5", "", True, False, [4.5], {"kn": 4.5}, NAN, INF, HUGE)}
+cruise_v = put(raw("zboat_1800hs"), "propulsion.speeds_kn.cruise", 4.5)
+cruise = (said(cruise_v, SM), takes(cruise_v), A.SPEED_KN.get("cruise"), list(A.SPEED_STEPS_KN))
+check("11c. EVERY ENTRY IN speeds_kn IS A SPEED: beside low, survey and high, an entry that is null, text (a note; "
+      "\"5\" too), a boolean, a list, an object, NaN, an infinity or past a float's range is refused naming it (was: "
+      "TypeError or a ValueError naming nothing out of apply_vessel, and \"5\" and true quietly speeds) - and "
+      "ACCEPTED: a fourth named speed that is a number, which the hull can then be ordered at",
+      lambda: len(entries) == 11
+      and all(worded(m, SM) and "propulsion.speeds_kn.cruise must be a finite number" in m for m in entries.values())
+      and "(got 'x')" in entries["'x'"] and "(got None)" in entries["None"]
+      and cruise == (None, None, 4.5, [2, 3, 4, 5, 6]),
+      lambda: "refused %d of %d, e.g. %r; a number: %r" % (
+          sum(1 for m in entries.values() if worded(m, SM)), len(entries), (entries["None"] or "")[:100], cruise))
+
+
+# 11d. A TOP SPEED THE WHOLE KNOTS CAN BE LISTED TO. (1e9 is asked of the validator ONLY: applied, it is a list of a
+#      billion - which is the fault. 1e300 fails fast when applied, an OverflowError, and check 11 applies it.)
+def high(vid, hi):
+    return put(raw(vid), "propulsion.speeds_kn.high", hi)
+
+
+cap_v = high("zboat_1800hs", 100)
+at_cap = (said(cap_v, SM), takes(cap_v), list(A.SPEED_STEPS_KN))
+over = {repr(x): said(high("zboat_1800hs", x), SM) for x in (100.5, 101, 1e9, 1e300)}
+edge = {"high inf": said(high("zboat_1800hs", INF), SM), "high -inf": said(high("zboat_1800hs", -INF), SM),
+        "high NaN": said(high("zboat_1800hs", NAN), SM),
+        "low inf": said(put(raw("zboat_1800hs"), "propulsion.speeds_kn.low", INF), SM)}
+shaft_top = said(high("drix08", 1e300), DX)
+check("11d. A TOP SPEED THE WHOLE KNOTS CAN BE LISTED TO: speeds_kn.high over 100 kn is refused naming the field and "
+      "the limit - 100.5, 101, 1e9, 1e300 (was: accepted, and 1e300 an OverflowError out of apply_vessel) - 100 itself "
+      "loads and lists 2 to 100; an infinite or NaN high, or an infinite low, is refused in the whole-knot rule's own "
+      "words (was: OverflowError, and for NaN a ValueError naming neither file nor field); and a hull with a shaft "
+      "keeps the shaft's own refusal of a top speed its curve does not reach",
+      lambda: at_cap == (None, None, list(range(2, 101)))
+      and all(worded(m, SM) and "propulsion.speeds_kn.high must be at most 100 knots" in m for m in over.values())
+      and "(got 1e+300)" in over["1e+300"]
+      and all(worded(m, SM) and "propulsion.speeds_kn needs low > 0" in m for m in edge.values())
+      and worded(shaft_top, DX) and "short of the hull's top speed" in shaft_top,
+      lambda: "100: %s, %d steps; over: %s; edge: %s; shaft hull: %r" % (
+          at_cap[:2], len(at_cap[2]), {k: (m or "ACCEPTED")[19:75] for k, m in over.items()},
+          {k: (m or "ACCEPTED")[:44] for k, m in edge.items()}, (shaft_top or "ACCEPTED")[:60]))
+
+# 11e. maneuvering.coast IS AN OBJECT, OR IS LEFT OUT - the shape that started this: a number there passed the validator
+#      and was an AttributeError in apply_vessel, which asks the block for its fields.
+not_objects = {repr(x): said(put(raw("drix08"), "maneuvering.coast", x), DX)
+               for x in (5, 2.5, True, "x", [1, 2], 0, False, "", [])}
+none_given = {}
+for label, x in (("null", None), ("an empty object", {})):
+    v = put(raw("drix08"), "maneuvering.coast", x)
+    none_given[label] = (said(v, DX), takes(v), A.COAST_LENGTH_M)
+v = raw("drix08")
+del v["maneuvering"]["coast"]
+none_given["left out"] = (said(v, DX), takes(v), A.COAST_LENGTH_M)
+v = raw("drix08")
+own_coast = (said(v, DX), takes(v), A.COAST_LENGTH_M)
+past_coast = {"%s %s" % (k, s): said(put(raw("drix08"), "maneuvering.coast." + k, x), DX)
+              for k in ("from_kn", "to_kn", "distance_m") for s, x in (("above", HUGE), ("below", -HUGE))}
+degrade = {}
+for label, blk in (("text inside", {"from_kn": "abc", "to_kn": 2.0, "distance_m": 40.3}),
+                   ("a NaN inside", {"from_kn": NAN, "to_kn": 2.0, "distance_m": 40.3}),
+                   ("the speeds reversed", {"from_kn": 2.0, "to_kn": 6.0, "distance_m": 40.3})):
+    v = put(raw("drix08"), "maneuvering.coast", blk)
+    degrade[label] = (said(v, DX), takes(v), A.COAST_LENGTH_M)
+check("11e. maneuvering.coast IS AN OBJECT, OR IS LEFT OUT: a number, a boolean, text or a list there - 0, false, \"\" "
+      "and [] too - is refused naming the field and quoting what was there (was: an AttributeError out of "
+      "apply_vessel for 5, true, \"x\" and [1, 2]); null, an empty object and no key at all are a hull with no coast "
+      "datum; drix08's own block still gives her 40.3 m / ln 3; a number past a float's range inside the block is "
+      "refused naming it (was: OverflowError); and a block that is an object but cannot be read - text, a NaN, the "
+      "speeds reversed - still LOADS as no coast, the reader's own degrade",
+      lambda: len(not_objects) == 9
+      and all(worded(m, DX) and "maneuvering.coast must be an object" in m for m in not_objects.values())
+      and "(got 5)" in not_objects["5"] and "(got 'x')" in not_objects["'x'"] and "(got False)" in not_objects["False"]
+      and all(t == (None, None, None) for t in none_given.values())
+      and own_coast[:2] == (None, None) and abs(own_coast[2] - 40.3 / math.log(3.0)) < 1e-9
+      and all(worded(m, DX) and ("maneuvering.coast.%s is a number past a float's range" % k.split()[0]) in m
+              for k, m in past_coast.items())
+      and all(t == (None, None, None) for t in degrade.values()),
+      lambda: "not objects refused %d of %d, e.g. %r; none given %s; her own %s; past a float %d of %d; degrade %s" % (
+          sum(1 for m in not_objects.values() if worded(m, DX)), len(not_objects), (not_objects["5"] or "")[:120],
+          none_given, own_coast, sum(1 for m in past_coast.values() if worded(m, DX)), len(past_coast), degrade))
+
+# 11f. THE BLOCKS THAT ARE READ FORGIVINGLY. A slow-down block or a `roc` that cannot be read is no law, or the standoff
+#      scaled off the hull (tests/coast_sim.py 15 holds the first, and that coast.js reads it the same way), so the
+#      validator refuses there ONLY what that reading could not survive: a number past a float's range.
+past_slow = {k: said(put(raw("drix08"), "maneuvering.slowdown." + k, HUGE), DX)
+             for k in ("idle_kn", "length_m", "lag_s")}
+no_law = {}
+for label, blk in (("text", "slow"), ("a list", [1, 2]), ("text inside", {"idle_kn": "abc", "length_m": 23.8}),
+                   ("an infinity inside", {"idle_kn": 3.65, "length_m": INF})):
+    v = put(raw("drix08"), "maneuvering.slowdown", blk)
+    no_law[label] = (said(v, DX), takes(v), A.SLOW_LAW)
+v = raw("drix08")
+her_law = (said(v, DX), takes(v), A.SLOW_LAW)
+past_roc = said(put(raw("drix08"), "planning.roc", {"ship_recovery_m": HUGE}), DX)
+v = put(raw("drix08"), "planning.roc", {"ship_recovery_m": 30})
+roc30 = (said(v, DX), takes(v), A.roc_tracks.SHIP_RECOVERY_M)
+v = put(raw("drix08"), "planning.roc", "astern")
+roc_text = (said(v, DX), takes(v), A.roc_tracks.SHIP_RECOVERY_M)
+check("11f. IN THE BLOCKS READ FORGIVINGLY ONLY WHAT THE READING COULD NOT SURVIVE IS REFUSED: a number past a float's "
+      "range in maneuvering.slowdown (idle_kn, length_m, lag_s) or in planning.roc.ship_recovery_m is refused naming "
+      "it (was: OverflowError out of apply_vessel) - while a slow-down block that is text, a list, or holds text or "
+      "an infinity still LOADS as no law, drix08's own is her law, a standoff of 30 is taken, and a `roc` that is "
+      "text still loads on the fallback standoff",
+      lambda: all(worded(m, DX) and ("maneuvering.slowdown.%s is a number past a float's range" % k) in m
+                  for k, m in past_slow.items())
+      and all(t == (None, None, None) for t in no_law.values())
+      and her_law[:2] == (None, None) and her_law[2] is not None and her_law[2]["Lg"] == 23.8
+      and worded(past_roc, DX) and "planning.roc.ship_recovery_m is a number past a float's range" in past_roc
+      and roc30 == (None, None, 30.0) and roc_text == (None, None, 50.0),
+      lambda: "slow-down past a float: %s; no law: %s; roc past a float: %r; 30 -> %s; text -> %s" % (
+          {k: (m or "ACCEPTED")[12:70] for k, m in past_slow.items()}, no_law, (past_roc or "ACCEPTED")[:90],
+          roc30, roc_text))
+
+# 11g. THE OPTIONAL NUMBERS THE VALIDATOR ALREADY ASKED OF, and how a refusal quotes a long value.
+opt_past = {field: said(put(raw("drix08"), field, HUGE), DX)
+            for field in ("hull.wind_area_side_m2", "hull.wind_area_front_m2", "hull.underwater_lateral_area_m2",
+                          "hull.air_draft_m", "planning.overhead_clearance_m", "planning.supervisor_lost_s")}
+areas_inf = [said(put(raw("drix08"), "hull." + k, INF), DX)
+             for k in ("wind_area_side_m2", "wind_area_front_m2", "underwater_lateral_area_m2")]
+long_text = said(put(raw("drix08"), "maneuvering.coast", "measured " * 150), DX)
+short_text = said(put(raw("drix08"), "hull.air_draft_m", "2.85"), DX)
+check("11g. THE OPTIONAL NUMBERS THE VALIDATOR ALREADY ASKED OF: an integer past a float's range in a measured area, "
+      "the air draft, the overhead clearance or the supervision time is refused in that rule's own words (was: "
+      "OverflowError - out of apply_vessel for the areas, out of the validator itself for the others), and an "
+      "infinite area with it; and a refusal QUOTES A LONG VALUE BY ITS START AND ITS LENGTH - a 401-digit integer, a "
+      "pasted paragraph - so the field's name is not buried, a short one whole",
+      lambda: all(worded(m, DX) and field in m and "must be a number" in m and "... (401 characters))" in m
+                  and len(m) < 200 for field, m in opt_past.items())
+      and all(worded(m, DX) and "must be a number > 0 (got inf)" in m for m in areas_inf)
+      and worded(long_text, DX) and "... (1352 characters))" in long_text and len(long_text) < 260
+      and short_text == "drix08.json: hull.air_draft_m must be a number >= 0 (got '2.85')",
+      lambda: "past a float: %s; infinite areas refused %d of 3; a paragraph: %d characters said; short: %r" % (
+          {k.split(".")[1]: (len(m) if worded(m, DX) else m) for k, m in opt_past.items()},
+          sum(1 for m in areas_inf if worded(m, DX)), len(long_text or ""), short_text))
+
+# 11h-11j. THE PLACES A VESSEL IS LOADED, each asked with files of those shapes - in a folder of this suite's own: the
+#          console is pointed at it (VESSELS_DIR) and back, and no file of the tree's is written.
+VDIR, BDIR = os.path.join(TMP, "vessels"), os.path.join(TMP, "vessels_default_broken")
+shutil.copytree(os.path.join(APP, "vessels"), VDIR)
+shutil.copytree(os.path.join(APP, "vessels"), BDIR)
+SHIPPED = sorted(fn[:-5] for fn in BASES)          # the files that load as they stand (check 11), as --vessel names them
+INNER = [BASES[fn]["id"] for fn in sorted(BASES)]  # ... and the id each gives itself, which is what the picker lists
+
+
+def write_vessel(folder, vid, v):
+    with open(os.path.join(folder, vid + ".json"), "w", encoding="utf-8") as f:
+        f.write(v if isinstance(v, str) else json.dumps(dict(v, id=vid)))
+
+
+write_vessel(VDIR, "nested", "[" * 100000 + "]" * 100000)
+write_vessel(VDIR, "coast_number", put(raw("zboat_1800hs"), "maneuvering.coast", 5))
+write_vessel(VDIR, "past_float", put(raw("zboat_1800hs"), "maneuvering.approach_m", HUGE))
+write_vessel(VDIR, "speed_note", put(raw("zboat_1800hs"), "propulsion.speeds_kn.source", "sea trial"))
+write_vessel(BDIR, A.DEFAULT_VESSEL_ID, put(raw(A.DEFAULT_VESSEL_ID), "maneuvering.coast", 5))
+
+
+def loads(vid):
+    """What load_vessel says of vessels/<vid>.json: None when it loads, its refusal, or "RAISED <type>"."""
+    try:
+        A.load_vessel(vid)
+        return None
+    except (OSError, ValueError) as x:
+        return str(x)
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80])
+
+
+def picker():
+    """(the picker's list, the ids --vessel may name) - or "RAISED <type>", which failed the list for EVERY hull."""
+    try:
+        return [x["id"] for x in A.list_vessels()], A.loadable_vessel_ids()
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80]), None
+
+
+def switch(vid):
+    """POST /api/vessel {id}, asked of the console's own dispatcher: (code, answer) - or "RAISED <type>", which the
+    server answers 500, the new hull half applied."""
+    try:
+        return A.Handler._dispatch_post(None, "/api/vessel", {"id": vid})
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80]), {}
+
+
+def boot(argv):
+    """boot_vessel(argv, "console"), as the console's own import runs it (_BOOT_PROGRAM): (how it ended, what it
+    returned, what it printed). A chart worker and a program that imports the module are tests/state_dir.py's 5e, 5g
+    and 5h."""
+    err = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err):
+            r = A.boot_vessel(argv, "console")
+        return "returned", r, err.getvalue()
+    except SystemExit as x:
+        return "exit %s" % (x.code,), None, err.getvalue()
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80]), None, err.getvalue()
+
+
+A.VESSELS_DIR = VDIR
+unread = {vid: loads(vid) for vid in ("nested", "coast_number", "past_float", "speed_note")}
+offered = picker()
+use("drix08_em712")
+switched = {vid: switch(vid) for vid in ("coast_number", "past_float")}
+still = (A.VESSEL["id"], A.BOAT_LEN_M, A.COAST_LENGTH_M is not None)
+check("11h. THE FILE AS IT IS READ, AND THE PICKER: a file nested too deeply to parse is refused as invalid JSON, its "
+      "name said (was: RecursionError, which is no ValueError); a coast that is a number, a radius past a float's "
+      "range and a note among the speeds are each refused naming file and field; and the picker's list, and the ids "
+      "--vessel may name, are the shipped hulls and none of those four (was: one such file failed the list for "
+      "every hull)",
+      lambda: unread["nested"] == "nested.json: invalid JSON (nested too deeply to read)"
+      and worded(unread["coast_number"], "coast_number.json")
+      and "maneuvering.coast must be an object" in unread["coast_number"]
+      and worded(unread["past_float"], "past_float.json") and "'maneuvering.approach_m'" in unread["past_float"]
+      and worded(unread["speed_note"], "speed_note.json") and "propulsion.speeds_kn.source" in unread["speed_note"]
+      and len(SHIPPED) >= 4 and offered == (INNER, SHIPPED),
+      lambda: "%s; the picker %s" % ({k: (m or "LOADED")[:70] for k, m in unread.items()}, offered))
+check("11i. ON A SWITCH: POST /api/vessel naming a file with a coast that is a number, or a radius past a float's "
+      "range, is answered 400 with the file and the field (was: the exception out of the route - a 500 - and the "
+      "console left with the new hull half applied) and she is still the hull she was, whole",
+      lambda: all(switched[vid][0] == 400
+                  and ("vessel '%s': %s.json: " % (vid, vid)) in switched[vid][1].get("error", "") for vid in switched)
+      and "maneuvering.coast must be an object" in switched["coast_number"][1]["error"]
+      and "'maneuvering.approach_m' must be a finite number" in switched["past_float"][1]["error"]
+      and still == ("drix08_em712", 7.71, True),
+      lambda: "%s; still %s" % ({k: (r[0], str(r[1].get("error", ""))[:90]) for k, r in switched.items()}, still))
+
+A.VESSELS_DIR = BDIR
+stopped = boot([])
+asked_other = boot(["--vessel", "zboat_1800hs"])
+on_hull = A.VESSEL["id"]
+A.VESSELS_DIR = REAL_VESSELS
+use("drix08_em712")
+NAMES_DEFAULT = "vessels/%s.json" % A.DEFAULT_VESSEL_ID
+check("11j. AT THE START: with the DEFAULT's file holding a coast that is a number, boot_vessel - what the console's "
+      "import runs - stops with exit 2, saying the file, the field and what was there, and the hulls that do load "
+      "(was: an AttributeError, and so a traceback at every start); and with --vessel naming a hull that loads it "
+      "starts on that hull and hands back the default's fault for main() to say",
+      lambda: stopped[0] == "exit 2" and NAMES_DEFAULT in stopped[2]
+      and "maneuvering.coast must be an object" in stopped[2]
+      and "(got 5)" in stopped[2] and "zboat_1800hs" in stopped[2] and "Traceback" not in stopped[2]
+      and asked_other[0] == "returned" and NAMES_DEFAULT in (asked_other[1] or "")
+      and "maneuvering.coast must be an object" in (asked_other[1] or "") and on_hull == "zboat_1800hs",
+      lambda: "no --vessel: %s, said %r | --vessel zboat_1800hs: %s on %s, fault %r" % (
+          stopped[0], " ".join(stopped[2].split())[:230], asked_other[0], on_hull, (asked_other[1] or "")[:120]))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))

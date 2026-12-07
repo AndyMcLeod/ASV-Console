@@ -880,6 +880,12 @@ _VESSEL_SCHEMA = [
     ("spawn.lat", (int, float)), ("spawn.lon", (int, float)),
 ]
 
+# THE HIGHEST TOP SPEED A VESSEL FILE MAY GIVE, KNOTS (2026-12-06). The whole knots from a hull's low to its high are
+# listed one by one (apply_vessel: SPEED_STEPS_KN, a SPEED_KN key and a selector entry each), so a high with no bound
+# was a list nothing could hold: 1e300 raised OverflowError out of apply_vessel and 1e9 asked for the machine's
+# memory, where every other wrong number is refused in a sentence. 100 kn is past any hull this console models.
+SPEED_HIGH_MAX_KN = 100.0
+
 # The `power` block is validated conditionally on power.type (see validate_vessel).
 _POWER_BATTERY_SCHEMA = [
     ("power.battery_v.full", (int, float)), ("power.battery_v.warn", (int, float)),
@@ -904,6 +910,32 @@ def _dig(d, path):
     return cur
 
 
+def _past_float(x):
+    """Is `x` an integer past a float's range? json.load reads a run of digits as an exact int however long it is, and
+    float() and math.isfinite() both RAISE OverflowError on one past about 1.8e308 - which is how one number in a
+    vessel file became a traceback where every other wrong value was a sentence (validate_vessel, 2026-12-06)."""
+    if isinstance(x, bool) or not isinstance(x, int):
+        return False
+    try:
+        float(x)
+    except OverflowError:
+        return True
+    return False
+
+
+def _finite_number(x):
+    """Is `x` a number the model can do arithmetic on: an int or a float, not a bool, FINITE, and inside a float's
+    range. NaN and Infinity are not JSON, and json.load reads both."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and not _past_float(x) and math.isfinite(x)
+
+
+def _got(x):
+    """A refused value as its refusal quotes it: whole, unless it is long - a 400-digit integer or a pasted paragraph
+    would bury the name of the field - and then its start and its length."""
+    r = repr(x)
+    return r if len(r) <= 60 else "%s... (%d characters)" % (r[:40], len(r))
+
+
 def _check_fields(v, schema, source):
     for path, typ in schema:
         try:
@@ -913,10 +945,36 @@ def _check_fields(v, schema, source):
         if isinstance(val, bool) or not isinstance(val, typ):
             names = typ.__name__ if isinstance(typ, type) else "/".join(t.__name__ for t in typ)
             raise ValueError("%s: field '%s' must be %s (got %r)" % (source, path, names, val))
+        # AN INTEGER PAST A FLOAT'S RANGE IS REFUSED HERE, FIRST (2026-12-06), because every rule after this one does
+        # arithmetic on these numbers and that arithmetic RAISES on one: math.isfinite and `+ 1e-9` in validate_vessel
+        # itself, float() in apply_vessel - an OverflowError, which nothing that loads a vessel catches.
+        if _past_float(val):
+            raise ValueError("%s: field '%s' must be a finite number (got %s)" % (source, path, _got(val)))
+
+
+def _check_finite(v, schema, source):
+    """A REQUIRED NUMBER IS A FINITE ONE (2026-12-06): asked LAST, of fields _check_fields has already found, so that a
+    rule which refuses a NaN or an infinity in its own words (the waypoint radii, the whole knots, the battery's
+    order) still does. The type alone let both through: they ran as the hull's physics, and were served to the page,
+    which cannot parse either."""
+    for path, typ in schema:
+        if typ is not str and not _finite_number(_dig(v, path)):
+            raise ValueError("%s: field '%s' must be a finite number (got %s)" % (source, path, _got(_dig(v, path))))
 
 
 def validate_vessel(v, source="<vessel>"):
-    """Raise ValueError with a clear, path-pointed message if v is malformed."""
+    """Raise ValueError with a clear, path-pointed message if v is malformed.
+
+    ⚠ A ValueError IS THE ONLY THING THIS MAY RAISE, AND WHAT IT ACCEPTS apply_vessel MUST TAKE (2026-12-06). Every
+    caller - boot_vessel at import, main() for --vessel, POST /api/vessel, the vessel picker's list - catches OSError
+    and ValueError and nothing else, on purpose: a fault in the CODE must still show its traceback. So a shape of
+    FILE that raised anything else here, or passed here and then raised in apply_vessel, was a traceback at the
+    start, a 500 on a switch with the new hull half applied, and one such file failed the picker's list for every
+    hull. The audit of that day found these, each now refused in words naming its field: a `maneuvering.coast` that
+    is not an object (AttributeError); an integer past a float's range in any number read (OverflowError, from
+    float() or math.isfinite()); an infinity or a NaN in speeds_kn.low or .high (OverflowError, and a ValueError
+    naming nothing, from the whole-knot arithmetic); a top speed no list of whole knots could hold; and an entry in
+    speeds_kn that is not a number (TypeError). tests/speed_knots.py 11-11j ask every field of every shipped file."""
     if not isinstance(v, dict):
         raise ValueError("%s: vessel config must be a JSON object" % source)
     _check_fields(v, _VESSEL_SCHEMA, source)
@@ -937,19 +995,22 @@ def validate_vessel(v, source="<vessel>"):
     # mast nor a 2.0 m draft that is a gondola on a slender drop keel. Off iXblue's own dimensioned starboard view the
     # DriX shows the wind about 6.2 m^2 side-on (6.5 with the H-8's additions) and the water 4.2 m^2 below the design
     # waterline, where 7.71 m x 2.0 m said 15.4. Each may be given alone.
+    # (A FINITE one, as every number here is since 2026-12-06: an integer past a float's range passed `a > 0` and then
+    # raised OverflowError in apply_vessel's float(), and an infinity ran as her windage.)
     for key in ("wind_area_side_m2", "wind_area_front_m2", "underwater_lateral_area_m2"):
         if key in v["hull"]:
             a = v["hull"][key]
-            if isinstance(a, bool) or not isinstance(a, (int, float)) or not a > 0:
-                raise ValueError("%s: hull.%s must be a number > 0 (got %r)" % (source, key, a))
+            if not _finite_number(a) or not a > 0:
+                raise ValueError("%s: hull.%s must be a number > 0 (got %s)" % (source, key, _got(a)))
     # OPTIONAL OVERHEAD (2026-10-12): the hull's height above the water (hull.air_draft_m) and the margin it keeps under a
     # bridge or a cable (planning.overhead_clearance_m). The page holds a span lower than the two together as a
     # keep-out (keepouts.js); absent, a hull has no overhead check. A safety input: a wrong type is refused, not read.
+    # (_finite_number, not math.isfinite alone: that RAISES OverflowError on an integer past a float's range.)
     for blk, key in (("hull", "air_draft_m"), ("planning", "overhead_clearance_m")):
         if key in v[blk]:
             a = v[blk][key]
-            if isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a) or a < 0:
-                raise ValueError("%s: %s.%s must be a number >= 0 (got %r)" % (source, blk, key, a))
+            if not _finite_number(a) or a < 0:
+                raise ValueError("%s: %s.%s must be a number >= 0 (got %s)" % (source, blk, key, _got(a)))
     # OPTIONAL SUPERVISION STAND-DOWN (2026-11-02, HONOLULU): how long this hull may run armed with NO browser tab
     # supervising her before the console takes the way off, and whether it does. Absent is the default (see
     # supervisor_lost_setting). A SAFETY INPUT, so a wrong type or an unknown word is REFUSED at load rather than
@@ -957,8 +1018,8 @@ def validate_vessel(v, source="<vessel>"):
     # the shape of fault set_approach's own note records for a NaN approach radius.
     if "supervisor_lost_s" in v["planning"]:
         a = v["planning"]["supervisor_lost_s"]
-        if isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a) or a <= 0:
-            raise ValueError("%s: planning.supervisor_lost_s must be a number > 0 seconds (got %r)" % (source, a))
+        if not _finite_number(a) or a <= 0:
+            raise ValueError("%s: planning.supervisor_lost_s must be a number > 0 seconds (got %s)" % (source, _got(a)))
     if "supervisor_lost_action" in v["planning"]:
         a = v["planning"]["supervisor_lost_action"]
         if a not in ("pause", "none"):
@@ -966,11 +1027,39 @@ def validate_vessel(v, source="<vessel>"):
                              "(alarm only) - got %r. \"hold\" is deliberately not offered: with no page there is no "
                              "certified clear disc, so a hold would command a direct drive with no guard running"
                              % (source, a))
+    # THE THREE OPTIONAL BLOCKS apply_vessel READS FORGIVINGLY (2026-12-06): maneuvering.coast, maneuvering.slowdown and
+    # planning.roc. A block of these that cannot be read is no coast, no slow-down law, the recovery standoff's own
+    # fallback - the honest degrade, and coast.js reads the first two the same way - so what is REFUSED here is only
+    # what that reading could not survive:
+    #   * a `coast` that is not an object. The reader asks it for its fields, and a number, a word or a list has
+    #     none: AttributeError, out of apply_vessel. null, and the key left out, are a hull with no coast datum;
+    #   * in any of the three, a number past a float's range. The readers catch the errors a wrong TYPE raises and
+    #     not the OverflowError float() raises on one (roc_tracks.default_ship_recovery_m is the third).
+    mv = v["maneuvering"]
+    if mv.get("coast") is not None and not isinstance(mv["coast"], dict):
+        raise ValueError("%s: maneuvering.coast must be an object - from_kn, to_kn and distance_m - or left out, for a "
+                         "hull with no coast datum (got %s)" % (source, _got(mv["coast"])))
+    for where, blk, keys in (("maneuvering.coast", mv.get("coast"), ("from_kn", "to_kn", "distance_m")),
+                             ("maneuvering.slowdown", mv.get("slowdown"), ("idle_kn", "length_m", "lag_s")),
+                             ("planning.roc", v["planning"].get("roc"), ("ship_recovery_m",))):
+        for key in keys if isinstance(blk, dict) else ():
+            if _past_float(blk.get(key)):
+                raise ValueError("%s: %s.%s is a number past a float's range (got %s)"
+                                 % (source, where, key, _got(blk[key])))
     # The operator selects speed in WHOLE KNOTS between the hull's low and high (apply_vessel), so a hull must have one.
+    # (BOTH FINITE, asked before the rounding - 2026-12-06: math.floor and math.ceil RAISE on an infinity, an
+    #  OverflowError, and on a NaN high a ValueError that named neither the file nor the field.)
     lo, hi = v["propulsion"]["speeds_kn"]["low"], v["propulsion"]["speeds_kn"]["high"]
-    if not (lo > 0 and math.floor(hi + 1e-9) >= math.ceil(lo - 1e-9)):
+    if not (math.isfinite(lo) and math.isfinite(hi) and lo > 0 and math.floor(hi + 1e-9) >= math.ceil(lo - 1e-9)):
         raise ValueError("%s: propulsion.speeds_kn needs low > 0 and a whole knot from low (%r) to high (%r) - speed "
                          "is selected in whole knots" % (source, lo, hi))
+    # EVERY ENTRY IN speeds_kn IS A SPEED (2026-12-06): apply_vessel makes a SPEED_KN key of each one, not of the named
+    # three alone, so a `source` note or a null beside them was float()'s TypeError or its own nameless ValueError,
+    # and "5" or true was quietly a speed. A number, like the three.
+    for key, kn in v["propulsion"]["speeds_kn"].items():
+        if not _finite_number(kn):
+            raise ValueError("%s: propulsion.speeds_kn.%s must be a finite number (got %s) - every entry in speeds_kn "
+                             "is a speed she can be ordered at" % (source, key, _got(kn)))
     # OPTIONAL SHAFT AND SPEED ORDER (2026-11-29, Andy: "Generate an interface that allows the user to select speed over
     # ground and allows the SRPM to change in order to achieve the ordered speed"). propulsion.shaft is the hull's shaft
     # RPM against her speed through the water - [rpm, kn] points, both rising, joined by straight lines - and
@@ -1007,6 +1096,11 @@ def validate_vessel(v, source="<vessel>"):
     elif order == "sog":
         raise ValueError("%s: propulsion.speed_order \"sog\" needs propulsion.shaft - the RPM is what holds a speed "
                          "over the ground" % source)
+    # ... AND NOT MORE WHOLE KNOTS THAN A LIST CAN HOLD (SPEED_HIGH_MAX_KN, where it is defined; 2026-12-06). Asked
+    # after the shaft's own rule, which already refuses a top speed its curve does not reach, in its own words.
+    if hi > SPEED_HIGH_MAX_KN:
+        raise ValueError("%s: propulsion.speeds_kn.high must be at most %g knots (got %s) - every whole knot up to it "
+                         "is listed, one selector entry each" % (source, SPEED_HIGH_MAX_KN, _got(hi)))
     # Energy model: power.type selects which sub-block is required. Default
     # "battery" when absent (back-compat with the earliest profiles).
     ptype = v.get("power", {}).get("type", "battery") if isinstance(v.get("power"), dict) else None
@@ -1024,6 +1118,8 @@ def validate_vessel(v, source="<vessel>"):
             raise ValueError("%s: power.fuel.capacity_l must be > 0" % source)
         if not (0 <= f["crit_frac"] < f["warn_frac"] <= 1):
             raise ValueError("%s: power.fuel requires 0 <= crit_frac < warn_frac <= 1" % source)
+    # ... and every required number a FINITE one (_check_finite: last, so each rule above keeps its own words).
+    _check_finite(v, _VESSEL_SCHEMA + (_POWER_BATTERY_SCHEMA if ptype == "battery" else _POWER_FUEL_SCHEMA), source)
     return v
 
 
@@ -1039,6 +1135,10 @@ def load_vessel(vessel_id):
             v = json.load(f)
         except ValueError as e:
             raise ValueError("%s: invalid JSON (%s)" % (os.path.basename(path), e))
+        except RecursionError:
+            # (2026-12-06: brackets nested past the parser's depth are a RecursionError, which is no ValueError - so
+            #  that one shape of file was a traceback at every place a vessel is loaded)
+            raise ValueError("%s: invalid JSON (nested too deeply to read)" % os.path.basename(path))
     return validate_vessel(v, source=os.path.basename(path))
 
 
@@ -1055,7 +1155,7 @@ def list_vessels():
                 v = json.load(f)
             validate_vessel(v, source=name)
             out.append({"id": v["id"], "name": v["name"], "class": v.get("class", "")})
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):      # (RecursionError: json.load, on a file nested too deeply)
             continue
     return out
 
@@ -1227,7 +1327,9 @@ def boot_vessel(argv, program="import"):
         this module can run without one: the message, the vessels that DO load, and exit 2. An importer gets the
         message in place of the traceback, never a console quietly running on some other hull. The vessels named
         never include the default or a --vessel that has just failed: loadable_vessel_ids only reads and validates,
-        so a file that passes and still cannot be applied would be offered as one that loads.
+        so a file that passes and still cannot be applied would be offered as one that loads. (validate_vessel is
+        meant to accept only what apply_vessel takes - 2026-12-06, tests/speed_knots.py 11 - so this is the second
+        guard, for a shape it misses.)
 
     `program` SAYS WHO IS STARTING (the review of b664da5; tests/state_dir.py 5g-5i):
       * "worker": one of the console's own chart workers (dispatched at the foot of this file). It reads charts and
