@@ -626,14 +626,31 @@ export function beyondChartSay(u, fmt){
  * `a` (2026-12-06) is the read to lay round where it is not the plan's own in `nogo.ais`: Set Home's test (asv.html
  * doSetHome) asks the vessels round the chosen point, and neither uses nor disturbs the read a plan is holding. Handed
  * null it is no read at all - the chart's own model - whatever `nogo.ais` holds.
+ * A read handed to a route search (asv.html planOffThread, 2026-12-06) carries `askedAt`, when the search was asked, and
+ * is judged as of then: not by the clock when the route worker's queue, or the page's own fallback, gets to it.
  */
 export function passageKo(base = nogo.ko, now = Date.now(), a = nogo.ais){
   if(!base || !a || !nogo.frame) return base;
   // each with her CLEAR WATER (ais_keepout.js AIS_MARGIN_FRAC, 2026-10-17) - kept even round a plan that starts inside it:
   // the router lays her out of it the short way (measured: from 40 m off a 132 m ship's side, 101 m off within 81 m of
   // track), where waiving it ran her along that side at 36-40 m - the very closeness he asked to end
-  const r = aisMooredKeepouts(a.vessels, nogo.frame, {now, polledAt: a.polledAt, bbox: nogo.bbox});
+  const r = aisMooredKeepouts(a.vessels, nogo.frame, {now: a.askedAt || now, polledAt: a.polledAt, bbox: nogo.bbox});
   return r.polys.length ? {...base, polys: (base.polys || []).concat(r.polys), moored: r.polys} : base;
+}
+/**
+ * WHAT passageKo COULD NOT LAY ROUND, SAID (2026-12-06): a read of the vessels past AIS_KO_STALE_S lays round none of
+ * them - the chart's model alone, as with no read - and its stale flag went no further, so the plan was said as one in a
+ * quiet sea. This is aisMooredKeepouts' own note of it ("the AIS read is 52 s old"), by its own rule, at `now` - the
+ * moment passageKo built the plan's model - or null: a read in time, or none at all (no AIS feed, or a read that failed:
+ * said as before, nothing). The plan carries it as `aisStale` (planNogoRoute, routePlan) and the page's mooredNote says
+ * it; what is planned is not changed. (tests/ais_keepout.js M12, tests/command_result.js 58c)
+ * A read sent with a route search is judged as of its `askedAt`, as passageKo judges it: otherwise a search the worker
+ * reached late laid the vessels round and said they were not (tests/route_worker.js 5b, 5c).
+ */
+export function passageAisStale(now = Date.now(), a = nogo.ais){
+  if(!a || !nogo.frame) return null;
+  const r = aisMooredKeepouts([], nogo.frame, {now: a.askedAt || now, polledAt: a.polledAt});
+  return r.stale ? r.note : null;
 }
 /**
  * WHERE SHE WILL HOLD AT THE END OF A ROUTE, TESTED IN THE MODEL THAT ROUTE IS LAID IN (2026-12-06; Andy: "Yes fix
@@ -648,6 +665,31 @@ export function passageKo(base = nogo.ko, now = Date.now(), a = nogo.ais){
 export function passageHoldTarget(to, opts){
   const ko = (opts && opts.ko) || passageKo(nogo.ko);
   return holdTarget(to, ko === nogo.ko ? opts : {...(opts || {}), ko});
+}
+/**
+ * A HOLD POINT NOTHING TESTED AGAINST THE VESSELS NOT UNDER WAY, ASKED IN A MODEL WITH THEM IN IT (2026-12-06, the
+ * hand-over's P7): an Upload split's own end, where she loiters until Continue (asv.html doUpload - `koV` passageKo's,
+ * in the Upload's own read), and the end of a held Go-To / RTH / transit as it is resumed (resumeHeldLeg - the guard's
+ * live feed laid in as the punch lays it). Only what the VESSELS change is answered: null - the caller goes on as it
+ * did - with no chart, no vessel in `koV`, a point the chart itself refuses (the chart's to say, where it always was),
+ * or the vessels changing nothing; else holdTarget's answer in `koV` (held off them, or refused), with `vessel` the
+ * kind of the one nearest the point. `opts.ko` is not read: `koV` is the model.
+ * (tests/ais_keepout.js M13; tests/pause_resume.js 1t8-1t10; tests/ais_avoid.js 23g2)
+ */
+export function mooredHoldTarget(to, opts, koV){
+  if(!nogo.ready || !nogo.ko || !nogo.frame || !to || !koV || koV === nogo.ko || !(koV.moored && koV.moored.length)) return null;
+  const o = {...(opts || {})}; delete o.ko;
+  const chart = holdTarget(to, o);
+  if(!chart || chart.error || chart.degraded) return null;
+  const v = holdTarget(to, {...o, ko: koV});
+  if(!v || v.degraded || (!v.error && distTo(v.to, chart.to) < 0.5)) return null;
+  const en = llEN(to.lat, to.lon, nogo.frame);
+  let vessel = null, best = Infinity;
+  for(const q of koV.moored){
+    const m = clearanceM(en, {polys: [q], lines: [], points: []}, 5000);
+    if(m < best){ best = m; vessel = q.kind || null; }
+  }
+  return {...v, vessel: vessel || "a vessel not under way"};
 }
 /** The vessels not under way that a route passes within this of, in meters: the ones its banner names (a chart box
  *  can hold dozens at their berths, and naming every one would say nothing about this route). */
@@ -1285,7 +1327,8 @@ export function sidesSwapped(P, Q, ref, ko){
 export function planNogoRoute(from, to, opts){
   if(!nogo.ready) return chartFailedRefusal() || {route:[{lat:to.lat,lon:to.lon}], direct:true, degraded:true};
   const ref=nogo.frame, buf=nogo.buffer;
-  let ko=(opts && opts.ko) || passageKo(nogo.ko);   // opts.ko: see holdTarget (2026-09-27); the circles' once the leg is found
+  const tKo = Date.now();                           // (the read's age judged once: what is laid round, and `aisStale` below)
+  let ko=(opts && opts.ko) || passageKo(nogo.ko, tKo);   // opts.ko: see holdTarget (2026-09-27); the circles' once the leg is found
   const ht = holdTarget(to, ko === nogo.ko ? opts : {...(opts || {}), ko});
   if(ht.error) return ht;
   to = ht.to;
@@ -1422,6 +1465,8 @@ export function planNogoRoute(from, to, opts){
                                    lenRouterM: openWater.lenRouterM ?? null, clearM: openWater.clearM ?? null, exposure: openWater.exposure ?? null,
                                    exposureRouter: openWater.exposureRouter ?? null, ends: openWater.ends ?? null},
           moored: mooredPassed([{lat: from.lat, lon: from.lon}, ...route], ref, ko.moored),
+          // (a read of the vessels too old to lay round, said - never a quiet sea; none for a model the caller handed in)
+          aisStale: opts && opts.ko ? null : passageAisStale(tKo),
           channel: cf ? {taken: cf.taken, refused: cf.refused, ...(cf.taken.length ? {gainM: cf.gainM, dLenM: cf.dLenM} : {})} : null,
           approachRead: entry.read.length ? entry.read : null,   // (an approach's end past the water read: asv.html planInsideChart)
           tracks,
@@ -1767,7 +1812,8 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // coverage lines and the hops between them - are not: a moored ship reconfigures no survey (Andy, 2026-09-25).
   // (... and a traffic lane's flow ARMED on them - TRAFFIC LANES WITH THE FLOW, 2026-12-04, as planNogoRoute's - released
   //  only in an unread lane the plan starts in or has a waypoint in: keepouts.js armFlow)
-  const koT = armFlow(passageKo(ko), [ref.toEN(start), ...wps.map((p) => ref.toEN(p))]);
+  const tKo = Date.now();                              // (the read's age judged once, as planNogoRoute's: `aisStale` below)
+  const koT = armFlow(passageKo(ko, tKo), [ref.toEN(start), ...wps.map((p) => ref.toEN(p))]);
   const out=[]; const unroutable=[], unroutableSv=[]; let prev={lat:start.lat, lon:start.lon};
   // ANY leg riding a lane makes it true for the plan. Accumulated here rather than read
   // back afterwards: this runs channelLaneRoute once per leg, so a per-call flag would
@@ -1940,6 +1986,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   const uncharted = beyondChart([{lat: start.lat, lon: start.lon}, ...out], nogo.bbox, undefined, nogo.unread);
   return {route: out, unroutable, lane, partial, how, insideStandoff, standoffM: want, uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
+          aisStale: passageAisStale(tKo),                   // (a read of the vessels too old to lay round, said: planNogoRoute's)
           special: specialSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
           precaution: precautionSaid([{lat: start.lat, lon: start.lon}, ...out], ref, ko),
           flow: flowSaid([{lat: start.lat, lon: start.lon}, ...out], ref, koT),

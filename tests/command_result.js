@@ -155,6 +155,18 @@
 // nothing set it, so check 20 asserted `runRoute === null` FOR THE REFUSED CASE - the literal
 // opposite of its own headline - and passed. "Left alone" and "never there" are the same
 // observation until you put something there. The fixture is seeded now.
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 8 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 8 caught here, none by a throw alone:
+//   * the transit's held-off branch never taken (the route banner says nothing of the hold) -> 58
+//   * the route banner said apart again (replaces the held-off one at once)          -> 58
+//   * the detour dropped from the held-off banner                                    -> 58
+//   * the held-off banner no longer says why (the ship / the pier)                   -> 58
+//   * the transit's detour said as ENC obstacles again                               -> 58, 58b
+//   * mooredNote says nothing of a stale read (a quiet sea again)                    -> 58c
+//   * a taken no-fix RTH says nothing again                                          -> 8b
+//   * a taken no-fix RTH said as driving direct, untested not said                   -> 8b
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -308,7 +320,9 @@ const PRELUDE = [
   "const planNogoRoute = () => W.plan;",
   "const routePlan = () => W.plan;",
   "const holdTarget = (p) => ({to: p, heldOff: null, holdClear: 12});",
-  "const passageHoldTarget = holdTarget;",          // (a drawn transit's end, in the vessels' model since 2026-12-06: none here)
+  // (a drawn transit's end, in the vessels' model since 2026-12-06: none here - unless the world says where it is held off
+  // and why, W.ht: 58-58b)
+  "const passageHoldTarget = (p, o) => (W.ht ? {to: p, heldOff: null, holdClear: 12, ...W.ht} : holdTarget(p, o));",
   "const holdOpts = () => ({}); const solveCoastFor = () => null;",
   // ⚠ THE GENERATION LIVES WHERE THE PAGE PUTS IT - inside setPlanIntent, which is called
   // at every site that installs a NEW commanded route and at neither of the two that AMEND
@@ -326,7 +340,7 @@ const PRELUDE = [
   "  guardOverride = null; edgeSpentM = 0; edgeCount = 0; guardActedAt = 0; holdWant = null;",
   "  return planIntent; };",
   "const updateMissionCard = () => { out.card++; };",
-  "const buoyageNote = () => ''; const heldOffWhy = () => 'it is a dock / pier';",
+  "const buoyageNote = () => '';",   // (heldOffWhy is the page's own since 2026-12-06: the held-off words are 58's subject)
   // (the offshore marks' words, 2026-10-12: none in this world's plans - tests/offshore_marks.js 8 is theirs)
   "const offshoreNote = () => '';",
   // (deep water first's words, 2026-10-12: no margin layer in this world - tests/deep_first.js is theirs)
@@ -464,7 +478,7 @@ function world(opts) {
   };
   const W = { out, supervising: o.viewOnly ? false : true, fetch: fetchStub, holdClearAt: o.holdClearAt || null,
               fuelNow: o.fuelNow || null, brk: o.brk || null, lock: o.lock || null, routing: o.routing || null,
-              nogo: o.nogo || null, coverLate: o.coverLate || null, boxAround: IR.boxAround, beyondChart: PS.beyondChart, beyondChartSay: PS.beyondChartSay,
+              nogo: o.nogo || null, coverLate: o.coverLate || null, ht: o.ht || null, boxAround: IR.boxAround, beyondChart: PS.beyondChart, beyondChartSay: PS.beyondChartSay,
               transit: o.transit || [{ lat: 43.0, lon: -70.5 }, { lat: 43.01, lon: -70.49 }],
               // (her run RUNNING under End of plan RTH, as the frame the end-of-plan chain fires on reads: the chain's fence
               // asks both - rthFence, 54f. A press that is not the chain's reads neither)
@@ -530,6 +544,8 @@ function world(opts) {
                            // read takes nothing and each plan is laid in the chart's model; the read itself is
                            // tests/chart_box.js's subject (10). The banner's words for what one names are the page's own.
                            + 'const readPassageAis = async () => { out.aisReads++; }, openWaterRead = async () => { out.owReads++; if (W.owRead) W.owRead(out.owReads); return null; };' + "\n" + grab("mooredNote") + "\n"
+                           // (and why a hold point was moved, in the words every held-off banner shares - 58)
+                           + grab("heldOffWhy") + "\n"
                            // (the routing measures' words, 2026-12-04: the page's own)
                            + grab("precautionWords") + "\n" + grab("precautionNote") + "\n" + grab("flowNote") + "\n"
                            // THE ROUTE WORKER (2026-10-12) is not here: each search runs on this thread as it always did (tests/route_worker.js);
@@ -1257,6 +1273,22 @@ console.log("\n-- 3-8: Return-to-Home --");
         && /^RTH REFUSED/.test(w.banner()) && /no route to draw/.test(w.banner()),
         w.out.posts.length + " post(s), chain retracted " + a.rthChainFailed
           + "; banner: " + w.banner().slice(0, 88));
+}
+
+// 8b. ... AND ONE THAT IS TAKEN IS SAID (2026-12-06). It was silent, where a Go-To or RTH with no chart says "driving
+// direct": with no fix nothing was planned or tested, so she goes straight home, and the operator is told so.
+{
+  const w = world({ noFix: true });
+  await w.doRTH({});
+  const a = w.after();
+  const said = w.out.notes.filter((t) => /^RTH: no position fix/.test(t));
+  check("8b. a no-position-fix RTH that is TAKEN says she drives straight home, untested against the chart and the "
+        + "vessels - verify the path manually - and draws nothing",
+        w.out.posts.length === 1 && said.length === 1 && /driving straight home/.test(said[0])
+        && /untested against the chart and the vessels/.test(said[0]) && /Verify the path manually/.test(said[0])
+        && a.runRoute === null && w.banner() === "",
+        w.out.posts.length + " post(s); notes " + JSON.stringify(w.out.notes) + "; route "
+          + (a.runRoute ? "DRAWN" : "none") + "; banner " + JSON.stringify(w.banner().slice(0, 60)));
 }
 
 console.log("\n-- 9-11: the same rule at the other two commanded motions --");
@@ -2341,6 +2373,49 @@ console.log("\n-- 55: a chart read the console gave no answer is not a refusal o
         JSON.stringify({ monitor: [pmOut, pm.out.posts.length, pm.banner().slice(0, 100)],
                          chain: [pcOut, pc.after().rthChainFailed, pc.out.later.length, pc.banner().slice(0, 100)],
                          override: [ovOut, ov.out.posts.length, ov.out.later.length, ov.banner().slice(0, 100)] }));
+}
+
+{ // 58-58c (2026-12-06, the planner follow-ups). A TRANSIT'S LAST POINT HELD OFF - a pier, or the clear water kept round a
+  //     ship not under way (passage.js passageHoldTarget) - was said on a banner of its own and replaced AT ONCE by the
+  //     route's banner whenever the route had a detour or a note, so it stood only on the Intent card; doGoTo says both in
+  //     one. And that route banner said "routed clear of ENC obstacles" of a detour round a ship. And (58c) a plan laid on
+  //     a read of the vessels past AIS_KO_STALE_S lays round none of them, and was said as one in a quiet sea - mooredNote
+  //     says the read's age now (passage.js passageAisStale; tests/ais_keepout.js M12), on each command's banner.
+  const SHIP = "AIS: TESTSHIP (132 x 22 m, stopped)", ST = "the AIS read is 52 s old";
+  const R2 = () => [{ lat: 43.0, lon: -70.5 }, { lat: 43.01, lon: -70.49 }];
+  const R4 = () => [{ lat: 43.0, lon: -70.5 }, { lat: 43.004, lon: -70.497 }, { lat: 43.007, lon: -70.493 }, { lat: 43.01, lon: -70.49 }];
+  const TR = (o) => Object.assign({ route: R4(), holdClear: 12, routed: true, lane: null, partial: false, heldOff: null, degraded: false,
+                                    error: null, reason: null, unroutable: [], moored: [SHIP] }, o || {});
+  const held = world({ plan: TR(), ht: { heldOff: { m: 72, kind: SHIP } } }); await held.doTransit();
+  const pier = world({ plan: TR({ route: R2(), moored: [] }), ht: { heldOff: { m: 110, kind: "a dock / pier" } } }); await pier.doTransit();
+  const round = world({ plan: TR() }); await round.doTransit();
+  check("58. A TRANSIT'S LAST POINT HELD OFF IS SAID ON THE BANNER THAT STANDS, as a Go-To's is: held off a ship not under way, "
+        + "with a detour and the ship named, ONE banner says where she holds, why, the detour and the note; held off a pier with "
+        + "nothing else to say, the same words as a Go-To's - and each was sent",
+        held.out.posts.length === 1 && pier.out.posts.length === 1
+        && held.banner() === "Transit: the last point sits in AIS: TESTSHIP (132 x 22 m, stopped) — holding 72 m off it, at the nearest "
+                             + "clear water, routed clear of keep-outs (2 detour waypoint(s) added) · clear of TESTSHIP (132 x 22 m, stopped) (AIS)."
+        && pier.banner() === "Transit: the last point sits in a dock / pier — holding 110 m off it, at the nearest clear water.",
+        "held off a ship: " + held.banner() + " | off a pier: " + pier.banner());
+  check("58b. ... AND ITS DETOUR IS 'routed clear of keep-outs', NOT 'of ENC obstacles': routed round a ship not under way (named "
+        + "in the note), and no banner of these names the chart for it",
+        round.out.posts.length === 1
+        && round.banner() === "Transit: routed clear of keep-outs (2 detour waypoint(s) added) · clear of TESTSHIP (132 x 22 m, stopped) (AIS)."
+        && ![held, pier, round].some((w) => /ENC/.test(w.banner())),
+        "round her: " + round.banner());
+  const go = (o) => world({ plan: TR(Object.assign({ route: R2(), routed: false, moored: [] }, o)) });
+  const goS = go({ aisStale: ST }), trS = go({ aisStale: ST }), rthS = go({ aisStale: ST }), goQ = go({ aisStale: null }), trQ = go({});
+  await goS.doGoTo({ lat: 43.01, lon: -70.49 }); await trS.doTransit(); await rthS.doRTH({});
+  await goQ.doGoTo({ lat: 43.01, lon: -70.49 }); await trQ.doTransit();
+  check("58c. A PLAN LAID ON A STALE READ OF THE VESSELS SAYS SO, never as a quiet sea: a Go-To, a Transit and an RTH whose plan "
+        + "carries the read's age (`aisStale`) each say on their banner that the vessels not under way were NOT laid round, and "
+        + "why; the same plans with a read in time, or none, say nothing of it - each sent",
+        [goS, trS, rthS, goQ, trQ].every((w) => w.out.posts.length === 1)
+        && goS.banner() === "Go-To: direct · NOT laid round the vessels not under way - the AIS read is 52 s old."
+        && trS.banner() === "Transit: clear · NOT laid round the vessels not under way - the AIS read is 52 s old."
+        && /^RTH: direct · NOT laid round the vessels not under way - the AIS read is 52 s old\.$/.test(rthS.banner())
+        && !/NOT laid round|AIS read/.test(goQ.banner() + " " + trQ.banner()),
+        JSON.stringify({ go: goS.banner(), tr: trS.banner(), rth: rthS.banner(), quiet: [goQ.banner(), trQ.banner()] }));
 }
 
 { // 57. ONE ID NAMES ONE CHECK (2026-11-16, the merge review's residual 6). Two checks here were both "54" - the new

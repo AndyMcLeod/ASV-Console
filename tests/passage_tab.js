@@ -30,6 +30,11 @@
 //         violet line from her is not drawn - the numbered points are; with neither, the line is back
 //
 //   node tests/passage_tab.js      # exit 0 = pass, 1 = fail   (stdlib Node)
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 1 mutation
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 1 caught here, none by a throw alone:
+//   * the Passage tab's refused end back to the fixed phrase -> 4c
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -263,21 +268,32 @@ function gotoWorld(o) {
   const r = {
     chart: await why({ world: { error: "its chart arrived without Depth_Area" } }),
     worker: await why({ reply: undefined }),
-    hold: await why({ reply: { ht: { error: "x" }, plan: null } }),
+    // (an end with no clear water to hold at, BY ITS CAUSE - holdTarget's own words, said of "its end" since 2026-12-06: it
+    //  was a fixed "its end is not clear water to hold at" that named no land, depth or vessel; a chart that could not be
+    //  read is said in the chart's words)
+    hold: await why({ reply: { ht: { error: "the target sits in land and nowhere within 150 m of it holds a boat clear",
+                                     reason: { mode: "target" } }, plan: null } }),
+    tight: await why({ reply: { ht: { error: "the target has under 12 m of clear water and nowhere within 150 m of it holds a boat clear",
+                                      reason: { mode: "target" } }, plan: null } }),
+    unreadEnd: await why({ reply: { ht: { error: "the chart could not be read here (ENC offline)", reason: { mode: "chart_failed" } }, plan: null } }),
     err: await why({ reply: { ht: {}, plan: { error: "no clear route to the target" } } }),
     unch: await why({ reply: { ht: {}, plan: { uncharted: { say: "the route runs 1.2 km beyond the water the chart was read over" } } } }),
     blk: await why({ reply: { ht: {}, plan: { route: [1], unroutable: [[1, 2]] } } }),
   };
-  check("4c. ... every refusal in words: a chart that could not be read, no route worker, an end not clear water to hold "
-        + "at, the planner's own refusal, past the chart read, a leg with no clear route - and passageEndsSay names the "
+  const HOLD4C = "its end sits in land and nowhere within 150 m of it holds a boat clear";
+  check("4c. ... every refusal in words: a chart that could not be read, no route worker, an end with no clear water to hold "
+        + "at BY ITS CAUSE (land, too little water - holdTarget's words, of 'its end'; the chart's own words where it could not "
+        + "be read), the planner's own refusal, past the chart read, a leg with no clear route - and passageEndsSay names the "
         + "end ('leaving' / 'arriving') with it",
         () => r.chart.why === "its chart arrived without Depth_Area" && /route worker/.test(r.worker.why)
-              && r.hold.why === "its end is not clear water to hold at" && r.err.why === "no clear route to the target"
+              && r.hold.why === HOLD4C
+              && r.tight.why === "its end has under 12 m of clear water and nowhere within 150 m of it holds a boat clear"
+              && r.unreadEnd.why === "the chart could not be read here (ENC offline)" && r.err.why === "no clear route to the target"
               && /beyond the water the chart was read over/.test(r.unch.why) && /on 1 leg\(s\)/.test(r.blk.why)
               && Object.values(r).every((x) => x.ok === false)
-              && okW.api.passageEndsSay({ dep: { ok: true }, arr: r.hold }) === "arriving: its end is not clear water to hold at"
-              && okW.api.passageEndsSay({ dep: r.err, arr: r.hold }) === "leaving: no clear route to the target; arriving: its end is not clear water to hold at",
-        () => JSON.stringify(r).slice(0, 300));
+              && okW.api.passageEndsSay({ dep: { ok: true }, arr: r.hold }) === "arriving: " + HOLD4C
+              && okW.api.passageEndsSay({ dep: r.err, arr: r.hold }) === "leaving: no clear route to the target; arriving: " + HOLD4C,
+        () => JSON.stringify(r).slice(0, 600));
   // 4d. A GIVE-UP IS NOT A JUDGMENT OF THE WATER (2026-11-15, residual 2 of the corridor wait's reviews): an end whose chart
   // the console did not answer, or whose route search ran past its limit, is {late} - the plan is asked for again (the far
   // RTH answers "late", not "refused": tests/passage_plan.js 16z) - where no route worker at all, and every refusal of 4c,

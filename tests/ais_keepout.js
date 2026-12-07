@@ -29,6 +29,22 @@
 //
 // ASV_AIS_KEEPOUT names a sidecar copy of the module for a mutation run (it must sit in
 // static/js so its own imports resolve).
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 12
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 12 caught here, none by a throw alone:
+//   * mooredHoldTarget names the FIRST vessel in the model, not the nearest          -> M13
+//   * mooredHoldTarget answers for the vessels where the CHART itself refuses the point -> M13
+//   * mooredHoldTarget asks in the chart's model, not the model with the vessels in it -> M13
+//   * computeSearchNogo clips to the chart alone again (no vessels in its model)     -> M14
+//   * computeSearchNogo judges the hops between pieces on the chart alone (straight back through her) -> M14
+//   * routeCountLabel does not say how many vessels the pattern was clipped round    -> M14
+//   * routeCountLabel does not say that a stale feed clipped round none              -> M14
+//   * passageAisStale never says a stale read                                        -> M12
+//   * planNogoRoute drops the stale read                                             -> M12
+//   * routePlan drops the stale read                                                 -> M12
+//   * planNogoRoute says the plan's read stale for a model the caller handed in      -> M12
+//   * passageAisStale judges the plan's read, not the one it is handed               -> M12
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -654,7 +670,123 @@ console.log("An AIS contact as a keep-out:");
           + "; a model handed in: " + (own11.heldOff ? own11.heldOff.m + " m" : "not held off") + "; no set: "
           + (calm11.heldOff ? calm11.heldOff.m + " m" : "not held off") + "; no read: "
           + (bare11.heldOff ? bare11.heldOff.m + " m" : "not held off") + (JSON.stringify(bare11) === JSON.stringify(chart11) ? ", holdTarget's own" : ", NOT holdTarget's"));
+  // M12 (2026-12-06). A PLAN LAID ON A STALE READ SAYS SO. passageKo lays round no vessel from a read past AIS_KO_STALE_S
+  // (M6) - the chart's model alone, as with no read - and aisMooredKeepouts' stale flag went no further, so the plan's
+  // banner (asv.html mooredNote; tests/command_result.js 58c) said it as one in a quiet sea. The plan carries that note
+  // now (`aisStale`, passage.js passageAisStale, judged at the moment its model is built), and what is planned is the
+  // plan with no read, the same route. A fresh read, no read at all (no AIS feed, or a read that failed), and a model the
+  // caller hands in (not laid in the plan's read) carry none.
+  const T12 = Date.now(), stale12 = { vessels: [ship()], polledAt: T12 - 52000 };
+  nogo.ais = stale12;
+  const gS = P.planNogoRoute(A0, B0, { standoffM: 20 }), tS = P.routePlan(A0, [B0], true, 20);
+  const gH = P.planNogoRoute(A0, B0, { standoffM: 20, ko: open });
   nogo.ais = null;
+  const gN = P.planNogoRoute(A0, B0, { standoffM: 20 }), tN = P.routePlan(A0, [B0], true, 20);
+  nogo.ais = { vessels: [ship()], polledAt: Date.now() };
+  const gF = P.planNogoRoute(A0, B0, { standoffM: 20 }), tF = P.routePlan(A0, [B0], true, 20);
+  nogo.ais = null;
+  const said12 = typeof P.passageAisStale === "function"
+    ? [P.passageAisStale(T12, stale12), P.passageAisStale(T12, null), P.passageAisStale(T12, { vessels: [], polledAt: T12 - 39000 })] : null;
+  const OLD12 = /^the AIS read is 5[23] s old$/;
+  check("M12. A PLAN LAID ON A STALE READ SAYS SO: a read 52 s old lays round nothing (the plan with no read, the same route) "
+        + "and the Go-To's and the transit's plans both carry its age (`aisStale`, aisMooredKeepouts' own words); a fresh read "
+        + "(laid round, as M3) and no read carry none, nor a model the caller hands in",
+        OLD12.test(gS.aisStale) && OLD12.test(tS.aisStale) && gS.direct && gS.moored.length === 0 && tS.moored.length === 0
+          && JSON.stringify(gS.route) === JSON.stringify(gN.route) && JSON.stringify(tS.route) === JSON.stringify(tN.route)
+          && gN.aisStale === null && tN.aisStale === null && gF.aisStale === null && tF.aisStale === null && gF.moored.length === 1
+          && gH.aisStale === null
+          && !!said12 && said12[0] === "the AIS read is 52 s old" && said12[1] === null && said12[2] === null,
+        "stale: " + JSON.stringify([gS.aisStale, tS.aisStale]) + " (route as with no read: "
+          + (JSON.stringify(gS.route) === JSON.stringify(gN.route) && JSON.stringify(tS.route) === JSON.stringify(tN.route)) + "); none: "
+          + JSON.stringify([gN.aisStale, tN.aisStale]) + "; fresh: " + JSON.stringify([gF.aisStale, tF.aisStale]) + "; handed a model: "
+          + JSON.stringify(gH.aisStale) + "; passageAisStale: " + JSON.stringify(said12));
+  nogo.ais = null;
+  // M13 (2026-12-06, the hand-over's P7). A HOLD POINT NOTHING TESTED AGAINST THE VESSELS NOT UNDER WAY, ASKED IN A MODEL
+  // WITH THEM IN IT (passage.js mooredHoldTarget): an Upload split's own end, where she loiters until Continue (asv.html
+  // doUpload; tests/pause_resume.js 1t8-1t10), and the end of a held Go-To / RTH / transit as it is resumed (resumeHeldLeg;
+  // tests/ais_avoid.js 23g2). 31 m off a stopped ship's center she is held off her clear water as passageHoldTarget holds
+  // a route's end (60 m with no set, M11), named for the NEAREST of the two vessels in the model (listed second); on a
+  // 400 m ship's center, with no clear water within the snap's reach, refused in words naming her; 400 m off her, in a
+  // model with no vessel in it, or handed the chart's own model, nothing to say - null, the caller goes on as before; and
+  // where the CHART refuses the point (a pier over it) the chart's answer stands - null, not the vessels'.
+  // PROVEN BY MUTATION (2026-12-06): three changes to mooredHoldTarget, each caught here (listed in this suite's header).
+  const { bbOf } = require("../static/js/core_geometry.js");
+  // (asked through `mht13`, so a tree without the helper fails M13 rather than ending the suite before M14)
+  const mht13 = typeof P.mooredHoldTarget === "function" ? P.mooredHoldTarget : () => undefined;
+  const O13 = { holdR: 2, setMs: 0 }, T13 = ll(0, 31);
+  nogo.ais = { vessels: [ship({ mmsi: 8, name: "OTHER", lat: ll(0, 900).lat }), ship()], polledAt: Date.now() };
+  const kv13 = P.passageKo(open);
+  nogo.ais = { vessels: [ship({ mmsi: 9, name: "BIGSHIP", length: 400 })], polledAt: Date.now() };
+  const kBig13 = P.passageKo(open);
+  nogo.ais = null;
+  const near13 = mht13(T13, O13, kv13), far13 = mht13(ll(0, 400), O13, kv13);
+  const big13 = mht13(ll(0, 0), O13, kBig13);
+  const none13 = mht13(T13, O13, { ...open, moored: [] }), chart13 = mht13(T13, O13, open);
+  const pierRing = [{ e: -400, n: -200 }, { e: 400, n: -200 }, { e: 400, n: 600 }, { e: -400, n: 600 }];   // 800 x 800 m over the point
+  const pierKo = { ...open, polys: [{ ring: pierRing, bb: bbOf(pierRing), kind: "a dock / pier" }] };
+  nogo.ko = pierKo;
+  const pierChart13 = P.holdTarget(T13, O13);
+  const pier13 = mht13(T13, O13, { ...pierKo, polys: [...pierKo.polys, ...kv13.moored], moored: kv13.moored });
+  nogo.ko = open;
+  const say13 = (h) => h === null ? "null" : !h ? String(h) : h.error ? "REFUSED (" + h.vessel + "): " + h.error
+    : (h.heldOff ? "held " + h.heldOff.m + " m off (" + h.vessel + ")" : "not held off (" + h.vessel + ")");
+  check("M13. A HOLD POINT NOTHING TESTED AGAINST THE VESSELS NOT UNDER WAY (an Upload split's own end, a held leg's end "
+        + "as it is resumed) is asked in a model with them in it: 31 m off a stopped ship she is held off her clear water "
+        + "(60 m) and the answer names the NEAREST vessel; on a 400 m ship, refused naming her; 400 m off, with no vessel in "
+        + "the model, or handed the chart's own model, nothing to say; where the chart refuses the point, the chart's answer stands",
+        kv13.moored.length === 2 && !!near13 && !near13.error && !!near13.heldOff && near13.heldOff.m === 60
+          && near13.vessel === "AIS: TESTSHIP (132 x 22 m, stopped)"
+          && !!big13 && !!big13.error && /^AIS: BIGSHIP \(400 x /.test(big13.vessel) && /AIS: BIGSHIP/.test(big13.error)
+          && far13 === null && none13 === null && chart13 === null && !!pierChart13.error && pier13 === null,
+        () => "31 m off: " + say13(near13) + "; on BIGSHIP: " + say13(big13) + "; 400 m off: " + say13(far13) + "; no vessel: "
+          + say13(none13) + "; the chart's model: " + say13(chart13) + "; under a pier: " + say13(pier13)
+          + " (the chart: " + (pierChart13.error ? "refused" : "held") + ")");
+  // M14 (2026-12-06, the hand-over's P7). A SEARCH PATTERN IS CLIPPED ROUND THE VESSELS NOT UNDER WAY, AS THE PUNCH CLIPS
+  // A SURVEY'S LINES (asv.html computeSearchNogo and routeCountLabel, run here as the page's own text with its own
+  // clipLine and aisMooredClipKeepouts over a live feed). Clipped to the chart alone, a pattern laid over a ship at her
+  // berth was committed with its start on her, and Upload's approach ended in her clear water. Now its start is moved out
+  // of her clear water (77 m north of her center), the leg she cuts in two is joined ROUND her by a routed hop - never
+  // straight back through her - and the count says how many it was clipped round; with no ship in the feed, and with a
+  // stale feed (which the count SAYS), the pattern is the pattern as it was.
+  // PROVEN BY MUTATION (2026-12-06): four changes to computeSearchNogo / routeCountLabel, each caught here (listed in this suite's header).
+  const fs14 = require("fs");
+  const H14 = fs14.readFileSync(path.join(__dirname, "..", "static", "asv.html"), "utf8");
+  const grab14 = (name) => {
+    const s = H14.indexOf("function " + name + "(");
+    if (s < 0) throw new Error("test setup: function " + name + " not found (renamed?)");
+    let k = H14.indexOf("{", s), d = 0;
+    for (;;) { const c = H14[k]; if (c === "{") d++; else if (c === "}") { d--; if (!d) break; } k++; }
+    return H14.slice(s, k + 1);
+  };
+  const CH14 = require("../static/js/chart.js"), { llEN: llEN14, distTo: distTo14 } = require("../static/js/geodesy.js");
+  const raw14 = [ll(0, 0), ll(0, 400), ll(40, 400), ll(40, -400)];   // starts on her center; its last leg runs through her
+  const names14 = ["searchRoute", "nogo", "llEN", "distTo", "blocked", "legClear", "routeAround", "channelLaneRoute", "aisMooredKeepouts"];
+  const deps14 = [() => raw14.map((p) => ({ ...p })), { ready: true, frame: ref, ko: open, buffer: 3 }, llEN14, distTo14,
+                  CH14.blocked, CH14.legClear, P.routeAround, P.channelLaneRoute, A.aisMooredKeepouts];
+  const w14 = new Function(...names14, "let searchRouted = null, aisVessels = [], aisPolledAt = 0, aisTorn = false;\n"
+    + ["clipLine", "aisMooredClipKeepouts", "computeSearchNogo", "routeCountLabel"].map(grab14).join("\n")
+    + "\nreturn { computeSearchNogo, routeCountLabel, feed(v, t){ aisVessels = v; aisPolledAt = t; }, sr(){ return searchRouted; } };")(...deps14);
+  const run14 = (vessels, polledAt) => { w14.feed(vessels, polledAt); const route = w14.computeSearchNogo();
+                                         return { route, sr: w14.sr(), label: w14.routeCountLabel() }; };
+  const t14 = Date.now();
+  const on14 = run14([ship()], t14), clear14 = run14([], t14), stale14 = run14([ship()], t14 - 60000);
+  const shipKo14 = { polys: A.aisMooredKeepouts([ship()], ref, { now: t14, polledAt: t14 }).polys, lines: [], points: [] };
+  const through14 = (r) => r.some((p, i) => i > 0 && !CH14.legClear(r[i - 1], p, ref, shipKo14, 0));   // a leg into her clear water
+  const ends14 = raw14.slice(1).flatMap((p, i) => [raw14[i], p]);       // each leg whole, end to end: the pattern as drawn
+  const same14 = (r) => r.length === ends14.length && r.every((p, i) => distTo14(p, ends14[i]) < 0.01);
+  const en14 = (p) => { const q = ref.toEN(p); return Math.round(q.e) + "," + Math.round(q.n); };
+  check("M14. A SEARCH PATTERN IS CLIPPED ROUND THE VESSELS NOT UNDER WAY, as the punch clips a survey's lines: its start "
+        + "moved out of a stopped ship's clear water, the leg she cuts in two joined ROUND her, never back through her, and "
+        + "the count saying so; with no ship, and with a stale feed - said - the pattern as it was",
+        on14.route.length > 0 && ref.toEN(on14.route[0]).n > 77 && Math.abs(ref.toEN(on14.route[0]).e) < 0.5
+          && !through14(on14.route) && on14.sr.routes.length >= 1 && on14.sr.unsafe.length === 0 && on14.sr.moored === 1
+          && /clipped round 1 vessel not under way\)$/.test(on14.label)
+          && same14(clear14.route) && clear14.sr.moored === 0 && !/vessel/.test(clear14.label)
+          && same14(stale14.route) && /; the AIS read is 60 s old - not clipped round vessels\)$/.test(stale14.label),
+        "with her: starts at " + (on14.route[0] ? en14(on14.route[0]) : "-") + ", " + on14.route.length + " wpts, "
+          + (through14(on14.route) ? "a leg INTO her clear water" : "no leg into her clear water") + ", label '" + on14.label
+          + "'; no ship: " + (same14(clear14.route) ? "as drawn" : "CHANGED") + " '" + clear14.label + "'; stale: "
+          + (same14(stale14.route) ? "as drawn" : "CHANGED") + " '" + stale14.label + "'");
   Object.assign(nogo, saved);
 }
 

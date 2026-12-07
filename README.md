@@ -956,11 +956,24 @@ crossing the survey area reconfigures nothing**. A vessel **not under way** - mo
 the one exception, and only for a **passage** (2026-10-07): a Go-To, an RTH, a drawn transit and an Upload's
 transit legs are planned round her at the standoff, as round a pier, from the traffic read along the whole route
 as it is planned - and read again before a plan made again after a wider chart read (2026-12-06) - and the
-banner names her. The END of a Go-To, an RTH, a drawn transit and a passage section is held off her as off a
-pier (a transit's last point and a section's end since 2026-12-06). A survey's own committed lines are never moved for
+banner names her. Each command plans with its own read of that traffic, which another command planning at the
+same time neither empties nor replaces, and its age is judged as of the moment the route search was asked for,
+however long the search then waits (2026-12-06). A plan laid on a read of them more than 40 s old (one made again whose read got no answer)
+lays round none of them, as with no read at all, and the Go-To's, RTH's or Transit's banner says so with the
+read's age (`NOT laid round the vessels not under way - the AIS read is 52 s old`), never as a quiet sea
+(2026-12-06). The END of a Go-To, an RTH, a drawn transit and a passage section is held off her as off a
+pier (a transit's last point and a section's end since 2026-12-06). A Transit says its held-off last point in
+the same banner as its route and the ship it passes; it said it on a banner of its own, which the route's
+banner replaced at once. A detour, a Transit's or an Upload's, is said as `routed clear of keep-outs`, not "of
+ENC obstacles": it may be round a ship. A survey's own committed lines are never moved for
 her - though since 4 November a NEW pattern's **Punch Out** clips its coverage round every vessel
 not under way at punch time (the summary counts them; a stale feed clips round nothing and says
-so), and coverage she settles on later is struck at the resume. After a contact has stopped or steered the
+so), and coverage she settles on later is struck at the resume. Since 2026-12-06 two more ends and a pattern are
+asked against her as well: the end an Upload split at a held survey with no start time loiters at until Continue
+(its start - held off her, or the Upload refused, nothing sent); the end of a held Go-To, RTH or transit as it is
+resumed (a vessel berthed there since refuses the resume in words, nothing sent - re-command her); and a **Search**
+pattern, whose legs clip round her as a punch's lines do. The Passage tab's two ends are planned on the chart alone,
+and its banner says so: each section's end is held off her as the section is sent. After a contact has stopped or steered the
 boat off a survey line, the console **brings her back itself** once the contact is clear of
 the line for 4 s: it rejoins **100 m back down the line** over water already run, so the
 coverage overlaps, and carries on — with none of the operator's resume latches (no LOW
@@ -1780,9 +1793,13 @@ handed over rather than copied: a few hundredths of a second, where copying it t
 Reading the chart wider still pauses the page about a second while it takes the read in. On a two-core
 laptop the search itself takes somewhat longer in the worker than it did on the page, because the
 page keeps working beside it. If the worker cannot answer, the page plans on its own thread as
-before, and `?route_worker=off` on the page's address does that every time. **A Stop, Pause, Hold or
-E-STOP pressed while a route is being planned withdraws it**: the banner says so, and nothing is
-sent (`tests/route_worker.js`).
+before, and `?route_worker=off` on the page's address does that every time. Either way the search
+is judged by the vessels' read and the time it was asked with (2026-12-06): a search that waited
+behind another, or one planned on the page after the worker failed (up to two minutes later), no
+longer finds that read too old to count, or plans with another command's read. **A Stop, Pause, Hold or
+E-STOP pressed while a route is being planned withdraws it**, whenever it is pressed - while the chart or
+the vessels along the route are read, during a wait, or while the route is searched: the banner says so, and
+nothing is sent (`tests/route_worker.js` 5b-5c and 12, `tests/chart_box.js` 10g, 10l and 10m).
 
 **Planning is several times faster (2026-10-13).** Every keep-out test used to check every feature on
 the chart, and on a long Go-To that was most of what the plan cost. Each list of chart features now
@@ -2161,7 +2178,9 @@ plain. `tests/path_card.js` 15.
    Project 11 `track_patterns`): **Expanding box**, **Sector**, or **Parallel /
    creeping-line**. Click a datum, tune the params (leg / radius / spacing /
    heading / turn), and `Add to plan`. Legs clip to the nogo zones just like a
-   survey (cyan kept / amber routed-around / red blocked).
+   survey (cyan kept / amber routed-around / red blocked) - and since 2026-12-06 round every vessel
+   not under way in the AIS feed, as a punch's lines do, the hops between the pieces routed round her
+   too; the waypoint count says how many, or that a stale feed clipped round none.
 
    **A preview never looks like the route.** A pattern not yet added to the plan - a survey
    before or after Punch Out, a search - is drawn **cyan** and labeled **PREVIEW — not in
@@ -4251,7 +4270,9 @@ plain. `tests/path_card.js` 15.
    peninsulas). **Ends first:** Plan passage plans the first and last sections in detail as soon as
    the coarse plan is in, each on a chart read of its own beside the page's (the guard's model is
    never swapped), in the route worker - and a harbor she cannot leave or enter makes the passage
-   NOT SAILABLE, said with why, before she sails. **A long Go-To:** the operator's Go-To (the chart
+   NOT SAILABLE, said with why, before she sails. They are planned on the chart alone, with no AIS read, and the
+   banner says so (2026-12-06): a plan may be sailed hours later, and each section is laid round - and its end held
+   off - the vessels not under way in the read taken as it is sent. **A long Go-To:** the operator's Go-To (the chart
    menu's row, the Go-To tab's Go) past 50 km on a diesel hull is planned as a passage - the tab's
    line set to the point, read, planned, both ends planned, and sailed; refused at any step, it
    says why and leaves the plan on the tab. A battery hull's long Go-To is the box Go-To it was
@@ -4393,7 +4414,12 @@ plain. `tests/path_card.js` 15.
    planner as a Transit is (lanes, the chart image, moored AIS - its end held off a vessel not under
    way, as a Transit's last point is, since 2026-12-06 - against the guard's own chart), and
    sent as a Transit of what she has left plus the section, so the new end carries its own hold disc
-   and arrival coast. In the supervising window the next section is planned and sent **a whole
+   and arrival coast. A section's end that is **held off** (a pier, a ship moored there) is said on
+   the banner of the send - Sail passage's, the next section's sent ahead of her (a banner then, not
+   a passing note), Continue passage's and the way home's - with where she holds, how far off and
+   why; one with no clear water to hold at in reach is refused **by its cause** - the ship, the
+   land, too little water - not in a fixed "not clear water to hold at" (2026-12-06; the Passage
+   tab's planned ends the same). In the supervising window the next section is planned and sent **a whole
    section ahead of her** (2026-10-15, Andy: "between passage segments there should be no pause"):
    right after Sail, and as she enters each section, so she always has the rest of hers and one
    more, about an hour at 10 kn. It used to go out with 10 km left, and his boat held 25 minutes at

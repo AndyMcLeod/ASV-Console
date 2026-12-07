@@ -147,6 +147,8 @@ export const NOGO_ENF = {land:true, depth:true, haz:true, area:false, wreck:true
 // `ais` (2026-10-07): the page's read of the AIS proxy along a passage, taken as the passage is
 // planned - {vessels, polledAt} - from which passage.js passageKo lays the route round the
 // vessels NOT under way. null: no read, and a passage is laid in the chart's model alone.
+// (2026-12-06) It is the LATEST such read: each command plans with its own (asv.html planInsideChart), which is in
+// this slot only while that command's plan is asked, so a command planning beside it cannot empty or replace it.
 // `unread` (2026-10-11, the layered chart): the squares inside `bbox` that no chart covers, or whose chart could not be
 // read - [{W, S, E, N, failed}] - set with `bbox` from the same extract. The model holds nothing there, which reads as
 // clear water, so passage.js beyondChart refuses a route through them as it refuses one past the box.

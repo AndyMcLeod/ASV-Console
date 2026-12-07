@@ -28,6 +28,19 @@
 // (it reaches into the box) and, north of it, land the small extract does NOT hold (it lies wholly outside). The
 // router, shown only the island, goes round its north end - straight through the land it was never shown. The
 // answer is round the south end, 2 km off the line, and only a wider read finds it.
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 9 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 9 caught here, none by a throw alone:
+//   * each plan asked with the slot as it is (the command's own read never put in it) -> 10l
+//   * the command's own read left in the slot after its plan is asked (the latest read not put back) -> 10l
+//   * a read made again that answered is not taken for the plan made again (only written in the slot) -> 10d, 10e, 10i, 10l
+//   * a read made again that answered is not written in the slot (the slot not the latest read) -> 10l
+//   * the command's first read is not written in the slot (the slot not the latest read) -> 10l
+//   * no withdrawal check after the first vessels read                               -> 10m
+//   * no withdrawal check after the stall wait                                       -> 10m
+//   * the stall wait's withdrawal check made BEFORE the wait (a Stop during it not seen until after the chart read) -> 10m
+//   * the first read's withdrawal check made BEFORE the read (a Stop during it not seen until after the plan) -> 10m
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " + String(e && e.stack || e).split("\n").slice(0, 3).join(" | "));
@@ -911,14 +924,16 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
                    heading: 90, length: 60, age: 0 };
     // (on a lake one read is the whole lake; at sea - 10h - each answers within show_km, cut to 1 km here so that where it
     //  reads shows: every center asked is kept, with how many plans had been made when it was asked)
-    let clock = realNow(), reads = 0, answer = () => true, seen = [], atSea = false, asked = [], reachKm = () => 1.0;
+    // (10l: `answer` may say "none" - an answer with no vessel in it - and `hold` keep a read waiting until it is let go)
+    let clock = realNow(), reads = 0, answer = () => true, seen = [], atSea = false, asked = [], reachKm = () => 1.0, hold = () => null;
     globalThis.fetch = async (url) => {
       reads++;
       const [lat, lon] = String(url).split("center=")[1].split(",").map(Number);
       asked.push({ lat, lon, plans: seen.length });
-      const ok = answer(reads);
+      const ok = answer(reads), held = hold(reads);
+      if (held) await held;
       return { json: async () => (!ok ? { ok: false, vessels: [] }
-        : { ok: true, vessels: [SHIP], area: atSea ? { mode: "sea", show_km: reachKm(seen.length) } : { mode: "lake", name: "Lake Test", show_km: 9.26 } }) };
+        : { ok: true, vessels: ok === "none" ? [] : [SHIP], area: atSea ? { mode: "sea", show_km: reachKm(seen.length) } : { mode: "lake", name: "Lake Test", show_km: 9.26 } }) };
     };
     // what each plan would lay round, asked as it is made: the read it has, how old, and the vessels passageKo counts
     const look = () => { const a = nogo.ais, k = P.passageKo(nogo.ko);
@@ -1092,6 +1107,80 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
                   + " past the first read; each read reaching " + Math.round(R10k) + " m, " + missed10k.length
                   + " point(s) past the last read (e.g. " + (missed10k[0] ? en(missed10k[0]) : "-") + "); centers "
                   + last10k.map(en).join(" "));
+      // 10l. EACH COMMAND PLANS WITH ITS OWN READ (2026-12-06). `nogo.ais` was one slot for every command: a command
+      // planning beside another emptied it as its own read began and replaced it as that read landed, so a plan made
+      // again after a read made again that got no answer took what the slot held then. Here a Go-To's route runs past the
+      // chart; while the chart is read along it (10 s), a second command starts and reads the vessels; the Go-To's read
+      // made again gets no answer. That second read LANDS first, finding no vessel there - or is STILL WAITED ON (the slot
+      // emptied) - when the Go-To plans again: each plan the Go-To makes is laid with its OWN read, the stopped vessel
+      // counted; the second command plans with its own; and the slot holds the latest read that landed - the Go-To's
+      // read made again, where that one answers.
+      const twoAtOnce = async (secondAnswer, secondHeld, againAnswer) => {
+        fresh(); seen = []; reads = 0; nogo.ais = null;
+        let second = null, secondRead = "never planned", release = null;
+        answer = (k) => (k === 1 ? true : k === 2 ? secondAnswer : !!againAnswer);
+        hold = (k) => (k === 2 && secondHeld ? new Promise((r) => { release = r; }) : null);
+        try {
+          world(SMALL, extract(SMALL));
+          onCover = (pts, padM) => {
+            if (padM !== CHART_WIDEN_PAD_M || second) return;
+            clock += 10000;
+            second = planInsideChart([A, B], undefined, () => { secondRead = nogo.ais; return { route: [A, B] }; }, "RTH");
+          };
+          const got = await planInsideChart([A, B], undefined, () => { look(); return P.planNogoRoute(A, B, {}); }, "Go-To");
+          const slot = nogo.ais, plans = seen.slice();
+          if (release) release();
+          const got2 = second ? await second : null;
+          return { got, got2, plans, slot, secondRead, slotAfter: nogo.ais };
+        } finally { restore(); nogo.ais = null; onCover = null; answer = () => true; hold = () => null; }
+      };
+      const l1 = await twoAtOnce("none", false), l2 = await twoAtOnce(true, true), l3 = await twoAtOnce("none", false, true);
+      const own = (x) => x.plans.length >= 2 && !!x.plans[0].read && x.plans.every((s) => s.read === x.plans[0].read && s.moored === 1)
+                         && x.plans.slice(1).every((s) => s.age === 10000);
+      const say10l = (x) => (x.got ? x.got.error || "planned" : "no answer") + "; per plan: "
+        + JSON.stringify(x.plans.map((s, i) => ({ first: i === 0 || s.read === x.plans[0].read, age: s.age, moored: s.moored })))
+        + "; the second command " + (x.got2 ? (x.got2.error || "planned") : "never ran") + " with "
+        + (x.secondRead && x.secondRead.vessels ? x.secondRead.vessels.length + " vessel(s) in its read" : JSON.stringify(x.secondRead))
+        + "; the slot after " + (x.slot === x.secondRead ? "the second's read" : x.plans[0] && x.slot === x.plans[0].read ? "the Go-To's read"
+           : x.plans.length && !!x.slot && x.slot === x.plans[x.plans.length - 1].read ? "the Go-To's read made again" : JSON.stringify(x.slot));
+      check("10l. EACH COMMAND PLANS WITH ITS OWN READ: a second command's read that lands while a Go-To is planning (no "
+            + "vessel in it), or is still waited on (the slot emptied), neither empties nor replaces the Go-To's - each plan it "
+            + "makes, after a read made again that got no answer, is laid with its own first read, the stopped vessel counted; "
+            + "the second plans with its own; and the slot holds the latest read that landed (the Go-To's read made again, "
+            + "where that one answers)",
+            () => !!l1.got && !l1.got.error && own(l1) && !!l1.got2 && !l1.got2.error && !!l1.secondRead && l1.secondRead.vessels
+                  && l1.secondRead.vessels.length === 0 && l1.slot === l1.secondRead
+                  && !!l2.got && !l2.got.error && own(l2) && l2.slot === l2.plans[0].read && !!l2.got2 && !l2.got2.error
+                  && !!l2.secondRead && l2.secondRead !== l2.plans[0].read && l2.secondRead.vessels && l2.secondRead.vessels.length === 1
+                  && l2.slotAfter === l2.secondRead
+                  && !!l3.got && !l3.got.error && l3.plans.length >= 2 && l3.plans[0].moored === 1
+                  && l3.plans.slice(1).every((s) => !!s.read && s.read !== l3.plans[0].read && s.read !== l3.secondRead && s.age === 0 && s.moored === 1)
+                  && l3.slot === l3.plans[l3.plans.length - 1].read,
+            () => "lands first: " + say10l(l1) + " | still waited on: " + say10l(l2) + " | its own read made again answers: " + say10l(l3));
+      // 10m. A STOP PRESSED WHILE THE FIRST READ OF THE VESSELS IS WAITED ON, OR DURING THE STALL WAIT, WITHDRAWS THE PLAN
+      // THERE (2026-12-06): no route searched after the first, no chart read after the second - as after every other wait
+      // in planInsideChart. (Before, the plan was searched, or the chart read along it, and withdrawn only after that.)
+      answer = (k) => { if (k === 1) { routeStopGen++; routeStopName = "STOP"; } return true; };
+      const got10m = await runWith(null, () => P.planNogoRoute(A, B, {}), "Go-To");
+      const seen10m = seen.slice(), reads10m = reads;
+      answer = () => true; routeStopName = null;
+      const realSetTimeout10m = globalThis.setTimeout;
+      globalThis.setTimeout = (fn, ms, ...rest) => { if (ms === STALL_TICK_MS + 100) { routeStopGen++; routeStopName = "STOP"; }
+                                                      return realSetTimeout10m(fn, ms, ...rest); };
+      let got10mS = null, seen10mS = [], wide10mS = -1;
+      try {
+        got10mS = await runWith(null, () => P.planNogoRoute(A, B, {}), "Go-To");
+        seen10mS = seen.slice(); wide10mS = covers.filter((c) => c.padM === CHART_WIDEN_PAD_M).length;
+      } finally { globalThis.setTimeout = realSetTimeout10m; routeStopName = null; }
+      const w10m = (g) => !!g && g.withdrawn === true && /^Go-To withdrawn: STOP was pressed/.test(g.error || "");
+      check("10m. ... and a STOP pressed while the FIRST read of the vessels is waited on withdraws the plan before any route "
+            + "is searched; one pressed during the STALL WAIT before a wider chart read withdraws it before that read",
+            () => w10m(got10m) && seen10m.length === 0 && reads10m === 1
+                  && w10m(got10mS) && seen10mS.length === 1 && wide10mS === 0,
+            () => "the first read: " + JSON.stringify(got10m && { withdrawn: got10m.withdrawn, error: got10m.error }) + ", "
+                  + seen10m.length + " plan(s) searched | the stall wait: "
+                  + JSON.stringify(got10mS && { withdrawn: got10mS.withdrawn, error: got10mS.error }) + ", " + seen10mS.length
+                  + " plan(s), " + wide10mS + " wider chart read(s)");
     } finally { Date.now = realNow; globalThis.fetch = realFetch; nogo.ais = null; onCover = null; routeStopName = null; }
   }
 

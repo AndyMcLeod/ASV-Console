@@ -38,6 +38,13 @@
 //
 // PROVEN BY MUTATION - see the mutation sweep recorded in CLAUDE.md for this change; the check numbers below are
 // the ones that went red for each mutation of static/asv.html and static/js/ais_keepout.js.
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 3 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 3 caught here, none by a throw alone:
+//   * resumeHeldLeg never refuses for a vessel at the leg's end     -> 23g2
+//   * resumeHeldLeg asks the leg's FIRST waypoint left, not its end -> 23g2
+//   * resumeHeldLeg says the refusal and sends the leg anyway       -> 23g2
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -506,6 +513,9 @@ eval([
   // THE HELD LEG (2026-09-29): a Go-To, a Return-to-Home or a transit held for a contact is banked, returned and routed
   // round by these - reached only once a leg is banked, so a bundle without them fails exactly there (check 10 did).
   grab("legName"), grab("legTitle"), grab("heldLegWay"), grab("legWayClear"), grab("aisReturnLegTick"),
+  // (its end, where she will hold, asked against the vessels not under way now - passage.js's own, 2026-12-06: 23g2. It
+  // reads the chart's model from state.js, which this world's `nogo` is not: 23g2 lays this world's model there)
+  "const { mooredHoldTarget } = require('../static/js/passage.js');",
   grab("aisAroundLegPlan"), grab("aisWalkPast"), grab("renderHeldLegBar"), grab("resumeHeldLeg"),
   "function solveCoastFor(){ return null; }",   // the coast is tests/coast.js's; a leg here powers in
   grabDecl("IDENTIFY_PX"), grabDecl("LINE_MATCH_M"), grab("onLineM"), grab("cmGate"), grab("linkConnected"), grab("canCommand"),
@@ -3745,6 +3755,40 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
               && logged.some(e => e.kind === "guard_low" && e.data.how === "held_resume" && e.data.leg === "goto"),
         () => "sent " + JSON.stringify(paths()) + ", resumeSlow " + resumeSlow + ", override " + JSON.stringify(guardOverride) + ", banners " + JSON.stringify(banners.slice(-1)));
   resumeSlow = false; guardOverride = null;
+}
+{
+  // 23g2 (2026-12-06, the hand-over's P7). THE RESUMED LEG'S END, WHERE SHE WILL HOLD, IS ASKED AGAINST THE VESSELS NOT
+  // UNDER WAY NOW. The end was tested when the Go-To was commanded, and resumed it was not: BERTHED, stopped 15 m north
+  // of the end point (60 x 12 m - her clear water 30 m round her hull, the end inside it), and the operator's press sent
+  // her to hold there. Now refused in words, NOTHING sent, the Go-To still held - and with BERTHED 300 m off, the same
+  // press resumes it as 23g does. passage.js's mooredHoldTarget reads the chart's model from state.js (the page's own
+  // `nogo`); this world's model is laid there for the press and put back after.
+  // PROVEN BY MUTATION (2026-12-06): three changes to resumeHeldLeg, each caught here (listed in this suite's header).
+  const ST = require("../static/js/state.js").nogo, stWas = { ...ST };
+  const BERTHED = (n) => contact(200, n, { mmsi: 338999000, name: "BERTHED", heading: 90, length: 60, beam: 12,
+                                           dim: { a: 30, b: 30, c: 6, d: 6 } });
+  const press = async (vessels) => {
+    onLeg("goto", vessels); frame(); nowHolding(); sent = []; banners = []; notes = []; logged = [];
+    clock += 2000; aisPolledAt = clock;
+    Object.assign(ST, { ready: true, frame: ref, ko: nogo.ko, buffer: nogo.buffer, bbox: null, ais: null });
+    const kept = guardHeld;
+    try { await resumeHeldSurvey(); await settle(); } finally { for (const k of Object.keys(ST)) delete ST[k]; Object.assign(ST, stWas); }
+    return { paths: paths().slice(), banners: banners.slice(), kept: kept && guardHeld === kept };
+  };
+  const at = await press([PARKED(), BERTHED(75)]);
+  resumeSlow = false; guardOverride = null;
+  const off = await press([PARKED(), BERTHED(360)]);
+  resumeSlow = false; guardOverride = null;
+  check("23g2. the operator's RESUME GO-TO with a vessel now BERTHED at its end: refused in words - its end is no place to "
+        + "hold now, named, she is still station-keeping, re-command her - NOTHING sent and the Go-To still held; with her "
+        + "300 m off, the same press resumes it (LOW, then the Go-To)",
+        () => at.paths.length === 0 && at.kept
+              && at.banners.some(b => /^⚠ CANNOT RESUME THE GO-TO — its end, where she would hold, is no place to hold now: AIS: BERTHED \(60 x 12 m, stopped\) lies there/.test(b)
+                                      && /She is still station-keeping and the Go-To is still held; re-command her/.test(b))
+              && JSON.stringify(off.paths) === JSON.stringify(["/api/cmd/speed", "/api/cmd/goto"])
+              && !off.banners.some(b => /CANNOT RESUME/.test(b)),
+        () => "berthed at its end: sent " + JSON.stringify(at.paths) + ", held " + at.kept + ", banners " + JSON.stringify(at.banners.slice(-1))
+            + "; 300 m off: sent " + JSON.stringify(off.paths) + ", banners " + JSON.stringify(off.banners.slice(-1)));
 }
 {
   // 23h. THE ANSWER NAMES THE STATION-KEEP PLAN

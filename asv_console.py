@@ -11471,10 +11471,18 @@ class Engine:
         # (Mothership) that point moves, so we drive direct and let the run loop chase it
         # - an ENC detour to a moving recovery point would be stale on arrival. A static
         # home keeps the classic behavior (honor the client's ENC-aware route if given).
+        # ⚠ AND NOW IT DOES (2026-12-06). `follow` was set for ANY ROC with a point, so an
+        # RTH to a shore station or a ship lying still drove straight at her arrival point:
+        # the route the page laid round the chart and the vessels not under way, the point
+        # it held off a moored ship and the disc it certified there were all dropped, while
+        # the page drew and said them. Only a MOVING home is chased now; a still one is
+        # driven like the console's own home, to the same point (the run loop keeps
+        # `self.home` on it, and the page planned to that). tests/run_link_control.py 23.
         intent = self.home_provider() if self.home_provider else None
-        follow = bool(intent and intent["point"])
+        roc = bool(intent and intent["point"])
+        follow = roc and bool(intent.get("moving"))
         with self._lock:
-            home = intent["point"] if follow else self.home
+            home = intent["point"] if roc else self.home
         if not home:
             raise VcuProtocolError("no home set (no GPS fix yet)")
         if follow:
@@ -11503,8 +11511,13 @@ class Engine:
                 intent["name"] or "the ROC", chase)
         else:
             r = self._sanitize_route(route) if route else [{"lat": home["lat"], "lon": home["lon"]}]
-            note = ("Return-to-Home: following the ENC-aware route to home (%d wpts), will station-keep on arrival." % len(r)
-                    if route else "Return-to-Home: driving to home, will station-keep on arrival.")
+            to = ("to " + (intent["name"] or "the ROC")) if roc else "to home"
+            note = ("Return-to-Home: following the ENC-aware route %s (%d wpts), will station-keep on arrival." % (to, len(r))
+                    if route else "Return-to-Home: driving %s, will station-keep on arrival." % to)
+            # a still ROC whose feed has stopped may not be still: the age of the evidence, as the chase says it
+            if roc and intent.get("link") == "lost":
+                note += (" WARNING: the ROC's GPS LINK IS LOST (%s s old), so this is where she WAS, not where she is."
+                         % intent.get("age_s"))
         # A moving home is chased by re-targeting, so no disc is certified for it.
         # A moving recovery point is chased by re-targeting, so neither a certified disc nor
         # a solved coast means anything for it - both are computed against a fixed berth.

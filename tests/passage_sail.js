@@ -58,6 +58,15 @@
 //         passage_plan 16t): the stopped-read branch dead; answered without late; said kept; not logged; said in the
 //         old words. (The Passage tab's line left "reading" is passage_plan 16t's alone: this suite stubs the line.)
 //
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 5 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 5 caught here, none by a throw alone:
+//   * a refused section end back to the fixed phrase                         -> 18
+//   * Sail passage's banner drops the held-off end                           -> 18b
+//   * the next section sent ahead says a held-off end in a passing note only -> 18b
+//   * Continue passage's banner drops the held-off end                       -> 18b
+//   * the way home's banner drops the held-off end                           -> 18b
+//
 //   node tests/passage_sail.js   # exit 0 = pass
 
 function __crash(e) {
@@ -230,7 +239,9 @@ console.log("The passage, sailed:");
       "const planInsideChart = async (pts, opts, plan) => { if (w.duringPlan) w.duringPlan(w, api, opts); return plan(); };",
       decl("CHART_READ_GONE_MS"),
       "const holdTarget = (to) => ({to, heldOff: null, holdClear: 40});",
-      "const passageHoldTarget = holdTarget;",       // (a section's end, in the vessels' model since 2026-12-06: none here)
+      // (a section's end, in the vessels' model since 2026-12-06: none here - unless the world says where it is held off, or
+      // why it is refused, `w.ht`: 18-18b)
+      "const passageHoldTarget = (to, o) => (w.ht ? {to, heldOff: null, holdClear: 40, ...w.ht} : holdTarget(to, o));",
       "const holdClearWithContacts = (p, m) => m, routeTooLong = () => false, solveCoastFor = () => ({groundM: 55});",
       "const routePlan = (from, line, kr, std, ta, ro) => { w.planned.push({from, line, ow: ro && ro.openWater}); return {route: line.map((p) => ({lat: p.lat, lon: p.lon})), unroutable: Array(w.unroutable).fill(0)}; };",
       // (the command's answer is the world's `post` when it sets one - refused, lost, never sent (16g) - and taken otherwise;
@@ -264,7 +275,8 @@ console.log("The passage, sailed:");
       "const setViolation = () => {}, clearViolation = () => {}, unchartedTip = () => '', CHART_FAILED_TIP = '';",
       // (the page's own: a banner lifted by its text, and one said in place of another only while that one stands - 16i)
       grab("takeDownBanner"), grab("swapBanner"), grab("sayUnlessAlarm"), decl("RTH_WAITING_RE"),
-      "const openWaterNote = () => '', channelNote = () => '', buoyageNote = () => '', offshoreNote = () => '', deepNote = () => '', mooredNote = () => '', precautionNote = () => '', flowNote = () => '', heldOffWhy = () => '';",
+      "const openWaterNote = () => '', channelNote = () => '', buoyageNote = () => '', offshoreNote = () => '', deepNote = () => '', mooredNote = () => '', precautionNote = () => '', flowNote = () => '';",
+      grab("heldOffWhy"),                            // (the page's own: a section's end held off is said in its words, 18b)
       "let fuelNow = null;",
       "let passagePreRead = w.preRead || null;",   // section 1's chart read, begun at planning (4c)
       "const surveyBreakNow = () => w.brk || null, bankBreak = (b) => w.banked.push(b);",
@@ -2728,6 +2740,44 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                                stop: [ohSt, hSt.cmds.length, hSt.letGo, said(hSt).slice(-160)], fence: [ohHm, hHm.letGo, said(hHm).slice(-160)],
                                lost: [ouCh, uCh.cmds.length, (uCh.later || []).length, said17(uCh).slice(-120)], lostMon: ouMon,
                                lostEnds: [ouLo, uLoWait.slice(-60), (uLo.later || []).length, uLo.api.st().rthChainFailed, said17(uLo).slice(0, 120), (uLo.notes || []).slice(-1)] }));
+
+  // ── 18. THE END OF A SECTION, SAID (2026-12-06, the planner follow-ups) ────────────────────────────────────────────
+  // A section's end is a hold point (passageHoldTarget: the chart's model and the vessels not under way in the plan's read).
+  // REFUSED, it was said in one fixed phrase - "the end of section N is not clear water to hold at" - that named no ship,
+  // land or depth, where a Go-To's own refusal names its cause; now holdTarget's own words, of "the end of section N". HELD
+  // OFF - moved to the nearest clear water, off a pier or a ship moored there - it was on no banner (the Intent card
+  // alone); each send says it now on its banner: Sail's, the next section's sent ahead of her (a banner, then, not a
+  // passing note), Continue's and the way home's.
+  const SHIP18 = "AIS: TESTSHIP (132 x 22 m, stopped)", LV18 = world().level.say;
+  const NO18 = { error: "the target sits in " + SHIP18 + " and nowhere within 150 m of it holds a boat clear", reason: { mode: "target" } };
+  const W18 = world({ ht: NO18 }); await W18.api.sailPassage();
+  const W18a = running({ ht: NO18 }); W18a.api.passageTick(W18a.S); await settle(); await settle();
+  check("18. A SECTION'S END WITH NO CLEAR WATER TO HOLD AT IS REFUSED BY ITS CAUSE - the ship, in holdTarget's own words, of "
+        + "'the end of section N' - on Sail's banner and on the next section's; nothing sent",
+        () => W18.cmds.length === 0 && W18a.cmds.length === 0
+              && W18.banners.slice(-1)[0] === "Passage NOT sailed: its first section could not be sent - the end of section 1 sits in "
+                                              + SHIP18 + " and nowhere within 150 m of it holds a boat clear."
+              && W18a.banners.some((b) => b.startsWith("PASSAGE: section 2 of 3 could NOT be planned - the end of section 2 sits in "
+                                                       + SHIP18 + " and nowhere within 150 m of it holds a boat clear. ")),
+        () => JSON.stringify({ sail: W18.banners.slice(-1), ahead: W18a.banners }));
+  const HELD18 = { heldOff: { m: 300, kind: SHIP18 } };
+  const SAY18 = (k) => "The end of section " + k + " sits in " + SHIP18 + " — held 0.3 km off it, at the nearest clear water.";
+  const W18b = world({ ht: HELD18 }); await W18b.api.sailPassage();
+  const W18c = running({ ht: HELD18 }); W18c.api.passageTick(W18c.S); await settle(); await settle();
+  const W18d = waiting("holding", { ht: HELD18 }); await W18d.api.continuePassage();
+  const W18e = outbound({ ht: HELD18 }); await W18e.api.doRTH({});
+  const last18 = (w) => w.banners.slice(-1)[0] || "";
+  check("18b. A SECTION'S END HELD OFF IS SAID ON A BANNER - where she holds, how far off and why: Sail's, the next section's "
+        + "sent ahead of her (a banner, not the passing note it is with none held off - 5), Continue's and the way home's; each sent",
+        () => [W18b, W18c, W18d, W18e].every((w) => w.cmds.length === 1)
+              && last18(W18b).startsWith("PASSAGE UNDER WAY: section 1 of 3 sent (1 waypoints, planned at " + LV18 + "). " + SAY18(1) + " Each next ")
+              && W18c.banners.includes("Passage: section 2 of 3 planned at " + LV18 + ", and sent ahead of her. " + SAY18(2))
+              && !W18c.notes.some((n) => /section 2 of 3 planned/.test(n))
+              && last18(W18d) === "PASSAGE CONTINUED: section 2 of 3 sent, planned at " + LV18 + ". " + SAY18(2)
+              && last18(W18e).startsWith("RTH ALONG THE PASSAGE: home is 55.0 km away, ")
+              && / the first sent \(\d+ waypoints, planned at /.test(last18(W18e))
+              && last18(W18e).includes(", planned at " + LV18 + "). " + SAY18(1) + " Each next "),
+        () => JSON.stringify({ sail: last18(W18b), ahead: [W18c.banners, W18c.notes], cont: last18(W18d), home: last18(W18e) }));
 
   console.log("\n" + (fails ? fails + " CHECK(S) FAILED (" + ran + " ran)" : "all checks passed (" + ran + ")"));
   process.exit(fails ? 1 : 0);

@@ -1429,7 +1429,7 @@ import { MAX_HALF_M, SKEW_LIMIT_DEG, arcPts, cornerSlowPlan, minTurnRadiusM, sho
 import { CHART_EDGE_M, LANE_FRAC, SEG_LEN_M, beyondChart, beyondChartSay, buoyChannelLane, buoyageNote, channelLaneRoute,
          channelSpanKeepouts, channelTurnKeepouts, deepNote, deepWhy, dilateGrid, gateLegClear, marginRunsAfter, offshoreNote,
          holdTarget, junctionKnot, legPath, narrowChannelLane, passageJoinVia, planNogoRoute, pruneJunctionKnots,
-         armDeep, passageKo, passageHoldTarget,
+         armDeep, passageKo, passageHoldTarget, mooredHoldTarget,
          pruneStitch, rasterKeepouts, reachCutWhy, chartHandWhy, regionOrder,
          routeAround, routeAroundSeg, routePlan, smoothTrack, stampSeg, chartFailedRefusal } from "/static/js/passage.js";
 import { LOCK, findLocks, lockOnTheWay, lockWay, lockLeg, insideLock, waivedGate, gateMiddle, featureKey as lockFeatureKey } from "/static/js/locks.js";
@@ -13044,8 +13044,9 @@ function holdRec(hold, home, wait, route){
  *  exists for is the one most likely to be left) - in home's own terms: stopped and made fast, nothing pauses her. */
 const WAIT_WATCHED_HOME = " ⚠ A wait is watched only while a chart window supervises her: holding at home unwatched, the console "
   + "pauses her, and a paused boat drifts - Stop her and make her fast before you leave the window (Continue opens from stopped).";
-/** Upload's banner for a split the vessel took, by how she waits. `said`: why a Wait set to HOME did not wait there. */
-function holdUploadedSay(hold, home, wait, n, said){
+/** Upload's banner for a split the vessel took, by how she waits. `said`: why a Wait set to HOME did not wait there.
+ *  `held` (2026-12-06): the split's start held off a vessel not under way (doUpload, passage.js mooredHoldTarget). */
+function holdUploadedSay(hold, home, wait, n, said, held){
   const hs = surveyById(hold.held), L = hs ? surveyLabel(hs) : hold.held;
   const watched = " ⚠ A wait is watched only while a chart window supervises her: left unwatched the console pauses her, and a paused boat drifts.";
   // (the reason HOME was not in effect rides THIS banner: as a note alone it was overwritten in the same task by the
@@ -13062,6 +13063,9 @@ function holdUploadedSay(hold, home, wait, n, said){
     + (wait.chanKept === false ? "; ⚠ navigation channels were NOT kept out (Shipping channels is unchecked)" : ", out of navigation channels")
     + (wait.ais === false ? ". ⚠ The AIS feed did not answer: vessels moored there were NOT read" : "")
     + ". The rest of the plan is NOT aboard yet." + why + (wait.fuelSay || "") + watched;
+  if(held && held.heldOff) return "UPLOADED UP TO " + L + "'S START (" + n + " waypoints) - she will HOLD (loiter) "
+    + fmtDist(held.heldOff.m) + " off it, clear of the vessel lying there (" + held.vessel + "), until you press Continue "
+    + "on its row. The rest of the plan is NOT aboard yet." + why;
   return "UPLOADED UP TO " + L + "'S START (" + n + " waypoints) - she will HOLD there (loiter) until you press Continue on its "
     + "row. The rest of the plan is NOT aboard yet." + why;
 }
@@ -17089,7 +17093,15 @@ let searchNogoTimer = null;
 function computeSearchNogo(){
   const raw = searchRoute(); searchRouted = null;
   if(raw.length<2 || !nogo.ready) return raw;
-  const ref=nogo.frame, ko=nogo.ko, buf=nogo.buffer;
+  const ref=nogo.frame, buf=nogo.buffer;
+  // ⚠ AND ROUND THE VESSELS NOT UNDER WAY, AS THE PUNCH CLIPS A SURVEY'S LINES (2026-12-06, the hand-over's P7). Its legs
+  // were clipped to the chart alone, so a pattern laid over a ship at her berth - its start on her - was committed as it
+  // was, and Upload's approach (a transit, laid round her) ENDED in her clear water, where legPath lets a leg end. The
+  // guard's live feed, laid in as punchOut lays it (aisMooredClipKeepouts); the hops between the pieces are routed in
+  // the same model, or a leg cut in two by her ran straight back through her. A stale feed clips round none, and the
+  // count says so. (tests/ais_keepout.js M14)
+  const moored = aisMooredClipKeepouts(ref);
+  const ko = moored.polys.length ? {...nogo.ko, polys: [...nogo.ko.polys, ...moored.polys]} : nogo.ko;
   const segs=[];                                 // nogo-clear sub-segments of every leg
   for(let i=1;i<raw.length;i++) clipLine(raw[i-1], raw[i], ref, ko, buf).forEach(s=>segs.push(s));
   const routes=[], unsafe=[]; const out=[];
@@ -17113,7 +17125,8 @@ function computeSearchNogo(){
       out.push(segs[k][0], segs[k][1]);
     }
   }
-  searchRouted = {route:out, routes, unsafe, clipped:segs, empty:!segs.length};
+  searchRouted = {route:out, routes, unsafe, clipped:segs, empty:!segs.length,
+                  moored: moored.polys.length, aisNote: moored.stale ? moored.note : null};
   return out;
 }
 function scheduleSearchNogo(){                    // debounced (routing is a touch heavy)
@@ -17124,8 +17137,10 @@ function scheduleSearchNogo(){                    // debounced (routing is a tou
     $("#sr_count").textContent = search.datum ? routeCountLabel() : "--"; render(); }, 180);
 }
 function routeCountLabel(){
-  if(searchRouted){ const u=searchRouted.unsafe.length;
-    return searchRouted.route.length+" wpts (nogo-aware"+(u?`, ${u} unroutable`:"")+")"; }
+  if(searchRouted){ const u=searchRouted.unsafe.length, m=searchRouted.moored||0;
+    return searchRouted.route.length+" wpts (nogo-aware"+(u?`, ${u} unroutable`:"")
+      +(m?`, clipped round ${m} vessel${m===1?"":"s"} not under way`:"")
+      +(searchRouted.aisNote?`; ${searchRouted.aisNote} - not clipped round vessels`:"")+")"; }
   return searchRoute().length+" wpts";
 }
 function drawSearch(toScreen){
@@ -18563,7 +18578,7 @@ async function doSetHome(ll){
   // AIS read its plan takes (planInsideChart) - so its hold-point test holds her off a HOME beside a ship moored there, or
   // refuses it; this test, asked of the chart alone, said nothing of her. It is the same read, asked of the water round
   // the point: AFTER the chart (it is good for AIS_KO_STALE_S, and a chart read can take longer than that), into a holder
-  // of its OWN (`nogo.ais` is the read a plan being laid may be holding), and only for a point that will be tested. A
+  // of its OWN (`nogo.ais` holds the latest read along a passage), and only for a point that will be tested. A
   // feed that does not answer leaves the chart's model alone: all that a return planned at this moment would have.
   // ⚠ BEFORE THE POINT IS SENT, as the chart is read before it. The read is bounded (PASSAGE_AIS_TIMEOUT_MS), and a newer
   // Set Home given while it is waited on withdraws this one as it does one still reading the chart: nothing is sent for
@@ -18660,7 +18675,12 @@ async function doRTH(opts){
       if(say0) showBanner(say0 + " - no position fix, so there was no route to draw either.");
       updateMissionCard();
     }
-    else if(planGen === wasGen) releaseEscapeClaim("RTH replaced it");
+    else {
+      if(planGen === wasGen) releaseEscapeClaim("RTH replaced it");
+      // TAKEN, AND SAID (2026-12-06): it was silent, where a Go-To or RTH with no chart says "driving direct". With no fix
+      // nothing was planned or tested - not the chart, not the vessels - so she goes straight home. tests/command_result.js 8b.
+      flashNote(why + "RTH: no position fix — driving straight home, untested against the chart and the vessels. Verify the path manually.");
+    }
     return;
   }
   // ⚠ ABOVE ensureNogoCovers, which is the line that would otherwise extract half a state.
@@ -19771,10 +19791,15 @@ async function planPassageNow(again){
     const plan = out.plan;
     passage = plan;
     const endsBad = passageEndsSay(plan.ends);
+    // (its ends are planned on the CHART ALONE - planPassageEnd's world carries no AIS read - and said so: 2026-12-06, the
+    //  hand-over's P8. A plan may be sailed hours after it is planned, and the vessels at its ends then are not the ones
+    //  at its planning; each section sailed is laid round, and its end tested against, the vessels not under way in the
+    //  read taken as it is sent - sailSend's passageHoldTarget. tests/passage_plan.js 16g2)
     showBanner(passageSummary(plan) + (endsBad ? " ⚠ NOT SAILABLE - its ends could not be planned in detail: " + endsBad
                                                    + (out.late ? " - given up, not judged: " + again + " to plan them again" : "") + "."
       : plan.ends ? " Both ends planned in detail (leaving " + fmtDist(plan.ends.dep.km * 1000, 1)
-                     + (plan.ends.arr ? ", arriving " + fmtDist(plan.ends.arr.km * 1000, 1) : "") + ")." : ""));
+                     + (plan.ends.arr ? ", arriving " + fmtDist(plan.ends.arr.km * 1000, 1) : "") + ") on the chart alone: "
+                     + "the vessels not under way are laid round, and each section's end held off them, as it is sent." : ""));
     if(!endsBad) passagePreRead = preReadFirstSection(plan);
   }catch(e){ showBanner("Passage NOT planned: " + ((e && e.message) || e) + "."); }
   finally{ passageBusy = false; passageStatus = ""; updateTransitPanel(); render(); }
@@ -19887,6 +19912,8 @@ async function planPassageEnd(c, plan){
   const world = await passageEndWorld([c.from, ...c.via, c.to]);
   if(world.error) return world.late ? {ok: false, why: world.error, late: true} : {ok: false, why: world.error};
   const ps = portSectionLine(plan, c, null, [...c.via, c.to], world), via = ps.line.slice(0, -1);
+  // (on the chart alone - `world` carries no AIS read, so its end is not held off a vessel not under way: that is asked as
+  //  the section is sent, in the read then - sailSend; the banner says so, planPassageNow. 2026-12-06, the hand-over's P8)
   const r = await planOffThread({op: "holdRoute", world, args: {target: c.to, holdOpts: holdOpts(), start: c.from, via,
                                                                   keepRightAll: true, standoffM: transitStandoffM(),
                                                                   ropts: {openWater: ps.ow}}},
@@ -19895,7 +19922,10 @@ async function planPassageEnd(c, plan){
   // worker is ended with it, routeWorkerLost - so it is said as the worker's stop, with that reason)
   if(r && r.ranPast) return {ok: false, why: "its route search was given up - the route worker was stopped at a search's limit (" + r.ranPast + ")", late: true};
   if(!r) return {ok: false, why: "it could not be planned in the route worker"};
-  if(r.ht && r.ht.error) return {ok: false, why: (r.ht.reason && r.ht.reason.mode === "chart_failed") ? r.ht.error : "its end is not clear water to hold at"};
+  // (an end with no clear water to hold at names its cause in holdTarget's words, of "its end" - land, too little water;
+  //  a fixed "not clear water to hold at" named none, 2026-12-06 - and one the chart could not be read for, the chart's)
+  if(r.ht && r.ht.error) return {ok: false, why: (r.ht.reason && r.ht.reason.mode === "chart_failed") ? r.ht.error
+                                                  : String(r.ht.error).replace(/^the target /, "its end ")};
   const pl = r.plan;
   if(!pl) return {ok: false, why: "no plan"};
   if(pl.error) return {ok: false, why: pl.error};
@@ -20117,9 +20147,13 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
   if(plan && plan.withdrawn) return plan.unsaid ? {error: plan.error, withdrawn: true, by: plan.by}
                                                 : {error: plan.error, withdrawn: true, by: routeStopName, said: true};
   // (a hold point refused because the CHART could not be read names that, not the water - 2026-10-18 review)
+  // ... AND ONE REFUSED FOR THE WATER NAMES ITS CAUSE (2026-12-06): holdTarget's own words - the ship not under way, the land,
+  // too little water - said of this section's end, as Set Home says them of its point; it was one fixed phrase, "not clear
+  // water to hold at", that named none of them. (tests/passage_sail.js 18)
   if(ht !== null && ht.error){
     const chartFailed = !!(ht.reason && ht.reason.mode === "chart_failed");
-    return {error: chartFailed ? ht.error : "the end of section " + (k + 1) + " is not clear water to hold at", late: chartFailed && !!rd.late};
+    return {error: chartFailed ? ht.error : String(ht.error).replace(/^the target /, "the end of section " + (k + 1) + " "),
+            late: chartFailed && !!rd.late};
   }
   if(!plan) return {error: "no plan"};
   if(plan.error) return {error: plan.error, late: !!plan.late, why: plan.late ? rd.late : null};
@@ -20167,7 +20201,12 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
   P.sent = k; P.base = prefix.length; P.end = route[route.length - 1]; P.route = route; P.note = "";
   c.water_m = lv.m; c.water = lv.say;
   if(!append) P.sec = k;
-  return {ok: true, route, water: lv};
+  // ... AND AN END HELD OFF IS SAID (2026-12-06): moved to the nearest clear water - off a pier, or off the clear water kept
+  // round a ship moored there - it was on the Intent card alone. Each caller's banner carries this sentence (`held`):
+  // Sail passage, the next section sent ahead of her, Continue passage, the way home. (tests/passage_sail.js 18b)
+  const held = plan.heldOff ? "The end of section " + (k + 1) + " " + heldOffWhy(plan.heldOff) + " — held "
+                              + fmtDist(plan.heldOff.m) + " off it, at the nearest clear water." : "";
+  return {ok: true, route, water: lv, held};
 }
 /** SAIL PASSAGE: the coarse plan becomes the passage she sails, and its first section is sent from where she is. */
 async function sailPassage(){
@@ -20218,7 +20257,7 @@ async function sailPassage(){
     mission.passage = P; saveMission();
     passage = null;                              // the plan is the passage now: drawn and said from it
     showBanner("PASSAGE UNDER WAY: section 1 of " + P.sections.length + " sent (" + r.route.length + " waypoints, planned at "
-      + r.water.say + "). Each next "
+      + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next "
       + "section is planned by the console against its own chart and sent a whole section ahead of her; at a fuel stop "
       + "or wherever the next could not be sent, she HOLDS and waits for Continue passage.");
     logClient("passage_sail", {id: P.id, ok: true, sections: P.sections.length, wpts: r.route.length});
@@ -20245,8 +20284,10 @@ async function sailAppend(P, k){
       saveMission(); return;
     }
     saveMission();
-    flashNote((P.kind === "rth" ? "Home along the passage" : "Passage") + ": section " + (k + 1) + " of " + P.sections.length
-      + " planned at " + r.water.say + ", and sent ahead of her.");
+    // (a passing note - unless its end was held off, which is said where it stands: on the banner, 2026-12-06)
+    const sent = (P.kind === "rth" ? "Home along the passage" : "Passage") + ": section " + (k + 1) + " of " + P.sections.length
+      + " planned at " + r.water.say + ", and sent ahead of her.";
+    if(r.held) showBanner(sent + " " + r.held); else flashNote(sent);
     logClient("passage_section", {id: P.id, k, ok: true, wpts: r.route.length, water_m: r.water.m});
   }catch(e){ P.note = "section " + (k + 1) + ": " + ((e && e.message) || e); }
   finally{ sailBusy = false; updateTransitPanel(); }
@@ -20422,7 +20463,7 @@ async function continueSend(P, auto){
     P.state = "running"; P.breakoff = null; saveMission();
     showBanner((P.kind === "rth" ? "HOME ALONG THE PASSAGE" : "PASSAGE") + (auto ? " REJOINED at the end of the Go-To" : " CONTINUED")
       + ": section " + (k + 1) + " of " + P.sections.length + " sent" + (bo ? ", rejoining where she left it" : "")
-      + ", planned at " + r.water.say + ".");
+      + ", planned at " + r.water.say + "." + (r.held ? " " + r.held : ""));
     logClient(auto ? "passage_rejoin" : "passage_continue", {id: P.id, k, ok: true, rejoin: !!bo, wpts: r.route.length});
   }catch(e){ sayFail((e && e.message) || String(e)); }
   finally{ sailBusy = false; applyCmdState(S); updateTransitPanel(); render(); }
@@ -20684,7 +20725,7 @@ async function sailHome(H, brk, far, missionAt = null, how = null){
                         + "boxed return is planned for, so the way home was read along its way and planned as a passage - "
                       : "RTH ALONG THE PASSAGE: home is " + fmtDist(far.m) + " away, so she goes home the way the passage runs - ")
       + H.sections.length + " section" + (H.sections.length === 1 ? "" : "s") + ", the first sent (" + r.route.length
-      + " waypoints, planned at " + r.water.say + "). Each next is planned and sent as she nears the end of the last; "
+      + " waypoints, planned at " + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next is planned and sent as she nears the end of the last; "
       + (fresh ? "wherever" : "at a port, or wherever") + " the next could not be sent, she HOLDS for Continue passage.");
     logClient("passage_rth", {id: H.id, ok: true, from_here: fresh, from: H.from, homeEnd: H.homeEnd, sections: H.sections.length,
                               wpts: r.route.length, water_m: r.water.m});
@@ -21373,10 +21414,16 @@ async function doTransit(){
   runRoute = plan.route; runUnsafe = []; setPlanIntent("transit", plan, plan.route, false, pressedAt); updateMissionCard();   // draw the path she is actually flying
   newMission(missionAt, "Transit");
   legStartsHere(0, r);                           // see doGoTo
-  if(plan.heldOff) showBanner("Transit: the last point "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)+" off it, in water a boat can sit in.");
   const added = plan.route.length - transit.length;
   const note = [openWaterNote(plan.openWater, fmtDist), channelNote(plan.channel, fmtDist), buoyageNote(plan.lane, plan.partial, plan.how), offshoreNote(plan.how), deepNote(plan.deep, fmtDist), mooredNote(plan), precautionNote(plan), flowNote(plan)].filter(Boolean).join(" \u00b7 ");   // accumulated over every leg of THIS plan
-  if(added>0 || note) showBanner("Transit: "+(added>0?("routed clear of ENC obstacles ("+added+" detour waypoint(s) added)"):"clear")+(note?" \u00b7 "+note:"")+".");
+  // ONE BANNER, AS doGoTo's (2026-12-06): a last point held off - a pier, or the clear water kept round a ship moored there
+  // (passageHoldTarget) - had a banner of its own that the route's replaced at once whenever there was a detour or a note,
+  // so it stood only on the Intent card; it leads the route's words now. And a detour is "clear of keep-outs", not "of ENC
+  // obstacles": the route is laid round the vessels not under way too, which the note names. (tests/command_result.js 58-58b)
+  const routed = added>0 ? "routed clear of keep-outs ("+added+" detour waypoint(s) added)" : "";
+  if(plan.heldOff) showBanner("Transit: the last point "+heldOffWhy(plan.heldOff)+" — holding "+fmtDist(plan.heldOff.m)
+    +" off it, at the nearest clear water"+(routed?", "+routed:"")+(note?" \u00b7 "+note:"")+".");
+  else if(added>0 || note) showBanner("Transit: "+(routed||"clear")+(note?" \u00b7 "+note:"")+".");
   setMode("pan"); render();
 }
 // nogo overlay: a red wash on the keep-out zones so they read at a glance
@@ -23089,12 +23136,13 @@ function planWhy(p){ return p && p.uncharted ? (p.uncharted.say || beyondChartSa
 // THE VESSELS ALONG A PASSAGE, READ AS IT IS PLANNED (Andy, 2026-10-07: "build ... Solution 2" - stopped or moored AIS
 // contacts as fixed obstacles in the route planner, re-read at every plan). His RTH outbound passed NORD LOGOS, 132 m and
 // stopped at the Newington pier, 79 m off her fix at 10 kn; the route had not known she was there. passage.js passageKo
-// lays a passage round the vessels NOT under way in what this reads (`nogo.ais`); a vessel under way stays the guard's.
+// lays a passage round the vessels NOT under way in what this reads (the command's own read, planInsideChart; `nogo.ais`
+// holds the latest); a vessel under way stays the guard's.
 //   The AIS proxy answers within its display radius of ONE center (the card's range), and a passage runs past it - that
 // RTH was 18 km - so the plan's own legs are read from centers along them, spaced 1.5 radii (every point of the plan is
 // within one of a center), PASSAGE_AIS_MAX_READS at most, and the answers merged by MMSI. On a Great Lake the proxy
 // answers the whole lake from any center, so one read is the lot.
-//   ⚠ A READ THAT FAILS LEAVES NOTHING: `nogo.ais` null, and the passage is laid in the chart's model alone, as it was
+//   ⚠ A READ THAT FAILS LEAVES NOTHING: the read null, and the passage is laid in the chart's model alone, as it was
 // before this - the guard still answers every contact on the water. Each read is bounded (PASSAGE_AIS_TIMEOUT_MS).
 const PASSAGE_AIS_MAX_READS = 8;
 const PASSAGE_AIS_TIMEOUT_MS = 4000;
@@ -23114,9 +23162,9 @@ function passageReadCenters(pts, stepM, max){
   }
   return out;
 }
-// (`to`, 2026-12-06: where the read is written - `nogo`, the plan's own, unless the caller hands a holder of its own. Set
-//  Home's test does (doSetHome): it asks the vessels round the chosen point, and a plan being laid at that moment must not
-//  find its read emptied or replaced under it.)
+// (`to`, 2026-12-06: where the read is written - `nogo`, unless the caller hands a holder of its own. Set Home's test does
+//  (doSetHome): it asks the vessels round the chosen point. So does each command's plan (planInsideChart): one planning
+//  beside it must not find its read emptied or replaced under it.)
 async function readPassageAis(pts, to = nogo){
   to.ais = null;
   if(typeof fetch !== "function" || !pts || !pts.length) return;
@@ -23167,10 +23215,12 @@ function flowNote(plan){
           fw.against ? n(fw.against, "stretch").replace(/hs$/, "hes") + " AGAINST a traffic lane's flow" : "",
           fw.unread ? n(fw.unread, "traffic lane") + " kept out of (direction unread)" : ""].filter(Boolean).join(", ");
 }
-/** What a passage was laid round that the chart does not hold (passageKo): the vessels not under way it passes near. */
+/** What a passage was laid round that the chart does not hold (passageKo): the vessels not under way it passes near.
+ *  ... and a read of them too old to lay round (`aisStale`, passage.js passageAisStale, 2026-12-06): said, with its age,
+ *  never as a quiet sea - the plan is the chart's alone there, as with no read (tests/command_result.js 58c). */
 function mooredNote(plan){
   const m = (plan && plan.moored) || [];
-  if(!m.length) return "";
+  if(!m.length) return plan && plan.aisStale ? "NOT laid round the vessels not under way - " + plan.aisStale : "";
   const names = m.map((k) => String(k).replace(/^AIS: /, ""));
   return "clear of " + (names.length <= 2 ? names.join(" and ") : names.length + " vessels not under way") + " (AIS)";
 }
@@ -23238,9 +23288,15 @@ async function planOffThread(job, here, adopt = (out) => out, L = "cmd"){
   // there is no other thread to plan it on: `here` answers (the passage's ends: not checked).
   const Wd = job.world || null;
   const ko = Wd ? Wd.ko : (job.ko || nogo.ko);
+  // THE VESSELS' READ AND THE CLOCK THE SEARCH WAS ASKED WITH (2026-12-06). The read in `nogo.ais` goes with the search,
+  // and its age is judged at the moment the search is ASKED (`askedAt`, passage.js passageKo): not when the worker reaches
+  // it (a search waits behind the one before it), and not when the fallback below plans it on this thread - after a
+  // worker that died, or one stopped at ROUTE_WORKER_TIMEOUT_MS - with whatever the slot and the clock hold by then.
+  const ais = Wd || !nogo.ais ? null : {...nogo.ais, askedAt: Date.now()};
+  const hereAsked = () => { const was = nogo.ais; nogo.ais = ais; try{ return here(); } finally{ nogo.ais = was; } };
   if(!Wd && (!nogo.ready || !ko)) return here();              // no chart: the planner answers at once, degraded
   const w = routeWorkerOf(L);
-  if(!w) return Wd ? here() : planHere(here);
+  if(!w) return Wd ? here() : planHere(hereAsked);
   const lane = routeLanes[L], id = ++lane.seq, models = [];
   const ref = (k) => {
     const r = {id: routeKoId(k), n: routeKoCount(k)};
@@ -23260,7 +23316,7 @@ async function planOffThread(job, here, adopt = (out) => out, L = "cmd"){
   const msg = {id, op: job.op, args, ko: ref(ko), models, keep,
                state: {V: {...V}, nogo: Wd ? {ready: true, buffer: Wd.buffer, bbox: Wd.bbox, unread: Wd.unread, ais: null}
                                            : {ready: nogo.ready, buffer: nogo.buffer, bbox: nogo.bbox, unread: nogo.unread,
-                                              ais: nogo.ais},
+                                              ais},
                        frameRef: frameOf ? frameOf.ref : null, laneUsed: sea.laneUsed, lanePartial: sea.lanePartial}};
   const t0 = Date.now();
   const d = await new Promise((resolve) => {
@@ -23285,7 +23341,7 @@ async function planOffThread(job, here, adopt = (out) => out, L = "cmd"){
                                ms: Date.now() - t0});
     // (a world's `here` is told when the search was GIVEN UP at its limit - `d.late`, routeWorkerLost - so a passage's end
     // can say so and be asked again: planPassageEnd, 2026-11-15)
-    return Wd ? here(d.late ? String(d.error || "the route search was stopped at its limit") : null) : planHere(here);
+    return Wd ? here(d.late ? String(d.error || "the route search was stopped at its limit") : null) : planHere(hereAsked);
   }
   sea.laneUsed = d.sea.laneUsed; sea.lanePartial = d.sea.lanePartial;
   if(L === "cmd")                                            // (an ETA row's searches are not recorded: every 50 m of her)
@@ -23385,8 +23441,20 @@ async function planInsideChart(pts, opts, plan, what){
   if(rd.late) return lateRefusal();
   await openWaterRead(pts, opts, what);           // the water open water first searches, read first (2026-10-14)
   gone = off(); if(gone) return gone;
-  await readPassageAis(pts);                     // the vessels not under way along it, for passageKo (2026-10-07)
+  // ⚠ THIS COMMAND'S OWN READ (2026-12-06). `nogo.ais` is one slot, and a command planning beside this one emptied it
+  // when its read began and replaced it when that read landed - so this plan, or one made again after a read made again
+  // that got no answer, was laid with whatever the slot held then, not necessarily this command's read. The read is
+  // this command's (`mine`), and the slot keeps the latest read for whatever shows it.
+  const mine = {ais: null};
+  await readPassageAis(pts, mine);               // the vessels not under way along it, for passageKo (2026-10-07)
+  nogo.ais = mine.ais;
+  gone = off(); if(gone) return gone;            // (a Stop pressed while they were read withdraws it, as after every read)
   aisKeepoutsNow();
+  // ... and each plan is ASKED with it: in the slot for the plan's first synchronous stretch, where the caller's search
+  // is asked (planOffThread takes the read it sends, and the one its fallback here plans with, at that moment), then
+  // the latest read back.
+  const askPlan = plan;
+  plan = () => { const was = nogo.ais; nogo.ais = mine.ais; try{ return askPlan(); } finally{ nogo.ais = was; } };
   // ⚠ ... AND READ AGAIN BEFORE A PLAN IS MADE AGAIN (2026-12-06; Andy: "Yes fix both"). The read above is the first
   // plan's; a plan made again follows a wider chart read (53 to 65 s on the live checks), and passageKo counts no vessel
   // from a read more than AIS_KO_STALE_S (40 s) old - so the plan made again was laid as if none lay moored, and a return
@@ -23400,7 +23468,7 @@ async function planInsideChart(pts, opts, plan, what){
   // command); after the read out to an approach's end, along the plan's own route - which may be that detour - out to it.
   // The read made again REPLACES the first: what it does not reach, the plan made again does not lay round (the review,
   // 2026-12-06). (tests/chart_box.js 10d-10k)
-  const readAgain = async (along) => { const again = {ais: null}; await readPassageAis(along, again); if(again.ais) nogo.ais = again.ais; };
+  const readAgain = async (along) => { const again = {ais: null}; await readPassageAis(along, again); if(again.ais) mine.ais = nogo.ais = again.ais; };
   // THE SEARCH RUNS IN THE ROUTE WORKER (planOffThread), or on this thread with the console told (planHere): `plan` is the
   // caller's, and either way its answer is awaited.
   let p = await plan(), why = null, cause = null, round = 0;
@@ -23414,6 +23482,7 @@ async function planInsideChart(pts, opts, plan, what){
     // turn here was not enough: it landed 100 ms after the read's banner on the next live run). One tick and a margin,
     // and the read's words then replace it.
     await new Promise(r => setTimeout(r, STALL_TICK_MS + 100));
+    gone = off(); if(gone) return gone;              // (a Stop pressed during that wait: no chart read for a plan withdrawn)
     if(round >= CHART_WIDEN_ROUNDS){
       why = "it still did after the chart was read over the route " + CHART_WIDEN_ROUNDS + " times - plan it in shorter legs";
       cause = "rounds"; break;
@@ -28357,13 +28426,35 @@ async function doUpload(opts){
   const farCard = farSv ? {sv: farSv, m: surveyCutM(surveyById(farSv)), waits: true} : undefined;
   let lk = null;
   const legsAt = () => { lk = surveyLegKos(wps, farCard); return lk ? {svKo: lk.svKo} : undefined; };
+  // ⚠ AND THE SPLIT'S OWN END, WHERE SHE HOLDS UNTIL CONTINUE, ASKED AGAINST THE VESSELS NOT UNDER WAY (2026-12-06, the
+  // hand-over's P7). A wait point is searched in them (waitPointAt); a split with no start time loitered at the held
+  // survey's first waypoint, which nothing tested against a ship berthed there since the punch - routePlan lays the
+  // approach round her and lets it END in her clear water (legPath). Asked INSIDE the planning, where `nogo.ais` is this
+  // Upload's own read (planInsideChart), and again after a wider read: held off her, the part ends at the point held off
+  // (waitPart, as at a wait point); no place to hold, refused below, nothing sent. A point the chart itself would move
+  // is left as it was. (tests/pause_resume.js 1t8-1t10; passage.js mooredHoldTarget, tests/ais_keepout.js M13)
+  const holdEnd = loiter && !(wait && wait.to) ? wps[wps.length - 1] : null;
+  let endHt = null;
   const plan = await planInsideChart([{lat:asv.lat, lon:asv.lon}, ...wps], {plan: true, read: rd}, () => {
+    if(holdEnd){
+      endHt = mooredHoldTarget(holdEnd, holdOpts(), passageKo(nogo.ko));
+      if(endHt && !endHt.to) return {route: [], unroutable: [], error: endHt.error, mooredEnd: endHt};   // no point to hold at
+      wps = endHt ? waitPart(hold, endHt) : hold.part;
+    }
     const start = {lat:asv.lat, lon:asv.lon}, std = transitStandoffM(), at = surveyEntries(wps);
     const ropts = legsAt();
     return planOffThread({op: "route", args: {start, wps, keepRightAll: false, standoffM: std, transitAt: at, ropts}},   // the route worker
                          () => routePlan(start, wps, false, std, at, legsAt()));
   }, "Upload");
   if(plan.withdrawn) return;          // a Stop pressed while it planned (planInsideChart says so); the finally puts the button back
+  if(plan.mooredEnd){                 // the split's own end is no place to hold now (above, 2026-12-06): refused, nothing sent
+    const hs = surveyById(hold.held), L = hs ? surveyLabel(hs) : hold.held;
+    showBanner("UPLOAD REFUSED - NOTHING WAS SENT: " + L + "'s start, where she would hold (loiter) until you press Continue, "
+      + "is no place to hold now - " + plan.mooredEnd.vessel + " lies there: " + plan.mooredEnd.error + ". Upload again once "
+      + "she has moved, or Punch Out the survey again: the punch clips its lines round her.");
+    flashNote("Upload refused: " + L + "'s start is no place to hold - a vessel lies there (AIS).");
+    render(); return;
+  }
   // ⚠ AND THE LEG INTO EACH LATER SURVEY IS A TRANSIT (sequenced surveys phase 2, 2026-10-02): routed as the approach
   // is - at the guard's standoff where the water allows, keeping right in a buoyed channel (Rule 9, Andy's call) -
   // where it used to keep the buffer and its straight track like a hop inside a pattern. A one-survey plan has no
@@ -28533,8 +28624,10 @@ async function doUpload(opts){
     // the gate, where it is true.
     csErr = (e && e.message) || e;
   }
+  // ("of keep-outs", not "of ENC obstacles", 2026-12-06: the transit legs are laid round the vessels not under way too -
+  //  passage.js routePlan, passageKo - and a detour round a ship is no chart's obstacle. tests/pause_resume.js 1j2)
   if(added > 0 || plan.insideStandoff)
-    showBanner("Transits routed clear of ENC obstacles: "+added+" detour waypoint(s) added (incl. the approach to the survey)."
+    showBanner("Transits routed clear of keep-outs: "+added+" detour waypoint(s) added (incl. the approach to the survey)."
       + (plan.insideStandoff ? " ⚠ " + plan.insideStandoff + " transit leg(s) run inside the " + (+plan.standoffM).toFixed(1)
          + " m transit standoff (no route at that clearance) — expect the guard to slow or hold her there." : ""));
   // SAID, OR IT IS A SILENT INTERVENTION. The boat is about to be slowed at places the
@@ -28618,13 +28711,15 @@ async function doUpload(opts){
   // (ONE banner, one slot: an Upload FROM a survey that also splits at a later hold says both - found on the lab,
   //  2026-11-20: Continue S1 into S2's wait showed only "UPLOADED FROM S1", and where she waits next, the fuel's
   //  answer and "a wait is watched" were gone)
-  const holdSay = hold ? holdUploadedSay(hold, home, wait, plan.route.length, homeAsk && homeAsk.said) : "";
+  const holdSay = hold ? holdUploadedSay(hold, home, wait, plan.route.length, homeAsk && homeAsk.said, endHt) : "";
   if(hold){
     const hs = surveyById(hold.held);
     showBanner(holdSay);
     if(planIntent) planIntent.why.push({t: "info", s: "split at the hold before " + (hs ? surveyLabel(hs) : hold.held)
       + (home ? ": it waits at home - the run ends, End of plan takes her home; Continue sends the rest"
-              : ": the run ends in a loiter at its " + (wait && wait.to ? "wait point" : "start") + "; Continue sends the rest")});
+              : ": the run ends in a loiter at its " + (wait && wait.to ? "wait point"
+                : endHt && endHt.heldOff ? "start, held " + fmtDist(endHt.heldOff.m) + " off a vessel lying there" : "start")
+                + "; Continue sends the rest")});
   }
   if(fromSv){
     // SAID: the plan aboard is not the whole plan on the chart, and the surveys before this one are not in it.
@@ -30146,6 +30241,22 @@ async function resumeHeldLeg(opts){
     sayRefusal("⚠ CANNOT RESUME THE " + NAME + " — every waypoint left to fly has a vessel sitting on it ("
       + [...new Set(sk.struck.map(s => s.kind))].join(", ") + "). She is station-keeping; Stop and re-plan, or "
       + "wait for the water to clear.");
+    render(); return;
+  }
+  // ⚠ AND ITS END, WHERE SHE WILL HOLD, ASKED AGAINST THE VESSELS NOT UNDER WAY NOW (2026-12-06, the hand-over's P7). The
+  // end was tested when the leg was commanded, and resumed it was not: a ship berthed at it since - the guard's live feed,
+  // laid in as the punch lays it (aisMooredClipKeepouts) - and the resume sent her to hold in that ship's clear water,
+  // where a command planned now holds her off as off a pier. Refused in words, nothing sent: re-commanded, the end is
+  // planned in that model. A stale or torn feed lays no vessel, as before; the way in is planned below as it was.
+  // (tests/ais_avoid.js 23g2; passage.js mooredHoldTarget, tests/ais_keepout.js M13)
+  const ships = nogo.ready && nogo.ko && nogo.frame ? aisMooredClipKeepouts(nogo.frame).polys : [];
+  const endNow = ships.length ? mooredHoldTarget(tail[tail.length - 1], holdOpts(),
+                                                 {...nogo.ko, polys: [...(nogo.ko.polys || []), ...ships], moored: ships}) : null;
+  if(endNow){
+    sayRefusal("⚠ CANNOT RESUME THE " + NAME + " — its end, where she would hold, is no place to hold now: " + endNow.vessel
+      + " lies there" + (endNow.heldOff ? " (she would hold " + fmtDist(endNow.heldOff.m) + " off it)" : " - " + endNow.error)
+      + ". She is still station-keeping and the " + name + " is still held; re-command her - planned now, its end is held "
+      + "off that vessel.");
     render(); return;
   }
   // THE WAY IN, from where she is to the first waypoint of the way on: certified against the model it is routed by, at

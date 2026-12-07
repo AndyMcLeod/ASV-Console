@@ -19,6 +19,19 @@
 // search's limit, and nothing for a worker gone for good or a search refused: the first is asked again, the others not.
 //
 //   node tests/route_worker.js      # exit 0 = pass, 1 = fail   (stdlib Node, 18+)
+//
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 9 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 9 caught here, none by a throw alone:
+//   * planOffThread stamps no askedAt on the read it sends and hands its fallback (judged by the clock where it runs) -> 5b, 5c
+//   * passageKo ignores askedAt (judges every read by its own clock)                 -> 5b, 5c
+//   * the fallback after a worker that failed plans with the slot and clock as they are then -> 5c
+//   * the fallback with no worker at all plans with the slot and clock as they are then -> 5c
+//   * the fallback leaves the asked read in the slot (the slot not put back after its search) -> 5c
+//   * the worker is sent the slot's read without the time it was asked               -> 5b
+//   * holdRoute hands ropts to routePlan raw (the survey's model a reference)        -> 7g
+//   * check 5's barge written as before (nav_status / width: a vessel stopped, 40 x 7 m assumed) -> 5, 5b, 5c
+//   * passageAisStale judges by the clock where the search runs, not the ask         -> 5b, 5c
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -120,9 +133,11 @@ chart(KO);
 // ── THE PAGE: its own planOffThread and the plumbing beside it, over a Worker that is the REAL route_worker.js in a Node
 // worker thread (a `self` for it to answer through). Everything the page passes is copied across exactly as a
 // browser's postMessage copies it. ─────────────────────────────────────────────────────────────────────────────────
-const BOOT = (file) => `
+// (`skewMs`, 5b: the worker's clock that far on from the page's - a search that waited that long in its queue)
+const BOOT = (file, skewMs) => `
   const { parentPort } = require("worker_threads");
   globalThis.self = { postMessage: (d) => parentPort.postMessage(d) };
+  ${skewMs ? "{ const realNow = Date.now; Date.now = () => realNow() + " + (+skewMs) + "; }" : ""}
   import(${JSON.stringify(pathToFileURL(file).href)}).then(
     () => parentPort.on("message", (d) => self.onmessage({ data: d })),
     (e) => { throw e; });`;
@@ -131,7 +146,7 @@ function makeWorkerClass(rec) {
     constructor(url, opts) {
       rec.made.push({ url, type: opts && opts.type });
       const file = url === "/static/js/route_worker.js" && !rec.broken ? JS("route_worker.js") : path.join(APP, "no-such-worker.js");
-      this.w = new NodeWorker(BOOT(file), { eval: true });
+      this.w = new NodeWorker(BOOT(file, rec.skewMs), { eval: true });
       this.w.on("message", (d) => this.onmessage && this.onmessage({ data: d }));
       this.w.on("error", (e) => this.onerror && this.onerror({ message: e.message }));
       this.w.unref();
@@ -148,14 +163,16 @@ function makeWorkerClass(rec) {
   };
 }
 function makePage(opt = {}) {
-  const rec = { made: [], posted: [], terminated: 0, logs: [], busy: 0, banners: [], broken: !!opt.brokenWorker };
+  const rec = { made: [], posted: [], terminated: 0, logs: [], busy: 0, banners: [], broken: !!opt.brokenWorker,
+                skewMs: opt.skewMs || 0, onBusy: null };
   const Worker = opt.noWorker ? undefined : makeWorkerClass(rec);
   let timeoutDecl = decl(/^const ROUTE_WORKER_TIMEOUT_MS = [^;]*;/m);
   if (opt.timeoutMs != null) timeoutDecl = "const ROUTE_WORKER_TIMEOUT_MS = " + opt.timeoutMs + ";";
   const body = [
     "\"use strict\";",
     "let supPlanEnd = 0;",
-    "const supervisorBusy = async () => { rec.busy++; };",
+    // (`rec.onBusy`, 5c: what changes between the search asked and the search run here - the clock, the read in the slot)
+    "const supervisorBusy = async () => { rec.busy++; if (rec.onBusy) rec.onBusy(); };",
     "const logClient = (kind, data) => rec.logs.push({kind, data});",
     "const showBanner = (m) => rec.banners.push(m);",
     timeoutDecl,
@@ -318,13 +335,63 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
   const onRoute = g.d.route.map((q) => F.toEN(q)).reduce((b, q) => Math.abs(q.n - 2420) < Math.abs(b.n - 2420) ? q : b);
   const bargeAt = LL(onRoute.e, 2420);
   nogo.ais = { polledAt: Date.now(), vessels: [{ mmsi: 367000001, name: "TEST BARGE", lat: bargeAt.lat, lon: bargeAt.lon,
-                                                 sog: 0, cog: 0, heading: 0, nav_status: 5, length: 40, width: 12 }] };
+                                                 sog: 0, cog: 0, heading: 0, nav: 5, length: 40, beam: 12 }] };
   const m5 = await ask(goto(from, up, o1), () => P.planNogoRoute(from, up, o1));
   nogo.ais = null;
+  // (her record in the fields the console's AIS records carry, 2026-12-06 - `nav` and `beam`: written `nav_status` and
+  // `width`, she was read as a vessel stopped with no status, 40 x 7 m assumed, not a 40 x 12 m barge moored)
   check("5. THE VESSELS NOT UNDER WAY (nogo.ais, passageKo): a moored barge in the river is laid round in the worker as "
-        + "here, and named the same (`moored`)",
-        () => !m5.fb && !diff(m5.w, m5.d) && m5.d.moored.length === 1 && !!diff(m5.d.route, g.d.route),
+        + "here, and named the same (`moored`) - as MOORED, at her own 40 x 12 m",
+        () => !m5.fb && !diff(m5.w, m5.d) && m5.d.moored.length === 1 && !!diff(m5.d.route, g.d.route)
+              && /moored/.test(m5.d.moored[0]) && !/stopped/.test(m5.d.moored[0]) && /40 x 12 m/.test(m5.d.moored[0]),
         () => (diff(m5.w, m5.d) || "identical") + "; moored " + JSON.stringify(m5.d.moored));
+  // 5b-5c. ... JUDGED AS OF THE MOMENT THE SEARCH WAS ASKED (2026-12-06). passageKo counts no vessel from a read more
+  // than AIS_KO_STALE_S (40 s) old, and it was asked by the clock where the search RAN: a search that waited in the
+  // worker's queue behind another's, or one the page ran itself after the worker failed (one stopped at
+  // ROUTE_WORKER_TIMEOUT_MS runs here two minutes on), judged a read fresh at the ask as stale - and the fallback planned
+  // with whatever read the slot held by then (another command's, or none). The read now goes with the time it was asked
+  // (`askedAt`), in the worker and to the fallback alike, and the slot is put back after the fallback's search.
+  const barge5 = () => ({ polledAt: Date.now(), vessels: [{ mmsi: 367000001, name: "TEST BARGE", lat: bargeAt.lat, lon: bargeAt.lon,
+                                                              sog: 0, cog: 0, heading: 0, nav: 5, length: 40, beam: 12 }] });
+  // 5b. the worker's clock a minute on from the page's: a search that waited a minute in its queue
+  const pQ = makePage({ skewMs: 60000 });
+  nogo.ais = barge5();
+  let fbQ = false;
+  const wQ = await pQ.planOffThread(goto(from, up, o1), () => { fbQ = true; return P.planNogoRoute(from, up, o1); });
+  nogo.ais = null;
+  pQ.close();
+  check("5b. ... AND JUDGED AS OF THE MOMENT THE SEARCH WAS ASKED: a search the worker reaches a minute later (its clock "
+        + "60 s on - past AIS_KO_STALE_S - as for one that waited behind another's) lays the barge round as the page did "
+        + "when it asked: the page's own answer, field for field, answered by the worker",
+        () => !fbQ && !!wQ && !diff(wQ, m5.d) && wQ.moored.length === 1,
+        () => (wQ ? (diff(wQ, m5.d) || "identical").slice(0, 120) + "; moored " + JSON.stringify(wQ.moored) : "no answer") + (fbQ ? "; FELL BACK" : ""));
+  // 5c. the worker FAILS and the page plans here: the clock moved a minute on, another command's read (no vessel in it)
+  // landed in the slot, or both, by the time the fallback runs (after the busy report - supervisorBusy)
+  const realNow5 = Date.now;
+  let skew5 = 0;
+  const f5 = [];
+  Date.now = () => realNow5() + skew5;
+  try {
+    for (const [name, opt, onBusy] of [
+      ["a worker that will not load, the clock a minute on", { brokenWorker: true }, () => { skew5 += 60000; }],
+      ["a worker that will not load, another command's read in the slot", { brokenWorker: true }, (o) => { nogo.ais = o; }],
+      ["no Worker, both", { noWorker: true }, (o) => { skew5 += 60000; nogo.ais = o; }]]) {
+      skew5 = 0;
+      const pg = makePage(opt), asked = barge5(), other = { polledAt: Date.now(), vessels: [] };
+      nogo.ais = asked;
+      pg.rec.onBusy = () => onBusy(other);
+      const r = await pg.planOffThread(goto(from, up, o1), () => P.planNogoRoute(from, up, o1));
+      f5.push({ name, r, slot: nogo.ais === asked ? "the asked read" : nogo.ais === other ? "the other read" : JSON.stringify(nogo.ais),
+                want: name.indexOf("another") >= 0 || name.indexOf("both") >= 0 ? "the other read" : "the asked read", busy: pg.rec.busy });
+      pg.close();
+    }
+  } finally { Date.now = realNow5; nogo.ais = null; }
+  check("5c. ... and when the worker FAILS, the search run here is judged by the read and the clock it was ASKED with - "
+        + "not the clock a minute on, not another command's read that landed in the slot meanwhile, not both - the page's "
+        + "own answer at the ask, the barge laid round; and the slot holds what it held before that search, after it",
+        () => f5.length === 3 && f5.every((x) => x.r && !diff(x.r, m5.d) && x.r.moored.length === 1 && x.slot === x.want && x.busy === 1),
+        () => f5.map((x) => x.name + ": " + (x.r ? (diff(x.r, m5.d) || "the page's own at the ask").slice(0, 120) + ", moored "
+              + JSON.stringify(x.r.moored) : "no answer") + ", slot after " + x.slot + ", busy " + x.busy).join(" | "));
 
   // 6. A passage section at its own water (sailSend: koAtLevel), the model handed in place of the chart's.
   const KO2 = build(2.5);                                  // +2.5 m: the 1.0 m shoal is 3.5 m of water, over her 3.15 m floor
@@ -453,6 +520,27 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
               && JSON.stringify(e7.d.unroutableSv) === '["S1",null]' && JSON.stringify(ends7e(flat7e)) === "[2]",
         () => (diff(e7.w, e7.d) || "identical") + "; refused legs into " + JSON.stringify(ends7e(e7.d)) + " by "
               + JSON.stringify(e7.d.unroutableSv) + "; on the chart now alone " + JSON.stringify(ends7e(flat7e)));
+
+  // 7g. ... AND A HOLD-AND-ROUTE SEARCH RESOLVES THEM TOO (2026-12-06). The worker's holdRoute handed `ropts` to routePlan
+  // raw, so a survey's model went in as the reference the page sends ({id, n}) - latent, as no caller sends `svKo` with
+  // a holdRoute today, and the search would fall back to this thread or plan the survey's legs on no chart at all. S1's
+  // three points, then a transit's end beyond them, at +2.5 m with S1 cut at datum: S1's hop goes ROUND the shoal.
+  chart(KO2);
+  const via7g = s7.slice(0, 3), end7g = LL(-200, -1200), ro7g = { svKo: { S1: KO } }, o7g = { ...O };
+  const here7g = () => { const ht = P.passageHoldTarget(end7g, o7g); if (ht.error) return { ht, plan: null };
+                         return { ht, plan: P.routePlan(start7, [...via7g, ht.to], false, 12, undefined, ro7g) }; };
+  const g7 = await ask({ op: "holdRoute", args: { target: end7g, holdOpts: o7g, start: start7, via: via7g, keepRightAll: false,
+                                                  standoffM: 12, ropts: ro7g } }, here7g);
+  const flat7g = (() => { const ht = P.passageHoldTarget(end7g, o7g); return P.routePlan(start7, [...via7g, ht.to], false, 12); })();
+  chart(KO);
+  const hop7g = (r) => { const ix = (w) => r.route.findIndex((q) => q.lat === w.lat && q.lon === w.lon);
+                         return r && r.route ? ix(via7g[2]) - ix(via7g[1]) : -1; };
+  check("7g. ... AND A HOLD-AND-ROUTE SEARCH (`holdRoute`) RESOLVES EACH SURVEY'S OWN MODEL as the route search does: "
+        + "answered by the worker, the page's own - S1's hop round the shoal on S1's chart at datum, where on the chart now "
+        + "it goes straight",
+        () => !g7.fb && !!g7.w && !!g7.d.plan && !diff(g7.w, g7.d) && hop7g(g7.d.plan) > 1 && hop7g(flat7g) === 1,
+        () => (g7.fb ? "FELL BACK; " : "") + (diff(g7.w, g7.d) || "identical").slice(0, 160) + "; S1's hop "
+              + hop7g(g7.d.plan || {}) + " point(s) with svKo, " + hop7g(flat7g) + " on the chart now");
 
   // 7f. A SEARCH ON A MODEL OF ITS OWN LEAVES THE CHART UNSENT, AND NOT COUNTED AS HELD (the review, 2026-11-08). The
   // punch's red hops go on the chart at the survey's level (`job.ko`), and every punch rebuilds the chart first: the lane

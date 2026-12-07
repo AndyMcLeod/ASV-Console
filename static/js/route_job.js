@@ -9,7 +9,9 @@
 //
 // WHAT THE PLANNER READS, and so all that is sent (passage.js, and the chart.js / keepouts.js / hold.js / routing.js
 // bodies it calls, which take the model as an argument): nogo.ko, nogo.frame, nogo.buffer, nogo.bbox, nogo.unread,
-// nogo.ready, nogo.ais, and V (V.CHANNEL_REACH_M, V.REACH_ROCK - the whole block is sent, it is small). It WRITES
+// nogo.ready, nogo.ais (with `askedAt`, when the page asked for the search: passageKo judges the read's age as of then,
+// not when this side's queue reaches it - 2026-12-06), and V (V.CHANNEL_REACH_M, V.REACH_ROCK - the whole block is sent,
+// it is small). It WRITES
 // sea.laneUsed and sea.lanePartial (channelLaneRoute's mirror), which go back with the answer. A field added to that
 // list without being sent here is a search on a different world from the page's - tests/route_worker.js asserts the
 // answer is the page's own, field for field, on the New Castle chart.
@@ -119,7 +121,9 @@ function run(op, a){
   if(op === "holdRoute"){
     const ht = passageHoldTarget(a.target, a.holdOpts);
     if(ht.error) return {ht, plan: null};
-    return {ht, plan: routePlan(a.start, [...(a.via || []), ht.to], a.keepRightAll, a.standoffM, undefined, a.ropts)};
+    // (`ropts.svKo` resolved as the route op's is, 2026-12-06: the page sends each survey's model as a reference, and
+    // handed on raw a reference was planned on as if it were the model - tests/route_worker.js 7g)
+    return {ht, plan: routePlan(a.start, [...(a.via || []), ht.to], a.keepRightAll, a.standoffM, undefined, withSvKo(a.ropts))};
   }
   // The red hops a punch left (asv.html judgeRedHops): would UPLOAD route each one? legPath, with the frame, model and
   // buffer routePlan hands a leg between a plan's waypoints - one answer a pair, in order: false (no route), true (a

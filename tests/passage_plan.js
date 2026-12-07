@@ -90,6 +90,13 @@
 //   on her read, and on a read being stopped it STARTED A NEW ONE: with both layers out the way home read "planned". It
 //   is posted after her answer now. Found by that mutant, which is why it is kept.
 //
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 3 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 3 caught here, none by a throw alone:
+//   * the banner no longer says the ends were planned on the chart alone             -> 16g2
+//   * the chart-alone words are said on a NOT SAILABLE plan too                      -> 16g, 16g2, 16z
+//   * the banner says the vessels were held off as it was PLANNED, not as each section is sent -> 16g2
+//
 //   node tests/passage_plan.js   # exit 0 = pass
 
 function __crash(e) {
@@ -717,10 +724,20 @@ const FLOOR = 30;
   const pl16g = W16g.api.state().passage, b16g = W16g.banners[W16g.banners.length - 1] || "";
   check("16g. ENDS FIRST: the coarse plan's two ends planned in detail once it is in - asked once, kept with the plan - "
         + "both planned said with their lengths; one that could not be said NOT SAILABLE, with why",
-        () => W16.endsAsked === 1 && pl && pl.ends && pl.ends.dep.km === 2.5 && /Both ends planned in detail \(leaving 1\.3 nm, arriving 1\.7 nm\)\.$/.test(banner16)
+        () => W16.endsAsked === 1 && pl && pl.ends && pl.ends.dep.km === 2.5 && /Both ends planned in detail \(leaving 1\.3 nm, arriving 1\.7 nm\)/.test(banner16)
               && W16g.endsAsked === 1 && pl16g && pl16g.ends && pl16g.ends.arr.ok === false
               && /⚠ NOT SAILABLE - its ends could not be planned in detail: arriving: its end is not clear water to hold at\.$/.test(b16g),
         () => JSON.stringify({ asked: [W16.endsAsked, W16g.endsAsked], b16: banner16.slice(-90), b16g: b16g.slice(-120) }));
+  // 16g2 (2026-12-06, the hand-over's P8). ... AND SAID TO BE PLANNED ON THE CHART ALONE. The ends are planned with no AIS
+  // read (planPassageEnd's world carries none), and a plan may be sailed hours later, when the vessels at its ends are
+  // others: the banner says so, and that each section is laid round - and its end held off - the vessels not under way
+  // as it is sent (sailSend's passageHoldTarget: tests/ais_keepout.js M11, tests/route_worker.js 3c).
+  // PROVEN BY MUTATION (2026-12-06): three changes to planPassageNow's banner, each caught here (listed in this suite's header).
+  check("16g2. ... and said to be planned ON THE CHART ALONE: the vessels not under way are laid round, and each "
+        + "section's end held off them, as it is sent - from the read taken then",
+        () => / Both ends planned in detail \(leaving 1\.3 nm, arriving 1\.7 nm\) on the chart alone: the vessels not under way are laid round, and each section's end held off them, as it is sent\.$/.test(banner16)
+              && !/on the chart alone/.test(b16g),
+        () => JSON.stringify({ b16: banner16.slice(-200), b16g: b16g.slice(-80) }));
   // 16h. SECTION 1'S CHART IMAGE, READ WHEN THE PASSAGE IS PLANNED (2026-10-15: "On goto transition to passage ... there
   // should be no pause"): over the water Sail will read - her position and section 1's points, as a route - once the plan
   // is in and its ends could be planned; kept beside the plan for Sail to wait on. NOT for a plan whose ends could not be.

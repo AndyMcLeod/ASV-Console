@@ -458,8 +458,8 @@ const BA = gll(0, 11000), BB = gll(0, -11000);
   check("10c. ... and planInsideChart reads it after the command's own points are judged and BEFORE the vessels along it and "
         + "the plan; the page imports its words and its box from openwater.js",
         () => PIC.indexOf("await openWaterRead(pts, opts, what);") > PIC.indexOf("let own = nogo.ready")
-              && PIC.indexOf("await openWaterRead(pts, opts, what);") < PIC.indexOf("await readPassageAis(pts);")
-              && PIC.indexOf("await readPassageAis(pts);") < PIC.indexOf("let p = await plan()")
+              && PIC.indexOf("await openWaterRead(pts, opts, what);") < PIC.indexOf("await readPassageAis(pts, mine);")
+              && PIC.indexOf("await readPassageAis(pts, mine);") < PIC.indexOf("let p = await plan()")
               && /import \{ openWaterBox, openWaterNote, openWaterWhy \} from "\/static\/js\/openwater\.js";/.test(H),
         "order in planInsideChart, the import");
 

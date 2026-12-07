@@ -43,6 +43,14 @@
 // that was read from one that was assumed, and an unwrapped call to a mutated markPause
 // threw and killed the run before any FAIL line printed.
 //
+// PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 4 mutations
+// RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it;
+// 4 caught here, none by a throw alone:
+//   * doUpload asks the split's end in the chart's model alone, not in passageKo's model of this Upload's read -> 1t8, 1t9
+//   * doUpload asks a WAIT POINT again (and moves it) as if it were the survey's start -> 1t4, 1t10
+//   * doUpload goes on past a refused end (no place to hold) instead of refusing, nothing sent -> 1t9
+//   * the Upload's detour said as ENC obstacles again                                -> 1j2
+//
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
@@ -168,6 +176,16 @@ const { SPEED_RAMP_KN_S } = require("../static/js/turns.js");
 var center = { lat: 43.07, lon: -70.76 }, zoom = 15;
 var pinNext = null, pinCalls = [], coverHook = null;
 function holdOpts() { return {}; }
+// THE SPLIT'S OWN END, ASKED AGAINST THE VESSELS NOT UNDER WAY (2026-12-06, the hand-over's P7; 1t8-1t10). passage.js's
+// passageKo folds the AIS read a plan holds - `nogo.ais`, which planInsideChart sets to THIS command's read while it plans -
+// into a copy of the chart; this world's hands back that read itself as the copy's `moored`, so a check can see which read
+// the end was asked in. mooredHoldTarget is passage.js's own (tests/ais_keepout.js M13); here it answers what a check sets.
+function passageKo(base) { return { ...(base || {}), moored: nogo.ais ? [nogo.ais] : [] }; }
+var mooredAsked = [], mooredAnswer = null;
+function mooredHoldTarget(to, opts, koV) {
+  mooredAsked.push({ to: { lat: to.lat, lon: to.lon }, koV });
+  return mooredAnswer ? mooredAnswer(to, koV) : null;
+}
 function heldOffWhy(h) { return "the point sits inside " + ((h && h.kind) || "a keep-out"); }
 function takeDownBanner() {}
 function ensureNogoCovers() { if (coverHook) coverHook(); return Promise.resolve(); }
@@ -1002,6 +1020,16 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
                 && banners.length === 0,
           () => "sent=" + JSON.stringify(calls.map((c) => [c.p, c.b && c.b.route && c.b.route.length])));
     delete S.route_max_wpts;
+    // 1j2 (2026-12-06, the planner follow-ups). A DETOUR IS "clear of keep-outs": the Upload's transit legs are laid round the
+    // vessels not under way too (passage.js routePlan, passageKo), and its banner said "routed clear of ENC obstacles" of a
+    // detour round a ship - no chart's obstacle. The routed upload with one waypoint added, sent, says it in those words.
+    await up(() => { nogo = { ready: true, busy: false, band: "enc_harbour" }; detour = true; });
+    detour = false;
+    check("1j2. a routed Upload's detour is said as routed clear of KEEP-OUTS (the chart's, and the vessels not under way its "
+          + "transit legs are laid round), never 'of ENC obstacles'",
+          () => calls.length === 1 && banners.includes("Transits routed clear of keep-outs: 1 detour waypoint(s) added (incl. the approach to the survey).")
+                && !banners.some((b) => /ENC obstacles/.test(b)),
+          () => "sent=" + calls.length + " banners: " + JSON.stringify(banners));
     // 1q-1r. UPLOAD FROM A SURVEY (sequenced surveys phase 3a, 2026-10-02): the survey table's "Upload from here" hands
     // doUpload {fromSv}, and the plan sent is that survey's waypoints and everything after them. ⚠ A survey with NO
     // waypoints must be refused before the empty-plan branch: an empty slice there is "upload an empty plan", which
@@ -1227,6 +1255,71 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
           () => stagedRec === onRun && banked && banked.rec === null && banked.n === 3 && banked.seq === 7
                 && banked.after === 1000.5 && banked.release === true && pendingHold === null && pendingNext === null,
           () => JSON.stringify({ staged: stagedRec, banked, after: pendingHold }));
+    delete mission.surveys[1].settings;
+    mission.surveys[1].hold = false;
+    // 1t8-1t10 (2026-12-06, the hand-over's P7). THE SPLIT'S OWN END, WHERE SHE HOLDS UNTIL CONTINUE, ASKED AGAINST THE
+    // VESSELS NOT UNDER WAY. A held survey with no start time loitered at its first waypoint, which nothing tested against
+    // a ship berthed there since the punch. doUpload asks passage.js's mooredHoldTarget (tests/ais_keepout.js M13) INSIDE
+    // its planning, in passageKo's model of THIS Upload's own read (READ8 - this world's passageKo hands back the read the
+    // plan holds, planInsideChart's), and the answer here is the check's own - it answers only when asked in that read:
+    //   held off a vessel: the part ends at the point held off (the survey's start is not sent), the record holds that
+    //   point, and the banner and the Intent card say how far off and of what                                -> 1t8
+    //   no place to hold: REFUSED, nothing sent, no hold pending, the banner names the vessel and the way on   -> 1t9
+    //   a wait point (searched in that model already, waitPointAt) is not asked again, and is sent as found   -> 1t10
+    // PROVEN BY MUTATION (2026-12-06): three changes to doUpload, each caught here (listed in this suite's header).
+    const READ8 = { vessels: [{ mmsi: 338999000, name: "BERTHED" }], polledAt: Date.now() };
+    const HELD8 = { lat: 43.0896, lon: -70.7004 }, BERTHED = "AIS: BERTHED (60 x 12 m, moored)";
+    const readWas8 = readPassageAis;
+    readPassageAis = async (pts, to) => { to.ais = READ8; };
+    mission.surveys[1].hold = true; pendingHold = null; mooredAsked.length = 0;
+    mooredAnswer = (to, koV) => (koV && (koV.moored || []).includes(READ8)
+      ? { to: HELD8, heldOff: { from: { lat: to.lat, lon: to.lon }, m: 64, need: 20, kind: BERTHED, tight: false }, need: 20,
+          holdClear: 30, vessel: BERTHED } : null);
+    await up(() => { nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = false; });
+    const sp8 = calls.length === 1 && calls[0].b ? calls[0].b : null, end8 = sp8 && sp8.route[sp8.route.length - 1];
+    const asked8 = mooredAsked.slice(), why8 = (planIntent && planIntent.why || []).map((w) => w.s).join(" | ");
+    check("1t8. a HELD survey with no start, a vessel lying at its start: Upload asks that end in its own AIS read and sends "
+          + "the part only as far as the point held off her - the survey's start is not sent - with the loiter; the record "
+          + "holds that point; the banner and the Intent card say how far off and of what",
+          () => sp8 && sp8.completion === "loiter" && end8.lat === HELD8.lat && end8.lon === HELD8.lon
+                && !sp8.route.some((q) => q.lat === 43.09)
+                && asked8.length >= 1 && asked8.every((a) => a.to.lat === 43.09 && a.koV.moored.includes(READ8))
+                && pendingHold && pendingHold.sv === "S2" && pendingHold.mode === "loiter" && pendingHold.p.lat === HELD8.lat
+                && banners.join(" ").includes("UPLOADED UP TO S2 Ledge'S START (" + sp8.route.length + " waypoints) - she will "
+                                              + "HOLD (loiter) " + fmtDist(64) + " off it, clear of the vessel lying there ("
+                                              + BERTHED + "), until you press Continue on its row.")
+                && why8.includes("the run ends in a loiter at its start, held " + fmtDist(64) + " off a vessel lying there"),
+          () => JSON.stringify(sp8 && { end: end8, completion: sp8.completion }) + " asked " + asked8.length
+                + " rec " + JSON.stringify(pendingHold) + " | " + banners.join(" | ").slice(0, 260) + " | why: " + why8.slice(0, 200));
+    mooredAnswer = (to, koV) => (koV && (koV.moored || []).includes(READ8)
+      ? { error: "the target sits in " + BERTHED + " and nowhere within 150 m of it holds a boat clear",
+          reason: { mode: "target", info: null, at: to }, vessel: BERTHED } : null);
+    pendingHold = null; clientLog.length = 0;
+    await up(() => { nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = false; });
+    check("1t9. ... and where there is no place to hold off her: REFUSED, nothing sent, no hold pending - the banner names "
+          + "the vessel, why, and the two ways on",
+          () => calls.length === 0 && pendingHold === null
+                && banners.join(" ").includes("UPLOAD REFUSED - NOTHING WAS SENT: S2 Ledge's start, where she would hold "
+                                              + "(loiter) until you press Continue, is no place to hold now - " + BERTHED
+                                              + " lies there: the target sits in " + BERTHED + " and nowhere within 150 m")
+                && /Upload again once she has moved, or Punch Out the survey again/.test(banners.join(" "))
+                && /Upload refused/.test(unotes.join(" ")),
+          () => "sent " + calls.length + ", rec " + JSON.stringify(pendingHold) + " | " + banners.join(" | ").slice(0, 300));
+    // (the held answer, asked or not in the read: a wait point found must not be asked again, nor moved)
+    mooredAnswer = (to) => ({ to: HELD8, heldOff: { from: { lat: to.lat, lon: to.lon }, m: 64, need: 20, kind: BERTHED, tight: false },
+                              need: 20, holdClear: 30, vessel: BERTHED });
+    mooredAsked.length = 0; pendingHold = null;
+    mission.surveys[1].settings = { start_t: Date.now() / 1000 + 4 * 3600 };
+    waitRisk = { ...WAIT0, s: mission.surveys[1], start: mission.surveys[1].settings.start_t, to: W, movedM: 84,
+                 kind: "water too tight to hold in", tier: "deep", holdClear: 37.5, need: 20 };
+    await up(() => { nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = false; });
+    const sp10 = calls.length === 1 && calls[0].b ? calls[0].b : null, end10 = sp10 && sp10.route[sp10.route.length - 1];
+    check("1t10. ... while a WAIT POINT - searched in the vessels' model already (waitPointAt) - is not asked again: the "
+          + "part ends at the wait point as found",
+          () => sp10 && sp10.completion === "loiter" && end10.lat === W.lat && end10.lon === W.lon && mooredAsked.length === 0
+                && /UPLOADED UP TO S2 Ledge'S WAIT POINT/.test(banners.join(" ")),
+          () => JSON.stringify(sp10 && { end: end10, completion: sp10.completion }) + " asked " + mooredAsked.length);
+    waitRisk = null; mooredAnswer = null; mooredAsked.length = 0; pendingHold = null; readPassageAis = readWas8;
     delete mission.surveys[1].settings;
     mission.surveys[1].hold = false;
     // 1w-1x. THE UNROUTED UPLOAD OF A PART (found writing 3b: 3a's Upload from had the hole too). With no route the

@@ -145,6 +145,15 @@ caught here, 1 more caught by another suite alone, none by a throw alone:
   * the first forget made on every switch (the base unchanged too) -> 22i
   * the second forget made on every switch (the base unchanged too) -> (another suite: reading_age.py 13n)
 
+PROVEN BY MUTATION, 2026-12-06 (the planner follow-ups; Andy, 2026-12-06: "Fix the planner follow-ups") - 5 mutations
+RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it; 5
+caught here, none by a throw alone:
+  * every ROC home with a point chased again (a still one's route, disc and coast dropped) -> 23
+  * a still ROC home driven to the console's own home, not to her point            -> 23
+  * a still ROC home said as 'home', not by her name                               -> 23
+  * a still ROC whose GPS link is lost said as if live                             -> 23
+  * a moving ROC home not chased (every ROC home driven as a still one)            -> 23
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -1644,6 +1653,65 @@ check("22d. THE WIRING: the vessel and port routes power-cycle (Engine.power_cyc
       lambda: "routes: power_cycle x%d, connect x%d | reset calls power_cycle %s, own slate %s"
       % (_routes.count("ENGINE.power_cycle(None, "), _routes.count("ENGINE.connect("),
          "self.power_cycle(spawn, " in _reset_src, "self.home = None" in _reset_src))
+
+# ── 23. RTH TO A HOME ON A ROC THAT IS NOT MOVING KEEPS THE PAGE'S PLAN (2026-12-06) ──────────────────────────────────
+# `follow` was set for ANY ROC with a point: an RTH to a shore station, or to a ship lying still, drove straight at her
+# arrival point - the route the page laid round the chart and the vessels not under way, the point it held off a moored
+# ship and the disc it certified there all dropped while the page drew and said them. Only a MOVING home is chased now.
+# _run_route is stood in for, so what return_home hands it is read with no link: the route, the disc and the coast.
+_P23 = {"lat": 38.79, "lon": -75.16}
+_R23 = [{"lat": 38.80, "lon": -75.17}, {"lat": 38.795, "lon": -75.165}, {"lat": 38.7905, "lon": -75.1605}]
+_hp23, _hr23, _home23 = E.home_provider, E.home_release, E.home
+_got23, _seen23 = {}, []
+E._run_route = lambda r, beh, note, hold=None, coast=None, **k: _seen23.append(
+    {"route": r, "beh": beh, "note": note, "hold": hold, "coast": coast})
+
+
+def _rth23(intent, route=_R23):
+    E.set_home_provider((lambda: intent) if intent is not None else None, release=_hr23)
+    del _seen23[:]
+    E.return_home(route, 31.0, 14.0)
+    out = dict(_seen23[-1], follow=E._rth_follow)
+    with E._lock:
+        E._rth_follow, E._rth_last_target, E._chase_pending = False, None, None
+    return out
+
+
+try:
+    with E._lock:
+        E.home = {"lat": 38.70, "lon": -75.10}
+    _still = {"roc_id": "shore-1", "name": "Shore station", "kind": "shore", "moving": False, "link": "ok",
+              "age_s": 0.4, "closing_kn": 0.0, "closable": True, "point": dict(_P23)}
+    _got23["still"] = _rth23(_still)
+    _got23["still_direct"] = _rth23(_still, None)
+    _got23["still_lost"] = _rth23(dict(_still, link="lost", age_s=21.0))
+    _got23["moving"] = _rth23(dict(_still, roc_id="ship-1", name="Mothership", kind="ship", moving=True))
+    _got23["console"] = _rth23(None)
+finally:
+    del E._run_route
+    E.set_home_provider(_hp23, release=_hr23)
+    with E._lock:
+        E.home = _home23
+_g = _got23
+check("23. RTH TO A HOME ON A ROC THAT IS NOT MOVING keeps the page's routed plan, its held-off end and the certified disc "
+      "and coast, and is said as a route to her (was: straight at her arrival point, all three dropped); with no route, "
+      "straight to her point; a still ROC whose GPS link is lost is said to be where she WAS; a MOVING one is still chased "
+      "(her point alone, no disc, no coast); and the console's own home is unchanged",
+      lambda: len(_g) == 5
+      and _g["still"]["route"] == _R23 and _g["still"]["hold"] == 31.0 and _g["still"]["coast"] == 14.0
+      and _g["still"]["follow"] is False and _g["still"]["beh"] == "rth"
+      and "following the ENC-aware route to Shore station (3 wpts)" in _g["still"]["note"]
+      and "LINK IS LOST" not in _g["still"]["note"]
+      and _g["still_direct"]["route"] == [_P23] and "driving to Shore station" in _g["still_direct"]["note"]
+      and _g["still_direct"]["follow"] is False
+      and _g["still_lost"]["route"] == _R23 and "GPS LINK IS LOST (21.0 s old)" in _g["still_lost"]["note"]
+      and "where she WAS" in _g["still_lost"]["note"]
+      and _g["moving"]["route"] == [_P23] and _g["moving"]["hold"] is None and _g["moving"]["coast"] is None
+      and _g["moving"]["follow"] is True and "chasing Mothership (MOVING)" in _g["moving"]["note"]
+      and _g["console"]["route"] == _R23 and _g["console"]["hold"] == 31.0 and _g["console"]["follow"] is False
+      and "following the ENC-aware route to home (3 wpts)" in _g["console"]["note"],
+      lambda: json.dumps({k: {"wpts": len(v["route"]), "hold": v["hold"], "coast": v["coast"], "follow": v["follow"],
+                              "note": v["note"][:96]} for k, v in _g.items()}))
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))
