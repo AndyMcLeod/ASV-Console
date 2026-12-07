@@ -195,16 +195,25 @@ _must_read = {"the tree's own code": "tests/probe.py",
               "a file beside them in .claude": ".claude/probe.py",
               "a worktrees folder elsewhere": "tools/worktrees/probe.js",
               "a .claude/worktrees deeper down": "static/.claude/worktrees/probe.html"}
-_tree = tempfile.mkdtemp(prefix="sanitization_probe_")
-try:
-    for _rel in list(_must_skip.values()) + list(_must_read.values()):
-        _p = os.path.join(_tree, *_rel.split("/"))
-        os.makedirs(os.path.dirname(_p), exist_ok=True)
-        with open(_p, "w", encoding="utf-8") as _fh:
-            _fh.write("# a probe file, read or not by the walk\n")
-    _seen = {os.path.relpath(p, _tree).replace(os.sep, "/") for p in code_files(_tree)}
-finally:
-    shutil.rmtree(_tree, ignore_errors=True)
+
+
+def walked(rels):
+    """Lay the files `rels` out in a scratch tree, walk it as check 1 walks this checkout, and return the ones read.
+    The tree is made and removed inside this function, so it is gone before any exception reaches the crash report
+    and its os._exit (state_dir.py 1b)."""
+    tree = tempfile.mkdtemp(prefix="sanitization_probe_")
+    try:
+        for rel in rels:
+            p = os.path.join(tree, *rel.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write("# a probe file, read or not by the walk\n")
+        return {os.path.relpath(p, tree).replace(os.sep, "/") for p in code_files(tree)}
+    finally:
+        shutil.rmtree(tree, ignore_errors=True)
+
+
+_seen = walked(list(_must_skip.values()) + list(_must_read.values()))
 _read_wrongly = sorted(k for k, rel in _must_skip.items() if rel in _seen)
 _missed = sorted(k for k, rel in _must_read.items() if rel not in _seen)
 check("5. ... and the only FOLDER of code it skips is .claude/worktrees - the app's other "
