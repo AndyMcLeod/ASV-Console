@@ -750,7 +750,7 @@ console.log("An AIS contact as a keep-out:");
   // stale feed (which the count SAYS), the pattern is the pattern as it was.
   // PROVEN BY MUTATION (2026-12-06): four changes to computeSearchNogo / routeCountLabel, each caught here (listed in this suite's header).
   const fs14 = require("fs");
-  const H14 = fs14.readFileSync(path.join(__dirname, "..", "static", "asv.html"), "utf8");
+  const H14 = fs14.readFileSync(process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html"), "utf8");
   const grab14 = (name) => {
     const s = H14.indexOf("function " + name + "(");
     if (s < 0) throw new Error("test setup: function " + name + " not found (renamed?)");
