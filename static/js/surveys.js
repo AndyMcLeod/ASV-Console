@@ -110,6 +110,17 @@ export function normalizeSurveys(m){
   const why = brokenWhy(m, ids);
   if(why){
     const keep = list[0];
+    // ⚠ ... AT THE TIGHTEST RADIUS ITS TURNS WERE BUILT AT (the 2026-12-06 follow-ups). Every survey's turns are the kept
+    // one's now, and its own stamp (turn_r_m) alone let the turn-speed banner pass over turns another survey built for a
+    // slower speed. The least of the stamps of the surveys with an entry in the plan - none, where any of them (or an
+    // untagged entry) has none: judged by its spacing, as a survey never stamped is. tests/survey_blocks.js 3b.
+    let r = Infinity;
+    for(const o of new Set([...lines, ...wps].map(svOf))){
+      const v = (list.find(s => s.id === o) || {}).turn_r_m;
+      if(!(typeof v === "number" && isFinite(v) && v > 0)){ r = null; break; }
+      r = Math.min(r, v);
+    }
+    if(r == null || r === Infinity) delete keep.turn_r_m; else keep.turn_r_m = r;
     m.surveys = [keep];
     for(const L of lines) L.sv = keep.id;
     for(const p of wps) p.sv = keep.id;

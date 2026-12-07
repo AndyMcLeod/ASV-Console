@@ -80,6 +80,14 @@ PROVEN BY MUTATION (verified by mutation, with the check numbers each one actual
     the bbox ValueError guard removed (nan / broken raise)         -> 19, 22
     the max int guard removed (max=notanumber raises)              -> 19, 22
 
+PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 4 mutations
+RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it; 4
+caught here, none by a throw alone:
+  * an address error said as the port in use        -> 9b2
+  * every failure to listen said as the port in use -> 9b2
+  * the port in use never said                      -> 9b
+  * the address error's words: no IPv4              -> 9b2
+
 WHY THE PAIRS ARE ALL NEEDED, which is the point of the suite:
 
   10 vs 16   A raise BEFORE the response leaves the client with nothing, and 10 sees it.
@@ -434,6 +442,33 @@ try:
           "bind beside it as a ghost - and this one still answers",
           ghost_rc == 2 and "in use" in ghost_out and still == "state",
           "exit %r; said in use: %s; the first answers: %s" % (ghost_rc, "in use" in ghost_out, still))
+
+    # 9b2. ... AND "IN USE" ONLY WHEN IT IS (the 2026-12-06 follow-ups). Every failure to listen was reported as the port
+    # in use: `--host ::1` and a name that does not resolve are address errors (the console listens on IPv4), and an
+    # address that is not this machine's is refused by the system - "another console is serving it" sent the operator
+    # looking for one. Each exits 2 saying which; 192.0.2.1 is a documentation address, never a machine's own.
+    hosts = {"::1": "cannot be listened on", "no-such-host.invalid": "cannot be listened on",
+             "192.0.2.1": "cannot listen on"}
+    bad = {}
+    for h in hosts:
+        lg = tempfile.TemporaryFile(mode="w+")
+        bad[h] = (subprocess.Popen([sys.executable, "asv_console.py", "--sim", "--browser", "none",
+                                    "--host", h, "--port", str(free_port()), "--no-ais-service", "--no-log",
+                                    "--roc-config", ROC_CFG, *STATE.args()],
+                                   cwd=APP, stdout=lg, stderr=subprocess.STDOUT), lg)
+    said = {}
+    for h, (pr, lg) in bad.items():
+        try:
+            rc = pr.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            pr.kill(); pr.wait(timeout=10); rc = "still running after 60 s"
+        lg.seek(0)
+        said[h] = (rc, " ".join(ln for ln in lg.read().splitlines() if "ASV Console:" in ln)[:300])
+    check("9b2. ... and IN USE only when it is: a --host that is an IPv6 address or a name that does not resolve, and an "
+          "address that is not this machine's, each exits (code 2) saying which - not that the port is in use",
+          all(said[h][0] == 2 and w in said[h][1] and "in use" not in said[h][1] for h, w in hosts.items())
+          and "IPv4 only" in said["::1"][1],
+          lambda: " | ".join("%s: exit %r, %r" % (h, rc, t) for h, (rc, t) in said.items()))
 
     for p in ENDPOINTS:
         code, txt = post(port, p, BODIES.get(p, {}))

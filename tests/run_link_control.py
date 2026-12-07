@@ -137,6 +137,14 @@ this suite run there as the hook runs it; 14 caught here, none by a throw alone:
   * every change of base names a level cleared (0 when none)             -> 22g
   * the position forgotten on every port switch (the base unchanged too) -> 22i
 
+PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 4 mutations
+RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it; 3
+caught here, 1 more caught by another suite alone, none by a throw alone:
+  * every fix is a real boat's, a simulator's too                  -> 22h
+  * the route forgets nothing before the restart                   -> 22h
+  * the first forget made on every switch (the base unchanged too) -> 22i
+  * the second forget made on every switch (the base unchanged too) -> (another suite: reading_age.py 13n)
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """

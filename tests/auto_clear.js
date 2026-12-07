@@ -83,6 +83,12 @@
 //   R6p  doUpload's worker post without `ropts`, run against pause_resume - its world's planOffThread runs the fallback,
 //        so the post is never read there; the same mutant (R6) is killed by route_worker 13b.
 //
+// PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 2
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 2 caught here, none by a throw alone:
+//   * the finding never said (the hint always) -> 12c
+//   * the clearing's stop quotes the hint      -> 12c
+//
 // NOTE: the page's script is <script type="module">, which runs STRICT; these functions are evaluated strict here.
 
 function __crash(e) {
@@ -166,7 +172,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "patIdentSeg", "trimEnd", "judgeJoin", "patClipBufM", "patClipKey", "bandWord",
   "makesWayKey", "slowestMakingWayKey", "setMsNow", "sogHull", "isSogKey",
   "patLeadTotal", "leadMetres", "leadInM", "leadOutM", "easeLsM", "roleSpeed", "roleSpeedMS", "depthRange",
-  "kindsSummary", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal",
+  "kindsSummary", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay",
   "patternWaypoints", "commitPattern", "areaOnCard", "resetPattern", "updatePatReadout", "flushRepunch", "punchNow",
   "dropStruckFromPunch", "strikeSelectedRun", "scheduleRepunch", "applyWaterOffset",
   // THE CLEARING (2026-11-06)
@@ -238,7 +244,7 @@ function makeWorld(opts) {
     + PAGE_DECLS.map(decl).join("\n") + "\n"
     + "let pat = {A:null, B:null, C:null, align:0}, patDrag = null, patMoveLast = null, patClip = null, patLead = [], patTrim = [];\n"
     + "let patUnsafe = [], patRed = [], patJoined = false, patDropped = null, patFunnel = null, patRoutes = [], patTransits = [];\n"
-    + "let patNoChart = null;\n"
+    + "let patNoChart = null, patNoChartKey = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
     + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"
@@ -827,6 +833,27 @@ const kinds = (w) => w.log.client.map((x) => x.k);
                 && cut && cut.held && g.punchHold && cut.bufM === g.punchHold.bufM && g.punchHold.bufM > cut0.bufM,
           () => (p.err ? "threw " + p.err.message + "; " : "") + "live cut " + JSON.stringify(cut0) + ", row " + recut
                 + " re-cut, row " + strike + " strike 1; now cut " + JSON.stringify(cut) + ", phase " + g.clr.phase);
+  }
+
+  // ── 12c. ... AND A RE-CUT THAT FINDS NO CHART STOPS SAYING WHAT IT FOUND (the 2026-12-06 follow-ups) ──────────────────
+  // The stop quoted the hint under the card, which the readout puts back to its drag hint once the punch is done -
+  // "Drag A / B / C ..." for a punch that found no chart. It says that punch's own finding now (punchUnfinishedSay).
+  {
+    const w = makeWorld({ status: { env_set_deg: 90, env_set_kn: 0 } });
+    w.SRV.status.env_set_kn = 0.4; w.notePunchMargin(Date.now() - 1000);   // the window's highest: a re-cut at the start
+    w.SRV.status.env_set_kn = 0;
+    await safely(() => w.punchNow());
+    const f12c = S.nogo.features, n12c = S.nogo.note;
+    S.nogo.features = []; S.nogo.note = "no ENC coverage here";         // the re-cut's read: no chart here now
+    const p = await safely(() => w.startClearing("the operator"));
+    S.nogo.features = f12c; S.nogo.note = n12c;
+    const g = w.get();
+    check("12c. ... and a re-cut that finds NO CHART stops the clearing saying what that punch found - not the drag hint "
+          + "under the card",
+          () => !p.err && g.clr.phase === "stopped"
+                && g.clr.say === "Stopped: the punch did not finish: no chart came back for it (no ENC coverage here).",
+          () => (p.err ? "threw " + p.err.message + "; " : "") + g.clr.phase + ": " + g.clr.say);
+    w.endClearing(null);
   }
 
   // ── 13-16. RED HOPS PUT TO UPLOAD'S ROUTER ─────────────────────────────────────────────────────────────────────────

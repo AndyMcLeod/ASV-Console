@@ -277,6 +277,7 @@ check("7c. an AREA added without a punch is flown CELL BY CELL, as a punch order
 const planWorld = new Function("\"use strict\";\n"
   + "const mission = {lines: [], waypoints: []}; const saveMission = () => {};\n"
   + decl(H, /^const _eqLL=.*;$/m) + "\n" + grab(H, "deleteLineByIndex")
+  + "\n" + grab(H, "unstampSurvey") + "\n" + grab(H, "surveyById")      // (its survey's stamp goes)
   + "\nreturn { mission, deleteLineByIndex };")();
 {
   // A committed three-line plan, shaped exactly as commitPattern writes it: each run's ends, then its turn.

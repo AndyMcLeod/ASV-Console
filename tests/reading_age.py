@@ -102,6 +102,26 @@ this suite run there as the hook runs it; 26 caught here, none by a throw alone:
   * the density's failed read said as 'reading'       -> 13k
   * the failed-read note's words changed              -> 13k
   * a tide chart read for a place forgotten is cached -> 13l3
+
+PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 16
+mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook
+runs it; 16 caught here, none by a throw alone:
+  * the engine never says a fix is a real boat's                    -> 13o
+  * every fix is a real boat's, a simulator's too                   -> 13o
+  * update_position keeps no flag                                   -> 13m, 13n, 13o
+  * keep_real ignored: a real boat's position forgotten too         -> 13m, 13n
+  * the default keeps a real boat's position                        -> 13m
+  * the route forgets a real boat's position                        -> 13n
+  * the route forgets nothing before the restart                    -> 13n
+  * no second forget once the old simulator has stopped             -> 13n
+  * the second forget made on every switch (the base unchanged too) -> 13n
+  * the snapshot names no tab                                       -> 13m, 13n
+  * set_manual names no tab                                         -> 13m, 13n
+  * clear_manual names its tab with nothing to clear                -> 13m
+  * clear_manual names no tab                                       -> 13m, 13n
+  * the tab not cut to 8 characters                                 -> 13n
+  * the port route names no tab                                     -> 13n
+  * the Water m route names no tab                                  -> 13n
 """
 
 import calendar
@@ -966,6 +986,175 @@ try:
           "its own chart, not the one read for the place forgotten",
           lambda: tide_flight and tide_next.get("at") == list(SIM_FIX),
           lambda: "a chart in flight %s; the next base's chart read at %s" % (tide_flight, tide_next.get("at")))
+
+    # ── 13m-13n. A REAL BOAT'S POSITION IS KEPT ACROSS A CHANGE OF BASE; A SIMULATOR'S IS NOT (the 2026-12-06 follow-ups) ─
+    # On a real link that was up a port change forgot her position too, and chart datum was said until her next fix's
+    # read landed - her water is where she is, whatever the base. A simulator restarted at the new base carried the old
+    # base's level until its first fix's read landed there. The monitor now knows whose fix it holds (update_position's
+    # `real`), /api/ports forgets only a simulator's - before a restart and again once the old simulator has stopped -
+    # and every snapshot names the tab whose request last set or cleared the manual level (`manual_by`). 13m drives the
+    # monitor; 13n the route itself, in-process, its engine, registry and disk stood in for.
+    REAL_FIX, SIM_OLD = (41.48, -71.31), (38.79, -75.16)
+    real_fwl, real_surge, real_tides = A.fetch_water_level, A.surge_outlook, A.fetch_tide_series
+    A.fetch_water_level = lambda lat, lon, *_m: {"ok": True, "offset_m": 0.42, "t": None, "station": "8452660",
+                                                 "at": [lat, lon]}
+    A.surge_outlook = lambda res, pos=None: {"ok": True, "note": "surge read at %s" % (list(pos),)}
+    A.fetch_tide_series = lambda lat, lon, *_m: {"ok": True, "at": [lat, lon]}
+
+    class KeepWater(A.WaterLevel):
+        POLL_S = 30.0
+
+    KW = KeepWater()
+    try:
+        KW.update_position(*REAL_FIX, real=True)
+        read_real = until(lambda: (KW._last or {}).get("at") == list(REAL_FIX), 2.0)
+        kept = KW.forget_position(keep_real=True)
+        after_real = (KW._pos, (KW._last or {}).get("at"), KW.snapshot().get("source"))
+        KW.update_position(*SIM_OLD)                 # a simulator's fix after it: no longer hers to keep
+        until(lambda: (KW._last or {}).get("at") == list(SIM_OLD), 2.0)
+        gone = KW.forget_position(keep_real=True)
+        after_sim = (KW._pos, KW.snapshot().get("source"), KW.snapshot().get("note"))
+        KW.update_position(*REAL_FIX, real=True)
+        until(lambda: (KW._last or {}).get("at") == list(REAL_FIX), 2.0)
+        plain = KW.forget_position()                 # the default forgets whatever it holds
+        after_plain = KW._pos
+        KW.set_manual(1.25, by="aaaa1111")
+        by_set = KW.snapshot().get("manual_by")
+        cleared = KW.clear_manual(by="bbbb2222")
+        by_clear = KW.snapshot().get("manual_by")
+        KW.clear_manual(by="cccc3333")               # nothing to clear: the last change's tab stands
+        by_nothing = KW.snapshot().get("manual_by")
+        KW.set_manual(0.5, by="dddd4444")
+        KW.set_manual(None, by="eeee5555")           # emptied in the Water m box
+        by_empty = KW.snapshot().get("manual_by")
+    finally:
+        KW._stop.set()
+        KW._force.set()
+    check("13m. A REAL BOAT'S POSITION IS KEPT ACROSS A CHANGE OF BASE, with what was read there; a simulator's is "
+          "forgotten - and a simulator's fix after a real one is a simulator's; and the snapshot names the tab whose "
+          "request last set or cleared the manual level",
+          lambda: read_real and kept is False and after_real == (REAL_FIX, list(REAL_FIX), "station")
+          and gone is True and after_sim == (None, "none", "waiting for a GPS fix")
+          and plain is True and after_plain is None
+          and by_set == "aaaa1111" and cleared == 1.25 and by_clear == "bbbb2222" and by_nothing == "bbbb2222"
+          and by_empty == "eeee5555",
+          lambda: "real: read %s, kept %r -> %s | sim: forgotten %r -> %s | default: %r -> %s | by: set %s, cleared %s "
+          "(%r), nothing to clear %s, emptied %s" % (read_real, kept, after_real, gone, after_sim, plain, after_plain,
+                                                     by_set, by_clear, cleared, by_nothing, by_empty))
+
+    # 13n. THE ROUTE: /api/ports, in-process (its engine, registry, disk and AIS stood in for). On a real link the position
+    # a real boat reported is kept and still read; a simulator's last fix, held after its link went down, is forgotten;
+    # with a simulator running it is forgotten before the restart - the frame the restart publishes says so - and again
+    # once the old simulator has stopped, so a last old-base fix it fed while stopping is not kept; and the clearing
+    # names the tab that asked.
+    TAB = "abcdef12-3456-7890-abcd-ef1234567890"
+    real_bits = {k: getattr(A, k) for k in ("ENGINE", "WATER", "PORTS", "save_ports", "apply_port", "log_port_record",
+                                             "_rescope_ais_service")}
+
+    class Eng:
+        def __init__(self, mode):
+            self.mode, self.cycled, self.pushes = mode, [], 0
+
+        def state(self):
+            return {"mode": self.mode, "armed": False, "run": "idle", "estop": False}
+
+        def power_cycle(self, spawn, note, event=None):
+            self.cycled.append(A.WATER._pos)            # what the restart's own frame would say of her position
+            A.WATER.update_position(*SIM_OLD)           # the old simulator's last frame, handled as its link stops
+
+        def _push_state(self):
+            self.pushes += 1
+
+    class Asker:                                        # the request: only its headers are read
+        headers = {"X-ASV-Client": TAB}
+
+    class Bare:                                         # ... a request that names no tab
+        headers = {}
+
+    def switch(mode, feed, real, to="p2"):
+        A.PORTS = {"active": "p1", "ports": [{"id": "p1", "name": "One", "lat": 38.79, "lon": -75.16},
+                                             {"id": "p2", "name": "Two", "lat": 40.60, "lon": -74.05}]}
+        A.ENGINE = Eng(mode)
+        A.WATER = KeepWater()
+        try:
+            A.WATER.update_position(*feed, real=real)
+            until(lambda: (A.WATER._last or {}).get("at") == list(feed), 2.0)
+            A.WATER.set_manual(0.5, by="other999")
+            code, out = A.Handler._dispatch_post(Asker(), "/api/ports", {"id": to})
+            w = out.get("water") or {}
+            return {"code": code, "pos": A.WATER._pos, "source": w.get("source"), "note": w.get("note"),
+                    "by": w.get("manual_by"), "cleared": out.get("water_cleared"), "cycled": A.ENGINE.cycled,
+                    "pushes": A.ENGINE.pushes}
+        finally:
+            A.WATER._stop.set()
+            A.WATER._force.set()
+
+    try:
+        A.save_ports = lambda: True
+        A.apply_port = lambda: None
+        A.log_port_record = lambda *a, **k: None
+        A._rescope_ais_service = lambda *a, **k: None
+        on_real = switch("tcp", REAL_FIX, True)
+        sim_held = switch("tcp", SIM_OLD, False)
+        on_sim = switch("sim", SIM_OLD, False)
+        sim_same = switch("sim", SIM_OLD, False, to="p1")     # the port already in force: no change of base
+        # ... and the Water m box's post names its tab too - and a request that sends none names none
+        A.ENGINE, A.WATER = Eng("tcp"), KeepWater()
+        try:
+            wl_code, wl_out = A.Handler._dispatch_post(Asker(), "/api/waterlevel", {"manual_offset": 0.7})
+            wl = (wl_code, (wl_out.get("water") or {}).get("manual_by"), A.ENGINE.pushes)
+            _, wl_bare = A.Handler._dispatch_post(Bare(), "/api/waterlevel", {"manual_offset": ""})
+            wl_bare = (wl_bare.get("water") or {}).get("manual_by", "absent")
+        finally:
+            A.WATER._stop.set()
+            A.WATER._force.set()
+    finally:
+        for k, v in real_bits.items():
+            setattr(A, k, v)
+        A.fetch_water_level, A.surge_outlook, A.fetch_tide_series = real_fwl, real_surge, real_tides
+    check("13n. /api/ports KEEPS a real boat's position and what was read there; forgets a simulator's held after its "
+          "link went down; with a simulator running forgets it before the restart and AGAIN after it, so a last fix the "
+          "old simulator fed is not kept - but a switch to the port already in force forgets nothing, a simulator "
+          "running or not (22i's rule); and the clearing names the tab that asked - as the Water m box's post does",
+          lambda: on_real["code"] == 200 and on_real["pos"] == REAL_FIX and on_real["source"] == "station"
+          and on_real["pushes"] == 1 and on_real["cleared"] == 0.5 and on_real["by"] == TAB[:8]
+          and sim_held["code"] == 200 and sim_held["pos"] is None and sim_held["source"] == "none"
+          and sim_held["note"] == "waiting for a GPS fix" and sim_held["by"] == TAB[:8]
+          and on_sim["code"] == 200 and on_sim["cycled"] == [None] and on_sim["pos"] is None
+          and on_sim["source"] == "none" and on_sim["by"] == TAB[:8]
+          and sim_same["code"] == 200 and sim_same["pos"] == SIM_OLD and sim_same["source"] == "manual"
+          and sim_same["cleared"] is None and sim_same["by"] == "other999"
+          and wl == (200, TAB[:8], 1) and wl_bare is None,
+          lambda: "real link: %s | a simulator's fix held, no link: %s | simulator running: %s | the same port: %s | "
+          "Water m: %s, none named: %r" % (on_real, sim_held, on_sim, sim_same, wl, wl_bare))
+
+    # 13o. ... AND THE ENGINE SAYS WHOSE FIX IT IS: every frame's position goes to the monitor marked a real boat's on any
+    # link but the simulator's. Driven: a simulator link's own frames, then the same frames with the engine's mode a
+    # real link's (as RealVcu's would come), the monitor's network reads stood in for.
+    real_fwl, real_surge, real_tides = A.fetch_water_level, A.surge_outlook, A.fetch_tide_series
+    A.fetch_water_level = lambda lat, lon, *_m: {"ok": True, "offset_m": 0.42, "t": None, "station": "8452660"}
+    A.surge_outlook = lambda res, pos=None: {"ok": True, "note": "surge"}
+    A.fetch_tide_series = lambda lat, lon, *_m: {"ok": True}
+    saved_water = A.WATER
+    A.WATER = KeepWater()
+    EO = A.Engine()
+    try:
+        EO.connect("sim", "", A.DEFAULT_VCU_PORT, "tcp")
+        sim_fed = until(lambda: A.WATER._pos is not None, 10.0)
+        sim_real = A.WATER._pos_real
+        EO._mode = "tcp"
+        real_fed = until(lambda: A.WATER._pos_real is True, 5.0)
+    finally:
+        EO._mode = "sim"
+        EO.disconnect()
+        A.WATER._stop.set()
+        A.WATER._force.set()
+        A.WATER = saved_water
+        A.fetch_water_level, A.surge_outlook, A.fetch_tide_series = real_fwl, real_surge, real_tides
+    check("13o. ... and the engine says whose fix it is: a simulator's frames feed the monitor a simulator's position, "
+          "a real link's a real boat's",
+          lambda: sim_fed and sim_real is False and real_fed,
+          lambda: "simulator: fed %s, real %r | real link: real %s" % (sim_fed, sim_real, real_fed))
 finally:
     sys.stderr = real_err
 

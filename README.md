@@ -444,7 +444,7 @@ ends only once she is past the far gate, is ended by any other command, waives o
 takes its points exactly or not at all; nothing is commanded while the link is LOST, and LINK RESTORED
 says where she stands; a chart answer that came from a failure is asked again, not kept as "no chart
 here"; a read that lost a marina's layer is unread water, not a whole chart; the NOGO row keeps saying
-a failed read while the earlier zones stand, and its retry no longer dies on a tide tick; the NOGO key
+a failed read in place of the earlier read's zones, and its retry no longer dies on a tide tick; the NOGO key
 names the floor the overlay is drawn at; every long distance follows the UNITS pill; the controls
 window does not read red while the console restarts; a ship anchored just outside the chart box is in
 the plan's model; a dead NMEA peer is noticed within a minute.
@@ -2325,7 +2325,9 @@ plain. `tests/path_card.js` 15.
      nothing, so the button stays gray - as Punch all leaves a survey it cannot punch as it was -
      and the note says what that punch found and the ways on: Punch Out again once the chart can
      be read there, with the pattern over charted water (and smaller, if the read was refused
-     for its size), or Reset, which keeps the survey as it is. A survey that was added
+     for its size), or Reset, which keeps the survey as it is. Once the drawing is moved, the
+     note asks for Punch Out, as for any edit not yet punched: that punch found nothing of the
+     water it is over now (2026-12-06). A survey that was added
      un-punched can still be updated as drawn. Reset cancels. **✕** deletes the survey (it asks; the others keep their
      numbers and order, and the plan as it was is kept as `mission.json.bak1`). The buffer, the
      three speeds, End of plan and Min depth stay **plan-wide** - Min depth is the routing floor
@@ -2360,7 +2362,8 @@ plain. `tests/path_card.js` 15.
      **Punch all** (beside the table's heading) punches every survey with a recorded drawing
      again, each with its own settings, against the chart and the water now, and replaces each
      where it stands; a survey the punch refuses is left exactly as it was, and the banner names
-     it and why.
+     it and why - for one with no chart under it, what the punch found there (it quoted the
+     card's drag hint before, 2026-12-06).
    - *A hold before a survey* (2026-10-02, phase 3b). A clicked row's **Hold: off/on** marks the
      survey held (⏸ on its row and its chart label). The vessel can only act at the END of a
      route, so **Upload splits the plan** there: it sends the plan only as far as the held
@@ -2531,7 +2534,11 @@ plain. `tests/path_card.js` 15.
    that radius its turns are teardrops at it, which she holds; before, the Update that rebuilt
    a survey as the banner asked was answered by the same banner, word for word. A survey with
    no record (added before then, or added un-punched) is judged by its spacing alone, as
-   before; ✎, Punch Out and Update, or Punch all, give it one.
+   before; ✎, Punch Out and Update, or Punch all, give it one. A waypoint of a survey dragged
+   or deleted by hand in WPT mode, or a line of it deleted, takes its record away - those turns
+   are no punch's - and a plan whose surveys cannot be told apart, folded into one, keeps the
+   tightest of their records, or none if any had none or an entry of the plan belonged to no
+   survey (2026-12-06).
 
    Two overrides sit above the operator's choice, in this order: the **clearance guard**
    (see the Intent card's clearance row) drops the boat to low speed when it is inside the
@@ -3643,8 +3650,9 @@ plain. `tests/path_card.js` 15.
    so, and the chart is read again every 30 s while she has a position fix - with none (no
    link, or a link that reports no position) nothing reads it again by itself, and the Nogo
    row's tip says to press `NOGO`, which reads it at once, round the place the failed read was
-   for (2026-12-06); the earlier read's zones stand for their
-   own water, the NOGO row saying beside them that the chart over her could not be read.
+   for (2026-12-06). The earlier read's zones are not drawn or planned round meanwhile: the
+   NOGO row says, in their place, that the chart over her could not be read, and shows zones
+   again once it is.
 
    **Locks (2026-10-18).** A lock's gates are keep-outs like any structure, so no route
    runs through a lock by itself. When a Go-To is refused and a lock lies between the
@@ -6309,17 +6317,17 @@ or adding one drops the manual level, so the level is read from the tide station
 again - chart datum while the console has no position for her - and the port-change note says
 which level was cleared and which of those now stands (the session log's `port` record keeps it
 as `water_cleared_m`). Every other open chart tab says so too, as it learns of it, with or
-without a link, naming the change of base only when the base it was set at changed. A level
-typed or emptied in the Water m box reaches every tab at once too, with or without a link.
-With no boat link (none since the start, or a real link disconnected) the console forgets the
-position it last had for her, so the old base's station is not read for the new one: chart
-datum stands until a fix comes in. On a real link that is up her next fix reads it again, and
-chart datum stands until that read lands, a few seconds. After a simulator, connected or
-disconnected, the change starts it again at the new base, and the old base's level stands until
-the first reading there lands. Type it in the Water m box again if it holds at the new base. A
-change the
-console refuses clears nothing, and nor does a switch to the port already in force, at the same
-place.
+without a link, naming the change of base only when the base it was set at changed - and so does
+a tab with a port change or a Water m entry of its own on the way, since each request names the
+tab it came from (2026-12-06). A level typed or emptied in the Water m box reaches every tab at
+once too, with or without a link. A position a simulator gave her goes with the old base: with
+no boat link (none since the start, or a link disconnected after a simulator) the console
+forgets it, so the old base's station is not read for the new one, and chart datum stands until
+a fix comes in; a simulator, connected or disconnected, is started again at the new base, and
+chart datum stands until its first reading there lands. A position a real boat reported is kept,
+and what was read there with it: her water is where she is, whatever the base (2026-12-06).
+Type it in the Water m box again if it holds at the new base. A change the console refuses
+clears nothing, and nor does a switch to the port already in force, at the same place.
 
 **And how old it is.** The water level, the weather and the surface current each carry their
 **age**. The WATER LVL row reads `+0.19 m · 11 min`, timed from the station's own observation

@@ -22,6 +22,17 @@
 // ASV_HTML and SURVEYS_JS point this at SIDECAR copies for a mutation run - every read of those two files goes through
 // them.
 //
+// PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 7
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 7 caught here, none by a throw alone:
+//   * the fold keeps the kept survey's own stamp (as before)        -> 3b
+//   * the widest stamp kept                                         -> 3b
+//   * a survey with none passed over                                -> 3b
+//   * an entry of no survey not counted                             -> 3b
+//   * every listed survey counted, one with nothing in the plan too -> 3b
+//   * a stamp of text counts                                        -> 3b
+//   * a stamp of 0 counts                                           -> 3b
+//
 // NOTE: the page's script is <script type="module">, which runs STRICT; the page functions are evaluated strict here.
 
 function __crash(e) {
@@ -143,6 +154,41 @@ console.log("The surveys in the plan:");
         + "everything tagged with it - and the note names the fault; folded once, it is sound (a fixed point)",
         () => res.every((x) => x.ok),
         () => res.filter((x) => !x.ok).map((x) => x.k + ": " + x.note).join(" | ") || res.length + " faults, each named");
+}
+
+// ── 3b. ... at the tightest radius its turns were built at ──────────────────────────────────────────────────────────
+// (the 2026-12-06 follow-ups) Every survey's turns are the kept one's after a fold, and its own stamp (turn_r_m) alone
+// let the turn-speed banner pass over turns another survey built for a slower speed (tests/speed_recalc.js 5g). It
+// keeps the least stamp of the surveys with an entry in the plan; none where any of them has none - or an entry of the
+// plan names no survey: no punch built the turns round it.
+{
+  const fold = (stamps, opts) => {
+    const o = opts || {};
+    const m = copy(SOUND);
+    if (!o.free) m.waypoints = m.waypoints.filter((p) => p.sv);     // W(7): a free waypoint after the surveys
+    if (o.outline) m.surveys.push({ id: "S3", no: 3, name: "", pattern: null, punched: true });   // nothing in the plan
+    m.surveys.forEach((s, k) => { if (stamps[k] !== undefined) s.turn_r_m = stamps[k]; });
+    if (o.untagged) delete m.lines[1].sv; else m.lines = [m.lines[0], m.lines[2], m.lines[1]];
+    const r = SV.normalizeSurveys(m);
+    return r.folded && ids(m) === "S1#1" ? ("turn_r_m" in m.surveys[0] ? m.surveys[0].turn_r_m : "none")
+                                         : "not folded: " + r.note;
+  };
+  const sound = copy(SOUND);
+  sound.surveys[0].turn_r_m = 12.5; sound.surveys[1].turn_r_m = 9.25;
+  const rs = SV.normalizeSurveys(sound);
+  const got = {
+    least: fold([12.5, 9.25]), leastFirst: fold([9.25, 12.5]), outline: fold([12.5, 9.25, 3], { outline: true }),
+    oneNone: fold([12.5]), firstNone: fold([undefined, 9.25]), untagged: fold([12.5, 9.25], { untagged: true }),
+    free: fold([12.5, 9.25], { free: true }), odd: ["7", null, 0, -1].map((v) => fold([12.5, v])),
+    sound: rs.folded ? "folded" : sound.surveys.map((s) => s.turn_r_m).join(","),
+  };
+  check("3b. ... and the survey kept keeps the TIGHTEST radius its surveys' turns were built at - a listed survey with "
+        + "nothing in the plan not counted - and none where any has none, its record is not a number, or an entry of "
+        + "the plan names no survey; a sound plan's records are left as they are",
+        () => got.least === 9.25 && got.leastFirst === 9.25 && got.outline === 9.25 && got.oneNone === "none"
+              && got.firstNone === "none" && got.untagged === "none" && got.free === "none"
+              && got.odd.every((v) => v === "none") && got.sound === "12.5,9.25",
+        () => JSON.stringify(got));
 }
 
 // ── 4. records that are not surveys ─────────────────────────────────────────────────────────────────────────────

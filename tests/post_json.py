@@ -27,6 +27,12 @@ THE REVIEW OF 2026-11-29 (11-15): run on the code before (1f63658), 11, 12, 13, 
 whatever it carries - passes on both, and guards the refusal that 11 adds from reaching a stop. 13 fails on the first
 repair too, whose refusals named a cause they were not ("missing vessel id" for an id of 5) or spoke Python.
 
+PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 2 mutations
+RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the hook runs it; 2
+caught here, none by a throw alone:
+  * logHeaders labels nothing    -> 9
+  * the port post labels nothing -> 9
+
 LIVE (a temp console on port 8796 with logging, and a page served from port 8797 - another origin - in the in-app
 browser): a no-cors fetch POSTing {"on": true} as text/plain to /api/cmd/arm was SENT by the browser and refused by the
 console (the session log reads "/api/cmd/arm 415 a POST must be sent as JSON..."), the boat still disarmed; the same
@@ -266,16 +272,24 @@ for rel in ["asv.html", "playback.html"] + ["js/" + f for f in sorted(os.listdir
     p = os.path.join(APP, "static", rel)
     if os.path.isfile(p) and p.endswith((".html", ".js")):
         pages.append((rel, open(p, encoding="utf-8").read()))
-posts, unlabeled = 0, []
+# ... A POST WHOSE HEADERS ARE logHeaders() IS LABELED BY IT (the 2026-12-06 follow-ups: the port change and the Water m
+# box send this tab's X-ASV-Client through it) - while logHeaders itself labels the body application/json.
+_lh = re.search(r"function logHeaders\(\)\{(.*?)\n\}", dict(pages).get("asv.html", ""), re.S)
+LH_JSON = bool(_lh) and "application/json" in _lh.group(1)
+posts, unlabeled, via_lh = 0, [], 0
 for rel, src in pages:
     for m in re.finditer(r"method\s*:\s*[\"']POST[\"']", src):
         posts += 1
         call = src[max(0, m.start() - 300): m.end() + 300]
         if "application/json" not in call:
-            unlabeled.append("%s@%d" % (rel, m.start()))
+            if "headers: logHeaders()" in call and LH_JSON:
+                via_lh += 1
+            else:
+                unlabeled.append("%s@%d" % (rel, m.start()))
 check("9. every POST the console's own pages make is labeled application/json, so the rule refuses nothing of theirs",
       lambda: posts >= 5 and not unlabeled,
-      lambda: "%d POSTs found; unlabeled: %s" % (posts, unlabeled or "none"))
+      lambda: "%d POSTs found, %d labeled by logHeaders (which labels JSON: %s); unlabeled: %s"
+      % (posts, via_lh, LH_JSON, unlabeled or "none"))
 # 11-15. A BODY THAT IS NOT WHAT A ROUTE TAKES IS REFUSED IN WORDS, AND EVERY ONE IS ANSWERED (the review of 2026-11-29).
 # A list, a number or null answered 500 naming a Python exception on most routes (13 of the 16 the review probed); a
 # field of the wrong type did on six more; 50 000 nested brackets dropped the connection unanswered (a Stop among them); Content-Length -1 held the thread;

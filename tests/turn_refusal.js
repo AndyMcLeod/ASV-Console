@@ -105,6 +105,16 @@
 //   * the way on still 'Punch Out, then Update'          -> 21f
 //   * the no-chart refusal says nothing of the size      -> 21f
 //
+// PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 6
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 6 caught here, none by a throw alone:
+//   * the no-chart words said wherever the drawing lies   -> 21i
+//   * the place's key ignores the corners                 -> 21i
+//   * the place's key to the kilometer                    -> 21i
+//   * no key taken at a punch with no chart               -> 21f, 21h, 21i
+//   * no key taken at a read that failed                  -> 21g
+//   * the refusal asks the finding, not where it was made -> 21i
+//
 // NOTE: the page's script is <script type="module">, which runs STRICT; these functions are evaluated strict here.
 
 function __crash(e) {
@@ -194,7 +204,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "makesWayKey", "slowestMakingWayKey", "setMsNow",     // the speed a turn is flown at (2026-09-26)
   "sogHull", "isSogKey",                                // which keys are ordered over the ground (2026-11-29): makesWayKey asks
   "patLeadTotal", "leadMetres", "leadInM", "leadOutM", "easeLsM", "roleSpeed", "roleSpeedMS", "depthRange",
-  "kindsSummary", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "commitPattern", "areaOnCard", "resetPattern", "updatePatReadout", "flushRepunch", "punchNow",
+  "kindsSummary", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "commitPattern", "areaOnCard", "resetPattern", "updatePatReadout", "flushRepunch", "punchNow",
   "dropStruckFromPunch", "strikeSelectedRun", "scheduleRepunch", "applyWaterOffset",
   "patternWaypoints",                                    // commitPattern's lines and waypoints (2026-11-06)
   "patUnpunchedRuns",                                    // ... an un-punched pattern's runs (2026-11-28: an area's cell by cell)
@@ -245,7 +255,7 @@ function makeWorld(opts) {
     + PAGE_DECLS.map(decl).join("\n") + "\n"
     + "let pat = {A:null, B:null, C:null, align:0}, patDrag = null, patMoveLast = null, patClip = null, patLead = [], patTrim = [];\n"
     + "let patUnsafe = [], patRed = [], patJoined = false, patDropped = null, patFunnel = null, patRoutes = [], patTransits = [];\n"
-    + "let patNoChart = null;\n"
+    + "let patNoChart = null, patNoChartKey = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
     + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"
@@ -1185,6 +1195,37 @@ const redList = (w) => redOf(w.get().patRed);
               && refAgain && refAgain.short === "S1 was punched and this edit of it is not - Punch Out first",
         () => "S2's edit: " + (refS2 ? refS2.short : "live") + "; a new pattern: " + (refNew21h ? refNew21h.short : "live")
               + "; S1's edit: " + (refS1 ? refS1.short : "live") + "; after Reset and ✎: " + (refAgain ? refAgain.short : "live"));
+
+  // ── 21i. ... AND THE PUNCH'S "NO CHART" IS SAID ONLY OF THE DRAWING IT WAS MADE ON (the 2026-12-06 follow-ups). Kept
+  // until the next punch or Reset, it went on refusing Update S1 in that punch's words after a corner was dragged
+  // elsewhere - a drawing the punch never saw. It is said while the drawing lies where the punch was made (its corners,
+  // alignment and boundary: patPlaceKey); the same corners drawn again keep it, as anything else that changes does.
+  const mv = makeWorld({ features: [FAR()] });
+  mv.mission.surveys = PLAN21();
+  mv.setEdit("S1"); mv.updatePatReadout();
+  const fMv = S.nogo.features, nMv = S.nogo.note;
+  S.nogo.features = []; S.nogo.note = "no ENC coverage here";
+  await safely(() => mv.punchOut());
+  S.nogo.features = fMv; S.nogo.note = nMv;
+  const NC21 = "S1 was punched and Punch Out had no chart to punch this edit against";
+  const PLAIN21 = "S1 was punched and this edit of it is not - Punch Out first";
+  const ref21iAt = mv.punchRefusal();
+  mv.setPat(at(0, 0), at(45, 200), at(10, 0)); mv.updatePatReadout();     // the same corners, drawn again
+  const ref21iSame = mv.punchRefusal();
+  mv.setPat(at(0, 30), at(45, 230), at(10, 30)); mv.updatePatReadout();   // dragged 30 m north
+  const ref21iMoved = mv.punchRefusal(), btn21iMoved = card(mv);
+  mv.setPat(at(0, 0), at(45, 200), at(10, 0)); mv.updatePatReadout();     // and back where it punched
+  const ref21iBack = mv.punchRefusal();
+  check("21i. ... and the punch's 'no chart' is said of the drawing it was made on: the same corners drawn again keep "
+        + "it; dragged elsewhere the edit asks for Punch Out in the plain words, on the button too; back where it "
+        + "punched, that punch's finding stands again",
+        () => ref21iAt && ref21iAt.short === NC21 && ref21iSame && ref21iSame.short === NC21
+              && ref21iMoved && ref21iMoved.short === PLAIN21 && btn21iMoved.disabled === true
+              && btn21iMoved.note === ref21iMoved.text && !/no chart/.test(btn21iMoved.title + btn21iMoved.note)
+              && ref21iBack && ref21iBack.short === NC21,
+        () => "at the punch: " + (ref21iAt ? ref21iAt.short : "live") + "; drawn again: "
+              + (ref21iSame ? ref21iSame.short : "live") + "; moved: " + (ref21iMoved ? ref21iMoved.short : "live")
+              + " (button: " + btn21iMoved.title.slice(0, 70) + ") ; back: " + (ref21iBack ? ref21iBack.short : "live"));
 
   __finished = true;
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

@@ -7727,7 +7727,11 @@ let patDropped = null;
 // such a punch - a punch that did not finish leaves a survey as it was, as Punch all's does (repunchSurvey) - and it says
 // what the punch found and the ways on that can work, not "Punch Out first" to a punch that has just run. Nulled as each
 // punch starts, and by resetPattern.
-let patNoChart = null;
+// ⚠ AND ONLY WHILE THE DRAWING LIES WHERE THAT PUNCH WAS (the 2026-12-06 follow-ups): dragged elsewhere, the edit was
+// still refused in the words of a punch of other water ("could not punch this edit of it: no chart came back for it").
+// It is said while the drawing's place is the one the punch was made at (patNoChartKey, patPlaceKey: its corners,
+// alignment and boundary); a drawing moved is asked to Punch Out, as any edit not punched is. tests/turn_refusal.js 21i.
+let patNoChart = null, patNoChartKey = null;
 let patRoutes = [];                            // transits auto-routed around obstacles (amber polylines)
 let patTransits = [];                          // per-gap detour waypoints, interleaved on commit
 // Gaps whose turn only fits at the SLOW radius, keyed by gap index. The run commands the
@@ -8656,14 +8660,22 @@ function waterNowSay(w){
 // ⚠ A MANUAL LEVEL CLEARED OUTSIDE THIS TAB IS SAID IN THIS TAB (the review of b664da5). Any chart tab may change the
 // port, and the tab that did says the clearing in its port-change note; every other tab learned it only from its next
 // frame - the box emptied, the row's "*" went and the guard's chart was rebuilt at the level now in force, without a
-// word. Now that frame says it here, naming the base when it changed. Not this tab's own request (`waterAsking`: a
-// port change or the Water m box in flight) - its reply says what it did.
+// word. Now that frame says it here, naming the base when it changed. Not this tab's own request - its reply says what
+// it did.
+// ⚠ ITS OWN BY WHO ASKED, NOT BY WHAT IS IN FLIGHT (the 2026-12-06 follow-ups). This tab's own requests were counted
+// while in flight (`waterAsking`) and every clearing seen meanwhile was dropped as its own - so one another tab made
+// while this tab's port change or Water m post was out (Find port's is the longest: a geocode and a chart read) was
+// never said here. Each request names this tab (logHeaders' X-ASV-Client), and the console names in every frame the
+// tab whose request last set or cleared the level (`manual_by`, the first 8 characters, as its records cut it).
+// tests/port_slew.js 17g3.
 // ⚠ THE BASE NAMED IS THE ONE THIS MANUAL LEVEL WAS IN FORCE AT (the review of the 2026-12-06 fixes). It was taken
 // only from a frame that saw the level go on, and never let go: a level begun by this tab's own reply (adopted before
 // any frame, so no frame saw it go on) kept the base of the level before it, and its clearing with no change of base
 // named "the change of base" to the port it was typed at. So it is taken from the first frame that sees the level in
 // force, and let go with it. tests/port_slew.js 17g2.
-let waterAsking = 0;              // this tab's own port change or Water m post, in flight
+function myTab(){                 // this tab as the console names it (manual_by) - null in a world with no CLIENT_ID
+  try{ return (typeof CLIENT_ID === "string" && CLIENT_ID) ? CLIENT_ID.slice(0, 8) : null; }catch(e){ return null; }
+}
 let waterManualPort = null;       // the base in force when this tab first saw this manual level in force
 function waterClearFollows(was, now, portId){
   if(now.source === "manual"){
@@ -8672,7 +8684,7 @@ function waterClearFollows(was, now, portId){
   }
   const base = waterManualPort;
   waterManualPort = null;         // no manual level in force: the next one's base is its own
-  if(!was || was.source !== "manual" || waterAsking) return;
+  if(!was || was.source !== "manual" || (now.manual_by != null && now.manual_by === myTab())) return;
   const m = was.offset_m;
   if(typeof m !== "number" || !isFinite(m)) return;
   const moved = portId != null && base != null && portId !== base;
@@ -8683,16 +8695,13 @@ function waterClearFollows(was, now, portId){
 // The level in force as a reply names it: this tab's readouts and the guard's chart (/api/waterlevel, /api/ports).
 function waterAdopt(w){ if(!w) return; water = w; applyWaterOffset(water); updateWaterUI(water); }
 // A POST to /api/ports. Its reply's level is adopted before the new area is read, so the new base's chart is built at
-// the level now in force, and the clearing it may make is said by that reply and not by a frame (waterClearFollows).
+// the level now in force, and the clearing it may make is said by that reply and not by a frame (waterClearFollows:
+// the request names this tab, and the frame names who cleared it).
 async function portsPost(body){
-  waterAsking++;
-  try{
-    const r = await fetch("/api/ports", {method:"POST", headers:{"Content-Type":"application/json"},
-                                         body: JSON.stringify(body)});
-    const d = await r.json().catch(()=>({}));
-    if(r.ok) waterAdopt(d.water);
-    return {r, d};
-  } finally { waterAsking--; }
+  const r = await fetch("/api/ports", {method:"POST", headers: logHeaders(), body: JSON.stringify(body)});
+  const d = await r.json().catch(()=>({}));
+  if(r.ok) waterAdopt(d.water);
+  return {r, d};
 }
 async function switchPort(id){
   if(id === PORT_FIND){ await findPortByName(); return; }
@@ -12177,6 +12186,22 @@ function transitStandoffM(role){
   return guardTransitStandoffM(nogo.buffer || 0, d ? Math.hypot(d.e, d.n) : 0, kn * 0.514444, V.MAX_TURN_RATE_DEG_S);
 }
 
+// WHERE THE DRAWING LIES, AND NOTHING ELSE: its corners, its alignment and its boundary (patNoChart's key).
+function patPlaceKey(){
+  const c = p => p ? p.lat.toFixed(7) + "," + p.lon.toFixed(7) : "-";
+  return [c(pat.A), c(pat.B), c(pat.C), pat.align, boundaryActive() ? boundary.map(c).join(";") : "-"].join("|");
+}
+// What the last punch found when it had no chart - while the drawing still lies where it punched - or null.
+function patNoChartHere(){ return patNoChart && patNoChartKey === patPlaceKey() ? patNoChart : null; }
+// WHY A PUNCH DID NOT FINISH, for a report made after it (Punch all, a run backwards, the clearing): the punch's own
+// finding when it had no chart. These quoted the hint under the card, which the readout has by then put back to its
+// drag hint (updatePatReadout) - so Punch all's banner said "Drag A / B / C ..." for a survey with no chart under it
+// (the 2026-12-06 follow-ups). The hint still, for a punch that stopped for another reason. tests/survey_table.js 24d,
+// tests/auto_clear.js 12c.
+function punchUnfinishedSay(){
+  const nc = patNoChartHere();
+  return "the punch did not finish" + (nc ? ": " + nc : " (" + ($("#sp_hint").textContent || "no chart").slice(0, 120) + ")");
+}
 function patStrikeKey(){
   if(!(pat.A && pat.B && pat.C)) return null;
   const c = p => p ? p.lat.toFixed(7)+","+p.lon.toFixed(7) : "-";
@@ -14027,7 +14052,7 @@ async function runClearing(gen){
       await punchNow();
       if(!live()) return;
       if(!patClip || !patJoined)
-        return endClearing("stopped", "the punch did not finish (" + ($("#sp_hint").textContent || "no chart").slice(0, 120) + ")");
+        return endClearing("stopped", punchUnfinishedSay());
       continue;
     }
     const b = punchBlockers();
@@ -14901,10 +14926,11 @@ function punchRefusal(){
   // can be read, or Reset, which keeps the survey as it is.
   if(!patClip){
     const ed = editingSv ? (mission.surveys || []).find(s => s.id === editingSv) : null;
-    if(ed && ed.punched && patNoChart) return {short: "S" + ed.no + " was punched and Punch Out had no chart to punch this edit against",
+    const nc = ed && ed.punched ? patNoChartHere() : null;
+    if(nc) return {short: "S" + ed.no + " was punched and Punch Out had no chart to punch this edit against",
       note: "Not updated",
       text: "UPDATE S" + ed.no + " REFUSED — S" + ed.no + " was punched, and Punch Out could not punch this edit of it: "
-          + patNoChart + ". Updating now would replace its runs and turns with the pattern UN-punched - its lines as drawn, "
+          + nc + ". Updating now would replace its runs and turns with the pattern UN-punched - its lines as drawn, "
           + "through anything in the way, with no turns between them. Punch Out again once the chart can be read there, "
           + "with the pattern over charted water (and smaller, if the read was refused for its size) - or Reset, which "
           + "keeps S" + ed.no + " as it is."};
@@ -15717,7 +15743,7 @@ async function repunchSurvey(id, opts){
   editingSv = id;
   await punchNow();
   if(editingSv !== id || !surveyById(id)){ resetPattern(); return {id, label, skip: "the edit was ended while it punched"}; }
-  const refused = !patClip ? {short: "the punch did not finish (" + ($("#sp_hint").textContent || "no chart").slice(0, 120) + ")"}
+  const refused = !patClip ? {short: punchUnfinishedSay()}
                            : punchRefusal();
   if(refused){ resetPattern(); return {id, label, refused: refused.short}; }
   await commitPattern();
@@ -23516,14 +23542,14 @@ async function punchOut(cut, slicer){
       // (a read that did not land over the survey - given up for no answer, refused for its size - is said by ITS cause:
       //  the model kept is of other water, and its note is not about this one - 2026-11-16)
       if(!ok && areaAsk.failed){
-        patNoChart = "the chart could not be read over it (" + areaAsk.failed + ")";
+        patNoChart = "the chart could not be read over it (" + areaAsk.failed + ")"; patNoChartKey = patPlaceKey();
         $("#sp_hint").textContent="Punch Out: the chart could not be read over the survey — lines unchanged.";
         showBanner("Punch Out: the chart could not be read over the survey ("+areaAsk.failed+") — survey lines were NOT trimmed."
           + (areaAsk.late ? " Punch Out again to ask for it again" + lateKeeps(areaAsk.failed) + "." : ""));
         updatePatReadout(); return;
       }
       const why=nogo.note||"no ENC features returned";
-      patNoChart = "no chart came back for it (" + why + ")";
+      patNoChart = "no chart came back for it (" + why + ")"; patNoChartKey = patPlaceKey();
       $("#sp_hint").textContent="Punch Out: "+why+" — lines unchanged.";
       showBanner("Punch Out found no ENC coverage here ("+why+") — survey lines were NOT trimmed. Verify the plan manually.");
       updatePatReadout(); return;
@@ -24518,13 +24544,21 @@ function waypointAtPx(clientX, clientY){ const o=originPx(), r=mapEl.getBounding
   const cx=clientX-r.left, cy=clientY-r.top;
   return mission.waypoints.findIndex(p=>{ const s=worldPx(p.lat,p.lon,zoom);
     return Math.hypot(s.x-o.x-cx, s.y-o.y-cy) < 10; }); }
+// A SURVEY WHOSE TURNS WERE MOVED BY HAND IS NO LONGER AS ITS PUNCH BUILT IT (the 2026-12-06 follow-ups). Its stamp
+// (turn_r_m) says its turns were built for a turn speed, and recalcCommittedForSpeed passes such a survey over - while
+// a waypoint dragged or deleted in WPT mode, or a line deleted with its ends, makes turns no punch built. The stamp goes:
+// the survey is judged by its spacing again, as one never stamped is. tests/speed_recalc.js 5l.
+function unstampSurvey(sv){                      // (a waypoint's or a line's own `sv` tag)
+  const s = typeof sv === "string" && sv ? surveyById(sv) : null;
+  if(s && "turn_r_m" in s) delete s.turn_r_m;
+}
 function syncLineEndpoint(oldLL, newLL){ for(const L of mission.lines){
   if(_eqLL(L.a,oldLL)) L.a={lat:newLL.lat,lon:newLL.lon};
   if(_eqLL(L.b,oldLL)) L.b={lat:newLL.lat,lon:newLL.lon}; } }
-function deleteWaypoint(i){ const p={...mission.waypoints[i]}; mission.waypoints.splice(i,1);
+function deleteWaypoint(i){ const p={...mission.waypoints[i]}; mission.waypoints.splice(i,1); unstampSurvey(p.sv);
   mission.lines=mission.lines.filter(L=>!(_eqLL(L.a,p)||_eqLL(L.b,p)));   // drop a line whose endpoint went
   saveMission(); }
-function deleteLineByIndex(li){ const L=mission.lines[li]; if(!L) return; mission.lines.splice(li,1);
+function deleteLineByIndex(li){ const L=mission.lines[li]; if(!L) return; mission.lines.splice(li,1); unstampSurvey(L.sv);
   mission.waypoints=mission.waypoints.filter(p=>!(_eqLL(p,L.a)||_eqLL(p,L.b)));  // + its endpoint waypoints
   // ⚠ AND THE LINE ABOVE IT LOSES ITS SLOW-TURN FLAG, because the reversal that flag
   // described no longer exists. `slow_turn_out` means "the reversal OUT of this line only
@@ -24616,7 +24650,7 @@ window.addEventListener("mouseup", e=>{
   if(wpDrag){ const moved=downAt?Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y):0;
     const i=wpDrag.i; wpDrag=null; downAt=null;
     if(moved<5) deleteWaypoint(i);               // barely moved = click to DELETE the waypoint
-    else saveMission();                          // moved = a drag, keep the new position
+    else { unstampSurvey((mission.waypoints[i] || {}).sv); saveMission(); }   // moved = a drag, keep the new position
     render(); return; }
   const wasDrag = dragging; dragging=false; mapEl.classList.remove("drag");
   if(!wasDrag || !downAt) return;
@@ -32263,11 +32297,11 @@ READING IS ${fmtAge(trust.age_s)} OLD — nothing newer has reached the console,
 }
 $("#sp_water").onchange = ()=>{
   const v = $("#sp_water").value.trim();
-  waterAsking++;                                  // its own clearing is not said back to it as another tab's
-  fetch("/api/waterlevel", {method:"POST", headers:{"Content-Type":"application/json"},
+  // (the post names this tab - logHeaders - so its own clearing is not said back to it as another tab's: manual_by)
+  fetch("/api/waterlevel", {method:"POST", headers: logHeaders(),
     body: JSON.stringify({manual_offset: v==="" ? null : parseFloat(v)})})
     .then(r=>r.json()).then(j=>{ if(j.water){ water=j.water;
-      applyWaterOffset(water); updateWaterUI(water); render(); }}).catch(()=>{}).finally(()=>{ waterAsking--; });
+      applyWaterOffset(water); updateWaterUI(water); render(); }}).catch(()=>{});
 };
 
 // --- environment READOUTS on the vessel-status card ----------------------- //

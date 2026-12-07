@@ -477,7 +477,7 @@ curl -s -X POST localhost:8791/api/vessel -d '{"id":"ben_cworker4"}'  # switch (
 | Flag | Default | Purpose |
 |---|---|---|
 | `--sim` | off | Auto-connect the simulator at start. |
-| `--host` | `127.0.0.1` | Web UI bind address. The console opens its windows at it - at `localhost` for `127.0.0.1` and `0.0.0.0`. |
+| `--host` | `127.0.0.1` | Web UI bind address. The console opens its windows at it - at `localhost` for `127.0.0.1` and `0.0.0.0`. An address it cannot listen on stops it at the start, saying which: a name that does not resolve, or an IPv6 address (it listens on IPv4 only); an address that is not this machine's; or the port in use. |
 | `--port` | `8791` | Web UI port. |
 | `--browser` | `edge` | `edge` / `chrome` / `default` / `none`. |
 | `--vessel ID` | `drix08` | Active vessel profile from `vessels/<id>.json` (hull/speeds/turn/battery/…). |

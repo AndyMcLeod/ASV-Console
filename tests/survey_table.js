@@ -39,6 +39,12 @@
 //   * an un-punched survey stamped    -> 22e
 //   * the stamp not rounded to the mm -> 22e
 //
+// PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 2
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 2 caught here, none by a throw alone:
+//   * the finding never said (the hint always) -> 24d
+//   * Punch all's refusal quotes the hint      -> 24d
+//
 //   node tests/survey_table.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // ASV_HTML, SURVEYS_JS and PASSAGE_JS point this at SIDECAR copies for a mutation run.
@@ -899,6 +905,23 @@ function commit(w, lines, anchors) {
           () => !!r.refused && /did not finish/.test(r.refused)
                 && JSON.stringify(w.mission.lines.filter((l) => l.sv === "S1")) === s1Before,
           () => JSON.stringify(r));
+    // 24d. ... AND PUNCH ALL'S BANNER SAYS WHAT THE PUNCH FOUND (the 2026-12-06 follow-ups). The refusal quoted the hint
+    // under the card, which the readout has by then put back to its drag hint - so the banner said "Drag A / B / C ..."
+    // for a survey with no chart under it. A punch with no chart is named by what it found (env.noChart, as punchOut
+    // leaves it); one that stopped for another reason still quotes the hint.
+    const DRAG = "Drag A / B / C to move the pattern, then Punch Out.";
+    v.env.els["#sp_hint"].textContent = DRAG;
+    v.env.noChart = "no chart came back for it (no ENC coverage here)";
+    await w.punchAll();
+    const b24d = v.env.log.banners.slice(-1)[0] || "";
+    v.env.noChart = null;
+    const r24d = await w.repunchSurvey("S1");
+    check("24d. ... and Punch all's banner says what that punch found - no chart, and why - not the drag hint under the "
+          + "card; a punch that stopped for another reason still quotes the hint",
+          () => b24d.indexOf("REFUSED, left as it was: S1 - the punch did not finish: no chart came back for it (no ENC "
+                             + "coverage here); S2 - the punch did not finish: no chart came back for it") >= 0
+                && !/Drag A/.test(b24d) && r24d.refused === "the punch did not finish (" + DRAG + ")",
+          () => b24d + " | " + JSON.stringify(r24d));
     // 25: backwards
     v.env.log.punches.length = 0;
     v.env.punch = ({ reverse }) => ({ clip: reverse ? SV.runBackwards(pattern(3, 90, 10, 0, 0)) : pattern(3, 90, 10, 0, 0) });
@@ -1204,9 +1227,10 @@ function buildWorld(env) {
     + "const doGoTo = async (t) => { env.log.gotos.push(t); }; const doUpload = async (o) => { env.log.uploads.push(o);"
     + "  if(env.uploadStages !== undefined) pendingNext = env.uploadStages; return env.uploadTakes !== false; };\n"
     // the punch, as the suite says it came out: {clip, red} - or null for a punch that did not finish (no chart)
+    // (... and one with no chart says what it found, as punchOut leaves it - env.noChart, 24d)
     + "const punchNow = async () => { env.log.punches.push({reverse: patReverse, A: pat.A && {...pat.A}});"
-    + "  const r = env.punch ? env.punch({pat, reverse: patReverse}) : null;"
-    + "  if(!r){ patClip = null; return; }"
+    + "  patNoChart = null; const r = env.punch ? env.punch({pat, reverse: patReverse}) : null;"
+    + "  if(!r){ patClip = null; if(env.noChart){ patNoChart = env.noChart; patNoChartKey = patPlaceKey(); } return; }"
     + "  patClip = r.clip; patTransits = r.clip.slice(1).map(() => []); patLead = r.clip.map(() => ({in: 0, out: 0}));"
     + "  patRed = r.red || []; patJoined = true; ANCHORS = {A: pat.A, B: pat.B, C: pat.C, align: pat.align}; };\n"
     // (the distance unit the units pill sets - env.unit, 12e2; km, written in meters, unless a check switches it)
@@ -1240,7 +1264,7 @@ function buildWorld(env) {
     + "const flushRepunch = async () => {}; const updatePatReadout = () => {};\n"
     + "const currentPattern = () => ({anchors: ANCHORS}); const patSourceLines = () => drawn;\n"
     + "const resetPattern = () => { editingSv = null; pat = {A: null, B: null, C: null, align: pat.align}; patClip = null;"
-    + " patRed = []; patReverse = false; };\n"
+    + " patRed = []; patReverse = false; patNoChart = null; };\n"
     + "const recalcCommittedForSpeed = () => {}; const saveMission = () => { env.log.saves++; };\n"
     + "const render = () => {}; const renderLineTable = () => {}; const showBanner = (t) => env.log.banners.push(t);\n"
     + "const flashNote = (t) => env.log.notes.push(t);\n"
@@ -1266,7 +1290,7 @@ function buildWorld(env) {
     + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
        "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "surveyById", "surveyFigures",
        "renderSurveyTable", "cardSurveyId", "surveysChanged", "editSurvey", "deleteSurvey", "moveSurveyRow",
-       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patUnpunchedRuns", "patternWaypoints", "commitPattern",
+       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern",
        // phase 3a
        "lineCovFrame", "lineGeoKey", "trackLineCoverage", "saveLineCov", "lineDoneFrac", "lineDoneSpans", "surveyProgress",
        "surveyTideMoved", "goToSurvey", "uploadFromSurvey", "repunchSurvey", "withCardKept", "punchAll",

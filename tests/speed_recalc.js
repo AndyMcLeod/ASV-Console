@@ -58,6 +58,15 @@
 //   * the remedy named for the only survey over lines not its own -> 5f, 5j
 //   * the radius from the SURVEY speed                            -> (another suite: speed_modes.js 10)
 //
+// PROVEN BY MUTATION, 2026-12-06 (the follow-ups the A-M fixes left; Andy, 2026-12-06: "Fix the follow-ups") - 5
+// mutations RUN against this suite, each one change in a scratch clone of the tree with this suite run there as the
+// hook runs it; 5 caught here, none by a throw alone:
+//   * a drag keeps the stamp                              -> 5l
+//   * a waypoint deleted keeps the stamp                  -> 5l
+//   * a line deleted keeps the stamp                      -> 5l
+//   * the first survey's stamp taken, not the edit's own  -> 5l
+//   * a point of no survey takes the first survey's stamp -> 5l
+//
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
@@ -368,6 +377,56 @@ const REDRAW = "— re-draw and Punch Out again to rebuild them, or drop the spe
   const odd = ["99", null].map(r => { commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r }]); return run("survey"); });
   check("5k. a stamp that is not a number (text, null) is no stamp: the survey is judged by its spacing, as before",
         odd.every(t => t.endsWith(EDIT(1))), odd.map(t => t.slice(t.indexOf("—"), t.indexOf("—") + 12)).join(" | "));
+  run("low");
+}
+
+// 5l. A SURVEY WHOSE TURNS WERE MOVED BY HAND IS JUDGED AGAIN (the 2026-12-06 follow-ups). Its stamp says its turns
+// were built for a turn speed, and 5g passes it over - but a waypoint dragged or clicked away in WPT mode, or a line
+// deleted with its ends, makes turns no punch built, and the banner still passed it over. The edit takes the stamp of
+// its own survey (unstampSurvey). Driven: the page's own deleteWaypoint, deleteLineByIndex and the waypoint drag's
+// mouse-up, lifted as they are, over a plan of two surveys both rebuilt for the speed set now.
+{
+  const UP = "if(wpDrag){ const moved=", UP_END = "render(); return; }";
+  const u0 = H.indexOf(UP), u1 = H.indexOf(UP_END, u0);
+  if (u0 < 0 || u1 < 0) throw new Error("test setup: the waypoint drag's mouse-up moved");
+  const EQ = H.match(/^const _eqLL=.*;$/m);
+  if (!EQ) throw new Error("test setup: _eqLL moved");
+  let saves = 0;
+  // eslint-disable-next-line no-new-func
+  const page = () => new Function("mission", "saveMission", "\"use strict\";\n"
+    + "const render = () => {};\n" + EQ[0] + "\n" + grab("surveyById") + "\n" + grab("unstampSurvey") + "\n"
+    + grab("deleteWaypoint") + "\n" + grab("deleteLineByIndex") + "\n"
+    + "function wpUp(i, px){ let wpDrag = {i}, downAt = {x: 0, y: 0}; const e = {clientX: px, clientY: 0};\n"
+    + H.slice(u0, u1 + UP_END.length) + " }\n"
+    + "return { deleteWaypoint, deleteLineByIndex, wpUp };")(mission, () => { saves++; });
+  const R = s => minTurnRadiusM(s), down = r => Math.floor(r * 1000) / 1000;
+  const PLAN = () => commitSurveys([{ no: 1, n: 6, sp: tight, e0: 0, drawing: true, r: down(R("survey")) },
+                                    { no: 4, n: 6, sp: tight, e0: 3000, drawing: true, r: down(R("survey")) }]);
+  const stamps = () => mission.surveys.map(s => ("turn_r_m" in s ? String(s.no) : "-")).join(",");
+  PLAN();
+  const both = run("survey");
+  PLAN(); page().wpUp(2, 40);                          // S1's third point dragged 40 px: moved, kept
+  const dragged = { st: stamps(), b: run("survey"), n: mission.waypoints.length };
+  PLAN(); page().wpUp(13, 2);                          // S4's second point clicked: deleted
+  const clicked = { st: stamps(), b: run("survey"), n: mission.waypoints.length };
+  PLAN(); page().deleteLineByIndex(7);                 // S4's second line deleted with its ends
+  const lined = { st: stamps(), b: run("survey"), n: mission.lines.length };
+  PLAN(); page().deleteWaypoint(0);                    // S1's first point, deleted by the page's own call
+  const wpDel = stamps();
+  PLAN();
+  mission.waypoints.push({ ...at(9000, 0) }, { ...at(9100, 0), sv: "S9" });   // a free point, one naming no survey
+  page().wpUp(24, 40); page().wpUp(25, 2);
+  const loose = { st: stamps(), b: run("survey") };
+  check("5l. a survey whose turns were moved by hand is JUDGED AGAIN: a waypoint dragged or clicked away in WPT mode, "
+        + "or a line deleted, takes its own survey's stamp - and only that one, the banner naming it; a free point or "
+        + "one naming no survey takes none",
+        both === "" && dragged.st === "-,4" && dragged.b.endsWith(EDIT(1)) && dragged.n === 24
+          && clicked.st === "1,-" && clicked.b.endsWith(EDIT(4)) && clicked.n === 23
+          && lined.st === "1,-" && lined.b.endsWith(EDIT(4)) && lined.n === 11 && wpDel === "-,4"
+          && loose.st === "1,4" && loose.b === "" && saves === 6,
+        JSON.stringify({ both, dragged: dragged.st + " " + dragged.b.slice(dragged.b.indexOf("—"), dragged.b.indexOf("—") + 8),
+                         clicked: clicked.st + " " + clicked.b.slice(clicked.b.indexOf("—"), clicked.b.indexOf("—") + 8),
+                         lined: lined.st, wpDel, loose: loose.st + " " + JSON.stringify(loose.b), saves }));
   run("low");
 }
 

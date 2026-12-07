@@ -45,6 +45,7 @@ import argparse
 import atexit
 import calendar
 import collections
+import errno
 import gc
 import gzip
 import hashlib
@@ -7268,7 +7269,9 @@ class WaterLevel:
     def __init__(self):
         self._lock = threading.Lock()
         self._pos = None
+        self._pos_real = False        # the position held was reported by a real boat (update_position's `real`)
         self._manual = None
+        self._manual_by = None        # the tab whose request last set or cleared the manual level (set_manual's `by`)
         self._last = dict(self.WAITING)
         self._fetched_at = None       # when _last was fetched (epoch)
         self._error = None            # the last pass's failure, if it raised - see _monitor_pass
@@ -7278,46 +7281,64 @@ class WaterLevel:
         self._stop = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def update_position(self, lat, lon):
+    def update_position(self, lat, lon, real=False):
+        """Her fix. `real`: reported by a real boat (Engine._run, any link but the simulator's) - a position no change
+        of base can move, which forget_position(keep_real=True) keeps (the 2026-12-06 follow-ups)."""
         with self._lock:
             old = self._pos
             self._pos = (lat, lon)
+            self._pos_real = bool(real)
         if old is None or _haversine_km(old[0], old[1], lat, lon) > 3.0:
             self._force.set()
 
-    def set_manual(self, offset):
+    def set_manual(self, offset, by=None):
+        """The operator's level, or None to clear it. `by`: the tab that asked (the first 8 characters of its
+        X-ASV-Client), named in every snapshot as `manual_by` - so a tab can tell its own change from another tab's on
+        the frame that carries it, whatever else it has in flight (the 2026-12-06 follow-ups)."""
         # (a finite number or nothing - the 2026-10-16 review, finding 10: json.loads reads `Infinity`, float() keeps it)
         if offset is not None and not math.isfinite(float(offset)):
             raise ValueError("manual water level must be a finite number of meters")
         with self._lock:
             self._manual = None if offset is None else float(offset)
+            self._manual_by = by
 
-    def clear_manual(self):
+    def clear_manual(self, by=None):
         """Drop the manual override and return the number it held (meters) - None when there was none. For a caller
-        that has to SAY what it dropped: a port change (/api/ports, 2026-12-06)."""
+        that has to SAY what it dropped: a port change (/api/ports, 2026-12-06). `by` as set_manual's, named only when
+        there was a level to clear."""
         with self._lock:
             was, self._manual = self._manual, None
+            if was is not None:
+                self._manual_by = by
         return was
 
     def refresh_now(self):
         self._force.set()
 
-    def forget_position(self):
+    def forget_position(self, keep_real=False):
         """FORGET WHERE SHE WAS, AND WHAT WAS READ THERE (the review of b664da5): for a change of base with no boat
         reporting her position. The position held is the last fix fed - the old base's, with no link up - and the level
         read there went on standing as "the nearest station's" in /api/ports' reply and on every tab, at a base it was
         never read for. Back to a console with no fix: nothing read, no surge, no tide chart, no failure, until a fix
         lands (update_position, which reads at once). A read begun before this is not kept when it lands - neither its
         level, its surge, its failure nor a tide chart (`_gen`). tests/reading_age.py 13l-13l3, tests/run_link_control.py
-        22h and 22i (a switch to the port already in force forgets nothing)."""
+        22h and 22i (a switch to the port already in force forgets nothing).
+        ⚠ keep_real: NOT A POSITION A REAL BOAT REPORTED (the 2026-12-06 follow-ups). Her water is where she is, whatever
+        the base, and on a real link that was up a port change forgot it too: chart datum was said until her next fix's
+        read landed. Kept, and so is what was read there. Only a simulator's position goes - the old base's, wherever
+        the change sends the simulator next. Returns whether it forgot. tests/reading_age.py 13m, 13n."""
         with self._lock:
+            if keep_real and self._pos_real:
+                return False
             self._gen += 1
             self._pos = None
+            self._pos_real = False
             self._last = dict(self.WAITING)
             self._fetched_at = None
             self._error = None
             self._tide_cache = None
             self._surge = {"ok": False, "note": "waiting for a tide station"}
+        return True
 
     def _stale(self, gen):
         """True when `gen` is not the generation in force: the read was begun before forget_position. (None is a
@@ -7328,7 +7349,7 @@ class WaterLevel:
     def snapshot(self):
         with self._lock:
             base = dict(self._last)
-            m = self._manual
+            m, by = self._manual, self._manual_by
             fetched, err = self._fetched_at, self._error
             base["surge"] = dict(self._surge)
         if m is not None:
@@ -7345,6 +7366,7 @@ class WaterLevel:
         base["obs_t"] = _coops_epoch(base.get("t")) if base.get("t") else None
         base["fetched_at"] = fetched
         base["monitor_error"] = err
+        base["manual_by"] = by            # the tab that last set or cleared the manual level (set_manual), or None
         # THE STATION'S OWN PAGE, BUILT HERE AND NOWHERE ELSE. The console page opens and
         # re-points the tide window, and it must not carry a second copy of this URL
         # template - two spellings of the same address is how the window ends up on a page
@@ -11681,7 +11703,8 @@ class Engine:
                     if telem.get("lat_deg") is not None and telem.get("lon_deg") is not None:
                         # her track this boot, for a chart page that was asleep (TrackHistory)
                         TRACK_HISTORY.note(self.boot_id, time.time(), telem["lat_deg"], telem["lon_deg"])
-                        WATER.update_position(telem["lat_deg"], telem["lon_deg"])
+                        # (a real boat's fix is hers wherever the base is: a port change keeps it - forget_position)
+                        WATER.update_position(telem["lat_deg"], telem["lon_deg"], real=self._mode != "sim")
                         # SIM-ONLY: locate real weather near the sim vessel so SimVcu
                         # can push it around. Not fed in real mode (real boat, real wx).
                         if self._mode == "sim":
@@ -12272,6 +12295,13 @@ POST_ANY_TYPE = ("/api/cmd/stop", "/api/cmd/pause")
 
 def post_is_json(content_type):
     return (content_type or "").split(";", 1)[0].strip().lower() == "application/json"
+
+
+def _client_tab(handler):
+    """The tab that sent this request: the first 8 characters of its X-ASV-Client - the cut every record names it by -
+    or None (no header; a suite's in-process call, with no request at all)."""
+    h = getattr(handler, "headers", None)
+    return ((h.get("X-ASV-Client") or "")[:8] or None) if h is not None else None
 
 
 def _switch_blocked(st, what):
@@ -13007,27 +13037,34 @@ class Handler(BaseHTTPRequestHandler):
             # ... AND ONLY WHEN THE BASE CHANGED (the review of b664da5): a switch to the port already in force, at the same
             # place - a second tab whose picker had not followed - cleared the level typed for that very water.
             changed = base_in_force() != base_was
-            water_cleared = WATER.clear_manual() if changed else None
+            water_cleared = WATER.clear_manual(by=_client_tab(self)) if changed else None
             # the base in force, its spawn and model, as a record of its own
             log_port_record("switch", found=found, water_cleared=water_cleared)
+            # ⚠ AND THE LEVEL READ AT THE OLD BASE GOES WITH A SIMULATOR'S POSITION THERE (the review of b664da5; the
+            # 2026-12-06 follow-ups). The monitor's position for her is the last fix it was fed. A simulator's is the old
+            # base's: with no link up the level read there stood in this reply and on every tab as "the nearest
+            # station's" at a base it was never read for, and a simulator restarted below at the new base carried it for
+            # a few seconds more, until its first fix's read landed. It is forgotten: chart datum, said "waiting for a
+            # GPS fix", until a fix lands, which reads at once. Forgotten before the restart, so the frame it publishes
+            # says so too (and once more after it: below). A REAL BOAT'S IS KEPT (keep_real): her water is where she is,
+            # whatever the base - on a real link that was up it was forgotten too, and chart datum said until her next
+            # fix's read landed.
+            if changed:
+                WATER.forget_position(keep_real=True)
             if st.get("mode") == "sim":
                 # respawn at the new base - a POWER-CYCLE, not a bare reconnect: HOME stayed at the OLD base (only
                 # reset() cleared it), so the RTH was refused and nothing re-armed it (Engine.power_cycle)
                 _act = next((q for q in PORTS["ports"] if q["id"] == PORTS["active"]), None) or {}
                 ENGINE.power_cycle(None, "Base changed to %s - fresh sim boot at its spawn: energy full, SAFE, no "
                                          "plan or home." % (_act.get("name") or PORTS["active"]))
-            else:
-                # ⚠ AND THE LEVEL READ AT THE OLD BASE GOES WITH HER POSITION THERE (the review of b664da5). With no link
-                # up the monitor's position for her is the last fix it was fed, at the old base, and the level read there
-                # stood in this reply and on every tab as "the nearest station's" at a base it was never read for. It is
-                # forgotten: chart datum, said "waiting for a GPS fix", until a fix lands, which reads at once. On a real
-                # link that is up her next fix reads it again (her water is where she is, whatever the base), and chart
-                # datum is said until that read lands - a few seconds, a station's 15 s timeout at most. The simulator's
-                # power-cycle above (a simulator disconnected too: its mode stays "sim", and the change starts it again)
-                # moves her fix to the new base, which asks it again (update_position) - there the old base's level
-                # stands until that read lands.
+                # ... AND AGAIN ONCE THE OLD SIMULATOR HAS STOPPED: its link was stopped inside power_cycle, and a frame it
+                # was handling then could still feed the old base's fix after the forgetting above, and that fix's read
+                # land as the new base's level. At worst this forgets the new simulator's first fix too - her next one
+                # feeds it again, and reads at once. ONLY WHEN THE BASE CHANGED, as the forgetting above (22i's rule).
+                # tests/reading_age.py 13n.
                 if changed:
                     WATER.forget_position()
+            else:
                 # ⚠ EVERY TAB HEARS OF IT NOW, LINK OR NONE (the review of b664da5). A tab reads the level in force off a
                 # state frame, and with no link up nothing published one: the tab that changed the port went on showing
                 # and applying the level just cleared, and no other tab heard. The power-cycle above publishes its own.
@@ -13060,7 +13097,7 @@ class Handler(BaseHTTPRequestHandler):
                 # fixing). The client saw nothing at all - worse than the ais/radius
                 # shape, which at least answered before dying.
                 try:
-                    WATER.set_manual(None if mo in (None, "") else float(mo))
+                    WATER.set_manual(None if mo in (None, "") else float(mo), by=_client_tab(self))
                 except (TypeError, ValueError):
                     return 400, {"error": "manual_offset must be numeric (meters), or empty to clear"}
                 # ⚠ EVERY TAB HEARS OF IT NOW, LINK OR NONE (the review of the 2026-12-06 fixes), as of a port change: a
@@ -15867,11 +15904,26 @@ def main():
         srv = Server((args.host, args.port), Handler)
     except OSError as e:
         # (the Server's note: another console is serving this port - say so instead of a traceback, or worse, a ghost)
-        msg = ("port %d on %s is in use - another console (or something else) is serving it. Close it, or start this one "
-               "with --port <another>." % (args.port, args.host))
+        # ⚠ ... AND ONLY WHEN IT IS (the 2026-12-06 follow-ups). Every failure to listen was reported as the port in use:
+        # `--host ::1`, or a name that does not resolve, is an address error (the Server is IPv4), and an address that
+        # is not this machine's is refused by the system - "another console is serving it" sent the operator looking
+        # for one. tests/http_contract.py 9b2.
+        if isinstance(e, socket.gaierror):
+            why = "host cannot be used"
+            msg = ("--host %s cannot be listened on: it is not an IPv4 address, or a name that resolves to one (%s). The "
+                   "console listens on IPv4 only - 127.0.0.1 by default, or an address of this machine." % (args.host, e))
+        elif e.errno in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE),
+                         getattr(errno, "WSAEACCES", errno.EACCES)):
+            why = "port in use"
+            msg = ("port %d on %s is in use - another console (or something else) is serving it. Close it, or start this "
+                   "one with --port <another>." % (args.port, args.host))
+        else:
+            why = "cannot listen"
+            msg = ("cannot listen on %s port %d: %s. --host must be an address of this machine - 127.0.0.1 by default."
+                   % (args.host, args.port, e.strerror or e))
         print("ASV Console: " + msg, file=sys.stderr)
         if LOG.enabled:
-            LOG.event("session_end", reason="port in use", error=str(e))
+            LOG.event("session_end", reason=why, error=str(e))
             LOG.close()
         _stop_ais_service()
         sys.exit(2)
