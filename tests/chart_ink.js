@@ -934,7 +934,10 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
                 // (2026-11-16: both carry the Upload's reads as one, `read: rd` - commandReads, tests/unread_water.js 3c)
                 // (2026-11-19, the survey window: and the hold's wait asked between the yield and the routing -
                 // waitPlan since phase 4 (was holdWaitRisk): water reads, a chart read and a search, no routing - so the gap is wider again)
-                && /await ensureNogoCovers\(\[\{lat:asv\.lat, lon:asv\.lon\}, \.\.\.wps\], null, \{plan: true, read: rd\}\);[\s\S]{0,400}?await inkYield\(\);[\s\S]{0,3200}?let lk = null;\s*\n\s*const legsAt = [^\n]*\n\s*const plan = await planInsideChart\(\[\{lat:asv\.lat, lon:asv\.lon\}, \.\.\.wps\], \{plan: true, read: rd\}, \(\) => \{\s*\n\s*const start = /.test(up)
+                // (2026-12-06, the hand-over's P7: and the Upload split's held end - its comment, `holdEnd` and `endHt` - between
+                // legsAt and the plan, and its test against the vessels not under way at the top of the plan's callback, before
+                // `const start =`: mooredHoldTarget, no routing - so both are allowed there; the yield test below is as it was)
+                && /await ensureNogoCovers\(\[\{lat:asv\.lat, lon:asv\.lon\}, \.\.\.wps\], null, \{plan: true, read: rd\}\);[\s\S]{0,400}?await inkYield\(\);[\s\S]{0,3200}?let lk = null;\s*\n\s*const legsAt = [^\n]*\n(?:(?:\s*\/\/[^\n]*\n)*\s*const holdEnd = [^\n]*\n\s*let endHt = null;\s*\n)?\s*const plan = await planInsideChart\(\[\{lat:asv\.lat, lon:asv\.lon\}, \.\.\.wps\], \{plan: true, read: rd\}, \(\) => \{\s*\n(?:\s*if\(holdEnd\)\{[\s\S]{0,400}?\n\s*\}\s*\n)?\s*const start = /.test(up)
                 && !/routePlan\(|planOffThread\(/.test(up.slice(up.indexOf("await inkYield();"), up.indexOf("const plan = await planInsideChart("))),
           "scanChartInk, ensureChartInk and doUpload in static/asv.html");
   }
