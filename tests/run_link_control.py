@@ -154,6 +154,16 @@ caught here, none by a throw alone:
   * a still ROC whose GPS link is lost said as if live                             -> 23
   * a moving ROC home not chased (every ROC home driven as a still one)            -> 23
 
+23b PROVEN BY MUTATION, 2026-12-07 (a still ROC that gets under way during the RTH is chased; the review session's
+follow-ups, "Yes, send them") - 7 mutations RUN the same way, 7 caught here, none by a throw alone:
+  * the run loop never takes up the chase                                          -> 23b
+  * return_home forgets the still ROC                                              -> 23b
+  * any ROC that moves is chased, not only the one the RTH was planned to          -> 23b
+  * the chase taken up while she still lies still                                  -> 23b
+  * the chase taken up with her point as its last target (the old route kept)      -> 23b
+  * the chase taken up and not said                                                -> 23b
+  * the still ROC forgotten at a Stop (a Start of that RTH not chased)             -> 23b
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -1712,6 +1722,99 @@ check("23. RTH TO A HOME ON A ROC THAT IS NOT MOVING keeps the page's routed pla
       and "following the ENC-aware route to home (3 wpts)" in _g["console"]["note"],
       lambda: json.dumps({k: {"wpts": len(v["route"]), "hold": v["hold"], "coast": v["coast"], "follow": v["follow"],
                               "note": v["note"][:96]} for k, v in _g.items()}))
+
+# ── 23b. ... AND ONE THAT GETS UNDER WAY DURING THE RTH IS CHASED FROM THEN ON (2026-12-07) ───────────────────────────
+# Only a home MOVING when RTH was pressed was chased. A ship lying still was driven the page's route to where she lay, and
+# when she got under way the boat drove on to that empty water and station-kept in it. Run on the live loop and the sim:
+# a still ROC is driven her route and not chased while she lies still; another ROC selected meanwhile that is moving is
+# not chased either (re-homing to it is the operator's); and when the ROC the RTH was planned to reads moving, the RTH
+# becomes the chase on that frame - her point alone, no disc - and the note says so. Also after a Stop and a Start of
+# that RTH: the Start resumes the plan to where she lay, and she is still the ROC it was planned to.
+def _wait23(pred, limit=10.0):
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        if pred():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+_hp23b, _hr23b = E.home_provider, E.home_release
+_i23b, _o23b = {}, {}
+
+
+def _snap23b():
+    lk = E._link
+    with E._lock:
+        return {"follow": E._rth_follow, "still": E._rth_still_roc, "behavior": E.behavior, "run": E.run,
+                "plan": [dict(w) for w in (getattr(lk, "_plan", None) or [])],
+                "disc": getattr(lk, "_hold_clear_m", None), "note": E.note or ""}
+
+
+try:
+    _sim()
+    _wait23(lambda: (E.status or {}).get("lat_deg") is not None)
+    if not E.armed:
+        E.set_armed(True)
+    _la, _lo = E.status["lat_deg"], E.status["lon_deg"]
+    _P0 = {"lat": _la + 0.004, "lon": _lo}                           # ~440 m north, where she lies
+    _P1 = {"lat": _la + 0.0045, "lon": _lo + 0.0006}                 # where she has got to, under way
+    _R23b = [{"lat": _la + 0.0015, "lon": _lo + 0.001}, {"lat": _la + 0.003, "lon": _lo + 0.001}, dict(_P0)]
+    _i23b.update(roc_id="ship-1", name="Mothership", kind="ship", moving=False, link="ok", age_s=0.4,
+                 closing_kn=9.0, closable=True, point=dict(_P0))
+    E.set_home_provider(lambda: dict(_i23b, point=dict(_i23b["point"])), release=_hr23b)
+    for _case, _change in (("other", dict(roc_id="ship-2", name="Second ship", moving=True, point=dict(_P1))),
+                           ("same", dict(moving=True, point=dict(_P1))), ("restart", dict(moving=True, point=dict(_P1)))):
+        _i23b.update(roc_id="ship-1", name="Mothership", moving=False, point=dict(_P0))
+        E.return_home(_R23b, 31.0, None)
+        time.sleep(1.0)                                               # some ticks with her still
+        if _case == "restart":
+            E.stop()
+            _wait23(lambda: E.run != "running", 5.0)
+            time.sleep(0.5)
+            E.start()
+            _wait23(lambda: E.run == "running" and E.behavior == "rth", 5.0)
+            time.sleep(0.5)
+        _o23b[_case + "_still"] = _snap23b()
+        _i23b.update(_change)
+        if _case != "other":
+            _wait23(lambda: E._rth_follow and len(getattr(E._link, "_plan", None) or []) == 1, 5.0)
+        else:
+            time.sleep(1.0)
+        _o23b[_case] = _snap23b()
+        E.stop()
+        _wait23(lambda: E.run != "running", 5.0)
+finally:
+    E.set_home_provider(_hp23b, release=_hr23b)
+    try:
+        E.stop()
+    except Exception:
+        pass
+    E.disconnect()
+_s0, _so, _ss = _o23b.get("same_still", {}), _o23b.get("other", {}), _o23b.get("same", {})
+_r0, _rs = _o23b.get("restart_still", {}), _o23b.get("restart", {})
+
+
+def _near23b(w, p):
+    return abs(w["lat"] - p["lat"]) < 1e-9 and abs(w["lon"] - p["lon"]) < 1e-9
+
+
+check("23b. ... AND A STILL ROC THAT GETS UNDER WAY DURING THE RTH IS CHASED FROM THEN ON (was: the boat drove on to the "
+      "empty water where she lay): while she lies still the route and disc stand and nothing is chased; another ROC "
+      "moving is not chased; when she reads moving the RTH becomes the chase on that frame - her new point alone, no "
+      "disc, still an RTH under way - and the note says she got under way; and so after a Stop and a Start of that RTH",
+      lambda: len(_o23b) == 6
+      and _s0["follow"] is False and _s0["still"] == "ship-1" and len(_s0["plan"]) == 3 and _s0["disc"] == 31.0
+      and _so["follow"] is False and len(_so["plan"]) == 3 and _so["disc"] == 31.0
+      and _ss["follow"] is True and _ss["still"] is None and len(_ss["plan"]) == 1 and _near23b(_ss["plan"][0], _P1)
+      and _ss["disc"] is None and _ss["behavior"] == "rth" and _ss["run"] == "running"
+      and "Mothership GOT UNDER WAY - now chasing her (MOVING)" in _ss["note"]
+      and "untested against the chart and the vessels" in _ss["note"]
+      and _r0["follow"] is False and _r0["still"] == "ship-1" and _r0["run"] == "running" and len(_r0["plan"]) == 3
+      and _rs["follow"] is True and len(_rs["plan"]) == 1 and _near23b(_rs["plan"][0], _P1) and _rs["disc"] is None
+      and "GOT UNDER WAY" in _rs["note"],
+      lambda: json.dumps({k: {"follow": v["follow"], "still": v["still"], "wpts": len(v["plan"]), "disc": v["disc"],
+                              "run": v["run"], "note": v["note"][:70]} for k, v in _o23b.items()}))
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))

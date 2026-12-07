@@ -61,6 +61,11 @@ after), 19/19 caught, each failing exactly the checks named (recorded results):
   * "a backtick with no backslash in front of it" in place of the one-pass rule -> 9b
   * what sh prints, read with the escape left on a backtick                  -> 9b, 10
   * check 10's shell left with the machine's own PATH                        -> 10
+
+PROVEN BY MUTATION for 4b (2026-12-07, a checkout whose path holds a space) - 2 mutations RUN in a scratch clone, 2/2
+caught, each by 4b:
+  * the limit script's path passed unquoted
+  * the hook as it was (the path folded into `limit` and run unquoted)
 """
 
 import os
@@ -133,15 +138,16 @@ def probe(body):
         f.write(body)
 
 
-def hook(staged, limit=None, timeout=120):
-    """Run the real hook in the temp repo with `staged` as the staged paths: (exit code, output, seconds)."""
+def hook(staged, limit=None, timeout=120, path=None, cwd=None):
+    """Run the real hook in the temp repo with `staged` as the staged paths: (exit code, output, seconds).
+    `path` and `cwd` (2026-12-07, check 4b): a copy of the hook, and the repo it runs in, elsewhere."""
     env = dict(os.environ)
     env["PATH"] = BIN + os.pathsep + env.get("PATH", "")
     env["FAKE_STAGED"] = "\n".join(staged)
     if limit is not None:
         env["ASV_SUITE_LIMIT_S"] = str(limit)
     t0 = time.time()
-    r = subprocess.run([SH, HOOK], cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8",
+    r = subprocess.run([SH, path or HOOK], cwd=cwd or REPO, env=env, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=timeout)
     return r.returncode, r.stdout + r.stderr, time.time() - t0
 
@@ -237,6 +243,45 @@ try:
     check("4. a suite that HANGS is stopped after the time limit and blocks the commit as TIMED OUT - not held for ever",
           lambda: code_h == 1 and "pre-commit: probe.py TIMED OUT after 3 s" in out_h and secs < 30,
           lambda: "exit %s after %.1f s; %s" % (code_h, secs, (re.findall(r"pre-commit: probe\.py [A-Z ]+[^\n]*", out_h) or ["no verdict"])[0]))
+
+    # ── 4b. A CHECKOUT WHOSE PATH HOLDS A SPACE (2026-12-07) ──────────────────────────────────────────────────
+    # The hook ran its limit script as  $limit $runner "$suite"  with the script's path folded, unquoted, into
+    # `limit`: under "C:/Users/Some One/ASV" sh split it at the space, python was handed a file that does not exist,
+    # and every suite "FAILED" in under a second - 1, 3 and 4 above all failed from such a copy and passed from the
+    # same copy's short 8.3 path. Here the hook and its limit script are copied under a folder whose name holds
+    # spaces, and run in a repo under it too: a passing probe RUNS and passes, a failing one fails as itself, and a
+    # hanging one is stopped at the limit. (The failing probe prints no suite's "FAIL n." line: this check's report
+    # quotes the probe's output, and a reader of suite output - the mutation harness, a person - would take it for
+    # one of this suite's own checks failing.)
+    SPACED =os.path.join(WORK, "a checkout with spaces")
+    SHOOK = os.path.join(SPACED, ".githooks", "pre-commit")
+    SREPO = os.path.join(SPACED, "the repo")
+    os.makedirs(os.path.dirname(SHOOK))
+    os.makedirs(os.path.join(SPACED, "tests", "lib"))
+    os.makedirs(os.path.join(SREPO, "tests"))
+    shutil.copyfile(HOOK, SHOOK)
+    shutil.copyfile(os.path.join(HERE, "lib", "limit.py"), os.path.join(SPACED, "tests", "lib", "limit.py"))
+    SPROBE = os.path.join(SREPO, "tests", "probe.py")
+    sp = {}
+    for kind, body, lim in (("pass", 'print("probe ran")\n', None),
+                            ("fail", 'import sys\nprint("probe: a probe that fails")\nsys.exit(1)\n', None),
+                            ("hang", 'import time\nprint("probe hangs", flush=True)\ntime.sleep(60)\n', 3)):
+        with open(SPROBE, "w", newline="\n") as f:
+            f.write(body)
+        try:
+            sp[kind] = hook(["asv_console.py"], limit=lim, timeout=90, path=SHOOK, cwd=SREPO) if SH else (None, "", 0)
+        except subprocess.TimeoutExpired:
+            sp[kind] = (None, "the hook was still running after 90 s", 90.0)
+    check("4b. ... AND FROM A CHECKOUT WHOSE PATH HOLDS A SPACE: the limit script's path is kept whole, so a passing "
+          "suite runs and passes, a failing one fails as itself, and a hanging one is stopped as TIMED OUT (was: every "
+          "suite FAILED at once, python handed half a path)",
+          lambda: SH and " " in SHOOK and " " in SREPO
+          and sp["pass"][0] == 0 and "probe ran" in sp["pass"][1]
+          and sp["fail"][0] == 1 and "a probe that fails" in sp["fail"][1] and "pre-commit: probe.py FAILED." in sp["fail"][1]
+          and sp["hang"][0] == 1 and "pre-commit: probe.py TIMED OUT after 3 s" in sp["hang"][1] and sp["hang"][2] < 30,
+          lambda: "; ".join("%s: exit %s in %.1f s, %s" % (k, v[0], v[2], asc(" | ".join(
+              ln for ln in v[1].splitlines() if "probe" in ln or "can't open" in ln or "No such file" in ln)[:160]))
+              for k, v in sp.items()))
 
     # ── 5. the advice ──────────────────────────────────────────────────────────────────────
     text = open(HOOK, encoding="utf-8").read()

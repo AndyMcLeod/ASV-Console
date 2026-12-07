@@ -15,6 +15,11 @@
 //   the label without its halo -> 3               search kept legs green again -> 4, 5
 //   the search preview unlabelled -> 4            the Quick Start says green -> 6
 //   the search hint says green -> 6               the route loses its green -> 5
+// (The Quick Start's has had no page to act on since it left for one of its own, 01616c4; check 6 now reads the search
+// hint, and no preview called green anywhere on the page.)
+// PROVEN BY MUTATION, 2026-12-07 (check 6 narrowed), 3 mutations RUN, 3/3 caught: the search hint calls kept legs
+// green -> 6; the hint loses its colors -> 6; a preview called green elsewhere on the page, beside a hint that is
+// right -> 6.
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT; the functions are evaluated strict here.
 
@@ -151,10 +156,16 @@ check("5. the uploaded route is still the only green line and the committed plan
       () => /strokeStyle="rgba\(63,191,107,0\.7\)"/.test(routeBlock) && /rgba\(255,215,106,0\.55\)/.test(commitBlock)
             && (H.match(/rgba\(63,191,107/g) || []).length === 1,
       () => "green strokes in the page: " + (H.match(/rgba\(63,191,107/g) || []).length);
-check("6. the help says cyan: the Quick Start's Punch Out step and the search hint - no preview is called green",
-      () => /segments clip cyan, transits auto-route amber/.test(H) && /\(cyan kept \/ amber routed \/ red blocked\)/.test(H)
-            && !/green kept|segments clip green/.test(H),
-      () => "green-kept wording left: " + ((H.match(/green kept|segments clip green/g) || []).length));
+// (2026-12-07: the Quick Start left the page for one of its own - 01616c4, the chart's ? button, built by
+//  tools/build_quickstart_page.js - and its Punch Out step's colors went with it, so the first half of 6 asked the page
+//  for words it no longer holds and failed on every tree since. 6 asks what the page itself says: the search hint, in
+//  its own words, and no preview called green anywhere on it, in the old phrasings or the turned-round ones.)
+const GREEN_PREVIEW = /green kept|kept green|segments clip green|clip green|green routed/g;
+check("6. the help says cyan: the search hint names its legs cyan kept, amber routed, red blocked - and no preview is "
+      + "called green anywhere on the page",
+      () => /legs clip to nogo \(cyan kept \/ amber routed \/ red blocked\)/.test(H) && !(H.match(GREEN_PREVIEW) || []).length,
+      () => "search hint " + (/legs clip to nogo \(cyan kept \/ amber routed \/ red blocked\)/.test(H) ? "says cyan" : "NOT FOUND")
+            + "; green-preview wording left: " + (H.match(GREEN_PREVIEW) || []).length);
 
 // 7. THE LINES A SURVEY'S WINDOW DEFERRED (the survey window phase 2, 2026-11-19): never flown, so never in an ink that
 // means flown or planned - not the preview's cyan, the route's green, the plan's gold, nor the hops' amber and red or the

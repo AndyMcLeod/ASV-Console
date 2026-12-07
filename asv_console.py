@@ -10337,6 +10337,8 @@ class Engine:
         self._rth_last_target = None   # last arrival point issued to the link (drift throttle)
         self._rth_params = None        # captured run params (arrival/speed/approach) for the chase
         self._rth_lost_link = False    # the ROC's GPS link died MID-chase; said once per outage
+        self._rth_still_roc = None     # the ROC an RTH was planned to while she lay still: chased if she moves (kept
+                                       # over a Stop, as the RTH plan is: a Start resumes it; return_home sets it anew)
         # The chase's re-targets as `plan_loaded` records, at most one per CHASE_LOG_S (see _log_chase).
         self._chase_pending = None
         self._chase_logged = None
@@ -11525,6 +11527,9 @@ class Engine:
                         None if follow else coast_from_m)
         with self._lock:
             self._rth_follow = follow
+            # ⚠ A STILL ROC IS REMEMBERED (2026-12-07): if she gets under way during this RTH, the run loop takes
+            # up the chase (_rth_take_up_chase). tests/run_link_control.py 23b.
+            self._rth_still_roc = intent["roc_id"] if roc and not follow else None
             if follow:
                 m = mission_params()
                 self._rth_params = {"arrival": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
@@ -11533,6 +11538,37 @@ class Engine:
                 self._rth_last_target = dict(home)
                 # the chase's records measure from the target _run_route just recorded, and wait their CHASE_LOG_S
                 self._chase_pending, self._chase_logged, self._chase_logged_t = None, dict(home), time.time()
+
+    def _rth_take_up_chase(self, intent):
+        """The still ROC this RTH was planned to has got under way: chase her from here. The run loop calls it, under
+        its lock, on the frame that first reads her moving.
+
+        ⚠⚠ SHE WAS NOT CHASED, AND THE BOAT WENT ON TO EMPTY WATER (2026-12-07). Only a home MOVING when RTH was pressed
+        was chased (return_home). A ship lying still was driven the page's route to where she lay - round the chart and
+        the vessels, to an end held off her, with a disc certified there - and when she got under way the boat drove on
+        to that water and station-kept in it while the ship steamed off. Now the same RTH becomes the chase: the
+        `_rth_last_target` left empty makes the chase below re-upload her point alone on this same frame, so the route,
+        its held-off end, the disc and the coast all go, as return_home drops them for a moving home. Only the ROC the
+        RTH was planned to: another one selected meanwhile is the operator's to re-home to. And it is not undone if she
+        stops again - a chase to a point that has stopped is a drive to it. tests/run_link_control.py 23b."""
+        m = mission_params()
+        self._rth_still_roc = None
+        self._rth_follow = True
+        self._rth_params = {"arrival": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
+                            "speed": getattr(self._link, "speed_key", None) or m.get("speed", "survey"),
+                            "approach": m.get("approach_radius_m", WP_APPROACH_M)}
+        self._rth_last_target = None
+        self._chase_logged, self._chase_logged_t = None, 0.0
+        warn = "" if intent.get("closable", True) else (
+            " - WARNING: closing at only %.1f kn, the ASV may never overhaul it" % max(0.0, intent.get("closing_kn", 0.0)))
+        # a link already lost is said here, once, and the chase's own once-per-outage latch is set to match
+        self._rth_lost_link = intent.get("link") == "lost"
+        if self._rth_lost_link:
+            warn += (" - WARNING: the ROC's GPS LINK IS LOST (%s s old), so this is where she WAS, not where she is"
+                     % intent.get("age_s"))
+        self.note = ("Return-to-Home: %s GOT UNDER WAY - now chasing her (MOVING)%s. The route planned to where she lay "
+                     "is dropped: the boat drives straight at her arrival point, re-aimed as she moves, untested against "
+                     "the chart and the vessels between." % (intent.get("name") or "the ROC", warn))
 
     # -- telemetry loop ---------------------------------------------------- #
     # ⚠ THE TELEMETRY LOOP SURVIVES ITS OWN FAULTS, AND SAYS SO (review #12, 2026-09-14). It had no
@@ -11748,6 +11784,12 @@ class Engine:
                     # single-waypoint plan only when the point has drifted past ~half the
                     # arrival radius - reusing the link's own waypoint-follow, no separate
                     # pursuit controller. Any command that leaves RTH/running clears it.
+                    # An RTH planned to a still ROC becomes this chase on the frame she first reads
+                    # moving (_rth_take_up_chase), and re-targets on this same frame below.
+                    if (self._rth_still_roc is not None and self.behavior == "rth" and self.run == "running"
+                            and intent and intent["point"] and intent.get("moving")
+                            and intent.get("roc_id") == self._rth_still_roc):
+                        self._rth_take_up_chase(intent)
                     if not (self.behavior == "rth" and self.run == "running"):
                         self._rth_follow = False
                         self._rth_last_target = None

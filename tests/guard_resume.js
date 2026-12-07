@@ -205,9 +205,13 @@ var searchCount = 0;                                    // how many times the la
 // was. `aisPolledAt` is a poll that is always fresh: an EMPTY model, never a STALE one, so the blind
 // banner cannot land in a check that counts banners (tests/ais_avoid.js owns the stale case).
 var aisVessels = [], aisPolledAt = Infinity, aisShow = false, aisAvoid = null;
+// the torn pair (2026-12-07): resumeHeldRun asks the vessels not under way for its way in (wayInKo, the punch's clip),
+// which reads it - never torn here, and no vessel in this world, so every way in is the chart's as it always was
+var aisTorn = false;
 var aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = false, aisKoWantedAt = 0;
 const { aisKeepouts, aisAvoidKeepouts, aisRoundKeepout, convexHull, AIS_KO_STALE_S,
-        AIS_LOOKAHEAD_M, aisInReach, aisReachM } = require("../static/js/ais_keepout.js");   // the ladder's reach (2026-09-29)
+        AIS_LOOKAHEAD_M, aisInReach, aisReachM,
+        aisMooredKeepouts } = require("../static/js/ais_keepout.js");   // the ladder's reach (2026-09-29); the way in's vessels (2026-12-07)
 // the guard's model of slowing down (2026-10-03): the in-gear profile, and the console's command delay
 const { slowLaw, slowProfile, speedStep } = require("../static/js/coast.js"), { SPEED_CMD_LATENCY_S, SPEED_RAMP_KN_S } = require("../static/js/turns.js");
 const { sogHoldKn } = require("../static/js/sogorder.js");   // a speed ordered over the ground (2026-11-29)
@@ -448,6 +452,9 @@ eval([
   // sendSpeed is the one door a speed command reaches the wire by (2026-09-22).
   grab("took"), grab("sendSpeed"), grab("continueAtLow"), grab("resumeHeldSurvey"),
   grab("resumeHeldRun"),
+  // the way in's model where none is handed - the chart's and the vessels not under way - and its words (2026-12-07):
+  // lifted real beside the caller that reaches them on every press (tests/ais_avoid.js 34 drives them)
+  grab("aisMooredClipKeepouts"), grab("wayInKo"), grab("wayInMooredSay"),
   // (2026-11-07) the held bar's way-round words, and the operator's RESUME AT LOW SPEED refused where the way on runs
   // into the chart (resumeRunsInto - the real keepouts.js walk, at the water `sea` says)
   grab("noteAroundRefused"), grab("aroundBarSay"), grab("fmtLevel"), "const sea = { waterOffset: 0 };",

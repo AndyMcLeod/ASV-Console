@@ -270,10 +270,16 @@ SUITE_LIMIT_S=${ASV_SUITE_LIMIT_S:-600}
 # wait returns the moment the child is gone, and limit.py stops the suite's whole process tree. The runner
 # is found beside THIS hook, not in the working directory, so the hook's own suite - which runs it in a
 # temporary repo holding one probe - runs the real one.
+# ⚠ ITS PATH IS KEPT WHOLE (2026-12-07). It was folded into `limit` and run unquoted, so a checkout whose path holds
+# a space ("C:/Users/Some One/ASV") split it there: python was handed a path that does not exist, and EVERY suite
+# "FAILED" in under a second. The path is its own variable, passed quoted; `limit` only says that a limit is in
+# force (the TIMED OUT report reads it). tests/precommit_hook.py 4b runs the hook from such a path.
 limit=""
+LIMIT_PY=""
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 if [ "$have_py" -eq 1 ] && [ -f "$HOOK_DIR/../tests/lib/limit.py" ]; then
-  limit="python $HOOK_DIR/../tests/lib/limit.py $SUITE_LIMIT_S"
+  LIMIT_PY="$HOOK_DIR/../tests/lib/limit.py"
+  limit="tests/lib/limit.py"
 elif timeout --version 2>/dev/null | grep -q GNU; then
   limit="timeout $SUITE_LIMIT_S"
 else
@@ -292,7 +298,11 @@ for suite in tests/*.js tests/*.py; do
     *.py) [ "$have_py"   -eq 1 ] || continue; runner=python ;;
   esac
   echo "pre-commit: $name ..."
-  $limit $runner "$suite"
+  if [ -n "$LIMIT_PY" ]; then
+    python "$LIMIT_PY" "$SUITE_LIMIT_S" $runner "$suite"
+  else
+    $limit $runner "$suite"
+  fi
   rc=$?
   if [ "$rc" -ne 0 ]; then
     echo ""

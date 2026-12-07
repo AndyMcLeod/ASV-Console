@@ -39,6 +39,9 @@
 //          the one from her disc's edge finds no point (hold_point 6g4 holds the geometry), and says so. PROVEN BY MUTATION,
 //          each killed: no fallback, a fallback on any refusal, one taken silently, the flag not passed -> 28b;
 //          the first leg asking from the point -> 21, 28b.
+//   27b    (2026-12-07) the vessels' read is the caller's where it hands one (the Upload's own, asv.html waitPlan),
+//          the shared slot's where it hands none. PROVEN BY MUTATION, 2/2 caught: waitPointAt ignoring the read it is
+//          handed -> 27b; judging none where none is handed (the slot ignored) -> 27b.
 //
 //   node tests/survey_wait.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -1141,6 +1144,26 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
                 && dark.error === "the only water within 500 m of it that would hold her is water the chart was not read over"
                 && nodepth.to && nodepth.depthJudged === false && alone.depthJudged === true && alone.chanKept === true,
           () => JSON.stringify({ alone: [alone.movedM, alone.holdClear], beside: [beside.movedM, beside.e && +beside.e.toFixed(1)], dark: dark.error, nodepth: nodepth.depthJudged }));
+  }
+  {
+    // ── 27b. THE VESSELS' READ IS THE CALLER'S WHERE IT HANDS ONE (2026-12-07): the Upload reads them into a holder of
+    //    its own (asv.html waitPlan) and hands it here as `o.ais` - null for a read that got no answer - so the search is
+    //    judged with that read, not with whatever the shared slot holds; a caller handing none is judged with the slot's.
+    //    A ship moored 10 m from the start, 60 x 12 m, in a read polled now (passageKo lays her clear water round her).
+    const OPEN = () => [area(-2000, 2000, -2000, 2000, 20, 30)];
+    const p = at(10, 0);
+    const READ = () => ({ vessels: [{ mmsi: 366000001, name: "MOORED SHIP", lat: p.lat, lon: p.lon, sog: 0, cog: null,
+                                      heading: 0, nav: 5, length: 60, beam: 12, age: 0 }], polledAt: Date.now() });
+    const askSlot = (slot, o) => { const env = { feats: OPEN(), margins: [] }; const w = waitWorld(env); S.nogo.ais = slot;
+      try { const r = w.waitPointAt(START, 0, o); return { ...r, e: r.to ? xy(r.to).e : null }; } finally { S.nogo.ais = null; } };
+    const own = askSlot(null, { ais: READ() }), none = askSlot(READ(), { ais: null }), slot = askSlot(READ(), {}), clear = askSlot(null, {});
+    check("27b. THE VESSELS' READ IS THE CALLER'S WHERE IT HANDS ONE (the Upload's own, 2026-12-07): with a ship moored 10 m "
+          + "from the start in the read handed, the point is moved off her though the shared slot holds none; with a read "
+          + "handed that got no answer (null) the point stands, though the slot holds her; a caller handing none is judged "
+          + "with the slot's read, as before",
+          () => own.to && own.movedM > 0 && clear.to && clear.movedM === 0
+                && none.to && none.movedM === 0 && slot.to && slot.movedM > 0,
+          () => JSON.stringify({ own: [own.movedM, own.e && +own.e.toFixed(1), own.error], none: none.movedM, slot: slot.movedM, clear: clear.movedM }));
   }
 
   // ── 28. THE RE-APPROACH'S RE-FIND, on the page's own reapproachIfSetOff ────────────────────────────────────────

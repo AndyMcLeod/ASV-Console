@@ -29,6 +29,11 @@
 //       now and the lowest predicted at the start from her arrival to one tide past it, the chart read over the
 //       reach first; no point a refusal; an unread level the deep tier only; none without a start, a wait or a
 //       chart; an error judged as no wait, logged (the search itself: tests/survey_wait.js)
+//   9b  the wait's vessels read is the Upload's own (2026-12-07): the shared slot is not emptied while it runs, the
+//       search is handed the Upload's read, and the slot takes it only once it answers (tests/survey_wait.js 27b).
+//       PROVEN BY MUTATION, 5/5 caught: the read into the shared slot again -> 9, 9b; the slot emptied as the read
+//       begins -> 9b; the slot never given the read -> 9b; the slot given a read that got no answer -> 9b; the wait
+//       searched with the slot, not the Upload's read -> 9b
 //   10  uploadTideRisk: a survey sent well before its start is `early`; Upload's question says so
 //   11  the tide strip: its words, its curve, stale when the card moved, and a refresh asked twice reads twice, never
 //       three times - on the promise, no timer
@@ -394,12 +399,16 @@ console.log("A survey's start time and duration:");
     + "const surveyLabel = (s) => 'S' + s.no; const fmtDist = (m) => Math.round(m) + ' m';\n"
     + "const logClient = (k, o) => logs.push([k, o]);\n"
     + "const ensureNogoCovers = async (pts, pad, o) => { order.push(['cover', pad, o && o.keep, o && o.read]); return env.cover; };\n"
-    // (the ships' read: counted with how many water reads came BEFORE it, and answered or not as the world says)
-    + "const readPassageAis = async (pts) => { order.push(['ais', pts.length, reads.length]); nogo.ais = env.ais ? {vessels: []} : null;"
+    // (the ships' read: counted with how many water reads came BEFORE it, and answered or not as the world says. Into the
+    //  holder it is handed, emptied first, as the page's own (readPassageAis); and what the SHARED slot holds while it runs,
+    //  as anything reading it beside the Upload would find it, is kept: 9b)
+    + "const readPassageAis = async (pts, to = nogo) => { order.push(['ais', pts.length, reads.length]); to.ais = null;"
+    + " await null; env.slotMid = nogo.ais; to.ais = env.ais ? {vessels: [], tag: 'upload'} : null;"
     + " if(env.goneIn) nogo.ready = false; };\n"   // (the model rebuilt while NOAA and the ships were read)
     + "const waterAlongRead = async (line, t0, t1) => { reads.push({n: line.length, t0, t1});"
     + "  return env.noRead ? {points: []} : {points: [{low_m: env.lows && env.lows.length ? env.lows.shift() : env.readLow, km: 4, kind: 'predicted', name: 'Stn'}]}; };\n"
     + "const waitPointAt = (c, level, o) => { if(env.throwIn) throw new Error('boom'); order.push(['point', level, !!(o && o.deepOnly)]);"
+    + "  env.pointAis = o && 'ais' in o ? o.ais : 'none';"
     + "  return env.point || {error: 'the target has under 20 m of clear water and nowhere within 500 m of it holds a boat clear', need: 20, chans: 2, level}; };\n"
     + fns("surveyStartT", "sectionLevel", "fmtLevel", "waitLevelRead", "waitPlan")
     + "return { set surveys(v){ surveys = v; }, set asv(v){ asv = v; }, set water(v){ water = v; }, sea, nogo, waitPlan };");
@@ -487,6 +496,22 @@ console.log("A survey's start time and duration:");
         () => JSON.stringify({ found: found && [found.level, found.tier, found.say.slice(0, 40)], read: [rd0.n, ((rd0.t1 - start) / 3600).toFixed(2)],
                                ord, cov: cov.slice(1, 3), none: none && none.refuse.slice(0, 40), lvNow, unread: pu.slice(1),
                                pieces: pieces.map((x) => +x.toFixed(1)), uncovered: uncovered && !searched, logs: logs.map((l) => l[1].error).slice(0, 2) }));
+
+  // ── 9b. THE WAIT'S VESSELS READ IS THE UPLOAD'S OWN (2026-12-07): read into the shared slot, it emptied `nogo.ais` for as
+  //    long as it ran, and whatever read the slot meanwhile counted no vessel at all ──
+  const SLOT = { vessels: [{ mmsi: 9 }], polledAt: 1 };
+  w.nogo.ais = SLOT; env.point = PT; env.ais = true;
+  const own = await w.waitPlan(hold, RD), midOwn = env.slotMid, handedOwn = env.pointAis, afterOwn = w.nogo.ais;
+  w.nogo.ais = SLOT; env.ais = false;
+  const dead = await w.waitPlan(hold, RD), midDead = env.slotMid, handedDead = env.pointAis, afterDead = w.nogo.ais;
+  env.ais = true; w.nogo.ais = null;
+  check("9b. THE WAIT'S VESSELS READ IS THE UPLOAD'S OWN (was: read into the shared slot, emptying it while it ran): the "
+        + "slot holds the latest read all the while; the wait point is searched with the Upload's read, and the slot "
+        + "takes it once it answers; a read that gets no answer is searched as none and leaves the slot's read standing",
+        () => midOwn === SLOT && own && own.ais === true && handedOwn && handedOwn.tag === "upload" && afterOwn === handedOwn
+              && midDead === SLOT && dead && dead.ais === false && handedDead === null && afterDead === SLOT,
+        () => JSON.stringify({ midOwn: midOwn === SLOT ? "slot" : midOwn, handedOwn, afterOwn: afterOwn === SLOT ? "slot" : afterOwn,
+                               midDead: midDead === SLOT ? "slot" : midDead, handedDead, afterDead: afterDead === SLOT ? "slot" : afterDead }));
 }
 
 // ── 10. uploadTideRisk's `early` ────────────────────────────────────────────────────────────────────────────────

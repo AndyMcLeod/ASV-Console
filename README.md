@@ -973,8 +973,14 @@ asked against her as well: the end an Upload split at a held survey with no star
 (its start - held off her, or the Upload refused, nothing sent); the end of a held Go-To, RTH or transit as it is
 resumed (a vessel berthed there since refuses the resume in words, nothing sent - re-command her); and a **Search**
 pattern, whose legs clip round her as a punch's lines do. The Passage tab's two ends are planned on the chart alone,
-and its banner says so: each section's end is held off her as the section is sent. After a contact has stopped or steered the
-boat off a survey line, the console **brings her back itself** once the contact is clear of
+and its banner says so: each section's end is held off her as the section is sent. Since 2026-12-07 the **way in** of a
+held survey or leg - from where she is to the first waypoint of the way on - is laid round her too on **RESUME AT LOW
+SPEED** and on the console's own return, from the guard's live feed as the punch reads it (Resume from here and the way
+round already had her, in the guard's model): the banner says so (`round AIS: <her>, not under way`), a waypoint she
+sits on is struck there as on the way round, a point to back up to inside her clear water gives up the backtrack (never
+the resume) with her name, and a stale read says the way in was `NOT laid round the vessels not under way`.
+After a contact has stopped or steered the boat off a survey line, the console **brings her back itself** once
+the contact is clear of
 the line for 4 s: it rejoins **100 m back down the line** over water already run, so the
 coverage overlaps, and carries on — with none of the operator's resume latches (no LOW
 hold, no override). A contact that **stays on the line** gets the three answers Andy set out
@@ -3369,7 +3375,9 @@ plain. `tests/path_card.js` 15.
    14 kn transit setting, with no Start command sent. Paused first, the same exchange holds
    her at 0.08 kn until the Start. Everything after that is the pause resume: twelve boat
    lengths back down the line, the way back checked against the chart (and *"no chart"* is
-   not *"clear"*), the backtrack — never the resume — given up when that water is foul, and
+   not *"clear"*) and, since 2026-12-07, the way in laid round the vessels not under way in
+   the AIS feed, the backtrack — never the resume — given up when that water is foul or the
+   point it backs up to lies in such a vessel's clear water, and
    low speed until you press RELEASE LOW on the bar.
 
    **RESUME AT LOW SPEED is refused when the way on runs into the chart (2026-11-07).** The
@@ -6382,7 +6390,9 @@ them. Click **+ Shore** or **+ Ship**, then click the chart to place one:
 Each ROC comes up **STAGED** — edit its position (and a ship's heading and speed)
 while it sits still, then **Confirm** to make it **ACTIVE**. A confirmed ship starts
 steaming; **Hold** stops it and returns it to staged. Only an active ROC may be
-selected as **HOME**, and when HOME is a ship, **Return-to-Home chases it live**.
+selected as **HOME**, and when HOME is a ship under way, **Return-to-Home chases it live**.
+A ship lying still is returned to on the routed path like any HOME, and chased from the
+frame she gets under way: the route to where she lay is dropped, and the note says so.
 
 Two things scale with the **active vessel**, because a single number cannot serve a
 2 m ASV and a 20 m one:

@@ -45,6 +45,17 @@
 //   * resumeHeldLeg never refuses for a vessel at the leg's end     -> 23g2
 //   * resumeHeldLeg asks the leg's FIRST waypoint left, not its end -> 23g2
 //   * resumeHeldLeg says the refusal and sends the leg anyway       -> 23g2
+//
+// PROVEN BY MUTATION, 2026-12-07 (the held resume's way in laid round the vessels not under way; the review session's
+// follow-ups, "Yes, send them") - 8 mutations RUN the same way, 8 caught here, none by a throw alone:
+//   * resumeHeldRun's way in in the chart's model alone again (the press)  -> 34, 34c, 34f
+//   * resumeHeldLeg's way in in the chart's model alone again              -> 34b, 34f
+//   * a stale read laying none and the way in saying nothing of it         -> 34e
+//   * the backtrack point kept inside a stopped vessel's clear water       -> 34d
+//   * the 100 m return striking without banking it for Re-fly             -> 34f
+//   * resumeHeldRun's strike reading the chart's model, not the way in's   -> 14g, 31, 31b, 31e, 31leg, 34c, 34f
+//   * the held Go-To's return striking without banking it                  -> 34f
+//   * the routed way in naming no vessel it went round                     -> 34, 34b
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -407,6 +418,9 @@ eval([
   grab("aisAroundUnderwayTick"),
   // the punch's moored clip (2026-11-04): lifted real, driven by check 32
   grab("aisMooredClipKeepouts"), grab("aisClipSig"),
+  // ... and the held resume's way in laid round the same vessels where no model is handed, with its words (2026-12-07):
+  // resumeHeldRun and resumeHeldLeg call both - lifted real, driven by check 34
+  grab("wayInKo"), grab("wayInMooredSay"),
   // THE RE-FLY OFFER'S WATER TEST (2026-11-05): lifted real with its memo's declaration - the ladder
   // (frame, torn/stale, occupied) and the identity memo are check 33's subject; the cluster, the press
   // and the wiring are tests/survey_break.js's.
@@ -5456,6 +5470,169 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => "pins: clip " + /aisMooredClipKeepouts\(nogo\.frame\)/.test(grab("strikeReady"))
             + ", blockedInfo " + /blockedInfo\(nogo\.frame\.toEN\(wp\), shipsKo, buf\)/.test(grab("strikeReady"))
             + ", rd2 " + /const rd2 = strikeReady\(k\);/.test(grab("reflyStrike")));
+}
+
+// ═══ 34. THE HELD RESUME'S WAY IN IS LAID ROUND THE VESSELS NOT UNDER WAY (2026-12-07) ═══════════════════════════════
+// resumeHeldRun and resumeHeldLeg route the way in - from where she is to the first waypoint of the way on - in
+// `koIn`. Resume from here and the way round hand the guard's model (koRoundHer: every contact in its reach, moving or
+// not); the operator's RESUME AT LOW SPEED and the console's own returns hand nothing, and the way in was certified and
+// routed in the CHART's model alone - so it could run through a ship moored or stopped beside the line, where the punch,
+// the search pattern and a passage all lay those vessels from the same feed (aisMooredClipKeepouts / passageKo). Now the
+// model handed nothing is wayInKo's: the chart's and the vessels not under way in the guard's live feed. This world's
+// router is the stub that records what it was ASKED, so the checks are statements about the model the way in was
+// handed and about the route the command uploaded with the router's answer in front of it.
+// STILL: 20 x 6 m, stopped, no status - her clear water half her length, 10 m round her hull (the real module's rule).
+{
+  const STILL = (e, n) => contact(e, n, { mmsi: 338777000, name: "STILL", heading: 90, length: 20, beam: 6,
+                                          dim: { a: 10, b: 10, c: 3, d: 3 } });
+  const STILL_KIND = "AIS: STILL (20 x 6 m, stopped)";
+  const en = (p) => { const q = ref.toEN(p); return [Math.round(q.e), Math.round(q.n)]; };
+  const BACK_M = 12 * V.VESSEL.hull.loa_m;          // resumeBackM: RESUME_BACK_LENGTHS (12) boat lengths
+  const stillIn = (ko) => !!ko && (ko.polys || []).some(p => p.mmsi === 338777000 && !p.moving)
+                          && !!ko.moored && ko.moored.length === 1 && ko.moored[0].kind === STILL_KIND;
+  // The operator's press on a survey held for the crossing workboat, long gone, with `vessels` in the feed now.
+  const pressSurvey = async (vessels, o = {}) => {
+    surveying(7, [CROSSING()], o); frame(); nowHolding();
+    clock += 60000; aisVessels = vessels; aisPolledAt = o.readAgeS != null ? clock - o.readAgeS * 1000 : clock;
+    aisAvoid = null; sent = []; notes = []; banners = []; logged = []; pinCalls = []; pinNext = o.pin || null;
+    const kept = guardHeld;
+    try { await resumeHeldSurvey(o.opts); await settle(); } finally { pinNext = null; }
+    const up = sent.find(x => x.p === "/api/cmd/upload");
+    const r = { paths: paths().slice(), rte: (up && up.route) || [], asks: pinCalls.slice(), banners: banners.slice(),
+                notes: notes.slice(), logged: logged.slice(), strikes: mission.strikes, kept: kept && guardHeld === kept };
+    resumeSlow = false; guardOverride = null;
+    return r;
+  };
+  // ... and on a Go-To held for PARKED, likewise gone; `o.chart` the chart read again since the hold.
+  const pressLeg = async (vessels, o = {}) => {
+    onLeg("goto", [PARKED()]); frame(); nowHolding();
+    if (o.chart) nogo = { ...nogo, ko: o.chart };
+    clock += 60000; aisVessels = vessels; aisPolledAt = o.readAgeS != null ? clock - o.readAgeS * 1000 : clock;
+    const ep = aisAvoid;
+    aisAvoid = null; sent = []; notes = []; banners = []; logged = []; pinCalls = []; pinNext = o.pin || null;
+    try { await resumeHeldSurvey(o.auto ? { auto: ep } : undefined); await settle(); } finally { pinNext = null; }
+    const c = sent.find(x => x.p === "/api/cmd/goto");
+    const r = { paths: paths().slice(), rte: (c && c.route) || [], asks: pinCalls.slice(), banners: banners.slice(),
+                strikes: mission.strikes };
+    resumeSlow = false; guardOverride = null;
+    return r;
+  };
+
+  // 34. THE SURVEY: STILL lies 11 m north of the line, between her and the point the press backs her up to.
+  const to34 = ll(-BACK_M, 0);
+  const via34 = [ll(-30, -15), ll(-62, -15)];
+  const s34 = await pressSurvey([STILL(-46, 14)],
+    { pin: { route: [...via34, to34], direct: false, routed: true, insideStandoff: false } });
+  const a34 = s34.asks[0];
+  check("34. the operator's RESUME SURVEY AT LOW SPEED with a vessel stopped beside the way back: the way in is routed in "
+        + "a model HOLDING her (the chart's, and the vessels not under way in the live feed) - the router asked once, to the "
+        + "backtrack point, a fly-through - the detour it found uploaded in front of the backtrack, said by name "
+        + "('round AIS: STILL (20 x 6 m, stopped), not under way'); the chart's own model untouched",
+        () => s34.asks.length === 1 && a34.opts.ko !== nogo.ko && stillIn(a34.opts.ko) && a34.opts.flyThrough === true
+              && distTo(a34.to, to34) < 0.5
+              && s34.rte.length === 6 && distTo(s34.rte[0], via34[0]) < 0.5 && distTo(s34.rte[1], via34[1]) < 0.5
+              && distTo(s34.rte[2], to34) < 0.5 && distTo(s34.rte[3], LINE_E.b) < 0.5
+              && s34.banners.some(b => /^SURVEY RESUMED AT LOW SPEED ON THE OPERATOR'S AUTHORITY/.test(b)
+                                       && b.includes("via 2 waypoints clear of ")
+                                       && b.includes(", round " + STILL_KIND + ", not under way"))
+              && nogo.ko === OPEN && OPEN.polys.length === 0,
+        () => "asked " + s34.asks.length + (a34 ? " (model " + (a34.opts.ko === nogo.ko ? "the chart's itself" : (a34.opts.ko.polys || []).length + " polys, moored "
+                + JSON.stringify((a34.opts.ko.moored || []).map(q => q.kind))) + ", to " + JSON.stringify(en(a34.to)) + ")" : "")
+            + "; uploaded " + JSON.stringify(s34.rte.map(en)) + "; banner " + JSON.stringify(s34.banners.slice(-1).map(b => b.slice(0, 330))));
+
+  // 34b. THE LEG: a Go-To held for PARKED; STILL now lies stopped 9 m north of the leg, between her and its next waypoint.
+  const via34b = [ll(80, -20), ll(120, -20)];
+  const l34 = await pressLeg([STILL(100, 12)],
+    { pin: { route: [...via34b, ll(200, 0)], direct: false, routed: true, insideStandoff: false } });
+  const a34b = l34.asks[0];
+  check("34b. ... and the operator's RESUME GO-TO AT LOW SPEED likewise: the way in to the leg's next waypoint routed in a "
+        + "model holding her, the detour sent in front of the leg's own remainder, and said by name",
+        () => l34.asks.length === 1 && a34b.opts.ko !== nogo.ko && stillIn(a34b.opts.ko) && a34b.opts.flyThrough === true
+              && distTo(a34b.to, ll(200, 0)) < 0.5
+              && JSON.stringify(l34.paths) === JSON.stringify(["/api/cmd/speed", "/api/cmd/goto"])
+              && l34.rte.length === 4 && distTo(l34.rte[0], via34b[0]) < 0.5 && distTo(l34.rte[1], via34b[1]) < 0.5
+              && distTo(l34.rte[2], ll(200, 0)) < 0.5 && distTo(l34.rte[3], ll(200, 60)) < 0.5
+              && l34.banners.some(b => /^GO-TO RESUMED AT LOW SPEED ON THE OPERATOR'S AUTHORITY/.test(b)
+                                       && b.includes("via 2 waypoints clear of her, round " + STILL_KIND + ", not under way")),
+        () => "asked " + l34.asks.length + (a34b ? " (moored " + JSON.stringify(((a34b.opts.ko || {}).moored || []).map(q => q.kind)) + ")" : "")
+            + "; sent " + JSON.stringify(l34.paths) + " " + JSON.stringify(l34.rte.map(en))
+            + "; banner " + JSON.stringify(l34.banners.slice(-1).map(b => b.slice(0, 260))));
+
+  // 34c. A VESSEL SITTING ON THE WAY ON: the strike reads the way in's model (strikePastOccupied), so on the operator's
+  // press too the line's end STILL lies on is struck - said, banked for Re-fly, logged - and the press goes on from the
+  // first waypoint nobody is sitting on, where it used to be handed back with her on it.
+  const s34c = await pressSurvey([STILL(200, 8)]);
+  const g34c = s34c.logged.find(e => e.kind === "guard_low");
+  check("34c. ... a vessel stopped ON the way on is STRUCK on the operator's press as on the way round: the waypoint she "
+        + "sits on struck off the front (no backtrack), said and banked (mission.strikes) and logged with the press - the "
+        + "remainder sent from the first waypoint nobody is sitting on",
+        () => s34c.rte.length === 2 && distTo(s34c.rte[0], ll(200, 60)) < 0.5 && distTo(s34c.rte[1], ll(-200, 60)) < 0.5
+              && Array.isArray(s34c.strikes) && s34c.strikes.length === 1 && s34c.strikes[0].n === 1
+              && JSON.stringify(s34c.strikes[0].by) === JSON.stringify([STILL_KIND])
+              && s34c.banners.some(b => /^SURVEY RESUMED AT LOW SPEED/.test(b) && b.includes("struck 1 waypoint")
+                                        && b.includes(STILL_KIND + " sits on them"))
+              && !!g34c && g34c.data.struck_wpts === 1 && !s34c.banners.some(b => /CANNOT RESUME/.test(b)),
+        () => "uploaded " + JSON.stringify(s34c.rte.map(en)) + ", strikes " + JSON.stringify(s34c.strikes)
+            + ", guard_low " + JSON.stringify(g34c && g34c.data && { struck: g34c.data.struck_wpts })
+            + "; banner " + JSON.stringify(s34c.banners.slice(-1).map(b => b.slice(0, 260))));
+
+  // 34d. THE POINT IT BACKS UP TO lies in STILL's clear water: the router would refuse that target (holdTarget: it sits
+  // in her), and with it the press - so the backtrack is given up, as for a way back the chart closes, and said with her
+  // name; nothing is refused.
+  const s34d = await pressSurvey([STILL(-92, 8)]);
+  check("34d. ... and where the point the press backs her up to lies in a stopped vessel's clear water, the BACKTRACK is "
+        + "given up (never the resume): the remainder sent from the line's end, said 'not clear (AIS: STILL ..., not under "
+        + "way, lies where it would end) — carried on from here, WITHOUT the backtrack', no refusal",
+        () => s34d.rte.length === 3 && distTo(s34d.rte[0], LINE_E.b) < 0.5 && s34d.asks.length === 0
+              && s34d.banners.some(b => /^SURVEY RESUMED AT LOW SPEED/.test(b)
+                                        && b.includes("the way back down line 1 is not clear (" + STILL_KIND
+                                                      + ", not under way, lies where it would end) — carried on from here, WITHOUT the backtrack"))
+              && !s34d.banners.some(b => /CANNOT RESUME/.test(b)),
+        () => "uploaded " + JSON.stringify(s34d.rte.map(en)) + ", asked " + s34d.asks.length
+            + "; banner " + JSON.stringify(s34d.banners.slice(-1).map(b => b.slice(0, 300))));
+
+  // 34e. A STALE READ lays none of them (aisMooredClipKeepouts' own rule) - the chart's model itself - and the routed way
+  // in says so in mooredNote's words, never as a quiet sea. A charted block across the leg (read since the hold) makes the
+  // router the one asked.
+  const BLK = [{ e: 90, n: -5 }, { e: 110, n: -5 }, { e: 110, n: 5 }, { e: 90, n: 5 }];
+  const BLOCK = () => ({ polys: [{ ring: BLK, bb: bbOf(BLK), kind: "a dock / pier" }],
+                         lines: [], points: [], marks: [], sys: [], chans: [] });
+  const via34e = [ll(80, 20), ll(120, 20)];
+  const l34e = await pressLeg([STILL(50, 12)],
+    { chart: BLOCK(), readAgeS: 50, pin: { route: [...via34e, ll(200, 0)], direct: false, routed: true, insideStandoff: false } });
+  const a34e = l34e.asks[0];
+  check("34e. ... on a STALE read (50 s old) none is laid - the router handed the chart's own model - and the routed way "
+        + "in SAYS so: 'NOT laid round the vessels not under way - the AIS read is 50 s old'",
+        () => l34e.asks.length === 1 && a34e.opts.ko === nogo.ko && l34e.rte.length === 4
+              && l34e.banners.some(b => /^GO-TO RESUMED AT LOW SPEED/.test(b)
+                                        && b.includes("via 2 waypoints clear of her, NOT laid round the vessels not under way - the AIS read is 50 s old")),
+        () => "asked " + l34e.asks.length + (a34e ? " (" + (a34e.opts.ko === nogo.ko ? "the chart's model itself" : "another model") + ")" : "")
+            + "; sent " + JSON.stringify(l34e.rte.map(en)) + "; banner " + JSON.stringify(l34e.banners.slice(-1).map(b => b.slice(0, 260))));
+
+  // 34f. THE CONSOLE'S OWN RETURN hands no model either, so its strike reaches them too - and is BANKED, as every other
+  // branch's strike is, so Re-fly can offer it back. Called as aisReturnTick and aisReturnLegTick call it.
+  const BACK_RET = Number((H.match(/^const AIS_RETURN_BACK_M = (\d+);/m) || [0, NaN])[1]);
+  surveying(7, [CROSSING()]); frame(); nowHolding();
+  const ep34f = aisAvoid; aisAvoid = null; clock += 2000; aisVessels = [STILL(200, 8)]; aisPolledAt = clock;
+  sent = []; banners = []; notes = []; logged = []; pinCalls = [];
+  await resumeHeldSurvey({ backM: BACK_RET, auto: ep34f }); await settle();
+  const upF = sent.find(x => x.p === "/api/cmd/upload"), rteF = (upF && upF.route) || [];
+  const runF = { strikes: mission.strikes, rte: rteF, banners: banners.slice() };
+  const l34f = await pressLeg([STILL(200, 8)], { auto: true });
+  check("34f. ... and the console's OWN returns strike there too and BANK it: the 100 m return on a survey (the line's end "
+        + "struck, no backtrack, SURVEY RESUMED saying it) and a held Go-To's return (/api/cmd/goto with the end alone, "
+        + "GO-TO RESUMED saying it) - each in mission.strikes",
+        () => !!ep34f && BACK_RET > 0
+              && runF.rte.length === 2 && distTo(runF.rte[0], ll(200, 60)) < 0.5
+              && Array.isArray(runF.strikes) && runF.strikes.length === 1 && runF.strikes[0].n === 1
+              && runF.banners.some(b => /^SURVEY RESUMED — /.test(b) && b.includes("struck 1 waypoint"))
+              && l34f.rte.length === 1 && distTo(l34f.rte[0], ll(200, 60)) < 0.5
+              && Array.isArray(l34f.strikes) && l34f.strikes.length === 1 && l34f.strikes[0].n === 1
+              && l34f.banners.some(b => /^GO-TO RESUMED — /.test(b) && b.includes("struck 1 waypoint")),
+        () => "survey: sent " + JSON.stringify(runF.rte.map(en)) + ", strikes " + JSON.stringify(runF.strikes && runF.strikes.map(k => k.n))
+            + ", banner " + JSON.stringify(runF.banners.slice(-1).map(b => b.slice(0, 200)))
+            + " | leg: sent " + JSON.stringify(l34f.rte.map(en)) + ", strikes " + JSON.stringify(l34f.strikes && l34f.strikes.map(k => k.n))
+            + ", banner " + JSON.stringify(l34f.banners.slice(-1).map(b => b.slice(0, 200))));
 }
 
 Date.now = realNow;

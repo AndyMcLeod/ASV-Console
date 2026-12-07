@@ -5018,6 +5018,8 @@ function aroundTailIsSame(g, tail){
  * never does (she clears the water herself - the guard owns her live, the ais_keepout.js doctrine), and
  * chart ink, charted features and unknown water never do - those end the scan, and the way-in's own
  * refusal then names them for the operator to re-plan.
+ * (2026-12-07) Where nothing hands the resume a model - the operator's RESUME AT LOW SPEED, the console's returns - the
+ * way in's is wayInKo's, the vessels not under way in it, so those strike as the way round always has.
  *
  * Returns {n, struck: [{wp, kind, line}], lines, m}: drop tail.slice(0, n), each struck entry naming the
  * occupying vessel and the drawn line (lineNo'd - the number the operator reads, for the words and the
@@ -5061,6 +5063,33 @@ function aisMooredClipKeepouts(ref){
 function aisClipSig(polys){
   return (polys || []).map(p => (p.mmsi != null ? p.mmsi : "x") + ":"
     + (p.bb ? [p.bb.x0, p.bb.y0, p.bb.x1, p.bb.y1].map(v => Math.round(v / 5)).join(",") : "?")).sort().join("|");
+}
+/**
+ * THE HELD RESUME'S WAY IN WHERE NO MODEL IS HANDED (2026-12-07): the chart's, and the vessels NOT under way in the guard's
+ * live feed, laid in as the punch lays them (aisMooredClipKeepouts) and named `moored` as passageKo names what it adds. The
+ * operator's RESUME AT LOW SPEED and the console's own returns (aisReturnTick, aisReturnLegTick) hand resumeHeldRun and
+ * resumeHeldLeg no model, so the way in - from where she is to the first waypoint of the way on - was certified and routed
+ * in the chart's alone, and could be laid through a ship moored or at anchor beside the line. A model a caller DOES hand
+ * (resumeFromHere and the way round: koRoundHer) is the guard's, which already holds every contact in its reach, under way
+ * or not, so nothing is added to it. The strike reads this same model (strikePastOccupied: the way in's own), so a vessel
+ * sitting ON the way on is struck there rather than refused. A stale or torn feed lays none - the chart's model itself -
+ * and `stale` is its reason, for the way in's words (wayInMooredSay). {ko, stale}. (tests/ais_avoid.js 34-34f)
+ */
+function wayInKo(){
+  if(!(nogo.ready && nogo.ko && nogo.frame)) return {ko: nogo.ko, stale: null};
+  const c = aisMooredClipKeepouts(nogo.frame);
+  if(!c.polys.length) return {ko: nogo.ko, stale: c.stale ? (c.note || "the AIS read is stale") : null};
+  return {ko: {...nogo.ko, polys: [...(nogo.ko.polys || []), ...c.polys], moored: c.polys}, stale: null};
+}
+/** A ROUTED way in's words for what the chart does not hold (2026-12-07): the vessels not under way in wayInKo's model `w`
+ *  that the straight run fromLL -> toLL came within `bufM` of - what the detour of `viaN` waypoints went round - or, on a
+ *  stale read, that it was NOT laid round them (mooredNote's words). "" for a handed model (`w` null) or nothing to say. */
+function wayInMooredSay(w, fromLL, toLL, bufM, viaN){
+  if(!w) return "";
+  if(w.stale) return ", NOT laid round the vessels not under way - " + w.stale;
+  if(!viaN || !w.ko || !w.ko.moored || !nogo.frame || !fromLL || !toLL) return "";
+  const k = w.ko.moored.filter(q => !legClear(fromLL, toLL, nogo.frame, {polys: [q], lines: [], points: []}, bufM)).map(q => q.kind);
+  return k.length ? ", round " + (k.length <= 2 ? k.join(" and ") : k.length + " vessels") + ", not under way" : "";
 }
 /** The struck stretch in the operator's words: waypoint count, line numbers and who sits on them. */
 function strikeSay(sk){
@@ -12762,7 +12791,9 @@ function waitPointAt(center, level, o){
   const rivers = chanKept ? waitRiverChannels() : [];
   const chans = chanKept ? [...(base.chans || []).filter(c => c && c.ring).map(c => ({ring: c.ring, bb: c.bb, kind: "a navigation channel"})),
                             ...waitBuoyedChannels(base), ...rivers] : [];
-  const moored = passageKo(base);
+  // (`o.ais`, 2026-12-07: the vessels' read the caller took for this search - the Upload's own (waitPlan) - null for one
+  //  that got no answer; with none handed, the shared slot's, as before)
+  const moored = "ais" in o ? passageKo(base, Date.now(), o.ais) : passageKo(base);
   // (`o.polys`: keep-outs of the caller's own, kept buf + need off like every other - the guard's contacts at a
   //  re-find, hours after the Upload's AIS read went stale)
   const own = Array.isArray(o.polys) ? o.polys : [];
@@ -12908,14 +12939,22 @@ async function waitPlan(hold, rd){
     //  in neither term. And the SHIPS LAST - their read is good for 40 s, and NOAA can take longer than that: read
     //  first, they had silently left the search by the time it ran. The phase 4 review.)
     const lv = await waitLevelRead({lat: p.lat, lon: p.lon}, now, st + WAIT_TIDE_S);
-    await readPassageAis([{lat: asv.lat, lon: asv.lon}, {lat: p.lat, lon: p.lon}]);
-    const ais = !!nogo.ais;
+    // ⚠ THE UPLOAD'S OWN READ (2026-12-07). Read into the shared slot, this emptied `nogo.ais` for as long as it ran - up
+    // to PASSAGE_AIS_TIMEOUT_MS a center - so whatever read the slot meanwhile (an ETA row's route, a re-uploaded tail's
+    // disc, tested at its wait point) counted no vessel at all. Read into a holder of its own, the wait judged with it,
+    // and the slot given it only if it answered: one that got no answer leaves the latest read, whose age passageKo
+    // still judges.
+    // (tests/survey_window.js 9b, tests/survey_wait.js 27b)
+    const mine = {ais: null};
+    await readPassageAis([{lat: asv.lat, lon: asv.lon}, {lat: p.lat, lon: p.lon}], mine);
+    if(mine.ais) nogo.ais = mine.ais;
+    const ais = !!mine.ais;
     if(!nogo.ready || !nogo.ko || !nogo.frame)                       // (the chart went while NOAA was read)
       return {...base, chart: true, refuse: "the chart model went while the water was read"};
     const live = sea.waterOffset || 0, read = !!(lv && lv.read);
     const level = Math.min(live, lv ? lv.m : 0);
     const say = lv && lv.m <= live ? lv.say : fmtLevel(live) + ", the water now" + (read ? "" : " (the water over the wait could not be read)");
-    const w = waitPointAt(p, level, {deepOnly: !read});
+    const w = waitPointAt(p, level, {deepOnly: !read, ais: mine.ais});
     if(!w.to) return {...base, level, say, read, refuse: w.error, need: w.need, chans: w.chans, unread: !!w.unread,
                       ...(w.riverOnly ? {riverOnly: true} : {})};
     return {...base, level, say, read, to: w.to, movedM: w.movedM, kind: w.kind, tier: w.tier, holdClear: w.holdClear, need: w.need,
@@ -30209,7 +30248,10 @@ async function resumeHeldLeg(opts){
   const beh = g.leg.behavior, name = legName(g.leg), NAME = legTitle(g.leg);
   const auto = (opts && opts.auto) || null, at = (opts && opts.at) || null;
   const around = !!(opts && opts.around), manual = !!(opts && opts.manual);
-  const koIn = (opts && opts.ko) || nogo.ko;
+  // THE WAY IN'S MODEL: the one handed (the guard's), else the chart's and the vessels not under way now (wayInKo,
+  // 2026-12-07) - the strike below reads it too
+  const wayIn = (opts && opts.ko) ? null : wayInKo();
+  const koIn = (opts && opts.ko) || wayIn.ko;
   const pressedAt = performance.now();           // (the operator's press, when not the console's own: cmdPressedMax)
   // ⚠⚠ THE CONSOLE'S OWN TRY SAYS A REFUSAL ONCE PER EPISODE; THE OPERATOR'S PRESS IS ALWAYS ANSWERED
   // (2026-11-02). With the retry spacing deleted an automatic try goes whenever the model moves - once a second
@@ -30247,7 +30289,8 @@ async function resumeHeldLeg(opts){
   // end was tested when the leg was commanded, and resumed it was not: a ship berthed at it since - the guard's live feed,
   // laid in as the punch lays it (aisMooredClipKeepouts) - and the resume sent her to hold in that ship's clear water,
   // where a command planned now holds her off as off a pier. Refused in words, nothing sent: re-commanded, the end is
-  // planned in that model. A stale or torn feed lays no vessel, as before; the way in is planned below as it was.
+  // planned in that model. A stale or torn feed lays no vessel, as before; the way in is planned below in its own model
+  // (koIn: since 2026-12-07 the vessels not under way are in it where no model was handed - wayInKo).
   // (tests/ais_avoid.js 23g2; passage.js mooredHoldTarget, tests/ais_keepout.js M13)
   const ships = nogo.ready && nogo.ko && nogo.frame ? aisMooredClipKeepouts(nogo.frame).polys : [];
   const endNow = ships.length ? mooredHoldTarget(tail[tail.length - 1], holdOpts(),
@@ -30300,8 +30343,10 @@ async function resumeHeldLeg(opts){
       // the widest line that water has and it keeps the operator's buffer on every meter. What was missing was
       // the sentence, and the guard is what answers the rest - the same words the Go-To banner uses.
       inStd = !!pin.insideStandoff;
+      // (... and what it was laid round that the chart does not hold - the vessels not under way, wayInMooredSay)
       inNote = (via.length ? "via " + via.length + " waypoint" + (via.length === 1 ? "" : "s") + " clear of her"
                            : "direct - the way in is clear")
+             + wayInMooredSay(wayIn, from, tail[rejoinIdx], at ? std : (nogo.buffer || 0), via.length)
              + (inStd ? ", but NOT at the " + fmtDist(std) + " the plan was laid at - there is no way in at that "
                         + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; "
                         + "expect the guard to slow or hold her there" : "");
@@ -30443,6 +30488,9 @@ async function resumeHeldLeg(opts){
               inside_standoff: inStd});
   } else if(auto){
     flashNote("The " + name + " carries on — " + who + " is clear of the way; " + note + ".");
+    // the console's return strikes too since its model holds the vessels not under way (2026-12-07): banked, as every
+    // other branch's strike is, so Re-fly can offer it back (tests/ais_avoid.js 34f)
+    if(sk.n) bankStrike(sk);
     if(planIntent) planIntent.why.push({t:"warn", s:"CARRIED ON after " + who + " cleared the way — " + note + "; the console is still watching"});
     showBanner(NAME + " RESUMED — " + who + " is clear of the way. " + left + " waypoint" + (left === 1 ? "" : "s")
       + " to its end point, " + note + ". Recorded in the session log.");
@@ -30583,8 +30631,11 @@ async function resumeHeldRun(opts){
   // A CHOSEN POINT (2026-09-27): the operator's Resume from here on a held survey, or the console's own
   // way round a contact (aisAroundTick). No backtrack - the remainder starts at that point (or at the
   // waypoint it names) - and the way in is routed against `opts.ko`, the charted model plus the contacts.
+  // Handed none - the operator's press, the console's 100 m return - the chart's and the vessels not under way now
+  // (wayInKo, 2026-12-07): the way in was laid in the chart's alone, through a ship moored beside the line.
   const at = (opts && opts.at) || null;
-  const koIn = (opts && opts.ko) || nogo.ko;
+  const wayIn = (opts && opts.ko) ? null : wayInKo();
+  const koIn = (opts && opts.ko) || wayIn.ko;
   const L = aroundLine(g);                 // ⚠ the walk's own branch test - see aroundLine (2026-11-03)
   const tail = aroundTail(g, at);          // ⚠ ONE expression, shared with the no-op gate - see aroundTail
   // FORWARD-STRIKE (2026-11-04, the pier convergence - see strikePastOccupied): waypoints of the way on that a
@@ -30606,7 +30657,14 @@ async function resumeHeldRun(opts){
     // console already knows something ahead is foul, so "she has just surveyed it" is worth
     // even less than usual as an argument.
     const from = asv ? {lat: asv.lat, lon: asv.lon} : g.at;
-    if(backtrackClear(from, to)){
+    // ⚠ AND NOT BACK INTO A VESSEL NOT UNDER WAY (2026-12-07). The point backed up to is the way in's target, and the
+    // way in is laid round those vessels now (wayInKo): one in a ship's clear water is a target the router refuses, and
+    // the press with it. Given up as a way back the chart closes is - the backtrack, never the resume - and said with
+    // her name. Her test is the strike's own (blockedInfo at the buffer). (tests/ais_avoid.js 34d)
+    const backAt = wayIn && wayIn.ko && wayIn.ko.moored && nogo.frame
+      ? blockedInfo(nogo.frame.toEN(to), {polys: wayIn.ko.moored, lines: [], points: []}, nogo.buffer || 0) : null;
+    const backShip = backAt && backAt.type === "poly" ? backAt.kind : null;
+    if(backtrackClear(from, to) && !backShip){
       backedM = distTo(to, g.mark.at);
       tail.unshift(to);
       // ⚠ lineNo(), like resumeRun's identical sentence. A drawn line the keep-outs cut
@@ -30617,6 +30675,7 @@ async function resumeHeldRun(opts){
     } else {
       note = (nogo.ready && nogo.frame && nogo.ko
               ? "the way back down line " + lineNo(g.mark.line) + " is not clear"
+                + (backShip ? " (" + backShip + ", not under way, lies where it would end)" : "")
               : "the keep-out model is not loaded, so the way back could not be certified")
            + " — carried on from here, WITHOUT the backtrack";
     }
@@ -30667,7 +30726,8 @@ async function resumeHeldRun(opts){
   // own `rejoinIdx`: `tail[0]` is the pick-up only until the way in's detour is unshifted in front of it.
   let rejoinIdx = 0, inStd = false;
   // backtrackClear's own test, against the model the way in is routed by - the charted one, or the
-  // charted one plus the contacts when a chosen point brought them (koIn). No model is not clear.
+  // charted one plus the contacts when a chosen point brought them (koIn), and plus the vessels not under way where
+  // nothing was handed (wayInKo, 2026-12-07). No model is not clear.
   // AT THE STANDOFF when a chosen point brought the contacts in (2026-09-28): her ring is tight now, and a straight
   // leg merely clear of it at the bare buffer would pass her hull inside the guard's standoff - the treadmill again.
   // ⚠⚠⚠ AND THE GATE ASKS THE NUMBER THE BLOCK BELOW IT ASKS (2026-11-03, the third review, measured). `stdIn` is
@@ -30735,6 +30795,8 @@ async function resumeHeldRun(opts){
              + (via.length ? " via " + via.length + " waypoint" + (via.length === 1 ? "" : "s")
                              + " clear of " + (g.kind || "the keep-out")
                            : " direct - the leg is clear")
+             // (... and the vessels not under way it went round, or a stale read's NOT - wayInMooredSay, 2026-12-07)
+             + wayInMooredSay(wayIn, backFrom, firstWp, at ? stdIn : nogo.buffer, via.length)
              + (inStd ? ", but NOT at the " + fmtDist(stdIn) + " the plan was laid at - there is no way in at that "
                         + "clearance, so it keeps your " + fmtDist(nogo.buffer || 0) + " keep-clear buffer only; "
                         + "expect the guard to slow or hold her there" : "");
@@ -30997,6 +31059,9 @@ async function resumeHeldRun(opts){
   }
   if(auto){
     flashNote("Survey resumed — " + auto.kind + " is clear of the line; " + (note || "carrying on") + ".");
+    // the 100 m return strikes too since its model holds the vessels not under way (2026-12-07): banked, as every other
+    // branch's strike is, so Re-fly can offer it back (tests/ais_avoid.js 34f)
+    if(sk.n) bankStrike(sk);
     if(planIntent) planIntent.why.push({t:"warn", s:"RESUMED after " + auto.kind + " cleared the line — "
       + "the survey's remaining " + left + " waypoint" + (left === 1 ? "" : "s") + " were re-uploaded ("
       + (note || "carrying on") + "); the console is still watching"});
