@@ -67,6 +67,15 @@ BRAND = re.compile(r"teledyne|z-?boat(?![_a-z0-9])", re.I)
 CODE_EXT = (".py", ".js", ".html")
 SKIP_DIRS = {"node_modules", ".git", "vessels", "charts", "logs", "ofs_cache", "__pycache__"}
 
+# ⚠⚠ ONE FOLDER HOLDS OTHER CHECKOUTS, NOT THIS ONE. `.claude/worktrees` is where the app keeps
+# its other working copies of this repository: each side session's, and the ones it holds ready
+# for new sessions. Each is the whole tree again, THIS FILE INCLUDED, so walking into them read
+# every other copy's own pattern as a hit, and this checkout failed whenever one existed (five
+# hits, none of them this tree's). Each copy is checked by its own run, in its own checkout,
+# where that folder does not exist. Only that one path is skipped, not every `.claude` and not
+# every `worktrees` folder, and check 5 pins exactly that on a tree of its own.
+OTHER_CHECKOUTS = os.path.join(".claude", "worktrees")
+
 
 # ⚠⚠ THIS FILE IS EXEMPT, AND IT HAS TO BE: a suite that searches for a word must
 # contain that word. The exemption is ONE file, named here rather than left as a quiet hole in
@@ -74,9 +83,11 @@ SKIP_DIRS = {"node_modules", ".git", "vessels", "charts", "logs", "ofs_cache", "
 SELF = os.path.abspath(__file__)
 
 
-def code_files():
-    for root, dirs, names in os.walk(APP):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+def code_files(top=APP):
+    others = os.path.normcase(os.path.join(top, OTHER_CHECKOUTS))
+    for root, dirs, names in os.walk(top):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS
+                   and os.path.normcase(os.path.join(root, d)) != others]
         for n in sorted(names):
             p = os.path.join(root, n)
             if n.endswith(CODE_EXT) and os.path.abspath(p) != SELF:
@@ -168,6 +179,44 @@ check("4. ... and the only file this skips is ITSELF, which it must",
       lambda: "exempt: %s - a suite that searches for a word has to contain it, and that is "
               "the whole exemption. Anything else skipped here is a hole."
               % os.path.basename(SELF))
+
+# -- 5. the one folder it skips is the other checkouts, and only that one -----------------
+# ⚠⚠ A SKIPPED FOLDER IS A HOLE UNLESS SOMETHING PINS IT. The walk runs over a tree laid out
+# in a scratch folder, so this holds whether or not this checkout has any worktrees: the two
+# copies under `.claude/worktrees` must not be read, and everything that only looks like them
+# must be - a file beside them in `.claude`, a `worktrees` folder elsewhere, a
+# `.claude/worktrees` deeper down, and the tree's own code.
+import shutil                                                       # noqa: E402
+import tempfile                                                     # noqa: E402
+
+_must_skip = {"another checkout's suite": ".claude/worktrees/side-a/tests/probe.py",
+              "another checkout's page code": ".claude/worktrees/side-b/static/js/probe.js"}
+_must_read = {"the tree's own code": "tests/probe.py",
+              "a file beside them in .claude": ".claude/probe.py",
+              "a worktrees folder elsewhere": "tools/worktrees/probe.js",
+              "a .claude/worktrees deeper down": "static/.claude/worktrees/probe.html"}
+_tree = tempfile.mkdtemp(prefix="sanitization_probe_")
+try:
+    for _rel in list(_must_skip.values()) + list(_must_read.values()):
+        _p = os.path.join(_tree, *_rel.split("/"))
+        os.makedirs(os.path.dirname(_p), exist_ok=True)
+        with open(_p, "w", encoding="utf-8") as _fh:
+            _fh.write("# a probe file, read or not by the walk\n")
+    _seen = {os.path.relpath(p, _tree).replace(os.sep, "/") for p in code_files(_tree)}
+finally:
+    shutil.rmtree(_tree, ignore_errors=True)
+_read_wrongly = sorted(k for k, rel in _must_skip.items() if rel in _seen)
+_missed = sorted(k for k, rel in _must_read.items() if rel not in _seen)
+check("5. ... and the only FOLDER of code it skips is .claude/worktrees - the app's other "
+      "checkouts of this repository, each with its own copy of this file - and only that one",
+      lambda: not _read_wrongly and not _missed,
+      lambda: ("read though another checkout: %s; skipped though this tree's: %s"
+               % (", ".join(_read_wrongly) or "none", ", ".join(_missed) or "none"))
+              if (_read_wrongly or _missed)
+              else "on a tree of its own: both copies under .claude/worktrees skipped, and the "
+                   "tree's own code, a file beside them in .claude, a worktrees folder elsewhere "
+                   "and a .claude/worktrees deeper down all read - each copy is checked by its "
+                   "own run, in its own checkout")
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))

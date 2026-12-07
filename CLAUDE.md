@@ -2067,12 +2067,16 @@ divide-by-1000-then-toFixed fingerprint, and a comment that spelled the pattern 
     without saying so stops being evidence of what was asked for. And where a check names the
     thing exactly, **the PROFILE ID is the sanitized way**: `end_action` 35's detail line reads
     `zboat_1800hs=... drix08=...`, which the pattern's negative lookahead permits on purpose.
-  * **`tests/sanitization.py` — 4 checks.** The code, the **GENERATED DOCUMENTS** (what an
+  * **`tests/sanitization.py` — 5 checks.** The code, the **GENERATED DOCUMENTS** (what an
     outsider is actually handed, and where the last drift survived every rebuild), that the
     **maintainer notes STILL name the sibling** — scoped to CODE, so this file deliberately does,
     and that hit doubles as the **positive control**: if it ever reads zero, either the notes
     were scrubbed by mistake or the pattern has stopped matching anything — and that the only
-    file it skips is **itself**, which a suite searching for a word must.
+    file it skips is **itself**, which a suite searching for a word must. Check 5: the only FOLDER
+    it skips is `.claude/worktrees`, the app's other checkouts of this repository, each with its own
+    copy of this suite - walking into them failed the main checkout whenever one existed. A tree laid
+    out in a scratch folder pins it: the copies there are skipped, while a file beside them in
+    `.claude`, a `worktrees` folder elsewhere and a `.claude/worktrees` deeper down are read.
   * **⚠⚠ AND IT CAUGHT TWO THINGS THE MOMENT IT EXISTED:** its own pattern definition (the
     self-exemption above), and **the shipped technical manual still carrying the name** because
     I had fixed the BUILDER and not yet rebuilt. Check 2 exists for exactly that gap.
