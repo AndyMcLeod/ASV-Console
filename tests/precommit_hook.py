@@ -246,14 +246,14 @@ try:
 
     # ── 4b. A CHECKOUT WHOSE PATH HOLDS A SPACE (2026-12-07) ──────────────────────────────────────────────────
     # The hook ran its limit script as  $limit $runner "$suite"  with the script's path folded, unquoted, into
-    # `limit`: under "C:/Users/Some One/ASV" sh split it at the space, python was handed a file that does not exist,
+    # `limit`: under "D:/asv hook test/ASV" sh split it at the space, python was handed a file that does not exist,
     # and every suite "FAILED" in under a second - 1, 3 and 4 above all failed from such a copy and passed from the
     # same copy's short 8.3 path. Here the hook and its limit script are copied under a folder whose name holds
     # spaces, and run in a repo under it too: a passing probe RUNS and passes, a failing one fails as itself, and a
     # hanging one is stopped at the limit. (The failing probe prints no suite's "FAIL n." line: this check's report
     # quotes the probe's output, and a reader of suite output - the mutation harness, a person - would take it for
     # one of this suite's own checks failing.)
-    SPACED =os.path.join(WORK, "a checkout with spaces")
+    SPACED = os.path.join(WORK, "asv hook test")
     SHOOK = os.path.join(SPACED, ".githooks", "pre-commit")
     SREPO = os.path.join(SPACED, "the repo")
     os.makedirs(os.path.dirname(SHOOK))

@@ -271,7 +271,7 @@ SUITE_LIMIT_S=${ASV_SUITE_LIMIT_S:-600}
 # is found beside THIS hook, not in the working directory, so the hook's own suite - which runs it in a
 # temporary repo holding one probe - runs the real one.
 # ⚠ ITS PATH IS KEPT WHOLE (2026-12-07). It was folded into `limit` and run unquoted, so a checkout whose path holds
-# a space ("C:/Users/Some One/ASV") split it there: python was handed a path that does not exist, and EVERY suite
+# a space ("D:/asv hook test/ASV") split it there: python was handed a path that does not exist, and EVERY suite
 # "FAILED" in under a second. The path is its own variable, passed quoted; `limit` only says that a limit is in
 # force (the TIMED OUT report reads it). tests/precommit_hook.py 4b runs the hook from such a path.
 limit=""
