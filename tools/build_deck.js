@@ -290,11 +290,11 @@ function note(s, t) { s.addNotes(t); }
   note(s, "These four are the ASV project's versions of the lying-telemetry discoveries in the earlier papers. Each began as an operator report or an audit request in plain language, and each resolved into a runtime fact nobody held in advance. The division of labor holds at scale: the expert supplies the suspicion ('seems strange'), the agent supplies the measurement and the mechanism.");
 }
 
-/* ---------------- S9 — verification with teeth ---------------- */
+/* ---------------- S9 — rigorous verification ---------------- */
 {
   const s = pres.addSlide();
   s.background = { color: "FFFFFF" };
-  titleBar(s, "Slot 7, industrialized", "Verification with teeth");
+  titleBar(s, "Slot 7, industrialized", "Rigorous verification");
   s.addShape("roundRect", { x: 0.6, y: 1.6, w: 5.4, h: 4.0, rectRadius: 0.08, fill: { color: DEEP } });
   s.addText("\u201CVerify against something entitled to refuse you.\u201D", { x: 0.95, y: 2.0, w: 4.7, h: 1.4, fontFace: HDR, fontSize: 24, bold: true, color: "FFFFFF", margin: 0 });
   s.addText("Not the previous output. Not a byte-identical hash. A reader, a real Word, a real browser's pixels, the server's own stderr.", { x: 0.95, y: 3.5, w: 4.7, h: 1.6, fontFace: BODY, fontSize: 14, color: "C9D9E8", margin: 0 });

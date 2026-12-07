@@ -10,7 +10,7 @@
 // the depth. Resist adding detail here; add it there.
 //
 // BRAND-FREE BY RULE - see docx_kit.js.
-const { P, H1, H2, B, CODE, TBL, SP, NOTE, TITLE, write } = require("./docx_kit");
+const { P, H1, H2, B, CODE, TBL, SP, NOTE, FIG, TITLE, write } = require("./docx_kit");
 
 const c = [];
 
@@ -32,6 +32,7 @@ c.push(NOTE("WATCH THIS FIRST", "The vessel-status card's Nogo row tells you whe
 
 // ------------------------------------------------------------------
 c.push(H1("2  Get your bearings"));
+c.push(FIG("chart-window.jpg", "The console during a survey, with everything in one window: the top bar, the Path planning card on the left, the vessel-status card and the button column on the right, and the command bar along the bottom. With a second screen, the controls window takes the cards (Ops manual 15)."));
 c.push(TBL(["Where", "What it is"], [
   ["Top bar", "Position, speed, heading, energy, and the SAFETY STATE — it reads SAFE until you arm"],
   ["Right-hand card", "The detailed vessel state, plus a RUN block once anything is planned"],

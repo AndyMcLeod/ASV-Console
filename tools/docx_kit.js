@@ -17,7 +17,7 @@
 const {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType,
   Table, TableRow, TableCell, WidthType, ShadingType,
-  LevelFormat,
+  LevelFormat, ImageRun,
 } = require("docx");
 const fs = require("fs");
 const path = require("path");
@@ -41,11 +41,31 @@ function P(text, opts = {}) {
 function H1(text) { return new Paragraph({ text, heading: HeadingLevel.HEADING_1, spacing: { before: 340, after: 170 } }); }
 function H2(text) { return new Paragraph({ text, heading: HeadingLevel.HEADING_2, spacing: { before: 260, after: 130 } }); }
 function H3(text) { return new Paragraph({ text, heading: HeadingLevel.HEADING_3, spacing: { before: 200, after: 100 } }); }
+function H4(text) { return new Paragraph({ text, heading: HeadingLevel.HEADING_4, spacing: { before: 160, after: 80 } }); }
 function B(text) {
   return new Paragraph({ children: runs(text), numbering: { reference: "bullets", level: 0 }, spacing: { after: 70 } });
 }
 function B2(text) {
   return new Paragraph({ children: runs(text), numbering: { reference: "bullets", level: 1 }, spacing: { after: 60 } });
+}
+// A PROCEDURE: numbered steps, 1, 2, 3 ..., starting again at 1 on every call. Put one under a
+// heading that names the task ("Sending the boat to a point on the chart") and keep it ONE list:
+// the question box (docs/ask_manuals.py) quotes a passage holding a list whole, as a procedure,
+// and a paragraph or a callout between two steps would cut the list in two.
+//   STEPS(["Do this.", "Then this.", ["a detail of that step", "another"], "Then the last."])
+// A string is a step; an array straight after a step is that step's bullets.
+let stepsInstance = 0;
+function STEPS(items) {
+  const inst = ++stepsInstance;
+  const out = [];
+  for (const it of items) {
+    if (Array.isArray(it)) {
+      for (const s of it) out.push(new Paragraph({ children: runs(s), numbering: { reference: "steps", level: 1, instance: inst }, spacing: { after: 50 } }));
+    } else {
+      out.push(new Paragraph({ children: runs(it), numbering: { reference: "steps", level: 0, instance: inst }, spacing: { after: 70 } }));
+    }
+  }
+  return out;
 }
 function CODE(lines) {
   return lines.map(l => new Paragraph({
@@ -61,7 +81,9 @@ function TBL(headers, rows, widths) {
     width: { size: w[t.i], type: WidthType.DXA },
     shading: head ? { type: ShadingType.CLEAR, fill: "DDE5EF" } : undefined,
     margins: { top: 40, bottom: 40, left: 80, right: 80 },
-    children: [new Paragraph({ children: runs(t.s, { size: 19, bold: head }), spacing: { after: 0 } })],
+    // A blank line ("\n\n") in a cell starts a new paragraph in it, so a long cell can be broken up.
+    children: String(t.s).split(/\n\s*\n/).map((s, k, all) => new Paragraph({
+      children: runs(s.trim(), { size: 19, bold: head }), spacing: { after: k < all.length - 1 ? 80 : 0 } })),
   });
   return new Table({
     width: { size: TOTAL, type: WidthType.DXA }, columnWidths: w,
@@ -72,6 +94,41 @@ function TBL(headers, rows, widths) {
   });
 }
 const SP = () => new Paragraph({ text: "", spacing: { after: 60 } });
+
+// A FIGURE: a picture of the console from tools/figures/, then its caption. The figures are
+// screenshots of the simulator taken at 1.5 device pixels per CSS pixel, so a picture is shown at
+// its on-screen size (pixels / 1.5) where that fits, and scaled down to the page width (6.5 in) or
+// to maxIn inches tall otherwise. Numbered Figure 1, 2, ... in each document: write() resets it.
+// No vendor names in a picture: the vessel picker and the session card are masked before capture.
+let figureNo = 0;
+function imageSize(buf) {
+  if (buf.readUInt32BE(0) === 0x89504e47) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), type: "png" };
+  let i = 2;                                       // JPEG: walk the markers to a start-of-frame
+  while (i < buf.length) {
+    const m = buf[i + 1], len = buf.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5), type: "jpg" };
+    i += 2 + len;
+  }
+  throw new Error("not a PNG or JPEG");
+}
+function FIG(file, caption, opts = {}) {
+  const buf = fs.readFileSync(path.join(__dirname, "figures", file));
+  const { w, h, type } = imageSize(buf);
+  const maxW = 96 * (opts.widthIn || 6.5), maxH = 96 * (opts.maxIn || 7.5);
+  let cw = w / 1.5, ch = h / 1.5;                  // CSS pixels = 1/96 in
+  const k = Math.min(1, maxW / cw, maxH / ch);
+  cw = Math.round(cw * k); ch = Math.round(ch * k);
+  figureNo++;
+  return [
+    new Paragraph({
+      children: [new ImageRun({ type, data: buf, transformation: { width: cw, height: ch },
+        altText: { title: "Figure " + figureNo, description: caption, name: file } })],
+      alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 }, keepNext: true,
+    }),
+    new Paragraph({ children: runs("Figure " + figureNo + ". " + caption, { size: 18, italics: true, color: "4a4a4a" }),
+      alignment: AlignmentType.CENTER, spacing: { after: 160 } }),
+  ];
+}
 
 // A CAUTION / NOTE callout: shaded, so a safety-critical line cannot be skimmed past.
 // The operations manual leans on this; nothing else should use it decoratively.
@@ -106,12 +163,19 @@ function write(name, children, opts = {}) {
   // tried to. Flattening HERE rather than spreading at the six call sites fixes them all at
   // once and makes the next helper that returns a list safe by construction.
   children = children.flat(Infinity).filter(x => x != null);
+  figureNo = 0;                       // the next document numbers its figures from 1
   const doc = new Document({
     numbering: {
       config: [{
         reference: "bullets",
         levels: [
           { level: 0, format: LevelFormat.BULLET, text: "•", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 460, hanging: 230 } } } },
+          { level: 1, format: LevelFormat.BULLET, text: "◦", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 860, hanging: 230 } } } },
+        ],
+      }, {
+        reference: "steps",                 // STEPS(): 1. 2. 3., a step's details bulleted under it
+        levels: [
+          { level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 460, hanging: 300 } } } },
           { level: 1, format: LevelFormat.BULLET, text: "◦", alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 860, hanging: 230 } } } },
         ],
       }],
@@ -125,6 +189,8 @@ function write(name, children, opts = {}) {
           run: { size: 26, bold: true, color: "2e5f8a" }, paragraph: { spacing: { before: 260, after: 130 } } },
         { id: "Heading3", name: "Heading 3", basedOn: "Normal", next: "Normal", quickFormat: true,
           run: { size: 22, bold: true, color: "3a3a3a" }, paragraph: { spacing: { before: 200, after: 100 } } },
+        { id: "Heading4", name: "Heading 4", basedOn: "Normal", next: "Normal", quickFormat: true,
+          run: { size: 21, bold: true, italics: true, color: "3a3a3a" }, paragraph: { spacing: { before: 160, after: 80 } } },
       ],
     },
     sections: [{
@@ -141,4 +207,4 @@ function write(name, children, opts = {}) {
   });
 }
 
-module.exports = { runs, P, H1, H2, H3, B, B2, CODE, TBL, SP, NOTE, TITLE, write, MONO, INK, ACCENT };
+module.exports = { runs, P, H1, H2, H3, H4, B, B2, STEPS, CODE, TBL, SP, NOTE, FIG, TITLE, write, MONO, INK, ACCENT };

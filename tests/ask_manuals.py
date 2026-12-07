@@ -220,15 +220,24 @@ check("7. EVERY out-of-scope question is stopped by the gate: nothing is quoted 
       lambda: "%d of %d stopped%s" % (EV["gated"], EV["oos"], (" - passed: " + "; ".join(leaked)) if leaked else ""))
 
 R = LIB.answer("How do I draw a survey pattern?")
-_qs = [p for p in PASSAGES.get("asv-simulator-quick-start", []) if any(h.startswith("4.1 ") for h in p["headings"])]
-_items = [x for lead, run in docx_lists_and_tables(os.path.join(DOCS, "asv-simulator-quick-start.docx"))[0]
-          if lead.endswith("three times:") for x in run]
+# Two lists answer it: the Quick Start's three clicks (4.1) and the Operations manual's numbered procedure (9.1).
+# Whichever ranks first must be quoted whole, word for word, in order.
+_lists = [run for doc, lead_end in (("asv-simulator-quick-start", "three times:"),
+                                    ("asv-simulator-operations-manual", "On the Path planning card:"))
+          for lead, run in docx_lists_and_tables(os.path.join(DOCS, doc + ".docx"))[0]
+          if lead.endswith(lead_end) and len(run) >= 3 and any("corner" in x.lower() for x in run)]
+
+
+def _quoted_in_order(text, items):
+    at = [squash(text).find(squash(x)) for x in items]
+    return all(i >= 0 for i in at) and at == sorted(at)
+
+
 check("8. a how-question over a list is answered as a PROCEDURE: the steps quoted word for word, in order",
-      lambda: R["mode"] == "procedure" and len(_items) == 3
-      and [squash(R["passages"][0]["text"]).find(squash(x)) for x in _items]
-      == sorted(squash(R["passages"][0]["text"]).find(squash(x)) for x in _items)
-      and all(squash(x) in squash(R["passages"][0]["text"]) for x in _items),
+      lambda: R["mode"] == "procedure" and len(_lists) == 2 and bool(R["passages"])
+      and any(_quoted_in_order(R["passages"][0]["text"], items) for items in _lists),
       lambda: "%s: %s" % (R["mode"], R["passages"][0]["path"] if R["passages"] else "none"))
+
 
 # ---- a folder it is dropped into -------------------------------------------------------------------------------- #
 F = temp_dir()
