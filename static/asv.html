@@ -23547,6 +23547,7 @@ async function planInsideChart(pts, opts, plan, what){
     if(rd.late) return lateRefusal();                   // (that read given up: the plan's own water - as its first, above)
     showBanner(what + ": planning again over the chart read along the route" + n);
     await new Promise(r=>setTimeout(r,50));             // the rebuild's paint, and this banner's, before the routing takes the thread
+    gone = off(); if(gone) return gone;                 // (a Stop pressed during that wait - a minute in a hidden tab: no vessels read for a plan withdrawn)
     await readAgain(p.uncharted.pts && p.uncharted.pts.length ? p.uncharted.pts : want);   // the vessels again (above), along the refused route
     gone = off(); if(gone) return gone;
     aisKeepoutsNow();                                   // the contacts, in the frame the new extract set
@@ -23576,6 +23577,7 @@ async function planInsideChart(pts, opts, plan, what){
         if(rd.late) return lateRefusal();
         showBanner(what + ": planning again over the chart read out to the approach's end…");
         await new Promise(r=>setTimeout(r,50));
+        gone = off(); if(gone) return gone;             // (a Stop pressed during that wait: no vessels read for a plan withdrawn, as above)
         // the vessels again, as above: along the plan's own route (any detour a wider read made) out to the approach's end
         await readAgain([pts[0], ...(p.route && p.route.length ? p.route : pts.slice(1)), ...p.approachRead]);
         gone = off(); if(gone) return gone;

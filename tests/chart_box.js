@@ -1181,6 +1181,31 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
                   + seen10m.length + " plan(s) searched | the stall wait: "
                   + JSON.stringify(got10mS && { withdrawn: got10mS.withdrawn, error: got10mS.error }) + ", " + seen10mS.length
                   + " plan(s), " + wide10mS + " wider chart read(s)");
+      // 10n. ... AND ONE PRESSED DURING THE PAINT WAIT BEFORE A PLAN MADE AGAIN (2026-12-08). That 50 ms wait lasts a
+      // second in a hidden tab and a minute once it has been hidden five (10i), and a Stop pressed during it was asked
+      // only after the vessels were read again - a read spent on a plan already withdrawn. Asked as the wait ends now,
+      // after a wide chart read and after the read out to an approach's end: no vessels read again, no plan made again.
+      // PROVEN BY MUTATION, 2026-12-08 - 6 sidecar mutants of the page (ASV_HTML), each one change, 6 of 6 caught by 10n
+      // alone, each on the half it touches (its detail line then reads 2 reads of the vessels there): either stand-down
+      // dropped, moved before its paint wait, or asked and not returned. The page before this change fails both halves.
+      const realSetTimeout10n = globalThis.setTimeout;
+      globalThis.setTimeout = (fn, ms, ...rest) => { if (ms === 50) { routeStopGen++; routeStopName = "STOP"; }
+                                                      return realSetTimeout10n(fn, ms, ...rest); };
+      let got10n = null, seen10n = [], reads10n = -1, got10nA = null, seen10nA = [], reads10nA = -1, n10n = 0;
+      try {
+        got10n = await runWith(null, () => P.planNogoRoute(A, B, {}), "Go-To");
+        seen10n = seen.slice(); reads10n = reads;
+        got10nA = await runWith(null, () => aPlan(++n10n), "Go-To");
+        seen10nA = seen.slice(); reads10nA = reads;
+      } finally { globalThis.setTimeout = realSetTimeout10n; routeStopName = null; }
+      check("10n. ... and a STOP pressed during the PAINT WAIT before a plan made again withdraws the plan there, before "
+            + "the vessels are read again - after a wide chart read, and after the read out to an approach's end",
+            () => w10m(got10n) && seen10n.length === 1 && reads10n === 1
+                  && w10m(got10nA) && seen10nA.length === 1 && reads10nA === 1,
+            () => "the wide read: " + JSON.stringify(got10n && { withdrawn: got10n.withdrawn, error: got10n.error }) + ", "
+                  + seen10n.length + " plan(s), " + reads10n + " read(s) of the vessels | the approach's: "
+                  + JSON.stringify(got10nA && { withdrawn: got10nA.withdrawn, error: got10nA.error }) + ", "
+                  + seen10nA.length + " plan(s), " + reads10nA + " read(s) of the vessels");
     } finally { Date.now = realNow; globalThis.fetch = realFetch; nogo.ais = null; onCover = null; routeStopName = null; }
   }
 
