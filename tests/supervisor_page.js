@@ -36,6 +36,15 @@
 //   the controls window releases on the way out -> 8b
 //   and three of review #14's own, re-run on this harness: a view-only tab commands anyway -> 2, 6b; canCommand
 //   ignores which tab is in charge -> 4b; nobody supervising reads as somebody else -> 6.
+// AND 9c's SEARCHES, HELD AS A RULE (2026-12-07). 9c read "exactly 2 awaited" from 2026-10-12 and failed on master from
+// 2026-12-04, when the approach's plan made again brought a third, awaited too. 6 sidecar mutations RUN (ASV_HTML),
+// 6/6 caught by 9c, none by a crash:
+//   the first plan unawaited -> 9c                         the plan made again unawaited -> 9c
+//   the approach's plan made again unawaited -> 9c (the count of 2 passed it; read from the code, a Stop pressed while
+//     that plan is searched is then never asked, and doGoTo, which asks only `withdrawn`, would send the Go-To)
+//   a busy report in planInsideChart -> 9c                 planHere with no busy report -> 9c
+//   planHere's stamp not made when its search throws -> 9c
+//   and a comment naming plan() and await plan() leaves it green (the control).
 // Review #14's other six (the stop class gated, the bar left live, the stop buttons disabled, the banner re-posted
 // every frame, the guard and the governor acting in every tab) were caught on 2026-09-15 by checks 3, 4, 5 and 8,
 // whose logic this rewrite did not change; they were not re-run.
@@ -793,12 +802,20 @@ check("9b. A GAP THAT ENDS AS A ROUTE SEARCH ENDS is the search, not sleep: no '
     + grab("planHere") + "\nreturn { planHere, end: () => supPlanEnd };")(order, { now: () => 4343 });
   try { await PH2.planHere(() => { order.push("throws"); throw new Error("x"); }); } catch (e) { threw = true; }
   const pic = grab("planInsideChart");
+  // (each search it makes is the caller's `plan`, awaited - HELD AS A RULE, NOT A COUNT, 2026-12-07: "exactly 2 awaited"
+  // was the first plan and the widening's, and the approach's plan made again (2026-12-04) brought a third, awaited too.
+  // One left unawaited is a promise taken for a plan - no widening, no Stop asked after it - wherever it stands.)
+  const picCode = pic.replace(/\/\/[^\n]*/g, "");
+  const searches = (picCode.match(/(?<![\w.])plan\(\)/g) || []).length;
+  const awaited = (picCode.match(/\bawait plan\(\)/g) || []).length;
   check("9c. THE WIRING: a route search on this page's thread (planHere - the route worker's fallback) is preceded by the "
         + "busy report and followed by the stamp, a search that throws too; and planInsideChart reports for none, its "
-        + "searches being the caller's (the route worker, tests/route_worker.js)",
+        + "searches being the caller's (the route worker, tests/route_worker.js), each one awaited",
         () => got === "planned" && order.join(",") === "busy,search,busy2,throws" && end1 === 4242 && threw && PH2.end() === 4343
-              && !/supervisorBusy/.test(pic) && (pic.match(/await plan\(\)/g) || []).length === 2,
-        () => "order " + order.join(",") + "; stamps " + end1 + "/" + PH2.end() + "; threw " + threw);
+              && !/supervisorBusy/.test(pic) && searches > 0 && awaited === searches,
+        () => "order " + order.join(",") + "; stamps " + end1 + "/" + PH2.end() + "; threw " + threw
+              + "; planInsideChart's searches " + awaited + " of " + searches + " awaited"
+              + (/supervisorBusy/.test(pic) ? ", and a busy report in it" : ""));
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);

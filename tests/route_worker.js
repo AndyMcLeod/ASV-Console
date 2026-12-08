@@ -32,6 +32,26 @@
 //   * holdRoute hands ropts to routePlan raw (the survey's model a reference)        -> 7g
 //   * check 5's barge written as before (nav_status / width: a vessel stopped, 40 x 7 m assumed) -> 5, 5b, 5c
 //   * passageAisStale judges by the clock where the search runs, not the ask         -> 5b, 5c
+//
+// AND CHECK 13's STAND-DOWNS, HELD AS A RULE (2026-12-07). 13 read "exactly 8 stand-downs" from 2026-11-16 and failed on
+// master from 2026-12-04, when the approach's read brought its reads and its plan their own (15 now, none dropped). 22
+// sidecar mutations of the page RUN through ASV_HTML, each one change, this suite and tests/supervisor_page.js run as
+// the hook runs them; 18 caught here by 13's own conditions, none by a throw:
+//   * no stand-down after the command's own points read again, the open water's read, the first vessels read, the first
+//     plan, a widening read that failed, the plan's own water read again after a widening, the vessels read again along
+//     the refused route, the plan made again, the read out to the approach's end, the plan's own water read again after
+//     it, or the vessels read again out to it (11 mutants)                                   -> 13
+//   * no stand-down before the first await                                                   -> 13
+//   * the open water's stand-down moved before its read (the count unchanged)               -> 13
+//   * a read added with no stand-down after it (the count unchanged)                        -> 13
+//   * the first plan unawaited                                                               -> 12, 13 (and 9c there)
+//   * the plan made again unawaited; planHere's stamp not made when its search throws       -> 13 (and 9c there)
+//   * planHere with no busy report                                                           -> 5c, 9, 9d, 13 (and 9c)
+//   Not caught by 13: a busy report put back in planInsideChart (this suite stops at 12, whose world has no
+//   supervisorBusy - a throw; 9c there catches it), the approach's plan made again unawaited (9c's alone), and two the
+//   rule allows - no stand-down after the approach's plan made again (the one before the return asks next, with a banner
+//   taken down and a log line between) and none before the return (every await asks its own). Two controls stay green:
+//   a stand-down ADDED after a paint wait - the count went red on that - and a comment naming plan() and await plan().
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -711,24 +731,55 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
   const handler = (id) => { const i = H.indexOf('$("#' + id + '").onclick'); return H.slice(i, H.indexOf("\n$(", i + 10)); };
   const stopH = handler("b_stop"), pauseH = handler("b_pause"), holdH = handler("b_hold"), estopH = handler("b_estop");
   const PIC = grab("planInsideChart"), PH = grab("planHere");
+  // A STOP ASKED FIRST, AND AFTER EACH READ AND EACH PLAN (2026-11-16), through `off()`, which also hands back the
+  // caller's own withdrawal (commandReads, tests/nogo_readout.js 35f). HELD AS A RULE, NOT A COUNT (2026-12-07): this was
+  // "exactly 8 stand-downs", and the approach's read (2026-12-04) and the vessels read again (2026-12-06) each brought
+  // their reads and plans their own, 15 in all - a count goes red for a stand-down added, and stays green for one moved
+  // off a read. Now: planInsideChart asks once before it awaits anything (a Stop pressed during the caller's own read),
+  // and everything it awaits but a timer wait - its points read again, the open water's, the vessels', each widening,
+  // the approach's end, each plan - is followed by the stand-down before its next await or its return. An async
+  // function written inside it (readAgain) is asked where it is called. (The stall wait's own stand-down is driven in
+  // tests/chart_box.js 10m; a paint wait before a plan made again has none, as in 2026-11: a Stop pressed during it is
+  // seen after the read that follows it, before the plan.)
+  const STAND = "gone = off(); if(gone) return gone;";
+  const picOwn = (() => {   // its body, the comments out, and each async function written inside it emptied
+    let s = PIC.slice(PIC.indexOf("{") + 1, PIC.lastIndexOf("}")).replace(/\/\/[^\n]*/g, "");
+    const inner = /async\s+function\b[^(]*\([^)]*\)\s*\{|async\s*(?:\([^)]*\)|\w+)\s*=>\s*\{/;
+    for (let m; (m = inner.exec(s)); ) {
+      let k = m.index + m[0].length - 1, depth = 0;
+      for (;;) { const c = s[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
+      s = s.slice(0, m.index) + "(an async function)" + s.slice(k + 1);
+    }
+    return s;
+  })();
+  const awaits = [...picOwn.matchAll(/\bawait\s+(new Promise|[\w.]+)/g)];
+  const asked = awaits.filter((m) => m[1] !== "new Promise");
+  const unasked = asked.filter((m) => { const n = awaits.indexOf(m);
+    return !picOwn.slice(m.index, n + 1 < awaits.length ? awaits[n + 1].index : picOwn.length).includes(STAND); });
+  const wire13 = {
+    estimate: /planOffThread\(\{op: "nogo"[^\n]*"est"\)/.test(tec) && !/= planNogoRoute\(/.test(tec),
+    stop: /routeStopPressed\("STOP"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/stop"\)/.test(stopH),
+    pause: pauseH.indexOf("resumeRun()") < pauseH.indexOf('routeStopPressed("PAUSE")'),
+    hold: /routeStopPressed\("HOLD"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/hold"/.test(holdH),
+    estop: estopH.indexOf("guiConfirm") < estopH.indexOf('if(on) routeStopPressed("E-STOP")'),
+    callersSearch: /let p = await plan\(\)/.test(PIC) && /p = await plan\(\);/.test(PIC) && !/supervisorBusy/.test(PIC),
+    off: /const off = \(\) => routeStopGen !== stopWas \? withdrawn\(\)/.test(PIC),
+    askedFirst: awaits.length > 0 && picOwn.indexOf(STAND) >= 0 && picOwn.indexOf(STAND) < awaits[0].index,
+    askedAfterEach: asked.length > 0 && !unasked.length,
+    planHere: /await supervisorBusy\(\);\s*\n\s*try\{ return here\(\); \}\s*\n\s*finally\{ supPlanEnd = Date\.now\(\); \}/.test(PH),
+  };
   check("13. THE WIRING: every command's search goes through planOffThread and every caller stands down on `withdrawn`; "
         + "the ETA rows use their own worker; Stop, Pause (pausing, not resuming), Hold and E-STOP (latching, once "
-        + "confirmed) each withdraw a plan in flight; planInsideChart awaits the caller's search and no longer holds the "
-        + "thread itself, and planHere tells the console before it does",
-        () => wiring.every((w) => w.through && w.checks)
-              && /planOffThread\(\{op: "nogo"[^\n]*"est"\)/.test(tec) && !/= planNogoRoute\(/.test(tec)
-              && /routeStopPressed\("STOP"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/stop"\)/.test(stopH)
-              && pauseH.indexOf("resumeRun()") < pauseH.indexOf('routeStopPressed("PAUSE")')
-              && /routeStopPressed\("HOLD"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/hold"/.test(holdH)
-              && estopH.indexOf("guiConfirm") < estopH.indexOf('if(on) routeStopPressed("E-STOP")')
-              && /let p = await plan\(\)/.test(PIC) && /p = await plan\(\);/.test(PIC) && !/supervisorBusy/.test(PIC)
-              // (a Stop asked after EVERY await since 2026-11-16 - each read, the open water's, the plan, each widening - through
-              // `off()`, which also hands back the caller's own withdrawal: commandReads, tests/nogo_readout.js 35f)
-              && /const off = \(\) => routeStopGen !== stopWas \? withdrawn\(\)/.test(PIC)
-              && (PIC.match(/gone = off\(\); if\(gone\) return gone;/g) || []).length === 8
-              && /await supervisorBusy\(\);\s*\n\s*try\{ return here\(\); \}\s*\n\s*finally\{ supPlanEnd = Date\.now\(\); \}/.test(PH),
-        () => wiring.filter((w) => !(w.through && w.checks)).map((w) => w.fn + (w.through ? "" : " not through planOffThread")
-              + (w.checks ? "" : " not checking withdrawn")).join("; ") || "all eight callers wired");
+        + "confirmed) each withdraw a plan in flight; planInsideChart asks whether one was pressed before it awaits "
+        + "anything and after each read and plan it awaits, awaits the caller's search and no longer holds the thread "
+        + "itself, and planHere tells the console before it does",
+        () => wiring.every((w) => w.through && w.checks) && Object.values(wire13).every(Boolean),
+        () => [...wiring.filter((w) => !(w.through && w.checks)).map((w) => w.fn + (w.through ? "" : " not through planOffThread")
+                 + (w.checks ? "" : " not checking withdrawn")),
+               ...Object.entries(wire13).filter(([, v]) => !v).map(([k]) => k
+                 + (k === "askedAfterEach" && unasked.length ? " (no stand-down after: " + unasked.map((m) => m[1]).join(", ") + ")" : ""))]
+              .join("; ") || "all eight callers wired; a Stop asked first and after each of planInsideChart's "
+              + asked.length + " reads and plans");
   // 13b (2026-11-08). Each survey's own legs at the water it was cut for: Upload asks for them INSIDE its planning (a
   // wider read is a new chart, and they are built again from it), hands them to the worker AND to the search here, and
   // finds a refused leg's reason on the chart that refused it; the clearing's dry run routes as Upload does, with the card's
