@@ -73,6 +73,27 @@ a crash of the suite and none by a check outside 11-11j:
 RUN AGAIN 2026-12-07 when this work was brought onto master, whose boot_vessel(argv, program) is told who is starting
 (11j asks it as the console's own start): the same 43 mutations, each caught by the same checks as above.
 
+11k-11l PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 2 of the plan": the vessel files) - mutations RUN on a
+sidecar copy of the tree, one change each, the suites run there as the hook runs them; every one caught, none by a crash
+of the suite:
+    no range rules at all                                          -> 11k (and state_dir.py 5j)
+    burn_exp may be negative                                       -> 11k
+    a hull_cd of 0 allowed                                         -> 11k (and state_dir.py 5j)
+    a wind_cd of 0 refused (the boundary)                          -> 11k
+    a full burn below the idle allowed                             -> 11k
+    a spawn off the globe allowed                                  -> 11k
+    the whole file not walked                                      -> 11e, 11f, 11l
+  and of the walk (_unservable_number_at) as it stands - its first form, a path formatted for every value, was proven
+  the same way (lists not walked, only floats walked -> 11l) and replaced for speed:
+    lists not walked                                               -> 11l (and post_json.py 16)
+    only floats walked                                             -> 11l (and mission_store.py 22b, post_json.py 16)
+    the integer edge at 10 ** 500, past a float's range            -> 11l (and mission_store.py 22b, post_json.py 16)
+    a list index written as a key                                  -> 11l (and post_json.py 16)
+    the path written backwards                                     -> 11e, 11f, 11l (and mission_store.py 22b)
+    a dict walked last key first                                   -> 11l
+    a list walked last first                                       -> 11l
+    a NaN float passed                                             -> 11e, 11l (and mission_store.py 22b, post_json.py 16)
+
 The page's half is tests/speed_knots.js.
 
     python tests/speed_knots.py     # exit 0 = pass, 1 = fail   (in-process: no console, no network)
@@ -593,16 +614,19 @@ past_coast = {"%s %s" % (k, s): said(put(raw("drix08"), "maneuvering.coast." + k
               for k in ("from_kn", "to_kn", "distance_m") for s, x in (("above", HUGE), ("below", -HUGE))}
 degrade = {}
 for label, blk in (("text inside", {"from_kn": "abc", "to_kn": 2.0, "distance_m": 40.3}),
-                   ("a NaN inside", {"from_kn": NAN, "to_kn": 2.0, "distance_m": 40.3}),
                    ("the speeds reversed", {"from_kn": 2.0, "to_kn": 6.0, "distance_m": 40.3})):
     v = put(raw("drix08"), "maneuvering.coast", blk)
     degrade[label] = (said(v, DX), takes(v), A.COAST_LENGTH_M)
+# (A NaN INSIDE IS REFUSED since 2026-12-11, naming it: the reading survives one, but the file is served to the page
+#  whole - GET /api/vessel - and json writes it back out as bare NaN, which the page cannot parse. 11k.)
+nan_coast = said(put(raw("drix08"), "maneuvering.coast", {"from_kn": NAN, "to_kn": 2.0, "distance_m": 40.3}), DX)
 check("11e. maneuvering.coast IS AN OBJECT, OR IS LEFT OUT: a number, a boolean, text or a list there - 0, false, \"\" "
       "and [] too - is refused naming the field and quoting what was there (was: an AttributeError out of "
       "apply_vessel for 5, true, \"x\" and [1, 2]); null, an empty object and no key at all are a hull with no coast "
       "datum; drix08's own block still gives her 40.3 m / ln 3; a number past a float's range inside the block is "
-      "refused naming it (was: OverflowError); and a block that is an object but cannot be read - text, a NaN, the "
-      "speeds reversed - still LOADS as no coast, the reader's own degrade",
+      "refused naming it (was: OverflowError), and so is a NaN in it (the file is served to the page whole, 11k); and "
+      "a block that is an object but cannot be read - text, the speeds reversed - still LOADS as no coast, the "
+      "reader's own degrade",
       lambda: len(not_objects) == 9
       and all(worded(m, DX) and "maneuvering.coast must be an object" in m for m in not_objects.values())
       and "(got 5)" in not_objects["5"] and "(got 'x')" in not_objects["'x'"] and "(got False)" in not_objects["False"]
@@ -610,10 +634,13 @@ check("11e. maneuvering.coast IS AN OBJECT, OR IS LEFT OUT: a number, a boolean,
       and own_coast[:2] == (None, None) and abs(own_coast[2] - 40.3 / math.log(3.0)) < 1e-9
       and all(worded(m, DX) and ("maneuvering.coast.%s is a number past a float's range" % k.split()[0]) in m
               for k, m in past_coast.items())
-      and all(t == (None, None, None) for t in degrade.values()),
-      lambda: "not objects refused %d of %d, e.g. %r; none given %s; her own %s; past a float %d of %d; degrade %s" % (
+      and all(t == (None, None, None) for t in degrade.values())
+      and worded(nan_coast, DX) and "maneuvering.coast.from_kn must be a finite number" in nan_coast,
+      lambda: "not objects refused %d of %d, e.g. %r; none given %s; her own %s; past a float %d of %d; degrade %s; "
+      "NaN %r" % (
           sum(1 for m in not_objects.values() if worded(m, DX)), len(not_objects), (not_objects["5"] or "")[:120],
-          none_given, own_coast, sum(1 for m in past_coast.values() if worded(m, DX)), len(past_coast), degrade))
+          none_given, own_coast, sum(1 for m in past_coast.values() if worded(m, DX)), len(past_coast), degrade,
+          (nan_coast or "ACCEPTED")[:90]))
 
 # 11f. THE BLOCKS THAT ARE READ FORGIVINGLY. A slow-down block or a `roc` that cannot be read is no law, or the standoff
 #      scaled off the hull (tests/coast_sim.py 15 holds the first, and that coast.js reads it the same way), so the
@@ -621,10 +648,10 @@ check("11e. maneuvering.coast IS AN OBJECT, OR IS LEFT OUT: a number, a boolean,
 past_slow = {k: said(put(raw("drix08"), "maneuvering.slowdown." + k, HUGE), DX)
              for k in ("idle_kn", "length_m", "lag_s")}
 no_law = {}
-for label, blk in (("text", "slow"), ("a list", [1, 2]), ("text inside", {"idle_kn": "abc", "length_m": 23.8}),
-                   ("an infinity inside", {"idle_kn": 3.65, "length_m": INF})):
+for label, blk in (("text", "slow"), ("a list", [1, 2]), ("text inside", {"idle_kn": "abc", "length_m": 23.8})):
     v = put(raw("drix08"), "maneuvering.slowdown", blk)
     no_law[label] = (said(v, DX), takes(v), A.SLOW_LAW)
+inf_slow = said(put(raw("drix08"), "maneuvering.slowdown", {"idle_kn": 3.65, "length_m": INF}), DX)   # (refused: 11e)
 v = raw("drix08")
 her_law = (said(v, DX), takes(v), A.SLOW_LAW)
 past_roc = said(put(raw("drix08"), "planning.roc", {"ship_recovery_m": HUGE}), DX)
@@ -634,18 +661,19 @@ v = put(raw("drix08"), "planning.roc", "astern")
 roc_text = (said(v, DX), takes(v), A.roc_tracks.SHIP_RECOVERY_M)
 check("11f. IN THE BLOCKS READ FORGIVINGLY ONLY WHAT THE READING COULD NOT SURVIVE IS REFUSED: a number past a float's "
       "range in maneuvering.slowdown (idle_kn, length_m, lag_s) or in planning.roc.ship_recovery_m is refused naming "
-      "it (was: OverflowError out of apply_vessel) - while a slow-down block that is text, a list, or holds text or "
-      "an infinity still LOADS as no law, drix08's own is her law, a standoff of 30 is taken, and a `roc` that is "
-      "text still loads on the fallback standoff",
+      "it (was: OverflowError out of apply_vessel), and so is an infinity in it (served to the page whole, 11k) - "
+      "while a slow-down block that is text, a list, or holds text still LOADS as no law, drix08's own is her law, a "
+      "standoff of 30 is taken, and a `roc` that is text still loads on the fallback standoff",
       lambda: all(worded(m, DX) and ("maneuvering.slowdown.%s is a number past a float's range" % k) in m
                   for k, m in past_slow.items())
       and all(t == (None, None, None) for t in no_law.values())
       and her_law[:2] == (None, None) and her_law[2] is not None and her_law[2]["Lg"] == 23.8
       and worded(past_roc, DX) and "planning.roc.ship_recovery_m is a number past a float's range" in past_roc
-      and roc30 == (None, None, 30.0) and roc_text == (None, None, 50.0),
-      lambda: "slow-down past a float: %s; no law: %s; roc past a float: %r; 30 -> %s; text -> %s" % (
+      and roc30 == (None, None, 30.0) and roc_text == (None, None, 50.0)
+      and worded(inf_slow, DX) and "maneuvering.slowdown.length_m must be a finite number" in inf_slow,
+      lambda: "slow-down past a float: %s; no law: %s; roc past a float: %r; 30 -> %s; text -> %s; infinity %r" % (
           {k: (m or "ACCEPTED")[12:70] for k, m in past_slow.items()}, no_law, (past_roc or "ACCEPTED")[:90],
-          roc30, roc_text))
+          roc30, roc_text, (inf_slow or "ACCEPTED")[:90]))
 
 # 11g. THE OPTIONAL NUMBERS THE VALIDATOR ALREADY ASKED OF, and how a refusal quotes a long value.
 opt_past = {field: said(put(raw("drix08"), field, HUGE), DX)
@@ -779,6 +807,139 @@ check("11j. AT THE START: with the DEFAULT's file holding a coast that is a numb
       and "maneuvering.coast must be an object" in (asked_other[1] or "") and on_hull == "zboat_1800hs",
       lambda: "no --vessel: %s, said %r | --vessel zboat_1800hs: %s on %s, fault %r" % (
           stopped[0], " ".join(stopped[2].split())[:230], asked_other[0], on_hull, (asked_other[1] or "")[:120]))
+
+# 11k. EACH REQUIRED NUMBER IN ITS RANGE (2026-12-11; the vessel-file audit of 2026-12-07: "a hull.loa_m of -1 loads").
+#      Three were faults in the simulator, not only numbers no hull has - a hull_cd of 0 or below, a length or draft of 0
+#      or below on a hull with no measured underwater area (the leeway divides by their product and takes its root),
+#      and a burn_exp below 0 (0 ** a negative at the first idle tick): each loaded, and the simulator raised. Each rule
+#      refuses in words naming the field; its boundary, where one is allowed, loads AND sails.
+BEN = "ben_cworker4.json"
+RULES = [  # (hull, dotted field, refused values, accepted boundary or None, the rule's words)
+    (SM, "hull.loa_m", (0, -1), None, "must be a number > 0"), (SM, "hull.beam_m", (0, -1), None, "must be a number > 0"),
+    (SM, "hull.above_water_h_m", (0, -1), None, "must be a number > 0"),
+    (SM, "hull.draft_m", (0, -1), None, "must be a number > 0"), (SM, "hull.wind_cd", (-1,), 0, "must be a number >= 0"),
+    (SM, "hull.hull_cd", (0, -1), None, "must be a number > 0"),
+    (SM, "propulsion.speeds_kn.survey", (0, -1), None, "must be a number > 0"),
+    (SM, "maneuvering.max_turn_rate_deg_s", (0, -1), None, "must be a number > 0"),
+    (SM, "maneuvering.lookahead_m", (0, -1), None, "must be a number > 0"),
+    (SM, "autopilot.xte_ki_deg", (-1,), 0, "must be a number >= 0"),
+    (SM, "autopilot.xte_i_max_deg", (-1,), 0, "must be a number >= 0"),
+    (SM, "planning.nogo_buffer_m", (-1,), 0, "must be a number >= 0"),
+    (SM, "planning.under_keel_clearance_m", (-1,), 0, "must be a number >= 0"),
+    (SM, "power.drain.idle", (-1,), 0, "must be a number >= 0"), (SM, "power.drain.load", (-1,), 0, "must be a number >= 0"),
+    (BEN, "power.fuel.burn_exp", (-1, -0.5), 0, "must be a number >= 0"),
+    (BEN, "power.fuel.burn_lph_idle", (-1,), 0, "must be a number >= 0"),
+    (BEN, "power.fuel.burn_lph_full", (0.5,), 1.0, "must be at least burn_lph_idle"),   # (ben idles at 1.0 l/h)
+    (SM, "spawn.lat", (90.5, -91), 90, "must be from -90 to 90 degrees"),
+    (SM, "spawn.lon", (180.5, -181), -180, "must be from -180 to 180 degrees"),
+]
+
+
+class _Calm:
+    def field_at(self, *a):
+        return (1.0, 180.0)
+
+    def update_position(self, *a):
+        pass
+
+
+def sails(v):
+    """None when the hull takes `v` and sails 60 s into a 25 kn beam wind, then idles 10 s - the leeway and the burn
+    at frac 0 both run - every frame strict JSON; else what raised."""
+    real = A.CURRENTS
+    try:
+        A.apply_vessel(copy.deepcopy(v))
+        A.CURRENTS = _Calm()
+        A.ENV.set_manual({"wind_kn": 25.0, "wind_from": 90.0})
+        s = A.SimVcu(43.07, -70.71)
+        end = A.dest_point(s.lat, s.lon, 0.0, 3000.0)
+        s.upload_plan([{"lat": end[0], "lon": end[1]}], 5.0, "high", 2.0, completion="loiter")
+        s.start()
+        for i in range(280):
+            if i == 240:
+                s.stop()
+            json.dumps(s.tick(0.25), allow_nan=False)
+        return None
+    except Exception as x:
+        return "RAISED %s: %s" % (type(x).__name__, str(x)[:80])
+    finally:
+        A.CURRENTS = real
+        A.ENV.set_manual({"clear": True})
+
+
+refused_k, edge_k = {}, {}
+for src, field, bad, edge, words in RULES:
+    vid = src[:-5]
+    for x in bad:
+        refused_k["%s=%r" % (field, x)] = (said(put(raw(vid), field, x), src), src, field, words)
+    if edge is not None:
+        v = put(raw(vid), field, edge)
+        edge_k["%s=%r" % (field, edge)] = (said(v, src), sails(v))
+shipped_k = {vid: (said(raw(vid), vid + ".json"), sails(raw(vid))) for vid in WANT}
+crash_k = {f: sails(put(raw(src[:-5]), f, 0 if f != "power.fuel.burn_exp" else -1))
+           for src, f in ((SM, "hull.hull_cd"), (SM, "hull.loa_m"), (SM, "hull.draft_m"), (BEN, "power.fuel.burn_exp"))}
+check("11k. EACH REQUIRED NUMBER IN ITS RANGE: a length, beam, height or draft, a drag coefficient, the survey speed, "
+      "the turn rate or the look-ahead of 0 or below, a negative windage coefficient, gain, margin, drain, idle burn "
+      "or burn exponent, a full burn below the idle, a spawn off the globe - each REFUSED naming its field (was: "
+      "loaded); each boundary allowed - 0 where 0 means none - loads and sails, the leeway and the idle burn run; "
+      "every shipped hull loads and sails; and the four that crashed the simulator still do, so the rule is not "
+      "tighter than it needs (the sail ran: the hull_cd, length, draft and burn_exp faults)",
+      lambda: all(worded(m, s) and f in m and w in m for m, s, f, w in refused_k.values())
+      and all(e == (None, None) for e in edge_k.values())
+      and all(t == (None, None) for t in shipped_k.values())
+      and all(c and c.startswith("RAISED") for c in crash_k.values()),
+      lambda: "not refused: %s; edges: %s; shipped: %s; the old crashes: %s" % (
+          [k for k, (m, s, f, w) in refused_k.items() if not (worded(m, s) and f in m and w in m)][:4],
+          {k: e for k, e in edge_k.items() if e != (None, None)}, {k: t for k, t in shipped_k.items() if t != (None, None)},
+          {k: (c or "SAILED")[:50] for k, c in crash_k.items()}))
+
+# 11l. EVERY NUMBER IN THE FILE, READ OR NOT, ONE THE PAGE CAN BE SERVED (2026-12-11; the audit: "non-finite numbers in
+#      fields the server does not read go out as bare NaN and Infinity from GET /api/vessel"). The file goes to the page
+#      whole, and json writes NaN and Infinity back out bare - not JSON - so the page could not parse its vessel. A NaN,
+#      an infinity or an integer past a float's range ANYWHERE is refused, naming where; a finite one there loads; the
+#      walk has no depth limit of its own; and every shipped hull, applied, is served as strict JSON.
+where_l = {}
+for label, field, x in (("NaN in planning.search", "planning.search.cell_m", NAN),
+                        ("Infinity in display", "display.scale", INF), ("-Infinity, a key of the operator's own",
+                                                                         "notes.trial", -INF),
+                        ("past a float in planning.search", "planning.search.cap", HUGE)):
+    where_l[label] = (said(put(raw("drix08"), field, x), DX), field)
+listed_l = said(put(raw("drix08"), "notes", {"runs": [1, 2.5, NAN]}), DX)
+first_l = said(put(raw("drix08"), "notes", {"a": [INF, NAN], "b": NAN}), DX)   # three: the first in the file is named
+fine_l = said(put(put(raw("drix08"), "notes.trial", 3.5), "planning.search.cap", 10 ** 30), DX)
+deep, cur = {"x": 1}, None
+cur = deep
+for _ in range(3000):
+    cur["x"] = {"x": None}
+    cur = cur["x"]
+cur["x"] = NAN
+v = raw("drix08")
+v["notes"] = deep                                  # (set, not put(): put deep-copies its value, and that recurses)
+deep_l = said(v, DX)
+served_l = {}
+for vid in WANT:
+    use(vid)
+    try:
+        json.dumps({"vessel": A.VESSEL, "active": A.VESSEL["id"]}, allow_nan=False)
+        served_l[vid] = None
+    except ValueError as x:
+        served_l[vid] = str(x)
+check("11l. EVERY NUMBER IN THE FILE ONE THE PAGE CAN BE SERVED: a NaN, an infinity or an integer past a float's range in "
+      "a field the console does not read - planning.search, display, a key of the operator's own, an entry in a list "
+      "- is REFUSED naming its path, the first in the file's own order where there are several (was: loaded, and "
+      "served as bare NaN / Infinity, which the page cannot parse); a "
+      "finite number there still loads; one 3000 levels down is found (the walk has no recursion); and every shipped "
+      "hull is served as strict JSON",
+      lambda: all(worded(m, DX) and (f + " must be a finite number") in m for m, f in where_l.values())
+      and worded(listed_l, DX) and "notes.runs[2] must be a finite number" in listed_l
+      and worded(first_l, DX) and "notes.a[0] must be a finite number" in first_l and "(got inf)" in first_l
+      and fine_l is None and worded(deep_l, DX) and "must be a finite number" in deep_l
+      and all(m is None for m in served_l.values()),
+      lambda: "where: %s; listed: %r; first: %r; finite: %r; deep: %r; served: %s" % (
+          {k: (m or "ACCEPTED")[:70] for k, (m, f) in where_l.items()}, (listed_l or "ACCEPTED")[:80],
+          (first_l or "ACCEPTED")[:60], fine_l,
+          (deep_l or "ACCEPTED")[-60:], served_l))
+use(A.DEFAULT_VESSEL_ID)
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))

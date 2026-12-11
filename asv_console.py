@@ -929,6 +929,47 @@ def _finite_number(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and not _past_float(x) and math.isfinite(x)
 
 
+def _unservable_number_at(x):
+    """WHERE A NUMBER THE PAGE CANNOT BE SERVED SITS (2026-12-11; the vessel-file audit of 2026-12-07): the path of the
+    first NaN, infinity or integer past a float's range anywhere in `x`, in the order it was read, and the number;
+    or None. json reads
+    all three; it writes NaN and Infinity back out bare, which is not JSON, so the page that asks for the vessel
+    (GET /api/vessel, the whole file) could not parse what it got, and a run of 400 digits reaches it as Infinity.
+    Its second reader is do_POST: a body posted with one is refused at the door. Walked without recursion: json reads
+    nesting deeper than a recursive walk goes. ⚠ EVERY POSTED BODY IS WALKED, so the path is built only for the
+    number found (_where_at): a path formatted for every value took 310 ms on a 35 000-point plan, this 137 ms - a
+    2000-waypoint plan 7 ms."""
+    stack = [(x, None)]
+    while stack:
+        cur, where = stack.pop()
+        if isinstance(cur, dict):
+            stack.extend([(cur[k], (where, k, False)) for k in reversed(list(cur))])
+        elif isinstance(cur, list):
+            stack.extend([(cur[i], (where, i, True)) for i in range(len(cur) - 1, -1, -1)])
+        elif isinstance(cur, float):
+            if not math.isfinite(cur):
+                return _where_at(where), cur
+        elif isinstance(cur, int) and not isinstance(cur, bool) and not -_INT_FLOAT_EDGE < cur < _INT_FLOAT_EDGE \
+                and not _finite_number(cur):
+            return _where_at(where), cur
+    return None
+
+
+_INT_FLOAT_EDGE = 10 ** 308      # every integer inside it a float holds; one past it, _finite_number decides
+
+
+def _where_at(where):
+    """The path _unservable_number_at kept as links (parent, key, is_index), written out: "a.b[2].c"."""
+    keys = []
+    while where is not None:
+        where, k, idx = where
+        keys.append((k, idx))
+    at = ""
+    for k, idx in reversed(keys):
+        at = "%s[%d]" % (at, k) if idx else ("%s.%s" % (at, k) if at else str(k))
+    return at or "the value itself"
+
+
 def _got(x):
     """A refused value as its refusal quotes it: whole, unless it is long - a 400-digit integer or a pasted paragraph
     would bury the name of the field - and then its start and its length."""
@@ -1120,6 +1161,39 @@ def validate_vessel(v, source="<vessel>"):
             raise ValueError("%s: power.fuel requires 0 <= crit_frac < warn_frac <= 1" % source)
     # ... and every required number a FINITE one (_check_finite: last, so each rule above keeps its own words).
     _check_finite(v, _VESSEL_SCHEMA + (_POWER_BATTERY_SCHEMA if ptype == "battery" else _POWER_FUEL_SCHEMA), source)
+    # ... IN ITS RANGE (2026-12-11; the vessel-file audit of 2026-12-07: "a hull.loa_m of -1 loads"). Asked after
+    # _check_finite, so a NaN or an infinity is still refused as one. Three of these were faults in the simulator, not
+    # only numbers no hull has: a hull_cd of 0 or below, and a length or draft of 0 or below on a hull with no measured
+    # underwater area, divide by zero or take the root of a negative in the leeway (SimVcu.tick), and a burn_exp below
+    # 0 raises ZeroDivisionError at the first idle tick (0 ** a negative). The rest are numbers that mean nothing below
+    # their bound - a negative beam, turn rate, gain or margin - and each is refused in words naming it.
+    rng = [("hull.loa_m", 0, False), ("hull.beam_m", 0, False), ("hull.above_water_h_m", 0, False),
+           ("hull.draft_m", 0, False), ("hull.wind_cd", 0, True), ("hull.hull_cd", 0, False),
+           ("propulsion.speeds_kn.survey", 0, False), ("maneuvering.max_turn_rate_deg_s", 0, False),
+           ("maneuvering.lookahead_m", 0, False), ("autopilot.xte_ki_deg", 0, True),
+           ("autopilot.xte_i_max_deg", 0, True), ("planning.nogo_buffer_m", 0, True),
+           ("planning.under_keel_clearance_m", 0, True)]
+    rng += ([("power.drain.idle", 0, True), ("power.drain.load", 0, True)] if ptype == "battery" else
+            [("power.fuel.burn_lph_idle", 0, True), ("power.fuel.burn_exp", 0, True)])
+    for path, lo, eq in rng:
+        a = _dig(v, path)
+        if not (a >= lo if eq else a > lo):
+            raise ValueError("%s: %s must be a number %s %g (got %s)" % (source, path, ">=" if eq else ">", lo, _got(a)))
+    if ptype == "fuel" and not v["power"]["fuel"]["burn_lph_full"] >= v["power"]["fuel"]["burn_lph_idle"]:
+        raise ValueError("%s: power.fuel.burn_lph_full must be at least burn_lph_idle (got %s, idle %s)"
+                         % (source, _got(v["power"]["fuel"]["burn_lph_full"]), _got(v["power"]["fuel"]["burn_lph_idle"])))
+    for key, lim in (("lat", 90.0), ("lon", 180.0)):
+        if not -lim <= v["spawn"][key] <= lim:
+            raise ValueError("%s: spawn.%s must be from %g to %g degrees (got %s)" % (source, key, -lim, lim,
+                                                                                   _got(v["spawn"][key])))
+    # ... AND EVERY NUMBER IN THE FILE, read or not, ONE THE PAGE CAN BE SERVED (2026-12-11): the file goes to the page
+    # whole (GET /api/vessel), and a NaN or an infinity in a field the console does not read - planning.search, the
+    # display block, a note of the operator's own - went out as bare NaN and Infinity, which the page cannot parse.
+    # Last, so every field a rule above asks keeps that rule's words.
+    bad = _unservable_number_at(v)
+    if bad is not None:
+        raise ValueError("%s: %s must be a finite number - the vessel file is served to the page as JSON, which has no "
+                         "NaN or Infinity (got %s)" % (source, bad[0], _got(bad[1])))
     return v
 
 
@@ -2129,9 +2203,11 @@ class PlanConflict(Exception):
 
 
 def _is_position(p):
+    # (_finite_number, not math.isfinite: that RAISES OverflowError on an integer past a float's range, which json
+    #  reads exactly - a 500 naming the exception where a position that is not one is refused in words. 2026-12-11,
+    #  tests/mission_store.py 22)
     return (isinstance(p, dict)
-            and all(isinstance(p.get(k), (int, float)) and not isinstance(p.get(k), bool)
-                    and math.isfinite(p[k]) for k in ("lat", "lon"))
+            and all(_finite_number(p.get(k)) for k in ("lat", "lon"))
             and -90.0 <= p["lat"] <= 90.0 and -180.0 <= p["lon"] <= 180.0)
 
 
@@ -2165,18 +2241,16 @@ def check_plan_body(m):
     _check_passage(m)
     for k in ("arrival_radius_m", "approach_radius_m", "buffer_m", "min_depth_m", "lead_in", "lead_out"):
         v = m.get(k)
-        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
-                              or not math.isfinite(v) or v < 0):
-            raise PlanRefused("%s must be a finite, non-negative number (got %r) - nothing was saved" % (k, v))
+        if v is not None and (not _finite_number(v) or v < 0):      # (overflow-safe: mission_store.py 22)
+            raise PlanRefused("%s must be a finite, non-negative number (got %s) - nothing was saved" % (k, _got(v)))
     for k in ("arrival_radius_set", "approach_radius_set"):   # the operator typed it, or the hull's (_radii_of)
         v = m.get(k)
         if v is not None and not isinstance(v, bool):
             raise PlanRefused("%s must be true or false (got %r) - nothing was saved" % (k, v))
     v = m.get("no_wake_kn")
-    if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
-                          or not 0 < v <= NO_WAKE_MAX_KN):
-        raise PlanRefused("no_wake_kn must be a speed in knots over 0 and at most %g (got %r) - nothing was saved"
-                          % (NO_WAKE_MAX_KN, v))
+    if v is not None and (not _finite_number(v) or not 0 < v <= NO_WAKE_MAX_KN):
+        raise PlanRefused("no_wake_kn must be a speed in knots over 0 and at most %g (got %s) - nothing was saved"
+                          % (NO_WAKE_MAX_KN, _got(v)))
     rev = m.get("rev")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 0):
         raise PlanRefused("rev must be the revision of the plan this edit was made to (got %r) - "
@@ -2193,7 +2267,9 @@ BREAK_ROUTE_MAX = 20000     # waypoints in a break-off's remainder - the console
 
 
 def _finite_num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    # (the vessel file's own test, overflow-safe: math.isfinite RAISES on an integer past a float's range - the
+    #  vessel-file audit of 2026-12-07; fixed 2026-12-11, tests/mission_store.py 22)
+    return _finite_number(v)
 
 
 def _check_breaks(m):
@@ -12961,6 +13037,25 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 refused = 400, {"error": "the request must be a JSON object, not %s - nothing was done"
                                          % ("null" if body is None else type(body).__name__)}
+        # ⚠ AND SO IS A NUMBER JSON DOES NOT CARRY, OR ONE NO FLOAT HOLDS - EXCEPT BY A STOP (2026-12-11). json reads NaN,
+        # Infinity, 1e999 (an infinity) and an integer of any length; a browser's JSON.stringify writes none of them, so
+        # only a body made by hand carries one. A route checks the fields it reads, and no more: a NaN in a passage
+        # point's time was SAVED, and the plan file then held a bare NaN the page could not parse; math.isfinite raises
+        # OverflowError on an integer past a float's range (a 500 naming it). Refused here, naming where - and the
+        # record carries the body with each such float null, for a NaN line is a lost line (_rec_num). Not by making
+        # the body UNREADABLE: that reads as {}, and a route then took a field-less command where it had refused the
+        # NaN in words (an approach radius). A stop takes such a body as {}, as it does a garbled one.
+        if not refused and isinstance(body, dict):
+            bad = _unservable_number_at(body)
+            if bad and self.path in SUPERVISOR_ANY:
+                body = {}
+            elif bad:
+                n = bad[1]
+                refused = 400, {"error": "the request's %s is %s, which is not a number JSON carries (NaN, an infinity, or "
+                                         "one past a float's range) - nothing was done"
+                                         % (bad[0], "NaN" if n != n else "Infinity" if n == math.inf
+                                            else "-Infinity" if n == -math.inf else _got(n))}
+                body = finite_only(body)
         if not refused:              # review #14: one tab supervises; the others watch (a stop is still taken)
             refused = supervisor_refusal(self.path, self.headers.get("X-ASV-Client"), body)
         # perf_counter, NOT monotonic: on Windows monotonic is GetTickCount64, which steps every 15.6 ms - the first live

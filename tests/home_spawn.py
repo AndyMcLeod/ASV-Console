@@ -305,6 +305,11 @@ try:
     # entirely. A local refusal says "home ..."; the catch-all says "could not convert
     # string to float". The difference is a handler refusing versus a handler falling over,
     # and the session recorder logs them differently.
+    #
+    # (2026-12-11: the infinity and the NaN are refused AT THE DOOR now - do_POST refuses a body
+    # holding a number JSON does not carry, before any route reads it - in words naming the
+    # field: "the request's lat is NaN ...". The route's own guard stays, for a caller in the
+    # process; the word and the range are still its own.)
     bad_results = []
     for body in ({"lat": "abc", "lon": -75.0},        # not a number
                  {"lat": 91.0, "lon": -75.0},         # off the globe
@@ -341,7 +346,9 @@ try:
                                "state() THREW %s - the console stopped answering"
                                % type(e).__name__)
     check("2d. a malformed home is a refusal that NAMES the rule, not a crash or a drop",
-          lambda: all(isinstance(e, str) and e.startswith("home ") for e in bad_results)
+          lambda: all(isinstance(e, str) and e.startswith("home ") for e in bad_results[:2])
+          and all(isinstance(e, str) and e.startswith("the request's lat is " + w) and "nothing was done" in e
+                  for e, w in zip(bad_results[2:], ("Infinity", "NaN")))
           and dist_m((st_bad["home"]["lat"], st_bad["home"]["lon"]), here) < 50,
           lambda: "%s; home still %.0f m from the boat"
                   % ([str(e)[:30] for e in bad_results],

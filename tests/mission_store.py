@@ -75,6 +75,15 @@ this suite run there as the hook runs it; 4 caught here, none by a throw alone:
   * a stamp of zero or less let through      -> 16s
   * a stamp of True let through              -> 16s
   * an infinite or NaN stamp let through     -> 16s
+
+22-22b PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 2 of the plan") - 9 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 9 caught here, none by a throw alone:
+  * a position asks math.isfinite (it raises on a 400-digit integer) -> 22
+  * _finite_num asks math.isfinite                                    -> 22
+  * the buffer asks math.isfinite                                     -> 22
+  * no door in do_POST                                                -> 22b
+  * the door's words name no field                                    -> 22b
+  * the walk: only floats walked; the integer edge at 10 ** 500; the path written backwards; a NaN float passed -> 22b
 """
 import builtins
 import importlib.util as _ilu
@@ -1586,6 +1595,121 @@ try:
           "err %r; file %r; read %r; cached %r; none %r" % (e21i, file21i, read21i, cached21i, none21i))
 finally:
     _as_hull(*_hull0)
+
+
+# 22. AN INTEGER PAST A FLOAT'S RANGE IS A REFUSAL, NEVER A TRACEBACK (2026-12-11; the vessel-file audit of 2026-12-07
+# named it). json.load reads a run of digits as an exact integer however long, and math.isfinite RAISES OverflowError on
+# one past about 1.8e308 - so the plan checks' _finite_num, which asks it, turned such a number in a break-off, a
+# passage, a strike or the area list's carry into an OverflowError: a 500 naming the exception where every other wrong
+# number is refused in words. Every number of a whole, valid plan of each kind - and of the area list's state - is
+# made 10**400 in turn and saved: each is SAVED or REFUSED in words, nothing else, and the guarded ones refused.
+import copy  # noqa: E402
+
+HUGE22 = 10 ** 400
+
+
+def _num_leaves(x, path=()):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield from _num_leaves(v, path + (k,))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from _num_leaves(v, path + (i,))
+    elif isinstance(x, (int, float)) and not isinstance(x, bool):
+        yield path
+
+
+def _with_leaf(x, path, val):
+    y = copy.deepcopy(x)
+    cur = y
+    for p in path[:-1]:
+        cur = cur[p]
+    cur[path[-1]] = val
+    return y
+
+
+attempt(_C.save_areas, AREAS)                       # the state names this list (19f: another list's is stale)
+raised22, counts22 = [], {}
+for name22, fn22, base22, refusal22 in (
+        ("break-offs", _C.save_mission, sv_plan(breaks=[BRK, BRK2]), _C.PlanRefused),
+        ("passage", _C.save_mission, sv_plan(passage=PSG), _C.PlanRefused),
+        ("way home", _C.save_mission, sv_plan(passage=HOME), _C.PlanRefused),
+        ("strikes", _C.save_mission, sv_plan(strikes=[SK18]), _C.PlanRefused),
+        ("area state", _C.save_area_state, {"v": 1, "key": AREAS["key"], "order": ["A1"], "card": "A1",
+                                             "carry": {"sp": 10.0, "ang": 45.0, "align": 0}}, _C.AreasRefused)):
+    n_ref = n_saved = 0
+    for path22 in _num_leaves(base22):
+        _, err22 = attempt(fn22, _with_leaf(base22, path22, HUGE22))
+        if err22 is None:
+            n_saved += 1
+        elif isinstance(err22, refusal22):
+            n_ref += 1
+        else:
+            raised22.append("%s %s: %s: %s" % (name22, "/".join(map(str, path22)), type(err22).__name__, str(err22)[:50]))
+    counts22[name22] = (n_ref, n_saved)
+attempt(_C.save_areas, None)
+_C.save_mission(PLAN)
+check("22. AN INTEGER PAST A FLOAT'S RANGE in any number of a whole plan - its break-offs, a passage, a way home along "
+      "one, a strike - or of the area list's state is SAVED or REFUSED in words, never another exception (an "
+      "OverflowError out of _finite_num was a 500); the break-off's, passage's and carry's own numbers are refused",
+      lambda: not raised22 and all(counts22[k][0] > 0 for k in ("break-offs", "passage", "way home", "area state")),
+      "; ".join(raised22[:4]) + (" ... (%d raised)" % len(raised22) if len(raised22) > 4 else "")
+      + " | refused/saved: " + json.dumps(counts22))
+
+
+# 22b. ... AND AT THE DOOR (2026-12-11): a body posted to the console holding a NaN, an infinity (1e999 is one) or an
+# integer no float holds - json reads all of them, and a browser's JSON.stringify writes none - is refused by do_POST
+# naming where. Over HTTP: a plan carrying one in a waypoint, the buffer, or a passage point's time (which no check
+# asks - it was SAVED, and the plan file then held a bare NaN the page could not parse), or the area list's carry, is
+# refused 400 in words naming the field, and nothing is written.
+_s = socket.socket()                                # (the server above is shut down: one of this check's own)
+_s.bind(("127.0.0.1", 0))
+PORT = _s.getsockname()[1]
+_s.close()
+srv = _C.Server(("127.0.0.1", PORT), _C.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+before22 = open(_C.MISSION_PATH, "rb").read()
+_buf_text = json.dumps(dict(PLAN, buffer_m=12345.5))
+assert _buf_text.count("12345.5") == 1
+bodies22 = {   # what is posted, and where the refusal must say the number sits
+    "a waypoint's latitude past a float": (json.dumps(dict(PLAN, waypoints=[dict(PLAN["waypoints"][0], lat=HUGE22)]
+                                                           + PLAN["waypoints"][1:])), "waypoints[0].lat is 1000"),
+    "a passage point's time NaN": (json.dumps(sv_plan(passage=dict(PSG, points=[dict(PSG["points"][0], t=float("nan"))]
+                                                                   + PSG["points"][1:]))), "passage.points[0].t is NaN"),
+    "a passage point's time Infinity": (json.dumps(sv_plan(passage=dict(PSG, points=[dict(PSG["points"][0], t=float("inf"))]
+                                                                        + PSG["points"][1:]))),
+                                        "passage.points[0].t is Infinity"),
+    "the buffer 1e999": (_buf_text.replace("12345.5", "1e999"), "buffer_m is Infinity"),
+}
+said22 = {k: post("/api/mission", raw.encode()) + (where,) for k, (raw, where) in bodies22.items()}
+after22 = open(_C.MISSION_PATH, "rb").read()
+on_disk22 = after22.decode("utf-8", "replace")
+attempt(_C.save_areas, AREAS)
+st_before22 = open(_C.area_state_path(), "rb").read() if os.path.exists(_C.area_state_path()) else None
+c22a, j22a = post("/api/areas", json.dumps({"state": {"v": 1, "key": AREAS["key"], "order": ["A1"], "card": "A1",
+                                                      "carry": {"sp": HUGE22, "ang": 0.0, "align": 0}}}).encode())
+st_after22 = open(_C.area_state_path(), "rb").read() if os.path.exists(_C.area_state_path()) else None
+attempt(_C.save_areas, None)
+c22ok, _ = post("/api/mission", json.dumps(PLAN).encode())          # ... and a plan as the page sends it is saved
+srv.shutdown()
+srv.server_close()
+
+
+def _door22(c, j, where):
+    e = j.get("error") or ""
+    return c == 400 and ("the request's " + where) in e and "nothing was done" in e
+
+
+check("22b. AT THE DOOR: a plan posted with an integer no float holds (a waypoint), 1e999 (the buffer), or a NaN or an "
+      "infinity (a passage point's time, which no check asks) is REFUSED 400 naming where it sits - nothing written, "
+      "no NaN on disk (was: a 500 naming OverflowError; the NaN SAVED); the area list's carry past a float the same; "
+      "and a plan as the page sends it is still saved",
+      lambda: all(_door22(c, j, w) for c, j, w in said22.values())
+      and after22 == before22 and "NaN" not in on_disk22 and "Infinity" not in on_disk22
+      and _door22(c22a, j22a, "state.carry.sp is 1000") and st_after22 == st_before22 and c22ok == 200,
+      "; ".join("%s: %s %s" % (k, c, (j.get("error") or "")[:70]) for k, (c, j, w) in said22.items())
+      + " | plan unchanged %s | areas %s %s, state unchanged %s | the page's plan %s"
+      % (after22 == before22, c22a, (j22a.get("error") or "")[:70], st_after22 == st_before22, c22ok))
 
 
 # 10. None of it touched the operator's own plan.

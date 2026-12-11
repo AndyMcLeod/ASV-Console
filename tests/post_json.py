@@ -38,6 +38,15 @@ browser): a no-cors fetch POSTing {"on": true} as text/plain to /api/cmd/arm was
 console (the session log reads "/api/cmd/arm 415 a POST must be sent as JSON..."), the boat still disarmed; the same
 POST labeled application/json never left the browser ("Failed to fetch" at the preflight, and no second arm in the
 log). The console's own page then armed, latched and released E-STOP as before.
+
+16 PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 2 of the plan") - 9 mutations RUN on a sidecar copy of the
+tree, this suite run there as the hook runs it; 9 caught by 16, none by a throw alone:
+  * no door in do_POST                    -> 16
+  * a stop refused at the door            -> 16
+  * the record keeps the NaN              -> 16
+  * the door's words name no field        -> 16
+  * the walk: lists not walked; only floats walked; the integer edge at 10 ** 500; a list index written as a key; a NaN
+    float passed                          -> 16
 """
 
 import http.client
@@ -106,9 +115,11 @@ class _Log:                                        # the session recorder's comm
 
     def __init__(self):
         self.commands = []
+        self.bodies = []                           # what each record carries (check 16: no NaN in it)
 
     def command(self, path, body, code, error, **kw):   # client / rx_t / ms: the attribution (mission record, 2026-11-05)
         self.commands.append((path, code, error))
+        self.bodies.append(body)
 
     def __getattr__(self, name):                   # every other recorder call is a no-op here
         return lambda *a, **k: None
@@ -414,6 +425,51 @@ check("15. a page event's own \"t\" and \"iso\" are renamed, never written over 
       lambda: s15 == 200 and "t" not in kw15 and "iso" not in kw15 and kw15.get("t_") == "not a time"
       and kw15.get("iso_") == "x" and kw15.get("v") == 1,
       lambda: "%s %s" % (s15, sorted(kw15)))
+
+# 16. A NUMBER JSON DOES NOT CARRY, OR ONE NO FLOAT HOLDS, IS REFUSED AT THE DOOR, NAMING WHERE (2026-12-11). json
+# reads NaN, Infinity, 1e999 and an integer of any length; a browser's JSON.stringify writes none of them. A route
+# checks only the fields it reads - so an Arm carrying a NaN beside its "on" ARMED - and each such number was a NaN
+# saved, a 500 naming OverflowError, or a session-log line playback could not read. Refused 400 in words naming the
+# path, nothing done, and the record carries the body with each such float null; a stop still takes such a body (as
+# {}), and an E-STOP whose release is not JSON latches.
+E.set_armed(False)
+door16, recs16 = {}, {}
+for tag, route, raw, where in (
+        ("an Arm's NaN beside its on", "/api/cmd/arm", '{"on": true, "why": NaN}', "why is NaN"),
+        ("a Go-To's 1e999", "/api/cmd/goto", '{"lat": 1e999, "lon": -70.7}', "lat is Infinity"),
+        ("an AIS radius past a float", "/api/ais/radius", '{"nm": 1%s}' % ("0" * 400), "nm is 1000"),
+        ("a page event's -Infinity in a list", "/api/logevent", '{"kind": "probe", "data": {"v": [1, -Infinity]}}',
+         "data.v[1] is -Infinity")):
+    n16 = len(LOG.bodies)
+    s16, o16, _ = post(route, raw, JS)
+    door16[tag] = (s16, err(o16), where)
+    recs16[tag] = LOG.bodies[n16:]
+armed16 = E.armed
+bad16 = {k: (s, e[:80]) for k, (s, e, w) in door16.items()
+         if not (s == 400 and ("the request's " + w) in e and "nothing was done" in e)}
+strict16 = {}
+for k, rs in recs16.items():
+    try:
+        strict16[k] = [json.dumps(r, allow_nan=False) for r in rs]
+    except ValueError as x:
+        strict16[k] = "NOT JSON: %s" % x
+under_way()
+s16s, _, _ = post("/api/cmd/stop", '{"why": NaN}', JS)
+stopped16 = E.run
+s16e, _, _ = post("/api/cmd/estop", '{"on": false, "x": Infinity}', JS)
+latched16 = bool(E.estop)
+post("/api/cmd/estop", {"on": False}, JS)
+E.set_armed(False)
+check("16. A NUMBER JSON DOES NOT CARRY, OR ONE NO FLOAT HOLDS, IS REFUSED AT THE DOOR NAMING WHERE: an Arm with a NaN "
+      "beside its on (it ARMED), a Go-To's 1e999, an AIS radius 401 digits long, a -Infinity in a page event's list - "
+      "each 400 in words naming the path, nothing done, the record strict JSON; and a Stop carrying one is taken, an "
+      "E-STOP release carrying one LATCHES",
+      lambda: not bad16 and not armed16
+      and all(isinstance(v, list) and len(v) == (0 if k.startswith("a page event") else 1) for k, v in strict16.items())
+      and s16s == 200 and stopped16 != "running" and s16e == 200 and latched16 and not E.estop,
+      lambda: "not refused at the door: %s; armed %s; records %s; stop %s (%s), estop %s (latched %s)"
+      % (bad16 or "none", armed16, {k: (v if isinstance(v, str) else len(v)) for k, v in strict16.items()}, s16s,
+         stopped16, s16e, latched16))
 
 check("10. ... and the console's telemetry loop ran this whole suite without a fault - a stand-in recorder that answers "
       "a value the loop reads with a function makes it raise on every frame while every check above still passes",

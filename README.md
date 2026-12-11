@@ -793,6 +793,17 @@ its own command line names `--vessel` with a file that loads, it is on that hull
 stderr. The vessels listed as loading never include the default or a `--vessel` that has just
 failed.
 
+**Every number in a vessel file is checked (2026-12-11).** Each required number must be in its
+range: a length, beam, height, draft, drag coefficient, survey speed, turn rate or look-ahead
+above 0; a windage coefficient, autopilot gain, margin, battery drain, idle burn or burn
+exponent of 0 or more; the full-throttle burn at least the idle; the spawn on the globe. Three
+of these crashed the simulator once loaded: a drag coefficient of 0, a length or draft of 0 on a
+hull with no measured underwater area, and a negative burn exponent. And no number anywhere in
+the file, read or not, may be NaN, an infinity or too long for a float: the page is sent the
+whole file and could not read one. `--vessel` naming a file refused for any of these stops the
+start (exit code 2), saying the file and the field (`tests/speed_knots.py` 11k-11l,
+`tests/state_dir.py` 5j).
+
 Pick the active vessel with `--vessel <id>`, or switch live from the **vessel
 selector** in the top bar (allowed only when disarmed and stopped — swapping
 physics under a running boat is refused). Switching in sim respawns the boat with
@@ -6144,7 +6155,13 @@ plain. `tests/path_card.js` 15.
    commands among them: thirteen of the sixteen the review probed); a stop still takes whatever it
    carries. A vessel or port id, a port name, a ROC offset or an AIS radius of the wrong type is
    refused in words too, a body nested too deep to read is no body, and a negative
-   `Content-Length` is read as none.
+   `Content-Length` is read as none. **A body holding NaN, an infinity (`1e999` is one) or an
+   integer too long for a float is refused `400` (2026-12-11)**, naming where it sits - "the
+   request's waypoints[0].lat is NaN ... - nothing was done". A browser never sends one; a
+   script can. A route reads only its own fields, so an Arm with a NaN beside its `on` armed, a
+   NaN in a passage point's time was saved into a plan the page could not then read, and an
+   integer that long was a `500`. A stop still takes such a body (an E-STOP release that
+   carries one latches). (`tests/post_json.py` 16, `tests/mission_store.py` 22-22b.)
 
    **An E-STOP the vessel does not take still latches the console** — disarmed, idle, the
    flag set — and the note says the vessel did not take it (use the RC transmitter); a

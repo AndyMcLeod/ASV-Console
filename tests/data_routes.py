@@ -654,21 +654,27 @@ try:
     # ⚠ THE LAST ASSERTION IS THE RIGOROUS ONE. After the bad pushes /api/state must still
     # be parseable JSON - a check that read only the status code would pass happily on a
     # console that had already been poisoned.
+    #
+    # (2026-12-11: the NaN and the infinity are refused AT THE DOOR now - do_POST refuses a body
+    # holding a number JSON does not carry, naming where - so their words are the door's, naming
+    # the lat; 1e12 and 95 are numbers JSON carries, and the feed's own range guard refuses them.)
     _bad = [float("nan"), float("inf"), 1e12, 95.0]
     _codes, _errs = [], []
     for _v in _bad:
         _c, _r = cmd(port, "/api/roc", {"op": "feed", "id": r_add.get("id"),
                                         "lat": _v, "lon": -75.1})
         _codes.append(_c)
-        _errs.append((_r.get("error") or "")[:48])
+        _errs.append((_r.get("error") or "")[:200])
     _cs, _state = api(port, "/api/state")
     check("12c. a coordinate that is not a coordinate is REFUSED at the /api/roc face, and the "
           "console is still emitting parseable JSON afterwards",
           lambda: all(c == 400 for c in _codes)
-                  and all("out of range" in e for e in _errs)
+                  and all(("the request's lat is %s" % w) in e and "nothing was done" in e
+                          for e, w in zip(_errs[:2], ("NaN", "Infinity")))
+                  and all("out of range" in e for e in _errs[2:])
                   and _cs == 200 and isinstance(_state, dict),
           lambda: "nan/inf/1e12/95 -> codes %s, errors %s; /api/state %s parseable=%s"
-                  % (_codes, _errs[:1], _cs, isinstance(_state, dict)))
+                  % (_codes, [e[:60] for e in _errs], _cs, isinstance(_state, dict)))
     cmd(port, "/api/roc", {"op": "remove", "id": r_add.get("id")})
 
     # ---- THE VESSEL SWITCH, LAST (it moves the boat to Lake Erie and back) --------- #
@@ -992,27 +998,35 @@ try:
     #
     # THE PAIR: a plain number must still be ACCEPTED, or a fix that refused everything would pass
     # the three refusals and break the control the operator actually uses.
+    #
+    # (2026-12-11: NaN and Infinity are refused AT THE DOOR now, 400 naming the field - do_POST
+    # refuses a body holding a number JSON does not carry before any route reads it - and the
+    # word is still the route's own 409. The route's guard stays, for a caller in the process.)
     def _raw_approach(port, raw):
         req = urllib.request.Request("http://127.0.0.1:%d/api/cmd/approach" % port,
                                      raw.encode(), {"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
-                return r.status
+                return r.status, ""
         except urllib.error.HTTPError as e:
-            return e.code
+            try:
+                return e.code, json.loads(e.read().decode("utf-8", "replace")).get("error") or ""
+            except ValueError:
+                return e.code, ""
 
 
     _appr = {tag: _raw_approach(port, raw) for tag, raw in
              (("good", '{"m": 3.0}'), ("text", '{"m": "abc"}'),
               ("nan", '{"m": NaN}'), ("inf", '{"m": Infinity}'))}
-    check("14. /api/cmd/approach refuses a non-numeric or non-finite radius in WORDS (409), and "
-          "still takes an ordinary one - NaN passes clamp() untouched, and a boat whose approach "
-          "radius is NaN never reaches a waypoint at all",
-          _appr["good"] == 200 and _appr["text"] == 409
-          and _appr["nan"] == 409 and _appr["inf"] == 409,
+    check("14. /api/cmd/approach refuses a non-numeric radius in WORDS (409) and a non-finite one "
+          "at the door in words naming it (400), and still takes an ordinary one - NaN passes clamp() "
+          "untouched, and a boat whose approach radius is NaN never reaches a waypoint at all",
+          _appr["good"][0] == 200 and _appr["text"][0] == 409
+          and all(_appr[k][0] == 400 and ("the request's m is " + w) in _appr[k][1]
+                  for k, w in (("nan", "NaN"), ("inf", "Infinity"))),
           "3.0 -> %s, \"abc\" -> %s, NaN -> %s, Infinity -> %s (a 500 here would also kill the "
           "handler's session-log entry)"
-          % (_appr["good"], _appr["text"], _appr["nan"], _appr["inf"]))
+          % (_appr["good"][0], _appr["text"][0], _appr["nan"], _appr["inf"]))
 
 finally:
     try:

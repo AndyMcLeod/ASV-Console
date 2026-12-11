@@ -74,6 +74,11 @@ this suite run there as the hook runs it; 13 caught here, none by a throw alone:
   * the default listed among the files that load                 -> 5i
   * the --vessel that just failed listed among them              -> 5i
   * the boot note's old words (not offered in the list)          -> 5b
+
+5j PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 2 of the plan") - 2 mutations RUN on a sidecar copy of the
+tree, this suite run there as the hook runs it; both caught by 5j (the console STARTED on the refused file):
+  * no range rules in validate_vessel   -> 5j
+  * a hull_cd of 0 allowed              -> 5j
 """
 
 import ast
@@ -688,6 +693,29 @@ check("5i. a default that passes the file's checks but cannot be APPLIED, and a 
       lambda: c_app == 2 and "Traceback" not in o_app and "could not be loaded either" in o_app and listed
       and DEFAULT_ID not in listed and OTHER_ID not in listed,
       lambda: "exit %s; the files that load: %s" % (c_app, listed or " ".join(o_app.split())[-200:]))
+
+# ── 5j. --vessel NAMING A FILE THAT DOES NOT LOAD, OVER A HEALTHY DEFAULT (2026-12-11; the vessel-file audit of
+# 2026-12-07: "no suite covers main()'s own --vessel refusal with a healthy default"). main() stops with exit 2, saying
+# which vessel and why in the validator's own words - never a traceback, never quietly on the default. The file here is
+# refused by a rule of 2026-12-11 (a drag coefficient of 0, which the simulator's leeway divides by: it loaded, and
+# the console STARTED on it), and the second names no file at all.
+_probe = json.loads(DEF_TEXT)
+_probe["id"] = "refused_probe"
+_probe["hull"]["hull_cd"] = 0
+PROBE_FILE = os.path.join(COPY, "vessels", "refused_probe.json")
+with open(PROBE_FILE, "w", encoding="utf-8") as f:
+    json.dump(_probe, f)
+c_rule, o_rule = console_to_end(["--vessel", "refused_probe"])
+c_none5j, o_none5j = console_to_end(["--vessel=no_such_hull"])
+os.remove(PROBE_FILE)
+check("5j. OVER A HEALTHY DEFAULT, --vessel naming a file that is REFUSED stops the start (exit 2) saying the vessel, "
+      "the file and the field in the validator's words (a hull_cd of 0: it used to start); one naming no file stops "
+      "the same, saying so - no traceback, never on the default",
+      lambda: c_rule == 2 and "Traceback" not in o_rule and "vessel 'refused_probe' could not be loaded" in o_rule
+      and "refused_probe.json: hull.hull_cd must be a number > 0 (got 0)" in o_rule
+      and c_none5j == 2 and "Traceback" not in o_none5j and "vessel 'no_such_hull' could not be loaded" in o_none5j,
+      lambda: "refused: exit %s (%s) | no file: exit %s (%s)" % (c_rule, " ".join(o_rule.split())[-160:], c_none5j,
+                                                                 " ".join(o_none5j.split())[-120:]))
 
 shutil.rmtree(COPY, ignore_errors=True)
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails else ("\nall checks passed (%d)" % ran))
