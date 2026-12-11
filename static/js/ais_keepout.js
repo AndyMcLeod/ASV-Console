@@ -937,7 +937,8 @@ export function aisKeepouts(vessels, frame, opts = {}) {
  * be where the plan saw her, and the guard answers her on the water.
  *
  * Returns {polys, stale, note}: `stale` as aisKeepouts says it - an empty model with its reason, never a quiet sea.
- * opts: now (ms), polledAt (ms the contacts were read), staleS (default AIS_KO_STALE_S), bbox ({W,S,E,N} degrees).
+ * opts: now (ms), polledAt (ms the contacts were read), staleS (default AIS_KO_STALE_S), bbox ({W,S,E,N} degrees),
+ * own ({e, n} in `frame`: the boat, for a model of the water she is in now - see below).
  */
 // A SHIP JUST OUTSIDE THE CHART BOX REACHES INTO IT (the 2026-10-18 review): her hull and her clear water run her length and a
 // half from her antenna (233 m for a 200 m ship), so a filter on the antenna alone laid a passage through a ship anchored 40 m
@@ -967,8 +968,11 @@ export function aisMooredKeepouts(vessels, frame, opts = {}) {
                && +v.lon >= b.W - AIS_BOX_PAD_DEG && +v.lon <= b.E + AIS_BOX_PAD_DEG)) continue;
     const m = aisMotion(v, { now, polledAt });
     if (m.moving) continue;
-    // with her clear water, always (AIS_MARGIN_FRAC): a plan that starts inside it is laid out of it the short way
-    const q = aisKeepout(v, frame, { now, polledAt, sweepS: 0 });
+    // with her clear water (AIS_MARGIN_FRAC): a plan that starts inside it is laid out of it the short way - unless
+    // `own` is handed, the boat's position for a way in that starts where she IS (the page's wayInKo): a vessel whose
+    // clear water she is already inside is then kept to what the guard keeps her to (aisKeepout's waiver), not routed
+    // out of first. A passage or a punch, planned from elsewhere, hands none. (2026-12-11, tests/ais_keepout.js M15)
+    const q = aisKeepout(v, frame, { now, polledAt, sweepS: 0, own: opts.own || null });
     if (!q) continue;
     if (b && !reachesBox(q, b, frame)) continue;           // her antenna beside the box, her keep-out not in it: not the model's
     // aisKeepout names moored / at anchor / aground where she says so; a stopped ship that says nothing is "stopped"

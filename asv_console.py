@@ -10517,6 +10517,9 @@ class Engine:
         self._rth_lost_link = False    # the ROC's GPS link died MID-chase; said once per outage
         self._rth_still_roc = None     # the ROC an RTH was planned to while she lay still: chased if she moves (kept
                                        # over a Stop, as the RTH plan is: a Start resumes it; return_home sets it anew)
+        self._rth_chasing = None       # the ROC the chase is following (set with _rth_follow)
+        self._rth_chase_roc = None     # the ROC a chase was following when a Stop or a Pause ended it: a Start of that
+                                       # RTH chases her again, from where she is then (return_home sets it anew)
         # The chase's re-targets as `plan_loaded` records, at most one per CHASE_LOG_S (see _log_chase).
         self._chase_pending = None
         self._chase_logged = None
@@ -11708,6 +11711,8 @@ class Engine:
             # ⚠ A STILL ROC IS REMEMBERED (2026-12-07): if she gets under way during this RTH, the run loop takes
             # up the chase (_rth_take_up_chase). tests/run_link_control.py 23b.
             self._rth_still_roc = intent["roc_id"] if roc and not follow else None
+            self._rth_chasing = intent["roc_id"] if follow else None
+            self._rth_chase_roc = None
             if follow:
                 m = mission_params()
                 self._rth_params = {"arrival": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
@@ -11717,9 +11722,17 @@ class Engine:
                 # the chase's records measure from the target _run_route just recorded, and wait their CHASE_LOG_S
                 self._chase_pending, self._chase_logged, self._chase_logged_t = None, dict(home), time.time()
 
-    def _rth_take_up_chase(self, intent):
+    def _rth_take_up_chase(self, intent, again=False):
         """The still ROC this RTH was planned to has got under way: chase her from here. The run loop calls it, under
-        its lock, on the frame that first reads her moving.
+        its lock, on the frame that first reads her moving - and, `again`, on the first frame a Start of this RTH
+        runs after a Stop or a Pause ended its chase (_rth_chase_roc), moving or not.
+
+        ⚠⚠ A CHASE STOPPED AND STARTED AGAIN DROVE TO WHERE SHE HAD BEEN (2026-12-11; the outstanding list's item 6).
+        The run loop drops the chase on any frame that is not an RTH under way, and a Start of that RTH resumed the
+        link's plan - the single point the chase last uploaded - so the boat drove to the water the ship had left,
+        while a still ROC's memory was kept over a Stop (23b). Now the ROC the chase was following is kept over a Stop
+        and a Pause, and a Start chases her again from where she is then: re-aimed as she moves, or driven to where she
+        has come to rest. Only while she is still the home it was chasing. tests/run_link_control.py 23c.
 
         ⚠⚠ SHE WAS NOT CHASED, AND THE BOAT WENT ON TO EMPTY WATER (2026-12-07). Only a home MOVING when RTH was pressed
         was chased (return_home). A ship lying still was driven the page's route to where she lay - round the chart and
@@ -11731,6 +11744,8 @@ class Engine:
         stops again - a chase to a point that has stopped is a drive to it. tests/run_link_control.py 23b."""
         m = mission_params()
         self._rth_still_roc = None
+        self._rth_chase_roc = None
+        self._rth_chasing = intent.get("roc_id")
         self._rth_follow = True
         self._rth_params = {"arrival": m.get("arrival_radius_m", ARRIVAL_DEFAULT_M),
                             "speed": getattr(self._link, "speed_key", None) or m.get("speed", "survey"),
@@ -11744,6 +11759,13 @@ class Engine:
         if self._rth_lost_link:
             warn += (" - WARNING: the ROC's GPS LINK IS LOST (%s s old), so this is where she WAS, not where she is"
                      % intent.get("age_s"))
+        if again:
+            self.note = ("Return-to-Home: chasing %s again (%s)%s, from where she is now - not where she was when the "
+                         "chase stopped. The boat drives straight at her arrival point, re-aimed as she moves, untested "
+                         "against the chart and the vessels between."
+                         % (intent.get("name") or "the ROC", "MOVING" if intent.get("moving") else "she lies still now",
+                            warn))
+            return
         self.note = ("Return-to-Home: %s GOT UNDER WAY - now chasing her (MOVING)%s. The route planned to where she lay "
                      "is dropped: the boat drives straight at her arrival point, re-aimed as she moves, untested against "
                      "the chart and the vessels between." % (intent.get("name") or "the ROC", warn))
@@ -11964,11 +11986,17 @@ class Engine:
                     # pursuit controller. Any command that leaves RTH/running clears it.
                     # An RTH planned to a still ROC becomes this chase on the frame she first reads
                     # moving (_rth_take_up_chase), and re-targets on this same frame below.
-                    if (self._rth_still_roc is not None and self.behavior == "rth" and self.run == "running"
-                            and intent and intent["point"] and intent.get("moving")
-                            and intent.get("roc_id") == self._rth_still_roc):
-                        self._rth_take_up_chase(intent)
+                    # And a chase a Stop or a Pause ended is taken up again on the frame a Start of this RTH runs
+                    # (_rth_chase_roc, tests/run_link_control.py 23c).
+                    if self.behavior == "rth" and self.run == "running" and intent and intent["point"]:
+                        if self._rth_chase_roc is not None and intent.get("roc_id") == self._rth_chase_roc:
+                            self._rth_take_up_chase(intent, again=True)
+                        elif (self._rth_still_roc is not None and intent.get("moving")
+                              and intent.get("roc_id") == self._rth_still_roc):
+                            self._rth_take_up_chase(intent)
                     if not (self.behavior == "rth" and self.run == "running"):
+                        if self._rth_follow and self._rth_chasing is not None:
+                            self._rth_chase_roc = self._rth_chasing
                         self._rth_follow = False
                         self._rth_last_target = None
                         self._rth_lost_link = False

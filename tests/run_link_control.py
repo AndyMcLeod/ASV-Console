@@ -164,6 +164,19 @@ follow-ups, "Yes, send them") - 7 mutations RUN the same way, 7 caught here, non
   * the chase taken up and not said                                                -> 23b
   * the still ROC forgotten at a Stop (a Start of that RTH not chased)             -> 23b
 
+23c PROVEN BY MUTATION, 2026-12-11 (a chase a Stop or a Pause ended is taken up again by a Start; the outstanding
+list's item 6, "Start step 3 of the plan") - 10 mutations RUN the same way, 10 caught here, none by a throw alone:
+  * the chase not remembered when the run loop drops it                            -> 23c
+  * the remembered chase never taken up again                                      -> 23c
+  * any ROC home taken up again, not only the one being chased                     -> 23c
+  * taken up again only if she is moving (one come to rest left to the old point) -> 23c
+  * return_home keeps an old chase's memory                                        -> 23c
+  * the take-up keeps the memory (taken up again on every frame)                   -> 23c
+  * return_home records no chased ROC (a chase begun at the press forgotten)       -> 23c
+  * the take-up records no chased ROC (a chase taken up later forgotten)           -> 23c
+  * the chase taken up again and not said                                          -> 23c
+  * the again note says MOVING of a ship lying still                               -> 23c
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -1815,6 +1828,129 @@ check("23b. ... AND A STILL ROC THAT GETS UNDER WAY DURING THE RTH IS CHASED FRO
       and "GOT UNDER WAY" in _rs["note"],
       lambda: json.dumps({k: {"follow": v["follow"], "still": v["still"], "wpts": len(v["plan"]), "disc": v["disc"],
                               "run": v["run"], "note": v["note"][:70]} for k, v in _o23b.items()}))
+
+# ── 23c. ... AND A CHASE A STOP OR A PAUSE ENDED IS TAKEN UP AGAIN BY A START, FROM WHERE SHE IS THEN (2026-12-11) ─────
+# The run loop drops the chase on any frame that is not an RTH under way, and a Start of that RTH resumed the link's plan
+# - the point the chase last uploaded - so the boat drove to the water the ship had left (the outstanding list's item 6),
+# while a still ROC was remembered over a Stop (23b). Run on the live loop and the sim, as 23b: a chase begun at the press
+# (she was moving) and one taken up when a still ROC got under way are each stopped, she moves on, and a Start chases her
+# again at her new point - her point alone, no disc, the note saying so; a Pause and a Start the same; stopped and come
+# to rest meanwhile, a Start drives to where she lies now; re-homed meanwhile to another ROC, a Start does not chase the
+# old one; and a new RTH forgets the old chase (the still route kept).
+_i23c, _o23c = {}, {}
+
+
+def _snap23c():
+    s = _snap23b()
+    with E._lock:
+        s["mem"] = getattr(E, "_rth_chase_roc", "absent")
+    return s
+
+
+def _chasing23c(p):
+    def at():
+        pl = getattr(E._link, "_plan", None) or []
+        return E._rth_follow and E.run == "running" and len(pl) == 1 and _near23b(pl[0], p)
+    return _wait23(at, 5.0)
+
+
+try:
+    _sim()
+    _wait23(lambda: (E.status or {}).get("lat_deg") is not None)
+    if not E.armed:
+        E.set_armed(True)
+    _la, _lo = E.status["lat_deg"], E.status["lon_deg"]
+    _Q0 = {"lat": _la + 0.004, "lon": _lo}                           # ~440 m north, where she lies (a still RTH)
+    _Q1 = {"lat": _la + 0.0045, "lon": _lo + 0.0006}                 # under way: where the chase first aims
+    _Q2 = {"lat": _la + 0.0052, "lon": _lo + 0.0016}                 # where she has got to by the Start (~110 m on)
+    _R23c = [{"lat": _la + 0.0015, "lon": _lo + 0.001}, {"lat": _la + 0.003, "lon": _lo + 0.001}, dict(_Q0)]
+    _i23c.update(roc_id="ship-1", name="Mothership", kind="ship", moving=True, link="ok", age_s=0.4,
+                 closing_kn=9.0, closable=True, point=dict(_Q1))
+    E.set_home_provider(lambda: dict(_i23c, point=dict(_i23c["point"])), release=_hr23b)
+
+    def _begin23c(how):
+        """A chase under way at _Q1: begun at the press ("press"), or taken up when the still ROC got under way."""
+        if how == "press":
+            _i23c.update(roc_id="ship-1", name="Mothership", moving=True, point=dict(_Q1))
+            E.return_home(_R23c, 31.0, None)
+        else:
+            _i23c.update(roc_id="ship-1", name="Mothership", moving=False, point=dict(_Q0))
+            E.return_home(_R23c, 31.0, None)
+            time.sleep(0.6)
+            _i23c.update(moving=True, point=dict(_Q1))
+        return _chasing23c(_Q1)
+
+    for _case, _how, _halt, _then in (
+            ("stop", "press", "stop", dict(moving=True, point=dict(_Q2))),
+            ("taken", "taken", "stop", dict(moving=True, point=dict(_Q2))),
+            ("pause", "press", "pause", dict(moving=True, point=dict(_Q2))),
+            ("rest", "press", "stop", dict(moving=False, point=dict(_Q2))),
+            ("other", "press", "stop", dict(roc_id="ship-2", name="Second ship", moving=True, point=dict(_Q2)))):
+        _began = _begin23c(_how)
+        if _halt == "stop":
+            E.stop()
+        else:
+            E.pause()
+        _wait23(lambda: E.run != "running", 5.0)
+        time.sleep(0.5)                                               # some frames halted: the chase dropped
+        _o23c[_case + "_halted"] = dict(_snap23c(), began=_began)
+        _i23c.update(_then)
+        E.start()
+        _wait23(lambda: E.run == "running" and E.behavior == "rth", 5.0)
+        if _case != "other":
+            _chasing23c(_Q2)
+        else:
+            time.sleep(1.0)
+        _o23c[_case] = _snap23c()
+        E.stop()
+        _wait23(lambda: E.run != "running", 5.0)
+    # a new RTH forgets the old chase: chased, stopped (remembered), then RTH pressed to her lying still at _Q0
+    _begin23c("press")
+    E.stop()
+    _wait23(lambda: E.run != "running", 5.0)
+    time.sleep(0.5)
+    _i23c.update(roc_id="ship-1", name="Mothership", moving=False, point=dict(_Q0))
+    E.return_home(_R23c, 31.0, None)
+    time.sleep(1.0)
+    _o23c["fresh"] = _snap23c()
+    E.stop()
+    _wait23(lambda: E.run != "running", 5.0)
+finally:
+    E.set_home_provider(_hp23b, release=_hr23b)
+    try:
+        E.stop()
+    except Exception:
+        pass
+    E.disconnect()
+_h23c = {k: _o23c.get(k + "_halted", {}) for k in ("stop", "taken", "pause", "rest", "other")}
+_g23c = {k: _o23c.get(k, {}) for k in ("stop", "taken", "pause", "rest", "other", "fresh")}
+
+
+def _again23c(k):
+    g = _g23c[k]
+    return (g.get("follow") is True and g.get("mem") is None and len(g.get("plan") or []) == 1
+            and _near23b(g["plan"][0], _Q2) and g.get("disc") is None and g.get("behavior") == "rth"
+            and g.get("run") == "running" and "not where she was when the chase stopped" in (g.get("note") or ""))
+
+
+check("23c. ... AND A CHASE A STOP OR A PAUSE ENDED IS TAKEN UP AGAIN BY A START, FROM WHERE SHE IS THEN (was: the Start "
+      "drove her to the point the chase last uploaded, the water the ship had left): begun at the press or taken up when a "
+      "still ROC got under way, stopped or paused, a Start chases her again at her new point - her point alone, no disc, the "
+      "note saying so; one come to rest meanwhile is driven to where she lies now; re-homed to another ROC meanwhile, the "
+      "old one is not chased; and a new RTH forgets the old chase",
+      lambda: len(_o23c) == 11
+      and all(h.get("began") and h.get("follow") is False and h.get("mem") == "ship-1" for h in _h23c.values())
+      and all(_again23c(k) for k in ("stop", "taken", "pause", "rest"))
+      and all("chasing Mothership again (MOVING)" in _g23c[k]["note"] for k in ("stop", "taken", "pause"))
+      and "chasing Mothership again (she lies still now)" in _g23c["rest"]["note"]
+      and _g23c["other"].get("follow") is False and _g23c["other"].get("mem") == "ship-1"
+      and len(_g23c["other"].get("plan") or []) == 1 and _near23b(_g23c["other"]["plan"][0], _Q1)
+      and _g23c["other"].get("run") == "running"
+      and _g23c["fresh"].get("follow") is False and _g23c["fresh"].get("mem") is None
+      and len(_g23c["fresh"].get("plan") or []) == 3 and _g23c["fresh"].get("disc") == 31.0,
+      lambda: json.dumps({k: {"follow": v.get("follow"), "mem": v.get("mem"), "began": v.get("began"),
+                              "wpts": len(v.get("plan") or []), "disc": v.get("disc"), "run": v.get("run"),
+                              "note": (v.get("note") or "")[:90]} for k, v in _o23c.items()}))
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))

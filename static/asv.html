@@ -5053,11 +5053,11 @@ function strikePastOccupied(tail, ko, buf){
  * empty sea silently. punchOut's clip is the one reader; patClipKey carries aisClipSig of the same set so
  * the memo can never serve a clip taken against ships that have since sailed.
  */
-function aisMooredClipKeepouts(ref){
+function aisMooredClipKeepouts(ref, own){
   if(!ref) return {polys: [], stale: false, note: null};
   // the TORN pair (review C5): aisVessels emptied out-of-band reads as a fresh empty sea - say so instead
   if(aisTorn) return {polys: [], stale: true, note: "no AIS read in hand (the layer is off, or the last poll failed)"};
-  return aisMooredKeepouts(aisVessels, ref, {now: Date.now(), polledAt: aisPolledAt});
+  return aisMooredKeepouts(aisVessels, ref, {now: Date.now(), polledAt: aisPolledAt, own: own || null});
 }
 /** The moored set's memo signature: who, where and how big to 5 m - what can change the clip, nothing else. */
 function aisClipSig(polys){
@@ -5074,10 +5074,15 @@ function aisClipSig(polys){
  * or not, so nothing is added to it. The strike reads this same model (strikePastOccupied: the way in's own), so a vessel
  * sitting ON the way on is struck there rather than refused. A stale or torn feed lays none - the chart's model itself -
  * and `stale` is its reason, for the way in's words (wayInMooredSay). {ko, stale}. (tests/ais_avoid.js 34-34f)
+ * ⚠ FROM WHERE SHE IS (2026-12-11; the outstanding list's item 7): the way in starts at her own position, which the guard
+ * judges, so her position is handed (`own`) and a vessel whose clear water she is already inside is kept to what the guard
+ * keeps her to - her hull (aisKeepout's waiver) - instead of the way in being routed out of that water first, and a
+ * waypoint in it struck, while the guard lets her work there. A passage's model keeps every ring: it is planned from
+ * elsewhere. (tests/ais_avoid.js 34g)
  */
 function wayInKo(){
   if(!(nogo.ready && nogo.ko && nogo.frame)) return {ko: nogo.ko, stale: null};
-  const c = aisMooredClipKeepouts(nogo.frame);
+  const c = aisMooredClipKeepouts(nogo.frame, asv ? nogo.frame.toEN({lat: asv.lat, lon: asv.lon}) : null);
   if(!c.polys.length) return {ko: nogo.ko, stale: c.stale ? (c.note || "the AIS read is stale") : null};
   return {ko: {...nogo.ko, polys: [...(nogo.ko.polys || []), ...c.polys], moored: c.polys}, stale: null};
 }

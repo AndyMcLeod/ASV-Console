@@ -45,6 +45,9 @@
 //   * routePlan drops the stale read                                                 -> M12
 //   * planNogoRoute says the plan's read stale for a model the caller handed in      -> M12
 //   * passageAisStale judges the plan's read, not the one it is handed               -> M12
+//
+// M15 PROVEN BY MUTATION, 2026-12-11 (the outstanding list's item 7): aisMooredKeepouts dropping the position it is
+// handed -> M15 (and ais_avoid.js 34g); the page-side mutations are in ais_avoid.js's header.
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -787,6 +790,30 @@ console.log("An AIS contact as a keep-out:");
           + (through14(on14.route) ? "a leg INTO her clear water" : "no leg into her clear water") + ", label '" + on14.label
           + "'; no ship: " + (same14(clear14.route) ? "as drawn" : "CHANGED") + " '" + clear14.label + "'; stale: "
           + (same14(stale14.route) ? "as drawn" : "CHANGED") + " '" + stale14.label + "'");
+  // M15 (2026-12-11; the outstanding list's item 7). FROM WHERE SHE IS. A way in starts at the boat's own position, which the
+  // guard judges with `own`: a stopped ship whose clear water she is already inside is answered by her hull alone. The way
+  // in's model (the page's wayInKo) built the moored set with no `own`, so it kept that ring and routed her out of it first.
+  // Handed `own`, aisMooredKeepouts keeps such a ship as the guard does - the same ring aisKeepout gives with `own` - and
+  // every other ship's clear water as before; handed none (a passage, a punch: planned from elsewhere), every ring stands.
+  {
+    const own15 = ref.toEN(ll(0, 40));             // 40 m north of TESTSHIP's center: inside her 66 m clear water, off her hull
+    const two15 = [ship(), ship({ mmsi: 2, name: "NORTH", lat: ll(0, 900).lat })];
+    const with15 = A.aisMooredKeepouts(two15, ref, { now: T0, polledAt: T0, bbox: box, own: own15 });
+    const none15 = A.aisMooredKeepouts(two15, ref, { now: T0, polledAt: T0, bbox: box });
+    const guard15 = A.aisKeepout(ship(), ref, { now: T0, polledAt: T0, sweepS: 0, own: own15 });
+    const by = (r, n) => r.polys.find((q) => q.name === n);
+    const t1 = by(with15, "TESTSHIP"), n1 = by(with15, "NORTH"), t0 = by(none15, "TESTSHIP"), n0 = by(none15, "NORTH");
+    check("M15. a way in's model HANDED HER POSITION keeps a stopped ship whose clear water she is already inside as the guard "
+          + "does - her hull alone, waived, the guard's own ring - and the other ship's clear water as before; handed none (a "
+          + "passage's), every ring stands and she is inside TESTSHIP's",
+          !!(t1 && n1 && t0 && n0 && guard15) && t1.marginWaived === true && t1.marginM === 0
+            && JSON.stringify(t1.ring) === JSON.stringify(guard15.ring) && !A.inRingEN(own15, t1.ring)
+            && n1.marginWaived === false && JSON.stringify(n1.ring) === JSON.stringify(n0.ring)
+            && t0.marginWaived === false && t0.marginM === 66 && A.inRingEN(own15, t0.ring),
+          "with her position: TESTSHIP " + (t1 ? "waived " + t1.marginWaived + ", margin " + t1.marginM + ", inside "
+            + A.inRingEN(own15, t1.ring) : "-") + "; NORTH " + (n1 ? "waived " + n1.marginWaived : "-") + " | none: TESTSHIP "
+            + (t0 ? "waived " + t0.marginWaived + ", margin " + t0.marginM + ", inside " + A.inRingEN(own15, t0.ring) : "-"));
+  }
   Object.assign(nogo, saved);
 }
 

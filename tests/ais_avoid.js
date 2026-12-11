@@ -56,6 +56,14 @@
 //   * resumeHeldRun's strike reading the chart's model, not the way in's   -> 14g, 31, 31b, 31e, 31leg, 34c, 34f
 //   * the held Go-To's return striking without banking it                  -> 34f
 //   * the routed way in naming no vessel it went round                     -> 34, 34b
+//
+// PROVEN BY MUTATION, 2026-12-11 (the way in from inside a vessel's clear water; the outstanding list's item 7, "Start
+// step 3 of the plan") - 5 mutations RUN the same way, 5 caught here, none by a throw alone:
+//   * aisMooredKeepouts drops the position it is handed                   -> 34g (and ais_keepout.js M15)
+//   * aisMooredClipKeepouts drops the position it is handed               -> 34g
+//   * wayInKo hands no position                                           -> 34g
+//   * wayInKo hands her position in lat/lon, not in the chart's frame     -> 34g
+//   * the punch handed her position too (her clear water waived there)    -> 32c (the punch's wiring pin)
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -5633,6 +5641,28 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
             + ", banner " + JSON.stringify(runF.banners.slice(-1).map(b => b.slice(0, 200)))
             + " | leg: sent " + JSON.stringify(l34f.rte.map(en)) + ", strikes " + JSON.stringify(l34f.strikes && l34f.strikes.map(k => k.n))
             + ", banner " + JSON.stringify(l34f.banners.slice(-1).map(b => b.slice(0, 200))));
+
+  // 34g. FROM INSIDE HER CLEAR WATER (2026-12-11; the outstanding list's item 7): STILL lies 9 m north of the boat, so the
+  // boat is inside her clear water (10 m round her hull, n 6..12) and off her hull. The guard answers her by her hull alone
+  // there (aisKeepout's waiver); the way in did not - it was routed out of that water first. Now the way in's model holds
+  // her as the guard does: the way back west, 6 m off her hull with a buffer of 3, is clear and sent straight, the router
+  // never asked; the Go-To's way in likewise. 34 and 34b above are the pair: from outside her water, still routed round.
+  const s34g = await pressSurvey([STILL(0, 9)],
+    { pin: { route: [ll(-15, -12), to34], direct: false, routed: true, insideStandoff: false } });
+  const w34g = wayInKo();
+  const q34g = w34g.ko && (w34g.ko.moored || [])[0];
+  const l34g = await pressLeg([STILL(0, 9)],
+    { pin: { route: [ll(20, -12), ll(200, 0)], direct: false, routed: true, insideStandoff: false } });
+  check("34g. ... and FROM INSIDE a stopped vessel's clear water - the boat 9 m south of STILL's center, off her hull - the "
+        + "way in's model holds her by her hull alone, as the guard does (was: her clear water kept, and the way in routed out "
+        + "of it first): the survey's way back sent straight to the backtrack point and the Go-To's way in straight to its "
+        + "next waypoint, the router asked for neither; the model's STILL waived and still named",
+        () => s34g.asks.length === 0 && s34g.rte.length >= 1 && distTo(s34g.rte[0], to34) < 0.5
+              && l34g.asks.length === 0 && l34g.rte.length >= 1 && distTo(l34g.rte[0], ll(200, 0)) < 0.5
+              && !!q34g && q34g.kind === STILL_KIND && q34g.marginWaived === true,
+        () => "survey: asked " + s34g.asks.length + ", sent " + JSON.stringify(s34g.rte.map(en)) + " | leg: asked "
+            + l34g.asks.length + ", sent " + JSON.stringify(l34g.rte.map(en)) + " | model: "
+            + (q34g ? q34g.kind + " waived " + q34g.marginWaived : "no STILL"));
 }
 
 Date.now = realNow;

@@ -6430,6 +6430,9 @@ steaming; **Hold** stops it and returns it to staged. Only an active ROC may be
 selected as **HOME**, and when HOME is a ship under way, **Return-to-Home chases it live**.
 A ship lying still is returned to on the routed path like any HOME, and chased from the
 frame she gets under way: the route to where she lay is dropped, and the note says so.
+A chase you Stop or Pause is taken up again by Start (2026-12-11): the boat chases her from
+where she is then, not the point she was at when you stopped - unless another ROC has been
+made home meanwhile (`tests/run_link_control.py` 23c).
 
 Two things scale with the **active vessel**, because a single number cannot serve a
 2 m ASV and a 20 m one:
