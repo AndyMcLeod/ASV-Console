@@ -1501,7 +1501,8 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       // (2026-11-13) past RTH_MAX_M it is built only where a passage home can be planned: a reason unless the world says none
       "const passageHomeRefusal = () => (w.passageNo === undefined ? 'a passage is being sailed' : w.passageNo);",
       d(/const COARSE_HOME_RETRY_MS = [^;]*;/), grab("coarseHomeKey"), grab("coarseHomeTick"),
-      "return {tick: coarseHomeTick, key: coarseHomeKey};"].join("\n");
+      // (the frame's fix, as fuelTick hands it - 11d2; with none given, the world's own position, which 11d's worlds are)
+      "return {tick: (f) => coarseHomeTick(f === undefined ? asv : f), key: coarseHomeKey};"].join("\n");
     w.api = new Function("w", "HOME", "distTo", "coarseHomeDistM", src)(w, HOMEP, flatD, C.coarseHomeDistM);
     return w;
   };
@@ -1527,6 +1528,23 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
         () => t1.builds.length === 1 && t1.builds[0].key === t1.api.key() && [tFine, tFar, tBusy, tFld, tSoon, tHold].every((w) => w.builds.length === 0)
               && tMoved.builds.length === 1 && tFarP.builds.length === 1,
         () => JSON.stringify([t1, tFine, tFar, tBusy, tFld, tSoon, tHold, tMoved, tFarP].map((w) => w.builds.length)));
+
+  // 11d2. AFTER A PORT SWITCH (2026-12-11, open since the 2026-11-16 log): fuelTick runs before onState moves `asv`, so on
+  // the switch's first frame the page's position is still the OLD port, the frame's (and S.home) the new. The tick builds
+  // from the frame's fix it is handed: from Portland, ~75 km off a new home at New Castle, the read ran new home -> old
+  // port, 41 tiles and 257 s on the console's one tile builder, for a field that did not hold her.
+  const OLDPORT = { lat: 43.66, lon: -70.25 }, NEWFIX = { lat: 43.07, lon: -70.40 };
+  const builtAt = (w) => w.builds[0] && w.builds[0].here;
+  const sameLL = (p, q) => !!p && Math.abs(p.lat - q.lat) < 1e-9 && Math.abs(p.lon - q.lon) < 1e-9;
+  const tSw = tickWorld({ here: OLDPORT, passageNo: null }); tSw.api.tick(NEWFIX);           // the old port: a passage home could be planned
+  const tSwOut = tickWorld({ here: OLDPORT }); tSwOut.api.tick(NEWFIX);                     // the old port out of range: still built, from her
+  const tSwNone = tickWorld({ here: OLDPORT, passageNo: null }); tSwNone.api.tick(null);    // a frame with no fix of the page's: nothing
+  check("11d2. AFTER A PORT SWITCH THE FRAME'S OWN FIX: on the first frame after a switch (the page's position still the "
+        + "old port, ~75 km off) the field is built from where the frame puts her - not from the old port, whether or not "
+        + "the old port was in range - and with no fix handed, nothing is built",
+        () => tSw.builds.length === 1 && sameLL(builtAt(tSw), NEWFIX) && tSwOut.builds.length === 1 && sameLL(builtAt(tSwOut), NEWFIX)
+              && tSwNone.builds.length === 0,
+        () => JSON.stringify({ sw: tSw.builds.map((b) => b.here), out: tSwOut.builds.map((b) => b.here), none: tSwNone.builds.length }));
 
   const buildWorld = (o) => {
     const w = Object.assign({ posts: [], gets: 0, workerMsgs: [], logs: [], st0: { id: "c1", state: "running", total: 8 },
@@ -1598,13 +1616,17 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
   check("11f. A BUILD THAT FAILS says why - the read refused, too many tiles, the read not done, home's own tile unread - is "
         + "tried again later (`at`), and KEEPS the field it had. TOO MANY TILES: every ask carries the build's limit "
         + "(max_tiles 60); the console's refusal past it is said as the count; a read past it found RUNNING is said the same, "
-        + "not polled, the worker not asked - and NEVER CANCELED (no build posts a cancel, and the page has no sender of "
-        + "one); 60 tiles exactly are waited out and searched",
+        + "not polled, the worker not asked - and NEVER CANCELED (no build posts a cancel, and the page's one sender is a "
+        + "Plan passage withdrawn for the way home, of its own read's id - tests/passage_plan.js 16z3); 60 tiles exactly "
+        + "are waited out and searched",
         () => failed.every((c) => c.busy === false && c.at > 0 && c.key === "old" && c.hf && c.note !== "ready")
               && /could not be read \(refused\)/.test(failed[0].note) && failed[1].note === TOO && bBig.gets === 0 && bBig.posts.length === 1
               && failed[4].note === TOO && bRun.gets === 0 && bRun.posts.length === 1 && bRun.workerMsgs.length === 0 && bBig.workerMsgs.length === 0
               && allPosts.length === 9 && allPosts.every((b) => b.max_tiles === 60 && b.grids === true && !("cancel" in b))
-              && !/postCorridor\(\s*\{\s*cancel\b/.test(H)
+              // (ONE sender on the page, 2026-12-11: planPassageNow's, taking back its own ask when the way home withdraws
+              //  it - the console counts the asks on a read, so a read the way home or the field shares goes on)
+              && (H.match(/postCorridor\(\s*\{\s*cancel\b/g) || []).length === 1
+              && /\bif\(readId\) postCorridor\(\{cancel: readId\}\)/.test(grab("planPassageNow"))
               && bEdge.api.now().note === "ready" && bEdge.gets >= 1 && bEdge.workerMsgs.length === 1 && bErr.posts.length === 1
               && /canceled/.test(failed[2].note) && /home's own chart tile could not be read/.test(failed[3].note),
         () => JSON.stringify({ notes: failed.map((c) => c.note), posts: [bBig.posts.length, bRun.posts.length], gets: [bBig.gets, bRun.gets, bEdge.gets],
@@ -1772,9 +1794,10 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
                                nr: fOn.list.map((t) => !!t.nr), keys: [kOpen, kClose], sent, inCircle: inCircle.map((m) => m && Math.round(m)) }));
 
   // 11h. the wiring
-  check("11h. THE WIRING: the monitor builds it on every frame after the field round home; its own worker, so a passage "
+  check("11h. THE WIRING: the monitor builds it on every frame after the field round home, handed the frame's own fix "
+        + "(11d2: taken before either tick, from the frame's position); its own worker, so a passage "
         + "being planned is never answered with it; the coarse home field imported from coarse.js",
-        () => /homeFieldTick\(\);\s*\n\s*coarseHomeTick\(\);/.test(grab("fuelTick"))
+        () => /const fix = [^\n]*\{lat: st\.lat_deg, lon: st\.lon_deg\}[^\n]*\n\s*homeFieldTick\(\);\s*\n(?:\s*\/\/[^\n]*\n)*\s*coarseHomeTick\(fix\);/.test(grab("fuelTick"))
               && /new Worker\("\/static\/js\/coarse_worker\.js", \{type: "module"\}\)/.test(grab("coarseHomeInWorker"))
               && /coarseHomeWorker/.test(grab("coarseHomeInWorker")) && !/passageWorker/.test(grab("coarseHomeInWorker"))
               && /import \{ PORT_R_M as PASSAGE_PORT_R_M, homeSections, coarseHomeDistM \} from "\/static\/js\/coarse\.js";/.test(H),

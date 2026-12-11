@@ -4318,7 +4318,8 @@ plain. `tests/path_card.js` 15.
    the count (a 400 with `over`, `total` and `max_tiles`) and nothing is read, joined or stopped
    (2026-11-15). The same tiles are one read, whoever asks, and the console counts the asks on it
    (`asks` in the status). `{cancel: id}` takes back one ask: the read stops only when none is left,
-   and an ask never joins a read that is being stopped. The page sends no cancel. A route with a
+   and an ask never joins a read that is being stopped. The page sends one cancel only: a Plan
+   passage withdrawn for the way home takes back its own ask (2026-12-11). A route with a
    leg across the 180th meridian is refused in those words, with nothing read (the review of
    2026-11-29: its longitudes were taken at face value, the tiles counted the long way round the
    world, and the refusal said to read it in parts, which no part could): plan each side of 180
@@ -4743,12 +4744,26 @@ plain. `tests/path_card.js` 15.
    read was the passage home's own, and the passage home took it as a refusal: final for End of
    plan's return and for the low-fuel monitor. Now the coarse field sends its limit with the ask
    (`max_tiles`). The console answers a longer way home with the count and reads nothing, and the
-   page sends no cancel at all. Within the limit the two still share the one read. The console
+   coarse field sends no cancel at all (the page's one cancel, since 2026-12-11, takes back a
+   withdrawn Plan passage's own ask). Within the limit the two still share the one read. The console
    guards it too, because a window left open on an older page goes on sending its cancel every
    minute: it counts the asks on a read, a cancel takes back one, and the read stops only when none
    is left. An ask made while a read is being stopped starts a new read instead of joining it. A
    read that is stopped all the same (a request of the operator's own) is asked for again as a read
    given up is: RTH WAITING, not refused, and the next ask is a new read.
+   **The operator's plan makes way for the way home (2026-12-11, open since the 2026-11-13
+   review).** The planner takes one plan at a time, and Plan passage holds it for as long as its
+   chart read takes, up to 30 minutes. A low-fuel RTH past 50 km waited behind it all that time,
+   asked again every 15 s, while she went on surveying; the RTH button asked to be pressed again.
+   Now the low-fuel RTH and the RTH button withdraw a Plan passage being planned, or a far Go-To
+   being planned as a passage. The banner says it was not planned and which RTH took the planner,
+   and the tiles read are kept. Its read's ask is taken back by the read's own id: the console
+   counts the asks on a read, so a read another window asked for goes on. The way home is planned
+   as soon as the plan lets go. End of plan's return still waits for it, as before. A Stop, home
+   moved or another command while it lets go withdraws the RTH, nothing sent. A plan that has not
+   let go within a minute (`PASSAGE_YIELD_MAX_MS`) leaves the RTH waiting as before, and is still
+   withdrawn when it ends. A section being sent is never withdrawn. `tests/passage_sail.js` 17z,
+   `tests/passage_plan.js` 16z3.
    **The 50 km stays as the line
    between the two planners, not as a refusal.** Within it the return is planned in one chart box,
    as before. A box of the water between stalls the page from not far past it: the Castine plan's
@@ -6061,6 +6076,11 @@ plain. `tests/path_card.js` 15.
    of Cape Ann, "home 34.67 km by water (coarse grid)" against a 24.51 km straight line - round the
    Cape, the Annisquam cut shut at her 3.15 m floor; 4 tiles, the search 0.1-0.2 s.
    `static/js/coarse.js` coarseHomeField / coarseHomeDistM, `tests/fuel_rth.js` 10f, 11-11h.
+   **After a port switch (2026-12-11).** The field is built from the position in the frame that
+   brought the switch. It was built from the position the page last held, so on the first frame
+   after a switch it read the chart from the new home to the old port: 41 tiles, 257 s of the
+   console's one tile builder, ahead of her own reads, for a field that did not reach her
+   (`tests/fuel_rth.js` 11d2).
 
    **Home out of range: an alert at 20%, nothing commanded (2026-10-11, diesel hulls only).** On a
    diesel hull the automatic RTH applies only while home is **in range**: within the 50 km the console

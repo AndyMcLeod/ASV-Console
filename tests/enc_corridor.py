@@ -337,7 +337,8 @@ try:
                       % (c4, json.dumps(alone)[:110], nothing, c6, json.dumps(world)[:120], c5, len(reads)))
 
         # ── 4f-4g. A CANCEL TAKES BACK ONE ASK (2026-11-15, the adversarial review of the limit) ─────────────────
-        # The page sends no cancel now - but a window left on an OLDER page still sends its ask and its cancel every
+        # The page's coarse field sends no cancel now (the page's one cancel, 2026-12-11, takes back a Plan passage's
+        # own ask when the way home withdraws it) - but a window left on an OLDER page still sends its ask and its cancel every
         # minute, and an older page still takes "canceled" as a final refusal of the way home. So the console keeps
         # the count: each ask that joins a read is counted on it, a cancel takes one back, and the read is stopped
         # only when none is left. And an ask never joins a read BEING stopped (it stays "running" until its tiles in

@@ -568,7 +568,9 @@ const FLOOR = 30;
                               grid404: [], worker: null, ops: [], preReads: [], sigs: [] }, o || {});
     // (16j-16o: the page's wait limit and its ask's bound, its four helpers, and a clock and timers of the world's own once a
     // check sets them - `clockOf` - the real ones otherwise; read when asked, so a check sets them on the world it has made)
-    const src = "let passage = null, passageBusy = false, passageStatus = \"\", passageGen = 0, corridorRead = null;\n"
+    // (passageOwnRun, PASSAGE_YIELD_MAX_MS and passageOwnYield: the operator's plan made way for the way home - 16z3)
+    const src = "let passage = null, passageBusy = false, passageStatus = \"\", passageGen = 0, corridorRead = null, passageOwnRun = null;\n"
+      + /const PASSAGE_YIELD_MAX_MS = [^;]+;/.exec(H)[0] + "\n" + grab("passageOwnYield") + "\n"
       + "const PASSAGE_HALF_KM = 5, PASSAGE_HALF_MAX_KM = 25, PASSAGE_GRID_FETCHES = 6, CORRIDOR_POLL_MS = 0;\n"
       + /const CORRIDOR_WAIT_MAX_MS = [^;]+;/.exec(H)[0] + "\n" + /const CORRIDOR_ASK_MS = [^;]+;/.exec(H)[0] + "\n" + /const CORRIDOR_MUTE_MS = [^;]+;/.exec(H)[0] + "\n"
       // (and PASSAGE_GRIDS_MAX_MS, the one statement: 16w-16y; `gridAskMs`: a world where a grid's bound is NOT the
@@ -594,7 +596,8 @@ const FLOOR = 30;
       + "\nreturn {coarseHome: coarseHomeApi, passageEdited, passagePointAt, toggleFuelStop, passageRefusal, passagePoints, passageFuelLegs, passageAlong,"
       + " passageSummary, passageLine, passageHalfKm, passageEndsSay, planPassageNow, drawPassage, passagePlanFor, MAX: CORRIDOR_WAIT_MAX_MS, ASK: CORRIDOR_ASK_MS, MUTE: CORRIDOR_MUTE_MS,"
       + " GRID_ASK: PASSAGE_GRID_ASK_MS, GRIDS_MAX: PASSAGE_GRIDS_MAX_MS,"
-      + " state: () => ({passage, passageBusy, passageGen, corridorRead}), setCorridorRead: (c) => { corridorRead = c; }, setPassage: (p) => { passage = p; }, bump: () => { passageGen++; },"
+      + " state: () => ({passage, passageBusy, passageGen, corridorRead, passageOwnRun}), setCorridorRead: (c) => { corridorRead = c; }, setPassage: (p) => { passage = p; }, bump: () => { passageGen++; },"
+      + " yieldOwn: passageOwnYield,"
       + " preRead: () => passagePreRead};";
     const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { w.ops.push([k, ...a]); }), set: (t, k, v) => { t[k] = v; return true; } });
     w.api = new Function("w", "asv", "passageWps", "planPassageEnds", "fuelModel", "V", "roleSpeed", "S", "energyLevel", "passageFuel", "FUEL_RESERVE_FRAC",
@@ -1606,6 +1609,49 @@ const FLOOR = 30;
               && KW4.made.length === 2 && keptW4 && KW4.made[1].terminated === 0 && beforeW4b === "PENDING",
         () => JSON.stringify({ stale1, ans1, timers: K1.timers.map((t) => [t.ms, t.cleared]), before2, ans2, term: K2.made.map((m) => m.terminated), dropped2, ans2b, ans3, t3: K3.timers.map((t) => t.cleared),
                                failed: [answ4, droppedW4, clearedW4, KW4.made.length, keptW4, beforeW4b] }));
+
+  // 16z3. WITHDRAWN FOR THE WAY HOME, ITS ASK TAKEN BACK (2026-12-11; tests/passage_sail.js 17z drives the far RTH that asks
+  // it). Through the page's own planner and corridor asks: a Plan passage withdrawn while its chart read RUNS hands back
+  // that read's id (passagePlanFor's {gone, readId}) and takes back its ask - ONE {cancel: id} post, the read's own id, so
+  // the console's one tile builder reads the way home (it stops a read only when no ask is left on it: corridor_cancel).
+  // Withdrawn once the read is done (in its ends), nothing is taken back: nothing is reading for it. An EDIT of the line
+  // takes nothing back either - only a withdrawal for the way home does. Each says why, and lets the planner go.
+  const runningRead = (id, done) => ({ id, state: "running", total: 40, done, tiles: [], eta_s: 300 });
+  const yieldWorld = (o) => {
+    const w = world(Object.assign({ transit: T3.map((p) => ({ ...p })), status: { fuel_l: 120 } }, o || {}));
+    w.postAnswer = (b) => (b && b.cancel ? {} : runningRead("r9", 3));
+    // (a read that is never withdrawn ends at the 2000th poll, in words - a page that does not make way FAILS here, not
+    //  after the 30 min the read is waited for)
+    w.getAnswer = () => (w.gets.length < 2000 ? runningRead("r9", 4) : { id: "r9", error: "the world stopped answering" });
+    return w;
+  };
+  const spin = async (w, until) => { for (let k = 0; k < 400 && !until(w); k++) await new Promise((r) => setTimeout(r, 0)); };
+  const Y1 = yieldWorld(), pY1 = Y1.api.planPassageNow();
+  await spin(Y1, (w) => w.gets.length >= 3);
+  const runY1 = Y1.api.state().passageOwnRun, busyY1 = Y1.api.state().passageBusy;
+  const yY1 = await Y1.api.yieldOwn("the low-fuel RTH", 60000); await pY1;
+  const Y2 = yieldWorld({ duringEnds: (w) => { w.yieldP = w.api.yieldOwn("the RTH pressed", 60000); } });
+  Y2.postAnswer = (b) => (b && b.cancel ? {} : runningRead("r7", 1)); Y2.getAnswer = () => ({ id: "r7", state: "done", total: 3, done: 3, tiles: tiles16, failed: [] });
+  Y2.worker = { legs: [mkLeg(0, P12[0], P12[1], 40000)], lengthM: 40000, ms: 5 };
+  const pY2 = Y2.api.planPassageNow(); await pY2; const yY2 = await Y2.yieldP;
+  const Y3 = yieldWorld(), pY3 = Y3.api.planPassageNow();
+  await spin(Y3, (w) => w.gets.length >= 3); Y3.api.bump(); await pY3;
+  const cancels = (w) => w.posts.filter((b) => b && b.cancel);
+  const asks = (w) => w.posts.filter((b) => b && !b.cancel);
+  check("16z3. WITHDRAWN FOR THE WAY HOME, ITS ASK TAKEN BACK: a Plan passage withdrawn (passageOwnYield) while its chart read "
+        + "runs posts ONE {cancel: <that read's id>} after its one ask, says why - withdrawn for the low-fuel RTH, the tiles "
+        + "read kept - logs it, keeps no plan and lets the planner go (the yield answers true); withdrawn in its ends, once the "
+        + "read is done, it takes nothing back; an edit of the line while the read runs takes nothing back",
+        () => runY1 && runY1.by === "the low-fuel RTH" && busyY1 === true && yY1 === true
+              && asks(Y1).length === 1 && JSON.stringify(cancels(Y1)) === '[{"cancel":"r9"}]' && Y1.posts[Y1.posts.length - 1].cancel === "r9"
+              && /^Passage NOT planned: withdrawn for the low-fuel RTH, which plans the way home as a passage - the planner takes one plan at a time\. The chart tiles already read are kept: press Plan passage again to plan it again\.$/.test(Y1.banners[Y1.banners.length - 1] || "")
+              && Y1.logs.some(([k, d]) => k === "plan_withdrawn" && d.what === "Plan passage" && d.by === "the low-fuel RTH" && d.read === "r9")
+              && Y1.api.state().passage === null && !Y1.api.state().passageBusy && Y1.api.state().passageOwnRun === null
+              && yY2 === true && Y2.endsAsked === 1 && cancels(Y2).length === 0 && /^Passage NOT planned: withdrawn for the RTH pressed/.test(Y2.banners[Y2.banners.length - 1] || "")
+              && Y2.api.state().passage === null && !Y2.api.state().passageBusy
+              && cancels(Y3).length === 0 && /line was edited/.test(Y3.banners[Y3.banners.length - 1] || "") && !Y3.api.state().passageBusy && Y3.api.state().passageOwnRun === null,
+        () => JSON.stringify({ y1: [!!runY1, runY1 && runY1.by, busyY1, yY1, Y1.posts, (Y1.banners || []).slice(-1)], y2: [yY2, Y2.endsAsked, cancels(Y2), (Y2.banners || []).slice(-1)],
+                               y3: [cancels(Y3), (Y3.banners || []).slice(-1)] }).slice(0, 900));
 
   // ── 17. the words ───────────────────────────────────────────────────────────────────────────────────────────────
   const plan17 = { points: P12, legs: [mkLeg(0, P12[0], P12[1], 20000), mkLeg(1, P12[1], P12[2], 0, { error: "blocked", pts: [] }),

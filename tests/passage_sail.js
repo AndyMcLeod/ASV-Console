@@ -50,7 +50,8 @@
 // THE CHART READ STOPPED UNDER THE WAY HOME (2026-11-15, a SAFETY defect an adversarial review found):
 //   17x   the page's own coarse field home canceled the read it shared with the way home (the same tiles are the same
 //         job: tests/passage_plan.js 16s drives the two against the console's own job code), and the planner answered
-//         "canceled" as a plain error - final for the end-of-plan chain and the monitor. The page sends no cancel now,
+//         "canceled" as a plain error - final for the end-of-plan chain and the monitor. The field sends no cancel now
+//         (the page's one, 2026-12-11: a Plan passage withdrawn for the way home takes back its own ask - 17z),
 //         and the planner ITSELF (passagePlanFor lifted, the console's read answering "canceled") answers a read
 //         stopped from elsewhere late, not kept, naming the cause; handed that, the chain is asked again and not
 //         recorded refused, the monitor told late, the operator told to press again.
@@ -295,6 +296,12 @@ console.log("The passage, sailed:");
       // (none: refused, as no chart in this world), `duringHomePlan` run while it plans (a Stop pressed, 17d) - and a Stop
       // is the page's routeStopGen; the Passage tab's busy flag and its status line are the page's own names
       "let passageBusy = !!w.passageBusy, passageStatus = '', routeStopGen = 0, routeStopName = null;",
+      // THE OPERATOR'S OWN PLAN PASSAGE (17z, 2026-12-11): the page's planPassageNow and its handle, run in the world - its
+      // line the world's `ownPoints`, its plan the world's `ownPlan` (the planner stub below), its read's ask taken back
+      // through the world's postCorridor (`corridorPosts`)
+      "let passageOwnRun = null, passageWps = w.passageWps || [], passageGen = 0;", decl("PASSAGE_YIELD_MAX_MS"),
+      "const passagePoints = () => w.ownPoints || [], passageSummary = () => 'PASSAGE PLANNED.', preReadFirstSection = () => null;",
+      "const postCorridor = async (b) => { w.corridorPosts = (w.corridorPosts || []).concat([b]); return {}; };",
       // (the review, 2026-11-13: one way home planned at a time and joined; the chain asked again after "busy" - its timer the
       // world's `later`, run by the check; the monitor's rule at the send; the press kept)
       // (`rthChainEscapeRun`: the run whose end the chain has been asked again at once after an escape - rthChainAgain, 16i)
@@ -303,8 +310,19 @@ console.log("The passage, sailed:");
       // THE ROUTED RE-APPROACH (16j): the page's own reapproachIfSetOff, its route the world's planNogoRoute (straight back)
       "let reapproachAt = 0, reapproachBusy = false;", decl("REAPPROACH_MIN_MS"),
       "const patClipBufM = () => 3, koWithAis = () => null, planWhy = (p) => String((p && p.error) || '');",
-      "const setTimeout = (fn, ms) => { if (ms !== RTH_BUSY_RETRY_MS) return globalThis.setTimeout(fn, ms); w.later = (w.later || []).concat([{fn, ms}]); };",
-      "const passagePlanFor = async (points, say, gone) => { w.homeAsked = (w.homeAsked || []).concat([{points, busy: passageBusy}]); say('reading');"
+      // (the wait for the operator's plan to make way, PASSAGE_YIELD_MAX_MS, is the world's too: kept in `yieldTimers` for the
+      //  check to fire - 17z - and never run by itself)
+      "const setTimeout = (fn, ms) => { if (ms === PASSAGE_YIELD_MAX_MS){ const t = {fn, ms}; w.yieldTimers = (w.yieldTimers || []).concat([t]); return t; }"
+        + " if (ms !== RTH_BUSY_RETRY_MS) return globalThis.setTimeout(fn, ms); w.later = (w.later || []).concat([{fn, ms}]); };",
+      // (17z: the FIRST plan asked is the operator's own when the world has `ownPlan` - in flight until its caller withdraws it
+      //  (answered {gone, readId}, its `onGone` run first), or until the check sets `ownPlan.done` (then its plan, or {gone,
+      //  readId} if withdrawn meanwhile); `ignoresGone`: one that does not make way until `done`. Every later plan is the way home.)
+      "const passagePlanFor = async (points, say, gone) => {"
+        + " if (w.ownPlan && !w.ownPlan.ran){ const o = w.ownPlan; o.ran = true; o.points = points; say('reading chart');"
+        + "   for (let k = 0; k < 3000 && !o.done; k++){ if (!o.ignoresGone && gone()){ if (o.onGone) o.onGone(w, api); return {gone: true, readId: 'op-read'}; }"
+        + "     await new Promise((r) => globalThis.setTimeout(r, 1)); }"
+        + "   return gone() ? {gone: true, readId: 'op-read'} : {plan: o.plan}; }"
+        + " w.homeAsked = (w.homeAsked || []).concat([{points, busy: passageBusy}]); say('reading');"
         + " if (w.duringHomePlan) w.duringHomePlan(w, api); if (gone()) return {gone: true};"
         + " return w.homePlan ? (typeof w.homePlan === 'function' ? w.homePlan(points) : {plan: w.homePlan}) : {error: 'no chart in this world'}; };",
       ["passageEndsSay", "sailRecord", "sailPortName", "sailRefusal", "sailSegM", "sectionRest", "sailOwns", "sailGuardQuiet", "sailLeftM", "sailSend",
@@ -312,10 +330,11 @@ console.log("The passage, sailed:");
        "sailFuelShort", "continueRefusal", "continuePassage", "continueSend", "divertPassage", "dropPassage", "renderPassageControls", "sailLine", "sailOwnsHold", "sailArrival", "sailArrived", "drawSail",
        "rthTooFar", "doRTH", "passageHome", "homeRecord", "sailHome",
        "passageHomeRefusal", "homePassageRecord", "homePassageRefusal", "sailHomeFresh", "sailHomeFreshRun", "rthFence", "rthChainRetry",
-       "rthNotCalledOff", "rthChainAgain", "chainRunKey", "rearmRthChain", "reapproachIfSetOff", "commandReads", "lateKeeps"].map(grab).join("\n"),
+       "rthNotCalledOff", "rthChainAgain", "chainRunKey", "rearmRthChain", "reapproachIfSetOff", "commandReads", "lateKeeps",
+       "passageOwnYield", "planPassageNow"].map(grab).join("\n"),
       "const api = {sailRecord, sailRefusal, sectionRest, sailPassage, passageTick, sailAtEnd, continuePassage, continueRefusal, divertPassage,",
       "  dropPassage, renderPassageControls, sailOwnsHold, sailLine, drawSail, doRTH, homeRecord, rthPending, chainFires, setPlanIntent, rearmRthChain,",
-      "  reapproachIfSetOff, rthFence,",
+      "  reapproachIfSetOff, rthFence, planPassageNow, ownRun: () => passageOwnRun,",
       "  passageHomeRefusal, homePassageRecord, stop: (name) => { routeStopGen++; routeStopName = name; },",
       "  showBanner, takeDownBanner, swapBanner, RTH_WAITING_RE,",
       "  st: () => ({mission, runRoute, planIntent, planGen, cmdGen, escapeGen, cmdUnstamped, cmdPressedMax, sentGen, sentKind, passage, sailBusy, passageBusy, rthChainFailed, rthChained, rthChainBusyAt, homeFlight, passagePreRead}), set: (k, v) => { eval(k + ' = v'); }};",
@@ -2057,11 +2076,14 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   const sup17h = farWorld17({ passageBusy: true, rthChained: true, S: ch17h.S });        // a run commanded meanwhile: its retry superseded
   await sup17h.api.doRTH({ chained: true });
   sup17h.api.set("rthChainBusyAt", 0); (sup17h.later || []).forEach((t) => t.fn());
+  // (the monitor's and the operator's busy: the planner held by nothing they may withdraw - no Plan passage of this page's
+  //  own in flight (passageOwnRun null), as after a yield that waited its minute out or while a section is sent; with one
+  //  in flight they withdraw it and plan the way home - 17z)
   const mon17h = lowWorld17({ passageBusy: true }), outMon17h = await mon17h.api.doRTH({ why: LOWF, breakWhy: "fuel" });
   const op17h = farWorld17({ passageBusy: true }), outOp17h = await op17h.api.doRTH({});
   check("17h. BUSY - THE PASSAGE TAB PLANNING ONE - IS ASKED AGAIN, NOT REFUSED: the end-of-plan chain NOT marked refused, its "
         + "one-shot re-armed RTH_BUSY_RETRY_MS on (and not when a run commanded meanwhile has taken the retry); the low-fuel "
-        + "monitor told BUSY (fuelTick asks again); the operator told to press again; nothing planned or sent, each said",
+        + "monitor told BUSY (fuelTick asks again) and the operator told to press again where the planner is held by nothing they may withdraw (17z); nothing planned or sent, each said",
         () => outCh17h === undefined && ch17h.cmds.length === 0 && !st17h0.rthChainFailed && st17h0.rthChained === true
               && later17h.length === 1 && later17h[0].ms === 15000 && re17h === false
               && /^End of plan RTH WAITING: home is 55\.0 km away, and a passage is being planned on the Passage tab .* asked again in 15 s\./.test(said(ch17h))
@@ -2200,8 +2222,9 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                cw.indexOf("await corridorAsk((signal) => getCorridor(id, signal), note);"),
                // (the give-up at the clock says how many times the console LOST the read too, since 2026-11-15: its 4th argument)
                cw.indexOf("if(over && st && !st.error && st.state === \"running\") return corridorLate(st, null, null, lost);")].every((k, i, a) => k > 0 && (i === 0 || k > a[i - 1]))
-              && /st = await corridorStart\(\{[\s\S]*?\}, until, gone\);\s*if\(\(st && st\.gone\) \|\| gone\(\)\) return \{gone: true\};[^\n]*\s*if\(st && st\.late\) return late\(st\);/.test(pf)
-              && /st = await corridorWait\(st, until, \(s\) => \{[\s\S]*?\}, gone\);\s*\/\/[^\n]*\s*if\(\(st && st\.gone\) \|\| gone\(\)\)\{ corridorGivenUp\(readId\); return \{gone: true\}; \}\s*if\(st && st\.late\) return late\(st\);/.test(pf),
+              // (the withdrawal hands back the read it asked for, while it may still run - `readId`, 2026-12-11: 17z)
+              && /st = await corridorStart\(\{[\s\S]*?\}, until, gone\);\s*(?:\/\/[^\n]*\s*)*if\(\(st && st\.gone\) \|\| gone\(\)\) return \{gone: true, readId: st && !st\.gone && !st\.error && st\.id \? st\.id : null\};\s*if\(st && st\.late\) return late\(st\);/.test(pf)
+              && /st = await corridorWait\(st, until, \(s\) => \{[\s\S]*?\}, gone\);\s*\/\/[^\n]*\s*if\(\(st && st\.gone\) \|\| gone\(\)\)\{ corridorGivenUp\(readId\); return \{gone: true, readId\}; \}\s*if\(st && st\.late\) return late\(st\);/.test(pf),
   };
   check("17o. THE WIRING of the review: the monitor asks a busy RTH again after RTH_BUSY_RETRY_MS (fuelTick); a run commanded "
         + "takes the chain's busy retry with it; Plan passage says why it does nothing; the planner asks `gone` while the chart "
@@ -2606,7 +2629,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   // the console's own job code). passagePlanFor answered "canceled" as a plain error, so past 60 tiles of way home (a
   // few hundred km) the end-of-plan chain was recorded REFUSED (rthChainFailed) and the monitor's latch kept: no way
   // home asked again. The
-  // page sends no cancel now; the console's door stays (a window on an older page, a request of the operator's own), so
+  // field sends no cancel now (the page's one takes back a withdrawn Plan passage's own ask - 17z); the console's door stays (a window on an older page, a request of the operator's own), so
   // the planner's answer to a read stopped under it is {late}. Here the planner ITSELF answers (passagePlanFor lifted,
   // the console's read answering "canceled" - every tile counted done, as corridor_status says a stopped read), and its
   // answer is handed to the far RTH: asked again by the chain and the monitor, the operator told to press again
@@ -2740,6 +2763,83 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                                stop: [ohSt, hSt.cmds.length, hSt.letGo, said(hSt).slice(-160)], fence: [ohHm, hHm.letGo, said(hHm).slice(-160)],
                                lost: [ouCh, uCh.cmds.length, (uCh.later || []).length, said17(uCh).slice(-120)], lostMon: ouMon,
                                lostEnds: [ouLo, uLoWait.slice(-60), (uLo.later || []).length, uLo.api.st().rthChainFailed, said17(uLo).slice(0, 120), (uLo.notes || []).slice(-1)] }));
+
+  // 17z. THE OPERATOR'S PLAN MAKES WAY FOR THE WAY HOME (2026-12-11; open since the 2026-11-13 review). Plan passage holds the
+  // one planner for as long as its chart read takes - up to 30 min - and the low-fuel monitor's far RTH waited "busy" behind
+  // it the whole time, asked again every 15 s, while she surveyed on. The page's own planPassageNow runs here, its plan in
+  // flight in the world's planner until it is withdrawn. The low-fuel RTH and the operator's press WITHDRAW it - said, its
+  // read's ask taken back (by id: the console counts the asks on a read and stops it only when none is left) - and plan the
+  // way home as soon as it has let the planner go; the end-of-plan chain waits for it as it did, the plan untouched. A Stop
+  // pressed while it makes way withdraws the RTH, nothing planned; a plan that does not make way in PASSAGE_YIELD_MAX_MS
+  // leaves the RTH "busy", once - and is still withdrawn when it ends.
+  const own17 = (o) => Object.assign({ passageWps: [{ ...P2 }], ownPoints: [{ ...HER17, port: true, t: 0 }, { ...P2, port: true, t: 1 }],
+                                        ownPlan: { plan: PLAN() } }, o || {});
+  // (a deadline of the check's own: a page that never lets the planner go, or waits on it for good, is a FAIL, not a hang)
+  const within17z = (p, ms) => Promise.race([p, new Promise((r) => globalThis.setTimeout(() => r("HUNG"), ms || 8000))]);
+  const inFlight17z = async (w) => { const p = w.api.planPassageNow(); await settle(); await settle(); return { p, busy: w.api.st().passageBusy, run: !!w.api.ownRun() }; };
+  const at17z = (w, re) => w.banners.findIndex((t) => re.test(t));
+  const RE_PLANNING = /^Planning the way home as a PASSAGE/;
+  // (a) the low-fuel RTH
+  const zMon = lowWorld17(own17()), zMonF = await inFlight17z(zMon);
+  const ozMon = await within17z(zMon.api.doRTH({ why: LOWF, breakWhy: "fuel" })); const ozMonP = await within17z(zMonF.p, 3000);
+  // (b) the operator's press
+  const zOp = farWorld17(own17()), zOpF = await inFlight17z(zOp);
+  const ozOp = await within17z(zOp.api.doRTH({})); await within17z(zOpF.p, 3000);
+  // (c) the end-of-plan chain: it waits, the plan untouched, and the plan then comes in as asked
+  const zCh = farWorld17(own17({ rthChained: true,
+    S: { armed: true, estop: false, run: "running", status: { holding: true, fuel_l: 200 }, wp_total: 9, home: { ...HERE }, home_source: null, completion: "rth" } }));
+  const zChF = await inFlight17z(zCh);
+  const ozCh = await within17z(zCh.api.doRTH({ chained: true }));
+  const zChMid = { run: zCh.api.ownRun(), by: zCh.api.ownRun() && zCh.api.ownRun().by, busy: zCh.api.st().passageBusy, later: (zCh.later || []).map((t) => t.ms) };
+  zCh.ownPlan.done = true; const ozChP = await within17z(zChF.p, 3000);
+  // (d) a Stop pressed while the plan makes way
+  const zSt = farWorld17(own17({ ownPlan: { plan: PLAN(), onGone: (w, api) => api.stop("STOP") } })), zStF = await inFlight17z(zSt);
+  const ozSt = await within17z(zSt.api.doRTH({})); await within17z(zStF.p, 3000);
+  // (e) a plan that does not make way in PASSAGE_YIELD_MAX_MS: the RTH busy, once; the plan withdrawn when it ends
+  const zTo = farWorld17(own17({ ownPlan: { plan: PLAN(), ignoresGone: true } })), zToF = await inFlight17z(zTo);
+  const pTo = zTo.api.doRTH({});
+  for (let k = 0; k < 200 && !(zTo.yieldTimers || []).length; k++) await settle();
+  const toTimers = (zTo.yieldTimers || []).map((t) => t.ms); if (zTo.yieldTimers && zTo.yieldTimers[0]) zTo.yieldTimers[0].fn();
+  const ozTo = await within17z(pTo);
+  const zToMid = { by: zTo.api.ownRun() && zTo.api.ownRun().by, busy: zTo.api.st().passageBusy, cancels: (zTo.corridorPosts || []).length };
+  zTo.ownPlan.done = true; await within17z(zToF.p, 3000);
+  const YIELD_MS = +(/const PASSAGE_YIELD_MAX_MS = (\d+);/.exec(H) || [])[1];
+  const sentRth = (w) => w.cmds.filter((c) => c[0] === "/api/cmd/rth").length;
+  const cancelOnly = (w) => JSON.stringify(w.corridorPosts || []) === JSON.stringify([{ cancel: "op-read" }]);
+  const w17z = {
+    inFlight: [zMonF, zOpF, zChF, zStF, zToF].every((f) => f.busy === true && f.run === true),
+    monYields: ozMon === undefined && sentRth(zMon) === 1 && cancelOnly(zMon) && ozMonP !== "HUNG"
+               && at17z(zMon, /^Passage NOT planned: withdrawn for the low-fuel RTH, which plans the way home as a passage - the planner takes one plan at a time\. The chart tiles already read are kept: press Plan passage again to plan it again\.$/) >= 0
+               && at17z(zMon, /^Passage NOT planned: withdrawn/) < at17z(zMon, RE_PLANNING)
+               && (zMon.homeAsked || []).length === 1 && zMon.homeAsked[0].busy === true && !/RTH WAITING|RTH not started/.test(said(zMon))
+               && zMon.logs.some(([k, d]) => k === "plan_withdrawn" && d.what === "Plan passage" && d.by === "the low-fuel RTH" && d.read === "op-read")
+               && zMon.logs.some(([k, d]) => k === "passage_rth" && d.state === "yield" && d.low_fuel === true)
+               && zMon.api.ownRun() === null && zMon.api.st().passage === null,
+    opYields: ozOp === undefined && sentRth(zOp) === 1 && cancelOnly(zOp) && (zOp.homeAsked || []).length === 1
+              && at17z(zOp, /^Passage NOT planned: withdrawn for the RTH pressed, which plans the way home/) >= 0 && !/RTH not started/.test(said(zOp)),
+    chainWaits: ozCh === undefined && zCh.cmds.length === 0 && !(zCh.homeAsked || []).length && !(zCh.corridorPosts || []).length
+                && zChMid.run && zChMid.by === null && zChMid.busy === true && JSON.stringify(zChMid.later) === "[15000]"
+                && /^End of plan RTH WAITING: home is 55\.0 km away, and a passage is being planned on the Passage tab/.test(said(zCh))
+                && ozChP !== "HUNG" && zCh.api.st().passage === zCh.ownPlan.plan && at17z(zCh, /^PASSAGE PLANNED\./) >= 0
+                && !/withdrawn/.test(said(zCh)) && !zCh.api.st().rthChainFailed,
+    stopWithdraws: ozSt && ozSt.notTaken && ozSt.notTaken.withdrawn === true && zSt.cmds.length === 0 && !(zSt.homeAsked || []).length
+                   && /RTH withdrawn: .* while the passage being planned made way for it\. Nothing was sent\./.test(said(zSt)) && cancelOnly(zSt),
+    slowIsBusyOnce: toTimers.length === 1 && toTimers[0] === YIELD_MS && YIELD_MS > 0 && ozTo && ozTo.notTaken && ozTo.notTaken.busy === true
+                    && zTo.cmds.length === 0 && !(zTo.homeAsked || []).length && /RTH not started: .* press RTH again in a moment\./.test(said(zTo))
+                    && zToMid.by === "the RTH pressed" && zToMid.busy === true && zToMid.cancels === 0
+                    && cancelOnly(zTo) && at17z(zTo, /^Passage NOT planned: withdrawn for the RTH pressed/) >= 0 && zTo.api.st().passage === null
+                    && !zTo.api.st().passageBusy && zTo.api.ownRun() === null,
+  };
+  check("17z. THE OPERATOR'S PLAN MAKES WAY FOR THE WAY HOME: with Plan passage in flight, the LOW-FUEL RTH and the operator's "
+        + "RTH press withdraw it - said, its read's ask taken back by id, logged - and the way home is planned and sent once it "
+        + "has let the planner go, nothing said busy; the END-OF-PLAN CHAIN waits for it as before (WAITING, asked again 15 s "
+        + "on, the plan untouched and kept when it comes in); a Stop pressed while it makes way withdraws the RTH, nothing "
+        + "planned; a plan that has not made way in PASSAGE_YIELD_MAX_MS leaves the RTH BUSY, once, and is withdrawn when it ends",
+        () => Object.values(w17z).every(Boolean),
+        () => JSON.stringify({ bad: Object.entries(w17z).filter(([, v]) => !v).map(([k]) => k),
+                               mon: [ozMon, sentRth(zMon), zMon.corridorPosts, said(zMon).slice(0, 260)], op: [ozOp, said(zOp).slice(0, 160)],
+                               ch: [ozCh, zChMid, said(zCh).slice(0, 160)], st: [ozSt, said(zSt).slice(-200)],
+                               to: [ozTo, toTimers, zToMid, said(zTo).slice(0, 240)] }));
 
   // ── 18. THE END OF A SECTION, SAID (2026-12-06, the planner follow-ups) ────────────────────────────────────────────
   // A section's end is a hold point (passageHoldTarget: the chart's model and the vessels not under way in the plan's read).

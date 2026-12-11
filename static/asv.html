@@ -11462,10 +11462,11 @@ function coarseHomeKey(){
   return S && S.home ? [S.home.lat.toFixed(5), S.home.lon.toFixed(5), Math.round(nogoDR().min * 10), Math.round(airNeedM() * 10),
                         V.OPEN_WATER === false ? "close" : "open"].join("|") : null;
 }
-/** On every state frame (fuelTick): build the coarse field when she needs it and has none that holds her. */
-function coarseHomeTick(){
-  if(!S || !S.home || !asv || coarseHome.busy || homeFldBuild) return;
-  const here = {lat: asv.lat, lon: asv.lon};
+/** On every state frame (fuelTick): build the coarse field when she needs it and has none that holds her. `fix`: the
+ *  frame's own position (fuelTick's) - never `asv`, which is still the last frame's when this runs. */
+function coarseHomeTick(fix){
+  if(!S || !S.home || !fix || coarseHome.busy || homeFldBuild) return;
+  const here = {lat: fix.lat, lon: fix.lon};
   // the field round home answers; or out of range - past RTH_MAX_M only where no passage home can be planned (2026-11-13:
   // where one can, the monitor sends her home from there, at an RTH point that must be measured by water; the read past
   // COARSE_HOME_MAX_TILES is still not made)
@@ -11696,12 +11697,7 @@ const RTH_BUSY_RETRY_MS = 15000;
 let fuelRth = {acted: false, alerted: false};
 let fuelNow = null, fuelErrSaid = false, fuelFlight = 0, fuelBoot, fuelRetryAt = 0;
 function fuelTick(s){
-  homeFieldTick();
-  coarseHomeTick();
-  const model = fuelModel(), st = (s && s.status) || {};
-  if(!model){ fuelNow = null; return; }
-  if(s.boot_id !== fuelBoot){ fuelBoot = s.boot_id; fuelRth = {acted: false, alerted: false}; }
-  const level = energyLevel(model, st);
+  const st = (s && s.status) || {};
   // JUDGED AT THIS FRAME'S OWN FIX (2026-11-10 review): onState moves `asv` well below this call, so the first frame of a
   // new link was judged where the OLD boat was - a battery hull spawned out of a full pack's reach of it read "reached"
   // on a full pack at home. `asv` only when the frame carries no fix. ⚠ AND NOTHING WITHOUT A POSITION OF THE PAGE'S OWN
@@ -11710,6 +11706,16 @@ function fuelTick(s){
   // asked, a frame with no `asv` decided nothing; it still does (a new link's first frame keeps the old `asv`, and a new
   // link comes up SAFE, so nothing is sent off it).
   const fix = !asv ? null : st.lat_deg != null && st.lon_deg != null ? {lat: st.lat_deg, lon: st.lon_deg} : {lat: asv.lat, lon: asv.lon};
+  homeFieldTick();
+  // ⚠ THE COARSE FIELD IS BUILT FROM THIS FRAME'S FIX TOO (2026-12-11; open since the 2026-11-16 log). It read `asv`, so on
+  // the first frame after a port switch - the new home already in S, her new position in the frame, `asv` still the old
+  // port - it read the chart from the NEW home to the OLD port: 41 tiles, 257 s on the console's one tile builder, ahead
+  // of her own reads, for a field that did not hold her (m null). tests/fuel_rth.js 11d2.
+  coarseHomeTick(fix);
+  const model = fuelModel();
+  if(!model){ fuelNow = null; return; }
+  if(s.boot_id !== fuelBoot){ fuelBoot = s.boot_id; fuelRth = {acted: false, alerted: false}; }
+  const level = energyLevel(model, st);
   const w = fix ? fuelWatchAt(model, fix) : null;
   const h = w ? w.h : null, rth = w ? w.level : null, alertOnly = !!w && w.mode === "alert";
   const atHome = !!(h && h.m <= FUEL_AT_HOME_M);
@@ -19735,7 +19741,9 @@ async function passagePlanFor(points, say, gone){
     return {error: "the chart read along it " + s.late, late: true, kept: !!s.kept};
   };
   let st = await corridorStart({route: points.map(p => ({lat: p.lat, lon: p.lon})), half_km: passageHalfKm(points), grids: true}, until, gone);
-  if((st && st.gone) || gone()) return {gone: true};            // (a withdrawal outranks the clock - the 2026-11-14 review)
+  // (a withdrawal outranks the clock - the 2026-11-14 review. `readId`, 2026-12-11: the read this plan asked for, while it
+  //  may still be running - the caller that withdrew it may take its ask back: planPassageNow, made way for the way home)
+  if((st && st.gone) || gone()) return {gone: true, readId: st && !st.gone && !st.error && st.id ? st.id : null};
   if(st && st.late) return late(st);
   if(!st || st.error) return {error: corridorSummary(st).replace(/\.$/, "")};   // (the caller ends the sentence)
   logClient("passage_plan", {state: "reading", id: st.id, tiles: st.total, points: points.length});
@@ -19745,14 +19753,15 @@ async function passagePlanFor(points, say, gone){
     corridorRead = toCorridor(s); updateTransitPanel(); render();
   }, gone);
   // (and asked again after it: an edit in the poll that decided it is the edit, not a read too slow - the third review)
-  if((st && st.gone) || gone()){ corridorGivenUp(readId); return {gone: true}; }
+  if((st && st.gone) || gone()){ corridorGivenUp(readId); return {gone: true, readId}; }
   if(st && st.late) return late(st);
   // ⚠ A READ STOPPED UNDER HER IS ASKED FOR AGAIN, NOT A REFUSAL (2026-11-15). "canceled" was answered as a plain error -
   // FINAL for the far RTH (the chain's rthChainFailed, the monitor's latch kept) - and the one sender of a cancel was this
-  // page's own coarse field home, stopping the read it shared with the way home (coarseHomeBuild). This page sends none
-  // now, and the console takes back ONE ask for each cancel (corridor_cancel: a window still on an older page no longer
-  // stops her read); what is left is a request of the operator's own, or a console older than this page - and a read is
-  // shared by its tiles, so one stopped there is stopped here. Answered as a read given up is ({late}): the chain and the
+  // page's own coarse field home, stopping the read it shared with the way home (coarseHomeBuild). The console takes back
+  // ONE ask for each cancel now (corridor_cancel: a window still on an older page no longer stops her read), and this page
+  // sends one only to take back its OWN ask - an operator's Plan passage withdrawn for the way home (planPassageNow,
+  // 2026-12-11), which stops nobody else's read; what is left is a request of the operator's own, or a console older than
+  // this page - and a read is shared by its tiles, so one stopped there is stopped here. Answered as a read given up is ({late}): the chain and the
   // monitor ask again RTH_BUSY_RETRY_MS on, the operator presses again, and the new ask is a new read - the tiles already
   // read answer at once. No count is said and nothing said kept: the console counts a tile it SKIPPED as done.
   if(st && !st.error && st.state === "canceled"){
@@ -19804,6 +19813,31 @@ async function passagePlanFor(points, say, gone){
     narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms});
   return {plan, id: st.id};
 }
+// ⚠ THE OPERATOR'S PLAN MAKES WAY FOR THE WAY HOME (2026-12-11; open since the 2026-11-13 review). The planner takes one
+// plan at a time, and Plan passage - the Passage tab's, or a far Go-To planned as one - holds it for as long as its chart
+// read takes, up to CORRIDOR_WAIT_MAX_MS (30 min). Every far RTH waited "busy" behind it, asked again each
+// RTH_BUSY_RETRY_MS: a LOW-FUEL return held that long while she surveyed on. The low-fuel monitor's RTH and the operator's
+// own RTH press now WITHDRAW it (passageOwnYield, from sailHomeFresh): said on its own banner, its chart read's ask taken
+// back (the console counts the asks on a read and stops it only when none is left - corridor_cancel - so the one tile
+// builder reads the way home, and a read anyone else is waiting on goes on), and the way home planned once it has let the
+// planner go - waited at most PASSAGE_YIELD_MAX_MS, and past that "busy" as before. NOT the end-of-plan chain's: the
+// operator is at the Passage tab planning what she does next, and the chain waits for it, asked again, as it did.
+// The plan lets the planner go within a poll of the chart read (CORRIDOR_POLL_MS), a batch of grids, an end's step, or the
+// coarse search in its worker (seconds; bounded by COARSE_WORKER_MS) - a minute covers each. tests/passage_sail.js 17z.
+const PASSAGE_YIELD_MAX_MS = 60000;
+/** THE OPERATOR'S PLAN IN FLIGHT (planPassageNow): {by, done} - `by` the words for what withdrew it (passageOwnYield), `done`
+ *  settled once it has let the planner go. null when none is. */
+let passageOwnRun = null;
+/** Withdraw the operator's plan in flight for `by` ("the low-fuel RTH"): true once it has let the planner go, false when it
+ *  has not in `ms` - or when none is in flight. */
+function passageOwnYield(by, ms){
+  const run = passageOwnRun;
+  if(!run) return Promise.resolve(false);
+  if(!run.by) run.by = by;                           // (the first to ask names it: one plan, withdrawn once)
+  let timer = null;
+  return Promise.race([run.done.then(() => true), new Promise((r) => { timer = setTimeout(() => r(false), ms); })])
+    .then((v) => { clearTimeout(timer); return v; });
+}
 /** PLAN PASSAGE: the chart along the line with its grids, the coarse plan in the worker, the fuel leg by leg (passagePlanFor). */
 async function planPassageNow(again){
   const own = !again;                                // Plan passage's own press, not a far Go-To's
@@ -19818,9 +19852,21 @@ async function planPassageNow(again){
   if(points.length < 2){ flashNote("A passage needs somewhere to go: add a point, or wait for her position."); return; }
   const gen = passageGen;
   passageBusy = true; passage = null; passageStatus = "reading the chart along the passage…";
+  let madeWay = null;
+  const run = passageOwnRun = {by: null, done: new Promise((r) => { madeWay = r; })};
+  // (withdrawn for the way home: said, its read's ask taken back - by id, only while it may still be reading - and logged)
+  const yielded = (readId) => {
+    if(readId) postCorridor({cancel: readId}).catch(() => {});
+    showBanner("Passage NOT planned: withdrawn for " + run.by + ", which plans the way home as a passage - the planner "
+      + "takes one plan at a time. The chart tiles already read are kept: " + again + " to plan it again.");
+    logClient("plan_withdrawn", {what: own ? "Plan passage" : "Go-To as a passage", by: run.by, read: readId || null});
+  };
   updateTransitPanel(); render();
   try{
-    const out = await passagePlanFor(points, (t) => { passageStatus = t; updateTransitPanel(); }, () => gen !== passageGen);
+    const out = await passagePlanFor(points, (t) => { passageStatus = t; updateTransitPanel(); }, () => gen !== passageGen || !!run.by);
+    // (withdrawn, it is withdrawn - even where the plan came in as it was asked: a far Go-To's would then be SENT over the
+    //  way home being planned, and the RTH's fence would withdraw the RTH as "another command")
+    if(run.by){ yielded(out.readId); return; }
     if(out.gone){ showBanner("Passage NOT planned: the line was edited while it was being planned - plan it again."); return; }
     // (an end GIVEN UP comes with the coarse plan - passagePlanFor: Plan passage keeps it, NOT SAILABLE and said why; a
     // far Go-To's, which is planned to be sailed, is refused with the Go-To's own advice, as any give-up is)
@@ -19840,8 +19886,13 @@ async function planPassageNow(again){
                      + (plan.ends.arr ? ", arriving " + fmtDist(plan.ends.arr.km * 1000, 1) : "") + ") on the chart alone: "
                      + "the vessels not under way are laid round, and each section's end held off them, as it is sent." : ""));
     if(!endsBad) passagePreRead = preReadFirstSection(plan);
-  }catch(e){ showBanner("Passage NOT planned: " + ((e && e.message) || e) + "."); }
-  finally{ passageBusy = false; passageStatus = ""; updateTransitPanel(); render(); }
+  }catch(e){ if(run.by) yielded(null); else showBanner("Passage NOT planned: " + ((e && e.message) || e) + "."); }
+  finally{
+    passageBusy = false; passageStatus = "";
+    if(passageOwnRun === run) passageOwnRun = null;
+    madeWay();                                       // (the way home waiting on it goes on: passageOwnYield)
+    updateTransitPanel(); render();
+  }
 }
 // ⚠ SECTION 1'S CHART IMAGE IS READ WHEN THE PASSAGE IS PLANNED (Andy, 2026-10-15: "On goto transition to passage ... there
 // should be no pause"; asked, he chose to read it when planned). Sail used to read it - 204 tiles at z17 off his New Castle
@@ -21070,6 +21121,26 @@ async function sailHomeFresh(brk, far, missionAt, how){
     // (judged by the 20% rule before the monitor joined, and refused by it: the monitor's own, by its rule)
     if(how.lowFuel && ans === "refused" && !fl.lowFuelJudged && !fl.how.post) return sailHomeFresh(brk, far, missionAt, how);
     return ans;
+  }
+  // THE OPERATOR'S PLAN MAKES WAY (2026-12-11, PASSAGE_YIELD_MAX_MS' block): the low-fuel monitor's RTH and the operator's
+  // own press withdraw a Plan passage in flight and plan the way home once it has let the planner go; the end-of-plan
+  // chain waits for it (below). Once per press (`yielded`): a plan that has not made way in time is "busy", as before.
+  // The press is asked again after the wait - a Stop, home moved or another command in it withdraws the RTH, unplanned.
+  // (`!how.chained`: the monitor's press and the operator's; the chain's never carries the low-fuel rule - doRTH)
+  if(!sailBusy && passageBusy && passageOwnRun && !how.yielded && !how.chained){
+    how.yielded = true;
+    const who = how.lowFuel ? "the low-fuel RTH" : "the RTH pressed";
+    flashNote("RTH: the passage being planned is withdrawn - the way home takes the planner.");
+    logClient("passage_rth", {state: "yield", low_fuel: !!how.lowFuel});
+    await passageOwnYield(who, PASSAGE_YIELD_MAX_MS);
+    const g = how.fence ? how.fence() : null;
+    if(g){
+      how.by = g.by;
+      sayUnlessAlarm("RTH withdrawn: " + g.say + " while the passage being planned made way for it. Nothing was sent.");
+      logClient("plan_withdrawn", {what: "RTH", by: g.by});
+      return "withdrawn";
+    }
+    return sailHomeFresh(brk, far, missionAt, how);   // (joined, planned now - or, the planner still held, busy)
   }
   if(sailBusy || passageBusy){
     const what = sailBusy ? "a passage is sending a section" : "a passage is being planned on the Passage tab";
