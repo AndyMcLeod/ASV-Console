@@ -5,8 +5,8 @@ true on the day it was written, and is deliberately left that way rather than ed
 match today. Where it describes the UI it has since drifted — the 2026-07-20 slice names
 **command-bar buttons** for Go-To and Set Home, both of which **moved to the chart's
 right-click menu on 2026-08-08**, and Set Home now takes the clicked point rather than the
-vessel's own fix. For what the console does TODAY, read `CLAUDE.md`'s "⇒ START HERE" and the
-generated operations manual.
+vessel's own fix. For what the console does TODAY, read `CLAUDE.md`'s "Where things stand", the
+newest entries of `HANDOFF_ARCHIVE.md`, and the generated operations manual.
 
 > **FIRST SLICE DONE (2026-07-20):** Go-To, real Return-to-Home, Hold/station-keep,
 > and Set-Home — server + GUI, verified in sim. `SimVcu` station-keeps at the last

@@ -76,7 +76,7 @@ c.push(P("Where a capability is not implemented, the code says so and refuses. T
 // 3 ---------------------------------------------------------------------------
 c.push(H1("3  The development loop"));
 c.push(CODE([
-  "1.  Read the maintainer notes' START HERE section. It is the authoritative handoff.",
+  "1.  Read the maintainer notes: where things stand, then the newest handoff.",
   "2.  Reproduce the behavior. If it came from an operator, reproduce THEIR case.",
   "3.  Find the shape, not the instance (chapter 6).",
   "4.  Fix it structurally where you can, so the whole class dies.",
@@ -220,7 +220,7 @@ c.push(B("**A rebuild rewrites what it builds**, changed or not. Measured on thi
 c.push(NOTE("PDFs BY LIBREOFFICE, NEVER BY WORD", "The PDFs come from LibreOffice headless alone (`tools/build_pdfs.py`: its own profile folder, a time limit, and the whole process tree ended if it runs over). Never drive Word to open, render or export a document, for a PDF or as a check: Word driven from a script has hung the session driving it, leaving a hidden Word process that only Task Manager could end. The package rules a reader enforces are what `docs_valid.py` checks, and the text reads straight out of the `.docx`."));
 c.push(P("**Adding a document:** write `tools/build_<name>.js` against `docx_kit.js`, add it to the list in `build_docs.js`, to the builders `tests/spelling.js` names in its first check (it reads no other) and to `BUILDERS` in `tests/manual_form.js`, and to the document-set tables in the technical manual and the README, and raise the count in `docs_valid.py`'s first check, which expects four. If the command bar is to open it, add it to `NAMES` in `tools/build_pdfs.py`, to `DOC_FILES` in `asv_console.py` and to the bar's buttons. `docs/` also holds a presentation, `ASV-Console-Programming-by-Conversation.pptx`, which is not part of this set: `node build_deck.js` rebuilds it on its own, `docs_valid.py` does not read it, and `sanitization.py` does."));
 c.push(H2("7.3  The maintainer notes are the authoritative log"));
-c.push(P("The START HERE handoff at the top carries the current commit, the suite inventory, what changed this session, the recurring defect shapes and the open threads. Refresh it when it drifts. Two habits earn their keep: cite code by CONTENT rather than line number, because line numbers rot; and record a DIVERGENCE from the sibling console explicitly, because a future port will otherwise undo it silently."));
+c.push(P("The maintainer notes are two files. `CLAUDE.md` is a short guide that loads at the start of every session: what the project is, where things stand, how work is done here, and the design notes that last. `HANDOFF_ARCHIVE.md` is the log, the newest first: each handoff is an entry at its top, carrying the commit, what changed, the hook's run and the open threads, and the guide's \"Where things stand\" is brought up to date with it. Search the log for a topic rather than reading it whole. Two habits earn their keep: cite code by CONTENT rather than line number, because line numbers rot; and record a DIVERGENCE from the sibling console explicitly, because a future port will otherwise undo it silently."));
 c.push(H2("7.4  Write down where a rule's line falls"));
 c.push(P("A flag sat open for weeks because the rule it referenced had never had its boundary written down, so nobody could tell what would satisfy it. When a rule generates recurring judgment calls, record the boundary and — where possible — a command that checks it."));
 

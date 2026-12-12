@@ -694,8 +694,8 @@ c.push(TBL(["Document", "Audience", "Covers"], [
   ["`README.md`", "Operators, new readers", "What it is, running it, and a walkthrough of every feature"],
   ["`README_SIM.md`", "Operators", "The simulation model, command flow, endpoints, mission walkthrough"],
   ["`README_PLAYBACK.md`", "Operators", "Session recording and the read-only playback view"],
-  ["`CLAUDE.md`", "Maintainers", "Design decisions, durable gotchas, and the current session log"],
-  ["`HANDOFF_ARCHIVE.md`", "Maintainers", "Older handoffs and session notes, moved out of CLAUDE.md verbatim"],
+  ["`CLAUDE.md`", "Maintainers", "A short guide: what the project is, where things stand, how work is done here, and the design notes that last"],
+  ["`HANDOFF_ARCHIVE.md`", "Maintainers", "The log: every handoff and dated session note, the newest first"],
 ], [2400, 2100, 4860]));
 c.push(SP());
 c.push(P("Design documents — `PLAN.md`, `ASV_BEHAVIORS_PLAN.md`, `ENC_PUNCHOUT_PLAN.md` — record intent for individual subsystems and are historical rather than normative."));
