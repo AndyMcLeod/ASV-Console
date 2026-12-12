@@ -5,7 +5,7 @@ WHY THIS EXISTS, and it is not because E-STOP broke. It is because it never has.
 Twenty regression suites were written before this one and every one of them was written
 REACTIVELY, the day a specific fault was reported. That shapes the net by HISTORY rather
 than by CONSEQUENCE: the code most likely to be guarded is the code that has already
-failed, and the most safety-critical control in the console had no behavioural test at all.
+failed, and the most safety-critical control in the console had no behavioral test at all.
 Before this file, the only two mentions of `estop` in the whole of tests/ were
 `end_action.js` check 8, which asserts what the CARD PREDICTS when the flag is true (a pure
 display function - no boat, no link, no engine), and `http_contract.py`, which POSTs
@@ -56,7 +56,7 @@ AN UNREACHABLE-GUARD FINDING, recorded here because the next person will re-deri
 `upload`, `start` and `_run_route` each carry `_require(not self.estop, ...)`, but latching
 ALWAYS force-disarms, and `_require(self.armed, ...)` is checked first in all three. Those
 three e-stop guards can therefore never fire through the API - the operator always sees
-"ARM before ...". They are defence in depth behind the disarm and are deliberately NOT
+"ARM before ...". They are defense in depth behind the disarm and are deliberately NOT
 deleted (unlike the unreachable waterTrust duplicate, this backs a safety chain), but no
 test can provoke their message, which is why check 10 asserts the REFUSAL and not the wording.
 
@@ -282,7 +282,7 @@ try:
     # carry their own `_require(not self.estop, ...)`, but latching ALWAYS disarms (check 6),
     # so `_require(self.armed, ...)` fires first and the refusal reads "ARM before commanding
     # the boat" - never "clear E-STOP first". Those three e-stop guards are therefore
-    # UNREACHABLE while the latch holds: they are defence in depth behind the disarm, and the
+    # UNREACHABLE while the latch holds: they are defense in depth behind the disarm, and the
     # only reachable one is in `set_armed` (check 9). Asserting the E-STOP wording here would
     # be asserting a message the operator cannot actually provoke. What matters, and what is
     # asserted, is that the command is REFUSED and the boat does not move.

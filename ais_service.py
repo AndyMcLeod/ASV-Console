@@ -27,7 +27,7 @@
 #       3. AND THE BIG ONE, WHICH IS THIS REPO'S OWN AND PREDATES BOTH: the
 #          STATIC / VOYAGE particulars -- `STATIC_KEYS`,
 #          `_static_from_aisstream`, the ITU-R M.1371 message-5 bit offsets, and
-#          the serialiser that stops a correctly decoded field dying in a
+#          the serializer that stops a correctly decoded field dying in a
 #          whitelist. 219 diff lines against the core, answering Andy's
 #          2026-09-02 ask for vessel type, length, width and destination. A
 #          `vendor.py` run would have deleted every line of it without a prompt.
@@ -190,10 +190,10 @@ STALL_PAUSE_S = 1.0     # the pause before that reconnect - not the error backof
 
 
 # --------------------------------------------------------------------------- #
-#  AIS ship-type categorisation (ITU-R M.1371 "type of ship and cargo")       #
+#  AIS ship-type categorization (ITU-R M.1371 "type of ship and cargo")       #
 # --------------------------------------------------------------------------- #
 def ship_category(t):
-    """Map a numeric AIS ship type to a short colourable category."""
+    """Map a numeric AIS ship type to a short colorable category."""
     try:
         t = int(t)
     except (TypeError, ValueError):
@@ -390,10 +390,10 @@ class Registry:
                 # ⚠ THIS DICT IS A WHITELIST AND IT IS WHERE A NEW FIELD GOES TO DIE.
                 # The registry stores whatever a decoder reports, so a field can be parsed
                 # correctly, merged correctly, held correctly - and still never reach the
-                # console, because the serialiser below never mentioned it. Every decoder
+                # console, because the serializer below never mentioned it. Every decoder
                 # test passes; the card shows nothing. (The same shape lost `speeds` out of
                 # a mission load once already.) So the particulars are enumerated ONCE, in
-                # STATIC_KEYS, and both this serialiser and the suite that guards it read
+                # STATIC_KEYS, and both this serializer and the suite that guards it read
                 # that one list - adding a field is one edit, in one place.
                 for k in self.STATIC_KEYS:
                     if v.get(k) is not None:
@@ -704,7 +704,7 @@ class AisstreamSource(Source):
             # ⚠ THIS MESSAGE WAS ALREADY ARRIVING AND MOST OF IT WAS BEING THROWN AWAY.
             # The subscription has asked for ShipStaticData since the day it was written,
             # and the handler kept `Type` and `Name` and dropped the rest on the floor:
-            # the hull DIMENSIONS, the DESTINATION, the draught, the IMO number and the
+            # the hull DIMENSIONS, the DESTINATION, the draft, the IMO number and the
             # call sign are all in the same object. Andy asked (2026-09-02) for vessel
             # type, length, width and destination "from other sources"; four of those five
             # need no other source at all - they need this branch to stop discarding them.
@@ -722,7 +722,7 @@ _AIS6 = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?"
 
 
 def _payload_to_bits(payload, fill):
-    """6-bit ASCII-armoured AIVDM payload -> (bigint, nbits) MSB-first."""
+    """6-bit ASCII-armored AIVDM payload -> (bigint, nbits) MSB-first."""
     bits = 0
     nbits = 0
     for ch in payload:
@@ -805,7 +805,7 @@ def decode_aivdm_payload(payload, fill):
                        _gb(bits, nb, 258, 6), _gb(bits, nb, 264, 6)))
         dr = _gb(bits, nb, 294, 8)
         if dr:
-            r["draught"] = round(dr / 10.0, 1)      # broadcast in tenths of a metre
+            r["draught"] = round(dr / 10.0, 1)      # broadcast in tenths of a meter
         dest = _text(bits, nb, 302, 20)
         if dest:
             r["dest"] = dest
@@ -846,7 +846,7 @@ def decode_aivdm_payload(payload, fill):
         else:
             # Part B: type 40(8) vendor 48(42) callsign 90(42) A 132(9) B 141(9)
             # C 150(6) D 156(6). A Class B hull broadcasts no destination and no
-            # draught - it is not required to - so those stay absent rather than
+            # draft - it is not required to - so those stay absent rather than
             # being filled with a zero that would read as a real reading.
             r["type"] = _gb(bits, nb, 40, 8)
             cs = _text(bits, nb, 90, 7)
@@ -1134,9 +1134,9 @@ def _aishub_normalize(recs):
         # AISHub sees arrived with no size at all - and size is most of what judging a CPA and
         # drawing an icon to scale need.
         #
-        # A/B/C/D are the antenna-referenced offsets, WHOLE METRES in AIS and in AISHub's human
+        # A/B/C/D are the antenna-referenced offsets, WHOLE METERS in AIS and in AISHub's human
         # format alike, so unlike lat/lon/sog/cog they need no raw-vs-human decision. `_dims`
-        # reads all-four-zero as the not-available encoding rather than as a zero-metre ship,
+        # reads all-four-zero as the not-available encoding rather than as a zero-meter ship,
         # and keeps a partial set - a hull reporting A and B alone still has a known LENGTH.
         rep.update(_dims(rec.get("A"), rec.get("B"), rec.get("C"), rec.get("D")))
         # `_ais_text` reads AIS's '@' padding as ABSENT, so an unset destination does not
@@ -1148,10 +1148,10 @@ def _aishub_normalize(recs):
         imo = _num(rec.get("IMO"), 0)
         if imo:
             rep["imo"] = int(imo)
-        # ⚠ DRAUGHT IS DELIBERATELY NOT TAKEN. AIS carries it in TENTHS of a metre, and the
+        # ⚠ DRAFT IS DELIBERATELY NOT TAKEN. AIS carries it in TENTHS of a meter, and the
         # raw-vs-human test above reads the COORDINATES - it says nothing about the unit this
-        # field arrives in. A 3.4 m draught published as 34 m on a console whose keep-out floor
-        # is a depth is worse than no draught at all. It needs a live response to settle, and
+        # field arrives in. A 3.4 m draft published as 34 m on a console whose keep-out floor
+        # is a depth is worse than no draft at all. It needs a live response to settle, and
         # this tree has no membership key.
         #
         # ⚠ AND THE KEYS ABOVE COME FROM AISHub's PUBLISHED OUTPUT FORMAT, not from a response
@@ -1190,8 +1190,8 @@ class AishubStreamSource(NmeaSource):
     machine: DNS resolves, 80 and 443 open normally, and 4100 times out with NO
     RST — the signature of a firewall admitting only registered addresses, not of
     a refused login. The member username authenticates the HTTP API; the stream
-    authorises the SOURCE ADDRESS, registered at aishub.net. So a failure here is
-    reported as an authorisation problem the operator can act on, rather than as
+    authorizes the SOURCE ADDRESS, registered at aishub.net. So a failure here is
+    reported as an authorization problem the operator can act on, rather than as
     "no vessels", which is what an unexplained empty sea would look like.
     """
 
@@ -1215,7 +1215,7 @@ class AishubStreamSource(NmeaSource):
         if not self._first_err:
             self._first_err = now
         if now - self._first_err > self.HINT_AFTER_S:
-            txt += (" — port %d is authorised BY IP at aishub.net; register this "
+            txt += (" — port %d is authorized BY IP at aishub.net; register this "
                     "machine's public address on the account, or the HTTP poll "
                     "will carry the feed instead" % self.PORT)
         super()._err(txt)
@@ -1434,7 +1434,7 @@ class WSClient:
 #
 # ⚠ FOUR OF THOSE FIVE NEED NO EXTRA SOURCE. AIS message 5 (Class A static and voyage),
 # message 24 part B (Class B static) and message 19 (Class B extended) all carry the hull
-# DIMENSIONS and the ship TYPE; message 5 also carries DESTINATION, draught, IMO and call
+# DIMENSIONS and the ship TYPE; message 5 also carries DESTINATION, draft, IMO and call
 # sign. Both of this service's decoders were reading `name` and `type` out of those
 # messages and discarding every other field. Nothing was missing from the feed - it was
 # being parsed and thrown away.
@@ -1448,7 +1448,7 @@ class WSClient:
 # the antenna to the bow, B to the stern, C to port, D to starboard. So the hull is
 # A + B long and C + D wide, and the antenna's offset within it is known too - which is
 # why the parts are kept as well as the sums. A vessel that reports 0 for a dimension is
-# saying "not available", not "zero metres"; an all-zero set is no information.
+# saying "not available", not "zero meters"; an all-zero set is no information.
 
 #: AIS "not available" for the 20-character text fields.
 _AIS_TEXT_NA = ("", "@", "UNKNOWN", "N/A", "NIL")
@@ -1470,7 +1470,7 @@ def _ais_text(v):
 def _dims(a, b, c, d):
     """{length, beam, dim} from the four antenna-referenced offsets, or {} if unknown.
 
-    All four zero is the not-available encoding, not a zero-metre ship. A partial set is
+    All four zero is the not-available encoding, not a zero-meter ship. A partial set is
     still worth having: a hull that reports A and B but not C and D has a known LENGTH,
     and length alone is most of what sizing an icon and judging a CPA needs.
     """
@@ -1555,7 +1555,7 @@ def make_handler(reg, sources):
             # vessels as "aishub" — that IS the provenance, whatever socket they
             # arrived on — so keying health by name collapsed them into one row
             # and hid which one was carrying the feed, and with it the stream's
-            # "authorise this IP" hint. Provenance and health are different
+            # "authorize this IP" hint. Provenance and health are different
             # questions; only the second needs the transport.
             # ... with the data clock read now (Source.health: `quiet_s`), so the page needs no clock of its own
             out = {}

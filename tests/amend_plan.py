@@ -20,7 +20,7 @@ lying stopped in a 2 kn stream makes 2.00 kn over the ground (tests/currents.py 
 
 `amend_plan` is the missing capability. The flown prefix is history and is kept, the
 remainder is replaced, the index does not move, and the RUN IS THE SAME RUN - `Engine.amend`
-keeps the behaviour string for the same reason `reapproach` does: a Go-To would do the same
+keeps the behavior string for the same reason `reapproach` does: a Go-To would do the same
 driving and would rename a survey a "goto" on every card, re-arm the end-of-plan chain, and
 send the boat back to waypoint one.
 
@@ -42,7 +42,7 @@ and the checks each one turned red:
     Engine.amend loses its ARM gate                                 -> 9
     Engine.amend loses its running gate                             -> 13
     Engine.amend loses its holding gate                             -> 12
-    the route is not sanitised (a bad waypoint becomes a 500)       -> 11
+    the route is not sanitized (a bad waypoint becomes a 500)       -> 11
 
 AND SIX MORE, 2026-09-21, for the PAUSED case - all six killed:
     Engine.amend refuses a PAUSED run (the resume's backtrack)      -> 15
@@ -83,7 +83,7 @@ tell one gate from another.
 
 ⚠ AND ONE MUTATION HAD TO BE REWRITTEN, the same trap tests/in_extremis.js records: deleting
 the three coast lines left a function body of nothing but comments, which is an
-IndentationError. That is invalid code, not wrong behaviour - it scored as a "kill" via the
+IndentationError. That is invalid code, not wrong behavior - it scored as a "kill" via the
 crash guard rather than via check 6, which is not the same thing at all.
 
 ⚠ THIS SUITE'S check() TAKES A VALUE, not a thunk - the same harness shape as
@@ -150,7 +150,7 @@ class _FakeCurrents:
 
 
 BASE = {"lat": 43.073, "lon": -70.710}
-M = 1.0 / 111320.0                      # metres -> degrees of latitude
+M = 1.0 / 111320.0                      # meters -> degrees of latitude
 
 
 def _n(m):
@@ -380,7 +380,7 @@ try:
                                    "note": "suite"})
     time.sleep(0.6)
     d, s = _state()
-    check("10. THE RUN IS THE SAME RUN: made PAST a waypoint, the behaviour is not renamed, "
+    check("10. THE RUN IS THE SAME RUN: made PAST a waypoint, the behavior is not renamed, "
           "the index does not move, and the plan grows by the via",
           before[0] >= 1 and d["behavior"] == before[2] == "goto"
           and s["wp_index"] == before[0]

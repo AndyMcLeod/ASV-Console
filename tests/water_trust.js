@@ -2,7 +2,7 @@
 //
 // Andy saw an ERIE water level in the console while the boat sat at Lewes, ~800 km away.
 // That was not a data fault: the console had started on the Erie vessel, the reading was
-// correctly LABELLED Erie, and `WaterLevel.update_position` does force a refetch once the
+// correctly LABELED Erie, and `WaterLevel.update_position` does force a refetch once the
 // boat moves more than 3 km. But CO-OPS polls on a ~6 minute cadence, so the previous
 // station's value stands in the meantime - and it looks exactly as authoritative as a
 // local one. The operator has no reason to go and read the station name on a number that
@@ -13,7 +13,7 @@
 //   local  (<= 25 km)  full opacity - the tide around here
 //   far    (>  25 km)  ghosted + italic - indicative only; tidal range and phase drift
 //                      materially over tens of km of coast
-//   remote (>  75 km)  heavily ghosted, warn colour, explicit warning - this is simply
+//   remote (>  75 km)  heavily ghosted, warn color, explicit warning - this is simply
 //                      another area's tide
 //
 // The subtle rule, and the one most likely to regress: THE NEAREST CONTRIBUTING STATION

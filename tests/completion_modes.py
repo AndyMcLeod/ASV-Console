@@ -20,7 +20,7 @@ disarmed until the next plan start re-read the mission.
 The fix is structural rather than a patch: one field per concept.
 
   * `plan_completion()` - the SETTING, cached from the mission store, refreshed on every
-    mission read and write. No Engine method writes it, so no behaviour can clobber it.
+    mission read and write. No Engine method writes it, so no behavior can clobber it.
   * `Engine.run_completion` - what the run in progress does at ITS end.
   * BOTH are published on the state. The command-bar selector and the RTH chain read the
     setting; the RUN MODE readout reads the run.
@@ -165,7 +165,7 @@ try:
     check("6. the mission store was never touched by the command",
           api(port, "/api/mission").get("completion") == "rth")
 
-    # 7. Every other endpoint-station-keeping behaviour behaves the same way. Hold is the
+    # 7. Every other endpoint-station-keeping behavior behaves the same way. Hold is the
     # cheapest to command and goes through the same _run_route path.
     api(port, "/api/cmd/hold", {})
     time.sleep(0.6)

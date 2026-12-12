@@ -43,6 +43,10 @@
 //   node tests/survey_window.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // NOTE: each world is a strict Function, as the page is a module.
+//
+// AN AREA'S HOLES RIDE THE SURVEY'S SETTINGS (8e; 2026-12-11, step 6 of the outstanding list) - PROVEN BY MUTATION
+// (mutate_step6.py: a sidecar copy, one change at a time): the page's 4 mutants there, each killed - the settings
+// without the holes, holding the card's own, the holes not put back, and the holes kept that are not copies.
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -252,19 +256,21 @@ console.log("A survey's start time and duration:");
   const els = {};
   const $ = (q) => els[q] || (els[q] = { value: "", checked: false });
   const w = new Function("$", "\"use strict\";\n"
-    + "let patStartT = null, patDurH = null, patReverse = false, boundary = [], boundaryClosed = false, boundDrag = null,"
+    + "let patStartT = null, patDurH = null, patReverse = false, boundary = [], boundaryHoles = [], boundaryClosed = false, boundDrag = null,"
     + " surveyBounded = false; const mission = {}; const LEAD_MAX_M = 2000;\n" + decls("WATER_WINDOW_MAX_H")
     // (a Plan B's lines and outline ride the settings too - the survey window phase 3: tests/survey_select.js)
     + "let patOnly = null, patOutlineM = null; const showPlanBNote = () => {}; let patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;\n"
-    + "const depthRange = () => ({max: 0}); const boundaryActive = () => false;\n"
+    + "const depthRange = () => ({max: 0}); let areaOn = false; const boundaryActive = () => areaOn;\n"   // (an area on the card: 8e)
     + "const updateLeadNote = () => {}; const updateEaseNote = () => {};\n"
     // (no area list here - THE AREAS FROM A FILE, 2026-11-27: tests/boundary_file.js 5f-5k)
     + "let areaList = null, areaLinkHold = 0; const saveAreaState = () => {}, renderAreaList = () => {};\n"
-    + fns("localInputOf", "epochOfLocalInput", "clockHMS", "dateHMS", "showSurveyWindow", "surveySettingsNow", "areaCardEnd", "applySurveySettings")
+    + fns("localInputOf", "epochOfLocalInput", "clockHMS", "dateHMS", "showSurveyWindow", "surveySettingsNow", "areaCardEnd", "applySurveySettings", "holesOf")
     + "return { get st(){ return patStartT; }, set st(v){ patStartT = v; }, get dur(){ return patDurH; }, set dur(v){ patDurH = v; },"
     // (a Plan B's own: its lines, its outline, the level its Max depth is anchored at - 8b)
     + "  get pb(){ return {only: patOnly, outline: patOutlineM, low: patOutlineLowM, sig: patOnlySig, say: patPlanBSay}; },"
     + "  setPb: (o) => { patOnly = o.only; patOutlineM = o.outline; patOutlineLowM = o.low; patOnlySig = o.sig ?? null; patPlanBSay = o.say || ''; },"
+    + "  area: (pts, holes) => { boundary = pts; boundaryHoles = holes; boundaryClosed = pts.length >= 3; areaOn = boundaryClosed; },"
+    + "  get card(){ return {boundary, holes: boundaryHoles, closed: boundaryClosed, bounded: surveyBounded}; },"
     + "  localInputOf, epochOfLocalInput, surveySettingsNow, applySurveySettings };")($);
   // (2026-11-29, HH:mm:ss in every card, and the Start a 24-hour text field: a start keeps its seconds; one typed with
   // none reads at :00; the forms it reads and refuses: tests/clock_hms.js 4)
@@ -289,6 +295,31 @@ console.log("A survey's start time and duration:");
               && restored[0] === t && restored[1] === 2.5 && restored[2] === "2026-11-20 14:30:05" && restored[3] === "2.5"
               && old[0] === null && old[1] === null && old[2] === "" && old[3] === "" && w.dur === 24,
         () => JSON.stringify({ shown, back: back - t, noSec: noSec - t, rec: [rec.start_t, rec.duration_h], restored, old, cap: w.dur }));
+  // 8e. AN AREA'S HOLES RIDE THE SURVEY'S SETTINGS (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut
+  // lines at holes"): recorded with its area, and ✎ puts them back with it
+  const RING8 = [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }, { lat: 43.005, lon: -70.7 }];
+  const H8 = [[{ lat: 43.002, lon: -70.698 }, { lat: 43.002, lon: -70.696 }, { lat: 43.003, lon: -70.696 }]];
+  const copy = (o) => JSON.parse(JSON.stringify(o));
+  w.area(RING8, H8);
+  const recH = w.surveySettingsNow();
+  w.area(RING8, []);
+  const recNone = w.surveySettingsNow();
+  w.area([], []);
+  w.applySurveySettings(recH);
+  const backH = copy(w.card);
+  w.applySurveySettings(recNone);
+  const backNone = copy(w.card);
+  w.area(RING8, H8);
+  w.applySurveySettings({ boundary: [], holes: H8 });
+  const backOpen = copy(w.card);
+  w.area([], []);
+  check("8e. AN AREA'S HOLES RIDE THE SURVEY'S SETTINGS: recorded with its area - a copy, not the card's own - and none "
+        + "recorded where it has none; ✎ puts them back with the area, a survey recorded without them clears the card's, "
+        + "and one with no area has none",
+        () => JSON.stringify(recH.holes) === JSON.stringify(H8) && recH.holes !== H8 && recH.holes[0] !== H8[0] && !("holes" in recNone)
+              && JSON.stringify(backH.holes) === JSON.stringify(H8) && backH.closed && backH.bounded
+              && backNone.holes.length === 0 && backNone.closed && backOpen.holes.length === 0 && !backOpen.closed,
+        () => JSON.stringify({ recH: recH.holes, recNone: "holes" in recNone, backH: backH.holes, backNone: backNone.holes, backOpen: backOpen.holes }));
   // 8b. A PLAN B'S SETTINGS THROUGH THE REAL PAIR (the phase 3 review, 2026-11-20: the round trip was pinned by source
   // text only, and breaking the outline's restore passed every suite). Its lines come back sorted, once each, never
   // negative; its outline and the level its Max depth is anchored at come back as they were; the drawing they are of

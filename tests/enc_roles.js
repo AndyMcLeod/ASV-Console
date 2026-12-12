@@ -14,13 +14,13 @@
 //                 hold something up. Keep-out, drawn as a RING.
 //   bridge_span   Bridge_area / Bridge_line. OVERHEAD, AND MUST NEVER BE A KEEP-OUT. A
 //                 Bridge_area covers the water it crosses; enforcing it would refuse
-//                 every passage under every bridge, which for a hull with a metre of air
+//                 every passage under every bridge, which for a hull with a meter of air
 //                 draft is wrong on all of them. Fetched to draw, and for nothing else.
 //   Buoy_Cardinal A cardinal mark is BOTH a physical object and a hazard indicator - it
 //                 says the safe water is to the named side, so there is something to
 //                 avoid on the other. Every other buoy class was fetched and this one
 //                 was not. It belongs to `hazard_point`, NOT `chan_mark`: it carries no
-//                 CATLAM, so pairing cardinals into a channel centreline would invent a
+//                 CATLAM, so pairing cardinals into a channel centerline would invent a
 //                 fairway out of marks that describe a danger.
 //   extra         EVERY REMAINING PUBLISHED LAYER, downloaded on entering an area so the
 //                 cache is complete for the AREA rather than complete for whatever the
@@ -93,7 +93,7 @@ function check(name, cond, detail) {
   if (!ok) fails++;
 }
 
-// A frame at Portsmouth Harbour, and fixtures a few tens of metres across so every
+// A frame at Portsmouth Harbor, and fixtures a few tens of meters across so every
 // geometry is comfortably inside it.
 const REF = { lat: 43.073, lon: -70.710 };
 const frame = planeFrame(REF);
@@ -144,7 +144,7 @@ console.log("ENC roles — each one reaches exactly one branch, and the context 
               && nogoKind("hazard_line", false) === "a charted hazard",
         ko.lines[0] ? ko.lines[0].kind : "(no line)");
   const off = build([line("hazard_line", "Obstruction_line")], { ...ALL_ON, land: false });
-  check("4. ... and it honours the enforcement toggle it is grouped under",
+  check("4. ... and it honors the enforcement toggle it is grouped under",
         () => off.lines.length === 0,
         "land enforcement off -> " + off.lines.length + " line(s)");
 }
@@ -216,7 +216,7 @@ console.log("ENC roles — each one reaches exactly one branch, and the context 
 // ── 7. `extra` IS CHART CONTEXT, NOT AN OBSTACLE ────────────────────────────────────
 // Entering an area now downloads every published layer. That is only safe because an
 // unclassified layer reaches the model as nothing: 1,556 `extra` features came back for
-// New Castle NH, and if any branch claimed them the harbour would be one solid keep-out.
+// New Castle NH, and if any branch claimed them the harbor would be one solid keep-out.
 {
   const ko = build([poly("extra", "Administration_Area"),
                     line("extra", "Cable_Submarine_line"),
@@ -292,13 +292,13 @@ console.log("ENC roles — each one reaches exactly one branch, and the context 
 // A cardinal says "safe water lies NORTH of me", which means there is something to avoid
 // to the south. It is a hazard. It is NOT a lateral mark: it carries no CATLAM, so
 // `chan_mark` would give it side 0 and feed it to the pairing that builds the Rule 9
-// centreline - inventing a fairway from marks that describe a danger.
+// centerline - inventing a fairway from marks that describe a danger.
 {
   const ko = build([point("hazard_point", "Buoy_Cardinal_point", { OBJNAM: "N Cardinal" })]);
   check("9. a cardinal buoy is a hazard POINT",
         () => ko.points.length === 1 && ko.points[0].kind === "a charted hazard",
         "points=" + ko.points.length + " kind=" + (ko.points[0] || {}).kind);
-  check("10. ... and is NOT a lateral mark, so it cannot build a channel centreline",
+  check("10. ... and is NOT a lateral mark, so it cannot build a channel centerline",
         () => ko.marks.length === 0 && ko.chans.length === 0,
         "marks=" + ko.marks.length + " chans=" + ko.chans.length);
 }

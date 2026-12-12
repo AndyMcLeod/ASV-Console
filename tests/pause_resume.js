@@ -30,7 +30,7 @@
 //   the governor re-asserts the role speed over the hold         -> 13
 //   the hold is not released by a manual speed change            -> 14
 //   the hold survives a stop, into the next run                  -> 15
-//   Pause greys out while paused again                           -> 1
+//   Pause grays out while paused again                           -> 1
 //   the flash loses its reduced-motion fallback                  -> 2
 //   Start-while-paused skips the backtrack                       -> 16
 //   the resume says nothing about what it did                    -> 12, 17
@@ -319,7 +319,7 @@ console.log("A paused survey leaves a hole, and the resume has to close it:");
               && /\$\("#b_pause"\)\.disabled = !\(run==="running" \|\| held\);/.test(cmdState)
               && /textContent = held \? "Resume" : "Pause"/.test(cmdState)
               && /classList\.toggle\("flash", held\)/.test(cmdState),
-        "it used to grey out the moment it worked, leaving Start as the only way back");
+        "it used to gray out the moment it worked, leaving Start as the only way back");
   // ⚠ A FLASH IS A SAFETY READOUT, NOT DECORATION, so it has to be legible to somebody who
   // cannot take a blinking light. Reduced motion gets the same state as a steady amber.
   check("2. ... and the flash has a still fallback under prefers-reduced-motion",

@@ -126,7 +126,7 @@ check("1. the baseline: a leg that crosses a pier is spliced, and the shipped ro
 // ⚠ THE EXEMPTION READS `firstBlockAlong`, SO THE BLOCK HAS TO BE NEAR THE GOAL - which on
 // a long approach it never is, because the FIRST block is near the leg's start. The real
 // case had a short final leg grazing a pier just before arriving, and that is what this
-// world is: a pile 2 m to starboard of a route running north, with the goal a few metres
+// world is: a pile 2 m to starboard of a route running north, with the goal a few meters
 // past it. The first version of these two checks used the head-on pier above, where the
 // first block sits 11-14 m from the goal - so the exemption could not fire either way and
 // neither check could tell the fix from the fault.
@@ -711,7 +711,7 @@ check("6. ⚠ AND THIS FILE IS ASV'S NOW — re-vendoring it from asv_core would
   check("25d. ⚠ AFTER THE SMOOTHING: a Go-To's first leg out of a start inside a 3 m buffer near a pier, and its last leg "
         + "into such a goal, keep the rule through the lane pipeline - the gate asks the run out of a blocked endpoint "
         + "whole, at its endpoint's endClearEN - and none is refused (was: the smoothing moved a first leg legPath had "
-        + "led out, and the gate, asking the run at points half a metre apart with no floor, shipped it 0.8 mm off)",
+        + "led out, and the gate, asking the run at points half a meter apart with no floor, shipped it 0.8 mm off)",
         gAsked > 500 && gUnder === 0 && gRefused === 0,
         () => gAsked + " end legs, " + gUnder + " nearer than their rule" + (gWorst ? " (worst " + gWorst.m.toFixed(4) + " m, the "
               + (gWorst.first ? "first" : "last") + " leg, an endpoint " + gWorst.c0.toFixed(2) + " m off at " + gWorst.e.toFixed(1)

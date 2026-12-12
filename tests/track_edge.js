@@ -1,5 +1,5 @@
 // tests/track_edge.js - the look-ahead follows the PLAN, and a near miss is answered by a
-// few metres of track rather than by stopping the boat.
+// few meters of track rather than by stopping the boat.
 //
 // Andy, 2026-09-04, with two reports from one session:
 //
@@ -14,7 +14,7 @@
 //
 // ⚠⚠ HE IS RIGHT THAT THE PUNCH-OUT KEPT THE RUN CLEAR, AND THAT IS THE WHOLE DEFECT. The
 // clearance guard's look-ahead was a STRAIGHT extrapolation of the present ground velocity
-// for up to 45 s - a manoeuvre nobody intends to make - while every planner in this console
+// for up to 45 s - a maneuver nobody intends to make - while every planner in this console
 // clips or routes to the buffer edge and then TURNS. A plan is correct precisely when it
 // grazes the buffer, and the guard alarmed 40-60 m before that same edge, so the two rules
 // could not both be satisfied. Measured against a pier at buffer 5 m, in DEAD CALM, with no
@@ -382,7 +382,7 @@ check("12. THE DEVIATION IS VERIFIED WITH ROOM TO SPARE — the amended track is
         const cand = [...route.slice(0, e.at), e.via, ...route.slice(e.at + e.drop)];
         // ⚠ THIS IS THE HYSTERESIS, AND IT IS WHY ONE DEVIATION HOLDS. Verified at the bare
         // buffer, the smallest offset that works leaves the boat a hair outside, and the
-        // next frame - three metres on - fouls again and asks for another. Measured live at
+        // next frame - three meters on - fouls again and asks for another. Measured live at
         // New Castle before this was written: three amendments in twelve seconds, then the
         // budget was spent and the boat held anyway.
         //
@@ -459,7 +459,7 @@ check("16. EDGE NEVER OUTRANKS THE HELM: where the drift-only track enters too, 
                            onPlan([{ e: -30, n: 300 }], 0, 2, TIGHT));
         return a.level === "helm" && !a.edge;
       },
-      "a few metres of track is not an answer to the water doing the carrying");
+      "a few meters of track is not an answer to the water doing the carrying");
 check("17. a candidate abeam or astern is never returned — a via behind the boat is not a " +
       "deviation, it is a reversal that scores clear only because the horizon ran out",
       () => {
@@ -491,7 +491,7 @@ check("17. a candidate abeam or astern is never returned — a via behind the bo
 // ⚠ THE RUNG BLOCKS ARE SLICED BY THEIR BANNERS, NOT BY THE FIRST `a.level === "..."` IN
 // THE FILE. The first version of check 18 ordered two indexOf() hits and passed on text
 // inside renderGuardBar - which mentions three rungs by name and commands nothing at all.
-// A check that can be satisfied by a readout is not a check on behaviour.
+// A check that can be satisfied by a readout is not a check on behavior.
 function rung(name) {
   const b = H.indexOf("// ── RUNG " + name);
   if (b < 0) return "";

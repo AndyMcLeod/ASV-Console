@@ -47,7 +47,7 @@ c.push(P("Zoom with `+` / `−` (on the command bar, left of ARM), drag to pan, 
 c.push(H1("3  Your first command — a Go-To"));
 c.push(P("Nothing moves until you arm. That is the whole safety model in one sentence."));
 c.push(B("Press `Arm`. The safety pill changes from SAFE."));
-c.push(B("RIGHT-CLICK a point on open water a few hundred meters away and choose GO-TO HERE. The chart's right-click menu is where the point commands live — Go-To, Set Home, Spawn, and the measuring tool. Until you arm, the Go-To row is grayed and tells you why."));
+c.push(B("**Right-click** a point on open water a few hundred meters away and choose GO-TO HERE. The chart's right-click menu is where the point commands live — Go-To, Set Home, Spawn, and the measuring tool. Until you arm, the Go-To row is grayed and tells you why."));
 c.push(B("Read the BANNER across the chart. It says whether the route went direct or was routed around obstacles, and how many waypoints it used."));
 c.push(P("The vessel drives there, around anything charted in the way, and station-keeps on arrival - then, with End of plan RTH (the default, section 5), comes back home. Set End of plan to Loiter to keep her at the point. Now try clicking a point on the far side of a pier or a shoal — the console will route a way round it, or REFUSE and pulse the offending feature with a cross. A refusal is a result, not a failure. (Ops manual 8.1, 2.4)"));
 

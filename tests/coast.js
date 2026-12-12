@@ -4,7 +4,7 @@
 // *"Even consider drifting in by calculating wind and current affects on set and drift. Its
 // ok to come in at idle with the prop stopped, but it take calculation to do it."*
 //
-// THE NUMBER THE MANOEUVRE EXISTS FOR. In his own session log the boat reached 1.74 m from
+// THE NUMBER THE MANEUVER EXISTS FOR. In his own session log the boat reached 1.74 m from
 // its hold point at 6.07 kn. A 1,380 kg hull carries 6,728 J at that speed and 172 J at the
 // one knot this arrives at. Measured end to end in the sim against the same berth: powered
 // 4.31 kn / 3,392 J, drift-in 0.95 kn / 165 J.
@@ -137,7 +137,7 @@ check("7. the drift track is walked against the SAME keep-out model the router u
               return !s.ok && /keep-out/.test(s.why); },
       "a coast is a commanded motion like any other - it does not get to skip the model");
 
-// ⚠ THE WALK GOES PAST THE BERTH, and it has to: a hull that carries further than modelled
+// ⚠ THE WALK GOES PAST THE BERTH, and it has to: a hull that carries further than modeled
 // arrives with a little way still on and keeps going. hold.js sized the berth's clear water
 // against this same set, so that water is the honest allowance for exactly this error.
 check("8. ... and it is walked PAST the berth by the certified clear water, not merely up "
@@ -257,7 +257,7 @@ check("9. a coast that would outlast the set reading it was solved from is refus
         + "and she arrives stopped over the ground",
         () => nose.ok && nose.arriveMs < 0.05,
         nose.ok ? "arrives " + (nose.arriveMs / KN).toFixed(2) + " kn" : nose.why);
-  check("10b. ... while the same set ASTERN cannot be cancelled by coasting, and the arrival "
+  check("10b. ... while the same set ASTERN cannot be canceled by coasting, and the arrival "
         + "carries it — said plainly rather than hidden",
         () => stern.ok && stern.arriveMs > nose.arriveMs + 0.3
               && /set astern/.test(stern.why),

@@ -5,7 +5,7 @@
 // that are easy to get wrong in ways that look fine on screen, and each has bitten this
 // console before under a different name:
 //
-//   * THE VALUE, NOT THE LABEL. The AIS range control shipped a field labelled nm holding
+//   * THE VALUE, NOT THE LABEL. The AIS range control shipped a field labeled nm holding
 //     a km number - wrong by 1.852, with a plausible figure on screen. So check 2 asserts
 //     1852 m reads "1.00 nm", not "1.85 nm", and that the pill moves it BOTH ways.
 //   * THE RECIPROCAL. The survey card derived a line's direction and got its reciprocal
@@ -178,7 +178,7 @@ check("1  distance goes through fmtDist, so a measurement follows the UNITS pill
   () => MEAS_SRC.replace(/\s+/g, " ").slice(0, 96));
 
 // 1852 m due east of the origin. The VALUE is what is asserted, in both units - a field
-// merely LABELLED nm passes a label check while showing kilometres.
+// merely LABELED nm passes a label check while showing kilometers.
 const A = { lat: 40.0, lon: -75.0 };
 const eastM = (m) => ({ lat: A.lat, lon: A.lon + m / (M_PER_DEG_LAT * Math.cos(A.lat * Math.PI / 180)) });
 check("2  the nm VALUE converts both ways (1852 m = 1.00 nm, 1.85 km)", () => {
@@ -187,7 +187,7 @@ check("2  the nm VALUE converts both ways (1852 m = 1.00 nm, 1.85 km)", () => {
   return /^1\.00 nm/.test(nm) && /^1\.85 km/.test(km);
 }, () => { setDistUnit("nm"); const n = measLabel({ a: A, b: eastM(1852) }); setDistUnit("km"); return n + " / " + measLabel({ a: A, b: eastM(1852) }); });
 
-check("3  a short leg still reads in metres (the standing units rule)", () => {
+check("3  a short leg still reads in meters (the standing units rule)", () => {
   setDistUnit("nm"); const s = measLabel({ a: A, b: eastM(240) }); setDistUnit("km");
   return /^240 m/.test(s);
 }, () => { setDistUnit("nm"); const s = measLabel({ a: A, b: eastM(240) }); setDistUnit("km"); return s; });
@@ -241,7 +241,7 @@ for (const name of ["MEAS_COL", "MEAS_FONT_PX", "MEAS_FONT", "MEAS_LABEL_GAP",
 }
 eval(grab("drawMeasureLeg")); eval(grab("drawMeasure"));
 
-// "Upside-down" is a question about the EFFECTIVE rotation, so normalise into (-180,180]
+// "Upside-down" is a question about the EFFECTIVE rotation, so normalize into (-180,180]
 // first: a +105° leg flips to 285°, which is -75° and reads perfectly well.
 const norm = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
 let worstRot = 0;
@@ -519,7 +519,7 @@ check("15c the test-contact rows (Place a test contact here / Clear test contact
 // SET HOME USES THE CLICKED POINT (the operator's call, 2026-08-08 - this asserted the
 // exact opposite for one commit, while the server still discarded a supplied position).
 // The row must send the point the MENU was opened over, and the label must say "here", so
-// the wording and the behaviour cannot drift apart. Because RTH drives to HOME, the client
+// the wording and the behavior cannot drift apart. Because RTH drives to HOME, the client
 // also has to CHECK the point against the keep-out model before it is accepted quietly -
 // that is check 15b2, and it is the half that keeps a home on land from being silent.
 //
@@ -541,7 +541,7 @@ check("15b Set Home acts at the CLICKED POINT, and the row says so",
   () => g15b.ok && g15b.value.acted.length === 1
     && g15b.value.acted[0][0] === "sethome"
     && g15b.value.acted[0][1].lat === 38.75 && g15b.value.acted[0][1].lon === -74.25
-    && /<span>Set Home here<\/span>/.test(H),                  // label and behaviour agree
+    && /<span>Set Home here<\/span>/.test(H),                  // label and behavior agree
   () => g15b.ok ? JSON.stringify(g15b.value.acted) : "THREW: " + g15b.err);
 
 // RTH DRIVES TO HOME. A home on land, inside a charted structure, or in water this hull
@@ -845,7 +845,7 @@ const GOTO_BRANCH = (H.match(/\} else if\(mode === "goto"\)\{[\s\S]*?\} else if\
 check("15d ... the spawn placement mode went with them, and the Go-To tab's mode only PLACES the point",
   () => !/setMode\("spawn"\)/.test(H) && !/mode\s*===\s*"spawn"/.test(H)
     && /setGotoTarget\(ll\);/.test(GOTO_BRANCH) && !/doGoTo|routeCmd|postJSON|fetch\(/.test(GOTO_BRANCH)
-    && /S\.behavior\s*===\s*"goto"/.test(H),      // the SERVER's behaviour name is not a mode
+    && /S\.behavior\s*===\s*"goto"/.test(H),      // the SERVER's behavior name is not a mode
   () => GOTO_BRANCH ? "goto click: " + GOTO_BRANCH.replace(/\s+/g, " ").slice(0, 140) : "no goto click branch found");
 
 const MENU_SRC = H.slice(H.indexOf("// --- the chart context menu ---"), H.indexOf("// --- the Path planning card ---"));

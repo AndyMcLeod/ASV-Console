@@ -65,7 +65,7 @@
 // ⚠ TWO OF THESE CHECKS WERE WRITTEN WRONG AND MUTATION FOUND BOTH. 16 read
 // `/nGapTurn\+\+/` and 18 read the POSITION of a call: changing the guard to `if(false)`
 // left both texts in place and both checks green while neither line could run. A bare
-// fragment tests the source, not the behaviour - so both pin the guard now.
+// fragment tests the source, not the behavior - so both pin the guard now.
 //
 // NOTE: this suite evaluates page code SLOPPY - a direct eval, so the page's function declarations bind into this
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
@@ -92,7 +92,7 @@ const { distTo, llEN, fromEN, toEN, planeFrame } = require("../static/js/geodesy
 const { shortenSeg } = require("../static/js/core_turns.js");
 const { regionOrder } = require("../static/js/passage.js");
 
-// Line endings normalised: several checks below regex the source with a BOUNDED window
+// Line endings normalized: several checks below regex the source with a BOUNDED window
 // to say "these two things are near each other", and a CRLF checkout adds one character
 // per line — which is how a check passes for whoever wrote it and fails on a fresh
 // Windows clone, for a reason unrelated to the code it tests.
@@ -201,8 +201,8 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
               && midsIn.every((m, i) => distTo(m, midsOut[i]) < 0.001),
         midsIn.length + " in, " + midsOut.length + " out, same midpoints");
 
-  // The tolerance is a metre. Far below any usable spacing, so it cannot reach the
-  // neighbour — the failure that would strike a run the operator never clicked.
+  // The tolerance is a meter. Far below any usable spacing, so it cannot reach the
+  // neighbor — the failure that would strike a run the operator never clicked.
   check("4. the match tolerance cannot reach the neighbouring run",
         () => SPACING > 2 && !keptRuns(runs).some(s => distTo(runMid(s), runMid(runs[2])) < 1)
               && keptRuns(runs).length === runs.length - 1,
@@ -278,13 +278,13 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
   const now = grab("punchNow");
   const commit = grab("commitPattern");
 
-  // ⚠ SERIALISED, NOT FIRE-AND-FORGET. punchOut refuses while one is in flight, so a
+  // ⚠ SERIALIZED, NOT FIRE-AND-FORGET. punchOut refuses while one is in flight, so a
   // timer that called it directly would silently drop the rebuild for every strike made
   // during a rebuild — the plan on screen then disagrees with the strike list, quietly.
   // (2026-11-06: the chained step also hands punchOut HOW to take the clearing's hold - after its chart read - awaits
   //  Upload's verdict on the red hops and redraws the clearing's row - all inside the ONE chained step, so nothing reads
   //  the punch before they are done.)
-  check("8. every scheduled rebuild goes through the serialised punch, not punchOut direct",
+  check("8. every scheduled rebuild goes through the serialized punch, not punchOut direct",
         () => /punchNow\(\)/.test(flush) && !/[^w]punchOut\(/.test(flush)
               && /punchInFlight/.test(now)
               && /\.then\(async \(\)\s*=>\s*\{[\s\S]*?await punchOut\(heldCutAfterRead, PUNCH_SLICE\)[\s\S]*?await judgeRedHops\(\);\s*renderClearRow\(\);[^\n]*\s*\}\)/.test(now),
@@ -345,7 +345,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
 // ── 14-16. THE GAP A STRIKE LEAVES IS STILL A REVERSAL ─────────────────────────────
 //
 // ⚠ THE DEFECT THE FEATURE WALKS STRAIGHT INTO, and it was in ASV before any of this.
-// A serpentine reverses onto its neighbour ONE spacing across and the gate was
+// A serpentine reverses onto its neighbor ONE spacing across and the gate was
 // `spacing*1.6 + 3`. Take a line out — struck, clipped, or under MIN_SURVEY_LINE_M — and
 // the survivors are TWO spacings apart: the pair fell through the gate, `nNoTurn` was
 // never incremented (it only counts inside the branch the pair never entered), and the
@@ -369,20 +369,20 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
   // with the gate or the gate opens onto a turn that is then refused as "degenerate".
   check("15. ... and the reversal-pair cap moves with it",
         () => /turnMaxHalf = Math\.max\(MAX_HALF_M, sp\.spacing\*gapSpan\/2 \+ 2\)/.test(punch),
-        "turnMaxHalf sized off the same gapSpan, so the judgement is made once");
+        "turnMaxHalf sized off the same gapSpan, so the judgment is made once");
   // A wider reversal reaches further outboard than the spacing implies. Whether that
   // water is acceptable is the operator's call, and they can only make it if told.
   // ⚠ PINS THE GUARD, NOT THE STATEMENT. This read `/nGapTurn\+\+/` and a mutation
   // walked past it: changing `if(gapWide)` to `if(false)` leaves the text intact while the
   // counter never runs, so the check stayed green over a readout that could no longer
-  // mention a gap turn. A bare fragment tests the SOURCE, not the behaviour - pin what the
+  // mention a gap turn. A bare fragment tests the SOURCE, not the behavior - pin what the
   // increment is guarded ON, and where that guard's threshold comes from.
   check("16. ... and a reversal built across a gap is REPORTED, not slipped in",
         () => /const gapWide = distTo\(Ap,Bp\) > sp\.spacing\*1\.6 \+ 3 \+ leadSlack;/.test(punch)
               && /if\(gapWide\) nGapTurn\+\+;/.test(punch)
               && /\$\{nGapTurn\}/.test(punch)
               && /swing across a gap where a line is missing/.test(punch),
-        "counted against the plain-neighbour threshold and named in the punch readout");
+        "counted against the plain-neighbor threshold and named in the punch readout");
 
   // -- 16f-16g. THE STAGGERED REVERSAL IS NO LONGER SILENT -------------------------------
   // The gate compares the STRAIGHT distance between two line ends. A pair whose runs really
@@ -406,7 +406,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
   {
     const code = punch.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
     check("16f. a staggered reversal judged as a hop is COUNTED and SAID, with the along-track "
-          + "offset that makes it recognisable on the chart",
+          + "offset that makes it recognizable on the chart",
           // ⚠⚠ PINS THE GUARDS, NOT THE FRAGMENTS - twice, both found by mutation. `/maxStagger/`
           // matched its own DECLARATION, so dropping the assignment left the check green over a
           // readout that could only ever say 0 m. And `/\$\{nStagger\}/` matched the text inside
@@ -422,7 +422,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
           "\"judged a hop\" is not something an operator can look for; \"82 m back down the "
             + "line\" is - and until now the straight 180 shipped with nothing said at all");
 
-    // ⚠⚠ AND IT MUST NOT ROUTE. This is the whole licence for the change: the pair is
+    // ⚠⚠ AND IT MUST NOT ROUTE. This is the whole license for the change: the pair is
     // still routed exactly as before - straight leg, routeAround or red - and only observed.
     // A `continue`, a `return`, a `push` or an assignment to any of the route arrays inside
     // this block turns an observation into a routing change, which is the decision that was
@@ -441,8 +441,8 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
 
 // ── 16b-16c. BOTH GATES CARRY A LEAD ALLOWANCE ─────────────────────────────────────
 // Both thresholds are multiples of the LINE SPACING compared against the straight distance
-// between two line ends. A lead inflates that distance without adding a metre of spacing,
-// so without an allowance a big enough lead pushes a plain neighbour past both gates: no
+// between two line ends. A lead inflates that distance without adding a meter of spacing,
+// so without an allowance a big enough lead pushes a plain neighbor past both gates: no
 // turn attempted and nothing counted (the silent-unflyable-reversal shape GAP_LINES exists
 // to prevent), and every remaining turn reported as swinging across a missing line.
 //
@@ -450,7 +450,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
 // It is the purer answer geometrically — "how many spacings across" is a question about
 // the crossing — but the crossing is ALWAYS ≤ the distance, so it ADMITS pairs the old gate
 // excluded. The chart clip leaves adjacent runs with different extents routinely, with no
-// lead involved at all: on a 7-line harbour plan two pairs sat 53.9 m and 22 m apart along
+// lead involved at all: on a 7-line harbor plan two pairs sat 53.9 m and 22 m apart along
 // track, and measuring across pulled both into the reversal branch, where a refusal is
 // flagged red rather than routed around — 0 unroutable became 2. An ALLOWANCE is a no-op
 // when it is zero, which is every plan that does not use the feature; a different measure
@@ -466,7 +466,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
     return Math.abs((qe.e - pe.e) * rgt.e + (qe.n - pe.n) * rgt.n); };
   const SP20 = 20;                                    // 20 m line spacing, tight survey
   const E = fromEN(0, 0, ref);
-  const Fplain = fromEN(0, SP20, ref);                // the neighbour, ends abeam
+  const Fplain = fromEN(0, SP20, ref);                // the neighbor, ends abeam
   const Flead = fromEN(120, SP20, ref);               // ...with a 120 m lead-in on it
   const gate = SP20 * 4.6 + 3, wide = SP20 * 1.6 + 3; // gapSpan and the gapWide threshold
 
@@ -478,7 +478,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
               + distTo(E, Flead).toFixed(0) + " m, across " + across(E, Flead).toFixed(0) + " m");
 
   const slack = 120;                                  // Math.max(leadIn, leadOut) in punchOut
-  check("16c. ... so without the allowance both gates would misjudge a plain neighbour",
+  check("16c. ... so without the allowance both gates would misjudge a plain neighbor",
         () => distTo(E, Flead) > gate && distTo(E, Flead) < gate + slack
               && distTo(E, Flead) > wide && distTo(E, Flead) < wide + slack,
         () => "apart " + distTo(E, Flead).toFixed(0) + " m against a reversal gate of "
@@ -486,12 +486,12 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
               + " m — over BOTH, so no turn attempted, nothing counted, and the card "
               + "blaming a line that is not missing. With the 120 m allowance both become "
               + (gate + slack).toFixed(0) + " m and " + (wide + slack).toFixed(0)
-              + " m, and it is the neighbour it always was.");
+              + " m, and it is the neighbor it always was.");
 
   // ⚠ AND IT IS max(), NOT the sum. The along-track separation a lead can open is
   // |lead_in(k+1) - lead_out(k)|, whose largest value over the two settings is the LARGER
   // of them — never their sum. An allowance of wantIn + wantOut is not merely generous, it
-  // admits pairs min(wantIn, wantOut) metres further apart than any lead could put them,
+  // admits pairs min(wantIn, wantOut) meters further apart than any lead could put them,
   // which is the gate quietly deciding that a region hop is a reversal.
   {
     const wantIn = 40, wantOut = 25;
@@ -678,11 +678,11 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
 }
 
 // -- 16h-16j. THE GATE ASKS TWO QUESTIONS, AND THE SECOND IS THE SAFETY -----------------
-// ⚠⚠ ONE DISTANCE HAD BEEN STANDING IN FOR BOTH. "Are these two lines neighbours" is a
+// ⚠⚠ ONE DISTANCE HAD BEEN STANDING IN FOR BOTH. "Are these two lines neighbors" is a
 // question about the CROSSING; "can a turn reach between their ends" is a question about the
 // SPAN. Comparing the straight end-to-end distance answered the second and was read as the
 // first, so a pair whose runs genuinely reverse but whose ends are far apart ALONG the line -
-// what the chart clip leaves when it cuts two neighbours to different extents - failed the
+// what the chart clip leaves when it cuts two neighbors to different extents - failed the
 // gate, no turn was attempted, and the straight leg shipped: the hull asked to come about at
 // a point.
 //
@@ -700,7 +700,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
             + "between two ends is not, once the chart has clipped them to different lengths");
 
   // ⚠⚠ AND THIS IS THE ONE THAT MAKES IT SAFE. The 2026-09-08 note measured the naive
-  // version - crossing ALONE - at 0 -> 2 unroutable on a 7-line harbour plan: the crossing is
+  // version - crossing ALONE - at 0 -> 2 unroutable on a 7-line harbor plan: the crossing is
   // always <= the distance, so on its own it admits pairs whose ends NO TURN CAN SPAN. The
   // ladder then refuses them as `degenerate`, a refused reversal is RED, and since 2026-09-16
   // red refuses Add to plan. A check that only proved "staggered pairs are admitted now" would
@@ -735,7 +735,7 @@ console.log("Striking a punched run off — the gap has to be real, and rebuilt 
           () => "66 m along + 10 m across -> " + across.toFixed(2) + " m (want 10); a pure "
               + "ALONG offset -> " + pureAlong.toFixed(2) + " m (want 0); a pure ACROSS one -> "
               + pureAcross.toFixed(2) + " m (want 10). Projecting onto the heading instead of "
-              + "its normal reads almost identically and inverts every judgement built on it");
+              + "its normal reads almost identically and inverts every judgment built on it");
   }
 
   check("16k. ... and they are two different quantities, not one compared twice",

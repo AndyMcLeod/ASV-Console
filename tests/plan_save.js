@@ -44,6 +44,11 @@
 // file. The page itself is <script type="module">, which runs STRICT: an assignment to an undeclared name passes
 // here and throws in the page. tests/page_strict.js parses the page and its modules as strict modules; that runtime
 // difference is not checked anywhere.
+//
+// THE AREA'S HOLES (5c, 9; 2026-12-11/12, step 6 of the outstanding list) - PROVEN BY MUTATION (mutate_step6.py: a
+// sidecar copy, one change at a time): the page's 5 mutants of the holes in the plan, each killed - saved without them,
+// not loaded, Reset keeping them, a hole of two corners kept (5c's ring of two, made to catch it), and Reset's post
+// leaving them out (9 asks the post itself, made to catch it: the console reads a plan without them as none).
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -108,7 +113,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
 (async () => {
   // ---- the page's world, as the save path reads it --------------------------------------- //
   let mission = { waypoints: [{ lat: 44.9, lon: -67.0 }], lines: [] };
-  let boundary = [], boundaryClosed = false, saveTimer = null;
+  let boundary = [], boundaryHoles = [], boundaryClosed = false, saveTimer = null;
   let surveyBounded = false;          // the Survey tab's switch (2026-10-16): saved and loaded with the plan - 5b
   const banners = [];
   const showBanner = (t) => banners.push(t);
@@ -140,7 +145,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // features) rebuilds nothing - tests/min_depth_floor.js 18 is its subject.
   // eslint-disable-next-line no-eval
   const page = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
-    + grab("floorFollows") + "\n" + RADII + "\n" + grab("loadMission") + "\n"
+    + grab("floorFollows") + "\n" + RADII + "\n" + grab("holesOf") + "\n" + grab("loadMission") + "\n"
     + "return { saveMission, flushMission, loadMission, get: () => ({ missionRev, missionSaving, "
     + "missionSaveAgain, missionConflict, missionLoaded, surveyBounded }), setRev: (v) => { missionRev = v; }, "
     + "setLoaded: (v) => { missionLoaded = v; } }; })()");
@@ -260,6 +265,38 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
               && b5.oldOpen === false && b5.oldNone === false,
         () => JSON.stringify({ sent5b, b5 }));
 
+  // 5c. THE AREA'S HOLES RIDE THE PLAN (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at
+  // holes"): the save carries `boundary_holes` as the page holds them; a load takes them for a closed area - none for an
+  // open one, from a plan saved before them, or a ring that is not three or more positions
+  const HOLES5c = [[{ lat: 43.002, lon: -70.698 }, { lat: 43.002, lon: -70.696 }, { lat: 43.003, lon: -70.696 }]];
+  boundary = AREA.slice(); boundaryClosed = true; boundaryHoles = HOLES5c;
+  // (a fresh page: the first one stopped saving at check 3, as that check wants)
+  const page5c = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+    + "return { flushMission, setLoaded: (v) => { missionLoaded = v; }, setRev: (v) => { missionRev = v; } }; })()");
+  page5c.setLoaded(true);
+  page5c.setRev(39);
+  const n5c = calls.length;
+  const f5c = page5c.flushMission();
+  await settle();
+  const sent5c = calls[n5c] && calls[n5c].body ? calls[n5c].body.boundary_holes : "(no save)";
+  if (calls[n5c]) answer(n5c, 200, { ok: true, rev: 40 });
+  await within(f5c);
+  const holesAfter = async (plan) => { await load(plan); return JSON.stringify(boundaryHoles); };
+  const h5c = {
+    closed: await holesAfter({ waypoints: [], lines: [], boundary: AREA, boundary_closed: true, boundary_holes: HOLES5c }),
+    open: await holesAfter({ waypoints: [], lines: [], boundary: AREA, boundary_closed: false, boundary_holes: HOLES5c }),
+    old: await holesAfter({ waypoints: [], lines: [], boundary: AREA, boundary_closed: true }),
+    bad: await holesAfter({ waypoints: [], lines: [], boundary: AREA, boundary_closed: true,
+                            boundary_holes: [[{ lat: 1, lon: 2 }], "x", [{ lat: 1, lon: 1 }, { lat: 1, lon: 2 }, { lat: 2, lon: "q" }],
+                                              [{ lat: 1, lon: 1 }, { lat: 1, lon: 2 }]] }),     // (one corner, not a ring, not a position, two corners)
+  };
+  check("5c. THE AREA'S HOLES RIDE THE PLAN: the save carries boundary_holes as the page holds them, and a load takes them "
+        + "for a closed area - none for an open one, none from a plan saved before them, and no ring that is not three or "
+        + "more positions",
+        () => JSON.stringify(sent5c) === JSON.stringify(HOLES5c) && h5c.closed === JSON.stringify(HOLES5c)
+              && h5c.open === "[]" && h5c.old === "[]" && h5c.bad === "[]",
+        () => JSON.stringify({ sent5c, h5c }));
+
   // 6. The debounce is kept: a burst of edits is ONE save, 400 ms after the last.
   const n3 = calls.length;
   const page3 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
@@ -292,7 +329,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
     + " const clearTimeout = () => {}; const $ = (sel) => els[sel] || { value: 0 };"
     + " const showBanner = (t) => { banners.push(t); els['#encbanner'].textContent = t; els['#encbanner'].style.display = 'block'; };\n"
     + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n" + grab("floorFollows") + "\n" + RADII + "\n"
-    + grab("loadMission") + "\n"
+    + grab("holesOf") + "\n" + grab("loadMission") + "\n"
     + "return { loadMission, flushMission, get: () => ({ missionLoaded, missionRev }) }; })()");
   const page5 = loadingPage();
   const tryLoad = async (p, reply) => {        // reply: [status, body] or "no answer"
@@ -349,24 +386,26 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const posted = [], commanded = [], replaced = [], listSaves = [];
   // (the areas imported from a file - THE AREAS FROM A FILE, 2026-11-27 - go with the plan: forgotten, and that written)
   const resetPage = eval("(function(){ let mission = { waypoints: [{ lat: 1, lon: 2 }], lines: [] }, boundary = [], "
-    + "boundaryClosed = false, surveyBounded = false, saveTimer = null; const clearTrack = () => {}, flashNote = () => {}, clearTimeout = () => {};"
+    + "boundaryHoles = [[{ lat: 1, lon: 2 }, { lat: 1, lon: 3 }, { lat: 2, lon: 3 }]], boundaryClosed = false, surveyBounded = false, saveTimer = null; const clearTrack = () => {}, flashNote = () => {}, clearTimeout = () => {};"
     + " let areaList = { key: 'blocks.geojson#1', rows: [], order: [] }, areaPick = 'A1', areaPostChain = Promise.resolve();"
     + " const saveAreaList = () => { listSaves.push(areaList); };"
     + " const fetch = (u, o) => { posted.push(JSON.parse(o.body)); return Promise.resolve({ ok: true }); };"
     + " const cmd = (p) => { commanded.push(p); return Promise.resolve({ ok: true }); };"
     + " const location = { pathname: '/', replace: (u) => replaced.push(u) };\n"
-    + RADII + "\n" + grab("resetMission") + "\nreturn { resetMission, plan: () => mission }; })()");
+    + RADII + "\n" + grab("resetMission") + "\nreturn { resetMission, plan: () => mission, holes: () => boundaryHoles }; })()");
   answerYes = false;
   await within(resetPage.resetMission());
   const resetNo = { q: asked[asked.length - 1], posted: posted.length, commanded: commanded.length, replaced: replaced.length,
-                    kept: resetPage.plan().waypoints.length, lists: listSaves.length };
+                    kept: resetPage.plan().waypoints.length, lists: listSaves.length, holes: resetPage.holes().length };
   answerYes = true;
   await within(resetPage.resetMission());
   check("9. RESET asks even in the simulator ({always: true}); a NO keeps the plan and sends nothing, a YES clears the plan "
-        + "and the survey area list, power-cycles the boat and reloads",
+        + "and the survey area list (and the area's holes: 2026-12-11, none in the plan it posts), power-cycles the boat and reloads",
         () => resetNo.q && resetNo.q.title === "Reset the mission" && resetNo.q.opts.always === true
+              && resetNo.holes === 1 && resetPage.holes().length === 0
               && resetNo.posted === 0 && resetNo.commanded === 0 && resetNo.replaced === 0 && resetNo.kept === 1 && resetNo.lists === 0
               && posted.length === 1 && posted[0].waypoints.length === 0 && commanded.join() === "/api/cmd/reset"
+              && Array.isArray(posted[0].boundary_holes) && posted[0].boundary_holes.length === 0     // (the plan it posts has none)
               && replaced.length === 1 && listSaves.length === 1 && listSaves[0] === null,
         () => "no: " + JSON.stringify(resetNo) + "; yes: posted " + posted.length + " commanded " + commanded + " reloaded " + replaced.length
             + " area list saved " + JSON.stringify(listSaves));

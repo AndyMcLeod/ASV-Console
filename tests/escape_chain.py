@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tests/escape_chain.py - the in-extremis escape is its OWN behaviour, not a Go-To wearing
+"""tests/escape_chain.py - the in-extremis escape is its OWN behavior, not a Go-To wearing
 one, and the server side of that has to actually hold - the page half cannot see it.
 
 Andy, having watched it live at Eastport, 2026-09-03: the clearance guard steered the boat
@@ -30,7 +30,7 @@ Engine.escape() in isolation would be exercising honestly.
 PROVEN BY MUTATION - mutations RUN, and the checks each one turned red:
     Engine.escape() passes "goto" instead of "escape" to _run_route      -> 2, 6
     the escape command drops its ARM gate                                -> 5
-    reapproach() after an escape hold forgets the run's own behaviour    -> 6
+    reapproach() after an escape hold forgets the run's own behavior    -> 6
     hold_clear_m is accepted but never reaches the vessel                -> 3
     (2026-11-16) a re-approach moves run_seq like a new motion           -> 11
     (2026-11-16) a route command given while one runs keeps run_seq      -> 11
@@ -98,7 +98,7 @@ def state(port):
     return api(port, "/api/state")[1]
 
 
-print("The in-extremis escape reaches the vessel as its OWN behaviour:")
+print("The in-extremis escape reaches the vessel as its OWN behavior:")
 
 port = free_port()
 # ITS OWN STATE FOLDER (review #16): this console never reads or writes the operator's plan, settings
@@ -140,7 +140,7 @@ try:
     # checks 9/10, which settle the same way.
     time.sleep(0.6)
     s = state(port)
-    check("2. /api/cmd/escape is accepted and the run's behaviour reads \"escape\", not \"goto\"",
+    check("2. /api/cmd/escape is accepted and the run's behavior reads \"escape\", not \"goto\"",
           code == 200 and s["behavior"] == "escape" and s["run"] == "running",
           "code %s behavior=%s" % (code, s["behavior"]))
 
@@ -184,7 +184,7 @@ try:
     # self.behavior precisely so a boat set off an RTH-hold stays "rth" (tests/hold_station.py
     # check 11); the same has to hold for "escape", or a boat blown off its escape point by
     # the very set that put it there would silently reappear as something the chain no
-    # longer recognises as exempt.
+    # longer recognizes as exempt.
     api(port, "/api/cmd/arm", {"on": True})
     code, r = api(port, "/api/cmd/escape", {"lat": tgt["lat"], "lon": tgt["lon"], "hold_clear_m": 9.0})
     for _ in range(80):

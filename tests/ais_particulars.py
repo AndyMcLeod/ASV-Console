@@ -5,7 +5,7 @@ tonnage. Add destination."*
 
 ⚠ FOUR OF THOSE FIVE NEEDED NO EXTRA SOURCE AT ALL. AIS message 5 (Class A static and
 voyage), message 24 part B (Class B static) and message 19 (Class B extended) carry the
-hull DIMENSIONS and the ship TYPE; message 5 also carries DESTINATION, draught, IMO number
+hull DIMENSIONS and the ship TYPE; message 5 also carries DESTINATION, draft, IMO number
 and call sign. Both of this service's decoders - the aisstream JSON handler and the NMEA
 AIVDM bit-decoder - were reading `name` and `type` out of those messages and discarding
 every other field, and the aisstream subscription had been asking for ShipStaticData since
@@ -15,14 +15,14 @@ the day it was written. The data was arriving, being parsed, and thrown away.
 or deadweight tonnage - it is a REGISTRY fact, not a broadcast one. `Registry.STATIC_KEYS`
 lists `gt`/`dwt`/`built` so a particulars lookup can fill them, and they simply stay absent
 until one is configured. Check 7 pins that they are carried when present rather than
-dropped at the serialiser, which is the failure that would otherwise wait for whoever
+dropped at the serializer, which is the failure that would otherwise wait for whoever
 wires that lookup up.
 
     python tests/ais_particulars.py     # exit 0 = pass, 1 = fail   (stdlib only)
 
 ⚠⚠ CHECK 6 IS THE ONE THAT MATTERS MOST AND IT GUARDS A WHITELIST. `Registry.snapshot()`
 builds the served record field by field, so a particular can be decoded correctly, merged
-correctly and held correctly - and still never reach the console, because the serialiser
+correctly and held correctly - and still never reach the console, because the serializer
 never mentioned it. Every decoder test passes and the card shows nothing. That exact shape
 has already cost this repo a `speeds` field out of a mission load. The keys are enumerated
 once in STATIC_KEYS now, and this check reads THAT list rather than restating it, so adding
@@ -86,7 +86,7 @@ print("AIS particulars — what the feed was already carrying:")
 #
 # ⚠ AN EXTERNAL REFERENCE, NOT A ROUND TRIP. This is the widely-published AIVDM type 5
 # conformance example, and EVER DIADEM's figures are a matter of record: 295 m x 32 m,
-# IMO 9134270, call sign 3FOF8, bound for NEW YORK at 12.2 m draught. Decoding our own
+# IMO 9134270, call sign 3FOF8, bound for NEW YORK at 12.2 m draft. Decoding our own
 # encoder's output would prove only that the pair agree - see the estate's round-trip rule.
 MSG5 = ("55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp88888888880", 2)
 _d5 = A.decode_aivdm_payload(*MSG5)
@@ -95,10 +95,10 @@ check("1. message 5 yields the HULL: length and beam from the antenna offsets",
       lambda: _d5 and _d5.get("length") == 295.0 and _d5.get("beam") == 32.0
       and _d5.get("dim") == {"a": 225.0, "b": 70.0, "c": 1.0, "d": 31.0},
       lambda: "%s x %s m, dim %s" % (_d5.get("length"), _d5.get("beam"), _d5.get("dim")))
-check("2. ... the VOYAGE: destination, draught and ETA",
+check("2. ... the VOYAGE: destination, draft and ETA",
       lambda: _d5 and _d5.get("dest") == "NEW YORK" and _d5.get("draught") == 12.2
       and _d5.get("eta") == "05-15 14:00",
-      lambda: "-> %s, %s m draught, ETA %s"
+      lambda: "-> %s, %s m draft, ETA %s"
       % (_d5.get("dest"), _d5.get("draught"), _d5.get("eta")))
 check("3. ... and the IDENTITY: MMSI, name, IMO, call sign, type",
       lambda: _d5 and _d5.get("mmsi") == 351759000 and _d5.get("name") == "EVER DIADEM"
@@ -109,7 +109,7 @@ check("3. ... and the IDENTITY: MMSI, name, IMO, call sign, type",
          _d5.get("type")))
 
 # ── 4. NOT AVAILABLE IS NOT ZERO ────────────────────────────────────────────────────
-# All-four-zero is how AIS says "no dimensions". A zero-metre hull would size an icon to a
+# All-four-zero is how AIS says "no dimensions". A zero-meter hull would size an icon to a
 # dot and read on the card as a real measurement.
 check("4. all-zero dimensions mean NOT AVAILABLE, and a partial set still gives what it has",
       lambda: A._dims(0, 0, 0, 0) == {}
@@ -123,7 +123,7 @@ check("4b. ... and AIS text padding is absence, not an empty destination",
       and A._ais_text("NEW YORK@@@") == "NEW YORK",
       "a blank Dest beside a populated one reads as 'nowhere', which is a different claim")
 
-# ── 5-7. THE MERGE AND THE SERIALISER ───────────────────────────────────────────────
+# ── 5-7. THE MERGE AND THE SERIALIZER ───────────────────────────────────────────────
 _reg = A.Registry()
 _reg.update(351759000, "nmea", lat=42.14, lon=-80.09, sog=12.4, cog=271.0)
 _static = dict(_d5)
@@ -139,12 +139,12 @@ check("5. static particulars SURVIVE the position reports that follow them",
       % (_snap.get("dest"), _snap.get("length"), _snap.get("lat")))
 
 # ⚠ THE WHITELIST CHECK. Read from STATIC_KEYS rather than restated here: a list written
-# out in this file would agree with itself while the serialiser dropped the field.
+# out in this file would agree with itself while the serializer dropped the field.
 _absent = [k for k in ("length", "beam", "dim", "dest", "draught", "imo", "callsign", "eta")
            if k not in _snap]
 check("6. every particular the decoder produced reaches the SERVED record",
       lambda: not _absent,
-      lambda: ("dropped at the serialiser: %s" % ", ".join(_absent)) if _absent
+      lambda: ("dropped at the serializer: %s" % ", ".join(_absent)) if _absent
       else "%d of %d STATIC_KEYS present; the rest are registry facts AIS does not carry"
       % (len([k for k in A.Registry.STATIC_KEYS if k in _snap]),
          len(A.Registry.STATIC_KEYS)))
@@ -182,12 +182,12 @@ check("8b. ... and a message carrying only SOME of them contributes what it has"
       "a partial static message must not be dropped whole")
 
 # ── 9. THE CLASS B PATHS ────────────────────────────────────────────────────────────
-# A Class B hull broadcasts dimensions and type but no destination and no draught - it is
+# A Class B hull broadcasts dimensions and type but no destination and no draft - it is
 # not required to. Those must stay ABSENT rather than be filled with a zero.
 #
 # ⚠ THE FIRST VERSION OF THIS CHECK PASSED WITHOUT TESTING ANYTHING. It used a msg-24
 # payload that turned out to be PART A - which carries only a name - so "no dest and no
-# draught" was trivially true and the detail line printed `keys: ['name']`. Reading that
+# draft" was trivially true and the detail line printed `keys: ['name']`. Reading that
 # line is the only thing that caught it.
 #
 # The payload is built here FIELD BY FIELD AT THE ITU-R M.1371 OFFSETS, then decoded. That
@@ -195,7 +195,7 @@ check("8b. ... and a message carrying only SOME of them contributes what it has"
 # published layout, and the check is that the decoder reads back the values put at those
 # offsets. The spec is the external reference.
 def _pack(fields, nbits=168):
-    """fields: list of (start, length, value) -> 6-bit ASCII-armoured AIVDM payload."""
+    """fields: list of (start, length, value) -> 6-bit ASCII-armored AIVDM payload."""
     bits = 0
     for start, ln, val in fields:
         bits |= (int(val) & ((1 << ln) - 1)) << (nbits - (start + ln))
@@ -245,21 +245,21 @@ check("10b. ... and the destination, call sign and IMO",
       lambda: "dest=%r callsign=%r imo=%r" % (_hub.get("dest"), _hub.get("callsign"),
                                               _hub.get("imo")))
 
-# ⚠⚠ AND THE DRAUGHT IS ABSENT ON PURPOSE - this check exists to keep it that way.
-# AIS carries draught in TENTHS of a metre. `_aishub_format_is_raw` decides raw-vs-human for
-# this response by reading the COORDINATES, and says nothing whatever about the unit a draught
-# arrives in. The fixture above sends DRAUGHT 34, which is either 3.4 m or 34 m and nothing on
+# ⚠⚠ AND THE DRAFT IS ABSENT ON PURPOSE - this check exists to keep it that way.
+# AIS carries draft in TENTHS of a meter. `_aishub_format_is_raw` decides raw-vs-human for
+# this response by reading the COORDINATES, and says nothing whatever about the unit a draft
+# arrives in. The fixture above sends "DRAUGHT": 34, which is either 3.4 m or 34 m and nothing on
 # this path can tell. Publishing the wrong one on a console whose keep-out floor IS a depth is
 # worse than publishing none, so it is not taken - and a later hand adding "just one more
 # field" has to argue with this check first.
-check("10c. ... and NOT the draught, whose unit nothing on this path establishes",
+check("10c. ... and NOT the draft, whose unit nothing on this path establishes",
       lambda: "draught" not in _hub and "draft" not in _hub,
-      lambda: "carries: %s - a DRAUGHT of 34 is 3.4 m or 34 m and the raw/human test reads "
+      lambda: "carries: %s - a draft of 34 is 3.4 m or 34 m and the raw/human test reads "
               "the COORDINATES, so it settles nothing here"
               % sorted(k for k in _hub if _hub.get(k) is not None))
 
 # ⚠ THE PAIR FOR 10: an absent set must stay absent rather than become zeros. All four
-# offsets zero is AIS's not-available encoding, not a zero-metre ship.
+# offsets zero is AIS's not-available encoding, not a zero-meter ship.
 _bare = A._aishub_normalize([{
     "MMSI": 366999888, "TIME": "2026-09-23 11:04:00 GMT",
     "LATITUDE": 43.07, "LONGITUDE": -70.71, "NAME": "NO PARTICULARS", "TYPE": 37,

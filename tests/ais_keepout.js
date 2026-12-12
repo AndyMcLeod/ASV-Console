@@ -19,7 +19,7 @@
 //     swept hull while she is under way; the boat's buffer outside that as beside a pier; NOT round a boat already
 //     inside it (her bare hull then, as before); the escape still a ship-length from her hull (6-6g). The geometry
 //     checks below read her BARE hull (`bare`), which is what they are about;
-//   * contacts beyond AIS_KO_RANGE_M are not modelled, and a poll older than AIS_KO_STALE_S (or
+//   * contacts beyond AIS_KO_RANGE_M are not modeled, and a poll older than AIS_KO_STALE_S (or
 //     none) is STALE - an empty model with a reason, never a quiet sea.
 //
 //   * and, for a PASSAGE only (2026-10-07), the vessels NOT under way in the chart box are laid round as a pier is,
@@ -139,7 +139,7 @@ console.log("An AIS contact as a keep-out:");
 
 // ── 10. NOT UNDER WAY, THOUGH SHE REPORTS A SPEED (2026-09-28) ────────────────────────
 // FRIGGA at New Castle: 0.4 to 0.8 kn, twenty minutes between reports, at anchor - and at 0.8 kn she was
-// modelled as under way, dead-reckoned a minute and swept 45 s ahead: 43 m of phantom hull up her course that
+// modeled as under way, dead-reckoned a minute and swept 45 s ahead: 43 m of phantom hull up her course that
 // reached the way round her. A transponder under way reports every few seconds; one reporting minutes apart at
 // under AIS_MOVING_SURE_KN is a vessel at anchor or moored with GPS jitter on her speed.
 {
@@ -342,12 +342,12 @@ console.log("An AIS contact as a keep-out:");
   const own = { e: 0, n: 0 };
   const far = A.aisKeepout(contact(0, 3500, { heading: 0 }), ref, { now: NOW, polledAt: NOW, own });
   const near = A.aisKeepout(contact(0, 2500, { heading: 0 }), ref, { now: NOW, polledAt: NOW, own });
-  check("7. a contact beyond AIS_KO_RANGE_M (" + A.AIS_KO_RANGE_M + " m) of the boat is not modelled; one inside it is",
-        () => far === null && !!near, () => "3500 m: " + (far ? "modelled" : "skipped") + "; 2500 m: " + (near ? "modelled" : "skipped"));
+  check("7. a contact beyond AIS_KO_RANGE_M (" + A.AIS_KO_RANGE_M + " m) of the boat is not modeled; one inside it is",
+        () => far === null && !!near, () => "3500 m: " + (far ? "modeled" : "skipped") + "; 2500 m: " + (near ? "modeled" : "skipped"));
   // 3200 m out, coming at us at 10 kn: her sweep ends 3200 - 231 = 2969 m out, inside the range.
   const coming = A.aisKeepout(contact(0, 3200, { heading: 180, sog: 10, cog: 180 }), ref, { now: NOW, polledAt: NOW, own, sweepS: 45 });
-  check("7b. ... measured at the END of her sweep too: 3200 m out and closing at 10 kn, she is modelled",
-        () => !!coming, () => coming ? "modelled" : "skipped");
+  check("7b. ... measured at the END of her sweep too: 3200 m out and closing at 10 kn, she is modeled",
+        () => !!coming, () => coming ? "modeled" : "skipped");
 }
 
 // ── 8. THE MODEL FOR A FRAME, AND WHAT STALE MEANS ─────────────────────────────────────
@@ -368,14 +368,14 @@ console.log("An AIS contact as a keep-out:");
   check("8d. a fresh poll with no contacts is an EMPTY model, not a stale one",
         () => empty.polys.length === 0 && empty.stale === false && /0 AIS contacts/.test(empty.note), () => empty.note);
   const noFrame = A.aisKeepouts(vs, null, { now: NOW, polledAt: NOW });
-  check("8e. no chart frame: nothing modelled, nothing thrown",
+  check("8e. no chart frame: nothing modeled, nothing thrown",
         () => noFrame.polys.length === 0 && /no chart frame/.test(noFrame.note), () => noFrame.note);
 }
 
 // ── 9. WHAT IS NOT A CONTACT ───────────────────────────────────────────────────────────
 {
   const noPos = A.aisKeepout({ mmsi: 1, lat: null, lon: null, sog: 5, cog: 0 }, ref, { now: NOW, polledAt: NOW });
-  check("9. a contact without a position is skipped, not placed at (0,0)", () => noPos === null, () => noPos ? "modelled at " + JSON.stringify(noPos.at) : "skipped");
+  check("9. a contact without a position is skipped, not placed at (0,0)", () => noPos === null, () => noPos ? "modeled at " + JSON.stringify(noPos.at) : "skipped");
   const noSpeed = modelOf(contact(0, 0, { heading: 45, sog: null, cog: null }));
   check("9b. a contact with no speed report is a stationary hull, still a keep-out",
         () => noSpeed.q && !noSpeed.q.moving && noSpeed.q.hdg === 45 && inKo(noSpeed.ko, 0, 0),
@@ -1053,7 +1053,7 @@ console.log("An AIS contact as a keep-out:");
   const noSog10 = modelOf(MAU({ sog: null })), slowish = modelOf(MAU({ sog: 0.6 }));
   const nuc = modelOf(MAU({ nav: 2 })), ram = modelOf(MAU({ nav: 3 })), cbd = modelOf(MAU({ nav: 4 })), agr = modelOf(MAU({ nav: 6 })), sart = modelOf(MAU({ nav: 14 }));
   check("N10c. NOT INFERRED: not alongside (no berth, or 31 m off one); no speed reported (heard only by her static report); "
-        + "0.6 kn; or a status that declares a condition - 2 not under command, 3 restricted, 4 constrained by draught, 6 "
+        + "0.6 kn; or a status that declares a condition - 2 not under command, 3 restricted, 4 constrained by draft, 6 "
         + "aground, 14 AIS-SART: each keeps half her length (109 m)",
         () => [notAlong, far31, noSog10, slowish, nuc, ram, cbd, agr, sart].every((x) => x.q && x.q.rule === null && !x.q.ruleInferred && Math.round(x.q.marginM) === 109),
         () => [notAlong, far31, noSog10, slowish, nuc, ram, cbd, agr, sart].map((x) => x.q && (x.q.rule + "/" + Math.round(x.q.marginM))).join(", "));

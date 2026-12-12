@@ -39,7 +39,7 @@ restored byte-for-byte):
   * kind truncation dropped                                 -> caught by 4
   * bare-basename check dropped ALONE                       -> SURVIVES, predicted:
     safe_log_path JOINS ON THE BASENAME, so a traversal name still resolves inside
-    LOG_DIR and misses. The check is defence in depth behind the join - my first
+    LOG_DIR and misses. The check is defense in depth behind the join - my first
     docstring predicted "caught by 6" and writing the mutation plan corrected it
     BEFORE the run this time.
   * BOTH layers gone (guard dropped + join uses the raw name) -> caught by 6: the

@@ -160,7 +160,7 @@ var heldResuming = false;
 var heldResumingAt = 0, guardMoved = 0, guardMovedHow = null;
 // ... and when the hold rung last put a boat PAUSED on its own hold back on station (2026-09-29), paced by it
 var holdBackAt = 0;
-// Whether the modelled guard ticks between the resume's commands. Off by default so the
+// Whether the modeled guard ticks between the resume's commands. Off by default so the
 // non-resume fixtures are unchanged; resumeFrom turns it on.
 var tickGuard = false;
 // The helm rung's claim on the throttle. speedGovernor stands down on it exactly as it does
@@ -322,7 +322,7 @@ function applyReply(p, pr) {
 }
 function cmd(p, b) {
   sent.push({ p, speed: b && b.speed, route: b && b.route, body: b });
-  // ⚠ THE HOLD IS MODELLED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
+  // ⚠ THE HOLD IS MODELED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
   // vessel `hold` uploads a one-waypoint plan over the survey, so `wp_index` becomes 0 and
   // describes the hold. With a stub that only records, moving markGuardHeld to AFTER the
   // command changes nothing the suite can see - the mutation survives and the check is
@@ -337,13 +337,13 @@ function cmd(p, b) {
   // left over from the hold, which is exactly the mismatch avoidingNow now refuses to read.
   if (p === "/api/cmd/upload" && b && b.route) { if (S) S.wp_total = b.route.length; window._wpIndex = 0; }
   // ⚠⚠ AS Engine.amend SETS IT: `at + len(r)`, the WHOLE spliced plan (2026-11-03, review). Published as the
-  // tail's length alone, every modelled amendment left `S.wp_total < runRoute.length` for the rest of the
+  // tail's length alone, every modeled amendment left `S.wp_total < runRoute.length` for the rest of the
   // scene, so guardTrack's own pairing gate fired and the STRAIGHT-LINE projection stood in where the route
   // projection was the thing being tested: 239 frames of check 22's own control arm, measured. The page exists
   // at `spliceAt` precisely because the vessel counts the whole plan, so a world that publishes the tail is a
   // world where spliceAt has nothing to do.
   if (p === "/api/cmd/amend" && b && b.route && S) S.wp_total = (window._wpIndex || 0) + b.route.length;
-  // ⚠⚠ AND THE PAUSE IS MODELLED TOO, for exactly the reason the hold is - and its absence
+  // ⚠⚠ AND THE PAUSE IS MODELED TOO, for exactly the reason the hold is - and its absence
   // made check 15b decoration. On the vessel `pause` sets run to "paused", and
   // resumeHeldSurvey pauses FIRST (review #6). guardHeldOffer matches neither "hold" nor
   // "escape" on a paused boat, so the 4 Hz guard underneath the resume's four round trips
@@ -438,7 +438,7 @@ eval([
   grab("aroundTrySig"), grab("aroundTriedSame"),
   // THE AVOIDING FLAG'S OWN RECORD AND READER (2026-11-02, "Create a flag that attaches to the ASV an
   // reads AVOIDING until it's back on line or natural transit"). LIFTED, not stubbed: this suite is where
-  // the flag's behaviour is asserted, and a stubbed raiser would make its checks about the stub.
+  // the flag's behavior is asserted, and a stubbed raiser would make its checks about the stub.
   grab("avoidingRaise"), grab("avoidingNow"),
   grab("rejoinIdxIn"),   // avoidingNow's position match - an adopted or rebuilt route has no identity (2026-11-03)
   // ⚠ THE ONE READER BOTH SURFACES ASK, and the words and the duration it builds (2026-11-03, review): the
@@ -556,7 +556,7 @@ eval([
   // here, so the records come back as they went
   "const { aisWithChart } = require('../static/js/ais_keepout.js'); const sea = { waterOffset: 0 };",
   // a feed connected but not populating (2026-10-20): the poll says it, once (tests/ais_stall.js is its subject)
-  grabDecl("AIS_STALL_BANNER"), grab("aisStallSay"), "const fmtDur = (s) => Math.round(s / 60) + 'm';",
+  grabDecl("AIS_STALL_BANNER"), grab("aisStallSay"), "const fmtDur = (s) => Math.round(s / 60) + ' min';",
   // the poll rides the stream (2026-10-13): the frame's tick, its period and the limit on one that never answers
   grabDecl("AIS_POLL_MS"), grabDecl("AIS_POLL_TIMEOUT_MS"), grab("aisPollTick"),
   "function __aisPollConsts(){ return { AIS_POLL_MS, AIS_POLL_TIMEOUT_MS }; }",
@@ -703,7 +703,7 @@ function surveying(sogKn, vessels, o = {}) {
 // ⚠⚠ AND SHE REPORTS THE HOLD'S OWN PLAN, WHICH IS ONE WAYPOINT - "wp 1/1" (2026-11-03, review). A hold uploads
 // a one-waypoint plan OVER the plan she was flying (_run_route resets the index and the Engine publishes the new
 // length), so a station-keeping vessel reports wp_total 1 and, having arrived at that point, wp_index 1 - while
-// THIS PAGE still holds the 4-waypoint route the maneuver's rejoin index belongs to. The harness modelled it as
+// THIS PAGE still holds the 4-waypoint route the maneuver's rejoin index belongs to. The harness modeled it as
 // index 0 of the survey route, which is a pairing the vessel never sends, and that is what hid the badge's
 // lowering defect from ten green checks: `1 > 0` lowered a record whose index space the vessel had left.
 function nowHolding() {
@@ -1061,7 +1061,7 @@ function guardHeld_at_mark() { return ll(0, 0); }
   // PARALLEL to the line 30 m off, so the line is already clear of it along its whole length; the walk asks
   // about the ROUTE's geometry, every one of its tests passes at the point she stopped, and `skipM` comes back
   // 0 with the pick-up 30 m off - exactly the clearance the line already had. The console paused, re-uploaded
-  // the IDENTICAL remainder, commanded LOW, started her, cancelled its own hold, spent the episode and
+  // the IDENTICAL remainder, commanded LOW, started her, canceled its own hold, spent the episode and
   // announced "ROUTED ROUND a dock / pier ... picked up 0 m on from where she left it". That destroyed the
   // operator's offer and left the cause - her heading and the drift, which the ladder held her for and which
   // walking along the line does not change - exactly as it was. A pier never passes, so nothing broke the
@@ -1985,7 +1985,7 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
   // thing to REFUSE TO ENTER is not a thing to walk round, and adopting the first polygon instead would open an
   // episode about whichever feature the model happens to list first. The call site also gates on
   // `a.level !== "blind"`, so this should be unreachable from the ladder - which is exactly why it is asserted
-  // on the function instead of through a scene: a defence that is only reachable through a gate somewhere else
+  // on the function instead of through a scene: a defense that is only reachable through a gate somewhere else
   // is one a later change to that gate silently removes.
   check("5k2. unread water opens NO episode - blockedInfo's `unknown` is a thing to refuse to enter, never one "
         + "to route round, and reaching into the model there would name an arbitrary feature",
@@ -2174,9 +2174,9 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
         () => JSON.stringify(banners));
   const blindAtSay = aisKoBlind;
   aisPolledAt = clock; frame();
-  check("8d. ... and the feed's return is a note, and the contact is modelled again",
+  check("8d. ... and the feed's return is a note, and the contact is modeled again",
         () => notes.some(n => /AIS keep-outs restored/.test(n)) && aisKoDrawn.length === 1 && aisKoStale === false,
-        () => JSON.stringify(notes) + "; modelled " + aisKoDrawn.length);
+        () => JSON.stringify(notes) + "; modeled " + aisKoDrawn.length);
   check("8e. BLIND is the narrower fact than STALE, and the banner and the way round ask the SAME one: the "
         + "console wanted the contacts and the feed has had its grace period. `stale` alone is also true of a "
         + "console that has never polled - AIS off, or the service down - which is why the charted way round "
@@ -2194,7 +2194,7 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
 // the model blind, aisKeepoutsNow() returns [], so `others` carries no contacts and the pick-up and the way in
 // were certified "clear of traffic" by a model that cannot know, under the console's own AIS KEEP-OUTS BLIND
 // banner: the wrong water, measured confidently.
-// ⚠ THE ANSWER IS TO WITHHOLD THE CLAIM, NOT THE MANEUVER, and that is a judgement rather than an oversight.
+// ⚠ THE ANSWER IS TO WITHHOLD THE CLAIM, NOT THE MANEUVER, and that is a judgment rather than an oversight.
 // Refusing would reinstate the indefinite wait he asked to remove on every AIS outage, and - because
 // aisKeepouts answers `stale: true` on `polledAt == 0` - would disable the charted maneuver outright wherever
 // AIS is off or its service is down. The pick-up is a point further along HER OWN PLAN, which was routed
@@ -2552,7 +2552,7 @@ const wayInOf = (rte, from, tail = 3) => [from, ...viaOf(rte, tail), rejoinOf(rt
         () => "sent " + JSON.stringify(paths()) + "; upload " + rte15e.length + " wpts" + (rejoinOf(rte15e) ? ", rejoin " + distTo(rejoinOf(rte15e), ll(64, 0)).toFixed(1) + " m from (64,0)" : ""));
 }
 
-// ── 16. KLEOS (Andy's console, 2026-09-27 20:54:30): THE ESCAPE, AND THE HOLD 0.44 s LATER THAT CANCELLED IT ──
+// ── 16. KLEOS (Andy's console, 2026-09-27 20:54:30): THE ESCAPE, AND THE HOLD 0.44 s LATER THAT CANCELED IT ──
 // His log: the helm rung escaped her from KLEOS at 20:54:30.299 and the hold rung held her at 20:54:30.741 - the
 // next frame - reading "entry in 0 s under way, but on drift alone it is 0 s away and stays outside half the
 // buffer": from INSIDE the buffer the track enters at once whatever the heading. The hold replaced the escape's
@@ -2573,7 +2573,7 @@ const wayInOf = (rte, from, tail = 3) => [from, ...viaOf(rte, tail), rejoinOf(rt
   asv = ll(0, 6.6);
   clock += 400; sent = []; const r16 = frame();
   const afterEsc = paths().slice(), lvl16 = clearance.level;
-  check("16. an escape in flight is NOT cancelled by the hold rung on the next frame: inside her buffer the level reads hold, and nothing is sent - she keeps the helm the escape took, the survey and the episode stand",
+  check("16. an escape in flight is NOT canceled by the hold rung on the next frame: inside her buffer the level reads hold, and nothing is sent - she keeps the helm the escape took, the survey and the episode stand",
         () => escaped && banked && episode && lvl16 === "hold" && afterEsc.length === 0 && !r16.raised && !!guardHeld && !!aisAvoid,
         () => "escaped " + escaped + ", banked " + banked + ", episode " + episode + "; next frame: level " + lvl16 + ", sent "
             + JSON.stringify(afterEsc) + (r16.raised ? ", RAISED " + r16.raised : "") + "; record " + (guardHeld ? "stands" : "GONE"));
@@ -2676,7 +2676,7 @@ const wayInOf = (rte, from, tail = 3) => [from, ...viaOf(rte, tail), rejoinOf(rt
         + "18 in 90 s - the contacts never older than one period, and the guard's model never stale (blind) on any frame",
         () => asked === 18 && worstAge <= C.AIS_POLL_MS + 250 && blindFrames === 0 && aisKoDrawn.length === 1,
         () => asked + " polls; the oldest the contacts got " + worstAge + " ms; " + blindFrames + " blind frame(s); "
-            + aisKoDrawn.length + " contact(s) modelled");
+            + aisKoDrawn.length + " contact(s) modeled");
   // a poll that never answers: before, aisBusy held every later one out for good
   let hung = 0, aborted = 0;
   globalThis.fetch = (u, o) => { hung++; return new Promise((res, rej) => {
@@ -3661,7 +3661,7 @@ async function crabbingPast(offM, setKn, secs) {
 //        survey lines for avoidance of AIS contact should have identical avoidance behavior when running a GOTO, RTH
 //        or transit line") ─────────────────────────────────────────────────────────────────────────────────────────
 // The boat at (0,0) flying a leg east to (200, 0) and on to its end point at (200, 60) - no survey line under her - with
-// PARKED across it 30 m ahead. The leg's command is modelled as the vessel runs it (_run_route): loaded and started in
+// PARKED across it 30 m ahead. The leg's command is modeled as the vessel runs it (_run_route): loaded and started in
 // one step, answering with the behavior it applied.
 function onLeg(beh, vessels, o = {}) {
   surveying(7, vessels, { ...o, behavior: beh });

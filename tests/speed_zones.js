@@ -88,7 +88,7 @@ check("1b. '5 knot speed limit' is 5 kn; 'Speed restricted' with no number is a 
             && t1b.mph.rule === "limit" && t1b.mph.limit_kn === 21.7,
       () => JSON.stringify(t1b));
 // THE KITTERY REGULATED AREA (33 CFR 165.101), off the Naval Shipyard beside New Castle: the chart names it only by its
-// citation, the regulation says 5 mph - read from CFR_SPEED; its neighbours' citations are not it
+// citation, the regulation says 5 mph - read from CFR_SPEED; its neighbors' citations are not it
 const KIT = "Regulated navigation area, 33 CFR 165.101: Navigation regulations are published in Chapter 2 of the U.S. Coast Pilot for this geographic area. Refer to regulation section numbers.";
 const kit = { it: Z.parseSpeedText(KIT), longer: Z.parseSpeedText("33 CFR 165.1010 regulated area"), next: Z.parseSpeedText("Security zone, 33 CFR 165.102") };
 const kitZ = Z.noaaZones([{ role: "restricted", geometry: { type: "Polygon", coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, props: { INFORM: KIT } }]);

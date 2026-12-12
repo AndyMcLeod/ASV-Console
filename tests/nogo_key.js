@@ -12,7 +12,9 @@
 //      1c: a charted speed zone that does not bind this hull is not drawn at all (Andy, 2026-11-28: "don't display these");
 //   2. the page builds one row per entry, each swatch in its entry's own colors, each label with the depth floor in force;
 //   3. the key shows exactly while the overlay does, and its fold is kept;
-//   4. it is the chart's: hidden in the controls window, imported from the module that draws, refreshed with the NOGO row.
+//   4. it is the chart's: hidden in the controls window, imported from the module that draws, refreshed with the NOGO row;
+//   5. it moves and resizes like every chart card;
+//   6. it stands clear of the Path planning card on a short window (the review of 2026-11-29, finding 39's "left").
 //
 //   node tests/nogo_key.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -186,11 +188,13 @@ function mkWorld(stored) {
     + "\nreturn {nogoKeyBuild, nogoKeyShow, nogoKeySwatch, setShow: v => { nogoShow = v; }};";
   // eslint-disable-next-line no-new-func
   // nogoDR as chart.js has it: the hull's floor or the operator's Min depth, whichever is deeper (the floor drawNogo fills at)
-  w.api = new Function("$", "document", "lsGet", "lsSet", "NOGO_KEY", "HATCH", "V", "nogo", "clampPanelPos", "nogoDR", src)(
+  w.api = new Function("$", "document", "lsGet", "lsSet", "NOGO_KEY", "HATCH", "V", "nogo", "clampPanelPos", "nogoDR",
+                       "nogoKeyClear", src)(
     s => parts[s] || null, { createElement: mkEl },
     (k, d) => (k === "asv_nogokey_fold_v1" && stored !== undefined ? stored : d), (k, v) => w.saved.push([k, v]),
     NOGO_KEY, HATCH, w.V, w.nogo, (el, l, t) => ({ left: l, top: t }),
-    () => ({ min: Math.max(w.V.NOGO_MIN_DEPTH_M, typeof w.V.OPER_MIN_DEPTH_M === "number" ? w.V.OPER_MIN_DEPTH_M : 0), max: 0 }));
+    () => ({ min: Math.max(w.V.NOGO_MIN_DEPTH_M, typeof w.V.OPER_MIN_DEPTH_M === "number" ? w.V.OPER_MIN_DEPTH_M : 0), max: 0 }),
+    () => { w.cleared = (w.cleared || 0) + 1; return 14; });                // nogoKeyClear (6): how often a show asked it
   w.api.nogoKeyBuild();
   w.rows = () => w.body.kids;
   w.texts = () => w.rows().map(r => r.kids[0].textContent);
@@ -271,6 +275,58 @@ check("5. IT MOVES AND RESIZES LIKE EVERY CHART CARD: registered with the one dr
             && /\.nogokey\.folded\{min-height:0;height:auto!important;resize:none;\}/.test(H)
             && /\.nogokey \.nkhead\{cursor:move;/.test(H),
       () => "");
+
+// ---- 6. clear of the Path planning card (the review of 2026-11-29, finding 39's "left") -------------------------- //
+// The key's place is the chart's left edge above the cursor readout; the Path planning card's is the same edge from the
+// top bar down, and on a short window the card (z 6) came down over the key (z 5): measured at 1100 x 800, the key from
+// 220 px down to 644 under the card's 96 to 746, 264 of its 360 px wide. The page's own nogoKeyClear, with the boxes the
+// pane measured: a key not placed by the operator stands 10 px right of the card while the card would lie over its place.
+const kbox = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b, width: r - l, height: b - t });
+const kel = (rect, shown = true) => ({ offsetHeight: shown ? rect.height : 0, getBoundingClientRect: () => rect });
+const clearAt = (key, card, map) => {
+  let said = null;
+  const fn = new Function("$", "mapEl", "document", grab("nogoKeyClear") + "\nreturn nogoKeyClear;")(
+    s => ({ "#nogoKey": key, "#pathPanel": card })[s] || null, { getBoundingClientRect: () => map },
+    { documentElement: { style: { setProperty: (k, v) => { said = k + "=" + v; } } } });
+  const left = fn();
+  return { left, said };
+};
+const KC = (() => {
+  try {
+    const M = kbox(0, 0, 1100, 800), KEY = kbox(14, 220, 374, 644), CARD = kbox(14, 96, 278, 746);
+    return {
+      short: clearAt(kel(KEY), kel(CARD), M),                                        // the reported case
+      standing: clearAt(kel(kbox(288, 220, 648, 644)), kel(CARD), M),                // already beside it: asked at HOME, stays
+      folded: clearAt(kel(KEY), kel(kbox(14, 96, 278, 132)), M),                     // the card folded to its head
+      cardHidden: clearAt(kel(KEY), kel(CARD, false), M),
+      keyHidden: clearAt(kel(KEY, false), kel(CARD), M),
+      moved: clearAt(kel(KEY), kel(kbox(500, 96, 764, 746)), M),                     // the card dragged off the edge
+      wider: clearAt(kel(KEY), kel(kbox(14, 96, 420, 746)), M),                      // the card widened by its corner
+      narrow: clearAt(kel(kbox(14, 160, 374, 584)), kel(kbox(14, 96, 400, 560)), kbox(0, 0, 700, 600)),   // no room right
+      tall: clearAt(kel(kbox(14, 538, 374, 962)), kel(kbox(14, 96, 278, 520)), kbox(0, 0, 1600, 1080)),   // card ends above
+    };
+  } catch (e) { return { err: e.message }; }
+})();
+const shows = (() => { const w = mkWorld(); const n0 = w.cleared || 0; w.api.nogoKeyShow(); return (w.cleared || 0) - n0; })();
+const keyRule = (H.match(/\.nogokey\{[^}]*\}/) || [""])[0], showSrc = grab("nogoKeyShow");
+check("6. CLEAR OF THE PATH PLANNING CARD ON A SHORT WINDOW: a key the operator has not placed stands 10 px right of the "
+      + "card while the card would lie over its place (288 px at 1100 x 800), asked at its own place - a key already beside "
+      + "the card stays - and goes home when the card is folded, hidden, moved off or ends above it; a wider card moves it "
+      + "further, a narrow window keeps it inside; set as --nogokey-left, the .nogokey rule's left; asked as the key shows, "
+      + "on a resize, when the key, the card or the command bar change size, and when the card is dropped",
+      () => !KC.err && KC.short.left === 288 && KC.short.said === "--nogokey-left=288px" && KC.standing.left === 288
+            && KC.folded.left === 14 && KC.cardHidden.left === 14 && KC.keyHidden.left === 14 && KC.moved.left === 14
+            && KC.wider.left === 430 && KC.narrow.left === 326 && KC.tall.left === 14
+            && KC.folded.said === "--nogokey-left=14px"
+            && /(^|[{;])left:var\(--nogokey-left, 14px\);/.test(keyRule)
+            && /showPanel\(el, [^;]*\);\s*nogoKeyClear\(\);/.test(showSrc) && shows === 1
+            && /new ResizeObserver\(nogoKeyClear\)/.test(H)
+            && /for\(const s of \["#nogoKey", "#pathPanel", "\.cmdbar"\]\)\{ const e = document\.querySelector\(s\); if\(ro && e\) ro\.observe\(e\); \}/.test(H)
+            && /window\.addEventListener\("resize", nogoKeyClear\);/.test(H)
+            && /makeDraggablePanel\(\$\("#pathPanel"\), \$\("#pathPanelHead"\), \{[^}]*\bmoved: nogoKeyClear\}\);/.test(H)
+            && /if\(d\.o\.moved\) d\.o\.moved\(pos\);/.test(H),
+      () => KC.err ? "THREW " + KC.err
+            : Object.entries(KC).map(([k, v]) => k + " " + v.left).join(", ") + "; a show asked it " + shows + "x");
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

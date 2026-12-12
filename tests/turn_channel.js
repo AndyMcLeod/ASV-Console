@@ -127,7 +127,7 @@ code += "const HAZ_UNKNOWN_EXTENT = new Set(" + JSON.stringify([...HAZ_UNKNOWN_E
 eval(code);
 
 // ---- synthetic world ----------------------------------------------------- //
-// EN metres around ref; +n = north. A dredged channel rectangle SOUTH of the
+// EN meters around ref; +n = north. A dredged channel rectangle SOUTH of the
 // survey (y in [-120,-20], x in [-150,250]) with a row of Pile_point hazards
 // along its north edge every 60 m - the Lewes geometry, distilled.
 // A FRAME, not a bare point: buildKeepouts and channelPolys take the core bodies now,

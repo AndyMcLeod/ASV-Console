@@ -1,6 +1,6 @@
 // tests/pattern_move_grip.js - the survey pattern's whole-move grip must be REACHABLE.
 //
-// Andy reported the centre handle for moving a survey pattern as missing, and asked for it
+// Andy reported the center handle for moving a survey pattern as missing, and asked for it
 // to be ported from the sibling console. It had been ported - completely. patMoveLL(),
 // patMoveScreen(), the "M" branch of patHandleAt(), the patMoveLast delta seeding and the
 // translate-every-anchor drag were all present and all worked; the hit test returned "M" at
@@ -11,7 +11,7 @@
 // the end. The grip sits at the A-B midpoint, and the operator's normal move is to drive to
 // the survey area and draw the box AROUND THE BOAT. So in the commonest case there is, a
 // 6 px handle was painted over by a 6 px boat and vanished. Measured on the running page:
-// ZERO grip-coloured pixels at the grip when the midpoint landed on the boat, 70 when it
+// ZERO grip-colored pixels at the grip when the midpoint landed on the boat, 70 when it
 // did not. Live, draggable, and invisible.
 //
 // A control the operator cannot see is a control they do not have. So:
@@ -90,10 +90,10 @@ pat.A = { lat: 100, lon: 100 };
 pat.B = { lat: 200, lon: 300 };
 pat.C = { lat: 400, lon: 400 };
 
-check("1. the grip sits at the centre of the A-B rectangle",
+check("1. the grip sits at the center of the A-B rectangle",
       (m => m.lat === 150 && m.lon === 200)(patMoveLL()),
       JSON.stringify(patMoveLL()));
-check("2. clicking the centre grabs the grip",
+check("2. clicking the center grabs the grip",
       patHandleAt(200, -150) === "M");
 check("3. ... and only within its radius, so it cannot swallow open water",
       patHandleAt(200 + 20, -150) === null,
@@ -117,9 +117,9 @@ check("5. the grip is not drawn inside drawPattern — that is what buried it",
 // harness, so this asserts the call ORDER in render(): the grip must be drawn after the
 // boat marker.
 //
-// ANCHORED ON THE BOAT'S DRAW CALL, NOT ON ITS COLOUR. This used to look for
-// getCSS("--asv") - the colour the marker was painted with - and went blind the day the
-// marker became a vessel-coloured triangle drawn by drawVesselGlyph(), reporting "boat@-1"
+// ANCHORED ON THE BOAT'S DRAW CALL, NOT ON ITS COLOR. This used to look for
+// getCSS("--asv") - the color the marker was painted with - and went blind the day the
+// marker became a vessel-colored triangle drawn by drawVesselGlyph(), reporting "boat@-1"
 // and failing for a reason that had nothing to do with z-order. A check anchored on an
 // incidental detail of an implementation fails when that detail changes and passes when
 // the real property breaks; the DRAW CALL is the thing this check is actually about.

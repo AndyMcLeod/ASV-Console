@@ -8,7 +8,7 @@
 //
 // WHAT THE SEAM WAS, measured on his own plans and his own recordings before any of this:
 //
-//   * the planner clipped to the buffer to within THREE CENTIMETRES - a 5.03 m minimum
+//   * the planner clipped to the buffer to within THREE CENTIMETERS - a 5.03 m minimum
 //     waypoint clearance against a 5 m buffer on the Honolulu plan, zero waypoints inside
 //     it anywhere;
 //   * the guard judged the boat against a band reaching far further, so 398 of that plan's
@@ -91,7 +91,7 @@ function check(name, cond, detail) {
 }
 const kn = (x) => x * 0.514444;
 
-console.log("The planner/guard seam - one number, owned by the guard, honoured by the planner:");
+console.log("The planner/guard seam - one number, owned by the guard, honored by the planner:");
 
 // ── 1. DERIVED, NOT DECIDED ─────────────────────────────────────────────────────────
 check("1. the standoff is the guard's own two constants, not a third number",

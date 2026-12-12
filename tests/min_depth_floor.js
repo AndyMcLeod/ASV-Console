@@ -407,7 +407,7 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
 
 // 17b. AND THE TWO MODELS STAY BOUND TO THEIR OWN CONSUMERS. 17 drives the behavior; this
 // pins WHICH model each consumer spreads, because a half-revert is one identifier and the
-// behavioural fixture cannot tell a rename from a re-base in every direction. The pair is
+// behavioral fixture cannot tell a rename from a re-base in every direction. The pair is
 // the point: the ceiling must reach the clip (or Max depth stops applying to coverage at
 // all - the survey is then planned straight through the trench) and must NOT reach the
 // turns (or this finding is back).

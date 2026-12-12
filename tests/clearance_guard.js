@@ -50,9 +50,9 @@
 //   clearanceM: drop the "inside a poly is zero" test        -> 1, 2
 //   clearanceM: ignore ko.lines                              -> 1, 3
 //   clearanceM: ignore ko.points                             -> 1, 4
-//   clearanceM: measure a point hazard from its CENTRE       -> 1, 4, 5
+//   clearanceM: measure a point hazard from its CENTER       -> 1, 4, 5
 //   clearanceM: forget the cap                               -> 6
-//   turns: OUTBOARD ONLY - the behaviour that hit the pier   -> 8, 10, 11
+//   turns: OUTBOARD ONLY - the behavior that hit the pier   -> 8, 10, 11
 //   turns: never try the slow radius                         -> 10, 11
 //   turns: report the LAST refusal instead of the first      -> 11
 //   turns: a later rung gets a LOOSER keep-out model         -> 10, 11
@@ -130,7 +130,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 
 const fs = require("fs");
@@ -190,7 +190,7 @@ function check(name, cond, detail) {
 
 console.log("Clearance guard - the buffer applied to the boat, and a turn that keeps trying:");
 
-// ---- A WORLD, in metres. A square "pier" 20 m on a side, a shoreline, and a pile. ----
+// ---- A WORLD, in meters. A square "pier" 20 m on a side, a shoreline, and a pile. ----
 const ORG = { lat: -14.2721, lon: -170.6944 };          // Pago Pago, where this happened
 const F = planeFrame(ORG);
 const sq = (e, n, half) => [
@@ -232,7 +232,7 @@ const near = (v, w, tol) => Math.abs(v - w) <= (tol || 0.05);
           + (disagree.length ? " e.g. " + JSON.stringify(disagree[0]) : ""));
   check("2. a point INSIDE a keep-out is zero clear, not the distance to its edge",
         () => clearanceM({ e: 0, n: 0 }, KO) === 0 && clearanceM({ e: 9, n: 0 }, KO) === 0,
-        "the pier centre and a point 1 m inside its edge both read 0");
+        "the pier center and a point 1 m inside its edge both read 0");
 }
 
 // 3-6. EACH OF THE THREE KINDS COUNTS, and the point hazard is measured from its EDGE.
@@ -245,14 +245,14 @@ const near = (v, w, tol) => Math.abs(v - w) <= (tol || 0.05);
         "20 m from a pile of radius 4 -> " + clearanceM({ e: 100, n: 0 }, KO).toFixed(2) + " m");
   check("5. ... from its OWN EDGE, matching blocked's `buf + r` test",
         () => !near(clearanceM({ e: 100, n: 0 }, KO), 20, 0.01),
-        "measuring from the centre would read 20 m and call a 4 m pile clear water");
+        "measuring from the center would read 20 m and call a 4 m pile clear water");
   // The CAP is the function's own default (500); CLEAR_CAP_M (400) is what the PAGE
   // chooses to pass. Two different numbers, and asserting the page's against the
   // function's default is how the first draft of this check failed - correctly.
   check("6. open water is capped rather than walked to the horizon",
         () => clearanceM({ e: 5000, n: 5000 }, KO, 50) === 50 &&
               clearanceM({ e: 5000, n: 5000 }, KO, 400) === 400,
-        "any cap is honoured; the module default is "
+        "any cap is honored; the module default is "
           + clearanceM({ e: 5000, n: 5000 }, KO)
           + " and the page passes CLEAR_CAP_M");
   check("6b. ... and the page passes its own constant rather than taking the default",
@@ -585,7 +585,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
 // Andy, 2026-09-10: *"The deviation rung can't answer a turn. Re-generating the reversal
 // tighter or further inboard is a real amendment; moving one arc vertex is not."* His log
 // proves the diagnosis - not one /api/cmd/amend all session, with the whole deviation budget
-// unspent, because edgeAround may move a CORNER and a reversal is a run of vertices a metre
+// unspent, because edgeAround may move a CORNER and a reversal is a run of vertices a meter
 // apart. But the answer to a turn was never a deviation: a turn's trouble is TRACKING, and
 // the lever on tracking is SPEED. On his own plan, from where the guard stopped her:
 //
@@ -826,7 +826,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
         && !fast.sent.includes("/api/cmd/hold"),
         "the rung reads " + fast.level + " at 6 kn and the guard sent " + JSON.stringify(fast.sent)
         + ". A hold destroys the run and hands a stopped hull to the tide; slowing costs a few "
-        + "metres of way, and 15k-15n hold her if it is not taken or stops answering");
+        + "meters of way, and 15k-15n hold her if it is not taken or stops answering");
   check("15g. ... and says WHY, on the note and on the Intent card",
         /SLOWED to low rather than stopping/.test(fast.notes.join(" "))
         && fast.why.some((w) => /SLOWED instead of holding/.test(w.s)),
@@ -993,7 +993,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
     // stopped reports no course for as long as she lies there, so an 8-second banner would
     // repeat for the whole time she is alongside and teach the operator to ignore the banner
     // that matters. It must also never read as an ESCALATION - it is the absence of a
-    // judgement, not a rung above one.
+    // judgment, not a rung above one.
     fresh(); banners = [];
     const bz = step(0, 30, 0, "survey", null);
     const bz2 = step(9000, 30, 0, "survey", null);          // well past the 8 s re-say
@@ -1007,7 +1007,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
           + ". The bar carries it instead - persistent, in view and silent");
     // 15z2. ...AND THE BAR ACTUALLY CARRIES IT. renderGuardBar is stubbed in this world, so
     // this is a source check: without it, deleting the blind branch puts the console back to
-    // showing nothing at all and every behavioural check here stays green.
+    // showing nothing at all and every behavioral check here stays green.
     check("15z2. ... and renderGuardBar has a BLIND state that is shown, not hidden",
           () => {
             const R = codeOnly(grab(H, "renderGuardBar"));
@@ -1086,7 +1086,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
     //
     // ⚠ THE cmd STUB IN THIS WORLD ONLY RECORDS - it never moves S.behavior - so every frame
     // here IS the refused case, which is what makes this fixture honest rather than contrived.
-    // The boat that TAKES her hold is guard_resume's 8d, where the hold is modelled.
+    // The boat that TAKES her hold is guard_resume's 8d, where the hold is modeled.
     //
     // 18 m, not 30: low is not an answer there (15i), so the rung holds on the first frame
     // instead of offering a slow-down, and this is the hold's own retry rather than the
@@ -1749,7 +1749,7 @@ check("16. it steers ONLY at the helm rung, and NOT as a Go-To",
       "a Go-To-shaped escape used to arrive, hold, and re-chain the end-of-plan RTH " +
       "straight back toward the hazard it had just been steered clear of - see " +
       "tests/end_action.js 5b/16b");
-// ⚠ 16b IS THE ONE THAT KEEPS THE REVERSAL NARROW. Steering is authorised in extremis, not
+// ⚠ 16b IS THE ONE THAT KEEPS THE REVERSAL NARROW. Steering is authorized in extremis, not
 // generally. The helm rung is unreachable unless the DRIFT-ONLY track also enters, which is
 // the test that says stopping would not answer - and that test lives in guard.js, so this
 // check pins that the guard does not reach for the helm on its own account.
@@ -1782,7 +1782,7 @@ check("16b. ... and the helm rung is unreachable unless STOPPING would not answe
 // inside HELM_S, and never how much of the set closes the feature. MEASURED on the old rung
 // with a synthetic wall: a set 98.9% PARALLEL to a pier, closing it at 0.02 kn, produced
 // "being set onto a dock / pier". A SOURCE check because escapeCourse is stubbed to null in
-// the driven block above, so the escape banner cannot be produced there - the behavioural
+// the driven block above, so the escape banner cannot be produced there - the behavioral
 // half of this property is tests/in_extremis.js 6b, on assess's own reason string.
 const Gc = codeOnly(G);   // see codeOnly at the top of this file
 check("16c. the escape banner and the Intent card quote the drift, not an asserted set",

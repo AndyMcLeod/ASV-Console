@@ -140,7 +140,7 @@ process.on("exit", (code) => {
 });
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 // the Doing row asks avoidingShown(), not avoidingNow(), since 2026-11-03 - two surfaces, one function, so a
 // view-only page cannot have the badge and the row disagree. Stood in for here, where the subject is the card.
@@ -519,7 +519,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
   // the operator commands her elsewhere afterwards: it stands
   A.frame(59.5, { behavior: "goto" }); A.frame(59, { behavior: "goto" });
   const stands = A.sent.length === 1;
-  // refuelled (or a nearer home): re-armed, and the next crossing is acted on
+  // refueled (or a nearer home): re-armed, and the next crossing is acted on
   A.frame(100); A.frame(60.8, { behavior: "goto" });
   check("8. THE PAGE'S MONITOR (its own fuelTick, lifted out and driven frame by frame): crossing the point alerts and "
         + "sends her home ONCE - the alert, the log and doRTH with the reason - and the operator's change after it stands; "

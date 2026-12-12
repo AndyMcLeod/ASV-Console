@@ -3,7 +3,7 @@
 // A punched survey pattern and a clipped search pattern were drawn solid GREEN - the green of the route uploaded to
 // the boat - while the committed plan's lines are yellow. A pattern nobody had added to the plan looked exactly like
 // the run under way; on 2026-09-11 it cost a whole investigation into "a line heading out to the northwest" at
-// Eastport. A preview is now cyan throughout - the drafts' color - and labelled PREVIEW — not in plan; green is only
+// Eastport. A preview is now cyan throughout - the drafts' color - and labeled PREVIEW — not in plan; green is only
 // the route, yellow only the plan.
 // DRIVEN: the page's own drawPattern, drawSearch and drawPreviewLabel, with a canvas that records every stroke's ink.
 //
@@ -11,9 +11,9 @@
 //
 // PROVEN BY MUTATION - 10 sidecar mutations RUN, 10/10 caught:
 //   punched coverage green again -> 1, 5          coverage under a lead green again -> 1, 5
-//   the selected run green inside -> 1, 2, 5      the survey preview unlabelled -> 3
+//   the selected run green inside -> 1, 2, 5      the survey preview unlabeled -> 3
 //   the label without its halo -> 3               search kept legs green again -> 4, 5
-//   the search preview unlabelled -> 4            the Quick Start says green -> 6
+//   the search preview unlabeled -> 4            the Quick Start says green -> 6
 //   the search hint says green -> 6               the route loses its green -> 5
 // (The Quick Start's has had no page to act on since it left for one of its own, 01616c4; check 6 now reads the search
 // hint, and no preview called green anywhere on the page.)
@@ -140,7 +140,7 @@ check("3. the preview says what it is on the chart - PREVIEW — not in plan, in
   const red = log.filter((r) => r.op === "stroke" && r.ink.startsWith("rgba(217,83,79"));
   const sLabel = log.filter((r) => r.op === "text" && r.t === "PREVIEW — not in plan");
   check("4. a clipped search preview's kept legs are cyan too, its detours still amber and its blocked legs red, and it "
-        + "is labelled below its datum",
+        + "is labeled below its datum",
         () => kept.length && kept.every((r) => r.ink.startsWith(CYAN)) && amber.length && red.length
               && !log.some((r) => r.op === "stroke" && r.ink.startsWith(ROUTE_GREEN)) && sLabel.length === 1 && sLabel[0].y === 76,
         () => "kept " + [...new Set(kept.map((r) => r.ink))].join(" | ") + "; label " + JSON.stringify(sLabel[0] || null));

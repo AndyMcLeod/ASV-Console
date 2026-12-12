@@ -17,7 +17,7 @@
 //
 // ⚠ THE FIXTURES COME FROM THE VESSEL MODEL, NOT FROM THIS CODE. Checks 1-7 are seven
 // corners flown through `asv_console.py`'s own SimVcu.tick - the thing the boat actually
-// is - and the metres below are what that run printed. A round trip through flownTrack's
+// is - and the meters below are what that run printed. A round trip through flownTrack's
 // own arithmetic would pass for any mutually-consistent pair of wrongs; this cannot. They
 // span 30-165 degrees and all three speeds, because the disagreements that mattered were
 // all at one end or the other.
@@ -100,7 +100,7 @@
 //   * CHECK 7 PASSED ON THE ABSENCE OF A MEASUREMENT. `devAt` returned a silent 0 when the
 //     walk charged nothing to the vertex, and a 0.125 m fixture against a 0.35 m tolerance
 //     accepts 0. The tell was in this very table: check 7 appeared in NO kill list while
-//     every neighbour appeared in several. It returns NaN now, and it is in one.
+//     every neighbor appeared in several. It returns NaN now, and it is in one.
 //   * CHECK 15 COULD NOT SEE THE WINDOW HALVED. It bounded reach ABOVE by the cap, and a
 //     halved window is still under it; `cornerReachM`'s 180 -> 90 left everything green.
 //     It now also requires the window to be USED by a 165-degree corner.
@@ -223,7 +223,7 @@ const TOL_CHAIN_M = 0.8;
 // ⚠ NO SILENT ZERO. This returned 0 when the walk charged NOTHING to the vertex, and
 // check 7's fixture (0.125 m against a 0.35 m tolerance) accepts 0 - so the check passed
 // on the ABSENCE of a measurement. The tell was in this file's own PROVEN BY MUTATION table: check 7
-// appeared in none of the kill lists while every neighbour appeared in several. NaN fails
+// appeared in none of the kill lists while every neighbor appeared in several. NaN fails
 // every comparison, so a corner that was never measured now reds instead of agreeing.
 function devAt(route, key, i) {
   const w = flownTrack(route, F, () => kn(key), null, kn(key));
@@ -302,7 +302,7 @@ function boxKo(e0, n0, e1, n1) {
   const BUF = 5;
   // a 165 deg reversal: the hull departs 2.705 m OUTBOARD at survey, 1.1 m at low.
   const route = cornerRoute(30, 40, 165);
-  const cE = 0, cN = 90;                                  // the corner vertex, in metres
+  const cE = 0, cN = 90;                                  // the corner vertex, in meters
   // ⚠ THE WALL POSITIONS ARE MEASURED OFF THE FLOWN TRACK, NOT DERIVED FROM `dev`. `dev` is
   // distance from the POLYLINE and the wall is a straight edge in the plane, so the two are
   // not the same quantity and reasoning from one to the other put this fixture wrong twice.
@@ -332,7 +332,7 @@ function boxKo(e0, n0, e1, n1) {
 
   // 14. THE SCREEN CANNOT UNDER-FLAG. It is the triangle inequality - nothing within
   // buf+reach of the vertex means nothing within buf of the corner - so it may skip a
-  // model call but may never skip a breach. Walk the wall inward one centimetre at a time
+  // model call but may never skip a breach. Walk the wall inward one centimeter at a time
   // across the whole decision boundary and assert the flag only ever turns ON.
   let lastOff = null, monotone = true, flipped = 0;
   for (let d = 12.0; d >= 4.0; d -= 0.05) {
@@ -512,7 +512,7 @@ check("16. no fitted constant: every term is read from the vessel, and the one t
 // a leg advance "as the vessel drops it", citing asv_console.py's "a new leg: the old
 // cross-track trim is not its trim". THAT LINE IS IN `amend_plan`. The tick's own advance
 // sets `_seg_start` and `_wp_index` and never touches `_xte_i`, so the vessel CARRIES the
-// trim and the walk now carries it too. The behaviour barely moves - measured 0.000 m over
+// trim and the walk now carries it too. The behavior barely moves - measured 0.000 m over
 // four zig-zag fixtures, because the integral has no standing drift to cancel - which is
 // exactly why no measurement caught it and only reading the vessel did.
 check("17. the cross-track trim is CARRIED across a leg, because the vessel carries it",

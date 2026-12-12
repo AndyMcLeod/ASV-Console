@@ -91,7 +91,7 @@ const cssStart = H.indexOf('const s = document.createElement("style"); s.textCon
 const cssEnd = H.indexOf("document.head.appendChild(s);", cssStart);
 const CSS = H.slice(cssStart, cssEnd);
 const cssIds = [...new Set((CSS.match(/#[A-Za-z][A-Za-z0-9_-]*/g) || [])
-  .filter(x => !/^#[0-9a-fA-F]{3,8}$/.test(x)))];        // drop colour literals
+  .filter(x => !/^#[0-9a-fA-F]{3,8}$/.test(x)))];        // drop color literals
 
 console.log("UI split — the registration lists must resolve, and the card belongs on the chart:");
 
@@ -165,7 +165,7 @@ check("9. the top status bar still carries its own quick-read pills",
 // 10-13. RESIZABLE CARDS - ONE MECHANISM, not a special case per card.
 // The vessel-status card was very nearly given a private resize with its own storage key
 // and its own save path, sitting beside the .uicard mechanism that already did the same job
-// in the controls window. Two mechanisms for one behaviour is how they drift. These lock
+// in the controls window. Two mechanisms for one behavior is how they drift. These lock
 // the shared one in place.
 const RSZ = H.slice(H.indexOf(".rsz{"), H.indexOf(".vminipill{"));
 check("10. there is a SHARED resizable-card class, not per-card CSS",

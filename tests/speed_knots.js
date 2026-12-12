@@ -113,7 +113,7 @@ check("1. the vessel's whole knots join the named three in V.SPEED_KN (\"7\" -> 
             && V.SPEED_KN.low === 4 && V.SPEED_KN.survey === 7 && V.SPEED_KN.high === 10
             && Object.keys(V.SPEED_KN).length === 10,
       () => JSON.stringify(V.SPEED_KN));
-check("1b. ALL THREE selectors offer exactly those, labelled in knots, and show the plan's speeds (the command bar's "
+check("1b. ALL THREE selectors offer exactly those, labeled in knots, and show the plan's speeds (the command bar's "
       + "transit copy went 2026-10-13: Transit kn is under the Path planning card's Route rules)",
       () => ["#sp_spd_transit", "#sp_spd_turn", "#sp_spd_survey"].every(id =>
               opts(DOM[id]) === "4=4 kn,5=5 kn,6=6 kn,7=7 kn,8=8 kn,9=9 kn,10=10 kn")

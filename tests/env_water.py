@@ -57,7 +57,7 @@ SKIP, crash scored separately, source restored byte-for-byte):
     merge from a replace. The check that catches a merge bug must SPAN posts.
   * auto stops clearing the override                         -> caught by 5
   * waterlevel's '' clear becomes a 0.0 override             -> caught by 8 (a cleared
-    box and a zero-metre override are different states with the same rendered number -
+    box and a zero-meter override are different states with the same rendered number -
     source says which)
 """
 

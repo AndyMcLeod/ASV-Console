@@ -8,7 +8,7 @@
 // EVERY AREA in a GeoJSON, KML or CSV file, each as [{lat, lon}] - the ring the Survey tab's Bounded mode fills with
 // lines; the page lists them when there is more than one (asv.html, THE AREAS FROM A FILE). Pure (no DOM, no fetch), so
 // the page and tests/boundary_file.js run the same code. It never guesses quietly: what it could not use is said in
-// `notes` (an area it could not read and why, an area's holes, a CSV read longitude-first), and a file with no area it
+// `notes` (an area it could not read and why, a hole it could not use, a CSV read longitude-first), and a file with no area it
 // can use is refused in words (`error`), never turned into a boundary somewhere else.
 //   GeoJSON (.geojson, .json): every Polygon - its outer ring - and every polygon of a MultiPolygon, in a Feature, a
 //     FeatureCollection or a GeometryCollection; a closed LineString as a ring. Coordinates are longitude, latitude (the
@@ -20,8 +20,17 @@
 //     lon/long/lng/longitude/x); with none, latitude then longitude - the order the console's own fields use - unless
 //     the first column passes 90 where the second never does, which can only be longitude first (then said). One area,
 //     unless a header column names the area each line is in (an id, a block - CSV_AREA_COLS - or a name, TITLE_KEYS):
-//     then each of its values is an area, named by it (said). A file whose area's value comes back after another's is
-//     one area still.
+//     then each of its values is an area, named by it (said). A value that comes back after another's is another area
+//     of that name, numbered (said: 2026-12-11).
+// AN AREA'S HOLES (a Polygon's inner rings, a KML Polygon's innerBoundaryIs) are KEPT with it (`holePts`), and the page
+// cuts its lines where they cross them (2026-12-11, the operator's call: "Cut lines at holes"); a hole it cannot use - one
+// that crosses itself, encloses nothing or lies outside its area - is left out and said. AN AREA'S LINE SPACING, where
+// the file gives one (`line_half_width_m`, SPACING_KEYS: a feature's property, a KML Placemark's ExtendedData, a CSV
+// column holding one value down the area), is read as the spacing itself (`spacing`, the operator's call) - one that is
+// not a number from SPACING_FILE_MIN_M to SPACING_FILE_MAX_M is said and not used.
+// A GeoJSON naming EPSG:4326 - whose own axis order is latitude, longitude, though GeoJSON's is longitude, latitude - is
+// read whichever way puts its first area nearer her, where the page says where she is (`opts.near`); latitude first is
+// said (the review of 2026-11-29, its 36: a file so written landed at 70 S unsaid).
 // Names left alike in a list are numbered, "North (2)". An outline that crosses itself, one over the 180th meridian, and
 // a GeoJSON that names a coordinate system other than longitude-latitude degrees are refused in their own words.
 // A KMZ is a zipped KML: refused, with what to do.
@@ -40,6 +49,9 @@ export const BOUNDARY_FILE_MAX_PTS = 20000;               // corners in one area
 export const AREA_LIST_MAX = 200;                          // areas listed out of one file
 export const AREA_LIST_CORNERS_MAX = 150000;               // ... and corners, all its areas together (= asv_console.py
                                                            // AREA_CORNERS_MAX: the console holds a list that size as JSON)
+export const AREA_HOLES_MAX = 200;                         // holes kept with one area (= asv_console.py AREA_HOLES_MAX)
+export const SPACING_FILE_MIN_M = 0.1;                     // a file's line spacing is taken from this ...
+export const SPACING_FILE_MAX_M = 10000;                   // ... to this, in meters
 export const AREA_NAME_MAX = 120;                          // = surveys.js SURVEY_NAME_MAX: a listed area names its survey
 export const STRAIGHT_TOL_M = 0.001;                       // a corner this close to its neighbors' straight edge goes
 export const STRAIGHT_RUN_MAX = 256;                       // corners dropped in a row, at most (bounds the work)
@@ -51,6 +63,9 @@ const TITLE_KEYS = ["name", "Name", "NAME", "label", "Label", "LABEL", "title", 
 const ID_KEYS = ["area_id", "AREA_ID", "areaId", "target_id", "TARGET_ID", "targetId", "survey_id", "SURVEY_ID", "surveyId",
                  "block_id", "BLOCK_ID", "blockId", "id", "ID", "Id"];
 // a CSV's header columns that can name the area a line's corner is in (lower case - a header is read so)
+// the property, KML Data or CSV column that gives an area's LINE SPACING in meters (2026-12-11: the operator's area file
+// carries `line_half_width_m` on each area, read as the spacing itself - his call)
+const SPACING_KEYS = ["line_half_width_m", "LINE_HALF_WIDTH_M"];
 const CSV_AREA_COLS = ["area_id", "areaid", "target_id", "targetid", "survey_id", "surveyid", "block_id", "blockid",
                        "polygon_id", "polygonid", "id", "area", "block", "target", "polygon", "feature", "part"];
 
@@ -116,8 +131,10 @@ function kindOf(name, text){
   return "csv";
 }
 
-/** A candidate ring: its corners, its name, how many holes it had, and the feature (1, 2 ... in the file) it is part of. */
-const ring = (pts, name, holes, feat) => ({pts, name: name || "", holes: holes || 0, feat: feat || 1});
+/** A candidate ring: its corners, its name, how many holes it had and their corners (`hr`), the feature (1, 2 ... in the
+ *  file) it is part of, and the line spacing its file gives it (`sp`: what was there, read by spacingSaid). */
+const ring = (pts, name, holes, feat, hr, sp) => ({pts, name: name || "", holes: holes || 0, feat: feat || 1, hr: hr || [],
+                                                  sp: sp == null ? null : sp});
 
 /** NAMES LEFT ALIKE ARE TOLD APART (the review of 2026-11-29): the second "North" of a list is "North (2)", the third
  *  "North (3)", in the list's order - two areas of one name made two surveys of one name, and the list's rows could not
@@ -222,8 +239,10 @@ function geojsonRings(text){
   // projected system was read as degrees. Only longitude-latitude degrees are taken (CRS84, EPSG 4326 / 4269 / 4258 /
   // 4979); any other is refused by its name.
   const crs = g && typeof g === "object" ? g.crs : null;
+  let latFirst = false;
   if(crs && typeof crs === "object"){
     const cn = crs.properties && typeof crs.properties.name === "string" ? crs.properties.name : "";
+    latFirst = /EPSG:(?:[\d.]*:)?4326$/i.test(cn.trim());    // its own order latitude first (parseBoundaryFile decides)
     if(!/CRS:?84\b|EPSG:(?:[\d.]*:)?(4326|4269|4258|4979)$/i.test(cn.trim()))
       return {error: "it names its coordinate system as \"" + String(cn || crs.type || "?").slice(0, 60) + "\" - an area must be "
                    + "in degrees of longitude and latitude: export it in WGS 84 (EPSG:4326)"};
@@ -231,25 +250,27 @@ function geojsonRings(text){
   const out = [], open = [];
   const pos = (c) => Array.isArray(c) && c.length >= 2 ? {lat: +c[1], lon: +c[0]} : {lat: NaN, lon: NaN};
   // a LINE is an area only when it closes on itself; an open one is said, not joined up
-  const lineRing = (pts, nm, f) => { if(pts.length >= 4 && same(pts[0], pts[pts.length - 1])) out.push(ring(pts, nm, 0, f)); else open.push(pts); };
+  const lineRing = (pts, nm, f, sp) => { if(pts.length >= 4 && same(pts[0], pts[pts.length - 1])) out.push(ring(pts, nm, 0, f, [], sp)); else open.push(pts); };
+  // a polygon's outer ring, and its inner rings - its holes - kept with it
+  const polyRing = (pc, nm, f, sp) => out.push(ring((pc[0] || []).map(pos), nm, pc.length - 1, f,
+                                                    pc.slice(1).map((h) => (Array.isArray(h) ? h : []).map(pos)), sp));
   let feats = 0;
-  const walk = (o, name, f) => {
+  const walk = (o, name, f, sp) => {
     if(!o || typeof o !== "object") return;
     switch(o.type){
-      case "FeatureCollection": (o.features || []).forEach((x) => walk(x, null, null)); break;
-      case "Feature": walk(o.geometry, nameOf(o) || name, f || ++feats); break;
-      case "GeometryCollection": { const ff = f || ++feats; (o.geometries || []).forEach((x) => walk(x, name, ff)); break; }
-      case "Polygon": if(Array.isArray(o.coordinates) && o.coordinates.length)
-        out.push(ring((o.coordinates[0] || []).map(pos), name, o.coordinates.length - 1, f || ++feats)); break;
+      case "FeatureCollection": (o.features || []).forEach((x) => walk(x, null, null, null)); break;
+      case "Feature": { const p = o.properties; walk(o.geometry, nameOf(o) || name, f || ++feats, spacingIn(p, (k) => p[k])); break; }
+      case "GeometryCollection": { const ff = f || ++feats; (o.geometries || []).forEach((x) => walk(x, name, ff, sp)); break; }
+      case "Polygon": if(Array.isArray(o.coordinates) && o.coordinates.length) polyRing(o.coordinates, name, f || ++feats, sp); break;
       case "MultiPolygon": { const ff = f || ++feats;
-        (o.coordinates || []).forEach((pc) => { if(Array.isArray(pc) && pc.length) out.push(ring((pc[0] || []).map(pos), name, pc.length - 1, ff)); }); break; }
-      case "LineString": lineRing((o.coordinates || []).map(pos), name, f || ++feats); break;
-      case "MultiLineString": { const ff = f || ++feats; (o.coordinates || []).forEach((lc) => lineRing((lc || []).map(pos), name, ff)); break; }
+        (o.coordinates || []).forEach((pc) => { if(Array.isArray(pc) && pc.length) polyRing(pc, name, ff, sp); }); break; }
+      case "LineString": lineRing((o.coordinates || []).map(pos), name, f || ++feats, sp); break;
+      case "MultiLineString": { const ff = f || ++feats; (o.coordinates || []).forEach((lc) => lineRing((lc || []).map(pos), name, ff, sp)); break; }
       default: break;
     }
   };
-  walk(g, null, null);
-  return {rings: out, open: open.length};
+  walk(g, null, null, null);
+  return {rings: out, open: open.length, latFirst};
 }
 
 // ── KML ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -268,22 +289,31 @@ function kmlRings(text){
     return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : ""; };
   const coordsIn = (s) => { const m = new RegExp("<" + tag("coordinates") + "\\b[^>]*>([\\s\\S]*?)</" + tag("coordinates") + "\\s*>", "i").exec(s);
     return m ? kmlCoords(m[1]) : null; };
+  // a Placemark's ExtendedData: <Data name="k"><value>v</value></Data> or <SimpleData name="k">v</SimpleData>
+  const dataIn = (s, k) => {
+    const q = k.replace(/[^A-Za-z0-9_]/g, "");
+    const m = new RegExp("<" + tag("Data") + "\\b[^>]*name=[\"']" + q + "[\"'][^>]*>[\\s\\S]*?<" + tag("value") + "\\b[^>]*>([\\s\\S]*?)</"
+                         + tag("value") + "\\s*>", "i").exec(s)
+           || new RegExp("<" + tag("SimpleData") + "\\b[^>]*name=[\"']" + q + "[\"'][^>]*>([\\s\\S]*?)</" + tag("SimpleData") + "\\s*>", "i").exec(s);
+    return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : undefined;
+  };
   const fromPart = (s, nm, f) => {
     let found = false;
+    const sp = spacingIn(s, (k) => dataIn(s, k));
     for(const m of s.matchAll(reBlock("Polygon"))){
       found = true;
       const outer = new RegExp("<" + tag("outerBoundaryIs") + "\\b[^>]*>([\\s\\S]*?)</" + tag("outerBoundaryIs") + "\\s*>", "i").exec(m[1]);
       const pts = coordsIn(outer ? outer[1] : m[1]);
-      const holes = (m[1].match(new RegExp("<" + tag("innerBoundaryIs") + "\\b", "gi")) || []).length;
-      if(pts) out.push(ring(pts, nm, holes, f));
+      const inner = [...m[1].matchAll(reBlock("innerBoundaryIs"))].map((x) => coordsIn(x[1]) || []);
+      if(pts) out.push(ring(pts, nm, inner.length, f, inner, sp));
     }
     if(found) return;
     const rest = s;
-    for(const m of rest.matchAll(reBlock("LinearRing"))){ const pts = coordsIn(m[1]); if(pts){ out.push(ring(pts, nm, 0, f)); found = true; } }
+    for(const m of rest.matchAll(reBlock("LinearRing"))){ const pts = coordsIn(m[1]); if(pts){ out.push(ring(pts, nm, 0, f, [], sp)); found = true; } }
     if(found) return;
     for(const m of rest.matchAll(reBlock("LineString"))){
       const pts = coordsIn(m[1]);
-      if(pts && pts.length >= 4 && same(pts[0], pts[pts.length - 1])) out.push(ring(pts, nm, 0, f)); else if(pts) open++;
+      if(pts && pts.length >= 4 && same(pts[0], pts[pts.length - 1])) out.push(ring(pts, nm, 0, f, [], sp)); else if(pts) open++;
     }
   };
   const marks = [...t.matchAll(reBlock("Placemark"))];
@@ -323,20 +353,32 @@ function csvRings(text){
   // ⚠ A CSV OF SEVERAL AREAS (the review of 2026-11-29): its corners were joined into ONE ring - two squares 9 km apart
   // made one area between them. A header column that names an area (CSV_AREA_COLS - an id, an area, a block, a target, a
   // polygon - or a name, label or title, TITLE_KEYS) whose value
-  // changes down the file, each value's lines together and one of them at least 3 long, makes each value its own area,
-  // named by it. A column of corner numbers (every line its own value) or one whose values come back (a ring closed on
-  // its first corner's number) is not such a column, and the file is one area, as before.
+  // changes down the file, one run of a value's lines at least 3 long, makes each run its own area, named by its value.
+  // A column of corner numbers (every line its own value) or a ring closed on its first corner's number (one line coming
+  // back) is not such a column, and the file is one area, as before.
+  // ⚠ A VALUE THAT COMES BACK (2026-12-11; the review of 2026-11-29, its 33's "left"): two "North" areas apart in the
+  // file were read as ONE ring through the area between them, and refused as crossing itself. Each run is its own area
+  // now - the second "North (2)", numbered as names left alike are - and said.
+  const spCol = header ? nm.findIndex((x) => SPACING_KEYS.some((k) => k.toLowerCase() === x)) : -1;
+  // the spacing a run of lines gives its area: its column's ONE value down those lines, else nothing
+  const spOf = (rowsOf) => {
+    if(spCol < 0) return null;
+    const v = String(recs[rowsOf[0]][spCol] == null ? "" : recs[rowsOf[0]][spCol]).trim();
+    return v !== "" && rowsOf.every((j) => String(recs[j][spCol] == null ? "" : recs[j][spCol]).trim() === v) ? v : null;
+  };
   if(header && body.length){
-    const cols = (keys) => keys.map((k) => nm.indexOf(k)).filter((i, j, a) => i >= 0 && i !== latCol && i !== lonCol && a.indexOf(i) === j);
+    const cols = (keys) => keys.map((k) => nm.indexOf(k)).filter((i, j, a) => i >= 0 && i !== latCol && i !== lonCol && i !== spCol && a.indexOf(i) === j);
     const runsOf = (c) => {
-      const runs = [], met = new Set();
+      const runs = [];
       for(let j = 0; j < recs.length; j++){
         const v = String(recs[j][c] == null ? "" : recs[j][c]).trim(), last = runs[runs.length - 1];
         if(last && last.v === v){ last.rows.push(j); continue; }
-        if(met.has(v)) return null;
-        met.add(v); runs.push({v, rows: [j]});
+        runs.push({v, rows: [j]});
       }
-      return runs.length >= 2 && runs.some((g) => g.rows.length >= 3) ? runs : null;
+      // as before where no value comes back (one run at least 3 lines); where one does, EVERY run must be an area's
+      // lines (3 at least) - a corner number, or a ring's closing line, is a run of one, and such a column splits nothing
+      const back = runs.some((g, k) => runs.findIndex((x) => x.v === g.v) < k);
+      return runs.length >= 2 && (back ? runs.every((g) => g.rows.length >= 3) : runs.some((g) => g.rows.length >= 3)) ? runs : null;
     };
     const idc = cols(CSV_AREA_COLS), tic = cols(TITLE_KEYS.map((k) => k.toLowerCase()));
     for(const c of idc.concat(tic)){
@@ -349,9 +391,14 @@ function csvRings(text){
       const cell = (g, cs) => { for(const x of cs){ const v = val(g.rows[0], x); if(v && g.rows.every((j) => val(j, x) === v)) return v; } return ""; };
       const rings = runs.map((g, k) => {
         const id = idc.includes(c) ? g.v : cell(g, idc), title = tic.includes(c) ? g.v : cell(g, tic);
-        return ring(g.rows.map((j) => pts[j]), title && id && !title.includes(id) ? id + " " + title : title || id, 0, k + 1);
+        return ring(g.rows.map((j) => pts[j]), title && id && !title.includes(id) ? id + " " + title : title || id, 0, k + 1, [], spOf(g.rows));
       });
-      notes.push("read as " + runs.length + " areas, one for each value of its \"" + first[c] + "\" column");
+      const back = runs.filter((g, k) => runs.findIndex((x) => x.v === g.v) < k).map((g) => g.v);
+      notes.push(back.length
+        ? "read as " + runs.length + " areas, one for each run of its \"" + first[c] + "\" column's values - "
+          + [...new Set(back)].slice(0, 3).map((v) => "\"" + v + "\"").join(", ") + (new Set(back).size > 3 ? " and more" : "")
+          + " come" + (new Set(back).size === 1 ? "s" : "") + " back further down, made another area of that name"
+        : "read as " + runs.length + " areas, one for each value of its \"" + first[c] + "\" column");
       return {rings, open: 0, notes};
     }
   }
@@ -362,10 +409,52 @@ function csvRings(text){
     pts.forEach((p) => { const x = p.lat; p.lat = p.lon; p.lon = x; });
     notes.push("read as longitude, latitude - its first column passes 90 degrees");
   }
-  return {rings: [ring(pts, "", 0, 1)], open: 0, notes};
+  return {rings: [ring(pts, "", 0, 1, [], spOf(pts.map((_, j) => j)))], open: 0, notes};
 }
 
 function same(a, b){ return Math.abs(a.lat - b.lat) < DUP_DEG && Math.abs(a.lon - b.lon) < DUP_DEG; }
+
+/** The line spacing a feature gives: the first of SPACING_KEYS it holds (`get(k)`), as it is - read by spacingSaid. */
+function spacingIn(o, get){
+  if(o == null || typeof o !== "object" && typeof o !== "string") return null;
+  for(const k of SPACING_KEYS){ const v = get(k); if(v !== undefined && v !== null && String(v).trim() !== "") return v; }
+  return null;
+}
+/** A spacing as the file gave it made meters: {sp} from SPACING_FILE_MIN_M to SPACING_FILE_MAX_M, or {bad: what it was}. */
+function spacingSaid(v){
+  if(v == null) return {};
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*[+]?(\d+\.?\d*|\.\d+)\s*$/.test(v) ? +v : NaN;
+  return Number.isFinite(n) && n >= SPACING_FILE_MIN_M && n <= SPACING_FILE_MAX_M ? {sp: n} : {bad: String(v).slice(0, 24)};
+}
+
+/** Is p inside the ring (even-odd, in degrees: survey scale)? */
+function inRing(p, pts){
+  let inside = false;
+  for(let i = 0, j = pts.length - 1; i < pts.length; j = i++){
+    const a = pts[i], b = pts[j];
+    if((a.lat > p.lat) !== (b.lat > p.lat) && p.lon < (b.lon - a.lon) * (p.lat - a.lat) / (b.lat - a.lat) + a.lon) inside = !inside;
+  }
+  return inside;
+}
+/** One of an area's holes made usable: {pts} - its corners real positions, none repeated, its straight edges' corners
+ *  gone, every one inside its area (`outer`, the area's kept corners) - or {error} in words. */
+function cleanHole(raw, outer){
+  const pts = [];
+  for(const p of raw){
+    if(!Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180)
+      return {error: "a corner is not a position"};
+    if(!pts.length || !same(pts[pts.length - 1], p)) pts.push({lat: p.lat, lon: p.lon});
+  }
+  if(pts.length > 1 && same(pts[0], pts[pts.length - 1])) pts.pop();
+  if(pts.length < 3) return {error: "it encloses nothing"};
+  if(ringAreaM2(pts) < 1) return {error: ringCrossing(pts) ? "its outline crosses itself" : "it encloses nothing"};   // (a bow-tie's lobes cancel)
+  const kept = dropStraight(pts);
+  if(kept.length > BOUNDARY_FILE_MAX_PTS) return {error: "it has more than " + BOUNDARY_FILE_MAX_PTS + " corners"};
+  if(kept.length < 3 || ringAreaM2(kept) < 1) return {error: "it encloses nothing"};
+  if(ringCrossing(kept)) return {error: "its outline crosses itself"};
+  if(!kept.every((p) => inRing(p, outer))) return {error: "it is not inside its area"};
+  return {pts: kept};
+}
 
 /** One candidate ring made an area: {pts, inFile, dropped} - the corners real positions in degrees, none repeated, its
  *  straight edges' corners gone - or {error} in words. */
@@ -400,14 +489,39 @@ function cleanRing(raw){
   return {pts: kept, inFile: pts.length, dropped: pts.length - kept.length};
 }
 
+/** A GEOJSON NAMING EPSG:4326 READ LATITUDE FIRST WHERE THAT PUTS IT NEARER HER (2026-12-11; the review of 2026-11-29,
+ *  its 36's "left": such a file written latitude first landed at 70 S, unsaid). EPSG:4326's own axis order is latitude,
+ *  longitude, though GeoJSON's is longitude, latitude, and files are written both ways under that name. Where every
+ *  coordinate reads either way and `near` (her position) is given, the rings - and their holes - are turned to latitude
+ *  first in place when that puts the first ring's middle nearer her; the note saying so, else "". */
+function latFirstRead(rings, near){
+  if(!near || !Number.isFinite(near.lat) || !Number.isFinite(near.lon)) return "";
+  const all = (f) => rings.every((g) => g.pts.every(f) && g.hr.every((h) => h.every(f)));
+  if(!all((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lon) <= 90 && Math.abs(p.lat) <= 180)) return "";
+  const km = (p) => {
+    const r = Math.PI / 180, a = Math.sin((p.lat - near.lat) * r / 2) ** 2
+      + Math.cos(p.lat * r) * Math.cos(near.lat * r) * Math.sin((p.lon - near.lon) * r / 2) ** 2;
+    return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(a)));
+  };
+  const m = ringMiddle(rings[0].pts), asRead = km(m), turned = km({lat: m.lon, lon: m.lat});
+  if(!(turned < asRead)) return "";
+  const flip = (p) => { const x = p.lat; p.lat = p.lon; p.lon = x; };
+  rings.forEach((g) => { g.pts.forEach(flip); g.hr.forEach((h) => h.forEach(flip)); });
+  const say = (d) => d < 10 ? d.toFixed(1) : String(Math.round(d));
+  return "read latitude first: it names EPSG:4326, whose order is latitude, longitude, and so its first area lies "
+    + say(turned) + " km from her - read longitude first it lay " + say(asRead) + " km away";
+}
+
 /**
- * THE SURVEY AREAS IN A FILE: {kind: "GeoJSON"|"KML"|"CSV", areas: [{pts: [{lat, lon}], name, holes, inFile, dropped}],
- * notes: [...]} - or {error}. Every area the file holds, in its order, up to AREA_LIST_MAX of them and
- * AREA_LIST_CORNERS_MAX corners in all; one it cannot use is left
- * out and said in `notes`, and only a file with NO area it can use is refused. `pts`, `name`, `holes`, `inFile` and
- * `dropped` are also the FIRST area's - what a one-area import puts on the card.
+ * THE SURVEY AREAS IN A FILE: {kind: "GeoJSON"|"KML"|"CSV", areas: [{pts: [{lat, lon}], name, holes, holePts, inFile,
+ * dropped, spacing?}], notes: [...]} - or {error}. Every area the file holds, in its order, up to AREA_LIST_MAX of them and
+ * AREA_LIST_CORNERS_MAX corners in all (its holes' corners counted); one it cannot use is left
+ * out and said in `notes`, and only a file with NO area it can use is refused. `holes` is how many the file gives it,
+ * `holePts` those it can use (AREA_HOLES_MAX at most), `spacing` the line spacing its file gives it, in meters. `pts`,
+ * `name`, `holes`, `holePts`, `inFile`, `dropped` and `spacing` are also the FIRST area's - what a one-area import puts on
+ * the card. `opts.near` ({lat, lon}, her position): see latitude first, in the header.
  */
-export function parseBoundaryFile(name, text){
+export function parseBoundaryFile(name, text, opts){
   const kind = kindOf(name, text);
   if(kind === "kmz") return {error: "a KMZ is a zipped KML - unzip it (rename it .zip and open it) and import the .kml inside"};
   if(text == null || String(text).length === 0) return {error: "the file is empty"};
@@ -417,9 +531,10 @@ export function parseBoundaryFile(name, text){
   if(r.error) return {error: "its " + label + " could not be read: " + r.error};
   if(!r.rings.length)
     return {error: "the " + label + " holds no area" + (r.open ? " - " + r.open + " line(s) that do not close on themselves, which are not an area" : "")};
+  const flipNote = r.latFirst ? latFirstRead(r.rings, opts && opts.near) : "";
   const parts = new Map();
   r.rings.forEach((g) => parts.set(g.feat, (parts.get(g.feat) || 0) + 1));
-  const many = r.rings.length > 1, k = new Map(), areas = [], skipped = [];
+  const many = r.rings.length > 1, k = new Map(), areas = [], skipped = [], holesOff = [], spBad = [];
   // THE LIST STOPS AT ITS FIRST AREA PAST EITHER BUDGET - AREA_LIST_MAX areas, AREA_LIST_CORNERS_MAX corners - and
   // every area from there on is left out, said in `notes`: a list never skips one area to take a smaller one after it.
   let over = 0, stop = "", total = 0;
@@ -431,9 +546,19 @@ export function parseBoundaryFile(name, text){
     if(stop){ over++; continue; }
     const c = cleanRing(g.pts);
     if(c.error){ skipped.push({name: nm, why: c.error}); continue; }
-    if(total + c.pts.length > AREA_LIST_CORNERS_MAX){ stop = "corners"; over++; continue; }
-    total += c.pts.length;
-    areas.push({pts: c.pts, name: nm, holes: g.holes, inFile: c.inFile, dropped: c.dropped});
+    // its holes: each it can use kept (AREA_HOLES_MAX at most), each it cannot said
+    const holePts = [];
+    g.hr.forEach((h, j) => {
+      const why = holePts.length >= AREA_HOLES_MAX ? "more than " + AREA_HOLES_MAX + " holes" : null, hc = why ? {error: why} : cleanHole(h, c.pts);
+      if(hc.error) holesOff.push({name: nm, k: j + 1, why: hc.error}); else holePts.push(hc.pts);
+    });
+    const n = c.pts.length + holePts.reduce((s, h) => s + h.length, 0);
+    if(total + n > AREA_LIST_CORNERS_MAX){ stop = "corners"; over++; continue; }
+    total += n;
+    const sp = spacingSaid(g.sp);
+    if(sp.bad != null) spBad.push({name: nm, v: sp.bad});
+    areas.push(Object.assign({pts: c.pts, name: nm, holes: g.holes, holePts, inFile: c.inFile, dropped: c.dropped},
+                             sp.sp ? {spacing: sp.sp} : {}));
   }
   numberTwins(areas);
   if(!areas.length){
@@ -441,6 +566,7 @@ export function parseBoundaryFile(name, text){
     return {error: many ? "none of its " + r.rings.length + " areas could be used - the first, \"" + w.name + "\": " + w.why : w.why};
   }
   const notes = (r.notes || []).slice();
+  if(flipNote) notes.push(flipNote);
   if(skipped.length)
     notes.push(skipped.length + " area(s) in the file could not be used and are not listed: "
       + skipped.slice(0, 3).map((x) => "\"" + x.name + "\" (" + x.why + ")").join("; ") + (skipped.length > 3 ? "; and " + (skipped.length - 3) + " more" : ""));
@@ -448,14 +574,27 @@ export function parseBoundaryFile(name, text){
     ? "the file holds more corners than the " + AREA_LIST_CORNERS_MAX + " one list keeps - its last " + over + " area(s) were not read"
     : "the file holds more areas than the " + AREA_LIST_MAX + " listed - the " + over + " after them were not read");
   if(r.open) notes.push(r.open + " line(s) in the file do not close on themselves - they are not areas");
-  const holed = areas.filter((a) => a.holes);
+  // ⚠ AN AREA'S HOLES ARE KEPT, AND ITS LINES CUT AT THEM (2026-12-11, the operator's call): they were counted and said
+  // "not used", and the lines ran straight through them
+  const holed = areas.filter((a) => a.holePts.length), nh = holed.reduce((s, a) => s + a.holePts.length, 0);
   if(areas.length === 1 && holed.length)
-    notes.push("its " + holed[0].holes + " hole(s) were not used - the lines run through them unless Punch Out cuts them");
+    notes.push("its " + nh + " hole(s) are kept: the lines are cut where they cross them");
   else if(holed.length)
-    notes.push(holed.length + " of the areas have holes (" + holed.reduce((s, a) => s + a.holes, 0) + " in all), not used - "
-      + "their lines run through them unless Punch Out cuts them");
+    notes.push(holed.length + " of the areas have holes (" + nh + " in all), kept: their lines are cut where they cross them");
+  if(holesOff.length)
+    notes.push(holesOff.length + " hole(s) could not be used and are not kept - the lines run through them: "
+      + holesOff.slice(0, 3).map((x) => "\"" + x.name + "\" hole " + x.k + " (" + x.why + ")").join("; ")
+      + (holesOff.length > 3 ? "; and " + (holesOff.length - 3) + " more" : ""));
+  const spaced = areas.filter((a) => a.spacing);
+  if(spaced.length)
+    notes.push(areas.length === 1 ? "its line spacing is the file's line_half_width_m, " + spaced[0].spacing + " m"
+                                  : spaced.length + " of the areas take their line spacing from the file's line_half_width_m");
+  if(spBad.length)
+    notes.push("line_half_width_m is not a spacing from " + SPACING_FILE_MIN_M + " to " + SPACING_FILE_MAX_M + " m, and was not used, for "
+      + spBad.slice(0, 3).map((x) => "\"" + x.name + "\" (\"" + x.v + "\")").join(", ") + (spBad.length > 3 ? " and " + (spBad.length - 3) + " more" : ""));
   const a0 = areas[0];
-  return {kind: label, areas, notes, pts: a0.pts, name: a0.name, holes: a0.holes, inFile: a0.inFile, dropped: a0.dropped};
+  return Object.assign({kind: label, areas, notes, pts: a0.pts, name: a0.name, holes: a0.holes, holePts: a0.holePts, inFile: a0.inFile,
+                        dropped: a0.dropped}, a0.spacing ? {spacing: a0.spacing} : {});
 }
 
 /**
@@ -476,7 +615,7 @@ export function parseBoundaryFile(name, text){
  *     corners): the list stops at its first area past either, said in `notes`. BOUNDARY_FILE_MAX_BYTES is what one pick
  *     reads, its files together.
  */
-export function mergeBoundaryFiles(files){
+export function mergeBoundaryFiles(files, opts){
   const fs = (Array.isArray(files) ? files : [])
     .map((f) => ({name: String(f && f.name != null ? f.name : "a file"), text: f && f.text != null ? String(f.text) : ""}))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
@@ -486,16 +625,17 @@ export function mergeBoundaryFiles(files){
   const areas = [], notes = [], kinds = [];
   let over = 0, stop = "", total = 0;
   for(const f of fs){
-    const r = parseBoundaryFile(f.name, f.text);
+    const r = parseBoundaryFile(f.name, f.text, opts);
     if(r.error) return {error: f.name + ": " + r.error, file: f.name};
     if(!kinds.includes(r.kind)) kinds.push(r.kind);
     const stem = f.name.replace(/\.[^.]*$/, "") || f.name, alone = r.areas.length === 1;
     for(const n of r.notes) notes.push(f.name + ": " + n);
     for(const a of r.areas){
       if(!stop && areas.length >= AREA_LIST_MAX) stop = "areas";
-      if(!stop && total + a.pts.length > AREA_LIST_CORNERS_MAX) stop = "corners";
+      const n = a.pts.length + (a.holePts || []).reduce((s, h) => s + h.length, 0);
+      if(!stop && total + n > AREA_LIST_CORNERS_MAX) stop = "corners";
       if(stop){ over++; continue; }
-      total += a.pts.length;
+      total += n;
       areas.push(Object.assign({}, a, {name: alone ? (a.name || stem) : stem + " · " + a.name, stem, alone}));
     }
   }

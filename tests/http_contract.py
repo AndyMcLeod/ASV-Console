@@ -109,7 +109,7 @@ WHY THE PAIRS ARE ALL NEEDED, which is the point of the suite:
              13 catches what the analysis is too coarse to see.
 
   20 alone   The percent-encoded bbox CANNOT be tested over the wire: with no AIS source the
-             registry is empty, so a dropped box and an honoured one both return zero
+             registry is empty, so a dropped box and an honored one both return zero
              vessels and the responses are byte-identical. The first version of check 20
              compared exactly those two responses and PASSED with the fix reverted. It now
              runs the real parsing code on both spellings instead.
@@ -734,7 +734,7 @@ check("19. the AIS service answered every route, malformed queries included",
 # asking for a box and getting everything is the wrong way to fail.
 #
 # WHY NOT END-TO-END: with no AIS source the registry is EMPTY, so a dropped bbox and an
-# honoured one both return zero vessels and the responses are byte-identical. The first
+# honored one both return zero vessels and the responses are byte-identical. The first
 # version of this check compared those two responses and PASSED with the fix reverted -
 # measured, not guessed. A test that cannot distinguish the bug from the fix is worse than
 # none, so this runs the real parsing code on both spellings instead.

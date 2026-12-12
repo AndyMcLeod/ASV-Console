@@ -200,7 +200,7 @@ def fake_tile(t):
     reads.append(tuple(t))
     gate.wait(5)
     i = round(t[0] / T)
-    if i == -284:                                      # the west tile: harbour, with an unread square on the line and one far off
+    if i == -284:                                      # the west tile: harbor, with an unread square on the line and one far off
         return {"bands": ["enc_harbour", "enc_coastal"], "complete": True,
                 "unread": [[-70.92, 43.09, -70.91, 43.11], [-70.95, 43.24, -70.94, 43.25]], "unread_failed": []}
     if i == -283:                                      # the middle tile: its coverage could not be read
@@ -222,7 +222,7 @@ try:
             break
         time.sleep(0.05)
     fails_by = {round(f["tile"][0] / T): f["note"] for f in st["failed"]}
-    check("4. THE JOB: three tiles read once each, counted as they land; each tile under its finest scale (harbour 1, "
+    check("4. THE JOB: three tiles read once each, counted as they land; each tile under its finest scale (harbor 1, "
           "coastal 1, none 1); the unread square ON the line kept and the one 15 km off it left out (and the failed "
           "tile's own square counted); a tile whose coverage could not be read, and one with a failed layer, listed "
           "with the reason; asked again while running, the SAME job",
@@ -244,7 +244,7 @@ try:
         if s2["state"] != "running":
             break
         time.sleep(0.05)
-    check("4b. A CANCELLED JOB STOPS: of %d tiles only those already under way are read, and it says canceled" % s1["total"],
+    check("4b. A CANCELED JOB STOPS: of %d tiles only those already under way are read, and it says canceled" % s1["total"],
           lambda: c and s2["state"] == "canceled" and len(reads) <= A.ENC_TILE_WORKERS < s1["total"],
           lambda: "state %s, read %d of %d" % (s2["state"], len(reads), s1["total"]))
 

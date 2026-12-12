@@ -47,7 +47,7 @@
 //
 // Most of these are SOURCE-SHAPE assertions, in the house style of tests/ui_split.js: which
 // listener a browser calls is not observable from Node, and the regression this guards is
-// precisely a registration going missing or losing an option. The live behaviour WAS
+// precisely a registration going missing or losing an option. The live behavior WAS
 // verified separately in a real browser - all six panels dragged, landed, persisted,
 // released their anchors and restored across a reload, and the three close buttons
 // refused to start a drag while a plain header still did.
@@ -309,7 +309,7 @@ check("11. a panel absent from this window is skipped, not thrown on",
       /if\(!el \|\| !head\) return;/.test(HELPER),
       "the controls window renders a subset of these panels");
 
-// --- 12-17. THE CLAMP. Behavioural, not source-shape: clampPanelPos is pure geometry. --- //
+// --- 12-17. THE CLAMP. Behavioral, not source-shape: clampPanelPos is pure geometry. --- //
 // THE REPORTED FAULT (Andy, live): the vessel status card was absent from the chart. It was
 // not hidden and not broken - it was display:block, fully live, at a position saved when the
 // window was bigger, sitting outside the viewport. The drag had always clamped; RESTORE
@@ -317,7 +317,14 @@ check("11. a panel absent from this window is skipped, not thrown on",
 // pill at the SAME coordinates, so the one control that brings the card back went with it.
 let MAP = { width: 1280, height: 720 };
 globalThis.mapEl = { getBoundingClientRect: () => MAP };
-eval(grabDecl("PANEL_MIN_VIS") + "\n" + grab("clampPanelPos"));
+// the command bar, for cmdbarFloor (34): none here for 12-17, as the controls window has none. A page from before the
+// floor has no cmdbarFloor, so it is taken when there is one - that page then fails 34 alone, not this whole suite.
+let CMDBAR_EL = null;
+globalThis.document = { querySelector: s => (s === ".cmdbar" ? CMDBAR_EL : null) };
+globalThis.getComputedStyle = e => ({ zIndex: e && e.z != null ? String(e.z) : "auto" });
+const optional = f => { try { return f(); } catch (e) { return ""; } };
+eval(grabDecl("PANEL_MIN_VIS") + "\n" + optional(() => grabDecl("CMDBAR_GAP")) + "\n" + optional(() => grab("cmdbarFloor"))
+     + "\n" + grab("clampPanelPos"));
 const panel = (w, h) => ({ offsetWidth: w, offsetHeight: h });
 
 check("12. a position that already fits is left exactly where it is",
@@ -430,7 +437,7 @@ check("23. ... and does NOT persist, so a reveal cannot overwrite the stored pos
 // --- a card is not a mode ------------------------------------------------------------
 // REPORTED LIVE (Andy, 2026-08-09): opening the ROC card deselected the SURV chip. The
 // drawn pattern survived - it is kept across mode switches on purpose - but the MODE was
-// cancelled, so mid-layout a glance at HOME cost the operator their drawing mode.
+// canceled, so mid-layout a glance at HOME cost the operator their drawing mode.
 //
 // The cause was a `setMode("pan")` inside the ROC button, whose comment explained it as
 // hiding "any mode panel behind it": #rocPanel and the mode panels are all `.panel`, so
@@ -589,12 +596,12 @@ check("26c no call site hard-codes a display any more - every one derives it",
   {
     const VW = 900, VH = 700;
     // eslint-disable-next-line no-eval
-    const centreAt = eval(
+    const centerAt = eval(
       "(function(px, py){ " + grabDecl("ROSE_R") + "\n" + grabDecl("ROSE_READ") + "\n" +
       "  var rosePos = {x:px, y:py};\n" +
       "  var viewSize = function(){ return {w:" + VW + ", h:" + VH + "}; };\n" +
       grab("roseCentre") + "\n  return roseCentre(); })");
-    const farOut = centreAt(99999, 99999), farNeg = centreAt(-99999, -99999);
+    const farOut = centerAt(99999, 99999), farNeg = centerAt(-99999, -99999);
     // The whole rose must land inside the viewport, readings included - not just its hub.
     const R = parseFloat(grabDecl("ROSE_R").match(/=\s*([\d.]+)/)[1]);
     const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
@@ -605,7 +612,7 @@ check("26c no call site hard-codes a display any more - every one derives it",
           () => inside(farOut) && inside(farNeg),
           () => "bottom-right -> " + JSON.stringify(farOut) + ", top-left -> "
                 + JSON.stringify(farNeg) + " in a " + VW + "x" + VH + " view"
-                + " (the READINGS hang to " + below.toFixed(0) + " px below the centre)");
+                + " (the READINGS hang to " + below.toFixed(0) + " px below the center)");
   }
 }
 
@@ -633,7 +640,7 @@ check("28b. ... and unanchorPanel releases the translate with the anchor, and le
 // 28c-28f. THE REPORTED FAULT, on the page's OWN drag path - makeDraggablePanel, the window mousemove and mouseup,
 // placePanel, unanchorPanel, clampPanelPos - run with the alerts card's own registration options against a model of
 // its CSS: 800 wide at left:50% of a 1600 x 900 chart, bottom:108px, and drawn half its width left of its `left`
-// for as long as the translate is on. Only the geometry is modelled; every decision is the page's.
+// for as long as the translate is on. Only the geometry is modeled; every decision is the page's.
 function alertDrag(stored, moves) {
   const store = stored ? { k: stored } : {}, on = {};
   const win = { addEventListener: (t, f) => (on[t] = on[t] || []).push(f) };
@@ -791,6 +798,80 @@ check("33. the guard and lock bars' buttons are as wide as their words - width:a
       () => barCtl.some(d => /(^|;)\s*width:\s*auto/.test(d) && /(^|;)\s*height:\s*auto/.test(d))
             && /(^|[},])\s*\.ctl\{[^}]*width:\s*40px/.test(STYLE_TEXT),
       () => barCtl.length ? barCtl.map(d => d.trim()).join(" | ") : "no rule for .guardbar .ctl and .lockbar .ctl");
+
+// 34. A CARD ABOVE THE BAR STOPS AT ITS TOP (the review of 2026-11-29, finding 39's "left"). The Lines and AIS tables,
+// the Chart source card and Ask the manuals stand above the bar (z 40-41), and the clamp let them down over it: dragged
+// to the chart's foot they lay over HOLD, RTH and E-STOP, and a click there was theirs. The page's own clampPanelPos (the
+// drag, the restore and the reveal all come through it: 18, 21), with the bar where the pane measured it - at 1100 x 800
+// on two rows (68 to 1032 px, its top at 702) and at 1600 x 900 on one (250 to 1350, its top at 840).
+const pcard = (w, h, z) => ({ offsetWidth: w, offsetHeight: h, z });
+const barAt = (l, t, r, b, shown = true) => ({ offsetHeight: shown ? b - t : 0, z: 8,
+                                               getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }) });
+const clampOn = (map, bar, el, left, top) => {
+  const was = MAP; MAP = map; CMDBAR_EL = bar;
+  try { return clampPanelPos(el, left, top); } finally { MAP = was; CMDBAR_EL = null; }
+};
+const M11 = { left: 0, top: 0, width: 1100, height: 800 }, B11 = barAt(68, 702, 1032, 788);
+const M16 = { left: 0, top: 0, width: 1600, height: 900 }, B16 = barAt(250, 840, 1350, 888);
+const CL = {
+  over: clampOn(M11, B11, pcard(300, 96, 41), 400, 760),          // dragged down onto the bar: 702 - 6 - 96 = 600
+  tall: clampOn(M11, B11, pcard(300, 650, 41), 400, 300),         // a tall card goes as high as it must: 46
+  fits: clampOn(M11, B11, pcard(300, 96, 41), 400, 200),          // clear of it already: left where it is
+  under: clampOn(M11, B11, pcard(196, 656, 7), 840, 140),         // the Mission status card, under the bar: not held
+  beside: clampOn(M16, B16, pcard(150, 96, 41), 1440, 860),       // a wide window's corner, beside the bar: to the foot, 804
+  edge: clampOn(M16, B16, pcard(150, 96, 41), 1350, 860),         // its left edge on the bar's right edge: beside, 804
+  clip: clampOn(M16, B16, pcard(150, 96, 41), 1349, 860),         // a pixel over it: 840 - 6 - 96 = 738
+  hidden: clampOn(M11, barAt(68, 702, 1032, 788, false), pcard(300, 96, 41), 400, 760),   // no bar shown: the foot, 704
+  auto: clampOn(M11, B11, pcard(300, 96, "auto"), 400, 760),      // no z-index of its own: not above the bar, 704
+};
+check("34. A CARD ABOVE THE BAR STOPS AT ITS TOP: a table or card drawn over the bar, dragged onto it, stops 6 px above it "
+      + "(600 px at 1100 x 800) - a tall one as high as it must - while one beside the bar (a wide window's corner) still goes "
+      + "to the foot, and a card under the bar (the Mission status card, z 7), one with no z-index, or any card while the bar "
+      + "is not shown is held by the chart's edges alone",
+      () => CL.over.left === 400 && CL.over.top === 600 && CL.tall.top === 46 && CL.fits.left === 400 && CL.fits.top === 200
+            && CL.under.top === 140 && CL.beside.left === 1440 && CL.beside.top === 804 && CL.edge.top === 804
+            && CL.clip.top === 738 && CL.hidden.top === 704 && CL.auto.top === 704,
+      () => Object.entries(CL).map(([k, c]) => k + " " + c.left + "," + c.top).join("; "));
+
+// 34b. ... AND THEIR OWN PLACES END ABOVE IT. Until the operator moves a card it stands at its authored place, which the
+// clamp does not touch - and the Lines table's foot was 44 px off the chart's, over the first buttons of a bar on two rows
+// (measured at 1100 x 800: its foot at 756, the bar's top at 702), while the AIS table, the chart card and the Ask card,
+// hung from their tops, ran down over the bar as they grew (.rsz lets a card be 82% of the window). Each now ends 66 px off
+// the foot - the bar's own 12 px, its one row's 48 (measured: 86 px on two rows, less the second row's 38) and CMDBAR_GAP
+// - and --cmdbar-lift higher: the Lines table's foot is there and its head 8 px inside the top, and each card hung from
+// its top is no taller than the room down to it. The controls window, which has no bar, keeps its own sizes.
+const styleOf = id => ((H.match(new RegExp('<div id="' + id + '" style="([^"]*)"')) || [])[1] || "");
+const topOf = id => +((styleOf(id).match(/(^|;)top:(\d+)px/) || [])[2]);
+const capOf = id => +((STYLE_TEXT.match(new RegExp("body:not\\(\\.ui-controls\\) #" + id
+                     + "\\{max-height:min\\(82vh, calc\\(100vh - (\\d+)px - var\\(--cmdbar-lift, 0px\\)\\)\\);\\}")) || [])[1]);
+const BAR_FOOT = +((BAR.match(/(^|;)\s*bottom:\s*(\d+)px/) || [])[2]), ONE_ROW = 48;
+const GAP_PX = +((optional(() => grabDecl("CMDBAR_GAP")).match(/=\s*(\d+)/) || [])[1]);
+const ROOM = BAR_FOOT + ONE_ROW + GAP_PX;
+const linesFoot = +((styleOf("lineTablePanel").match(/(^|;)bottom:calc\((\d+)px \+ var\(--cmdbar-lift, 0px\)\)/) || [])[2]);
+const CAPS = { lineTablePanel: capOf("lineTablePanel"), aisTablePanel: capOf("aisTablePanel"), chartPanel: capOf("chartPanel"),
+               askCard: capOf("askCard") };
+check("34b. ... and their own places end above it: the Lines table's foot " + ROOM + " px off the chart's (the bar's 12, its "
+      + "row's 48, the gap's 6) and the rows past the first higher, its head inside the window; the AIS table, the chart card "
+      + "and the Ask card no taller than the room from their tops down to there - in the chart window only",
+      () => ROOM === 66 && linesFoot === ROOM && CAPS.lineTablePanel === ROOM + 8
+            && ["aisTablePanel", "chartPanel", "askCard"].every(id => Number.isFinite(topOf(id)) && CAPS[id] === topOf(id) + ROOM),
+      () => "room " + ROOM + " (bar foot " + BAR_FOOT + ", gap " + GAP_PX + "); Lines foot " + linesFoot + "; caps "
+            + JSON.stringify(CAPS) + "; tops " + JSON.stringify({ ais: topOf("aisTablePanel"), chart: topOf("chartPanel"), ask: topOf("askCard") }));
+
+// 34c. THE CHART'S CREDIT STANDS BESIDE THE BAR (the review of 2026-11-29, finding 39's "left"). One line in the corner,
+// 90 px wide at right 8, its first 30 px were under a bar of two rows at 1100 and 1024 px. The bar keeps its insets clear
+// (32b: 68 px a side), so a credit no wider than the inset less its own offset and a gap is beside the bar at every width
+// - two lines, its padding inside its width - and clear of the Mission status card's own place, 64 px in (vcardDefaultPos).
+const ATTRIB = ruleOf(".attrib");
+const aRight = +((ATTRIB.match(/(^|;)\s*right:\s*(\d+)px/) || [])[2]), aMax = +((ATTRIB.match(/(^|;)\s*max-width:\s*(\d+)px/) || [])[2]);
+const vcardIn = +((grab("vcardDefaultPos").match(/r\.width - 196 - (\d+)/) || [])[1]);
+check("34c. the chart's credit stands beside the bar at every width: two lines no wider than the bar's inset less its "
+      + "offset and a gap, its padding inside that width - and clear of the Mission status card's own place",
+      () => Number.isFinite(aRight) && Number.isFinite(aMax) && /(^|;)\s*box-sizing:\s*border-box/.test(ATTRIB)
+            && aRight + aMax <= insetR - 4 && Number.isFinite(vcardIn) && aRight + aMax <= vcardIn
+            && /<div class="attrib">Chart:<br><a [^>]*>NOAA ENC<\/a><\/div>/.test(H),
+      () => "right " + aRight + " + max-width " + aMax + " = " + (aRight + aMax) + " px; the bar's inset " + insetR
+            + ", the card's " + vcardIn + "; rule: " + ATTRIB.trim().slice(0, 140));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");

@@ -78,7 +78,7 @@ const path = require("path");
 // or deleted export fails HERE, loudly, rather than silently reverting to a stale copy.
 // toEN is the frame offTrack itself works in, so the checks below are computed in the
 // SAME projection the shipped function uses; fromEN is its exact inverse, which is what
-// lets a scenario be written in metres and read back in metres.
+// lets a scenario be written in meters and read back in meters.
 const { toEN, fromEN, distTo, llEN } = require("../static/js/geodesy.js");
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run. Without it a sweep writes its
@@ -135,7 +135,7 @@ function check(name, cond, detail) {
   if (!ok) fails++;
 }
 
-// --- the world, written in METRES -------------------------------------------------- //
+// --- the world, written in METERS -------------------------------------------------- //
 // Home water. Every point below is placed as an east/north offset from it, so a scenario
 // reads as the geometry it is rather than as eight decimal places of latitude.
 const R = { lat: 38.78965, lon: -75.16094 };
@@ -148,7 +148,7 @@ const L2 = { a: P(25, -200), b: P(25, 200) };
 const LAWN = [L1.a, L1.b, L2.b, L2.a];
 
 // Drive the two functions the way renderIntent does: set the world, set the reported
-// waypoint index, ask. `at` is the boat, in metres from R.
+// waypoint index, ask. `at` is the boat, in meters from R.
 function offAt(at, idx, world) {
   mission = Object.assign({ waypoints: [], lines: [] }, world || {});
   runRoute = (world && world.route) || LAWN;
@@ -278,7 +278,7 @@ console.log("Off track - displacement from the leg being flown, not from the nea
 
 // 12. A GO-TO / TRANSIT / RTH HAS NO SURVEY LINES AT ALL, and used to print NOTHING: the
 //     old value stayed at Infinity whenever mission.lines was empty, so the row silently
-//     disappeared on the three behaviours where cross-track is most of what you want.
+//     disappeared on the three behaviors where cross-track is most of what you want.
 {
   const GOTO = [P(0, 0), P(200, 0)];
   const o = offAt(P(100, -30), 1, { lines: [], route: GOTO });
@@ -288,11 +288,11 @@ console.log("Off track - displacement from the leg being flown, not from the nea
 }
 
 // 13. THE INVARIANT IN ONE LINE. Move a line the boat is NOT following and the reading must
-//     not budge; move the BOAT a metre and it must. The old value failed both halves.
+//     not budge; move the BOAT a meter and it must. The old value failed both halves.
 {
   const boat = P(15, 0);
   const before = offAt(boat, 1, SURVEY);
-  const L2moved = { a: P(75, -200), b: P(75, 200) };          // shove line 2 fifty metres away
+  const L2moved = { a: P(75, -200), b: P(75, 200) };          // shove line 2 fifty meters away
   const after = offAt(boat, 1, { lines: [L1, L2moved], route: LAWN });
   const moved = offAt(P(16, 0), 1, SURVEY);                   // and now move the BOAT 1 m
   check("13. a line the boat is not following cannot move the reading; the BOAT can",

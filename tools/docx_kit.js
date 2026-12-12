@@ -26,13 +26,19 @@ const MONO = "Consolas";
 const INK = "1a1a1a", ACCENT = "1f4e79";
 
 // P("text with `code` spans") -> Paragraph with Consolas runs for backticked parts
+// ... and **bold** for a paragraph's lead-in (2026-12-11, the manuals' readability review): "**A buoy outranks it.** It
+// may leave ..." reads as a heading run in bold sentence case, where the lead-ins were written in capitals. Bold carries
+// across a code span inside it, and `**` inside a code span is text. tests/manual_form.js holds both.
 function runs(text, opts = {}) {
   const out = [];
-  String(text).split("`").forEach((seg, i) => {
-    if (!seg) return;
-    if (i % 2 === 1) out.push(new TextRun({ text: seg, font: MONO, size: opts.size || 20, color: opts.color || INK }));
-    else out.push(new TextRun({ text: seg, size: opts.size || 21, color: opts.color || INK, bold: opts.bold, italics: opts.italics }));
-  });
+  let code = false, bold = false;
+  for (const seg of String(text).split(/(`|\*\*)/)) {
+    if (seg === "`") { code = !code; continue; }
+    if (seg === "**" && !code) { bold = !bold; continue; }
+    if (!seg) continue;
+    if (code) out.push(new TextRun({ text: seg, font: MONO, size: opts.size || 20, color: opts.color || INK, ...(bold ? { bold: true } : {}) }));
+    else out.push(new TextRun({ text: seg, size: opts.size || 21, color: opts.color || INK, bold: bold ? true : opts.bold, italics: opts.italics }));
+  }
   return out;
 }
 function P(text, opts = {}) {

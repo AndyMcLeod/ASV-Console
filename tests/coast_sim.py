@@ -219,7 +219,7 @@ check("3b. ... and she arrives GENTLY, which is the whole point",
 
 powered = coast_to_rest(coast_from_m=None)
 check("3c. ... where powering the same approach arrives with way still on - the measured "
-      "difference this manoeuvre exists for",
+      "difference this maneuver exists for",
       powered["kn"] > 3.0 and r["kn"] < powered["kn"] / 2.5,
       "powered %.2f kn (%.0f J) vs drift-in %.2f kn (%.0f J): a %.0fx cut in arrival energy"
       % (powered["kn"], 0.5 * 1380 * (powered["kn"] * 0.514444) ** 2,
@@ -248,7 +248,7 @@ v.upload_plan([{"lat": 44.9066, "lon": -66.9834}], 2.0, "low", 1.0, completion="
 check("6. a fresh plan is never mid-coast, and one with no coast_from_m powers in exactly "
       "as it did before this feature existed",
       v._coasting is False and v._coast_from_m is None,
-      "None is today's behaviour, byte for byte")
+      "None is today's behavior, byte for byte")
 
 
 # --- 6b-6e: THE RELEASE IS ONE-SHOT, AND A START IS NEVER MID-COAST ------------------ #

@@ -140,7 +140,7 @@ class Stub(BaseHTTPRequestHandler):
             self.end_headers()
             return
         # Filter by BBOX, exactly as a real provider does. That is a different filter from
-        # the console's, which is a RANGE CIRCLE - so this cannot mask the behaviour under
+        # the console's, which is a RANGE CIRCLE - so this cannot mask the behavior under
         # test. (An earlier version routed on substrings in the path and mis-served the lake
         # query, which failed check 6 for a reason that had nothing to do with the console.)
         import urllib.parse as _up
@@ -229,7 +229,7 @@ try:
     check("5. the filter is a true range circle, not the collect box",
           "CORNER" not in n2, "corner contact is ~170 km out, inside the 150 km BOX")
 
-    # 6. LAKES ARE NOT FILTERED. Same narrow radius, a lake centre: everything stands.
+    # 6. LAKES ARE NOT FILTERED. Same narrow radius, a lake center: everything stands.
     api(port, "/api/ais/radius", {"km": 5})
     dl = api(port, "/api/ais?center=%.5f,%.5f" % ERIE)
     # The invariant, not a hardcoded count: on a lake NOTHING is filtered out, so whatever
@@ -428,7 +428,7 @@ srvlog2.close()
 # tracebacks and routes that raised - not every line that says "Error" (tests/lib/server_log.py, review #17)
 from server_log import exception_lines  # noqa: E402
 tb = exception_lines(server_out)
-# --- 8b-8d. THE CONTROL READS IN NAUTICAL MILES, THE WIRE STAYS IN KILOMETRES --------- #
+# --- 8b-8d. THE CONTROL READS IN NAUTICAL MILES, THE WIRE STAYS IN KILOMETERS --------- #
 # The contact list has always reported range in nm, so a selector in km meant filtering in
 # one unit and reading distances in another. The conversion happens at the display edge; a
 # wrong factor here would silently show the wrong range rather than fail, so it is checked

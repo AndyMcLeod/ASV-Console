@@ -228,7 +228,7 @@ function world(ls, opts) {
     updatePatReadout() {}, updateSearchPanel() {}, updateTransitPanel() {}, render() { log.renders++; },
     distTo: (a, b) => Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180)),
     fmtDist: (m) => (m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(2) + " km"),
-    fmtDur: (s) => Math.round(s / 60) + "m", fmtBrgRange: () => "045° · 2.00 km",
+    fmtDur: require("../static/js/units.js").fmtDur, fmtBrgRange: () => "045° · 2.00 km",   // the shipped one: '11 min'
     // ROLE-AWARE: transit 6 kn, survey 4 kn - a reading taken at the wrong role's speed says so
     roleSpeed: (r) => (r === "transit" ? "6" : "4"), roleSpeedMS: (r) => (r === "transit" ? 6 : 4) * 0.514444, spdTxt: (k) => k + " kn",
     searchRoute: () => [], searchRouted: null, lead: [0, 0], V: { STEERING_SETTLE_S: 0 }, easeOffered };
@@ -511,7 +511,7 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
   check("6. THE READINGS: the transit line's length and its time at the TRANSIT speed (2.00 km at 6 kn, 11 min); the "
         + "plan at the foot of every tab (3 waypoints, its length; 'plan: empty' with none); Route rules in one line, each "
         + "value by its name and the No-wake speed with them (2026-11-21: '6 kn' alone did not say it was the transit speed)",
-        () => r.tl === "2.00 km" && r.tt === "11m at 6 kn" && r.n === "3" && r.lines === "2"
+        () => r.tl === "2.00 km" && r.tt === "11 min at 6 kn" && r.n === "3" && r.lines === "2"
               && r.plan === "plan: 3 wpts · 1.82 km" && empty === "plan: empty"
               && r.rules === "min 2 m · buffer 5 m · water auto · transit 6 kn · no-wake 4.5 kn",
         () => JSON.stringify({ r, empty }));

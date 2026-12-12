@@ -49,7 +49,7 @@ runner scores a missing anchor as SKIP and a crash separately):
   * chartinfo's usage cross-wired to ENC's  -> FIRST RUN: enc 2c caught it,
     energy_chartinfo SURVIVED - its 2b accepted ANY message containing "usage", so the
     suite that OWNS the endpoint could not see its own usage line replaced, and the
-    guard lived only in a neighbour a refactor could delete. 2b was strengthened to
+    guard lived only in a neighbor a refactor could delete. 2b was strengthened to
     demand "usage: /api/chartinfo?" and the re-run is caught by BOTH (enc 2c +
     chartinfo 2b). A mutation that survives the owner and is caught by a bystander is
     a WEAK CHECK finding, not a covered property.
@@ -402,14 +402,14 @@ check("8e. ... and the extract itself goes through it - the raw comprehension is
 # Checked against THE SERVICE'S OWN LAYER LISTS, ALL SIX BANDS (tests/fixtures/enc_layer_maps.json, every band's list
 # as the console reads it, fetched live 2026-10-12) - and the app's cached maps checked against those where they exist.
 #
-# ⚠⚠ "EVERY CLASS RESOLVES IN HARBOUR AND APPROACH" WAS THE RULE UNTIL 2026-10-12, AND IT WAS THE WRONG ONE. The service
-# names one object differently by band: a restricted area is `Restricted_Area_area` in harbour and approach and
+# ⚠⚠ "EVERY CLASS RESOLVES IN HARBOR AND APPROACH" WAS THE RULE UNTIL 2026-10-12, AND IT WAS THE WRONG ONE. The service
+# names one object differently by band: a restricted area is `Restricted_Area_area` in harbor and approach and
 # `Restricted_Area` in coastal, general and overview - so the fix above was right for the two bands this check read and
-# left the layered read, which fills from the coarse bands, with no restricted area wherever there is no harbour chart
+# left the layered read, which fills from the coarse bands, with no restricted area wherever there is no harbor chart
 # (45 coastal and 13 general polygons in the Gulf of Maine). And `Pontoon_line` was dropped as "published in no band"
 # because these two maps lack it; the coastal band publishes it. So, per band:
 #   9   every declared class resolves in AT LEAST ONE band - a class resolving nowhere is the typo this check is for;
-#   9a  every ROLE resolves in harbour and in approach - the bands a survey ASV works in - by one of its classes;
+#   9a  every ROLE resolves in harbor and in approach - the bands a survey ASV works in - by one of its classes;
 #   9c  the restricted role resolves in every band that publishes a restricted area, under whichever name it uses;
 #   9d  the app's cached maps (charts/enc/<band>/_layers.json) agree with the fixture, layer for layer - a cache that
 #       disagrees is either NOAA renumbering (re-read the lists and this fixture) or a stale map the console will use.
@@ -439,7 +439,7 @@ check("9. every ENC_ROLES class resolves in at least one of the six bands the se
                                   "" if not _nowhere else " - RESOLVING NOWHERE, silently skipped: " + ", ".join(_nowhere)))
 _role_gaps = ["%s in %s" % (r, b) for r, cs in sorted(_roles.items()) for b in ("enc_harbour", "enc_approach")
               if not any(c in _bands[b] for c in cs)]
-check("9a. every ROLE resolves in harbour and in approach, by one of its classes",
+check("9a. every ROLE resolves in harbor and in approach, by one of its classes",
       (lambda: _roles and not _role_gaps),
       "%d roles%s" % (len(_roles), "" if not _role_gaps else " - NOT RESOLVED: " + ", ".join(_role_gaps)))
 _restr = ["%s:%s" % (b, "+".join(c for c in _roles.get("restricted", []) if c in m) or "NONE")
@@ -528,7 +528,7 @@ else:
     # and the delete matched any `features_v*`, so two orphaned `.json.part` writes from
     # interrupted fetches went with them. Nothing was lost that time - they were dead
     # weight at dead versions - but a confirmation prompt whose number is not the number
-    # that goes is theatre, and this is the SECOND predicate mismatch in this one tool
+    # that goes is theater, and this is the SECOND predicate mismatch in this one tool
     # (the first put the LIVE cache on the delete list). Both halves now read one
     # enumeration; this proves they agree rather than asserting that they look alike.
     import tempfile as _tf
@@ -645,7 +645,7 @@ else:
 # here", and the assembled dict was written to the cache with no success accounting, no TTL
 # and no revalidation - so one bad minute became the chart for that bbox for ever. Measured
 # in the operator's own cache: an extract holding 1591 features, 806 of them depth, and ZERO
-# land / shoreline / dock, against its neighbour 80 m west over the same south/east/north
+# land / shoreline / dock, against its neighbor 80 m west over the same south/east/north
 # edges holding 252 structures. Land does not vanish over 80 m.
 #
 # ⚠ AND IT COULD NOT BE SEEN FROM THE CLIENT. `band` is still set on a partial extract, so
@@ -842,7 +842,7 @@ check("13b. ... and /api/enc actually uses it - a helper nothing calls is a comm
 # ⚠⚠ 14. "THE SERVICE DID NOT ANSWER" IS NOT "NO CHART HERE" (2026-11-21). NOAA's chart host went dark - no connection
 # at all - and a port found by name at Nome was flagged "no charted depth areas within 12 km": the band pick's failure
 # came back as "no ENC coverage here (or offline)" and snap_to_water read it as a fact about the place. data_routes 12g
-# went red as "a town centre is on land" and 12i passed on the outage's note. The pick's own `errors` tell the two apart:
+# went red as "a town center is on land" and 12i passed on the outage's note. The pick's own `errors` tell the two apart:
 # a FAILED pick is `failed`, named, and arms the 30 s breaker (whose answers are `failed` too); a WHOLE "no band reaches
 # here" arms nothing - it used to, and the next area's read within 30 s then came back "ENC offline". snap_to_water
 # passes `failed` on, and the port route marks the answer `chart_failed` (port_slew.js 17e: the banner).

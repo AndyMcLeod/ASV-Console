@@ -122,12 +122,12 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
               && W.banners[0] === "⚠ AIS NOT POPULATING — aisstream says it is connected, but no vessel report has "
                  + "arrived for 72 s. The console is reconnecting to it every minute until vessels arrive; the contacts "
                  + "on the chart are the last ones heard."
-              && s1.note === "no vessel report for 1m · reconnecting every minute (1 so far)",
+              && s1.note === "no vessel report for 1 min · reconnecting every minute (1 so far)",
         () => JSON.stringify({ s1, banner: W.banners[0] }));
-  check("2. STILL STALLED ON THE NEXT POLL: no second alert while it shows, and the card's note moves on (2m, 2 tries); "
+  check("2. STILL STALLED ON THE NEXT POLL: no second alert while it shows, and the card's note moves on (2 min, 2 tries); "
         + "COVERED by another banner, it is NOT raised again on a poll of the same try, but IS on the service's next try "
         + "(once a minute), with the figures of then - and not again while that one shows",
-        () => s2.state === "stalled" && s2.banners === 1 && s2.note === "no vessel report for 2m · reconnecting every minute (2 so far)"
+        () => s2.state === "stalled" && s2.banners === 1 && s2.note === "no vessel report for 2 min · reconnecting every minute (2 so far)"
               && sameTry === 1 && nextTry.n === 2 && /^⚠ AIS NOT POPULATING — aisstream [^\n]* for 197 s\./.test(nextTry.text)
               && shown === 2,
         () => JSON.stringify({ s2, sameTry, nextTry, shown }));

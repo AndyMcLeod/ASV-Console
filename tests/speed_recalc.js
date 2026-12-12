@@ -444,9 +444,10 @@ check("6. the survey duration is recomputed when the speed changes",
       "survey=" + atSurvey + "  low=" + atLow);
 // Parse the rendered duration back to seconds, so this is a real comparison rather than
 // "a string changed" - the first version of this check asserted `true` and would have
-// passed for any two different strings at all.
-const secs = t => { const h = /(\d+)h/.exec(t), m = /(\d+)m/.exec(t), s = /\b(\d+)s/.exec(t);
-                    return (h ? +h[1]*3600 : 0) + (m ? +m[1]*60 : 0) + (s ? +s[1] : 0); };
+// passed for any two different strings at all. In the page's own words since 2026-12-11
+// ("1 h 5 min", fmtDur; it was "1h 05m").
+const secs = t => { const h = /(\d+) h\b/.exec(t), m = /(\d+) min\b/.exec(t);
+                    return (h ? +h[1]*3600 : 0) + (m ? +m[1]*60 : 0); };
 const ratio = V.SPEED_KN.survey / V.SPEED_KN.low;
 check("7. ... and it is longer by the SPEED RATIO, not merely different",
       Math.abs(secs(atLow) / secs(atSurvey) - ratio) < 0.12,
@@ -499,7 +500,7 @@ planCalls = []; planScript = {};
         planCalls[1] && distTo(planCalls[1].from, last) < 1 && distTo(planCalls[1].to, S.home) < 1,
         planCalls[1] ? "offsets " + distTo(planCalls[1].from, last).toFixed(1)
           + "/" + distTo(planCalls[1].to, S.home).toFixed(1) + " m" : "never made");
-  check("10c. both rows carry routed metres",
+  check("10c. both rows carry routed meters",
         r.transit && r.transit.m > 0 && r.rth && r.rth.m > 0,
         "transit " + (r.transit && r.transit.m | 0) + " m, rth " + (r.rth && r.rth.m | 0) + " m");
 }
@@ -535,12 +536,12 @@ planCalls = []; planScript = {};
         html.replace(/<[^>]+>/g, "").trim());
 }
 
-// 14. The seconds shown are metres over the SPEED PASSED IN — so a plan-speed change
+// 14. The seconds shown are meters over the SPEED PASSED IN — so a plan-speed change
 // re-times the rows with no re-route. 3000 m at 5 m/s is 10:00; at 2 m/s it is 25:00.
 {
   const est = { m: 3000, direct: false };
   const atFive = transitRowHtml("t:", est, 5), atTwo = transitRowHtml("t:", est, 2);
-  check("14. the row's time is metres / the CURRENT plan speed",
+  check("14. the row's time is meters / the CURRENT plan speed",
         atFive.indexOf(fmtMS(600)) >= 0 && atTwo.indexOf(fmtMS(1500)) >= 0,
         "5 m/s -> " + fmtMS(600) + " ok=" + (atFive.indexOf(fmtMS(600)) >= 0)
           + ", 2 m/s -> " + fmtMS(1500) + " ok=" + (atTwo.indexOf(fmtMS(1500)) >= 0));

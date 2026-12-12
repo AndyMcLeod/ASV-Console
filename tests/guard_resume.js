@@ -64,7 +64,7 @@
 // ⚠ 8d IS HERE AND NOT IN clearance_guard.js FOR A REASON WORTH KEEPING. That suite's cmd
 // stub only RECORDS - S.behavior never becomes "hold" in it - so the "ignores the vessel's
 // answer" mutation SURVIVED there, and only reddened once the case was written in the world
-// where the hold is modelled. A mutation that survives in one suite and dies in another is
+// where the hold is modeled. A mutation that survives in one suite and dies in another is
 // the suites telling you which one owns the behavior.
 //
 // ⚠ THREE OF THOSE SURVIVED THE FIRST SWEEP, AND ALL THREE ARE THE SAME MISTAKE IN THREE
@@ -179,7 +179,7 @@ var heldResuming = false;
 var heldResumingAt = 0, guardMoved = 0, guardMovedHow = null;
 // ... and when the hold rung last put a boat PAUSED on its own hold back on station (2026-09-29), paced by it
 var holdBackAt = 0;
-// Whether the modelled guard ticks between the resume's commands. Off by default so the
+// Whether the modeled guard ticks between the resume's commands. Off by default so the
 // non-resume fixtures are unchanged; resumeFrom turns it on.
 var tickGuard = false;
 // The helm rung's claim on the throttle. speedGovernor stands down on it exactly as it does
@@ -287,13 +287,13 @@ function applyReply(p, pr) {
 function cmd(p, b) {
   // `completion` (3b): an upload's end action, recorded only when asked for - 10b reads its absence, 10c its value
   sent.push({ p, speed: b && b.speed, route: b && b.route, ...(b && "completion" in b ? { completion: b.completion } : {}) });
-  // ⚠ THE HOLD IS MODELLED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
+  // ⚠ THE HOLD IS MODELED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
   // vessel `hold` uploads a one-waypoint plan over the survey, so `wp_index` becomes 0 and
   // describes the hold. With a stub that only records, moving markGuardHeld to AFTER the
   // command changes nothing the suite can see - the mutation survives and the check is
   // decoration. Here the index really moves, so a late capture really reads the wrong one.
   if (p === "/api/cmd/hold") window._wpIndex = 0;
-  // ⚠⚠ AND THE PAUSE IS MODELLED TOO, for exactly the reason the hold is - and its absence
+  // ⚠⚠ AND THE PAUSE IS MODELED TOO, for exactly the reason the hold is - and its absence
   // made check 15b decoration. On the vessel `pause` sets run to "paused", and
   // resumeHeldSurvey pauses FIRST (review #6). guardHeldOffer matches neither "hold" nor
   // "escape" on a paused boat, so the 4 Hz guard underneath the resume's four round trips
@@ -371,7 +371,7 @@ eval([
   grab("aroundTrySig"), grab("aroundTriedSame"), grab("aroundMarginSay"), grab("herOnlyModel"),
   // THE AVOIDING FLAG'S OWN RECORD AND READER (2026-11-02, "Create a flag that attaches to the ASV an
   // reads AVOIDING until it's back on line or natural transit"). LIFTED, not stubbed: this suite is where
-  // the flag's behaviour is asserted, and a stubbed raiser would make its checks about the stub.
+  // the flag's behavior is asserted, and a stubbed raiser would make its checks about the stub.
   grab("avoidingRaise"), grab("avoidingNow"), grab("rejoinIdxIn"),
   grab("avoidingShown"), grab("avoidingSay"), grab("avoidingForS"), grab("avoidingDur"), grabDecl("AVOID_TIP"),      // everything except the one thing she is getting past (2026-11-02)   // HER when "she" is charted - the model's own poly (2026-11-02)
   grab("govRaiseHeld"),   // the governor's refusal-to-raise, which the speed-zone release banner asks too (2026-11-02)
@@ -808,7 +808,7 @@ console.log("The guard stopped the survey, and the operator has to be able to ca
   // than beside its sibling in clearance_guard.js because that world's cmd stub only RECORDS
   // - S.behavior never becomes "hold" there, so every frame in it is the refused case and a
   // retry that ignored the vessel's answer would survive its mutation run untouched. It did.
-  // Here the hold is MODELLED, so this is the only place the console can be caught re-uploading
+  // Here the hold is MODELED, so this is the only place the console can be caught re-uploading
   // a hold over the boat's own hold plan, once a second, for as long as she lies there.
   {
     standingIn(6);

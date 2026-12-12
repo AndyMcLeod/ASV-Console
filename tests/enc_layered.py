@@ -7,17 +7,17 @@ coverage with small squares, both charts' hazards applying in the squares the ed
 
 The defect it answers, measured on his own cache: fetch_enc_features served ONE band per box - the finest with ANY
 coverage - so wherever that band has no cell the box held nothing, and an extract from Portsmouth to Cape Cod at
-harbour band had depth or land under 43% of its box. Everything else read as open water.
+harbor band had depth or land under 43% of its box. Everything else read as open water.
 
 WHAT IS PINNED (asv_console.py's layered block, hermetic - the service is stubbed, the cache is a temp folder):
   1    the tile grid: fixed, aligned, a box on a tile line not given an extra row;
   2    a band's union: edges two cells share cancel - vertex for vertex, and as collinear intervals where the two cells
        split the line at different vertices - and an edge one cell alone lays stays a boundary;
   3    the square-and-rectangle test the squares are judged by (interior, not along the edge, not a corner);
-  4    the squares, on a synthetic harbour (two cells, the seam split differently) inside a coastal chart: no coastal
-       square inside the harbour's union away from its edge, every square both apply in touches that edge, the strip
+  4    the squares, on a synthetic harbor (two cells, the seam split differently) inside a coastal chart: no coastal
+       square inside the harbor's union away from its edge, every square both apply in touches that edge, the strip
        one square wide, unread squares exactly where no chart reaches;
-  4b   on his REAL Portsmouth harbour coverage (tests/fixtures/enc_cov_portsmouth.json, six cells): the seams between
+  4b   on his REAL Portsmouth harbor coverage (tests/fixtures/enc_cov_portsmouth.json, six cells): the seams between
        the cells cost no strip - not one square inside the union away from its outer edge is partial;
   5    the cutting: pieces of a polygon (with a hole) over rectangles tiling it add up to its area; a line's pieces to
        its length; points split once each; a feature inside one rectangle kept whole, with no `clip`;
@@ -38,13 +38,13 @@ SURVIVED the first cut and the checks named were written for them:
   a square no chart covers whole called read                    -> 4
   the clip's right edge tested the wrong way                    -> 5, 6
   a straddling coarse feature kept whole                        -> 5, 6
-  the harbour chart cut as well                                 -> 6 (survived: a rectangular synthetic harbour
+  the harbor chart cut as well                                 -> 6 (survived: a rectangular synthetic harbor
                                                                    merges back into one square; the cutter is now
                                                                    watched for which charts reach it)
   a coarser chart served whole                                  -> 6
   a tile with a failed layer cached                             -> 6c
   a coverage that cannot be read served as empty water          -> 6c
-  a feature two tiles fetched kept twice                        -> 6b (survived: the second tile had no harbour
+  a feature two tiles fetched kept twice                        -> 6b (survived: the second tile had no harbor
                                                                    cell, so nothing was fetched twice)
   the depth floor written into the cached tile                  -> 6a (survived: only the disk copy was read; the
                                                                    tile held in memory is read too now)
@@ -164,7 +164,7 @@ check("3. a segment crosses a square only through its INTERIOR: across it yes, w
 
 # ── 4. the squares on a synthetic chart ───────────────────────────────────────────────────────────────────────────
 tile = [-70.75, 43.0, -70.5, 43.25]
-# harbour: two cells meeting at x = -70.625, the right one splitting the seam at other vertices; the pair covers the
+# harbor: two cells meeting at x = -70.625, the right one splitting the seam at other vertices; the pair covers the
 # middle of the tile, x -70.70..-70.55, y 43.05..43.20
 SEAM = -70.6237                 # off the squares' own grid, so the squares that straddle it are the test
 hl = [[-70.70, 43.05], [SEAM, 43.05], [SEAM, 43.20], [-70.70, 43.20], [-70.70, 43.05]]
@@ -178,31 +178,31 @@ LEAF = T / 2 ** A.ENC_LEAF_DEPTH
 H, C = A.ENC_BANDS.index("enc_harbour"), A.ENC_BANDS.index("enc_coastal")
 
 
-def in_harbour_interior(r, margin):
+def in_harbor_interior(r, margin):
     return r[0] >= -70.70 + margin and r[2] <= -70.55 - margin and r[1] >= 43.05 + margin and r[3] <= 43.20 - margin
 
 
-coastal_inside = [lf for lf in leaves if C in lf[1] and in_harbour_interior(lf[0], 1e-12)]
+coastal_inside = [lf for lf in leaves if C in lf[1] and in_harbor_interior(lf[0], 1e-12)]
 both = [lf for lf in leaves if H in lf[1] and C in lf[1]]
-both_off_edge = [lf for lf in both if in_harbour_interior(lf[0], LEAF + 1e-12)
+both_off_edge = [lf for lf in both if in_harbor_interior(lf[0], LEAF + 1e-12)
                  or not (lf[0][0] <= -70.55 + 1e-12 and lf[0][2] >= -70.70 - 1e-12 and lf[0][1] <= 43.20 + 1e-12 and lf[0][3] >= 43.05 - 1e-12)]
 wide_both = [lf for lf in both if (lf[0][2] - lf[0][0]) > LEAF + 1e-12]
 seam = [lf for lf in leaves if lf[0][0] < SEAM < lf[0][2] and lf[0][1] > 43.06 and lf[0][3] < 43.19]
 unread = [lf for lf in leaves if not lf[2]]
 unread_ok = all(lf[0][3] > 43.24 - 1e-12 for lf in unread) and any(lf[0][1] >= 43.24 for lf in unread)
 read_north = [lf for lf in leaves if lf[2] and lf[0][3] > 43.24 + 1e-12]
-check("4. THE SQUARES: no square inside the harbour's coverage takes the coastal chart; every square both apply in "
-      "lies on the harbour's edge and is one square (%.5f deg) across; the seam between the two harbour cells - split "
+check("4. THE SQUARES: no square inside the harbor's coverage takes the coastal chart; every square both apply in "
+      "lies on the harbor's edge and is one square (%.5f deg) across; the seam between the two harbor cells - split "
       "at different vertices - costs nothing; the unread squares are the strip no chart reaches, and no square past "
       "the coastal edge is called read" % LEAF,
       lambda: not coastal_inside and both and not both_off_edge and not wide_both and seam and all(lf[1] == (H,) for lf in seam)
               and unread and unread_ok and not read_north,
-      lambda: "coastal inside harbour %d, both %d (off the edge %d, wider than a square %d), seam squares %d (%s), "
+      lambda: "coastal inside harbor %d, both %d (off the edge %d, wider than a square %d), seam squares %d (%s), "
               "unread %d (ok %s), read past the coastal edge %d"
               % (len(coastal_inside), len(both), len(both_off_edge), len(wide_both), len(seam),
                  sorted({lf[1] for lf in seam}), len(unread), unread_ok, len(read_north)))
 
-# ── 4b. his real Portsmouth harbour coverage ──────────────────────────────────────────────────────────────────────
+# ── 4b. his real Portsmouth harbor coverage ──────────────────────────────────────────────────────────────────────
 FIX = os.path.join(APP, "tests", "fixtures", "enc_cov_portsmouth.json")
 cells = json.load(open(FIX, encoding="utf-8"))["cells"]
 real = A._cov_index([A._geom_polys(c["geometry"])[0] for c in cells])
@@ -242,11 +242,11 @@ bad = [lf for lf in on_seams if lf[1] != (A.ENC_BANDS.index("enc_harbour"),)]
 seam_edges = [e for e in real["edges"]
               if (abs(e[0] - e[2]) < 1e-12 and any(abs(e[0] - x) < 1e-9 for x in seams_x))
               or (abs(e[1] - e[3]) < 1e-12 and abs(e[1] - seam_y) < 1e-9)]
-check("4b. HIS PORTSMOUTH HARBOUR (six real cells): no boundary edge is left along the lines they share (-70.725, -70.65, "
+check("4b. HIS PORTSMOUTH HARBOR (six real cells): no boundary edge is left along the lines they share (-70.725, -70.65, "
       "43.05) - every shared edge canceled - and every square across those seams, inside the union and off its outline, "
-      "is plain harbour: no strip where the cells meet",
+      "is plain harbor: no strip where the cells meet",
       lambda: not seam_edges and on_seams and not bad,
-      lambda: "union edges %d, on the seam lines %d; seam squares inside the union %d, not plain harbour %d"
+      lambda: "union edges %d, on the seam lines %d; seam squares inside the union %d, not plain harbor %d"
               % (len(real["edges"]), len(seam_edges), len(on_seams), len(bad)))
 
 # ── 5. cutting ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,17 +298,17 @@ check("5. CUTTING: 40 random polygons with holes, cut over four squares that til
 # ── 6. the tile, the service stubbed ──────────────────────────────────────────────────────────────────────────────
 calls = {"cov": 0, "feat": 0}
 FEATS = {
-    # harbour: a pier in the harbour, and a depth area that two tiles both fetch (same object id)
+    # harbor: a pier in the harbor, and a depth area that two tiles both fetch (same object id)
     "enc_harbour": [
         {"role": "dock", "cls": "Shoreline_Construction_area", "props": {}, "oid": 11,
          "geometry": {"type": "Polygon", "coordinates": [sq(-70.66, 43.10, -70.659, 43.101)]}},
         {"role": "depth_area", "cls": "Depth_Area", "props": {"DRVAL1": 1.0, "DRVAL2": 3.0}, "oid": 12,
          "geometry": {"type": "Polygon", "coordinates": [sq(-70.69, 43.06, -70.56, 43.19)]}},
-        # the harbour's whole union - over its interior squares AND the strip along its edge: cut, it would come apart
+        # the harbor's whole union - over its interior squares AND the strip along its edge: cut, it would come apart
         {"role": "depth_area", "cls": "Depth_Area", "props": {"DRVAL1": 6.0, "DRVAL2": 9.0}, "oid": 13,
          "geometry": {"type": "Polygon", "coordinates": [sq(-70.70, 43.05, -70.55, 43.20)]}},
     ],
-    # coastal: a land mass across the whole tile's middle - inside the harbour's coverage it must be cut away
+    # coastal: a land mass across the whole tile's middle - inside the harbor's coverage it must be cut away
     "enc_coastal": [
         {"role": "land", "cls": "Land_Area", "props": {}, "oid": 21,
          "geometry": {"type": "Polygon", "coordinates": [sq(-70.74, 43.11, -70.51, 43.14)]}},
@@ -328,7 +328,7 @@ def fake_cov(band, t):
     if t == [-70.75, 43.0, -70.5, 43.25]:
         return COV.get(band, [])
     if band == "enc_harbour" and t == [-71.0, 43.0, -70.75, 43.25]:
-        return [[sq(-70.80, 43.05, -70.76, 43.20)]]          # a harbour cell in the west tile: it fetches the harbour too
+        return [[sq(-70.80, 43.05, -70.76, 43.20)]]          # a harbor cell in the west tile: it fetches the harbor too
     return [[coast]] if band == "enc_coastal" else []
 
 
@@ -342,9 +342,9 @@ def fake_feat(region, md=0.0, band=None, extras=True, use_cache=True):
 
 
 sav = (A._enc_coverage, A.fetch_enc_features, A._clip_feature)
-# WHICH CHARTS REACH THE CUTTER, recorded: the harbour chart must never be one of them. (A synthetic harbour whose
+# WHICH CHARTS REACH THE CUTTER, recorded: the harbor chart must never be one of them. (A synthetic harbor whose
 # coverage is a rectangle merges back into ONE rectangle, and cutting a feature inside it changes nothing - so the
-# outcome alone could not tell; his real coverage is not a rectangle, and there the harbour chart WOULD come apart.)
+# outcome alone could not tell; his real coverage is not a rectangle, and there the harbor chart WOULD come apart.)
 cut_bands = []
 _real_clip = A._clip_feature
 A._clip_feature = lambda ft, rects: (cut_bands.append(ft.get("band")), _real_clip(ft, rects))[1]
@@ -356,26 +356,26 @@ try:
     d = A.fetch_enc_layered(box, 2.0)
     harb = [f for f in d["features"] if f["band"] == "enc_harbour"]
     land = [f for f in d["features"] if f["band"] == "enc_coastal"]
-    # where the coastal land stands: never inside the harbour's coverage away from its edge
-    land_inside = [f for f in land if "clip" in f and in_harbour_interior(f["clip"], 1e-12)]
+    # where the coastal land stands: never inside the harbor's coverage away from its edge
+    land_inside = [f for f in land if "clip" in f and in_harbor_interior(f["clip"], 1e-12)]
     land_out = [f for f in land if "clip" in f and (f["clip"][2] <= -70.70 + 1e-12 or f["clip"][0] >= -70.55 - 1e-12)]
     land_area = sum(geom_area(f["geometry"]) for f in land)
     full_land = 0.23 * 0.03
-    harbour_part = 0.15 * 0.03
+    harbor_part = 0.15 * 0.03
     tile_file = A._tile_path(box)
-    check("6. THE TILE: the harbour chart WHOLE (no `clip`), the coastal land CUT AWAY inside the harbour's coverage - "
-          "kept outside it and in the one-square strip along its edge (area %.5f of %.5f, the harbour's part %.5f) - the "
+    check("6. THE TILE: the harbor chart WHOLE (no `clip`), the coastal land CUT AWAY inside the harbor's coverage - "
+          "kept outside it and in the one-square strip along its edge (area %.5f of %.5f, the harbor's part %.5f) - the "
           "unread strip reported, the depth floor tagged (DRVAL1 1 m < 2 m shallow), and the complete tile cached"
-          % (land_area, full_land, harbour_part),
+          % (land_area, full_land, harbor_part),
           lambda: len(harb) == 3 and not any("clip" in f for f in harb) and "enc_harbour" not in cut_bands
                   and "enc_coastal" in cut_bands
                   and [f for f in harb if f.get("oid") == 13][0]["geometry"] == FEATS["enc_harbour"][2]["geometry"]
                   and land and not land_inside and land_out
-                  and full_land - harbour_part - 1e-9 <= land_area < full_land - harbour_part + 4 * 0.03 * LEAF
+                  and full_land - harbor_part - 1e-9 <= land_area < full_land - harbor_part + 4 * 0.03 * LEAF
                   and d["unread"] and all(r[1] >= 43.24 - LEAF - 1e-12 for r in d["unread"]) and d["band"] == "enc_harbour"
                   and [f for f in harb if f.get("oid") == 12][0]["shallow"] is True and d.get("complete")
                   and os.path.exists(tile_file),
-          lambda: "harbour %d, coastal pieces %d (inside %d, outside %d), unread %d, band %s, complete %s, cached %s"
+          lambda: "harbor %d, coastal pieces %d (inside %d, outside %d), unread %d, band %s, complete %s, cached %s"
                   % (len(harb), len(land), len(land_inside), len(land_out), len(d["unread"]), d["band"], d.get("complete"),
                      os.path.exists(tile_file)))
     # the same tile read again at another floor: from memory, the cached tile's tag untouched
@@ -392,13 +392,13 @@ try:
                   and len(d3["features"]) == len(d["features"])
                   and not any("shallow" in f for f in cached["features"]) and mem and not any("shallow" in f for f in mem),
           lambda: "calls %s -> %s" % (n0, calls))
-    # two tiles both fetch the harbour depth area (oid 12): kept once
+    # two tiles both fetch the harbor depth area (oid 12): kept once
     two = A.fetch_enc_layered([-70.80, 43.05, -70.60, 43.20], 2.0)
     n12 = sum(1 for f in two["features"] if f.get("oid") == 12 and f["band"] == "enc_harbour")
     both_fetched = calls["feat"] - n0["feat"]
-    check("6b. a feature two tiles both fetched (each has a harbour cell) is kept ONCE (band, class, object id)",
+    check("6b. a feature two tiles both fetched (each has a harbor cell) is kept ONCE (band, class, object id)",
           lambda: two["tiles"] == 2 and both_fetched >= 1 and n12 == 1,
-          lambda: "tiles %d, harbour fetches since %d, the depth area %d time(s)" % (two["tiles"], both_fetched, n12))
+          lambda: "tiles %d, harbor fetches since %d, the depth area %d time(s)" % (two["tiles"], both_fetched, n12))
     # a failed layer: served, not cached
     A._enc_tile_mem.clear()
     os.remove(tile_file)
@@ -433,7 +433,7 @@ try:
           lambda: pe["partial"] == ["Building_Single_point"] and pe["partial_named"] == [] and pe["unread_failed"] == []
                   and not pe.get("complete") and not os.path.exists(tile_file),
           lambda: "partial %s named %s unread_failed %s" % (pe["partial"], pe.get("partial_named"), pe["unread_failed"]))
-    # -- 6d. THE BERTHING CHART, where it reaches: every layer, whole, beside the harbour - which is not cut
+    # -- 6d. THE BERTHING CHART, where it reaches: every layer, whole, beside the harbor - which is not cut
     A._enc_tile_mem.clear()
     berth_cell = sq(-70.665, 43.095, -70.655, 43.105)
     EXTRA_COV["enc_berthing"] = {"tiles": [box], "cov": [[berth_cell]]}
@@ -445,11 +445,11 @@ try:
     berth = [f for f in bd["features"] if f["band"] == "enc_berthing"]
     harb_b = [f for f in bd["features"] if f["band"] == "enc_harbour"]
     check("6d. THE BERTHING CHART is read where its coverage reaches - every layer (extras), whole (no `clip`, never "
-          "cut), beside the harbour chart, which is not cut either; named in `supplement`; the harbour still `band`",
+          "cut), beside the harbor chart, which is not cut either; named in `supplement`; the harbor still `band`",
           lambda: len(berth) == 1 and "clip" not in berth[0] and ("enc_berthing", True) in EXTRAS
                   and "enc_berthing" not in cut_bands and "enc_harbour" not in cut_bands and len(harb_b) == 3
                   and bd["supplement"] == ["enc_berthing"] and bd["band"] == "enc_harbour" and bd.get("complete"),
-          lambda: "berthing %d, extras %s, cut %s, harbour %d, supplement %s, band %s"
+          lambda: "berthing %d, extras %s, cut %s, harbor %d, supplement %s, band %s"
                   % (len(berth), [e for e in EXTRAS if e[0] == "enc_berthing"], sorted(set(str(b) for b in cut_bands)),
                      len(harb_b), bd["supplement"], bd["band"]))
     del EXTRA_COV["enc_berthing"], FEATS["enc_berthing"]

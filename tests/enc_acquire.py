@@ -846,8 +846,8 @@ try:
 finally:
     A._enc_layer_map, A._enc_query = saved11
     LM11["empty"] = False
-check("11. THE BAND PICK NEVER FALLS TO A COARSER BAND: a harbour probe NOAA refused (tried ENC_QUERY_ATTEMPTS times) ends the "
-      "pick - None, the fault said in words, the approach band never asked; a harbour honestly EMPTY (count 0) goes on to "
+check("11. THE BAND PICK NEVER FALLS TO A COARSER BAND: a harbor probe NOAA refused (tried ENC_QUERY_ATTEMPTS times) ends the "
+      "pick - None, the fault said in words, the approach band never asked; a harbor honestly EMPTY (count 0) goes on to "
       "approach; the count probe raises on the fault; a band whose layer list cannot be had ends the pick too, said",
       lambda: b1 is None and len(p1) == A.ENC_QUERY_ATTEMPTS and all(b == "enc_harbour" for b, _ in p1)
               and e1 and "Could not find service" in e1[0] and "tried again" in e1[0]
@@ -882,7 +882,7 @@ saved12 = (A._enc_coverage, A.fetch_enc_features)
 A._enc_coverage, A.fetch_enc_features = cov12, feats12
 tile_area = (TILE12[2] - TILE12[0]) * (TILE12[3] - TILE12[1])
 try:
-    # coastal's coverage FAILS, no copy: the harbour half read, the rest water that failed (never read from general)
+    # coastal's coverage FAILS, no copy: the harbor half read, the rest water that failed (never read from general)
     COV12.update({"enc_harbour": [WEST], "enc_coastal": "fault", "enc_general": [WHOLE]})
     t1 = A._enc_tile_build(TILE12)
     # the same with a copy of coastal's coverage from an older read on disk: read from it, said, not kept
@@ -891,7 +891,7 @@ try:
     os.utime(cov_path, (time.time() - 40 * 86400,) * 2)
     t2 = A._enc_tile_build(TILE12)
     os.remove(cov_path)
-    # the HARBOUR coverage fails with no copy: nothing can be read
+    # the HARBOR coverage fails with no copy: nothing can be read
     COV12.update({"enc_harbour": "fault", "enc_coastal": [WHOLE]})
     t3 = A._enc_tile_build(TILE12)
     # no band unknown, the east half covered by no band at all: honestly unread, and the tile complete
@@ -902,9 +902,9 @@ finally:
     A._enc_coverage, A.fetch_enc_features = saved12
 half = tile_area / 2
 check("12. A TILE IS READ WITH WHAT IS KNOWN OF ITS BANDS' COVERAGE: coastal's coverage failing with no copy, the half the "
-      "harbour chart covers is read and the other half is water that FAILED (unread_failed, never read from the general "
+      "harbor chart covers is read and the other half is water that FAILED (unread_failed, never read from the general "
       "chart in coastal's place), the band named with the fault in words, the tile not kept; with coastal's coverage from an "
-      "older read on disk that half is read from it, said, not kept; the harbour chart's coverage failing with no copy, "
+      "older read on disk that half is read from it, said, not kept; the harbor chart's coverage failing with no copy, "
       "nothing is read (the whole tile failed, the band and the fault named); no band unknown, water no band covers is "
       "honestly unread and the tile is complete",
       lambda: t1.get("coverage_failed") == ["enc_coastal"] and not t1.get("complete") and t1.get("unread") == []
@@ -954,14 +954,14 @@ check("8. every chart class Massachusetts' facility rule reads is ACTED ON by th
 # 14. THE BAND KEY BECOMES A WORD IN THE SERVED NOTES (2026-11-04, Andy 2026-11-01: "Change them").
 # _band_word is the ONE place a key becomes the operator's word; tests/spelling.js 7b pins its source
 # and that no note builder bypasses it - this check RUNS it, both shapes, respell, and fallback.
-check("14. _band_word says the operator's word for every band key - harbor for NOAA's harbour, the "
+check("14. _band_word says the operator's word for every band key - harbor for NOAA's 'harbour', the "
       "other five stripped, an unknown band passed through, and '?' for none",
       lambda: A._band_word("enc_harbour") == "harbor" and A._band_word("harbour") == "harbor"
       and all(A._band_word("enc_" + w) == w and A._band_word(w) == w
               for w in ("berthing", "approach", "coastal", "general", "overview"))
       and A._band_word("enc_5") == "5" and A._band_word("x") == "x"
       and A._band_word(None) == "?" and A._band_word("") == "?",
-      lambda: "enc_harbour -> %r, harbour -> %r, enc_5 -> %r, None -> %r"
+      lambda: "enc_harbour -> %r, 'harbour' -> %r, enc_5 -> %r, None -> %r"
       % (A._band_word("enc_harbour"), A._band_word("harbour"), A._band_word("enc_5"), A._band_word(None)))
 
 print("\n" + ("%d CHECK(S) FAILED (%d ran)" % (fails, ran) if fails else "all checks passed (%d)" % ran))

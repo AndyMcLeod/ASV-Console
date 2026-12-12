@@ -122,7 +122,7 @@ const world = (o) => {
   // ── 1. Read chart ───────────────────────────────────────────────────────────────────────────────────────────────
   const A = world({ passageWps: [{ lat: 43.0, lon: -70.6 }, { lat: 42.5, lon: -70.0 }] });
   const run = (d) => ({ id: "j1", state: "running", total: 4, done: d, failed: [], bands: {}, unread: [], unread_n: 0, half_km: 5, seconds: d, eta_s: 4 - d });
-  A.seq = [run(0), run(1), run(3), { id: "j1", state: "done", total: 4, done: 4, failed: [], bands: { harbour: 1, coastal: 3 },
+  A.seq = [run(0), run(1), run(3), { id: "j1", state: "done", total: 4, done: 4, failed: [], bands: { "harbour": 1, coastal: 3 },
            unread: [[-70.1, 42.6, -70.09, 42.61]], unread_n: 1, half_km: 5, seconds: 12 }];
   await A.api.readCorridor();
   const s = A.api.state();
@@ -366,7 +366,7 @@ const world = (o) => {
 
   // ── 2. the words ────────────────────────────────────────────────────────────────────────────────────────────────
   const say = A.api.corridorSummary;
-  const w1 = say({ state: "done", total: 67, done: 67, half_km: 5, seconds: 754, bands: { harbour: 9, coastal: 50, general: 6, none: 2 },
+  const w1 = say({ state: "done", total: 67, done: 67, half_km: 5, seconds: 754, bands: { "harbour": 9, coastal: 50, general: 6, none: 2 },
                    unread_n: 14, failed: [{ tile: [], note: "x" }] });
   const w2 = say({ state: "canceled", total: 67, done: 20 });
   const w3 = say({ state: "done", total: 3, done: 3, half_km: 5, seconds: 2, bands: { coastal: 3 }, unread_n: 0, failed: [] });
@@ -374,7 +374,7 @@ const world = (o) => {
         + "refused, the tiles not read with what to do, a stopped read, and a clean one",
         // the tally's WIRE key is "harbour" (the server's _corridor_run strips the enc_ prefix and
         // nothing more); the SENTENCE says the operator's word through bandWord (2026-11-04) - so
-        // this check pins both: harbor said, harbour not said.
+        // this check pins both: harbor said, "harbour" not said.
         () => /charted at harbor 9, coastal 50, general 6/.test(w1) && !/harbour/.test(w1)
               && /2 tile\(s\) with no chart at any scale/.test(w1)
               && /UNREAD water in 14 square\(s\) near the line, drawn gray - a route through it is refused/.test(w1)
@@ -460,7 +460,7 @@ const world = (o) => {
   // - and a reload during a chart read said and RECORDED "chart read given up: the console could not be reached" (seen
   // in a lab's own log, then not after the repair). The page's corridorAsk and pageStays, with the clock and the timers
   // in hand: a failure with the page staying is said at once; one caught just after beforeunload is held - nothing said
-  // - until PAGE_STAYS_MS from it is out, and then said (the page stayed: a cancelled navigation, a download).
+  // - until PAGE_STAYS_MS from it is out, and then said (the page stayed: a canceled navigation, a download).
   {
     const has = H.includes("function pageStays(");
     const timers = [];

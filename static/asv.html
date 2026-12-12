@@ -192,8 +192,9 @@
   .readout b{color:var(--ink);}
   /* THE NOGO KEY (2026-10-18): above the cursor readout while the NOGO overlay shows. Read at a glance (Andy: "too small to
      read and cannot be moved around"): 12 px, its swatches 1.5x; dragged by its header and resized by its corner, as every
-     chart card is (makeDraggablePanel, RESIZABLE_CARDS); folded by its button. */
-  .nogokey{position:absolute;left:14px;bottom:calc(118px + var(--cmdbar-lift, 0px));z-index:5;width:360px;font-family:var(--mono);font-size:12px;
+     chart card is (makeDraggablePanel, RESIZABLE_CARDS); folded by its button. Its left is --nogokey-left, 14 px unless
+     the Path planning card would lie over it (nogoKeyClear, the review of 2026-11-29, finding 39's "left"). */
+  .nogokey{position:absolute;left:var(--nogokey-left, 14px);bottom:calc(118px + var(--cmdbar-lift, 0px));z-index:5;width:360px;font-family:var(--mono);font-size:12px;
     color:var(--ink);background:rgba(10,17,25,.92);border:1px solid var(--line2);border-radius:4px;
     box-shadow:0 4px 14px rgba(0,0,0,.45);}
   .nogokey .nkhead{cursor:move;user-select:none;padding:6px 10px;letter-spacing:.08em;font-weight:700;display:flex;
@@ -221,8 +222,14 @@
     justify-content:center;gap:14px;background:#0a141c;color:#e8b46a;font:600 15px var(--mono,Consolas,monospace);
     text-align:center;padding:24px;z-index:20;}
   #cardsHere{font:600 14px var(--mono,Consolas,monospace);padding:8px 16px;cursor:pointer;}
-  .attrib{position:absolute;right:8px;bottom:8px;z-index:5;font-family:var(--sans);font-size:10px;color:var(--ink-faint);
-    background:rgba(5,8,12,.7);padding:2px 6px;border-radius:2px;}
+  /* ⚠ THE CHART'S CREDIT STANDS BESIDE THE COMMAND BAR, NEVER UNDER IT (the review of 2026-11-29, finding 39's "left").
+     One line in the corner, 90 px wide, it was under the bar's right end wherever the bar ran wide: its first 30 px under
+     a bar of two rows at 1100 and 1024 px. The bar keeps 68 px clear at each side (.cmdbar's insets), so the credit is two
+     lines no wider than 60 px, 4 px in from the edge - beside the bar however many rows it wraps to, and clear of the
+     Mission status card's own place, 64 px in (vcardDefaultPos). */
+  .attrib{position:absolute;right:4px;bottom:12px;z-index:5;max-width:60px;box-sizing:border-box;text-align:right;
+    line-height:1.3;font-family:var(--sans);font-size:10px;color:var(--ink-faint);
+    background:rgba(5,8,12,.7);padding:2px 4px;border-radius:2px;}
   .attrib a{color:var(--ink-dim);text-decoration:none;}
 
   .vcard{position:absolute;z-index:7;width:196px;background:rgba(10,17,25,.94);border:1px solid var(--line2);
@@ -298,6 +305,19 @@
   .rsz .rszbody{max-height:none!important;overflow:visible!important;}
   body.ui-controls .uicard .rsz{resize:none;overflow:visible;max-width:none;}
   body.ui-controls .uicard .rszbody{overflow:auto!important;}
+  /* ⚠ A CARD ABOVE THE COMMAND BAR ENDS ABOVE IT (the review of 2026-11-29, finding 39's "left"). The Lines and AIS tables,
+     the Chart source card and Ask the manuals stand over the bar (z 40-41), and at their own places they reached it: the
+     Lines table's foot was 44 px off the chart's, over the first buttons of a bar on two rows (measured at 1100 x 800: its
+     foot at 756, the bar's top at 702), and the other three ran down over HOLD, RTH and E-STOP as they grew - .rsz lets a
+     card be 82% of the window, and the AIS table grows with the traffic. Each ends 66 px off the chart's foot (the bar's 12,
+     its one row's 48 and CMDBAR_GAP's 6) and the rows past the first (--cmdbar-lift) higher: the Lines table's foot is there
+     (its inline bottom) with its head 8 px inside the top, and the three hung from their tops are no taller than the room
+     down to it. Dragged, clampPanelPos holds a card off the bar. The chart window only: the controls window has no bar,
+     and sizes these cards by their .uicard. */
+  body:not(.ui-controls) #lineTablePanel{max-height:min(82vh, calc(100vh - 74px - var(--cmdbar-lift, 0px)));}
+  body:not(.ui-controls) #aisTablePanel{max-height:min(82vh, calc(100vh - 186px - var(--cmdbar-lift, 0px)));}
+  body:not(.ui-controls) #chartPanel{max-height:min(82vh, calc(100vh - 366px - var(--cmdbar-lift, 0px)));}
+  body:not(.ui-controls) #askCard{max-height:min(82vh, calc(100vh - 162px - var(--cmdbar-lift, 0px)));}
   .vminipill{display:none;position:absolute;z-index:7;font-family:var(--mono);font-size:10px;padding:4px 9px;
     border-radius:2px;border:1px solid var(--line2);background:rgba(10,17,25,.9);color:var(--ink-dim);cursor:pointer;}
   /* TRANSIENT ALERTS ONLY, AND NOT OVER THE STATUS BAR. This box used to sit at top:52px -
@@ -551,7 +571,7 @@
 <!-- The INTENT pop-out and its INTENT chip are gone: Intent is now a section at the foot of
        #vcard (Andy, 2026-09-05), the same move the Mission readout made for the same reason -
        the operator was reading the boat on one card and what it intends on another. -->
-  <div id="lineTablePanel" style="position:absolute;z-index:40;display:none;left:14px;bottom:44px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
+  <div id="lineTablePanel" style="position:absolute;z-index:40;display:none;left:14px;bottom:calc(66px + var(--cmdbar-lift, 0px));background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
     <div id="lineTablePanelHead" title="Drag to move" style="cursor:move;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;">&#10287; Survey lines</div>
     <div id="lineTableBody" style="max-height:44vh;overflow:auto;padding:8px 10px;"></div>
   </div>
@@ -1159,7 +1179,7 @@
     <div class="bar"><i id="portMoveBar"></i></div>
   </div>
 
-  <div class="attrib">Chart: <a href="https://www.charts.noaa.gov/" target="_blank" rel="noopener">NOAA ENC</a></div>
+  <div class="attrib">Chart:<br><a href="https://www.charts.noaa.gov/" target="_blank" rel="noopener">NOAA ENC</a></div>
 
   <div class="rcbanner">RC TRANSMITTER IS MASTER &mdash; Sw A &amp; the RC E-STOP are the true failsafe</div>
 
@@ -7949,6 +7969,17 @@ let transit = [];                              // in-memory draft; Follow ENC-ro
 let passageWps = [];                           // the Passage tab's line (2026-10-14): {lat, lon, fuel}, the last the arrival
 // CAMP-style arbitrary survey-area boundary: lines are clipped to this polygon
 let boundary = [];                             // [{lat,lon}] vertices
+// ⚠ ITS HOLES (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at holes"): the rings inside an
+// imported area - an island, a no-go patch - each [{lat, lon}]. The lines are cut where they cross one (patSourceAll), so
+// the punch, the flight and the plan see them cut; drawn with the area (drawBoundary); saved with the plan
+// (`boundary_holes`) and with each survey's settings (`holes`). Set only by an import or a listed area (areaLoad), put
+// back by a survey's ✎, and cleared by every other writer of the area - a hand-drawn area has none.
+let boundaryHoles = [];
+/** Holes as kept: each a ring of 3 or more real positions, copied; anything else left out. */
+function holesOf(h){
+  return Array.isArray(h) ? h.filter(r => Array.isArray(r) && r.length >= 3 && r.every(p => p && isFinite(p.lat) && isFinite(p.lon)))
+                             .map(r => r.map(p => ({lat: +p.lat, lon: +p.lon}))) : [];
+}
 let boundaryClosed = false, boundDrag = null;  // closed ring? / vertex being dragged
 let boundaryShow = true;                       // overlay visibility (a selective layer toggle)
 // THE SURVEY TAB'S SWITCH (2026-10-16): false = PATTERN, the three-click box - the area, if any, kept but NOT applied
@@ -8221,7 +8252,7 @@ async function flushMission(){
   missionSaving = true;
   try{
     // fold the survey-area boundary into the persisted plan so it survives a reload
-    const body = {...mission, boundary, boundary_closed: boundaryClosed, survey_bounded: surveyBounded};
+    const body = {...mission, boundary, boundary_holes: boundaryHoles, boundary_closed: boundaryClosed, survey_bounded: surveyBounded};
     if(missionRev != null) body.rev = missionRev;
     let r = null, j = {};
     try{
@@ -8302,6 +8333,7 @@ async function loadMission(){
       if(svFix.note) showBanner("⚠ PLAN LOADED AS ONE SURVEY — " + svFix.note + ".");
       boundary = Array.isArray(m.boundary) ? m.boundary : [];
       boundaryClosed = !!m.boundary_closed;
+      boundaryHoles = boundaryClosed ? holesOf(m.boundary_holes) : [];
       // the Survey tab's switch - and a plan saved before it (none) is BOUNDED exactly when its area applied then
       surveyBounded = typeof m.survey_bounded === "boolean" ? m.survey_bounded : (boundaryClosed && boundary.length >= 3);
       // The revision the next save is made against (review #10) - null from a console that keeps none.
@@ -9104,12 +9136,31 @@ const mapEl = $("#map"), tilesEl = $("#tiles"), cv = $("#overlay"), ctx = cv.get
 // against a width of zero would happily park a panel at the far edge, and it would be
 // missing again the moment it was shown.
 const PANEL_MIN_VIS = 120;                       // keep at least this much of a panel on the chart
+// ⚠ A CARD DRAWN OVER THE COMMAND BAR STOPS AT ITS TOP (the review of 2026-11-29, finding 39's "left"). The Lines and AIS
+// tables, the Chart source card and Ask the manuals stand above the bar (z 40-41), and this clamp let them down over it:
+// dragged to the chart's foot they lay over HOLD, RTH and E-STOP, and a click there was theirs. A card whose z-index is
+// above the bar's now stops CMDBAR_GAP px over the bar's top wherever it would cover the bar; beside it (a wide window's
+// corner) it still goes down to the foot. A card under the bar - the Mission status card, z 7 - is not held: the bar is
+// drawn over it. Nor is anything while the bar is not shown (the controls window has none). The drag, the restore and
+// the reveal all come through clampPanelPos, so all three keep to it; the cards' own places keep to it in the stylesheet
+// (A CARD ABOVE THE COMMAND BAR ENDS ABOVE IT).
+const CMDBAR_GAP = 6;
+/** The lowest a card's foot may come at `left` (its width `w`): the bar's top less CMDBAR_GAP for a card drawn above the
+ *  bar that would lie over it, else Infinity. In the chart's own pixels, as clampPanelPos works. */
+function cmdbarFloor(el, left, w){
+  const bar = document.querySelector(".cmdbar");
+  if(!bar || !bar.offsetHeight || !(+getComputedStyle(el).zIndex > +getComputedStyle(bar).zIndex)) return Infinity;
+  const mr = mapEl.getBoundingClientRect(), br = bar.getBoundingClientRect();
+  if(left + w <= br.left - mr.left || left >= br.right - mr.left) return Infinity;   // beside the bar, not over it
+  return br.top - mr.top - CMDBAR_GAP;
+}
 function clampPanelPos(el, left, top){
   const mr = mapEl.getBoundingClientRect();
   const w = el.offsetWidth  || PANEL_MIN_VIS;
   const h = el.offsetHeight || PANEL_MIN_VIS;
-  return {left: Math.max(0, Math.min(mr.width  - w, left)),
-          top:  Math.max(0, Math.min(mr.height - h, top))};
+  const x = Math.max(0, Math.min(mr.width - w, left));
+  return {left: x,
+          top:  Math.max(0, Math.min(Math.min(mr.height, cmdbarFloor(el, x, w)) - h, top))};
 }
 // THE ONE WAY TO SHOW OR HIDE A FLOATING PANEL. Six pop-outs were shown from five separate
 // sites, each a bare `style.display = ...`, so a panel restored while hidden kept the 0x0
@@ -11996,10 +12047,36 @@ function patSourceAll(){
   if(!boundaryActive()) return sp.lines;
   // ONE GRID OF THE AREA'S EDGES FOR ALL ITS LINES (2026-11-27): the clip asks only the edges near each line - the full
   // scan's answer exactly (geometry.js ringGrid), at a redraw's cost for an area of thousands of corners
-  const ref = planRef(), {ring, grid} = areaRingGrid(ref);
+  const ref = planRef(), {ring, grid} = areaRingGrid(ref), holes = areaHoleGrids(ref);
   // ... and a SLIVER is no line: a line laid AREA_EDGE_M inside a pointed vertex clips to a few centimeters there
-  const out = []; sp.lines.forEach(l=>clipToPoly(l[0], l[1], ring, ref, grid).forEach(s=>{ if(distTo(s[0], s[1]) >= AREA_SLIVER_M) out.push(s); }));
+  // ⚠ ... AND EACH PIECE CUT AGAIN WHERE IT CROSSES ONE OF THE AREA'S HOLES (2026-12-11): the lines ran through them
+  const out = [];
+  sp.lines.forEach(l=>clipToPoly(l[0], l[1], ring, ref, grid).forEach(s=>{
+    let parts = [s];
+    if(holes.length){                              // (only the holes whose box meets the piece's are asked)
+      const a = llEN(s[0].lat, s[0].lon, ref), b = llEN(s[1].lat, s[1].lon, ref);
+      const e0 = Math.min(a.e, b.e), e1 = Math.max(a.e, b.e), n0 = Math.min(a.n, b.n), n1 = Math.max(a.n, b.n);
+      for(const h of holes) if(h.e1 >= e0 && h.e0 <= e1 && h.n1 >= n0 && h.n0 <= n1)
+        parts = parts.flatMap(q => clipToPoly(q[0], q[1], h.ring, ref, h.grid, true));
+    }
+    parts.forEach(q => { if(distTo(q[0], q[1]) >= AREA_SLIVER_M) out.push(q); });
+  }));
   return out;
+}
+/** The area's holes in the plane about `ref`, each with its edges' grid - kept while the holes and the reference are the
+ *  same (they are replaced whole, never edited in place: holesOf). */
+let areaHoleMemo = null;
+function areaHoleGrids(ref){
+  const m = areaHoleMemo;
+  if(m && m.of === boundaryHoles && m.lat === ref.lat && m.lon === ref.lon) return m.holes;
+  const holes = boundaryHoles.map(h => {
+    const ring = h.map(p => llEN(p.lat, p.lon, ref));
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for(const q of ring){ e0 = Math.min(e0, q.e); e1 = Math.max(e1, q.e); n0 = Math.min(n0, q.n); n1 = Math.max(n1, q.n); }
+    return {ring, grid: ringGrid(ring), e0, e1, n0, n1};
+  });
+  areaHoleMemo = {of: boundaryHoles, lat: ref.lat, lon: ref.lon, holes};
+  return holes;
 }
 /** The survey area in the plane about `ref` and its edges' grid - KEPT between redraws while the area is the same
  *  (2026-11-27: filing 20 000 corners costs ~10 ms, and patSourceAll runs on every redraw). ⚠ "THE SAME" IS EVERY
@@ -14381,7 +14458,9 @@ function noteSurveyUpdated(sv){
 
 // exact clip of segment a->b (latlon) to the interior of ring (ENU) -> sub-segs. `grid` (ringGrid(ring), optional): ask
 // only the edges near the segment - the same crossings, the same insides (geometry.js; tests/survey_area.js 9)
-function clipToPoly(a,b,ring,ref,grid){
+// `outside`: the pieces OUTSIDE the ring instead - an area's hole cuts its lines so (patSourceAll, 2026-12-11); a
+// segment that crosses none of its edges and lies outside comes back AS IT WAS, its own two ends
+function clipToPoly(a,b,ring,ref,grid,outside){
   const ae=llEN(a.lat,a.lon,ref), be=llEN(b.lat,b.lon,ref), ts=[0,1];
   if(grid) grid.edgesNear(ae, be, (i, j)=>{ const t=segInt(ae,be,ring[j],ring[i]); if(t!=null) ts.push(t); });
   else for(let i=0,j=ring.length-1;i<ring.length;j=i++){ const t=segInt(ae,be,ring[j],ring[i]); if(t!=null) ts.push(t); }
@@ -14389,7 +14468,8 @@ function clipToPoly(a,b,ring,ref,grid){
   const out=[];
   for(let k=0;k<ts.length-1;k++){ const t0=ts[k],t1=ts[k+1]; if(t1-t0<1e-6) continue;
     const tm=(t0+t1)/2, mid={e:ae.e+(be.e-ae.e)*tm, n:ae.n+(be.n-ae.n)*tm};
-    if(grid ? grid.inside(mid) : pinp(mid,ring)) out.push([lerpLL(a,b,t0), lerpLL(a,b,t1)]); }
+    if(!!(grid ? grid.inside(mid) : pinp(mid,ring)) !== !!outside)
+      out.push(outside && ts.length === 2 ? [a, b] : [lerpLL(a,b,t0), lerpLL(a,b,t1)]); }
   return out;
 }
 // THE SPEED ZONES ON THE CHART (2026-10-16): each zone's edge in amber, dashed, faintly filled, and its rule at its middle
@@ -14492,7 +14572,11 @@ function drawBoundary(toScreen){
   if(!surveyBounded) return;                       // PATTERN (2026-10-16): an area kept for Bounded is not shown, as it is not applied
   ctx.save();
   const pts = boundary.map(p=>toScreen(p.lat,p.lon)), closed = boundaryActive();
-  const path = () => { ctx.beginPath(); pts.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)); if(closed) ctx.closePath(); };
+  // its holes in the same path (2026-12-11): the even-odd fill leaves them open, the band runs inside the area along
+  // their edges too, and the casing outlines them - where the lines are cut
+  const hs = closed ? boundaryHoles.map(h => h.map(p => toScreen(p.lat, p.lon))) : [];
+  const path = () => { ctx.beginPath(); pts.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)); if(closed) ctx.closePath();
+                       hs.forEach(h => { h.forEach((s,i)=> i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y)); ctx.closePath(); }); };
   if(closed){
     path(); ctx.fillStyle = "rgba(200,120,220,0.08)"; ctx.fill("evenodd");      // (even-odd: areaBand)
     areaBand(path, AREA_BAND_PX, AREA_BAND);
@@ -14866,7 +14950,7 @@ function updatePatReadout(){
     }
   }
 }
-function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=null; patClip=null;
+function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=null; patClip=null; spFit = null;
   depthSp = null; depthSpSeq++;                  // a default being read for the drawing that went is not this one's
   editingSv = null;                              // the edit IS the pattern: discarding one ends the other (phase 2)
   patReverse = false; { const rv = $("#sp_reverse"); if(rv) rv.checked = false; }   // a new drawing runs forwards (3a)
@@ -15372,6 +15456,8 @@ function drawSurveyLabels(toScreen){
 function surveySettingsNow(){
   const dr = depthRange();
   return {boundary: boundaryActive() ? boundary.map(p => ({lat: p.lat, lon: p.lon})) : [],
+          // its holes, where it has some (2026-12-11): ✎ puts them back with it
+          ...(boundaryActive() && boundaryHoles.length ? {holes: holesOf(boundaryHoles)} : {}),
           max_depth_m: dr.max > 0 ? dr.max : null,
           lead_mode: mission.lead_mode === "s" ? "s" : "m",
           lead_in: Math.max(0, +mission.lead_in || 0), lead_out: Math.max(0, +mission.lead_out || 0),
@@ -15390,6 +15476,7 @@ function applySurveySettings(st){
   const pts = Array.isArray(st.boundary) ? st.boundary.filter(p => p && isFinite(p.lat) && isFinite(p.lon)) : [];
   areaCardEnd();                                   // the survey's own area, not a listed one (THE AREAS FROM A FILE)
   boundary = pts.map(p => ({lat: +p.lat, lon: +p.lon})); boundaryClosed = boundary.length >= 3; boundDrag = null;
+  boundaryHoles = boundaryClosed ? holesOf(st.holes) : [];
   surveyBounded = boundaryClosed;                  // a survey drawn in an area comes back BOUNDED, one without it PATTERN
   $("#sp_maxdepth").value = (+st.max_depth_m > 0) ? String(+st.max_depth_m) : "";
   mission.lead_mode = st.lead_mode === "s" ? "s" : "m";
@@ -16428,7 +16515,41 @@ function seedPatternFromBoundary(){          // convenience: lines appear as soo
   let S=1e9,N=-1e9,W=1e9,E=-1e9;
   boundary.forEach(p=>{S=Math.min(S,p.lat);N=Math.max(N,p.lat);W=Math.min(W,p.lon);E=Math.max(E,p.lon);});
   pat.A={lat:S,lon:W}; pat.B={lat:N,lon:E}; pat.C=atDA(pat.A,5,90);   // 5 m N-S lines until the depth's default lands
-  pat.spAuto = true; depthSpacingAsk("area");
+  pat.spAuto = true; fitDefaultSpacing(true); depthSpacingAsk("area");
+}
+// ⚠ A DEFAULT SPACING NEVER ASKS FOR MORE LINES THAN A PATTERN DRAWS (2026-12-11, step 6 of the outstanding list): an
+// area's 5 m seed - and a carried spacing, and the depth's default - ran into MAX_SURVEY_LINES on a big area, and the
+// pattern stopped short of it ("THE PATTERN DOES NOT COVER THE AREA YOU DREW"). While the spacing is the DEFAULT
+// (spacingIsDefault), it is raised to the least tenth of a meter whose lines fill the area or box, and the note under
+// Spacing says so (`spFit`); a spacing the operator set is his, and the cap's own warning stands for it. `laid`: a
+// default was just laid (the seed, the carry, the depth's) - fitted as it is. Without it (every ask of the default:
+// a corner dragged, a direction typed, Bounded switched), a spacing still standing where a fit raised it goes back to
+// the default it raised first - so the lines are fitted to the water as it is now, the narrower water too.
+let spFit = null;                              // {from, to}: the default raised to fit, while it stands
+/** The pattern's spacing as it stands, meters: A to C - with no C, a box's default (surveyPattern's own). */
+function spacingNowM(){
+  return pat.C ? distTo(pat.A, pat.C) : (pat.defSp > 0 ? pat.defSp : (pat.A && pat.B ? distTo(pat.A, pat.B) / 10 : NaN));
+}
+function fitDefaultSpacing(laid){
+  const set = (v) => { if(pat.C) pat.C = atDA(pat.A, v, azTo(pat.A, pat.C)); else pat.defSp = v; };
+  const was = spFit; spFit = null;
+  if(!spacingIsDefault()) return null;
+  if(!laid && was && Math.abs(spacingNowM() - was.to) < 0.01) set(was.from);
+  const sp = currentPattern();
+  if(!sp || !sp.capped) return null;
+  let to = Math.ceil(sp.width / MAX_SURVEY_LINES * 10) / 10;
+  for(let k = 0; k < 50; k++){ set(to); const q = currentPattern(); if(!q || !q.capped) break; to = Math.round(to * 10 + 1) / 10; }
+  return spFit = {from: sp.spacing, to};
+}
+/** THE FILE'S OWN LINE SPACING (2026-12-11; the operator's call: an area file's `line_half_width_m` is the spacing): set on
+ *  the pattern as a spacing the operator set is - C placed at it, along the pattern's direction - so the depth's default
+ *  does not replace it; the note under Spacing says where it came from. Only over a DEFAULT spacing. True when set. */
+function fileSpacingApply(sp){
+  if(!(sp > 0) || !pat.A || !pat.B || !spacingIsDefault()) return false;
+  pat.C = atDA(pat.A, sp, pat.C ? azTo(pat.A, pat.C) : 90); pat.spAuto = false; spFit = null;
+  if(depthSpAbort){ depthSpAbort.abort(); depthSpAbort = null; }
+  depthSp = {state: "file", sp, seq: ++depthSpSeq};   // a default's read under way answers nothing now
+  return true;
 }
 // ── THE DEFAULT LINE SPACING: 3 x THE SHALLOWEST CHARTED DEPTH IN THE PATTERN'S WATER (2026-11-28, Andy: "Default line
 // spacing for survey patterns should be 3x shallowest depth in the survey area/boundary box. Then the user can modify as
@@ -16461,6 +16582,11 @@ function depthSpacingRing(){
 function depthSpacingDR(){ const s = depthRange(); return {min: Math.max(V.NOGO_MIN_DEPTH_M, s.min), max: s.max}; }
 async function depthSpacingAsk(why){
   if(!spacingIsDefault()) return;
+  // the lines fitted to the water as it is now, before it is read (fitDefaultSpacing): the default never asks for more
+  // lines than a pattern draws, while it reads or where no depth comes
+  const before = spacingNowM();
+  fitDefaultSpacing();
+  if(Math.abs(spacingNowM() - before) > 1e-6){ updatePatReadout(); render(); }
   const seq = ++depthSpSeq;
   if(depthSpAbort){ depthSpAbort.abort(); depthSpAbort = null; }   // a read for water left behind: drags do not stack them up
   depthSp = {state: "reading", seq}; renderDepthSpacing();
@@ -16504,6 +16630,7 @@ async function depthSpacingAsk(why){
   if(shoal && spacingIsDefault() && !patClip){
     const seeded = areaSeed != null && areaPatKey() === areaSeed;   // a list's area as laid: still as laid (areaLoadLoses)
     if(pat.C) pat.C = atDA(pat.A, sp, azTo(pat.A, pat.C)); else pat.defSp = sp;
+    depthSp.fit = fitDefaultSpacing(true);        // (the depth's default too: raised where it asks for more lines than drawn)
     if(seeded) areaSeed = areaPatKey();
     depthSp.applied = true;
     updatePatReadout(); render();
@@ -16517,6 +16644,9 @@ function renderDepthSpacing(){
   const el = $("#sp_depthsp"); if(!el) return;
   const d = depthSp, show = !!d && spacingIsDefault();
   let txt = "";
+  // the file's own spacing, while the pattern still stands at it (fileSpacingApply)
+  if(d && d.state === "file" && pat.A && pat.C && Math.abs(distTo(pat.A, pat.C) - d.sp) < 0.01)
+    txt = "Spacing " + d.sp + " m: the area file's line_half_width_m for this area. Type Spacing or place C to change it.";
   if(show){
     const where = (d.area != null ? d.area : boundaryActive()) ? "area" : "box";
     const cur = currentPattern(), now = cur ? cur.spacing.toFixed(1) + " m" : "as it is";
@@ -16541,6 +16671,9 @@ function renderDepthSpacing(){
     if(d.unread && d.state !== "reading")
       txt += " Part of the " + where + " has no chart read: a shallower depth there is not counted.";
   }
+  if(spFit && spacingIsDefault() && Math.abs(spacingNowM() - spFit.to) < 0.01)
+    txt = (txt ? txt + " " : "") + "Raised from " + spFit.from.toFixed(1) + " m to " + spFit.to.toFixed(1) + " m so the lines fill the "
+          + (boundaryActive() ? "area" : "box") + " - a pattern draws " + MAX_SURVEY_LINES + " lines at most.";
   if(el.textContent !== txt) el.textContent = txt;
   el.style.display = txt ? "" : "none";
   el.style.color = show && d.state !== "reading" && !(d.state === "found" && d.applied) ? "var(--warn)" : "";
@@ -16554,7 +16687,7 @@ function closeBoundary(){
 }
 function clearBoundary(){
   areaCardEnd();                                   // no area on the card: a listed one's link ends (THE AREAS FROM A FILE)
-  boundary = []; boundaryClosed = false; boundDrag = null; patClip = null;
+  boundary = []; boundaryClosed = false; boundDrag = null; patClip = null; boundaryHoles = [];
   $("#bnd_hint").textContent = "";   // how to draw one is the Survey switch's note (renderSurveyMode); this row says what happened
   updatePatReadout(); saveMission(); pathRender(); render();
   depthSpacingAsk("bounded");                      // the pattern's own box again, if one is drawn
@@ -16607,7 +16740,7 @@ async function boundaryFilesPicked(list){
  *  were. */
 function importBoundaryFiles(files){
   if(files.length < 2) return files.length ? importBoundaryText(files[0].name, files[0].text) : false;
-  const r = mergeBoundaryFiles(files);
+  const r = mergeBoundaryFiles(files, {near: asv ? {lat: asv.lat, lon: asv.lon} : null});   // (latitude first: boundary_file.js)
   if(r.error){
     showBanner("SURVEY AREAS NOT IMPORTED from " + files.length + " files: " + r.error
       + ". Nothing from them was imported; the survey area is as it was.");
@@ -16619,7 +16752,7 @@ function importBoundaryFiles(files){
 /** A survey area's file, read onto the card - or, holding several, made the list under the Area row (importAreaList):
  *  true when it was. */
 function importBoundaryText(name, text){
-  const r = parseBoundaryFile(name, text);
+  const r = parseBoundaryFile(name, text, {near: asv ? {lat: asv.lat, lon: asv.lon} : null});   // (latitude first: boundary_file.js)
   if(r.error){
     showBanner("SURVEY AREA NOT IMPORTED from " + name + ": " + r.error + ". The survey area is as it was.");
     logClient("boundary_import", {name: String(name).slice(0, 120), ok: false, why: r.error});
@@ -16630,8 +16763,10 @@ function importBoundaryText(name, text){
   if(mode === "bound") setMode("pan");             // an area being drawn by hand is replaced, not added to
   areaCardEnd();                                   // the card's area is this file's now, not a listed one
   boundary = r.pts.map(p => ({lat: p.lat, lon: p.lon})); boundaryClosed = true; boundDrag = null; patClip = null;
+  boundaryHoles = holesOf(r.holePts);              // its holes: the lines are cut at them (2026-12-11)
   surveyBounded = true;
   seedPatternFromBoundary();                       // the lines appear at once - unless a pattern is drawn, which then sets them
+  const fileSp = r.spacing > 0 && fileSpacingApply(r.spacing);   // the file's own spacing, over a default one (2026-12-11)
   $("#bnd_hint").textContent = "Area imported from " + name + ". Draw / adjust the survey pattern; lines clip to this area.";
   updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();
   depthSpacingAsk("area");                         // a pattern drawn first now fills this area: its water (as closeBoundary)
@@ -16641,6 +16776,9 @@ function importBoundaryText(name, text){
     + ", " + (a / 1e6).toFixed(a < 1e5 ? 3 : 2) + " km²"
     + (asv ? ", its middle " + fmtBrgRange({lat: asv.lat, lon: asv.lon}, mid) + " from her" : "")
     + (had ? "; it replaced the area that was here" : "") + (r.notes.length ? ". NOTE: " + r.notes.join("; ") : "")
+    // a spacing set on the card before the import is the operator's: the file's is said, not laid over it
+    + (r.spacing > 0 && !fileSp ? ". The file's spacing is NOT applied: the spacing set on the card stands - type " + r.spacing
+                                  + " in Spacing to use it" : "")
     + ". The lines fill it: check the pattern, Punch Out, then Add to plan.");
   logClient("boundary_import", {name: String(name).slice(0, 120), ok: true, kind: r.kind, corners: boundary.length,
                                 in_file: r.inFile, area_m2: Math.round(a), notes: r.notes});
@@ -16674,8 +16812,10 @@ function importBoundaryText(name, text){
  *  before is replaced; the surveys made from it stay in the plan. */
 function importAreaList(name, text, r){
   const nm = String(name);
-  const rows = r.areas.map((a, i) => ({id: "A" + (i + 1), name: String(a.name || ""), pts: a.pts.map(p => ({lat: p.lat, lon: p.lon})),
-                                       holes: a.holes | 0, in_file: a.inFile | 0, dropped: a.dropped | 0}));
+  const rows = r.areas.map((a, i) => Object.assign({id: "A" + (i + 1), name: String(a.name || ""), pts: a.pts.map(p => ({lat: p.lat, lon: p.lon})),
+                                       holes: a.holes | 0, in_file: a.inFile | 0, dropped: a.dropped | 0},
+                                       // its holes kept, and its file's line spacing (2026-12-11)
+                                       (a.holePts || []).length ? {holes_pts: holesOf(a.holePts)} : {}, a.spacing > 0 ? {spacing: a.spacing} : {}));
   const had = areaList, drawn = pat.A && pat.C ? areaCarryOf(pat) : null;
   const key = nm.slice(0, 150) + "#" + areaFileHash(String(text)), runOrder = areaRunOrder(rows, asv ? {lat: asv.lat, lon: asv.lon} : null);
   // THE SAME FILE AGAIN is the same list (its key): the order set for it kept, an area removed from it back at its end
@@ -16835,6 +16975,7 @@ function areaLoad(id, why){
   if(mode === "bound") setMode("pan");
   resetPattern();
   boundary = row.pts.map(p => ({lat: p.lat, lon: p.lon})); boundaryClosed = true; boundDrag = null; patClip = null;
+  boundaryHoles = holesOf(row.holes_pts);          // its holes: the lines are cut at them (2026-12-11)
   surveyBounded = true; areaCardRing = boundary;
   L.card = id; areaPick = id;
   const c = L.carry;
@@ -16846,12 +16987,15 @@ function areaLoad(id, why){
     // ... its DIRECTION and alignment the last survey's; its SPACING its own water's (2026-11-28: the default is 3 x the
     // shallowest depth in the area, and every area is its own depth) - the carried one stands until that lands, and
     // where the chart gives none
-    pat.spAuto = true; depthSpacingAsk("area");
+    pat.spAuto = true; fitDefaultSpacing(true); depthSpacingAsk("area");
   } else seedPatternFromBoundary();
+  const fileSp = row.spacing > 0 && fileSpacingApply(row.spacing);   // its file's own spacing (2026-12-11)
   areaSeed = areaPatKey();
   const no = L.order.indexOf(id) + 1, inPlan = areaInPlan().get(id);
   $("#bnd_hint").textContent = "Area " + (no || "?") + " of " + L.order.length + " on the card: \"" + (row.name || id) + "\""
     + (inPlan ? " - IN THE PLAN already as " + surveyLabel(inPlan) + ": Add to plan adds it again" : "")
+    + (fileSp ? "; its line spacing " + row.spacing + " m, from the file" : "")
+    + (boundaryHoles.length ? "; its " + boundaryHoles.length + " hole(s) cut its lines" : "")
     + ". Set up its pattern, Punch Out, then Add to plan - the next area then comes onto the card.";
   saveAreaState(); updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();
   if(wasEdit) flashNote("The edit of " + surveyLabel(wasEdit) + " was let go: " + (row.name || id) + " is on the card.");
@@ -16880,8 +17024,9 @@ function areaAdvance(rec, row){
   showBanner(surveyLabel(rec) + " ADDED TO THE PLAN. NEXT AREA ON THE CARD: " + (L.order.indexOf(next) + 1) + " of "
     + L.order.length + ", \"" + (nr.name || next) + "\", "
     + (carried ? "at the same line direction" : "at the DEFAULT line direction (the survey added had no spacing point)")
-    + " and its line spacing 3 × its own shallowest charted depth (the note under Spacing says what it came to) - check "
-    + "its pattern, Punch Out, then Add to plan." + (left ? " " + left + " more after it to add." : " It is the last of the list to add."));
+    + (nr.spacing > 0 ? " and its line spacing " + nr.spacing + " m, its file's line_half_width_m - check its pattern, Punch Out, then Add to plan."
+                      : " and its line spacing 3 × its own shallowest charted depth (the note under Spacing says what it came to) - check "
+    + "its pattern, Punch Out, then Add to plan.") + (left ? " " + left + " more after it to add." : " It is the last of the list to add."));
 }
 /** A row's action: Load it, move it up or down the run order, or Remove it from the list. */
 function areaAct(act, id){
@@ -18234,11 +18379,32 @@ function nogoKeyBuild(){
   mark.onclick = () => { const on = !el.classList.contains("folded"); fold(on); lsSet(NOGO_KEY_FOLD_KEY, on); };
   nogoKeyShow();
 }
+// ⚠ THE KEY STANDS CLEAR OF THE PATH PLANNING CARD (the review of 2026-11-29, finding 39's "left"). Its place is the
+// chart's left edge above the cursor readout, and the Path planning card's is the same edge from the top bar down: on a
+// short window the card (z 6, as tall as the window less 150 px) came down over the key (z 5) - measured at 1100 x 800,
+// the key from 220 px down to 644 under the card's 96 to 746, 264 of its 360 px wide. A key the operator has not placed
+// now stands 10 px right of the card while the card would lie over its place (--nogokey-left, the .nogokey rule's left),
+// and goes back when the card is folded, moved or short enough; one he has placed keeps its own left and top (placePanel).
+// Asked again when the key is shown, when the key, the card or the command bar change size, on a resize, and when the
+// card is dropped (its `moved`). Returns the left it set.
+function nogoKeyClear(){
+  const key = $("#nogoKey"), card = $("#pathPanel");
+  let left = 14;
+  if(key && card && key.offsetHeight && card.offsetHeight){
+    const mr = mapEl.getBoundingClientRect(), kr = key.getBoundingClientRect(), cr = card.getBoundingClientRect();
+    const l = mr.left + 14, r = l + kr.width;            // the key's own place, wherever it stands now
+    if(cr.left < r && cr.right > l && cr.top < kr.bottom && cr.bottom > kr.top)
+      left = Math.max(14, Math.min(Math.round(cr.right - mr.left) + 10, Math.floor(mr.width - kr.width - 14)));
+  }
+  document.documentElement.style.setProperty("--nogokey-left", left + "px");
+  return left;
+}
 /** The key shown while the NOGO overlay is, with the depth floor in force. showPanel: a key placed while hidden was clamped
- *  against nothing, so it is clamped again at its real size as it shows. */
+ *  against nothing, so it is clamped again at its real size as it shows - and stands clear of the Path planning card. */
 function nogoKeyShow(){
   const el = $("#nogoKey"); if(!el) return;
   showPanel(el, nogoShow && nogo.ready);
+  nogoKeyClear();
   const dr = nogoDR();                                   // the floor drawNogo fills at: the hull's or the operator's Min depth, whichever is deeper
   const floor = (Number.isFinite(dr.min) ? dr.min : 1).toFixed(1) + " m";
   for(const t of nogoKeyTexts) t.textContent = t.dataset.label.replace("{floor}", floor);
@@ -22350,7 +22516,7 @@ function updateAisTip(e){ const tip=$("#aisTip");
   const size = [];
   if(v.length!=null) size.push(`${fmtHullM(v.length)} LOA`);
   if(v.beam!=null)   size.push(`${fmtHullM(v.beam)} beam`);
-  if(v.draught!=null)size.push(`${v.draught.toFixed(1)} m draught`);
+  if(v.draught!=null)size.push(`${v.draught.toFixed(1)} m draft`);   // the key is AIS's own spelling, the words are American
   if(v.gt!=null)     size.push(`${v.gt} GT`);
   if(size.length) rows.push(size.join(" · "));
   const ident = [];
@@ -24892,6 +25058,7 @@ window.addEventListener("mouseup", e=>{
         const s = worldPx(boundary[0].lat,boundary[0].lon,zoom);
         if(Math.hypot(s.x-o.x-(e.clientX-r.left), s.y-o.y-(e.clientY-r.top)) < 12){ closeBoundary(); return; }
       }
+      if(!boundary.length) boundaryHoles = [];     // an area drawn by hand has no holes
       boundary.push({lat:ll.lat, lon:ll.lon}); patClip=null; updatePatReadout(); saveMission(); render();
     }
   } else if(mode === "search"){                  // click sets / moves the datum
@@ -25914,6 +26081,11 @@ function cmdbarLift(){
   if(window.ResizeObserver && barEl) new ResizeObserver(cmdbarLift).observe(barEl); }
 window.addEventListener("resize", cmdbarLift);
 cmdbarLift();
+// the NOGO key's place beside the Path planning card (nogoKeyClear): asked again when the key, the card or the bar change
+// size, and on a resize - an observer is not called while the window is hidden, the resize event is
+{ const ro = window.ResizeObserver ? new ResizeObserver(nogoKeyClear) : null;
+  for(const s of ["#nogoKey", "#pathPanel", ".cmdbar"]){ const e = document.querySelector(s); if(ro && e) ro.observe(e); } }
+window.addEventListener("resize", nogoKeyClear);
 $("#nogoBtn").onclick = ()=>{                     // toggle overlay; if nogo never loaded, extract it now
   if(!nogo.ready && !nogo.busy){ refreshNogo(asv ? undefined : (nogo.failed && nogo.failed.ll) || undefined); return; }
   nogoShow=!nogoShow; updateNogoUI(); render();
@@ -27445,8 +27617,8 @@ function makeCardsResizable(){
 // step. One `panelDrag` holds whichever panel is live, and one pair of window
 // listeners serves all of them.
 //
-// `unanchor` matters: a card authored bottom- or right-anchored (LINES sits at
-// bottom:44px, AIS at a right offset) must have that anchor released the moment it is
+// `unanchor` matters: a card authored bottom- or right-anchored (LINES sits at a bottom
+// clear of the command bar, AIS at a right offset) must have that anchor released the moment it is
 // positioned by left/top, or the two fight and the card stretches instead of moving.
 // Re-apply a panel's STORED position, clamped. Always from storage, never from the DOM:
 // re-clamping the already-clamped on-screen value would RATCHET, so shrinking the window
@@ -27501,6 +27673,7 @@ window.addEventListener("mouseup", ()=>{
   const pos = {left: parseFloat(d.el.style.left), top: parseFloat(d.el.style.top)};
   if(d.o.persist) d.o.persist(pos);              // the vessel card folds position into its own prefs
   else if(d.o.key) lsSet(d.o.key, pos);
+  if(d.o.moved) d.o.moved(pos);                  // what stands clear of it asks again (the Path planning card: nogoKeyClear)
 });
 const VCARD_KEY = "asv_vcard_v1";
 const vcard = $("#vcard"), vhead = $("#vcardHead"), vreopen = $("#vReopen");
@@ -27539,7 +27712,7 @@ makeCardsResizable();      // chart-window cards: one resize mechanism, one key
 
 // --- draggable pop-out panels: one mechanism, one registration each ------- //
 // The Path planning card drags by its head (not by its Draw and fold buttons). LINES starts
-// bottom-anchored (bottom:44px) and AIS right-anchored, so both name the anchor the
+// bottom-anchored (clear of the command bar) and AIS right-anchored, so both name the anchor the
 // helper must release once they are placed by left/top. Only the header grabs — the
 // bodies scroll freely.
 const PATHPANEL_KEY  = "asv_pathpanel_pos_v1";   // the Path planning card (the SURV card's was asv_survpanel_pos_v1)
@@ -27547,7 +27720,8 @@ const LINESPANEL_KEY = "asv_linespanel_pos_v1";
 const AISPANEL_KEY   = "asv_aispanel_pos_v1";
 const lineTableEl = $("#lineTablePanel"), lineTableHead = $("#lineTablePanelHead");
 const aisTableEl  = $("#aisTablePanel"),  aisTableHead  = $("#aisTablePanelHead");
-makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold"});
+makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold",
+                                                         moved: nogoKeyClear});   // the NOGO key may stand at home again
 // the NOGO key (2026-10-18) starts bottom-anchored above the cursor readout; its fold button is not a grip
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});
 makeDraggablePanel($("#alertCard"), $("#alertHead"), {key: ALERTCARD_KEY, unanchor: "bottom", uncenter: true,
@@ -31394,7 +31568,7 @@ async function resetMission(){
   mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
              arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
              speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, surveys: []};
-  boundary = []; boundaryClosed = false;
+  boundary = []; boundaryClosed = false; boundaryHoles = [];
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
   areaList = null; areaPick = null; saveAreaList();
   try{ await areaPostChain; }catch(e){}
@@ -31402,7 +31576,7 @@ async function resetMission(){
   flashNote("Resetting — reloading fresh…");
   clearTimeout(saveTimer);                        // cancel the throttled save; persist now instead
   try{ await fetch("/api/mission", {method:"POST", headers:{"Content-Type":"application/json"},
-       body: JSON.stringify({...mission, boundary, boundary_closed: boundaryClosed, survey_bounded: surveyBounded})}); }catch(e){}
+       body: JSON.stringify({...mission, boundary, boundary_holes: boundaryHoles, boundary_closed: boundaryClosed, survey_bounded: surveyBounded})}); }catch(e){}
   await cmd("/api/cmd/reset");                     // power-cycle the sim boat server-side
   // cache-busting reload: a unique URL can't be served from any browser cache, and the
   // server sends no-store, so the page (all inline JS/CSS) always comes back fresh.

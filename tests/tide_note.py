@@ -30,7 +30,7 @@ PROVEN BY MUTATION (verified by mutation, with the checks each one actually prod
     a healthy pair starts emitting a note                     -> 5
 
 MUTATION-TESTING A PYTHON MODULE NEEDS PYTHONDONTWRITEBYTECODE=1, and this file is where
-that was learnt. Rewriting asv_console.py repeatedly in a loop puts several versions inside
+that was learned. Rewriting asv_console.py repeatedly in a loop puts several versions inside
 the mtime granularity Python uses to decide whether a cached .pyc is still valid, so a run
 can import the PREVIOUS mutation's bytecode. It is not a crash and nothing looks wrong: one
 mutation above was graded against the wrong code and reported check 2 instead of check 1,

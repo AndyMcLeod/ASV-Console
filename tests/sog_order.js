@@ -586,7 +586,7 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
               && near(sFloor.seconds, 10000 / (6 * KN), 0.01) && near(sFloor.used, m.rateAt(4) * sFloor.seconds / 3600, 1e-9)
               && near(home, m.rateAt(8) * (5000 / (7 * KN)) / 3600, 1e-9) && near(homeW, m.rateAt(7) * (5000 / (6 * KN)) / 3600, 1e-9)
               && near(homeTop, m.rateAt(10) * (5000 / (6.5 * KN)) / 3600, 1e-9)
-              // along a passage: one stretch due east is exactly the straight way's arithmetic, its length cancelling
+              // along a passage: one stretch due east is exactly the straight way's arithmetic, its length canceling
               && near(pathE / pathW, (m.rateAt(8) / 7) / (m.rateAt(7) / 6), 1e-9)
               && near(pathTop / pathW, (m.rateAt(10) / 6.5) / (m.rateAt(7) / 6), 1e-9),
         () => JSON.stringify({ a, b, c, d, z, s: [sHead, sFair, sCalm, wHead, sTop, sFloor].map((r) => [+r.seconds.toFixed(1), +r.used.toFixed(4)]),

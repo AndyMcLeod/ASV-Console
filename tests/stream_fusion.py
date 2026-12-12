@@ -175,7 +175,7 @@ check("6. a boat on a station takes that station (weight over 0.99); half way be
           SF.speed_set(on_a["u"], on_a["v"])[0], on_a["used"][0][3], [u[3] for u in mid["used"]], far, late))
 
 # ── 7. A MODEL WINDOW ────────────────────────────────────────────────────────────────────
-# 4 x 4 nodes, water only in the 2 x 2 corner at the lowest lat / lon (in a 3 x 3 grid every cell touches the centre
+# 4 x 4 nodes, water only in the 2 x 2 corner at the lowest lat / lon (in a 3 x 3 grid every cell touches the center
 # node, so no cell there is all land - the first fixture's mistake, caught by this check)
 lats, lons, ts = [21.29, 21.30, 21.31, 21.32], [-157.88, -157.87, -157.86, -157.85], [T0, T0 + 3600]
 U = [[[(s if (y < 2 and x < 2) else None) for x in range(4)] for y in range(4)] for s in (0.2, 0.4)]
@@ -742,18 +742,18 @@ class _Resp:
 seen = []
 
 
-def _probe_with(behaviour):
+def _probe_with(behavior):
     real_ecc, real_open = C.currents.ensure_cycle_covering, C.urllib.request.urlopen
     C.currents.ensure_cycle_covering = lambda *a, **k: (None, False)
 
     def fake_open(req, timeout=None, **_k):         # **_k: the console's readers pass context= (enc_acquire 10d)
         url = getattr(req, "full_url", str(req))
         seen.append(url)
-        if behaviour == 503:
+        if behavior == 503:
             raise _ue.HTTPError(url, 503, "Service Unavailable", {}, None)
-        if behaviour == 404:
+        if behavior == 404:
             raise _ue.HTTPError(url, 404, "Not Found", {}, None)
-        if behaviour == "refused":
+        if behavior == "refused":
             raise _ue.URLError("connection refused")
         return _Resp()
     C.urllib.request.urlopen = fake_open
@@ -762,7 +762,7 @@ def _probe_with(behaviour):
         m._lock, m._force = threading.Lock(), threading.Event()
         m._ofs, m._tag, m._cur, m._last = "wcofs", None, None, {}
         m._no_cycle_why, m._sampled_at, m._error = None, None, None
-        m._sources = SF.StreamSources(os.path.join(TMP, "mon6_%s" % behaviour), fetch=dead_fetch, start=False)
+        m._sources = SF.StreamSources(os.path.join(TMP, "mon6_%s" % behavior), fetch=dead_fetch, start=False)
         m._pass((33.7366, -118.2667), True)                  # Port of Los Angeles: no station in reach
         return dict(m._last)
     finally:

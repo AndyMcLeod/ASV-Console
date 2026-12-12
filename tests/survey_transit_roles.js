@@ -42,7 +42,7 @@
 //
 //   ⚠ NOT turnZoneM()'s scale, which measures a-to-a. Consecutive lines of a boustrophedon
 //   alternate direction, so their `a` ends are at OPPOSITE ends of the pattern and that
-//   number is ~the LINE LENGTH. Fine for "am I manoeuvring near a line end", which is all
+//   number is ~the LINE LENGTH. Fine for "am I maneuvering near a line end", which is all
 //   turnZoneM is asked; useless for "is this gap a reversal". Check 8 pins the difference.
 
 function __crash(e) {
@@ -129,7 +129,7 @@ eval([
   "function __scale(){ return reversalScaleM(); }",
 ].join("\n"));
 
-// --- a real two-region plan, in metres off a local origin -------------------- //
+// --- a real two-region plan, in meters off a local origin -------------------- //
 const LAT0 = 38.8000, LON0 = -75.1300;
 const MLON = M_PER_DEG_LAT * Math.cos(LAT0 * Math.PI / 180);
 const P = (dn, de) => ({ lat: LAT0 + dn / M_PER_DEG_LAT, lon: LON0 + de / MLON });
@@ -196,7 +196,7 @@ check("3. THE REPORT: the gap to the next coverage REGION is not",
 
 check("4. ... and the LAST line has no next line, so nothing after it is a reversal",
       () => !isReversalGap(4) && !isReversalGap(9),
-      "the manoeuvre after the final line is the RTH, or a loiter");
+      "the maneuver after the final line is the RTH, or a loiter");
 
 // --- 5-7. the roles the boat actually gets, driving the REAL accumLineTime -- //
 // Region A: line 1 (wp 1), reversal to line 2, line 2 (wp 3), reversal, line 3 (wp 5).
@@ -269,12 +269,12 @@ check("7d. ... and the reversal INSIDE region B is a turn like any other",
 {
   plan();
   fly([0, 5], [0, 145], 1);                       // run line 1 first, so a reversal is possible
-  const L2mid = [60, 75];                         // dead centre of line 2, which runs 150 -> 0 m east
+  const L2mid = [60, 75];                         // dead center of line 2, which runs 150 -> 0 m east
   const onL2Leg  = (tick(L2mid[0], L2mid[1], 270, 3), runLineIdx);   // wp 3 IS line 2's own leg
   const crossing = (tick(L2mid[0], L2mid[1], 270, 6), runLineIdx);   // wp 6 is the region HOP
   check("6d. THE REPORT: sitting ON a line while running a different leg highlights nothing",
         () => onL2Leg === 1 && crossing === -1,
-        () => "same position and heading, dead centre of line 2 - on its own leg runLineIdx="
+        () => "same position and heading, dead center of line 2 - on its own leg runLineIdx="
               + onL2Leg + ", merely crossing it runLineIdx=" + crossing
               + " (-1 = no line highlighted)");
 
@@ -338,10 +338,10 @@ plan();
               + " s billed wholly at the survey speed");
 }
 
-// --- 13. a plan this walk does not recognise falls back, it does not zero --- //
+// --- 13. a plan this walk does not recognize falls back, it does not zero --- //
 {
   plan({ waypoints: [P(0,0), P(0,150), P(999,999)] });     // not the shape commitPattern builds
-  check("13. an unrecognised waypoint chain returns null, never a silent zero",
+  check("13. an unrecognized waypoint chain returns null, never a silent zero",
         () => committedRoleLengths() === null,
         "a zero would read as 'no survey' on the card; null makes the caller fall back");
   // BOTH refusals, because there are two and asserting one let a mutation change the other
@@ -384,7 +384,7 @@ plan();
   // The waypoints are COPIES of the endpoints, the way commitPattern writes them — not the
   // same objects. Sharing identity would make distTo exactly zero and leave check 15d
   // unable to feel any error at all, which is how it first passed against a mutated
-  // LINE_MATCH_M of a ten-thousandth of a metre.
+  // LINE_MATCH_M of a ten-thousandth of a meter.
   const cp = p => ({ lat: p.lat, lon: p.lon });
   plan({
     lines: LINES.map(([a, b]) => ({ a: cp(a), b: cp(b), lead_in_m: LEAD_IN, lead_out_m: LEAD_OUT })),

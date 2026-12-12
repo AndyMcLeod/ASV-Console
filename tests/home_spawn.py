@@ -58,7 +58,7 @@ crash as its own outcome, never as "caught"):
     but ONLY after 2e was rewritten - twice. It first CRASHED the harness instead of
     failing a check: the suite died at an unguarded call and printed NO FAIL line at all,
     which a mutation runner cannot tell from a pass. The first rewrite asserted the
-    console was still ANSWERING - and it was: a nan home serialises fine and /api/state
+    console was still ANSWERING - and it was: a nan home serializes fine and /api/state
     returns it, so the check passed, the suite took (nan, nan) as its RTH target, and died
     four checks later. The invariant that actually matters is that HOME IS STILL A USABLE
     COORDINATE, because every check below steers to it. Now the abort reads
@@ -69,7 +69,7 @@ crash as its own outcome, never as "caught"):
   * the isfinite() guard dropped ALONE                             -> SURVIVES, correctly:
     -90.0 <= x <= 90.0 is already False for inf, -inf and nan (every nan comparison is),
     so nothing could reach it. It was deleted rather than kept - a guard that cannot be
-    earned is not defence in depth, it is dead code.
+    earned is not defense in depth, it is dead code.
   * THE SHIPPED DEFECT RESTORED: sethome loses its link guard      -> caught by 9 alone
   * THE OTHER HALF RESTORED: connect keeps the dead boat's status  -> caught by 10 alone
     (the two halves are independent and independently earned - neither check covers the
@@ -250,17 +250,17 @@ try:
     # 2. TWO SOURCES FOR ONE FIELD, and both need pinning - which is why this is now four
     # checks. Until 2026-08-08 a supplied position was DISCARDED and check 2 asserted
     # exactly that; the operator asked for the chart's right-click point to set HOME, so an
-    # explicit lat/lon is honoured. THE HAZARD THE OLD RULE GUARDED HAS NOT GONE AWAY - RTH
+    # explicit lat/lon is honored. THE HAZARD THE OLD RULE GUARDED HAS NOT GONE AWAY - RTH
     # still drives to HOME - it has moved to where the operator can see it: the client
     # warns when the chosen point is inside the keep-out model, and RTH refuses a route it
     # cannot plan. What this suite must hold is that each source lands where it says, that
     # neither silently stands in for the other, and that a coordinate is validated as input.
 
-    # 2a. AN EXPLICIT POINT IS HONOURED EXACTLY - not nudged, not rounded toward the boat.
+    # 2a. AN EXPLICIT POINT IS HONORED EXACTLY - not nudged, not rounded toward the boat.
     chosen = {"lat": here[0] + 0.5, "lon": here[1] + 0.5}
     cmd(port, "/api/cmd/sethome", chosen)
     st = state(port)
-    check("2a. sethome HONOURS an explicit lat/lon - home lands on the chosen point",
+    check("2a. sethome HONORS an explicit lat/lon - home lands on the chosen point",
           lambda: st.get("home") is not None
           and dist_m((st["home"]["lat"], st["home"]["lon"]),
                      (chosen["lat"], chosen["lon"])) < 1
@@ -332,7 +332,7 @@ try:
         _hb = st_bad.get("home") or {}
         _hlat, _hlon = _hb.get("lat"), _hb.get("lon")
         # USABLE, not merely PRESENT. The first version of 2e asked only whether the console
-        # was still answering - and it WAS: a NaN home serialises fine and /api/state returns
+        # was still answering - and it WAS: a NaN home serializes fine and /api/state returns
         # it happily. The suite passed 2e, took (nan, nan) as its RTH target, and died four
         # checks later. The fault is not "the console fell over", it is "a coordinate that is
         # not a coordinate reached the field Return-to-Home drives to", so that is what gets
@@ -381,7 +381,7 @@ try:
     cmd(port, "/api/cmd/rth")
     st = wait_for(port, lambda s: s.get("behavior") == "rth", limit=10)
     d0 = dist_m(pos(st), home)
-    check("4. Return-to-Home runs as a behaviour, aimed while still far out",
+    check("4. Return-to-Home runs as a behavior, aimed while still far out",
           lambda: st.get("behavior") == "rth" and st.get("run") == "running" and d0 > 300,
           lambda: "behavior=%s run=%s %.0f m to go" % (st.get("behavior"), st.get("run"), d0))
     st = wait_for(port, lambda s: dist_m(pos(s), home) < 120, limit=180)
@@ -406,7 +406,7 @@ try:
 
     # 7-8. AN ACCEPTED SPAWN IS A FULL POWER-CYCLE AT THE POINT. Fresh boat THERE, SAFE,
     # new identity - and home re-arms at the NEW position: the old home belongs to the
-    # old life, and an RTH that still aimed at it would cross a kilometre of water the
+    # old life, and an RTH that still aimed at it would cross a kilometer of water the
     # operator never planned.
     target = (home[0], home[1] + 0.012)              # ~1.0 km east
     cmd(port, "/api/cmd/spawn", {"lat": target[0], "lon": target[1]})

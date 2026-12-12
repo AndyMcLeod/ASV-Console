@@ -11,7 +11,7 @@
 // Check 1 asserts the guard.js half of that directly, because an assertion nobody runs is
 // prose. This file is where a grant actually STANDS.
 //
-// ⚠ EVERY CHECK PRINTS THE METRES AND THE FEATURE IT DECIDED ON. A check that passed for the
+// ⚠ EVERY CHECK PRINTS THE METERS AND THE FEATURE IT DECIDED ON. A check that passed for the
 // wrong reason is invisible without them, and three of this design's own rules turn on a
 // number being on one side of a threshold rather than on a branch being taken.
 
@@ -227,7 +227,7 @@ check("12b. PROVEN BY MUTATION: a flat 5 m give is UNDETECTABLE at the recorded 
   () => {
     // The grant ends when berthClearM < cMax - give. With a FLAT 5 m give that threshold is
     // NEGATIVE at a 0.97 m berth, so no clearance she can physically report ever crosses it -
-    // she can lose every centimetre of the water she has and the test cannot fire. The
+    // she can lose every centimeter of the water she has and the test cannot fire. The
     // self-scaling give puts the threshold at 0.47 m, inside the range she actually reports.
     const cMax = 0.9724;
     return (cMax - 5.0) < 0 && (cMax - B.recessionGiveM(cMax)) > 0;
@@ -631,7 +631,7 @@ check("10c. escapeCourse is asked of the TRUE model, so an escape never steers t
     + "usually reads clear, which is exactly the state that must not put the bar out: a blank "
     + "bar cannot tell 'nothing is wrong' from 'the helm is standing down'");
 
-  check("15g. the bar's four buttons are RELABELLED back by every state that shares them",
+  check("15g. the bar's four buttons are RELABELED back by every state that shares them",
     () => /\$\("#gb_drop"\)\.textContent\s*=\s*"LEAVE IT HOLDING"/.test(HC)
           && /\$\("#gb_proceed"\)\.textContent\s*=\s*"PROCEED/.test(HC)
           && /\$\("#gb_drop"\)\.textContent\s*=\s*"DROP THE GRANT"/.test(HC)
@@ -687,7 +687,7 @@ check("1b. maybeLatchBerth() is CALLED from onState - without it the whole featu
   + "{none:true} at its first line, and every frame was today's console - which looks exactly "
   + "like a working feature until the day it is needed");
 
-check("1c. ... and the latch is bounded by the three things that stop it being a licence (R1)",
+check("1c. ... and the latch is bounded by the three things that stop it being a license (R1)",
   () => {
     const fn = HC.slice(HC.indexOf("function maybeLatchBerth"),
                         HC.indexOf("function maybeLatchBerth") + 1200);
@@ -695,7 +695,7 @@ check("1c. ... and the latch is bounded by the three things that stop it being a
            && /nogo\.ready/.test(fn) && /isBerth\(/.test(fn);
   },
   "one attempt per session-at-rest, a fix and a ready model, run_seq === 0, and R2's own "
-  + "berth test. A boat SET ONTO a pier at 14:30 has run_seq > 0 and is hundreds of metres "
+  + "berth test. A boat SET ONTO a pier at 14:30 has run_seq > 0 and is hundreds of meters "
   + "from any latched berth, so she gets NO grant and today's full ladder including the helm");
 
 // ── R16: THE GRANT LIVES ON THE SERVER, AND THE RECORDING CAN ANSWER FOR IT ────────────

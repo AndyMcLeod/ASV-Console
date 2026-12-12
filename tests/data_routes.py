@@ -48,7 +48,7 @@ that hold now, and what each one is protecting against, are in the block above n
     400 - which reads "(no geocoder, or no such place)" for both causes, so the old
     condition skipped whenever a lookup failed for any reason at all;
   * and 12g and 12i skip on the console's own `chart_failed` (2026-11-21): NOAA's chart
-    host went dark, the snap could not read a chart, and 12g FAILED as "a town centre is on
+    host went dark, the snap could not read a chart, and 12g FAILED as "a town center is on
     land" while 12i PASSED on the outage's note. Never keyed on snapped False, which is
     also the honest answer for a place with no water near it. 12g's detail prints the
     console's note now.
@@ -82,7 +82,7 @@ RUNNING them, each noted where it was fixed:
   * PRODUCT: /api/tide's handler BLOCKS instead of answering -> NOTHING RED HERE, BY DESIGN.
     Check 3 skips and the suite passes: this suite cannot tell a blocked handler from a
     stalled CO-OPS and does not pretend to. tests/http_contract.py check 14 is what covers
-    that, and the same mutation reds 14 (and 6) there - verified. That division of labour is
+    that, and the same mutation reds 14 (and 6) there - verified. That division of labor is
     why both suites moved together rather than this one alone.
 
 PROVEN BY MUTATION - eight mutations RUN, 8/8 caught after one weak check was exposed and
@@ -726,7 +726,7 @@ try:
     # the moment apply_vessel runs. The respawn-dropped mutation SURVIVED the
     # gauge-only version of this check. What a respawn uniquely produces is the
     # POSITION: the new boat comes up at ITS OWN spawn, a lake eight hundred
-    # kilometres from Lewes.
+    # kilometers from Lewes.
     # ⛔ THE SPAWN HALF OF THIS CHECK WAS INVERTED ON 2026-08-15 - READ BEFORE "FIXING".
     # It used to demand the boat come up at the NEW VESSEL'S spawn, because a hull file
     # owned its own start position. Andy changed that: "change initialization to select
@@ -758,7 +758,7 @@ try:
     # ASV. the ASV selection is a good model. All entries made by user will be added to
     # drop down selection as retained values." Until this each vessel file carried its own
     # spawn, so choosing the DriX chose Lewes, and the chart opened on a hard-coded Erie
-    # centre that belonged to neither the vessel nor any base.
+    # center that belonged to neither the vessel nor any base.
     _c, pr = api(port, "/api/ports")
     ids = [q["id"] for q in (pr.get("ports") or [])]
     check("10. /api/ports lists the bases and names an active one",
@@ -890,20 +890,20 @@ try:
               cf == 200 and gf.get("active") == "nome_alaska"
               and "Nome" in (found.get("geocoded") or ""),
               "active=%s geocoded=%s" % (gf.get("active"), found.get("geocoded")))
-        # 12g. THE CHECK THAT MATTERS. A geocoder returns a TOWN CENTRE, which is on
+        # 12g. THE CHECK THAT MATTERS. A geocoder returns a TOWN CENTER, which is on
         # land; taking it as a survey home port spawns the boat inland and refuses every
         # route out. The console must move it to charted water this hull can float in.
         place = found.get("place") or {}
         moved = found.get("moved_m")
         # ⚠ A CHART THAT COULD NOT BE READ IS A SKIP, NOT A FINDING (2026-11-21). NOAA's chart host went dark and this
-        # FAILED with "berth in 0.0 m, moved 0 m (a town centre is on land)" - a guess at the cause, because the
+        # FAILED with "berth in 0.0 m, moved 0 m (a town center is on land)" - a guess at the cause, because the
         # console's own note was never printed. Keyed on the console's `chart_failed`, never on snapped False, which is
         # also the answer for a place with no water near it - the case 12g exists to catch.
         if found.get("chart_failed"):
             skip("12g", "the console could not read the chart - the water snap not exercised (%s)"
                  % (found.get("note") or "no note"))
         else:
-            check("12g. the geocoded PLACE CENTRE is snapped to charted navigable water",
+            check("12g. the geocoded PLACE CENTER is snapped to charted navigable water",
                   found.get("snapped") is True and (found.get("depth_m") or 0) > 0
                   and moved is not None,
                   "place %.4f,%.4f -> berth in %.1f m, moved %.0f m - %s"
@@ -923,7 +923,7 @@ try:
               lambda: "boat lat %s vs berth %s" % (latn, gf["spawn"]["lat"]))
 
     # 12i. A PLACE WITH NO NAVIGABLE WATER IS STILL HONEST. Landlocked: the port is
-    # created at the place centre so the operator can see where they asked for, but it is
+    # created at the place center so the operator can see where they asked for, but it is
     # FLAGGED unverified with the reason - never presented as a berth.
     # ⚠ THE `if ci == 200` THAT USED TO GUARD THIS CHECK DROPPED IT IN SILENCE - no skip
     # line, no failure, one fewer check in the count. The code is now inside the check, so a

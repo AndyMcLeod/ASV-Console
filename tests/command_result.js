@@ -224,7 +224,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 
 let fails = 0, ran = 0;
@@ -1453,7 +1453,7 @@ console.log("\n-- 15-18: an unreadable answer is an answer, and there is ONE tes
 // 17. ONE SPELLING, counted in the page's own source. The page carried FOUR textual forms of
 // this single question and two of them were wrong on the answer 15 produces. The count is
 // the check: a new call site that invents a fifth is what this is here to catch, and it is
-// exactly how the two wrong ones arrived - a new site copies whichever neighbour it can see.
+// exactly how the two wrong ones arrived - a new site copies whichever neighbor it can see.
 {
   // ⚠ COMMENTS ARE NOT CODE, and this check first went red on its own explanation of
   // itself - and on a note at :3268 describing the very bug it guards. Line comments are
@@ -1990,7 +1990,7 @@ function codeOnlyH(){ return H.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/
 
 // 36. ⚠ THE GENERATION LIVES IN setPlanIntent, AND THIS SUITE MODELS THAT FUNCTION RATHER
 // THAN GRABBING IT - it resets five guard-episode variables and would drag the whole guard in
-// with it. So the behavioural checks above cannot see the page's own `planGen++` move, and a
+// with it. So the behavioral checks above cannot see the page's own `planGen++` move, and a
 // mutation deleting it survived ten suites. Pinned at the source, with the reason recorded:
 // it must sit in the ONE function called at every site that installs a new commanded route
 // and at neither of the two that amend one.
@@ -2136,7 +2136,7 @@ function codeOnlyH(){ return H.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/
 // ⚠⚠ THIS IS A SOURCE CHECK AND IT IS WEAK, SAID OUT LOUD. No suite builds the Mission
 // card, so this can see that the term is THERE and never that it is right; a call site in the
 // source is not a call at runtime. It exists to stop the term being silently dropped. The
-// behaviour that matters - that the claim ends when the operator commands her somewhere - is
+// behavior that matters - that the claim ends when the operator commands her somewhere - is
 // held by 39, 40 and 41, which are driven.
 {
   // ⚠ STRIP FIRST, THEN MATCH. This repo has twice had a source check match the
@@ -2152,7 +2152,7 @@ function codeOnlyH(){ return H.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/
         (/escapeThrottle\s*\?\s*"high"/.test(row)
           ? "the row carries the claim, and the tooltip names it"
           : "the row computes the role speed with no escape term - it warns on every escape")
-          + ". Weak by construction: 39-41 are what hold the behaviour");
+          + ". Weak by construction: 39-41 are what hold the behavior");
 }
 
 // ⚠⚠ 43-46. WHAT THE CARD MAY SAY ABOUT A ROUTE IT DOES NOT HOLD.

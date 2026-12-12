@@ -15,9 +15,9 @@
 //
 //   node tests/ais_table.js      # exit 0 = pass, 1 = fail   (stdlib Node, no deps)
 //
-// These are SOURCE-SHAPE assertions plus one behavioural check on the cell writer, in the
+// These are SOURCE-SHAPE assertions plus one behavioral check on the cell writer, in the
 // house style of ui_split.js and panel_drag.js: the patch algorithm needs a DOM, and which
-// nodes a browser preserves is not observable from Node. THE LIVE BEHAVIOUR WAS VERIFIED IN
+// nodes a browser preserves is not observable from Node. THE LIVE BEHAVIOR WAS VERIFIED IN
 // A REAL BROWSER and is worth recording, because these checks cannot see it:
 //
 //     a stamped row survived a poll as the SAME NODE (dataset stamp intact)
@@ -118,7 +118,7 @@
 // `FAIL 17c.` scraper note above. It honors ASV_HTML now.
 //
 // ⚠ TWO OF THE TWELVE THEN SURVIVED HONESTLY, and both were source-shape checks standing in
-// for behaviour. Setting `miss = 2` walked past 6, 6b and 6c with every line they look for
+// for behavior. Setting `miss = 2` walked past 6, 6b and 6c with every line they look for
 // still present and doing the wrong thing - that is the REPORTED FAULT, unguarded - so 6d
 // lifts the real sweep out of renderAisTable and drives it over two updates. And 7b asserted
 // `nodeValue === "1.5"` after an unchanged write, which is true whether or not it was
@@ -243,7 +243,7 @@ check("3. rows are keyed by MMSI, so a contact keeps its node between polls",
 check("4. an existing row is looked up and REUSED before a new one is made",
       () => /existing\.get\(key\)/.test(RENDER) && /aisMakeRow\(\)/.test(RENDER)
             && /if\s*\(\s*tr\s*\)\s*existing\.delete\(key\)/.test(RENDER),
-      "found -> reuse; missing -> create. Creating unconditionally is the old behaviour");
+      "found -> reuse; missing -> create. Creating unconditionally is the old behavior");
 
 // 5. Sorting by range means the order changes constantly. Moving a node preserves it;
 // re-creating it in the new position does not.
@@ -516,8 +516,8 @@ const states = (rows) => rows.map((x) => x.k + ":" + x.state).join(" ");
         () => "after a reload: " + reloaded + " (before it: " + after + ")");
 }
 
-// 7. BEHAVIOURAL. Writing an identical string to a text node still collapses a selection
-// inside it, so the guard is not an optimisation - it is the reason a selection survives a
+// 7. BEHAVIORAL. Writing an identical string to a text node still collapses a selection
+// inside it, so the guard is not an optimization - it is the reason a selection survives a
 // poll where nothing about that row changed.
 eval(grab("setCellText"));
 const writes = [];
@@ -530,7 +530,7 @@ check("7. a cell is written ONLY when its text changed",
       () => writes.length === 1 && writes[0] === "6.9" && fakeNode.textContent === "6.9",
       () => "writes: " + JSON.stringify(writes) + " (an identical write still kills a selection)");
 
-// 7b. BEHAVIOURAL, and the other half of "update values independently". `textContent = s`
+// 7b. BEHAVIORAL, and the other half of "update values independently". `textContent = s`
 // DESTROYS the cell's text node and creates a new one, so every changed cell was a
 // remove-plus-add in the DOM even though the ROW was correctly reused. Measured on a
 // six-contact feed before the fix: 51 node removals and 51 insertions across three updates,
@@ -567,7 +567,7 @@ check("8. the row template provides the marker and name spans the patch writes t
             && /querySelector\("\.aisNm"\)/.test(RENDER) && /querySelector\("\.aisMk"\)/.test(RENDER),
       "setCellText ignores a null node, so a typo here would fail silently");
 
-// --- AIS CONTACTS: the same glyph as our own boat, in the operator's colours ----------
+// --- AIS CONTACTS: the same glyph as our own boat, in the operator's colors ----------
 // Andy, 2026-08-28: "it will be an isosceles triangle with the sharp end pointed toward
 // the line of travel. green for cargo vessels, grey for military, blue for fishing, black
 // for tug or tug and tow and pink for sailing."
@@ -590,7 +590,7 @@ check("8. the row template provides the marker and name spans the patch writes t
 
   // 10. THE FIVE THE OPERATOR NAMED. Asserted by HUE, not by matching a hex string: the
   // requirement is "green", not "#3fbf6b", and pinning the literal would make a legibility
-  // tweak within the same colour read as a regression.
+  // tweak within the same color read as a regression.
   const isGreen = (c)=>{ const n=parseInt(hex(c).slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
     return g > r + 40 && g > b + 40; };
   const isBlue  = (c)=>{ const n=parseInt(hex(c).slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
@@ -600,29 +600,29 @@ check("8. the row template provides the marker and name spans the patch writes t
   const isGrey  = (c)=>{ const n=parseInt(hex(c).slice(1),16), r=(n>>16)&255, g=(n>>8)&255, b=n&255;
     return Math.max(r,g,b) - Math.min(r,g,b) < 24 && lum(c) > 0.4; };
   const isBlack = (c)=> lum(c) < 0.15;
-  check("10. cargo is GREEN, military GREY, fishing BLUE, tug BLACK, sailing PINK",
+  check("10. cargo is GREEN, military GRAY, fishing BLUE, tug BLACK, sailing PINK",
         isGreen(AIS_COL.cargo) && isGrey(AIS_COL.military) && isBlue(AIS_COL.fishing)
         && isBlack(AIS_COL.tug) && isPink(AIS_COL.sailing),
         "cargo " + AIS_COL.cargo + ", military " + AIS_COL.military + ", fishing "
         + AIS_COL.fishing + ", tug " + AIS_COL.tug + ", sailing " + AIS_COL.sailing);
 
-  // 11. NO TWO CATEGORIES SHARE A COLOUR. Two ship types the same colour on a crowded
-  // harbour is the same as having no colour scheme - and adding the operator's five DID
+  // 11. NO TWO CATEGORIES SHARE A COLOR. Two ship types the same color on a crowded
+  // harbor is the same as having no color scheme - and adding the operator's five DID
   // collide with what was there (passenger held the green, hsc a pink close to sailing's).
   {
     const seen = new Map(), dupes = [];
     for (const k of Object.keys(AIS_COL)) {
-      if (k === "unknown") continue;                 // deliberately shares `other`'s grey
+      if (k === "unknown") continue;                 // deliberately shares `other`'s gray
       const c = hex(AIS_COL[k]);
       if (seen.has(c)) dupes.push(seen.get(c) + "/" + k); else seen.set(c, k);
     }
-    check("11. no two ship categories are drawn the same colour",
+    check("11. no two ship categories are drawn the same color",
           dupes.length === 0, dupes.length ? dupes.join(", ") : Object.keys(AIS_COL).length + " categories");
   }
 
   // 12. A BLACK HULL ON A NEAR-BLACK CHART NEEDS A LIGHT EDGE, or the tug is invisible.
   // The outline is picked from the fill's luminance rather than fixed, so this holds for
-  // any colour added later - which is why it is asserted through the real function.
+  // any color added later - which is why it is asserted through the real function.
   {
     // the eval brings its OWN `function glyphOutline` declaration into this scope,
     // so declaring one here as well is a redeclaration - let the source provide it
@@ -944,7 +944,7 @@ check("8. the row template provides the marker and name spans the patch writes t
               && /&#10;More: Operations manual 6\.5 Traffic$/.test(tip)          // (the markup's own text: &#10; is its line break)
               && /pointing the way her bow does: her true heading; her course over the ground only while/.test(OPS65)
               && /a dashed circle when she is stopped and reports no heading/.test(OPS65)
-              && /STOPPED AT A CHARTED BERTH/.test(OPS65)
+              && /stopped at a charted berth/i.test(OPS65)     // (its lead-in is bold sentence case: tests/manual_form.js)
               && !/Triangles point along course/.test(tip) && !/Situational awareness only/.test(tip),
         () => "title: " + tip.slice(0, 160));
 }

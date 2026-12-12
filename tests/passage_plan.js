@@ -501,7 +501,7 @@ const FLOOR = 30;
   setT(s9, 128, 128, 10);
   for (let r = 160; r <= 164; r++) for (let c = 158; c <= 166; c++) setT(s9, c, r, 10);
   const p9b = C.planPassage({ grids: [s9], floorDm: FLOOR, points: [ll(s9, 60, 128), ll(s9, 200, 200)] });
-  check("9b. A SHORTCUT FROM A VERTEX A DANGER TOUCHES IS NO LICENCE: through a one-cell gap a danger touches, then ROUND "
+  check("9b. A SHORTCUT FROM A VERTEX A DANGER TOUCHES IS NO LICENSE: through a one-cell gap a danger touches, then ROUND "
         + "a shoal - the taut route says ONE narrow stretch (the gap), not two (the shoal crossed)",
         () => !p9b.legs[0].error && p9b.legs[0].narrow.length === 1,
         () => (p9b.legs[0].error || "planned") + ", narrow " + JSON.stringify((p9b.legs[0].narrow || []).map((n) => n.lenM | 0)));
@@ -525,7 +525,7 @@ const FLOOR = 30;
       if (cc >= 30 && cc <= 40 && rr >= 70 && rr <= 80) shoalHit.push([cc, rr]);
     }
   check("9c. ... THE RULE ITSELF, on a path that bends AT a cell a danger touches: the shortcut from there to the end "
-        + "would cross a shoal the path went round - not taken (the bend is no licence)",
+        + "would cross a shoal the path went round - not taken (the bend is no license)",
         () => taut9.some((c) => c.gx === TX * N + 10 && c.gy === TY * N + 50) && shoalHit.length === 0,
         () => "taut " + taut9.map((c) => (c.gx - TX * N) + "," + (c.gy - TY * N)).join(" ") + "; shoal cells crossed " + shoalHit.length);
 
@@ -560,7 +560,7 @@ const FLOOR = 30;
   // ── the page's block, lifted ────────────────────────────────────────────────────────────────────────────────────
   const fuelSrc = [grab("fuelFmt"), grab("fuelPct")].join("\n");
   const fmtDist = (m, dp) => m < 1000 ? Math.round(m) + " m" : (m / 1852).toFixed(dp == null ? 2 : dp) + " nm";   // units.js's SAE shape, `dp` honored
-  const fmtDur = (s) => Math.floor(s / 3600) + "h " + String(Math.round((s % 3600) / 60)).padStart(2, "0") + "m";
+  const fmtDur = require("../static/js/units.js").fmtDur;   // the shipped one ("1 h 5 min", 2026-12-11)
   const world = (o) => {
     const w = Object.assign({ posts: [], gets: [], fetches: [], banners: [], notes: [], logs: [], renders: 0, workerMsgs: [],
                               asv: { lat: 43.07, lon: -70.71 }, transit: [], seq: [], model, kn: 7, status: { fuel_l: 200 },
@@ -1681,7 +1681,7 @@ const FLOOR = 30;
   const arcs = W18.ops.filter((o) => o[0] === "arc");
   const portR = Math.abs(C.PORT_R_M / 111320);
   check("18. THE DRAWING: each planned leg's line through its points; the failed leg straight; a mark per narrow stretch; "
-        + "a circle per port (" + P12.filter((p) => p.port).length + ") the port's radius; the reserve mark, labelled 20%",
+        + "a circle per port (" + P12.filter((p) => p.port).length + ") the port's radius; the reserve mark, labeled 20%",
         () => ops.filter((k) => k === "lineTo").length === 2 + 1 + 1 && arcs.length === 1 + 3 + 1
               && arcs.filter((a) => Math.abs(a[3] - portR) < 1e-9).length === 3
               && W18.ops.some((o) => o[0] === "fillText" && o[1] === "20%"),

@@ -175,7 +175,7 @@ la, lo = LAT0 + D * node[0], LON0 + D * node[1]
 at = c.at(la, lo, CYCLE + timedelta(hours=2))
 wu, wv = value(2, *node)
 # THE LAND NODE IN THE CACHE, not asked through c.at(): at a node a hair's float jitter puts the bilinear stencil on its
-# neighbours, and currents blends their water in by design (the first draft of this check expected None there).
+# neighbors, and currents blends their water in by design (the first draft of this check expected None there).
 by, bx = round((c.lat0 - LAT0) / D), round((c.lon0 - LON0) / D)
 land_i = (7 - by) * c.nx + (5 - bx)
 water_i = (node[0] - by) * c.nx + (node[1] - bx)

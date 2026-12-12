@@ -145,7 +145,7 @@ const makePage = (W) => new Function("W", "banners", "distTo", "azTo", "\"use st
   "  return {S, N, W: Wd, E}; };" +
   // the page's projection, replaced by a flat one so a pixel distance in the checks is a stated number
   "const originPx = () => ({ x: 0, y: 0 });" +
-  // the map centre and the model's own bounding-box test: identifyAt skips a keep-out whose box is out of
+  // the map center and the model's own bounding-box test: identifyAt skips a keep-out whose box is out of
   // reach, which is what keeps a 1,078-feature model off the main thread (measured live at 210-320 ms without)
   "const center = { lat: " + LAT + ", lon: " + LON + " };" +
   "const inBB = W.inBB;" +

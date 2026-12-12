@@ -63,7 +63,7 @@
 //
 // ⚠ AND ONE MUTATION HAD TO BE REWRITTEN because the first version produced INVALID code:
 // forcing the helm branch with `if (false)` made it format a null into its own reason
-// string and throw. A mutation must exhibit the wrong BEHAVIOUR, not merely break.
+// string and throw. A mutation must exhibit the wrong BEHAVIOR, not merely break.
 //
 // ⚠ AND REFUSING IS A REAL ANSWER (check 9). Boxed in on every heading, `escapeCourse`
 // returns null rather than the least-bad direction. A confident-looking escape that still
@@ -94,7 +94,7 @@ function check(name, cond, detail) {
   if (!ok) fails++;
 }
 
-// A pier lying east-west, its near face `n0` metres north of the boat.
+// A pier lying east-west, its near face `n0` meters north of the boat.
 function wall(n0) {
   const r = [{ e: -400, n: n0 }, { e: 400, n: n0 },
              { e: 400, n: n0 + 300 }, { e: -400, n: n0 + 300 }];
@@ -140,7 +140,7 @@ check("4. the SAME approach with the set carrying you AWAY is still only HOLD",
 // regression: *"reach versus danger... firing on a 1 cm clip is not danger."* The old rung
 // fired on the mere EXISTENCE of a drift entry inside the 45 s look-ahead, so its trigger
 // distance was exactly `buf + 45 s x |set|` - 45.5 m at the strongest set in his own record,
-// against a planner that clips plans to the buffer within centimetres. Here the boat is
+// against a planner that clips plans to the buffer within centimeters. Here the boat is
 // 30 m off a pier face with 2 kn setting it on: stopping does not PREVENT contact, but it
 // postpones it by 27 s, and 27 s is more than the decision margin this console has always
 // used (HOLD_S). So the ladder holds, alarms, and escalates if it keeps closing - which is
@@ -303,7 +303,7 @@ check("7. a point already inside the buffer reports zero seconds, not 'no entry'
   // ⚠⚠ AND THE WHOLE SUITE STAYED GREEN WHEN THAT CHANGED. Capping the escape moved this
   // geometry from 92.5 m to 33.9 m and all 26 checks passed, because not one of them asserted
   // anything about the distance. That is what these are for, and it is why "the suite is
-  // green" is never evidence that a behaviour is covered.
+  // green" is never evidence that a behavior is covered.
   //
   // ⚠ AND THEY ARE DRIVEN FROM AN IN-EXTREMIS STATE, WHICH `P` IS NOT. With SET_ON the
   // drift reaches the buffer from P in 24.5 s, against a HELM_S of 20 - so the helm rung never
@@ -533,7 +533,7 @@ check("11. no ground track means no predicted entry — and the next tick will s
 // ⚠ EXTRACTED FROM THE PAGE SO IT CAN BE TESTED AT ALL. The release check in
 // clearance_guard.js was a source-shape one, and a mutation that made the branch dead
 // (`if(false)`) left the matched text in place and SURVIVED — the documented "a static test
-// that matches a bare fragment tests the source, not the behaviour" trap. The rule lives in
+// that matches a bare fragment tests the source, not the behavior" trap. The rule lives in
 // guard.js now and is exercised here.
 {
   const back6 = 6 * 0.514444, back1 = 1.5 * 0.514444;
@@ -575,7 +575,7 @@ check("11. no ground track means no predicted entry — and the next tick will s
               && /cmd\("\/api\/cmd\/escape"/.test(code)
               && !/cmd\("\/api\/cmd\/goto"/.test(code)
               && code.indexOf('cmd("/api/cmd/escape"') > code.indexOf('a.level === "helm"'),
-        "slow -> the slowest speed that makes way (low in calm water), hold -> hold, helm -> escape - a dedicated behaviour, not a " +
+        "slow -> the slowest speed that makes way (low in calm water), hold -> hold, helm -> escape - a dedicated behavior, not a " +
         "Go-To, so its arrival can never re-chain the end-of-plan RTH (tests/end_action.js 5b/16b)");
   check("13. a refused escape ALARMS and hands the helm back rather than falling through",
         () => /BOXED IN/.test(fn) && /TAKE MANUAL CONTROL/.test(fn),

@@ -90,7 +90,7 @@ const surveyPattern = new Function("distTo", "azTo", "atDA",
 const regionOrder = new Function("distTo", "llEN",
   "\"use strict\";\n" + grab(PJ, "regionOrder") + "\nreturn regionOrder;")(G.distTo, G.llEN);
 
-// A world in metres: x east, y north of the start corner A.
+// A world in meters: x east, y north of the start corner A.
 const A = { lat: 43.07, lon: -70.71 };
 const at = (x, y) => G.atDA(G.atDA(A, y, 0), x, 90);
 const REF = at(0, 200);
@@ -359,7 +359,7 @@ check("10. the pair gate and the margin the technical manual quotes: a reversal 
       () => /const antiParallel = Math\.abs\(\(\(hF-hE\+360\)%360\)-180\) < 50;/.test(punch)
             && /const GAP_LINES = 4, gapSpan = GAP_LINES \+ 0\.6;/.test(punch)
             // ⚠ TWO QUESTIONS SINCE 2026-09-23: the CROSSING decides whether the lines are
-            // neighbours, the SPAN whether a turn can reach between them. One distance had
+            // neighbors, the SPAN whether a turn can reach between them. One distance had
             // been standing in for both, which is why a staggered pair shipped as a hop.
             && /acrossM < sp\.spacing\*gapSpan \+ 3 \+ leadSlack/.test(punch)
             && /distTo\(Ap,Bp\) <= 2\*turnMaxHalf/.test(punch)

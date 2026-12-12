@@ -211,7 +211,7 @@ for d in docs:
 check("2b. each file is a readable ZIP container", not zip_bad,
       "; ".join(zip_bad) or "%d files" % len(docs))
 
-# THE REPORTED FAULT. `<0/>` is what an un-spread CODE() array serialises to, and it is why
+# THE REPORTED FAULT. `<0/>` is what an un-spread CODE() array serializes to, and it is why
 # Word refused every one of these files for three days.
 problems = {os.path.basename(d): package_problems(d) for d in docs}
 broken = {k: v for k, v in problems.items() if v}

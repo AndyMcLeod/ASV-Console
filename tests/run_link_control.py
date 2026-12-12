@@ -2,9 +2,9 @@
 reset, disconnect, connect.
 
 WHY THIS EXISTS. The estop_chain audit measured the net: 20 of 33 API routes had no
-behavioural test, because every suite before it was written the day something broke. This
+behavioral test, because every suite before it was written the day something broke. This
 suite covers the five Andy asked for next, chosen for consequence: transit is a whole
-BEHAVIOUR (the TRAN button) with route validation in front of it; pause is the difference
+BEHAVIOR (the TRAN button) with route validation in front of it; pause is the difference
 between holding a survey and losing it; reset is the sim's power-cycle and MUST refuse on
 a real boat; and connect/disconnect is the link lifecycle everything else stands on.
 
@@ -17,7 +17,7 @@ pause holds it mid-leg -> resume proves pause was not stop -> reset wipes to a f
 reconnect brings everything back.
 
 WHAT EACH ROUTE'S CONTRACT ACTUALLY IS (read from the code, asserted here):
-  * transit  - arm-gated like every behaviour; the route is SANITIZED before the link
+  * transit  - arm-gated like every behavior; the route is SANITIZED before the link
                sees it (the Engine never forwards an unvetted route); it runs with
                behavior="transit" and station-keeps at the end (run_completion "loiter").
   * pause    - holds the NEXT WAYPOINT: SOG to a standstill, run "paused", and the plan
@@ -342,7 +342,7 @@ try:
     route = [leg1, leg2, leg3]
 
     r = cmd(port, "/api/cmd/transit", {"route": route})
-    check("2. a transit is REFUSED while disarmed - it is a behaviour, so it is arm-gated",
+    check("2. a transit is REFUSED while disarmed - it is a behavior, so it is arm-gated",
           lambda: bool(r.get("error")) and "ARM" in r["error"].upper(),
           str(r.get("error"))[:60])
 
@@ -429,7 +429,7 @@ try:
     # ---- RESET (sim) --------------------------------------------------------------- #
     # Let the resumed transit put REAL distance behind it first: check 9's "back at
     # spawn" tolerance is 150 m, so a boat only 250 m out would make that assertion
-    # nearly vacuous. Half a kilometre is unambiguous either side.
+    # nearly vacuous. Half a kilometer is unambiguous either side.
     fuel_cap = None
     if vessel.get("power", {}).get("type") == "fuel":
         fuel_cap = float(vessel["power"]["fuel"]["capacity_l"])
@@ -524,7 +524,7 @@ try:
           and "not yet reverse-engineered" in r_pause["error"],
           str(r_pause.get("error"))[:60])
     r_reset = cmd(port, "/api/cmd/reset")
-    check("12. RESET refuses on a real boat, and says WHY - it cannot be teleported or refuelled",
+    check("12. RESET refuses on a real boat, and says WHY - it cannot be teleported or refueled",
           lambda: bool(r_reset.get("error")) and "simulator-only" in r_reset["error"],
           str(r_reset.get("error"))[:60])
 

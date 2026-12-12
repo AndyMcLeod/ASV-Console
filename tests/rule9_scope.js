@@ -130,7 +130,7 @@ console.log("Rule 9 scope - a narrow channel, and a transit. Not a bay, and not 
 
 // ---- 1-3. THE CHART NAMES THE CHANNEL -------------------------------------------- //
 // A narrow channel is a charted object. S-57 gives it a class, and the console has to
-// FETCH that class before it can honour the rule at all.
+// FETCH that class before it can honor the rule at all.
 {
   check("1. the ENC extract fetches FAIRWY (Fairway_area), the object Rule 9 names",
         () => /"fairway":\s*\["Fairway_area"\]/.test(PY),
@@ -208,7 +208,7 @@ const ENF = { land: true, depth: true, haz: true, area: false };
 }
 
 // ---- 4-6. THE APPLICABILITY GATE -------------------------------------------------- //
-// Read off the source, because the behavioural half is buoy_lane's checks 5 / 5a: a 100 m
+// Read off the source, because the behavioral half is buoy_lane's checks 5 / 5a: a 100 m
 // cut rides +24 m of starboard offset and a 400 m bay reads 0.0. What is pinned here is
 // that the DECISION is the one Andy specified, and that it is made before the offset.
 {
@@ -240,7 +240,7 @@ const ENF = { land: true, depth: true, haz: true, area: false };
 {
   const RP = grab(PASSAGE, "routePlan");
   // (2026-10-02, sequenced surveys phase 2: a plan of several surveys is several patterns, and the leg INTO each later
-  // one is that pattern's approach - `transitAt`, the page's surveyEntries. Behaviour: tests/survey_table.js.)
+  // one is that pattern's approach - `transitAt`, the page's surveyEntries. Behavior: tests/survey_table.js.)
   check("6. a plan lanes only pure-transit routes and the APPROACH to a pattern (each survey's: transitAt)",
         () => /const transit = keepRightAll \|\| i===0 \|\| !!\(transitAt && transitAt\.has\(i\)\);/.test(RP)
               && /if\(transit\)\{/.test(RP) && !/leg\.length>1\)\{/.test(RP),
@@ -255,7 +255,7 @@ const ENF = { land: true, depth: true, haz: true, area: false };
         // (2026-10-12), and asked of the worker (holdRoute) and of the page's own search beside it alike
         () => /std = transitStandoffM\(\);/.test(grab(H, "doTransit")) && /return routePlan\(from, line, true, std\);/.test(grab(H, "doTransit"))
               && /\{op: "holdRoute", args: \{target: tgt, holdOpts: o, start: from, via, keepRightAll: true, standoffM: std\}\}/.test(grab(H, "doTransit")),
-        "the drawn-transit behaviour passes keepRightAll=true");
+        "the drawn-transit behavior passes keepRightAll=true");
   const PO = grab(H, "punchOut");
   check("7. a SURVEY pattern's inter-line hop does not ride the lane",
         () => /channelLaneRoute\(\[Ap,\.\.\.around,Bp\], ref, koHere, hopBuf, \{lane:false\}\)/.test(PO),   // hopBuf: the standoff or the buffer it fell back to (2026-09-26)

@@ -15,11 +15,11 @@ was, because this model has no keep-out model to route with.
 THE FIX IS A NUMBER THE CONSOLE GIVES IT. With every holding command the console now sends
 `hold_clear_m`: the radius of the disc round the hold point that it certified clear of the
 keep-out model at the operator's buffer (static/js/hold.js). Inside that disc a straight
-chord back to the centre is clear by construction - every point of a disc is in the disc -
+chord back to the center is clear by construction - every point of a disc is in the disc -
 so the direct drive is honest there. Beyond it the vessel cannot know, so it TAKES THE WAY
 OFF and says so (`hold_wants_route`), and the console answers with a ROUTED re-approach
 through the same planner as everything else (`/api/cmd/reapproach`), which keeps the
-run's behaviour rather than renaming it a Go-To. With NO number (no console, no model) the
+run's behavior rather than renaming it a Go-To. With NO number (no console, no model) the
 direct drive stays - the same honest degrade as a Go-To with no route.
 
     python tests/hold_station.py     # exit 0 = pass, 1 = fail   (stdlib only)
@@ -129,7 +129,7 @@ def _set_off(v, kn, set_deg, secs, disc=None):
     """Let the stream carry a holding boat for `secs`; report what the hull did.
 
     `thru_max` is the highest through-water speed COMMANDED at any point; `thru_beyond` is
-    the same measured only while the boat was more than a metre BEYOND the certified disc
+    the same measured only while the boat was more than a meter BEYOND the certified disc
     - the band where a drive would be the blind bearing. Between the hold radius and the
     disc edge the direct drive is correct, so a single maximum would score it as a fault."""
     _C.CURRENTS = _FakeCurrents(kn, set_deg)
@@ -527,7 +527,7 @@ try:
           code == 200 and s["status"].get("hold_clear_m") == 12.5 and s["behavior"] == "hold",
           "code %s, hold_clear_m=%s, behavior=%s" % (code, s["status"].get("hold_clear_m"), s["behavior"]))
 
-    # 10. A Go-To a few metres away: arrive, hold, keep the disc.
+    # 10. A Go-To a few meters away: arrive, hold, keep the disc.
     lat, lon = st0["lat_deg"], st0["lon_deg"]
     tgt = {"lat": lat + 0.00004, "lon": lon}            # ~4.5 m north
     code, r = api(port, "/api/cmd/goto", {"lat": tgt["lat"], "lon": tgt["lon"],
@@ -547,7 +547,7 @@ try:
           code == 200 and holding and s["behavior"] == "goto" and s["status"].get("hold_clear_m") == 6.0,
           "holding=%s behavior=%s disc=%s" % (holding, s and s["behavior"], s and s["status"].get("hold_clear_m")))
 
-    # 11. The re-approach keeps the behaviour, and is refused when the boat is not holding.
+    # 11. The re-approach keeps the behavior, and is refused when the boat is not holding.
     back = [{"lat": lat + 0.00002, "lon": lon}, tgt]
     code, r = api(port, "/api/cmd/reapproach", {"route": back, "hold_clear_m": 6.0})
     s = state(port)

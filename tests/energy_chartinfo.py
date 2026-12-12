@@ -40,7 +40,7 @@ missing anchor = SKIP, crash scored separately, source restored byte-for-byte):
     the run knew better. Remove BOTH sim layers together and 8 fails - the pair is
     load-bearing, the lone survival is earned, not a hole.
   * the engine's state() force-fill dropped               -> caught by 10 ALONE - on the
-    sim the tick hold covers it, exactly the layered-defence shape; the disconnected
+    sim the tick hold covers it, exactly the layered-defense shape; the disconnected
     console is the only place this layer is load-bearing, and the only check that sees it
   * the handler stops reading the body (override stuck)   -> caught by 7, 8, 10
   * chartinfo's cache key format broken                   -> caught by 3 (cache miss)
@@ -227,7 +227,7 @@ try:
           "%s %s" % (c, str(o.get("error"))[:44]))
     c2, o2 = get_raw(port, "/api/chartinfo?bbox=1,2,3")
     check("2b. ... and so is a bbox with the wrong arity - never a 500 from downstream, "
-          "and it is THIS endpoint's usage line, not a neighbour's",
+          "and it is THIS endpoint's usage line, not a neighbor's",
           lambda: c2 == 400 and "usage: /api/chartinfo?" in str(o2.get("error", "")),
           "%s %s" % (c2, str(o2.get("error"))[:44]))
 

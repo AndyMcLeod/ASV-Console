@@ -46,7 +46,7 @@
 // PROVEN BY MUTATION - ten mutations RUN against a sidecar copy, and the predictions were corrected by
 // what the runs printed rather than the other way round:
 //
-//   racetrack centred on the midpoint (loses its anchor) -> 1b, 12
+//   racetrack centered on the midpoint (loses its anchor) -> 1b, 12
 //   arc step back to a flat 3 m                          -> 1b, 12
 //   accepts a pair tighter than 2R                       -> 6
 //   accepts a skew pair                                  -> 7
@@ -110,7 +110,7 @@
 // TWO ARE INERT HERE, and both for a reason worth knowing rather than a gap:
 //
 //   an omitted `fly` disarms turnFlyable                 -> tg 48 only. NO ladder fixture
-//        can catch it: turnWithRetry synthesises `{...(fly||{}), spdKey}` for every rung,
+//        can catch it: turnWithRetry synthesizes `{...(fly||{}), spdKey}` for every rung,
 //        so what reaches turnFlyable is always a truthy object however the caller left it.
 //   the horizon capped at the guard's 45 s               -> tg 47b only. 10d's arc is
 //        93.8 m, which is 26 s at 7 kn, so the cap cannot bite on this fixture. 47b uses
@@ -211,7 +211,7 @@ console.log("Direct (racetrack) reversal — the shape a boat with a tight helm 
   check("1. it is a racetrack, and it says so",
         () => r.pts && r.kind === "racetrack" && r.side === "outboard",
         "kind=" + (r.kind || r.why) + " side=" + r.side + " pts=" + (r.pts || []).length);
-  // ⚠ 1b EXISTS BECAUSE A MUTATION WALKED PAST EVERYTHING ELSE. Moving both arc centres to
+  // ⚠ 1b EXISTS BECAUSE A MUTATION WALKED PAST EVERYTHING ELSE. Moving both arc centers to
   // the midpoint produced a shape that no longer STARTS AT THE LINE END — it began a
   // radius away — and checks 1 to 5 all stayed green, because every one of them measures
   // the path's EXTENT and not one measured where it is anchored. A turn that begins

@@ -17,7 +17,7 @@
 //
 //   node tests/stored_settings.js      # exit 0 = pass, 1 = fail   (stdlib Node, no deps)
 //
-// These are BEHAVIOURAL: the helpers are pulled out of static/asv.html and run against a
+// These are BEHAVIORAL: the helpers are pulled out of static/asv.html and run against a
 // fake storage that can be made to throw on demand, which is the failure this exists for
 // and one a browser will not reproduce on request.
 //

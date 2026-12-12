@@ -2,7 +2,7 @@
 //
 // WHY THIS EXISTS. Andy scoped this feature twice: LONG distances only (line spacing,
 // buffers, draft, depths and the LINES table stay METRIC - 25 m of spacing is 0.0135 nm,
-// unusable), one global toggle on the top status bar, and canonical METRES everywhere -
+// unusable), one global toggle on the top status bar, and canonical METERS everywhere -
 // the unit is applied at the DISPLAY EDGE like the feet on chart tiles and the nm on the
 // AIS card. fmtDist() is THE formatter for a long distance; every readout that used to
 // hand-roll `(m/1000).toFixed(2)+" km"` now goes through it, and this suite keeps a new
@@ -11,7 +11,7 @@
 //   node tests/units_toggle.js      # exit 0 = pass, 1 = fail   (stdlib Node, no deps)
 //
 // THE CHECK THAT MATTERS MOST is 3: the nm VALUE, both ways. The AIS range control taught
-// this - asserting a field is merely LABELLED right still passes when the raw km value is
+// this - asserting a field is merely LABELED right still passes when the raw km value is
 // shown under an nm label, wrong by 1.852 with a plausible number on screen. So 1852 m
 // must read "1.00 nm", not "1.85 nm".
 //
@@ -107,7 +107,7 @@ console.log("Units toggle — one preference, applied at the display edge, long 
 // ---- the formatter itself ---------------------------------------------------------- //
 // distUnit lives in units.js now - setDistUnit() is the only way in.
 // eslint-disable-next-line no-eval
-check("1. km mode keeps the legacy shape — metres under 1 km, km with 2 dp above",
+check("1. km mode keeps the legacy shape — meters under 1 km, km with 2 dp above",
   () => { setDistUnit("km");
           return fmtDist(25) === "25 m" && fmtDist(999) === "999 m"
               && fmtDist(1234) === "1.23 km" && fmtDist(null) === "--"; },
@@ -122,10 +122,10 @@ check("2. SHORT STAYS METRIC IN BOTH MODES — the scope decision, not an accide
 check("3. nm mode converts the VALUE, both directions — not just the label",
   () => { setDistUnit("nm");
           const a = fmtDist(1852) === "1.00 nm";        // exactly one nm
-          const b = fmtDist(5556) === "3.00 nm";        // NOT "5.56 nm" - the mislabelled-km trap
+          const b = fmtDist(5556) === "3.00 nm";        // NOT "5.56 nm" - the mislabeled-km trap
           setDistUnit("km");
           const c = fmtDist(1852) === "1.85 km";        // and back
-          return a && b && c && M_PER_NM === 1852; },   // the factor itself: two decimals absorb a metre's drift (2026-10-18 review)
+          return a && b && c && M_PER_NM === 1852; },   // the factor itself: two decimals absorb a meter's drift (2026-10-18 review)
   () => { setDistUnit("nm"); const s = fmtDist(1852) + " / " + fmtDist(5556);
           setDistUnit("km"); return s + " / " + fmtDist(1852); });
 
@@ -295,10 +295,10 @@ check("10. a REAL readout follows the toggle — recalcCommittedForSpeed prints 
   },
   "2000 m = 2.00 km = 1.08 nm - the value converts, not just the label");
 
-check("11. the SHORT-METRIC readouts are untouched — spacing/buffer/depth/LINES stay in metres",
+check("11. the SHORT-METRIC readouts are untouched — spacing/buffer/depth/LINES stay in meters",
   () => /m buffer/.test(H)                            // the punch advisory's buffer text
      && /len m/.test(H)                               // the LINES table header
-     && /\$\{buffer\} m/.test(H),                     // buffer printed as metres, not fmtDist
+     && /\$\{buffer\} m/.test(H),                     // buffer printed as meters, not fmtDist
   "the scope decision holds: only LONG distances follow the pill");
 
 check("12. the AIS card still reads nm ALWAYS — its own earlier decision, not this pill's",
@@ -349,6 +349,19 @@ check("17. ... and EVERY fuel volume the page shows goes through it: fuelFmt (th
         && /st\.fuel_l!=null \? fmtVol\(st\.fuel_l\)/.test(H) && /fmtDist\(st\.range_nm \* M_PER_NM, 1\)/.test(H)
         && !/toFixed\(\d\)\s*\+\s*" L"/.test(H) && !/fuel_l\s*\+\s*" L"/.test(H) && !/range_nm \+ " nm"/.test(H),
   () => "fuelFmt: " + grab("fuelFmt").replace(/\s+/g, " ").slice(0, 120));
+
+// 18. DURATIONS IN THE PAGE'S OWN WORDS (2026-12-11; the review of 2026-11-29, finding 46). fmtDur wrote "7m" and
+// "1h 05m" beside meters and knots, where the plan's waits say "7 min" (waitDur); and it rounded the hour and its minutes
+// apart, so 1 h 59 min 30 s read "1h 60m" and 59 min 40 s "60m". Not a number read as a span: "<1m" for NaN,
+// "Infinityh NaNm" for Infinity. The shipped function, from the real module.
+const DUR = [[420, "7 min"], [3900, "1 h 5 min"], [7200, "2 h"], [29, "under a minute"], [0, "under a minute"],
+             [-30, "under a minute"], [7170, "2 h"], [3580, "1 h"], [3569, "59 min"], [5430, "1 h 31 min"],
+             [90000, "25 h"], [NaN, "--"], [Infinity, "--"], [-Infinity, "--"]];
+check("18. DURATIONS IN THE PAGE'S OWN WORDS: '7 min', '1 h 5 min', '2 h', 'under a minute' (as the plan's waits say "
+      + "theirs) - whole minutes first, so 1 h 59 min 30 s is '2 h', never '1h 60m'; not a number is '--', never a span",
+  () => DUR.every(([s, want]) => fmtDur(s) === want),
+  () => DUR.filter(([s, want]) => fmtDur(s) !== want).map(([s, want]) => s + " s -> " + JSON.stringify(fmtDur(s))
+          + " (want " + JSON.stringify(want) + ")").join("; ") || DUR.map(([s]) => fmtDur(s)).join(" | "));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");

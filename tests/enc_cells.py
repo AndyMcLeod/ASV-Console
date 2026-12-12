@@ -280,7 +280,7 @@ ENTRY_B = {"name": "US5TSTAB", "key": "US5TSTAB_ED001_UP000", "ed": 1, "up": 0}
 net = Net()
 fresh(net)
 hn, cn = A._cell_namer("enc_harbour"), A._cell_namer("enc_coastal")
-names = {"RESARE harbour": hn("RESARE", 3), "RESARE coastal": cn("RESARE", 3), "PONTON line harbour": hn("PONTON", 2),
+names = {"RESARE harbor": hn("RESARE", 3), "RESARE coastal": cn("RESARE", 3), "PONTON line harbor": hn("PONTON", 2),
          "PONTON area": hn("PONTON", 3), "TOPMAR": hn("TOPMAR", 1), "M_QUAL": hn("M_QUAL", 3),
          "BUAARE point": hn("BUAARE", 1), "collection": hn("C_AGGR", 4)}
 check("1. A CLASS READ FROM A CELL TAKES ENCDIRECT'S NAME FOR IT IN THAT BAND - the page finds features by these names - "
@@ -288,8 +288,8 @@ check("1. A CLASS READ FROM A CELL TAKES ENCDIRECT'S NAME FOR IT IN THAT BAND - 
       "Restricted_Area in the coastal; a harbor pontoon line Pontoon_line (served in the coastal band only); a pontoon "
       "AREA, which no band served, Pontoon_area by the rule; ENCDirect's own spellings kept (Topmark_point, "
       "Quality_of_Data_area, Builtup_Area_point, where the rule says Top_Mark / Of / Built_Up); a collection, no name",
-      lambda: names == {"RESARE harbour": "Restricted_Area_area", "RESARE coastal": "Restricted_Area",
-                        "PONTON line harbour": "Pontoon_line", "PONTON area": "Pontoon_area", "TOPMAR": "Topmark_point",
+      lambda: names == {"RESARE harbor": "Restricted_Area_area", "RESARE coastal": "Restricted_Area",
+                        "PONTON line harbor": "Pontoon_line", "PONTON area": "Pontoon_area", "TOPMAR": "Topmark_point",
                         "M_QUAL": "Quality_of_Data_area", "BUAARE point": "Builtup_Area_point", "collection": None},
       lambda: names)
 

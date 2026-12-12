@@ -471,20 +471,27 @@ the console's window and, if it holds anything, copied aside - never written ove
 be opened is said, not copied) - and one in the wrong shape no longer stops the console starting; a
 chart-cell host (NOAA's or the Corps') that drips the body of its answer is given up at the deadline; a
 cut chart tile is never written to the cache; a survey that defers more lines than 2,000 runs can
-record says so; a CSV with a column naming its areas comes in as those areas; an area outline that
+record says so; a CSV with a column naming its areas comes in as those areas (and since 2026-12-11 a
+name that comes back further down as another area of that name: 33); an area outline that
 crosses itself is refused at the crossing, as is one spanning 180 degrees or in a coordinate system the
-page does not know, and a port row whose id is a number is refused; the Duration field shows the
-duration it took, and 0, a negative or a word keeps the one that stood (only a blank clears it); on a
+page does not know (and since 2026-12-11 a GeoJSON naming EPSG:4326 written latitude first is read so
+where that puts it nearer her, and said: 36), and a port row whose id is a number is refused; the Duration field shows the
+duration it took, and 0, a negative or a word keeps the one that stood (only a blank clears it); a span
+of time reads in the page's own words, "1 h 5 min" (since 2026-12-11; 1 h 59 min 30 s read "1h 60m":
+46); on a
 narrow window the command bar wraps inside the window and is drawn over the vessel card, so the card
 no longer covers HOLD, RTH and E-STOP, and the RC banner, the readout, the NOGO key and the alerts card
-rise with it; a plan's buffer over 200 m loads at the control's 200 m cap (a hull's own larger buffer
+rise with it - and since 2026-12-11 a card dragged onto the bar stops above it, the cards over the bar
+end above it, the NOGO key steps clear of the Path planning card, and the chart's credit stands beside
+the bar (39); a plan's buffer over 200 m loads at the control's 200 m cap (a hull's own larger buffer
 still floors it); the depth floor is said as the one in force; a reload during a chart read logs no
 failure; and the spelling suite, which now reads every page module and the playback and catches a stem
 after a short list of prefixes ("relabelled") and five words its list lacked ("manoeuvring", "learnt" and
 three more), finds none of its British spellings in the page, its modules, the playback, the server or
 the manuals' builders (a name in code, such as `roseCentre`, and a word its list still lacks, such as
-"maths", pass it; and it does not read this README or the notes beside it, the suites, the commit hook,
-the server's other Python files or the tools besides the builders).
+"maths", pass it; it does not read this README or the notes beside it, or the tools' JavaScript besides
+the builders; and since 2026-12-11 it reads the suites, the commit hook and the other Python files too,
+all but the copies vendored from asv_core, whose spelling is asv_core's).
 
 ## Run
 
@@ -3548,7 +3555,7 @@ plain. `tests/path_card.js` 15.
    of their own). A CSV has one corner a line, latitude then longitude, or a header naming the
    columns (lat/latitude/y, lon/long/lng/longitude/x). With no header, a first column past 90 can
    only be longitude and is read so, and said. A file of ONE area replaces the card's. What it does
-   not use is said in the banner: an area's holes, a column order it swapped. The banner also gives
+   not use is said in the banner: a hole it cannot use, a column order it swapped. The banner also gives
    the corners, the area in km² and where its middle is from her, and the chart is taken to it. A
    file it cannot read changes nothing and says why. Refused files: a KMZ (unzip it), a projected
    file (not degrees), a line that does not close, under 3 or over 20,000 corners, corners on one
@@ -3557,12 +3564,30 @@ plain. `tests/path_card.js` 15.
    **Since the review of 2026-11-29:** a CSV whose header has a column naming each corner's area
    (an id, an area, a block, a target, a polygon, or a name) is read as one area for each of its
    values, named by it, and said - it was one ring joined across them all; a line ending in its
-   separator is a corner, not a header. A file whose area's value comes back after another's is
-   still one ring. An outline that crosses itself is refused naming where (it was refused as "its
+   separator is a corner, not a header. A value that comes back after another's is another area of
+   that name, numbered (since 2026-12-11; it was read as one ring and refused as crossing itself). An outline that crosses itself is refused naming where (it was refused as "its
    corners lie on one line", or taken with the difference of its lobes as its area), an area over the
    180th meridian is refused in those words, and a GeoJSON whose `crs` names anything but degrees
    of longitude and latitude is refused by that name. Names left alike in a list are numbered,
    "North (2)", so its surveys can be told apart.
+
+   **An area's holes, its file's spacing, and a file written latitude first** (2026-12-11, step 6 of the
+   outstanding-issues list; the operator's calls: "Cut lines at holes", and a file's
+   `line_half_width_m` is the spacing itself). An area's holes - a GeoJSON polygon's inner rings, a
+   KML polygon's inner boundaries, up to 200 - come in with it, and no survey line runs through
+   one: each line is cut at a hole's edges and the pieces either side kept (`patSourceAll`, through a
+   grid of each hole's edges), and the chart draws the hole open inside the area. A hole that crosses
+   itself, encloses nothing or lies outside its area is left out, and said. The holes are saved with
+   the plan (`boundary_holes`), a survey's settings and the area list, and the session log records
+   them as counts. A file's `line_half_width_m` - a GeoJSON property, a KML placemark's extended
+   data, or a CSV column holding one value down the area - is the area's line spacing, 0.1 to
+   10,000 m, laid as a spacing set, so the depth's default never replaces it, unless a spacing set on
+   the card stands, which the banner says. A GeoJSON naming EPSG:4326 written latitude first is read
+   so where that puts it nearer her, and said (it landed at 70 S). And a default spacing never asks
+   for more lines than a pattern draws (600): it is raised to the least tenth of a meter whose lines
+   fill the area or box, and the note under Spacing says so (`tests/boundary_file.js` 9g-9k, 5t, 5u,
+   5e8, `tests/survey_area.js` 10-10d, `tests/depth_spacing.js` 23-24, `tests/mission_store.py`
+   16t, 16u, 19i, 23b).
 
    **The corners on a straight edge go** (2026-11-27; Andy's survey area of 5,999 corners was
    refused at the 2,000 there were then). An exported area often carries corners part way along a
@@ -3608,7 +3633,8 @@ plain. `tests/path_card.js` 15.
    it. Then, area by area: set up its pattern, **Punch Out**, **Add to plan**. The survey added is
    named after the area and tagged with it (`area`: "<list>/<area>"), and the next area comes onto
    the card by itself at the same line direction (the default, said so, when the survey added had
-   no spacing point), its spacing 3 × the shallowest charted depth in its own water (above): every
+   no spacing point), its spacing its file's own where the file gives one, else 3 × the shallowest
+   charted depth in its own water (both above): every
    area is different. The carried spacing stands only until that lands, or where the chart gives
    none. The plan's order is the run order. A row's **Load** puts any area
    on the card (not while Punch all runs), asking first when that would throw away an edit, a Punch
@@ -6500,6 +6526,7 @@ Then, from the repository root, check what was built:
 ```
 python tests/docs_valid.py
 node tests/spelling.js
+node tests/manual_form.js
 python tests/sanitization.py
 ```
 
@@ -6518,7 +6545,9 @@ manuals by name (`asv-simulator-*.docx`); `sanitization.py` reads a report's `.d
 `docs_valid.py` asks whether each document will open — every part well-formed and
 declared, every relationship resolving — and whether its content reached it;
 `spelling.js` holds the builders to American spelling, the only place a spelling fix
-survives the next rebuild; `sanitization.py` keeps the vendor's name out of the code,
+survives the next rebuild; `manual_form.js` holds them to the manuals' form - a lead-in in bold
+sentence case, no date of when a feature went in, a line for each suite in the technical
+manual's 13.1, the banner table in Operations 16.5 and the map of 6.4; `sanitization.py` keeps the vendor's name out of the code,
 the builders and the generated documents. **No PDF is made**, and none is needed to
 confirm a change: the rebuilt text reads straight out of the `.docx` (python-docx).
 

@@ -35,7 +35,7 @@
 // fail. Read run_completion instead of the live setting in rthPending and 1, 2 and 12 fail.
 // Drop the rthChainFailed guard and 9 fails. Drop the armed/estop guards and 7 and 8 fail.
 // Drop the `behavior !== "rth"` guard and 5 fails. Re-arm the chain on every running frame
-// (drop the !holding test) and 15 fails; re-arm only on idle -> running, the behaviour that
+// (drop the !holding test) and 15 fails; re-arm only on idle -> running, the behavior that
 // produced the live bug, and 14 fails. (2026-11-16, 16f: re-arm on any motion under way - drop the
 // test of the run she held on - and 16f fails; never write the run she holds on, and 16f; key it
 // without the link's boot_id, and 16f; without run_seq, and 14; drop the console-without-run_seq
@@ -62,7 +62,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 
 
@@ -74,7 +74,7 @@ const path = require("path");
 // 2026-09-21: 21 of the 53 suites reading this page had no override).
 const H = fs.readFileSync(process.env.ASV_HTML
                 || path.join(__dirname, "..", "static", "asv.html"), "utf8");
-// the REAL vessel block, so a check leaning on a hull colour reads the shipped default
+// the REAL vessel block, so a check leaning on a hull color reads the shipped default
 const { V } = require("../static/js/state.js");
 // currentActivity now asks linePhase whether the boat is on a line's LEAD or its COVERAGE,
 // and linePhase measures with the real geodesy. Given here rather than stubbed - a stub
@@ -83,7 +83,7 @@ const { V } = require("../static/js/state.js");
 // and the phase branches are never entered; they are driven in tests/survey_lead.js.
 const { distTo, llEN } = require("../static/js/geodesy.js");
 function fmtDist(m){ return Math.round(m) + " m"; }
-// the page reads chart colours from CSS custom properties; there is no stylesheet here, so
+// the page reads chart colors from CSS custom properties; there is no stylesheet here, so
 // the fallback has to answer with SOMETHING - a boat drawn in "" is an invisible boat.
 function getCSS(){ return "#39c0ff"; }
 
@@ -107,7 +107,7 @@ var S = null, rthChained = false, rthChainFailed = false, rthChainBusyAt = 0, mi
 var rthChainEscapeRun = null;   // (the run whose end has waited once on the guard after an escape, which re-arming clears too - passage_sail 16i)
 var rthHeldRun = null;          // (the motion she was last seen holding on: under way on it is no commanded run - 16f)
 // eslint-disable-next-line no-eval
-// CHAINABLE_BEHAVIORS comes across VERBATIM with its helper - the real list, so a behaviour
+// CHAINABLE_BEHAVIORS comes across VERBATIM with its helper - the real list, so a behavior
 // added to the page is tested here rather than in a copy of it that can drift.
 eval(grabDecl("CHAINABLE_BEHAVIORS") + "\n" + grab("chainableRun") + "\n" +
      grab("runCompletion") + "\n" + grab("runHolds") + "\n" +
@@ -162,7 +162,7 @@ check("5. the RTH run itself station-keeps at home — it does not chain another
       (S = state({ behavior: "rth" }), rthPending() === false),
       "behavior rth -> 'rth · loiter'");
 
-// 5b. THE IN-EXTREMIS ESCAPE, the same guard extended to a second behaviour. Andy watched
+// 5b. THE IN-EXTREMIS ESCAPE, the same guard extended to a second behavior. Andy watched
 // this live at Eastport, 2026-09-03: the clearance guard steered clear of a pier (behavior
 // "escape"), held there, and - because the operator's STANDING setting was still End of
 // Plan = RTH, which an emergency does not touch - the chain read that hold as "the plan is
@@ -184,9 +184,9 @@ check("5b. an escape hold likewise station-keeps at the escape point — it neve
 // of them aimed at a HOME with 1.47 m of clear water round it. The boat reached 1.74 m from
 // that point at 6.07 kn.
 //
-// ⚠ SO THE QUESTION IS ASKED THE OTHER WAY ROUND NOW. A blacklist of behaviours that must
+// ⚠ SO THE QUESTION IS ASKED THE OTHER WAY ROUND NOW. A blacklist of behaviors that must
 // not chain was one short twice; the whitelist names what a chain may fire FROM - a plan that
-// ran to its end - and a new safety behaviour is excluded by default rather than by having
+// ran to its end - and a new safety behavior is excluded by default rather than by having
 // been remembered.
 check("5c. a guard HOLD is not a finished plan — the rung that says 'stop, you are standing "
       + "into it' must never be answered by a return to the thing it stopped for",
@@ -378,13 +378,13 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   const holdOff = /chainableRun\(s\.behavior\) && !heldSplitRun\(s\)/.test(fireBlock);
   check("16e. ... and the literal fire condition skips a hold's split - she waits for Continue, she is not sent home",
         holdOff, holdOff ? "`&& !heldSplitRun(s)` on the fire condition" : "MISSING — the chain sends her home from the hold");
-  // 16c. And the whitelist is a whitelist: naming the behaviours that MAY chain is what
-  // makes a new safety behaviour excluded by default. A blacklist was one short twice.
+  // 16c. And the whitelist is a whitelist: naming the behaviors that MAY chain is what
+  // makes a new safety behavior excluded by default. A blacklist was one short twice.
   check("16c. the chainable set names plans that ended, and admits no guard command",
         ["survey", "search", "goto", "transit"].every((b) => chainableRun(b)) &&
         !chainableRun("hold") && !chainableRun("escape") && !chainableRun("rth") &&
         !chainableRun("") && !chainableRun(undefined),
-        "an unknown or future behaviour is excluded until someone decides otherwise");
+        "an unknown or future behavior is excluded until someone decides otherwise");
 }
 
 // --- INTENT: the reasoning travels WITH the plan it describes -------------------------
@@ -397,7 +397,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
 //
 // THE INVARIANT THESE CHECKS EXIST FOR: the rationale is CAPTURED AT COMMIT and never
 // re-derived. A re-derivation would describe whatever the console holds NOW rather than the
-// route being flown - the fault the lane flag had before it travelled with its own route.
+// route being flown - the fault the lane flag had before it traveled with its own route.
 {
   // setPlanIntent counts the drawn picture's GENERATION (2026-09-22), so a command-bar
   // handler can tell "the plan I found" from "a plan commanded while I was in flight".
@@ -488,7 +488,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
 
   // 19. A PARTIAL lane must read differently from a full one - the distinction that matters
   // on the water: a route that rode the lane over part of itself and sat on a channel
-  // centreline, the head-on position, for the rest.
+  // centerline, the head-on position, for the rest.
   const full = setPlanIntent("transit", {routed: true, lane: true, partial: false}, R(9));
   const part = setPlanIntent("transit", {routed: true, lane: true, partial: true}, R(9));
   check("19. a PARTIAL keep-right lane reads as partial, and a full one does not",
@@ -540,7 +540,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
         !pi.why.some(w => /already clear/.test(w.s)),
         pi.why[0].s.slice(0, 58));
 
-  // 22. WAYPOINT ROLES ARE LABELLED ONLY FROM WHAT IS KNOWN. A confident label that is
+  // 22. WAYPOINT ROLES ARE LABELED ONLY FROM WHAT IS KNOWN. A confident label that is
   // wrong on the one occasion it matters is worse than a vague one that is always true.
   const route = R(4);
   mission = { completion: "rth", waypoints: [route[1]] };
@@ -570,7 +570,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
         clears > 0 && clears === paired,
         paired + " of " + clears + " clear sites also clear planIntent");
 
-  // 23b. ... and every committed route captures it, so no behaviour can ship a route the
+  // 23b. ... and every committed route captures it, so no behavior can ship a route the
   // card is unable to explain.
   const commits = (H.match(/runRoute\s*=\s*plan\.route/g) || []).length;
   const tagged = (H.match(/setPlanIntent\(/g) || []).length - 1;   // less the definition
@@ -626,7 +626,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
         a.activity === "surveying" && a.surveying === true && /line 3 of 4/.test(a.detail),
         a.activity + " - " + a.detail);
 
-  // 25. THE REPORTED CASE. Same run, same behaviour "survey", boat on its way to line 1:
+  // 25. THE REPORTED CASE. Same run, same behavior "survey", boat on its way to line 1:
   // this used to read SURVEY and must now read TRANSITING.
   a = act({}, {});
   check("25. the approach to the survey area is TRANSITING, not surveying",
@@ -646,7 +646,7 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
         a.activity === "transiting" && /between coverage regions/.test(a.detail),
         a.detail);
 
-  // 28. The other behaviours are transits by definition - an RTH is never coverage.
+  // 28. The other behaviors are transits by definition - an RTH is never coverage.
   a = act({behavior: "rth"}, {});
   const g = act({behavior: "goto"}, {});
   check("28. Go-To and Return-to-Home are TRANSITING - never surveying",
@@ -708,8 +708,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
       fill(){ this.fills.push(this.fillStyle); }, stroke(){ ops.push("stroke"); },
       get _rot(){ return rot; }, get _t(){ return [tx,ty]; }};
   }
-  // 31. ISOSCELES, and pointed: the apex is further from the centre than the base corners,
-  // and the two base corners are the same distance from the centreline (that IS isosceles).
+  // 31. ISOSCELES, and pointed: the apex is further from the center than the base corners,
+  // and the two base corners are the same distance from the centerline (that IS isosceles).
   {
     const g = recorder(); drawVesselGlyph(g, 100, 200, 0, "#ffd400", null);
     const tri = g.pts.slice(0, 3);
@@ -736,12 +736,12 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
           Math.abs(g._rot - Math.PI/2) < 1e-9,
           "course 90 deg -> " + g._rot.toFixed(4) + " rad (want " + (Math.PI/2).toFixed(4) + ")");
   }
-  // 33. THE LIVERY: one colour fills once, two colours fill twice - the second is the aft
-  // band. Its acceptance pair is the single-colour case, or "always two fills" would pass.
+  // 33. THE LIVERY: one color fills once, two colors fill twice - the second is the aft
+  // band. Its acceptance pair is the single-color case, or "always two fills" would pass.
   {
     const one = recorder(); drawVesselGlyph(one, 0, 0, 0, "#ffd400", null);
     const two = recorder(); drawVesselGlyph(two, 0, 0, 0, "#ffd400", "#101010");
-    check("33. a plain hull fills once; a two-tone livery fills twice, second colour aft",
+    check("33. a plain hull fills once; a two-tone livery fills twice, second color aft",
           one.fills.length === 1 && one.fills[0] === "#ffd400" &&
           two.fills.length === 2 && two.fills[1] === "#101010",
           "plain " + JSON.stringify(one.fills) + " | livery " + JSON.stringify(two.fills));
@@ -752,40 +752,40 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
           band.every(p => p[1] > -GLYPH_FWD / 2),
           "band ys: " + band.map(p => p[1].toFixed(1)).join(","));
   }
-  // 34. THE COLOUR IS THE VESSEL'S, NOT THE PAGE'S. A table of ids here would be exactly
+  // 34. THE COLOR IS THE VESSEL'S, NOT THE PAGE'S. A table of ids here would be exactly
   // the hardcoded-vessel-constant this console spent a refactor removing.
   {
     // THE SHIPPED DEFAULT, read before anything here touches it: null, so a profile
-    // written before hull colours existed is drawn exactly as it was.
+    // written before hull colors existed is drawn exactly as it was.
     const shipped = [V.HULL_COLOR, V.HULL_COLOR2];
     check("34. the V default is null - an older vessel profile is unchanged",
           shipped[0] === null && shipped[1] === null,
           "state.js ships " + JSON.stringify(shipped));
-    // A SENTINEL, NOT A REAL HULL COLOUR. Asserting that V="#d0342c" yields "#d0342c"
+    // A SENTINEL, NOT A REAL HULL COLOR. Asserting that V="#d0342c" yields "#d0342c"
     // passes just as well for a function that returns "#d0342c" unconditionally - which
-    // is exactly the mutation that survived the first version of this check. A colour no
+    // is exactly the mutation that survived the first version of this check. A color no
     // vessel file contains can only come from V.
     V.HULL_COLOR = "#123456"; V.HULL_COLOR2 = "#654321";
-    check("34b. the hull colour FOLLOWS the vessel block - it is not baked into the page",
+    check("34b. the hull color FOLLOWS the vessel block - it is not baked into the page",
           hullColor() === "#123456" && hullColor2() === "#654321",
           hullColor() + " / " + hullColor2());
     V.HULL_COLOR = null; V.HULL_COLOR2 = null;
-    check("34c. ... and with none named it falls back to the chart colour, not to a hull's",
+    check("34c. ... and with none named it falls back to the chart color, not to a hull's",
           hullColor() === getCSS("--asv") && hullColor2() === null,
           "fallback = " + hullColor() + " (chart --asv), livery " + hullColor2());
     V.HULL_COLOR = shipped[0]; V.HULL_COLOR2 = shipped[1];
-    check("34d. the page holds no per-vessel colour table",
+    check("34d. the page holds no per-vessel color table",
           !/zboat_1800hs\s*:\s*["'#]/.test(H) && !/drix08\s*:\s*["'#]/.test(H),
-          "colours belong to vessels/<id>.json");
+          "colors belong to vessels/<id>.json");
   }
-  // 35. The shipped hulls carry the colours Andy named: yellow for the small launch, red
-  // for the DriX. Read from the FILES, so a colour changed there is a failure here.
+  // 35. The shipped hulls carry the colors Andy named: yellow for the small launch, red
+  // for the DriX. Read from the FILES, so a color changed there is a failure here.
   {
     const vess = f => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vessels", f), "utf8"));
     const zb = (vess("zboat_1800hs.json").display || {}).hull_color || "";
     const dx = (vess("drix08.json").display || {}).hull_color || "";
     const yellowish = /^#f{0,1}f?d|^#ff[cd]/i.test(zb) || zb.toLowerCase() === "#ffd400";
-    check("35. the shipped hulls carry their own colours (small launch yellow, DriX red)",
+    check("35. the shipped hulls carry their own colors (small launch yellow, DriX red)",
           yellowish && /^#d0342c$/i.test(dx),
           // ⚠ THE PROFILE ID, which is how a check names the thing exactly without naming
           // the brand - and which the sanitization grep permits for that reason.

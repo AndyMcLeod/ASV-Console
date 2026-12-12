@@ -2236,6 +2236,9 @@ def check_plan_body(m):
     boundary = m.get("boundary")
     if boundary is not None and not (isinstance(boundary, list) and all(_is_position(p) for p in boundary)):
         raise PlanRefused("the survey-area boundary is not a list of positions - nothing was saved")
+    if not _holes_ok(m.get("boundary_holes")):
+        raise PlanRefused("the survey area's holes must be at most %d rings of 3 to %d positions - nothing was saved"
+                          % (AREA_HOLES_MAX, AREA_PTS_MAX))
     _check_surveys(m)
     _check_breaks(m)
     _check_strikes(m)
@@ -2560,6 +2563,14 @@ def _check_survey_deferred(sid, s):
                           "nothing was saved" % (sid, dh))
 
 
+def _holes_ok(h):
+    """An area's HOLES (2026-12-11, step 6: the operator's "Cut lines at holes" - the page cuts its lines where they cross
+    them): None, or at most AREA_HOLES_MAX rings of 3 to AREA_PTS_MAX positions. Types only, as the boundary is."""
+    return h is None or (isinstance(h, list) and len(h) <= AREA_HOLES_MAX
+                         and all(isinstance(r, list) and 3 <= len(r) <= AREA_PTS_MAX and all(_is_position(p) for p in r)
+                                 for r in h))
+
+
 def _check_survey_settings(sid, st):
     """A survey's own SETTINGS (sequenced surveys phase 2, 2026-10-02): what its drawing was punched with - its
     boundary, Max depth, leads and turn shape (Andy's per-survey list) - so the page's edit can put them back. TYPES
@@ -2572,6 +2583,9 @@ def _check_survey_settings(sid, st):
     b = st.get("boundary")
     if b is not None and not (isinstance(b, list) and all(_is_position(p) for p in b)):
         raise PlanRefused("survey %s's boundary must be a list of positions - nothing was saved" % sid)
+    if not _holes_ok(st.get("holes")):
+        raise PlanRefused("survey %s's holes must be at most %d rings of 3 to %d positions - nothing was saved"
+                          % (sid, AREA_HOLES_MAX, AREA_PTS_MAX))
     for k, said in (("max_depth_m", "Max depth"), ("lead_in", "lead-in"), ("lead_out", "lead-out")):
         v = st.get(k)
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
@@ -2846,7 +2860,10 @@ def _cache_json(path, obj):
 # is said (MissionUnavailable), never taken for none - the page would save over it.
 AREA_LIST_MAX = 200          # areas in one list (static/js/boundary_file.js AREA_LIST_MAX)
 AREA_PTS_MAX = 20000         # corners in one area (boundary_file.js BOUNDARY_FILE_MAX_PTS)
-AREA_CORNERS_MAX = 150000    # corners in one list, all its areas together (boundary_file.js AREA_LIST_CORNERS_MAX)
+AREA_CORNERS_MAX = 150000    # corners in one list, all its areas together, their holes' too (boundary_file.js AREA_LIST_CORNERS_MAX)
+AREA_HOLES_MAX = 200         # holes kept with one area (boundary_file.js AREA_HOLES_MAX)
+AREA_SPACING_MIN_M = 0.1     # a file's line spacing, from ... (boundary_file.js SPACING_FILE_MIN_M)
+AREA_SPACING_MAX_M = 10000   # ... to, in meters (boundary_file.js SPACING_FILE_MAX_M)
 AREA_TAG_MAX = 240           # a survey's `area` tag: "<key>/<id>"
 AREA_KEY_MAX = 200           # a list's key, and its file's name
 AREA_ID_MAX = 32             # an area's id in its list
@@ -2876,8 +2893,9 @@ def _short_text(v, n, empty_ok=False):
 
 
 def check_area_list(a):
-    """The list as imported: {v: 1, key, file, made?, rows: [{id, name, pts, holes?, in_file?, dropped?}]}. Its ids, or
-    raises AreasRefused in words."""
+    """The list as imported: {v: 1, key, file, made?, rows: [{id, name, pts, holes?, holes_pts?, spacing?, in_file?,
+    dropped?}]}. Its ids, or raises AreasRefused in words. `holes_pts` are the area's holes kept (2026-12-11), their
+    corners counted in the list's; `spacing` the line spacing its file gives it, meters."""
     if not isinstance(a, dict) or a.get("v") != 1:
         raise AreasRefused("the area list is not one (no version 1) - nothing was saved")
     if not _short_text(a.get("key"), AREA_KEY_MAX):
@@ -2902,6 +2920,15 @@ def check_area_list(a):
         if not (isinstance(pts, list) and 3 <= len(pts) <= AREA_PTS_MAX and all(_is_position(p) for p in pts)):
             raise AreasRefused("area %s's corners must be 3 to %d positions - nothing was saved" % (r["id"], AREA_PTS_MAX))
         total += len(pts)
+        hp = r.get("holes_pts")
+        if not _holes_ok(hp):
+            raise AreasRefused("area %s's holes must be at most %d rings of 3 to %d positions - nothing was saved"
+                               % (r["id"], AREA_HOLES_MAX, AREA_PTS_MAX))
+        total += sum(len(h) for h in (hp or []))
+        sp = r.get("spacing")
+        if sp is not None and not (_finite_num(sp) and AREA_SPACING_MIN_M <= sp <= AREA_SPACING_MAX_M):
+            raise AreasRefused("area %s's line spacing must be a number from %g to %g m (got %r) - nothing was saved"
+                               % (r["id"], AREA_SPACING_MIN_M, AREA_SPACING_MAX_M, sp))
         for k in ("holes", "in_file", "dropped"):
             v = r.get(k)
             if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 0):
@@ -3077,16 +3104,26 @@ def _command_body(path, body):
     put 8.41 MB of them into the recording. Such a survey's boundary is recorded as {"corners": n} beside its `area`
     tag - the corners are in the area list kept (and its own record says how many). A boundary drawn by hand (no area
     tag) is the plan's alone, and is recorded whole; so is the plan's own `boundary`, which playback draws.
-    tests/mission_store.py 23."""
-    if path == "/api/mission" and isinstance(body, dict) and isinstance(body.get("surveys"), list):
-        out = []
-        for sv in body["surveys"]:
-            st = sv.get("settings") if isinstance(sv, dict) else None
-            if isinstance(sv.get("area") if isinstance(sv, dict) else None, str) and isinstance(st, dict) \
-                    and isinstance(st.get("boundary"), list):
-                sv = dict(sv, settings=dict(st, boundary={"corners": len(st["boundary"])}))
-            out.append(sv)
-        return dict(body, surveys=out)
+    tests/mission_store.py 23. AN AREA'S HOLES (2026-12-11) - the plan's `boundary_holes` and a survey's `holes` - are
+    recorded as {"rings": n, "corners": m}: the lines already carry their cut, and playback draws none."""
+    if path == "/api/mission" and isinstance(body, dict):
+        def holes_said(h):
+            return {"rings": len(h), "corners": sum(len(r) for r in h if isinstance(r, list))}
+        if isinstance(body.get("surveys"), list):
+            out = []
+            for sv in body["surveys"]:
+                st = sv.get("settings") if isinstance(sv, dict) else None
+                if isinstance(sv.get("area") if isinstance(sv, dict) else None, str) and isinstance(st, dict) \
+                        and isinstance(st.get("boundary"), list):
+                    sv = dict(sv, settings=dict(st, boundary={"corners": len(st["boundary"])}))
+                    st = sv["settings"]
+                if isinstance(st, dict) and isinstance(st.get("holes"), list) and st["holes"]:
+                    sv = dict(sv, settings=dict(st, holes=holes_said(st["holes"])))
+                out.append(sv)
+            body = dict(body, surveys=out)
+        if isinstance(body.get("boundary_holes"), list) and body["boundary_holes"]:
+            body = dict(body, boundary_holes=holes_said(body["boundary_holes"]))
+        return body
     if path == "/api/sim/buoys" and isinstance(body, dict) and isinstance(body.get("buoys"), list):
         return {"buoys": len(body["buoys"])}           # (the simulator's buoys: a count - the chart has their places)
     if path == "/api/areas" and isinstance(body, dict):
@@ -3095,6 +3132,7 @@ def _command_body(path, body):
             rows = a.get("rows") if isinstance(a.get("rows"), list) else []
             return {"areas": {"key": a.get("key"), "file": a.get("file"), "rows": len(rows),
                               "corners": sum(len(r.get("pts") or []) for r in rows if isinstance(r, dict)),
+                              "holes": sum(len(r.get("holes_pts") or []) for r in rows if isinstance(r, dict)),
                               "order": a.get("order"), "card": a.get("card")}}
     return body
 
@@ -3209,6 +3247,7 @@ def load_mission(refresh=True):
             # arbitrary survey-area boundary (CAMP SurveyArea) - persisted so a
             # plan drawn at the dock survives a reload / a session at sea.
             "boundary": m.get("boundary") or [],
+            "boundary_holes": m.get("boundary_holes") or [],     # its holes, the lines cut at them (2026-12-11)
             "boundary_closed": bool(m.get("boundary_closed")),
             # THE SURVEY TAB'S SWITCH (2026-10-16, Andy: a bounded survey "should have a draw mode or an input mode for
             # pre-drawn surveys. Otherwise, allow the unbounded survey pattern 3 point draw"): True = Bounded (the lines
@@ -3237,7 +3276,7 @@ def load_mission(refresh=True):
             "speeds": _norm_speeds(None), "completion": "rth",
             "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
-            "boundary": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
+            "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
             "rev": 0}
     if refresh:
         _MISSION_CACHE = view
@@ -3286,6 +3325,7 @@ def save_mission(m):
         "lead_out": m.get("lead_out", 0),
         "turn_ease": ("eased" if m.get("turn_ease") == "eased" else "arc"),
         "boundary": m.get("boundary") or [],
+        "boundary_holes": m.get("boundary_holes") or [],
         "boundary_closed": bool(m.get("boundary_closed")),
         "survey_bounded": m.get("survey_bounded") if isinstance(m.get("survey_bounded"), bool) else None,   # see load_mission
         "surveys": m.get("surveys") or [],          # checked by check_plan_body above; see load_mission

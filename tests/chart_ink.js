@@ -26,21 +26,21 @@
 //
 // THE RULES THIS SUITE ENCODES:
 //   * ink is LUMINANCE, not a palette match - every fill on this chart is light and every
-//     stroke is dark, and a colour list would break the first time NOAA restyled;
+//     stroke is dark, and a color list would break the first time NOAA restyled;
 //   * a mark within EXPLAIN_PX of a charted object is that object's own stroke, and the
 //     explained mask is painted from the SAME feature list the keep-out model is built from;
 //   * a structure is LONG, THIN, ATTACHED and PERPENDICULAR. The last is the one that tells
-//     a finger pier from a depth contour drawn in the same grey at the same width - a
+//     a finger pier from a depth contour drawn in the same gray at the same width - a
 //     contour runs ALONG the shore, a pier runs OUT from it (checks 6, 7);
 //   * THIN IS AN ASPECT RATIO, not a width. A 4.9 x 1.9 m chart symbol passed a 4 m width
 //     gate on the live sweep and was reported as a structure (check 5);
 //   * detached marks are REPORTED, never enforced (check 9);
 //   * and what is read off a picture is never presented as if it came from the ENC - its own
-//     kind, its own colour, its own line on the readout (checks 12-15).
+//     kind, its own color, its own line on the readout (checks 12-15).
 //
 // MEASURED on the live chart before any of this was written: 670 x 670 m of New Castle at
 // 0.22 m/px gives 1,825 components, of which TWO survive - both real finger piers, 88° and
-// 89° off the pier they stand on, attached to within a metre. 715 x 715 m of Lewes gives
+// 89° off the pier they stand on, attached to within a meter. 715 x 715 m of Lewes gives
 // ZERO. The same scan ported to this module reproduces the New Castle pair exactly, in
 // 103 ms over 1280 x 1280 px.
 //
@@ -68,7 +68,7 @@
 // comb of floats arrives as ONE wide component that no line can honestly describe, so it
 // becomes a POLYGON - the convex hull of its own ink - in `ko.polys` beside the ENC's docks.
 // The hull OVER-CLAIMS on purpose: it fills in the water between the fingers, which is the
-// right direction to be wrong in, because those gaps are metres wide and hold moored boats
+// right direction to be wrong in, because those gaps are meters wide and hold moored boats
 // the chart does not draw. The gates are stricter than a line's, because an area refuses more
 // water: wide, LARGE, SPARSE (the two real marinas fill 7% and 10% of their own bounding box
 // against a 35% ceiling) and ATTACHED on the same proportional rule a pier obeys.
@@ -138,10 +138,10 @@
 //   * nothing tested that a footprint must be LARGE, so AREA_MIN_M could be deleted unseen
 //     (20e is a 5 x 6 m comb).
 //   * check 15 searched the WHOLE drawing function for the magenta, and passed with the LINE
-//     colour mutated back to the ENC's red - the FOOTPRINT fill a few lines above still
-//     carried the magenta. One colour standing in for the other's check. It slices each
+//     color mutated back to the ENC's red - the FOOTPRINT fill a few lines above still
+//     carried the magenta. One color standing in for the other's check. It slices each
 //     block now.
-//   * and the offset test itself was written TWICE - g's centre off f's axis, then f's off
+//   * and the offset test itself was written TWICE - g's center off f's axis, then f's off
 //     g's - and mutation could not tell them apart, because inside the 20 deg direction cap
 //     the two are all but equal and whichever survived still fired. Two statements where one
 //     always implies the other is one statement nobody can test; it is a single symmetric
@@ -193,7 +193,7 @@ function blank() {
   }
   return a;
 }
-function stroke(a, x0, y0, x1, y1, v = 114) {        // the chart's grey
+function stroke(a, x0, y0, x1, y1, v = 114) {        // the chart's gray
   // ⚠ Math.max(1, ...): a ZERO-LENGTH span made n = 0, t = 0/0 = NaN, and the whole stroke
   // was silently skipped by the bounds check. A one-pixel-wide fillRect drew NOTHING and the
   // check that depended on it passed for want of a component to reject.
@@ -226,7 +226,7 @@ function paintSeg(paint, x0, y0, x1, y1, r) {
 // THE WORLD: a quay running east-west at y = 100 (charted, so the ENC explains it), a FINGER
 // PIER dropping south from it at x = 120 (drawn, NOT charted), and a DEPTH CONTOUR running
 // east-west at y = 150 (drawn AND charted). The contour is the whole point of check 7: same
-// grey, same width, and the only thing that separates it from the pier is its direction.
+// gray, same width, and the only thing that separates it from the pier is its direction.
 const QUAY = { a: { x: 20, y: 80 }, b: { x: 300, y: 80 } };
 // ⚠ A SECOND, DISTANT STRUCTURE, LISTED FIRST. With only one segment in the list "the
 // nearest structure" and "the first structure" are the same object, so the search that picks
@@ -281,7 +281,7 @@ check("1. ink is what is DRAWN — every fill on this chart is light, every stro
         // the water fill is 209/221/239 and must contribute nothing at all
         return n > 200 && n < W * H2 * 0.05;
       },
-      "a colour list would break the first time NOAA restyled");
+      "a color list would break the first time NOAA restyled");
 check("2. what the ENC already explains is SUBTRACTED — the quay and the contour are its " +
       "own strokes and are not news",
       () => {
@@ -328,7 +328,7 @@ check("5. A CHART SYMBOL IS NOT A STRUCTURE, and the gate that catches it is the
             + " structure(s) kept");
 check("5b. ... and a mark can be thin enough and still be too WIDE to be a drawn line",
       () => {
-        // 28 x 5 m: 5.6:1, so aspect passes. A five-metre-wide stroke is a filled shape.
+        // 28 x 5 m: 5.6:1, so aspect passes. A five-meter-wide stroke is a filled shape.
         const r = run({ slab: true });
         return r.structures.length === 1
             && r.rejected.some(u => /not a line/.test(u.why));
@@ -352,7 +352,7 @@ check("6. IT MUST BE ATTACHED — the same mark standing off in open water is re
             && r.unexplained.some(u => /not attached/.test(u.why));
       },
       "a finger pier springs from a quay; that is what makes it a finger pier");
-check("7. ⚠ A CONTOUR GOES NOWHERE, AND THAT IS WHAT TELLS IT FROM A PIER — same grey, " +
+check("7. ⚠ A CONTOUR GOES NOWHERE, AND THAT IS WHAT TELLS IT FROM A PIER — same gray, " +
       "same width, and only where it LEADS differs",
       () => {
         const a = blank();
@@ -494,8 +494,8 @@ check("15. what was read off a picture is DRAWN DIFFERENTLY from what the ENC pu
       "both the lines and the footprints",
       () => {
         // ⚠ SLICED TO EACH BLOCK. A file-wide search for the magenta passed with the LINE
-        // colour mutated back to the ENC's red, because the FOOTPRINT fill still carried the
-        // magenta a few lines above - one colour standing in for the other's check.
+        // color mutated back to the ENC's red, because the FOOTPRINT fill still carried the
+        // magenta a few lines above - one color standing in for the other's check.
         // THE DRAWING IS chartlayers.js's since 2026-10-17 (the page and the chart worker both draw with it): its drawNogo,
         // up to the next layer's drawing. Since 2026-10-19 every color it draws is a NAME in chartlayers.js INK (the one
         // palette the NOGO key is built from): the ink's two names are the magenta, and the line block names no keep-out
@@ -525,7 +525,7 @@ check("16. the nearest charted structure is SEARCHED FOR, not taken as the first
       () => { const s = run().structures[0];
               return s ? "attached " + s.attachM.toFixed(1) + " m" : "nothing found"; });
 
-// ── 17-20. SEGMENTED, COLOURED, GROWN, AND THE ONE THAT IS NOT A LINE ───────────────
+// ── 17-20. SEGMENTED, COLORED, GROWN, AND THE ONE THAT IS NOT A LINE ───────────────
 // Andy, on the first cut: "The fix applies partially. ... consider shore attached linear and
 // segmented linear features also a target for added nogo."
 check("17. A PIER DRAWN IN PIECES IS ONE PIER — collinear marks with a small gap are chained " +
@@ -554,7 +554,7 @@ check("17b. ... but two PARALLEL piers are two piers. Chaining needs a small off
         const a = blank();
         stroke(a, QUAY.a.x, QUAY.a.y, QUAY.b.x, QUAY.b.y);
         stroke(a, 120, 81, 120, 131);
-        stroke(a, 133, 81, 133, 131);                   // 2.6 m to the side: a NEIGHBOUR
+        stroke(a, 133, 81, 133, 131);                   // 2.6 m to the side: a NEIGHBOR
         const r = C.scanChart(a, W, H2, explainedOf(), SEGS, MPP);
         return r.structures.length === 2 && r.structures.every(x => x.pieces === 1);
       },
@@ -597,19 +597,19 @@ check("17d. THE ATTACHMENT ALLOWANCE SCALES WITH THE MARK — a 20 m pier standi
               return x ? "attached " + x.attachM.toFixed(1) + " m, allowed "
                          + x.attachMaxM.toFixed(1) + " m" : "nothing found"; });
 check("18. MAGENTA IS NOT A STRUCTURE — an aid, a limit or a cable run is dark enough to be " +
-      "ink by luminance and must be refused by its COLOUR",
+      "ink by luminance and must be refused by its COLOR",
       () => {
         const a = blank();
         stroke(a, QUAY.a.x, QUAY.a.y, QUAY.b.x, QUAY.b.y);
-        stroke(a, 120, 81, 120, 131);                       // a real grey finger, for contrast
+        stroke(a, 120, 81, 120, 131);                       // a real gray finger, for contrast
         // NOAA's own magenta, luminance 125 - well under the ink threshold - drawn as an
-        // identical finger. If colour were not read, this would be a second structure.
+        // identical finger. If color were not read, this would be a second structure.
         for (let y = 82; y < 132; y++) {
           const p = (y * W + 200) * 4;
           a[p] = 219; a[p + 1] = 73; a[p + 2] = 150;
         }
         const r = C.scanChart(a, W, H2, explainedOf(), SEGS, MPP);
-        return r.structures.length === 1                    // the grey finger, and only it
+        return r.structures.length === 1                    // the gray finger, and only it
             && r.structures.every(x => Math.abs(x.a.x - 200) > 5);
       },
       "15.9% of everything the luminance test called ink at New Castle was magenta furniture");
@@ -674,7 +674,7 @@ check("20b. ... and the hull ENCLOSES the water between the fingers, which is th
         }
         return inside;
       },
-      "the gaps between floats are metres wide and hold moored boats the chart does not draw");
+      "the gaps between floats are meters wide and hold moored boats the chart does not draw");
 check("20c. ... but a DENSE blob of the same size is a symbol or a block of text, and is " +
       "refused by the fill test alone",
       () => {

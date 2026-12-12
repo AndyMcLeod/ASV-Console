@@ -18,7 +18,7 @@
 //                     danger marks - all `extra`, nothing.
 //   SOUNDINGS         a rock was passed on any VALSOU, the chart's own "doubtful" or "always dry" never kept.
 //
-// THE REAL DATA: tests/fixtures/enc_newcastle.json, the harbour band round New Castle read LIVE through the console's own
+// THE REAL DATA: tests/fixtures/enc_newcastle.json, the harbor band round New Castle read LIVE through the console's own
 // reader on 2026-10-12 (fetch_enc_features, every layer, the properties kept since) - the bridges' real clearances, the
 // real dredged channels, the real islets in their real drying flats. THE REAL HULLS: vessels/*.json, each hull's own
 // draft, under-keel clearance, air draft and overhead clearance.

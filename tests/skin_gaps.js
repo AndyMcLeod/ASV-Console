@@ -242,7 +242,7 @@ console.log("The seabed's own gaps - the objects the ENC charts and the vector s
   const READ_BOUND = [declOf(/^const ENC_READ_MIN_MS = [^\n]*;/m), declOf(/^const ENC_READ_TILE_DEG = [^;]*;/m),
                       declOf(/^const CHART_READ_GONE_MS = [^;]*;/m),
                       ...["encReadMs", "corridorFailure", "corridorReply", "corridorAsk"].map(grabFn)].join("\n") + "\n";
-  // the extract: a harbour depth area with a 40 x 40 m hole in it (a float); and, layered, an approach-band depth area over
+  // the extract: a harbor depth area with a 40 x 40 m hole in it (a float); and, layered, an approach-band depth area over
   // the hole too - which fills it, so the layered answer has no gap
   const hole = poly("Depth_Area", rect(-500, -500, 1000, 1000), rect(-20, -20, 40, 40, true));
   hole.band = "enc_harbour";

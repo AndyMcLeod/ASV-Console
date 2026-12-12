@@ -91,7 +91,7 @@ print("AIS error frames — the upstream naming its fault must reach the card:")
 fe = m._frame_error
 check("1. an {\"error\": ...} frame IS the upstream speaking",
       lambda: fe(json.dumps({"error": "Api Key Is Not Valid"})) == "Api Key Is Not Valid")
-check("1b. ... capitalised spelling too",
+check("1b. ... capitalized spelling too",
       lambda: fe(json.dumps({"Error": "connection limit"})) == "connection limit")
 check("2. a position report is DATA, not an error",
       lambda: fe(json.dumps({"MessageType": "PositionReport",

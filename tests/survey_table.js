@@ -19,7 +19,7 @@
 //          The button, its tooltip and the note under it: tests/turn_refusal.js 21-21e. PROVEN BY MUTATION: 9
 //          sidecar mutations of the page RUN against this suite, 9 caught (the table is in that suite's header);
 //   9      editSurvey / applySurveySettings: the drawing and the five settings back on the card, exact values;
-//   10     deleteSurvey and moveSurveyRow through the real surveys.js; the confirmation honoured;
+//   10     deleteSurvey and moveSurveyRow through the real surveys.js; the confirmation honored;
 //   11     committedPatternInfo(sv): each survey described on its own - two surveys at different headings read BLANK
 //          as a whole plan (the old reading, the control); cardSurveyId's choice;
 //   12     renderSurveyTable: every control has an id (the controls window forwards by id), the ends disabled, ✎
@@ -1240,7 +1240,7 @@ function buildWorld(env) {
     + "let planKind = null; const NO_LEAD = {in: 0, out: 0};\n"
     + "let patClip = null, patTransits = [], patLead = [], patRepunchT = null, punchInFlight = null, drawn = [];\n"
     + "let patRed = [], patJoined = true, patDropped = null, patFunnel = null; let turnSlowAt = {}; let ANCHORS = null;\n"
-    + "let pat = {A: null, B: null, C: null, align: 0}, mode = 'pan', boundary = [], boundaryClosed = false, boundDrag = null;\n"
+    + "let pat = {A: null, B: null, C: null, align: 0}, mode = 'pan', boundary = [], boundaryHoles = [], spFit = null, boundaryClosed = false, boundDrag = null;\n"
     + "let surveyBounded = true;\n"   // the Survey tab's switch (2026-10-16): BOUNDED, as these checks assumed; 9e drives it
     + decl(/^let editingSv = [^;]*;/m) + "\n" + decl(/^let cardSv = [^;]*;/m) + "\n"
     + decl(/^let patNoChart = [^;]*;/m) + "\n"   // what the last Punch Out found with no chart: punchRefusal says it
@@ -1288,7 +1288,7 @@ function buildWorld(env) {
     // THE AREAS FROM A FILE (2026-11-27): none here - the list, its rows and its link are tests/boundary_file.js's (5f-5k)
     + decl(/^let areaList = null, [^;]*;/m) + "\n" + "const renderAreaList = () => {};\n"
     + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
-       "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "surveyById", "surveyFigures",
+       "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "holesOf", "surveyById", "surveyFigures",
        "renderSurveyTable", "cardSurveyId", "surveysChanged", "editSurvey", "deleteSurvey", "moveSurveyRow",
        "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern",
        // phase 3a

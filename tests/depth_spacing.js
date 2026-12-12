@@ -23,6 +23,15 @@
 // the spacing -> 14; applied over a punch -> 15; the model's features not used where they cover -> 16; the list's seed
 // key not kept in step -> 19; surveyPattern deaf to the default -> 12; the typed spacing left the default's -> 20; a
 // typed direction taking the default away -> 21; the wiring (22) one line each.
+//
+// A DEFAULT NEVER ASKS FOR MORE LINES THAN A PATTERN DRAWS, AND THE FILE'S OWN SPACING (22-24; 2026-12-11/12, step 6 of
+// the outstanding list) - PROVEN BY MUTATION (mutate_step6.py: a sidecar copy, one change at a time): 14 of the page's
+// 15 mutants there killed - the default never raised, a spacing set raised, the depth's default not raised, a raise not
+// undone when asked again, or not said, never fitted when asked again, an area's seed or a carried spacing not fitted
+// (22), Reset pattern keeping a raise (22, made to catch it), the file's spacing laid as a default, at 90 degrees or
+// over a spacing set, a default's read still answering (24's note and log once it lands, made to catch it), and the
+// file's spacing not said. The 15th, the step past the first spacing tried made half a meter, is equivalent: the first,
+// the width over 600 rounded up to a tenth, always fills, so the step is never taken.
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -195,7 +204,7 @@ const pageWorld = (o) => {
   const src = [
     "const {distTo, azTo, atDA} = GD, {bboxContains} = GM, {shoalestCharted, depthSpacingM, SPACING_PER_DEPTH} = DS;",
     "let pat = w.pat, boundary = w.boundary, patClip = w.patClip || null, areaSeed = w.areaSeed;",
-    "let depthSp = null, depthSpSeq = 0, depthSpAbort = null;", decl("ENC_MAX_SPAN_DEG"),
+    "let depthSp = null, depthSpSeq = 0, depthSpAbort = null, spFit = null;", decl("ENC_MAX_SPAN_DEG"),
     decl("ENC_READ_MIN_MS"), decl("ENC_READ_TILE_DEG"), grab("encReadMs"),
     "const nogo = w.nogo, V = {NOGO_MIN_DEPTH_M: w.floor}, depthRange = () => w.dr;",
     "let surveyBounded = true, boundaryClosed = true; const boundaryActive = () => surveyBounded && boundaryClosed && boundary.length >= 3;",
@@ -209,14 +218,15 @@ const pageWorld = (o) => {
     "const areaPatKey = () => JSON.stringify([pat.A, pat.B, pat.C, pat.align | 0]);",
     "const areaPattern = () => null;", decl("MAX_SURVEY_LINES"), grab("surveyPattern"),
     "const currentPattern = () => surveyPattern(pat.A, pat.B, pat.C, pat.align, null, pat.defSp);",
-    grab("encSpanRefusal"), grab("spacingIsDefault"), grab("depthSpacingRing"), grab("depthSpacingDR"),
+    grab("encSpanRefusal"), grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"), grab("fileSpacingApply"), grab("depthSpacingRing"), grab("depthSpacingDR"),
     grab("depthSpacingAsk"), grab("renderDepthSpacing"),
     "const typedSpacing = " + handler("sp_spacing") + ";",
     "const typedDir = " + handler("sp_dir") + ";",
     "return {ask: depthSpacingAsk, isDef: spacingIsDefault, ring: depthSpacingRing, surveyPattern, typedSpacing, typedDir, els,",
     "        note: () => els['#sp_depthsp'].textContent, color: () => els['#sp_depthsp'].style.color,",
     "        shown: () => els['#sp_depthsp'].style.display !== 'none' && !!els['#sp_depthsp'].textContent,",
-    "        st: () => ({pat, depthSp, areaSeed, patClip}),",
+    "        st: () => ({pat, depthSp, areaSeed, patClip, spFit}), fit: (laid) => fitDefaultSpacing(laid),",
+    "        fileSp: (sp) => fileSpacingApply(sp), draw: () => renderDepthSpacing(),",
     "        set: (o) => { if ('pat' in o) pat = o.pat; if ('patClip' in o) patClip = o.patClip; if ('boundary' in o) boundary = o.boundary;",
     "                      if ('bounded' in o) surveyBounded = o.bounded; if ('areaSeed' in o) areaSeed = o.areaSeed; }};",
   ].join("\n");
@@ -414,8 +424,8 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
     const surveyClick = up.slice(up.indexOf('mode === "survey"'), up.indexOf('mode === "bound"'));
     const upDrag = up.slice(up.indexOf("if(patDrag){"), up.indexOf("if(searchDrag)"));
     const wires = {
-      seed: /pat\.spAuto = true; depthSpacingAsk\("area"\);/.test(seed),
-      carry: /pat\.C = atDA\(pat\.A, c\.sp, c\.ang\)[\s\S]*?pat\.spAuto = true; depthSpacingAsk\("area"\);[\s\S]*?\} else seedPatternFromBoundary\(\);/.test(load),
+      seed: /pat\.spAuto = true; fitDefaultSpacing\(true\); depthSpacingAsk\("area"\);/.test(seed),
+      carry: /pat\.C = atDA\(pat\.A, c\.sp, c\.ang\)[\s\S]*?pat\.spAuto = true; fitDefaultSpacing\(true\); depthSpacingAsk\("area"\);[\s\S]*?\} else seedPatternFromBoundary\(\);/.test(load),
       boxClick: /const placedB = !!pat\.A && !pat\.B;/.test(surveyClick) && /if\(placedB\) depthSpacingAsk\("box"\);/.test(surveyClick),
       dragC: /if\(h === "C" && moved\) pat\.spAuto = false;/.test(upDrag),
       dragAB: /if\(h !== "C" && moved\) depthSpacingAsk\("moved"\);/.test(upDrag),
@@ -424,7 +434,7 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
       close: /depthSpacingAsk\("area"\);/.test(grab("closeBoundary")),
       clear: /depthSpacingAsk\("bounded"\);/.test(grab("clearBoundary")),
       imported: /depthSpacingAsk\("area"\);/.test(grab("importBoundaryText")),
-      reset: /depthSp = null; depthSpSeq\+\+;/.test(reset),
+      reset: /spFit = null;/.test(reset) && /depthSp = null; depthSpSeq\+\+;/.test(reset),
       readout: /renderDepthSpacing\(\);/.test(upd),
       current: /surveyPattern\(pat\.A, pat\.B, pat\.C, pat\.align, boundaryActive\(\) \? boundary : null, pat\.defSp\)/.test(grab("currentPattern")),
       imports: /import \{ shoalestCharted, depthSpacingM, SPACING_PER_DEPTH \} from "\/static\/js\/depthspacing\.js";/.test(H),
@@ -432,10 +442,122 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
     };
     check("22. THE WIRING: an area seeded and a list's next area (its direction carried) ask; the box's B click asks; C dragged "
           + "is his, A/B/the grip or an area corner dragged asks; Bounded switched, an area closed, cleared or imported asks; a "
-          + "new pattern forgets the read; the readout draws the note; surveyPattern gets the default; the module imported; "
+          + "new pattern forgets the read and the raise; the readout draws the note; surveyPattern gets the default; the module imported; "
           + "the state declared with `pat` (read before this block runs)",
           () => Object.values(wires).every(Boolean),
           () => Object.entries(wires).filter(([, v]) => !v).map(([k]) => k).join(", ") || "all " + Object.keys(wires).length + " in place");
+  }
+
+  // 23. A DEFAULT NEVER ASKS FOR MORE LINES THAN A PATTERN DRAWS (2026-12-11, step 6 of the outstanding list): a 4 km box
+  // at the 5 m default wants 800 lines of the 600 a pattern draws
+  const BIG = ll(4000, 1000), WIDE = ll(8000, 1000), NARROW = ll(1000, 1000);
+  const boxAt = (B, sp, auto) => ({ A: A0, B, C: GD.atDA(A0, sp, 90), align: 0, spAuto: auto });
+  const capOf = (W) => { const q = W.api.st().pat; return W.api.surveyPattern(q.A, q.B, q.C, 0, null); };
+  const near = (a, b) => Math.abs(a - b) < 1e-6, fitIs = (f, from, to) => !!f && near(f.from, from) && f.to === to;
+  {
+    const W = pageWorld({ pat: boxAt(BIG, 5, true), boundary: [] });
+    W.api.set({ bounded: false });
+    const was = capOf(W), fit = W.api.fit(true), now = capOf(W);
+    const tenthLess = W.api.surveyPattern(A0, BIG, GD.atDA(A0, 6.6, 90), 0, null);
+    W.api.draw();
+    const H2 = pageWorld({ pat: boxAt(BIG, 5, false), boundary: [] });
+    H2.api.set({ bounded: false });
+    const his = H2.api.fit(true), hisNow = capOf(H2);
+    check("23. A DEFAULT NEVER ASKS FOR MORE LINES THAN A PATTERN DRAWS: a 4 km box at the 5 m default (800 lines wanted, "
+          + "600 drawn) is raised to the least tenth of a meter that fills it - 6.7 m, 597 lines (6.6 m wants 607) - along "
+          + "C's own direction, still the default, and the note under Spacing says so; the operator's own 5 m is not raised",
+          () => was.capped && was.wanted === 800 && fitIs(fit, 5, 6.7) && !now.capped && now.count === 597
+                && tenthLess.capped && Math.abs(GD.azTo(A0, W.api.st().pat.C) - 90) < 1e-6 && W.api.st().pat.spAuto === true
+                && W.api.note() === "Raised from 5.0 m to 6.7 m so the lines fill the box - a pattern draws 600 lines at most."
+                && W.api.shown() && his === null && hisNow.capped && Math.abs(spOf(H2.api.st().pat) - 5) < 1e-9,
+          () => JSON.stringify({ was: was.wanted, fit, now: now.count, tenthLess: tenthLess.wanted, note: W.api.note(), his, hisCapped: hisNow.capped }));
+  }
+  // 23b. the depth's default raised too, where it asks for more
+  {
+    const W = pageWorld({ pat: boxAt(WIDE, 5, true), boundary: [] });
+    W.api.set({ bounded: false });
+    W.api.ask("box");
+    const reading = { sp: spOf(W.api.st().pat), note: W.api.note() };
+    await settle();
+    W.reply(0, { features: [sounding(4000, 500, 4)], unread: [] }); await settle();
+    const s = W.api.st();
+    check("23b. ... THE DEPTH'S DEFAULT TOO: an 8 km box is raised from 5 m to 13.4 m as it is asked, before its read lands; "
+          + "the 4 m sounding's 12 m (667 lines) lands and is raised again, to 13.4 m - the note says the depth's default and "
+          + "the raise",
+          () => Math.abs(reading.sp - 13.4) < 1e-6 && /the spacing is 13\.4 m until it lands\. Raised from 5\.0 m to 13\.4 m/.test(reading.note)
+                && s.depthSp.applied && s.depthSp.sp === 12 && fitIs(s.depthSp.fit, 12, 13.4)
+                && Math.abs(spOf(s.pat) - 13.4) < 1e-6 && !capOf(W).capped
+                && /^Default spacing 12\.0 m = 3 × 4\.0 m, the shallowest charted sounding in the box[^]* Raised from 12\.0 m to 13\.4 m so the lines fill the box - a pattern draws 600 lines at most\.$/.test(W.api.note()),
+          () => JSON.stringify({ reading, fit: s.depthSp.fit, sp: spOf(s.pat), note: W.api.note() }));
+  }
+  // 23c. asked again over a default it raised: from the default it raised - narrower water, wider water - and a default
+  // just LAID is fitted as it is, whatever the last raise
+  {
+    const W = pageWorld({ pat: boxAt(BIG, 5, true), boundary: [] });
+    W.api.set({ bounded: false });
+    W.api.fit(true);
+    const rd = W.readouts;
+    W.api.set({ pat: Object.assign(W.api.st().pat, { B: NARROW }) });
+    W.api.ask("moved");
+    const narrow = { sp: spOf(W.api.st().pat), fit: W.api.st().spFit, note: W.api.note(), readouts: W.readouts - rd };
+    W.api.set({ pat: Object.assign(W.api.st().pat, { B: BIG }) }); W.api.ask("moved");
+    W.api.set({ pat: Object.assign(W.api.st().pat, { B: WIDE }) }); W.api.ask("moved");
+    const wide = { sp: spOf(W.api.st().pat), fit: W.api.st().spFit };
+    // the next area's carried spacing, 13.4 m exactly - the last raise's - laid on a narrow box: kept, not taken back to 5 m
+    const L = pageWorld({ pat: boxAt(WIDE, 5, true), boundary: [] });
+    L.api.set({ bounded: false });
+    L.api.fit(true);
+    L.api.set({ pat: boxAt(NARROW, 13.4, true) });
+    const laid = L.api.fit(true), laidSp = spOf(L.api.st().pat);
+    L.api.set({ pat: boxAt(WIDE, 5, true) }); L.api.fit(true);
+    L.api.set({ pat: boxAt(NARROW, 13.4, true) });
+    const asked = L.api.fit(), askedSp = spOf(L.api.st().pat);
+    // a typed direction over a raised default: the page's handler turns it, and its ask fits it to the water across
+    const T = pageWorld({ pat: boxAt(BIG, 5, true), boundary: [] });
+    T.api.set({ bounded: false });
+    T.api.fit(true);
+    T.api.els["#sp_dir"].value = "90"; T.api.typedDir();
+    const turned = { sp: spOf(T.api.st().pat), az: GD.azTo(A0, T.api.st().pat.C), fit: T.api.st().spFit };
+    check("23c. ... ASKED AGAIN, FROM THE DEFAULT IT RAISED: the 4 km box's 6.7 m, its box narrowed to 1 km, goes back to 5 m "
+          + "as it is asked (the note's raise gone, the readout redrawn); widened to 8 km, raised from 5 m to 13.4 m; a "
+          + "default just LAID (a carried 13.4 m on a 1 km box) is kept as laid, where an ask would take it back to 5 m; "
+          + "a typed direction (lines east-west, 1 km across) takes the 6.7 m back to 5 m",
+          () => Math.abs(narrow.sp - 5) < 1e-6 && narrow.fit === null && !/Raised/.test(narrow.note) && narrow.readouts >= 1
+                && Math.abs(wide.sp - 13.4) < 1e-6 && fitIs(wide.fit, 5, 13.4)
+                && laid === null && Math.abs(laidSp - 13.4) < 1e-6 && asked === null && Math.abs(askedSp - 5) < 1e-6
+                && Math.abs(turned.sp - 5) < 1e-6 && Math.abs(turned.az - 180) < 1e-6 && turned.fit === null,
+          () => JSON.stringify({ narrow, wide, laid, laidSp, asked, askedSp, turned }));
+  }
+  // 24. THE FILE'S OWN SPACING (2026-12-11; the operator's call: an area file's line_half_width_m is the spacing)
+  {
+    const W = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    W.api.ask("area"); await settle();
+    const ok = W.api.fileSp(12.5), s = W.api.st(), laid = { sp: spOf(s.pat), ang: angOf(s.pat), auto: s.pat.spAuto, state: s.depthSp && s.depthSp.state };
+    const ended = !!(W.pending[0] && W.pending[0].opts && W.pending[0].opts.signal && W.pending[0].opts.signal.aborted);
+    W.api.draw();
+    const note = W.api.note(), shown = W.api.shown();
+    W.reply(0, { features: FEATS, unread: [] }); await settle();
+    const afterLand = spOf(W.api.st().pat);
+    W.api.draw();
+    const landed = { note: W.api.note(), state: W.api.st().depthSp && W.api.st().depthSp.state,
+                     logged: W.logs.filter((l) => l[0] === "depth_spacing").length };
+    W.api.ask("moved"); await settle();
+    const fetched = W.fetches.length;
+    W.api.set({ pat: Object.assign({}, W.api.st().pat, { C: GD.atDA(A0, 20, 120) }) }); W.api.draw();
+    const dragged = W.api.note();
+    const H2 = pageWorld({ pat: Object.assign(areaPat(40, 90), { spAuto: false }), boundary: AREA });
+    const his = H2.api.fileSp(12.5);
+    check("24. THE FILE'S OWN SPACING: laid over the default at 12.5 m along C's own direction (120°) as a spacing set - not "
+          + "the default, so the depth's never moves it: the read under way ENDED and its answer, landing, changes nothing - "
+          + "not the spacing, not the note, nothing logged - "
+          + "and a later move reads nothing; the note says where it came from, until C is moved off it; over the operator's "
+          + "own 40 m it is not laid",
+          () => ok === true && Math.abs(laid.sp - 12.5) < 0.001 && Math.abs(laid.ang - 120) < 0.001 && laid.auto === false
+                && laid.state === "file" && ended && Math.abs(afterLand - laid.sp) < 1e-9 && fetched === 1
+                && landed.note === note && landed.state === "file" && landed.logged === 0
+                && note === "Spacing 12.5 m: the area file's line_half_width_m for this area. Type Spacing or place C to change it."
+                && shown && dragged === "" && his === false && Math.abs(spOf(H2.api.st().pat) - 40) < 1e-6,
+          () => JSON.stringify({ ok, laid, ended, afterLand, landed, fetched, note, dragged, his }));
   }
 
   __finished = true;

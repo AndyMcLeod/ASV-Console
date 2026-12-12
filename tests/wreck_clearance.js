@@ -31,7 +31,7 @@
 // model still carries the buffer. Checks 13-21 are that fix and its controls.
 //   * genuinely point-sized objects (piles, buoys, beacons) are UNCHANGED - the fix
 //     must not inflate every mark on the chart
-//   * BOTH clearance paths honour it: the exact `legClear` check AND the A* occupancy
+//   * BOTH clearance paths honor it: the exact `legClear` check AND the A* occupancy
 //     raster. If only the exact check knew, the search would plan through the wreck and
 //     the leg would simply fail instead of routing around
 //
@@ -410,7 +410,7 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
 
 // ── 22-25. THE OVER-APPROXIMATION CONTRACT, AT THE EDGE OF THE SEARCH WINDOW ─────────
 //
-// This suite's own header already states the rule: "BOTH clearance paths honour it: the
+// This suite's own header already states the rule: "BOTH clearance paths honor it: the
 // exact `legClear` check AND the A* occupancy raster. If only the exact check knew, the
 // search would plan through the wreck and the leg would simply fail instead of routing
 // around." routing.js states the other half verbatim - "over-approximates the keep-outs,
@@ -420,7 +420,7 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
 //
 // The grid's own points span [x0, x0+(W-1)*cell] while the window cull ran to x0+W*cell,
 // which opened two DISJOINT holes: a feature just outside was culled AND every sample of
-// it rounded to -1, and one inside the window past the last row's centre rounded to H.
+// it rounded to -1, and one inside the window past the last row's center rounded to H.
 // Either way the dilation had nothing to grow. Measured on master, 100x100 at 3 m: 100
 // free cells the exact test refuses, the closest 1.50 m from a dock at a 3 m buffer, and
 // `legPath` shipped three commanded legs whose closest approach was 1.80 m.
@@ -468,7 +468,7 @@ console.log("Charted point-hazard extent — a wreck is a POSITION, not a 3 m do
         "refuses (closest " + lineOut.worst + " m at a 3 m buffer); a dock 3 m below it left " +
         polyOut.free + ". Both were culled before a sample was taken AND rounded to -1 - " +
         "two gates, and both had to move");
-  check("22b. ... and so does one INSIDE the window, past the last row's centre",
+  check("22b. ... and so does one INSIDE the window, past the last row's center",
         lineTop.free === 0,
         lineTop.free + " cell(s) free (closest " + lineTop.worst + " m). This one was " +
         "never culled: it was dropped a sample at a time, rounding to gy = H, and the " +

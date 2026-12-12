@@ -29,7 +29,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 
 const fs = require("fs");
@@ -690,7 +690,7 @@ const rvLand = (x0, x1, s0 = 0, s1 = RVLEN, step = 50) => ({ cls: "Land_Area", r
 const rvShore = (x) => ({ cls: "Coastline_line", role: "shore_line", band: "enc_river", geometry: { type: "LineString", coordinates: rvOff(x).map(rvLL) } });
 const RVHANDS = "SPSPPSSPSPSPPPSPSSPSPSPPS";
 const RVBUOYS = [...RVHANDS].map((h, i) => ({ cls: "Buoy_Lateral_point", role: "chan_mark", band: "enc_river",
-  props: { CATLAM: h === "S" ? 2 : 1, COLOUR: h === "S" ? "3" : "4" }, geometry: { type: "Point", coordinates: rvLL(rvAt(1000 + 380 * i, h === "S" ? 70 : -70)) } }));
+  props: { "CATLAM": h === "S" ? 2 : 1, "COLOUR": h === "S" ? "3" : "4" }, geometry: { type: "Point", coordinates: rvLL(rvAt(1000 + 380 * i, h === "S" ? 70 : -70)) } }));
 const RVSAIL = { cls: "Recommended_Track_line", role: "extra", band: "enc_river", oid: "U37XX001:1",
   props: { INFORM: "Primary Sailing Line", TRAFIC: 4 }, geometry: { type: "LineString", coordinates: rvOff(0).map(rvLL) } };
 const rvFeats = (channelRiver = true, buoys = true) => [RVSAIL, rvShore(-220), rvShore(220), rvLand(-1300, -220), rvLand(220, 550),

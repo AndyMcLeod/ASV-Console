@@ -5,18 +5,18 @@
 // there is no routing.js split here), and the per-vessel `channel_reach_m` override is
 // stubbed to null so the test exercises the default channel reach.
 //
-// The behaviour, drawn by the operator on the Erie Harbor Channel and applied to every
+// The behavior, drawn by the operator on the Erie Harbor Channel and applied to every
 // mode (Go-To, RTH, Transit, survey approach, routed detours):
 //
-//   * OUTBOUND rides between the centreline and the GREEN buoys (green to starboard)
-//   * INBOUND  rides between the centreline and the RED buoys   (red to starboard)
-//   * BOTH keep the channel CENTRELINE TO PORT
+//   * OUTBOUND rides between the centerline and the GREEN buoys (green to starboard)
+//   * INBOUND  rides between the centerline and the RED buoys   (red to starboard)
+//   * BOTH keep the channel CENTERLINE TO PORT
 //
 // which is one direction-based geometric rule: offset a lane to STARBOARD of the
-// buoy-pair centreline, half way out to the buoy line on that side (= a quarter of the
-// full channel width in from the edge). Colour is never an input - it falls out,
+// buoy-pair centerline, half way out to the buoy line on that side (= a quarter of the
+// full channel width in from the edge). Color is never an input - it falls out,
 // because IALA lateral marks sit on fixed sides. The offset is measured from the robust
-// buoy-pair CENTRELINE, not the edge ray-march that made the old keepRight ride the
+// buoy-pair CENTERLINE, not the edge ray-march that made the old keepRight ride the
 // wrong side of the buoys twice on the water.
 //
 // Runs the REAL channelLaneRoute / systemCenterline, and the geometry helpers they need,
@@ -294,7 +294,7 @@ const bbOf = (ring) => { let x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
 // (e=-HALF), starboard-hand (red, even) on the EAST edge (e=+HALF), paired across from
 // n=100..900. Numbers rise NORTHWARD, so northbound is "inbound"/returning and
 // southbound is "outbound" - but nothing in the routing reads that; it is pure geometry.
-// The centreline is e=0 and the half-width is HALF, so the lane must ride |e| = HALF/2.
+// The centerline is e=0 and the half-width is HALF, so the lane must ride |e| = HALF/2.
 // Clear water (no keep-outs), so obstacle re-routing never triggers.
 const HALF = 50;
 const WANT = HALF / 2;                 // LANE_FRAC 0.5 of the half-width = ¼ width in from the edge
@@ -318,8 +318,8 @@ function runLane(world, base) {
 function laneRun(world, base) {
   return channelLaneRoute(base.map((p) => enLL(p.e, p.n)), ref, world, 3);
 }
-// The east offset where the route crosses n = nq. The channel is centred on e=0, so e IS
-// the cross-channel offset: 0 = on the centreline, +e = east, -e = west.
+// The east offset where the route crosses n = nq. The channel is centered on e=0, so e IS
+// the cross-channel offset: 0 = on the centerline, +e = east, -e = west.
 function eAtN(track, nq) {
   for (let i = 1; i < track.length; i++) {
     const a = track[i - 1], b = track[i];
@@ -337,15 +337,15 @@ function check(name, cond, detail) {
   if (!cond) fails++;
 }
 
-console.log("Channel-lane routing (ASV) — centreline to PORT, starboard marks to STARBOARD:");
+console.log("Channel-lane routing (ASV) — centerline to PORT, starboard marks to STARBOARD:");
 
 const MIDS = [300, 500, 700];          // sample points deep inside the buoyed stretch
 
 // 1 & 2. THE CORE RULE, both directions. Northbound, starboard is EAST, so the lane must
-// sit at +WANT (between the centreline and the EAST/red line) — red to starboard, "red
+// sit at +WANT (between the centerline and the EAST/red line) — red to starboard, "red
 // right returning". Southbound, starboard is WEST, so the lane sits at -WANT (between
-// the centreline and the WEST/green line) — green to starboard. In both cases the
-// centreline (e=0) is to PORT. The base path deliberately starts on the WRONG side, so a
+// the centerline and the WEST/green line) — green to starboard. In both cases the
+// centerline (e=0) is to PORT. The base path deliberately starts on the WRONG side, so a
 // pass means the lane was actively placed, not inherited.
 for (const [tag, dir, base] of [
   ["NORTHBOUND (starboard = EAST: red/east line to starboard)", +1, [{ e: -80, n: 0 }, { e: -80, n: 1000 }]],
@@ -353,8 +353,8 @@ for (const [tag, dir, base] of [
 ]) {
   const track = runLane(channel(), base);
   const es = MIDS.map((n) => eAtN(track, n));
-  const ok = es.every((e) => e != null && e * dir > 0);                       // correct SIDE of the centreline
-  check(tag + ": rides starboard of the centreline (centreline to port)", ok,
+  const ok = es.every((e) => e != null && e * dir > 0);                       // correct SIDE of the centerline
+  check(tag + ": rides starboard of the centerline (centerline to port)", ok,
         "e=" + es.map((e) => e == null ? "null" : e.toFixed(0)).join(",") +
         " (want sign " + (dir > 0 ? "+" : "-") + ", base started on the far side)");
   check(tag + ": lane sits ~half way to the buoy line (¼ width in from the edge)",
@@ -364,7 +364,7 @@ for (const [tag, dir, base] of [
 }
 
 // 3. Opposing transits pass PORT-TO-PORT: the northbound and southbound lanes are on
-// opposite sides of the centreline and genuinely separated. This is the whole point of
+// opposite sides of the centerline and genuinely separated. This is the whole point of
 // the rule, and it is what the operator's two drawn tracks show.
 {
   const nb = runLane(channel(), [{ e: 0, n: 0 }, { e: 0, n: 1000 }]);
@@ -388,7 +388,7 @@ for (const [tag, dir, base] of [
 
 // 5. UNMARKED CHANNEL — the same rule with no buoys at all. A channel cut between two
 // land banks (the boat-basin exit case): the lane must still ride starboard of the
-// centreline, both directions. The centreline here comes from the WATER's own edges.
+// centerline, both directions. The centerline here comes from the WATER's own edges.
 {
   const bank = (e0, e1) => ({ ring: [{ e: e0, n: -200 }, { e: e1, n: -200 }, { e: e1, n: 1200 }, { e: e0, n: 1200 }] });
   const mk = (r) => ({ ring: r.ring, bb: bbOf(r.ring), kind: "land" });
@@ -400,7 +400,7 @@ for (const [tag, dir, base] of [
   ]) {
     const track = runLane(cut(), base);
     const es = MIDS.map((n) => eAtN(track, n));
-    check("UNMARKED channel " + tag + ": still rides starboard of the centreline",
+    check("UNMARKED channel " + tag + ": still rides starboard of the centerline",
           es.every((e) => e != null && e * dir > 3 && Math.abs(e) < HALF - 3),
           "e=" + es.map((e) => e == null ? "null" : e.toFixed(0)).join(",") +
           " (want sign " + (dir > 0 ? "+" : "-") + ", inside " + HALF + "; " + (2 * HALF)
@@ -593,7 +593,7 @@ check("19. when legPath cannot patch a stretch, the pre-lane input ships and `ab
       gres.abandoned === true && gres.route.length === NB.length
       && Math.abs(toN(gres.route[gres.route.length-1]) - 1000) < 1,
       "fallback = the legPath-clear input, flagged");
-// WAS A SOURCE-TEXT CHECK, AND IS BEHAVIOURAL NOW. It used to grep MODSRC for the literal
+// WAS A SOURCE-TEXT CHECK, AND IS BEHAVIORAL NOW. It used to grep MODSRC for the literal
 // `lane: sea.laneUsed && !g.abandoned`. That regex stopped being able to fail for the right
 // reason the moment the body moved to asv_core and stopped writing sea.* -- and a check
 // that greps for a line it can no longer find is not testing the rule, it is testing where
@@ -670,7 +670,7 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
           es.every((e) => e != null && e > WANT - 2),
           "e@850,900 = " + fmt(es) + " (want > " + (WANT - 2) + "; measured 24.3 / 21.3 before the fix)");
   }
-  // 22. STAND ON past the mouth. The centreline is extended one full channel width beyond
+  // 22. STAND ON past the mouth. The centerline is extended one full channel width beyond
   // the last pair (extendCenterline), so the lane is still substantially there at n=1000
   // and only then releases. This is the deleted channelEndExtend convention, restored.
   {
@@ -725,9 +725,9 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
     const gap = [900, 1000].map((n) => eAtN(r.track, n));
     check("25. ONLY THAT CHANNEL: the lane is not held across the gap between two separate channels",
           gap.every((e) => e != null && Math.abs(e) < 5),
-          "e@900,1000 (mid-gap) = " + fmt(gap) + " (want ~0 — a chained centreline would hold ±" + WANT + ")");
+          "e@900,1000 (mid-gap) = " + fmt(gap) + " (want ~0 — a chained centerline would hold ±" + WANT + ")");
     // 26. THE SECOND CHANNEL IS KEPT RIGHT IN TOO (2026-10-03). Only ONE buoy system is laned
-    // per leg, and a route down two channels used to ride the second DEAD ON ITS CENTRELINE -
+    // per leg, and a route down two channels used to ride the second DEAD ON ITS CENTERLINE -
     // the head-on position - and say `partial`, which was the honest thing to say about it.
     // Its marks are kept one by one now (routing.js markPassRoute): each starboard-hand buoy
     // passed MARK_PASS_M off, on her starboard hand, with the port-hand ones left to port. So
@@ -800,7 +800,7 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
 // module source. The real-geometry reproduction lives in the session log, replayed
 // offline during the fix; its numbers are in HANDOFF_ARCHIVE.md "THE CIRCLE AT THE MOUTH".
 {
-  // 28. the mechanism: pruneStitch unfolds a 3 m reversal whose neighbours connect clear.
+  // 28. the mechanism: pruneStitch unfolds a 3 m reversal whose neighbors connect clear.
   const knotted = [
     { e: 0, n: 0 }, { e: 0, n: 60 },
     { e: -2, n: 57 },                        // the Lewes shape: a tiny step BACKWARDS
@@ -841,8 +841,8 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
 // across it: 681 m of clear water became 20 waypoints and 829 m.
 //
 // Worth recording that the lane LOOKED wrong on the way to this: measured against the
-// centreline's own direction every sample read "port", which is the wrong side for Rule 9
-// — but a buoyed centreline runs in the direction of BUOYAGE and that transit was outbound
+// centerline's own direction every sample read "port", which is the wrong side for Rule 9
+// — but a buoyed centerline runs in the direction of BUOYAGE and that transit was outbound
 // against it. Against the direction of travel it is 75 m to STARBOARD at exactly
 // LANE_FRAC of the half-width. Correct all along; the fix is scope, not geometry.
 {
@@ -903,15 +903,15 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
         "starboard offset at n=200/400/600/800: " + offs.map((o) => o.toFixed(0)).join(", ")
           + " m — a capture rule that stopped this firing would be worse than the bug");
 
-  // ⚠⚠ 32. AN HONEST BANNER: A LANE THAT COLLAPSED ONTO THE CENTRELINE MAY NOT CLAIM RULE 9.
+  // ⚠⚠ 32. AN HONEST BANNER: A LANE THAT COLLAPSED ONTO THE CENTERLINE MAY NOT CLAIM RULE 9.
   // `want[i]` reaches zero two ways - the shrink loop exits with the offset still blocked, or
-  // pass 2's slew limit drags a neighbour down to it - and the lane point is then placed ON
-  // the channel centreline, which is the HEAD-ON position. `used: true` came back regardless,
-  // so the page bannered "routed to starboard of the channel centreline (Rule 9)" about a
+  // pass 2's slew limit drags a neighbor down to it - and the lane point is then placed ON
+  // the channel centerline, which is the HEAD-ON position. `used: true` came back regardless,
+  // so the page bannered "routed to starboard of the channel centerline (Rule 9)" about a
   // route doing the one thing Rule 9 exists to prevent. That is worse than no lane at all,
   // because the operator has been told the rule was applied.
   //
-  // Fixture: a shoal wall immediately to starboard of the centreline for the channel's whole
+  // Fixture: a shoal wall immediately to starboard of the centerline for the channel's whole
   // length, so every offset the lane asks for is blocked and every one shrinks away.
   {
     const ring = [{ e: 1, n: 0 }, { e: 400, n: 0 }, { e: 400, n: 1000 }, { e: 1, n: 1000 }];
@@ -921,12 +921,12 @@ check("19b. ... and channelLaneRoute demotes the lane fact on abandonment",
     const track = [enLL(-20, 60), ...r.route].map((p) => ({ e: toE(p), n: toN(p) }));
     const es = [200, 400, 600, 800].map((n) => eAtN(track, n));
     const onCentre = es.every((e) => e != null && e < 1);
-    check("32. HONEST BANNER: a lane whose starboard offset collapsed onto the centreline does "
+    check("32. HONEST BANNER: a lane whose starboard offset collapsed onto the centerline does "
           + "not come back claiming Rule 9",
           !(onCentre && r.lane === true && r.partial !== true),
           "offset at n=200/400/600/800 = "
             + es.map((e) => e == null ? "n/a" : e.toFixed(1)).join(",") + " m; lane=" + r.lane
-            + " partial=" + r.partial + " — a point ON the centreline is the head-on "
+            + " partial=" + r.partial + " — a point ON the centerline is the head-on "
             + "position, so the console may not tell the operator it kept right");
   }
 }

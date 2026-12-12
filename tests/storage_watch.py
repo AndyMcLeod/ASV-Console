@@ -311,7 +311,7 @@ check("11. a folder that IS a link is measured where it leads, and priced by the
       lambda: "%d files, %d bytes; the allocation unit asked of %s" % (t_outer["files"], t_outer["bytes"], asked))
 
 # 12. ... and reported on the drive it leads to. One volume cannot show a link's letter differing from its target's, so
-#     the link is MODELLED: the chart cache sits on a drive letter this machine does not have and resolves to the real
+#     the link is MODELED: the chart cache sits on a drive letter this machine does not have and resolves to the real
 #     folder. (GetLogicalDrives, so no drive is probed - an empty card slot can stall.)
 letter = None
 if os.name == "nt":

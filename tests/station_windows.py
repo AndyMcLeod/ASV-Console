@@ -37,7 +37,7 @@ PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
     the report stops naming the blend / claims one station       -> 9, 10, 11
     the IDW weights stop being inverse-SQUARE by distance        -> 10
     the window is opened on the main thread / not daemon         -> 12
-    --no-tide-window or --browser none stops being honoured      -> 13, 14
+    --no-tide-window or --browser none stops being honored      -> 13, 14
 
 AND FOR ONE TAB EACH, RE-POINTED IN PLACE BY THE PAGE (2026-09-02), eight mutations RUN:
     the page opens a SECOND window instead of re-pointing        -> 24
@@ -402,7 +402,7 @@ check("23. --no-weather-window suppresses the weather window on its own",
       lambda: '"--no-weather-window"' in SRC and "args.no_weather_window" in SRC
       and 'STATION_WINDOWS_ON["weather"]' in SRC)
 # ⚠ THE FLAG HAS TO REACH THE PAGE, because the page is what opens these now. A flag the
-# server honours and the client does not is a control that half works — and it would half
+# server honors and the client does not is a control that half works — and it would half
 # work in the direction of opening a window the operator asked not to have.
 check("23b. ... and both flags are PUBLISHED to the page, which is what owns the windows",
       lambda: '"station_windows"' in SRC and "S.station_windows" in HTML,
@@ -422,7 +422,7 @@ check("23b. ... and both flags are PUBLISHED to the page, which is what owns the
 # `frame-ancestors 'none'`, NOAA Tides sends `SAMEORIGIN`.
 #
 # MEASURED LIVE, and worth recording because these checks pin the mechanism and not the
-# behaviour: with a handle held and the port changed Erie -> Lewes, the station moved
+# behavior: with a handle held and the port changed Erie -> Lewes, the station moved
 # 9063038 -> 8557380, `location.replace` was called EXACTLY ONCE with the new URL, the held
 # URL updated, and the pill stayed hidden because the window was still ours.
 check("24. THE FIX: the page RE-POINTS the window it holds instead of opening another",
@@ -444,10 +444,10 @@ check("26. the pill is offered only when there is a station AND we do not hold i
 check("26b. a handle from a previous page life cannot throw its way past the check",
       lambda: "try { return !!(w && !w.closed); } catch(e){ return false; }" in HTML,
       "`closed` is readable cross-origin, but a stale handle can still raise")
-check("27. the --no-tide-window / --no-weather-window flags are honoured BY THE PAGE, "
+check("27. the --no-tide-window / --no-weather-window flags are honored BY THE PAGE, "
       "which is what opens these now",
       lambda: "S.station_windows" in HTML and '"station_windows"' in SRC,
-      "a flag the server honours and the client ignores is a control that half works")
+      "a flag the server honors and the client ignores is a control that half works")
 # ⚠ A BLOCKED POP-UP MUST SAY SO. Failing silently leaves the operator clicking a pill that
 # appears to do nothing — worse than the stale tab this replaced. Verified live: with
 # window.open stubbed to null the banner read "The browser blocked the tide window. Allow

@@ -24,6 +24,13 @@
 //       pointed vertex leaves no sliver;
 //   6   no boundary: the A-B box's pattern exactly as before; the cap still applies, and says so;
 //   7   the wiring: currentPattern lays the lines across the boundary only while it is closed.
+//   10  AN AREA'S HOLES CUT ITS LINES (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at
+//       holes"): north-south lines over a 200 m hole in the middle are cut at its south and north edges to the
+//       centimeter, the pieces either side kept; a hole 0.5 m short of the area's edge leaves no sliver; every line
+//       clear of the holes is the line with no holes, end for end (10); at 30 deg over two holes, every piece lies
+//       outside both and the length cut from each line is its run inside them, worked out apart from the page's clip
+//       (10b); the clip's `outside` pieces and its inside ones split any segment between them, end to end (10c); the
+//       holes' grids are kept while the holes and the reference are the same (10d).
 //
 // PROVEN BY MUTATION - eleven mutations RUN on scratch copies of static/ and tests/; ten caught, and the eleventh taught the code:
 //   the boundary clips the A-B box's lines again (the fault)  -> 1, 2, 3, 3b, 4, 4b, 5, 6, 7
@@ -39,6 +46,11 @@
 //   the lines padded past the box (the first cut) or not     -> SURVIVED: the box's ends touch the boundary only at its
 //                                                               outermost vertices, so the clip makes every end either
 //                                                               way - the padding was dead, and it went
+//
+// AN AREA'S HOLES CUT ITS LINES (10-10d; 2026-12-11, step 6 of the outstanding list) - PROVEN BY MUTATION
+// (mutate_step6.py: a sidecar copy, one change at a time): the page's 6 mutants of the clip, each killed - the lines not
+// cut at holes, the pieces inside a hole kept, the clip's outside ignored, a hole's box asked wrong, the holes' grids
+// never kept, and never filed again.
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -79,19 +91,20 @@ const decl = (name) => { const m = new RegExp("const " + name + " = [^;]+;").exe
 // one whose ringGrid files nothing, so the clip scans every edge as it did before the grid).
 const world = (gm) => new Function("GD", "GM", [
   "const {distTo, azTo, atDA, planeFrame, llEN} = GD, {segInt, pinp, lerpLL, ringGrid} = GM;",
-  "let pat = {A: null, B: null, C: null, align: 0}, boundary = [], boundaryClosed = false, center = {lat: 43, lon: -70.7};",
+  "let pat = {A: null, B: null, C: null, align: 0}, boundary = [], boundaryHoles = [], boundaryClosed = false, center = {lat: 43, lon: -70.7};",
   // BOUNDED, as every check before the switch (2026-10-16) assumed - 8 drives PATTERN
   "let surveyBounded = true;",
   "let patOnly = null; let patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;",                         // (a Plan B's lines - the survey window phase 3: none here)
   decl("MAX_SURVEY_LINES"), decl("AREA_EDGE_M"), decl("AREA_SLIVER_M"),
   grab("surveyPattern"), grab("areaPattern"), grab("clipToPoly"), grab("boundaryActive"), grab("currentPattern"),
   grab("planRef"), grab("patSourceLines"), grab("patSourceAll"), grab("patOnlyIdx"),
-  "let areaGridMemo = null;", grab("areaRingGrid"),
+  "let areaGridMemo = null;", grab("areaRingGrid"), "let areaHoleMemo = null;", grab("areaHoleGrids"),
   "return {surveyPattern, set: (o) => { if (o.pat) pat = o.pat; if (o.boundary) { boundary = o.boundary; boundaryClosed = o.boundary.length >= 3; }",
-  "                                   if (o.bounded !== undefined) surveyBounded = o.bounded; },",
+  "                                   if (o.bounded !== undefined) surveyBounded = o.bounded; if (o.holes) boundaryHoles = o.holes; },",
   "        poke: (i, ll) => { boundary[i] = ll; },",                 // a corner dragged: the page's own in-place edit
   "        memo: () => areaGridMemo, ringGridAt: (ref) => areaRingGrid(ref),",
-  "        lines: () => patSourceLines(), sp: () => currentPattern()};",
+  "        lines: () => patSourceLines(), sp: () => currentPattern(),",
+  "        holeGrids: (ref) => areaHoleGrids(ref), ref: () => planRef(), clip: clipToPoly};",
 ].join("\n"))(GD, gm || GM);
 
 // a plane about a reference point off Portsmouth, meters east / north
@@ -432,6 +445,104 @@ function World0() {
         () => laid.length > 100 && asked / laid.length < 0.05 * ringBig.length,
         () => laid.length + " lines, " + (asked / laid.length).toFixed(0) + " edges a line of " + ringBig.length
             + "; the clip " + msGrid.toFixed(1) + " ms with the grid, " + msFull.toFixed(1) + " ms scanning every edge (not asserted)");
+}
+
+// ── 10. AN AREA'S HOLES CUT ITS LINES (2026-12-11) ───────────────────────────────────────────────────────────────────
+{
+  const HOLE = [LL(400, 200), LL(600, 200), LL(600, 400), LL(400, 400)];          // 200 x 200 m, in the middle
+  const NEAR = [LL(700, 100), LL(900, 100), LL(900, 599.5), LL(700, 599.5)];      // its north edge 0.5 m short of the area's
+  const Wn = world(), Wh = world();
+  Wn.set({ boundary: RECT }); Wh.set({ boundary: RECT, holes: [HOLE, NEAR] });
+  const p0 = patAt(0, 20);
+  Wn.set({ pat: p0 }); Wh.set({ pat: p0 });
+  const plain = Wn.lines(), cut = Wh.lines();
+  // each line by its east (to the centimeter): its pieces' extents north, and the pieces themselves
+  const byE = (ls) => { const m = new Map();
+    for (const l of ls) { const a = EN(l[0]), b = EN(l[1]), k = Math.round((a.e + b.e) / 2 * 100);
+      if (!m.has(k)) m.set(k, []); m.get(k).push({ s: Math.min(a.n, b.n), n: Math.max(a.n, b.n), l }); }
+    for (const v of m.values()) v.sort((x, y) => x.s - y.s);
+    return m; };
+  const P = byE(plain), C = byE(cut);
+  let crossH = 0, crossN = 0, clear = 0, clearSame = 0;
+  const bad = [];
+  for (const [k, segs] of P) {
+    const e = k / 100, got = C.get(k) || [], n0 = segs[0].s, n1 = segs[segs.length - 1].n;
+    let want;
+    if (e > 400 && e < 600) { crossH++; want = [[n0, 200], [400, n1]]; }
+    else if (e > 700 && e < 900) { crossN++; want = [[n0, 100]]; }            // the 0.5 m north of it: a sliver, dropped
+    else { clear++; want = segs.map((x) => [x.s, x.n]); }
+    const ok = got.length === want.length && got.every((g, i) => Math.abs(g.s - want[i][0]) < 0.01 && Math.abs(g.n - want[i][1]) < 0.01);
+    if (!ok && bad.length < 3) bad.push(e.toFixed(1) + " m east: " + JSON.stringify(got.map((g) => [+g.s.toFixed(2), +g.n.toFixed(2)])));
+    if (ok && !(e > 400 && e < 600) && !(e > 700 && e < 900) && JSON.stringify(got.map((g) => g.l)) === JSON.stringify(segs.map((x) => x.l))) clearSame++;
+  }
+  const short = cut.filter((l) => GD.distTo(l[0], l[1]) < 1).length;
+  check("10. AN AREA'S HOLES CUT ITS LINES: north-south lines over a 200 m hole are cut at its south and north edges to the "
+        + "centimeter, both pieces kept; a hole 0.5 m short of the area's edge leaves no sliver north of it; every line clear "
+        + "of the holes is the line with no holes, end for end",
+        () => crossH === 10 && crossN === 10 && clear > 20 && clearSame === clear && bad.length === 0 && short === 0
+              && C.size === P.size,
+        () => crossH + " lines over the hole, " + crossN + " over the one by the edge, " + clear + " clear (" + clearSame
+              + " the same, end for end); pieces under 1 m: " + short + (bad.length ? "; wrong: " + bad.join(" | ") : ""));
+
+  // 10b. at 30 degrees over two holes: every piece outside both, and the length cut from each line its run inside them -
+  // worked out here by clipping each plain line to each hole's square directly (Liang-Barsky), apart from the page's clip
+  const H2 = [LL(150, 350), LL(300, 350), LL(300, 500), LL(150, 500)];
+  const Wb = world(), Wq = world();
+  Wb.set({ boundary: RECT }); Wq.set({ boundary: RECT, holes: [HOLE, H2] });
+  const p30 = patAt(30, 15);
+  Wb.set({ pat: p30 }); Wq.set({ pat: p30 });
+  const box = (r) => { const q = ringEN(r); return { e0: Math.min(...q.map((x) => x.e)), e1: Math.max(...q.map((x) => x.e)),
+                                                      n0: Math.min(...q.map((x) => x.n)), n1: Math.max(...q.map((x) => x.n)) }; };
+  const boxes = [box(HOLE), box(H2)];
+  const runIn = (a, b, bx) => {            // the length of a->b (EN) inside an axis-aligned box
+    let t0 = 0, t1 = 1; const dx = b.e - a.e, dy = b.n - a.n;
+    for (const [pp, qq] of [[-dx, a.e - bx.e0], [dx, bx.e1 - a.e], [-dy, a.n - bx.n0], [dy, bx.n1 - a.n]]) {
+      if (pp === 0) { if (qq < 0) return 0; continue; }
+      const r = qq / pp; if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+    }
+    return t1 > t0 ? (t1 - t0) * Math.hypot(dx, dy) : 0; };
+  const lenOf = (ls) => ls.reduce((t, l) => t + GD.distTo(l[0], l[1]), 0);
+  const plainB = Wb.lines(), cutB = Wq.lines();
+  let inHole = 0;
+  for (const l of cutB) { const a = EN(l[0]), b = EN(l[1]), m = { e: (a.e + b.e) / 2, n: (a.n + b.n) / 2 };
+    if (boxes.some((bx) => m.e > bx.e0 && m.e < bx.e1 && m.n > bx.n0 && m.n < bx.n1)) inHole++; }
+  const want = lenOf(plainB) - plainB.reduce((t, l) => t + boxes.reduce((u, bx) => u + runIn(EN(l[0]), EN(l[1]), bx), 0), 0);
+  const got = lenOf(cutB);
+  check("10b. ... at 30 degrees over two holes: no piece lies in either, and the length the holes cut from the lines is "
+        + "their run inside them, worked out apart from the page's clip (to a meter in " + Math.round(want) + ")",
+        () => inHole === 0 && Math.abs(got - want) < 1 && cutB.length > plainB.length,
+        () => inHole + " pieces in a hole; length " + got.toFixed(2) + " m, wanted " + want.toFixed(2) + " m; " + plainB.length
+              + " lines, " + cutB.length + " pieces");
+
+  // 10c. the clip's two halves: for segments at random over the hole and the L, the pieces outside and inside lie end to end
+  const ref = Wh.ref(), rnd = ((x) => () => (x = (x * 16807) % 2147483647) / 2147483647)(7);
+  let segs = 0, split = 0, worst = 0;
+  for (const ring of [HOLE, ELL]) {
+    const rEN = ringEN(ring);
+    for (let i = 0; i < 100; i++) {
+      const a = LL(-100 + 1200 * rnd(), -100 + 800 * rnd()), b = LL(-100 + 1200 * rnd(), -100 + 800 * rnd());
+      const pcs = Wh.clip(a, b, rEN, ref, null).map((q) => [q, 1]).concat(Wh.clip(a, b, rEN, ref, null, true).map((q) => [q, 0]));
+      const along = (p) => { const u = EN(a), v = EN(b), q = EN(p); return ((q.e - u.e) * (v.e - u.e) + (q.n - u.n) * (v.n - u.n)) / ((v.e - u.e) ** 2 + (v.n - u.n) ** 2); };
+      pcs.sort((x, y) => along(x[0][0]) - along(y[0][0]));
+      let t = 0, ok = pcs.length > 0;
+      for (const [q] of pcs) { worst = Math.max(worst, Math.abs(along(q[0]) - t)); t = along(q[1]); }
+      worst = Math.max(worst, Math.abs(t - 1));
+      segs++; if (ok && pcs.some((x) => x[1]) && pcs.some((x) => !x[1])) split++;
+    }
+  }
+  check("10c. ... the clip's pieces OUTSIDE a ring and its pieces inside lie end to end along any segment, from its start "
+        + "to its end - 200 at random over the hole and the L",
+        () => segs === 200 && split > 50 && worst < 1e-9,
+        () => segs + " segments, " + split + " cut both ways; worst gap or overlap " + worst.toExponential(2) + " of a segment");
+
+  // 10d. the holes' grids, kept while the holes and the reference are the same
+  const g1 = Wh.holeGrids(ref), g2 = Wh.holeGrids(ref);
+  Wh.set({ holes: [HOLE] });
+  const g3 = Wh.holeGrids(ref), g4 = Wh.holeGrids({ lat: ref.lat + 0.001, lon: ref.lon });
+  check("10d. ... the holes' grids are kept while the holes and the reference are the same, and filed again for other holes "
+        + "or another reference",
+        () => g1 === g2 && g1.length === 2 && g3 !== g1 && g3.length === 1 && g4 !== g3,
+        () => "same " + (g1 === g2) + "; new holes " + (g3 !== g1) + " (" + g3.length + "); new reference " + (g4 !== g3));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

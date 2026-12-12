@@ -90,6 +90,17 @@ the tree, this suite run there as the hook runs it; 5 caught by named checks, no
   * the record carries the corners; a hand-drawn boundary summarized too; the plan's own boundary summarized too;
     the plan posted changed in place       -> 23
 On the code before (8623b23) 9e and 23 fail: 9.91 MB, saved in 2.03 s, 6,018.8 KB recorded at each save.
+16t-16u, 19i, 23b - AN AREA'S HOLES AND THE LIST'S SPACING (2026-12-11/12, step 6 of the outstanding list) - PROVEN BY
+MUTATION (mutate_step6.py: a sidecar copy, one change at a time), the console's 16 mutants, each killed:
+  * any holes taken; a 201st; a hole of two corners; a corner that is not a position   -> 16u, 19i
+  * the plan's or a survey's holes not checked; a listed area's                       -> 16u; 19i
+  * a list's hole corners not counted; its spacing out of range taken                 -> 19i
+  * the list recorded without its holes                                                -> 19c, 19i
+  * the plan's holes not saved; not loaded                                             -> 16t
+  * no plan at all answering without holes  -> 16t, which asks it to answer every field a saved plan does (made to
+    catch it)
+  * the plan's or a survey's holes recorded whole                                     -> 23b
+  * an imported area's survey with holes recorded with its area whole  -> 23b's survey S4 (made to catch it)
 """
 import builtins
 import importlib.util as _ilu
@@ -183,6 +194,7 @@ print("The plan file - concurrency, corruption and speed commands:")
 
 # 1. No file is no plan - the one case that may answer with an empty one.
 m = _C.load_mission()
+EMPTY1 = dict(m)                                    # (16t: no plan at all answers every field a saved plan does)
 check("1. with no file at all, the plan is empty - the one case an empty plan is the truth",
       m["waypoints"] == [] and m["lines"] == [], "waypoints=%d" % len(m["waypoints"]))
 
@@ -1005,6 +1017,39 @@ check("16s. a turn radius that is not a positive number of meters is REFUSED in 
       and open(_C.MISSION_PATH, "rb").read() == tr_before,
       "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:50]) for k, v in tr_said.items()))
 
+# 16t-16u. AN AREA'S HOLES (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at holes"): the
+# plan's `boundary_holes` and a survey's settings' `holes` - rings of 3 or more positions, at most AREA_HOLES_MAX of
+# them - saved and loaded as they were (a plan saved without them reads none); anything else REFUSED in words.
+HR1 = [{"lat": 43.062, "lon": -70.695}, {"lat": 43.062, "lon": -70.693}, {"lat": 43.063, "lon": -70.693}]
+HO_SURVEYS = [dict(SURVEYS[0], settings=dict(ST, holes=[HR1])), dict(SURVEYS[1], settings=None)]
+_, ho_err = attempt(_C.save_mission, sv_plan(surveys=HO_SURVEYS, boundary=[SV_WPS[0], SV_WPS[1], SV_WPS[3]],
+                                              boundary_closed=True, boundary_holes=[HR1]))
+ho_back = _C.load_mission()
+_C.save_mission(dict(PLAN))
+ho_view = _C.load_mission()
+ho_none = ho_view.get("boundary_holes")
+check("16t. AN AREA'S HOLES are saved and loaded as they were - the plan's own (boundary_holes) and a survey's in its "
+      "settings (holes); a plan saved without them reads none, and so does no plan at all, which answers every field "
+      "a saved plan does",
+      ho_err is None and ho_back.get("boundary_holes") == [HR1] and ho_back.get("surveys") == HO_SURVEYS and ho_none == []
+      and EMPTY1.get("boundary_holes") == [] and sorted(EMPTY1) == sorted(ho_view),
+      "save: %s; loaded %r / %s; none %r; no plan %r, its fields unlike a saved plan's: %s"
+      % (ho_err or "ok", ho_back.get("boundary_holes"), json.dumps(ho_back.get("surveys"))[:120], ho_none,
+         EMPTY1.get("boundary_holes"), sorted(set(EMPTY1) ^ set(ho_view))))
+ho_before = open(_C.MISSION_PATH, "rb").read()
+ho_said = {}
+for k, v in (("not a list", {"lat": 1}), ("a ring of two", [HR1[:2]]), ("a ring not a list", ["x"]),
+             ("a corner not a position", [HR1[:2] + [{"lat": "x", "lon": 0}]]),
+             ("one hole too many", [HR1] * (_C.AREA_HOLES_MAX + 1)),
+             ("a ring of a corner too many", [[{"lat": 43.0, "lon": -70.0 + i * 1e-6} for i in range(_C.AREA_PTS_MAX + 1)]])):
+    ho_said["the plan's, " + k] = refused(dict(PLAN, boundary_holes=v))
+    ho_said["a survey's, " + k] = refused(sv_plan(surveys=[dict(SURVEYS[0], settings=dict(ST, holes=v))]))
+check("16u. holes that are not rings of 3 to %d positions, at most %d of them, are REFUSED in words - the plan's and a "
+      "survey's (naming it) - and nothing is written" % (_C.AREA_PTS_MAX, _C.AREA_HOLES_MAX),
+      all("holes" in v for v in ho_said.values()) and all("S1" in v for k, v in ho_said.items() if k.startswith("a survey"))
+      and open(_C.MISSION_PATH, "rb").read() == ho_before,
+      "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:40]) for k, v in ho_said.items()))
+
 # 17-17b. THE SURVEY BREAK-OFFS (2026-10-11, Andy: "When an ASV breaks off a survey to RTH for refueling the survey
 # departure point must be recorded"). The page banks each on the plan - so a page reloaded or a console restarted while
 # she is refueled still offers Continue - and they ride both dicts and are type-checked like the surveys.
@@ -1261,7 +1306,7 @@ cb = _C._command_body("/api/areas", {"areas": AREAS})
 cb_plan = _C._command_body("/api/mission", {"waypoints": []})
 check("19c. the area list's COMMAND RECORD is a summary - its key, file, area and corner counts, order and card - never "
       "the corners; every other route's body is recorded as it came",
-      cb == {"areas": {"key": AREAS["key"], "file": "survey_areas.geojson", "rows": 2, "corners": 8, "order": ["A2", "A1"],
+      cb == {"areas": {"key": AREAS["key"], "file": "survey_areas.geojson", "rows": 2, "corners": 8, "holes": 0, "order": ["A2", "A1"],
                        "card": "A2"}}
       and "pts" not in json.dumps(cb) and cb_plan == {"waypoints": []},
       json.dumps(cb)[:200])
@@ -1322,6 +1367,44 @@ check("19h. an import whose STATE write fails puts the list it replaced BACK bes
       "import %r; list %s, state %s; loads %s; the failed list's state %r"
       % (e19h, "as it was" if after_l == held_l else "CHANGED", "as it was" if after_s == held_s else "CHANGED",
          "the held list" if a19h == AREAS else (a19h or {}).get("key"), e19h_new))
+attempt(_C.save_areas, None)
+# 19i. AN AREA'S HOLES AND ITS FILE'S LINE SPACING IN THE LIST (2026-12-11, step 6 of the outstanding list): a row's
+# `holes_pts` (rings of 3 or more positions, at most AREA_HOLES_MAX, their corners counted in the list's) and `spacing`
+# (its file's line_half_width_m, 0.1 to 10 000 m) saved and loaded; the list's record counts the holes, never their
+# corners; anything else REFUSED in words, nothing written.
+AREAS_H = dict(AREAS, rows=_row(0, holes_pts=[HR1, HR1], spacing=9.5))
+_, e19i = attempt(_C.save_areas, AREAS_H)
+a19i = _C.load_areas()
+cb19i = _C._command_body("/api/areas", {"areas": AREAS_H})
+ar_before_i = open(_C.areas_path(), "rb").read()
+hp_bad = {"holes not a list": _ar(rows=_row(0, holes_pts={"lat": 1})),
+          "a hole of two corners": _ar(rows=_row(0, holes_pts=[HR1[:2]])),
+          "a hole's corner not a position": _ar(rows=_row(0, holes_pts=[HR1[:2] + [{"lat": 95, "lon": 0}]])),
+          "one hole too many": _ar(rows=_row(0, holes_pts=[HR1] * (_C.AREA_HOLES_MAX + 1))),
+          "a spacing of 0": _ar(rows=_row(0, spacing=0)), "a spacing over 10 km": _ar(rows=_row(0, spacing=10001)),
+          "a spacing as text": _ar(rows=_row(0, spacing="9")), "a spacing that is a bool": _ar(rows=_row(0, spacing=True)),
+          "a NaN spacing": _ar(rows=_row(0, spacing=float("nan"))),
+          # each area 4 corners and a hole of 18 800: 150 432 in all, past the list's 150 000 only with its holes'
+          "holes past the corners in all": _ar(rows=[{"id": "B%d" % i, "name": "", "pts": _sq(i),
+                                                      "holes_pts": [[{"lat": 43.0 + j * 1e-6, "lon": -70.0 + (j % 2) * 1e-6}
+                                                                     for j in range(18800)]]} for i in range(8)],
+                                               order=[], card=None)}
+hp_said = {}
+for k, v in hp_bad.items():
+    _, err = attempt(_C.save_areas, v)
+    hp_said[k] = str(err) if isinstance(err, _C.AreasRefused) else ""
+check("19i. AN AREA'S HOLES AND ITS FILE'S LINE SPACING in the list (holes_pts, spacing) are saved and loaded as they "
+      "were, and its record counts the holes and never holds their corners; holes that are not rings of positions, too "
+      "many, or past the list's corners with the areas', and a spacing not from 0.1 to 10 000 m, are REFUSED in words "
+      "and nothing is written",
+      e19i is None and a19i is not None and a19i["rows"] == AREAS_H["rows"]
+      and cb19i == {"areas": {"key": AREAS["key"], "file": "survey_areas.geojson", "rows": 2, "corners": 8, "holes": 2,
+                              "order": ["A2", "A1"], "card": "A2"}}
+      and "43.062" not in json.dumps(cb19i)
+      and all(hp_said.values()) and open(_C.areas_path(), "rb").read() == ar_before_i,
+      "err %r; back %s; record %s; %s" % (e19i, "same" if a19i and a19i["rows"] == AREAS_H["rows"] else "DIFFERENT",
+                                          json.dumps(cb19i)[:160],
+                                          "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:40]) for k, v in hp_said.items())))
 attempt(_C.save_areas, None)
 
 # 20. THE FILES BESIDE THE PLAN KEEP THEIR DAMAGED BYTES TOO (the review of 2026-11-29). ports.json and
@@ -1794,6 +1877,33 @@ check("23. A PLAN OF 200 IMPORTED AREAS (150 000 corners) IS WRITTEN COMPACTLY A
       "record %.1f KB of %.2f MB"
               % (size23 / 1048576.0, ind23 / 1048576.0, indents23, t_save23, t_ind23, err23 or "saved", recb23 / 1024.0,
                  len(json.dumps(PLAN23)) / 1048576.0))
+
+
+# 23b. AN AREA'S HOLES ARE RECORDED SHORT (2026-12-11): the plan's boundary_holes and each survey's settings' holes as
+# {"rings": n, "corners": m} - the lines already carry their cut and playback draws none - with or without surveys;
+# none recorded as none, and the plan posted not changed. A survey bounded by an imported area keeps its area's corners
+# recorded as their count (23) beside its holes - each made short, neither put back whole by the other.
+RING23b = [{"lat": 43.06, "lon": -70.70}, {"lat": 43.06, "lon": -70.69}, {"lat": 43.07, "lon": -70.69}, {"lat": 43.07, "lon": -70.70}]
+POST23b = {"waypoints": [], "boundary_holes": [HR1], "surveys": [{"id": "S1", "settings": {"holes": [HR1, HR1]}},
+                                                                {"id": "S2", "settings": {"holes": []}}, {"id": "S3"},
+                                                                {"id": "S4", "area": "blocks/a001",
+                                                                 "settings": {"boundary": RING23b, "holes": [HR1]}}]}
+rec23b = _C._command_body("/api/mission", POST23b)
+rec23b_bare = _C._command_body("/api/mission", {"waypoints": [], "boundary_holes": [HR1, HR1]})
+rec23b_none = _C._command_body("/api/mission", {"waypoints": [], "boundary_holes": []})
+check("23b. AN AREA'S HOLES ARE RECORDED SHORT: the plan's own and each survey's as their rings and corners - with "
+      "surveys listed or none, and beside an imported area's corners recorded as their count - none recorded as none, "
+      "and the plan posted is not changed",
+      rec23b["boundary_holes"] == {"rings": 1, "corners": 3}
+      and rec23b["surveys"][0]["settings"]["holes"] == {"rings": 2, "corners": 6}
+      and rec23b["surveys"][1] == POST23b["surveys"][1] and rec23b["surveys"][2] == {"id": "S3"}
+      and rec23b["surveys"][3] == {"id": "S4", "area": "blocks/a001",
+                                   "settings": {"boundary": {"corners": 4}, "holes": {"rings": 1, "corners": 3}}}
+      and rec23b_bare == {"waypoints": [], "boundary_holes": {"rings": 2, "corners": 6}}
+      and rec23b_none == {"waypoints": [], "boundary_holes": []}
+      and POST23b["boundary_holes"] == [HR1] and POST23b["surveys"][0]["settings"]["holes"] == [HR1, HR1]
+      and POST23b["surveys"][3]["settings"] == {"boundary": RING23b, "holes": [HR1]},
+      "%s; bare %s; none %s" % (json.dumps(rec23b)[:200], json.dumps(rec23b_bare), json.dumps(rec23b_none)))
 
 
 # 10. None of it touched the operator's own plan.

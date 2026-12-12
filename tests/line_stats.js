@@ -55,13 +55,13 @@
 //   the motion's clock starts at the next frame, not the command    -> 13, 14
 //   the tooltip never says the job                                  -> 14
 //   ⚠ THE FIRST TWO ARE CAUGHT BY THE WIRING CHECK ALONE, which is a source grep: it sees the call go missing but
-//   could not see it made unreachable. The behaviour those two describe is asserted where it can be - against a real
+//   could not see it made unreachable. The behavior those two describe is asserted where it can be - against a real
 //   console - in tests/run_link_control.py 7c / 15g / 15h, which drive run_seq itself.
 //
 // ⚠ AND ONE MUTATION SURVIVES, RECORDED RATHER THAN PAPERED OVER: disabling the run-state
 // reset with `if(false)` leaves check 11 green, because 11 is a WIRING check and a source
 // grep cannot see reachability - the same limit tests/clearance_guard.js 15 records for its
-// own half. The behaviour it guards is real and still needed (the transition is the only
+// own half. The behavior it guards is real and still needed (the transition is the only
 // thing that zeroes `runElapsed` and `loggedLines`, which no key covers), but proving it
 // would need the page running, and this suite deliberately does not.
 

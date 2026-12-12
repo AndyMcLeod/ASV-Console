@@ -27,8 +27,8 @@
 // `capped: count >= MAX` and 20 fails (it fires at exactly MAX, where nothing was dropped
 // and the box IS covered). Set `capped: false` - the silent clamp, restored - and 21 fails.
 // Keep the flag but drop the card warning and 25 fails. Print a bare count instead of
-// "600 of 1000" and 28 fails. Leave the hint faint - the right words in the grey nobody
-// reads - and 29 fails. Never clear the colour, so amber sticks after the operator widens
+// "600 of 1000" and 28 fails. Leave the hint faint - the right words in the gray nobody
+// reads - and 29 fails. Never clear the color, so amber sticks after the operator widens
 // the spacing, and 30 fails. Put the drag hint ahead of the warning and 25 + 29 fail.
 //
 // PROVEN BY MUTATION (verified by mutation, not assumed): restore the original blanking - report
@@ -75,7 +75,7 @@ const H = fs.readFileSync(process.env.ASV_HTML
                 || path.join(__dirname, "..", "static", "asv.html"), "utf8")
   .split("\r\n").join("\n");        // see grab() -- bounded regexes count characters
 
-// LINE ENDINGS ARE NORMALISED HERE, AND THAT IS NOT COSMETIC. Several checks below
+// LINE ENDINGS ARE NORMALIZED HERE, AND THAT IS NOT COSMETIC. Several checks below
 // regex the grabbed source with a BOUNDED window -- `[\s\S]{0,600}` and friends -- to
 // say "these two things are near each other". A CRLF checkout adds one character per
 // line, and check 29's window spans ~14 lines: measured 605 chars on LF and 614 on
@@ -214,7 +214,7 @@ check("11. a single-line plan reports length and count, and no spacing",
   const mPerLon = M_PER_DEG_LAT * Math.cos(LAT0 * Math.PI / 180);
   const at = (e, n) => ({ lat: LAT0 + n / M_PER_DEG_LAT, lon: LON0 + e / mPerLon });
   // RUN THE SHIPPED LINES, DO NOT PARAPHRASE THEM. The first version of this block
-  // reimplemented the filter in the harness; every behavioural mutation of the page then
+  // reimplemented the filter in the harness; every behavioral mutation of the page then
   // SURVIVED, because the checks were grading a copy. (Same trap as measure_tool 15b: a
   // check on a mechanism has to execute the mechanism.) So the statements are lifted from
   // punchOut verbatim and eval'd with the harness supplying their inputs - mutate the
@@ -264,7 +264,7 @@ check("11. a single-line plan reports length and count, and no spacing",
   // 15. ZERO MEANS KEEP EVERYTHING - the small-class case, and the default for any vessel
   // file that says nothing. Andy: "For the [small-class boat] this would be fine."
   const r15 = punch([300, 40, 300, 12], 2, 0);
-  check("15. a minimum of 0 keeps every line - the small-class / legacy-file behaviour",
+  check("15. a minimum of 0 keeps every line - the small-class / legacy-file behavior",
         r15.kept.length === 4 && r15.dropped === 0,
         "kept " + r15.lens.join(",") + " m");
 
@@ -368,10 +368,10 @@ check("11. a single-line plan reports length and count, and no spacing",
         "600 alone reads as a correct answer");
 
   // 29-30. AND IT HAS TO LOOK LIKE A WARNING. `.phint` is styled faint on purpose
-  // (9.5px, --ink-faint); the correct words in that grey are a warning nobody reads.
-  check("29. the capped hint is painted with the page's warn colour",
+  // (9.5px, --ink-faint); the correct words in that gray are a warning nobody reads.
+  check("29. the capped hint is painted with the page's warn color",
         /sp\.capped\)\{[\s\S]{0,600}?style\.color = "var\(--warn\)"/.test(R),
-        "amber, not the faint hint grey — and --warn not --bad: the pattern is "
+        "amber, not the faint hint gray — and --warn not --bad: the pattern is "
         + "wrong, the boat is not in danger");
   // THE HALF THAT ROTS. Painting is easy; un-painting is what gets forgotten, and a
   // hint left amber says "still truncated" about a pattern the operator just fixed.

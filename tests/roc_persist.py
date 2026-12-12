@@ -169,7 +169,7 @@ t3 = R.RocTracker(config_path=p3)
 # under the very mutation check 8 exists for (a record with no offset fields raises
 # inside snapshot), so the process died at check 5 and printed no FAIL line at all -
 # scored as a surviving mutant. A harness that cannot survive the fault it tests for
-# cannot report it; this file's own rule, relearnt.
+# cannot report it; this file's own rule, relearned.
 check("5. THE REPORTED CASE: a 198-entry file left by an older build loads as %d, "
       "so the card cannot open on a wall of stale rows" % R.ROC_PERSIST_MAX,
       lambda: len(t3.snapshot()["rocs"]) == R.ROC_PERSIST_MAX,

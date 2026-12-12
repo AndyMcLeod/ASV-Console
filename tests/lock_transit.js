@@ -4,7 +4,7 @@
 // A lock's gates stay keep-outs to every planner and the guard; static/js/locks.js finds a lock as two gates facing each
 // other, and the page OFFERS a transit when a Go-To is refused with one between her and the point - then moves it on one
 // gate at a time, only on the operator's word. This holds:
-//   1-4  locks.js on Canaveral's own two gates (NOAA's harbour band, 2026-10-18): one lock, its length and width; a gate
+//   1-4  locks.js on Canaveral's own two gates (NOAA's harbor band, 2026-10-18): one lock, its length and width; a gate
 //        that says it is no lock gate, gates too near or too far, gates in line - none; the way through (hold short,
 //        chamber, way out, the legs along the axis); which side she is on; a lock offered only on the way;
 //   5    the model is built from the chart less the waived gates - those two, by class and id, so a re-read keeps it;
@@ -61,7 +61,7 @@ function grabDecl(name) {
 }
 console.log("The lock transit:");
 
-// ---- the chart: Canaveral's two lock gates, as NOAA's harbour band serves them (2026-10-18) ------------------------- //
+// ---- the chart: Canaveral's two lock gates, as NOAA's harbor band serves them (2026-10-18) ------------------------- //
 const gate = (oid, coords, props = {}) => ({ role: "dock_line", cls: "Gate_line", oid, geometry: { type: "LineString", coordinates: coords },
   props: { CATGAT: "lock gate", HORCLR: 27.4, INFORM: "Length is 182.8 meters/600 feet", ...props } });
 const G1 = gate(6054, [[-80.6380154, 28.4093207], [-80.6380154, 28.4090691]]);
@@ -222,7 +222,7 @@ async function refusals() {
   // at the hold-short point but NOT holding (still under way, or the vessel has not said so): no stage moves on
   const notHeld = mk(); notHeld.api.lockOffer(TARGET); await notHeld.api.lockStart();
   notHeld.api.at({ ...notHeld.api.T().way.approach }); notHeld.api.lockTick({ holding: false });
-  // cancelled before she went in: the transit set no low, so it releases none (a guard's CONTINUE AT LOW is not its own)
+  // canceled before she went in: the transit set no low, so it releases none (a guard's CONTINUE AT LOW is not its own)
   const relBefore = [];
   global.__released = (why) => relBefore.push(why);
   const early = mk(); early.api.lockOffer(TARGET); await early.api.lockStart();
@@ -257,14 +257,14 @@ async function refusals() {
               && F.done.bar === "none" && F.done.said,
         () => JSON.stringify(F).slice(0, 1200));
   const C = await cancelInside();
-  check("6b. CANCELLED IN THE CHAMBER, the transit ends but the gates stay out of the model until she is out of the lock - "
+  check("6b. CANCELED IN THE CHAMBER, the transit ends but the gates stay out of the model until she is out of the lock - "
         + "never between two keep-outs - and come back the moment she is",
         () => C.inside.transit === null && C.inside.waived === true && C.out.waived === false && /in the lock/.test(C.said || ""),
         () => JSON.stringify(C));
   const R = await refusals();
   check("6c. NOT OFFERED in a view-only chart, nor for a point on her own side; a way on that cannot be routed from beyond "
         + "the far gate stops it before she moves (nothing sent, the offer stands, said why); a hold-short she was not "
-        + "routed to leaves the offer standing, said; at the hold-short point but not `holding`, nothing moves on; cancelled "
+        + "routed to leaves the offer standing, said; at the hold-short point but not `holding`, nothing moves on; canceled "
         + "before she went in, it releases no low speed (it set none) - a guard's CONTINUE AT LOW stays in force",
         () => R.notHeld === "approach" && R.earlyReleased === 0 && R.guardLowKept === true && R.earlyEnded === null && R.viewOnly === null && R.sameSide === null && R.noWayOn.stage === "offer" && /cannot be routed/.test(R.noWayOn.why || "")
               && R.noWayOn.sent === 0 && R.notTaken.stage === "offer" && /could not be routed/.test(R.notTaken.why || ""),

@@ -71,8 +71,15 @@ export function nmRound(km){ return nmField(nmFromKm(km)); }     // km -> nm, as
 // --- durations ------------------------------------------------------------------------
 export function fmtETA(sec){ sec=Math.max(0,Math.round(sec)); const m=Math.floor(sec/60), s=sec%60;
   return m>0 ? m+"m "+String(s).padStart(2,"0")+"s" : s+"s"; }
-export function fmtDur(sec){ sec=Math.max(0,Math.round(sec)); const h=Math.floor(sec/3600), m=Math.round((sec%3600)/60);
-  return h>0 ? h+"h "+String(m).padStart(2,"0")+"m" : (m>0 ? m+"m" : "<1m"); }
+// A SPAN IN THE PAGE'S OWN WORDS (2026-12-11; the review of 2026-11-29, finding 46): "7 min", "1 h 5 min", "2 h", "under
+// a minute" - as the plan's waits say theirs (waitDur in asv.html), not "7m" and "1h 05m" beside meters and knots. Whole
+// minutes first, then the hours in them: the hour and its minutes were rounded apart, so 1 h 59 min 30 s read "1h 60m"
+// and 59 min 40 s "60m". Not a number reads "--", never a span ("<1m" for NaN, "Infinityh NaNm" for Infinity before).
+export function fmtDur(sec){
+  if(!Number.isFinite(sec)) return "--";
+  const m = Math.max(0, Math.round(sec / 60)), h = Math.floor(m / 60), mm = m % 60;
+  return m < 1 ? "under a minute" : h ? h + " h" + (mm ? " " + mm + " min" : "") : mm + " min";
+}
 export function fmtMS(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 
 // --- position -------------------------------------------------------------------------

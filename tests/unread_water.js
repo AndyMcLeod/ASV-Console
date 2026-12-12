@@ -12,7 +12,7 @@
 //         chart it - and its advice says what can help;
 //   4     EVERY beyondChart call that judges against nogo.bbox passes nogo.unread (a call that forgets is a planner
 //         that routes through water nobody charted);
-//   5     the seabed-gap check runs over the harbour chart alone in a layered extract, and a hole a coarser chart's
+//   5     the seabed-gap check runs over the harbor chart alone in a layered extract, and a hole a coarser chart's
 //         seabed fills is not taken for a float (skinOverHarbour, with the real skin.js);
 //   6     a coarser chart's cut is neither drawn as a coast nor taken for charted ink (uncutRuns; drawENC);
 //   7     the extract's unread squares ride into nogo.unread with its box (fetchENCBbox, refreshNogo), and are drawn.
@@ -225,13 +225,13 @@ function rest() {
         + "forgot would plan through water nobody charted",
         () => calls.length >= 5 && !missing.length, () => missing.map(([n, a]) => n + ": " + a).join(" | ") || calls.length + " calls");
 
-  // ── 5. the seabed's gaps, over the harbour chart alone ──────────────────────────────────────────────────────────
+  // ── 5. the seabed's gaps, over the harbor chart alone ──────────────────────────────────────────────────────────
   {
     const fn = SK.skinOverHarbour;     // skin.js's since 2026-10-17: the one copy the page and skin_worker.js both run
     const r = (W, S, E, N) => [[W, S], [E, S], [E, N], [W, N], [W, S]];
     const B0 = { W: -70.70, S: 43.05, E: -70.60, N: 43.10 };
-    // the harbour seabed: two depth areas tiling the box but for a 40 m x 40 m hole between them - a float
-    // a float: a 40 m x 40 m hole cut out of one harbour depth area (its ring clockwise, as a hole is)
+    // the harbor seabed: two depth areas tiling the box but for a 40 m x 40 m hole between them - a float
+    // a float: a 40 m x 40 m hole cut out of one harbor depth area (its ring clockwise, as a hole is)
     const hole = [[-70.6805, 43.0749], [-70.6805, 43.0753], [-70.680, 43.0753], [-70.680, 43.0749], [-70.6805, 43.0749]];
     const hA = { role: "depth_area", cls: "Depth_Area", band: "enc_harbour", props: { DRVAL1: 5 },
                  geometry: { type: "Polygon", coordinates: [r(-70.72, 43.03, -70.65, 43.12), hole] } };
@@ -239,7 +239,7 @@ function rest() {
                  geometry: { type: "Polygon", coordinates: [r(-70.65, 43.03, -70.58, 43.12)] } };
     const enc = { layered: true, partial: [] };
     const plain = fn([hA, hB], B0, enc);
-    // a coarser chart's seabed piece over the same hole: the harbour chart ENDS there, it is not a float
+    // a coarser chart's seabed piece over the same hole: the harbor chart ENDS there, it is not a float
     const coarse = { role: "depth_area", cls: "Depth_Area", band: "enc_coastal", clip: [-70.69, 43.07, -70.67, 43.08], props: { DRVAL1: 9 },
                      geometry: { type: "Polygon", coordinates: [r(-70.69, 43.07, -70.67, 43.08)] } };
     const filled = fn([hA, hB, coarse], B0, enc);
@@ -247,11 +247,11 @@ function rest() {
     const odd = { role: "depth_area", cls: "Depth_Area", band: "enc_coastal", clip: [-70.63, 43.06, -70.62, 43.07], props: {},
                   geometry: { type: "Polygon", coordinates: [r(-70.63, 43.06, -70.62, 43.07), r(-70.626, 43.064, -70.625, 43.065).reverse()] } };
     const notFed = fn([hA, hB, odd], B0, enc);
-    check("5. THE SEABED'S GAPS over the harbour chart alone: the float between two harbour depth areas is found; a hole a "
-          + "coarser chart's seabed fills is where the harbour chart ends, NOT a float; and a coarser piece's own rings "
+    check("5. THE SEABED'S GAPS over the harbor chart alone: the float between two harbor depth areas is found; a hole a "
+          + "coarser chart's seabed fills is where the harbor chart ends, NOT a float; and a coarser piece's own rings "
           + "never enter the topology",
           () => plain.gaps.length === 1 && filled.gaps.length === 0 && notFed.gaps.length === 1,
-          () => "harbour alone " + plain.gaps.length + " gap(s), coarse over it " + filled.gaps.length + ", coarse piece elsewhere "
+          () => "harbor alone " + plain.gaps.length + " gap(s), coarse over it " + filled.gaps.length + ", coarse piece elsewhere "
               + notFed.gaps.length);
   }
 

@@ -13,7 +13,7 @@
 // SPACING - so a boat whose minimum radius exceeded that got no turn at all, and the
 // plan fell back to a "straight" hop between anti-parallel line ends. That hop is a
 // 180 deg reversal at half the spacing: the very radius that had just been rejected as
-// unflyable, only now unmodelled. The teardrop branch decouples the turn radius from
+// unflyable, only now unmodeled. The teardrop branch decouples the turn radius from
 // the line offset (three tangent circles at minR) so the turn exists at ANY spacing.
 //
 // Concretely, at survey speed: a 4 m USV needs 2.1 m of radius and a semicircle serves
@@ -120,7 +120,7 @@ V.MAX_TURN_RATE_DEG_S = 60;
 
 // --- synthetic world ------------------------------------------------------- //
 // Survey lines running due NORTH/SOUTH. The boat finishes line k heading north at E,
-// and must pick up line k+1 heading south at F, `spacing` metres to the EAST. So the
+// and must pick up line k+1 heading south at F, `spacing` meters to the EAST. So the
 // turn's outboard direction (+n) is "past the north end of the lines".
 // A FRAME, not a bare point: the clearance bodies teardropTurn calls are asv_core's now
 // and convert through `frame.toEN`. planeFrame still carries lat/lon, so nothing else moves.
@@ -461,7 +461,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // Andy, 2026-09-08, looking at a punched plan with lead-in / lead-out extensions on it:
 // "The turns for the lead-in / lead-out don't make great sense."
 //
-// They did not. The semicircle branch put its centre on the MIDPOINT OF E-F and its radius
+// They did not. The semicircle branch put its center on the MIDPOINT OF E-F and its radius
 // at HALF THAT CHORD, so its tangents came out perpendicular to the chord rather than to
 // the lines. While the two line ends are abeam those are the same thing, which is why the
 // shape was right for as long as nothing produced an along-track offset. A lead-in longer
@@ -475,7 +475,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // is restored in a `finally` and confirmed with `git diff` at the end of the run. The six
 // graded here:
 //   R back to half the CHORD (the control)                 -> 31, 32, 33, 34
-//   arc re-centred on the E-F midpoint                     -> 31, 32, 34
+//   arc re-centered on the E-F midpoint                     -> 31, 32, 34
 //   branch gated on the chord again                        -> 33b
 //   semicircle asserts its reach as R                      -> 12, 34
 //   racetrack asserts its reach as R                       -> 35
@@ -484,7 +484,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // ⚠ ONE MUTATION SURVIVED AND IT IS NOT A DEFECT — dropping the run-out WAYPOINT (leaving
 // the arc, which already starts at the abeam point). MEASURED on a 40 m offset: the boat
 // would fly a 42.98 m chord from E straight to the first arc point, whose far end is
-// 0.22 m off the line — 0.11 m of cross-track, against a keep-out buffer of metres. The
+// 0.22 m off the line — 0.11 m of cross-track, against a keep-out buffer of meters. The
 // waypoint is worth having because it says on the chart where the run-out ends, not
 // because the geometry needs it. Recorded here rather than answered with a check that
 // would only be pinning the source text.
@@ -500,7 +500,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
   const llP = (e, n) => fromEN(e, n, refP);
   const SPACING = 40, MINR = 8.3;
   const koOpen = { polys: [], lines: [], points: [], marks: [] };   // open water: geometry only
-  // E ends line k on 090; F starts line k+1 on 270, `along` metres further east.
+  // E ends line k on 090; F starts line k+1 on 270, `along` meters further east.
   const turnFor = (along, fn) =>
     fn(llP(0, 0), llP(along, SPACING), 90, 270, refP, koOpen, 1, MINR, 200);
   const dd = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
@@ -561,7 +561,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
   check("36. an abeam pair is untouched — same circle, and no duplicate point at E",
         onCircle && distTo(base.pts[0], llP(0,0)) > 0.05,
         base.pts.length + " points, all within 20 mm of the R" + (SPACING/2)
-        + " circle centred between the ends; first point " + f1(distTo(base.pts[0], llP(0,0)))
+        + " circle centered between the ends; first point " + f1(distTo(base.pts[0], llP(0,0)))
         + " m off E — 0.00 there is the duplicate waypoint the un-thresholded guard pushed");
 }
 
@@ -663,7 +663,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
   };
   // ⚠ THE TOLERANCE IS 20 mm AND THE REASON IS SAMPLING, NOT SOLVING. The last waypoint
   // sits up to one emit step short of the shape's end by construction, and the curve is
-  // still creeping across over that step — so a few millimetres here is the emitter, and
+  // still creeping across over that step — so a few millimeters here is the emitter, and
   // it does not shrink monotonically with Ls (0.02 mm at 8, 2.9 at 16, 0.5 at 20, 9.7 at
   // 25, following how the length happens to divide by the step). What WOULD dominate it is
   // a radius left at the closed-form seed: 47 mm at Ls 25, comfortably outside this.
@@ -687,7 +687,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
         + " m (Ls 16 is the one that used to land exactly on it)");
 
   // THE FAMILY IS CONTINUOUS: shrink the spiral and the shape must become the semicircle it
-  // is a generalisation of. That is the strongest single statement that the integration and
+  // is a generalization of. That is the strongest single statement that the integration and
   // the closed form agree with the rest of this file.
   const tiny = ease(0.6, 0);
   check("40. as the spiral shrinks it becomes the plain semicircle",
@@ -760,7 +760,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 
 // ── 44-49. A ROUTE HAS TO BE FOLLOWABLE BY WHATEVER FOLLOWS IT ─────────────────────────
 //
-// Andy, 2026-09-10, on a survey the clearance guard stopped eleven metres into line 1 of 17:
+// Andy, 2026-09-10, on a survey the clearance guard stopped eleven meters into line 1 of 17:
 // *"the ASV is on hold and there is no way to release the hold and continue without
 // resetting the entire survey."* The hold was correct. The PLAN was not, and not for the
 // reason anyone would guess: its reversal was emitted with vertices 0.20 m apart, while both
@@ -787,7 +787,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
         + Math.min(...gaps).toFixed(2) + " m. First and last are where the shape meets the "
         + "lines and are never dropped");
 
-  // ⚠ THE LAST POINT IS NOT OPTIONAL, so when it crowds its neighbour the NEIGHBOUR goes.
+  // ⚠ THE LAST POINT IS NOT OPTIONAL, so when it crowds its neighbor the NEIGHBOR goes.
   const crowd = [enLL(0, 0), enLL(5, 0), enLL(5.1, 0)];
   const ct = thinTrack(crowd, gap, ref);
   check("45. ... and a crowded END drops the point before it, never itself",
@@ -842,7 +842,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
   //
   // ⚠ RESIDUAL, NOT FIXED HERE AND NOT THIS CHECK'S CLAIM: with a pile OUTSIDE the arc at
   // low turn rates the two samplings can still disagree (measured 3 m off at 10 deg/s:
-  // 0.2 m flyable, 1 m not). That is turnFlyable's own wash-out behaviour, not the
+  // 0.2 m flyable, 1 m not). That is turnFlyable's own wash-out behavior, not the
   // waypoint advance, and it is written up rather than quietly folded in here.
   const R = 6;
   const arcAt = (stepM) => { const out = [], n = Math.max(2, Math.ceil(Math.PI * R / stepM));
@@ -873,7 +873,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 
 // 47b. AND THE HORIZON IS THE SHAPE'S OWN LENGTH, NOT THE GUARD'S 45 SECONDS. The guard
 // looks 45 s ahead because that is how far it can see; a plan-time question is about one
-// manoeuvre end to end, and a 45 s cap stops checking a big turn half way round it. At
+// maneuver end to end, and a 45 s cap stops checking a big turn half way round it. At
 // 3 kn that cap is 69 m of arc, and a 30 m semicircle is 94 m.
 {
   const sav = { s: V.SPEED_KN, r: V.MAX_TURN_RATE_DEG_S, v: V.VESSEL };
@@ -957,7 +957,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 // gates said yes.
 //
 // MEASURED IN ANDY'S OWN PLANS, 2026-09-19, by re-deriving every shipped turn from the
-// stored survey lines and matching each to the rung that produced it, to the millimetre:
+// stored survey lines and matching each to the rung that produced it, to the millimeter:
 // mission.json.bak5 4 of 17 reversals on this rung, bak1 1, bak4 1, and the Honolulu route
 // of 2026-09-16 4 of 62. The in-extremis escape at 19:11:50 fired at route vertex 18 - the
 // 4th arc vertex of one of them.
@@ -976,7 +976,7 @@ console.log("Survey turn geometry — every reversal ends on the next line, at a
 //   clause 1 tightened: `turnDeg >= 90` -> `>= 20`                  -> tg 51; dt CRASHES
 //   clause 2 (the hull-rate test) neutered                          -> tg 55
 //   joins judged at the RUNG's speed (`f`) not the ladder's (`fly`) -> tg 50 ONLY, and
-//       that is a source assertion rather than a behavioural one. Honest note: with
+//       that is a source assertion rather than a behavioral one. Honest note: with
 //       clause 1 in place the `f`/`fly` distinction changes no OUTCOME in these fixtures,
 //       because clause 1 is speed-independent and already refuses the mirrored shape. It
 //       still matters for a join that faces the right way and is merely too tight, which

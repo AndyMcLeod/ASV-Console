@@ -8,9 +8,9 @@
 // Bounded mode reads EVERY area out of a GeoJSON, KML or CSV file - one goes on the card, several make a list worked
 // through into the plan, an area a survey; what it could not use is said, and a file it cannot read is refused in
 // words - never turned into an area somewhere else. Here, over files written in the test:
-//   1-1d  GEOJSON: a Polygon's outer ring, longitude first; a FeatureCollection's every area, named, holes said; a
+//   1-1d  GEOJSON: a Polygon's outer ring, longitude first; a FeatureCollection's every area, named, holes kept; a
 //         MultiPolygon; a closed LineString as a ring, an open one refused; projected coordinates refused; not JSON refused;
-//   2-2c  KML: each Placemark's Polygon - its name, its outer ring, "lon,lat,alt", its holes said; a namespace prefix; a
+//   2-2c  KML: each Placemark's Polygon - its name, its outer ring, "lon,lat,alt", its holes kept; a namespace prefix; a
 //         closed LinearRing / LineString with no Polygon; a KMZ refused with what to do;
 //   3-3d  CSV: a header naming lat/lon in either order (and X/Y); none - latitude first, the console's order; a first
 //         column past 90 read longitude-first and said; semicolons, tabs, spaces, comments, a byte-order mark; a line
@@ -27,6 +27,15 @@
 //   5f-5k THE AREAS FROM A FILE: the list nearest first, Add to plan (the page's own commitPattern) naming, tagging and
 //         bringing the next area on with the spacing carried, what is in the plan read from the plan, the card's link,
 //         the rows' actions, the list read at startup.
+//   9g-9j (2026-12-11, step 6 of the outstanding list) AN AREA'S HOLES KEPT (holePts; one outside its area or crossing
+//         itself left out, and said); ITS LINE SPACING from its file's line_half_width_m (the operator's call: the
+//         spacing), a bad one said; A CSV AREA THAT COMES BACK further down another area of that name; A GEOJSON NAMING
+//         EPSG:4326 WRITTEN LATITUDE FIRST turned where that puts it nearer her, and said.
+//   5t, 5e8, 5u THE PAGE'S SIDE OF THEM: an area's holes onto the card with it and its file's spacing laid - or said not
+//         laid over a spacing set on the card - a file with none clearing the card's old holes, her position handed to
+//         the parser for one file or several (5t); the holes drawn in the area's own path (5e8); a list's rows carrying
+//         each area's holes and spacing, a listed area's on the card with it and said, Clear taking them off, and the
+//         next area's banner saying its file's spacing (5u).
 //   8-8c  MANY FILES AT ONCE (2026-11-29, Andy: "Is it possible to select multiple boundary files simultaneously"):
 //         mergeBoundaryFiles - one list in the order of the files' names, each area named, all or nothing on a file it
 //         cannot read, the list's budgets for the files together; 5r-5s the page's picker for several (the controls
@@ -46,6 +55,16 @@
 // PROVEN BY MUTATION for 5e6-5e7 (the review of the review, each killed): the card's or playback's clip or tint nonzero -> 5e6;
 // the crosses' pass gone from render, or before the areas; drawn with ENC off, on Pattern, hidden, or with no area;
 // not culled off the chart; the layer drawing its own inline cross -> 5e7. 12 of 12.
+//
+// AN AREA'S HOLES, ITS FILE'S SPACING, A CSV NAME THAT COMES BACK, LATITUDE FIRST (9g-9k, 5t, 5u, 5e8; 2026-12-11/12,
+// step 6 of the outstanding list) - PROVEN BY MUTATION (mutate_step6.py: a sidecar copy, one change at a time): 29 of
+// the parser's 30 mutants killed here - B3, B4, B9, B12, B15, B22, B29 and B30 only once 9g-9k were made to catch them
+// (a 201st hole, a hole crossing itself with unequal lobes, a spacing just out of range, a CSV spacing that changes,
+// short runs of names that come back, a file that cannot be latitude first, a list's corner budget counting hole
+// corners, in one file and over two). The 30th, the spacing column no longer barred from the columns read for names,
+// is equivalent: no name or title key is a spacing key. And 17 of the page's 45 killed here - its holes and spacing
+// onto the card, the list's rows and its next area's banner, the holes drawn, her position handed over, Clear, Reset
+// and an area drawn by hand.
 //
 //   node tests/boundary_file.js   # exit 0 = pass
 
@@ -96,7 +115,8 @@ check("1. GEOJSON: a Polygon's outer ring, longitude first, the closing corner d
       () => corners(g1) && g1.kind === "GeoJSON" && g1.notes.length === 0 && g1.areas.length === 1 && g1.name === ""
             && corners(g1b) && g1b.name === "Block A" && names(g1b) === "Block A / Block B"
             && Math.abs(g1b.areas[1].pts[0].lon - (SW[0] + 0.02)) < 1e-9 && g1b.areas[0].holes === 1 && g1b.areas[1].holes === 0
-            && g1b.notes.some((n) => /1 of the areas have holes \(1 in all\), not used/.test(n))
+            && g1b.notes.some((n) => /1 of the areas have holes \(1 in all\), kept: their lines are cut where they cross them/.test(n))
+            && g1b.areas[0].holePts.length === 1 && g1b.areas[1].holePts.length === 0
             && !g1b.notes.some((n) => /were not used|first of/.test(n) && !/holes/.test(n)),
       () => say(g1) + " | " + say(g1b) + " | " + names(g1b));
 const g1c = B.parseBoundaryFile("multi.geojson", JSON.stringify({ type: "Feature", properties: { area_id: "GOM-7" }, geometry: { type: "MultiPolygon", coordinates: [[RING], [RING.map((c) => [c[0], c[1] + 0.01])]] } }));
@@ -339,7 +359,7 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
               && m1.label === "3 files: blocks.json, north_block.geojson, south.kml" && m2.label === m1.label
               && m1.keyText === m2.keyText && m1.kind === "GeoJSON + KML" && m1.files === 3
               && corners(m1.areas[2]) && m1.areas[0].holes === 1 && m1.areas[3].pts.length === 4
-              && m1.notes.length === 1 && /^blocks\.json: 1 of the areas have holes \(1 in all\), not used/.test(m1.notes[0]),
+              && m1.notes.length === 1 && /^blocks\.json: 1 of the areas have holes \(1 in all\), kept/.test(m1.notes[0]),
         () => nm(m1) + " | " + m1.label + " | " + m1.kind + " | " + JSON.stringify(m1.notes));
   const twin = (n) => ({ name: n + ".geojson", text: JSON.stringify(F({ name: "Block X" }, { type: "Polygon", coordinates: [sq(0, 0)] })) });
   const mt = B.mergeBoundaryFiles([twin("b"), twin("a")]);
@@ -470,6 +490,129 @@ check("4b. the area of the 1 km x 600 m box within 1% (ringAreaM2) and its middl
               && xx.areas && xx.areas.map((a) => a.name).join("/") === "x/x (2)"
               && long.areas[1].name.length === B.AREA_NAME_MAX && long.areas[1].name.endsWith(" (2)") && long.areas[0].name !== long.areas[1].name,
         () => tw.areas.map((a) => a.name).join("/") + " | " + (xx.error || xx.areas.map((a) => a.name).join("/")) + " | " + long.areas[1].name.slice(-8));
+
+  // ── 9g-9j (2026-12-11, step 6 of the outstanding list: the survey import's gaps) ──────────────────────────────────
+  // 9g. AN AREA'S HOLES ARE KEPT (the operator's call, "Cut lines at holes"): were counted and said "not used"
+  const box = (de, dn, w, h) => [[SW[0] + de, SW[1] + dn], [SW[0] + de + w, SW[1] + dn], [SW[0] + de + w, SW[1] + dn + h], [SW[0] + de, SW[1] + dn + h]];
+  const PG = (rings, props) => ({ type: "Feature", properties: props || {}, geometry: { type: "Polygon", coordinates: rings.map((r) => r.concat([r[0]])) } });
+  const outer = box(0, 0, 0.02, 0.02), hole1 = box(0.005, 0.005, 0.004, 0.004), hole2 = box(0.012, 0.012, 0.003, 0.003);
+  const hOut = box(0.05, 0.05, 0.003, 0.003), hBow = [[SW[0] + 0.002, SW[1] + 0.002], [SW[0] + 0.004, SW[1] + 0.004], [SW[0] + 0.004, SW[1] + 0.002], [SW[0] + 0.002, SW[1] + 0.004]];
+  const gh = B.parseBoundaryFile("h.geojson", FC(PG([outer, hole1, hole2], { name: "Holed" })));
+  // (a bow-tie whose lobes are UNEQUAL: its area is not nothing, so it is the crossing check that refuses it, not the
+  // area check, as for hBow)
+  const hBow2 = [[SW[0] + 0.002, SW[1] + 0.012], [SW[0] + 0.008, SW[1] + 0.015], [SW[0] + 0.008, SW[1] + 0.012], [SW[0] + 0.002, SW[1] + 0.013]];
+  const gx = B.parseBoundaryFile("hx.geojson", FC(PG([outer, hole1, hOut, hBow, hBow2], { name: "Odd holes" })));
+  // (201 holes in one area: the 201st is left out and said - AREA_HOLES_MAX, the console's limit too)
+  const many = [box(0, 0, 0.02, 0.02)];
+  for (let k = 0; k < 201; k++) many.push(box(0.0015 + (k % 15) * 0.0012, 0.0015 + Math.floor(k / 15) * 0.0012, 0.0004, 0.0004));
+  const gm = B.parseBoundaryFile("hm.geojson", FC(PG(many, { name: "Many" })));
+  const kh = B.parseBoundaryFile("h.kml", '<kml><Placemark><name>K</name><Polygon><outerBoundaryIs><LinearRing><coordinates>'
+    + outer.concat([outer[0]]).map((c) => c[0] + "," + c[1]).join(" ") + '</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>'
+    + hole1.concat([hole1[0]]).map((c) => c[0] + "," + c[1]).join(" ") + "</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></kml>");
+  const sameRing = (got, want) => got && got.length === want.length && want.every((c, i) => near(got[i], c));
+  check("9g. AN AREA'S HOLES ARE KEPT WITH IT (holePts) - a GeoJSON Polygon's inner rings and a KML Polygon's "
+        + "innerBoundaryIs, corner for corner - and said so; a hole outside its area or crossing itself (its lobes equal or not) "
+        + "is left out and said, and so is a 201st (AREA_HOLES_MAX) (was: counted, \"not used\", the lines run through them)",
+        () => gh.areas && gh.holes === 2 && gh.holePts.length === 2 && sameRing(gh.holePts[0], hole1) && sameRing(gh.holePts[1], hole2)
+              && gh.notes.includes("its 2 hole(s) are kept: the lines are cut where they cross them")
+              && kh.holePts && kh.holePts.length === 1 && sameRing(kh.holePts[0], hole1)
+              && gx.holes === 4 && gx.holePts.length === 1 && sameRing(gx.holePts[0], hole1)
+              && gx.notes.some((n) => /^3 hole\(s\) could not be used and are not kept - the lines run through them: "Odd holes" hole 2 \(it is not inside its area\); "Odd holes" hole 3 \(its outline crosses itself\); "Odd holes" hole 4 \(its outline crosses itself\)$/.test(n))
+              && B.AREA_HOLES_MAX === 200 && gm.holes === 201 && gm.holePts && gm.holePts.length === 200
+              && gm.notes.some((n) => /^1 hole\(s\) could not be used and are not kept - the lines run through them: "Many" hole 201 \(more than 200 holes\)$/.test(n)),
+        () => [gh, kh, gx, gm].map((r) => r.error || (r.holes + "/" + (r.holePts || []).length + " " + JSON.stringify(r.notes))).join(" | "));
+
+  // 9h. THE FILE'S LINE SPACING (line_half_width_m, read as the spacing itself - the operator's call)
+  const sg = B.parseBoundaryFile("sp.geojson", FC(PG([box(0, 0, 0.01, 0.01)], { name: "A", line_half_width_m: 12.5 }),
+                                                 PG([box(0.02, 0, 0.01, 0.01)], { name: "B", line_half_width_m: "8" }),
+                                                 PG([box(0.04, 0, 0.01, 0.01)], { name: "C", line_half_width_m: "wide" }),
+                                                 PG([box(0.06, 0, 0.01, 0.01)], { name: "D" }),
+                                                 PG([box(0.08, 0, 0.01, 0.01)], { name: "E", line_half_width_m: 0.05 }),
+                                                 PG([box(0.10, 0, 0.01, 0.01)], { name: "F", line_half_width_m: 20000 }),
+                                                 PG([box(0.12, 0, 0.01, 0.01)], { name: "G", line_half_width_m: 0.1 }),
+                                                 PG([box(0.14, 0, 0.01, 0.01)], { name: "H", line_half_width_m: "10000" })));
+  const sk = B.parseBoundaryFile("sp.kml", '<kml><Placemark><name>K</name><ExtendedData><Data name="line_half_width_m"><value>6.5</value></Data></ExtendedData>'
+    + '<Polygon><outerBoundaryIs><LinearRing><coordinates>' + outer.concat([outer[0]]).map((c) => c[0] + "," + c[1]).join(" ")
+    + "</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>");
+  const sc = B.parseBoundaryFile("sp.csv", "area,lat,lon,line_half_width_m\n" + [["N", sq(0, 0), 4], ["S", sq(0, -0.02), 9]]
+    .map(([n, cs, w]) => cs.map((c) => n + "," + c[1] + "," + c[0] + "," + w).join("\n")).join("\n"));
+  // (a CSV spacing column whose value changes down an area gives that area none: one value down the area, or nothing)
+  const sc2 = B.parseBoundaryFile("sp2.csv", "area,lat,lon,line_half_width_m\n" + [["N", sq(0, 0), [4, 4, 5, 4]], ["S", sq(0, -0.02), [9, 9, 9, 9]]]
+    .map(([n, cs, ws]) => cs.map((c, i) => n + "," + c[1] + "," + c[0] + "," + ws[i]).join("\n")).join("\n"));
+  check("9h. AN AREA'S LINE SPACING FROM ITS FILE: line_half_width_m - a GeoJSON property (a number or its text), a KML "
+        + "Placemark's ExtendedData, a CSV column holding one value down the area - is the area's `spacing` in meters, said; "
+        + "one that is not a number from 0.1 to 10 000 m is said and not used (the two ends taken), a CSV column that changes "
+        + "down an area gives it none, and an area without it has none (was: never read)",
+        () => sg.areas && sg.areas.map((a) => a.spacing === undefined ? "-" : a.spacing).join("/") === "12.5/8/-/-/-/-/0.1/10000"
+              && sg.notes.includes("4 of the areas take their line spacing from the file's line_half_width_m")
+              && sg.notes.some((n) => /^line_half_width_m is not a spacing from 0\.1 to 10000 m, and was not used, for "C" \("wide"\), "E" \("0\.05"\), "F" \("20000"\)$/.test(n))
+              && sc2.areas && sc2.areas.map((a) => a.spacing === undefined ? "-" : a.spacing).join("/") === "-/9"
+              && sk.spacing === 6.5 && sk.notes.includes("its line spacing is the file's line_half_width_m, 6.5 m")
+              && sc.areas && sc.areas.map((a) => a.spacing).join("/") === "4/9" && sc.areas.map((a) => a.name).join("/") === "N/S",
+        () => [sg, sk, sc].map((r) => r.error || r.areas.map((a) => a.name + ":" + a.spacing).join(" ") + " " + JSON.stringify(r.notes)).join(" | "));
+
+  // 9i. A CSV AREA NAME THAT COMES BACK (the review's 33, its "left": read as one ring and refused as crossing itself)
+  const cb = B.parseBoundaryFile("cb.csv", csvOf("area,lat,lon", [["North", sq(0, 0)], ["South", sq(0, -0.02)], ["North", sq(0, -0.04)]]));
+  // (a column whose values come back in a run shorter than three - a side, a leg - is no column of areas: one area of
+  // eight corners, as without it)
+  const oct = Array.from({ length: 8 }, (_, i) => at(0.01 * Math.cos(Math.PI * i / 4), 0.007 * Math.sin(Math.PI * i / 4)));
+  const shortRuns = B.parseBoundaryFile("sr.csv", "block,lat,lon\n" + oct.map((c, i) => "AAABBAAA"[i] + "," + c[1] + "," + c[0]).join("\n"));
+  check("9i. A CSV AREA THAT COMES BACK FURTHER DOWN is another area of that name, numbered - \"North\", \"South\", "
+        + "\"North (2)\" - and said; a column closing on its first corner's number is still one area (9), and so is one whose "
+        + "values come back in a run shorter than three",
+        () => cb.areas && cb.areas.map((a) => a.name).join("/") === "North/South/North (2)" && cb.areas.every((a) => a.pts.length === 4)
+              && near(cb.areas[2].pts[0], at(0, -0.04))
+              && cb.notes.includes("read as 3 areas, one for each run of its \"area\" column's values - \"North\" comes back further down, made another area of that name")
+              && shut.areas && shut.areas.length === 1
+              && shortRuns.areas && shortRuns.areas.length === 1 && shortRuns.pts.length === 8 && !shortRuns.notes.some((n) => /^read as /.test(n)),
+        () => cb.error || cb.areas.map((a) => a.name + ":" + a.pts.length).join(" ") + " " + JSON.stringify(cb.notes));
+
+  // 9j. A GEOJSON NAMING EPSG:4326 WRITTEN LATITUDE FIRST (the review's 36, its "left": landed at 70 S unsaid)
+  const HER = { lat: 43.07, lon: -70.71 };
+  const crsFile = (name, rings) => JSON.stringify({ type: "FeatureCollection", crs: { type: "name", properties: { name } },
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: rings.map((r) => r.concat([r[0]])) } }] });
+  const swapC = (r) => r.map((c) => [c[1], c[0]]);
+  const latF = B.parseBoundaryFile("lf.geojson", crsFile("urn:ogc:def:crs:EPSG::4326", [swapC(outer), swapC(hole1)]), { near: HER });
+  const lonF = B.parseBoundaryFile("lo.geojson", crsFile("urn:ogc:def:crs:EPSG::4326", [outer]), { near: HER });
+  const noHer = B.parseBoundaryFile("nh.geojson", crsFile("EPSG:4326", [swapC(outer)]));
+  const crs84 = B.parseBoundaryFile("c84.geojson", crsFile("urn:ogc:def:crs:OGC:1.3:CRS84", [swapC(outer)]), { near: HER });
+  const merged = B.mergeBoundaryFiles([{ name: "a.geojson", text: crsFile("EPSG:4326", [swapC(outer)]) }, { name: "b.geojson", text: FC(F({}, sq(0, 0))) }], { near: HER });
+  // (a file whose first coordinate passes 90 cannot be latitude first, wherever she is: read as GeoJSON orders it, though
+  // read the other way - a latitude past 90 - its middle would work out nearer her)
+  const pac = B.parseBoundaryFile("pac.geojson", crsFile("EPSG:4326", [[[-122.4, 37.8], [-122.39, 37.8], [-122.39, 37.81], [-122.4, 37.81]]]),
+                                  { near: { lat: -50, lon: -142.2 } });
+  check("9j. A GEOJSON NAMING EPSG:4326 WRITTEN LATITUDE FIRST is read latitude first where that puts it nearer her - its "
+        + "holes with it - and said; one written longitude first, one with her position unknown, and one naming CRS84 are "
+        + "read longitude first, as the standard says, and so is one whose first coordinate passes 90; several files pass her "
+        + "position on (was: landed at 70 S, unsaid)",
+        () => latF.pts && near(latF.pts[0], outer[0]) && sameRing(latF.holePts[0], hole1)
+              && latF.notes.some((n) => /^read latitude first: it names EPSG:4326, whose order is latitude, longitude, and so its first area lies 1\.\d km from her - read longitude first it lay \d+ km away$/.test(n))
+              && lonF.pts && near(lonF.pts[0], outer[0]) && !lonF.notes.some((n) => /latitude first/.test(n))
+              && noHer.pts && Math.abs(noHer.pts[0].lat - outer[0][0]) < 1e-9 && !noHer.notes.length
+              && crs84.pts && Math.abs(crs84.pts[0].lat - outer[0][0]) < 1e-9
+              && merged.areas && near(merged.areas[0].pts[0], outer[0]) && merged.notes.some((n) => /^a\.geojson: read latitude first/.test(n))
+              && pac.pts && Math.abs(pac.pts[0].lat - 37.8) < 1e-9 && Math.abs(pac.pts[0].lon + 122.4) < 1e-9 && !pac.notes.some((n) => /latitude first/.test(n)),
+        () => [latF, lonF, noHer, crs84, pac].map((r) => r.error || JSON.stringify(r.pts[0]) + " " + JSON.stringify(r.notes)).join(" | ")
+              + " | " + (merged.error || JSON.stringify(merged.areas[0].pts[0]) + JSON.stringify(merged.notes)));
+
+  // 9k. A LIST'S CORNER BUDGET COUNTS ITS HOLES' CORNERS (AREA_LIST_CORNERS_MAX, as the console counts them): a square
+  // holed by a saw-tooth ring of 17 000 corners, then seven saw-tooth areas of 19 000 (none on a straight edge, as 7c's)
+  // - 133 004 corners outside the holes, 150 004 with them - so the last area is left out and said; and over two files
+  const saw = (k, n) => Array.from({ length: n }, (_, i) => { const a = 2 * Math.PI * i / n, r = i % 2 ? 0.9 : 1;
+    return [-70.7 + 0.07 * k + 0.0123 * r * Math.sin(a), 43.1 + 0.009 * r * Math.cos(a)]; });
+  const sqAround = [[-70.72, 43.085], [-70.68, 43.085], [-70.68, 43.115], [-70.72, 43.115]];
+  const sawAreas = (k0, n) => Array.from({ length: n }, (_, k) => PG([saw(k0 + k, 19000)], { name: "S" + (k0 + k + 1) }));
+  const hb = B.parseBoundaryFile("hb.geojson", FC(PG([sqAround, saw(0, 17000)], { name: "Holed" }), ...sawAreas(1, 7)));
+  const hbm = B.mergeBoundaryFiles([{ name: "h1.geojson", text: FC(PG([sqAround, saw(0, 17000)], { name: "Holed" }), ...sawAreas(1, 3)) },
+                                    { name: "h2.geojson", text: FC(...sawAreas(4, 4)) }]);
+  check("9k. A LIST'S CORNER BUDGET COUNTS ITS HOLES' CORNERS: an area holed by 17 000 corners and seven of 19 000 - "
+        + "133 004 corners outside the holes, 150 004 with them - list the first seven and leave the last out, said; the "
+        + "same over two files",
+        () => hb.areas && hb.areas.length === 7 && hb.areas[0].holePts.length === 1 && hb.areas[0].holePts[0].length === 17000
+              && hb.notes.some((n) => n === "the file holds more corners than the " + B.AREA_LIST_CORNERS_MAX + " one list keeps - its last 1 area(s) were not read")
+              && hbm.areas && hbm.areas.length === 7
+              && hbm.notes.some((n) => n === "the files hold more corners than the " + B.AREA_LIST_CORNERS_MAX + " one list keeps - their last 1 area(s) were not read"),
+        () => [hb, hbm].map((r) => r.error || r.areas.length + " " + JSON.stringify(r.notes)).join(" | "));
 }
 
 // ── 5. THE PAGE: the area read onto the card, and the controls window's way to it ──────────────────────────────────────
@@ -495,7 +638,9 @@ const pageWorld = (o) => {
   const w = Object.assign({ boundary: [], closed: false, bounded: false, patClip: ["a punch"], mode: "pan", asv: { lat: 43.07, lon: -70.71 },
     role: "chart", banners: [], logs: [], saves: 0, seeds: 0, views: 0, posted: [], picks: 0, hint: "", cardEnds: 0, lists: [] }, o || {});
   const src = [
-    "let boundary = w.boundary, boundaryClosed = w.closed, surveyBounded = w.bounded, boundDrag = null, patClip = w.patClip, mode = w.mode;",
+    "let boundary = w.boundary, boundaryHoles = w.holes || [], boundaryClosed = w.closed, surveyBounded = w.bounded, boundDrag = null, patClip = w.patClip, mode = w.mode;",
+    // the file's own spacing (2026-12-11): recorded - tests/depth_spacing.js drives the page's own
+    "const fileSpacingApply = (sp) => { (w.fileSp || (w.fileSp = [])).push(sp); return w.fileSpOk !== false; };", grab("holesOf"),
     "const asv = w.asv, UIROLE = w.role, uiBus = {postMessage: (m) => w.posted.push(m)};",
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, BOUNDARY_FILE_MAX_BYTES = B.BOUNDARY_FILE_MAX_BYTES;",
     "const mergeBoundaryFiles = B.mergeBoundaryFiles;",
@@ -510,7 +655,7 @@ const pageWorld = (o) => {
     "const fmtBrgRange = () => '045° · 2.00 km';",
     "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); (w.listArgs || (w.listArgs = [])).push([n, t, r]); return true; };",
     grab("openBoundaryFile"), grab("boundaryFilePicked"), grab("importBoundaryText"), grab("boundaryFilesPicked"), grab("importBoundaryFiles"),
-    "return {openBoundaryFile, boundaryFilePicked, importBoundaryText, boundaryFilesPicked, importBoundaryFiles, st:() => ({boundary, boundaryClosed, surveyBounded, patClip, mode, hint: hintEl.textContent, file: fileEl.value})};",
+    "return {openBoundaryFile, boundaryFilePicked, importBoundaryText, boundaryFilesPicked, importBoundaryFiles, st:() => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, patClip, mode, hint: hintEl.textContent, file: fileEl.value})};",
   ].join("\n");
   w.api = new Function("w", "B", src)(w, B);
   return w;
@@ -534,12 +679,47 @@ const pageWorld = (o) => {
         + "a file of SEVERAL is made a list instead (importAreaList), the card untouched here",
         () => ok === true && s5.boundary.length === 4 && near(s5.boundary[0], SW) && s5.boundaryClosed && s5.surveyBounded
               && s5.patClip === null && s5.mode === "pan" && P5.seeds === 1 && P5.saves === 1 && P5.views === 1 && P5.cardEnds === 1
-              && /^SURVEY AREA IMPORTED from job\.kml \(KML, "North block"\): 4 corners, 0\.60 km², its middle 045° · 2\.00 km from her; it replaced the area that was here\. NOTE: its 1 hole\(s\) were not used/.test(b5)
+              && /^SURVEY AREA IMPORTED from job\.kml \(KML, "North block"\): 4 corners, 0\.60 km², its middle 045° · 2\.00 km from her; it replaced the area that was here\. NOTE: its 1 hole\(s\) are kept: the lines are cut where they cross them/.test(b5)
               && /Punch Out, then Add to plan\.$/.test(b5)
               && /^SURVEY AREA IMPORTED from dense\.geojson \(GeoJSON\): 4 corners \(43 in the file: the 39 on its straight edges dropped\), 0\.60 km²/.test(P5x.banners[0] || "")
               && P5.logs.some((l) => l[0] === "boundary_import" && l[1].ok && l[1].corners === 4)
               && many === true && P5m.lists.join() === "2" && P5m.api.st().boundary.length === 3 && P5m.saves === 0,
         () => JSON.stringify({ ok, n: s5.boundary.length, s5: [s5.boundaryClosed, s5.surveyBounded, s5.patClip, s5.mode], seeds: P5.seeds, ends: P5.cardEnds, banner: b5, dense: P5x.banners[0], lists: P5m.lists }));
+  // 5t. AN AREA'S HOLES AND ITS FILE'S SPACING ONTO THE CARD (2026-12-11, step 6 of the outstanding list)
+  const GJH = JSON.stringify({ type: "Feature", properties: { name: "Holed", line_half_width_m: 7.5 }, geometry: { type: "Polygon", coordinates: [RING, hole] } });
+  const OLDH = [[{ lat: 43.1, lon: -70.6 }, { lat: 43.1, lon: -70.599 }, { lat: 43.101, lon: -70.599 }]];
+  const T1 = pageWorld({ holes: OLDH }), T2 = pageWorld({ fileSpOk: false }), T3 = pageWorld({ holes: OLDH });
+  const t1 = T1.api.importBoundaryText("holed.geojson", GJH), t1s = T1.api.st(), t1b = T1.banners[0] || "";
+  T2.api.importBoundaryText("holed.geojson", GJH);
+  const t2b = T2.banners[0] || "";
+  T3.api.importBoundaryText("plain.geojson", JSON.stringify({ type: "Polygon", coordinates: [RING] }));
+  const t3s = T3.api.st();
+  const holeIs = (h) => h.length === 3 && h.every((q, i) => near(q, hole[i]));
+  // her position handed to the parser: a GeoJSON naming EPSG:4326 written latitude first is read turned beside her - with
+  // no position to go by, as written - and two files' list too
+  const LATF = JSON.stringify({ type: "FeatureCollection", crs: { type: "name", properties: { name: "EPSG:4326" } },
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [RING.map((c) => [c[1], c[0]])] } }] });
+  const T4 = pageWorld(), T5 = pageWorld({ asv: null }), T6 = pageWorld();
+  T4.api.importBoundaryText("latfirst.geojson", LATF);
+  T5.api.importBoundaryText("latfirst.geojson", LATF);
+  T6.api.importBoundaryFiles([{ name: "a.geojson", text: LATF },
+                              { name: "b.geojson", text: JSON.stringify({ type: "Polygon", coordinates: [RING.map((c) => [c[0] + 0.02, c[1]])] }) }]);
+  const t6r = ((T6.listArgs || [])[0] || [])[2];
+  check("5t. AN AREA'S HOLES AND ITS FILE'S SPACING ONTO THE CARD: its hole put there with it, corner for corner, the card's "
+        + "old holes gone - and none from a file with none; its file's line_half_width_m (7.5 m) laid, the banner saying "
+        + "both - or, where a spacing set on the card stands, saying it was NOT laid and how to use it; HER POSITION HANDED "
+        + "TO THE PARSER - a file naming EPSG:4326 written latitude first read turned beside her, as written with no "
+        + "position, and so in a list of two files",
+        () => t1 === true && t1s.boundaryHoles.length === 1 && holeIs(t1s.boundaryHoles[0]) && (T1.fileSp || []).join() === "7.5"
+              && /NOTE: [^]*its 1 hole\(s\) are kept: the lines are cut where they cross them/.test(t1b)
+              && /its line spacing is the file's line_half_width_m, 7\.5 m/.test(t1b) && !/NOT applied/.test(t1b)
+              && /\. The file's spacing is NOT applied: the spacing set on the card stands - type 7\.5 in Spacing to use it\. The lines fill it/.test(t2b)
+              && t3s.boundaryHoles.length === 0 && !T3.fileSp
+              && near(T4.api.st().boundary[0], SW) && /read latitude first/.test(T4.banners[0] || "")
+              && Math.abs(T5.api.st().boundary[0].lat - SW[0]) < 1e-9 && !/read latitude first/.test(T5.banners[0] || "")
+              && !!t6r && near(t6r.areas[0].pts[0], SW),
+        () => JSON.stringify({ t1, holes: t1s.boundaryHoles, fileSp: T1.fileSp, t1b: t1b.slice(0, 400), t2b: t2b.slice(-220), t3: t3s.boundaryHoles,
+                               t4: T4.api.st().boundary[0], t5: T5.api.st().boundary[0], t6: t6r && t6r.areas[0].pts[0] }));
   const P5b = pageWorld({ boundary: OLD.slice(), closed: true, bounded: false });
   const no = P5b.api.importBoundaryText("track.geojson", JSON.stringify({ type: "LineString", coordinates: RING.slice(0, 4) }));
   const s5b = P5b.api.st();
@@ -590,12 +770,13 @@ const allUndone = (ops) => ops.state.__stack.length === 0 && ops.state.__clip ==
     if (!m) throw new Error("const " + name + " not found in the page (renamed?)"); return m[0] + "\n"; };
   const AREA_DECLS = decl("PASSAGE_CASING") + decl("AREA_INK");
   const INK = new Function(AREA_DECLS + "return {PASSAGE_CASING, AREA_INK, AREA_BAND, AREA_W, AREA_BAND_PX};")();
-  const draw = (bounded, ring, drag, proj, closed = true, md = "bound") => {        // md: the chart's mode (Draw = "bound")
+  // holes: the area's holes (2026-12-11), drawn in the area's own path - 9k
+  const draw = (bounded, ring, drag, proj, closed = true, md = "bound", holes = []) => {        // md: the chart's mode (Draw = "bound")
     const ops = [];                                                                    // .at: where each dot was drawn; .strokes: each stroke's ink
     const ctx = canvasRec(ops);
-    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md",
-      "let boundaryShow = true, mode = md; const viewSize = () => ({w: 1000, h: 800});" + AREA_DECLS
-      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, bounded, proj, drag, GAP, closed, md);
+    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md", "HOLES",
+      "let boundaryShow = true, mode = md, boundaryHoles = HOLES; const viewSize = () => ({w: 1000, h: 800});" + AREA_DECLS
+      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, bounded, proj, drag, GAP, closed, md, holes);
     return ops;
   };
   const px = (lat, lon) => ({ x: (lon + 70.71) * 1e4, y: (43.07 - lat) * 1e4 });    // SW at (100, 100), SE at (223, 100)
@@ -611,6 +792,22 @@ const allUndone = (ops) => ops.state.__stack.length === 0 && ops.state.__clip ==
   const dragged = draw(true, asLL(sqPx(100)), 3, ident);
   // ... THE DOTS ONLY WHILE THE AREA IS EDITED (2026-11-30): out of the Area row's Draw the ring is drawn, its dots not
   const offEdit = draw(true, [LL(SW), LL(SE), LL(NE)], null, px, true, "pan"), offEditBig = draw(true, asLL(sqPx(100)), null, ident, true, "survey");
+  // 5e8. AN AREA'S HOLES DRAWN WITH IT (2026-12-11): in the area's own path, after its ring, each closed - every pass
+  const HR = hole.slice(0, 3).map(LL), ringH = [LL(SW), LL(SE), LL(NE), LL(NW)];
+  const ps = (q) => { const t = px(q.lat, q.lon); return t.x + "," + t.y; };
+  const ringTrace = ringH.map(ps).join(" ") + " Z", holeTrace = HR.map(ps).join(" ") + " Z";
+  const withH = draw(true, ringH, null, px, true, "pan", [HR]), noH = draw(true, ringH, null, px, true, "pan");
+  const openH = draw(true, ringH, null, px, false, "pan", [HR]);
+  const ringed = withH.strokes.filter((st) => (st[5] || "").includes(ringTrace));
+  const holeCount = (ops) => ops.strokes.filter((st) => (st[5] || "").includes(holeTrace)).length;
+  check("5e8. AN AREA'S HOLES ARE DRAWN WITH IT: each traced in the area's own path right after its ring, closed, in every "
+        + "pass - so the even-odd tint and band leave it open and the casing outlines it; with no holes the area is drawn "
+        + "as before, and an area being drawn by hand (not yet closed) traces none",
+        () => traces(noH) >= 1 && traces(withH) === 2 * traces(noH) && ringed.length >= 2
+              && ringed.every((st) => st[5].includes(ringTrace + " " + holeTrace)) && holeCount(noH) === 0 && holeCount(openH) === 0
+              && withH.rules.includes("fill:evenodd") && withH.strokes.length === noH.strokes.length,
+        () => JSON.stringify({ traces: [traces(withH), traces(noH)], ringed: ringed.length, holeStrokes: [holeCount(withH), holeCount(noH), holeCount(openH)],
+                               strokes: [withH.strokes.length, noH.strokes.length], rules: withH.rules }));
   check("5e. on PATTERN the kept area is not drawn at all; on BOUNDED it is (its ring, filled, its corners while it is edited - "
         + "none out of its Draw); an area of 2000 corners a pixel apart draws its ring through EVERY corner each time it traces "
         + "it and a dot only every " + GAP + " px - fewer still half off the chart, and the corner being dragged always",
@@ -768,9 +965,9 @@ const allUndone = (ops) => ops.state.__stack.length === 0 && ops.state.__clip ==
   const px = (lat, lon) => ({ x: (lon + 70.71) * 1e4, y: (43.07 - lat) * 1e4 });
   const ring = [LL(SW), LL(SE), LL(NE)];
   const card = (() => { const ops = []; const ctx = canvasRec(ops);
-    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md",
-      "let boundaryShow = true, mode = md; const viewSize = () => ({w: 1000, h: 800});" + DECLS
-      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, true, px, null, 8, true, "pan");
+    new Function("ctx", "boundary", "surveyBounded", "toScreen", "boundDrag", "BOUND_DOT_GAP_PX", "boundaryClosed", "md", "HOLES",
+      "let boundaryShow = true, mode = md, boundaryHoles = HOLES; const viewSize = () => ({w: 1000, h: 800});" + DECLS
+      + grab("boundaryActive") + grab("strokeCased") + grab("areaBand") + grab("drawBoundary") + "drawBoundary(toScreen);")(ctx, ring, true, px, null, 8, true, "pan", []);
     return ops; })();
   const PB = fs.readFileSync(process.env.ASV_PLAYBACK || path.join(APP, "static", "playback.html"), "utf8");
   const grabPB = (name) => { const start = PB.indexOf("function " + name + "(");
@@ -835,17 +1032,20 @@ const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "clearBoundary", 
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
   "areaLoadAsked", "areaLoad", "areaAdvance", "areaAct",
   "areaReorderShortest", "areaListClear", "loadAreaList", "areaListOk", "saveAreaList", "saveAreaState", "postAreas",
-  "renderAreaList", "commitPattern"];
+  "renderAreaList", "commitPattern",
+  // an area's holes and its file's spacing (2026-12-11): the page's own
+  "holesOf", "spacingIsDefault", "spacingNowM", "fitDefaultSpacing", "fileSpacingApply"];
 const listWorld = (o) => {
   const w = Object.assign({ asv: { lat: 43.0627, lon: -70.80 }, role: "main", banners: [], notes: [], logs: [], saves: 0, views: 0,
     resets: 0, posts: [], confirm: true, asks: 0, busy: false, hold: false, held: [], postFail: null,
     get: { status: 200, body: { areas: null } } }, o || {});
   const src = [
-    "let boundary = [], boundaryClosed = false, surveyBounded = false, boundDrag = null, patClip = null, mode = 'pan', boundaryShow = true;",
+    "let boundary = [], boundaryHoles = [], spFit = null, boundaryClosed = false, surveyBounded = false, boundDrag = null, patClip = null, mode = 'pan', boundaryShow = true;",
     "let pat = {A: null, B: null, C: null, align: 0}, editingSv = null, punchAllBusy = w.busy, cardSv = null, planKind = '';",
     "let patRepunchT = null, punchInFlight = null, patOnly = null, patPlanBName = '', patFunnel = null, patDefer = null;",
     "const sea = {waterOffset: 0}, mission = {lines: [], waypoints: [], surveys: []};",
     "let areaList = null, areaPick = null, areaListGen = 0, areaLinkHold = 0, _areaListKey = null, areaCardRing = null, areaSeed = null;",
+    "let depthSp = null, depthSpSeq = 0, depthSpAbort = null; const MAX_SURVEY_LINES = 600;",
     "const areaFactsMemo = new WeakMap(); let areaPostChain = Promise.resolve(), areaListUnsaved = null;",
     "const asv = w.asv, UIROLE = w.role;",
     "const {distTo, azTo, atDA} = G, {surveyLabel} = SVS;",
@@ -878,7 +1078,7 @@ const listWorld = (o) => {
     "const surgeWhen = () => '', surveyStartT = () => null;",
     ...LIST_FNS.map(grab),
     "return {" + LIST_FNS.join(", ") + ", flush: () => areaPostChain,",
-    "  st: () => ({boundary, boundaryClosed, surveyBounded, pat, areaList, areaPick, editingSv, mission, html: els['#bnd_list'].innerHTML, hint: els['#bnd_hint'].textContent}),",
+    "  st: () => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, pat, depthSp, areaList, areaPick, editingSv, mission, html: els['#bnd_list'].innerHTML, hint: els['#bnd_hint'].textContent}),",
     "  set: (k, v) => { if(k === 'pat') pat = v; else if(k === 'editingSv') editingSv = v; else if(k === 'surveyBounded') surveyBounded = v;",
     "                   else if(k === 'boundary') boundary = v; else if(k === 'hold') areaLinkHold = v;",
     "                   else if(k === 'closed') boundaryClosed = v; else if(k === 'patClip') patClip = v; else if(k === 'pick') areaPick = v; }};",
@@ -1142,6 +1342,40 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
         () => q1c === "A1" && q2c === "A2" && /NEXT AREA ON THE CARD: 1 of 4, "Bravo"/.test(q2b) && !/EVERY AREA/.test(q2b),
         () => JSON.stringify({ afterThird: q1c, afterLast: q2c, banner: q2b.slice(0, 120) }));
 
+  // ── 5u. A LISTED AREA'S HOLES AND ITS FILE'S SPACING (2026-12-11) ─────
+  const FILEH = JSON.stringify({ type: "FeatureCollection", features: [
+    { type: "Feature", properties: { name: "Bravo", line_half_width_m: 9 }, geometry: { type: "Polygon", coordinates: [sqR(0), hole] } },
+    { type: "Feature", properties: { name: "Charlie" }, geometry: { type: "Polygon", coordinates: [sqR(0.02)] } },
+    { type: "Feature", properties: { name: "Delta", line_half_width_m: "11" }, geometry: { type: "Polygon", coordinates: [sqR(0.04)] } }] });
+  const U = listWorld(); U.api.importBoundaryText("holes.geojson", FILEH); await U.api.flush();
+  const u0 = U.api.st(), urows = ((U.posts[0] || {}).areas || {}).rows || [];
+  const uSp = G.distTo(u0.pat.A, u0.pat.C), uAuto = u0.pat.spAuto, uHint = u0.hint, uHoles = u0.boundaryHoles.slice();
+  const uState = u0.depthSp && u0.depthSp.state;
+  U.api.clearBoundary();
+  const uCleared = U.api.st().boundaryHoles.length;
+  const Vw = listWorld(); Vw.api.importBoundaryText("holes.geojson", FILEH); await Vw.api.flush();
+  await commitAll(Vw, 1);                                              // Bravo added: Charlie, no holes and no spacing of its own
+  const v1 = Vw.api.st(), v1b = Vw.banners[Vw.banners.length - 1] || "";
+  const v1h = v1.boundaryHoles.length, v1Sp = G.distTo(v1.pat.A, v1.pat.C), v1Auto = v1.pat.spAuto, v1card = v1.areaList.card;
+  await commitAll(Vw, 1);                                              // Charlie added: Delta, its file's 11 m
+  const v2 = Vw.api.st(), v2b = Vw.banners[Vw.banners.length - 1] || "";
+  const holeOk = (h) => Array.isArray(h) && h.length === 1 && h[0].length === 3 && h[0].every((q, i) => near(q, hole[i]));
+  check("5u. A LISTED AREA'S HOLES AND ITS FILE'S SPACING: the list's rows carry each area's holes kept (holes_pts) and its "
+        + "line spacing (spacing) where its file gives them; the area put on the card brings its hole and its 9 m - laid "
+        + "as a spacing set, the note's 'file' - and the Area row says both; Clear takes the holes off; the next area, "
+        + "with none of its own, has no holes and the spacing carried as the default, its banner saying its own depth's; "
+        + "the one after it its file's 11 m, its banner saying so",
+        () => urows.length === 3 && holeOk(urows[0].holes_pts) && urows[0].spacing === 9 && !("holes_pts" in urows[1]) && !("spacing" in urows[1])
+              && urows[2].spacing === 11 && !("holes_pts" in urows[2])
+              && holeOk(uHoles) && Math.abs(uSp - 9) < 0.01 && uAuto === false && uState === "file"
+              && /; its line spacing 9 m, from the file; its 1 hole\(s\) cut its lines\. Set up its pattern/.test(uHint) && uCleared === 0
+              && v1card === "A2" && v1h === 0 && Math.abs(v1Sp - 9) < 0.01 && v1Auto === true
+              && /"Charlie", at the same line direction and its line spacing 3 × its own shallowest charted depth/.test(v1b)
+              && v2.areaList.card === "A3" && v2.boundaryHoles.length === 0 && Math.abs(G.distTo(v2.pat.A, v2.pat.C) - 11) < 0.01 && v2.pat.spAuto === false
+              && /"Delta", at the same line direction and its line spacing 11 m, its file's line_half_width_m - check its pattern, Punch Out, then Add to plan\. It is the last of the list to add\.$/.test(v2b),
+        () => JSON.stringify({ rows: urows.map((r) => [r.name, (r.holes_pts || []).length, r.spacing]), uSp, uAuto, uState, uHint, uCleared,
+                               v1: [v1card, v1h, v1Sp, v1Auto], v1b: v1b.slice(0, 260), v2: [v2.areaList.card, v2.boundaryHoles.length], v2b: v2b.slice(0, 300) }));
+
   // ── 5k. the list read at startup ─────
   const K = listWorld({ get: { status: 200, body: { areas: Object.assign({}, W.posts[0].areas, { order: ["A4", "A1"], card: null, carry: null }) } } });
   await K.api.loadAreaList();
@@ -1285,12 +1519,17 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
     commit: /const fromArea = editing \|\| patOnly \? null : areaOnCard\(\);/.test(commit) && /if\(fromArea\)\{ areaList\.carry = carry; areaAdvance\(rec, fromArea\); \}/.test(commit),
     edits: /areaCardEnd\(\);/.test(applyS) && /areaLinkHold\+\+;/.test(kept2) && /applySurveySettings\(\{\.\.\.keep, only: null, outline_m: null, outline_low_m: null\}\); areaLinkHold--;/.test(kept2),
     reset: /areaList = null; areaPick = null; saveAreaList\(\);\s+try\{ await areaPostChain; \}catch\(e\)\{\}/.test(grab("resetMission")),
+    // an area's holes (2026-12-11): an area drawn by hand has none; Reset and Clear take them off with the area
+    handDrawn: /if\(!boundary\.length\) boundaryHoles = \[\];[^\n]*\n\s*boundary\.push\(\{lat:ll\.lat, lon:ll\.lon\}\);/.test(H),
+    holesGo: /boundary = \[\]; boundaryClosed = false; boundaryHoles = \[\];/.test(grab("resetMission"))
+             && /boundary = \[\]; boundaryClosed = false; boundDrag = null; patClip = null; boundaryHoles = \[\];/.test(grab("clearBoundary")),
   };
   check("5d. THE WIRING: the controls window opens the picker itself and relays nothing; the chart imports the text it is "
         + "sent; the file input sits outside every bridged card; Import, the input and the Pattern / Bounded switch are bound; "
         + "the area list sits in the Area row's card, its clicks delegated, read after the plan at startup and at Take over, redrawn with the "
         + "survey table and drawn on the chart under the card's area; Add to plan names, tags and advances; a survey's own "
-        + "area put on the card ends the link, held through Punch all; Reset clears the list before the reload",
+        + "area put on the card ends the link, held through Punch all; Reset clears the list before the reload; an area "
+        + "drawn by hand starts with no holes, and Reset and Clear take them off with the area",
         () => Object.values(wiring).every(Boolean),
         () => Object.entries(wiring).filter(([, v]) => !v).map(([k]) => k).join(", ") || "all wired");
 

@@ -87,7 +87,7 @@ const SAIL = offLine(0, 0, LEN, 50);
 const shore = (x) => ({ cls: "Coastline_line", role: "shore_line", band: "enc_river", geometry: { type: "LineString", coordinates: offLine(x, 0, LEN, 50).map(LL) } });
 const BANKS = [shore(-220), shore(220)];
 const buoy = (s, x, cat, extra = {}) => ({ cls: "Buoy_Lateral_point", role: "chan_mark", band: "enc_river",
-  props: { CATLAM: cat, COLOUR: cat === 2 ? "3" : "4" }, geometry: { type: "Point", coordinates: LL(at(s, x)) }, ...extra });
+  props: { "CATLAM": cat, "COLOUR": cat === 2 ? "3" : "4" }, geometry: { type: "Point", coordinates: LL(at(s, x)) }, ...extra });
 // staggered: S = starboard-hand (CATLAM 2, right of upstream), P = port-hand (CATLAM 1, left)
 const HANDS = "SPSPPSSPSPSPPPS";
 // (from 800 m in and 400 m apart: a buoy she is brought to needs the run in to it - markPassRoute's `span` - before it)
@@ -204,7 +204,7 @@ check("6. THE VOTE: four of the fifteen given the other hand where they stand (1
 const CF = { e: 0, n: 4000 }, cu = [Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)], cr = [cu[1], -cu[0]];
 const onTrib = (t, x) => ({ e: CF.e + cu[0] * t + cr[0] * x, n: CF.n + cu[1] * t + cr[1] * x });
 const ptBuoy = (q, cat) => ({ cls: "Buoy_Lateral_point", role: "chan_mark", band: "enc_river",
-  props: { CATLAM: cat, COLOUR: cat === 2 ? "3" : "4" }, geometry: { type: "Point", coordinates: LL(q) } });
+  props: { "CATLAM": cat, "COLOUR": cat === 2 ? "3" : "4" }, geometry: { type: "Point", coordinates: LL(q) } });
 const seqPts = (f, a, b, st) => { const o = []; for (let s = a; s <= b + 1e-6; s += st) o.push(f(s)); return o; };
 const cfLines = [lineFeat(seqPts((n) => ({ e: 0, n }), 0, 4000, 50)), lineFeat(seqPts((n) => ({ e: 0, n }), 4000, 8000, 50)),
   lineFeat(seqPts((t) => onTrib(t, 0), 0, 6000, 50))];
@@ -246,12 +246,12 @@ check("7b. A VERTEX THAT IS NOT ONE: a sailing line with a null among its coordi
       () => holedNums === EXPECT.join(","),
       () => holedNums);
 const nameRiver = buoy(1000, 90, 2, { props: { CATLAM: 2, OBJNAM: "Mile Buoy 8" } });
-const harbour = buoy(1500, -70, 1, { band: "enc_harbour" });
+const harbor = buoy(1500, -70, 1, { band: "enc_harbour" });
 const junction = buoy(1700, 70, 4);
 // (two buoys of no hand - no CATLAM - left of the line: neither numbered nor counted against the vote, 15 of 15 still agree)
 const noHand = [buoy(2500, -90, undefined), buoy(4100, -90, undefined)];
-const others = build([lineFeat(SAIL), ...BANKS, ...BUOYS, nameRiver, harbour, junction, ...noHand]);
-const [mName, mHarb, mJunc, mNo1, mNo2] = marksOf(others, [nameRiver, harbour, junction, ...noHand]);
+const others = build([lineFeat(SAIL), ...BANKS, ...BUOYS, nameRiver, harbor, junction, ...noHand]);
+const [mName, mHarb, mJunc, mNo1, mNo2] = marksOf(others, [nameRiver, harbor, junction, ...noHand]);
 const noaaLine = build([lineFeat(SAIL, "enc_harbour"), ...BANKS, ...BUOYS]);
 check("8. ONLY THE RIVER'S OWN: a named buoy keeps its charted number and channel, an unnamed buoy of a NOAA band, a "
       + "junction mark and two buoys of no hand are not numbered - nor do the last two count against the vote: the line's "

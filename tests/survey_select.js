@@ -185,7 +185,7 @@ function makeWorld(opts) {
     + "let patNoChart = null, patNoChartKey = null;\n"
     + "let turnSlowAt = {};\n"
     + "let patStruck = [], patStruckKey = null, patSel = null, patClipMemo = null, patRepunchT = null;\n"
-    + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryClosed = false;\n"
+    + "let punchInFlight = null, punchBusy = false, encShow = false, boundary = [], boundaryHoles = [], spFit = null, boundaryClosed = false;\n"
     + "let surveyBounded = false;\n"
     + "let planKind = null, asv = null;\n"
     + "const mission = {lines: [], waypoints: [], approach_radius_m: 1, speeds: {}, speed: 'survey'};\n"

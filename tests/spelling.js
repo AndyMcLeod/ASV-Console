@@ -73,7 +73,15 @@ const BRITISH = ["behaviour", "colour", "centre", "metre", "kilometre", "centime
                  // on by "ing", which the lookahead below refuses), "memoised", "learnt", and the -ise stems of
                  // "recognisable" and "desynchronise", the last in the SHIPPED development guide. Not `synchronis`, which
                  // would take the American "synchronism": `synchronise` and `synchronisation`, as `optimise` above
-                 "manoeuvring", "memois", "learnt", "synchronise", "synchronisation", "recognis"];
+                 "manoeuvring", "memois", "learnt", "synchronise", "synchronisation", "recognis",
+                 // ⚠ ADDED 2026-12-11 (check 11's first sweep found them on lines no stem then on the list matched, two in
+                 // words the operator reads - ais_service.py's "is authorised BY IP" and the page's "m draught", the second
+                 // on a line the AIS-field exemption then took whole): `serialiser` as `initialiser` above (the lookahead
+                 // passes a stem carried on by "er"), and so `sanitiser`; stems no American word shares - authoris, sanitis,
+                 // categoris, parameteris, armour, labour, theatre, ageing; and the whole words where one does - not
+                 // `capitalis` or `generalis` (capitalist, generalist), and not `synthesis`, which is the American noun
+                 "serialiser", "authoris", "sanitis", "sanitiser", "categoris", "parameteris", "armour", "labour", "theatre",
+                 "ageing", "capitalise", "capitalisation", "generalise", "generalisation", "synthesise"];
 // ⚠⚠ NOT `programme`. Every apparent hit in this tree is `programmer` or
 // `non-programmer`, which is correct American English - a stem match with no right edge would
 // have "corrected" a word that was already right. The lookahead refuses a stem carried on by
@@ -91,7 +99,12 @@ const RE = new RegExp("(?<![A-Za-z])" + PREFIX + "(" + BRITISH.join("|") + ")(?!
 // survey_card.js records the same rule for the brand substitution. A line that marks itself as
 // a quotation of the operator keeps his spelling - and the count of such lines is REPORTED, so
 // a blanket exemption cannot quietly grow behind this.
-const QUOTED = /OPERATOR'S OWN SCHEME|Andy, 2026-08-28/;
+// ⚠ AND THREE MORE IN THE FILES CHECK 11 READS (2026-12-11), each pinned to its own words: the second line of the same
+// words of the operator in tests/ais_table.js (the quotation runs over a line break, and its marker is on the line
+// above); NOAA's own chart text for the right whale areas, which tests/speed_zones.js hands the parser in each of NOAA's
+// spellings, "19.8 metres" among them - respelled, it would test a text NOAA never served; and the S-57 catalog's own
+// meaning "yacht harbour/marina", which s57.py quotes beside ENCDirect's "yacht harbor". Check 11 counts them.
+const QUOTED = /OPERATOR'S OWN SCHEME|Andy, 2026-08-28|green for cargo vessels, grey for|"50 CFR 224\.105: All vessels|"yacht harbour\/marina"/;
 
 // ⚠⚠ AND THE S-57 ATTRIBUTE, WHICH IS NOT AN ENGLISH WORD. `COLOUR` is an ENC attribute
 // acronym from the chart standard: a key in ENC_KEEP_PROPS that the parser reads off published
@@ -100,7 +113,10 @@ const QUOTED = /OPERATOR'S OWN SCHEME|Andy, 2026-08-28/;
 // The two comments that NAME the attribute keep its spelling with it. Check 5 pins this to the
 // three lines entitled to it, so widening the hole is a visible edit here rather than a quiet
 // one.
-const S57 = /"COLOUR"|CATLAM\/COLOUR|COLOUR for the buoy|ENC_KEEP_PROPS/;
+// ⚠ AND WHERE THE S-57 READER AND ITS SUITE NAME THE ATTRIBUTE IN WORDS (2026-12-11, check 11): s57.py's notes on the
+// values ENCDirect serves (COLOUR "1,3") and on a Nome beacon's empty one, and the two check lines of tests/s57_reader.py
+// that say the same. A fixture names it as a quoted key ("COLOUR": "3"), which the first form above already takes.
+const S57 = /"COLOUR"|CATLAM\/COLOUR|COLOUR for the buoy|ENC_KEEP_PROPS|COLOUR "1,3"|Nome beacon's (?:empty )?COLOUR|COLOUR the cell's text/;
 
 // ⚠⚠ AND THE AIS STATIC FIELD, for the same reason and found the same way. `draught` is
 // the AIS payload key: it is in ais_service.py's STATIC_KEYS, the message-5 decoder writes it,
@@ -110,7 +126,10 @@ const S57 = /"COLOUR"|CATLAM\/COLOUR|COLOUR for the buoy|ENC_KEEP_PROPS/;
 // ⚠ AND A JUDGE GOT THIS WRONG in the pass that found it: it reported that the code "serves
 // `draft`", citing contracts.js. That is `draft_m`, the VESSEL PROFILE's own draft, a
 // different field entirely. Checked rather than taken.
-const AIS_FIELD = /v\.draught|"draught"|'draught'|STATIC_KEYS|draught, IMO number/;
+// ⚠ AND THE KEY IN THE SHAPES THE SERVICE AND ITS SUITE WRITE IT (2026-12-11, check 11): AISHub's own key "DRAUGHT",
+// which tests/ais_particulars.py sends to prove ais_service.py does not take it; the key named between backticks; and
+// its place in message 5's bit table (draught 294(8, 0.1 m)). The prose round them is a hull's draft, and American.
+const AIS_FIELD = /v\.draught|"draught"|'draught'|STATIC_KEYS|draught, IMO number|"DRAUGHT"|`draught`|draught 294\(/;
 
 // ⚠⚠ AND NOAA'S OWN NAME FOR ITS FINEST BAND, which is spelled `harbour` and is not ours to
 // respell. ENCDirect serves the band as `enc_harbour` (asv_console.py ENC_BANDS, the service
@@ -124,18 +143,48 @@ const AIS_FIELD = /v\.draught|"draught"|'draught'|STATIC_KEYS|draught, IMO numbe
 // it applies, and 6b proves the hole is no wider than the name.
 // ... AND S-57'S OWN CLASS NAME Harbour_Facility (the chart's marina / harbor-facility objects, as NOAA's ENCDirect serves
 // them - asv_console.py _ENC_RULE_CLASSES, the 2026-10-18 review): the server matches layers by it, so it is not respelled.
-const NOAA_NAME = /\benc_harbour\b|"harbour"|\bHarbour_Facility\w*/g;
+// ⚠ AND THE SHAPES A SUITE WRITES NOAA'S NAMES IN (2026-12-11, check 11), each still a name cut out of its line: the band
+// key between single quotes, escaped inside a string (a page line a suite rebuilds) or as a regex literal (the checks
+// that pin the raw key NOT said, !/harbour/.test(...)), and at the head of a model line quoted as it was printed
+// ("harbour · 3 keep-out(s)"); S-57's Harbour_Facility class in each form its catalog's words make it
+// (Harbour_Facilities_point); a layer name under ENCDirect's own band prefix ("Harbour.Depth_Area"); and the spellings
+// of meters a NOAA STOFS file's zeta units may carry, which stofs.py accepts as published. 11b proves each is no wider.
+const NOAA_NAME = /\benc_harbour\b|(["'\/])harbour\1|\\"harbour\\"|"harbour(?= · )|\bHarbour_Facilit\w*|"Harbour\.[A-Za-z_]+"|"metre", "metres"/g;
+
+// ⚠ AN EXEMPTION TAKES ITS OWN WORDS, NEVER THE LINE (2026-12-11). The quotation, the S-57 attribute and the AIS field
+// each took the whole line it stood on, so a British word written beside one was never seen: the page's AIS card printed
+// a hull's draft as "m draught" beside the key it reads, with check 4b green, and this file's own notes said a word added
+// to such a line "is not seen". Now each cuts out only its own words - a quotation from the quote mark before the words
+// that name it to the one after them (a quotation running over a line break has none on its middle line, and takes it
+// all); the S-57 attribute, and COLOUR in capitals, the acronym; the AIS key, and the field's name in quotes or
+// backticks, `v.draught` and DRAUGHT in capitals - and what is left of the line is judged like any other line, as NOAA's
+// names always were. A line keeps its kind for the counts in 4, 4b, 5 and 11; a word left beside it is a hit.
+const everywhere = (rx) => new RegExp(rx.source, rx.flags.includes("g") ? rx.flags : rx.flags + "g");
+function cutExempt(ln) {
+  let s = ln;
+  for (const q of ln.matchAll(everywhere(QUOTED))) {
+    let l = q.index, r = q.index + q[0].length;
+    if (!/^["\u201c]/.test(q[0])) while (l > 0 && !/["\u201c]/.test(ln[l - 1])) l--;
+    if (!/["\u201d]$/.test(q[0])) while (r < ln.length && !/["\u201d]/.test(ln[r])) r++;
+    s = s.slice(0, l) + " ".repeat(r - l) + s.slice(r);
+  }
+  return s.replace(everywhere(S57), " ").replace(/\bCOLOUR\b/g, " ")
+          .replace(everywhere(AIS_FIELD), " ").replace(/(["'`])draught\1|\bv\.draught\b|\bDRAUGHT\b/g, " ");
+}
 
 // One line's verdict: null when it carries no British spelling, else the spellings on it and
 // why they are exempt (`why` null = a hit).
 function judge(ln) {
   const all = ln.match(RE);
   if (!all) return null;
-  const m = ln.replace(NOAA_NAME, "").match(RE);
+  const rest = ln.replace(NOAA_NAME, "");
+  const m = rest.match(RE);
   if (!m) return { m: all, why: "noaa-name" };
-  const why = QUOTED.test(ln) ? "quotation" : S57.test(ln) ? "s57"
-            : AIS_FIELD.test(ln) ? "ais-field" : null;
-  return { m, why };
+  const why = QUOTED.test(rest) ? "quotation" : S57.test(rest) ? "s57"
+            : AIS_FIELD.test(rest) ? "ais-field" : null;
+  if (!why) return { m, why };
+  const left = cutExempt(rest).match(RE);
+  return left ? { m: left, why: null } : { m, why };
 }
 
 function scan(rel) {
@@ -214,9 +263,12 @@ console.log("American spellings, everywhere the console speaks in its own voice:
   // ⚠ `draught` IS THE AIS PAYLOAD KEY where the page reads `v.draught` to print it - the
   // same standing as the chart attribute in check 5. In ordinary prose about a hull it is
   // British and is corrected; this pins the exemption to the ONE line that reads the field.
-  check("4b. ... and the AIS-field exemption covers only the line that READS the field",
+  // ⚠ AND ONLY THE KEY ON IT (2026-12-11). That line printed the hull's draft as "m draught" beside the key, with this
+  // check green: the exemption took the whole line. judge() cuts the key out now and judges the rest (its note), so a
+  // British word beside the key is a hit in check 3 and leaves this count at none.
+  check("4b. ... and the AIS-field exemption covers only the line that READS the field - the key, never the words beside it",
         () => aisField.length === 1 && /v\.draught|draught/.test(aisField[0]),
-        () => "ais-field-exempt: " + (aisField.join(" | ") || "NOTHING")
+        () => "ais-field-exempt: " + (aisField.join(" | ") || "NOTHING - a British word beside the key makes the line a hit")
             + ". `draught` is the AIS static key (ais_service STATIC_KEYS); renaming it would "
             + "stop the size line printing a hull's draft at all");
 }
@@ -436,6 +488,109 @@ console.log("American spellings, everywhere the console speaks in its own voice:
         () => wrong.length === 0,
         () => wrong.length ? wrong.map(([ln, w]) => JSON.stringify(ln) + " -> " + P(ln) + ", want " + w).join(" | ")
                            : probe.length + " lines judged as intended");
+}
+
+// -- 11. THE SUITES THEMSELVES, THE HOOK'S ADVICE AND THE CONSOLE'S OWN PYTHON (2026-12-11) -------------------------
+// ⚠ CHECKS 1-10 READ WHAT THE OPERATOR READS, AND NOTHING A MAINTAINER READS. The review of 2026-11-29 (finding 47's
+// "left") named British spellings in files no check here opened, and this check, run at 425c094 on 2026-12-11, found
+// them on 569 lines: the suites' own comments, the check lines
+// they print and five names in their code (every tests/*.js and tests/*.py); the advice the pre-commit hook prints when
+// it refuses a commit (.githooks/pre-commit); ais_service.py, the console's own since 2026-09-21; and the rest of the
+// console's Python at the root and in tools/. A failing check prints its own name, and the hook's advice is the first
+// thing read when one fails: that is the console's voice too. Every one of those files is read now, by the same verdict
+// as the page.
+//   * NOT HERE: asv_console.py, which check 3 reads and 5-6 pin; and this file, which has to spell every British form
+//     it catches - its stems, its probes, and its notes on what each one cost.
+//   * A COPY VENDORED FROM asv_core IS EXEMPT BY ITS HEADER, NEVER BY NAME. Its spellings belong to the asv_core
+//     repository: it is changed there and synced here, never edited here (currents.py and gps_sim.py today). The header
+//     is the mark in a file's first 100 lines, the rule tests/enc_acquire.py 10d reads it by - unless "ASV OWNS THIS
+//     FILE NOW" stands above it: a file the console has taken over keeps the old mark under its own notice for
+//     provenance (ais_service.py, roc_tracks.py) and is read like any other. No suite and no hook is vendored, so one
+//     exempt this way fails here; 11b holds the header rule to both of its answers.
+//   * THE EXEMPTED LINES ARE COUNTED, as 4 and 5 count theirs, so none can grow quietly: the three quotations, the
+//     S-57 attribute where a fixture or the reader names it, and the AIS field where the service and its suite name it.
+//     Each takes only its own words and the rest of its line is judged (judge()'s note), so a word written beside one is
+//     caught, here as in 4 and 5. NOAA's names are cut out the same way and are reported, not counted.
+{
+  const fs2 = require("fs");
+  const VENDOR_MARK = "VENDORED FROM asv_core -- DO NOT EDIT THIS COPY";
+  const vendoredText = (txt) => {
+    const head = txt.split(/\r?\n/).slice(0, 100).join("\n"), at = head.indexOf(VENDOR_MARK);
+    return at >= 0 && !/ASV OWNS THIS FILE NOW/.test(head.slice(0, at));
+  };
+  const ls = (dir, re) => fs2.readdirSync(path.join(ROOT, dir)).filter(f => re.test(f)).map(f => dir === "." ? f : dir + "/" + f);
+  const SELF = "tests/" + path.basename(__filename);
+  const named = [...ls("tests", /\.(js|py)$/), ".githooks/pre-commit", ...ls(".", /\.py$/), ...ls("tools", /\.py$/)]
+    .filter(f => f !== SELF && f !== "asv_console.py").sort();
+  const vendored = named.filter(f => vendoredText(fs2.readFileSync(path.join(ROOT, f), "utf8")));
+  const files = named.filter(f => !vendored.includes(f));
+  const all = files.map(scan);
+  const hits = all.flatMap(x => x.hits), exempt = all.flatMap(x => x.exempt);
+  const of = (k) => exempt.filter(s => s.endsWith("[" + k + "]"));
+  check("11. the suites themselves, the hook's advice and the console's own Python carry none - read since 2026-12-11 ("
+        + files.length + " files); a copy VENDORED FROM asv_core is exempt by its header, its spelling asv_core's",
+        () => files.length >= 150 && hits.length === 0
+           && vendored.length >= 1 && vendored.every(f => !/^(tests|\.githooks)\//.test(f))
+           && of("quotation").length === 3 && of("s57").length === 16 && of("ais-field").length === 14
+           && exempt.every(s => /\[(quotation|s57|ais-field|noaa-name)\]$/.test(s)),
+        () => hits.length ? hits.length + " hit(s): " + hits.slice(0, 6).join(" | ")
+            : files.length + " files clean, " + exempt.length + " line(s) exempt (" + kinds(exempt) + "; want 3 quotation, "
+              + "16 s57, 14 ais-field; the quotations: " + (of("quotation").map(s => s.split(" ")[0]).join(", ") || "NONE")
+              + "); vendored from asv_core, not read: " + (vendored.join(", ") || "NONE - the header rule found no copy"));
+
+  // 11b. ... AND EACH EXEMPTION ADDED FOR THESE FILES IS NO WIDER THAN ITS NAME OR ITS WORDS (QUOTED, S57, AIS_FIELD
+  // and NOAA_NAME, their 2026-12-11 notes), judged by the scan's own verdict as 6b and 10 are; and the vendor header
+  // is read as a header - by the mark above any mention of it, and not under ASV OWNS THIS FILE NOW.
+  const P = (ln) => { const j = judge(ln); return !j ? "clean" : (j.why || "HIT"); };
+  const probe = [
+    ["() => /charted at harbor 9/.test(w1) && !/harbour/.test(w1)", "noaa-name"],
+    ["harbor for NOAA's 'harbour', the", "noaa-name"],
+    ['+ "const CORRIDOR_SCALES = [\\"harbour\\", \\"approach\\"];"', "noaa-name"],
+    ['the model line said NOAA\'s raw key - "harbour · 3 keep-out(s)"', "noaa-name"],
+    ['{"id": 9, "name": "Harbour.Depth_Area"}', "noaa-name"],
+    ["named by its own catalog's words was Harbour_Facilities_point", "noaa-name"],
+    ['not in ("m", "meters", "meter", "metre", "metres"):', "noaa-name"],
+    ["!/harbour/.test(w1) - the harbour chart", "HIT"], ["the 'harbour chart' alone", "HIT"],
+    ['"harbour chart" alone', "HIT"], ["a metre of water", "HIT"], ['the "metres" readout', "HIT"],
+    ["DRVAL1 a number, CATLAM a whole number, COLOUR the cell's text", "s57"],
+    ["ENCDirect serves a Nome beacon's empty COLOUR as none", "s57"],
+    ['the cell\'s own text - COLOUR "1,3", QUASOU "2", OBJNAM', "s57"],
+    ["THE COLOUR IS THE VESSEL'S, NOT THE PAGE'S", "HIT"], ["a beacon's COLOUR", "HIT"],
+    ['"DRAUGHT": 34,', "ais-field"], ["`dest` / `draught` / `imo`", "ais-field"],
+    ["D 264(6)  draught 294(8, 0.1 m)  dest 302(120)", "ais-field"],
+    ["a DRAUGHT of 34 is 3.4 m or 34 m", "HIT"], ["bound for NEW YORK at 12.2 m draught", "HIT"],
+    ["// the line of travel. green for cargo vessels, grey for military, blue for fishing, black", "quotation"],
+    ['"50 CFR 224.105: All vessels greater than or equal to 65 feet / 19.8 metres in length must slow",', "quotation"],
+    ['"yacht harbor" for "yacht harbour/marina"', "quotation"],
+    ["military grey, fishing blue", "HIT"], ["a hull of 19.8 metres", "HIT"], ["a yacht harbour", "HIT"],
+    // ... and a word BESIDE an exemption, on its own line, is caught (judge()'s note, 2026-12-11)
+    ["the AIS static key 'draught' where the page reads it", "ais-field"],
+    ["the AIS static key 'draught' where the page reads it, to the metre", "HIT"],
+    ["size.push(`${v.draught.toFixed(1)} m draught`);", "HIT"], ["size.push(`${v.draught.toFixed(1)} m draft`);", "ais-field"],
+    ["COLOUR is a key in ENC_KEEP_PROPS", "s57"], ["COLOUR is a key in ENC_KEEP_PROPS, and the colour of the mark", "HIT"],
+    ['the operator: "green for cargo vessels, grey for tankers" - and grey on the card', "HIT"],
+    ['the operator: "green for cargo vessels, grey for tankers" - on the card', "quotation"],
+    ['in grey, the operator said: "green for cargo vessels, grey for tankers"', "HIT"],
+    ['"yacht harbor" for "yacht harbour/marina", a harbour', "HIT"],
+    ['"50 CFR 224.105: All vessels ... 19.8 metres in length must slow", NOAA\'s metres', "HIT"],
+  ];
+  const heads = [
+    ["# VENDORED FROM asv_core -- DO NOT EDIT THIS COPY.\n#   source : asv_core/currents.py\n", true],
+    ["/**\n * VENDORED FROM asv_core -- DO NOT EDIT THIS COPY.\n */\n// ASV OWNS THIS FILE NOW, a note below the mark\n", true],
+    ["# ASV OWNS THIS FILE NOW (2026-09-21). DO NOT RE-VENDOR IT.\n#\n# VENDORED FROM asv_core -- DO NOT EDIT THIS COPY.\n", false],
+    ["x = 1\n".repeat(100) + 'VENDOR_MARK = "VENDORED FROM asv_core -- DO NOT EDIT THIS COPY."\n', false],
+    ["# a file of the console's own, nothing vendored\n", false],
+  ];
+  const wrong = probe.filter(([ln, want]) => P(ln) !== want);
+  const wrongHead = heads.filter(([txt, want]) => vendoredText(txt) !== want);
+  check("11b. ... and the rule is rigorous: NOAA's key in each shape a suite writes it, the S-57 attribute where the reader "
+        + "names it, AISHub's key and the three quotations are exempt and the prose beside each is caught, on its own line "
+        + "too; and the vendor header is read as a header - above any mention of the mark, and not under ASV OWNS THIS FILE NOW",
+        () => wrong.length === 0 && wrongHead.length === 0,
+        () => wrong.length || wrongHead.length
+            ? wrong.map(([ln, w]) => JSON.stringify(ln) + " -> " + P(ln) + ", want " + w)
+                .concat(wrongHead.map(([txt, w]) => "header " + JSON.stringify(txt.slice(0, 60)) + " -> " + !w + ", want " + w)).join(" | ")
+            : probe.length + " lines judged and " + heads.length + " headers read as intended");
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed (" + ran + ")");

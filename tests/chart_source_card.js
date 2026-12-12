@@ -165,7 +165,7 @@ code += "(function(cells, quality, at, retrying, wat){\n"
       + "})";
 const painter = eval(code);
 
-// A square polygon (GeoJSON lon/lat rings) around a centre, `d` degrees a side.
+// A square polygon (GeoJSON lon/lat rings) around a center, `d` degrees a side.
 const sq = (lat, lon, d) => ({ type: "Polygon", coordinates: [[
   [lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]]] });
 const cell = (dsnm, lat, lon, d, extra) =>
@@ -184,7 +184,7 @@ const uniq = a => [...new Set(a)];
 
 console.log("Chart source card — every chart in view gets a row:");
 
-// The four adjacent harbour cells the real Lewes extract returns, plus a coastal
+// The four adjacent harbor cells the real Lewes extract returns, plus a coastal
 // and an approach sheet overlapping the same water (broader scales).
 const LEWES = [
   cell("US5DE1EF", 38.79, -75.16, 0.02),         // contains the vessel
@@ -241,7 +241,7 @@ check("5b. ... and the marked cell is the one the legend names",
 // sheet is listed FIRST in the payload, which is what the old cells.find() took.
 const OVERLAP = [
   cell("US3DE1AA", 38.79, -75.16, 0.5),          // coastal  (3) - first in the array
-  cell("US5DE1EF", 38.79, -75.16, 0.02),         // harbour  (5)
+  cell("US5DE1EF", 38.79, -75.16, 0.02),         // harbor  (5)
   cell("US4DE1BB", 38.79, -75.16, 0.2),          // approach (4)
 ];
 const ov = paint(OVERLAP);
@@ -256,11 +256,11 @@ check("6b. ... and it says how many cells cover the vessel when several do",
 // digit is the 3rd character of an otherwise identical prefix - which makes a
 // plain alphabetical sort produce the SAME order as a band sort, and a check built
 // on US names alone cannot tell the two apart (it didn't: the alphabetical
-// mutation survived it). A Canadian harbour sheet beside a US coastal one splits
+// mutation survived it). A Canadian harbor sheet beside a US coastal one splits
 // them: by band CA5 comes last, alphabetically it comes first. This is a real
 // case, not a contrivance - CA and US cells overlap all over the Great Lakes.
 const MIXED = [
-  cell("CA5ON1AA", 38.79, -75.16, 0.02),         // harbour (5) - alphabetically FIRST
+  cell("CA5ON1AA", 38.79, -75.16, 0.02),         // harbor (5) - alphabetically FIRST
   cell("US3DE1ZZ", 38.79, -75.16, 0.5),          // coastal (3) - alphabetically LAST
 ];
 check("7. cells sort by usage BAND (broad first), not alphabetically",

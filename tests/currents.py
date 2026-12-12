@@ -174,7 +174,7 @@ check("5. a tidally-projected value carries projected_h AND says so in words",
       and "project" in (res.get("note") or "").lower(),
       json.dumps(res))
 
-# 5b. ... and the ACCEPTANCE half: a live frame must NOT be labelled an estimate. A
+# 5b. ... and the ACCEPTANCE half: a live frame must NOT be labeled an estimate. A
 # flag that is always on is the same as no flag.
 mon._cur = _FakeCur((0.8, 120.0, 0.0, 0.0), 0.0)
 res = mon._sample(38.78965, -75.16094)
@@ -483,7 +483,7 @@ _z = _drift(0.0, 0.0)
 check("C. with no stream nothing moves — which is what says the motion above is the CURRENT "
       "and not some new drift term",
       _z["m"] < 0.05, "moved %.3f m in 60 s" % _z["m"])
-check("D. the card's SET reports the WHOLE set, stream included — it is labelled 'set', and "
+check("D. the card's SET reports the WHOLE set, stream included — it is labeled 'set', and "
       "a mariner's set includes the stream",
       abs((_a["tel"].get("env_set_kn") or 0) - 2.0) < 0.05
       and abs(((_a["tel"].get("env_set_deg") or 0) - 90 + 180) % 360 - 180) < 2,

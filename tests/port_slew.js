@@ -40,13 +40,13 @@
 //   slewAt:   clamp t at total-1, so it never quite arrives    -> 1b
 //   slewAt:   no clamp at all                                  -> 1
 //   slewAt:   drop Math.round on the zoom step                 -> 11
-//   slewAt:   drop the longitude normalisation                 -> 11b
+//   slewAt:   drop the longitude normalization                 -> 11b
 //   slewAt:   linear ramp instead of ease-in-out               -> 10b
 //   endSlew:  leave the chart where the flight stopped         -> 13
 //   resetForNewArea: THE REPORTED DEFECT - fetch nothing       -> 12
 //   resetForNewArea: extract around the BOAT, not the new base -> 12, 12c
 //   resetForNewArea: fire into a busy extract                  -> 12c
-//   onState:  let BOAT-follow take the centre back mid-slew    -> 15
+//   onState:  let BOAT-follow take the center back mid-slew    -> 15
 //
 // AND SIX MORE, 2026-09-21, for the REFUSED-REQUEST family - all six killed:
 //   switchPort loses its catch (the shipped defect)           -> 17, 17b, 17c
@@ -255,7 +255,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
         () => mid.zoom < Z0 && s.zOut < Z0,
         "z" + Z0 + " -> z" + s.zOut + " (" + (Z0 - s.zOut) + " levels) for " + s.km.toFixed(0) + " km");
   // The fit is the WHOLE POINT of the zoom-out: check it against the viewport, not against
-  // a remembered level number, so a changed SLEW_FIT or viewport is still honoured.
+  // a remembered level number, so a changed SLEW_FIT or viewport is still honored.
   const a = worldPx(NEWCASTLE.lat, NEWCASTLE.lon, s.zOut), b = worldPx(LEWES.lat, LEWES.lon, s.zOut);
   const sep = Math.hypot(b.x - a.x, b.y - a.y);
   check("4. ... far enough out that BOTH bases fit on the glass",
@@ -297,7 +297,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
         "pan " + Math.abs(s.bx - s.ax).toFixed(0) + " px of a " + spanOut.toFixed(0)
           + " px world (the long way would be " + (spanOut - Math.abs(s.bx - s.ax)).toFixed(0) + ")");
   // ... and it actually GOES that way: no sample mid-crossing may land in the Atlantic.
-  // Sampling the flown longitudes is the behavioural half - check 8 only reads the plan.
+  // Sampling the flown longitudes is the behavioral half - check 8 only reads the plan.
   const lons = [];
   for (let k = 0; k <= 10; k++) lons.push(slewAt(s, s.outMs + s.panMs * k / 10).lon);
   const crossedWest = lons.some(L => L > -100 && L < 100);   // the Atlantic / Europe / Africa side
@@ -341,7 +341,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
 
 // 11b. ... and every longitude it flies through is a longitude. The pan interpolates an
 // UNWRAPPED x - that is what makes it take the short way over the dateline - so without a
-// normalisation on the way out, a Nome -> Kamchatka crossing hands `center` -201°. The
+// normalization on the way out, a Nome -> Kamchatka crossing hands `center` -201°. The
 // tile layer copes (the key wraps); the cursor readout, fmtLL and every other consumer of
 // `center` do not, and the operator sees the bug.
 {
@@ -373,7 +373,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
 // construct rather than to a statement that could sit inside a dead branch.
 {
   // EVERY exit lands. There is exactly one place that ends a slew, and its landing arm must
-  // set the centre to the DESTINATION, not to wherever the flight had reached.
+  // set the center to the DESTINATION, not to wherever the flight had reached.
   const es = grab("endSlew");
   check("13. ending a slew - for any reason - lands the chart on the destination",
         () => /if\(land\)\{[^}]*center\s*=\s*\{lat:\s*s\.to\.lat,\s*lon:\s*s\.to\.lon\}/.test(es)
@@ -397,9 +397,9 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
         "position comes from Date.now() - t0, so a throttled window still lands (check 10)");
 }
 {
-  // BOAT-follow would take the centre straight back: a port change respawns the sim boat at
+  // BOAT-follow would take the center straight back: a port change respawns the sim boat at
   // the new base, so a telemetry frame carrying the destination arrives almost at once.
-  check("15. BOAT-follow does not fight the slew for the centre",
+  check("15. BOAT-follow does not fight the slew for the center",
         () => /if\(follow\s*&&\s*!slew\s*&&\s*!portMoving\)\s*center\s*=/.test(H)
               && /if\(!haveFix\)\{\s*haveFix=true;\s*if\(!slew\s*&&\s*!portMoving\)/.test(H),
         "both recentring paths in onState are gated on !slew AND !portMoving");
@@ -410,7 +410,7 @@ console.log("Port slew - the chart flies to the new base, and it always arrives:
   // invisible to every other check here. The respawn happens INSIDE the /api/ports request,
   // so its telemetry frame can land BEFORE the fetch promise resolves - and at that instant
   // `slew` is still null, because the slew is created from the reply. Follow moved the
-  // centre to the destination first; startPortSlew then planned a flight from the new base
+  // center to the destination first; startPortSlew then planned a flight from the new base
   // to the new base, total 0 ms, short-circuited. A perfect teleport with a card over it.
   //
   // Two things close it, and both are asserted: a flag set BEFORE the request rather than

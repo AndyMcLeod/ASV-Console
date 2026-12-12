@@ -86,7 +86,7 @@ def _raw_rejected():
         return True
 
 
-check("1b. ... and that NaN, serialised, is NOT JSON - the browser refuses the whole frame",
+check("1b. ... and that NaN, serialized, is NOT JSON - the browser refuses the whole frame",
       lambda: "NaN" in _raw and _raw_rejected(),
       lambda: "json.dumps gave %s, which JSON.parse throws on - so the console stops updating "
               "entirely rather than blanking one field" % _raw)
@@ -149,9 +149,9 @@ check("3c. ... and passes a good value straight through",
 # -- 4. the wire itself, both doors -------------------------------------------------------
 # ⚠ SOURCE-ANCHORED, AND SAID SO: driving the real _publish needs a subscriber queue and a
 # running engine, which tests/data_routes.py owns. What is pinned here is that BOTH doors a
-# frame leaves by go through the sanitiser - the 4 Hz stream and the polled /api/state, since a
+# frame leaves by go through the sanitizer - the 4 Hz stream and the polled /api/state, since a
 # page fetches the latter on load and would fail before the stream ever opened.
-check("4. both doors a frame leaves by are sanitised - the stream AND the polled route",
+check("4. both doors a frame leaves by are sanitized - the stream AND the polled route",
       lambda: "json.dumps(finite_only(event))" in _src
               and "json.dumps(finite_only(ENGINE.state()))" in _src,
       lambda: "stream: %s | polled: %s"

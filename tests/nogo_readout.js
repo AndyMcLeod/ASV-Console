@@ -6,7 +6,7 @@
 // `refreshNogo()` ended its SUCCESS path with `rebuildNogo(); nogo.busy=false;`, and
 // rebuildNogo() finishes by calling updateNogoUI(). So the row was painted while `busy`
 // was still true, printed "loading…", and then nothing repainted it - the one path that
-// ends in a working model was the one path that never showed it. Every behaviour routed
+// ends in a working model was the one path that never showed it. Every behavior routed
 // correctly off a model the card insisted was still loading. That is the worst kind of
 // stale readout: it reports NOT READY about something that is.
 //
@@ -23,7 +23,7 @@
 //
 // Every state is DERIVED from values that already exist - `busy`, `nogo.band` (set only
 // by a successful extract), `nogo.note`, and the keep-out counts. No new state field was
-// added, so nothing can drift out of step with the model the behaviours route against.
+// added, so nothing can drift out of step with the model the behaviors route against.
 //
 // PROVEN BY MUTATION (verified by mutation, not assumed): RESTORE THE ORIGINAL BUG - rebuild the model
 // before clearing `busy` - and 10 and 11 fail. Key the "have chart data" test off
@@ -136,7 +136,7 @@ const { nogoKindCounts, nogoDR, airNeedM } = require("../static/js/chart.js");
 // (skinOverHarbour is skin.js's since 2026-10-17; refreshNogo asks it through skinOffThread, which with no worker here
 // walks it on this side exactly as before)
 const { skinGaps, skinGapFeature, SKIN_KIND, SKIN_CLASSES, skinOverHarbour } = require("../static/js/skin.js");
-// ... read over the harbour chart alone in a layered extract (2026-10-11): refreshNogo asks the page's own
+// ... read over the harbor chart alone in a layered extract (2026-10-11): refreshNogo asks the page's own
 // skinOverHarbour, which reads each feature's box (featureLLBox) and tests a point in it (ptInGeom) - the real ones.
 const { ptInGeom } = require("../static/js/geometry.js");
 const { eachRing: _eR, eachPath: _eP, eachPoint: _ePt } = require("../static/js/core_geometry.js");
@@ -985,7 +985,7 @@ async function drive(fetchResult) {
     await auto;
     // ⚠ STRICTLY INSIDE THE FUNCTION'S OWN 300 m PAD (~0.0037 deg of longitude here), not a
     // round number of my own: a `need` wider than the box the function actually asks for
-    // fails for arithmetic rather than for behaviour, which is how the first cut of this
+    // fails for arithmetic rather than for behavior, which is how the first cut of this
     // check went red against a correct fix.
     const need = { W: target.lon - 0.002, S: target.lat - 0.002,
                    E: target.lon + 0.002, N: target.lat + 0.002 };

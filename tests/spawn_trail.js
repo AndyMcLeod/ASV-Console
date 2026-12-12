@@ -427,7 +427,7 @@ check("15b. ... and asks for her hull again - once, as a restarted read - while 
 //
 // ⚠ SINCE REVIEW #21 (2026-09-15) "drop clearTrack's clearTimeout" SURVIVES, AND IT IS AN
 // EQUIVALENT MUTANT, NOT A GAP. The old armed write serialized whatever `track` was when it
-// fired - after a clear, `{bootId, track: []}` - so an uncancelled timer put an entry back and
+// fired - after a clear, `{bootId, track: []}` - so an uncanceled timer put an entry back and
 // 13 saw it. writeTrack now writes nothing for an empty trail, so the timer that fires after
 // a clear finds nothing to put back, and a timer that fires after NEW points were laid writes
 // those points under the new boot - which is what the next write would have done anyway. 13

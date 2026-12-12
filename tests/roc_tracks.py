@@ -88,7 +88,7 @@ def angnear(x, y, tol):
 
 
 # Vessels this console ships, at the values in vessels/*.json. The point is the SPREAD:
-# a 1.9 m 6 kn boat and a 7.71 m 14 kn one must not get the same ROC behaviour.
+# a 1.9 m 6 kn boat and a 7.71 m 14 kn one must not get the same ROC behavior.
 SMALL = {"hull": {"loa_m": 1.90}, "propulsion": {"speeds_kn": {"high": 6.0}}}
 BIG = {"hull": {"loa_m": 7.71}, "propulsion": {"speeds_kn": {"high": 14.0}}}
 OVERRIDE = {"hull": {"loa_m": 7.71}, "propulsion": {"speeds_kn": {"high": 14.0}},
@@ -99,7 +99,7 @@ print("ROC tracking + moving HOME — arrival geometry, lifecycle, and vessel-de
 # 1-3. SHORE ROC: the arrival point is the ramp, offset from the antenna on a TRUE
 # bearing. "The ramp is 40 m at 210 deg from the antenna" must land exactly there.
 R.configure_vessel(BIG)
-shore = R.Roc("shore-1", "Harbour", "shore", lat=38.79, lon=-75.16)
+shore = R.Roc("shore-1", "Harbor", "shore", lat=38.79, lon=-75.16)
 check("1. a fresh shore ROC is STAGED and its offset is zero (ROC == arrival)",
       shore.status == "staged" and shore.range_m == 0.0,
       "status=%s range=%.1f" % (shore.status, shore.range_m))
@@ -183,7 +183,7 @@ check("14. a CORRUPT checksum is rejected, not fed to the ROC",
 check("15. an RMC with a void fix (status V) is rejected",
       R.parse_nmea("$GPRMC,123519,V,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*7D") is None)
 
-# 16. Telemetry ageing: a live-fed ROC goes stale then lost; a manually placed one
+# 16. Telemetry aging: a live-fed ROC goes stale then lost; a manually placed one
 # does not - a fixed antenna that was never "fed" is not a dead link.
 fed = R.Roc("f", "fed", "shore", lat=1.0, lon=1.0)
 fed.feed(1.0, 1.0, source="gps")

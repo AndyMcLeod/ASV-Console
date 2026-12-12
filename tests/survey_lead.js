@@ -48,12 +48,12 @@
 //   restore the controls numbers-first                       -> 25b
 //   leave the stale punch alive after a lead change          -> 4
 //
-// ⚠ TWO OF THOSE SURVIVED THE FIRST SWEEP, and both were checks standing in for behaviour:
+// ⚠ TWO OF THOSE SURVIVED THE FIRST SWEEP, and both were checks standing in for behavior:
 //   * 24 probed the lead-out at 390 m of a 400 m run, which is past BOTH ends' boundaries,
 //     so a phase test reading the lead-IN at the far end passed. 24c probes 375 m — the
-//     metre that separates a 30 m lead-in from a 20 m lead-out.
+//     meter that separates a 30 m lead-in from a 20 m lead-out.
 //   * 25 matched a bare `lead_mode:` and passed against a rebuild that hard-coded "m". The
-//     field was present and every stored duration came back as metres.
+//     field was present and every stored duration came back as meters.
 //
 // NOT mutation-verified, and named here rather than left to look covered: 13, 14 and 14b
 // compare SOURCE POSITIONS inside punchOut (the lead must be applied after the min-line and
@@ -82,11 +82,11 @@ const fs = require("fs");
 const path = require("path");
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run. Every read of the page goes
-// through it - a suite with one parameterised read and one hard-coded one reports every
+// through it - a suite with one parameterized read and one hard-coded one reports every
 // mutation as SURVIVED, which is a broken instrument reading the same number for every
 // input rather than a suite with weak checks. (ais_table.js, 2026-09-08, twelve of them.)
 const ASV_HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html");
-// Line endings normalised: several checks below regex the source with a BOUNDED window to
+// Line endings normalized: several checks below regex the source with a BOUNDED window to
 // say "these two things are near each other", and a CRLF checkout adds a character a line.
 const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
 const PY = fs.readFileSync(path.join(__dirname, "..", "asv_console.py"), "utf8");
@@ -182,9 +182,9 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
               && /<option value="s"[^>]*>s<\/option>/.test(card),
         "m / s — \"options in the survey card to select distance or duration\"");
   // A DURATION IS NOT A LENGTH until something names the speed it was converted at. The
-  // note is the only place the operator can check that 20 s became the metres they meant.
+  // note is the only place the operator can check that 20 s became the meters they meant.
   const note = grab("updateLeadNote");
-  check("3. the card says what the setting comes to in METRES, and at what speed",
+  check("3. the card says what the setting comes to in METERS, and at what speed",
         () => /sp_lead_note/.test(card) && /m\/s/.test(note) && /roleSpeed\("survey"\)/.test(note),
         "otherwise \"20\" on the card and 41 m on the water are two unrelated numbers");
   // One writer per control, mirroring setBuffer / setMinDepth. The punch MUST be thrown
@@ -206,7 +206,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
 // this fixture so the check can tell which one was used.
 {
   mission.lead_mode = "m"; mission.lead_in = 40; mission.lead_out = 25;
-  check("5a. in METRES the figure is the distance, untouched",
+  check("5a. in METERS the figure is the distance, untouched",
         () => leadInM() === 40 && leadOutM() === 25,
         "in " + leadInM() + " m, out " + leadOutM() + " m");
 
@@ -220,7 +220,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
         + " m, turn " + (20 * turnMS).toFixed(1) + " m");
 
   mission.lead_mode = "m"; mission.lead_in = 20000;
-  check("6. a typo cannot extend a survey line by kilometres",
+  check("6. a typo cannot extend a survey line by kilometers",
         () => leadInM() === __leadMax() && __leadMax() > 0 && __leadMax() <= 5000,
         "20000 m clamped to " + leadInM() + " m (the page's own LEAD_MAX_M = "
         + __leadMax() + ")");
@@ -244,7 +244,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
   check("8. ... and a duration FOLLOWS the survey speed when the operator changes it",
         () => atHigh > atSurvey * 1.9,
         "20 s = " + atSurvey.toFixed(1) + " m at survey, " + atHigh.toFixed(1)
-        + " m at high — which is why the stored value is the SECONDS, not the metres");
+        + " m at high — which is why the stored value is the SECONDS, not the meters");
   mission.lead_mode = "m"; mission.lead_in = 0; mission.lead_out = 0;
 }
 
@@ -297,10 +297,10 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
         + "water is not reachable along this line");
 
   const tiny = extendLead(clearRun[1], clearRun[0], 0.4, ref, ko, buffer);
-  check("12. a sub-metre lead is no lead",
+  check("12. a sub-meter lead is no lead",
         () => tiny.m === 0 && tiny.p === clearRun[1],
         "0.4 m → " + tiny.m + " m, and the endpoint is returned unchanged "
-        + "(clipLine reports nothing under a metre of segment)");
+        + "(clipLine reports nothing under a meter of segment)");
 }
 
 // ── 13-16. WHERE IT IS APPLIED, WHICH IS THE WHOLE DESIGN ─────────────────────────
@@ -434,9 +434,9 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
         + plain.surveying + " (a plan committed before this feature is all coverage, "
         + "which is what leaves every old mission untouched)");
 
-  // The boundary, named: 30 m in is the FIRST metre of coverage, not the last of the lead.
+  // The boundary, named: 30 m in is the FIRST meter of coverage, not the last of the lead.
   const justIn = at(0, 30.5), justOut = at(0, 29.5);
-  check("24b. the coverage starts AT the lead length, not a metre either side of it",
+  check("24b. the coverage starts AT the lead length, not a meter either side of it",
         () => justIn.surveying === true && justOut.surveying === false,
         "29.5 m → " + justOut.activity + ", 30.5 m → " + justIn.activity
         + " on a 30 m lead-in");
@@ -445,7 +445,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
   // lead-out 20 m, so the coverage ends at 380 m, not at 370. Probing at 390 cannot tell
   // those apart — both are past both boundaries — and a phase test that read the lead-IN
   // at the far end survived a mutation sweep against a check that only probed there.
-  // 375 m is the metre that separates them, and it is COVERAGE.
+  // 375 m is the meter that separates them, and it is COVERAGE.
   const between = at(0, 375);
   check("24c. the lead-OUT is measured with the lead-out, not with the lead-in",
         () => between.surveying === true && between.activity === "surveying",
@@ -464,7 +464,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
   // ⚠ EACH ONE MUST CARRY THE VALUE OUT OF THE PAYLOAD, which is not the same as being
   // mentioned. A first cut of this check matched a bare `lead_mode:` and survived a
   // mutation that hard-coded `lead_mode:"m"` — the field was present, the whitelist was
-  // "complete", and every duration a mission had stored came back as metres.
+  // "complete", and every duration a mission had stored came back as meters.
   check("25. the client's mission rebuild carries all three lead fields FROM the payload",
         () => /lead_mode:\(m\.lead_mode/.test(load) && /lead_in:m\.lead_in/.test(load)
               && /lead_out:m\.lead_out/.test(load),
@@ -474,7 +474,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
         () => load.indexOf('$("#sp_lead_mode").value') > 0
               && load.indexOf('$("#sp_lead_mode").value') < load.indexOf('$("#sp_lead_in").value'),
         "the two numbers mean different lengths depending on the mode, so a mode restored "
-        + "after them leaves the note quoting metres for a duration");
+        + "after them leaves the note quoting meters for a duration");
 
   const pyLoad = PY.slice(PY.indexOf("def load_mission("), PY.indexOf("def plan_completion()"));   // "(" not "()": the mission record gave it refresh=
   const pySave = PY.slice(PY.indexOf("def save_mission("), PY.indexOf("\ndef ", PY.indexOf("def save_mission(") + 1));   // to the next def, not a fixed length: review #10's docstring pushed the fields past 1400 chars
@@ -548,7 +548,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
 
   // ⚠ THE PROPERTY THE WHOLE LADDER RESTS ON. Shrinking a lead must be exactly reversible,
   // because the ladder runs AFTER the leads have already been applied once — it re-cuts a
-  // run that was itself cut. If the coverage moved by even a metre per rung, three rungs
+  // run that was itself cut. If the coverage moved by even a meter per rung, three rungs
   // would quietly eat coverage the operator drew.
   const worst = [1, 0.6, 0.3, 0].map(lam => {
     const s0 = runWithLeads(0, 30 * lam, 25 * lam), s1 = runWithLeads(1, 40 * lam, 30 * lam);
@@ -655,7 +655,7 @@ console.log("LEAD-IN / LEAD-OUT — the run is longer than the coverage:");
   // NEVER SILENTLY. A vessel that cannot ease, under a control that says "Eased", would
   // plan plain arcs under a label — the same fault class as a lead the chart cut short.
   const note = grab("updateEaseNote");
-  check("40. a vessel that cannot ease says so on the card, in the warning colour",
+  check("40. a vessel that cannot ease says so on the card, in the warning color",
         () => /NOT AVAILABLE/.test(note) && /var\(--warn\)/.test(note)
               && /steering settle time/.test(note),
         "otherwise the control reads Eased and the plan quietly fills with plain arcs");

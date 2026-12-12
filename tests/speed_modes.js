@@ -88,7 +88,7 @@ process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
 
 // the AVOIDING record the guard, the resumes and setPlanIntent now touch (2026-11-02):
-// a stub, because this suite owns none of the flag's behaviour - tests/ais_avoid.js does.
+// a stub, because this suite owns none of the flag's behavior - tests/ais_avoid.js does.
 let avoiding = null; const avoidingRaise = (why, kind, rejoin) => { avoiding = {why, kind, rejoin}; }; const avoidingNow = () => avoiding;
 
 const fs = require("fs");
@@ -381,7 +381,7 @@ console.log("Speed by mode - three settings, and the console governs which one i
         () => __commanded() === null, "commandedSpeed after stop: " + __commanded());
 }
 // 9. THE CONSOLE NEVER STEERS. The whole intervention is a speed; anything commanding a
-// heading, a waypoint or a behaviour from here is out of scope by design.
+// heading, a waypoint or a behavior from here is out of scope by design.
 {
   // ⚠ AND SINCE 2026-09-22 THERE IS EXACTLY ONE DOOR: sendSpeed. commandSpeed STARTS a
   // want and speedReconcile RE-SENDS one, and both go through it, so the "a want for a
@@ -503,7 +503,7 @@ console.log("Speed by mode - three settings, and the console governs which one i
 // ENTERED or a fresh run resets the stats, so a survey STOPPED MID-REVERSAL leaves it set.
 // A speedRole() that read curTurn directly - which the first cut of this feature did -
 // would then fly the whole way home at the TURN speed. The classifier asks what the
-// BEHAVIOUR is before it looks at either variable, and this check is that claim.
+// BEHAVIOR is before it looks at either variable, and this check is that claim.
 {
   world(); inTurn(2);                       // a reversal is under way ...
   const during = speedRole();
