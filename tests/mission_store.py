@@ -84,6 +84,12 @@ the tree, this suite run there as the hook runs it; 9 caught here, none by a thr
   * no door in do_POST                                                -> 22b
   * the door's words name no field                                    -> 22b
   * the walk: only floats walked; the integer edge at 10 ** 500; the path written backwards; a NaN float passed -> 22b
+9e, 23 PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 4 of the plan") - 5 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 5 caught by named checks, none by a throw alone:
+  * the plan indented again                -> 9e, 23
+  * the record carries the corners; a hand-drawn boundary summarized too; the plan's own boundary summarized too;
+    the plan posted changed in place       -> 23
+On the code before (8623b23) 9e and 23 fail: 9.91 MB, saved in 2.03 s, 6,018.8 KB recorded at each save.
 """
 import builtins
 import importlib.util as _ilu
@@ -514,11 +520,24 @@ check("9d. a save SERIALIZES AND PARSES NOTHING while it holds the plan's lock -
       "save %s; under the lock: %s; the file holds %d waypoints, .bak1 %s"
       % (err9d or "taken", seen.held or "nothing", len(doc9d["waypoints"]),
          len(_loads0(bak9d)["waypoints"]) if bak9d else "MISSING"))
-check("9e. ... and the file is written as it always was: json.dumps(plan, indent=1) in text mode, the revision its "
-      "last key - a plan file from before this reads, and diffs, the same",
-      on_disk9d == _dumps0(doc9d, indent=1).replace("\n", os.linesep).encode("utf-8")
-      and list(doc9d)[-1] == "rev" and doc9d["rev"] == _C.load_mission()["rev"],
-      "%d bytes; last key %r" % (len(on_disk9d), list(doc9d)[-1]))
+# 9e (2026-12-11, Andy's choice for the outstanding list's item 11: "Compact plan file"): the file was json.dumps(plan,
+# indent=1) - Python's own encoder, 7.5 s for 200 imported areas (23). Now the compact form the C encoder writes; a plan
+# file written the old way still reads.
+with open(_C.MISSION_PATH, "rb") as f:
+    keep9e = f.read()
+with open(_C.MISSION_PATH, "w", encoding="utf-8") as f:
+    f.write(_dumps0(dict(doc9d, rev=doc9d["rev"]), indent=1))          # a plan file written before this
+old9e = _C.load_mission()
+with open(_C.MISSION_PATH, "wb") as f:
+    f.write(keep9e)
+check("9e. ... and the file is written COMPACTLY: the compact json.dumps(plan) - no indent, no spaces, the C encoder's "
+      "form - the revision its last key, not one line break in it; a plan file written the old way (indented) still "
+      "reads (was: json.dumps(plan, indent=1), 7.5 s for 200 imported areas - 23)",
+      on_disk9d == _dumps0(doc9d, separators=(",", ":")).encode("utf-8") and b"\n" not in on_disk9d
+      and list(doc9d)[-1] == "rev" and doc9d["rev"] == _C.load_mission()["rev"]
+      and len(old9e.get("waypoints") or []) == 293 and old9e.get("rev") == doc9d["rev"],
+      "%d bytes, %d line breaks; last key %r; an indented file read back with %d waypoints"
+      % (len(on_disk9d), on_disk9d.count(b"\n"), list(doc9d)[-1], len(old9e.get("waypoints") or [])))
 _clear_baks()
 
 e9f = _C.Engine()
@@ -1281,10 +1300,10 @@ NEW19 = dict(AREAS, key="other_areas.geojson#1800000000001", file="other_areas.g
 _wja0 = _C._write_json_atomic
 
 
-def _state_refused(path, obj):
+def _state_refused(path, obj, **kw):                  # (**kw: `durable`, which the area writes ask since 2026-12-11)
     if os.path.abspath(path) == os.path.abspath(_C.area_state_path()):
         raise PermissionError(13, "Access is denied (simulated reader holding the area state, every try)")
-    return _wja0(path, obj)
+    return _wja0(path, obj, **kw)
 
 
 _C._write_json_atomic = _state_refused
@@ -1710,6 +1729,71 @@ check("22b. AT THE DOOR: a plan posted with an integer no float holds (a waypoin
       "; ".join("%s: %s %s" % (k, c, (j.get("error") or "")[:70]) for k, (c, j, w) in said22.items())
       + " | plan unchanged %s | areas %s %s, state unchanged %s | the page's plan %s"
       % (after22 == before22, c22a, (j22a.get("error") or "")[:70], st_after22 == st_before22, c22ok))
+
+
+# ── 23. A PLAN OF 200 IMPORTED AREAS (2026-12-11; the outstanding list's item 11 - Andy's choice: "Compact plan file"
+# and "Summarize in recording") ─────────────────────────────────────────────────────────────────────────────────────
+# A bounded survey carries its area's corners in its settings. The review of 2026-11-29 (its 10): 200 areas, 150 750
+# corners, made a 12.67 MB plan whose json.dumps(indent=1) took 7.5 s at every autosave, and whose every save put 8.41 MB
+# into the recording. Measured here against the same plan: the file, the save, and the record a save of it leaves.
+import math as _m23                                              # noqa: E402
+
+
+def _ring23(i, n=750):
+    la, lo = 43.0 + (i // 20) * 0.01, -70.8 + (i % 20) * 0.01
+    return [{"lat": round(la + 0.004 * _m23.sin(2 * _m23.pi * k / n), 7),
+             "lon": round(lo + 0.004 * _m23.cos(2 * _m23.pi * k / n), 7)} for k in range(n)]
+
+
+SV23 = [{"id": "S%03d" % i, "no": i + 1, "name": "Area %d" % i, "punched": False, "pattern": None,
+         "area": "big-list/a%03d" % i, "settings": {"boundary": _ring23(i)}} for i in range(200)]
+HAND23 = {"id": "H1", "no": 201, "name": "drawn", "punched": False, "pattern": None,
+          "settings": {"boundary": _ring23(3, 5)}}
+PLAN23 = {"waypoints": [{"lat": 43.0, "lon": -70.8}, {"lat": 43.1, "lon": -70.8}], "surveys": SV23 + [HAND23],
+          "boundary": _ring23(0)}
+t23 = time.perf_counter()
+ind23 = len(json.dumps(PLAN23, indent=1))
+t_ind23 = time.perf_counter() - t23
+indents23 = []
+
+
+def _dumps23(o, *a, **k):
+    indents23.append(k.get("indent"))
+    return _dumps0(o, *a, **k)
+
+
+json.dumps = _dumps23
+try:
+    t23 = time.perf_counter()
+    _, err23 = attempt(_C.save_mission, PLAN23)
+    t_save23 = time.perf_counter() - t23
+finally:
+    json.dumps = _dumps0
+size23 = os.path.getsize(_C.MISSION_PATH)
+back23 = _C.load_mission()
+rec23 = _C._command_body("/api/mission", PLAN23)
+recb23 = len(json.dumps(rec23))
+sv_rec23 = rec23.get("surveys") or []
+check("23. A PLAN OF 200 IMPORTED AREAS (150 000 corners) IS WRITTEN COMPACTLY AND RECORDED SHORT: its file under 70% of "
+      "the indented one, encoded with no indent (the C encoder's form) and its whole save quicker than the indented "
+      "encode alone; read back whole; and "
+      "the record a save leaves carries each area-bounded survey's corner count beside its area, not its corners - under "
+      "100 KB of a post of megabytes - while a boundary drawn by hand (no area), the plan's own boundary (playback draws "
+      "it) and the waypoints are recorded whole (was: 12.67 MB indented, 7.5 s to encode, 8.41 MB recorded at every save)",
+      lambda: err23 is None and size23 < 0.7 * ind23 and indents23 and all(i is None for i in indents23)
+      and t_save23 < t_ind23
+      and len(back23.get("surveys") or []) == 201
+      and len(((back23["surveys"][0].get("settings") or {}).get("boundary")) or []) == 750
+      and recb23 < 100 * 1024 and len(sv_rec23) == 201
+      and all(sv["settings"]["boundary"] == {"corners": 750} and sv["area"] == "big-list/a%03d" % i
+              for i, sv in enumerate(sv_rec23[:200]))
+      and sv_rec23[200]["settings"]["boundary"] == HAND23["settings"]["boundary"]
+      and rec23["boundary"] == PLAN23["boundary"] and rec23["waypoints"] == PLAN23["waypoints"]
+      and PLAN23["surveys"][0]["settings"]["boundary"][0] == _ring23(0)[0],          # the plan posted is not changed
+      "file %.2f MB (indented %.2f MB); encoded with indent %r; save %.2f s (the indented encode alone %.2f s); %s; "
+      "record %.1f KB of %.2f MB"
+              % (size23 / 1048576.0, ind23 / 1048576.0, indents23, t_save23, t_ind23, err23 or "saved", recb23 / 1024.0,
+                 len(json.dumps(PLAN23)) / 1048576.0))
 
 
 # 10. None of it touched the operator's own plan.

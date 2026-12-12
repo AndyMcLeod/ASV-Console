@@ -24,6 +24,13 @@ WHAT IS PINNED - each cadence check against the old way as its CONTROL, so it is
   5    the wiring: built in a child by default, the worker dispatched before anything else starts.
 
   python tests/chart_read_stall.py   # exit 0 = pass
+
+2d PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 4 of the plan") - 3 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 3 caught by named checks, none by a throw alone:
+  * no collection before the hold                                    -> 2d
+  * a thaw at every read (gc.unfreeze, then a collection of every tile held) -> 2d (and 4)
+  * the collection after the read, before the freeze (walks the tile just read) -> 2
+On the code before (8623b23) 2d fails: the cycle left before the read is frozen with the tile and never freed.
 """
 import gc
 import json
@@ -134,7 +141,8 @@ big = {"tile": tile, "bands": ["enc_harbour"], "unread": [], "unread_failed": []
 A._write_tile_jsonl(path, big)
 size_mb = os.path.getsize(path) / 1e6
 whole = json.dumps(big)
-new_gap, rb = cadence(lambda: A._read_tile_jsonl(path))
+del big                                                # the console reads a tile from its file with no copy of it in
+new_gap, rb = cadence(lambda: A._read_tile_jsonl(path))   # memory unfrozen: the read's first collection walks the young
 old_gap, _ctl = cadence(lambda: json.loads(whole))    # the old way: the tile as ONE parse
 check("2. READING A BIG TILE (%.0f MB, 22,000 features) line by line keeps a 20 Hz thread's cadence (worst gap %.2f s), "
       "where the same tile parsed as one JSON - the old tile file - stalled it %.2f s" % (size_mb, new_gap, old_gap),
@@ -193,6 +201,46 @@ check("2c. THE COLLECTOR is held while tiles are read - still held while a SECON
       lambda: "held %s/%s, after %s, made while held frozen %s (made after, walked %s; frozen +%d), found off kept "
               "off %s, failed read gives back %s"
               % (not in_one, not in_two, after, young_frozen, after_walked, frozen1 - frozen0, kept_off, back_on))
+os.remove(path)
+
+# ── 2d. the garbage there when a read begins ──────────────────────────────────────────────────────────────────────────
+# The review of 2026-11-29 (its 24): gc.freeze() takes EVERY object the collector tracks, not the tile's alone, so cyclic
+# garbage not yet collected when a read ended was frozen with the tile and never freed. A reader that begins a hold now
+# collects first. The tile's objects in memory are frozen already, so that collection walks only what is young.
+import weakref                                                   # noqa: E402
+
+
+class _Cyc2d:
+    pass
+
+
+A._write_tile_jsonl(path, got)                                   # the small tile of 1
+gc.disable()                                                     # no collection of its own: only the read's can free it
+c2d = _Cyc2d()
+c2d.me = c2d                                                     # a cycle: only a collection frees it
+gone2d = weakref.ref(c2d)
+del c2d
+held2d = gone2d() is not None                                    # garbage now, not yet collected
+rd2d = A._read_tile_jsonl(path)
+gc.enable()
+gc.collect()
+freed2d = gone2d() is None
+with A._gc_hold_lock:
+    left2d = A._gc_hold["n"]
+times2d = []
+for _ in range(3):                                               # the hold's cost with the BIG tile in memory (rb)
+    t2d = time.perf_counter()
+    with A._GcHeld():
+        pass
+    times2d.append(time.perf_counter() - t2d)
+check("2d. CYCLIC GARBAGE THERE WHEN A READ BEGINS IS FREED, NOT FROZEN WITH THE TILE: the first reader collects before "
+      "it holds the collector, so a cycle left unfreed before the read is gone at the next collection after it - and "
+      "with a %d-feature tile in memory that costs %.3f s at worst, the tile frozen out of it (was: frozen with the "
+      "tile, and never freed)" % (len(rb["features"]) if rb else 0, max(times2d)),
+      lambda: held2d and rd2d is not None and freed2d and left2d == 0 and gc.isenabled() and rb is not None
+              and max(times2d) < 0.1,
+      lambda: "garbage before the read %s; read %s; freed after %s; holds left %d; the hold with the big tile in memory "
+              "%s s" % (held2d, rd2d is not None, freed2d, left2d, ", ".join("%.3f" % t for t in times2d)))
 os.remove(path)
 
 # ── 3. the child ──────────────────────────────────────────────────────────────────────────────────────────────────

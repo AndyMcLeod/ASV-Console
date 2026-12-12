@@ -47,6 +47,14 @@ tree, this suite run there as the hook runs it; 9 caught by 16, none by a throw 
   * the door's words name no field        -> 16
   * the walk: lists not walked; only floats walked; the integer edge at 10 ** 500; a list index written as a key; a NaN
     float passed                          -> 16
+13b PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 4 of the plan") - 4 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 4 caught by named checks, none by a throw alone:
+  * a comms field not text taken again (no field checked) -> 13, 13b
+  * the password not checked                               -> 13b
+  * a tab id not text beaten again                         -> 13, 13b
+  * the refusal in Python's words, not JSON's ("list")     -> 13b
+On the code before (8623b23) 13b fails: each comms field not text answered 200 with nothing said - the text host
+posted beside a number username taken - and a tab id that is a list or an object answered 200 with nothing said.
 """
 
 import http.client
@@ -377,6 +385,41 @@ check("13. a field of the wrong type is refused in words (400) that name the fie
       lambda: all(v[0] == 400 for v in typed13.values()) and all(words13.values()) and _C.COMMS.host == host13
       and (o13s.get("supervisor") or {}).get("holder") != "['tabA']",
       lambda: "%s; comms host %r; holder %r" % (typed13, _C.COMMS.host, (o13s.get("supervisor") or {}).get("holder")))
+
+# ── 13b. ... AND A COMMS FIELD OR A SUPERVISOR TAB ID THAT IS NOT TEXT IS REFUSED IN WORDS (2026-12-11) ─────────────────
+# The review's leftover under 18 (the outstanding list's item 12): such a field was set aside and answered 200 {"ok": true},
+# so the sender was told its setting was taken. Now each is a 400 naming the field and what was sent, and nothing is
+# changed; a field left out or null is still left as it was (200), and a text one still taken.
+_C.COMMS.configure(mode="wifi", host="10.1.2.3", username="op")
+was13b = (_C.COMMS.mode, _C.COMMS.host, _C.COMMS.username)
+got13b = {}
+for body, want in (({"host": {"a": 1}}, "the comms host must be text (got an object)"),
+                   ({"mode": ["wifi"]}, "the comms mode must be text (got a list)"),
+                   ({"username": 7, "host": "10.9.9.9"}, "the comms username must be text (got a number)"),
+                   ({"password": True}, "the comms password must be text (got true)")):
+    s, o, _ = post("/api/comms", body, JS)
+    got13b[json.dumps(body)] = (s, err(o)[:80], want in err(o))
+after13b = (_C.COMMS.mode, _C.COMMS.host, _C.COMMS.username)
+s13n, _o, _ = post("/api/comms", {"host": None, "username": "op2"}, JS)
+null13b = (_C.COMMS.host, _C.COMMS.username)
+_C.SUPERVISION.beat("tab13b", take=True)
+s13t, o13t, _ = post("/api/supervisor", {"id": ["tab13b-x"], "take": True}, JS)
+s13r, o13r, _ = post("/api/supervisor", {"id": {"t": 1}, "release": True}, JS)
+holder13b = _C.SUPERVISION.snapshot().get("holder")
+s13k, o13k, _ = post("/api/supervisor", {"id": "tab13b", "take": True}, JS)
+check("13b. ... AND A COMMS FIELD OR A SUPERVISOR TAB ID THAT IS NOT TEXT IS REFUSED IN WORDS (was: set aside and answered "
+      "200 ok, nothing said): a comms host that is an object, a mode that is a list, a username that is a number - the "
+      "host beside it not taken either - a password that is true: each 400 naming the field and what was sent, the "
+      "settings as they were; a field left null is left as it was and a text one taken (200); a tab id that is a list "
+      "or an object refused in words, the post its holder's still, and a text id beats as before",
+      lambda: all(v[0] == 400 and v[2] for v in got13b.values()) and after13b == was13b
+      and s13n == 200 and null13b == ("10.1.2.3", "op2")
+      and s13t == 400 and "a supervisor tab id must be text (got a list)" in err(o13t)
+      and s13r == 400 and "(got an object)" in err(o13r) and holder13b == "tab13b"
+      and s13k == 200 and o13k.get("you") is True,
+      lambda: "%s; settings %r -> %r; null post %s %r; tab id: %s %r / %s %r; holder %r; text beat %s %r"
+              % (got13b, was13b, after13b, s13n, null13b, s13t, err(o13t)[:60], s13r, err(o13r)[:60], holder13b, s13k,
+                 o13k if isinstance(o13k, dict) and len(str(o13k)) < 200 else "..."))
 
 
 def _strict(text):

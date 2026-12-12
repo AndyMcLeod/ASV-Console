@@ -23,6 +23,12 @@ source", and "the console should show the pontoons and the other features ENCDir
   8  the console's one TLS context; the child that builds a tile reads the console's cells and source;
   9  a tile ENCDirect's reader kept (tile_v3) is the fallback, its clearances kept, saying what it lacks; a re-read
      behind a served tile is not stopped by ENCDirect's breaker.
+17b-17c PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 4 of the plan") - 4 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 4 caught by named checks, none by a throw alone:
+  * the headers outside the deadline again (the read's thread joined with no deadline) -> 17b
+  * a read waits behind a refresh with a copy kept; a read with no copy does not wait; the refresh's request
+    under the catalog lock                                                            -> 17c
+On the code before (8623b23) 17b gives up at 8.1 s, not 1 s, and 17c's second read waits 3.0 s with a copy kept.
 """
 import io
 import json
@@ -1933,6 +1939,104 @@ check("17. FETCH_TIMEOUT_S IS THE WHOLE ANSWER'S: a host dripping a byte every 0
       lambda: whole17[0] == len(BODY17) and drip17[0] == "TimeoutError" and drip17[1] < 2.0
               and short17[0] == "IncompleteRead",
       lambda: "(answer, seconds): whole %s, drip %s, short %s" % (whole17, drip17, short17))
+
+
+# ── 17b-17c. THE HEADERS INSIDE THE DEADLINE, AND NO READ WAITING BEHIND ANOTHER'S REFRESH (2026-12-11) ───────────────
+# The review of 2026-11-29's 21, left open then (the outstanding list's item 12): the status line and the headers were
+# read a receive at a time before the deadline began to count, and _catalog_lock was held across the refresh's request,
+# so a second read of the same source waited out the first's whole deadline. FETCH_TIMEOUT_S 1 s here.
+class _H17b(_hs.BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            self.wfile.write(b"HTTP/1.0 200 OK\r\n")
+            for b in b"X-Slow: " + b"y" * 30 + b"\r\n":            # a header dripped a byte every 0.2 s (6 s)
+                time.sleep(0.2)
+                self.wfile.write(bytes([b]))
+                self.wfile.flush()
+            self.wfile.write(b"Content-Length: 40\r\n\r\n" + BODY17)
+        except OSError:
+            pass
+
+    def log_message(self, *a):
+        pass
+
+
+srv17b = _TS17(("127.0.0.1", 0), _H17b)
+threading.Thread(target=srv17b.serve_forever, daemon=True).start()
+enc_cells.FETCH_TIMEOUT_S = 1.0
+try:
+    t17b = time.monotonic()
+    try:
+        enc_cells.CellSource._urlopen("http://127.0.0.1:%d/h" % srv17b.server_address[1], None)
+        hdr17b = "read"
+    except Exception as e:                                      # noqa: BLE001
+        hdr17b = type(e).__name__
+    hdr17b_s = round(time.monotonic() - t17b, 1)
+finally:
+    enc_cells.FETCH_TIMEOUT_S = FT17
+    srv17b.shutdown()
+check("17b. ... AND THE STATUS LINE AND THE HEADERS ARE INSIDE THE DEADLINE: a host that drips a header a byte every 0.2 s "
+      "is given up at the deadline (1 s here) with a timeout (was: read for as long as it dripped - 6 s here)",
+      lambda: hdr17b == "TimeoutError" and hdr17b_s < 2.0,
+      lambda: "%s after %.1f s" % (hdr17b, hdr17b_s))
+
+
+class _SlowNet(Net):
+    """The catalog's answer held until `go` is set; everything else as Net answers it."""
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.go = threading.Event()
+
+    def __call__(self, url):
+        if url == enc_cells.CATALOG_URL:
+            self.go.wait(10.0)
+        return super().__call__(url)
+
+
+def two_reads17c(keep_copy):
+    """Read A refreshes the catalog against a host that answers 3 s on; read B starts 0.3 s after A. With a copy kept
+    past its age, or none. (B's answer, seconds B took, what B said of the copy's age; A's answer)."""
+    root = os.path.join(TMP, "c17c_%s" % keep_copy)
+    net = _SlowNet()
+    src = fresh(net, root=root)
+    if keep_copy:
+        os.makedirs(root, exist_ok=True)
+        with open(os.path.join(root, src.CATALOG_FILE), "wb") as f:
+            f.write(catalog())
+        aged = time.time() - 2 * enc_cells.CATALOG_MAX_AGE_S
+        os.utime(os.path.join(root, src.CATALOG_FILE), (aged, aged))
+    out = {}
+
+    def read_a():
+        try:
+            out["a"] = len(src.catalog())
+        except Exception as e:                                  # noqa: BLE001
+            out["a"] = type(e).__name__
+    ta = threading.Thread(target=read_a, daemon=True)
+    ta.start()
+    time.sleep(0.3)
+    threading.Timer(3.0, net.go.set).start()
+    t0 = time.monotonic()
+    try:
+        b = len(src.catalog())
+    except Exception as e:                                      # noqa: BLE001
+        b = type(e).__name__
+    took = round(time.monotonic() - t0, 1)
+    stale = src.catalog_stale
+    ta.join(10.0)
+    return b, took, stale, out.get("a")
+
+
+kept17c = two_reads17c(True)
+none17c = two_reads17c(False)
+check("17c. NO READ WAITS BEHIND ANOTHER'S CATALOG REFRESH WHEN A COPY IS KEPT: with a refresh held 3 s by a slow host, a "
+      "second read finds the copy kept and reads it at once, said past its age, while the first takes the fresh one; with "
+      "no copy kept the second waits for the refresh's answer and reads it (was: the second waited the whole refresh "
+      "out, either way)",
+      lambda: isinstance(kept17c[0], int) and kept17c[0] > 0 and kept17c[1] < 1.0 and kept17c[2] is not None
+      and isinstance(kept17c[3], int) and kept17c[3] > 0
+      and isinstance(none17c[0], int) and none17c[0] > 0 and none17c[1] >= 2.0 and isinstance(none17c[3], int),
+      lambda: "(B's cells, B's seconds, B's stale date, A's cells): copy kept %s; none kept %s" % (kept17c, none17c))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n" + ("%d CHECK(S) FAILED (%d ran)" % (fails, ran) if fails else "all checks passed (%d)" % ran))

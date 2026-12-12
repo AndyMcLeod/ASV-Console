@@ -779,6 +779,7 @@ def save_ports():
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"active": PORTS["active"], "ports": PORTS["ports"]}, f, indent=2)
             f.write(chr(10))
+            _durable(f)
         _replace_retrying(tmp, PORTS_PATH)   # atomic, and RETRIED: a reader holding the file refuses the replace (finding 26)
         return True
     except OSError as e:
@@ -2745,8 +2746,23 @@ def _keep_previous_plan(raw_b):
     try:
         with open(dst, "wb") as f:
             f.write(raw_b)
+            _durable(f)
     except OSError as e:
         print("[mission] could not keep a backup of the previous plan: %s" % e, file=sys.stderr)
+
+
+def _durable(f):
+    """Put what was written to the open file `f` on the disk itself, before it replaces the copy kept.
+
+    ⚠ A POWER CUT MUST NOT LEAVE AN OPERATOR'S FILE EMPTY (2026-12-11; the outstanding list's item 12, and the review of
+    2026-11-29's 22, which found it in the chart catalog's write). A replace is a rename, which the file system journals;
+    the bytes of the temp file it names may still be in the system's write cache when the power goes, and the file is
+    then there and empty, or zeroed. Forced here: the plan and its backup, the area list and its state, the ports, the
+    comms settings, the ROC registry (roc_tracks.py), a recording's compressed copy before its original is removed, and
+    the chart catalog and cells (enc_cells.py). NOT the caches (tiles, extracts, station lists): each is fetched again
+    when it does not read, and forcing one costs a disk round-trip each. tests/durable_writes.py."""
+    f.flush()
+    os.fsync(f.fileno())
 
 
 def _replace_retrying(tmp, dst):
@@ -2766,13 +2782,14 @@ def _replace_retrying(tmp, dst):
             time.sleep(_MISSION_IO_WAIT_S)
 
 
-def _write_json_atomic(path, obj):
+def _write_json_atomic(path, obj, durable=False):
     """Write a cache file whole or not at all (review #27, 2026-09-15). The ENC caches (extract, metadata, layer map)
     and the water-station list all wrote `<path>.part`, ONE name per cache - so two writers of one file, a fetch and
     its background top-up, wrote into the same temp file, and one either replaced the cache with what the interleaving
     left or failed on a temp the other had already moved. And the NDBC station list was written straight over the old
     file, so an interrupted write left a truncated cache. Each writer has a temp of its own now (process and thread),
-    and the replace retries, because on Windows any reader holding the file refuses it."""
+    and the replace retries, because on Windows any reader holding the file refuses it. `durable`: an operator's file,
+    put on the disk before the replace (_durable) - the area list and its state."""
     d = os.path.dirname(path)
     if d:
         os.makedirs(d, exist_ok=True)
@@ -2780,6 +2797,8 @@ def _write_json_atomic(path, obj):
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f)
+            if durable:
+                _durable(f)
         _replace_retrying(tmp, path)
     except BaseException:
         try:
@@ -2981,8 +3000,8 @@ def save_areas(a):
         check_area_state(st, ids)
     with _areas_lock:
         if a is None:
-            _write_json_atomic(area_state_path(), None)
-            _write_json_atomic(areas_path(), None)
+            _write_json_atomic(area_state_path(), None, durable=True)
+            _write_json_atomic(areas_path(), None, durable=True)
         else:
             # ⚠ AN IMPORT LANDS WHOLE, OR THE LIST IT REPLACED IS PUT BACK (the review of 2026-11-29). The list was
             # written, then its state; a state write that failed (a reader holding the file) left the NEW list on disk
@@ -2994,9 +3013,9 @@ def save_areas(a):
                     prev = f.read()
             except FileNotFoundError:
                 prev = None                     # no list held before: putting it back is removing the new one
-            _write_json_atomic(areas_path(), {k: a.get(k) for k in _LIST_KEYS})
+            _write_json_atomic(areas_path(), {k: a.get(k) for k in _LIST_KEYS}, durable=True)
             try:
-                _write_json_atomic(area_state_path(), st)
+                _write_json_atomic(area_state_path(), st, durable=True)
             except OSError:
                 try:
                     if prev is None:
@@ -3005,6 +3024,7 @@ def save_areas(a):
                         tmp = "%s.%d.%d.part" % (areas_path(), os.getpid(), threading.get_ident())
                         with open(tmp, "wb") as f:
                             f.write(prev)
+                            _durable(f)
                         _replace_retrying(tmp, areas_path())
                 except OSError as e:
                     print("[areas] the import failed at its state, and the list it replaced could not be put back "
@@ -3028,13 +3048,45 @@ def save_area_state(st):
             raise AreasStale("this state is for an area list the console does not hold (%s) - it holds %s - nothing was "
                              "saved; import the file again" % (st["key"][:80], "none" if held is None
                                                                else "another (%s)" % str(held)[:80]))
-        _write_json_atomic(area_state_path(), st)
+        _write_json_atomic(area_state_path(), st, durable=True)
+
+
+def _json_kind(v):
+    """A JSON value's kind in the words a refusal uses - never Python's type names."""
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return "a number"
+    if isinstance(v, str):
+        return "text"
+    if isinstance(v, list):
+        return "a list"
+    if isinstance(v, dict):
+        return "an object"
+    return type(v).__name__
 
 
 def _command_body(path, body):
     """The body a command record carries: the posted body, except an AREA LIST's, which is summarized - its corners are
     what the list is for and the log has no use for them (the store's header). A state is small, and recorded whole.
-    And the SIMULATOR'S BUOYS (/api/sim/buoys, 2026-12-04): a count - the chart holds their places."""
+    And the SIMULATOR'S BUOYS (/api/sim/buoys, 2026-12-04): a count - the chart holds their places.
+    ⚠ AND A PLAN'S SURVEYS BOUNDED BY AN IMPORTED AREA (2026-12-11; the outstanding list's item 11 - Andy's choice:
+    "Summarize in recording"): each carries its area's corners in its settings, and every save of a plan of 200 areas
+    put 8.41 MB of them into the recording. Such a survey's boundary is recorded as {"corners": n} beside its `area`
+    tag - the corners are in the area list kept (and its own record says how many). A boundary drawn by hand (no area
+    tag) is the plan's alone, and is recorded whole; so is the plan's own `boundary`, which playback draws.
+    tests/mission_store.py 23."""
+    if path == "/api/mission" and isinstance(body, dict) and isinstance(body.get("surveys"), list):
+        out = []
+        for sv in body["surveys"]:
+            st = sv.get("settings") if isinstance(sv, dict) else None
+            if isinstance(sv.get("area") if isinstance(sv, dict) else None, str) and isinstance(st, dict) \
+                    and isinstance(st.get("boundary"), list):
+                sv = dict(sv, settings=dict(st, boundary={"corners": len(st["boundary"])}))
+            out.append(sv)
+        return dict(body, surveys=out)
     if path == "/api/sim/buoys" and isinstance(body, dict) and isinstance(body.get("buoys"), list):
         return {"buoys": len(body["buoys"])}           # (the simulator's buoys: a count - the chart has their places)
     if path == "/api/areas" and isinstance(body, dict):
@@ -3254,7 +3306,14 @@ def save_mission(m):
     # serialized and its geometry taken BEFORE the lock (the revision, the one thing that needs it, is spliced in as the
     # last key, exactly where `doc["rev"] = ...` put it), the file is read once and parsed only when it is not the bytes
     # this console last wrote, and the backups turn after the replace.
-    body = json.dumps(doc, indent=1)
+    #
+    # ⚠⚠ AND WRITTEN COMPACTLY (2026-12-11; the outstanding list's item 11, the review's 10 left open - Andy's choice:
+    # "Compact plan file"). A bounded survey carries its area's corners, so a plan of 200 imported areas (150 750
+    # corners) was a 12.67 MB file whose json.dumps(indent=1) - Python's own encoder, an indent rules out the C one -
+    # took 7.5 s at every autosave. With no indent and no spaces the C encoder writes it (the measures are in
+    # tests/mission_store.py 23), and the file is a third smaller. A plan file written the old way still reads: it
+    # is JSON. The file is no longer laid out a value to a line - read it through any JSON viewer.
+    body = json.dumps(doc, separators=(",", ":"))
     geo_new = _plan_geometry(doc)
     global _LAST_SAVED
     with _mission_lock:
@@ -3265,13 +3324,14 @@ def save_mission(m):
                                "revision %d - so nothing was saved; reload to pick up the newer plan"
                                % (cur, m["rev"]), cur)
         doc["rev"] = (cur or 0) + 1
-        data = body[:-2] + ',\n "rev": %d\n}' % doc["rev"]          # = json.dumps(doc, indent=1), rev its last key
-        payload = data.replace("\n", os.linesep).encode("utf-8")      # the bytes a text-mode write put on disk
+        data = body[:-1] + ',"rev":%d}' % doc["rev"]                  # = the compact json.dumps(doc), rev its last key
+        payload = data.encode("utf-8")                                 # (compact JSON holds no line break to translate)
         if corrupt:
             _quarantine_mission(raw_b)                                  # (and a copy that fails stops the save)
         tmp = "%s.%d.%d.part" % (MISSION_PATH, os.getpid(), threading.get_ident())
         with open(tmp, "wb") as f:
             f.write(payload)
+            _durable(f)
         _replace_retrying(tmp, MISSION_PATH)
         _LAST_SAVED = (payload, doc["rev"], geo_new)
         if geo_old is not None and geo_old != geo_new:
@@ -3314,6 +3374,7 @@ def _save_comms_config(mode, host, username):
     tmp = "%s.%d.%d.part" % (COMMS_CONFIG_PATH, os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(data)
+        _durable(f)
     _replace_retrying(tmp, COMMS_CONFIG_PATH)
 
 
@@ -5443,16 +5504,24 @@ def _write_tile_jsonl(path, got):
 # then lives in memory (ENC_TILE_MEM_MAX of them), and the collections after walk its million-odd objects - with three
 # tiles held, the first collection after a read took 0.98 s, and a full one at any later moment 0.93 s. So what was
 # read is FROZEN (gc.freeze): later collections skip it, and the same full collection took 0.014 s (scratchpad
-# freeze_probe.py). Its features hold no cycles, so a tile dropped from memory is still freed, by its references. The
-# cost: whatever is cyclic garbage at the moment of a freeze is frozen with it and never freed - a few objects, once
-# per tile read from disk. Counted, because three tiles are read at once.
+# freeze_probe.py). Its features hold no cycles, so a tile dropped from memory is still freed, by its references.
+# ⚠ BUT A FREEZE TAKES EVERY OBJECT THE COLLECTOR TRACKS, not the tile's alone (the review of 2026-11-29, its 24): cyclic
+# garbage not yet collected was frozen with the tile and never freed. Measured 2026-12-11 (scratchpad gc_probe.py: a
+# console under way, its page's streams read, three of the 12 biggest tiles on disk read every 4 s, 240 s): 13 objects,
+# 1.7 KB, kept a read - most of them urllib's openers, a cycle made by each request with a TLS context. So the FIRST
+# reader collects before it holds: the tiles in memory are frozen, so that walks only what is young - 0.000 s on
+# average, 0.010 s at worst. What is left is what other threads make while the read holds the collector, or still use
+# at the freeze: 6 objects, 0.7 KB, a read. Freeing that too needs a collection that walks every tile held (0.4-0.7 s
+# with three), which would cost more than it frees. Counted, because three tiles are read at once.
 _gc_hold_lock = threading.Lock()
 _gc_hold = {"n": 0, "was": True}
 
 
 class _GcHeld:
     def __enter__(self):
-        with _gc_hold_lock:
+        if _gc_hold["n"] == 0:                 # the FIRST reader: the cyclic garbage there is now is freed before the hold,
+            gc.collect()                       # not frozen with the tile at its end (the tiles in memory are frozen: this
+        with _gc_hold_lock:                    # walks what is young, a few hundredths of a second - chart_read_stall 2d)
             if _gc_hold["n"] == 0:
                 _gc_hold["was"] = gc.isenabled()
                 gc.disable()
@@ -12259,6 +12328,96 @@ INDEX_HTML = load_static("asv.html")
 # --------------------------------------------------------------------------- #
 #  Playback: read-only access to the recorded session logs (logs/*.jsonl)     #
 # --------------------------------------------------------------------------- #
+# ⚠ A GZIP IS LISTED AT WHAT IT HOLDS ONCE IT HAS BEEN READ TO ITS END (2026-12-11; the review of 2026-11-29's 17, left
+# open then - "a gzip cut short mid-stream can still pass the size bound" - and the outstanding list's item 12). Its
+# trailer is its last four bytes, and a gzip cut short ends in deflate data whose last four bytes are any number: past
+# 4 MB on disk every such number is under the 1,032-to-1 bound, so a recording cut by a failed copy was listed at
+# whatever they said. Only reading it to its end tells - zlib checks the trailer's CRC and length there - and that is
+# about 0.08 s a compressed MB, 12 s for the 374 recordings here: too slow for a listing. So the storage watch reads
+# each one once, in its own thread after the compression pass (check_gz_sizes), and notes what it holds against its
+# size and time on disk, in GZ_SIZES_FILE beside them; the compressor notes its own as it writes them. A recording not
+# read yet is listed by its trailer and the bound, as before; one that does not read to its end, by its bytes on disk.
+# tests/log_compress.py 10c.
+GZ_SIZES_FILE = "gz_sizes.json"         # in LOG_DIR: {name: [bytes on disk, mtime_ns, bytes it holds or -1]}
+_gz_sizes = {"dir": None, "map": {}}
+_gz_sizes_lock = threading.Lock()
+
+
+def _gz_sizes_map():
+    """The notes for LOG_DIR - read from its file the first time, or when LOG_DIR has moved. Called under the lock."""
+    if _gz_sizes["dir"] != LOG_DIR:
+        try:
+            with open(os.path.join(LOG_DIR, GZ_SIZES_FILE), "r", encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            got = None
+        m = {k: v for k, v in got.items() if isinstance(v, list) and len(v) == 3
+             and all(isinstance(x, int) and not isinstance(x, bool) for x in v)} if isinstance(got, dict) else {}
+        _gz_sizes.update(dir=LOG_DIR, map=m)
+    return _gz_sizes["map"]
+
+
+def _gz_note(notes, drop=()):
+    """Keep `notes` ({name: [size, mtime_ns, raw or -1]}), less the names in `drop`, in memory and in GZ_SIZES_FILE."""
+    with _gz_sizes_lock:
+        m = _gz_sizes_map()
+        m.update(notes)
+        for name in drop:
+            m.pop(name, None)
+        snap = dict(m)
+    _cache_json(os.path.join(LOG_DIR, GZ_SIZES_FILE), snap)
+
+
+def _gz_read_whole(path):
+    """What a .gz holds, read to its end through zlib - which checks the trailer's CRC and length there - or -1: it does
+    not read to one whole trailer (cut short, damaged, or with bytes after it)."""
+    d = zlib.decompressobj(31)
+    n = 0
+    try:
+        with open(path, "rb") as f:
+            while not d.eof:
+                b = f.read(1 << 20)
+                if not b:
+                    break
+                n += len(d.decompress(b))
+            if not d.eof or d.unused_data or f.read(1):
+                return -1
+    except (OSError, zlib.error):
+        return -1
+    return n
+
+
+def check_gz_sizes(budget_s=None):
+    """Read each compressed recording in LOG_DIR not read before (or changed since) to its end, within the budget
+    (LOG_COMPRESS_BUDGET_S; at least one each pass), and note what it holds. The storage watch's, after the compression
+    pass. How many were read."""
+    budget = LOG_COMPRESS_BUDGET_S if budget_s is None else budget_s
+    started = time.monotonic()
+    try:
+        names = sorted(n for n in os.listdir(LOG_DIR) if n.endswith(".gz") and _LOG_NAME_RE.match(n[:-3]))
+    except OSError:
+        return 0
+    with _gz_sizes_lock:
+        known = dict(_gz_sizes_map())
+    notes = {}
+    for name in names:
+        p = os.path.join(LOG_DIR, name)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        k = known.get(name)
+        if k and k[0] == st.st_size and k[1] == st.st_mtime_ns:
+            continue
+        if notes and time.monotonic() - started >= budget:
+            break
+        notes[name] = [st.st_size, st.st_mtime_ns, _gz_read_whole(p)]
+    gone = [n for n in known if n not in names]
+    if notes or gone:
+        _gz_note(notes, drop=gone)
+    return len(notes)
+
+
 def _gz_raw_size(path):
     """What a .gz says it holds, from its own trailer (ISIZE - exact for anything under 4 GiB), or None. A compressed
     recording is listed at the size of the RECORD, not of the file: the operator picks a session off that list by when
@@ -12269,9 +12428,17 @@ def _gz_raw_size(path):
     listed at 1.90 GB, and one that begins with a gzip's header and goes on as text (20 bytes, the reviewer's) at 1.89
     GB. Deflate packs at most 1,032 bytes into one - a run of its longest matches at two bits each; a real gzip of zeros
     reaches 1,028 - so a trailer claiming more than 1,032 times the file is not a size. (A gzip cut short mid-stream ends
-    in data, not a trailer, and can still pass: it is listed by those bytes.)"""
+    in data, not a trailer, and can still pass that bound - so what one read to its end holds is asked first, above.)"""
     try:
-        size = os.path.getsize(path)
+        st = os.stat(path)
+    except OSError:
+        return None
+    with _gz_sizes_lock:
+        k = _gz_sizes_map().get(os.path.basename(path))
+    if k and k[0] == st.st_size and k[1] == st.st_mtime_ns:
+        return k[2] if k[2] >= 0 else None             # read to its end: what it holds, or not a whole gzip
+    try:
+        size = st.st_size
         if size < 18:
             return None
         with open(path, "rb") as f:
@@ -13158,7 +13325,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/supervisor":
             # A tab reporting in (review #14). `take` claims the post; `release` gives it up on unload. An id that is
             # not text is no id (the review of 2026-11-29): a list was taken as the tab "['tabA']", and took the post.
-            cid = body.get("id") if isinstance(body.get("id"), str) else None
+            # ⚠ ... AND IS REFUSED IN WORDS (2026-12-11; the review's leftover under 18): it was beaten as no id and
+            # answered 200, the post left as it was and nothing said. tests/post_json.py 13b.
+            if body.get("id") is not None and not isinstance(body.get("id"), str):
+                return 400, {"error": "a supervisor tab id must be text (got %s) - the beat was not taken"
+                                      % _json_kind(body.get("id"))}
+            cid = body.get("id")
             snap = (SUPERVISION.release(cid) if body.get("release")
                     else SUPERVISION.beat(cid, take=bool(body.get("take")), busy_s=_busy_seconds(body.get("busy_s")),
                                           # the supervising page's AVOIDING flag, for every other page (2026-11-03).
@@ -13362,10 +13534,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/comms":
             # TEXT, OR LEFT AS IT WAS (the review of 2026-11-29): a host that was an object was stored, written to
             # comms_config.json and handed to the prober.
-            def _txt(k):
-                v = body.get(k)
-                return v if isinstance(v, str) else None
-            COMMS.configure(mode=_txt("mode"), host=_txt("host"), username=_txt("username"), password=_txt("password"))
+            # ⚠ ... AND A FIELD THAT IS NOT TEXT IS REFUSED IN WORDS (2026-12-11; the review's leftover under 18, the
+            # outstanding list's item 12): it was set aside and answered 200 {"ok": true}, so a page or a script that
+            # sent a host as an object was told its setting was taken. A field left out, or null, is left as it was.
+            # tests/post_json.py 13b.
+            for k in ("mode", "host", "username", "password"):
+                if body.get(k) is not None and not isinstance(body.get(k), str):
+                    return 400, {"error": "the comms %s must be text (got %s) - nothing was changed"
+                                          % (k, _json_kind(body.get(k)))}
+            COMMS.configure(mode=body.get("mode"), host=body.get("host"), username=body.get("username"),
+                            password=body.get("password"))
             return 200, {"ok": True}
         if path == "/api/waterlevel":
             if "manual_offset" in body:
@@ -13961,12 +14139,18 @@ def _compress_one(path, st):
             # compresses to the same bytes and a re-run is not a different file.
             with gzip.GzipFile(filename="", mode="wb", fileobj=f, mtime=int(st.st_mtime)) as g:
                 g.write(raw)
+            _durable(f)                                        # on the disk before the original is removed below
         with gzip.open(tmp, "rb") as g:
             back = g.read()
         if back != raw:
             raise OSError("the compressed copy does not read back as the recording (%d of %d bytes)" % (len(back), len(raw)))
         _replace_retrying(tmp, gz)
         os.utime(gz, (st.st_atime, st.st_mtime))
+        try:                                                   # read back whole above: what it holds is known
+            st_gz = os.stat(gz)
+            _gz_note({os.path.basename(gz): [st_gz.st_size, st_gz.st_mtime_ns, len(raw)]})
+        except OSError:
+            pass
         os.remove(path)                                        # the record exists compressed before this line runs
         return True
     except (OSError, EOFError, gzip.BadGzipFile, zlib.error) as e:
@@ -14145,6 +14329,7 @@ class StorageWatch:
             while True:
                 try:
                     run_log_compression()         # his retention decision, and the only writer here
+                    check_gz_sizes()              # each compressed one read to its end once (_gz_raw_size)
                     self.check_once()             # measured after it, so the readout is of what is there now
                 except Exception as e:            # neither must ever end the watch
                     print("[storage] %s: %s" % (type(e).__name__, e), file=sys.stderr)

@@ -36,6 +36,13 @@ readouts say which policy is actually in force.)
 THE REVIEW OF 2026-11-29 (10b): a non-gzip '.gz' - or one that begins as a gzip and is not - sized by its last four
 bytes, and a recording with a byte that is not UTF-8 unreadable - 10b FAILS on the code before (1f63658), and on the
 first repair, which asked only the gzip's first two bytes.
+10c-11b PROVEN BY MUTATION, 2026-12-11 (the operator's "Start step 4 of the plan") - 7 mutations RUN on a sidecar copy of
+the tree, this suite run there as the hook runs it; 7 caught by named checks, none by a throw alone:
+  * the note not asked                     -> 10c, 11b       * a gzip cut short read as whole -> 10c, 11b
+  * the notes not kept on disk              -> 10c, 11b       * a changed file not read again  -> 10c
+  * the compressor notes nothing            -> 10c            * bytes after the trailer taken as whole -> 10c
+  * the storage watch reads none            -> 11b
+On the code before (8623b23) 10c and 11b fail: the cut gzip listed at 34,954,987, its bytes on disk 49,713.
 """
 
 import gzip
@@ -339,6 +346,74 @@ check("10b. a '.gz' that is not a gzip, or that begins as one and is not, is not
       lambda: "sizes %r; text %s" % (size10b, ascii(text10b)[:90]))     # ascii: the console is cp1252
 wipe()
 
+# 10c. A GZIP CUT SHORT IS NOT LISTED AT WHAT ITS LAST BYTES SAY (2026-12-11; the review of 2026-11-29's 17, left open
+#      then, and the outstanding list's item 12). A gzip cut mid-stream ends in deflate data, and past 4 MB on disk any
+#      four bytes pass the 1,032-to-1 bound - so a recording cut by a failed copy was listed at what they said. The
+#      storage watch now reads each compressed recording to its end once (check_gz_sizes) and notes what it holds: a whole
+#      one at its size, one cut short by its bytes on disk. The note is kept beside them (a new console reads it, and
+#      reads no file again); a file changed since is read again; and the compressor notes its own as it writes it.
+import random as _rnd                                           # noqa: E402
+_rnd.seed(10)
+text10c = "".join(json.dumps({"t": i, "kind": "state", "v": _rnd.random()}) + "\n" for i in range(4000)).encode()
+whole10c = os.path.join(_C.LOG_DIR, "asv_20260706-000000.jsonl.gz")
+with open(whole10c, "wb") as f:
+    f.write(gzip.compress(text10c, 6))
+full10c = gzip.compress(text10c[::-1], 6)
+cut_at = None
+for n in range(len(full10c) - 40, 100, -1):                     # cut where the last four bytes pass the bound
+    v = int.from_bytes(full10c[n - 4:n], "little")
+    if 0 < v <= 1032 * n and v != len(text10c):
+        cut_at = n
+        break
+cut10c = os.path.join(_C.LOG_DIR, "asv_20260707-000000.jsonl.gz")
+with open(cut10c, "wb") as f:
+    f.write(full10c[:cut_at])
+claimed10c = int.from_bytes(full10c[cut_at - 4:cut_at], "little")
+before10c = (_C._gz_raw_size(whole10c), _C._gz_raw_size(cut10c))
+reads10c = []
+_real_rw = getattr(_C, "_gz_read_whole", None)
+if _real_rw:
+    _C._gz_read_whole = lambda p: (reads10c.append(os.path.basename(p)), _real_rw(p))[1]
+read1 = getattr(_C, "check_gz_sizes", lambda **k: 0)()
+after10c = (_C._gz_raw_size(whole10c), _C._gz_raw_size(cut10c))
+rows10c = {r["name"]: r["size"] for r in _C.list_logs()}
+if hasattr(_C, "_gz_sizes"):
+    _C._gz_sizes.update(dir=None, map={})                       # a new console: nothing in memory
+del reads10c[:]
+read2 = getattr(_C, "check_gz_sizes", lambda **k: 0)()
+fresh10c = (_C._gz_raw_size(whole10c), _C._gz_raw_size(cut10c), list(reads10c))
+with open(whole10c, "ab") as f:
+    f.write(b"\x00\x01")                                        # changed since it was read: bytes after its trailer
+read3 = getattr(_C, "check_gz_sizes", lambda **k: 0)()
+changed10c = (_C._gz_raw_size(whole10c), list(reads10c))
+own10c = os.path.join(_C.LOG_DIR, "asv_20260101-000000.jsonl")
+with open(own10c, "wb") as f:
+    f.write(text10c)
+os.utime(own10c, (NOW - 60 * 86400, NOW - 60 * 86400))
+with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+    _C._compress_one(own10c, os.stat(own10c))
+del reads10c[:]
+read4 = getattr(_C, "check_gz_sizes", lambda **k: 0)()
+own_size = _C._gz_raw_size(own10c + ".gz")
+if _real_rw:
+    _C._gz_read_whole = _real_rw
+check("10c. A GZIP CUT SHORT IS NOT LISTED AT WHAT ITS LAST FOUR BYTES SAY: once the storage watch has read each compressed "
+      "recording to its end, a whole one is listed at what it holds and one cut mid-stream - its last bytes claiming %d - "
+      "by its bytes on disk; the note is kept, so a new console reads no file again; a file changed since is read again "
+      "(bytes after its trailer: not a whole gzip); and the compressor's own is noted as it is written, read by no one "
+      "(was: the cut one listed at what its last bytes said, for good)" % claimed10c,
+      lambda: cut_at is not None and before10c == (len(text10c), claimed10c) and read1 == 2
+      and after10c == (len(text10c), None) and rows10c.get("asv_20260706-000000.jsonl") == len(text10c)
+      and rows10c.get("asv_20260707-000000.jsonl") == cut_at
+      and read2 == 0 and fresh10c == (len(text10c), None, [])
+      and read3 == 1 and changed10c == (None, ["asv_20260706-000000.jsonl.gz"])
+      and read4 == 0 and own_size == len(text10c),
+      lambda: "cut at %s (claims %d); before %r; read %r; after %r; listed %r; new console %r (read %r); changed %r (read %r); "
+              "the compressor's own %r (read %r)" % (cut_at, claimed10c, before10c, read1, after10c,
+                                                     {k[4:19]: v for k, v in rows10c.items()}, fresh10c, read2,
+                                                     changed10c, read3, own_size, read4))
+wipe()
+
 # 11. LIVE: a real console, its own routes, the recording an operator would open
 print("  --- and through a real console's own routes:")
 
@@ -366,6 +441,9 @@ aged = os.path.join(live_logs, "asv_20260701-000000.jsonl")
 with open(aged, "wb") as f:
     f.write(BODY)
 os.utime(aged, (NOW - 60 * 86400, NOW - 60 * 86400))
+live_cut = os.path.join(live_logs, "asv_20260708-000000.jsonl.gz")   # 11b: a gzip cut short, from elsewhere
+with open(live_cut, "wb") as f:
+    f.write(full10c[:cut_at])
 port = free_port()
 proc = subprocess.Popen([sys.executable, "asv_console.py", "--sim", "--browser", "none", "--port", str(port),
                          "--no-ais-service", *LIVE.args()], cwd=APP,
@@ -394,6 +472,21 @@ try:
           and code11 == 200 and text11 == BODY.decode(),
           lambda: "console up %s; listed %s; served %d of %d chars"
                   % (up, json.dumps(listed[0] if listed else None)[:110], len(text11), len(BODY)))
+    notes11b = {}
+    for _ in range(40):                              # ... and, after that pass, reads each .gz to its end
+        notes11b = safely(lambda: json.load(open(os.path.join(live_logs, "gz_sizes.json"), encoding="utf-8")), {})
+        if "asv_20260708-000000.jsonl.gz" in (notes11b or {}):
+            break
+        time.sleep(0.25)
+    _c, body11b = get_raw(port, "/api/logs")
+    cut11b = safely(lambda: [r["size"] for r in json.loads(body11b).get("logs", [])
+                             if r["name"] == "asv_20260708-000000.jsonl"], [])
+    check("11b. ... and its storage thread then reads each compressed recording to its end (check_gz_sizes, 2026-12-11): "
+          "the one it compressed noted at what it holds, and one cut short that came from elsewhere noted as not whole "
+          "and listed by its bytes on disk",
+          lambda: (notes11b or {}).get("asv_20260708-000000.jsonl.gz", [0, 0, 0])[2] == -1
+          and (notes11b or {}).get("asv_20260701-000000.jsonl.gz", [0, 0, 0])[2] == len(BODY) and cut11b == [cut_at],
+          lambda: "notes %r; the cut one listed at %r (on disk %d)" % (notes11b, cut11b, cut_at))
 finally:
     try:
         proc.terminate()

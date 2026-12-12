@@ -720,6 +720,9 @@ class RocTracker:
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"rocs": [r.to_config() for r in keep]}, f, indent=2)
+                # on the disk before the replace (2026-12-11, asv_console._durable): a power cut must not empty it
+                f.flush()
+                os.fsync(f.fileno())
             for i in range(20):
                 try:
                     os.replace(tmp, self._config_path)

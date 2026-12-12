@@ -172,6 +172,11 @@ def _write(path, data):
     tmp = "%s.%d.%d.part" % (path, os.getpid(), threading.get_ident())
     with open(tmp, "wb") as f:
         f.write(data)
+        # ⚠ ON THE DISK BEFORE THE REPLACE (2026-12-11; the review of 2026-11-29's 22, left open then): without it a power
+        # cut can leave the catalog copy there and zeroed - the rename journaled, the bytes not yet written - and every
+        # chart read failed on it until it was due. tests/durable_writes.py.
+        f.flush()
+        os.fsync(f.fileno())
     try:
         for wait in SHARE_WAITS_S + (None,):
             try:
@@ -283,6 +288,7 @@ class CellSource:
         self._lock = threading.RLock()
         self._cell_locks = {}
         self._catalog_lock = threading.Lock()
+        self._catalog_refresh = threading.Lock()     # held across the network: one refresh at a time (catalog())
         self._index = None
         self._index_key = None
         self._shipped_index = None
@@ -294,13 +300,39 @@ class CellSource:
     # -- the network ------------------------------------------------------------------------------------------------
     @staticmethod
     def _urlopen(url, context):
+        """The answer's bytes, or TimeoutError at FETCH_TIMEOUT_S, wherever the answer had got to.
+
+        ⚠ THE STATUS LINE AND THE HEADERS ARE INSIDE THE DEADLINE TOO (2026-12-11; the review of 2026-11-29's 21, left
+        open then, and the outstanding list's item 12). _read_answer times the body against the deadline, but urlopen
+        reads the status line and the headers before it returns, a receive at a time: a host that dripped its headers
+        was read for as long as it dripped. The answer is read on a thread of its own and waited for until the deadline;
+        past it the fetch fails as a silent host's does (`_get` marks it down), and the thread, left to end at its own
+        next receive, is a daemon. urlopen is still what reads, so a test that stands in for it is still asked."""
+        deadline = time.monotonic() + FETCH_TIMEOUT_S
+        got = {}
+
+        def _read():
+            try:
+                got["data"] = CellSource._read_answer(url, context, deadline)
+            except BaseException as e:                # noqa: BLE001 - handed to the caller as it is
+                got["error"] = e
+        th = threading.Thread(target=_read, name="cells-fetch", daemon=True)
+        th.start()
+        th.join(max(0.0, deadline - time.monotonic()))
+        if th.is_alive():
+            raise TimeoutError("no whole answer within %.0f s" % FETCH_TIMEOUT_S)
+        if "error" in got:
+            raise got["error"]
+        return got["data"]
+
+    @staticmethod
+    def _read_answer(url, context, deadline):
         """The answer's bytes. ⚠ FETCH_TIMEOUT_S IS THE WHOLE ANSWER'S, NOT EACH RECEIVE'S (the review of 2026-11-29). A
         socket timeout is per receive, so a host that sent a byte a second was never timed out: a tile's child read it
         until it was killed at ENC_TILE_BUILD_TIMEOUT_S (15 minutes), leaving no hold-off mark - the next tile waited
         again, and every read queued behind it (one build at a time). Read a receive at a time against a deadline, the
         request ends at most one receive's timeout past it, fails as any silent host does (`_get` marks it down), and an
         answer shorter than its Content-Length is a failure, not the file."""
-        deadline = time.monotonic() + FETCH_TIMEOUT_S
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S, context=context) as r:
             if not hasattr(r, "read1"):              # not an HTTP answer (a stand-in): read whole, as before
@@ -351,7 +383,15 @@ class CellSource:
         """Every current cell as {"name", "ed", "up", "key", "band", "bbox" (lon/lat), "title"}. Refreshed after
         CATALOG_MAX_AGE_S; the copy kept when the refresh fails, and `catalog_stale` its date; OSError with no copy."""
         path = os.path.join(self.root, self.CATALOG_FILE)
-        with self._catalog_lock:                    # one refresh at a time: every read needs the catalog it gives
+        # ⚠ NO READ WAITS BEHIND ANOTHER'S REFRESH WHEN A COPY IS KEPT (2026-12-11; the review of 2026-11-29's 21, left
+        # open then, and the outstanding list's item 12). `_catalog_lock` was held across the refresh's request, so a
+        # second read of the same source in the console - /api/chartinfo, a port's snap_to_water, a tile - waited out the
+        # first one's whole deadline, up to FETCH_TIMEOUT_S, on a slow host. The request is made under `_catalog_refresh`
+        # alone now, one at a time; a read that finds a refresh under way reads the copy kept, said past its age as any
+        # copy is (catalog_stale), and only a read with no copy at all waits for the refresh's answer.
+        # tests/enc_cells.py 17c.
+        refreshed = unread = False
+        with self._catalog_lock:
             try:
                 age = self._now() - os.path.getmtime(path)
             except OSError:
@@ -370,10 +410,14 @@ class CellSource:
                         self._index = self._parse_catalog(path)
                         self._index_key = (st0.st_mtime, st0.st_size)
                 except (OSError, ValueError):
-                    due = True
-            refreshed = False
-            if due and time.monotonic() - self._catalog_tried > CATALOG_RETRY_S \
-                    and not self._marked(self.CATALOG_MARK, CATALOG_RETRY_S):
+                    due = unread = True
+            ask = (due and time.monotonic() - self._catalog_tried > CATALOG_RETRY_S
+                   and not self._marked(self.CATALOG_MARK, CATALOG_RETRY_S))
+            if not ask and age is None:
+                return self._shipped(OSError("%s cell catalog could not be read (asked again shortly)" % self.WHO))
+        if ask and self._catalog_refresh.acquire(blocking=False):
+            try:
+                err = None
                 try:
                     data = self._get(self._catalog_url())
                     why = self._catalog_refused(self._decode_catalog(data), path)
@@ -382,20 +426,30 @@ class CellSource:
                         print("[cells] %s cell catalog refresh refused, the copy kept is read: %s" % (self.WHO, why),
                               flush=True)
                         raise ValueError("%s cell catalog was refused: %s" % (self.WHO, why))
-                    _write(path, data)
-                    refreshed = True
-                    # what was just written is read again, whatever its (mtime, size): a refresh of the same size
-                    # inside one tick of the file clock kept the old index (tests/enc_cells.py 16 failed so, now and
-                    # then - the review of 2026-11-29)
-                    self._index = None
+                    with self._catalog_lock:
+                        _write(path, data)
+                        refreshed = True
+                        # what was just written is read again, whatever its (mtime, size): a refresh of the same size
+                        # inside one tick of the file clock kept the old index (tests/enc_cells.py 16 failed so, now
+                        # and then - the review of 2026-11-29)
+                        self._index = None
                 except (OSError, ValueError) as e:
+                    err = e
                     # A FAILED refresh is not tried again for CATALOG_RETRY_S - in this process or the next (the mark).
-                    self._catalog_tried = time.monotonic()
-                    self._mark(self.CATALOG_MARK)
-                    if age is None and not os.path.exists(path):
-                        return self._shipped(OSError("%s cell catalog could not be read (%s)" % (self.WHO, e)))
-            elif age is None:
+                    with self._catalog_lock:
+                        self._catalog_tried = time.monotonic()
+                        self._mark(self.CATALOG_MARK)
+            finally:
+                self._catalog_refresh.release()
+            if err is not None and age is None and not os.path.exists(path):
+                return self._shipped(OSError("%s cell catalog could not be read (%s)" % (self.WHO, err)))
+        elif ask and (age is None or unread):
+            # another read is refreshing and nothing that reads is kept meanwhile: its answer is waited for
+            with self._catalog_refresh:
+                pass
+            if not os.path.exists(path):
                 return self._shipped(OSError("%s cell catalog could not be read (asked again shortly)" % self.WHO))
+        with self._catalog_lock:
             st = os.stat(path)
             # ⚠ A CATALOG PAST ITS AGE IS SAID, IN EVERY PROCESS (the 2026-11-21 review): only the process whose refresh
             # failed knew, and nobody asked it - the next tile's child, held off by the mark, read the old copy as

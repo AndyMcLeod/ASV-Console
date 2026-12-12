@@ -2016,7 +2016,14 @@ plain. `tests/path_card.js` 15.
    retried; a file that is there but cannot be read as a plan is refused rather than treated as
    empty (a corrupt one is copied aside as `mission.json.corrupt-*`); and each change to the
    plan's geometry keeps the previous plan as `mission.json.bak1`..`bak5`. A live speed command
-   never writes the file - the commanded speed is the vessel's.
+   never writes the file - the commanded speed is the vessel's. **The file is written compactly**
+   (2026-12-11): no indent and no spaces, which Python's fast encoder writes - a plan of 200
+   imported areas took 7.5 s to save indented. Open it in any JSON viewer to read it; a plan
+   written the old way still loads. **And it is on the disk before it replaces the plan kept**
+   (os.fsync), as the area list, ports, comms settings, ROC registry, a compressed recording and
+   the chart catalog are: a power cut cannot leave one of them empty (`tests/durable_writes.py`).
+   A plan save's record in the session recording carries a corner count for each survey bounded
+   by an imported area, not the corners - they are in the area list.
 
    **The backups turn only after the new plan is written** (the review of 2026-11-29). They used
    to turn first, so each save refused while another program held `mission.json` pushed one
@@ -4346,7 +4353,12 @@ plain. `tests/path_card.js` 15.
    line** (`charts/enc/tile_v2_<key>.jsonl`; `tile_v3_` since 2026-10-12, `tile_v4_` since 2026-11-21), read back in thousands of small parses the other
    threads run between; and the **garbage collector is held** while a tile is read, and what was read
    is frozen out of its later walks (with three tiles in memory, a full collection took 0.93 s before
-   and 0.014 s after). A thread ticking at 20 Hz in place of the telemetry loop: reading a 22 MB tile,
+   and 0.014 s after). **And what is garbage is collected first** (2026-12-11): a freeze takes every
+   object the collector tracks, not the tile's alone, so cyclic garbage not yet collected was frozen
+   with the tile and never freed - 1.7 KB a read, measured on a console under way. The first reader
+   now collects before it holds (0.010 s at worst: the tiles in memory are frozen, so it walks only
+   what is young), and 0.7 KB a read is still kept - what other threads make while the read holds
+   the collector, which only a walk of every tile held could free. A thread ticking at 20 Hz in place of the telemetry loop: reading a 22 MB tile,
    worst gap 0.06 s (1.6 to 2 s as one parse); a build whose answers are as big as NOAA's, 0.05 s
    (about 1 s in the console's own process). On a live console (frames every 0.25 s; 0.40 s worst
    with no read at all): a fresh corridor read from NOAA, five tiles and 77 MB, worst gap 0.57 s; a
@@ -6326,7 +6338,9 @@ folder that is a link or junction is measured and named by the drive it leads to
 a session recording older than 30 days is gzipped in place: `asv_<ts>.jsonl` becomes
 `asv_<ts>.jsonl.gz` and keeps its own date. Measured on a real `logs/`: 118 recordings, 309.6 MB
 to 8.9 MB, about 35x. **It is still the same record, and it still opens the same way** -
-`/api/logs` lists it under its own name at the size of the RECORD, the playback view picks it and
+`/api/logs` lists it under its own name at the size of the RECORD (read to its end once, in the
+background: one cut short by a failed copy is listed at its bytes on disk, never at what its last
+four bytes happen to say), the playback view picks it and
 plays it with no idea it was ever compressed, and outside the console any gzip tool reads it
 (`gzip -d`, 7-Zip, `gzip.open` in Python). The original is removed ONLY after the compressed copy
 has been written, read back and compared byte for byte; a failure at any step leaves the
