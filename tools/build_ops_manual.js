@@ -112,7 +112,10 @@ c.push(H2("3.2  Useful start-up options"));
 c.push(TBL(["Option", "Effect"], [
   ["`--vessel <id>`", "Start on a named vessel profile instead of the default.\n\nIf the default vessel's own file does not load, the console names the file and the field at fault, lists the vessels that do load, and stops. Start it with `--vessel` naming one of those to run on that hull meanwhile, and do not switch to the default until its file is fixed (5)."],
   ["`--port <n>`", "Serve the interface on a different port"],
-  ["`--host <address>`", "The address the console serves on and opens its windows at: by default `127.0.0.1`, which it opens as `localhost` (15.2.5). An address it cannot listen on stops it at the start, saying which: a name that does not resolve, an IPv6 address (it listens on IPv4 only), an address that is not this computer's, or a port already in use."],
+  ["`--host <address>`", "The address the console serves on and opens its windows at: by default `127.0.0.1`, which it opens as `localhost` (15.2.5). An address it cannot listen on stops it at the start, saying which: a name that does not resolve, an IPv6 address (it listens on IPv4 only), an address that is not this computer's, or a port already in use. An address other PCs reach makes it ask for the password (15.6), and it does not start that way until one is set."],
+  ["`--view <[host:]port>`", "Also serve the READ-ONLY port, on a port of its own: the chart and the cards, no command of any kind and no password (15.6). A bare port is for this computer alone; `0.0.0.0:<port>` lets every PC on its networks watch."],
+  ["`--login`", "Ask for the password on the console's own address too (15.6). Any other `--host` asks for it anyway."],
+  ["`--set-password`", "Set or change the console's password, then exit (15.6). It is asked twice and not shown."],
   ["`--single-window`", "Do not open the separate controls window"],
   ["`--browser <name>`", "Which browser the console opens its windows in: `edge` (the default), `chrome`, `default` (the computer's own) or `none` (it opens nothing; open the address it prints yourself)"],
   ["`--ais-radius-km <n>`", "Where the AIS card's range opens, in km (default 9.26, which the card shows as 5 nm); change it live on the card. The area the service subscribes to is `--ais-collect-km` (default 150): widen that where receiver coverage is sparse"],
@@ -2248,9 +2251,26 @@ c.push(TBL(["On the helper's page", "What it is"], [
   ["APPLICATIONS", "Each application the manuals are for: a green dot when something answers at its address, OPEN to open it in a new tab, ITS MANUALS to switch to its folder. The helper only looks; it sends an application nothing."],
   ["SETTINGS", "The folders, the applications and the model, each with a CHECK button. They can be changed only at the PC the helper runs on."],
 ], [2600, 6760]));
-c.push(P("**The console reads as not answering**, and that is right. The console listens only on its own PC, and it has no login: anyone who could reach it over the network could command the boat. Until the console has a way to be seen from another PC that cannot command her, the helper lists it and finds nothing there."));
+c.push(P("**The console reads as not answering** unless it is started to be seen from another PC. It listens only on its own PC by default, because anything that reaches it can command the boat. Start it with a read-only port (15.6) and give the helper that address: the helper finds the console there, and nothing on that port can command her."));
 c.push(P("**If the manuals' PC is off**, the helper answers from the index it made of them last time, says so above the question box, and looks for the folder again every minute. A rebuilt manual is read again the next time the folder is reached."));
 c.push(NOTE("THE SAME RULE AS THE CARD", "A summary is checked against the sections under it, not against what you meant to ask. Read the sections before you act on an answer."));
+
+c.push(H2("15.6  The read-only port and the login"));
+c.push(P("The console listens only on its own PC unless you start it otherwise, because anything that reaches it can command the boat. Two start-up options let other PCs in: a READ-ONLY PORT for anyone who should watch, and a LOGIN for anyone who may command."));
+c.push(H3("15.6.1  Letting other PCs watch: the read-only port"));
+c.push(P("Start the console with `--view` and a port of its own, for example `--view 0.0.0.0:8792`. Any PC that can reach this one then opens `http://<this PC's address>:8792/` and sees the chart, the cards and the boat as the console sees them. A bare port, `--view 8792`, is for this PC alone."));
+c.push(P("The page on the read-only port commands nothing. Its command bar is grayed out to the last button, Stop, Pause and E-STOP included, and the top bar reads READ-ONLY PORT where TAKE OVER would be. The console refuses every command sent to that port, whatever sends it, and the page there cannot save a plan, change a setting, read the chart along a route or ask the manuals."));
+c.push(P("It asks no password. Anyone who reaches the port sees the boat, the plan and the session records, so open it to a network only where everyone on it may watch. The comms card there shows the link's state but not its host or user name."));
+c.push(H3("15.6.2  Commanding from another PC: the login"));
+c.push(STEPS([
+  "On the console's PC, set a password: `python asv_console.py --set-password`. Type it twice; it is not shown, and it needs at least 8 characters.",
+  "Start the console with `--host` set to an address other PCs reach, for example `--host 0.0.0.0`. The console then asks for the password on its port, and it does not start that way until a password is set.",
+  "On the other PC, open `http://<the console PC's address>:<port>/`. The login page asks for the password, then opens the chart.",
+]));
+c.push(P("To ask for the password on this PC as well, add `--login`. The console's own address, `127.0.0.1`, asks for none otherwise. A console that is running keeps the password it started with: after `--set-password`, restart it."));
+c.push(P("A login lasts while its page is in use. It ends after 12 hours unused, when the console restarts, or when the browser closes (a browser set to reopen its last windows may keep it), and every page open with it then goes back to the login page. To end every login at once, restart the console. After 5 wrong passwords in a row, that PC waits a minute before it may try again, and twice as long after each further 5."));
+c.push(NOTE("A STOP NEEDS THE LOGIN TOO", "Without a login, a page cannot send even Stop or E-STOP. The RC transmitter is master, and it stops the boat whatever the console's page can do."));
+c.push(NOTE("THE LOGIN IS NOT ENCRYPTION", "The console speaks plain HTTP, so the password and the login cross the network unprotected. The login keeps out whoever comes across the address, not whoever can read the network's traffic: on a network that is not wholly yours, reach the console through a VPN or an encrypted tunnel."));
 
 // 16 --------------------------------------------------------------------------
 c.push(H1("16  Checklists and quick reference"));
@@ -2319,6 +2339,8 @@ c.push(TBL(["The banner begins", "It means", "What to do", "More"], [
   ["✓ DEPARTURE PROVED", "She is clear of the berth she was launched from, and the guard has its full authority back.", "Nothing.", "11.1.7"],
   ["👁 VIEW ONLY", "Another browser tab is supervising this console. This tab draws everything and commands nothing.",
    "Command from the supervising tab, or take over supervision in this one.", "15.1, 15.1.1"],
+  ["👁 READ-ONLY PORT", "This page is on the console's read-only port. It shows the boat and commands nothing, not Stop, not E-STOP.",
+   "Command from the console's own port, on its PC.", "15.6"],
   ["Go-To refused:, Transit refused:, RTH refused:, Upload refused - NOTHING WAS SENT:, Passage NOT planned:, Passage NOT sailed:, Not added to the plan",
    "The command was not sent. The vessel is still on the plan she had, and the banner says why.",
    "Put right what it names, then send the command again.", "2.4, 13.2, 13.10"],

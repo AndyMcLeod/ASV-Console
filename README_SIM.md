@@ -479,6 +479,9 @@ curl -s -X POST localhost:8791/api/vessel -d '{"id":"ben_cworker4"}'  # switch (
 | `--sim` | off | Auto-connect the simulator at start. |
 | `--host` | `127.0.0.1` | Web UI bind address. The console opens its windows at it - at `localhost` for `127.0.0.1` and `0.0.0.0`. An address it cannot listen on stops it at the start, saying which: a name that does not resolve, or an IPv6 address (it listens on IPv4 only); an address that is not this machine's; or the port in use. |
 | `--port` | `8791` | Web UI port. |
+| `--view [HOST:]PORT` | off | Also serve the READ-ONLY port: the page and the state, no POST of any kind (a stop included) and no login. A bare port listens on `127.0.0.1`; `0.0.0.0:PORT` lets other PCs watch. |
+| `--login` | off | Ask for the password on this port. Always on when `--host` is not this PC's own address. |
+| `--set-password` | - | Set or change the password (asked twice, unseen, or one line from a pipe), keep its key in `login.json` beside the plan, and exit. |
 | `--browser` | `edge` | `edge` / `chrome` / `default` / `none`. |
 | `--vessel ID` | `drix08` | Active vessel profile from `vessels/<id>.json` (hull/speeds/turn/battery/…). |
 | `--vcu HOST` | — | Auto-connect to a **real** VCU (serial-over-IP) instead of sim. |

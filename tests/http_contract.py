@@ -326,7 +326,10 @@ def must_send(stmts):
         if isinstance(st, ast.Expr) and is_send_call(st.value):
             return True
         if isinstance(st, ast.If):
-            then_ok = must_send(st.body + rest)
+            gated = (isinstance(st.test, ast.Call) and isinstance(st.test.func, ast.Attribute)
+                     and st.test.func.attr == "_gate" and bool(st.body)
+                     and all(isinstance(b, ast.Return) and b.value is None for b in st.body))
+            then_ok = gated or must_send(st.body + rest)     # `if self._gate(...): return` - answered (6b)
             else_ok = must_send(st.orelse + rest) if st.orelse else must_send(rest)
             return then_ok and else_ok
         if isinstance(st, ast.Try):
@@ -344,6 +347,40 @@ check("6. every GET handler commits a response on EVERY path",
       lambda: not silent,
       lambda: ("no response on some path: %s" % ", ".join(silent)) if silent
       else "%d handlers: %s" % (len(HANDLERS), ", ".join(HANDLERS)))
+
+
+# THE LOGIN'S GATE (2026-12-12, step 8 of the outstanding list: the read-only port and the login). do_GET and do_POST
+# begin `if self._gate(...): return`. _gate answers the request itself - the login page, a login, a logout, a refusal
+# - and returns True only then; None lets the request go on to its route. So must_send counts that bare return as a
+# response committed, and 6b holds _gate to its half of the bargain: every path on which it returns True has sent one.
+# PROVEN BY MUTATION (2026-12-12): a refused login's answer, or the 401 to a request with no login, taken out of _gate
+# leaves its `return True` and 6b fails; the gate clause in must_send taken out turns 6 red on do_GET.
+def true_means_sent(stmts, sent=False):
+    """True if every path through stmts that returns True has committed a response before it."""
+    for i, st in enumerate(stmts):
+        rest = stmts[i + 1:]
+        if isinstance(st, ast.Expr) and is_send_call(st.value):
+            sent = True
+            continue
+        if isinstance(st, ast.Return):
+            return sent or not (isinstance(st.value, ast.Constant) and st.value.value is True)
+        if isinstance(st, ast.If):
+            return true_means_sent(st.body + rest, sent) and true_means_sent((st.orelse or []) + rest, sent)
+        if isinstance(st, ast.Try):
+            return (true_means_sent(st.body + (st.orelse or []) + rest, sent)
+                    and all(true_means_sent(h.body + rest, sent) for h in st.handlers))
+        if isinstance(st, ast.With):
+            return true_means_sent(st.body + rest, sent)
+    return True                                   # off the end: None, nothing claimed
+
+
+GATE_FN = FNS.get("_gate")
+check("6b. the login's gate answers before it says it has: every path on which _gate returns True has committed a "
+      "response",
+      lambda: GATE_FN is not None and true_means_sent(GATE_FN.body),
+      lambda: "no _gate in the console" if GATE_FN is None
+      else "each of its %d returns of True follows a response" % sum(isinstance(n, ast.Return) and isinstance(n.value, ast.Constant) and n.value.value is True for n in ast.walk(GATE_FN))
+      if true_means_sent(GATE_FN.body) else "a path through _gate returns True having sent nothing")
 
 # do_GET dispatches on a chain of if/elif. Without a final else an unmatched path would
 # fall out having sent nothing - the GET-side equivalent of falling off _dispatch_post.

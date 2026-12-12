@@ -17,6 +17,9 @@ comms_config.json.corrupt-*
 mission.json.areas.json*
 mission.json.areas-state.json*
 comms_config.json
+# the console's password, as its key (--set-password; asv_console.py LOGIN_PATH): this PC's alone, never committed
+login.json
+login.json.*
 logs/
 *.log
 *.jsonl

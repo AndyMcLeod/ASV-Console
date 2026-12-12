@@ -662,6 +662,28 @@ Independently of any window, the console **prints which gauge the correction cam
 what it is made of** whenever the station changes — that correction is applied to charted
 depths whether or not a browser is open at all.
 
+### Watching from another PC, and the login
+
+```
+python asv_console.py --sim --view 0.0.0.0:8792    # and a READ-ONLY port: other PCs watch, nothing commands
+python asv_console.py --set-password               # the console's password, asked twice, not shown
+python asv_console.py --sim --host 0.0.0.0         # other PCs command it - after the login
+```
+
+The console listens on `127.0.0.1` by default, because whatever reaches it can command the boat. **`--view`**
+opens a second, READ-ONLY port: the same page and every GET it reads - the state, its stream, the plan - and no POST
+at all, Stop and E-STOP included, each refused 403 in words. The page there knows it (the console makes its
+`LISTENER_TOKEN` "view"): its command bar is dead to the last button and the top bar reads READ-ONLY PORT. It asks no
+password, so it goes on a network only where everyone may watch.
+
+**The login** guards the console's own port when `--login` asks for it, and always when `--host` is not this PC's own:
+the console does not start such a port until `--set-password` has kept a salted PBKDF2 key (never the password) in
+`login.json` beside the plan. Without a login the page goes to `/login` and everything else - a stop included, the RC
+transmitter being master - is refused 401; a POST from another site is refused 403; a login lapses after 12 h unused
+or at a restart; five wrong passwords in a row make that address wait, longer each time. **It is plain HTTP**: across
+a network that is not wholly yours, reach the console through a VPN or an encrypted tunnel. Operations manual 15.6,
+Technical manual 10.4; `tests/console_access.py`.
+
 ### Vessel profiles
 
 The console studies ASV behavior **across different vessel types**. Every
@@ -6640,8 +6662,9 @@ one model for all of them, as `ask_helper.json` beside it says; its **SETTINGS**
 it runs on. A folder may be another PC's share (`\\PC-A\asv-docs`): it is read by its own `ask_manuals.json` but not
 its `ask_manuals.local.json`, its index is kept in the helper's user folder, and while the share is away the helper
 answers from that index. An application is an address the helper only looks at - one GET, to show whether it answers.
-The console listens only on its own PC and has no login, so it stays off the network and the helper shows it as not
-answering; that is intended. `--host 0.0.0.0` lets other PCs ask the helper (never change it).
+The console listens only on its own PC unless it is started otherwise, so the helper shows it as not answering; give
+the helper the console's read-only port (`--view`, under Run) and it finds the console there, where nothing can command
+her. `--host 0.0.0.0` lets other PCs ask the helper (never change it).
 
 To carry it to the other PC:
 

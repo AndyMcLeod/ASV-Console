@@ -28074,7 +28074,15 @@ const SUPERVISOR_ANY = ["/api/cmd/stop", "/api/cmd/pause", "/api/cmd/estop"];   
 // resumeHeldRun when `opts.auto` is set - that flag is already this page's name for "the console is doing this,
 // not the operator" (aisReturnTick and aisAroundGo pass it; the guard bar's own resume does not).
 const SUP_RELEASE = {supervisor_release: true};
-const SUPERVISES = UIROLE === "main";               // the controls window never holds the post - see above
+// THE READ-ONLY PORT (2026-12-12; asv_console.py --view). The console serves this page there with LISTENER_TOKEN made
+// "view", and the page then commands nothing: it never holds the post or reports for it, its command bar is dead to the
+// last button - Stop, Pause and E-STOP too - and it says so. The console refuses every POST there whatever this page
+// does; this half is the words. tests/supervisor_page.js 10-10d; the console's half is tests/console_access.py.
+const VIEW_PORT = "__ASV_LISTENER__" === "view";
+const VIEW_PORT_SAY = "READ-ONLY PORT — this page shows the boat and commands nothing, not Stop, not E-STOP. Command "
+  + "from the console's own port, on its PC.\nMore: Operations manual 15.6 The read-only port and the login";
+const SUPERVISES = UIROLE === "main" && !VIEW_PORT;  // the controls window never holds the post - see above; nor does
+                                                     // the page on the read-only port
 let supHolder = null, supStale = false, supSaidViewOnly = false;
 let supWas = true;                                   // what supervising() said last (it is true until the console says)
 // The inherited record this page has already ADOPTED ("why | kind"), so a handover's offer is taken ONCE
@@ -28155,7 +28163,10 @@ function applySupervisor(sup){
     // post from his planning tab, and nothing in the tab he was using said it was there.
     const others = SUPERVISES && !viewOnly && sup.tabs > 1 ? sup.tabs - 1 : 0;
     pill.style.display = viewOnly || others ? "" : "none";
-    if(viewOnly){
+    if(viewOnly && typeof VIEW_PORT !== "undefined" && VIEW_PORT){
+      pill.textContent = "👁 READ-ONLY PORT";       // nothing to take over from here
+      pill.title = VIEW_PORT_SAY;
+    } else if(viewOnly){
       pill.textContent = sup.busy ? "👁 VIEW ONLY · the other tab is planning" : "👁 VIEW ONLY · TAKE OVER";
       pill.title = "Another browser tab supervises this console and commands the boat; this tab commands nothing but "
         + "Stop, Pause and E-STOP. Click to take supervision over here."
@@ -28170,7 +28181,8 @@ function applySupervisor(sup){
   }
   if(!supervising() && !supSaidViewOnly){
     supSaidViewOnly = true;
-    showBanner("👁 VIEW ONLY — another browser tab is supervising this console. Everything is shown here and nothing "
+    showBanner(typeof VIEW_PORT !== "undefined" && VIEW_PORT ? "👁 " + VIEW_PORT_SAY.split("\n")[0]
+      : "👁 VIEW ONLY — another browser tab is supervising this console. Everything is shown here and nothing "
       + "is commanded from here, except Stop, Pause and E-STOP. Press TAKE OVER in the top bar to command from this tab.");
   }
   if(supervising()) supSaidViewOnly = false;
@@ -28318,8 +28330,12 @@ const CMD_TIMEOUT_MS = 15000;
 async function cmd(path, body){
   // ⚠ ONE TAB COMMANDS (review #14). The console refuses a non-supervising tab's commands too; this is the half that
   // says so in the operator's own words instead of surfacing a 409, and that keeps the stop-class always live.
-  if(!supervising() && SUPERVISOR_ANY.indexOf(path) < 0){
-    const why = SUPERVISES ? "this tab is VIEW ONLY — another tab is supervising. Press TAKE OVER to command from here."
+  // ... AND ON THE READ-ONLY PORT NOTHING GOES, a stop included (2026-12-12): the console refuses it there whatever this
+  // page sends, so the page says why instead of sending what can only be refused.
+  const viewPort = typeof VIEW_PORT !== "undefined" && VIEW_PORT;
+  if(viewPort || (!supervising() && SUPERVISOR_ANY.indexOf(path) < 0)){
+    const why = viewPort ? VIEW_PORT_SAY.split("\n")[0]
+      : SUPERVISES ? "this tab is VIEW ONLY — another tab is supervising. Press TAKE OVER to command from here."
       : "the controls window commands nothing itself — its controls are carried out by the chart window.";
     recordAction("refused", cmdLabel(path, body), "refused: " + why);
     showNote(why);
@@ -31463,6 +31479,7 @@ $("#b_hold").onclick = async ()=>{
 // because the tab losing it is somebody's open window - possibly on another screen with the operator in front of it.
 $("#supPill").onclick = async ()=>{
   if(supervising()) return;
+  if(typeof VIEW_PORT !== "undefined" && VIEW_PORT){ showNote(VIEW_PORT_SAY.split("\n")[0]); return; }   // the read-only port: nothing to take over
   // ASKED EVEN IN THE SIMULATOR ({always}), for review #11's reason: what this changes is not what the BOAT does but
   // which window is in charge of it, and the window losing it may have somebody sitting in front of it.
   if(!await guiConfirm("Supervise from this tab",
@@ -31674,10 +31691,11 @@ const VIEW_ONLY_LIVE = ["b_stop", "b_pause", "b_estop"];
 // the VIEW ONLY words are still on it, so a title its own code wrote since (Upload's, every pass) is left alone.
 function applyViewOnly(){
   const viewOnly = !supervising();
-  const say = "VIEW ONLY — another browser tab is supervising this console. Press TAKE OVER in the top bar to "
+  const viewPort = typeof VIEW_PORT !== "undefined" && VIEW_PORT;    // the read-only port: the stops go dead too
+  const say = viewPort ? VIEW_PORT_SAY : "VIEW ONLY — another browser tab is supervising this console. Press TAKE OVER in the top bar to "
     + "command from this tab. Stop, Pause and E-STOP work from any tab.\nMore: Operations manual 15.1 ONE TAB IS IN CHARGE";
   for(const b of document.querySelectorAll(".cbtn")){
-    if(VIEW_ONLY_LIVE.indexOf(b.id) >= 0) continue;
+    if(VIEW_ONLY_LIVE.indexOf(b.id) >= 0 && !viewPort) continue;
     if(viewOnly){
       if(b.title && b.title !== say) b._ownTitle = b.title;
       b.disabled = true;
@@ -32181,13 +32199,26 @@ function consoleHealth(){
   if(say) showBanner(say);
   else if(b && HEALTH_BANNER.test(b.textContent || "")) b.style.display = "none";
 }
+// THE LOGIN (2026-12-12; asv_console.py LoginGate): a console that asks for one answers 401 once this browser's login
+// has gone - the console restarted, a logout, a day unused - and the stream is the first to stop. The page then goes to
+// the console's login page, which brings it back here. tests/supervisor_page.js 10e.
+let loginAsking = false;
+async function loginLapsed(){
+  if(loginAsking) return;
+  loginAsking = true;
+  try{
+    const r = await fetch("/api/state", {cache: "no-store"});
+    if(r.status === 401) location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+  }catch(e){}
+  finally{ loginAsking = false; }
+}
 function connect(){
   const es = new EventSource("/events");
   es.onmessage = onFrame;
   // The console's IDLE tick (review #14): a named event, so it never reaches onFrame and touches no readout. It says
   // only that this page is still handling the stream when there is no telemetry to handle - which is a report.
   es.addEventListener("tick", ()=>{ supervisorStreamed(); supervisorReport(); });
-  es.onerror = ()=>{ $("#dot").className="dot lost"; supervisorStreamLost(); };
+  es.onerror = ()=>{ $("#dot").className="dot lost"; supervisorStreamLost(); if(typeof loginLapsed === "function") loginLapsed(); };
   setInterval(consoleHealth, 1000);
   setInterval(logGuardChange, 2000);              // the guard bar into the log, on change (playback's cards)
   setInterval(logModelTick, 2000);                // the keep-out model, chart ink, AIS keep-outs and rung, on change

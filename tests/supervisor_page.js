@@ -15,6 +15,10 @@
 //     keeps delivering the event stream, and the ladder runs on the stream - measured on a hidden tab: one timer
 //     wake-up in 30 s against 121 frames. A report now rides the stream, once a beat; a page that has really stopped
 //     handles nothing, reports nothing, and on waking says how long it was gone.
+// AND 10-10e (2026-12-12, the outstanding list's item 16): THE READ-ONLY PORT. The console serves this page there
+// (asv_console.py --view) told it is, and refuses every POST there (tests/console_access.py); the page never holds the
+// post or reports for it, its command bar is dead to the last button, a stop included, it says READ-ONLY PORT where
+// TAKE OVER would be, and a command goes nowhere. And a page whose login has gone goes to the login page (10e).
 // DRIVEN: the page's own supervising / applySupervisor / supervisorStreamed / supervisorReport / supervisorSlept /
 // cmd / canCommand / applyViewOnly / onFrame, with the DOM, fetch and the clock stubbed.
 //
@@ -94,7 +98,7 @@ console.log("One tab commands; the others watch, and say so:");
 
 // ── the page's world: the DOM it writes, the console it talks to, and a clock under this suite's hand ──
 // `role` is what ?panel= made this page: "main" (the chart window) or "controls".
-function makeWorld(role) {
+function makeWorld(role, listener) {
   const el = (id) => ({ id, style: {}, textContent: "", title: "", disabled: false, onclick: null,
                         classList: { toggle(){}, add(){}, remove(){} } });
   const buttons = ["b_arm", "b_upload", "b_start", "b_pause", "b_stop", "b_hold", "b_rth", "b_estop", "b_reset"]
@@ -118,6 +122,10 @@ function makeWorld(role) {
     // cmd() bounds its own fetch (2026-09-22) - the bundle carries the bound across
     // rather than restating it, so a change to the page is a change here.
     decl(/^const CMD_TIMEOUT_MS = [^;]*;/m),
+    // THE READ-ONLY PORT (2026-12-12): the console makes LISTENER_TOKEN "view" in the page it serves there, and
+    // "control" on its own port - the default here (10-10d)
+    decl(/^const VIEW_PORT = [^;]*;/m).replace('"__ASV_LISTENER__"', JSON.stringify(listener || "control")),
+    decl(/^const VIEW_PORT_SAY = [\s\S]*?;$/m),
     decl(/^const SUPERVISES = [^;]*;/m),
     decl(/^let supHolder = [^;]*;/m),
     // applySupervisor hands a change of supervision to the split windows (2026-10-10); their side is
@@ -816,6 +824,62 @@ check("9b. A GAP THAT ENDS AS A ROUTE SEARCH ENDS is the search, not sleep: no '
         () => "order " + order.join(",") + "; stamps " + end1 + "/" + PH2.end() + "; threw " + threw
               + "; planInsideChart's searches " + awaited + " of " + searches + " awaited"
               + (/supervisorBusy/.test(pic) ? ", and a busy report in it" : ""));
+
+  // ── 10-10e. THE READ-ONLY PORT AND THE LOGIN (2026-12-12; the outstanding list of 2026-12-11, item 16) ─────────
+  // The console serves this page on its read-only port (asv_console.py --view) with LISTENER_TOKEN made "view", and
+  // refuses every POST there (tests/console_access.py 3). This is the page's half: it never holds the post or reports
+  // for it, its command bar is dead to the last button - Stop, Pause and E-STOP too, which every other tab keeps live
+  // (3, 4) - it says so where TAKE OVER would be, and nothing it would only be refused goes out.
+  const VW = makeWorld("main", "view");
+  VW.setS({ armed: true, estop: false });
+  VW.applySupervisor({ holder: null, stale: false, tabs: 0 });
+  VW.applySupervisor({ holder: null, stale: false, tabs: 0 });
+  VW.stream(); VW.advance(60000); VW.stream();
+  check("10. on the read-only port the chart window never supervises and never reports in - with no tab holding the "
+        + "post, it still does not take it",
+        () => VW.supervising() === false && VW.reports().length === 0,
+        () => "supervising " + VW.supervising() + ", " + VW.reports().length + " report(s)");
+  VW.applyViewOnly();
+  const vwLive = VW.buttons.filter((b) => !b.disabled).map((b) => b.id);
+  check("10b. ... its command bar is dead to the last button, Stop, Pause and E-STOP included, each saying it is the "
+        + "read-only port and none offering TAKE OVER, which it cannot",
+        () => vwLive.length === 0 && VW.buttons.every((b) => /READ-ONLY PORT/.test(b.title) && !/TAKE OVER/.test(b.title)),
+        () => "live: " + (vwLive.join(", ") || "none") + " | " + VW.buttons[0].title.slice(0, 90));
+  const vwPill = VW.els["#supPill"];
+  check("10c. ... the top bar says READ-ONLY PORT where TAKE OVER would be, and the banner says so once",
+        () => /READ-ONLY PORT/.test(vwPill.textContent) && vwPill.style.display === ""
+              && !/TAKE OVER/.test(vwPill.textContent + vwPill.title)
+              && VW.banners.filter((b) => /READ-ONLY PORT/.test(b)).length === 1 && !VW.banners.some((b) => /TAKE OVER/.test(b)),
+        () => vwPill.textContent + " | " + JSON.stringify(VW.banners).slice(0, 160));
+  const vwBefore = VW.posts.length;
+  VW.cmd("/api/cmd/goto", { lat: 1, lon: 2 });
+  for (const s of stops) VW.cmd(s, {});
+  const vwNotes = VW.notes.slice(-4), vwRefused = VW.recorded.filter((r) => r[0] === "refused");
+  check("10d. ... and a command is refused before the wire in the read-only port's words - Stop, Pause and E-STOP too, "
+        + "which the console refuses there - while on the console's own port every tab still sends them (3)",
+        () => VW.posts.length === vwBefore && vwNotes.length === 4 && vwNotes.every((n) => /READ-ONLY PORT/.test(n))
+              && vwRefused.length === 4 && /Go-To/.test(vwRefused[0][1]),
+        () => (VW.posts.slice(vwBefore).map((p) => p.url).join(", ") || "nothing sent") + " | " + JSON.stringify(vwNotes).slice(0, 120));
+
+  // 10e. A LOGIN THAT HAS GONE (asv_console.py LoginGate): the console answers 401 once this browser's login has gone - a
+  // restart, a logout, a day unused - and the stream is the first to stop. The page then goes to the login page with
+  // the way back here, and only then.
+  const lapse = async (status, throws) => {
+    const went = [];
+    // eslint-disable-next-line no-new-func
+    const L = new Function("fetch", "location", "let loginAsking = false;\n" + grab("loginLapsed") + "\nreturn loginLapsed;")(
+      async () => { if (throws) throw new Error("the console is down"); return { status }; },
+      { pathname: "/", search: "?panel=controls", replace: (u) => went.push(u) });
+    await L();
+    return went;
+  };
+  const went401 = await lapse(401), went200 = await lapse(200), wentDown = await lapse(0, true);
+  const connText = grab("connect");
+  check("10e. a page whose login has gone - the console answers 401 - goes to the login page with the way back to it, "
+        + "and only then: not for a console that answers, nor for one that does not; and a failed stream asks",
+        () => JSON.stringify(went401) === JSON.stringify(["/login?next=%2F%3Fpanel%3Dcontrols"])
+              && went200.length === 0 && wentDown.length === 0 && /es\.onerror = \(\)=>\{[^}]*loginLapsed\(\);/.test(connText),
+        () => JSON.stringify({ went401, went200, wentDown }) + " | " + (connText.match(/es\.onerror[^\n]*/) || ["no onerror"])[0]);
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);

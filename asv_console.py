@@ -47,14 +47,17 @@ import calendar
 import collections
 import errno
 import gc
+import getpass
 import gzip
 import hashlib
+import hmac
 import importlib.util
 import json
 import math
 import os
 import queue
 import re
+import secrets
 import shutil
 import socket
 import ssl
@@ -12807,6 +12810,285 @@ def post_refusal(path, content_type, body):
                           "bodies so that a web page elsewhere cannot command it through a browser"}
 
 
+# ── THE READ-ONLY PORT AND THE LOGIN (2026-12-12; the outstanding list of 2026-12-11, item 16, step 8) ──────────────
+# The console had no login, so it listened on 127.0.0.1: only this PC reached it, and whatever reached it could command
+# the boat - Start, Stop, E-STOP. Andy asked for a port that only shows state; it and a login come before any network
+# or field use. tests/console_access.py.
+# * THE READ-ONLY PORT (--view [HOST:]PORT) is a second listener with the same page and every GET it reads - the chart,
+#   the state and its stream, the plan, the recordings - and NO POST: a command, a setting, a plan, a question, a chart
+#   read, Stop and E-STOP alike are refused 403 in words (VIEW_REFUSAL), the body not even read. The page served there
+#   is told (LISTENER_TOKEN) and commands nothing (asv.html VIEW_PORT). It asks no login: what it shows, it shows to
+#   whoever reaches it, so it goes on a network only where everyone on it may watch the boat. The comms card's settings
+#   (the link's host and user name) are not shown there; the link's state is.
+# * THE LOGIN (--login, and ALWAYS when --host is not this PC's own - login_needed): the password set with
+#   --set-password, kept as a salted PBKDF2-HMAC-SHA256 key (LOGIN_ITERATIONS rounds) in login.json beside the plan -
+#   never the password itself. Every request but the login page's own must carry the cookie a login gave its browser,
+#   or it is sent to /login (the page and the playback page) or refused 401 (everything else, a stop included: the RC
+#   transmitter is master); a POST whose Origin is another site is refused 403 besides. A login lapses after
+#   LOGIN_IDLE_S unused - a supervising page's beat uses it every 2 s - or when the console restarts. An address that
+#   fails LOGIN_FAILS_MAX times in a row waits LOGIN_LOCK_S, doubled at each wait after.
+# ⚠ PLAIN HTTP: the password and the cookie cross the network as they are. A login keeps out whoever comes upon the
+# address, not whoever can read the traffic - on a network that is not wholly the operator's, reach the console through
+# a VPN or an encrypted tunnel.
+LISTENER_TOKEN = "__ASV_LISTENER__"     # replaced in asv.html: "control", or "view" on the read-only port
+LOGIN_PATH = os.path.join(APP_DIR, "login.json")    # the password's key (--set-password); --state-dir moves it
+LOGIN_COOKIE = "asv_login"
+LOGIN_ITERATIONS = 600000               # PBKDF2-HMAC-SHA256 rounds a password is set with (OWASP's figure for it)
+LOGIN_ITERATIONS_MIN = 100000           # a login.json asking fewer is refused, not used
+LOGIN_MIN_CHARS = 8
+LOGIN_MAX_CHARS = 256                   # a longer password is never derived (a login's body is LOGIN_MAX_BODY at most)
+LOGIN_MAX_BODY = 4096
+LOGIN_IDLE_S = 12 * 3600                # a login unused this long lapses; each request it makes renews it
+LOGIN_SESSIONS_MAX = 64                 # logins held at once; past it, the one unused longest goes
+LOGIN_FAILS_MAX = 5                     # failed logins in a row from one address before it waits
+LOGIN_LOCK_S = 60.0                     # ... the first wait, doubled at each wait after, to LOGIN_LOCK_MAX_S
+LOGIN_LOCK_MAX_S = 900.0
+VIEW_REFUSAL = ("this is the console's READ-ONLY port: it shows the boat and takes no command - not Start, not Stop, "
+                "not E-STOP, no setting and no plan. Command from the console's own port, on its PC.")
+
+
+class LoginFileBad(Exception):
+    """login.json is there and cannot be used: the console says so, in these words, and does not start."""
+
+
+def is_this_pc(host):
+    """Whether an address reaches this PC alone: 127.0.0.0/8, ::1 or localhost. "" and 0.0.0.0 are every address."""
+    h = (host or "").strip().lower().strip("[]")
+    if h in ("localhost", "::1"):
+        return True
+    parts = h.split(".")
+    return len(parts) == 4 and parts[0] == "127" and all(p.isdigit() and int(p) < 256 for p in parts)
+
+
+def login_needed(host, asked):
+    """Whether the console's own port asks for the login: when --login asks it, and always when other PCs reach it."""
+    return bool(asked) or not is_this_pc(host)
+
+
+def listen_address(spec):
+    """--view's [HOST:]PORT as (host, port), a bare port on 127.0.0.1; ValueError, in words, for anything else."""
+    host, sep, port = (spec or "").strip().rpartition(":")
+    try:
+        p = int(port)
+    except ValueError:
+        raise ValueError("--view %s: give [HOST:]PORT, as 8792 or 0.0.0.0:8792" % spec)
+    if not 0 < p < 65536:
+        raise ValueError("--view %s: a port is 1 to 65535" % spec)
+    return ((host if sep else "") or "127.0.0.1", p)
+
+
+def login_key(password, salt, iterations):
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+
+
+def login_record(password, iterations=LOGIN_ITERATIONS):
+    """What login.json keeps: the salt and the key derived from the password with it - never the password."""
+    salt = os.urandom(16)
+    return {"kind": "pbkdf2-sha256", "iterations": iterations, "salt": salt.hex(),
+            "key": login_key(password, salt, iterations).hex(),
+            "set": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+
+
+def login_load(path=None):
+    """The password's key from login.json: None when there is none, LoginFileBad when there is one it cannot use."""
+    path = path or LOGIN_PATH
+    try:
+        with open(path, encoding="utf-8") as f:
+            rec = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise LoginFileBad("%s cannot be read (%s): set the password again with --set-password" % (_rel_to_app(path), e))
+    try:
+        n = rec.get("iterations") if isinstance(rec, dict) else None
+        ok = (rec.get("kind") == "pbkdf2-sha256" and type(n) is int and n >= LOGIN_ITERATIONS_MIN
+              and len(bytes.fromhex(rec.get("salt"))) >= 16 and len(bytes.fromhex(rec.get("key"))) == 32)
+    except (AttributeError, TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise LoginFileBad("%s is not a password this console set (a PBKDF2-SHA256 key of %d rounds or more): set the "
+                           "password again with --set-password" % (_rel_to_app(path), LOGIN_ITERATIONS_MIN))
+    return rec
+
+
+def login_matches(rec, password):
+    """Whether `password` is the one login.json keeps the key of, compared in constant time."""
+    if not isinstance(password, str) or not 0 < len(password) <= LOGIN_MAX_CHARS:
+        return False
+    return hmac.compare_digest(login_key(password, bytes.fromhex(rec["salt"]), rec["iterations"]),
+                               bytes.fromhex(rec["key"]))
+
+
+def set_password_cli(stream=None, path=None):
+    """--set-password: the console's password asked twice and not shown (or one line read from a pipe), its key kept in
+    login.json, whole or not at all. 0 when it is set, 1 when it is as it was."""
+    path = path or LOGIN_PATH
+    stream = stream or sys.stdin
+    try:
+        if stream.isatty():
+            pw = getpass.getpass("The console's new password: ")
+            if getpass.getpass("The same again: ") != pw:
+                print("ASV Console: the two differ - the password is as it was.", file=sys.stderr)
+                return 1
+        else:
+            pw = stream.readline().rstrip("\r\n")
+    except (EOFError, KeyboardInterrupt):
+        print("ASV Console: no password given - it is as it was.", file=sys.stderr)
+        return 1
+    if not LOGIN_MIN_CHARS <= len(pw) <= LOGIN_MAX_CHARS:
+        print("ASV Console: a password of %d to %d characters, please - it is as it was."
+              % (LOGIN_MIN_CHARS, LOGIN_MAX_CHARS), file=sys.stderr)
+        return 1
+    rec = login_record(pw)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = "%s.%d.part" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(rec, f)
+        _durable(f)
+    _replace_retrying(tmp, path)
+    print("ASV Console: the password is set - its key is in %s. A console started with --login, or with a --host other "
+          "PCs reach, asks for it; one running now asks for the one it started with until it restarts." % _rel_to_app(path))
+    return 0
+
+
+class LoginGate:
+    """The logins of one listener: the password's key, the browsers logged in, the addresses that failed. `clock` is
+    monotonic seconds (a suite's own clock in tests/console_access.py)."""
+
+    def __init__(self, rec, clock=time.monotonic):
+        self.rec = rec
+        self.clock = clock
+        self.sessions = {}                       # token -> when it was last used (clock)
+        self.fails = {}                          # address -> {"n": failed in a row, "until": clock, "waits": n}
+        self._lock = threading.Lock()
+        self._deriving = threading.Semaphore(1)  # one key derived at a time: each costs a core about 0.3 s
+
+    def attempt(self, addr, password):
+        """A login from `addr`: (200, answer, a new token), or (400 | 401 | 429, answer, None)."""
+        with self._lock:
+            f = self.fails.get(addr)
+            if f and f["until"] > self.clock():
+                return 429, {"error": "too many failed logins from this address - try again in %d s"
+                                      % math.ceil(f["until"] - self.clock())}, None
+        if not isinstance(password, str) or not password:
+            return 400, {"error": "a login is {\"password\": \"...\"}"}, None
+        with self._deriving:
+            ok = login_matches(self.rec, password)
+        with self._lock:
+            now = self.clock()
+            if ok:
+                self.fails.pop(addr, None)
+                self._prune(now)
+                if len(self.sessions) >= LOGIN_SESSIONS_MAX:
+                    del self.sessions[min(self.sessions, key=self.sessions.get)]
+                token = secrets.token_urlsafe(32)
+                self.sessions[token] = now
+                return 200, {"ok": True}, token
+            f = self.fails.setdefault(addr, {"n": 0, "until": 0.0, "waits": 0})
+            f["n"] += 1
+            if f["n"] < LOGIN_FAILS_MAX:
+                return 401, {"error": "wrong password"}, None
+            wait = min(LOGIN_LOCK_S * 2 ** f["waits"], LOGIN_LOCK_MAX_S)
+            f.update(n=0, until=now + wait, waits=f["waits"] + 1)
+            return 401, {"error": "wrong password, %d in a row: this address may try again in %d s"
+                                  % (LOGIN_FAILS_MAX, wait)}, None
+
+    def holds(self, token):
+        """Whether `token` is a login this listener gave that has not lapsed. Each use renews it."""
+        if not token:
+            return False
+        with self._lock:
+            now = self.clock()
+            t = self.sessions.get(token)
+            if t is None:
+                return False
+            if now - t > LOGIN_IDLE_S:
+                del self.sessions[token]
+                return False
+            self.sessions[token] = now
+            return True
+
+    def alive(self, token):
+        """Whether `token` is still a login this listener holds, renewing NOTHING. An open stream asks this at each
+        frame and beat (Handler._serve_events): a stream is one request, not use, so a login only a stream holds still
+        lapses on time."""
+        if not token:
+            return False
+        with self._lock:
+            t = self.sessions.get(token)
+            return t is not None and self.clock() - t <= LOGIN_IDLE_S
+
+    def drop(self, token):
+        with self._lock:
+            self.sessions.pop(token, None)
+
+    def _prune(self, now):
+        for k in [k for k, t in self.sessions.items() if now - t > LOGIN_IDLE_S]:
+            del self.sessions[k]
+        if len(self.fails) > 1024:
+            for a in [a for a, f in self.fails.items() if f["until"] <= now]:
+                del self.fails[a]
+
+
+def cookie_token(header):
+    """The login cookie's value in a Cookie header, or None."""
+    for part in (header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == LOGIN_COOKIE and v:
+            return v
+    return None
+
+
+def origin_host(origin):
+    """An Origin header's host[:port], lower case - what a same-site request's Host header says."""
+    return urllib.parse.urlsplit(origin).netloc.lower() if origin else ""
+
+
+def login_next(path):
+    """Where the login page sends a browser after it logs in: the path it asked for, when it is one of this console's."""
+    return path if re.fullmatch(r"/(?![/\\])[\w\-.~/?=&%+]*", path or "") else "/"
+
+
+LOGIN_PAGE_HTML = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ASV Console - log in</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,Segoe UI,sans-serif;background:#05080c;color:#d7e3ea;margin:0;min-height:100vh;
+     display:flex;align-items:center;justify-content:center}
+form{background:#0a1119;border:1px solid #22323f;border-radius:8px;padding:22px 26px;width:300px}
+h1{font-size:18px;margin:0 0 14px}label{font-size:13px;color:#8ba0ad}
+input{width:100%;box-sizing:border-box;padding:8px;margin:6px 0 4px;font-size:16px;background:#05080c;color:#d7e3ea;
+      border:1px solid #22323f;border-radius:4px}
+button{margin-top:8px;padding:7px 18px;font-size:15px;background:#c8862b;color:#05080c;border:0;border-radius:4px}
+#msg{min-height:1.3em;font-size:13px;color:#ff9b8f}p{font-size:12px;color:#8ba0ad;margin:14px 0 0}
+</style></head>
+<body><form id="f"><h1>ASV Console</h1>
+<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus required>
+<div id="msg"></div><button type="submit">Log in</button>
+<p>This console asks for its password before it shows the boat or takes a command. It was set on the console's PC
+with --set-password.</p></form>
+<script>
+const next = __NEXT__;
+const msg = document.getElementById("msg");
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  msg.textContent = "";
+  try{
+    const r = await fetch("/login", {method: "POST", headers: {"Content-Type": "application/json"},
+                                     body: JSON.stringify({password: document.getElementById("pw").value})});
+    const j = await r.json().catch(() => ({}));
+    if(r.ok){ location.replace(next); return; }
+    msg.textContent = j.error || ("refused (" + r.status + ")");
+  }catch(err){ msg.textContent = "the console did not answer"; }
+});
+// a login made in another window of this browser holds here too: go on without asking again
+setInterval(async () => {
+  try{ const r = await fetch("/api/state", {cache: "no-store"}); if(r.ok) location.replace(next); }catch(e){}
+}, 3000);
+</script></body></html>
+"""
+
+
 class Server(ThreadingHTTPServer):
     """Threaded HTTP server that swallows benign client-disconnect errors.
 
@@ -12850,13 +13132,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="application/json"):
+    def _send(self, code, body, ctype="application/json", headers=()):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for k, v in headers:                     # the login's cookie, a redirect's Location
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -12947,7 +13231,78 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(413, json.dumps({"error": "a question's request is limited to %d bytes" % ASK_MAX_BODY}))
         self._serve_ask("POST", "/ask", self.rfile.read(n) if n > 0 else b"")
 
+    def _role(self):
+        """Which of the console's listeners this request came in on: "control", or "view" (the read-only port)."""
+        return getattr(self.server, "asv_role", "control")
+
+    def _gate(self, method):
+        """THE LOGIN (LoginGate, this listener's when it asks one): None to go on with this request; True when it has
+        been answered here - the login page and its POSTs, a request with no login, a POST from another site."""
+        gate = getattr(self.server, "asv_login", None)
+        if gate is None:
+            return None
+        root = self.path.split("?", 1)[0]
+        token = cookie_token(self.headers.get("Cookie"))
+        addr = self.client_address[0] if self.client_address else "?"
+        if method == "POST":
+            origin = self.headers.get("Origin")
+            if origin is not None and origin_host(origin) != (self.headers.get("Host") or "").strip().lower():
+                self.close_connection = True
+                self._send(403, json.dumps({"error": "a POST from another site (%s) is refused" % origin[:80]}))
+                return True
+        if root == "/login" and method == "GET":
+            if gate.holds(token):
+                self._send(303, b"", "text/plain", headers=[("Location", "/")])
+            else:
+                q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                nxt = login_next((q.get("next") or ["/"])[0])
+                self._send(200, LOGIN_PAGE_HTML.replace("__NEXT__", json.dumps(nxt)), "text/html; charset=utf-8")
+            return True
+        if root == "/login":
+            refused = None
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                n = 0
+            if not post_is_json(self.headers.get("Content-Type")):
+                refused = 415, "a login must be sent as JSON (Content-Type: application/json)"
+            elif n > LOGIN_MAX_BODY:
+                refused = 413, "a login's request is limited to %d bytes" % LOGIN_MAX_BODY
+            if refused:
+                self.close_connection = True          # the body is not read, so this connection cannot carry another
+                self._send(refused[0], json.dumps({"error": refused[1]}))
+                return True
+            try:
+                body = json.loads(self.rfile.read(n) if n > 0 else b"{}")
+            except (ValueError, RecursionError):
+                body = {}
+            code, obj, tok = gate.attempt(addr, body.get("password") if isinstance(body, dict) else None)
+            if LOG is not None:
+                LOG.event("login", ok=code == 200, code=code, client=addr)
+            self._send(code, json.dumps(obj), headers=[("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Strict"
+                                                                      % (LOGIN_COOKIE, tok))] if tok else ())
+            return True
+        if root == "/logout" and method == "POST":
+            gate.drop(token)
+            if LOG is not None:
+                LOG.event("logout", client=addr)
+            self._send(200, json.dumps({"ok": True}),
+                       headers=[("Set-Cookie", "%s=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" % LOGIN_COOKIE)])
+            return True
+        if gate.holds(token):
+            return None
+        if method == "POST":
+            self.close_connection = True              # the body is not read
+        if method == "GET" and (root == "/" or root.startswith("/index") or root == "/playback"):
+            self._send(303, b"", "text/plain",
+                       headers=[("Location", "/login?next=" + urllib.parse.quote(self.path, safe="/"))])
+        else:
+            self._send(401, json.dumps({"error": "this console asks for a login: open /login and log in", "login": "/login"}))
+        return True
+
     def do_GET(self):
+        if self._gate("GET"):                        # the login: answered here unless this browser has one
+            return
         root = self.path.split("?", 1)[0]            # tolerate a ?cb= cache-buster on the page URL
         if root == "/" or root.startswith("/index"):
             # Read the page fresh each request so edits show up on a browser
@@ -12959,6 +13314,7 @@ class Handler(BaseHTTPRequestHandler):
                 html = INDEX_HTML
             # the fingerprint of the files as they are NOW, so the page knows what it was served from (review #15)
             html = html.replace(PAGE_BUILD_TOKEN, BUILD.current(force=True))
+            html = html.replace(LISTENER_TOKEN, self._role())    # the read-only port's page commands nothing (VIEW_PORT)
             self._send(200, html, "text/html; charset=utf-8")
         elif root.startswith("/static/js/"):
             # The page's ES modules. Served fresh per request for the same reason the page
@@ -13075,6 +13431,8 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/comms":
             with COMMS._lock:
                 cfg = {"mode": COMMS.mode, "host": COMMS.host, "username": COMMS.username}
+            if self._role() == "view":                 # the read-only port shows the link's state, not its settings
+                cfg = {"mode": cfg["mode"]}
             self._send(200, json.dumps({"config": cfg, "status": COMMS.snapshot()}))
         elif self.path == "/api/roc":
             self._send(200, json.dumps(ROC.snapshot()))
@@ -13257,6 +13615,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps(data))
 
     def do_POST(self):
+        if self._role() == "view":                 # THE READ-ONLY PORT takes no POST at all, its body not even read
+            self.close_connection = True
+            return self._send(403, json.dumps({"error": VIEW_REFUSAL}))
+        if self._gate("POST"):                     # the login: answered here unless this browser has one
+            return
         if self.path.split("?", 1)[0] == "/ask":   # a question to the manuals, not a command (_ask_post): before the
             return self._ask_post()                 # body is parsed as one, refused as one or recorded as one
         rx_t = time.time()                       # when the operator's request ARRIVED (the record's own t is later)
@@ -13872,6 +14235,8 @@ class Handler(BaseHTTPRequestHandler):
             return 500, {"error": str(e)}
 
     def _serve_events(self):
+        gate = getattr(self.server, "asv_login", None)
+        token = cookie_token(self.headers.get("Cookie")) if gate is not None else None
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
@@ -13882,6 +14247,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + json.dumps(finite_only(ENGINE.state())).encode() + b"\n\n")
             self.wfile.flush()
             while True:
+                if gate is not None and not gate.alive(token):
+                    # ⚠ THE LOGIN WENT WHILE THE STREAM WAS OPEN (2026-12-12, found in a browser the day the login
+                    # went in): a logout, a lapse, the login that made way for the 64th. The gate is asked as a
+                    # request comes in, and this request never ends, so a page left open went on showing the boat. It
+                    # ends here, its connection CLOSED - under HTTP/1.1 it would wait for another request and the page
+                    # would see a silent stream, not an ended one - and the page's loginLapsed finds the 401 and goes
+                    # to the login page. tests/console_access.py 21b.
+                    self.close_connection = True
+                    break
                 try:
                     data = q.get(timeout=SUPERVISOR_BEAT_S)
                     self.wfile.write(b"data: " + data.encode() + b"\n\n")
@@ -15331,7 +15705,7 @@ def use_state_dir(d):
     Re-read here, because three of these were read at IMPORT: the ports registry, the comms settings
     and the ROC registry. A file not yet in `d` is the same first run as a fresh app folder - no plan,
     the ports from ports.default.json."""
-    global MISSION_PATH, COMMS_CONFIG_PATH, LOG_DIR, PORTS_PATH, _MISSION_CACHE, NOTICES_PATH
+    global MISSION_PATH, COMMS_CONFIG_PATH, LOG_DIR, PORTS_PATH, _MISSION_CACHE, NOTICES_PATH, LOGIN_PATH
     d = os.path.abspath(d)
     os.makedirs(d, exist_ok=True)
     MISSION_PATH = os.path.join(d, "mission.json")
@@ -15339,6 +15713,7 @@ def use_state_dir(d):
     LOG_DIR = os.path.join(d, "logs")
     PORTS_PATH = os.path.join(d, "ports.json")
     NOTICES_PATH = os.path.join(d, "notices.json")   # the Local Notice to Mariners' copy (notices.py)
+    LOGIN_PATH = os.path.join(d, "login.json")       # the console's password, as its key (--set-password)
     with _mission_lock:
         _MISSION_CACHE = None
         _cache_plan_completion(None)
@@ -16166,6 +16541,16 @@ def main():
     ap = argparse.ArgumentParser(description="ASV Simulator Console (Phase 0, sim-first).")
     ap.add_argument("--host", default="127.0.0.1", help="bind address for the web UI")
     ap.add_argument("--port", type=int, default=DEFAULT_WEB_PORT, help="web UI port")
+    ap.add_argument("--login", action="store_true",
+                    help="ask for the password set with --set-password before the page, the state or any command "
+                         "is served on this port. Always asked when --host is not this PC's own (127.0.0.1, localhost)")
+    ap.add_argument("--set-password", action="store_true",
+                    help="set or change the console's password - asked twice and not shown, or one line from a pipe - "
+                         "keep its key in login.json beside the plan, and exit")
+    ap.add_argument("--view", default="", metavar="[HOST:]PORT",
+                    help="also serve the READ-ONLY port: the page and the boat's state, no command of any kind (not "
+                         "Stop, not E-STOP) and no login. A bare port listens on 127.0.0.1 (this PC); 0.0.0.0:PORT "
+                         "lets every PC on its networks watch")
     ap.add_argument("--browser", choices=["edge", "chrome", "default", "none"],
                     default="edge", help="which browser to open")
     ap.add_argument("--ais-radius-km", type=float, default=AIS_SHOW_RADIUS_KM,
@@ -16281,6 +16666,20 @@ def main():
         use_state_dir(args.state_dir)
     if args.mission:
         use_mission_path(args.mission)
+    # THE LOGIN AND THE READ-ONLY PORT (2026-12-12): --set-password does its one thing and exits; a login.json the
+    # console cannot use, or a --view that is not [HOST:]PORT of its own, stops it here, before anything starts.
+    if args.set_password:
+        sys.exit(set_password_cli())
+    try:
+        login_rec = login_load()
+        view_at = listen_address(args.view) if args.view else None
+        if view_at is not None and view_at[1] == args.port:
+            raise ValueError("--view %s: the read-only port needs a port of its own, not the console's %d"
+                             % (args.view, args.port))
+    except (LoginFileBad, ValueError) as e:
+        print("ASV Console: %s" % e, file=sys.stderr)
+        sys.exit(2)
+    need_login = login_needed(args.host, args.login)
     NOTICES = notices.Notices(args.notices_source, NOTICES_PATH)   # after the state folder: its copy goes there
 
     # A harness that drives a real console MUST be able to keep its ROCs out of the
@@ -16432,6 +16831,39 @@ def main():
             LOG.close()
         _stop_ais_service()
         sys.exit(2)
+    # THE LOGIN, ASKED ONCE THE ADDRESS IS KNOWN GOOD (an address the console cannot use is said as that, above): a port
+    # that asks for a password does not open without one to ask for.
+    if need_login and login_rec is None:
+        srv.server_close()
+        msg = (("--login asks for a password and none is set" if args.login else
+                "--host %s lets other PCs reach this console, and it has no password to ask them for" % args.host)
+               + ". Set one - python asv_console.py --set-password%s - then start it again. (127.0.0.1, the default, "
+                 "needs none: only this PC reaches it.)" % (" --state-dir %s" % args.state_dir if args.state_dir else ""))
+        print("ASV Console: " + msg, file=sys.stderr)
+        if LOG.enabled:
+            LOG.event("session_end", reason="no password", error=msg)
+            LOG.close()
+        _stop_ais_service()
+        sys.exit(2)
+    srv.asv_role = "control"
+    srv.asv_login = LoginGate(login_rec) if need_login else None
+    srv_view = None
+    if view_at is not None:
+        try:
+            srv_view = Server(view_at, Handler)
+        except OSError as e:
+            srv.server_close()
+            msg = ("the read-only port cannot listen on %s port %d: %s. --view takes [HOST:]PORT, an address of this "
+                   "machine and a port nothing else serves." % (view_at[0], view_at[1], e.strerror or e))
+            print("ASV Console: " + msg, file=sys.stderr)
+            if LOG.enabled:
+                LOG.event("session_end", reason="cannot listen", error=msg)
+                LOG.close()
+            _stop_ais_service()
+            sys.exit(2)
+        srv_view.asv_role = "view"
+        srv_view.asv_login = None
+        threading.Thread(target=srv_view.serve_forever, name="view-port", daemon=True).start()
     url = "http://%s:%d/" % ("localhost" if args.host in ("0.0.0.0", "127.0.0.1") else args.host, args.port)
     UI_REOPEN["url"] = url      # named even under --browser none, so the "cannot open one" line can print it
 
@@ -16445,6 +16877,12 @@ def main():
     print("ASV Simulator Console serving at %s" % url)
     print("  Vessel: %s (%s)" % (VESSEL["name"], VESSEL["id"]))
     print("  RC transmitter is master - this console is additive shore-side C2.")
+    if srv.asv_login is not None:
+        print("  Login: asked for on this port - the password set with --set-password (%s)" % _rel_to_app(LOGIN_PATH))
+    if srv_view is not None:
+        print("  Read-only port: %s - shows the boat, takes no command (not Stop, not E-STOP), asks no login"
+              % ("port %d on every address of this PC" % view_at[1] if view_at[0] in ("", "0.0.0.0")
+                 else "http://%s:%d/" % ("localhost" if view_at[0] == "127.0.0.1" else view_at[0], view_at[1])))
     if LOG.enabled:
         print("  Recording session to %s" % LOG.path)
     print("  Ask the manuals: %s" % (("answering from %s" % _rel_to_app(ASK["lib"].root)) + ask_model_words(ASK["lib"])

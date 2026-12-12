@@ -513,7 +513,8 @@ no document it did not see.
 - **The console stays on 127.0.0.1 on Monday.** It has no login: anyone who can reach it can send Start, Stop or
   E-STOP. So the helper lists it and finds nothing there, which is right. The operator's "future interaction" needs a
   read-only way to see the console from another PC that cannot command her (a second port serving only GETs of
-  state), and the helper stays a reader of it: **the helper never commands an application.**
+  state), and the helper stays a reader of it: **the helper never commands an application.** (Since 2026-12-12
+  the console has that port, `--view`, and a login for its own port - asv_console.py, tests/console_access.py.)
 - **The settings change only at PC B.** `_refuse_change` refuses a change from another PC (403), one that is not JSON
   (415: a form from another page cannot send it without asking first), one whose Host is not a loopback name (a site
   whose name was made to point at 127.0.0.1) and one whose Origin is another site's or "null". The settings are shown
