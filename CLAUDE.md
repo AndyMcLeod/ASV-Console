@@ -70,15 +70,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
-- **The outstanding-issues plan of 2026-12-11** (its steps are the newest entries of `HANDOFF_ARCHIVE.md`): steps 1-6
+- **The outstanding-issues plan of 2026-12-11** (its steps are the newest entries of `HANDOFF_ARCHIVE.md`): steps 1-8
   landed on master - the way home, vessel files, a chase and the way in, reliability, the end legs, survey imports
-  and polish - and so did a stand-down fix found staged and never committed in an old worktree (a Stop pressed
-  during the wide chart read) - and step 7, housekeeping: the status report `.docx` committed as the operator
-  edited it and its PDF made again, the old worktrees and side branches removed, this file cut to a guide and
-  its history moved to the archive. **Next, step 8: before any network or field use,
-  the read-only port, then a login** - the console has no login, which is why it listens on 127.0.0.1 only. Step 9
-  is parked, waiting on others: the protocol capture, where the Ask-the-manuals model runs, and water trials to check
-  the simulator against the boat.
+  and polish, housekeeping (this file cut to a guide, its history moved to the archive) - and a stand-down fix found
+  staged and never committed in an old worktree. **Step 8, the read-only port and the login**: `--view [HOST:]PORT`
+  shows the boat to other PCs and takes no command, Stop and E-STOP included; `--login`, and any `--host` that is not
+  this PC's own, asks for the password set with `--set-password`. It is plain HTTP: across a network that is not
+  wholly the operator's, reach the console through a VPN or an encrypted tunnel. The page has no Log out button
+  yet (a login ends after 12 h unused, at a restart, or at `POST /logout`). **Step 9 is parked, waiting on
+  others**: the protocol capture, where the Ask-the-manuals model runs, and water trials to check the simulator
+  against the boat.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

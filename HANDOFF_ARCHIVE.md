@@ -18,6 +18,84 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-12 — THE READ-ONLY PORT AND THE LOGIN: --view SHOWS THE BOAT TO OTHER PCS AND TAKES NO COMMAND; A PORT OTHER PCS REACH ASKS FOR A PASSWORD
+
+Step 8 of the outstanding-issues list of 2026-12-11 (item 16: "the console has no login ... You wanted a read-only port
+that only shows state; that, and a login, must exist before field use"), under the operator's overnight word: "Attempt
+to complete all items using your best recommendation for each." COMMITTED on feat/view-port-login as `fc81ccc` THROUGH THE
+HOOK, no --no-verify: all 199 suites passed in 34 minutes; master FAST-FORWARDED from `8e99baf` to it and was pushed
+to origin/master with this handoff. Made in the worktree D:\Claude\ASV-step8 from master `f08fa51` and brought onto
+`8e99baf` - the rescue and step 7 - by a stash, a fast-forward and the stash put back: one conflict, two adjacent lines
+of the hook's advice (the rescue's route_worker.js line, this step's supervisor_page.js line), both kept; the documents
+rebuilt after it and the suites this touches run again on the merged tree.
+
+**The calls made without the operator** (each is the recommendation the plan gave or the safer of two): the read-only
+port is a SECOND LISTENER (`--view [HOST:]PORT`, a port of its own) rather than a flag on the one port, so nothing on it
+can command whatever a browser sends; it asks NO login (what it shows, it shows to whoever reaches it - it goes on a
+network only where everyone may watch) and hides the comms card's host and user name. The login is ONE PASSWORD for
+the console, not accounts: `--set-password` keeps a salted PBKDF2-HMAC-SHA256 key of 600,000 rounds in login.json beside
+the plan (`--state-dir` moves it; git ignores it), never the password. `--login` asks for it on the console's own port,
+and a `--host` that is not this PC's own (127.0.0.0/8, localhost, ::1) ALWAYS does - the console will not open such a
+port without a password set, said after the address is known good so http_contract.py 9b2's refusals stand. Without a
+login, EVERYTHING is refused, Stop and E-STOP included (the RC transmitter is master); the alternative, stops open to
+anyone who reaches the port, was not taken. A login is an HttpOnly, SameSite=Strict cookie of the browser session, held
+in memory: a restart ends every login. It lapses after 12 h unused (each request renews it - a supervising page beats
+every 2 s); 5 wrong passwords in a row from one address make it wait 60 s, doubled at each wait to 15 min; 64 logins at
+most, the one unused longest going; a POST whose Origin is another site is refused 403, a login's included; a login is
+JSON of at most 4096 bytes; each login and logout is in the session record with its address and answer, never the
+password. NOT DONE, and said so in the manuals: encryption - it is plain HTTP, so the login keeps out whoever comes upon
+the address, not whoever can read the traffic: across a network not wholly the operator's, a VPN or an encrypted tunnel
+- and a Log out button in the page: a login ends after 12 h unused, at a restart, or at a POST /logout, and a browser
+set to reopen its last windows can keep it past its closing (technical manual 14, operations manual 15.6.2).
+
+**The code.** asv_console.py: LISTENER_TOKEN, LOGIN_* settings, VIEW_REFUSAL, LoginFileBad, is_this_pc, login_needed,
+listen_address, login_key / login_record / login_load / login_matches, set_password_cli, LoginGate (attempt, holds,
+drop), cookie_token, origin_host, login_next and LOGIN_PAGE_HTML (a page of its own, no module, that polls /api/state
+every 3 s so a login made in another window carries on); Handler._role and Handler._gate, first in do_GET and do_POST;
+do_POST on the read-only port refuses before anything, its body unread and the connection closed; the page gets its
+LISTENER_TOKEN as PAGE_BUILD_TOKEN gets its build; use_state_dir moves LOGIN_PATH; main()'s --login, --set-password and
+--view, the refusals (exit 2), the second Server in a daemon thread, and two lines in the start-up text.
+static/asv.html: VIEW_PORT and VIEW_PORT_SAY (its More: Operations manual 15.6); SUPERVISES false on the read-only port;
+applySupervisor's pill (👁 READ-ONLY PORT, never TAKE OVER) and banner; the pill's click a note; applyViewOnly deadens
+the stops too there; cmd() refuses everything there before the wire; loginLapsed, asked by the stream's onerror, sends
+the page to /login?next=... only on a 401. The lifted names are guarded (`typeof VIEW_PORT !== "undefined"`) so the
+suites that lift these functions without them still run. .gitignore: login.json.
+
+**The tests.** tests/console_access.py, new (26 checks; in-process Servers - the console's own port, a read-only one,
+and its own port asking for the login - over real HTTP with a sim link, and main() as a subprocess, end to end
+included; 21b, an open stream ends with its login, over a port whose gate keeps the suite's own clock). tests/supervisor_page.js 10-10e, the page's half. tests/http_contract.py: 6 counts `if self._gate(...):
+return` as answered, and 6b, new, holds _gate to it - every path on which it returns True has sent its answer.
+PROVEN BY MUTATION on a sidecar copy, one change at a time: 48 mutants, every one caught, the controls passing. 38 of the server (console_access.py): the read-only port taking a POST, letting the stops through, reading the body first, its page not told, the comms settings shown; the password kept beside its key, a file of few rounds or no salt used, a short password set; no lockout, its wait not doubled, the lockout ignored; a login that never lapses, is never renewed, is not capped; the gate not asked for a GET or a POST; another site's POST taken; the cookie readable by scripts or sent by other sites; a login not recorded, taken as a form, of any size; a logout that leaves the login; the login page sending a browser off this console, a page without a login served; 0.0.0.0 taken as this PC, --login not asked, a port asking for a password started without one, --view on the console's own port; the refused login's and the 401's answers never sent (http_contract.py 6b too); and the stream's five - never asking, its connection left open, alive() renewing, blind to a lapse, no cookie read. One of http_contract.py's own analysis (blind to the gate). Nine of the page (supervisor_page.js 10-10e): it supervises, its stops live, TAKE OVER offered, VIEW ONLY said, a command sent, the login page asked with a login that holds, the way back lost, a failed stream not asking, the page never told (console_access.py too).
+
+**Checked in a browser** (the in-app browser, a console with `--login --view` in a scratch state folder and a test
+password made for it): a wrong password is refused in words and the right one opens the chart; the read-only port
+shows the boat with 👁 READ-ONLY PORT in the top bar and its banner, all 15 command buttons dead, its POSTs refused 403
+and its chart read by GET (1,821 no-go zones); a restart ended the login (the page, opened again, went to the login
+page); and a logout from a second
+tab sent BOTH open tabs there within seconds - once the stream ended with its login. Before that it did not: the gate
+is asked as a request comes in, GET /events never ends, and the page went on showing the boat. Fixed here
+(LoginGate.alive, renewing nothing, asked by _serve_events at each frame and beat; the connection closed, since under
+HTTP/1.1 it would wait for another request and the page would see a silent stream, not an ended one).
+
+**The documents.** Operations: 15.6 The read-only port and the login (new: 15.6.1 watching, 15.6.2 commanding, two
+notes - a stop needs the login too; the login is not encryption), 3.2's options table (--host, --view, --login,
+--set-password), 15.5's helper paragraph (give it the read-only port), 16.5's banner row. Technical: 10.2's endpoint
+row, 10.4 (new), 14's plain-HTTP limitation, the helper's applications paragraph, GUARDS and the 13.1 lines for
+console_access.py, supervisor_page.js and http_contract.py. README: "Watching from another PC, and the login" under
+Run, and the helper's paragraph; README_SIM's flags; MANUAL_ASSISTANT_PLAN's security note; the hook's advice for the
+three suites. The documents rebuilt.
+
+**After the work landed**, the last two worktrees went - D:\Claude\ASV-step7 and D:\Claude\ASV-step8 - with
+fix/housekeeping (`8e99baf`, merged); feat/view-port-login carried this handoff and went once master had it. The main
+checkout is the only worktree left, master the only branch. The browser check's console was stopped; its scratch state
+and test password were never in the repository.
+
+LEFT OPEN - step 9, parked, each waiting on someone else: THE PROTOCOL CAPTURE (a live session recorded between the
+boat and its existing control software; until then the real link opens its transport and refuses to actuate), WHERE
+THE ASK-THE-MANUALS MODEL RUNS (this PC is too small; the helper on a second PC is ready for one), and WATER TRIALS
+(the simulator checked against the boat: turn radius at speed, coasting, energy). And for the next review, in CLAUDE.md:
+the four suspected-but-unshown failures and the 180th meridian.
+
 ## 2026-12-12 — CLAUDE.MD CUT TO A SHORT GUIDE, ITS HISTORY MOVED HERE; THE STATUS REPORT AS THE OPERATOR EDITED IT, ITS PDF MADE AGAIN; THE OLD WORKTREES AND SIDE BRANCHES GONE
 
 Step 7 of the outstanding-issues list of 2026-12-11 (items 19-21), under the operator's overnight word: "Attempt to
