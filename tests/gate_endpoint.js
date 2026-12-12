@@ -58,6 +58,13 @@
 //   the snap or legPath's `ends` asks an endpoint inside the buffer at END_CLEAR_M alone again (2026-11-29) -> 25
 //   snapClearLL steps by a buffer that is not finite again (it never returns) (2026-11-29)  -> 26
 //   ... or guards the buffer and not the reach it derives (a finite buffer overflowing buf * 20) (2026-11-30) -> 26b
+//   (2026-12-11, the review of 2026-11-29's 58 and 59; against sidecar copies of keepouts.js and routing.js:)
+//   legClear's stretch not bisected, or bisected only to the old 0.1 m points            -> 25b, 25c
+//   a piece's middle asked at hypot(r, a quarter of its length), or the stretch after the sample alone -> 25b, 25c
+//   the gate's run asked at its samples again, with no floor                             -> 25d
+//   the gate's run asked with no floor, or the run out of the start (into the goal) not asked -> 25d
+//   a start touching the pier never led out by the gate                                  -> 4
+//   ... or led out under a floor the gate is given (the standoff's re-gate)                 -> 25e
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -621,6 +628,113 @@ check("6. ⚠ AND THIS FILE IS ASV'S NOW — re-vendoring it from asv_core would
         () => asked + " legs, " + near + " nearer than allowed" + (worst ? " (worst " + worst.m.toFixed(3) + " m from an endpoint "
               + worst.c0.toFixed(2) + " m off, at " + worst.e + "," + worst.n + ")" : "") + ", " + refused + " refused");
 }
+
+// ── AT THE FLOOR, AND AFTER THE SMOOTHING (the review of 2026-11-29, its 58 and 59; step 5 of the outstanding list,
+// 2026-12-11) ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+// 58: legClear asked the stretch near what it saw at points LEG_FINE_M (0.1 m) apart, so a leg asked to keep END_CLEAR_M
+// (0.05 m) could pass nearer between two of them - the leg out of a berth 0.2 m off a pier's end came 0.019 m off it (20
+// of 3,680 such end legs). 59: the gate asked the run out of a blocked start at its samples alone, a sixth of the buffer
+// apart, and with no floor, so a first leg legPath led out and the smoothing moved shipped 0.8 mm off the pier (24 of
+// 1,576 Go-To first legs nearer than the rule). The stretch is bisected now, to LEG_SLACK_M; the gate asks each run
+// whole, at its endpoint's endClearEN, as legPath's `ends` do.
+{
+  const { endClearEN, END_CLEAR_M, channelLaneRoute } = require("../static/js/routing.js");
+  const { legClearEN, LEG_SLACK_M } = require("../static/js/keepouts.js");
+  const FR = planeFrame({ lat: 43.07, lon: -70.71 });
+  const P0 = { e: -30, n: 0 }, P1 = { e: 0, n: 0 }, pts = [P0, P1];
+  const ko = { polys: [], lines: [{ pts, bb: bbOf(pts), kind: "a dock / pier" }], points: [], marks: [], sys: [], chans: [], restricted: [] };
+  const dPS = (p, a, b) => { const dx = b.e - a.e, dy = b.n - a.n, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((p.e - a.e) * dx + (p.n - a.n) * dy) / L2)) : 0;
+    return Math.hypot(p.e - a.e - t * dx, p.n - a.n - t * dy); };
+  const side = (o, a, b) => (a.e - o.e) * (b.n - o.n) - (a.n - o.n) * (b.e - o.e);
+  const offPier = (a, b) => ((side(P0, P1, a) > 0) !== (side(P0, P1, b) > 0) && (side(a, b, P0) > 0) !== (side(a, b, P1) > 0)) ? 0
+    : Math.min(dPS(a, P0, P1), dPS(b, P0, P1), dPS(P0, a, b), dPS(P1, a, b));
+  const TOL = 5e-4;                                               // (the measure's own rounding, well under a millimeter)
+
+  // 25b. legPath's end legs into and out of endpoints where the rule is at (or near) its floor, at 5 m and 3 m
+  let asked = 0, under = 0, refused = 0, worst = null;
+  for (const buf of [5, 3]) {
+    const far = [FR.fromEN(0, -300), FR.fromEN(0, 300), FR.fromEN(300, 0), FR.fromEN(-300, -300), FR.fromEN(250, 170)];
+    for (let e = -1; e <= 1.01; e += 0.2) for (let n = -1.2; n <= 1.21; n += 0.2) {
+      const c0 = offPier({ e, n }, { e, n }), lim = Math.max(END_CLEAR_M, c0 - buf / 4);
+      if (!(c0 > 0.08) || !(c0 - buf / 4 <= END_CLEAR_M + 0.2)) continue;
+      const B = FR.fromEN(e, n);
+      for (const A of far) {
+        for (const [r, leg] of [[legPath(A, B, FR, ko, buf), (q) => [q.length > 1 ? q[q.length - 2] : A, B]],
+                                [legPath(B, A, FR, ko, buf), (q) => [B, q[0]]]]) {
+          asked++;
+          if (!r) { refused++; continue; }
+          const [a, b] = leg(r).map((q) => FR.toEN(q)), m = offPier(a, b);
+          if (m < lim - TOL) { under++; if (!worst || m < worst.m) worst = { m, c0, e, n, buf }; }
+        }
+      }
+    }
+  }
+  check("25b. ⚠ AT THE FLOOR: every leg legPath makes into or out of an endpoint 0.1 to 1.45 m off the end of a pier drawn "
+        + "as a line, at 5 m and 3 m buffers, keeps its rule - no nearer than the endpoint less a quarter of the buffer, "
+        + "never under END_CLEAR_M (0.05 m) - and none is refused (was: 0.019 m off from a berth 0.2 m off, between two "
+        + "of legClear's points 0.1 m apart)",
+        asked > 500 && under === 0 && refused === 0,
+        () => asked + " legs, " + under + " nearer than their rule" + (worst ? " (worst " + worst.m.toFixed(4) + " m from an endpoint "
+              + worst.c0.toFixed(2) + " m off at " + worst.e.toFixed(1) + "," + worst.n.toFixed(1) + ", buffer " + worst.buf + ")" : "")
+              + ", " + refused + " refused");
+
+  // 25c. the leg check itself, at the floor's radius and at a buffer: the nearest approach between two of the old points
+  const legAt = (d, r) => legClearEN({ e: d, n: -5.05 }, { e: d, n: 4.95 }, ko, r);   // passing the pier's end (0,0) d off
+  const at005 = [0.02, 0.0498, 0.0502, 0.06].map((d) => legAt(d, 0.05));
+  const at3 = [2.9997, 3.0003].map((d) => legAt(d, 3));
+  check("25c. THE LEG CHECK IS EXACT TO LEG_SLACK_M (0.1 mm) AT ANY RADIUS: asked to keep 0.05 m, a leg passing the pier's "
+        + "end 0.02 m or 0.0498 m off is refused and one 0.0502 m or 0.06 m off is clear; asked to keep 3 m, 2.9997 m "
+        + "refused, 3.0003 m clear (was: 0.02 m off passed 0.05 m - its nearest point between two of the 0.1 m points)",
+        LEG_SLACK_M === 1e-4 && JSON.stringify(at005) === "[false,false,true,true]" && JSON.stringify(at3) === "[false,true]",
+        () => "at 0.05 m " + JSON.stringify(at005) + "; at 3 m " + JSON.stringify(at3));
+
+  // 25d. a Go-To's end legs through the lane pipeline: the smoothing, then the gate, which asks the run again
+  const buf = 3;
+  let gAsked = 0, gUnder = 0, gRefused = 0, gWorst = null;
+  for (let e = -3; e <= 0.01; e += 0.3) for (let n = -1.5; n <= 1.51; n += 0.25) {
+    const c0 = offPier({ e, n }, { e, n });
+    if (!(c0 > 0.08) || !(c0 < buf)) continue;
+    const lim = Math.max(END_CLEAR_M, c0 - buf / 4), S = FR.fromEN(e, n);
+    for (let k = 0; k < 4; k++) {
+      const a = (k * 45 + 10) * Math.PI / 180, d = 300 + 20 * k, G = FR.fromEN(e + d * Math.sin(a), n + d * Math.cos(a));
+      for (const [from, to, end] of [[S, G, (rt) => [rt[0], rt[1]]], [G, S, (rt) => [rt[rt.length - 2], rt[rt.length - 1]]]]) {
+        gAsked++;
+        const lp = legPath(from, to, FR, ko, buf), kr = lp && channelLaneRoute([{ lat: from.lat, lon: from.lon }, ...lp], FR, ko, buf);
+        const rt = kr && kr.route;
+        if (!rt || rt.length < 2) { gRefused++; continue; }
+        const m = offPier(...end(rt).map((q) => FR.toEN(q)));
+        if (m < lim - TOL) { gUnder++; if (!gWorst || m < gWorst.m) gWorst = { m, c0, e, n, k, first: from === S }; }
+      }
+    }
+  }
+  check("25d. ⚠ AFTER THE SMOOTHING: a Go-To's first leg out of a start inside a 3 m buffer near a pier, and its last leg "
+        + "into such a goal, keep the rule through the lane pipeline - the gate asks the run out of a blocked endpoint "
+        + "whole, at its endpoint's endClearEN - and none is refused (was: the smoothing moved a first leg legPath had "
+        + "led out, and the gate, asking the run at points half a metre apart with no floor, shipped it 0.8 mm off)",
+        gAsked > 500 && gUnder === 0 && gRefused === 0,
+        () => gAsked + " end legs, " + gUnder + " nearer than their rule" + (gWorst ? " (worst " + gWorst.m.toFixed(4) + " m, the "
+              + (gWorst.first ? "first" : "last") + " leg, an endpoint " + gWorst.c0.toFixed(2) + " m off at " + gWorst.e.toFixed(1)
+              + "," + gWorst.n.toFixed(2) + ")" : "") + ", " + gRefused + " refused");
+}
+
+// 25e. ... AND A GATE GIVEN A FLOOR KEEPS IT (the standoff's re-gate, keepStandoff: the buffer as its floor). The run
+// out of a start is asked whole now with clearButEnds, which lets a start touching what blocks it lie within its radius;
+// in a floored gate it may not, as before: a start inside the floor itself is not led out by the gate - its leg is
+// spliced - while with no floor it is, and a start clear at the floor ships unchanged.
+check("25e. ... AND A GATE GIVEN A FLOOR KEEPS IT: in the standoff's re-gate (a 19.5 m margin, the 3 m buffer its floor) "
+      + "a start 1 m off the pier's face or inside the pier is not led out - its first leg is spliced - while with no "
+      + "floor it is (not spliced), and a start 4 m off ships unchanged with the floor",
+      () => {
+        const g = (n0, o) => { const r = [LL(0, n0), LL(5, 60), LL(0, 120)];
+                               return gateLegClear(r, [LL(0, n0), LL(-30, 70), LL(0, 120)], F, PIER, 19.5, o).splices; };
+        return blocked(F.toEN(LL(0, 47)), PIER, BUF) && g(47, { floor: BUF }) > 0 && g(44, { floor: BUF }) > 0
+            && g(47, {}) === 0 && g(44, {}) === 0 && !blocked(F.toEN(LL(0, 50)), PIER, BUF) && g(50, { floor: BUF }) === 0;
+      },
+      () => { const g = (n0, o) => { const r = [LL(0, n0), LL(5, 60), LL(0, 120)];
+                                     return gateLegClear(r, [LL(0, n0), LL(-30, 70), LL(0, 120)], F, PIER, 19.5, o).splices; };
+              return "splices with the floor: 1 m off " + g(47, { floor: BUF }) + ", inside " + g(44, { floor: BUF })
+                     + ", 4 m off " + g(50, { floor: BUF }) + "; with none: " + g(47, {}) + ", " + g(44, {}); });
 
 // ── A BUFFER OF INFINITY (the review of 2026-11-29: F3 of the adversarial review) ────────────────────────────────────────
 // snapClearLL stepped by the buffer, so at Infinity the step never advanced: the loop - and routeAroundSeg, which asks it

@@ -457,8 +457,9 @@ the checks that read its renamed fixtures, green on both); the three open, and w
 are listed in its Outcome; the report is [docs/review-2026-11-29.md](docs/review-2026-11-29.md). What an
 operator can see of it: a route keeps its buffer on the leg from each end into the search's grid, and
 from a berth alongside is led out no nearer what she lies alongside than she is, less a quarter of the
-buffer, never under 0.05 m (a berth nearer than that, and a Go-To's smoothed first leg out of one, are
-open: 58, 59); a berth far up a long slip is refused, in words that do not yet say why; a row of rocks
+buffer, never under 0.05 m - held exactly, and again after the smoothing, since 2026-12-11 (58 and 59: a
+leg out of a berth that near came 0.019 m off a pier between two of the check's points, and a Go-To's
+smoothed first leg 0.8 mm off); a berth far up a long slip is refused, in words that do not yet say why; a row of rocks
 too close to pass between reads as a wall, and the raster closes some narrow water it used to leave
 open; a goal across the 180th meridian no longer sends the planner round the world (the chart read
 across 180 degrees is still open, so a Go-To there is still refused), and a passage

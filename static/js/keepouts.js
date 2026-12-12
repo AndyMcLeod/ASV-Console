@@ -2507,11 +2507,18 @@ export function blockedInfo(p, ko, buf) {
  * it - or one of the leg's ends, which are sampled exactly; so a keep-out within `buf` of the leg is within
  * hypot(buf, h/2) of a sample - and that radius is what DETECTS one. A sample that answers blocked at it but not at
  * the buffer has a keep-out in the slack: the leg's nearest point to it lies within h of that sample, and that stretch
- * is asked again at the buffer itself, LEG_FINE_M apart (a slack of 0.4 mm at a 3 m buffer). So the answer is the
- * buffer's, to a millimeter, in both directions: a leg 2.9 m off is refused, one 3.1 m off is clear - the refinement
- * only runs where something is near, so a leg in open water costs what it always did.
+ * is asked again at the buffer itself (stretchClear). So the answer is the buffer's, to LEG_SLACK_M, in both
+ * directions: a leg 2.9 m off is refused, one 3.1 m off is clear - the refinement only runs where something is near, so
+ * a leg in open water costs what it always did.
+ * ⚠ AT ANY RADIUS (the review of 2026-11-29, its 58; 2026-12-11). That stretch was asked at points LEG_FINE_M (0.1 m)
+ * apart, which leaves r - sqrt(r^2 - 0.05^2): 0.4 mm at a 3 m buffer, but at END_CLEAR_M's 0.05 m the whole radius - a
+ * leg out of a berth 0.2 m off a pier's end, asked to keep 0.05 m, passed it 0.019 m off between two points (20 of
+ * 3,680 such end legs). The stretch is BISECTED now, each half asked at its middle at hypot(r, half its length), to a
+ * length that leaves LEG_SLACK_M at that radius.
  */
 export const LEG_FINE_M = 0.1;
+/** The most a leg legClear passes may come nearer what blocks it than the radius asked, at any radius (stretchClear). */
+export const LEG_SLACK_M = 1e-4;
 export function legClear(a, b, frame, ko, buf) {
   return legClearEN(frame.toEN(a), frame.toEN(b), ko, buf);
 }
@@ -2553,11 +2560,26 @@ function sampledClear(ae, be, L, buf, hit) {
     const p = at(i / n);
     if (!hit(p, r)) continue;                         // nothing could lie within the buffer of the leg near this sample
     if (hit(p, buf)) return false;                    // within the buffer of the sample itself
-    const m = Math.max(1, Math.ceil(2 * h / LEG_FINE_M));
-    for (let j = 0; j <= m; j++) {                    // the stretch within h either side, at the buffer
-      const t = (i - 1 + 2 * j / m) / n;
-      if (t > 0 && t < 1 && hit(at(t), buf)) return false;
-    }
+    // the stretch within h either side, at the buffer - to LEG_SLACK_M
+    if (!stretchClear(at, Math.max(0, (i - 1) / n), Math.min(1, (i + 1) / n), L, buf, hit)) return false;
+  }
+  return true;
+}
+/** Is no point of the leg's stretch t0..t1 (`at(t)`, the leg `L` long) within `r` of what blocks it - to LEG_SLACK_M?
+ *  Its ends are asked at r; then each piece at its middle: blocked at r, it is not; clear at hypot(r, half its length),
+ *  it is - the point of the piece nearest what blocks it is one of its ends, asked, or perpendicular to the leg, and so
+ *  within half its length of the middle along it; else it is halved. A piece whose ends and middle are clear at r and
+ *  no longer than `lMin` comes no nearer than sqrt(r^2 - lMin^2/16), which is r less LEG_SLACK_M (a piece of 12.6 mm at
+ *  0.05 m, 98 mm at 3 m). Bisected only where something is near. */
+function stretchClear(at, t0, t1, L, r, hit) {
+  if (hit(at(t0), r) || hit(at(t1), r)) return false;
+  const lMin = Math.max(1e-3, 4 * Math.sqrt(Math.max(0, 2 * r * LEG_SLACK_M - LEG_SLACK_M * LEG_SLACK_M)));
+  const stack = [[t0, t1]];
+  while (stack.length) {
+    const [a, b] = stack.pop(), m = (a + b) / 2, w = (b - a) * L / 2, pm = at(m);
+    if (hit(pm, r)) return false;
+    if (!hit(pm, Math.hypot(r, w)) || 2 * w <= lMin) continue;
+    stack.push([a, m], [m, b]);
   }
   return true;
 }

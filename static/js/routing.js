@@ -620,7 +620,7 @@ export const END_CLEAR_M = 0.05;
 /** The radius a leg into (or out of) an endpoint `p` (frame meters) INSIDE the margin keeps: no nearer what blocks it
  *  than `p` itself is, less a quarter of the buffer - the radius gateLegClear asks of the run out of a blocked start
  *  (its `clearOf`, the largest radius clear round a point, by halving to the buffer, less a quarter of the buffer) -
- *  and never under END_CLEAR_M, a floor the gate's own does not have.
+ *  and never under END_CLEAR_M - the floor the gate's run out of a blocked start keeps too, since 2026-12-11 (its sRun).
  *  ⚠ (the adversarial review of 2026-11-29, F2): at END_CLEAR_M alone the leg out of an endpoint 1.8 m off a pier's end
  *  came round the end 0.07 m off it at a 5 m buffer, and a survey hop shipped it. */
 export function endClearEN(p, ko, buf) {
@@ -4988,13 +4988,19 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
   const clearOf = (p) => { let lo = 0, hi = buf; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (blocked(p, ko, m)) hi = m; else lo = m; } return lo; };
   const S0 = frame.toEN(start), G0 = frame.toEN(goal);
   const sNear = startIn ? clearOf(S0) - buf / 4 : 0, gNear = goalIn ? clearOf(G0) - buf / 4 : 0;
+  // ⚠ ... AND NEVER UNDER END_CLEAR_M, ASKED OF THE WHOLE RUN (the review of 2026-11-29, its 59; 2026-12-11). The run was
+  // asked at its samples alone, a sixth of the buffer apart, and with no floor - a start nearer than a quarter of the
+  // buffer, nothing at all - so a first leg legPath had led out 0.645 m off, which the smoothing then moved, shipped
+  // 0.0068 m off the pier (24 of 1,576 Go-To first legs nearer than the rule, the worst 0.8 mm). The run is the leg's
+  // stretch from the endpoint to its first sample clear at the buffer, asked as legPath's `ends` ask theirs: clearButEnds
+  // at the endpoint's endClearEN, exact to LEG_SLACK_M - the same law, run again on what the smoothing made.
+  const sRun = startIn ? Math.max(END_CLEAR_M, sNear) : 0, gRun = goalIn ? Math.max(END_CLEAR_M, gNear) : 0;
   // ... and in a gate whose margin stands above the law the route has already passed (the
   // standoff's re-gate, `opts.floor` the buffer), the run may come as near as that law: asked
   // there no nearer than the endpoint less a quarter of the standoff, a start 10.8 m off land
   // whose leg came in to 4.9 m was spliced into a 3 m dog-leg and a 101 degree turn.
   const lowFloor = opts.floor != null && opts.floor < buf;
-  const sLim = lowFloor ? opts.floor : sNear, gLim = lowFloor ? opts.floor : gNear;
-  const noNearer = (q, r) => r <= 0 || !blocked(q, ko, r);
+  const sLim = lowFloor ? opts.floor : sRun, gLim = lowFloor ? opts.floor : gRun;
   // the search's own way from (near) A to (near) B, joined to them by clear legs, or null
   const fbEN = (fallback || []).map((p) => frame.toEN(p)), fbCum = fbEN.length > 1 ? cumEN(fbEN) : null;
   const lenLL = (r) => { let L = 0; for (let k = 1; k < r.length; k++) L += frame.distTo(r[k - 1], r[k]); return L; };
@@ -5020,13 +5026,19 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
     // (and never a leg that CROSSES a charted edge - the 2026-10-16 review, finding 1: the run out of a berth 0.8 m off
     // a pier drawn as a line was exempt across it, its samples 0.5 m apart never nearer the line than the start was)
     if (legCrosses(out[i - 1], out[i], frame, ko)) return false;
-    const s = pts(out[i - 1], out[i]), bl = s.map((q) => blocked(q, ko, buf));
-    let lo = 0, hi = s.length - 1;
-    if (startIn && bl[0] && inLead(i - 1)) while (lo <= hi && bl[lo] && noNearer(s[lo], sLim)) lo++;
-    if (goalIn && bl[hi] && inTrail(i)) while (hi >= lo && bl[hi] && noNearer(s[hi], gLim)) hi--;
-    if (lo === 0 && hi === s.length - 1) return false;                   // in neither run
+    const s = pts(out[i - 1], out[i]), bl = s.map((q) => blocked(q, ko, buf)), last = s.length - 1;
+    const fromS = startIn && bl[0] && inLead(i - 1), toG = goalIn && bl[last] && inTrail(i);
+    let lo = 0, hi = last;
+    if (fromS) while (lo <= hi && bl[lo]) lo++;
+    if (toG) while (hi >= lo && bl[hi]) hi--;
+    if (lo === 0 && hi === last) return false;                           // in neither run
+    const LL = (k) => frame.fromEN(s[k].e, s[k].n);
+    // each run asked whole at its endpoint's radius (see sRun): only her own start (goal) may lie within it, where she
+    // touches what blocks it (clearButEnds' own run) - and never under a floor the gate is given, as before
+    if (lo > 0 && !clearButEnds(out[i - 1], LL(Math.min(lo, last)), frame, ko, sLim, i === 1 && !lowFloor, false)) return false;
+    if (hi < last && !clearButEnds(LL(Math.max(hi, 0)), out[i], frame, ko, gLim, false, i === out.length - 1 && !lowFloor)) return false;
     if (lo > hi) return true;                                            // all of it is
-    return legClear(frame.fromEN(s[lo].e, s[lo].n), frame.fromEN(s[hi].e, s[hi].n), frame, ko, buf);
+    return legClear(LL(lo), LL(hi), frame, ko, buf);
   };
   let splices = 0;
   for (let i = 1; i < out.length;) {
