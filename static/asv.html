@@ -23778,8 +23778,9 @@ async function planInsideChart(pts, opts, plan, what){
     // says so too: the route search holds the page's thread for seconds, and the banner up then is the one they read.
     const n = " (" + round + " of " + CHART_WIDEN_ROUNDS + ")…";
     const ask = {say: what + ": the route ran past the water the chart was read over - reading the chart along it" + n, keep: true, read: rd};
-    if(!await ensureNogoCovers(want, CHART_WIDEN_PAD_M, ask)){
-      gone = off(); if(gone) return gone;
+    const widened = await ensureNogoCovers(want, CHART_WIDEN_PAD_M, ask);
+    gone = off(); if(gone) return gone;                 // (a Stop pressed during that read, answered or not: the plan's own water not read again for a plan withdrawn)
+    if(!widened){
       why = rd.late ? "the chart could not be read along it: " + lateWhy()
                     : "the chart could not be read over it (" + (ask.failed || nogo.note || "no extract") + ")";
       cause = rd.late ? "late" : "failed"; break;

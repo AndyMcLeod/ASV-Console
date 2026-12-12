@@ -1206,6 +1206,27 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
                   + seen10n.length + " plan(s), " + reads10n + " read(s) of the vessels | the approach's: "
                   + JSON.stringify(got10nA && { withdrawn: got10nA.withdrawn, error: got10nA.error }) + ", "
                   + seen10nA.length + " plan(s), " + reads10nA + " read(s) of the vessels");
+      // 10o. ... AND ONE PRESSED DURING A WIDE CHART READ THAT STILL ANSWERS (2026-12-08). The stand-down after that read
+      // stood in its failure branch alone, so a read that answered went on to read the plan's own water again - a second
+      // chart read, for a plan already withdrawn - and the Stop was asked only after it. (A Stop aborts a read it finds
+      // waited on - commandReads; this is the read that answers all the same.) Asked as the wide read ends now, answered
+      // or not: the last chart read is the wide one.
+      // PROVEN BY MUTATION, 2026-12-08 - sidecar mutants of the page (ASV_HTML), each one change: the wide read's
+      // stand-down back in its failure branch alone (the page before), dropped, or asked and not returned - 10o catches
+      // all three, and no other check here does. (A stand-down moved into a branch after another read or plan, or before
+      // any await, is route_worker.js 13's: 3 more mutants, caught there.)
+      let got10o = null, seen10o = [], reads10o = -1, pads10o = [];
+      try {
+        got10o = await runWith((pts, padM) => { if (padM === CHART_WIDEN_PAD_M) { routeStopGen++; routeStopName = "STOP"; } },
+                               () => P.planNogoRoute(A, B, {}), "Go-To");
+        seen10o = seen.slice(); reads10o = reads; pads10o = covers.map((c) => c.padM);
+      } finally { routeStopName = null; }
+      check("10o. ... and a STOP pressed during a WIDE CHART READ that still answers withdraws the plan as that read ends - "
+            + "the plan's own water not read again, no vessels read again, no plan made again",
+            () => w10m(got10o) && seen10o.length === 1 && reads10o === 1
+                  && pads10o.filter((m) => m === CHART_WIDEN_PAD_M).length === 1 && pads10o[pads10o.length - 1] === CHART_WIDEN_PAD_M,
+            () => JSON.stringify(got10o && { withdrawn: got10o.withdrawn, error: got10o.error }) + ", " + seen10o.length
+                  + " plan(s), " + reads10o + " read(s) of the vessels; the chart reads' pads, in order: " + JSON.stringify(pads10o));
     } finally { Date.now = realNow; globalThis.fetch = realFetch; nogo.ais = null; onCover = null; routeStopName = null; }
   }
 

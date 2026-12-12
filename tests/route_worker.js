@@ -52,6 +52,19 @@
 //   rule allows - no stand-down after the approach's plan made again (the one before the return asks next, with a banner
 //   taken down and a log line between) and none before the return (every await asks its own). Two controls stay green:
 //   a stand-down ADDED after a paint wait - the count went red on that - and a comment naming plan() and await plan().
+//
+// AND 13's STAND-DOWNS AT THE AWAIT'S OWN LEVEL (2026-12-08). The widening read's stand-down stood in its failure branch
+// alone, and 13, reading text, counted it; it now counts a stand-down only at the await's own brace depth or shallower.
+// 6 sidecar mutations RUN (ASV_HTML), each one change, this suite and tests/chart_box.js run on each, 6 of 6 caught by 13:
+//   * the wide read's stand-down back in its failure branch alone (the page before)       -> 13, and chart_box.js 10o
+//   * no stand-down after the wide read at all; or one asked there and not returned        -> 13, and chart_box.js 10o
+//   * the open water's stand-down in a branch (if(!rd.late))                               -> 13 alone
+//   * the first plan's stand-down in a branch (if(p))                                      -> 13 alone
+//   * the first stand-down, before any await, in a branch (if(rd))                         -> 13 alone (askedFirst)
+//   The last three passed the rule as it was: the text was there. Two controls stay green - a stand-down ADDED in a
+//   branch after the approach's read, its own kept; and the open water's read in a block of its own, its stand-down
+//   after the block. (A third, a brace in a string, could not be run: grab, here and in chart_box.js, counts braces raw
+//   and ran on past the function's end - both suites stopped at limit.py's 600 s bound.)
 
 // --- crash guard: a throw outside a check() must still REPORT ------------------------
 function __crash(e) {
@@ -738,9 +751,13 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
   // off a read. Now: planInsideChart asks once before it awaits anything (a Stop pressed during the caller's own read),
   // and everything it awaits but a timer wait - its points read again, the open water's, the vessels', each widening,
   // the approach's end, each plan - is followed by the stand-down before its next await or its return. An async
-  // function written inside it (readAgain) is asked where it is called. (The stall wait's own stand-down is driven in
-  // tests/chart_box.js 10m; a paint wait before a plan made again has none, as in 2026-11: a Stop pressed during it is
-  // seen after the read that follows it, before the plan.)
+  // function written inside it (readAgain) is asked where it is called. (A timer wait's own stand-down is driven, not
+  // held here: the stall wait's in tests/chart_box.js 10m, each paint wait's in 10n.)
+  // AT THE AWAIT'S OWN LEVEL (2026-12-08): a stand-down counts where every path from the await reaches it - at the
+  // await's own brace depth or shallower, never inside a branch opened after it. The widening read's stood in its
+  // failure branch alone until 2026-12-08, and the text alone counted it: a read that answered went on to read the
+  // plan's own water again before the Stop was asked (tests/chart_box.js 10o drives that). The first stand-down counts
+  // at the body's own level only.
   const STAND = "gone = off(); if(gone) return gone;";
   const picOwn = (() => {   // its body, the comments out, and each async function written inside it emptied
     let s = PIC.slice(PIC.indexOf("{") + 1, PIC.lastIndexOf("}")).replace(/\/\/[^\n]*/g, "");
@@ -752,10 +769,18 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
     }
     return s;
   })();
+  // each position's brace depth in it (0: the body's own statements), its braces counted raw, as grab counts them (a
+  // brace in a string there would already have run grab on past the function's end)
+  const depth = []; let level = 0;
+  for (let k = 0; k < picOwn.length; k++) { depth.push(level); if (picOwn[k] === "{") level++; else if (picOwn[k] === "}") level--; }
+  const standsIn = (from, to, atMost) => {         // a stand-down in [from, to) at depth atMost or shallower
+    for (let k = picOwn.indexOf(STAND, from); k >= 0 && k < to; k = picOwn.indexOf(STAND, k + 1)) if (depth[k] <= atMost) return true;
+    return false;
+  };
   const awaits = [...picOwn.matchAll(/\bawait\s+(new Promise|[\w.]+)/g)];
   const asked = awaits.filter((m) => m[1] !== "new Promise");
   const unasked = asked.filter((m) => { const n = awaits.indexOf(m);
-    return !picOwn.slice(m.index, n + 1 < awaits.length ? awaits[n + 1].index : picOwn.length).includes(STAND); });
+    return !standsIn(m.index, n + 1 < awaits.length ? awaits[n + 1].index : picOwn.length, depth[m.index]); });
   const wire13 = {
     estimate: /planOffThread\(\{op: "nogo"[^\n]*"est"\)/.test(tec) && !/= planNogoRoute\(/.test(tec),
     stop: /routeStopPressed\("STOP"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/stop"\)/.test(stopH),
@@ -764,7 +789,7 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
     estop: estopH.indexOf("guiConfirm") < estopH.indexOf('if(on) routeStopPressed("E-STOP")'),
     callersSearch: /let p = await plan\(\)/.test(PIC) && /p = await plan\(\);/.test(PIC) && !/supervisorBusy/.test(PIC),
     off: /const off = \(\) => routeStopGen !== stopWas \? withdrawn\(\)/.test(PIC),
-    askedFirst: awaits.length > 0 && picOwn.indexOf(STAND) >= 0 && picOwn.indexOf(STAND) < awaits[0].index,
+    askedFirst: awaits.length > 0 && standsIn(0, awaits[0].index, 0),
     askedAfterEach: asked.length > 0 && !unasked.length,
     planHere: /await supervisorBusy\(\);\s*\n\s*try\{ return here\(\); \}\s*\n\s*finally\{ supPlanEnd = Date\.now\(\); \}/.test(PH),
   };
@@ -777,7 +802,7 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
         () => [...wiring.filter((w) => !(w.through && w.checks)).map((w) => w.fn + (w.through ? "" : " not through planOffThread")
                  + (w.checks ? "" : " not checking withdrawn")),
                ...Object.entries(wire13).filter(([, v]) => !v).map(([k]) => k
-                 + (k === "askedAfterEach" && unasked.length ? " (no stand-down after: " + unasked.map((m) => m[1]).join(", ") + ")" : ""))]
+                 + (k === "askedAfterEach" && unasked.length ? " (no stand-down at its own level after: " + unasked.map((m) => m[1]).join(", ") + ")" : ""))]
               .join("; ") || "all eight callers wired; a Stop asked first and after each of planInsideChart's "
               + asked.length + " reads and plans");
   // 13b (2026-11-08). Each survey's own legs at the water it was cut for: Upload asks for them INSIDE its planning (a
