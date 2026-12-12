@@ -18,6 +18,60 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-12 — CLAUDE.MD CUT TO A SHORT GUIDE, ITS HISTORY MOVED HERE; THE STATUS REPORT AS THE OPERATOR EDITED IT, ITS PDF MADE AGAIN; THE OLD WORKTREES AND SIDE BRANCHES GONE
+
+Step 7 of the outstanding-issues list of 2026-12-11 (items 19-21), under the operator's overnight word: "Attempt to
+complete all items using your best recommendation for each." COMMITTED on fix/housekeeping as `fe65237` THROUGH THE
+HOOK, no --no-verify: all 198 suites passed in 34 minutes; master FAST-FORWARDED from `359658d` to it and was pushed
+to origin/master with this handoff. Made in the worktree D:\Claude\ASV-step7 from master `359658d` (the rescued
+stand-down fix and its handoff).
+
+**Item 21, CLAUDE.md.** It was 1,951,047 bytes and 6,503 lines; its START HERE line alone was 743,282 characters,
+so the file no longer loaded at a session's start and a local note (CLAUDE.local.md, never committed) stood in for it.
+Now it is 30,993 bytes and 399 lines: lines 1-67 as they were (what the project is, the sanitization rule -
+tests/sanitization.py check 3 still finds the sibling named there, its positive control), "Where things stand" and
+"How work is done here" new, and the standing sections from "## Run it" on, five stale lines corrected (the hook runs
+every suite; the handoff's new place, twice; "proven by mutation"; a pointer to "the top of this file") and their
+prose in American spelling (behaviour, colour and centre twice each, modelled and litres once). Everything from START HERE to the old "OLDER HANDOFFS" pointer - 6,132
+lines, 1,922,605 bytes - moved VERBATIM to this file as span 0, under a new header: the START HERE line split before
+each "Then, **" into 19 paragraphs, no word changed (checked: the moved text, the splits undone, equals the lines
+it came from, byte for byte). The pointer section was dropped; this file's header says what it said. The technical
+manual's document-set table, the development guide's loop and its 7.3, and ASV_BEHAVIORS_PLAN.md say where the handoff
+is now; the documents rebuilt (the technical manual and the development guide changed). Once this landed on master,
+CLAUDE.local.md went to the Recycle Bin and the claudeMdExcludes entry left .claude/settings.local.json (both local,
+neither tracked), as that note said to do when the file was cut: CLAUDE.md loads by itself again.
+
+**Item 19, the status report.** docs/asv-console-status-report-2026-12-09.docx, edited by the operator in Word after it
+was committed (about 20 lines of their own prose: "critical review", "six reviewing agents", "Speed is ordered by
+knots within the scope of the given ASV" and the like; Word added its own fontTable, settings, theme and webSettings
+parts), is committed as they left it - nothing in it changed here. Its PDF, tracked beside it and stale, is made again
+from it by the same headless LibreOffice conversion tools/build_pdfs.py gives the manuals (4 pages). There is
+no generator for the report in the repo: it was written once, by hand.
+
+**Item 20, the worktrees and side branches** - removed after the work commit landed, each looked at first:
+- .claude/worktrees/focused-edison-50fa31 - an old session's, clean, its branch merged;
+- .claude/worktrees/frosty-chandrasekhar-adb917 - an old session's, clean; its branch's work landed as `2c3e364`;
+- .claude/worktrees/vibrant-mahavira-9c3f60 - an old session's, holding 8 staged changes: the stand-down fix rescued and landed tonight as `e43b173`;
+- D:/Claude/ASV-spell - the spelling sweep's, holding 98 uncommitted changes - every one on master already;
+- D:/Claude/ASV-step3 - step 3's, clean, merged;
+- D:/Claude/ASV-step4 - step 4's, clean, merged;
+- D:/Claude/ASV-step5 - step 5's, clean, merged;
+- D:/Claude/ASV-step6 - step 6's, clean, merged - its folder was held by a console left running from step 6's check in a browser, stopped, and the folder then cleared;
+- D:/Claude/ASV-vessel - step 2's, clean, merged;
+- D:/Claude/ASV-wayhome - step 1's, clean, merged;
+- D:/Claude/ASV-rescue - the rescue's, clean, merged.
+Branches deleted, each with its last commit, so any can be made again while its objects last (`git branch <name>
+<hash>`): claude/focused-edison-50fa31 `01616c4`, claude/frosty-chandrasekhar-adb917 `53f8538`, claude/gracious-austin-4d80bd `15515b5`, claude/great-merkle-c41eca `560ffe4`, claude/laughing-cerf-1a22d6 `c2ad03b`, claude/serene-diffie-d4c6ae `8b90805`, claude/vibrant-mahavira-9c3f60 `9cffb30`, feat/ask-card `3196097`, feat/ask-manuals `6e45ae3`, feat/ask-model `a248b0b`, fix/chase-wayin `8623b23`, fix/end-legs `7143e33`, fix/imports-polish `f08fa51`, fix/reliability `425c094`, fix/spelling-sweep `425c094`, fix/vessel-files `ec3abaa`, fix/way-home `b6dc970`, fix/stand-down-wide-read `359658d`. All were merged into master but claude/frosty-chandrasekhar-adb917 (`53f8538`, "a malformed
+vessel file ends in a sentence"), whose work landed as `2c3e364` with the same subject - every line it added is there
+but seven of its suite's comment and check lines, which `2c3e364` words differently. D:\Claude\ASV-spell's 98
+uncommitted changes, the spelling sweep, were all on master already (every added line there but nine, which step 6
+edited again). The vibrant-mahavira worktree's staged work is the rescued fix landed just before this. D:\Claude\ASV-spell-scratch,
+the sweep's scratch folder (300 MB of scans and a tree copy, never in git), was left where it is: it is outside the repository, and a folder of that size goes at the operator's word, not overnight.
+
+LEFT OPEN: step 8, the read-only port and then a login, before any network or field use - next. Step 9 stays parked,
+waiting on others: the protocol capture (a live session recorded between the boat and its existing control software),
+where the Ask-the-manuals model runs, and water trials.
+
 <!-- span 0 of 3+1: moved 2026-12-12 -->
 
 ## ⇒ START HERE (handoff refreshed 2026-12-12 — **A STOP PRESSED DURING THE WIDE CHART READ WITHDRAWS THE PLAN AS THAT READ ENDS, ANSWERED OR NOT; THE ROUTE WORKER'S RULE COUNTS A STAND-DOWN ONLY AT ITS AWAIT'S OWN LEVEL (2026-12-12: work found staged and never committed in an old worktree, landed under the operator's overnight word, "Attempt to complete all items using your best recommendation for each" - COMMITTED on fix/stand-down-wide-read as `e43b173` THROUGH THE HOOK, no --no-verify: all 198 suites passed in 45 minutes; master FAST-FORWARDED from `f08fa51` to it and was pushed to origin/master with this handoff. Made in the worktree D:\Claude\ASV-rescue, from master `f08fa51` (step 6 and its handoff); git there needs -c safe.directory=D:/Claude/ASV-rescue).** WHERE IT WAS: .claude/worktrees/vibrant-mahavira-9c3f60 (branch claude/laughing-cerf-1a22d6 at `c2ad03b`) held 8 staged changes and no commit - the fix for the OPEN observation of 2026-12-08, that the widening read's stand-down stood in its failure branch alone. Step 7's last look before removing the old worktrees found it. Its code, tests and the hook's advice were saved as a patch and applied with `git apply --3way` onto master `f08fa51`: static/asv.html, tests/chart_box.js and tests/route_worker.js cleanly; the hook's chart_box.js advice and the technical manual's chart_box.js entry met step 6's edits to the same lines (its "gray", its "**Proven by mutation**") and were merged by hand, the rescue's words on step 6's lines; the documents rebuilt here (the technical manual alone changed). THE FIX (planInsideChart): `const widened = await ensureNogoCovers(want, CHART_WIDEN_PAD_M, ask); gone = off(); if(gone) return gone; if(!widened){...}` - the Stop asked as the read ends, answered or not. Before, a read that answered went on to read the plan's own water again (`ensureNogoCovers(pts, null, {keep: true})`), a second chart read for a plan already withdrawn, and the Stop was asked only after it. THE TESTS: chart_box.js 10o, a STOP pressed during a wide read that still answers - one plan, one read of the vessels, one wide read and that the last chart read; route_worker.js 13 counts a stand-down only at the await's own brace depth or shallower (`depth[]`, `standsIn`), and askedFirst only at the body's own level. PROVEN BY MUTATION again here, on two sidecar copies of this tree run side by side, each mutant one change to the page: R1 the stand-down back in the failure branch alone (the page before), R2 dropped, R3 asked and not returned - each for 10o and 13; R4 the open water's, R5 the first plan's, R6 the first one's (before any await) moved into a branch - each for 13 alone; and two controls that must pass both suites, K1 a stand-down added in a branch after the plan's own water is read again, K2 the open water's read in a block of its own with its stand-down after the block. All six were caught - R1-R3 by both suites, R4-R6 by 13 alone - and both controls passed. Suites after it: chart_box.js (64), route_worker.js (29), precommit_hook.py (12), docs_valid.py (9), sanitization.py (5), spelling.js (16) - and then the hook's full run at the commit, 198 of 198. LEFT OPEN: steps 7 (housekeeping: the report .docx, the worktrees and branches - vibrant-mahavira's may go now that its work is here - and cutting this file down), 8 (the read-only port, then a login, before any network use) and 9 (parked items).
