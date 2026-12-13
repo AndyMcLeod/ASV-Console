@@ -18,6 +18,164 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — THE GUARD KEEPS WATCH OVER AN EMPTY CHART: A WHOLE READ THAT FOUND NOTHING TO KEEP OUT OF IS A MODEL, AND EVERY RUN SAYS HOW LONG THE GUARD WAS OFF
+
+Step 2 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for its
+step 1, below this one). The operator's words: "carry on with best recommendaations" and "complete all steps as best
+you can." COMMITTED on fix/guard-open-water as `803539d` THROUGH THE HOOK, no --no-verify: all 202 suites passed in
+37 minutes; master FAST-FORWARDED from `20ae739` to it and pushed to origin/master with this handoff. Made in the
+worktree `.claude/worktrees/guard-open-water` from master `20ae739`, by three agents in turn - the chart model; the run
+totals on the console; the page's part, the word and the documents - each checked by the session before the next
+began.
+
+**What went wrong.** On that day's passage the chart was read again in open water, 3 km on, and the read came back
+whole and found nothing to keep out of. `rebuildNogo` ended `nogo.ready = n > 0`, so a read that succeeded and found
+nothing was taken for no read at all. For 26 minutes 42 seconds of a run at 9.6-9.8 kn the clearance guard did not
+assess (it returned before it looked at the traffic), the 3 km re-read never fired again (it asks `nogo.ready`
+first), every command went DIRECT with "nogo not loaded", and the Nogo row said "clear — none charted", the words it
+says over clear water. And nothing added up the guard's rungs per run: those 26 minutes were one `client:guard_level`
+row among tens of thousands, and the run's own `run_end` said nothing of them.
+
+**What it does now.**
+- **A whole read is a model.** `refreshNogo` marks `nogo.read` in one place, the success path, only when no square
+  failed, no layer the model acts on is missing and no band's coverage went unread; every stand-down clears it, and so
+  do `resetForNewArea` and `chartForSpawn`. `rebuildNogo`: `nogo.ready = n > 0 || (nogo.read === true && !untrusted)`.
+- **NOT TRUSTED.** `buildKeepouts` counts, in its one pass, the features it CLASSED as keep-outs (`classed`): a model
+  that built nothing from features that should have been keep-outs (geometry the walkers cannot read - Esri rings, a
+  degenerate shape) is not in force and says "NOT trusted: the model built no keep-out from N chart feature(s) that
+  should be one"; a builder that gives no count is not believed.
+- **The Nogo row** reads "clear — none charted · floor N m" over an empty model in force; "nothing enforced" (amber)
+  when land, depth or hazards is switched off; " · NOT re-read" (amber) beside ANY kept model while a re-read has
+  failed; and the reason, in amber, when the chart was read but no model is in force. The banner has three forms:
+  zones; established empty ("...the guard watches the AIS traffic over it"); NOT established.
+- The chart image is never read over a model with no keep-outs; the berth latch spends no attempt on one;
+  `client:model` carries `read` and `n_features`.
+- **Every `run_end` carries `guard_s`**: the run's seconds by the guard's rung (`off`, `blind`, `clear`, `slow`, `hold`,
+  `edge`, `helm`), counted by the recorder from the frames, so every run has it, page or no page - with `unreported`
+  for time no supervising tab reported: no tab held the post, the holder was silent past `SUPERVISOR_STALE_S`, it had
+  posted no rung, or more than `GUARD_GAP_S` (5 s) passed between two frames (the console was not running). Each
+  posting tab's rungs are kept apart and only the holder's count (`supervisor_reporting`, the rule the stand-down's
+  snapshot now asks too); only the ladder's seven words are taken (the word becomes a key of the record); a fault in
+  the count costs the run its `guard_s`, never its records. Playback's run line says `guard OFF m:ss · blind m:ss ·
+  not reported m:ss` when there was a second or more of it.
+- **The rung is posted again when the console would not have it**: `logWakeTick` compares the frame's `boot_id`
+  (`logBootWas`) and a new one - a console restart, but also a Reset, a Spawn, a vessel or port switch: the page cannot
+  tell them apart - resets every change-only latch as a wake does, never on the first frame a page sees; and
+  `logGuardLevel` posts the rung again when its tab TAKES the post (`guardLevelSup`), for a tab the console's handful
+  of eight had let go. A post again carries `prev` null, so it never reads as a change.
+- **GUARD OFF, in red, in the ALERTS card** (`#guardOffBar`, drawn by `guardOffSay()` at the end of `onState`) while
+  a run is in progress - running or paused - on the supervising tab and the guard is off by `logGuardLevel`'s own rule:
+  "GUARD OFF — <no keep-out model (why) | no position fix | the guard has not assessed her yet> · shore, depth and
+  other vessels are NOT being watched on this run: keep the lookout yourself", with one HISTORY entry an episode. A
+  bar of its own, not a rung of the guard bar: that bar is drawn only by the ladder (whose no-model branch returns
+  before it), it is one slot whose buttons a held offer owns, and nine suites lift `clearanceGuard`.
+
+**What now happens offshore for the first time** (all foreseen by the plan): the guard watches the AIS traffic in open
+water - slows, holds, routes round a contact, shows its bar, records live levels; the 3 km re-read runs (a 10 km box
+every 3 km of travel, about every 10 minutes at 9.7 kn); commands are held to the water that was read, as they always
+were near a coast - a Go-To, RTH, Transit or Upload whose points lie outside the read box reads the chart over them
+first and is REFUSED, in words, past 2° on a side or for a point in water no chart covers or whose chart failed, where
+it went DIRECT before (a plain RTH is boxed only within `RTH_MAX_M`, past which the way home is a passage, and a
+passage section is about 20 km, so the size refusal reaches neither); open water first's wider read runs for long
+legs; a hold ships a disc and re-certifies it as contacts move; the NOGO button toggles the overlay instead of reading
+again. Totals of `guard_s` from before this change and after it are not comparable: before it, open water read `off`.
+
+**The calls made without the operator.**
+- Decision 4 of the step is the builder's own count, as above; an untrusted model goes DIRECT with the "NOT
+  established" banner, as any model not in force always has (a refusal instead is a possible follow-up).
+- A whole read with ZERO features is believed: no worse than before for routing (direct and straight are the same
+  line), and the guard watches. Unread squares that did not fail (water no chart covers) do not stop the marker: the
+  model is in force with the amber "unread" chip, and the planners refuse those squares. "nothing enforced" counts
+  land, depth and hazards (the area switch, off by default, does not count).
+- `guard_s`: the span a frame closes is decided by that frame's holder; `GUARD_GAP_S` 5 s (frames come every 0.25 s,
+  `DT_MAX_S` is 1 s); eight posting tabs remembered, sixteen changes each, the holder's never let go; a change counts
+  from when the console receives it - under about a second late, up to about 2 s for one the page holds back under its
+  500 ms rule. A post's `frame_t` is honored only between the run's last frame and the post's arrival, which live it
+  almost never is (the recorder counts each frame by a clock read after that frame's `server_t`), and nothing already
+  counted is moved back. 'blind' is the designed reading at rest, so a run that ends in a long hold reports blind
+  time; a run driven with no page open reads all `unreported`. Neither is a fault, and the documents say so.
+- Every latch is reset on a new boot id, not only the rung's: a record said again in a recording that continues
+  falsifies nothing, and one missing from a new file loses what the guard worked against. On taking the post only the
+  rung's latch is reset.
+
+**Found on the way, each with its check.**
+- The wake's post again carried `prev` = the last level posted, which could be one posted while the log was quiet and
+  never written: now null (page_model_posts.js 8c).
+- tests/log_quiet.py never read `ASV_APP`, so a mutation run on a sidecar copy could not point it at the copy - every
+  mutant it was asked about "survived" it or was killed elsewhere, silently. It reads it now.
+- tests/mission_record.py's run never had a supervising tab: it takes the post for its own tab and beats every second
+  now, or every second of its runs reads `unreported` whether the wiring exists or not (13b).
+
+**The code.** static/asv.html (`rebuildNogo`, `refreshNogo`, `nogoReadout`, `ensureChartInk`, `maybeLatchBerth`,
+`resetForNewArea`, `chartForSpawn`, `nogoModelSig`, `logNogoModel`, `doUpload`'s confirm, `logWakeTick` and
+`logBootWas`, `logGuardLevel` and `guardLevelSup`, `guardOffSay`, `#guardOffBar` and `alertCardTidy`'s list);
+static/js/keepouts.js (`buildKeepouts` returns `classed`, drift note 12); static/js/state.js (`read:false`);
+asv_console.py (`supervisor_reporting`; `SessionLogger.GUARD_LEVELS`, `GUARD_GAP_S`, `GUARD_TABS_MAX`,
+`GUARD_CHANGES_MAX`, `guard_level`, `_guard_seen`, `_guard_count`, `_guard_walk`, `_guard_add`, `guard_s` in `_end_run`,
+`end_runs`' tail; the `/api/logevent` handler remembers a rung outside the quiet test); static/playback.html
+(`runText`).
+
+**The tests.** tests/guard_open_water.js (new, 35 checks: the page's own functions with the real modules, every
+position synthetic; 1-13b the model, the readers and the records - 22 of those 27 fail on the code before it, the five
+that pass there hold what was already true - and 14-14h GUARD OFF); tests/nogo_readout.js 4 (an empty model in force
+reads exactly "clear — none charted · floor 2.3 m"), 4b (one not in force is never "clear"), 36c and 36d made stricter;
+tests/chart_ink.js 14-14h (the fixture model holds one keep-out now); tests/page_model_posts.js 2b, 3 (`read`,
+`n_features`), 8c (a new boot id), 8d (taking the post); tests/target_record.py 19f-19t; tests/log_quiet.py 3b, 5b;
+tests/mission_record.py 13b; tests/playback_mission.js 4d; the ALERTS card's list in tests/lock_transit.js 7 and
+tests/rec_pill.js 8b.
+
+**Proven by mutation** on sidecar copies, each run starting with every named suite unmutated: the chart model 48 of 48;
+the run totals 50 of 51 - the survivor is the handler's own try round `LOG.guard_level`, which cannot change a result
+(`guard_level` never raises: its whole body is in its own try, killed as `gl_no_try` by 19j; every recorder stand-in
+the suites put in LOG's place answers any attribute) and is kept as cheap protection; the page's part and the word 39
+of 39. None killed by a crash alone.
+
+**Step 1's promised run.** All 116 server mutants of step 1 in one run on the code as committed (`b14b1fa`): 116
+killed, none by a crash, in 94 minutes. Three lost one killing check each to the review's edits of 7b, 15n and 22b
+(writer-opens-the-file, open-under-the-lock, on-during-a-gap) and are killed by their others. Two suites that timed
+out in that run had left their real consoles running for hours - the runner ended the suite and not what it had
+started; they were stopped by id, and the runner now ends the whole process tree.
+
+**The documents.** The operations manual (3.1.1, 6.2, 6.2.1, 6.5.4, 8.6, 11.1.7, 13.3, 13.4, 14.1, 16.5's GUARD OFF row),
+the technical manual (5.3.13, 6.1.5, 7.1, 7.1.1, 7.4.6, 11.1.2, the constants row for `GUARD_GAP_S`, the suite tables)
+and the quick start in both forms (they waited for "the zone count"; in open water the row says "clear — none
+charted"), rebuilt with their PDFs - the development guide's text did not change and it was left as it was; README.md,
+README_SIM.md, README_PLAYBACK.md; the hook's advice.
+
+**Not done, and seen and left.**
+- A read that is not whole is never retried by itself (it sets no `failed`, and the 3 km re-read needs `ready`): the
+  guard stays off - now saying GUARD OFF - until a command or a NOGO press reads again. True of every empty model
+  before; new: a keep read that lands not whole over a whole empty model stands it down with no automatic retry.
+- After `resetForNewArea` or `chartForSpawn`, a rebuild before the new read lands builds from the old `sea.enc`: an old
+  model with zones comes back up; an empty one stays down. The tide-tick rebuild of a stood-down model with zones still
+  brings it back (by design, nogo_readout 27g).
+- The model, chart-ink and AIS-model latches are not reset when a tab TAKES the post (only the rung's is): a tab that
+  takes over after another posted its own model records posts its model again only when it changes. One line, if
+  wanted.
+- A guard-bar rung stands frozen if the model goes away mid-rung (the ladder's no-model branch returns before the
+  bar) - with GUARD OFF now beside it. A frame with no fix runs no `clearanceGuard`, so the record and GUARD OFF keep
+  the last reading. A second GUARD OFF episode in the same words merges into the first's HISTORY line (the HISTORY's
+  own merge) and posts no new `client:history`; `guard_s` and the rung records count it all the same. Each seen in the
+  code, none shown failing.
+- No live check over a real open-water read was made: the next passage offshore is the acceptance check.
+
+**The plan since step 1.** Step 6's design (vessels under way) was challenged read-only against `20ae739`. On the feed
+in use, 79% of the samples of contacts under way within 3 km of the boat that day were on fixes over 60 s old - a
+lower bound, because the traffic service re-stamped a position as new whenever a static message arrived. So V3 (the
+closest-approach advisory) and V4 (a record per encounter) are PARKED until a receiver of the operator's own is fitted
+or their limits are set from a replay: an advisory would mostly be silent or speak of carried-forward positions.
+Decision 5 (250 m within 6 minutes, a vessel-file override) stands for when they are built. Step 6 is now the service's
+age made honest (a position only from a position report; the purge on the position's own age; a field a report marks
+not available cleared; the primary hold measured from the report's own time, and a local receiver ranked at least
+with AISHub), then the age column, then the guard's word when it cannot place a vessel under way. Steps 7 and 9 were
+challenged the same way: the chart image's split stands with a budget of 30 s, a Stop between boxes and one banner a
+command; the held mothership stands; the speed-up law moves into the vessel files with today's 1.5 kn/s, and its
+measured values and turn rate with speed are PARKED until the operator says his logged sessions may be read once more,
+read only - the design's own question for him. Step 5's wait at a Go-To's end keeps a fixed end time and never
+restarts its clock (against the design's recommendation, on its challenge's rule that every widened window must err
+toward the return).
+
+
 ## 2026-12-13 — THE RECORDER SURVIVES, AND SAYS WHEN IT IS NOT RECORDING: A WRITE THAT IS REFUSED OPENS A GAP, NOT THE END OF THE RECORDING
 
 Step 1 of a NEW plan, made on 2026-12-12 from a review of that day's passage (its nine steps close this entry). The
