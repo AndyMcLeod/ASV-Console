@@ -18,6 +18,156 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — THIS PC IS HELD AWAKE WHILE SHE RUNS, AND A SLEEP IS RECORDED: THE CONSOLE WATCHES THE PC IT RUNS ON
+
+Step 3 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for its
+step 1). The operator's words: "can the application force the PC to stay awake?", then "carry on with best
+recommendaations" and "complete all steps as best you can." COMMITTED on fix/host-awake as `587d1e6` THROUGH THE
+HOOK, no --no-verify: all 204 suites passed in 37 minutes; master FAST-FORWARDED from `92dc014` to it and pushed
+to origin/master with this handoff. Made in the worktree `.claude/worktrees/host-awake` from master `20ae739` and
+carried onto `92dc014` when step 2 landed, by three agents in turn - the console's watch; the page and playback; the
+seam between them, one real console and the documents - each checked by the session before the next began.
+
+**Why.** Nothing told the operator that the PC running the console could sleep under her: its own idle timer, a lid
+closed, the power button, or Windows' hibernate at critical battery. A sleep stops everything the console does - the
+telemetry, the guard, the recording - and it left no trace of its own: the recording simply stopped and started again,
+and on a drive that is an SD card a sleep can cost the file (the review read a sleep first wherever a log stops
+mid-run). The decisions taken without him: the console READS the lid and the power button and warns, and changes
+neither (decision 1); the keep-awake holds the SYSTEM while she is armed - her own process only, nothing set - and the
+DISPLAY too while a run is in progress (decision 2).
+
+**What the console does now** (`HostWatch`, one thread, `host-watch`, once a second):
+- **Holds the PC awake while she is armed or a run is in progress** - `SetThreadExecutionState` from the watch's own
+  thread: the system while armed, the display too while running or paused; let go at Stop (the display), at disarm
+  and E-STOP (both: the latch disarms her), and as the console stops, on the same thread, before the disconnect.
+  Asked only on a change, never once a second. It stops only the idle timer: the lid, the power button and the
+  hibernate at critical battery still sleep the PC, and the console says so at start in its own window. A refusal by
+  Windows is said once and recorded; `--no-keep-awake` asks nothing at all (every suite's console passes it:
+  tests/state_dir.py 1c reads all of their launches).
+- **Records a sleep or a stall** - `host_gap {from, to, asleep_s, how, armed, run, behavior}`, one a gap, by two clocks:
+  on Windows one that counts a suspend against one that does not (0.5 s apart is a sleep; no load moves them apart),
+  elsewhere the wall clock (30 s); a pass 30 s late is a stall. Said in the console's window with its times.
+- **Records the power** - `host_power` at start and at once on a change of source, battery saver, low or critical;
+  never a minute's. And `host_awake {held, display, why}` on every change of what is held.
+- **Reads what the lid and the power button do** (`sleeps_on`, every minute and at a change of source), and changes
+  neither.
+- **The frame's `host` block** `{awake, display, power, sleeps_on, asleep, gaps}`; `awake` is idle, held, refused,
+  off, unavailable or dead (no pass for 30 s on the clock that does not count sleep). The real link's address, which
+  was the frame's `host`, is `link_host` now: nothing read it.
+- **The stand-down names a sleep**: when supervision is lost across a sleep, its words now say "THIS PC WAS ASLEEP for
+  ... and the console did not run" (or that the console stalled, or that the wall clock moved) - before, a sleep read
+  as a tab gone.
+**What the page and playback show now.**
+- **Two bars in the ALERTS card, only while she is armed:** NOT KEPT AWAKE (red) when Windows refused the request or
+  the console's watch has stopped, and ON BATTERY (amber) when the PC is off mains - "keep-awake does not stop Windows
+  hibernating it at critical battery". Each said once in the HISTORY as it rises. No new pill on the top bar.
+- **Once per arm, one HISTORY line on what keep-awake cannot do** on this PC, from what the console read: "Closing the
+  lid or pressing the power button puts this PC to sleep or off even while she is armed: keep-awake can stop only its
+  idle timer - not the lid or the power button, and not Windows hibernating it at critical battery." - and its forms
+  for one control, none, a reading that failed, keep-awake off and not available.
+- **ONE banner at a wake**: "⚠ THIS PC WAS ASLEEP for 1 min 0 s (14:02:11 to 14:03:11): the console did not run, and no
+  clearance guard or speed governor watched her meanwhile. Read the chart and the Mission Status card before relying
+  on the console again." (and its stall and wall-clock forms), said once by the gap's start. The page's own THE PAGE
+  STOPPED RESPONDING and THIS TAB WAS ASLEEP stay quiet for a gap the PC's sleep covers by half or more (their records
+  are still written), and the stand-down's SUPERVISION LOST now says the sleep in its own words - so one sleep is one
+  banner in every order the frames arrive in. A page reached over the network says "the console's PC", not "this PC".
+- **The screen held on by the browser** (the Screen Wake Lock) on the supervising page while a run is in progress,
+  asked again when the page is shown again, let go at the run's end; never on the read-only port; silent where the
+  browser has none (it exists only in a secure context: localhost, not a page reached by address over plain HTTP).
+- **Playback**: rows for each sleep or stall ("THE PC WAS ASLEEP 1:00 · the console did not run · she was armed,
+  running (survey)"), the power changes (ON BATTERY, ON MAINS, BATTERY LOW, BATTERY CRITICAL, BATTERY SAVER, POWER
+  SOURCE UNKNOWN) and a refused keep-awake; a page stall or a tab asleep inside a PC's sleep is labeled the PC's, "not a
+  fault of the page"; and a PC row on the Session card. An older recording, whose frames carried the link's address as
+  `host`, reads "—" there.
+
+**The calls made without the operator.** Besides the two in "Why": the system is held while she is armed, not only while
+running (a boat armed at the dock is still commanded from this PC); a refused request is said once and recorded with
+what Windows still holds, and not asked again until what is wanted changes; a pass that cannot read her state leaves the
+hold as it is; a sleep is 0.5 s between the two clocks (no load moves them apart; only a suspend does), a stall 30 s
+late (clear of the longest lock hold measured, 8.6 s); `dead` is 30 s with no pass, on the clock that does not count
+sleep, so a frame built just after a wake does not read dead; the low and critical records are written on entering the
+state only. On the page: the wake word is a banner whenever no alarm stands (at a wake TELEMETRY STALE rises and falls
+before the watch's frame comes, so a rule that waited for a page banner would usually say nothing); a page reached over
+the network says "the console's PC"; no bar for low or critical battery (the frame carries no such flag: playback rows
+only).
+
+**Found on the way.**
+- The read on this PC, made by the real console: on mains, the lid and the power button both set to sleep on mains
+  and on battery - so the start-up line names both.
+- In the real order of a wake the page's timers fire before the frame that carries the new sleep, so THE PAGE STOPPED
+  RESPONDING or THIS TAB WAS ASLEEP can show for a moment before the wake's banner takes its place; the HISTORY keeps
+  both, one banner stands, and the operations manual says so. Left as it is: it is the page's timing, not a fault of
+  the seam.
+- The hook's first run blocked the commit on tests/ask_manuals.py 5: a bullet added to chapter 14's list of what a
+  session records took the lead-in and its list to 427 words, past a passage's 400, so the manuals' search would have
+  quoted the list without the sentence that introduces it. The bullet was cut to 38 words, its detail moved into
+  13.8.3, and the documents rebuilt; no suite but that one failed. (No agent may build the documents, so a change to a
+  manual meets this check only at the session's build - run `python tests/ask_manuals.py` after every build.)
+- No check exercised the default - keep-awake ON - end to end, because every suite's console passes the flag: one console
+  in tests/http_contract.py now runs without it, never armed (16e-16g), and 1c names it as the one allowed.
+
+**The code.** asv_console.py (`HostWatch` and the `host_*` functions after `StorageWatch`; `Engine.state()`'s `host`
+and `link_host`; `StandDown._take_the_way_off`'s words; `main()`: `--no-keep-awake`, the watch started after
+`session_start` and before the bind, stopped after `end_runs` and before the disconnect, the start-up line).
+static/asv.html (`hostBlock`, `hostPc`, `hostDur`, `hostSpan`, `hostWakeWords`, `hostAwakeWords`, `hostBatteryWords`,
+`hostArmWords`, `hostBar`, `hostSleepCovers`, `hostCheck` at the end of `onFrame`, `wakeLockWanted`, `wakeLockTick`,
+`wakeLockShown`; `supHeldCause` in `supHeldSay`; the cover rule in `stallWatch` and `supervisorSlept`; `#awakeBar`,
+`#batteryBar` and `alertCardTidy`'s list); static/playback.html (`lifecycle`'s rows, `hostGapRecord`, `hostPowerRow`,
+`PC_AWAKE`, `pcAt`, `hostFinish`, the `#s_pc` row).
+
+**The tests.** tests/host_watch.py (new, 52 checks: every clock and system call a fake, so no suite sleeps, wakes or
+holds this PC; 13 and 13c make real READ-ONLY calls - the two clocks, the power status, the lid and button values - and
+22 the real release alone); tests/http_contract.py 16b-16d; tests/supervision_standdown.py 14-14e; tests/state_dir.py
+1c; tests/console_access.py's and tests/lib/console_state.py's launches pass `--no-keep-awake`. tests/host_page.js (new,
+28 checks: the page's own functions lifted with a stub navigator, document, location and clock - every awake state armed
+and disarmed, the bars, once per arm, the wake said once, one banner in both orders against the page's stall, the tab
+asleep and the stand-down, this PC against the console's PC, the wake lock asked, released, asked again, never on the
+read-only port, nothing thrown without one, and the top bar's ids and pills as they were); tests/playback_mission.js
+8b-8g; tests/playback_cards.js (three host records, the PC row); the onFrame stub in tests/frame_health.js and
+tests/supervisor_page.js; the onFrame pin in tests/rec_pill.js 8 and the ALERTS list in tests/rec_pill.js 8b and
+tests/lock_transit.js 7.
+
+**Proven by mutation** on sidecar copies, each run starting with every named suite unmutated: the console's watch 90 of
+90, none by a crash alone (two found on the way: a frame-built-before-the-watch case killed only by a crash, and a stop
+the flag made unobservable - each given a check). Mutants that bypass the keep-awake gate ran only against the suite of
+fakes, never a suite that starts a console. The page and playback 152 of 152, none by a crash (98 on the chart page, 54
+in playback); conditions that could never change a result were taken out rather than left as equivalent mutants.
+
+**The documents.** The operations manual (3.2 the flag; 4.2 the ALERTS card; 11.1.7; 13.8.3 a sleep of the PC - the
+banner, the record, the stand-down, what to do; 14 and 14.1 the records and playback's rows; 15.2 and 15.6.1; 16.1
+pre-mission: mains power, the lid and the power button and how to change them, what keep-awake does not do; 16.1.1 the
+check no suite can make; 16.1.2; 16.5's rows) and the technical manual (5.1 `host` and `link_host`; 5.3.14 HostWatch;
+6.1.5; 6.2b; 6.3 the block; 11 and 11.1.2 the records and rows; 12 the constants; the suite tables), rebuilt with their
+PDFs - the quick starts and the development guide did not change and were left as they were; README.md, README_SIM.md,
+README_PLAYBACK.md; the hook's advice; CLAUDE.md's testing notes (every console a suite starts passes
+`--no-keep-awake`).
+
+**The acceptance check no suite can make** (in the operations manual's pre-mission checklist): in the simulator, once on
+each PC the console runs on and again after its power settings change: start the console without `--no-keep-awake`, ARM
+(the HISTORY says what keep-awake cannot stop here), upload a short survey and Start it, put the PC to sleep from the
+Start menu for about a minute, wake it; within seconds the console's window says `[host] this PC was asleep ...
+(hh:mm:ss to hh:mm:ss): the console did not run` and, past the vessel's 45 s supervision limit, usually that it stood
+her down; the page shows one banner naming the sleep; Continue, Stop, disarm; playback shows one THE PC WAS ASLEEP row
+within a second or so of the time asleep, saying she was armed and running. It has failed if nothing says the sleep, if
+two rows say one sleep, or if anything says KEEP-AWAKE REFUSED or NOT KEPT AWAKE. Optional: `powercfg /requests` from a
+prompt opened as administrator; on a laptop, the charger out for ten seconds while armed (the ON BATTERY bar). No agent
+may sleep this PC, so this was not made.
+
+**Not done, and seen and left.**
+- The real sleep (above) is the operator's: the display hold during a run was exercised only by the suite of fakes.
+- "Usually" stood down: supervision's silence is timed on `time.monotonic`, which on this Python (3.11, Windows) counts
+  a sleep; on 3.13 and later it is QueryPerformanceCounter, and whether that counts a sleep is not established. On
+  Linux a sleep does not add to supervision's silence at all. And the stand-down races the page's first report after
+  the wake.
+- SUPERVISION LOST's "at T" is the browser's clock, its sleep's span the console PC's: a page in another time zone could
+  show two zones.
+- A desktop with no lid is still warned about its lid (the operations manual says so; Windows' LidPresent would tell).
+- 1c does not see a launch wrapped in a helper that takes the argument list (state_dir.py's own `run_to_end`, which
+  passes the flag today).
+- Two gaps between two frames: the page says only the last (the frame carries only the last); playback has both.
+- The read-only port serves `link_host`, the link's address, as it served the old `host` key.
+
+
 ## 2026-12-13 — THE GUARD KEEPS WATCH OVER AN EMPTY CHART: A WHOLE READ THAT FOUND NOTHING TO KEEP OUT OF IS A MODEL, AND EVERY RUN SAYS HOW LONG THE GUARD WAS OFF
 
 Step 2 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for its
