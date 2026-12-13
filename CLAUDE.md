@@ -80,6 +80,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   yet (a login ends after 12 h unused, at a restart, or at `POST /logout`). **Step 9 is parked, waiting on
   others**: the protocol capture, where the Ask-the-manuals model runs, and water trials to check the simulator
   against the boat.
+- **The plan of 2026-12-12, from a review of that day's passage** (nine steps, listed in the newest entry of
+  `HANDOFF_ARCHIVE.md`). **Step 1, the recorder survives and says when it is not recording**: a write that is refused
+  no longer ends the recording - the console opens the file again by itself, holds what happens meanwhile, writes it
+  late and marks the span with one `log_gap` record; the page says NOT RECORDING in red (a pill, and a bar in the
+  ALERTS card); and the start after a recording that was cut short says so (`tests/log_survives.py`,
+  `tests/rec_pill.js`). **Steps 2-9 are not started**: the guard over an empty chart (the one safety defect); the PC
+  held awake while she runs, and a sleep recorded; every order saying who gave it; leaving a hold, turn first; vessels
+  under way; the chart image check split, not skipped; load and passage records; the simulator's speed-up law into
+  the vessel file. The six decisions in that entry were taken by best recommendation, on the operator's word to carry
+  on without him; each is one line to change, and his to change.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

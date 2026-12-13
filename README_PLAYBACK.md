@@ -145,6 +145,13 @@ as smoothly as a short one:
   and commanded it**.
 - **Runs** — `run_start` and `run_end`, paired by run id. A run whose start came
   before the recording began starts its `dur_s` before its end.
+- **A gap in the recording** — a `log_gap` record is a **RECORDING GAP** row on
+  the event timeline, standing where the gap began: how long it lasted, how many
+  records were written late, how many were lost, of which kinds and from when to
+  when (counted from the gap's start), and why. The records the console held
+  through it follow that row, each at the time it was made; what was lost is not
+  in the file - the track is drawn straight across that span - and the row says
+  how much. A gap record whose times are not numbers stands at its own time.
 - **Every other kind** in the file — `spawn`, `log_quiet` / `log_resume`,
   `supervisor_*`, `storage_*`, `loop_fault`, page stalls … — lands on the event
   timeline with a one-line digest, so nothing recorded is dropped.

@@ -52,6 +52,7 @@ import gzip
 import hashlib
 import hmac
 import importlib.util
+import ipaddress
 import json
 import math
 import os
@@ -59,6 +60,7 @@ import queue
 import re
 import secrets
 import shutil
+import signal
 import socket
 import ssl
 import struct
@@ -1497,6 +1499,22 @@ def _rec_num(v, nd):
     return round(f, nd) if math.isfinite(f) else None
 
 
+def _oserr_words(e):
+    """Why a file could not be written or opened, in the system's words and its number - WITHOUT the path it names.
+    The why of a recording that cannot be written goes to every tab and into the record, and a state folder under a
+    user's profile names the account: str(e) ends with the file's whole path, so the words are built from the number
+    and the message alone. An error with neither is named by its type."""
+    name = type(e).__name__
+    if not isinstance(e, OSError):
+        return "%s: %s" % (name, e)             # a closed file: "I/O operation on closed file" - it names no path
+    num = getattr(e, "winerror", None)
+    tag = ("WinError %d" % num) if num else (("Errno %d" % e.errno) if e.errno is not None else "")
+    msg = e.strerror if isinstance(e.strerror, str) else ""
+    if not tag and not msg:
+        return name
+    return "%s: %s" % (name, ("[%s] %s" % (tag, msg)).strip() if tag else msg)
+
+
 def _plan_digest(doc):
     """sha256 of a plan's CANONICAL JSON (sorted keys, no spaces): the same plan digests the same whatever wrote it,
     so a `mission` record and a `mission_saved` record can be matched without carrying the body twice. ⚠ Both digest
@@ -1590,6 +1608,43 @@ class SessionLogger:
                      "avoiding", "speed_order", "stw_kn", "sog_hold")
     # the page's own safety episodes, as they arrive at /api/logevent (berth_grant only when the guard took the helm)
     INCIDENT_PAGE_KINDS = ("avoiding", "ais_avoid", "ais_around", "guard_override", "guard_low", "hold_disc")
+    # ⚠ A WRITE THAT IS REFUSED OPENS A GAP - IT DOES NOT END THE RECORDING (2026-12-12). A passage of 14 hours was
+    # recorded for 7: the PC slept with this file open on a removable drive, the first write after the wake was
+    # refused, and the recorder switched itself off for the rest of the session (the rule of the 2026-10-16 review,
+    # finding 27: say so once and stop) - one line on the console's own window, the page saying nothing, the file
+    # ending without a close. The drive was back before that write was tried: opening the file again would have
+    # worked at once.
+    #   * THE FILE IS TRIED AGAIN BY A THREAD OF THE RECORDER'S OWN (_reopen_loop), at once and then with these waits
+    #     between tries, the last repeating. NEVER BY THE WRITER: the loop that flies the boat is one of the writers,
+    #     and an open on a path whose drive or share has gone can take the system a long time to refuse.
+    #   * THROUGH A GAP EVERY RECORD IS HELD IN MEMORY, in order, and written when the file is back with the time it
+    #     was made: a gap of seconds - a wake, a card that drops out and returns - loses nothing. The hold is
+    #     bounded: past GAP_HOLD_B bytes of lines (about an hour and a half of a passage, at that day's 37.7 MB in
+    #     7 h) the SAMPLES - the 1 Hz and 10 s streams, GAP_SAMPLE_KINDS - are lost and counted by kind, and the
+    #     EVENTS are still held, to GAP_EVENT_B more: what she was told and what happened (a command, a page record,
+    #     a run's start and end) is what a reader cannot rebuild from the samples either side.
+    #   * THE HELD ARE WRITTEN OUTSIDE THE LOCK, GAP_BATCH_N at a time (_drain), each leaving the hold only when its
+    #     write has returned: no writer waits on the catching up, and a file that fails again part-way keeps the
+    #     rest. A line the file already ends with is not written a second time (_open: a write can be reported
+    #     refused and still land).
+    #   * ONE `log_gap` RECORD CLOSES THE GAP, written under the lock once the hold is empty, so it FOLLOWS the late
+    #     records and the file stays in time order: from, to, why, held (written late), lost, lost_kinds, lost_from,
+    #     lost_to, tries, and last_t - the time of the last record written before the gap, so "nothing was made
+    #     between last_t and from" (the PC was asleep) is said, not inferred.
+    #   * AFTER A GAP THAT LOST RECORDS THE STREAMS START WHOLE AGAIN, as after a wake (a full state, the
+    #     environment in full, a targets keyframe, the plan on disk): a reader may start after the hole. After one
+    #     that lost nothing there is no hole, and nothing is repeated.
+    #   * status() is the recorder's own account, on the 4 Hz frame as `log_state`: the page says NOT RECORDING.
+    # A FILE THAT CANNOT BE OPENED AT STARTUP IS THE SAME GAP: the session's head (session_start, the manifest, the
+    # hull, the plan) is the first of the held, so it is the first thing in the file when it opens.
+    # tests/log_survives.py
+    REOPEN_WAITS = (0.0, 1.0, 2.0, 5.0, 10.0, 30.0)
+    GAP_SAMPLE_KINDS = ("state", "telemetry", "env", "targets", "track_info")
+    GAP_HOLD_B = 8 << 20            # bytes of lines held through one gap, of every kind ...
+    GAP_EVENT_B = 2 << 20           # ... and this many more of events alone, past which an event is lost too
+    GAP_BATCH_N = 200               # held lines written between two takes of the lock
+    GAP_KINDS_MAX = 32              # kinds counted by name in lost_kinds (a page names its own); the rest are "other"
+    CLOSE_WAIT_S = 3.0              # close() gives its last try this long at a time, while lines go into the file
 
     def __init__(self, enabled=True, log_dir=LOG_DIR, quiet_after_s=LOG_QUIET_AFTER_S):
         self._lock = threading.Lock()
@@ -1607,11 +1662,39 @@ class SessionLogger:
         self.path = None
         self.session_id = None
         self.enabled = bool(enabled)
+        # ⚠ ENABLED MEANS WANTED (2026-12-12): what the operator asked for (no --no-log), and NO ERROR CLEARS IT. A
+        # write that is refused, or a file that cannot be opened at startup, opens a GAP (REOPEN_WAITS above) and the
+        # writers keep calling - which is how the records are held and the lost are counted. `wanted` is the same
+        # thing under the name the frame uses. The gap's own state:
+        #   _gap        None, or {from, why, tries, lost, lost_ev, kinds, lost_from, lost_to, held [the lines, oldest
+        #               first], held_b, late, flying (how many of the batch being written are in the file), last_t,
+        #               dead (the handle the failure left, until it is let go)} - under _lock
+        #   _closed     close() ran: nothing is written and no gap opens after it
+        #   _ended      a `session_end` has been taken: no record follows it but a gap's own (_write)
+        #   _reopener   the thread trying the file while a gap stands; None when there is none
+        #   _drain_lock held for the whole of one try at the file (_reopen_try): the recorder's thread and close()
+        #               never write the held lines at the same time
+        self.wanted = bool(enabled)
+        self._log_dir = log_dir
+        self._gap = None
+        self._closed = False
+        self._ended = False
+        self._reopener = None
+        self._reopen_stop = threading.Event()
+        self._drain_lock = threading.Lock()
+        self._last_ok_t = None      # the time of the last record written (a gap's last_t)
+        self._late_n = 0            # held lines written, ever: what close() watches to tell a slow file from a dead one
+        self.gaps = 0               # gaps closed this session, and the records lost in them
+        self.lost_total = 0
+        self.last_gap = None        # {from, to, why, lost, held} of the last one closed
+        self.prev_unclosed = None   # main(): the recording before this one, when it ended without a close
+        self.prev_source = None     # main(): asked ONCE when a gap closes, where the folder could not be read at startup
+        self._prev_lock = threading.Lock()      # prev_ask: the source is taken as it is asked
         # ⚠ WHERE THIS SESSION RAN (2026-11-10): each base it was at, in order, and how many runs started while it was
         # in force - kept from the records this logger WRITES (`port`, `run_start`, _note_place), so it cannot drift
-        # from the file. The playback picker names a recording by it (places_label): it named the base the console
-        # BOOTED at, and his overnight Eastport survey - booted at Pago Pago, switched 21 s later - was listed as
-        # "pago pago", so he took it for a recording that did not exist.
+        # from the file (and from those a gap HOLDS to write, _gap_take). The playback picker names a recording by it
+        # (places_label): it named the base the console BOOTED at, and his overnight Eastport survey - booted at
+        # Pago Pago, switched 21 s later - was listed as "pago pago", so he took it for a recording that did not exist.
         self._places = []
         self._last_salient = None
         self._last_state_t = 0.0
@@ -1636,19 +1719,30 @@ class SessionLogger:
         self._inc = None
         self._prev_frame = {}
         if self.enabled:
+            self.session_id = time.strftime("%Y%m%d-%H%M%S")
+            self.path = os.path.join(log_dir, "asv_%s.jsonl" % self.session_id)
             try:
                 os.makedirs(log_dir, exist_ok=True)
-                self.session_id = time.strftime("%Y%m%d-%H%M%S")
-                self.path = os.path.join(log_dir, "asv_%s.jsonl" % self.session_id)
                 # line-buffered append: each event is on disk immediately, so a
                 # crash / kill still leaves a complete record up to the last line.
                 self._f = open(self.path, "a", encoding="utf-8", buffering=1)
-            except OSError:
-                self.enabled = False
-                self._f = None
+            except OSError as e:
+                # ⚠ THE SAME GAP AS A REFUSED WRITE (2026-12-12). This left `enabled` off for the whole session and
+                # nothing anywhere to say so. The file is tried again; main() says it on the console's window and the
+                # page on its own (status).
+                with self._lock:
+                    self._gap_open(e, round(time.time(), 3))
+
+    @staticmethod
+    def _say(line):
+        """One line on the console's own window."""
+        try:
+            print(line, file=sys.stderr, flush=True)
+        except Exception:                   # noqa: BLE001 - a console window that has gone
+            pass
 
     def _write(self, kind, payload, routine=False):
-        if not self.enabled or self._f is None:
+        if not self.enabled or self._closed:
             return
         if routine and self.quiet:
             return
@@ -1659,39 +1753,355 @@ class SessionLogger:
             rec.update(payload)
         try:
             line = json.dumps(rec, default=str) + "\n"
-            with self._lock:
-                # ⚠ A ROUTINE RECORD ASKS AGAIN UNDER THE LOCK. The env, targets and incident writers run on threads
-                # of their own, and quiet_on() raises the flag BEFORE it writes `log_quiet`: asked here, no routine
-                # line can land after that record, whichever thread got the lock first.
-                if routine and self.quiet:
-                    return
-                if self._f is not None:
-                    self._f.write(line)
-                    self._note_place(kind, rec)
         except (ValueError, TypeError):
-            pass
-        except OSError as e:
-            # ⚠ A LOG THAT CANNOT BE WRITTEN SAYS SO ONCE AND STOPS (the 2026-10-16 review, finding 27): every OSError
-            # was swallowed for ever, so a full drive ended the recording silently while the state still said it was on.
-            self.enabled = False
+            return
+        say = None
+        with self._lock:
+            # ⚠ A ROUTINE RECORD ASKS AGAIN UNDER THE LOCK. The env, targets and incident writers run on threads
+            # of their own, and quiet_on() raises the flag BEFORE it writes `log_quiet`: asked here, no routine
+            # line can land after that record, whichever thread got the lock first. (And a record the quiet rule
+            # drops is not a record LOST: it is asked before the gap below counts anything.)
+            if routine and self.quiet:
+                return
+            # ⚠ NOTHING FOLLOWS A SESSION'S END (2026-12-12). A thread still writing as the console shuts down - a
+            # command in flight, the supervisor's watch saying the page has gone, a plan being read - put its record
+            # after `session_end`; and close() now waits on a last try at the file while a gap stands, which made that
+            # window seconds wide. How a session ended is read from its last record (_prev_tail), so a session that
+            # closed was called cut short at the next start. Only a gap's own record follows the end (_gap_close).
+            if self._closed or self._ended:
+                return
+            if kind == "session_end":
+                self._ended = True
+            if self._gap is None:
+                err = None
+                if self._f is not None:
+                    try:
+                        self._f.write(line)
+                    except (OSError, ValueError) as e:  # ValueError: a handle closed underneath - a refusal too
+                        err = e
+                    else:
+                        self._last_ok_t = rec["t"]
+                        self._note_place(kind, rec)
+                        return
+                # ⚠ THE WRITE WAS REFUSED: A GAP OPENS (see REOPEN_WAITS). It said so once and stopped for the rest
+                # of the session (the 2026-10-16 review, finding 27) - which is how 7 hours of a passage went
+                # unrecorded after a sleep.
+                say = self._gap_open(err, rec["t"])
+            elif self._reopener is None:
+                self._reopener_start()      # the thread the system refused when the gap opened
+            self._gap_take(kind, rec, line)
+        if say:
+            self._say(say)
+
+    def _gap_open(self, err, now):
+        """Under the lock: the dead handle is set aside, the gap begins, and the recorder's own thread is started on
+        the file. Answers the line for the console's window.
+        ⚠ THE DEAD HANDLE IS NOT CLOSED HERE. Closing it writes what it still holds - the refused line may reach the
+        drive then - and that is a file call: this is the writer's thread, which makes none. The recorder's thread
+        lets it go before it looks at the file (_reopen_once)."""
+        f, self._f = self._f, None
+        why = _oserr_words(err) if err is not None else "the file was not open"
+        self._gap = {"from": now, "why": why, "tries": 0, "lost": 0, "lost_ev": 0, "kinds": {}, "lost_from": None,
+                     "lost_to": None, "held": [], "held_b": 0, "late": 0, "flying": 0, "last_t": self._last_ok_t,
+                     "dead": f}
+        self._reopener_start()
+        return ("[log] the session log cannot be written (%s): NOT RECORDING - the console holds what it can and "
+                "keeps trying to open %s again" % (why, self.path))
+
+    def _reopener_start(self):
+        """Under the lock, a gap standing: the recorder's own thread, started when there is none.
+        ⚠ A THREAD THAT CANNOT BE STARTED IS ASKED FOR AGAIN AT THE NEXT RECORD (_write), never left as one that
+        ran: the system refusing a thread raised into the writer - the 4 Hz loop - and left `_reopener` naming a
+        thread that never started, so nothing tried the file again for the rest of the session."""
+        if self._reopener is not None or self._reopen_stop.is_set():
+            return
+        t = threading.Thread(target=self._reopen_loop, daemon=True, name="log-reopen")
+        try:
+            t.start()
+        except RuntimeError:                # "can't start new thread"
+            return
+        self._reopener = t
+
+    def _gap_take(self, kind, rec, line):
+        """Under the lock, in a gap: the record is HELD - of any kind while the hold is under GAP_HOLD_B bytes of
+        lines, an event to GAP_EVENT_B more - or it is lost, and counted by its kind.
+        ⚠ A RECORD HELD COUNTS TOWARD WHERE THE SESSION RAN AT ONCE (_note_place), NOT WHEN IT IS WRITTEN. The
+        session's summary is made as the session ends (main), and one made in a gap is itself held BEHIND these: it
+        reaches the file only after they have, so it must already name the base she moved to and the run she started
+        - counted at the write, a session that ended in a gap its close could still write was listed in the playback
+        picker without them. (A record LOST is not counted: nothing in the file would bear it out.)"""
+        g = self._gap
+        room = self.GAP_HOLD_B + (0 if kind in self.GAP_SAMPLE_KINDS else self.GAP_EVENT_B)
+        if g["held_b"] + len(line) <= room:
+            g["held"].append(line)
+            g["held_b"] += len(line)
+            self._note_place(kind, rec)
+            return
+        if not g["lost"]:
+            g["lost_from"] = rec["t"]
+        g["lost_to"] = rec["t"]
+        g["lost"] += 1
+        if kind not in self.GAP_SAMPLE_KINDS:
+            g["lost_ev"] += 1               # an EVENT lost - a command, a run's start or end: the page says so apart
+        k = kind if (kind in g["kinds"] or len(g["kinds"]) < self.GAP_KINDS_MAX) else "other"
+        g["kinds"][k] = g["kinds"].get(k, 0) + 1
+
+    def _held_done(self, g, n):
+        """Under the lock: the oldest `n` of the held are in the file - they leave the hold, and their bytes are room
+        in it again."""
+        for line in g["held"][:n]:
+            g["held_b"] -= len(line)
+        del g["held"][:n]
+        g["late"] += n
+
+    def _open(self, first=None):
+        """The session's file, opened to be added to again: (handle, landed). Raises OSError.
+        ⚠ A FILE LEFT MID-LINE GETS AN END OF LINE FIRST: a write cut short by the failure leaves half a record and no
+        newline, and the next record written straight after it would make one unreadable line of the two.
+        ⚠ `landed`: THE FILE ALREADY ENDS WITH `first`, the oldest line held. A write can be reported refused and
+        still reach the drive - the handle's last bytes go out as it is let go - and written again that record would
+        be in the file twice: a command twice is two commands to a reader."""
+        os.makedirs(self._log_dir, exist_ok=True)
+        cut = landed = False
+        want = first.encode("utf-8") if first else b""
+        try:
+            with open(self.path, "rb") as r:
+                size = r.seek(0, os.SEEK_END)
+                if size > 0:
+                    n = min(size, len(want) + 3)    # the line, a CR before its LF, and the end of the line before it
+                    r.seek(size - n)
+                    tail = r.read(n)
+                    cut = not tail.endswith(b"\n")
+                    if want and not cut:
+                        # The last line AS FAR AS IT WAS READ equals the held line only when it is that line WHOLE:
+                        # what was read is three bytes longer than the line, so a longer line that merely ends
+                        # with its text is longer here too (tests/log_survives.py 6f).
+                        lines = tail.replace(b"\r\n", b"\n").split(b"\n")    # [..., the last line, b""]
+                        landed = lines[-2] + b"\n" == want
+        except FileNotFoundError:
+            pass                            # the folder went and the file with it: a new file, at the same path
+        f = open(self.path, "a", encoding="utf-8", buffering=1)
+        if cut:
             try:
-                print("[log] the session log cannot be written (%s): recording stopped at %s" % (e, self.path),
-                      file=sys.stderr, flush=True)
-            except Exception:               # noqa: BLE001 - a console window that has gone
+                f.write("\n")
+            except OSError:
+                try:
+                    f.close()
+                except OSError:
+                    pass
+                raise
+        return f, landed
+
+    def _reopen_try(self):
+        """One try at the file while a gap stands; True when no gap is left to close. ⚠ ONE TRY AT A TIME
+        (_drain_lock): the recorder's thread and close()'s last try both come here, and two of them writing the held
+        lines would write them twice. A try waits its turn behind the one in flight."""
+        with self._drain_lock:
+            return self._reopen_once()
+
+    def _reopen_once(self):
+        """Under _drain_lock. ⚠ THE OPEN AND THE CATCHING UP ARE OUTSIDE THE WRITE LOCK: every writer takes it, and a
+        writer must never wait on a drive that is taking its time to refuse, or on a long hold being written."""
+        with self._lock:
+            g = self._gap
+            if g is None or self._closed:
+                return True
+            dead, g["dead"] = g["dead"], None
+            # ⚠ NOTHING TO WRITE YET, AND NOTHING EVER WRITTEN: a file that could not be opened at startup, tried
+            # before main() has made the session's head (the first try comes at once). Opened now, the gap would close
+            # with its own record as the FIRST line of the file, ahead of session_start, and the console's window
+            # would say "recording again" of a recording it never said had stopped. Not a try: the head comes first.
+            empty = not g["held"] and not g["lost"] and self._last_ok_t is None
+            first = g["held"][0] if g["held"] else None
+        if dead is not None:
+            # let go HERE, by this thread, and BEFORE the file is looked at (see _gap_open): what the close writes
+            # is in the file by the time _open asks whether the first held line landed
+            try:
+                dead.close()
+            except Exception:               # noqa: BLE001 - a handle the system has already taken away
                 pass
+        if empty:
+            return False
+        try:
+            f, landed = self._open(first)
+        except Exception:                   # noqa: BLE001 - OSError, and anything else an open can raise: not yet
+            with self._lock:
+                if self._gap is not None:
+                    self._gap["tries"] += 1
+            return False
+        closed = None
+        try:
+            closed = self._drain(f, landed)
+        finally:
+            if closed is None:              # the gap stands, or the session ended under it: this handle is not kept
+                try:
+                    f.close()
+                except Exception:           # noqa: BLE001
+                    pass
+        if closed is None:
+            with self._lock:
+                return self._gap is None or self._closed
+        self._say("[log] recording again after %.1f s: %d record(s) written late, %d lost - %s"
+                  % (closed["to"] - closed["from"], closed["held"], closed["lost"], self.path))
+        self.prev_ask()
+        if closed["lost"] and callable(self.mission_source) and not self._reopen_stop.is_set():
+            # the plan on disk again, as at a wake - read off this thread's lock, on a thread of its own. ⚠ NOT WHEN
+            # THE SESSION IS CLOSING (close()'s last try): the session's end is in the file by now, and a plan written
+            # after it - by a thread racing the close - would be a record after the end.
+            threading.Thread(target=self.write_mission, args=("log_gap",), daemon=True).start()
+        return True
+
+    def _drain(self, f, landed):
+        """The held lines written to `f`, oldest first, then the gap's own record: the closed gap ({from, to, why,
+        lost, held}) when `f` has become the recorder's file, None when the gap stands or the session has ended (the
+        caller lets `f` go)."""
+        first = True
+        while True:
+            with self._lock:
+                g = self._gap
+                if g is None or self._closed:
+                    return None
+                if first:
+                    first = False
+                    g["tries"] += 1
+                    if landed and g["held"]:
+                        self._held_done(g, 1)           # already in the file: not written a second time
+                batch = g["held"][:self.GAP_BATCH_N]
+                if not batch:
+                    # caught up, and no writer can add to the hold while this lock is held: the gap closes here
+                    return self._gap_close(g, f)
+            n = 0
+            try:
+                for line in batch:
+                    # ⚠ ASKED BEFORE EVERY LINE, NOT EVERY BATCH: close() gives a try up when one write has stalled
+                    # for CLOSE_WAIT_S - in the middle of a batch - and the lines after it went on into the file
+                    # after the close had returned and said how many records were never written.
+                    if self._closed:
+                        break
+                    f.write(line)
+                    n += 1
+                    g["flying"] = n         # in the file, and still in the hold: close() counts them as written
+                    self._late_n += 1       # one try at a time: no other thread adds to it
+            except (OSError, ValueError):
+                pass                        # it opened and would not take them all: what it took has left the hold
+            with self._lock:
+                if self._gap is g:
+                    self._held_done(g, n)
+                    g["flying"] = 0
+            if n < len(batch):
+                return None
+
+    def _gap_close(self, g, f):
+        """Under the lock, the hold empty: the gap's own record is written and `f` is the recorder's file again.
+        None when the file would not take the record - the gap stands."""
+        now = round(time.time(), 3)
+        rec = {"t": now, "iso": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": "log_gap",
+               "from": g["from"], "to": now, "last_t": g["last_t"], "why": g["why"], "held": g["late"],
+               "lost": g["lost"], "lost_kinds": dict(g["kinds"]), "lost_from": g["lost_from"],
+               "lost_to": g["lost_to"], "tries": g["tries"]}
+        try:
+            f.write(json.dumps(rec) + "\n")
+        except (OSError, ValueError):
+            return None
+        self._f = f
+        self._gap = None
+        self._last_ok_t = now
+        # ⚠ last_gap BEFORE gaps: status() reads both without the lock, and the page says "recording again" when the
+        # count rises, from last_gap - raised first, one frame could carry the new count with the gap before's numbers.
+        self.last_gap = {"from": g["from"], "to": now, "why": g["why"], "lost": g["lost"], "held": g["late"]}
+        self.lost_total += g["lost"]
+        self.gaps += 1
+        if g["lost"]:
+            # ⚠ THE STREAMS START WHOLE AGAIN, as after a wake: records of the gap are gone, so the next frame is a
+            # full snapshot, the environment is written in full, and the targets restart from a keyframe (`wakes` is
+            # what the target stream reads) - a contact that left in the hole would otherwise stay in a replay.
+            self._last_salient = None
+            self._env_full_due = True
+            self.wakes += 1
+        return dict(self.last_gap)
+
+    def _reopen_loop(self):
+        """The recorder's own thread, alive only while a gap stands (started by _gap_open, under the lock)."""
+        i = 0
+        while True:
+            waits = self.REOPEN_WAITS
+            if self._reopen_stop.wait(waits[min(i, len(waits) - 1)]):
+                break                       # close()
+            try:
+                ok = self._reopen_try()
+            except Exception:               # noqa: BLE001 - this thread is the only way back: it does not end on a surprise
+                ok = False
+            if not ok:
+                i += 1
+                continue
+            with self._lock:
+                # asked under the lock _gap_open starts a thread under: a gap that opened as the last one closed is
+                # this thread's too, and none is ever left without one
+                if self._gap is None or self._closed:
+                    self._reopener = None
+                    return
+            i = 0
+        with self._lock:
+            self._reopener = None
+
+    def prev_ask(self):
+        """Ask `prev_source` for the recording before this one, ONCE - it is taken as it is asked. main() could not
+        look in the logs folder when it started (it was this session's own startup gap), so the recorder asks when
+        its file opens (_reopen_once) - and main() asks itself for a file that opened in the moment between its look
+        at the folder and its handing the source over, which the recorder's own ask had come too early for. Not as
+        the session closes: nothing new is said on a window that is going. Never a raise: another session's file
+        never costs this one its recording."""
+        with self._prev_lock:
+            src, self.prev_source = self.prev_source, None
+        if not callable(src) or self._reopen_stop.is_set():
+            return
+        try:
+            pv = src()
+        except Exception:                   # noqa: BLE001
+            pv = None
+        if pv:
+            self.prev_unclosed = pv
+
+    def status(self):
+        """The recorder's own account of itself, for the 4 Hz frame (Engine.state: `log_state`) and so for the page:
+        on - the file is open and the last write was taken (quiet is still on); wanted - not --no-log; fault - None,
+        or {since, why, held, lost, lost_events, tries} while it is wanted and NOT on (lost_events: how many of the
+        lost were events - commands, the page's records, a run's start or end); gaps and lost - the gaps closed this session
+        and the records lost in them; last_gap; prev - the recording before this one, when it ended without a close.
+        ⚠ NO PATH AND NO FOLDER IN IT: the frame is served to the read-only port's viewers too.
+        ⚠ READ WITHOUT THE LOCK: the frame is built four times a second, and a writer may be holding the lock on a
+        slow drive. Each value is read once; a count a moment old is the worst of it."""
+        g = self._gap
+        out = {"on": bool(self.enabled and not self._closed and self._f is not None and g is None),
+               "wanted": self.wanted, "fault": None, "gaps": self.gaps, "lost": self.lost_total}
+        if g is not None:
+            out["fault"] = {"since": g["from"], "why": g["why"], "held": len(g["held"]), "lost": g["lost"],
+                            "lost_events": g["lost_ev"], "tries": g["tries"]}
+        lg = self.last_gap
+        if lg is not None:
+            out["last_gap"] = dict(lg)
+        pv = self.prev_unclosed
+        if pv:
+            out["prev"] = dict(pv)
+        return out
 
     def event(self, kind, **payload):
         """Record a lifecycle marker (session_start/end, connect, disconnect)."""
         self._write(kind, payload)
 
     def _note_place(self, kind, rec):
-        """Under the lock, after `rec` was written: the session's places stepped by it (place_step - the same rule a
-        recording's head is read back with, _head_places)."""
-        place_step(self._places, kind, rec)
+        """Under the lock, after `rec` was written - or taken into a gap's hold, to be written (_gap_take): the
+        session's places stepped by it (place_step - the same rule a recording's head is read back with,
+        _head_places). Never a raise: it is the session's label, and its callers are the write and the gap - neither
+        may fail over it."""
+        try:
+            place_step(self._places, kind, rec)
+        except Exception:                   # noqa: BLE001
+            pass
 
     def places(self):
         """The bases this session has been at so far ([{id, name, runs}], a copy) - the `session_summary` record's, and
-        the live recording's label in /api/logs."""
+        the live recording's label in /api/logs. From the records written and those a gap is holding to write."""
         with self._lock:
             return [dict(p) for p in self._places]
 
@@ -1722,7 +2132,9 @@ class SessionLogger:
     def state(self, event):
         """Record a state snapshot: full on any salient transition, else a
         throttled slim motion sample. Called on every Engine state publish."""
-        if not self.enabled or self._f is None:
+        # ⚠ NOT "no file open": through a gap there is none, and the run's bookkeeping below must go on - a run that
+        # starts or ends in a gap is an event, held and written when the file is back (2026-12-12).
+        if not self.enabled or self._closed:
             return
         now = time.time()
         # ⚠ THE RUN BOOKKEEPING COMES BEFORE THE QUIET RETURN. A run cannot START while quiet (a start wakes), but a
@@ -2061,18 +2473,79 @@ class SessionLogger:
         self._write("mission", p)
 
     def close(self):
-        with self._lock:
-            if self._f is not None:
+        """The session is over. ⚠ IN A GAP, ONE LAST TRY AT THE FILE FIRST: what is held - the session's own end
+        among it - is written if the file can be opened by now. If it cannot, that is said on the console's window,
+        the file stops where it stopped, and the next start says so too (prev_unclosed_of).
+        ⚠ IT WAITS FOR A FILE THAT IS TAKING THE HELD, NEVER FOR A DRIVE THAT DOES NOT ANSWER. The last try runs on a
+        thread of its own, behind any try in flight, and this one gives it CLOSE_WAIT_S at a time for as long as lines
+        went into the file in that time: a long hold going onto a slow card is written to its end, and an open the
+        system is taking a minute to refuse - the try in flight's, or this last one's own - costs the shutdown one
+        wait. (A try that answers after the close writes nothing more: _drain asks _closed before every line.)
+        Nothing is written, and no gap opens, after this."""
+        self._reopen_stop.set()             # the recorder's thread tries no more
+        if self._gap is not None and not self._closed:
+            done = threading.Event()
+
+            def last_try():
                 try:
-                    self._f.close()
-                except OSError:
+                    self._reopen_try()
+                except Exception:           # noqa: BLE001 - never a failed shutdown
                     pass
-                self._f = None
+                finally:
+                    done.set()
+
+            threading.Thread(target=last_try, daemon=True, name="log-close").start()
+            seen = self._late_n
+            while not done.wait(self.CLOSE_WAIT_S):
+                wrote = self._late_n
+                if wrote == seen:
+                    break                   # nothing went into the file in all that time: the drive is not answering
+                seen = wrote
+        # ⚠ THE LOCK IS ASKED FOR WITH A BOUND TOO: a write the drive is not answering holds it (a writer's own, or
+        # the gap's record), and the shutdown waited on it for as long as the drive took. Without the lock the
+        # session is closed all the same - nothing is written after this - and the handle is left to the system.
+        got = self._lock.acquire(timeout=self.CLOSE_WAIT_S)
+        g = f = None
+        try:
+            self._closed = True
+            if got:
+                g, self._gap = self._gap, None
+                f, self._f = self._f, None
+        finally:
+            if got:
+                self._lock.release()
+        if f is not None:
+            try:
+                f.close()
+            except (OSError, ValueError):
+                pass
+        if not got:
+            self._say("[log] the session ended with the session log not answering: a record was still being written "
+                      "to %s, and what followed it was not written" % self.path)
+        elif g is not None:
+            # (what a try in flight had put in the file from the batch it was on is not among the never written)
+            self._say("[log] the session ended NOT RECORDING: %d record(s) made since the session log could not be "
+                      "written were never written to %s"
+                      % (max(0, len(g["held"]) - g["flying"]) + g["lost"], self.path))
 
 
 # The live recorder. Created in main() (so --help / --fetch-charts don't spawn a
 # log file); None-guarded everywhere it is used.
 LOG = None
+
+
+def _log_state():
+    """The recorder's own account for the 4 Hz frame (SessionLogger.status): whether this session is being recorded,
+    and why not. With no recorder at all it is off and not wanted. ⚠ None FROM A RECORDER THAT GIVES NO ACCOUNT, never
+    a raise: the frame is every tab's, and a dozen suites put a no-op recorder in LOG's place - the page takes a frame
+    without an account as a console that does not say, and shows nothing."""
+    if LOG is None:
+        return {"on": False, "wanted": False, "fault": None, "gaps": 0, "lost": 0}
+    try:
+        s = LOG.status()
+    except Exception:                       # noqa: BLE001
+        return None
+    return s if isinstance(s, dict) else None
 
 
 # --------------------------------------------------------------------------- #
@@ -12300,6 +12773,9 @@ class Engine:
             # a fault the telemetry loop survived: {error, count, since}, or None (review #12)
             "loop_fault": dict(lf) if lf else None,
             "log_quiet": bool(LOG is not None and LOG.quiet),
+            # WHETHER THIS SESSION IS BEING RECORDED, and why not (2026-12-12): {on, wanted, fault, gaps, lost,
+            # last_gap, prev} - the page's NOT RECORDING, and the recording before this one cut short (_log_state)
+            "log_state": _log_state(),
             # The loop publishes a frame on EVERY tick while a link exists, healthy or lost, so frames
             # that stop while this is true mean the console stopped - the page says TELEMETRY STALE.
             "streaming": link is not None,
@@ -15967,8 +16443,24 @@ def _tz_info():
 PREV_SCAN_N = 64                         # how many of the newest recordings are looked at for this console's own
 
 
+# ⚠ A START THAT NEVER SERVED IS NOT "THE RECORDING BEFORE THIS ONE" (main's four exits before it serves; "port in use"
+# alone was passed over until 2026-12-12). A start refused its address, its read-only port or its password leaves a
+# file that names the port and ends with a session_end: taken for the predecessor, it hid a recording cut short
+# behind a stub that ended cleanly.
+NEVER_SERVED_REASONS = ("port in use", "host cannot be used", "cannot listen", "no password")
+
+
 def _prev_session(log_dir, own_path, port=None):
-    """The recording this one CONTINUES: the newest other asv_*.jsonl, read from a bounded tail. One file per process
+    """_prev_scan's answer alone: the recording this one continues, or None."""
+    return _prev_scan(log_dir, own_path, port)[0]
+
+
+def _prev_scan(log_dir, own_path, port=None):
+    """(prev, looked): the recording this one continues, and whether the logs folder could be LOOKED IN at all - a
+    folder that cannot be listed (its drive away: the startup gap) is not a folder with no recording in it, and
+    main() asks again when the file opens (prev_late).
+
+    The recording this one CONTINUES: the newest other asv_*.jsonl, read from a bounded tail. One file per process
     and no link between them - 124 file pairs began under ten minutes after the last ended, 11 ended armed and
     running (measured over 371 recordings) - so the mission a crashed console left running is named here.
 
@@ -15981,11 +16473,11 @@ def _prev_session(log_dir, own_path, port=None):
         own = os.path.basename(own_path or "")
         names = sorted(n for n in os.listdir(log_dir) if n.startswith("asv_") and n.endswith(".jsonl") and n != own)
     except OSError:
-        return None
+        return None, False
     if not names:
-        return None
+        return None, True
     if port is None:
-        return _prev_tail(log_dir, names[-1])
+        return _prev_tail(log_dir, names[-1]), True
     for name in reversed(names[-PREV_SCAN_N:]):
         path = os.path.join(log_dir, name)
         try:
@@ -15997,8 +16489,8 @@ def _prev_session(log_dir, own_path, port=None):
         out = _prev_tail(log_dir, name)
         if out.pop("never_served", False):
             continue
-        return out
-    return None
+        return out, True
+    return None, True
 
 
 def _prev_tail(log_dir, name):
@@ -16013,7 +16505,10 @@ def _prev_tail(log_dir, name):
             f.seek(start)
             tail = f.read()
     except OSError as e:
-        out["error"] = "%s: %s" % (type(e).__name__, e)
+        # ⚠ WITHOUT THE PATH (2026-12-12): this goes into the next recording's manifest, and recordings are served to
+        # the read-only port's viewers - str(e) ends with the file's whole path, a state folder under a user's
+        # profile and all (_oserr_words).
+        out["error"] = _oserr_words(e)
         return out
     lines = tail.decode("utf-8", "replace").splitlines()
     if start > 0 and lines:
@@ -16029,8 +16524,13 @@ def _prev_tail(log_dir, name):
     if not recs:
         return out
     last = recs[-1]
-    out.update(last_t=last.get("t"), last_kind=last.get("kind"), ended_clean=last.get("kind") == "session_end")
-    if last.get("kind") == "session_end" and last.get("reason") == "port in use":
+    # ⚠ A SESSION THAT ENDED IN A GAP ENDS [.., session_end, log_gap] (2026-12-12). Closing gives the file a last try
+    # (SessionLogger.close): what was held - the session's own end among it - is written, and the gap's record
+    # FOLLOWS the late records. That session ended with a close, and read by its last record alone the next start
+    # called it cut short. So how it ended is read from the last record that is not a gap's own.
+    end = next((r for r in reversed(recs) if r.get("kind") != "log_gap"), last)
+    out.update(last_t=last.get("t"), last_kind=last.get("kind"), ended_clean=end.get("kind") == "session_end")
+    if end.get("kind") == "session_end" and end.get("reason") in NEVER_SERVED_REASONS:
         out["never_served"] = True
     st = tel = None
     for r in reversed(recs):
@@ -16054,9 +16554,204 @@ def _prev_tail(log_dir, name):
     return finite_only(out)
 
 
-def _manifest(args):
+# ⚠ A RECORDING CUT SHORT IS SAID AT THE NEXT START (2026-12-12). The manifest has named the file a session continues,
+# and how it ended, since 2026-11-05 - inside the NEXT recording, where it is read only by someone who opens that one in
+# playback. The operator whose passage stopped being recorded halfway learned of it by looking for the file. So the
+# console says it where it is seen: one line on its own window, and on the frame (log_state.prev) for the page.
+PREV_UNCLOSED_KEYS = ("name", "last_t", "last_kind", "run", "behavior", "armed", "wp_index", "wp_total")
+
+
+def prev_unclosed_of(p):
+    """Of _prev_session's answer `p` - the recording before this one, this console's own by its port - what is SAID
+    when it ended WITHOUT a session end: its name, the time and kind of its last record, and the run it was on. None
+    when it ended with a close, when there is none, and when it could not be read or holds no record (nothing can be
+    said of it). So it is said at the start after, and not again once a session has ended cleanly since."""
+    if not isinstance(p, dict) or p.get("ended_clean") or p.get("error") or p.get("last_t") is None:
+        return None
+    return {k: p.get(k) for k in PREV_UNCLOSED_KEYS}
+
+
+# ⚠ CLOSING THE CONSOLE'S WINDOW ENDS THE SESSION - IT DOES NOT CUT IT SHORT (2026-12-12). The launcher and the
+# operations manual both say "close the window, or press Ctrl+C" to stop the console; on Windows a closed window ended
+# the process where it stood, with none of main()'s shutdown: no run_end, no session_summary, no session_end. Nobody
+# saw that until a recording that ended without a close was SAID at the next start - and then every session stopped
+# the documented way would have raised LAST RECORDING CUT SHORT, a notice clicked away unread on the one day a
+# recording really did stop halfway.
+#   * Windows tells a console process that its window is closing (2), that the user is logging off (5) or that the
+#     system is shutting down (6) by calling a routine on a thread of its own, and ends the process when the routine
+#     returns - or after about five seconds if it has not. The routine asks the server to stop serving, which is
+#     what Ctrl-C does, and WAITS for main()'s own shutdown to finish, STOP_WAIT_S at most.
+#   * Ctrl-C (0) and Ctrl-Break (1) are not its business: it answers False and Python's own handling follows.
+#   * Ctrl-Break, and a terminate or hang-up signal where the system has them, stop the console as Ctrl-C does.
+# A console ended from the Task Manager, by `taskkill /F`, or by its PC losing power still ends where it stood: that
+# is the recording cut short the notice is for.  tests/log_survives.py 23-23d
+CONSOLE_STOP_WHY = {2: "window closed", 5: "logoff", 6: "system shutdown"}
+STOP_WAIT_S = 4.0                           # under the five seconds Windows gives a closing console
+_CONSOLE_STOP = {"cb": None}                # the routine handed to Windows: kept, it is called for the process's life
+
+
+def console_stop_routine(shutdown, done, note, wait_s=None):
+    """The routine for Windows' console control events: (ctrl_type) -> True when the event was the console's to
+    handle. `shutdown()` stops the server (main's serve_forever returns and its shutdown runs), `done` is the Event
+    main sets when that shutdown has finished, `note(why)` is told why first - the session's end records it."""
+    def routine(ctrl_type):
+        why = CONSOLE_STOP_WHY.get(ctrl_type)
+        if why is None:
+            return False                    # Ctrl-C, Ctrl-Break: Python's own
+        try:
+            note(why)
+            shutdown()
+        except Exception:                   # noqa: BLE001 - the window is closing whatever this does
+            pass
+        done.wait(STOP_WAIT_S if wait_s is None else wait_s)
+        return True
+    return routine
+
+
+def install_console_stop(routine):
+    """`routine` (console_stop_routine) handed to Windows, and the signals that stop the console as Ctrl-C does.
+    True when the routine was taken. Never a raise: a console that cannot be told its window is closing still runs."""
+    def as_ctrl_c(signum, frame):
+        raise KeyboardInterrupt
+    for name in ("SIGBREAK", "SIGTERM", "SIGHUP"):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, as_ctrl_c)
+            except (ValueError, OSError):   # not the main thread, or a signal this system will not hand over
+                pass
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        def cb(ctrl_type):
+            try:
+                return 1 if routine(int(ctrl_type)) else 0
+            except Exception:               # noqa: BLE001 - nothing may raise into the system's thread
+                return 0
+        handler = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)(cb)
+        if not ctypes.windll.kernel32.SetConsoleCtrlHandler(handler, 1):
+            return False
+        _CONSOLE_STOP["cb"] = handler
+        return True
+    except Exception:                       # noqa: BLE001
+        return False
+
+
+def _log_head_addr(path):
+    """(host, port) a recording's own session_start names - where the console that wrote it was serving - or
+    (None, None): read from its head, as _log_label reads the port."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(LOG_LABEL_HEAD_B)
+    except OSError:
+        return None, None
+    for line in head.decode("utf-8", "replace").splitlines():
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("kind") == "session_start":
+            return r.get("host"), r.get("port")
+    return None, None
+
+
+def _other_endpoint(a, b):
+    """Are `a` and `b` two DIFFERENT addresses, each written as a number and neither the wildcard? Only then can two
+    consoles hold one port number at once: the bind is exclusive, and a wildcard overlaps every address. A NAME is
+    never compared - "localhost" and 127.0.0.1 are one endpoint, and a connect to it would reach this console."""
+    try:
+        x, y = ipaddress.ip_address(str(a)), ipaddress.ip_address(str(b))
+    except ValueError:
+        return False
+    return x != y and not x.is_unspecified and not y.is_unspecified
+
+
+PREV_ANSWER_WAIT_S = 0.5                    # one connect, once, at startup
+
+
+def console_answers(host, port, wait_s=None):
+    """Does something accept a connection at host:port now - is the console that was serving there still up?"""
+    try:
+        with socket.create_connection((str(host), int(port)),
+                                      timeout=PREV_ANSWER_WAIT_S if wait_s is None else wait_s):
+            return True
+    except (OSError, ValueError, TypeError, OverflowError):
+        return False
+
+
+def prev_unclosed_still(pv, log_dir, host=None, answers=None):
+    """prev_unclosed_of's answer `pv`, ASKED AGAIN OF THE FILE ITSELF - None when it ends with a close by now. main()
+    reads the recording before this one BEFORE it binds its port and says it after: a console still closing as this
+    one started - its session_end not yet written - has closed by the time the port could be taken, and the line
+    would be said of a recording that ended cleanly. A file that cannot be read now is still spoken of.
+
+    ⚠ AND A CONSOLE THAT IS STILL RUNNING IS NOT CUT SHORT. A recording is this console's by its PORT NUMBER, and two
+    consoles can hold one number at two addresses of the PC (127.0.0.1 and a LAN address): the second said of the
+    first's recording - live, and so with no end yet - that its console "was stopped hard or lost its drive". With
+    `host`, this console's own address: a recording whose head names ANOTHER address (_other_endpoint) where
+    something still answers is left alone. This console's own address is never asked: it holds that port itself,
+    and would be answering its own question."""
+    if not pv:
+        return None
+    try:
+        if _prev_tail(log_dir, pv["name"]).get("ended_clean"):
+            return None
+    except Exception:                       # noqa: BLE001 - never a failed boot over another session's file
+        pass
+    try:
+        # (no `host` given, or a head that names none: _other_endpoint answers no, and nothing is asked)
+        h, p = _log_head_addr(os.path.join(log_dir, str(pv["name"])))
+        if _other_endpoint(h, host) and (answers or console_answers)(h, p):
+            return None
+    except Exception:                       # noqa: BLE001 - nor over a question it could not ask
+        pass
+    return pv
+
+
+def prev_late(log_dir, own_path, port, say, host=None):
+    """What the recorder calls ONCE when its file first opens after a startup at which the logs folder could not be
+    looked in (SessionLogger.prev_source): the recording before this one is asked for now that the folder answers,
+    said on the console's window (`say`) when it was cut short, and handed back for the frame (log_state.prev). The
+    drive that drops out is the very case the notice is for: the console is closed NOT RECORDING, started again
+    before the card is back - and was told nothing of the recording that had been cut short."""
+    def late():
+        pv = prev_unclosed_still(prev_unclosed_of(_prev_session(log_dir, own_path, port=port)), log_dir, host=host)
+        if pv:
+            say("[log] " + prev_unclosed_words(pv))
+        return pv
+    return late
+
+
+def prev_unclosed_words(p):
+    """prev_unclosed_of's answer as the line for the console's own window (the page words its own from the same
+    fields): the file, when its last record was in this PC's time, and the run under way if there was one."""
+    try:
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(p.get("last_t"))))
+    except (TypeError, ValueError, OverflowError, OSError):
+        when = "a time that cannot be read"
+    run = ""
+    if p.get("run") in SessionLogger.RUN_ACTIVE:
+        # wp_index counts from 0; the page's readout - what the operator was looking at - counts from 1
+        i, n = p.get("wp_index"), p.get("wp_total")
+        wp = (", waypoint %d of %d" % (max(1, min(i + 1, n)), n)
+              if all(isinstance(x, int) and not isinstance(x, bool) for x in (i, n)) and n > 0 else "")
+        run = ", with a run under way (%s%s)" % (p.get("behavior") or "its behavior not recorded", wp)
+    return ("the recording before this one, %s, ended without a close: its last record is from %s%s. That console was "
+            "stopped hard or lost its drive, and what it did after that is not recorded."
+            % (p.get("name"), when, run))
+
+
+_PREV_UNREAD = object()
+
+
+def _manifest(args, prev=_PREV_UNREAD):
     """The console's own description of itself: build and git, runtime, zone, every parsed flag, where its state
-    lives, the AIS and current configuration, and the file it continues."""
+    lives, the AIS and current configuration, and the file it continues - `prev`, _prev_session's answer when the
+    caller has read it already (main reads it ONCE, for this record and for the line it says at startup)."""
+    if prev is _PREV_UNREAD:
+        prev = _prev_session(LOG_DIR, LOG.path if LOG is not None else None, port=getattr(args, "port", None))
     import platform
     a = {k: ([_value_scrub(x) for x in v] if isinstance(v, list) else _value_scrub(v))
          for k, v in vars(args).items() if not _ARG_SECRET_RE.search(k)}
@@ -16080,7 +16775,7 @@ def _manifest(args):
         "station_windows": {"tide": not args.no_tide_window, "weather": not args.no_weather_window},
         "quiet_after_s": LOG.quiet_after_s if LOG is not None else None,
         "comms": {"mode": getattr(COMMS, "mode", None)},
-        "prev": _prev_session(LOG_DIR, LOG.path if LOG is not None else None, port=getattr(args, "port", None)),
+        "prev": prev,
     })
 
 
@@ -16146,13 +16841,14 @@ def log_mission_saved(rev):
         pass
 
 
-def log_session_context(args):
+def log_session_context(args, prev=_PREV_UNREAD):
     """manifest, then port, vessel and the plan on disk - right after session_start, NOT quiet-gated. The port before
-    the vessel: /api/logs labels a file from its first 16 KB, and a vessel profile runs to 12 KB."""
+    the vessel: /api/logs labels a file from its first 16 KB, and a vessel profile runs to 12 KB. `prev`: see
+    _manifest."""
     if LOG is None or not LOG.enabled:
         return
     try:
-        LOG.event("manifest", **_manifest(args))
+        LOG.event("manifest", **_manifest(args, prev))
     except Exception as e:                    # noqa: BLE001 - never a failed boot
         LOG.event("manifest", error="%s: %s" % (type(e).__name__, e))
     log_port_record("boot")
@@ -16795,6 +17491,12 @@ def main():
     SUPERVISION.start()                           # says when the supervising tab stops reporting (review #14)
     STOFS.start()                                 # NOAA STOFS-3D's surge forecast, fetched for the domain she is in
     load_ask()                                    # the manuals' question box (the Ask card), its index read alongside
+    # THE RECORDING BEFORE THIS ONE IS READ ONCE, HERE (2026-12-12): for this session's manifest (the file it
+    # continues), and for the line this console says of it once it holds its port (below).
+    try:
+        prev_rec, prev_looked = _prev_scan(LOG_DIR, LOG.path, port=args.port)
+    except Exception:                             # noqa: BLE001 - never a failed boot over another session's file
+        prev_rec, prev_looked = None, True
     if LOG.enabled:
         LOG.event("session_start", pid=os.getpid(), argv=_argv_redacted(sys.argv[1:]),
                   host=args.host, port=args.port)
@@ -16802,7 +17504,7 @@ def main():
         # here; and the hooks the logger reads its context through (it reads no module state of its own)
         LOG.env_extra = _env_extra
         LOG.mission_source = lambda: load_mission(refresh=False)     # a PURE read: see load_mission
-        log_session_context(args)
+        log_session_context(args, prev_rec)
 
     try:
         srv = Server((args.host, args.port), Handler)
@@ -16883,11 +17585,32 @@ def main():
         print("  Read-only port: %s - shows the boat, takes no command (not Stop, not E-STOP), asks no login"
               % ("port %d on every address of this PC" % view_at[1] if view_at[0] in ("", "0.0.0.0")
                  else "http://%s:%d/" % ("localhost" if view_at[0] == "127.0.0.1" else view_at[0], view_at[1])))
-    if LOG.enabled:
+    log_fault = LOG.status().get("fault")
+    if not LOG.wanted:
+        print("  Not recording this session (--no-log)")
+    elif not log_fault:
         print("  Recording session to %s" % LOG.path)
+    else:
+        # ⚠ SAID (2026-12-12): a session log that could not be opened left nothing on this window - the "Recording
+        # session to" line was simply absent. On stderr, as the recorder's other lines are: it is not buffered.
+        print("ASV Console: NOT RECORDING YET - the session log could not be opened in %s (%s). The console keeps "
+              "trying, and holds what happens meanwhile to write it when the file opens."
+              % (LOG_DIR, log_fault.get("why")), file=sys.stderr, flush=True)
+    # THE RECORDING BEFORE THIS ONE, WHEN IT ENDED WITHOUT A CLOSE - said only now that this console holds its port:
+    # said before the bind, a second console on a port in use would say it of the live console's own file.
+    # (Asked again of the file now that the port is held - prev_unclosed_still - and, when the logs folder could not
+    # be looked in at all, asked once more when this session's own file opens - prev_late.)
+    LOG.prev_unclosed = prev_unclosed_still(prev_unclosed_of(prev_rec), LOG_DIR, host=args.host)
+    if LOG.prev_unclosed:
+        print("[log] " + prev_unclosed_words(LOG.prev_unclosed), file=sys.stderr, flush=True)
+    if not prev_looked and LOG.wanted:
+        LOG.prev_source = prev_late(LOG_DIR, LOG.path, args.port,
+                                    lambda line: print(line, file=sys.stderr, flush=True), host=args.host)
+        if LOG.status().get("on"):
+            LOG.prev_ask()                  # its file opened between the look at the folder and the line above
     print("  Ask the manuals: %s" % (("answering from %s" % _rel_to_app(ASK["lib"].root)) + ask_model_words(ASK["lib"])
                                      if ASK["lib"] else "NOT AVAILABLE - %s" % ASK["why"]))
-    print("  (Ctrl-C to stop)")
+    print("  (Ctrl-C, or close this window, to stop)")
 
     # ⚠ SET BEFORE, AND OUTSIDE, THE BROWSER BLOCK. These say whether the station windows
     # are OFFERED at all, which is a question about the operator's flags and not about how
@@ -16939,25 +17662,36 @@ def main():
         except Exception:
             print("  Could not auto-open a browser; open the URL above manually.")
 
+    # THE WINDOW CLOSED, A LOGOFF, A SHUTDOWN: the same shutdown as Ctrl-C, waited for (console_stop_routine)
+    stopped = threading.Event()
+    stop_why = []
+    install_console_stop(console_stop_routine(srv.shutdown, stopped, stop_why.append))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down...")
     finally:
-        if targets_rec is not None:
-            targets_rec.stop()
-        # ⚠ THE RUN ENDS AS "session_end" BEFORE THE DISCONNECT: disconnect() pushes a frame with run "idle", and a
-        # run ended by it would read as the boat having stopped, when it was the console that went
-        if LOG is not None:
-            LOG.end_runs("session_end")
-        ENGINE.disconnect()
-        srv.shutdown()
-        if LOG is not None:
-            # where the session ran, for the playback picker (places_label) - read from the tail, BEFORE session_end
-            # so the last record is still that (_prev_tail)
-            LOG.event("session_summary", places=LOG.places())
-            LOG.event("session_end")
-            LOG.close()
+        try:
+            if targets_rec is not None:
+                targets_rec.stop()
+            # ⚠ THE RUN ENDS AS "session_end" BEFORE THE DISCONNECT: disconnect() pushes a frame with run "idle", and
+            # a run ended by it would read as the boat having stopped, when it was the console that went
+            if LOG is not None:
+                LOG.end_runs("session_end")
+            ENGINE.disconnect()
+            srv.shutdown()
+            if LOG is not None:
+                # where the session ran, for the playback picker (places_label) - read from the tail, BEFORE
+                # session_end so the last record is still that (_prev_tail; after a session that ends in a gap, the
+                # last record that is not the gap's own)
+                LOG.event("session_summary", places=LOG.places())
+                if stop_why:
+                    LOG.event("session_end", reason=stop_why[0])
+                else:
+                    LOG.event("session_end")
+                LOG.close()
+        finally:
+            stopped.set()                   # the routine Windows is waiting in may return: the session has ended
 
 
 if __name__ == "__main__":

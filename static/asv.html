@@ -28,8 +28,10 @@
      row moves as the numbers change. A window too narrow for a row still wraps it - but at the same place every time,
      the widths being fixed. The cards under the bar start at 96 px; the bar is about 65.
      The one thing still able to add a line is a WARNING too long for the room left in the upper row: at 1,366 px with
-     the station windows open, only "VIEW ONLY · the other tab is planning" is, and it moves the readouts DOWN a line
-     (the bar 93 px, still clear of the cards), never sideways. */
+     the station windows open, "VIEW ONLY · the other tab is planning" is, and so are the two recording pills together
+     (NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT; either fits by itself). The readouts then move DOWN
+     a line, never sideways: the bar is 93 px, still clear of the cards, and it is no more with every warning of the
+     row up at its longest (measured at 1,366 and at 1,280 px). */
   .topbar{position:absolute;top:0;left:0;right:0;display:flex;flex-direction:column;gap:6px;
     padding:8px 14px;background:linear-gradient(180deg,rgba(13,22,32,.96),rgba(10,17,25,.86));
     border-bottom:1px solid var(--line);z-index:5;}
@@ -437,6 +439,10 @@
   .alertcard .guardbar,.alertcard .encbanner,.alertcard .note{position:static;left:auto;bottom:auto;transform:none;
     max-width:none;margin:0;box-shadow:none;}
   .alertcard .guardbar .gb-why{max-width:none;}
+  /* NOT RECORDING (2026-12-12): the session log cannot be written. Red, and standing for as long as that lasts: it is
+     the record of the mission, and nothing else in the card says it is not being kept. */
+  .recbar{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
+    text-align:center;display:none;}
   /* THE LOCK TRANSIT'S BAR (2026-10-18): a stage it waits at says so, with the one button that moves it on - a blue of its
      own, not the guard's amber: it is the operator's procedure, not the console intervening */
   .lockbar{font-family:var(--mono);font-size:10px;color:#04121c;background:#7cc3e8;border-radius:3px;padding:5px 10px;}
@@ -612,8 +618,9 @@
   <div class="vminipill" id="aisReopen" title="Show AIS traffic table" style="display:none;right:14px;top:120px;">AIS &#10287;</div>
 
   <div class="topbar">
-    <!-- THE UPPER ROW, from the left: the console's group. The three warnings that come and go (the build, the disk, the
-         supervisor) are LAST, so one showing moves nothing that was already there. -->
+    <!-- THE UPPER ROW, from the left: the console's group. The warnings that come and go (the build, the disk, the
+         supervisor, the recording, the recording before this one) are LAST, so one showing moves nothing that was
+         already there. -->
     <div class="tbrow tbgroup">
     <div class="brand"><b>ASV</b> Status</div>
     <select id="portSel" class="pill" title="Operating port: where the console opens and, in the simulator, where she spawns; &quot;+ Save this view as a port…&quot; adds one. Disarm and stop the run first.&#10;More: Operations manual 4.2 The top status bar"></select>
@@ -629,6 +636,8 @@
     <div class="pill" id="buildPill" style="display:none;color:var(--warn);border-color:var(--warn);" title=""></div>
     <div class="pill" id="diskPill" style="display:none;color:var(--warn);border-color:var(--warn);" title=""></div>
     <div class="pill" id="supPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
+    <div class="pill" id="recPill" style="display:none;" title=""></div>
+    <div class="pill" id="prevLogPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
     </div>
     <!-- THE LOWER ROW, from the right: the vessel's live data, each readout at a fixed width. -->
     <div class="tbrow tblive">
@@ -1151,6 +1160,9 @@
           <button class="ctl small" id="lk_cancel" title="End the lock transit. A lock's gates come back into the keep-out model once she is out of it.&#10;More: Operations manual 6.1 Layers">NO</button>
         </div>
       </div>
+      <!-- NOT RECORDING (2026-12-12): up for as long as the session log cannot be written - recordingCheck. In this
+           card because the card is what the controls window shows: the top bar, and its pill, are the chart's. -->
+      <div class="recbar" id="recBar"></div>
       <div class="encbanner" id="encbanner"></div>
       <!-- Transient alerts only (flashNote). Starts EMPTY and hidden: it used to open with
            "Not connected." and was then overwritten by the server's standing note, which is
@@ -1560,10 +1572,10 @@ function applyAlertWhere(){
   if(typeof syncUICards === "function") syncUICards();
 }
 function setAlertWhere(w){ lsSet(ALERT_WHERE_KEY, w === "chart" ? "chart" : "controls"); applyAlertWhere(); }
-// "Nothing standing" shows only while all three surfaces are down - the card is never an empty box.
+// "Nothing standing" shows only while every surface is down - the card is never an empty box.
 function alertCardTidy(){
   const none = $("#alertNone"); if(!none) return;
-  const up = ["#guardBar", "#lockBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
+  const up = ["#guardBar", "#lockBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
   none.style.display = up ? "none" : "";
 }
 // The last few banners and notes, newest first, so a flash that faded is still there to read.
@@ -10686,7 +10698,7 @@ function logActivityChange(){
 let modelLogged = "", inkLogged = "";
 let aisHeadLogged = "", aisModelAt = 0, aisModelKeyAt = 0, aisRingSent = new Map(), aisFlagsSent = new Map();
 let guardLevelLogged = "", guardLevelPrev = null, guardLevelAt = 0;
-let logQuietWas = null;
+let logQuietWas = null, logLostWas = null;
 const GUARD_LEVEL_MIN_MS = 500;      // client:guard_level at most twice a second, the latest kept; a fall to clear at once
 // ⚠ A KEEP-OUT THAT ONLY MOVED IS SAMPLED, NOT STREAMED. A contact under way is dead-reckoned every frame, so her box
 // moves on every 2 s tick, and each post carries every contact's ring (measured on the real builder: 0.9-1.5 KB a
@@ -10866,7 +10878,16 @@ function logModelTick(){ logNogoModel(); logAisModel(); logGuardLevel(); }
 function logWakeTick(s){
   try{
     const q = !!(s && s.log_quiet);
-    const woke = logQuietWas === true && !q;
+    // ⚠ ... AND A GAP IN THE RECORDING THAT LOST RECORDS IS A QUIET OF ITS OWN (2026-12-12): while the session log
+    // cannot be written the console holds what this page posts, to a bound - past it a post is lost, the same way. The
+    // console counts the records lost in the gaps it has closed (log_state.lost: it moves only as a gap closes, and a
+    // page that slept through the gap still sees it move), so when that count has risen the latches are reset too. A
+    // gap that lost nothing wrote every post, late: nothing is said twice for it.
+    const ls = s && s.log_state;
+    const lost = ls && Number.isFinite(ls.lost) ? ls.lost : null;
+    const gapLost = lost != null && logLostWas != null && lost > logLostWas;
+    if(lost != null) logLostWas = lost;
+    const woke = (logQuietWas === true && !q) || gapLost;
     logQuietWas = q;
     if(!woke) return;
     lastNogoLogged = null; lastGuardLogged = null; lastActivity = null;
@@ -32048,6 +32069,8 @@ function onFrame(ev){
   buildCheck();
   storageCheck();
   aisPollTick();                        // the guard's contacts ride the stream, not a timer (see AIS_POLL_TIMEOUT_MS)
+  // LAST, so that nothing above waits on it: NOT RECORDING, and the recording before this one cut short (S.log_state)
+  recordingCheck();
 }
 // ⚠ A DRIVE THE CONSOLE WRITES TO IS RUNNING OUT (review #24, 2026-09-15). The console measures logs/ and charts/ and the
 // room left, on its own thread (S.storage). NOTHING IS EVER DELETED; the only retention the console has is the one Andy
@@ -32087,6 +32110,150 @@ function storageCheck(){
     if(b && (b.textContent || "").indexOf(STORAGE_WARN_PREFIX) === 0) b.style.display = "none";
   }
 }
+// ⚠ NOT RECORDING IS SAID ON THE PAGE (2026-12-12). A passage of 14 hours was recorded for 7: the PC slept with the
+// session log open on a removable drive, the first write after the wake was refused, and the recorder stopped for the
+// rest of the session - one line on the console's own window and nothing here. The recorder now opens the file again,
+// holding what happens meanwhile (asv_console.py SessionLogger, REOPEN_WAITS), and gives its own account on every
+// frame, S.log_state: on, wanted, fault {since, why, held, lost, lost_events, tries}, gaps, lost, last_gap {from, to,
+// why, lost, held}, prev.
+//   * A FAULT - wanted, and not on - STANDS IN TWO PLACES for as long as it lasts: a RED pill on the top bar, and a red
+//     bar in the ALERTS card - the card is what the controls window shows, and the top bar is the chart's. Their WORDS
+//     carry no count (the counts are in the pill's bubble) - the card is mirrored to the controls window whenever it
+//     changes - so they change twice at most while it stands: when the first record is lost, and when the first
+//     COMMAND OR EVENT is. It goes in the history once when it begins; when it ends both come down and a note says how
+//     long it was, how many records were written late and how many were lost.
+//   * ⚠ WHAT IS LOST IS SAID AS DONE, AND ONLY WHAT IS TRUE OF IT. The bar read "her track and readings are now being
+//     lost, commands and events still held" for any loss at all: it went on saying "now" after a file that came back
+//     for a moment had made room again, and "still held" after the events' own bound had been passed - the one time
+//     it mattered most. The console counts the events lost apart (fault.lost_events), and the bar says which it is.
+//   * A console started with --no-log says so on a dim pill: a fact, not an alarm.
+//   * A console that gives no account (an older one; log_state null) is shown as nothing - never as a fault.
+// And THE RECORDING BEFORE THIS ONE, when it ended without a close (log_state.prev): an amber pill that stays until it
+// is clicked - the operator learned that half a passage was not recorded by looking for the file.
+// ⚠ ITS DISMISSAL IS KEPT BY THE RECORDING'S NAME, NOT BY THE FRAME'S boot_id. That id names the LINK session - a new
+// one at every connect, so at a Reset, a vessel switch and a port switch - and a notice dismissed "for this start of
+// the console" by it came back each time the vessel was changed, and went into the history again. The notice is about
+// ONE file: dismissed, it stays dismissed for that file, in every tab of this browser, whatever the console does
+// next. The next recording cut short is another name. tests/rec_pill.js
+const REC_WARN_PREFIX = "⚠ NOT RECORDING";
+const REC_MORE = "\nMore: Operations manual 14 Session recording and playback";
+const PREVLOG_ACK_KEY = "asv_prevlog_ack_v1";      // the name of the recording whose notice was dismissed
+let recFaultSaid = null, recGapsSeen = null, recLostSeen = null, prevLogNoted = null, prevLogAcked = null;
+/** A span of seconds in words: "less than a second", "21 s", "4 min", "2.5 h". */
+function recSpan(s){
+  if(!Number.isFinite(s) || s < 0) return "an unknown time";
+  if(s < 1) return "less than a second";            // "after 0 s" read as no gap at all
+  return s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+}
+function recCount(n, one, many){ return n + " " + (n === 1 ? one : many); }
+function recordingCheck(){
+  const ls = (S && S.log_state && typeof S.log_state === "object") ? S.log_state : null;
+  const f = ls && ls.fault && typeof ls.fault === "object" ? ls.fault : null;
+  const lost = f && Number.isFinite(f.lost) ? f.lost : 0, held = f && Number.isFinite(f.held) ? f.held : 0;
+  const lostEv = f && Number.isFinite(f.lost_events) ? f.lost_events : 0;
+  const since = f && Number.isFinite(f.since) ? clockHMS(f.since * 1000) : "--:--:--";
+  const why = f ? String(f.why || "no reason given") : "";
+  let text = "", tip = "", color = "", bar = "";
+  if(f){
+    text = REC_WARN_PREFIX + (lost ? " · RECORDS LOST" : "");
+    tip = "The session log cannot be written since " + since + " (" + why + "). The console keeps trying: "
+      + recCount(held, "record", "records") + " held to write when it opens, " + lost + " lost"
+      + (lostEv ? ", " + recCount(lostEv, "command or event", "commands or events") + " among them" : "") + ".";
+    bar = REC_WARN_PREFIX + " since " + since + " — the session log cannot be written (" + why + "). The console holds "
+      + "what happens and keeps trying to open it again."
+      + (!lost ? "" : lostEv
+        ? " Its hold has filled: records of her track and readings have been lost, and commands and events with them."
+        : " Its hold has filled: records of her track and readings have been lost; commands and events are still held.");
+    color = "var(--bad)";
+  } else if(ls && ls.wanted === false){
+    text = "REC OFF";
+    tip = "This console was started with --no-log. Nothing of this session is recorded.";
+    color = "var(--ink-dim)";
+  }
+  const pill = $("#recPill");
+  if(pill){
+    if(pill._text !== text){
+      pill._text = text;
+      pill.textContent = text;
+      pill.style.color = color;
+      pill.style.borderColor = f ? color : "";
+      pill.style.display = text ? "" : "none";
+    }
+    if(pill._tip !== tip){ pill._tip = tip; pill.title = tip ? tip + REC_MORE : ""; }
+  }
+  const rb = $("#recBar");
+  if(rb && rb._said !== bar){
+    rb._said = bar;
+    rb.textContent = bar;
+    rb.style.display = bar ? "block" : "none";
+    alertCardTidy();                                    // "Nothing standing" goes while the bar is up
+  }
+  // in the history once when it begins: the bar and the pill are what stand, the history is what is kept. ⚠ A FAULT
+  // IS KNOWN BY WHEN IT BEGAN: one that begins in the frame interval the last one ended in is another fault, and a
+  // page that only asked "is there one" never put the second in the history
+  const fkey = !f ? null : Number.isFinite(f.since) ? f.since : "no time";
+  if(f && recFaultSaid !== fkey){
+    recFaultSaid = fkey;
+    recordAction("banner", REC_WARN_PREFIX + " since " + since + " — the session log cannot be written (" + why + ")");
+  } else if(!f) recFaultSaid = null;
+  // recording again: said once when the console's own count of gaps closed rises - a gap this page never saw as a
+  // fault (it closed between two frames, or while the tab slept) is still said. ⚠ A RISE OF TWO OR MORE IS SAID AS
+  // THAT MANY: last_gap is only the last of them, and a page back from hours asleep said "after 2 s, none lost" of a
+  // spell whose first gap had lost fourteen thousand records. What they cost together is the rise of the session's
+  // own count of records lost.
+  const gaps = ls && Number.isFinite(ls.gaps) ? ls.gaps : null;
+  if(gaps != null){
+    const g = ls.last_gap, lostAll = Number.isFinite(ls.lost) ? ls.lost : null;
+    if(recGapsSeen != null && gaps > recGapsSeen && g && typeof g === "object"){
+      const n = gaps - recGapsSeen;
+      const lostIn = lostAll != null && recLostSeen != null && lostAll >= recLostSeen ? lostAll - recLostSeen : null;
+      flashNote(n === 1
+        ? "Recording again after " + recSpan(g.to - g.from) + ": " + recCount(g.held || 0, "record", "records")
+          + " written late, " + (g.lost ? g.lost + " lost" : "none lost") + ". The gap is marked in the session log."
+        : "Recording again: " + n + " gaps in the recording have closed since this page last heard from the console"
+          + (lostIn == null ? "" : lostIn ? ", " + recCount(lostIn, "record", "records") + " lost in them" : ", nothing lost in them")
+          + ". Each is marked in the session log.");
+    }
+    recGapsSeen = gaps; recLostSeen = lostAll;
+  }
+  prevLogCheck(ls);
+}
+/** log_state.prev in words, ONE sentence (the pill's bubble adds "Click to dismiss."): the file, when its last record
+ *  was (this computer's time) and the run it was on. */
+function prevLogWords(pv){
+  const when = Number.isFinite(pv.last_t) ? dateHMS(pv.last_t * 1000) : "a time that cannot be read";
+  // wp_index counts from 0 on the frame; the page's own readout, which is what the operator was looking at, from 1
+  const wp = Number.isInteger(pv.wp_index) && Number.isInteger(pv.wp_total) && pv.wp_total > 0
+    ? ", waypoint " + Math.max(1, Math.min(pv.wp_index + 1, pv.wp_total)) + " of " + pv.wp_total : "";
+  const run = (pv.run === "running" || pv.run === "paused") ? ", with a run under way (" + (pv.behavior || "its behavior not recorded") + wp + ")" : "";
+  return "The recording before this one, " + pv.name + ", ended without a close - its last record is from " + when + run
+    + " - so what that console did after it is not recorded.";
+}
+function prevLogCheck(ls){
+  const pill = $("#prevLogPill"); if(!pill) return;
+  const pv = ls && ls.prev && typeof ls.prev === "object" && ls.prev.name ? ls.prev : null;
+  const name = pv ? String(pv.name) : null;
+  // dismissed: by the browser's store (every tab, and after a reload) or, where that store cannot be written - site
+  // data blocked, the store full - by this page's own memory: the pill said "Click to dismiss" and stayed up
+  const show = !!(pv && prevLogAcked !== name && lsGet(PREVLOG_ACK_KEY, null) !== name);
+  const said = show ? prevLogWords(pv) : "";
+  if(pill._said === said) return;
+  pill._said = said;
+  pill.textContent = show ? "⚠ LAST RECORDING CUT SHORT" : "";
+  pill.title = show ? said + " Click to dismiss." + REC_MORE : "";
+  pill.style.display = show ? "" : "none";
+  // in the history once a file - and AS A BANNER, so that a reload's repeat moves that line up and counts on it
+  // (recordAction's rule for a banner posted again) where a note would take a new line at every page load
+  if(show && prevLogNoted !== name){ prevLogNoted = name; recordAction("banner", said); }
+}
+/** The pill clicked: dismissed for the recording it names, in every tab of this browser. */
+function prevLogAck(){
+  const ls = (S && S.log_state && typeof S.log_state === "object") ? S.log_state : null;
+  const pv = ls && ls.prev && typeof ls.prev === "object" && ls.prev.name ? ls.prev : null;
+  if(pv){ prevLogAcked = String(pv.name); lsSet(PREVLOG_ACK_KEY, prevLogAcked); }
+  prevLogCheck(ls);
+}
+{ const p = $("#prevLogPill"); if(p) p.addEventListener("click", prevLogAck); }
 // --- THE PAGE'S OWN WATCHDOG: A STALL IS RECORDED (review #29, 2026-09-15) --------------- //
 // Andy reported the page hanging while placing survey corners A / B / C, and it has never been isolated - it was first
 // seen under SYNTHETIC clicks, which is itself a suspect, and it has not been reproduced on demand since. So this does

@@ -8,7 +8,7 @@
 // It was ONE wrapping row - the group, a spacer, the readouts - so nearly every screen broke it inside the readouts, and
 // the break moved whenever a width did. Now:
 //   1   TWO ROWS: the bar a column of exactly two rows, the group's from the left, the readouts' from the right; no spacer;
-//   2   THE UPPER ROW: the console's group in its order, the three warnings that come and go LAST - none of the readouts;
+//   2   THE UPPER ROW: the console's group in its order, the warnings that come and go LAST (five of them since 2026-12-12) - none of the readouts;
 //   3   THE LOWER ROW: the eleven readouts in their order, nothing else;
 //   4   EVERY CHANGING VALUE AT A FIXED WIDTH, AT ITS LONGEST: each value's min-width (ch) is at least the longest text
 //       its writer can put there - derived from the code that writes it (the position and distance formatters run, the
@@ -22,6 +22,9 @@
 // by more than 0.0125 px; every value written at its shortest and then its longest moved nothing by more than 0.1 px.
 // The lower row is 1,168 to 1,172 px, one line in a window wider than about 1,200. At 1,366 px with the station windows
 // open, every warning fits beside the group but "VIEW ONLY · the other tab is planning", which adds a line (93 px).
+// With the two recording pills (2026-12-13, measured the same way at 1,366 and at 1,280 px): either fits by itself;
+// NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT adds a line; and every warning of the row at its
+// longest at once is still two lines there and one below - 93 px, clear of the cards at 96.
 //
 //   node tests/status_bar.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -95,14 +98,14 @@ const idsIn = (html) => [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 // ── 2-3. what each row holds ──────────────────────────────────────────────────────────
 // cardsSwap beside ctlReopen (2026-10-18): one or the other shows - reopen a controls window gone, swap with one open
 const GROUP = ["portSel", "vesselSel", "dot", "linktext", "p_autonomy", "autonomy", "ctlReopen", "cardsSwap", "tideWin", "wxWin",
-               "curWin", "buildPill", "diskPill", "supPill"];
+               "curWin", "buildPill", "diskPill", "supPill", "recPill", "prevLogPill"];
 const LIVE = ["p_pos", "p_sog", "p_hdg", "p_cog", "p_home", "p_pitch", "p_roll", "battPill", "p_batt_k", "p_batt", "p_wpt",
               "unitsPill", "p_units", "p_time"];
 {
   const ids = idsIn(row1), at = (id) => ids.indexOf(id);
   check("2. THE UPPER ROW: the console's group in its order - port, vessel, link, autonomy, Playback, Controls, the station "
-        + "windows - and the three warnings that come and go (build, disk, supervisor) LAST, so one showing moves nothing; "
-        + "none of the readouts",
+        + "windows - and the warnings that come and go (build, disk, supervisor, the recording, the recording before "
+        + "this one) LAST, so one showing moves nothing; none of the readouts",
         () => JSON.stringify(ids) === JSON.stringify(GROUP) && /class="brand"/.test(row1) && /href="\/playback"/.test(row1)
               && at("curWin") < at("buildPill") && LIVE.every((id) => !ids.includes(id)),
         () => JSON.stringify(ids));

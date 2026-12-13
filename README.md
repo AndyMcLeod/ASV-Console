@@ -432,7 +432,9 @@ states' speed zones never hold a chart read past 6 s (a slow service's tiles arr
 as still being read); the current readout keeps refreshing while NOAA's model server is slow (the look goes
 on behind it, said), and an unreadable cycle is set aside and fetched again; an E-STOP is taken from any tab
 but released only from the supervising one; a session log that cannot be written says so once and stops
-rather than silently; and a sleeping laptop no longer moves the simulated boat an hour's way in one tick.
+rather than silently (since 2026-12-12 it does not stop: the file is opened again and what happens meanwhile
+is held and written late - *Session recording*, under "Using it"); and a sleeping laptop no longer moves the
+simulated boat an hour's way in one tick.
 
 **Review of the updates (2026-10-18).** Six area reviews of every change since the 2026-10-16 review
 (26 commits: the chart read's partial handling, the lock transit, the planner changes, the page's
@@ -6367,6 +6369,54 @@ battery sample in between). It works identically in sim and against a real VCU.
 Passwords are redacted; the file is append-only and line-buffered, so a crash or
 kill still leaves a complete record. It's on by default (both sim and live);
 `--no-log` disables it. `logs/` is gitignored.
+
+**A recording that cannot be written is not over (2026-12-12).** A passage of 14 hours was recorded
+for 7: the PC slept with the session log open on a removable drive, the first write after the wake was
+refused, and the recorder switched itself off for the rest of the session - one line on the console's
+own window, nothing on the page, and a file that ended without a close. The drive was back before that
+write was tried. Now a refused write opens a **gap**, and the recording goes on:
+
+- **The file is opened again by the recorder itself** - at once, then after 1, 2, 5 and 10 s, then
+  every 30 s - on a thread of its own, never on the loop that flies the boat.
+- **Everything that happens meanwhile is held in memory and written when the file is back**, each
+  record with the time it was made, so a gap of seconds or minutes loses nothing. The hold is
+  bounded: about 8 MB of records (an hour and a half of a passage), past which the 1 Hz and 10 s
+  streams are lost and counted while commands, the page's records and each run's start and end are
+  still held, for 2 MB more.
+- **One `log_gap` record marks the gap**, after the records written late: from, to, why, how many
+  were held and how many lost, of which kinds and between which times, how many tries it took, and
+  the time of the last record written before it. Playback shows it as a RECORDING GAP row where the
+  gap began.
+- **The page says NOT RECORDING in red** - a pill at the end of the top bar's upper row (hover it
+  for why, since when, and how many records are held and lost) and a bar in the ALERTS card, which
+  the controls window shows too - and RECORDS LOST once the hold has filled, the bar saying whether
+  commands and events are still held or have been lost with them. When the file is back
+  both come down and a note says how long the gap was and what it cost. The frame carries the
+  recorder's account as `log_state` (`on`, `wanted`, `fault`, `gaps`, `lost`, `last_gap`, `prev`),
+  with no path in it. A console started with `--no-log` shows a dim REC OFF pill.
+- **A session log that cannot be opened when the console starts is the same gap**: the console
+  starts, says NOT RECORDING YET on its own window, and the recording begins with the start of the
+  session when the file opens.
+- **Closing the console in a gap gives the file a last try**: what was held - the session's own end
+  among it - is written if the file opens by then, and that session counts as ended with a close.
+  If it does not open, the console says on its own window how many records were never written, and
+  the next start says that recording was cut short.
+- **A recording cut short is said at the next start**: when the recording before this one - this
+  console's own, by its port - ended without a close, the console says so in one line on its own
+  window, and the page shows an amber LAST RECORDING CUT SHORT pill naming the file, its last
+  record's time and the run under way, until it is clicked. A start that never served (its port in
+  use, no password) is not the recording before this one, nor is the recording of a console still
+  running on the same port number at another address of the PC; and a console started while its
+  logs folder cannot be reached says it when the folder is back.
+- **Closing the console's window ends the session, as Ctrl-C does**: the launcher says to stop the
+  console that way, and on Windows a closed window used to end the process where it stood, with
+  no `session_end` - every ordinary stop would have raised the notice above. Windows now calls a
+  routine of the console's, which runs the same shutdown and waits for it; the session's end says
+  `window closed` (or `logoff`, `system shutdown`). Nothing is recorded after a session's end. A
+  console ended from the Task Manager, or by a loss of power, is still cut short.
+
+Keep the console's folder (or `--state-dir`) on a fixed drive: a memory card or a USB drive can drop
+out when the PC sleeps (`tests/log_survives.py`, `tests/rec_pill.js`, `tests/playback_cards.js` 9b-9d).
 
 **What the console keeps on disk, and the room left.** Nothing is ever deleted. The console
 MEASURES - at start and every 30 minutes, on its own thread - what `logs/` and

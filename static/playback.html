@@ -481,7 +481,7 @@ function parseSession(){
       MARKS.push(lifecycle(t, e) || {t, cls:"misc", lab: String(k).toUpperCase().replace(/_/g," "), det: summarize(e), ev:e});
     }
   }
-  FIXES.sort(byT); STATES.sort(byT); MARKS.sort(byT);
+  FIXES.sort(byT); STATES.sort(byT); MARKS.sort(byMark);
   // ⚠ SORTED: file order is not time order (a command is stamped after its dispatch - measured 1.74 s back in one
   // log), and every reader below binary-searches.
   for(const ck of Object.keys(CLIENT)) CLIENT[ck].sort(byT);
@@ -490,6 +490,9 @@ function parseSession(){
   pbFinish();
 }
 function byT(a, b){ return a.t - b.t; }
+// A RECORDING GAP'S ROW LEADS THE RECORDS OF ITS FIRST INSTANT (2026-12-12): a gap begins with the first record refused,
+// and that record - written late, ahead of the gap's own in the file - carries the very time the gap is from.
+function byMark(a, b){ return (a.t - b.t) || ((b.lead ? 1 : 0) - (a.lead ? 1 : 0)); }
 
 // ---- every index parseSession builds (2026-11-05, the mission record) ------ //
 // Andy, 2026-11-05: "The playback function should display targets from AIS and any other sensor we may add. It should
@@ -621,7 +624,29 @@ function lifecycle(t, e){
     return row("RUN END", runText({t0: t - (+e.dur_s || 0), t1: t, start: null, end: e}));
   }
   if(k === "incident") return incidentRecord(t, e);
+  if(k === "log_gap") return gapRecord(t, e);
   return null;
+}
+// ⚠ A GAP IN THE RECORDING SAYS WHAT IT IS (2026-12-12). The session log could not be written from `from` to `to` - the
+// drive gone, the PC asleep with the file open - and this record closes it: how many records the console held and
+// wrote late (they are in the file BEFORE this record, each at the time it was made), how many were lost and of which
+// kinds, and why. The row stands where the gap BEGAN, ahead of what was written late; a recording from before this
+// record existed simply stopped.
+function gapRecord(t, e){
+  // a time is a NUMBER: +null, +"" and +[] are all 0, and a row at time zero stands at the head of the timeline
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  const from = num(e.from) ? e.from : t, to = num(e.to) ? e.to : t;
+  const lost = +e.lost || 0, held = +e.held || 0;
+  // WHERE in the gap the loss falls: the hold fills first, so what is lost is the gap's later part, and the track is
+  // drawn straight across it - the row says from when to when, counted from the gap's start
+  const span = lost && num(e.lost_from) && num(e.lost_to) && e.lost_from >= from && e.lost_to >= e.lost_from
+    ? ", from " + fmtDur(e.lost_from - from) + " to " + fmtDur(e.lost_to - from) + " into it" : "";
+  const kinds = e.lost_kinds && typeof e.lost_kinds === "object"
+    ? Object.keys(e.lost_kinds).sort().map(k => e.lost_kinds[k] + " " + k).join(", ") : "";
+  return {t: from, cls: "misc", lab: "RECORDING GAP", ev: e, lead: true,
+          det: [fmtDur(to - from), held + (held === 1 ? " record written late" : " records written late"),
+                lost ? lost + " lost" + (kinds ? " (" + kinds + ")" : "") + span : "none lost",
+                e.why ? String(e.why).slice(0, 100) : null].filter(Boolean).join(" · ")};
 }
 function missionDigest(m){ return ((m && m.waypoints) || []).length + " wpts, " + ((m && m.lines) || []).length + " lines"; }
 

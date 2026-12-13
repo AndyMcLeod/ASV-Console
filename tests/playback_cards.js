@@ -231,6 +231,54 @@ check("9. CMD_LABEL names all 13 commands the mission record added (amend ... en
       () => bad9.length === 0 && /^const CMD_LABEL = \{[\s\S]*?\n\};/m.test(H) && /1 wpts/.test(amendRow.det) && /AIS way round/.test(amendRow.det),
       () => (bad9.length ? "unnamed or misnamed: " + bad9.map((p) => p + "=" + labs9[Object.keys(NEW_CMDS).indexOf(p)]).join(", ") : "all named") + "; amend det " + (amendRow && amendRow.det));
 
+// 9b. A GAP IN THE RECORDING SAYS WHAT IT IS (2026-12-12). The session log could not be written for a while - the PC
+// slept with the file open on a removable drive. What the console held through it is written when the file opens, each
+// record at the time it was made, and `log_gap` closes it: the LAST record of the gap in the file. Its row stands where
+// the gap BEGAN - ahead of the records written late, the one made at its first instant included.
+const g0 = t0 + 1000;
+const RG = W([
+  state(g0),
+  { t: g0 + 9, kind: "command", path: "/api/cmd/stop", body: {}, code: 200 },          // the write refused: held
+  { t: g0 + 12, kind: "command", path: "/api/cmd/hold", body: {}, code: 200 },         // held too
+  { t: g0 + 30, kind: "log_gap", from: g0 + 9, to: g0 + 30, last_t: g0 + 8, why: "OSError: [Errno 22] Invalid argument",
+    lost: 19, lost_kinds: { telemetry: 17, state: 2 }, lost_from: g0 + 14, lost_to: g0 + 29, held: 2, tries: 4 },
+  { t: g0 + 31, kind: "telemetry", run: "running", wp_index: 3, status: { lat_deg: 43.0733, lon_deg: -70.7103, heading_deg: 101, sog_kn: 3.0 } },
+]);
+const gapRow = RG.MARKS.find((m) => m.ev && m.ev.kind === "log_gap");
+const gapAt = RG.MARKS.indexOf(gapRow);
+const cmdsAt = RG.MARKS.map((m, i) => (m.ev && m.ev.kind === "command" ? i : -1)).filter((i) => i >= 0);
+check("9b. a gap in the recording has a row that says what it is - RECORDING GAP: how long, how many records written late, "
+      + "how many lost, of which kinds and from when to when into the gap, and why - standing where the gap BEGAN: ahead of both commands held through "
+      + "it, the one made at its very first instant too, though the gap's record is after them in the file",
+      () => gapRow && gapRow.lab === "RECORDING GAP" && gapRow.t === g0 + 9 && gapAt >= 0 && cmdsAt.length === 2
+            && cmdsAt.every((i) => gapAt < i) && RG.MARKS[cmdsAt[0]].t === g0 + 9
+            && gapRow.det === "0:21 · 2 records written late · 19 lost (2 state, 17 telemetry), from 0:05 to 0:20 into it · OSError: [Errno 22] Invalid argument",
+      () => gapRow ? gapRow.lab + " @ +" + (gapRow.t - g0) + " s, row " + gapAt + " (the commands are rows " + cmdsAt.join(", ") + "): " + gapRow.det : "no row");
+const RG1 = W([state(g0), { t: g0 + 4, kind: "ev" }, { t: g0 + 5, kind: "log_gap", from: g0 + 4, to: g0 + 5, why: "", lost: 0, lost_kinds: {}, held: 1 }]);
+const gapRow1 = RG1.MARKS.find((m) => m.ev && m.ev.kind === "log_gap");
+const RG2 = W([state(g0), { t: g0 + 5, kind: "log_gap", from: g0 + 4, to: g0 + 5, lost: 1, lost_kinds: { telemetry: 1 }, held: 0 },
+               { t: g0 + 6, kind: "log_gap" }]);
+const gapRows2 = RG2.MARKS.filter((m) => m.ev && m.ev.kind === "log_gap");
+check("9c. ... one record reads in the singular and a gap that lost nothing says so; a gap with no why still says the "
+      + "rest, and one that says nothing at all is still a row, at its own time",
+      () => gapRow1 && gapRow1.det === "0:01 · 1 record written late · none lost"
+            && gapRows2.length === 2 && gapRows2[0].det === "0:01 · 0 records written late · 1 lost (1 telemetry)"
+            && gapRows2[1].t === g0 + 6 && gapRows2[1].det === "0:00 · 0 records written late · none lost",
+      () => (gapRow1 ? gapRow1.det : "no row") + " | " + gapRows2.map((r) => r.det).join(" | "));
+
+// 9d. a gap whose times are not numbers. +null, +"" and +[] are all 0, which is finite: the row stood at time zero, at
+// the head of the timeline, and its length read as the whole of the epoch.
+const RG3 = W([state(g0), { t: g0 + 40, kind: "log_gap", from: null, to: "", lost: 2, lost_kinds: { state: 2 }, lost_from: null, lost_to: g0 + 39, held: 0 },
+               { t: g0 + 50, kind: "log_gap", from: g0 + 44, to: g0 + 50, lost: 3, lost_kinds: { state: 3 }, lost_from: g0 + 40, lost_to: g0 + 49, held: 0 }]);
+const gapRows3 = RG3.MARKS.filter((m) => m.ev && m.ev.kind === "log_gap");
+check("9d. a gap whose times are not numbers - null, an empty string - stands at its record's own time, never at "
+      + "time zero at the head of the timeline, and says no span for a loss it cannot place: one whose times are "
+      + "missing, or begin before the gap does",
+      () => gapRows3.length === 2 && gapRows3[0].t === g0 + 40 && gapRows3[0].det === "0:00 · 0 records written late · 2 lost (2 state)"
+            && gapRows3[1].t === g0 + 44 && gapRows3[1].det === "0:06 · 0 records written late · 3 lost (3 state)"
+            && RG3.MARKS.indexOf(gapRows3[0]) > 0,
+      () => gapRows3.map((r) => "@ +" + (r.t - g0) + " s: " + r.det).join(" | ") + "; first row at index " + RG3.MARKS.indexOf(gapRows3[0]));
+
 // 10. ONLY THE LATEST PICK IS LOADED, AND THE FIRST FRAME IS DRAWN BEFORE THE STRIP (review 2026-11-05). loadLog itself,
 // with the page's own parseSession, over a fetch the suite answers in the order it chooses; the DOM-bound steps are
 // stubs that record their call.

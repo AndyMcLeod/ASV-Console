@@ -508,7 +508,9 @@ console's local time with no offset; the `manifest` record names the zone. Becau
 it taps the HTTP and Engine layers (not `SimVcu`), the mechanism is identical for
 the sim and a real VCU link. It is best-effort — a logging failure never disturbs
 the C2 path — and line-buffered, so a crash or hard kill still leaves a complete,
-valid file. Every number the console itself writes is finite: a `NaN` line is
+valid file. A write that is refused does not end it (2026-12-12): the console
+opens the file again by itself, holds what happens meanwhile and writes it late,
+and marks the span with one `log_gap` record (**A gap**, below). Every number the console itself writes is finite: a `NaN` line is
 one playback cannot read, and it skips it. A command body and a page post are
 written as they arrived; a browser never sends a `NaN`, but a hand-made POST can.
 `logs/` is gitignored.
@@ -518,7 +520,7 @@ written as they arrived; a browser never sends a `NaN`, but a hand-made POST can
 | Kind | What it is for | When it is written |
 |---|---|---|
 | `session_start`, `manifest`, `port`, `vessel`, `mission` | What this session IS. `manifest`: the build fingerprint and git commit (read from `.git` by file, never by running git), Python and the platform, the console's time zone and UTC offset, the mode, every parsed flag (any whose name reads as a secret left out, a URL's user:password removed), where its state lives (relative to the app, `<app>/...`, or to the home folder, `~/...`: no account name in a shared recording), the AIS and current setup, and `prev`, the recording this one continues (the newest other file of THIS console's port that served, read from its tail: did it end cleanly, was a run under way). `port`: the base's entry, where the sim spawns, the current model in force. `vessel`: the profile, a digest of its file, and what the console derived from it (minimum depth, speed steps, wind and hull areas). `mission`: the plan on disk with its revision and digest, or why it could not be read. | Once, right after `session_start`, in that order. `port` and `vessel` again on every switch; `mission` again after every wake. |
-| `connect` / `disconnect` / `session_end` | Lifecycle markers that bracket each boat session. | As they happen. |
+| `connect` / `disconnect` / `session_end` | Lifecycle markers that bracket each boat session. A `session_end` is the last record a session makes (only a `log_gap` may follow it), and carries a `reason` when the session did not end at Ctrl-C: `window closed`, `logoff`, `system shutdown`, or why the console never served (`port in use`, `host cannot be used`, `cannot listen`, `no password`). | As they happen. |
 | `command` | One per POST the console receives (arm, upload, start/pause/stop, E-STOP, goto/hold/rth/transit, amend, re-approach, sethome, approach, connect/disconnect, mission edits, settings) with its input `body` and HTTP outcome `code` (so a rejected **409** gate is recorded too), the tab that sent it (`client`, the first 8 characters of its `X-ASV-Client` header), when it arrived (`rx_t`) and how long it took (`ms`). A body's `password` is masked. The supervisor heartbeat, chart-corridor reads and the page's own event posts are not commands and are not written here. | Every POST. |
 | `mission_saved` | A saved plan's new revision and digest, and how many waypoints, lines and surveys it holds. The body is in the command. | After every successful `/api/mission` save. |
 | `plan_loaded` | What the link was actually GIVEN: the route (to 6 dp, with its digest; a route over 5,000 points by its digest and length only), the arrival and approach radii, the speed, the completion, the hold disc, staged or not, and the `run_seq` in force when it was loaded (an upload is flown by the next run: Start begins it). It covers the routes the console builds itself, which no command body carries: an upload from the saved plan, a hold at her fix, a direct Go-To or RTH, the escape, an amend's splice. An RTH chase's re-target is `behavior: rth_chase`. | On every upload, route and amend; a chase's re-target at most every 10 s. |
@@ -529,6 +531,7 @@ written as they arrived; a browser never sends a `NaN`, but a hand-made POST can
 | `targets` / `track_info` | Every registered target sensor's picture round the boat, written by the console whether or not a page is open. Built in: `ais` (the AIS service's contacts within the display range — a passage's widened range while a chart page polls with it, and for 30 s after — or the whole lake on a Great Lake, plus any test contacts) and `roc` (the ROC set). `targets` carries the sensor's health, the ids it holds sorted by range from the boat (no cap), the rows that changed (`id`, the report time `obs_t`, lat, lon, sog, cog, hdg, nav; a heading not reported is null, never 0) and who is `gone`. `track_info` carries each track's particulars: name, class, feed, size, and the rest of what the sensor serves. A new sensor is one `register_target_sensor` call. | Each sensor every 10 s. A row when a track first appears, when it moves, when its report is 60 s past the last row, and on a keyframe (every 10 minutes, and the first record after start and after every wake). A sensor holding nothing writes on a change and on a 60 s heartbeat. `track_info` on first sight, on a change, and for every track after a wake. |
 | `incident` | The 4 Hz frames round a safety event, in one record: `cols` names each frame's fields (time, position, heading, COG, SOG, waypoint, run, autonomy, behavior, set, hold, speed, avoiding), `frames` holds the 60 s before and the 30 s after the last trigger inside it (at most 120 s after the first), `triggers` what fired, and `cut` when the log going quiet closed it early. A trigger is an E-STOP, autonomy going to failsafe or e-stop, a telemetry loop fault, a supervisor stand-down, or one of the page's own events: `avoiding`, `ais_avoid`, `ais_around`, `guard_override`, `guard_low`, `hold_disc`, and a `berth_grant` whose guard took the helm. A trigger inside an open window joins it and extends it. After a wake the first frame seeds the edges: a state that arose while quiet fires nothing. | 30 s after the last trigger (at most 120 s after the first); a window still open at session end, or when the log goes quiet, is written as it stands. |
 | `client:<kind>` | What only the page knows, posted to `/api/logevent` and written once, with `_tab` (the posting tab, as `client` above): the nogo readout, History rows, the guard bar's rung and reason (`guard`), the run's activity, the LINES table every 30 s while running and at the run's end (`lines`, `survey_lines`; each row with `done`, the share of its coverage actually run), and page stalls and sleeps (with `role`: the chart window or the controls window). From the SUPERVISING tab only, each on its own change: `model` (the keep-out model's identity: band, box, depth floor, buffer, the enforce toggles, the water level it was built at, its counts), `chart_ink` (the structures read off the chart image, and `folded`: whether the model took them in), `ais_model` (the AIS keep-outs the guard was handed, each ring in lat/lon; each post names every contact held, `ids`, and carries only the contacts that changed — a ring when she joined or her keep-out moved, at most every 10 s — with a keyframe, `key`, of every ring every 10 minutes and at every wake) and `guard_level` (the guard's rung, keyed on the contact by her MMSI, at most twice a second). | On change, or on the slow tick named. |
+| `log_gap` | A span the file could not be written: `from` and `to`, `why` (the system's error, the file's path left out), `held` (records kept in memory and written late - they stand BEFORE this record, each with the time it was made), `lost` and `lost_kinds` (records the hold had no room for, counted by kind), `lost_from` / `lost_to`, `tries`, and `last_t`, the time of the last record written before the gap (null when the file could not be opened at startup). | Once, when the file is back and the held records are written. |
 | `log_quiet` / `log_resume`, `supervisor_*`, `storage_*`, `loop_fault`, `spawn` … | The console's own events. | As they happen. |
 
 **Quiet.** When the sim boat has sat home and idle for 10 minutes, the console
@@ -540,6 +543,29 @@ reader may start at `log_resume`: the next snapshot is full, the environment is
 written in full, each sensor's first record is a keyframe with every track's
 particulars, the plan on disk is written again, and the page posts what it holds
 again. It is the file that stops, never the simulation.
+
+**A gap.** When a write is refused — the drive gone, the folder gone, the PC
+asleep with the file open on a removable drive — the recorder tries the same file
+again on a thread of its own: at once, then after 1, 2, 5 and 10 s, then every
+30 s. Every record made meanwhile is held in memory, in order, and written when
+the file opens, so the file stays in time order and a short gap loses nothing.
+The hold is about 8 MB of records; past it the samples (`state`, `telemetry`,
+`env`, `targets`, `track_info`) are lost and counted, and events — commands, the
+page's records, a run's start and end — are held for 2 MB more. After a gap that
+lost records the next snapshot is full, the environment is written in full, each
+sensor's next record is a keyframe and the plan on disk is written again, as
+after `log_resume`: a reader may start after the hole. A file that cannot be
+opened at startup is the same gap, and the session's head is the first thing in
+the file when it opens. A session that ends in a gap its close can still write
+ends `session_end`, `log_gap` — the gap's record follows the late ones — and
+counts as ended with a close. `/api/state` carries the recorder's own account as
+`log_state` — `on`, `wanted`, `fault` (`since`, `why`, `held`, `lost`,
+`lost_events`, `tries`), `gaps`, `lost`, and `last_gap` and `prev` when there is
+one — and the page shows NOT RECORDING while a fault stands. `prev` is the
+recording before this one when it ended without a `session_end`: the console
+says so once on its own window at startup. Closing the console's window ends
+the session as Ctrl-C does, with its `session_end`; a start that never served
+is not a recording before this one.
 
 **What is NOT recorded.**
 

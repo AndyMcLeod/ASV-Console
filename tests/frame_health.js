@@ -92,7 +92,7 @@ const world = {
 };
 // eslint-disable-next-line no-eval
 const page = eval("(function(){ \"use strict\"; let S = {}; const $ = world.$, showBanner = world.showBanner, fetch = world.fetch;"
-  + " const Date = { now: () => clock }; const console = { error: () => {} }; const buildCheck = () => {}; const storageCheck = () => {};"
+  + " const Date = { now: () => clock }; const console = { error: () => {} }; const buildCheck = () => {}; const storageCheck = () => {}; const recordingCheck = () => {};"
   // onFrame also pulses the supervision report (review #14) - tests/supervisor_page.js 8c checks that - and asks for
   // the AIS poll (2026-10-13, 8d there)
   + " const supervisorStreamed = () => {}, supervisorReport = () => {}, aisPollTick = () => {};"
@@ -188,7 +188,7 @@ clock += 10000; page.consoleHealth();
 const idleSaid = banner();
 // eslint-disable-next-line no-eval
 const fresh = eval("(function(){ \"use strict\"; let S = {}; const $ = world.$, showBanner = world.showBanner, fetch = world.fetch;"
-  + " const Date = { now: () => clock }; const console = { error: () => {} }; const buildCheck = () => {}; const storageCheck = () => {}; const onState = (m) => { S = m; };"
+  + " const Date = { now: () => clock }; const console = { error: () => {} }; const buildCheck = () => {}; const storageCheck = () => {}; const recordingCheck = () => {}; const onState = (m) => { S = m; };"
   + " const supervisorStreamed = () => {}, supervisorReport = () => {}, aisPollTick = () => {};\n"
   + DECL + "\n" + grab("onFrame") + "\n" + grab("consoleHealth") + "\n return { consoleHealth }; })()");
 clock += 10000; fresh.consoleHealth();

@@ -172,6 +172,9 @@ c.push(TBL(["Field", "Meaning"], [
   ["link dot + text", "Connection mode and health. The dot turns red and the text reads `stale` when no update has arrived for two seconds - see 13.8"],
   ["`RESTART CONSOLE` / `RELOAD PAGE`", "Shown only when this page and the running console are different versions - see 13.9"],
   ["`DISK LOW`", "Shown only while a drive the plan, the session log or the chart cache is written to has less than 2 GB free; hover it for the whole warning - see 4.4"],
+  ["`NOT RECORDING`", "Red, and shown only while the session log cannot be written. Hover it for why, since when, and how many records the console is holding and has lost - see 14"],
+  ["`REC OFF`", "Dim, and shown when the console was started with `--no-log`: nothing of this session is recorded"],
+  ["`LAST RECORDING CUT SHORT`", "Amber, and shown when the recording before this one ended without a close. Hover it for the file and its last record; click it to dismiss - see 14"],
   ["autonomy pill", "SAFE / ARMED / AUTO / HOLD / E-STOP — the safety state from 2.4"],
   ["`POS`", "Position"],
   ["`SOG`", "Speed over ground"],
@@ -2052,7 +2055,15 @@ c.push(B("Around a safety event - an E-STOP, a failsafe, a stand-down, an avoida
 c.push(P("**The comms password and the AIS key are left out of the record.** A ROC's GPS address is not: the console's own snapshots carry it, and so does the command that attached the feed."));
 c.push(P("The console's command line is recorded with the value after a password, key or token flag, and a user:password in an address, taken out - but keep credentials off the command line: the console can only take out what it recognizes. Where the console keeps its files is recorded from your home folder, never by your account name."));
 c.push(P("**When the simulated vessel sits at home**, idle, for ten minutes, the recording goes quiet: it says so, and writes no state, environment or targets until you plan, save or command a mission. Commands are still recorded while it is quiet."));
-c.push(P("**If the recording cannot be written** - the drive full, the folder gone - the console says so once on its own window (the session log cannot be written: recording stopped) and writes nothing more for that session. It does not try again on its own: make room, and restart the console to record again."));
+c.push(P("**If the recording cannot be written** - the drive full or gone, the folder gone, the computer asleep with the file open on a removable drive - the recording is not over. The console opens the file again by itself: at once, then after 1, 2, 5 and 10 seconds, then every 30 seconds for as long as it takes. Meanwhile it holds everything that happens and writes it when the file is back, each record with the time it was made, so a gap of seconds or minutes loses nothing."));
+c.push(P("While it lasts the console says NOT RECORDING in three places: a red pill on the top status bar (hover it for why, since when, and how many records are held and lost), a red bar on the ALERTS card - which the controls window shows too - and one line on the console's own window. When the file is back both come down, and a note says how long the gap was, how many records were written late and how many were lost. A page that was asleep through more than one gap says how many closed and what they lost together."));
+c.push(P("**What it holds is bounded:** about 8 MB of records, an hour and a half of a passage. Past that the vessel's track and readings are no longer kept and the pill reads RECORDS LOST; commands, the page's own records and each run's start and end are still held, for 2 MB more, and the bar on the ALERTS card says so - and says it when those have been lost too. So when the pill stays up, find out why rather than wait: is the drive in, and can the logs folder be written? Recording starts again by itself within half a minute of the file being writable, with no restart."));
+c.push(P("Keep the console's folder, or the folder given with `--state-dir`, on a fixed drive. A memory card or a USB drive can drop out when the computer sleeps or the card is touched, and that is what a gap usually is."));
+c.push(P("**If the session log cannot be opened when the console starts**, it is the same gap: the console starts all the same, says NOT RECORDING YET on its own window and NOT RECORDING on the page, and keeps trying. When the file opens, the recording begins with the start of the session: nothing the console held is left out."));
+c.push(P("**If the console is closed while it is not recording**, it tries the file once more. If that fails it says on its own window how many records were never written."));
+c.push(P("**When a recording was cut short** - the console stopped hard, the computer's power lost, its drive gone for good - the next start of the console on the same port says so: one line on its own window, and an amber LAST RECORDING CUT SHORT pill on the top status bar, naming the file, the time of its last record and the run that was under way. Click the pill to dismiss it: the browser remembers, for that recording, in every tab. What that console did after its last record is not recorded anywhere."));
+c.push(P("Stopping the console with Ctrl+C, or by closing its window, ends the recording properly and raises no such notice: the recording's last record says how the session ended. A console ended from the Task Manager, or by the computer losing power, is cut short. The line on the console's own window is said at each start until a recorded session on that port has ended properly; the pill, once clicked, stays down for that recording. A console started while its logs folder cannot be reached says it when the folder is back."));
+c.push(P("A console started with `--no-log` shows a dim REC OFF pill, so an unrecorded session is not taken for a recorded one."));
 c.push(H2("14.1  Reviewing a session"));
 c.push(FIG("playback.jpg", "The playback page: the session and vessel cards and the event timeline on the left, the recorded track on the chart, the environment strip and the transport controls along the bottom."));
 c.push(P("To review a recorded session:"));
@@ -2075,7 +2086,8 @@ c.push(B("TARGETS: every contact held at that moment, nearest first, with her ra
 c.push(P("The buttons beside the chart turn layers on and off: TGT the targets; KO what the guard saw - its keep-out model's extent, the structures it read off the chart, the AIS keep-outs it used and the contact it was avoiding; and ENV the rose, the stations and the strip."));
 c.push(P("**Times are the console's clock and UTC**, labeled - never your own computer's zone. TO SHOW SOMEONE A MOMENT, pause there and copy the address: it opens that recording at that second."));
 c.push(P("Use it for post-mission review, for showing a client what was covered, and for working out what actually happened when something surprised you."));
-c.push(NOTE("WHAT PLAYBACK CANNOT SHOW", "Only what was recorded. A real-vessel session has no wind, sea, density or buoy reports: the console has none on a real link (7.4). The guard's model is recorded only while a chart window supervised, and the charted keep-out zones themselves are not in the record. A recording made by an older console shows less: little on the Session card, nothing in Runs, and AIS only while a page was polling."));
+c.push(P("**A gap in the recording** has a row of its own on the timeline, RECORDING GAP, standing where the gap began: how long it lasted, how many records were written late, how many were lost and of which kinds, and why. Where records were lost the row also says from when to when, counted from the start of the gap; the track is drawn straight across that span. The records the console held through it follow that row, each at the time it was made."));
+c.push(NOTE("WHAT PLAYBACK CANNOT SHOW", "Only what was recorded. What was lost in a gap in the recording is not there: its RECORDING GAP row says how much. A real-vessel session has no wind, sea, density or buoy reports: the console has none on a real link (7.4). The guard's model is recorded only while a chart window supervised, and the charted keep-out zones themselves are not in the record. A recording made by an older console shows less: little on the Session card, nothing in Runs, and AIS only while a page was polling."));
 c.push(H2("14.2  What happens to old recordings"));
 c.push(P("A recording older than thirty days is COMPRESSED where it lies, and that is the only housekeeping the console does: nothing is ever deleted, and the chart cache is not capped. On this kind of file it is worth about thirty-five times — a folder of old recordings measured at 309.6 MB came to 8.9 MB."));
 c.push(P("**It is still the same record.** It keeps its own name and its own date, the playback list shows it at the size of the record, and opening it in playback is exactly as it was. Outside the console any gzip tool opens it — 7-Zip, gzip -d, or Python's gzip module — so a recording you want to read yourself, or send to somebody, stays yours to read and send."));
@@ -2287,6 +2299,7 @@ c.push(STEPS([
   "Plan punched out and reviewed — no untrackable turns, coverage where you expect it.",
   "Energy sufficient for the run PLUS the return.",
   "Transmitter operator present, autonomy switch understood.",
+  "No NOT RECORDING pill and no REC OFF pill on the top status bar: the session is being recorded (14).",
 ]));
 c.push(H2("16.2  Running"));
 c.push(P("The steps for running a mission, in order:"));
@@ -2336,6 +2349,8 @@ c.push(TBL(["The banner begins", "It means", "What to do", "More"], [
    "4.4, 13.2"],
   ["⚠ DISK SPACE LOW", "A drive the console writes to has less than 2 GB free. A ⚠ DISK LOW pill stays on the status bar while it lasts.",
    "Free space on that drive: moving old recordings elsewhere is the usual first step.", "4.4.2"],
+  ["⚠ NOT RECORDING", "The session log cannot be written: its drive or folder has gone, or the computer slept with the file open. It stands as a red bar on the ALERTS card and a red pill on the status bar while it lasts. The console holds what happens and keeps trying the file.",
+   "Check that the drive is in and that the logs folder can be written. Recording starts again by itself.", "14"],
   ["✓ DEPARTURE PROVED", "She is clear of the berth she was launched from, and the guard has its full authority back.", "Nothing.", "11.1.7"],
   ["👁 VIEW ONLY", "Another browser tab is supervising this console. This tab draws everything and commands nothing.",
    "Command from the supervising tab, or take over supervision in this one.", "15.1, 15.1.1"],

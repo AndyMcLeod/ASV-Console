@@ -49,7 +49,7 @@ def _crash_report(_t, _e, _tb):
 sys.excepthook = _crash_report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.join(HERE, "..")
+APP = os.path.abspath(os.environ.get("ASV_APP") or os.path.join(HERE, ".."))     # ASV_APP: a copy, for a mutation run
 sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(HERE, "lib"))
 from console_state import ConsoleState  # noqa: E402
@@ -311,7 +311,7 @@ check("6. THE PORT REGISTRY AND THE COMMS CONFIG are written through a temp of t
       lambda: "ports saved %d/40; comms errors %d; on disk %s / %s; left %s"
       % (sum(1 for o in oks6 if o), len(errs6), ports6.get("active"), comms6.get("host"), left6))
 
-# 7. a session log that cannot be written says so once and stops (finding 27)
+# 7. a session log that cannot be written says so once - and is opened again (finding 27; tests/log_survives.py since)
 import contextlib                                                      # noqa: E402
 import io                                                              # noqa: E402
 
@@ -328,13 +328,22 @@ _lg._f = _FullDisk()
 _err = io.StringIO()
 with contextlib.redirect_stderr(_err):
     _lg.event("one")
+    _t7 = time.time()
+    while time.time() - _t7 < 5.0 and not (getattr(_lg, "status", dict)() or {}).get("on"):
+        time.sleep(0.01)
     _lg.event("two")
     _lg.event("three")
-_said = [ln for ln in _err.getvalue().splitlines() if "[log]" in ln]
-check("7. A SESSION LOG THAT CANNOT BE WRITTEN (the disk full) SAYS SO ONCE and stops recording - it swallowed every OSError "
-      "for ever, the state still saying it was recording",
-      lambda: _was_on and _lg.enabled is False and len(_said) == 1 and "recording stopped" in _said[0],
-      lambda: "was on %s; enabled now %s; said %d time(s): %s" % (_was_on, _lg.enabled, len(_said), _said[:1]))
+_said = [ln for ln in _err.getvalue().splitlines() if "[log]" in ln and "cannot be written" in ln]
+with open(_lg.path, encoding="utf-8") as _fh7:
+    _kinds7 = [json.loads(_ln)["kind"] for _ln in _fh7 if _ln.strip()]
+_lg.close()
+check("7. A SESSION LOG THAT CANNOT BE WRITTEN (the disk full) SAYS SO ONCE - it swallowed every OSError for ever, the "
+      "state still saying it was recording - AND IS OPENED AGAIN: it said so and stopped for the rest of the session, "
+      "which cost half a passage's record after the PC slept. The record refused is written when the file is back, "
+      "then the gap's own (tests/log_survives.py holds the whole rule)",
+      lambda: _was_on and _lg.enabled is True and len(_said) == 1 and "NOT RECORDING" in _said[0]
+      and _kinds7 == ["one", "log_gap", "two", "three"],
+      lambda: "was on %s; enabled now %s; said %d time(s): %s; file: %s" % (_was_on, _lg.enabled, len(_said), _said[:1], _kinds7))
 
 # 8. the temp files a killed process left are swept at startup, the live ones kept (finding 28)
 _sw = os.path.join(TMP, "sweep")

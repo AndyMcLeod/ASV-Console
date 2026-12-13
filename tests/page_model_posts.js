@@ -461,6 +461,45 @@ console.log("The page records what each decision was made against:");
               + "; lastActivity " + JSON.stringify(W.get.lastActivity()));
 }
 
+// ---- 8b. ... and after a GAP in the recording that LOST records (2026-12-12) --------------------------------------- //
+// While the session log cannot be written the console holds what this page posts, to a bound; past it a post is lost
+// the way a quiet log's is. The console counts the records lost in the gaps it has closed (log_state.lost - it moves
+// only as a gap closes), so a page that slept through one still sees the count move. A gap that lost nothing wrote
+// every post, late: nothing is posted twice for it.
+{
+  const { W, posts, env, $ } = world();
+  const ko = koOf(VESSELS, FR, env.now);
+  W.set.aisPolledAt(env.now); W.set.aisVessels(VESSELS); W.set.clearance(liveClearance({ aisKo: ko }));
+  W.set.chartInk({ key: "k1", z: 16, ms: 1, busy: false, note: null, lines: [], areas: [], detached: [] });
+  $("#guardBar").style.display = "none";
+  W.updateNogoUI(); W.logModelTick(); W.logGuardChange();
+  const before = posts.length;
+  const frame = (gaps, lost) => ({ log_quiet: false,
+                                   log_state: gaps == null ? null : { on: true, wanted: true, fault: null, gaps, lost } });
+  W.logWakeTick(frame(2, 40));                              // the first frame of a page loaded after two gaps: not news
+  W.logWakeTick(frame(2, 40)); W.logWakeTick(frame(null)); W.logWakeTick({ log_quiet: false });
+  W.logWakeTick(frame(3, 40));                              // a gap closed that lost NOTHING: every post was written
+  const steady = posts.length;
+  W.set.lastActivity("surveying|line 3");
+  W.logWakeTick(frame(4, 47));                              // a gap closed that lost seven records
+  const atGap = posts.slice(steady).map((p) => p.body.kind);
+  const actAtGap = W.get.lastActivity();
+  const nAtGap = posts.length;
+  W.logWakeTick(frame(4, 47));                              // the same count again: nothing
+  W.set.lastActivity("surveying|line 4");
+  W.logWakeTick(frame(0, 0));                               // the console restarted: its count starts over - not a gap closed
+  const actAtRestart = W.get.lastActivity();
+  check("8b. when a gap in the recording has closed having LOST records (log_state.lost moved up) the latches are reset as "
+        + "at a wake - the readout, the model and the chart ink posted again at once, the activity on the next frame; a "
+        + "page's first frame, a frame with no account, a gap that lost nothing, the same count again and a console "
+        + "restarted (the count back to 0) change nothing",
+        () => steady === before && JSON.stringify(atGap) === '["nogo","model","chart_ink"]' && actAtGap === null
+              && posts.length === nAtGap && actAtRestart === "surveying|line 4",
+        () => before + " posts before, " + steady + " after the steady frames; at the gap " + JSON.stringify(atGap)
+              + ", lastActivity " + JSON.stringify(actAtGap) + "; after the repeats " + posts.length + " (was " + nAtGap
+              + "), lastActivity at the restart " + JSON.stringify(actAtRestart));
+}
+
 // ---- 9. the LINES rows carry the coverage run -------------------------------------------------------------------- //
 {
   const { W, mission } = world();

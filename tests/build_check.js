@@ -127,7 +127,7 @@ check("6. once they agree again the pill is HIDDEN - not left up empty - and say
 
 const onFrame = grab("onFrame");
 // (the pill's place since 2026-10-14, the two-line status bar: the UPPER row, after the link and the rest of the group -
-// one of the three warnings that come and go, last, so one showing moves nothing that was already there)
+// one of the warnings that come and go, last, so one showing moves nothing that was already there)
 const iGroup = H.indexOf('<div class="tbrow tbgroup">'), iLink = H.indexOf('<span id="linktext">idle</span>');
 const iBuild = H.indexOf('<div class="pill" id="buildPill"'), iCur = H.indexOf('<div class="pill" id="curWin"');
 const iLive = H.indexOf('<div class="tbrow tblive">');
