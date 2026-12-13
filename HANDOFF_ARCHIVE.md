@@ -18,6 +18,146 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — EVERY ORDER SAYS WHO GAVE IT, AND THE CHART IMAGE CHECK IS SPLIT ALONG THE ROUTE, NOT SKIPPED
+
+Steps 4 and 7 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for
+its step 1), landed together. The operator's words: "complete all steps as best you can.", then - asked why a day's work
+had reached only step 4 - "Yes, batch them": two steps to a commit check from here on (4 with 7, 5 with 6, 8 with 9),
+and mutation testing spent on behavior, the words an operator reads held by one exact list each. COMMITTED on
+fix/order-source as `212d564` THROUGH THE HOOK, no --no-verify: all 205 suites passed in 37 minutes; master
+FAST-FORWARDED from `9412d05` to it and pushed to origin/master with this handoff. Step 4 was built by one agent in the
+worktree `.claude/worktrees/order-source` from master `92dc014` and carried onto `9412d05` when step 3 landed (a tagged
+stash, applied clean); step 7 by another in `.claude/worktrees/chart-ink-split` from `92dc014`, merged into it file by
+file (`git merge-file`; three lines where both added a sentence at the same point, both kept). The 37 suites of steps 3
+and 4 and the 16 that steps 4 and 7 share were run on each combined tree before the hook.
+
+**Where the time went, said because the operator asked.** The hook runs every suite (about 204, 36-39 minutes) and one
+commit at a time; a failure late in it costs a whole run again (step 3's first run, blocked at 36 minutes by the
+manuals' word limit); the hook and the agents' mutation runs were kept from overlapping on this 4-CPU PC, so each queued
+behind the other (51 minutes once); and step 4 alone was 4.6 hours of agent time, 65 of its 137 mutants spent on its
+words.
+
+### Step 4 - every order says who gave it (L3, then L1, then L2)
+
+**Why.** In a recording the operator's orders and the console's own read the same. About half of the page's `/api/cmd/*`
+posts are the console's (the speed governor, the guard's rungs, the end-of-plan chain, the low-fuel monitor, the
+passage, the hold's upkeep, the launch grant, the AIS way round), and the review of the passage could not tell which
+order was whose. Beside it, two things the review found said what had not happened: on the first frame of a departure
+from rest the guard took leaving rest for the end of a slow-down - "Clear ahead again ... speed back to ..." and a
+second speed order nobody gave - and every passage section's Transit note promised a station-keep at its end that a
+middle section never makes.
+
+**What the console and the page do now.**
+- **L1, who gave it.** `cmd(path, body, issuer)`: every command names its source in two request headers, built each in a
+  try of its own so a header never costs the command - `X-ASV-Src`, sent only if it is one of a closed list (operator,
+  governor, guard, passage, chain, fuel, ais, hold, lock, grant, resume, resend), and `X-ASV-Why`, a reason cut to 160
+  code points and percent-encoded. "operator" means an operator's own press, inside its handler; anything the console
+  sends later by itself carries its own source, and a speed sent again names the source of the order it repeats ("send N
+  of the order first sent by ..."). The console's `_order_source` (never raises) records `src` and `why` on the command
+  record and hands the dispatcher the body alone: no source can change what an order does, and the start's
+  `supervisor_release` stays the body's. A token that is not `[a-z][a-z0-9_]{0,23}` exactly is "unknown", and so is any
+  `/api/cmd/*` order with no header - never operator. Playback says "operator", "console: <source>" or "source unknown"
+  before the tab, the reason in brackets; an older recording reads as it did. `tests/post_json.py` now reads `ASV_APP`,
+  so a server mutant reaches it.
+- **L3, leaving rest.** An idle guard - blind, nothing slowed, no override, nothing acted, no edge, no hold wanted -
+  takes the plain clear path: no counterfactual, no dwell, no note, `commandedSpeed` untouched. A boat slowed, held,
+  edged or overridden that then went blind still takes the release road. `slowLieu`, `escapeThrottle` and `resumeSlow`
+  are left out of the test on purpose (a stale `slowLieu` would keep the idle path from ever firing; the other two are
+  claims no release resets). The first `client:guard` record no longer calls a bar its stylesheet hides a shown SLOW.
+- **L2, the end of a section.** `sailSend` posts a `note` - "ends at the end of passage section k+1 of n" and then the
+  next section is sent before she reaches it, a fuel stop holds for Continue passage, the last ends at the arrival, or
+  the way home holds at home - and `Engine.transit` / `return_home` write it in place of "will station-keep at the end"
+  (`_page_clause`: display text, cut to 200, never refused over). With no note both write what they always did.
+
+**The calls made without the operator.** The parameter is `issuer` (`by` was taken in the page); an absent or unlisted
+source sends no header; the DROP THE GRANT press is the only operator stop among the grant's stops; "lock" stays in the
+list though every lock leg is an operator's press (README_SIM.md and the technical manual 5.3 say so); the governor's
+reason ends "; none of its own standing" where nothing of its own stands; a button that handed its click Event to
+`doRTH` now passes an arrow function, so an Event is never read as an issuer.
+
+**Tests.** `tests/command_source.js` (new, 15 checks): every door (65 rows) and taker (23) with its source, the
+no-header rules, the try around each header, and check 15 - every reason's words as an exact list of 75. The driven
+checks are in the suites whose worlds already run each function: clearance_guard 15y2-15y8 and guard_resume 18e/18f (one
+speed order, not two, in a world that runs the governor), page_log_posts 3, post_json 17/17b, target_record 22c,
+run_link_control 24, passage_sail 19a-19h, playback_cards 9e, command_result 54n, speed_modes 5c/6b, speed_zones 5k,
+ais_avoid 3g/7c/23c2/23f2, hold_point 21g, berth_grant 14h, guard_open_water 9b, in_extremis, passage_tab and
+route_worker pins. **Proven by mutation**: 137 mutants in two runs, all killed - 72 on behavior (the one survivor,
+control characters kept in the reason, was killed once post_json 17b sent an escape character, which Python's `split()`
+had been hiding) and 65 on the words (from before the decision to hold words by one list; check 15 kills every one).
+
+**Seen and left.** The manual way-round start sends no `supervisor_release`; a joining RTH goes out under the first
+press's source; a stale `slowLieu` still shapes `cutOpen` and the slow-in-lieu outside the idle test; the hold disc's
+body note keeps the contact's kind (the header's reason does not); playback's Cmds pill counts every command whatever
+its source; the held leg's lost-answer hold-back has no driven scene (check 15 holds its words); hold_point and
+run_link_control each already had a duplicated check id on master.
+
+### Step 7 - the chart image check is split along the route, not skipped (D3)
+
+**Why.** The chart image is read in tiles, at most 256 to a box; a box too large was refused whole, and one slot
+(`inkRefused`) kept only the last refusal. A passage section and an Upload were split along their route, but a Go-To,
+RTH, Transit and Set Home were one box (a rule of 2026-10-02, made before `inkCanFind` let open water cost nothing), and
+so were the two reads the planning itself makes: the widening read (the command's and the refused route's points, padded
+1000 m) and the approach read (a 7 km square, refused for size every time). On the passage the plan was made from, a
+section's widening was asked as one box of 992 tiles and refused, so the strip it added on the harbor side was checked
+against the ENC alone.
+
+**What the page does now.**
+- **The planning's wider reads go along a path**: the widening along the refused route (her command's own points with no
+  refused route), the approach along her, the approach's end and the destination and along the old route, each way cut
+  on its own. `ensureNogoCovers` still reads the ENC over the bag padded 1000 m and hands the chart image the way at 300
+  m (`CHART_INK_PAD_M`). The final route's stretches near a charted structure that no read covers are read at the end of
+  the planning (`readFinalInk`), within what is left of the budget.
+- **An operator's Go-To, RTH, Transit or Set Home whose box is too large** is read along its straight line; a box that
+  fits is read whole, in its own words.
+- **Ends first under the 16-box cap** (`endsFirst`): the destination's boxes, then hers, then inward - one shared
+  `inkAlong` for every way, the Upload's loop and the final read.
+- **A 30 s budget** for a command's reads after its first box (`CHART_INK_BUDGET_MS`, on a clock a suite can inject),
+  checked between boxes; a section the passage sends ahead (`append`) has the cap only. **A Stop ends the reading**
+  between boxes, and nothing more is asked, listed or said.
+- **Unread water is a list** (`inkUnread`, 64 entries, the two oldest joined past that): too large, tiles late, past the
+  cap, past the budget, asked while another read was busy, or a read overtaken by a new extract ("stale"). An entry goes
+  when one later read's box holds it; only an extract that is not wider empties the list. The readout says "K stretches
+  asked for were NOT read ... may be checked against the ENC only".
+- **One banner per read along a way**: "⚠ CHART IMAGE COMPARED IN PART - G of W stretches ... read; K not (why), nearest
+  the destination / nearest her / on both halves of the way: verify that water visually." The one-box callers keep their
+  words.
+- **`ensureChartInk` says what it did** (read, covered, none, refused, failed, busy, stale, stopped); a box asked while
+  another read runs waits only within what is left of the budget. A read in flight across a new extract holds a token of
+  its own, and its result is dropped if the extract's list was replaced meanwhile (decision 10 as written - clearing the
+  old object's flag - would have left the new one busy for good, because `refoldInk` copies the flag).
+- **Records**: `route_ink` and `plan_ink` gain `got`, `unread`, `budget`, `stopped`, and `line` or `final`; `chart_ink`
+  gains `unread`; playback's `fmtChartInk` says what was read and what was not, and still reads an older record.
+
+**Tests.** ink_reads.js 5, 7, 8, 10, 13, 16/16b (through the real `ensureNogoCovers`: ENC over the bag at 1000 m, the
+image along the way at 300 m), 17-20, and 21 - the ONE exact word list (25 rows); chart_ink.js 14j-14n; chart_box.js
+10p; page_model_posts.js 4c; playback_cards.js 10b; passage_sail.js 5x. **Proven by mutation, on behavior** (the first
+step built under the decision of 2026-12-13): 61 mutants, all killed by a named check, plus one against the word list.
+
+**Seen and left.** A command can make up to three reads along a way (widening, approach, final), and the banner slot
+keeps the last; the readout keeps the count. Decision 11 counts reads together as covering a box while the list's drop
+rule needs one read to hold an entry, so the readout can over-count - which is why it says "may". The survey punch's own
+read (`ensureNogoArea`) now lists a box asked while another read runs, where it was skipped in silence. A Transit's
+banner says "along the straight line" as the decision words it; the operations manual says "along the legs you drew".
+
+### Documents, and the manuals' word limit
+
+The operations manual's chapter 14 list of what a session records sat at the manuals' search limit after step 3
+(`docs/ask_manuals.py` keeps a colon lead-in with its list only while the two fit in 400 words, the bullet markers
+counted), and step 4's bullet took it past: the list gets a short lead-in of its own ("The record describes the whole
+mission:"), the command bullet says "and who gave it", and who gave each order is a paragraph after the list. The
+documents were rebuilt once, for both steps: the operations and technical manuals and their PDFs; the development guide
+and both quick starts did not change. `tests/ask_manuals.py`, `docs_valid.py`, `manual_form.js`, `spelling.js`,
+`doc_buttons.js` and `precommit_hook.py` were run on the built set before the hook. The briefs of steps 5, 6, 8 and 9
+say to add no words to that list.
+
+### Not done
+
+Steps 5 (leaving a hold, turn first; a harbor speed; a wait at a Go-To's end) and 6 (vessels under way) land next, in
+one commit: step 6 is built; step 5 is being built on this commit's tree. Then steps 8 (load and passage records) and 9
+(a ship read from the file comes up held; the speed-up law into the vessel file). Parked for the operator: D1's measured
+values and D2 (his logged sessions, read only), V3 and V4 (a receiver of his own fitted).
+
+
 ## 2026-12-13 — THIS PC IS HELD AWAKE WHILE SHE RUNS, AND A SLEEP IS RECORDED: THE CONSOLE WATCHES THE PC IT RUNS ON
 
 Step 3 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for its
