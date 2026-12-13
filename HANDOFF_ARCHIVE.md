@@ -18,6 +18,232 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — THE RECORDER SURVIVES, AND SAYS WHEN IT IS NOT RECORDING: A WRITE THAT IS REFUSED OPENS A GAP, NOT THE END OF THE RECORDING
+
+Step 1 of a NEW plan, made on 2026-12-12 from a review of that day's passage (its nine steps close this entry). The
+operator's words: "Start step 1 of the plan", and then, with the work under review, "carry on with best
+recommendaations" and "complete all steps as best you can." COMMITTED on fix/recorder-survives as `b14b1fa` THROUGH
+THE HOOK, no --no-verify: all 201 suites passed in 39 minutes; master FAST-FORWARDED from `f4bb465` to it and pushed
+to origin/master with this handoff. Made in the worktree `.claude/worktrees/recorder-survives` from master `f4bb465`.
+
+**What went wrong.** A passage of 14 hours was recorded for 7. The PC slept with the session log open on a removable
+drive; the first write after the wake was refused; `SessionLogger._write` did what the 2026-10-16 review (finding 27)
+had made it do - say so once on the console's own window, and stop. Nothing was on the page, the file ended without
+a `session_end`, and the drive had been back before that write was even tried: opening the file again would have
+worked at once. The operator learned of it by looking for the file.
+
+**What it does now.**
+- **A refused write opens a GAP** (`OSError`, or the `ValueError` of a handle closed underneath); no error clears
+  `enabled`. A thread of the recorder's own (`log-reopen`) tries the SAME file again - at once, then after 1, 2, 5,
+  10 s, then every 30 s - never the writer's thread, which may be the loop that flies the boat. The dead handle is
+  let go by that thread too, before it looks at the file.
+- **Every record made meanwhile is HELD in memory, in order, and written when the file is back** with the time it was
+  made: 8 MB of lines of any kind (about an hour and a half of that passage's rate), then 2 MB more of EVENTS alone
+  (commands, the page's records, a run's start and end); past that a record is lost and counted by its kind, the
+  events among the lost counted apart.
+- **The held are written outside the write lock**, 200 lines between two takes of it, one try at a time, each line
+  leaving the hold only when its write returned; a file left mid-line gets an end of line first; a line the file
+  already ends with is not written twice.
+- **ONE `log_gap` record closes the gap, AFTER the late records**: from, to, why, held, lost, lost_kinds, lost_from,
+  lost_to, tries, and last_t - the last record written before it, so a span in which nothing was made (the PC
+  asleep) is said and not inferred. After a gap that LOST records the streams start whole again (a full state, the
+  environment in full, a targets keyframe, the plan on disk); after one that lost nothing, nothing is repeated.
+- **A file that cannot be opened at startup is the same gap**: the console starts, says NOT RECORDING YET, and the
+  session's head is the first thing in the file when it opens.
+- **`session_end` is the last record a session makes**; only a gap's own record may follow it. Closing in a gap
+  gives the file a last try on a thread of its own and waits 3 s at a time for as long as held lines are still going
+  in: a slow card is waited for, a drive that does not answer costs one wait, and so does a write lock that is not
+  given up; records never written are counted on the console's window.
+- **Closing the console's window ends the session as Ctrl-C does** (Windows calls a routine of the console's, which
+  runs the same shutdown and waits for it): `session_end` with `reason` "window closed", "logoff" or "system
+  shutdown". Before this every ordinary stop of a console started from the launcher would have raised the
+  cut-short notice at the next start.
+- **The frame carries the recorder's own account**, `log_state` {on, wanted, fault {since, why, held, lost,
+  lost_events, tries}, gaps, lost, last_gap, prev}, read without the lock and with no path in it (the read-only
+  port serves it to other PCs).
+- **The page says NOT RECORDING in red**: a pill at the end of the top bar's upper row (the counts on its hover) and
+  a bar in the ALERTS card, which the controls window shows; RECORDS LOST once the hold has filled, the bar saying
+  whether commands and events are still held or were lost too; one history entry a fault; when the gap closes, one
+  note saying how long it was and what it cost. `--no-log` shows a dim REC OFF pill.
+- **A recording cut short is said at the next start**: one line on the console's window once it holds its port, and
+  an amber LAST RECORDING CUT SHORT pill naming the file, its last record's time and the run under way, until it
+  is clicked. Not said of a start that never served, of another port's recording, of one that has closed since, or
+  of a console still running at another address of the PC; said late, once, when the logs folder could not be
+  looked in at startup.
+- **Playback** shows a `log_gap` as a RECORDING GAP row where the gap BEGAN, ahead of the records held through it,
+  with where in the gap the loss falls.
+
+**The calls made without the operator.** The bounds (8 MB, then 2 MB of events) and the waits; samples lost before
+events; ONE file per session - no second file started elsewhere when a drive stays away; the gap's record after the
+late ones, so the file stays in time order; a pill AND a bar (the controls window has no top bar); no sound and no
+refused Start while not recording - the recorder is not a safety function; `--no-log` as a DIM pill, a fact and not
+an alarm (the plan check recommended amber: one line to change, and his to say); the cut-short notice dismissed for
+THAT RECORDING, kept in the browser by the file's name; a gap that lost fixes is a timeline row only - no dashed
+track yet; the window-close routine waits 4 s (Windows gives a closing console five).
+
+**Found on the way, each with a check that fails on the code before it.**
+- **A session that ended in a gap was called cut short at the next start.** Its file ends `session_end`, `log_gap`,
+  and `_prev_tail` read the end from the LAST record. It reads the last record that is not a gap's own (10b2, 10h,
+  15f-15h); no plan is written after the end.
+- **A record after the end.** A thread still writing as the console shut down - a command in flight, a late frame -
+  put its record after `session_end`, with the same effect. `_write` takes nothing after it (`_ended`; 10i, 10j).
+- **Closing the window left no `session_end` at all** (above; 23-24b, check 24 with a real console in a hidden
+  console window closed through `tests/lib/hidden_window.py`).
+- **The summary of a session that ended in a gap named neither the base she had moved to nor the run she started
+  there**: the places were counted when a record reached the file. A held `port` or `run_start` counts at once
+  (8e-8g).
+- **The dismissal was kept by the frame's `boot_id`**, which names the LINK session: a Reset, a vessel switch or a
+  port switch brought the amber pill back and noted it again. Kept by the recording's name (page 7b2, 7g).
+- **The bar said "commands and events still held" for any loss at all**, the events' own bound passed or not, and
+  "now being lost" after room had come back. The console counts the events lost apart (`lost_events`, 5f) and the
+  page says the loss as done, and which it is (page 2d-2f).
+- **The dead handle was closed by the writer, under the write lock** - a file call on the drive that had just
+  refused - and closing it can put the refused line on the drive after the file was looked at: the ordinary way a
+  command came to be in a recording twice. The recorder's own thread lets it go, once, before the look, at the
+  first try even when the file cannot be opened yet (4h, 6h).
+- **A startup gap with nothing held closed with its own record as the file's first line**, ahead of
+  `session_start`. Not tried until there is a head to write (12e).
+- **Only a port in use counted as "never served".** A start refused for its address, its listen or its password
+  left a stub that hid the crashed session behind a clean end. Every reason main gives before it serves is in
+  `NEVER_SERVED_REASONS`, and a check reads main's own source against the list (15i, 15i2).
+- **A console started while its logs folder was away never said the recording before it was cut short** - the very
+  case the notice is for. `_prev_scan` says whether it could look; when it could not, the recorder asks once as its
+  own file opens (`prev_late`, `prev_ask`; 15k-15n, 15s, and 22c on a real console).
+- **The line was said of a recording read before the bind.** Asked again of the file once the port is held: a
+  console that was still closing has closed (15p, 15p2); one still running at another address of the PC is left
+  alone, and this console's own address is never asked (15q-15r2).
+- **`_prev_tail`'s error carried the file's path** into the next recording's manifest (15j).
+- **A batch in flight when the close gave up went on writing after it**, and the count of records never written
+  included lines already in the file. `_drain` asks before every line; the count leaves the flying lines out
+  (10l-10n). The close asks for the write lock with a bound (10k).
+- **`last_gap` was set after `gaps` rose**: a frame between the two announced a gap with the previous one's numbers
+  (14e). **A thread the system refuses** is asked for again at the next record (12f).
+- **What a file took before it failed again was not room in the hold again** (6g); `lost_from` was the last lost
+  record's time, not the first's (5b2); `_log_state` let a recorder whose account raises fail the frame (14c2).
+- **The page**: the cut-short notice named the waypoint by the frame's index, one lower than the readout the
+  operator had been looking at (page 7, 7d; console 16, 16c); two gaps closed between two frames were said as the
+  last one alone - "after 2 s, none lost" of a spell that had lost thousands (4c); a fault that began as the last
+  one ended was never put in the history (3c); the amber pill could not be dismissed where the browser's store
+  cannot be written (7h); a gap under a second read "after 0 s" (4b).
+- **Playback**: a `log_gap` whose time is null stood at time zero, at the head of the timeline (9d).
+- **In the suites themselves**: check 5e summed tuples; the double for the dead handle remembered only its LAST
+  closer, and behind a gate the first try never opened the file - two mutants survived on those; 24a timed the PORT
+  and called it the console - a third survived, the port being free the moment the socket closes - and times the
+  process now, by a handle; the clauses of 13 and 22 that no folder is on the frame looked for a raw Windows path in
+  JSON text, where its backslashes are doubled and it can never be (`path_in`); 7b and 15n made two records after a
+  kill with nothing holding the file shut, so on a busy PC the recorder's thread could open it between them; and
+  24's cleanup ended a process by a number read from a file, after the process that had it may have gone - by its
+  handle now, held from the moment the number is known.
+
+**The code.** asv_console.py: `_oserr_words`; `SessionLogger` - REOPEN_WAITS, GAP_SAMPLE_KINDS, GAP_HOLD_B,
+GAP_EVENT_B, GAP_BATCH_N, GAP_KINDS_MAX, GAP_PLACE_KINDS, CLOSE_WAIT_S, `_say`, `_write` (`_ended`), `_gap_open`,
+`_reopener_start`, `_gap_take`, `_held_done`, `_open`, `_reopen_try`, `_reopen_once`, `_drain`, `_gap_close`,
+`_reopen_loop`, `prev_ask`, `status`, `close`; `_log_state` and the frame's `log_state`; NEVER_SERVED_REASONS,
+`_prev_scan` (and `_prev_session`), `_prev_tail`, PREV_UNCLOSED_KEYS, `prev_unclosed_of`, `_log_head_addr`,
+`_other_endpoint`, `console_answers`, `prev_unclosed_still`, `prev_late`, `prev_unclosed_words`,
+`_manifest(args, prev)`, `log_session_context(args, prev)`; CONSOLE_STOP_WHY, STOP_WAIT_S, `console_stop_routine`,
+`install_console_stop`; `main()` reads `_prev_scan` once, says its startup lines, installs the stop routine and
+sets its event in a `finally`. static/asv.html: `#recPill`, `#prevLogPill`, `#recBar` and `.recbar`;
+`recordingCheck`, `recSpan`, `recCount`, `prevLogWords`, `prevLogCheck`, `prevLogAck`; `alertCardTidy`'s list;
+`logWakeTick` keyed on `log_state.lost`; `onFrame` calls `recordingCheck` last. static/playback.html: `gapRecord`,
+`byMark`. tests/lib/hidden_window.py (new): starts a command in a hidden console window of its own and closes it.
+
+**The tests.** `tests/log_survives.py` (new, 120 checks): the recorder in-process with a dead handle and a gate on
+its own open, through the frame the engine builds, and with real consoles - two killed hard, one started with a
+logs folder that cannot be made, one in a hidden console window that is closed. `tests/rec_pill.js` (new, 26): the
+page's own `recordingCheck`, `prevLogCheck` and their helpers, lifted. `tests/playback_cards.js` 9-9d;
+`tests/cache_writes.py` 7 (the old rule's check, rewritten); `tests/page_model_posts.js` 8b; `tests/status_bar.js`
+2 (the row's two new pills); stubs in `supervisor_page.js`, `frame_health.js`, `lock_transit.js`, `build_check.js`.
+**Proven by mutation** on sidecar copies: the page 56 of 56 and playback 11 of 11, each in one run. The server's 116
+were run in five parts as the review's fixes went in - 82, then 46, 24, 9, and last the 8 whose only killing check had
+been edited since their own run - each mutant killed in its last run by a check that is about it, none by a crash, and
+all 116 apply to the code as committed. A run of all 116 on the code as committed follows this commit, and its result
+goes in the next entry. Nine survived on the way: five in the first run (four got a check; the fifth showed a test
+that could not change a result, and the code was made simpler), and four after the review - the dead handle's two and
+the window's word (above; only main's source can show that one: 24c), and one whose guard could not change a result
+and was taken out (`prev_unclosed_still`'s `host is not None`). A review workflow read the change: four reviewers by
+dimension (the recorder's data and startup, its threads, the page and playback, the tests and documents), each
+followed by a skeptic; 21 findings, every real one fixed with a check and a mutant, or listed below.
+
+**Live** (a console from the worktree on a scratch port with a scratch `--state-dir`; the page read through its
+DOM, not by screenshot).
+- **Started with its logs folder blocked**: the console's window said NOT RECORDING YET and why; the page showed the
+  red pill (the counts on its hover), the red bar inside the ALERTS card and one history line; the frame's
+  `log_state` gave the fault with no path in it. Block removed: recording again within 12 s, 69 records written
+  late and none lost; the file begins with `session_start`, its records are in time order and the `log_gap` follows
+  them. With the page open through a second such start: pill and bar up, then both down and the note "Recording
+  again after 18 s: 36 records written late, none lost. The gap is marked in the session log."; playback of that
+  file shows the RECORDING GAP row.
+- **A console stopped by a hard kill**: the next start showed the amber pill naming the file and its last record's
+  time; clicked, it stayed down through a Reset (a new `boot_id`) and a reload; three page loads made one history
+  line.
+- **A real Ctrl-C in a gap**: exit code 0, the file ends `session_summary`, `session_end`, `log_gap`, and the next
+  start says nothing of it. Run twice: before the routine for a closed window went in, and on the code as
+  committed.
+- **The window closed** (a real console in a hidden console window of its own): the file ends `session_summary`,
+  `session_end` with `reason` "window closed".
+- **The top bar, measured at 1,366 px and at 1,280 px with the station windows open**: either new pill fits on the
+  upper row by itself; NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT adds a line to it, as every
+  warning of the row at its longest does - the bar 93 px, clear of the cards at 96, the readouts still one line.
+
+**The documents.** The operations manual (4.2's three pills; chapter 14 rewritten where it said "It does not try
+again on its own", with how a console is stopped and what a cut-short notice means; 14.1's RECORDING GAP row; 16.1's
+checklist line; 16.5's NOT RECORDING row) and the technical manual (5.3.13 "A write that is refused opens a gap" and
+"A recording cut short is said at the next start", 11.1.2, 11.2.3 with the `log_state` table, the constants, the
+two suites' entries) rebuilt with their PDFs; README.md, README_SIM.md (the `log_gap` kind, "A gap", `session_end`'s
+reasons), README_PLAYBACK.md; the hook's advice for the two new suites and the changed ones.
+
+**Not done, and seen and left.**
+- **One real sleep with the log on the removable drive** is the acceptance check no suite can make: the gap should
+  open at the wake and close within a second, and the next start should say nothing.
+- **The first start after this lands will rightly speak of the recording of 2026-12-12 06:31**, which was cut
+  short. Click the amber pill once.
+- A console ended from the Task Manager, or by a loss of power, is still cut short - and so is one whose window is
+  closed in the second or so before it serves, when the stop routine is not yet installed.
+- After a gap that lost records, a stream's deltas are unreliable from `lost_from` to the gap's `to`: samples held
+  after a loss (room freed by a file that came back for a moment) follow deltas that were lost. The streams start
+  whole after the gap; inside it, read the full records.
+- `log_gap.held` counts a record that had already landed; `from` can precede `last_t` by milliseconds; the count of
+  records never written can be off by the one line whose write was in flight; a `log_gap` record that both raises
+  and lands may be written twice; a refused line byte-for-byte the same as the line before it is taken as landed.
+- The manifest of a session whose logs folder could not be looked in at startup names no predecessor: the late
+  read sets the frame's `prev` and says its line, and does not rewrite the manifest. A compressed predecessor (over
+  30 days old) is not read.
+- A console with no link object sends only ticks, and a tick does not carry the recorder's account: a fault that
+  begins or ends then shows at the next state frame. A page opened after a gap that lost records shows nothing
+  standing for it: the note was said to the pages open then, and the row is in playback.
+- Two consoles started from one folder share its files, the logs folder among them (CLAUDE.md, "For the next
+  review").
+
+**The plan of 2026-12-12** (drafted from the passage review; each step's design was checked read-only against the
+code behind this one - those of steps 2, 3 and 5, and the console-log part of 8, by a challenger as well; the
+amendments below are that check's):
+1. The recorder survives, and says when it is not recording. DONE, this entry.
+2. The guard keeps watch over an empty chart: a chart read that succeeded WHOLE and found nothing counts as a model
+   with nothing in it, so AIS contacts are still assessed and the chart is read again as she moves; a read that
+   failed, or is not whole, still does not count. The one safety defect. Then the guard's time by rung on each
+   run's end record.
+3. The PC is held awake while she runs, and a sleep is recorded (with the power source and the battery).
+4. Every order says who gave it (operator, speed governor, guard, passage, end of plan) and why; and two wrong
+   messages: "will station-keep at the end" on a passage section, and "Clear ahead again, speed back" at departure.
+5. Leaving a hold: turn first, then speed.
+6. Vessels under way: each contact's fix age shown and logged; the guard says when vessels under way are placed by
+   fixes too old to carry forward; a closest-approach advisory that warns only.
+7. The chart image check is split, not skipped, for a large area, the water nearest the destination first.
+8. Load and passage records: once a minute the server's tick lateness and processor time and the page's draw time,
+   long tasks, memory, lag and hidden time; every few minutes on a passage the section, distance left, ETA and fuel
+   on arrival; timestamps in the AIS service's log; the console window's output kept in a file.
+9. Simulator: the speed-up law moves into the vessel file, beside the measured slow-down.
+
+**The six decisions, as taken on the operator's word to carry on by best recommendation** (each is one line to change,
+and his to change): the power button and the lid are the PC's own settings and the console changes neither - it reads
+them and warns; keep-awake holds the SYSTEM awake while she is armed, asked for the console's own process only, and
+the display too while a run is in progress (a browser may slow a page on a dark screen, and a supervising page that
+stops beating stands her down); a harbor speed for a passage's two ends is an option, blank = off; a wait at a Go-To's
+end is minutes, default 0; the advisory warns at a closest approach under 250 m within 6 minutes, with an optional
+vessel-file override; the test mothership read from the file comes up held, and the operator's own `roc_config.json`
+is not edited.
+
 ## 2026-12-12 — THE READ-ONLY PORT AND THE LOGIN: --view SHOWS THE BOAT TO OTHER PCS AND TAKES NO COMMAND; A PORT OTHER PCS REACH ASKS FOR A PASSWORD
 
 Step 8 of the outstanding-issues list of 2026-12-11 (item 16: "the console has no login ... You wanted a read-only port
