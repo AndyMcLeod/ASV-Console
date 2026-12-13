@@ -80,16 +80,24 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   yet (a login ends after 12 h unused, at a restart, or at `POST /logout`). **Step 9 is parked, waiting on
   others**: the protocol capture, where the Ask-the-manuals model runs, and water trials to check the simulator
   against the boat.
-- **The plan of 2026-12-12, from a review of that day's passage** (nine steps, listed in the newest entry of
-  `HANDOFF_ARCHIVE.md`). **Step 1, the recorder survives and says when it is not recording**: a write that is refused
-  no longer ends the recording - the console opens the file again by itself, holds what happens meanwhile, writes it
-  late and marks the span with one `log_gap` record; the page says NOT RECORDING in red (a pill, and a bar in the
-  ALERTS card); and the start after a recording that was cut short says so (`tests/log_survives.py`,
-  `tests/rec_pill.js`). **Steps 2-9 are not started**: the guard over an empty chart (the one safety defect); the PC
-  held awake while she runs, and a sleep recorded; every order saying who gave it; leaving a hold, turn first; vessels
-  under way; the chart image check split, not skipped; load and passage records; the simulator's speed-up law into
-  the vessel file. The six decisions in that entry were taken by best recommendation, on the operator's word to carry
-  on without him; each is one line to change, and his to change.
+- **The plan of 2026-12-12, from a review of that day's passage** (nine steps, listed in `HANDOFF_ARCHIVE.md`'s
+  entry for its step 1; what changed in the plan since is in the entries after it). **Step 1, the recorder survives
+  and says when it is not recording**: a write that is refused no longer ends the recording - the console opens the
+  file again by itself, holds what happens meanwhile, writes it late and marks the span with one `log_gap` record; the
+  page says NOT RECORDING in red (a pill, and a bar in the ALERTS card); and the start after a recording that was cut
+  short says so (`tests/log_survives.py`, `tests/rec_pill.js`). **Step 2, the guard keeps watch over an empty
+  chart**: a whole chart read that found nothing to keep out of is a model, so the guard watches the traffic in open
+  water and commands are planned there, held to the water read as they are near a coast; a model that built nothing
+  from features that should be keep-outs is NOT trusted; every `run_end` carries `guard_s`, the run's seconds by the
+  guard's rung; the page says GUARD OFF in red while a run is in progress with no model
+  (`tests/guard_open_water.js`). **Steps 3-9 are not started**: the PC held awake while she runs, and a sleep
+  recorded; every order saying who gave it; leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
+  options, off until set); vessels under way (the traffic service's fix age made honest, an age column, the guard's
+  word when it cannot place one - the closest-approach advisory and encounter records PARKED until a receiver is
+  fitted); the chart image check split, not skipped; load and passage records; the simulator's speed-up law into the
+  vessel file (its measured values, and turn rate with speed, PARKED until the operator says his logged sessions may
+  be read). The six decisions in step 1's entry were taken by best recommendation, on the operator's word to carry on
+  without him; each is one line to change, and his to change.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

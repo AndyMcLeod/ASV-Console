@@ -198,7 +198,10 @@ anything that needs it reads `currentActivity()` rather than deciding for itself
 **And the recording describes the whole mission (2026-11-05).** Each session opens with what it
 is: the hull, the base, the build and git commit, the clock zone, and the plan on disk. Every
 plan the link is given is a `plan_loaded` record, and every run has a `run_start` and a
-`run_end` (time, distance, energy, how it ended). A full `state` snapshot is written at least
+`run_end` (time, distance, energy, how it ended, and `guard_s`: the run's seconds by the
+clearance guard's rung, off and blind among them, counted by the console from the supervising
+tab's posts, with `unreported` for time no tab reported - a run driven with no chart page open is
+all of it). A full `state` snapshot is written at least
 every 10 s (comms, ROCs, the supervising tab). The environment is its own `env` stream, written
 when a value changes (wind, sea, set, current, water level, density and each buoy's own row -
 the buoys' rows on a simulator link only: a real link's recording carries none, 2026-12-06).
@@ -3103,7 +3106,7 @@ plain. `tests/path_card.js` 15.
    - **hold** — the same, but close enough that slowing alone is no longer enough.
    - **helm** — entry predicted, **and** stopping would not answer it. The console steers.
 
-   And one state that is **not** a rung:
+   And two states that are **not** rungs:
 
    - **blind** — the vessel reports no course over the ground, so nothing can be projected at
      all. Until 2026-09-19 this read **clear**: `groundVel(null, sog)` returns null, the guard
@@ -3115,6 +3118,14 @@ plain. `tests/path_card.js` 15.
      course got her speed returned on the strength of frames that had measured nothing. The
      bar now reads **GUARD BLIND**, carries the clearance it can still state (a distance from
      a model needs no course), and offers no buttons — there is no rung to proceed past.
+   - **off** — no keep-out model in force (or no position fix, or no frame of the ladder's
+     yet), so the guard assesses nothing, the AIS contacts included. While a run is in
+     progress the ALERTS card says so in red, **GUARD OFF**, with the reason in the Nogo row's
+     own words and what is not being watched — shore, depth and other vessels — on the
+     supervising tab only, and into the History once an episode. It is a bar of its own beside
+     the guard bar, not a rung on it: the guard bar is drawn only by the ladder, and its one
+     slot belongs to the buttons that answer it. Open water read whole is a model, so the guard
+     is not off over it (`tests/guard_open_water.js` 14-14h).
 
    The rung that matters is the last two, and what separates them is a **second projection
    made with the engines notionally stopped**. If the boat would drift clear, stopping
@@ -5020,15 +5031,24 @@ plain. `tests/path_card.js` 15.
    `tests/fixtures/enc_layer_maps.json`), `chart_read_stall.py`, `passage_grid.py`, `passage_plan.js`,
    `nogo_readout.js`, `enc_cache.js` updated.
 
-   The vessel-status card's **Nogo** row names which of four things is true, because they
+   The vessel-status card's **Nogo** row names which thing is true, because they
    are not interchangeable: *reading chart… 6 s* (with the seconds climbing, so a chart
    service that has stopped answering doesn't look like a slow first fetch), *334 zones ·
    floor 2.9 m* (the depth floor is **this vessel's** — draft + under-keel clearance — and
    the tooltip breaks the count down by kind: docks, shoreline, hazards, shallow water,
-   land, buoys), *clear — none charted*, or the reason there is **no model at all**. That
-   last one is the one that matters: "the chart was read and there's nothing to avoid" and
-   "nothing has been checked and every route is direct" both look like zero zones and mean
-   opposite things, so only the second is flagged amber and says so.
+   land, buoys), *clear — none charted · floor 2.9 m*, *nothing enforced* (amber: nothing is
+   a keep-out and a class of them is switched off), or the reason there is **no model at
+   all**. That last one is the one that matters: "the chart was read and there's nothing to
+   avoid" and "nothing has been checked and every route is direct" both look like zero zones
+   and mean opposite things, so only the second is flagged amber and says so.
+
+   Open water read **whole** is a model like any other: the clearance guard watches the AIS
+   traffic over it, and the chart is read again as she moves. A read with a square that
+   failed, a layer the model acts on missing or a band's coverage unread is not whole, and an
+   empty model that built no keep-out from chart features that should be keep-outs is not
+   trusted: neither is in force, and the row says why. *NOT re-read*, in amber, follows a
+   model kept through a re-read that failed while she is in the water it read
+   (`tests/guard_open_water.js`).
 
    **Keeping right in channels.** On a **transit** — Go-To, RTH, the drawn Transit
    line, and the approach out to a pattern — the vessel keeps to the **starboard side
@@ -6870,7 +6890,20 @@ counted from the model (so a gap the structures toggle has switched off isn't cl
 refused check warns, and an extract replaced by another fetch while the check waits is
 not the one the model is built from. A box wider than the server will extract is not asked for, so the
 model of the water already read survives it, and an extract the server refused is named in
-the server's own words.
+the server's own words. Open water read whole reads *clear* with its floor; an empty model
+that is not in force never does.
+
+```
+node tests/guard_open_water.js
+```
+
+**Open water is a model** — that a chart read that landed whole and found nothing to keep
+out of counts as a keep-out model, so the clearance guard keeps assessing AIS contacts and
+the chart is read again as she moves; and that a read that failed or is not whole, and a
+model that built to nothing from features that should be keep-outs, do not. The guard
+never reads "clear" over water nobody read. And where there is no model while she runs, the
+page says so: the red GUARD OFF bar on the ALERTS card, with the reason, for as long as the run
+lasts and the guard is off, on the supervising tab only, and once in the History.
 
 ```
 node tests/chart_box.js

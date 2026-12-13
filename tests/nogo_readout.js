@@ -21,14 +21,19 @@
 //
 //   node tests/nogo_readout.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
-// Every state is DERIVED from values that already exist - `busy`, `nogo.band` (set only
-// by a successful extract), `nogo.note`, and the keep-out counts. No new state field was
-// added, so nothing can drift out of step with the model the behaviors route against.
+// Every state is DERIVED from values the model already carries - `busy`, `nogo.band` (set by
+// a successful extract), `nogo.ready` (the model in force), `nogo.note`, and the keep-out
+// counts. ONE STATE FIELD WAS ADDED FOR IT (2026-12-13, the plan of 2026-12-12): `nogo.read`,
+// a read that landed whole, which rebuildNogo folds into `ready` - so a read that found
+// nothing to keep out of is a model in force ("clear — none charted"), and an empty model
+// that is not (a read not whole, a model that built to nothing) says so. The row reads
+// `ready`; tests/guard_open_water.js owns the rule itself.
 //
 // PROVEN BY MUTATION (verified by mutation, not assumed): RESTORE THE ORIGINAL BUG - rebuild the model
-// before clearing `busy` - and 10 and 11 fail. Key the "have chart data" test off
-// `nogo.ready` instead of `nogo.band` and 4 and 6 fail (an empty-but-read area claims to
-// have no chart). Drop the busy branch and 1, 2 and 12 fail. Drop the `nogo.since` elapsed
+// before clearing `busy` - and 10 and 11 fail. (Until 2026-12-13: key the "have chart data" test off
+// `nogo.ready` instead of `nogo.band` and 4 and 6 failed - `ready` was false over clear water then. It
+// is the branch now, and 4b holds the other side: an empty model NOT in force is never "clear".)
+// Drop the busy branch and 1, 2 and 12 fail. Drop the `nogo.since` elapsed
 // counter and 2 fails. Fold the no-chart state back into the clear-water wording and 5, 13
 // and 14 fail. Drop the article strip from the kind tally and 7 fails. Return the raw note
 // untruncated and 6 fails. Leave the thrown-extract path without a note and 14 fails.
@@ -42,6 +47,12 @@
 // And 36d (the review of b664da5; 2 page mutants RUN the same way, both killed by 36d alone - every other check, here and in
 // the four other suites that run nogoReadout, passed them): a read that fails after a good read of CLEAR water, the one
 // state that only `failedRead ||` in the branch condition decides - the term deleted, or kept only over zones.
+// (2026-12-13, the plan of 2026-12-12: the branch is `!nogo.band || !nogo.ready` now, and 4, 36c and 36d's first half were
+// rewritten to it - clear water read whole is a model in force, a model kept over a failed re-read says NOT re-read on its
+// face, and an empty model kept so stands. Their mutants are tests/guard_open_water.js's run: 48 RUN on sidecar copies,
+// all killed, and of those this suite killed six - the row's branch back on its old condition and its no-model tip that
+// never says the chart WAS read (4b), the NOT re-read chip dropped (36c, 36d) or kept only over zones (36d), `stands`
+// asking for keep-outs (36d), and rebuildNogo back to `n>0` (36d).)
 //
 // PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
 // 2026-12-06: "Yes, fix them") - 20 mutations RUN against this suite, each one change in a scratch clone of the tree
@@ -344,11 +355,39 @@ check("3b. ... and is not flagged as a problem",
 
 // 4-5. THE PAIR THAT LOOKED IDENTICAL AND ARE OPPOSITE. Both have zero keep-outs. One is
 // open water; the other means nothing has been checked and every route is direct and
-// unverified. Keying off `nogo.band` - set only by a SUCCESSFUL extract - is what tells
-// them apart; `nogo.ready` cannot, because it is false in both.
-check("4. chart read, nothing to avoid = CLEAR WATER, and not a warning",
-      (r => /clear/.test(r.text) && r.cls === "")(read({ ready: false, ko: { polys: [], lines: [], points: [] } })),
-      "band set, zero keep-outs");
+// unverified. Until 2026-12-13 `nogo.band` told them apart, because `nogo.ready` was false in
+// both - which is what kept the clearance guard off over open water read clean. `ready` tells
+// them apart now: rebuildNogo makes a WHOLE read that classed nothing a model in force (the
+// plan of 2026-12-12; tests/guard_open_water.js), and the row's no-model branch is `!ready`.
+// 4 (rewritten 2026-12-13): it held a fixture with `ready: false` reading "clear" - the
+// conflation itself; it holds the model in force now, and 4b holds the other side.
+{
+  const EMPTY_KO = { polys: [], lines: [], points: [] };
+  const r4 = read({ ready: true, ko: EMPTY_KO, features: [{}, {}, {}] });
+  check("4. chart read, nothing to avoid, model IN FORCE = CLEAR WATER, and not a warning: the floor it is clear at on the "
+        + "row, and the tip counting the features read, none a keep-out",
+        r4.text === "clear — none charted · floor 2.3 m" && r4.cls === ""
+        && /^Chart read \(ENC band 5\): 3 chart feature\(s\), none of them a keep-out at the 2\.3 m floor: open water, which is NOT the same as having no chart data\./.test(r4.title)
+        && /Chart image: not compared - a structure read off it is kept only where it touches a charted one/.test(r4.title),
+        r4.text + " | " + r4.title.slice(0, 160).replace(/\n/g, " "));
+  // 4b. ... AND THE SAME EMPTY MODEL NOT IN FORCE IS NEVER CLEAR. Its read was not whole, or it built nothing from features
+  // that are keep-outs (rebuildNogo writes why in the note): the row says the note, warns, and its tip says the chart WAS
+  // read and that this is not taken as clear water - not "no chart has been read", which would be false.
+  const encWas4 = sea.enc;
+  sea.enc = { features: [{}, {}, {}], band: "enc_5" };
+  const notWhole = read({ ready: false, ko: EMPTY_KO, features: [{}, {}, {}], failed: null,
+                          note: "read NOT whole - no model: 1 square(s) whose chart could not be read" });
+  const untrusted = read({ ready: false, ko: EMPTY_KO, features: [{}, {}, {}], failed: null,
+                           note: "NOT trusted: the model built no keep-out from 3 chart feature(s) that should be one" });
+  sea.enc = encWas4;
+  const READ_NOT = /\n\nThe chart WAS read and its model holds no keep-out, but that is not taken as clear water \(above\), so there is NO keep-out model in force: the guard does not assess and every route goes DIRECT - verify the path by eye before committing to it\.\n\nEvery route keeps clear/;
+  check("4b. ... and the SAME empty model NOT in force - a read not whole, or a model not trusted - is never 'clear': the "
+        + "row says why (the note), warns, and the tip says the chart WAS read but is not taken as clear water",
+        [notWhole, untrusted].every((r) => !/clear/.test(r.text) && r.cls === "warn" && READ_NOT.test(r.title)
+                                           && !/no chart has been read/.test(r.title))
+        && notWhole.text === "read NOT whole - no model: 1 squ…" && untrusted.text === "NOT trusted: the model built no …",
+        JSON.stringify([notWhole.text, untrusted.text]));
+}
 check("5. no chart data at all is NOT 'clear' — it is a warning that routes go direct",
       (r => !/clear/.test(r.text) && r.cls === "warn" && /DIRECT/.test(r.title))(
         read({ ready: false, band: null, note: "no ENC coverage / offline", ko: null })),
@@ -611,7 +650,8 @@ async function drive(fetchResult) {
         const first = read({ ready: false, band: null, ko: null, note: why, failed: { at: 1, why } });
         const noChart = read({ ready: false, band: null, ko: null, note: "no ENC coverage / offline", failed: null });
         const never = read({ ready: false, band: null, ko: null, note: "nogo not loaded", failed: null });
-        const clear = read({ ready: false, failed: null, note: "no nogo features in this area", ko: { polys: [], lines: [], points: [] } });
+        // (clear water read whole is a model IN FORCE since 2026-12-13 - `ready` true; it was `ready: false` here, the conflation)
+        const clear = read({ ready: true, failed: null, note: "no keep-out: 0 chart feature(s) read", ko: { polys: [], lines: [], points: [] } });
         const ends = (r) => r.title.slice(-tail.length) === tail;
         check("36. the Nogo row's tip tells a read that FAILED - nothing is routed, read again every " + NOGO_RETRY_MS / 1000
               + " s - from a sea no chart was read for - every route DIRECT; neither says the other's; both name the manual",
@@ -633,17 +673,27 @@ async function drive(fetchResult) {
               && noneRow.text === "no ENC coverage / offline" && noneRow.cls === "warn" && DIRECT.test(noneRow.title)
               && ![bRow, svcRow, noneRow].some((r) => /zones/.test(r.text)),
               JSON.stringify([bRow.text, svcRow.text, noneRow.text]));
+        // 36c (2026-12-13): the model kept over a re-read that failed says so on its FACE now - " · NOT re-read", amber, a
+        // sentence in its tip (it read "2 zones · floor 2.3 m", healthy, with the failure in its note alone); one kept over a
+        // box a caller handed in is not marked failed, and reads as before
         check("36c. ... while a model that STANDS still reads its zones - the earlier read's, kept over a re-read that failed "
-              + "(she in its water) and over a box a caller handed in - and water read and found clear still reads clear",
-              a.ready === true && aRow.text === "2 zones · floor 2.3 m" && !FAILED.test(aRow.title) && !DIRECT.test(aRow.title)
-              && c.ready === true && cRow.text === "2 zones · floor 2.3 m"
+              + "(she in its water), saying NOT re-read beside them, amber; and over a box a caller handed in, as it was - and "
+              + "water read and found clear still reads clear",
+              a.ready === true && aRow.text === "2 zones · floor 2.3 m · NOT re-read" && aRow.cls === "warn"
+              && /\n\nNOT re-read: the chart round her could NOT be read again \(the console gave no answer it could use to the chart read \(unanswered in 30 min\)\)\. This is the earlier read's model, kept while she is in the water it read, and it is read again every 30 s while she has a position fix\./.test(aRow.title)
+              && !FAILED.test(aRow.title) && !DIRECT.test(aRow.title)
+              && c.ready === true && cRow.text === "2 zones · floor 2.3 m" && cRow.cls === "" && !/NOT re-read/.test(cRow.title)
               && /clear/.test(clear.text) && clear.cls === "" && !DIRECT.test(clear.title) && !FAILED.test(clear.title),
-              JSON.stringify([aRow.text, cRow.text, clear.text]));
-        // 36d. AFTER A GOOD READ OF CLEAR WATER (the review of b664da5): band set, no zones, `ready` false. A read that fails
-        // there leaves a model with no zones for `!nogo.ready && n > 0` to see, so the failed read itself (`failedRead`) is
-        // the only term that takes the row off "clear - none charted". The page's own refreshNogo, she in the water the good
-        // read covered: given up, and the chart service's own error.
-        const keepWas = buildKeepouts, EMPTY = () => ({ polys: [], lines: [], points: [] });
+              JSON.stringify([aRow.text, aRow.cls, cRow.text, clear.text]));
+        // 36d. AFTER A GOOD READ OF CLEAR WATER (the review of b664da5; its first half REWRITTEN 2026-12-13, the plan of
+        // 2026-12-12). It was: band set, no zones, `ready` false, and a read that failed there had to take the row off
+        // "clear - none charted" by the failed read itself. A whole read that found nothing to keep out of IS a model now
+        // (rebuildNogo: `nogo.read`, and a builder that classed nothing - `classed: 0` below). So a re-read GIVEN UP while she
+        // is in the water it read KEEPS that empty model, as one with zones is kept: in force, `failed` standing, the row
+        // amber with NOT re-read beside "clear" - never the failed-read tip over a model the planners still route by (it held
+        // the stand-down, "chart read failed: ...", before). The chart service's own error (no band) still stands it down,
+        // as it held before: the row says the read failed, with the failed-read tip. The page's own refreshNogo throughout.
+        const keepWas = buildKeepouts, EMPTY = () => ({ polys: [], lines: [], points: [], classed: 0 });
         const clearThen = async (fetch) => {
           buildKeepouts = EMPTY;
           try {
@@ -656,14 +706,18 @@ async function drive(fetchResult) {
         };
         const clrGone = await clearThen(noAnswer("the console could not be reached"));
         const clrSvc = await clearThen(() => ({ band: null, note: "ENC enc_coastal/158: Could not find service", unread_failed: [[0, 0, 1, 1]] }));
-        check("36d. ... and after a good read of CLEAR water (no zones), a read that fails - given up, or the chart service's "
-              + "own error - leaves the row saying the read failed, with the failed-read tip: never \"clear - none charted\" "
-              + "over commands refused because the chart could not be read",
-              [clrGone, clrSvc].every((r) => r.was === "clear — none charted" && r.ready === false && r.band === "enc_5"
-                                             && r.n === 0 && r.failed === true && r.last === r.text && r.cls === "warn"
-                                             && FAILED.test(r.title) && !DIRECT.test(r.title) && ends(r))
-              && clrGone.text === "chart read failed: the console g…" && clrSvc.text === "ENC enc_coastal/158: Could not f…",
-              JSON.stringify([clrGone.was, clrGone.text, clrGone.cls, clrSvc.text, clrSvc.cls]));
+        check("36d. ... and after a good read of CLEAR water (no zones, a model in force): a re-read GIVEN UP with her in its "
+              + "water keeps the empty model - in force, failed standing, the row amber with NOT re-read beside clear, not the "
+              + "failed-read tip; the chart service's own error stands it down - the row says the read failed, with the "
+              + "failed-read tip: never \"clear - none charted\" over commands refused because the chart could not be read",
+              [clrGone, clrSvc].every((r) => r.was === "clear — none charted · floor 2.3 m" && r.band === "enc_5"
+                                             && r.n === 0 && r.failed === true && r.last === r.text && r.cls === "warn" && ends(r)
+                                             && !DIRECT.test(r.title))
+              && clrGone.ready === true && clrGone.text === "clear — none charted · floor 2.3 m · NOT re-read"
+              && /\n\nNOT re-read: the chart round her could NOT be read again \(the console gave no answer it could use to the chart read \(the console could not be reached\)\)/.test(clrGone.title)
+              && !FAILED.test(clrGone.title)
+              && clrSvc.ready === false && clrSvc.text === "ENC enc_coastal/158: Could not f…" && FAILED.test(clrSvc.title),
+              JSON.stringify([clrGone.was, clrGone.ready, clrGone.text, clrGone.cls, clrSvc.ready, clrSvc.text, clrSvc.cls]));
         // 36e. THE PROMISE SAYS WHAT THE RETRY NEEDS (the review of b664da5). The one timed re-read of a failed read is
         //      onState's, in its fix-only block, and nothing on a clock asks it: with no link, or a link that reports no
         //      position, nothing reads it again by itself. So the tip says "while she has a position fix" and names NOGO,

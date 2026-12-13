@@ -45,7 +45,7 @@ c.push(new Paragraph({ children: [new TextRun({ text: "ASV Simulator — Quick S
 c.push(p("Everything here runs against the simulator, and the console drives a real vessel the same way. QUICK on the command bar opens the full Quick Start; OPS opens the Operations Manual, which has the depth (Ops 9.5 is its section 9.5).", { italics: true, after: 60 }));
 
 c.push(h("Run it"));
-c.push(p("From the project folder: `python asv_console.py --sim`. A browser opens on the console, connected to the simulator, with a second CONTROLS window (`--single-window` keeps them together). Before you plan, wait for the vessel card's Nogo row to report its zone count and depth floor: the chart has been read and the keep-out model built. (Ops 3, 6.2.1)"));
+c.push(p("From the project folder: `python asv_console.py --sim`. A browser opens on the console, connected to the simulator, with a second CONTROLS window (`--single-window` keeps them together). Before you plan, wait for the vessel card's Nogo row to report its zone count (or `clear — none charted`) and depth floor: the chart has been read and the keep-out model built. (Ops 3, 6.2.1)"));
 
 c.push(h("The screen"));
 c.push(grid([

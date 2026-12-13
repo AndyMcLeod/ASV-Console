@@ -443,6 +443,10 @@
      the record of the mission, and nothing else in the card says it is not being kept. */
   .recbar{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
     text-align:center;display:none;}
+  /* GUARD OFF (2026-12-13): a run in progress and the clearance guard not assessing her. Red and standing, as the
+     recorder's bar is: nothing else on the page says that shore, depth and other vessels are not being watched. */
+  .guardoff{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
+    text-align:center;display:none;}
   /* THE LOCK TRANSIT'S BAR (2026-10-18): a stage it waits at says so, with the one button that moves it on - a blue of its
      own, not the guard's amber: it is the operator's procedure, not the console intervening */
   .lockbar{font-family:var(--mono);font-size:10px;color:#04121c;background:#7cc3e8;border-radius:3px;padding:5px 10px;}
@@ -1151,6 +1155,10 @@
           <button class="ctl small" id="gb_drop" style="display:none" title="Leave her station-keeping and forget the unflown remainder. As DROP THE GRANT it stops her and ends the launch grant.&#10;More: Operations manual 11.1 Run parameters">LEAVE IT HOLDING</button>
         </div>
       </div>
+      <!-- GUARD OFF (2026-12-13): up while a run is in progress and the clearance guard is not assessing her - guardOffSay.
+           A bar of its own beside the guard's, not a rung of it: that bar is drawn by the ladder, which does not run
+           without a model, and its one slot belongs to the operator's answers. -->
+      <div class="guardoff" id="guardOffBar"></div>
       <!-- THE LOCK TRANSIT (Andy, 2026-10-18): offered when a Go-To is refused with a lock between her and the point, and
            moved on, one gate at a time, only by the button here - see lockOffer / renderLockBar. -->
       <div class="lockbar" id="lockBar" style="display:none">
@@ -1575,7 +1583,7 @@ function setAlertWhere(w){ lsSet(ALERT_WHERE_KEY, w === "chart" ? "chart" : "con
 // "Nothing standing" shows only while every surface is down - the card is never an empty box.
 function alertCardTidy(){
   const none = $("#alertNone"); if(!none) return;
-  const up = ["#guardBar", "#lockBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
+  const up = ["#guardBar", "#guardOffBar", "#lockBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
   none.style.display = up ? "none" : "";
 }
 // The last few banners and notes, newest first, so a flash that faded is still there to read.
@@ -3615,6 +3623,53 @@ function renderGrantBar(bar, a, c){
   // must stay in reach on this bar too (review, 2026-09-28).
   { const gr = $("#gb_release"); if(gr) gr.style.display = lowLatched() ? "" : "none"; }
 }
+/**
+ * ⚠ GUARD OFF IS SAID WHILE SHE RUNS (2026-12-13; the plan of 2026-12-12, G3). A run went on for most of its length
+ * with the clearance guard not assessing her - no keep-out model in force - and nothing on the page said so: the guard's
+ * bar is drawn by the ladder, which does not run without a model, so it showed the nothing it shows in clear water.
+ * Now, while a run is in progress (running or paused, as the console counts guard_s) and the guard's level is 'off' by
+ * logGuardLevel's own rule - no model in force, no clearance, or no frame of the ladder's - the ALERTS card says so,
+ * standing: why, in the Nogo row's own words, and what is not being watched. It goes on the frame the level leaves
+ * 'off' or the run ends, and it goes into the history once an episode, as it begins.
+ *   * A BAR OF ITS OWN, NOT A RUNG OF THE GUARD'S. That bar is drawn only by the ladder (clearanceGuard returns before
+ *     it with no model, drawing only the low latch), and it is ONE slot in a fixed order whose buttons' handlers test in
+ *     the same order: a held offer stands with no model, and GUARD OFF there would hide RESUME and LEAVE IT - or be
+ *     hidden by them, and a RESUME pressed under it would run on with the guard off and nothing saying so. Beside it,
+ *     both stand.
+ *   * ONLY ON THE TAB IN CHARGE: a tab that is not supervising commands nothing, and its ladder acts on nothing. The
+ *     read-only port's page never supervises, so it never shows this; the controls window shows the card's mirror.
+ *   * ITS WORDS CHANGE ONLY WITH THE REASON, so the card - mirrored whenever it changes - is not rewritten every frame.
+ * Asked by onState on every frame, outside its position block: a frame with no fix still ends a run.
+ * tests/guard_open_water.js 14-14h.
+ */
+const GUARD_OFF_PREFIX = "GUARD OFF";
+let guardOffSaid = "", guardOffUp = false;
+function guardOffSay(){
+  try{
+    const c = clearance || {};
+    const off = !(c.koFrame && c.m != null && nogo.ready);       // logGuardLevel's `live`, negated: its 'off'
+    const run = !!(S && (S.run === "running" || S.run === "paused"));
+    const up = off && run && supervising();
+    let text = "";
+    if(up){
+      const note = String(nogo.note || "none in force").replace(/^no keep-out model:\s*/, "").slice(0, 160);
+      const why = !nogo.ready ? "no keep-out model (" + note + (nogo.busy ? "; the chart is being read now" : "") + ")"
+                : !asv ? "no position fix"
+                : "the guard has not assessed her yet";
+      text = GUARD_OFF_PREFIX + " — " + why + " · shore, depth and other vessels are NOT being watched on this run: "
+           + "keep the lookout yourself";
+    }
+    const el = $("#guardOffBar");
+    if(el && guardOffSaid !== text){
+      guardOffSaid = text;
+      el.textContent = text;
+      el.style.display = text ? "block" : "none";
+      if(typeof alertCardTidy === "function") alertCardTidy();      // "Nothing standing" goes while the bar is up
+    }
+    if(up && !guardOffUp) recordAction("banner", text);
+    guardOffUp = up;
+  }catch(e){ console.error("[asv] the GUARD OFF bar failed:", e); }
+}
 
 /**
  * THE TRACK THE BOAT IS ACTUALLY BEING STEERED ALONG, in the keep-out model's frame - or
@@ -3876,6 +3931,9 @@ let berthLatchTried = false;
 function maybeLatchBerth(){
   if(berthLatchTried || berthAt()) return;
   if(!S || S.run_seq !== 0 || !asv || !nogo.ready || !nogo.ko || !nogo.frame) return;
+  // ... nor over a model with no keep-out (2026-12-13): an empty model is in force now (rebuildNogo), and there is no
+  // berth in it to find - spent on it, the one attempt is gone before a model with the pier beside her lands
+  if(!((nogo.ko.polys || []).length + (nogo.ko.lines || []).length + (nogo.ko.points || []).length)) return;
   berthLatchTried = true;                       // one attempt per session-at-rest, not per frame
   const st = (S && S.status) || {};
   const d = groundVel(st.env_set_deg, st.env_set_kn);
@@ -8910,7 +8968,9 @@ async function resetForNewArea(at, note){
   // rule.) The boot-id clear is still what actually covers the respawn race here; this is
   // the immediate one, same as doSpawn's.
   clearTrack(); giveUpRoute("this page changed the operating area");
-  nogo.ready = false; nogo.features = null; nogo.skin = null; nogo.note = "nogo not loaded";
+  // (and its read: a rebuild before the new read lands - a chart image read landing late - builds from the old extract,
+  //  which must not stand as a model of the new area for want of keep-outs: `nogo.read`, 2026-12-13)
+  nogo.ready = false; nogo.read = false; nogo.features = null; nogo.skin = null; nogo.note = "nogo not loaded";
   updateNogoUI(); render();
   const ll = at || (asv ? {lat:asv.lat, lon:asv.lon} : null);
   if(!ll){ portMoveDone(note); return; }
@@ -10694,11 +10754,12 @@ function logActivityChange(){
 // ⚠ NO PAYLOAD KEY NAMED t OR iso: the server writes client data FLAT onto {t, iso, kind}, so either would overwrite the
 // record's own stamp. A hazard's name goes as kind_ (the server renames a top-level `kind` to that anyway).
 // The latches: "" is "nothing said yet" (at boot an empty model is not news); null is "say what stands, whatever it is"
-// (after the recording wakes from quiet - logWakeTick).
+// (after the recording wakes from quiet, or the console starts again - logWakeTick). guardLevelSup: whether this tab
+// held the post at logGuardLevel's last call (null before its first).
 let modelLogged = "", inkLogged = "";
 let aisHeadLogged = "", aisModelAt = 0, aisModelKeyAt = 0, aisRingSent = new Map(), aisFlagsSent = new Map();
-let guardLevelLogged = "", guardLevelPrev = null, guardLevelAt = 0;
-let logQuietWas = null, logLostWas = null;
+let guardLevelLogged = "", guardLevelPrev = null, guardLevelAt = 0, guardLevelSup = null;
+let logQuietWas = null, logLostWas = null, logBootWas = null;
 const GUARD_LEVEL_MIN_MS = 500;      // client:guard_level at most twice a second, the latest kept; a fall to clear at once
 // ⚠ A KEEP-OUT THAT ONLY MOVED IS SAMPLED, NOT STREAMED. A contact under way is dead-reckoned every frame, so her box
 // moves on every 2 s tick, and each post carries every contact's ring (measured on the real builder: 0.9-1.5 KB a
@@ -10730,7 +10791,9 @@ function nogoModelSig(){
           nogo.skin ? (nogo.skin.refused ? "refused" : (nogo.skin.gaps || []).length) : "", (nogo.unread || []).length,
           nogo.failed ? nogo.failed.why : "", (enc.partial || []).join(","), (enc.stale || []).join(","),
           lockWaiver ? lockWaiver.id + ":" + (lockWaiver.keys ? lockWaiver.keys.size : 0) : "",
-          f ? f.lat + "," + f.lon : ""].join("|");
+          f ? f.lat + "," + f.lon : "",
+          // (whether its read landed whole, and how many features it holds: an empty model's whole story - 2026-12-13)
+          nogo.read ? 1 : 0, Array.isArray(nogo.features) ? nogo.features.length : ""].join("|");
 }
 /** The merged chart read's identity: the reads in it, the last refusal, and whether the model folds it (the land toggle). */
 function chartInkSig(){
@@ -10768,7 +10831,11 @@ function logNogoModel(){
         unread_n: (nogo.unread || []).length, failed: nogo.failed ? String(nogo.failed.why).slice(0, 200) : null,
         partial: (enc.partial || []).slice(0, 40), stale: (enc.stale || []).slice(0, 10).map(s => String(s).slice(0, 200)),
         lock_waiver_id: lockWaiver ? lockWaiver.id : null,
-        frame_origin: f ? {lat: recNum(f.lat, 6), lon: recNum(f.lon, 6)} : null});
+        frame_origin: f ? {lat: recNum(f.lat, 6), lon: recNum(f.lon, 6)} : null,
+        // A MODEL WITH NO ZONES SAYS WHAT IT WAS READ FROM (2026-12-13): `read`, its read landed whole - with `ready` and
+        // the counts, a replay tells open water read clean (ready, 0/0/0) from an empty read not in force; `n_features`,
+        // the chart features it holds (null: none loaded)
+        read: !!nogo.read, n_features: Array.isArray(nogo.features) ? nogo.features.length : null});
     }
   }catch(e){ console.error("[asv] the keep-out model record failed:", e); }
   try{
@@ -10833,10 +10900,18 @@ function logAisModel(){
 /** client:guard_level - the clearance guard's rung, asked by onState right after clearanceGuard() and by the 2 s tick (a
  *  coalesced change no later frame came to post). Keyed on (level, kind, act); at most one post per GUARD_LEVEL_MIN_MS,
  *  the LATEST kept - a rung that lasts less than that between two posts is folded into the next - and a fall to clear is
- *  posted at once. Reads only what clearanceGuard left on `clearance`: nothing here is asked again of the model. */
+ *  posted at once. Reads only what clearanceGuard left on `clearance`: nothing here is asked again of the model.
+ *  ⚠ A TAB THAT TAKES THE POST SAYS ITS RUNG AT ONCE, unchanged or not (2026-12-13; the plan of 2026-12-12, G2): the
+ *  console counts a run's seconds by the rung of the tab holding the post (guard_s on run_end), and reads `unreported`
+ *  for a holder whose rung it does not have - it remembers a handful of tabs, so one that posted long ago may be gone
+ *  from it - while this latch, unchanged since the post was lost, would say nothing. So on the call that finds this tab
+ *  supervising after one that did not, the latch is reset, and `prev` with it: the rung is said as what stands, not as
+ *  a change from one said before the post was lost. Once per take, never per frame (tests/page_model_posts.js 8d). */
 function logGuardLevel(){
   try{
-    if(!supervising()) return;
+    if(!supervising()){ guardLevelSup = false; return; }
+    if(guardLevelSup === false){ guardLevelLogged = null; guardLevelPrev = null; }
+    guardLevelSup = true;
     const c = clearance || {}, fr = c.koFrame;
     const live = !!(fr && c.m != null && nogo.ready);          // as logAisModel's: no model, no assessment
     const level = live ? (c.level || "clear") : "off";
@@ -10873,7 +10948,8 @@ function logModelTick(){ logNogoModel(); logAisModel(); logGuardLevel(); }
  * holding the value whose post was lost - measured, no client:nogo for 30 minutes after a resume. So when S.log_quiet
  * falls, every latch is reset and what stands is posted again: the readout, the model and the chart ink now (they change
  * only when the chart does), the AIS keep-outs, the rung and the guard bar at their next tick, the activity next frame.
- * Asked by onState every frame, behind a typeof guard.
+ * The same after a gap in the recording that lost records, and on a new console boot id (both below). Asked by onState
+ * every frame, behind a typeof guard, and handed the frame, whose boot id it reads for itself.
  */
 function logWakeTick(s){
   try{
@@ -10887,11 +10963,23 @@ function logWakeTick(s){
     const lost = ls && Number.isFinite(ls.lost) ? ls.lost : null;
     const gapLost = lost != null && logLostWas != null && lost > logLostWas;
     if(lost != null) logLostWas = lost;
-    const woke = (logQuietWas === true && !q) || gapLost;
+    // ⚠ ... AND SO IS A CONSOLE STARTED AGAIN (2026-12-13; the plan of 2026-12-12, G2). It begins a new session log,
+    // which has none of these records - and it counts each run's seconds by the rung of the tab holding the post
+    // (guard_s on run_end), reading `unreported` until that tab posts one: a page whose rung did not change across the
+    // restart said nothing, and the whole run read unreported. The frame's boot_id is new at a restart, and at every
+    // connect too (a Reset, a Spawn, a vessel or port switch), which the page cannot tell apart from it - so EVERY latch
+    // is reset on a new id, as at a wake: in a recording that goes on, a record said again is a statement of what
+    // stands and falsifies nothing; in a new one, a record never said is what the guard worked against, lost. Never on
+    // the first frame a page sees (its latches are "" then, and each is said as it comes), nor on a frame with no id.
+    const boot = s && s.boot_id != null ? String(s.boot_id) : null;
+    const newBoot = boot != null && logBootWas != null && boot !== logBootWas;
+    if(boot != null) logBootWas = boot;
+    const woke = (logQuietWas === true && !q) || gapLost || newBoot;
     logQuietWas = q;
     if(!woke) return;
     lastNogoLogged = null; lastGuardLogged = null; lastActivity = null;
     modelLogged = null; inkLogged = null; aisHeadLogged = null; guardLevelLogged = null;
+    guardLevelPrev = null;              // the rung said again is what stands - not a change from one the file may not hold
     updateNogoUI();
   }catch(e){ console.error("[asv] the record's wake failed:", e); }
 }
@@ -17813,13 +17901,39 @@ function rebuildNogo(){                         // (re)build the keep-out model 
   const inkN = foldChartInk(nogo.ko, nogo.frame);
   nogo.inkFold = inkFoldNow();                    // what this model folded: a chart read that leaves it so rebuilds nothing
   const n = nogo.ko.polys.length + nogo.ko.lines.length + nogo.ko.points.length;
-  nogo.ready = n>0;
-  nogo.note = (n>0 ? `${n} nogo zone(s) · band ${bandWord(nogo.band)}`
-                    + (inkN ? ` · +${inkN} read off the chart` : ``)
-                  : "no nogo features in this area")
+  // ⚠⚠ A READ THAT FOUND NOTHING TO KEEP OUT OF IS A MODEL (2026-12-13, the plan of 2026-12-12). This was `nogo.ready =
+  // n>0`, from the first commit: "ready" meant "at least one keep-out", so open water read clean was the same as never
+  // read, no chart, or a read that failed - the clearance guard returned before it looked at a single AIS vessel, the
+  // 3 km re-read never came, and every plan went "nogo not loaded". On the passage that plan was made from, the guard was
+  // off for 1,602 s of a run at 9.6-9.8 kn, the last six minutes of it over water no read covered. An EMPTY model is in
+  // force now only when both of these hold:
+  //   * `nogo.read` - its features are from a read that landed WHOLE (refreshNogo; cleared at every stand-down). An empty
+  //     model from a read with a square that failed, or a layer missing, is water nobody read, not clear water;
+  //   * the builder CLASSED nothing as a keep-out (`classed`, keepouts.js - counted where its rules decide, in the same
+  //     pass, at the enforcement and the floor in force). A model that BUILT TO NOTHING from features that ARE keep-outs -
+  //     the console that came up reading "clear - none charted" over 360 zones gone to zero (state.js) - fails as loudly
+  //     as it always did; and a builder that gives no count is not believed either: what cannot be known is not clear.
+  // A model with keep-outs is in force exactly as it always was.
+  const classed = nogo.ko.classed, untrusted = n === 0 && classed !== 0;
+  nogo.ready = n > 0 || (nogo.read === true && !untrusted);
+  // what an empty model was read from, and what it was judged at - said in its note and the banner (the same words)
+  const offEnf = [["land", "Land / shore / docks"], ["depth", "Water shallower than floor"], ["haz", "Aids & hazards"]]
+    .filter(([k]) => nogo.enf && nogo.enf[k] === false).map(([, w]) => w);
+  nogo.note = (n > 0 ? `${n} nogo zone(s) · band ${bandWord(nogo.band)}`
+                     + (inkN ? ` · +${inkN} read off the chart` : ``)
+               : untrusted ? "NOT trusted: the model built no keep-out from "
+                             + (Number.isFinite(classed) ? classed + " chart feature(s) that should be one"
+                                                         : "the chart, and could not say how many features should be one")
+               : nogo.ready ? "no keep-out: " + (nogo.features || []).length + " chart feature(s) read, none a keep-out at the "
+                              + nogoDR().min.toFixed(1) + " m floor"
+                              + (offEnf.length ? " with " + offEnf.join(", ") + " switched OFF" : "") + " · band " + bandWord(nogo.band)
+               : "no keep-out model: no whole read of this water")
     // a read that FAILED since this model was built: said beside it - these are the earlier read's zones (2026-10-18 review)
-    + (nogo.failed ? " · the chart over her could NOT be read (" + nogo.failed.why + "): these zones are the earlier read's; "
-                     + "reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix" : "");
+    // (and an empty one is the earlier read's model, kept while she is in the water it read - 2026-12-13)
+    + (nogo.failed ? " · the chart over her could NOT be read (" + nogo.failed.why + ")"
+                     + (n > 0 ? ": these zones are the earlier read's" : nogo.ready ? ": this is the earlier read's model, which found "
+                                + "nothing to keep out of" : "")
+                     + "; reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix" : "");
   updateNogoUI();
 }
 // THE MODEL FOLLOWS THE TIDE. buildKeepouts reads sea.waterOffset once, when it runs: depth
@@ -18085,12 +18199,19 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
         // rebuildNogo writes over a failed read (their water's own model, unchanged: sea.enc was not written)
         if(!bbox && !keep){ nogo.failed = {at: Date.now(), why, ll}; rebuildNogo(); }
         else updateNogoUI();
+        // (an EMPTY model stands too - a whole read of her water that found nothing to keep out of, `nogo.read` - and is
+        //  said as what it is: it has no zones to keep; 2026-12-13)
+        const koS = nogo.ko || {}, zonesS = (koS.polys || []).length + (koS.lines || []).length + (koS.points || []).length;
         nogoStatus(bbox || keep ? "Chart NOT read over that water: " + why + ". The model of the water already read is kept."
-          : "Nogo: the chart round her could NOT be read again - " + why + ". The earlier read's zones are kept (she is in the "
-            + "water it read), and it is read again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix.");
+          : "Nogo: the chart round her could NOT be read again - " + why + ". "
+            + (zonesS ? "The earlier read's zones are kept" : "The earlier read's model - it found nothing to keep out of - is kept")
+            + " (she is in the water it read), and it is read again every " + Math.round(NOGO_RETRY_MS / 1000)
+            + " s while she has a position fix.");
         render(); return;
       }
-      nogo.ready = false; nogo.note = "chart read failed: " + why;
+      // (out of the water it read, or with no model: down - and its read with it, or the next rebuild would stand an empty
+      //  model up again over water nobody has read: `nogo.read`, 2026-12-13)
+      nogo.ready = false; nogo.read = false; nogo.note = "chart read failed: " + why;
       nogo.failed = {at: Date.now(), why: nogo.note, ll: bbox ? null : ll};   // a failed read, not a sea with no chart (A3)
       updateNogoUI(); nogoStatus("Nogo extraction failed: " + why + " - nothing is routed until the chart is read: reading it "
                                  + "again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix (with none, press NOGO to read it now).");
@@ -18107,7 +18228,7 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     // (fetch_enc_layered), which the planners refuse to route through.
     const keptN = (keep && d.partial && d.partial.length) ? keepEarlierClasses(sea.enc, encWas, d.partial) : 0;
     if(!d || !d.band){
-      nogo.ready=false; nogo.busy=false;
+      nogo.ready=false; nogo.read=false; nogo.busy=false;   // (`read` too: no chart, or a failed read, is no whole read - 2026-12-13)
       // The server's own refusal, when it gave one (a 400 or a 502 answers {error}), not a guess at it.
       nogo.note = (d&&(d.note || d.error)) || "no ENC coverage / offline";
       // ⚠⚠ A READ THAT FAILED IS NOT A SEA WITH NO CHART (2026-10-18, A3). "No chart covers this water" and "NOAA did
@@ -18159,6 +18280,15 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     nogo.skin = skin;
     nogo.band = enc.band; nogo.bbox = b; nogo.center = {lat:ll.lat, lon:ll.lon};
     nogo.unread = enc.unread || [];                    // the same extract's: set with the box, never apart from it
+    // ⚠⚠ A READ THAT LANDED WHOLE, OR NOT (2026-12-13, the plan of 2026-12-12). `nogo.read` is what lets a read that found
+    // NOTHING to keep out of stand as a model (rebuildNogo) - and `band` is not that fact: it is set when ANY tile of the
+    // box was read. A tile that failed is a square of `unread` marked `failed`, and so is one that came without a layer
+    // the model acts on - that layer named in `partialNamed`; a band whose coverage could not be read is named in
+    // `coverageFailed` (asv_console.py fetch_enc_layered). An empty model over any of them is water nobody read, and the
+    // guard stays off there, as it always has. Set HERE and nowhere else; every stand-down clears it.
+    const encP = enc.partialNamed || [], encS = enc.stale || [], encC = enc.coverageFailed || [];
+    const unF = (enc.unread || []).filter(r => r.failed).length;
+    nogo.read = !unF && !encP.length && !encC.length;
     if(wider) refoldInk();                              // the kept reads, merged again before the model is built
     // CLEAR `busy` BEFORE rebuilding: rebuildNogo() ends with its own updateNogoUI(), so
     // painting the row while this was still true left it reading "loading…" forever on
@@ -18167,11 +18297,24 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     // which is the worst kind of stale: it says "not ready" about something that is.
     nogo.busy=false;
     rebuildNogo();
+    // AN EMPTY READ THAT WAS NOT WHOLE says what it lacked - rebuildNogo knows only that it was not (2026-12-13)
+    if(!nogo.ready && !nogo.read){
+      nogo.note = "read NOT whole - no model: " + [unF ? unF + " square(s) whose chart could not be read" : "",
+        encP.length ? encP.slice(0, 4).join(", ") + (encP.length > 4 ? " and " + (encP.length - 4) + " more" : "") + " did not arrive" : "",
+        encC.length ? "the " + encC.map(bandWord).join(" / ") + " chart's coverage could not be read" : ""].filter(Boolean).join("; ");
+      updateNogoUI();
+    }
     encShow=true; $("#chrtBtn").classList.add("on");
     // ⚠ AN EXTRACT THAT DID NOT ARRIVE WHOLE SAYS SO HERE (2026-10-12): this banner said "established" over a chart whose
     // depth layer had failed. The server makes such a tile unread water; the banner names what is missing.
-    const encP = enc.partialNamed || [], encS = enc.stale || [], encC = enc.coverageFailed || [];
-    nogoStatus("Nogo established ("+nogo.note+"). Go-To / RTH / search / survey all clip to these zones."
+    // ... AND A MODEL THAT IS NOT IN FORCE IS NOT "ESTABLISHED" (2026-12-13): an empty read that was not whole, or a model
+    // that built to nothing, is said as no model - and an empty model in force says it has no zones to clip to.
+    const koE = nogo.ko || {}, zonesE = (koE.polys || []).length + (koE.lines || []).length + (koE.points || []).length;
+    nogoStatus((!nogo.ready ? "Nogo NOT established (" + nogo.note + "): with no model in force every route goes DIRECT "
+                              + "and the guard does not assess - verify the path by eye."
+                : zonesE ? "Nogo established ("+nogo.note+"). Go-To / RTH / search / survey all clip to these zones."
+                : "Nogo established ("+nogo.note+"). Go-To / RTH / search / survey are planned inside the water it read, "
+                  + "and the guard watches the AIS traffic over it.")
                + (encP.length ? " CHART INCOMPLETE: " + encP.slice(0, 4).join(", ") + (encP.length > 4 ? " and " + (encP.length - 4) + " more" : "")
                                 + " did not arrive - that water is unread until it is read again." : "")
                + (keptN ? " The earlier read's " + keptN + " feature(s) of those layers are kept." : "")
@@ -18182,7 +18325,7 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     render();
   }catch(e){
     if(keep) keptOn("chart read failed: " + e);
-    else { nogo.busy=false; nogo.ready=false;
+    else { nogo.busy=false; nogo.ready=false; nogo.read=false;   // (a read that threw is no whole read - 2026-12-13)
       nogo.note = "chart read failed: "+e;          // say WHY, don't leave the previous note standing
       nogo.failed = {at: Date.now(), why: nogo.note, ll: bbox ? null : ll};   // a read that threw is a failed read (A3)
       updateNogoUI(); nogoStatus("Nogo extraction failed: "+e+" - nothing is routed until the chart is read: reading it "
@@ -18243,20 +18386,29 @@ function nogoReadout(){
   //     force when the read failed, or when it holds keep-outs and `ready` is false (rebuildNogo leaves `ready` true
   //     whenever it built any) - the planners' own two tests, so the row says what a command will be told.
   const failedRead = !nogo.ready && !!nogo.failed;
-  if(!nogo.band || failedRead || (!nogo.ready && n > 0)){   // never read, no chart for this water, or the read failed
+  // ⚠⚠ ... AND THE BRANCH IS `ready` ITSELF (2026-12-13, the plan of 2026-12-12). It was `!nogo.band || failedRead ||
+  // (!nogo.ready && n > 0)`, so a model with no zones fell through to "clear — none charted" whenever any band had been
+  // read: over a read whose squares had failed, over a no-chart answer after a clear read (the band is kept), and over a
+  // model that built to nothing - each one water the guard was NOT watching. rebuildNogo now holds a whole read that found
+  // nothing in force (`ready`), so "not ready" is "no model in force", every time, and the row says so.
+  if(!nogo.band || !nogo.ready){   // never read, no chart for this water, the read failed, or an empty model not in force
     const note = nogo.note || "not loaded";
+    // (the chart WAS read and found no keep-out, but that is not in force - the read was not whole, or the model built
+    //  nothing from features that are keep-outs: the note says which. "no chart has been read" would be false there)
+    const readNot = !failedRead && !!nogo.band && n === 0 && Array.isArray(nogo.features) && !!(sea.enc && sea.enc.band);
     return {text: note.length > 34 ? note.slice(0, 32)+"…" : note, cls: "warn",
       title: note + (failedRead
           ? "\n\nThe chart here could NOT be read, so NOTHING is routed - not even a straight line - until it is. The "
             + "console reads it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix; with "
             + "none, press NOGO to read it now. This row shows the zones once it is read."
+          : readNot
+          ? "\n\nThe chart WAS read and its model holds no keep-out, but that is not taken as clear water (above), so there "
+            + "is NO keep-out model in force: the guard does not assess and every route goes DIRECT - verify the path by eye "
+            + "before committing to it."
           : "\n\nThere is NO keep-out model - no chart has been read for this water - so every route goes DIRECT: verify "
             + "the path by eye before committing to it.") + why};
   }
   const band = bandWord(nogo.band);
-  if(!n) return {text: "clear — none charted", cls: "",
-    title: "The chart was read (ENC band " + band + ") and there is nothing to avoid within the operating area: "
-         + "open water, which is NOT the same as having no chart data." + why};
   const brk = kinds.sort((a, b)=> counts[b] - counts[a]).map(k=> counts[k] + " × " + k).join(", ");
   // ⚠ WHETHER THE CHART IMAGE WAS COMPARED IS ITS OWN SENTENCE, and it is on the readout
   // rather than only in a banner because "the ENC has nothing there" and "nobody looked" are
@@ -18273,7 +18425,10 @@ function nogoReadout(){
           ? " — read from the RENDERED chart, not from the ENC, and drawn in magenta: verify them by eye "
             + "before relying on the plan."
           : "")
-    : "\n\nChart image: not compared here yet.";
+    // (a model with no keep-out asks for none, 2026-12-13: a read keeps only marks that touch a charted structure - ensureChartInk)
+    : n ? "\n\nChart image: not compared here yet."
+    : "\n\nChart image: not compared - a structure read off it is kept only where it touches a charted one, and this "
+      + "model holds none.";
   // ⚠ WHAT THE MODEL LEFT OUT IS PART OF WHAT THE MODEL IS. Since 2026-09-09 a charted
   // wreck, hulk, obstruction or awash rock carrying a sounding that clears the floor by
   // the margin is DROPPED rather than left as a buffered dot - so the vessel passes over
@@ -18343,11 +18498,30 @@ function nogoReadout(){
       ? "whose chart could not be read - read again on the next command"
       : "no chart at any scale covers" + (unFailed ? ", " + unFailed + " of them because the chart could not be read" : ""))
       + ": drawn gray, and a route through, or within " + fmtDist(CHART_EDGE_M) + " of, one is refused." : "";
-  return {text: n + " zones · floor " + floor + (skinN ? " · +" + skinN + " seabed" : "")
+  // ⚠ A MODEL KEPT OVER A RE-READ THAT FAILED IS SAID ON ITS FACE (2026-12-13, the plan of 2026-12-12). `ready` here, so a
+  // failed read beside it is a re-read it stood through - she is in the water it read (refreshNogo) - and until now only
+  // its note said so: the row read as healthy. With zones or none: an empty model kept so reads "clear" on the earlier
+  // read's word alone, and that is bounded only by the retry.
+  const reTxt = nogo.failed ? "\n\nNOT re-read: the chart round her could NOT be read again (" + nogo.failed.why + "). This is "
+    + "the earlier read's model, kept while she is in the water it read, and it is read again every "
+    + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix." : "";
+  // ⚠ NO ZONES IS ONE RETURN, NOT A SECOND LIST (2026-12-13): an empty model in force carries everything a model with zones
+  // carries - unread water, an incomplete or older chart, a seabed check refused, wrecks off, NOT re-read - with only its
+  // lead changed. "clear — none charted" where land, depth and hazards are all enforced; where any is switched off it is
+  // the operator's hand, not open water: "nothing enforced", amber, and the tip names what is off.
+  const offEnf = [["land", "Land / shore / docks"], ["depth", "Water shallower than floor"], ["haz", "Aids & hazards"]]
+    .filter(([k]) => enfNow[k] === false).map(([, w]) => w);
+  const lead = n ? n + " zones" : offEnf.length ? "nothing enforced" : "clear — none charted";
+  const said = n ? brk + "."
+    : (nogo.features || []).length + " chart feature(s), none of them a keep-out at the " + floor + " floor"
+      + (offEnf.length ? " with " + offEnf.join(", ") + " switched OFF: NOTHING of " + (offEnf.length === 1 ? "that class" : "those classes")
+                         + " is kept out of, by the operator's choice - which is NOT open water."
+                       : ": open water, which is NOT the same as having no chart data.");
+  return {text: lead + " · floor " + floor + (skinN ? " · +" + skinN + " seabed" : "")
                 + (inkN ? " · +" + inkN + " chart" : "") + (wOff ? " · wrecks off" : "") + (un.length ? " · unread" : "")
-                + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : ""),
-    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length) ? "warn" : "",
-    title: "Chart read (ENC band " + band + bandsTxt + "): " + brk + "." + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + offTxt + why};
+                + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : "") + (reTxt ? " · NOT re-read" : ""),
+    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length || reTxt || (!n && offEnf.length)) ? "warn" : "",
+    title: "Chart read (ENC band " + band + bandsTxt + "): " + said + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + offTxt + reTxt + why};
 }
 // ── THE NOGO KEY (Andy, 2026-10-18: "Need a NOGO key so the user knows what color is representing what component.") ──
 // One row for each thing the NOGO overlay draws (chartlayers.js NOGO_KEY), its swatch in the overlay's own colors on a
@@ -23153,6 +23327,13 @@ function inkNote(m, last){
 }
 async function ensureChartInk(bb, opts){
   if(!bb || !nogo.ready || chartInk.busy) return chartInk;
+  // ⚠ NOR OVER A MODEL WITH NO KEEP-OUT (2026-12-13, the plan of 2026-12-12). An empty model is in force now (rebuildNogo),
+  // and a read keeps only marks that touch a charted structure - with land enforced an empty model has none, and with it
+  // off nothing read is folded in. So it could add nothing: an open-water Go-To would fetch up to 256 tiles and wait up
+  // to CHART_INK_DEADLINE_MS for it, raise "CHART IMAGE NOT COMPARED" over a box too large, and write "no chart to read"
+  // beside the row.
+  const koI = nogo.ko || {};
+  if(!((koI.polys || []).length + (koI.lines || []).length + (koI.points || []).length)) return chartInk;
   const key = [bb.W,bb.S,bb.E,bb.N].map(v=>v.toFixed(5)).join(",") + "|" + (nogo.band||"");
   // ALREADY READ HERE, at the detail this water would be read at (or detail enough - INK_GOOD_Z): nothing to do. A box
   // too large to read at all has no detail to compare; it goes to the scan, which refuses it in words.
@@ -28638,13 +28819,16 @@ async function doUpload(opts){
     // the clearance guard - which reads the same model - stood down, with no word to the operator.
     // So it ASKS, in the simulator too (where every other confirmation answers yes by itself), and
     // a banner stays up saying what was not checked.
+    // (2026-12-13: a whole read with no keep-out IS a model now, so a band with no model in force is a model stood down, an
+    //  empty read not whole, or one not trusted - its note says which; "has no keep-outs read" was the old conflation)
     const why = nogo.busy ? "the chart model is still loading"
-              : nogo.band ? "the chart model has no keep-outs read for this area"
+              : nogo.band ? "the chart model is not in force (" + (nogo.note || "no note") + ")"
               : "the chart model is not loaded (" + (nogo.note || "no extract") + ")";
     if(!await guiConfirm("Upload WITHOUT routing",
         "Upload now, and " + why + ": the approach and every transit go out as straight lines that "
         + "have NOT been checked against the chart, and the clearance guard has no model to watch "
-        + "the track with. Waiting until the NOGO row shows a zone count routes them properly.",
+        + "the track with. Waiting until the NOGO row shows a model in force - a zone count, or clear water - routes "
+        + "them properly.",
         {always: true})) return;
     // ⚠ THE MODEL MAY HAVE LANDED WHILE THEY DECIDED (the confirm is unbounded; 2026-10-03, found by the review): routePlan
     // below would then ROUTE - and judge the route against the chart box, and find legs it cannot route - while this
@@ -31587,7 +31771,7 @@ async function doSpawn(ll){
 const SPAWN_READ_SAME_M = 50;      // a read already centered this close to the spawn point is the read it wants
 async function chartForSpawn(ll){
   if(!(nogo.ready && nogo.bbox && bboxContains(nogo.bbox, {W: ll.lon, S: ll.lat, E: ll.lon, N: ll.lat}))){
-    nogo.ready = false; nogo.features = null; nogo.skin = null; nogo.note = "nogo not loaded";
+    nogo.ready = false; nogo.read = false; nogo.features = null; nogo.skin = null; nogo.note = "nogo not loaded";   // (`read`: as resetForNewArea's)
     updateNogoUI(); render();
   }
   // An extract in flight - the old area's, or one the first frame at the spawn point began (onState's re-extract) -
@@ -32019,6 +32203,7 @@ function onState(s){
   }
   updateMissionCard();                           // the common per-behavior Mission readout
   renderRoc();                                   // ROC · HOME card (from s.roc)
+  if(typeof guardOffSay === "function") guardOffSay();   // GUARD OFF: a run, and the guard not assessing her (2026-12-13)
   // ⚠ OUTSIDE THE RUNNING BLOCK ABOVE, BECAUSE A STOOD-DOWN BOAT IS PAUSED. Everything in that block is gated on
   // a running boat, which is precisely what the stand-down has just stopped her being - the alert would have been
   // raised by the frame that never came.

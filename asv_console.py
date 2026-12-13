@@ -1645,6 +1645,32 @@ class SessionLogger:
     GAP_BATCH_N = 200               # held lines written between two takes of the lock
     GAP_KINDS_MAX = 32              # kinds counted by name in lost_kinds (a page names its own); the rest are "other"
     CLOSE_WAIT_S = 3.0              # close() gives its last try this long at a time, while lines go into the file
+    # ⚠ THE GUARD'S RUNGS, TOTALED PER RUN (2026-12-13; the plan of 2026-12-12, G2). The supervising page posts each change
+    # of its clearance guard's rung as client:guard_level, and nothing added them up: a run that had the guard OFF for a
+    # third of its time said nothing of it in its own run_end - the figure was one row among tens of thousands. Each
+    # run_end now carries guard_s, the run's seconds by rung, counted HERE from the frames, so every run gets one, page or
+    # no page, and a page reload loses nothing:
+    #   * THE RUNG IS THE SUPERVISING TAB'S. Each posting tab's rungs are kept apart (guard_level, by `_tab`), and a
+    #     second counts toward one only while that tab holds the post AND is reporting (supervisor_reporting - the rule
+    #     Supervision.snapshot asks too). Every chart tab posts while no holder is named, so "the last post received"
+    #     can be another tab's ladder; and a tab that died stays the named holder for SUPERVISOR_FORGET_S.
+    #   * WHAT NOBODY REPORTED IS `unreported` - never 'clear', never a zero: no holder, a holder not reporting, a holder
+    #     whose tab has posted this console no rung, a frame whose supervisor block names no one it can read, and every
+    #     span of more than GUARD_GAP_S between two frames. The loop frames every 0.25 s while a link is up, so such a
+    #     span is the console itself not running - a PC asleep, a stalled process - and no ladder ran on frames that did
+    #     not exist. A recorder gap is not such a span: state() goes on counting through one (the run_end is held).
+    #   * ONLY THE LADDER'S OWN WORDS (GUARD_LEVELS - logGuardLevel's 'off', clearanceGuard's 'blind' and guard.js
+    #     assess's five; tests/target_record.py 19t reads them out of both files): `level` is text the page supplies and
+    #     it becomes a KEY of the record, so any other post is ignored.
+    #   * NEVER A FRAME LOST TO IT: each count has a try of its own - state() swallows a raise out of _track_run whole,
+    #     and that frame's run_start or run_end would go with it - and a run whose count faulted ends with NO guard_s,
+    #     not a figure nobody can vouch for.
+    #   * PAUSED TIME COUNTS: a paused run is still the run (RUN_ACTIVE), and the guard still watches her.
+    # tests/target_record.py 19f-19t; tests/log_quiet.py 3b and 5b; tests/mission_record.py 13b; tests/playback_mission.js 4d.
+    GUARD_LEVELS = ("off", "blind", "clear", "slow", "hold", "edge", "helm")
+    GUARD_GAP_S = 5.0               # two frames further apart than this: the console was not running - `unreported`
+    GUARD_TABS_MAX = 8              # posting tabs remembered (a reload is a new tab); the oldest not holding goes first
+    GUARD_CHANGES_MAX = 16          # a tab's rung changes held, oldest first: a count walks those since the run's last frame
 
     def __init__(self, enabled=True, log_dir=LOG_DIR, quiet_after_s=LOG_QUIET_AFTER_S):
         self._lock = threading.Lock()
@@ -1714,6 +1740,11 @@ class SessionLogger:
         self._runs_closed = False   # end_runs() ran: the disconnect's frames after it start nothing
         self._seq_hi = None         # the highest run_seq seen, and the highest that has ENDED (see _track_run)
         self._seq_ended = None
+        # The guard's rungs (GUARD_LEVELS), under _run_lock: each posting tab's changes [(t, level), ...] oldest first,
+        # the tab that posted last at the end; and the holder the newest frame named (its tab is never the one let go
+        # when a new tab needs the room).
+        self._g_tabs = collections.OrderedDict()
+        self._g_named = None
         self._inc_lock = threading.Lock()
         self._ring = collections.deque()
         self._inc = None
@@ -2262,7 +2293,10 @@ class SessionLogger:
         """⚠ A RUN HAS A START AND AN END IN THE FILE (2026-11-05). A mission existed in the log only implicitly, and its
         end table only if a chart page was open and awake. `run_seq` names the motion (Engine: a new one for every
         commanded motion, never for a resume or a re-approach), so a new run_seq ends the run before it - superseded -
-        and a run leaving running/paused ends in the state it reached. Distance is summed between the fixes seen."""
+        and a run leaving running/paused ends in the state it reached. Distance is summed between the fixes seen.
+        ⚠ AND THE GUARD'S RUNGS (2026-12-13, GUARD_LEVELS): each frame counts the time since the run's last frame toward
+        the rung in force (_guard_count) - a superseded run's share runs to the frame that supersedes it, and the run
+        that frame opens starts there, with the rung in force carried in (it is the tab's own, not the run's)."""
         if not isinstance(ev, dict):
             return
         seq, run = ev.get("run_seq"), ev.get("run")
@@ -2278,10 +2312,12 @@ class SessionLogger:
                 return
             if num and self._seq_hi is not None and seq < self._seq_hi:
                 return
+            who = self._guard_seen(ev)          # whose rung this frame's seconds go to (never raises)
             if num:
                 self._seq_hi = seq
             cur = self._run
             if cur is not None and seq != cur["seq"]:
+                self._guard_count(cur, who, now)    # its share runs to this frame, the one that supersedes it
                 # (and WHAT superseded it - this frame is the new run's: the review of 2026-11-29 found the playback
                 # saying "SUPERSEDED - <her last note>", which reads as the cause; the note is only where she was)
                 self._end_run(cur, dict(cur["last"] or {}, run="superseded"), now, next_run_seq=seq,
@@ -2291,14 +2327,17 @@ class SessionLogger:
             if cur is None and active and num and self._seq_ended is not None and seq <= self._seq_ended:
                 return                          # a late 'running' frame of a run that has already ended
             if cur is None and active:
+                # g: the guard's seconds by rung, counted from this frame (t), and whose rung the last frame counted
                 cur = self._run = {"seq": seq, "id": "%s:%s" % (self.session_id, seq), "t0": now, "dist_m": 0.0,
-                                   "fix": None, "e": None, "last": None}
+                                   "fix": None, "e": None, "last": None, "g": {"s": {}, "t": now, "who": who}}
                 self._write("run_start", {"run_id": cur["id"], "run_seq": seq, "behavior": ev.get("behavior"),
                                           "completion": ev.get("run_completion"), "wp_total": ev.get("wp_total"),
                                           "speed_key": st.get("speed_key"), "vessel_id": ev.get("vessel_id")})
             if cur is None:
                 return
-            # this frame counts toward the run it belongs to - the one that ENDS it included (its fix, its gauge)
+            # this frame counts toward the run it belongs to - the one that ENDS it included (its fix, its gauge, and
+            # its share of the guard's time: none at the frame that opened it)
+            self._guard_count(cur, who, now)
             lat, lon = _rec_num(st.get("lat_deg"), 7), _rec_num(st.get("lon_deg"), 7)
             if lat is not None and lon is not None:
                 if cur["fix"] is not None:
@@ -2325,21 +2364,144 @@ class SessionLogger:
              "autonomy": frame.get("autonomy"), "behavior": frame.get("behavior"),
              "dur_s": _rec_num(now - cur["t0"], 1), "dist_m": _rec_num(cur["dist_m"], 1),
              "wp_index": frame.get("wp_index"), "wp_total": frame.get("wp_total"), "energy": energy}
+        try:
+            g = cur.get("g")
+            if g is not None:
+                # the guard's seconds by rung: only the rungs that have time, one decimal, in the ladder's order and
+                # `unreported` last. ABSENT when the count faulted (_guard_count) - never a figure nobody can vouch for.
+                p["guard_s"] = {k: round(g["s"][k], 1) for k in self.GUARD_LEVELS + ("unreported",)
+                                if round(g["s"].get(k, 0.0), 1) > 0}
+        except Exception:                   # noqa: BLE001 - the run_end is written whatever the totals did
+            pass
         p.update(extra)
         self._write("run_end", finite_only(p))
 
-    def end_runs(self, why="session_end"):
+    def end_runs(self, why="session_end", now=None):
         """The session is ending: a run still active gets its run_end (run = `why`), an open incident is written as it
-        stands. Called before the Engine disconnects, so the run is not first ended as the disconnect's `idle`."""
+        stands. Called before the Engine disconnects, so the run is not first ended as the disconnect's `idle`.
+        `now` is the frames' clock (a suite's); the session's own when not given.
+        ⚠ THE TIME AFTER THE RUN'S LAST FRAME is in its dur_s, and no frame saw it: the guard's share of it is counted
+        as the last frame said - the holder it named, reporting or not, and that tab's rung - and all of it as
+        `unreported` past GUARD_GAP_S (a console that had stopped framing before it was stopped). At 4 Hz it is under a
+        quarter of a second."""
+        now = time.time() if now is None else now
         with self._run_lock:
             cur, self._run = self._run, None
             self._runs_closed = True
             if cur is not None:
-                self._end_run(cur, dict(cur["last"] or {}, run=why), time.time())
+                self._guard_count(cur, (cur.get("g") or {}).get("who"), now)
+                self._end_run(cur, dict(cur["last"] or {}, run=why), now)
         with self._inc_lock:
             inc, self._inc = self._inc, None
         if inc is not None:
             self._write_incident(inc)
+
+    # -- the guard's rungs, per run (G2, 2026-12-13; see GUARD_LEVELS) -------------------------------------------- #
+    def guard_level(self, data, now=None):
+        """A client:guard_level post arrived at /api/logevent: the posting tab's rung changed. Kept PER TAB (`_tab`, the
+        handler's first 8 characters of X-ASV-Client), as that tab's changes in the order it posted them, for
+        _guard_walk to count while that tab holds the post. Called OUTSIDE the quiet test: a rung posted while the log
+        is quiet is remembered, written nowhere, and in force when the run that wakes the log starts. `now` is the
+        frames' clock (a suite's); receipt otherwise.
+        ⚠ PLACED BY ITS FRAME WHERE THAT CAN BE TRUE: the post carries frame_t, the server_t of the frame the page
+        computed the rung on - this process's own clock. A frame_t from the open run's last frame to `now` places the
+        change there; anything else places it at receipt - no run open, no frame_t, text, a time before a frame already
+        counted, a time to come (NaN, an infinity and a bool's 0 or 1 are never inside that window either) - and never
+        before the tab's own last change: its posts arrive in the order it made them.
+        ⚠ ONLY THE LADDER'S WORDS, FROM A NAMED TAB: a post that is not a dict, names no tab, or carries a level that
+        is not in GUARD_LEVELS changes nothing - the text would become a key of the record.
+        ⚠ SWALLOWS ANY SHAPE AND NEVER RAISES: the body is the page's, and this runs on the handler's thread."""
+        try:
+            if not isinstance(data, dict):
+                return
+            lvl, tab = data.get("level"), data.get("_tab")
+            if not (lvl in self.GUARD_LEVELS and isinstance(tab, str) and tab):
+                return                          # (`in` a tuple of text: only those seven strings are in it)
+            tab = tab[:8]
+            now = time.time() if now is None else now
+            ft = data.get("frame_t")
+            with self._run_lock:
+                g = self._run.get("g") if self._run is not None else None
+                t = ft if (isinstance(ft, (int, float)) and g is not None and g["t"] <= ft <= now) else now
+                chg = self._g_tabs.get(tab)
+                if chg is None:
+                    # a new tab, and the room is full: the tab that posted longest ago goes - never the named holder
+                    while len(self._g_tabs) >= self.GUARD_TABS_MAX:
+                        old = next((k for k in self._g_tabs if k != self._g_named), None)
+                        if old is None:
+                            break
+                        del self._g_tabs[old]
+                    chg = self._g_tabs[tab] = []
+                else:
+                    self._g_tabs.move_to_end(tab)
+                if chg:
+                    t = max(t, chg[-1][0])
+                chg.append((float(t), lvl))
+                del chg[:-self.GUARD_CHANGES_MAX]
+        except Exception:                   # noqa: BLE001 - a page's post never raises into the handler
+            pass
+
+    def _guard_seen(self, ev):
+        """Under _run_lock: the tab this frame's seconds count for - the holder's first 8 characters while it is
+        reporting (supervisor_reporting), else None - and the holder it names noted, the tab never let go from the
+        handful. A supervisor block that is absent, not a dict, names a holder that is not text, or gives an age that
+        is not a number is None - `unreported` - and never a raise."""
+        try:
+            self._g_named = None
+            sup = ev.get("supervisor")
+            holder = sup.get("holder")          # (absent, or not a dict: it raises here, and the answer is None)
+            if not isinstance(holder, str) or not holder:
+                return None                     # (a list's [:8] is a list: it would be a tab no rung is kept under)
+            self._g_named = holder[:8]
+            return self._g_named if supervisor_reporting(holder, sup.get("age_s")) else None
+        except Exception:                   # noqa: BLE001
+            return None
+
+    def _guard_count(self, cur, who, now):
+        """Under _run_lock: the run's time from its last frame to `now` counted toward the rung in force - `who`'s
+        (the reporting holder's tab, or None), walked through its changes - and all of it `unreported` when no one is
+        reporting or when the span is longer than GUARD_GAP_S.
+        ⚠ A STEP NEVER GOES BELOW ZERO: frames reach here from the telemetry thread and every command thread, `now`
+        taken before the lock, and the wall clock can step back. A frame older than the last counts nothing and leaves
+        the last where it was, so no second is counted twice (a run ENDED by such a frame has a dur_s shorter than its
+        totals by the fraction of a second it came late). Inside a span the walk is in order too: a tab's changes are
+        kept in time order (guard_level), so no piece of it is negative either.
+        ⚠ ITS OWN TRY: a fault here ends this run's count - its run_end then carries no guard_s - and never the frame
+        (state() swallows a raise out of _track_run whole, and the frame's run_start or run_end with it)."""
+        g = cur.get("g")
+        if g is None:
+            return
+        try:
+            a = g["t"]
+            if now > a:
+                if who is None or now - a > self.GUARD_GAP_S:
+                    self._guard_add(g, "unreported", now - a)
+                else:
+                    self._guard_walk(g, who, a, now)
+                g["t"], g["who"] = now, who
+        except Exception:                   # noqa: BLE001 - the recorder never disturbs the C2 path
+            cur["g"] = None
+
+    def _guard_walk(self, g, who, a, b):
+        """Under _run_lock: the span (a, b] counted by tab `who`'s rungs - the one in force at `a`, then each change
+        inside the span from where it was placed - and the changes no run will ask for again let go. Before a tab's
+        first rung there is none: that time is `unreported`."""
+        chg = self._g_tabs.get(who) or []
+        lvl, t, keep = None, a, 0
+        for i, (ct, cl) in enumerate(chg):
+            if ct <= a:
+                lvl, keep = cl, i
+            elif ct < b:
+                self._guard_add(g, lvl or "unreported", ct - t)
+                lvl, t, keep = cl, ct, i
+            else:
+                break
+        self._guard_add(g, lvl or "unreported", b - t)
+        del chg[:keep]
+
+    @staticmethod
+    def _guard_add(g, rung, secs):
+        g["s"][rung] = g["s"].get(rung, 0.0) + secs     # (a piece of no length adds a zero; _end_run leaves zeros out)
 
     # -- incidents (A11) ------------------------------------------------------------------------------------------ #
     def _incident_frame(self, ev, now):
@@ -14241,6 +14403,15 @@ class Handler(BaseHTTPRequestHandler):
             if LOG is not None and not LOG.quiet:
                 LOG.event("client:" + kind, **data)
                 LOG.incident_trigger(kind, data)    # a page safety episode keeps the 4 Hz frames round it (incident)
+            # ⚠ THE GUARD'S RUNG IS REMEMBERED, QUIET OR NOT (2026-12-13): the console totals the rungs per run from these
+            # posts (SessionLogger.guard_level; guard_s on run_end), and the run that wakes a quiet log must start with
+            # the rung in force - while quiet it is written nowhere. A recorder a suite put in LOG's place without the
+            # call answers the post 200 all the same.
+            if LOG is not None and kind == "guard_level":
+                try:
+                    LOG.guard_level(data)
+                except Exception:           # noqa: BLE001
+                    pass
             return 200, {"ok": True}
         if path == "/api/vessel":
             # Switch the active vessel. Only when SAFE (disarmed, not e-stopped,
@@ -15314,6 +15485,18 @@ LOG_QUIET_POSTS = ("/api/supervisor",    # the heartbeat is not a command; the r
                    "/api/logevent")
 
 
+def supervisor_reporting(holder, age_s):
+    """THE TEST OF "THE SUPERVISING TAB IS RUNNING ITS LADDER": a holder is named, and its own last report is no older
+    than SUPERVISOR_STALE_S. ONE RULE, ASKED IN TWO PLACES (2026-12-13): Supervision.snapshot asks it before it
+    publishes the holder's AVOIDING record (its note says why it is not `stale`, which carries `and not busy`), and the
+    recorder asks it of every frame's `supervisor` block before it counts a second toward the guard's rung
+    (SessionLogger._guard_seen) - a silent holder is a ladder that is not running, whatever it last posted, and a tab
+    that died stays the named holder for SUPERVISOR_FORGET_S. An age that is not a number is no report, never a raise."""
+    if holder is None or isinstance(age_s, bool) or not isinstance(age_s, (int, float)):
+        return False
+    return math.isfinite(age_s) and age_s <= SUPERVISOR_STALE_S
+
+
 def supervisor_lost_setting():
     """(seconds, action) for the stand-down, from the running vessel's `planning` block.
 
@@ -15591,7 +15774,7 @@ class Supervision:
         # `tabs: 0, busy: True, stale: False` and the record still published - one second before the supervision
         # stand-down takes the way off an armed running boat. `busy` exists to protect the POST from a takeover
         # and the stand-down from a false alarm; it was never a reason to certify a promise.
-        reporting = bool(held is not None and age is not None and age <= SUPERVISOR_STALE_S)
+        reporting = supervisor_reporting(held, age)
         av_out = None
         if av is not None and reporting:
             av_out = dict(av)

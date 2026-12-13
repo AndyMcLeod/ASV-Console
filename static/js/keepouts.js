@@ -67,6 +67,12 @@
  *          the river's sailing line, and buildKeepouts keeps those marks out
  *          of `sys` - no pair lane. asv_core has no river band. Covered by
  *          tests/river_marks.js.
+ *      12. A MODEL THAT BUILT TO NOTHING CAN SAY SO (2026-12-13): buildKeepouts
+ *          returns `classed`, the features it CLASSED as keep-outs under the
+ *          enforcement and depth window in force, whatever their geometry
+ *          yielded. The page believes an EMPTY model only when that is zero
+ *          (asv.html rebuildNogo). asv_core has no such count. Covered by
+ *          tests/guard_open_water.js.
  *
  * The fix is covered by tests/clearance_guard.js, which runs in this repo's own
  * pre-commit hook. If it is ever wanted upstream, carry it there as its own
@@ -1593,11 +1599,18 @@ export function flowBlockAlong(a, b, frame, ko) {
  * @param {{min:number,max:number}} [opts.depthRange]  the survey depth window
  * @param {object} [opts.enforce]  {land, depth, haz, area, wreck, chan} — operator toggles
  * @returns {{polys:Array, lines:Array, points:Array, marks:Array, passed:number,
- *            wrecksOff:number, sys:Array, chans:Array}} in the frame's meters. `passed`
+ *            wrecksOff:number, classed:number, sys:Array, chans:Array}} in the frame's meters. `passed`
  *          counts the charted hazards a charted sounding proved passable, and which are
  *          therefore absent from `points` -- a model that drops something has to
  *          be able to say how much. `wrecksOff` counts, for the same reason, the charted
  *          wrecks the operator's `wreck` toggle dropped that the model would otherwise hold.
+ *          `classed` (2026-12-13) counts the features this build CLASSED as keep-outs - past
+ *          every gate the enforcement and the depth window in force set, into a branch that
+ *          draws one - whatever their geometry then yielded. Counted where the decision is
+ *          made, in this one pass, so it cannot drift from the rules: zero means nothing
+ *          handed in is a keep-out under them; more than zero beside empty lists means
+ *          features that ARE keep-outs built none (a ring of two points, a geometry of the
+ *          wrong type). The page believes an empty model only when it is zero (drift 12).
  */
 export function buildKeepouts(frame, feats, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
@@ -1607,6 +1620,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const polys = [], lines = [], points = [], marks = [], aids = [];
   let passed = 0;              // hazards the chart proves passable, and this drops
   let wrecksOff = 0;           // wrecks the operator disregards, and this drops
+  let classed = 0;             // features classed as keep-outs, whatever their geometry yields (drift 12)
   // WATCH CIRCLES (2026-12-03, watchcircles.js): a FLOATING buoy carries the charted depth at its charted position
   // (`depthM`: the deeper bound of the depth area or dredged area it lies in - chart_depth.js), which its watch circle is
   // sized from; only where the chart gives one. A beacon stands still and carries none. Read here because the route
@@ -1663,6 +1677,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
     // under a span she clears stays what it is: this decides the span alone. Its rings or paths by its geometry.
     if (r === 'bridge_span' || r === 'overhead') {
       if (!enf.land || !overheadBlocks(f, o.airNeedM)) continue;
+      classed++;
       const clr = overheadClearance(f);
       const kind = clr == null
         ? (r === 'bridge_span' ? 'a bridge with no charted clearance' : 'an overhead line with no charted clearance')
@@ -1703,6 +1718,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
       // (numberRiverBuoys, below the loop).
       const riverBuoy = f.band === RIVER_BAND && f.cls === 'Buoy_Lateral_point' && !(f.props && f.props.OBJNAM)
         && side !== 0 && !junction;
+      if (enf.haz) classed++;                  // (a keep-out point at each of its points, below)
       eachPoint(g, (c) => {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
         const m = { e: q.e, n: q.n, side, num: id.num, sys: id.sys };
@@ -1753,6 +1769,10 @@ export function buildKeepouts(frame, feats, opts = {}) {
     // A feature that carries its own kind keeps it: a float read off the seabed's gaps (skin.js) is refused as
     // what it is, not as a dock NOAA served. Then what its class is (CLS_KIND), then what its role is.
     const kind = f.kind || CLS_KIND[f.cls] || nogoKind(r, depthbad, o);
+    // A KEEP-OUT BY THE RULES IN FORCE, counted HERE - past every gate above, before its geometry is drawn - so a feature
+    // whose geometry draws nothing is still counted, and an empty model can tell "nothing to keep out of" from "keep-outs
+    // that built nothing" (drift 12).
+    if (isLand || depthbad || isArea || isShore || isHaz || isLandPt) classed++;
     if (isLand || depthbad || isArea) {
       eachRing(g, (rg) => {
         const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
@@ -1827,7 +1847,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const chans = channelPolys(frame, feats, marks);
   const tChans = trackChans(frame, feats, { polys, lines, points, marks, aids }, chans);
   return {
-    polys, lines, points, marks, aids, passed, wrecksOff,
+    polys, lines, points, marks, aids, passed, wrecksOff, classed,
     sys: markSystems(marks.filter((m) => !m.river)),
     chans,
     // (the chart's lane on a recommended track or a range, 2026-12-04: trackChans - read by the lane alone)

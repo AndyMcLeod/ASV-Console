@@ -19,6 +19,11 @@ WHAT IS PINNED HERE, with stubs and an injected clock (the live console is tests
     bookkeeping through quiet); the incident window (60 s pre, 30 s post, one window, joined triggers, the page kinds,
     berth_grant only when the helm was taken); routine records stop at log_quiet; command attribution; the mission
     record's digest and its error form.
+  * the guard's rungs per run, guard_s on run_end (19f-19t, 2026-12-13; the plan of 2026-12-12, G2) - seconds by the
+    holder's rung, carried in at a run's start and split at a supersede; `unreported` for no holder, a holder named but
+    silent, no rung posted, a span past GUARD_GAP_S, a supervisor block it cannot read; only the ladder's words, from a
+    named tab, placed by frame_t when that can be true; the handful of tabs; end_runs' tail; paused time; a fault in the
+    count costs no record. 19t reads the ladder's words out of the page and guard.js.
   * the session's description - _prev_session from a bounded tail, _git_ident through a worktree's .git FILE and
     packed-refs, the manifest's secret-flag filter, /api/logs labels (plain and .gz), Registry.snapshot's obs_t/pos_gap.
   * the environment's own times and rows - each NDBC buoy's whole row (never on the 4 Hz frame), env.obs_t through
@@ -28,7 +33,8 @@ WHAT IS PINNED HERE, with stubs and an injected clock (the live console is tests
     ASV_APP=<a copy of the app> python tests/target_record.py      # a mutation run against a copy
 
 PROVEN BY MUTATION: every check was run against a mutant of the code it guards, on a COPY of the app (ASV_APP), never the source in
-place - the list and the results are in the mission-record build report.
+place - the list and the results are in the mission-record build report. 19t reads the page through ASV_HTML and
+guard.js through ASV_JS_DIR, so a mutation run's copy is the one it reads.
 """
 
 import argparse
@@ -577,6 +583,302 @@ check("19e. at session end an active run ends as 'session_end' - and the disconn
       lambda: re4[-1]["run"] == "session_end" and re4[-1]["run_seq"] == 4 and len(re4) == 4
       and [r["run_seq"] for r in rs4] == [1, 2, 3, 4],
       lambda: json.dumps([[r["run_seq"], r["run"]] for r in re4]))
+
+# ══ SESSIONLOGGER: THE GUARD'S RUNGS, PER RUN (2026-12-13; the plan of 2026-12-12, G2) ═════════════════════════════════
+# Every run_end carries guard_s, the run's seconds by the clearance guard's rung, counted from the frames and the
+# supervising tab's client:guard_level posts. On the SUITE'S clock: _track_run(frame, now) and guard_level(data, now)
+# are called with it directly (state() reads time.time() itself). The holder is named by the frame's supervisor block as
+# Engine.state publishes it, and a post carries `_tab` as the /api/logevent handler sets it.
+GT = 90000.0
+HA, HB = "tabAAAA1-0000-4000-8000-000000000001", "tabBBBB2-0000-4000-8000-000000000002"
+TA, TB = HA[:8], HB[:8]
+NOSUP = object()                # a frame with no supervisor block at all
+
+
+def sup(holder=HA, age=0.5, busy=False):
+    return {"holder": holder, "since": 1.0, "age_s": age, "tabs": 1, "busy": busy, "stale": False, "avoiding": None,
+            "beat_s": 2.0, "stale_s": 10.0, "busy_max_s": 60.0}
+
+
+def gframe(run, seq, s, **kw):
+    """A frame of run `seq` whose supervisor block is `s` (NOSUP: none)."""
+    return frame(run, seq, **kw) if s is NOSUP else frame(run, seq, supervisor=s, **kw)
+
+
+def gfeed(lg, seq, t_from, t_to, s=None, step=1.0):
+    """Running frames of run `seq`, t_from to t_to inclusive, `step` apart; `s` the supervisor block (A reporting)."""
+    s = sup() if s is None else s
+    for i in range(int(round((t_to - t_from) / step)) + 1):
+        lg._track_run(gframe("running", seq, s), t_from + i * step)
+
+
+def gend(lg, seq, t, s=None):
+    lg._track_run(gframe("complete", seq, sup() if s is None else s), t)
+
+
+def gpost(lg, level, t, tab=TA, **kw):
+    lg.guard_level(dict({"level": level, "_tab": tab}, **kw), t)
+
+
+def guard_s(lg):
+    return [r.get("guard_s", "ABSENT") for r in kinds(lg, "run_end")]
+
+
+LGa = new_log()
+gpost(LGa, "clear", GT - 5)                 # before the run: the rung in force at its start
+gfeed(LGa, 1, GT, GT + 99)
+gpost(LGa, "off", GT + 100)
+gfeed(LGa, 1, GT + 100, GT + 399)
+gpost(LGa, "clear", GT + 400)
+gfeed(LGa, 1, GT + 400, GT + 599)
+gend(LGa, 1, GT + 600)
+check("19f. a run's end says its seconds by the guard's rung: 'clear' posted before it began is carried in, 'off' at "
+      "+100 s and 'clear' at +400 s are counted frame by frame to its end - {clear: 300, off: 300} of its 600 s",
+      lambda: guard_s(LGa) == [{"off": 300.0, "clear": 300.0}] and kinds(LGa, "run_end")[0]["dur_s"] == 600.0,
+      lambda: json.dumps(guard_s(LGa)))
+LGb = new_log()
+gfeed(LGb, 1, GT, GT + 599)                 # a holder reporting, whose tab has posted this console nothing
+gend(LGb, 1, GT + 600)
+check("19g. with no rung posted the run says so - {unreported: 600} - never zeros, never 'clear'",
+      lambda: guard_s(LGb) == [{"unreported": 600.0}], lambda: json.dumps(guard_s(LGb)))
+LGc = new_log()
+gpost(LGc, "clear", GT - 5)
+gfeed(LGc, 1, GT, GT + 29)
+gpost(LGc, "hold", GT + 30)
+gfeed(LGc, 1, GT + 30, GT + 49)
+gfeed(LGc, 2, GT + 50, GT + 79)             # a new command supersedes run 1 at +50, the hold still in force
+gend(LGc, 2, GT + 80)
+check("19h. a rung that spans a superseding command is split at the frame that supersedes it: run 1 ends with "
+      "{clear: 30, hold: 20}, and run 2 starts with the hold carried in - {hold: 30}, not unreported",
+      lambda: guard_s(LGc) == [{"clear": 30.0, "hold": 20.0}, {"hold": 30.0}]
+      and [r["run"] for r in kinds(LGc, "run_end")] == ["superseded", "complete"],
+      lambda: json.dumps(guard_s(LGc)))
+LGd = new_log()
+gpost(LGd, "clear", GT - 5)
+gfeed(LGd, 1, GT, GT + 100)
+gfeed(LGd, 1, GT + 101, GT + 160, s=sup(holder=None))           # no tab holds the post
+gfeed(LGd, 1, GT + 161, GT + 220, s=sup(age=60.0, busy=True))   # still named, silent 60 s (and saying it plans)
+gfeed(LGd, 1, GT + 221, GT + 230, s=sup(age=A.SUPERVISOR_STALE_S))          # its last report just at the limit ...
+gfeed(LGd, 1, GT + 231, GT + 240, s=sup(age=A.SUPERVISOR_STALE_S + 0.1))    # ... and just past it
+gfeed(LGd, 1, GT + 241, GT + 299)
+gend(LGd, 1, GT + 300)
+check("19i. a frame with no holder is unreported time - and so is one whose holder is still NAMED but 60 s silent, "
+      "busy or not (the `reporting` rule, not `stale`), or silent just past SUPERVISOR_STALE_S; just at it, it reports: "
+      "{clear: 170, unreported: 130}",
+      lambda: guard_s(LGd) == [{"clear": 170.0, "unreported": 130.0}], lambda: json.dumps(guard_s(LGd)))
+LGg = new_log()
+gpost(LGg, "clear", GT - 5)
+gfeed(LGg, 1, GT, GT + 49)
+_bad = [None, [1], "off", 5, {"_tab": TA}, {"level": None, "_tab": TA}, {"level": 5, "_tab": TA},
+        {"level": ["off"], "_tab": TA}, {"level": {"x": 1}, "_tab": TA}, {"level": "OFF", "_tab": TA},
+        {"level": "unreported", "_tab": TA}, {"level": "slow-ish", "_tab": TA}, {"level": "", "_tab": TA},
+        {"level": "__proto__", "_tab": TA}, {"level": "off"}, {"level": "off", "_tab": 7}, {"level": "off", "_tab": ""}]
+
+
+class _Unreadable(dict):        # a body that raises when it is read: whatever the shape, the post never raises
+    def get(self, *_a, **_k):
+        raise RuntimeError("a body that cannot be read")
+
+
+_bad.append(_Unreadable(level="off", _tab=TA))
+_raised = []
+for _i, _d in enumerate(_bad):
+    try:
+        LGg.guard_level(_d, GT + 50 + _i * 0.1)
+    except Exception as _e:     # noqa: BLE001 - said in the check
+        _raised.append("%d: %s" % (_i, _e))
+gfeed(LGg, 1, GT + 50, GT + 99)
+gend(LGg, 1, GT + 100)
+check("19j. only the ladder's own words count, and only from a named tab: no level, a level that is not text, 'OFF', "
+      "'unreported', any other text, a body that is not a dict, no tab, a body that raises when it is read - each "
+      "changes nothing and none raises; the run is {clear: 100}",
+      lambda: not _raised and guard_s(LGg) == [{"clear": 100.0}], lambda: json.dumps([_raised, guard_s(LGg)]))
+LGk = new_log()
+gpost(LGk, "clear", GT - 10, tab=TA)        # both tabs post while no tab holds the post (every chart tab does)
+gpost(LGk, "off", GT - 5, tab=TB)
+gfeed(LGk, 1, GT, GT + 100)                 # A holds it ...
+gfeed(LGk, 1, GT + 101, GT + 200, s=sup(holder=HB))     # ... B takes it over ...
+gfeed(LGk, 1, GT + 201, GT + 299)           # ... and A takes it back, neither posting again
+gend(LGk, 1, GT + 300)
+check("19k. the rung counted is the HOLDER'S: two tabs posted, the post goes to the other tab and back with no new "
+      "post - {clear: 200, off: 100}, not the last post received",
+      lambda: guard_s(LGk) == [{"clear": 200.0, "off": 100.0}], lambda: json.dumps(guard_s(LGk)))
+LGl = new_log()
+gpost(LGl, "clear", GT - 5)
+gfeed(LGl, 1, GT, GT + 100)
+LGl._track_run(gframe("running", 1, sup()), GT + 104)       # 4 s after the last frame: still counted
+LGl._track_run(gframe("running", 1, sup()), GT + 110)       # 6 s: past GUARD_GAP_S, the console was not framing
+gfeed(LGl, 1, GT + 3710, GT + 3799)                         # an hour asleep, and on again
+gend(LGl, 1, GT + 3800)
+check("19l. a span between two frames longer than GUARD_GAP_S (5 s) is unreported, never the last rung - a PC asleep "
+      "for an hour inside a run is not an hour 'clear': {clear: 194, unreported: 3606} (a 4 s span counts, 6 s not)",
+      lambda: guard_s(LGl) == [{"clear": 194.0, "unreported": 3606.0}], lambda: json.dumps(guard_s(LGl)))
+LGm = new_log()
+gpost(LGm, "clear", GT - 5)
+gfeed(LGm, 1, GT, GT + 10)
+LGm._track_run(gframe("running", 1, sup(holder=None)), GT + 9.5)   # OLDER than the last (another thread's frame)
+gfeed(LGm, 1, GT + 11, GT + 19)
+gend(LGm, 1, GT + 20)
+check("19m. a frame older than the last counts nothing - no step below zero, the last left where it was: {clear: 20} "
+      "of 20 s",
+      lambda: guard_s(LGm) == [{"clear": 20.0}], lambda: json.dumps(guard_s(LGm)))
+LGn = new_log()
+gpost(LGn, "clear", GT - 5)
+_rn = None
+try:
+    gfeed(LGn, 1, GT, GT + 10)
+    gfeed(LGn, 1, GT + 11, GT + 20, s=NOSUP)                # no supervisor block
+    gfeed(LGn, 1, GT + 21, GT + 30, s="garbage")            # not a dict
+    gfeed(LGn, 1, GT + 31, GT + 40, s=sup(holder=[HA]))     # a holder that is not text
+    gfeed(LGn, 1, GT + 41, GT + 50, s=sup(age=None))        # no age
+    gfeed(LGn, 1, GT + 51, GT + 60, s=sup(age="0.5"))       # an age that is text
+    gfeed(LGn, 1, GT + 61, GT + 70, s=sup(age=True))        # ... a bool (an int to Python: 1 s)
+    gfeed(LGn, 1, GT + 71, GT + 80, s=sup(age=float("-inf")))   # ... not finite
+    gfeed(LGn, 1, GT + 81, GT + 89)                         # and A reporting again
+    gend(LGn, 1, GT + 90)
+except Exception as _e:         # noqa: BLE001 - said in the check
+    _rn = "%s: %s" % (type(_e).__name__, _e)
+check("19n. frames whose supervisor block is absent, not a dict, names a holder that is not text, or gives an age that "
+      "is none, text, a bool or not finite: the run's start and end are written all the same, and that time is "
+      "unreported - {clear: 20, unreported: 70}",
+      lambda: _rn is None and len(kinds(LGn, "run_start")) == 1 and len(kinds(LGn, "run_end")) == 1
+      and guard_s(LGn) == [{"clear": 20.0, "unreported": 70.0}],
+      lambda: json.dumps([_rn, guard_s(LGn)]))
+LGo = new_log()
+LGo.guard_level({"level": "clear", "_tab": TA})            # the wall clock: these frames go through state(), as live ones
+
+
+def _boom(*_a, **_k):
+    raise RuntimeError("a fault in the count")
+
+
+LGo._guard_walk = _boom
+for _i in range(3):
+    LGo.state(gframe("running", 1, sup(), lat=42.0 + _i * 0.0005))
+    time.sleep(0.03)
+LGo.state(gframe("complete", 1, sup(), lat=42.0015))
+_reo = kinds(LGo, "run_end")
+LGo2 = new_log()
+gpost(LGo2, "clear", GT - 5)
+gfeed(LGo2, 1, GT, GT + 10)
+LGo2._run["g"]["s"]["off"] = object()      # a total that cannot be written (the last frame counts 'clear' alone)
+_ro2 = None
+try:
+    gend(LGo2, 1, GT + 11)
+except Exception as _e:         # noqa: BLE001 - said in the check
+    _ro2 = "%s: %s" % (type(_e).__name__, _e)
+check("19o. a fault in the count costs the run nothing else: with the count made to raise, the run's start and end are "
+      "still written through state() - its distance summed, its end with NO guard_s rather than a figure nobody can "
+      "vouch for; and a total that cannot be written leaves the run_end written without it",
+      lambda: len(kinds(LGo, "run_start")) == 1 and len(_reo) == 1 and _reo[0]["run"] == "complete"
+      and _reo[0]["dist_m"] > 100 and "guard_s" not in _reo[0]
+      and _ro2 is None and len(kinds(LGo2, "run_end")) == 1 and "guard_s" not in kinds(LGo2, "run_end")[0],
+      lambda: json.dumps([_reo, _ro2, guard_s(LGo2)])[:300])
+LGp1, LGp2, LGp3 = new_log(), new_log(), new_log()
+for _lg in (LGp1, LGp2, LGp3):
+    gpost(_lg, "clear", GT - 5)
+gfeed(LGp1, 1, GT, GT + 100)
+LGp1.end_runs("session_end", now=GT + 100.2)
+gfeed(LGp2, 1, GT, GT + 100)
+LGp2.end_runs("session_end", now=GT + 130)
+gfeed(LGp3, 1, GT, GT + 50)
+gfeed(LGp3, 1, GT + 51, GT + 100, s=sup(age=60.0))         # the holder still named, but silent
+LGp3.end_runs("session_end", now=GT + 100.2)
+check("19p. a console stopped mid-run (end_runs) writes guard_s too, and the time after the last frame counts as that "
+      "frame said: 0.2 s more 'clear'; unreported after a frame whose holder was not reporting; and all of it "
+      "unreported past GUARD_GAP_S (stopped 30 s after the last frame)",
+      lambda: guard_s(LGp1) == [{"clear": 100.2}] and kinds(LGp1, "run_end")[0]["run"] == "session_end"
+      and guard_s(LGp2) == [{"clear": 100.0, "unreported": 30.0}]
+      and guard_s(LGp3) == [{"clear": 50.0, "unreported": 50.2}],
+      lambda: json.dumps([guard_s(LGp1), guard_s(LGp2), guard_s(LGp3)]))
+LGq = new_log()
+gpost(LGq, "clear", GT - 5)
+gfeed(LGq, 1, GT, GT + 10)
+gpost(LGq, "hold", GT + 10.8, frame_t=GT + 10.3)       # its frame came after the last one counted: placed there
+gfeed(LGq, 1, GT + 11, GT + 20)
+gpost(LGq, "off", GT + 20.8, frame_t=GT + 19.5)        # its frame is older than one already counted: at receipt
+gfeed(LGq, 1, GT + 21, GT + 30)
+gpost(LGq, "slow", GT + 30.6, frame_t="x")             # not a time: at receipt
+gfeed(LGq, 1, GT + 31, GT + 40)
+gpost(LGq, "edge", GT + 40.4, frame_t=GT + 45)         # a time to come: at receipt
+gfeed(LGq, 1, GT + 41, GT + 50)
+gpost(LGq, "helm", GT + 50.5, frame_t=float("nan"))    # NaN: at receipt
+gfeed(LGq, 1, GT + 51, GT + 60)
+gpost(LGq, "off", GT + 60.9)                           # at receipt ...
+gpost(LGq, "clear", GT + 61.0, frame_t=GT + 60.5)      # ... and the next, its frame earlier, is never placed before it
+gfeed(LGq, 1, GT + 61, GT + 69)
+gend(LGq, 1, GT + 70)
+check("19q. a change is placed by its post's frame_t when that falls between the run's last frame and receipt, else at "
+      "receipt (a frame already counted, text, a time to come, NaN) - and never before the tab's own last change",
+      lambda: guard_s(LGq) == [{"clear": 19.4, "hold": 10.5, "off": 9.8, "slow": 9.8, "edge": 10.1, "helm": 10.4}],
+      lambda: json.dumps(guard_s(LGq)))
+LGr = new_log()
+LGr._track_run(gframe("idle", 0, sup()), GT - 20)       # a frame naming A the holder, no run
+gpost(LGr, "clear", GT - 19, tab=TA)                    # A posts first: the oldest of the handful
+_others = ["tab%05d" % _i for _i in range(LGr.GUARD_TABS_MAX)]
+for _i, _tb in enumerate(_others[:-1]):
+    gpost(LGr, "off", GT - 18 + _i * 0.1, tab=_tb)     # the handful full: A and seven more
+gpost(LGr, "hold", GT - 17, tab=_others[0])            # the first of those posts again: it has posted latest now
+for _i in range(LGr.GUARD_CHANGES_MAX + 4):            # and one more tab, posting more changes than a tab keeps
+    gpost(LGr, ("slow", "hold")[_i % 2], GT - 10 + _i * 0.1, tab=_others[-1])
+gfeed(LGr, 1, GT, GT + 99)
+gend(LGr, 1, GT + 100)
+check("19r. the tabs remembered are a bounded handful, and the one let go is the one that posted longest ago and is NOT "
+      "holding the post - the holder's rung, posted first of all, still counts {clear: 100}, and a tab that posted "
+      "again is kept over one that has not since; a tab's changes are bounded too",
+      lambda: guard_s(LGr) == [{"clear": 100.0}] and len(LGr._g_tabs) == LGr.GUARD_TABS_MAX
+      and _others[1] not in LGr._g_tabs and _others[0] in LGr._g_tabs and TA in LGr._g_tabs
+      and len(LGr._g_tabs[_others[-1]]) == LGr.GUARD_CHANGES_MAX,
+      lambda: json.dumps([guard_s(LGr), list(LGr._g_tabs), len(LGr._g_tabs.get(_others[-1]) or [])]))
+LGs = new_log()
+gpost(LGs, "clear", GT - 5)
+gfeed(LGs, 1, GT, GT + 100)
+for _i in range(1, 61):                     # paused for a minute, framed as ever
+    LGs._track_run(gframe("paused", 1, sup()), GT + 100 + _i)
+gpost(LGs, "hold", GT + 160.5)
+gfeed(LGs, 1, GT + 161, GT + 199)
+gend(LGs, 1, GT + 200)
+check("19s. paused time counts - a paused run is still the run, and the guard still watches her: {clear: 160.5, hold: "
+      "39.5} of 200 s, the minute paused among the 'clear'",
+      lambda: guard_s(LGs) == [{"clear": 160.5, "hold": 39.5}] and kinds(LGs, "run_end")[0]["dur_s"] == 200.0,
+      lambda: json.dumps(guard_s(LGs)))
+
+# 19t. the two ends of the guard's words: the console totals only the rungs it knows (SessionLogger.GUARD_LEVELS, 19j),
+# so every word the page can post as client:guard_level must be one of them - and each of them a word it can post.
+# logGuardLevel posts `c.level || "clear"`, or "off"; the level is clearanceGuard's ("blind", "clear") or guard.js
+# assess's. Read from the files, each function's own body: a new rung on the page with no key here fails this.
+import re as _re  # noqa: E402
+_page = open(os.environ.get("ASV_HTML") or os.path.join(APP, "static", "asv.html"), encoding="utf-8").read()
+_gjs = open(os.path.join(os.environ.get("ASV_JS_DIR") or os.path.join(APP, "static", "js"), "guard.js"),
+            encoding="utf-8").read()
+
+
+def _body(src, head, nxt):
+    """The text of the function that starts at `head`, to the next top-level function (`nxt`)."""
+    i = src.find(head)
+    if i < 0:
+        return ""
+    j = src.find(nxt, i + len(head))
+    return src[i:j if j > 0 else len(src)]
+
+
+def _words(body, pat):
+    out = set()
+    for m in _re.finditer(pat, body):
+        out |= set(_re.findall(r'"([A-Za-z_-]*)"', m.group(1)))
+    return out
+
+
+_w_post = _words(_body(_page, "function logGuardLevel(", "\nfunction "), r"const level = ([^;\n]+);")
+_w_guard = _words(_body(_page, "function clearanceGuard(", "\nfunction "), r"\blevel\s*:\s*([^,}\n]+)")
+_w_assess = _words(_body(_gjs, "export function assess(", "\nexport function "), r"\blevel\s*:\s*([^,}\n]+)")
+_w_all = _w_post | _w_guard | _w_assess
+check("19t. every rung the page can post as client:guard_level is one the console totals, and every one it totals the "
+      "page can post - read from logGuardLevel ('off'), clearanceGuard ('blind') and guard.js assess (five)",
+      lambda: "off" in _w_post and "blind" in _w_guard and len(_w_assess) >= 5
+      and _w_all == set(A.SessionLogger.GUARD_LEVELS),
+      lambda: "page %s / guard %s / assess %s vs console %s" % (sorted(_w_post), sorted(_w_guard), sorted(_w_assess),
+                                                              list(A.SessionLogger.GUARD_LEVELS)))
 
 # ══ SESSIONLOGGER: INCIDENTS ══════════════════════════════════════════════════════════════════════════════════════════
 LI = new_log()

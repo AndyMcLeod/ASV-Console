@@ -152,12 +152,19 @@ export const NOGO_ENF = {land:true, depth:true, haz:true, area:false, wreck:true
 // `unread` (2026-10-11, the layered chart): the squares inside `bbox` that no chart covers, or whose chart could not be
 // read - [{W, S, E, N, failed}] - set with `bbox` from the same extract. The model holds nothing there, which reads as
 // clear water, so passage.js beyondChart refuses a route through them as it refuses one past the box.
+// `read` (2026-12-13, the plan of 2026-12-12): the model's features are from a read that landed WHOLE for what the model
+// acts on - no square whose chart could not be read, no acted-on layer missing, every band's coverage read. Set in ONE
+// place, refreshNogo's success path, and cleared at every stand-down. It is what lets a read that found NOTHING to keep
+// out of count as a model: `ready` was "at least one keep-out", so open water read clean stood the guard down and every
+// plan went "nogo not loaded". An empty model is in force only with it, and only when the builder classed nothing as a
+// keep-out (asv.html rebuildNogo, keepouts.js `classed`) - a model that built to nothing still fails loudly.
 export const nogo = {ready:false, busy:false, frame:null, ko:null, band:null, note:"nogo not loaded",
             buffer:V.NOGO_BUFFER_M, enf:{...NOGO_ENF}, features:null, bbox:null, center:null,
             builtOffset:null, builtMin:null, ais:null, unread:null,
             // a read that FAILED (2026-10-18): {at, why}, or null - the planners refuse rather than route direct
             // (passage.js chartFailedRefusal); a sea no chart covers is `ready` false with this null, routed direct
-            failed:null};
+            failed:null,
+            read:false};
 
 // --- live chart state ------------------------------------------------------------------
 // These three ARE reassigned, so they are fields on an object rather than exported bindings

@@ -6,7 +6,8 @@
 // (the structures read off the chart image and folded in), client:ais_model (the AIS keep-outs the guard was handed) and
 // client:guard_level (the ladder's rung, coalesced to two a second). logClient names the tab (X-ASV-Client), the LINES
 // rows carry the coverage actually run, and every change-only latch is reset when the recording wakes from quiet, so the
-// values a quiet log dropped are posted again.
+// values a quiet log dropped are posted again - and on a new console boot id (a console started again begins a new file,
+// and totals each run's rungs from these posts); a tab that takes the post says its rung at once (8c, 8d).
 //
 // DRIVEN: the page's own logClient, recNum, nogoInkN, nogoModelSig, logNogoModel, chartInkSig, chartInkRecord,
 // logAisModel, logGuardLevel, logWakeTick, logModelTick, lineRowsForLog, updateNogoUI and logGuardChange, brace-matched
@@ -34,6 +35,13 @@
 //   a hook unguarded, dropped, or back between clearanceGuard and accumLineTime; no 2 s tick in connect() -> 10
 //   clearanceGuard's record dropped, or naming a name it does not declare -> 10b (and clearance_guard.js, ais_avoid.js,
 //   guard_resume.js crash on that one - which is why the record may use only its own names)
+// And (2026-12-13, the plan of 2026-12-12) client:model's `read` and `n_features`, whether the model's read landed whole and
+// the chart features it holds: dropped from the record -> 2b, 3 (and tests/guard_open_water.js 13, 13b, which own the rule).
+// And (2026-12-13, the plan's G2, the page's part) the rung said again on a new boot id and on taking the post - 11
+// mutations RUN on a sidecar copy, all caught here, none by a crash: a new id resetting nothing, every frame with an id
+// resetting, the first frame a page sees resetting, the reset keeping the rung's prev, the id never remembered, a frame
+// with no id forgetting it -> 8c; the take resetting nothing, keeping prev, losing the post or holding it unremembered
+// -> 8d; the take resetting on every call -> 7-7d, 8c, 8d.
 const fs = require("fs");
 const path = require("path");
 
@@ -96,7 +104,8 @@ function world(o = {}) {
     : { ready: true, busy: false, band: "enc_harbour", bbox: { W: -157.95, S: 21.25, E: -157.85, N: 21.35 },
         center: { lat: 21.3, lon: -157.9 }, buffer: 10,
         enf: { land: true, depth: true, haz: true, area: false, wreck: true, chan: true }, builtOffset: 0.3,
-        ko: { polys: [{}, {}], lines: [{}], points: [] }, skin: { gaps: [{}, {}] }, unread: [{}], failed: null, frame: FR };
+        ko: { polys: [{}, {}], lines: [{}], points: [] }, skin: { gaps: [{}, {}] }, unread: [{}], failed: null, frame: FR,
+        read: true, features: [{}, {}, {}, {}, {}] };
   const sea = { waterOffset: 0.32, enc: { partial: [], stale: [] } };
   const V = { NOGO_MIN_DEPTH_M: 2.3, OPEN_WATER: true };
   const mission = { lines: [] };
@@ -195,14 +204,15 @@ console.log("The page records what each decision was made against:");
         () => M.length + " model post(s): " + JSON.stringify(M.map((p) => [p.body.data.built_offset_m, p.body.data.enf.wreck, p.body.data.floor])));
   check("2b. ... carrying what a replay must rebuild it from: band, box [W,S,E,N], center, the floor and buffer, the six "
         + "enforce toggles and open water, the level it was BUILT at beside the reading, its counts, the seabed gaps, "
-        + "the unread squares and the frame's origin",
+        + "the unread squares and the frame's origin, whether its read landed whole and how many chart features it holds",
         () => m0.ready === true && m0.band === "enc_harbour" && JSON.stringify(m0.bbox) === "[-157.95,21.25,-157.85,21.35]"
               && m0.center.lat === 21.3 && m0.center.lon === -157.9 && m0.buffer === 10 && m0.floor === 2.3
               && JSON.stringify(m0.enf) === '{"land":true,"depth":true,"haz":true,"area":false,"wreck":true,"chan":true}'
               && m0.open_water === true && m0.built_offset_m === 0.3 && m0.water_offset_m === 0.32
               && m0.n_polys === 2 && m0.n_lines === 1 && m0.n_points === 0 && m0.ink_n === 0 && m0.skin_gaps === 2
               && m0.unread_n === 1 && m0.failed === null && m0.lock_waiver_id === null
-              && m0.frame_origin.lat === 21.3 && m0.frame_origin.lon === -157.88,
+              && m0.frame_origin.lat === 21.3 && m0.frame_origin.lon === -157.88
+              && m0.read === true && m0.n_features === 5,
         () => JSON.stringify(m0));
   // the other things that change WHICH model the guard holds without a rebuild of the extract
   const n0 = of(posts, "model").length;
@@ -232,7 +242,8 @@ console.log("The page records what each decision was made against:");
         + "not be read, and that is said",
         () => quietBoot === 0 && off.length === 1 && off[0].body.data.level === "off"
               && f && f.body.data.failed === "ENC enc_coastal/158: Could not find service"
-              && f.body.data.ready === false && f.body.data.band === null && !of(E.posts, "chart_ink").length,
+              && f.body.data.ready === false && f.body.data.band === null && !of(E.posts, "chart_ink").length
+              && f.body.data.read === false && f.body.data.n_features === null,
         () => quietBoot + " post(s) at boot besides the rung; then " + JSON.stringify(E.posts.map((p) => [p.body.kind, p.body.data.failed || p.body.data.level])));
 }
 
@@ -487,17 +498,92 @@ console.log("The page records what each decision was made against:");
   const nAtGap = posts.length;
   W.logWakeTick(frame(4, 47));                              // the same count again: nothing
   W.set.lastActivity("surveying|line 4");
-  W.logWakeTick(frame(0, 0));                               // the console restarted: its count starts over - not a gap closed
+  W.logWakeTick(frame(0, 0));                               // the count starts over (a console started again) - not a gap closed
   const actAtRestart = W.get.lastActivity();
   check("8b. when a gap in the recording has closed having LOST records (log_state.lost moved up) the latches are reset as "
         + "at a wake - the readout, the model and the chart ink posted again at once, the activity on the next frame; a "
-        + "page's first frame, a frame with no account, a gap that lost nothing, the same count again and a console "
-        + "restarted (the count back to 0) change nothing",
+        + "page's first frame, a frame with no account, a gap that lost nothing, the same count again and the count back "
+        + "to 0 change nothing (a console started again is known by its boot id - 8c - not by this count)",
         () => steady === before && JSON.stringify(atGap) === '["nogo","model","chart_ink"]' && actAtGap === null
               && posts.length === nAtGap && actAtRestart === "surveying|line 4",
         () => before + " posts before, " + steady + " after the steady frames; at the gap " + JSON.stringify(atGap)
               + ", lastActivity " + JSON.stringify(actAtGap) + "; after the repeats " + posts.length + " (was " + nAtGap
               + "), lastActivity at the restart " + JSON.stringify(actAtRestart));
+}
+
+// ---- 8c. ... and on a NEW console boot id (2026-12-13; the plan of 2026-12-12, G2) ------------------------------- //
+// A console started again begins a new session log with none of these records in it, and totals each run's seconds by
+// the rung of the tab holding the post (guard_s on run_end) - `unreported` until that tab posts one. A page whose rung
+// did not change across the restart said nothing, and the whole run read unreported. The frame's boot_id is new at a
+// restart and at every connect (a Reset, a vessel switch), which the page cannot tell apart: every latch is reset on a
+// new id, as at a wake, and the rung's `prev` with it - said again, it is what stands, not a change.
+{
+  const { W, posts, env, $ } = world();
+  const ko = koOf(VESSELS, FR, env.now);
+  W.set.aisPolledAt(env.now); W.set.aisVessels(VESSELS); W.set.clearance(liveClearance({ aisKo: ko }));
+  W.set.chartInk({ key: "k1", z: 16, ms: 1, busy: false, note: null, lines: [], areas: [], detached: [] });
+  $("#guardBar").style.display = "none";
+  W.updateNogoUI(); W.logModelTick(); W.logGuardChange();
+  env.now += 1000; W.set.clearance(liveClearance({ aisKo: ko, level: "slow", kind: "Pier" })); W.logGuardLevel();
+  const prevBefore = of(posts, "guard_level").pop().body.data.prev;     // "clear": the rung's own change
+  const before = posts.length;
+  const frame = (o) => Object.assign({ log_quiet: false, log_state: null }, o);
+  W.logWakeTick(frame({ boot_id: "4100-1765600000000" }));               // the first frame a page sees: not news
+  W.logWakeTick(frame({ boot_id: "4100-1765600000000" }));               // the same id
+  W.logWakeTick(frame({})); W.logWakeTick(frame({ boot_id: null }));     // frames with no id
+  W.logWakeTick(frame({ boot_id: "4100-1765600000000" }));               // the same id after them
+  env.now += 2000; W.logModelTick(); W.logGuardChange();
+  const steady = posts.length;
+  W.set.lastActivity("surveying|line 3");
+  W.logWakeTick(frame({}));                                              // no id, then ...
+  W.logWakeTick(frame({ boot_id: "5200-1765600090000" }));               // ... a console started again
+  const atBoot = posts.slice(steady).map((p) => p.body.kind);
+  const actAtBoot = W.get.lastActivity();
+  env.now += 2000; W.logModelTick(); W.logGuardChange();
+  const after = posts.slice(steady).map((p) => p.body.kind);
+  const gl = of(posts, "guard_level").pop().body.data;
+  const nAfter = posts.length;
+  W.set.lastActivity("surveying|line 4");
+  W.logWakeTick(frame({ boot_id: "5200-1765600090000" })); W.logWakeTick(frame({}));
+  W.logWakeTick(frame({ boot_id: "5200-1765600090000" }));               // the new id again, and after a frame with none
+  env.now += 2000; W.logModelTick(); W.logGuardChange();
+  const actSame = W.get.lastActivity();
+  check("8c. a NEW console boot id resets every latch as a wake does - the readout, the model and the chart ink posted "
+        + "again at once, the AIS keep-outs, the RUNG (unchanged, posted again with prev null: what stands, not a change) "
+        + "and the guard bar at their next tick, the activity on the next frame; the first frame a page sees, the same id, "
+        + "a frame with no id, and the new id again change nothing",
+        () => prevBefore === "clear" && steady === before
+              && JSON.stringify(atBoot) === '["nogo","model","chart_ink"]' && actAtBoot === null
+              && JSON.stringify(after) === '["nogo","model","chart_ink","ais_model","guard_level","guard"]'
+              && gl.level === "slow" && gl.prev === null && posts.length === nAfter && actSame === "surveying|line 4",
+        () => "prev before " + JSON.stringify(prevBefore) + "; " + before + " posts before, " + steady + " after the steady "
+              + "frames; at the new id " + JSON.stringify(atBoot) + ", after its tick " + JSON.stringify(after)
+              + "; the rung " + JSON.stringify([gl.level, gl.prev]) + "; after the repeats " + posts.length + " (was " + nAfter
+              + "), lastActivity " + JSON.stringify([actAtBoot, actSame]));
+}
+
+// ---- 8d. ... and on TAKING THE POST (2026-12-13; the plan of 2026-12-12, G2) ------------------------------------- //
+// The console counts the rung of the tab holding the post, and reads `unreported` for a holder whose rung it does not
+// have; a tab that takes the post says its rung at once, unchanged or not, with prev null - once per take.
+{
+  const { W, posts, env } = world();
+  W.set.clearance(liveClearance({ level: "slow", kind: "Pier" })); W.logGuardLevel();
+  env.now += 600; W.set.clearance(liveClearance({ level: "hold", kind: "Pier" })); W.logGuardLevel();
+  const held = of(posts, "guard_level").map((p) => [p.body.data.level, p.body.data.prev]);
+  env.sup = false;                                          // another tab takes the post
+  env.now += 600; W.logGuardLevel(); env.now += 2000; W.logModelTick(); W.logGuardLevel();
+  const nAway = of(posts, "guard_level").length;
+  env.sup = true;                                           // ... and this one takes it back, its rung unchanged
+  env.now += 600; W.logGuardLevel();
+  const nTake = of(posts, "guard_level").length, take = of(posts, "guard_level").pop().body.data;
+  env.now += 600; W.logGuardLevel(); env.now += 600; W.logGuardLevel(); env.now += 2000; W.logModelTick();
+  const nHold = of(posts, "guard_level").length;
+  check("8d. a tab that TAKES the post posts its rung again though unchanged, with prev null - and only once: nothing "
+        + "while another tab holds it, nothing more on the frames and ticks while it holds it",
+        () => JSON.stringify(held) === '[["slow",null],["hold","slow"]]' && nAway === 2 && nTake === 3
+              && take.level === "hold" && take.prev === null && nHold === 3,
+        () => "while it held the post " + JSON.stringify(held) + "; away " + nAway + "; on the take " + nTake + " "
+              + JSON.stringify([take.level, take.prev]) + "; holding it " + nHold);
 }
 
 // ---- 9. the LINES rows carry the coverage run -------------------------------------------------------------------- //

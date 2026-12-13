@@ -788,8 +788,16 @@ function runText(r){
     : sup ? "SUPERSEDED by run " + e.next_run_seq + (e.next_behavior ? " (" + String(e.next_behavior) + ")" : "")
             + (e.note ? " · her last note: " + String(e.note).slice(0, 80) : "")
     : String(e.run || "ended").toUpperCase() + (e.note ? " — " + String(e.note).slice(0, 80) : "");
+  // ⚠ WHAT THE GUARD DID NOT WATCH (2026-12-13): the console's run_end totals the guard's rungs (guard_s, seconds by
+  // rung), and the time it was OFF, BLIND, or reported by no supervising tab is said - each when it reads at least a
+  // second. Nothing for a run it assessed throughout, nothing for a record without the block: an old recording's
+  // totals are NOT rebuilt from its client:guard_level rows - playback says what the record says.
+  const gs = e.guard_s || {};
+  const gPart = (k, lab) => { const v = Number(gs[k]); return Math.round(v) >= 1 ? lab + " " + fmtDur(v) : null; };
+  const gParts = [gPart("off", "OFF"), gPart("blind", "blind"), gPart("unreported", "not reported")].filter(Boolean);
+  const gTxt = gParts.length ? " · guard " + gParts.join(" · ") : "";
   return beh + (e.dur_s != null ? " · " + fmtDur(e.dur_s) : "") + (e.dist_m != null ? " · " + fmtKm(e.dist_m) : "") + enTxt
-       + (e.wp_total ? " · wp " + (e.wp_index != null ? e.wp_index : "?") + "/" + e.wp_total : "") + " · " + how;
+       + (e.wp_total ? " · wp " + (e.wp_index != null ? e.wp_index : "?") + "/" + e.wp_total : "") + gTxt + " · " + how;
 }
 function runIdxAt(absT){
   const R = PB.runs;

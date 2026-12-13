@@ -11,6 +11,8 @@
 //   2   the session follows a vessel switch; an old log names the hull from its command line
 //   3   the clock: the console's time and UTC, labeled; the zone from the manifest, else from the records' own clock
 //   4   runs: paired by run_id, a run_end with no start, a run still going; how each ended; the run at the cursor
+//       (4d: the time the guard was OFF, blind or not reported, from the run_end's guard_s, and nothing without it)
+//                                                                                                     (2026-12-13)
 //   5   the plan timeline (no plan_loaded): the plan on disk first; upload, amend and reapproach replace the route; a
 //       rejected command does not; stop clears it; an upload with no route flies the plan on disk
 //   6   with plan_loaded: the console's own route, not the page's request; a long one borrows the command's; the chase
@@ -169,6 +171,26 @@ const mod4 = F.fmtModel({ ready: true, band: "enc_harbour", n_polys: 3 }), mod4b
 check("4c. the model line says the band in words - harbor, not NOAA's key - and passes another band through stripped",
       () => /^harbor · 3 keep-out\(s\)/.test(mod4) && /^coastal · 1 keep-out\(s\)/.test(mod4b) && !/harbour/.test(mod4),
       () => mod4 + " | " + mod4b);
+// 4d (2026-12-13; the plan of 2026-12-12, G2): the console's run_end carries guard_s, the run's seconds by the clearance
+// guard's rung, and the run's line says the time the guard was OFF, BLIND or reported by no tab - each when it reads at
+// least a second; nothing for a run assessed throughout, nothing for a record without the block (an old recording's
+// client:guard_level rows are not added up into one)
+const GR = { run: "complete", behavior: "goto", dur_s: 1700, note: "" };
+const g4 = (gs) => F.runText({ end: Object.assign({}, GR, gs === undefined ? {} : { guard_s: gs }) });
+const g4all = g4({ off: 1602, blind: 10.4, clear: 80, unreported: 5.2 }), g4clear = g4({ clear: 1690, hold: 10 });
+const g4none = g4(undefined), g4tiny = g4({ off: 0.4, blind: 0.2, unreported: 0.1, clear: 1699.3 }), g4one = g4({ unreported: 1700 });
+const wGs = PW.world([{ t: t0, kind: "session_start" }, { t: t0 + 10, kind: "run_start", run_id: "s:1", run_seq: 1, behavior: "goto" },
+                      { t: t0 + 40, kind: "client:guard_level", level: "off", prev: "clear" },
+                      { t: t0 + 70, kind: "run_end", run_id: "s:1", run_seq: 1, run: "complete", behavior: "goto", dur_s: 60 }]);
+const gOld = wGs.fn.runText(wGs.g().PB.runs[0] || {});
+check("4d. a run's line says what the guard did not watch, from its run_end's guard_s: OFF, blind and not reported, each to the second "
+      + "and only when it reads a second or more; nothing for a run the guard assessed throughout, nothing for a record without the "
+      + "block - an old recording's guard_level rows are NOT added up into one",
+      () => g4all === "GOTO · 28:20 · guard OFF 26:42 · blind 0:10 · not reported 0:05 · COMPLETE"
+            && g4clear === "GOTO · 28:20 · COMPLETE" && g4none === g4clear && g4tiny === g4clear
+            && g4one === "GOTO · 28:20 · guard not reported 28:20 · COMPLETE"
+            && gOld === "GOTO · 1:00 · COMPLETE",
+      () => [g4all, g4clear, g4none, g4tiny, g4one, gOld].join(" | "));
 
 // 5. THE PLAN TIMELINE, NO plan_loaded
 const rt = (wf, s) => { const p = wf.planAt(t0 + s); return p.route ? p.route.map((q) => Math.round((q.lat - LAT) * 1000)).join(",") : "none"; };

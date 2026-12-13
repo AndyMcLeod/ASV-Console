@@ -19,6 +19,9 @@ session file back STRICTLY:
     test contact, sorted by range, their particulars, the provider's health WHITELISTED - and no `ais` record from the
     handler any more; the /api/ais answer is the same function's;
   * what the link is given (`plan_loaded`, upload and Go-To), runs with a start and an end, a saved plan's digest;
+  * the guard's seconds by rung on each run_end (guard_s, 13b, 2026-12-13): this suite's tab takes the post and keeps
+    reporting, posts 'clear' before the plan runs and 'hold' halfway through the Go-To - the Go-To's run_end says both,
+    adding up to its own time;
   * a page safety event's incident window: the frames before and after it, in one record;
   * commands attributed (client, rx_t, ms), /api/logevent written once (as client:*, with `_tab`), not twice;
   * /api/logs labels the file; no line is non-finite; the console hit no exception; the app's own logs/ is untouched.
@@ -91,6 +94,18 @@ def check(name, cond, detail=""):
 
 
 TAB = "tabMR0001-rest-of-the-client-id"
+# THE SUPERVISING TAB (2026-12-13): from the drive on, TAB holds the post and reports every second, as a chart tab does
+# every SUPERVISOR_BEAT_S - each frame then names it the holder, reporting, and the console counts its rung (13b). Its
+# commands carry TAB too, and a tab the console knows may command only while it holds the post: it holds it throughout.
+BEAT_STOP = threading.Event()
+
+
+def beat(port):
+    while not BEAT_STOP.wait(1.0):
+        try:
+            api(port, "/api/supervisor", {"id": TAB}, timeout=4)
+        except Exception:
+            pass
 
 
 def api(port, path, body=None, timeout=10, client=TAB):
@@ -311,6 +326,11 @@ try:
           lambda: json.dumps(fst))
 
     # ── DRIVE IT: a test contact, a page safety event, a saved plan, an upload + run, a Go-To ────────────────────────
+    # (the supervising tab first: it takes the post, keeps reporting, and says its guard's rung - 'clear' - before any
+    # run begins; 13b)
+    c_take, j_take = api(PORT, "/api/supervisor", {"id": TAB, "take": True})
+    threading.Thread(target=beat, args=(PORT,), daemon=True).start()
+    c_gl1, _ = api(PORT, "/api/logevent", {"kind": "guard_level", "data": {"level": "clear", "prev": None}})
     t_drive = time.time()
     c_test, j_test = api(PORT, "/api/ais/test", {"lat": at_km(BOAT["lat"], BOAT["lon"], 0.3)["lat"],
                                                  "lon": BOAT["lon"], "name": "TEST-MR"})
@@ -326,7 +346,9 @@ try:
     time.sleep(0.6)
     goto_pt = at_km(BOAT["lat"], BOAT["lon"], 0.15, 0.15)
     c_goto, j_goto = api(PORT, "/api/cmd/goto", {"lat": goto_pt["lat"], "lon": goto_pt["lon"]})
-    time.sleep(2.0)
+    time.sleep(1.0)
+    c_gl2, _ = api(PORT, "/api/logevent", {"kind": "guard_level", "data": {"level": "hold", "prev": "clear"}})
+    time.sleep(1.0)
     c_stop2, _ = api(PORT, "/api/cmd/stop", {})
     check("9. the drive was accepted: test contact, logevent, save, arm, upload, start, stop, Go-To, stop",
           lambda: [c_test, c_ev, c_save, c_arm, c_up, c_start, c_stop, c_goto, c_stop2] == [200] * 9,
@@ -423,6 +445,17 @@ try:
           and re_[1]["dist_m"] > 0 and rs_[0]["vessel_id"] == st0["vessel_id"],
           lambda: json.dumps([[r.get("run_id"), r.get("behavior")] for r in rs_]
                              + [[r.get("run_id"), r.get("run"), r.get("dur_s"), r.get("dist_m")] for r in re_]))
+    gs_ = [r.get("guard_s") or {} for r in re_]
+    check("13b. each run_end says the guard's seconds by rung (guard_s), from the supervising tab's posts: the plan's run "
+          "all 'clear', the Go-To's 'clear' until the 'hold' posted halfway, then 'hold' - and each adds up to its run's "
+          "own time; nothing unreported, the tab holding the post and reporting throughout",
+          lambda: c_take == 200 and (j_take or {}).get("you") is True and [c_gl1, c_gl2] == [200, 200]
+          and len(re_) == 2 and set(gs_[0]) == {"clear"} and set(gs_[1]) == {"clear", "hold"}
+          and gs_[1]["clear"] >= 0.5 and gs_[1]["hold"] >= 0.5
+          and all(abs(sum(g.values()) - r["dur_s"]) <= 0.6 for g, r in zip(gs_, re_)),
+          lambda: "take %s (you=%s), posts %s; %s" % (c_take, (j_take or {}).get("you"), [c_gl1, c_gl2],
+                                                      json.dumps([[r.get("behavior"), r.get("dur_s"), r.get("guard_s")]
+                                                                  for r in re_])))
     ms_ = [r for r in recs if r.get("kind") == "mission_saved"]
     check("14. a saved plan: its new revision and digest, and what is in it",
           lambda: len(ms_) == 1 and ms_[0]["rev"] == j_save["rev"] and len(ms_[0]["sha256"]) == 64
@@ -513,6 +546,7 @@ try:
           and st0["vessel_id"] in str(A_[0]["session"]["vessel"]),
           lambda: json.dumps(rep_)[:600])
 finally:
+    BEAT_STOP.set()                     # the tab's heartbeat ends with the console
     proc.terminate()
     try:
         proc.wait(timeout=15)

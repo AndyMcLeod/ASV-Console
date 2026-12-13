@@ -972,8 +972,11 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
                   fnSrc("ensureChartInk")].join("\n");
     // the model's rebuild, stubbed to what this suite needs of it: counted, and recording what it folded as the real
     // one does (rebuildNogo's `nogo.inkFold = inkFoldNow();`, pinned in 14h)
+    // (a model WITH a keep-out, 2026-12-13: an empty model is in force now, and ensureChartInk reads nothing over one - a
+    //  read keeps only marks touching a charted structure; tests/guard_open_water.js holds that. These checks are about
+    //  the reads over a harbor's model, which has its piers: one keep-out stands in for them)
     const inkWorld = (scan) => {
-      const banners = [], nogo = { ready: true, band: "enc_harbour" };
+      const banners = [], nogo = { ready: true, band: "enc_harbour", ko: { polys: [{ kind: "a dock / pier" }], lines: [], points: [] } };
       let scans = 0, rebuilt = 0, inner = null;
       // eslint-disable-next-line no-new-func
       const w = new Function("nogo", "scanChartInk", "inkYield", "rebuildNogo", "updateNogoUI", "render", "showBanner",

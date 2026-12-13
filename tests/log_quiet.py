@@ -14,12 +14,17 @@ minutes are two seconds here), reading the session JSONL it writes:
   2  after the delay a `log_quiet` record, then NOTHING routine: no state, telemetry or page
      event lands after it, and /api/state says log_quiet
   3  while quiet a page event is answered 200 and NOT recorded; a command still is
+  3b ... and the guard's rung, posted while quiet by the tab that has taken the post, is answered 200 and not
+     written either - but REMEMBERED (5b)                                                          (2026-12-13)
   4  saving a plan with lines wakes it (`log_resume`), the stream flows, log_quiet is off
   5  quiet again; a Go-To wakes it, and holding AWAY from home does not quiet it again
+  5b the Go-To's run_end says the guard's seconds by rung (guard_s): the rung posted while quiet, carried into the
+     run the wake began - all of it 'clear', none unreported                                        (2026-12-13)
   6  Return-to-Home brings her home; holding there, it goes quiet again
   7  the console logged no exception
 
   python tests/log_quiet.py     # exit 0 = pass, 1 = fail
+  ASV_APP=<a copy of the app> python tests/log_quiet.py      # a mutation run against a copy
 """
 import json
 import math
@@ -28,10 +33,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
-APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.environ.get("ASV_APP") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # ASV_APP: a copy
 os.chdir(APP)
 fails = 0
 ran = 0
@@ -72,10 +78,13 @@ def free_port():
     return p
 
 
-def api(port, path, body=None, timeout=8):
+def api(port, path, body=None, timeout=8, client=None):
     url = "http://127.0.0.1:%d%s" % (port, path)
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
+    hdr = {"Content-Type": "application/json"} if data else {}
+    if client:
+        hdr["X-ASV-Client"] = client          # which tab is asking: a page sends its CLIENT_ID on every request
+    req = urllib.request.Request(url, data=data, headers=hdr)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read().decode())
@@ -144,6 +153,21 @@ def routine_after(recs, t):
 
 def kinds_after(recs, t, kind):
     return [r for r in recs if r.get("t", 0) > t and r.get("kind") == kind]
+
+
+# THE SUPERVISING TAB this suite plays from 3b on (2026-12-13): it takes the post and then reports every second, as a
+# chart tab does every SUPERVISOR_BEAT_S, so each frame names it the holder, reporting - which is what lets the console
+# count its rung (guard_s, 5b). Its commands still go anonymous (cmd): only the rung and the beat carry the tab.
+TAB = "tabLQ0001-rest-of-the-client-id"
+BEAT_STOP = threading.Event()
+
+
+def beat(port):
+    while not BEAT_STOP.wait(1.0):
+        try:
+            api(port, "/api/supervisor", {"id": TAB}, timeout=4)
+        except Exception:
+            pass
 
 
 print("The session recording goes quiet once the sim boat is home and idle, and wakes for a mission:")
@@ -219,6 +243,22 @@ try:
           lambda: "logevent %s; client:activity after quiet: %d; commands after quiet: %s"
                   % (c3, len(kinds_after(r3, qt, "client:activity")), [r.get("path") for r in kinds_after(r3, qt, "command")]))
 
+    # 3b. WHILE QUIET, THE GUARD'S RUNG: a tab takes the post (and keeps reporting from here on) and posts its rung. Not
+    # written - the quiet rule stands - but remembered: 5b reads it back off the run the next wake begins.
+    c_take, j_take = api(port, "/api/supervisor", {"id": TAB, "take": True})
+    threading.Thread(target=beat, args=(port,), daemon=True).start()
+    c3b, _ = api(port, "/api/logevent", {"kind": "guard_level", "data": {"level": "clear", "prev": None}}, client=TAB)
+    st3b = state(port)
+    time.sleep(0.5)
+    r3b = records(spath)
+    check("3b. ... and the guard's rung, posted while quiet by the tab that has taken the post, is answered 200 and not "
+          "written either",
+          lambda: c_take == 200 and (j_take or {}).get("you") is True and c3b == 200 and st3b.get("log_quiet") is True
+          and not kinds_after(r3b, qt, "client:guard_level"),
+          lambda: "take %s (you=%s); guard_level %s while log_quiet=%s; client:guard_level after quiet: %d"
+                  % (c_take, (j_take or {}).get("you"), c3b, st3b.get("log_quiet"),
+                     len(kinds_after(r3b, qt, "client:guard_level"))))
+
     # 4. A PLAN SAVED WITH LINES WAKES IT.
     _c, m = api(port, "/api/mission")
     a = {"lat": home[0] + 0.0010, "lon": home[1]}
@@ -280,6 +320,26 @@ try:
 
     # 6. RETURN-TO-HOME; holding at home it goes quiet again.
     rth = cmd(port, "/api/cmd/rth")
+
+    # 5b. THE GO-TO'S RUN_END - written by the frame of the RTH that supersedes it (or at her arrival, if a run ends
+    # there) - says the guard's seconds by rung: the 'clear' posted in 3b, while the log was quiet, carried into the run
+    # the Go-To's wake began, and all of it 'clear' - the tab took the post and never stopped reporting.
+    def goto_end():
+        return next((r for r in records(spath) if r.get("kind") == "run_end" and r.get("behavior") == "goto"
+                     and r.get("t", 0) >= t_goto - 1.0), None)
+    ge = None
+    for _ in range(20):
+        ge = goto_end()
+        if ge:
+            break
+        time.sleep(0.25)
+    gs5 = (ge or {}).get("guard_s") or {}
+    check("5b. the Go-To's run_end says the guard's seconds by rung (guard_s): the rung posted while quiet, carried into "
+          "the run the wake began - all of it 'clear', none unreported, adding up to the run's own time",
+          lambda: ge is not None and set(gs5) == {"clear"} and ge.get("dur_s", 0) > 5.0
+          and abs(gs5["clear"] - ge["dur_s"]) <= 0.6,
+          lambda: "run_end %s, %s s: guard_s %s" % (ge and ge.get("run"), ge and ge.get("dur_s"), json.dumps(gs5)))
+
     st6 = wait_for(port, lambda s: dist_m(pos(s), home) < 25 and (s.get("status") or {}).get("holding"), limit=150)
     quiet3 = None
     for _ in range(int((DELAY_S + 8) * 2)):
@@ -295,6 +355,7 @@ try:
           lambda: "rth %s; %.0f m from home holding=%s; quiet again=%s"
                   % (rth[0], dist_m(pos(st6), home), (st6.get("status") or {}).get("holding"), bool(quiet3)))
 finally:
+    BEAT_STOP.set()                     # the tab's heartbeat ends with the console
     try:
         proc.terminate()
         proc.wait(timeout=10)

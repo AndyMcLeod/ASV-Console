@@ -28,7 +28,7 @@ c.push(CODE([
 ]));
 c.push(P("A browser opens on the console. It also opens a second CONTROLS window — drag that to another screen if you have one, or add `--single-window` to keep everything together."));
 c.push(P("The vessel appears on a live nautical chart at its configured operating area, already connected to the simulator. Give it a few seconds: on the first position fix the console fetches the chart for the area and builds its keep-out model."));
-c.push(NOTE("WATCH THIS FIRST", "The vessel-status card's Nogo row tells you when the chart is ready. It counts seconds while reading, then reports the zone count and this vessel's depth floor. Do not plan until it has landed. (Ops manual 6.2.1)"));
+c.push(NOTE("WATCH THIS FIRST", "The vessel-status card's Nogo row tells you when the chart is ready. It counts seconds while reading, then reports the zone count - or, in open water, `clear — none charted` - and this vessel's depth floor. Do not plan until it has landed. (Ops manual 6.2.1)"));
 
 // ------------------------------------------------------------------
 c.push(H1("2  Get your bearings"));

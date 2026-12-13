@@ -106,7 +106,7 @@ c.push(STEPS([
   "Press the lit `?` button at the lower left for the Quick Start on one page (3.3).",
   "Check the top status bar (4.2): the link dot and text, and the autonomy pill reading SAFE (2.2).",
   "Choose the operating port and the vessel on the top bar if they are not the ones you want (4.2, 5).",
-  "Wait for the vessel-status card's Nogo row to report the zone count and the depth floor (6.2.1). Do not plan until it has: the chart and its keep-out model are still loading.",
+  "Wait for the vessel-status card's Nogo row to report the zone count, or `clear — none charted`, and the depth floor (6.2.1). Do not plan until it has: the chart and its keep-out model are still loading.",
 ]));
 c.push(H2("3.2  Useful start-up options"));
 c.push(TBL(["Option", "Effect"], [
@@ -403,22 +403,27 @@ c.push(P("LINK RESTORED says where she stands: check her, then ARM. Link loss is
 c.push(H2("6.2  What the keep-out model contains"));
 c.push(P("The keep-out model is built automatically on the first position fix, and re-extracted as the vessel moves out of the area it was built for. It contains charted land and shoreline; docks, piers and other structures; charted hazards — wrecks, obstructions, awash rocks — carrying their real extent rather than being treated as pin-pricks; and any water shallower than THIS vessel's floor, corrected for the live water level."));
 c.push(P("Every commanded motion plans clear of it: Go-To and Return-to-Home route around it or refuse an unreachable target, survey and search legs clip out of it, and the transit to the survey plus every inter-line transit are routed clear at Upload."));
+c.push(P("Open water read whole is a model too, with nothing in it to keep out of. Routes are planned inside the water it read, the clearance guard watches the traffic over it (6.5.4), and the chart is read again as she moves, exactly as among keep-outs."));
+c.push(P("A read that did not arrive whole is NOT counted as clear water, even when nothing in it is a keep-out. That is a read with a square that failed, a layer the model uses missing, or a band whose coverage could not be read. Nor is a model that built no keep-out from chart features that should be keep-outs. Either way there is no model (6.2.1)."));
 c.push(H3("6.2.1  Reading the Nogo row"));
-c.push(P("The vessel-status card's Nogo row names which of four situations you are in. They are NOT interchangeable:"));
+c.push(P("The vessel-status card's Nogo row names which situation you are in. They are NOT interchangeable:"));
 c.push(TBL(["Reads", "Means"], [
   ["`reading chart… 6 s`", "An extract is in progress. The seconds count up, so a chart service that has stopped answering does not look like one that is merely slow."],
   ["`334 zones · floor 2.9 m`", "Model built. The floor is this vessel's own — its draft plus its under-keel clearance from the vessel file (the DriX H-8: 2.0 + 0.9 m). Hover for a breakdown by kind — structures, shoreline, hazards, shallow water, land, marks."],
-  ["`clear — none charted`", "The chart WAS read and there is genuinely nothing to avoid here."],
-  ["a reason, in amber", "There is NO model. Where no chart covers the water, every route will be direct and unverified: check the path by eye.\n\nWhere the chart could not be read (the chart service did not answer, or the area is not cached and the console is offline), nothing is routed, not even straight. The console reads the chart again every 30 seconds while she has a position fix (with none, press NOGO); command again once the row clears (13.4).\n\nHover the row: its tip says which of the two it is."],
+  ["`clear — none charted · floor 2.9 m`", "The chart WAS read, whole, and nothing in it is a keep-out at the floor shown: open water. This is a model like a zone count. Routes are planned inside the water it read, the clearance guard watches the traffic, and the chart is read again as she moves. Hover the row: it says how many chart features were read."],
+  ["`nothing enforced · floor 2.9 m`, in amber", "Nothing in the model is a keep-out, and you have switched OFF at least one of Land / shore / docks, Water shallower than floor and Aids & hazards. Nothing of what is off is kept out of, by your choice: this is NOT open water. Hover the row: it names what is off."],
+  ["`· NOT re-read`, in amber, after either", "The chart round her could NOT be read again. The model shown is the earlier read's, kept while she is in the water it read and read again every 30 seconds while she has a position fix. If she leaves that water first, the next read drops it and the row gives the reason."],
+  ["a reason, in amber", "There is NO model. Where no chart covers the water, every route will be direct and unverified: check the path by eye.\n\nWhere the chart could not be read (the chart service did not answer, or the area is not cached and the console is offline), nothing is routed, not even straight. The console reads the chart again every 30 seconds while she has a position fix (with none, press NOGO); command again once the row clears (13.4).\n\nWhere the chart WAS read but not whole, or its model is NOT trusted (6.2), every route goes direct and the clearance guard does not assess contacts. Press NOGO to read it again.\n\nHover the row: its tip says which it is."],
 ], [2400, 6960]));
-c.push(NOTE("THE DISTINCTION THAT MATTERS", "“Clear water” and “no chart” both mean zero keep-outs and mean opposite things. Only one of them is safe to plan against. The row is amber for the other."));
+c.push(NOTE("THE DISTINCTION THAT MATTERS", "“Clear water” and “no chart” both mean zero keep-outs and mean opposite things. Only one of them is safe to plan against, and only clear water is a model the guard works over. The row is amber for the other."));
 c.push(H4("Checking the model before you plan"));
 c.push(P("On the vessel-status card:"));
 c.push(STEPS([
   "Read the Nogo row. While it reads `reading chart… N s`, an extract is in progress: wait. The seconds count up, so a service that has stopped answering does not look merely slow.",
-  "If it shows a reason in amber, there is NO model. Hover it: the tip says whether no chart has been read for this water (every route goes DIRECT and unverified) or the chart could NOT be read (nothing is routed until it is). Do not plan against it: command again once the row reads a zone count or `clear — none charted`.",
+  "If it shows a reason in amber, there is NO model. Hover it: the tip says whether no chart has been read for this water (every route goes DIRECT and unverified), the chart could NOT be read (nothing is routed until it is), or it was read but not whole (every route goes DIRECT and the guard does not assess). Do not plan against it: command again once the row reads a zone count or `clear — none charted`.",
   "If it reads a zone count, check the floor: this vessel's draft plus her under-keel clearance, or your Min depth where that is deeper. Hover the row to see which, and for a breakdown by kind.",
-  "If it reads `clear — none charted`, the chart was read and there is genuinely nothing to avoid here.",
+  "If it reads `clear — none charted`, the chart was read whole and there is genuinely nothing to avoid here. If it reads `nothing enforced`, you have switched a class of keep-outs off: switch it back on before you plan, unless you mean to work without it.",
+  "If it shows NOT re-read, the model is the earlier read's: plan only inside the water it read.",
   "If it shows +N SEABED, or says the seabed was NOT checked, check the water round any floats by eye (below).",
 ]));
 c.push(H4("Pontoons and +N SEABED"));
@@ -749,6 +754,8 @@ c.push(STEPS([
 c.push(P("One dead feed beside a live one reads as a note, not an outage — the layer only calls itself in error when EVERY feed is failing. A slow feed can never drag a live one backwards: a polled report older than the position already shown is discarded, though its vessel name and type still fill in."));
 c.push(H3("6.5.4  How the clearance guard answers a contact"));
 c.push(P("Contacts are also KEEP-OUTS the clearance guard acts on: the hull each broadcasts, or 20 x 8 m assumed, swept ahead while she moves. A contact on the survey line slows, holds or steers the vessel exactly as a pier does."));
+c.push(P("The guard watches contacts wherever a keep-out model is in force, open water read clean included (6.2.1). Where there is NO model - the Nogo row gives a reason in amber - it does not assess contacts at all: keep the lookout yourself."));
+c.push(P("While a run is in progress with the guard off, the alerts card says so in red - GUARD OFF, with the reason and what is not being watched: shore, depth and other vessels (11.1.7)."));
 c.push(P("The guard answers once she comes within 50 m of the vessel, or further out on a hull that needs the water to shed her speed first. For the DriX that is about 90 m at her real 6.2 kn, 96 m at 7 kn and 131 m at 14 kn, measured from her own logs: she slows to LOW in gear, at idle, and needs about twice the water a coast would. The console's own one-second delay in getting the command to her is included."));
 c.push(P("Once the contact has cleared the line, the survey comes back on its own, 100 m back down it."));
 c.push(P("**A Go-To, a return-to-home or a transit** held for a contact gets the same answers in its own words (GO-TO HELD and so on): it carries on by itself once the rest of its way reads clear of her, the console routes round her as soon as she is on station, and either way the vessel still holds at the leg's end point."));
@@ -1052,7 +1059,7 @@ c.push(STEPS([
   "Right-click the point on the chart and choose Spawn here. On a real link the row is grayed and reads sim only.",
   ["To bring her up at another operating port's spawn instead, disarm and pick the port on the top bar (4.2.1)."],
   "Read the note: “Spawned at” the point, “energy full, SAFE, no plan; home is the spawn point.” She comes up there at once, as from a fresh start, and any run she had is gone; a ROC that was HOME no longer is.",
-  "If the banner reads “Reading the chart round the spawn point…”, wait until the Nogo row reports the zone count and the depth floor (6.2.1).",
+  "If the banner reads “Reading the chart round the spawn point…”, wait until the Nogo row reports the zone count, or `clear — none charted`, and the depth floor (6.2.1).",
   "ARM her again before you command her (2.2). The committed plan is kept: Upload it again to run it (11.2).",
 ]));
 c.push(H3("8.6.2  Resetting the simulator"));
@@ -1624,6 +1631,8 @@ c.push(P("A boat already told LOW (the console slowing her ahead of a turn) but 
 c.push(H3("11.1.7  The alerts card and the guard bar"));
 c.push(NOTE("THE ALERTS CARD", "Every message the console puts up, and every button that answers one, is on ONE card: the guard bar, the standing banner, the flash note, and beneath them the last six banners, notes and refusals with their times."));
 c.push(P("The guard bar on it carries the rung, the reason and the buttons that answer it: PROCEED / CONTINUE AT LOW SPEED / RESUME SURVEY AT LOW SPEED / ROUTE ROUND HER NOW / RELEASE LOW / CANCEL OVERRIDE / LEAVE IT HOLDING."));
+c.push(NOTE("GUARD OFF", "While a run is in progress and the clearance guard is not watching her, a red GUARD OFF bar stands on the card beside the guard bar. It says why - no keep-out model in force, in the Nogo row's words; no position fix; or the guard has not yet looked at her - and that shore, depth and other vessels are not being watched."));
+c.push(P("It stays through a pause, and goes when the run ends or the guard is back. It goes into the HISTORY list once each time it begins. Only the tab in charge shows it: not a view-only tab, and not the read-only port. While it stands, keep the lookout yourself, ready on the transmitter, and put right what it names. Where it says there is no keep-out model, press NOGO to read the chart again, unless it says the chart is being read now (6.2.1)."));
 c.push(P("The card lives in the controls window. ON CHART on its head moves it to the chart above the command bar, and TO CONTROLS sends it back - one place at a time, remembered. With no controls window the chart shows it regardless. Drag it by its head; resize it by its corner (on the chart, up to half the chart wide). Every line in it wraps."));
 c.push(P("**The guard bar's answers:**"));
 c.push(B("PROCEED says you have assessed the water ahead and take responsibility for it: the console stops slowing and stopping her for that hazard."));
@@ -1871,13 +1880,13 @@ c.push(P("A command the vessel REFUSED does not end the promise, because a refus
 c.push(H2("13.3  The plan will not route"));
 c.push(P("When the plan will not route, check in turn:"));
 c.push(STEPS([
-  "Check the Nogo row. If it reads amber, there is no model — see 13.4.",
+  "Check the Nogo row. If it gives a reason in amber rather than a zone count or `clear — none charted`, there is no model — see 13.4.",
   "Check the buffer. A tight marina may need a smaller one; the vessel's own floor still applies.",
   "Check the vessel. A deep-draft profile refuses water a shallow one crosses.",
   "Check the water level band. A remote reading is not applied, so charted depths are being used raw.",
 ]));
 c.push(H2("13.4  No chart coverage"));
-c.push(P("The console says so and routes DIRECT. Every leg is then unverified. Choose one:"));
+c.push(P("The console says so and routes DIRECT. Every leg is then unverified, and the clearance guard does not assess contacts. The same holds where the chart was read but not whole (6.2.1): press NOGO to read it again. Open water read whole is not this case: the row reads `clear — none charted` and the model is in force. Choose one:"));
 c.push(B("Work manually."));
 c.push(B("Pre-cache the chart for the area before you go (13.4.1)."));
 c.push(B("Accept the risk explicitly and keep the vessel in sight."));
@@ -2081,7 +2090,7 @@ c.push(P("The cards read the record at the cursor:"));
 c.push(B("SESSION: the vessel and her hull, the base, the mode, the console's version, its clock, and the recording this one continues - the last one this console's port wrote - and whether that one ended cleanly."));
 c.push(B("VESSEL and MISSION: what the live cards showed at that moment, with energy by what she burns (fuel or battery), speed commanded against speed made good, pitch and roll, the hold, and the guard's level."));
 c.push(B("ENVIRONMENT: wind, sea, set, current, water level, density and each buoy's own report, each with its age at that moment; in the simulator, what actually pushed her - the wind as applied, and the leeway and the stream apart. A rose at the vessel and a strip along the bottom of the chart show the same over time; a reading that stopped (the environment switched off, a current no longer worked out) is a gap in the strip."));
-c.push(B("RUNS: every run in the recording - how long, how far, the energy used and how it ended. Click one to go to its start."));
+c.push(B("RUNS: every run in the recording - how long, how far, the energy used and how it ended, and how long the guard was OFF, blind or not reported, where that was a second or more. Not reported is time no chart window in charge said what the guard read, or the console itself was not running. Two readings are not faults: blind is how the guard reads while she lies stopped, so a run that ends in a long hold shows it, and a run with no chart window open is all not reported. Click one to go to its start."));
 c.push(B("TARGETS: every contact held at that moment, nearest first, with her range and closest approach. On the chart each is drawn as the live chart draws her, with a ten-minute trail. What the chart cannot show at that moment - no traffic record, an avoidance whose contact is not among those held, the AIS model blind or stale - is said under the list."));
 c.push(P("The buttons beside the chart turn layers on and off: TGT the targets; KO what the guard saw - its keep-out model's extent, the structures it read off the chart, the AIS keep-outs it used and the contact it was avoiding; and ENV the rose, the stations and the strip."));
 c.push(P("**Times are the console's clock and UTC**, labeled - never your own computer's zone. TO SHOW SOMEONE A MOMENT, pause there and copy the address: it opens that recording at that second."));
@@ -2351,6 +2360,8 @@ c.push(TBL(["The banner begins", "It means", "What to do", "More"], [
    "Free space on that drive: moving old recordings elsewhere is the usual first step.", "4.4.2"],
   ["⚠ NOT RECORDING", "The session log cannot be written: its drive or folder has gone, or the computer slept with the file open. It stands as a red bar on the ALERTS card and a red pill on the status bar while it lasts. The console holds what happens and keeps trying the file.",
    "Check that the drive is in and that the logs folder can be written. Recording starts again by itself.", "14"],
+  ["GUARD OFF", "A run is in progress and the clearance guard is not watching her: no keep-out model in force, no position fix, or the guard has not yet looked at her. Shore, depth and other vessels are not being watched. It stands as a red bar on the ALERTS card while it lasts.",
+   "Keep the lookout yourself, ready on the transmitter. Put right what it names - with no keep-out model, press NOGO to read the chart again - or stop the run.", "6.5.4, 11.1.7"],
   ["✓ DEPARTURE PROVED", "She is clear of the berth she was launched from, and the guard has its full authority back.", "Nothing.", "11.1.7"],
   ["👁 VIEW ONLY", "Another browser tab is supervising this console. This tab draws everything and commands nothing.",
    "Command from the supervising tab, or take over supervision in this one.", "15.1, 15.1.1"],

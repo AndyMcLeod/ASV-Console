@@ -169,10 +169,14 @@ export function nogoKind(r, depthbad){ return coreNogoKind(r, depthbad, koOpts()
 // water is clear and "no zones" because there is no chart are opposite facts, and only
 // one of them means every route is now unverified.
 //
-// Every state is DERIVED from values that already exist - `busy`, `nogo.band` (set only
-// by a successful extract, so it is the "we have chart data" fact), `nogo.note` (why not,
-// when not) and the keep-out counts. No new state field, so nothing can drift out of step
-// with the model the behaviors actually route against.
+// Every state is DERIVED from values the model already carries - `busy`, `nogo.band` (set
+// by a successful extract), `nogo.ready` (the model in force), `nogo.note` (why not, when
+// not) and the keep-out counts - so nothing can drift out of step with the model the
+// behaviors actually route against. ONE STATE FIELD WAS ADDED FOR IT (2026-12-13, the plan of
+// 2026-12-12): `nogo.read`, a read that landed whole. Without it "no zones because the water
+// is clear" could not be a model at all - `ready` meant "at least one keep-out" - and open
+// water read clean stood the guard down. The row reads `ready`, which rebuildNogo derives
+// from it; it does not read `read` itself.
 export function nogoKindCounts(){                      // tally the keep-outs by their own kind names
   const c = {}, ko = nogo.ko;
   if(!ko) return c;
