@@ -17,6 +17,16 @@ tests/lib/console_state.py), and nothing a test does is written beside the progr
 
   1.    every suite that starts a console passes a state folder - read out of the source, so a suite
         added later is covered the day it is added.
+  1c.   ... and passes --no-keep-awake, in its own list or through ConsoleState.args(): no console a suite
+        starts asks Windows to hold the PC running the suites awake (2026-12-13). One launch is allowed
+        without it, by name and count (KEEP_AWAKE_ON): tests/http_contract.py 16e-16g, a console never
+        armed that reads the default path and proves in its own log that it asked for nothing.
+        PROVEN BY MUTATION (2026-12-13) - 4 mutations RUN, each on a fresh copy of tests/ with this suite cut after
+        1c, 4 caught by 1c (the unchanged copy passes it):
+            the allowance taken away                                       -> 1c (http_contract.py held)
+            a second launch in http_contract.py without the flag           -> 1c (one by name, one held)
+            a launch in another suite without the flag, its folder kept    -> 1c (log_quiet.py held)
+            ConsoleState.args() without the flag                           -> 1c (every suite's launches held)
   2-3b. the flag really moves every file: a console started from a COPY of the program, so even a
         broken flag cannot reach the operator's files, writes its plan, comms settings, port registry,
         ROC registry and session log into the state folder and nothing beside the program - and
@@ -179,6 +189,60 @@ check("1. every suite that starts a console gives it a state folder of its own -
                                                  ("; NO state folder: " + ", ".join(bare)) if bare else "",
                                                  ("; could not parse: " + ", ".join(unparsed)) if unparsed else ""))
 
+# ── 1c. ... AND NONE HOLDS THIS PC AWAKE (2026-12-13) ──────────────────────────────────────
+# The console asks Windows to keep the PC awake while she is armed or a run is in progress (HostWatch). A console a
+# suite starts asks nothing of the PC that runs it: every launch passes --no-keep-awake, in its own argument list or
+# through ConsoleState.args() - whose list is asked here too. Wider than check 1: subprocess.run as well as Popen, and
+# THIS file's own launches, since a console started from the copy is still a console on this PC.
+STATE_ARGS = ConsoleState(prefix="asv_test_keepawake_").args()
+# THE ONE LAUNCH ALLOWED WITHOUT THE FLAG, by name and by count: tests/http_contract.py 16e-16g read the path the
+# operator runs - keep-awake on - from a console that is never armed and is sent no POST, so it asks Windows for
+# nothing, and 16g fails if its log holds a host_awake record of any kind. A second such launch there, or one in any
+# other suite, still fails here.
+KEEP_AWAKE_ON = {"http_contract.py": 1}
+
+
+def awake_launches(src):
+    tree = ast.parse(src)
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("Popen", "run"):
+            seg = ast.get_source_segment(src, node) or ""
+            if "asv_console.py" in seg:
+                out.append(seg)
+    return out
+
+
+held_by, all_launches, allowed_on = [], 0, []
+for fn in sorted(os.listdir(HERE)):
+    if not fn.endswith(".py"):
+        continue
+    with open(os.path.join(HERE, fn), "r", encoding="utf-8") as f:
+        src = f.read()
+    try:
+        segs = awake_launches(src)
+    except SyntaxError:
+        held_by.append(fn + " (could not parse)")
+        continue
+    bare_here = 0
+    for seg in segs:
+        all_launches += 1
+        through_state = re.search(r"\*\s*\w+\.args\(\)", seg) is not None and "ConsoleState(" in src \
+            and "--no-keep-awake" in STATE_ARGS
+        if '"--no-keep-awake"' not in seg and not through_state:
+            bare_here += 1
+            if bare_here > KEEP_AWAKE_ON.get(fn, 0):
+                held_by.append(fn)
+            else:
+                allowed_on.append(fn)
+check("1c. every console a suite starts passes --no-keep-awake - none asks Windows to hold the PC running the suites "
+      "awake, armed or not (ConsoleState.args() carries it) - but the one console tests/http_contract.py starts to read "
+      "the default path, never armed",
+      lambda: all_launches >= 30 and not held_by and "--no-keep-awake" in STATE_ARGS,
+      lambda: "%d launches; ConsoleState.args() %s it; without it by name: %s%s" % (
+          all_launches, "carries" if "--no-keep-awake" in STATE_ARGS else "does NOT carry",
+          ", ".join(allowed_on) or "none", ("; WITHOUT it: " + ", ".join(held_by)) if held_by else ""))
+
 # ── 1b. A TEMP FOLDER A SUITE MAKES, IT REMOVES (review #27, 2026-09-15) ──────────────────
 # 190 empty asv_amend_* and asv_mission_store_* folders had piled up in %TEMP%, and five suites made one without ever
 # removing it - amend_plan.py's was not even used. By AST, in every suite: each tempfile.mkdtemp() is assigned to a
@@ -323,8 +387,8 @@ def start(extra):
     port = free_port()
     out = tempfile.TemporaryFile(mode="w+")
     proc = subprocess.Popen([sys.executable, os.path.join(COPY, "asv_console.py"), "--sim", "--browser", "none",
-                             "--port", str(port), "--no-ais-service", "--no-tide-window", "--no-weather-window"]
-                            + extra, cwd=COPY, stdout=out, stderr=subprocess.STDOUT)
+                             "--port", str(port), "--no-ais-service", "--no-tide-window", "--no-weather-window",
+                             "--no-keep-awake"] + extra, cwd=COPY, stdout=out, stderr=subprocess.STDOUT)
     up = False
     for _ in range(120):
         try:

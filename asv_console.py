@@ -12922,7 +12922,9 @@ class Engine:
             "build": BUILD.boot,
             "build_on_disk": BUILD.current(),
             "mode": self._mode,
-            "host": self._host,
+            # the LINK's address (a real link's VCU; "" for the simulator). It was `host` until 2026-12-13 - read by
+            # nothing on the page, in playback or in a suite - and that name is this PC's own block now (below)
+            "link_host": self._host,
             "link": self.link,
             "note": self.note,
             "armed": self.armed,
@@ -12938,6 +12940,9 @@ class Engine:
             # WHETHER THIS SESSION IS BEING RECORDED, and why not (2026-12-12): {on, wanted, fault, gaps, lost,
             # last_gap, prev} - the page's NOT RECORDING, and the recording before this one cut short (_log_state)
             "log_state": _log_state(),
+            # THIS PC (2026-12-13): {awake, display, power, sleeps_on, asleep, gaps} - held awake or not, its power,
+            # what the lid and the power button do, its last sleep (_host_state; None with no watch, as in-process)
+            "host": _host_state(),
             # The loop publishes a frame on EVERY tick while a link exists, healthy or lost, so frames
             # that stop while this is true mean the console stopped - the page says TELEMETRY STALE.
             "streaming": link is not None,
@@ -15402,6 +15407,688 @@ class StorageWatch:
 STORAGE = StorageWatch()
 
 
+# --- THIS PC: A SLEEP RECORDED, THE POWER RECORDED, THE PC KEPT AWAKE (2026-12-13) ------------------------------------ #
+# The plan of 2026-12-12, from a review of that day's passage: the PC slept in the middle of a mission and the console
+# wrote nothing about it. The run loop cuts any long step to one second (Engine.clamp_dt - deliberate, so she cannot
+# jump at a wake), so the only trace of a sleep in a recording was a jump in the records' times. Nothing read the power
+# source or the battery, and nothing asked Windows to stay awake: a PC on its idle timer slept mid-mission.
+# ⚠ A SLEEP IS MEASURED, NOT GUESSED: two clocks, one that counts the time asleep and one that does not (GetTickCount64
+# against QueryUnbiasedInterruptTime on Windows, CLOCK_BOOTTIME against CLOCK_MONOTONIC on Linux). No load can make
+# them differ - a busy machine advances both alike - so the threshold need only clear their own granularity, about
+# 16 ms on this PC. A pass that comes HOST_STALL_MIN_S late with the two clocks agreeing is this process stalling, not
+# a sleep, and is said as that. Where neither pair is to be had, the wall clock against the monotonic one is all there
+# is - and a clock set by hand looks the same - so that rule waits HOST_WALL_MIN_S and calls what it saw "wall".
+# ⚠ THE KEEP-AWAKE STOPS WINDOWS' IDLE TIMER AND NOTHING ELSE. Closing the lid, the power button and the hibernate at
+# critical battery still sleep the PC - so the console READS what the lid and the button do and says so, and changes
+# neither (the operator's decision of 2026-12-12).
+# ⚠ THE REQUEST BELONGS TO THE THREAD THAT MAKES IT, and ends when that thread does, so this watch makes and clears
+# every one: not a request thread (it ends with the browser's connection), not the Engine loop (made anew at every
+# connect, ended at a disconnect - the moment a held PC matters most), not atexit (main holds nothing).
+HOST_PASS_S = 1.0          # the watch looks once a second
+HOST_GAP_MIN_S = 0.5       # the two clocks this far apart across one pass: the PC slept (their granularity is ~16 ms)
+HOST_STALL_MIN_S = 30.0    # a pass this late, the clocks agreeing: the console stalled (8.6 s is the longest measured)
+HOST_WALL_MIN_S = 30.0     # with no clock pair, the wall clock this far ahead of the monotonic one: probably a sleep
+HOST_DEAD_S = 30.0         # no pass for this long (on the clock that does not count sleep): the watch is not running
+HOST_SETTINGS_S = 60.0     # what the lid and the power button do is read again this often, and at a change of source
+ES_CONTINUOUS = 0x80000000        # SetThreadExecutionState's flags: alone, it lets go of what this thread asked
+ES_SYSTEM_REQUIRED = 0x00000001   # ... the system stays awake
+ES_DISPLAY_REQUIRED = 0x00000002  # ... the display stays on
+# Windows' own identifiers (confirmed on this PC with powercfg; READ through powrprof.dll, never written)
+HOST_POWER_SUBGROUP = "4f971e89-eebd-4455-a8de-9e59040e7347"   # "Power buttons and lid"
+HOST_LID_ACTION = "5ca83367-6e45-459f-a27b-476b1d01c936"       # 0 do nothing, 1 sleep, 2 hibernate, 3 shut down
+HOST_BUTTON_ACTION = "7648efa3-dd9c-4e3e-b566-50f929386280"    # the same, and 4 turn off the display
+_HOST_CALLS = {}                   # host_calls()'s answer for this system, made once
+
+
+def _host_settings_reader(ctypes, wintypes, uuid, k32, fns):
+    """() -> {"ac": {"lid": v, "power button": v}, "dc": {...}}: what the lid and the power button do under the active
+    power scheme, on mains and on battery, read through powrprof.dll. A call that fails raises - never a value made up."""
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8)]
+
+    def guid(s):
+        return _GUID.from_buffer_copy(uuid.UUID(s).bytes_le)
+
+    pp = ctypes.WinDLL("powrprof", use_last_error=True)
+    active = pp.PowerGetActiveScheme
+    active.argtypes, active.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(_GUID))], wintypes.DWORD
+    read_ac, read_dc = pp.PowerReadACValueIndex, pp.PowerReadDCValueIndex
+    for fn in (read_ac, read_dc):
+        fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(_GUID), ctypes.POINTER(_GUID), ctypes.POINTER(_GUID),
+                       ctypes.POINTER(wintypes.DWORD)]
+        fn.restype = wintypes.DWORD
+    free = k32.LocalFree
+    free.argtypes, free.restype = [ctypes.c_void_p], ctypes.c_void_p
+    fns.update({"PowerGetActiveScheme": active, "PowerReadACValueIndex": read_ac,
+                "PowerReadDCValueIndex": read_dc, "LocalFree": free})
+    sub, lid, button = guid(HOST_POWER_SUBGROUP), guid(HOST_LID_ACTION), guid(HOST_BUTTON_ACTION)
+
+    def settings():
+        scheme = ctypes.POINTER(_GUID)()
+        r = active(None, ctypes.byref(scheme))
+        if r:
+            raise OSError(r, "PowerGetActiveScheme answered %d" % r)
+        try:
+            out = {"ac": {}, "dc": {}}
+            for name, g in (("lid", lid), ("power button", button)):
+                for side, read in (("ac", read_ac), ("dc", read_dc)):
+                    v = wintypes.DWORD(0)
+                    r = read(None, scheme, ctypes.byref(sub), ctypes.byref(g), ctypes.byref(v))
+                    if r:
+                        raise OSError(r, "reading what the %s does answered %d" % (name, r))
+                    out[side][name] = int(v.value)
+            return out
+        finally:
+            free(scheme)
+    return settings
+
+
+def _host_calls_windows():
+    """The Windows half of host_calls: kernel32's two clocks, its power status and SetThreadExecutionState, and
+    powrprof's reading of what the lid and the power button do."""
+    import ctypes
+    import uuid
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    tick = k32.GetTickCount64
+    tick.argtypes, tick.restype = [], ctypes.c_ulonglong                  # milliseconds, counting the time asleep
+    unbiased = k32.QueryUnbiasedInterruptTime
+    unbiased.argtypes, unbiased.restype = [ctypes.POINTER(ctypes.c_ulonglong)], wintypes.BOOL   # 100 ns, not asleep
+    fns = {"GetTickCount64": tick, "QueryUnbiasedInterruptTime": unbiased}
+
+    def clock():
+        u = ctypes.c_ulonglong(0)
+        if not unbiased(ctypes.byref(u)):
+            raise OSError(ctypes.get_last_error(), "QueryUnbiasedInterruptTime failed")
+        return tick() / 1000.0, u.value / 1e7
+
+    class _PowerStatus(ctypes.Structure):          # SYSTEM_POWER_STATUS
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", wintypes.DWORD), ("BatteryFullLifeTime", wintypes.DWORD)]
+
+    status = k32.GetSystemPowerStatus
+    status.argtypes, status.restype = [ctypes.POINTER(_PowerStatus)], wintypes.BOOL
+    fns["GetSystemPowerStatus"] = status
+
+    def power():
+        s = _PowerStatus()
+        if not status(ctypes.byref(s)):
+            raise OSError(ctypes.get_last_error(), "GetSystemPowerStatus failed")
+        return s.ACLineStatus, s.BatteryFlag, s.BatteryLifePercent, s.SystemStatusFlag, s.BatteryLifeTime
+
+    awake = k32.SetThreadExecutionState
+    awake.argtypes, awake.restype = [wintypes.DWORD], wintypes.DWORD     # EXECUTION_STATE, a DWORD each way
+    fns["SetThreadExecutionState"] = awake
+    out = {"clock": clock, "pair": True, "power": power, "set_state": awake, "fns": fns}
+    try:
+        out["settings"] = _host_settings_reader(ctypes, wintypes, uuid, k32, fns)
+    except (OSError, AttributeError):             # no powrprof.dll: what the lid and the button do cannot be read
+        pass
+    return out
+
+
+def host_calls(os_name=None):
+    """The real clocks and system calls HostWatch reads and makes, for this system: {clock, pair, power, settings,
+    set_state, fns}. `clock()` answers (seconds counting the time asleep, seconds not counting it); `pair` says whether
+    those are a TRUE pair (Windows, Linux) or only the wall clock against the monotonic one; power, settings and
+    set_state are None where the call is not to be had. `fns` holds the ctypes functions, so the suite can check what
+    was declared of them (tests/host_watch.py 13).
+    ⚠ EVERY ARGUMENT AND RETURN TYPE IS DECLARED. ctypes' default return is a 32-bit int: right for GetTickCount64 for
+    the first 24.8 days of uptime and wrong after, and no short test can see that - which is why the suite asserts the
+    declarations themselves, and compares the two real clocks' steps for their units.
+    ⚠ ONLY set_state ASKS ANYTHING OF THE SYSTEM. What the lid and the power button do is read through powrprof.dll
+    and never written - and never by parsing a program's localized text.
+    `os_name` is for the suite (another system's answer, made here and not kept)."""
+    if os_name is None and _HOST_CALLS:
+        return _HOST_CALLS
+    name = os.name if os_name is None else os_name
+    out = {"clock": lambda: (time.time(), time.monotonic()), "pair": False, "power": None, "settings": None,
+           "set_state": None, "fns": {}}
+    if name == "nt":
+        try:
+            out.update(_host_calls_windows())
+        except Exception:                          # noqa: BLE001 - no ctypes or no kernel32: the wall clock, no hold
+            pass
+    else:
+        boot = getattr(time, "CLOCK_BOOTTIME", None)
+        if boot is not None:
+            try:
+                time.clock_gettime(boot)
+                out["clock"] = lambda: (time.clock_gettime(boot), time.clock_gettime(time.CLOCK_MONOTONIC))
+                out["pair"] = True
+            except (OSError, ValueError, AttributeError):
+                pass
+    if os_name is None:
+        _HOST_CALLS.update(out)
+    return out
+
+
+def host_gap_of(prev, now, period_s=HOST_PASS_S, pair=True):
+    """The gap between two looks of the watch, or None. A look is {wall, count, awake}: the wall clock, a clock that
+    counts the time asleep and one that does not. {from, to, s, how}: `from` the last look before (wall), `to` the
+    first after, `s` how long the console did not run, `how` one of
+        suspend  the two clocks moved HOST_GAP_MIN_S or more apart: the PC slept for the difference (a true pair)
+        wall     no true pair: the wall clock moved HOST_WALL_MIN_S or more past the monotonic one - probably a sleep,
+                 though a clock set by hand looks the same
+        stall    a pass HOST_STALL_MIN_S or more late with no difference: this process did not run
+    ⚠ ONE ANSWER PER GAP, the first that holds in that order - never two records for one gap. A value that is not a
+    finite number is no answer: every comparison with it is false."""
+    d_count = now["count"] - prev["count"]
+    d_awake = now["awake"] - prev["awake"]
+    apart = d_count - d_awake
+    if pair and apart >= HOST_GAP_MIN_S:
+        return {"from": prev["wall"], "to": now["wall"], "s": apart, "how": "suspend"}
+    if not pair and apart >= HOST_WALL_MIN_S:
+        return {"from": prev["wall"], "to": now["wall"], "s": apart, "how": "wall"}
+    late = d_awake - period_s
+    if late >= HOST_STALL_MIN_S:
+        return {"from": prev["wall"], "to": now["wall"], "s": late, "how": "stall"}
+    return None
+
+
+def host_power_block(raw):
+    """Windows' SYSTEM_POWER_STATUS - (ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag,
+    BatteryLifeTime) - as the frame's `power` block, and (low, critical) for the change rule.
+    ⚠ 255 IS WINDOWS' "UNKNOWN", NEVER A PERCENTAGE, and nothing over 100 is one; 0xFFFFFFFF seconds is "unknown" (it
+    is also what mains power reads); a BatteryFlag of 255 says nothing of charging, low or critical; 128 is no system
+    battery at all, which has no percentage and does not charge."""
+    ac_line, flag, pct, saver, left = (int(x) for x in raw)
+    known = flag != 255
+    no_battery = known and bool(flag & 128)
+    has = known and not no_battery
+    block = {"ac": True if ac_line == 1 else False if ac_line == 0 else None,
+             "battery_pct": pct if 0 <= pct <= 100 and not no_battery else None,
+             "charging": bool(flag & 8) if has else None,
+             "saver": True if saver == 1 else False if saver == 0 else None,
+             "left_s": left if 0 <= left < 0xFFFFFFFF else None,
+             "no_battery": no_battery}
+    return block, (has and bool(flag & 2), has and bool(flag & 4))
+
+
+def host_power_why(last, new):
+    """Why a `host_power` record is written now, or None: "source" (mains or battery, or that it cannot be told),
+    "critical" and "low" (the battery went critical or low - Windows' own flags), "saver" (battery saver on or off).
+    `last` and `new` are host_power_block's answers. One reason a pass, in that order: the record carries every field."""
+    (b0, (low0, crit0)), (b1, (low1, crit1)) = last, new
+    if b1["ac"] != b0["ac"]:
+        return "source"
+    if crit1 and not crit0:
+        return "critical"
+    if low1 and not low0:
+        return "low"
+    if b1["saver"] != b0["saver"]:
+        return "saver"
+    return None
+
+
+def host_sleeps_on(vals, ac):
+    """What sleeps, hibernates or shuts down this PC under the power source in force - the AC values on mains, the DC
+    on battery, both while the source is not known - as the frame's ["lid", "power button"]; [] for neither; None when
+    they could not be read. `vals` is the settings reader's {"ac": {...}, "dc": {...}}.
+    ⚠ A VALUE THE CONSOLE DOES NOT KNOW IS LISTED. Windows' own are 0 do nothing, 1 sleep, 2 hibernate, 3 shut down,
+    and for the button 4 turn off the display; anything else cannot be shown to leave the PC running, and a warning
+    the operator did not need costs less than one that was missing."""
+    if not isinstance(vals, dict):
+        return None
+    sides = ("ac",) if ac is True else ("dc",) if ac is False else ("ac", "dc")
+    out = []
+    for name, keeps_running in (("lid", (0,)), ("power button", (0, 4))):
+        got = [(vals.get(side) if isinstance(vals.get(side), dict) else {}).get(name) for side in sides]
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in got):
+            return None                    # one value that could not be read: the answer cannot be given
+        if any(v not in keeps_running for v in got):
+            out.append(name)
+    return out
+
+
+HOST_ACTION_WORDS = {1: "sleeps it", 2: "hibernates it", 3: "shuts it down"}
+
+
+def host_controls_words(vals, ac):
+    """What the lid and the power button still do, in words, for the startup line - each control by its own value on
+    the side in force (the AC values while the source is not known), or None when nothing listed stops the PC."""
+    listed = host_sleeps_on(vals, ac)
+    if listed is None:
+        return "What the lid and the power button do could not be read"
+    side = "dc" if ac is False else "ac"
+    words = []
+    for name, act in (("lid", "Closing the lid"), ("power button", "pressing the power button")):
+        if name in listed:
+            v = (vals.get(side) or {}).get(name)
+            words.append("%s still %s" % (act, HOST_ACTION_WORDS.get(v, "may stop it")))
+    if not words:
+        return None
+    s = " and ".join(words)
+    return s[0].upper() + s[1:]
+
+
+def host_awake_flags(run, armed):
+    """What this PC is asked for: the SYSTEM while she is armed or a run is in progress, the DISPLAY too while a run is
+    in progress (running or paused: SessionLogger.RUN_ACTIVE), and ES_CONTINUOUS alone - let go - otherwise.
+    ⚠ WHAT AN E-STOP AND A STAND-DOWN DO, by the flags and not by a branch of their own: latching the E-STOP disarms her
+    and puts the run idle (Engine.set_estop), so both flags drop and the PC is let go; the supervision stand-down
+    pauses her and leaves her armed (Engine.pause), so the system AND the display stay held - the operator has to come
+    back to a page and press Continue. A Stop leaves her armed: the system stays held, the display is let go."""
+    active = str(run or "") in SessionLogger.RUN_ACTIVE
+    if not (armed or active):
+        return ES_CONTINUOUS
+    return ES_CONTINUOUS | ES_SYSTEM_REQUIRED | (ES_DISPLAY_REQUIRED if active else 0)
+
+
+def host_awake_why(held, want):
+    """The `why` of a `host_awake` record, from the flags in force to the flags now asked for."""
+    if not want & ES_SYSTEM_REQUIRED:
+        return "disarmed"
+    if want & ES_DISPLAY_REQUIRED and not held & ES_DISPLAY_REQUIRED:
+        return "run"
+    if held & ES_DISPLAY_REQUIRED and not want & ES_DISPLAY_REQUIRED:
+        return "run over"
+    return "armed"
+
+
+def _host_dur(s):
+    """A length of time as the window and the stand-down say it: 4.2 s, 41 s, 58 min 12 s, 2 h 3 min."""
+    s = max(0.0, float(s))
+    if s < 10:
+        return "%.1f s" % s
+    n = int(round(s))
+    if n < 60:
+        return "%d s" % n
+    if n < 3600:
+        return "%d min %d s" % divmod(n, 60)
+    return "%d h %d min" % divmod(n // 60, 60)
+
+
+def _host_hms(t):
+    """An epoch as this PC's local time of day, or "?" for one that is not a time."""
+    try:
+        return time.strftime("%H:%M:%S", time.localtime(t))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return "?"
+
+
+def host_gap_line(g):
+    """The console's one line for a gap, on its window."""
+    span = "(%s to %s)" % (_host_hms(g.get("from")), _host_hms(g.get("to")))
+    if g.get("how") == "suspend":
+        return "[host] this PC was asleep %s %s: the console did not run" % (_host_dur(g["s"]), span)
+    if g.get("how") == "wall":
+        return ("[host] this PC's clock moved %s more than the console's own %s: it was probably asleep, and the "
+                "console did not run" % (_host_dur(g["s"]), span))
+    return "[host] the console stalled for %s %s: it did not run" % (_host_dur(g["s"]), span)
+
+
+def host_gap_cause(g):
+    """A gap as the supervision stand-down names it: the reason no tab supervised her (StandDown._take_the_way_off)."""
+    span = "(%s to %s" % (_host_hms(g.get("from")), _host_hms(g.get("to")))
+    if g.get("how") == "suspend":
+        return "THIS PC WAS ASLEEP for %s %s) and the console did not run" % (_host_dur(g["s"]), span)
+    if g.get("how") == "wall":
+        return ("THIS PC WAS PROBABLY ASLEEP for %s %s, by its wall clock) and the console did not run"
+                % (_host_dur(g["s"]), span))
+    return "THE CONSOLE STALLED for %s %s)" % (_host_dur(g["s"]), span)
+
+
+def host_power_line(block, why):
+    """The console's one line when the power changes, and whether it goes to stderr (a warning)."""
+    p = block.get("battery_pct")
+    pct = ("%d%%" % p) if isinstance(p, int) else "level unknown"
+    if why == "source":
+        if block.get("ac") is True:
+            return "[host] this PC is on mains power again (%s%s)" % (pct, ", charging" if block.get("charging") else ""), False
+        if block.get("ac") is False:
+            return ("[host] ⚠ this PC is on BATTERY (%s): the keep-awake does not stop Windows' hibernate at critical "
+                    "battery - put it on mains power" % pct), True
+        return "[host] ⚠ this PC's power source can no longer be read", True
+    if why == "critical":
+        return ("[host] ⚠⚠ battery CRITICAL (%s): Windows hibernates this PC at its critical level, whatever the "
+                "console asks" % pct), True
+    if why == "low":
+        return "[host] ⚠ battery LOW (%s): put this PC on mains power" % pct, True
+    return "[host] battery saver %s" % ("on" if block.get("saver") else "off"), False
+
+
+def _host_engine_state():
+    """She, as the Engine holds her, for the watch: {run, armed, estop, behavior}. No lock: each value is read once."""
+    run, armed, estop = unwatched_run()
+    return {"run": run, "armed": armed, "estop": estop, "behavior": str(getattr(ENGINE, "behavior", "") or "") or None}
+
+
+def _host_say(msg, err=True):
+    try:
+        print(msg, file=sys.stderr if err else sys.stdout, flush=True)
+    except Exception:                              # noqa: BLE001 - a window that has gone must not end the watch
+        pass
+
+
+class HostWatch:
+    """THIS PC, WATCHED ONCE A SECOND (see the paragraph above HOST_PASS_S) on one thread, `host-watch`:
+        a sleep or a stall      `host_gap`   {from, to, asleep_s, how, armed, run, behavior} - one a gap
+        the power and battery   `host_power` {ac, battery_pct, charging, saver, left_s, no_battery, why} - at start,
+                                and at once on a change of source, battery saver, low or critical; never a minute's
+        the PC held awake       `host_awake` {held, display, why} - one per change of what is held
+    and what the lid and the power button do (`sleeps_on`), read and never changed. All three records go through
+    LOG.event, so they land while the recording is quiet.
+    ⚠ EVERY CLOCK AND EVERY SYSTEM CALL IS INJECTED, the real ones the defaults (host_calls), so tests/host_watch.py
+    drives all of it with fakes: no suite sleeps this PC, wakes it, or asks it for anything."""
+
+    def __init__(self, keep_awake=True, calls=None, state_fn=None, log_fn=None, say_fn=None, wall_fn=None,
+                 mono_fn=None, period_s=HOST_PASS_S):
+        c = host_calls() if calls is None else calls
+        self.keep_awake = bool(keep_awake)
+        self.period_s = float(period_s)
+        self._clock = c.get("clock") or (lambda: (time.time(), time.monotonic()))
+        self._pair = bool(c.get("pair")) if c.get("clock") else False
+        self._power_fn, self._settings_fn, self._set_state = c.get("power"), c.get("settings"), c.get("set_state")
+        self._state_fn = state_fn or _host_engine_state
+        self._log_fn = log_fn or (lambda: LOG)
+        self._say_fn = say_fn or _host_say
+        self._wall = wall_fn or time.time
+        self._mono = mono_fn or time.monotonic
+        self._stop = threading.Event()
+        self._thread = None
+        self._alive_at = None            # the last pass, on the clock that does not count sleep (frame_block)
+        self._last_look = None           # {wall, count, awake, state} at the last pass
+        self._gaps = []                  # (time.monotonic() when seen, the gap) - the last few, for gap_in
+        self._last_gap = None
+        self._gap_count = 0
+        self._power = None               # the frame's block: None while it cannot be read
+        self._power_good = None          # the last block that could be, with (low, critical): the change rule's
+        self._settings = None            # {"ac": {...}, "dc": {...}} or None
+        self._settings_at = None
+        self._held = ES_CONTINUOUS       # the flags in force: what Windows last accepted (a thread starts with none)
+        self._asked = ES_CONTINUOUS      # the flags last asked for, accepted or not
+        self._refused = False
+        self._refusal_said = False
+        self._faults_said = set()
+
+    # -- the parts of a pass ------------------------------------------------------------------------------------------ #
+    def _try(self, what, fn):
+        """fn(), or None when it raised - said once for each distinct fault, so a call failing every second is one
+        line, not one a second. ⚠ NEVER A RAISE: one failing call must not end the pass, or the thread."""
+        try:
+            return fn()
+        except Exception as e:                     # noqa: BLE001
+            try:
+                key = "%s: %s: %s" % (what, type(e).__name__, e)
+                if key not in self._faults_said and len(self._faults_said) < 32:
+                    self._faults_said.add(key)
+                    self._say_fn("[host] %s - the watch carries on" % key, True)
+            except Exception:                      # noqa: BLE001
+                pass
+            return None
+
+    def _record(self, kind, payload):
+        log = self._log_fn()
+        if log is not None:
+            try:
+                log.event(kind, **finite_only(payload))
+            except Exception:                      # noqa: BLE001 - the recorder never takes the watch down
+                pass
+
+    def _awake_now(self):
+        return self._clock()[1]
+
+    def _read_settings(self):
+        self._settings_at = self._mono()
+        if self._settings_fn is None:
+            self._settings = None
+            return
+        try:
+            self._settings = self._settings_fn()
+        except Exception:
+            self._settings = None          # null, never the last value: it could not be read NOW
+            raise
+
+    def _settings_pass(self):
+        if self._settings_at is None or self._mono() - self._settings_at >= HOST_SETTINGS_S:
+            self._read_settings()
+
+    def _power_pass(self):
+        if self._power_fn is None:
+            return
+        try:
+            block, flags = host_power_block(self._power_fn())
+        except Exception:
+            self._power = None             # null where it cannot be read
+            raise
+        self._power = block
+        last, self._power_good = self._power_good, (block, flags)
+        if last is None:                   # the first that could be read: what this session started on
+            self._record("host_power", dict(block, why="start"))
+            return
+        why = host_power_why(last, (block, flags))
+        if why:
+            self._record("host_power", dict(block, why=why))
+            line, err = host_power_line(block, why)
+            self._say_fn(line, err)
+            if why == "source":            # the AC and the DC values differ, and someone may have just set them
+                self._read_settings()
+
+    def _gap_pass(self, prev, look):
+        g = host_gap_of(prev, look, self.period_s, self._pair)
+        if g is None:
+            return
+        st = prev.get("state") or {}
+        gap = {"from": round(g["from"], 3), "to": round(g["to"], 3), "s": round(g["s"], 1), "how": g["how"]}
+        self._gaps = (self._gaps + [(look.get("mono"), gap)])[-16:]
+        self._last_gap = gap
+        self._gap_count += 1
+        # the state she was in WHILE the console did not run: the last look before the gap (a stand-down at the wake
+        # may already have paused her before this pass came round)
+        self._record("host_gap", {"from": gap["from"], "to": gap["to"], "asleep_s": gap["s"], "how": gap["how"],
+                                  "armed": st.get("armed"), "run": st.get("run"), "behavior": st.get("behavior")})
+        self._say_fn(host_gap_line(gap), True)
+
+    def _ask(self, flags, why):
+        """Ask Windows for `flags` on THIS thread (the watch's: the request is the calling thread's). True when it took
+        them. ⚠ A RETURN OF 0 IS A REFUSAL: said once until a request is taken again, recorded, and nothing then reads
+        `held` - the flags in force stay what Windows last accepted."""
+        held0 = self._held
+        self._asked = flags
+        try:
+            took = bool(self._set_state(flags))
+        except Exception:                          # noqa: BLE001 - a call that raised made no request
+            took = False
+        if took:
+            self._held, self._refused, self._refusal_said = flags, False, False
+            if held0 != flags:
+                self._record("host_awake", {"held": bool(flags & ES_SYSTEM_REQUIRED),
+                                            "display": bool(flags & ES_DISPLAY_REQUIRED), "why": why})
+            return True
+        self._refused = True
+        if not self._refusal_said:
+            self._refusal_said = True
+            self._say_fn("[host] ⚠ Windows refused the keep-awake request (SetThreadExecutionState answered 0): %s"
+                         % ("the earlier request may still hold this PC awake" if flags == ES_CONTINUOUS else
+                            "this PC is NOT kept awake, and may sleep on its idle timer while she is armed or a run "
+                            "is in progress"), True)
+        self._record("host_awake", {"held": bool(self._held & ES_SYSTEM_REQUIRED),
+                                    "display": bool(self._held & ES_DISPLAY_REQUIRED), "why": "refused"})
+        return False
+
+    def _awake_pass(self, st):
+        if not self.keep_awake or self._set_state is None:
+            return                         # --no-keep-awake: no call at all; not Windows: none to make
+        want = host_awake_flags(st.get("run"), st.get("armed"))
+        if want != self._asked:            # ON A CHANGE only - never a call a second
+            self._ask(want, host_awake_why(self._held, want))
+
+    def _let_go(self):
+        """On the watch thread as it ends: let go of a hold in force, recorded as "stopping"."""
+        if self.keep_awake and self._set_state is not None and self._held != ES_CONTINUOUS:
+            self._ask(ES_CONTINUOUS, "stopping")
+
+    # -- the watch ----------------------------------------------------------------------------------------------------- #
+    def begin(self):
+        """The first look, on the caller's thread, before the watch starts: the power source and battery (`host_power`,
+        why "start"), what the lid and the power button do, and - with --no-keep-awake - the one `host_awake` that
+        says this session's PC is not held awake. No keep-awake call: those are the watch thread's alone."""
+        self._try("power", self._power_pass)
+        self._try("settings", self._read_settings)
+        if not self.keep_awake:
+            self._record("host_awake", {"held": False, "display": False, "why": "off"})
+
+    def _look(self, st):
+        c = self._clock()
+        return {"wall": self._wall(), "count": c[0], "awake": c[1], "mono": self._mono(), "state": st}
+
+    def pass_once(self):
+        """One pass. EVERY PART INSIDE _try, each on its own, so a call that fails costs its part and not the rest -
+        and nothing a pass does can raise out of it."""
+        st = self._try("the boat's state", self._state_fn)
+        look = self._try("clocks", lambda: self._look(st))
+        if look is not None:
+            prev = self._last_look
+            if prev is not None:
+                self._try("sleep check", lambda: self._gap_pass(prev, look))
+            self._last_look = look         # after the gap is kept: gap_in reads this first, then the gaps
+            self._alive_at = look["awake"]
+        self._try("power", self._power_pass)
+        self._try("settings", self._settings_pass)
+        if st is not None:
+            self._try("keep-awake", lambda: self._awake_pass(st))
+
+    def _loop(self):
+        try:
+            while not self._stop.is_set():
+                try:
+                    self.pass_once()
+                except Exception:                  # noqa: BLE001 - every pass inside a try: the watch outlives it
+                    pass
+                self._stop.wait(self.period_s)
+        finally:
+            # ⚠ THE RELEASE IS MADE HERE, ON THIS THREAD, BEFORE IT ENDS: only the thread that asked can let go
+            try:
+                self._let_go()
+            except Exception:                      # noqa: BLE001
+                pass
+
+    def start(self):
+        if self._thread is not None:
+            return
+        self.begin()
+        self._alive_at = self._try("clocks", self._awake_now)
+        self._thread = threading.Thread(target=self._loop, name="host-watch", daemon=True)
+        self._thread.start()
+
+    def stop(self, wait_s=1.0):
+        """Main's shutdown: the watch lets go on its own thread and ends - waited for `wait_s` at most."""
+        self._stop.set()
+        t = self._thread
+        if t is not None:
+            t.join(wait_s)
+
+    def alive(self):
+        """The watch is running: its thread is alive, and its last pass is under HOST_DEAD_S old on the clock that does
+        not count sleep - so a frame built just after a wake, before the first pass, does not call it dead."""
+        t = self._thread
+        if t is None or not t.is_alive():
+            return False
+        at = self._alive_at
+        if at is None:
+            return True
+        try:
+            return self._awake_now() - at <= HOST_DEAD_S
+        except Exception:                          # noqa: BLE001 - a clock that cannot be read: the thread decides
+            return True
+
+    def said(self):
+        """The `host` block as the watch last said it, before the thread's liveness is asked (frame_block)."""
+        p = self._power
+        if not self.keep_awake:
+            awake = "off"
+        elif self._set_state is None:
+            awake = "unavailable"
+        elif self._refused:
+            awake = "refused"
+        elif self._held & ES_SYSTEM_REQUIRED:
+            awake = "held"
+        else:
+            awake = "idle"
+        last = self._last_gap
+        return {"awake": awake, "display": bool(awake == "held" and self._held & ES_DISPLAY_REQUIRED),
+                "power": dict(p) if isinstance(p, dict) else None,
+                "sleeps_on": host_sleeps_on(self._settings, p.get("ac") if isinstance(p, dict) else None),
+                "asleep": dict(last) if last else None, "gaps": self._gap_count}
+
+    def frame_block(self):
+        """The frame's `host` block. ⚠ `dead` IS DECIDED HERE, from the thread and its last pass: a watch that died, or
+        stopped making passes, cannot go on reading `held` - and then holds the display on for no one either."""
+        b = self.said()
+        if not self.alive():
+            b["awake"], b["display"] = "dead", False
+        return b
+
+    def gap_in(self, since_mono):
+        """The longest gap of this PC seen after `since_mono` (on the watch's monotonic clock, time.monotonic) - with
+        the one the next pass has not recorded yet - as {from, to, s, how}, or None. For the supervision stand-down's
+        words: its watch can tick before this one after a wake. ⚠ THE LAST LOOK IS READ BEFORE THE GAPS, so a pass
+        landing between the two reads is counted twice rather than not at all."""
+        prev = self._last_look
+        seen = [g for m, g in list(self._gaps) if m is not None and m > since_mono]
+        if prev is not None:
+            try:
+                c = self._clock()
+                live = host_gap_of(prev, {"wall": self._wall(), "count": c[0], "awake": c[1]}, self.period_s,
+                                   self._pair)
+            except Exception:                      # noqa: BLE001 - the clocks cannot be read: what was recorded stands
+                live = None
+            if live is not None:
+                seen.append({"from": round(live["from"], 3), "to": round(live["to"], 3), "s": round(live["s"], 1),
+                             "how": live["how"]})
+        return dict(max(seen, key=lambda g: g["s"])) if seen else None
+
+    def startup_words(self):
+        """The console's line about this PC in its startup block."""
+        s = self.said()
+        if s["awake"] == "off":
+            return "  Keep-awake: OFF (--no-keep-awake) - this PC may sleep on its idle timer in the middle of a mission"
+        if s["awake"] == "unavailable":
+            return "  Keep-awake: not available on this system - its own sleep settings apply"
+        line = "  Keep-awake: this PC is held awake while she is armed or a run is in progress"
+        p = s["power"]
+        words = host_controls_words(self._settings, p.get("ac") if isinstance(p, dict) else None)
+        if words:
+            line += ". " + words
+        if p and p.get("ac") is False:
+            pct = p.get("battery_pct")
+            line += (". It is on battery (%s): Windows hibernates it at critical battery whatever is asked"
+                     % (("%d%%" % pct) if isinstance(pct, int) else "level unknown"))
+        return line
+
+
+# The live watch. Created in main() (an in-process suite has none, and the frame's block is then None).
+HOST = None
+
+
+def _host_state():
+    """This PC's account for the 4 Hz frame (HostWatch.frame_block). ⚠ None WITH NO WATCH (every in-process suite) and
+    None from a watch that cannot give one - never a raise: the frame is every tab's and is built under the Engine's
+    lock, and this takes no lock of the Engine's. The page takes a null block as a missing one."""
+    w = HOST
+    if w is None:
+        return None
+    try:
+        b = w.frame_block()
+    except Exception:                              # noqa: BLE001
+        return None
+    return b if isinstance(b, dict) else None
+
+
+def host_gap_in(since_mono):
+    """HostWatch.gap_in on the live watch, for the stand-down's words - None with no watch, and never a raise."""
+    w = HOST
+    if w is None:
+        return None
+    try:
+        return w.gap_in(since_mono)
+    except Exception:                              # noqa: BLE001
+        return None
+
+
 # --- SUPERVISION: WHICH TAB IS IN CHARGE (review #14, 2026-09-15) ----------- #
 # Andy: "All supervision lives in one browser tab."
 # ⚠ TWO PAGES ARE TWO SUPERVISORS. The clearance guard, the speed governor and the end-of-plan RTH chain all live in
@@ -15982,9 +16669,16 @@ class StandDown:
         return self.state()
 
     def _take_the_way_off(self, quiet_s, secs, now, snap):
-        why = ("SUPERVISION LOST - the way is off and the plan is held. No browser tab has supervised for %.0f s, "
+        # ⚠ A SLEEP OF THIS PC IS NAMED WHEN IT COVERS THE SILENCE (decision 3 of the plan of 2026-12-12): a gap that
+        # began after the last beat, long enough that the silence without it would not have reached the limit. A
+        # sleep that long still stands her down at the wake - no tab watched her while the PC slept - but the words
+        # say why, where they used to blame a browser tab nobody had closed. Any other silence keeps the old words.
+        gap = host_gap_in(now - quiet_s)
+        named = gap is not None and quiet_s - gap["s"] < secs
+        why = ("SUPERVISION LOST - the way is off and the plan is held. %s browser tab has supervised for %.0f s, "
                "so no clearance guard or speed governor has been running. Press Continue when a chart window is "
-               "back and you have looked at the water." % quiet_s)
+               "back and you have looked at the water." % ((host_gap_cause(gap) + ": no") if named else "No",
+                                                           quiet_s))
         try:
             ENGINE.pause(why, supervisor_held=True)
         except Exception as e:
@@ -17494,6 +18188,9 @@ def main():
     ap.add_argument("--zooms", default="8-16", help="zoom range for --fetch-charts (default 8-16)")
     ap.add_argument("--no-log", action="store_true",
                     help="disable the session recorder (logs/*.jsonl for future playback)")
+    ap.add_argument("--no-keep-awake", action="store_true",
+                    help="do not ask Windows to keep this PC awake while she is armed or a run is in progress "
+                         "(every console a suite starts passes it: tests/lib/console_state.py)")
     ap.add_argument("--log-quiet-s", type=float, default=LOG_QUIET_AFTER_S, metavar="S",
                     help="in the sim, the recording goes quiet once the boat has been home and idle this "
                          "long (default %d s) and resumes when a mission is planned or the boat is commanded; "
@@ -17688,6 +18385,13 @@ def main():
         LOG.env_extra = _env_extra
         LOG.mission_source = lambda: load_mission(refresh=False)     # a PURE read: see load_mission
         log_session_context(args, prev_rec)
+    # THIS PC (2026-12-13): its sleeps, its power, and the keep-awake while she is armed or running. Started AFTER
+    # session_start, so its first record (host_power, why "start") is not the recording's first; before the Engine
+    # connects, so every frame carries its block. It holds nothing while she is disarmed, so a bind refused below
+    # leaves nothing held.
+    global HOST
+    HOST = HostWatch(keep_awake=not args.no_keep_awake)
+    HOST.start()
 
     try:
         srv = Server((args.host, args.port), Handler)
@@ -17793,6 +18497,8 @@ def main():
             LOG.prev_ask()                  # its file opened between the look at the folder and the line above
     print("  Ask the manuals: %s" % (("answering from %s" % _rel_to_app(ASK["lib"].root)) + ask_model_words(ASK["lib"])
                                      if ASK["lib"] else "NOT AVAILABLE - %s" % ASK["why"]))
+    # flushed: to a pipe stdout is buffered, and a console ended by its window or a kill never writes what it held
+    print(HOST.startup_words(), flush=True)
     print("  (Ctrl-C, or close this window, to stop)")
 
     # ⚠ SET BEFORE, AND OUTSIDE, THE BROWSER BLOCK. These say whether the station windows
@@ -17861,6 +18567,9 @@ def main():
             # a run ended by it would read as the boat having stopped, when it was the console that went
             if LOG is not None:
                 LOG.end_runs("session_end")
+            # ⚠ BEFORE THE DISCONNECT: the watch lets go on its own thread as it ends, recorded as "stopping" - after
+            # it, the release would be recorded as a disarm, which the operator did not do
+            HOST.stop()
             ENGINE.disconnect()
             srv.shutdown()
             if LOG is not None:

@@ -385,10 +385,10 @@ const cardStart = H.indexOf('<div class="vcard alertcard" id="alertCard">'), car
 const CARD = H.slice(cardStart, cardEnd);
 const upper = (H.match(/<div class="tbrow tbgroup">[\s\S]*?<div class="tbrow tblive">/) || [""])[0];
 const ids = [...upper.matchAll(/ id="([A-Za-z_]+)"/g)].map((m) => m[1]);
-check("8. every telemetry frame asks - onFrame calls recordingCheck, LAST, so the AIS poll before it never waits on it; "
-      + "the two pills are the LAST of the top bar's upper row (one showing moves nothing that was there); the previous "
-      + "recording's is clickable, and its click is the dismissal",
-      () => /aisPollTick\(\);[^\n]*\n[^\n]*\n\s*recordingCheck\(\);\s*\}$/.test(onFrame)
+check("8. every telemetry frame asks - onFrame calls recordingCheck, LAST but for this PC's check (hostCheck, 2026-12-13), "
+      + "so the AIS poll before it never waits on it; the two pills are the LAST of the top bar's upper row (one showing "
+      + "moves nothing that was there); the previous recording's is clickable, and its click is the dismissal",
+      () => /aisPollTick\(\);[^\n]*\n[^\n]*\n\s*recordingCheck\(\);[ \t]*\r?\n\s*hostCheck\(\);\s*\}$/.test(onFrame)
             && ids.slice(-3).join(",") === "supPill,recPill,prevLogPill"
             && /<div class="pill" id="prevLogPill" style="[^"]*cursor:pointer/.test(H)
             && /\$\("#prevLogPill"\); if\(p\) p\.addEventListener\("click", prevLogAck\)/.test(H)
@@ -398,7 +398,7 @@ check("8b. the bar is in the ALERTS card, above the banner slot, hidden until it
       + "'Nothing standing' gives way to",
       () => cardStart >= 0 && /<div class="recbar" id="recBar"><\/div>\s*<div class="encbanner" id="encbanner">/.test(CARD)
             && (H.match(/id="recBar"/g) || []).length === 1 && /\.recbar\{[^}]*background:var\(--bad\)[^}]*display:none;\}/.test(H)
-            && /\["#guardBar", "#guardOffBar", "#lockBar", "#recBar", "#encbanner", "#note"\]/.test(grab("alertCardTidy")),
+            && /\["#guardBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"\]/.test(grab("alertCardTidy")),
       () => "in the card: " + /id="recBar"/.test(CARD) + "; styled: " + /\.recbar\{/.test(H));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

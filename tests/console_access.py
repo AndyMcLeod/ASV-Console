@@ -525,7 +525,7 @@ check("22. this PC's own addresses ask for no login unless --login asks; every o
 def console(args, state_dir, stdin=None, wait=60):
     """asv_console.py run to its end (wait s at most): (exit code, stdout + stderr)."""
     p = subprocess.run([sys.executable, os.path.join(APP, "asv_console.py"), *args, "--state-dir", state_dir,
-                        "--no-stream-predictions", "--notices-source", "off"],
+                        "--no-stream-predictions", "--notices-source", "off", "--no-keep-awake"],
                        cwd=APP, input=stdin, capture_output=True, text=True, timeout=wait)
     return p.returncode, p.stdout + p.stderr
 

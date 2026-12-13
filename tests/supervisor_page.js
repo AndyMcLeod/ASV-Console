@@ -700,7 +700,7 @@ const onFrame = new Function("calls", "flags", [
   "const Date = { now: () => 5e8 };",
   "const console = { error(){} };",
   "const fetch = () => Promise.resolve({ ok: true });",
-  "const consoleHealth = () => {}, buildCheck = () => {}, storageCheck = () => {}, recordingCheck = () => {};",
+  "const consoleHealth = () => {}, buildCheck = () => {}, storageCheck = () => {}, recordingCheck = () => {}, hostCheck = () => {};",
   "const supervisorStreamed = () => { calls.push('pulse'); };",
   "const supervisorReport = () => { calls.push('report'); };",
   "const onState = (m) => { calls.push('ladder'); if (flags.throwIt) throw new TypeError('guard fell over'); };",

@@ -150,6 +150,7 @@
     <div class="vrow"><span class="l">Mode</span><span class="v" id="s_mode">—</span></div>
     <div class="vrow"><span class="l">Build</span><span class="v wrap" id="s_build">—</span></div>
     <div class="vrow"><span class="l">Clock</span><span class="v wrap" id="s_tz">—</span></div>
+    <div class="vrow"><span class="l">PC</span><span class="v wrap" id="s_pc">—</span></div>
     <div class="vnote" id="s_prev"></div>
   </div>
   <div class="vcard">
@@ -470,15 +471,21 @@ function parseSession(){
     } else if(typeof k === "string" && k.startsWith("client:")){
       const ck = k.slice(7);
       (CLIENT[ck] = CLIENT[ck] || []).push({t, e});
-      if(!STREAM_KINDS.has(k))
-        MARKS.push({t, cls:"misc", lab: ck.toUpperCase().replace(/_/g," "), det: ck === "guard_level" ? fmtGuardLevel(e) : ck === "model" ? fmtModel(e)
-                                                                            : ck === "chart_ink" ? fmtChartInk(e) : summarize(e), ev:e});
+      if(!STREAM_KINDS.has(k)){
+        const mk = {t, cls:"misc", lab: ck.toUpperCase().replace(/_/g," "), det: ck === "guard_level" ? fmtGuardLevel(e) : ck === "model" ? fmtModel(e)
+                                                                       : ck === "chart_ink" ? fmtChartInk(e) : summarize(e), ev:e};
+        MARKS.push(mk);
+        if(ck === "page_stall" || ck === "page_asleep") PB.pageGaps.push(mk);     // the PC's sleep, perhaps (hostFinish)
+      }
     } else if(k){
       // EVERY OTHER KIND IS ON THE TIMELINE (2026-09-25): spawn, log_quiet / log_resume, supervisor_*,
       // storage_*, loop_fault / loop_recovered, logs_compressed, ais_service_exit ... A replay rendered 7
       // kinds of ~20 and silently dropped the rest; a kind added tomorrow lands here without a branch.
       // The mission record's lifecycle kinds (2026-11-05) are indexed for the cards as well, and say what they are.
-      MARKS.push(lifecycle(t, e) || {t, cls:"misc", lab: String(k).toUpperCase().replace(/_/g," "), det: summarize(e), ev:e});
+      // ⚠ false IS A RECORD OF A KNOWN KIND THAT IS NOT AN EVENT (2026-12-13): the PC's power at start and every
+      // keep-awake change but a refusal - what they hold is the state the Session card shows at the cursor.
+      const row = lifecycle(t, e);
+      if(row !== false) MARKS.push(row || {t, cls:"misc", lab: String(k).toUpperCase().replace(/_/g," "), det: summarize(e), ev:e});
     }
   }
   FIXES.sort(byT); STATES.sort(byT); MARKS.sort(byMark);
@@ -514,6 +521,8 @@ function pbEmpty(){
     runRaw: [], runs: [],     // {run_id, t0, t1, start, end}
     epiRaw: [], epis: [],     // avoidance episodes {t0, t1, mmsi, kind, rung, why, held, flagged}
     incidents: [],      // {t, t0, t1, trigger, triggers, n}
+    hostGaps: [],       // {from, to, how}: the console's PC asleep, or the console stalled (host_gap)
+    pageGaps: [],       // the timeline rows of client:page_stall and client:page_asleep, for hostFinish
     strip: {wind: [], gust: [], hs: [], set: [], cur: [], water: []},   // [[t, value]] for the ENV strip
     tz: null,           // {offset_s, name, from}: the console's clock
     hl: {past: -1, n: -1, run: -2},   // what highlightEvents and the Runs list last painted
@@ -585,7 +594,8 @@ function cmdMark(t, e){
 }
 // ⚠ THE MISSION RECORD'S LIFECYCLE KINDS (2026-11-05): written once (manifest, vessel, port, the plan on disk at boot) or
 // on a change (plan_loaded, run_start / run_end, incident) - indexed for the cards AND a timeline row that says what the
-// record is. null for any other kind: the caller's generic row takes it.
+// record is. null for any other kind: the caller's generic row takes it. false for a record of a known kind that is not an
+// event (2026-12-13): the PC's power at start, and a keep-awake change that is not a refusal - the Session card's PC row.
 function lifecycle(t, e){
   const k = e.kind, row = (lab, det) => ({t, cls: "misc", lab, det: det || "", ev: e});
   if(k === "manifest"){
@@ -625,7 +635,38 @@ function lifecycle(t, e){
   }
   if(k === "incident") return incidentRecord(t, e);
   if(k === "log_gap") return gapRecord(t, e);
+  if(k === "host_gap") return hostGapRecord(t, e);
+  if(k === "host_power") return e.why === "start" ? false : hostPowerRow(t, e);
+  if(k === "host_awake") return e.why === "refused" ? row("KEEP-AWAKE REFUSED", "Windows refused the console's keep-awake request: what it asked for did not take effect") : false;
   return null;
+}
+// ⚠ THE CONSOLE'S PC ASLEEP, OR THE CONSOLE STALLED (2026-12-13). The console's watch of its PC found a gap and did not run
+// from `from` to `to`: `suspend` - the clock that counts sleep ran ahead of the one that does not - `wall` - the wall clock
+// alone moved, so PROBABLY a sleep - or `stall`, a pass 30 s or more late with no sleep in it. The row stands where the gap
+// BEGAN, ahead of what came after, with how long it was and what she was doing when it began.
+function hostGapRecord(t, e){
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  const from = num(e.from) ? e.from : t, to = num(e.to) ? e.to : t, how = e.how;
+  PB.hostGaps.push({from, to, how});
+  const she = e.armed === true ? "she was armed" + (e.run && e.run !== "idle" ? ", " + e.run + (e.behavior ? " (" + e.behavior + ")" : "") : "")
+            : e.armed === false ? "she was disarmed" : null;
+  return {t: from, cls: "misc", ev: e, lead: true,
+          lab: how === "stall" ? "THE CONSOLE STALLED" : how === "wall" ? "THE PC WAS PROBABLY ASLEEP" : "THE PC WAS ASLEEP",
+          det: [fmtDur(num(e.asleep_s) ? e.asleep_s : to - from), how === "wall" ? "by the PC's wall clock" : null,
+                "the console did not run", she].filter(Boolean).join(" · ")};
+}
+// The PC's power when it CHANGED (its state at start is the Session card's): off mains or back on, battery low or critical,
+// the saver. ⚠ ON BATTERY says what keep-awake cannot stop there. A PC with no battery has no level to give.
+function hostPowerRow(t, e){
+  const pct = e.no_battery === true ? "" : typeof e.battery_pct === "number" && Number.isFinite(e.battery_pct) ? " " + e.battery_pct + "%"
+            : " (level unknown)";
+  const row = (lab, det) => ({t, cls: "misc", lab, det: det || "", ev: e});
+  if(e.why === "critical") return row("BATTERY CRITICAL" + pct, "Windows hibernates the PC at its critical level, whatever the console asks");
+  if(e.why === "low") return row("BATTERY LOW" + pct, "Windows' low-battery level: the PC needed mains power");
+  if(e.why === "saver") return row("BATTERY SAVER " + (e.saver ? "ON" : "OFF"));
+  if(e.ac === true) return row("ON MAINS" + pct + (e.charging ? ", charging" : ""));
+  if(e.ac === false) return row("ON BATTERY" + pct, "keep-awake does not stop Windows hibernating the PC at critical battery");
+  return row("POWER SOURCE UNKNOWN", "the PC's power source could no longer be read");
 }
 // ⚠ A GAP IN THE RECORDING SAYS WHAT IT IS (2026-12-12). The session log could not be written from `from` to `to` - the
 // drive gone, the PC asleep with the file open - and this record closes it: how many records the console held and
@@ -835,7 +876,43 @@ function sessionAt(absT){
                     + (pv.run ? ", " + pv.run : "") + (pv.behavior ? " " + pv.behavior : "")
                     + (pv.wp_total ? ", wp " + (pv.wp_index != null ? pv.wp_index : "?") + "/" + pv.wp_total : "") + (pv.armed ? ", armed" : "") + ")"
                   : (man ? "Continues no earlier recording." : "");
-  return {vessel, port, mode: String((man && man.mode) || window._mode || "—").toUpperCase(), build, tz: tzTxt, prev};
+  return {vessel, port, mode: String((man && man.mode) || window._mode || "—").toUpperCase(), build, tz: tzTxt, prev, pc: pcAt(absT)};
+}
+// THE PC THE CONSOLE RAN ON, at the cursor (2026-12-13): held awake or not, its power, how many sleeps or stalls so far -
+// from the last state record's `host` block. ⚠ A `host` THAT IS NOT AN OBJECT IS NO BLOCK: until 2026-12-13 the frame's
+// `host` was the real link's address - a string, or null - and every older recording carries that. ⚠ AND "HELD" SAYS
+// AGAINST WHAT: a keep-awake request stops the idle timer only, never the lid, the power button or a critical battery.
+const PC_AWAKE = {
+  held: "held awake against its idle timer only", idle: "not held: disarmed and idle", off: "keep-awake OFF",
+  unavailable: "keep-awake not available", refused: "keep-awake REFUSED by Windows", dead: "its watch had stopped",
+};
+function pcAt(absT){
+  const s = lastStateAt(absT), b = s && s.host;
+  if(!b || typeof b !== "object" || Array.isArray(b)) return "—";
+  const p = b.power && typeof b.power === "object" ? b.power : null;
+  const pct = p && typeof p.battery_pct === "number" && Number.isFinite(p.battery_pct) ? " " + p.battery_pct + "%" : "";
+  const n = typeof b.gaps === "number" && b.gaps > 0 ? b.gaps : 0;
+  return [(PC_AWAKE[b.awake] || "keep-awake not reported") + (b.awake === "held" && b.display ? ", the display too" : ""),
+          !p ? null : p.ac === true ? "on mains" + pct + (p.charging ? ", charging" : "") : p.ac === false ? "ON BATTERY" + pct : "power source unknown",
+          n ? n + (n === 1 ? " sleep or stall" : " sleeps or stalls") + " so far" : null].filter(Boolean).join(" · ");
+}
+// ⚠ A PAGE THAT STOPPED BECAUSE THE PC UNDER IT SLEPT IS NOT A PAGE FAULT (2026-12-13). A sleep of the PC stops the page
+// too, and after the wake the page records the gap as its own: a page_stall (it began on screen), a page_asleep (the tab's
+// sleep watch). One that a host_gap covers by half its length or more is said to be the PC's: a row reading PAGE STALL and
+// nothing more would send whoever reviews the session to the browser for what the PC did. A page_asleep marked `planning`
+// too - a route search the PC slept in the middle of ends as a plan ends, and most of its gap was the sleep. Once, at
+// load: not per frame.
+function hostFinish(){
+  for(const m of PB.pageGaps){
+    const e = m.ev || {}, stall = e.kind === "client:page_stall";
+    const len = stall ? (+e.gap_ms || 0) / 1000 : +e.gap_s || 0;
+    if(!(len > 0)) continue;
+    const g = PB.hostGaps.find((h) => Math.min(m.t, h.to) - Math.max(m.t - len, h.from) >= len / 2);   // half of it, or more
+    if(!g) continue;
+    m.tag = g.how === "stall" ? "console stalled" : "PC asleep";
+    m.det = (g.how === "stall" ? "the console stalled at the same time: the PC, not this page"
+             : (g.how === "wall" ? "the PC was probably asleep" : "the PC was asleep") + ", not a fault of the page") + " · " + m.det;
+  }
 }
 function fmtOffset(s){
   if(s == null || !Number.isFinite(+s)) return "";
@@ -870,7 +947,7 @@ function pbFinish(){
   PB.envState.sort(byT);
   for(const k of ["manifest", "vessel", "port"]) PB.meta[k].sort(byT);
   PB.incidents.sort(byT);
-  aisModelFinish(); tgtFinish(); plansFinish(); runsFinish(); epiFinish(); stripFinish(); tzFinish();
+  aisModelFinish(); tgtFinish(); plansFinish(); runsFinish(); epiFinish(); stripFinish(); tzFinish(); hostFinish();
   // the track's Web-Mercator position at zoom 0, once: render scales it per frame instead of projecting every fix again
   for(const f of FIXES){ const m = mercUnit(f.lat, f.lon); f.mx = m.x; f.my = m.y; }
 }
@@ -1961,6 +2038,7 @@ function applyAt(ptv){
   const ss = sessionAt(absT);
   $("#s_vessel").textContent = ss.vessel; $("#s_port").textContent = ss.port; $("#s_mode").textContent = ss.mode;
   $("#s_build").textContent = ss.build; $("#s_tz").textContent = ss.tz; $("#s_prev").textContent = ss.prev;
+  $("#s_pc").textContent = ss.pc;
   runsHighlight(absT);
   $("#l_count").textContent = c.lines.length ? c.lines.length + " line(s)" : "";
   setHtml($("#l_table"), (c.lines.length ? "<table>" + c.lines.map((L,i)=>`<tr><td>L${i+1}</td><td>${Math.round(L.len_m||0)} m</td><td>${fmtDur(L.plan_s||0)}</td><td>${L.actual_s? fmtDur(L.actual_s) : "--"}</td></tr>`).join("") + "</table>" : "—")

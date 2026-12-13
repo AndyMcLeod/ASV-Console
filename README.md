@@ -506,6 +506,7 @@ python asv_console.py --sim --browser none --port 8791   # headless, no auto-ope
 python asv_console.py --sim --vessel ben_cworker4        # start on a different vessel profile
 python asv_console.py --sim --single-window               # one window (no controls window)
 python asv_console.py --sim --ais-collect-km 250          # collect a wider AIS area (sparse feed coverage)
+python asv_console.py --sim --no-keep-awake               # do not keep this PC awake while she runs
 ```
 
 **Windows: `start_sim.bat`** is the same thing for a double-click, and is what a desktop
@@ -1787,6 +1788,14 @@ deliberately not offered** — with no page there is no certified clear disc, so
 command a direct bearing through whatever lies between with no ladder watching; a pause is
 the only answer that commands *less* motion rather than *different* motion, and the cost is
 that she drifts on the set while she is stopped.
+
+**Before a mission, put the console's PC on mains power, and read what its lid and power button
+do.** While she is armed or a run is in progress the console holds the PC's idle timer off, and it
+says at its start and in the HISTORY list at each arm what that cannot stop: the lid and the power
+button where Windows' settings make them sleep the PC, and the hibernate at critical battery. A
+sleep anyway is recorded and said when the PC wakes; one longer than 45 s usually stands her down,
+and SUPERVISION LOST then names the sleep. Ops manual 16.1.1 is the one check no suite can make: a
+real sleep of about a minute with the simulator armed and running, and what should then be seen.
 
 A page that **loaded mid-run** can also now name the leg she is on. `runRoute` is the array
 *this page* installed, so a reloaded tab had none, `indexedRoute()` answered null for the
@@ -6438,6 +6447,43 @@ write was tried. Now a refused write opens a **gap**, and the recording goes on:
 Keep the console's folder (or `--state-dir`) on a fixed drive: a memory card or a USB drive can drop
 out when the PC sleeps (`tests/log_survives.py`, `tests/rec_pill.js`, `tests/playback_cards.js` 9b-9d).
 
+**The PC is held awake while she runs, and a sleep is recorded (2026-12-13).** The same passage
+lost half its record to the PC sleeping under the console, and nothing said so: the run loop cuts
+any long step to one second, so the only trace of a sleep in a recording was a jump in the
+records' times. Now the console watches its PC once a second (`HostWatch`, on a thread of its own):
+
+- **A sleep is measured, not guessed**: two clocks, one that counts the time asleep and one that
+  does not (`GetTickCount64` and `QueryUnbiasedInterruptTime` on Windows, `CLOCK_BOOTTIME` and
+  `CLOCK_MONOTONIC` on Linux), half a second or more apart across one pass is a sleep of the
+  difference; a pass 30 s late with the clocks agreeing is the console stalling. Each is one
+  `host_gap` record, one line on the console's window, and one banner on the page -
+  `⚠ THIS PC WAS ASLEEP for 1 min 0 s (14:02:11 to 14:03:11): the console did not run` - in
+  place of the page's own stall and tab-asleep banners for the same gap.
+- **It is held awake while she is armed or a run is in progress**: the console asks Windows
+  (`SetThreadExecutionState`, from the watch's own thread) to hold off the idle timer, and the
+  display too while a run is in progress, and lets go at disarm; each change is a `host_awake`
+  record. **It stops the idle timer and nothing else**: closing the lid, the power button and
+  Windows' hibernate at critical battery still sleep the PC. The console READS what the lid and
+  the power button do (through powrprof, never written) and says it at its start and in the
+  HISTORY list at each arm; changing them is the operator's (ops manual 16.1.2).
+- **The power is recorded**: the source and the battery at the start and at each change - onto
+  battery, back on mains, low, critical, battery saver - as `host_power`. While she is armed the
+  ALERTS card shows an amber ON BATTERY bar off mains power, and a red NOT KEPT AWAKE bar when
+  Windows refused the request or the watch has stopped.
+- **A stand-down at the wake says why**: a sleep longer than the hull's supervision limit (45 s)
+  leaves no tab supervising her, and SUPERVISION LOST now names the sleep, or the stall, instead of
+  blaming a browser tab.
+- **The frame carries `host`** - `{awake, display, power, sleeps_on, asleep, gaps}`, `awake` one of
+  `held`, `idle`, `off`, `unavailable`, `refused`, `dead` - and the link's address, which was the
+  frame's `host`, is now `link_host`. Playback shows the sleeps, stalls and power changes as rows,
+  and the PC on the Session card.
+- While a run is in progress the supervising chart page also holds a Screen Wake Lock, so the
+  screen in front of it does not dim or lock; the read-only port never does.
+
+Ops manual 13.8.3 and 16.1, tech manual 5.3.14 and 6.3 (`tests/host_watch.py`, `tests/host_page.js`,
+`tests/playback_mission.js` 8b-8g, `tests/supervision_standdown.py` 14-14e, `tests/http_contract.py`
+16b-16g).
+
 **What the console keeps on disk, and the room left.** Nothing is ever deleted. The console
 MEASURES - at start and every 30 minutes, on its own thread - what `logs/` and
 `charts/` occupy on the drive and what they hold (on a drive with large allocation units,
@@ -6478,6 +6524,14 @@ settings or logs; `tests/state_dir.py` fails if a suite starts a console without
 suite leaves a temp folder behind - a crash included. A suite that ends in `os._exit` removes its
 folders by hand: `os._exit` skips `atexit`, so a cleanup registered there never ran
 (`tests/speed_knots.py` had left one folder in your temp folder per run).
+
+**`--no-keep-awake`** stops the console asking Windows to keep this PC awake while she is armed or
+a run is in progress (see "The PC is held awake while she runs" above). The console then says
+`Keep-awake: OFF` at its start, and the PC may sleep on its idle timer in the middle of a mission.
+Every console a suite starts passes it (`tests/lib/console_state.py`), so no suite holds the PC
+awake; `tests/state_dir.py` 1c fails a launch without it - but for the one console
+`tests/http_contract.py` 16e-16g starts on the default path, never armed and sent no POST, to read
+what the operator runs.
 
 **`--mission PATH`** keeps this console's **plan** at PATH instead of `mission.json` - its
 `.bak1..5` history beside it - and everything else where it would be. It wins over `--state-dir`
@@ -6904,6 +6958,26 @@ model that built to nothing from features that should be keep-outs, do not. The 
 never reads "clear" over water nobody read. And where there is no model while she runs, the
 page says so: the red GUARD OFF bar on the ALERTS card, with the reason, for as long as the run
 lasts and the guard is off, on the supervising tab only, and once in the History.
+
+```
+python tests/host_watch.py
+node tests/host_page.js
+```
+
+**The console's PC** — that the console watches the PC it runs on, and holds it awake only while
+she is armed or a run is in progress: a sleep measured by two clocks, one that counts the time
+asleep and one that does not, and never guessed from lateness, is one `host_gap` record, one line
+on the console's window and one banner on the page; the power is recorded at the start and at each
+change; the keep-awake is asked only on the watch's own thread, only on a change, and let go at
+disarm and as the console stops. Every clock and Windows call there is a fake but reads - the
+clocks, the power status, and the lid and power button settings, which it reads and changes none -
+and one release that asks for nothing. On the page, the red NOT KEPT AWAKE and amber ON BATTERY
+bars stand on the ALERTS card while she is armed, each arm says what keep-awake cannot stop, the
+page's own stall and tab-asleep banners give way to the PC's for the same gap, and SUPERVISION
+LOST names a sleep when that is why no tab supervised her. A real console started without
+`--no-keep-awake`, never armed, says idle and records its power at the start on Windows
+(`tests/http_contract.py` 16e-16g). No suite puts the PC to sleep: ops manual 16.1.1 is a check
+made once on each PC the console runs on.
 
 ```
 node tests/chart_box.js

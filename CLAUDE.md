@@ -90,8 +90,14 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   water and commands are planned there, held to the water read as they are near a coast; a model that built nothing
   from features that should be keep-outs is NOT trusted; every `run_end` carries `guard_s`, the run's seconds by the
   guard's rung; the page says GUARD OFF in red while a run is in progress with no model
-  (`tests/guard_open_water.js`). **Steps 3-9 are not started**: the PC held awake while she runs, and a sleep
-  recorded; every order saying who gave it; leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
+  (`tests/guard_open_water.js`). **Step 3, the PC held awake while she runs, and a sleep recorded**: the console holds
+  the PC it runs on awake while she is armed (the display too while a run is in progress) and lets go at disarm; it
+  records every sleep or stall of that PC (`host_gap`), its power (`host_power`) and what it holds (`host_awake`), reads
+  what the lid and the power button do and changes neither; the page says NOT KEPT AWAKE and ON BATTERY while she is
+  armed and one banner at a wake, and the stand-down names a sleep (`tests/host_watch.py`, `tests/host_page.js`).
+  Keep-awake stops only the idle timer: the lid, the power button and Windows' hibernate at critical battery still
+  sleep the PC. The real sleep is the operator's to check (the operations manual's pre-mission checklist).
+  **Steps 4-9 are not started**: every order saying who gave it; leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
   options, off until set); vessels under way (the traffic service's fix age made honest, an age column, the guard's
   word when it cannot place one - the closest-approach advisory and encounter records PARKED until a receiver is
   fitted); the chart image check split, not skipped; load and passage records; the simulator's speed-up law into the
@@ -290,6 +296,9 @@ levels, NOAA NDBC buoys, NOAA chart tiles. All cached under `charts/`
   grip look broken, then proved it was); and `javascript_tool` caps at ~30 s, so long waits
   belong in a `setInterval` sampler read back by a later call — but note a **hidden browser
   pane throttles timers to ~1/min**, so trust the outcome, not the sample density.
+- **Every console a suite starts passes `--no-keep-awake`** (`ConsoleState.args()` carries it): without it the console
+  asks Windows to hold this PC awake while it is armed. `tests/state_dir.py` 1c reads every launch in `tests/` and
+  allows exactly one without it - `tests/http_contract.py`'s, which is never armed and so asks for nothing.
 - Windows/store-Python gotcha: a stray server process can hold the port and serve
   stale code. Check `netstat -ano | grep :<port>` and `taskkill //F //PID <n>`
   before retesting server changes.

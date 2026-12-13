@@ -29,6 +29,11 @@ WHAT THIS SUITE OWNS.
   * the WINDOW: one try, after she is already stopped.
   * the vessel setting, both validated at load and defaulted at read.
   * `Engine.start`'s refusal while the latch is up, and the one thing that releases it.
+  * the stand-down's WORDS when this PC slept or the console stalled (14-14e, 2026-12-13): she is still stood down
+    at the wake - a console that was not running was not supervising - and where a gap HostWatch measured covers
+    the silence (it began after the last beat, and without it the silence would not have reached the limit) the
+    reason names it: THIS PC WAS ASLEEP for ... / THE CONSOLE STALLED for .... Anything else keeps the old words,
+    exactly. Driven by a real HostWatch on fake clocks (tests/host_watch.py owns the watch itself).
 
 WHY A PAUSE AND NOT A HOLD. `pause` is the only one of the four answers that commands LESS motion rather than
 DIFFERENT motion: the vessel's own pause zeroes her speed and `run="paused"` keeps the plan and her place in it,
@@ -63,6 +68,10 @@ PROVEN BY MUTATION - the mutations run against a sidecar copy of asv_console.py 
     the latch gate not keyed on run == "paused"                      -> 9c
     the latch not spent on a Start that gets through                 -> 9c
     Supervision and StandDown aged on time.time() again (2026-11-29) -> 13, 13b (run on 1f63658, the code before)
+    the stand-down never names the PC's sleep (2026-12-13)           -> 14, 14b, 14e
+    a sleep named that did not cover the silence (the rule dropped)  -> 14c
+    gaps sought after the stand-down, not after the last beat        -> 14, 14e
+    gap_in without its live measure (the stand-down ticks first)     -> 14b (and tests/host_watch.py 25)
 """
 
 import importlib.util as _ilu
@@ -84,7 +93,8 @@ sys.excepthook = _crash_report
 # ⚠ THE APP DIRECTORY GOES FIRST ON THE PATH. Without it `import currents` inside asv_console resolves to
 # tests/currents.py - sys.path[0] is the SCRIPT's directory - which runs that suite and exits 0, so this file
 # prints another file's output and "passes".
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# (ASV_APP: a sidecar copy of the app, for a console mutation run - 2026-12-13; without it, this tree)
+APP = os.path.abspath(os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, APP)
 
 fails = 0
@@ -591,6 +601,105 @@ check("13b. ... and a step BACK after the tab died does not hold the stand-down 
       "time she is stood down (was: a -300 s step left her running unwatched for minutes)",
       back[0] is not None and abs(back[0] - (secs13 + 1.0)) < 0.5 and back[1] == 1,
       "quiet_s %r after %.0f s, pauses %d" % (back[0], secs13 + 1.0, back[1]))
+restore_vessel()
+
+# ── 14. THE WORDS NAME THIS PC'S SLEEP WHEN ONE COVERS THE SILENCE (the plan of 2026-12-12, decision 3) ──────────────
+# Supervision's ages are on the monotonic clock, which on Windows counts the time the PC sleeps: a sleep of
+# supervisor_lost_s or more while she runs stands her down at the wake - rightly, since nothing supervised her while the
+# console was not running - but the words blamed a browser tab ("No browser tab has supervised for 66 s") that nobody
+# had closed. Now, where this PC's watch (HostWatch, tests/host_watch.py) saw a gap that began after the last beat and
+# was long enough that the silence without it would not have reached the limit, the words say what happened. Driven
+# with a REAL HostWatch on fake clocks, so the stand-down's `now` and the watch's own clock are checked together.
+class PcClocks:
+    """This PC's clocks, faked (tests/host_watch.py has the full set): `count` counts the time asleep, `awake` does
+    not, `wall` is the wall clock and `mono` the console's monotonic clock - the stand-down's `now`."""
+
+    def __init__(self, t=5000.0, wall=1797163784.0):
+        self.count = self.awake = self.mono = t
+        self.wall = wall
+
+    def run(self, s):
+        self.count += s
+        self.awake += s
+        self.mono += s
+        self.wall += s
+
+    def asleep(self, s):
+        """The PC asleep for s seconds - numbers moved, nothing slept."""
+        self.count += s
+        self.mono += s
+        self.wall += s
+
+
+def stand_down_words(asleep_s, quiet_before_s=5.0, how="suspend", watch=True, record=True):
+    """The stand-down's reason after `quiet_before_s` of silence with the console running, then `asleep_s` with it not
+    running (the PC asleep, or the console stalled), then the first tick - after the watch's pass (`record`) or before
+    it. (why, quiet_s, the gap's wall-clock ends)."""
+    restore_vessel()
+    sup, sd, eng, log, opened = world()
+    ck = PcClocks()
+    w = _C.HostWatch(calls={"clock": lambda: (ck.count, ck.awake), "pair": True, "power": None, "settings": None,
+                            "set_state": None},
+                     state_fn=lambda: {"run": "running", "armed": True, "estop": False, "behavior": "survey"},
+                     log_fn=lambda: None, say_fn=lambda m, e=True: None, wall_fn=lambda: ck.wall,
+                     mono_fn=lambda: ck.mono)
+    w.pass_once()
+    beat_at = ck.mono                            # a tab's last beat
+    for _ in range(int(quiet_before_s)):         # the watch passes once a second while the console runs (a longer
+        ck.run(1.0)                              # step between two passes is a stall, and it would say so)
+        w.pass_once()
+    ends = [ck.wall]
+    if how == "suspend":
+        ck.run(0.5)
+        ck.asleep(asleep_s)
+        ck.run(0.5)
+    else:                                        # the console stalled: the PC awake, this process not running
+        ck.run(asleep_s + 1.0)
+    ends.append(ck.wall)
+    if record:
+        w.pass_once()
+    _C.HOST = w if watch else None
+    try:
+        quiet = ck.mono - beat_at
+        sd.tick(quiet, {"holder": "tab-a"}, now=ck.mono)
+    finally:
+        _C.HOST = None
+    return (eng.pauses[0]["why"] if eng.pauses else None), quiet, ends
+
+
+def hms(t):
+    return _time.strftime("%H:%M:%S", _time.localtime(t))
+
+
+OLD_WORDS = ("SUPERVISION LOST - the way is off and the plan is held. No browser tab has supervised for %.0f s, so no "
+             "clearance guard or speed governor has been running. Press Continue when a chart window is back and you "
+             "have looked at the water.")
+
+why14, q14, ends14 = stand_down_words(60.0)
+check("14. a 60 s sleep of this PC covering the silence: she is still stood down at the wake, and the words NAME THE "
+      "SLEEP - how long, from when to when, the console not running - instead of blaming a browser tab",
+      why14 is not None and why14.startswith("SUPERVISION LOST - the way is off and the plan is held. THIS PC WAS ASLEEP "
+                                             "for 1 min 0 s (%s to %s) and the console did not run: no browser tab "
+                                             "has supervised for %.0f s, so no clearance guard"
+                                             % (hms(ends14[0]), hms(ends14[1]), q14)),
+      why14)
+why14b, q14b, _ = stand_down_words(60.0, record=False)
+check("14b. ... named too when the stand-down ticks first after the wake, before the watch has passed over the gap "
+      "(measured live from the clocks)",
+      why14b is not None and "THIS PC WAS ASLEEP for 1 min 0 s" in why14b, why14b)
+why14c, q14c, _ = stand_down_words(3.0, quiet_before_s=50.0)
+check("14c. a sleep too short to have made the difference - the silence had reached the limit without it - keeps the "
+      "old words: it is not the reason no tab supervised her",
+      why14c == OLD_WORDS % q14c, why14c)
+why14d, q14d, _ = stand_down_words(60.0, watch=False)
+why14d2, q14d2, _ = stand_down_words(0.0, quiet_before_s=50.0)
+check("14d. no watch (HOST None), or a watch that saw no gap: the old words, exactly",
+      why14d == OLD_WORDS % q14d and why14d2 == OLD_WORDS % q14d2, "%r | %r" % (why14d, why14d2))
+why14e, q14e, ends14e = stand_down_words(50.0, how="stall")
+check("14e. a STALL of the console (the PC awake, the clocks agreeing) is named as that, not as a sleep",
+      why14e is not None and ("THE CONSOLE STALLED for 50 s (%s to %s): no browser tab has supervised for %.0f s"
+                              % (hms(ends14e[0]), hms(ends14e[1]), q14e)) in why14e
+      and "ASLEEP" not in why14e, why14e)
 restore_vessel()
 
 print("")

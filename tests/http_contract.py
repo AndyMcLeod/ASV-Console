@@ -158,7 +158,9 @@ def _crash_report(_t, _e, _tb):
 sys.excepthook = _crash_report
 
 
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# (ASV_APP: a sidecar copy of the app, for a console mutation run - 2026-12-13, as tests/state_dir.py takes one;
+#  without it, this tree)
+APP = os.path.abspath(os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(APP, "asv_console.py")
 
 fails = 0
@@ -445,6 +447,7 @@ proc = subprocess.Popen([sys.executable, "asv_console.py", "--sim", "--browser",
                         cwd=APP, stdout=srvlog, stderr=subprocess.STDOUT)
 no_response, not_json, roc_dead = [], [], []
 get_dead, get_hung, get_retried, sse = [], [], [], (None, "", b"")
+host_frame = {"unreadable": "the suite did not reach the read"}     # 16b-16d
 try:
     up = False
     for _ in range(80):
@@ -552,6 +555,14 @@ try:
     # parses, and the encoder serving /api/enc writes NaN, which the page's JSON.parse throws on - the whole chart lost
     nan_code, _nan_n = getp(port, "/api/enc?bbox=-70.75,43.05,-70.74,43.06&min_depth=nan", timeout=25)
     check("9c. /api/enc?min_depth=nan is a 400 in words, not a chart with NaN in it", nan_code == 400, "code %r" % (nan_code,))
+
+    # THIS PC'S BLOCK (2026-12-13), read here and judged after the console stops (16b-16d): the console every suite
+    # starts passes --no-keep-awake (ConsoleState.args), so its frame must say so
+    try:
+        host_frame = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/api/state" % port, timeout=10)
+                                .read().decode("utf-8"))
+    except Exception as e:                       # noqa: BLE001 - judged below, as a failed check
+        host_frame = {"unreadable": "%s: %s" % (type(e).__name__, e)}
 
     NET_GETS = {"/api/tide": 60, "/tiles/12/1/1.png": 30}
 
@@ -689,6 +700,132 @@ check("16. the console logged NO exception while serving ANY of them",
       lambda: not tb,
       lambda: ("%d line(s), first: %s" % (len(tb), tb[0][:90])) if tb
       else "a correctly-answered request can still kill its handler thread")
+
+# --- THIS PC (2026-12-13): the keep-awake's own flag, on the console every suite starts ------------------------------ #
+HOST_BLK = host_frame.get("host") if isinstance(host_frame, dict) else None
+HOST_KEYS = {"awake", "display", "power", "sleeps_on", "asleep", "gaps"}
+# every string the block may hold, by the contract: what is held, how a gap was measured, the controls that stop the PC
+HOST_WORDS = {"held", "idle", "off", "unavailable", "refused", "dead", "suspend", "stall", "wall", "lid", "power button"}
+
+
+def _strings(o):
+    if isinstance(o, str):
+        yield o
+    elif isinstance(o, dict):
+        for k, v in o.items():
+            yield from _strings(v)
+    elif isinstance(o, (list, tuple)):
+        for v in o:
+            yield from _strings(v)
+
+
+check("16b. --no-keep-awake is accepted, and the frame's `host` block says awake \"off\" with the display not held - "
+      "the console a suite starts asks Windows for nothing",
+      lambda: isinstance(HOST_BLK, dict) and HOST_BLK.get("awake") == "off" and HOST_BLK.get("display") is False,
+      lambda: json.dumps(HOST_BLK if HOST_BLK is not None else host_frame)[:300])
+check("16c. ... and the block holds the contract's six keys and no string but the contract's own words - no PC name, "
+      "no user name, no path",
+      lambda: isinstance(HOST_BLK, dict) and set(HOST_BLK) == HOST_KEYS
+      and all(s in HOST_WORDS for s in _strings(HOST_BLK))
+      and socket.gethostname().lower() not in json.dumps(HOST_BLK).lower(),
+      lambda: "keys %s; strings %s" % (sorted(HOST_BLK) if isinstance(HOST_BLK, dict) else None,
+                                      sorted(set(_strings(HOST_BLK)))))
+check("16d. ... and the console said so at start: \"Keep-awake: OFF (--no-keep-awake)\"",
+      lambda: "Keep-awake: OFF (--no-keep-awake)" in server_out,
+      lambda: next((ln.strip()[:160] for ln in server_out.splitlines() if "Keep-awake" in ln), "no Keep-awake line"))
+
+# --- THIS PC (2026-12-13): THE PATH THE OPERATOR RUNS, on one console that is NEVER ARMED --------------------------- #
+# Every other console a suite starts passes --no-keep-awake, so the default - keep-awake on - was read end to end by no
+# suite. This one leaves the flag off, and so that it asks Windows for nothing it is never armed and is sent no POST:
+# the watch makes a keep-awake call only on a change of what she needs (HostWatch._awake_pass), and a console that
+# stays disarmed and idle needs nothing - 16g fails if its log holds a host_awake record of any kind, which every
+# request, accepted or refused, writes. tests/state_dir.py 1c names this launch as the one allowed without the flag.
+# On Windows it reads "idle" and records its power at start; on any other system "unavailable", and no power record.
+# PROVEN BY MUTATION (2026-12-13) - 9 mutations RUN on a sidecar copy of the console (ASV_APP), 9 caught, none by a
+# crash of the suite, and none able to make a keep-awake request (each moves a word, a record or the flag toward off):
+#   a disarmed console's frame says held, not idle                      -> 16e
+#   main() builds the watch with keep-awake off whatever the flag says  -> 16e, 16f, 16g
+#   Windows said to be a system with no keep-awake                      -> 16e, 16f
+#   the startup line without "or a run is in progress"                  -> 16f
+#   the startup line without what the lid and the power button still do -> 16f
+#   the power button left out of the startup line                       -> 16f
+#   no host_power record at the start                                   -> 16g
+#   a key the contract does not have in the power block and its record  -> 16g
+#   host_awake "off" written at start with keep-awake on                -> 16g
+AW = ConsoleState(prefix="asv_test_keepawake_on_")
+aw_log = tempfile.TemporaryFile(mode="w+")
+aw_port = free_port()
+aw_proc = subprocess.Popen([sys.executable, "asv_console.py", "--sim", "--browser", "none", "--port", str(aw_port),
+                            "--no-ais-service", "--state-dir", AW.dir, "--no-stream-predictions",
+                            "--notices-source", "off"],
+                           cwd=APP, stdout=aw_log, stderr=subprocess.STDOUT)
+aw_frame = {"unreadable": "the console did not come up"}
+try:
+    for _ in range(160):
+        try:
+            aw_frame = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/api/state" % aw_port, timeout=2)
+                                  .read().decode("utf-8"))
+            break
+        except Exception as e:                   # noqa: BLE001 - judged below, as a failed check
+            aw_frame = {"unreadable": "%s: %s" % (type(e).__name__, e)}
+            time.sleep(0.25)
+finally:
+    aw_proc.terminate()
+    try:
+        aw_proc.wait(timeout=10)
+    except Exception:                            # noqa: BLE001
+        aw_proc.kill()
+aw_log.seek(0)
+aw_out = aw_log.read()
+aw_log.close()
+AW_WIN = os.name == "nt"
+AW_BLK = aw_frame.get("host") if isinstance(aw_frame, dict) else None
+AW_LINE = next((ln.strip() for ln in aw_out.splitlines() if "Keep-awake:" in ln), "")
+try:
+    _aw_dir = AW.path("logs")
+    _aw_file = sorted(f for f in os.listdir(_aw_dir) if f.endswith(".jsonl"))[-1]
+    with io.open(os.path.join(_aw_dir, _aw_file), encoding="utf-8") as _f:
+        AW_RECS = [json.loads(ln) for ln in _f if ln.strip()]
+except Exception as e:                           # noqa: BLE001 - judged below, as a failed check
+    AW_RECS = [{"kind": "unreadable", "why": "%s: %s" % (type(e).__name__, e)}]
+AW_POWER = [r for r in AW_RECS if r.get("kind") == "host_power"]
+AW_AWAKE = [r for r in AW_RECS if r.get("kind") == "host_awake"]
+POWER_KEYS = {"ac", "battery_pct", "charging", "saver", "left_s", "no_battery", "why"}
+
+
+def _aw_line_ok():
+    """The startup line agrees with the frame: what it says the lid and the power button still do is what sleeps_on
+    lists (Windows), or it says keep-awake is not available (any other system)."""
+    if not AW_WIN:
+        return AW_LINE == "Keep-awake: not available on this system - its own sleep settings apply"
+    on = AW_BLK.get("sleeps_on") if isinstance(AW_BLK, dict) else "no block"
+    if not AW_LINE.startswith("Keep-awake: this PC is held awake while she is armed or a run is in progress"):
+        return False
+    if on is None:
+        return "What the lid and the power button do could not be read" in AW_LINE
+    low = AW_LINE.lower()
+    return isinstance(on, list) and ("closing the lid still" in low) == ("lid" in on) \
+        and ("pressing the power button still" in low) == ("power button" in on)
+
+
+check("16e. WITHOUT --no-keep-awake - the path the operator runs - a console that is not armed says awake \"idle\" "
+      "(\"unavailable\" on a system that is not Windows), the display not held: not \"off\", and not \"held\"",
+      lambda: isinstance(AW_BLK, dict) and set(AW_BLK) == HOST_KEYS
+      and AW_BLK.get("awake") == ("idle" if AW_WIN else "unavailable") and AW_BLK.get("display") is False,
+      lambda: json.dumps(AW_BLK if AW_BLK is not None else aw_frame)[:300])
+check("16f. ... and its startup line says this PC is held awake while she is armed or a run is in progress, and names "
+      "what the lid and the power button still do as the frame's sleeps_on lists them (or that keep-awake is not "
+      "available on this system)",
+      _aw_line_ok,
+      lambda: "%r; sleeps_on %s" % (AW_LINE[:200], json.dumps(AW_BLK.get("sleeps_on") if isinstance(AW_BLK, dict)
+                                                              else None)))
+check("16g. ... and its session log: a host_power with why \"start\" first, with the contract's fields (none on a system "
+      "that is not Windows) - and NO host_awake record of any kind: never armed, it asked Windows for nothing",
+      lambda: any(r.get("kind") == "session_start" for r in AW_RECS) and not AW_AWAKE
+      and (bool(AW_POWER) and AW_POWER[0].get("why") == "start"
+           and set(AW_POWER[0]) - {"t", "iso", "kind"} == POWER_KEYS if AW_WIN else not AW_POWER),
+      lambda: "host_power %s; host_awake %s; %d records" % (json.dumps(AW_POWER[:1])[:200],
+                                                            json.dumps(AW_AWAKE)[:160], len(AW_RECS)))
 
 # --- the SECOND HTTP surface: ais_service.py ------------------------------- #
 # It is a separate process on its own port with its own handler, so the console's checks say

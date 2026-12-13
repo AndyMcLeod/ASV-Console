@@ -125,6 +125,7 @@ c.push(TBL(["Option", "Effect"], [
   ["`--ais-nmea <proto[:host]:port>`", "A local receiver's NMEA feed: `udp:10110` listens on UDP port 10110, `tcp:<host>:<port>` connects to a stream served there. Give it once for each receiver. Naming one adds `nmea` to the sources by itself"],
   ["`--ais-opencpn <[host:]port>`", "Read the traffic OpenCPN relays, from its TCP output at this port (host 127.0.0.1 unless you give one). Naming it adds `opencpn` to the sources by itself; `--ais-source auto,opencpn` without it reads 127.0.0.1:10110"],
   ["`--no-log`", "Do not record the session"],
+  ["`--no-keep-awake`", "Do not keep this PC awake. Without it, the console asks Windows to hold off the PC's own sleep while she is armed or a run is in progress, and lets go when she is disarmed (13.8.3). With it, the PC may sleep on its idle timer in the middle of a mission: the console says so at the start, and each time she is armed."],
   ["`--state-dir <folder>`", "Keep the plan, settings and session logs in another folder instead of beside the program. The test suites use this so they never touch your own files."],
   ["`--mission <file>`", "Keep the PLAN in this file instead of mission.json (its backups beside it), and everything else where it would be. It wins over --state-dir for the plan alone: a second console on a copy of a plan, or a rehearsal on a fixture, never touches yours."],
   ["`--fetch-charts \"LAT,LON,RADIUS_KM\"`", "Download the chart PICTURE - the tiles the chart displays - for a circle of RADIUS_KM kilometers round the point, into the chart cache (the charts folder beside the program), then exit: the console itself does not start. It ends by saying how many tiles it fetched, already had and could not fetch, and stops at 6,000 tiles: if it says the cap was reached, shrink the circle.\n\nIt does not fetch the chart features the keep-out model is built from: to cache those for an area, see 13.4.1."],
@@ -187,6 +188,7 @@ c.push(TBL(["Field", "Meaning"], [
   ["`UNITS`", "The display units — click to switch between METRIC (every LONG distance in kilometers, fuel in liters) and SAE (nautical miles and US gallons); persisted. See the note below for what deliberately does not follow it."],
   ["`TIME`", "Local · UTC"],
 ], [1900, 7460]));
+c.push(P("**What the console's PC says is not on this bar.** While she is armed, a PC that is not being kept awake, or that is running on its battery, is said by a bar on the ALERTS card: NOT KEPT AWAKE in red, ON BATTERY in amber (13.8.3). The card and everything else it carries are in 11.1.7."));
 c.push(NOTE("DISPLAY UNITS", "The UNITS pill (METRIC or SAE) changes DISPLAY only — every stored and transmitted value stays metric, so nothing about the mission, the vessel files or the wire changes with it."));
 c.push(P("It applies to LONG distances - route lengths, distance remaining, HOME range, off-track distance and tide-station distances, in kilometers or nautical miles - and to FUEL, in liters or US gallons: the mission card's fuel and RTH point, the fuel pill, the low-fuel alerts and a passage's refuel words."));
 c.push(P("Some readings deliberately do NOT follow it: SHORT distances (line spacing, buffers, draft, depths and the LINES table) always read in meters, because 25 m of spacing is an unusable 0.0135 nm; chart-tile soundings stay in feet, as charted; and the AIS card always reads nautical miles, whatever the pill says; and a battery reads volts in both. In the two-window layout the choice applies to both windows at once."));
@@ -1630,6 +1632,7 @@ c.push(NOTE("THE GUARD KNOWS SHE SLOWS IN GEAR", "When the clearance guard offer
 c.push(P("A boat already told LOW (the console slowing her ahead of a turn) but still well above it is treated as slowing, not as slow: the guard can still choose to slow rather than stop her, and it keeps the throttle low until the water ahead is clear at the speed she would go back to."));
 c.push(H3("11.1.7  The alerts card and the guard bar"));
 c.push(NOTE("THE ALERTS CARD", "Every message the console puts up, and every button that answers one, is on ONE card: the guard bar, the standing banner, the flash note, and beneath them the last six banners, notes and refusals with their times."));
+c.push(P("**Bars stand on it while there is something to put right:** GUARD OFF (below), a lock transit's (6.1.3), NOT KEPT AWAKE and ON BATTERY while she is armed (13.8.3), and NOT RECORDING (14). With none of them up and no banner, it reads Nothing standing."));
 c.push(P("The guard bar on it carries the rung, the reason and the buttons that answer it: PROCEED / CONTINUE AT LOW SPEED / RESUME SURVEY AT LOW SPEED / ROUTE ROUND HER NOW / RELEASE LOW / CANCEL OVERRIDE / LEAVE IT HOLDING."));
 c.push(NOTE("GUARD OFF", "While a run is in progress and the clearance guard is not watching her, a red GUARD OFF bar stands on the card beside the guard bar. It says why - no keep-out model in force, in the Nogo row's words; no position fix; or the guard has not yet looked at her - and that shore, depth and other vessels are not being watched."));
 c.push(P("It stays through a pause, and goes when the run ends or the guard is back. It goes into the HISTORY list once each time it begins. Only the tab in charge shows it: not a view-only tab, and not the read-only port. While it stands, keep the lookout yourself, ready on the transmitter, and put right what it names. Where it says there is no keep-out model, press NOGO to read the chart again, unless it says the chart is being read now (6.2.1)."));
@@ -1975,6 +1978,28 @@ c.push(STEPS([
   "Wait: either banner goes by itself after two seconds without a failure.",
   "If it comes back, report it as a defect with the error the banner gives in brackets and the time. The session record has it too (14.1).",
 ]));
+c.push(H3("13.8.3  When the console's PC slept"));
+c.push(P("The console runs on a PC, and while that PC sleeps the console does not run at all: no clearance guard, no speed governor, no supervision and no recording. The vessel keeps her own safety systems throughout, and the RC transmitter is master."));
+c.push(P("**While she is armed or a run is in progress, the console keeps its PC awake.** It asks Windows to hold off the sleep that comes when nobody is using the PC - its idle timer - and, while a run is in progress, to keep the display on too. It lets go when she is disarmed, and it changes none of the PC's settings. Three things still put the PC to sleep or off, and the console says which of them apply at its start and in the HISTORY list each time she is armed:"));
+c.push(B("Closing the lid, where the PC's power settings make the lid sleep it."));
+c.push(B("Pressing the power button, where they make the button sleep it or turn it off."));
+c.push(B("Windows hibernating the PC at its critical battery level, whatever the console asks: run it on mains power."));
+c.push(P("While a run is in progress the chart window in charge also asks the browser to keep the screen on in front of it. The browser lets go while the window is hidden, and the window asks again when it is shown."));
+c.push(P("**Started with `--no-keep-awake`**, the console asks for nothing, and the PC may sleep on its idle timer in the middle of a mission: its window says so at the start, and the HISTORY list each time she is armed. On a system other than Windows the console cannot ask, and the PC's own sleep settings apply."));
+c.push(P("**Two bars on the ALERTS card stand while she is armed:**"));
+c.push(B("A red NOT KEPT AWAKE bar: Windows refused the console's request, or the console's watch of its PC has stopped. The PC may sleep on its idle timer, and with the watch stopped a sleep would not be recorded. Keep the PC in use, or set its sleep to Never, until she is disarmed; then restart the console."));
+c.push(B("An amber ON BATTERY bar: the PC is not on mains power, and keep-awake does not stop Windows hibernating it at critical battery. Put it on mains power."));
+c.push(P("**At a wake**, the console's window has one line for the sleep - `[host] this PC was asleep 1 min 0 s (14:02:11 to 14:03:11): the console did not run` - and the page one banner: `⚠ THIS PC WAS ASLEEP for 1 min 0 s (14:02:11 to 14:03:11): the console did not run`. While she is armed or a run is in progress the banner goes on to say that no clearance guard or speed governor watched her meanwhile, and to read the chart and the Mission Status card before relying on the console again."));
+c.push(P("The banner reads THIS PC WAS PROBABLY ASLEEP where the console could judge the sleep only by the PC's wall clock, which a clock set by hand moves too; and THE CONSOLE STALLED where the PC did not sleep but the console did not run for 30 seconds or more. A page opened from another PC says THE CONSOLE'S PC."));
+c.push(P("It takes the place of any banner but an alarm; under an alarm it goes into the HISTORY list instead. TELEMETRY STALE may rise for a moment at the wake and goes by itself. The page's own THE PAGE STOPPED RESPONDING and THIS TAB WAS ASLEEP banners do not stand for the same gap: either may show for a moment, and is then kept in the HISTORY list."));
+c.push(P("**A sleep longer than the vessel's supervision limit** - 45 seconds on every vessel supplied (15.2) - usually stands her down at the wake as well, because no browser tab supervised her while the PC slept. The banner then is the stand-down's, and it says why: `⚠⚠ SUPERVISION LOST — this console took the way off at 14:03:12 because this PC was asleep for 1 min 0 s (14:02:11 to 14:03:11) and the console did not run, ...`, or that the console stalled. The console's window says the same in its `[supervisor] ⚠⚠ STOOD HER DOWN` line."));
+c.push(P("The session record has every sleep with its times and what she was doing, the PC's power at the start and at each change - onto its battery, back on mains, low, critical, battery saver on or off - and each keep-awake request and refusal, even while the recording is quiet (14). When the PC slept:"));
+c.push(STEPS([
+  "If she is under way, look at her, and take the transmitter if she needs it.",
+  "Read the chart and the Mission Status card: where she is, what she is doing, and whether the run is still the one you expect.",
+  "If she was stood down, recover her as in 15.2.1: look at the water, then press Continue.",
+  "Before the next run, find out what put the PC to sleep: the lid, the power button, a battery run down, or a sleep someone asked for (16.1).",
+]));
 c.push(H2("13.9  RESTART CONSOLE or RELOAD PAGE"));
 c.push(P("The page is read fresh every time it is loaded, but the console's own program only when the console starts. When the two are different versions - after an update while the console was running - controls on the page can quietly do nothing, so the top bar says which one is behind. Hover the pill for the two versions."));
 c.push(P("When the top bar shows RESTART CONSOLE or RELOAD PAGE:"));
@@ -2061,6 +2086,7 @@ c.push(B("The environment, whenever a value changes: wind, sea, water level, cur
 c.push(B("Targets: every sensor's contacts round the vessel every 10 seconds - the AIS traffic in the display range (a passage's wider range while a chart window is sailing one) and the ROCs - recorded by the console itself, whether or not a chart window is open."));
 c.push(B("What the guard decided against, from the supervising chart window: the keep-out model, the structures read off the chart, the AIS keep-outs it was given and its level, each when it changes."));
 c.push(B("Around a safety event - an E-STOP, a failsafe, a stand-down, an avoidance, the guard overridden or re-sizing the clear water round her hold - every update, four a second, from a minute before to half a minute after the last of them (two minutes at most)."));
+c.push(B("**The console's PC:** each sleep or stall, from when to when and what she was doing; its power at the start and at each change; and what the console asked Windows to keep awake, and any refusal (13.8.3)."));
 c.push(P("**The comms password and the AIS key are left out of the record.** A ROC's GPS address is not: the console's own snapshots carry it, and so does the command that attached the feed."));
 c.push(P("The console's command line is recorded with the value after a password, key or token flag, and a user:password in an address, taken out - but keep credentials off the command line: the console can only take out what it recognizes. Where the console keeps its files is recorded from your home folder, never by your account name."));
 c.push(P("**When the simulated vessel sits at home**, idle, for ten minutes, the recording goes quiet: it says so, and writes no state, environment or targets until you plan, save or command a mission. Commands are still recorded while it is quiet."));
@@ -2087,7 +2113,7 @@ c.push(STEPS([
 c.push(P("Where a recording ran is the bases its runs started at, in order - not the base the console started at, so a long survey somewhere else is listed under the place it was flown."));
 c.push(P("Playback replays it on the same chart: the vessel drives her recorded track among the targets every sensor reported, and the plan and the routes she was given appear when they were. An amended route keeps the waypoints already flown; after a stop none is drawn until a Start flies it again. It is READ-ONLY; nothing in playback can command a vessel."));
 c.push(P("The cards read the record at the cursor:"));
-c.push(B("SESSION: the vessel and her hull, the base, the mode, the console's version, its clock, and the recording this one continues - the last one this console's port wrote - and whether that one ended cleanly."));
+c.push(B("SESSION: the vessel and her hull, the base, the mode, the console's version, its clock, and the recording this one continues - the last one this console's port wrote - and whether that one ended cleanly. Its PC row is the console's PC at that moment: held awake or not, on mains or on battery, and how many times it had slept or the console had stalled so far (a dash for a recording made before the console watched its PC)."));
 c.push(B("VESSEL and MISSION: what the live cards showed at that moment, with energy by what she burns (fuel or battery), speed commanded against speed made good, pitch and roll, the hold, and the guard's level."));
 c.push(B("ENVIRONMENT: wind, sea, set, current, water level, density and each buoy's own report, each with its age at that moment; in the simulator, what actually pushed her - the wind as applied, and the leeway and the stream apart. A rose at the vessel and a strip along the bottom of the chart show the same over time; a reading that stopped (the environment switched off, a current no longer worked out) is a gap in the strip."));
 c.push(B("RUNS: every run in the recording - how long, how far, the energy used and how it ended, and how long the guard was OFF, blind or not reported, where that was a second or more. Not reported is time no chart window in charge said what the guard read, or the console itself was not running. Two readings are not faults: blind is how the guard reads while she lies stopped, so a run that ends in a long hold shows it, and a run with no chart window open is all not reported. Click one to go to its start."));
@@ -2096,6 +2122,7 @@ c.push(P("The buttons beside the chart turn layers on and off: TGT the targets; 
 c.push(P("**Times are the console's clock and UTC**, labeled - never your own computer's zone. TO SHOW SOMEONE A MOMENT, pause there and copy the address: it opens that recording at that second."));
 c.push(P("Use it for post-mission review, for showing a client what was covered, and for working out what actually happened when something surprised you."));
 c.push(P("**A gap in the recording** has a row of its own on the timeline, RECORDING GAP, standing where the gap began: how long it lasted, how many records were written late, how many were lost and of which kinds, and why. Where records were lost the row also says from when to when, counted from the start of the gap; the track is drawn straight across that span. The records the console held through it follow that row, each at the time it was made."));
+c.push(P("**A sleep of the console's PC** has a row of its own too, standing where the sleep began: THE PC WAS ASLEEP - or THE PC WAS PROBABLY ASLEEP, judged by the PC's wall clock, or THE CONSOLE STALLED - with how long, that the console did not run, and whether she was armed and running. A change of the PC's power has a row (ON BATTERY, ON MAINS, BATTERY LOW, BATTERY CRITICAL, BATTERY SAVER ON or OFF, POWER SOURCE UNKNOWN), and so does a keep-awake request Windows refused (KEEP-AWAKE REFUSED). A page stall or a tab asleep that the PC's sleep covers is tagged PC asleep or console stalled: the PC's doing, not the page's."));
 c.push(NOTE("WHAT PLAYBACK CANNOT SHOW", "Only what was recorded. What was lost in a gap in the recording is not there: its RECORDING GAP row says how much. A real-vessel session has no wind, sea, density or buoy reports: the console has none on a real link (7.4). The guard's model is recorded only while a chart window supervised, and the charted keep-out zones themselves are not in the record. A recording made by an older console shows less: little on the Session card, nothing in Runs, and AIS only while a page was polling."));
 c.push(H2("14.2  What happens to old recordings"));
 c.push(P("A recording older than thirty days is COMPRESSED where it lies, and that is the only housekeeping the console does: nothing is ever deleted, and the chart cache is not capped. On this kind of file it is worth about thirty-five times — a folder of old recordings measured at 309.6 MB came to 8.9 MB."));
@@ -2166,7 +2193,7 @@ c.push(P("What the console does with the boat ARMED and RUNNING and no tab repor
 c.push(TBL(["After", "What the console does"], [
   ["10 s", "Says the lapse on its own window and writes it to the session record — and says whether another tab is still reporting or none is."],
   ["every 60 s", "Says it AGAIN, with the elapsed time, for as long as it lasts. One line could not tell a browser hiccup from a seven-hour blackout."],
-  ["45 s", "PAUSES her. The way comes off, the plan and her place in it are held, and nothing is commanded to move. The chart raises a standing SUPERVISION LOST alert naming the time, and the session record carries `supervisor_stand_down`."],
+  ["45 s", "PAUSES her. The way comes off, the plan and her place in it are held, and nothing is commanded to move. The chart raises a standing SUPERVISION LOST alert naming the time - and the cause, when it was the console's PC asleep or the console stalled (13.8.3) - and the session record carries `supervisor_stand_down`."],
   ["120 s", "Opens one fresh chart window. Its first reports take over supervision, so the guard runs again with nobody there. One window, not a stream of them."],
 ], [1100, 8260]));
 c.push(H3("15.2.1  Recovering from a stand-down"));
@@ -2282,6 +2309,7 @@ c.push(H3("15.6.1  Letting other PCs watch: the read-only port"));
 c.push(P("Start the console with `--view` and a port of its own, for example `--view 0.0.0.0:8792`. Any PC that can reach this one then opens `http://<this PC's address>:8792/` and sees the chart, the cards and the boat as the console sees them. A bare port, `--view 8792`, is for this PC alone."));
 c.push(P("The page on the read-only port commands nothing. Its command bar is grayed out to the last button, Stop, Pause and E-STOP included, and the top bar reads READ-ONLY PORT where TAKE OVER would be. The console refuses every command sent to that port, whatever sends it, and the page there cannot save a plan, change a setting, read the chart along a route or ask the manuals."));
 c.push(P("It asks no password. Anyone who reaches the port sees the boat, the plan and the session records, so open it to a network only where everyone on it may watch. The comms card there shows the link's state but not its host or user name."));
+c.push(P("**Only the console's own PC is kept awake** (13.8.3). A PC watching on the read-only port is not: it sleeps on its own settings, and the page there does not hold its screen on. Where the console's own page says this PC, a page opened from another PC says the console's PC."));
 c.push(H3("15.6.2  Commanding from another PC: the login"));
 c.push(STEPS([
   "On the console's PC, set a password: `python asv_console.py --set-password`. Type it twice; it is not shown, and it needs at least 8 characters.",
@@ -2309,7 +2337,35 @@ c.push(STEPS([
   "Energy sufficient for the run PLUS the return.",
   "Transmitter operator present, autonomy switch understood.",
   "No NOT RECORDING pill and no REC OFF pill on the top status bar: the session is being recorded (14).",
+  "The console's PC on mains power, not its battery: keeping it awake does not stop Windows hibernating it at critical battery (13.8.3).",
+  "What the lid and the power button do on the console's PC read and accepted. The console's window says it at the start - `Keep-awake: this PC is held awake while she is armed or a run is in progress`, then what closing the lid and pressing the power button still do - and the HISTORY list says it again each time she is armed. The console changes neither: it is yours to change, in 16.1.2.",
+  "The console's window does not say `Keep-awake: OFF`: started with `--no-keep-awake`, it keeps nothing awake (3.2).",
 ]));
+c.push(P("**What keep-awake does not do.** It holds off only the PC's idle timer, the sleep that comes when nobody is using it. Closing the lid, pressing the power button, choosing Sleep from the Start menu and Windows hibernating the PC at critical battery all still stop it, and the console with it, armed or not."));
+c.push(H3("16.1.1  Checking once that a sleep of the PC is caught"));
+c.push(P("No test can put a PC to sleep, so check it yourself, in the simulator, once on each PC the console runs on and again after its power settings change:"));
+c.push(STEPS([
+  "Start the console in the simulator without `--no-keep-awake`. Its window says `Keep-awake: this PC is held awake while she is armed or a run is in progress`, and what the lid and the power button still do.",
+  "Press ARM. The HISTORY list says what keeping the PC awake cannot stop on this PC.",
+  "Upload a short survey and Start it.",
+  "Note the time, and put the PC to sleep from the Start menu: Power, then Sleep. Leave it asleep for about a minute, then wake it. A sleep longer than 45 seconds, the vessel's supervision limit (15.2), shows everything below; a sleep of 30 seconds shows all of it but the stand-down.",
+  "Within a few seconds, read the console's window: one line `[host] this PC was asleep 1 min 0 s (hh:mm:ss to hh:mm:ss): the console did not run`, with the times of your sleep. After a sleep longer than 45 seconds a `[supervisor] ⚠⚠ STOOD HER DOWN` line usually follows, saying THIS PC WAS ASLEEP for the same time.",
+  "Read the page: one banner stands, naming the sleep. If she was stood down it is `⚠⚠ SUPERVISION LOST — this console took the way off at hh:mm:ss because this PC was asleep for ...`; otherwise `⚠ THIS PC WAS ASLEEP for ...`. After a stand-down the HISTORY list holds the wake's own words as well. It may also hold TELEMETRY STALE, THE PAGE STOPPED RESPONDING or THIS TAB WAS ASLEEP from the same moment: none of those stands.",
+  "If she was stood down, look at the water and press Continue (15.2.1). Then Stop her, and disarm.",
+  "Stop the console with Ctrl-C, and open the session in playback (14.1). At the time you slept the PC there is one THE PC WAS ASLEEP row, its length within a second or so of the time asleep, saying she was armed and running. The Session card's PC row counts 1 sleep or stall after it.",
+]));
+c.push(P("**The check has failed** if no line or row says the sleep, if two rows say one sleep, or if anything says KEEP-AWAKE REFUSED or NOT KEPT AWAKE: stop there, and report it with the session record. A RECORDING GAP row beside the sleep that lost nothing is not a failure: the drive the session log is on may have refused a write at the wake (14)."));
+c.push(P("**To see the request from Windows' side**, run `powercfg /requests` in a command prompt opened as administrator. Armed, the console's Python is listed under SYSTEM, as python.exe or with its version in the name (python3.11.exe); with a run in progress, under DISPLAY as well; disarmed, nowhere."));
+c.push(P("**On a laptop**, unplug its charger for ten seconds while she is armed: the amber ON BATTERY bar stands on the ALERTS card and the console's window says the PC is on BATTERY. Plugged back in, the bar goes and the window says it is on mains power again."));
+c.push(H3("16.1.2  Changing what the lid and the power button do"));
+c.push(P("What the lid and the power button do is a setting of the PC's, not of the console's: the console reads it and says it, and leaves it as you set it. To change it on Windows:"));
+c.push(STEPS([
+  "Open the Control Panel, then Power Options.",
+  "Choose what closing the lid does - or, on a PC with no lid, Choose what the power buttons do.",
+  "Set When I close the lid, and When I press the power button, to Do nothing - for On battery and for Plugged in - and save the changes.",
+  "Arm again a minute later, or restart the console: the HISTORY list, or the console's window, reads the setting back.",
+]));
+c.push(P("On a PC with no lid the console may still name the lid: Windows keeps a lid setting whether or not there is a lid, and the console reads what Windows holds. There it can be left as it is. A setting your organization manages may not be yours to change: then keep the lid open, and keep away from the power button, while she is armed."));
 c.push(H2("16.2  Running"));
 c.push(P("The steps for running a mission, in order:"));
 c.push(STEPS([
@@ -2349,9 +2405,9 @@ c.push(H2("16.5  Banners at a glance"));
 c.push(P("Every banner begins with the words that say what kind of news it is. Read the first words, then the rest: the rest says what the console did and why. A banner replaced by another is kept in the HISTORY list (4.4.1)."));
 c.push(TBL(["The banner begins", "It means", "What to do", "More"], [
   ["⚠⚠ SUPERVISION LOST, ⚠⚠ IN EXTREMIS, ⚠⚠ IN EXTREMIS and BOXED IN, ⚠⚠ LAUNCH GRANT ENDED, ⚠⚠ DEPARTURE STOPPED",
-   "An alarm. No tab is supervising and the console took the way off her; or the guard is taking the helm to get her clear (BOXED IN: no heading gets her clear); or a departure from a berth was stopped, or its grant ended.",
+   "An alarm. No tab is supervising and the console took the way off her - when the console's PC slept or the console stalled, the banner says so; or the guard is taking the helm to get her clear (BOXED IN: no heading gets her clear); or a departure from a berth was stopped, or its grant ended.",
    "Look at the vessel now and be ready to take the transmitter. Stop, Hold or the transmitter overrides the guard's escape; the banner names the button that hands the helm back.",
-   "2.1, 11.1.7, 11.4.1, 15.2"],
+   "2.1, 11.1.7, 11.4.1, 13.8.3, 15.2"],
   ["⚠ UPLOAD BLOCKED, ⚠ NOT RE-FLOWN, ⚠ LOW FUEL, ⚠ AIS NOT POPULATING, ⚠ PLAN NOT SAVED",
    "A warning - these, and every other banner that begins ⚠. Something was refused, failed or could not be done as asked; the banner says what, and what she is doing instead.",
    "Read it to the end before the next command.",
@@ -2362,6 +2418,13 @@ c.push(TBL(["The banner begins", "It means", "What to do", "More"], [
    "Check that the drive is in and that the logs folder can be written. Recording starts again by itself.", "14"],
   ["GUARD OFF", "A run is in progress and the clearance guard is not watching her: no keep-out model in force, no position fix, or the guard has not yet looked at her. Shore, depth and other vessels are not being watched. It stands as a red bar on the ALERTS card while it lasts.",
    "Keep the lookout yourself, ready on the transmitter. Put right what it names - with no keep-out model, press NOGO to read the chart again - or stop the run.", "6.5.4, 11.1.7"],
+  ["⚠ THIS PC WAS ASLEEP, ⚠ THIS PC WAS PROBABLY ASLEEP, ⚠ THE CONSOLE STALLED",
+   "The console's PC slept, or the console did not run, for the time it gives: nothing on the console ran meanwhile - no guard, no governor, no supervision. A page opened from another PC says THE CONSOLE'S PC.",
+   "Read the chart and the Mission Status card before relying on the console again. Before the next run, find out what put the PC to sleep.", "13.8.3, 16.1"],
+  ["NOT KEPT AWAKE", "She is armed, and Windows refused the console's request to keep its PC awake, or the console's watch of the PC has stopped: the PC may sleep on its idle timer. It stands as a red bar on the ALERTS card while it lasts.",
+   "Keep the PC in use, or set its sleep to Never, until she is disarmed; then restart the console.", "13.8.3"],
+  ["ON BATTERY", "She is armed, and the console's PC is not on mains power: keeping it awake does not stop Windows hibernating it at critical battery. It stands as an amber bar on the ALERTS card while it lasts.",
+   "Put the PC on mains power.", "13.8.3, 16.1"],
   ["✓ DEPARTURE PROVED", "She is clear of the berth she was launched from, and the guard has its full authority back.", "Nothing.", "11.1.7"],
   ["👁 VIEW ONLY", "Another browser tab is supervising this console. This tab draws everything and commands nothing.",
    "Command from the supervising tab, or take over supervision in this one.", "15.1, 15.1.1"],

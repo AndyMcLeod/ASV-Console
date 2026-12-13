@@ -18,6 +18,12 @@
 //   6   with plan_loaded: the console's own route, not the page's request; a long one borrows the command's; the chase
 //   7   an incident's 4 Hz frames are the track inside its window (fields they lack carried), and one timeline row
 //   8   the lifecycle kinds each have their timeline row and say what they are
+//   8b-8g  the console's PC (2026-12-13): a sleep, a stall, a wall-clock sleep each a row where it began; a page stall or
+//       a tab's sleep inside one said to be the PC's; the power's changes (not its start); a refused keep-awake request
+//       (never read as held); the Session card's PC row - and an older recording's `host`, a string or null, as no block
+//       PROVEN BY MUTATION (2026-12-13), on a sidecar copy (ASV_PLAYBACK), 53 of 53 killed, none only by a crash: the gap's
+//       row (11) -> 8b, 8c; the power's rows (11) -> 8d; the refusal's row and no row for the rest (3) -> 8d, 8e; the
+//       page's gaps the PC's (9) -> 8c; the Session card's PC row (19) -> 8f, 8g. Its write to the card -> playback_cards 6.
 //   9   NOTHING LINEAR PER FRAME: cardsAt, applyAt, planAt, wpAt, sessionAt read no record of EVENTS
 //   10  lastBefore is a binary search; a 130,000-record log opens (no Math.min spread)
 //   11  the timeline highlight touches only the rows that changed
@@ -243,6 +249,123 @@ check("8. the lifecycle kinds each have a timeline row that says what they are",
             && lab("mission") === "PLAN ON DISK: 3 wpts, 1 lines · rev 3" && lab("mission_saved") === "PLAN SAVED: 2 wpts, 0 lines · rev 4"
             && lab("run_start") === "RUN START: survey · rth · 40 wpts · survey" && lab("run_end").startsWith("RUN END: GOTO · 0:40"),
       () => ["manifest", "vessel", "port", "mission", "mission_saved", "run_start", "run_end"].map(lab).join(" | "));
+
+// 8b-8g. THE CONSOLE'S PC (2026-12-13): the console watches the PC it runs on - held awake or not, its power, a sleep or a
+// stall - and writes host_gap, host_power and host_awake; every state record carries the block (`host`).
+const h0 = t0 + 5000;
+const POW = (over) => Object.assign({ ac: true, battery_pct: 87, charging: true, saver: false, left_s: null, no_battery: false }, over || {});
+const HB = (over) => Object.assign({ awake: "held", display: true, power: POW(), sleeps_on: ["lid", "power button"], asleep: null, gaps: 0 }, over || {});
+const HST = (t, run, armed, host) => ({ t, kind: "state", state: { mode: "sim", run, armed, behavior: run === "idle" ? null : "survey", host } });
+const HE = [
+  { t: h0, kind: "session_start", argv: ["--sim"] },
+  Object.assign({ t: h0 + 0.2, kind: "host_power", why: "start" }, POW()),
+  HST(h0 + 1, "idle", false, HB({ awake: "idle", display: false })),
+  { t: h0 + 10, kind: "host_awake", held: true, display: false, why: "armed" },
+  { t: h0 + 12, kind: "host_awake", held: true, display: true, why: "run" },
+  HST(h0 + 20, "running", true, HB()),
+  { t: h0 + 130, kind: "client:page_stall", mode: "survey" },                                // no length: no evidence
+  // the PC slept from +100 to +160.2: after the wake the page writes its stall and its tab's sleep, the watch the gap
+  { t: h0 + 160.4, kind: "client:page_stall", gap_ms: 60800, mode: "survey" },
+  { t: h0 + 160.6, kind: "client:page_asleep", gap_s: 61, role: "main", supervising: true, began_hidden: false },
+  { t: h0 + 161, kind: "host_gap", from: h0 + 100, to: h0 + 160.2, asleep_s: 60.2, how: "suspend", armed: true, run: "running", behavior: "survey" },
+  HST(h0 + 170, "running", true, HB({ asleep: { from: h0 + 100, to: h0 + 160.2, s: 60.2, how: "suspend" }, gaps: 1 })),
+  { t: h0 + 300, kind: "client:page_stall", gap_ms: 6200, mode: "survey" },                // the page's own: no sleep under it
+  { t: h0 + 320, kind: "client:page_asleep", gap_s: 12, role: "main", supervising: true, began_hidden: true, planning: true },
+  { t: h0 + 440, kind: "client:page_asleep", gap_s: 30, role: "main", supervising: true, began_hidden: true, planning: true },
+  { t: h0 + 441, kind: "host_gap", from: h0 + 400, to: h0 + 441, asleep_s: 40, how: "stall", armed: true, run: "running", behavior: "survey" },
+  { t: h0 + 441.5, kind: "client:page_stall", gap_ms: 38000, mode: "survey" },
+  { t: h0 + 520, kind: "host_gap", from: h0 + 480, to: h0 + 520, asleep_s: 40, how: "wall", armed: false, run: "idle", behavior: null },
+  { t: h0 + 520.3, kind: "client:page_stall", gap_ms: 18000, mode: "survey" },              // inside the wall-clock one
+  { t: h0 + 540, kind: "client:page_stall", gap_ms: 30000, mode: "survey" },                // a third of it under the gap
+  Object.assign({ t: h0 + 600, kind: "host_power", why: "source" }, POW({ ac: false, battery_pct: 34, charging: false, left_s: 5400 })),
+  HST(h0 + 610, "running", true, HB({ power: POW({ ac: false, battery_pct: 34, charging: false, left_s: 5400 }), gaps: 3 })),
+  Object.assign({ t: h0 + 700, kind: "host_power", why: "low" }, POW({ ac: false, battery_pct: 9, charging: false, saver: true })),
+  Object.assign({ t: h0 + 760, kind: "host_power", why: "critical" }, POW({ ac: false, battery_pct: 4, charging: false, saver: true })),
+  Object.assign({ t: h0 + 770, kind: "host_power", why: "saver" }, POW({ ac: false, battery_pct: 4, charging: false, saver: false })),
+  Object.assign({ t: h0 + 800, kind: "host_power", why: "source" }, POW({ battery_pct: 5 })),
+  Object.assign({ t: h0 + 850, kind: "host_power", why: "source" }, POW({ ac: false, battery_pct: null, charging: null })),
+  Object.assign({ t: h0 + 900, kind: "host_power", why: "source" }, POW({ ac: null, battery_pct: null, charging: null, saver: null })),
+  Object.assign({ t: h0 + 920, kind: "host_power", why: "source" }, POW({ battery_pct: null, charging: null, no_battery: true })),
+  // Windows refused: the record carries what Windows last ACCEPTED, so its `held` is true
+  { t: h0 + 950, kind: "host_awake", held: true, display: false, why: "refused" },
+  HST(h0 + 951, "running", true, HB({ awake: "refused", display: false, power: POW({ ac: null, battery_pct: null, charging: null }), gaps: 3 })),
+  { t: h0 + 990, kind: "host_awake", held: false, display: false, why: "disarmed" },
+];
+const wh = PW.world(HE, { window: {} }), HM = () => wh.g().MARKS;
+const rowOf = (pred) => HM().find((m) => m.ev && pred(m.ev)) || null;
+const gapRows = HM().filter((m) => m.ev && m.ev.kind === "host_gap").map((m) => "+" + (m.t - h0) + (m.lead ? " lead" : "") + " " + m.lab + ": " + m.det);
+check("8b. the console's PC asleep, the console stalled, the PC probably asleep by its wall clock: each a row where the gap "
+      + "BEGAN, ahead of what came after - how long, that the console did not run, what she was doing",
+      () => gapRows.join(" | ") === "+100 lead THE PC WAS ASLEEP: 1:00 · the console did not run · she was armed, running (survey)"
+            + " | +400 lead THE CONSOLE STALLED: 0:40 · the console did not run · she was armed, running (survey)"
+            + " | +480 lead THE PC WAS PROBABLY ASLEEP: 0:40 · by the PC's wall clock · the console did not run · she was disarmed",
+      () => gapRows.join(" | "));
+
+const stallRow = (at) => rowOf((e) => e.kind === "client:page_stall" && Math.abs(e.t - (h0 + at)) < 1e-6);
+const asleepRow = (at) => rowOf((e) => e.kind === "client:page_asleep" && Math.abs(e.t - (h0 + at)) < 1e-6);
+const s160 = stallRow(160.4), a160 = asleepRow(160.6), s300 = stallRow(300), a320 = asleepRow(320), a440 = asleepRow(440);
+const s441 = stallRow(441.5), s520 = stallRow(520.3), s540 = stallRow(540), s130 = stallRow(130);
+const STALLED = "the console stalled at the same time: the PC, not this page · ";
+check("8c. a page stall and a tab's sleep inside the PC's sleep are said to be the PC's, not a fault of the page (PROBABLY "
+      + "asleep, by the wall clock); inside the console's stall, the PC's too - a route search's among them, which the PC "
+      + "stopped in the middle; a stall or a route search with no gap under it, and a stall the gap covers by less than "
+      + "half, are the page's own, as they were - and one with no length is no evidence of anything",
+      () => s160.tag === "PC asleep" && s160.det.startsWith("the PC was asleep, not a fault of the page · ") && /gap_ms=60800/.test(s160.det)
+            && a160.tag === "PC asleep" && a160.det.startsWith("the PC was asleep, not a fault of the page · ")
+            && s441.tag === "console stalled" && s441.det.startsWith(STALLED)
+            && a440.tag === "console stalled" && a440.det === STALLED + wh.fn.summarize(a440.ev)
+            && s520.tag === "PC asleep" && s520.det.startsWith("the PC was probably asleep, not a fault of the page · ")
+            && !s300.tag && s300.det === wh.fn.summarize(s300.ev) && !a320.tag && a320.det === wh.fn.summarize(a320.ev)
+            && !s540.tag && s540.det === wh.fn.summarize(s540.ev) && !s130.tag,
+      () => [s160, a160, s300, a320, a440, s441, s520, s540, s130].map((m) => (m.tag || "-") + ": " + m.det.slice(0, 50)).join(" | "));
+
+const powRows = HM().filter((m) => m.ev && m.ev.kind === "host_power").map((m) => "+" + (m.t - h0) + " " + m.lab + (m.det ? ": " + m.det : ""));
+check("8d. the PC's power when it CHANGED, never at start: on battery (and what keep-awake cannot stop there), low, critical, "
+      + "the saver, back on mains, a level that cannot be read, a source that cannot be read, a PC with no battery (no level)",
+      () => powRows.join(" | ") === "+600 ON BATTERY 34%: keep-awake does not stop Windows hibernating the PC at critical battery"
+            + " | +700 BATTERY LOW 9%: Windows' low-battery level: the PC needed mains power"
+            + " | +760 BATTERY CRITICAL 4%: Windows hibernates the PC at its critical level, whatever the console asks"
+            + " | +770 BATTERY SAVER OFF | +800 ON MAINS 5%, charging"
+            + " | +850 ON BATTERY (level unknown): keep-awake does not stop Windows hibernating the PC at critical battery"
+            + " | +900 POWER SOURCE UNKNOWN: the PC's power source could no longer be read | +920 ON MAINS",
+      () => powRows.join(" | "));
+
+const awakeRows = HM().filter((m) => m.ev && m.ev.kind === "host_awake");
+check("8e. a refused keep-awake request is a row, and never reads as held - its record carries what Windows last accepted, "
+      + "held true here; every other keep-awake change (armed, run, disarmed) is the state, not an event: no row",
+      () => awakeRows.length === 1 && awakeRows[0].lab === "KEEP-AWAKE REFUSED" && awakeRows[0].ev.held === true
+            && awakeRows[0].det === "Windows refused the console's keep-awake request: what it asked for did not take effect"
+            && !/\bheld\b/i.test(awakeRows[0].lab + awakeRows[0].det),
+      () => awakeRows.map((m) => m.lab + ": " + m.det).join(" | ") || "no row");
+
+// computed inside a try: a reading that throws is a failed check with its reason, not a suite that stops
+let pcs, awakeWords;
+try { pcs = [0.5, 5, 25, 175, 615, 955].map((s) => wh.fn.sessionAt(h0 + s).pc); } catch (e) { pcs = ["THREW " + e.message]; }
+try {
+  awakeWords = [["held"], ["idle"], ["off"], ["unavailable"], ["refused"], ["dead"], ["mystery"], ["refused", true]].map(([a, d]) =>
+    PW.world([HST(h0, "idle", false, { awake: a, display: !!d, power: null, sleeps_on: null, asleep: null, gaps: 0 })]).fn.sessionAt(h0 + 1).pc);
+} catch (e) { awakeWords = ["THREW " + e.message]; }
+check("8f. the Session card's PC row at the cursor: held awake against its idle timer ONLY (and the display, in a run), or "
+      + "not held while she is disarmed and idle; mains or battery and the level; the sleeps or stalls so far; a refusal "
+      + "is not held, and holds no display; every state of `awake` in words",
+      () => pcs.join(" | ") === "— | not held: disarmed and idle · on mains 87%, charging"
+            + " | held awake against its idle timer only, the display too · on mains 87%, charging"
+            + " | held awake against its idle timer only, the display too · on mains 87%, charging · 1 sleep or stall so far"
+            + " | held awake against its idle timer only, the display too · ON BATTERY 34% · 3 sleeps or stalls so far"
+            + " | keep-awake REFUSED by Windows · power source unknown · 3 sleeps or stalls so far"
+            && awakeWords.join(" | ") === "held awake against its idle timer only | not held: disarmed and idle | keep-awake OFF"
+            + " | keep-awake not available | keep-awake REFUSED by Windows | its watch had stopped | keep-awake not reported"
+            + " | keep-awake REFUSED by Windows",
+      () => pcs.join(" | ") + " || " + awakeWords.join(" | "));
+
+const OLD = [{ t: h0, kind: "session_start", argv: ["--sim"] }, HST(h0 + 1, "idle", false, "10.0.0.5"), HST(h0 + 20, "idle", false, null),
+             HST(h0 + 40, "idle", false, ["not", "a", "block"])];
+let oldErr = null, oldPcs = null;
+try { const wo = PW.world(OLD, { window: {} }); oldPcs = [2, 25, 45].map((s) => wo.fn.sessionAt(h0 + s).pc); } catch (e) { oldErr = e; }
+check("8g. an older recording, whose state records carry `host` as the link's address - a string - or null: no block, and the "
+      + "PC row says nothing rather than reading a string's characters as one",
+      () => !oldErr && oldPcs.join(",") === "—,—,—",
+      () => oldErr ? "THREW " + oldErr.message : oldPcs.join(","));
 
 // 9. NOTHING LINEAR PER FRAME
 CE.c.n = 0;

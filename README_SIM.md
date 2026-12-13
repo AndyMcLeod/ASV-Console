@@ -490,6 +490,7 @@ curl -s -X POST localhost:8791/api/vessel -d '{"id":"ben_cworker4"}'  # switch (
 | `--fetch-charts "LAT,LON,RADIUS_KM"` | — | Pre-cache NOAA ENC tiles for offline use, then exit. |
 | `--zooms` | `8-16` | Zoom range for `--fetch-charts`. |
 | `--no-log` | off | Disable the session recorder (see §9). Recording is on by default. |
+| `--no-keep-awake` | off | Do not ask Windows to keep this PC awake. By default the console holds the PC's idle timer off while she is armed or a run is in progress, and the display on while a run is, and lets go at disarm; it cannot stop the lid, the power button or the hibernate at critical battery, and says which of them apply at its start. Every console a suite starts passes this flag. |
 
 ---
 
@@ -532,6 +533,9 @@ written as they arrived; a browser never sends a `NaN`, but a hand-made POST can
 | `incident` | The 4 Hz frames round a safety event, in one record: `cols` names each frame's fields (time, position, heading, COG, SOG, waypoint, run, autonomy, behavior, set, hold, speed, avoiding), `frames` holds the 60 s before and the 30 s after the last trigger inside it (at most 120 s after the first), `triggers` what fired, and `cut` when the log going quiet closed it early. A trigger is an E-STOP, autonomy going to failsafe or e-stop, a telemetry loop fault, a supervisor stand-down, or one of the page's own events: `avoiding`, `ais_avoid`, `ais_around`, `guard_override`, `guard_low`, `hold_disc`, and a `berth_grant` whose guard took the helm. A trigger inside an open window joins it and extends it. After a wake the first frame seeds the edges: a state that arose while quiet fires nothing. | 30 s after the last trigger (at most 120 s after the first); a window still open at session end, or when the log goes quiet, is written as it stands. |
 | `client:<kind>` | What only the page knows, posted to `/api/logevent` and written once, with `_tab` (the posting tab, as `client` above): the nogo readout, History rows, the guard bar's rung and reason (`guard`), the run's activity, the LINES table every 30 s while running and at the run's end (`lines`, `survey_lines`; each row with `done`, the share of its coverage actually run), and page stalls and sleeps (with `role`: the chart window or the controls window). From the SUPERVISING tab only, each on its own change: `model` (the keep-out model's identity: band, box, depth floor, buffer, the enforce toggles, the water level it was built at, its counts, whether its read landed whole, `read`, and the chart features it holds, `n_features`), `chart_ink` (the structures read off the chart image, and `folded`: whether the model took them in), `ais_model` (the AIS keep-outs the guard was handed, each ring in lat/lon; each post names every contact held, `ids`, and carries only the contacts that changed — a ring when she joined or her keep-out moved, at most every 10 s — with a keyframe, `key`, of every ring every 10 minutes and at every wake) and `guard_level` (the guard's rung, keyed on the contact by her MMSI, at most twice a second; said again, unchanged, by a tab that takes the post, and with the page's other change-only records after a wake, after a gap that lost records and on a new console boot id (a console started again begins a new file); the console totals it into `run_end`'s `guard_s`, and remembers it while the recording is quiet without writing it). | On change, or on the slow tick named. |
 | `log_gap` | A span the file could not be written: `from` and `to`, `why` (the system's error, the file's path left out), `held` (records kept in memory and written late - they stand BEFORE this record, each with the time it was made), `lost` and `lost_kinds` (records the hold had no room for, counted by kind), `lost_from` / `lost_to`, `tries`, and `last_t`, the time of the last record written before the gap (null when the file could not be opened at startup). | Once, when the file is back and the held records are written. |
+| `host_gap` | The console's PC slept, or the console did not run: `from` and `to` (the wall clock at the watch's last pass before and its first after), `asleep_s` (how long, to 0.1 s), `how` (`suspend`: two clocks, one counting the time asleep and one not, half a second or more apart; `wall`: with no such pair, the wall clock 30 s or more ahead of the monotonic one - probably a sleep; `stall`: a pass 30 s or more late with the clocks agreeing), and `armed`, `run`, `behavior` as she was before it. | Once a gap, at the first pass after it. Recorded while the log is quiet too. |
+| `host_power` | The PC's power: `ac` (true, false, or null when Windows cannot tell), `battery_pct` (0-100 or null), `charging`, `saver`, `left_s`, `no_battery`, and `why` - `start`, `source` (onto mains or battery, or no longer readable), `critical` and `low` (entering Windows' own levels), `saver`. Windows only. | At the start, then at most one a pass on a change, in that order. |
+| `host_awake` | What the console holds the PC awake for: `held` (the system), `display`, and `why` - `armed`, `run`, `run over`, `disarmed`, `stopping` (let go as the console stops), `refused` (Windows answered 0; `held` and `display` are then what is still in force), `off` (`--no-keep-awake`, once at the start, on any system). The rest on Windows only. | On each change of what is held. |
 | `log_quiet` / `log_resume`, `supervisor_*`, `storage_*`, `loop_fault`, `spawn` … | The console's own events. | As they happen. |
 
 **Quiet.** When the sim boat has sat home and idle for 10 minutes, the console
@@ -566,6 +570,17 @@ recording before this one when it ended without a `session_end`: the console
 says so once on its own window at startup. Closing the console's window ends
 the session as Ctrl-C does, with its `session_end`; a start that never served
 is not a recording before this one.
+
+**The console's PC.** `/api/state` also carries `host`, the PC the console runs
+on as its watch reads it once a second - `awake` (`held`, `idle`, `off`,
+`unavailable`, `refused` or `dead`), `display`, `power` (the fields of
+`host_power` but `why`, or null), `sleeps_on` (`lid`, `power button`, both,
+none, or null when it could not be read), `asleep` (the last gap: `from`, `to`,
+`s`, `how`) and `gaps` - or null where the console keeps no watch. The address
+the link was connected to, which was the frame's `host`, is `link_host`. In a
+recording made before, a state record's `host` is that address, a string or
+null: a reader takes a `host` that is not an object as no block. Its records,
+`host_gap`, `host_power` and `host_awake`, are in the table above.
 
 **What is NOT recorded.**
 

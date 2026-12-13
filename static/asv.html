@@ -447,6 +447,13 @@
      recorder's bar is: nothing else on the page says that shore, depth and other vessels are not being watched. */
   .guardoff{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
     text-align:center;display:none;}
+  /* THIS PC (2026-12-13), while she is armed: NOT KEPT AWAKE - Windows refused the console's keep-awake request, or the
+     console's watch of this PC has stopped - red and standing, as the recorder's bar is; ON BATTERY - off mains power -
+     amber: a thing to put right, not a fault. hostCheck. */
+  .awakebar{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
+    text-align:center;display:none;}
+  .batterybar{font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
+    padding:4px 10px;text-align:center;display:none;}
   /* THE LOCK TRANSIT'S BAR (2026-10-18): a stage it waits at says so, with the one button that moves it on - a blue of its
      own, not the guard's amber: it is the operator's procedure, not the console intervening */
   .lockbar{font-family:var(--mono);font-size:10px;color:#04121c;background:#7cc3e8;border-radius:3px;padding:5px 10px;}
@@ -1168,6 +1175,11 @@
           <button class="ctl small" id="lk_cancel" title="End the lock transit. A lock's gates come back into the keep-out model once she is out of it.&#10;More: Operations manual 6.1 Layers">NO</button>
         </div>
       </div>
+      <!-- THIS PC (2026-12-13): up only while she is armed - hostCheck. NOT KEPT AWAKE when Windows refused the console's
+           keep-awake request or the console's watch of this PC has stopped; ON BATTERY when it is off mains power. Ahead
+           of the recorder's bar, which stays the one beside the banner (tests/rec_pill.js 8b). -->
+      <div class="awakebar" id="awakeBar"></div>
+      <div class="batterybar" id="batteryBar"></div>
       <!-- NOT RECORDING (2026-12-12): up for as long as the session log cannot be written - recordingCheck. In this
            card because the card is what the controls window shows: the top bar, and its pill, are the chart's. -->
       <div class="recbar" id="recBar"></div>
@@ -1583,7 +1595,7 @@ function setAlertWhere(w){ lsSet(ALERT_WHERE_KEY, w === "chart" ? "chart" : "con
 // "Nothing standing" shows only while every surface is down - the card is never an empty box.
 function alertCardTidy(){
   const none = $("#alertNone"); if(!none) return;
-  const up = ["#guardBar", "#guardOffBar", "#lockBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
+  const up = ["#guardBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
   none.style.display = up ? "none" : "";
 }
 // The last few banners and notes, newest first, so a flash that faded is still there to read.
@@ -8155,8 +8167,10 @@ function supHeldSay(){
     if(!supHeldSaid || !up){
       supHeldSaid = true;
       const at = held.t ? clockHMS(held.t * 1000) : null;
+      const cause = supHeldCause(held.why);
       showBanner(SUP_HELD_BANNER + "this console took the way off" + (at ? " at " + at : "")
-        + " because no browser tab was supervising her: the clearance guard and the speed governor run in the page, "
+        + (cause ? " because " + cause + ", so no browser tab was supervising her" : " because no browser tab was supervising her")
+        + ": the clearance guard and the speed governor run in the page, "
         + "and neither was running anywhere. The plan and her place in it are held. "
         + (held.paused ? "Look at the water, then press Continue to resume the survey - nothing else restarts her."
                        : "She is no longer paused, so Continue is not what she needs; command her from here."));
@@ -8166,6 +8180,17 @@ function supHeldSay(){
     takeDownBanner(/^⚠⚠ SUPERVISION LOST/);
     flashNote("Supervision is back and the stand-down is released.");
   }
+}
+/** WHAT THE CONSOLE SAID STOOD HER DOWN, when it named a cause (2026-12-13): a sleep or a stall of its PC that covers the
+ *  silence, in its own words in `supervisor_held.why` (asv_console.py host_gap_cause) - given back in the page's voice,
+ *  or null. Without it the banner blamed a browser tab nobody had closed, while the PC under every tab had been asleep;
+ *  with it, the one banner at that wake says the sleep and the stand-down together (hostCheck). */
+function supHeldCause(why){
+  const m = /held\.\s+((?:THIS PC WAS (?:PROBABLY )?ASLEEP|THE CONSOLE STALLED)[\s\S]*?): no browser tab/.exec(String(why || ""));
+  if(!m) return null;
+  const pc = typeof hostPc === "function" ? hostPc() : "this PC";
+  return m[1].replace(/^THIS PC WAS PROBABLY ASLEEP/, pc + " was probably asleep").replace(/^THIS PC WAS ASLEEP/, pc + " was asleep")
+             .replace(/^THE CONSOLE STALLED/, "the console stalled");
 }
 /** THE ALERT: raised when the layer reads "stalled" - a standing banner, in the alerts card with the rest - and lifted
  *  when it does not, with a note when vessels are arriving again. Not re-written on every poll (the history would hold a
@@ -28490,8 +28515,9 @@ function supervisorSlept(gapMs, beganHidden){
   // ⚠ ONE EVENT, ONE BANNER. A gap that began ON SCREEN is the page's own STALL, and stallWatch (review #29) says that
   // in its own words with what the page was doing. One that began off screen is the browser putting the tab to sleep,
   // which is this banner's - whether or not the operator is looking by the time the page wakes. The record is written
-  // either way, because only this one knows whether the tab that stopped was the supervising one.
-  if(wasSupervising && beganHidden)
+  // either way, because only this one knows whether the tab that stopped was the supervising one. And a gap this PC's own
+  // sleep covers is the host's word to say (hostCheck, 2026-12-13): the tab slept because the PC under it did.
+  if(wasSupervising && beganHidden && !(typeof hostSleepCovers === "function" && hostSleepCovers(Date.now() - gapMs, Date.now())))
     showBanner("⚠ THIS TAB WAS ASLEEP for " + gap + " s — its clearance guard and speed governor were not "
       + "running while it slept. Nothing was stopped and the vessel kept its own safety systems; read the chart and "
       + "the Mission Status card before relying on this tab again.");
@@ -32254,8 +32280,9 @@ function onFrame(ev){
   buildCheck();
   storageCheck();
   aisPollTick();                        // the guard's contacts ride the stream, not a timer (see AIS_POLL_TIMEOUT_MS)
-  // LAST, so that nothing above waits on it: NOT RECORDING, and the recording before this one cut short (S.log_state)
+  // LAST, so that nothing above waits on them: NOT RECORDING and the recording before cut short (S.log_state); this PC (S.host)
   recordingCheck();
+  hostCheck();
 }
 // ⚠ A DRIVE THE CONSOLE WRITES TO IS RUNNING OUT (review #24, 2026-09-15). The console measures logs/ and charts/ and the
 // room left, on its own thread (S.storage). NOTHING IS EVER DELETED; the only retention the console has is the one Andy
@@ -32439,6 +32466,166 @@ function prevLogAck(){
   prevLogCheck(ls);
 }
 { const p = $("#prevLogPill"); if(p) p.addEventListener("click", prevLogAck); }
+// --- THIS PC: HELD AWAKE WHILE SHE RUNS, AND A SLEEP IS SAID (2026-12-13) ----------------- //
+// The passage of 2026-12-12 lost half its record to the PC sleeping under the console, and nothing on the page said so.
+// The console now asks Windows to keep its PC awake while she is armed or a run is in progress, watches two clocks for a
+// sleep or a stall, and reads the power and what the lid and the power button do - all on the frame, S.host: {awake,
+// display, power, sleeps_on, asleep, gaps}, or null where the console keeps no watch (asv_console.py HostWatch).
+//   * WHAT STANDS, AND ONLY WHILE SHE IS ARMED: a red NOT KEPT AWAKE bar when Windows refused the request or the watch
+//     has stopped, an amber ON BATTERY bar off mains power - in the ALERTS card, as the recorder's bar is, and no pill on
+//     the top bar. Each goes in the history once when it rises.
+//   * ONCE PER ARM, IN THE HISTORY: what keep-awake does not stop - the lid, the power button, the hibernate at critical
+//     battery - or that it is off or not available here. ⚠ THE HOLD MUST NOT READ AS PROTECTION IT IS NOT: a request
+//     stops the idle timer and nothing else, so nothing here says what keep-awake does without saying what it does not.
+//   * AT A WAKE, ONE BANNER (`asleep` new, known by its `from`; what the first frame a page sees holds is not news). It
+//     takes the place of any banner that is not an alarm - the page's own stall and tab-asleep banners for the same
+//     event among them - and is a history note under an alarm: the stand-down's SUPERVISION LOST, which names the sleep
+//     itself (supHeldCause), is one. The page's two watches say nothing of a gap this sleep covers (hostSleepCovers), so
+//     the order the three hear of it in does not change what stands.
+//   * THE SCREEN, BY THE BROWSER: the supervising chart page holds a Screen Wake Lock while a run is in progress.
+// "this PC" only on a page served from this PC: one reached from another PC (the read-only port) says "the console's
+// PC". A check that throws is caught here: it runs after the frame's own try. tests/host_page.js
+let hostArmSaid = false, hostAwakeSaid = null, hostBattSaid = false, hostWakeSeen, hostFaulted = false;
+/** The frame's `host` block, or null: a console with no watch sends null, and anything but an object is no block. */
+function hostBlock(s){ const b = s && s.host; return b && typeof b === "object" && !Array.isArray(b) ? b : null; }
+/** The PC the console runs on, as this page may name it: "this PC" only on a page served from it. */
+function hostPc(){
+  const h = String((typeof location === "object" && location && location.hostname) || "").toLowerCase();
+  return /^(localhost|127(\.\d+){3}|\[::1\]|::1)$/.test(h) || /\.localhost$/.test(h) ? "this PC" : "the console's PC";
+}
+/** A length of time as the console says it (asv_console.py _host_dur): 4.2 s, 41 s, 58 min 12 s, 2 h 3 min - and rounded
+ *  half to even, as Python rounds, so that the page and the console's window do not differ by a second. */
+function hostDur(s){
+  s = Math.max(0, Number.isFinite(+s) ? +s : 0);
+  if(s < 10) return s.toFixed(1) + " s";
+  let n = Math.round(s);
+  if(Math.abs(s % 1) === 0.5 && n % 2) n -= 1;
+  if(n < 60) return n + " s";
+  if(n < 3600) return Math.floor(n / 60) + " min " + (n % 60) + " s";
+  return Math.floor(n / 3600) + " h " + Math.floor(n % 3600 / 60) + " min";
+}
+/** From when to when, by this computer's clock - and only of NUMBERS: clockHMS(null * 1000) is a real-looking time. */
+function hostSpan(a, tail){
+  const fin = v => typeof v === "number" && Number.isFinite(v);
+  return fin(a.from) && fin(a.to) ? " (" + clockHMS(a.from * 1000) + " to " + clockHMS(a.to * 1000) + (tail || "") + ")" : "";
+}
+/** The word at a wake: what happened and from when to when - and, while she is armed or under way, what did not watch.
+ *  Each opening is written out whole, so the page can be searched for the words an operator reports. */
+function hostWakeWords(a){
+  const here = hostPc() === "this PC", dur = hostDur(a.s);
+  const head = a.how === "stall" ? "⚠ THE CONSOLE STALLED for " + dur + hostSpan(a) + ": it did not run"
+    : a.how === "wall" ? (here ? "⚠ THIS PC WAS PROBABLY ASLEEP for " : "⚠ THE CONSOLE'S PC WAS PROBABLY ASLEEP for ") + dur
+                         + hostSpan(a, ", by its wall clock") + ": the console did not run"
+    : (here ? "⚠ THIS PC WAS ASLEEP for " : "⚠ THE CONSOLE'S PC WAS ASLEEP for ") + dur + hostSpan(a) + ": the console did not run";
+  const active = !!(S && (S.armed || S.run === "running" || S.run === "paused"));
+  return head + (active ? ", and no clearance guard or speed governor watched her meanwhile. Read the chart and the "
+    + "Mission Status card before relying on the console again." : ".");
+}
+/** NOT KEPT AWAKE: Windows refused the request, or the watch that makes it has stopped ("" for any other state). */
+function hostAwakeWords(b){
+  const pc = hostPc();
+  if(b.awake === "refused") return "NOT KEPT AWAKE — Windows refused the console's request to keep " + pc + " awake: it may "
+    + "sleep on its idle timer while she is armed. Keep it in use, or set its sleep to Never.";
+  if(b.awake === "dead") return "NOT KEPT AWAKE — the console's watch of " + pc + " has stopped: it may sleep on its idle "
+    + "timer while she is armed, and a sleep would not be recorded.";
+  return "";
+}
+/** ON BATTERY: off mains power, where keep-awake cannot stop the hibernate at critical battery. ⚠ `ac` null is a source
+ *  that cannot be read, not a battery. */
+function hostBatteryWords(b){
+  const p = b.power;
+  if(!p || typeof p !== "object" || p.ac !== false) return "";
+  return "ON BATTERY " + (Number.isFinite(p.battery_pct) ? p.battery_pct + "%" : "(level unknown)") + " — " + hostPc()
+    + " is not on mains power, and keep-awake does not stop Windows hibernating it at critical battery. Put it on mains "
+    + "power while she is armed.";
+}
+/** Once per arm, in the history: what keep-awake does not stop, or that there is none. */
+function hostArmWords(b){
+  const pc = hostPc(), on = Array.isArray(b.sleeps_on) ? b.sleeps_on : null;
+  const lid = !!on && on.includes("lid"), btn = !!on && on.includes("power button");
+  const ctl = lid && btn ? "closing the lid or pressing the power button" : lid ? "closing the lid" : btn ? "pressing the power button" : "";
+  if(b.awake === "off") return "Keep-awake is OFF (--no-keep-awake): " + pc + " may sleep on its idle timer while she is armed"
+    + (ctl ? ", and " + ctl + " puts it to sleep or off." : ".");
+  if(b.awake === "unavailable") return "Keep-awake is not available on " + pc + ": its own sleep settings apply while she is armed.";
+  if(ctl) return ctl.charAt(0).toUpperCase() + ctl.slice(1) + " puts " + pc + " to sleep or off even while she is armed: "
+    + "keep-awake can stop only its idle timer - not " + (lid && btn ? "the lid or the power button" : lid ? "the lid" : "the power button")
+    + ", and not Windows hibernating it at critical battery.";
+  if(on) return "Keep-awake can stop only the idle timer of " + pc + ": even while she is armed, Windows hibernates it at critical battery.";
+  return "What the lid and the power button do on " + pc + " could not be read. Keep-awake can stop only its idle timer - not "
+    + "the lid, not the power button, and not Windows hibernating it at critical battery.";
+}
+function hostBar(sel, text){
+  const el = $(sel);
+  if(!el || el._said === text) return;
+  el._said = text;
+  el.textContent = text;
+  el.style.display = text ? "block" : "none";
+  alertCardTidy();                                      // "Nothing standing" goes while a bar is up
+}
+/** Whether this PC's last sleep or stall (S.host.asleep) is the gap a page watch has just measured, from fromMs to toMs:
+ *  the two overlap by half the page's gap or more. Then the host's word is the one said of it, and the watch says none. */
+function hostSleepCovers(fromMs, toMs){
+  const b = hostBlock(S), a = b && b.asleep && typeof b.asleep === "object" ? b.asleep : null;
+  if(!a || !Number.isFinite(a.from) || !Number.isFinite(a.to) || !(toMs > fromMs)) return false;
+  const lap = Math.min(toMs, a.to * 1000) - Math.max(fromMs, a.from * 1000);
+  return lap >= (toMs - fromMs) / 2;                    // over half of a gap that has a length: never 0, never apart
+}
+function hostCheck(){
+  try{
+    const b = hostBlock(S), armed = !!(S && S.armed);
+    const awake = b && armed ? hostAwakeWords(b) : "", batt = b && armed ? hostBatteryWords(b) : "";
+    hostBar("#awakeBar", awake);
+    hostBar("#batteryBar", batt);
+    // in the history once when each rises - the bars are what stand, the history is what is kept - and as a banner, so a
+    // reload's repeat moves that line up rather than taking another (recordAction); the battery's by its rise, not its %
+    const ak = awake ? b.awake : null;
+    if(ak && hostAwakeSaid !== ak) recordAction("banner", awake);
+    hostAwakeSaid = ak;
+    if(batt && !hostBattSaid) recordAction("banner", batt);
+    hostBattSaid = !!batt;
+    if(!armed) hostArmSaid = false;
+    else if(b && !hostArmSaid){ hostArmSaid = true; recordAction("banner", hostArmWords(b)); }
+    const a = b && b.asleep && typeof b.asleep === "object" ? b.asleep : null;
+    const from = a && Number.isFinite(a.from) ? a.from : null;
+    if(b && hostWakeSeen === undefined) hostWakeSeen = from;
+    else if(from !== null && from !== hostWakeSeen){ hostWakeSeen = from; sayUnlessAlarm(hostWakeWords(a)); }
+  }catch(e){
+    if(!hostFaulted){ hostFaulted = true; console.error("[asv] this PC's account on the frame could not be read:", e); }
+  }
+  wakeLockTick();
+}
+// THE SCREEN, HELD ON BY THE BROWSER while a run is in progress (running or paused): the console holds the display on
+// through Windows, and this asks the browser not to dim or lock the screen in front of the chart. Asked once a run, and
+// again each time the page is shown - the browser lets the lock go when the page is hidden, or when it decides to (a
+// battery saver) - and let go when the run ends or this page stops supervising. Never on the read-only port: supervising()
+// is false there. ⚠ NOTHING IS SAID AND NOTHING THROWN where there is none: navigator.wakeLock exists only in a secure
+// context (localhost, not a page reached by address over plain HTTP), and a refusal is the browser's to make.
+let wakeLock = null, wakeLockAsking = false, wakeLockAsked = false;
+function wakeLockWanted(){ return !!(S && (S.run === "running" || S.run === "paused")) && supervising(); }
+function wakeLockTick(){
+  try{
+    if(!wakeLockWanted()){
+      wakeLockAsked = false;                            // the next run asks afresh
+      const s = wakeLock; wakeLock = null;
+      if(s) Promise.resolve().then(() => s.release()).catch(() => {});
+      return;
+    }
+    if(wakeLock || wakeLockAsking || wakeLockAsked || document.visibilityState !== "visible") return;
+    const wl = typeof navigator === "object" && navigator ? navigator.wakeLock : null;
+    if(!wl || typeof wl.request !== "function") return;
+    wakeLockAsked = wakeLockAsking = true;
+    Promise.resolve().then(() => wl.request("screen")).then(s => {
+      wakeLockAsking = false;
+      if(!wakeLockWanted()){ Promise.resolve().then(() => s.release()).catch(() => {}); return; }   // the run ended meanwhile
+      wakeLock = s;
+      if(s && typeof s.addEventListener === "function") s.addEventListener("release", () => { if(wakeLock === s) wakeLock = null; });
+    }, () => { wakeLockAsking = false; });             // refused: asked again only when the page is shown again
+  }catch(e){}
+}
+// On each change of visibility: the tick asks only of a page on screen, so a page hidden asks nothing and a page shown
+// asks again, once - after a refusal too.
+function wakeLockShown(){ wakeLockAsked = false; wakeLockTick(); }
+document.addEventListener("visibilitychange", wakeLockShown);
 // --- THE PAGE'S OWN WATCHDOG: A STALL IS RECORDED (review #29, 2026-09-15) --------------- //
 // Andy reported the page hanging while placing survey corners A / B / C, and it has never been isolated - it was first
 // seen under SYNTHETIC clicks, which is itself a suspect, and it has not been reproduced on demand since. So this does
@@ -32484,8 +32671,10 @@ function stallWatch(){
   console.warn("[asv] the page stalled for " + gap + " ms", ctx);
   // Said only when it is long enough to have been felt, and not more than once every half minute: the operator
   // reporting "it hung" is the thing this exists to turn into a record, not a thing to interrupt them about. And only
-  // to a page on screen - one that stalled and ended off screen is recorded, and nobody is there to be told.
-  if(stallOnScreen && gap >= STALL_SAY_MS && now - stallSaidAt > STALL_SAY_EVERY_MS){
+  // to a page on screen - one that stalled and ended off screen is recorded, and nobody is there to be told. ⚠ AND NOT
+  // OF A GAP THIS PC'S OWN SLEEP COVERS (2026-12-13): ONE EVENT, ONE BANNER - the host's word is said of it (hostCheck).
+  if(stallOnScreen && gap >= STALL_SAY_MS && now - stallSaidAt > STALL_SAY_EVERY_MS
+     && !(typeof hostSleepCovers === "function" && hostSleepCovers(now - gap, now))){
     stallSaidAt = now;
     showBanner("⚠ THE PAGE STOPPED RESPONDING for " + (gap / 1000).toFixed(1) + " s (" + mode + " mode). It is running "
       + "again and nothing was commanded while it was stopped. What it was doing has been written to the session log.");

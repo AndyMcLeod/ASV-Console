@@ -56,7 +56,7 @@ python asv_console.py --sim            # (or a real --vcu session)
 | **Targets** | Every sensor's contacts at the cursor: AIS and the ROCs today, and a sensor added later with no change to playback. Each contact is drawn by the live chart's own rules: the glyph, the hull to scale once it is bigger on screen than the glyph, and a dashed disc for a ship that has not said which way she lies; a speed stalk only while she is under way; her name from zoom 12; dimmed when her report is over 3 minutes old. Each has a trail of her last 10 minutes. ROCs are squares, with their heading and arrival point. When the AIS sensor has no record recent enough at the cursor, the chart says so. Toggle with **TGT**. |
 | **What the guard saw** | The keep-out model's extent (a dashed box), the structures read off the chart image (drawn even while **Land / shore / docks** was off and kept them out of the model; the timeline row then says NOT folded), and the AIS keep-outs the guard was handed: solid for a contact at rest, dashed for one under way, bold for one in the guard's reach. During an avoidance the contact it was avoiding is ringed and named **AVOIDING**. Toggle with **KO**. |
 | **Stations** | Where the tide gauge, the current station and the buoys the environment came from are (square, diamond, triangle), named from zoom 11. Shown with **ENV**. |
-| **Session card** | The vessel and her hull (length, beam, draft, minimum depth, power), the base and its current model, the mode, the console's build and git commit, the console's clock zone, and the recording this one continues, with whether that one ended cleanly. It follows a vessel or port switch. |
+| **Session card** | The vessel and her hull (length, beam, draft, minimum depth, power), the base and its current model, the mode, the console's build and git commit, the console's clock zone, and the recording this one continues, with whether that one ended cleanly. It follows a vessel or port switch. Its **PC** row is the console's PC at the cursor, from the state record's `host` block: held awake against its idle timer only (and the display too), not held, keep-awake OFF, not available, REFUSED by Windows, or its watch stopped; on mains or ON BATTERY with the level; and how many sleeps or stalls so far. A recording made before the console watched its PC shows `—`. |
 | **Vessel card** | State at the cursor: position, heading, COG, SOG, speed commanded against speed made good, energy by what she burns (fuel liters and percent, or battery volts and percent), pitch / roll, the hold (HOLDING or DRIFTING, distance off station, the clear radius), autonomy, behavior, waypoint x/N, and the console note. |
 | **Mission card** | Wind, sea, set/crab, current, water level, the nogo readout, comms, run time, survey and approach estimates, the supervising tab, the guard's level, the Intent line and the guard bar — each as the live console showed it at the cursor. |
 | **Environment card** | All of the environment, aged at the cursor: wind (with gust, source and stations), sea, the set applied (with crab and source), the sim's own **forcing** (the wind as applied, the leeway and the stream apart, the sea and the water density; sim only), current (with its model and stations), water level (datum, method, station, surge), water density, and each nearby buoy's own report (pressure, air and water temperature, dew point, visibility, wind, waves). The header says which source it read. |
@@ -153,6 +153,17 @@ as smoothly as a short one:
   through it follow that row, each at the time it was made; what was lost is not
   in the file - the track is drawn straight across that span - and the row says
   how much. A gap record whose times are not numbers stands at its own time.
+- **The console's PC** — a `host_gap` record is a row standing where the gap
+  began: **THE PC WAS ASLEEP**, **THE PC WAS PROBABLY ASLEEP** (judged by its
+  wall clock) or **THE CONSOLE STALLED**, with how long, that the console did not
+  run, and how she was (`she was armed, running (survey)`, or disarmed). A
+  `host_power` record is a row when the power changed: **ON BATTERY**, **ON
+  MAINS**, **BATTERY LOW**, **BATTERY CRITICAL**, **BATTERY SAVER ON** / **OFF**,
+  **POWER SOURCE UNKNOWN** - and none for the reading at the start. A
+  `host_awake` record is a row only when Windows refused the console's request:
+  **KEEP-AWAKE REFUSED**. A page stall or a tab asleep (`client:page_stall`,
+  `client:page_asleep`) that a PC's sleep covers by half or more is tagged
+  `PC asleep` or `console stalled`: the PC's doing, not the page's.
 - **Every other kind** in the file — `spawn`, `log_quiet` / `log_resume`,
   `supervisor_*`, `storage_*`, `loop_fault`, page stalls … — lands on the event
   timeline with a one-line digest, so nothing recorded is dropped.

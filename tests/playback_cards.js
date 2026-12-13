@@ -103,6 +103,10 @@ const EVENTS = [
   { t: t0 + 41, kind: "client:guard_low", how: "helm", clearance_m: 2.1 },
   { t: t0 + 42, kind: "client:berth_grant", at: { lat: 43.073, lon: -70.71 } },
   { t: t0 + 43, kind: "disconnect", mode: "sim" },
+  // the console's watch of its PC (2026-12-13): a change of power, a refused keep-awake request, a sleep - each a row
+  { t: t0 + 44, kind: "host_power", ac: false, battery_pct: 34, charging: false, saver: false, left_s: 5400, no_battery: false, why: "source" },
+  { t: t0 + 45, kind: "host_awake", held: true, display: false, why: "refused" },
+  { t: t0 + 48, kind: "host_gap", from: t0 + 45.5, to: t0 + 47.9, asleep_s: 2.4, how: "suspend", armed: true, run: "running", behavior: "survey" },
   { t: t0 + 90, kind: "session_end" },
 ];
 const kinds = [...new Set(EVENTS.map((e) => e.kind))];
@@ -178,6 +182,8 @@ const IDS = ["m_wind", "m_sea", "m_set", "m_current", "m_water", "m_nogo", "m_co
              // 2026-11-05, the mission record: the guard's rung, the Environment, Session and Vessel rows
              "m_glevel", "e_wind", "e_sea", "e_set", "e_forcing", "e_current", "e_water", "e_density", "e_buoys",
              "s_vessel", "s_port", "s_mode", "s_build", "s_tz", "s_prev", "v_cog", "v_spd", "v_att", "v_hold", "a_sensors",
+             // 2026-12-13: the PC the console ran on - held awake or not, its power, its sleeps so far
+             "s_pc",
              // review 2026-11-05: what the Targets card cannot show is SAID in the card, not over the chart
              "a_notice"];
 const applySrc = grab("applyAt"), renderSrc = grab("render");

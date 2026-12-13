@@ -40,7 +40,10 @@ class ConsoleState:
         suite that wants the fused stream drives stream_fusion.py in-process (tests/stream_fusion.py)."""
         # ... and no Local Notice to Mariners (2026-12-02): a suite's console reads nothing from NAVCEN - a suite that
         # wants notices names its own fixture folder after these arguments (tests/notices.py)
-        return ["--state-dir", self.dir, "--no-stream-predictions", "--notices-source", "off"]
+        # ... and no keep-awake (2026-12-13): a suite's console asks Windows for nothing, armed or not - no test holds
+        # the PC that runs it awake (tests/host_watch.py drives the keep-awake with fakes; tests/state_dir.py 1c
+        # fails the day a suite starts a console without it)
+        return ["--state-dir", self.dir, "--no-stream-predictions", "--notices-source", "off", "--no-keep-awake"]
 
     def path(self, *parts):
         return os.path.join(self.dir, *parts)
