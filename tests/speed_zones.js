@@ -238,7 +238,7 @@ check("4d. A ZONE THAT DOES NOT BIND HER is no speed - but she is in it, and the
 // world of its own: her position moved by the check, the route she flies due east through the 5 kn zone, the job's speed 7.
 const gov = (o) => {
   const w = Object.assign({ pos: at(-600, 200), sog: 7, speedKey: "7", route: [at(-600, 200), at(1500, 200)], indexed: true,
-    slowed: false, sent: [], banners: [], notes: [], logs: [], zones: [Z5] }, o || {});
+    slowed: false, sent: [], who: [], banners: [], notes: [], logs: [], zones: [Z5] }, o || {});
   const src = [
     "const V = {SPEED_KN: w.speeds || " + JSON.stringify(DRIX) + ", VESSEL: {hull: {loa_m: 7.71}}};",
     "const sea = {enc: {features: w.zones}}; const S = {run: 'running', armed: true, estop: false, behavior: 'transit', wp_index: 1, status: {}};",
@@ -249,7 +249,8 @@ const gov = (o) => {
     "const isStepKey = (k) => /^\\d+$/.test(String(k));",
     // the plan's No-wake speed (2026-11-20): w.noWake, else none in the plan - the default
     "const turnSeg = [], curTurn = -1, mission = {lines: [], ...(w.noWake !== undefined ? {no_wake_kn: w.noWake} : {})}, cornerSlowFor = -1, cornerSlow = new Set();",
-    "const commandSpeed = (k) => { w.sent.push(k); w.speedKey = k; }, showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t);",
+    // (and the source and reason each order was handed - 5k - which the page sends as two request headers)
+    "const commandSpeed = (k, iss) => { w.sent.push(k); w.who.push(iss); w.speedKey = k; }, showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t);",
     "const logClient = (k, d) => w.logs.push([k, d]);",
     "const spdTxt = (k) => (/^\\d+$/.test(String(k)) ? V.SPEED_KN[k] + ' kn' : String(k)), fmtDist = (m) => Math.round(m) + ' m';",
     "const slowLaw = () => null, slowLeadM = () => 0, SPEED_CMD_LATENCY_S = 1;",
@@ -305,6 +306,21 @@ const gov = (o) => {
         + "position - 7 to 5 in the zone - and puts her 7 back when she is clear",
         () => g1 === null && GS.sent.length === 0 && n1 === "5" && nIn === "5" && n2 === "7" && JSON.stringify(NR.sent) === '["5","7"]',
         () => JSON.stringify({ g1, gsent: GS.sent, n1, n2, nsent: NR.sent }));
+  // 5k. WHO GAVE IT, AND WHY (2026-12-13, the plan of 2026-12-12). Every one of those orders says the governor gave it, and
+  // the reason is where she is against the zone - never the zone's name ("Test limit" is the chart's): the job's speed
+  // first with none of its own standing, the cap with the meters to the zone, the job's speed back; and where the page
+  // cannot say her leg, the cap in the zone saying so, and her speed from before it put back.
+  // PROVEN BY MUTATION (2026-12-13): the zone's put-back tagged operator -> 5k.
+  check("5k. EACH ORDER SAYS THE GOVERNOR GAVE IT, AND WHERE SHE WAS AGAINST THE ZONE: the job's 7 (none of its own "
+        + "standing), the cap with the meters to the zone ahead, the job's 7 back; where her leg is not known, the cap in "
+        + "the zone saying so and the speed she had before it put back - never the zone's name",
+        () => G.who.length === 3 && NR.who.length === 2 && G.who.concat(NR.who).every((x) => x && x.src === "governor")
+              && G.who[0].why === "role transit; none of its own standing"
+              && /^speed zone cap, the zone 1\d m ahead$/.test(G.who[1].why) && G.who[2].why === "role transit"
+              && NR.who[0].why === "speed zone cap, in the zone; her leg is not known to this page"
+              && NR.who[1].why === "clear of the speed zone: the speed she had before it, put back"
+              && !G.who.concat(NR.who).some((x) => /Test limit|TEST/.test(x.why)),
+        () => JSON.stringify({ indexed: G.who, notIndexed: NR.who }));
   // THE CHART'S OWN ZONE reaches the governor: a restricted area whose text is the Kittery citation, served as the chart
   // serves it (role "restricted", INFORM) - not as a speed_zone - takes her 7 to 4 (4.3 kn allowed) in it
   const CH = gov({ zones: [{ role: "restricted", geometry: Z5.geometry, props: { INFORM: KIT } }] });

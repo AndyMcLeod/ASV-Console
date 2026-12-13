@@ -412,13 +412,14 @@ const IR = require("../static/js/inkreads.js"), PS = require("../static/js/passa
 function world(opts) {
   const o = opts || {};
   const out = { notes: [], recorded: [], renders: 0, card: 0, violations: 0, violation: null, missions: [],
-                posts: [], bodies: [], banner: bannerEl(), aborts: 0, resumed: 0, banked: [], lockEnded: 0,
+                posts: [], bodies: [], heads: [], banner: bannerEl(), aborts: 0, resumed: 0, banked: [], lockEnded: 0,
                 logs: [], later: [], searches: 0, reads: 0, owReads: 0, aisReads: 0 };
   // THE FETCH, not the command. `reply` decides what the console answers.
   const fetchStub = (url, init) => {
     out.posts.push(url);
     // what was SENT, beside where (10b reads the disc a hold ships with)
     try { out.bodies.push(init && init.body ? JSON.parse(init.body) : null); } catch (e) { out.bodies.push(null); }
+    out.heads.push((init && init.headers) || null);   // ... and the request headers: who gave it (54n)
     if (o.reply === "hang") {
       return new Promise((resolve, reject) => {
         if (init && init.signal) init.signal.addEventListener("abort", () => {
@@ -613,6 +614,25 @@ console.log("-- 54: a new mission's history (newMission) --");
               && chain.out.posts.length > 0 && m(chain).length === 0 && fuel.out.posts.length > 0 && m(fuel).length === 0,
         JSON.stringify({ go: m(go), rth: m(rth), tr: m(tr), refused: [m(goNo).length, m(rthNo).length, m(trNo).length],
                                chain: [chain.out.posts.length, m(chain).length], fuel: [fuel.out.posts.length, m(fuel).length] }));
+  // 54n. WHO GAVE IT, READ AT THE FETCH (2026-12-13, the plan of 2026-12-12): the same scenes through the real door - the
+  // end-of-plan chain's RTH says chain, the low-fuel shift's fuel, and an RTH or a Transit handed no source says none at
+  // all (the console records it unknown, never the operator); and with no passage sailing neither the RTH's body nor the
+  // Transit's carries a `note`, so the console's run note promises the station-keep it always did.
+  // PROVEN BY MUTATION (2026-12-13): no source headers, an absent source sent as operator, the chain's and the low-fuel RTH
+  // tagged operator, doRTH reading any first argument as the chain's, and doTransit sending a clause, each -> 54n.
+  const at54 = (w, p) => { const i = w.out.posts.indexOf(p); return i < 0 ? null : { h: w.out.heads[i] || {}, b: w.out.bodies[i] || {} }; };
+  const w54 = { chain: at54(chain, "/api/cmd/rth"), fuel: at54(fuel, "/api/cmd/rth"), rth: at54(rth, "/api/cmd/rth"),
+                tr: at54(tr, "/api/cmd/transit") };
+  const why54 = (x) => (x && x.h["X-ASV-Why"]) ? decodeURIComponent(x.h["X-ASV-Why"]) : null;
+  check("54n. ... and each says WHO GAVE IT at the fetch - the chain's RTH chain, the low-fuel shift's fuel, an RTH and a "
+        + "Transit handed no source none at all (never the operator) - and with no passage sailing neither body carries a note",
+        () => Object.values(w54).every(Boolean)
+              && w54.chain.h["X-ASV-Src"] === "chain" && why54(w54.chain) === "End of plan RTH, at the end of the plan she flew"
+              && w54.fuel.h["X-ASV-Src"] === "fuel" && why54(w54.fuel) === "low fuel at the RTH point"
+              && !("X-ASV-Src" in w54.rth.h) && !("X-ASV-Why" in w54.rth.h) && !("X-ASV-Src" in w54.tr.h)
+              && Object.values(w54).every((x) => !("note" in x.b)),
+        JSON.stringify(Object.fromEntries(Object.entries(w54).map(([k, x]) => [k, x && { src: x.h["X-ASV-Src"] || null,
+                                                                                          why: why54(x), note: "note" in x.b }]))));
   // 54b (2026-11-10). A LOW-FUEL RTH THE ENERGY OVERRIDE HAS STOOD DOWN IS NOT POSTED. doRTH spends seconds on the chart
   // and the route before it posts (7.3 s in the session that found it), the operator's answer to the monitor's banner is
   // a click on the energy pill, and under the override nothing is monitored. Asked just before the post: nothing sent,
@@ -975,7 +995,7 @@ console.log("-- 54f-54h: the boxed return's press, kept (rthFence) --");
     noneBare: bare.length === 0,
     takenAtEntry: late.length === 0,
     sailPassage: /const P = sailRecord\(passage\), pressedAt = performance\.now\(\);/.test(grab("sailPassage"))
-                 && /sailSend\(P, 0, \{[^}]*\}, null, false, null, false, pressedAt\)/.test(grab("sailPassage")),
+                 && /sailSend\(P, 0, \{[^}]*\}, null, false, null, false, pressedAt[,)]/.test(grab("sailPassage")),   // (then who sent it: 2026-12-13)
     farRth: /setPlanIntent\(home \? "rth" : "transit", whole, route, append \|\| !!own, pressedAt != null \? pressedAt : fence && fence\.press\);/.test(grab("sailSend"))
             && /f\.press = at;/.test(grab("rthFence")),
     boxedRth: /setPlanIntent\("rth", plan, plan\.route, false, fence\.press\);/.test(grab("doRTH")),

@@ -4924,6 +4924,28 @@ plain. `tests/path_card.js` 15.
    marks found and kept), the 2 offshore not read; the 20 km section home offshore: 4 stretches, all
    open water, nothing read, no warning. `tests/ink_reads.js` 9-13, `tests/chart_ink.js` 14g, 22f.
 
+   **And every chart image read is split along the way, not skipped (2026-12-13).** The reads the
+   planning makes for itself were still asked as ONE box: the widening along a refused route (the
+   command's points and the route's, padded 1000 m - 992 tiles on one passage's section, refused
+   for its size, so the strip it added on the harbor side was checked against the ENC alone) and
+   the approach's seaward end (a 7 km square, refused every time). They are read along their way
+   now, at the command's own 300 m pad - the refused route from her end; her, the approach's end
+   and the destination, and the old route - while the ENC is read as before. A Go-To, Return-to-
+   Home, Transit or Set Home whose one box is too large is read along its straight line ("along
+   the straight line": the route planned is the router's). Under the 16-stretch cap the ENDS are
+   read first - the destination's, then hers, then inward - where it was the first 16 from her
+   end. A command reads the chart image for at most 30 s after its first stretch (a section the
+   passage sends ahead has only the cap), and Stop ends the reading between stretches. After the
+   plan, the route as planned is read where no read covers it. What is not read is LISTED (the
+   readout counts every stretch, each until a later read holds it; a wider extract keeps the
+   list) and said once: "CHART IMAGE COMPARED IN PART - G of W stretches near charted land or a
+   dock read; K not (why), nearest the destination / nearest her / on both halves of the way".
+   A box asked while another read is in flight is listed, not passed as read, and a read whose
+   extract was replaced while it ran is dropped. `client:chart_ink` carries the list (`unread`),
+   `route_ink`/`plan_ink` carry `got` and `unread`, and playback says both what was read and what
+   was not. `tests/ink_reads.js` 5, 7-8, 13, 16-21, `tests/chart_ink.js` 14j-14n,
+   `tests/chart_box.js` 10p, `tests/page_model_posts.js` 4c, `tests/playback_cards.js` 10b.
+
    **An Upload without the long waits (2026-11-14, the Castine survey).** A survey 45 km off
    Castine waited minutes on the chart image before its Run plan. In a lab replay, the Upload took
    657 s from the press, nearly all of it reading the chart image of the transits. Four changes:
@@ -6921,6 +6943,20 @@ station-keeps at its own endpoint) can never change the operator's **End of Plan
 selection, and that a plan run actually *adopts* that selection. This one drives a real
 console over the API, because the failure it guards was an interaction between a command
 and persisted state.
+
+```
+node tests/command_source.js
+```
+
+**Who gave each order** — that every command says who gave it, and why: the operator's own
+press, or the console's own (its speed governor, the guard's rungs, a passage's next section,
+the end-of-plan and low-fuel returns, the hold's upkeep, the launch grant, a held run handed
+back, the way round a contact, a speed sent again). The page sends the source and the reason as
+two request headers, never in the body, and the recording keeps them beside the tab; a command
+that named no one is recorded as from `unknown`, never as the operator's. The suite drives the
+page's own `cmd()`, and holds the exact list of every call site with the source it carries, so
+a new one that carries none fails until it is decided - and every reason's wording, so one
+reworded is decided too.
 
 ```
 node tests/end_action.js

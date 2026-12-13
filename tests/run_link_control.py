@@ -1952,6 +1952,82 @@ check("23c. ... AND A CHASE A STOP OR A PAUSE ENDED IS TAKEN UP AGAIN BY A START
                               "wpts": len(v.get("plan") or []), "disc": v.get("disc"), "run": v.get("run"),
                               "note": (v.get("note") or "")[:90]} for k, v in _o23c.items()}))
 
+# ── 24. A PASSAGE SECTION'S RUN NOTE SAYS WHAT HAPPENS AT THE END OF ITS ROUTE (2026-12-13, the plan of 2026-12-12) ─────
+# Every Transit was "following the route (N wpts), will station-keep at the end" - and on a passage's middle section she
+# does not station-keep there: the next section is sent before she reaches it. The console cannot see the passage, so the
+# page says it: /api/cmd/transit and /api/cmd/rth take an optional `note`, DISPLAY TEXT ONLY, which takes the place of the
+# promise - str() of whatever came, cut to 200, its own full stop dropped - and with none the sentence is the one it always
+# was, to the character. It changes that sentence and nothing else: the route, the behavior, the disc and the coast
+# _run_route is handed are the same with and without it (the plan record _run_route writes is made from those, and holds
+# no note). Through the console's own dispatcher, its ENGINE this suite's Engine with _run_route stood in (as 23).
+# PROVEN BY MUTATION (2026-12-13, a sidecar app): a Transit's note ignored, an RTH's ignored, the page's text taken as the
+# whole note, no 200-character cut, a note that is not a string raising, and the note reaching _run_route's disc, each -> 24.
+import types as _types
+_seen24 = []
+E._run_route = lambda r, beh, note, hold=None, coast=None, **k: _seen24.append(
+    {"route": r, "beh": beh, "note": note, "hold": hold, "coast": coast, "k": k})
+_eng24, _hp24, _home24 = _C.ENGINE, E.home_provider, E.home
+_H24 = _types.SimpleNamespace(headers=None)
+R24 = [{"lat": 38.80, "lon": -75.17}, {"lat": 38.795, "lon": -75.165}]
+CL24 = ("ends at the end of passage section 2 of 5: the next section is sent before she reaches it; she holds there "
+        "if it is not")
+_g24 = {}
+
+
+def _post24(path, body):
+    del _seen24[:]
+    code, _obj = _C.Handler._dispatch_post(_H24, path, body)
+    got = dict(_seen24[-1]) if _seen24 else {}
+    return dict(got, code=code)
+
+
+try:
+    _C.ENGINE = E
+    E.set_home_provider(None, release=_hr23)
+    with E._lock:
+        E.home = {"lat": 38.70, "lon": -75.10}
+    base24 = {"route": R24, "hold_clear_m": 31.0, "coast_from_m": 14.0}
+    for name, note in (("none", None), ("clause", CL24), ("stop", CL24 + "."), ("long", "z" * 500), ("number", 5),
+                       ("list", [1, 2]), ("empty", "")):
+        _g24["tr_" + name] = _post24("/api/cmd/transit", dict(base24, **({} if note is None else {"note": note})))
+        _g24["rth_" + name] = _post24("/api/cmd/rth", dict(base24, **({} if note is None else {"note": note})))
+    _g24["rth_direct"] = _post24("/api/cmd/rth", {"note": CL24})
+    _mv24 = {"roc_id": "ship-1", "name": "Mothership", "kind": "ship", "moving": True, "link": "ok", "age_s": 0.4,
+             "closing_kn": 9.0, "closable": True, "point": {"lat": 38.79, "lon": -75.16}}
+    E.set_home_provider(lambda: _mv24, release=_hr23)
+    _g24["rth_chase"] = _post24("/api/cmd/rth", dict(base24, note=CL24))
+finally:
+    _C.ENGINE = _eng24
+    del E._run_route
+    E.set_home_provider(_hp24, release=_hr23)
+    with E._lock:
+        E.home = _home24
+        E._rth_follow, E._rth_last_target, E._chase_pending = False, None, None
+_T24 = "Transit: following the route (2 wpts)"
+_R24 = "Return-to-Home: following the ENC-aware route to home (2 wpts)"
+_same24 = lambda a, b: all(a.get(k) == b.get(k) for k in ("route", "beh", "hold", "coast", "k", "code"))
+check("24. A TRANSIT'S AND A STATIC RTH'S RUN NOTE TAKES THE PAGE'S CLAUSE FOR THE END OF ITS ROUTE in place of the promise "
+      "- its own full stop dropped, cut to 200, a number or a list read as text, the console's head and waypoint count "
+      "kept - and with none (or an empty one) the sentence it always wrote, to the character; a moving home's chase takes "
+      "none; and the route, behavior, disc and coast _run_route is handed are the same with and without it",
+      lambda: _g24["tr_none"]["note"] == _T24 + ", will station-keep at the end."
+      and _g24["tr_empty"]["note"] == _T24 + ", will station-keep at the end."
+      and _g24["tr_clause"]["note"] == _T24 + " - " + CL24 + "." and _g24["tr_stop"]["note"] == _T24 + " - " + CL24 + "."
+      and _g24["tr_long"]["note"] == _T24 + " - " + "z" * 200 + "."
+      and _g24["tr_number"]["note"] == _T24 + " - 5." and _g24["tr_list"]["note"] == _T24 + " - [1, 2]."
+      and _g24["rth_none"]["note"] == _R24 + ", will station-keep on arrival."
+      and _g24["rth_empty"]["note"] == _R24 + ", will station-keep on arrival."
+      and _g24["rth_clause"]["note"] == _R24 + " - " + CL24 + "." and _g24["rth_long"]["note"] == _R24 + " - " + "z" * 200 + "."
+      and _g24["rth_number"]["note"] == _R24 + " - 5."
+      and _g24["rth_direct"]["note"] == "Return-to-Home: driving to home - " + CL24 + "."
+      and "chasing Mothership (MOVING)" in _g24["rth_chase"]["note"] and CL24 not in _g24["rth_chase"]["note"]
+      and all(_same24(_g24["tr_" + n], _g24["tr_none"]) for n in ("clause", "stop", "long", "number", "list", "empty"))
+      and all(_same24(_g24["rth_" + n], _g24["rth_none"]) for n in ("clause", "stop", "long", "number", "list", "empty"))
+      and _g24["tr_none"]["code"] == 200 and _g24["tr_none"]["beh"] == "transit" and _g24["tr_none"]["hold"] == 31.0
+      and _g24["tr_none"]["coast"] == 14.0 and _g24["rth_none"]["beh"] == "rth" and _g24["rth_none"]["route"] == R24,
+      lambda: json.dumps({k: {"note": (v.get("note") or "")[:110], "code": v.get("code"), "hold": v.get("hold")}
+                          for k, v in _g24.items()}))
+
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))
 sys.exit(1 if fails else 0)

@@ -14,7 +14,9 @@
 //         she is on the last one sent (right after Sail; as she enters each), AFTER what she has left - read when it is
 //         sent, not when it was planned; not while a whole section is still queued, not while the guard has something in hand,
 //         not past a port, not twice inside a minute, not from a window that does not supervise; a route changed while
-//         it planned, or a boat that reached her hold meanwhile - nothing sent;
+//         it planned, or a boat that reached her hold meanwhile - nothing sent; (5x, 2026-12-13) a section sent ahead
+//         reads its chart image with no budget, only the cap, and the operator's first section within it (2 page
+//         mutants, the flag never or always set: both caught);
 //   6     SHE HOLDS at the end of the last section sent: the hold said - a fuel stop, the arrival, the end she waits at;
 //   7     LEFT FOR ANOTHER COMMAND: a Go-To, an RTH, a Stop - where she left it kept; a guard escape is waited out;
 //   8-8b  CONTINUE PASSAGE: from a hold, the next section from where she is; left mid-section, back to where she left it
@@ -248,7 +250,8 @@ console.log("The passage, sailed:");
       // (the command's answer is the world's `post` when it sets one - refused, lost, never sent (16g) - and taken otherwise;
       // took and notTookSay are the page's own, which keep those three apart)
       // (`defer(path)`: that command's answer is held until the check calls `w.release(reply)` - a slow link's, 16k)
-      "const routeCmd = async (p, b) => { w.cmds.push([p, b]); if (w.defer && w.defer(p)) return new Promise((res) => { w.release = res; });"
+      // (and WHO SENT IT, the third argument - kept as each command's third element: 19, 2026-12-13)
+      "const routeCmd = async (p, b, iss) => { w.cmds.push([p, b, iss]); if (w.defer && w.defer(p)) return new Promise((res) => { w.release = res; });"
         + " return w.post || {ok: true, state: {status: {}}}; };",
       grab("took"), grab("notTookSay"), "const releaseEscapeClaim = () => {};",
       // (cmdGen and escapeGen as the page counts them - rthFence's, the 2026-11-14 review; the guard's own upkeep counts
@@ -326,13 +329,13 @@ console.log("The passage, sailed:");
         + " if (w.duringHomePlan) w.duringHomePlan(w, api); if (gone()) return {gone: true};"
         + " return w.homePlan ? (typeof w.homePlan === 'function' ? w.homePlan(points) : {plan: w.homePlan}) : {error: 'no chart in this world'}; };",
       ["passageEndsSay", "sailRecord", "sailPortName", "sailRefusal", "sailSegM", "sectionRest", "sailOwns", "sailGuardQuiet", "sailLeftM", "sailSend",
-       "sailPassage", "sailAppend", "sailAtEnd", "sailBreakOff", "sailRejoinHere", "sailRejoinTick", "passageTick", "sailRestM",
+       "sailPassage", "sailAppend", "sailEndKind", "sailEndSay", "sailEndNoteFor", "sailAtEnd", "sailBreakOff", "sailRejoinHere", "sailRejoinTick", "passageTick", "sailRestM",
        "sailFuelShort", "continueRefusal", "continuePassage", "continueSend", "divertPassage", "dropPassage", "renderPassageControls", "sailLine", "sailOwnsHold", "sailArrival", "sailArrived", "drawSail",
        "rthTooFar", "doRTH", "passageHome", "homeRecord", "sailHome",
        "passageHomeRefusal", "homePassageRecord", "homePassageRefusal", "sailHomeFresh", "sailHomeFreshRun", "rthFence", "rthChainRetry",
        "rthNotCalledOff", "rthChainAgain", "chainRunKey", "rearmRthChain", "reapproachIfSetOff", "commandReads", "lateKeeps",
        "passageOwnYield", "planPassageNow"].map(grab).join("\n"),
-      "const api = {sailRecord, sailRefusal, sectionRest, sailPassage, passageTick, sailAtEnd, continuePassage, continueRefusal, divertPassage,",
+      "const api = {sailRecord, sailRefusal, sectionRest, sailPassage, passageTick, sailAtEnd, sailEndKind, sailEndSay, sailEndNoteFor, continuePassage, continueRefusal, divertPassage,",
       "  dropPassage, renderPassageControls, sailOwnsHold, sailLine, drawSail, doRTH, homeRecord, rthPending, chainFires, setPlanIntent, rearmRthChain,",
       "  reapproachIfSetOff, rthFence, planPassageNow, ownRun: () => passageOwnRun,",
       "  passageHomeRefusal, homePassageRecord, stop: (name) => { routeStopGen++; routeStopName = name; },",
@@ -477,6 +480,23 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
               && !/could not be planned/.test(P5w.note || "") && log5w.length === 1 && log5w[0][1].ok === false
               && log5w[0][1].withdrawn === "STOP" && P5w.sent === 0 && W5w.api.st().sailBusy === false,
         () => JSON.stringify({ cmds: W5w.cmds.length, banners: W5w.banners, note: P5w.note, log: log5w, sent: P5w.sent }));
+  // 5x (2026-12-13, the plan of 2026-12-12). A SECTION SENT AHEAD READS ITS CHART IMAGE WITH NO BUDGET - nobody waits on
+  //     it - only the cap (tests/ink_reads.js 18); Sail passage's first section is the operator's command and has the 30 s
+  //     budget. The flag rides the command's reads (`rd.inkNoBudget`), set by sailSend from its own `append`.
+  const seen5x = [];
+  const W5x = running();
+  W5x.duringCover = (w, api, opts) => { seen5x.push(["ahead", !!(opts && opts.read && opts.read.inkNoBudget)]); };
+  W5x.api.passageTick(W5x.S);
+  await settle(); await settle();
+  const W5y = world();
+  W5y.duringCover = (w, api, opts) => { seen5x.push(["first", !!(opts && opts.read && opts.read.inkNoBudget)]); };
+  await W5y.api.sailPassage();
+  const of5x = (k) => seen5x.filter((s) => s[0] === k).map((s) => s[1]);
+  check("5x. a section SENT AHEAD reads its chart image with no budget (only the cap) - its reads carry inkNoBudget - while "
+        + "Sail passage's first section, the operator's command, reads within the budget",
+        () => of5x("ahead").length >= 1 && of5x("ahead").every((b) => b) && of5x("first").length >= 1 && of5x("first").every((b) => !b)
+              && W5x.cmds.length === 1 && W5y.cmds.length === 1,
+        () => JSON.stringify({ seen5x, cmds: [W5x.cmds.length, W5y.cmds.length] }));
   const quietOf =(o, pre) => { const w = running(o); if (pre) pre(w); w.api.passageTick(w.S); return w; };
   // a whole section still queued beyond hers: section 1 with section 2 behind it in the route she flies (sent 1, its
   // waypoints from 4 on), and she on section 1's third waypoint
@@ -1531,7 +1551,8 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
     Object.assign(w.S.status, { holding: true, off_station_m: 1 }); w.api.rearmRthChain(w.S, w.S.status); };
   const back = async (w) => { const n = w.cmds.length, said = w.notes.length + w.banners.length, g0 = w.api.st().cmdGen; setOff(w);
     await w.api.reapproachIfSetOff(w.S, w.S.status);
-    return { sent: w.cmds.slice(n).map((c) => c[0]).join(","), said: w.notes.length + w.banners.length - said, moved: w.api.st().cmdGen - g0 }; };
+    return { sent: w.cmds.slice(n).map((c) => c[0]).join(","), said: w.notes.length + w.banners.length - said, moved: w.api.st().cmdGen - g0,
+             who: w.cmds.slice(n).filter((c) => c[0] === "/api/cmd/reapproach").map((c) => c[2]) }; };   // (16j2)
   const rth = (w) => w.cmds.filter((c) => c[0] === "/api/cmd/rth").length;
   const upload = (w, api) => api.setPlanIntent("survey", null, []);
   // the chain RECORDED at her end, then she is set off and routed back onto station
@@ -1595,6 +1616,15 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                                waitStands: [wAb.sent, wAearly.fires, wAw.rearmed, wAw.off], waitAsked: [wBb.sent, wBw.rearmed, wBf.fires, rth(wB.w)],
                                planning: [pHb, pH.w.cmds.map((c) => c[0]), pH.failed, pH.by, pHf.fires], viewOnly: [vLb, sLb.sent],
                                newRun: [kNf.fires, kNf.failed, rth(kN.w)], escape: [kEst.rthChained, kEst.rthChainFailed, kEf.fires, kW.at, kWst.rthChainBusyAt] }));
+
+  // 16j2. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the routed re-approach is the console's own upkeep of her hold -
+  // "hold" - and its reason says how far she was set off; every one sent here says so, the one sent while her way home
+  // planned included.
+  const reWho = [rAb, rBb, rCb, wAb, wBb, pHb, sLb].flatMap((b) => b.who || []);
+  check("16j2. ... and every re-approach says the console gave it as the upkeep of her hold, and how far she was set off",
+        () => reWho.length === 7 && reWho.every((x) => x && x.src === "hold" && x.why === "set 45 m off station: routed back to her hold point")
+              && (vLb.who || []).length === 0,
+        () => JSON.stringify(reWho));
 
   // ── 16k. THE RE-APPROACH NEVER OVER A COMMAND IN FLIGHT (the adversarial review of 16j, the same day). With the stand-down
   // gone a re-approach can meet the chained RTH. Measured on a throwaway console, its link's upload slowed as a real one's
@@ -2878,6 +2908,138 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
               && / the first sent \(\d+ waypoints, planned at /.test(last18(W18e))
               && last18(W18e).includes(", planned at " + LV18 + "). " + SAY18(1) + " Each next "),
         () => JSON.stringify({ sail: last18(W18b), ahead: [W18c.banners, W18c.notes], cont: last18(W18d), home: last18(W18e) }));
+
+  // ── 19. WHO SENT EACH SECTION, AND WHAT HAPPENS AT THE END OF THE ROUTE IT SENT (2026-12-13, the plan of 2026-12-12) ──
+  // TWO THINGS EVERY SECTION'S POST NOW CARRIES. (1) WHO SENT IT - routeCmd's third argument, the request headers the console
+  // records (cmd, asv_console.py _order_source): the operator's press for Sail passage and Continue passage; the passage
+  // itself for the next section sent ahead of her and for the rejoin at a Go-To's end; the way home's first section whoever
+  // pressed or fired its RTH - the end-of-plan chain's "chain", the RTH button's "operator", and a doRTH handed no named
+  // source (a click Event, a site nobody tagged) NONE AT ALL, which the console records as "unknown" - never the operator.
+  // (2) WHAT HAPPENS AT ITS END - the body's `note`, which the console puts in place of "will station-keep at the end": a
+  // passage's middle section does not end in a hold (the next is sent before she reaches it). Read from ONE case split,
+  // sailEndKind, beside sailAtEnd's banners. ⚠ THE NUMBER IS THE SECTION THE ROUTE ENDS IN: appended, the route is what she
+  // had left of the one before AND the next, so it is k + 1 for the section sent (P.sent after the post) - not sailLine's
+  // "sailing section", which names the one she is on (19b holds the two apart). The way home's sections end at a fuel stop
+  // too (homeSections keeps each section's end): its own clause, not the middle one (19d).
+  // PROVEN BY MUTATION (2026-12-13, a sidecar page, one change at a time): sailSend sending no note -> 19a-19f; a fuel stop
+  // given the middle clause -> 6, 16c, 19b, 19d, 19h; the last section not seen as the last -> 6, 13d, 16-16g; the number
+  // off by one -> 19a-19c, 19f, 19g; the number taken from P.sec -> 19b, 19c, 19e; the way home not detected -> 19d, 19e;
+  // its port-ended section given the middle clause -> 19d; resumeHeldLeg's re-post with no clause, and sailEndNoteFor's
+  // clause for a route ending anywhere or after she left -> 19g; sailSend's source derived from `append` -> 19b-19f; the
+  // passage's next section tagged operator -> 19b, 19e.
+  {
+    const MID = "ends at the end of passage section 1 of 3: the next section is sent before she reaches it; she holds there if it is not";
+    const FUEL = "ends at the end of passage section 2 of 3, fuel stop P1: she holds there for Continue passage";
+    const LAST = "ends at the end of passage section 3 of 3, the last: End of plan answers at the arrival";
+    const H_FUEL = "ends at the end of section 1 of 3 home along the passage, fuel stop P1: she holds there for Continue passage";
+    const H_MID = "ends at the end of section 1 of 2 home along the passage: the next section is sent before she reaches it; she holds there if it is not";
+    const H_HOME = "ends at the end of section 2 of 2 home along the passage: she holds at home";
+    const who = (c) => (c && c[2]) ? c[2].src + " | " + c[2].why : "none";
+
+    // 19a. Sail passage: section 1 (a hold at its end), the operator's press
+    const W19a = world(); await W19a.api.sailPassage();
+    const c19a = W19a.cmds[0];
+    check("19a. SAIL PASSAGE's section 1 says its end - the next section sent before she reaches it, she holds there if it "
+          + "is not - and is the OPERATOR's: Sail passage",
+          () => c19a && c19a[0] === "/api/cmd/transit" && c19a[1].note === MID && who(c19a) === "operator | Sail passage",
+          () => JSON.stringify({ note: c19a && c19a[1].note, who: who(c19a) }));
+
+    // 19b. the next section, appended ahead of her: the fuel stop at its end, the passage's own send - numbered k + 1 for
+    //      the section sent, where sailLine at the post still names the section she is on
+    const W19b = running();
+    W19b.api.passageTick(W19b.S); await settle(); await settle();
+    const c19b = W19b.cmds[0], P19b = W19b.api.st().mission.passage, line19b = W19b.api.sailLine(P19b);
+    check("19b. THE NEXT SECTION, sent ahead of her, says the FUEL STOP at its end (she holds there for Continue passage) - "
+          + "section 2, the one the route ends in (P.sent + 1), while sailLine still names section 1, the one she is on - and "
+          + "is the PASSAGE's own send, naming it",
+          () => c19b && c19b[1].note === FUEL && P19b.sent === 1 && /^sailing section 1 of 3 \(the next one sent\)/.test(line19b)
+                && who(c19b) === "passage | the passage: section 2 of 3, sent before she reaches the end of section 1",
+          () => JSON.stringify({ note: c19b && c19b[1].note, sent: P19b.sent, line: line19b, who: who(c19b) }));
+
+    // 19c. Continue passage from the fuel stop: the last section, the operator's press - and End of plan named, never
+    //      a return or a loiter it may no longer be (End of plan can be changed while she sails)
+    const W19c = waiting("at_port", { asv: { ...P2 } });
+    Object.assign(W19c.mission.passage, { sent: 1, sec: 1, end: { ...P2 } });
+    await W19c.api.continuePassage();
+    const c19c = W19c.cmds[0];
+    check("19c. CONTINUE PASSAGE from the fuel stop sends the LAST section, which says End of plan answers at the arrival - "
+          + "promising neither a return nor a loiter - and is the OPERATOR's: Continue passage",
+          () => c19c && c19c[1].note === LAST && !/RTH|return|loiter/i.test(c19c[1].note)
+                && who(c19c) === "operator | Continue passage, section 3 of 3",
+          () => JSON.stringify({ note: c19c && c19c[1].note, who: who(c19c), banners: W19c.banners.slice(-1) }));
+
+    // 19d. the way home: its first section ends at a fuel stop (its own clause), sent by whoever gave the RTH
+    const W19d = outbound(); await W19d.api.doRTH({});
+    const W19d2 = outbound(); await W19d2.api.doRTH({ issuer: { src: "operator", why: "RTH" } });
+    const W19d3 = arrived(); await W19d3.api.doRTH({ chained: true });
+    const c19d = W19d.cmds[0], c19d2 = W19d2.cmds[0], c19d3 = W19d3.cmds[0];
+    check("19d. THE WAY HOME's first section, ending at a FUEL STOP, says so in the way home's words (not the middle "
+          + "section's) - and carries the source of the RTH that sent it: the button's operator, the end-of-plan chain's "
+          + "chain, and NONE for a doRTH handed no named source (recorded unknown - never the operator)",
+          () => [c19d, c19d2, c19d3].every((c) => c && c[0] === "/api/cmd/rth" && c[1].note === H_FUEL)
+                && who(c19d) === "none" && who(c19d2) === "operator | RTH"
+                && who(c19d3) === "chain | End of plan RTH, at the end of the plan she flew",
+          () => JSON.stringify([c19d, c19d2, c19d3].map((c) => c && [c[1].note, who(c)])));
+
+    // 19e. on the way home: the last section, sent ahead of her - she holds at home; and its middle section's clause
+    const W19e = homeWorld();
+    W19e.api.passageTick(W19e.S); await settle(); await settle();
+    const c19e = W19e.cmds[0], Hmid = homeWorld().mission.passage;
+    check("19e. ON THE WAY HOME the last section, sent ahead of her, says she holds at home - the passage's own send - and "
+          + "a middle section of it says the next is sent before she reaches its end",
+          () => c19e && c19e[0] === "/api/cmd/rth" && c19e[1].note === H_HOME
+                && who(c19e) === "passage | home along the passage: section 2 of 2, sent before she reaches the end of section 1"
+                && Hmid.sections[0].end === "hold" && W19e.api.sailEndSay(Hmid, 0) === H_MID,
+          () => JSON.stringify({ note: c19e && c19e[1].note, who: who(c19e), mid: W19e.api.sailEndSay(Hmid, 0) }));
+
+    // 19f. the rejoin at a Go-To's end is the passage's own; a Continue after leaving it is the operator's
+    const W19f = atGoToEnd(away({ confirm: false }));
+    W19f.api.passageTick(W19f.S); await settle(); await settle();
+    const c19f = W19f.cmds[0];
+    const W19f2 = running({ asv: east(HERE, 3000) });
+    Object.assign(W19f2.mission.passage, { state: "stopped", breakoff: { sec: 0, at: east(HERE, 7000), why: "a Go-To" } });
+    W19f2.S.status.holding = true;
+    await W19f2.api.continuePassage();
+    const c19f2 = W19f2.cmds[0];
+    check("19f. REJOINED at a Go-To's end by itself, the section is the PASSAGE's (in section 1 of 3); continued by the "
+          + "operator after leaving it, the OPERATOR's - both saying the end of section 1",
+          () => c19f && c19f2 && c19f[1].note === MID && c19f2[1].note === MID
+                && who(c19f) === "passage | the passage rejoined in section 1 of 3, at the end of the Go-To given while she sailed"
+                && who(c19f2) === "operator | Continue passage, section 1 of 3",
+          () => JSON.stringify({ rejoin: c19f && [c19f[1].note, who(c19f)], cont: c19f2 && [c19f2[1].note, who(c19f2)] }));
+
+    // 19g. a held section's remainder, handed back (resumeHeldLeg): the clause for a route ending where the passage's last
+    //      send ended, nothing for any other - and resumeHeldLeg posts it on a held RTH or transit's remainder alone
+    const W19g = running();
+    const P19g = W19g.mission.passage, rest19 = [east(HERE, 16000), { ...P1 }];
+    const g19 = { ends: W19g.api.sailEndNoteFor(rest19), elsewhere: W19g.api.sailEndNoteFor([east(HERE, 16000), east(HERE, 30000)]),
+                  none: W19g.api.sailEndNoteFor([]) };
+    P19g.state = "stopped"; g19.left = W19g.api.sailEndNoteFor(rest19);
+    W19g.mission.passage = null; g19.noPassage = W19g.api.sailEndNoteFor(rest19);
+    const leg19 = grab("resumeHeldLeg");
+    check("19g. A HELD SECTION'S REMAINDER, HANDED BACK, says the end the section's own send said - for a route ending where "
+          + "the passage's last send ended (within PASSAGE_END_M), and nothing for a route ending elsewhere, an empty one, a "
+          + "passage she has left, or none sailed; and resumeHeldLeg asks it for a held RTH or transit and sends it as the note",
+          () => g19.ends === MID && g19.elsewhere === null && g19.none === null && g19.left === null && g19.noPassage === null
+                && /const pNote = \(beh === "rth" \|\| beh === "transit"\) \? sailEndNoteFor\(tail\) : null;/.test(leg19)
+                && /\(beh === "rth" \|\| beh === "transit"\) \? \{route: tail, hold_clear_m: hc, coast_from_m: coast \? coast\.groundM : null,\s*\.\.\.\(pNote \? \{note: pNote\} : \{\}\)\}/.test(leg19)
+                && /const r = await cmd\("\/api\/cmd\/" \+ beh, body, issuer\);/.test(leg19),
+          () => JSON.stringify(g19));
+
+    // 19h. the banners as she REACHES each end come from the same case split (sailEndKind): one change is made in one place
+    const kinds19 = (() => { const w = world(), P = w.api.sailRecord(PLAN()), H = homeWorld().mission.passage;
+      return [0, 1, 2].map((k) => w.api.sailEndKind(P, k)).concat([0, 1].map((k) => w.api.sailEndKind(H, k))); })();
+    const at19 = grab("sailAtEnd"), say19 = grab("sailEndSay");
+    check("19h. ONE CASE SPLIT: sailEndKind reads hold-ended / fuel stop / the last (a port: the arrival; home: home), and both "
+          + "sailAtEnd's banners and the clause are keyed on it - neither asks a section's end for itself",
+          () => JSON.stringify(kinds19) === '["next","fuel","arrival","next","home"]'
+                && /const c = P\.sections\[P\.sent\], end = sailEndKind\(P, P\.sent\);/.test(at19)
+                && /P\.state = end === "next" \? "holding" : end === "fuel" \? "at_port" : "done";/.test(at19)
+                && /showBanner\(end === "home" \?/.test(at19) && /: end === "arrival" \?/.test(at19) && /: end === "fuel" \?/.test(at19)
+                && !/\.end === "/.test(at19.replace(/end === "(home|arrival|fuel|next)"/g, ""))
+                && /end = sailEndKind\(P, k\)/.test(say19) && !/c\.end/.test(say19),
+          () => JSON.stringify({ kinds19 }));
+  }
 
   console.log("\n" + (fails ? fails + " CHECK(S) FAILED (" + ran + " ran)" : "all checks passed (" + ran + ")"));
   process.exit(fails ? 1 : 0);

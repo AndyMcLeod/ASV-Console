@@ -168,7 +168,7 @@ function resetNogo() { for (const k of Object.keys(nogo)) delete nogo[k];
 function readWorld() {
   let asv = null, S = { run_seq: 0, status: {} }, center = at(0, 0);
   let chartInk = { key: null, lines: [], areas: [], detached: [], note: null, z: null, ms: 0, busy: false };
-  let chartReads = [], chartReadSeq = 0, inkRefused = null, lockWaiver = null, nogoPending = null;
+  let chartReads = [], chartReadSeq = 0, inkRefused = [], lockWaiver = null, nogoPending = null;
   let encShow = false, nogoShow = true, lastNogoLogged = null, modelLogged = "", inkLogged = "";
   let berthLatchTried = false, routeStopGen = 0, routeStopName = null;
   let patFunnel = null, patClip = null, patDropped = null;
@@ -186,7 +186,8 @@ function readWorld() {
   const supervising = () => true;
   const fmtDist = (m) => Math.round(m) + " m";
   const flashNote = (m) => { notes.push(m); };
-  const cmd = (p, b) => { sent.push({ p, b }); return Promise.resolve({ ok: true, state: {} }); };
+  // (`i`: the source and the reason the post was handed - the request headers the console records; 9b)
+  const cmd = (p, b, i) => { sent.push({ p, b, i: i || null }); return Promise.resolve({ ok: true, state: {} }); };
   const berthAt = () => null;                         // no berth latched: the precondition maybeLatchBerth asks first
   const effectiveWaterOffset = (wl) => wl;             // the level the scene says
   const lockFeatureKey = (f) => String(f.oid), waivedGate = () => false;
@@ -221,6 +222,9 @@ function readWorld() {
     decl(/^const ENC_READ_TILE_DEG = [^;]*;/m), decl(/^const ENC_READ_MIN_MS = [^;]*;/m),
     decl(/^const CHART_INK_Z = [^;]*;/m), decl(/^const CHART_INK_MIN_Z = [^;]*;/m), decl(/^const CHART_INK_MAX_TILES = [^;]*;/m),
     decl(/^const CHART_INK_KIND = [^;]*;/m), decl(/^const CHART_INK_AREA_KIND = [^;]*;/m),
+    // (a command's chart image reads, 2026-12-13: the budget and the water not read - the page's own)
+    decl(/^const CHART_INK_BUDGET_MS = [^;]*;/m), decl(/^const CHART_INK_PAD_M = [^;]*;/m),
+    ...["inkClock", "inkWait", "inkWhy", "inkUnread", "inkGone", "inkSpent", "inkTimed"].map(grab),
     ...["bandWord", "encSpanRefusal", "keepEarlierClasses", "encReadMs", "commandReads", "fetchENCBbox", "skinOffThread",
         "refoldInk", "inkNote", "inkFoldNow", "inkFoldMoved", "inkTileGrid", "foldChartInk", "modelFeatures",
         "featuresBboxRef", "rebuildNogo", "nogoReadout", "updateNogoUI", "nogoStatus", "refreshNogo", "resetForNewArea",
@@ -674,6 +678,12 @@ console.log("A chart read that found nothing to keep out of is a model - and not
           empty.tried === false && empty.sent === 0 && zones9 > 0 && R.latchTried() === true
           && R.sent.length === 1 && R.sent[0].p === "/api/cmd/berth",
           () => JSON.stringify({ empty, zones9, tried: R.latchTried(), sent: R.sent.map((s) => s.p) }));
+    // 9b. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the latch is the launch grant's own order, sent by the console
+    // on a state frame - "grant", and why: where she is, never the pier's name
+    const i9 = R.sent.length === 1 ? R.sent[0].i : null;
+    check("9b. ... and the latch says the launch grant gave it - she is alongside, at rest, at the start of the session",
+          !!i9 && i9.src === "grant" && i9.why === "launch point: she is alongside, at rest, at the start of the session",
+          () => JSON.stringify(i9));
   }
 
   // ── 10. EVERY ENFORCEMENT OFF ───────────────────────────────────────────────────────────────────────────────────────

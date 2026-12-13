@@ -570,7 +570,8 @@ check("11. no ground track means no predicted entry — and the next tick will s
         // console reconciles against (tests/speed_modes.js 9 and 19)
         // ... and since 2026-09-26 the key is the slowest speed that still MAKES WAY in the set
         // (slowKeyFor): LOW below the set stood the live check still for 24 minutes
-        () => /commandSpeed\(key\)/.test(code) && /slowKeyFor\(/.test(code) && !/commandSpeed\("low"\)/.test(code)
+        // (and since 2026-12-13 each carries who gave it, a second argument - so the call is matched to its comma)
+        () => /commandSpeed\(key[,)]/.test(code) && /slowKeyFor\(/.test(code) && !/commandSpeed\("low"[,)]/.test(code)
               && /cmd\("\/api\/cmd\/hold"/.test(code)
               && /cmd\("\/api\/cmd\/escape"/.test(code)
               && !/cmd\("\/api\/cmd\/goto"/.test(code)

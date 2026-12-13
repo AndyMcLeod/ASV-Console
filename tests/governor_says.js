@@ -190,7 +190,11 @@ check("5. govHeldBy does not repeat `clearance.slowed`, `escapeThrottle`, `resum
 // this goes red - which is the only way "two copies of one question" cannot drift again in silence.
 {
   const gov = codeOnly(grab("speedGovernor"));
-  const cut = gov.indexOf("commandSpeed(want)");
+  // ⚠ CUT AT `commandSpeed(want`, WITHOUT ITS CLOSING PARENTHESIS (2026-12-13): the send carries the order's source as a
+  // second argument now, and the old literal would have read -1 - and the scan below then silently covered the whole
+  // function, passing because nothing after the send returns. The cut must find the send, or the check means nothing.
+  // PROVEN BY MUTATION (2026-12-13): an early return added on the line before the send -> 6, so the cut still bites.
+  const cut = gov.indexOf("commandSpeed(want");
   const body = gov.slice(0, cut < 0 ? gov.length : cut);
   // every line that returns, minus the two that are the governor's ordinary answers
   const rets = body.split("\n").map(l => l.trim())
@@ -219,8 +223,8 @@ check("5. govHeldBy does not repeat `clearance.slowed`, `escapeThrottle`, `resum
   check("6. EVERY early return in speedGovernor is accounted for - answered by govHeldBy, or named here with "
         + "the reason it is deliberately not. An eighth stand-down added without touching govHeldBy fails HERE, "
         + "which is the only thing that stops the two copies drifting apart again",
-        () => rets.length >= 6 && unknown.length === 0 && unanswered.length === 0,
-        () => rets.length + " early returns; unaccounted: " + (unknown.join(" | ") || "none")
+        () => cut > 0 && rets.length >= 6 && unknown.length === 0 && unanswered.length === 0,
+        () => (cut > 0 ? "" : "the send `commandSpeed(want` was NOT FOUND, so the scan read the whole function; ") + rets.length + " early returns; unaccounted: " + (unknown.join(" | ") || "none")
               + "; claimed by govHeldBy but missing from it: " + (unanswered.join(", ") || "none"));
 }
 
@@ -234,6 +238,8 @@ check("5. govHeldBy does not repeat `clearance.slowed`, `escapeThrottle`, `resum
   // `clearance.slowed = false; commandedSpeed = null` - and the escape and LOW branches must still come first,
   // because each has a truer sentence than "something holds the throttle". tests/ais_avoid.js 18g drives the
   // live wording of the LOW branch, which is this same ternary one arm along.
+  // (2026-12-13: a `clearance.slowed = false` written on the idle path - leaving rest, above the release road - is caught
+  //  here as well: the note must come before the FIRST such write in the guard, and an idle frame has nothing to release.)
   check("7. the release note ASKS govHeldBy before it says \"speed back to N kn\", says the reason instead "
         + "when something else holds the throttle, and asks it in the right order - the note and the throttle "
         + "cannot disagree any more",

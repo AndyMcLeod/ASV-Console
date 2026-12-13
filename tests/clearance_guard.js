@@ -679,7 +679,11 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   // cmd() answers: {ok:true, state:{}} normally, and the three-state failure when a test
   // asks for one by setting `refuseCmd` to a path.
   let refuseCmd = null, refuseAs = "refused";
-  const cmd = (p2, b2) => { sent.push(p2 + (b2 && b2.speed ? ":" + b2.speed : ""));
+  // WHO EACH ORDER SAYS GAVE IT (15v2, 2026-12-13): every post this world makes, with the source and the reason it was
+  // handed (the page sends them as two request headers - see cmd). NEVER CLEARED, so 15v2 reads the whole run.
+  const whoLog = [];
+  const cmd = (p2, b2, i2) => { sent.push(p2 + (b2 && b2.speed ? ":" + b2.speed : ""));
+    whoLog.push({ p: p2 + (b2 && b2.speed ? ":" + b2.speed : ""), src: i2 ? i2.src : null, why: i2 ? i2.why : null });
     if (refuseCmd && refuseCmd === p2) {
       return Promise.resolve(refuseAs === "lost"
         ? { ok: false, error: "network error", sent: true, refused: false }
@@ -689,7 +693,16 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   const flashNote = (m) => notes.push(m);
   const setRefuse = (p2, how) => { refuseCmd = p2 || null; refuseAs = how || "refused"; };
   let banners = [];
-  const showBanner = (m) => banners.push(m), setViolations = () => {}, renderGuardBar = () => {};
+  // WHAT THE BAR WAS LAST DRAWN WITH (15y2, 2026-12-13): the level it was handed, or null for the bar taken down. A spy,
+  // because leaving rest used to redraw it as GUARD BLIND for the whole dwell over a boat that had a course again.
+  let barLast;
+  const showBanner = (m) => banners.push(m), setViolations = () => {},
+        renderGuardBar = (a2) => { barLast = a2 ? a2.level : null; };
+  // THE RELEASE NOTE'S TWO HELPERS (15y2, 2026-12-13). A release with neither an escape's claim nor an operator's LOW
+  // standing asks govHeldBy and names the speed it gives back - and no scene in this world had ever driven one (15z4b's
+  // runs under an escape's claim, which the note's ternary answers first). Stubs: the note's wording and govHeldBy's
+  // answers are tests/governor_says.js's.
+  const govHeldBy = () => null, spdTxt = (k) => String(k);
   const updateMissionCard = () => {}, render = () => {}, holdClearAt = () => 12;
   // ⚠⚠ A SPY, NOT A NO-OP, SINCE 2026-09-23. The escape rung now banks the survey's unflown
   // remainder before it overwrites the plan - the thing the hold rung has done since
@@ -914,7 +927,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   const T0 = 5e9;             // far from zero, or `settling` (now - guardEdgeAt < 2 s) gates the rung
   let clock = T0;
   Date.now = () => clock;
-  const step = (ms, n0, sogKn, key, cogArg, setKn) => {
+  const step = (ms, n0, sogKn, key, cogArg, setKn, beh) => {
     clock = T0 + ms;
     nogo = { ready: true, frame: ref, ko: wall(n0), buffer: 5 };
     const NM = 111320;
@@ -929,7 +942,8 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
                      heading_deg: 0, env_set_deg: 0, env_set_kn: (setKn === undefined ? 0 : setKn),
                      holding: false, drifting: false };
     if (key !== undefined) status.speed_key = key;
-    S = { armed: true, estop: false, run: "running", behavior: "survey", status };
+    // `beh`: the run's behavior, "survey" unless a check says otherwise - 15y5 needs the guard's own hold (2026-12-13)
+    S = { armed: true, estop: false, run: "running", behavior: beh || "survey", status };
     globalThis.window = globalThis; window._wpIndex = 0;
     clearance = { m: n0 - 5, kind: "a dock / pier", slowed: clearance.slowed, prev: null, info: null,
                   slowKey: clearance.slowKey, slowRefusedAt: clearance.slowRefusedAt };   // carried as updateClearance carries them
@@ -1031,6 +1045,170 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
           + "Before stage 0 the bar keyed "
           + "on `level === \"clear\"` and simply went out, which is the same nothing it shows "
           + "in genuinely clear water");
+
+    // ── 15y2-15y8. LEAVING REST IS NOT A RELEASE (2026-12-13, the plan of 2026-12-12) ──────────────────────────
+    // At rest she has no course over the ground, so the ladder reads BLIND and stores it; the first frame of a
+    // commanded motion reads clear, and the clear branch took that for the END of a slow-down: the counterfactual, the
+    // 4 s dwell with the bar saying GUARD BLIND over a boat that had a course again, then "Clear ahead again ... -
+    // speed back to ..." and `commandedSpeed = null` - after which the governor sent the role speed a second time, an
+    // order nobody gave, on every departure from rest whose first 4 s read clear. This world runs no governor, so what
+    // 15y2 asserts is the CAUSE: on the first frame under way the stored level is clear and the bar down, and across
+    // RELEASE_HOLD_MS + 1 s of clear frames there is no note, no speed order, and `commandedSpeed` is untouched. The
+    // second ORDER itself is counted end to end in tests/guard_resume.js 18e-18f, whose world runs speedGovernor.
+    // THE CONTROLS are the same frames with one thing of the guard's in hand each, so the idle test cannot pass by
+    // never releasing anything:
+    //   15y3  slowed, then blind, then clear: the release waits the whole dwell, says the note once, clears
+    //         `clearance.slowed` and nulls `commandedSpeed`
+    //   15y4  a PROCEED override standing: released at the dwell, and the override cleared there and not before
+    //   15y5  on the guard's own hold (guardActedAt and holdWant, as the hold rung writes them): nothing released and
+    //         the level left as it was - the own-hold return, which the idle test sits ABOVE
+    //   15y6  guardActedAt, holdWant and edgeCount each ALONE keep her off the idle path (the page writes the first two
+    //         on the same lines everywhere, so 15y5 alone cannot tell one term from the other)
+    //   15y7  a slow-down in lieu of a hold, RELEASED, leaves `slowLieu` standing (only the hold rung clears it) - and
+    //         the next departure is idle all the same: the term the design proposed, which the code does not support
+    //   15y8  an escape's claim and an operator's LOW survive leaving rest untouched: no note, no order, the claim kept
+    // PROVEN BY MUTATION (2026-12-13, a sidecar page, one change at a time): the idle test removed -> 15y2, 15y7, 15y8;
+    // the clearance.slowed term dropped -> 15y3; guardOverride -> 15y4; guardActedAt, edgeCount and holdWant, each
+    // alone -> 15y6; the idle path nulling commandedSpeed -> 15y2, 15y7; saying the note -> 15y2, 15y7, 15y8; waiting
+    // out the dwell -> 15y2, 15y7; drawing the bar from the stored level -> 15y2; blind no longer stored -> 15y2-15y6.
+    // The idle path writing `clearance.slowed = false` changes nothing a world can see - idle means it is false already -
+    // and tests/governor_says.js 7 holds that line.
+    {
+      const OPEN_M = 2000;                     // the wall 2 km off: open water ahead of her on every frame under way
+      const W0 = { edgeSpentM, edgeCount, guardOverride, escapeThrottle, resumeSlow, commandedSpeed, slowLieu };
+      const put = (w) => { ({ edgeSpentM, edgeCount, guardOverride, escapeThrottle, resumeSlow, commandedSpeed,
+                              slowLieu } = w); };
+      // ONE DEPARTURE from `t0`: a frame at rest (no course: blind), then a frame under way every 250 ms for
+      // RELEASE_HOLD_MS + 1 s. Each frame keeps what was STORED (guardLevel), how the bar was drawn, and whether a
+      // PROCEED still stood.
+      const depart = (t0, beh) => {
+        const frames = [];
+        const one = (t, sog, cog) => {
+          const r = step(t, OPEN_M, sog, "survey", cog, 0, beh);
+          frames.push({ ...r, t, stored: guardLevel, bar: barLast, override: !!guardOverride });
+        };
+        one(t0, 0, null);
+        for (let t = t0 + 250; t <= t0 + 250 + RELEASE_HOLD_MS + 1000; t += 250) one(t, 6.0, 0);
+        return frames;
+      };
+      // A SCENE: the latches `setup` puts in hand, a departure, and what was in hand after - with the world put back,
+      // because the release resets edgeSpentM to 0 and this world keeps it at 1e9 so the edge rung never searches.
+      const leave = (setup, beh, t0) => {
+        fresh(); put(W0); commandedSpeed = "survey"; barLast = undefined;
+        if (setup) setup();
+        const frames = depart(t0 || 0, beh);
+        const after = { slowed: clearance.slowed, commanded: commandedSpeed, override: guardOverride,
+                        acted: guardActedAt, want: holdWant, edges: edgeCount, lieu: slowLieu,
+                        throttle: escapeThrottle, low: resumeSlow };
+        put(W0); guardActedAt = 0; holdWant = null;
+        const under = frames.slice(1);
+        const notes = frames.flatMap((f) => f.notes), sent = frames.flatMap((f) => f.sent);
+        const said = (re) => under.map((f, i) => f.notes.some((n) => re.test(n)) ? i : -1).filter((i) => i >= 0);
+        return { frames, under, notes, sent, after, said };
+      };
+      // the release note said ONCE, on the first frame the dwell allows and not before (frames are 250 ms apart)
+      const atDwell = (r) => { const at = r.said(/Clear ahead again/);
+        return at.length === 1 && at[0] * 250 >= RELEASE_HOLD_MS && (at[0] - 1) * 250 < RELEASE_HOLD_MS; };
+      const told = (r) => JSON.stringify(r.notes.map((n) => n.slice(0, 70)));
+
+      const rest = leave(null, "survey");
+      const first = rest.under[0];
+      check("15y2. LEAVING REST IS NOT A RELEASE: out of blind with nothing of the guard's in hand, the first frame under "
+            + "way stores CLEAR and takes the bar down - no dwell, no 'Clear ahead again', no speed order, and "
+            + "commandedSpeed untouched for RELEASE_HOLD_MS + 1 s",
+            rest.frames[0].level === "blind" && rest.frames[0].stored === "blind"
+            && first.level === "clear" && first.stored === "clear" && first.bar === null
+            && !rest.notes.some((n) => /Clear ahead again|speed back to/.test(n))
+            && !rest.sent.some((s) => /cmd\/speed/.test(s)) && rest.after.commanded === "survey",
+            "at rest stored " + rest.frames[0].stored + "; the first frame under way read " + first.level + ", stored "
+            + first.stored + ", bar " + first.bar + "; notes " + told(rest) + "; sent " + JSON.stringify(rest.sent)
+            + "; commandedSpeed after " + rest.after.commanded + ". Before the fix: stored blind, bar GUARD BLIND, the "
+            + "note at 4 s and commandedSpeed null - the governor's second order");
+
+      // the slow-down itself, on a frame BEFORE the one at rest: 70 m off at 6 kn reads SLOW (15p)
+      fresh(); put(W0); commandedSpeed = "survey";
+      const s0 = step(0, 70, 6.0, "survey");
+      const slowedAt = clearance.slowed;
+      const sFrames = depart(500, "survey");
+      const sAfter = { slowed: clearance.slowed, commanded: commandedSpeed };
+      put(W0);
+      const sNotes = { said: (re) => sFrames.slice(1).map((f, i) => f.notes.some((n) => re.test(n)) ? i : -1)
+                                         .filter((i) => i >= 0),
+                       notes: sFrames.flatMap((f) => f.notes) };
+      check("15y3. ... CONTROL: a boat the guard SLOWED and which then went blind still takes the release road - the "
+            + "whole dwell (GUARD BLIND stored until it), the note once, clearance.slowed cleared, commandedSpeed nulled",
+            s0.sent.includes("/api/cmd/speed:low") && slowedAt === true
+            && atDwell(sNotes) && sFrames.slice(1, 1 + RELEASE_HOLD_MS / 250).every((f) => f.stored === "blind")
+            && sAfter.slowed === false && sAfter.commanded === null,
+            "slowed first (" + JSON.stringify(s0.sent) + ", slowed " + slowedAt + "), then blind, then clear: the note on "
+            + "under-way frame(s) " + JSON.stringify(sNotes.said(/Clear ahead again/)) + " (250 ms apart); stored "
+            + sFrames.slice(1, 4).map((f) => f.stored).join(",") + "...; after: slowed " + sAfter.slowed
+            + ", commandedSpeed " + sAfter.commanded);
+
+      const ovr = leave(() => { guardOverride = { t: T0, level: "slow", clearM: 25, slow: false }; }, "survey");
+      const ovrAt = ovr.said(/Clear ahead again/);
+      check("15y4. ... CONTROL: a PROCEED standing, then blind, then clear - released at the dwell, and the override "
+            + "cleared there, not before",
+            atDwell(ovr) && ovr.under.slice(0, ovrAt[0]).every((f) => f.override) && ovr.after.override === null,
+            "the note on frame(s) " + JSON.stringify(ovrAt) + "; the override stood on frames before it: "
+            + ovr.under.slice(0, ovrAt[0] || 0).every((f) => f.override) + "; after: " + JSON.stringify(ovr.after.override));
+
+      const own = leave(() => { guardActedAt = T0; holdWant = { at: T0, sends: 1 }; }, "hold");
+      check("15y5. ... CONTROL: on the guard's OWN hold, blind then clear releases nothing - the level stays as it was, "
+            + "no note, the hold rung's record and commandedSpeed kept (the own-hold return, which the idle test sits above)",
+            own.under.every((f) => f.stored === "blind" && f.bar === null) && own.notes.length === 0
+            && own.after.acted === T0 && own.after.want !== null && own.after.commanded === "survey",
+            "stored " + [...new Set(own.under.map((f) => f.stored))].join("/") + ", notes " + told(own)
+            + "; guardActedAt " + (own.after.acted === T0 ? "kept" : own.after.acted) + ", holdWant "
+            + (own.after.want ? "kept" : "null") + ", commandedSpeed " + own.after.commanded);
+
+      const acted = leave(() => { guardActedAt = T0; }, "survey");
+      const want = leave(() => { holdWant = { at: T0, sends: 1 }; }, "survey");
+      const edged = leave(() => { edgeCount = 1; }, "survey");
+      check("15y6. ... CONTROL: each of guardActedAt, holdWant and edgeCount ALONE keeps her off the idle path - the "
+            + "release waits out the dwell, says the note once and resets the latch it found",
+            atDwell(acted) && acted.after.acted === 0 && atDwell(want) && want.after.want === null
+            && atDwell(edged) && edged.after.edges === 0,
+            "guardActedAt alone: note on " + JSON.stringify(acted.said(/Clear ahead again/)) + ", after " + acted.after.acted
+            + "; holdWant alone: " + JSON.stringify(want.said(/Clear ahead again/)) + ", after "
+            + JSON.stringify(want.after.want) + "; edgeCount alone: " + JSON.stringify(edged.said(/Clear ahead again/))
+            + ", after " + edged.after.edges);
+
+      // 15y7: the slow-down IN LIEU of a hold (15s7's frame: 100 m off at 12 kn in a 2 kn set), released in open water,
+      // then a departure from rest - all in one scene, so the stale `slowLieu` is the page's own, not one planted here
+      fresh(); put(W0); commandedSpeed = "survey";
+      const l0 = step(0, 100, 12.0, "high", 0, 2.0);
+      const lClear = [];
+      for (let t = 250; t <= 250 + RELEASE_HOLD_MS + 500; t += 250) lClear.push(step(t, OPEN_M, 6.0, "survey", 0, 0));
+      const lieuLeft = slowLieu, slowedLeft = clearance.slowed;
+      commandedSpeed = "survey";                         // the governor's re-assertion after that release
+      const lFrames = depart(6000, "survey");
+      const lAfter = commandedSpeed;
+      put(W0);
+      const lNotes = lFrames.flatMap((f) => f.notes);
+      check("15y7. ... a slow-down in lieu of a hold that was RELEASED leaves slowLieu standing (only the hold rung clears "
+            + "it), and the next departure from rest is idle all the same - no note, commandedSpeed untouched",
+            /rather than stopping/.test(l0.notes.join(" ")) && lClear.some((f) => f.notes.some((n) => /Clear ahead again/.test(n)))
+            && lieuLeft !== null && slowedLeft === false && lFrames[1].stored === "clear"
+            && !lNotes.some((n) => /Clear ahead again/.test(n)) && lAfter === "survey",
+            "the lieu " + (/rather than stopping/.test(l0.notes.join(" ")) ? "offered" : "NOT offered") + ", released "
+            + lClear.some((f) => f.notes.some((n) => /Clear ahead again/.test(n))) + ", slowLieu after it "
+            + (lieuLeft ? "STANDING" : "null") + "; the departure stored " + (lFrames[1] && lFrames[1].stored)
+            + ", notes " + JSON.stringify(lNotes.map((n) => n.slice(0, 60))) + ", commandedSpeed " + lAfter);
+
+      const esc = leave(() => { escapeThrottle = true; commandedSpeed = null; }, "survey");
+      const low = leave(() => { resumeSlow = true; commandedSpeed = null; }, "survey");
+      check("15y8. ... and an escape's claim and an operator's LOW survive leaving rest untouched: no note (neither "
+            + "'the escape still has the throttle' nor 'still at LOW'), no speed order, the claim kept",
+            esc.notes.length === 0 && !esc.sent.some((s) => /cmd\/speed/.test(s)) && esc.after.throttle === true
+            && esc.after.commanded === null
+            && low.notes.length === 0 && !low.sent.some((s) => /cmd\/speed/.test(s)) && low.after.low === true
+            && low.after.commanded === null,
+            "escape: notes " + told(esc) + ", throttle " + esc.after.throttle + "; LOW: notes " + told(low)
+            + ", resumeSlow " + low.after.low);
+      put(W0); guardActedAt = 0; holdWant = null; barLast = undefined;
+    }
+
     fresh();
     fresh();
     check("15k. THE REPORTED DEFECT: a slow-down that is never TAKEN is followed by the hold",
@@ -1711,6 +1889,30 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
           + "; refused -> guardActedAt " + (noHold.actedAt ? "STILL SET" : "0")
           + ", holdWant " + (noHold.want ? "STILL SET" : "null")
           + ". Left latched, the rung waits out holdUntaken before it can try again");
+    // 15v2. WHO GAVE EACH ORDER (2026-12-13, the plan of 2026-12-12). Every post this world made over the whole run - the
+    // slow rung's, the hold's, the slow-down in lieu of it, the escape's, the high speed for steerage - says the guard gave
+    // it, and its reason is the rung's own word and then the guard's own sentence (times, meters, a deviation's offset and
+    // side): never the feature's kind, which this world names "a dock / pier", "a pile", "land", "a charted hazard" - a
+    // reason is recorded beside every order, and a feature's name is the chart's, not the order's. Read HERE, at the end
+    // of the last block to drive the ladder, so that the escapes are in it.
+    // PROVEN BY MUTATION (2026-12-13): the hold rung tagged operator, and sendSpeed or commandSpeed not handing the
+    // source on, each -> 15v2.
+    const RUNGS = ["deviate: ", "slow: ", "slow, again over a faster order not yet taken: ",
+                   "slow rather than hold, the track clear at that speed: ", "back on station: her own hold, paused, resumed - ",
+                   "hold, made a stop inside the launch corridor: ", "hold: ", "in extremis: "];
+    const rungOf = (w) => RUNGS.find((r) => typeof w === "string" && w.startsWith(r) && w.length > r.length + 8) || null;
+    const seenRungs = [...new Set(whoLog.map((o) => rungOf(o.why)))];
+    const badWho = whoLog.filter((o) => o.src !== "guard" || !rungOf(o.why)
+                                        || /dock|pier|pile|land\b|charted hazard/i.test(o.why));
+    rcheck("15v2. EVERY ORDER THE LADDER GAVE SAYS THE GUARD GAVE IT - the slow-down, the hold, the slow-down in its lieu, "
+          + "the escape and the high speed for steerage - each with its rung's word and the guard's own sentence, never "
+          + "the feature's kind (the deviation's is tests/ais_avoid.js 7c, where the edge rung is driven)",
+          whoLog.length >= 20 && badWho.length === 0
+          && ["slow: ", "hold: ", "slow rather than hold, the track clear at that speed: ", "in extremis: "]
+               .every((r) => seenRungs.includes(r))
+          && whoLog.some((o) => o.p === "/api/cmd/escape") && whoLog.some((o) => o.p === "/api/cmd/speed:high"),
+          whoLog.length + " posts; rungs " + JSON.stringify(seenRungs.map((r) => r && r.trim()))
+          + "; off the rule: " + JSON.stringify(badWho.slice(0, 3)));
     Date.now = realNow;
     return retractRan;
   })();
@@ -2007,7 +2209,7 @@ check("17. the guard runs on every telemetry frame, before the readouts are draw
 // ⚠ WAIT FOR THE ASYNC SECTION. Five of the checks above resolve on a microtask (the
 // guard's rungs retract a refused command in a `.then`), and a summary printed before they
 // have run would report a pass for checks that never executed.
-const RAN_FLOOR = 14;                // the retraction block's own, 15z4b/15z10-14 and 15z10b included
+const RAN_FLOOR = 15;                // the retraction block's own, 15z4b/15z10-14, 15z10b and 15v2 included
 // ... and 19f reads routeCmd's counter once its two round trips have settled (2026-10-06)
 Promise.all([Promise.resolve(globalThis.__guardRetract), Promise.resolve(globalThis.__routeCmdSettled)]).then(([n]) => {
   if (n !== RAN_FLOOR) {

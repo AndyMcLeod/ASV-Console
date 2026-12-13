@@ -97,10 +97,21 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   armed and one banner at a wake, and the stand-down names a sleep (`tests/host_watch.py`, `tests/host_page.js`).
   Keep-awake stops only the idle timer: the lid, the power button and Windows' hibernate at critical battery still
   sleep the PC. The real sleep is the operator's to check (the operations manual's pre-mission checklist).
-  **Steps 4-9 are not started**: every order saying who gave it; leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
+  **Step 4, every order says who gave it**: every command the page sends names its source in two request headers -
+  `X-ASV-Src` (operator, or the console's own: governor, guard, passage, chain, fuel, ais, hold, lock, grant, resume,
+  resend) and `X-ASV-Why` (a reason) - recorded on the command record as `src` / `why` and never acted on; an order with
+  none is "unknown", never operator. Leaving rest no longer reads as the end of a guard slow-down (no second speed
+  order nobody gave), and a passage section's Transit note says what happens at its end (`tests/command_source.js`).
+  **Step 7, the chart image check split along the route, not skipped**: the planning's wider reads go along a path,
+  an operator's Go-To / RTH / Transit / Set Home too large for one box along its straight line, the ends first under
+  the 16-box cap, a 30 s budget between boxes, a Stop ends the reading, and unread water is a list the readout and
+  one COMPARED IN PART banner say (`tests/ink_reads.js`, `tests/chart_ink.js`).
+  **From step 4 on, two steps land in one commit** (the operator's word, 2026-12-13): 4 with 7, 5 with 6, 8 with 9; and
+  mutation testing is spent on behavior, the words an operator reads held by one exact list each.
+  **Steps 5, 6, 8 and 9 are not landed**: leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
   options, off until set); vessels under way (the traffic service's fix age made honest, an age column, the guard's
   word when it cannot place one - the closest-approach advisory and encounter records PARKED until a receiver is
-  fitted); the chart image check split, not skipped; load and passage records; the simulator's speed-up law into the
+  fitted); load and passage records; the simulator's speed-up law into the
   vessel file (its measured values, and turn rate with speed, PARKED until the operator says his logged sessions may
   be read). The six decisions in step 1's entry were taken by best recommendation, on the operator's word to carry on
   without him; each is one line to change, and his to change.

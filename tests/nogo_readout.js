@@ -478,6 +478,8 @@ const CHART_INK_AREA_KIND = "a structure footprint read off the chart, not in th
 // midpoint branch, and ensureChartInk is stubbed - the chart read is chart_ink.js's subject.
 var asv = null;
 async function ensureChartInk() { return true; }
+// (and a box too large to read whole is read along its way - readRouteInk, 2026-12-13 - tests/ink_reads.js's subject)
+async function readRouteInk() {}
 // updateNogoUI posts the readout into the session log on change (2026-09-25, playback's cards); the post
 // itself is tests/page_log_posts.js's subject - here it must merely find its names.
 var lastNogoLogged = null;
@@ -495,7 +497,11 @@ const ENC_MAX_SPAN_DEG = +(H.match(/const ENC_MAX_SPAN_DEG = ([\d.]+);/) || [])[
 // ⚠ AND THE KEPT CHART READS, which a WIDER extract of the same chart now keeps (2026-10-03, checks 28-28b): the page's
 // own refoldInk and inkNote merge them back into `chartInk` (the real mergeReads), so they must resolve here.
 const { mergeReads } = require("../static/js/inkreads.js");
-var chartReads = [], inkRefused = null;
+var chartReads = [], inkRefused = [];
+// ... and since 2026-12-13 readPlanInk asks whether the one box can be read (the page's inkTileGrid, over geodesy's tile
+// math) and reads it through inkTimed (the command's budget, on inkClock) - the real ones; the box too large, read
+// along its straight line, is tests/ink_reads.js 5's subject.
+const { worldPx, TILE } = require("../static/js/geodesy.js");
 // ⚠ AND A FAILED READ'S RETRY (2026-10-18, A3) and the partial `keep` read's merge (A1): read from the page too.
 const NOGO_RETRY_MS = +(H.match(/const NOGO_RETRY_MS = (\d+)/) || [])[1];
 eval("const NOGO_QUEUE_MAX_MS = " + NOGO_QUEUE_MAX_MS + ";" + "\n" +
@@ -516,7 +522,10 @@ eval("const NOGO_QUEUE_MAX_MS = " + NOGO_QUEUE_MAX_MS + ";" + "\n" +
      grab("skinOffThread") + "\n" +
      // readPlanInk (2026-10-02) is the step ensureNogoCovers reads the chart through; with no `opts` - every call in this
      // suite - it is the one ensureChartInk above. What an Upload's plan reads is tests/ink_reads.js's subject.
-     grab("readPlanInk") + "\n" +
+     H.match(/^const CHART_INK_Z = [^;]*;/m)[0] + "\n" + H.match(/^const CHART_INK_MIN_Z = [^;]*;/m)[0] + "\n" +
+     H.match(/^const CHART_INK_MAX_TILES = [^;]*;/m)[0] + "\n" + H.match(/^const CHART_INK_BUDGET_MS = [^;]*;/m)[0] + "\n" +
+     H.match(/^const CHART_INK_PAD_M = [^;]*;/m)[0] + "\n" + grab("inkTileGrid") + "\n" + grab("inkClock") + "\n" +
+     grab("inkTimed") + "\n" + grab("readPlanInk") + "\n" +
      "const M_PER_DEG_LAT = " + M_PER_DEG_LAT + ";" + "\n" + grab("ensureNogoCovers"));
 
 async function drive(fetchResult) {
@@ -1342,7 +1351,7 @@ async function drive(fetchResult) {
       sea.enc = { features: [{}], band: "enc_5" };
       FETCH = async () => ({ band: "enc_5" });
       await refreshNogo(null, { W: -70.90, S: 43.00, E: -70.50, N: 43.20 });
-      chartReads = [read]; inkRefused = null; refoldInk();
+      chartReads = [read]; inkRefused = []; refoldInk();
       sea.enc = { features: [{}], band: encBand };
       FETCH = async () => ({ band: encBand });
     };

@@ -168,7 +168,8 @@ var S = null, clearance = { slowed: false }, asv = { lat: 0, lon: 0 };
 var runRoute = null;
 var sent = [];
 // commandSpeed reads what its command answered (2026-09-22): a want for a command this tab never sent is not a want. A stub returning undefined makes it throw.
-function cmd(path, body) { sent.push({ path, body });
+// ... and keeps the source and the reason each order was handed (5c, 6b): the page sends them as two request headers.
+function cmd(path, body, iss) { sent.push({ path, body, iss });
                            return Promise.resolve({ ok: true, state: {} }); }
 var banners = [];
 function showBanner(m) { banners.push(m); }
@@ -316,6 +317,15 @@ console.log("Speed by mode - three settings, and the console governs which one i
   check("5. a turn that only fitted at the slow radius is FLOWN slow",
         () => got === "low" && sent.length === 1 && sent[0].body.speed === "low",
         "operator's turn speed is '" + HIGHTURN.turn + "'; gap 2 flagged -> commanded " + got);
+  // 5c. WHO GAVE IT, AND WHY (2026-12-13, the plan of 2026-12-12): the governor, naming the role and why the speed is not
+  // the role's own - this turn only fitted at the slow radius - and, its first order of the run, that it had none standing.
+  // PROVEN BY MUTATION (2026-12-13): the governor's order tagged operator, and sendSpeed or commandSpeed not handing the
+  // source on, each -> 5c and 6b.
+  check("5c. ... and the order says the governor gave it, for the turn's role at the slow radius, with none of its own "
+        + "standing before it",
+        () => got === "low" && sent.length === 1 && sent[0].iss && sent[0].iss.src === "governor"
+              && sent[0].iss.why === "role turn, a slow-radius turn; none of its own standing",
+        JSON.stringify(sent.map((x) => x.iss)));
   world({ speeds: { ...HIGHTURN }, lines: [LN(0), LN(1), LN(2)] }); inTurn(2);   // NOT flagged
   check("5b. ... and one that did not is flown at the operator's turn speed",
         () => speedGovernor() === "survey",
@@ -334,6 +344,13 @@ console.log("Speed by mode - three settings, and the console governs which one i
               sent[0].body.speed === "survey" && sent[1].body.speed === "low",
         "three frames on line -> " + after + " command(s); then two in a turn -> "
           + sent.length + " total: " + sent.map(s => s.body.speed).join(","));
+  // 6b. ... each order says the governor gave it, and for which role: the first that it had none of its own standing (the
+  // History's record beside it says what cleared it), the second not - the governor's own order stood before it.
+  check("6b. ... and each says the governor gave it and for which role - the first with none of its own standing, the "
+        + "second over its own",
+        () => sent.length === 2 && sent.every((x) => x.iss && x.iss.src === "governor")
+              && sent[0].iss.why === "role survey; none of its own standing" && sent[1].iss.why === "role turn",
+        JSON.stringify(sent.map((x) => x.iss)));
 }
 // 7. SAFETY OUTRANKS THE ROLE. While the clearance guard holds the boat slow the governor
 // does nothing at all - it does not re-assert the role speed underneath it, which would be
@@ -394,7 +411,7 @@ console.log("Speed by mode - three settings, and the console governs which one i
   // reconciliation needs to see - so the check follows the call into it rather than passing
   // vacuously on a governor with no cmd( left in it.
   check("9. the governor's only command is a SPEED - it never steers",
-        () => !/\bcmd\(/.test(G) && /commandSpeed\(want\)/.test(G)
+        () => !/\bcmd\(/.test(G) && /commandSpeed\(want[,)]/.test(G)   // (`, {src: "governor", ...}` since 2026-12-13)
               && (CS.match(/cmd\("[^"]+"/g) || []).length >= 1
               // ...and exactly ONE of the three actually reaches the wire: sendSpeed.
               && !/cmd\(/.test(grab("commandSpeed"))

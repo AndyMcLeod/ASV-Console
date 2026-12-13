@@ -20,7 +20,10 @@
 //   7   a repeated state snapshot is a sample, not a row
 //   8   an older log's /api/logevent `command` copies are NOT commands: no timeline row, not in the Cmds count
 //   9   CMD_LABEL names every operator command the console logs (amend ... env), and stays one top-level object
+//   9e  a command's row says who gave it and why, before the tab; a record from before sources reads as it did
 //   10  loadLog: only the LATEST pick is loaded (two answered out of order); the first frame is drawn before the strip
+//   10b a chart_ink record says what was read AND what was not (2026-12-13: the water not read is a list, `unread`)
+//       (3 page mutants - the refusal alone, an older record's refusal ignored, a joined count lost: all caught)
 //   11  the suite wrote nothing
 //
 //   node tests/playback_cards.js      # exit 0 = pass, 1 = fail
@@ -285,6 +288,34 @@ check("9d. a gap whose times are not numbers - null, an empty string - stands at
             && RG3.MARKS.indexOf(gapRows3[0]) > 0,
       () => gapRows3.map((r) => "@ +" + (r.t - g0) + " s: " + r.det).join(" | ") + "; first row at index " + RG3.MARKS.indexOf(gapRows3[0]));
 
+// 9e. WHO GAVE THE ORDER (2026-12-13, the plan of 2026-12-12). A command's record says who gave it - `src`: the operator's
+// press, or the console's own (its governor, guard, passage, chain ...), or "unknown" where the POST named none - and why
+// (`why`). The row says it, before the tab: "operator", or "console: <src>", or "source unknown", the reason in brackets;
+// a refusal's words first. A record with no `src` - every recording from before - reads exactly as it did.
+// PROVEN BY MUTATION (2026-12-13): the source dropped, "source unknown" printed for a record with none, and the reason
+// dropped, each -> 9e.
+const s0 = t0 + 2000;
+const ev9e = [
+  { t: s0 + 1, kind: "command", path: "/api/cmd/stop", body: {}, code: 200, src: "operator", why: "STOP", client: "tab-0123" },
+  { t: s0 + 2, kind: "command", path: "/api/cmd/speed", body: { speed: "low" }, code: 200, src: "governor",
+    why: "role turn, a slow-radius turn", client: "abcdef12" },
+  { t: s0 + 3, kind: "command", path: "/api/cmd/hold", body: {}, code: 200, src: "unknown" },
+  { t: s0 + 4, kind: "command", path: "/api/cmd/pause", body: {}, code: 200, client: "abcdef12" },
+  { t: s0 + 5, kind: "command", path: "/api/cmd/rth", body: { route: [{ lat: 43, lon: -70 }] }, code: 409,
+    error: "ARM before commanding the boat", src: "chain", why: "End of plan RTH, at the end of the plan she flew" },
+  { t: s0 + 6, kind: "command", path: "/api/cmd/start", body: {}, code: 200, src: "resume", client: "abcdef12" },
+];
+const R9e = W([state(s0)].concat(ev9e));
+const det9e = ev9e.map((e) => (R9e.MARKS.find((m) => m.ev === e) || {}).det);
+check("9e. a command's row says WHO GAVE IT and why, before the tab - \"operator\", \"console: <source>\", \"source unknown\" - "
+      + "a refusal's words first; one with no source reads as it always did",
+      () => det9e[0] === "operator (STOP) · tab tab-0123"
+            && det9e[1] === "low · console: governor (role turn, a slow-radius turn) · tab abcdef12"
+            && det9e[2] === "source unknown" && det9e[3] === "tab abcdef12"
+            && det9e[4] === "1 wpts · REJECTED 409 (ARM before commanding the boat) · console: chain (End of plan RTH, at the end of the plan she flew)"
+            && det9e[5] === "console: resume · tab abcdef12",
+      () => JSON.stringify(det9e));
+
 // 10. ONLY THE LATEST PICK IS LOADED, AND THE FIRST FRAME IS DRAWN BEFORE THE STRIP (review 2026-11-05). loadLog itself,
 // with the page's own parseSession, over a fetch the suite answers in the order it chooses; the DOM-bound steps are
 // stubs that record their call.
@@ -327,6 +358,21 @@ check("9d. a gap whose times are not numbers - null, an empty string - stands at
         () => !err && got.loadedName === "small" && got.n === 2 && got.argv[0] === "small" && JSON.stringify(metas) === '["small"]'
               && seq.indexOf("applyAt") >= 0 && seq.indexOf("applyAt") < seq.indexOf("stripShow") && seq.indexOf("stripShow") < seq.indexOf("render"),
         () => err ? "THREW " + err.message : JSON.stringify({ got, metas, seq }));
+
+  // 10b (2026-12-13, the plan of 2026-12-12). THE CHART IMAGE RECORD SAYS WHAT WAS READ AND WHAT WAS NOT. A record with a
+  // refusal said the refusal ALONE, so a session whose reads found piers before one box was refused read as if nothing had
+  // been found; and the water not read is a list now (`unread`, each with its words, `n` where two were joined).
+  const fci = R.fn.fmtChartInk;
+  const both = fci({ z: 18, reads: [{}], lines: [[0, 0, 0, 0], [1, 1, 1, 1]], areas: [], refused: "why B",
+                     unread: [{ why: "why A" }, { why: "why B", n: 2 }] });
+  const onlyNot = fci({ lines: [], areas: [], reads: [], refused: "why A", unread: [{ why: "why A" }] });
+  const legacy = fci({ refused: "why A", lines: [[0, 0, 0, 0]], areas: [], z: 18 });
+  check("10b. a chart_ink record says BOTH what was read and what was not - the lines and areas read, and how many "
+        + "stretches were not compared and the latest reason; one with nothing read says what was not; an older record "
+        + "(the latest refusal alone) is read the same way",
+        () => /^2 line\(s\), 0 area\(s\) read off the chart at z18 · 3 stretches not compared — the latest: why B$/.test(both)
+              && onlyNot === "not compared — why A" && /^1 line\(s\).* · not compared — why A$/.test(legacy),
+        () => JSON.stringify({ both, onlyNot, legacy }));
 
   check("11. the suite wrote nothing (every fs write function counted)", () => writes === 0, () => writes + " write call(s)");
 

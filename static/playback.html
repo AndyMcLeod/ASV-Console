@@ -589,6 +589,12 @@ function cmdMark(t, e){
   else if(p === "/api/cmd/hold_clear") det = [b.hold_clear_m != null ? b.hold_clear_m + " m" : null, b.note ? String(b.note).slice(0, 100) : null].filter(Boolean).join(" · ");
   else if(p === "/api/cmd/energy") det = b.unlimited != null ? (b.unlimited ? "unlimited" : "metered") : (b.level != null ? "level " + b.level : "");
   if(err) det = (det? det+" · ":"") + "REJECTED " + e.code + (e.error? " ("+e.error+")":"");
+  // WHO GAVE THE ORDER, AND WHY (2026-12-13): the source the page named and the console recorded - the operator's press,
+  // or the console's own (its governor, guard, passage, chain ...), or "unknown" where none came (a hand-made POST is not
+  // the console) - with the reason, before the tab. A record with no `src` (every older log) reads as it always did.
+  if(e.src) det = (det ? det + " · " : "") + (e.src === "operator" ? "operator" : e.src === "unknown" ? "source unknown"
+                                              : "console: " + String(e.src).slice(0, 24))
+                + (e.why ? " (" + String(e.why).slice(0, 200) + ")" : "");
   if(e.client) det = (det ? det + " · " : "") + "tab " + String(e.client).slice(0, 8);   // who sent it (A12)
   return {t, cls: err? "cmd err":"cmd", lab, det, tag: err? null : (e.code===200?null:e.code), ev:e};
 }
@@ -1317,12 +1323,20 @@ function fmtModel(e){
   return bits.join(" · ");
 }
 // What the chart image added to that model (client:chart_ink), or why it was not compared.
+// ⚠ WHAT WAS READ AND WHAT WAS NOT, BOTH (2026-12-13, the plan of 2026-12-12). A record with a refusal said only the
+// refusal, and a session whose reads found piers before one box was refused read as if it had found nothing. The water
+// not read is a list now (`unread`, each with its words and, joined, a count `n`); an older record carries only the
+// latest (`refused`).
 function fmtChartInk(e){
   if(!e) return "—";
-  if(e.refused) return "not compared — " + String(e.refused).slice(0, 140);
+  const un = Array.isArray(e.unread) && e.unread.length ? e.unread : e.refused ? [{why: e.refused}] : [];
+  const k = un.reduce((s, u) => s + (+u.n || 1), 0), latest = k ? String(un[un.length - 1].why).slice(0, 140) : "";
+  const no = k === 1 ? "not compared — " + latest : k + " stretches not compared — the latest: " + latest;
   const nl = (e.lines || []).length, na = (e.areas || []).length;
-  return nl + " line(s), " + na + " area(s) read off the chart" + (e.z != null ? " at z" + e.z : "")
+  const read = nl + " line(s), " + na + " area(s) read off the chart" + (e.z != null ? " at z" + e.z : "")
     + (e.folded === false ? " · NOT folded into the model" : "") + (+e.detached_n ? " · " + e.detached_n + " detached" : "");
+  if(!k) return read;
+  return (e.reads || []).length || e.z != null || nl || na ? read + " · " + no : no;
 }
 
 // ---- the environment at the cursor (2026-11-05) --------------------------- //

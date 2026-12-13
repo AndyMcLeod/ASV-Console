@@ -126,26 +126,35 @@ console.log("The page posts its own card data into the session log, on change:")
                 + "RELEASE LOW — BACK TO THE PLAN'S SPEED LEAVE IT HOLDING";
   const bar = $("#guardBar"), rung = $("#gb_rung"), why = $("#gb_why");
   const say = (r, w) => { rung.textContent = r; why.textContent = w; bar.textContent = r + w + BUTTONS; };
-  bar.style.display = "none"; say("SLOW", "");
+  // ⚠ AT PAGE START THE BAR HAS NO INLINE STYLE (2026-12-13): it is hidden by its stylesheet rule (.guardbar) and holds
+  // the placeholder SLOW, so `display` is "" - and `display !== "none"` read that as a SHOWN SLOW: the session's first
+  // client:guard record said so of a bar nobody could see. The page shows the bar with "block", never "", so that is
+  // what a shown bar is here (this check used to model one as "", the defect's own premise).
+  // PROVEN BY MUTATION (2026-12-13): the shown test put back as it was, and cut down to `!!text`, each -> 3.
+  bar.style.display = ""; say("SLOW", "");
   W.logGuardChange(); W.logGuardChange();
+  const atStart = posts.length;
+  bar.style.display = "none";
+  W.logGuardChange();
   const hidden = posts.length;
-  bar.style.display = ""; bar.className = "guardbar blind"; say("  GUARD BLIND\n", " 96.8 m off a keep-out ");
+  bar.style.display = "block"; bar.className = "guardbar blind"; say("  GUARD BLIND\n", " 96.8 m off a keep-out ");
   W.logGuardChange(); W.logGuardChange();
   const shownOnce = posts.length;
   bar.className = "guardbar helm"; say("⚠ HELM", "the console would steer now");
   W.logGuardChange();
   bar.style.display = "none";
   W.logGuardChange();
-  check("3. the guard bar is posted on CHANGE: nothing while hidden, once when it shows, once when its rung changes, and "
-        + "once more when it hides again - its MESSAGE, the rung and the reason with whitespace folded, and none of the "
-        + "buttons' labels the bar also holds",
-        () => hidden === 0 && shownOnce === 1 && posts.length === 3 && posts.every((p) => p.body.kind === "guard")
+  check("3. the guard bar is posted on CHANGE: nothing at page start (no inline style, the placeholder SLOW) or while "
+        + "hidden, once when it shows (\"block\"), once when its rung changes, and once more when it hides again - its "
+        + "MESSAGE, the rung and the reason with whitespace folded, and none of the buttons' labels the bar also holds",
+        () => atStart === 0 && hidden === 0 && shownOnce === 1 && posts.length === 3 && posts.every((p) => p.body.kind === "guard")
               && posts[0].body.data.shown === true && posts[0].body.data.text === "GUARD BLIND 96.8 m off a keep-out"
               && posts[0].body.data.cls === "guardbar blind" && posts[1].body.data.cls === "guardbar helm"
               && posts[1].body.data.text === "⚠ HELM the console would steer now"
               && posts.every((p) => !/CANCEL OVERRIDE|PROCEED|RELEASE LOW|LEAVE IT HOLDING/.test(p.body.data.text))
               && posts[2].body.data.shown === false && posts[2].body.data.text === "",
-        () => posts.length + " post(s): " + JSON.stringify(posts.map((p) => [p.body.data.shown, p.body.data.cls, p.body.data.text])));
+        () => "at page start " + atStart + " post(s); " + posts.length + " in all: "
+              + JSON.stringify(posts.map((p) => [p.body.data.shown, p.body.data.cls, p.body.data.text])));
 }
 {
   const { W, posts, S, mission, $ } = world();

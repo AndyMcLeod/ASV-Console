@@ -320,8 +320,9 @@ function applyReply(p, pr) {
     return r;
   });
 }
-function cmd(p, b) {
-  sent.push({ p, speed: b && b.speed, route: b && b.route, body: b });
+function cmd(p, b, iss) {
+  // (`iss`: the source and the reason the order was handed - the page sends them as two request headers; 3g, 7c, 17c3, 30k)
+  sent.push({ p, speed: b && b.speed, route: b && b.route, body: b, iss });
   // ⚠ THE HOLD IS MODELED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
   // vessel `hold` uploads a one-waypoint plan over the survey, so `wp_index` becomes 0 and
   // describes the hold. With a stub that only records, moving markGuardHeld to AFTER the
@@ -539,6 +540,9 @@ eval([
   // reads the chart's model from state.js, which this world's `nogo` is not: 23g2 lays this world's model there)
   "const { mooredHoldTarget } = require('../static/js/passage.js');",
   grab("aisAroundLegPlan"), grab("aisWalkPast"), grab("renderHeldLegBar"), grab("resumeHeldLeg"),
+  // (a held passage section's remainder says what happens at its end - the page's own, 2026-12-13: no passage is sailed in
+  //  this world, so it answers null and a leg's body is what it was; the clause itself is tests/passage_sail.js's)
+  grab("sailEndNoteFor"),
   "function solveCoastFor(){ return null; }",   // the coast is tests/coast.js's; a leg here powers in
   grabDecl("IDENTIFY_PX"), grabDecl("LINE_MATCH_M"), grab("onLineM"), grab("cmGate"), grab("linkConnected"), grab("canCommand"),
   grab("resumeHereAt"), grab("legOfLine"), grab("lineOfLeg"), grab("alongAsRun"), grab("gateResumeHere"), grab("resumeFromHere"),
@@ -862,6 +866,16 @@ console.log("AIS contacts as keep-outs, and the way back:");
               && paths().indexOf("/api/cmd/speed") < paths().indexOf("/api/cmd/start")
               && sent.find(x => x.p === "/api/cmd/speed").speed === "low",
         () => "at 2 s: " + JSON.stringify(t32) + "; at 4.1 s: " + JSON.stringify(paths()));
+  // 3g. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the return is the console's own resume, not the operator's - every
+  // one of its four orders says so, and why - and its Start releases no stand-down (only an operator's start does).
+  // PROVEN BY MUTATION (2026-12-13): the console's own start sending supervisor_release, and the console's own survey resume
+  // tagged operator, each -> 3g.
+  const ret3 = ["/api/cmd/pause", "/api/cmd/upload", "/api/cmd/speed", "/api/cmd/start"].map((q) => sent.find((x) => x.p === q));
+  check("3g. ... and each of the return's four orders says the console gave it - resume, the held survey handed back as its way "
+        + "read clear again - and its Start carries no supervisor_release",
+        () => ret3.every((x) => x && x.iss && x.iss.src === "resume" && x.iss.why === "the held survey handed back: its way read clear again")
+              && !(ret3[3].body && ret3[3].body.supervisor_release),
+        () => JSON.stringify(ret3.map((x) => x && [x.p, x.iss, x.body])));
   const up = sent.find(x => x.p === "/api/cmd/upload");
   const rte = (up && up.route) || [];
   check("3c. the upload rejoins the line AIS_RETURN_BACK_M (100 m) back down it from where she left - over water already run - then flies the remainder",
@@ -2142,6 +2156,7 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
   }
   deviating(block, []); frame();
   const charted = clearance.level, chartedSent = paths().slice();
+  const chartedWho = (sent.find((x) => x.p === "/api/cmd/amend") || {}).iss;     // (7c)
   // the same 20 x 8 m footprint as a contact: a 20 x 8 m hull heading east, antenna amidships, 40 m off - in reach
   const hull = contact(50, 5, { sog: 0, cog: null, heading: 90, dim: { a: 10, b: 10, c: 4, d: 4 }, length: 20, beam: 8 });
   deviating(OPEN, [hull]); frame();
@@ -2156,6 +2171,14 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
   check("7b. ... and a contact OUTSIDE the guard's reach does not stand the edge rung down: the same charted block with a workboat parked 100 m off is still DEVIATED round - the stand-down is for a contact the ladder is answering",
         () => clearance.level === "edge" && paths().includes("/api/cmd/amend"),
         () => "level " + clearance.level + ", sent " + JSON.stringify(paths()));
+  // 7c. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the deviation is the guard's - its reason the rung's word and
+  // the guard's own sentence, the dog-leg's meters and side - and never the feature's kind: the pier is the chart's.
+  // PROVEN BY MUTATION (2026-12-13): the reason built from the feature's kind (c.kind) -> 7c.
+  check("7c. ... and the charted deviation says the guard gave it - 'deviate:' and the guard's own sentence, the meters and "
+        + "the side - never the pier's kind",
+        () => !!chartedWho && chartedWho.src === "guard" && /^deviate: entry in \d+ s on the route ahead, but [\d.]+ m to (port|starboard)/.test(chartedWho.why)
+              && !/dock|pier/i.test(chartedWho.why),
+        () => JSON.stringify(chartedWho));
 }
 
 // ── 8. A STALE FEED IS AN EMPTY MODEL THAT SAYS SO ───────────────────────────────────────
@@ -2741,12 +2764,19 @@ const wayInOf = (rte, from, tail = 3) => [from, ...viaOf(rte, tail), rejoinOf(rt
   const btnHeld = $("#gb_around").style.display;
   const r17c = aisAroundNow(); await settle();
   const up17c = sent.find(x => x.p === "/api/cmd/upload"), rte17c = (up17c && up17c.route) || [], sent17c = paths().slice();
+  const sentAll17c = sent.slice();                          // (17c3: what each was handed)
   surveying(7, []); frame();                                // (surveying resets `sent`: the paths were read first)
   const btnClear = $("#gb_around").style.display;
   check("17c. the held bar carries ROUTE ROUND HER NOW while she is held for a contact - pressing it is the same way round, five seconds in (pause, upload from e = 65, Start) - and a clear frame takes the button down",
         () => btnHeld !== "none" && r17c === true && sent17c.indexOf("/api/cmd/pause") === 0 && rte17c.length >= 5 && distTo(rejoinOf(rte17c), ll(65, 0)) < 0.5
               && sent17c.includes("/api/cmd/start") && btnClear === "none",
         () => "held: '" + btnHeld + "', pressed " + r17c + ", sent " + JSON.stringify(sent17c) + ", clear: '" + btnClear + "'");
+  // 17c3. WHO GAVE IT (2026-12-13): the button is the operator's press - every order it sent says so, and names the button -
+  // though it carries the episode (the console's own try at the same way round would say "resume": 3g's road).
+  const who17c = sentAll17c.map((x) => x.iss);
+  check("17c3. ... and every order the press sent says the operator gave it - ROUTE ROUND HER NOW - not the console's own resume",
+        () => who17c.length >= 3 && who17c.every((x) => x && x.src === "operator" && x.why === "ROUTE ROUND HER NOW"),
+        () => JSON.stringify(who17c));
   // ⚠⚠ AND THE BUTTON IS OFFERED DURING A CHARTED HOLD TOO, SO ITS TIP MAY NOT PROMISE A CONTACT'S MARGIN
   // (2026-11-03, review). The bar shows it for any open episode and one opens for a charted feature since
   // 2026-11-02, while aisRoundKeepout grows no ring for a pier - `std` is the whole margin there. Three surfaces
@@ -3693,6 +3723,7 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
     r.logged = logged.filter(e => e.kind === "ais_around").map(e => e.data); r.router = pinCalls.length;
     r.avoid = avoiding && {why: avoiding.why, kind: avoiding.kind, rejoin: avoiding.rejoin};
     r.avoidLog = logged.filter(e => e.kind === "avoiding").map(e => e.data);
+    r.who = sent.map((x) => x.iss);                 // (23c2)
     R[beh] = r;
   }
   const all = (f) => ["goto", "rth", "transit"].every(b => f(R[b], b));
@@ -3711,6 +3742,12 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
   check("23c. on the first frame she is on station, the console routes round her with the LEG'S OWN command - LOW, then ONE /api/cmd/<leg>: no pause, no upload, no Start - and nothing before that frame",
         () => all((r, b) => r.early.length === 0 && JSON.stringify(r.paths) === JSON.stringify(["/api/cmd/speed", "/api/cmd/" + b])),
         () => each((r) => "early " + JSON.stringify(r.early) + ", then " + JSON.stringify(r.paths)));
+  // 23c2. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the console's own way round a held leg - both its orders say
+  // "resume", the way round planned while she held - on all three legs.
+  // PROVEN BY MUTATION (2026-12-13): the held leg's own resume tagged operator -> 23c2 and 23f2.
+  check("23c2. ... and both orders say the console gave them - resume, the way round planned while she held for it - on all three legs",
+        () => all((r) => r.who.length === 2 && r.who.every((x) => x && x.src === "resume" && x.why === "the way round, planned while she held for it")),
+        () => each((r) => JSON.stringify(r.who)));
   check("23d. ... the route it sends is the way round her, then the leg's own remainder to its end point: the pick-up past her ring (e = 65, as on a line), then (200, 0) and (200, 60), the way in TAUT round her - never nearer her center than her own 30 m - with no call on the router",
         () => all((r) => r.rte.length >= 4 && distTo(r.rte[r.rte.length - 1], ll(200, 60)) < 0.5 && distTo(r.rte[r.rte.length - 2], ll(200, 0)) < 0.5
                          && distTo(r.rte[r.rte.length - 3], ll(65, 0)) < 0.5 && minDistTo(wayInOf(r.rte, ll(0, 0), 2), PARKED_C) >= 30 - 0.05 && r.router === 0),
@@ -3756,6 +3793,7 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
   const at10 = paths().slice();                     // clear for 2 s: inside the dwell, still nothing (check 3b's rule)
   clock += 2100; her23(12.1); frame(); await settle();
   const c = sent.find(x => x.p === "/api/cmd/goto"), rte = (c && c.route) || [];
+  const who23f = sent.map((x) => x.iss);            // (23f2)
   check("23f. THE RETURN: a contact that clears the way inside the wait - the rest of the leg reading clear of every contact for 4 s, nothing sent on the first clear frame nor 2 s into the dwell - and the Go-To carries on from where she stopped: LOW, then /api/cmd/goto with the leg's own remainder, no backtrack (a leg has no coverage to overlap), said and logged as ais_return with the leg",
         () => at8.length === 0 && at10.length === 0 && JSON.stringify(paths()) === JSON.stringify(["/api/cmd/speed", "/api/cmd/goto"]) && rte.length === 2
               && distTo(rte[0], ll(200, 0)) < 0.5 && distTo(rte[1], ll(200, 60)) < 0.5 && guardHeld === null && aisAvoid === null
@@ -3763,6 +3801,11 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
               && logged.some(e => e.kind === "ais_return" && e.data.leg === "goto" && e.data.back_m === 0),
         () => "sent " + JSON.stringify(paths()) + ", route " + JSON.stringify(rte.map(p => { const q = ref.toEN(p); return [Math.round(q.e), Math.round(q.n)]; }))
             + ", banners " + JSON.stringify(banners.slice(-1)) + ", logged " + JSON.stringify(logged.filter(e => e.kind === "ais_return")));
+  // 23f2. WHO GAVE IT (2026-12-13): the return is the console's own - "resume", the held Go-To handed back, its way clear.
+  check("23f2. ... and both of the return's orders say the console gave them - resume, the held Go-To handed back as its way "
+        + "read clear again",
+        () => who23f.length === 2 && who23f.every((x) => x && x.src === "resume" && x.why === "the held Go-To handed back: its way read clear again"),
+        () => JSON.stringify(who23f));
 }
 {
   // 23g. THE OPERATOR'S RESUME <LEG> AT LOW SPEED
@@ -3770,12 +3813,17 @@ const LEG_NAME = { goto: "Go-To", rth: "Return-to-Home", transit: "transit" };
   clock += 2000; aisPolledAt = clock;               // between frames (15's note): the press comes first
   await resumeHeldSurvey(); await settle();
   const c = sent.find(x => x.p === "/api/cmd/goto"), rte = (c && c.route) || [];
+  const who23g = sent.map((x) => x.iss);            // (23g3)
   check("23g. the operator's RESUME GO-TO AT LOW SPEED is the survey's press for a leg: straight on from where she stopped (LOW, then /api/cmd/goto with the remainder), the override recorded and LOW held on their authority - said so, and logged as guard_low with the leg",
         () => JSON.stringify(paths()) === JSON.stringify(["/api/cmd/speed", "/api/cmd/goto"]) && rte.length === 2 && distTo(rte[0], ll(200, 0)) < 0.5
               && resumeSlow === true && !!guardOverride && guardOverride.slow === true && guardHeld === null
               && banners.some(b => /GO-TO RESUMED AT LOW SPEED ON THE OPERATOR'S AUTHORITY/.test(b))
               && logged.some(e => e.kind === "guard_low" && e.data.how === "held_resume" && e.data.leg === "goto"),
         () => "sent " + JSON.stringify(paths()) + ", resumeSlow " + resumeSlow + ", override " + JSON.stringify(guardOverride) + ", banners " + JSON.stringify(banners.slice(-1)));
+  // 23g3. WHO GAVE IT (2026-12-13): the press is the operator's - both orders say so and name the button.
+  check("23g3. ... and both of the press's orders say the operator gave them - RESUME the held Go-To on the guard bar",
+        () => who23g.length === 2 && who23g.every((x) => x && x.src === "operator" && x.why === "RESUME the held Go-To on the guard bar"),
+        () => JSON.stringify(who23g));
   resumeSlow = false; guardOverride = null;
 }
 {
@@ -5037,6 +5085,14 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
               && !!la30 && la30.data.manual === false && la30.data.running === true,
         () => "sent " + JSON.stringify(paths()) + "; avoiding " + JSON.stringify(!!avoiding) + "; episode "
             + JSON.stringify(aisAvoid) + "; log " + JSON.stringify(la30 ? la30.data : null));
+  // 30k. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the splice is the console's own way round a contact - "ais" -
+  // its reason how many waypoints the way round holds, and never her name or number.
+  const am30 = amends()[0];
+  check("30k. ... and the amend says the console gave it - ais, the way round a contact on the track ahead, spliced into the "
+        + "running plan - never the contact's name or number",
+        () => !!am30 && !!am30.iss && am30.iss.src === "ais"
+              && /^the way round a contact on the track ahead, (\d+ waypoint\(s\) clear of her|no detour), spliced into the running plan$/.test(am30.iss.why),
+        () => JSON.stringify(am30 && am30.iss));
 
   // 30b. the MODEL GATE rations it: frames on the same model launch nothing more; the log's ais_avoid
   // carries the new rung value "slow"

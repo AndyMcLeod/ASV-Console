@@ -783,7 +783,8 @@ const goto = (from, to, o) => ({ op: "nogo", args: { from, to, opts: o } });
     return !standsIn(m.index, n + 1 < awaits.length ? awaits[n + 1].index : picOwn.length, depth[m.index]); });
   const wire13 = {
     estimate: /planOffThread\(\{op: "nogo"[^\n]*"est"\)/.test(tec) && !/= planNogoRoute\(/.test(tec),
-    stop: /routeStopPressed\("STOP"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/stop"\)/.test(stopH),
+    // (the Stop carries who gave it since 2026-12-13 - tests/command_source.js 10 - so the post is matched to its comma)
+    stop: /routeStopPressed\("STOP"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/stop"[,)]/.test(stopH),
     pause: pauseH.indexOf("resumeRun()") < pauseH.indexOf('routeStopPressed("PAUSE")'),
     hold: /routeStopPressed\("HOLD"\);[^\n]*\n\s*const r = await cmd\("\/api\/cmd\/hold"/.test(holdH),
     estop: estopH.indexOf("guiConfirm") < estopH.indexOf('if(on) routeStopPressed("E-STOP")'),

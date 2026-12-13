@@ -285,8 +285,9 @@ function makeWorld() {
     + "let grant = null, grantMemo = null, grantEndSay = null;" + NL
     + "let grantStop = null, grantLast = null, grantTrueAt = 0, grantTrueLevel = null;" + NL
     + "let grantProofAt = 0, grantStallAt = 0;" + NL
-    + "let sent = [], banners = [], notes = [], events = [], planIntent = { why: [] };" + NL
-    + "const cmd = (p2) => { sent.push(p2); return Promise.resolve({}); };" + NL
+    + "let sent = [], who = [], banners = [], notes = [], events = [], planIntent = { why: [] };" + NL
+    // (`who`, beside `sent`: the source and the reason each post was handed - the request headers the console records; 14h)
+    + "const cmd = (p2, b2, i2) => { sent.push(p2); who.push(i2 || null); return Promise.resolve({}); };" + NL
     + "const showBanner = (m) => banners.push(m), flashNote = (m) => notes.push(m);" + NL
     + "const renderGuardBar = () => {}, guardLevel = 'clear', clearance = {};" + NL
     + "const logGrantEvent = (k, d) => events.push({ k, d });" + NL
@@ -312,8 +313,8 @@ function makeWorld() {
     + " grantNow, grantOnNewMotion, roleSpeed," + NL
     + "  set: (o) => { if ('nogo' in o) nogo = o.nogo; if ('asv' in o) asv = o.asv;"
     + "                if ('S' in o) S = o.S; }," + NL
-    + "  state: () => ({ grant, grantStop, grantEndSay, grantLast, sent, banners, notes, events, guardMoved, guardMovedHow })," + NL
-    + "  reset: () => { sent = []; banners = []; notes = []; events = []; planIntent = { why: [] }; },"
+    + "  state: () => ({ grant, grantStop, grantEndSay, grantLast, sent, who, banners, notes, events, guardMoved, guardMovedHow })," + NL
+    + "  reset: () => { sent = []; who = []; banners = []; notes = []; events = []; planIntent = { why: [] }; },"
     + NL + "}; })()");
 }
 
@@ -467,6 +468,32 @@ check("14e. ... and the NEXT commanded motion does end it, with the helm held (R
   "run_seq 2 · grant ended: " + !afterSecond.grant + " · helm held: "
   + !!afterSecond.grantEndSay + ". The grant covers the way out the planner checked, and a "
   + "different command is not that");
+
+// 14h. WHO GAVE EACH STOP (2026-12-13, the plan of 2026-12-12): every stop the grant makes is its own - "grant" - with its
+// reason: the clock's and the stall's "departure stopped at the berth: ...", the recession's end and the end on a new
+// motion "launch grant ended: ...". Only DROP THE GRANT, which hands standDownEnd {src: "operator"}, says the operator;
+// any other source handed to it is still the grant's own.
+{
+  const lastStop = (st) => { const i = st.sent.lastIndexOf("/api/cmd/stop"); return i < 0 ? null : st.who[i]; };
+  const w14 = { clock: lastStop(afterClock), stall: null, recess: lastStop(afterRecess), motion: lastStop(afterSecond) };
+  setWorld({ e: 0, n: 0 }); W.armGrant(baseGrant());
+  { const T0 = Date.now(); W.grantTick(BERTH, BUF, T0); W.grantTick(BERTH, BUF, T0 + 100); W.grantTick(BERTH, BUF, T0 + 21000); }
+  w14.stall = lastStop(W.state());
+  setWorld({ e: 0, n: 0 }); W.armGrant(baseGrant()); W.standDownEnd("the operator dropped it.", { src: "operator", offerHold: false });
+  w14.drop = lastStop(W.state());
+  setWorld({ e: 0, n: 0 }); W.armGrant(baseGrant()); W.standDownEnd("the model went.", { src: "guard" });
+  w14.other = lastStop(W.state());
+  const is = (x, src, re) => !!x && x.src === src && re.test(x.why);
+  check("14h. every stop the grant makes says it is the GRANT's own, with its reason - the clock's and the stall's 'departure "
+        + "stopped at the berth', the recession's and the new motion's 'launch grant ended' - and only DROP THE GRANT's says "
+        + "the operator",
+    () => is(w14.clock, "grant", /^departure stopped at the berth: /) && is(w14.stall, "grant", /^departure stopped at the berth: /)
+          && is(w14.recess, "grant", /^launch grant ended: /) && is(w14.motion, "grant", /^launch grant ended: /)
+          && is(w14.drop, "operator", /^launch grant ended: the operator dropped it\.$/)
+          && is(w14.other, "grant", /^launch grant ended: the model went\.$/),
+    JSON.stringify(w14));
+  setWorld({ e: 0, n: 0 });
+}
 
 // ── R8: THE DEPARTURE'S SPEED ──────────────────────────────────────────────────────────
 check("8. the `depart` role is PINNED to the vessel's low key (R7, R8)",

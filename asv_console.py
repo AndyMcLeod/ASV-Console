@@ -68,6 +68,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import http.client
 import http.cookiejar
 import urllib.error
@@ -2142,13 +2143,17 @@ class SessionLogger:
         would bring back the overnight growth the quiet rule exists to stop."""
         self._write(kind, payload, routine=True)
 
-    def command(self, path, body, code, error=None, client=None, rx_t=None, ms=None):
+    def command(self, path, body, code, error=None, client=None, rx_t=None, ms=None, src=None, why=None):
         """Record one received command/setting/action + its outcome.
 
         ⚠ WHO ASKED, AND WHEN (2026-11-05). `client` is the first 8 characters of the tab's X-ASV-Client - the same cut
         the supervisor_* records make, so a command joins the tab that held the post - `rx_t` the epoch it was received
         and `ms` how long it took. The record's own `t` is stamped AFTER dispatch, which put file order up to 1.74 s
-        out of time order (measured); rx_t is the moment the operator's request arrived."""
+        out of time order (measured); rx_t is the moment the operator's request arrived.
+
+        ⚠ AND WHO GAVE THE ORDER, AND WHY (2026-12-13). `src` is the source do_POST read from the page's X-ASV-Src - a
+        token, or "unknown" for a command with none (_order_source decides that, not this) - and `why` its reason. A call
+        without them writes the record as before (tests/target_record.py 22)."""
         p = {"path": path, "body": _redact(body), "code": code}
         if error:
             p["error"] = error
@@ -2158,6 +2163,10 @@ class SessionLogger:
             p["rx_t"] = _rec_num(rx_t, 3)
         if ms is not None:
             p["ms"] = _rec_num(ms, 1)
+        if src:
+            p["src"] = str(src)[:24]
+        if why:
+            p["why"] = str(why)[:ORDER_WHY_MAX]
         self._write("command", p)
 
     def state(self, event):
@@ -3773,6 +3782,61 @@ def _command_body(path, body):
                               "holes": sum(len(r.get("holes_pts") or []) for r in rows if isinstance(r, dict)),
                               "order": a.get("order"), "card": a.get("card")}}
     return body
+
+
+# WHO GAVE AN ORDER, AND WHY (2026-12-13, the plan of 2026-12-12). The page names the source of every command it sends in
+# two request headers - X-ASV-Src, a token of its closed list (operator, governor, guard, passage, chain, fuel, ais,
+# hold, lock, grant, resume, resend), and X-ASV-Why, the reason percent-encoded - and they are RECORDED, never acted on:
+# do_POST reads them for the command record alone and hands _dispatch_post the body, so no source can change what an
+# order does (the start's own supervisor_release flag stays the body's, and is not tied to this).
+# ⚠ ONE RULE FOR A TOKEN: lowercase ASCII, a letter then letters, digits or _, at most 24 - matched EXACTLY, no case
+# folding: "GOVERNOR" is not a token this console's page sends, and recording it as governor would put a word in the
+# record nobody sent. Anything else is "unknown", and so is a /api/cmd/* order with no header at all (a hand-made POST,
+# an older page, a site the page did not tag) - every command record says one or the other. Another path carries a
+# source only when one was sent.
+# ⚠ TOTAL: the record is written BEFORE the answer goes back (do_POST), so a raise here would leave an order the console
+# had carried out unanswered. The reason is decoded with errors="replace", stripped of control and format characters
+# and line breaks, and cut to 200 characters. And it TIMES NOTHING: tests/target_record.py 22b counts do_POST's clocks.
+_SRC_TOKEN_RE = re.compile(r"[a-z][a-z0-9_]{0,23}")
+ORDER_WHY_MAX = 200
+
+
+def _order_source(headers, path):
+    """(src, why) for the command record from a request's X-ASV-Src / X-ASV-Why: src None only off /api/cmd/* with no
+    header sent; why None when none was sent or nothing printable was left of it. Never raises."""
+    cmd_path = isinstance(path, str) and path.startswith("/api/cmd/")
+    try:
+        raw = headers.get("X-ASV-Src") if headers is not None else None
+        src = raw if isinstance(raw, str) and _SRC_TOKEN_RE.fullmatch(raw) else (
+            "unknown" if (raw is not None or cmd_path) else None)
+    except Exception:                       # noqa: BLE001 - a header never costs the order its answer
+        src = "unknown" if cmd_path else None
+    try:
+        rw = headers.get("X-ASV-Why") if headers is not None else None
+        why = None
+        if isinstance(rw, str) and rw:
+            # (the page percent-encodes it, which is ASCII; a client that sent raw UTF-8 bytes has them read back as UTF-8 -
+            #  http.server hands a header over decoded as Latin-1 - and an undecodable byte becomes U+FFFD, never a raise)
+            txt = urllib.parse.unquote(rw.encode("latin-1", "replace").decode("utf-8", "replace"), encoding="utf-8",
+                                       errors="replace")
+            # (one line of text a reader sees: a control character or a line break is a space, a format character - a bidi
+            #  override, a zero-width - is dropped, and runs of space close up)
+            txt = "".join(" " if unicodedata.category(ch) in ("Cc", "Zl", "Zp") else ch for ch in txt
+                          if unicodedata.category(ch) != "Cf")
+            why = " ".join(txt.split())[:ORDER_WHY_MAX] or None
+    except Exception:                       # noqa: BLE001
+        why = None
+    return src, why
+
+
+def _page_clause(note):
+    """A run note's clause from the page (Transit and RTH's `note`, 2026-12-13): DISPLAY TEXT ONLY - str() of whatever
+    came, cut to 200 characters, its own full stop dropped (the console's sentence ends it); "" for none, and then the
+    console's sentence is the one it always wrote. Never raises: a Transit is never refused over its note."""
+    try:
+        return str(note)[:200].strip().rstrip(".").rstrip() if note else ""
+    except Exception:                       # noqa: BLE001
+        return ""
 
 
 # ⚠ THE WAYPOINT RADII ARE THE HULL'S UNTIL THE OPERATOR TYPES ONE (2026-11-30, Andy's defaults for waypoints and the
@@ -11975,12 +12039,18 @@ class Engine:
                         "In extremis: steered clear. Holding here - the end-of-plan return "
                         "does not chain from an escape; re-command when ready.", hold_clear_m)
 
-    def transit(self, route, hold_clear_m=None, coast_from_m=None):
+    def transit(self, route, hold_clear_m=None, coast_from_m=None, note=None):
         # Follow a single- or multi-segment transit line (ENC-aware route from the
         # client), station-keeping at the end. Independent of any survey plan. Like Go-To and
         # RTH it may come in on the drift (`coast_from_m`, 2026-10-08): its end is a hold too.
+        # `note` (2026-12-13, the plan of 2026-12-12): what happens at the END of this route, in the page's words - a
+        # passage section's end is not always a hold (the next section is sent before she reaches it), and this console
+        # cannot see the passage. It takes the place of the promise in the run note, and that is all it changes: the
+        # route, the completion, the disc and the coast are what they are without it (_page_clause).
         r = self._sanitize_route(route)
+        clause = _page_clause(note)
         self._run_route(r, "transit",
+                        ("Transit: following the route (%d wpts) - %s." % (len(r), clause)) if clause else
                         "Transit: following the route (%d wpts), will station-keep at the end." % len(r),
                         hold_clear_m, coast_from_m)
 
@@ -12396,7 +12466,7 @@ class Engine:
             LOG.event(event, **(spawn or {}))
         self._push_state()
 
-    def return_home(self, route=None, hold_clear_m=None, coast_from_m=None):
+    def return_home(self, route=None, hold_clear_m=None, coast_from_m=None, note=None):
         # A selected ROC owns HOME? Then RTH targets its LIVE arrival point. For a ship
         # (Mothership) that point moves, so we drive direct and let the run loop chase it
         # - an ENC detour to a moving recovery point would be stale on arrival. A static
@@ -12442,8 +12512,12 @@ class Engine:
         else:
             r = self._sanitize_route(route) if route else [{"lat": home["lat"], "lon": home["lon"]}]
             to = ("to " + (intent["name"] or "the ROC")) if roc else "to home"
-            note = ("Return-to-Home: following the ENC-aware route %s (%d wpts), will station-keep on arrival." % (to, len(r))
-                    if route else "Return-to-Home: driving %s, will station-keep on arrival." % to)
+            # (the page's clause for the END of this route - a way home along a passage, sent a section at a time - in place
+            #  of the promise, as transit takes it; a moving home's chase above has its own words and takes none)
+            clause = _page_clause(note)
+            end = (" - %s." % clause) if clause else ", will station-keep on arrival."
+            note = ("Return-to-Home: following the ENC-aware route %s (%d wpts)%s" % (to, len(r), end)
+                    if route else "Return-to-Home: driving %s%s" % (to, end))
             # a still ROC whose feed has stopped may not be still: the age of the evidence, as the chase says it
             if roc and intent.get("link") == "lost":
                 note += (" WARNING: the ROC's GPS LINK IS LOST (%s s old), so this is where she WAS, not where she is."
@@ -14317,11 +14391,14 @@ class Handler(BaseHTTPRequestHandler):
         # taking over, letting it go, going quiet, coming back - is written by the registry itself, as events.
         # ... and the page's own event posts are not commands at all: /api/logevent is in LOG_QUIET_POSTS (2026-11-05),
         # because its `client:<kind>` record already holds every byte of the body - each one was written TWICE.
+        # ... and WHO GAVE IT, AND WHY (2026-12-13): the page's two headers, read for the record alone (_order_source) -
+        # never handed to _dispatch_post above, so no source can change what the order did.
         if LOG is not None and self.path not in LOG_QUIET_POSTS:
+            src, why = _order_source(self.headers, self.path)
             LOG.command(self.path, _command_body(self.path, body), code,
                         obj.get("error") if isinstance(obj, dict) else None,
                         client=(self.headers.get("X-ASV-Client") or "")[:8] or None,
-                        rx_t=rx_t, ms=(time.perf_counter() - t0) * 1000.0)
+                        rx_t=rx_t, ms=(time.perf_counter() - t0) * 1000.0, src=src, why=why)
         self._send(code, json.dumps(finite_only(obj)))   # nothing non-finite leaves by a POST either (finding 21)
 
     def _dispatch_post(self, path, body):
@@ -14735,12 +14812,13 @@ class Handler(BaseHTTPRequestHandler):
             # direct, exactly as it always did.
             elif path == "/api/cmd/rth":               # optional ENC-aware detour route
                 ENGINE.return_home(body.get("route"), body.get("hold_clear_m"),
-                                   body.get("coast_from_m"))
+                                   body.get("coast_from_m"), body.get("note"))
             elif path == "/api/cmd/goto":              # behavior: drive to a point + hold
                 ENGINE.go_to(body.get("lat"), body.get("lon"), body.get("route"),
                              body.get("hold_clear_m"), body.get("coast_from_m"))
             elif path == "/api/cmd/transit":           # behavior: follow a transit line + hold
-                ENGINE.transit(body.get("route"), body.get("hold_clear_m"), body.get("coast_from_m"))
+                ENGINE.transit(body.get("route"), body.get("hold_clear_m"), body.get("coast_from_m"),
+                               body.get("note"))           # (`note`: what happens at the route's end - display text)
             elif path == "/api/cmd/hold":              # behavior: station-keep here
                 ENGINE.hold(body.get("hold_clear_m"))
             elif path == "/api/cmd/reapproach":        # the routed way back onto station

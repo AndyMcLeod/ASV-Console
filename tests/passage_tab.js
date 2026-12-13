@@ -197,8 +197,9 @@ function gotoWorld(o) {
     go: /goToOrPassage\(\{lat: gotoTarget\.lat, lon: gotoTarget\.lon\}\)\.catch\(/.test(H),
     // a passage's Divert stays a box Go-To; a survey's row Go-To is no Go-To at all since 2026-12-01 - it RUNS the survey,
     // Upload from and Start (tests/survey_table.js 26) - and is never handed on either
-    survey: /await doUpload\(\{fromSv: id\}\)/.test(grab("goToSurvey")) && !/goToOrPassage|doGoTo/.test(grab("goToSurvey")),
-    divert: /try\{ await doGoTo\(ll\); \}/.test(grab("divertPassage")),
+    survey: /await doUpload\(\{fromSv: id[,}]/.test(grab("goToSurvey")) && !/goToOrPassage|doGoTo/.test(grab("goToSurvey")),
+    // (each hands its press's source on since 2026-12-13 - tests/command_source.js 11 - so the call is matched to its comma)
+    divert: /try\{ await doGoTo\(ll[,)][^;]*; \}/.test(grab("divertPassage")),
   };
   check("3e. ONLY THE OPERATOR'S GO-TO is handed on: the chart menu's row and the Go-To tab's Go; a passage's Divert stays "
         + "the box Go-To, and a survey row's Go-To runs the survey through Upload from - never handed on",

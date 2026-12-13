@@ -20,7 +20,11 @@
 //   4. refreshNogo never asks the server for a box it refuses (that answer threw the model away and the next plan
 //      drove straight, unchecked), and the page's limit is the server's;
 //   5. every command path plans through it, and refuses an uncharted plan before it draws or posts anything; the
-//      passive transit estimate reports one as an estimate, not as "unroutable".
+//      passive transit estimate reports one as an estimate, not as "unroutable";
+//   6. the planning's own wider reads carry the WAY their chart image is read along - a widening the refused route, an
+//      approach its two ways - and the route as finally planned is read too (10p, 2026-12-13). PROVEN BY MUTATION,
+//      2026-12-13 - 8 page mutants, all caught by 10p: the widening's path dropped, the bag, no fallback; the
+//      approach's path dropped, its leg in, its old route; the final read not called; a Stop during it not asked.
 //
 //   node tests/chart_box.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -271,6 +275,9 @@ const planOffThread = async (job, here) => here();
 let routeStopGen = 0, routeStopName = null;
 // OPEN WATER FIRST's read of the water it searches (2026-10-14) is tests/open_water.js's: none here
 const openWaterRead = async () => null;
+// THE ROUTE AS FINALLY PLANNED, its chart image (readFinalInk, 2026-12-13): tests/ink_reads.js 20 drives the page's own;
+// here it is not there (planInsideChart asks `typeof`) but in 10p, which hands in a stand-in to hold the call's wiring
+let readFinalInk;
 // a command's chart reads as one (2026-11-16, the read's bound: tests/unread_water.js 3c drives it)
 // eslint-disable-next-line no-eval
 const commandReads = eval("(" + grab("commandReads") + ")");
@@ -1228,6 +1235,53 @@ const fresh = () => { banners = []; downs = []; covers = []; aisTaken = 0; cover
             () => JSON.stringify(got10o && { withdrawn: got10o.withdrawn, error: got10o.error }) + ", " + seen10o.length
                   + " plan(s), " + reads10o + " read(s) of the vessels; the chart reads' pads, in order: " + JSON.stringify(pads10o));
     } finally { Date.now = realNow; globalThis.fetch = realFetch; nogo.ais = null; onCover = null; routeStopName = null; }
+  }
+
+  // 10p (2026-12-13, the plan of 2026-12-12). THE PLANNING'S OWN WIDER READS CARRY THE WAY THEIR CHART IMAGE IS READ
+  // ALONG. The widening's image was asked as ONE box over the command's points and the refused route, padded 1000 m -
+  // 992 tiles on the passage the plan was made from, refused for its size - and the approach's as a 7 km square, refused
+  // every time. Each ask carries `path` now (what ensureNogoCovers does with it: tests/ink_reads.js 16, 16b): the widening
+  // the refused route, her end first, or with no refused route the bag (as the vessels' read falls back); the approach
+  // her, its end, the destination - the leg in from seaward the old route does not hold - and the old route. And the
+  // route as finally planned has its chart image read (readFinalInk) - a Stop while it reads withdraws the plan.
+  {
+    const ll = (xs) => JSON.stringify((xs || []).map((p) => [p.lat, p.lon]));
+    const wideOk = wides.length >= 1 && wides.every((c) => c.opts.path && c.opts.path.length && ll(c.opts.path) === ll(c.pts.slice(2)));
+    // the refused route EMPTY: the bag
+    let n0 = 0, empty = null, emptyCovers = [];
+    fresh();
+    try {
+      world(SMALL, extract(SMALL));
+      empty = await planInsideChart([A, B], undefined, () => (++n0 === 1
+        ? { route: [], unroutable: [], uncharted: { pts: [], where: "past", at: B, outM: 50 } }
+        : { route: [B], unroutable: [], uncharted: null }), "Go-To");
+      emptyCovers = covers.slice();
+    } finally { restore(); }
+    const ap = arCovers[0] && arCovers[0].opts.path;
+    // the final route's read: asked once a plan ships, with the command's reads; not for a plan refused; a Stop during it
+    const finals = [];
+    let fin = null, finRefused = null, finStop = null;
+    fresh();
+    try {
+      world(SMALL, extract(SMALL));
+      readFinalInk = async (route, rd) => { finals.push({ route, rd }); };
+      fin = await planInsideChart([A, B], undefined, () => ({ route: [B], unroutable: [], uncharted: null }), "Go-To");
+      finRefused = await planInsideChart([A, B], undefined, () => ({ route: [B], unroutable: [], uncharted: null, error: "refused" }), "Go-To");
+      readFinalInk = async () => { routeStopGen++; routeStopName = "STOP"; };
+      finStop = await planInsideChart([A, B], undefined, () => ({ route: [B], unroutable: [], uncharted: null }), "Go-To");
+    } finally { restore(); readFinalInk = undefined; routeStopName = null; }
+    check("10p. THE PLANNING'S OWN WIDER READS CARRY THE WAY THEIR CHART IMAGE IS READ ALONG: each widening the refused "
+          + "route, her end first (with none, the bag); the approach's two ways - her, its end, the destination; and the old "
+          + "route; and the route as finally planned is read (readFinalInk), with the command's reads - not for a plan "
+          + "refused - and a Stop while it reads withdraws the plan",
+          () => wideOk && emptyCovers.length >= 1 && emptyCovers[0].padM === CHART_WIDEN_PAD_M && ll(emptyCovers[0].opts.path) === ll([A, B])
+                && empty && !empty.error
+                && ap && ap.length === 2 && ll(ap[0]) === ll([A, SEA_END(1), B]) && ll(ap[1]) === ll([A, B])
+                && finals.length === 1 && ll(finals[0].route) === ll([A, B]) && finals[0].rd && typeof finals[0].rd.gone === "function"
+                && fin && !fin.error && fin.route && finRefused && finRefused.error === "refused"
+                && finStop && finStop.withdrawn === true,
+          () => JSON.stringify({ wides: wides.map((c) => [c.pts.length, (c.opts.path || []).length]), empty: emptyCovers.map((c) => [c.padM, ll(c.opts && c.opts.path)]),
+                                 approach: ap ? ap.map(ll) : null, finals: finals.length, stop: finStop && { withdrawn: finStop.withdrawn, error: finStop.error } }));
   }
 
   console.log(fails ? fails + " CHECK(S) FAILED of " + ran : "all checks passed (" + ran + ")");

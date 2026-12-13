@@ -1512,7 +1512,7 @@ import { normalizeSurveys, surveyPoints, pathThroughSurveys,
          runBackwards, surveyStartIdx, waypointsFrom, addCoverage, coveredM, splitAtHold, svOf } from "/static/js/surveys.js";
 // EVERY CHART READ OF THE EXTRACT, KEPT AND MERGED (2026-10-02): what is already read, the reads as one set of
 // structures, and a plan too big for one read cut into boxes that are not. See the module header.
-import { INK_PATH_MAX_BOXES, INK_READS_MAX, boxAround, coveringRead, mergeReads, pathBoxes } from "/static/js/inkreads.js";
+import { INK_PATH_MAX_BOXES, INK_READS_MAX, boxAround, coveringRead, endsFirst, mergeReads, pathBoxes, readsCover } from "/static/js/inkreads.js";
 "use strict";
 const $ = s => document.querySelector(s);
 
@@ -3744,9 +3744,9 @@ function guardTrack(p, vel, drift){
 /** A route-replacing command's round trip, counted so guardTrack projects no route while the frame answering it may be
  *  the new plan's (`routeCmdsInFlight`, 2026-10-06). Only the await is covered, and that is enough: once the reply is in
  *  hand the handler runs synchronously to its `runRoute = plan.route`, and no frame is processed in between. */
-async function routeCmd(path, body){
+async function routeCmd(path, body, issuer){
   routeCmdsInFlight++;
-  try { return await cmd(path, body); }
+  try { return await cmd(path, body, issuer); }   // (`issuer`: who gave it - see cmd)
   finally { routeCmdsInFlight = Math.max(0, routeCmdsInFlight - 1); }
 }
 /** The vessel begins the leg at index `idx` where she is now - a start, or an amend (SimVcu sets `_seg_start` to her
@@ -3952,7 +3952,8 @@ function maybeLatchBerth(){
   const need = berthNeedM(d ? Math.hypot(d.e, d.n) : 0);
   const en = nogo.frame.toEN({lat: asv.lat, lon: asv.lon});
   if(!isBerth(en, nogo.ko, nogo.buffer || 0, need)) return;   // R2: nothing to stand down against
-  cmd("/api/cmd/berth", {lat: asv.lat, lon: asv.lon, by: "launch"})
+  cmd("/api/cmd/berth", {lat: asv.lat, lon: asv.lon, by: "launch"},
+      {src: "grant", why: "launch point: she is alongside, at rest, at the start of the session"})
     .then(()=>flashNote("Launch point recorded — she is alongside. The console will work out the "
       + "way out of it when you Upload; until then nothing is standing down."))
     .catch(()=>{ berthLatchTried = false; });   // a failed POST must not consume the one attempt
@@ -4124,7 +4125,7 @@ let grantTrueAt = 0, grantTrueLevel = null;
 function stopAtBerth(why){
   grantStop = {t: Date.now(), why};
   guardMove("stopped her");
-  cmd("/api/cmd/stop");
+  cmd("/api/cmd/stop", undefined, {src: "grant", why: "departure stopped at the berth: " + why});
   if(planIntent) planIntent.why.push({t:"warn", s:"DEPARTURE STOPPED AT THE BERTH: " + why
     + " The launch grant still stands — the console is not steering her off the berth."});
   showBanner("⚠⚠ DEPARTURE STOPPED — " + why + " She is STOPPED at the berth and the console "
@@ -4145,7 +4146,9 @@ function standDownEnd(why, opts){
   const offerHold = !(opts && opts.offerHold === false);
   const at = Date.now();
   guardMove("stopped her");
-  cmd("/api/cmd/stop");
+  // (the grant's own stop - its monitor, its model gone, a new motion it does not cover - or the operator's, where
+  //  DROP THE GRANT was pressed: `opts.src`, the one caller that says so)
+  cmd("/api/cmd/stop", undefined, {src: opts && opts.src === "operator" ? "operator" : "grant", why: "launch grant ended: " + why});
   endGrant(why, false);
   if(!offerHold) grantLast = null;     // endGrant kept it; the operator asked for this end
   grantEndSay = {t: at, why};          // set AFTER endGrant, which clears it
@@ -6168,7 +6171,25 @@ function clearanceGuard(){
   if(act) aisAroundUnderwayTick(a, aisKo, aisCaused, aisHer, aisKind, Date.now());   // ... and WITHOUT the stop (2026-11-04)
 
   if(a.level === "clear"){
-    if(guardLevel !== "clear"){
+    // ⚠⚠ LEAVING REST IS NOT A RELEASE (2026-12-13, the plan of 2026-12-12). At rest she has no course over the ground,
+    // so the ladder read BLIND and stored it (`guardLevel = a.level`, below); the first frame of a commanded motion reads
+    // clear, and the branch below took that for the end of a slow-down - the counterfactual, the 4 s dwell with the bar
+    // saying GUARD BLIND over a boat that had a course again, then "Clear ahead again ... - speed back to ..." and
+    // `commandedSpeed = null`, so the governor sent the role speed a SECOND time: an order nobody gave, recorded on every
+    // departure from rest whose first 4 s read clear. Out of blind with NOTHING OF THE GUARD'S IN HAND - no slow-down, no
+    // override, no deviation, no hold of its own - there is nothing to release, so the frame takes the plain clear path
+    // at the end of this branch: no counterfactual, no dwell, no note, `commandedSpeed` untouched. A boat that was
+    // slowed, held, edged or overridden and THEN went blind still takes the release road, with its dwell and its note.
+    // Asked ABOVE the guard's-own-hold return, so on the guard's own hold (`guardActedAt`, `holdWant`) nothing changes:
+    // that return still answers it, and leaves the level where it was.
+    // NOT in the test, each for a reason: `slowLieu` is live only while `clearance.slowed` is (the slow-down in lieu of
+    // a hold sets both, and only the hold rung ever clears it - the release does not), so as a term it would read a
+    // released episode as one still in hand for the rest of the session; `escapeThrottle` and `resumeSlow` are claims
+    // no release resets - all that goes is the note's reminder of them, and the claim itself stands untouched.
+    // ONLY NAMES THIS FUNCTION ALREADY READS: every suite that lifts it would throw a ReferenceError on a new one.
+    const idle = guardLevel === "blind" && !clearance.slowed && !guardOverride && !(guardActedAt > 0)
+                 && !edgeCount && !holdWant;
+    if(guardLevel !== "clear" && !idle){
       // ⚠⚠ BUT A HOLD THE GUARD COMMANDED IS ITS ANSWER, NOT A SITUATION THAT HAS CLEARED (2026-09-29, FRIGGA).
       // Andy's console, held 48 m off FRIGGA in a 1.75 kn set: six seconds into the hold this branch read the
       // STATION-KEEPING boat as clear - the counterfactual projects the plan's speed along whichever way her bow
@@ -6382,7 +6403,8 @@ function clearanceGuard(){
       // the gate is right - the fix is only that it must not outlive a refusal.
       cmd("/api/cmd/amend", {route: tail,
           note: "Deviation: " + edgeText(a.edge) + " to keep clear of "
-                + (c.kind || "a keep-out") + "."}).then(r => {
+                + (c.kind || "a keep-out") + "."},
+          {src: "guard", why: "deviate: " + a.why}).then(r => {   // (the rung's own reason, never c.kind: see cmd)
         if(!took(r)){
           guardEdgeAt = 0;   // nothing is in flight: the slow and hold rungs run next frame
           // ⚠ A REFUSAL LEAVES THE SET ALONE; A LOST REPLY MAY NOT. Same asymmetry as the
@@ -6447,7 +6469,7 @@ function clearanceGuard(){
       const key = slowKeyFor(driftMs, runningKey);
       if(key){
         clearance.slowed = true; clearance.slowKey = key;
-        commandSpeed(key);
+        commandSpeed(key, {src: "guard", why: "slow: " + a.why});
         flashNote("Keep-out " + (a.tEntry||0).toFixed(0) + " s ahead — SLOWED to " + key
           + (key !== "low" ? " (low would not make way against the " + setTxt + ")" : "") + ".");
       } else if(vel && cutUnderWay(runningKey, Math.hypot(vel.e - drift.e, vel.n - drift.n), slowestMakingWayKey(driftMs))){
@@ -6461,7 +6483,7 @@ function clearanceGuard(){
         // is faster - the governor raising her - and the vessel has not reported it yet. Seeing "nothing to take off" let that
         // raise through toward a hazard reading SLOW; the slow key is sent again, which replaces the raise, and the rung holds.
         clearance.slowed = true; clearance.slowKey = runningKey;
-        commandSpeed(runningKey);
+        commandSpeed(runningKey, {src: "guard", why: "slow, again over a faster order not yet taken: " + a.why});
       } else {
         // Nothing to take off: she is at the slowest speed that makes way, or already below it.
         // Said once a minute rather than commanded silently - a boat below the set is standing
@@ -6558,7 +6580,8 @@ function clearanceGuard(){
           slowLieu = {at: Date.now(), sog: st.sog_kn != null ? st.sog_kn : null, key: lieuKey};
           // ALREADY ON THE WIRE AT BOTH ENDS - the console's last command and the vessel's report - is not re-sent (a re-send
           // would restart the cut's clock); anything else is: a faster want still pending is replaced by this one
-          if(!(st.speed_key === lieuKey && speedWant && speedWant.key === lieuKey)) commandSpeed(lieuKey);
+          if(!(st.speed_key === lieuKey && speedWant && speedWant.key === lieuKey))
+            commandSpeed(lieuKey, {src: "guard", why: "slow rather than hold, the track clear at that speed: " + a.why});
           flashNote("Keep-out " + (a.tEntry||0).toFixed(0) + " s ahead — SLOWED to " + lieuKey + " rather "
                     + "than stopping: at that speed the track stays clear (" + atLow.level + ")"
                     + (lieuKey !== "low" ? " — low would not make way against the set" : "") + ".");
@@ -6629,7 +6652,7 @@ function clearanceGuard(){
       if(backDue){
         holdBackAt = Date.now();
         guardMove("put her back on station");
-        cmd("/api/cmd/start").then(r => {
+        cmd("/api/cmd/start", undefined, {src: "guard", why: "back on station: her own hold, paused, resumed - " + a.why}).then(r => {
           if(took(r)) return;
           holdBackAt = 0;                                  // not taken: free to ask again next frame
           const say = notTookSay(r, "BACK ON STATION");
@@ -6703,7 +6726,7 @@ function clearanceGuard(){
       // rather than sitting behind a latch set on a command that never landed.
       if(gNow){
         guardMove("stopped her");
-        cmd("/api/cmd/stop");
+        cmd("/api/cmd/stop", undefined, {src: "guard", why: "hold, made a stop inside the launch corridor: " + a.why});
         flashNote("Keep-out " + (a.tEntry||0).toFixed(0) + " s ahead inside the launch corridor "
           + "— STOPPED rather than held: a hold here would station-keep her against the berth.");
         if(planIntent) planIntent.why.push({t:"warn", s:"HOLD BECAME A STOP inside the launch "
@@ -6711,7 +6734,7 @@ function clearanceGuard(){
           + "is a re-approach cycle against the pier"});
       } else {
         guardMove("held her again");
-        cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv)}).then(r => {
+        cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv)}, {src: "guard", why: "hold: " + a.why}).then(r => {
           if(took(r)) return;                       // she has the hold: nothing to undo
           // The rung has NOT acted, so the ladder must be free to act again next frame rather
           // than sitting behind a latch it set on a command that did not land.
@@ -6846,7 +6869,7 @@ function clearanceGuard(){
                      avoid: avoiding};
     clearance.slowed = false; commandedSpeed = null;
     escapeThrottle = true;                      // the governor may not bid until this episode ends
-    commandSpeed("high");                       // steerage authority to beat the set
+    commandSpeed("high", {src: "guard", why: "in extremis: high speed, for the steerage to beat the set"});   // steerage authority to beat the set
     // Captured with the route, like every other commanded motion - so the Intent card can
     // say why the boat is where it is, not just that it moved.
     // ⚠⚠ KEEP THE SURVEY BEFORE THE ESCAPE REPLACES IT - one line, and its absence cost
@@ -6908,7 +6931,7 @@ function clearanceGuard(){
     // rung read nothing at all and every statement above ran before any answer existed.
     const escRoute = runRoute;                  // the phantom this rung installed
     guardMove("took the helm");                 // a held resume in flight must not Start over this
-    cmd("/api/cmd/escape", {lat:to.lat, lon:to.lon, hold_clear_m: holdClearAt(to)}).then(r => {
+    cmd("/api/cmd/escape", {lat:to.lat, lon:to.lon, hold_clear_m: holdClearAt(to)}, {src: "guard", why: "in extremis: " + a.why}).then(r => {
       if(took(r)) return;                         // she has the helm: the claims are true
       // ⚠ AND THE RESTORE MAY NOT OVERTAKE THE OPERATOR. The command-bar handlers now clear
       // PAST their own reply, so a Stop or a Hold pressed while this escape was in flight
@@ -7057,15 +7080,16 @@ let speedWant = null;                  // {key, at, sends, told} - the last spee
 //
 // ⚠ ONLY `sent === false` CLEARS IT. A refusal, or a reply that was lost, must KEEP the want:
 // re-sending until the vessel's own speed_key agrees is exactly what this mechanism is for.
-function sendSpeed(key){
-  return cmd("/api/cmd/speed", {speed: key}).then(r => {
+function sendSpeed(key, issuer){
+  return cmd("/api/cmd/speed", {speed: key}, issuer).then(r => {   // (`issuer`: who gave it - see cmd)
     if(r && r.sent === false) speedWant = null;
     return r;
   });
 }
-function commandSpeed(asked){
+function commandSpeed(asked, issuer){
   // FLOORED at the slowest speed that makes way (makesWayKey, 2026-09-26), and said once per
   // asked key: a speed below the set is not a speed, it is a stall with the throttle open.
+  // (`issuer`: who gave it - see cmd. Kept on the want, so a re-send names the order it repeats: speedReconcile.)
   const key = makesWayKey(asked);
   if(key !== asked && !(speedWant && speedWant.asked === asked && speedWant.key === key)){
     const st = (typeof S !== "undefined" && S && S.status) || {};
@@ -7075,8 +7099,8 @@ function commandSpeed(asked){
   // `tw`: her speed through the water when it was sent, on a hull that slows in gear - the start of the curve cutAge
   // holds her to. Not asked of any other hull (no law, no curve).
   const tw0 = (typeof V !== "undefined" && V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.slowdown) ? twNowMs() : null;
-  speedWant = {key: key, asked: asked, at: Date.now(), sends: 1, told: false, tw: tw0};
-  return sendSpeed(key);
+  speedWant = {key: key, asked: asked, at: Date.now(), sends: 1, told: false, tw: tw0, issuer: issuer || null};
+  return sendSpeed(key, issuer);
 }
 function speedReconcile(s, st){
   if(!speedWant) return null;
@@ -7086,7 +7110,11 @@ function speedReconcile(s, st){
   const wait = speedWant.sends > SPEED_RESEND_MAX ? SPEED_RESEND_MS * 5 : SPEED_RESEND_MS;
   if(now - speedWant.at < wait) return null;
   speedWant.at = now; speedWant.sends++;
-  sendSpeed(speedWant.key);                     // the same rule as the first send: see above
+  // A RE-SEND IS THE CONSOLE'S OWN ORDER (2026-12-13), and it says whose order it repeats and how many times it has gone:
+  // recorded as the first source's, a speed the governor asked for once and this re-sent three times would read as four.
+  const first = speedWant.issuer || {};
+  sendSpeed(speedWant.key, {src: "resend", why: "send " + speedWant.sends + " of the order first sent by "
+    + (typeof first.src === "string" ? first.src : "an unknown source") + (typeof first.why === "string" && first.why ? " (" + first.why + ")" : "")});   // the same rule as the first send: see above
   if(speedWant.sends > SPEED_RESEND_MAX && !speedWant.told){
     speedWant.told = true;
     const loud = k => isStepKey(k) ? spdTxt(k) : String(k).toUpperCase();
@@ -7220,13 +7248,19 @@ function zoneOnlyGovern(st){
     if(!cur && zoneRestore == null){ zoneTrack(zc, null, null); return null; }   // no commanded speed to compare or cap (finding 19)
     if(zoneRestore == null && cur && keyFaster(cur, zc.key)) zoneRestore = cur;
     zoneTrack(zc, zoneRestore || cur, zoneRestore != null ? zc.key : cur);
-    if(zoneRestore != null && commandedSpeed !== zc.key){ commandedSpeed = zc.key; commandSpeed(zc.key); }
+    // (the governor's orders: the zone said by where she is against it, never by its name - see speedGovernor's send)
+    if(zoneRestore != null && commandedSpeed !== zc.key){
+      commandedSpeed = zc.key;
+      commandSpeed(zc.key, {src: "governor", why: "speed zone cap" + (zc.where === "ahead" ? ", the zone " + Math.round(zc.d) + " m ahead"
+                                                  : zc.where === "leaving" ? ", leaving the zone" : ", in the zone")
+                                                + "; her leg is not known to this page"});
+    }
     return zoneRestore != null ? zc.key : null;
   }
   if(zoneRestore != null){
     const k = zoneRestore; zoneRestore = null;
     zoneTrack(null, k, k);
-    commandedSpeed = k; commandSpeed(k);
+    commandedSpeed = k; commandSpeed(k, {src: "governor", why: "clear of the speed zone: the speed she had before it, put back"});
     return k;
   }
   zoneTrack(null, cur, cur);
@@ -7363,8 +7397,19 @@ function speedGovernor(){
   // raise that this line then declined. The test and the sentence ask one function.
   if(govRaiseHeld(want)) return commandedSpeed;
   if(want === commandedSpeed) return want;
+  // ⚠ THE ORDER SAYS WHY (2026-12-13, the plan of 2026-12-12) - from what is in hand here, and ONE EXPRESSION, no
+  // statement that leaves this function before the send (tests/governor_says.js 6 reads every one up to it). A zone is
+  // named by where she is against it, never by its name (a name is a chart feature's); "none of its own standing" is a
+  // governor whose last order was cleared - a release, an escape's end, a resume, a speed set by hand, a fresh run - so
+  // the record beside it in the History says what cleared it.
+  const why = (zc && zc.key && want === zc.key && keyFaster(job, zc.key)
+                ? "speed zone cap" + (zc.where === "ahead" ? ", the zone " + Math.round(zc.d) + " m ahead"
+                                    : zc.where === "leaving" ? ", leaving the zone" : ", in the zone")
+                : lead && govLead ? "slower leg ahead at waypoint " + govLead.idx + ", " + Math.round(govLead.d) + " m on"
+                : "role " + role + (planned !== roleSpeed(role) ? (atCorner ? ", a flagged corner" : ", a slow-radius turn") : ""))
+            + (commandedSpeed == null ? "; none of its own standing" : "");
   commandedSpeed = want;
-  commandSpeed(want);
+  commandSpeed(want, {src: "governor", why});
   return want;
 }
 // OFF TRACK is displacement from the LINE OF ADVANCE THE BOAT IS ACTUALLY FLYING — the leg
@@ -10732,7 +10777,10 @@ function logGuardChange(){                      // every 2 s: the guard bar, whe
   // every change, is client:guard_level's (logGuardLevel).
   const part = id => { const el = $(id); return el ? (el.textContent || "") : ""; };
   const text = (part("#gb_rung") + " " + part("#gb_why")).replace(/\s+/g, " ").trim();
-  const shown = bar.style.display !== "none" && !!text;
+  // ⚠ SHOWN MEANS AN INLINE "block" (or any display but "none"), NOT "NOT none" (2026-12-13): at page start the bar is hidden
+  // by its stylesheet rule with no inline style and the placeholder text SLOW, and `display !== "none"` read that as a
+  // shown SLOW - the session's first client:guard record said so of a bar nobody could see. alertCardTidy asks it this way.
+  const shown = !!bar.style.display && bar.style.display !== "none" && !!text;
   const key = shown ? bar.className + "|" + text : "";
   if(key === lastGuardLogged) return;
   lastGuardLogged = key;
@@ -10820,10 +10868,14 @@ function nogoModelSig(){
           // (whether its read landed whole, and how many features it holds: an empty model's whole story - 2026-12-13)
           nogo.read ? 1 : 0, Array.isArray(nogo.features) ? nogo.features.length : ""].join("|");
 }
-/** The merged chart read's identity: the reads in it, the last refusal, and whether the model folds it (the land toggle). */
+/** The merged chart read's identity: the reads in it, the water not read (2026-12-13: a list - how many, and each one's
+ *  box, count and words, so a second refusal in the same words, or an entry dropped, is a change), and whether the model
+ *  folds it (the land toggle). */
 function chartInkSig(){
-  if(!chartInk.key && !inkRefused) return "";
-  return [chartInk.key || "", inkRefused ? inkRefused.why : "", nogo.enf && nogo.enf.land === false ? 0 : 1].join("|");
+  if(!chartInk.key && !inkRefused.length) return "";
+  return [chartInk.key || "", inkRefused.length,
+          inkRefused.map(u => [u.bb.W, u.bb.S, u.bb.E, u.bb.N].join(",") + "x" + (u.n || 1) + ":" + u.why).join(";"),
+          nogo.enf && nogo.enf.land === false ? 0 : 1].join("|");
 }
 function chartInkRecord(){
   const ll = p => [recNum(p.lat, 6), recNum(p.lon, 6)];
@@ -10833,7 +10885,10 @@ function chartInkRecord(){
                                                tiles: recNum(r.tiles, 0), ms: recNum(r.ms, 0)})),
           lines: (chartInk.lines || []).filter(L => L && L.a && L.b).map(L => [...ll(L.a), ...ll(L.b)]),
           areas: (chartInk.areas || []).filter(A => A && A.ring && A.ring.length >= 3).map(A => A.ring.map(ll)),
-          detached_n: (chartInk.detached || []).length, refused: inkRefused ? String(inkRefused.why).slice(0, 200) : null};
+          detached_n: (chartInk.detached || []).length,
+          // the latest water not read, as it always was; and all of it (2026-12-13), bounded as the list is (INK_READS_MAX)
+          refused: inkRefused.length ? String(inkRefused[inkRefused.length - 1].why).slice(0, 200) : null,
+          unread: inkRefused.map(u => ({bb: box(u.bb), why: String(u.why).slice(0, 200), ...(u.n > 1 ? {n: u.n} : {})}))};
 }
 /** client:model and client:chart_ink, each on ITS change. Asked by updateNogoUI - which every rebuild, every chart read's
  *  merge (ensureChartInk) and a new extract's emptying of the reads (refreshNogo) end in - and by the 2 s tick. */
@@ -12123,7 +12178,7 @@ async function setFuelToRthPoint(){
     return;
   }
   const span = N.model.full - N.model.floor, lv = Math.max(N.model.kind === "fuel" ? 0 : N.model.floor - 0.5, N.rth - 0.002 * span);
-  const r = await cmd("/api/cmd/energy", {level: lv});
+  const r = await cmd("/api/cmd/energy", {level: lv}, {src: "operator", why: "set the fuel to the RTH point (chart menu, simulator)"});
   if(!took(r)){ flashNote("Fuel not set — " + ((r && r.error) || "no answer") + "."); return; }
   flashNote("Sim " + (N.model.kind === "fuel" ? "fuel" : "battery") + " set to " + fuelFmt(N.model, lv) + (N.w && N.w.mode === "alert"
     ? ", just below the low-" + (N.model.kind === "fuel" ? "fuel" : "battery") + " alert (" + fuelFmt(N.model, N.rth)
@@ -15980,7 +16035,7 @@ async function goToSurvey(id){
     if(!await guiConfirm("Start the autonomous survey",
       "The transit is planned clear of ENC obstacles (green path). Confirm the routed path looks safe and no uncharted obstacle is in the way.")) return;
     flashNote("Go-To " + surveyLabel(s) + ": uploading the plan from it on - routed to its first line - to start it.");
-    if(!await doUpload({fromSv: id})) return;
+    if(!await doUpload({fromSv: id, issuer: {src: "operator", why: "Go-To a survey: the plan uploaded from it on"}})) return;
     stagedAt = continueStagedAt = Date.now();
     const bank = pendingNext;            // (its staged plan's banked record - null when the vessel took it at once)
     await startRun({confirmed: true, fresh: true, stillStaged: () => bank && pendingNext !== bank
@@ -15995,7 +16050,7 @@ async function uploadFromSurvey(id){
   const b = $("#b_upload");
   if(b && b.disabled){ flashNote("Upload from " + surveyLabel(s) + ": not now - "
                                  + (tipBody(b.title) || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
-  await doUpload({fromSv: id});
+  await doUpload({fromSv: id, issuer: {src: "operator", why: "Upload from a survey"}});
 }
 /**
  * PUNCH ONE SURVEY AGAIN AND PUT IT BACK WHERE IT STANDS - the shared step of Punch all and of running a survey
@@ -16385,7 +16440,7 @@ async function continueHold(id){
     if(!await guiConfirm("Start the autonomous survey",
       "The transit is planned clear of ENC obstacles (green path). Confirm the routed path looks safe and no uncharted obstacle is in the way.")) return;
     const rec = pendingHold, start = surveyStartT(s);
-    if(!await doUpload({fromSv: id, release: id})) return;
+    if(!await doUpload({fromSv: id, release: id, issuer: {src: "operator", why: "Continue a survey that waits"}})) return;
     continueStagedAt = Date.now();
     const bank = pendingNext;            // (its staged plan's banked record - null when the vessel took it at once)
     // (logged AFTER the upload: it wakes a recording gone quiet at home, which dropped the page's own wait_open)
@@ -18296,7 +18351,7 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     const wider = !!(nogo.bbox && bboxContains(b, nogo.bbox) && nogo.band === enc.band
                      && encWas && encWas.minDepth === enc.minDepth);   // ... at the same floor the server tagged them at
     chartInk = {key:null, lines:[], areas:[], detached:[], note:null, z:null, ms:0, busy:false};
-    if(!wider){ chartReads = []; inkRefused = null; }
+    if(!wider){ chartReads = []; inkRefused = []; }   // (the water not read too: a wider extract keeps both - 2026-12-13)
     nogo.features = feats;                              // shared feature snapshot (behaviors + survey build from this)
     // the extract the worker holds these from (the seabed's gaps its own, the same walk): the keep-out layer is drawn there
     // ... but not when the earlier read's classes were kept in (keepEarlierClasses): the worker holds the new read alone
@@ -18659,7 +18714,7 @@ function updateNogoUI(){
 // Passage tab. Every other Go-To - a survey's start, a passage's Divert, a battery hull's, a near one - is doGoTo's box.
 async function goToOrPassage(ll){
   const d = asv ? distTo({lat: asv.lat, lon: asv.lon}, ll) : 0;
-  if(!(d > RTH_MAX_M) || passageRefusal()) return doGoTo(ll);
+  if(!(d > RTH_MAX_M) || passageRefusal()) return doGoTo(ll, {issuer: {src: "operator", why: "Go-To"}});
   if(!canCommand()){ flashNote("Go-To: ARM first."); return; }
   passageWps = [{lat: ll.lat, lon: ll.lon}]; passageEdited();
   pathSelect("passage");
@@ -18670,7 +18725,7 @@ async function goToOrPassage(ll){
   if(!passage) return;                           // planPassageNow said why
   const why = sailRefusal(passage);
   if(why){ showBanner("Go-To NOT sent as a passage: " + why + ". The plan is on the Passage tab."); return; }
-  await sailPassage();
+  await sailPassage({why: "Go-To " + Math.round(d) + " m away, past the one-leg reach: sailed as a passage"});
 }
 /** The Go-To planner's leg, from `from` to `target`: the chart read over both, the route planned inside the water it was
  *  read over (planInsideChart) in the route worker. `what` names it in the planner's words. */
@@ -18735,8 +18790,9 @@ async function doGoTo(target, how){
   // earlier state frame, and this function has spent the extract since. See doRTH.
   // A LEAD-IN (the lock transit's legs along the axis): run first, then the planned route from its far end.
   if(how.lead && how.lead.length) plan.route = [...how.lead.map(p => ({lat: p.lat, lon: p.lon})), ...plan.route];
+  // (`how.issuer`: who gave it, handed in - the Go-To press, the Divert, a lock transit's leg; none reads "unknown": cmd)
   const r = await routeCmd("/api/cmd/goto", {lat:hp.lat, lon:hp.lon, route:plan.route, hold_clear_m:plan.holdClear,
-                        coast_from_m: gCoast ? gCoast.groundM : null});
+                        coast_from_m: gCoast ? gCoast.groundM : null}, how.issuer);
   if(!took(r)){
     const say = notTookSay(r, "GO-TO");
     if(!say) takeDownBanner(/^Routing to the point/);
@@ -18827,7 +18883,8 @@ async function lockStart(){
   }
   T.stage = "approach"; renderLockBar();
   const seq0 = S ? S.run_seq : null;
-  const sent = await doGoTo(T.way.approach, {noLockOffer: true, exact: true});
+  const sent = await doGoTo(T.way.approach, {noLockOffer: true, exact: true,
+                                             issuer: {src: "operator", why: "lock transit: TRANSIT THE LOCK, to hold short of the near gate"}});
   if(lockTransit !== T) return;
   if(!sent){ T.stage = "offer"; T.why = "she could not be routed to hold short of the near gate - see the banner"; renderLockBar(); }
   else lockLegSent(T, seq0);
@@ -18845,10 +18902,11 @@ async function lockGoIn(){
   const T = lockTransit; if(!T || T.stage !== "wait_near") return;
   lockWaive(T.lock, [T.way.nearGate]);             // the gate she passes; the far one, still closed, stays a keep-out
   resumeSlow = true; commandedSpeed = null; T.low = true;   // the transit's own low hold: only it releases it
-  commandSpeed(slowestMakingWayKey(setMsNow()) || "low");   // held low, as CONTINUE AT LOW holds it (releaseLow ends it)
+  commandSpeed(slowestMakingWayKey(setMsNow()) || "low", {src: "operator", why: "lock transit: GATE OPEN - GO IN, held low"});   // held low, as CONTINUE AT LOW holds it (releaseLow ends it)
   T.stage = "enter"; T.why = null; renderLockBar();
   const seq0 = S ? S.run_seq : null;
-  const sent = await doGoTo(T.way.chamber, {from: T.way.chamber, lead: T.way.inLeg, noLockOffer: true, exact: true});
+  const sent = await doGoTo(T.way.chamber, {from: T.way.chamber, lead: T.way.inLeg, noLockOffer: true, exact: true,
+                                            issuer: {src: "operator", why: "lock transit: GATE OPEN - GO IN, into the chamber"}});
   if(lockTransit !== T) return;
   if(!sent){                                       // still held short: the gate back, the low hold let go
     lockWaive(null); T.low = false; releaseLow("the way into the lock was not taken");
@@ -18861,7 +18919,8 @@ async function lockGoOn(){
   lockWaive(T.lock, [T.way.farGate]);              // the gate she passes now; the near one, behind her, is a keep-out again
   T.stage = "exit"; T.why = null; renderLockBar();
   const seq0 = S ? S.run_seq : null;
-  const sent = await doGoTo(T.target, {from: T.way.exit, lead: T.way.outLeg, noLockOffer: true});
+  const sent = await doGoTo(T.target, {from: T.way.exit, lead: T.way.outLeg, noLockOffer: true,
+                                       issuer: {src: "operator", why: "lock transit: FAR GATE OPEN - GO ON, out past the far gate"}});
   if(lockTransit !== T) return;
   if(!sent){ lockWaive(T.lock, [T.way.nearGate].filter(() => !T.inside)); T.stage = "wait_far"; T.why = "the way out was not taken - see the banner"; renderLockBar(); }
   else lockLegSent(T, seq0);
@@ -18875,7 +18934,7 @@ function lockEnd(why, holdHer){
   const here = asv ? {lat: asv.lat, lon: asv.lon} : null;
   const inside = !!(here && lockWaiver && insideLock(lockWaiver.lock, here, LOCK.STANDOFF_M / 2));
   const moving = !!(T.sent && (T.stage === "enter" || T.stage === "exit") && S && S.run === "running" && !((S.status || {}).holding));
-  if(holdHer && moving && here) cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(here)});
+  if(holdHer && moving && here) cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(here)}, {src: "operator", why: "lock transit: CANCEL TRANSIT, held at a gate"});   // (`holdHer`: the CANCEL press alone)
   if(lockWaiver && !inside) lockWaive(null);
   if(T.low) releaseLow(why);                      // the transit's own low hold, never the guard's
   logClient("lock", {what: "ended", lock: T.lock.id, stage: T.stage, why});
@@ -19033,7 +19092,7 @@ async function doSetHome(ll){
     await readPassageAis([{lat: ll.lat, lon: ll.lon}], seen);
     if(gen !== setHomeGen) return;                 // (... or while its vessels were read)
   }
-  const r = await cmd("/api/cmd/sethome", {lat:ll.lat, lon:ll.lon});
+  const r = await cmd("/api/cmd/sethome", {lat:ll.lat, lon:ll.lon}, {src: "operator", why: "Set Home here (chart menu)"});
   // TEST FOR SUCCESS, NOT FOR FAILURE. cmd() returns {} on a network error (having already
   // flashed it), so `if(r.error)` would fall straight through and announce "Home set" for a
   // command that never landed — the same "silence reads as approval" shape the extract
@@ -19093,6 +19152,13 @@ function rthTooFar(fromLL, homeLL){
 }
 async function doRTH(opts){
   const chained = !!(opts && opts.chained === true);
+  // WHO GAVE THIS ORDER (2026-12-13, the plan of 2026-12-12): read from NAMED options - the end-of-plan chain's
+  // `chained`, the low-fuel monitor's `breakWhy: "fuel"`, a press's own `issuer` (the RTH button hands it) - and never
+  // from "the argument is truthy": wired straight to a button, this was handed a click Event. None of the three is
+  // "unknown" in the record, never the operator. Handed on to every way home it sends (sailHome, sailHomeFresh: `how`).
+  const issuer = chained ? {src: "chain", why: "End of plan RTH, at the end of the plan she flew"}
+    : (opts && opts.breakWhy === "fuel") ? {src: "fuel", why: "low fuel at the RTH point"}
+    : (opts && opts.issuer) || null;
   // the RTH button's is a new mission (newMission); the end-of-plan chain and the low-fuel shift are the one she is on
   const missionAt = chained || (opts && opts.breakWhy) ? null : Date.now();
   const why = (opts && typeof opts.why === "string" && opts.why) ? opts.why + " · " : "";   // LOW FUEL (2026-10-11)
@@ -19104,7 +19170,7 @@ async function doRTH(opts){
   const wasGen = planGen;             // see doGoTo: taken at the press, not at the post
   if(!S.home){ flashNote("No home set (no GPS fix yet)."); if(chained) rthChainFailed=true; return; }
   if(!asv){                                       // no fix: let the server drive direct
-    const r0 = await cmd("/api/cmd/rth");         // ...but still find out whether it landed
+    const r0 = await cmd("/api/cmd/rth", undefined, issuer);   // ...but still find out whether it landed
     if(!took(r0)){
       if(chained && r0 && r0.refused) rthChainFailed = true;
       const say0 = notTookSay(r0, "RTH");
@@ -19136,7 +19202,7 @@ async function doRTH(opts){
       // one sends her; here a whole section was planned for a post cmd() refuses before the wire, then said as a
       // refusal of a return that is coming - and the chain marked refused under it
       if(chained && !supervising()) return;
-      const how = {fence: rthFence(chained), chained};          // (handed back on it: `by`, what withdrew it - sailHome)
+      const how = {fence: rthFence(chained), chained, issuer};  // (handed back on it: `by`, what withdrew it - sailHome)
       const out = await sailHome(H, brk, far, missionAt, how);
       // (a section being sent, the first section's chart read given up for no answer, or the post's reply lost - late and
       // unknown, 2026-11-16 - or withdrawn because home moved or by the guard's escape, no one's word against going home:
@@ -19153,7 +19219,7 @@ async function doRTH(opts){
       if(chained && !supervising()) return;      // (as above: the supervising tab plans it and sends her)
       // THE PRESS, KEPT (the 2026-11-13 review): planning takes minutes, and its send is judged against what was asked
       // (rthFence); the low-fuel rule, the lock transit this press ended, and how to take the survey's break-off again
-      const how = {lowFuel: !!why, chained, fence: rthFence(chained), lockWas, brkAgain: () => surveyBreakNow(opts && opts.breakWhy)};
+      const how = {lowFuel: !!why, chained, fence: rthFence(chained), lockWas, brkAgain: () => surveyBreakNow(opts && opts.breakWhy), issuer};
       const out = await sailHomeFresh(brk, far, missionAt, how);
       // (one plan at a time, or a chart read along the way home not finished - the passage plan's in CORRIDOR_WAIT_MAX_MS,
       // the first section's at fetchENCBbox's bound - or the post's reply lost: the chain fires again shortly - none is a
@@ -19274,7 +19340,7 @@ async function doRTH(opts){
   // (the energy override: asked above, after the fence)
   const rCoast = solveCoastFor(plan);
   const r = await routeCmd("/api/cmd/rth", {route:plan.route, hold_clear_m:plan.holdClear,
-                       coast_from_m: rCoast ? rCoast.groundM : null});
+                       coast_from_m: rCoast ? rCoast.groundM : null}, issuer);
   // ⚠⚠ A COMMAND THE BOAT NEVER TOOK IS NOT A PLAN. This posted and never looked. The
   // button is gated on armed / no E-STOP / supervising, but those are read off a state
   // frame BEFORE the seconds this function then spends: ensureNogoCovers can wait out the
@@ -20592,11 +20658,12 @@ function sailLeftM(){
  * being asked only after the awaits. Now one give-up ends all of this section's reading, and a Stop or a fence that
  * no longer stands aborts the read being waited on, within CHART_READ_GONE_MS.
  */
-async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
+async function sailSend(P, k, from, bo, append, fence, own, pressedAt, issuer){
   const c = P.sections[k], home = P.kind === "rth";
   const pts = bo ? [bo.at, ...sectionRest(c, bo.at), c.to] : [...c.via, c.to];
   const wasGen = planGen, rrWas = runRoute;
   const rd = commandReads(fence);
+  if(append) rd.inkNoBudget = true;   // (a section sent ahead: its chart image read to the cap, no budget - nobody waits on it)
   const fenced = () => { rd.gone(); const g = rd.withdrawn; return g ? {error: g.say, withdrawn: true, by: g.by} : null; };
   const lateSay = () => "the console gave no answer it could use to the chart read along it (" + rd.late + ")";
   // ITS CHART IMAGE READ ALONG IT, where the read can find something (`route`: readRouteInk) - its one box is past the
@@ -20664,7 +20731,12 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
   const f1 = fenced(); if(f1) return f1;          // (the far RTH's press, asked again at the post)
   // THE WAY HOME is sent as an RTH (step 6): she is going home - the cards say so, the fuel monitor sends no second
   // one, and the end-of-plan chain never fires on an RTH's hold.
-  const r = await routeCmd(home ? "/api/cmd/rth" : "/api/cmd/transit", {route, hold_clear_m: whole.holdClear, coast_from_m: coast ? coast.groundM : null});
+  // (`issuer`: who sent this section, HANDED IN by the caller - Sail passage and Continue passage the operator's, the next
+  //  section and the rejoin the passage's, the way home's first whoever pressed or fired its RTH - and never read from
+  //  `append` or `own`: the end-of-plan chain's and the low-fuel monitor's first way-home section have neither. See cmd.)
+  // (`note`: what happens at the END of this route - sailEndSay; the console puts it in place of "will station-keep")
+  const r = await routeCmd(home ? "/api/cmd/rth" : "/api/cmd/transit", {route, hold_clear_m: whole.holdClear, coast_from_m: coast ? coast.groundM : null,
+                                                                        note: sailEndSay(P, k)}, issuer);
   if(!took(r)) return {error: notTookSay(r, home ? "RTH" : "PASSAGE") || "the vessel did not take it", post: r};
   if(planGen === wasGen) releaseEscapeClaim("the passage's section replaced it");
   whole.coast = coast;
@@ -20689,8 +20761,9 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt){
                               + fmtDist(plan.heldOff.m) + " off it, at the nearest clear water." : "";
   return {ok: true, route, water: lv, held};
 }
-/** SAIL PASSAGE: the coarse plan becomes the passage she sails, and its first section is sent from where she is. */
-async function sailPassage(){
+/** SAIL PASSAGE: the coarse plan becomes the passage she sails, and its first section is sent from where she is. A press
+ *  always - the Sail passage button, or a Go-To past RTH_MAX_M (`opts.why` names that press for the record: cmd). */
+async function sailPassage(opts){
   if(sailBusy) return;
   const missionAt = Date.now();                  // a new mission's history opens here, at the press (newMission)
   const why = sailRefusal(passage);
@@ -20727,7 +20800,8 @@ async function sailPassage(){
         return;
       }
     }
-    const r = await sailSend(P, 0, {lat: asv.lat, lon: asv.lon}, null, false, null, false, pressedAt);
+    const r = await sailSend(P, 0, {lat: asv.lat, lon: asv.lon}, null, false, null, false, pressedAt,
+                             {src: "operator", why: (opts && typeof opts.why === "string" && opts.why) || "Sail passage"});
     if(r.error || r.soft){
       showBanner("Passage NOT sailed: its first section could not be sent - " + (r.error || "try again") + ".");
       logClient("passage_sail", {id: P.id, ok: false, why: r.error || "soft"});
@@ -20749,7 +20823,9 @@ async function sailPassage(){
 async function sailAppend(P, k){
   sailBusy = true;
   try{
-    const r = await sailSend(P, k, P.end, null, true);
+    const r = await sailSend(P, k, P.end, null, true, undefined, undefined, undefined,
+                             {src: "passage", why: (P.kind === "rth" ? "home along the passage" : "the passage") + ": section "
+                                                   + (k + 1) + " of " + P.sections.length + ", sent before she reaches the end of section " + k});
     if(r.soft) return;
     // (withdrawn - a Stop, Pause, Hold or E-STOP pressed while it read or planned: she was stopped, and the press says so;
     //  it is not a section that "could NOT be planned" - the 2026-11-16 review, finding 5. Nothing was sent.)
@@ -20773,18 +20849,46 @@ async function sailAppend(P, k){
   }catch(e){ P.note = "section " + (k + 1) + ": " + ((e && e.message) || e); }
   finally{ sailBusy = false; updateTransitPanel(); }
 }
+/** HOW SECTION k ENDS - THE ONE CASE SPLIT (2026-12-13, the plan of 2026-12-12) that sailAtEnd's banners, as she reaches
+ *  it, and the run note's clause, as it is sent (sailEndSay), are both read from, so a change to what happens at a section's
+ *  end is made here once: "home" (the way home's last: she holds at home), "arrival" (a passage's last: End of plan
+ *  answers there), "fuel" (a port before the last: she holds for Continue passage), "next" (a hold: the next section is
+ *  sent before she reaches it - she holds there if it is not). */
+function sailEndKind(P, k){
+  const c = P.sections[k], last = k === P.sections.length - 1;
+  return c.end === "port" || c.end === "home" ? (last ? (c.end === "home" ? "home" : "arrival") : "fuel") : "next";
+}
+/** WHAT HAPPENS AT THE END OF THE ROUTE SENT for section k, for the console's run note (Transit's and RTH's `note`): the
+ *  route ends at section k's end - appended, it is what she had left of the one before AND section k (sailSend), so it is
+ *  worded as the route's end, not as the section. Made of section numbers and point labels alone. */
+function sailEndSay(P, k){
+  const n = P.sections.length, c = P.sections[k], home = P.kind === "rth", end = sailEndKind(P, k);
+  const at = "ends at the end of " + (home ? "section " + (k + 1) + " of " + n + " home along the passage"
+                                           : "passage section " + (k + 1) + " of " + n);
+  return end === "home" ? at + ": she holds at home"
+       : end === "arrival" ? at + ", the last: End of plan answers at the arrival"
+       : end === "fuel" ? at + ", fuel stop " + sailPortName(P, c.port) + ": she holds there for Continue passage"
+       : at + ": the next section is sent before she reaches it; she holds there if it is not";
+}
+/** The clause for a route that ends where the passage's last send ends - a held section's remainder handed back
+ *  (resumeHeldLeg) ends where that section did, and says so as its own send did - or null for any other route. */
+function sailEndNoteFor(route){
+  const P = mission && mission.passage, end = route && route.length ? route[route.length - 1] : null;
+  return P && P.state === "running" && P.sent >= 0 && P.end && end && distTo(end, P.end) <= PASSAGE_END_M
+    ? sailEndSay(P, P.sent) : null;
+}
 /** She holds at the end of the last section sent: a fuel stop, the arrival, or the end she waits at for Continue. */
 function sailAtEnd(P){
-  const c = P.sections[P.sent], last = P.sent === P.sections.length - 1;
-  P.state = c.end === "port" || c.end === "home" ? (last ? "done" : "at_port") : "holding";
+  const c = P.sections[P.sent], end = sailEndKind(P, P.sent);
+  P.state = end === "next" ? "holding" : end === "fuel" ? "at_port" : "done";
   P.sec = P.sent;
   saveMission();
   const port = c.port != null ? sailPortName(P, c.port) : null;
-  showBanner(P.state === "done" && c.end === "home" ? "HOME ALONG THE PASSAGE: she is home, all " + P.sections.length
+  showBanner(end === "home" ? "HOME ALONG THE PASSAGE: she is home, all " + P.sections.length
       + " sections sailed. She holds there."
-    : P.state === "done" ? "PASSAGE ARRIVED at " + port + ": all " + P.sections.length + " sections sailed. "
+    : end === "arrival" ? "PASSAGE ARRIVED at " + port + ": all " + P.sections.length + " sections sailed. "
       + (rthPending() ? "End of plan RTH sends her home from here." : "She holds there.")
-    : P.state === "at_port" ? "PASSAGE AT FUEL STOP " + port + " (end of section " + (P.sent + 1) + " of " + P.sections.length
+    : end === "fuel" ? "PASSAGE AT FUEL STOP " + port + " (end of section " + (P.sent + 1) + " of " + P.sections.length
       + "): refuel her, then CONTINUE PASSAGE, beside Start."
     : "PASSAGE HOLDING at the end of section " + (P.sent + 1) + " of " + P.sections.length + ": the next section was not sent"
       + (P.note ? " (" + P.note + ")" : "") + ". CONTINUE PASSAGE, beside Start, plans and sends it.");
@@ -20939,7 +21043,10 @@ async function continueSend(P, auto){
   const pressedAt = auto ? null : performance.now();   // (Continue passage's press, after its confirm: cmdPressedMax)
   sailBusy = true; applyCmdState(S); updateTransitPanel();
   try{
-    const r = await sailSend(P, k, {lat: asv.lat, lon: asv.lon}, bo, false, null, auto, pressedAt);   // (auto: the passage's own - sailSend)
+    const r = await sailSend(P, k, {lat: asv.lat, lon: asv.lon}, bo, false, null, auto, pressedAt,   // (auto: the passage's own - sailSend)
+                             auto ? {src: "passage", why: "the passage rejoined in section " + (k + 1) + " of " + P.sections.length
+                                                          + ", at the end of the Go-To given while she sailed"}
+                                  : {src: "operator", why: "Continue passage, section " + (k + 1) + " of " + P.sections.length});
     if(r.error || r.soft){ sayFail("section " + (k + 1) + " could not be sent - " + (r.error || "try again")); return; }
     P.state = "running"; P.breakoff = null; saveMission();
     showBanner((P.kind === "rth" ? "HOME ALONG THE PASSAGE" : "PASSAGE") + (auto ? " REJOINED at the end of the Go-To" : " CONTINUED")
@@ -20958,7 +21065,7 @@ async function divertPassage(ll){
   const at = asv ? {lat: asv.lat, lon: asv.lon} : null, prev = P.state, gen = planGen;
   const sec = prev === "running" ? P.sec : Math.min(P.sent + 1, P.sections.length - 1);
   P.state = "diverting";                         // the frame's tick leaves it alone while the Go-To plans
-  try{ await doGoTo(ll); }
+  try{ await doGoTo(ll, {issuer: {src: "operator", why: "Divert the passage (chart menu)"}}); }
   finally{
     if(planGen !== gen && planIntent && planIntent.kind === "goto"){
       const hp = runRoute && runRoute.length ? runRoute[runRoute.length - 1] : ll;     // where the Go-To holds her
@@ -21152,7 +21259,7 @@ async function sailHome(H, brk, far, missionAt = null, how = null){
   showBanner((fresh ? "Routing home as a passage… " : "Routing home along the passage… ") + "home is " + fmtDist(far.m)
     + " away, past the " + fmtDist(RTH_MAX_M) + " a straight return is certified for.");
   try{
-    const r = await sailSend(H, 0, {lat: asv.lat, lon: asv.lon}, null, false, how && how.fence);
+    const r = await sailSend(H, 0, {lat: asv.lat, lon: asv.lon}, null, false, how && how.fence, false, undefined, how && how.issuer);
     if(r.withdrawn){                           // (a Stop planInsideChart saw has said itself)
       if(how) how.by = r.by;
       if(!r.said){
@@ -21836,7 +21943,8 @@ function planLegLevelsSay(plan, lk){
                                        + ", the water now, under the " + fmtLevel(lk.cuts[id]) + " it was cut for").join(", "));
   return " " + say.join("; ") + ".";
 }
-async function doTransit(){
+/** FOLLOW THE DRAWN TRANSIT. `opts.issuer`: who gave it, handed in by the press (see cmd) - never the click Event. */
+async function doTransit(opts){
   if(transit.length<1){ flashNote("Draw a transit line first (click the chart)."); return; }
   if(!asv){ flashNote("No position fix yet."); return; }
   const missionAt = Date.now();                  // a new mission's history opens here (newMission)
@@ -21902,7 +22010,7 @@ async function doTransit(){
   // The same rule doRTH carries. See doRTH: the answer has three states and only a REFUSAL
   // is a fact about the vessel.
   const r = await routeCmd("/api/cmd/transit", {route: plan.route, hold_clear_m: plan.holdClear,
-                                                coast_from_m: tCoast ? tCoast.groundM : null});
+                                                coast_from_m: tCoast ? tCoast.groundM : null}, (opts && opts.issuer) || null);
   if(!took(r)){
     const say = notTookSay(r, "TRANSIT");
     if(say) showBanner(say + " - the boat is still on her previous plan.");
@@ -23124,9 +23232,14 @@ let chartInk = {key:null, lines:[], areas:[], detached:[], note:null, z:null, ms
 // 256-tile budget (about 3.5 km across at 43 N), so a plan spread over a harbor read nothing - and dropped the piers
 // each survey's own punch had read. `chartReads` holds every read of the present extract ({key, bb, z, seq, lines,
 // areas, detached, ...}), `chartInk` is now their MERGE (refoldInk - the same shape every reader already reads), and
-// `inkRefused` is the last request that could not be read, for the readout. A new extract drops all three, as it
+// `inkRefused` is the water asked for that could not be read, for the readout. A new extract drops all three, as it
 // always dropped the one. See static/js/inkreads.js.
-let chartReads = [], chartReadSeq = 0, inkRefused = null;
+// ⚠ `inkRefused` IS A LIST (2026-12-13, the plan of 2026-12-12): every box asked for and not read - refused (too large,
+// its tiles late), a read that threw, one past the most a read along a route takes or past a command's budget, one
+// asked while another read was in flight - as {bb, why} (inkUnread). It was ONE slot, the last refusal: a second
+// refusal, or a read of other water, forgot the first. An entry goes when ONE later read's box holds it (a read of
+// several boxes that together hold it does not drop it: the readout says "may"), and the list empties with the reads.
+let chartReads = [], chartReadSeq = 0, inkRefused = [];
 
 /**
  * Fold the chart-read structures into a keep-out model. Returns how many went in.
@@ -23331,10 +23444,12 @@ function refoldInk(){
               z: last ? last.z : null, ms: last ? last.ms : 0, busy: chartInk.busy};
 }
 /** What the readout says about the chart image. ONE read is said exactly as it always was; more say how many areas, and
- *  a request that could not be read is said beside what was. */
+ *  the water asked for that could not be read is said beside what was - how many stretches, and the latest's words
+ *  (2026-12-13: a list, inkRefused). "May": an entry goes only when ONE later read holds it, so water several reads
+ *  hold together is still counted - the readout errs toward saying too much. */
 function inkNote(m, last){
-  const refused = inkRefused ? inkRefused.why : null;
-  if(!last) return refused;
+  const k = inkRefused.reduce((s, u) => s + (u.n || 1), 0), latest = k ? inkRefused[inkRefused.length - 1].why : null;
+  if(!last) return !k ? null : k === 1 ? latest : k + " stretches asked for were NOT read (the latest: " + latest + ")";
   const n = chartReads.length, found = m.lines.length + m.areas.length;
   // ⚠ THE DETACHED MARKS ARE SAID OUT LOUD, and they are the honest edge of this method. They are line-like ink the ENC
   // does not explain that touches nothing charted, so the console will not enforce them - Andy's rule was ATTACHED -
@@ -23348,48 +23463,95 @@ function inkNote(m, last){
              : " (" + last.got + "/" + last.tiles + " tiles, " + last.ms + " ms)")
     + (m.detached.length ? "; " + m.detached.length + " further unexplained mark(s) touch "
         + "nothing charted and are NOT enforced - look at them" : "")
-    + (refused ? "; ⚠ the last water asked for was NOT read (" + refused + ") and is checked against the ENC only" : "");
+    + (k ? "; ⚠ " + (k === 1 ? "1 stretch asked for was NOT read (" + latest + ") - its water"
+                             : k + " stretches asked for were NOT read (the latest: " + latest + ") - their water")
+         + " may be checked against the ENC only" : "");
 }
+/** Read the chart image over `bb` and fold what it finds into the model - and SAY WHAT IT DID (2026-12-13, the plan of
+ *  2026-12-12; it returned `chartInk` whatever happened, and nothing read it): {did: "read", found} | "covered" (read
+ *  already, at the detail this water would be read at) | "none" (nothing it could find: no model, or one with no
+ *  keep-out - not water left unread) | "refused" {why, tag} | "failed" {why} | "busy" {why} (another read in flight) |
+ *  "stale" {why} (a new extract landed while it read) | "stopped" (a Stop while it waited). Every one not read but
+ *  "none" and "stopped" is listed (inkUnread), so a read along a way counts what it got and the readout what it did not.
+ *  opts: `again: false` (nothing commanded it: no "command it again"); `quiet` (no banner for a box not read - a read along
+ *  a way says once, inkPartSay); `read` (the command's reads: a Stop ends a wait); `waitMs` (how long it may wait for a
+ *  read in flight - what is left of the command's budget, inkTimed; none, and it is listed at once). */
 async function ensureChartInk(bb, opts){
-  if(!bb || !nogo.ready || chartInk.busy) return chartInk;
+  if(!bb || !nogo.ready) return {did: "none"};
   // ⚠ NOR OVER A MODEL WITH NO KEEP-OUT (2026-12-13, the plan of 2026-12-12). An empty model is in force now (rebuildNogo),
   // and a read keeps only marks that touch a charted structure - with land enforced an empty model has none, and with it
   // off nothing read is folded in. So it could add nothing: an open-water Go-To would fetch up to 256 tiles and wait up
   // to CHART_INK_DEADLINE_MS for it, raise "CHART IMAGE NOT COMPARED" over a box too large, and write "no chart to read"
   // beside the row.
   const koI = nogo.ko || {};
-  if(!((koI.polys || []).length + (koI.lines || []).length + (koI.points || []).length)) return chartInk;
+  if(!((koI.polys || []).length + (koI.lines || []).length + (koI.points || []).length)) return {did: "none"};
   const key = [bb.W,bb.S,bb.E,bb.N].map(v=>v.toFixed(5)).join(",") + "|" + (nogo.band||"");
   // ALREADY READ HERE, at the detail this water would be read at (or detail enough - INK_GOOD_Z): nothing to do. A box
   // too large to read at all has no detail to compare; it goes to the scan, which refuses it in words.
   const grid = inkTileGrid(bb);
-  if(!grid.refused && coveringRead(chartReads, bb, grid.z)) return chartInk;
-  chartInk.busy = true;
+  if(!grid.refused && coveringRead(chartReads, bb, grid.z)) return {did: "covered"};
+  const quiet = !!(opts && opts.quiet);
+  // ⚠ ANOTHER READ IN FLIGHT (2026-12-13, the plan of 2026-12-12). This returned at once, without a word, and nothing
+  // was listed: the plan went on checked against the ENC alone there and the readout said the water was read. A read
+  // along a way is many short reads now, and a section sent ahead reads while the operator commands, so they meet more
+  // often. It waits for the read in flight only within what is left of the command's budget (`waitMs`; a Stop ends the
+  // wait) - with none, or past it, the box is LISTED as not read (inkUnread), the safe default.
+  if(chartInk.busy){
+    const rd = opts && opts.read, t0 = inkClock(), waitMs = (opts && opts.waitMs) || 0;
+    while(chartInk.busy && !inkGone(rd)){
+      const left = waitMs - (inkClock() - t0), d = chartInk.busy.done;
+      if(!(left > 0)) break;
+      await (d ? Promise.race([d, inkWait(Math.min(left, 250))]) : inkWait(Math.min(left, 250)));
+    }
+    if(inkGone(rd)) return {did: "stopped"};
+    if(chartInk.busy){
+      const why = inkWhy("busy");
+      inkUnread(bb, why); refoldInk(); updateNogoUI();
+      return {did: "busy", why, tag: "busy"};
+    }
+    return ensureChartInk(bb, {...opts, waitMs: Math.max(0, waitMs - (inkClock() - t0))});   // its turn: read, or held now
+  }
+  // ⚠ THE FLAG IS THIS READ'S OWN (2026-12-13, the challenge of the plan of 2026-12-12). A new extract replaces `chartInk`
+  // with one not busy while a read is in flight (refreshNogo), and the read's `finally` then cleared the flag of a read
+  // begun after it - a second read let in while that one ran. A token: cleared only while it is still the one standing
+  // (refoldInk carries it over to each merge), its `done` the moment a waiting ask may go on.
+  let fin = null;
+  const tok = {done: new Promise(res => { fin = res; })}, reads = chartReads;
+  chartInk.busy = tok;
   try{
     const r = await scanChartInk(bb);
     await inkYield();                  // the analysis and the model rebuild + redraw are separate turns (the freeze)
+    // ⚠ ... AND A READ OVER AN EXTRACT THAT IS GONE IS NOT KEPT (2026-12-13). Each read is taken over its extract's explained
+    // mask; one not wider drops every read (refreshNogo: `chartReads` a new list), and a read that lands after it would
+    // stand in the new extract's list as if taken over it. Dropped - its water listed as not read, over the new extract.
+    if(chartReads !== reads){
+      const why = inkWhy("stale");
+      inkUnread(bb, why); refoldInk(); updateNogoUI();
+      return {did: "stale", why, tag: "stale"};
+    }
     if(!r || r.refused){
       // ⚠ NOTHING IS KEPT FOR A REFUSAL. A refusal is "not read yet", not "read and clean", and keeping it would mean
       // the tiles finish arriving in the background and the next plan still never looks at them.
       // ⚠⚠ AND IT TAKES NOTHING AWAY (2026-10-02). It used to EMPTY the read - every structure found over other water
       // left the model the planners and the guard use, because THIS water could not be read. Those are as real as
       // they were a moment ago, so they stay, and the readout says this water was not read (inkRefused).
-      inkRefused = {bb, why: (r && r.refused) || "no chart to read"};
+      const why = (r && r.refused) || "no chart to read";
+      inkUnread(bb, why);
       refoldInk(); if(inkFoldMoved()) rebuildNogo(); updateNogoUI();   // the model as built, unless the read moved off it
       // ⚠ THE ADVICE FITS THE REFUSAL (2026-10-12). A box too LARGE to read is as large when it is commanded again, and a
       // route the console sends itself (`again: false` - a passage's section) is not commanded at all: only tiles still
-      // arriving are helped by a second try.
-      if(r && r.refused) showBanner("⚠ CHART IMAGE NOT COMPARED — " + r.refused + ". "
+      // arriving are helped by a second try. (A read along a way is `quiet`: it says once what it did not read.)
+      if(r && r.refused && !quiet) showBanner("⚠ CHART IMAGE NOT COMPARED — " + r.refused + ". "
         + (chartReads.length ? "The structures already read over other water are kept; this water is checked against "
                                + "the ENC only"
                              : "The plan is checked against the ENC only")
         + (r.size || (opts && opts.again === false) ? "." : "; command it again once the chart has drawn in."));
-      return chartInk;
+      return {did: "refused", why, tag: !r ? "nochart" : r.size ? "size" : "late"};
     }
     chartReads.push({key, bb, z: r.z, ms: r.ms, got: r.got, tiles: r.tiles, seq: ++chartReadSeq,
                      lines: r.lines, areas: r.areas, detached: r.detached});
     if(chartReads.length > INK_READS_MAX) chartReads.shift();   // the oldest goes; a plan over its water reads it again
-    if(inkRefused && bboxContains(bb, inkRefused.bb)) inkRefused = null;   // the water that was not read now is
+    inkRefused = inkRefused.filter(u => !bboxContains(bb, u.bb));   // the water not read that this read holds now is
     refoldInk();
     const found = r.lines.length + r.areas.length;
     if(inkFoldMoved()) rebuildNogo();  // fold them in through the ONE builder - when there is anything new to fold
@@ -23403,21 +23565,78 @@ async function ensureChartInk(bb, opts){
             + " (a float system; the keep-out is its outer hull, so the water between the "
             + "fingers is refused too)").join(", ")
         + ". Verify visually before relying on the plan.");
+    return {did: "read", found};
   } catch(e){
     // ⚠ A READ THAT THREW IS NOT A CLEAN ONE, AND IT IS NOT CACHED AS ONE (2026-09-30, found reviewing this routine).
     // This kept the key, so the same water was never read again that session, and the failure was said only on
     // the readout. The rule a refusal obeys above: nothing kept for this water - and, since 2026-10-02, nothing taken
     // from the reads of other water - a banner (and a rebuild only if the merged read moved, 2026-11-14): "I could not
     // look" must not read as "I looked and found nothing".
-    inkRefused = {bb, why: "chart read failed: " + e};
+    const why = "chart read failed: " + e;
+    inkUnread(bb, why);
     refoldInk(); if(inkFoldMoved()) rebuildNogo(); updateNogoUI();
-    showBanner("⚠ CHART IMAGE NOT COMPARED — the chart read failed (" + e + "). "
+    if(!quiet) showBanner("⚠ CHART IMAGE NOT COMPARED — the chart read failed (" + e + "). "
       + (chartReads.length ? "The structures already read over other water are kept; this water is checked against the "
                              + "ENC only"
                            : "The plan is checked against the ENC only")
       + "; command it again to retry the read.");
-  } finally { chartInk.busy = false; }
-  return chartInk;
+    return {did: "failed", why, tag: "failed"};
+  } finally { if(chartInk.busy === tok) chartInk.busy = false; fin(); }
+}
+// ── A COMMAND'S CHART IMAGE READS: A BUDGET, A STOP, AND THE WATER NOT READ, LISTED (2026-12-13, the plan of 2026-12-12) ──
+// A read along a way is up to INK_PATH_MAX_BOXES boxes, each up to CHART_INK_DEADLINE_MS while its tiles arrive: 240 s
+// on a link that drops them. A command's chart image reads after its first box - the planning's wider reads and its own
+// reads along a way - stop being asked once CHART_INK_BUDGET_MS is spent on them, counted on the command's reads (`rd`:
+// commandReads) round each box (inkTimed) and asked BETWEEN boxes, so the worst is the budget and one box more. The
+// ENC's own reads are not counted. A section the passage sends ahead (`rd.inkNoBudget`, sailSend) has no budget - nobody
+// waits on it - only the cap. A Stop ends the reading between boxes (inkGone). What was not asked is listed and said.
+const CHART_INK_BUDGET_MS = 30000;
+// THE PAD ROUND A WAY THE CHART IMAGE IS READ ALONG, the command's own - not the ENC read's (a widening reads the ENC
+// CHART_WIDEN_PAD_M round its points, and handed on that pad each strip of chart image was 2 km wide).
+const CHART_INK_PAD_M = 300;
+/** The clock a command's chart image time is measured on (a suite hands its own). */
+function inkClock(){ return Date.now(); }
+/** A wait of `ms`, for an ask waiting on a read in flight (a suite hands its own). */
+function inkWait(ms){ return new Promise(res => setTimeout(res, ms)); }
+/** The words for water asked for and not read: inkUnread's `why` for what no scan worded, and (`short`) what the one
+ *  banner a read along a way raises groups them by (inkPartSay). Held exactly by tests/ink_reads.js's word list. */
+function inkWhy(tag, short){
+  const s = CHART_INK_BUDGET_MS / 1000;
+  if(short) return {cap: "past the " + INK_PATH_MAX_BOXES + " a read takes", budget: "past the " + s + " s a command reads for",
+                    busy: "another read in flight", stale: "the chart read again meanwhile", size: "too large to read",
+                    late: "tiles late", failed: "the read failed", nochart: "no chart to read"}[tag] || String(tag);
+  return {cap: "past the " + INK_PATH_MAX_BOXES + " stretches one read along a way takes - not asked",
+          budget: "past the " + s + " s a command reads the chart image for - not asked",
+          busy: "asked while another chart read was in flight",
+          stale: "the chart was read again while this read was in flight"}[tag] || String(tag);
+}
+/** List `bb` as water asked for and NOT read, `why` (inkRefused): the same box again replaces its entry; past
+ *  INK_READS_MAX entries the two oldest are joined into one over both, counting both (`n`) - the count stays whole, and
+ *  only a read that holds the joined box drops it. */
+function inkUnread(bb, why){
+  if(!bb) return;
+  const same = (u) => u.bb.W === bb.W && u.bb.S === bb.S && u.bb.E === bb.E && u.bb.N === bb.N;
+  const was = inkRefused.find(same);
+  inkRefused = inkRefused.filter(u => !same(u));
+  inkRefused.push({bb, why: String(why), ...(was && was.n > 1 ? {n: was.n} : {})});
+  if(inkRefused.length > INK_READS_MAX){
+    const [a, b] = inkRefused.splice(0, 2);
+    inkRefused.unshift({bb: {W: Math.min(a.bb.W, b.bb.W), S: Math.min(a.bb.S, b.bb.S), E: Math.max(a.bb.E, b.bb.E),
+                             N: Math.max(a.bb.N, b.bb.N)}, why: b.why, n: (a.n || 1) + (b.n || 1)});
+  }
+}
+/** Has the command whose reads these are been stopped (a Stop, its fence: commandReads' `gone`; every command's reads
+ *  carry one)? */
+function inkGone(rd){ return !!rd && typeof rd.gone === "function" && !!rd.gone(); }
+/** Has it spent its chart image budget? (None for a section sent ahead.) */
+function inkSpent(rd){ return !!rd && !rd.inkNoBudget && (rd.inkMs || 0) >= CHART_INK_BUDGET_MS; }
+/** One box for a command, timed onto its reads (`opts.read`): it may wait for a read in flight only within what is left
+ *  of the budget. */
+async function inkTimed(bb, opts){
+  const rd = opts && opts.read, t0 = inkClock();
+  const waitMs = rd && !rd.inkNoBudget ? Math.max(0, CHART_INK_BUDGET_MS - (rd.inkMs || 0)) : 0;
+  try{ return await ensureChartInk(bb, {...(opts || {}), waitMs}); }
+  finally{ if(rd) rd.inkMs = (rd.inkMs || 0) + Math.max(0, inkClock() - t0); }
 }
 // `ask` (punchOut's): refreshNogo's - `failed` handed back, the cause of a read that did not land (2026-11-16: a read given
 // up for no answer, or refused for its size, keeps the model of other water, and the punch named THAT model's note).
@@ -23446,9 +23665,14 @@ async function ensureNogoArea(ask){
 const INK_SURVEY_PAD_M = 100;
 /**
  * READ THE CHART OVER A PLAN'S WATER (2026-10-02, sequenced surveys phase 1). `b` is the plan's one box, as ever; a
- * Go-To, an RTH, a transit and a Set Home read exactly that (opts absent), and a box too big to read is refused in
- * words as before - their prompt answer matters more than the water a refusal leaves unread, and the reads already
- * made stay in the model either way.
+ * Go-To, an RTH, a transit and a Set Home read exactly that (opts absent) when it can be read. ONE TOO LARGE IS READ ALONG
+ * ITS STRAIGHT LINE (2026-12-13, the plan of 2026-12-12 - it was refused in words, the rule of 2026-10-02, so their
+ * answer stayed prompt; inkCanFind came after that rule, and open water now costs nothing): the command's points in
+ * order, in boxes that can each be read, where the read can find something, and said once - "along the straight line",
+ * for the route planned is the router's, not that line.
+ *
+ * THE PLANNING'S OWN WIDER READS (opts.path: the refused route a widening reads along, an approach's legs) and a ROUTE
+ * (opts.route: a passage's section) read along their way (readRouteInk).
  *
  * AN UPLOAD (opts.plan; pts = the boat, then the plan's waypoints in order) reads MORE than one box, because one box
  * over a spread plan reads nothing at all:
@@ -23502,20 +23726,72 @@ function inkCanFind(bb){
   }
   return false;
 }
-/** A ROUTE's chart image (opts.route): its one box when that can be read, else leg by leg in boxes that can (pathBoxes,
- *  uncapped) - of those, only the ones inkCanFind, at most INK_PATH_MAX_BOXES, and what that leaves unread said. A box
- *  refused while its tiles arrive says so without "command it again": nothing commanded it. {read, open, left}. */
-async function readRouteInk(b, pad, pts){
-  const all = inkTileGrid(b).refused ? pathBoxes(pts, pad, bb => !inkTileGrid(bb).refused, Infinity).boxes : [b];
-  const want = all.filter(inkCanFind);
-  const take = want.slice(0, INK_PATH_MAX_BOXES), left = want.length - take.length;
-  for(const bb of take) await ensureChartInk(bb, {again: false});
-  if(left)
-    showBanner("⚠ CHART IMAGE NOT COMPARED over the whole route — " + want.length + " stretches of it lie near charted "
-      + "land or a dock, and the last " + left + " past the " + INK_PATH_MAX_BOXES + " a route reads are checked against "
-      + "the ENC only. Verify that water visually.");
-  logClient("route_ink", {boxes: all.length, read: take.length, open: all.length - want.length, left});
-  return {read: take.length, open: all.length - want.length, left};
+/** A ROUTE's chart image (opts.route), and any WAY the chart image is read along (opts.path: the planning's wider reads;
+ *  `line`: an operator's one box too large, along its straight line): its one box when that can be read, else leg by leg
+ *  in boxes that can (pathBoxes, uncapped) - `pts` one way, or several (an approach's legs, each its own) - read where
+ *  they can find something (inkAlong: ends first, at most INK_PATH_MAX_BOXES, within the command's budget, `opts.read`,
+ *  ended by a Stop), and what that leaves unread listed and said ONCE (inkPartSay). A box refused while its tiles arrive
+ *  is not told "command it again": nothing commanded it. Returns the tally. */
+async function readRouteInk(b, pad, pts, opts){
+  const fits = (bb) => !inkTileGrid(bb).refused, line = !!(opts && opts.line);
+  const ways = Array.isArray(pts[0]) ? pts : [pts];
+  const all = fits(b) ? [b] : [].concat(...ways.map(w => pathBoxes(w, pad, fits, Infinity).boxes));
+  const t = await inkAlong(all, opts && opts.read);
+  if(t.unread.length && !t.stopped) showBanner(inkPartSay(t, line ? " along the straight line" : ""));
+  logClient("route_ink", inkRec(t, line ? {line: true} : null));
+  return t;
+}
+/**
+ * Read the chart image over `boxes` - a way's stretches in path order, her own first - where the read can find something
+ * (inkCanFind): ENDS FIRST (endsFirst: the destination's, then her own, then inward - it was the first 16 from the start,
+ * and the destination's harbor was the water dropped), at most INK_PATH_MAX_BOXES, and between boxes asking whether a Stop
+ * has ended the command's reading (inkGone: nothing more read, nothing more listed) and whether its budget is spent
+ * (inkSpent). Each box is asked quietly (the caller says once); one past the cap or the budget is LISTED, not asked.
+ * Adds to the tally `t`: {boxes, open, want, read (asked), got (read, or read already), unread: [{at, tag}], left (past the
+ * cap), budget (past the budget), stopped} - `at` where along the way, 0 at her end to 1 at the destination's.
+ */
+async function inkAlong(boxes, rd, tally){
+  const t = tally || {boxes: 0, open: 0, want: 0, read: 0, got: 0, unread: [], left: 0, budget: 0, stopped: false};
+  const want = [], n = boxes.length;
+  boxes.forEach((bb, i) => { if(inkCanFind(bb)) want.push(i); else t.open++; });
+  t.boxes += n; t.want += want.length;
+  let listed = false;
+  const order = endsFirst(want);
+  for(let k = 0; k < order.length && !t.stopped; k++){
+    const i = order[k], bb = boxes[i], at = n > 1 ? i / (n - 1) : 0.5;
+    if(inkGone(rd)){ t.stopped = true; break; }
+    const tag = k >= INK_PATH_MAX_BOXES ? "cap" : inkSpent(rd) ? "budget" : null;
+    if(tag){
+      inkUnread(bb, inkWhy(tag)); t.unread.push({at, tag}); listed = true;
+      if(tag === "cap") t.left++; else t.budget++;
+      continue;
+    }
+    t.read++;
+    const r = await inkTimed(bb, {again: false, quiet: true, read: rd});
+    const did = r && r.did;
+    if(did === "read" || did === "covered") t.got++;
+    else if(did === "stopped") t.stopped = true;
+    else if(did && did !== "none") t.unread.push({at, tag: r.tag || did});
+  }
+  if(listed){ refoldInk(); updateNogoUI(); }      // the water listed here, on the readout (ensureChartInk says its own)
+  return t;
+}
+/** The ONE banner a read along a way raises for what it did not read: how many of its stretches near a structure were
+ *  read, how many not and why, and which end of the way they lie nearest. */
+function inkPartSay(t, where){
+  const n = {};
+  for(const u of t.unread) n[u.tag] = (n[u.tag] || 0) + 1;
+  const tags = Object.keys(n), why = tags.map(k => (tags.length > 1 ? n[k] + " " : "") + inkWhy(k, true)).join(", ");
+  const dest = t.unread.every(u => u.at >= 0.5), hers = t.unread.every(u => u.at < 0.5);
+  return "⚠ CHART IMAGE COMPARED IN PART" + where + " — " + t.got + " of " + t.want + " stretches near charted land or a "
+    + "dock read; " + t.unread.length + " not (" + why + "), "
+    + (dest ? "nearest the destination" : hers ? "nearest her" : "on both halves of the way") + ": verify that water visually.";
+}
+/** A tally as its record (route_ink, plan_ink): `read` the boxes asked, as it always was; `got` those read (or read
+ *  already); `unread` those not - refused, in flight, past the cap (`left`) or past the budget (`budget`). */
+function inkRec(t, more){
+  return {boxes: t.boxes, read: t.read, got: t.got, unread: t.unread.length, open: t.open, left: t.left, budget: t.budget,
+          ...(t.stopped ? {stopped: true} : {}), ...(more || {})};
 }
 // ── AN UPLOAD'S CHART IMAGE, ALSO ONLY WHERE THE READ CAN FIND SOMETHING (2026-11-14) ────────────────────────────
 // Andy's Castine survey, 45 km offshore (the lab replay of its Upload: 657 s from the press to Run plan): its transits
@@ -23526,25 +23802,39 @@ async function readRouteInk(b, pad, pts){
 // nothing to the model (above), so an Upload asks inkCanFind first, as a route does: its whole box, each stretch of its
 // transits and each survey's own water. The 16 are counted among the stretches that CAN find something, so a plan that
 // leaves a harbor for open water reads every stretch near the shore and is not told it ran past what it will read.
+// (2026-12-13: through inkAlong - ends first, the budget, a Stop - and said once, inkPartSay; plan_ink gains got/unread)
 async function readPlanInk(b, pad, pts, opts){
-  if(opts && opts.route){ await readRouteInk(b, pad, pts); return; }
-  if(!(opts && opts.plan)){ await ensureChartInk(b); return; }
+  const rd = opts && opts.read;
+  if(opts && (opts.route || opts.path)){ await readRouteInk(b, pad, pts, opts); return; }
+  if(!(opts && opts.plan)){
+    if(!inkTileGrid(b).refused){ await inkTimed(b, {read: rd}); return; }   // the one box, read whole, in its own words
+    await readRouteInk(b, pad, pts, {read: rd, line: true}); return;         // too large: along its straight line
+  }
   const wps = pts.slice(1);
-  let read = 0, open = 0, left = 0;
-  const one = async (bb) => { if(inkCanFind(bb)){ read++; await ensureChartInk(bb); } else open++; };
-  if(inkTileGrid(b).refused){
-    const all = pathBoxes(pathThroughSurveys(pts[0], wps), pad, bb => !inkTileGrid(bb).refused, Infinity).boxes;
-    const want = all.filter(inkCanFind), take = want.slice(0, INK_PATH_MAX_BOXES);
-    left = want.length - take.length; open += all.length - want.length;
-    for(const lb of take){ read++; await ensureChartInk(lb); }
-    if(left)
-      showBanner("⚠ CHART IMAGE NOT COMPARED over the whole route — " + want.length + " stretches of this plan's "
-        + "transits lie near charted land or a dock, and the last " + left + " past the " + INK_PATH_MAX_BOXES
-        + " an Upload reads are checked against the ENC only. Verify that water visually.");
-  } else await one(b);
+  const t = await inkAlong(inkTileGrid(b).refused
+    ? pathBoxes(pathThroughSurveys(pts[0], wps), pad, bb => !inkTileGrid(bb).refused, Infinity).boxes : [b], rd);
   for(const s of surveyPoints({surveys: mission.surveys, waypoints: wps}))
-    if(s.pts.length) await one(boxAround(s.pts, INK_SURVEY_PAD_M));
-  logClient("plan_ink", {read, open, left});
+    if(s.pts.length && !t.stopped) await inkAlong([boxAround(s.pts, INK_SURVEY_PAD_M)], rd, t);
+  if(t.unread.length && !t.stopped) showBanner(inkPartSay(t, ""));
+  logClient("plan_ink", inkRec(t));
+}
+/** THE ROUTE AS FINALLY PLANNED (2026-12-13, the challenge of the plan of 2026-12-12). The chart image was read over the
+ *  command's own water and along the ways its planning asked for - a refused route, an approach's legs - and the route
+ *  planned again is the router's, not those. Its stretches near a charted structure that the reads together do not cover
+ *  (readsCover) are read now, within what is left of the command's budget (inkAlong), and what is not read is listed and
+ *  said - "along the route planned". Nothing is planned again: what a read finds is in the model the guard holds her to,
+ *  drawn in magenta. `route`: her position, then the plan's route. */
+async function readFinalInk(route, rd){
+  if(!nogo.ready || !route || route.length < 2) return null;
+  const fits = (bb) => !inkTileGrid(bb).refused;
+  const boxes = pathBoxes(route, CHART_INK_PAD_M, fits, Infinity).boxes
+    .filter(bb => !readsCover(chartReads, bb, inkTileGrid(bb).z));
+  if(!boxes.length) return null;
+  const t = await inkAlong(boxes, rd);
+  if(!t.want) return t;                            // all of it open water: nothing to read, nothing to say
+  if(t.unread.length && !t.stopped) showBanner(inkPartSay(t, " along the route planned"));
+  logClient("route_ink", inkRec(t, {final: true}));
+  return t;
 }
 // COVERAGE FIX: make sure the nogo model covers a set of lat/lon points (the boat +
 // a Go-To / RTH / Transit target that may lie OUTSIDE the ~5 km operating box)
@@ -23552,6 +23842,12 @@ async function readPlanInk(b, pad, pts, opts){
 // modeled and the leg is planned as if that water were clear. Extends the fetch to
 // the union (like ensureNogoArea does for surveys). No-op when already covered.
 // `opts.plan` marks an Upload's plan (readPlanInk).
+// ⚠ `opts.path`: THE WAY ITS CHART IMAGE IS READ ALONG (2026-12-13, the plan of 2026-12-12) - the refused route a widening
+// reads along, an approach's legs - at the command's own ink pad (CHART_INK_PAD_M), while the ENC is read over `pts` at
+// `padM` as ever. The widening's image was asked as ONE box over the command's points and the refused route, padded
+// 1000 m - 992 tiles on the passage the plan was made from, refused for its size, and the strip the widening added on
+// the harbor side checked against the ENC alone. Over that bag, cut along it, the joins are legs nobody sails; at the
+// ENC's pad each strip would be 2 km wide.
 async function ensureNogoCovers(pts, padM, opts){
   pts = (pts || []).filter(p => p && p.lat != null && p.lon != null);
   if(!pts.length) return nogo.ready;
@@ -23560,18 +23856,22 @@ async function ensureNogoCovers(pts, padM, opts){
   const pad=padM||300, mid=(S+N)/2;
   const dlat=pad/M_PER_DEG_LAT, dlon=pad/(M_PER_DEG_LAT*Math.cos(mid*Math.PI/180));
   const b={W:W-dlon, S:S-dlat, E:E+dlon, N:N+dlat};
+  const ok = p => p && p.lat != null && p.lon != null, P = opts && Array.isArray(opts.path) ? opts.path : [];
+  const way = Array.isArray(P[0]) ? P.map(w => w.filter(ok)).filter(w => w.length) : P.filter(ok);
+  const ink = () => way.length ? readPlanInk(boxAround(way.flat(), CHART_INK_PAD_M), CHART_INK_PAD_M, way, opts)
+                               : readPlanInk(b, pad, pts, opts);
   // ⚠ THE CHART IS READ OVER THE WATER THIS PLAN WILL USE, not over the whole operating
   // area - Andy asked for "an image capture ... BEFORE planning was complete", and the
   // operating box is 10 km across, which is thousands of tiles at any scale that could
   // resolve a finger pier. `b` is the plan's own box, already padded, which is both the
   // right water and a few dozen tiles.
-  if(nogo.ready && bboxContains(nogo.bbox, b)){ await readPlanInk(b, pad, pts, opts); return true; }
+  if(nogo.ready && bboxContains(nogo.bbox, b)){ await ink(); return true; }
   const fb = nogo.bbox ? {W:Math.min(b.W,nogo.bbox.W), S:Math.min(b.S,nogo.bbox.S),
                           E:Math.max(b.E,nogo.bbox.E), N:Math.max(b.N,nogo.bbox.N)} : b;
   await refreshNogo(asv?{lat:asv.lat,lon:asv.lon}:{lat:mid,lon:(b.W+b.E)/2}, fb, opts);   // `say` / `keep` / `failed`: see refreshNogo
   // (not the chart image over water the ENC was not read over: a read given up, or withdrawn, ends the command's reading)
   const rd = opts && opts.read;
-  if(nogo.ready && !(rd && (rd.late || rd.withdrawn))) await readPlanInk(b, pad, pts, opts);
+  if(nogo.ready && !(rd && (rd.late || rd.withdrawn))) await ink();
   // ⚠ THE ANSWER IS ABOUT THIS PLAN'S WATER, not about whether a model exists at all.
   // `nogo.ready` on its own was TRUE while nogo.bbox was a box the TARGET sat outside of,
   // which is how a Go-To 9.8 km away was planned straight through a charted island.
@@ -24005,6 +24305,9 @@ async function planInsideChart(pts, opts, plan, what){
     // says so too: the route search holds the page's thread for seconds, and the banner up then is the one they read.
     const n = " (" + round + " of " + CHART_WIDEN_ROUNDS + ")…";
     const ask = {say: what + ": the route ran past the water the chart was read over - reading the chart along it" + n, keep: true, read: rd};
+    // (its chart image along the refused route, her end first - not over the bag `want`, whose joins nobody sails - and
+    //  with no refused route the bag, as the vessels' read below falls back: ensureNogoCovers `path`, 2026-12-13)
+    ask.path = p.uncharted.pts && p.uncharted.pts.length ? p.uncharted.pts : want;
     const widened = await ensureNogoCovers(want, CHART_WIDEN_PAD_M, ask);
     gone = off(); if(gone) return gone;                 // (a Stop pressed during that read, answered or not: the plan's own water not read again for a plan withdrawn)
     if(!widened){
@@ -24038,6 +24341,10 @@ async function planInsideChart(pts, opts, plan, what){
     const tooBig = bboxContains(nogo.bbox, aBox) ? null : encSpanRefusal(bbUnion(nogo.bbox, aBox));
     if(!bboxContains(nogo.bbox, aBox) && !tooBig){
       const ask = {say: what + ": reading the chart out to the seaward end of the approach…", keep: true, read: rd};
+      // (its chart image along two ways, not one 7 km square - refused for its size every time it was asked: her, the
+      //  approach's end(s) and the destination - the plan made again reaches that end from seaward, a leg the old route
+      //  does not hold - and the old route; each where the read can find something. ensureNogoCovers `path`, 2026-12-13)
+      ask.path = [[pts[0], ...p.approachRead, pts[pts.length - 1]], [pts[0], ...(p.route && p.route.length ? p.route : pts.slice(1))]];
       const read = await ensureNogoCovers(p.approachRead, APPROACH.READ_PAD_M, ask);
       gone = off(); if(gone) return gone;
       logClient("approach_read", {what, read, failed: ask.failed || null});
@@ -24071,6 +24378,12 @@ async function planInsideChart(pts, opts, plan, what){
   // for its own reason (a size, the keep-outs) after open water first's read was given up is not one, and asked again it
   // would be refused again for good (the review, finding 4).
   if(p && cause === "late") p.late = true;
+  // THE ROUTE AS FINALLY PLANNED, ITS CHART IMAGE (readFinalInk, 2026-12-13): what no read covers, read within what is left
+  // of the budget, and what is not, listed and said. (`typeof`: the suites that lift this function without it run as before.)
+  if(p && !p.error && !p.uncharted && p.route && p.route.length && typeof readFinalInk === "function"){
+    await readFinalInk([pts[0], ...p.route], rd);
+    gone = off(); if(gone) return gone;             // (a Stop pressed while it read withdraws the plan, as after every read)
+  }
   return p;
 }
 /**
@@ -25998,7 +26311,7 @@ $("#sr_turn").onchange = ()=>{ search.turn = parseInt($("#sr_turn").value)||1; u
   .forEach(id=>{ $(id).oninput = ()=>{ updateSearchPanel(); render(); }; });
 $("#sr_add").onclick = ()=>{ commitSearch(); if(!search.datum) pathStopDrawing(); };   // added: stop drawing
 $("#sr_reset").onclick = resetSearch;
-$("#tr_follow").onclick = doTransit;
+$("#tr_follow").onclick = () => doTransit({issuer: {src: "operator", why: "Follow the drawn transit"}});   // (an arrow: wired straight, doTransit was handed the click Event)
 $("#tr_read").onclick = () => readCorridor();
 $("#tr_undo").onclick = ()=>{ transit.pop(); transitEdited(); updateTransitPanel(); render(); };
 $("#tr_clr").onclick = ()=>{ transit=[]; transitEdited(); updateTransitPanel(); render(); };
@@ -26353,7 +26666,7 @@ $("#c_approach").onchange = ()=>{
   const v = radiusTyped("approach", 0.5);
   updateEaseNote();                              // the spacing the eased rung is offered at (the review of 2026-11-30)
   saveMission();
-  cmd("/api/cmd/approach", {m:v});               // apply live to the running sim
+  cmd("/api/cmd/approach", {m:v}, {src: "operator", why: "the approach radius, typed"});   // apply live to the running sim
 };
 // A RADIUS KEYED IN AS THE NUMBER ALREADY SHOWN IS TYPED TOO (2026-11-30; Andy: "Fix the typed-field nit"). A browser
 // fires a field's change only when its text differs from the text it held at its last commit - its focus, or a change -
@@ -26948,7 +27261,7 @@ async function reapproachIfSetOff(s, st){
     const key = chainRunKey(s), pg = planGen;
     const body = {route: plan.route, hold_clear_m: wr && wr.to && Number.isFinite(plan.holdClear) ? Math.min(plan.holdClear, wr.holdClear) : plan.holdClear};
     if(Number.isInteger(s.run_seq)) body.run_seq = s.run_seq;   // the run this way back is for (an older console ignores it)
-    const r = await routeCmd("/api/cmd/reapproach", body);
+    const r = await routeCmd("/api/cmd/reapproach", body, {src: "hold", why: "set " + Math.round(st.off_station_m || 0) + " m off station: routed back to her hold point"});
     if(!took(r)) return;                           // cmd() already said why
     // (the record follows the hold: where the way back ENDS is where she waits now - in the fallback too, where no
     //  wait point was found and the planner may have held her off to another: the phase 4 review. A record left at the
@@ -27029,7 +27342,9 @@ async function holdDiscTick(s, st){
     const why = !shrink ? "the water round her hold point has opened again"
               : byContact ? ((q && q.kind) || "a contact") + " is in the water round her hold point"
               : "the chart's clear water round her hold point has shrunk";
-    const r = await cmd("/api/cmd/hold_clear", {hold_clear_m: want, note: why});
+    const r = await cmd("/api/cmd/hold_clear", {hold_clear_m: want, note: why},
+                        {src: "hold", why: "the disc round her hold point re-measured, " + Math.round(want) + " m: "
+                                           + (!shrink ? "opened again" : byContact ? "a contact in it" : "the chart's clear water shrank")});
     if(!took(r)) return;                                  // cmd() already said why; the next try is HOLD_RECERT_MS on
     flashNote("HOLD DISC RE-CERTIFIED: " + fmtDist(want) + " clear round her hold point (was " + fmtDist(have) + ") — "
       + why + ". " + (shrink ? "Set off it beyond that, she takes the way off and is routed back rather than driven straight."
@@ -28555,7 +28870,21 @@ addEventListener("pagehide", ()=>{
 // other command was under 0.05 s), so the bound can only ever fire on a console that is
 // not answering.
 const CMD_TIMEOUT_MS = 15000;
-async function cmd(path, body){
+// ⚠⚠ WHO GAVE THE ORDER, AND WHY (2026-12-13, the plan of 2026-12-12). `issuer` = {src, why}: the source is a token of
+// the closed list below - "operator" for an order sent by an operator's own press, inside its handler (at once, or
+// after awaiting that press's own planning), and the console's own name for anything it sends later by itself (the
+// governor, the guard's rungs, the passage, the end-of-plan chain, the low-fuel monitor, the AIS way round, the hold's
+// upkeep, the launch grant, the held resumes, a speed re-sent). `why` is display text made of rungs, roles, distances and
+// section numbers, never a charted feature's or a contact's name. Both travel as REQUEST HEADERS, never in the body:
+// the console records them beside the tab (X-ASV-Client) and hands its dispatcher the body alone, so no source can
+// change what an order does. With none, the console records the order's source as "unknown" - a missed site reads
+// unknown, never operator.
+// ⚠ EACH HEADER IS BUILT IN A TRY OF ITS OWN, and a header must never cost the command: a value fetch will not carry
+// (outside Latin-1, or a CR/LF) THROWS inside this function's try, whose catch answers "network error" for a command
+// that never left. So the source is sent only if it is one of the list; the reason is cut to 160 CODE POINTS (a cut
+// through a surrogate pair makes encodeURIComponent throw) and percent-encoded, which is plain ASCII; and a reason that
+// still throws loses only itself - the source and the Stop go whatever the reason holds.
+async function cmd(path, body, issuer){
   // ⚠ ONE TAB COMMANDS (review #14). The console refuses a non-supervising tab's commands too; this is the half that
   // says so in the operator's own words instead of surfacing a 409, and that keeps the stop-class always live.
   // ... AND ON THE READ-ONLY PORT NOTHING GOES, a stop included (2026-12-12): the console refuses it there whatever this
@@ -28573,9 +28902,20 @@ async function cmd(path, body){
   const ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const killer = setTimeout(()=>{ try{ if(ac) ac.abort(); }catch(e){} }, CMD_TIMEOUT_MS);
   try{
+    // who gave it, and why (see above): two headers, each built in a try of its own
+    const who = {};
+    try{
+      const s = issuer && issuer.src;
+      if(["operator", "governor", "guard", "passage", "chain", "fuel", "ais", "hold", "lock", "grant", "resume", "resend"]
+           .indexOf(s) >= 0) who["X-ASV-Src"] = s;
+    }catch(e){}
+    try{
+      const w = issuer && issuer.why;
+      if(typeof w === "string" && w) who["X-ASV-Why"] = encodeURIComponent(Array.from(w).slice(0, 160).join(""));
+    }catch(e){}
+    // the tab's own name, so the console can tell the supervising tab from another one
     const r = await fetch(path, {method:"POST", signal: ac ? ac.signal : undefined,
-                                 // the tab's own name, so the console can tell the supervising tab from another one
-                                 headers:{"Content-Type":"application/json", "X-ASV-Client": CLIENT_ID},
+                                 headers: {"Content-Type":"application/json", "X-ASV-Client": CLIENT_ID, ...who},
                                  body: JSON.stringify(body||{})});
     // ⚠⚠ AN ANSWER THAT WILL NOT PARSE IS NOT AN ANSWER, and mapping it to {} made it
     // INDISTINGUISHABLE FROM SUCCESS. A bare {} has no `ok` and no `error`, so it satisfied
@@ -28707,10 +29047,10 @@ function guiConfirm(title, msg, opts){
   });
 }
 $("#b_arm").onclick = async ()=>{
-  if(S.armed) return cmd("/api/cmd/arm", {on:false});
+  if(S.armed) return cmd("/api/cmd/arm", {on:false}, {src: "operator", why: "DISARM"});
   if(!await guiConfirm("Arm for autonomous command",
     "Confirm the RC Autonomy switch (Sw A) is forward and an operator is holding the RC transmitter.")) return;
-  cmd("/api/cmd/arm", {on:true});
+  cmd("/api/cmd/arm", {on:true}, {src: "operator", why: "ARM, confirmed"});
 };
 // A PLAN OVER THE CONSOLE'S WAYPOINT LIMIT IS NEVER SENT (review #9, 2026-09-14). The server kept
 // the first 1000 waypoints and dropped the rest, answering 200 - a survey that ended wherever
@@ -28746,6 +29086,9 @@ function uploadTooFar(wps){
 }
 // UPLOAD. A named function, and async, because it may have to ASK - see the chart-model branch.
 async function doUpload(opts){
+ // (`opts.issuer`: who gave it, handed in by the press - the Upload button, a survey row's Go-To, Upload from and
+ //  Continue - and read from that NAMED option only: wired straight to the button, this was handed a click Event. See cmd.)
+ const issuer = (opts && opts.issuer) || null;
  try{
   // Set before the first await and cleared in the finally, so every exit - refused,
   // blocked, thrown or sent - puts the button back exactly once.
@@ -28790,7 +29133,7 @@ async function doUpload(opts){
   // RTH she is still flying (this branch is reachable only while mission.waypoints is empty,
   // which a commanded motion does not fill), and a refusal must not wipe it.
   if(!wps.length){
-    const r = await cmd("/api/cmd/upload");
+    const r = await cmd("/api/cmd/upload", undefined, issuer);
     // ⚠ AND THIS NOW CLEARS `runUnsafe` TOO, WHICH IT DID NOT. It was the only one of the
     // seven that left it, so the red "no clear detour" legs of an abandoned route stayed drawn
     // over a chart with no route on it. A behavior change, not a tidy-up.
@@ -28873,7 +29216,7 @@ async function doUpload(opts){
     // ⚠ A PART OF THE PLAN IS SENT AS ITS OWN WAYPOINTS (phase 3b). With no route the console falls back to the WHOLE
     // saved plan - which, for an Upload from a survey or a plan split at a hold, is not what the operator asked for
     // (found reading this branch for the hold: 3a's Upload from had the same hole).
-    const r0 = await cmd("/api/cmd/upload", partial ? {route: raw.route, ...(loiter ? {completion: "loiter"} : {})} : undefined);
+    const r0 = await cmd("/api/cmd/upload", partial ? {route: raw.route, ...(loiter ? {completion: "loiter"} : {})} : undefined, issuer);
     if(!took(r0)){
       const say0 = notTookSay(r0, "UPLOAD");
       if(say0) showBanner(say0 + (r0 && r0.refused
@@ -29193,7 +29536,7 @@ async function doUpload(opts){
   const r = await cmd("/api/cmd/upload", {route: plan.route,
                       // (a wait point's disc is the model's it was found on - the wait's low, out of channels)
                       hold_clear_m: wait && wait.to ? waitDisc(wait) : holdClearAt(plan.route[plan.route.length-1]),
-                      ...(loiter ? {completion: "loiter"} : {})});    // the hold's split: she waits where it ends
+                      ...(loiter ? {completion: "loiter"} : {})}, issuer);    // the hold's split: she waits where it ends
   if(!took(r)){
     // ⚠ THREE ANSWERS, AND ONLY ONE IS A FACT ABOUT THE VESSEL. A REFUSAL may say she is
     // still on the plan she had, because every one of Engine.upload's gates raises BEFORE
@@ -29279,7 +29622,7 @@ function stagedNote(j){
   if(j && j.state && j.state.plan_staged)
     flashNote("Plan uploaded and STAGED — the boat carries on station-keeping until you press Start.");
 }
-$("#b_upload").onclick = doUpload;
+$("#b_upload").onclick = () => doUpload({issuer: {src: "operator", why: "Upload"}});   // (an arrow: wired straight, doUpload was handed the click Event)
 // The Start button's press, named so the survey table's Continue (phase 3b) starts the rest of a held plan through
 // exactly this - its question, its fresh-run clears and its refusal handling. Answers whether Start was taken.
 $("#b_start").onclick = () => startRun();
@@ -29313,7 +29656,9 @@ async function startRun(opts){
   pauseMark = null; resumeSlow = false; escapeThrottle = false; commandedSpeed = null; speedWant = null;   // a FRESH run, not a resume
   // The other two start sites (resumeRun, resumeHeldSurvey) have always read this reply;
   // this one did not, so a refused Start was a button press that looked like a departure.
-  const r = await cmd("/api/cmd/start", SUP_RELEASE);          // a press: it releases a stand-down (see SUP_RELEASE)
+  // (the operator's, as SUP_RELEASE says - every caller of startRun is a press: Start, a survey row's Go-To and Continue,
+  //  Continue survey, Refly; the source and the release are two facts, neither read from the other - see cmd)
+  const r = await cmd("/api/cmd/start", SUP_RELEASE, {src: "operator", why: "Start"});   // a press: it releases a stand-down (see SUP_RELEASE)
   if(!took(r)){
     // ⚠⚠ PUT BACK ONLY WHAT THIS PRESS STILL OWNS. Restoring unconditionally is the same
     // fault as clearing unconditionally, in the mirror: the guard runs at 4 Hz through this
@@ -29542,7 +29887,8 @@ async function continueSurvey(){
       render(); return;
     }
     const up = await cmd("/api/cmd/upload", {route, hold_clear_m: tailHoldClear(route),
-                                             ...(tailEndsAtHold(route) ? {completion: "loiter"} : {})});
+                                             ...(tailEndsAtHold(route) ? {completion: "loiter"} : {})},
+                         {src: "operator", why: "Continue survey"});
     if(!took(up)){
       const say = notTookSay(up, "UPLOAD");
       showBanner((say || "⚠ THE UPLOAD DID NOT LAND") + " - NOT CONTINUED; the break-off is kept.");
@@ -29781,7 +30127,8 @@ async function reflyStrike(){
       render(); return;
     }
     const up = await cmd("/api/cmd/upload", {route, hold_clear_m: tailHoldClear(route),
-                                             ...(tailEndsAtHold(route) ? {completion: "loiter"} : {})});
+                                             ...(tailEndsAtHold(route) ? {completion: "loiter"} : {})},
+                         {src: "operator", why: "Refly the struck coverage"});
     if(!took(up)){
       const say = notTookSay(up, "UPLOAD");
       showBanner((say || "⚠ THE UPLOAD DID NOT LAND") + " - NOT RE-FLOWN; the struck coverage stays banked.");
@@ -29911,7 +30258,8 @@ async function resumeRun(){
       const tail = [to, ...rr.slice(idx)];
       const r = await cmd("/api/cmd/amend", {route: tail,
         note: "Resuming the survey " + fmtDist(backedM) + " back down line "
-              + lineNo(pauseMark.line) + " of the pause point."});
+              + lineNo(pauseMark.line) + " of the pause point."},
+        {src: "operator", why: "resume from the pause, backed " + Math.round(backedM) + " m down the line"});
       if(!took(r)){
         note = "could not amend the plan (" + ((r && r.error) || "no answer")
              + ") — resumed where it lay";
@@ -29961,14 +30309,14 @@ async function resumeRun(){
   // The slowest speed that still makes way in the set now running (2026-09-26, slowKeyFor):
   // a resume at LOW below the set would leave her set backward off the line she is resuming.
   const resumeKey = slowestMakingWayKey(setMsNow()) || "low";
-  const slowed = await commandSpeed(resumeKey);
+  const slowed = await commandSpeed(resumeKey, {src: "operator", why: "resume from the pause, held low"});
   if(!took(slowed)){
     resumeSlow = false;
     flashNote("Resume stopped — the vessel did not take " + resumeKey.toUpperCase() + " (" + ((slowed && slowed.error) || "no answer")
               + "). She is still paused; press Resume again.");
     return;
   }
-  const started = await cmd("/api/cmd/start", SUP_RELEASE);    // a press: it releases a stand-down (see SUP_RELEASE)
+  const started = await cmd("/api/cmd/start", SUP_RELEASE, {src: "operator", why: "resume from the pause"});   // a press: it releases a stand-down (see SUP_RELEASE)
   if(!took(started)){
     resumeSlow = false;
     // ⚠ SAY WHICH IT WAS. "Start was refused" was printed for a LOST reply too, which is the
@@ -30207,7 +30555,8 @@ async function resumeFromHere(ll){
     + (via.length ? " via " + via.length + " waypoint" + (via.length === 1 ? "" : "s") + " clear of the keep-outs"
                   : pin.degraded ? ", NOT certified (the keep-out model is not loaded)" : ", direct");
   const r = await cmd("/api/cmd/amend", {route,
-    note: "Resuming the survey from the operator's point on line " + line + " (" + fmtDist(fromStart) + " along it), " + way + "."});
+    note: "Resuming the survey from the operator's point on line " + line + " (" + fmtDist(fromStart) + " along it), " + way + "."},
+    {src: "operator", why: "Resume from here on line " + line + " (chart menu)"});
   if(!took(r)){
     // resumeRun's asymmetry, for the same reason: a refusal establishes she is still flying the plan the
     // corners were measured on; a lost reply establishes nothing.
@@ -30237,7 +30586,7 @@ async function resumeFromHere(ll){
   // the line - and `resumeSlow` is left exactly as the operator had it. Start has to land before anything
   // is said (review #6).
   commandedSpeed = null;
-  const started = await cmd("/api/cmd/start", SUP_RELEASE);    // a press: it releases a stand-down (see SUP_RELEASE)
+  const started = await cmd("/api/cmd/start", SUP_RELEASE, {src: "operator", why: "Resume from here (chart menu)"});   // a press: it releases a stand-down (see SUP_RELEASE)
   if(!took(started)){
     flashNote(started && started.refused
       ? "Resume stopped " + '—' + " Start was REFUSED (" + started.error + "). She is still paused, on the amended plan."
@@ -30437,7 +30786,10 @@ async function aisAroundRunning(polys, q, why, opts){
       + (pin.degraded ? " (the keep-out model is not loaded: NOT certified)" : "");
     guardEdgeAt = Date.now();                 // the ladder settles while the amendment lands (the edge rung's clock)
     stage = "posting";
-    const r = await cmd("/api/cmd/amend", {route, note: "Routing round " + kind + " (" + why + "): " + said + "."});
+    // (the contact's name rides the amendment's own note, as it always has; the order's reason never carries it - see cmd)
+    const r = await cmd("/api/cmd/amend", {route, note: "Routing round " + kind + " (" + why + "): " + said + "."},
+                        auto ? {src: "ais", why: "the way round a contact on the track ahead, " + (via.length ? via.length + " waypoint(s) clear of her" : "no detour") + ", spliced into the running plan"}
+                             : {src: "operator", why: "ROUTE ROUND (chart menu), spliced into the running plan"});
     if(!took(r)){
       guardEdgeAt = 0;
       if(!(r && r.refused)) dropCornerSlow("the way round " + kind + " was sent and NOT acknowledged");
@@ -30557,14 +30909,14 @@ $("#b_pause").onclick = ()=>{
   // and the next reader will ask the same question. See command_result 38.
   markPause();
   routeStopPressed("PAUSE");                    // a plan still being searched is withdrawn (planInsideChart)
-  cmd("/api/cmd/pause");
+  cmd("/api/cmd/pause", undefined, {src: "operator", why: "PAUSE"});
 };
 $("#b_stop").onclick = async ()=>{
   // See #b_hold: cleared only if still the value that was there when the button was pressed.
   const was = {gen: planGen, mark: pauseMark, slow: resumeSlow,
                throttle: escapeThrottle, commanded: commandedSpeed};
   routeStopPressed("STOP");                     // a plan still being searched is withdrawn (planInsideChart)
-  const r = await cmd("/api/cmd/stop");
+  const r = await cmd("/api/cmd/stop", undefined, {src: "operator", why: "STOP"});
   // ⚠ A RUN THE CONSOLE DID NOT STOP IS STILL A RUN. See #b_hold above: past this gate only.
   // ⚠⚠ AND `escapeThrottle` IS THE ONE THAT MATTERS HERE. A refused Stop during an
   // in-extremis escape must NOT release the governor's gag: the escape is still running, and
@@ -30589,7 +30941,7 @@ $("#b_stop").onclick = async ()=>{
   if(resumeSlow === was.slow) resumeSlow = false;
   if(escapeThrottle === was.throttle) escapeThrottle = false;
   if(commandedSpeed === was.commanded) commandedSpeed = null; };
-$("#b_rth").onclick = doRTH;
+$("#b_rth").onclick = () => doRTH({issuer: {src: "operator", why: "RTH"}});   // (an arrow: wired straight, doRTH was handed the click Event)
 // THE OPERATOR'S "PROCEED". One decision, recorded with the situation it was taken about,
 // and logged - because this is the operator overriding a safety intervention and a recording
 // that does not say so cannot be read afterwards. It is deliberately NOT a mode, NOT sticky
@@ -30679,7 +31031,7 @@ function continueAtLow(){
                    key: guardKeyLast ? guardKeyLast.id : null, keyName: guardKeyLast ? guardKeyLast.name : null};
   clearance.slowed = false;                 // the throttle passes from the ladder to the operator
   resumeSlow = true; commandedSpeed = null;
-  commandSpeed(slowestMakingWayKey(setMsNow()) || "low");   // the slowest that makes way; reconciled against speed_key every frame
+  commandSpeed(slowestMakingWayKey(setMsNow()) || "low", {src: "operator", why: "CONTINUE AT LOW SPEED on the guard bar"});   // the slowest that makes way; reconciled against speed_key every frame
   logGuardLow("slow_continue", c.m, c.kind, null);
   if(planIntent) planIntent.why.push({t:"warn", s:"OPERATOR OVERRIDE at "
     + (c.m != null ? c.m.toFixed(1) + " m" : "unknown range") + " from " + (c.kind || "a keep-out")
@@ -30748,6 +31100,12 @@ async function resumeHeldLeg(opts){
   const beh = g.leg.behavior, name = legName(g.leg), NAME = legTitle(g.leg);
   const auto = (opts && opts.auto) || null, at = (opts && opts.at) || null;
   const around = !!(opts && opts.around), manual = !!(opts && opts.manual);
+  // WHO GIVES ITS ORDERS (2026-12-13): the console's own resume (`auto` - the AIS return, the way round it tries
+  // itself) is "resume"; the operator's press - RESUME on the bar, a point chosen on the chart, ROUTE ROUND HER NOW
+  // (`manual`, which carries the episode as `auto` too) - is the operator's. Read from the named options, see cmd.
+  const issuer = auto && !manual
+    ? {src: "resume", why: around ? "the way round, planned while she held for it" : "the held " + name + " handed back: its way read clear again"}
+    : {src: "operator", why: around ? "ROUTE ROUND HER NOW" : at ? "resume the held " + name + " from the point chosen" : "RESUME the held " + name + " on the guard bar"};
   // THE WAY IN'S MODEL: the one handed (the guard's), else the chart's and the vessels not under way now (wayInKo,
   // 2026-12-07) - the strike below reads it too
   const wayIn = (opts && opts.ko) ? null : wayInKo();
@@ -30905,7 +31263,7 @@ async function resumeHeldLeg(opts){
     updateMissionCard(); render();
   };
   // LOW FIRST: the safe speed to release a station-keeping boat at, and the governor raises it (the survey's rule).
-  const slowed = await commandSpeed(slowestMakingWayKey(setMsNow()) || "low");
+  const slowed = await commandSpeed(slowestMakingWayKey(setMsNow()) || "low", issuer);
   if(guardMoved !== moved0)
     return notRunning("the guard " + guardMovedHow + " before the " + name + " was sent, so nothing was sent", guardDoing());
   if(!took(slowed)){
@@ -30918,10 +31276,14 @@ async function resumeHeldLeg(opts){
   const end = tail[tail.length - 1];
   const hc = holdClearAt(end);                        // the end point's disc, counting the contacts (2026-09-29)
   const coast = (beh === "goto" || beh === "rth" || beh === "transit") ? solveCoastFor({route: tail, holdClear: hc}) : null;   // (transit: 2026-10-08)
+  // (a passage section's remainder - it ends where the section's send ended - says what happens there, as that send did:
+  //  sailEndNoteFor, 2026-12-13. Any other leg sends no note, and the console's run note is the one it always was.)
+  const pNote = (beh === "rth" || beh === "transit") ? sailEndNoteFor(tail) : null;
   const body = beh === "goto" ? {lat: end.lat, lon: end.lon, route: tail, hold_clear_m: hc, coast_from_m: coast ? coast.groundM : null}
-             : (beh === "rth" || beh === "transit") ? {route: tail, hold_clear_m: hc, coast_from_m: coast ? coast.groundM : null}
+             : (beh === "rth" || beh === "transit") ? {route: tail, hold_clear_m: hc, coast_from_m: coast ? coast.groundM : null,
+                                                       ...(pNote ? {note: pNote} : {})}
              : {route: tail, hold_clear_m: hc};
-  const r = await cmd("/api/cmd/" + beh, body);
+  const r = await cmd("/api/cmd/" + beh, body, issuer);
   if(!took(r)){
     if(guardMoved !== moved0)
       return notRunning("the guard " + guardMovedHow + " while the " + name + " was being sent", guardDoing());
@@ -30929,7 +31291,7 @@ async function resumeHeldLeg(opts){
     resumeSlow = hadLow;
     // ⚠ A LOST ANSWER MAY HAVE LANDED, and then she is flying a leg this page is not drawing: put her back on station,
     // as the survey's lost upload does. A REFUSAL left her holding already.
-    if(!(r && r.refused)) await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)});
+    if(!(r && r.refused)) await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)}, {src: issuer.src, why: "back on station: the " + name + " sent got no answer"});
     if(auto && !at && !aisAvoid && guardHeld) aisAvoid = {...auto, clearSince: 0, aroundAt: Date.now()};
     sayFailed("⚠ COULD NOT RESUME THE " + NAME + " — " + (r && r.refused ? "it was REFUSED (" + r.error + ")"
                                                                         : "there was no answer (" + ((r && r.error) || "no answer") + ")")
@@ -31112,6 +31474,11 @@ async function resumeHeldRun(opts){
   // THE AIS RETURN (2026-09-25) COMES THROUGH HERE TOO, with its own backtrack and none of the
   // operator's latches - see aisReturnTick. `auto` is that episode's record, or null for a press.
   const auto = (opts && opts.auto) || null;
+  // WHO GIVES ITS ORDERS (2026-12-13): as resumeHeldLeg - the console's own resume is "resume", a press (`manual`
+  // included) the operator's. NOT tied to SUP_RELEASE below, which a manual way round does not send: two facts.
+  const issuer = auto && !(opts && opts.manual)
+    ? {src: "resume", why: opts.around ? "the way round, planned while she held for it" : "the held survey handed back: its way read clear again"}
+    : {src: "operator", why: opts && opts.around ? "ROUTE ROUND HER NOW" : opts && opts.at ? "resume the held survey from the point chosen" : "RESUME the held survey on the guard bar"};
   // ⚠⚠ SAID ONCE PER EPISODE FOR THE CONSOLE'S OWN TRY - see resumeHeldLeg's note (2026-11-02).
   // ⚠ DECLARED HERE, ABOVE EVERY CALL SITE. A `const` is not hoisted for use: declared beside
   // `manual` further down, the two CANNOT RESUME FROM HERE sites above it threw a ReferenceError that the
@@ -31382,7 +31749,7 @@ async function resumeHeldRun(opts){
   // the Start. Since review #3 an upload to a station-keeping boat is STAGED rather than releasing
   // her, so the pause is no longer what stops a take-off; it stays because every step after it
   // was written against a paused boat.
-  const paused = await cmd("/api/cmd/pause");
+  const paused = await cmd("/api/cmd/pause", undefined, issuer);
   if(!took(paused)){
     guardOverride = null; resumeSlow = false;
     sayFailed("⚠ COULD NOT RESUME THE SURVEY — the pause was "
@@ -31397,7 +31764,7 @@ async function resumeHeldRun(opts){
   // re-uploaded without it, it would take the End of plan setting and an RTH would chain from the hold point.
   const up = await cmd("/api/cmd/upload",
                        {route: tail, hold_clear_m: tailHoldClear(tail),
-                        ...(tailEndsAtHold(tail) ? {completion: "loiter"} : {})});
+                        ...(tailEndsAtHold(tail) ? {completion: "loiter"} : {})}, issuer);
   if(!took(up)){
     // ⚠ PUT HER BACK ON STATION. She is paused beside the very feature the console stopped
     // her off, and a paused boat does not station-keep - it drifts. The offer stays up.
@@ -31411,7 +31778,7 @@ async function resumeHeldRun(opts){
     // ... and not over the guard's own move, if it made one meanwhile: its hold or its escape already has her.
     if(guardMoved !== moved0)
       return notRunning("the guard " + guardMovedHow + " while the remainder was being uploaded", guardDoing());
-    await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)});
+    await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)}, {src: issuer.src, why: "back on station: the remainder was not taken"});
     sayFailed("⚠ COULD NOT RESUME THE SURVEY — " + up.error + ". The boat is station-keeping "
       + "again and the remainder is still held; try again, or Stop and re-plan.");
     render(); return;
@@ -31445,7 +31812,7 @@ async function resumeHeldRun(opts){
   dropCornerSlow("the held remainder was re-uploaded as a new plan of " + tail.length
                  + " waypoint(s) and the vessel's waypoint numbering restarted at one");
   if(planIntent) planIntent.route = tail.length;
-  const slowed = await commandSpeed(slowestMakingWayKey(setMsNow()) || "low");   // the slowest that makes way (2026-09-26)
+  const slowed = await commandSpeed(slowestMakingWayKey(setMsNow()) || "low", issuer);   // the slowest that makes way (2026-09-26)
   const lowOk = took(slowed);
   if(guardMoved !== moved0)                             // ... during the LOW's round trip
     return notRunning("the guard " + guardMovedHow + " after the remainder was uploaded, and that replaced it on the vessel", guardDoing());
@@ -31453,7 +31820,7 @@ async function resumeHeldRun(opts){
   // `opts.auto` is already this page's name for "the console is doing this": aisReturnTick and aisAroundGo set it,
   // the guard bar's resume and resumeFromHere do not. A console-side stand-down that the AIS return could release
   // would be the console undoing its own answer, which is the fault in the first place.
-  const started = lowOk ? await cmd("/api/cmd/start", (opts && opts.auto) ? undefined : SUP_RELEASE) : null;
+  const started = lowOk ? await cmd("/api/cmd/start", (opts && opts.auto) ? undefined : SUP_RELEASE, issuer) : null;
   if(!took(started)){
     // ... and not over the guard's own move, if it made one while Start was out.
     if(guardMoved !== moved0)
@@ -31461,7 +31828,7 @@ async function resumeHeldRun(opts){
     // Paused beside the very feature the console stopped her off, remainder uploaded: put her back
     // on station rather than leave her drifting, and keep the offer up.
     guardOverride = null; resumeSlow = false;
-    await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)});
+    await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv || g.at)}, {src: issuer.src, why: "back on station: the resume did not start"});
     const why = !lowOk ? "the vessel did not take LOW (" + ((slowed && slowed.error) || "no answer") + ")"
               : started && started.refused ? "Start was REFUSED (" + started.error + ")"
               : "there was no answer to Start (" + ((started && started.error) || "no answer") + ")";
@@ -31658,7 +32025,7 @@ async function dropTheGrant(){
   logGrantEvent("grant_dropped", {});
   // offerHold:false - they asked for this end, so re-offering HOLD THE GRANT beside it would
   // be the console arguing with a decision it just took an explicit confirmation for.
-  standDownEnd("the operator dropped the launch grant.", {offerHold: false});
+  standDownEnd("the operator dropped the launch grant.", {offerHold: false, src: "operator"});
 }
 // The operator holding the boat themselves REPLACES the guard's hold, and looks identical
 // from guardHeldOffer() - same run, same behavior, same holding flag - so this is the one
@@ -31689,7 +32056,7 @@ $("#b_hold").onclick = async ()=>{
   // when the operator pressed; anything a later command wrote, that command owns.
   const was = {gen: planGen, held: guardHeld};
   routeStopPressed("HOLD");                     // a plan still being searched is withdrawn (planInsideChart)
-  const r = await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv)});
+  const r = await cmd("/api/cmd/hold", {hold_clear_m: holdClearAt(asv)}, {src: "operator", why: "HOLD"});
   if(!took(r)){
     const say = notTookSay(r, "HOLD");
     if(say) showBanner(say + (r && r.refused
@@ -31745,7 +32112,7 @@ $("#b_estop").onclick = async ()=>{
   // lost. Both of those used to wipe this tab's chart for a console that had latched
   // nothing. The console's own answer settles it: a 409 raised AFTER the latch carries
   // `state.estop` true in its body, so the latch is read rather than assumed.
-  const r = await cmd("/api/cmd/estop", {on});
+  const r = await cmd("/api/cmd/estop", {on}, {src: "operator", why: on ? "E-STOP latched" : "E-STOP cleared"});
   // ⚠ A 409 THE CONSOLE ANSWERED IS THE CASE THIS EXEMPTION WAS WRITTEN FOR, readable body
   // or not: cmd() builds a non-2xx reply from `j`, which is {} when the body could not be
   // read, so `state.estop` is absent exactly when the console has still latched. `refused`
@@ -31771,7 +32138,7 @@ $("#b_estop").onclick = async ()=>{
 // for the current sim boot. The drawn mission/lines stay in the browser; re-Upload to
 // fly them from the new position.
 async function doSpawn(ll){
-  const r = await cmd("/api/cmd/spawn", {lat: ll.lat, lon: ll.lon});
+  const r = await cmd("/api/cmd/spawn", {lat: ll.lat, lon: ll.lon}, {src: "operator", why: "move her here (chart menu, simulator)"});
   if(!took(r)) return;                            // refused (409) or network error - cmd() already said so
   // ⚠ NOTHING IS THROWN AWAY BEFORE THE REPLY. This block used to run FIRST, so a spawn
   // the server REFUSED still cost the operator their trail and their drawn route - the
@@ -31826,7 +32193,7 @@ async function resetMission(){
   clearTimeout(saveTimer);                        // cancel the throttled save; persist now instead
   try{ await fetch("/api/mission", {method:"POST", headers:{"Content-Type":"application/json"},
        body: JSON.stringify({...mission, boundary, boundary_holes: boundaryHoles, boundary_closed: boundaryClosed, survey_bounded: surveyBounded})}); }catch(e){}
-  await cmd("/api/cmd/reset");                     // power-cycle the sim boat server-side
+  await cmd("/api/cmd/reset", undefined, {src: "operator", why: "Reset, confirmed"});   // power-cycle the sim boat server-side
   // cache-busting reload: a unique URL can't be served from any browser cache, and the
   // server sends no-store, so the page (all inline JS/CSS) always comes back fresh.
   location.replace(location.pathname + "?cb=" + Date.now());
@@ -31847,7 +32214,8 @@ $("#battPill").onclick = async ()=>{
   if(energyBusy) return;
   energyBusy = true;
   try{
-    const r = await cmd("/api/cmd/energy", {unlimited: !(S.status && S.status.unlimited_energy)});
+    const r = await cmd("/api/cmd/energy", {unlimited: !(S.status && S.status.unlimited_energy)},
+                        {src: "operator", why: "the energy override, toggled on the energy pill"});
     if(!took(r)) return;                         // cmd() has said why: view only, refused, or no answer
     const on = !!(r.state && r.state.status && r.state.status.unlimited_energy);
     flashNote(on ? "Energy override ON — the gauge reads full and the low-fuel monitor is OFF."

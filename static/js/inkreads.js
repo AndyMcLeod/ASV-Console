@@ -15,7 +15,9 @@
 //   * MERGES them into one list of structures: a structure two reads both found is counted once, the finer read's
 //     (at the same zoom, the later one's);
 //   * says whether a box is ALREADY READ at a useful detail (coveringRead), so the same water is not read twice;
-//   * cuts a plan too big for one box into boxes that are not (pathBoxes) - the Upload reads its transits that way.
+//   * cuts a plan too big for one box into boxes that are not (pathBoxes) - the Upload reads its transits that way;
+//   * orders a path's stretches ends first for the most a read takes (endsFirst), and says whether the reads TOGETHER
+//     cover a box (readsCover - the route as finally planned, 2026-12-13).
 //
 // ⚠ NOTHING IS DROPPED FOR NOT BEING FOUND AGAIN. A coarse read's structure that a finer read over the same water did
 // not report is KEPT: a tile the finer read never received is blank paper, and blank paper reads exactly like clear
@@ -129,4 +131,35 @@ export function pathBoxes(pts, padM, fits, maxBoxes){
   // would be read for nothing and counted against the cap. A path of one point is the one exception.
   if(run.length > 1 || (run.length && !boxes.length)) boxes.push(boxAround(run, padM));
   return boxes.length > cap ? {boxes: boxes.slice(0, cap), dropped: boxes.length - cap} : {boxes, dropped: 0};
+}
+
+/**
+ * `xs` - a path's stretches in path order, her own first - ENDS FIRST: the last (the destination's), then the first (her
+ * own), then inward from both (2026-12-13, the plan of 2026-12-12). Past the most a read takes, what is left unread is the
+ * middle of the way: harbors are at the ends, and taken from the start the destination's water was the water dropped.
+ */
+export function endsFirst(xs){
+  const out = [];
+  for(let a = 0, z = (xs || []).length - 1; a <= z; ){ out.push(xs[z--]); if(a <= z) out.push(xs[a++]); }
+  return out;
+}
+
+/**
+ * Do the reads TOGETHER cover `bb` - every point of it inside the box of some read that may stand for it (read at zoom
+ * `z` or finer, or at INK_GOOD_Z)? coveringRead asks ONE read to hold it whole; boxes grown along one route do not line
+ * up with boxes grown along another, so the stretches of a route as finally planned are rarely held by one read and
+ * often by two. Exact: the box is cut at every read edge that crosses it, and each cell's center must lie in such a read.
+ */
+export function readsCover(reads, bb, z){
+  const ok = (reads || []).filter(r => r && r.bb && (r.z >= z || r.z >= INK_GOOD_Z)
+                                       && r.bb.W < bb.E && r.bb.E > bb.W && r.bb.S < bb.N && r.bb.N > bb.S);
+  if(!ok.length) return false;
+  const cuts = (lo, hi, k0, k1) => [...new Set([lo, hi, ...ok.flatMap(r => [r.bb[k0], r.bb[k1]]).filter(v => v > lo && v < hi)])]
+                                     .sort((p, q) => p - q);
+  const xs = cuts(bb.W, bb.E, "W", "E"), ys = cuts(bb.S, bb.N, "S", "N");
+  for(let i = 1; i < xs.length; i++) for(let j = 1; j < ys.length; j++){
+    const x = (xs[i - 1] + xs[i]) / 2, y = (ys[j - 1] + ys[j]) / 2;
+    if(!ok.some(r => r.bb.W <= x && x <= r.bb.E && r.bb.S <= y && y <= r.bb.N)) return false;
+  }
+  return true;
 }

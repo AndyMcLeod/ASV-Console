@@ -914,7 +914,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
     const up = grab("doUpload"), on = grab("onState"), rs = grab("renderSurveyTable"), re = grab("reapproachIfSetOff");
     const cm = grab("commitPattern"), ds = grab("deleteSurvey");
     const iHome = up.indexOf("if(home && !home.part.length){ waitHomeNothing(home); render(); return; }");
-    const iBare = up.indexOf('const r = await cmd("/api/cmd/upload");');
+    const iBare = up.indexOf('const r = await cmd("/api/cmd/upload", undefined, issuer);');   // (bare: no body - and who sent it, 2026-12-13)
     check("21. THE WIRING: Upload decides a wait at home BEFORE its bare post (which would load the whole saved plan), and "
           + "both of its posts ask the loiter only for a hold she is to wait at; a wait point's disc is the one it was "
           + "found with; every taken upload goes through the one writer of the record; a release from far routes its "
@@ -1017,7 +1017,7 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
           () => atWait === 20.5 && asked.length === 1 && asked[0][0] === W.lat && asked[0][2] === 0.29 && lowNow === 0.1
                 && wider === 48.8 && moved === 2 && none === 2 && threw === 48.8
                 && elsewhere === 48.8 && noLevel === 48.8 && home === 48.8 && noRec === 48.8 && unasked === 0 && empty === null
-                && sites.every((f) => /hold_clear_m: tailHoldClear\((route|tail)\),\s*\n\s*\.\.\.\(tailEndsAtHold\((route|tail)\) \? \{completion: "loiter"\} : \{\}\)\}\);/.test(f)
+                && sites.every((f) => /hold_clear_m: tailHoldClear\((route|tail)\),\s*\n\s*\.\.\.\(tailEndsAtHold\((route|tail)\) \? \{completion: "loiter"\} : \{\}\)\}(,[^;]*)?\);/.test(f)   // (then who sent it, 2026-12-13)
                                       && !/hold_clear_m: holdClearAt\((route|tail)\[/.test(f)),
           () => JSON.stringify({ atWait, asked, lowNow, wider, moved, none, threw, elsewhere, noLevel, home, noRec, unasked, empty }));
   }

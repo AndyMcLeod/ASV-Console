@@ -961,6 +961,22 @@ check("22. a command says WHO (the tab's first 8 characters), when it was RECEIV
       lambda: c[0]["client"] == "abcdefgh" and c[0]["rx_t"] == 1234.568 and c[0]["ms"] == 12.3
       and not (set(c[1]) & {"client", "rx_t", "ms"}),
       lambda: json.dumps(c))
+# 22c. WHO GAVE THE ORDER, AND WHY (2026-12-13): the source do_POST read from the page's X-ASV-Src - a token, or "unknown"
+# for a command that came with none, decided there (_order_source), not here - and its reason, written beside the tab
+# and outside the body; a call without them still writes neither (22's second record).
+# PROVEN BY MUTATION (2026-12-13, a sidecar app): the record not writing src, and not cutting why, each -> 22c.
+LS = new_log()
+LS.command("/api/cmd/speed", {"speed": "low"}, 200, client="abcdefgh", src="governor", why="role transit; " + "w" * 300)
+LS.command("/api/cmd/stop", {}, 200, src="unknown")
+LS.command("/api/cmd/hold", {}, 200, src=None, why=None)
+cs = kinds(LS, "command")
+check("22c. ... and WHO GAVE IT, AND WHY: the source and its reason written as `src` and `why` beside the tab, outside the "
+      "body, the reason cut to 200 - \"unknown\" written as given - and a call without them writes neither",
+      lambda: cs[0]["src"] == "governor" and cs[0]["why"] == ("role transit; " + "w" * 300)[:200]
+      and cs[0]["body"] == {"speed": "low"} and cs[0]["client"] == "abcdefgh"
+      and cs[1]["src"] == "unknown" and "why" not in cs[1] and not (set(cs[2]) & {"src", "why"})
+      and not (set(c[1]) & {"src", "why"}),
+      lambda: json.dumps(cs)[:400])
 import inspect
 _post_src = inspect.getsource(A.Handler.do_POST)
 check("22b. ... and `ms` is timed by perf_counter, not monotonic: on Windows monotonic is GetTickCount64, which steps every "

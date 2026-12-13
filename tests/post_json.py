@@ -78,7 +78,7 @@ def _crash_report(_t, _e, _tb):
 sys.excepthook = _crash_report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.join(HERE, "..")
+APP = os.environ.get("ASV_APP") or os.path.join(HERE, "..")     # ASV_APP: a copy, for a mutation run (check 17's)
 sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(HERE, "lib"))
 from console_state import ConsoleState  # noqa: E402
@@ -124,10 +124,12 @@ class _Log:                                        # the session recorder's comm
     def __init__(self):
         self.commands = []
         self.bodies = []                           # what each record carries (check 16: no NaN in it)
+        self.kws = []                              # its attribution - the source and the reason among it (check 17)
 
     def command(self, path, body, code, error, **kw):   # client / rx_t / ms: the attribution (mission record, 2026-11-05)
         self.commands.append((path, code, error))
         self.bodies.append(body)
+        self.kws.append(kw)
 
     def __getattr__(self, name):                   # every other recorder call is a no-op here
         return lambda *a, **k: None
@@ -513,6 +515,109 @@ check("16. A NUMBER JSON DOES NOT CARRY, OR ONE NO FLOAT HOLDS, IS REFUSED AT TH
       lambda: "not refused at the door: %s; armed %s; records %s; stop %s (%s), estop %s (latched %s)"
       % (bad16 or "none", armed16, {k: (v if isinstance(v, str) else len(v)) for k, v in strict16.items()}, s16s,
          stopped16, s16e, latched16))
+
+# 17. WHO GAVE THE ORDER, AND WHY (2026-12-13, the plan of 2026-12-12). The page names each command's source in two request
+# headers - X-ASV-Src, a token of its closed list, and X-ASV-Why, the reason percent-encoded - and the console RECORDS them
+# beside the tab and acts on neither: the same Stop sent six ways answers 200 with the same state every time, the
+# dispatcher is handed exactly (path, body), and the recorded body holds no source. ONE RULE FOR A TOKEN - lowercase
+# ASCII matching [a-z][a-z0-9_]{0,23}, matched EXACTLY - so an upper-case token, one too long, raw non-ASCII bytes and no
+# header at all each record "unknown" (never "operator"); the reason is decoded (percent-encoded UTF-8, or raw UTF-8
+# bytes from a hand-made client), one line, cut to 200. A path off /api/cmd/* records a source only when one was sent.
+# PROVEN BY MUTATION (2026-12-13, a sidecar app - this suite reads ASV_APP since): the token written unchecked, the token
+# case-folded, an order with no source recorded operator, the reason not cut, the source handed to the dispatcher in the
+# body, and the source and reason not handed to the record, each -> 17 (the last -> 17b too); the helper raising on an
+# undecodable reason -> 17b; control characters kept -> 17b, once it carried an escape (str.split() closes up a line
+# break and a tab by itself, so with those alone that mutant survived).
+def post_h(path, body, extra):
+    raw = json.dumps(body).encode("utf-8")
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    c.putrequest("POST", path, skip_accept_encoding=True)
+    c.putheader("Content-Length", str(len(raw)))
+    c.putheader("Content-Type", "application/json")
+    for k, v in extra:
+        c.putheader(k, v)
+    c.endheaders(raw)
+    r = c.getresponse()
+    text = r.read().decode("utf-8", "replace")
+    c.close()
+    return r.status, json.loads(text)
+
+
+_dispatched = []
+_real_dispatch = _C.Handler._dispatch_post
+
+
+def _spy_dispatch(self, path, body):
+    _dispatched.append((path, body))
+    return _real_dispatch(self, path, body)
+
+
+_C.Handler._dispatch_post = _spy_dispatch
+WHY17 = "arrival lead 92 m — drift-in"
+SIX17 = [("operator", [("X-ASV-Src", "operator"), ("X-ASV-Why", "arrival%20lead%2092%20m%20%E2%80%94%20drift-in")]),
+         ("governor", [("X-ASV-Src", "governor"), ("X-ASV-Why", "y" * 500)]),
+         ("upper", [("X-ASV-Src", "GOVERNOR")]),
+         ("long", [("X-ASV-Src", "g" * 25)]),
+         ("raw", [("X-ASV-Src", "govérnor".encode("utf-8")), ("X-ASV-Why", "été".encode("utf-8"))]),
+         ("none", [])]
+n17 = len(LOG.commands)
+out17 = []
+for name, hdrs in SIX17:
+    del _dispatched[:]
+    st17, obj17 = post_h("/api/cmd/stop", {"note": "x"}, hdrs)
+    out17.append({"name": name, "code": st17, "run": (obj17.get("state") or {}).get("run") if isinstance(obj17, dict) else None,
+                  "dispatched": list(_dispatched)})
+rec17 = LOG.kws[n17:n17 + len(SIX17)]
+bodies17 = LOG.bodies[n17:n17 + len(SIX17)]
+st_m, _ = post_h("/api/ais/radius", {"km": 25}, [])
+st_m2, _ = post_h("/api/ais/radius", {"km": 25}, [("X-ASV-Src", "Operator")])
+rec17m = LOG.kws[-2:]
+_C.Handler._dispatch_post = _real_dispatch
+srcs17 = [k.get("src") for k in rec17]
+whys17 = [k.get("why") for k in rec17]
+check("17. WHO GAVE THE ORDER, AND WHY, IS RECORDED AND NEVER ACTED ON: the same Stop with X-ASV-Src operator, governor, "
+      "an upper-case token, 25 characters, raw non-ASCII bytes and none - each 200 with the same run state, the "
+      "dispatcher handed exactly (path, body), the recorded body holding no source - records operator, governor, unknown, "
+      "unknown, unknown, unknown; the reason decoded (percent-encoded UTF-8, raw UTF-8) and cut to 200; off /api/cmd/* "
+      "a source only when one was sent",
+      lambda: all(o["code"] == 200 for o in out17) and len(set(o["run"] for o in out17)) == 1
+      and all(o["dispatched"] == [("/api/cmd/stop", {"note": "x"})] for o in out17)
+      and all(b == {"note": "x"} for b in bodies17)
+      and srcs17 == ["operator", "governor", "unknown", "unknown", "unknown", "unknown"]
+      and whys17[0] == WHY17 and whys17[1] == "y" * 200 and whys17[2:4] == [None, None]
+      and whys17[4] == "été" and whys17[5] is None
+      and st_m == 200 and st_m2 == 200 and rec17m[0].get("src") is None and rec17m[1].get("src") == "unknown",
+      lambda: json.dumps({"codes": [o["code"] for o in out17], "runs": [o["run"] for o in out17], "srcs": srcs17,
+                          "whys": [(w[:30] + "...%d" % len(w)) if isinstance(w, str) else w for w in whys17],
+                          "dispatched": [o["dispatched"] for o in out17][:2], "bodies": bodies17[:2],
+                          "off_cmd": [rec17m[0].get("src"), rec17m[1].get("src")]}, ensure_ascii=True))
+
+# 17b. A REASON THAT IS NOT CLEAN TEXT IS STILL RECORDED, AND THE ORDER STILL ANSWERED (2026-12-13). The record is written
+# after the order was carried out and before its answer goes back (do_POST), so a raise in _order_source would leave an
+# order the console had executed unanswered. Raw bytes that are not UTF-8, the percent-encoding of such bytes, and a
+# reason holding a line break, a tab, an escape and a right-to-left override each answer 200 and are recorded: U+FFFD
+# where a byte would not decode, a space for each control character, the format character dropped - one line a reader
+# can trust. (The escape is the one that proves the control-character step: str.split() already closes up a line break
+# and a tab, so a reason holding only those reads the same without it.)
+def _post17b(hdrs):
+    try:
+        return post_h("/api/cmd/stop", {}, hdrs)[0]
+    except Exception as e:                  # noqa: BLE001 - a connection dropped unanswered is the fault, reported
+        return type(e).__name__
+
+
+BAD17 = [[("X-ASV-Src", "guard"), ("X-ASV-Why", b"ok \xff\xfe end")],
+         [("X-ASV-Src", "guard"), ("X-ASV-Why", "ok%20%FF%FE%20end")],
+         [("X-ASV-Src", "guard"), ("X-ASV-Why", "a%0Ab%E2%80%AEc%09d%1Be")]]
+n17b = len(LOG.commands)
+codes17b = [_post17b(h) for h in BAD17]
+rec17b = LOG.kws[n17b:n17b + len(BAD17)]
+check("17b. ... and a reason that is not clean text is still recorded and the order still answered: raw bytes that are not "
+      "UTF-8 and their percent-encoding read with U+FFFD in their place, a line break, a tab and an escape read as "
+      "spaces, a right-to-left override dropped - each Stop answered 200",
+      lambda: codes17b == [200, 200, 200] and [k.get("src") for k in rec17b] == ["guard"] * 3
+      and [k.get("why") for k in rec17b] == ["ok \ufffd\ufffd end", "ok \ufffd\ufffd end", "a bc d e"],
+      lambda: json.dumps({"codes": codes17b, "whys": [k.get("why") for k in rec17b]}, ensure_ascii=True))
 
 check("10. ... and the console's telemetry loop ran this whole suite without a fault - a stand-in recorder that answers "
       "a value the loop reads with a function makes it raise on every frame while every check above still passes",

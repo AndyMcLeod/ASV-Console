@@ -37,6 +37,8 @@
 //   guard_resume.js crash on that one - which is why the record may use only its own names)
 // And (2026-12-13, the plan of 2026-12-12) client:model's `read` and `n_features`, whether the model's read landed whole and
 // the chart features it holds: dropped from the record -> 2b, 3 (and tests/guard_open_water.js 13, 13b, which own the rule).
+// And (2026-12-13, the plan of 2026-12-12, the chart image split along the route) client:chart_ink's `unread`, every
+// stretch asked for and not read, and a signature that carries the list, not the latest words - 4, 4b, 4c.
 // And (2026-12-13, the plan's G2, the page's part) the rung said again on a new boot id and on taking the post - 11
 // mutations RUN on a sidecar copy, all caught here, none by a crash: a new id resetting nothing, every frame with an id
 // resetting, the first frame a page sees resetting, the reset keeping the rung's prev, the id never remembered, a frame
@@ -122,7 +124,7 @@ function world(o = {}) {
     const lineDoneFrac = (L) => L.frac;
     let nogoShow = true;
     let chartInk = { key: null, lines: [], areas: [], detached: [], note: null, z: null, ms: 0, busy: false };
-    let chartReads = [], inkRefused = null, lockWaiver = null;
+    let chartReads = [], inkRefused = [], lockWaiver = null;
     let clearance = { m: null };
     let aisKoNote = null, aisKoStale = false, aisKoBlind = false, aisTorn = false, aisPolledAt = 0, aisVessels = [];
     let grant = null, S = { run: "idle" };
@@ -262,9 +264,9 @@ console.log("The page records what each decision was made against:");
   W.logNogoModel(); W.logNogoModel();
   const I = of(posts, "chart_ink"), r0 = I[0] && I[0].body.data;
   nogo.enf = { ...nogo.enf, land: false }; W.logNogoModel();          // structures off: the ink is no longer folded
-  W.set.inkRefused({ bb: {}, why: "an area of 410 tiles, past the 256 a read may take" }); W.logNogoModel();
+  W.set.inkRefused([{ bb: { W: -157.9, S: 21.29, E: -157.89, N: 21.3 }, why: "an area of 410 tiles, past the 256 a read may take" }]); W.logNogoModel();
   W.set.chartInk({ key: null, lines: [], areas: [], detached: [], note: null, z: null, ms: 0, busy: false });
-  W.set.chartReads([]); W.set.inkRefused(null); W.logNogoModel();   // a new extract over other water empties it
+  W.set.chartReads([]); W.set.inkRefused([]); W.logNogoModel();   // a new extract over other water empties it
   const J = of(posts, "chart_ink").map((p) => p.body.data);
   check("4. client:chart_ink is posted when the merged read CHANGES - not at boot when there is none - with its lines as "
         + "[lat,lon,lat,lon] and footprints as rings of [lat,lon] at 1e-6, the reads it merges, the detached marks counted "
@@ -273,13 +275,39 @@ console.log("The page records what each decision was made against:");
               && JSON.stringify(r0.lines) === "[[21.3,-157.88,21.301,-157.881235]]"
               && r0.areas.length === 1 && JSON.stringify(r0.areas[0][1]) === "[21.3021,-157.879]"
               && r0.reads.length === 1 && JSON.stringify(r0.reads[0]) === '{"key":"k1","bb":[-157.9,21.29,-157.87,21.31],"z":16,"got":20,"tiles":24,"ms":312}'
-              && r0.detached_n === 1 && r0.refused === null,
+              && r0.detached_n === 1 && r0.refused === null && JSON.stringify(r0.unread) === "[]",
         () => JSON.stringify(r0));
   check("4b. ... and again when the structure toggle stops it being folded, when a read is REFUSED, and when a new "
         + "extract EMPTIES it - the replay must not fold ink the console did not use",
         () => J.length === 4 && J[1].folded === false && J[1].key === "k1" && J[2].refused === "an area of 410 tiles, past the 256 a read may take"
               && J[3].key === null && J[3].lines.length === 0 && J[3].reads.length === 0 && J[3].refused === null,
         () => JSON.stringify(J.map((d) => [d.key, d.folded, d.refused, d.lines.length])));
+}
+
+// 4c (2026-12-13, the plan of 2026-12-12). THE WATER NOT READ, EVERY STRETCH OF IT: `unread` - each box, its words, and
+// a count where two were joined - and the signature carries the list. It carried the one slot's words, so a second
+// refusal in the SAME words over other water was not news, and the replay never knew of it.
+{
+  const { W, posts } = world();
+  W.set.chartReads([{ key: "k1", bb: { W: -157.9, S: 21.29, E: -157.87, N: 21.31 }, z: 16, got: 20, tiles: 24, ms: 312, seq: 1,
+                      lines: [], areas: [], detached: [] }]);
+  W.set.chartInk({ key: "k1", z: 16, ms: 312, busy: false, note: "x", lines: [], areas: [], detached: [] });
+  W.logNogoModel();
+  const why = "only 3 of 48 chart tiles arrived in 15 s";
+  const u1 = { bb: { W: -157.9, S: 21.29, E: -157.89, N: 21.3 }, why };
+  const u2 = { bb: { W: -157.88, S: 21.29, E: -157.87, N: 21.3 }, why, n: 2 };
+  W.set.inkRefused([u1]); W.logNogoModel();
+  W.set.inkRefused([u1, u2]); W.logNogoModel();            // the same words over other water: news
+  W.logNogoModel();                                        // nothing changed: not
+  W.set.inkRefused([u2]); W.logNogoModel();                // the first one's water read since: news
+  const K = of(posts, "chart_ink").map((p) => p.body.data);
+  check("4c. client:chart_ink carries EVERY stretch asked for and not read (`unread`: its box, its words, a count where two "
+        + "were joined; `refused` still the latest words) and is posted again when a second refusal in the SAME words "
+        + "lands over other water, and when an entry goes - not when nothing changed",
+        () => K.length === 4 && JSON.stringify(K[0].unread) === "[]" && K[1].unread.length === 1 && K[2].unread.length === 2
+              && JSON.stringify(K[2].unread[1]) === JSON.stringify({ bb: [-157.88, 21.29, -157.87, 21.3], why, n: 2 })
+              && K[2].refused === why && K[3].unread.length === 1 && K[3].unread[0].n === 2,
+        () => JSON.stringify(K.map((d) => [d.refused, d.unread])));
 }
 
 // ---- 5. the supervising tab only --------------------------------------------------------------------------------- //

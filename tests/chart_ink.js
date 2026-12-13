@@ -36,7 +36,17 @@
 //     gate on the live sweep and was reported as a structure (check 5);
 //   * detached marks are REPORTED, never enforced (check 9);
 //   * and what is read off a picture is never presented as if it came from the ENC - its own
-//     kind, its own color, its own line on the readout (checks 12-15).
+//     kind, its own color, its own line on the readout (checks 12-15);
+//   * the water asked for and NOT read is a LIST, each entry gone only when a read's box holds
+//     it, and every ask SAYS what it did - read, read already, refused, failed, asked while
+//     another read was in flight (listed; it waits only within the command's budget), taken over
+//     an extract since replaced (dropped, listed), stopped (2026-12-13: checks 14j-14n).
+//     PROVEN BY MUTATION, 2026-12-13 - 16 page mutants caught here: an entry not dropped, the list emptied by any read
+//     or at a wider extract, unbounded, a joined count lost, the same box twice, entries counted not stretches (14j,
+//     14k, 14f); a busy box unsaid, never waiting, a Stop in the wait ignored, a Stop never seen (14l); a size refusal
+//     tagged late, a quiet ask's banner for a refusal or a throw (14n); a finally clearing another read's flag, a
+//     stale read kept (14m). (The never-waiting one first passed by hanging 14l - node exited 0 halfway through: the
+//     suite now says when it stops before its end.)
 //
 // MEASURED on the live chart before any of this was written: 670 x 670 m of New Castle at
 // 0.22 m/px gives 1,825 components, of which TWO survive - both real finger piers, 88° and
@@ -155,6 +165,15 @@ function __crash(e) {
 }
 process.on("uncaughtException", __crash);
 process.on("unhandledRejection", __crash);
+// ⚠ AND ONE THAT STOPS BEFORE ITS END IS REPORTED (2026-12-13, found by a mutant of the plan of 2026-12-12): an await
+// nothing will ever answer empties the event loop, and node exits 0 having run half the suite - it passed so, silently.
+let __finished = false;
+process.on("beforeExit", () => {
+  if (__finished) return;
+  console.log("  FAIL 0. the suite stopped before finishing - something waited on an answer it was never given");
+  console.log("\n1 CHECK(S) FAILED (stopped before finishing)");
+  process.exitCode = 1;
+});
 
 const fs = require("fs");
 const path = require("path");
@@ -964,27 +983,35 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
       return H.slice(i, k + 1);
     };
     const declOf = (re) => { const m = H.match(re); if (!m) throw new Error("anchor gone: " + re); return m[0]; };
+    // (2026-12-13: and the water not read, a list - inkUnread, inkWhy - a Stop asked while it waits for a read in flight
+    //  - inkGone - and a new extract's own two lines from refreshNogo, lifted as they stand, so a read in flight can meet
+    //  one: newExtract(wider). The budget's clock and wait are the world's own: `o.clock`, `o.wait`.)
+    const rnLines = (fnSrc("refreshNogo").match(/chartInk = \{key:null, lines:\[\], areas:\[\], detached:\[\], note:null, z:null, ms:0, busy:false\};\s*if\(!wider\)\{[^}]*\}/) || [])[0];
+    if (!rnLines) throw new Error("anchor gone: refreshNogo's new-extract lines");
     const PAGE = [declOf(/^const CHART_INK_Z = [^;]*;/m), declOf(/^const CHART_INK_MIN_Z = [^;]*;/m),
-                  declOf(/^const CHART_INK_MAX_TILES = [^;]*;/m),
+                  declOf(/^const CHART_INK_MAX_TILES = [^;]*;/m), declOf(/^const CHART_INK_BUDGET_MS = [^;]*;/m),
                   "let chartInk = {key:null, lines:[], areas:[], detached:[], note:null, z:null, ms:0, busy:false};",
                   declOf(/^let chartReads = [^;]*;/m),
                   fnSrc("inkTileGrid"), fnSrc("refoldInk"), fnSrc("inkNote"), fnSrc("inkFoldNow"), fnSrc("inkFoldMoved"),
-                  fnSrc("ensureChartInk")].join("\n");
+                  fnSrc("inkWhy"), fnSrc("inkUnread"), fnSrc("inkGone"), fnSrc("ensureChartInk"),
+                  "function newExtract(wider){ " + rnLines + " }"].join("\n");
     // the model's rebuild, stubbed to what this suite needs of it: counted, and recording what it folded as the real
     // one does (rebuildNogo's `nogo.inkFold = inkFoldNow();`, pinned in 14h)
     // (a model WITH a keep-out, 2026-12-13: an empty model is in force now, and ensureChartInk reads nothing over one - a
     //  read keeps only marks touching a charted structure; tests/guard_open_water.js holds that. These checks are about
     //  the reads over a harbor's model, which has its piers: one keep-out stands in for them)
-    const inkWorld = (scan) => {
+    const inkWorld = (scan, o) => {
       const banners = [], nogo = { ready: true, band: "enc_harbour", ko: { polys: [{ kind: "a dock / pier" }], lines: [], points: [] } };
       let scans = 0, rebuilt = 0, inner = null;
       // eslint-disable-next-line no-new-func
       const w = new Function("nogo", "scanChartInk", "inkYield", "rebuildNogo", "updateNogoUI", "render", "showBanner",
-        "worldPx", "TILE", "coveringRead", "mergeReads", "INK_READS_MAX", "bboxContains",
-        "\"use strict\";\n" + PAGE + "\nreturn { run: ensureChartInk, ink: () => chartInk, reads: () => chartReads, inkFoldNow };")(
+        "worldPx", "TILE", "coveringRead", "mergeReads", "INK_READS_MAX", "bboxContains", "INK_PATH_MAX_BOXES", "inkClock", "inkWait",
+        "\"use strict\";\n" + PAGE + "\nreturn { run: ensureChartInk, ink: () => chartInk, reads: () => chartReads, inkFoldNow,"
+        + " unread: () => inkRefused, newExtract };")(
         nogo, async (bb) => { scans++; return scan(bb); }, async () => {},
         () => { rebuilt++; nogo.inkFold = inner.inkFoldNow(); }, () => {}, () => {}, (t) => banners.push(t),
-        G.worldPx, G.TILE, IR.coveringRead, IR.mergeReads, IR.INK_READS_MAX, bboxContains);
+        G.worldPx, G.TILE, IR.coveringRead, IR.mergeReads, IR.INK_READS_MAX, bboxContains, IR.INK_PATH_MAX_BOXES,
+        (o && o.clock) || (() => 0), (o && o.wait) || (async () => {}));
       inner = w;
       return { ...w, banners, nogo, scans: () => scans, rebuilt: () => rebuilt };
     };
@@ -1010,7 +1037,7 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
           + "and the readout both say this water was not read, and once it IS read the readout stops saying so",
           after.lines === 1 && after.reads === 1 && w14.scans() === 3
           && /already read over other water are kept/.test(after.banner)
-          && /the last water asked for was NOT read \(only 3 of 48 chart tiles arrived/.test(after.note || "")
+          && /; ⚠ 1 stretch asked for was NOT read \(only 3 of 48 chart tiles arrived/.test(after.note || "")
           && w14.reads().length === 2 && !/NOT read/.test(readNow),
           () => JSON.stringify({ after, scans: w14.scans(), readNow }));
 
@@ -1075,7 +1102,8 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
     check("14f. a NEW EXTRACT drops every read, not only the merged view of them - unless it is a wider extract of the "
           + "same chart, which keeps them and merges them back",
           /const wider = !!\(nogo\.bbox && bboxContains\(b, nogo\.bbox\) && nogo\.band === enc\.band\s*&& encWas && encWas\.minDepth === enc\.minDepth\);/.test(rn)
-          && /chartInk = \{key:null, lines:\[\], areas:\[\], detached:\[\], note:null, z:null, ms:0, busy:false\};\s*if\(!wider\)\{ chartReads = \[\]; inkRefused = null; \}/.test(rn)
+          && /chartInk = \{key:null, lines:\[\], areas:\[\], detached:\[\], note:null, z:null, ms:0, busy:false\};\s*if\(!wider\)\{ chartReads = \[\]; inkRefused = \[\]; \}/.test(rn)
+          && (rn.match(/inkRefused = /g) || []).length === 1
           && /if\(wider\) refoldInk\(\);[^\n]*\n[\s\S]{0,700}?rebuildNogo\(\);/.test(rn),
           "refreshNogo in static/asv.html");
 
@@ -1146,12 +1174,136 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
           + "it folded and every rebuild in ensureChartInk asks inkFoldMoved",
           () => JSON.stringify(R.map((r) => r[1])) === "[1,1,1,1,1,2]" && R[5][2] === 2 && foldsAll
                 && swapped.rebuilt === 2 && swapped.lines.length === 1 && swapped.lines[0] === fineH && swapped.fold[0] === fineH
-                && /the last water asked for was NOT read \(only 3 of 48/.test(refusedNote)
+                && /1 stretch asked for was NOT read \(only 3 of 48/.test(refusedNote)
                 && evicted.rebuilt === 3 && evicted.lines === 1 && evicted.fold === 1
                 && /const inkN = foldChartInk\(nogo\.ko, nogo\.frame\);\s*nogo\.inkFold = inkFoldNow\(\);/.test(rb14h)
                 && (eci.match(/rebuildNogo\(\)/g) || []).length === 3 && (eci.match(/if\(inkFoldMoved\(\)\) rebuildNogo\(\);/g) || []).length === 3,
           () => JSON.stringify({ R, foldsAll, evicted, swapped: [swapped.rebuilt, swapped.lines.length, swapped.lines[0] === fineH],
                                  note: refusedNote.slice(-80) }));
+
+    // ── 14j-14n. THE WATER NOT READ IS A LIST, AND ensureChartInk SAYS WHAT IT DID (2026-12-13, the plan of 2026-12-12) ──
+    // `inkRefused` was ONE slot: a second refusal overwrote the first, and a read of the second's water cleared the slot -
+    // the readout then said all the water asked for was read while the first was not. A command's reads along a way ask
+    // many boxes now, so it is a list (inkUnread), each entry dropped only by a later read whose box holds it.
+    const why1 = "only 1 of 48 chart tiles arrived in 15 s", why2 = "only 2 of 48 chart tiles arrived in 15 s";
+    let aT = 0, bT = 0;
+    const w14j = inkWorld((bb) => bb === A ? (++aT === 1 ? { refused: why1 } : read(19, []))
+                                : bb === B ? (++bT === 1 ? { refused: why2 } : read(19, [])) : read(17, []));
+    const r14j = [await w14j.run(A), await w14j.run(B)];
+    const both = w14j.unread().map((u) => u.why);
+    r14j.push(await w14j.run(B));                // B read: A's entry stays
+    const afterB = { n: w14j.unread().length, why: (w14j.unread()[0] || {}).why, note: w14j.ink().note || "" };
+    r14j.push(await w14j.run(BIG));              // a read whose box HOLDS A: A's entry goes
+    const afterBig = { n: w14j.unread().length, note: w14j.ink().note || "" };
+    // and bounded as the reads are: past INK_READS_MAX entries the two oldest are joined, the count kept whole
+    const w14jb = inkWorld(() => ({ refused: why1 }));
+    const many = Array.from({ length: IR.INK_READS_MAX + 1 }, (_, n) => box(43.0 + n * 0.004, -70.7, 0.003));
+    for (const bx of many) await w14jb.run(bx);
+    await w14jb.run(many[many.length - 1]);      // the same box again replaces its entry: no growth
+    const U = w14jb.unread(), total = U.reduce((s, u) => s + (u.n || 1), 0);
+    check("14j. THE WATER NOT READ IS A LIST: two refusals are both listed, and reading the SECOND's water leaves the "
+          + "first's - the readout still saying 1 stretch was not read, in its words - until a read whose box holds it; "
+          + "past INK_READS_MAX entries the two oldest are joined into one over both, the count kept whole; the same box "
+          + "again replaces its entry; each ask says what it did",
+          () => JSON.stringify(both) === JSON.stringify([why1, why2]) && afterB.n === 1 && afterB.why === why1
+                && /; ⚠ 1 stretch asked for was NOT read \(only 1 of 48/.test(afterB.note)
+                && afterBig.n === 0 && !/NOT read/.test(afterBig.note)
+                && JSON.stringify(r14j.map((r) => r.did + (r.tag ? ":" + r.tag : ""))) === '["refused:late","refused:late","read","read"]'
+                && U.length === IR.INK_READS_MAX && total === IR.INK_READS_MAX + 1 && U[0].n === 2
+                && U[0].bb.S === many[0].S && U[0].bb.N === many[1].N
+                && new RegExp("^" + (IR.INK_READS_MAX + 1) + " stretches asked for were NOT read").test(w14jb.ink().note || ""),
+          () => JSON.stringify({ both, afterB, afterBig, did: r14j, bound: [U.length, total, U[0] && U[0].n], note: (w14jb.ink().note || "").slice(0, 80) }));
+
+    // 14k. A WIDER EXTRACT KEEPS THE LIST, as it keeps the reads; one that is not wider empties both (refreshNogo's own
+    //      two lines, lifted into the world: newExtract)
+    const w14k = inkWorld((bb) => bb === A ? read(19, [pier(43.081, -70.709, 40)]) : { refused: why2 });
+    await w14k.run(A); await w14k.run(B);
+    w14k.newExtract(true);
+    const keptWider = { reads: w14k.reads().length, unread: w14k.unread().length };
+    w14k.newExtract(false);
+    check("14k. A WIDER EXTRACT KEEPS THE WATER NOT READ, as it keeps the reads; an extract that is not wider empties both",
+          () => keptWider.reads === 1 && keptWider.unread === 1 && w14k.reads().length === 0 && w14k.unread().length === 0,
+          () => JSON.stringify({ keptWider, after: [w14k.reads().length, w14k.unread().length] }));
+
+    // 14l. A BOX ASKED WHILE ANOTHER READ IS IN FLIGHT returned at once, unsaid and unlisted - the readout then said that
+    //      water was read. Listed now (no banner: the command's read along its way says once); it waits only within the
+    //      command's budget (`waitMs`, on the world's clock), and a Stop ends the wait - not listed, nothing said.
+    const gate = () => { let open; const p = new Promise((res) => { open = res; }); return { p, open }; };
+    const flight = (o) => {
+      const g = gate();
+      const w = inkWorld((bb) => bb === A ? g.p.then(() => read(19, [pier(43.081, -70.709, 40)])) : read(19, []), o);
+      return { w, g };
+    };
+    const f1 = flight();
+    const inA1 = f1.w.run(A);
+    const busy1 = await f1.w.run(B);
+    const listed1 = f1.w.unread().map((u) => u.why);
+    f1.g.open(); await inA1;
+    let clk = 0, release = null;
+    const f2 = flight({ clock: () => clk, wait: async (ms) => { clk += ms; if (clk >= 1000 && release) release(); } });
+    release = f2.g.open;
+    const inA2 = f2.w.run(A);
+    const waited = await f2.w.run(B, { waitMs: 30000 });
+    f2.g.open(); await inA2;                     // (released here too: an ask that never waited must fail here, not hang)
+    const waitedAt = clk;
+    clk = 0;
+    let stop3 = false;
+    const f3 = flight({ clock: () => clk, wait: async (ms) => { clk += ms; if (clk >= 500) stop3 = true; } });
+    const inA3 = f3.w.run(A);
+    const stopped3 = await f3.w.run(B, { waitMs: 30000, read: { gone: () => stop3 } });
+    f3.g.open(); await inA3;
+    clk = 0;
+    const f4 = flight({ clock: () => clk, wait: async (ms) => { clk += ms; } });
+    const inA4 = f4.w.run(A);
+    const late4 = await f4.w.run(B, { waitMs: 2000 });
+    f4.g.open(); await inA4;
+    check("14l. A BOX ASKED WHILE ANOTHER READ IS IN FLIGHT is LISTED as not read, no banner; with budget left it WAITS "
+          + "for that read and then reads its own; a Stop ends the wait (not listed); past what is left it is listed",
+          () => busy1.did === "busy" && listed1.length === 1 && /another chart read was in flight/.test(listed1[0]) && f1.w.scans() === 1
+                && !f1.w.banners.some((b) => /NOT COMPARED/.test(b))
+                && waited.did === "read" && waitedAt >= 1000 && waitedAt < 30000 && f2.w.scans() === 2 && f2.w.unread().length === 0
+                && stopped3.did === "stopped" && f3.w.unread().length === 0 && f3.w.scans() === 1
+                && late4.did === "busy" && clk >= 2000 && f4.w.unread().length === 1 && f4.w.scans() === 1,
+          () => JSON.stringify({ busy1, listed1, waited, waitedAt, stopped3, late4, scans: [f1.w.scans(), f2.w.scans(), f3.w.scans(), f4.w.scans()] }));
+
+    // 14m. A READ IN FLIGHT DURING A NEW EXTRACT: the extract replaces `chartInk` (not busy) and, not wider, the reads;
+    //      the read in flight then (a) pushed its result into the NEW extract's list, though taken over the old mask, and
+    //      (b) cleared in its `finally` the flag of a read begun after it. Its result is dropped and its water listed; the
+    //      flag is its own (a token), so the later read's stays up while that read runs.
+    const g5 = gate(), g6 = gate();
+    const w14m = inkWorld((bb) => bb === A ? g5.p.then(() => read(19, [pier(43.081, -70.709, 40)]))
+                                : bb === B ? g6.p.then(() => read(19, [])) : read(19, []));
+    const first = w14m.run(A);
+    w14m.newExtract(false);
+    const second = w14m.run(B);
+    g5.open();
+    const r5 = await first;
+    const busyAfter = !!w14m.ink().busy, third = await w14m.run(C);
+    g6.open();
+    const r6 = await second;
+    check("14m. A READ IN FLIGHT DURING A NEW EXTRACT: its result is NOT kept in the new extract's reads (its water listed "
+          + "as not read), and it does not clear the flag of the read begun after it - a third ask meanwhile is told "
+          + "another read is in flight; the later read lands and the flag comes down",
+          () => r5.did === "stale" && w14m.unread().length === 2 && /read again while this read was in flight/.test(w14m.unread()[0].why)
+                && busyAfter && third.did === "busy" && r6.did === "read"
+                && w14m.reads().length === 1 && w14m.reads()[0].bb === B && w14m.ink().lines.length === 0 && !w14m.ink().busy,
+          () => JSON.stringify({ r5, busyAfter, third, r6, reads: w14m.reads().map((r) => r.bb === B ? "B" : "?"), unread: w14m.unread() }));
+
+    // 14n. A READ ALONG A WAY ASKS QUIETLY: a refusal or a throw raises no banner of its own (the way says once,
+    //      inkPartSay - tests/ink_reads.js 13-21) but is listed all the same; water read already, or a model with no
+    //      keep-out to read against, are said as such - and the second is NOT water left unread
+    const q1 = inkWorld(() => ({ refused: why1 })), q2 = inkWorld(throws);
+    const q3 = inkWorld(() => ({ refused: "the area is too large to read the chart image at a useful scale (2430 tiles at z17)", size: true }));
+    const qr = [await q1.run(B, { quiet: true }), await q2.run(B, { quiet: true }), await q3.run(B, { quiet: true })];
+    const q4 = inkWorld(() => read(19, [])); await q4.run(A); const cov = await q4.run(A);
+    const q5 = inkWorld(() => read(19, [])); q5.nogo.ko = { polys: [], lines: [], points: [] };
+    const none5 = await q5.run(A);
+    check("14n. A QUIET ASK (a read along a way) raises no banner for a refusal or a throw, and lists the water all the same; "
+          + "each says what it did - tiles late, too large, failed; read already; nothing to read against (not listed)",
+          () => [q1, q2, q3].every((w) => !w.banners.length && w.unread().length === 1)
+                && JSON.stringify(qr.map((r) => r.did + ":" + r.tag)) === '["refused:late","failed:failed","refused:size"]'
+                && cov.did === "covered" && q4.scans() === 1 && none5.did === "none" && q5.unread().length === 0 && q5.scans() === 0,
+          () => JSON.stringify({ qr, cov, none5, banners: [q1, q2, q3].map((w) => w.banners.length) }));
   }
 
   // 14i (2026-11-14, the Castine Upload rehearsed in a hidden tab). THE READ HANDS THE PAGE BACK BY MESSAGE, NOT BY TIMER.
@@ -1275,6 +1427,7 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
           () => base.structures.length + " structure(s) either way");
   }
 
+  __finished = true;
   console.log("");
   console.log(fails ? (fails + " CHECK(S) FAILED of " + ran) : ("all " + ran + " checks pass"));
   process.exit(fails ? 1 : 0);

@@ -284,9 +284,12 @@ function applyReply(p, pr) {
     return r;
   });
 }
-function cmd(p, b) {
+function cmd(p, b, iss) {
   // `completion` (3b): an upload's end action, recorded only when asked for - 10b reads its absence, 10c its value
-  sent.push({ p, speed: b && b.speed, route: b && b.route, ...(b && "completion" in b ? { completion: b.completion } : {}) });
+  // `iss` (9b): the source and the reason the order was handed - the page sends them as two request headers - and
+  // `release`, the start's supervisor_release, which only an operator's start sends
+  sent.push({ p, speed: b && b.speed, route: b && b.route, ...(b && "completion" in b ? { completion: b.completion } : {}),
+              iss, release: !!(b && b.supervisor_release) });
   // ⚠ THE HOLD IS MODELED, NOT JUST RECORDED, AND THAT IS WHAT MAKES CHECK 6 REAL. On the
   // vessel `hold` uploads a one-waypoint plan over the survey, so `wp_index` becomes 0 and
   // describes the hold. With a stub that only records, moving markGuardHeld to AFTER the
@@ -979,6 +982,16 @@ async function resumeFrom(opts) {
             + "pause she takes off at the transit speed the moment the upload lands"
             + (r.raised ? "; THREW " + r.raised : "") + (r.banners.length ? "; banners " + JSON.stringify(r.banners) : ""));
 
+  // 9b. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the RESUME on the guard bar is the operator's press - every one
+  // of its four orders says so, and names the button - and its Start, the operator's, releases a stand-down (the
+  // console's own return carries "resume" and releases none: tests/ais_avoid.js 3g). Two facts, both true here.
+  const who9 = ["/api/cmd/pause", "/api/cmd/upload", "/api/cmd/speed", "/api/cmd/start"].map((q) => r.sent.find((x) => x.p === q));
+  check("9b. ... and each of the four says the operator gave it - RESUME the held survey on the guard bar - its Start "
+        + "releasing a stand-down, as only an operator's start does",
+        () => who9.every((x) => x && x.iss && x.iss.src === "operator" && x.iss.why === "RESUME the held survey on the guard bar")
+              && who9[3].release === true && who9.slice(0, 3).every((x) => x.release === false),
+        () => JSON.stringify(who9.map((x) => x && [x.p, x.iss, x.release])));
+
   const rte = (r.up && r.up.route) || [];
   check("10. it uploads the REMAINDER, not the survey",
         () => rte.length === 4 && distTo(rte[1], LINE_E.b) < 0.5,
@@ -1061,6 +1074,13 @@ async function resumeFrom(opts) {
         () => "sent " + JSON.stringify(bad.paths) + " - she is paused beside the very "
             + "feature the console stopped her off, and a paused boat does not "
             + "station-keep, it drifts. The offer stays up: " + (guardHeld ? "yes" : "NO"));
+  // 14w. WHO GAVE THE HOLD-BACK (2026-12-13): the hold that puts her back on station after a refused upload is part of the
+  // operator's press - the same source - and says why: the remainder was not taken.
+  // (and 15b's, below: a resume whose LOW was refused does not start - its hold says so)
+  const holdBack = bad.sent.filter((x) => x.p === "/api/cmd/hold").pop();
+  check("14w. ... and that hold says the operator's press gave it, and why - back on station: the remainder was not taken",
+        () => !!holdBack && !!holdBack.iss && holdBack.iss.src === "operator" && holdBack.iss.why === "back on station: the remainder was not taken",
+        () => JSON.stringify(holdBack && holdBack.iss));
 
   // ⚠ BEFORE THE FIRST COMMAND, or the guard re-holds her inside a frame and the button
   // reads as broken rather than as refused.
@@ -1069,7 +1089,7 @@ async function resumeFrom(opts) {
   check("15. the override is recorded before anything is commanded",
         () => !!guardOverride && guardOverride.slow === true
               && H.indexOf("guardOverride = {t: Date.now(), level: \"hold\"")
-                 < H.indexOf('await cmd("/api/cmd/pause")'),
+                 < H.indexOf('await cmd("/api/cmd/pause"'),   // (its source follows since 2026-12-13)
         () => "override " + JSON.stringify(guardOverride) + " - the hazard has not moved, "
             + "and the guard runs on every telemetry frame");
 
@@ -1083,6 +1103,11 @@ async function resumeFrom(opts) {
               && noLow.paths.lastIndexOf("/api/cmd/hold") > noLow.paths.indexOf("/api/cmd/speed")
               && noLow.banners.some(b => /COULD NOT RESUME/.test(b)) && !!guardHeld,
         () => JSON.stringify(noLow.paths) + "; offer still up: " + !!guardHeld);
+  const holdBack15 = noLow.sent.filter((x) => x.p === "/api/cmd/hold").pop();
+  check("15b2. ... and that hold says the operator's press gave it, and why - back on station: the resume did not start",
+        () => !!holdBack15 && !!holdBack15.iss && holdBack15.iss.src === "operator"
+              && holdBack15.iss.why === "back on station: the resume did not start",
+        () => JSON.stringify(holdBack15 && holdBack15.iss));
   // ── 15e-15h. RESUMING FROM AN ESCAPE ──
   // ⚠⚠ THE ESCAPE'S CLAIM ON THE THROTTLE OUTLIVED ITS EPISODE. escapeThrottle is released
   // by "a manual speed change, a fresh run or a Stop, and a commanded motion the vessel TOOK -
@@ -1518,6 +1543,67 @@ function finish() {
         () => noClaim === false && notes.length === n0,
         () => "returned " + noClaim + " and flashed " + (notes.length - n0) + " note(s); a "
             + "helper without its guard would announce a hand-back that never happened");
+}
+
+// ── 18e-18f. LEAVING REST: ONE SPEED ORDER, NOT TWO (2026-12-13, the plan of 2026-12-12) ──────────────────────
+// The guard and the governor in one world, frame by frame in onState's order (`clearanceGuard(); ...
+// speedGovernor();`). At rest she has no course over the ground and the ladder reads BLIND; on the first frames of the
+// commanded motion it reads clear, and the guard took that for the END of a slow-down - after its 4 s dwell it said
+// "Clear ahead again ..." and nulled `commandedSpeed`, and the governor sent the role speed AGAIN: two /api/cmd/speed
+// for one departure, the second an order nobody gave. tests/clearance_guard.js 15y2 pins the cause (that world runs no
+// governor); this counts the ORDERS, with this world's keys (transit flies "high"). 18f is the control on the same
+// frames: a boat the guard had SLOWED, then blind, then clear - there the release is real, the governor's order comes
+// at the end of the dwell, and it is the only one, so this world can see a re-assertion when one is due.
+// PROVEN BY MUTATION (2026-12-13, a sidecar page): the idle test removed, the idle path nulling commandedSpeed and the idle
+// path saying the note, each -> 18e; the clearance.slowed term dropped and blind no longer stored, each -> 18f.
+{
+  const RELEASE_MS = +(H.match(/const RELEASE_HOLD_MS = (\d+)/) || [])[1];
+  const realNow = Date.now; let clock = realNow() + 3600000;
+  const depart = (slowedFirst) => {
+    const t0 = clock;
+    mission = { lines: [], waypoints: [], speeds: { transit: "high", turn: "low", survey: "survey" },
+                approach_radius_m: 2 };
+    asv = ll(0, 0); runLineIdx = -1; curTurn = -1;
+    runRoute = [ll(0, 500), ll(0, 1000)]; window._wpIndex = 0;          // a transit due north, open water to 2 km
+    nogo = { ready: true, frame: ref, ko: wall(2000), buffer: 5 };
+    __clr = { m: 1995, kind: "a dock / pier", info: null };
+    clearance = { m: 1995, kind: "a dock / pier", closing: false, slowed: !!slowedFirst, prev: null, info: null };
+    guardLevel = "clear"; guardOverride = null; guardHeld = null; guardActedAt = 0; holdWant = null;
+    resumeSlow = false; escapeThrottle = false; commandedSpeed = slowedFirst ? "low" : null;
+    edgeSpentM = 999; edgeCount = 0; guardEdgeAt = 0; edgeSearchAt = 0; refuse = null; lost = null;
+    notes = []; banners = []; planIntent = { why: [] };
+    const orders = [];
+    const frame = (t, sog, cog) => {
+      clock = t0 + t;
+      S = { armed: true, estop: false, run: "running", behavior: "transit", wp_total: 2, wp_index: 0,
+            status: { cog_deg: cog, sog_kn: sog, heading_deg: 0, env_set_deg: 0, env_set_kn: 0,
+                      holding: false, drifting: false } };
+      sent = [];
+      tryIt(() => clearanceGuard()); tryIt(() => speedGovernor());
+      for (const x of sent) if (x.p === "/api/cmd/speed") orders.push({ t, speed: x.speed });
+    };
+    frame(0, 0, null);                                                       // at rest: no course, BLIND
+    for (let t = 250; t <= 250 + RELEASE_MS + 1000; t += 250) frame(t, 14.0, 0);   // under way, clear water
+    clock = t0 + 3600000;
+    return { orders, said: notes.filter((n) => /Clear ahead again/.test(n)).length };
+  };
+  try {
+    Date.now = () => clock;
+    const plain = depart(false), held = depart(true);
+    check("18e. LEAVING REST SENDS ONE SPEED ORDER, NOT TWO: the governor's role speed on the first frame, and nothing "
+          + "after it for RELEASE_HOLD_MS + 1 s under way - no 'Clear ahead again' re-assertion",
+          () => plain.orders.length === 1 && plain.orders[0].t === 0 && plain.orders[0].speed === "high"
+                && plain.said === 0,
+          () => "speed orders " + JSON.stringify(plain.orders) + " (t in ms from the frame at rest), the release note "
+              + plain.said + " time(s). Before the fix: a second 'high' at the end of the 4 s dwell, after 'Clear ahead "
+              + "again' nulled the governor's record of having sent it");
+    check("18f. ... CONTROL, the same frames for a boat the guard had SLOWED: the release is real, the note is said once, "
+          + "and the governor's order comes at the end of the dwell - the one order of the run",
+          () => held.orders.length === 1 && held.orders[0].t >= RELEASE_MS && held.orders[0].speed === "high"
+                && held.said === 1,
+          () => "speed orders " + JSON.stringify(held.orders) + ", the release note " + held.said + " time(s)");
+  } finally { Date.now = realNow; }
+  guardLevel = "clear"; clearance.slowed = false; commandedSpeed = null; sent = []; notes = [];
 }
 
 // ── 19-20. SAID OUT LOUD, BOTH WAYS ROUND ──────────────────────────────────────────

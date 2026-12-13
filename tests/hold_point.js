@@ -454,7 +454,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
         + "sends the certified disc with it",
         () => /const hp = plan\.route\[plan\.route\.length-1\]/.test(goTo)
               // posted through routeCmd since 2026-10-06 (the in-flight count the guard's look-ahead reads)
-              && /routeCmd\("\/api\/cmd\/goto", \{lat:hp\.lat, lon:hp\.lon, route:plan\.route, hold_clear_m:plan\.holdClear,[\s\S]{0,120}?\}\)/.test(goTo)
+              && /routeCmd\("\/api\/cmd\/goto", \{lat:hp\.lat, lon:hp\.lon, route:plan\.route, hold_clear_m:plan\.holdClear,[\s\S]{0,120}?\}(,[^;]{0,60})?\)/.test(goTo)
               && !/\{lat:target\.lat, lon:target\.lon, route/.test(goTo)
               // the hold options plus the transit standoff (2026-09-26; the turn radius at the plan speed, 2026-10-06), to the
               // route worker and to the page's own search beside it (2026-10-12, tests/route_worker.js)
@@ -467,15 +467,15 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
   const BH = PAGE.indexOf('$("#b_hold").onclick');
   const BHOLD_SRC = noComments(PAGE.slice(BH, PAGE.indexOf('$("#', BH + 10)));
   check("9b. ... and RTH, Transit, Hold and the guard's hold rung all send it too",
-        () => /routeCmd\("\/api\/cmd\/rth", \{route:plan\.route, hold_clear_m:plan\.holdClear,[\s\S]{0,120}?\}\)/.test(rth)
+        () => /routeCmd\("\/api\/cmd\/rth", \{route:plan\.route, hold_clear_m:plan\.holdClear,[\s\S]{0,120}?\}(,[^;]{0,60})?\)/.test(rth)
               && /tgt = transit\[transit\.length-1\], o = holdOpts\(\)/.test(tran) && /ht = passageHoldTarget\(tgt, o\);/.test(tran)
               && /\{op: "holdRoute", args: \{target: tgt, holdOpts: o,/.test(tran)
-              && /routeCmd\("\/api\/cmd\/transit", \{route: plan\.route, hold_clear_m: plan\.holdClear,[\s\S]{0,120}?\}\)/.test(tran)
-              && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}\)/.test(guard)
+              && /routeCmd\("\/api\/cmd\/transit", \{route: plan\.route, hold_clear_m: plan\.holdClear,[\s\S]{0,120}?\}(,[^;]{0,60})?\)/.test(tran)
+              && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}(, \{[^}]*\})?\)/.test(guard)
               // ⚠ THE WHOLE HANDLER, NOT A 300-CHARACTER WINDOW. #b_hold grew a comment
               // when it started reading its command's answer, and the post fell outside
               // the window - a check measuring distance rather than the property.
-              && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}\)/.test(BHOLD_SRC),
+              && /cmd\("\/api\/cmd\/hold", \{hold_clear_m: holdClearAt\(asv\)\}(, \{[^}]*\})?\)/.test(BHOLD_SRC),
         "every holding command tells the vessel how much water it has");
   // 9b2. ... AND THE DISC A PLANNED HOLD SENDS COUNTS THE CONTACTS (2026-09-29). The plan's disc is measured in
   // passageKo's model - the chart's, and the vessels not under way in the plan's read (a drawn transit's since
@@ -538,7 +538,7 @@ check("5. holdClearM is the water round a point LESS the buffer: 12 m off the fa
               // (the phase 4 review: stood down only between a Continue's TAKEN upload and its Start, and not for long -
               //  never by the button's own latch, which is up through every question it asks)
               && /if\(continueStartPending\(\)\) return;/.test(re) && !/continueHoldBusy/.test(re)
-              && /routeCmd\("\/api\/cmd\/reapproach", body\)/.test(re)
+              && /routeCmd\("\/api\/cmd\/reapproach", body(, \{[^}]*\})?\)/.test(re)
               && /planNogoRoute\(/.test(re),
         "a re-approach sent to a boat the operator is driving is a control the console was never given");
   check("11b. ... one in flight at a time, with a floor between them",
@@ -598,7 +598,8 @@ async function check21() {
   const body = [
     "let aisKoDrawn = [];",
     "const supervising = () => W.supervising;",
-    "function cmd(p, b){ W.sent.push({ p, b }); return Promise.resolve(W.reply(p, b)); }",
+    // (with the source and the reason each order was handed - 21g - which the page sends as two request headers)
+    "function cmd(p, b, iss){ W.sent.push({ p, b, iss }); return Promise.resolve(W.reply(p, b)); }",
     grab(PAGE21, "took"),
     "const flashNote = (m) => W.notes.push(m), showBanner = (m) => W.banners.push(m);",
     "const logClient = (k, d) => W.logged.push({ kind: k, data: d });",
@@ -640,6 +641,7 @@ async function check21() {
     M.setAis([hullAt(8)]); await step(); took();                    // and 8 m: said once, not again
     const crowded = W.banners.filter(x => /HOLD POINT CROWDED/.test(x)).length;
     M.setAis([]); await step(); const backTo = W.sent[W.sent.length - 1].b.hold_clear_m; took();   // she leaves
+    const backWho = W.sent[W.sent.length - 1].iss;                  // (21g)
     const backNote = W.notes[W.notes.length - 1] || "";
     check("21. a contact that moors in the water round her hold point SHRINKS the disc the vessel holds - to her less the buffer, sent with a note naming her, said and logged - where open water sent nothing; and it is paced, not re-sent every frame",
           nOpen === 0 && first.length === 1 && first[0].p === "/api/cmd/hold_clear"
@@ -681,6 +683,26 @@ async function check21() {
     check("21e. ... and a REFUSED re-certification claims nothing - no RE-CERTIFIED note - and is tried again after the pace, not given up",
           tries === 2 && !W.notes.some(n => /RE-CERTIFIED/.test(n)),
           "tries " + tries + ", notes " + JSON.stringify(W.notes));
+    // 21g. WHO GAVE IT (2026-12-13, the plan of 2026-12-12): the disc is the console's own upkeep of her hold - "hold" - and
+    // its reason says the meters and what changed them: a contact in it, the water opened again, the chart's clear water
+    // shrank. Never the contact's name or number, nor the feature's: the BODY's note still names her (21, as it always
+    // has - it is the vessel's), but the reason recorded beside every order is the order's. The chart's case is its own
+    // scene: a fresh hold, no contact, a charted pile 30 m east of her point.
+    s.run_seq = 7; st.hold_clear_m = 497; M.setAis([]);
+    const pileR = [{ e: 30, n: -2 }, { e: 34, n: -2 }, { e: 34, n: 2 }, { e: 30, n: 2 }];
+    nogo.ko = { ...OPENW, polys: [{ ring: pileR, bb: bbOf(pileR), kind: "a pile" }] };
+    const nK = W.sent.length; await step(); const chartSent = W.sent.slice(nK); nogo.ko = OPENW;
+    const discWhy = /^the disc round her hold point re-measured, (\d+) m: (a contact in it|opened again|the chart's clear water shrank)$/;
+    const whoOf = (x) => (x && x.src === "hold" && discWhy.exec(x.why || "")) || null;
+    check("21g. ... and every disc says the console gave it as the upkeep of her hold, with the meters and what changed them - "
+          + "a contact in it (38 m), the water opened again (497 m), the chart's clear water shrank (a charted pile, no contact) - "
+          + "never the contact's name or number, nor the feature's",
+          !!whoOf(first[0].iss) && /^3[78]$/.test(whoOf(first[0].iss)[1]) && whoOf(first[0].iss)[2] === "a contact in it"
+          && !!whoOf(backWho) && whoOf(backWho)[1] === "497" && whoOf(backWho)[2] === "opened again"
+          && chartSent.length === 1 && chartSent[0].p === "/api/cmd/hold_clear" && !!whoOf(chartSent[0].iss)
+          && whoOf(chartSent[0].iss)[2] === "the chart's clear water shrank" && +whoOf(chartSent[0].iss)[1] < 497
+          && W.sent.every((x) => x.iss && x.iss.src === "hold" && !/FRIGGA|338000001|pile|AIS/.test(x.iss.why)),
+          JSON.stringify({ first: first[0] && first[0].iss, back: backWho, chart: chartSent.map((x) => x.iss) }));
   } finally { Date.now = realNow; }
 }
 
