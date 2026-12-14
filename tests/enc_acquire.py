@@ -33,6 +33,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 
@@ -367,12 +368,20 @@ A.ENC_TILE_IN_PROCESS = True
 TILE = [-70.75, 43.0, -70.5, 43.25]
 TILE2 = [-71.0, 43.0, -70.75, 43.25]
 builds = []
+read_ended = []                            # the reads that have finished
 BUILD = {"fail": False}
+# ⚠ A GATE, NOT A CLOCK. 5 asked that the old copy be served in under 0.05 s, the time this stand-in read took: 0.03 to
+# 0.04 s on a quiet PC and 0.067 s on a busy one, which stopped a commit (2026-12-14). Shut, a read waits here and
+# cannot finish: a tile served while it is shut was served without waiting for the read, however long it took. And 5
+# and 5e ask the layered read about the OLD copy, which it must reach before the read behind replaces it.
+GATE = threading.Event()
+GATE.set()
 
 
 def fake_build(tile):
     builds.append(list(tile))
-    time.sleep(0.05)
+    GATE.wait(20.0)                        # (bounded: a fetch that waits for its read fails 5, it does not hang)
+    read_ended.append(list(tile))
     if BUILD["fail"]:
         return {"tile": tile, "features": [], "unread": [], "unread_failed": [tile], "bands": [], "partial": [],
                 "note": "the chart's coverage could not be read here (offline)"}
@@ -404,11 +413,12 @@ try:
     A._enc_down_until = 0.0
     old_tile(TILE, 8)
     old_tile(TILE2, 1)
-    t0 = time.time()
+    GATE.clear()                                                     # no read can finish
     first = A.fetch_enc_tile(TILE)
-    served_in = time.time() - t0
     first_oid = [f["oid"] for f in first["features"]]
     lay = A.fetch_enc_layered([-70.9, 43.05, -70.6, 43.2], 0.0)       # both tiles: the oldest date, one past a week
+    in_the_way = list(read_ended)                                    # a read either of them waited for
+    GATE.set()
     settle()
     mem_oid = [f["oid"] for f in A._enc_tile_mem[A._bbox_key(TILE)]["features"]]
     disk = A._read_tile_jsonl(A._tile_path(TILE))
@@ -423,15 +433,17 @@ try:
     after_fail = A._read_tile_jsonl(A._tile_path(TILE))
     BUILD["fail"] = False
 finally:
+    GATE.set()
     A.ENC_TILE_IN_PROCESS, A._enc_tile_build = saved
     A._enc_tile_mem.clear()
 check("5. A TILE A WEEK OLD is SERVED AT ONCE (no read in the way) and read again BEHIND it: the new read replaces it in "
       "memory and on disk; a tile a day old is not read again; the layered read says the oldest tile's date and how many "
       "are past a week",
-      lambda: first_oid == [1] and served_in < 0.05 and mem_oid == [2] and disk_oid == [2] and not fresh_builds
+      lambda: first_oid == [1] and in_the_way == [] and mem_oid == [2] and disk_oid == [2] and not fresh_builds
               and lay["aged"] == 1 and abs(lay["read_at"] - (time.time() - 8 * 86400)) < 120,
-      lambda: "served %s in %.3f s; then memory %s disk %s; day-old tile read again %d; layered aged %s read_at %.0f days ago"
-              % (first_oid, served_in, mem_oid, disk_oid, len(fresh_builds), lay["aged"], (time.time() - (lay["read_at"] or 0)) / 86400))
+      lambda: "served %s, reads waited for %d; then memory %s disk %s; day-old tile read again %d; layered aged %s read_at "
+              "%.0f days ago" % (first_oid, len(in_the_way), mem_oid, disk_oid, len(fresh_builds), lay["aged"],
+                                  (time.time() - (lay["read_at"] or 0)) / 86400))
 check("5b. ... and a re-read that FAILS leaves the copy as it was - served, and on disk",
       lambda: [f["oid"] for f in kept["features"]] == [1] and after_fail and [f["oid"] for f in after_fail["features"]] == [1],
       lambda: "served %s, on disk %s" % ([f["oid"] for f in kept["features"]], after_fail and [f["oid"] for f in after_fail["features"]]))
@@ -490,12 +502,15 @@ try:
     A._enc_down_until = 0.0
     del builds[:]
     old_tile(TILE, -30)                                   # read 30 days AHEAD of this clock
+    GATE.clear()                                          # the layered read reaches the old copy before the read behind ends
     ahead = A.fetch_enc_tile(TILE)
     lay5e = A.fetch_enc_layered([-70.75, 43.05, -70.6, 43.2], 0.0)
+    GATE.set()
     settle()
     reread5e = [b for b in builds if b == TILE]
     disk5e = A._read_tile_jsonl(A._tile_path(TILE))
 finally:
+    GATE.set()
     A.ENC_TILE_IN_PROCESS, A._enc_tile_build = saved
     A._enc_tile_mem.clear()
 check("5e. a tile stamped 30 days IN THE FUTURE is served and read again behind it, and the layered read counts it past "

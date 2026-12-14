@@ -7,7 +7,7 @@ of ebb at the General Sullivan Bridge. stream_fusion.py adds NOAA's predictions,
 port, a calibration of the model to the stations and a blend by distance; the console's current monitor serves it at
 any position and the simulator asks for it every tick at her own.
 
-What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp folder, never charts/):
+What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp folder, never charts/ or ofs_cache/):
   * a station's signed speed becomes a vector on ITS OWN flood or ebb axis (they are not opposite);
   * a 6-minute series is linear; an EVENT series (subordinate stations: max / slack only) follows the tide's shape -
     a quarter sine from slack, a quarter cosine to slack, a half cosine strength to strength - which measured against
@@ -43,6 +43,7 @@ import json
 import re
 import math
 import os
+import pathlib
 import shutil
 import sys
 import tempfile
@@ -454,6 +455,13 @@ check("12c. A WINDOW CLIPPED AT ITS MODEL'S OWN EDGE HOLDS HER there: one cell i
 _spec = _ilu.spec_from_file_location("console_for_stream_fusion", os.path.join(APP, "asv_console.py"))
 C = _ilu.module_from_spec(_spec)
 _spec.loader.exec_module(C)
+# ⚠ THE FORECAST FOLDER IS THIS SUITE'S OWN, AND EMPTY. Left at ofs_cache/, a monitor driven here found the forecast
+# the operator's own console had cached: 20's server was down and the readout, rightly, read a cycle held - so the
+# suite failed for as long as one covered the hour, and passed in a fresh clone (it stopped a commit, 2026-12-14).
+# And a cycle the monitor cannot read it renames .unreadable (_set_aside) - the operator's own file.
+OFS_DIR = os.path.join(TMP, "ofs_cache")
+os.makedirs(OFS_DIR)
+C.currents.CACHE = pathlib.Path(OFS_DIR)
 
 
 class _Cur:
@@ -740,6 +748,7 @@ class _Resp:
 
 
 seen = []
+looked_in = []                             # (the folder each look read for a cycle held, what was in it)
 
 
 def _probe_with(behavior):
@@ -763,6 +772,7 @@ def _probe_with(behavior):
         m._ofs, m._tag, m._cur, m._last = "wcofs", None, None, {}
         m._no_cycle_why, m._sampled_at, m._error = None, None, None
         m._sources = SF.StreamSources(os.path.join(TMP, "mon6_%s" % behavior), fetch=dead_fetch, start=False)
+        looked_in.append((str(C.currents.CACHE), [p.name for p in C.currents.CACHE.glob("*")]))
         m._pass((33.7366, -118.2667), True)                  # Port of Los Angeles: no station in reach
         return dict(m._last)
     finally:
@@ -772,15 +782,18 @@ def _probe_with(behavior):
 r503, rref, r404, r200 = _probe_with(503), _probe_with("refused"), _probe_with(404), _probe_with(200)
 check("20. with no cycle to be had the readout says why in NOAA's terms: a server error reads \"NOAA's model server is "
       "down (HTTP 503 ...)\" and no connection that it cannot be reached; a server that answers - 404 or 200 - keeps the "
-      "generic note, never blamed for what it did not do; the probe asks the reader's own catalog page",
+      "generic note, never blamed for what it did not do; the probe asks the reader's own catalog page; and no cycle is "
+      "held: the folder looked in is this suite's own and empty, never the one the operator's console fills",
       lambda: "NOAA's model server is down (HTTP 503 from opendap.co-ops.nos.noaa.gov) - WCOFS cannot be read"
       in r503.get("note", "") and "no cycle cached yet" not in r503.get("note", "")
       and "no NOAA current-prediction station" in r503.get("note", "")
       and "NOAA's model server cannot be reached (URLError)" in rref.get("note", "")
       and "no cycle cached yet" in r404.get("note", "") and "no cycle cached yet" in r200.get("note", "")
-      and seen and "/thredds/catalog/NOAA/WCOFS/MODELS/" in seen[0],
-      lambda: "503: %r | refused: %r | 404: %r | 200: %r | asked %s" % (
-          r503.get("note"), rref.get("note"), r404.get("note"), r200.get("note"), seen[:1]))
+      and seen and "/thredds/catalog/NOAA/WCOFS/MODELS/" in seen[0]
+      and looked_in == [(OFS_DIR, [])] * 4,
+      lambda: "503: %r | refused: %r | 404: %r | 200: %r | asked %s | looked in %s" % (
+          r503.get("note"), rref.get("note"), r404.get("note"), r200.get("note"), seen[:1],
+          "its own folder, empty" if looked_in == [(OFS_DIR, [])] * 4 else looked_in[:1]))
 
 # 21. ONE TLS CONTEXT (2026-11-14): fetch_json - the station list, every station's table, the ERDDAP patch - passes the
 # module's one context, made once and still verifying. urlopen without context= built a default context per request

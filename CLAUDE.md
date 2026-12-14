@@ -140,6 +140,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`norway_depths.py`) is depth data, not a chart: no bridges, lines, cables, wrecks or channels in it, and its publisher
   does not approve it for navigation - the page says both (`tests/norway_depths.py`). The drawing of any of them stops at
   the box it was read for.
+- **2026-12-14: three checks no longer fail for reasons of their own** - `stream_fusion.py` 20 read the operator's cached
+  forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock. A check waits for the thing it asks about, and a
+  suite gets folders of its own, the forecast's (`currents.CACHE`) included.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

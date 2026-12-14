@@ -62,8 +62,11 @@ def _crash_report(_t, _e, _tb):
     for p in globals().get("_PROCS") or []:
         try:
             p.kill()
+            p.wait(timeout=5)              # it holds its window's file, in TMP, until it has gone
         except Exception:                  # noqa: BLE001
             pass
+    if globals().get("out9") is not None:
+        out9.close()
     # os._exit skips atexit, which is what removes a ConsoleState's folder: every folder made at module level is removed
     # here, after its console is killed (Windows will not remove a folder a live process holds) - state_dir.py 1b.
     if globals().get("TMP"):
@@ -646,15 +649,17 @@ def up(port, limit=90.0):
     return {}
 
 
-def text_of(out):
-    out.seek(0)
-    t = out.read()
-    out.close()
-    return t
-
-
 def file_lines(path):
     return [(int(m.group(1)), m.group(2)) for m in (LINE_RE.match(x) for x in (read(path) or "").splitlines()) if m]
+
+
+def only_the_head(window, said):
+    """Every line of `window` is in the file but the few at its head. (What is printed before the tee goes on - the state
+    folder's line, a vessel file's note - is the window's alone: the tee waits for the one-shot exits, and the state
+    folder is settled before them.)"""
+    pre = [w for w in window if w not in said]
+    return (bool(window) and pre == window[:len(pre)] and len(pre) <= 3
+            and all(w.startswith(("[state] ", "[vessel] ")) for w in pre))
 
 
 # 10. the one-shot runs make no file
@@ -673,9 +678,13 @@ check("10. THE ONE-SHOT RUNS MAKE NO FILE: --set-password (refused: an empty pas
 
 LIVE = ConsoleState(prefix="asv_test_console_log_live_")
 PORT = free_port()
-out9 = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+# a named file, opened again to be read: the console's stdout is this handle, its place in the file with it, and a
+# seek here would move where the console writes next
+WINDOW9 = os.path.join(TMP, "window9.txt")
+out9 = open(WINDOW9, "w", encoding="utf-8")
 p9 = start(PORT, LIVE, out9)
 s9 = {}
+window9, said9, waited9 = [], [], None
 NOLOG = ConsoleState(prefix="asv_test_console_log_nolog_")
 BUSY = ConsoleState(prefix="asv_test_console_log_busy_")
 r10b2 = r10c = None
@@ -688,31 +697,43 @@ try:
     r10c = subprocess.run([sys.executable, "asv_console.py", "--sim", "--browser", "none", "--port", str(PORT),
                            "--no-ais-service", "--ais", "http://127.0.0.1:1", *BUSY.args()],
                           cwd=APP, capture_output=True, timeout=180)
-    time.sleep(2.5)                         # the writer's batches (a second apart) have had their turn
+    # ⚠ THE WINDOW AS IT STANDS NOW, AND THE WAIT IS FOR ITS LINES. This slept 2.5 s, killed the console and compared
+    # the WHOLE window with the file: a line said in the last second before the kill is one the batches had not had
+    # their turn at - what a hard kill may lose, by design - and it failed the check (it stopped a commit,
+    # 2026-12-14). What the window holds at this moment must reach the file; what it says after is not asked about.
+    with open(WINDOW9, "r", encoding="utf-8", errors="replace") as f:
+        text9 = f.read()
+    text9 = text9[:text9.rfind("\n") + 1]   # (a line still being written is not one it has said)
+    window9 = [x for x in text9.splitlines() if x.strip()]
+    t9 = time.monotonic()
+    while time.monotonic() - t9 < 20.0:     # a batch a second; the limit is a busy PC's
+        said9 = [s for _, s in file_lines(LIVE.path("logs", "console.log"))]
+        if only_the_head(window9, said9):
+            waited9 = time.monotonic() - t9
+            break
+        time.sleep(0.1)
 finally:
-    p9.kill()                               # a hard kill: what it had written is what the batches wrote
+    p9.kill()                               # a hard kill: no last flush - what the file holds is what the batches wrote
     p9.wait(timeout=15)
-text9 = text_of(out9)
+    out9.close()
 f9 = file_lines(LIVE.path("logs", "console.log"))
 said9 = [s for _, s in f9]
-window9 = [x for x in text9.splitlines() if x.strip()]
-# (what is printed before the tee goes on - the state folder's line, a vessel file's note - is the window's alone: the
-# tee waits for the one-shot exits, and the state folder is settled before them)
 pre9 = [w for w in window9 if w not in said9]
 check("9. A REAL CONSOLE: logs/console.log holds the header naming this start - its pid, port and session - and the "
       "startup block, each line with its time and the port; every line of its window is in the file but the few at its "
-      "head printed before the tee goes on (the state folder's, a vessel file's note); the window's own text carries no "
-      "time, and neither shows an exception",
+      "head printed before the tee goes on (the state folder's, a vessel file's note), written by the batches - a second "
+      "apart, what a hard kill can lose - with no last flush; the window's own text carries no time, and neither shows "
+      "an exception",
       lambda: s9 and said9 and said9[0].startswith("==== the console started: pid %d, port %d, session " % (p9.pid, PORT))
       and all(port == PORT for port, _ in f9)
       and "ASV Simulator Console serving at http://localhost:%d/" % PORT in said9
       and any(s.startswith("  Recording session to ") for s in said9)
-      and window9 and pre9 == window9[:len(pre9)] and len(pre9) <= 3
-      and all(w.startswith(("[state] ", "[vessel] ")) for w in pre9)
+      and waited9 is not None and only_the_head(window9, said9) and A.CONSOLE_LOG_BATCH_S <= 1.0
       and not any(LINE_RE.match(w) or re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", w) for w in window9)
       and exception_lines(text9) == [] and exception_lines("\n".join(said9)) == [],
-      lambda: "up %s; file %s; window lines not in the file %s; exceptions %s"
-              % (bool(s9), said9[:4], pre9[:4], exception_lines(text9)))
+      lambda: "up %s; its %d window lines %s; not in the file %s; file %s; exceptions %s"
+              % (bool(s9), len(window9), "in the file after %.1f s" % waited9 if waited9 is not None
+                 else "NOT all in the file in 20 s", pre9[:4], said9[:4], exception_lines(text9)))
 f10c = file_lines(BUSY.path("logs", "console.log"))
 check("10b. --no-log means no log of any kind: a console told not to record, stopped at a port in use, leaves no "
       "logs/console.log",

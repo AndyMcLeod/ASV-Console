@@ -18,6 +18,39 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-14 — THREE CHECKS THAT STOPPED A COMMIT FOR REASONS OF THEIR OWN
+
+`e953406` (a click on a survey area's first corner closes it, below) was blocked twice by suites it does not touch, and
+went through the hook on the third try: all 209 suites passed, no --no-verify, master fast-forwarded and pushed. Andy:
+"Yes, fix them". Tests, their notes and the hook's advice only: no console code, and no manual says otherwise than before.
+
+**Why each failed, and what it does now.**
+
+- `tests/stream_fusion.py` 20 (NOAA's model server down is said so) drove the monitor over the operator's own
+  `ofs_cache/`. With a WCOFS cycle cached that covered the hour, the readout rightly read that cycle and never said the
+  server was down: red in the main folder for as long as a cycle was held, green in every fresh worktree. The suite's
+  forecast folder is its own and empty now, from where the console is loaded, and 20 says which folder was looked in. It
+  matters beyond 20: a cycle the monitor cannot read is renamed `.unreadable`, and that was the operator's file.
+- `tests/console_log.py` 9 (a real console's window lines are in logs/console.log) slept 2.5 s, killed the console and
+  compared the whole window with the file. A line said in the last second before the kill is what a hard kill may lose,
+  by design. It reads the window at one moment now, waits up to 20 s for THOSE lines, then kills; and it holds
+  `CONSOLE_LOG_BATCH_S` to 1 s, which the 2.5 s had held by chance.
+- `tests/enc_acquire.py` 5 (a tile a week old is served at once) asked for under 0.050 s: 0.027-0.043 s on a quiet PC,
+  0.067 s beside another session's mutation run. The stand-in read waits at a gate now, so a tile served while it is
+  shut waited for no read, whatever the clock says. **And 5 and 5e had a second race**: the layered read had to reach the
+  old copy within the 0.05 s the read behind it took. The same gate holds that.
+
+**PROVEN** on a sidecar copy, each old suite failing and each new one passing under the condition that had stopped the
+commit: a cycle held; a tile's serving slowed by 0.09 s (the old suite's 5 AND 5e); a console that says a line every 0.25 s
+(the new one three times over). **By mutation**: 11 of 11 caught - the
+isolation dropped, with no cycle held; a 503 and a refused connection not named; the read done in the way, done first,
+never done, and done for a day-old tile; a batch every 5 s, a writer never due, a startup line not kept, no header.
+
+**COMMITTED WITH --no-verify, on the operator's word** (2026-12-14: he canceled the hook's run): 13 of the 212 suites had
+passed and none had failed. Run by themselves on this tree, on top of the foreign charts' commits, all pass:
+stream_fusion, enc_acquire, console_log, state_dir, sanitization, spelling and manual_form. The next commit through the
+hook is the first full run over this one.
+
 ## 2026-12-14 — NORWAY'S DEPTH DATA IS READ WHERE NO NOAA ENC COVERS THE WATER, AND SAID TO BE NO CHART
 
 COMMITTED as `e404202` THROUGH THE HOOK, no --no-verify: all 212 suites passed in 39 minutes, on part 1 and the survey-area
@@ -127,6 +160,7 @@ copied console read. `tests/lib/s57_writer.py` gained the cell writing `tests/ie
 
 **Seen and left.** At Guam (NOAA's charts, but IALA region A) the page still draws channel marks in region B's colors, as
 it did.
+
 
 ## 2026-12-14 — A CLICK ON A SURVEY AREA'S FIRST CORNER CLOSES IT
 
