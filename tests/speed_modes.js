@@ -183,7 +183,8 @@ function showBanner(m) { banners.push(m); }
 // must exist in this world too. Null here - no berth is latched - so the classifier answers
 // exactly as it always did, which is what makes these checks evidence that the OPEN regime
 // is unchanged (DEPARTURE_PARADIGM.md R8; tests/berth_grant.js is where a grant stands).
-eval("let grant = null;" + grabDecl("SPEED_ROLES") + "\n" + grab("alongLineM") + "\n" + grab("linePhase") + "\n" +
+// the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
+eval("let grant = null, startSwing = null;" + grabDecl("SPEED_ROLES") + "\n" + grab("alongLineM") + "\n" + grab("linePhase") + "\n" +
      // ⚠ THE GOVERNOR'S OWN ANSWER (2026-11-02, HONOLULU): the clearance guard's release note asks govHeldBy
      // whether the governor will really put the plan's speed back, instead of announcing it as a fact. Lifted
      // beside speedGovernor itself, because the two must answer the same question - see tests/governor_says.js.

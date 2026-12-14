@@ -472,7 +472,7 @@ function parseSession(){
       const ck = k.slice(7);
       (CLIENT[ck] = CLIENT[ck] || []).push({t, e});
       if(!STREAM_KINDS.has(k)){
-        const mk = {t, cls:"misc", lab: ck.toUpperCase().replace(/_/g," "), det: ck === "guard_level" ? fmtGuardLevel(e) : ck === "model" ? fmtModel(e)
+        const mk = {t, cls:"misc", lab: ck === "speed_zone" && e.harbor === true ? "HARBOR SPEED" : ck.toUpperCase().replace(/_/g," "), det: ck === "guard_level" ? fmtGuardLevel(e) : ck === "model" ? fmtModel(e)
                                                                        : ck === "chart_ink" ? fmtChartInk(e) : summarize(e), ev:e};
         MARKS.push(mk);
         if(ck === "page_stall" || ck === "page_asleep") PB.pageGaps.push(mk);     // the PC's sleep, perhaps (hostFinish)
@@ -1113,10 +1113,16 @@ function tgtView(sensor, tr, absT){
   if(!p) return null;
   const inf = lastBefore(tr.infos, absT) || tr.infos[0] || {};
   const ageS = Math.max(0, absT - p.obs_t);
-  return {sensor, id: tr.id, name: inf.name || null, cls: inf.cls || null, feed: inf.feed || null,
+  const w = {sensor, id: tr.id, name: inf.name || null, cls: inf.cls || null, feed: inf.feed || null,
           lat: p.lat, lon: p.lon, sog: p.sog, cog: p.cog, hdg: p.hdg, nav: p.nav,
           len_m: inf.len_m != null ? inf.len_m : null, beam_m: inf.beam_m != null ? inf.beam_m : null, dim: inf.dim || null,
           info: inf.info || {}, obs_t: p.obs_t, ageS, old: ageS > TGT_OLD_S, interp: p.interp, seg: p.seg};
+  // ⚠ OLD BY THE LIVE LAYER'S RULE (asv.html drawAIS, 2026-12-13, the plan of 2026-12-12, step 6): under way at 2 kn or more
+  // on a report over a minute old she cannot be placed (aisMotion's `placed`), and is dimmed with her age, as on the live
+  // chart; any contact past TGT_OLD_S. She is still DRAWN where the rows put her - between two reports, interpolated -
+  // which is where she was, not where the guard had her: the guard's model ring shows that.
+  if(sensor === "ais" && !tgtMotion(tgtAsAis(w)).placed) w.old = true;
+  return w;
 }
 function sensorOrder(a, b){
   const r = (x) => x === "ais" ? 0 : x === "roc" ? 2 : 1;
@@ -1187,7 +1193,9 @@ function tgtMotionFallback(a){
   let hdg = null, from = null;
   if(h != null && Number.isFinite(+h) && +h >= 0 && +h < 360){ hdg = +h; from = "heading"; }
   else if(moving){ hdg = ((+a.cog % 360) + 360) % 360; from = "course"; }
-  return {sog, ageS, navStopped, vel: null, moving, hdg, from};
+  // carried at most a minute while under way; not placed under way at 2 kn or more on a report over a minute old
+  const drS = moving ? Math.min(ageS, 60) : 0, placed = !(moving && sog >= 2.0 && ageS > 60);
+  return {sog, ageS, navStopped, vel: null, moving, hdg, from, drS, placed};
 }
 function tgtBox(a){
   const K = window.PBK;
@@ -2084,6 +2092,9 @@ function targetNotices(c){
   const am = c.ko && c.ko.ais_model && c.ko.ais_model.e;
   if(am && (am.blind || am.stale || am.torn))
     out.push("AIS model " + [am.blind ? "BLIND" : null, am.stale ? "STALE" : null, am.torn ? "TORN" : null].filter(Boolean).join(" ") + (am.note ? " · " + String(am.note).slice(0, 60) : ""));
+  // NOT PLACED (2026-12-13, step 6): how many of the guard's modeled contacts under way it could not place - absent from a
+  // recording made before the field
+  if(am && am.unplaced > 0) out.push(am.unplaced + " UNDER WAY NOT PLACED");
   return out;
 }
 function speedTxt(b){

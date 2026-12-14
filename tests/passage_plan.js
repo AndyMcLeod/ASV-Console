@@ -603,7 +603,7 @@ const FLOOR = 30;
     w.api = new Function("w", "asv", "passageWps", "planPassageEnds", "fuelModel", "V", "roleSpeed", "S", "energyLevel", "passageFuel", "FUEL_RESERVE_FRAC",
       "fmtDist", "fmtDur", "fmtMS", "distTo", "PASSAGE_PORT_R_M", "M_PER_DEG_LAT", "nogoDR", "postCorridor", "getCorridor",
       "corridorSummary", "toCorridor", "fetch", "passageInWorker", "showBanner", "flashNote", "logClient", "updateTransitPanel",
-      "render", "worldPx", "zoom", "ctx", "airNeedM", "ensureNogoCovers", "fmtVol", "coarseHomeInWorker", "coarseHomeDistM", src)(
+      "render", "worldPx", "zoom", "ctx", "airNeedM", "ensureNogoCovers", "fmtVol", "coarseHomeInWorker", "coarseHomeDistM", "harborPlanned", src)(
       // (`endsGone`: what the planner hands the ends to ask whether the plan is still wanted - 16z)
       w, w.asv, w.transit, async (plan, gone) => { w.endsAsked = (w.endsAsked || 0) + 1; w.endsGone = typeof gone; if (w.duringEnds) w.duringEnds(w); return w.ends; }, () => w.model, { SPEED_KN: { transit: w.kn } }, () => "transit", { status: w.status, home: w.home || null }, F.energyLevel,
       F.passageFuel, F.FUEL_RESERVE_FRAC, fmtDist, fmtDur, (s) => s + "s", flat, C.PORT_R_M, 111320, () => ({ min: 3.15 }),
@@ -627,7 +627,8 @@ const FLOOR = 30;
       require("../static/js/units.js").fmtVol,    // the page's fuelFmt writes fuel through it (2026-10-17)
       // (16s: the coarse field's search, answered - coarse.js's own is tests/fuel_rth.js 11a-11c)
       async (m) => { (w.homeMsgs = w.homeMsgs || []).push(m); return { tiles: [{ tx: 1, ty: 2, len: new Float32Array(4) }], reached: 3, ms: 5 }; },
-      () => 1234);
+      () => 1234,
+      () => null);   // the plan's harbor speed off (2026-12-13): its fuel is tests/harbor_speed.js 9-9b
     return w;
   };
 

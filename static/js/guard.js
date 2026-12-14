@@ -332,6 +332,44 @@ export function groundVel(cogDeg, sogKn) {
 }
 
 /**
+ * THE COURSE HER LINE-FOLLOWER STEERS FOR, radians (atan2 east of north): from `p` to the point `lookaheadM` along the leg
+ * `prev` -> `tgt` past where she is abeam of it (never past its end) - the vessel's own rule (asv_console.py SimVcu.tick,
+ * LINE-FOLLOWING). null for a leg under a meter, which the vessel does not follow as a line (it aims at the waypoint).
+ * ONE copy, read twice: projectRoute's walk under an order over the ground asks it of every step, and the page's swing
+ * onto a first leg from rest (asv.html startSwingTick, 2026-12-13) asks it of her bow. `p`, `prev`, `tgt`: {e, n}.
+ */
+export function lookaheadCourse(p, prev, tgt, lookaheadM) {
+  const se = tgt.e - prev.e, sn = tgt.n - prev.n, sl = Math.hypot(se, sn);
+  if (!(sl >= 1)) return null;
+  const al = ((p.e - prev.e) * se + (p.n - prev.n) * sn) / sl;
+  const tl = Math.min(sl, Math.max(al, 0) + lookaheadM);
+  return Math.atan2(prev.e + se * tl / sl - p.e, prev.n + sn * tl / sl - p.n);
+}
+
+/** The angle her bow is crabbed into the set to make good course `brg` (radians), radians, + = into a set from the right:
+ *  the drift triangle solved at `twMs` through the water, beyond CRAB_MAX_SIN not canceled (the vessel's own clamp). */
+export function crabRad(brg, drift, twMs) {
+  const dCross = drift.e * Math.cos(brg) - drift.n * Math.sin(brg);    // the set, + = right of the course
+  return Math.asin(Math.max(-CRAB_MAX_SIN, Math.min(CRAB_MAX_SIN, dCross / Math.max(twMs, 1e-6))));
+}
+
+/**
+ * THE BOW HER LINE-FOLLOWER STEERS, degrees [0, 360): the course to its look-ahead point (lookaheadCourse), crabbed into
+ * the set `drift` {e, n} m/s at `speedMs` - the vessel crabs at her speed of the moment, floored at 0.4 m/s (SimVcu.tick,
+ * CRAB FEEDFORWARD), and the caller hands it the same. Its slow integral trim (autopilot.xte_i_max_deg, a few degrees) is
+ * hers alone and not modeled. With no look-ahead to be had (`lookaheadM` not above 0) the course is the bare leg's, prev
+ * -> tgt; a leg under a meter, the bearing to the waypoint, as the vessel aims at it. `p`, `prev`, `tgt`: {e, n}.
+ */
+export function followerAimDeg(p, prev, tgt, lookaheadM, drift, speedMs) {
+  let crs = lookaheadM > 0 ? lookaheadCourse(p, prev, tgt, lookaheadM) : null;
+  if (crs == null)
+    crs = (lookaheadM > 0 || !(Math.hypot(tgt.e - prev.e, tgt.n - prev.n) >= 1))
+      ? Math.atan2(tgt.e - p.e, tgt.n - p.n) : Math.atan2(tgt.e - prev.e, tgt.n - prev.n);
+  const aim = (crs - crabRad(crs, drift || { e: 0, n: 0 }, Math.max(0.4, speedMs || 0))) / D2R;
+  return ((aim % 360) + 360) % 360;
+}
+
+/**
  * Seconds until a straight projection from `p` at `vel` first enters the buffer, or null
  * if it does not within `horizonS`.
  *
@@ -476,20 +514,15 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
       // bearing to the waypoint alone.
       let want = sogHoldKn(sog.kn, brg / D2R, dr.e, dr.n, sog.floorKn, sog.topKn).kn * SOG_KN_MS;
       if (sog.lookaheadM > 0) {
-        const se = tgt.e - prev.e, sn = tgt.n - prev.n, sl = Math.hypot(se, sn);
-        if (sl >= 1) {
-          const al = ((e - prev.e) * se + (n - prev.n) * sn) / sl;
-          const tl = Math.min(sl, Math.max(al, 0) + sog.lookaheadM);
-          const crs = Math.atan2(prev.e + se * tl / sl - e, prev.n + sn * tl / sl - n);
+        const crs = lookaheadCourse({ e, n }, prev, tgt, sog.lookaheadM);   // (null for a leg under a meter: none asked)
+        if (crs != null)
           want = Math.max(want, sogHoldKn(sog.kn, crs / D2R, dr.e, dr.n, sog.floorKn, sog.topKn).kn * SOG_KN_MS);
-        }
       }
       if (want >= twHeld) { twHeld = want; sogSt.lag = null; }
       tw = twHeld;
       sogWant = want;
     }
-    const dCross = dr.e * Math.cos(brg) - dr.n * Math.sin(brg);          // the set, + = right of the way to it
-    const crab = Math.asin(Math.max(-CRAB_MAX_SIN, Math.min(CRAB_MAX_SIN, dCross / Math.max(tw, 1e-6))));
+    const crab = crabRad(brg, dr, tw);                                   // (the set across the way to it, crabbed into)
     const aim = (brg - crab) / D2R;
     // ... AND SHE IS NOT SLOWED WHILE HER BOW IS STILL SWINGING THROUGH A CORNER (more than SOG_SWING_DEG off where
     // this step aims it): see SOG_SWING_DEG. On a planned arc, a waypoint every few meters, it never is.

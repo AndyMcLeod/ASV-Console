@@ -159,6 +159,7 @@ eval([
   // exactly as it always did, which is what makes these checks evidence that the OPEN regime
   // is unchanged (DEPARTURE_PARADIGM.md R8; tests/berth_grant.js is where a grant stands).
   "let grant = null;",
+  "let startSwing = null;",   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   grab("currentActivity"),
   "function __setMission(m){ mission = m; }",
   // A `const` declared inside a direct eval stays in the EVAL's scope — only the function

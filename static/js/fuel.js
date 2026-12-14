@@ -248,19 +248,29 @@ export function projectMission(model, legs, drift, level0, homeNeedAt) {
  * `ok`: she arrives with the reserve (floor + 20% of the tank). `reachM`: how far she goes before she is down to it -
  * where, on a leg that fails, a fuel stop has to come first. `arriveFrac` is the arrival as a fraction of the usable
  * span (the card's percent). Null when the speed is not known.
+ *
+ * `harbor` {kn, m} - the plan's harbor speed (the knots she runs at in a ring, zoneKey's) and its radius: each leg runs
+ * from a port to a port, so up to `m` at each end of it is in a ring, and that stretch is charged at the DEARER per-meter
+ * burn of the two speeds. In still water a slower speed burns less a mile on every shipped diesel file, so this changes
+ * nothing but where the passage itself is flown slow and the harbor speed slower still; and the time in the rings, at the
+ * harbor speed, is in `hours`. Null or absent: one speed, as before.
  */
-export function passageFuel(model, legs, twKn, level0) {
+export function passageFuel(model, legs, twKn, level0, harbor) {
   const ms = (twKn || 0) * FUEL_KN_MS;
   if (!model || !(ms > 0) || !legs) return null;
   const perM = legEnergy(model, 1, twKn, ms);
+  const hKn = harbor && harbor.kn > 0 && harbor.m > 0 ? harbor.kn : null, hMs = hKn ? hKn * FUEL_KN_MS : 0;
+  const perRing = hKn ? Math.max(perM, legEnergy(model, 1, hKn, hMs)) : perM;
   const reserveLevel = model.floor + model.reserve, span = model.full - model.floor;
   return legs.map((g, i) => {
     const start = i === 0 && Number.isFinite(level0) ? Math.min(level0, model.full) : model.full;
-    const used = perM * (g.lengthM || 0), arrive = start - used;
+    const L = g.lengthM || 0, ringed = hKn ? Math.min(L, 2 * harbor.m) : 0;
+    const used = perM * (L - ringed) + perRing * ringed, arrive = start - used;
     return {
       start, used, arrive, ok: arrive >= reserveLevel,
-      reachM: start > reserveLevel ? (start - reserveLevel) / perM : 0,
-      hours: (g.lengthM || 0) / ms / 3600, arriveFrac: span > 0 ? (arrive - model.floor) / span : null,
+      reachM: start > reserveLevel ? (start - reserveLevel) / Math.max(perM, perRing) : 0,
+      hours: ((L - ringed) / ms + (ringed ? ringed / Math.min(ms, hMs) : 0)) / 3600,
+      arriveFrac: span > 0 ? (arrive - model.floor) / span : null,
     };
   });
 }

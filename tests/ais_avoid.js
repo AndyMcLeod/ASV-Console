@@ -192,6 +192,9 @@ var aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = fals
 // `aisKoBlind` is the narrower fact than `aisKoStale`: the console WANTED the contacts and the feed has had its
 // grace period. 8e guards the name.
 var aisKoBlind = false;
+// NOT PLACED (2026-12-13, step 6): the frame's list of modeled contacts under way the guard cannot place, and the latch
+// per MMSI that says each once (8i-8m drive them; 8i holds that the page declares both)
+var aisKoUnplaced = [], aisKoUnplacedSaid = new Map();
 const { aisKeepouts: AK_aisKeepouts, aisAvoidKeepouts, aisAvoidKeepout, aisRoundKeepout, convexHull, AIS_KO_STALE_S,
         AIS_LOOKAHEAD_M, aisInReach, aisReachM, AIS_MARGIN_FRAC,
         aisMooredKeepouts } = require("../static/js/ais_keepout.js");   // the ladder's reach (2026-09-29); the punch clip (2026-11-04)
@@ -462,7 +465,8 @@ eval([
   grab("updateClearance"), grabDecl("CLEAR_CAP_M"), grabDecl("CLEAR_CLOSING_MS"),
   // review #14: the guard and the governor act only in the SUPERVISING tab. This world is that tab - a view-only
   // one is tests/supervisor_page.js's subject, and it holds that they assess and alarm without commanding.
-  "const supervising = () => true;",
+  // ... swappable for 8l alone (2026-12-13): a tab that only views names no vessel NOT PLACED
+  "let __sup = true; const supervising = () => __sup;", "function __setSup(b){ __sup = b; }",
   grab("indexedRoute"), grab("lineMark"), grab("markGuardHeld"), grabDecl("HELD_GRACE_MS"), grab("guardHeldOffer"),
   grabDecl("HELD_RESUME_OWNS_MS"), grab("heldResumeOwns"), grab("guardMove"),   // a held resume in flight has her (2026-09-28)
   // the DRAWN-LINE numbering every "line N" now goes through (review #18) - the page's own, not a stub
@@ -490,6 +494,7 @@ eval([
   // every branch. No berth is latched in this world, so it returns null and every check here
   // exercises the OPEN regime - which is exactly what this suite should be testing.
   "let grant = null, grantMemo = null, grantEndSay = null;",
+  "let startSwing = null;",   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   "let grantStop = null, grantLast = null, grantTrueAt = 0, grantTrueLevel = null;",
   "const logGrantEvent = () => {};",
   "const { berthClearM, berthNeedM, grantFilter, grantProved, grantedFeatures, inCorridor,"
@@ -2209,6 +2214,89 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
         () => "blind while the banner was up " + blindAtSay + ", blind after the feed returned " + aisKoBlind
             + ", stale " + aisKoStale + ", declared in the page "
             + ((H.match(/^\s*let aisKoBlind = [^;]*;/m) || ["(NOT FOUND - renamed?)"])[0]).trim());
+}
+
+// ── 8i-8m. NOT PLACED: A VESSEL UNDER WAY ON AN OLD FIX IS NAMED, ONCE (2026-12-13, the plan of 2026-12-12, step 6) ──
+// An internet feed can carry a vessel under way on a fix minutes old. Her keep-out is her last fix carried AIS_DR_MAX_S
+// (60 s) and swept on - and from then on the guard cannot place her. The page names her once an episode, says she is
+// placed again only when a FRESH model holds her placed, and names her again no sooner than ten minutes on. She is put
+// 400 m off, out of the guard's reach, so nothing here is the ladder's: the words are the subject.
+{
+  const OLD = (age) => contact(400, 400, { mmsi: 111000111, name: "OLD FIX", sog: 9, cog: 0, heading: 0, age });
+  const said = () => notes.filter(n => /^OLD FIX is under way on a fix /.test(n));
+  const again = () => notes.filter(n => /^OLD FIX is placed again/.test(n));
+  aisKoUnplacedSaid.clear();
+  surveying(7, [OLD(90)]);
+  frame();
+  check("8i. a modeled vessel under way at 9 kn on a fix 90 s old is NOT PLACED: listed for the card, and NAMED in a note "
+        + "that says how old her fix is and what places her - and the page declares both names",
+        () => aisKoUnplaced.length === 1 && aisKoUnplaced[0].mmsi === 111000111 && said().length === 1
+              && /fix 90 s old/.test(said()[0]) && /receiver of your own/.test(said()[0])
+              && /^\s*let aisKoUnplaced = \[\];/m.test(H) && /^\s*const aisKoUnplacedSaid = new Map\(\);/m.test(H),
+        () => "unplaced " + JSON.stringify(aisKoUnplaced) + "; notes " + JSON.stringify(notes));
+  for (let k = 0; k < 5; k++) { clock += 1000; frame(); }
+  check("8j. ... said ONCE: five more frames with her fix still aging name her no more",
+        () => said().length === 1 && aisKoUnplaced.length === 1, () => JSON.stringify(notes));
+  aisPolledAt = clock - 50000; frame();                     // the model goes stale: no contacts at all
+  const staleAgain = again().length;
+  aisPolledAt = clock; aisVessels = []; frame();            // a fresh model without her: she has left it
+  const goneAgain = again().length, goneCount = aisKoUnplaced.length, latch = aisKoUnplacedSaid.get("111000111");
+  check("8j2. ... and neither a STALE model nor her LEAVING the model says she is placed again - each empties the list "
+        + "without placing anyone, and her latch stands",
+        () => staleAgain === 0 && goneAgain === 0 && goneCount === 0 && !!latch && latch.said === true,
+        () => "placed-again notes: stale " + staleAgain + ", gone " + goneAgain + "; unplaced " + goneCount + "; latch " + JSON.stringify(latch));
+  aisVessels = [OLD(5)]; aisPolledAt = clock; frame();
+  check("8k. ... she is placed again only when a fresh model HOLDS her placed: one note, her fix's age in it",
+        () => again().length === 1 && /fix is 5 s old/.test(again()[0]) && aisKoUnplaced.length === 0,
+        () => JSON.stringify(notes));
+  clock += 60000; aisVessels = [OLD(90)]; aisPolledAt = clock; frame();
+  const reNamed = said().length;
+  clock += 10 * 60 * 1000; aisVessels = [OLD(90)]; aisPolledAt = clock; frame();
+  check("8k2. ... and named again no sooner than ten minutes after she was last named, however soon her fix ages past the "
+        + "minute again (a Class B under way misses one report and crosses it)",
+        () => reNamed === 1 && said().length === 2, () => "after 1 min: " + reNamed + "; after 11 min: " + said().length);
+  asv = null; frame();
+  const lostFix = aisKoUnplaced.length;
+  asv = ll(0, 0); frame();
+  check("8k3. a frame with no fix of her own empties the count and KEEPS the latch: the fix's return names nobody again",
+        () => lostFix === 0 && said().length === 2 && aisKoUnplaced.length === 1,
+        () => "unplaced while lost " + lostFix + ", named " + said().length);
+  aisKoUnplacedSaid.clear(); notes = [];
+  __setSup(false); frame(); __setSup(true);
+  check("8l. a tab that is not the supervising one lists her for its card and names her in no note (each tab would write "
+        + "the history row, and the read-only page is refused the post)",
+        () => aisKoUnplaced.length === 1 && notes.length === 0, () => JSON.stringify(notes));
+  S = { ...S, armed: false }; frame();
+  const disarmed = notes.length;
+  S = { ...S, armed: true }; frame();
+  check("8m. ... nor while no run is under way with the console's authority: the note waits for the guard to want her",
+        () => disarmed === 0 && aisKoUnplaced.length === 1 && said().length === 1,
+        () => "notes disarmed " + disarmed + ", armed " + JSON.stringify(notes));
+  aisKoUnplacedSaid.clear();
+}
+
+// ── 8n. THE BAR SAYS IT WHEN THE CONTACT IT ANSWERS CANNOT BE PLACED (2026-12-13, step 6) ──────────────────────────
+// The crossing workboat of check 1, on a fix 90 s old: her keep-out is that fix carried 60 s (185 m north at 6 kn) and
+// swept on, so it lands where check 1's does and the ladder holds her the same - and the bar's reason ends by saying her
+// fix is 90 s old. The fresh one of check 1 says nothing of the kind.
+{
+  aisKoUnplacedSaid.clear();
+  const OLD_CROSSING = contact(34, -5 - 6 * 0.514444 * 60, { mmsi: 111000222, sog: 6, cog: 0, heading: 0, age: 90 });
+  surveying(7, [OLD_CROSSING]);
+  EL["#gb_why"].textContent = "";
+  frame();
+  const barOld = EL["#gb_why"].textContent || "", herOld = clearance.her;
+  surveying(7, [CROSSING()]);
+  EL["#gb_why"].textContent = "";
+  frame();
+  const barNew = EL["#gb_why"].textContent || "";
+  check("8n. a contact the guard is answering on a fix 90 s old: the bar's reason says her fix is 90 s old and she may not "
+        + "be where her keep-out stands - and the fresh one says nothing of it",
+        () => !!herOld && herOld.placed === false && herOld.mmsi === 111000222
+              && / · her fix is 90 s old: she may not be where her keep-out stands$/.test(barOld)
+              && barNew.length > 0 && !/her fix is/.test(barNew),
+        () => "her " + (herOld ? herOld.mmsi + " placed " + herOld.placed : "none") + "; bar old [" + barOld + "]; bar fresh [" + barNew + "]");
+  aisKoUnplacedSaid.clear();
 }
 
 // ── 8f-8h. A CHARTED WAY ROUND ON A BLIND MODEL: PERFORMED, AND THE CLAIM WITHHELD ───────

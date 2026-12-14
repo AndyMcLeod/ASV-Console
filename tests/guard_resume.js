@@ -209,6 +209,7 @@ var aisVessels = [], aisPolledAt = Infinity, aisShow = false, aisAvoid = null;
 // which reads it - never torn here, and no vessel in this world, so every way in is the chart's as it always was
 var aisTorn = false;
 var aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = false, aisKoWantedAt = 0;
+var aisKoUnplaced = [], aisKoUnplacedSaid = new Map();   // NOT PLACED (2026-12-13): the page's own two
 const { aisKeepouts, aisAvoidKeepouts, aisRoundKeepout, convexHull, AIS_KO_STALE_S,
         AIS_LOOKAHEAD_M, aisInReach, aisReachM,
         aisMooredKeepouts } = require("../static/js/ais_keepout.js");   // the ladder's reach (2026-09-29); the way in's vessels (2026-12-07)
@@ -416,6 +417,7 @@ eval([
   // every branch. No berth is latched in this world, so it returns null and every check here
   // exercises the OPEN regime - which is exactly what this suite should be testing.
   "let grant = null, grantMemo = null, grantEndSay = null;",
+  "let startSwing = null;",   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   "let grantStop = null, grantLast = null, grantTrueAt = 0, grantTrueLevel = null;",
   "const logGrantEvent = () => {};",
   "const { berthClearM, berthNeedM, grantFilter, grantProved, grantedFeatures, inCorridor,"

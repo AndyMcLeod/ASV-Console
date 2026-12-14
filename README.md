@@ -935,6 +935,23 @@ anchoring beside her) is guarded against that ship's bare hull, so the guard nev
 to escape water she was already in; a passage that starts inside it is laid out of it the short
 way.
 
+**A vessel under way on an old fix is NOT PLACED (2026-12-13).** Her keep-out is dead-reckoned
+from her last report at most 60 s (`AIS_DR_MAX_S`) and swept on from there, so past a minute at
+2 kn or more the guard cannot place her (`aisMotion`'s `placed`, the one rule the keep-out, the
+chart, the card and playback read). On an internet feed that is common: a vessel under way can be
+heard minutes apart. Nothing is moved; it is SAID - a note names each such vessel once (again no
+sooner than ten minutes on, and "placed again" only when a fresh model holds her placed, never on a
+stale model or her leaving it), only from the supervising tab; her keep-out is drawn dotted with the
+age of her last fix and her ship dimmed; the traffic card's **age** column (the fix's age now,
+sortable) turns amber and its headline counts the modeled vessels under way NOT PLACED; and the
+guard bar's reason ends with her fix's age when she is the contact it answers. A receiver of your
+own places the vessels in its range. Behind it, the traffic service dates a position by the report
+itself: a static message (AIS 5 and 24 carry no position) no longer re-stamps an old one, the purge
+runs on the position's age, a speed, course or heading reported "not available" clears the old
+value, and a local receiver ranks with AISHub - the fresher position wins - a public feed taking
+over once the held fix is a minute old under way (three minutes stopped), by the held report's own
+time.
+
 **Her navigational status sets her clear water (2026-11-01).** A Class A contact reports a
 navigational status. Two of them replace the half-length rule, in three ways:
 
@@ -1112,7 +1129,8 @@ things his 27 September session taught** (KLEOS, moored across line 8 at New Cas
 vessel that transmits every twelve minutes was **dropped from the AIS proxy's list** by its
 ten-minute time-to-live between reports, so the guard's model went empty of her and the boat
 drove onto her position unwarned — a vessel with no way on is now kept for an hour
-(`STATIONARY_TTL` in `ais_service.py`), one under way still ages out at ten minutes — and
+(`STATIONARY_TTL` in `ais_service.py`), one under way still ages out at ten minutes, both counted
+since 2026-12-13 from her last POSITION report, which a static message no longer renews — and
 since 28 September **a contact whose last report is more than about seven minutes old at under
 2 kn, or whose status says anchored, moored or aground while she is doing under 3 kn, is not
 under way**: no dead reckoning, no sweep, and the registry
@@ -1596,7 +1614,7 @@ the **whole lake** when you're on an enclosed lake (e.g. a Great Lake), or **wit
 each vessel drawn pointing the way she is heading, colored by ship type
 (cargo / tanker / passenger / fishing / tug / …), with the name (or MMSI) beside it
 and full details on hover — **and** in an **AIS traffic table** (each vessel by
-range / bearing / speed / CPA / TCPA) that opens with the layer and can be closed to a
+range / bearing / speed / CPA / TCPA / age of her fix) that opens with the layer and can be closed to a
 chip / reopened at will. **The table keeps its own order.** Contacts stand in the order the
 console acquired them (a batch first seen together goes nearest first, card open or not),
 and nothing the feed does reshuffles them: a new contact joins at the bottom however near
@@ -1955,7 +1973,7 @@ point added to a plan. A tab with nothing drawn yet arms itself (Waypoints never
 there adds a waypoint); **Esc**, Add to plan, Follow, Sail passage and Go put the chart back to
 panning, and while it draws the chart says so (*DRAWING SURVEY PATTERN · ESC TO STOP*).
 **Route rules** under every tab is what every behavior routes by - Min depth, Water, Buffer,
-Transit kn, No-wake kn, Open water, Channel first, Natural channels, Channel rocks, the chart features - and the only copy: the command bar no longer
+Transit kn, No-wake kn, Harbor kn, Harbor m, Open water, Channel first, Natural channels, Channel rocks, the chart features - and the only copy: the command bar no longer
 repeats Buffer, Min depth or Transit kn. **Waypoints and end of plan**, under every tab after Route
 rules (2026-10-14, Andy: "Move waypoint approach and arrival status and end of plan to the Path
 Planning card"), holds what the command bar did: the arrival radius (Arrival m), the approach
@@ -3871,6 +3889,17 @@ plain. `tests/path_card.js` 15.
    one texture for every water a speed rule holds her slow in, the shore bands too. One that does
    not bind this hull is not drawn (Andy, 2026-11-28: "don't display these" - the right whale
    areas, gray and labeled "10 kn (65 ft+)"); in one, a note says once that it does not bind her.
+
+   **The plan's harbor speed** (2026-12-13; Route rules' **Harbor kn**, blank = off, the default,
+   and **Harbor m**, 1000 m unless set; `harbor_kn` / `harbor_m` in the plan). While a passage or
+   its way home is sailed, a ring of Harbor m round each of its ports - the departure (her
+   position when it was planned), each fuel stop and the arrival; on a way home its fuel stops
+   and home, never where it started - is a zone like these: led before, held inside, released
+   clear by her length, never a raise. Said and drawn as HARBOR SPEED (a pale blue dashed ring,
+   not hatched), its records marked `harbor: true`. The passage's fuel charges the ringed miles at
+   the dearer of the two burns, and a section's tide window counts the slower minutes. A Go-To, an
+   RTH or a survey is never held by one. Ops manual 6.2.2, 8.7.3, 8.7.4, 11.1.3; tech manual 6.1.1,
+   7.4.3 (`tests/harbor_speed.js`).
 
    **Entering a new area downloads *every* published layer.** The extract used to fetch
    only the ~45 classes the keep-out roles named, and that was the wrong trade: a cache
@@ -6506,6 +6535,23 @@ Ops manual 13.8.3 and 16.1, tech manual 5.3.14 and 6.3 (`tests/host_watch.py`, `
 `tests/playback_mission.js` 8b-8g, `tests/supervision_standdown.py` 14-14e, `tests/http_contract.py`
 16b-16g).
 
+**Leaving a hold, she turns first (2026-12-13).** In the same passage the end-of-plan return home
+was sent while she held with her bow about 145 degrees off its first leg, and the transit speed
+13 ms after it: she swung round while gathering way to nearly 10 kn, and ran about 8 m to starboard
+of the leg before she settled. Outside a survey line nothing tied her speed to her heading at a
+start. Now a motion begun from a hold, from idle or from a standstill - a Go-To, an RTH, a Transit,
+a survey's Start, End of plan's return home, a passage's next section - is flown at the hold's
+speed, the slowest that makes way against the set, until her bow is within 30 degrees of the course
+she steers onto her first leg: her line-follower's own look-ahead point, crabbed for the set at her
+speed of the moment, judged against her heading and never her course over the ground. Then the
+run's own speed goes out, once. A boat already making way is not slowed; a new motion inside the
+swing starts it again; an amend never starts it; and if her bow has not come round within 180 / her
+turn rate + her steering settle + 5 s (18 s on the DriX, 9.5 s on the small-class boat) it is let go
+and a note says so. The Intent card names the swing and its speed, and the Mission card's Speed row
+agrees with it. It is the second exception, after a departure from a berth, to the transit speed on
+a Go-To, an RTH and the transits to and from a survey. Ops manual 8.1.3, 8.4.1, 8.7.4, 11.1.4 and
+11.5, tech manual 8.3.6 (`tests/start_swing.js`).
+
 **What the console keeps on disk, and the room left.** Nothing is ever deleted. The console
 MEASURES - at start and every 30 minutes, on its own thread - what `logs/` and
 `charts/` occupy on the drive and what they hold (on a drive with large allocation units,
@@ -7014,6 +7060,31 @@ LOST names a sleep when that is why no tab supervised her. A real console starte
 `--no-keep-awake`, never armed, says idle and records its power at the start on Windows
 (`tests/http_contract.py` 16e-16g). No suite puts the PC to sleep: ops manual 16.1.1 is a check
 made once on each PC the console runs on.
+
+```
+node tests/harbor_speed.js
+```
+
+**The plan's harbor speed** - that while a passage or its way home is sailed she is held to Harbor
+kn within Harbor m of its ports (its departure, fuel stops and arrival; on a way home its fuel
+stops and home, not its start), a ceiling released clear by her length; blank is off; the rings
+follow the plan on the next frame; both settings through every whitelist and refused out of
+bounds by the server; the fuel and the tide window allow for the slower miles; every word said,
+exactly.
+
+```
+node tests/start_swing.js
+```
+
+**Leaving rest, she turns first** - that a motion begun from a hold, from idle or from a standstill
+sends nothing above the hold's speed until her bow is within 30 degrees of the course she steers
+onto her first leg, and then one command at the run's own speed. The aim is the line-follower's own
+look-ahead point crabbed for the set at her speed of the moment, judged against her heading, never
+her course over the ground; a boat with way on is never armed; a hold, a stop, a new motion and the
+hull's own clock release it; no aim and no release while the route in hand is not the plan aboard;
+an amend never arms it; and a tab that does not supervise drops it when the vessel reports a faster
+key. The page's own classifier, governor and tick are driven, frame by frame in onState's order, and
+every word the operator reads of it is held to an exact list.
 
 ```
 node tests/chart_box.js

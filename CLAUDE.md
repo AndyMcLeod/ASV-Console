@@ -108,10 +108,15 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   one COMPARED IN PART banner say (`tests/ink_reads.js`, `tests/chart_ink.js`).
   **From step 4 on, two steps land in one commit** (the operator's word, 2026-12-13): 4 with 7, 5 with 6, 8 with 9; and
   mutation testing is spent on behavior, the words an operator reads held by one exact list each.
-  **Steps 5, 6, 8 and 9 are not landed**: leaving a hold, turn first (a harbor speed and a wait at a Go-To's end as
-  options, off until set); vessels under way (the traffic service's fix age made honest, an age column, the guard's
-  word when it cannot place one - the closest-approach advisory and encounter records PARKED until a receiver is
-  fitted); load and passage records; the simulator's speed-up law into the
+  **Step 5, leaving a hold, turn first** (S1): from rest onto a new first leg she is held at her slowest speed
+  making way until her bow is within 30 degrees of the follower's own aim, or a clock of 180 / turn rate + settle
+  + 5 s runs out (`tests/start_swing.js`); **and the plan's harbor speed** (S2, off until set): Route rules' Harbor
+  kn rings the passage's departure and each port or home end it stops at, a ceiling for the governor, its fuel and
+  time charged (`tests/harbor_speed.js`). **Step 6, vessels under way**: the traffic service takes a position only
+  from a position report and ages it from the report's own time where a feed gives one; a vessel at 2 kn or more
+  on a fix over 60 s old is NOT PLACED, said on the card's new age column, the chart, the guard bar and the note;
+  the closest-approach advisory and encounter records are PARKED until a receiver is fitted.
+  **Not landed**: step 5's S3 (a wait at a Go-To's end, in minutes, off at 0); load and passage records; the simulator's speed-up law into the
   vessel file (its measured values, and turn rate with speed, PARKED until the operator says his logged sessions may
   be read). The six decisions in step 1's entry were taken by best recommendation, on the operator's word to carry on
   without him; each is one line to change, and his to change.

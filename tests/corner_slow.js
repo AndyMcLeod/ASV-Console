@@ -657,6 +657,7 @@ check("20. the unrouted upload path clears the set rather than leaving a stale o
     // speedRole() - which the governor checks here all go through - is a bare ReferenceError.
     // Null: no berth is latched, so the classifier answers exactly as it always did.
     "let grant = null;\n"
+    + "let startSwing = null;\n"   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
     + "let mission = null, asv = null, S = null, runRoute = null;\n"
     + "let runLineIdx = -1, turnSeg = [], curTurn = -1, lastRunLine = -1;\n"
     + "let lineActual = [], lineClock = null, lineStatsKey = null;\n"

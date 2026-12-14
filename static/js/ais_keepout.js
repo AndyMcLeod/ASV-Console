@@ -223,6 +223,14 @@ export function aisHeadingDeg(v, moving) {
  * "course" or null.
  *
  * opts: now (ms), polledAt (ms the contacts were fetched) - for the age that decides "reporting like one at anchor".
+ *
+ * ⚠ AND WHETHER SHE CAN BE PLACED NOW (2026-12-13, the plan of 2026-12-12, step 6) - the same one rule, so the card, the
+ * chart, the guard's words and the record cannot disagree about it. `drS`: the seconds her keep-out carries her from her
+ * last fix, min(ageS, AIS_DR_MAX_S) while she is under way, else 0. `placed`: false for a vessel under way at
+ * AIS_MOVING_SURE_KN or more on a fix over AIS_DR_MAX_S old - her keep-out stands where her last fix carried a minute put
+ * it, and she may be anywhere past that. ⚠ NOT UNDER 2 kn: there an old report already means "not under way" (the
+ * slowAndOld rule above, past AIS_MOVING_AGE_S), so a 1.5 kn contact read NOT PLACED from 60 s would read placed again at
+ * 400 s, as stopped - an older fix earning a better word, and "placed again" said with nothing heard.
  */
 export function aisMotion(v, opts = {}) {
   const now = +opts.now || 0;
@@ -247,7 +255,9 @@ export function aisMotion(v, opts = {}) {
     const bd = aisBerthDeg(v, sog);
     if (bd != null) { hdg = bd; from = "berth"; }
   }
-  return { sog, ageS, navStopped, vel, moving, hdg, from };
+  const drS = moving ? Math.min(ageS, AIS_DR_MAX_S) : 0;
+  const placed = !(moving && sog >= AIS_MOVING_SURE_KN && ageS > AIS_DR_MAX_S);
+  return { sog, ageS, navStopped, vel, moving, hdg, from, drS, placed };
 }
 
 /** The radius of the disc a contact whose orientation is unknown is kept out as, and drawn as, round her ANTENNA: half
@@ -725,8 +735,8 @@ export function aisKeepout(v, frame, opts = {}) {
   const byBerth = mo.from === "berth" && opts.navRules !== false;
   const hdg = (mo.from === "berth" && !byBerth) ? null : mo.hdg;
   const c = frame.toEN({ lat, lon });
-  // Dead reckoning, capped: past AIS_DR_MAX_S the box stays where the last honest position put it.
-  const dr = moving ? Math.min(ageS, AIS_DR_MAX_S) : 0;
+  // Dead reckoning, capped: past AIS_DR_MAX_S the box stays where the last honest position put it (aisMotion's drS).
+  const dr = mo.drS;
   const c0 = { e: c.e + (moving ? vel.e * dr : 0), n: c.n + (moving ? vel.n * dr : 0) };
   const sweepS = moving ? Math.max(0, opts.sweepS == null ? HORIZON_S : +opts.sweepS) : 0;
   const c1 = sweepS > 0 ? { e: c0.e + vel.e * sweepS, n: c0.n + vel.n * sweepS } : null;
@@ -780,9 +790,12 @@ export function aisKeepout(v, frame, opts = {}) {
   // `ruleRing`: her keep-out under her status, never waived (aisAvoidKeepout); `ruleWaived`: the boat is inside it, and
   // `ring` is the half-length clear water or her bare hull instead; `marginM`: the margin round her hull in `ring` (0
   // for the watch circle, which is not a margin round her hull, and for her bare hull)
+  // `ageS` / `placed`: her fix's age and whether she can be placed now (aisMotion) - read by the guard bar, the chart and
+  // the record from the keep-out the guard holds, so none of them asks again
   return { ring, bb: bbOf(ring), kind, mmsi: v.mmsi, name, moving, sweepS: c1 ? sweepS : 0,
            at: c0, end: c1, hull, bare, box, hdg, marginM: waived ? 0 : margin, marginWaived: waived,
-           rule, watch, ruleRing: rule ? grown : null, ruleWaived, ruleInferred, nav: navOf(v), byBerth };
+           rule, watch, ruleRing: rule ? grown : null, ruleWaived, ruleInferred, nav: navOf(v), byBerth,
+           ageS, placed: mo.placed };
 }
 /** A convex ring grown by `m` on every side (it CONTAINS every point within m of the ring): discs about its vertices. */
 export function growRingEN(ring, m) {
@@ -902,25 +915,33 @@ export function aisRoundKeepout(q, stdM, bufM) {
  * AIS_KO_STALE_S (or no poll yet) is a feed that has stopped answering, and the caller says so.
  *
  * opts as for aisKeepout, plus staleS (default AIS_KO_STALE_S).
+ *
+ * `unplaced` (2026-12-13, the plan of 2026-12-12, step 6): the MODELED contacts under way that cannot be placed now
+ * (aisMotion's `placed`) - [{mmsi, name, ageS, sog}] - and the note says how many after its count. Their keep-outs are
+ * unchanged (her last fix carried a minute, swept on): this says it, it does not move the box. Only the contacts the
+ * model holds are counted - one whose last fix carried a minute lies beyond AIS_KO_RANGE_M is in no model to count.
  */
 export function aisKeepouts(vessels, frame, opts = {}) {
   const now = +opts.now || 0;
-  if (!frame) return { polys: [], stale: false, note: "no chart frame" };
+  if (!frame) return { polys: [], stale: false, note: "no chart frame", unplaced: [] };
   const polledAt = +opts.polledAt || 0;
-  if (!(polledAt > 0)) return { polys: [], stale: true, note: "no AIS poll has answered yet" };
+  if (!(polledAt > 0)) return { polys: [], stale: true, note: "no AIS poll has answered yet", unplaced: [] };
   const ageS = Math.max(0, (now - polledAt) / 1000);
   const staleS = opts.staleS == null ? AIS_KO_STALE_S : +opts.staleS;
   if (ageS > staleS) {
-    return { polys: [], stale: true,
+    return { polys: [], stale: true, unplaced: [],
              note: "the last AIS poll that answered is " + Math.round(ageS) + " s old" };
   }
-  const polys = [];
+  const polys = [], unplaced = [];
   for (const v of (vessels || [])) {
     const q = aisKeepout(v, frame, opts);
-    if (q) polys.push(q);
+    if (!q) continue;
+    polys.push(q);
+    if (q.placed === false) unplaced.push({ mmsi: q.mmsi, name: q.name, ageS: q.ageS, sog: +v.sog });
   }
-  return { polys, stale: false,
-           note: polys.length + " AIS contact" + (polys.length === 1 ? "" : "s") + " modeled" };
+  return { polys, stale: false, unplaced,
+           note: polys.length + " AIS contact" + (polys.length === 1 ? "" : "s") + " modeled"
+                 + (unplaced.length ? ", " + unplaced.length + " under way not placed (fix over " + AIS_DR_MAX_S + " s old)" : "") };
 }
 
 /**

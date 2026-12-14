@@ -51,7 +51,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+APP = os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")   # ASV_APP: a copy, for a mutation run
 sys.path.insert(0, APP)
 
 import importlib.util
@@ -161,18 +161,27 @@ check("3c. ... and the static fields merged in",
 # KLEOS, moored across a survey line at New Castle, transmitted twelve minutes apart; the ten-minute ttl
 # dropped her between reports, the guard's model went empty of her, and the survey boat drove onto her
 # position unwarned. A vessel with no way on is kept for STATIONARY_TTL; one under way still ages out.
+#
+# ⚠ SILENCE IS EVERY CLOCK MOVED BACK (2026-12-13, step 0). These checks aged `last_ts` alone, which was the purge's
+# clock; the purge now reads her POSITION's clock (pos_time, the one the snapshot's age is read from), so a vessel
+# unheard for fifteen minutes is one whose message, receipt and position times are all fifteen minutes old.
+def _age(reg_, s):
+    for _w in reg_._v.values():
+        for _k in ("last_ts", "pos_ts", "pos_time"):
+            if _w.get(_k) is not None:
+                _w[_k] -= s
+
+
 reg_ttl = m.Registry(ttl=600)
 reg_ttl.update(333000333, "aisstream", lat=43.0789, lon=-70.7062, sog=0.0, name="KLEOS")
 reg_ttl.update(444000444, "aisstream", lat=43.0790, lon=-70.7070, sog=6.0, name="UNDER WAY")
-for _v in reg_ttl._v.values():
-    _v["last_ts"] -= 900.0                       # fifteen minutes since either was heard
+_age(reg_ttl, 900.0)                             # fifteen minutes since either was heard
 _kept = sorted(v["name"] for v in reg_ttl.snapshot())
 check("3d. fifteen minutes unheard: the vessel with no way on is KEPT where she was, the one under way is dropped",
       lambda: _kept == ["KLEOS"],
       lambda: "kept %s - a moored vessel that reports every twelve minutes must not vanish from the "
               "keep-out model between reports; a dead-reckoned position that old is a guess" % _kept)
-for _v in reg_ttl._v.values():
-    _v["last_ts"] -= 3000.0                      # over an hour now
+_age(reg_ttl, 3000.0)                            # over an hour now
 check("3e. ... for STATIONARY_TTL (an hour), and then she goes too",
       lambda: reg_ttl.snapshot() == [] and m.STATIONARY_TTL == 3600.0 and m.STATIONARY_KN == 0.5,
       lambda: "after an hour: %d vessel(s)" % len(reg_ttl.snapshot()))
@@ -190,8 +199,7 @@ reg_gap._v[666000666]["pos_ts"] -= 10.0              # ten seconds between repor
 reg_gap.update(666000666, "aisstream", lat=43.0730, lon=-70.7091, sog=0.8, name="CRAWLER")
 reg_gap.update(777000777, "aisstream", lat=43.0740, lon=-70.7100, sog=1.5, nav=5, name="MOORED")
 reg_gap.update(999000999, "aisstream", lat=43.0750, lon=-70.7110, sog=1.9, name="FIRST REPORT")   # one report, no interval known
-for _v in reg_gap._v.values():
-    _v["last_ts"] -= 900.0                           # fifteen minutes since any was heard
+_age(reg_gap, 900.0)                                 # fifteen minutes since any was heard
 _kept2 = sorted(v["name"] for v in reg_gap.snapshot())
 check("3f. fifteen minutes unheard under 2 kn: KEPT outright - FRIGGA (three minutes between reports), CRAWLER (ten seconds), MOORED (nav 5 at 1.5 kn) and a vessel heard ONCE at 1.9 kn (the review: a vessel whose interval exceeds the ttl is purged before her second report could ever record one) - the interval recorded for the record",
       lambda: _kept2 == ["CRAWLER", "FIRST REPORT", "FRIGGA", "MOORED"] and m.STATIONARY_SURE_KN == 2.0
@@ -204,8 +212,7 @@ reg_nav.update(111000111, "aisstream", lat=43.0721, lon=-70.7079, sog=6.0, nav=1
 reg_nav.update(222000222, "aisstream", lat=43.0722, lon=-70.7080, sog=2.5, nav=5, name="MOORED SLOW")  # moored at 2.5 kn: believed
 reg_nav.update(333000333, "aisstream", lat=43.0723, lon=-70.7081, sog=2.0, name="TWO KNOTS")           # 2.0 exactly: under way
 reg_nav.update(444000444, "aisstream", lat=43.0724, lon=-70.7082, sog=1.99, name="JUST UNDER")         # 1.99: kept
-for _v in reg_nav._v.values():
-    _v["last_ts"] -= 900.0
+_age(reg_nav, 900.0)
 _kept3 = sorted(v["name"] for v in reg_nav.snapshot())
 check("3h. 'at anchor' at 6 kn is NOT believed and she is dropped like any vessel under way; moored at 2.5 kn is believed and kept; 2.0 kn is under way, 1.99 kn is kept - the boundary is under 2",
       lambda: _kept3 == ["JUST UNDER", "MOORED SLOW"] and m.STATIONARY_NAV_KN == 3.0,
@@ -215,7 +222,7 @@ reg_gap2 = m.Registry(ttl=600)
 reg_gap2.update(888000888, "aisstream", lat=43.0721, lon=-70.7079, sog=3.0, name="SLOW STEAMER")
 reg_gap2._v[888000888]["pos_ts"] -= 180.0
 reg_gap2.update(888000888, "aisstream", lat=43.0725, lon=-70.7085, sog=3.0, name="SLOW STEAMER")
-reg_gap2._v[888000888]["last_ts"] -= 900.0
+_age(reg_gap2, 900.0)
 check("3g. ... but 3 kn is a vessel under way whatever her reporting interval: dropped after the ttl",
       lambda: reg_gap2.snapshot() == [],
       lambda: "kept %d" % len(reg_gap2.snapshot()))
@@ -260,16 +267,22 @@ check("4e. a LABELED receiver endpoint still outranks the shore relay",
               % (_v["src"], _v["lat"], _v["sog"], _v["srcs"]))
 _a1 = _merge("nmea-udp-10110", "aishub")
 _a2 = _merge("aishub", "nmea-udp-10110")
-check("4f. ... and AISHub is still primary BOTH ways - it takes the position, and holds it",
+# ⚠ 4f CHANGED MEANING ON 2026-12-13 (the plan of 2026-12-12, step 0). It pinned AISHub as primary over a receiver BOTH
+# ways, after "along with other sources but as the primary" (2026-08-25) - but AISHub membership is given for
+# contributing a feed, so its usual company IS a receiver, whose own fixes come back through AISHub a poll late, and a
+# receiver ranked under it lost its seconds-old fix to that late copy. The two now rank EQUAL: the fresher position
+# wins either way round (the second report here is the later one), and AISHub stays primary over every public feed.
+check("4f. ... and a receiver ranks WITH AISHub, not under it: the fresher position wins either way round",
       lambda: _a1["src"] == "aishub" and abs(_a1["lat"] - 38.78) < 1e-6
-      and _a2["src"] == "aishub" and abs(_a2["lat"] - 38.70) < 1e-6,
-      lambda: "receiver then aishub -> %s @ %.2f; aishub then receiver -> %s @ %.2f. "
-              "Andy, 2026-08-25: \"along with other sources but as the primary\""
+      and _a2["src"] == "nmea-udp-10110" and abs(_a2["lat"] - 38.78) < 1e-6
+      and m.Registry._rank("aishub") > m.Registry._rank("aisstream"),
+      lambda: "receiver then aishub -> %s @ %.2f; aishub then receiver -> %s @ %.2f"
               % (_a1["src"], _a1["lat"], _a2["src"], _a2["lat"]))
 check("4g. ... and an endpoint naming no known feed still ranks 0, so the fallback has "
       "not turned UNKNOWN into a receiver",
       lambda: m.Registry._rank("garmin-9000") == 0 and m.Registry._rank(None) == 0
-      and m.Registry._rank("nmea") == 20 and m.Registry._rank("nmea-udp-10110") == 20,
+      and m.Registry._rank("nmea") == 30 and m.Registry._rank("nmea-udp-10110") == 30
+      and m.Registry._rank("opencpn") == m.Registry._rank("aishub"),
       lambda: "garmin-9000 -> %d, nmea -> %d, nmea-udp-10110 -> %d"
               % (m.Registry._rank("garmin-9000"), m.Registry._rank("nmea"),
                  m.Registry._rank("nmea-udp-10110")))
@@ -325,13 +338,151 @@ check("4h2. ... and a CONNECT moves only the transport clock, a REPORT only the 
               % (_after_connect["updated"], _after_connect["last_report"],
                  _src.status["last_report"]))
 
+# ---- 12. HER AGE IS HER POSITION'S (2026-12-13, the plan of 2026-12-12, step 0) ---------------------------------- #
+# The age every threshold on the page is counted in - the guard's one-minute carry, NOT PLACED, the ten-minute purge -
+# read young: a static message (AIS messages 5 and 24 carry no position) re-stamped her old position as just heard, the
+# purge keyed on the last message of any kind, a "not available" speed kept the old one, and the primary's hold was
+# renewed by every re-poll of an unchanged report. Silence is simulated as everywhere above: every clock moved back.
+_ais = m.AisstreamSource(m.Registry(ttl=600), key="k")
+
+
+def _pos(mmsi, lat, lon, sog, cog=90.0, hdg=88, nav=0):
+    return json.dumps({"MessageType": "PositionReport",
+                       "MetaData": {"MMSI": mmsi, "ShipName": "TEST ONE", "latitude": lat, "longitude": lon},
+                       "Message": {"PositionReport": {"Sog": sog, "Cog": cog, "TrueHeading": hdg, "NavigationalStatus": nav}}})
+
+
+def _static(mmsi, lat, lon):
+    # the aggregator puts ITS last-known position in the MetaData of every message, static data included
+    return json.dumps({"MessageType": "ShipStaticData",
+                       "MetaData": {"MMSI": mmsi, "ShipName": "TEST ONE", "latitude": lat, "longitude": lon},
+                       "Message": {"ShipStaticData": {"Type": 70, "Name": "TEST ONE",
+                                                      "Dimension": {"A": 10, "B": 10, "C": 3, "D": 3}}}})
+
+
+def _one(reg_, mmsi):
+    return ([v for v in reg_.snapshot() if v["mmsi"] == mmsi] or [None])[0]
+
+
+_ais._ingest(_pos(111000111, 38.90, -75.10, 9.0))
+_age(_ais.reg, 100.0)
+_obs0 = _one(_ais.reg, 111000111)["obs_t"]
+_ais._ingest(_static(111000111, 38.95, -75.05))
+_d = _one(_ais.reg, 111000111) or {}
+check("12. A STATIC MESSAGE IS NOT A FIX: a position report, then 100 s later a ShipStaticData whose MetaData carries a "
+      "position - her age is still about 100 s, and her position and obs_t have not moved (it took the MetaData position "
+      "of every message, and the age read 0)",
+      lambda: 99 <= _d.get("age", -1) <= 101 and _d.get("obs_t") == _obs0
+      and abs(_d["lat"] - 38.90) < 1e-6 and abs(_d["lon"] + 75.10) < 1e-6 and _d.get("type") == 70,
+      lambda: json.dumps({k: _d.get(k) for k in ("age", "obs_t", "lat", "lon", "type")}) + " obs_t before %s" % _obs0)
+
+# 12b. the purge: her position at t0, static data at t0+300 and t0+590, the snapshot at t0+602
+_ais._ingest(_pos(111000222, 38.91, -75.11, 9.0))
+_age(_ais.reg, 302.0)
+_ais._ingest(_static(111000222, 38.91, -75.11))
+_age(_ais.reg, 290.0)
+_ais._ingest(_static(111000222, 38.91, -75.11))
+_age(_ais.reg, 10.0)
+_hub = m.Registry(ttl=600)
+_hub.update(111000333, "aishub", pos_time=time.time() - 660.0, lat=38.92, lon=-75.12, sog=9.0)    # AISHub: her report 11 min old
+_hub.update(111000444, "aishub", pos_time=time.time() - 660.0, lat=38.93, lon=-75.13, sog=0.1)    # ... and one with no way on
+_gone, _kept = _one(_ais.reg, 111000222), [v["mmsi"] for v in _hub.snapshot()]
+check("12b. PURGED TEN MINUTES AFTER HER LAST POSITION, NOT HER LAST MESSAGE: under way, static data at 5 and 9.8 minutes "
+      "and none of position - gone at 10 minutes (static data every six minutes kept her for ever, at an age that only "
+      "grew); an AISHub report whose own time is 11 minutes old is not listed, one with no way on is (the hour)",
+      lambda: _gone is None and _kept == [111000444],
+      lambda: "under way with static data: %s; AISHub listed %s" % ("kept" if _gone else "purged", _kept))
+
+# 12c. "not available" clears
+_ais._ingest(_pos(111000555, 38.94, -75.14, 8.0, cog=90.0, hdg=88))
+_ais._ingest(_pos(111000555, 38.941, -75.14, 102.3, cog=360.0, hdg=511))
+_c = _one(_ais.reg, 111000555) or {}
+check("12c. A POSITION REPORT SAYING SPEED, COURSE AND HEADING NOT AVAILABLE CLEARS THEM: 8 kn / 90 / 88, then 102.3 / 360 "
+      "/ 511 - all three None (the old ones were kept, and the guard pointed and swept her by values her own report "
+      "disowned), the new position taken",
+      lambda: _c.get("sog") is None and _c.get("cog") is None and _c.get("heading") is None
+      and abs(_c.get("lat", 0) - 38.941) < 1e-6,
+      lambda: json.dumps({k: _c.get(k) for k in ("sog", "cog", "heading", "lat")}))
+_half = m.Registry(ttl=600)
+_half.update(111000666, "nmea", lat=38.95, lon=-75.15, sog=6.0)
+_age(_half, 30.0)
+_half.update(111000666, "nmea", lat=39.50, lon=None, sog=1.0, name="HALF")
+_h = _one(_half, 111000666) or {}
+check("12d. ... and a report with half a position moves nothing of it: latitude without longitude - her latitude, speed "
+      "and age stay (her latitude alone moved, on her old longitude, with a new speed and no new time), her name merges",
+      lambda: abs(_h.get("lat", 0) - 38.95) < 1e-6 and _h.get("sog") == 6.0 and _h.get("age", 0) >= 29
+      and _h.get("name") == "HALF",
+      lambda: json.dumps({k: _h.get(k) for k in ("lat", "sog", "age", "name")}))
+
+# 12e. the hand-over: measured from the held report's own time; a vessel under way after UNDER_WAY_HOLD_S
+_KO_JS = os.path.join(os.environ.get("ASV_JS_DIR") or os.path.join(APP, "static", "js"), "ais_keepout.js")
+_dr = (__import__("re").search(r"export const AIS_DR_MAX_S = (\d+)", open(_KO_JS, encoding="utf-8").read()) or [None, None])[1]
+
+
+def _held(sog, held_s, then, repoll=False):
+    r = m.Registry(ttl=600)
+    t0 = time.time() - held_s
+    r.update(111000777, "aishub", pos_time=t0, lat=38.96, lon=-75.16, sog=sog)
+    if repoll:
+        r.update(111000777, "aishub", pos_time=t0, lat=38.96, lon=-75.16, sog=sog)   # the same report, listed again
+    r.update(111000777, then, lat=38.97, lon=-75.17, sog=sog)
+    return (_one(r, 111000777) or {}).get("src")
+
+
+_e = {"rx_after_90": _held(9.0, 90, "nmea-udp-10110"),
+      "public_under_way_90_repolled": _held(9.0, 90, "aisstream", repoll=True),
+      "public_under_way_30": _held(9.0, 30, "aisstream"),
+      "public_stopped_90": _held(0.2, 90, "aisstream"),
+      "public_stopped_200_repolled": _held(0.2, 200, "aisstream", repoll=True)}
+check("12e. THE PRIMARY'S HOLD IS COUNTED FROM ITS REPORT'S OWN TIME: an AISHub report timed 90 s ago gives way to the "
+      "receiver's fix (it was dropped: the receiver ranked under AISHub); under way, a public feed's fresher fix is taken "
+      "once the held report is over UNDER_WAY_HOLD_S - the page's own AIS_DR_MAX_S, 60 s - old, an unchanged re-poll "
+      "renewing nothing, and not at 30 s; with no way on the 180 s hold stands at 90 s and lapses at 200 s, re-poll or not",
+      lambda: _e == {"rx_after_90": "nmea-udp-10110", "public_under_way_90_repolled": "aisstream",
+                     "public_under_way_30": "aishub", "public_stopped_90": "aishub",
+                     "public_stopped_200_repolled": "aisstream"}
+      and m.Registry.UNDER_WAY_HOLD_S == 60.0 and _dr == "60" and m.Registry.PRIMARY_HOLD_S == 180.0,
+      lambda: json.dumps(_e) + " UNDER_WAY_HOLD_S %s, page AIS_DR_MAX_S %s" % (m.Registry.UNDER_WAY_HOLD_S, _dr))
+
+# 12f. a report time ahead of the clock
+_fut = m.Registry(ttl=600)
+_fut.update(111000888, "aishub", pos_time=time.time() + 30.0, lat=38.98, lon=-75.18, sog=9.0)
+_f1 = dict(_one(_fut, 111000888) or {})
+_age(_fut, 5.0)
+_fut.update(111000888, "nmea-udp-10110", lat=38.99, lon=-75.19, sog=9.0)
+_f2 = _one(_fut, 111000888) or {}
+check("12f. A REPORT TIMED 30 s IN THE FUTURE READS AGE 0, never negative, and does not hold off a fresher fix: the "
+      "receiver's report 5 s later is taken (it was -30 s old, and every fix for the next half minute was refused as older)",
+      lambda: _f1.get("age") == 0 and _f1.get("obs_t", 1e18) <= time.time() and _f2.get("src") == "nmea-udp-10110",
+      lambda: "age %s, obs_t %s s from now; then src %s" % (_f1.get("age"), round(_f1.get("obs_t", 0) - time.time(), 1),
+                                                            _f2.get("src")))
+
+# 12g. ... AND NEVER AHEAD BY ITS ROUNDING, on a clock that would round up (2026-12-13): 12f reads the real clock, so
+# it saw a rounded-up obs_t only when it ran within 0.05 s of the update - two runs in three. A fixed clock at .37 s
+# must serve .3, not .4. (ais_service does `import time`, so its clock is this module's; restored in the finally.)
+_real_time = m.time.time
+try:
+    m.time.time = lambda: 1797205084.37
+    _g = m.Registry(ttl=600)
+    _g.update(111000889, "aishub", pos_time=1797205084.37 + 30.0, lat=38.97, lon=-75.17, sog=9.0)
+    _g1 = dict(_one(_g, 111000889) or {})
+finally:
+    m.time.time = _real_time
+check("12g. ... AND obs_t IS NEVER AHEAD OF THE CLOCK BY ITS ROUNDING: a report from the future, clamped to a clock at "
+      "1797205084.37, is served at 1797205084.3 - floored to the tenth, not rounded up to .4",
+      lambda: _g1.get("obs_t") is not None and _g1["obs_t"] <= 1797205084.37 and _g1.get("age") == 0,
+      lambda: "obs_t %r, age %r" % (_g1.get("obs_t"), _g1.get("age")))
+
 # ---- 5-7. AISHub: fault-as-data + format detection, hermetic ------------------------ #
 # A response is uniformly ONE format (that premise is what makes detection sound),
 # so the fixtures are two separate accounts: one served human units, one served raw.
+# ⚠ THEIR TIMES ARE HALF A MINUTE AGO, NOT A FIXED DATE (2026-12-13, step 0): a vessel's age is now counted from
+# AISHub's own TIME, so a record timed months ago is a position months old, purged before it can be listed.
+_HUB_T = lambda ago: time.strftime("%Y-%m-%d %H:%M:%S GMT", time.gmtime(time.time() - ago))
 HUB_GOOD = [
     {"ERROR": False, "USERNAME": "good", "RECORDS": 1},
     [
-        {"MMSI": 333000333, "TIME": "2026-08-05 12:00:00 GMT", "LATITUDE": "38.900000",
+        {"MMSI": 333000333, "TIME": _HUB_T(30), "LATITUDE": "38.900000",
          "LONGITUDE": "-75.100000", "COG": "123.5", "SOG": "7.4", "HEADING": "120",
          "NAVSTAT": 0, "NAME": "HUMAN UNITS", "TYPE": 70},
     ],
@@ -339,7 +490,7 @@ HUB_GOOD = [
 HUB_RAW = [
     {"ERROR": False, "USERNAME": "raw", "RECORDS": 1},
     [
-        {"MMSI": 444000444, "TIME": "2026-08-05 12:00:01 GMT", "LATITUDE": 23340000,
+        {"MMSI": 444000444, "TIME": _HUB_T(29), "LATITUDE": 23340000,
          "LONGITUDE": -45060000, "COG": 1235, "SOG": 74, "HEADING": 511,
          "NAVSTAT": 0, "NAME": "RAW UNITS", "TYPE": 80},
     ],

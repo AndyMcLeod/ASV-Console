@@ -488,6 +488,64 @@ console.log("An AIS contact as a keep-out:");
             + ", " + (q2 && q2.bare.length) + "-point disc of " + (r2 == null ? "—" : r2.toFixed(2)) + " m");
 }
 
+// ── 13-14. CAN SHE BE PLACED NOW (2026-12-13, the plan of 2026-12-12, step 6) ────────────────────────────────────────
+// One judgment on aisMotion - `drS`, the seconds her keep-out carries her, and `placed` - read by the card, the chart, the
+// guard's words and the record. A vessel under way at 2 kn or more on a fix over AIS_DR_MAX_S old cannot be placed: her
+// keep-out stands where her last fix carried a minute put it. Under 2 kn an old report already means stopped.
+{
+  const mo = (o) => A.aisMotion(contact(0, 0, o), { now: NOW, polledAt: NOW });
+  const g = {
+    at59: mo({ sog: 9.3, cog: 90, age: 59 }), at61: mo({ sog: 9.3, cog: 90, age: 61 }), at60: mo({ sog: 9.3, cog: 90, age: 60 }),
+    moored: mo({ sog: 0, cog: 10, heading: 40, nav: 5, age: 3000 }), slow120: mo({ sog: 1.5, cog: 90, age: 120 }),
+    two61: mo({ sog: 2.0, cog: 90, age: 61 }), under2_61: mo({ sog: 1.99, cog: 90, age: 61 }),
+    polled: A.aisMotion(contact(0, 0, { sog: 9.3, cog: 90, age: 50 }), { now: NOW, polledAt: NOW - 11000 }),
+    // moored and saying so at 2.5 kn of drift (under AIS_NAV_TRUST_KN): not under way, so never NOT PLACED, carried nothing
+    mooredDrift: mo({ sog: 2.5, cog: 90, heading: 40, nav: 5, age: 120 }),
+  };
+  const s = (m) => [m.placed, Math.round(m.drS * 10) / 10];
+  check("13. aisMotion says whether she can be placed: 9.3 kn on a 59 s fix is placed, carried 59 s, and on a 60 s fix still "
+        + "placed (OVER a minute is not); moored at 2.5 kn on a 120 s report is not under way, so placed and carried "
+        + "nothing; on a 61 s fix she is NOT "
+        + "placed, carried the cap of 60 s; a moored ship's 3000 s report is placed, carried nothing; 1.5 kn at 120 s is placed "
+        + "(under 2 kn an old report means stopped, never NOT PLACED); 2.0 kn at 61 s is not, 1.99 kn is; the age counts the "
+        + "time since the poll (50 s + 11 s)",
+        () => JSON.stringify([s(g.at59), s(g.at61), s(g.moored), s(g.slow120), s(g.two61), s(g.under2_61), s(g.polled), s(g.at60), s(g.mooredDrift)])
+              === JSON.stringify([[true, 59], [false, 60], [true, 0], [true, 60], [false, 60], [true, 60], [false, 60], [true, 60], [true, 0]]),
+        () => JSON.stringify({ at59: s(g.at59), at60: s(g.at60), at61: s(g.at61), moored: s(g.moored), slow120: s(g.slow120), two61: s(g.two61),
+                               under2_61: s(g.under2_61), polled: s(g.polled), mooredDrift: s(g.mooredDrift) }));
+  const q59 = modelOf(contact(0, 0, { heading: 0, sog: 9.3, cog: 0, age: 59 })).q;
+  const q61 = modelOf(contact(0, 0, { heading: 0, sog: 9.3, cog: 0, age: 61 })).q;
+  check("13b. ... and aisKeepout carries her by that drS and hands on her age and the word: the 59 s keep-out is placed, the "
+        + "61 s one is not, at the same 60 s carry as before (the box does not move)",
+        () => q59 && q61 && q59.placed === true && q61.placed === false && q59.ageS === 59 && q61.ageS === 61
+              && Math.abs(q59.at.n - 59 * 9.3 * KN) < 0.01 && Math.abs(q61.at.n - 60 * 9.3 * KN) < 0.01,
+        () => q59 && q61 ? JSON.stringify({ q59: [q59.placed, q59.ageS, q59.at.n.toFixed(1)], q61: [q61.placed, q61.ageS, q61.at.n.toFixed(1)] }) : "no keep-out");
+  // 14. THE MODEL SAYS HOW MANY OF ITS CONTACTS UNDER WAY IT CANNOT PLACE
+  const own = { e: 0, n: 0 };
+  const vs = [contact(0, 400, { mmsi: 111000111, name: "OLD FIX", heading: 0, sog: 9.3, cog: 0, age: 300 }),
+              contact(0, 600, { mmsi: 111000222, name: "FRESH", heading: 0, sog: 9.3, cog: 0, age: 5 })];
+  const r = A.aisKeepouts(vs, ref, { now: NOW, polledAt: NOW, own });
+  const r2 = A.aisKeepouts([...vs, contact(200, 0, { mmsi: 111000333, name: "SLOW", sog: 1.5, cog: 0, age: 500 }),
+                            contact(-200, 0, { mmsi: 111000444, name: "MOORED", sog: 0, nav: 5, heading: 0, age: 3000 })],
+                           ref, { now: NOW, polledAt: NOW, own });
+  const fresh = A.aisKeepouts([vs[1]], ref, { now: NOW, polledAt: NOW, own });
+  check("14. aisKeepouts lists the modeled contacts under way it cannot place - the one on a 300 s fix, not the fresh one - and "
+        + "says so after its count; a 1.5 kn contact on a 500 s report and a moored one on a 3000 s report are not in it; with "
+        + "none, the note is the count alone",
+        () => r.unplaced.length === 1 && r.unplaced[0].mmsi === 111000111 && r.unplaced[0].name === "OLD FIX"
+              && r.unplaced[0].ageS === 300 && r.unplaced[0].sog === 9.3
+              && r.note === "2 AIS contacts modeled, 1 under way not placed (fix over 60 s old)"
+              && r2.polys.length === 4 && r2.unplaced.map((u) => u.mmsi).join() === "111000111"
+              && fresh.note === "1 AIS contact modeled" && fresh.unplaced.length === 0,
+        () => JSON.stringify({ unplaced: r.unplaced, note: r.note, r2: r2.unplaced.map((u) => u.mmsi), fresh: fresh.note }));
+  const stale = A.aisKeepouts(vs, ref, { now: NOW, polledAt: NOW - 50000, own });
+  check("14b. ... and a stale model, or none, lists nothing it cannot place - it holds no contact to place",
+        () => Array.isArray(stale.unplaced) && stale.unplaced.length === 0 && stale.stale === true
+              && A.aisKeepouts(vs, null, { now: NOW, polledAt: NOW }).unplaced.length === 0
+              && A.aisKeepouts(vs, ref, { now: NOW, polledAt: 0 }).unplaced.length === 0,
+        () => JSON.stringify(stale.unplaced));
+}
+
 // ── M1-M8. THE VESSELS NOT UNDER WAY, FOR A PASSAGE (Andy, 2026-10-07: "build ... Solution 2") ──────────────────
 // His RTH outbound passed NORD LOGOS, 132 m and stopped at the Newington pier, 79 m off her AIS fix at 10 kn, and the
 // route had not known she was there. A vessel NOT under way (aisMotion) is now laid round by a passage as a pier is -

@@ -223,6 +223,7 @@ console.log("The passage, sailed:");
       "let lockTransit = null; const lockEnd = () => {};",     // a passage ends a lock transit before its sections plan (2026-10-18): none here
       "const clearance = {slowed: false}, EDGE_REASSESS_MS = 2000, M_PER_DEG_LAT = 111320;",
       "const distTo = w.distTo, FUEL_RESERVE_FRAC = w.F.FUEL_RESERVE_FRAC, passageFuel = w.F.passageFuel, energyLevel = w.F.energyLevel;",
+      "const harborPlanned = () => null;",     // the plan's harbor speed off (2026-12-13): tests/harbor_speed.js 9b and 10 drive it
       "const fuelModel = () => w.model, V = {SPEED_KN: {transit: 7}}, roleSpeed = () => 'transit';",
       "const fuelFmt = (m, x) => x.toFixed(1) + ' L', fmtDist = (m) => (m / 1000).toFixed(1) + ' km';",
       "const passageRefusal = () => w.refuse, passageName = (p) => p && p.t ? 'P' + p.t : 'her position';",
@@ -1821,7 +1822,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
     const w = { urls: [], reply: { ok: true, low_m: 0.5, points: [pt(0.5, 4)] } };
     const src = [
       "const distTo = w.distTo, V = {SPEED_KN: {transit: 7}}, roleSpeed = () => 'transit', WATER_REMOTE_KM = 75, water = {};",
-      "const sailLeftM = () => w.left;",
+      "const sailLeftM = () => w.left, harborPlanned = () => null, harborCenters = () => [];",
       "const fetch = async (u) => { w.urls.push(u); return {ok: true, json: async () => w.reply}; };",
       decl("WATER_SAMPLE_M"), decl("WATER_ALONG_MAX_PTS"), decl("WATER_ETA_SLACK"), decl("WATER_WINDOW_PAD_S"), decl("WATER_ALONG_TIMEOUT_MS"),
       "const fmtDist = (m, dp) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(dp == null ? 2 : dp) + ' km';",

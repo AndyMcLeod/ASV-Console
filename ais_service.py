@@ -253,13 +253,25 @@ class Registry:
     #: Which feed's POSITION wins when several carry the same ship. Higher is
     #: stronger; anything unlisted is 0. This is the only place "primary" is
     #: expressed — a source list says what RUNS, not what is believed.
-    PRIORITY = {"aishub": 30, "nmea": 20, "opencpn": 20, "aisstream": 10,
+    #:
+    #: ⚠ A RECEIVER OF THE OPERATOR'S OWN RANKS WITH AISHUB, NOT UNDER IT (2026-12-13, the plan of 2026-12-12, step 0).
+    #: AISHub membership is given for contributing a feed, so AISHub with a receiver is the normal AISHub setup - and
+    #: the receiver's own fixes come back through AISHub a poll (AishubSource.POLL_S) or more late. Ranked under it, the
+    #: receiver's seconds-old fix was discarded while AISHub went on listing her, and her keep-out lagged by that much
+    #: travel. At equal rank the FRESHER position wins (the freshness test in update), so a late AISHub report can still
+    #: never walk a live track backwards, and AISHub carries her wherever the receiver cannot hear her.
+    PRIORITY = {"aishub": 30, "nmea": 30, "opencpn": 30, "aisstream": 10,
                 "digitraffic": 10}
 
     #: How long the primary holds a vessel without reporting before a
     #: lower-priority feed may move it. A primary that stops must not freeze the
     #: picture — that would be worse than the coin-toss this replaces.
     PRIMARY_HOLD_S = 180.0
+    #: ... and how long it holds one UNDER WAY (2026-12-13, step 0): the console's keep-out model carries a vessel under
+    #: way from her last fix for at most a minute (AIS_DR_MAX_S in static/js/ais_keepout.js) and past that cannot place
+    #: her, so a fresher position from any feed is taken once the held one is this old. Measured from the held report's
+    #: OWN time where its feed gave one, so an unchanged re-poll of it never renews the hold.
+    UNDER_WAY_HOLD_S = 60.0
 
     @classmethod
     def _rank(cls, src):
@@ -293,7 +305,13 @@ class Registry:
         was actually made (a polled feed - aishub hands out minute-old snapshots)
         passes `pos_time`, and a position OLDER than the one already held is dropped
         rather than walking a fresh live track backwards; its static fields (name,
-        type) still merge. Push/receiver feeds pass no pos_time and count as now."""
+        type) still merge. Push/receiver feeds pass no pos_time and count as now.
+
+        AN ACCEPTED POSITION REPORT SETS EVERY POSITION FIELD IT CARRIES, "not available" included (2026-12-13, step 0):
+        `_num` reads AIS's speed 102.3, course 360 and heading 511 as None, and the merge kept the old value for a None -
+        so a fresh fix carried an older speed, course or heading her own latest report disowns, and the guard's model
+        pointed and swept her by them. A key the message does not carry at all (a Class B report's navigational
+        status, on the receiver's decode) is left as it was."""
         if not mmsi:
             return
         mmsi = int(mmsi)
@@ -305,7 +323,9 @@ class Registry:
                 self._v[mmsi] = v
             v.setdefault("srcs", {})[src] = now
             if fields.get("lat") is not None and fields.get("lon") is not None:
-                t = pos_time if pos_time is not None else now
+                # A REPORT TIME AHEAD OF THE CLOCK IS NOW (2026-12-13, step 0): a feed whose clock runs fast would give a
+                # negative age, and would hold off every fresher position from the others until the clock caught up.
+                t = min(pos_time, now) if pos_time is not None else now
                 # ⚠ PRIORITY BEFORE FRESHNESS. Two feeds carrying the same ship
                 # used to contest on time alone, so the displayed position was
                 # whichever wrote last — a coin-toss an operator cannot see and
@@ -319,10 +339,16 @@ class Registry:
                 # must not freeze the picture: past PRIMARY_HOLD_S with no
                 # report, the next feed takes the position over. Coverage is the
                 # whole reason the others are still running.
+                #
+                # ⚠ THE HOLD IS MEASURED FROM THE HELD REPORT'S OWN TIME (2026-12-13, step 0), not from when it was
+                # heard: an AISHub re-poll lists an unchanged report again every minute, and measured from its receipt
+                # the hold never lapsed while AISHub listed her. A vessel under way is handed over sooner (see
+                # UNDER_WAY_HOLD_S).
                 held_by = v.get("src")
-                held_age = now - (v.get("pos_ts") or 0)
+                held_age = now - (self._fix_t(v) or 0)
+                hold_s = self.PRIMARY_HOLD_S if self._stopped(v) else self.UNDER_WAY_HOLD_S
                 outranked = (self._rank(src) < self._rank(held_by)
-                             and held_age < self.PRIMARY_HOLD_S)
+                             and held_age < hold_s)
                 if outranked or t < v.get("pos_time", -1e18) - 2.0:
                     # a lower-priority feed, or a stale position from a slower
                     # one: keep the position we have, take the static fields
@@ -331,18 +357,40 @@ class Registry:
                 else:
                     if v.get("pos_ts"):
                         v["pos_gap"] = now - v["pos_ts"]   # how long since her last position: her reporting interval
-                    v["pos_time"] = t
-                    v["pos_ts"] = now      # freshness clock: when WE heard it
+                    v["pos_time"] = t      # when the position was MADE: the report's own time, else when heard
+                    v["pos_ts"] = now      # when WE heard it
                     v["src"] = src         # position provenance follows the winner
+                    for k in self.POS_KEYS:
+                        if k in fields:
+                            v[k] = fields.pop(k)   # None included: "not available" clears the old value
+            else:
+                # NO WHOLE POSITION, NO POSITION FIELD (2026-12-13, step 0): a report whose latitude or longitude is
+                # "not available" moved her latitude alone, or put a new speed on her old position with no new time -
+                # and could leave a vessel with a position and no clock for its age. Only her particulars merge.
+                fields = {k: val for k, val in fields.items() if k not in self.POS_KEYS}
             for k, val in fields.items():
                 if val is not None:
                     v[k] = val
             v["last_ts"] = now
 
+    @staticmethod
+    def _fix_t(v):
+        """When her position was made - the report's own time where its feed gave one (never ahead of the clock), else
+        when it was heard - or None for a vessel never fixed. The ONE clock the snapshot's age, the purge and the
+        primary hold are all read from (2026-12-13, step 0)."""
+        t = v.get("pos_time")
+        return v.get("pos_ts") if t is None else t
+
     def _ttl_for(self, v):
         """How long a vessel is kept without a report: STATIONARY_TTL with no way on - no speed to speak of, a
         navigational status of anchored / moored / aground, or reports minutes apart at a low speed - else the
         registry's ttl."""
+        return STATIONARY_TTL if self._stopped(v) else self.ttl
+
+    @staticmethod
+    def _stopped(v):
+        """No way on, by this service's one rule: under STATIONARY_SURE_KN, or a believed status of anchored / moored /
+        aground. Everything else - a speed of 2 kn or more, or none reported - is a vessel under way."""
         sog = v.get("sog")
         try:
             sog = float(sog) if sog is not None else None
@@ -355,7 +403,7 @@ class Registry:
                 stopped = True
         except (TypeError, ValueError):
             pass
-        return STATIONARY_TTL if stopped else self.ttl
+        return stopped
 
     def snapshot(self, bbox=None, limit=0):
         """Current vessels with a valid recent position, optionally within bbox
@@ -363,7 +411,13 @@ class Registry:
         now = time.time()
         out = []
         with self._lock:
-            dead = [m for m, v in self._v.items() if now - v.get("last_ts", 0) > self._ttl_for(v)]
+            # ⚠ PURGED ON HER POSITION'S AGE, NOT ON THE LAST MESSAGE (2026-12-13, step 0). `last_ts` is renewed by ANY
+            # message, and a Class A vessel sends static data every six minutes - inside the ten-minute ttl - so one
+            # whose position reports had stopped was never purged while her static messages came: kept in the snapshot
+            # and the guard's model, under way, at an age that grew without limit. A vessel with a position goes on the
+            # clock her age is read from (_fix_t); `last_ts` only for one never fixed, which the snapshot omits anyway.
+            dead = [m for m, v in self._v.items()
+                    if now - (self._fix_t(v) if self._fix_t(v) is not None else v.get("last_ts", 0)) > self._ttl_for(v)]
             for m in dead:
                 del self._v[m]
             for v in self._v.values():
@@ -377,13 +431,18 @@ class Registry:
                     "sog": v.get("sog"), "cog": v.get("cog"), "heading": v.get("heading"),
                     "name": v.get("name"), "type": v.get("type"),
                     "cat": ship_category(v.get("type")), "nav": v.get("nav"),
-                    "age": round(now - v.get("pos_ts", v.get("last_ts", now)), 0),
+                    # since her POSITION was made (_fix_t): a static message moves neither this nor obs_t (step 0)
+                    "age": round(now - self._fix_t(v), 0),
                     "src": v.get("src"),
                     "srcs": sorted(v.get("srcs", {})),
-                    # WHEN THE POSITION WAS HEARD, as an epoch (the console's session record, 2026-11-05): `age`
+                    # WHEN THE POSITION WAS MADE, as an epoch (the console's session record, 2026-11-05): `age`
                     # is rounded to the second and relative to this call, so a recorder could not tell a fresh
-                    # report from the last one again - nor place it in time on replay
-                    "obs_t": round(v.get("pos_ts", v.get("last_ts", now)), 1),
+                    # report from the last one again - nor place it in time on replay. The report's own time where
+                    # its feed gave one (AISHub's TIME), else when it was heard (2026-12-13, step 0).
+                    # ⚠ FLOORED TO THE TENTH, NOT ROUNDED (2026-12-13): a time is never ahead of the clock it was
+                    # read on (_fix_t clamps a report from the future to now), and round() put it up to 0.05 s
+                    # ahead - a negative age to whoever reads it at once (tests/ais_sources.py 12f, 12g).
+                    "obs_t": math.floor(self._fix_t(v) * 10.0) / 10.0,
                 }
                 if v.get("pos_gap") is not None:    # her own reporting interval, recorded as it was measured
                     rec["pos_gap"] = round(v["pos_gap"], 1)
@@ -682,15 +741,25 @@ class AisstreamSource(Source):
         mmsi = meta.get("MMSI") or meta.get("mmsi")
         if not mmsi:
             return
-        lat = _num(meta.get("latitude"), None)
-        lon = _num(meta.get("longitude"), None)
         name = (meta.get("ShipName") or "").strip() or None
         mtype = d.get("MessageType")
         body = (d.get("Message") or {}).get(mtype, {}) if mtype else {}
-        sog = cog = hdg = nav = shiptype = None
+        lat = lon = sog = cog = hdg = nav = shiptype = None
         static = {}
+        # ⚠ A POSITION ONLY FROM A POSITION REPORT (2026-12-13, the plan of 2026-12-12, step 0). Every message this feed
+        # sends carries MetaData latitude/longitude - the aggregator's own copy of the last position it holds - and this
+        # took it from all of them, so a static-data message (AIS messages 5 and 24 carry NO position of their own,
+        # ITU-R M.1371) re-stamped an old position as just heard: a vessel whose reports had stopped read a few seconds
+        # old for as long as her static data kept coming, and the guard's model carried her as placed. Static data now
+        # merges her particulars and moves neither her position nor its age.
+        # ⚠ THE REPORT'S OWN TIME IS NOT READ, ON THIS FEED OR DIGITRAFFIC'S, AND THAT HALF IS PARKED: the age is still
+        # counted from when the service heard her. MetaData carries a time, and digitraffic a timestamp, but neither is
+        # read anywhere in this file and their real form has never been captured here; reading a time whose zone and
+        # format are guessed would put a wrong age on every contact. AISHub's TIME (_aishub_time) is the one read.
         if mtype in ("PositionReport", "StandardClassBPositionReport",
                      "ExtendedClassBPositionReport"):
+            lat = _num(meta.get("latitude"), None)
+            lon = _num(meta.get("longitude"), None)
             sog = _num(body.get("Sog"), 102.3)
             cog = _num(body.get("Cog"), 360.0)
             hdg = _num(body.get("TrueHeading"), 511)

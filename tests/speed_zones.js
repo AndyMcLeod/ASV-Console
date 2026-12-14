@@ -256,13 +256,15 @@ const gov = (o) => {
     "const slowLaw = () => null, slowLeadM = () => 0, SPEED_CMD_LATENCY_S = 1;",
     "const {zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, inZone, lawZones, noWakeKnOf} = Z;",
     "let commandedSpeed = null, zoneHeld = null, zoneRestore = null, zonesFor = null, zonesList = []; const zoneSaid = new Set();",
+    // the plan's harbor rings (2026-12-13): none in this world - tests/harbor_speed.js drives them
+    "const harborZonesNow = () => [];",
     // govRaiseHeld (2026-11-02): the ONE function the governor's refusal-to-raise and the zone's release
     // banner both ask, so the banner can no longer announce a restore the next statement declines. Lifted,
     // never stubbed - a copy is a copy no mutation has ever been run against.
     // (keyFaster, 2026-11-29: which of two keys is the faster - this world's hull says no speed_order, so by their
     //  knots, as it was; tests/sog_order.js is where a named speed meets an order over the ground)
     ["sogHull", "isSogKey", "sogLimitsKn", "keyTwKn", "keyFaster",
-     "speedZonesNow", "zoneCap", "zoneSpd", "zoneName", "govRaiseHeld", "zoneTrack", "zoneOnlyGovern",
+     "speedZonesNow", "zoneCap", "zoneSpd", "zoneName", "zoneHead", "zoneMark", "govRaiseHeld", "zoneTrack", "zoneOnlyGovern",
      "speedGovernor"].map(grab).join("\n"),
     // the guard's edge clock, so a check can put the governor inside its refusal-to-raise window
     "return {tick: () => { asv = w.pos; return speedGovernor(); }, held: () => zoneHeld,"

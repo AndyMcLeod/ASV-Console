@@ -189,6 +189,44 @@ export function zoneDecision({ pos, ahead, zones, loaM, speedsKn, noWakeKn, lead
 /** A zone's identity: its source's id, else its name and source. */
 export function zoneId(z){ const p = (z && z.props) || {}; return p.zone_id || ((p.source || "") + "|" + (p.name || "") + "|" + (p.text || "")); }
 
+// ── THE PLAN'S OWN HARBOR SPEED (the plan of 2026-12-12, from a review of that day's passage: she left her port at 6 kn in
+// four seconds and made the arrival harbor at nearly 10 kn for its last 4 km) ──────────────────────────────────────────────
+// Two plan settings, the operator's: Harbor kn (blank, or none, is OFF - a plan saved before them reads as off) and Harbor
+// m, the radius (HARBOR_M_DEFAULT where none is set). While a passage or its way home is being sailed, a RING of that
+// radius round each of its ports is a speed zone like any other - zoneDecision's ceiling, its lead, its release by her
+// length - but it is the PLAN's, never a law: `props.harbor` marks it, and the page says HARBOR SPEED for it in words and
+// draws it in its own ink. Each ring has its own zone_id, so the ceiling's hold and its said-once logic keep them apart.
+export const HARBOR_KN_MAX = 30;
+export const HARBOR_M_DEFAULT = 1000;
+export const HARBOR_M_MIN = 50;
+export const HARBOR_M_MAX = 20000;
+const HARBOR_RING_N = 72;                // the ring's corners: a 1000 m ring's sides lie within 1 m of the circle
+/** The plan's Harbor kn: knots in (0, HARBOR_KN_MAX], to a tenth - else null, which is OFF. */
+export function harborKnOf(v){
+  const x = typeof v === "string" ? (v.trim() === "" ? NaN : Number(v)) : v;
+  return typeof x === "number" && Number.isFinite(x) && x > 0 && x <= HARBOR_KN_MAX ? Math.round(x * 10) / 10 : null;
+}
+/** The plan's Harbor m: meters in [HARBOR_M_MIN, HARBOR_M_MAX], whole - else null, which reads as HARBOR_M_DEFAULT. */
+export function harborMOf(v){
+  const x = typeof v === "string" ? (v.trim() === "" ? NaN : Number(v)) : v;
+  return typeof x === "number" && Number.isFinite(x) && x >= HARBOR_M_MIN && x <= HARBOR_M_MAX ? Math.round(x) : null;
+}
+/** The rings, as speed zones: `centers` [{lat, lon, id, where}] (`where` the port in words), `kn` the Harbor kn, `radiusM`
+ *  the radius. A rule with a number - zoneKey takes her fastest speed at or under it, and her slowest where that is over it. */
+export function harborRings(centers, kn, radiusM){
+  if(!(kn > 0) || !(radiusM > 0)) return [];
+  return (centers || []).map((c) => {
+    const fr = planeFrame(c), ring = [];
+    for(let i = 0; i <= HARBOR_RING_N; i++){
+      const a = 2 * Math.PI * (i % HARBOR_RING_N) / HARBOR_RING_N, q = fr.fromEN(radiusM * Math.sin(a), radiusM * Math.cos(a));
+      ring.push([q.lon, q.lat]);
+    }
+    return { role: "speed_zone", geometry: { type: "Polygon", coordinates: [ring] },
+             props: { rule: "limit", limit_kn: kn, harbor: true, radius_m: radiusM, center: { lat: c.lat, lon: c.lon },
+                      name: "within " + radiusM + " m of " + c.where, source: "this plan's Harbor kn", zone_id: "harbor|" + c.id } };
+  });
+}
+
 /**
  * HOW FAR AHEAD OF A ZONE THE SLOWER SPEED IS COMMANDED, m: the slow-down she needs from `vMs` to `zoneMs` (`slowM`,
  * the page's in-gear law - coast.js slowLeadM - or 0 for a hull that sheds speed on the engine's ramp), plus the

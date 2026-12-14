@@ -406,6 +406,39 @@ console.log("The page records what each decision was made against:");
         () => JSON.stringify({ gone: gone1.ids, back: back1.ids, her: her1 ? Object.keys(her1) : null }));
 }
 
+// ---- 6g. NOT PLACED, in the record (2026-12-13, the plan of 2026-12-12, step 6) ---------------------------------- //
+// A contact under way at 9 kn on a fix 59 s old, then 61 (one poll, her report unchanged, the clock moving): the crossing
+// is a change of what the guard holds, posted once with `placed` false and the payload's `unplaced` count. Her keep-out
+// moved one second's carry (4.6 m) at the crossing, which the move gate posts once its 10 s are up; from then to the
+// keyframe, 599 s on her fix, her keep-out stands - carried 60 s at most - and nothing is posted: her age is in no
+// signature. Each contact carries her fix's EPOCH (`obs_t`, the service's), never an age.
+{
+  const { W, posts, env } = world();
+  const t0 = env.now;
+  const V9 = { mmsi: 111000111, name: "OLD FIX", lat: 21.3009, lon: -157.8800, sog: 9, cog: 90, age: 59,
+               obs_t: (t0 / 1000) - 59, length: 40, beam: 9 };
+  const koAt = (now) => [AK.aisKeepout(V9, FR, { now, polledAt: t0, own: OWN, sweepS: 45 })];
+  W.set.aisPolledAt(t0); W.set.aisVessels([V9]); W.set.aisKoNote("1 AIS contact modeled");
+  W.set.clearance(liveClearance({ aisKo: koAt(t0), aisInReach: [] })); W.logAisModel();
+  const p59 = of(posts, "ais_model").pop().body.data, c59 = p59.contacts[0];
+  env.now = t0 + 2000; W.set.clearance(liveClearance({ aisKo: koAt(env.now), aisInReach: [] })); W.logAisModel();
+  const n61 = of(posts, "ais_model").length, p61 = of(posts, "ais_model").pop().body.data, c61 = p61.contacts[0];
+  env.now = t0 + 12000; W.set.clearance(liveClearance({ aisKo: koAt(env.now), aisInReach: [] })); W.logAisModel();
+  const n71 = of(posts, "ais_model").length, c71 = of(posts, "ais_model").pop().body.data.contacts[0];
+  for (const dt of [61000, 300000, 540000]){ env.now = t0 + dt; W.set.clearance(liveClearance({ aisKo: koAt(env.now), aisInReach: [] })); W.logAisModel(); }
+  const n599 = of(posts, "ais_model").length;
+  check("6g. a contact under way crossing a minute on her fix is posted ONCE with placed false and the payload's unplaced "
+        + "count 1; the second's carry it moved is posted once the move gate allows, and from then to 599 s on her fix "
+        + "her keep-out stands (carried 60 s at most) and nothing is posted; each contact carries her "
+        + "fix's epoch obs_t, never an age",
+        () => c59 && c59.placed === true && p59.unplaced === 0 && c59.obs_t === Math.round(((t0 / 1000) - 59) * 10) / 10
+              && !("age_s" in c59) && !("age" in c59)
+              && n61 === 2 && c61 && c61.mmsi === 111000111 && c61.placed === false && p61.unplaced === 1 && c61.obs_t === c59.obs_t
+              && n71 === 3 && c71 && Array.isArray(c71.ring) && c71.placed === false && n599 === 3,
+        () => JSON.stringify({ c59, u59: p59.unplaced, c61: c61 && { placed: c61.placed, obs_t: c61.obs_t }, u61: p61.unplaced,
+                               posts: [n61, n71, n599] }));
+}
+
 // ---- 7. client:guard_level --------------------------------------------------------------------------------------- //
 {
   const { W, posts, env } = world();

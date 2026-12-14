@@ -2780,6 +2780,29 @@ def _no_wake_kn(v):
     return round(float(v), 1)
 
 
+# THE HARBOR SPEED (2026-12-13, the plan of 2026-12-12): the plan's `harbor_kn` - the speed the page holds her to within
+# `harbor_m` of each port of a passage while she sails it - and `harbor_m`. The page's own (static/js/speedzones.js
+# HARBOR_KN_MAX, HARBOR_M_MIN, HARBOR_M_MAX, harborKnOf, harborMOf). None is OFF for the speed, and the page's default
+# (1000 m) for the radius; a plan saved before them reads as off. A save with a bad one is refused (check_plan_body).
+HARBOR_KN_MAX = 30.0
+HARBOR_M_MIN = 50
+HARBOR_M_MAX = 20000
+
+
+def _harbor_kn(v):
+    """The plan's Harbor kn, knots to a tenth, or None (off)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 < v <= HARBOR_KN_MAX:
+        return None
+    return round(float(v), 1)
+
+
+def _harbor_m(v):
+    """The plan's Harbor m, whole meters, or None (the page's default)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not HARBOR_M_MIN <= v <= HARBOR_M_MAX:
+        return None
+    return int(round(v))
+
+
 def speed_step_key(kn):
     """The operator's whole-knot speed nearest `kn` knots, inside the hull's range, as its SPEED_KN key ("7"), or
     None on a hull with no steps. Halves round up (4.5 kn becomes 5), then the range holds it: BEN's 5.5 kn survey
@@ -2902,6 +2925,14 @@ def check_plan_body(m):
     if v is not None and (not _finite_number(v) or not 0 < v <= NO_WAKE_MAX_KN):
         raise PlanRefused("no_wake_kn must be a speed in knots over 0 and at most %g (got %s) - nothing was saved"
                           % (NO_WAKE_MAX_KN, _got(v)))
+    v = m.get("harbor_kn")
+    if v is not None and (not _finite_number(v) or not 0 < v <= HARBOR_KN_MAX):
+        raise PlanRefused("harbor_kn must be a speed in knots over 0 and at most %g, or none (got %s) - nothing was saved"
+                          % (HARBOR_KN_MAX, _got(v)))
+    v = m.get("harbor_m")
+    if v is not None and (not _finite_number(v) or not HARBOR_M_MIN <= v <= HARBOR_M_MAX):
+        raise PlanRefused("harbor_m must be a distance in meters from %d to %d, or none (got %s) - nothing was saved"
+                          % (HARBOR_M_MIN, HARBOR_M_MAX, _got(v)))
     rev = m.get("rev")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 0):
         raise PlanRefused("rev must be the revision of the plan this edit was made to (got %r) - "
@@ -3917,7 +3948,7 @@ def load_mission(refresh=True):
             # ASV threads between piers; smaller for tight marinas.
             "buffer_m": m.get("buffer_m", NOGO_BUFFER_DEFAULT_M),
             # the knots a speed zone with no number is flown at (2026-11-20)
-            "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")),
+            "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
             # operator MIN DEPTH (m) - a routing floor for EVERY behavior, not just
             # survey coverage (2026-09-07). The client takes the deeper of this and the
             # hull's own navigability limit, so a value below what the hull needs cannot
@@ -3976,7 +4007,7 @@ def load_mission(refresh=True):
         return dict(view)
     view = {"waypoints": [], "lines": [], **_radii_of({}), "speed": "survey",
             "speeds": _norm_speeds(None), "completion": "rth",
-            "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN,
+            "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN, "harbor_kn": None, "harbor_m": None,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
             "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
             "rev": 0}
@@ -4020,7 +4051,7 @@ def save_mission(m):
         "completion": (m.get("completion") if m.get("completion") in ("complete", "loiter", "repeat", "rth")
                        else "rth"),
         "buffer_m": m.get("buffer_m", 3.0),
-        "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")),
+        "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
         "min_depth_m": m.get("min_depth_m", 2.0),
         "lead_mode": ("s" if m.get("lead_mode") == "s" else "m"),
         "lead_in": m.get("lead_in", 0),

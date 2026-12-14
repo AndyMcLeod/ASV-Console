@@ -227,6 +227,7 @@ eval([
   // is latched, so the classifier answers exactly as it always did, and these checks are the
   // evidence that the OPEN regime is unchanged.
   "let grant = null;",
+  "let startSwing = null;",   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   grabDecl("SPEED_RESEND_MS"), grabDecl("speedWant"),
   grab("sendSpeed"), grab("commandSpeed"),
   grab("slowestMakingWayKey"), grab("slowKeyFor"), grab("setMsNow"), grab("makesWayKey"),   // the resume at the slowest speed that makes way (2026-09-26)

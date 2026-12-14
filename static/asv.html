@@ -1009,6 +1009,8 @@
         <div class="prow"><label>Transit kn</label>
           <select id="sp_spd_transit" title="Speed for the way out to a survey, hops between regions, and Go-To, RTH and Transit. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
         <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="Speed for a zone with no number - no wake, headway, slow: her fastest whole knot at or under this, COMMANDED through the water. A zone's stated speed wins.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+        <div class="prow"><label>Harbor kn</label><input type="number" id="sp_harbor_kn" min="0.5" max="30" step="0.5" placeholder="off" title="Speed she is held to near a port while she sails a passage or its way home - blank is off. A ceiling that never raises her; 5 kn is a fair start.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+        <div class="prow"><label>Harbor m</label><input type="number" id="sp_harbor_m" min="50" max="20000" step="50" placeholder="1000" title="How near a port Harbor kn holds her, in meters - blank is 1000. Each port of the passage gets its ring: departure, fuel stops, arrival; on a way home its fuel stops and home.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
         <div class="prow" title="First keeps any leg of 3 km or more up to 1 km off charted dangers where the water allows, as the chart may be wrong. Off plans the shortest clear way; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Open water</label><select id="enf_openwater"><option value="first" selected>First</option><option value="off">Off</option></select></div>
         <div class="prow" title="First brings a passage that runs beside a charted channel, along it, into the channel, where she keeps right. Off leaves her route as the search found it; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel first</label><select id="enf_channel"><option value="first" selected>First</option><option value="off">Off</option></select></div>
         <div class="prow" title="Keep right holds her right of center between banks up to 500 m apart where no chart or buoy marks a channel. Off keeps right only in marked channels and water under 150 m wide; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Natural channels</label><select id="enf_natural"><option value="right" selected>Keep right</option><option value="off">Off</option></select></div>
@@ -1446,7 +1448,7 @@ import { homeGrid, fieldDistM, cellOf } from "/static/js/home_field.js";
 // the contacts are polled, so the guard's model and a passage laid in the route worker read the same.
 import { aisKeepouts, aisAvoidKeepouts, aisRoundKeepout, convexHull, AIS_KO_STALE_S,
          AIS_LOOKAHEAD_M, aisInReach, aisReachM, aisMotion, aisDiscM, aisMooredKeepouts,
-         aisKeepout, aisWithChart, aisNavRuleText } from "/static/js/ais_keepout.js";
+         aisKeepout, aisWithChart, aisNavRuleText, aisAgeS } from "/static/js/ais_keepout.js";
 // What is AHEAD, and what it warrants. Pure prediction - it commands nothing; the
 // clearance guard below is the one place that decides and commands.
 // THE LAUNCH GRANT - the berth, what it covers, where it applies and when it ends. Pure
@@ -1457,7 +1459,9 @@ import { berthClearM, berthNeedM, corridorGate, corridorHalfM, grantClockMs, gra
          recessionGiveM } from "/static/js/berth.js";
 import { assess as guardAssess, escapeCourse, groundVel, restoreVel, edgeText,
          HORIZON_S as GUARD_HORIZON_S, edgeCapM, guardStandoffM, transitStandoffM as guardTransitStandoffM,
-         HELM_S as GUARD_HELM_S, HOLD_S as GUARD_HOLD_S } from "/static/js/guard.js";
+         HELM_S as GUARD_HELM_S, HOLD_S as GUARD_HOLD_S, followerAimDeg } from "/static/js/guard.js";
+// the signed turn from one bearing to another, (-180, 180] - the swing onto her first leg asks it of her bow (startSwingTick)
+import { angleDelta } from "/static/js/core_geodesy.js";
 // Where a boat is asked to hold, and how much water it has there - the command-time half
 // of the same work: the hold DISC the vessel is told about with every holding command.
 import { HOLD_RADIUS_MIN_M, holdClearM, holdMarginM, snapCapM } from "/static/js/hold.js";
@@ -1499,7 +1503,7 @@ import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, inZone, lawZones, noWakeKnOf,
-         NO_WAKE_DEFAULT_KN } from "/static/js/speedzones.js";
+         NO_WAKE_DEFAULT_KN, harborKnOf, harborMOf, harborRings, HARBOR_M_DEFAULT, zoneKey } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
          WRECK_CLEAR_MARGIN_M, airNeedM, blocked, blockedInfo, bufferFloor, buildKeepouts, buildMargin, clearanceM,
          channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, overheadBlocks, trackChans,
@@ -1974,7 +1978,7 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState 
 let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 2,
                arrival_radius_set: false, approach_radius_set: false, speed: "survey",
                speeds: {transit:"survey", turn:"survey", survey:"survey"}, completion: "rth", buffer_m: 3,
-               no_wake_kn: NO_WAKE_DEFAULT_KN,
+               no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null,
                lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc", surveys: []};
 // THE VESSEL'S OWN WAYPOINT RADII (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m
 // on the DriX): her hull file's maneuvering.arrival_radius_m and approach_m. A plan's radius is hers until the operator
@@ -2071,6 +2075,10 @@ function roleSpeed(role){
   // station needs and no more. Since the same day the governor no longer stands down on a holding boat, and every
   // station-keep but an escape's - a Go-To point, home, the end of a plan - takes this role (currentActivity).
   if(role === "hold") return slowestMakingWayKey(setMsNow()) || "low";
+  // ⚠ NOR IS `swing` (2026-12-13, the plan of 2026-12-12): the swing onto her first leg from rest (startSwingTick) is
+  // flown at the hold's speed - the slowest that makes way against the set - and the run's own speed follows once her
+  // bow is on the leg. In a set her low cannot stem that is the next key up, so the words print the key, never "low".
+  if(role === "swing") return slowestMakingWayKey(setMsNow()) || "low";
   const s = (mission.speeds || {})[role];
   return (s && V.SPEED_KN[s] != null) ? s : (mission.speed || "survey");
 }
@@ -2512,6 +2520,22 @@ function leadShown(){
   if(supervising()) return govLead;
   viewLead = leadFor(roleSpeed(speedRole()), viewLead);
   return viewLead;
+}
+// THE ZONE THE READOUTS SAY (2026-12-13): the supervising tab's is the governor's own (zoneHeld, while it caps her). A tab
+// that does not supervise governs nothing - its zoneHeld is cleared on every frame - so it works the same answer out read
+// only, as leadShown does the lead, with its own memory for the ceiling's hold (viewZone). Without it the Mission card's
+// speed row read DISAGREEMENT inside every zone that took her speed, a law's as well as a harbor's.
+let viewZone = null;
+function zoneShown(){
+  if(supervising()) return zoneHeld && zoneHeld.capping ? zoneHeld : null;
+  if(!(S && S.run === "running" && asv)){ viewZone = null; return null; }
+  const route = indexedRoute(), zc = zoneCap(route, viewZone);
+  if(!(zc && zc.key && zc.zone)){ viewZone = null; return null; }
+  const lsh = route ? leadShown() : null;
+  const job = route ? ((lsh && lsh.key) || roleSpeed(speedRole())) : ((S.status || {}).speed_key || null);
+  viewZone = {id: zoneId(zc.zone), key: zc.key, where: zc.where, d: zc.d, zone: zc.zone, below: !!zc.below, jobKey: job,
+              capping: !!job && job !== zc.key && keyFaster(job, zc.key)};
+  return viewZone.capping ? viewZone : null;
 }
 // --- LEAD-IN / LEAD-OUT: the RUN is longer than the COVERAGE ---------------------- //
 // Andy, 2026-09-08: "implement lead in and lead out extensions to survey lines ... They
@@ -3373,7 +3397,13 @@ function renderGuardBar(a, c){
                                            : "PROCEEDING — OPERATOR'S AUTHORITY")
                                    : "⚠ " + a.level.toUpperCase();
   const off = (c && c.m != null) ? c.m.toFixed(1) + " m off " + (c.kind || "a keep-out") : "";
-  $("#gb_why").textContent = (off ? off + " · " : "") + (a.why || "");
+  // THE RUNG'S OWN CONTACT, WHEN SHE CANNOT BE PLACED (2026-12-13, the plan of 2026-12-12, step 6): the keep-out it is
+  // answering is her last fix carried a minute, and the bar says so. `c.her` is that keep-out only while a contact caused
+  // the rung (clearanceGuard), and is tested here inline - this function is lifted by seven suites, so no new name.
+  const herOld = (c && c.her && c.her.placed === false)
+    ? " · her fix is " + (c.her.ageS < 120 ? Math.round(c.her.ageS) + " s" : Math.floor(c.her.ageS / 60) + " min")
+      + " old: she may not be where her keep-out stands" : "";
+  $("#gb_why").textContent = (off ? off + " · " : "") + (a.why || "") + herOld;
   // The offer stands only where it MEANS anything: proceeding past a rung that is not
   // stopping the boat is a decision with no consequence, and offering it there teaches the
   // operator to press it out of habit before the one that matters.
@@ -3767,6 +3797,106 @@ function trackLegStart(s, seqMoved){
   lastWpIndex = wi;
   const st = s.status || {};
   legStart = (wi === 0 && st.lat_deg != null && st.lon_deg != null) ? {idx: 0, lat: +st.lat_deg, lon: +st.lon_deg} : null;
+}
+// ── LEAVING A HOLD: TURN FIRST, THEN SPEED (2026-12-13, the plan of 2026-12-12, from a review of that day's passage) ──────
+// THE FAULT: holding with her bow about 145 degrees off her first leg, the end-of-plan return home was posted, and 13 ms
+// later the transit speed (10 kn): she swung about 145 degrees in about 6.5 s while going from 0.2 to 9.8 kn, and ran
+// about 8 m to starboard of the first leg's line at 8-10 kn before she settled. Outside survey lines nothing tied her
+// speed to her heading at a start; the same fault was fixed for survey lines only (lineSwing, 2026-09-25).
+// THE RULE: a motion begun from rest is the SWING onto her first leg - currentActivity's role "swing", flown at the
+// hold's speed (roleSpeed) - until her bow is within SWING_ALIGN_DEG of the bow she steers; then the run's own speed. The
+// classifier answers it, so speedGovernor is not edited and every readout that asks the role agrees with the throttle.
+//   ARMED on the index-0 record of a NEW motion: run_seq moved at index 0, or the index come back to 0 - the record
+//     trackLegStart makes - judged from THIS tick's memory of the last frame, because a handler's legStartsHere writes
+//     the page's index first: that can neither hide a new motion nor, at an amend spliced at 0 (the guard's deviation,
+//     the resume's backtrack, resume from here, the AIS way round - none moves the index), arm one; armed there the
+//     classifier would call a coverage line "turning onto her first leg". Never for an escape or a hold, never while she
+//     holds, and only FROM REST: the motion began from a hold or from idle, or she is no faster than the slow key (plus
+//     SWING_STAND_KN) through the water AND over the ground - through the water alone, a hull ordered over the ground at
+//     7 kn with 3 kn astern reads 4. On a hull that publishes no speed through the water (stw_kn: only a hull with a
+//     shaft does) it is twNowMs, her ground velocity less the set. Arming and the first judgment are ONE pass, so a boat
+//     already within the angle is never armed.
+//   THE AIM IS WHAT THE VESSEL STEERS: her line-follower's look-ahead point on the leg the index names, crabbed for the set
+//     at her speed of the moment (guard.js followerAimDeg - the arithmetic projectRoute walks), judged against her
+//     HEADING: at rest her course over the ground is the drift's, or nothing. NO AIM on a frame whose route is not the
+//     plan aboard - a route command in flight, a count that is not the route's, no route at all: the reply frame reaches
+//     onState before the handler swaps runRoute (on that day the chained return's first frame was governed against the
+//     old 452-waypoint section), and an aim taken from the old plan can let go by chance. No aim is NOT released; the
+//     clock runs. With no look-ahead in the file, the bare leg's course - and in a cross set it is the clock that lets go.
+//   RELEASED on the angle; when she holds or stops, or a new motion begins (released, then judged for arming, in that
+//     order, on one frame - a fast section handover keeps its swing); or by the CLOCK - 180 / her turn rate + her steering
+//     settle + 5 s, from her own file - said once and logged, so a release that never comes (a strong cross set, a first
+//     waypoint inside the look-ahead) cannot hold her slow: a stuck low once cost 7 h 21 m at 1.1 kn. When the index moves
+//     on with the latch up, the aim follows the leg it now names (from runRoute[idx-1], as guardTrack does), under the
+//     same clock: the index alone never lets go - a first waypoint inside the approach radius moves it on the first tick.
+//   A TAB THAT DOES NOT SUPERVISE keeps its own latch and usually holds no route to aim by: it drops the latch when the
+//     vessel reports a key faster than the slow key, or its Mission card reads DISAGREEMENT until its own clock runs out.
+// Not in this rule: slowing a boat already at speed that a new command turns through a large angle.
+const SWING_ALIGN_DEG = 30;             // her bow within this of the bow she steers: the swing is over (its own number)
+const SWING_STAND_KN = 0.5;             // "from rest": no faster than the slow key by more than this
+let startSwing = null;                  // {at, boundS, key, detail} while she swings onto her first leg from rest
+let swingPrev = null;                   // the last frame as startSwingTick saw it: {wi, rest}
+/** The swing's clock, seconds: a half turn at her own rate, her steering settle, and 5 s - from her vessel file. */
+function swingBoundS(){
+  return 180 / (V.MAX_TURN_RATE_DEG_S > 0 ? V.MAX_TURN_RATE_DEG_S : 60) + (V.STEERING_SETTLE_S || 0) + 5;
+}
+/** The swing's words for the key `k` it holds her at - the key and its knots, "low (4.0 kn)", never the word alone. */
+function swingDetail(k){
+  const kn = V.SPEED_KN ? V.SPEED_KN[k] : null;
+  return "turning onto her first leg — held at " + (isStepKey(k) ? spdTxt(k) : k + (kn != null ? " (" + (+kn).toFixed(1) + " kn)" : ""))
+       + " until her bow is within " + SWING_ALIGN_DEG + "° of the course she steers";
+}
+/** The bow she steers on this frame, degrees, or null where the route in hand is not the plan aboard (see above). */
+function swingAimDeg(s){
+  const st = s.status || {}, idx = s.wp_index || 0;
+  if(routeCmdsInFlight > 0) return null;
+  const route = indexedRoute();
+  if(!route || !route.length || s.wp_total !== route.length || !(idx < route.length)) return null;
+  if(st.lat_deg == null || st.lon_deg == null) return null;
+  const here = {lat: +st.lat_deg, lon: +st.lon_deg};
+  const from = (legStart && legStart.idx === idx) ? legStart : (idx > 0 ? route[idx - 1] : here);
+  const man = (V.VESSEL && V.VESSEL.maneuvering) || {};
+  return followerAimDeg({e: 0, n: 0}, toEN(from, here), toEN(route[idx], here), +man.lookahead_m || 0,
+                        groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, (+st.sog_kn || 0) * 0.514444);
+}
+/** From rest, for the swing: begun from a hold or from idle (`prev`), or no faster than the slow key `key` (+ the margin)
+ *  through the water AND over the ground. Her speed over the ground unknown: the frame cannot say she is at rest. */
+function swingFromRest(st, prev, key){
+  if(prev && prev.rest) return true;
+  const sog = (st.sog_kn != null && Number.isFinite(+st.sog_kn)) ? +st.sog_kn : null;
+  if(sog == null) return false;
+  const tm = twNowMs();
+  const tw = (st.stw_kn != null && Number.isFinite(+st.stw_kn)) ? +st.stw_kn : tm != null ? tm / 0.514444 : sog;
+  const lim = ((V.SPEED_KN && V.SPEED_KN[key]) || 0) + SWING_STAND_KN;
+  return tw <= lim && sog <= lim;
+}
+/** Asked of every state frame (onState), on the line after trackLegStart: arms, judges and releases the swing - see above. */
+function startSwingTick(s, seqMoved){
+  const st = s.status || {}, wi = s.wp_index || 0, prev = swingPrev;
+  swingPrev = {wi, rest: !!st.holding || s.run !== "running"};
+  const under = s.run === "running" && !st.holding;
+  const fresh = wi === 0 && (!!seqMoved || !prev || prev.wi !== 0);
+  if(startSwing && (!under || fresh)) startSwing = null;          // she holds or stops, or a new motion begins
+  if(fresh && under && s.behavior !== "escape" && s.behavior !== "hold"){
+    const k = roleSpeed("swing");
+    if(swingFromRest(st, prev, k)) startSwing = {at: Date.now(), boundS: swingBoundS(), key: k, detail: swingDetail(k)};
+  }
+  if(!startSwing) return;
+  // ... and judged on every frame it stands, the arming frame included
+  const key = roleSpeed("swing");
+  if(key !== startSwing.key){ startSwing.key = key; startSwing.detail = swingDetail(key); }
+  if(!supervising() && typeof st.speed_key === "string" && keyFaster(st.speed_key, key)){ startSwing = null; return; }
+  const aim = swingAimDeg(s);
+  if(aim != null && st.heading_deg != null && Math.abs(angleDelta(+st.heading_deg, aim)) <= SWING_ALIGN_DEG){
+    startSwing = null; return;
+  }
+  if(Date.now() - startSwing.at > startSwing.boundS * 1000){
+    const b = startSwing.boundS;
+    startSwing = null;
+    if(supervising())
+      flashNote("Turning onto her first leg: her bow did not come within " + SWING_ALIGN_DEG + "° of the course she steers in "
+        + (+b.toFixed(1)) + " s, so the slow start is let go by its clock and the run's own speed follows.");
+  }
 }
 /** The index the vessel spliced an amendment at, from its reply: the plan aboard is that prefix plus the tail it was
  *  sent, and the reply's `wp_total` is its length (Engine.amend sets it from the index the link reports). The page
@@ -4498,6 +4628,25 @@ let aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = fals
  * for after the release note announced a throttle command nobody sent.
  */
 let aisKoBlind = false;
+/**
+ * NOT PLACED (2026-12-13, the plan of 2026-12-12, step 6). `aisKoUnplaced` is this frame's list of the modeled contacts
+ * under way the guard cannot place (aisKeepouts' `unplaced`: under way at 2 kn or more on a fix over AIS_DR_MAX_S old) -
+ * the traffic card's count reads it. `aisKoUnplacedSaid` is the latch PER MMSI, {said, at}: each such vessel is named in
+ * a note once an episode, and no oftener than once in ten minutes however often her fix flickers past a minute (a
+ * Class B under way reports every 30 s, so one missed report crosses it).
+ *
+ * ⚠ "PLACED AGAIN" ONLY WHEN SHE IS SEEN PLACED: present in a FRESH model with `placed` true. Never because the model went
+ * stale (aisKeepouts then holds no contacts at all - BLIND says that), never because she left it (beyond its reach, or
+ * purged by the service), never because the console restarted - each of those empties the list without placing anyone,
+ * and a note that said "placed again" there would report the picture getting better as it got worse.
+ * ⚠ THE EARLY RETURN (no fix of her own, no chart frame) EMPTIES THE COUNT AND LEAVES THE LATCH: a GPS dropout would
+ * otherwise re-announce every vessel already named.
+ * ⚠ THE NOTES ONLY FROM THE SUPERVISING TAB: flashNote posts a history row, so every open tab would write one per
+ * crossing, and the read-only port's page would attempt a POST it is refused.
+ * The keep-out itself is not touched: her last fix carried 60 s and swept on, as it always was - this says it.
+ */
+let aisKoUnplaced = [];
+const aisKoUnplacedSaid = new Map();
 function aisKeepoutsNow(){
   // ⚠ aisKoBlind IS RESET HERE TOO (2026-11-03, review). It was the one of these four left standing on the early
   // return, and it is only ever recomputed BELOW it - so a frame that lost the fix or the chart frame while the
@@ -4506,11 +4655,11 @@ function aisKeepoutsNow(){
   // `blind_traffic` in the session log: "the traffic was not checked" about a maneuver planned on a fresh model.
   // It errs toward over-warning rather than false certification, so it never reached the water - but the log
   // line is the one read back after a field test, and a claim the code cannot support is still a defect.
-  if(!asv || !nogo.frame){ aisKoDrawn = []; aisKoNote = null; aisKoStale = false; aisKoBlind = false; return []; }
+  if(!asv || !nogo.frame){ aisKoDrawn = []; aisKoNote = null; aisKoStale = false; aisKoBlind = false; aisKoUnplaced = []; return []; }
   const now = Date.now();
   const r = aisKeepouts(aisVessels, nogo.frame, {now, polledAt: aisPolledAt,
               own: nogo.frame.toEN({lat: asv.lat, lon: asv.lon}), sweepS: GUARD_HORIZON_S});
-  aisKoDrawn = r.polys; aisKoNote = r.note; aisKoStale = r.stale;
+  aisKoDrawn = r.polys; aisKoNote = r.note; aisKoStale = r.stale; aisKoUnplaced = r.unplaced || [];
   // A FEED THAT HAS GONE QUIET IS SAID, ONCE, WHILE IT MATTERS. A guard fed nothing reads "no
   // contacts", which is exactly what a dead feed looks like (the class of fault that once read a dead
   // AIS key as a quiet sea) - so while the console has authority and a run is under way, a stale
@@ -4525,6 +4674,27 @@ function aisKeepoutsNow(){
         + "AIS feed answers again; the charted keep-outs are still enforced."); }
   } else if(aisKoBlindSaid && !r.stale){ aisKoBlindSaid = false;
     flashNote("AIS keep-outs restored — " + r.note + "."); }
+  // NOT PLACED, said once a vessel and episode (see aisKoUnplaced above)
+  if(supervising()){
+    const REARM_MS = 10 * 60 * 1000;          // a vessel is named at most once in this long
+    if(!r.stale){
+      const here = new Map(r.polys.map((q) => [String(q.mmsi), q]));
+      for(const [k, s] of aisKoUnplacedSaid){
+        const q = here.get(k);
+        if(s.said && q && q.placed !== false){ s.said = false;
+          flashNote((q.name || "MMSI " + q.mmsi) + " is placed again: her fix is " + Math.round(q.ageS) + " s old."); }
+      }
+    }
+    if(wanted) for(const u of aisKoUnplaced){
+      const k = String(u.mmsi), s = aisKoUnplacedSaid.get(k);
+      if(s && (s.said || now - s.at < REARM_MS)) continue;
+      aisKoUnplacedSaid.set(k, {said: true, at: now});
+      flashNote((u.name || "MMSI " + u.mmsi) + " is under way on a fix "
+        + (u.ageS < 120 ? Math.round(u.ageS) + " s" : Math.floor(u.ageS / 60) + " min") + " old: her keep-out stands where "
+        + "she last reported, carried 60 s, and the guard cannot place her now. Internet AIS fixes can come minutes apart; "
+        + "a receiver of your own places the vessels in its range (Operations manual 6.5.3).");
+    }
+  }
   return r.polys;
 }
 /** The nearest contact's name, for a banner about a contact the readout has not yet named. */
@@ -6278,7 +6448,8 @@ function clearanceGuard(){
           ? "still at LOW on your authority; RELEASE LOW on the bar gives the throttle back to the plan's speed."
           : govWhy
           ? "her speed stays as commanded — " + govWhy + "."
-          : "speed back to " + spdTxt(roleSpeed(speedRole())) + " (" + speedRole() + ")."));
+          : "speed back to " + spdTxt(roleSpeed(speedRole())) + " ("
+            + (speedRole() === "swing" ? "turning onto her first leg" : speedRole()) + ")."));
         clearance.slowed = false; commandedSpeed = null;   // let the governor re-assert
         guardLevel = "clear";
         // The episode is over: the operator's decision was about THIS situation, and the
@@ -7147,9 +7318,46 @@ function speedZonesNow(){
   }
   return zonesList;
 }
+// THE PLAN'S HARBOR SPEED (2026-12-13, the plan of 2026-12-12, from a review of that day's passage): a ring of Harbor m round
+// each port of the passage being sailed - its departure (her position when the passage was PLANNED), each fuel stop and its
+// arrival; on a way home its fuel stops and home, and NO departure ring (a way home starts wherever she was, often open
+// water, and a low-fuel return must not start at harbor speed). Only while the passage or its way home is being sailed
+// (HARBOR_STANDING): a Go-To, a plain RTH or a survey through a ring is not held by it. The rings are NOT in zonesList,
+// which is the chart's and the law layer's cache key (drawLawBandsCached): their own memo, keyed on the record and the two
+// settings and asked on every call, and zoneCap and drawSpeedZones take both lists.
+const HARBOR_STANDING = ["running", "holding", "at_port"];
+let harborFor = "", harborList = [];
+/** The ports a passage record rings: [{lat, lon, id, where}]. */
+function harborCenters(P){
+  const out = [], secs = (P && P.sections) || [];
+  if(P.kind !== "rth" && secs[0] && secs[0].from) out.push({lat: secs[0].from.lat, lon: secs[0].from.lon, id: P.id + "|0", where: "the departure"});
+  secs.forEach((c, k) => {
+    if(!(c.end === "port" || c.end === "home") || !c.to) return;
+    const name = c.port != null ? " " + sailPortName(P, c.port) : "";
+    out.push({lat: c.to.lat, lon: c.to.lon, id: P.id + "|" + (k + 1),
+              where: c.end === "home" ? "home" : k === secs.length - 1 ? "the arrival" + name : "fuel stop" + name});
+  });
+  return out;
+}
+function harborZonesNow(){
+  const P = mission && mission.passage, kn = harborKnOf(mission && mission.harbor_kn);
+  const m = harborMOf(mission && mission.harbor_m) ?? HARBOR_M_DEFAULT;
+  const on = !!(P && kn != null && HARBOR_STANDING.includes(P.state) && Array.isArray(P.sections) && P.sections.length);
+  const key = on ? [P.id, P.kind || "passage", P.sections.length, kn, m].join("|") : "";
+  if(key !== harborFor){ harborFor = key; harborList = on ? harborRings(harborCenters(P), kn, m) : []; }
+  return harborList;
+}
+/** The plan's harbor speed for the fuel and the water a passage is planned at: {kn - the knots she runs in a ring, m}, or
+ *  null when it is off. */
+function harborPlanned(){
+  const kn = harborKnOf(mission && mission.harbor_kn);
+  if(kn == null || !V.SPEED_KN) return null;
+  const k = zoneKey({props: {rule: "limit", limit_kn: kn}}, V.SPEED_KN);
+  return k ? {kn: k.kn, m: harborMOf(mission.harbor_m) ?? HARBOR_M_DEFAULT} : null;
+}
 /** What the zones allow her now (zoneDecision), `route` the one she flies when this page holds it. */
-function zoneCap(route){
-  const zs = speedZonesNow();
+function zoneCap(route, held){
+  const zs = [...speedZonesNow(), ...harborZonesNow()];
   if(!zs.length || !asv || !V.SPEED_KN) return null;
   const st = (S && S.status) || {}, wi = (S && S.wp_index) || 0;
   const ahead = route && wi >= 0 && wi < route.length ? route.slice(wi) : [];
@@ -7158,7 +7366,8 @@ function zoneCap(route){
   const sd = V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.slowdown, law = sd ? slowLaw(sd) : null;
   const kns = Object.values(V.SPEED_KN).filter(Number.isFinite), slowMs = (kns.length ? Math.min(...kns) : 0) * 0.514444;
   const leadM = zoneLeadM(v, law ? slowLeadM(v, slowMs, law, 0, 0) : 0, SPEED_CMD_LATENCY_S);
-  return zoneDecision({pos: {lat: asv.lat, lon: asv.lon}, ahead, zones: zs, speedsKn: V.SPEED_KN, leadM, held: zoneHeld,
+  return zoneDecision({pos: {lat: asv.lat, lon: asv.lon}, ahead, zones: zs, speedsKn: V.SPEED_KN, leadM,
+                       held: held === undefined ? zoneHeld : held,
                        noWakeKn: noWakeKnOf(mission.no_wake_kn),      // a rule with no number: the No-wake speed
                        loaM: (V.VESSEL && V.VESSEL.hull && V.VESSEL.hull.loa_m) || 0});
 }
@@ -7166,6 +7375,10 @@ function zoneCap(route){
 function zoneSpd(k){ return isStepKey(k) || !V.SPEED_KN || V.SPEED_KN[k] == null ? spdTxt(k) : k + " (" + V.SPEED_KN[k] + " kn)"; }
 /** A zone's name for a sentence. */
 function zoneName(z){ const p = (z && z.props) || {}; return (p.name ? p.name : "a speed zone") + (p.source ? " (" + p.source + ")" : ""); }
+/** What a zone is called in capitals: the plan's own ring is a HARBOR SPEED, never a law's SPEED ZONE (2026-12-13). */
+function zoneHead(z){ return z && z.props && z.props.harbor ? "HARBOR SPEED" : "SPEED ZONE"; }
+/** The record's mark for the plan's ring, so playback and a reader of the log tell it from a law's. */
+function zoneMark(z){ return z && z.props && z.props.harbor ? {harbor: true} : {}; }
 /** What the governor did with a zone answer, SAID once per change and logged: the zone taking her speed, ahead or in it;
  *  her speed already within it; a zone that does not bind this hull; and the release, with the speed that comes back. */
 function zoneTrack(zc, jobKey, toldKey){
@@ -7185,15 +7398,17 @@ function zoneTrack(zc, jobKey, toldKey){
     // inside the zone and a second banner said "her low is within it"); only a zone that STARTS taking her speed is said
     if(was && was.id === id && was.key === zc.key && (was.capping === capping || !capping)){
       if(was.where !== zc.where || was.capping !== capping)
-        logClient("speed_zone", {state: zc.where, zone: zoneName(zc.zone), key: zc.key, job: jobKey, capping});
+        logClient("speed_zone", {state: zc.where, zone: zoneName(zc.zone), key: zc.key, job: jobKey, capping, ...zoneMark(zc.zone)});
       return;
     }
     if(jobKey == null){
       // no commanded speed to compare or cap (the leg unknown and no speed set yet): said as that, not "Her undefined is
       // within it" (the 2026-10-16 review, finding 19)
-      showBanner("SPEED ZONE " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone)
-        + ". The console cannot say her commanded speed here, so it is not capped: check her speed against the rule.");
-      logClient("speed_zone", {state: zc.where, zone: zoneName(zc.zone), rule: zoneRuleTxt(zc.zone), key: zc.key, job: null, capping: false});
+      showBanner(zoneHead(zc.zone) + " " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone)
+        + ". The console cannot say her commanded speed here, so it is not capped: check her speed against "
+        + (zc.zone.props && zc.zone.props.harbor ? "it." : "the rule."));
+      logClient("speed_zone", {state: zc.where, zone: zoneName(zc.zone), rule: zoneRuleTxt(zc.zone), key: zc.key, job: null, capping: false,
+                               ...zoneMark(zc.zone)});
       return;
     }
     // a rule with no number is flown at the operator's No-wake speed (zoneKey's `by`), and the banner says so
@@ -7202,16 +7417,18 @@ function zoneTrack(zc, jobKey, toldKey){
                                                                                  : " (the No-wake speed is " + nw + " kn)";
     const below = !zc.below ? ""
       : nw != null ? " - the No-wake speed, " + nw + " kn, is under her slowest speed that steers, so she runs at " + zoneSpd(zc.key)
+      : zc.zone.props && zc.zone.props.harbor ? " - the Harbor kn is under her slowest speed that steers, so she runs at " + zoneSpd(zc.key)
       : " - the rule asks for less than her slowest speed that steers, so she runs at " + zoneSpd(zc.key) + "; check the local rule";
     showBanner(!capping
-      ? "SPEED ZONE " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone)
+      ? zoneHead(zc.zone) + " " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone)
         + ". Her " + zoneSpd(jobKey) + " is within it" + (zc.below ? below : nw != null ? ", the No-wake speed of " + nw + " kn" : "") + "."
-      : "SPEED ZONE " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone) + ". "
+      : zoneHead(zc.zone) + " " + (zc.where === "ahead" ? "AHEAD - " : "- ") + zoneName(zc.zone) + ": " + zoneRuleTxt(zc.zone) + ". "
         + (zc.where === "ahead" ? "Slowing to " + zoneSpd(zc.key) + (zc.below ? "" : set) + " now, " + fmtDist(zc.d) + " before it, so she is at it on its edge"
                                 : "Held at " + zoneSpd(zc.key) + (zc.below ? "" : set)) + below
         + "; " + zoneSpd(jobKey) + " comes back when she is clear of it.");
     logClient("speed_zone", {state: zc.where, zone: zoneName(zc.zone), rule: zoneRuleTxt(zc.zone), key: zc.key, job: jobKey,
-                             capping, below: !!zc.below, d: Math.round(zc.d || 0), ...(nw != null ? {no_wake_kn: nw} : {})});
+                             capping, below: !!zc.below, d: Math.round(zc.d || 0), ...(nw != null ? {no_wake_kn: nw} : {}),
+                             ...zoneMark(zc.zone)});
     return;
   }
   if(zoneHeld){
@@ -7229,15 +7446,17 @@ function zoneTrack(zc, jobKey, toldKey){
     // on a frame whose telemetry carried no speed_key - the same "wrong water, measured confidently" shape the
     // entering branch above already refuses for a null jobKey.
     const raiseHeld = was.capping ? govRaiseHeld(jobKey) : null;
-    if(was.capping) showBanner((ahead ? "SPEED ZONE " + zoneName(was.zone) + " is no longer on her way" : "CLEAR OF SPEED ZONE " + zoneName(was.zone))
+    if(was.capping) showBanner((ahead ? zoneHead(was.zone) + " " + zoneName(was.zone) + " is no longer on her way"
+                                      : "CLEAR OF " + zoneHead(was.zone) + " " + zoneName(was.zone))
                                + (jobKey == null
                                   ? ": her commanded speed is not known to this page, so nothing is restored - check her speed."
                                   : raiseHeld
                                   ? ": not back to " + zoneSpd(jobKey) + " yet - " + raiseHeld + "."
                                   : ": back to " + zoneSpd(jobKey) + ", her commanded speed."));
-    else if(!ahead) flashNote("Clear of speed zone " + zoneName(was.zone) + ".");
+    else if(!ahead) flashNote((was.zone.props && was.zone.props.harbor ? "Clear of the harbor speed " : "Clear of speed zone ")
+                              + zoneName(was.zone) + ".");
     logClient("speed_zone", {state: "clear", zone: zoneName(was.zone), job: jobKey, was: was.where,
-                             raise_held: !!raiseHeld});
+                             raise_held: !!raiseHeld, ...zoneMark(was.zone)});
   }
 }
 /** THE ZONES WHEN THE GOVERNOR CANNOT SAY WHICH LEG SHE IS ON (indexedRoute null): her position alone decides. A zone
@@ -7599,7 +7818,7 @@ function renderIntent(){
   // boat running at 14 kn in the middle of a survey reads as "TRANSIT — approach to the
   // survey area" rather than as a fault. And when the clearance guard has taken the
   // throttle it says THAT instead, because then the role is not why the boat is slow.
-  const spRole = act.role || speedRole(), lsh = leadShown();
+  const spRole = act.role || speedRole(), lsh = leadShown(), zsh = zoneShown();
   if(st.sog_kn != null){
     const told = !st.speed_key ? ""
       : isStepKey(st.speed_key) ? " · told " + spdTxt(st.speed_key)        // a whole knot says its knots already
@@ -7611,11 +7830,12 @@ function renderIntent(){
     html += row("for", "SAFETY OVERRIDE — inside the keep-out buffer, held at low", "#d9958f");
   else if(resumeSlow)
     html += row("for", "HELD AT LOW ON YOUR INSTRUCTION — RELEASE LOW on the guard bar, or change a speed selector", "#e8b46a");
-  else if(zoneHeld && zoneHeld.capping)
+  else if(zsh)
     // A SPEED ZONE HAS HER SPEED (2026-10-16): which, its rule, and until when - not the role, which is not why she is slow
-    html += row("for", "SPEED ZONE: " + zoneName(zoneHeld.zone) + ": " + zoneRuleTxt(zoneHeld.zone) + " · held at "
-                + spdTxt(zoneHeld.key) + (zoneHeld.where === "ahead" ? ", " + fmtDist(zoneHeld.d) + " before it"
-                                          : " until she is clear of it") + " · then " + spdTxt(zoneHeld.jobKey), "#e8b46a");
+    // (and the plan's harbor ring said as that, and a tab that does not supervise saying it too: zoneShown, 2026-12-13)
+    html += row("for", zoneHead(zsh.zone) + ": " + zoneName(zsh.zone) + ": " + zoneRuleTxt(zsh.zone) + " · held at "
+                + spdTxt(zsh.key) + (zsh.where === "ahead" ? ", " + fmtDist(zsh.d) + " before it"
+                                          : " until she is clear of it") + " · then " + spdTxt(zsh.jobKey), "#e8b46a");
   else if(lsh && lsh.key)
     // THE LEAD, SAID (2026-10-03): the speed told is not this leg's role speed, and the reason is ahead of her
     html += row("for", spRole.toUpperCase() + " — " + act.detail + " · SLOWING to " + spdTxt(lsh.key) + " "
@@ -8446,6 +8666,8 @@ async function loadMission(){
                  completion:m.completion||"rth", buffer_m:m.buffer_m ?? 3,
                  // ... and THE NO-WAKE SPEED (2026-11-20), through this whitelist too, or the next save writes the default
                  no_wake_kn:noWakeKnOf(m.no_wake_kn),
+                 // ... and THE HARBOR SPEED (2026-12-13): a plan saved before it reads as off, and a radius not set as the default
+                 harbor_kn:harborKnOf(m.harbor_kn), harbor_m:harborMOf(m.harbor_m),
                  min_depth_m:m.min_depth_m ?? 2,
                  // The lead settings are the operator's, in the unit they chose - so all
                  // three travel together or none of them mean anything (a stored 20 that
@@ -8513,6 +8735,8 @@ async function loadMission(){
       nogo.buffer = bufferFloor(typeof mission.buffer_m === "number" ? Math.min(200, mission.buffer_m) : mission.buffer_m);
       $("#sp_buffer").value = nogo.buffer;
       if($("#sp_nowake")) $("#sp_nowake").value = noWakeKnOf(mission.no_wake_kn);
+      if($("#sp_harbor_kn")) $("#sp_harbor_kn").value = harborKnOf(mission.harbor_kn) ?? "";
+      if($("#sp_harbor_m")) $("#sp_harbor_m").value = harborMOf(mission.harbor_m) ?? "";
       // The lead controls, restored onto the card. The MODE first: the two numbers mean
       // different lengths depending on it, and a mode restored after them would leave the
       // note quoting meters for a duration until the next keystroke.
@@ -10676,6 +10900,12 @@ function currentActivity(){
   if(grant) return {activity:"departing", surveying:false, role:"depart",
                     detail:"leaving the launch berth on the checked way out"
                       + (grant.byClock ? " — no proof end, on your clock" : "")};
+  // ⚠⚠ LEAVING A HOLD, TURN FIRST (2026-12-13, the plan of 2026-12-12): a motion begun from rest - the chained return
+  // home from a hold, a Go-To, a Start - is the SWING onto her first leg until her bow is on it, flown at the hold's
+  // speed (roleSpeed). The latch is startSwingTick's, and the words are its own (they print the key). Asked after the
+  // grant - leaving a berth is the departure's - and before the survey's branches, because a survey's Start from rest
+  // swings onto its approach too. Never on a coverage line: an amend never arms it (startSwingTick).
+  if(startSwing) return {activity:"transiting", surveying:false, role:"swing", detail: startSwing.detail};
   const beh = (S && S.behavior) || "";
   if(beh === "survey"){
     if(runLineIdx >= 0){
@@ -10937,7 +11167,9 @@ function logAisModel(){
     const inR = new Set((live ? (c.aisInReach || []) : []).map(q => String(q.mmsi)));
     const qs = ko.slice().sort((x, y) => String(x.mmsi).localeCompare(String(y.mmsi)));
     const id = q => String(q.mmsi);
-    const flags = q => (q.moving ? 1 : 0) + "" + (inR.has(id(q)) ? 1 : 0) + ":" + (q.rule || "") + ":" + Math.round(q.marginM || 0);
+    // `placed` is a flag (2026-12-13, step 6): the crossing posts her once; her age is in no signature (it moves every second)
+    const flags = q => (q.moving ? 1 : 0) + "" + (inR.has(id(q)) ? 1 : 0) + ":" + (q.rule || "") + ":" + Math.round(q.marginM || 0)
+                       + ":" + (q.placed === false ? 0 : 1);
     const ringKey = q => q.bb ? [q.bb.x0, q.bb.y0, q.bb.x1, q.bb.y1].map(v => Math.round(v / 5)).join(",") : "";
     const head = (!live && !aisKoStale && !aisKoBlind && !aisTorn) ? ""
       : [aisKoStale ? 1 : 0, aisKoBlind ? 1 : 0, aisTorn ? 1 : 0, live ? 1 : 0].join("") + "#"
@@ -10958,7 +11190,8 @@ function logAisModel(){
     for(const k of [...aisFlagsSent.keys()]) if(!held.has(k)) aisFlagsSent.delete(k);
     const vs = new Map((aisVessels || []).map(v => [String(v.mmsi), v]));
     const ll = p => { const g = fr.fromEN(p.e, p.n); return [recNum(g.lat, 6), recNum(g.lon, 6)]; };
-    logClient("ais_model", {stale: !!aisKoStale, blind: !!aisKoBlind, torn: !!aisTorn,
+    // `unplaced`: how many of the keep-outs it holds the guard cannot place (each one's `placed`, step 6)
+    logClient("ais_model", {stale: !!aisKoStale, blind: !!aisKoBlind, torn: !!aisTorn, unplaced: qs.filter(q => q.placed === false).length,
       poll_age_s: aisPolledAt > 0 ? recNum(Math.max(0, now - aisPolledAt) / 1000, 1) : null,
       note: live ? (aisKoNote || null) : "no keep-out model, so the guard holds no contacts" + (aisKoNote ? " (" + aisKoNote + ")" : ""),
       reach_m: live ? recNum(c.aisReach, 1) : null,
@@ -10969,9 +11202,13 @@ function logAisModel(){
         const withRing = key || dueSet.has(id(q));
         aisFlagsSent.set(id(q), flags(q));
         if(withRing) aisRingSent.set(id(q), {k: ringKey(q), at: now});
+        // ⚠ HER FIX'S EPOCH, NOT ITS AGE (2026-12-13, step 6): a contact is posted only when she changes, and a NOT PLACED
+        // keep-out stops moving at the 60 s cap - an age written here would read 61 s for up to ten minutes in a replay
+        // while she aged to 600. `obs_t` is the service's own, and a reader takes the age at its own time.
         const out = {mmsi: q.mmsi, kind: q.kind || null, moving: !!q.moving, hdg: recNum(q.hdg, 1),
                 hdg_from: q.hdg == null ? null : q.byBerth ? "berth" : (mo && mo.from) || null,
-                rule: q.rule || null, margin_m: recNum(q.marginM, 1), in_reach: inR.has(id(q))};
+                rule: q.rule || null, margin_m: recNum(q.marginM, 1), in_reach: inR.has(id(q)),
+                obs_t: v ? recNum(v.obs_t, 1) : null, placed: q.placed !== false};
         if(withRing) out.ring = (q.ring || []).map(ll);
         return out;
       })});
@@ -14667,12 +14904,13 @@ function clipToPoly(a,b,ring,ref,grid,outside){
 // over: gray, labeled "10 kn (65 ft+)" - his chart off Cape Cod carried the label over and over). The governor passes them by and
 // says so once (zoneTrack); a hull they bind draws them as any other.
 function drawSpeedZones(toScreen){
-  const zs = speedZonesNow(); if(!zs.length) return;
+  const zs = [...speedZonesNow(), ...harborZonesNow()]; if(!zs.length) return;
   const loa = (V.VESSEL && V.VESSEL.hull && V.VESSEL.hull.loa_m) || 0;
   ctx.save(); ctx.font = "10px Consolas,monospace";
   for(const z of zs){
     if(!zoneApplies(z, loa).applies) continue;
     const active = zoneHeld && zoneHeld.zone && zoneId(zoneHeld.zone) === zoneId(z);
+    const hb = !!(z.props && z.props.harbor);        // the plan's harbor ring (2026-12-13): not a law, so not its symbol
     let sx = 0, sy = 0, n = 0, minX = 1e9, maxX = -1e9;
     eachRing(z.geometry, (rg) => {
       ctx.beginPath();
@@ -14681,14 +14919,16 @@ function drawSpeedZones(toScreen){
       ctx.closePath();
       // the speed rules' wash and 135-degree hatch (chartlayers.js INK, the symbology note there), the same symbol as a
       // state's shore band
-      ctx.fillStyle = INK.speedFill; ctx.fill();
-      ctx.fillStyle = hatch(ctx, INK.speedHatch, HATCH.speed); ctx.fill();
+      if(!hb){
+        ctx.fillStyle = INK.speedFill; ctx.fill();
+        ctx.fillStyle = hatch(ctx, INK.speedHatch, HATCH.speed); ctx.fill();
+      }
       ctx.setLineDash([6, 4]); ctx.lineWidth = active ? 2 : 1.3;
-      ctx.strokeStyle = INK.speedEdge; ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = hb ? INK.harborEdge : INK.speedEdge; ctx.stroke(); ctx.setLineDash([]);
     });
     if(n && maxX - minX > 40){                     // a label only where the zone is big enough on screen to carry one
-      const t = zoneRuleTxt(z);
-      ctx.fillStyle = INK.speedEdge;
+      const t = (hb ? "harbor " : "") + zoneRuleTxt(z);
+      ctx.fillStyle = hb ? INK.harborEdge : INK.speedEdge;
       fillHaloed(t, sx / n - ctx.measureText(t).width / 2, sy / n);
     }
   }
@@ -20249,7 +20489,7 @@ async function passagePlanFor(points, say, gone){
   const fuelLegs = passageFuelLegs(points, res.legs);
   const level0 = asv ? energyLevel(model, S && S.status) : null;
   // a fuel leg part of which could not be planned has no length to judge its fuel by: not checked, and said so
-  const fuel = (passageFuel(model, fuelLegs, twKn, level0) || []).map((x, k) => fuelLegs[k].whole ? x : null);
+  const fuel = (passageFuel(model, fuelLegs, twKn, level0, harborPlanned()) || []).map((x, k) => fuelLegs[k].whole ? x : null);
   const plan = {points, legs: res.legs, lengthM: res.lengthM, fuelLegs, model, twKn, floorM, level0, fuel,
                 tiles: (st.tiles || []).length, missing: g.missing, failedTiles: (st.failed || []).length, ms: res.ms,
                 at: Date.now(), gen, sections: res.sections || null};
@@ -20994,7 +21234,7 @@ function sailFuelShort(P, k, bo){
   let L = bo ? distTo(asv, bo.at) + sailRestM(P.sections[k], bo.at) : distTo(asv, P.sections[k].from) + P.sections[k].lengthM;
   let j = k;
   while(P.sections[j].end !== "port" && j + 1 < P.sections.length){ j++; L += P.sections[j].lengthM; }
-  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv);
+  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv, harborPlanned());
   const low = P.lowFuel === true;
   if(!x || (low ? x[0].arrive >= model.floor : x[0].ok)) return null;
   const to = P.sections[j].port != null ? sailPortName(P, P.sections[j].port) : P.sections[j].end === "home" ? "home" : "the end";
@@ -21790,7 +22030,14 @@ async function sectionWater(P, from, pts, append){
   let L = append ? sailLeftM() : 0;
   for(let i = 1; i < line.length; i++) L += distTo(line[i - 1], line[i]);
   const ms = (P.kn || V.SPEED_KN[roleSpeed("transit")] || 5) * 1852 / 3600;
-  const t0 = Date.now() / 1000, t1 = t0 + L / ms * WATER_ETA_SLACK + WATER_WINDOW_PAD_S;
+  // ... and THE MINUTES IN A HARBOR RING (2026-12-13): an end within Harbor m of a ring's port is flown at the harbor speed,
+  // Harbor m of it at most - 1000 m at 5 kn in place of 10 is about 3.2 minutes an end, inside the stretch and the pad, but
+  // counted, not assumed
+  const hp = harborPlanned(), hms = hp ? hp.kn * 1852 / 3600 : 0;
+  let ringM = 0;
+  if(hp && hms < ms && line.length) for(const c of harborCenters(P))
+    for(const q of [line[0], line[line.length - 1]]) if(distTo(q, c) < hp.m) ringM += hp.m;
+  const t0 = Date.now() / 1000, t1 = t0 + (L / ms + (ringM ? ringM / hms - ringM / ms : 0)) * WATER_ETA_SLACK + WATER_WINDOW_PAD_S;
   return sectionLevel(await waterAlongRead(line, t0, t1), water, (t1 - t0) / 3600);
 }
 /** The server's read of the lowest water along `line` between epochs t0 and t1 (/api/water/along at samplePts of it):
@@ -22383,7 +22630,7 @@ function updateAisRangeRow(){
 // DEFAULT - it was the remembered click, not the default, that was showing him something
 // else, which is why reading the code alone would not have found this.
 const AIS_SORT_KEY = "asv_ais_sort_v2";
-const AIS_SORT_COLS = ["name", "rng", "brg", "sog", "cpa", "tcpa"];
+const AIS_SORT_COLS = ["name", "rng", "brg", "sog", "cpa", "tcpa", "age"];
 let aisSort = (function(){
   const raw = (lsGet(AIS_SORT_KEY) || "").split(":");
   return AIS_SORT_COLS.includes(raw[0]) ? {key: raw[0], dir: raw[1] === "-1" ? -1 : 1}
@@ -22512,12 +22759,14 @@ function aisMoveTo(k, before){
 }
 // A header click: the rows that can be drawn, once, by that column (aisRowCmp); the rest keep their places after them.
 function aisSortOnce(){
-  const c = aisCenter(), live = new Map(aisVessels.map((v) => [String(v.mmsi), v])), rows = [], rest = [];
+  const c = aisCenter(), live = new Map(aisVessels.map((v) => [String(v.mmsi), v])), rows = [], rest = [], now = Date.now();
   for(const k of aisList.order){
-    const v = live.get(k) || (aisList.last.get(k) || {}).v;
+    const held = aisList.last.get(k), v = live.get(k) || (held || {}).v;
     if(!v){ rest.push(k); continue; }
+    // `age`: the age cell's own - the fix's age now for a live row, her last report's for one not reporting (2026-12-13)
     rows.push({k, v, rng: c ? distTo(c, {lat: v.lat, lon: v.lon}) : null,
-               brg: c ? Math.round(azTo(c, {lat: v.lat, lon: v.lon})) : null, cpa: live.has(k) ? aisCpa(v) : null});
+               brg: c ? Math.round(azTo(c, {lat: v.lat, lon: v.lon})) : null, cpa: live.has(k) ? aisCpa(v) : null,
+               age: live.has(k) ? aisAgeS(v, aisPolledAt, now) : (now - held.at) / 1000 + (v.age || 0)});
   }
   rows.sort(aisRowCmp);
   aisList.order = rows.map((r) => r.k).concat(rest); saveAisList();
@@ -22556,6 +22805,9 @@ function aisRowCmp(a, b){
     // information (a past CPA is negative, so it sorts below every future one on its own).
     // Holding station has no time at all and sorts last either way, being an absence.
     case "tcpa": return nullLast(a.cpa && a.cpa.tcpaS, b.cpa && b.cpa.tcpaS, d);
+    // THE FIX'S AGE (2026-12-13): by the age the cell shows (aisSortOnce's `age`) - without this case it fell to the
+    // default and silently sorted by range
+    case "age": return nullLast(a.age, b.age, d);
     default: return nullLast(a.rng, b.rng, d);
   }
 }
@@ -22646,8 +22898,11 @@ function renderAisTable(){
   }
   // ⚠ THE HEADLINE COUNTS THE ROWS THE OPERATOR CAN SEE, by what they are: in range, dimmed not reporting (out of range
   // there is no row, so no count). A count the operator cannot reconcile with the rows reads as a fault in the feed.
+  // NOT PLACED (2026-12-13, step 6): how many of the GUARD'S MODELED contacts under way it cannot place - said "modeled"
+  // because it counts the model's contacts (within 3 km), not the rows, whose age cells are marked out to the card's range
   else { stDot="#3fbf6b";
-         stMain=`${nIn} vessel${nIn!=1?"s":""} in ${aisAreaLabel()}` + held;
+         stMain=`${nIn} vessel${nIn!=1?"s":""} in ${aisAreaLabel()}` + held
+           + (aisKoUnplaced.length ? " · " + aisKoUnplaced.length + " modeled under way NOT PLACED" : "");
          stNote=[srcLbl, nearest?("nearest "+nearest):""].filter(Boolean).join(" · "); }
   // PATCHED IN PLACE, NOT REBUILT. This used to assign el.innerHTML every poll, so every
   // 8 s the entire body was destroyed and re-created. The list SCROLLS (max-height:46vh),
@@ -22685,6 +22940,16 @@ function renderAisTable(){
     // (held on a last report there is nothing current to project: no CPA)
     setCellText(tr.cells[4], x.state === "live" ? cpaCell(r.cpa) : "–");
     setCellText(tr.cells[5], x.state === "live" ? tcpaCell(r.cpa) : "–");
+    // THE FIX'S AGE, NOW (2026-12-13, the plan of 2026-12-12, step 6): the service's age at the poll plus the time since -
+    // or, not reporting, her last report's (the title's own sum: the latest poll did not have her). Marked amber when she
+    // is under way and cannot be placed (aisMotion, the one rule the keep-out and the chart read).
+    const ageS = x.state === "live" ? aisAgeS(v, aisPolledAt, Date.now()) : x.age + (v.age || 0);
+    const unplaced = x.state === "live" && aisMotion(v, {now: Date.now(), polledAt: aisPolledAt}).placed === false;
+    setCellText(tr.cells[6], ageS < 60 ? Math.round(ageS) + "s" : Math.floor(ageS / 60) + "m");
+    if(tr.dataset.unplaced !== String(unplaced)){                      // written only on a change, as the dim is
+      tr.dataset.unplaced = String(unplaced);
+      tr.cells[6].style.color = unplaced ? "#e8a13f" : "";
+    }
     // Dimmed when not reporting (out of range there is no row: aisListUpdate deletes her). Written only on a change.
     if(tr.dataset.state !== x.state){
       tr.dataset.state = x.state;
@@ -22700,7 +22965,9 @@ function renderAisTable(){
       + (x.state === "live" && r.cpa ? " · " + cpaText(r.cpa) : "")
       + (size ? " · " + size : "")
       + (v.dest ? " · → " + v.dest : "")
-      + (x.state === "live" ? " · " + Math.round(v.age) + "s ago"
+      + (x.state === "live" ? " · " + Math.round(ageS) + "s ago"
+         + (unplaced ? " · under way on a fix " + (ageS < 120 ? Math.round(ageS) + " s" : Math.floor(ageS / 60) + " min")
+                   + " old: carried 60 s, not placed" : "")
          : " · NOT REPORTING - her last report, " + Math.round(x.age + (v.age || 0)) + "s ago")
       + (x.state === "live" ? "" : " · x removes her; she comes back if she comes back into range")
       + "\nMore: Operations manual 6.5 Traffic";
@@ -22767,7 +23034,7 @@ function ensureAisSkeleton(el){
 // selectable in the way the rows are - but it is still gated, because rebuilding it every
 // poll would fight the pointer for the click the operator is making.
 const AIS_HEAD_COLS = [["name","vessel","left"], ["rng","nm","right"], ["brg","brg","right"],
-                       ["sog","kn","right"], ["cpa","cpa","right"], ["tcpa","tcpa","right"]];
+                       ["sog","kn","right"], ["cpa","cpa","right"], ["tcpa","tcpa","right"], ["age","age","right"]];
 function aisPaintHead(el){
   const row = el.querySelector("#aisHeadRow"); if(!row || !aisRebuildHead) return;
   aisRebuildHead = false;
@@ -22779,6 +23046,7 @@ function aisPaintHead(el){
     const once = " - once: the list then stays in that order, new contacts joining at the bottom; click again to reverse\nMore: Operations manual 6.5 Traffic";
     const title = k === "cpa"
       ? "Sort by CPA: closing contacts first, then holding, then opening" + once
+      : k === "age" ? "Sort by the age of her fix; amber: under way on a fix over a minute old, which the guard cannot place" + once
       : "Sort by " + label + once;
     return `<td data-sort="${k}" style="${style}" title="${title}">${label}</td>`;
   }).join("") + `<td style="${head}"></td>`;
@@ -22798,6 +23066,7 @@ function aisMakeRow(){
   tr.innerHTML = `<td style="${cell}"><span class="aisGrip" draggable="true" title="Drag to move this contact up or down the list" `
     +`style="cursor:grab;color:var(--ink-faint);padding-right:3px">&#10303;</span>`
     +`<span class="aisMk">&#9650;</span> <span class="aisNm"></span></td>`
+    +`<td style="${cell};text-align:right"></td>`
     +`<td style="${cell};text-align:right"></td>`
     +`<td style="${cell};text-align:right"></td>`
     +`<td style="${cell};text-align:right"></td>`
@@ -22869,7 +23138,11 @@ function updateAisTip(e){ const tip=$("#aisTip");
   if(ruleTxt) rows.push(ruleTxt.charAt(0).toUpperCase() + ruleTxt.slice(1));
   const c = aisCpa(v);
   if(c) rows.push(cpaText(c));
-  rows.push(`${Math.round(v.age)}s ago · ${v.srcs && v.srcs.length>1 ? v.srcs.join("+") : v.src}`);
+  // HER FIX'S AGE NOW, not at the poll (2026-12-13, the plan of 2026-12-12, step 6) - and, under way past the minute the
+  // keep-out carries her, that the guard cannot place her
+  if(!mo.placed) rows.push("Under way on a fix " + (mo.ageS < 120 ? Math.round(mo.ageS) + " s" : Math.floor(mo.ageS / 60) + " min")
+                           + " old: her keep-out is carried 60 s from it - the guard cannot place her now");
+  rows.push(`${Math.round(mo.ageS)}s ago · ${v.srcs && v.srcs.length>1 ? v.srcs.join("+") : v.src}`);
   tip.innerHTML = rows.join("<br>");
   tip.style.left=(e.clientX+14)+"px"; tip.style.top=(e.clientY+14)+"px"; tip.style.display="block"; }
 // --- hover tips for every [title] control ---------------------------------- //
@@ -22974,7 +23247,13 @@ function drawAIS(toScreen){
   ctx.font="10px Consolas,monospace"; ctx.textBaseline="alphabetic";
   for(const v of aisVessels){
     const s=toScreen(v.lat, v.lon);                // area already scoped by /api/ais
-    const stale=(v.age||0)>180;
+    // ⚠ ASKED ABOVE THE DIM, which reads it (2026-12-13): `stale` used to be the first line and `mo` came below it - a
+    // const read before its line is a ReferenceError on every contact, from inside render()
+    const mo = aisMotion(v, {now: Date.now(), polledAt: aisPolledAt});
+    // DIMMED WHEN HER FIX CANNOT PLACE HER (the plan of 2026-12-12, step 6): under way at 2 kn or more past the minute the
+    // keep-out carries her (aisMotion's `placed`), or any contact on a report over 180 s old - a moored Class A reports
+    // every three minutes, so a shorter rule would dim every berth
+    const stale = !mo.placed || mo.ageS > 180;
     ctx.globalAlpha = stale ? 0.45 : 1;
     const col = AIS_COL[v.cat] || AIS_COL.unknown;
     // ⚠⚠ WHICH WAY SHE POINTS IS THE KEEP-OUT'S ANSWER, NOT HER COURSE (Andy, 2026-09-30, at the Port of Los Angeles:
@@ -22986,7 +23265,6 @@ function drawAIS(toScreen){
     // reports one; her COURSE only while she is under way; and stopped with no heading, NO direction - she can lie any
     // way round, so she is drawn as the disc the keep-out models her as, never as a hull pointing somewhere she has not
     // said. The speed stalk alone follows the course: the hull says where she POINTS, the stalk where she is GOING.
-    const mo = aisMotion(v, {now: Date.now(), polledAt: aisPolledAt});
     const dir = mo.hdg;
     // THE SAME GLYPH AS THE VESSEL UNDER COMMAND, smaller. An AIS contact is a boat and
     // points the way it points for the same reason ours does; drawing it as a different
@@ -23047,7 +23325,9 @@ function drawAisKeepouts(toScreen){
     // itself filled inside it - so the outline is where the boat is kept out, and the ship is still the ship
     path(q.ring);
     ctx.fillStyle = q.moving ? "rgba(217,83,79,0.08)" : "rgba(217,83,79,0.12)"; ctx.fill();
-    ctx.setLineDash(q.moving ? [6,4] : []);
+    // NOT PLACED (2026-12-13, the plan of 2026-12-12, step 6): dotted, not the moving contact's dash - her keep-out is
+    // where her last fix carried a minute put it, and she may not be in it
+    ctx.setLineDash(q.placed === false ? [2,4] : q.moving ? [6,4] : []);
     ctx.strokeStyle = "rgba(217,83,79,0.9)"; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.setLineDash([]);
     // at anchor, her WATCH CIRCLE is the outline - on a swinging mooring, her SWING CIRCLE (ais_keepout.js aisWatchCircle,
@@ -23064,7 +23344,9 @@ function drawAisKeepouts(toScreen){
       const circ = q.watch && q.watch.kind === "swinging" ? "swing circle" : "watch circle";
       ctx.fillText(q.kind.replace(/^AIS: /, "") + (watchOn ? " · " + circ + " " + fmtDist(q.watch.koM)
                    : q.marginM > 0 ? " · " + fmtDist(q.marginM) + " clear" + (q.watch ? " (inside her " + circ + ")" : "")
-                   : q.marginWaived ? (q.watch ? " · inside her " + circ : " · inside her clear water") : ""), s.x + 8, s.y - 6); }
+                   : q.marginWaived ? (q.watch ? " · inside her " + circ : " · inside her clear water") : "")
+                   + (q.placed === false ? " · last fix " + (q.ageS < 120 ? Math.round(q.ageS) + " s" : Math.floor(q.ageS / 60) + " min") : ""),
+                   s.x + 8, s.y - 6); }
   }
   ctx.restore();
 }
@@ -26446,6 +26728,17 @@ function setNoWake(v){
   saveMission();
 }
 $("#sp_nowake").onchange = ()=>setNoWake($("#sp_nowake").value);
+// THE HARBOR SPEED (2026-12-13, the plan of 2026-12-12): Harbor kn (blank is off) and Harbor m (blank is HARBOR_M_DEFAULT),
+// read by the governor each frame through harborZonesNow, so a change takes effect on her next frame. One writer, saved.
+function setHarbor(){
+  mission.harbor_kn = harborKnOf($("#sp_harbor_kn").value);
+  mission.harbor_m = harborMOf($("#sp_harbor_m").value);
+  $("#sp_harbor_kn").value = mission.harbor_kn ?? "";
+  $("#sp_harbor_m").value = mission.harbor_m ?? "";
+  saveMission();
+}
+$("#sp_harbor_kn").onchange = setHarbor;
+$("#sp_harbor_m").onchange = setHarbor;
 // MIN DEPTH — a routing floor for EVERY behavior, edited under the Path planning card's Route rules (#sp_mindepth; the
 // command bar's copy went 2026-10-13). Same shape as setBuffer above, and for the same reason: one writer, persisted,
 // and the shared model rebuilt so Go-To / RTH / search / survey all re-route live.
@@ -32183,7 +32476,8 @@ async function resetMission(){
   // clear the persisted plan + the trail so the reloaded page comes up clean
   mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
              arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
-             speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, surveys: []};
+             speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null,
+             surveys: []};
   boundary = []; boundaryClosed = false; boundaryHoles = [];
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
   areaList = null; areaPick = null; saveAreaList();
@@ -32384,6 +32678,7 @@ function onState(s){
   const st = s.status || {};
   window._wpIndex = s.wp_index || 0;
   trackLegStart(s, seqMoved);                    // where the leg the index names began - the guard's look-ahead reads it
+  try{ startSwingTick(s, seqMoved); }catch(e){ startSwing = null; console.error(e); }   // leaving rest, turn first (2026-12-13)
   // The tide / weather windows follow the station on every poll, so a port change, a long
   // transit and a gauge dropping out of service are all the same event to them.
   syncStationWindows();
@@ -32647,6 +32942,10 @@ function onFrame(ev){
   consoleHealth();
   buildCheck();
   storageCheck();
+  // (A closest-approach advisory and a record per encounter were to tick here, and are PARKED - the plan of 2026-12-12,
+  // step 6: on an internet feed most near traffic under way is on a fix over a minute old, which cannot be placed, so an
+  // advisory would mostly speak of carried-forward positions and teach the operator to ignore it. Built when a receiver
+  // of the operator's own is fitted, or once a replay sets the limits.)
   aisPollTick();                        // the guard's contacts ride the stream, not a timer (see AIS_POLL_TIMEOUT_MS)
   // LAST, so that nothing above waits on them: NOT RECORDING and the recording before cut short (S.log_state); this PC (S.host)
   recordingCheck();
@@ -33878,9 +34177,11 @@ function updateMissionCard(){
       // below computing the role speed - which is exactly what the note above warns against,
       // against the one intervention it matters most for. It is also the claim's ONLY surface:
       // `escapeThrottle` is read in one place and was rendered nowhere at all.
-      const shown = leadShown();
+      const shown = leadShown(), zs = zoneShown();
+      const hb = !!(zs && zs.zone.props && zs.zone.props.harbor);
       const agrees = (k === (escapeThrottle ? "high"
                              : (clearance.slowed || resumeSlow) ? "low"
+                             : zs ? zs.key                          // held to a speed zone's limit, or the plan's harbor speed
                              : (shown && shown.key) ? shown.key     // slowing ahead of a slower leg (the lead)
                              : roleSpeed(speedRole())));
       msp.className = "vv" + (agrees ? "" : " warn");
@@ -33889,19 +34190,28 @@ function updateMissionCard(){
           + "), which is " + (escapeThrottle
             ? "the in-extremis escape's claim on the throttle — it holds until you command "
               + "her somewhere, hold her, or set a speed by hand.\nMore: Operations manual 11.1 Run parameters"
+            : zs
+            ? (hb ? "this plan's harbor speed " + zs.zone.props.name
+                  : "the limit of the speed zone " + zoneName(zs.zone) + " (" + zoneRuleTxt(zs.zone) + ")")
+              + ", held " + (zs.where === "ahead" ? "from " + fmtDist(zs.d) + " before it" : "until she is clear of it") + "; "
+              + spdTxt(zs.jobKey) + " comes back then.\nMore: Operations manual 6.2.2 Speed zones: where the law sets her speed"
             : (shown && shown.key)
             ? (shown.arrival ? "the speed she arrives at (" + (shown.coast ? "the drift-in" : "the hold point") + " ahead), commanded "
                              : "the speed of the slower leg ahead (to waypoint " + (shown.idx + 1) + "), commanded ")
               + fmtDist(shown.d) + " early because she sheds speed in gear and needs that water.\nMore: Operations manual 11.1 Run parameters"
+            : speedRole() === "swing"
+            ? "the slowest speed that makes way, held while she turns onto her first leg from rest; the run's own speed "
+              + "follows once her bow is within " + SWING_ALIGN_DEG + "° of the course she steers.\nMore: Operations manual 11.1 Run parameters"
             : "what the plan's speed selectors set for the " + speedRole() + " it is doing.\nMore: Operations manual 11.1 Run parameters")
         : "DISAGREEMENT: the vessel is running to " + spdTxt(k) + " but this console commands "
           + (escapeThrottle ? "high (the in-extremis escape's claim)"
              : clearance.slowed ? "low (safety override)"
              : resumeSlow ? "low (held there since the run was resumed; change any speed to release it)"
+             : zs ? spdTxt(zs.key) + (hb ? " (this plan's harbor speed)" : " (the speed zone's limit)")
              : (shown && shown.key) ? spdTxt(shown.key) + " (slowing ahead of " + (shown.arrival ? (shown.coast ? "the drift-in" : "the hold point")
                                                                           : "the leg to waypoint " + (shown.idx + 1)) + ")"
-             : spdTxt(roleSpeed(speedRole())) + " for the "
-               + speedRole() + " it is doing") + ". The vessel's value is the one moving it.\nMore: Operations manual 11.1 Run parameters";
+             : spdTxt(roleSpeed(speedRole())) + (speedRole() === "swing" ? " while she turns onto her first leg from rest"
+               : " for the " + speedRole() + " it is doing")) + ". The vessel's value is the one moving it.\nMore: Operations manual 11.1 Run parameters";
     }
   }
   // THE SHAFT ROW (2026-11-29): the RPM ordered and her speed through the water, on a frame that carries them (shaftSay)

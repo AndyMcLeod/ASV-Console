@@ -192,20 +192,25 @@ EV.sort((a, b) => a.t - b.t);
 
   // 6. THE FALLBACK AGREES WITH THE MODULE
   let grid = 0, off = [];
-  for (const sog of [null, 0, 0.4, 0.5, 1.9, 2.5, 3.5, 8])
+  // (and how far she is carried, and whether she can be placed - drS, placed: 2026-12-13, step 6 - so 1.99 / 2.0 kn and
+  //  59 / 61 s, the edges of that rule)
+  for (const sog of [null, 0, 0.4, 0.5, 1.9, 1.99, 2.0, 2.5, 3.5, 8])
     for (const cog of [null, 90])
       for (const heading of [null, 251, 511, 360])
         for (const nav of [null, 0, 1, 5, 6])
-          for (const age of [0, 399, 401]) {
+          for (const age of [0, 59, 61, 399, 401]) {
             const a = { sog, cog, heading, nav, age };
             const m = KO.aisMotion(a, { now: 0, polledAt: 0 }), f = F.tgtMotionFallback(a);
             grid++;
-            if (m.moving !== f.moving || m.hdg !== f.hdg || m.from !== f.from) off.push(JSON.stringify(a) + " module " + m.moving + "/" + m.hdg + " fallback " + f.moving + "/" + f.hdg);
+            if (m.moving !== f.moving || m.hdg !== f.hdg || m.from !== f.from || m.drS !== f.drS || m.placed !== f.placed)
+              off.push(JSON.stringify(a) + " module " + m.moving + "/" + m.hdg + "/" + m.drS + "/" + m.placed
+                       + " fallback " + f.moving + "/" + f.hdg + "/" + f.drS + "/" + f.placed);
           }
   w.window.PBK = undefined;
   const gNo = F.tgtGlyph(all.find((v) => v.id === "111"), mpp, 14);
   w.window.PBK = PBK;
-  check("6. without the module the documented fallback points every contact as aisMotion does: " + grid + " contacts (sog, cog, heading incl. 511/360, nav, age)",
+  check("6. without the module the documented fallback points every contact as aisMotion does, and carries and places her as it "
+        + "does: " + grid + " contacts (sog, cog, heading incl. 511/360, nav, age)",
         () => off.length === 0 && gNo.dir === 251 && gNo.shape === "hull",
         () => off.length ? off.length + " disagree, e.g. " + off[0] : "all agree; 111 without the module: " + gNo.shape + " @ " + gNo.dir);
 
@@ -223,6 +228,19 @@ EV.sort((a, b) => a.t - b.t);
               && gl("222", "ais", 0.5, 12).label === "TUG RENAMED" && gl("222", "ais", 0.5, 11).label === null,
         () => JSON.stringify({ p111: [p111.shape, p111.dir, !!p111.stalk, p111.alpha], p222: [p222.shape, p222.dir, p222.stalk && p222.stalk.fromPx],
                                far: [p222far.shape], p333: [p333.shape, p333.rPx], r1: [pr1.shape, pr1.dir, pr1.col] }));
+
+  // 6b. NOT PLACED, AS THE LIVE CHART HAS IT (2026-12-13, the plan of 2026-12-12, step 6): the tug under way at 7.8 kn reports
+  //     every 10 s and her last is at obs +799; held past it, she is dimmed - and her row gives her age - once that report is
+  //     over a minute old (+861: 62 s), not at 60 s (+859), as drawAIS dims her live; long before TGT_OLD_S (180 s)
+  const v859 = view(t0 + 859, "222"), v861 = view(t0 + 861, "222");
+  const g859 = v859 && F.tgtGlyph(v859, 0.5, 14), g861 = v861 && F.tgtGlyph(v861, 0.5, 14);
+  const row861 = (F.targetRows(F.targetsAt(t0 + 861), null).find((r) => r.id === "222") || { text: "" }).text;
+  const row859 = (F.targetRows(F.targetsAt(t0 + 859), null).find((r) => r.id === "222") || { text: "" }).text;
+  check("6b. a contact under way on a report over a minute old is dimmed and her row says how old it is (the tug at +861, her "
+        + "report 62 s old) - by the live layer's rule, not TGT_OLD_S - and not at 60 s",
+        () => v859 && v861 && v859.old === false && v861.old === true && g859.alpha === 1 && g861.alpha === 0.45
+              && / · 1 min$/.test(row861) && !/ s$| min$/.test(row859),
+        () => JSON.stringify({ old: [v859 && v859.old, v861 && v861.old], alpha: [g859 && g859.alpha, g861 && g861.alpha], row861, row859 }));
 
   // 8. TRAILS
   const tr222 = G().PB.tgt.ais.tracks["222"], tr333 = G().PB.tgt.ais.tracks["333"];
@@ -389,6 +407,16 @@ EV.sort((a, b) => a.t - b.t);
               && nSyn.length === 2 && nSyn[0] === "AVOIDING AIS: GHOST (20 x 8 m) (not among the contacts held)"
               && nSyn[1] === "AIS model BLIND TORN · feed down",
         () => JSON.stringify({ n880, n700, nSyn, nNone }));
+
+  // 19b. NOT PLACED IN THE GUARD'S MODEL (2026-12-13, step 6): the model's own count, said - and nothing where a recording made
+  //      before the field has none, or the count is 0
+  const nUp = F.targetNotices({ ais: [], episode: null, avoided: null, ko: { ais_model: { e: { unplaced: 2, contacts: [] } } } });
+  const nUp0 = F.targetNotices({ ais: [], episode: null, avoided: null, ko: { ais_model: { e: { unplaced: 0, contacts: [] } } } });
+  const nUpOld = F.targetNotices({ ais: [], episode: null, avoided: null, ko: { ais_model: { e: { contacts: [] } } } });
+  check("19b. ... and a model holding vessels under way it could not place says how many; none with 0, none from a recording "
+        + "made before the count",
+        () => nUp.length === 1 && nUp[0] === "2 UNDER WAY NOT PLACED" && nUp0.length === 0 && nUpOld.length === 0,
+        () => JSON.stringify({ nUp, nUp0, nUpOld }));
 
   check("20. the suite wrote nothing (every fs write function counted)", () => writes === 0, () => writes + " write call(s)");
 

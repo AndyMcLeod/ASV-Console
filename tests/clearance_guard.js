@@ -662,6 +662,7 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   const GUARD_HOLD_S = G4.HOLD_S;                    // the way round's run-out (2026-09-28)
   let aisVessels = [], aisPolledAt = Infinity, aisShow = false, aisAvoid = null;
   let aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlindSaid = false, aisKoWantedAt = 0;
+  let aisKoUnplaced = []; const aisKoUnplacedSaid = new Map();   // NOT PLACED (2026-12-13): the page's own two
   // (AIS_AROUND_RETRY_MS was read from the page here, because it had once been retyped as 30000 while the page
   //  moved to 10 s. The page has no retry timing at all since 2026-11-02 - a re-try is gated on the MODEL, not
   //  on a clock - so there is nothing left to read, and the stale regex that answered NaN goes with it.)

@@ -135,6 +135,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // about exactly that judgment - a stub here would pass whatever the page did with them.
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
+  const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // its harbor speed and radius (2026-12-13): the REAL ones
   const $ = () => ({ value: 0 }), SPEED_ROLES = [], V = {}, nogo = {};
   // loadMission shows the radii as a vessel arriving does - never over the field being typed in (radiiShown(true)), so
   // it asks which has the focus: none here, but in 14g.

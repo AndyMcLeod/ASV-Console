@@ -595,7 +595,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // must exist in this world too. Null here - no berth is latched - so the classifier answers
   // exactly as it always did, which is what makes these checks evidence that the OPEN regime
   // is unchanged (DEPARTURE_PARADIGM.md R8; tests/berth_grant.js is where a grant stands).
-  eval("let grant = null;" + grab("alongLineM") + "\n" + grab("linePhase") + "\n" + grab("currentActivity") + "\n" +
+  // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
+  eval("let grant = null, startSwing = null;" + grab("alongLineM") + "\n" + grab("linePhase") + "\n" + grab("currentActivity") + "\n" +
        // the DRAWN-LINE numbering "line N of M" now goes through (review #18) - the page's own, not a stub
        [grabDecl("LINE_PART_OFFSET_M"), grabDecl("_drawnLines"), grab("lineSetKey"), grab("linePartContinues"),
         grab("drawnLines"), grab("lineNo"), grab("lineCount"), grab("linePartTxt")].join("\n"));

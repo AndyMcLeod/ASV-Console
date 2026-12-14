@@ -114,9 +114,9 @@ function zonesDrawn(loa){
     lineTo(){}, closePath(){}, setLineDash(){}, fill(){ rec.fills.push(this.fillStyle); }, stroke(){ rec.strokes.push(this.strokeStyle); },
     measureText: (t) => ({ width: t.length * 6 }) };
   const draw = new Function("ctx", "V", "speedZonesNow", "zoneApplies", "zoneId", "zoneHeld", "eachRing", "INK", "HATCH",
-    "hatch", "zoneRuleTxt", "fillHaloed", grab("drawSpeedZones") + "\nreturn drawSpeedZones;")(
+    "hatch", "zoneRuleTxt", "fillHaloed", "harborZonesNow", grab("drawSpeedZones") + "\nreturn drawSpeedZones;")(
     ctx, { VESSEL: { hull: { loa_m: loa } } }, () => [WHALE, HARBOR], SZ.zoneApplies, SZ.zoneId, null, CG.eachRing, INK, HATCH,
-    hatch, SZ.zoneRuleTxt, (t) => rec.texts.push(t));
+    hatch, SZ.zoneRuleTxt, (t) => rec.texts.push(t), () => []);   // (the plan's harbor rings: none here - harbor_speed.js)
   draw((lat, lon) => ({ x: (lon + 71) * 10000, y: (43.1 - lat) * 10000 }));
   return rec;
 }

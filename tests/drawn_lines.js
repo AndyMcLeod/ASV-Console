@@ -116,6 +116,7 @@ const page = eval("(function(){ \"use strict\";\n"
   // exactly as it always did, which is what makes these checks evidence that the OPEN regime
   // is unchanged (DEPARTURE_PARADIGM.md R8; tests/berth_grant.js is where a grant stands).
   + "let grant = null;\n"
+  + "let startSwing = null;\n"   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   + decl(/^const LINE_PART_OFFSET_M = [^;]*;/m) + "\n" + decl(/^let _drawnLines = [^;]*;/m) + "\n"
   + decl(/^let _lineTableShape = [^;]*;/m) + "\n"
   + ["lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount", "linePartTxt", "setCellText", "setHtmlIfChanged", "setStyleIfChanged",

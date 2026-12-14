@@ -268,9 +268,12 @@ const LIST = (() => {
   if (a < 0 || b < 0) throw new Error("anchor gone: the AIS list's state (AIS_LIST_KEY / aisList)");
   return H.slice(a, b + 5);
 })();
-const listSandbox = (store) => new Function("store", [
+// (aisAgeS is the module's own, handed in; `clock` stands the sandbox's Date.now still for the age sort, 24f - null: the real one)
+const KO_AGE = require(process.env.ASV_AIS_KEEPOUT || path.join(__dirname, "..", "static", "js", "ais_keepout.js")).aisAgeS;
+const listSandbox = (store) => new Function("store", "aisAgeS", [
   "let aisVessels = [], aisArea = {mode: 'sea', show_km: 5}, renders = 0, aisSort = {key: 'rng', dir: 1}, aisState = 'ok';",
-  "let aisBeyondRpts = [];",
+  "let aisBeyondRpts = [], aisPolledAt = 0, __clock = null;",
+  "const Date = {now: () => (__clock == null ? globalThis.Date.now() : __clock)};",
   "const lsGet = (k, f) => (k in store ? JSON.parse(store[k]) : f), lsSet = (k, v) => { store[k] = JSON.stringify(v); };",
   "const renderAisTable = () => { renders++; }, aisCenter = () => ({lat: 0, lon: 0}), azTo = () => 0, aisCpa = () => null;",
   "const distTo = (a, b) => Math.hypot(b.lat - a.lat, b.lon - a.lon) * 111000;",
@@ -280,6 +283,8 @@ const listSandbox = (store) => new Function("store", [
   grab("nullLast"), grab("cpaRank"), grab("aisRowCmp"), LIST, grab("aisHeard"), grab("aisBeyond"),
   grab("saveAisList"), grab("aisListUpdate"), grab("aisRemove"), grab("aisMoveTo"), grab("aisSortOnce"),
   grab("aisHeldQuery"),
+  // the header click's own door (2026-12-13): it refuses a key AIS_SORT_COLS does not name, so 24d sorts through it
+  (H.match(/^const AIS_SORT_KEY = [^;]*;/m) || [""])[0], (H.match(/^const AIS_SORT_COLS = [^;]*;/m) || [""])[0], grab("setAisSort"),
   "return {",
   // st: the feed's state after the poll (pollAIS): 'ok'/'empty' answered; 'offline', 'error', 'connecting' did not.
   // far: the server's `beyond` - its reports of held contacts it still collects beyond the range
@@ -289,8 +294,10 @@ const listSandbox = (store) => new Function("store", [
   "  hidden: (vs, far = []) => { aisVessels = vs; aisBeyondRpts = far; aisState = 'ok'; renderHidden(); },",
   "  range: (km) => { aisArea = {mode: 'sea', show_km: km}; },",
   "  order: () => aisList.order.slice(), removed: () => [...aisList.removed], remove: aisRemove, move: aisMoveTo,",
-  "  sortOnce: () => { aisSort = {key: 'rng', dir: 1}; aisSortOnce(); }, renders: () => renders };",
-].join("\n"))(store);
+  "  sortOnce: () => { aisSort = {key: 'rng', dir: 1}; aisSortOnce(); }, renders: () => renders,",
+  "  sortBy: (key, dir) => { aisSort = {key, dir}; aisSortOnce(); }, clock: (t) => { __clock = t; }, polled: (t) => { aisPolledAt = t; },",
+  "  click: (key) => setAisSort(key) };",
+].join("\n"))(store, KO_AGE);
 const ship = (mmsi, km) => ({ mmsi, lat: km / 111, lon: 0, name: "SHIP " + mmsi });
 const states = (rows) => rows.map((x) => x.k + ":" + x.state).join(" ");
 {
@@ -803,8 +810,8 @@ check("8. the row template provides the marker and name spans the patch writes t
   const heldSrc = RENDER.slice(RENDER.indexOf("const nIn = "), RENDER.indexOf("const held = "))
                 + RENDER.slice(RENDER.indexOf("const held = "), RENDER.indexOf("\n", RENDER.indexOf("const held = ")));
   const main = RENDER.slice(RENDER.indexOf("stMain=`${nIn}"), RENDER.indexOf("stNote=[srcLbl, nearest"));
-  const headline = (list) => new Function("list", "aisAreaLabel",
-    heldSrc + "\nlet stMain;" + main + "return stMain;")(list, () => "5 nm");
+  const headline = (list, unplaced = []) => new Function("list", "aisAreaLabel", "aisKoUnplaced",
+    heldSrc + "\nlet stMain;" + main + "return stMain;")(list, () => "5 nm", unplaced);
   // two live in range and one not reporting - out of range there is no row (aisListUpdate deletes her, 6b, 6i-6l)
   const L = [{ state: "live" }, { state: "live" }, { state: "lost" }];
   const h = at < 0 ? null : headline(L), one = at < 0 ? null : headline([{ state: "live" }]);
@@ -947,6 +954,204 @@ check("8. the row template provides the marker and name spans the patch writes t
               && /stopped at a charted berth/i.test(OPS65)     // (its lead-in is bold sentence case: tests/manual_form.js)
               && !/Triangles point along course/.test(tip) && !/Situational awareness only/.test(tip),
         () => "title: " + tip.slice(0, 160));
+}
+
+// ── 24. THE FIX'S AGE, AND A VESSEL UNDER WAY THE GUARD CANNOT PLACE (2026-12-13, the plan of 2026-12-12, step 6) ──────
+// An internet feed can carry a vessel under way on a fix minutes old, and the card showed no age at all - the row's tip
+// had the service's age at the poll, frozen until the next. The card gains an age column (the fix's age NOW), sortable,
+// marked amber when she is under way at 2 kn or more on a fix over a minute old (aisMotion's `placed`, the rule the keep-out
+// and the chart read); the headline counts the guard's modeled contacts it cannot place; the chart dims such a ship and
+// dots her keep-out; the hover tip says it. Driven through the page's own renderAisTable, with a DOM of plain objects.
+{
+  const KO = require(process.env.ASV_AIS_KEEPOUT || path.join(__dirname, "..", "static", "js", "ais_keepout.js"));
+  const { hullBox } = require("../static/js/targets.js");
+  // ── the card, visible ──
+  const mkNode = () => ({ textContent: "", style: {}, dataset: {}, title: "" });
+  const mkRow = () => {
+    const tr = { dataset: {}, style: {}, title: "", cells: Array.from({ length: 8 }, mkNode), nm: mkNode(), mk: mkNode() };
+    tr.querySelector = (s) => (s === ".aisNm" ? tr.nm : s === ".aisMk" ? tr.mk : null);
+    tr.remove = () => { const i = body.children.indexOf(tr); if (i >= 0) body.children.splice(i, 1); };
+    return tr;
+  };
+  const body = { children: [], insertBefore(tr, ref) {
+    const j = this.children.indexOf(tr); if (j >= 0) this.children.splice(j, 1);
+    const i = ref ? this.children.indexOf(ref) : -1; i < 0 ? this.children.push(tr) : this.children.splice(i, 0, tr); } };
+  const parts = { "#aisStDot": mkNode(), "#aisStMain": mkNode(), "#aisStNote": mkNode(), "#aisRowsTable": mkNode(), "#aisRowsBody": body };
+  const el = { querySelector: (s) => parts[s] || null };
+  const $card = (s) => (s === "#aisTablePanel" ? { style: { display: "" } } : s === "#aisTableBody" ? el : null);
+  const W = new Function("$", "aisAgeS", "aisMotion", "aisMakeRow", "__list", [
+    "let aisVessels = [], aisPolledAt = 0, aisKoUnplaced = [], __now = 0;",
+    "const Date = { now: () => __now };",
+    "const aisState = 'ok', aisArea = { mode: 'sea', show_km: 5 }, aisNote = '', aisStall = null, aisBeyondRpts = [];",
+    "const updateAisRangeRow = () => {}, aisCenter = () => ({ lat: 0, lon: 0 }), distTo = () => 1000, azTo = () => 90,",
+    "      aisCpa = () => null, aisHeard = () => new Set(), aisSrcLabel = () => '', fmtNm = (m) => (m / 1852).toFixed(1),",
+    "      aisAreaLabel = () => '5 nm', aisStallNote = () => '', nmRound = (x) => x, ensureAisSkeleton = () => {},",
+    "      aisPaintHead = () => {}, setCellText = (n, t) => { if (n.textContent !== t) n.textContent = t; },",
+    "      AIS_COL = { unknown: '#999' }, cpaCell = () => '–', tcpaCell = () => '–', aisTypeLabel = () => 'cargo',",
+    "      cpaText = () => '', setTip = (tr, t) => { tr.title = t; };",
+    "const aisListUpdate = (live) => __list(live);",
+    grab("renderAisTable"),
+    "return { render: (vs, polledAt, now, unplaced) => { aisVessels = vs; aisPolledAt = polledAt; __now = now;",
+    "                                                    aisKoUnplaced = unplaced || []; renderAisTable(); } };",
+  ].join("\n"))($card, KO.aisAgeS, KO.aisMotion, mkRow,
+                // the list: every live contact in range, and two held NOT REPORTING for 590 s - one stopped on a report 10 s old
+                // at the time, one under way on a report 80 s old: neither is marked (she is dimmed as not reporting, and the
+                // guard holds no keep-out for her - the latest poll did not have her)
+                (live) => live.map((r) => ({ k: String(r.v.mmsi), r, state: "live" }))
+                  .concat([{ k: "111000555", r: { v: { mmsi: 111000555, name: "QUIET", sog: 0, age: 10 }, rng: 900, brg: 10, cpa: null },
+                             state: "lost", age: 590 },
+                           { k: "111000556", r: { v: { mmsi: 111000556, name: "QUIET UNDER WAY", sog: 9, cog: 90, age: 80 }, rng: 950,
+                                                  brg: 10, cpa: null }, state: "lost", age: 590 }]));
+  const T0 = 1.8e12;
+  const fresh = { mmsi: 111000111, name: "FRESH", lat: 0, lon: 0.001, sog: 9, cog: 90, age: 25 };    // 25 s at the poll, 5 s since
+  const old = { mmsi: 111000222, name: "OLD UNDER WAY", lat: 0, lon: 0.002, sog: 9, cog: 90, age: 80 };
+  const moored = { mmsi: 111000333, name: "MOORED", lat: 0, lon: 0.003, sog: 0, cog: 0, heading: 10, nav: 5, age: 300 };
+  W.render([fresh, old, moored], T0 - 5000, T0, [{ mmsi: 111000222 }]);
+  const row = (m) => body.children.find((tr) => tr.dataset.mmsi === String(m));
+  const cell = (m) => row(m) ? row(m).cells[6] : mkNode();
+  check("24. THE AGE COLUMN is the fix's age NOW - the service's age at the poll plus the time since (25 + 5 = 30s) - in "
+        + "seconds under a minute and minutes over (85 s -> 1m, a moored one 305 s -> 5m); not reporting it is her last "
+        + "report's, 590 s held on a report 10 s old -> 10m (on one 80 s old, under way -> 11m, unmarked: not reporting, "
+        + "she is dimmed and the guard holds her not); amber only for the live vessel under way on a fix over a minute old",
+        () => cell(111000111).textContent === "30s" && cell(111000222).textContent === "1m" && cell(111000333).textContent === "5m"
+              && cell(111000555).textContent === "10m" && cell(111000556).textContent === "11m" && !cell(111000556).style.color
+              && cell(111000222).style.color === "#e8a13f" && !cell(111000111).style.color && !cell(111000333).style.color
+              && !cell(111000555).style.color,
+        () => body.children.map((tr) => tr.dataset.mmsi + "=" + tr.cells[6].textContent + (tr.cells[6].style.color ? "(amber)" : "")).join(" "));
+  check("24b. ... the row's tip says her age now, and for the one under way on an old fix that she is carried 60 s and not "
+        + "placed; the headline counts the guard's modeled contacts under way it cannot place",
+        () => / · 85s ago · under way on a fix 85 s old: carried 60 s, not placed\n/.test(row(111000222).title)
+              && / · 30s ago\n/.test(row(111000111).title) && !/not placed/.test(row(111000111).title)
+              && parts["#aisStMain"].textContent === "3 vessels in 5 nm · 2 not reporting · 1 modeled under way NOT PLACED",
+        () => "old: " + JSON.stringify(row(111000222).title.slice(-110)) + " | headline: " + parts["#aisStMain"].textContent);
+  // the next frame, 40 s on and nothing re-polled: FRESH ages past the minute and is marked; the mark is written once
+  let colorWrites = 0;
+  const c1 = cell(111000222), c1Style = c1.style;
+  c1.style = new Proxy(c1Style, { set(t, k, v) { if (k === "color") colorWrites++; t[k] = v; return true; } });
+  W.render([fresh, old, moored], T0 - 5000, T0 + 40000, []);
+  check("24c. ... the age runs on between polls (40 s later FRESH reads 1m, amber now - 70 s on her fix), the amber is "
+        + "written only when it changes, and with no modeled contact unplaced the headline says nothing of it",
+        () => cell(111000111).textContent === "1m" && cell(111000111).style.color === "#e8a13f" && colorWrites === 0
+              && parts["#aisStMain"].textContent === "3 vessels in 5 nm · 2 not reporting",
+        () => "FRESH " + cell(111000111).textContent + " " + (cell(111000111).style.color || "-") + "; writes to OLD's mark " + colorWrites
+              + "; headline " + parts["#aisStMain"].textContent);
+  // ── the sort by age: the order is the age's, not the range's ──
+  const store = {}, L = listSandbox(store);
+  L.clock(T0); L.polled(T0 - 2000);
+  const sv = [{ ...ship(111000601, 0.5), age: 300 }, { ...ship(111000602, 1.0), age: 5 }, { ...ship(111000603, 1.5), age: 60 }];
+  L.feed(sv);
+  L.click("age");                                 // the header pressed: ascending (the sandbox's sort is range)
+  const up = L.order();
+  L.click("age");                                 // ... and again: the other way round
+  const down = L.order();
+  check("24d. the age column SORTS by the fix's age (5, 60, 300 s at the poll: 602, 603, 601 - the range order is 601, 602, "
+        + "603), and the other way round when pressed again",
+        () => up.join(",") === "111000602,111000603,111000601" && down.join(",") === "111000601,111000603,111000602",
+        () => "ascending " + up.join(",") + "; descending " + down.join(","));
+  // ── the chart: the ship dimmed, her keep-out dotted ──
+  const seen = [];
+  const ctxD = { save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+                 fill() {}, fillText() {}, arc() {}, closePath() {}, setLineDash() {}, globalAlpha: 1, fillStyle: "",
+                 strokeStyle: "", lineWidth: 1, font: "", textBaseline: "" };
+  const glyphDecl = (H.match(/^const GLYPH_FWD = [^;]*;/m) || [""])[0];
+  const mkDraw = new Function("ctx", "aisShow", "aisVessels", "AIS_COL", "aisMotion", "aisDiscM", "aisPolledAt", "hullBox",
+                              "center", "zoom", "aisNote", "drawHullToScale", "drawVesselGlyph", "drawHullDisc",
+                              glyphDecl + "\n" + grab("drawAIS") + "\nreturn drawAIS;");
+  const at = { lat: 33.7, lon: -118.2 };
+  const fleetD = [
+    { ...at, mmsi: 111000701, name: "AT 59", cat: "cargo", sog: 9, cog: 90, heading: 90, age: 59, length: 100, beam: 20 },
+    { ...at, mmsi: 111000702, name: "AT 61", cat: "cargo", sog: 9, cog: 90, heading: 90, age: 61, length: 100, beam: 20 },
+    { ...at, mmsi: 111000703, name: "SLOW 61", cat: "cargo", sog: 1.5, cog: 90, heading: 90, age: 61, length: 100, beam: 20 },
+    { ...at, mmsi: 111000704, name: "MOORED 170", cat: "cargo", sog: 0, cog: 0, heading: 90, nav: 5, age: 170, length: 100, beam: 20 },
+    { ...at, mmsi: 111000705, name: "MOORED 190", cat: "cargo", sog: 0, cog: 0, heading: 90, nav: 5, age: 190, length: 100, beam: 20 },
+  ];
+  const drawD = mkDraw(ctxD, true, fleetD, { cargo: "#3c3", unknown: "#999" }, KO.aisMotion, KO.aisDiscM, 1000, hullBox,
+                       { lat: at.lat }, 15, "",
+                       () => seen.push(ctxD.globalAlpha), () => seen.push(ctxD.globalAlpha), () => seen.push(ctxD.globalAlpha));
+  { const was = Date.now; Date.now = () => 1000; try { drawD(() => ({ x: 100, y: 100 })); } finally { Date.now = was; } }
+  check("24e. the chart DIMS a ship whose fix cannot place her: under way at 9 kn on 61 s, not on 59; not one at 1.5 kn on "
+        + "61 s (under 2 kn she is carried, not lost); a moored one only past 180 s (a moored ship reports every three minutes)",
+        () => JSON.stringify(seen) === JSON.stringify([1, 0.45, 1, 1, 0.45]),
+        () => "alpha per ship " + JSON.stringify(seen));
+  const dashes = [], labels = [];
+  const ctxK = { save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
+                 setLineDash(d) { dashes.push(d.join(",")); }, fillText(t) { labels.push(t); },
+                 fillStyle: "", strokeStyle: "", lineWidth: 1, font: "" };
+  const { planeFrame } = require("../static/js/geodesy.js");
+  const frK = planeFrame(at), own = frK.toEN(at);
+  const kos = [
+    KO.aisKeepout({ ...fleetD[0] }, frK, { now: 1000, polledAt: 1000, own, sweepS: 45 }),
+    KO.aisKeepout({ ...fleetD[1], age: 320 }, frK, { now: 1000, polledAt: 1000, own, sweepS: 45 }),
+    KO.aisKeepout({ ...fleetD[3] }, frK, { now: 1000, polledAt: 1000, own, sweepS: 45 }),
+  ];
+  const drawK = new Function("ctx", "aisKoDrawn", "nogo", "zoom", "fmtDist",
+                             grab("drawAisKeepouts") + "\nreturn drawAisKeepouts;")(
+                             ctxK, kos, { frame: frK }, 15, (m) => Math.round(m) + " m");
+  drawK(() => ({ x: 100, y: 100 }));
+  const ringDash = dashes.filter((d, i) => i % 2 === 0);             // each keep-out sets its dash, then clears it
+  check("24f. ... and DOTS her keep-out - not the moving contact's dash, not a stopped one's solid line - with its label "
+        + "saying how old her last fix is (320 s -> 5 min)",
+        () => ringDash.join(" | ") === "6,4 | 2,4 | " && / · last fix 5 min$/.test(labels[1] || "")
+              && !/last fix/.test(labels[0] || "") && !/last fix/.test(labels[2] || ""),
+        () => "dashes " + JSON.stringify(dashes) + "; labels " + JSON.stringify(labels));
+  // ── the hover tip: the age NOW, and the words ──
+  const tipEl = { style: {}, innerHTML: "" };
+  const makeTip = new Function("aisShow", "dragging", "patDrag", "boundDrag", "searchDrag", "wpDrag", "roseDrag", "aisAt",
+                               "aisTypeLabel", "fmtHullM", "aisCpa", "cpaText", "aisMotion", "aisPolledAt", "$",
+                               "nogo", "aisKeepout", "aisNavRuleText",
+                               grab("updateAisTip") + "\nreturn updateAisTip;");
+  const tipAt = (v, polledAt, now) => {
+    const f = makeTip(true, false, false, null, false, false, false, () => v, () => "cargo", (m) => m + " m", () => null,
+                      () => "", KO.aisMotion, polledAt, () => tipEl, { frame: frK }, KO.aisKeepout, KO.aisNavRuleText);
+    const was = Date.now; Date.now = () => now;
+    try { f({ clientX: 10, clientY: 10 }); } finally { Date.now = was; }
+    return tipEl.innerHTML;
+  };
+  const tOld = tipAt({ ...fleetD[0], src: "aisstream", age: 50 }, 1000, 31000), tNew = tipAt({ ...fleetD[0], src: "aisstream", age: 20 }, 1000, 11000);
+  check("24g. the hover tip gives her fix's age NOW (50 s at the poll, 30 s since: 80s ago, not 50s), and under way past the "
+        + "minute says the guard cannot place her; at 30 s it says neither",
+        () => /80s ago · aisstream/.test(tOld) && !/50s ago/.test(tOld)
+              && /Under way on a fix 80 s old: her keep-out is carried 60 s from it - the guard cannot place her now/.test(tOld)
+              && /30s ago · aisstream/.test(tNew) && !/Under way on a fix/.test(tNew),
+        () => "80 s: " + tOld.replace(/<br>/g, " | ").slice(-200) + " || 30 s: " + tNew.replace(/<br>/g, " | ").slice(-80));
+  // the page imports what the card and the sort read (this world hands them in; the browser's module does not)
+  const imp = (H.match(/import \{([^}]*)\} from "\/static\/js\/ais_keepout\.js";/) || ["", ""])[1];
+  check("24h. the page imports aisAgeS and aisMotion from the keep-out module - the card and its sort call both, and a name "
+        + "not imported is a ReferenceError on the first render in the browser, which no world here can show",
+        () => /\baisAgeS\b/.test(imp) && /\baisMotion\b/.test(imp), () => "imported: " + imp.replace(/\s+/g, " "));
+}
+
+// ── 25. THE WORDS OF STEP 6, IN ONE LIST (2026-12-13, the plan of 2026-12-12, step 6) ────────────────────────────────────
+// The checks above hold what each surface DOES; this one holds what it SAYS, each fragment literally in the file that says
+// it - so a reworded sentence is one line changed here, and a mutant of wording is one mutant, not one per check.
+{
+  const fsx = (p) => fs.readFileSync(p, "utf8");
+  const KO_SRC = fsx(process.env.ASV_AIS_KEEPOUT || path.join(__dirname, "..", "static", "js", "ais_keepout.js"));
+  const PB_SRC = fsx(process.env.ASV_PLAYBACK || path.join(__dirname, "..", "static", "playback.html"));
+  const WORDS = [
+    [H, '" is under way on a fix "'],
+    [H, '" old: her keep-out stands where "'],
+    [H, '"she last reported, carried 60 s, and the guard cannot place her now. Internet AIS fixes can come minutes apart; "'],
+    [H, '"a receiver of your own places the vessels in its range (Operations manual 6.5.3)."'],
+    [H, '" is placed again: her fix is "'],
+    [H, '" old: she may not be where her keep-out stands"'],
+    [H, '" · her fix is "'],
+    [H, '" modeled under way NOT PLACED"'],
+    [H, '" · under way on a fix "'],
+    [H, '" old: carried 60 s, not placed"'],
+    [H, '"Sort by the age of her fix; amber: under way on a fix over a minute old, which the guard cannot place"'],
+    [H, '["age","age","right"]'],
+    [H, '"Under way on a fix "'],
+    [H, '" old: her keep-out is carried 60 s from it - the guard cannot place her now"'],
+    [H, '" · last fix "'],
+    [KO_SRC, '" under way not placed (fix over "'],
+    [PB_SRC, '" UNDER WAY NOT PLACED"'],
+  ];
+  const missing = WORDS.filter(([src, w]) => !src.includes(w)).map(([, w]) => w);
+  check("25. the words of step 6 - the NOT PLACED note and its remedy, placed again, the guard bar's clause, the card's "
+        + "count, the row's tip and the age column's, the chart tip and label, the model's note and the replay's notice - "
+        + "each stand literally in the file that says them",
+        () => missing.length === 0, () => missing.length ? "missing: " + missing.join(" ; ") : WORDS.length + " fragments found");
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"

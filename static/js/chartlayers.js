@@ -161,6 +161,7 @@ export const INK = {
   unreadFill: "rgba(128,128,128,0.22)", failedFill: "rgba(150,150,150,0.30)", failedEdge: "rgba(200,200,200,0.8)",
   gapEdge: "rgba(255,150,30,0.95)",
   inkFill: "rgba(224,64,208,0.28)", inkEdge: "rgba(224,64,208,0.95)",
+  harborEdge: "rgba(120,190,255,0.95)",             // the plan's harbor speed ring (the page's drawSpeedZones): not a law's amber
   mask: "#000",                                      // drawLawBands' state mask, composited away: never on screen
 };
 /** The two hatches: the keep-outs' runs at 45 degrees, the speed rules' at 135; lines `widthPx` wide, `spacingPx` apart. */
@@ -213,6 +214,10 @@ export const NOGO_KEY = [
   // (Andy, 2026-11-28: "don't display these")
   {kind: "dash", stroke: INK.speedEdge, width: 1.3, dash: "6 4",
    label: "A charted speed zone's edge: she is held to its limit inside"},
+  // the plan's own harbor speed: a ring round each port of the passage being sailed - the operator's setting, not a law,
+  // so not the speed rules' amber (and not the passage plan's white circle round each port)
+  {kind: "dash", stroke: INK.harborEdge, width: 1.3, dash: "6 4",
+   label: "Harbor speed: this plan's own ring round a port of the passage she sails - she is held to its speed inside"},
   {kind: "area", fill: INK.surveyFill, label: "Outside the survey's depth window (while a survey is drawn)"},
   {kind: "area", fill: INK.unreadFill, label: "No chart here: a route through it is refused"},
   {kind: "dash", fill: INK.failedFill, stroke: INK.failedEdge, width: 1, dash: "4 3",
