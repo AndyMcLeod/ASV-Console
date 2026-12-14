@@ -663,6 +663,27 @@ check("5f. the fault says how many of the lost were EVENTS - a command, a page's
       lambda: mid5f["lost"] == 3 and mid5f["lost_events"] == 0 and end5f["lost"] == 5 and end5f["lost_events"] == 2
       and end5f["held"] == 1,
       lambda: json.dumps([mid5f, end5f]))
+# 5g. THE LOAD RECORDS ARE SAMPLES (host_load, client:perf - 2026-12-13): a minute's load is lost before an event is, as
+# her track and readings are - room for one short event, none for a sample, and the event is the one kept.
+L5g = new_log()
+L5g.GAP_HOLD_B = 0                           # no room for a sample ...
+L5g.GAP_EVENT_B = 100                        # ... and room for one short event
+L5g.event("before")
+gate5g = Gate(L5g)
+kill(L5g)
+L5g.routine("host_load", {"span_s": 60.0, "ticks": 240, "late": 0})
+L5g.event("client:perf", span_s=60.0, frames=240)
+L5g.event("held")
+end5g = dict(fault(L5g))
+gate5g.open()
+settled(L5g)
+g5g = (gaps_in(L5g) or [{}])[0]
+r5g = [r["kind"] for r in read(L5g)]
+check("5g. the minute's load is a SAMPLE through a gap: host_load and client:perf are lost first and counted as such, "
+      "not as events, and the event the hold had room for is kept",
+      lambda: end5g["lost"] == 2 and end5g["lost_events"] == 0 and end5g["held"] == 1
+      and g5g.get("lost_kinds") == {"host_load": 1, "client:perf": 1} and "held" in r5g and "host_load" not in r5g,
+      lambda: json.dumps([end5g, g5g.get("lost_kinds"), r5g]))
 
 # ══ 6  A FILE LEFT MID-LINE; A FILE THAT FAILS AGAIN; A WRITE THAT LANDED ═══════════════════════════════════════════
 L6 = new_log()

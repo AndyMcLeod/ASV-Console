@@ -177,6 +177,7 @@ check("2. the recording being written NOW is never compressed, however old it is
 wipe()
 old = put("asv_20260701-000000.jsonl", 60)
 others = [put("ais_service.log", 60), put("gps_sim_shore-1.log", 60), put("notes.txt", 60),
+          put("console.log", 60), put("console.log.1", 60),          # the console's own lines (logs/console.log)
           put("asv_20260701-000000.jsonl.gz.old", 60), put("asv_bad_name.jsonl", 60)]
 os.makedirs(os.path.join(LOGS, "asv_20260601-000000.jsonl.d"), exist_ok=True)
 _C.LOG = FakeLog(None)

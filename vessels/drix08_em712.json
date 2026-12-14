@@ -68,6 +68,11 @@
       "lag_s": 3.3,
       "measured": false,
       "source": "ESTIMATED (2026-10-09), not measured: the EM2040's measured slow-down (vessels/drix08.json) scaled the same way - the in-gear decay length 23.8 m by mass over drag (0.76x) to 18.1 m, and the idle-in-gear speed 3.65 kn by 1/sqrt(drag) (the same idle thrust against 1.44x the drag) to 3.05 kn. lag_s 3.3 is the controller's, unchanged. Measure them from EM712 logs when there are some."
+    },
+    "speedup": {
+      "ramp_kn_s": 1.5,
+      "measured": false,
+      "source": "NOT MEASURED: the console's own figure since its first build, when one flat 1.5 kn/s ramp was every hull's speed-up - kept here, unmeasured, until this hull's own logs or a trial give hers. With no top_kn the gain is flat, caught at the ordered speed."
     }
   },
   "autopilot": {

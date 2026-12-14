@@ -98,7 +98,10 @@ position (and, for a ship, its heading + speed) are edited on the ROC card while
 it sits still. CONFIRM makes it ACTIVE - a shore ROC becomes a usable HOME
 anchor; a ship starts STEAMING at the entered heading/speed. Heading/speed edits
 on an active ship apply live; HOLD stops it and returns it to STAGED so it can be
-repositioned. Only an ACTIVE ROC may be selected as HOME.
+repositioned. Only an ACTIVE ROC may be selected as HOME. A ship saved under way
+comes back from the file HELD - staged where the file has her, her heading and
+speed kept - and one Confirm starts her again (_load, 2026-12-13): her way, like
+HOME, is a session fact.
 
 Position DATA STREAMS reach a ROC three ways, all funneling into `feed()`:
   * manual  - the operator places/edits lat/lon on the ROC card
@@ -646,6 +649,7 @@ class RocTracker:
         # ⚠ A VALUE OF THE WRONG TYPE IS ITS DEFAULT - SAID, AND THE FILE KEPT AS IT WAS (the review of 2026-11-29). It was
         # the default without a word, and the next save wrote the default over it: a card's position, gone.
         reset = []
+        held = []
         for c in raw:
             try:
                 bad = [k for k in ("heading", "speed_kn", "range_m", "bearing_deg")
@@ -664,6 +668,19 @@ class RocTracker:
                                 "ref": c.get("ref")})
                 if r.lat is not None and r.source == "none":
                     r.source = "manual"     # a persisted placement reads as manual/ok
+                # ⚠ A SHIP'S WAY IS A SESSION FACT, AS HOME IS (2026-12-13, the plan of 2026-12-12, step 9). A ship saved
+                # ACTIVE came back active and the sim loop steamed her from the first second of every session - from
+                # where the last save had her, on her heading, knowing nothing of land - so a test mothership placed
+                # once ran on through hundreds of kilometers of countryside, a session at a time, and the recorder
+                # wrote her row and her track every ten seconds of it. A ship that would be dead-reckoned now comes
+                # back HELD - staged, where the file has her, her heading and speed kept on the card - and one Confirm
+                # starts her. HELD ON THE ROC, not through RocTracker.hold(), which clears HOME and SAVES: nothing is
+                # written here, and the file changes only at the registry's next ordinary save. A shore ROC and a ship
+                # lying still (speed 0) are not moved by anything and come back as saved (tests/home_spawn.py boots on
+                # a still ship and selects her as HOME). A feed is not saved, so a ship that had one is held too.
+                if r.steaming():
+                    r.hold()
+                    held.append(r.id)
                 self._rocs[r.id] = r
                 if bad:
                     reset.append("%s's %s" % (r.id, ", ".join(bad)))
@@ -672,6 +689,9 @@ class RocTracker:
                       file=sys.stderr)
                 skipped = True
                 continue
+        for rid in held:                    # said once, in the console's window (and its log)
+            print("[roc] %s: %s (%s) was under way when saved - read HELD where the file has her; Confirm starts her"
+                  % (name, rid, self._rocs[rid].name), file=sys.stderr)
         if reset:
             print("[roc] %s: %s not what it claims - read as the default" % (name, "; ".join(reset)), file=sys.stderr)
         if skipped or reset:                # the next save writes over what was not read: keep the file as it was
@@ -925,10 +945,14 @@ class RocTracker:
                 "--parent-pid", str(os.getpid())]
         logf = subprocess.DEVNULL
         if self._log_dir:
+            # THE PATH IS HANDED DOWN (--log-file, 2026-12-13): the child opens, appends and closes its log for each
+            # write, so a handle a sleep killed cannot leave it dead; the handle below takes only what Python cannot
+            # route, and this process's own copy of it is closed once the child has started.
+            log_path = os.path.join(self._log_dir, "gps_sim_%s.log" % roc_id)
+            args += ["--log-file", log_path]
             try:
                 os.makedirs(self._log_dir, exist_ok=True)
-                logf = open(os.path.join(self._log_dir, "gps_sim_%s.log" % roc_id), "a",
-                            encoding="utf-8")
+                logf = open(log_path, "a", encoding="utf-8")
             except OSError:
                 logf = subprocess.DEVNULL
         try:
@@ -936,6 +960,12 @@ class RocTracker:
                                                        stderr=subprocess.STDOUT)
         except Exception:
             return False
+        finally:
+            if hasattr(logf, "close"):
+                try:
+                    logf.close()
+                except Exception:
+                    pass
         return True
 
     def attach_gps(self, roc_id, host=None, port=None, udp=False, sim=False):

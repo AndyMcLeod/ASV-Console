@@ -41,6 +41,13 @@ the link. Removing BOTH fails 18, 19 AND 21. So 18-20 guard the parser's contrac
 and 21 guards the blast radius, and neither test proves the other. Removing the
 guard on its own survives, which is correct and worth knowing: with the parser
 honouring its contract there is nothing left for it to catch.
+
+THE GPS SIMULATOR'S LOG (28-28c, 2026-12-13): the tracker hands a spawned gps_sim.py its
+log's path (--log-file) and closes its own copy of the handle; gps_sim says each line with
+its time, flushed, appends to the path (opened and closed for each write), and counts a
+write that fails, said by the next that lands; as a real process (28c) the NMEA goes into
+the file as sent, nothing to a window, and a fault it did not catch into the file too.
+Proven by mutation: the change's handoff.
 """
 
 import math
@@ -48,7 +55,8 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# ASV_APP: a copy of the app, for a mutation run
+sys.path.insert(0, os.path.abspath(os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import roc_tracks as R                                            # noqa: E402
 
 M_PER_DEG_LAT = 111320.0
@@ -481,6 +489,116 @@ check("27. ... and it QUALIFIES rather than refusing - the chase is not stopped 
       and "self.note" in _CHASE,
       lambda: "a refusal here would take away the operator's only recovery action over a "
               "16-second dropout on a link that reconnects every 3 s")
+
+# 28. THE GPS SIMULATOR'S LOG (2026-12-13), as the traffic service's: each line it says has its time and is flushed; the
+# tracker that starts it hands it its log's PATH, which it opens and closes for each write (a handle a sleep killed
+# cannot leave the log dead), and closes its own copy of the handle; a write that fails is counted and said by the next.
+import io                                                           # noqa: E402
+import re                                                           # noqa: E402
+import shutil                                                       # noqa: E402
+import tempfile                                                     # noqa: E402
+from contextlib import redirect_stderr                              # noqa: E402
+_d28 = tempfile.mkdtemp(prefix="asv_gps_log_")
+_spawned28 = []
+
+
+class _Popen28:
+    def __init__(self, args, **kw):
+        self.args, self.kw = args, kw
+        _spawned28.append(self)
+
+
+_sub28 = R.subprocess
+R.subprocess = type("S", (), {"Popen": _Popen28, "DEVNULL": -3, "STDOUT": -2})
+try:
+    _t28 = R.RocTracker(config_path=os.path.join(_d28, "roc_config.json"), log_dir=os.path.join(_d28, "logs"))
+    _ok28 = _t28._spawn_gps_sim("shore-1", "127.0.0.1", 10110, R.Roc("shore-1", "ramp", "shore", lat=42.1, lon=-80.1))
+finally:
+    R.subprocess = _sub28
+_p28 = _spawned28[-1] if _spawned28 else None
+_want28 = os.path.join(_d28, "logs", "gps_sim_shore-1.log")
+check("28. the GPS simulator a ROC starts is handed its log's PATH (--log-file), and the tracker's own copy of the handle "
+      "it gave the child is closed once the child has it",
+      lambda: _ok28 is True and _p28 is not None and "--log-file" in _p28.args
+      and _p28.args[_p28.args.index("--log-file") + 1] == _want28
+      and getattr(_p28.kw.get("stdout"), "closed", None) is True,
+      lambda: "args %s; stdout %r" % (_p28.args[-4:] if _p28 else None, _p28.kw.get("stdout") if _p28 else None))
+TS28 = r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d "
+gps_sim.LOG_FILE = None
+_raw28 = io.BytesIO()
+_err28 = io.TextIOWrapper(_raw28, encoding="utf-8", newline="\n", line_buffering=False)
+with redirect_stderr(_err28):
+    gps_sim._say("[gps] a note")
+_win28 = _raw28.getvalue().decode()
+_gone28 = os.path.join(_d28, "not_yet")
+gps_sim.LOG_FILE = os.path.join(_gone28, "gps_sim_shore-1.log")
+gps_sim._say("[gps] lost (1)")
+gps_sim._log_append(gps_sim.build_sentences(42.1, -80.1, 90.0, 2.0, t=0.0), 2)
+os.makedirs(_gone28)
+gps_sim._say("[gps] client connected: 127.0.0.1:5000")
+_fix28 = gps_sim.build_sentences(42.1, -80.1, 90.0, 2.0, t=0.0)
+gps_sim._log_append(_fix28, 2)
+gps_sim.LOG_FILE = None
+with open(os.path.join(_gone28, "gps_sim_shore-1.log"), encoding="utf-8", newline="") as _f:
+    _file28 = _f.read()
+_lines28 = _file28.splitlines()
+shutil.rmtree(_d28, ignore_errors=True)
+check("28b. ... and each line it says has its time in front and is flushed (to a window, here a buffered stream); "
+      "handed a path, a write that fails is counted - a line, and the fix's two sentences - and the next that lands "
+      "says how many were lost, ahead of itself; the stream's sentences go to the file as they are",
+      lambda: re.match(TS28 + r"\[gps\] a note\n$", _win28)
+      and re.match(TS28 + r"\[log\] 3 line\(s\) before this one could not be written to this log$", _lines28[0])
+      and re.match(TS28 + r"\[gps\] client connected: 127\.0\.0\.1:5000$", _lines28[1])
+      and _file28.endswith(_fix28) and len(_lines28) == 4 and gps_sim._say_lost == 0,
+      lambda: "window %r; file %r" % (_win28, _file28[:300]))
+
+# 28c. gps_sim.py AS A PROCESS, handed --log-file: the stream goes into the file as it is sent and the program's own lines
+# with their time, nothing to a window - and a fault it does not catch (a port past 65535: OverflowError, not the
+# OSError it catches) is written there too, through the path and never the handle a parent passed it.
+import subprocess                                                   # noqa: E402
+_app28 = os.path.dirname(os.path.abspath(gps_sim.__file__))
+_d28c = tempfile.mkdtemp(prefix="asv_gps_proc_")
+_log28c, _log28d = os.path.join(_d28c, "gps_udp.log"), os.path.join(_d28c, "gps_fault.log")
+_u28 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+_u28.bind(("127.0.0.1", 0))
+_udp28 = _u28.getsockname()[1]
+_u28.close()
+_p28c = subprocess.Popen([sys.executable, "-B", os.path.join(_app28, "gps_sim.py"), "--udp", "--host", "127.0.0.1",
+                          "--port", str(_udp28), "--rate", "10", "--log-file", _log28c],
+                         cwd=_d28c, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def _read28(path):
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+try:
+    _t0_28 = time.time()
+    while time.time() - _t0_28 < 20 and _read28(_log28c).count("$GPGGA") < 3:
+        time.sleep(0.2)
+finally:
+    _p28c.kill()                                                    # ours: started above
+    _o28c, _e28c = _p28c.communicate(timeout=15)
+_r28d = subprocess.run([sys.executable, "-B", os.path.join(_app28, "gps_sim.py"), "--port", "99999",
+                        "--log-file", _log28d], cwd=_d28c, capture_output=True, timeout=60)
+_f28c, _f28d = _read28(_log28c), _read28(_log28d).splitlines()
+_said28c = [x for x in re.split(r"\r?\n", _f28c) if x and not x.startswith("$")]
+shutil.rmtree(_d28c, ignore_errors=True)
+check("28c. gps_sim.py as a process, handed --log-file: the sentences go into the file exactly as sent (no time in "
+      "front, each ending CR LF) and its own line with its time; nothing reaches a window; a fault it does not catch "
+      "is in the file, each line with its time",
+      lambda: _f28c.count("$GPRMC") >= 3 and re.search(r"(^|\r\n)\$GPGGA,[^\r\n]*\*[0-9A-F]{2}\r\n", _f28c)
+      and len(_said28c) == 1 and re.match(TS28 + r"\[gps\] UDP -> 127\.0\.0\.1:%d " % _udp28, _said28c[0])
+      and not _o28c.strip() and not _e28c.strip()
+      and _r28d.returncode != 0 and not _r28d.stdout.strip() and not _r28d.stderr.strip()
+      and any(re.match(TS28 + r"Traceback \(most recent call last\):$", x) for x in _f28d)
+      and any(re.match(TS28 + r"OverflowError", x) for x in _f28d),
+      lambda: "file %r; window %r %r; fault exit %s, window %r, file %s"
+              % (_f28c[:240], _o28c[-120:], _e28c[-120:], _r28d.returncode, _r28d.stderr[-160:], _f28d[-4:]))
 
 print("\n" + ("%d CHECK(S) FAILED" % fails if fails else "all checks passed"))
 sys.exit(1 if fails else 0)

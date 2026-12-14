@@ -268,15 +268,18 @@ const cps = (s) => Array.from(s).length;
     chain: await rth({ chained: true }), fuel: await rth({ why: "LOW FUEL", breakWhy: "fuel" }),
     press: await rth({ issuer: { src: "operator", why: "RTH" } }), event: await rth(click), none: await rth(undefined),
     truthy: await rth({ chained: 1 }),
+    // (the End wait, 2026-12-13: the chain fired after one, or with it cut short, says so after its own words - endWaitLets)
+    waited: await rth({ chained: true, waited: "after its End wait of 10 min" }),
   };
   const h9 = (k) => hdrs(R9[k]);
   const why9 = (k) => h9(k)["X-ASV-Why"] ? decodeURIComponent(h9(k)["X-ASV-Why"]) : null;
-  await check("9. doRTH READS ITS SOURCE FROM NAMED OPTIONS: the end-of-plan chain's (chained: true) is \"chain\", the "
+  await check("9. doRTH READS ITS SOURCE FROM NAMED OPTIONS: the end-of-plan chain's (chained: true) is \"chain\" (after an End wait, its word after the chain's), the "
               + "low-fuel monitor's (breakWhy: \"fuel\") \"fuel\", a press's own issuer its own; a click Event - what a "
               + "button wired straight to it hands - and no options name none (unknown), and so does a chained that is "
               + "merely truthy - never the operator",
     () => Object.values(R9).every((w) => w.posts.length === 1 && w.posts[0].path === "/api/cmd/rth")
           && h9("chain")["X-ASV-Src"] === "chain" && why9("chain") === "End of plan RTH, at the end of the plan she flew"
+          && h9("waited")["X-ASV-Src"] === "chain" && why9("waited") === "End of plan RTH, at the end of the plan she flew, after its End wait of 10 min"
           && h9("fuel")["X-ASV-Src"] === "fuel" && why9("fuel") === "low fuel at the RTH point"
           && h9("press")["X-ASV-Src"] === "operator" && why9("press") === "RTH"
           && ["event", "none", "truthy"].every((k) => !("X-ASV-Src" in h9(k)) && !("X-ASV-Why" in h9(k))),
@@ -605,7 +608,7 @@ function reasonIds() {
     "commandedSpeed", "d", "first.src", "first.why", "govLead", "govLead.d",
     "govLead.idx", "grant.cMax.toFixed", "job", "k", "keyFaster", "lead",
     "line", "name", "on", "opts", "opts.around", "opts.at",
-    "opts.why", "planned", "role", "roleSpeed", "shrink", "speedWant.sends",
+    "opts.waited", "opts.why", "planned", "role", "roleSpeed", "shrink", "speedWant.sends",
     "st.off_station_m", "via.length", "want", "why", "zc", "zc.d",
     "zc.key", "zc.where",
   ];
@@ -640,7 +643,7 @@ function reasonRows() {
     "\"operator\" | \"lock transit: FAR GATE OPEN - GO ON, out past the far gate\"",
     "\"operator\" | \"lock transit: CANCEL TRANSIT, held at a gate\"",
     "\"operator\" | \"Set Home here (chart menu)\"",
-    "\"chain\" | \"End of plan RTH, at the end of the plan she flew\"",
+    "\"chain\" | \"End of plan RTH, at the end of the plan she flew\" + (typeof opts.waited === \"string\" && opts.waited ? \", \" + opts.waited : \"\")",
     "\"fuel\" | \"low fuel at the RTH point\"",
     "\"operator\" | (opts && typeof opts.why === \"string\" && opts.why) || \"Sail passage\"",
     "\"passage\" | (P.kind === \"rth\" ? \"home along the passage\" : \"the passage\") + \": section \" + (k + 1) + \" of \" + P.sections.length + \", sent before she reaches the end of section \" + k",

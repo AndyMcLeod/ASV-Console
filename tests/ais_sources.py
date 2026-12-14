@@ -25,6 +25,11 @@ THE CONTRACTS, each with its own check:
   * the transport actually works: a real AIVDM sentence served over TCP (standing
     in for OpenCPN) and sent over UDP (standing in for AIS-catcher / rtl-ais)
     lands in the registry ONCE, merged, with BOTH feeds in `srcs`.
+  * every line the service says (`_say`, 2026-12-13) carries its time, is flushed,
+    and goes to the stream asked for - or, with --log-file, to that file and no
+    stream; a line that cannot be written is counted, never raised, and the next
+    line that lands says how many were lost (13-13c; the log gone and back, and the
+    service as a process: tests/console_log.py 12-13).
 
     python tests/ais_sources.py     # exit 0 = pass, 1 = fail  (stdlib, hermetic -
                                     # fake AISHub HTTP server + loopback sockets,
@@ -51,7 +56,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-APP = os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")   # ASV_APP: a copy, for a mutation run
+APP = os.path.abspath(os.environ.get("ASV_APP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # ASV_APP: a copy, for a mutation run
 sys.path.insert(0, APP)
 
 import importlib.util
@@ -745,6 +750,72 @@ check("11b. A PEER THAT DIES WITHOUT A FIN is not silence for ever: the receiver
       "probe timing where it has it), set right after the connect and before the first read",
       lambda: ka_on != 0 and _re.search(r"create_connection\([^\n]*\n\s*_tcp_keepalive\(s\)", ka_src) is not None,
       lambda: "SO_KEEPALIVE %r; wired %s" % (ka_on, "_tcp_keepalive(s)" in ka_src))
+
+# ---- 13. the service's own lines: a time in front, flushed, to the stream asked for, or the file ------------------ #
+import io as _io
+from contextlib import redirect_stderr as _redirect_stderr, redirect_stdout as _redirect_stdout
+
+
+def _buffered():
+    raw = _io.BytesIO()
+    return _io.TextIOWrapper(raw, encoding="utf-8", newline="\n", line_buffering=False), raw
+
+
+TS = r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d "
+m.LOG_FILE = None
+err12, raw_err12 = _buffered()
+out12, raw_out12 = _buffered()
+with _redirect_stderr(err12), _redirect_stdout(out12):
+    m._say("[ais] a note")
+    m._say("[ais] serving here", err=False)
+e12, o12 = raw_err12.getvalue().decode(), raw_out12.getvalue().decode()
+check("13. EVERY LINE THE SERVICE SAYS HAS ITS TIME IN FRONT AND IS FLUSHED - each stream here holds a buffer, so a line "
+      "not flushed would not be in it yet - and goes to the stream asked for: stderr, or stdout for err=False",
+      lambda: _re.match(TS + r"\[ais\] a note\n$", e12) and _re.match(TS + r"\[ais\] serving here\n$", o12),
+      lambda: "stderr %r; stdout %r" % (e12, o12))
+import tempfile as _tempfile
+_d12 = _tempfile.mkdtemp(prefix="asv_ais_say_")
+m.LOG_FILE = os.path.join(_d12, "ais_service.log")
+err12b, raw_err12b = _buffered()
+with _redirect_stderr(err12b):
+    m._say("[ais] into the file")
+    m._say("[ais] and again", err=False)
+m.LOG_FILE = None
+with open(os.path.join(_d12, "ais_service.log"), encoding="utf-8") as _f:
+    f12b = _f.read().splitlines()
+import shutil as _shutil
+_shutil.rmtree(_d12, ignore_errors=True)         # every temp folder a suite makes, it removes (state_dir.py 1b)
+check("13b. ... and with --log-file to that file, appended, and to no stream",
+      lambda: len(f12b) == 2 and _re.match(TS + r"\[ais\] into the file$", f12b[0])
+      and _re.match(TS + r"\[ais\] and again$", f12b[1]) and raw_err12b.getvalue() == b"",
+      lambda: "file %s; stderr %r" % (f12b, raw_err12b.getvalue()))
+
+
+class _Dead:
+    def write(self, s):
+        raise OSError(9, "the handle a sleep killed")
+
+    def flush(self):
+        raise OSError(9, "the handle a sleep killed")
+
+
+raised12 = None
+err12c, raw_err12c = _buffered()
+try:
+    with _redirect_stderr(_Dead()):
+        m._say("[ais] into a dead stream")
+        m._say("[ais] and another")
+except Exception as e:                      # noqa: BLE001
+    raised12 = e
+with _redirect_stderr(err12c):
+    m._say("[ais] a stream again")
+c12 = raw_err12c.getvalue().decode().splitlines()
+check("13c. A STREAM THAT RAISES never raises into the feed that spoke - and is not a weakness kept quiet: the two lines "
+      "lost are counted, and the next line that lands says so ahead of itself",
+      lambda: raised12 is None and len(c12) == 2
+      and _re.match(TS + r"\[log\] 2 line\(s\) before this one could not be written to this log$", c12[0])
+      and _re.match(TS + r"\[ais\] a stream again$", c12[1]) and m._say_lost == 0,
+      lambda: "raised %r; then %s" % (raised12, c12))
 
 print()
 if fails:

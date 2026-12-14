@@ -116,10 +116,19 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   from a position report and ages it from the report's own time where a feed gives one; a vessel at 2 kn or more
   on a fix over 60 s old is NOT PLACED, said on the card's new age column, the chart, the guard bar and the note;
   the closest-approach advisory and encounter records are PARKED until a receiver is fitted.
-  **Not landed**: step 5's S3 (a wait at a Go-To's end, in minutes, off at 0); load and passage records; the simulator's speed-up law into the
-  vessel file (its measured values, and turn rate with speed, PARKED until the operator says his logged sessions may
-  be read). The six decisions in step 1's entry were taken by best recommendation, on the operator's word to carry on
-  without him; each is one line to change, and his to change.
+  **Step 9**: a ship ROC read from the file comes up held (Confirm starts her), and the speed-up law is in the vessel
+  file, every hull at today's 1.5 kn/s, unmeasured (its measured values, and turn rate with speed, PARKED until the
+  operator says his logged sessions may be read).
+  **Step 8, landed with 9**: what the console says on its window also goes to `logs/console.log`, each line timed,
+  and the traffic service's and the GPS simulator's logs are timed and survive a sleep (`tests/console_log.py`); a
+  passage records its progress every five minutes and at each section (`client:passage_progress`); and the minute's
+  load is recorded - the console's loop and CPU (`host_load`) and the page's frames and long tasks (`client:perf`),
+  a playback row for a bad minute.
+  **Step 5's S3, landed with 8 and 9**: Route rules' End wait (minutes, 0 off) holds her at the end of a Go-To, a
+  Transit or a passage's arrival before End of plan's RTH sends her home, timed on the console's clock and never
+  restarted by a reload, a take-over or the guard's hold (`tests/end_wait.js`). **Every step of the plan has landed.**
+  The six decisions in step 1's entry were taken by best recommendation, on the operator's word to carry on without
+  him; each is one line to change, and his to change.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
@@ -206,6 +215,14 @@ disarmed & idle (the sim respawns with the new physics).
 `battery_v` + `drain`) or `"fuel"` (diesel liters burned at ~`idle + (full-idle)·
 (v/vmax)^exp`; block `fuel`). Battery vessels report V/%, fuel vessels report
 fuel %/endurance/range. Validation branches on the type. The DriX is `fuel`.
+
+**Speed-up** (2026-12-13) — `maneuvering.speedup` is REQUIRED: `ramp_kn_s` (> 0), `measured` (a boolean, asked by
+`validate_vessel` itself: the schema refuses booleans), `source`, and an optional `top_kn` (at least her highest
+speed + `SPEEDUP_TOP_MARGIN_KN`; the gain then tails off, stepped exactly through tanh). Every shipped file declares
+1.5 kn/s, `measured: false` - the core's old flat ramp, so nothing flies differently (checked bit for bit). Server
+`UP_LAW` (re-derived in `apply_vessel`) into `speed_step_kn(..., up)`; page `upLaw` / `speedStep(..., up)` in coast.js
+and `hullUpLaw` in turns.js. A file without the block is left out of the picker and SAID (`_vessel_unoffered`). The
+measured values wait on the operator's logged sessions (D1's second commit, PARKED). Tests: coast_sim 19-19f.
 
 **Vessel-aware nogo** — the nogo depth floor is `hull.draft_m +
 planning.under_keel_clearance_m` (a deep-draft boat avoids more shallow water). The
@@ -333,6 +350,12 @@ operator-entered range/bearing (the ramp). A ship (mothership) ROC moves, and it
 is normally `relative` — measured from the ship's COURSE, so "50 m astern" stays astern
 as she turns. `PLACE → EDIT → CONFIRM`: staged ROCs are editable and **cannot be HOME**;
 confirming activates (and starts a ship steaming). Hold reverts to staged.
+
+**A ship read from the file comes up HELD** (2026-12-13, `RocTracker._load`): a ROC that would be dead-reckoned is
+held on the Roc itself (`Roc.hold`, never `RocTracker.hold`, which clears HOME and saves) - staged where the file has
+her, heading and speed kept, one stderr line, one Confirm starts her. Nothing is written at load. Her way is a session
+fact, as HOME is; before, a ship saved active steamed on through every simulator session, for ever. Tests:
+roc_persist 16-16e.
 
 **The chase.** While an RTH follows a ROC, the run loop re-aims the boat at the current
 arrival point, re-issuing a single-waypoint plan only once it has drifted past ~half the

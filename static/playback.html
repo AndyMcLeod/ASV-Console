@@ -312,8 +312,16 @@ const PLAN_ROUTE_CMDS = new Set(["/api/cmd/upload", "/api/cmd/goto", "/api/cmd/t
 // The kinds that are STREAMS - samples the track, the cards and the chart draw from - and so get no timeline row each.
 // Every other kind is on the timeline (playback_cards.js 1). `ais` was a row per record until 2026-11-05: 831 rows of
 // "AIS · N contact(s)" buried the 70 operator commands of one log. client:ais_model is the guard's AIS keep-out model,
-// sampled every 2 s while it changes - a chart layer, not an event.
-const STREAM_KINDS = new Set(["state", "telemetry", "ais", "env", "targets", "track_info", "client:ais_model"]);
+// sampled every 2 s while it changes - a chart layer, not an event. client:perf is the page's load, once a minute: a row
+// only for a BAD minute (perfBad). The console's own minute, host_load, is a server kind: lifecycle() gives it a row only
+// for a bad minute too (loadBad), and none otherwise - 720 rows in six hours would bury the commands, as ais once did.
+const STREAM_KINDS = new Set(["state", "telemetry", "ais", "env", "targets", "track_info", "client:ais_model", "client:perf"]);
+// A BAD MINUTE (host_load, client:perf): a tick of the console's 4 Hz loop late by half a period or more (the console
+// counts those, HostLoad), a tick whose gap passed the 1 s clamp - simulated time lost - or a long task of the page's
+// over a second.
+const LOAD_BAD_LATE = 1;          // late ticks in the minute
+const LOAD_BAD_CLAMPED = 1;       // clamped ticks in the minute
+const PERF_BAD_LONG_MS = 1000;    // the page's longest task
 // How long a sensor's last `targets` record is still the traffic: the recorder writes one every 10 s while it holds
 // anything and a 60 s heartbeat when it holds nothing (TargetRecorder, asv_console.py), so 75 s covers the heartbeat. An
 // OLD log's `ais` record keeps AIS_STALE_S (below).
@@ -476,6 +484,8 @@ function parseSession(){
                                                                        : ck === "chart_ink" ? fmtChartInk(e) : summarize(e), ev:e};
         MARKS.push(mk);
         if(ck === "page_stall" || ck === "page_asleep") PB.pageGaps.push(mk);     // the PC's sleep, perhaps (hostFinish)
+      } else if(ck === "perf" && perfBad(e)){
+        MARKS.push({t, cls:"misc", lab: "PAGE LOAD", det: fmtPerf(e), ev:e});      // a bad minute of the page's (perfBad)
       }
     } else if(k){
       // EVERY OTHER KIND IS ON THE TIMELINE (2026-09-25): spawn, log_quiet / log_resume, supervisor_*,
@@ -644,7 +654,28 @@ function lifecycle(t, e){
   if(k === "host_gap") return hostGapRecord(t, e);
   if(k === "host_power") return e.why === "start" ? false : hostPowerRow(t, e);
   if(k === "host_awake") return e.why === "refused" ? row("KEEP-AWAKE REFUSED", "Windows refused the console's keep-awake request: what it asked for did not take effect") : false;
+  if(k === "host_load") return loadBad(e) ? row("LOAD", fmtLoad(e)) : false;   // a row only for a bad minute
   return null;
+}
+// ⚠ THE CONSOLE'S MINUTE AND THE PAGE'S (host_load, client:perf): a row only for a BAD one - late ticks or a clamped one
+// (the console's 4 Hz loop), a long task over a second (the page's). A number that is not a number is no answer.
+function loadNum(v){ return typeof v === "number" && Number.isFinite(v) ? v : null; }
+function loadBad(e){ return (loadNum(e.late) || 0) >= LOAD_BAD_LATE || (loadNum(e.clamped) || 0) >= LOAD_BAD_CLAMPED; }
+function perfBad(e){ return (loadNum(e.long_worst_ms) || 0) > PERF_BAD_LONG_MS; }
+function fmtLoad(e){
+  const late = loadNum(e.late) || 0, cl = loadNum(e.clamped) || 0, worst = loadNum(e.gap_ms_worst);
+  const cpu = loadNum(e.cpu_pct), pc = loadNum(e.pc_cpu_pct), drop = loadNum(e.sse_dropped) || 0;
+  return [late ? late + (late === 1 ? " late tick" : " late ticks") + (worst != null ? " (worst gap " + (worst / 1000).toFixed(1) + " s)" : "") : null,
+          cl ? cl + (cl === 1 ? " tick" : " ticks") + " past the 1 s clamp (simulated time lost)" : null,
+          cpu != null ? "console CPU " + Math.round(cpu) + "%" : null, pc != null ? "PC CPU " + Math.round(pc) + "%" : null,
+          drop ? drop + (drop === 1 ? " frame" : " frames") + " not sent to a slow window" : null].filter(Boolean).join(" · ");
+}
+function fmtPerf(e){
+  const worst = loadNum(e.long_worst_ms), n = loadNum(e.long_n), ms = loadNum(e.long_ms);
+  const fw = loadNum(e.frame_ms_worst), rw = loadNum(e.render_ms_worst);
+  return [worst != null ? "longest task " + (worst / 1000).toFixed(1) + " s" + (n != null && ms != null ? " (" + n + " over 50 ms, " + (ms / 1000).toFixed(1) + " s in all)" : "") : null,
+          fw != null ? "worst frame " + Math.round(fw) + " ms" : null, rw != null ? "worst redraw " + Math.round(rw) + " ms" : null,
+          (e.role ? String(e.role).slice(0, 12) : "a window") + (e.sup ? ", supervising" : "")].filter(Boolean).join(" · ");
 }
 // ⚠ THE CONSOLE'S PC ASLEEP, OR THE CONSOLE STALLED (2026-12-13). The console's watch of its PC found a gap and did not run
 // from `from` to `to`: `suspend` - the clock that counts sleep ran ahead of the one that does not - `wall` - the wall clock

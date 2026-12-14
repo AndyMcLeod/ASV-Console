@@ -1185,6 +1185,54 @@ try:
         _fault["mode"] = None
         E.unsubscribe(q)
 
+    # ── 17g2. THE TELEMETRY LOOP COUNTS ITS MINUTE'S LOAD (host_load, 2026-12-13) ── its ticks, how late, and each tick's
+    # work, into the console's HostLoad - and a counter that raises on every tick is no loop_fault: the loop runs on.
+    class _LoadRaises17:
+        def __getattr__(self, name):
+            raise RuntimeError("the load counter fell over")
+
+    E.connect("sim", "", _C.DEFAULT_VCU_PORT, "tcp")
+    _until(lambda: E.status.get("lat_deg") is not None, 10.0)
+    _load17 = _C.LOAD
+    _hl17 = _C.HostLoad(None, pc=lambda: None)
+    _hl17.take()
+    _C.LOAD = _hl17
+    time.sleep(1.5)
+    _take17 = _hl17.take()
+    _C.LOAD = _LoadRaises17()
+    _f17a = E.loop_fault
+    time.sleep(1.0)
+    _f17b = E.loop_fault
+    _alive17 = E._thread is not None and E._thread.is_alive()
+    # a link read that holds the loop 1.2 s once: the next tick's gap passes DT_MAX_S - clamped, and late
+    _hl17b = _C.HostLoad(None, pc=lambda: None)
+    _hl17b.take()
+    _C.LOAD = _hl17b
+    _link17 = E._link
+    _real17 = _link17.tick
+    _once17 = [True]
+
+    def _slow17(dt):
+        if _once17[0]:
+            _once17[0] = False
+            time.sleep(1.2)
+        return _real17(dt)
+    _link17.tick = _slow17
+    time.sleep(2.5)
+    _link17.tick = _real17
+    _take17b = _hl17b.take()
+    _C.LOAD = _load17
+    E.disconnect()
+    check("17g2. THE TELEMETRY LOOP COUNTS ITS MINUTE'S LOAD: about four ticks a second, each tick's work, the gaps about a "
+          "period; and a load counter that raises on every tick is no loop_fault - the loop runs on",
+          lambda: _take17["ticks"] >= 3 and _take17["work_ms_worst"] is not None and _take17["gap_ms_mean"] is not None
+          and 150.0 <= _take17["gap_ms_mean"] <= 1000.0 and _f17a is None and _f17b is None and _alive17,
+          "counted %s; loop_fault %r -> %r; loop alive %s" % (json.dumps(_take17), _f17a, _f17b, _alive17))
+    check("17g3. ... and a tick held 1.2 s by the link's read is counted CLAMPED - its gap passed DT_MAX_S, simulated time "
+          "lost - and late, the worst gap over 1.2 s",
+          lambda: _take17b["clamped"] >= 1 and _take17b["late"] >= 1 and (_take17b["gap_ms_worst"] or 0) >= 1200.0,
+          "counted %s" % json.dumps(_take17b))
+
     # ── 17h. LINK LOST STOPS THE VESSEL IT SAYS IS STOPPED, AND THE RESTORE SAYS WHERE SHE STANDS (the 2026-10-16
     #        review, finding 5) ──
     # The loss announced "ASV failsafe: motors to 0" and told the vessel nothing: the sim sailed on under a disarmed
@@ -1398,6 +1446,36 @@ check("19. A SUBSCRIBER QUEUE STILL FULL after the drop-oldest fallback does not
       "that had reached the link answered 500 with an empty error): the frame is lost to that tab, both puts tried",
       lambda: _pub_raised is None and _j.puts == 2,
       lambda: "raised %r; puts %d" % (_pub_raised, _j.puts))
+
+
+# 19b. THE MINUTE'S LOAD IS COUNTED ON THIS PATH TOO (host_load, 2026-12-13): _publish counts each frame a window was not
+# given - a Stop's and an E-STOP's _push_state publish on their own threads, so a count that raised would answer that
+# Stop 500. The loop's own count is 17g2.
+class _LoadRaises:
+    def __getattr__(self, name):
+        raise RuntimeError("the load counter fell over")
+
+
+_load0 = _C.LOAD
+_hl19 = _C.HostLoad(None, pc=lambda: None)
+_raised19 = []
+for _L in (_LoadRaises(), _hl19):
+    _C.LOAD = _L
+    _j19 = _Jammed()
+    with E._sub_lock:
+        E._subscribers.append(_j19)
+    try:
+        E._publish({"x": 1})
+    except Exception as e:                                            # noqa: BLE001
+        _raised19.append(repr(e))
+    finally:
+        with E._sub_lock:
+            E._subscribers.remove(_j19)
+_C.LOAD = _load0
+_drop19 = _hl19.take()["sse_dropped"]
+check("19b. ... and the frames that tab was not given are COUNTED for the minute's load - both of them, the oldest dropped "
+      "and this one lost - while a load counter that raises costs the publish nothing",
+      lambda: not _raised19 and _drop19 == 2, lambda: "raised %s; counted %s" % (_raised19, _drop19))
 _state_src = inspect.getsource(_C.Engine.state)
 check("20. state() READS THE LINK ONCE: `self._link` appears once in it (a disconnect between two unlocked reads raised "
       "in the state read)",

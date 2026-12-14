@@ -31,6 +31,9 @@
 #          whitelist. 219 diff lines against the core, answering Andy's
 #          2026-09-02 ask for vessel type, length, width and destination. A
 #          `vendor.py` run would have deleted every line of it without a prompt.
+#       4. `_say` and `--log-file` (2026-12-13): every line the service says
+#          carries its time and is flushed, and a parent that starts it hands
+#          its log's path, opened and closed for each line. tests/ais_sources.py.
 #
 # ⚠⚠ AND THAT CHECK HAD BEEN LYING BY OMISSION UNTIL 2026-09-21. `vendor.py
 # --check` prints the first differing line of a drifted copy; a Windows console
@@ -505,8 +508,7 @@ class Source(threading.Thread):
         self.status["reports"] += 1
         self.status["last_report"] = time.time()
         if self.status.get("stalled") or self.status.get("stall_retries"):
-            print("[ais] %s: vessels arriving again (after %d reconnect(s))" % (self.name, self.status["stall_retries"]),
-                  file=sys.stderr)
+            _say("[ais] %s: vessels arriving again (after %d reconnect(s))" % (self.name, self.status["stall_retries"]))
             self.status.update(stalled=False, stall_since=0, stall_retries=0)
 
     def _connected(self, now=None):
@@ -535,15 +537,14 @@ class Source(threading.Thread):
             return None
         if not self.status.get("stalled"):
             self.status.update(stalled=True, stall_since=now)
-            print("[ais] %s: connected, but no vessel report for %.0f s - reconnecting every %.0f s while it lasts"
-                  % (self.name, q, STALL_RETRY_S), file=sys.stderr)
+            _say("[ais] %s: connected, but no vessel report for %.0f s - reconnecting every %.0f s while it lasts"
+                 % (self.name, q, STALL_RETRY_S))
         tries = self.status.get("stall_retries", 0)
         self.status["note"] = ("connected, but no vessel report for %.0f s - reconnecting every %.0f s (%d so far)"
                                % (q, STALL_RETRY_S, tries))
         if self._conn_at is not None and now - self._conn_at >= STALL_RETRY_S:
             self.status["stall_retries"] = tries + 1
-            print("[ais] %s: still no vessel after %.0f s - reconnecting (try %d)" % (self.name, q, tries + 1),
-                  file=sys.stderr)
+            _say("[ais] %s: still no vessel after %.0f s - reconnecting (try %d)" % (self.name, q, tries + 1))
             return "reconnect"
         return "stalled"
 
@@ -1778,22 +1779,20 @@ def build_sources(reg, args):
         names = [n for n in names if not (n in seen or seen.add(n))]
         why = (" (aishub is primary)" if hub_user else
                ("" if key else " (no aisstream key found; set $AISSTREAM_KEY for global coverage)"))
-        print("[ais] source 'auto' -> %s%s" % (",".join(names), why), file=sys.stderr)
+        _say("[ais] source 'auto' -> %s%s" % (",".join(names), why))
     out = []
     for n in names:
         if n == "digitraffic":
             out.append(DigitrafficSource(reg))
         elif n == "aisstream":
             if not key:
-                print("[ais] aisstream needs a key (--aisstream-key, $AISSTREAM_KEY, or ais_key.txt); skipping",
-                      file=sys.stderr)
+                _say("[ais] aisstream needs a key (--aisstream-key, $AISSTREAM_KEY, or ais_key.txt); skipping")
                 continue
             out.append(AisstreamSource(reg, key, bbox=bbox))
         elif n == "aishub":
             if not hub_user:
-                print("[ais] aishub needs a member username (--aishub-user or $AISHUB_USER; "
-                      "membership requires contributing a feed - aishub.net); skipping",
-                      file=sys.stderr)
+                _say("[ais] aishub needs a member username (--aishub-user or $AISHUB_USER; "
+                     "membership requires contributing a feed - aishub.net); skipping")
                 continue
             # BOTH TRANSPORTS, STREAM PREFERRED. The stream is live and costs no
             # quota; the poll stands by behind it and takes over the moment it
@@ -1814,7 +1813,7 @@ def build_sources(reg, args):
                     try:
                         proto, host, port = _parse_nmea_spec(spec)
                     except ValueError as e:
-                        print("[ais] %s; skipping" % e, file=sys.stderr)
+                        _say("[ais] %s; skipping" % e)
                         continue
                     out.append(NmeaSource(reg, host=host, port=port, udp=(proto == "udp"),
                                           label="nmea-%s-%d" % (proto, port)))
@@ -1824,9 +1823,73 @@ def build_sources(reg, args):
         elif n == "opencpn":
             out.append(OpencpnSource(reg, host=args.opencpn_host, port=args.opencpn_port))
         else:
-            print("[ais] unknown source '%s' (want auto|digitraffic|aisstream|aishub|nmea|opencpn)" % n,
-                  file=sys.stderr)
+            _say("[ais] unknown source '%s' (want auto|digitraffic|aisstream|aishub|nmea|opencpn)" % n)
     return out
+
+
+# --------------------------------------------------------------------------- #
+#  The service's own lines (2026-12-13)                                       #
+# --------------------------------------------------------------------------- #
+# Every line it says goes through _say: the time in front, flushed. They were print()s with no time, stdout into a
+# file is held in a buffer, and a log of 5,636 lines could not say when anything happened - every 'serving' line sat
+# directly above a 'stopped', written only at a clean exit. With --log-file (a parent that starts it hands the path)
+# each line is APPENDED to the file, opened and closed for the line: a handle a sleep killed cannot leave the log dead
+# for the rest of the service's life. A line that cannot be written is never raised into a feed's thread - it is
+# COUNTED, and the next line that lands says how many were lost.
+LOG_FILE = None                 # --log-file: the path each line is appended to; None - the window (stderr or stdout)
+_say_lock = threading.Lock()
+_say_lost = 0                   # lines that could not be written since the last that was
+
+
+def _say(msg, err=True):
+    """One line (or a few, a traceback's): the time in front, then to LOG_FILE - or to stderr (stdout with err=False),
+    flushed. Never raises."""
+    global _say_lost
+    with _say_lock:
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S ")
+        text = stamp + str(msg) + "\n"
+        if _say_lost:
+            text = "%s[log] %d line(s) before this one could not be written to this log\n" % (stamp, _say_lost) + text
+        try:
+            if LOG_FILE:
+                with open(LOG_FILE, "a", encoding="utf-8", errors="replace") as f:
+                    f.write(text)
+            else:
+                out = sys.stderr if err else sys.stdout
+                out.write(text)
+                out.flush()
+            _say_lost = 0
+        except Exception:                   # noqa: BLE001 - a log line never ends a feed
+            _say_lost += 1
+
+
+class _SayStream:
+    """sys.stdout and sys.stderr under --log-file: whatever else Python writes, a line at a time through _say."""
+
+    def __init__(self):
+        self._parts = {}
+        self._lock = threading.Lock()
+
+    def write(self, s):
+        try:
+            with self._lock:
+                have = self._parts.pop(threading.get_ident(), "") + str(s)
+                lines = have.split("\n")
+                rest = lines.pop()
+                if rest:
+                    self._parts[threading.get_ident()] = rest
+            for ln in lines:
+                if ln.strip():
+                    _say(ln.rstrip("\r"))
+        except Exception:                   # noqa: BLE001
+            pass
+        return len(s) if isinstance(s, str) else 0
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
 
 
 def _pid_alive(pid):
@@ -1856,7 +1919,7 @@ def _watch_parent(pid):
     while True:
         time.sleep(5)
         if not _pid_alive(pid):
-            print("[ais] parent %s gone -> exiting" % pid, file=sys.stderr)
+            _say("[ais] parent %s gone -> exiting" % pid)
             os._exit(0)
 
 
@@ -1895,7 +1958,17 @@ def main():
                     help="OpenCPN NMEA server host for --source opencpn")
     ap.add_argument("--opencpn-port", type=int, default=10110,
                     help="OpenCPN NMEA server port for --source opencpn (its TCP default)")
+    ap.add_argument("--log-file", default="", metavar="PATH",
+                    help="append this service's lines to PATH, each with its time - the file opened and closed for "
+                         "each line, so a handle a sleep killed cannot leave the log dead. Without it, the lines go "
+                         "to the window, each with its time")
     args = ap.parse_args()
+    if args.log_file:
+        global LOG_FILE
+        LOG_FILE = args.log_file
+        # AND EVERYTHING ELSE PYTHON WRITES - a traceback, a request handler's error - goes the same way: through the
+        # handle a parent handed us it would land at that handle's own place in the file, over the lines written since
+        sys.stdout = sys.stderr = _SayStream()
 
     if args.parent_pid:
         threading.Thread(target=_watch_parent, args=(args.parent_pid,), daemon=True).start()
@@ -1903,19 +1976,19 @@ def main():
     reg = Registry(ttl=args.ttl)
     sources = build_sources(reg, args)
     if not sources:
-        print("[ais] no sources enabled — nothing to serve. Use --source ...", file=sys.stderr)
+        _say("[ais] no sources enabled — nothing to serve. Use --source ...")
         return 2
     for s in sources:
         s.start()
 
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(reg, sources))
     httpd.daemon_threads = True
-    print("[ais] serving http://%s:%d/vessels  sources=%s"
-          % (args.host, args.port, ",".join(s.name for s in sources)))
+    _say("[ais] serving http://%s:%d/vessels  sources=%s"
+         % (args.host, args.port, ",".join(s.name for s in sources)), err=False)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\n[ais] stopped")
+        _say("[ais] stopped", err=False)
     return 0
 
 

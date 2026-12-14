@@ -65,6 +65,7 @@ c.push(P("The layer is pure on purpose. A suite can require these directly and e
 c.push(H1("2  Ground rules"));
 c.push(H2("2.1  The vessel file is the single source of truth"));
 c.push(P("No hardcoded vessel constants. Ever. Speeds, turn rate, hull dimensions, energy model, guidance gains, planning defaults and spawn all live in one per-vessel file. The server validates a profile at load — a missing or mistyped field, a required number outside its range, or a number anywhere in the file that is not finite produces a clear, path-pointed error rather than running with placeholder physics — publishes the values, and the client mirrors them so both agree."));
+c.push(P("One rate is left in the core, and only for what no file measures: `SPEED_RAMP_KN_S` (1.5 kn/s) is a stop, and the slow-down of a hull with no measured `slowdown`. How fast she gains speed is the file's `maneuvering.speedup`, declared in every file, `measured: false` until her own logs or a trial give hers."));
 c.push(NOTE("THE TRAP THIS CREATES", "A value DERIVED from the vessel at import time goes stale the moment the operator switches vessel. Anything derived must be re-derived when the profile is applied. This has bitten repeatedly — see 6.1."));
 c.push(H2("2.2  The console core is vendor-neutral"));
 c.push(P("The sibling console's identity never appears in code; refer to it as “the sibling console”. A modeled vessel's name is DATA and belongs in its profile — the core may name a profile identifier, because that is a data key rather than branding. The rule is scoped to CODE: the maintainer notes deliberately name the sibling and its path, because someone has to be able to find it."));
@@ -288,7 +289,7 @@ c.push(P("Two smaller traps come from the same run and cost as much. A multi-lin
 // 9 ---------------------------------------------------------------------------
 c.push(H1("9  Extension recipes"));
 c.push(H2("9.1  Add a vessel"));
-c.push(B("Copy an existing profile. It must be COMPLETE — validation requires every field."));
+c.push(B("Copy an existing profile. It must be COMPLETE — validation requires every field. A file that lacks one is left out of the vessel picker, and the console's window says which file and why."));
 c.push(B("Fill in hull, propulsion, energy, guidance, planning defaults and spawn."));
 c.push(B("Record provenance in the notes: which figures are official, which are derived, which are estimated. A future reader cannot tell them apart otherwise."));
 c.push(B("Start on it and confirm the derived values — depth floor, turn radius, buffer floor — are what you expect."));

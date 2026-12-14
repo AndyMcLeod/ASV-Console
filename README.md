@@ -703,7 +703,18 @@ small ~1.9 m battery survey ASV), the Exail DriX H-8 - a 7.71 m **diesel** surve
 shows fuel/endurance/range, not battery - as **`drix08_em712`** and as **`drix08`** (the same
 hull with the original EM2040 gondola), and **`ben_cworker4`** - BEN, a 4.2 m diesel-waterjet
 ASV Global C-Worker 4 surveying with an EM2040P (2026-10-10; it replaces `example_usv_4m`, an
-illustrative hull). Add your own by dropping a new complete `vessels/<id>.json`.
+illustrative hull). Add your own by dropping a new complete `vessels/<id>.json`: every
+required field, `maneuvering.speedup` among them. A file that lacks one is left out of the
+vessel picker, and the console's window says which file and why, once until it is mended.
+
+**How fast she gains speed is the hull's own** (`maneuvering.speedup`): `ramp_kn_s` in kn/s,
+`measured` true or false, and a `source` saying where it came from. Every shipped file declares
+1.5 kn/s, `measured: false` - the one flat ramp every hull had before the block - so nothing flies
+differently until a hull's own logs or a trial give hers. An optional `top_kn` (at least her
+highest speed plus 0.25 kn) makes the gain tail off toward it, caught at the ordered speed. The
+simulator and the page's corner walk take the same step (`speed_step_kn` / coast.js `speedStep`);
+a stop, and the slow-down of a hull with no measured `slowdown`, keep the core's 1.5 kn/s
+(`tests/coast_sim.py` 19-19f, `tests/corner_slow.js` 28e).
 
 A hull's **windage** is its length, and its beam, times one above-water height, and its
 **underwater lateral area** (the leeway drag's) its length times its draft - unless the file
@@ -6064,7 +6075,7 @@ plain. `tests/path_card.js` 15.
    - **Go-To** — the card's **Go-To** tab (click a point or type it, then **Go**; it
      shows the bearing, range and time first), or right-click the chart; the boat
      drives there (around obstacles) and holds - or, with **End of plan** RTH (the default),
-     returns home from it. A Go-To from the chart menu fills the tab's
+     returns home from it, after the plan's **End wait** if one is set (below). A Go-To from the chart menu fills the tab's
      latitude and longitude with its point (2026-10-14), before it is commanded - so a refused
      one leaves the point there for **Go**.
    - **Transit** — the card's **Transit** tab, draw a single- or multi-segment line, then **Follow**; the
@@ -6104,6 +6115,18 @@ plain. `tests/path_card.js` 15.
    (RTH)"* instead of a loiter. It only says RTH when the return can actually happen:
    no home set, disarmed, E-STOP latched, a **Repeat** run that never ends, or a return
    that was routed and refused all read as what the boat will really do instead.
+
+   **End wait** (2026-12-13; the field under End of plan, 0-240 minutes, blank or 0 = none, the
+   default; `end_wait_min` in the plan). With End of plan RTH, at the end of a **Go-To**, a
+   **Transit** or a passage's arrival she holds that many minutes before the return is chained; a
+   finished survey or search goes home at once, and a passage's section end or fuel stop still waits
+   for Continue passage. The supervising window records the wait in the plan on the console's clock
+   (`end_wait`: boot, run, start, until), so a reload, a take-over, the guard's hold and resume and
+   the re-approach keep its end; RTH sends her sooner, Loiter keeps her and ends it, any new command
+   ends it. End mode, the status line, the Intent card and the arrival banner say *holding N min,
+   then home at hh:mm:ss*. Fuel near her RTH point (the monitor's RTH rule) ends it early - a
+   convenience; the low-fuel monitor is untouched. Ops manual 8.1, 8.7.4, 11.1, 11.5; tech manual
+   5.1.2, 6.1.2 (`tests/end_wait.js`).
 
    That **Mission** block — type, waypoint progress, routed length, distance and time to
    the end, end mode, run time, and a plain-language status line — is the one readout
@@ -6448,7 +6471,7 @@ sees (a full snapshot on every transition, plus a ~1 Hz position/heading/speed/
 battery sample in between). It works identically in sim and against a real VCU.
 Passwords are redacted; the file is append-only and line-buffered, so a crash or
 kill still leaves a complete record. It's on by default (both sim and live);
-`--no-log` disables it. `logs/` is gitignored.
+`--no-log` disables it, and `logs/console.log` with it. `logs/` is gitignored.
 
 **A recording that cannot be written is not over (2026-12-12).** A passage of 14 hours was recorded
 for 7: the PC slept with the session log open on a removable drive, the first write after the wake was
@@ -6551,6 +6574,31 @@ and a note says so. The Intent card names the swing and its speed, and the Missi
 agrees with it. It is the second exception, after a departure from a berth, to the transit speed on
 a Go-To, an RTH and the transits to and from a survey. Ops manual 8.1.3, 8.4.1, 8.7.4, 11.1.4 and
 11.5, tech manual 8.3.6 (`tests/start_swing.js`).
+
+**What the console says on its window is kept (2026-12-13).** Everything the console prints
+also goes to `logs/console.log`, each line with its date and time and the console's port, the
+lines of each start under a header naming its pid, port, session and build - so the console's
+own account of a night is still there when its window has closed. The window's text does not
+change. A thread of the console's own appends a batch once a second, opening and closing the
+file each time, so no print waits on a drive and a sleep cannot leave the file dead; a batch
+the file refuses is held, to 2000 lines, and written once it can, after a line counting any
+dropped. The last batch is written at shutdown, and after the traceback of a console that died,
+waiting a second at most. At a start a file over 5 MB becomes `console.log.1`. The one-shot runs
+(`--set-password`, `--fetch-charts`) and `--no-log` make no file. A chart tile or grid worker's
+lines are said through it, after the worker's name.
+
+- **The traffic service and the GPS simulator log with the time**: each line carries its time and
+  is flushed. The console hands each its log's path, and each line is appended to it - opened and
+  closed for it - so a handle a sleep killed no longer leaves the log dead for the rest of the
+  night; a line that could not be written is counted and said by the next. Before each start the
+  console writes one line in `logs/ais_service.log` saying why: the first start, the operating
+  area moved, an exit with its code, or a hang.
+- **`console.log` names this PC's folders** - the startup block's `Recording session to <path>` -
+  so it is not served to playback, is gitignored with `logs/`, and the operations manual says not
+  to send it with a recording without reading it first.
+
+Ops manual 13.8.1 and 14.3.1, tech manual 5.3.13, 11.2.1 and 12 (`tests/console_log.py`,
+`tests/ais_restart.py` 17-17d, `tests/ais_sources.py` 13-13c, `tests/roc_tracks.py` 28-28c).
 
 **What the console keeps on disk, and the room left.** Nothing is ever deleted. The console
 MEASURES - at start and every 30 minutes, on its own thread - what `logs/` and
@@ -6681,7 +6729,15 @@ them. Click **+ Shore** or **+ Ship**, then click the chart to place one:
 
 Each ROC comes up **STAGED** — edit its position (and a ship's heading and speed)
 while it sits still, then **Confirm** to make it **ACTIVE**. A confirmed ship starts
-steaming; **Hold** stops it and returns it to staged. Only an active ROC may be
+steaming; **Hold** stops it and returns it to staged. A ship read back from the file
+comes up **held** - staged where the file has her, her heading and speed kept, said on the
+console's window - and one **Confirm** starts her: her way, like HOME, is a session fact
+(the simulator used to steam a ship saved under way from the first second of every session,
+over land and all). Nothing is written at load; the file says she is held at the next
+ordinary save of the list (a Reset, a Spawn, a vessel switch), and no code edits
+`roc_config.json` otherwise. A shore ROC and a ship lying still come back as saved, and
+on a real link a confirmed ship with no feed still reads under way without moving
+(`tests/roc_persist.py` 16-16e). Only an active ROC may be
 selected as **HOME**, and when HOME is a ship under way, **Return-to-Home chases it live**.
 A ship lying still is returned to on the routed path like any HOME, and chased from the
 frame she gets under way: the route to where she lay is dropped, and the note says so.
@@ -7085,6 +7141,33 @@ hull's own clock release it; no aim and no release while the route in hand is no
 an amend never arms it; and a tab that does not supervise drops it when the vessel reports a faster
 key. The page's own classifier, governor and tick are driven, frame by frame in onState's order, and
 every word the operator reads of it is held to an exact list.
+
+```
+python tests/console_log.py
+```
+
+**The console's own lines** — that what the console says on its window also goes to
+`logs/console.log`, each line with its time and port, and the window's text does not change:
+both streams reach the window at once and byte for byte, flushes passed on; two threads never
+share a line; a file that refuses its batch never holds up a print, keeps the newest lines to a
+bound and writes them in order behind a count of those dropped; no handle is held between
+batches; the last flush has a bound and writes a dying console's traceback; the file is rolled
+over once past 5 MB. A real console's file holds its header, its startup block and every window
+line, and the one-shot runs and `--no-log` make none. A chart worker's traceback is said after its
+name, and the traffic service's log says how many lines it could not write.
+
+```
+node tests/end_wait.js
+```
+
+**The End wait** - that with End of plan RTH and an End wait set, the end of a Go-To, a Transit or a
+passage's arrival sends nothing and records the wait once, on the console's clock, and the chain
+fires once at its end; none set is the rule as it was; a survey or search goes at once and a
+passage's own holds begin none; Loiter, a new command or a new link ends it; a reload, a take-over
+and the guard's hold and resume keep its end; a window that does not supervise, or has not read the
+plan, sends nothing; a refused save goes at once; fuel near the RTH point under the RTH rule ends it
+early; the minutes changed shorten it, never lengthen it; both fields through every whitelist, a
+real console refusing bad values; every word said, exactly.
 
 ```
 node tests/chart_box.js

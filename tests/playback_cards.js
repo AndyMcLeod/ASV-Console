@@ -105,11 +105,22 @@ const EVENTS = [
   { t: t0 + 40, kind: "client:survey_lines", reason: "run end", lines: [{ len_m: 100, plan_s: 60, actual_s: 62 }], turns: [], total_len_m: 100 },
   { t: t0 + 41, kind: "client:guard_low", how: "helm", clearance_m: 2.1 },
   { t: t0 + 42, kind: "client:berth_grant", at: { lat: 43.073, lon: -70.71 } },
+  // a passage's progress, every five minutes and at each new section (2026-12-13): its row reads the operator's line
+  { t: t0 + 42.5, kind: "client:passage_progress", id: "Pm4x1", way: "passage", state: "running", sec: 0, sent: 1, n: 5,
+    total_m: 50000, left_m: 47000, made_m: 3000, port_m: 27000, port: "P1", sog_kn: 9.7, made_kn: null, plan_kn: 7,
+    eta_made_s: null, eta_plan_s: 13052, fuel: 200, fuel_port: 192.1, fuel_ok: true, override: false, fuel_route_end: null,
+    text: "sailing section 1 of 5 (the next one sent) · route aboard to its end 17.0 km · ~1h 45m" },
   { t: t0 + 43, kind: "disconnect", mode: "sim" },
   // the console's watch of its PC (2026-12-13): a change of power, a refused keep-awake request, a sleep - each a row
   { t: t0 + 44, kind: "host_power", ac: false, battery_pct: 34, charging: false, saver: false, left_s: 5400, no_battery: false, why: "source" },
   { t: t0 + 45, kind: "host_awake", held: true, display: false, why: "refused" },
   { t: t0 + 48, kind: "host_gap", from: t0 + 45.5, to: t0 + 47.9, asleep_s: 2.4, how: "suspend", armed: true, run: "running", behavior: "survey" },
+  // the load, once a minute (2026-12-13): the console's and the page's - a quiet minute of each, a stream (no row; 9f)
+  { t: t0 + 50, kind: "host_load", span_s: 60, ticks: 240, late: 0, gap_ms_mean: 251.2, gap_ms_worst: 262.0, work_ms_mean: 1.1,
+    work_ms_worst: 4.2, clamped: 0, cpu_s: 1.2, cpu_pct: 2.0, pc_cpu_pct: 11.5, threads: 31, sse: 1, sse_dropped: 0 },
+  { t: t0 + 51, kind: "client:perf", span_s: 60, frames: 240, frame_ms_mean: 3.1, frame_ms_worst: 12.0, render_n: 260,
+    render_ms_mean: 2.2, render_ms_worst: 9.5, long_n: 0, long_ms: 0, long_worst_ms: 0, heap_mb: 88.1, lag_ms_min: 4,
+    lag_ms_max: 31, timer_gap_ms_worst: 512, hidden_s: 0, role: "main", sup: true, track: 900 },
   { t: t0 + 90, kind: "session_end" },
 ];
 const kinds = [...new Set(EVENTS.map((e) => e.kind))];
@@ -124,7 +135,7 @@ if (!R) { console.log("\n1 CHECK(S) FAILED"); process.exit(1); }
 // everything else must be on the timeline. "7 of ~20" was the gap. ⚠ KNOWINGLY CHANGED 2026-11-05: `ais` was a timeline
 // row per record (831 of them buried 70 operator commands in one log); it is a stream now - drawn and carded through the
 // target model (the AIS sensor holds the record's two contacts) - and it must NOT be on the timeline.
-const STREAMS = ["telemetry", "state", "ais"];
+const STREAMS = ["telemetry", "state", "ais", "host_load", "client:perf"];
 const onTimeline = new Set(R.MARKS.map((m) => m.ev && m.ev.kind));
 const rendered = kinds.filter((k) => onTimeline.has(k) || STREAMS.includes(k));
 const missing = kinds.filter((k) => !rendered.includes(k));
@@ -133,7 +144,7 @@ check("1. every kind in the log is rendered - on the timeline, or as the track /
       + "; the `ais` stream has no row per record and is in the target model",
       () => missing.length === 0 && R.FIXES.length === 3 && R.STATES.length === 2 && R.AIS.length === 1
             && !onTimeline.has("ais") && !!aisSensor && aisSensor.recs.length === 1 && Object.keys(aisSensor.tracks).length === 2
-            && Object.keys(R.CLIENT).sort().join(",") === "activity,berth_grant,guard,guard_low,history,lines,nogo,page_stall,survey_lines",
+            && Object.keys(R.CLIENT).sort().join(",") === "activity,berth_grant,guard,guard_low,history,lines,nogo,page_stall,passage_progress,perf,survey_lines",
       () => (missing.length ? "NOT rendered: " + missing.join(", ") : "all " + kinds.length) + "; fixes " + R.FIXES.length + ", states " + R.STATES.length
             + ", ais on the timeline " + onTimeline.has("ais") + ", ais tracks " + (aisSensor ? Object.keys(aisSensor.tracks).length : "none")
             + ", client kinds " + Object.keys(R.CLIENT).sort().join(","));
@@ -174,10 +185,14 @@ const dSpawn = R.summarize(EVENTS.find((e) => e.kind === "spawn"));
 const dHist = R.summarize(EVENTS.find((e) => e.kind === "client:history"));
 const dAct = R.summarize(EVENTS.find((e) => e.kind === "client:activity"));
 const dStall = R.summarize(EVENTS.find((e) => e.kind === "client:page_stall"));
-check("5. summarize: a spawn reads its lat/lon, a history row its text, an activity its activity and detail, a stall its gap",
+const dPass = R.summarize(EVENTS.find((e) => e.kind === "client:passage_progress"));
+const mPass = R.MARKS.find((m) => m.ev && m.ev.kind === "client:passage_progress");
+check("5. summarize: a spawn reads its lat/lon, a history row its text, an activity its activity and detail, a stall its gap; "
+      + "a passage's progress has a timeline row, and it reads the line the operator's card read",
       () => /lat=43\.073/.test(dSpawn) && /lon=-70\.71/.test(dSpawn) && !/\bkind=|\bt=|\biso=/.test(dSpawn)
-            && dHist.startsWith("Nogo established") && dAct === "surveying — on coverage line 1 of 7" && /gap_ms=5200/.test(dStall),
-      () => JSON.stringify([dSpawn, dHist, dAct, dStall]));
+            && dHist.startsWith("Nogo established") && dAct === "surveying — on coverage line 1 of 7" && /gap_ms=5200/.test(dStall)
+            && !!mPass && dPass === "sailing section 1 of 5 (the next one sent) · route aboard to its end 17.0 km · ~1h 45m",
+      () => JSON.stringify([dSpawn, dHist, dAct, dStall, dPass, !!mPass]));
 
 // 6. THE DOM CONTRACT: the markup declares each card id, applyAt writes each, render draws the ROCs and the AIS.
 const IDS = ["m_wind", "m_sea", "m_set", "m_current", "m_water", "m_nogo", "m_comms", "m_runtime", "m_survey", "m_approach", "m_super",
@@ -315,6 +330,45 @@ check("9e. a command's row says WHO GAVE IT and why, before the tab - \"operator
             && det9e[4] === "1 wpts · REJECTED 409 (ARM before commanding the boat) · console: chain (End of plan RTH, at the end of the plan she flew)"
             && det9e[5] === "console: resume · tab abcdef12",
       () => JSON.stringify(det9e));
+
+// 9f. THE LOAD, ONCE A MINUTE (2026-12-13): the console's host_load and the page's client:perf are streams - a row each
+// would be 720 in six hours - and a BAD minute has a row: late ticks or one past the clamp (the console's), a long task
+// over a second (the page's). A quiet minute of each has none. THE ROWS' WORDS, one fixed list.
+const s9f = t0 + 3000;
+const hl = (o) => Object.assign({ kind: "host_load", span_s: 60, ticks: 240, late: 0, gap_ms_mean: 251, gap_ms_worst: 262, work_ms_mean: 1,
+                                  work_ms_worst: 4, clamped: 0, cpu_s: 1.2, cpu_pct: 2, pc_cpu_pct: 11, threads: 31, sse: 1, sse_dropped: 0 }, o);
+const pf = (o) => Object.assign({ kind: "client:perf", span_s: 60, frames: 240, frame_ms_mean: 3, frame_ms_worst: 12, render_n: 260,
+                                  render_ms_mean: 2, render_ms_worst: 9, long_n: 0, long_ms: 0, long_worst_ms: 0, heap_mb: 88,
+                                  lag_ms_min: 4, lag_ms_max: 31, timer_gap_ms_worst: 512, hidden_s: 0, role: "main", sup: true, track: 900 }, o);
+const ev9f = [
+  hl({ t: s9f + 1 }),                                                                           // quiet: no row
+  hl({ t: s9f + 61, late: 3, gap_ms_worst: 1840, clamped: 1, cpu_pct: 12.3, pc_cpu_pct: 64.6, sse_dropped: 2 }),   // bad
+  hl({ t: s9f + 121, late: 1, gap_ms_worst: 420.4, cpu_pct: null, pc_cpu_pct: null }),          // one late tick: bad
+  hl({ t: s9f + 181, late: 0, clamped: 1, gap_ms_worst: 1300, sse_dropped: 1 }),               // one clamped: bad
+  pf({ t: s9f + 2 }),                                                                           // quiet: no row
+  pf({ t: s9f + 62, long_n: 3, long_ms: 2100, long_worst_ms: 1460, frame_ms_worst: 120.4, render_ms_worst: 80.2 }),  // bad
+  pf({ t: s9f + 122, long_n: 1, long_ms: 1000, long_worst_ms: 1000 }),                         // a second exactly: not bad
+  pf({ t: s9f + 182, long_n: null, long_ms: null, long_worst_ms: null, heap_mb: null }),        // no long-task figures
+  pf({ t: s9f + 242, long_n: 1, long_ms: 1200, long_worst_ms: 1200, role: "main", sup: false, frame_ms_worst: null, render_ms_worst: null }),
+];
+const R9f = W([state(s9f)].concat(ev9f));
+const rows9f = ev9f.map((e) => { const m = R9f.MARKS.find((x) => x.ev === e); return m ? m.lab + " | " + m.det : null; });
+const WANT9F = [
+  null,
+  "LOAD | 3 late ticks (worst gap 1.8 s) · 1 tick past the 1 s clamp (simulated time lost) · console CPU 12% · PC CPU 65% · 2 frames not sent to a slow window",
+  "LOAD | 1 late tick (worst gap 0.4 s)",
+  "LOAD | 1 tick past the 1 s clamp (simulated time lost) · console CPU 2% · PC CPU 11% · 1 frame not sent to a slow window",
+  null,
+  "PAGE LOAD | longest task 1.5 s (3 over 50 ms, 2.1 s in all) · worst frame 120 ms · worst redraw 80 ms · main, supervising",
+  null,
+  null,
+  "PAGE LOAD | longest task 1.2 s (1 over 50 ms, 1.2 s in all) · main",
+];
+check("9f. the load, once a minute, is a stream: a quiet minute of the console's (host_load) and of the page's (client:perf) "
+      + "has no row; a BAD one has one - a late tick, one past the 1 s clamp, a long task over a second (not a second "
+      + "exactly) - and the rows' words are exactly these",
+      () => JSON.stringify(rows9f) === JSON.stringify(WANT9F) && R9f.CLIENT.perf.length === 5,
+      () => JSON.stringify(rows9f));
 
 // 10. ONLY THE LATEST PICK IS LOADED, AND THE FIRST FRAME IS DRAWN BEFORE THE STRIP (review 2026-11-05). loadLog itself,
 // with the page's own parseSession, over a fetch the suite answers in the order it chooses; the DOM-bound steps are

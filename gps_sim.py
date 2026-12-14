@@ -1,4 +1,13 @@
 # ============================================================================
+# ⚠ ASV OWNS THIS FILE NOW (2026-12-13). DO NOT RE-VENDOR IT. As with
+# ais_service.py, the flow from asv_core is one way, and the header below is
+# kept for PROVENANCE. Its one
+# drift from the core: `_say` and `--log-file` - every line it says carries its
+# time and is flushed, and the ROC tracker that starts it hands its log's path,
+# opened and closed for each write (tests/roc_tracks.py 28). Running
+# `python tools/vendor.py` in asv_core would overwrite this file.
+# ============================================================================
+# ============================================================================
 # VENDORED FROM asv_core -- DO NOT EDIT THIS COPY.
 #
 #   source : asv_core/gps_sim.py
@@ -128,7 +137,7 @@ class TcpServer:
                 return
             with self._lock:
                 self._clients.append(c)
-            print("[gps] client connected: %s:%d" % addr, file=sys.stderr)
+            _say("[gps] client connected: %s:%d" % addr)
 
     def broadcast(self, data):
         b = data.encode("ascii")
@@ -145,6 +154,72 @@ class TcpServer:
                     c.close()
                 except OSError:
                     pass
+
+
+# The program's own lines (2026-12-13), as ais_service.py says its own: the time in front, flushed; with --log-file each
+# write APPENDED to the file, opened and closed for it - a handle a sleep killed cannot leave the log dead - and a
+# write that fails COUNTED, never raised, the next one that lands saying how many lines were lost.
+LOG_FILE = None                 # --log-file: the path; None - the window
+_say_lock = threading.Lock()
+_say_lost = 0                   # lines that could not be written since the last that was
+
+
+def _log_append(text, lines=1):
+    """`text` appended to LOG_FILE (the lost count's line ahead of it when there is one). Never raises."""
+    global _say_lost
+    with _say_lock:
+        if _say_lost:
+            text = ("%s[log] %d line(s) before this one could not be written to this log\n"
+                    % (time.strftime("%Y-%m-%d %H:%M:%S "), _say_lost)) + text
+        try:
+            # (newline="": the stream's sentences end in CR LF and go in as they are, not CR CR LF)
+            with open(LOG_FILE, "a", encoding="utf-8", errors="replace", newline="") as f:
+                f.write(text)
+            _say_lost = 0
+        except Exception:                   # noqa: BLE001 - a log line never stops the stream
+            _say_lost += max(1, lines)
+
+
+def _say(msg):
+    """One line: the time in front, then to LOG_FILE - or to stderr, flushed. Never raises."""
+    text = time.strftime("%Y-%m-%d %H:%M:%S ") + str(msg) + "\n"
+    if LOG_FILE:
+        _log_append(text)
+        return
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except Exception:                       # noqa: BLE001 - a window that has gone
+        pass
+
+
+class _SayStream:
+    """sys.stdout and sys.stderr under --log-file: whatever else Python writes, a line at a time through _say."""
+
+    def __init__(self):
+        self._parts = {}
+        self._lock = threading.Lock()
+
+    def write(self, s):
+        try:
+            with self._lock:
+                have = self._parts.pop(threading.get_ident(), "") + str(s)
+                lines = have.split("\n")
+                rest = lines.pop()
+                if rest:
+                    self._parts[threading.get_ident()] = rest
+            for ln in lines:
+                if ln.strip():
+                    _say(ln.rstrip("\r"))
+        except Exception:                   # noqa: BLE001
+            pass
+        return len(s) if isinstance(s, str) else 0
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
 
 
 def _pid_alive(pid):
@@ -176,7 +251,7 @@ def _watch_parent(pid):
     while True:
         time.sleep(5)
         if not _pid_alive(pid):
-            print("[gps] parent %s gone -> exiting" % pid, file=sys.stderr)
+            _say("[gps] parent %s gone -> exiting" % pid)
             os._exit(0)
 
 
@@ -192,7 +267,16 @@ def main():
     ap.add_argument("--turn", type=float, default=0.0, help="turn rate (deg/s) for a gentle weave")
     ap.add_argument("--rate", type=float, default=1.0, help="fix rate (Hz, default 1)")
     ap.add_argument("--parent-pid", type=int, default=0, help="exit when this pid is gone")
+    ap.add_argument("--log-file", default="", metavar="PATH",
+                    help="append the stream and this program's lines to PATH, opened and closed for each write (the "
+                         "lines each with its time), instead of the window")
     args = ap.parse_args()
+    if args.log_file:
+        global LOG_FILE
+        LOG_FILE = args.log_file
+        # everything else Python writes (a traceback) the same way: through a handle a parent handed us it would land
+        # at that handle's own place in the file, over what was appended since
+        sys.stdout = sys.stderr = _SayStream()
 
     if args.parent_pid:
         threading.Thread(target=_watch_parent, args=(args.parent_pid,), daemon=True).start()
@@ -203,22 +287,25 @@ def main():
     udp = None
     if args.udp:
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        print("[gps] UDP -> %s:%d  %.5f,%.5f hdg %.0f spd %.1f kn"
-              % (args.host, args.port, lat, lon, hdg, args.speed), file=sys.stderr)
+        _say("[gps] UDP -> %s:%d  %.5f,%.5f hdg %.0f spd %.1f kn"
+             % (args.host, args.port, lat, lon, hdg, args.speed))
     else:
         try:
             server = TcpServer(args.host, args.port)
         except OSError as e:
-            print("[gps] cannot bind %s:%d - %s" % (args.host, args.port, e), file=sys.stderr)
+            _say("[gps] cannot bind %s:%d - %s" % (args.host, args.port, e))
             return 1
-        print("[gps] TCP server on %s:%d  %.5f,%.5f hdg %.0f spd %.1f kn"
-              % (args.host, args.port, lat, lon, hdg, args.speed), file=sys.stderr)
+        _say("[gps] TCP server on %s:%d  %.5f,%.5f hdg %.0f spd %.1f kn"
+             % (args.host, args.port, lat, lon, hdg, args.speed))
 
     t = 0.0
     while True:
         data = build_sentences(lat, lon, hdg, args.speed)
-        sys.stdout.write(data)
-        sys.stdout.flush()
+        if LOG_FILE:
+            _log_append(data, data.count("\n"))
+        else:
+            sys.stdout.write(data)
+            sys.stdout.flush()
         if udp is not None:
             try:
                 udp.sendto(data.encode("ascii"), (args.host, args.port))

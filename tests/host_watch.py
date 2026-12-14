@@ -782,6 +782,8 @@ if os.name == "nt":
          and fns["PowerReadDCValueIndex"].restype is wintypes.DWORD and len(fns["PowerReadDCValueIndex"].argtypes) == 5
          and guid_ok("PowerReadDCValueIndex", 3, 1) and fns["PowerReadDCValueIndex"].argtypes[4]._type_ is wintypes.DWORD),
         ("LocalFree(void *) -> void *", decl("LocalFree", [ctypes.c_void_p], ctypes.c_void_p)),
+        # the whole PC's CPU for the minute's load (HostLoad, 2026-12-13): three FILETIMEs, 100 ns each, as 64-bit counts
+        ("GetSystemTimes(PULONGLONG x3) -> BOOL", decl("GetSystemTimes", [U64P, U64P, U64P], wintypes.BOOL)),
     ) if not ok]
     check("13b. every Windows call's argument and return types are DECLARED - a short test cannot see a 32-bit return "
           "go wrong at 24.8 days of uptime, so the declarations themselves are what is checked",

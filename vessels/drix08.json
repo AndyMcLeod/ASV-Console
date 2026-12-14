@@ -65,6 +65,11 @@
       "lag_s": 3.3,
       "measured": true,
       "source": "MEASURED from the DriX-8's own logs, Aug 11-15 2026 (analyzed 2026-10-03): how she flies a commanded cut from her 7-kn setpoint to her 4-kn LOW, the AIS guard's SLOW. 20 straight cuts in AUTO in 6 sessions (12 single setpoint steps, 8 guidance ramps): the rpm starts down toward idle 0.3-0.7 s after the setpoint message and the clutch STAYS IN GEAR (20 of 20), so she decays toward her idle-in-gear speed - idle_kn, 3.6-3.7 kn through the water (IQR 3.52-3.71) - not toward zero. Her '7 kn' setpoint is 1656 rpm, 6.2 kn through the water (IQR 6.12-6.26). From the setpoint message, through the water: 4.5 kn in 21.0 m (IQR 18.9-23.9) and 7.4 s; 4.0 kn in 32.5 m (IQR 29.1-35.5) and 13.0 s. Law (coast.js slowRun): a dead time lag_s, then v dv/dx = (U^2 - v^2)/length_m with U = idle_kn; length_m 23.8 is the in-gear decay length two methods fitted independently (23.9 and 23.8 m). lag_s 3.3 is the slower measured response (a guidance ramp; a single step is 1.2 s) - chosen by Andy 2026-10-03 because it is not yet known whether a console SLOW reaches her as a step or a ramp. With each cut's own lag (1.2 s for a step, 3.3 s for a ramp) the law reproduces the 20 cuts to +0.1, +0.3 and -0.7 m at 4.5, 4.25 and 4.0 kn (IQR about +-1-3 m); with 3.3 s on every cut, as declared here, it needs MORE water than the measured median - 37.2 m to 4.0 kn against 32.5 m - so the guard's reach errs long, the safe side. Within half a knot of the target the dead time ramps in (coast.js SLOW_LAG_RAMP_MS), so the reach is continuous at LOW. Nothing above about 8 kn was measured - she never exceeded about 10.6 kn through the water - so the law is an extrapolation there."
+    },
+    "speedup": {
+      "ramp_kn_s": 1.5,
+      "measured": false,
+      "source": "NOT MEASURED: the console's own figure since its first build, when one flat 1.5 kn/s ramp was every hull's speed-up - kept here, unmeasured, until this hull's own logs or a trial give hers. With no top_kn the gain is flat, caught at the ordered speed."
     }
   },
   "autopilot": {

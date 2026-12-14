@@ -41,6 +41,12 @@ PROVEN BY MUTATION - 17 more mutations RUN on a scratch copy of the tree (-B), 1
     the service never marks an ended feed / marks a never-started one -> 15
 LIVE (2026-12-01): a lab console's real service, suspended (NtSuspendProcess): found hung 57 s later - "no answer to
 /health (TimeoutError)", the last look REFUSED (its 5-deep queue full) - stopped, and a new one serving in seconds.
+
+AND ITS LOG SAYS WHEN, AND WHY (2026-12-13): 17-17d. logs/ais_service.log held 311 starts and no time on any line. The
+console writes one timed line before the child starts - its pid, the port, the box and the reason its caller handed
+down (the first start, the operating area moved, a restart after an exit or after a hang) - hands the service its
+log's path (--log-file), and closes its own copy of the handle; DEVNULL, the fallback, is written to by nobody.
+tests/console_log.py 12-13 drive the service's own lines. Proven by mutation: the handoff entry of the change.
 """
 
 import importlib.util as _ilu
@@ -62,7 +68,7 @@ def _crash_report(_t, _e, _tb):
 sys.excepthook = _crash_report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.join(HERE, "..")
+APP = os.path.abspath(os.environ.get("ASV_APP") or os.path.join(HERE, ".."))     # ASV_APP: a copy, for a mutation run
 sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(HERE, "lib"))
 from console_state import ConsoleState  # noqa: E402
@@ -129,11 +135,13 @@ _C._ais_watchdog = "held by the suite"          # no real thread for 1-7: every 
 REAL_PROBE = _C._ais_probe                      # 15 asks real services with it
 _C._ais_probe = lambda: None                    # 1-10: a running service answers well (11-14 answer otherwise)
 starts = []
+whys = []                                       # the reason each start was handed (17c)
 
 
 def fake_start(dies_at_start=False, fails=False):
-    def start():
+    def start(why=None):
         starts.append(time.monotonic())
+        whys.append(why)
         if fails:
             return                                # a start that produced no service
         with _C._ais_lock:
@@ -173,6 +181,7 @@ proc.code = 1                                     # it dies
 seen, said = look(12.0)
 early, _ = look(12.0 + MIN - 0.01)
 due, _ = look(12.0 + MIN)
+why1 = whys[-1] if whys else None
 check("1. a service this console started that exits is seen on the next look, and started again once the wait has "
       "passed - not before, and once",
       lambda: running is None and seen == "down" and early == "down" and due == "restarted" and len(starts) == 1
@@ -452,6 +461,7 @@ _C._ais_probe = probing(BAD)
 seq11 = run_looks(0.0, PROBE * HUNG + MIN + 5)
 res11 = [r for _, r, _ in seq11]
 t_hung = next((t for t, r, _ in seq11 if r == "hung"), None)
+why11 = whys[-1] if whys else None
 t_rest = next((t for t, r, _ in seq11 if r == "restarted"), None)
 said11 = "".join(s for _, _, s in seq11)
 ev11 = [kw for k, kw in LOG.events if k == "ais_service_hung"]
@@ -740,6 +750,94 @@ check("16. A REAL WEDGED PROCESS - listening, never answering, its port passing 
                and second_up and "running but not working - no answer to /health (" in out16.getvalue()),
       lambda: "listening %s; looks %s; first gone %s, port freed %s; then %s, second up %s; said: %s"
               % (up16, r16, first_gone, freed16, r16b, second_up, out16.getvalue().strip()[-200:]))
+
+# ---- 17. THE SERVICE'S LOG SAYS WHEN IT WAS STARTED, AND WHY (2026-12-13) -------------------------------------------- #
+# logs/ais_service.log had 311 starts in it and no time on any line. The console now writes ONE timed line before the
+# child starts - its pid, the port, the box and why - hands the service its log's PATH, and closes its own copy of the
+# handle once the child has it. On a fifth copy of the module, whose Popen reads the log the moment it is called.
+import re                                                       # noqa: E402
+_sl = _ilu.spec_from_file_location("asv_console_ais_log", os.path.join(APP, "asv_console.py"))
+_L = _ilu.module_from_spec(_sl)
+_sl.loader.exec_module(_L)
+LDIR = os.path.join(STATE.dir, "ais_log_17")
+_L.use_state_dir(LDIR)
+_L.LOG = _Log()
+_L._ais_watchdog = "held by the suite"
+_L._ais_probe = lambda: None
+_L._ais_local_port = lambda: ("127.0.0.1", 9)
+_L._port_alive = lambda h, p: False
+_L.atexit = type("A", (), {"register": staticmethod(lambda *a, **k: None)})
+LPATH = os.path.join(_L.LOG_DIR, "ais_service.log")
+lspawned = []
+
+
+class _LPopen:
+    def __init__(self, cmd, **kw):
+        self.cmd, self.kw, self.code = cmd, kw, None
+        try:
+            with open(LPATH, "r", encoding="utf-8") as f:
+                self.log_then = f.read()            # the log as the child would find it
+        except OSError:
+            self.log_then = None
+        lspawned.append(self)
+
+    def poll(self):
+        return self.code
+
+    def terminate(self):
+        self.code = -15
+
+    def wait(self, timeout=None):
+        return self.code
+
+    def kill(self):
+        self.code = -9
+
+
+_L.subprocess = type("S", (), {"Popen": _LPopen, "DEVNULL": -3, "STDOUT": -2})
+HEAD_RE = (r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[console\] starting the AIS service \(%s\): console pid %d, port 9, "
+           r"box -?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}$")
+with redirect_stdout(io.StringIO()):
+    _L._start_ais_service("the first start")
+p17 = lspawned[-1] if lspawned else None
+then17 = (p17.log_then or "").splitlines() if p17 else []
+handle17 = p17.kw.get("stdout") if p17 else None
+logarg17 = (p17.cmd[p17.cmd.index("--log-file") + 1] if p17 and "--log-file" in p17.cmd else None)
+check("17. BEFORE THE SERVICE STARTS, ITS LOG HOLDS ONE LINE: the time, this console's pid, the port, the box and WHY - "
+      "and the service is handed the log's path",
+      lambda: p17 is not None and len(then17) == 1
+      and re.match(HEAD_RE % (re.escape("the first start"), os.getpid()), then17[0])
+      and logarg17 == LPATH,
+      lambda: "log as the child found it %s; --log-file %s" % (then17, logarg17))
+check("17b. ... and the console's own copy of the handle it gave the child is closed once the child has it - it was "
+      "held open in logs/ for the console's whole life, and opened again at every restart",
+      lambda: handle17 is not None and hasattr(handle17, "closed") and handle17.closed is True,
+      lambda: "handle %r, closed %s" % (handle17, getattr(handle17, "closed", None)))
+with redirect_stdout(io.StringIO()):
+    _L._rescope_ais_service((38.78, -75.14))
+then17r = (lspawned[-1].log_then or "").splitlines() if len(lspawned) > 1 else []
+check("17c. THE REASON IS HANDED DOWN FROM WHERE IT IS KNOWN: a restart after an exit says its code, one after a hang "
+      "says the hang (the one watchdog look serves both), a moved operating area says so - and the console's start, "
+      "the first",
+      lambda: why1 == "a restart after it exited (code 1)" and why11 == "a restart after it hung: " + BAD
+      and len(then17r) == 2 and re.match(HEAD_RE % (re.escape("the operating area moved"), os.getpid()), then17r[1])
+      and '_start_ais_service("the first start")' in inspect.getsource(_L.main),
+      lambda: "exit %r; hang %r; moved %s" % (why1, why11, then17r[1:]))
+# the fallback when the log cannot be opened: DEVNULL, which is a number and not a file
+_L.LOG_DIR = os.path.join(STATE.dir, "a_file_not_a_folder")
+with open(_L.LOG_DIR, "w") as _f:
+    _f.write("in the way")
+raised17 = None
+try:
+    with redirect_stdout(io.StringIO()):
+        _L._start_ais_service("the first start")
+except Exception as e:                                          # noqa: BLE001
+    raised17 = e
+p17d = lspawned[-1]
+check("17d. ... and when the log cannot be opened the service starts all the same, its output to DEVNULL: no line "
+      "written, nothing closed, nothing raised",
+      lambda: raised17 is None and len(lspawned) == 3 and p17d.kw.get("stdout") == -3,
+      lambda: "raised %r; started %d; stdout %r" % (raised17, len(lspawned), p17d.kw.get("stdout")))
 
 print("\n" + ("%d CHECK(S) FAILED (%d ran)" % (fails, ran) if fails else "all checks passed (%d)" % ran))
 sys.exit(1 if fails else 0)

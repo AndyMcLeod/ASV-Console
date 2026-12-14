@@ -83,6 +83,17 @@
 //                                                                         27, 28, 28b, 28d, 29-29c
 //   vessels/drix08.json back at 6 m                                     -> 28d alone
 //
+//   ...and for 28e (2026-12-13, the speed-up is the hull's own maneuvering.speedup), in a scratch copy
+//   with its own copy of this suite, after a clean control run:
+//   coast.js speedStep gains at the core's ramp whatever the hull       -> 28e (and coast_sim 19c)
+//   turns.js flownTrack's no-law branch drops the speed-up              -> 28e
+//   turns.js flownTrack's in-gear branch drops it                       -> 28e
+//   coast.js: the slow-down takes the speed-up's figure                 -> 28e (and coast_sim 19c)
+//   turns.js hullUpLaw reads the wrong key                              -> 28e
+//   coast.js upLaw reads a block that is not there                      -> a crash here; coast_sim 19f
+//   (28e's hulls have no top_kn: the tail is coast_sim 19c's.) Checks 1-7, 28 and 28d did not move: at
+//   the shipped 1.5 the walk is the walk it was, bit for bit.
+//
 // ⚠ AND 19f IS THE ONLY THING THAT KILLS THE PUNCHED GATE - the mutation that lets a
 // DRAWN pattern inherit the last punch's flags. The four end-to-end drives all commit a
 // punched pattern, so every one of them stayed green; it took the un-punched case, which
@@ -1235,7 +1246,8 @@ await (async () => {
             + rows4.map((x) => x.defl + " deg: " + x.gotL.toFixed(3) + " vs sim " + x.lead + " (no lead "
                               + x.gotN.toFixed(3) + " vs " + x.none + ")").join("; "));
     // 28b. A SLOWER LEG TWO LEGS AHEAD is led to from where the cut must begin, measured ALONG the route (the lead
-    // counts the leg between), and after the slow legs she gains speed back on the engine's ramp, 1.5 kn/s.
+    // counts the leg between), and after the slow legs she gains speed back on the engine's ramp, 1.5 kn/s - her own
+    // speed-up since 2026-12-13, read from the file (maneuvering.speedup, 1.5 unmeasured; 28e holds it to the file).
     const KN2 = 0.514444, spd = (w, j) => Math.hypot(w.pts[j].e - w.pts[j - 1].e, w.pts[j].n - w.pts[j - 1].n) / TRACK_STEP_S / KN2;
     const r2 = [[0, 0], [0, 300], [0, 312], [0, 340], [0, 600]].map(([e, n]) => ll(e, n));     // UNEQUAL: 12 m then 28
     const ms2 = (i) => (i === 3 ? 4 : 7) * KN;
@@ -1273,6 +1285,32 @@ await (async () => {
           + "way in, and the lead measured from it with it) she slows once, never gains way, and meets the LOW leg at LOW",
           () => rises === 0 && atR <= 4.0 + 1e-6,
           "speed-ups before the leg " + rises + "; at the LOW leg " + atR.toFixed(3) + " kn (unlatched: 4.184)");
+    // 28e. THE SPEED-UP IS THE HULL'S OWN (2026-12-13, the plan of 2026-12-12, step 9): maneuvering.speedup, which every
+    // shipped file declares at today's 1.5 - so 28b's "+3.0 kn in 2 s" above is read from the file now. The walk regains
+    // speed at the hull's own figure on a hull WITH a slow-down law (the in-gear branch) AND on one with none (the branch
+    // that was an inline clamp): at ramp_kn_s 0.5, 1.0 kn in the 2 s after the leg past the slow one begins, where both
+    // regained 3.0. And on the hull with no law the SLOW-DOWN is still the core's 1.5 kn/s - 3.0 kn in 2 s - whatever the
+    // speed-up: the down branch must not take the speed-up's figure. The 1.5 rows say the window measures what it says.
+    const upHull = (ves, ramp) => ({ ...ves, maneuvering: { ...ves.maneuvering,
+      speedup: { ramp_kn_s: ramp, measured: false, source: "a test's" } } });
+    const in2s = (ves) => {
+      V.VESSEL = ves;
+      const w = flownTrack(r2, F, ms2, null, 7 * KN, ms2);
+      const up0 = w.pts.findIndex((p) => p.i >= 3) - 1, dn0 = w.pts.findIndex((p) => p.i >= 2) - 1;   // the tick before
+      return { up: spd(w, up0 + 8) - spd(w, up0), down: spd(w, dn0) - spd(w, dn0 + 8) };
+    };
+    const e28 = { law05: in2s(upHull(drix6, 0.5)), law15: in2s(upHull(drix6, 1.5)),
+                  none05: in2s(upHull(vSaved, 0.5)), none15: in2s(upHull(vSaved, 1.5)), bare: in2s(vSaved) };
+    V.VESSEL = drix6;
+    const near28e = (a, b) => Math.abs(a - b) < 1e-6;
+    check("28e. the walk REGAINS SPEED AT THE HULL'S OWN FIGURE, maneuvering.speedup: at ramp_kn_s 0.5, 1.0 kn in 2 s on a "
+          + "hull with a slow-down law and on one with none (3.0 at 1.5, and with no block at all); and on the hull with no "
+          + "law the slow-down is still the core's 3.0 kn in 2 s (was: 3.0 regained on both, whatever the file said)",
+          () => near28e(e28.law05.up, 1.0) && near28e(e28.none05.up, 1.0) && near28e(e28.none05.down, 3.0)
+                && near28e(e28.law15.up, 3.0) && near28e(e28.none15.up, 3.0) && near28e(e28.bare.up, 3.0)
+                && near28e(e28.none15.down, 3.0),
+          Object.entries(e28).map(([k, x]) => k + " up " + x.up.toFixed(4) + (k.startsWith("law") ? "" : " down "
+                                  + x.down.toFixed(4))).join("; "));
     // 29. AND UPLOAD JUDGES A TURN AT THE SPEED THE LEAD DELIVERS. The 120 deg corner at the end of a 300 m survey line,
     // the legs after it keyed at the TURN role (LOW) as routeSpeedKeys keys a join, a wall 7.5 m past the corner across
     // the way she overshoots (BUF 5). With the lead she is at LOW when she rounds it (0.43 m past the vertex) and

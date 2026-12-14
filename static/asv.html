@@ -1033,9 +1033,10 @@
       <div class="pprules-body">
         <div class="prow"><label>Arrival m</label><input id="c_arrival" type="number" value="2" min="1" max="50" step="1" title="How close counts as reaching a waypoint, uploaded with the route. The vessel's own until you type one; a typed value stays with the plan, and emptying the field puts hers back.&#10;More: Operations manual 11.1 Run parameters"/></div>
         <div class="prow"><label>Approach m</label><input id="c_approach" type="number" value="2" min="0.5" max="50" step="0.5" title="How close to each turn she follows the line before the next leg: a larger one cuts corners wider. The vessel's own until you type one; emptying the field puts hers back.&#10;More: Operations manual 11.1 Run parameters"/></div>
-        <div class="prow"><label>End of plan</label><select id="c_completion" title="What she does when a plan, Go-To or Transit ends: RTH goes home and station-keeps (default), Complete stops, Loiter holds at the last waypoint, Repeat loops until Stop.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel">
+        <div class="prow"><label>End of plan</label><select id="c_completion" title="What she does when a plan, Go-To or Transit ends: RTH goes home and station-keeps (default; End wait can hold her first), Complete stops, Loiter holds at the last waypoint, Repeat loops until Stop.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel">
           <option value="rth" selected>RTH</option><option value="complete">Complete</option><option value="loiter">Loiter</option><option value="repeat">Repeat</option>
         </select></div>
+        <div class="prow"><label>End wait</label><input type="number" id="c_endwait" min="0" max="240" step="1" placeholder="0" title="Minutes End of plan RTH holds her at the end of a Go-To, a Transit or a passage's arrival before it sends her home - blank or 0 is none. A survey or search goes home at once; RTH sends her sooner.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel"/></div>
       </div>
     </div>
     <div class="ppplan" id="pp_plan"><span class="ppsum">plan: empty</span><button class="ctl small" id="ln_clr" title="Delete the whole plan: every waypoint and planned line" style="flex:0 0 auto">CLR&nbsp;PLAN</button></div>
@@ -1978,7 +1979,7 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState 
 let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 2,
                arrival_radius_set: false, approach_radius_set: false, speed: "survey",
                speeds: {transit:"survey", turn:"survey", survey:"survey"}, completion: "rth", buffer_m: 3,
-               no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null,
+               no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0,
                lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc", surveys: []};
 // THE VESSEL'S OWN WAYPOINT RADII (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m
 // on the DriX): her hull file's maneuvering.arrival_radius_m and approach_m. A plan's radius is hers until the operator
@@ -7951,8 +7952,9 @@ function renderIntent(){
   // chain not already spent - so this row now goes amber-and-REFUSED for the same reasons the
   // End mode row does, instead of promising a return the console has already given up on.
   const comp = endAction();
+  const endWait = comp === "rth" ? endWaitShown() : null;     // ... and the End wait, in words (2026-12-13)
   if(comp) html += row("at the end", comp === "rth"
-      ? "return to home" + (rthChainFailed ? " — REFUSED, will hold instead" : "")
+      ? (endWait ? endWaitTxt(endWait) : "return to home") + (rthChainFailed ? " — REFUSED, will hold instead" : "")
       : (comp === "hold" || comp === "loiter" ? "hold station" : String(comp)),
       rthChainFailed ? "#d9958f" : "var(--ink)");
   el.innerHTML = html;
@@ -8668,6 +8670,9 @@ async function loadMission(){
                  no_wake_kn:noWakeKnOf(m.no_wake_kn),
                  // ... and THE HARBOR SPEED (2026-12-13): a plan saved before it reads as off, and a radius not set as the default
                  harbor_kn:harborKnOf(m.harbor_kn), harbor_m:harborMOf(m.harbor_m),
+                 // ... and THE END WAIT (2026-12-13): the console's own reading (asv_console.py _end_wait_min - a plan saved
+                 // before it, or one holding a bad value, is 0); none from a console before it is none
+                 end_wait_min:Number.isFinite(m.end_wait_min) ? m.end_wait_min : 0,
                  min_depth_m:m.min_depth_m ?? 2,
                  // The lead settings are the operator's, in the unit they chose - so all
                  // three travel together or none of them mean anything (a stored 20 that
@@ -8686,6 +8691,8 @@ async function loadMission(){
                  strikes:Array.isArray(m.strikes) ? m.strikes : [],
                  // ... the hold a dropped passage left her at (dropPassage, 2026-10-16: the chain stands down there) ...
                  passage_hold:(m.passage_hold && typeof m.passage_hold === "object") ? m.passage_hold : null,
+                 // ... the End wait standing at her end (endWaitLets, 2026-12-13): left out, the next save would drop it ...
+                 end_wait:(m.end_wait && typeof m.end_wait === "object" && !Array.isArray(m.end_wait)) ? m.end_wait : null,
                  // ... and THE PASSAGE BEING SAILED (2026-10-12): which section she is on, where she left it.
                  passage:(m.passage && typeof m.passage === "object" && !Array.isArray(m.passage)) ? m.passage : null};
       // ... and are JUDGED before anything reads the plan: a plan from before surveys were kept becomes one survey,
@@ -8723,6 +8730,7 @@ async function loadMission(){
       $("#sp_mindepth").value = V.OPER_MIN_DEPTH_M;           // (the guard's chart follows it below: floorFollows)
       updateSpeedNote();
       $("#c_completion").value = mission.completion || "rth";
+      if($("#c_endwait")) $("#c_endwait").value = mission.end_wait_min || "";
       // Apply the persisted nogo buffer to the card's control + the shared model, but never
       // BELOW the active vessel's own planning.nogo_buffer_m - a plan saved against a
       // small boat must not quietly narrow a big one's clearance. ⚠ Nor ABOVE the control's own
@@ -9622,6 +9630,7 @@ function drawMissionWaypoints(toScreen, w, h){
   });
 }
 function render(){
+  const perfT0 = typeof perfRender === "function" ? perfNow() : null;   // the minute's load (client:perf): this redraw's time
   const {w,h} = viewSize();
   cv.width = w; cv.height = h;
   const o = originPx();
@@ -9793,6 +9802,7 @@ function render(){
   drawSlewLeg(toScreen);                            // the two bases + the crossing, while moving
   $("#r_zoom").textContent = zoom; $("#r_track").textContent = track.length;
   $("#r_wpts").textContent = mission.waypoints.length;
+  if(perfT0 != null) perfRender(perfT0);
 }
 
 // --- WIND ROSE (Andy's ask, 2026-08-10) ------------------------------------------- //
@@ -11297,6 +11307,7 @@ function logWakeTick(s){
     lastNogoLogged = null; lastGuardLogged = null; lastActivity = null;
     modelLogged = null; inkLogged = null; aisHeadLogged = null; guardLevelLogged = null;
     guardLevelPrev = null;              // the rung said again is what stands - not a change from one the file may not hold
+    if(typeof passageProgressWake === "function") passageProgressWake();   // the passage's progress at the next tick
     updateNogoUI();
   }catch(e){ console.error("[asv] the record's wake failed:", e); }
 }
@@ -19396,7 +19407,9 @@ async function doRTH(opts){
   // `chained`, the low-fuel monitor's `breakWhy: "fuel"`, a press's own `issuer` (the RTH button hands it) - and never
   // from "the argument is truthy": wired straight to a button, this was handed a click Event. None of the three is
   // "unknown" in the record, never the operator. Handed on to every way home it sends (sailHome, sailHomeFresh: `how`).
-  const issuer = chained ? {src: "chain", why: "End of plan RTH, at the end of the plan she flew"}
+  // (and the chain's End wait, where one held her - `waited`, endWaitLets's word: after it, cut short, or not kept)
+  const issuer = chained ? {src: "chain", why: "End of plan RTH, at the end of the plan she flew"
+                                               + (typeof opts.waited === "string" && opts.waited ? ", " + opts.waited : "")}
     : (opts && opts.breakWhy === "fuel") ? {src: "fuel", why: "low fuel at the RTH point"}
     : (opts && opts.issuer) || null;
   // the RTH button's is a new mission (newMission); the end-of-plan chain and the low-fuel shift are the one she is on
@@ -20810,7 +20823,9 @@ function drawPassage(toScreen){
 const PASSAGE_RETRY_MS = 60000;                // a section that could not be planned is tried again after this
 const PASSAGE_END_M = 1;                       // the route she flies is the passage's when it ends within this of its end
 const PASSAGE_ONGOING = ["running", "holding", "at_port", "diverting", "diverted", "stopped"];
+const PASSAGE_LOG_MS = 5 * 60 * 1000;          // client:passage_progress this often while she sails one, and at each new section
 let sailBusy = false, sailTriedAt = 0, sailSaid = null;
+let passageLogged = null;                      // the last client:passage_progress {at, id, sec, sent, made}; null: post at the next tick
 /** The transit panel's Sail passage and its line - on every frame too (applyCmdState), as Follow is: arming her, or the
  *  passage moving on, changes them without the line being touched. */
 function updateSailButton(){
@@ -21124,10 +21139,12 @@ function sailAtEnd(P){
   P.sec = P.sent;
   saveMission();
   const port = c.port != null ? sailPortName(P, c.port) : null;
+  const endWait = end === "arrival" ? endWaitShown() : null;   // the End wait at the arrival, said (2026-12-13)
   showBanner(end === "home" ? "HOME ALONG THE PASSAGE: she is home, all " + P.sections.length
       + " sections sailed. She holds there."
     : end === "arrival" ? "PASSAGE ARRIVED at " + port + ": all " + P.sections.length + " sections sailed. "
-      + (rthPending() ? "End of plan RTH sends her home from here." : "She holds there.")
+      + (rthPending() ? "End of plan RTH sends her home from here" + (endWait ? " after a " + endWait.min + " min wait" : "") + "."
+                      : "She holds there.")
     : end === "fuel" ? "PASSAGE AT FUEL STOP " + port + " (end of section " + (P.sent + 1) + " of " + P.sections.length
       + "): refuel her, then CONTINUE PASSAGE, beside Start."
     : "PASSAGE HOLDING at the end of section " + (P.sent + 1) + " of " + P.sections.length + ": the next section was not sent"
@@ -21225,24 +21242,46 @@ function sailRestM(c, at){
  *  home at all (homePassageRefusal): the 20% she was turned at is what the point is for. Without it (the 2026-11-13
  *  review) its Continue after a Stop, its re-send by the RTH button and its own send were held to 20% and refused. */
 function sailFuelShort(P, k, bo){
-  // UNDER THE ENERGY OVERRIDE judged from a FULL tank - what Plan passage assumes - not "no level, not held" (2026-11-10
-  // review: the forced-full gauge had kept this refusal; reading no level under the override had dropped it, so the
-  // tank rule held at Sail and not at Continue). A vessel that reports no level is still not held.
-  const model = fuelModel(), ovr = !!(S && S.status && S.status.unlimited_energy);
-  const lv = !model ? null : ovr ? model.full : energyLevel(model, S && S.status);
-  if(!model || lv == null || !asv) return null;      // no level reported: not held (as a survey's Continue)
-  let L = bo ? distTo(asv, bo.at) + sailRestM(P.sections[k], bo.at) : distTo(asv, P.sections[k].from) + P.sections[k].lengthM;
-  let j = k;
-  while(P.sections[j].end !== "port" && j + 1 < P.sections.length){ j++; L += P.sections[j].lengthM; }
-  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv, harborPlanned());
-  const low = P.lowFuel === true;
-  if(!x || (low ? x[0].arrive >= model.floor : x[0].ok)) return null;
-  const to = P.sections[j].port != null ? sailPortName(P, P.sections[j].port) : P.sections[j].end === "home" ? "home" : "the end";
+  if(!asv) return null;
+  const w = sailPortWalk(P, k, bo ? distTo(asv, bo.at) + sailRestM(P.sections[k], bo.at)
+                                  : distTo(asv, P.sections[k].from) + P.sections[k].lengthM);
+  const f = sailFuelAt(P, w.L);
+  if(!f || !f.x || f.ok) return null;                // no level reported: not held (as a survey's Continue)
+  const {model, ovr, lv, low, x} = f, L = w.L, to = sailPortSay(P, w.j);
   return (ovr ? "too far for even a full " + (model.kind === "fuel" ? "tank" : "pack") + " (" + fuelFmt(model, lv)
                 + " - the energy override is on, so her level is not read): "
               : "refuel first: " + fuelFmt(model, lv) + " aboard, and ") + to + " is " + fmtDist(L) + " on - she needs "
     + fuelFmt(model, x[0].used + model.floor + (low ? 0 : model.reserve))
     + (low ? " just to get there" : " to arrive with " + Math.round(FUEL_RESERVE_FRAC * 100) + "% of the tank");
+}
+/** THE WALK TO THE NEXT PORT: from section k - `startM`, the meters of it still to go, however its caller measures them
+ *  - on through the sections after it to the first that ends at a port, or the last. ONE walk for Continue's refusal
+ *  (sailFuelShort: from her position) and the progress record (passageProgress: the route aboard), so the two cannot
+ *  differ. {L, j}: the meters, and the section it ends with. (The route aboard never crosses a port: passageTick sends
+ *  nothing past a section that ends at one.) */
+function sailPortWalk(P, k, startM){
+  let L = startM, j = k;
+  while(P.sections[j].end !== "port" && j + 1 < P.sections.length){ j++; L += P.sections[j].lengthM; }
+  return {L, j};
+}
+/** Where a walk ends, in words: the fuel stop's name, home, or the end. */
+function sailPortSay(P, j){
+  const c = P.sections[j];
+  return c.port != null ? sailPortName(P, c.port) : c.end === "home" ? "home" : "the end";
+}
+/** The fuel for `L` meters by the passage's own rule, from what is aboard: {model, ovr, lv, low, x, ok}, or null when no
+ *  level is reported (not held). `ok`: it arrives with 20% of the tank - or, for A WAY HOME THE LOW-FUEL MONITOR SENT
+ *  (`P.lowFuel`), above the floor (the monitor's rule). */
+function sailFuelAt(P, L){
+  // UNDER THE ENERGY OVERRIDE judged from a FULL tank - what Plan passage assumes - not "no level, not held" (2026-11-10
+  // review: the forced-full gauge had kept this refusal; reading no level under the override had dropped it, so the
+  // tank rule held at Sail and not at Continue). A vessel that reports no level is still not held.
+  const model = fuelModel(), ovr = !!(S && S.status && S.status.unlimited_energy);
+  const lv = !model ? null : ovr ? model.full : energyLevel(model, S && S.status);
+  if(!model || lv == null) return null;
+  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv, harborPlanned());
+  const low = P.lowFuel === true;
+  return {model, ovr, lv, low, x, ok: !x ? null : low ? x[0].arrive >= model.floor : x[0].ok};
 }
 /** Why Continue passage cannot go now, or null. */
 function continueRefusal(P){
@@ -21361,6 +21400,67 @@ function sailLine(P){
       + (P.breakoff.rejoin ? " - she rejoins it at the Go-To's end" : " - Continue rejoins it there")
     : P.state === "done" ? (P.kind === "rth" ? "she is home, all " : "arrived: all ") + n + " sections sailed" : P.state);
 }
+/**
+ * THE PASSAGE'S PROGRESS IN THE RECORD (2026-12-13): client:passage_progress every PASSAGE_LOG_MS, and at the next tick
+ * after she enters a new section - where she is in the passage, how fast she is making it, and what she reaches the next
+ * port with. A six-hour passage left twelve records, all at its events, and nothing between them.
+ * Asked by a 60 s timer (connect, passageProgressTick), never on the frame. Posted by the supervising window alone, only
+ * while she sails a section of it under way - not paused, not holding, not left for a Go-To nor diverted, and NOT WHILE
+ * THE GUARD OWNS THE ROUTE (sailOwns: the route aboard is then the guard's hold or way round) - and never while the
+ * recording is quiet. `now`: the clock (a suite's to drive). Returns the record posted, or null.
+ *  - Distances: the route aboard (sailLeftM, the detailed plan) and the coarse lengths of the sections not yet sent; with
+ *    no fix of her own they are null, never 0 (sailLeftM answers 0 there, which would claim the section sailed). made_m
+ *    is clamped at zero: the two lengths differ a little, and it would read below zero in the first minutes.
+ *  - made_kn: the meters made over the time since the last record, only when both are of the same send - an append
+ *    swaps a coarse length for a detailed one mid-interval - and null on the first.
+ *  - The fuel by the passage's own rule, the walk Continue's refusal takes (sailPortWalk, sailFuelAt): from a full tank
+ *    under the energy override (`override`), and for a way home the low-fuel monitor sent by the floor rule. The card's
+ *    figure for the route aboard from its memo only, never walked here (fuelProjection takes ~100 ms of the thread).
+ *  - sec and sent are 0-based, as every other passage record's k. No payload key named kind (the server renames it),
+ *    t or iso (the record's own stamp).
+ */
+function passageProgress(P, now){
+  try{
+    const t = now == null ? Date.now() : now, s = S || {}, st = s.status || {};
+    if(!P || P.state !== "running" || sailBusy || !supervising() || s.log_quiet || s.run !== "running" || st.holding
+       || !sailOwns(P, s)) return null;
+    const last = passageLogged && passageLogged.id === P.id ? passageLogged : null;
+    if(last && last.sec === P.sec && t - last.at < PASSAGE_LOG_MS) return null;
+    const secs = P.sections, n = secs.length, k = Math.max(0, P.sent);
+    let total = 0, unsent = 0;
+    secs.forEach((c, j) => { const m = +c.lengthM || 0; total += m; if(j > k) unsent += m; });
+    const aboard = asv ? sailLeftM() : null;
+    const left = aboard == null ? null : aboard + unsent;
+    const made = left == null ? null : Math.max(0, total - left);
+    const walk = sailPortWalk(P, k, aboard == null ? 0 : aboard);
+    const fu = aboard == null ? null : sailFuelAt(P, walk.L);
+    const span = last && last.sent === P.sent && last.made != null && made != null ? (t - last.at) / 1000 : 0;
+    const madeKn = span > 0 ? (made - last.made) / span / 0.514444 : null;
+    const planKn = +P.kn > 0 ? +P.kn : null;
+    const memo = fuelProj && fuelProj.val && fuelProj.route === indexedRoute() && t - fuelProj.at <= 3 * FUEL_PROJECT_MS
+                 ? fuelProj.val : null;
+    const txt = (id) => { const el = $(id); return el ? String(el.textContent || "").replace(/\s+/g, " ").trim() : ""; };
+    const toEnd = txt("#mi_toend"), fuelTxt = txt("#mi_fuel");
+    const rec = {id: P.id, way: P.kind === "rth" ? "home" : "passage", state: P.state, sec: P.sec, sent: P.sent, n,
+      total_m: recNum(total, 0), left_m: recNum(left, 0), made_m: recNum(made, 0),
+      port_m: aboard == null ? null : recNum(walk.L, 0), port: sailPortSay(P, walk.j),
+      sog_kn: recNum(st.sog_kn, 1), made_kn: recNum(madeKn, 2), plan_kn: recNum(planKn, 1),
+      eta_made_s: left != null && madeKn > 0 ? recNum(left / (madeKn * 0.514444), 0) : null,
+      eta_plan_s: left != null && planKn ? recNum(left / (planKn * 0.514444), 0) : null,
+      fuel: fu ? recNum(fu.lv, 1) : null, fuel_port: fu && fu.x ? recNum(fu.x[0].arrive, 1) : null,
+      fuel_ok: fu && fu.x ? fu.ok : null, override: !!st.unlimited_energy,
+      fuel_route_end: memo ? recNum(memo.levelEnd, 1) : null,
+      text: sailLine(P) + (toEnd && toEnd !== "--" ? " · route aboard to its end " + toEnd : "")
+            + (fuelTxt && fuelTxt !== "--" ? " · fuel " + fuelTxt : "")};
+    logClient("passage_progress", rec);
+    passageLogged = {at: t, id: P.id, sec: P.sec, sent: P.sent, made};
+    return rec;
+  }catch(e){ console.error("[asv] the passage's progress record failed:", e); return null; }
+}
+/** The 60 s timer's (connect): the passage on the plan, asked whether its progress is due. */
+function passageProgressTick(){ passageProgress(mission && mission.passage); }
+/** After a wake from quiet, a gap that lost records or a new console boot id (logWakeTick): posted at the next tick. */
+function passageProgressWake(){ passageLogged = null; }
 /** The passage being sailed on the chart: its sections (sent solid, to come dashed), their ends, where she left it. */
 function drawSail(toScreen){
   const P = mission && mission.passage;
@@ -26551,7 +26651,8 @@ function pathReadings(){
     + (v("#enf_channel") === "off" ? " · channel first off" : "") + (v("#enf_natural") === "off" ? " · natural channels off" : ""));
   const end = $("#c_completion");
   set("#pp_follow .pprsum", "arrive " + (v("#c_arrival") || "--") + " m · approach " + (v("#c_approach") || "--") + " m · "
-    + (end && end.selectedIndex >= 0 ? end.options[end.selectedIndex].text : "--"));
+    + (end && end.selectedIndex >= 0 ? end.options[end.selectedIndex].text : "--")
+    + (end && end.value === "rth" && +v("#c_endwait") > 0 ? " after " + v("#c_endwait") + " min" : ""));   // (the End wait)
   // The Survey tab's sections (item 5): each one's line, read while it is folded, names what is in it - an eased turn
   // this hull cannot fly included, since its amber note folds away with the section; and one the approach radius keeps
   // the ladder from offering (updateEaseNote; the review of 2026-11-30) - or the turn speed, where no radius the field
@@ -26739,6 +26840,20 @@ function setHarbor(){
 }
 $("#sp_harbor_kn").onchange = setHarbor;
 $("#sp_harbor_m").onchange = setHarbor;
+// THE END WAIT (2026-12-13, the plan of 2026-12-12): minutes End of plan RTH holds her at the end of a Go-To, a Transit or a
+// passage's arrival - blank or 0 is none. One writer, saved with the plan; the chain reads it off the console's frames
+// (endWaitLets), never off this field. A value that is not minutes from 0 to END_WAIT_MAX_MIN is refused and put back.
+function setEndWait(){
+  const el = $("#c_endwait"), v = endWaitMinOf(el.value);
+  if(v == null){
+    el.value = mission.end_wait_min || "";
+    flashNote("End wait refused: it is minutes from 0 to " + END_WAIT_MAX_MIN + " (blank or 0 is no wait) - nothing was changed.");
+    return;
+  }
+  mission.end_wait_min = v; el.value = v || "";
+  saveMission();
+}
+$("#c_endwait").onchange = setEndWait;
 // MIN DEPTH — a routing floor for EVERY behavior, edited under the Path planning card's Route rules (#sp_mindepth; the
 // command bar's copy went 2026-10-13). Same shape as setBuffer above, and for the same reason: one writer, persisted,
 // and the shared model rebuilt so Go-To / RTH / search / survey all re-route live.
@@ -27415,6 +27530,117 @@ function endAction(){
   const rc = runCompletion();
   return rc==="rth" ? "loiter" : rc;
 }
+// ── THE END WAIT (2026-12-13, the plan of 2026-12-12, from a review of that day's passage) ────────────────────────────────
+// A plan setting beside End of plan, End wait, in minutes: at the end of a Go-To, a Transit or a passage's arrival, End of
+// plan RTH holds her that long before it sends her home. 0 or blank is none, and the default: then the rule of 2026-11-12
+// ("all end of mission should RTH unless over-ridden by user", made after an overnight passage waited 7.5 h at its
+// arrival) stands exactly. A finished survey or search goes home at once. A passage's section end, a fuel stop and the end
+// of a Go-To given while she sails a passage are not the plan's end (sailOwnsHold): they wait for their own word, as before.
+//   THE RECORD: on the first frame she holds at such an end with every other term of the chain's fire true, the supervising
+//     window writes {boot, run_seq, start, until} into the plan (`end_wait`, saved and carried as passage_hold is), start
+//     and until on the CONSOLE's clock (server_t) - a browser's is off by its own difference, and since the login step a
+//     window on another PC can supervise. The console publishes the minutes and the record on every frame from the stored
+//     plan, as it publishes End of plan, so every window judges one value by one clock.
+//   THE CLOCK NEVER RESTARTS: `until` is fixed when the wait begins. A reload, a take-over, the routed re-approach (her
+//     run_seq kept) and the guard's own hold and resume (carried on: endWaitFollow) leave it; a new command voids it - the
+//     record names her motion (boot_id, run_seq), so a new motion's end is a new end. A wait widens every window the
+//     chain's fences were built for from seconds to minutes, and each errs toward the return: lowering the minutes shortens
+//     a wait standing, raising them never lengthens it, 0 ends it.
+//   WHO FIRES: a window that does not supervise never fires the chain at a waiting end, so it never spends its one-shot
+//     (rthChained) and fires on its take-over; nothing fires until this page has read the plan (missionLoaded: at page
+//     start the stream is connected beside the plan's load, and sailOwnsHold reads the plan); and a window whose saves are
+//     refused (missionConflict) cannot put a record on the console, so it fires at once.
+//   FUEL: the low-fuel monitor is not touched - fuelTick runs first, and sends her home at her RTH point from the wait as
+//     from any hold. As a convenience, never the safety, the wait also ends early while the monitor reads NEAR under its
+//     "rth" rule (fuelNow.w.mode): past RTH_MAX_M the chain's own way home needs 20% on arrival.
+//   THE CARDS: rthPending and endAction answer "rth" through the wait - the fuel projection charges the way home off them -
+//     and the wait is endWaitShown's, for the words alone.
+const END_WAIT_MAX_MIN = 240;
+const END_WAIT_BEHAVIORS = ["goto", "transit"];         // the ends that wait (a passage's sections go as transits)
+// the sources whose new motion carries a wait on: the guard's own hold and its resume, the hold's upkeep, the way round
+const END_WAIT_KEEPS = ["guard", "resume", "hold", "ais"];
+let endWaitWhy = null;                  // why the chain fires on this frame, for its order's record: set by endWaitLets
+/** The End wait in whole minutes from the field or a frame: 0 for blank or none; null for anything that is not minutes
+ *  from 0 to END_WAIT_MAX_MIN (the field refuses it; asv_console.py _end_wait_min reads it as 0). */
+function endWaitMinOf(v){
+  if(v == null || (typeof v === "string" && v.trim() === "")) return 0;
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= END_WAIT_MAX_MIN ? Math.round(n) : null;
+}
+/** The wait standing at the end this frame names - the frame's record, else (unless `frameOnly`) the one this window's
+ *  plan holds and the console has not yet sent back - or null. A record is this end's when it names the frame's link
+ *  (boot_id) and motion (run_seq). */
+function endWaitRec(s, frameOnly){
+  const ok = (r) => !!(r && typeof r === "object" && s.run_seq != null && r.boot === s.boot_id && r.run_seq === s.run_seq
+                       && Number.isFinite(r.start) && Number.isFinite(r.until));
+  return ok(s.end_wait) ? s.end_wait : !frameOnly && ok(mission && mission.end_wait) ? mission.end_wait : null;
+}
+/** THE CHAIN'S LAST TERM (onState): may End of plan RTH fire on this frame? True where no wait applies (none set, or an end
+ *  that does not wait) and where the wait is over; false while it holds her. Asked only where every other term of the fire
+ *  holds, so the record is written only at a real end of the plan. Its words are never said over an alarm (sayUnlessAlarm:
+ *  the guard's, a grant ended) - they go in a note, and the alarm stands. */
+function endWaitLets(s){
+  endWaitWhy = null;
+  const min = endWaitMinOf(s.end_wait_min) || 0, now = s.server_t;
+  // (no console clock or motion number on the frame: a console from before them, which publishes no minutes either - the
+  // rule as it was; a record could name no motion, and would be written again on every frame)
+  if(!min || END_WAIT_BEHAVIORS.indexOf(s.behavior) < 0 || !Number.isFinite(now) || s.run_seq == null) return true;
+  if(!missionLoaded) return false;
+  const sup = supervising();
+  if(missionConflict && !endWaitRec(s, true)){
+    if(!sup) return false;
+    endWaitWhy = "its End wait not kept: this window cannot save the plan";
+    sayUnlessAlarm("END WAIT NOT KEPT: this window cannot save the plan, so the wait cannot be recorded on the console - "
+      + "End of plan RTH sends her home now.");
+    return true;
+  }
+  const rec = endWaitRec(s);
+  if(!rec){
+    if(!sup) return false;
+    const until = now + min * 60;
+    mission.end_wait = {boot: s.boot_id, run_seq: s.run_seq, start: now, until};
+    saveMission();
+    sayUnlessAlarm("END OF PLAN: holding " + min + " min (End wait), then home at " + clockHMS(until * 1000) + ". Press RTH to "
+      + "send her now, or set End of plan to Loiter to keep her here. With no window in charge the console pauses her, and "
+      + "nothing sends her home until she is resumed.");
+    return false;
+  }
+  const until = Math.min(rec.until, rec.start + min * 60);
+  const near = !!(fuelNow && fuelNow.state === "near" && fuelNow.w && fuelNow.w.mode === "rth");
+  if((now < until && !near) || !sup) return false;
+  takeDownBanner(/^END OF PLAN: holding /);
+  if(now < until){
+    endWaitWhy = "its End wait cut short: fuel near the RTH point";
+    sayUnlessAlarm("END WAIT CUT SHORT: her fuel is near the RTH point, so End of plan RTH sends her home now. (The low-fuel "
+      + "monitor still sends her itself at the RTH point.)");
+  } else endWaitWhy = "after its End wait of " + Math.round((until - rec.start) / 60) + " min";
+  return true;
+}
+/** THE WAIT THE CARDS SAY, never a gate: {min, left, until} while one stands at her end, {min} while End of plan RTH is to
+ *  come at an end that waits and none has begun, else null. Off the frame and its clock, as the fire reads them. */
+function endWaitShown(){
+  if(!S || !rthPending() || END_WAIT_BEHAVIORS.indexOf(S.behavior) < 0) return null;
+  const min = endWaitMinOf(S.end_wait_min) || 0;
+  if(!min) return null;
+  const rec = endWaitRec(S);
+  if(!rec) return {min};
+  const until = Math.min(rec.until, rec.start + min * 60);
+  return Number.isFinite(S.server_t) && S.server_t < until ? {min, left: Math.ceil((until - S.server_t) / 60), until} : null;
+}
+/** The wait in words: "holding 7 min, then home at 14:05:09" once begun, "home after a 10 min wait" before. */
+function endWaitTxt(w){
+  return w.until != null ? "holding " + w.left + " min, then home at " + clockHMS(w.until * 1000)
+                         : "home after a " + w.min + " min wait";
+}
+/** A COMMAND TAKEN WITH A WAIT STANDING AT HER END (cmd): the guard's own hold, its resume of what it held, the hold's
+ *  upkeep and the way round move her motion on (run_seq) and are no new command - the record follows her to the new motion
+ *  with its clock as it was. Any other source's new motion leaves it on the motion it named: a new end. */
+function endWaitFollow(issuer, seq0, j){
+  const st = j && j.state, rec = endWaitRec({boot_id: st && st.boot_id, run_seq: seq0, end_wait: S && S.end_wait});
+  if(!st || !rec || st.run_seq == null || st.run_seq === seq0 || END_WAIT_KEEPS.indexOf(issuer && issuer.src) < 0) return;
+  mission.end_wait = {boot: rec.boot, run_seq: st.run_seq, start: rec.start, until: rec.until};
+  saveMission();
+}
 // The end-of-plan RTH chain is a ONE-SHOT per commanded run, and THIS is what re-arms it.
 // The test is UNDER WAY, not "a run just started": the console lets you command a second
 // Go-To while the first is still running, so `run` never leaves "running" and the
@@ -27678,7 +27904,9 @@ function syncCompletionSel(s){
   if(el.value !== s.completion){ el.value = s.completion; mission.completion = s.completion; }
 }
 $("#c_completion").onchange = ()=>{
-  mission.completion = $("#c_completion").value; saveMission();
+  mission.completion = $("#c_completion").value;
+  if(mission.completion !== "rth") mission.end_wait = null;      // an End wait standing ends with it (endWaitLets)
+  saveMission();
   completionAsked = {v: mission.completion, at: Date.now()};
   // "Applies on the next Upload" was only half true and misled in the dangerous
   // direction. The SETTING is live the moment it is saved - the end-of-plan RTH chain
@@ -29192,6 +29420,7 @@ async function cmd(path, body, issuer){
     return {ok:false, error:why, sent:false, refused:false};   // never reached the wire
   }
   const noteBefore = S.note;          // the server's note before this command, so the reply's own can be told apart
+  const seqBefore = S.run_seq;        // ... and her motion before it: an End wait follows the guard's own (endWaitFollow)
   const ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
   const killer = setTimeout(()=>{ try{ if(ac) ac.abort(); }catch(e){} }, CMD_TIMEOUT_MS);
   try{
@@ -29241,6 +29470,7 @@ async function cmd(path, body, issuer){
     // Only a note this command CHANGED is its answer; an unchanged one belongs to an earlier command.
     const said = (j && j.state && typeof j.state.note === "string") ? j.state.note : "";
     recordAction("cmd", cmdLabel(path, body), said !== noteBefore ? said : "");
+    if(typeof endWaitFollow === "function") try{ endWaitFollow(issuer, seqBefore, j); }catch(e){ console.error(e); }
     return j;
   }catch(e){
     // ⚠ NOT A REFUSAL. The server applies the command and only then serializes its reply, so
@@ -32476,7 +32706,7 @@ async function resetMission(){
   // clear the persisted plan + the trail so the reloaded page comes up clean
   mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
              arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
-             speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null,
+             speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0,
              surveys: []};
   boundary = []; boundaryClosed = false; boundaryHoles = [];
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
@@ -32716,11 +32946,12 @@ function onState(s){
   //   is the end of the mission, so sailOwnsHold does not own it (sailArrival) and End of plan RTH sends her home from
   //   it - along the passage when home is beyond RTH_MAX_M (doRTH), a routed RTH when it is not.
   // ⚠ NOR AT A LOCK TRANSIT'S HOLD (the 2026-10-18 review): short of the near gate, or in the chamber, she waits for the operator's word.
+  // ⚠ AND NOT WHILE AN END WAIT HOLDS HER (2026-12-13): asked LAST, so its record is written only at a real end - endWaitLets.
   if(s.run==="running" && st.holding && s.completion==="rth" && chainableRun(s.behavior) && !heldSplitRun(s) && !sailOwnsHold()
-     && !lockTransit && s.armed && !s.estop && !rthChained && !seqMoved){
+     && !lockTransit && s.armed && !s.estop && !rthChained && !seqMoved && endWaitLets(s)){
     rthChained=true;
     flashNote("End of plan — chaining Return-to-Home.");
-    doRTH({chained:true});
+    doRTH({chained:true, waited:endWaitWhy});
   }
   reapproachIfSetOff(s, st);                     // set beyond the certified water: route back
   holdDiscTick(s, st);                           // and the certified water re-measured while she holds (2026-09-30)
@@ -32917,7 +33148,9 @@ function onFrame(ev){
   lastFrameAt = Date.now();
   supervisorStreamed();                 // review #14: handled the stream - was this page gone long enough to have slept?
   try{
+    const perfT0 = typeof perfFrameIn === "function" ? perfFrameIn(m) : null;   // the minute's load (client:perf)
     onState(m);
+    if(perfT0 != null) perfFrameOut(perfT0);
     supervisorReport();                 // ... and the ladder ran on this frame, which is what a report stands for
     // ⚠ INSIDE THE TRY, UNLIKE THE TAIL BELOW, AND NOT INSIDE onState. Both of these react to something the
     // CONSOLE published rather than to anything this page computed, and both must run on a boat that is NOT
@@ -33330,6 +33563,7 @@ function stallWatch(){
   const gap = stallLast ? now - stallLast : 0;
   const began = stallOnScreen;                   // on screen when this gap BEGAN - see above
   stallLast = now;
+  if(gap && typeof perfGap === "function") perfGap(gap);   // the minute's worst timer gap (client:perf)
   stallOnScreen = document.visibilityState === "visible";
   if(gap <= STALL_MS || !began) return;
   const ctx = stallContext(gap);
@@ -33348,6 +33582,115 @@ function stallWatch(){
   }
 }
 setInterval(stallWatch, STALL_TICK_MS);
+// ── THE PAGE'S OWN LOAD, ONCE A MINUTE (client:perf, 2026-12-13; the plan of 2026-12-12, L4) ─────────────────────────────
+// The page's only load records were a stall past STALL_MS that began on screen (page_stall) and a stream gap past the
+// stale limit (page_asleep): a minute of 300 ms hitches wrote nothing, render() was untimed, and a frame's server_t was
+// never read for lag. Every chart window on the control port now posts one client:perf a minute (perfTick, on a 60 s
+// timer from connect()) for the span it really covers - a hidden tab's timers run about once a minute, a frozen one's
+// not at all, and the first record after either covers the whole of it:
+//   the frames handled and their time (onState, timed in onFrame's try), the redraws and theirs (render(), timed
+//   inside), the long tasks the browser reports (a PerformanceObserver for "longtask", where it offers one), the heap
+//   (where it offers one), the stream's lag (now less the frame's server_t: exact on the console's own PC, offset by
+//   the two clocks' difference on another - the least and the most are both kept, so the spread reads without the
+//   offset), the stall timer's worst gap, the seconds hidden, the window's role, whether it supervises, and the trail's
+//   length.
+// ⚠ A FIGURE THE BROWSER DOES NOT OFFER IS null, NEVER 0 (the long tasks and the heap are Chromium's): a null is not "no
+// load". ⚠ ON THE 4 Hz PATH, TWO CLOCK READS AND A FEW ADDITIONS, AND NOTHING POSTED PER FRAME. Not from the controls
+// window (it opens no stream), nor the read-only port (its posts are refused), nor while the recording is quiet.
+// The console's own minute is host_load. tests/page_log_posts.js 6-6g; playback's row for a bad minute, playback_cards.js 9f.
+const PERF_LOG_MS = 60 * 1000;          // one client:perf this often (connect)
+let perfAcc = null;                      // the minute's sums since the last post (perfReset); null until perfStart
+let perfLongOk = false;                  // a long-task observer runs: the long-task figures are offered
+function perfNow(){ return (typeof performance === "object" && performance && typeof performance.now === "function") ? performance.now() : Date.now(); }
+function perfHidden(){ return typeof document === "object" && !!document && document.visibilityState === "hidden"; }
+function perfReset(now){
+  perfAcc = {at: now, frames: 0, frame_sum: 0, frame_worst: null, render_n: 0, render_sum: 0, render_worst: null,
+             long_n: 0, long_sum: 0, long_worst: 0, lag_min: null, lag_max: null, gap_worst: null, hidden_ms: 0,
+             hidden_from: perfHidden() ? now : null};
+}
+/** onFrame's, before onState: the frame's lag (this PC's clock less the console's), and when handling it began. */
+function perfFrameIn(m){
+  const a = perfAcc;
+  if(!a) return null;
+  const st = m ? +m.server_t : NaN;
+  if(Number.isFinite(st) && st > 0){
+    const lag = Date.now() - st * 1000;
+    a.lag_min = a.lag_min == null ? lag : Math.min(a.lag_min, lag);
+    a.lag_max = a.lag_max == null ? lag : Math.max(a.lag_max, lag);
+  }
+  return perfNow();
+}
+/** onFrame's, after onState: one frame handled, from `t0`. */
+function perfFrameOut(t0){
+  const a = perfAcc;
+  if(!a || t0 == null) return;
+  const d = perfNow() - t0;
+  a.frames++; a.frame_sum += d; a.frame_worst = a.frame_worst == null ? d : Math.max(a.frame_worst, d);
+}
+/** render()'s last line: one redraw, from `t0`. */
+function perfRender(t0){
+  const a = perfAcc;
+  if(!a || t0 == null) return;
+  const d = perfNow() - t0;
+  a.render_n++; a.render_sum += d; a.render_worst = a.render_worst == null ? d : Math.max(a.render_worst, d);
+}
+/** stallWatch's: the gap since its last tick (STALL_TICK_MS when on time). */
+function perfGap(gap){
+  const a = perfAcc;
+  if(a && Number.isFinite(gap)) a.gap_worst = a.gap_worst == null ? gap : Math.max(a.gap_worst, gap);
+}
+/** The visibility listener's: the time hidden, from when the window left the screen to when it came back. */
+function perfVisibility(now){
+  const a = perfAcc;
+  if(!a) return;
+  const t = now == null ? Date.now() : now;
+  if(perfHidden()){ if(a.hidden_from == null) a.hidden_from = t; }
+  else if(a.hidden_from != null){ a.hidden_ms += Math.max(0, t - a.hidden_from); a.hidden_from = null; }
+}
+/** The long-task observer's: each long task the browser reports. */
+function perfLong(list){
+  const a = perfAcc;
+  if(!a || !list) return;
+  for(const e of list.getEntries()){
+    const d = +e.duration;
+    if(!Number.isFinite(d)) continue;
+    a.long_n++; a.long_sum += d; if(d > a.long_worst) a.long_worst = d;
+  }
+}
+/** connect()'s: the first minute begun, the long-task observer where the browser offers one - in a try of its own here,
+ *  never inside connect (tests/frame_health.js 8) - and the visibility listener. */
+function perfStart(){
+  perfReset(Date.now());
+  try{
+    const types = (typeof PerformanceObserver === "function" && PerformanceObserver.supportedEntryTypes) || [];
+    if(types.includes("longtask")){ new PerformanceObserver(perfLong).observe({type: "longtask"}); perfLongOk = true; }
+  }catch(e){ perfLongOk = false; console.warn("[asv] the browser gave no long-task observer:", e); }
+  document.addEventListener("visibilitychange", () => perfVisibility());
+}
+/** The 60 s timer's (connect): one client:perf for the span since the last, from a chart window on the control port
+ *  (SUPERVISES: neither the controls window nor the read-only port), saying its role and whether it supervises; nothing
+ *  while the recording is quiet - the minute starts again all the same. */
+function perfTick(now){
+  const a = perfAcc;
+  if(!a) return null;
+  const t = now == null ? Date.now() : now;
+  if(t - a.at < PERF_LOG_MS / 2) return null;            // a second caller inside the minute adds no record
+  if(!SUPERVISES || (S && S.log_quiet)){ perfReset(t); return null; }
+  const hidden = a.hidden_ms + (a.hidden_from != null ? Math.max(0, t - a.hidden_from) : 0);
+  const mem = typeof performance === "object" && performance ? performance.memory : null;
+  const rec = {span_s: recNum((t - a.at) / 1000, 1), frames: a.frames,
+    frame_ms_mean: a.frames ? recNum(a.frame_sum / a.frames, 1) : null, frame_ms_worst: recNum(a.frame_worst, 1),
+    render_n: a.render_n, render_ms_mean: a.render_n ? recNum(a.render_sum / a.render_n, 1) : null,
+    render_ms_worst: recNum(a.render_worst, 1),
+    long_n: perfLongOk ? a.long_n : null, long_ms: perfLongOk ? recNum(a.long_sum, 0) : null,
+    long_worst_ms: perfLongOk ? recNum(a.long_worst, 0) : null,
+    heap_mb: mem && Number.isFinite(mem.usedJSHeapSize) ? recNum(mem.usedJSHeapSize / 1048576, 1) : null,
+    lag_ms_min: recNum(a.lag_min, 0), lag_ms_max: recNum(a.lag_max, 0), timer_gap_ms_worst: recNum(a.gap_worst, 0),
+    hidden_s: recNum(hidden / 1000, 1), role: UIROLE, sup: supervising(), track: (track || []).length};
+  logClient("perf", rec);
+  perfReset(t);
+  return rec;
+}
 
 // ⚠ THE PAGE AND THE PROGRAM MUST BE THE SAME VERSION (review #15, 2026-09-14). The page and its modules are read
 // from disk on every request, but the console's Python only when it starts - so a refresh after a commit or an edit
@@ -33431,6 +33774,9 @@ function connect(){
   setInterval(logGuardChange, 2000);              // the guard bar into the log, on change (playback's cards)
   setInterval(logModelTick, 2000);                // the keep-out model, chart ink, AIS keep-outs and rung, on change
   setInterval(logLinesTick, 30000);               // the LINES table + run-time readouts, while running
+  setInterval(passageProgressTick, 60000);        // the passage's progress, every 5 min and at each new section
+  perfStart();                                    // the page's own load: the long tasks, the time hidden (client:perf)
+  setInterval(perfTick, PERF_LOG_MS);             // ... and one record of it a minute
   ntmStart();                                     // the Alert card's Notices to Mariners (a chart page asks)
 }
 // ── THE LOCAL NOTICE TO MARINERS (Andy, 2026-12-02) ──────────────────────────────────────────────────────────────────
@@ -34229,7 +34575,8 @@ function updateMissionCard(){
   $("#mi_toend").textContent = ended ? "arrived"
     : st.drifting ? (rr ? fmtDist(rr.remain) + " · drifting in" : "drifting in")
     : (rr && spd>0 ? fmtDist(rr.remain)+" · ~"+fmtMS(rr.remain/spd) : "--");
-  $("#mi_endmode").textContent = endAction();     // "rth" while an end-of-plan RTH is still to come
+  const endWait = endWaitShown();                 // the End wait, in words where one is set at this end (2026-12-13)
+  $("#mi_endmode").textContent = endWait ? endWaitTxt(endWait) : endAction();     // "rth" while an end-of-plan RTH is still to come
   try{ renderFuelRows(); }catch(e){ console.error(e); }   // the mission's fuel and the RTH point (2026-10-11)
   // plan status -> through to the END state (the common paradigm's last phase)
   const end=(runRoute&&runRoute.length)?runRoute[runRoute.length-1]
@@ -34258,7 +34605,7 @@ function updateMissionCard(){
     // the console having just taken the helm. Nothing chains from here; say so plainly.
     s = (S.behavior==="escape" ? "IN EXTREMIS — escaped, holding clear (not returning home)"
         : atHome ? "RTH — home: station-keeping"
-        : rthPending() ? "END OF PLAN — returning home (RTH)"
+        : rthPending() ? "END OF PLAN — " + (endWait ? endWaitTxt(endWait) : "returning home") + " (RTH)"
         : "LOITER — station-keeping at the last waypoint")
       + (dEnd!=null? ": "+fmtDist(dEnd)+" off" : "")
       // the radius she HOLDS within - the sim's max(approach, 2 m), holdRadiusM - not the arrival radius, which no hold

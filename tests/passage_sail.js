@@ -275,6 +275,11 @@ console.log("The passage, sailed:");
       // RTH in range plans through (its route straight home here: the planner is not what is judged)
       decl("CHAINABLE_BEHAVIORS"), grab("chainableRun"), "let pendingHold = null;", grab("heldSplitRun"), grab("onSplitRun"),
       grab("runCompletion"), grab("runHolds"), grab("rthPending"),
+      // (the End wait, 2026-12-13: the chain's last term and the arrival banner's word on it, the page's own - a plan with
+      // none, as here unless a check sets the frame's minutes, is the rule as it was; 16w sets them - tests/end_wait.js)
+      decl("END_WAIT_MAX_MIN"), decl("END_WAIT_BEHAVIORS"), decl("END_WAIT_KEEPS"),
+      "let endWaitWhy = null, missionLoaded = true, missionConflict = false;",
+      grab("endWaitMinOf"), grab("endWaitRec"), grab("endWaitLets"), grab("endWaitShown"), grab("endWaitTxt"), grab("clockHMS"),
       "const chainFires = (s, st, seqMoved, rthChained) => (" + CHAIN[1] + ");",
       "const planNogoRoute = (from, to) => { w.nogoAsked = (w.nogoAsked || 0) + 1; return {route: [from, to], holdClear: 30}; };",
       "const setViolation = () => {}, clearViolation = () => {}, unchartedTip = () => '', CHART_FAILED_TIP = '';",
@@ -296,6 +301,13 @@ console.log("The passage, sailed:");
       "const passageJoinVia = (line, ends, frame, ko, std) => { w.joins = (w.joins || []).concat([{line, ends, frame, ko, std}]); return w.joinVia === undefined ? null : w.joinVia; };",
       decl("PASSAGE_RETRY_MS"), decl("PASSAGE_END_M"), decl("PASSAGE_HOLD_NEAR_M"), decl("PASSAGE_ONGOING"),
       "let sailBusy = false, sailTriedAt = 0, sailSaid = null;",
+      // THE PASSAGE'S PROGRESS (20, 2026-12-13): its latch and period, the card's fuel memo the world's (`fuelProj`, `ir`
+      // the route it was walked for), recNum the page's; and logWakeTick's own latches, for the reset at a wake (20j)
+      decl("PASSAGE_LOG_MS"), decl("FUEL_PROJECT_MS"), "let passageLogged = null;",
+      "let fuelProj = w.fuelProj || {at: 0, route: null, idx: -1, level: null, val: null}; const indexedRoute = () => w.ir || null;",
+      grab("recNum"),
+      "let lastNogoLogged = '', lastGuardLogged = '', lastActivity = null, modelLogged = '', inkLogged = '', aisHeadLogged = '',"
+        + " guardLevelLogged = '', guardLevelPrev = null, logQuietWas = null, logLostWas = null, logBootWas = null; const updateNogoUI = () => {};",
       // THE PASSAGE HOME FROM HERE (17, 2026-11-13): Plan passage's planner is the world's - `homePlan(points)` its answer
       // (none: refused, as no chart in this world), `duringHomePlan` run while it plans (a Stop pressed, 17d) - and a Stop
       // is the page's routeStopGen; the Passage tab's busy flag and its status line are the page's own names
@@ -331,6 +343,7 @@ console.log("The passage, sailed:");
         + " return w.homePlan ? (typeof w.homePlan === 'function' ? w.homePlan(points) : {plan: w.homePlan}) : {error: 'no chart in this world'}; };",
       ["passageEndsSay", "sailRecord", "sailPortName", "sailRefusal", "sailSegM", "sectionRest", "sailOwns", "sailGuardQuiet", "sailLeftM", "sailSend",
        "sailPassage", "sailAppend", "sailEndKind", "sailEndSay", "sailEndNoteFor", "sailAtEnd", "sailBreakOff", "sailRejoinHere", "sailRejoinTick", "passageTick", "sailRestM",
+       "sailPortWalk", "sailPortSay", "sailFuelAt", "passageProgress", "passageProgressTick", "passageProgressWake", "logWakeTick",
        "sailFuelShort", "continueRefusal", "continuePassage", "continueSend", "divertPassage", "dropPassage", "renderPassageControls", "sailLine", "sailOwnsHold", "sailArrival", "sailArrived", "drawSail",
        "rthTooFar", "doRTH", "passageHome", "homeRecord", "sailHome",
        "passageHomeRefusal", "homePassageRecord", "homePassageRefusal", "sailHomeFresh", "sailHomeFreshRun", "rthFence", "rthChainRetry",
@@ -339,6 +352,7 @@ console.log("The passage, sailed:");
       "const api = {sailRecord, sailRefusal, sectionRest, sailPassage, passageTick, sailAtEnd, sailEndKind, sailEndSay, sailEndNoteFor, continuePassage, continueRefusal, divertPassage,",
       "  dropPassage, renderPassageControls, sailOwnsHold, sailLine, drawSail, doRTH, homeRecord, rthPending, chainFires, setPlanIntent, rearmRthChain,",
       "  reapproachIfSetOff, rthFence, planPassageNow, ownRun: () => passageOwnRun,",
+      "  passageProgress, passageProgressTick, passageProgressWake, logWakeTick, sailFuelShort, logged: () => passageLogged,",
       "  passageHomeRefusal, homePassageRecord, stop: (name) => { routeStopGen++; routeStopName = name; },",
       "  showBanner, takeDownBanner, swapBanner, RTH_WAITING_RE,",
       "  st: () => ({mission, runRoute, planIntent, planGen, cmdGen, escapeGen, cmdUnstamped, cmdPressedMax, sentGen, sentKind, passage, sailBusy, passageBusy, rthChainFailed, rthChained, rthChainBusyAt, homeFlight, passagePreRead}), set: (k, v) => { eval(k + ' = v'); }};",
@@ -1204,6 +1218,31 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
   const d16 = { owned: W16d.api.sailOwnsHold(), fires: fires(W16d), card: W16d.api.rthPending() };
   check("16d. FROM A RELOADED TAB TOO (no route in memory): the arrival's record is no hold - the chain fires, the card says so",
         () => !d16.owned && d16.fires && d16.card, () => JSON.stringify(d16));
+  // ── 16w. THE END WAIT (2026-12-13, the plan of 2026-12-12): the arrival is the passage's end and waits the plan's End wait
+  // before the chain sends her home - said in its banner; a section's end, a fuel stop and the end of a Go-To given while she
+  // sails are the passage's holds, and no wait is begun there (the record written only where every other term holds).
+  // The wait itself, its clock and its fences are tests/end_wait.js's; this is the passage's own word on where it applies.
+  const waitS = { end_wait_min: 10, server_t: 1000, boot_id: "b16w", run_seq: 5 };
+  const W16w = arrived({}, waitS);
+  const w16 = { said: W16w.banners[0] || "", first: fires(W16w), rec: W16w.mission.end_wait, saves: W16w.saves };
+  W16w.S.server_t = 1599; const early16w = fires(W16w);
+  W16w.S.server_t = 1600; const due16w = fires(W16w);
+  const holdW = (k) => { const w = running({ S: endS(Object.assign({ wp_total: 4 }, waitS)) }); w.mission.passage.sent = k;
+    w.api.passageTick(w.S); return { state: w.mission.passage.state, fires: fires(w), rec: w.mission.end_wait || null }; };
+  const hold16w = holdW(0), port16w = holdW(1);
+  const G16w = atGoToEnd(away({ unroutable: 1 }));
+  Object.assign(G16w.S, endS(Object.assign({ behavior: "goto", wp_total: 1, status: G16w.S.status }, waitS)));
+  const goto16w = { owned: G16w.api.sailOwnsHold(), fires: fires(G16w), rec: G16w.mission.end_wait || null };
+  check("16w. THE ARRIVAL WAITS THE END WAIT, SAID - 'End of plan RTH sends her home from here after a 10 min wait.'; the "
+        + "chain holds on her first holding frame there and records the wait (until = start + 10 min, on the console's clock), "
+        + "and fires at its end; a section's end, a fuel stop and a Go-To given while she sails begin none",
+        () => /PASSAGE ARRIVED at P2: all 3 sections sailed\. End of plan RTH sends her home from here after a 10 min wait\./.test(w16.said)
+              && !w16.first && w16.rec && w16.rec.boot === "b16w" && w16.rec.run_seq === 5 && w16.rec.start === 1000
+              && w16.rec.until === 1600 && !early16w && due16w
+              && hold16w.state === "holding" && !hold16w.fires && !hold16w.rec
+              && port16w.state === "at_port" && !port16w.fires && !port16w.rec
+              && goto16w.owned && !goto16w.fires && !goto16w.rec,
+        () => JSON.stringify({ w16, early16w, due16w, hold16w, port16w, goto16w }));
   const W16e = arrived({}, { status: { holding: true, fuel_l: 52 } });
   await W16e.api.doRTH({ chained: true });
   check("16e. A CHAINED RTH HOME ALONG THE PASSAGE THAT IS REFUSED - too little aboard for the first port with 20% - is "
@@ -3040,6 +3079,175 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                 && !/\.end === "/.test(at19.replace(/end === "(home|arrival|fuel|next)"/g, ""))
                 && /end = sailEndKind\(P, k\)/.test(say19) && !/c\.end/.test(say19),
           () => JSON.stringify({ kinds19 }));
+  }
+
+  // ── 20. THE PASSAGE'S PROGRESS IN THE RECORD (2026-12-13) ──────────────────────────────────────────────────────────
+  // client:passage_progress every PASSAGE_LOG_MS and at each new section, from a 60 s timer - the supervising window only,
+  // while she sails a section of it under way and the passage owns the route, never while quiet. A FIVE-SECTION PASSAGE
+  // of 10 km sections due east: a fuel stop (P1) at the end of the third, the arrival (P2) at the fifth. Section 2 sent;
+  // she is 3 km into section 1 at 9.7 kn with 200 L aboard. The clock is the check's: passageProgress(P, now).
+  {
+    const E = (km) => east(HERE, km * 1000);
+    const PLAN20 = () => ({ points: [{ ...HERE, port: true, t: 0 }, { ...E(30), port: true, t: 1 }, { ...E(50), port: true, t: 2 }],
+      legs: [{ lengthM: 30000 }, { lengthM: 20000 }], twKn: 7, floorM: 3.15,
+      sections: [sec(E(0), E(10)), sec(E(10), E(20)), sec(E(20), E(30), [], "port", 1), sec(E(30), E(40)), sec(E(40), E(50), [], "port", 2)],
+      fuelLegs: [{ from: { t: 0 }, to: { t: 1 } }, { from: { t: 1 }, to: { t: 2 } }], fuel: [{ ok: true }, { ok: true }] });
+    const ROUTE20 = [E(5), E(10), E(15), E(20)];                 // section 1's rest and section 2, in detail: the route aboard
+    const sail20 = (o, pOver) => {
+      const P = { ...world().api.sailRecord(PLAN20()), state: "running", sent: 1, sec: 0, base: 2, end: { ...E(20) }, route: ROUTE20.slice(), ...(pOver || {}) };
+      return world(Object.assign({ mission: { passage: P }, runRoute: ROUTE20.slice(), wpIndex: 0, asv: E(3),
+        S: { armed: true, estop: false, run: "running", status: { holding: false, fuel_l: 200, sog_kn: 9.7 }, wp_total: 4 } }, o || {}));
+    };
+    const progress = (w) => w.logs.filter((l) => l[0] === "passage_progress").map((l) => l[1]);
+    const T0 = 1.8e12, MIN = 60000;
+    const W = sail20();
+    const P = W.mission.passage;
+    // by hand: the route aboard - 2 km to her waypoint, then 5 + 5 + 5 km - and the three sections not yet sent, 30 km
+    const lens = PLAN20().sections.map((c) => c.lengthM);
+    const aboard = distTo(E(3), E(5)) + distTo(E(5), E(10)) + distTo(E(10), E(15)) + distTo(E(15), E(20));
+    const left = aboard + lens[2] + lens[3] + lens[4], total = lens.reduce((a, b) => a + b, 0);
+    const portM = aboard + lens[2];                              // to the fuel stop at the end of the third section
+    const fuelPort = F.passageFuel(model, [{ lengthM: portM }], 7, 200)[0];
+    const r1 = W.api.passageProgress(P, T0);
+    const quiet1 = [1, 2, 3, 4].map((m) => W.api.passageProgress(P, T0 + m * MIN));          // the ticks inside five minutes
+    W.asv = E(4.5); W.api.set("asv", W.asv);
+    const r2 = W.api.passageProgress(P, T0 + 5 * MIN);                                        // five minutes: one more
+    check("20. THE FIRST TICK POSTS ONE passage_progress, every figure as worked by hand - section 1 of five (sec 0, the "
+          + "page's 0-based k), section 2 sent; the route aboard plus the three sections not sent; the fuel stop P1 and the "
+          + "fuel she reaches it with by the passage's own rule at the plan's 7 kn; made_kn null on the first. Ticks inside "
+          + "five minutes post nothing; at five minutes one more, made_kn the distance made over the time",
+          () => r1 && r1.id === P.id && r1.way === "passage" && r1.state === "running" && r1.sec === 0 && r1.sent === 1 && r1.n === 5
+                && r1.total_m === Math.round(total) && r1.left_m === Math.round(left) && r1.made_m === Math.round(total - left)
+                && Math.abs(r1.made_m - 3000) <= 2 && r1.port_m === Math.round(portM) && r1.port === "P1"
+                && r1.sog_kn === 9.7 && r1.made_kn === null && r1.plan_kn === 7 && r1.eta_made_s === null
+                && r1.eta_plan_s === Math.round(left / (7 * 0.514444)) && r1.fuel === 200
+                && r1.fuel_port === +fuelPort.arrive.toFixed(1) && r1.fuel_ok === true && r1.override === false
+                && quiet1.every((x) => x === null) && progress(W).length === 2
+                && r2 && r2.made_kn === +((r2.made_m - r1.made_m) / 300 / 0.514444).toFixed(2) && Math.abs(r2.made_kn - 9.72) < 0.02
+                && Math.abs(r2.eta_made_s - r2.left_m / (r2.made_kn * 0.514444)) <= 3,   // (made_kn here is rounded)
+          () => JSON.stringify({ r1, quiet1, r2: r2 && [r2.made_m, r2.made_kn, r2.eta_made_s], want: [Math.round(left), Math.round(portM), +fuelPort.arrive.toFixed(1)] }));
+
+    // 20b. a new section posts at the next tick, whatever the time; and a record across an append has no made_kn
+    P.sec = 1; W.wpIndex = 2;
+    const r3 = W.api.passageProgress(P, T0 + 6 * MIN);
+    const r3b = W.api.passageProgress(P, T0 + 7 * MIN);
+    P.sent = 2;                                                  // the next section appended (the route aboard is longer now)
+    const r4 = W.api.passageProgress(P, T0 + 11 * MIN + 1);
+    check("20b. SHE ENTERS SECTION 2: posted at the next tick though five minutes have not passed (sec 1), and not again a "
+          + "minute later; a record whose last one was of another send (an append between them) has made_kn null",
+          () => r3 && r3.sec === 1 && r3b === null && r4 && r4.sent === 2 && r4.made_kn === null && r4.eta_made_s === null
+                && r3.made_kn !== null,
+          () => JSON.stringify({ r3: r3 && [r3.sec, r3.made_kn], r3b, r4: r4 && [r4.sent, r4.made_kn] }));
+
+    // 20c. what posts nothing - each from a fresh world, its first tick
+    const none = {
+      notSupervising: sail20({ sup: false }),
+      holding: sail20({ S: { armed: true, estop: false, run: "running", status: { holding: true, fuel_l: 200 }, wp_total: 4 } }),
+      paused: sail20({ S: { armed: true, estop: false, run: "paused", status: { holding: false, fuel_l: 200 }, wp_total: 4 } }),
+      quiet: sail20({ S: { armed: true, estop: false, run: "running", log_quiet: true, status: { holding: false, fuel_l: 200 }, wp_total: 4 } }),
+      atPort: sail20({}, { state: "at_port" }), done: sail20({}, { state: "done" }), holdingState: sail20({}, { state: "holding" }),
+      stopped: sail20({}, { state: "stopped", breakoff: { sec: 0, at: E(3), why: "a Go-To", rejoin: true } }),
+      diverted: sail20({}, { state: "diverted", breakoff: { sec: 0, at: E(3), why: "a diversion" } }),
+      // THE GUARD OWNS THE ROUTE: she flies its hold, two points, not the passage's four
+      guardOwns: sail20({ runRoute: [E(3.1), E(3.2)], S: { armed: true, estop: false, run: "running", status: { holding: false, fuel_l: 200 }, wp_total: 2 } }),
+      busy: sail20(),
+    };
+    none.busy.api.set("sailBusy", true);
+    const noneOut = Object.fromEntries(Object.entries(none).map(([k, w]) => [k, [w.api.passageProgress(w.mission.passage, T0), progress(w).length]]));
+    check("20c. NOTHING IS POSTED from a window that does not supervise, while she holds (at a section's end, or the record "
+          + "says holding), while her run is paused, while the recording is quiet, at a fuel stop, after the arrival, left "
+          + "for a Go-To or diverted, while a section is being sent - or while THE GUARD OWNS THE ROUTE (she flies its hold: "
+          + "sailLeftM would measure that)",
+          () => Object.values(noneOut).every(([r, n]) => r === null && n === 0),
+          () => JSON.stringify(noneOut));
+
+    // 20d. no fuel reading; the energy override; no fix of her own
+    const noLevel = sail20({ S: { armed: true, estop: false, run: "running", status: { holding: false, sog_kn: 9.7 }, wp_total: 4 } });
+    const rN = noLevel.api.passageProgress(noLevel.mission.passage, T0);
+    const ovr = sail20({ S: { armed: true, estop: false, run: "running", status: { holding: false, fuel_l: 200, unlimited_energy: true, sog_kn: 9.7 }, wp_total: 4 } });
+    const rO = ovr.api.passageProgress(ovr.mission.passage, T0);
+    const ovrPort = F.passageFuel(model, [{ lengthM: portM }], 7, model.full)[0];
+    const noFix = sail20({ asv: null });
+    const rF = noFix.api.passageProgress(noFix.mission.passage, T0);
+    const nan = (r) => Object.values(r || {}).some((v) => typeof v === "number" && !Number.isFinite(v));
+    check("20d. NO FUEL READING: the three fuel fields null and the rest stand; THE ENERGY OVERRIDE: judged as Continue's "
+          + "refusal judges it, from a full tank, and said (override); NO FIX OF HER OWN: left_m, made_m, port_m and both "
+          + "ETAs null - never the 0 sailLeftM answers there, which would claim the section sailed - and no field NaN",
+          () => rN && rN.fuel === null && rN.fuel_port === null && rN.fuel_ok === null && rN.left_m === Math.round(left)
+                && rO && rO.override === true && rO.fuel === model.full && rO.fuel_port === +ovrPort.arrive.toFixed(1) && rO.fuel_ok === true
+                && rF && rF.left_m === null && rF.made_m === null && rF.port_m === null && rF.eta_plan_s === null
+                && rF.eta_made_s === null && rF.fuel === null && rF.total_m === Math.round(total) && rF.port === "P1"
+                && !nan(rN) && !nan(rO) && !nan(rF),
+          () => JSON.stringify({ rN: rN && [rN.fuel, rN.fuel_port, rN.fuel_ok], rO: rO && [rO.override, rO.fuel, rO.fuel_port], rF }));
+
+    // 20e. a way home the low-fuel monitor sent: the floor rule, as Continue's refusal; the same tank without it: 20%
+    const lowLv = 30;                                            // reaches P1 above the floor, under the 20% reserve
+    const low = sail20({ S: { armed: true, estop: false, run: "running", status: { holding: false, fuel_l: lowLv }, wp_total: 4 } }, { lowFuel: true, kind: "rth" });
+    const rL = low.api.passageProgress(low.mission.passage, T0);
+    const plain = sail20({ S: { armed: true, estop: false, run: "running", status: { holding: false, fuel_l: lowLv }, wp_total: 4 } });
+    const rP = plain.api.passageProgress(plain.mission.passage, T0);
+    const arr20 = F.passageFuel(model, [{ lengthM: portM }], 7, lowLv)[0].arrive;
+    check("20e. A WAY HOME THE LOW-FUEL MONITOR SENT is judged by the floor rule, as Continue's refusal judges it - it "
+          + "reaches P1 above the floor - and says it is the way home; the same tank on an ordinary passage is short of 20%",
+          () => arr20 > model.floor && arr20 < model.floor + model.reserve
+                && rL && rL.way === "home" && rL.fuel_ok === true && rP && rP.way === "passage" && rP.fuel_ok === false,
+          () => JSON.stringify({ arrive: arr20, floor: model.floor, reserve: model.reserve, low: rL && rL.fuel_ok, plain: rP && rP.fuel_ok }));
+
+    // 20k. AT THE START the route aboard (the detailed plan) is a little longer than the coarse lengths: made_m clamped at 0
+    const W20k = sail20({ asv: E(-0.5) });
+    const r20k = W20k.api.passageProgress(W20k.mission.passage, T0);
+    check("20k. AT THE START the detailed route aboard reads a little longer than the coarse plan's lengths it replaces - "
+          + "made_m is 0, never below it, and left_m is what is left",
+          () => r20k && r20k.made_m === 0 && r20k.left_m > r20k.total_m,
+          () => JSON.stringify(r20k && [r20k.made_m, r20k.left_m, r20k.total_m]));
+
+    // 20f. the card's figure for the route aboard: from its memo only - fresh and for this route
+    const memoOf = (fp, ir) => { const w = sail20({ fuelProj: fp, ir }); return w.api.passageProgress(w.mission.passage, T0); };
+    const IR = [{ lat: 1, lon: 1 }];
+    const m1 = memoOf({ at: T0 - 5000, route: IR, val: { levelEnd: 150.2 } }, IR);
+    const m2 = memoOf({ at: T0 - 40000, route: IR, val: { levelEnd: 150.2 } }, IR);
+    const m3 = memoOf({ at: T0 - 5000, route: [{ lat: 2, lon: 2 }], val: { levelEnd: 150.2 } }, IR);
+    check("20f. THE CARD'S FIGURE for the route aboard comes from its memo (fuelProj) when that is fresh and was walked for "
+          + "this route - never walked again here; a stale memo or another route's gives null",
+          () => m1 && m1.fuel_route_end === 150.2 && m2 && m2.fuel_route_end === null && m3 && m3.fuel_route_end === null,
+          () => JSON.stringify([m1 && m1.fuel_route_end, m2 && m2.fuel_route_end, m3 && m3.fuel_route_end]));
+
+    // 20g. THE WORDS AND THE FIELDS, one fixed list: the record's keys exactly, and its text
+    const WT20 = sail20();
+    WT20.dom["#mi_toend"] = { textContent: "  47.0 km\n · ~1h 21m " };
+    WT20.dom["#mi_fuel"] = { textContent: "~12.3 L · 180.0 L (72%) left" };
+    const rT = WT20.api.passageProgress(WT20.mission.passage, T0);
+    const KEYS20 = ["id", "way", "state", "sec", "sent", "n", "total_m", "left_m", "made_m", "port_m", "port", "sog_kn", "made_kn",
+                    "plan_kn", "eta_made_s", "eta_plan_s", "fuel", "fuel_port", "fuel_ok", "override", "fuel_route_end", "text"];
+    check("20g. THE FIELDS AND THE WORDS, one fixed list: the record's keys exactly these (no `kind`, which the server renames; "
+          + "no t or iso, the record's own stamp), and its text the passage's line with the card's to-end and fuel",
+          () => rT && JSON.stringify(Object.keys(rT)) === JSON.stringify(KEYS20)
+                && rT.text === "sailing section 1 of 5 (the next one sent) · route aboard to its end 47.0 km · ~1h 21m · fuel ~12.3 L · 180.0 L (72%) left"
+                && r1.text === "sailing section 1 of 5 (the next one sent)",
+          () => JSON.stringify({ keys: rT && Object.keys(rT), text: rT && rT.text }));
+
+    // 20h-20j. the timer, the tick, and the latch at a wake
+    const WK = sail20();
+    const k1 = WK.api.passageProgress(WK.mission.passage, T0);
+    const k2 = WK.api.passageProgress(WK.mission.passage, T0 + MIN);           // nothing: inside five minutes
+    WK.api.logWakeTick({ log_quiet: true }); WK.api.logWakeTick({ log_quiet: false });
+    const k3 = WK.api.passageProgress(WK.mission.passage, T0 + 2 * MIN);       // the wake: at the next tick
+    WK.api.logWakeTick({ boot_id: "one" }); WK.api.passageProgress(WK.mission.passage, T0 + 3 * MIN);
+    const n3 = progress(WK).length;
+    WK.api.logWakeTick({ boot_id: "two" });                                     // a console started again
+    const k4 = WK.api.passageProgress(WK.mission.passage, T0 + 4 * MIN);
+    check("20h. THE LATCH AT A WAKE: after the recording wakes from quiet - and after a new console boot id - the record "
+          + "follows at the next tick, not five minutes later (logWakeTick resets it with the others)",
+          () => k1 && k2 === null && k3 && n3 === 2 && k4 && progress(WK).length === 3,
+          () => JSON.stringify({ k1: !!k1, k2, k3: !!k3, n3, k4: !!k4 }));
+    const conn20 = grab("connect"), tick20 = grab("passageProgressTick"), wake20 = grab("logWakeTick");
+    check("20i. WIRED: a 60 s timer in connect() asks the passage on the plan (passageProgressTick) - nothing on the frame - "
+          + "and logWakeTick resets the latch behind a typeof (two suites lift it without it), after `if(!woke) return;`",
+          () => /\n\s*setInterval\(passageProgressTick, 60000\);/.test(conn20)
+                && /passageProgress\(mission && mission\.passage\)/.test(tick20)
+                && /if\(!woke\) return;[\s\S]*if\(typeof passageProgressWake === "function"\) passageProgressWake\(\);/.test(wake20)
+                && !/passageProgress\(/.test(grab("passageTick")) && !/passageProgress\(/.test(grab("onState")),
+          () => "");
   }
 
   console.log("\n" + (fails ? fails + " CHECK(S) FAILED (" + ran + " ran)" : "all checks passed (" + ran + ")"));

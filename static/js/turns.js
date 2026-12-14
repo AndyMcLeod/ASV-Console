@@ -60,7 +60,7 @@ import { blocked, legClear } from "./chart.js";
 import { V } from "./state.js";
 // THE RUNTIME GUARD'S OWN PROJECTION, borrowed at PLAN time - see turnFlyable.
 import { projectRoute } from "./guard.js";
-import { slowLaw, speedStep, leadWant } from "./coast.js";
+import { slowLaw, upLaw, speedStep, leadWant } from "./coast.js";
 // THE SHARED TURN GEOMETRY. Four bodies, four wrappers below; the constants pass straight
 // through because both consoles already agreed on every one of them.
 import { TRACKING_MARGIN, ANTI_PARALLEL_DEG, SKEW_LIMIT_DEG, MAX_HALF_M, SPIRAL_MIN_LS_M,
@@ -608,25 +608,33 @@ export const TRACK_STEP_S = 0.25;
 
 /**
  * THE THROTTLE'S RAMP, kn/s - and it is the ONE number here that is not in the vessel
- * profile, which is a cost and is stated rather than hidden. The vessel ramps speed
- * changes at this rate (asv_console.py's tick, `speed_step_kn`: SPEED_RAMP_KN_S there too),
- * and it matters because slowing for a corner is worth nothing if the leg into it is too
- * short for the way to come off: from survey to low is 1.0 s, about 1.2 m of run-in. A
- * corner whose run-in cannot deliver the lower speed is reported as one slowing does not
- * answer, rather than silently marked solved.
+ * profile, which is a cost and is stated rather than hidden. The vessel ramps a STOP, and a
+ * slow-down on a hull with no measured law, at this rate (asv_console.py's tick,
+ * `speed_step_kn`: SPEED_RAMP_KN_S there too), and it matters because slowing for a corner is
+ * worth nothing if the leg into it is too short for the way to come off: from survey to low
+ * is 1.0 s, about 1.2 m of run-in. A corner whose run-in cannot deliver the lower speed is
+ * reported as one slowing does not answer, rather than silently marked solved.
+ *
+ * A SPEED-UP IS NOT THIS NUMBER (2026-12-13, the plan of 2026-12-12, step 9): it is the hull's
+ * own, `maneuvering.speedup` (hullUpLaw, coast.js upLaw), 1.5 kn/s unmeasured in every shipped
+ * file - so nothing moved - and this ramp only for a hand-built hull with no such block.
  *
  * ⚠ ON A HULL WITH A MEASURED SLOW-DOWN (`maneuvering.slowdown`, the DriX since 2026-10-03) A CUT
  * IS NOT THIS RAMP: it is flown in gear - a dead time, then a decay toward her idle speed - and
  * from 7 kn to 4 it takes ~43 m and 15.5 s, not the ramp's 5.7 m and 2 s. flownTrack steps it with
  * coast.js `speedStep`, the same
  * step the sim takes (asv_console.py speed_step_kn), and flies the governor's LEAD ahead of a
- * slower leg (coast.js leadWant). This ramp stays the step for a speed-up and for every hull
+ * slower leg (coast.js leadWant). This ramp stays the step for a slow-down on every hull
  * with no law, byte for byte.
  */
 export const SPEED_RAMP_KN_S = 1.5;
 /** The hull's in-gear slow-down law from the active vessel, or null (coast.js slowLaw). */
 export function hullSlowLaw(){
   return slowLaw(V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.slowdown);
+}
+/** The hull's speed-up from the active vessel, or null (coast.js upLaw) - null, the speed-up is SPEED_RAMP_KN_S. */
+export function hullUpLaw(){
+  return upLaw(V.VESSEL && V.VESSEL.maneuvering && V.VESSEL.maneuvering.speedup);
 }
 
 /**
@@ -696,10 +704,10 @@ function cornerReachM(twMs, rateDegS, approachM){
  * cheap enough to run over a whole plan (measured 4-101 ms for 92-579 waypoints).
  *
  * `speedAt(i)` gives the TARGET through-water speed in m/s for the leg INTO vertex i.
- * It is a target, not a speed: the walk ramps toward it at SPEED_RAMP_KN_S exactly as the
- * vessel does - or, on a hull with a measured slow-down, cuts toward it in gear (coast.js
- * speedStep, the sim's own step) - so a corner whose run-in is too short to slow down in is
- * walked at the speed she will really be doing there.
+ * It is a target, not a speed: the walk steps toward it exactly as the vessel does (coast.js
+ * speedStep, the sim's own step) - up at the hull's own speed-up (hullUpLaw), down at
+ * SPEED_RAMP_KN_S or, on a hull with a measured slow-down, in gear - so a corner whose run-in
+ * is too short to slow down in is walked at the speed she will really be doing there.
  *
  * Returns `{pts, corner}`: `pts` is the flown track as {e, n, i} (i = the vertex being
  * steered for), and `corner[i]` is {dev, reach, from, to} - the greatest departure from
@@ -722,10 +730,10 @@ export function flownTrack(route, ref, speedAt, fly, capMs, legMs){
   let k = 1, prev = EN[0], xi = 0, guard = 0;
   // She starts the plan already up to the first leg's speed; everything after is ramped.
   let twMs = speedAt(1, 0), traveled = 0;
-  const rampMs = SPEED_RAMP_KN_S * 0.514444 * TRACK_STEP_S;
   // THE HULL'S OWN WAY OF SHEDDING SPEED (2026-10-03). Null for every hull with no measured
-  // slow-down, and then the ramp line below is the step, as it always was.
-  const law = hullSlowLaw(), slowSt = {lag: null};
+  // slow-down, and then the engine's ramp is the step down, as it always was. AND OF GAINING IT
+  // (2026-12-13): `up`, her maneuvering.speedup, on every hull - null only for a hand-built one.
+  const law = hullSlowLaw(), up = hullUpLaw(), slowSt = {lag: null};
   let leadAt = -1;                                    // the vertex whose leg holds the target down
   const legLen = j => Math.hypot(EN[j].e - EN[j-1].e, EN[j].n - EN[j-1].n);
   // ⚠ THE TICK ORDER IS THE FOLLOWER'S, AND IT IS LOAD-BEARING. `along` and the range to
@@ -751,9 +759,9 @@ export function flownTrack(route, ref, speedAt, fly, capMs, legMs){
         const lw = leadWant(want, twMs, ahead, law, 0, leadAt > k ? leadAt - k - 1 : -1);
         if(lw.j >= 0){ want = lw.ms; leadAt = k + 1 + lw.j; }
       }
-      twMs = speedStep(twMs, want, TRACK_STEP_S, slowSt, law, SPEED_RAMP_KN_S * 0.514444);   // in gear, as she is
-    } else
-      twMs += clampN(want - twMs, -rampMs, rampMs);    // the governor's ramp, not a step
+      twMs = speedStep(twMs, want, TRACK_STEP_S, slowSt, law, SPEED_RAMP_KN_S * 0.514444, up);   // in gear, as she is
+    } else      // the governor's ramp down, not a step - and up at the hull's own figure: speedStep, the sim's own step
+      twMs = speedStep(twMs, want, TRACK_STEP_S, slowSt, null, SPEED_RAMP_KN_S * 0.514444, up);
     const de = tgt.e - prev.e, dn = tgt.n - prev.n, segLen = Math.hypot(de, dn);
     let desired, along;
     if(segLen < 1.0){

@@ -356,7 +356,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // clearance_guard.js / in_extremis.js), so an `() => ...` wrapper here is a function
   // OBJECT - always truthy - and the check would be permanently green. Evaluated eagerly,
   // matching every other check in this file.
-  const fires = /chainableRun\(s\.behavior\)/.test(fireBlock) && /doRTH\(\{chained:true\}\)/.test(fireBlock);
+  // (the End wait, 2026-12-13: the order carries why it fires when a wait held her - tests/end_wait.js)
+  const fires = /chainableRun\(s\.behavior\)/.test(fireBlock) && /doRTH\(\{chained:true, waited:endWaitWhy\}\)/.test(fireBlock);
   check("16b. the LITERAL chain-fire condition in onState asks the WHITELIST, not just " +
         "rthPending() and not a blacklist of its own",
         fires,
@@ -367,7 +368,8 @@ check("16g. ⚠ A NEW MOTION SEEN FIRST AT ITS HOLD - another run, a new link, t
   // pushed with the new run's name; before the server fix it carried the OLD plan's telemetry too - a
   // hold's 1/1, holding - and the chain read a survey at its last waypoint: Andy's held resume was
   // answered 7 ms later by a Return-to-Home. The fire site asks `seqMoved`, read where run_seq moves.
-  const waits = /&& !rthChained && !seqMoved\)\{/.test(fireBlock)
+  // (and the End wait's gate after it, LAST, 2026-12-13 - its record is written only where every term before it holds)
+  const waits = /&& !rthChained && !seqMoved && endWaitLets\(s\)\)\{/.test(fireBlock)
              && /const seqMoved = s\.run_seq!=null && s\.run_seq!==runSeq;/.test(onStateSrc);
   check("16d. ... and never fires on the frame that moved run_seq - the frame that started the run is not evidence it ended",
         waits,

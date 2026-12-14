@@ -8,7 +8,8 @@ at idle with the prop stopped, but it take calculation to do it."*
 WHAT THIS GUARDS, and each of these is a way to get it wrong that would look fine:
 
   * THE WAY MUST COME OFF UNDER DRAG, NOT UNDER THE ENGINE RAMP. SimVcu's ordinary speed
-    change is a flat 1.5 kn/s - that is what an engine does to a speed change - except a
+    change is a flat 1.5 kn/s down, and up the hull's own maneuvering.speedup (1.5 kn/s, not
+    measured, in every shipped file; checks 19-19f) - that is what an engine does to a speed change - except a
     commanded CUT on a hull with a measured slow-down, which is flown in gear (checks 10-15,
     2026-10-03). A coast is the absence of a commanded speed and the hull
     decides: dv = -(v²/Lc) dt. The two are distinguishable and check 2 is the discrimination:
@@ -65,6 +66,23 @@ own arming range -> 6d3 (the shipped code fails it: 1.00 kn of 7.0, armed None).
         the set across her dropped; its sign turned                         -> 17d, 17g; 17c, 17d, 17e
         the set down her course with the wrong sign                         -> 17b, 17d-17h, 17j
 17f, 17h and 17j PASS on the rule this replaced, and must: they are what was not to move.
+and THE SPEED-UP IS THE HULL'S OWN (2026-12-13, checks 19-19f; maneuvering.speedup), 33 mutants in a scratch copy of
+the tree with its own copy of this suite (and of tests/corner_slow.js), each killed by a named check:
+    the sim gains at the core's 1.5 whatever the file; the tick not handed UP_LAW   -> 19b, 19c; 19b
+    UP_LAW not re-derived on a vessel switch (the HULL_A_LAT trap)                  -> 19b, 19c, 19f
+    no range on ramp_kn_s; ramp_kn_s not required                                   -> 19, 19e; 19 (and speed_knots 11)
+    top_kn only above 0; no margin; not asked finite first                          -> 19, 19e; 19, 19e; 19
+    measured not required; any integer taken as measured                            -> 19, 19e; 19
+    no guard at her top; the guard letting her top through to atanh(1.0)            -> 19c; 19c
+    the tail not caught at the order; a different tail law (exponential)            -> 19c; 19c
+    the slow-down taking the speed-up's figure                                      -> 19b, 19c
+    apply_vessel dropping top_kn; coercing text; a ramp or a top of 0 a law         -> 19c, 19f; 19f; 19f; 19f
+    the picker silent; saying it every ask; not again once mended; offering it      -> 19d, 19e; 19d; 19d; 19d
+    the page: its gain at the core's ramp; its slow-down at the speed-up's figure   -> 19c (and corner_slow 28e)
+    the page: upLaw on no block; coercing; no guard at her top (atanh past 1 is    -> 19f; 19f; 19c
+      NaN, which reaches here as null - 19c asks every value be a finite number)
+    the page: the order not caught; another tail law; top_kn dropped; ramp 0 a law -> 19c; 19c; 19c, 19f; 19f
+    one word of the measured refusal changed                                        -> 19e (the one check of the words)
 ⚠ EVERY CHECK BUT 17i IS IN A STREAM, and a stream cannot show what 17i holds: a stream sets her the same whichever
 way she points, and the hunting it guards needs a set that depends on her heading - the wind's leeway.
 
@@ -952,6 +970,277 @@ check("18. ACCEPTANCE: with no drift-in sent nothing is armed, published or flow
       r18["release"] is None and all(f.get("coast_from_m") is None for f in r18["frames"])
       and any(f.get("holding") for f in r18["frames"]),
       "released: %s; holding: %s" % (r18["release"], any(f.get("holding") for f in r18["frames"])))
+
+
+# --- 19-19e: THE SPEED-UP IS THE HULL'S OWN (2026-12-13, the plan of 2026-12-12, step 9) ---------------------------- #
+# Every speed-up on every hull was one core constant, 1.5 kn/s, kept "only for want of a measurement"; the project's
+# rule is that a vessel's figures live in its vessel file. maneuvering.speedup {ramp_kn_s, top_kn (optional), measured,
+# source} is REQUIRED now, every shipped file declaring today's 1.5 unmeasured - so nothing moves (13-15, and
+# tests/corner_slow.js 1-7, 28 and 28d, unchanged, are that proof) - and these hold the mechanism to the hull's figure.
+SHIPPED19 = ("ben_cworker4", "drix08", "drix08_em712", "zboat_1800hs")
+
+
+def _raw19(vid):
+    with open(os.path.join(APP, "vessels", vid + ".json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _said19(v, src="probe.json"):
+    """validate_vessel's word on `v`: None when it accepts it, else its refusal - or RAISED, which no caller catches."""
+    try:
+        _C.validate_vessel(v, src)
+        return None
+    except ValueError as e:
+        return str(e)
+    except Exception as e:                  # noqa: BLE001 - reported by the check
+        return "RAISED %s: %s" % (type(e).__name__, e)
+
+
+def _with19(vid, **kw):
+    """A copy of a shipped file with its speedup block's keys set (None: left out); `block=None` leaves the block out."""
+    v = _raw19(vid)
+    if kw.get("block", 1) is None:
+        del v["maneuvering"]["speedup"]
+        return v
+    for k, x in kw.items():
+        if x is None:
+            v["maneuvering"]["speedup"].pop(k, None)
+        else:
+            v["maneuvering"]["speedup"][k] = x
+    return v
+
+
+blocks19 = {vid: _raw19(vid)["maneuvering"].get("speedup") for vid in SHIPPED19}
+refused19 = {
+    "no block": _said19(_with19("drix08", block=None), "drix08.json"),
+    "ramp 0": _said19(_with19("drix08", ramp_kn_s=0), "drix08.json"),
+    "ramp -1": _said19(_with19("drix08", ramp_kn_s=-1.0), "drix08.json"),
+    "ramp NaN": _said19(_with19("drix08", ramp_kn_s=float("nan")), "drix08.json"),
+    "measured left out": _said19(_with19("drix08", measured=None), "drix08.json"),
+    "measured \"false\"": _said19(_with19("drix08", measured="false"), "drix08.json"),
+    "measured 0": _said19(_with19("drix08", measured=0), "drix08.json"),
+    "top at her high": _said19(_with19("drix08", top_kn=11.5), "drix08.json"),
+    "top under it": _said19(_with19("drix08", top_kn=9.0), "drix08.json"),
+    "top 0.24 over": _said19(_with19("drix08", top_kn=11.74), "drix08.json"),
+    "top NaN": _said19(_with19("drix08", top_kn=float("nan")), "drix08.json"),
+    "top past a float": _said19(_with19("drix08", top_kn=10 ** 400), "drix08.json"),
+    "top text": _said19(_with19("drix08", top_kn="12"), "drix08.json"),
+}
+taken19 = {
+    "top 0.25 over": _said19(_with19("drix08", top_kn=11.75), "drix08.json"),
+    "measured true": _said19(_with19("drix08", measured=True), "drix08.json"),
+    "ramp 0.5": _said19(_with19("drix08", ramp_kn_s=0.5), "drix08.json"),
+}
+check("19. EVERY SHIPPED VESSEL FILE DECLARES ITS SPEED-UP - maneuvering.speedup at 1.5 kn/s, measured false, a source, no "
+      "top - and validate_vessel REFUSES a copy without it, with a ramp of 0, below 0 or NaN, a `measured` that is not a "
+      "boolean (left out, \"false\", 0), or a top at, under or less than 0.25 kn over her highest speed, NaN, past a "
+      "float's range or text; it takes a top 0.25 kn over, measured true and a ramp of 0.5 (was: no file said anything "
+      "of a speed-up, and every hull took the core's 1.5)",
+      all(isinstance(b, dict) and b.get("ramp_kn_s") == 1.5 and b.get("measured") is False and "top_kn" not in b
+          and isinstance(b.get("source"), str) and b["source"] for b in blocks19.values())
+      and all(isinstance(m, str) and m.startswith("drix08.json: ") for m in refused19.values())
+      and all(m is None for m in taken19.values()),
+      "blocks %s; refused %s; taken %s"
+      % ({k: (None if b is None else {x: y for x, y in b.items() if x != "source"}) for k, b in blocks19.items()},
+         {k: (m or "ACCEPTED")[:48] for k, m in refused19.items()}, taken19))
+
+# 19b. THE SERVER GAINS SPEED AT THE HULL'S FIGURE: a copy of the DriX at 0.5 kn/s applied - the throttle's own step, and
+# a SimVcu ordered from 4 to 7 kn - gains 0.5 kn in a second; a STOP still comes down at the core's 1.5 (the down branch
+# keeps SPEED_RAMP_KN_S); and the small-class boat applied after her gains her own 1.5 (UP_LAW re-derived on a switch).
+# The SimVcu half orders a NAMED speed, which is through the water on every hull, in slack water (_FakeCurrents).
+def _gain19(v0, key, ticks=4, running=True):
+    _C.CURRENTS = _FakeCurrents()
+    v = _C.SimVcu(43.07, -70.71)
+    end = _C.dest_point(v.lat, v.lon, 0.0, 5000.0)
+    v.heading = 0.0
+    v.upload_plan([{"lat": end[0], "lon": end[1]}], 5.0, key, 2.0, completion="loiter")
+    v.start()
+    v.sog_kn = v0
+    v._speed_key = key
+    if not running:
+        v._running = False                  # complete: the target is 0 - a stop
+    for _ in range(ticks):
+        v.tick(0.25)
+    return v.sog_kn
+
+
+_d19 = _with19("drix08", ramp_kn_s=0.5)
+_C.validate_vessel(_d19, "drix08 copy")
+_C.apply_vessel(_d19)
+law19b = dict(_C.UP_LAW) if _C.UP_LAW else None
+step19b = _C.speed_step_kn(4.0, 7.0, 1.0, None, _C.SLOW_LAW, _C.UP_LAW)
+sim19b = _gain19(4.0, "survey")
+stop19b = _gain19(7.0, "survey", running=False)
+_C.apply_vessel(_C.load_vessel("zboat_1800hs"))
+zstep19b = _C.speed_step_kn(1.0, 3.0, 1.0, None, _C.SLOW_LAW, _C.UP_LAW)
+zsim19b = _gain19(1.0, "survey")
+_C.apply_vessel(_C.load_vessel("drix08"))
+check("19b. the simulator GAINS SPEED AT THE HULL'S FIGURE: a copy of the DriX at ramp_kn_s 0.5 - speed_step_kn 4 -> 7 kn "
+      "in 1 s gives 4.5, and a SimVcu ordered from 4 to 7 kn is at 4.5 after a second - while a STOP from 7 kn still "
+      "comes down 1.5 (the down branch keeps the core's ramp); and the small-class boat switched to after her gains her "
+      "own 1.5 (1 -> 2.5 kn), both ways (was: 1.5 on every hull, and no such argument)",
+      law19b == {"ramp": 0.5, "top": None} and step19b == (4.5, None) and abs(sim19b - 4.5) < 1e-9
+      and abs(stop19b - 5.5) < 1e-9 and zstep19b == (2.5, None) and abs(zsim19b - 2.5) < 1e-9,
+      "law %s; step %s; sim %.6f; stop %.6f; small-class boat step %s, sim %.6f"
+      % (law19b, step19b, sim19b, stop19b, zstep19b, zsim19b))
+
+# 19c. THE TAIL, IN BOTH LANGUAGES: check 14's script with a speed-up of 0.8 kn/s tailing off toward 12 kn - and again with
+# no tail - through speed_step_kn here and coast.js speedStep (upLaw's law) in Node, tick by tick; never past an order it
+# gains toward; and AT HER TOP AND PAST IT she gains nothing, finite, in both (Python's math.atanh(1.0) RAISES).
+def _py_run19(script, v0, up):
+    out, v, lag = [], v0, None
+    try:
+        for w in script:
+            v, lag = _C.speed_step_kn(v, w, 0.25, lag, _C.SLOW_LAW, up)
+            out.append(v)
+    except Exception as e:                  # noqa: BLE001 - a raise is the check's failure, not the suite's
+        return "RAISED %s: %s" % (type(e).__name__, e)
+    return out
+
+
+def _js_run19(script, v0, block):
+    return _node("const C = require(%s); const fs = require('fs');"
+                 "const L = C.slowLaw(JSON.parse(fs.readFileSync(%s, 'utf8')).maneuvering.slowdown);"
+                 "const U = C.upLaw(%s); const KN = 0.514444, st = {lag: null}; let v = %r * KN; const out = [];"
+                 "for (const w of %s) { v = C.speedStep(v, w * KN, 0.25, st, L, 1.5 * KN, U); out.push(v / KN); }"
+                 "console.log(JSON.stringify(out));" % (_COAST, _DRIX, json.dumps(block), v0, json.dumps(script)))
+
+
+_tail19 = {"ramp_kn_s": 0.8, "top_kn": 12.0, "measured": False, "source": "a test's"}
+_flat19 = {"ramp_kn_s": 0.8, "measured": False, "source": "a test's"}
+_TOP19 = [14.0] * 12 + [13.0] * 4 + [11.0] * 4 + [14.0] * 4
+runs19 = {}
+for _name, _blk in (("tail", _tail19), ("no tail", _flat19)):
+    _dd = _with19("drix08", **{k: _blk.get(k) for k in ("ramp_kn_s", "top_kn", "measured", "source")})
+    _C.apply_vessel(_dd)
+    _up = dict(_C.UP_LAW) if _C.UP_LAW else None
+    runs19[_name] = (_up, _py_run19(_SCRIPT, 7.0, _up), _js_run19(_SCRIPT, 7.0, _blk))
+    if _name == "tail":
+        runs19["at her top"] = (_up, _py_run19(_TOP19, 12.0, _up), _js_run19(_TOP19, 12.0, _blk))
+        runs19["past her top"] = (_up, _py_run19(_TOP19, 12.5, _up), _js_run19(_TOP19, 12.5, _blk))
+        runs19["near her top"] = (_up, _py_run19([14.0] * 400, 11.5, _up), _js_run19([14.0] * 400, 11.5, _blk))
+_C.apply_vessel(_C.load_vessel("drix08"))
+
+
+def _agree19(r):
+    """Both runs whole, every value a finite number (a NaN reaches Python from Node as null), within a millionth."""
+    py, js = r[1], r[2]
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)  # noqa: E731
+    return (isinstance(py, list) and isinstance(js, list) and len(py) == len(js) and len(py) > 0
+            and all(num(a) for a in py) and all(num(b) for b in js)
+            and max(abs(a - b) for a, b in zip(py, js)) < 1e-6)
+
+
+def _never_past19(script, v0, out, top=None):
+    """Every tick that gains toward an order lands at or under it, and under her top when she started under it."""
+    prev = v0
+    for w, v in zip(script, out):
+        if w > prev and (v > w + 1e-12 or (top is not None and prev < top and v >= top)):
+            return False
+        prev = v
+    return True
+
+
+check("19c. THE SPEED-UP THAT TAILS OFF, IN BOTH LANGUAGES: check 14's %d ticks with a speed-up of 0.8 kn/s toward a top "
+      "of 12 kn, and with no top, through speed_step_kn here and coast.js speedStep in Node agree to a millionth of a "
+      "knot and never pass an order they gain toward; and AT HER TOP AND PAST IT, ordered higher, she gains nothing, "
+      "finite, on both sides (Python's math.atanh(1.0) raises: the guard is asked first)" % len(_SCRIPT),
+      all(_agree19(r) for r in runs19.values())
+      and runs19["tail"][0] == {"ramp": 0.8, "top": 12.0} and runs19["no tail"][0] == {"ramp": 0.8, "top": None}
+      and _never_past19(_SCRIPT, 7.0, runs19["tail"][1], 12.0) and _never_past19(_SCRIPT, 7.0, runs19["no tail"][1])
+      and max(runs19["tail"][1]) < 12.0 and max(runs19["no tail"][1]) > 12.0 and max(runs19["near her top"][1]) <= 12.0
+      and runs19["near her top"][1][-1] > 11.999
+      and runs19["at her top"][1][:16] == [12.0] * 16 and runs19["past her top"][1][:16] == [12.5] * 16,
+      "; ".join("%s: law %s, %s" % (k, r[0], ("worst %.2e kn over %d ticks, top reached %.6f"
+                                              % (max(abs(a - b) for a, b in zip(r[1], r[2])), len(r[1]), max(r[1])))
+                                             if _agree19(r) else "python %r / node %r" % (str(r[1])[:70], str(r[2])[:70]))
+                for k, r in runs19.items()))
+
+# 19d. A FILE THE PICKER LEAVES OUT IS SAID: a vessel file without the block (one of the operator's own, written before
+# the block was required) is not offered - and the console's window says which file and why, ONCE over two asks (the
+# page asks on every GET /api/vessel); mended, it is offered and nothing is said; broken again the same way, it is said
+# again. Was: skipped without a word, so an operator's own hull was simply not there.
+import contextlib as _ctx  # noqa: E402
+import io as _io  # noqa: E402
+import shutil as _sh  # noqa: E402
+_vd19 = tempfile.mkdtemp(prefix="asv_coast_sim_19d_")
+
+
+def _hull19(name, whole):
+    with open(os.path.join(_vd19, name + ".json"), "w", encoding="utf-8") as f:
+        json.dump(dict(_raw19("zboat_1800hs") if whole else _with19("zboat_1800hs", block=None), id=name), f)
+
+
+_hull19("old_hull", False)
+_hull19("whole_hull", True)
+_real_dir19 = _C.VESSELS_DIR
+_err19, _err19b = _io.StringIO(), _io.StringIO()
+try:
+    _C.VESSELS_DIR = _vd19
+    with _ctx.redirect_stderr(_err19):
+        offered19 = [[x["id"] for x in _C.list_vessels()], [x["id"] for x in _C.list_vessels()]]
+    with _ctx.redirect_stderr(_err19b):
+        _hull19("old_hull", True)                       # mended
+        offered19.append([x["id"] for x in _C.list_vessels()])
+        _hull19("old_hull", False)                      # broken again, the same way
+        offered19.append([x["id"] for x in _C.list_vessels()])
+finally:
+    _C.VESSELS_DIR = _real_dir19
+    _sh.rmtree(_vd19, ignore_errors=True)
+said19d, said19d2 = _err19.getvalue().splitlines(), _err19b.getvalue().splitlines()
+check("19d. a vessel file WITHOUT the block is left out of the picker AND SAID - which file and why, once over two asks "
+      "- and a whole one beside it is offered; mended, it is offered and nothing said; broken again the same way, said "
+      "again (was: skipped without a word)",
+      offered19 == [["whole_hull"], ["whole_hull"], ["old_hull", "whole_hull"], ["whole_hull"]]
+      and len(said19d) == 1 and "old_hull.json" in said19d[0] and said19d2 == said19d,
+      "offered %s; said %r, then %r" % (offered19, said19d, said19d2))
+
+# 19e. WHAT IS SAID, WORD FOR WORD: the refusals the block adds and the picker's line. A word changed fails here.
+WORDS19 = {
+    "no block": "drix08.json: missing required field 'maneuvering.speedup.ramp_kn_s'",
+    "ramp 0": "drix08.json: maneuvering.speedup.ramp_kn_s must be a number > 0 (got 0)",
+    "measured \"false\"": "drix08.json: maneuvering.speedup.measured must be true or false - whether ramp_kn_s (and "
+                          "top_kn) were measured on this hull (got 'false')",
+    "top at her high": "drix08.json: maneuvering.speedup.top_kn must be a number of at least 11.75 kn, 0.25 above her "
+                       "highest speed - a speed-up that tails off toward it never reaches a speed at or above it (got "
+                       "11.5)",
+    "picker": "[vessel] old_hull.json is not offered in the vessel picker: missing required field "
+              "'maneuvering.speedup.ramp_kn_s'",
+}
+got19e = dict({k: refused19[k] for k in WORDS19 if k != "picker"}, picker=said19d[0] if said19d else None)
+check("19e. the words the speed-up block adds - its refusals and the picker's line - word for word",
+      got19e == WORDS19,
+      "; ".join("%s: %r" % (k, got19e[k]) for k in WORDS19 if got19e[k] != WORDS19[k]) or "all as written")
+
+# 19f. A SPEED-UP BLOCK THAT IS NOT ONE IS NO LAW - the core's ramp - in BOTH languages, never a throw: a hull dict that
+# was never validated (a suite's hand-built world; coast.js upLaw on a V.VESSEL with no block), read the same way by
+# apply_vessel here and coast.js upLaw in Node. Real numbers only on both sides (float() and `+` coerce different
+# strings); an integer past a float's range is no law in either (float() raises here; JSON reads it as Infinity there).
+_UPSHAPES = [None, [1, 2], "fast", {}, {"ramp_kn_s": 0}, {"ramp_kn_s": -1}, {"ramp_kn_s": "1.5"}, {"ramp_kn_s": True},
+             {"ramp_kn_s": [1.5]}, {"ramp_kn_s": 1.5, "top_kn": 0}, {"ramp_kn_s": 1.5, "top_kn": -3},
+             {"ramp_kn_s": 1.5, "top_kn": "12"}, {"ramp_kn_s": 1.5, "top_kn": True}, {"ramp_kn_s": 1.5, "top_kn": 10 ** 400},
+             {"ramp_kn_s": 10 ** 400}, {"ramp_kn_s": 1.5, "top_kn": None}, {"ramp_kn_s": 1.5}, {"ramp_kn_s": 0.5, "top_kn": 12},
+             {"ramp_kn_s": 1e300}]
+_py_up19 = []
+for _blk in _UPSHAPES:
+    _dd = _raw19("drix08")
+    _dd["maneuvering"]["speedup"] = _blk
+    try:
+        _C.apply_vessel(_dd)
+        _py_up19.append(None if _C.UP_LAW is None else [round(_C.UP_LAW["ramp"], 9),
+                                                        None if _C.UP_LAW["top"] is None else round(_C.UP_LAW["top"], 9)])
+    except Exception as _e:                 # noqa: BLE001 - a raise is the check's failure
+        _py_up19.append("RAISED %s" % type(_e).__name__)
+_C.apply_vessel(_C.load_vessel("drix08"))
+_js_up19 = _node("const C = require(%s); console.log(JSON.stringify(%s.map((b) => { const l = C.upLaw(b); "
+                 "return l ? [+(l.ramp / 0.514444).toFixed(9), l.top == null ? null : +(l.top / 0.514444).toFixed(9)] : null; })));"
+                 % (_COAST, json.dumps(_UPSHAPES)))
+check("19f. a speed-up block that is NOT one is no law - the core's ramp - never a crash, and the sim and the page "
+      "refuse the SAME blocks (%d shapes: none, a list, text, an empty one, a ramp of 0, below 0, text, a boolean or a "
+      "list, a top of 0, below 0, text, a boolean or past a float's range; a null top is none)" % len(_UPSHAPES),
+      _js_up19 == _py_up19 and _py_up19[-4:] == [[1.5, None], [1.5, None], [0.5, 12.0], [1e300, None]]
+      and all(x is None for x in _py_up19[:-4]),
+      "sim %s; page %s" % (_py_up19, _js_up19 if _js_up19 is not None else "NO ANSWER from node"))
 
 
 # --- 7-8: the wire ------------------------------------------------------------------ #

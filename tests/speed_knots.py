@@ -452,10 +452,12 @@ def _holder(v, path):
 #      operator's own, half written there, is no base to make wrong: it is left out, and said - it must not fail or
 #      crash this suite, which is the one that lists the folder.)
 _COAST, _SLOW ={"from_kn": 6.0, "to_kn": 2.0, "distance_m": 40.3}, {"idle_kn": 3.65, "length_m": 23.8, "lag_s": 3.3}
+_UP = {"ramp_kn_s": 1.5, "measured": False, "source": "a test's"}
 OPTIONAL = ([("maneuvering.coast", None), ("maneuvering.slowdown", None), ("planning.roc", None)]
             + [("maneuvering.coast." + k, ("maneuvering.coast", _COAST)) for k in _COAST]
             + [("maneuvering.slowdown." + k, ("maneuvering.slowdown", _SLOW)) for k in _SLOW]
             + [("planning.roc.ship_recovery_m", ("planning.roc", {"ship_recovery_m": 30}))]
+            + [("maneuvering.speedup.top_kn", ("maneuvering.speedup", _UP))]     # in no shipped file (2026-12-13)
             + [(k, None) for k in ("propulsion.shaft", "propulsion.speed_order", "propulsion.speeds_kn.cruise",
                                    "hull.wind_area_side_m2", "hull.wind_area_front_m2",
                                    "hull.underwater_lateral_area_m2", "hull.air_draft_m",
@@ -524,7 +526,8 @@ check("11. EVERY FIELD OF EVERY SHIPPED FILE, MADE WRONG: each key at every dept
 REQUIRED = ["hull.loa_m", "hull.beam_m", "hull.above_water_h_m", "hull.draft_m", "hull.wind_cd", "hull.hull_cd",
             "propulsion.speeds_kn.low", "propulsion.speeds_kn.survey", "propulsion.speeds_kn.high",
             "maneuvering.max_turn_rate_deg_s", "maneuvering.approach_m", "maneuvering.lookahead_m",
-            "maneuvering.arrival_radius_m", "autopilot.xte_ki_deg", "autopilot.xte_i_max_deg",
+            "maneuvering.arrival_radius_m", "maneuvering.speedup.ramp_kn_s", "autopilot.xte_ki_deg",
+            "autopilot.xte_i_max_deg",
             "planning.nogo_buffer_m", "planning.under_keel_clearance_m", "spawn.lat", "spawn.lon"]
 POWER = {"zboat_1800hs": ["power.battery_v.full", "power.battery_v.warn", "power.battery_v.crit",
                           "power.battery_v.empty", "power.drain.idle", "power.drain.load"],

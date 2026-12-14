@@ -468,7 +468,8 @@ console.log("The plan's harbor speed - a ring round each port of the passage she
         + "that) and the radius - at the plan's fuel and at Continue's - and nothing when Harbor kn is off",
         () => hp && hp.kn === 5 && hp.m === 1000 && below && below.kn === 4 && off === null
               && /passageFuel\(model, fuelLegs, twKn, level0, harborPlanned\(\)\)/.test(H)
-              && /passageFuel\(model, \[\{lengthM: L\}\], P\.kn \|\| V\.SPEED_KN\[roleSpeed\("transit"\)\], lv, harborPlanned\(\)\)/.test(grab("sailFuelShort")),
+              && /passageFuel\(model, \[\{lengthM: L\}\], P\.kn \|\| V\.SPEED_KN\[roleSpeed\("transit"\)\], lv, harborPlanned\(\)\)/.test(grab("sailFuelAt"))
+              && /sailFuelAt\(P, w\.L\)/.test(grab("sailFuelShort")),       // Continue's refusal and the progress record share it
         () => JSON.stringify({ hp, below, off }));
 }
 

@@ -124,7 +124,7 @@ c.push(TBL(["Option", "Effect"], [
   ["`--ais-source <list>`", "The traffic sources, as a comma list: `auto` (the default), `aisstream`, `digitraffic`, `aishub`, `nmea`, `opencpn`. Every source named is merged into the one picture (6.5.3). `auto` is aisstream where a key for it is set up, else digitraffic, with aishub added where its user is set up; it never adds a local receiver"],
   ["`--ais-nmea <proto[:host]:port>`", "A local receiver's NMEA feed: `udp:10110` listens on UDP port 10110, `tcp:<host>:<port>` connects to a stream served there. Give it once for each receiver. Naming one adds `nmea` to the sources by itself"],
   ["`--ais-opencpn <[host:]port>`", "Read the traffic OpenCPN relays, from its TCP output at this port (host 127.0.0.1 unless you give one). Naming it adds `opencpn` to the sources by itself; `--ais-source auto,opencpn` without it reads 127.0.0.1:10110"],
-  ["`--no-log`", "Do not record the session"],
+  ["`--no-log`", "Do not record the session, and do not keep what the console's window says (console.log, 14.3.1)"],
   ["`--no-keep-awake`", "Do not keep this PC awake. Without it, the console asks Windows to hold off the PC's own sleep while she is armed or a run is in progress, and lets go when she is disarmed (13.8.3). With it, the PC may sleep on its idle timer in the middle of a mission: the console says so at the start, and each time she is armed."],
   ["`--state-dir <folder>`", "Keep the plan, settings and session logs in another folder instead of beside the program. The test suites use this so they never touch your own files."],
   ["`--mission <file>`", "Keep the PLAN in this file instead of mission.json (its backups beside it), and everything else where it would be. It wins over --state-dir for the plan alone: a second console on a copy of a plan, or a rehearsal on a fixture, never touches yours."],
@@ -331,6 +331,7 @@ c.push(NOTE("A LIST, NOT A KEEP-OUT", "Nothing on this list changes the keep-out
 c.push(H1("5  Choosing the vessel"));
 c.push(P("The console models a specific vessel, and almost everything downstream depends on which one: speeds, turn rate, how tight a turn a survey can ask for, how much energy is left, how deep the water must be before it is navigable, and how far off charted structures the vessel plans."));
 c.push(P("Pick the active profile from the vessel selector in the top bar. THE SWITCH IS GATED: it is only allowed when disarmed and with no run in progress."));
+c.push(P("How fast she gains speed is the vessel's too. Every vessel shipped gains 1.5 kn a second, a figure not yet measured on any of them, and her file says so."));
 c.push(NOTE("WHY IT MATTERS", "Selecting a vessel changes the keep-out model. The minimum navigable depth is that vessel's own draft plus its under-keel clearance — so a deep-draft vessel refuses water a shallow-draft one crosses without comment. Never plan against one profile and run against another."));
 c.push(H2("5.1  Switching the vessel"));
 c.push(P("To change the vessel the console models:"));
@@ -959,7 +960,7 @@ c.push(P("WAYPOINTS AND END OF PLAN, under Route rules on every tab, holds the a
 c.push(P("The card's type is large, and the card wide enough to keep its rows on one line; the ROC card opens beside it. Each folding section's title - these two and the Survey tab's three - is larger, bold and light blue, over a light blue line, so the sections read apart at a glance."));
 c.push(P("A gray note under a control appears only when it adds to what the control shows - the run a lead adds, an eased turn's spiral, a speed no selector can show - and not to repeat it: with no lead, or Arc, there is no note."));
 c.push(H2("8.1  Go-To"));
-c.push(P("Go-To sends the vessel to a point. She drives there, around anything in the way, and station-keeps on arrival - unless End of plan is RTH, the default, which then sends her home (11.5). Give it from the chart menu (8.1.1) or from the card's Go-To tab (8.1.2)."));
+c.push(P("Go-To sends the vessel to a point. She drives there, around anything in the way, and station-keeps on arrival - unless End of plan is RTH, the default, which then sends her home (11.5), after the plan's End wait if one is set. Give it from the chart menu (8.1.1) or from the card's Go-To tab (8.1.2)."));
 c.push(FIG("path-planning-goto.png", "The Path planning card on its Go-To tab: click the point or type it, and the tab gives its bearing, range and time before anything moves.", { maxIn: 4.6 }));
 c.push(H3("8.1.1  Sending the boat to a point on the chart"));
 c.push(P("From the chart menu:"));
@@ -968,7 +969,7 @@ c.push(STEPS([
   "Right-click the point on the chart and choose GO-TO HERE.",
   "Read the banner: it says whether the route was direct or routed, and how many waypoints it used.",
   ["If no clear route exists the command is REFUSED and the blocking feature is highlighted: see 13.2. The point stays on the Go-To tab, to correct and send with GO (8.1.2)."],
-  "On arrival she station-keeps there, unless End of plan is RTH (11.5).",
+  "On arrival she station-keeps there, unless End of plan is RTH (11.5): then she goes home, after the End wait if one is set.",
 ]));
 c.push(P("The menu row is a shortcut to the command, never past the arm gate. Before it commands, GO-TO HERE fills the Go-To tab with its point - latitude, longitude, bearing and range - so a Go-To the console refuses (a point well inland, say: 8.1.3) leaves the point there to correct and send with GO. A point on the shore or a pier, within reach of water she can hold in, is held off, not refused (8.1.3)."));
 c.push(H3("8.1.2  Sending the boat to a typed latitude and longitude"));
@@ -1136,7 +1137,8 @@ c.push(P("**Through a harbor.** A section that leaves or makes a port is planned
 c.push(P("**Each section is planned at its own water:** the lowest tide predicted along it over the hours she will be in it, from the stations nearest it - not the level at the boat now - and at chart datum where no station is within 75 km. A manual water level can lower it, never raise it. The passage's line and banners say the level each section was planned at. The clearance guard still judges the water she is in at the level she is in."));
 c.push(P("**A section's end is held off** a pier, or a ship moored there, as a Transit's last point is (8.1.3), and the banner of the send says so - Sail passage's, the next section's sent ahead of her, Continue passage's and the way home's - with where she holds, how far off and why. An end with no clear water to hold at within reach is refused by its cause: the ship, the land, too little water."));
 c.push(P("**Where she holds.** At the end of the last section sent she HOLDS: when no console window is open to plan the next section, or when it could not be planned (the banner says why). At a fuel stop she holds and waits for you. CONTINUE PASSAGE, beside Start, sends her on. She leaves a hold as she leaves any: turned onto her first leg at her slow speed, then the transit speed (8.1.3). At a port it waits until the fuel aboard reaches the next port with 20% of the tank, and says how much she needs (under the energy override the leg is judged from a full tank, as at planning)."));
-c.push(P("**At the arrival the mission is over**, and End of plan answers as it does at the end of any plan: with RTH she goes home, along the passage when home is more than 50 km away (8.7.7); with Loiter she holds there. The arrival banner says which. The passage is kept with the plan, so a reload or a restart keeps it. The x beside Continue passage drops the passage; it does not stop her."));
+c.push(P("**The recording follows the passage:** every five minutes, and as she enters each section, the window that supervises records where she is on it - the section, what is left to its end and to the next port, her speed made good and the fuel she will reach that port with (14.1)."));
+c.push(P("**At the arrival the mission is over**, and End of plan answers as it does at the end of any plan: with RTH she goes home - after the End wait, if one is set (11.5) - along the passage when home is more than 50 km away (8.7.7); with Loiter she holds there. The arrival banner says which. The passage is kept with the plan, so a reload or a restart keeps it. The x beside Continue passage drops the passage; it does not stop her."));
 c.push(H3("8.7.5  Leaving the passage and coming back to it"));
 c.push(P("If you command anything else while she sails - a Go-To, an RTH, Hold, Stop - the console records where she left the passage, and CONTINUE PASSAGE brings her back to that point and on."));
 c.push(P("**A Go-To given while she sails ends back on the passage:** at the Go-To's end End of plan RTH does not send her home, and she goes back to where she left the passage and sails on by herself, without asking you. Give a second Go-To before she gets there and she goes back after that one instead. An RTH, Hold or Stop after the Go-To leaves the passage waiting for CONTINUE PASSAGE. If the way back cannot be planned she holds at the Go-To's end, the banner says why, and the console tries again every minute."));
@@ -1608,6 +1610,7 @@ c.push(TBL(["Field", "Sets"], [
   ["`Arrival m`", "Arrival radius uploaded with the route — how close counts as reaching a waypoint. The vessel's own until you type one: 2 m on the small-class boat and BEN, 4 m on the DriX"],
   ["`Approach m`", "Approach radius — how closely the vessel follows the line before turning onto the next leg. The vessel's own until you type one, the same as the arrival radius. Applies live."],
   ["End of plan", "What happens when the plan finishes — see 11.5"],
+  ["End wait", "Minutes End of plan RTH holds her at the end of a Go-To, a Transit or a passage's arrival before it sends her home; blank or 0 is none, the default — see 11.5"],
 ], [1400, 7960]));
 c.push(H3("11.1.1  Typed radii and the vessel's own"));
 c.push(P("A radius you type - even the number the field already shows - stays with the plan whatever the vessel. A 0 is held to the field's minimum, and emptying the field puts the vessel's own back."));
@@ -1774,6 +1777,9 @@ c.push(TBL(["Setting", "At the end of the plan"], [
   ["Repeat", "Loop the route until you Stop"],
 ], [1400, 7960]));
 c.push(P("With RTH selected, THE RETURN ALSO HAPPENS AT THE END OF A GO-TO OR A TRANSIT, not only at the end of a survey. The RUN block's End mode says so for the whole run rather than only once the return begins, so you can confirm before the run ends where the vessel is going to finish."));
+c.push(P("**End wait.** The field under End of plan holds her that many minutes - 0 to 240; blank or 0 is none, the default - at the end of a Go-To, a Transit or a passage's arrival before End of plan RTH sends her home. A finished survey or search goes home at once. The wait begins when she first holds there, and the banner, End mode and the Intent card say when she goes home."));
+c.push(P("Press RTH to send her sooner; set End of plan to Loiter to keep her there, which ends the wait; any new command ends it too. A reload, another window taking over, the guard's hold and its resume, and being routed back to her hold leave the time she goes as it was. Lowering the minutes brings that time nearer; raising them does not put it off."));
+c.push(P("Her fuel within 5% of the tank of her RTH point, where the low-fuel monitor would send her home (4.3.2), ends the wait early. That is a convenience: the monitor itself still sends her home at the RTH point, from the wait as from any hold. With no window supervising her the console stands her down (15.2), and nothing sends her home until you Continue her. A window whose plan saves are refused cannot record the wait, so End of plan RTH sends her home at once and says why."));
 c.push(P("**The return starts slow.** It begins from the hold at the plan's end, so she first turns onto the way home at her slow speed, and takes the transit speed once her bow is within 30 degrees of the course she steers (8.1.3)."));
 c.push(P("**And at a passage's arrival.** The arrival is the end of the mission, so End of plan RTH sends her home from it, along the passage when home is more than 50 km away. A section's end, a fuel stop and a port the passage was diverted to are not the end of the mission: there she waits for CONTINUE PASSAGE."));
 c.push(P("The setting is LIVE from the moment you change it — the end-of-plan return gates on it continuously, so switching to RTH part-way through a run arms a return, and switching away from it disarms one. What waits for the next Upload is the behavior the vessel itself falls back on at its last waypoint with no console attached."));
@@ -1799,7 +1805,7 @@ c.push(H3("11.5.3  Her hold, and which window sends her home"));
 c.push(P("After an escape she took she holds where the guard put her, and nothing is sent home from that hold: the next plan you command goes home at its end. Being routed back to the hold an escape left her on does not withdraw an RTH you pressed there."));
 c.push(P("When she is set off her hold and the console routes her back to it, that is the same motion carrying on. An End of plan return already sent, refused or waiting at that hold is not sent again when she is back on station. She is routed back even while End of plan plans its way home or waits to ask again, and only by the window that supervises her."));
 c.push(P("She is never routed back over a command still on its way to her: the console refuses a re-approach once she is on another run or no longer holding. A new motion first seen at its hold (she arrived before this window saw her under way) arms a new return at its end. An Upload the console takes counts as your command even when the chart cannot show it because she was being routed back as it went out, so a way home being planned or waiting is withdrawn by it."));
-c.push(P("**Which window.** End of plan's return is decided in each window as she arrives: a window that is only watching sends nothing, and taking over later does not send her either. If no window was supervising her when she arrived, press RTH."));
+c.push(P("**Which window.** End of plan's return is decided in each window as she arrives: a window that is only watching sends nothing, and taking over later does not send her either. If no window was supervising her when she arrived, press RTH. An End wait is the exception: a window that takes over sends her home when the wait ends, and if no window was supervising when she arrived, the wait begins at the take-over."));
 c.push(H3("11.5.4  When planning the way home takes too long"));
 c.push(P("**The chart read along the way home** is given up if it has not finished 30 minutes after it was asked for, and the refusal says how much was read. End of plan and the low-fuel RTH try again 15 seconds later, and your RTH asks you to press it again. The tiles read are kept, so the next try picks up from there. Plan passage and Read chart give up the same way."));
 c.push(P("A single request the console does not answer within 30 seconds, or one that fails on the network or with the console's own error, is asked again: it is not taken as a refusal. A console that has answered nothing it could use for 2 minutes is given up then, not after the 30, and the refusal says what the last request got. Tiles the console could not read are not counted as read."));
@@ -1829,8 +1835,9 @@ c.push(STEPS([
   "To make it HOME, pick its HOME radio on the card.",
 ]));
 c.push(P("Selecting Hold reverts it to staged, for editing again."));
+c.push(P("**A ship read back from the file comes up held.** A ship that was under way when the ROC list was last saved comes back staged, where the file has her, with her heading and speed still on the card, and the console's window says so. Press Confirm to start her again. A shore ROC, and a ship lying still, come back as they were saved. Nothing steams a ship but the simulator: on a real link, a ship you confirm with no GPS feed still reads as under way, though nothing moves her."));
 c.push(P("**HOME from a ROC.** Pick a confirmed ROC's HOME radio on the card to make it HOME: Return-to-Home then goes to its arrival point. No ROC HOME (HOME to her position), under the list, stops using any ROC as HOME. If a ROC was HOME, HOME becomes the boat's PRESENT position, not her launch point, and the note line says so. To put HOME back at the launch point, use SET HOME HERE on the chart menu (8.5)."));
-c.push(P("**A ROC's position from GPS.** Instead of typing its position, a ROC can follow a GPS feed: GPS sim attaches a simulated one, and an address typed as host:port with Conn connects to a real NMEA feed over TCP. While a feed is attached the position fields - and a ship's heading and speed - are locked; Detach returns them to manual."));
+c.push(P("**A ROC's position from GPS.** Instead of typing its position, a ROC can follow a GPS feed: GPS sim attaches a simulated one, and an address typed as host:port with Conn connects to a real NMEA feed over TCP. While a feed is attached the position fields - and a ship's heading and speed - are locked; Detach returns them to manual. A feed is not kept over a restart, so a ship that had one comes back held (12.2)."));
 c.push(H2("12.2  Removing one, and what survives a restart"));
 c.push(P("To remove a Remote Operations Center:"));
 c.push(STEPS([
@@ -1839,6 +1846,7 @@ c.push(STEPS([
 ]));
 c.push(P("**The list you see this session is not bounded:** place as many operations centers as the work needs. What is bounded is what COMES BACK. Only the three most recently placed survive a restart, so the card cannot fill up with the leftovers of every session that went before it. If one of them is HOME it is always among the three, so that it is there to make HOME again."));
 c.push(P("**HOME itself does not survive a restart.** The ROC that was HOME comes back as a ROC, not as HOME: after a restart HOME is the vessel's first fix until you pick a ROC's HOME radio again (12.1)."));
+c.push(P("**Nor does a ship's way.** A ship that was under way comes back held: staged where the list was last saved - not where she had got to when the console stopped - with her heading and speed. Confirm starts her (12.1). The console does not rewrite the file to say so; the file says she is held the next time the list is saved for another reason (a Reset, a Spawn, a vessel switch)."));
 c.push(NOTE("IF THE CARD EVER OPENS FULL OF STRANGERS", "It trims itself to the three most recent on the next start — you do not have to delete anything by hand."));
 c.push(P("A long list is also slow to edit: every change re-sends and re-draws the whole list, so with a very long one a Remove can take about a second to appear, which looks exactly like a button that does not work."));
 c.push(H3("12.2.1  Removing the ROC that is HOME"));
@@ -1988,6 +1996,7 @@ c.push(STEPS([
   "If the page loads but its readouts still do not move, the console is running and sending no updates. Restart it when she is not under way (13.9.1), and report it with the time.",
 ]));
 c.push(P("The banner goes up when no update has reached this page for two seconds while the console is connected to a vessel, and the text beside the link dot then ends in `stale`. A lost link to the vessel is different: the console goes on sending updates, the autonomy pill reads FAILSAFE and the text ends in `lost` (13.1). The banner goes by itself on the next update."));
+c.push(P("**What the console said is kept** in console.log, in the logs folder (14.3.1), each line with its time: read it when the console's window has closed, or to find what it said before it stopped. A console ended from the Task Manager or by a loss of power can be missing its last second or so, and an error Python itself could not report is not in it."));
 c.push(H3("13.8.2  Clearing a CONSOLE FAULT"));
 c.push(P("When CONSOLE FAULT is up, read which failure it names, then:"));
 c.push(STEPS([
@@ -2143,6 +2152,8 @@ c.push(P("The buttons beside the chart turn layers on and off: TGT the targets; 
 c.push(P("**Times are the console's clock and UTC**, labeled - never your own computer's zone. TO SHOW SOMEONE A MOMENT, pause there and copy the address: it opens that recording at that second."));
 c.push(P("Use it for post-mission review, for showing a client what was covered, and for working out what actually happened when something surprised you."));
 c.push(P("**A gap in the recording** has a row of its own on the timeline, RECORDING GAP, standing where the gap began: how long it lasted, how many records were written late, how many were lost and of which kinds, and why. Where records were lost the row also says from when to when, counted from the start of the gap; the track is drawn straight across that span. The records the console held through it follow that row, each at the time it was made."));
+c.push(P("**A passage's progress** has a row every five minutes and at each new section while she sails one: the line its card showed - the section she was on, what was left of the route aboard, and the fuel."));
+c.push(P("**A bad minute of load** has a row too - LOAD when the console's own 4 Hz loop ran late or past its one-second clamp, PAGE LOAD when the chart window had a task of over a second - while every other minute of load is recorded with no row."));
 c.push(P("**A sleep of the console's PC** has a row of its own too, standing where the sleep began: THE PC WAS ASLEEP - or THE PC WAS PROBABLY ASLEEP, judged by the PC's wall clock, or THE CONSOLE STALLED - with how long, that the console did not run, and whether she was armed and running. A change of the PC's power has a row (ON BATTERY, ON MAINS, BATTERY LOW, BATTERY CRITICAL, BATTERY SAVER ON or OFF, POWER SOURCE UNKNOWN), and so does a keep-awake request Windows refused (KEEP-AWAKE REFUSED). A page stall or a tab asleep that the PC's sleep covers is tagged PC asleep or console stalled: the PC's doing, not the page's."));
 c.push(NOTE("WHAT PLAYBACK CANNOT SHOW", "Only what was recorded. What was lost in a gap in the recording is not there: its RECORDING GAP row says how much. A real-vessel session has no wind, sea, density or buoy reports: the console has none on a real link (7.4). The guard's model is recorded only while a chart window supervised, and the charted keep-out zones themselves are not in the record. A recording made by an older console shows less: little on the Session card, nothing in Runs, and AIS only while a page was polling."));
 c.push(H2("14.2  What happens to old recordings"));
@@ -2159,14 +2170,18 @@ c.push(STEPS([
   "Pick the file by its name: asv_ then the date and time the console started, as asv_YYYYMMDD-HHMMSS.jsonl. Each start of the console begins a new one, and the playback list shows the same date and time (14.1).",
   ["A name ending .jsonl.gz is a recording older than thirty days, compressed where it lies (14.2)."],
 ]));
-c.push(P("The folder also holds the traffic service's own log, ais_service.log: only the asv_ files are recordings."));
+c.push(P("The folder holds three other kinds of file, and only the asv_ files are recordings:"));
+c.push(B("console.log is what the console's own window says, each line with its date and time and the console's port: the lines of each start under a line naming it, kept across starts. Read it when the window has closed, or to find what the console said at a moment. At a start, a console.log over 5 MB becomes console.log.1, replacing the one before."));
+c.push(B("ais_service.log is the traffic service's own log: each start, with the reason it was started, then what the service said, each line with its time."));
+c.push(B("A gps_sim_ file is a simulated ROC GPS's own log, one for each ROC that has one."));
+c.push(NOTE("CONSOLE.LOG NAMES THIS PC'S FOLDERS", "console.log is not a recording and is never shown in playback. It holds the full paths of the console's folders and files, which can name the account the PC is used under. Do not send it with a recording unless you mean to send those too, and read it through first."));
 c.push(H3("14.3.2  Sending a recording to someone"));
 c.push(P("To send a recording:"));
 c.push(STEPS([
   "Find it (14.3.1). The one being written holds the session up to that moment: for the whole session, stop the console first (Ctrl-C in its window), so its last records are written.",
   "Copy the file and keep its name: the playback page lists only files named asv_ … .jsonl, or .jsonl.gz.",
   "To send it smaller, compress it with gzip: the receiver's console opens a .jsonl.gz as it is. A .zip is not read; it has to be unpacked first.",
-  "Check what it carries before it goes: her positions, every command and, if a ROC had one, its GPS feed's address. The comms password and the AIS key are left out (chapter 14).",
+  "Check what it carries before it goes: her positions, every command and, if a ROC had one, its GPS feed's address. The comms password and the AIS key are left out (chapter 14). Send the asv_ file alone: console.log names this PC's folders (14.3.1).",
   "Send it as any file. To point to a moment, add the playback address of that moment (14.1): it opens there once the file is in the receiver's logs folder.",
 ]));
 c.push(H3("14.3.3  Opening a recording you were sent"));

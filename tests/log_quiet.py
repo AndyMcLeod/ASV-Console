@@ -144,7 +144,7 @@ def records(path):
 # The mission record (2026-11-05) added routine streams of its own - the environment on change, the targets of every
 # sensor, their particulars, the incident windows - and each honors the quiet itself (SessionLogger.routine): none may
 # land between log_quiet and log_resume any more than a state line may.
-ROUTINE = ("state", "telemetry", "env", "targets", "track_info", "incident")
+ROUTINE = ("state", "telemetry", "env", "targets", "track_info", "incident", "host_load")
 
 
 def routine_after(recs, t):

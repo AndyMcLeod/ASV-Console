@@ -42,7 +42,12 @@
     "steering_settle_s": 2.5,
     "approach_m": 2.0,
     "lookahead_m": 8.0,
-    "arrival_radius_m": 2.0
+    "arrival_radius_m": 2.0,
+    "speedup": {
+      "ramp_kn_s": 1.5,
+      "measured": false,
+      "source": "NOT MEASURED: the console's own figure since its first build, when one flat 1.5 kn/s ramp was every hull's speed-up - kept here, unmeasured, until this hull's own logs or a trial give hers. With no top_kn the gain is flat, caught at the ordered speed."
+    }
   },
   "autopilot": {
     "xte_ki_deg": 0.3,

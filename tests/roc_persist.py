@@ -41,6 +41,26 @@ PROVEN BY MUTATION (verified by mutation, with the checks each one produces):
     the offset default is overwritten by an absent field      -> 8
     a harness stops passing --roc-config                      -> 9, 10
     the file's damaged bytes not kept / a wrong shape raising (the code before 2026-11-29, 1f63658) -> 15, 15b
+
+A SHIP SAVED UNDER WAY COMES BACK HELD (16-16e, 2026-12-13, the plan of 2026-12-12, step 9). A ship saved active came
+back active, and the sim loop steamed her from the first second of every session, from the last save's position,
+knowing nothing of land. Her way is a session fact now, as HOME is: _load holds every ROC that would be dead-reckoned
+(steaming()) on the Roc itself - never RocTracker.hold, which clears HOME and saves - and one Confirm starts her. 11
+mutants in a scratch copy of the tree with its own copy of this suite (APP is this file's own folder, so a sidecar
+console beside the real one would never be loaded), each killed by a named check:
+    the hold dropped (the code before it)                     -> 16, 16b, 16e
+    every active ROC held, a shore one and a still ship too   -> 16, 16d, 16e
+    a ship lying still (speed 0) held                         -> 16d
+    the hold clears her speed                                 -> 16, 16c
+    the hold resets her heading to 000                        -> 16 (the ship on 135: the one on 000 cannot show it)
+    the file written at load, once a ship is held             -> 16
+    held only once the sim loop is running                    -> 16, 16b, 16e
+    a Confirm does not start a ship held at load              -> 16c
+    the note said of every ROC read                           -> 15b, 16d, 16e
+    the note on stdout, not the console's window stream       -> 16e
+    one word of the note changed                              -> 16e (the one check that holds its words)
+16b is asked only once a confirmed CONTROL ship in the same tracker has moved: a fixed sleep passes on a loop that
+never ticked, which a loaded machine (the hook's forty minutes) can arrange.
 """
 
 import ast
@@ -423,6 +443,95 @@ check("15c. ... and an EMPTY roc_config.json is said as empty and NOT copied asi
       lambda: "left %s; said %s; the null device: %s, said %r, left in its folder %s"
               % (left15c, {k: s.strip()[:60] for k, s in said15c.items()}, type(t_null).__name__,
                  said_null.strip()[:60], os.listdir(cwd15c)))
+
+# ---- 16-16e. A SHIP SAVED UNDER WAY COMES BACK HELD (2026-12-13, the plan of 2026-12-12, step 9) ------------------- #
+# A ship saved ACTIVE came back active, and the sim loop steamed her from the first second of every session - from the
+# last save's position, on her heading, knowing nothing of land - so a test mothership ran on, a session at a time, for
+# hundreds of kilometers inland, and the recorder wrote her every ten seconds. Her way is a session fact now, as HOME
+# is: read HELD where the file has her, heading and speed kept, and one Confirm starts her. THE FIXTURE IS MADE UP - a
+# position in open ocean and names of no vessel - in the shape this console writes; the repository is public.
+import time  # noqa: E402
+
+SHIP16 = {"id": "ship-7", "name": "Test Tender", "kind": "ship", "status": "active", "range_m": 30.0,
+          "bearing_deg": 180.0, "ref": "relative", "lat": 10.25, "lon": -20.5, "heading": 0.0, "speed_kn": 1.5}
+SHORE16 = {"id": "shore-8", "name": "Test Quay", "kind": "shore", "status": "active", "range_m": 20.0,
+           "bearing_deg": 90.0, "ref": "true", "lat": 10.2, "lon": -20.45}
+CONTROL16 = {"id": "ship-9", "name": "Control Ship", "kind": "ship", "status": "staged", "range_m": 30.0,
+             "bearing_deg": 180.0, "ref": "relative", "lat": 10.3, "lon": -20.6, "heading": 90.0, "speed_kn": 3.0}
+p16 = fresh("under_way.json")
+with open(p16, "w", encoding="utf-8") as f:
+    json.dump({"rocs": [SHIP16, SHORE16, CONTROL16]}, f, indent=2)
+bytes16 = open(p16, "rb").read()
+t16, said16 = _load_said(p16)
+
+
+def roc16(rid):
+    return next(r for r in t16.snapshot()["rocs"] if r["id"] == rid)
+
+
+s16, q16 = roc16("ship-7"), roc16("shore-8")
+# ... and her heading kept when it is not the default 000 a new ship is given: another under way on 135 at 2.0 kn
+p16h = fresh("under_way_135.json")
+with open(p16h, "w", encoding="utf-8") as f:
+    json.dump({"rocs": [dict(SHIP16, heading=135.0, speed_kn=2.0)]}, f, indent=2)
+h16 = _load_said(p16h)[0].snapshot()["rocs"][0]
+check("16. A SHIP SAVED UNDER WAY COMES BACK HELD: an active ship at 1.5 kn on 000 is read STAGED and still, at the file's "
+      "position, her heading and speed kept on the card (and another's 135 at 2.0 kn); the active shore ROC beside her "
+      "still active; and the file's bytes unchanged - nothing written at load (was: active and steaming from the first "
+      "second of every session)",
+      lambda: s16["status"] == "staged" and s16["moving"] is False and s16["sog"] == 0.0
+      and (s16["lat"], s16["lon"]) == (10.25, -20.5) and s16["heading"] == 0.0 and s16["speed_kn"] == 1.5
+      and (h16["status"], h16["heading"], h16["speed_kn"]) == ("staged", 135.0, 2.0)
+      and q16["status"] == "active" and open(p16, "rb").read() == bytes16,
+      lambda: "ship %s moving=%s sog=%s at %s,%s hdg %s spd %s; the other %s hdg %s spd %s; shore %s; file %s"
+              % (s16["status"], s16["moving"], s16["sog"], s16["lat"], s16["lon"], s16["heading"], s16["speed_kn"],
+                 h16["status"], h16["heading"], h16["speed_kn"], q16["status"],
+                 "unchanged" if open(p16, "rb").read() == bytes16 else "WRITTEN"))
+
+# 16b. AND THE SIM LOOP LEAVES HER WHERE SHE IS - asked only once a confirmed CONTROL ship in the same tracker has moved,
+# so a loop that never ticked (a loaded machine, the 40-minute hook) cannot pass it.
+t16.confirm("ship-9")
+c0 = (roc16("ship-9")["lat"], roc16("ship-9")["lon"])
+t16.start_sim(period_s=0.05)
+_end16 = time.monotonic() + 15.0
+while time.monotonic() < _end16 and (roc16("ship-9")["lat"], roc16("ship-9")["lon"]) == c0:
+    time.sleep(0.02)
+c1 = (roc16("ship-9")["lat"], roc16("ship-9")["lon"])
+h1 = (roc16("ship-7")["lat"], roc16("ship-7")["lon"])
+check("16b. ... and the sim loop leaves her where the file has her: once the confirmed control ship beside her has moved, "
+      "the held ship has not (was: steamed north from the first tick)",
+      lambda: c1 != c0 and h1 == (10.25, -20.5) and roc16("ship-7")["status"] == "staged",
+      lambda: "control %s -> %s; held ship at %s" % (c0, c1, h1))
+
+# 16c. ONE CONFIRM STARTS HER: she steams on 000 - north, her longitude unchanged (polled, with a bound).
+t16.confirm("ship-7")
+_end16 = time.monotonic() + 15.0
+while time.monotonic() < _end16 and roc16("ship-7")["lat"] == 10.25:
+    time.sleep(0.02)
+s16c = roc16("ship-7")
+t16.stop()
+check("16c. ... and one Confirm starts her: active, moving, steaming on 000 - north of the file's position, her longitude "
+      "unchanged",
+      lambda: s16c["status"] == "active" and s16c["moving"] is True and s16c["lat"] > 10.25
+      and abs(s16c["lon"] - (-20.5)) < 1e-9,
+      lambda: "%s moving=%s at %s,%s" % (s16c["status"], s16c["moving"], s16c["lat"], s16c["lon"]))
+
+# 16d. A SHIP LYING STILL IS NOT HELD: at speed 0 nothing moves her, so she comes back active, as saved - and can be HOME.
+p16d = fresh("still.json")
+with open(p16d, "w", encoding="utf-8") as f:
+    json.dump({"rocs": [dict(SHIP16, speed_kn=0.0)]}, f, indent=2)
+t16d, said16d = _load_said(p16d)
+check("16d. a ship saved active at speed 0 comes back ACTIVE, as saved - she does not move, and may be selected as HOME "
+      "(tests/home_spawn.py boots on one) - and nothing is said of her",
+      lambda: t16d.snapshot()["rocs"][0]["status"] == "active" and t16d.select_home("ship-7") is True and said16d == "",
+      lambda: "status %s; said %r" % (t16d.snapshot()["rocs"][0]["status"], said16d.strip()[:120]))
+
+# 16e. WHAT IS SAID, WORD FOR WORD: the one line a held ship is given, and nothing else. A word changed fails here.
+WORDS16 = ["[roc] under_way.json: ship-7 (Test Tender) was under way when saved - read HELD where the file has her; "
+           "Confirm starts her"]
+check("16e. the note a held ship is given, word for word, once, on the console's window - and nothing else is said",
+      lambda: said16.splitlines() == WORDS16,
+      lambda: "said %r" % said16)
 
 print("%d checks, %d failed" % (ran, fails))
 sys.exit(1 if fails else 0)

@@ -28,6 +28,11 @@ WHAT IS PINNED HERE, with stubs and an injected clock (the live console is tests
     packed-refs, the manifest's secret-flag filter, /api/logs labels (plain and .gz), Registry.snapshot's obs_t/pos_gap.
   * the environment's own times and rows - each NDBC buoy's whole row (never on the 4 Hz frame), env.obs_t through
     _effective, the water level's station time and the current's sample time as epochs.
+  * the minute's load, host_load (H1-H9, 2026-12-13; the plan of 2026-12-12, L4) - HostLoad's counts over a minute fed
+    by hand (late ticks, the worst and the mean, the clamped, the work, the frames not given, the console's CPU and the
+    PC's), the record's fields exactly; a second take from zero; garbage and a raising LOAD costing nothing; written
+    through LOG.routine, nothing while quiet; its own thread every HOST_LOAD_S; started only while recording; the PC's
+    real CPU read; by default the process's own CPU and the stream's subscribers.
 
     python tests/target_record.py      # exit 0 = pass, 1 = fail   (stdlib only)
     ASV_APP=<a copy of the app> python tests/target_record.py      # a mutation run against a copy
@@ -1584,6 +1589,171 @@ check("R10. playback's TARGETS_STALE_S outlasts the console's TARGETS_HEARTBEAT_
       "nothing writes once a heartbeat, asked every TARGETS_LOG_S) - read from BOTH files",
       lambda: _m and float(_m.group(1)) > A.TARGETS_HEARTBEAT_S + A.TARGETS_LOG_S,
       lambda: "stale %s vs heartbeat %s + log %s" % (_m and _m.group(1), A.TARGETS_HEARTBEAT_S, A.TARGETS_LOG_S))
+
+# ══ THE MINUTE'S LOAD (host_load, H1-H9) ═══════════════════════════════════════════════════════════════════════════════
+# HostLoad with its clocks injected: perf_counter (`clock`), the process's CPU (`cpu`), the PC's (`pc`, busy and total
+# seconds since boot), threads and windows streaming. A minute fed by hand: ticks 0.25 s apart but three LATE (a gap past
+# 1.5 periods: 0.40, 0.80, 1.30 s), the 1.30 s one clamped by the loop, and one of 0.30 s - 1.2 periods - that is not
+# late; three ticks' work, the worst not the last; two frames not given.
+class _Clk:
+    def __init__(self, v):
+        self.v = v
+
+    def __call__(self):
+        return self.v
+
+
+H_KEYS = ["span_s", "ticks", "late", "gap_ms_mean", "gap_ms_worst", "work_ms_mean", "work_ms_worst", "clamped", "cpu_s",
+          "cpu_pct", "pc_cpu_pct", "sse_dropped", "threads", "sse"]
+hclk, hcpu, hpc = _Clk(100.0), _Clk(5.0), _Clk((10.0, 100.0))
+HL = A.HostLoad(None, period_s=0.25, clock=hclk, cpu=hcpu, pc=hpc, threads=lambda: 7, sse=lambda: 2)
+_gaps = [0.25, 0.25, 0.40, 0.25, 0.80, 0.25, 1.30, 0.25, 0.30]
+_t = 100.25
+HL.tick(_t, False)
+for _g in _gaps:
+    _t += _g
+    HL.tick(_t, _g > 1.0)
+for _w in (0.002, 0.010, 0.004):
+    HL.work(_w)
+HL.dropped()
+HL.dropped()
+hcpu.v, hpc.v = 8.0, (40.0, 200.0)
+h1 = HL.take(160.0)
+check("H1. a minute fed by hand: 10 ticks, 3 LATE (a gap past 1.5 periods - 0.40, 0.80 and 1.30 s against 0.25; 0.30 s "
+      "is not), the worst gap 1300 ms and the mean 450.0, 1 clamped, the work's mean 5.3 ms and worst 10.0, 2 frames not given, the "
+      "console's CPU 3.0 s - 5% of one core over 60 s - the PC's 30%, 7 threads, 2 windows; the fields exactly these",
+      lambda: h1 == {"span_s": 60.0, "ticks": 10, "late": 3, "gap_ms_mean": 450.0, "gap_ms_worst": 1300.0, "work_ms_mean": 5.3,
+                     "work_ms_worst": 10.0, "clamped": 1, "cpu_s": 3.0, "cpu_pct": 5.0, "pc_cpu_pct": 30.0,
+                     "sse_dropped": 2, "threads": 7, "sse": 2} and list(h1) == H_KEYS,
+      lambda: json.dumps(h1))
+hcpu.v, hpc.v = 8.6, (50.0, 300.0)
+h2 = HL.take(220.0)
+HL.tick(_t + 0.25, False)                    # the first tick after a take: its gap is from the last tick before it
+h2b = HL.take(221.0)
+check("H2. the next take starts from ZERO - no ticks, no late, no work, nothing dropped, the means and worsts null "
+      "(never 0) - its CPU from where the last left it (0.6 s, 1%; the PC 10%); a tick after a take counts its gap",
+      lambda: h2["ticks"] == 0 and h2["late"] == 0 and h2["clamped"] == 0 and h2["sse_dropped"] == 0
+      and h2["gap_ms_mean"] is None and h2["gap_ms_worst"] is None and h2["work_ms_mean"] is None
+      and h2["work_ms_worst"] is None and h2["span_s"] == 60.0 and h2["cpu_s"] == 0.6 and h2["cpu_pct"] == 1.0
+      and h2["pc_cpu_pct"] == 10.0 and h2b["ticks"] == 1 and h2b["gap_ms_worst"] == 250.0,
+      lambda: json.dumps([h2, h2b["ticks"], h2b["gap_ms_worst"]]))
+
+
+class _Raiser:
+    def __getattr__(self, name):
+        raise RuntimeError("a load counter fell over")
+
+
+_bad = []
+for _f, _a in ((HL.tick, ("x", False)), (HL.tick, (float("nan"), True)), (HL.tick, (None,)), (HL.work, (-1,)),
+               (HL.work, ("y",)), (HL.work, (float("inf"),)), (HL.dropped, ("z",))):
+    try:
+        _f(*_a)
+    except Exception as e:                   # noqa: BLE001
+        _bad.append("%s%r: %s" % (_f.__name__, _a, e))
+h3 = HL.take(222.0)
+_load0 = A.LOAD
+_raised3 = []
+for _L in (None, _Raiser()):
+    A.LOAD = _L
+    try:
+        _t3 = A.load_tick(True)
+        A.load_work(_t3)
+        A.load_dropped()
+    except Exception as e:                   # noqa: BLE001
+        _raised3.append(repr(e))
+A.LOAD = _load0
+check("H3. a count handed garbage raises nothing and counts nothing (a word, NaN, None, a negative or infinite work, a "
+      "word for a count); and the loop's three counting calls raise nothing with no LOAD or with one that raises - they "
+      "run on the telemetry loop and on a Stop's own thread",
+      lambda: not _bad and not _raised3 and h3["ticks"] == 0 and h3["clamped"] == 0 and h3["work_ms_worst"] is None
+      and h3["sse_dropped"] == 0 and isinstance(_t3, float),
+      lambda: "raised: %s %s; after: %s" % (_bad, _raised3, json.dumps(h3)))
+
+LH = new_log()
+HW = A.HostLoad(LH, period_s=0.25, clock=_Clk(10.0), cpu=_Clk(1.0), pc=_Clk(None), threads=lambda: 3, sse=lambda: 0)
+HW.clock.v = 70.0
+HW.tick(69.0, False)
+w4 = HW.write()
+LH.quiet_on("home and idle")
+HW.tick(69.5, False)
+HW.clock.v = 130.0
+HW.write()
+w4b = HW.take(131.0)
+q4 = kinds(LH, "host_load")
+check("H4. write() puts ONE host_load through LOG.routine - the record take() made - and while QUIET nothing is written "
+      "(the counts start again all the same: the record after a quiet covers its own minute); no PC figure is null",
+      lambda: len(q4) == 1 and q4[0]["ticks"] == 1 and q4[0]["span_s"] == 60.0 and q4[0]["pc_cpu_pct"] is None
+      and w4["ticks"] == 1 and w4b["ticks"] == 0 and w4b["span_s"] == 1.0,
+      lambda: "written %s; after the quiet write %s" % (json.dumps(q4), json.dumps(w4b)))
+check("H5. a recorder gap drops the load records first, as the other samples: host_load and client:perf are among "
+      "GAP_SAMPLE_KINDS (tests/log_survives.py 5g drives it)",
+      lambda: {"host_load", "client:perf"} <= set(A.SessionLogger.GAP_SAMPLE_KINDS),
+      lambda: A.SessionLogger.GAP_SAMPLE_KINDS)
+
+LT6 = new_log()
+_hs0 = A.HOST_LOAD_S
+A.HOST_LOAD_S = 0.05
+HT = A.HostLoad(LT6, pc=_Clk(None)).start()
+_ok6 = until(lambda: len(kinds(LT6, "host_load")) >= 2, 5.0)
+_names6 = [t.name for t in threading.enumerate()]
+HT.stop()
+time.sleep(0.3)
+_n6 = len(kinds(LT6, "host_load"))
+time.sleep(0.3)
+_n6b = len(kinds(LT6, "host_load"))
+A.HOST_LOAD_S = _hs0
+check("H6. its own thread, 'host-load', writes one every HOST_LOAD_S (60 s; 0.05 here) and stops when told",
+      lambda: _ok6 and "host-load" in _names6 and _n6 == _n6b and A.HOST_LOAD_S == 60.0,
+      lambda: "written %s; threads %s; after stop %d then %d" % (_ok6, [n for n in _names6 if "load" in n], _n6, _n6b))
+
+_off7 = A.SessionLogger(enabled=False, log_dir=STATE.path("logs_off7"), quiet_after_s=600)
+_l7a = A.host_load_start(_off7)
+_g7a = A.LOAD
+LT7 = new_log()
+_l7b = A.host_load_start(LT7)
+_g7b = A.LOAD
+_names7 = [t.name for t in threading.enumerate()]
+if _l7b is not None:
+    _l7b.stop()
+A.LOAD = _load0
+check("H7. main() starts it only while recording (host_load_start): with the recording off LOAD is None and nothing "
+      "counts; with it on, LOAD is the HostLoad the loop counts into, its thread running",
+      lambda: _l7a is None and _g7a is None and isinstance(_l7b, A.HostLoad) and _g7b is _l7b and "host-load" in _names7,
+      lambda: "off: %r; on: %r" % (_g7a, _g7b))
+
+_pc = A.host_pc_reader()
+_p0 = _pc() if _pc else None
+time.sleep(0.3)
+_p1 = _pc() if _pc else None
+if os.name == "nt":
+    _pct8 = 100.0 * (_p1[0] - _p0[0]) / (_p1[1] - _p0[1]) if _p1 and _p0 and _p1[1] > _p0[1] else None
+    _real8 = (isinstance(_p0, tuple) and 0 <= _p0[0] <= _p0[1] and _p1[1] > _p0[1] and _pct8 is not None
+              and 0.0 <= _pct8 <= 100.0)
+else:
+    _pct8 = _p1
+    _real8 = _pc is None or isinstance(_p1, float)
+_avg8 = A.HostLoad(None, clock=_Clk(0.0), pc=lambda: 42.25).take(60.0)["pc_cpu_pct"]
+_err8 = A.HostLoad(None, clock=_Clk(0.0), pc=lambda: 1 / 0, cpu=lambda: 1 / 0).take(60.0)
+check("H8. the PC's own CPU is READ: on Windows GetSystemTimes' busy and total seconds since boot, two reads 0.3 s apart "
+      "a share between 0 and 100% (elsewhere the load average per core); a reader that answers a share is taken as it "
+      "is, one that raises is null, never a fault",
+      lambda: _real8 and _avg8 == 42.2 and _err8["pc_cpu_pct"] is None and _err8["cpu_s"] is None and _err8["cpu_pct"] is None,
+      lambda: "PC %s -> %s (%s); share %s; raising %s" % (_p0, _p1, _pct8, _avg8, json.dumps(_err8)))
+
+_n9 = len(A.ENGINE._subscribers)
+_q9 = [A.ENGINE.subscribe(), A.ENGINE.subscribe(), A.ENGINE.subscribe()]
+H9 = A.HostLoad(None, pc=lambda: None)
+time.sleep(0.5)
+h9 = H9.take()
+for _q in _q9:
+    A.ENGINE.unsubscribe(_q)
+h9b = H9.take()
+check("H9. by default the console's CPU is its OWN (process_time): half a second asleep is next to none, where the wall "
+      "clock would say half a second; the windows streaming are the 4 Hz stream's subscribers; the threads are counted",
+      lambda: h9["span_s"] >= 0.4 and h9["cpu_s"] is not None and h9["cpu_s"] < 0.25 and h9["sse"] == _n9 + 3
+      and h9b["sse"] == _n9 and isinstance(h9["threads"], int) and h9["threads"] >= 1,
+      lambda: "%s; after the three left: %s" % (json.dumps(h9), h9b["sse"]))
 
 _strict_bad = []
 for _lg in _LOGS:

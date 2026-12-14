@@ -185,6 +185,28 @@ export function slowLaw(slowBlock) {
 }
 
 /**
+ * THE HULL'S SPEED-UP from a vessel's `maneuvering.speedup` block (2026-12-13, the plan of 2026-12-12, step 9), or null.
+ * Every hull gained speed at the core's one flat 1.5 kn/s, kept "only for want of a measurement"; the figure is the
+ * vessel file's now (required there: asv_console.py validate_vessel), 1.5 and `measured: false` in every shipped file
+ * until a hull's own logs say otherwise. `ramp` is m/s per second; `top` (m/s, from an optional top_kn) is the speed the
+ * gain tails off toward - speedStep. NULL FOR WHATEVER THE SERVER REFUSES, AND NEVER A THROW, as slowLaw: a hand-built
+ * V.VESSEL with no such block (many suites' worlds) is then the caller's own ramp, as every hull was. REAL NUMBERS ONLY,
+ * as asv_console.py apply_vessel reads them (UP_LAW): `+` and float() coerce different strings.
+ * @returns {{ramp, top, measured, source}|null}  ramp in m/s per s, top in m/s or null
+ */
+export function upLaw(upBlock) {
+  const b = upBlock;
+  if (!b || typeof b !== "object") return null;
+  const num = (x) => typeof x === "number";
+  if (!num(b.ramp_kn_s) || !(b.top_kn == null || num(b.top_kn))) return null;
+  if (!(b.ramp_kn_s > 0) || !isFinite(b.ramp_kn_s) || !(b.top_kn == null || (b.top_kn > 0 && isFinite(b.top_kn)))) return null;
+  // (ramp_kn_s x 0.514444) FIRST, then x dt in speedStep: today's order of multiplication, so a hull at 1.5 walks
+  // byte for byte as the core's ramp did (turns.js flownTrack; tests/corner_slow.js 1-7, 28, 28d)
+  return { ramp: b.ramp_kn_s * 0.514444, top: b.top_kn == null ? null : b.top_kn * 0.514444,
+           measured: b.measured === true, source: b.source || null };
+}
+
+/**
  * Distance and time to slow from `v0` to `v1` (m/s) IN GEAR, under law `law` (slowLaw) - or null when there is
  * nothing to shed (she is already at or below the speed it would leave her at). `v1` is raised to idle + the margin
  * when it asks for less: `v1eff` says what was actually answered.
@@ -210,9 +232,14 @@ export function slowRun(v0, v1, law) {
  * her speed for a dead time - `law.lag`, ramped in over SLOW_LAG_RAMP_MS above the target, fixed in `st.lag` when the
  * cut begins and NOT restarted while it lasts - then dv/dt = -(v^2 - U^2)/Lg, stepped by its exact solution
  * v = U / tanh(atanh(U/v0) + U t/Lg), so a cut at a constant target lands where slowRun says to within a tick. The
- * governor catches her at the target. EVERYTHING ELSE is the engine's ramp, `rampMs` m/s per second, as it always was:
- * a speed-up, a hull with no law, and a cut below idle + margin - a STOP, which she cannot make in gear and which was
- * never measured.
+ * governor catches her at the target.
+ *
+ * A SPEED-UP IS THE HULL'S OWN, `up` (upLaw, 2026-12-13): with no top she gains `up.ramp` flat, caught at the order;
+ * with one the gain tails off toward it, dv/dt = ramp x (1 - (v/top)^2), stepped by its exact solution
+ * v = top x tanh(atanh(v0/top) + ramp t/top), caught at the order - and at or past her top she gains nothing, asked
+ * BEFORE atanh (Math.atanh(1) is Infinity here; Python's math.atanh(1.0) raises, so the server asks it first too).
+ * EVERYTHING ELSE is the engine's ramp, `rampMs` m/s per second, as it always was: a speed-up given no `up`, a hull with
+ * no law, and a cut below idle + margin - a STOP, which she cannot make in gear and which was never measured.
  *
  * ⚠ A CUT THAT FOLLOWS A STOP STARTS WITH NO DEAD TIME. Coming down on the ramp (a stop) the throttle is already off,
  * so `st.lag` is left at 0 there rather than null: when the target then rises to LOW while she is still above it - the
@@ -221,8 +248,9 @@ export function slowRun(v0, v1, law) {
  * Without it, in the first cut of this step, the farthest she overshot a hold point grew from 12.4 to 15.7 m arriving
  * at 7 kn and from 24.5 to 33.1 m at 14 kn (calm water).
  * @param st  {lag: number|null} - the walk's own state, one object per walk
+ * @param up  the hull's speed-up (upLaw), optional - absent or null, a speed-up is `rampMs`
  */
-export function speedStep(v, want, dt, st, law, rampMs) {
+export function speedStep(v, want, dt, st, law, rampMs, up) {
   if (law && want >= law.U + SLOW_IDLE_MARGIN_MS && v > want) {
     if (st.lag == null) st.lag = law.lag * Math.min(1, (v - want) / SLOW_LAG_RAMP_MS);   // the cut begins
     const used = Math.min(dt, st.lag);
@@ -233,7 +261,13 @@ export function speedStep(v, want, dt, st, law, rampMs) {
     return v;
   }
   st.lag = want < v ? 0 : null;                                   // coming down on the ramp: the throttle is off
-  return v + Math.max(-rampMs * dt, Math.min(rampMs * dt, want - v));
+  if (up && up.top != null && want > v) {                         // a speed-up that tails off toward her top
+    if (!(v < up.top)) return v;                                  // at or past it she gains nothing - asked BEFORE atanh
+    const nv = up.top * Math.tanh(Math.atanh(v / up.top) + up.ramp * dt / up.top);
+    return nv >= want ? want : nv;                                // caught at the order
+  }
+  const rise = up ? up.ramp : rampMs;                             // a speed-up: the hull's own figure; down: the ramp
+  return v + Math.max(-rampMs * dt, Math.min(rise * dt, want - v));
 }
 
 /**

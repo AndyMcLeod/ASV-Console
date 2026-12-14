@@ -7,6 +7,9 @@
 // (nor a chart read's elapsed counter, 1b), a History row that merges into an existing one is not re-posted, the guard
 // bar posts its message only when it changes, the LINES tick posts only while a run is under way, with the coverage run.
 // The mission record's new streams (client:model, chart_ink, ais_model, guard_level) are tests/page_model_posts.js's.
+// THE PAGE'S OWN LOAD (6-6g, 2026-12-13): the page's own perf functions with its clocks, document, PerformanceObserver and
+// heap stubbed - one client:perf a minute, its figures as fed, null where the browser offers none, from a chart window
+// on the control port and never while quiet.
 //
 //   node tests/page_log_posts.js      # exit 0 = pass, 1 = fail
 // ASV_HTML points this at a SIDECAR copy for a mutation run.
@@ -180,6 +183,162 @@ console.log("The page posts its own card data into the session log, on change:")
 check("5. the tickers are installed beside consoleHealth's: the guard bar every 2 s, the LINES table every 30 s",
       () => /setInterval\(logGuardChange, 2000\)/.test(H) && /setInterval\(logLinesTick, 30000\)/.test(H),
       "setInterval(logGuardChange, 2000) / setInterval(logLinesTick, 30000)");
+
+// ── 6. THE PAGE'S OWN LOAD, ONCE A MINUTE (client:perf, 2026-12-13) ──────────────────────────────────────────────────
+// The world's clocks: Date.now (the span, the lag, the time hidden) and performance.now (a frame's and a redraw's time).
+function perfWorld(o) {
+  o = o || {};
+  const posts = [], warns = [], listeners = {}, observers = [];
+  const env = { D: 1.8e12, P: 5000, vis: "visible", S: o.S || { run: "running" }, SUPERVISES: o.SUPERVISES !== false,
+                sup: o.sup !== false, track: new Array(900) };
+  const fetch = (url, opts) => { posts.push({ url, body: JSON.parse(opts.body) }); return { catch() {} }; };
+  const Date = { now: () => env.D };
+  const performance = { now: () => env.P };
+  if (o.memory !== false) performance.memory = { usedJSHeapSize: 92.5 * 1048576 };
+  const document = { get visibilityState() { return env.vis; }, addEventListener: (k, f) => { listeners[k] = f; } };
+  let PerformanceObserver;
+  if (o.observer === "throws") {
+    PerformanceObserver = function () { throw new Error("not here"); };
+    PerformanceObserver.supportedEntryTypes = ["longtask"];
+  } else if (o.observer !== false) {
+    PerformanceObserver = function (cb) { this.cb = cb; this.observe = (opts) => observers.push({ cb, opts }); };
+    PerformanceObserver.supportedEntryTypes = ["mark", "longtask"];
+  }
+  const console = { warn: (...a) => warns.push(a.join(" ")), error: () => {} };
+  // eslint-disable-next-line no-new-func
+  const W = new Function("fetch", "Date", "performance", "document", "PerformanceObserver", "console", "env", `"use strict";
+    const UIROLE = "main", CLIENT_ID = "tabPERF0001";
+    const supervising = () => env.sup;
+    ${decl(/^const PERF_LOG_MS = [^;]+;/m)}
+    ${decl(/^let perfAcc = null;/m)}
+    ${decl(/^let perfLongOk = false;/m)}
+    ${["logClient", "recNum", "perfNow", "perfHidden", "perfReset", "perfFrameIn", "perfFrameOut", "perfRender", "perfGap",
+       "perfVisibility", "perfLong", "perfStart"].map(grab).join("\n")}
+    ${grab("perfTick").replace("function perfTick(now){", "function perfTick(now){ const S = env.S, SUPERVISES = env.SUPERVISES, track = env.track;")}
+    return { perfStart, perfTick, perfFrameIn, perfFrameOut, perfRender, perfGap, perfVisibility, perfLong,
+             longOk: () => perfLongOk, acc: () => perfAcc, PERF_LOG_MS };`)(fetch, Date, performance, document,
+                                                                         PerformanceObserver, console, env);
+  const frame = (ms, lag) => { const t0 = W.perfFrameIn({ type: "state", server_t: (env.D - lag) / 1000 }); env.P += ms; W.perfFrameOut(t0); };
+  const redraw = (ms) => { const t0 = env.P; env.P += ms; W.perfRender(t0); };
+  const flip = (vis) => { env.vis = vis; listeners.visibilitychange && listeners.visibilitychange(); };
+  return { W, env, posts, warns, listeners, observers, frame, redraw, flip, perf: () => posts.filter((x) => x.body.kind === "perf").map((x) => x.body.data) };
+}
+const MIN = 60000;
+const PERF_KEYS = ["span_s", "frames", "frame_ms_mean", "frame_ms_worst", "render_n", "render_ms_mean", "render_ms_worst", "long_n",
+                   "long_ms", "long_worst_ms", "heap_mb", "lag_ms_min", "lag_ms_max", "timer_gap_ms_worst", "hidden_s", "role", "sup", "track"];
+{
+  const P = perfWorld();
+  P.W.perfStart();
+  const D0 = P.env.D;
+  for (let i = 0; i < 240; i++) P.frame(i === 7 || i === 100 ? 40 : 4, 5 + (i % 26));       // two slow frames; lag 5..30 ms
+  for (let i = 0; i < 260; i++) P.redraw(i === 50 ? 9 : 2);
+  for (let i = 0; i < 100; i++) P.W.perfGap(i === 60 ? 2400 : 500);
+  P.observers[0].cb({ getEntries: () => [{ duration: 60 }, { duration: 120 }, { duration: 1460 }] });
+  const quietFrames = P.posts.length;
+  P.env.D = D0 + 10000; P.flip("hidden");
+  P.env.D = D0 + 30000; P.flip("visible");                                  // 20 s off the screen
+  P.env.D = D0 + MIN;
+  const r6 = P.W.perfTick();
+  const want6 = { span_s: 60, frames: 240, frame_ms_mean: 4.3, frame_ms_worst: 40, render_n: 260, render_ms_mean: 2, render_ms_worst: 9,
+                  long_n: 3, long_ms: 1640, long_worst_ms: 1460, heap_mb: 92.5, lag_ms_min: 5, lag_ms_max: 30,
+                  timer_gap_ms_worst: 2400, hidden_s: 20, role: "main", sup: true, track: 900 };
+  check("6. 240 frames, 260 redraws and the stall timer's ticks post NOTHING; the 60 s tick posts ONE client:perf - the "
+        + "frames' mean and worst (two slow ones), the redraws', the long tasks fed to the observer, the heap, the stream's "
+        + "least and greatest lag, the worst timer gap, 20 s hidden across two flips, the role, that it supervises, the "
+        + "trail's length - its fields exactly these, in this order",
+        () => quietFrames === 0 && P.perf().length === 1 && JSON.stringify(r6) === JSON.stringify(want6)
+              && JSON.stringify(Object.keys(P.perf()[0])) === JSON.stringify(PERF_KEYS),
+        () => "posts before the tick " + quietFrames + "; " + JSON.stringify(r6));
+
+  P.env.D = D0 + 2 * MIN;
+  const r6b = P.W.perfTick();
+  check("6b. the next tick starts from ZERO - no frames or redraws (their mean and worst null, never 0), no long task (0: the "
+        + "observer runs and saw none), no lag, no timer gap, nothing hidden",
+        () => r6b && r6b.frames === 0 && r6b.frame_ms_mean === null && r6b.frame_ms_worst === null && r6b.render_n === 0
+              && r6b.render_ms_mean === null && r6b.render_ms_worst === null && r6b.long_n === 0 && r6b.long_ms === 0
+              && r6b.long_worst_ms === 0 && r6b.lag_ms_min === null && r6b.lag_ms_max === null
+              && r6b.timer_gap_ms_worst === null && r6b.hidden_s === 0 && r6b.span_s === 60 && P.perf().length === 2,
+        () => JSON.stringify(r6b));
+
+  // late and hidden: a hidden tab's timer fires about once a minute, and late
+  P.env.D = D0 + 2 * MIN + 150000;
+  const r6d = P.W.perfTick();                                               // 150 s since the last
+  P.env.D += 10000; P.flip("hidden");
+  P.env.D += 50000;
+  const r6d2 = P.W.perfTick();                                              // hidden 50 s of its 60, and still hidden
+  P.env.D += MIN;
+  const r6d3 = P.W.perfTick();                                              // hidden the whole minute
+  P.env.D += 30000; P.flip("visible"); P.env.D += 30000;
+  const r6d4 = P.W.perfTick();
+  check("6c. a tick that fires late says the span it really covers (150 s); the time hidden is counted only while hidden, "
+        + "across a tick - 50 s of a minute, then the whole of the next, then 30 s - and never while on screen",
+        () => r6d && r6d.span_s === 150 && r6d.hidden_s === 0 && r6d2 && r6d2.hidden_s === 50 && r6d3 && r6d3.hidden_s === 60
+              && r6d4 && r6d4.hidden_s === 30,
+        () => JSON.stringify([r6d && r6d.span_s, r6d && r6d.hidden_s, r6d2 && r6d2.hidden_s, r6d3 && r6d3.hidden_s, r6d4 && r6d4.hidden_s]));
+
+  // a second caller inside the minute
+  P.env.D += 20000;
+  const r6e = P.W.perfTick();
+  check("6d. a second call inside the minute adds no record (the tick is gated on its span: half a minute)",
+        () => r6e === null && P.perf().length === 6, () => "second call " + JSON.stringify(r6e) + "; records " + P.perf().length);
+}
+{
+  const P = perfWorld({ observer: false, memory: false });
+  P.W.perfStart();
+  P.frame(4, 10);
+  P.env.D += MIN;
+  const r = P.W.perfTick();
+  const T = perfWorld({ observer: "throws" });
+  T.W.perfStart();
+  T.env.D += MIN;
+  const rt = T.W.perfTick();
+  check("6e. a browser that offers no long-task observer and no heap figure: long_n, long_ms, long_worst_ms and heap_mb are "
+        + "null, NEVER 0 (a null is not 'no load'); one whose observer throws is the same, said as a warning, nothing thrown; "
+        + "one that offers it observes the long tasks",
+        () => r && r.long_n === null && r.long_ms === null && r.long_worst_ms === null && r.heap_mb === null && r.frames === 1
+              && P.W.longOk() === false && rt && rt.long_n === null && T.W.longOk() === false && T.warns.length === 1
+              && (() => { const O = perfWorld(); O.W.perfStart(); return O.W.longOk() === true && O.observers.length === 1
+                                                                  && O.observers[0].opts.type === "longtask" && typeof O.listeners.visibilitychange === "function"; })(),
+        () => JSON.stringify([r, rt, T.warns]));
+}
+{
+  const Q = perfWorld({ S: { run: "running", log_quiet: true } });
+  Q.W.perfStart();
+  Q.frame(4, 10);
+  Q.env.D += MIN;
+  const rq = Q.W.perfTick();
+  Q.env.S = { run: "running", log_quiet: false };
+  Q.frame(4, 10); Q.frame(4, 10);
+  Q.env.D += MIN;
+  const rq2 = Q.W.perfTick();
+  const V = perfWorld({ SUPERVISES: false });                               // the controls window, or the read-only port
+  V.W.perfStart();
+  V.env.D += MIN;
+  const rv = V.W.perfTick();
+  const U = perfWorld({ sup: false });                                       // a chart window on the control port, not holding the post
+  U.W.perfStart();
+  U.env.D += MIN;
+  const ru = U.W.perfTick();
+  check("6f. nothing while the recording is quiet - the minute starts again all the same, so the next covers its own "
+        + "frames - nothing from a window that cannot supervise (the controls window, the read-only port: SUPERVISES), "
+        + "and a chart window on the control port that does not hold the post posts, saying so",
+        () => rq === null && Q.perf().length === 1 && rq2 && rq2.frames === 2 && rq2.span_s === 60
+              && rv === null && V.posts.length === 0 && ru && ru.sup === false && U.perf().length === 1,
+        () => JSON.stringify({ quiet: rq, next: rq2 && rq2.frames, controls: rv, notHolding: ru && ru.sup }));
+}
+{
+  const conn = grab("connect"), onf = grab("onFrame"), rnd = grab("render"), stall = grab("stallWatch");
+  check("6g. WIRED: connect() starts it and sets ONE 60 s timer (perfStart, setInterval(perfTick, PERF_LOG_MS)) with no "
+        + "catch of its own; onFrame times onState inside its try; render() times itself from its first line to its last; "
+        + "stallWatch hands the gap of every tick; each behind a typeof, for the suites that lift them",
+        () => /\n\s*perfStart\(\);/.test(conn) && (conn.match(/setInterval\(perfTick, PERF_LOG_MS\);/g) || []).length === 1
+              && !/catch/.test(conn) && /PERF_LOG_MS = 60 \* 1000;/.test(H)
+              && /try\{\s*const perfT0 = typeof perfFrameIn === "function" \? perfFrameIn\(m\) : null;[^\n]*\n\s*onState\(m\);\s*if\(perfT0 != null\) perfFrameOut\(perfT0\);/.test(onf)
+              && /^function render\(\)\{\s*const perfT0 = typeof perfRender === "function" \? perfNow\(\) : null;/.test(rnd)
+              && /if\(perfT0 != null\) perfRender\(perfT0\);\s*\}$/.test(rnd)
+              && /stallLast = now;\s*if\(gap && typeof perfGap === "function"\) perfGap\(gap\);/.test(stall),
+        () => "");
+}
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

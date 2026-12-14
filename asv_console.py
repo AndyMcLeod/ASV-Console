@@ -436,6 +436,10 @@ COAST_LENGTH_M = None
 # {"U": idle m/s, "Lg": decay length m, "lag": dead time s}. None means this hull sheds a commanded
 # speed change on the engine's ramp, as every hull did before 2026-10-03 - see speed_step_kn.
 SLOW_LAW = None
+# The active vessel's SPEED-UP (maneuvering.speedup, required in every vessel file since 2026-12-13): {"ramp": kn/s,
+# "top": kn or None}. None only for a vessel dict that was never validated (a suite's hand-built hull) - and then a
+# speed-up is the core's SPEED_RAMP_KN_S, as every hull's was before. See speed_step_kn.
+UP_LAW = None
 MAX_TURN_RATE_DEG_S = 60.0
 # Energy model: "battery" (draining voltage) or "fuel" (diesel liters burned).
 POWER_TYPE = "battery"
@@ -880,6 +884,7 @@ _VESSEL_SCHEMA = [
     ("maneuvering.approach_m", (int, float)),
     ("maneuvering.lookahead_m", (int, float)),
     ("maneuvering.arrival_radius_m", (int, float)),
+    ("maneuvering.speedup.ramp_kn_s", (int, float)),     # the hull's own speed-up, kn/s (validate_vessel: measured, top_kn)
     ("autopilot.xte_ki_deg", (int, float)),
     ("autopilot.xte_i_max_deg", (int, float)),
     ("planning.nogo_buffer_m", (int, float)),
@@ -892,6 +897,12 @@ _VESSEL_SCHEMA = [
 # was a list nothing could hold: 1e300 raised OverflowError out of apply_vessel and 1e9 asked for the machine's
 # memory, where every other wrong number is refused in a sentence. 100 kn is past any hull this console models.
 SPEED_HIGH_MAX_KN = 100.0
+
+# HOW FAR ABOVE HER HIGHEST SPEED A SPEED-UP'S TOP MAY SIT, AT LEAST, KNOTS (2026-12-13; maneuvering.speedup.top_kn). A
+# speed-up that tails off toward a top only approaches it, so a top at or under a speed she is ordered at is a speed she
+# never reaches - the order would hang just short of it for ever. The 0.25 kn of the slow-down's idle margin
+# (SLOW_IDLE_MARGIN_KN, defined with the throttle - after this, and after the vessel is first loaded at import).
+SPEEDUP_TOP_MARGIN_KN = 0.25
 
 # The `power` block is validated conditionally on power.type (see validate_vessel).
 _POWER_BATTERY_SCHEMA = [
@@ -1108,6 +1119,24 @@ def validate_vessel(v, source="<vessel>"):
         if not _finite_number(kn):
             raise ValueError("%s: propulsion.speeds_kn.%s must be a finite number (got %s) - every entry in speeds_kn "
                              "is a speed she can be ordered at" % (source, key, _got(kn)))
+    # THE HULL'S SPEED-UP (2026-12-13, the plan of 2026-12-12, step 9): maneuvering.speedup, REQUIRED - the core's flat
+    # 1.5 kn/s was every hull's speed-up, kept "only for want of a measurement", and a vessel's figures live in its file.
+    # ramp_kn_s is a schema entry (above: present, a number, finite) with its range below (> 0). `measured` says whether
+    # the figures were measured on this hull - a boolean, by a rule of its own: _check_fields refuses every bool, so a
+    # schema entry would refuse true and false alike. (Strict here only: coast.measured and slowdown.measured are read
+    # with `!!` on the page and not validated.) An optional top_kn, toward which the gain tails off, must be a finite
+    # number - asked BEFORE any comparison, which an integer past a float's range would raise - and above every speed she
+    # can be ordered at by SPEEDUP_TOP_MARGIN_KN, or she would never reach that speed.
+    sp_up = v["maneuvering"]["speedup"]
+    if not isinstance(sp_up.get("measured"), bool):
+        raise ValueError("%s: maneuvering.speedup.measured must be true or false - whether ramp_kn_s (and top_kn) were "
+                         "measured on this hull (got %s)" % (source, _got(sp_up.get("measured"))))
+    if "top_kn" in sp_up:
+        top_floor = max(v["propulsion"]["speeds_kn"].values()) + SPEEDUP_TOP_MARGIN_KN
+        if not (_finite_number(sp_up["top_kn"]) and sp_up["top_kn"] >= top_floor):
+            raise ValueError("%s: maneuvering.speedup.top_kn must be a number of at least %g kn, %g above her highest "
+                             "speed - a speed-up that tails off toward it never reaches a speed at or above it (got %s)"
+                             % (source, top_floor, SPEEDUP_TOP_MARGIN_KN, _got(sp_up["top_kn"])))
     # OPTIONAL SHAFT AND SPEED ORDER (2026-11-29, Andy: "Generate an interface that allows the user to select speed over
     # ground and allows the SRPM to change in order to achieve the ordered speed"). propulsion.shaft is the hull's shaft
     # RPM against her speed through the water - [rpm, kn] points, both rising, joined by straight lines - and
@@ -1177,6 +1206,7 @@ def validate_vessel(v, source="<vessel>"):
     rng = [("hull.loa_m", 0, False), ("hull.beam_m", 0, False), ("hull.above_water_h_m", 0, False),
            ("hull.draft_m", 0, False), ("hull.wind_cd", 0, True), ("hull.hull_cd", 0, False),
            ("propulsion.speeds_kn.survey", 0, False), ("maneuvering.max_turn_rate_deg_s", 0, False),
+           ("maneuvering.speedup.ramp_kn_s", 0, False),
            ("maneuvering.lookahead_m", 0, False), ("autopilot.xte_ki_deg", 0, True),
            ("autopilot.xte_i_max_deg", 0, True), ("planning.nogo_buffer_m", 0, True),
            ("planning.under_keel_clearance_m", 0, True)]
@@ -1223,8 +1253,21 @@ def load_vessel(vessel_id):
     return validate_vessel(v, source=os.path.basename(path))
 
 
+_VESSELS_UNOFFERED = {}     # file name -> why list_vessels left it out, as last said (each said once, until it changes)
+
+
+def _vessel_unoffered(name, why):
+    """SAY WHICH FILE THE PICKER LEAVES OUT, AND WHY (2026-12-13): one line on the console's window, once a file and
+    reason. The picker skipped a vessel file that did not load without a word, so a hull of the operator's own simply
+    was not there - and with maneuvering.speedup required since that day, every file written before it would vanish
+    the same way. Asked on every GET /api/vessel, so said only when the reason is new."""
+    if _VESSELS_UNOFFERED.get(name) != why:
+        _VESSELS_UNOFFERED[name] = why
+        print("[vessel] %s is not offered in the vessel picker: %s" % (name, why), file=sys.stderr)
+
+
 def list_vessels():
-    """[{id,name,class}] for every valid vessels/*.json (invalid ones skipped)."""
+    """[{id,name,class}] for every valid vessels/*.json (invalid ones skipped - and said, _vessel_unoffered)."""
     out = []
     try:
         names = sorted(n for n in os.listdir(VESSELS_DIR) if n.endswith(".json"))
@@ -1234,10 +1277,23 @@ def list_vessels():
         try:
             with open(os.path.join(VESSELS_DIR, name), "r", encoding="utf-8") as f:
                 v = json.load(f)
-            validate_vessel(v, source=name)
-            out.append({"id": v["id"], "name": v["name"], "class": v.get("class", "")})
-        except (OSError, ValueError, RecursionError):      # (RecursionError: json.load, on a file nested too deeply)
+        except OSError as e:
+            _vessel_unoffered(name, "it could not be read (%s)" % (e.strerror or type(e).__name__))
             continue
+        except RecursionError:                              # json.load, on a file nested too deeply
+            _vessel_unoffered(name, "invalid JSON (nested too deeply to read)")
+            continue
+        except ValueError as e:
+            _vessel_unoffered(name, "invalid JSON (%s)" % e)
+            continue
+        try:
+            validate_vessel(v, source=name)
+        except ValueError as e:                             # its own words name the file first: said once
+            why = str(e)
+            _vessel_unoffered(name, why[len(name) + 2:] if why.startswith(name + ": ") else why)
+            continue
+        _VESSELS_UNOFFERED.pop(name, None)                  # mended: should it break again, that is said again
+        out.append({"id": v["id"], "name": v["name"], "class": v.get("class", "")})
     return out
 
 
@@ -1247,7 +1303,7 @@ def apply_vessel(v):
     global WP_APPROACH_M, WP_LOOKAHEAD_M, XTE_KI_DEG, XTE_I_MAX_DEG
     global BOAT_LEN_M, BOAT_BEAM_M, BOAT_ABOVE_H, BOAT_DRAFT_M, WIND_CD, HULL_CD
     global WIND_A_SIDE, WIND_A_FRONT, HULL_A_LAT, MAX_TURN_RATE_DEG_S, DRAIN_IDLE, DRAIN_LOAD
-    global COAST_LENGTH_M, SLOW_LAW, SHAFT, SOG_KEYS
+    global COAST_LENGTH_M, SLOW_LAW, UP_LAW, SHAFT, SOG_KEYS
     global SPAWN_LAT, SPAWN_LON, ARRIVAL_DEFAULT_M, NOGO_BUFFER_DEFAULT_M
     global POWER_TYPE, FUEL_CAPACITY_L, FUEL_BURN_IDLE, FUEL_BURN_FULL, FUEL_BURN_EXP
     global FUEL_WARN_FRAC, FUEL_CRIT_FRAC, UNDER_KEEL_CLEARANCE_M, MIN_NAV_DEPTH_M
@@ -1348,6 +1404,23 @@ def apply_vessel(v):
                     and _idle > 0 and _lg > 0 and _lag >= 0 else None)
     except (KeyError, TypeError, ValueError, AttributeError):
         SLOW_LAW = None
+    # THE HULL'S SPEED-UP (2026-12-13, the plan of 2026-12-12, step 9): maneuvering.speedup, read with the same refusals
+    # as coast.js `upLaw` - the page's corner walk takes the same step (turns.js flownTrack -> coast.js speedStep), and the
+    # two must gain speed alike or the walk certifies corners she rounds faster than it says. RE-DERIVED ON EVERY VESSEL
+    # SWITCH, here, beside SLOW_LAW: a value derived once at import goes stale on a live switch (the HULL_A_LAT trap).
+    # validate_vessel has refused every malformed block of a FILE; this degrade is for a dict that was never validated,
+    # which is then the core's ramp (UP_LAW None), as every hull's speed-up was before. Real numbers only, as above.
+    _u = m.get("speedup")
+    try:
+        _ok = (isinstance(_u, dict) and _real(_u.get("ramp_kn_s"))
+               and (_u.get("top_kn") is None or _real(_u.get("top_kn"))))
+        _ramp = float(_u["ramp_kn_s"]) if _ok else 0.0
+        _top = (None if _u.get("top_kn") is None else float(_u["top_kn"])) if _ok else None
+        UP_LAW = ({"ramp": _ramp, "top": _top}
+                  if _ok and math.isfinite(_ramp) and _ramp > 0 and (_top is None or (math.isfinite(_top) and _top > 0))
+                  else None)
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        UP_LAW = None
     NOGO_BUFFER_DEFAULT_M = float(pl["nogo_buffer_m"])
     UNDER_KEEL_CLEARANCE_M = float(pl["under_keel_clearance_m"])
     MIN_NAV_DEPTH_M = BOAT_DRAFT_M + UNDER_KEEL_CLEARANCE_M   # water shallower than this is nogo
@@ -1640,7 +1713,7 @@ class SessionLogger:
     # hull, the plan) is the first of the held, so it is the first thing in the file when it opens.
     # tests/log_survives.py
     REOPEN_WAITS = (0.0, 1.0, 2.0, 5.0, 10.0, 30.0)
-    GAP_SAMPLE_KINDS = ("state", "telemetry", "env", "targets", "track_info")
+    GAP_SAMPLE_KINDS = ("state", "telemetry", "env", "targets", "track_info", "host_load", "client:perf")
     GAP_HOLD_B = 8 << 20            # bytes of lines held through one gap, of every kind ...
     GAP_EVENT_B = 2 << 20           # ... and this many more of events alone, past which an event is lost too
     GAP_BATCH_N = 200               # held lines written between two takes of the lock
@@ -2803,6 +2876,35 @@ def _harbor_m(v):
     return int(round(v))
 
 
+# THE END WAIT (2026-12-13, the plan of 2026-12-12): the plan's `end_wait_min` - the minutes she holds at the end of a
+# Go-To, a Transit or a passage's arrival before End of plan RTH sends her home; 0 or none is no wait, and the end-of-plan
+# return fires as it always has - and `end_wait`, the wait standing at such an end, {boot, run_seq, start, until}, start
+# and until on THIS console's clock (server_t). The page decides and writes both (static/asv.html endWaitMinOf,
+# endWaitLets); the console carries them as it carries passage_hold, and publishes both on every state frame from the
+# stored plan (plan_end_wait), as it does End of plan, so every tab judges one wait by one value and one clock. A save
+# with a bad number of minutes is refused (check_plan_body); a file holding one reads as 0.
+END_WAIT_MAX_MIN = 240
+
+
+def _end_wait_min(v):
+    """The plan's End wait, whole minutes (halves up, as the page rounds): what it holds if that is a number of minutes
+    from 0 to END_WAIT_MAX_MIN, else 0 - no wait."""
+    if not _finite_number(v) or not 0 <= v <= END_WAIT_MAX_MIN:
+        return 0
+    return int(math.floor(v + 0.5))
+
+
+def _end_wait_rec(v):
+    """The wait standing at her end as the page wrote it - {boot, run_seq, start, until} - or None when `v` is not one."""
+    if not isinstance(v, dict):
+        return None
+    b, q, a, u = v.get("boot"), v.get("run_seq"), v.get("start"), v.get("until")
+    if not isinstance(b, str) or isinstance(q, bool) or not isinstance(q, int) or not _finite_number(a) \
+            or not _finite_number(u) or u < a:
+        return None
+    return {"boot": b, "run_seq": q, "start": float(a), "until": float(u)}
+
+
 def speed_step_key(kn):
     """The operator's whole-knot speed nearest `kn` knots, inside the hull's range, as its SPEED_KN key ("7"), or
     None on a hull with no steps. Halves round up (4.5 kn becomes 5), then the range holds it: BEN's 5.5 kn survey
@@ -2933,6 +3035,10 @@ def check_plan_body(m):
     if v is not None and (not _finite_number(v) or not HARBOR_M_MIN <= v <= HARBOR_M_MAX):
         raise PlanRefused("harbor_m must be a distance in meters from %d to %d, or none (got %s) - nothing was saved"
                           % (HARBOR_M_MIN, HARBOR_M_MAX, _got(v)))
+    v = m.get("end_wait_min")
+    if v is not None and (not _finite_number(v) or not 0 <= v <= END_WAIT_MAX_MIN):
+        raise PlanRefused("end_wait_min must be a number of minutes from 0 to %d, or none (got %s) - nothing was saved"
+                          % (END_WAIT_MAX_MIN, _got(v)))
     rev = m.get("rev")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 0):
         raise PlanRefused("rev must be the revision of the plan this edit was made to (got %r) - "
@@ -3949,6 +4055,8 @@ def load_mission(refresh=True):
             "buffer_m": m.get("buffer_m", NOGO_BUFFER_DEFAULT_M),
             # the knots a speed zone with no number is flown at (2026-11-20)
             "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
+            # the End wait and the wait standing at her end (2026-12-13) - carried in both dicts, see plan_end_wait
+            "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),
             # operator MIN DEPTH (m) - a routing floor for EVERY behavior, not just
             # survey coverage (2026-09-07). The client takes the deeper of this and the
             # hull's own navigability limit, so a value below what the hull needs cannot
@@ -4008,6 +4116,7 @@ def load_mission(refresh=True):
     view = {"waypoints": [], "lines": [], **_radii_of({}), "speed": "survey",
             "speeds": _norm_speeds(None), "completion": "rth",
             "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN, "harbor_kn": None, "harbor_m": None,
+            "end_wait_min": 0, "end_wait": None,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
             "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
             "rev": 0}
@@ -4025,6 +4134,27 @@ _PLAN_COMPLETION = "rth"
 
 def plan_completion():
     return _PLAN_COMPLETION
+
+
+def plan_end_wait():
+    """(minutes, record) - the plan's End wait and the wait standing at her end, for the state frame. From the last plan
+    read or written (_MISSION_CACHE: the 4 Hz loop never touches the disk), as plan_completion answers from its cache;
+    (0, None) before any plan is read. It cannot raise: a frame is never taken down by a field of it."""
+    try:
+        c = _MISSION_CACHE
+        if not isinstance(c, dict):
+            return 0, None
+        return _end_wait_min(c.get("end_wait_min")), _end_wait_rec(c.get("end_wait"))
+    except Exception:
+        return 0, None
+
+
+def _end_wait_clause():
+    """The run note's word on the End wait (2026-12-13): with End of plan RTH and a wait set, what End of plan does at the
+    end of this Go-To or Transit; else nothing, and the sentence is the one it always was."""
+    n = plan_end_wait()[0]
+    return ("; End of plan RTH waits %d min there (End wait) before it sends her home" % n
+            if n and plan_completion() == "rth" else "")
 
 
 def save_mission(m):
@@ -4052,6 +4182,7 @@ def save_mission(m):
                        else "rth"),
         "buffer_m": m.get("buffer_m", 3.0),
         "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
+        "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),   # see load_mission
         "min_depth_m": m.get("min_depth_m", 2.0),
         "lead_mode": ("s" if m.get("lead_mode") == "s" else "m"),
         "lead_in": m.get("lead_in", 0),
@@ -6351,11 +6482,15 @@ def _enc_tile_build_child(tile):
     if left > 0:
         cmd += ["--enc-down-s", "%.1f" % left]
     try:
-        r = subprocess.run(cmd, timeout=ENC_TILE_BUILD_TIMEOUT_S, cwd=APP_DIR)
-    except subprocess.TimeoutExpired:
+        # (what it says, captured: printed after its name through the console's own streams - logs/console.log)
+        r = subprocess.run(cmd, timeout=ENC_TILE_BUILD_TIMEOUT_S, cwd=APP_DIR, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, env=_child_env())
+    except subprocess.TimeoutExpired as e:
+        _child_said("chart tile worker", e.output)
         return dict(fail, note="the chart read for this tile ran past %d s" % ENC_TILE_BUILD_TIMEOUT_S)
     except OSError as e:
         return dict(fail, note="the chart reader could not be started (%s)" % e)
+    _child_said("chart tile worker", getattr(r, "stdout", None))
     got = _read_tile_jsonl(out) if r.returncode == 0 else None
     if got is None:
         for f in (out, gout):
@@ -7314,9 +7449,12 @@ def _grid_make(tile, key):
     cmd = [sys.executable, os.path.abspath(__file__), "--enc-grid-worker",
            "--tile=" + ",".join(repr(float(v)) for v in tile), "--enc-dir", ENC_DIR, "--out", out]
     try:
-        r = subprocess.run(cmd, timeout=ENC_TILE_BUILD_TIMEOUT_S, cwd=APP_DIR)
+        r = subprocess.run(cmd, timeout=ENC_TILE_BUILD_TIMEOUT_S, cwd=APP_DIR, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, env=_child_env())      # (captured: _child_said, below)
     except (subprocess.TimeoutExpired, OSError) as e:
+        _child_said("chart grid worker", getattr(e, "output", None))
         return None, "the grid for this tile could not be made (%s)" % type(e).__name__
+    _child_said("chart grid worker", getattr(r, "stdout", None))
     got = _grid_read(out) if r.returncode == 0 else None
     if got is None:
         try:
@@ -8505,12 +8643,14 @@ COAST_END_KN = 1.0            # a coast hands back to powered control here - see
                               # a coast without a speed floor never ends.
 SPENT_SET_TAU_S = 5.0         # the cap after a spent coast reads the set low-passed over this long, never tick by
                               # tick (SimVcu.tick: a speed that follows the set a tick late makes her bow hunt)
-SPEED_RAMP_KN_S = 1.5         # the engine's ramp on a speed change (turns.js SPEED_RAMP_KN_S)
+SPEED_RAMP_KN_S = 1.5         # the engine's ramp on a STOP, and on a slow-down on a hull with no law (turns.js
+                              # SPEED_RAMP_KN_S) - never measured. A speed-up is the hull's own since 2026-12-13
+                              # (maneuvering.speedup, UP_LAW); this is it only for a dict that was never validated.
 SLOW_IDLE_MARGIN_KN = 0.25    # coast.js SLOW_IDLE_MARGIN_MS: in gear she cannot be cut below idle + this
 SLOW_LAG_RAMP_KN = 0.5        # coast.js SLOW_LAG_RAMP_MS: the dead time is whole from this far over the target
 
 
-def speed_step_kn(v_kn, want_kn, dt, lag_left=None, law=None):
+def speed_step_kn(v_kn, want_kn, dt, lag_left=None, law=None, up=None):
     """ONE TICK OF THE THROTTLE: -> (speed kn, dead time left in the cut, or None).
 
     ⚠ THE SAME STEP AS coast.js `speedStep`, which the page's corner walk (turns.js flownTrack) takes,
@@ -8526,9 +8666,19 @@ def speed_step_kn(v_kn, want_kn, dt, lag_left=None, law=None):
     exact solution v = U / tanh(atanh(U/v0) + U t/Lg) so the answer does not depend on the tick. The
     governor catches her at the target.
 
-    EVERYTHING ELSE IS THE ENGINE'S RAMP, as it was: a speed-up, a hull with no law, and a cut below
-    idle + margin - a STOP, which she cannot make in gear and which was never measured (the neutral
-    coast is a different maneuver, and the drift-in has its own branch in tick).
+    A SPEED-UP IS THE HULL'S OWN (2026-12-13, the plan of 2026-12-12, step 9): `up` is UP_LAW, from the
+    vessel file's maneuvering.speedup - {"ramp": kn/s, "top": kn or None}. With no top she gains `ramp`
+    kn/s, flat, caught at the order: the core's old law with the hull's figure (1.5 in every shipped
+    file, unmeasured, so nothing moved). With a top the gain tails off toward it, dv/dt = ramp x
+    (1 - (v/top)^2), stepped by its exact solution v = top x tanh(atanh(v0/top) + ramp t/top), caught at
+    the order - and AT OR PAST HER TOP SHE GAINS NOTHING, asked BEFORE atanh, in the page's arithmetic
+    (m/s, as the floor below): math.atanh(1.0) RAISES where JavaScript's Math.atanh(1) answers Infinity, so
+    without it a tick at her top would end the simulator's loop, not merely part from the walk.
+
+    EVERYTHING ELSE IS THE ENGINE'S RAMP, SPEED_RAMP_KN_S, as it was: a speed-up given no `up` (a hull dict
+    never validated), a slow-down on a hull with no law, and a cut below idle + margin - a STOP, which she
+    cannot make in gear and which was never measured (the neutral coast is a different maneuver, and the
+    drift-in has its own branch in tick).
 
     ⚠ A CUT THAT FOLLOWS A STOP STARTS WITH NO DEAD TIME: coming down on the ramp the throttle is
     already off, so the dead time left is 0, not None, and a target that then rises to LOW while she is
@@ -8553,7 +8703,14 @@ def speed_step_kn(v_kn, want_kn, dt, lag_left=None, law=None):
             if v_kn <= want_kn:
                 return want_kn, None                     # caught at the target: the cut is over
             return v_kn, lag_left
-    return (v_kn + clamp(want_kn - v_kn, -SPEED_RAMP_KN_S * dt, SPEED_RAMP_KN_S * dt),
+    if up and up["top"] is not None and want_kn > v_kn:  # a speed-up that tails off toward her top
+        if not v_kn * 0.514444 < up["top"] * 0.514444:  # at or past it she gains nothing - asked BEFORE atanh
+            return v_kn, None
+        top = up["top"]
+        v_kn = top * math.tanh(math.atanh(v_kn / top) + up["ramp"] * dt / top)
+        return (want_kn if v_kn >= want_kn else v_kn), None   # caught at the order
+    rise = up["ramp"] if up else SPEED_RAMP_KN_S         # a speed-up: the hull's own figure; down: the ramp
+    return (v_kn + clamp(want_kn - v_kn, -SPEED_RAMP_KN_S * dt, rise * dt),
             0.0 if want_kn < v_kn else None)             # coming down on the ramp: the throttle is off
 LEEWAY_CAP_MS = 0.9           # cap the set (~1.75 kn) - only bites in extreme conditions,
                               # so normal gusts still modulate the set (-> the wander)
@@ -10761,7 +10918,8 @@ class SimVcu(VcuLink):
         # ── SPEED: THE THROTTLE (RAMP, OR A CUT IN GEAR), OR HULL-GOVERNED DECAY WHILE COASTING
         #
         # The flat 1.5 kn/s ramp is what an ENGINE does to a speed change, and it stays the
-        # default for a speed-up, for a stop, and for every hull with no measured slow-down. A
+        # default for a stop and for every hull with no measured slow-down; a speed-up is the
+        # hull's own, from its vessel file (maneuvering.speedup, 1.5 unmeasured today). A
         # hull that declares one (the DriX, 2026-10-03) takes a commanded CUT in gear - a dead
         # time, then a decay toward her idle speed - see speed_step_kn. A coast is not a speed
         # change - it is the absence of one - and the hull, not the governor, decides how the way
@@ -10805,8 +10963,9 @@ class SimVcu(VcuLink):
             # 5.7 m where her own logs say 13 s and 32.5 m - so a sim rehearsal of the AIS guard, which now
             # budgets the measured law, slowed ~90 m out and crept the rest at LOW. One step, shared with
             # the page's corner walk: speed_step_kn.
+            # A SPEED-UP is the hull's own (UP_LAW, maneuvering.speedup, 2026-12-13): read once a tick, beside SLOW_LAW.
             self.sog_kn, self._slow_lag = speed_step_kn(self.sog_kn, target_kn, dt,
-                                                        self._slow_lag, SLOW_LAW)
+                                                        self._slow_lag, SLOW_LAW, UP_LAW)
         # THE SHAFT RPM ORDERED, on a hull with a shaft (2026-11-29): the speed through the water the throttle is asked
         # for, read off her own curve (shaft_rpm_for) - whether that speed is the operator's order held over the ground
         # or one of the console's own through the water. At her idle with the prop stopped (a drift-in) or no way asked;
@@ -11413,10 +11572,11 @@ class Engine:
             try:
                 q.put_nowait(data)
             except queue.Full:
+                load_dropped()                        # the oldest frame, dropped for this one (HostLoad; it raises nothing)
                 try:
                     q.get_nowait(); q.put_nowait(data)
                 except (queue.Empty, queue.Full):     # a second publisher refilled it between the two: this frame is
-                    pass                              # lost to that sleeping tab, not raised out of a Stop (finding 16)
+                    load_dropped()                    # lost to that sleeping tab, not raised out of a Stop (finding 16)
 
     def _push_state(self):
         ev = self.state()
@@ -12042,8 +12202,9 @@ class Engine:
         # existing truthiness exactly - an empty route still falls through to the point - and
         # the `note` below reads `route`, not `r`, so both Go-To sentences are unchanged.
         r = self._sanitize_route(route or [{"lat": lat, "lon": lon}])
-        note = ("Go-To: following the ENC-aware route to the point (%d wpts), will station-keep on arrival." % len(r)
-                if route else "Go-To: driving to point, will station-keep on arrival.")
+        wait = _end_wait_clause()                          # (and the End wait, when one is set - 2026-12-13)
+        note = ("Go-To: following the ENC-aware route to the point (%d wpts), will station-keep on arrival%s." % (len(r), wait)
+                if route else "Go-To: driving to point, will station-keep on arrival%s." % wait)
         self._run_route(r, "goto", note, hold_clear_m, coast_from_m)
 
     def escape(self, lat, lon, hold_clear_m=None):
@@ -12082,7 +12243,7 @@ class Engine:
         clause = _page_clause(note)
         self._run_route(r, "transit",
                         ("Transit: following the route (%d wpts) - %s." % (len(r), clause)) if clause else
-                        "Transit: following the route (%d wpts), will station-keep at the end." % len(r),
+                        "Transit: following the route (%d wpts), will station-keep at the end%s." % (len(r), _end_wait_clause()),
                         hold_clear_m, coast_from_m)
 
     def hold(self, hold_clear_m=None):
@@ -12744,6 +12905,7 @@ class Engine:
             time.sleep(period)
             now = time.monotonic()
             dt = self.clamp_dt(now - last)
+            t_load = load_tick(now - last > self.DT_MAX_S)    # the minute's load, counted (HostLoad); it raises nothing
             last = now
             with self._lock:
                 link = self._link
@@ -12917,6 +13079,7 @@ class Engine:
             self._log_chase()
             self._push_state()
             self._loop_clean()
+            load_work(t_load)
 
     def _link_lost(self, link):
         """MISS_LOST ticks with no frame, under the lock. Link-loss is safe: commanding stops and the failsafe is said -
@@ -13018,6 +13181,7 @@ class Engine:
                 st["battery_state"] = "ok"
         st["unlimited_energy"] = self.energy_override
         lf = self.loop_fault            # read ONCE: the loop can clear it between a test and a copy
+        ew = plan_end_wait()            # ONE read: the minutes and the record are one plan's
         return {
             "type": "state",
             "boot_id": self.boot_id,
@@ -13074,6 +13238,10 @@ class Engine:
             #   run_completion  - what the run in progress does at ITS end (a Go-To
             #                     station-keeps). The RUN MODE readout shows this.
             "completion": plan_completion(),
+            # THE END WAIT (2026-12-13): the plan's minutes and the wait standing at her end, from the stored plan as
+            # `completion` is - so a tab that loaded its plan before the minutes were set judges the one value the
+            # others do, and the record's start and until are judged against server_t, above
+            "end_wait_min": ew[0], "end_wait": ew[1],
             "run_completion": self.run_completion,
             "home": self.home,
             "home_source": self.home_source,      # None (first-fix/manual) | active ROC id
@@ -15630,7 +15798,18 @@ def _host_calls_windows():
     awake = k32.SetThreadExecutionState
     awake.argtypes, awake.restype = [wintypes.DWORD], wintypes.DWORD     # EXECUTION_STATE, a DWORD each way
     fns["SetThreadExecutionState"] = awake
-    out = {"clock": clock, "pair": True, "power": power, "set_state": awake, "fns": fns}
+    sys_times = k32.GetSystemTimes                                       # three FILETIMEs: 100 ns since boot
+    sys_times.argtypes, sys_times.restype = [ctypes.POINTER(ctypes.c_ulonglong)] * 3, wintypes.BOOL
+    fns["GetSystemTimes"] = sys_times
+
+    def pc_times():
+        idle, kern, user = ctypes.c_ulonglong(0), ctypes.c_ulonglong(0), ctypes.c_ulonglong(0)
+        if not sys_times(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
+            raise OSError(ctypes.get_last_error(), "GetSystemTimes failed")
+        total = (kern.value + user.value) / 1e7          # the kernel's time holds the idle time
+        return total - idle.value / 1e7, total
+
+    out = {"clock": clock, "pair": True, "power": power, "set_state": awake, "pc_times": pc_times, "fns": fns}
     try:
         out["settings"] = _host_settings_reader(ctypes, wintypes, uuid, k32, fns)
     except (OSError, AttributeError):             # no powrprof.dll: what the lid and the button do cannot be read
@@ -15640,7 +15819,8 @@ def _host_calls_windows():
 
 def host_calls(os_name=None):
     """The real clocks and system calls HostWatch reads and makes, for this system: {clock, pair, power, settings,
-    set_state, fns}. `clock()` answers (seconds counting the time asleep, seconds not counting it); `pair` says whether
+    set_state, pc_times, fns}. `pc_times()` (Windows; HostLoad's) answers the whole PC's busy and total CPU seconds since
+    boot, summed over its cores. `clock()` answers (seconds counting the time asleep, seconds not counting it); `pair` says whether
     those are a TRUE pair (Windows, Linux) or only the wall clock against the monotonic one; power, settings and
     set_state are None where the call is not to be had. `fns` holds the ctypes functions, so the suite can check what
     was declared of them (tests/host_watch.py 13).
@@ -15654,7 +15834,7 @@ def host_calls(os_name=None):
         return _HOST_CALLS
     name = os.name if os_name is None else os_name
     out = {"clock": lambda: (time.time(), time.monotonic()), "pair": False, "power": None, "settings": None,
-           "set_state": None, "fns": {}}
+           "set_state": None, "pc_times": None, "fns": {}}
     if name == "nt":
         try:
             out.update(_host_calls_windows())
@@ -16869,6 +17049,7 @@ _ais_watchdog = None
 _ais_probe_at = 0.0             # when the service was last asked (monotonic)
 _ais_unwell = 0                 # unwell answers in a row
 _ais_unwell_why = None          # ... and the first one's reason
+_ais_down_why = None            # why the service this console wants is down: the restart's reason, for its log line
 
 
 # WHERE THE SUBSCRIPTION IS, AND WHERE A SPAWN PUT IT (Andy, 2026-10-13: "on spawn, the app should read charts associated
@@ -16938,12 +17119,16 @@ def _port_alive(host, port):
         s.close()
 
 
-def _start_ais_service():
+def _start_ais_service(why=None):
     """Launch the bundled ais_service.py alongside the console so the AIS layer just
     works - no separate command. Skips a remote --ais or an already-running service,
     scopes the aisstream subscription to the operating area (whole lake on a Great
     Lake, else a box around spawn), and is reaped when the console exits (the service
-    runs a --parent-pid watchdog, robust to a hard kill)."""
+    runs a --parent-pid watchdog, robust to a hard kill).
+
+    `why` - the first start, the operating area moved, a restart after an exit or a hang - is handed down by the caller
+    that knows it, and written in the service's log with the time before the child starts (2026-12-13): that log had
+    311 starts and no time on any line, and could not say when one happened, or why."""
     global _ais_proc, _ais_wanted, _ais_sub_bbox
     hp = _ais_local_port()
     if not hp:
@@ -16961,13 +17146,17 @@ def _start_ais_service():
     # Round the spawn - or where a spawn put her since (AIS_AREA, _ais_follow).
     sub = _ais_sub_bbox_for(*(AIS_AREA or (SPAWN_LAT, SPAWN_LON)))
     bbox = "%.4f,%.4f,%.4f,%.4f" % sub
+    log_path = os.path.join(LOG_DIR, "ais_service.log")
     try:
         os.makedirs(LOG_DIR, exist_ok=True)
-        logf = open(os.path.join(LOG_DIR, "ais_service.log"), "a", encoding="utf-8")
+        logf = open(log_path, "a", encoding="utf-8")
     except OSError:
         logf = subprocess.DEVNULL
+    # THE SERVICE IS HANDED ITS LOG'S PATH (--log-file), and opens, appends and closes it for each line: a handle it
+    # inherited and could not open again, killed by a sleep, left its log dead for the rest of its life with nothing to
+    # say so. The handle below still takes what Python cannot route (a fatal interpreter error).
     cmd = [sys.executable, script, "--source", AIS_SOURCE_ARG, "--host", host,
-           "--port", str(port), "--bbox=" + bbox, "--parent-pid", str(os.getpid())]
+           "--port", str(port), "--bbox=" + bbox, "--parent-pid", str(os.getpid()), "--log-file", log_path]
     for spec in AIS_NMEA_SPECS:
         cmd += ["--nmea", spec]
     if AIS_OPENCPN:
@@ -16976,6 +17165,15 @@ def _start_ais_service():
         if h:
             cmd += ["--opencpn-host", h]
         cmd += ["--opencpn-port", p]
+    # ONE TIMED LINE BEFORE THE CHILD STARTS: this console, the port, the box and why (not to DEVNULL, the fallback when
+    # the log cannot be opened - it is a number, not a file)
+    if hasattr(logf, "write"):
+        try:
+            logf.write("%s [console] starting the AIS service (%s): console pid %d, port %d, box %s\n"
+                       % (time.strftime("%Y-%m-%d %H:%M:%S"), why or "no reason given", os.getpid(), port, bbox))
+            logf.flush()
+        except Exception:                         # noqa: BLE001 - a log line never stops the service starting
+            pass
     try:
         with _ais_lock:
             _ais_proc = subprocess.Popen(cmd, cwd=APP_DIR, stdout=logf,
@@ -16987,6 +17185,13 @@ def _start_ais_service():
               % (host, port, AIS_SOURCE_ARG, bbox))
     except Exception as e:
         print("[ais] could not auto-start ais_service.py: %s" % e)
+    finally:
+        # the child has its own copy: this one, kept, was a handle held open in logs/ for the console's whole life
+        if hasattr(logf, "close"):
+            try:
+                logf.close()
+            except Exception:                     # noqa: BLE001
+                pass
 
 
 def _ais_wanted_now(proc):
@@ -17040,6 +17245,7 @@ def _ais_watch_once(now=None):
     restart is waiting out its delay), "restarted", "unwell" (it is running and did not answer well, not yet
     AIS_HUNG_PROBES times in a row) or "hung" (it had not, and was stopped: its restart waits as an exit's does)."""
     global _ais_proc, _ais_down_since, _ais_restart_wait, _ais_restarts, _ais_probe_at, _ais_unwell, _ais_unwell_why
+    global _ais_down_why
     now = time.monotonic() if now is None else now
     with _ais_lock:
         proc = _ais_proc
@@ -17050,6 +17256,7 @@ def _ais_watch_once(now=None):
         if code is not None:
             if _ais_down_since is None:             # set already when the watchdog stopped it as hung (below)
                 _ais_down_since = now
+                _ais_down_why = "a restart after it exited (code %s)" % code
                 print("[ais] the AIS service exited (code %s) - starting it again in %.0f s" % (code, _ais_restart_wait))
                 if LOG is not None:
                     LOG.event("ais_service_exit", code=code, restart_in_s=_ais_restart_wait)
@@ -17059,7 +17266,8 @@ def _ais_watch_once(now=None):
             _ais_down_since = None
             _ais_restart_wait = min(AIS_RESTART_MAX_S, _ais_restart_wait * 2)
             _ais_restarts += 1
-            _start_ais_service()      # replaces _ais_proc when it starts; a failed start leaves the dead one to try again
+            _start_ais_service(_ais_down_why)     # replaces _ais_proc when it starts; a failed start leaves the dead one
+                                                  # to try again
             return "restarted" if _ais_proc is not proc else "down"
         if _ais_unwell == 0 and _ais_started_at is not None and now - _ais_started_at >= AIS_STABLE_S:
             _ais_restart_wait = AIS_RESTART_MIN_S      # it has stayed up, and well: the next failure starts short again
@@ -17088,6 +17296,7 @@ def _ais_watch_once(now=None):
         # (measured on a suspended service, 2026-12-01: timeouts, then "ConnectionRefusedError" at the sixth).
         first = _ais_unwell_why or why
         said = first if why == first else "%s; at the last look %s" % (first, why)
+        _ais_down_why = "a restart after it hung: %s" % first
         print("[ais] the AIS service is running but not working - %s, %d looks in a row - stopping it, starting it "
               "again in %.0f s" % (said, looks, _ais_restart_wait))
         if LOG is not None:
@@ -17146,7 +17355,7 @@ def _rescope_ais_service(at=None):
         if not hp or not _port_alive(*hp):
             break
         time.sleep(0.1)
-    _start_ais_service()
+    _start_ais_service("the operating area moved")
 
 
 def use_state_dir(d):
@@ -17623,6 +17832,372 @@ def install_console_stop(routine):
         return True
     except Exception:                       # noqa: BLE001
         return False
+
+
+# ── THE CONSOLE'S OWN LINES, IN A FILE: logs/console.log (2026-12-13) ────────────────────────────────────────────────
+# Its notes and warnings were print()ed to its window and nowhere else - the recorder's own line saying a recording had
+# stopped, storage, the AIS notes, the startup block, a traceback - so the one line that said the recording had stopped,
+# on the passage the plan of 2026-12-12 was made from, exists nowhere. Everything it prints, stdout and stderr, now
+# also goes to ONE appended file beside the recordings:
+#   * A TEE ON sys.stdout AND sys.stderr (_ConsoleTee): write() hands the text to the real stream FIRST and unchanged -
+#     the window's text is what it was (eleven suites read it: tests/lib/server_log.py) - then gathers whole lines per
+#     thread onto a bounded queue (ConsoleLog.take). Its own part never raises and never touches the file; what the
+#     real stream raises (a window that has gone) is raised as it was, once the line is queued.
+#   * A WRITER THREAD ('console-log') writes a batch every CONSOLE_LOG_BATCH_S: open for append, write, close - no
+#     handle held between batches, so a sleep that kills a handle, or a card pulled and put back, costs a late batch and
+#     nothing else. A file that cannot be written keeps its lines queued (CONSOLE_LOG_QUEUE at most: the oldest are
+#     dropped and counted) and writes them, in order and with the count, once it can.
+#   * ONE HEADER LINE PER START (time, pid, port, session, build); each line 'YYYY-MM-DD HH:MM:SS.mmm :PORT  text' -
+#     the port, for two consoles sharing a state folder. At start a file past CONSOLE_LOG_MAX_MB becomes console.log.1.
+#   * Put on in main() after every one-shot exit (--set-password, a login or --view it cannot use, --fetch-charts,
+#     --help), so none of them makes a file; and not at all under --no-log, which asks for no log of any kind.
+#   * THE LAST FLUSH, from main's shutdown and from atexit, is BOUNDED (CONSOLE_LOG_FLUSH_S): the writer is asked and
+#     waited for, never the drive - a flush that waited on an open that does not answer would hang the shutdown on the
+#     dead drive this file is for.
+#   * A WORKER PROCESS (the chart tile and grid workers) writes to the system's handles, under any Python tee: what it
+#     says is captured and printed through the tee after its name when it ends (_child_said).
+# WHAT IT CANNOT CATCH: output written below Python (a fatal interpreter error); and a hard kill, or a window closed past
+# Windows' five seconds, loses the batch not yet written - a second's worth at most.
+# The file holds full paths (the startup block's 'Recording session to <path>'): it is not served and not tracked.
+# tests/console_log.py
+CONSOLE_LOG_NAME = "console.log"
+CONSOLE_LOG_MAX_MB = 5              # a console.log past this at start is renamed console.log.1 (the one before goes)
+CONSOLE_LOG_QUEUE = 2000            # lines held for the file; past it the oldest are dropped, and counted
+CONSOLE_LOG_BATCH_S = 1.0           # the writer's cadence: what a hard kill can lose
+CONSOLE_LOG_FLUSH_S = 1.0           # the last flush's bound - inside STOP_WAIT_S, with the recorder's own close beside it
+CONSOLE_LOG_PART_MAX = 65536        # a line never ended (print(..., end="")) is queued as it stands past this length
+CONSOLE_LOG_PARTS_MAX = 256         # threads with a line not yet ended; past it every such line is queued as it stands
+
+
+class ConsoleLog:
+    """logs/console.log: the lines the tee hands it (take), written by a thread of its own (start) a batch at a time,
+    and a last flush that never waits longer than it is told (close). `clock` and `opener` are a suite's to replace."""
+
+    def __init__(self, path, port, clock=time.time, opener=open, max_lines=CONSOLE_LOG_QUEUE,
+                 batch_s=CONSOLE_LOG_BATCH_S):
+        self.path = path
+        self.port = port
+        self._clock = clock
+        self._open = opener
+        self._max = max(1, int(max_lines))
+        self._batch_s = batch_s
+        # RE-ENTRANT: a signal handler runs on the main thread between two bytecodes, and one that prints while the
+        # main thread is inside take() would otherwise wait for ever on a lock its own thread holds
+        self._lock = threading.RLock()      # the queue, the lines not yet ended, the counts
+        self._q = collections.deque()       # (seq, t, text), oldest first
+        self._seq = 0
+        self._parts = {}                    # thread ident -> (t of its first piece, the line so far)
+        self.dropped = 0                    # lines dropped from the queue and not yet said in the file
+        self.dropped_total = 0
+        self._flying_hi = 0                 # the newest seq of the batch being written (0: none)
+        self._flying_lost = 0               # that batch's lines dropped from the queue while it was being written
+        self._header = None                 # (t, text): the start's line, written ahead of everything else
+        self._wlock = threading.Lock()      # one write at a time
+        self._cond = threading.Condition()  # the last flush asks the writer (_asked) and waits for it (_served)
+        self._asked = 0
+        self._served = 0
+        self._thread = None
+        self.writes = 0                     # batches the file took, and tries it refused (a suite reads these)
+        self.failures = 0
+
+    def take(self, text):
+        """The tee's part: `text` as it was written, gathered into whole lines for this thread and queued with the time
+        its first piece came. Never raises, never touches the file."""
+        try:
+            if not isinstance(text, str) or not text:
+                return
+            now = self._clock()
+            ident = threading.get_ident()
+            with self._lock:
+                t0, have = self._parts.pop(ident, (now, ""))
+                have += text
+                if "\n" in have:
+                    lines = have.split("\n")
+                    rest = lines.pop()
+                elif len(have) >= CONSOLE_LOG_PART_MAX:
+                    lines, rest = [have], ""
+                else:
+                    lines, rest = [], have
+                for ln in lines:
+                    self._queue(t0, ln.rstrip("\r"))
+                    t0 = now
+                if rest:
+                    if len(self._parts) >= CONSOLE_LOG_PARTS_MAX:
+                        self._parts_out()
+                    self._parts[ident] = (t0, rest)
+        except Exception:                   # noqa: BLE001 - a print must never fail for the file's sake
+            pass
+
+    def cut(self):
+        """This thread's line not yet ended, queued as it stands: the stream under the tee raised, so the print that was
+        writing it stops there and its end of line never comes - the next print would be joined to it. Never raises."""
+        try:
+            with self._lock:
+                part = self._parts.pop(threading.get_ident(), None)
+                if part is not None:
+                    self._queue(part[0], part[1].rstrip("\r"))
+        except Exception:                   # noqa: BLE001
+            pass
+
+    def _parts_out(self):
+        """Every line not yet ended queued as it stands (under _lock): the last flush, or too many threads holding one."""
+        for t, s in sorted(self._parts.values(), key=lambda p: p[0]):
+            self._queue(t, s.rstrip("\r"))
+        self._parts.clear()
+
+    def _queue(self, t, text):
+        """One line onto the queue (under _lock); the oldest dropped past the bound - counted, unless it is in the batch
+        being written (then it is counted only if that write fails)."""
+        if len(self._q) >= self._max:
+            old = self._q.popleft()
+            if old[0] <= self._flying_hi:
+                self._flying_lost += 1
+            else:
+                self.dropped += 1
+                self.dropped_total += 1
+        self._seq += 1
+        self._q.append((self._seq, t, text))
+
+    def _line(self, t, text):
+        try:
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) + ".%03d" % int((t % 1.0) * 1000)
+        except (TypeError, ValueError, OverflowError, OSError):
+            stamp = "(no time)"
+        return "%s :%s  %s\n" % (stamp, self.port, text)
+
+    def _write_some(self):
+        """One batch (under _wlock): the header first when it is due, then the count of any lines dropped, then what is
+        queued - appended in ONE open, write, close. The queue gives up only what the file took. True when nothing is
+        left to write."""
+        with self._lock:
+            batch = list(self._q)
+            dropped = self.dropped
+            head = self._header
+            if not batch and not dropped and head is None:
+                return True
+            self._flying_hi = batch[-1][0] if batch else 0
+            self._flying_lost = 0
+        out = [self._line(head[0], head[1])] if head is not None else []
+        if dropped:
+            out.append(self._line(batch[0][1] if batch else self._clock(),
+                                  "[console.log] %d line(s) before this one were not kept: the file could not be "
+                                  "written, and %d at most are held for it" % (dropped, self._max)))
+        out.extend(self._line(t, s) for _, t, s in batch)
+        ok = False
+        try:
+            d = os.path.dirname(self.path)
+            if d and not os.path.isdir(d):
+                os.makedirs(d, exist_ok=True)
+            with self._open(self.path, "a", encoding="utf-8", errors="replace") as f:
+                f.write("".join(out))
+            ok = True
+        except Exception:                   # noqa: BLE001 - kept, and tried again with the next batch
+            pass
+        with self._lock:
+            if ok:
+                hi = self._flying_hi
+                while self._q and self._q[0][0] <= hi:
+                    self._q.popleft()
+                self.dropped -= dropped
+                if head is not None and self._header is head:
+                    self._header = None
+                self.writes += 1
+            else:
+                self.dropped += self._flying_lost
+                self.dropped_total += self._flying_lost
+                self.failures += 1
+            self._flying_hi = 0
+            self._flying_lost = 0
+            return ok and not self._q and not self.dropped
+
+    def _run(self):
+        while True:
+            with self._cond:
+                if self._asked == self._served:
+                    self._cond.wait(self._batch_s)
+                asked = self._asked
+            try:
+                with self._wlock:
+                    self._write_some()
+            except Exception:               # noqa: BLE001 - the writer outlives a batch that went wrong
+                pass
+            with self._cond:
+                self._served = asked
+                self._cond.notify_all()
+
+    def start(self, header=None):
+        """The writer thread started, and the start's header line set (written first, with the time it was set)."""
+        if header is not None:
+            with self._lock:
+                self._header = (self._clock(), header)
+        if self._thread is None:
+            t = threading.Thread(target=self._run, name="console-log", daemon=True)
+            t.start()
+            self._thread = t
+        return self
+
+    def close(self, wait_s=CONSOLE_LOG_FLUSH_S):
+        """The last flush: every line queued, and every line not yet ended, written now by the writer - waited for
+        `wait_s` at most, whatever the drive does. True when nothing was left unwritten."""
+        try:
+            with self._lock:
+                self._parts_out()
+            if self._thread is None:
+                try:
+                    self.start()            # (the tee was on, the writer not yet started: a console that died early)
+                except Exception:           # noqa: BLE001 - past the interpreter's threads: written here (below)
+                    pass
+            if self._thread is not None and self._thread.is_alive():
+                end = time.monotonic() + wait_s
+                with self._cond:
+                    self._asked += 1
+                    mine = self._asked
+                    self._cond.notify_all()
+                    while self._served < mine:
+                        left = end - time.monotonic()
+                        if left <= 0:
+                            return False
+                        self._cond.wait(left)
+            else:
+                if not self._wlock.acquire(timeout=wait_s):
+                    return False
+                try:
+                    self._write_some()
+                finally:
+                    self._wlock.release()
+            with self._lock:
+                return not self._q and not self.dropped and self._header is None
+        except Exception:                   # noqa: BLE001 - a shutdown never fails for the file's sake
+            return False
+
+
+class _ConsoleTee:
+    """sys.stdout or sys.stderr with logs/console.log behind it (ConsoleLog.take). The real stream is written FIRST and
+    unchanged, and answers everything a stream is asked; `real` may be None (a console with no window: pythonw)."""
+
+    def __init__(self, real, sink):
+        self._real = real
+        self._sink = sink
+
+    def write(self, s):
+        real, err = self._real, None
+        n = len(s) if isinstance(s, str) else 0
+        if real is not None:
+            try:
+                n = real.write(s)
+            except Exception as e:          # noqa: BLE001 - raised as it was, once the line is queued for the file
+                err = e
+        self._sink.take(s)
+        if err is not None:
+            self._sink.cut()                # (the print ends here: its end of line never comes)
+            raise err
+        return n
+
+    def writelines(self, lines):
+        for s in lines:
+            self.write(s)
+
+    def flush(self):
+        if self._real is not None:
+            return self._real.flush()
+        return None
+
+    def isatty(self):
+        return bool(self._real is not None and self._real.isatty())
+
+    def fileno(self):
+        if self._real is None:
+            import io as _io
+            raise _io.UnsupportedOperation("fileno")
+        return self._real.fileno()
+
+    @property
+    def encoding(self):
+        return getattr(self._real, "encoding", None) or "utf-8"
+
+    @property
+    def errors(self):
+        return getattr(self._real, "errors", None) or "strict"
+
+    def __getattr__(self, name):            # buffer, closed, mode, name, writable, reconfigure ... the real stream's own
+        real = self.__dict__.get("_real")
+        if real is None:
+            raise AttributeError(name)
+        return getattr(real, name)
+
+
+CONSOLE_LOG = None                          # main(): the ConsoleLog behind the tee, under --no-log never made
+
+
+def console_log_install(log_dir, port):
+    """The tee put on sys.stdout and sys.stderr, feeding a ConsoleLog on <log_dir>/console.log - renamed console.log.1
+    first when it is past CONSOLE_LOG_MAX_MB. The writer waits for console_log_start (the session's id); what is
+    printed meanwhile is held for it. Never a raise: a console that cannot keep its lines in a file still runs."""
+    global CONSOLE_LOG
+    try:
+        path = os.path.join(log_dir, CONSOLE_LOG_NAME)
+        try:
+            if os.path.getsize(path) > CONSOLE_LOG_MAX_MB * 1024 * 1024:
+                os.replace(path, path + ".1")
+        except OSError:
+            pass
+        cl = ConsoleLog(path, port)
+        sys.stdout = _ConsoleTee(sys.stdout, cl)
+        sys.stderr = _ConsoleTee(sys.stderr, cl)
+        CONSOLE_LOG = cl
+        atexit.register(console_log_close)
+        return cl
+    except Exception:                       # noqa: BLE001
+        return None
+
+
+def console_log_header(port, session):
+    """The start's line: this process, its port, the recording it writes, and the build it runs."""
+    try:
+        g = _git_ident()
+    except Exception:                       # noqa: BLE001
+        g = {}
+    git = (", git %s%s" % (str(g["head"])[:12], " (%s)" % g["branch"] if g.get("branch") else "")
+           if g.get("head") else "")
+    return ("==== the console started: pid %d, port %s, session %s, build %s%s"
+            % (os.getpid(), port, session or "(none)", BUILD.boot, git))
+
+
+def console_log_start(port, session):
+    """The writer started, its header naming this start. Never a raise."""
+    try:
+        if CONSOLE_LOG is not None:
+            CONSOLE_LOG.start(console_log_header(port, session))
+    except Exception:                       # noqa: BLE001
+        pass
+
+
+def console_log_close(wait_s=None):
+    """The last flush (ConsoleLog.close), bounded: from main's shutdown and from atexit."""
+    if CONSOLE_LOG is None:
+        return True
+    return CONSOLE_LOG.close(CONSOLE_LOG_FLUSH_S if wait_s is None else wait_s)
+
+
+def _child_said(name, out):
+    """What a worker process wrote, printed through this console's own streams - and so into logs/console.log - each
+    line after the worker's name. A child writes to the system's handles, under any Python tee: its traceback was in the
+    window and nowhere else, beside the parent's 'the chart reader failed (exit N)'. Never a raise."""
+    try:
+        if not out:
+            return
+        text = out.decode("utf-8", "replace") if isinstance(out, (bytes, bytearray)) else str(out)
+        for ln in text.splitlines():
+            if ln.strip():
+                print("[%s] %s" % (name, ln), file=sys.stderr, flush=True)
+    except Exception:                       # noqa: BLE001
+        pass
+
+
+def _child_env():
+    """A worker's environment: this one's, its output unbuffered - captured through a pipe, a child's stdout is held
+    in a buffer, and one killed at its timeout would lose what it had said."""
+    return dict(os.environ, PYTHONUNBUFFERED="1")
 
 
 def _log_head_addr(path):
@@ -18216,6 +18791,205 @@ register_target_sensor("ais", _ais_targets)
 register_target_sensor("roc", _roc_targets)
 
 
+# ── THE MINUTE'S LOAD (host_load, 2026-12-13; the plan of 2026-12-12, L4) ────────────────────────────────────────────
+# Nothing in a recording said how loaded the PC or the console was: a gap in the 4 Hz loop is clamped to DT_MAX_S and
+# nothing said it happened, or how late any tick ran - and the operator's word of a long passage was that it seemed to
+# overload the processors, which nothing could show either way. The loop now COUNTS (load_tick, load_work) and
+# _publish counts the frames a slow window was not given (load_dropped); a thread of HostLoad's own writes ONE ROUTINE
+# record a minute - nothing while quiet - and starts the counts again. The page's own minute is client:perf.
+# ⚠ THE COUNTING NEVER RAISES AND NEVER WRITES. It runs on the telemetry loop, where a raise is a loop_fault and a CONSOLE
+# FAULT on the page, and in _publish, which a Stop's and an E-STOP's _push_state run on their own threads - a full queue
+# once made a Stop that had reached the link answer 500 (tests/run_link_control.py 19). LOAD may be None: no recording,
+# or a suite that drives the loop without one. tests/target_record.py H1-H9, tests/run_link_control.py 17g2, 19b.
+HOST_LOAD_S = 60.0               # one host_load record this often
+LOAD_LATE_X = 1.5                # a tick is LATE when its gap from the last passes this many periods (half a period late)
+LOAD = None                      # main()'s HostLoad (host_load_start), only while recording
+
+
+def host_pc_reader():
+    """The whole PC's CPU for HostLoad: () -> (busy_s, total_s) since boot, summed over the cores (Windows'
+    GetSystemTimes, host_calls) - or () -> a percentage, the one-minute load average per core (os.getloadavg,
+    elsewhere) - or None where neither is to be had."""
+    t = host_calls().get("pc_times")
+    if t is not None:
+        return t
+    la = getattr(os, "getloadavg", None)
+    if la is None:
+        return None
+    return lambda: 100.0 * la()[0] / (os.cpu_count() or 1)
+
+
+def _sse_count():
+    """How many windows hold the 4 Hz stream now."""
+    e = ENGINE
+    return len(e._subscribers) if e is not None else None
+
+
+class HostLoad:
+    """The console's minute: the 4 Hz loop's ticks, how late they ran and how long their work took, the ticks clamped
+    (simulated time lost), the console's CPU and the whole PC's, its threads, the windows streaming and the frames a
+    slow one was not given. COUNTED by the loop through load_tick / load_work / load_dropped, each under a lock and
+    raising nothing; WRITTEN by write(), once every HOST_LOAD_S on a thread of its own ('host-load'), as a ROUTINE record:
+    nothing while quiet, and the counts start again either way, so the record after a quiet covers its own minute.
+    The clocks are injected for the suite (tests/target_record.py H1-H9); perf_counter, because on Windows `monotonic`
+    steps in 15.6 ms ticks."""
+
+    def __init__(self, log, period_s=None, clock=None, cpu=None, pc=None, threads=None, sse=None):
+        self.log = log
+        self.period_s = float(period_s) if period_s else 1.0 / Engine.TICK_HZ
+        self.clock = clock or time.perf_counter
+        self.cpu = cpu or time.process_time              # this process only, of one core: the browser is not in it
+        self.pc = host_pc_reader() if pc is None else pc
+        self.threads = threads or threading.active_count
+        self.sse = sse or _sse_count
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._last = None
+        self._begin(self.clock(), self._read(self.cpu), self._read(self.pc))
+
+    @staticmethod
+    def _read(fn):
+        try:
+            return fn() if fn is not None else None
+        except Exception:                     # noqa: BLE001 - a figure that cannot be read is null, never a fault
+            return None
+
+    def _begin(self, now, cpu, pc):
+        self._t0, self._cpu0, self._pc0 = now, cpu, pc
+        self._ticks = self._late = self._clamped = self._dropped = 0
+        self._gaps = self._works = 0
+        self._gap_sum = self._gap_max = self._work_sum = self._work_max = 0.0
+
+    def tick(self, now, clamped=False):
+        """One tick of the loop at `now` (perf_counter); `clamped` when its gap passed DT_MAX_S. Raises nothing."""
+        try:
+            now = float(now)
+            if not math.isfinite(now):
+                return
+            with self._lock:
+                self._ticks += 1
+                if clamped:
+                    self._clamped += 1
+                last, self._last = self._last, now
+                if last is not None and now >= last:
+                    gap = now - last
+                    self._gaps += 1
+                    self._gap_sum += gap
+                    self._gap_max = max(self._gap_max, gap)
+                    if gap > LOAD_LATE_X * self.period_s:
+                        self._late += 1
+        except Exception:                     # noqa: BLE001 - counting never takes the loop down
+            pass
+
+    def work(self, s):
+        """How long one tick's work took, in seconds. Raises nothing."""
+        try:
+            s = float(s)
+            if not (math.isfinite(s) and s >= 0):
+                return
+            with self._lock:
+                self._works += 1
+                self._work_sum += s
+                self._work_max = max(self._work_max, s)
+        except Exception:                     # noqa: BLE001
+            pass
+
+    def dropped(self, n=1):
+        """A frame a window's full queue was not given. Raises nothing."""
+        try:
+            with self._lock:
+                self._dropped += int(n)
+        except Exception:                     # noqa: BLE001
+            pass
+
+    def take(self, now=None):
+        """The record for the span since the last take, and the counts started again from zero."""
+        now = self.clock() if now is None else now
+        cpu1, pc1 = self._read(self.cpu), self._read(self.pc)
+        with self._lock:
+            span = now - self._t0
+            cpu_s = cpu1 - self._cpu0 if isinstance(cpu1, (int, float)) and isinstance(self._cpu0, (int, float)) else None
+            pc_pct = None
+            if isinstance(pc1, tuple) and isinstance(self._pc0, tuple):
+                d_total = pc1[1] - self._pc0[1]
+                pc_pct = 100.0 * (pc1[0] - self._pc0[0]) / d_total if d_total > 0 else None
+            elif isinstance(pc1, (int, float)):
+                pc_pct = pc1
+            def ms(v):
+                return _rec_num(v * 1000.0, 1)
+            rec = {"span_s": _rec_num(span, 1), "ticks": self._ticks, "late": self._late,
+                   "gap_ms_mean": ms(self._gap_sum / self._gaps) if self._gaps else None,
+                   "gap_ms_worst": ms(self._gap_max) if self._gaps else None,
+                   "work_ms_mean": ms(self._work_sum / self._works) if self._works else None,
+                   "work_ms_worst": ms(self._work_max) if self._works else None,
+                   "clamped": self._clamped, "cpu_s": _rec_num(cpu_s, 2),
+                   "cpu_pct": _rec_num(100.0 * cpu_s / span, 1) if cpu_s is not None and span > 0 else None,
+                   "pc_cpu_pct": _rec_num(pc_pct, 1), "sse_dropped": self._dropped}
+            self._begin(now, cpu1, pc1)
+        rec["threads"] = self._read(self.threads)
+        rec["sse"] = self._read(self.sse)
+        return rec
+
+    def write(self):
+        """One host_load record through LOG.routine, which writes nothing while quiet (and the counts start again)."""
+        rec = self.take()
+        if self.log is not None:
+            self.log.routine("host_load", rec)
+        return rec
+
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True, name="host-load").start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+
+    def _loop(self):
+        while not self._stop.wait(HOST_LOAD_S):
+            try:
+                self.write()
+            except Exception:                 # noqa: BLE001 - the record never stops for one bad minute
+                pass
+
+
+def load_tick(clamped):
+    """The telemetry loop's tick, counted into LOAD; answers the time now (perf_counter) for load_work. TOTAL: LOAD may
+    be None, or one that raises - the loop is never taken down by its own count."""
+    now = time.perf_counter()
+    try:
+        if LOAD is not None:
+            LOAD.tick(now, clamped)
+    except Exception:                         # noqa: BLE001
+        pass
+    return now
+
+
+def load_work(since):
+    """The tick's work, from `since` (load_tick's answer), counted into LOAD. TOTAL, as load_tick."""
+    try:
+        if LOAD is not None:
+            LOAD.work(time.perf_counter() - since)
+    except Exception:                         # noqa: BLE001
+        pass
+
+
+def load_dropped():
+    """A frame a slow window was not given (_publish), counted into LOAD. TOTAL: a Stop's or an E-STOP's _push_state
+    publishes on its own thread, and a raise here would answer that Stop 500 (tests/run_link_control.py 19b)."""
+    try:
+        if LOAD is not None:
+            LOAD.dropped()
+    except Exception:                         # noqa: BLE001
+        pass
+
+
+def host_load_start(log):
+    """main()'s: the console's HostLoad, counted into by the loop and written by its own thread - only while recording."""
+    global LOAD
+    LOAD = HostLoad(log).start() if log is not None and log.enabled else None
+    return LOAD
+
+
 def main():
     global AIS_BASE, AIS_COLLECT_RADIUS_KM, AIS_SHOW_RADIUS_KM
     global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN
@@ -18296,7 +19070,8 @@ def main():
                     help="prefetch chart tiles around a position into charts/ and exit")
     ap.add_argument("--zooms", default="8-16", help="zoom range for --fetch-charts (default 8-16)")
     ap.add_argument("--no-log", action="store_true",
-                    help="disable the session recorder (logs/*.jsonl for future playback)")
+                    help="disable the session recorder (logs/*.jsonl for future playback) and logs/console.log, the "
+                         "file that keeps what this window says")
     ap.add_argument("--no-keep-awake", action="store_true",
                     help="do not ask Windows to keep this PC awake while she is armed or a run is in progress "
                          "(every console a suite starts passes it: tests/lib/console_state.py)")
@@ -18410,6 +19185,13 @@ def main():
         print("done: %d fetched, %d cached, %d failed" % (f, c, x))
         return
 
+    # THE CONSOLE'S OWN LINES IN logs/console.log (2026-12-13): the tee goes on HERE, after every one-shot exit above
+    # (--set-password, a login or --view it cannot use, --fetch-charts; --help is parse_args'), so none of them makes a
+    # file - and not at all under --no-log, which asks for no log of any kind. Its writer starts once the session has
+    # its id (below); what is printed meanwhile - the AIS service's start - is held for it.
+    if not args.no_log:
+        console_log_install(LOG_DIR, args.port)
+
     # Session recorder: capture every command/setting/action + telemetry trace
     # for a future playback mode. Created here (not at import) so --help /
     # --fetch-charts never spawn a log file. Best-effort; never fatal.
@@ -18460,7 +19242,7 @@ def main():
     if AIS_OPENCPN and "opencpn" not in AIS_SOURCE_ARG:
         AIS_SOURCE_ARG += ",opencpn"
     if not args.no_ais_service:
-        _start_ais_service()                      # bundled AIS provider - no separate command
+        _start_ais_service("the first start")     # bundled AIS provider - no separate command
     # A selected ROC owns HOME, resolved by the Engine on every telemetry tick (see
     # Engine._run). In sim, steam every ACTIVE ship ROC on its own heading/speed so
     # Return-to-Home against a MOVING recovery point can be exercised with no hardware.
@@ -18473,7 +19255,8 @@ def main():
     # log_dir PASSED, not defaulted: the default was bound when the class was defined, before
     # --state-dir could move LOG_DIR (review #16).
     LOG = SessionLogger(enabled=not args.no_log, log_dir=LOG_DIR, quiet_after_s=args.log_quiet_s)
-    swept = _sweep_leftovers()                    # what a killed process left behind (finding 28)
+    console_log_start(args.port, LOG.session_id)  # logs/console.log's writer, its header naming this session
+    swept = _sweep_leftovers()                   # what a killed process left behind (finding 28)
     if swept:
         print("[state] %d temp file(s) a killed process had left were removed" % len(swept), file=sys.stderr)
     STORAGE.start()                               # sizes of logs/ and charts/, and a warning when a drive runs low
@@ -18571,6 +19354,7 @@ def main():
         ENGINE.connect(args.transport, args.vcu, args.vcu_port, args.transport)
     # the targets of every registered sensor, round the boat, written by the console - only while recording (A10)
     targets_rec = TargetRecorder(LOG).start() if LOG.enabled else None
+    host_load_start(LOG)        # the minute's load - the 4 Hz loop, the console's and the PC's CPU - only while recording
 
     print("ASV Simulator Console serving at %s" % url)
     print("  Vessel: %s (%s)" % (VESSEL["name"], VESSEL["id"]))
@@ -18672,6 +19456,8 @@ def main():
         try:
             if targets_rec is not None:
                 targets_rec.stop()
+            if LOAD is not None:
+                LOAD.stop()
             # ⚠ THE RUN ENDS AS "session_end" BEFORE THE DISCONNECT: disconnect() pushes a frame with run "idle", and
             # a run ended by it would read as the boat having stopped, when it was the console that went
             if LOG is not None:
@@ -18691,6 +19477,7 @@ def main():
                 else:
                     LOG.event("session_end")
                 LOG.close()
+            console_log_close()             # the last lines into logs/console.log (bounded) - before the routine returns
         finally:
             stopped.set()                   # the routine Windows is waiting in may return: the session has ended
 
