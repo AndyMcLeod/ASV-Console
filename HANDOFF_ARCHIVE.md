@@ -20,6 +20,10 @@ Four spans, after the handoffs written since:
 
 ## 2026-12-14 — NORWAY'S DEPTH DATA IS READ WHERE NO NOAA ENC COVERS THE WATER, AND SAID TO BE NO CHART
 
+COMMITTED as `e404202` THROUGH THE HOOK, no --no-verify: all 212 suites passed in 39 minutes, on part 1 and the survey-area
+fix together. A first run failed in chart_source_card.js and page_model_posts.js, whose stand-ins for the page had not been
+given what Norway added: grep `tests/` for every page function a change touches, and run those suites, before the hook.
+
 Part 2 of the operator's "chart sources beyond NOAA's ENCs" (part 1, the Dutch and German charts, is the entry below).
 Norway sells its ENCs; its mapping authority gives away the depth data they are drawn from (CC BY 4.0, "not approved for
 navigation"), and its coastal agency the marks (NLOD 2.0). The band `enc_no` stands last, after every one of NOAA's, the
@@ -68,6 +72,9 @@ out: Finland's depths, EuRIS (it forbids automated access) and the worldwide dep
 rock.
 
 ## 2026-12-14 — WHERE NO NOAA ENC COVERS THE WATER, THE DUTCH AND GERMAN CHARTS ARE READ, AND SAID TO BE NO NOAA ENC
+
+COMMITTED as `733c101` THROUGH THE HOOK on `6c3edcb`, all 211 suites; then rebased onto the survey-area fix (`e953406`) as
+`f0ffd49`, its conflicts in these notes and the built technical manual only. A rebase runs no hook: part 2's run covered both.
 
 Part 1 of two. The operator asked for chart sources beyond NOAA's ENCs, NGA's included, and to "ALWAYS default to the
 NOAA ENC" wherever one covers the water; they approved both parts of the plan on 2026-12-14 ("Yes, both parts"). Part 2,
