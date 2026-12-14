@@ -44,15 +44,20 @@ F = {
 
 
 def _record(fields, ddr=False):
-    """One ISO 8211 record from [(tag, field bytes ending in FT)]: leader, directory, field area."""
-    dir_, area = b"", b""
+    """One ISO 8211 record from [(tag, field bytes ending in FT)]: leader, directory, field area. A record past 99,999
+    bytes does not fit the leader's five digits: its length is written 00000, as ISO 8211 has it, and its directory's
+    lengths and positions are as wide as the largest needs."""
+    area = b"".join(data for _tag, data in fields)
+    w = max(5, len(str(len(area))))
+    dir_, at = b"", 0
     for tag, data in fields:
-        dir_ += tag.encode() + b"%05d" % len(data) + b"%05d" % len(area)
-        area += data
+        dir_ += tag.encode() + b"%0*d" % (w, len(data)) + b"%0*d" % (w, at)
+        at += len(data)
     dir_ += FT
     base = 24 + len(dir_)
     n = base + len(area)
-    lead = (b"%05d3LE1 09%05d ! 5504" % (n, base)) if ddr else (b"%05d D     %05d   5504" % (n, base))
+    n = n if n <= 99999 else 0
+    lead = (b"%05d3LE1 09%05d ! %d%d04" % (n, base, w, w)) if ddr else (b"%05d D     %05d   %d%d04" % (n, base, w, w))
     assert len(lead) == 24
     return lead + dir_ + area
 
@@ -63,9 +68,10 @@ def _record(fields, ddr=False):
 LEXICAL = {0: b"   ", 1: b"-A ", 2: b"%/A"}
 
 
-def _ddr(nall=2):
+def _ddr(nall=2, rid_label=True):
+    """`rid_label` False: the record identifier's definition with no label separator, as one producer writes it."""
     fields = [("0000", b"0000;&   test" + FT),
-              ("0001", b"0100;&   ISO 8211 Record Identifier" + UT + UT + b"(b12)" + FT)]
+              ("0001", b"0100;&   ISO 8211 Record Identifier" + UT + (UT if rid_label else b"") + b"(b12)" + FT)]
     for tag, (arr, fmt, _enc) in F.items():
         ctl = b"1600;&" + (LEXICAL[nall] if tag == "NATF" else LEXICAL[0])
         fields.append((tag, ctl + tag.encode() + UT + arr.encode() + UT + fmt.encode() + FT))
@@ -107,15 +113,16 @@ ATTL = CAT["acr_attl"]
 
 class W:
     """A cell being written: records in order; .bytes() is the file."""
-    def __init__(self, name="US5TEST1.000", updn=0, isdt="20260101", edtn="1", reissue=0, nall=2):
+    def __init__(self, name="US5TEST1.000", updn=0, isdt="20260101", edtn="1", reissue=0, nall=2, hdat=2, sdat=23, duni=1):
         """`updn`: an update file of that number. `reissue`: a BASE re-issued at that update - its DSID UPDN, every
-        update through it held in the base (S-57 3.1). `nall`: NATF's lexical level (NOAA's 1; 2 UCS-2)."""
+        update through it held in the base (S-57 3.1). `nall`: NATF's lexical level (NOAA's 1; 2 UCS-2). `hdat`, `sdat`,
+        `duni`: the cell's horizontal datum, the datum of its depths and their unit (DSPM)."""
         self.nall = nall
         head = [("0001", b"\x01\x00" + FT),
                 ("DSID", _field("DSID", [(10, 1, 2 if updn else 1, 5, name, edtn, str(updn or reissue),
                                           "" if updn else "20260101", isdt, "03.1", 1, "2.0", "", 1, 550, "")]))]
         if not updn:        # the parameters ride on the base only
-            head.append(("DSPM", _field("DSPM", [(20, 1, 2, 17, 23, 12000, 1, 1, 1, 1, COMF, SOMF, "")])))
+            head.append(("DSPM", _field("DSPM", [(20, 1, hdat, 17, sdat, 12000, duni, 1, 1, 1, COMF, SOMF, "")])))
         self.recs = [_record(head)]
         self.n = 1
 
@@ -154,8 +161,8 @@ class W:
     def raw(self, fields):
         self.recs.append(_record([self._rid()] + fields))
 
-    def bytes(self):
-        return _ddr(self.nall) + b"".join(self.recs)
+    def bytes(self, rid_label=True):
+        return _ddr(self.nall, rid_label) + b"".join(self.recs)
 
 
 def edge_ptr(rcid, ornt=1, usag=1):
@@ -164,6 +171,61 @@ def edge_ptr(rcid, ornt=1, usag=1):
 
 def node_ptr(rcid, rcnm=110):
     return (rcnm, rcid, 255, 255)
+
+
+class Cell:
+    """A cell being written, with squares, lines and points by coordinates."""
+    def __init__(self, name, edtn="1", **parameters):
+        self.name = name
+        self.w = W(name=name + ".000", edtn=edtn, **parameters)
+        self.nid = 1000
+        self.fid = 1
+
+    def _node(self, lon, lat, rcnm=120):
+        self.nid += 1
+        self.w.node(self.nid, lon, lat, rcnm=rcnm)
+        return self.nid
+
+    def _edge(self, a, b):
+        self.nid += 1
+        self.w.edge(self.nid, a, b, [])
+        return self.nid
+
+    def area(self, acr, box, attrs=None):
+        w_, s_, e_, n_ = box
+        c = [self._node(w_, s_), self._node(e_, s_), self._node(e_, n_), self._node(w_, n_)]
+        es = [self._edge(c[i], c[(i + 1) % 4]) for i in range(4)]
+        return self.feature(acr, 3, attrs, [edge_ptr(e) for e in es])
+
+    def line(self, acr, a, b, attrs=None):
+        return self.feature(acr, 2, attrs, [edge_ptr(self._edge(self._node(*a), self._node(*b)))])
+
+    def point(self, acr, p, attrs=None):
+        return self.feature(acr, 1, attrs, [node_ptr(self._node(p[0], p[1], rcnm=110))])
+
+    def feature(self, acr, prim, attrs, ptrs):
+        self.fid += 1
+        self.w.feature(self.fid, acr, prim, attrs, ptrs)
+        return self.fid
+
+    def zip(self):
+        """The cell's zip as the Corps and NOAA serve it: the base cell under ENC_ROOT."""
+        return zipped({"ENC_ROOT/%s/%s.000" % (self.name, self.name): self.w.bytes()})
+
+
+def catalog_031(cells):
+    """An exchange set's catalog file (CATALOG.031, S-57 3.1 part 3, 7.6): one CATD record a cell of {name: (W, S, E, N), or
+    None for a record that gives no footprint}. Its numbers are text, as the standard has them."""
+    arr, fmt = "RCNM!RCID!FILE!LFIL!VOLM!IMPL!SLAT!WLON!NLAT!ELON!CRCS!COMT", "(A(2),I(10),3A,A(3),4R,2A)"
+    out = [_record([("0000", b"0000;&   test" + FT),
+                    ("0001", b"0100;&   ISO 8211 Record Identifier" + UT + UT + b"(I(5))" + FT),
+                    ("CATD", b"1600;&   " + b"CATD" + UT + arr.encode() + UT + fmt.encode() + FT)], ddr=True)]
+    for n, (name, box) in enumerate(cells.items(), 1):
+        w, s, e, nn = ["%r" % v for v in box] if box else [""] * 4
+        row = b"CD%010d" % n + UT.join(x.encode() for x in (name + ".000", "", "V01X01")) + UT + b"BIN" \
+            + UT.join(x.encode() for x in (s, w, nn, e, "", "")) + UT
+        out.append(_record([("0001", b"%05d" % n + FT), ("CATD", row + FT)]))
+    return b"".join(out)
 
 
 def zipped(files):

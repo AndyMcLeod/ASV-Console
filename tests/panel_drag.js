@@ -869,7 +869,7 @@ check("34c. the chart's credit stands beside the bar at every width: two lines n
       + "offset and a gap, its padding inside that width - and clear of the Mission status card's own place",
       () => Number.isFinite(aRight) && Number.isFinite(aMax) && /(^|;)\s*box-sizing:\s*border-box/.test(ATTRIB)
             && aRight + aMax <= insetR - 4 && Number.isFinite(vcardIn) && aRight + aMax <= vcardIn
-            && /<div class="attrib">Chart:<br><a [^>]*>NOAA ENC<\/a><\/div>/.test(H),
+            && /<div class="attrib" id="chartCredit">Chart:<br><a [^>]*>NOAA ENC<\/a><\/div>/.test(H),
       () => "right " + aRight + " + max-width " + aMax + " = " + (aRight + aMax) + " px; the bar's inset " + insetR
             + ", the card's " + vcardIn + "; rule: " + ATTRIB.trim().slice(0, 140));
 

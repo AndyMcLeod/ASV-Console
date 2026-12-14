@@ -974,6 +974,7 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
     const G = require("../static/js/geodesy.js");
     const IR = require("../static/js/inkreads.js");
     const { bboxContains } = require("../static/js/geometry.js");
+    const CS = require("../static/js/chartsource.js"), { featureBox } = require("../static/js/chartlayers.js");
     const fnSrc = (name) => {
       let i = H.indexOf("function " + name + "(");
       if (i < 0) throw new Error("anchor gone: function " + name);
@@ -1004,11 +1005,11 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
       const banners = [], nogo = { ready: true, band: "enc_harbour", ko: { polys: [{ kind: "a dock / pier" }], lines: [], points: [] } };
       let scans = 0, rebuilt = 0, inner = null;
       // eslint-disable-next-line no-new-func
-      const w = new Function("nogo", "scanChartInk", "inkYield", "rebuildNogo", "updateNogoUI", "render", "showBanner",
+      const w = new Function("nogo", "sea", "isWorldBand", "noPictureSay", "featureBox", "scanChartInk", "inkYield", "rebuildNogo", "updateNogoUI", "render", "showBanner",
         "worldPx", "TILE", "coveringRead", "mergeReads", "INK_READS_MAX", "bboxContains", "INK_PATH_MAX_BOXES", "inkClock", "inkWait",
-        "\"use strict\";\n" + PAGE + "\nreturn { run: ensureChartInk, ink: () => chartInk, reads: () => chartReads, inkFoldNow,"
+        "\"use strict\";\n" + fnSrc("inkNoPicture") + "\n" + PAGE + "\nreturn { run: ensureChartInk, ink: () => chartInk, reads: () => chartReads, inkFoldNow,"
         + " unread: () => inkRefused, newExtract };")(
-        nogo, async (bb) => { scans++; return scan(bb); }, async () => {},
+        nogo, (o && o.sea) || { enc: { world: [] } }, CS.isWorldBand, CS.noPictureSay, featureBox, async (bb) => { scans++; return scan(bb); }, async () => {},
         () => { rebuilt++; nogo.inkFold = inner.inkFoldNow(); }, () => {}, () => {}, (t) => banners.push(t),
         G.worldPx, G.TILE, IR.coveringRead, IR.mergeReads, IR.INK_READS_MAX, bboxContains, IR.INK_PATH_MAX_BOXES,
         (o && o.clock) || (() => 0), (o && o.wait) || (async () => {}));
@@ -1288,6 +1289,29 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
                 && busyAfter && third.did === "busy" && r6.did === "read"
                 && w14m.reads().length === 1 && w14m.reads()[0].bb === B && w14m.ink().lines.length === 0 && !w14m.ink().busy,
           () => JSON.stringify({ r5, busyAfter, third, r6, reads: w14m.reads().map((r) => r.bb === B ? "B" : "?"), unread: w14m.unread() }));
+
+    // 14x-14x2 (2026-12-14). ANOTHER COUNTRY'S CHART: NOAA's picture is blank paper over its water, so a read there would say
+    //      "nothing the ENC does not already carry" of water the picture does not show. Nothing is read; the box is listed as
+    //      not compared, once, with no banner. Water of the same model outside that chart is read as ever.
+    const NLW = [{ band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: [] }];
+    const nlFeat = (b, band) => ({ band, role: "depth_area", geometry: { type: "Polygon", coordinates: [[[b.W, b.S], [b.E, b.S], [b.E, b.N], [b.W, b.N], [b.W, b.S]]] } });
+    const x1 = inkWorld(() => read(19, []), { sea: { enc: { world: NLW } } });
+    x1.nogo.features = [nlFeat(A, "enc_nl")];
+    const xa = await x1.run(A), xa2 = await x1.run(inA), xb = await x1.run(B);
+    const list = x1.unread().slice(), shown = x1.banners.slice(), scansX = x1.scans();
+    check("14x. ANOTHER COUNTRY'S CHART IS NOT COMPARED with NOAA's chart picture, which is blank there: no tile read, the box listed once as "
+          + "not compared and why, no banner - and water outside that chart is read as ever",
+          () => xa.did === "none" && xa2.did === "none" && xb.did === "read" && scansX === 1 && list.length === 1 && list[0].bb === A
+                && list[0].why === CS.noPictureSay(NLW) && shown.length === 0,
+          () => JSON.stringify({ xa, xa2, xb, scansX, list, shown }));
+    const x2 = inkWorld(() => read(19, []), { sea: { enc: { world: [] } } });
+    x2.nogo.features = [nlFeat(A, "enc_harbour")];
+    const x3 = inkWorld(() => read(19, []), { sea: { enc: { world: NLW } } });
+    x3.nogo.features = [nlFeat(A, "enc_harbour"), nlFeat(B, "enc_nl")];
+    const us2 = await x2.run(A), us3 = await x3.run(A);
+    check("14x2. ... and a NOAA chart is read, in a model with no other country's chart and in one that holds one elsewhere",
+          () => us2.did === "read" && us3.did === "read" && x2.scans() === 1 && x3.scans() === 1 && !x3.unread().length,
+          () => JSON.stringify({ us2, us3 }));
 
     // 14n. A READ ALONG A WAY ASKS QUIETLY: a refusal or a throw raises no banner of its own (the way says once,
     //      inkPartSay - tests/ink_reads.js 13-21) but is listed all the same; water read already, or a model with no

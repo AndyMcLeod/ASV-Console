@@ -237,6 +237,7 @@ import {
 import { aidRole, markNotWall } from './aids.js';
 // WATCH CIRCLES (2026-12-03, watchcircles.js): the charted depth at a floating buoy, which its circle is sized from.
 import { chartDepthAt } from './chart_depth.js';
+import { WORLD_BANDS, MEAN_LEVEL_ALLOWANCE_M } from './chartsource.js';
 
 export { bbOf, inBB, dSeg, pinp, eachRing, eachPath, eachPoint };
 
@@ -299,9 +300,13 @@ export const DEFAULTS = {
  * offset, in every test that adds one: the depth window (depthExcluded), a sounding over a hazard (hazPassable), the
  * margin layer (deepKeepouts). As charted is the conservative reading: the river is above its reference plane.
  */
-export const AS_CHARTED_BANDS = new Set(['enc_river']);
+// ANOTHER COUNTRY'S CHART, THE SAME (2026-12-14, chartsource.js): no US tide station's level says anything about its water.
+// And a depth of one charted below a level that is not a low water (`mean_level`: a canal's normal level, a closed
+// estuary's) has less water over it about half the time: MEAN_LEVEL_ALLOWANCE_M is taken off it before it is judged.
+export const AS_CHARTED_BANDS = new Set(['enc_river', ...WORLD_BANDS]);
 export function asCharted(f, waterOffset) {
-  return f && AS_CHARTED_BANDS.has(f.band) ? 0 : waterOffset;
+  if (!f || !AS_CHARTED_BANDS.has(f.band)) return waterOffset;
+  return f.mean_level ? -MEAN_LEVEL_ALLOWANCE_M : 0;
 }
 
 /**
@@ -1893,10 +1898,10 @@ export const DEEP_BAND_MAX_M = 10;
 // stood. A river's channel is therefore never margin water to AVOID: there is no deeper water in the river to take her
 // to. It is margin water to SAY (`sayOnly`): she has less than the margin over her floor there, and the plan says so as
 // it always did; and the band beside it is margin water as before, which deep water first now finds a deeper way round.
-/** Is the depth area `f` a RIVER'S CHANNEL: a band read as charted (AS_CHARTED_BANDS, the Corps' river cells) with a
+/** Is the depth area `f` a RIVER'S CHANNEL: the Corps' river cells' (RIVER_BAND) with a
  *  shallowest depth and no deepest - the open-ended deepest band, as those cells chart the navigation channel? */
 export function riverChannelArea(f) {
-  return !!f && f.role === 'depth_area' && AS_CHARTED_BANDS.has(f.band)
+  return !!f && f.role === 'depth_area' && f.band === RIVER_BAND
     && f.props?.DRVAL1 != null && f.props?.DRVAL2 == null;
 }
 
@@ -1958,7 +1963,7 @@ export function deepKeepouts(frame, feats, opts = {}) {
       if (d1 != null && d2 != null && d2 - d1 > bandMax) continue;   // a coarse band: its soundings say (above)
       const kind = 'water less than ' + marginM + ' m over her floor';
       // (a river's channel: said, never avoided - riverChannelArea, above)
-      const chan = riverChannelArea(f), river = AS_CHARTED_BANDS.has(f.band);   // (`river`: routing.js buoyedReachLane's edges)
+      const chan = riverChannelArea(f), river = f.band === RIVER_BAND;   // (`river`: routing.js buoyedReachLane's edges)
       eachRing(g, (rg) => {
         const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
         if (ring.length > 2 && chan) { sayOnly.push({ ring, bb: bbOf(ring), kind, cls: f.cls, channel: true }); counts.channel++; }

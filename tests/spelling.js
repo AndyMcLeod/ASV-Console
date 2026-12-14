@@ -425,8 +425,10 @@ console.log("American spellings, everywhere the console speaks in its own voice:
   const all = files.map(scan);
   const hits = all.flatMap(x => x.hits), exempt = all.flatMap(x => x.exempt);
   check("8. the page's own modules and the playback page carry none - read since the review of 2026-11-29 (" + files.length
-        + " files); the AIS field and NOAA's name the only exemptions",
-        () => mods.length >= 30 && hits.length === 0 && exempt.every(s => /\[(ais-field|noaa-name)\]$/.test(s)),
+        + " files); the AIS field, NOAA's name and the one line that reads a mark's charted color the only exemptions",
+        () => mods.length >= 30 && hits.length === 0 && exempt.every(s => /\[(ais-field|noaa-name)\]$/.test(s)
+                                                                      || /^static\/js\/chartsource\.js:\d+ .*\[s57\]$/.test(s))
+           && exempt.filter(s => /\[s57\]$/.test(s)).length === 1,
         () => hits.length ? hits.length + " hit(s): " + hits.slice(0, 6).join(" | ")
                           : files.length + " files clean, " + exempt.length + " line(s) exempt (" + kinds(exempt) + ")");
 }
@@ -531,11 +533,11 @@ console.log("American spellings, everywhere the console speaks in its own voice:
         + files.length + " files); a copy VENDORED FROM asv_core is exempt by its header, its spelling asv_core's",
         () => files.length >= 150 && hits.length === 0
            && vendored.length >= 1 && vendored.every(f => !/^(tests|\.githooks)\//.test(f))
-           && of("quotation").length === 3 && of("s57").length === 16 && of("ais-field").length === 14
+           && of("quotation").length === 3 && of("s57").length === 18 && of("ais-field").length === 14
            && exempt.every(s => /\[(quotation|s57|ais-field|noaa-name)\]$/.test(s)),
         () => hits.length ? hits.length + " hit(s): " + hits.slice(0, 6).join(" | ")
             : files.length + " files clean, " + exempt.length + " line(s) exempt (" + kinds(exempt) + "; want 3 quotation, "
-              + "16 s57, 14 ais-field; the quotations: " + (of("quotation").map(s => s.split(" ")[0]).join(", ") || "NONE")
+              + "18 s57, 14 ais-field; the quotations: " + (of("quotation").map(s => s.split(" ")[0]).join(", ") || "NONE")
               + "); vendored from asv_core, not read: " + (vendored.join(", ") || "NONE - the header rule found no copy"));
 
   // 11b. ... AND EACH EXEMPTION ADDED FOR THESE FILES IS NO WIDER THAN ITS NAME OR ITS WORDS (QUOTED, S57, AIS_FIELD

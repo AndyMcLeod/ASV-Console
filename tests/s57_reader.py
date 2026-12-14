@@ -17,7 +17,10 @@ The comparison with NOAA's real cells against the console's cached ENCDirect ans
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 
 
 def _crash_report(_t, _e, _tb):
@@ -53,7 +56,7 @@ def check(name, cond, detail=""):
 
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
-from s57_writer import _field, _name, COMF, SOMF, CAT, OBJL, ATTL, W, edge_ptr, node_ptr, zipped  # noqa: E402
+from s57_writer import _field, _name, _record, COMF, SOMF, CAT, OBJL, ATTL, W, edge_ptr, node_ptr, zipped  # noqa: E402
 
 
 # ── the base cell ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -323,6 +326,75 @@ check("2n. a zip of two cells is refused, naming both - not one of them picked",
       lambda: _raises(lambda: s57.read_zip(zipped({"A/US5AAA.000": B0, "B/US5BBB.000": B0}))))
 check("2o. ... and reads the one asked for", lambda: s57.read_zip(zipped({"A/US5AAA.000": B0, "B/US5BBB.000": B0}),
                                                                  cell="US5BBB").name == "US5TEST1.000")
+
+# A RECORD PAST 99,999 BYTES has the length 00000 in its leader (ISO 8211): the reader stepped 0 bytes and read the same
+# record for ever (2026-12-14, a Danube cell). Read in a child process, so a reader that never ends fails here and does
+# not hang the suite. Two such records: an edge of 13,000 points, and a first record whose comment is 100,000 letters
+# (dataset_id reads a cell's edition from that record alone). Then a feature after them, which a skipped one would lose.
+LONG_N = 13000
+lg = W(name="US5TEST5.000", edtn="7")
+lg.recs[0] = _record([("0001", b"\x01\x00\x1e"),
+    ("DSID", _field("DSID", [(10, 1, 1, 5, "US5TEST5.000", "7", "0", "20260101", "20260101", "03.1", 1, "2.0", "", 1, 550,
+                              "x" * 100000)])),
+    ("DSPM", _field("DSPM", [(20, 1, 2, 17, 23, 12000, 1, 1, 1, 1, COMF, SOMF, "")]))])
+lg.node(1, -70.0, 43.0, rcnm=120)
+lg.node(2, -69.0, 43.0, rcnm=120)
+lg.edge(3, 1, 2, [(-70.0 + (i + 1) / (LONG_N + 1.0), 43.0 + 0.001 * (i % 2)) for i in range(LONG_N)])
+lg.feature(1, "COALNE", 2, None, [edge_ptr(3)])
+lg.node(9, -69.5, 43.5)
+lg.feature(2, "BOYLAT", 1, {"CATLAM": "1"}, [node_ptr(9)])
+_d = tempfile.mkdtemp(prefix="asv_s57_long_")
+with open(os.path.join(_d, "US5TEST5.000"), "wb") as fh:
+    fh.write(lg.bytes())
+_CHILD = ("import sys, json; sys.path.insert(0, sys.argv[1]); import s57; b = open(sys.argv[2], 'rb').read(); "
+          "c = s57.read_files([sys.argv[2]]); "
+          "f = {x['rcid']: x for x in c.features_out()}; "
+          "print(json.dumps([s57.dataset_id(b)['EDTN'], len(f), len(f[1]['geometry']['coordinates'])]))")
+try:
+    _r = subprocess.run([sys.executable, "-c", _CHILD, APP, os.path.join(_d, "US5TEST5.000")], capture_output=True,
+                        text=True, timeout=20)
+    long_got = json.loads(_r.stdout) if _r.returncode == 0 else _r.stderr[-200:]
+except subprocess.TimeoutExpired:
+    long_got = "never ended"
+shutil.rmtree(_d, ignore_errors=True)
+check("2x. a record past 99,999 bytes (its length written 00000) is read to its end, and what follows it too: the edge "
+      "of %d points whole, the buoy after it there, the edition of a cell whose FIRST record is one" % LONG_N,
+      lambda: long_got == ["7", 2, LONG_N + 2], lambda: long_got)
+_bad = bytearray(base.recs[3])
+_bad[0:5] = b"00012"
+check("2y. ... and a record whose length is shorter than its own leader is refused, in words",
+      lambda: _raises(lambda: s57.Cell().read_base(base.bytes() + bytes(_bad))))
+check("2z. a cell whose record identifier is defined with no label separator reads as one that has it: the field is read "
+      "nowhere, and the whole cell was refused for it",
+      lambda: len(s57.Cell().read_base(base.bytes(rid_label=False)).features) == len(s57.Cell().read_base(B0).features) > 0)
+
+# AN EDGE THAT DOES NOT NAME BOTH ITS NODES (2026-12-14, three German cells): a loop with none, and two edges that meet at a
+# point no node names - beside an edge whose named node is not in the cell, which is still no line
+def _nodeless(w, rcid, ptrs, pts):
+    w.raw([("VRID", _field("VRID", [(130, rcid, 1, 1)]))]
+          + ([("VRPT", _field("VRPT", [(_name(120, n), 255, 255, t, 255) for n, t in ptrs]))] if ptrs else [])
+          + [("SG2D", _field("SG2D", [(round(la * COMF), round(lo * COMF)) for lo, la in pts]))])
+
+
+ne = W(name="US5TEST6.000")
+ne.node(501, -70.01, 43.0, rcnm=120)
+ne.node(502, -70.00, 43.0, rcnm=120)
+_nodeless(ne, 601, [], [(-70.02, 43.02), (-70.01, 43.02), (-70.01, 43.03), (-70.02, 43.02)])
+_nodeless(ne, 602, [(502, 1)], [(-70.0, 43.01)])
+_nodeless(ne, 603, [(501, 2)], [(-70.0, 43.01)])
+ne.edge(604, 501, 502, [])
+_nodeless(ne, 605, [(999, 1)], [(-70.0, 43.01), (-70.01, 43.02)])
+_nodeless(ne, 606, [], [(-70.02, 43.02), (-70.01, 43.02)])
+ne.feature(1, "LNDARE", 3, {}, [edge_ptr(601)])
+ne.feature(2, "M_COVR", 3, {"CATCOV": "1"}, [edge_ptr(604), edge_ptr(602), edge_ptr(603)])
+ne.feature(3, "COALNE", 2, {}, [edge_ptr(605)])
+ne.feature(4, "LNDARE", 3, {}, [edge_ptr(606)])
+fne = by_rcid(s57.Cell().read_base(ne.bytes()))
+check("2za. an edge that does not name both its nodes runs to its own last point: a loop that names none is the island it draws, "
+      "and two edges meeting at a point no node names close the cell's coverage - where each left its area unbuilt",
+      lambda: [len((fne[i]["geometry"] or {"coordinates": [[]]})["coordinates"][0]) for i in (1, 2)] == [4, 4], lambda: [fne[i]["geometry"] for i in (1, 2)])
+check("2zb. ... and one whose named node is not in the cell is still no line, nor an area whose edge does not come round",
+      lambda: fne[3]["geometry"] is None and fne[4]["geometry"] is None, lambda: [fne[i]["geometry"] for i in (3, 4)])
 
 # ── 3. the corrections ──────────────────────────────────────────────────────────────────────────────────────────────
 print("3. the corrections")

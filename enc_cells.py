@@ -299,8 +299,9 @@ class CellSource:
 
     # -- the network ------------------------------------------------------------------------------------------------
     @staticmethod
-    def _urlopen(url, context):
-        """The answer's bytes, or TimeoutError at FETCH_TIMEOUT_S, wherever the answer had got to.
+    def _urlopen(url, context, timeout=None, agent=None):
+        """The answer's bytes, or TimeoutError at `timeout` s (FETCH_TIMEOUT_S), wherever the answer had got to. `agent`:
+        what the request calls itself (USER_AGENT).
 
         ⚠ THE STATUS LINE AND THE HEADERS ARE INSIDE THE DEADLINE TOO (2026-12-11; the review of 2026-11-29's 21, left
         open then, and the outstanding list's item 12). _read_answer times the body against the deadline, but urlopen
@@ -308,39 +309,41 @@ class CellSource:
         was read for as long as it dripped. The answer is read on a thread of its own and waited for until the deadline;
         past it the fetch fails as a silent host's does (`_get` marks it down), and the thread, left to end at its own
         next receive, is a daemon. urlopen is still what reads, so a test that stands in for it is still asked."""
-        deadline = time.monotonic() + FETCH_TIMEOUT_S
+        secs = FETCH_TIMEOUT_S if timeout is None else timeout
+        deadline = time.monotonic() + secs
         got = {}
 
         def _read():
             try:
-                got["data"] = CellSource._read_answer(url, context, deadline)
+                got["data"] = CellSource._read_answer(url, context, deadline, secs, agent)
             except BaseException as e:                # noqa: BLE001 - handed to the caller as it is
                 got["error"] = e
         th = threading.Thread(target=_read, name="cells-fetch", daemon=True)
         th.start()
         th.join(max(0.0, deadline - time.monotonic()))
         if th.is_alive():
-            raise TimeoutError("no whole answer within %.0f s" % FETCH_TIMEOUT_S)
+            raise TimeoutError("no whole answer within %.0f s" % secs)
         if "error" in got:
             raise got["error"]
         return got["data"]
 
     @staticmethod
-    def _read_answer(url, context, deadline):
+    def _read_answer(url, context, deadline, secs=None, agent=None):
         """The answer's bytes. ⚠ FETCH_TIMEOUT_S IS THE WHOLE ANSWER'S, NOT EACH RECEIVE'S (the review of 2026-11-29). A
         socket timeout is per receive, so a host that sent a byte a second was never timed out: a tile's child read it
         until it was killed at ENC_TILE_BUILD_TIMEOUT_S (15 minutes), leaving no hold-off mark - the next tile waited
         again, and every read queued behind it (one build at a time). Read a receive at a time against a deadline, the
         request ends at most one receive's timeout past it, fails as any silent host does (`_get` marks it down), and an
         answer shorter than its Content-Length is a failure, not the file."""
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT_S, context=context) as r:
+        secs = FETCH_TIMEOUT_S if secs is None else secs
+        req = urllib.request.Request(url, headers={"User-Agent": agent or USER_AGENT})
+        with urllib.request.urlopen(req, timeout=min(secs, FETCH_TIMEOUT_S), context=context) as r:
             if not hasattr(r, "read1"):              # not an HTTP answer (a stand-in): read whole, as before
                 return r.read()
             parts = []
             while True:
                 if time.monotonic() > deadline:
-                    raise TimeoutError("no whole answer within %.0f s" % FETCH_TIMEOUT_S)
+                    raise TimeoutError("no whole answer within %.0f s" % secs)
                 part = r.read1(1 << 16)
                 if not part:
                     break
@@ -366,11 +369,13 @@ class CellSource:
         except OSError:
             pass
 
-    def _get(self, url):
+    def _get(self, url, fetch=None):
+        """The bytes at `url`, by `fetch` (this source's own when none is given), or OSError - the host held off after one
+        that got no answer."""
         if time.monotonic() < self._down_until or self._marked("down.mark", DOWN_S):
             raise OSError("%s chart cells did not answer a moment ago" % self.WHO)
         try:
-            return self._fetch(url)
+            return (fetch or self._fetch)(url)
         except urllib.error.HTTPError as e:          # an answer: the host is up, this file is not there
             raise OSError("%s answered HTTP %s" % (url.rsplit("/", 1)[-1], e.code))
         except Exception as e:                        # no answer: hold off the next request
@@ -626,7 +631,19 @@ class CellSource:
 
     # -- a cell's read, kept -------------------------------------------------------------------------------------------
     def _read_path(self, path):
-        return os.path.join(self.read_dir, "%s.%s.jsonl" % (os.path.basename(path)[:-4], reader_tag()))
+        return os.path.join(self.read_dir, "%s.%s.jsonl" % (os.path.basename(path)[:-4], self._reader_tag()))
+
+    @staticmethod
+    def _reader_tag():
+        """The reader a kept read is named by (reader_tag) - another producer's, its own code's too."""
+        return reader_tag()
+
+    def _check_cell(self, cell):
+        """ValueError where the cell is not one this source's answers can be made from (another producer's own rules)."""
+
+    def _mark_records(self, cell, recs):
+        """What a source says of its own records, beside what the chart says (world_cells: a depth below a level that is
+        not a low water). Kept with the read; NOAA's and the Corps' say nothing."""
 
     @staticmethod
     def _load_read(rpath, only):
@@ -683,6 +700,7 @@ class CellSource:
         # that does not read and held the cell off for REFUSED_S.
         try:
             cell = s57.read_zip(data)
+            self._check_cell(cell)
             feats, left = s57.encdirect_features(cell, lambda acronym, prim: (acronym, prim))
         except MemoryError:
             raise
@@ -715,6 +733,7 @@ class CellSource:
             ft["oid"] = "%s:%d" % (key, ft["rcid"]) + (":%d" % ft["part"] if "part" in ft else "")
             ft["a"], ft["p"] = acronym, prim
             recs.append(ft)
+        self._mark_records(cell, recs)
         body = [json.dumps({"cell": name, "n": len(recs), "failed": [list(k) for k in failed]}) + "\n"]
         body += ["%s\t%s\n" % (r["a"], json.dumps(r, separators=(",", ":"))) for r in recs]
         try:
@@ -786,8 +805,9 @@ class CellSource:
             if cls is None:
                 continue
             ft = {"cls": cls, "properties": r["properties"], "geometry": r["geometry"], "rcid": r["rcid"], "oid": r["oid"]}
-            if "part" in r:
-                ft["part"] = r["part"]
+            for k in ("part", "mean_level"):
+                if k in r:
+                    ft[k] = r[k]
             out.append(ft)
         return out
 

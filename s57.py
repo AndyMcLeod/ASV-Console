@@ -218,12 +218,40 @@ def _directory(rec, ld):
     return out
 
 
+def _record_length(buf, p, ld):
+    """The bytes of the record at `p`, its leader `ld`.
+    ⚠ A LENGTH OF 00000 IS A RECORD TOO LONG FOR THE FIVE DIGITS (2026-12-14): ISO 8211 says it so past 99,999 bytes,
+    and its length is then where its last field ends, by its directory. Taken as 0, _iso8211_records stepped 0 bytes for
+    ever and kept a record each time: one Danube cell held 1.2 GB before it was stopped, and one such record in a NOAA
+    cell would have done the same to the console's chart read. A length shorter than a leader is no record: refused."""
+    if ld["reclen"] >= 24:
+        return ld["reclen"]
+    if ld["reclen"]:
+        raise S57Error("a record of %d bytes" % ld["reclen"])
+    w, q, end = ld["sztag"] + ld["szlen"] + ld["szpos"], p + 24, 0
+    if not (ld["szlen"] and ld["szpos"]):
+        raise S57Error("a long record whose directory has no lengths")
+    while q < len(buf) and buf[q] != FT:
+        e = buf[q + ld["sztag"]:q + w]
+        try:
+            end = max(end, int(e[:ld["szlen"]]) + int(e[ld["szlen"]:]))
+        except ValueError:
+            raise S57Error("a long record whose directory does not read")
+        q += w
+    if not end:
+        raise S57Error("a long record with no fields")
+    return ld["base"] + end
+
+
 def _read_ddr(buf):
     ld = _leader(buf)
-    rec = buf[:ld["reclen"]]
+    n = _record_length(buf, 0, ld)
+    rec = buf[:n]
     defs = {}
     for tag, data in _directory(rec, ld):
-        if tag == "0000":
+        # (0001, the record identifier, is read nowhere, and one producer's cells write it with no label separator: its
+        # format was taken as a label and the whole cell refused, 2026-12-14)
+        if tag in ("0000", "0001"):
             continue
         body = data[ld["fcl"]:] if ld["fcl"] else data
         # ⚠ A FIELD'S LEXICAL LEVEL IS ITS FIELD CONTROL'S, never assumed (the 2026-11-21 review): the control's last
@@ -246,7 +274,7 @@ def _read_ddr(buf):
             else:
                 raise S57Error("field %s: %d labels, %d formats" % (tag, len(labels), len(formats)))
         defs[tag] = _FieldDef(tag, name, labels, repeat, formats, ucs2)
-    return defs, ld["reclen"]
+    return defs, n
 
 
 def _decode_field(fd, data, ucs2=False):
@@ -320,13 +348,14 @@ def _iso8211_records(buf):
         if buf[p:p + 1] in (b"", b"\x00") or len(buf) - p < 24:
             break
         ld = _leader(buf[p:p + 24])
-        rec = buf[p:p + ld["reclen"]]
-        if len(rec) < ld["reclen"]:
+        n = _record_length(buf, p, ld)
+        rec = buf[p:p + n]
+        if len(rec) < n:
             raise S57Error("a record runs past the end of the file")
         r = {}
         for tag, data in _directory(rec, ld):
             fd = defs.get(tag)
-            if fd is None or tag == "0001":
+            if fd is None:
                 continue
             ucs2 = fd.ucs2
             if ucs2 and data.endswith(b"\x1e\x00"):
@@ -335,7 +364,7 @@ def _iso8211_records(buf):
                 data = data[:-2]
             r.setdefault(tag, []).append(_decode_field(fd, data, ucs2=ucs2))
         out.append(r)
-        p += ld["reclen"]
+        p += n
     return out
 
 
@@ -351,6 +380,7 @@ class Cell:
     def __init__(self):
         self.name = None
         self.dsid = {}
+        self.dspm = {}              # its parameters as its base gives them: datums (HDAT, VDAT, SDAT) and units
         self.comf = 10000000
         self.somf = 10
         self.features = {}          # rcid -> feature dict
@@ -403,6 +433,7 @@ class Cell:
             self.name = (d.get("DSNM") or "").strip() or self.name
         p = self._one(rec, "DSPM")
         if p:
+            self.dspm = dict(p)
             self.comf = p.get("COMF") or self.comf
             self.somf = p.get("SOMF") or self.somf
 
@@ -551,11 +582,24 @@ class Cell:
             if len(e["vrpt"]) == 2:
                 beg, end = e["vrpt"][0][:2], e["vrpt"][1][:2]
             else:
-                return None
+                return self._own_ends(e, beg, end)
         nb, ne = self._node(*beg), self._node(*end)
         if nb is None or ne is None:
             return None
         return [self._xy(nb["coords"][0])] + [self._xy(c) for c in e["coords"]] + [self._xy(ne["coords"][0])]
+
+    def _own_ends(self, e, beg, end):
+        """The points of an edge that does not name both its nodes - which S-57 asks of every edge: those it has, its own
+        first or last point its end where no node is named. Every point is the cell's own, and an area whose rings do not
+        close over them is not built, as ever. None for an edge of one point, or one naming a node that is not there.
+        (Three German cells of 667 hold such edges, 2026-12-14: an island, two bridge piers, and two edges that meet at a
+        point no node names in a cell's coverage - the whole cell's, its water unread without it.)"""
+        ends = [self._node(*n) if n else None for n in (beg, end)]
+        if any(n and v is None for n, v in zip((beg, end), ends)):
+            return None
+        pts = [self._xy(v["coords"][0]) for v in ends[:1] if v] + [self._xy(c) for c in e["coords"]] \
+            + [self._xy(v["coords"][0]) for v in ends[1:] if v]
+        return pts if len(pts) > 1 else None
 
     def geometry(self, f):
         """A feature's GeoJSON geometry, or None (a meta object with no geometry, or one whose vectors are missing -
@@ -756,7 +800,7 @@ def dataset_id(buf):
     if len(buf) - p < 24:
         raise S57Error("no data record after the descriptive record")
     ld = _leader(buf[p:p + 24])
-    for tag, data in _directory(buf[p:p + ld["reclen"]], ld):
+    for tag, data in _directory(buf[p:p + _record_length(buf, p, ld)], ld):
         if tag == "DSID" and tag in defs:
             groups = _decode_field(defs[tag], data)
             return dict(groups[0]) if groups else {}

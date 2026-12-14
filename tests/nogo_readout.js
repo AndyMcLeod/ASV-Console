@@ -141,6 +141,8 @@ const { nogo, sea } = require("../static/js/state.js");
 // had not been built at - which is the exact fault that change was made to fix.
 // airNeedM (2026-10-12): the readout says what she needs overhead - the real one, read off the live V.
 const { nogoKindCounts, nogoDR, airNeedM } = require("../static/js/chart.js");
+// whose chart it is, where not a NOAA ENC (2026-12-14): the readout's words for one are chartsource.js's
+const { NOT_NOAA, noPictureSay, sourceSay, worldCountries } = require("../static/js/chartsource.js");
 // THE SEABED'S GAPS (2026-09-30): refreshNogo folds them in as features and the readout counts them by their kind,
 // so the real module has to resolve in the eval'd scope - a free SKIN_KIND is a RUNTIME error inside the readout,
 // which is exactly how this suite first went red on the change.
@@ -268,6 +270,30 @@ check("18. ... and a scan that has NOT been made says so, rather than reading as
               && /1 river tile\(s\) past a day old, each being read again behind the copy in use; the Corps reissues its river buoys most days/.test(ln(r30c))
               && !/week/.test(ln(r30c)),
         ln(r30b).slice(0, 260) + " || " + ln(r30c).slice(0, 200));
+  // 37-37b (2026-12-14): ANOTHER COUNTRY'S CHART, where no NOAA ENC covers the water. (Its sentence's own words, and the
+  // seabed, image and age words it lends: tests/chart_source.js 1.)
+  const NL = { band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: ["2026-12-08"] };
+  chartReads = [];                       // (declared below; the checks here run first)
+  withEnc({ band: "enc_nl", bands: ["enc_nl"], world: [NL], readAt: nine, aged: 5, agedWorld: 2, agedRiver: 1 });
+  const r37 = read({ band: "enc_nl" });
+  const r37n = withEnc({ world: [], readAt: nine }), r37old = withEnc({ readAt: nine });
+  checkF("37. ANOTHER COUNTRY'S CHART is said on the row - NOT A NOAA ENC - which warns for as long as it is in use; the tip OPENS with whose "
+        + "it is and its terms; a NOAA chart, and an answer that does not say, read as they did",
+        () => / · NOT A NOAA ENC$/.test(r37.text) && r37.cls === "warn" && r37.title.startsWith(sourceSay([NL]) + "\n\nChart read (ENC band Netherlands")
+              && ![r37n, r37old].some((r) => /NOT A NOAA/.test(r.text + r.title)) && r37n.title === r37old.title,
+        r37.text + " | " + r37.title.slice(0, 200));
+  const noGaps = { skin: { gaps: [], refused: null } };
+  const inkSaid = read(noGaps, { note: "nothing the ENC does not already carry", lines: [] });
+  sea.enc = { features: [], band: "enc_nl", bands: ["enc_nl"], layered: true, unread: [], partial: [], partialNamed: [], stale: [], world: [NL] };
+  const inkAbroad = read(noGaps, { note: "1 stretch asked for was NOT read", lines: [] });
+  checkF("37b. ... what is not looked at there is said so: no chart image of NOAA's to compare (whatever the list of unread boxes reads) and no "
+        + "seabed gaps; and its tiles past a DAY are counted apart from NOAA's past a week and the Corps'",
+        () => inkAbroad.title.includes("Chart image: " + noPictureSay([NL]) + ".") && !/NOT read/.test(inkAbroad.title)
+              && /nothing the ENC does not already carry/.test(inkSaid.title)
+              && /Seabed gaps: looked for in NOAA's harbor chart alone\./.test(inkAbroad.title) && !/looked for in NOAA's/.test(inkSaid.title)
+              && /2 tile\(s\) past a week old and 1 river tile\(s\) past a day old and 2 tile\(s\) of the Netherlands chart past a day old/.test(ln(r37))
+              && /the Corps reissues its river buoys most days, its publisher reissues it as the channels move/.test(ln(r37)),
+        ln(r37).slice(0, 330));
   const r31 = withEnc({ readAt: nine, stale: ["the chart could not be read again here; a copy read 2026-10-11 by an older reader is used"] });
   checkF("31. AN OLDER READER'S COPY IN USE is on the row (old chart), warns, and its reason is in the tip",
         () => /· old chart/.test(r31.text) && r31.cls === "warn" && /OLDER CHART IN USE: the chart could not be read again/.test(r31.title),
@@ -486,6 +512,7 @@ var lastNogoLogged = null;
 function logClient() {}
 // ... and it shows or hides the NOGO key with the overlay (2026-10-18) - the key is tests/nogo_key.js's subject
 function nogoKeyShow() {}
+function chartCredit() {}              // ... and whose chart it is, in the corner (2026-12-14) - tests/chart_source.js's subject
 // ⚠ NOGO_QUEUE_MAX_MS bounds the queue wait. READ from the page, not retyped, so a suite
 // that believes a different bound than the page uses cannot happen - and declared OUT HERE
 // as well as inside the bundle, because a `const` in a direct eval stays in the eval's own
@@ -569,6 +596,15 @@ async function drive(fetchResult) {
           && !/Building_Single_point/.test(bInc) && !/CHART INCOMPLETE/.test(bExtra) && /Nogo established/.test(bExtra)
           && /OLDER CHART IN USE: the chart could not be read again/.test(bOld),
         JSON.stringify([bInc.slice(-110), bExtra.slice(-60), bOld.slice(-90)]));
+  // 38 (2026-12-14): the chart's own banner ENDS with whose chart it is, where it is not a NOAA ENC
+  const NL38 = { band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: [] };
+  await drive(withEnc({ world: [NL38] }));
+  const bNL = banners[banners.length - 1] || "";
+  await drive(withEnc({ world: [] }));
+  const bUS = banners[banners.length - 1] || "";
+  check("38. THE BANNER a chart read ends with says NOT A NOAA ENC and whose it is - and says neither of NOAA's",
+        /Nogo established/.test(bNL) && bNL.endsWith(sourceSay([NL38])) && /Nogo established/.test(bUS) && !/NOT A NOAA/.test(bUS),
+        JSON.stringify([bNL.slice(0, 60), bUS.slice(-60)]));
 
   const off = await drive(() => ({ band: null }));
   check("13. an extract that returns no coverage lands on the no-chart warning",

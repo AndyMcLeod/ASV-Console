@@ -89,6 +89,7 @@ import speed_zones                         # the states' no-wake / speed polygon
 import roc_tracks                          # Remote Operations Center tracking + moving HOME
 import s57                                 # NOAA's S-57 chart cells, read with the standard library (phase 1)
 import enc_cells                           # ... as the chart source: NOAA's catalog, the cells, per band and box
+import world_cells                         # ... and other countries' cells, where NOAA charts nothing (ENC_WORLD)
 import notices                             # the Coast Guard's Local Notice to Mariners, for the Alert card (/api/notices)
 import sim_buoys                           # the simulator's floating buoys, laid by the stream within their watch circles
 
@@ -230,7 +231,7 @@ BOOT_ID = "%d-%d" % (os.getpid(), int(time.time() * 1000))
 # of the program (tests/state_dir.py, tests/build_id.py) copy THIS list - so a new module is added here or a copied
 # console dies at import (stream_fusion.py, 2026-10-07: both suites hung on a console that never came up).
 BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "stofs.py", "roc_tracks.py", "ais_service.py",
-            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "notices.py", "sim_buoys.py")
+            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "world_cells.py", "notices.py", "sim_buoys.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
@@ -4604,14 +4605,34 @@ S57_DIR = os.path.join(CHART_DIR, "s57")
 #   no tide station's level is added to them (static/js/keepouts.js asCharted), whatever station is near.
 ENC_RIVER = enc_cells.RIVER_BAND
 IENC_DIR = os.path.join(CHART_DIR, "ienc")
+# ⚠ OTHER COUNTRIES' CHARTS, WHERE NOAA HAS NONE (2026-12-14; the operator: use charts beyond NOAA's ENCs, "but ALWAYS
+# default to the NOAA ENC"). The Dutch and German Inland ENCs (world_cells.py: whose they are, on what terms, how they are
+# had), one band a country, kept in WORLD_DIR/<country>. THEY STAND LAST (_layered_bands): after NOAA's every chart, its
+# overview chart among them, and the Corps'. So a square any NOAA chart covers is NOAA's, at whatever scale, and one of
+# these is read only where none does - and only once every NOAA band has ANSWERED that it covers nothing there: a NOAA band
+# that could not be read leaves the square unread, as it always has (_enc_leaves).
+#   NEVER ENCDIRECT'S, as the river band is not: one that cannot be read is UNKNOWN and its water unread. With
+#   `--enc-source encdirect` none is read.
+#   DEPTHS: no US tide level is added to them, and one below a level that is not a low water is taken half a meter less
+#   (`mean_level`, world_cells.MEAN_LEVEL_ALLOWANCE_M; static/js/keepouts.js asCharted, _grid_danger).
+#   SAID: a chart of these is marked NOT A NOAA ENC on the page and named in the session record, from what is served with
+#   it (`world`, _world_info).
+ENC_WORLD = world_cells.BANDS
+WORLD_DIR = os.path.join(CHART_DIR, "world")
+
+
+def _not_noaas(band):
+    """Is the band a publisher's other than NOAA - the Corps' river band, another country's? ENCDirect serves none of them."""
+    return band == ENC_RIVER or band in ENC_WORLD
 
 
 def _layered_bands():
     """The bands the layered read reads, finest first (the berthing chart is read beside them, ENC_BERTHING): NOAA's,
-    and with the cells the source the Corps' river band after NOAA's harbor chart (ENC_RIVER's note)."""
+    and with the cells the source the Corps' river band after NOAA's harbor chart (ENC_RIVER's note) and other countries'
+    after every one of NOAA's (ENC_WORLD's)."""
     if ENC_SOURCE != "cells":
         return list(ENC_BANDS)
-    return ENC_BANDS[:1] + [ENC_RIVER] + ENC_BANDS[1:]        # NOAA's harbor chart is ENC_BANDS[0], its finest
+    return ENC_BANDS[:1] + [ENC_RIVER] + ENC_BANDS[1:] + list(ENC_WORLD)   # NOAA's harbor chart is ENC_BANDS[0], its finest
 
 # S-57 object classes we fetch, grouped by the punch-out ROLE they play. Layer ids
 # differ per band, so we resolve them by class name at runtime (the ENCDirect
@@ -5163,6 +5184,9 @@ def _band_word(band):
     if not band:
         return "?"
     w = str(band).replace("enc_", "", 1)
+    other = world_cells.BY_BAND.get("enc_" + w)
+    if other:                                      # another country's chart: ENC_WORLD
+        return other.COUNTRY
     return "harbor" if w == "harbour" else w
 
 
@@ -5250,9 +5274,42 @@ def _river_sources():
         return _enc_river_src
 
 
+_enc_world_src = None
+
+
+def _world_source(band):
+    """The process's one source of a country's cells (kept under WORLD_DIR, ENC_WORLD's note)."""
+    global _enc_world_src
+    with _enc_cells_lock:
+        if _enc_world_src is None or _enc_world_src[0] != WORLD_DIR:
+            _enc_world_src = (WORLD_DIR, {c.BAND: c(os.path.join(WORLD_DIR, c.KEY), ssl_context=_enc_ssl)
+                                          for c in world_cells.SOURCES})
+        return _enc_world_src[1][band]
+
+
+def _world_reaching(box):
+    """The other countries' bands a known cell of which reaches into the box - nothing asked of the network."""
+    return [b for b in ENC_WORLD if _world_source(b).may_chart(box)] if ENC_SOURCE == "cells" else []
+
+
+def _world_info(bands, box):
+    """What is said of the charts here that are not NOAA's ENCs: one entry a country's band among `bands` read in the box -
+    its country, publisher and license, and the day each set read was issued. [] where every chart is NOAA's or the Corps'."""
+    return [{"band": b, "country": c.COUNTRY, "publisher": c.PUBLISHER, "license": c.LICENSE,
+             "issued": _world_source(b).days(box)} for b, c in ((b, world_cells.BY_BAND[b]) for b in ENC_WORLD if b in bands)]
+
+
 def _band_source(band):
-    """The source a band's cells are read from: the Corps' river cells for ENC_RIVER, NOAA's for every other band."""
-    return _river_sources()[0] if band == ENC_RIVER else _cells()
+    """The source a band's cells are read from: the Corps' river cells for ENC_RIVER, a country's for its band, NOAA's for
+    every other."""
+    return _river_sources()[0] if band == ENC_RIVER else _world_source(band) if band in ENC_WORLD else _cells()
+
+
+def _cells_who(band):
+    """Whose chart cells a band's are, in what is said of a read of them."""
+    if band == ENC_RIVER:
+        return "the Corps' river chart cells"
+    return (world_cells.BY_BAND[band].WHO if band in ENC_WORLD else "NOAA's") + " chart cells"
 
 
 def _inland_only(only):
@@ -5265,20 +5322,42 @@ def _inland_only(only):
                         if acr.get(a.lower(), 0) >= s57.INLAND_FIRST_CODE and s57.inland_twin(a.lower()) == a}
 
 
-class RiverCellsFailed(OSError):
-    """The Corps' river cells (or its buoy overlay) could not be had or read: never answered from ENCDirect, which
-    serves NOAA's charts alone (ENC_RIVER's note)."""
+class OtherCellsFailed(OSError):
+    """The cells of a publisher other than NOAA - the Corps' river cells or its buoy overlay, another country's - could not
+    be had or read (`band`): never answered from ENCDirect, which serves NOAA's charts alone (ENC_RIVER's note)."""
+
+    def __init__(self, band, why):
+        OSError.__init__(self, why)
+        self.band = band
+
+
+def _whose_failure(e, band):
+    """The band of another publisher whose cells failed in a read of `band` (None: the band was still being picked), or
+    None where the failure is NOAA's."""
+    return getattr(e, "band", None) or (band if _not_noaas(band) else None)
+
+
+def _failed_by(band):
+    """What a failed answer says beside its note of whose cells failed: the Corps' (`river`), a country's (`world_band`, its
+    band) - neither is asked of ENCDirect in their place - or nothing for NOAA's."""
+    return {"river": True} if band == ENC_RIVER else {"world_band": band} if band in ENC_WORLD else {}
 
 
 def _band_features(band, box, namer, only=None):
     """enc_cells' band_features for any band: NOAA's cells, or for ENC_RIVER the Corps' river cells and - when every
     class is asked for (`only` None) - its buoy overlay, the one answer (enc_cells' section header: the buoys are in no
-    river cell). Raises as band_features does - the river band's failure, the overlay's among it, as RiverCellsFailed.
+    river cell). A country's band is its own source's answer. Raises as band_features does - another publisher's failure,
+    the overlay's among it, as OtherCellsFailed.
     ⚠ THE OVERLAY ONLY WHERE A RIVER CELL IS. Its one cell's footprint is the whole of RIVER_REACH - the Gulf coast and
     the Great Lakes' among it - so asked for every box there, every coast tile with no river cell near downloaded and
     read it, and with the Corps' host silent failed its river band: the tile unread beyond NOAA's harbor chart, and a
     catalog past its age said as the river chart's where there is none. The buoys reach the chart only where the river
     cells cover the water (enc_cells' section header), so a box no river cell reaches does not ask for them."""
+    if band in ENC_WORLD:
+        try:
+            return _world_source(band).band_features(band, box, namer, _inland_only(only))
+        except Exception as e:
+            raise OtherCellsFailed(band, str(e) or type(e).__name__)
     if band != ENC_RIVER:
         return _cells().band_features(band, box, namer, only)
     rc, rb = _river_sources()
@@ -5289,7 +5368,7 @@ def _band_features(band, box, namer, only=None):
         bf, bi = rb.band_features(band, box, namer)
     except Exception as e:                       # ⚠ ANY FAULT, NOT AN OSError ALONE (2026-11-23, review): a KeyError or a
         # MemoryError in the river path went out as itself - said as NOAA's, and read from ENCDirect in its place
-        raise RiverCellsFailed(str(e) or type(e).__name__)
+        raise OtherCellsFailed(ENC_RIVER, str(e) or type(e).__name__)
     out = dict(info, cells=info["cells"] + bi["cells"], stale=info["stale"] + bi["stale"],
                partial=sorted(set(info["partial"]) | set(bi["partial"])), failed_cells=info["failed_cells"] + bi["failed_cells"])
     cs = [d for d in (info.get("catalog_stale"), bi.get("catalog_stale")) if d]
@@ -5334,6 +5413,8 @@ def _cells_extract(band, bbox, extras=True):
             continue
         out.append({"role": role, "cls": cls, "props": _enc_keep_props(ft["properties"]),
                     "geometry": ft["geometry"], "oid": ft["oid"]})
+        if ft.get("mean_level"):                 # its depths are below a level that is not a low water (ENC_WORLD's note)
+            out[-1]["mean_level"] = True
         counts[cls] = counts.get(cls, 0) + 1
     # a class a feature of which could not be built (enc_cells._parse) is a layer that did not arrive whole: `partial`,
     # as ENCDirect's failed layer was - a tile missing one the model acts on is unread water, and is not kept
@@ -5361,7 +5442,7 @@ def _cells_pick_band(bbox):
             why = "%s of %s could not be read whole" % (", ".join(info["partial"]), ", ".join(info["failed_cells"][:4]))
             # the river band's is the Corps' failure (2026-11-23, review): said as NOAA's it was read from ENCDirect,
             # whose answer is NOAA's coarser chart in the river chart's place, or "no chart here" on a charted river
-            raise RiverCellsFailed(why) if band == ENC_RIVER else OSError(why)
+            raise OtherCellsFailed(band, why) if _not_noaas(band) else OSError(why)
         if feats:
             return band
     return None
@@ -5381,11 +5462,10 @@ def _cells_answer(bbox, band, extras):
         # answer here would be NOAA's coarser chart in the river chart's place (fetch_enc_features). So is any fault in
         # a read of the river band, forced or picked (2026-11-23, review): a forced river read failing outside the cells'
         # read was said as NOAA's - and with no source given, sent to ENCDirect for the river band, which came back here
-        # (band == ENC_RIVER), without end.
-        river = isinstance(e, RiverCellsFailed) or band == ENC_RIVER
+        # (band == ENC_RIVER), without end. Another country's cells, the same (`world`, ENC_WORLD's note).
+        whose = _whose_failure(e, band)
         return dict({"band": None, "features": [], "failed": True,
-                     "note": "%s could not be read (%s)" % ("the Corps' river chart cells" if river else "NOAA's chart cells",
-                                                            str(e) or type(e).__name__)}, **({"river": True} if river else {}))
+                     "note": "%s could not be read (%s)" % (_cells_who(whose), str(e) or type(e).__name__)}, **_failed_by(whose))
 
 
 def _cells_then(cells_why, encdirect_why):
@@ -5433,11 +5513,11 @@ def fetch_enc_features(bbox, min_depth=0.0, band=None, extras=True, use_cache=Tr
     global _enc_down_until
     key = _bbox_key(bbox)
     forced = band
-    if (source or ENC_SOURCE) == "cells" or band == ENC_RIVER:
+    if (source or ENC_SOURCE) == "cells" or _not_noaas(band):
         data = _cells_answer(bbox, band, extras)
         # the Corps' river cells failing (`river`) is not read from ENCDirect: it serves NOAA's charts alone, and its
-        # answer would be a coarser NOAA chart in the river chart's place (ENC_RIVER's note)
-        if not data.get("failed") or source == "cells" or data.get("river"):
+        # answer would be a coarser NOAA chart in the river chart's place (ENC_RIVER's note) - nor is a country's (`world`)
+        if not data.get("failed") or source == "cells" or data.get("river") or data.get("world_band"):
             return _enc_mark_shallow(data, min_depth)
         print("[enc] %s for %s - reading ENCDirect instead" % (data.get("note"), key), flush=True)
         got = fetch_enc_features(bbox, min_depth, band, extras, use_cache, source="encdirect")
@@ -5681,8 +5761,9 @@ ENC_RIVER_FRESH_S = 86400
 
 def _tile_fresh_s(got):
     """How long a kept tile (or its grid, by its header) is served before it is read again behind it: a day where the
-    river band charts any of it (`bands`, ENC_RIVER_FRESH_S), else ENC_TILE_FRESH_S."""
-    return ENC_RIVER_FRESH_S if ENC_RIVER in ((got or {}).get("bands") or ()) else ENC_TILE_FRESH_S
+    river band or another country's charts any of it (`bands`, ENC_RIVER_FRESH_S; the Dutch tidal sets, where the buoys are
+    moved with the channels, are reissued most weeks), else ENC_TILE_FRESH_S."""
+    return ENC_RIVER_FRESH_S if any(_not_noaas(b) for b in (got or {}).get("bands") or ()) else ENC_TILE_FRESH_S
 
 
 def _tile_aged(read_at, got, now):
@@ -6077,14 +6158,18 @@ def _enc_tile_build(tile):
     # too (`sources`): ONE SOURCE A BAND. ENCDirect's breaker stops ENCDirect alone; the cells are read through it.
     covs, cov_failed, cov_stale, sources, cells_stale, cat_stale = [], {}, [], {}, [], []
     river_stale, river_cat = [], []                # the Corps' cells read from an older copy, its catalogs past their age
+    world_stale = {b: ([], []) for b in ENC_WORLD} # ... and each other country's
     cells_why = {}                                 # band -> why its cells could not be read (said with ENCDirect's, below)
 
     def stale_of(b):                               # (older copies, catalog dates) of band b's producer
-        return (river_stale, river_cat) if b == ENC_RIVER else (cells_stale, cat_stale)
+        return (river_stale, river_cat) if b == ENC_RIVER else world_stale[b] if b in world_stale else (cells_stale, cat_stale)
 
     def said(b, why):                              # ENCDirect's failure of band b, the cells' before it (_cells_then)
         return _cells_then("its cells could not be read (%s)" % cells_why[b], why) if b in cells_why else why
-    bands = _layered_bands()                       # with the cells the source, the Corps' river band among them
+    # with the cells the source, the Corps' river band among them - and another country's where a cell of its reaches the
+    # tile, by what is kept and shipped alone (world_cells may_chart): a US tile asks, and says, nothing of them
+    near = _world_reaching(tile)
+    bands = [b for b in _layered_bands() if b not in ENC_WORLD or b in near]
     for b in bands + [ENC_BERTHING]:
         if cells_on:
             try:
@@ -6093,15 +6178,16 @@ def _enc_tile_build(tile):
                 continue
             except Exception as e:                 # a cell that will not read fails the cells' answer, whatever the fault
                 cells_why[b] = str(e) or type(e).__name__
-                if b == ENC_RIVER:
+                if _not_noaas(b):
                     # ⚠ THE RIVER BAND IS THE CORPS' CELLS OR UNKNOWN (ENC_RIVER's note): never ENCDirect's, which
                     # serves no river chart - its squares are water that failed to read, and ENCDirect's breaker is
-                    # not armed by a host it never asked
-                    print("[enc] tile %s: the Corps' river cells could not be read (%s) - the water they would chart "
-                          "is unread" % (_bbox_key(tile), cells_why[b]), flush=True)
+                    # not armed by a host it never asked. And another country's is its cells or unknown (ENC_WORLD's).
+                    who = "the Corps' river cells" if b == ENC_RIVER else _cells_who(b)
+                    print("[enc] tile %s: %s could not be read (%s) - the water they would chart "
+                          "is unread" % (_bbox_key(tile), who, cells_why[b]), flush=True)
                     sources[b] = "cells"
                     covs.append(None)
-                    cov_failed[b] = "the Corps' river cells could not be read (%s)" % cells_why[b]
+                    cov_failed[b] = "%s could not be read (%s)" % (who, cells_why[b])
                     continue
                 print("[enc] tile %s: the %s cells could not be read (%s) - reading that band from ENCDirect"
                       % (_bbox_key(tile), _band_word(b), cells_why[b]), flush=True)
@@ -6177,8 +6263,10 @@ def _enc_tile_build(tile):
            "unread": [list(x) for x in _merge_rects([lf[0] for lf in not_read if len(lf) < 4 or lf[3] == "none"])],
            "leaves": len(leaves), "read_at": time.time(), "reader": _ENC_TILE_READER, "orient": True,
            "coverage_failed": sorted(cov_failed), "coverage_stale": sorted(cov_stale), "sources": sources,
-           "stale_cells": sorted(set(cells_stale) | set(river_stale)),
+           "stale_cells": sorted(set(cells_stale).union(river_stale, *[w[0] for w in world_stale.values()])),
            "cells_reader": enc_cells.reader_tag() if cells_on else None}
+    if near:
+        out["world_reader"] = world_cells.reader_tag()
     # ⚠ A BAND READ FROM ENCDIRECT IS NOT THE CELLS' CHART (the 2026-11-21 review). With the cells the source, a band whose
     # cells could not be had - a download that timed out, and DOWN_S then holding the next band's off too - is read from
     # ENCDirect whole (ONE SOURCE A BAND), and the tile was kept as whole: served a week as the cells' chart, without the
@@ -6189,8 +6277,9 @@ def _enc_tile_build(tile):
     fell = [b for b in bands + [ENC_BERTHING]
             if sources.get(b) == "encdirect" and b not in cov_failed] if cells_on else []
     stale = []
-    if cat_stale or river_cat:
-        out["catalog_stale"] = min(cat_stale + river_cat)
+    world_cat = [d for w in world_stale.values() for d in w[1]]
+    if cat_stale or river_cat or world_cat:
+        out["catalog_stale"] = min(cat_stale + river_cat + world_cat)
     if cat_stale:
         # NOAA'S CATALOG COULD NOT BE REFRESHED (the 2026-11-21 review): the cells were read as its copy of that day
         # names them, and a correction NOAA issued since is not in them. Served and said - `stale`, which the page shows
@@ -6201,6 +6290,15 @@ def _enc_tile_build(tile):
         # ... and the Corps' (ENC_RIVER): the same, said as theirs
         stale.append("the Corps' river chart catalog could not be refreshed: the river chart is read as its copy of %s "
                      "named the cells - a correction or a buoy moved since is not in it" % min(river_cat))
+    for b in near:
+        if world_stale[b][1]:                      # ... and another country's list of its chart sets
+            stale.append("%s list of charts could not be refreshed: the %s chart is read as its copy of %s listed the sets - a "
+                         "correction issued since is not in it" % (world_cells.BY_BAND[b].WHO, _band_word(b), min(world_stale[b][1])))
+        if world_stale[b][0]:
+            cs = sorted(set(world_stale[b][0]))
+            stale.append("the current issue of %s chart could not be had: %s read from an older copy - a correction issued "
+                         "since is not in it" % (world_cells.BY_BAND[b].WHO, ", ".join(cs[:4])
+                                                 + (" and %d more" % (len(cs) - 4) if len(cs) > 4 else "")))
     for cs, who in ((sorted(set(cells_stale)), "NOAA"), (sorted(set(river_stale)), "the Corps")):
         if not cs:
             continue
@@ -6211,9 +6309,11 @@ def _enc_tile_build(tile):
                      "correction %s issued since is not in it"
                      % (", ".join(cs[:4]) + (" and %d more" % (len(cs) - 4) if len(cs) > 4 else ""),
                         "it is" if len(cs) == 1 else "they are", who))
-    cells_stale = cells_stale + river_stale        # (one list from here: the note and the log name every one)
-    cat_who = " and ".join(w for w, l in (("NOAA's", cat_stale), ("the Corps'", river_cat)) if l)   # (the log's)
-    cat_stale = cat_stale + river_cat
+    cells_stale = cells_stale + river_stale + [c for w in world_stale.values() for c in w[0]]   # (one list from here: the
+    # note and the log name every one)
+    cat_who = " and ".join(w for w, l in [("NOAA's", cat_stale), ("the Corps'", river_cat)]     # (the log's)
+                           + [(world_cells.BY_BAND[b].WHO, world_stale[b][1]) for b in near] if l)
+    cat_stale = cat_stale + river_cat + world_cat
     if fell:
         out["encdirect_bands"] = fell
         stale.append("NOAA's cells could not be read here for the %s chart%s: %s from NOAA's ENCDirect service, which "
@@ -6319,6 +6419,15 @@ def _tile_not_current(got):
     # tile kept before it, inside the reach or out, is read again once all the same, by the reader's tag below.)
     if ENC_SOURCE == "cells" and ENC_RIVER not in src and enc_cells.river_reaches(got.get("tile") or enc_cells.RIVER_REACH):
         return "before the Corps' river charts were read", "it lacks the river chart wherever one charts the water"
+    # ... nor is one kept before another country's charts were read, or before a cell of theirs was known here - the same
+    # rule by the cells that reach the tile (ENC_WORLD's note); nor one their reader before this one read
+    near = _world_reaching(got["tile"]) if got.get("tile") else []
+    new = [b for b in near if b not in src]
+    if new:
+        return ("before %s charts were read here" % " and ".join(world_cells.BY_BAND[b].WHO for b in new),
+                "it lacks them wherever one charts the water")
+    if near and got.get("world_reader") != world_cells.reader_tag():
+        return "by an earlier build of the cell reader", ""
     if ENC_SOURCE == "cells" and got.get("cells_reader") != enc_cells.reader_tag():
         return "by an earlier build of the cell reader", ""
     return None
@@ -6345,6 +6454,8 @@ def _older_tile(tile):
         # (that water unread) is served instead. Where no river cell reaches, the copy is the fallback it always was.
         if ENC_SOURCE == "cells" and ENC_RIVER not in (got.get("sources") or {}) \
                 and _river_sources()[0].may_chart(tile):
+            continue
+        if any(b not in (got.get("sources") or {}) for b in _world_reaching(tile)):      # ... and another country's, the same
             continue
         why = _tile_not_current(got) if p == _tile_path(tile) else None
         if p == _tile_path(tile) and why is None:
@@ -6474,7 +6585,7 @@ def _enc_tile_build_child(tile):
     gout = "%s.%d.%d.build" % (_grid_path(tile), os.getpid(), threading.get_ident())   # its grid (THE PASSAGE GRID)
     cmd = [sys.executable, os.path.abspath(__file__), "--enc-tile-worker", "--tile=" + ",".join(repr(float(v)) for v in tile),
            "--enc-dir", ENC_DIR, "--out", out, "--grid-out", gout, "--s57-dir", S57_DIR, "--ienc-dir", IENC_DIR,
-           "--enc-source", ENC_SOURCE]
+           "--world-dir", WORLD_DIR, "--enc-source", ENC_SOURCE]
     # ⚠ ENCDIRECT'S BREAKER GOES WITH THE CHILD (the 2026-11-21 review): a child is a new process, its breaker at 0, and
     # one spawned while it was armed here (the cells are read through it) asked ENCDirect again when a cell failed -
     # a listing, up to 20 s against a silent host, a tile. Its time left is passed; the child holds ENCDirect off as long.
@@ -6525,7 +6636,7 @@ def _enc_tile_worker_main(argv):
     and write it to PATH as a tile file, complete or not; the console decides what to keep. ASV_ENC_TILE_FAKE (a JSON file:
     coverage / features / partial per band, `offline`, `crash`, or `exit_after_write`: a tile written, then a failing
     exit) stands in for NOAA, for tests/chart_read_stall.py."""
-    global ENC_DIR, S57_DIR, IENC_DIR, ENC_SOURCE, _enc_down_until
+    global ENC_DIR, S57_DIR, IENC_DIR, WORLD_DIR, ENC_SOURCE, _enc_down_until
     import argparse as _ap
     ap = _ap.ArgumentParser()
     ap.add_argument("--tile", required=True)   # =W,S,E,N - a western longitude reads as an option otherwise
@@ -6535,6 +6646,7 @@ def _enc_tile_worker_main(argv):
     ap.add_argument("--s57-dir")               # the console's cells (S57_DIR) and its source (ENC_SOURCE): the child
     ap.add_argument("--enc-source", choices=("cells", "encdirect"))   # reads what the console would
     ap.add_argument("--ienc-dir")              # ... and the Corps' river cells (IENC_DIR, ENC_RIVER's note)
+    ap.add_argument("--world-dir")             # ... and other countries' (WORLD_DIR, ENC_WORLD's note)
     ap.add_argument("--enc-down-s", type=float)  # ENCDirect's breaker, armed in the console for this much longer
     a = ap.parse_args(argv)
     tile = [float(v) for v in a.tile.split(",")]
@@ -6549,6 +6661,8 @@ def _enc_tile_worker_main(argv):
         S57_DIR = a.s57_dir
     if a.ienc_dir:
         IENC_DIR = a.ienc_dir
+    if a.world_dir:
+        WORLD_DIR = a.world_dir
     if a.enc_source:
         ENC_SOURCE = a.enc_source
     fake = os.environ.get("ASV_ENC_TILE_FAKE")
@@ -6758,7 +6872,7 @@ def fetch_enc_layered(bbox, min_depth=0.0):
     md = float(min_depth or 0.0)
     feats, seen, unread, unread_failed, partial, bands, notes = [], {}, [], [], set(), set(), []
     stale, read_at, aged, cov_failed, cov_stale, cells_stale = set(), [], 0, set(), set(), set()
-    aged_river = 0
+    aged_river = aged_world = 0
 
     def into(rs, dst):
         for r in rs:
@@ -6791,6 +6905,7 @@ def fetch_enc_layered(bbox, min_depth=0.0):
             if _tile_aged(d["read_at"], d, now):
                 aged += 1
                 aged_river += ENC_RIVER in (d.get("bands") or ())
+                aged_world += any(b in ENC_WORLD for b in d.get("bands") or ())
         for ft in d.get("features") or []:
             b = _geom_bbox(ft.get("geometry"))
             if b is None or b[0] > E or b[2] < W or b[1] > N or b[3] < S:
@@ -6821,10 +6936,13 @@ def fetch_enc_layered(bbox, min_depth=0.0):
            "counts": counts, "partial": sorted(partial), "unread": unread, "unread_failed": unread_failed,
            "min_depth": md, "tiles": len(tiles),
            # THE CHART'S AGE, SAID (2026-10-12): the oldest tile's read, how many are past their age (_tile_fresh_s, each
-           # being read again behind it) - `aged_river` those of the river chart, past a day - and the tiles served from
-           # an older reader's copy because a read failed.
-           "read_at": min(read_at) if read_at else None, "aged": aged, "aged_river": aged_river, "stale": sorted(stale),
+           # being read again behind it) - `aged_river` those of the river chart, `aged_world` of another country's, past a
+           # day - and the tiles served from an older reader's copy because a read failed.
+           "read_at": min(read_at) if read_at else None, "aged": aged, "aged_river": aged_river, "aged_world": aged_world,
+           "stale": sorted(stale),
            "supplement": [ENC_BERTHING] if ENC_BERTHING in bands else [],
+           # the charts among them that are not NOAA's ENCs, whose they are and when issued (2026-12-14, ENC_WORLD's note)
+           "world": _world_info(bands, bbox),
            # the failed layers the model ACTS ON - the ones that made their tiles unread water
            "partial_named": sorted(c for c in partial if c in _ENC_ACTED_ON),
            # the bands whose coverage could not be read (their squares unread_failed) or came from an older read (2026-10-19)
@@ -7178,15 +7296,16 @@ def _grid_danger(ft):
     r, p = ft.get("role"), ft.get("props") or {}
     if r in _GRID_HARD_ROLES:
         return GRID_HARD
+    less = world_cells.MEAN_LEVEL_ALLOWANCE_M if ft.get("mean_level") else 0.0      # keepouts.js asCharted (ENC_WORLD's note)
     if r in _GRID_DEPTH_ROLES:
         v = p.get("DRVAL2") if isinstance(p.get("DRVAL2"), (int, float)) else p.get("DRVAL1")
-        return max(-29000, min(32000, int(round(v * 10)))) if isinstance(v, (int, float)) and math.isfinite(v) else None
+        return max(-29000, min(32000, int(round((v - less) * 10)))) if isinstance(v, (int, float)) and math.isfinite(v) else None
     if r == "unsurveyed":
         return GRID_UNSURVEYED
     if r in _GRID_HAZ_ROLES:
         v = p.get("VALSOU")
         if isinstance(v, (int, float)) and math.isfinite(v):
-            return max(-29000, min(32000, int(round((v - GRID_HAZ_MARGIN_M) * 10))))
+            return max(-29000, min(32000, int(round((v - less - GRID_HAZ_MARGIN_M) * 10))))
         return GRID_HARD
     return None
 
@@ -7511,11 +7630,10 @@ def _cells_chart_info(bbox):
     except Exception as e:                       # a cell that will not read is a failed read, whatever the fault
         # (the Corps' river cells failing: never ENCDirect's, fetch_chart_info) - and any fault once the river band is
         # picked: its catalog's titles asked after its features (2026-11-23, review)
-        river = isinstance(e, RiverCellsFailed) or band == ENC_RIVER
+        whose = _whose_failure(e, band)
         return dict({"band": None, "cells": [], "quality": [], "failed": True,
-                     "note": "%s could not be read (%s)" % ("the Corps' river chart cells" if river else "NOAA's chart cells",
-                                                            str(e) or type(e).__name__)}, **({"river": True} if river else {}))
-    out = {"band": band, "cells": [], "quality": [], "note": "", "source": "cells"}
+                     "note": "%s could not be read (%s)" % (_cells_who(whose), str(e) or type(e).__name__)}, **_failed_by(whose))
+    out = {"band": band, "cells": [], "quality": [], "note": "", "source": "cells", "world": _world_info([band], bbox)}
     slot = {cls: k for k, cls in ENC_META_CLASSES.items()}
     for ft in feats:
         k = slot.get(ft["cls"])
@@ -7552,7 +7670,7 @@ def fetch_chart_info(bbox, source=None):
     key = _bbox_key(bbox)
     if (source or ENC_SOURCE) == "cells":
         got = _cells_chart_info(bbox)
-        if not got.get("failed") or got.get("river"):   # the Corps' cells failing is theirs to say (_cells_chart_info)
+        if not got.get("failed") or got.get("river") or got.get("world_band"):   # another publisher's failing is theirs to say
             return got
         print("[enc] %s for %s - reading ENCDirect's chart information instead" % (got.get("note"), key), flush=True)
         alt = fetch_chart_info(bbox, source="encdirect")

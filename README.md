@@ -4273,6 +4273,35 @@ plain. `tests/path_card.js` 15.
    is read and kept replaces it. `--enc-source encdirect` reads no river band.
    `tests/ienc_cells.py`.
 
+   **Other countries' charts, where no NOAA ENC covers the water (2026-12-14).** Andy asked for
+   chart sources beyond NOAA's ENCs, and to "ALWAYS default to the NOAA ENC" wherever one covers
+   the water. NGA's public ENCs (Haiti, Palau, Micronesia, the Marshall Islands, part of Guatemala and
+   the Bahamas) come in NOAA's own catalog, so the console read those already. Most other countries
+   sell their ENCs. Two publish theirs free to read, copy and use, as
+   S-57 cells with depths: the Netherlands (Rijkswaterstaat, CC0: three sets, 190 cells) and
+   Germany (the federal waterways administration's ELWIS site, GeoNutzV: 42 sets, 477 cells). Both
+   are Inland ENCs: rivers, canals, estuaries and the tidal water behind the coast. Their two
+   bands, `enc_nl` and `enc_de`, stand after every one of NOAA's and the Corps', so a square of
+   water is theirs only where no NOAA chart covers it at any scale. Each publisher serves SETS,
+   zips of many cells up to 48 MB, and a feed that names no footprint: `data/world/*.json` ships
+   every cell's box, so water none reaches asks nothing of anyone, and one a cell reaches fetches
+   that set alone, once, into `charts/world` (`world_cells.py`, over `enc_cells.py`).
+   *Not a NOAA ENC, and said so*: the chart's corner, the NOGO row, the SRC card, the banner and
+   the session record all say NOT A NOAA ENC and name the country, its agency, the license and the
+   issue. NOAA's chart picture is blank there, so the console draws the chart from its own data
+   (depths filled, land solid, soundings in meters) and the chart image check says it did not run.
+   Channel marks are colored the European way round, red to port. *Depths*: no US tide level is
+   added. One charted below a low water is read as charted; one below a MEAN level - a canal's, a
+   closed estuary's - has 0.5 m taken off it, an allowance and not a measurement. Most of the Dutch
+   inland set gives no depth at all, so it is shown in gray and refused; the Dutch tidal sets and
+   the German waterways give them. *A failure is the country's*: its water is unread and refused,
+   never filled from another source. A tile of theirs is read again after a day.
+   Reading them found faults in the S-57 reader, mended with it: a record whose leader gives no
+   length, the Inland ENC product's own record tag, and an edge that names no node at its ends,
+   which had cost three German cells their coverage. The reader's tag changed, so every kept cell
+   read and tile is read again once, with nothing downloaded again. `tests/world_cells.py`,
+   `tests/chart_source.js`, `tests/s57_reader.py` 2x-2zb.
+
    **The river buoys' lanes (2026-11-23).** Andy: "do the river buoy lanes". The Corps' buoy
    overlay charts each buoy's hand and no name, so no river buoy had a number or a channel and the
    marks stage read every one as "direction of buoyage not known": no route up a river kept a buoy

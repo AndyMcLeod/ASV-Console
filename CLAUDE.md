@@ -131,6 +131,13 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   him; each is one line to change, and his to change.
 - **2026-12-14: a click on a survey area's first corner closes it** - the press had grabbed the corner to drag it, so the
   closing test never ran (`tests/survey_area.js` 11-11d).
+- **2026-12-14: charts beyond NOAA's, where no NOAA ENC covers the water** (the operator's word: "ALWAYS default to the
+  NOAA ENC"). `world_cells.py`: the Dutch and German Inland ENCs, two bands after every one of NOAA's and the Corps', in
+  sets fetched when a box reaches one of their cells (`data/world`), kept in `charts/world`; marked NOT A NOAA ENC on the
+  page and in the record (`static/js/chartsource.js`). No US tide level on their depths; 0.5 m off those below a mean level
+  (`tests/world_cells.py`, `tests/chart_source.js`). NGA's public ENCs are in NOAA's catalog and always were read. The
+  S-57 reader's three faults found with them are mended, so every kept cell and tile is read again once. **Norway is part
+  2**, its reader still to land.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
@@ -306,7 +313,7 @@ endpoints), click open water to add; (3) the **LINES** panel shows a per-line ta
 off the boat's active line, robust to Upload re-routing), written to the session log
 as a `client:survey_lines` event on run end (`POST /api/logevent`).
 
-Public data sources (kept): NOAA ENC / ENCDirect ArcGIS, NOAA CO-OPS water
+Public data sources (kept): NOAA ENC / ENCDirect ArcGIS, the Corps' and the Dutch and German Inland ENCs, NOAA CO-OPS water
 levels, NOAA NDBC buoys, NOAA chart tiles. All cached under `charts/`
 (gitignored, regenerated at runtime).
 

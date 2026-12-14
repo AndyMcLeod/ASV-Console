@@ -118,7 +118,7 @@ function world(o = {}) {
     const nogoDR = () => { if (env.drThrows) throw new Error("nogoDR() threw");
                            return { min: Math.max(V.NOGO_MIN_DEPTH_M, env.oper || 0), max: 0 }; };
     const nogoReadout = () => ({ text: readout.text, cls: readout.cls, title: "" });
-    const setTip = () => {}; const nogoKeyShow = () => {};
+    const setTip = () => {}; const nogoKeyShow = () => {}, chartCredit = () => {};
     const aisMotion = AK.aisMotion;
     const buildLineTable = () => mission.lines.map((L, k) => ({ line: k + 1, drawn: k + 1, len_m: 100 + k, lead_m: 0, plan_s: 60, actual_s: 30 }));
     const lineDoneFrac = (L) => L.frac;
@@ -216,6 +216,20 @@ console.log("The page records what each decision was made against:");
               && m0.frame_origin.lat === 21.3 && m0.frame_origin.lon === -157.88
               && m0.read === true && m0.n_features === 5,
         () => JSON.stringify(m0));
+  // 2c (2026-12-14): whose chart it was read from - the session's own record that it was not a NOAA ENC
+  {
+    const Q = world(), NL = { band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: ["2026-12-08"], more: 1 };
+    Q.sea.enc = { partial: [], stale: [], bands: ["enc_harbour"], world: [] }; Q.W.logNogoModel();
+    Q.sea.enc = { partial: [], stale: [], bands: ["enc_nl"], world: [NL] }; Q.W.logNogoModel(); Q.W.logNogoModel();
+    Q.sea.enc = { partial: [], stale: [], bands: ["enc_nl"], world: [{ ...NL, issued: ["2026-12-15"] }] }; Q.W.logNogoModel();
+    const R = of(Q.posts, "model").map((p) => { const d = p.body.data; return [d.bands, d.not_noaa_enc, d.world]; });
+    const said = (day) => [["enc_nl"], true, [{ band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: [day] }]];
+    check("2c. ... and WHOSE CHART it was read from: every band, whether any is not a NOAA ENC, and for each that is not its country, publisher, "
+          + "license and issue - a change of chart, or of its issue, is a post of its own; before this an older record says neither",
+          () => JSON.stringify(R) === JSON.stringify([[["enc_harbour"], false, []], said("2026-12-08"), said("2026-12-15")])
+                && m0.not_noaa_enc === false && JSON.stringify(m0.world) === "[]",
+          () => JSON.stringify(R));
+  }
   // the other things that change WHICH model the guard holds without a rebuild of the extract
   const n0 = of(posts, "model").length;
   W.set.lockWaiver({ id: "w7", keys: new Set(["a", "b"]) });   W.logNogoModel();   // a lock transit waives its walls

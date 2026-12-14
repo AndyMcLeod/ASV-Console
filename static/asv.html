@@ -233,6 +233,7 @@
     line-height:1.3;font-family:var(--sans);font-size:10px;color:var(--ink-faint);
     background:rgba(5,8,12,.7);padding:2px 4px;border-radius:2px;}
   .attrib a{color:var(--ink-dim);text-decoration:none;}
+  .attrib b{color:#e0a33f;}                        /* NOT A NOAA ENC (chartCredit) */
 
   .vcard{position:absolute;z-index:7;width:196px;background:rgba(10,17,25,.94);border:1px solid var(--line2);
     border-radius:4px;box-shadow:0 4px 18px rgba(0,0,0,.45);font-family:var(--mono);user-select:none;
@@ -1214,7 +1215,7 @@
     <div class="bar"><i id="portMoveBar"></i></div>
   </div>
 
-  <div class="attrib">Chart:<br><a href="https://www.charts.noaa.gov/" target="_blank" rel="noopener">NOAA ENC</a></div>
+  <div class="attrib" id="chartCredit">Chart:<br><a href="https://www.charts.noaa.gov/" target="_blank" rel="noopener">NOAA ENC</a></div>
 
   <div class="rcbanner">RC TRANSMITTER IS MASTER &mdash; Sw A &amp; the RC E-STOP are the true failsafe</div>
 
@@ -1428,6 +1429,9 @@ import { V, NOGO_ENF, nogo, sea } from "/static/js/state.js";
 import { LAYER_PAD_PX, LAW_BAND_MIN_PX, featureBox, layerSees, tracePx, drawENC as clDrawENC, drawNogo as clDrawNogo,
          INK, HATCH, hatch, drawLawBands as clDrawLawBands, NOGO_KEY } from "/static/js/chartlayers.js";
 import { ENC_CROSS_INK, ENC_CROSS_W, encCrossPath, encPointCoords } from "/static/js/chartlayers.js";   // drawENCCrossesOverAreas
+// WHOSE CHART IT IS, where it is not a NOAA ENC (2026-12-14): another country's bands, the words said of them, their marks
+import { NOT_NOAA, PORT_HAND, STBD_HAND, anyMeanLevel, creditLines, datumSay, isWorldBand, markInk, noPictureSay, sourceSay,
+         worldCountries, worldWho } from "/static/js/chartsource.js";
 // CPA / TCPA and the hull footprint an AIS contact broadcasts. Pure kinematics, so
 // the numbers follow a maneuver by either vessel the moment the next report lands -
 // see the module header for why nothing is cached.
@@ -11105,6 +11109,7 @@ function nogoModelSig(){
           nogo.failed ? nogo.failed.why : "", (enc.partial || []).join(","), (enc.stale || []).join(","),
           lockWaiver ? lockWaiver.id + ":" + (lockWaiver.keys ? lockWaiver.keys.size : 0) : "",
           f ? f.lat + "," + f.lon : "",
+          (enc.world || []).map(w => w.band + (w.issued || []).join()).join(),    // whose chart, and which issue (2026-12-14)
           // (whether its read landed whole, and how many features it holds: an empty model's whole story - 2026-12-13)
           nogo.read ? 1 : 0, Array.isArray(nogo.features) ? nogo.features.length : ""].join("|");
 }
@@ -11140,7 +11145,12 @@ function logNogoModel(){
       modelLogged = sig;
       const ko = nogo.ko || {}, e = nogo.enf || {}, b = nogo.bbox, f = nogo.frame, enc = sea.enc || {}, c = nogo.center;
       const flag = k => (e[k] == null ? null : !!e[k]);
-      logClient("model", {ready: !!nogo.ready, band: nogo.band || null, bbox: b ? [b.W, b.S, b.E, b.N].map(v => recNum(v, 6)) : null,
+      logClient("model", {ready: !!nogo.ready, band: nogo.band || null,
+        // WHOSE CHART IT WAS READ FROM (2026-12-14): every band in it, and each that is not a NOAA ENC named - its country,
+        // publisher, license and issue, under the words the page said of it. [] where every chart is NOAA's or the Corps'.
+        bands: (enc.bands || []).slice(0, 12), not_noaa_enc: !!(enc.world || []).length,
+        world: (enc.world || []).map(w => ({band: w.band, country: w.country, publisher: w.publisher, license: w.license, issued: (w.issued || []).slice(0, 8)})),
+        bbox: b ? [b.W, b.S, b.E, b.N].map(v => recNum(v, 6)) : null,
         center: c ? {lat: recNum(c.lat, 6), lon: recNum(c.lon, 6)} : null,
         min_depth_req: recNum(V.NOGO_MIN_DEPTH_M, 2), floor: recNum(nogoDR().min, 2), buffer: recNum(nogo.buffer, 1),
         enf: {land: flag("land"), depth: flag("depth"), haz: flag("haz"), area: flag("area"), wreck: flag("wreck"), chan: flag("chan")},
@@ -18148,6 +18158,8 @@ async function fetchENCBbox(b, minDepth, note, gone){
            unread: [...sq(d && d.unread, false), ...sq(d && d.unread_failed, true)],
            readAt: (d && typeof d.read_at === "number") ? d.read_at : null, aged: (d && d.aged) || 0,
            agedRiver: (d && d.aged_river) || 0,     // ... of them the river chart's, past a day (2026-11-23)
+           agedWorld: (d && d.aged_world) || 0,     // ... and another country's, the same (2026-12-14)
+           world: (d && d.world) || [],             // the charts in it that are not NOAA's ENCs (chartsource.js)
            stale: (d && d.stale) || [], supplement: (d && d.supplement) || [], partialNamed: (d && d.partial_named) || [],
            coverageFailed: (d && d.coverage_failed) || [], note: (d && d.note) || null,   // a band's coverage not read (2026-10-19)
            skinJob,                                 // the worker's walk of this extract's seabed, or null (skinOffThread)
@@ -18192,8 +18204,22 @@ function featuresBboxRef(feats){                // ENU reference = centroid of t
 function bandWord(b){
   if(!b) return "?";
   const w = String(b).replace("enc_", "");
+  if(w === "nl") return "Netherlands"; if(w === "de") return "Germany";       // another country's chart (chartsource.js)
   return w === "harbour" ? "harbor" : w;
 }
+/** THE CREDIT IN THE CHART'S CORNER: NOAA's, or - where the chart in use is another country's - NOT A NOAA ENC and whose
+ *  (2026-12-14, chartsource.js), its publisher and terms in the tip. */
+function chartCredit(){
+  const el = $("#chartCredit"), world = (sea.enc && sea.enc.world) || [];
+  if(!el) return;
+  const key = world.length ? sourceSay(world) : "";
+  if((el.dataset.world || "") === key) return;
+  if(!creditHome) creditHome = el.innerHTML;
+  el.dataset.world = key;
+  el.title = key && key + "\nMore: Operations manual 6.3 Survey confidence — the SRC card";
+  el.innerHTML = key ? "Chart:<br>" + creditLines(world).map((t, i) => i < 2 ? "<b>" + t + "</b>" : t).join("<br>") : creditHome;
+}
+let creditHome = null;
 /** The features the keep-out model is built from: the chart's, less the gates of the lock she is being taken through
  *  (lockWaiver - the operator's word at each gate, 2026-10-18). Every builder of the guard's and the planner's model
  *  reads them here, so the two cannot disagree about a gate. */
@@ -18652,7 +18678,8 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
                // a band whose COVERAGE could not be read (2026-10-19): the server names it; its squares are unread_failed
                + (encC.length ? " COVERAGE NOT READ: " + (enc.note || "the " + encC.map(bandWord).join(" / ")
                                                            + " chart's coverage could not be read") + "." : "")
-               + (encS.length ? " OLDER CHART IN USE: " + encS[0] : ""));
+               + (encS.length ? " OLDER CHART IN USE: " + encS[0] : "")
+               + ((enc.world || []).length ? " ⚠ " + sourceSay(enc.world) : ""));
     render();
   }catch(e){
     if(keep) keptOn("chart read failed: " + e);
@@ -18750,7 +18777,10 @@ function nogoReadout(){
   // missing from the one number on the card. A readout that undercounts the model is
   // worse than one that says nothing, because it looks like an answer.
   const inkN = chartInk.lines.length + (chartInk.areas || []).length;
-  const inkTxt = chartInk.note
+  const abroad = (sea.enc && sea.enc.world) || [];        // the charts here that are not NOAA's ENCs (chartsource.js)
+  const inkTxt = abroad.length && !chartInk.lines.length && !(chartInk.areas || []).length && !chartReads.length
+    ? "\n\nChart image: " + noPictureSay(abroad) + "."
+    : chartInk.note
     ? "\n\nChart image: " + chartInk.note
       + (inkN
           ? " — read from the RENDERED chart, not from the ENC, and drawn in magenta: verify them by eye "
@@ -18781,6 +18811,7 @@ function nogoReadout(){
   const sk = nogo.skin;
   const skinN = nogo.ko ? (nogo.ko.polys || []).filter(p => p.kind === SKIN_KIND).length : 0;
   const skinTxt = !sk ? ""
+    : abroad.length && !sk.refused && !sk.gaps.length ? "\n\nSeabed gaps: looked for in NOAA's harbor chart alone."
     : sk.refused ? "\n\nSeabed gaps: NOT checked - " + sk.refused + "."
     : sk.gaps.length
       ? "\n\nSeabed gaps: " + sk.gaps.length + " place(s) where the charted seabed has a hole, most often a float - "
@@ -18808,12 +18839,15 @@ function nogoReadout(){
   const ageD = encNow.readAt ? Math.max(0, Math.floor((Date.now() / 1000 - encNow.readAt) / 86400)) : null;
   // A RIVER TILE IS READ AGAIN AFTER A DAY (2026-11-23): the Corps reissues its buoys most days (asv_console.py
   // ENC_RIVER_FRESH_S) - said as what it is, not as a week.
-  const agedR = Math.min(encNow.agedRiver || 0, encNow.aged || 0), agedW = (encNow.aged || 0) - agedR;
+  const agedR = Math.min(encNow.agedRiver || 0, encNow.aged || 0), agedF = Math.min(encNow.agedWorld || 0, (encNow.aged || 0) - agedR);
+  const agedW = (encNow.aged || 0) - agedR - agedF;       // (agedF: another country's, read again after a day too)
   const agedSay = [agedW ? agedW + " tile(s) past a week old" : "",
-                   agedR ? agedR + " river tile(s) past a day old" : ""].filter(Boolean).join(" and ")
+                   agedR ? agedR + " river tile(s) past a day old" : "",
+                   agedF ? agedF + " tile(s) of the " + worldCountries(abroad) + " chart past a day old" : ""].filter(Boolean).join(" and ")
                   + ", each being read again behind the copy in use; "
                   + [agedW ? "NOAA corrects its charts week by week" : "",
-                     agedR ? "the Corps reissues its river buoys most days" : ""].filter(Boolean).join(", ");
+                     agedR ? "the Corps reissues its river buoys most days" : "",
+                     agedF ? "its publisher reissues it as the channels move" : ""].filter(Boolean).join(", ");
   const staleL = encNow.stale || [], partL = encNow.partial || [];
   const ageTxt = (ageD === null ? "" : "\n\nChart read: " + new Date(encNow.readAt * 1000).toISOString().slice(0, 10)
                    + " (" + (ageD === 0 ? "today" : ageD + " day" + (ageD === 1 ? "" : "s") + " ago") + ", the oldest tile)"
@@ -18850,9 +18884,10 @@ function nogoReadout(){
                        : ": open water, which is NOT the same as having no chart data.");
   return {text: lead + " · floor " + floor + (skinN ? " · +" + skinN + " seabed" : "")
                 + (inkN ? " · +" + inkN + " chart" : "") + (wOff ? " · wrecks off" : "") + (un.length ? " · unread" : "")
+                + (abroad.length ? " · " + NOT_NOAA : "")
                 + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : "") + (reTxt ? " · NOT re-read" : ""),
-    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length || reTxt || (!n && offEnf.length)) ? "warn" : "",
-    title: "Chart read (ENC band " + band + bandsTxt + "): " + said + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + offTxt + reTxt + why};
+    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length || reTxt || abroad.length || (!n && offEnf.length)) ? "warn" : "",
+    title: (abroad.length ? sourceSay(abroad) + "\n\n" : "") + "Chart read (ENC band " + band + bandsTxt + "): " + said + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + offTxt + reTxt + why};
 }
 // ── THE NOGO KEY (Andy, 2026-10-18: "Need a NOGO key so the user knows what color is representing what component.") ──
 // One row for each thing the NOGO overlay draws (chartlayers.js NOGO_KEY), its swatch in the overlay's own colors on a
@@ -18939,7 +18974,7 @@ let lastNogoLogged = null;
 function updateNogoUI(){
   const btn=$("#nogoBtn");
   if(btn){ btn.classList.toggle("on", nogoShow && nogo.ready); btn.disabled = false; }
-  nogoKeyShow();
+  nogoKeyShow(); chartCredit();
   const el=$("#v_nogo"); if(!el) return;
   const r = nogoReadout();
   el.textContent = r.text; setTip(el, r.title);
@@ -20101,7 +20136,7 @@ async function corridorWait(st, until, each, gone){
 function toCorridor(st){
   return st && !st.error ? {...st, unread: (st.unread || []).map(r => ({W: r[0], S: r[1], E: r[2], N: r[3], failed: false}))} : null;
 }
-const CORRIDOR_SCALES = ["harbour", "river", "approach", "coastal", "general"];   // river: the Corps' (asv_console.py ENC_RIVER)
+const CORRIDOR_SCALES = ["harbour", "river", "approach", "coastal", "general", "nl", "de"];   // river: the Corps' (asv_console.py ENC_RIVER); nl, de: ENC_WORLD
 /** A read's status, in words: what it read, at which scales, what it could not, and the water no chart covers. */
 function corridorSummary(st){
   if(!st || st.error) return "Chart NOT read along the line: " + ((st && st.error) || "no answer")
@@ -22420,7 +22455,8 @@ function nogoDrawData(){
 }
 function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), features: nogo.features, depthExcluded}); }
 // Lateral channel marks (buoys/beacons) the console uses to define the channel:
-// green = port-hand (CATLAM 1/3), red = starboard-hand (CATLAM 2/4), amber = other.
+// green = port-hand (CATLAM 1/3), red = starboard-hand (CATLAM 2/4), amber = other - and the two hands' colors the other way
+// round on a European chart, as its marks are (chartsource.js markInk).
 // ── BUOYS DRIFT IN THE SIMULATOR (2026-12-04, sim_buoys.py; his pick from the plan of 2026-12-03) ──────────────────────
 // The simulator is given the chart model's floating buoys (watchcircles.js simBuoyList: charted position, watch circle,
 // name) and lays each one near her where the modeled stream puts it within its circle; the planner and the guard keep the
@@ -22507,10 +22543,11 @@ function drawMarks(toScreen){
   // that looks wrong on the water is nearly always a buoy line that looks wrong
   // here (a mis-merged system, or a mark the ENC didn't attribute).
   const sys = nogo.ready && nogo.ko && nogo.ko.sys;
+  const region = ((sea.enc && sea.enc.world) || []).length ? "A" : "B";    // which hand is red: chartsource.js PORT_HAND
   if(sys && nogo.frame){
     ctx.setLineDash([7,5]); ctx.lineWidth=1.6; ctx.globalAlpha=0.55;
     for(const sy of sys){
-      for(const [line,col] of [[sy.port,"#3fbf6b"],[sy.stbd,"#e0483f"]]){
+      for(const [line,col] of [[sy.port,PORT_HAND[region]],[sy.stbd,STBD_HAND[region]]]){
         if(line.length<2) continue;
         ctx.strokeStyle=col; ctx.beginPath();
         line.forEach((m,i)=>{ const g=fromEN(m.e,m.n,nogo.frame), s=toScreen(g.lat,g.lon);
@@ -22522,8 +22559,7 @@ function drawMarks(toScreen){
   }
   ctx.font="10px system-ui,sans-serif"; ctx.textBaseline="middle";
   for(const f of feats){ if(f.role!=="chan_mark") continue;
-    const cat=f.props&&f.props.CATLAM, id=markId(f.props);
-    const col=(cat==1||cat==3)?"#3fbf6b":(cat==2||cat==4)?"#e0483f":"#e8c14a";
+    const id=markId(f.props), col=markInk(f)||"#e8c14a";
     eachPoint(f.geometry, c=>{ const s=toScreen(c[1],c[0]);
       ctx.beginPath(); ctx.arc(s.x,s.y,4.5,0,2*Math.PI); ctx.fillStyle=col; ctx.fill();
       ctx.lineWidth=1.2; ctx.strokeStyle="#0a141c"; ctx.stroke();
@@ -23854,7 +23890,8 @@ function inkNote(m, last){
  *  already, at the detail this water would be read at) | "none" (nothing it could find: no model, or one with no
  *  keep-out - not water left unread) | "refused" {why, tag} | "failed" {why} | "busy" {why} (another read in flight) |
  *  "stale" {why} (a new extract landed while it read) | "stopped" (a Stop while it waited). Every one not read but
- *  "none" and "stopped" is listed (inkUnread), so a read along a way counts what it got and the readout what it did not.
+ *  "none" and "stopped" is listed (inkUnread) - and "none" for a chart NOAA's picture does not show (inkNoPicture) - so a
+ *  read along a way counts what it got and the readout what it did not.
  *  opts: `again: false` (nothing commanded it: no "command it again"); `quiet` (no banner for a box not read - a read along
  *  a way says once, inkPartSay); `read` (the command's reads: a Stop ends a wait); `waitMs` (how long it may wait for a
  *  read in flight - what is left of the command's budget, inkTimed; none, and it is listed at once). */
@@ -23867,6 +23904,15 @@ async function ensureChartInk(bb, opts){
   // beside the row.
   const koI = nogo.ko || {};
   if(!((koI.polys || []).length + (koI.lines || []).length + (koI.points || []).length)) return {did: "none"};
+  // ⚠ NOR OVER ANOTHER COUNTRY'S CHART (2026-12-14, chartsource.js). NOAA's picture is blank paper there: read, it would say
+  // "nothing the ENC does not already carry" of water the picture does not show. There is nothing to compare, so the box is
+  // listed as not read - the readout and the record say why - with no banner: it is so of every command there, and the
+  // NOGO row says it all the while.
+  if(inkNoPicture(bb)){
+    const why = noPictureSay(sea.enc.world);
+    if(!inkRefused.some(u => u.why === why && bboxContains(u.bb, bb))){ inkUnread(bb, why); refoldInk(); updateNogoUI(); }
+    return {did: "none"};
+  }
   const key = [bb.W,bb.S,bb.E,bb.N].map(v=>v.toFixed(5)).join(",") + "|" + (nogo.band||"");
   // ALREADY READ HERE, at the detail this water would be read at (or detail enough - INK_GOOD_Z): nothing to do. A box
   // too large to read at all has no detail to compare; it goes to the scan, which refuses it in words.
@@ -23976,6 +24022,15 @@ const CHART_INK_BUDGET_MS = 30000;
 // THE PAD ROUND A WAY THE CHART IMAGE IS READ ALONG, the command's own - not the ENC read's (a widening reads the ENC
 // CHART_WIDEN_PAD_M round its points, and handed on that pad each strip of chart image was 2 km wide).
 const CHART_INK_PAD_M = 300;
+/** Does any of the box lie in another country's chart - a feature of one reaches into it? */
+function inkNoPicture(bb){
+  if(!((sea.enc && sea.enc.world) || []).length) return false;
+  return (nogo.features || []).some(f => {
+    if(!isWorldBand(f.band)) return false;
+    const b = featureBox(f);
+    return b.W <= bb.E && b.E >= bb.W && b.S <= bb.N && b.N >= bb.S;
+  });
+}
 /** The clock a command's chart image time is measured on (a suite hands its own). */
 function inkClock(){ return Date.now(); }
 /** A wait of `ms`, for an ask waiting on a read in flight (a suite hands its own). */
@@ -28851,10 +28906,12 @@ function chartPartial(d){
 // (`info`: the answer - the Corps' river chart's, its band enc_river or its failure `river`, is said as theirs, 2026-11-23)
 function chartPartialSay(parts, info){
   const corps = !!(info && (info.river || info.band === "enc_river"));
+  // (another country's, 2026-12-14: its failure `world_band`, its answer's band its own)
+  const b = info && (info.world_band || info.band), land = b && isWorldBand(b) ? bandWord(b) : null;
   if(parts.length === 1 && /^!/.test(parts[0]))   // a whole FAILURE (the service down), not a layer missing
-    return (corps ? "the Corps' river chart did not answer (" : "NOAA's chart service did not answer (") + parts[0].slice(1)
+    return (land ? "the " + land + " chart could not be had (" : corps ? "the Corps' river chart did not answer (" : "NOAA's chart service did not answer (") + parts[0].slice(1)
          + ") - asked again every " + Math.round(CHART_RETRY_MS / 1000) + " s";
-  return (corps ? "the Corps did not answer whole for " : "NOAA did not answer whole for ")
+  return (land ? "the " + land + " chart did not read whole for " : corps ? "the Corps did not answer whole for " : "NOAA did not answer whole for ")
        + parts.map(p => CHART_PART_WORDS[p] || p).join(" and ")
        + " - asked again every " + Math.round(CHART_RETRY_MS / 1000) + " s";
 }
@@ -28972,16 +29029,19 @@ function updateChartCard(){
   };
   const dat = (water && water.datum) || null;
   const off = (water && water.ok && water.offset_m != null) ? water.offset_m : null;
-  let h = "";
+  const abroad = (sea.chartInfo && sea.chartInfo.world) || [];     // another country's chart (chartsource.js): said first
+  let h = !abroad.length ? "" :
+      '<div data-world="1" style="margin:0 0 4px;color:#e0a33f;font-weight:bold;">' + NOT_NOAA + '</div>'
+    + abroad.map(w => '<div style="margin:0 0 3px;font-size:10px;">' + worldWho(w) + '</div>').join("");
   if(!sea.chartInfo){ h = `<div style="color:var(--ink-faint);">${chartBusy
-      ? "reading the chart source…<div style=\"margin-top:3px;font-size:10px;\">first read of a new area fetches from NOAA (the Corps on the rivers) — this can take up to a minute</div>"
+      ? "reading the chart source…<div style=\"margin-top:3px;font-size:10px;\">first read of a new area fetches from NOAA (the Corps on the rivers; the country's own agency where NOAA has no chart) — this can take up to a minute, longer for a country's whole set</div>"
       : "no chart source yet"}</div>`; }
   // an answer NOAA did not give whole names what is missing and that it is asked again (CHART_RETRY_MS), not the
   // console's bare note, and never "no ENC coverage" or "no quality polygon" for data that simply did not arrive
-  else if(!names.length){ h = `<div style="color:var(--ink-faint);">${(sea.chartInfo.retrying && sea.chartInfo.retrying.length)
+  else if(!names.length){ h += `<div style="color:var(--ink-faint);">${(sea.chartInfo.retrying && sea.chartInfo.retrying.length)
       ? chartPartialSay(sea.chartInfo.retrying, sea.chartInfo) : (sea.chartInfo.note || "no ENC coverage here")}</div>`; }
   else {
-    h += hdr(names.length === 1 ? "Chart in view" : names.length + " charts in view", true);
+    h += hdr(names.length === 1 ? "Chart in view" : names.length + " charts in view", !abroad.length);
     for(const c of chartList) h += cellLine(c);
     // The bullet is the only thing naming the vessel's own cell, so say what it means
     // rather than leaving a green dot to be guessed at - and say so plainly when the
@@ -28999,7 +29059,10 @@ function updateChartCard(){
     // FEET while every number the console computes is METERS. The nogo floor is
     // V.VESSEL-DERIVED here (draft + under-keel clearance) unless the operator's Min depth
     // is deeper - nogoDR(), the floor the chart is built at (the review of 2026-11-29) - so quote it live.
-    h += row("Soundings", 'chart <b style="color:var(--ink);">' + CHART_DISPLAY_UNITS +
+    if(abroad.length) h += row("Soundings", 'chart and data in <b style="color:var(--ink);">' + CHART_DATA_UNITS + '</b>',
+             "This chart is drawn by the console from its own data, with its soundings in METERS - not NOAA's picture, which "
+             + "prints feet and is blank here.\nMore: Operations manual 6.3 Survey confidence — the SRC card");
+    else h += row("Soundings", 'chart <b style="color:var(--ink);">' + CHART_DISPLAY_UNITS +
              '</b> · data ' + CHART_DATA_UNITS,
              "The chart image prints soundings in FEET; the ENC data, the " + nogoDR().min.toFixed(1) + " m nogo floor "+
              "in force and every depth the console computes or logs are METERS. Convert before comparing."+
@@ -29007,8 +29070,12 @@ function updateChartCard(){
     // ⚠ A RIVER CELL IS NOT ON THE TIDE'S DATUM (2026-11-23): the Corps' river cells chart depths below the river's own
     // low-water reference plane, and the console adds no station's level to them (keepouts.js asCharted) - the card
     // said the station's datum and its live correction for a chart neither applies to.
-    const riverCell = !!(mine && mine.charAt(2) === "7");
-    if(riverCell){
+    const riverCell = !abroad.length && !!(mine && mine.charAt(2) === "7");
+    if(abroad.length){                               // another country's: its own low water, or a mean level (2026-12-14)
+      const d = datumSay(anyMeanLevel(nogo.features)), more = "\nMore: Operations manual 7.1 The water level is part of the safety model";
+      h += row("Datum", d.datum, d.datumTip + more);
+      h += row("Correction", `<span style="color:var(--ink-faint);">${d.corr}</span>`, d.corrTip + more);
+    } else if(riverCell){
       h += row("Datum", "river low-water reference",
                "The Corps' river cells chart depths below the river's own low-water reference plane, not the tide's "
                + "datum. The console reads them as charted.\nMore: Operations manual 7.1 The water level is part of the safety model");

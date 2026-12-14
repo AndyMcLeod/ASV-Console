@@ -179,7 +179,7 @@ function readWorld() {
                             classList: { toggle() {}, add() {}, remove() {} } });
   const $ = (s) => els[s] || (els[s] = fakeEl(s));
   const setTip = (el, t) => { el.title = t; };
-  const nogoKeyShow = () => {}, render = () => {}, clearTrack = () => {}, giveUpRoute = () => {};
+  const nogoKeyShow = () => {}, chartCredit = () => {}, inkNoPicture = () => false, render = () => {}, clearTrack = () => {}, giveUpRoute = () => {};
   const portMoveDone = () => {}, portMoveStage = () => {}, updatePatReadout = () => {}, cutWaits = () => false;
   const showBanner = (t) => { banners.push(t); };
   const logClient = (kind, data) => { posts.push({ kind, data }); };

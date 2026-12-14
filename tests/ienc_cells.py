@@ -62,7 +62,7 @@ sys.excepthook = _crash_report
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
-from s57_writer import W, edge_ptr, node_ptr, zipped    # noqa: E402
+from s57_writer import Cell, edge_ptr, node_ptr, zipped    # noqa: E402
 import s57                                              # noqa: E402
 import enc_cells as E                                   # noqa: E402
 import asv_console as A                                 # noqa: E402
@@ -100,46 +100,6 @@ os.makedirs(A.ENC_DIR)
 
 
 # ── the cells ────────────────────────────────────────────────────────────────────────────────────────────────────────
-class Cell:
-    """A cell being written, with squares, lines and points by coordinates."""
-    def __init__(self, name, edtn="1"):
-        self.name = name
-        self.w = W(name=name + ".000", edtn=edtn)
-        self.nid = 1000
-        self.fid = 1
-
-    def _node(self, lon, lat, rcnm=120):
-        self.nid += 1
-        self.w.node(self.nid, lon, lat, rcnm=rcnm)
-        return self.nid
-
-    def _edge(self, a, b):
-        self.nid += 1
-        self.w.edge(self.nid, a, b, [])
-        return self.nid
-
-    def area(self, acr, box, attrs=None):
-        w_, s_, e_, n_ = box
-        c = [self._node(w_, s_), self._node(e_, s_), self._node(e_, n_), self._node(w_, n_)]
-        es = [self._edge(c[i], c[(i + 1) % 4]) for i in range(4)]
-        return self.feature(acr, 3, attrs, [edge_ptr(e) for e in es])
-
-    def line(self, acr, a, b, attrs=None):
-        return self.feature(acr, 2, attrs, [edge_ptr(self._edge(self._node(*a), self._node(*b)))])
-
-    def point(self, acr, p, attrs=None):
-        return self.feature(acr, 1, attrs, [node_ptr(self._node(p[0], p[1], rcnm=110))])
-
-    def feature(self, acr, prim, attrs, ptrs):
-        self.fid += 1
-        self.w.feature(self.fid, acr, prim, attrs, ptrs)
-        return self.fid
-
-    def zip(self):
-        """The cell's zip as the Corps and NOAA serve it: the base cell under ENC_ROOT."""
-        return zipped({"ENC_ROOT/%s/%s.000" % (self.name, self.name): self.w.bytes()})
-
-
 TILE = [-91.25, 30.5, -91.0, 30.75]       # a tile on a river near the coast: NOAA's charts and the Corps' both reach it
 HB = [-91.25, 30.5, -91.15, 30.6]         # NOAA's harbor cell, the tile's south-west corner
 AP = [-91.3, 30.45, -90.95, 30.8]         # NOAA's approach cell, under the whole tile
@@ -630,6 +590,7 @@ finally:
 check("4d. ... the layered order itself: harbor, river, approach, coastal, general, overview - and with ENCDirect the "
       "source (--enc-source encdirect) no river band: that console reads ENCDirect's charts and nothing more",
       lambda: order4 == ["enc_harbour", "enc_river", "enc_approach", "enc_coastal", "enc_general", "enc_overview"]
+                        + list(A.ENC_WORLD)                        # other countries' last: tests/world_cells.py
               and order4e == A.ENC_BANDS and A.ENC_RIVER not in order4e,
       lambda: "cells %s; encdirect %s" % (order4, order4e))
 

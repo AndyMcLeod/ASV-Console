@@ -88,6 +88,8 @@ const path = require("path");
 // Top-level so the suite's DIRECT eval() of page functions still resolves them.
 const { llEN } = require("../static/js/geodesy.js");
 const { eachRing, pinp, ptInGeom, bboxAround } = require("../static/js/geometry.js");
+// whose chart it is, where not a NOAA ENC (2026-12-14): the card's words for one are tests/chart_source.js's subject
+const { NOT_NOAA, anyMeanLevel, datumSay, isWorldBand, worldWho } = require("../static/js/chartsource.js");
 
 // The vessel-derived parameter block moved to static/js/state.js (2026-08-09). The page
 // functions eval'd below read V.NOGO_MIN_DEPTH_M / V.WRECK_RADIUS_M / ..., so the suite
@@ -163,7 +165,8 @@ code += "(function(cells, quality, at, retrying, wat){\n"
       + "  chartLastHtml = null; __body = '';\n"     // the card skips an unchanged write
       + "  updateChartCard(); return __body;\n"
       + "})";
-const painter = eval(code);
+const painter = eval(code.replace("(function(cells, quality, at, retrying, wat){", "const paintCard = (function(cells, quality, at, retrying, wat){")
+  + ";\npaintCard.mean = (feats) => { nogo.features = feats; };   // the model's features, which say a mean level (16b)\npaintCard;");
 
 // A square polygon (GeoJSON lon/lat rings) around a center, `d` degrees a side.
 const sq = (lat, lon, d) => ({ type: "Polygon", coordinates: [[
@@ -462,6 +465,26 @@ check("11. no ENC coverage still reads as a note, not an empty list",
                 && pred.row === "+0.42 m predicted" && /A tide PREDICTION, not a measurement/.test(pred.tip)
                 && blend.row === "+0.42 m live idw 2" && /the applied offset is an inverse-distance blend of 2 stations/.test(blend.tip),
           () => JSON.stringify([manual.row, pred.row, blend.row, manual.tip.slice(0, 60)]));
+  }
+
+  // 16-16b (2026-12-14). ANOTHER COUNTRY'S CHART, where no NOAA ENC covers the water (tests/chart_source.js holds the words)
+  {
+    const NL = { band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: ["2026-12-08"] };
+    const ask = (feats, cells) => { painter.mean(feats);
+      const h = paint(cells || [cell("1R7TST01", AT.lat, AT.lon, 0.02)], [], null, undefined, Object.assign({ info: { band: "enc_nl", world: [NL] } }, WAT));
+      painter.mean(undefined); return h; };
+    const low = plain(ask([{ role: "depth_area", band: "enc_nl" }])), mean = plain(ask([{ role: "depth_area", band: "enc_nl", mean_level: true }]));
+    const none = plain(ask([], [])), us = plain(paint(LEWES, [], null, undefined, WAT));
+    check("16. ANOTHER COUNTRY'S CHART: the card opens with NOT A NOAA ENC and whose chart it is - with no cell in view too - and NOAA's card "
+          + "says neither",
+          () => [low, mean, none].every((t) => t.trim().startsWith("NOT A NOAA ENC " + worldWho(NL))) && !/NOT A NOAA/.test(us),
+          () => low.slice(0, 120) + " | " + none.slice(0, 160));
+    check("16b. ... its soundings are in METERS, its datum a low water and its correction none - 0.5 m off where part of it is charted below a "
+          + "mean level - never the near US station's datum or reading, nor a river's, whatever its usage reads",
+          () => /Soundings chart and data in meters/.test(low) && low.includes("Datum " + datumSay(false).datum + " Correction " + datumSay(false).corr)
+                && mean.includes("Datum " + datumSay(true).datum + " Correction " + datumSay(true).corr)
+                && ![low, mean].some((t) => /MLLW|0\.42|river low-water|feet/.test(t)) && /MLLW/.test(us),
+          () => JSON.stringify([low, mean].map((t) => (t.match(/Soundings.{0,40}|Datum.{0,100}/g) || []))));
   }
 
   console.log(ran + " checks, " + fails + " failed");

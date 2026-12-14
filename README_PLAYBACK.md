@@ -124,7 +124,8 @@ as smoothly as a short one:
   `client:ais_model` at or before `t`. The chart image record's line says both
   what was read (lines and areas, at what zoom) and what was not: how many
   stretches asked for were not compared, and the latest reason (`unread`; an
-  older recording carries only the latest, `refused`). The AIS model is recorded as changes (each
+  older recording carries only the latest, `refused`). The model's line says NOT A NOAA ENC and
+  the country where the chart it was built from was another country's (`world`). The AIS model is recorded as changes (each
   record names every contact held and carries the ones that changed, with a
   keyframe every 10 minutes and at every wake); playback makes each record whole
   once, at load, and marks one read before a contact's ring was recorded as

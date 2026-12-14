@@ -13,6 +13,7 @@
 import { M_PER_DEG_LAT } from "./geodesy.js";
 import { eachRing, eachPath, eachPoint } from "./geometry.js";
 import { overheadBlocks } from "./keepouts.js";
+import { isWorldBand, depthInk, thinSoundings, LAND_INK, DOCK_INK, SOUNDING_INK } from "./chartsource.js";
 
 /** The margin a cached layer is drawn with round the view, in pixels (see the page's drawLayer). */
 export const LAYER_PAD_PX = 256;
@@ -88,6 +89,12 @@ export function drawENC(toScreen, ctx, D){
   const strokePath=(g,stroke,w,dash)=>{ ctx.setLineDash(dash||[]); ctx.strokeStyle=stroke; ctx.lineWidth=w;
     eachPath(g,p=>{ ctx.beginPath(); tracePx(ctx, toScreen, p); ctx.stroke(); });
     ctx.setLineDash([]); };
+  // ANOTHER COUNTRY'S CHART IS DRAWN WHOLE (2026-12-14, chartsource.js): NOAA's picture is blank under it, so its depths are
+  // filled, its land is solid and its soundings are numbers - what the picture shows everywhere else.
+  const abroad = feats.filter(f=>isWorldBand(f.band));
+  for(const f of abroad) if((f.role==="depth_area"||f.role==="dredged") && sees(f)) fillPoly(f.geometry, depthInk(f.props), null);
+  for(const f of abroad) if(f.role==="land" && sees(f)) fillPoly(f.geometry, LAND_INK, null);
+  for(const f of abroad) if((f.role==="dock"||f.role==="bridge"||f.role==="bridge_span") && sees(f)) fillPoly(f.geometry, DOCK_INK, null);
   // fills: land / docks / informational areas. Shallow-water (depth) shading is
   // owned SOLELY by the NOGO layer (drawNogo) - the single depth-shading layer.
   // A coarser chart's piece (`clip`, the layered extract) is filled with NO outline: its edge along the cut is not a
@@ -121,8 +128,18 @@ export function drawENC(toScreen, ctx, D){
           ctx.beginPath(); ctx.arc(s.x,s.y,rpx,0,2*Math.PI); ctx.stroke(); ctx.setLineDash([]);
           ctx.fillStyle="rgba(217,83,79,0.10)"; ctx.fill(); } }
       ctx.strokeStyle=ENC_CROSS_INK; ctx.lineWidth=ENC_CROSS_W; ctx.beginPath(); encCrossPath(ctx, s); ctx.stroke(); });
+    else if(r==="sounding" && isWorldBand(f.band)) continue;                 // as numbers, below
     else if(r==="sounding") eachPoint(g,c=>{ const s=toScreen(c[1],c[0]);
       ctx.fillStyle="rgba(139,160,173,0.5)"; ctx.beginPath(); ctx.arc(s.x,s.y,1.1,0,2*Math.PI); ctx.fill(); }); }
+  const nums = [];
+  for(const f of abroad){ if(f.role!=="sounding" || !sees(f, 2, true)) continue;
+    eachPoint(f.geometry,c=>{ const d = c.length>2 && c[2]!=null ? c[2] : (f.props && (f.props.VALSOU ?? f.props.DEPTH));
+      if(typeof d === "number"){ const s=toScreen(c[1],c[0]); nums.push({x:s.x, y:s.y, d}); } }); }
+  if(nums.length){
+    const o = toScreen(0, 0);
+    ctx.font="10px system-ui,sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle=SOUNDING_INK;
+    for(const q of thinSoundings(nums, o.x, o.y)) ctx.fillText(q.d.toFixed(1), q.x, q.y);
+  }
   ctx.restore();
 }
 

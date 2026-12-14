@@ -18,6 +18,60 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-14 — WHERE NO NOAA ENC COVERS THE WATER, THE DUTCH AND GERMAN CHARTS ARE READ, AND SAID TO BE NO NOAA ENC
+
+Part 1 of two. The operator asked for chart sources beyond NOAA's ENCs, NGA's included, and to "ALWAYS default to the
+NOAA ENC" wherever one covers the water; they approved both parts of the plan on 2026-12-14 ("Yes, both parts"). Part 2,
+Norway, needs a reader of its own (a depth service, not S-57 cells). Built in `.claude/worktrees/foreign-charts` from
+`6c3edcb`.
+
+**What can be used.** NGA's ENCs first: the ones it makes for the public - Haiti, Puerto Barrios in Guatemala, Cay Sal Bank
+and Bimini, Micronesia, the Marshall Islands, Palau - are in NOAA's own catalog, and the console read them already (asked
+of its catalog copy over Port-au-Prince, Palau, Kosrae and Puerto Barrios: harbor and approach cells each time), so nothing
+was added for them. NGA's own chart sites are down or withheld. Most other countries sell their ENCs. What is used is free
+to read, copy and use, and carries depths: Rijkswaterstaat's Inland ENC (CC0; three sets, 190 cells) and the German federal
+waterways administration's (ELWIS, GeoNutzV; 42 sets, 477 cells). Left out until the operator says otherwise: Austria (non-commercial use only);
+Brazil, Czechia, Switzerland, Poland, France's inland charts and the Port of Rotterdam's own set (terms not stated); New
+Zealand (a free key in the operator's name); Canada. Ruled out: Finland's depths, EuRIS (forbids automated access), and
+the worldwide depth grids, which are not charts.
+
+**As built.** `world_cells.py` (`SetCells`, over `enc_cells.CellSource`): the publishers serve sets, zips of many cells,
+and a feed that names no footprint, so `data/world/*.json` ships each cell's box (`tools/world_index.py`). A box no cell
+reaches asks nothing of anyone; one a cell reaches fetches that set once, into `charts/world`. Two bands, `enc_nl` and
+`enc_de`, after every one of NOAA's and the Corps' in `_layered_bands`, so a square is theirs only where no NOAA chart
+covers it at any scale; a NOAA cell that could not be read leaves its water unread, not theirs; and a failure of theirs is
+`world_band`, unread, never asked of ENCDirect. The page says NOT A NOAA ENC in the corner, the NOGO row, the SRC card
+and the banner, and `client:model` carries `not_noaa_enc` and `world` (`static/js/chartsource.js`). NOAA's picture is
+blank there, so the layer draws the chart from its data; the chart image check stands down and says so.
+
+**The depths.** No US tide level is added. A depth below a LOW water (the Dutch lowest tide, a German river's reference)
+is read as charted. Some are charted below a level the water stands ABOUT - German canals, the Dutch inland set, pockets
+of the Dutch tidal ones on the land's datum - and those are marked `mean_level` and judged 0.5 m shallower: an allowance,
+not a measurement, one line to change (`MEAN_LEVEL_ALLOWANCE_M`, in world_cells.py and chartsource.js). **Most of the
+Dutch inland set gives no depth at all** (a shallowest of 0, no deepest), so it is drawn gray and refused; routes are
+practical in the Wadden Sea, Zeeland and the German waterways, for a shallow hull.
+
+**Faults found in the S-57 reader, mended with it.** A record whose leader gives its length as 00000 (past 99,999 bytes)
+was read for ever: one Danube cell took 1.2 GB before it was stopped, and one such record in a NOAA cell would have done
+the same. A record identifier field with no label separator refused the whole cell. An edge that names no node at its ends
+gave no line, which cost three German cells their whole coverage. One German ring (1W7D2400's) truly does not close and
+stays unbuilt. **The reader's tag changed, so every kept cell read and tile is read again once, on first use, with
+nothing downloaded again.** An index that is missing or cut short names no cell and stops no read.
+
+**Seen in a live page** (a lab console on the small-class boat in the Wadden Sea): the set downloaded through the new
+code, a tile of 39,502 features built in about 70 s, the credit, row, card and drawing as above, and a Go-To of 3.2 km
+planned right of center in the charted channel and run.
+
+**Tests.** `tests/world_cells.py` (new, 41), `tests/chart_source.js` (new, 14), `tests/s57_reader.py` 2x-2zb, and checks in
+`nogo_readout.js`, `chart_source_card.js`, `chart_ink.js`, `page_model_posts.js`, `playback_mission.js`. 111 mutants, one
+change at a time: 96 killed at once; 14 survived and each got the check it showed missing, killed by it on the second run;
+and one could not change a result, so the line it took out is gone.
+`tests/build_id.py` found the new module missing from `BUILD_PY`, which the console's version fingerprint and every
+copied console read. `tests/lib/s57_writer.py` gained the cell writing `tests/ienc_cells.py` had for itself.
+
+**Seen and left.** At Guam (NOAA's charts, but IALA region A) the page still draws channel marks in region B's colors, as
+it did.
+
 ## 2026-12-14 — A CLICK ON A SURVEY AREA'S FIRST CORNER CLOSES IT
 
 Andy: "Bug Fix: When drawing bounded survey areas, the final click on the first point does not close the boundary and

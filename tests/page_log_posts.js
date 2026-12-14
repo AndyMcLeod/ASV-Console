@@ -68,6 +68,7 @@ function world() {
     const lsSet = () => {}; const renderHistory = () => {};
     const renderAlertRecent = () => {};   // recordAction feeds the ALERTS card's tail (2026-09-28) - the card is ui_split / action_history's subject
     const nogoKeyShow = () => {};         // updateNogoUI shows the NOGO key with the overlay (2026-10-18) - nogo_key.js's subject
+    const chartCredit = () => {};         // ... and whose chart it is, in the corner - chart_source.js's
     const buildLineTable = () => [{ len_m: 100, plan_s: 60, actual_s: 30 }]; const buildTurnTable = () => []; const buildHopTable = () => [];
     // the rows the log carries gain the coverage RUN (lineRowsForLog, 2026-11-05); the coverage walk is the page's own
     const lineDoneFrac = (L) => L.frac;
