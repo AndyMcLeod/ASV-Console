@@ -231,7 +231,8 @@ BOOT_ID = "%d-%d" % (os.getpid(), int(time.time() * 1000))
 # of the program (tests/state_dir.py, tests/build_id.py) copy THIS list - so a new module is added here or a copied
 # console dies at import (stream_fusion.py, 2026-10-07: both suites hung on a console that never came up).
 BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "stofs.py", "roc_tracks.py", "ais_service.py",
-            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "world_cells.py", "notices.py", "sim_buoys.py")
+            "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "world_cells.py", "norway_depths.py",
+            "notices.py", "sim_buoys.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
@@ -4607,7 +4608,7 @@ ENC_RIVER = enc_cells.RIVER_BAND
 IENC_DIR = os.path.join(CHART_DIR, "ienc")
 # ⚠ OTHER COUNTRIES' CHARTS, WHERE NOAA HAS NONE (2026-12-14; the operator: use charts beyond NOAA's ENCs, "but ALWAYS
 # default to the NOAA ENC"). The Dutch and German Inland ENCs (world_cells.py: whose they are, on what terms, how they are
-# had), one band a country, kept in WORLD_DIR/<country>. THEY STAND LAST (_layered_bands): after NOAA's every chart, its
+# had), and Norway's depth data (norway_depths.py), one band a country, kept in WORLD_DIR/<country>. THEY STAND LAST (_layered_bands): after NOAA's every chart, its
 # overview chart among them, and the Corps'. So a square any NOAA chart covers is NOAA's, at whatever scale, and one of
 # these is read only where none does - and only once every NOAA band has ANSWERED that it covers nothing there: a NOAA band
 # that could not be read leaves the square unread, as it always has (_enc_leaves).
@@ -5294,9 +5295,10 @@ def _world_reaching(box):
 
 def _world_info(bands, box):
     """What is said of the charts here that are not NOAA's ENCs: one entry a country's band among `bands` read in the box -
-    its country, publisher and license, and the day each set read was issued. [] where every chart is NOAA's or the Corps'."""
+    its country, publisher and license, whether it is an ENC (`enc`; Norway's is the data of one), and the day each set read was
+    issued, or each square fetched. [] where every chart is NOAA's or the Corps'."""
     return [{"band": b, "country": c.COUNTRY, "publisher": c.PUBLISHER, "license": c.LICENSE,
-             "issued": _world_source(b).days(box)} for b, c in ((b, world_cells.BY_BAND[b]) for b in ENC_WORLD if b in bands)]
+             "enc": c.IS_ENC, "issued": _world_source(b).days(box)} for b, c in ((b, world_cells.BY_BAND[b]) for b in ENC_WORLD if b in bands)]
 
 
 def _band_source(band):
@@ -5309,7 +5311,8 @@ def _cells_who(band):
     """Whose chart cells a band's are, in what is said of a read of them."""
     if band == ENC_RIVER:
         return "the Corps' river chart cells"
-    return (world_cells.BY_BAND[band].WHO if band in ENC_WORLD else "NOAA's") + " chart cells"
+    c = world_cells.BY_BAND.get(band, enc_cells.CellSource)
+    return c.WHO + " " + c.DATA
 
 
 def _inland_only(only):

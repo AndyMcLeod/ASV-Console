@@ -89,7 +89,7 @@ const path = require("path");
 const { llEN } = require("../static/js/geodesy.js");
 const { eachRing, pinp, ptInGeom, bboxAround } = require("../static/js/geometry.js");
 // whose chart it is, where not a NOAA ENC (2026-12-14): the card's words for one are tests/chart_source.js's subject
-const { NOT_NOAA, anyMeanLevel, datumSay, isWorldBand, worldWho } = require("../static/js/chartsource.js");
+const { DEPTH_DATA, DEPTH_DATA_SAY, NOT_NOAA, anyMeanLevel, datumSay, isEnc, isWorldBand, worldWho } = require("../static/js/chartsource.js");
 
 // The vessel-derived parameter block moved to static/js/state.js (2026-08-09). The page
 // functions eval'd below read V.NOGO_MIN_DEPTH_M / V.WRECK_RADIUS_M / ..., so the suite
@@ -475,10 +475,15 @@ check("11. no ENC coverage still reads as a note, not an empty list",
       painter.mean(undefined); return h; };
     const low = plain(ask([{ role: "depth_area", band: "enc_nl" }])), mean = plain(ask([{ role: "depth_area", band: "enc_nl", mean_level: true }]));
     const none = plain(ask([], [])), us = plain(paint(LEWES, [], null, undefined, WAT));
+    const NO = { band: "enc_no", country: "Norway", publisher: "Agency K", license: "L-K", enc: false, issued: ["2026-12-14"] };
+    const no = plain(paint([cell("NOD2954", AT.lat, AT.lon, 0.02)], [], null, undefined, Object.assign({ info: { band: "enc_no", world: [NO] } }, WAT)));
     check("16. ANOTHER COUNTRY'S CHART: the card opens with NOT A NOAA ENC and whose chart it is - with no cell in view too - and NOAA's card "
           + "says neither",
           () => [low, mean, none].every((t) => t.trim().startsWith("NOT A NOAA ENC " + worldWho(NL))) && !/NOT A NOAA/.test(us),
           () => low.slice(0, 120) + " | " + none.slice(0, 160));
+    check("16a. ... and where it is no ENC but the DATA one is drawn from, that is said with its name, and what it does not hold",
+          () => no.trim().startsWith("NOT A NOAA ENC " + worldWho(NO) + " \u2014 " + DEPTH_DATA + ". " + DEPTH_DATA_SAY + ".")
+                && ![low, mean, none, us].some((t) => t.includes(DEPTH_DATA)), () => no.slice(0, 260));
     check("16b. ... its soundings are in METERS, its datum a low water and its correction none - 0.5 m off where part of it is charted below a "
           + "mean level - never the near US station's datum or reading, nor a river's, whatever its usage reads",
           () => /Soundings chart and data in meters/.test(low) && low.includes("Datum " + datumSay(false).datum + " Correction " + datumSay(false).corr)

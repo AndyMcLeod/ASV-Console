@@ -469,7 +469,7 @@ re-commands when ready.
 Data: `/api/state` · `/events` (SSE) · `/api/mission` ·
 `/api/enc?bbox=…` (ENC features) · `/api/chartinfo?bbox=…` (chart-source metadata:
 ENC cells + zone-of-confidence polygons, for the Chart source card); both name in
-`world` any chart read that is another country's, not a NOAA ENC ·
+`world` any chart read that is another country's, not a NOAA ENC (`enc: false`: Norway's depth data, no chart at all) ·
 `/api/waterlevel` · `/api/env` (sim wind/sea +
 POST override/enable/refresh). A blocked gate returns **409** with the reason.
 

@@ -6,6 +6,9 @@ their ENCs. Two publish theirs free, as S-57 cells: the Netherlands (Rijkswaters
 no rights reserved) and Germany (the federal waterways and shipping administration, on its ELWIS site; GeoNutzV, free to
 use, copy and change).
 
+NORWAY IS ITS OWN (norway_depths.py): it sells its ENCs, and gives away the depth data they are drawn from. It is read by the
+square, not the cell, and stands last, after these two. What follows is of the two.
+
 NOT NOAA ENCs, AND SAID SO. They are Inland ENCs: charts of rivers, canals, estuaries and the tidal waters behind the
 coast, made for inland vessels. The page marks a chart read from here NOT A NOAA ENC and names its publisher, and the
 session record names it (asv_console.py _world_info, static/js/chartsource.js).
@@ -44,6 +47,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 import enc_cells
+import norway_depths
 import s57
 
 INDEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "world")
@@ -61,11 +65,12 @@ _tag = None
 
 
 def reader_tag():
-    """The cell reader's tag and this file's: a kept read of one of these cells is another reader's when either changes."""
+    """The cell reader's tag, this file's and Norway's reader's: a tile built of any of these is another reader's when one
+    changes."""
     global _tag
     if _tag is None:
         with open(__file__, "rb") as f:
-            _tag = hashlib.sha1(enc_cells.reader_tag().encode() + f.read()).hexdigest()[:12]
+            _tag = hashlib.sha1((enc_cells.reader_tag() + norway_depths.code_tag()).encode() + f.read()).hexdigest()[:12]
     return _tag
 
 
@@ -138,6 +143,7 @@ class SetCells(enc_cells.CellSource):
     WHO = None             # whose the cells are, in what is said
     PUBLISHER = None       # the agency, named in full
     LICENSE = None
+    IS_ENC = True          # Norway's is not (norway_depths.py): what is said of a chart follows it
     FEED_URL = None
     PRODUCERS = ()         # the first letters of the names of the cells read: another's, in the same set, are left out
     MIN_GAP_S = 0.0        # the host's own asked-for gap between requests (its robots.txt)
@@ -255,6 +261,9 @@ class SetCells(enc_cells.CellSource):
                     else:                          # left by a process that ended in the middle of it
                         enc_cells._discard(path)
             try:
+                kept = self._kept_set(name)        # again: another process may have kept it between that look and this mark
+                if kept and kept["issue"] == entry["issue"] and not self._missing(kept):
+                    return kept
                 try:
                     data = self._get(entry["url"], self._fetch_set)
                 except OSError as e:
@@ -529,6 +538,7 @@ class GermanCells(SetCells):
         return [out[k] for k in sorted(out)], n
 
 
-SOURCES = (DutchCells, GermanCells)                 # in the order they are read: where the two overlap, the Dutch chart
+# in the order they are read: where the Dutch and German charts overlap, the Dutch; then Norway's depth data (norway_depths.py)
+SOURCES = (DutchCells, GermanCells, norway_depths.NorwegianDepths)
 BANDS = tuple(c.BAND for c in SOURCES)
 BY_BAND = {c.BAND: c for c in SOURCES}

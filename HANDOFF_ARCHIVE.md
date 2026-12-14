@@ -18,6 +18,55 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-14 — NORWAY'S DEPTH DATA IS READ WHERE NO NOAA ENC COVERS THE WATER, AND SAID TO BE NO CHART
+
+Part 2 of the operator's "chart sources beyond NOAA's ENCs" (part 1, the Dutch and German charts, is the entry below).
+Norway sells its ENCs; its mapping authority gives away the depth data they are drawn from (CC BY 4.0, "not approved for
+navigation"), and its coastal agency the marks (NLOD 2.0). The band `enc_no` stands last, after every one of NOAA's, the
+Corps' and the two others.
+
+**The reader, `norway_depths.py`.** The data is served by the box, so a square of a quarter of a degree - the console's own
+chart tile - stands in a cell's place (`NorwegianDepths`, an `enc_cells.CellSource`). It is fetched whole the first time,
+110 to 140 MB of GML in a populated fjord, one to two minutes, cut to the square and kept as 1 to 10 MB; asked for again
+after a week. `data/world/no.json` ships the 740 boxes of one degree that hold a depth area, so no US tile asks anyone.
+Each thing is given the S-57 class and attributes of what it is, and from there the keep-outs, the planning grid, the guard
+and the drawing read it as a cell. Three things had to be right:
+
+- **Whole or not at all.** The service says neither how many features match nor how many it gave (`numberMatched="unknown"`,
+  `numberReturned="0"`), so an answer of 1,000 or more is checked against a second request for the count alone. It matched on
+  every type of the squares tried: 1,231 to 18,538 features.
+- **Thinned with no gap.** A corner every meter makes 3 to 4 million in a square, too many for the page. Neighbors share
+  their edges exactly in the data (913,000 of 917,000 over Bergen), so each line is thinned once, for both: to 1.5 m, or 10 m
+  where both sides are 20 m deep. The areas still tile the seabed to the unit, and no islet is dropped.
+- **Nothing said is not clear water.** What no area covers - a lake, a river, Sweden's side of the border square (96 percent of
+  it) - is found on a raster of 2,048 cells a side and given as unsurveyed, which every reader of the chart refuses.
+
+**Not in it:** bridges, overhead lines, cables, wrecks, channels. The page says so beside NOT A NOAA ENC wherever it names the
+source (the card, the NOGO row's tip, the banner), and the corner's credit ends "depth data only".
+
+**The drawing, for part 1's countries too.** Another country's chart is drawn by the console, and an area was drawn whole where
+it reached into the box read, while a rock past that box had never been asked for: a wide deep area drew as clear water with no
+rocks on it. It is drawn over the box it was read for and no further (`drawENC`, `D.box`), and its unsurveyed water in the gray
+of a depth not given.
+
+**A set or a square could be fetched twice** (part 1's reader too): a console that looked for a kept copy, found none and took
+the mark just after another had kept its own and let the mark go fetched it again. It looks once more after taking the mark.
+Found by check 7d failing once under load, on a mutant that had nothing to do with it.
+
+**Checked on the real service**, near Bergen: a 7.1 km Go-To of 160 points through the sounds planned in 10 s and flown; against
+the raw data, read apart from the console, it lies 230 m from the nearest land and over no water shoaler than 40 m. The page
+kept its frame rate with 2,400 keep-outs.
+
+**Tests:** `tests/norway_depths.py` (new, 36), `tests/chart_source.js` (4c, 4e, 4f and the words), `tests/world_cells.py` (4e2),
+`tests/chart_source_card.js` (16a), `tests/page_model_posts.js` (2c), `tests/playback_mission.js` (4c2).
+82 mutants: 61 killed, 14 more each by the check it showed missing, and 7 that could change no result, their lines removed.
+
+**Left out, for the operator to ask for:** Austria's Danube (non-commercial use only); New Zealand (free, but needs a key in
+the operator's own name); Brazil, Czechia, Switzerland, Poland, France's inland waters and the Port of Rotterdam's own set
+(their terms are not stated); Canada (its ENCs are sold; its free depth grid was down that day, its terms stricter). Ruled
+out: Finland's depths, EuRIS (it forbids automated access) and the worldwide depth grids, far too coarse to keep a boat off a
+rock.
+
 ## 2026-12-14 — WHERE NO NOAA ENC COVERS THE WATER, THE DUTCH AND GERMAN CHARTS ARE READ, AND SAID TO BE NO NOAA ENC
 
 Part 1 of two. The operator asked for chart sources beyond NOAA's ENCs, NGA's included, and to "ALWAYS default to the

@@ -7,10 +7,12 @@
 // NOT A NOAA ENC and name the publisher - in the words below, held by one list in tests/chart_source.js.
 //
 // `world` is what the server answers with a chart (asv_console.py _world_info): one entry a country read in the box,
-// {band, country, publisher, license, issued: [days]} - [] where every chart is NOAA's or the Corps'.
+// {band, country, publisher, license, enc, issued: [days]} - [] where every chart is NOAA's or the Corps'. `enc` false: not an
+// ENC at all but the depth data one is drawn from (Norway's, norway_depths.py), which its publisher does not approve for
+// navigation and which leaves out things an ENC holds - and that is said with its name. Its days are when it was fetched.
 
 /** The bands of other countries' charts. world_cells.py BANDS, the same: tests/world_cells.py holds the two together. */
-export const WORLD_BANDS = new Set(["enc_nl", "enc_de"]);
+export const WORLD_BANDS = new Set(["enc_nl", "enc_de", "enc_no"]);
 export const isWorldBand = (band) => WORLD_BANDS.has(band);
 
 /** What is taken off a depth charted below a level that is not a low water (the feature says `mean_level`), in meters: an
@@ -28,22 +30,32 @@ export function worldIssued(w){
   const d = [...((w && w.issued) || [])].sort();
   return !d.length ? "" : d[0] === d[d.length - 1] ? d[0] : d[0] + " to " + d[d.length - 1];
 }
+export const isEnc = (w) => w.enc !== false;
 /** One chart's publisher, terms and issue, in one line. */
 export function worldWho(w){
   const day = worldIssued(w);
-  return w.country + ": " + w.publisher + ", license " + w.license + (day ? ", issued " + day : "");
+  return w.country + ": " + w.publisher + ", license " + w.license + (day ? (isEnc(w) ? ", issued " : ", as of ") + day : "");
 }
+/** What is said of depth data in an ENC's place. */
+export const DEPTH_DATA = "depth data, not a chart";
+export const DEPTH_DATA_SAY = "Its publisher does not approve it for navigation. It holds no bridges, overhead lines, cables, wrecks "
+                            + "or channels: none of them is kept clear of here";
 /** Is any feature of `feats` in the box a country's chart's, its own band or its depths `mean_level`? */
 export function anyMeanLevel(feats){ return (feats || []).some(f => f && f.mean_level === true); }
 
 /** The sentence a chart read ends with, and the NOGO row's. */
 export function sourceSay(world){
   if(!world || !world.length) return "";
-  return NOT_NOAA + ": no NOAA chart covers this water. The chart in use is an Inland ENC - " + world.map(worldWho).join("; ")
-       + ". It is drawn from its own data, its soundings in meters; no US tide level is added to its depths.";
+  const enc = world.filter(isEnc), data = world.filter(w => !isEnc(w));
+  return NOT_NOAA + ": no NOAA chart covers this water. "
+       + (enc.length ? "The chart in use is an Inland ENC - " + enc.map(worldWho).join("; ") + ". " : "")
+       + (data.length ? "What is in use is " + DEPTH_DATA + " - " + data.map(worldWho).join("; ") + ". " + DEPTH_DATA_SAY + ". " : "")
+       + "It is drawn from its own data, its soundings in meters; no US tide level is added to its depths.";
 }
 /** The credit in the chart's corner: [its lines], the first two bold. */
-export function creditLines(world){ return ["NOT A", "NOAA ENC", ...uniq((world || []).map(w => w.country))]; }
+export function creditLines(world){
+  return ["NOT A", "NOAA ENC", ...uniq((world || []).map(w => w.country)), ...((world || []).every(isEnc) ? [] : ["depth data", "only"])];
+}
 /** Why NOAA's chart picture is not compared with this chart (asv.html ensureChartInk). */
 export function noPictureSay(world){
   return "not compared - NOAA's chart picture does not show the water of the " + worldCountries(world) + " chart";

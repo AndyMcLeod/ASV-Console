@@ -7,7 +7,7 @@
 //   2-2d  its DEPTHS take no US tide level; one charted below a mean level has an allowance taken off before it is judged; and
 //         none of it is taken for a river's channel, whose rules are the Corps' charts'
 //   3-3b  its MARKS are colored as Europe's are: port-hand red, starboard-hand green; NOAA's as they were
-//   4-4d  it is DRAWN WHOLE - depths filled, land solid, soundings as numbers thinned to the shoalest - and a NOAA chart is drawn
+//   4-4f  it is DRAWN WHOLE - depths filled, land solid, soundings as numbers thinned to the shoalest - and a NOAA chart is drawn
 //         exactly as it was
 //   5-5b  the CREDIT in the chart's corner names it, and gives NOAA's back
 //   6     a read that failed, or did not arrive whole, names the country and not NOAA
@@ -56,6 +56,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const NL = { band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: ["2026-07-30", "2026-06-03", "2026-07-01"] };
 const DE = { band: "enc_de", country: "Germany", publisher: "Agency G", license: "L-G", issued: ["2026-09-10"] };
+const NO = { band: "enc_no", country: "Norway", publisher: "Agency K", license: "L-K", enc: false, issued: ["2026-12-14"] };      // not an ENC: the data of one
 
 console.log("Whose chart it is, where it is not a NOAA ENC:");
 
@@ -78,6 +79,19 @@ console.log("Whose chart it is, where it is not a NOAA ENC:");
       + "L-N, issued 2026-06-03 to 2026-07-30; Germany: Agency G, license L-G, issued 2026-09-10. It is drawn from its own data, "
       + "its soundings in meters; no US tide level is added to its depths."],
     [CS.creditLines([NL, DE, NL]).join("|"), "NOT A|NOAA ENC|Netherlands|Germany"],
+    [CS.worldWho(NO), "Norway: Agency K, license L-K, as of 2026-12-14"],
+    [CS.DEPTH_DATA, "depth data, not a chart"],
+    [CS.DEPTH_DATA_SAY, "Its publisher does not approve it for navigation. It holds no bridges, overhead lines, cables, wrecks or channels: "
+      + "none of them is kept clear of here"],
+    [CS.sourceSay([NO]), "NOT A NOAA ENC: no NOAA chart covers this water. What is in use is depth data, not a chart - Norway: Agency K, "
+      + "license L-K, as of 2026-12-14. Its publisher does not approve it for navigation. It holds no bridges, overhead lines, cables, "
+      + "wrecks or channels: none of them is kept clear of here. It is drawn from its own data, its soundings in meters; no US tide "
+      + "level is added to its depths."],
+    [CS.sourceSay([DE, NO]), "NOT A NOAA ENC: no NOAA chart covers this water. The chart in use is an Inland ENC - Germany: Agency G, license "
+      + "L-G, issued 2026-09-10. What is in use is depth data, not a chart - Norway: Agency K, license L-K, as of 2026-12-14. Its "
+      + "publisher does not approve it for navigation. It holds no bridges, overhead lines, cables, wrecks or channels: none of them is "
+      + "kept clear of here. It is drawn from its own data, its soundings in meters; no US tide level is added to its depths."],
+    [CS.creditLines([NO]).join("|"), "NOT A|NOAA ENC|Norway|depth data|only"],
     [CS.noPictureSay([NL]), "not compared - NOAA's chart picture does not show the water of the Netherlands chart"],
     [low.datum, "low water"],
     [low.datumTip, "These depths are charted below a low water - the lowest tide, or a river's low-water reference. The console reads "
@@ -196,6 +210,7 @@ const HUE = ["COLOUR"][0];                    // the chart's own name for a mark
     const feats = [
       { role: "depth_area", cls: "Depth_Area", band, props: { DRVAL1: 5, DRVAL2: 8 }, geometry: box(0, 0, 300, 300) },
       { role: "dredged", cls: "Dredged_Area", band, props: { DRVAL1: 1 }, geometry: box(300, 0, 300, 300) },
+      { role: "unsurveyed", cls: "Unsurveyed_Area", band, props: {}, geometry: box(600, 0, 300, 300) },
       { role: "land", cls: "Land_Area", band, props: {}, geometry: box(0, 300, 300, 100) },
       { role: "dock", cls: "Pontoon_area", band, props: {}, geometry: box(300, 300, 100, 100) },
       { role: "bridge_span", cls: "Bridge_area", band, props: {}, geometry: box(400, 300, 100, 100) },
@@ -206,14 +221,42 @@ const HUE = ["COLOUR"][0];                    // the chart's own name for a mark
   };
   const nl = draw("enc_nl"), us = draw("enc_harbour");
   const iD = nl.indexOf("fill " + CS.DEPTH_INK[3].fill), iL = nl.indexOf("fill " + CS.LAND_INK), iK = nl.indexOf("fill " + CS.DOCK_INK);
-  check("4c. another country's chart is DRAWN WHOLE: its depth and dredged areas filled, its land solid over them, its docks and bridges "
+  check("4c. another country's chart is DRAWN WHOLE: its depth and dredged areas filled, its unsurveyed water in the gray of a depth not given, its land solid over them, its docks and bridges "
         + "solid over that, its soundings as numbers to a tenth of a meter - one a box, the shoalest - and no dots",
-        () => iD >= 0 && nl.includes("fill " + CS.DEPTH_INK[1].fill) && iL > iD && iK > iL && nl.filter((o) => o === "fill " + CS.DOCK_INK).length === 2
+        () => iD >= 0 && nl.includes("fill " + CS.DEPTH_INK[1].fill) && nl.includes("fill " + CS.DEPTH_UNKNOWN_INK) && iL > iD && iK > iL && nl.filter((o) => o === "fill " + CS.DOCK_INK).length === 2
               && same(nl.filter((o) => /^text/.test(o)).sort(), ["text -0.4", "text 5.5"]) && !nl.some((o) => /^dot/.test(o)),
         () => JSON.stringify(nl));
   check("4d. ... and a NOAA chart is drawn as it was, over NOAA's own picture: none of those fills, its soundings dots and no numbers",
-        () => !us.some((o) => /^text/.test(o)) && us.filter((o) => /^dot/.test(o)).length === 3 && ![...CS.DEPTH_INK.map((k) => k.fill), CS.LAND_INK, CS.DOCK_INK].some((c) => us.includes("fill " + c)) && us.length > 0,
+        () => !us.some((o) => /^text/.test(o)) && us.filter((o) => /^dot/.test(o)).length === 3 && ![...CS.DEPTH_INK.map((k) => k.fill), CS.LAND_INK, CS.DOCK_INK, CS.DEPTH_UNKNOWN_INK].some((c) => us.includes("fill " + c)) && us.length > 0,
         () => JSON.stringify(us));
+
+  // what is drawn, each with the box it was clipped to when it was: a NOAA rock and a Dutch one, depths and a sounding beside
+  const drawIn = (readBox) => {
+    const ops = []; let rect = null, clips = [null];
+    const now = () => clips[clips.length - 1];
+    const ctx = { canvas: { width: 1200, height: 1200 }, save() { clips.push(now()); }, restore() { clips.pop(); }, setLineDash() {}, beginPath() { rect = null; },
+                  moveTo() {}, lineTo() {}, closePath() {}, arc() {}, rect(x, y, w, h) { rect = [x, y, w, h].map(Math.round); }, clip() { clips[clips.length - 1] = rect; },
+                  stroke() { ops.push(["stroke " + this.strokeStyle, now()]); }, fill() { ops.push(["fill " + this.fillStyle, now()]); }, fillText(t) { ops.push(["text " + t, now()]); },
+                  getTransform() { return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }; } };
+    const rock = (band, e) => ({ role: "hazard_point", cls: "Underwater_Awash_Rock_point", band, props: {}, geometry: { type: "Point", coordinates: at(e, 100) } });
+    const feats = [rock("enc_approach", 50), { role: "depth_area", cls: "Depth_Area", band: "enc_nl", props: { DRVAL1: 5, DRVAL2: 8 }, geometry: box(0, 0, 900, 300) }, rock("enc_nl", 60),
+                   { role: "sounding", cls: "Sounding_point", band: "enc_nl", props: {}, geometry: { type: "MultiPoint", coordinates: [[...at(100, 100), 6.25]] } }];
+    const px = (lat, lon) => { const q = FR.toEN({ lat, lon }); return { x: 100 + q.e, y: 900 - q.n }; };
+    CL.drawENC(px, ctx, { features: feats, box: readBox, hazExtent: () => 0 });
+    return { ops, left: clips.length };
+  };
+  const sw = at(0, 0), ne = at(300, 300), whole = drawIn(null), cut = drawIn({ W: sw[0], S: sw[1], E: ne[0], N: ne[1] });
+  const CUT = [100, 600, 300, 300], clipOf = (d, re) => d.ops.filter((o) => re.test(o[0])).map((o) => o[1]);
+  check("4e. ... AND ONLY OVER THE BOX IT WAS READ FOR: past its edge the areas that reach into it would draw as clear water, its rocks never "
+        + "asked for. Its fills, rocks and soundings are cut to the box; NOAA's rock is not; and with no box known nothing is",
+        () => same(clipOf(cut, /^stroke #d9534f/), [null, CUT]) && same(clipOf(cut, /^text/), [CUT]) && clipOf(cut, /^fill/).length > 0
+              && clipOf(cut, /^fill/).every((c) => same(c, CUT)) && cut.left === 1
+              && same(whole.ops.map((o) => o[0]), cut.ops.map((o) => o[0])) && whole.ops.every((o) => o[1] === null) && whole.left === 1,
+        () => JSON.stringify({ cut, whole }));
+  const drawData = new Function("nogo", "sea", grab("encDrawData") + "; return encDrawData();");
+  check("4f. ... the box the page read that extract for, handed to whichever thread draws it",
+        () => same(drawData({ enf: {} }, { enc: { box: { W: 1, S: 2, E: 3, N: 4 } } }).box, { W: 1, S: 2, E: 3, N: 4 }) && drawData({ enf: {} }, { enc: {} }).box === null
+              && /box: \{W: b\.W, S: b\.S, E: b\.E, N: b\.N\}/.test(grab("fetchENCBbox")), () => "");
 }
 
 // ---- 5. THE CREDIT -------------------------------------------------------------------------------------------------- //

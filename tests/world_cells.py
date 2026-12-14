@@ -53,6 +53,7 @@ sys.path.insert(0, APP)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 from s57_writer import Cell, catalog_031, zipped        # noqa: E402
 import enc_cells as E                                   # noqa: E402
+import norway_depths as N                               # noqa: E402
 import world_cells as X                                 # noqa: E402
 import asv_console as A                                 # noqa: E402
 
@@ -214,15 +215,18 @@ class Net:
         return self.files[url]
 
     def abroad(self):
-        return [u for u in self.calls if "vaarweginformatie" in u or "elwis" in u]
+        return [u for u in self.calls if any(h in u for h in ("vaarweginformatie", "elwis", "geonorge", "kystverket"))]
 
 
-# the indexes of this suite's own sets, in place of those shipped
+# the indexes of this suite's own sets, in place of those shipped - and none of Norway's squares (tests/norway_depths.py)
 X.INDEX_DIR = os.path.join(TMP, "index")
+N_SHIPPED, N.INDEX_PATH = N.INDEX_PATH, os.path.join(X.INDEX_DIR, "no.json")
 os.makedirs(X.INDEX_DIR)
 with open(os.path.join(X.INDEX_DIR, "nl.json"), "w") as f:
     json.dump({"sets": {"wadden": {"cells": {"1R7TST01": NL_BOX, "1R7TST02": NL2_BOX, "1R7TST04": PK_BOX}},
                         "inland": {"cells": {"1R7TST03": IN_BOX}}}}, f)
+with open(N.INDEX_PATH, "w") as f:
+    json.dump({"boxes": {}}, f)
 with open(os.path.join(X.INDEX_DIR, "de.json"), "w") as f:
     json.dump({"sets": {"WW34": {"cells": {"1W7TST01": DE_BOX}}}}, f)
 
@@ -293,7 +297,7 @@ t1 = A._enc_tile_build(TILE)
 f1 = t1["features"]
 deep1 = [(f["band"], A._geom_bbox(f["geometry"])) for f in f1 if f["role"] == "depth_area"]
 check("1. NOAA FIRST: the countries' bands stand after every one of NOAA's and the Corps'",
-      lambda: order == ["enc_harbour", "enc_river", "enc_approach", "enc_coastal", "enc_general", "enc_overview", "enc_nl", "enc_de"],
+      lambda: order == ["enc_harbour", "enc_river", "enc_approach", "enc_coastal", "enc_general", "enc_overview", "enc_nl", "enc_de", "enc_no"],
       lambda: order)
 check("1b. ... a tile NOAA's chart covers the west half of: the hazard there NOAA's and NOAA's alone - the Dutch chart's at the "
       "same place not served - and the one in the east half the Dutch chart's; NOAA's depths stop at its edge and the Dutch "
@@ -466,6 +470,26 @@ for t in threads:
 check("4e. THREE READS AT ONCE, one of them another process's, fetch the set ONCE, and each is answered",
       lambda: net4g.calls.count(nl_url(101)) == 1 and got4g == [["1R7TST01"]] * 3
       and not os.path.exists(os.path.join(s4g.root, "set_wadden.busy")), lambda: (net4g.calls, got4g))
+net4k = Net()
+late = sources(net4k, "c4k", sleep=time.sleep)["enc_nl"]
+early = X.DutchCells(late.root, fetch=net4k, sleep=time.sleep)
+marked = late._marked
+
+
+def between(name, secs):
+    """The other process ends its fetch just after this one has looked for a copy, and before it takes the mark."""
+    if name.startswith("refused_set_") and not between.done:
+        between.done = True
+        early.cells_for("enc_nl", TILE)
+    return marked(name, secs)
+
+
+between.done = False
+late._marked = between
+late4 = [e["name"] for e in late.cells_for("enc_nl", TILE)]
+check("4e2. ... nor is it fetched again by one that looked for a copy just before the other had kept its own",
+      lambda: between.done and net4k.calls.count(nl_url(101)) == 1 and late4 == ["1R7TST01"]
+      and not os.path.exists(os.path.join(late.root, "set_wadden.busy")), lambda: (net4k.calls, late4))
 left = sources(Net(), "c4h")["enc_nl"]
 os.makedirs(left.root)
 busy = os.path.join(left.root, "set_wadden.busy")
@@ -558,7 +582,7 @@ def feats(box, band="enc_nl"):
 
 
 low, canal, part, de5 = feats(NL2_BOX), feats(IN_BOX), feats(PK_BOX), feats(DE_BOX, "enc_de")
-kept5 = [n for s in A._enc_world_src[1].values() for n in os.listdir(s.read_dir)]
+kept5 = [n for s in A._enc_world_src[1].values() if isinstance(s, X.SetCells) for n in os.listdir(s.read_dir)]
 check("5a. a cell's kept read is named by its reader, this file's code as well as the cell reader's: one kept before a change to "
       "either is not read",
       lambda: X.reader_tag() != E.reader_tag() and len(kept5) == 4 and all(X.reader_tag() in n for n in kept5), lambda: kept5)
@@ -599,7 +623,7 @@ sources(Net(), "c7")
 A.ENC_DIR = os.path.join(TMP, "enc7")
 os.makedirs(A.ENC_DIR)
 both = A.fetch_enc_layered(TILE)
-WHO = {"band": "enc_nl", "country": "Netherlands", "publisher": D.PUBLISHER, "license": "CC0 1.0", "issued": ["2026-12-01"]}
+WHO = {"band": "enc_nl", "country": "Netherlands", "publisher": D.PUBLISHER, "license": "CC0 1.0", "enc": True, "issued": ["2026-12-01"]}
 check("7. SAID WITH THE CHART: an extract a Dutch chart is in names its country, publisher, license and the day its set was issued",
       lambda: both["world"] == [WHO] and both["bands"] == ["enc_approach", "enc_nl"], lambda: both["world"])
 info_nl = A.fetch_chart_info(NL2_BOX)
@@ -619,7 +643,8 @@ check("7c. ... and a FAILURE is said as theirs (`world_band`), ENCDirect never a
       and bad7f["failed"] and bad7f["world_band"] == "enc_nl" and not ED,
       lambda: (bad7, {k: v for k, v in bad7f.items() if k != "features"}, ED))
 check("7d. the country is the word the chart's band is called by",
-      lambda: (A._band_word("enc_nl"), A._band_word("de"), A._band_word("enc_harbour")) == ("Netherlands", "Germany", "harbor"))
+      lambda: (A._band_word("enc_nl"), A._band_word("de"), A._band_word("no"), A._band_word("enc_harbour"))
+      == ("Netherlands", "Germany", "Norway", "harbor"))
 
 # ── 8. a tile kept ──────────────────────────────────────────────────────────────────────────────────────────────────
 sources(Net(), "c8")
@@ -688,12 +713,12 @@ check("8e. ... and a chart's age counts the Dutch tile past its day as theirs, N
       lambda: (lay8["aged"], lay8["aged_world"], lay8["aged_river"]))
 
 # ── 9. what ships ───────────────────────────────────────────────────────────────────────────────────────────────────
-X.INDEX_DIR = SHIPPED
-ship = {c.BAND: c(os.path.join(TMP, "ship", c.KEY)) for c in X.SOURCES}
+X.INDEX_DIR, N.INDEX_PATH = SHIPPED, N_SHIPPED
+ship = {c.BAND: c(os.path.join(TMP, "ship", c.KEY)) for c in X.SOURCES if issubclass(c, X.SetCells)}
 cells9 = {b: {n: bx for s in src._shipped_cells().values() for n, bx in s.items()} for b, src in ship.items()}
 check("9. THE INDEXES SHIPPED READ WHOLE: 190 Dutch cells in 3 sets and 477 German in 42, every footprint a box, every name its own "
       "country's, every set one the feed can name",
-      lambda: [(len(cells9[b]), len(ship[b]._shipped_cells())) for b in X.BANDS] == [(190, 3), (477, 42)]
+      lambda: [(len(cells9[b]), len(ship[b]._shipped_cells())) for b in ship] == [(190, 3), (477, 42)]
       and all(X._box(bx) == bx for c in cells9.values() for bx in c.values())
       and all(n.startswith(s.PRODUCERS) for b, s in ship.items() for n in cells9[b])
       and set(ship["enc_nl"]._shipped_cells()) == {k for k, _p in D.SETS}

@@ -180,10 +180,13 @@ check("4c. the model line says the band in words - harbor, not NOAA's key - and 
 // 4c2 (2026-12-14): a model read from another country's chart says so, and whose - a record without it says nothing
 const modNL = F.fmtModel({ ready: true, band: "enc_nl", n_polys: 2, world: [{ country: "Netherlands", publisher: "Agency N" }, { country: "Germany" }] });
 const modDE = F.fmtModel({ ready: true, band: "enc_de", n_polys: 2, world: [] });
-check("4c2. ... and a model read from a chart that is NOT A NOAA ENC says that, with its country and publisher; its band reads as the country",
+const modNO = F.fmtModel({ ready: true, band: "enc_no", n_polys: 2, world: [{ country: "Norway", publisher: "Agency K", enc: false }] });
+check("4c2. ... and a model read from a chart that is NOT A NOAA ENC says that, with its country and publisher; its band reads as the country, "
+      + "and depth data that is no chart at all is said to be none",
       () => /^Netherlands · 2 keep-out\(s\)/.test(modNL) && / · NOT A NOAA ENC: Netherlands \(Agency N\), Germany(?: ·|$)/.test(modNL)
-            && /^Germany · /.test(modDE) && !/NOT A NOAA/.test(modDE + mod4),
-      () => modNL + " | " + modDE);
+            && /^Germany · /.test(modDE) && !/NOT A NOAA/.test(modDE + mod4) && !/depth data/.test(modNL)
+            && /^Norway · /.test(modNO) && / · NOT A NOAA ENC: Norway \(Agency K\) - depth data, not a chart(?: ·|$)/.test(modNO),
+      () => modNL + " | " + modDE + " | " + modNO);
 // 4d (2026-12-13; the plan of 2026-12-12, G2): the console's run_end carries guard_s, the run's seconds by the clearance
 // guard's rung, and the run's line says the time the guard was OFF, BLIND or reported by no tab - each when it reads at
 // least a second; nothing for a run assessed throughout, nothing for a record without the block (an old recording's

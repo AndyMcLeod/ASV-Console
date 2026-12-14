@@ -222,11 +222,12 @@ console.log("The page records what each decision was made against:");
     Q.sea.enc = { partial: [], stale: [], bands: ["enc_harbour"], world: [] }; Q.W.logNogoModel();
     Q.sea.enc = { partial: [], stale: [], bands: ["enc_nl"], world: [NL] }; Q.W.logNogoModel(); Q.W.logNogoModel();
     Q.sea.enc = { partial: [], stale: [], bands: ["enc_nl"], world: [{ ...NL, issued: ["2026-12-15"] }] }; Q.W.logNogoModel();
+    Q.sea.enc = { partial: [], stale: [], bands: ["enc_no"], world: [{ ...NL, band: "enc_no", country: "Norway", issued: ["2026-12-15"], enc: false }] }; Q.W.logNogoModel();
     const R = of(Q.posts, "model").map((p) => { const d = p.body.data; return [d.bands, d.not_noaa_enc, d.world]; });
-    const said = (day) => [["enc_nl"], true, [{ band: "enc_nl", country: "Netherlands", publisher: "Agency N", license: "L-N", issued: [day] }]];
+    const said = (day, band = "enc_nl", country = "Netherlands", enc = true) => [[band], true, [{ band, country, publisher: "Agency N", license: "L-N", enc, issued: [day] }]];
     check("2c. ... and WHOSE CHART it was read from: every band, whether any is not a NOAA ENC, and for each that is not its country, publisher, "
-          + "license and issue - a change of chart, or of its issue, is a post of its own; before this an older record says neither",
-          () => JSON.stringify(R) === JSON.stringify([[["enc_harbour"], false, []], said("2026-12-08"), said("2026-12-15")])
+          + "license and issue, and whether it is an ENC at all - a change of chart, or of its issue, is a post of its own; before this an older record says neither",
+          () => JSON.stringify(R) === JSON.stringify([[["enc_harbour"], false, []], said("2026-12-08"), said("2026-12-15"), said("2026-12-15", "enc_no", "Norway", false)])
                 && m0.not_noaa_enc === false && JSON.stringify(m0.world) === "[]",
           () => JSON.stringify(R));
   }

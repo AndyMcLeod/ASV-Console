@@ -1342,7 +1342,7 @@ function fmtGuardLevel(e){
 function bandWord(b){
   if(!b) return "?";
   const w = String(b).replace("enc_", "");
-  if(w === "nl") return "Netherlands"; if(w === "de") return "Germany";       // another country's chart
+  if(w === "nl") return "Netherlands"; if(w === "de") return "Germany"; if(w === "no") return "Norway";   // another country's chart
   return w === "harbour" ? "harbor" : w;
 }
 // The keep-out model the guard and every planner clipped to (client:model), as one timeline line.
@@ -1352,7 +1352,8 @@ function fmtModel(e){
   const n = (+e.n_polys || 0) + (+e.n_lines || 0) + (+e.n_points || 0);
   const bits = [bandWord(e.band) + " · " + n + " keep-out(s)"];
   // another country's chart (2026-12-14): said as the chart page says it, and whose
-  if((e.world || []).length) bits.push("NOT A NOAA ENC: " + e.world.map(w => w.country + (w.publisher ? " (" + w.publisher + ")" : "")).join(", "));
+  if((e.world || []).length) bits.push("NOT A NOAA ENC: " + e.world.map(w => w.country + (w.publisher ? " (" + w.publisher + ")" : "")
+                                                                         + (w.enc === false ? " - depth data, not a chart" : "")).join(", "));
   if(numOr(e.floor) != null) bits.push("floor " + (+e.floor).toFixed(1) + " m");
   if(numOr(e.buffer) != null) bits.push("buffer " + (+e.buffer) + " m");
   if(+e.ink_n) bits.push("+" + e.ink_n + " off the chart image");

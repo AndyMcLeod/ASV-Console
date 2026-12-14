@@ -1430,7 +1430,7 @@ import { LAYER_PAD_PX, LAW_BAND_MIN_PX, featureBox, layerSees, tracePx, drawENC 
          INK, HATCH, hatch, drawLawBands as clDrawLawBands, NOGO_KEY } from "/static/js/chartlayers.js";
 import { ENC_CROSS_INK, ENC_CROSS_W, encCrossPath, encPointCoords } from "/static/js/chartlayers.js";   // drawENCCrossesOverAreas
 // WHOSE CHART IT IS, where it is not a NOAA ENC (2026-12-14): another country's bands, the words said of them, their marks
-import { NOT_NOAA, PORT_HAND, STBD_HAND, anyMeanLevel, creditLines, datumSay, isWorldBand, markInk, noPictureSay, sourceSay,
+import { DEPTH_DATA, DEPTH_DATA_SAY, NOT_NOAA, PORT_HAND, STBD_HAND, anyMeanLevel, creditLines, datumSay, isEnc, isWorldBand, markInk, noPictureSay, sourceSay,
          worldCountries, worldWho } from "/static/js/chartsource.js";
 // CPA / TCPA and the hull footprint an AIS contact broadcasts. Pure kinematics, so
 // the numbers follow a maneuver by either vessel the moment the next report lands -
@@ -11149,7 +11149,7 @@ function logNogoModel(){
         // WHOSE CHART IT WAS READ FROM (2026-12-14): every band in it, and each that is not a NOAA ENC named - its country,
         // publisher, license and issue, under the words the page said of it. [] where every chart is NOAA's or the Corps'.
         bands: (enc.bands || []).slice(0, 12), not_noaa_enc: !!(enc.world || []).length,
-        world: (enc.world || []).map(w => ({band: w.band, country: w.country, publisher: w.publisher, license: w.license, issued: (w.issued || []).slice(0, 8)})),
+        world: (enc.world || []).map(w => ({band: w.band, country: w.country, publisher: w.publisher, license: w.license, enc: w.enc !== false, issued: (w.issued || []).slice(0, 8)})),
         bbox: b ? [b.W, b.S, b.E, b.N].map(v => recNum(v, 6)) : null,
         center: c ? {lat: recNum(c.lat, 6), lon: recNum(c.lon, 6)} : null,
         min_depth_req: recNum(V.NOGO_MIN_DEPTH_M, 2), floor: recNum(nogoDR().min, 2), buffer: recNum(nogo.buffer, 1),
@@ -18004,7 +18004,7 @@ function drawENCCached(toScreen, w, h, o){
   drawLayerOff(encLayer, "enc", encLayerKeyNow(), [sea.enc], drawENC, toScreen, w, h, o, encIdForWorker(), encDrawData);
 }
 // THE ENC LAYER'S STATE (chartlayers.js drawENC's `D`), as this page holds it.
-function encDrawData(){ return {wreckOff: !!(nogo.enf && nogo.enf.wreck === false)}; }
+function encDrawData(){ return {wreckOff: !!(nogo.enf && nogo.enf.wreck === false), box: sea.enc.box || null}; }
 function drawENC(toScreen, ctx){ clDrawENC(toScreen, ctx, {...encDrawData(), features: sea.enc.features, hazExtent}); }
 
 // bbox of the current survey pattern (+pad meters), for the ENC fetch
@@ -18160,6 +18160,7 @@ async function fetchENCBbox(b, minDepth, note, gone){
            agedRiver: (d && d.aged_river) || 0,     // ... of them the river chart's, past a day (2026-11-23)
            agedWorld: (d && d.aged_world) || 0,     // ... and another country's, the same (2026-12-14)
            world: (d && d.world) || [],             // the charts in it that are not NOAA's ENCs (chartsource.js)
+           box: {W: b.W, S: b.S, E: b.E, N: b.N},   // ... drawn over this box alone (chartlayers.js drawENC)
            stale: (d && d.stale) || [], supplement: (d && d.supplement) || [], partialNamed: (d && d.partial_named) || [],
            coverageFailed: (d && d.coverage_failed) || [], note: (d && d.note) || null,   // a band's coverage not read (2026-10-19)
            skinJob,                                 // the worker's walk of this extract's seabed, or null (skinOffThread)
@@ -18204,7 +18205,7 @@ function featuresBboxRef(feats){                // ENU reference = centroid of t
 function bandWord(b){
   if(!b) return "?";
   const w = String(b).replace("enc_", "");
-  if(w === "nl") return "Netherlands"; if(w === "de") return "Germany";       // another country's chart (chartsource.js)
+  if(w === "nl") return "Netherlands"; if(w === "de") return "Germany"; if(w === "no") return "Norway";   // another country's (chartsource.js)
   return w === "harbour" ? "harbor" : w;
 }
 /** THE CREDIT IN THE CHART'S CORNER: NOAA's, or - where the chart in use is another country's - NOT A NOAA ENC and whose
@@ -20136,7 +20137,7 @@ async function corridorWait(st, until, each, gone){
 function toCorridor(st){
   return st && !st.error ? {...st, unread: (st.unread || []).map(r => ({W: r[0], S: r[1], E: r[2], N: r[3], failed: false}))} : null;
 }
-const CORRIDOR_SCALES = ["harbour", "river", "approach", "coastal", "general", "nl", "de"];   // river: the Corps' (asv_console.py ENC_RIVER); nl, de: ENC_WORLD
+const CORRIDOR_SCALES = ["harbour", "river", "approach", "coastal", "general", "nl", "de", "no"];   // river: the Corps' (asv_console.py ENC_RIVER); nl, de, no: ENC_WORLD
 /** A read's status, in words: what it read, at which scales, what it could not, and the water no chart covers. */
 function corridorSummary(st){
   if(!st || st.error) return "Chart NOT read along the line: " + ((st && st.error) || "no answer")
@@ -29032,7 +29033,7 @@ function updateChartCard(){
   const abroad = (sea.chartInfo && sea.chartInfo.world) || [];     // another country's chart (chartsource.js): said first
   let h = !abroad.length ? "" :
       '<div data-world="1" style="margin:0 0 4px;color:#e0a33f;font-weight:bold;">' + NOT_NOAA + '</div>'
-    + abroad.map(w => '<div style="margin:0 0 3px;font-size:10px;">' + worldWho(w) + '</div>').join("");
+    + abroad.map(w => '<div style="margin:0 0 3px;font-size:10px;">' + worldWho(w) + (isEnc(w) ? "" : " — " + DEPTH_DATA + ". " + DEPTH_DATA_SAY + ".") + '</div>').join("");
   if(!sea.chartInfo){ h = `<div style="color:var(--ink-faint);">${chartBusy
       ? "reading the chart source…<div style=\"margin-top:3px;font-size:10px;\">first read of a new area fetches from NOAA (the Corps on the rivers; the country's own agency where NOAA has no chart) — this can take up to a minute, longer for a country's whole set</div>"
       : "no chart source yet"}</div>`; }

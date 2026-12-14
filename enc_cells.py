@@ -248,6 +248,11 @@ def _check_cell_zip(data, name):
     return ed, (ups[-1] if ups else base_up)
 
 
+def _tail(url):
+    """The last word of a URL's path, to name a file or a service by: never a query as long as the note it would stand in."""
+    return url.split("?", 1)[0].rsplit("/", 1)[-1]
+
+
 class CellSource:
     """NOAA's cells under `root` (charts/s57). `ssl_context` - a context, or a function giving one - is the console's
     shared TLS context (one per process: asv_console._enc_ssl). `fetch(url) -> bytes` replaces the network (the suites);
@@ -258,6 +263,7 @@ class CellSource:
     CATALOG_FILE = "enc.geojson"
     CATALOG_MARK = "catalog.mark"
     WHO = "NOAA's"
+    DATA = "chart cells"                 # what its answers are, in what is said of a read that failed
     ENTRY_DROP_MAX = CATALOG_DROP_MAX   # the share of a refresh's own entries that may not read (_catalog_refused)
     SHIPPED_CATALOG = None   # (path, day): a copy of the catalog shipped with the console, read when none is kept (_shipped)
 
@@ -373,15 +379,15 @@ class CellSource:
         """The bytes at `url`, by `fetch` (this source's own when none is given), or OSError - the host held off after one
         that got no answer."""
         if time.monotonic() < self._down_until or self._marked("down.mark", DOWN_S):
-            raise OSError("%s chart cells did not answer a moment ago" % self.WHO)
+            raise OSError("%s %s did not answer a moment ago" % (self.WHO, self.DATA))
         try:
             return (fetch or self._fetch)(url)
         except urllib.error.HTTPError as e:          # an answer: the host is up, this file is not there
-            raise OSError("%s answered HTTP %s" % (url.rsplit("/", 1)[-1], e.code))
+            raise OSError("%s answered HTTP %s" % (_tail(url), e.code))
         except Exception as e:                        # no answer: hold off the next request
             self._down_until = time.monotonic() + DOWN_S
             self._mark("down.mark")
-            raise OSError("%s: %s" % (url.rsplit("/", 1)[-1], str(e) or type(e).__name__))
+            raise OSError("%s: %s" % (_tail(url), str(e) or type(e).__name__))
 
     # -- the catalog --------------------------------------------------------------------------------------------------
     def catalog(self):

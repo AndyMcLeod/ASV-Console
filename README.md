@@ -4302,6 +4302,20 @@ plain. `tests/path_card.js` 15.
    read and tile is read again once, with nothing downloaded again. `tests/world_cells.py`,
    `tests/chart_source.js`, `tests/s57_reader.py` 2x-2zb.
 
+   **Norway's depth data, where no NOAA ENC covers the water (2026-12-14).** Norway sells its ENCs, but its
+   mapping authority (Kartverket, CC BY 4.0) gives away the depth data they are drawn from, and its
+   coastal agency (Kystverket, NLOD 2.0) the marks: all of the coast, Jan Mayen and Svalbard. It is
+   NOT A CHART, its publisher does not approve it for navigation, and it holds no bridges, overhead
+   lines, cables, wrecks or channels; the page says so wherever it names it, beside NOT A NOAA ENC.
+   The band `enc_no` stands last. `norway_depths.py` reads it by the chart tile's square, a quarter of
+   a degree: fetched whole the first time (up to about 140 MB, a minute or two), cut to the square,
+   kept in `charts/world/no`, asked for again after a week. Each thing is given the S-57 class and
+   attributes of what it is, so the keep-outs, the planning grid and the guard read it as they read a
+   cell. The data gives a corner every meter or so, 3 to 4 million a square: each line is thinned once
+   for both the areas it divides, to within 1.5 m (10 m in deep water), so no gap opens between them.
+   What no area covers - a lake, a river, Sweden's water - is given as unsurveyed and refused.
+   `tests/norway_depths.py`, `tests/chart_source.js`.
+
    **The river buoys' lanes (2026-11-23).** Andy: "do the river buoy lanes". The Corps' buoy
    overlay charts each buoy's hand and no name, so no river buoy had a number or a channel and the
    marks stage read every one as "direction of buoyage not known": no route up a river kept a buoy
