@@ -18,6 +18,172 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — THE CONSOLE'S WINDOW, A PASSAGE'S PROGRESS AND THE MINUTE'S LOAD ARE RECORDED, A SHIP READ FROM THE FILE COMES UP HELD, THE SPEED-UP IS THE HULL'S OWN, AND A GO-TO MAY WAIT AT ITS END
+
+Steps 8 and 9 and step 5's S3 - the last of the plan of 2026-12-12, from a review of that day's passage (its nine steps
+are listed in the entry for its step 1) - landed together: two steps to a commit check on the operator's word, and S3,
+planned for a commit check of its own, came back before this one began, so it saves a 40-minute run by riding with them.
+COMMITTED on fix/ship-held as `661fae6` THROUGH THE HOOK, no --no-verify: all 209 suites passed in 37 minutes;
+master FAST-FORWARDED from `f091cee` to it and pushed to origin/master with this handoff. Step 9 was built by one agent
+in `.claude/worktrees/ship-held` from `38dbe87` and carried onto `f091cee` (a tagged stash: the same lines added and
+removed); step 8 by another in `.claude/worktrees/records` on `9412d05` with steps 4 and 7 applied uncommitted, merged
+in file by file against that snapshot; S3 by a third in `.claude/worktrees/goto-wait` from `f091cee`, merged the same
+way. **Every step of the plan has landed**; what is parked waits on the operator (Not done, below).
+
+### Step 8 - the console's own lines kept (R6), a passage's progress recorded (L5), and the minute's load recorded (L4)
+
+**Why.** The review of the 2026-12-12 passage could not settle the operator's suspicion that long passages overload the
+PC: nothing recorded the console's or the page's load, so it could be neither shown nor ruled out. Between sections a
+passage left no record of where she was on it, what was left to the next port, or the fuel for it. And what the console
+said on its window was gone with the window, while the traffic service's and the GPS simulator's logs carried no times
+and, once a sleep had killed their handle, stayed dead for the rest of the night.
+
+**R6, as built.** Everything the console prints also goes to `logs/console.log`, each line with its time and port, each
+start under one header line (time, port, pid, session, build). The tee writes to the real stream first, unchanged, then
+gathers whole lines per thread onto a bounded queue (2000; the oldest dropped and counted); a daemon writer appends a
+batch each second, opening and closing the file each time, so no print waits on a drive and no handle is held between
+batches; a batch the file refuses stays queued and is written later, in order, behind a count of those dropped. The last
+flush is bounded and also runs from atexit, after `LOG.close()`. At a start a file over 5 MB rolls to `console.log.1`;
+the one-shot runs and `--no-log` make none. A chart tile or grid worker's output is said through it after its name. The
+traffic service and the GPS simulator now say every line with its time, flushed, and, given `--log-file` (which the
+console and `roc_tracks` pass), append it opening and closing the file for each line; a line that cannot be written is
+counted and said by the next. Before each start of the traffic service the console writes one line saying why: the first
+start, the operating area moved, an exit with its code, or a hang. `console.log` holds this PC's folder names, so it is
+not served to playback, and the operations manual says to read it before sending it with a recording. Left: output
+written below Python is not caught, and a hard kill loses up to about a second.
+
+**L5, as built.** `client:passage_progress`, from a 60 s timer and nothing on the frame path: every five minutes and at
+the first tick after she enters a section, while the window supervises, the passage is running and hers, she is under
+way and the recording is not quiet. It carries the section, what is left to its end and to the next port, her speed made
+good (none on the first record or across an append), the plan's speed, both ETAs and the fuel to the next port - figured
+by the same walk and the same rule as Continue's refusal (`sailPortWalk`, `sailPortSay`, `sailFuelAt`, which
+`sailFuelShort` now uses too, its words unchanged), from a full tank with `override: true` under the energy override.
+Merged here with step 5's harbor rings: the fuel helper passes `harborPlanned()`, as every other passage fuel figure
+does. A long Go-To or Transit that is not a passage gets no record.
+
+**L4, as built.** The telemetry loop only COUNTS: one line in `_run_loop` (`load_tick`, a gap over 1.5 periods late, a
+tick past `DT_MAX_S` clamped - read from the raw gap, since `dt` is already clamped), `load_work` after the loop's work,
+and `_publish` counts both frames it loses; all three raise nothing. A `host-load` thread, started only while recording,
+writes `host_load` once a minute: ticks, late, gap and work means and worsts, clamped, the console's CPU, the PC's CPU
+(`GetSystemTimes`, added to step 3's Windows calls; load average per core elsewhere), frames dropped, threads and stream
+subscribers. The page writes `client:perf` once a minute from every chart window on the control port: its frame and
+render times, its gaps, the lag behind the server's clock, hidden time, long tasks and heap where the browser offers
+them (null, never 0, where not). Both are routine records (nothing while quiet) and samples in a gap's report; playback
+shows a LOAD row for a minute with a late or clamped tick and a PAGE LOAD row for a long task over a second.
+
+**Tests.** `tests/console_log.py` (new, 23); `tests/ais_sources.py` 13-13c and `tests/ais_restart.py` 17-17d (the
+service's log); `tests/roc_tracks.py` 28-28c; `tests/target_record.py` H1-H9 (H1 the exact field list);
+`tests/run_link_control.py` 17g2, 17g3, 19b; `tests/log_survives.py` 5g; `tests/page_log_posts.js` 6-6g (6 the exact key
+list); `tests/playback_cards.js` 9f (the exact row words); `tests/host_watch.py` 13b; `tests/log_quiet.py`. **Proven by
+mutation, on behavior**: R6 65 of 65, L5 33 of 33, L4 52 of 52 (three survived a first run - a worst that was also the
+last fed, no gap between one and one-and-a-half periods, a list whose length happened to match - and each got a check
+that kills it).
+
+### Step 9 - a ship read from the file comes up held (D4), and the speed-up law moves into the vessel file (D1, its first commit); D1's measured values and D2 PARKED
+
+**Why (D4).** The simulator moved every ROC whose `steaming()` was true once a second, knowing nothing of land, and the
+registry saved her PRESENT position on every change and on every Reset, Spawn and vessel switch; the load rebuilt her
+with the file's status. So a ship saved active steamed on from the first second of every simulator session, for ever: on
+the operator's machine a test mothership had been dead-reckoned across many sessions to hundreds of kilometers inland,
+the recorder wrote her row and her track every 10 s (5.5% of one day's log), and the ROC card offered a HOME hundreds of
+kilometers from the boat.
+
+**D4, as built.** In `RocTracker._load`, after each record is rebuilt, a ROC that would be dead-reckoned (a ship,
+active, above 0 kn, with no feed - and a feed is never saved) is held on the Roc itself, `Roc.hold`: staged at the
+file's position, her heading and speed kept on the card, one stderr line - "<id> (<name>) was under way when saved -
+read HELD where the file has her; Confirm starts her". Never `RocTracker.hold`, which clears HOME and saves: nothing is
+written at load, and the file says staged at the registry's next ordinary save (`clear_home`, on a Reset, a Spawn or a
+vessel switch). A shore ROC and a ship lying still come back as saved (tests/home_spawn.py boots on a still ship). Until
+that next save, each start says the held line again. Seen and left: in a real-link session a ship confirmed with no feed
+still reads as under way without moving.
+
+**Why (D1).** Every speed-up on every hull was one core constant, 1.5 kn/s, mirrored in three places (the server's
+`speed_step_kn`, coast.js `speedStep`, turns.js for the corner walk), and no vessel file said anything about it.
+
+**D1, the mechanism.** Every shipped vessel file declares `maneuvering.speedup {ramp_kn_s: 1.5, measured: false,
+source}`; the block is required (`measured` asked by `validate_vessel` itself, because the schema refuses booleans), and
+an optional `top_kn` - at least her highest speed + `SPEEDUP_TOP_MARGIN_KN` (0.25) - makes the gain tail off, stepped
+exactly through tanh with the at-or-past-top guard asked before atanh and the result caught at the order. Server: a
+global `UP_LAW`, re-derived in `apply_vessel` beside `SLOW_LAW`, into `speed_step_kn(..., up)` from `SimVcu.tick`; page:
+coast.js `upLaw` and `speedStep(..., up)`, turns.js `hullUpLaw` in both branches of `flownTrack`. `SPEED_RAMP_KN_S`
+stays in the core for a stop and a slow-down on a hull with no law. A vessel file the picker leaves out is now said on
+the console's window, once per file and reason (`_vessel_unoffered`). **Nothing flies differently at today's figure**:
+old against new over 40,000 random steps of `speed_step_kn` and 16 corner walks, 0 differ (a 1.4 kn/s control differs in
+14 of 16, so the comparison sees a change), and every pinned figure holds.
+
+**PARKED: D1's second commit** (the DriX's measured values) **and D2** (turn rate with speed) - both wait on the
+operator's word that his logged sessions may be read once, read only, or on water trials.
+
+**Tests.** tests/roc_persist.py 16-16e (16e the held line's words against a fixed list); tests/coast_sim.py 19-19f (19e
+the words); tests/corner_slow.js 28e; tests/speed_knots.py 11/11b. **Proven by mutation, on behavior**: 47 mutants, all
+killed - one at first only by a crash (a NaN from Node arriving as null), killed by name once 19c required a finite
+number for every value.
+
+**The operator's own ship.** No code reads or edits his `roc_config.json`. On his first start with this she comes up
+held where the last save had her - which, after the old behavior, may be far from the work. Recommended: if she was a
+test mothership, press Remove on her row (the file is written at once and the held line stops); if a mothership is still
+wanted, set her position to the port worked from, and Confirm only when a ship is really under way.
+
+### Step 5's S3 - a wait at a Go-To's end (End wait), off at 0
+
+**Why.** At the end of a Go-To with End of plan RTH the chain sent her home at once, so there was no way to stop at a
+point for a set time - to sample, or to wait for a tide - and come home after, short of a second command.
+
+**As built.** Route rules' End wait (`#c_endwait`, after End of plan): 0 to 240 minutes, blank or 0 off (the default), a
+bad value refused by the page (`setEndWait`: put back, a note, nothing saved) and by the console (`check_plan_body`). It
+applies at the end of a Go-To, a Transit and a passage's arrival; a survey or search goes home at once, and a passage's
+own holds - a section's end, a fuel stop, a Go-To given while she sails - begin none (`sailOwnsHold` comes first). On
+her first holding frame the supervising window writes one record, {boot, run_seq, start, until} on the console's clock,
+saved with the plan as `passage_hold` is; the console publishes `end_wait_min` and `end_wait` every frame. At `until`
+the chain fires once, still with source "chain", its reason naming the wait. The clock never restarts: lowering the
+minutes shortens a standing wait, raising them never lengthens it, 0 ends it, and a reload, a take-over, the routed
+re-approach and the guard's hold and resume keep its end (`endWaitFollow`). RTH sends her at once; Loiter keeps her
+there and clears it; any new command makes it stale. A window that does not supervise, or has not read the plan, writes
+nothing and fires nothing; a save the console refuses sends her home at once, with a banner saying the wait was not
+kept. The fuel monitor is untouched: fuel near the RTH point under the RTH rule ends the wait early, and the banner
+calls that a convenience, not the safety. The Mission card says "END OF PLAN - holding N min, then home at hh:mm:ss" (it
+said "returning home" during the wait, which would have been false), and the wait's banners never cover the guard's
+alarm. Seen and left: with no window supervising when she arrives no wait begins until one takes over; another open
+window's field shows the old minutes until it is reloaded (the chain reads the frame's).
+
+**Tests.** `tests/end_wait.js` (new, 23; 17 the exact words); `tests/end_action.js` 16b and 16d;
+`tests/command_source.js` 9, 14, 15; `tests/passage_sail.js` 16w. **Proven by mutation, on behavior**: 45 mutants, all
+killed, none only by a crash - one survived a first run (a reload's world never read a frame inside the wait) and got a
+check.
+
+### The merge
+
+Thirteen places where two steps' edits met - text added at one point, or a line one changed beside text the other added:
+every one kept from both sides. Two lines both changed, both kept: the passage fuel helper - step 8 moved the walk to
+the next port into its caller (`sailPortWalk`), step 5's S2 passes the harbor rings - so the progress record and
+Continue's refusal count the slower harbor miles alike; and `tests/ais_sources.py`'s APP line (step 6's comment, step
+8's absolute path). Step 8's three checks of the traffic service's own log were numbered `tests/ais_sources.py` 12-12c,
+numbers step 6's 12-12g had taken since; they are 13-13c now, in the suite, the hook's advice, the technical manual and
+the README. The 46 suites the three share were run on the combined tree before the hook.
+
+The pre-run caught three. `tests/harbor_speed.js` 9b read the harbor fuel call in `sailFuelShort`, which step 8 had
+moved into `sailFuelAt`: it reads it there now, and that `sailFuelShort` calls it (two mutants on the merged helper,
+both killed). `tests/state_dir.py` 1b found step 8's new suite and its new `ais_sources` check leaving temp folders:
+removed now, in `console_log.py`'s crash handler too. And `tests/mission_store.py` 23, a timing check, failed once under
+load (a save of 1.61 s against 1.53 s) and passed alone three times at master's own speed, about 0.7 s.
+
+### Documents
+
+Rebuilt once, for the three: the operations, technical and development manuals and their PDFs; the quick starts did not
+change. `tests/ask_manuals.py`, `ask_model.py`, `docs_valid.py`, `manual_form.js`, `spelling.js`, `doc_buttons.js`,
+`precommit_hook.py`, `sanitization.py` and `tip_brevity.js` were run on the built set before the hook; chapter 14's list
+was not touched.
+
+### Not done
+
+Parked for the operator: D1's measured values and D2, turn rate with speed (both wait on his word that his logged
+sessions may be read once, read only, or on water trials); V3 and V4 of step 6 (a receiver of his own); the report-time
+half of step 6's step 0 (a capture of the two feeds' message time); the real-sleep check of step 3 (the operations
+manual's pre-mission checklist); and his own test ship, which comes up held at its last saved position on his first
+start with this (Remove on the ROC card, or set her at the port and Confirm only when a ship is really under way). The
+order reason for a harbor ring still reads "speed zone cap".
+
+
 ## 2026-12-13 — LEAVING A HOLD SHE TURNS FIRST, A PLAN MAY SET A HARBOR SPEED, AND VESSELS UNDER WAY SAY HOW OLD THEIR FIX IS
 
 Steps 5 (its S1 and S2) and 6 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed
