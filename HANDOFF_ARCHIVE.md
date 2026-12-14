@@ -18,6 +18,144 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-13 — LEAVING A HOLD SHE TURNS FIRST, A PLAN MAY SET A HARBOR SPEED, AND VESSELS UNDER WAY SAY HOW OLD THEIR FIX IS
+
+Steps 5 (its S1 and S2) and 6 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed
+in the entry for its step 1), landed together on the operator's word of today: two steps to a commit check, mutation
+testing spent on behavior. COMMITTED on fix/hold-turn-first as `c794ca9` WITH --no-verify, AT THE OPERATOR'S WORD
+("do not rerun. carry on asif it is correct"): the hook's run on this tree, less one fix, took 41 minutes and 208 of
+its 209 suites passed; the one failure, `tests/ais_sources.py` 12f, was a real fault, fixed below, and that suite was
+run alone five times after the fix (48 checks each time) with `spelling.js`, `sanitization.py` and
+`precommit_hook.py`; the fix is proven by mutation. No other file changed between the hook's run and the commit.
+Master FAST-FORWARDED from `38dbe87` to it and pushed to origin/master with this
+handoff. Step 5 was built by one agent in `.claude/worktrees/hold-turn-first` on master `9412d05` with steps 4 and 7
+applied uncommitted (it gives its new orders step 4's sources), and carried onto `38dbe87` when they landed (a tagged
+stash: its diff afterwards byte-identical to its own changes); step 6 by another in `.claude/worktrees/ais-under-way`
+from `9412d05`, merged in file by file (three lines where both added text, both kept). The 30 suites the two steps share
+were run on the combined tree before the hook.
+
+### Step 5 - leaving a hold, turn first (S1), and the plan's harbor speed (S2); S3 NOT landed
+
+**Why (S1).** Outside survey lines nothing tied her speed to her heading at a start. On the passage the plan was made
+from, she was holding with her bow about 145 degrees off her first leg; the end-of-plan return home was posted, and 13
+ms later the transit speed: she swung about 145 degrees in about 6.5 s while going from 0.2 to 9.8 kn, and ran about 8 m
+to starboard of the first leg's line at 8-10 kn before she settled. The same fault had been fixed for survey lines only.
+
+**S1, as built.** `startSwingTick` (onState, straight after `trackLegStart`, before the governor) arms on a fresh
+index-0 frame of a run under way that is not an escape or a hold, from rest - the frame before a hold or not running, or
+both her speed through the water and over the ground within `SWING_STAND_KN` (0.5) of the slow key's knots. While armed,
+`currentActivity` answers role "swing" (below the hold and grant branches, above every behavior) and
+`roleSpeed("swing")` is her slowest speed making way; the governor is unedited. The aim is the follower's own
+(`followerAimDeg` in guard.js, which `projectRoute` now shares: the point `lookahead_m` along the leg, crabbed for the
+set at her speed of the moment, floored at 0.4 m/s); no aim while route commands are in flight or the vessel's waypoint
+count disagrees with the route. It releases when her HEADING (never her course over the ground) is within
+`SWING_ALIGN_DEG` (30) of the aim, on a hold or a stop, on a new motion (released, then judged for arming on the same
+frame), or on the clock `swingBoundS()` = 180 / turn rate + steering settle + 5 s (18 s on the DriX, 9.5 s on the
+small-class boat), whose note only the supervising tab says; a tab that does not supervise drops the latch when the
+vessel reports a key faster than the slow key. An amend keeps the index and run_seq and never arms. By the vessel files'
+arithmetic (not simulated), the defect's departure would have been held at low, 4 kn, for about 5.2 s of turn, where she
+gathered way to 9.8 kn; the new excursion against the 8 m measured was not computed.
+
+**S2, as built (off until set).** Route rules gains `#sp_harbor_kn` (blank is off; a plan saved before it reads off) and
+`#sp_harbor_m` (blank is 1000), through the page's load, card, writer and defaults and the server's read and save
+whitelists, new plan and `check_plan_body` refusals. While a passage is running, holding or at a port, `harborZonesNow`
+rings its departure (her position when it was planned; not on a way home) and each section end that is a port or home,
+each ring its own `zone_id`; `zoneCap` reads them as a ceiling; banners, the Intent row and each speed_zone record say
+HARBOR SPEED (`harbor: true`; playback labels it). Drawn dashed in its own pale blue, unhatched, with a key row. The
+Mission card's speed row gains the zone term (`zoneShown`), which also ends a false DISAGREEMENT inside a law zone.
+`passageFuel` charges a ringed stretch at the dearer burn and adds the slower hours; `sectionWater` adds the ring
+minutes.
+
+**Calls made and left.** The governor's order reason for a ring still says "speed zone cap" (step 4's exact list left as
+it was; one line to change). No ring while she diverts or after she leaves the passage for another command, so a divert
+port is not ringed. The passage plan's 4 km port circle and a harbor ring are told apart by ink and label only. A Repeat
+lap back to index 0 at slow speed can arm the swing - harmless, she is held at the key she is at; for the swing's
+seconds, time-to-end reads long.
+
+**S3 (a wait at a Go-To's end, in minutes, off at 0) is NOT landed.** The agent built S1 and S2, then stopped rather
+than leave S3 half-built in a batched commit; a fresh agent builds it on this commit, and it lands with steps 8 and 9.
+
+**Tests.** `tests/start_swing.js` (new, 32 checks; 16 the exact word list) and `tests/harbor_speed.js` (new, 17; 12 the
+word list), and a line of world setup in each suite that lifts `currentActivity`. **Proven by mutation, on behavior**:
+S1 40 mutants, all killed (two survivors of the first run got checks: an amend's frame already within 30 degrees - 15b
+now turns her 45 degrees off; speeds between the key and key + 0.5 - 5d); S2 28, all killed.
+
+### Step 6 - vessels under way: the traffic service's fix age made honest, each contact's age shown, and the guard says when it cannot place one (step 0, V1, V2; V3 and V4 PARKED)
+
+**Why.** On the passage the plan was made from, the traffic feed's fixes were minutes apart (gaps of 130 to 530 s), and
+the page treated a vessel under way on a 5-minute-old fix as placed: the guard carried her keep-out on at most 60 s and
+then stood it where she had been, the card and the chart said nothing of the age, and the recording kept no age per
+contact. Of the under-way contacts within 3 km of the boat, 79% of the samples were on fixes over 60 s old - a lower
+bound, because the service itself made the ages look young: a static message (no position of its own) re-stamped an old
+position as new.
+
+**Step 0, the traffic service** (`ais_service.py`). This changes the guard's INPUT, not only the display.
+- A position is taken only from the three position-report message types; a static message moves no position and no age.
+  A report with only half a position merges no position field (it used to move one coordinate, or put a new speed on an
+  old position with no new time).
+- One clock, `Registry._fix_t(v)`, for the served age, `obs_t`, the purge and the primary hold: the report's own time
+  where a feed gives one (never ahead of now), else the receipt time. The purge runs on the fix's age; a vessel never
+  fixed purges on her last message. A position report that marks speed, course or heading not available clears the old
+  value.
+- The hold is measured from the held report's own time - 60 s for a vessel under way (the page's dead-reckoning cap),
+  180 s for one stopped - so an unchanged re-poll no longer renews it. A local receiver now ranks WITH the polled feed,
+  not under it, and between equal ranks the fresher position wins; a slow feed still never drags a live one backwards.
+  (This reverses tests/ais_sources.py 4f's instruction of 2026-08-25 that the polled feed is the primary over a
+  receiver; 4f and 4g now say the receiver ranks with it.)
+- **PARKED**: the report-time half for the two streamed/polled feeds whose message time nobody has captured - their ages
+  are still counted from receipt, so a re-poll of an unchanged position still renews that vessel's age. Only the polled
+  feed's TIME is read, as GMT per its published format, never verified live.
+
+**V1, each contact's age.** `aisMotion` makes one judgment: dead-reckoned at most 60 s while under way, and NOT PLACED -
+`placed: false` - for a vessel moving at 2 kn or more on a fix over 60 s old. The traffic card gains a 7th column, "age"
+(now, not at the poll; "30s", "5m"), amber only for a live row not placed, sortable; the row's title and the chart tip
+give the age now; the chart dims a contact not placed or on a fix over 180 s. `client:ais_model` carries `obs_t` and
+`placed` per contact, and crossing into not placed is posted once. Playback uses the same rule and prints her age. The
+page had never imported `aisAgeS`: it does now (ais_table 24h).
+
+**V2, the guard's word** (words only: no keep-out moves, the 60 s cap stays, no banner, no pill). The keep-out note
+counts the vessels under way not placed; each is named once in a note carrying the remedy (a receiver of your own),
+again no sooner than 10 minutes on, and "placed again" only from a fresh model; only from the supervising tab. The
+traffic card's headline adds " · N modeled under way NOT PLACED"; the guard bar, when its contact is not placed, ends
+"her fix is N s/min old: she may not be where her keep-out stands"; the NOT PLACED ring is dotted and labeled with the
+fix's age; the ais_model record carries `unplaced`, and playback's Targets card says it.
+
+**PARKED, by decision: V3** (the closest-approach advisory, 250 m within 6 minutes, decision 5) **and V4** (encounter
+records). On the feed in use most near traffic cannot be placed, so an advisory would mostly be silent or speak of
+carried-forward positions, and an encounter record would mostly say it does not know the least range. Both wait for a
+receiver of the operator's own; a comment in onFrame's tail says so.
+
+**Tests.** ais_sources.py 4f, 4g, 12-12f; ais_keepout.js 13, 13b, 14, 14b; ais_table.js 24-24h and 25 - the ONE exact
+list of 17 word fragments; ais_avoid.js 8i-8n; page_model_posts.js 6g; playback_targets.js 6, 6b, 19b. Every new check
+failed on the old code. **Proven by mutation, on behavior**: 60 mutants, all killed (one survivor of the first run - a
+NOT REPORTING row judged as if live - killed once check 24 held such a row). Synthetic MMSIs only.
+
+**Seen and left.** The controls window's copy of the amber cell, whether the read-only port's page shows the bar's
+clause, and the two feeds' real payload fields were not checked.
+
+### The commit check's catch
+
+The first hook run (41 minutes) failed on one check, `tests/ais_sources.py` 12f, which had passed in the agent's run
+and in the pre-hook run: `obs_t` was `round(_fix_t, 1)`, and rounding to the tenth put a fix's time up to 0.05 s
+AHEAD of the clock it was read on - against the service's own rule that a time is never ahead of now - which 12f,
+reading the real clock, saw only when it ran within 0.05 s of the update (two runs in three, alone). `obs_t` is
+floored to the tenth now, and 12g holds it on a fixed clock at .37 s (served .3); rounding back and rounding up are
+both killed by 12g. A check on the real clock that can pass by luck is a check worth a fixed clock beside it.
+
+### Documents
+
+Rebuilt once, for both steps: the operations and technical manuals and their PDFs; the development guide and both quick
+starts did not change. `tests/ask_manuals.py`, `docs_valid.py`, `manual_form.js`, `spelling.js`, `doc_buttons.js`,
+`precommit_hook.py` and `tip_brevity.js` were run on the built set before the hook; chapter 14's list was not touched.
+
+### Not done
+
+Step 5's S3 (a wait at a Go-To's end) is being built on this commit; steps 8 (load and passage records) and 9 (a ship
+read from the file comes up held; the speed-up law into the vessel file, mechanism only) are being built beside it, and
+the three land together. Parked for the operator: D1's measured values and D2 (his logged sessions, read only), V3 and
+V4 (a receiver of his own), and the report-time half of step 0 (a capture of the two feeds' message time).
+
+
 ## 2026-12-13 — EVERY ORDER SAYS WHO GAVE IT, AND THE CHART IMAGE CHECK IS SPLIT ALONG THE ROUTE, NOT SKIPPED
 
 Steps 4 and 7 of the plan of 2026-12-12, from a review of that day's passage (its nine steps are listed in the entry for
