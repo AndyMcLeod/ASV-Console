@@ -31,6 +31,13 @@
 //       outside both and the length cut from each line is its run inside them, worked out apart from the page's clip
 //       (10b); the clip's `outside` pieces and its inside ones split any segment between them, end to end (10c); the
 //       holes' grids are kept while the holes and the reference are the same (10d).
+//   11  A CLICK ON THE FIRST CORNER CLOSES THE AREA (2026-12-14, Andy: "When drawing bounded survey areas, the final click
+//       on the first point does not close the boundary and generate lines."). The press grabbed the corner to drag it, and
+//       its release ended that drag and returned: the closing test below it never ran, and only a click 11 to 12 px off
+//       the corner closed. The page's own mousedown, mousemove and mouseup are lifted whole and driven press by press:
+//       the click closes it and its lines are laid (11); three corners are enough, a click up to 5 px of travel long
+//       closes with the corner where it was placed, and one just outside the grab closes too (11b); a drag moves the
+//       corner and closes nothing (11c); no other corner closes it, nor the first of two, nor a closed area again (11d).
 //
 // PROVEN BY MUTATION - eleven mutations RUN on scratch copies of static/ and tests/; ten caught, and the eleventh taught the code:
 //   the boundary clips the A-B box's lines again (the fault)  -> 1, 2, 3, 3b, 4, 4b, 5, 6, 7
@@ -51,6 +58,19 @@
 // (mutate_step6.py: a sidecar copy, one change at a time): the page's 6 mutants of the clip, each killed - the lines not
 // cut at holes, the pieces inside a hole kept, the clip's outside ignored, a hole's box asked wrong, the holes' grids
 // never kept, and never filed again.
+//
+// THE CLOSING CLICK (11-11d; 2026-12-14) - PROVEN BY MUTATION, 13 mutations RUN on a sidecar copy of the page (ASV_HTML),
+// 13 caught:
+//   a click on the corner ends a drag again (the fault)      -> 11, 11b, 11c, 11d
+//   any release on the corner closes, a drag too             -> 11c
+//   6 px is a click / 5 px is a drag                         -> 11c / 11b
+//   the corner left where the hand moved it                  -> 11b
+//   where it stood is not kept at the grab                   -> the close itself throws (0)
+//   any corner closes it / a closed area closes again        -> 11d (each)
+//   two corners tried as an area / four corners needed       -> 11d / 11b
+//   the press left standing after the close                  -> 11
+//   the click just outside the grab drops a corner           -> 11b
+//   the close lays no lines                                  -> 11
 
 function __crash(e) {
   console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
@@ -543,6 +563,107 @@ function World0() {
         + "or another reference",
         () => g1 === g2 && g1.length === 2 && g3 !== g1 && g3.length === 1 && g4 !== g3,
         () => "same " + (g1 === g2) + "; new holes " + (g3 !== g1) + " (" + g3.length + "); new reference " + (g4 !== g3));
+}
+
+// ── 11. A CLICK ON THE FIRST CORNER CLOSES THE AREA (2026-12-14) ─────────────────────────────────────
+// The page's own mousedown, mousemove and mouseup, lifted whole and driven press by press over the real projection and
+// the page's own closeBoundary and seed. What is stubbed is what a click on open chart never reaches.
+const listener = (target, type) => {
+  const start = H.indexOf(target + '.addEventListener("' + type + '"');
+  if (start < 0) throw new Error("no " + target + " " + type + " listener (renamed?)");
+  const open = H.indexOf("{", H.indexOf("=>", start));
+  let k = open, depth = 0;
+  for (;;) { const c = H[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
+  return "function(e)" + H.slice(open, k + 1);
+};
+const chart = () => {
+  const st = /let boundaryClosed = false, boundDrag = null[^;]*;/.exec(H);
+  if (!st) throw new Error("the area's state declaration is gone (renamed?)");
+  const W = new Function("GD", "GM", [
+    "const {distTo, azTo, atDA, planeFrame, llEN, worldPx, worldToLatLon} = GD, {segInt, pinp, lerpLL, ringGrid} = GM;",
+    "let pat = {A: null, B: null, C: null, align: 0}, boundary = [], boundaryHoles = [], center = {lat: 43.06, lon: -70.7}, zoom = 15;",
+    st[0], "let surveyBounded = true, patClip = null, mode = 'bound', asks = [], hint = {textContent: ''};",
+    "let patOnly = null, patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;",
+    "let dragging = false, last = null, downAt = null, wpDrag = null, patDrag = null, patMoveLast = null, searchDrag = false,",
+    "    roseDrag = null, rosePos = null, measPend = null, slew = null, follow = false;",
+    "const mission = {lines: [], waypoints: []}, nop = () => {}, mapEl = {clientWidth: 1200, clientHeight: 800, style: {},",
+    "  classList: {add: nop, remove: nop}, getBoundingClientRect: () => ({left: 40, top: 30})};",
+    "const $ = (id) => id === '#bnd_hint' ? hint : {textContent: '', style: {}};",
+    "const roseAt = () => false, updateLineTip = nop, updateAisTip = nop, fmtLL = () => '', setFollow = nop, renderSoon = nop,",
+    "      render = nop, pathRender = nop, updatePatReadout = nop, saveMission = nop, depthSpacingAsk = (w) => { asks.push(w); };",
+    decl("MAX_SURVEY_LINES"), decl("AREA_EDGE_M"), decl("AREA_SLIVER_M"),
+    ["viewSize", "originPx", "surveyPattern", "areaPattern", "clipToPoly", "boundaryActive", "currentPattern", "planRef",
+     "patSourceLines", "patSourceAll", "patOnlyIdx", "boundHandleAt", "closeBoundary", "seedPatternFromBoundary",
+     "spacingNowM", "spacingIsDefault", "fitDefaultSpacing"].map(grab).join("\n"),
+    "let spFit = null, areaGridMemo = null, areaHoleMemo = null;", grab("areaRingGrid"), grab("areaHoleGrids"),
+    "const down = " + listener("mapEl", "mousedown") + ", move = " + listener("window", "mousemove") + ", up = " + listener("window", "mouseup") + ";",
+    "const ev = (x, y) => ({clientX: x, clientY: y, button: 0, shiftKey: false});",
+    "return {ring: () => boundary.map(p => ({lat: p.lat, lon: p.lon})), closed: () => boundaryClosed, idle: () => boundDrag === null && downAt === null,",
+    "        active: () => boundaryActive(), lines: () => patSourceLines(), hint: () => hint.textContent, asks: () => asks.slice(),",
+    "        at: (i) => { const s = worldPx(boundary[i].lat, boundary[i].lon, zoom), o = originPx(); return [s.x - o.x + 40, s.y - o.y + 30]; },",
+    // a press, the pointer through each point in turn, and the release at the last of them
+    "        go: (...pts) => { down(ev(...pts[0])); pts.slice(1).forEach(p => move(ev(...p))); up(ev(...pts[pts.length - 1])); }};",
+  ].join("\n"))(GD, GM);
+  W.corners = (...pts) => { pts.forEach((p) => W.go(p)); return W; };
+  return W;
+};
+const SQ = [[300, 250], [600, 250], [600, 450], [300, 450]];            // a 300 x 200 px area on the chart
+const pxOff = (W, i, p) => { const q = W.at(i); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
+{
+  const W = chart().corners(...SQ);
+  const open = W.closed(), n0 = W.ring().length, was = JSON.stringify(W.ring());
+  W.go(SQ[0]);
+  const L = W.lines(), r = ringEN(W.ring()), out = L.filter((l) => l.some((p) => !GM.pinp(EN(p), r) && toEdge(EN(p), r) > 0.5)).length;
+  check("11. A CLICK ON THE FIRST CORNER CLOSES THE AREA: four corners clicked, then the first again - the area is closed on "
+        + "those four corners, the card says so, and its lines are laid, every one inside it",
+        () => !open && n0 === 4 && W.closed() && W.active() && JSON.stringify(W.ring()) === was && L.length > 10 && out === 0
+              && /^Area set\./.test(W.hint()) && W.asks().includes("area") && W.idle(),
+        () => "closed " + W.closed() + ", " + W.ring().length + " corners (" + n0 + " before), " + L.length + " lines, " + out + " outside; \""
+              + W.hint() + "\"");
+}
+{
+  // a hand is not still: pressed 8 px off the corner, 5 px of travel before the release - the click of every other mode
+  const W = chart().corners(...SQ.slice(0, 3)), was = JSON.stringify(W.ring());
+  W.go([308, 250], [306, 248], [305, 246]);
+  const tri = W.closed() && JSON.stringify(W.ring()) === was;
+  // just past the corner's grab (11 px) and inside the closing reach (12 px)
+  const E = chart().corners(...SQ), wasE = JSON.stringify(E.ring());
+  E.go([288.5, 250]);
+  check("11b. ... three corners are enough, and the click need not be exact: pressed 8 px off the corner and released 5 px on, "
+        + "or pressed 11.5 px off it, it closes with every corner where it was placed",
+        () => tri && E.closed() && JSON.stringify(E.ring()) === wasE,
+        () => "8 px off, 5 px of travel: closed " + W.closed() + ", corners kept " + (JSON.stringify(W.ring()) === was)
+              + "; 11.5 px off: closed " + E.closed() + ", " + E.ring().length + " corners");
+}
+{
+  const W = chart().corners(...SQ), others = JSON.stringify(W.ring().slice(1));
+  W.go([300, 250], [280, 230], [240, 200]);                                // the first corner dragged off
+  const moved = !W.closed() && pxOff(W, 0, [240, 200]) < 0.01 && JSON.stringify(W.ring().slice(1)) === others && W.ring().length === 4
+                && W.asks().join() === "moved";                            // ... and its water is read again
+  W.go([240, 200], [244, 204], [246, 200]);                                // 6 px: a drag, as everywhere on this chart
+  const six = !W.closed() && pxOff(W, 0, [246, 200]) < 0.01;
+  W.go([246, 200]);                                                        // and a click where it stands now
+  const then = W.closed() && pxOff(W, 0, [246, 200]) < 0.01;
+  W.go([246, 200], [300, 260]);                                            // closed, it is still a corner to drag
+  check("11c. ... a DRAG of the first corner still moves it and closes nothing - 6 px is a drag - and a click on it where it "
+        + "stands now closes; closed, it is dragged as before",
+        () => moved && six && then && W.closed() && pxOff(W, 0, [300, 260]) < 0.01,
+        () => "dragged " + moved + ", 6 px " + six + ", then closed " + then + ", dragged closed " + (pxOff(W, 0, [300, 260]) < 0.01));
+}
+{
+  const W = chart().corners(...SQ), was = JSON.stringify(W.ring());
+  W.go(SQ[2]);                                                             // a click on another corner
+  const other = !W.closed() && JSON.stringify(W.ring()) === was;
+  const T = chart().corners(...SQ.slice(0, 2)), wasT = JSON.stringify(T.ring());
+  T.go(SQ[0]);                                                             // two corners are no area
+  const two = !T.closed() && JSON.stringify(T.ring()) === wasT && T.idle();
+  W.go(SQ[0]);
+  const asked = W.asks().filter((a) => a === "area").length;
+  W.go(SQ[0]);                                                             // a double click: the second is on a closed area
+  check("11d. ... only the FIRST corner closes it, and only an area of three or more: a click on another corner, or on the "
+        + "first of two, leaves it open with its corners as they were; a second click on a closed area closes nothing again",
+        () => other && two && W.closed() && JSON.stringify(W.ring()) === was && W.asks().filter((a) => a === "area").length === asked,
+        () => "another corner: open " + other + "; two corners: open " + two + "; closed twice over: " + (W.asks().filter((a) => a === "area").length !== asked));
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

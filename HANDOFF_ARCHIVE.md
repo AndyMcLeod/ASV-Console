@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-14 — A CLICK ON A SURVEY AREA'S FIRST CORNER CLOSES IT
+
+Andy: "Bug Fix: When drawing bounded survey areas, the final click on the first point does not close the boundary and
+generate lines." The Area row's Close had worked all along.
+
+**Why.** With the area being drawn, a press within 11 px of any corner grabs it to drag (`boundHandleAt`, the chart's
+mousedown), and the mouseup's `boundDrag` branch ended that drag and returned. The test that closes the area, within
+12 px of the first corner, sits further down the same handler, in the mode chain, and never ran: only a click landing 11
+to 12 px off the corner closed it. So it had been since the first commit, with every document saying the click closes it.
+
+**As built** (static/asv.html, the window mouseup). Released within 5 px of its press - the limit every click on the
+chart is given - a grab of the FIRST corner of an open area of three corners or more is a click: the corner goes back to
+where it was placed (`boundFrom`, kept at the grab, since a hand's tremble had moved it) and `closeBoundary` runs, as
+Close does. Further than 5 px it is a drag, as before. The test in the mode chain stays, for the click just outside the
+grab. The manuals and the README were right already and are unchanged, but for the technical manual's row of the suite.
+
+**Tests.** `tests/survey_area.js` 11-11d: the page's own mousedown, mousemove and mouseup lifted whole and driven press by
+press; all four fail on the old page. **Proven by mutation**: 13 of 13 on a sidecar copy, one of them by the close itself
+throwing. Checked with real clicks on a console of its own (another port, its own state folder): four corners, then the
+first again, and the area closed with its lines laid.
+
 ## 2026-12-13 — THE CONSOLE'S WINDOW, A PASSAGE'S PROGRESS AND THE MINUTE'S LOAD ARE RECORDED, A SHIP READ FROM THE FILE COMES UP HELD, THE SPEED-UP IS THE HULL'S OWN, AND A GO-TO MAY WAIT AT ITS END
 
 Steps 8 and 9 and step 5's S3 - the last of the plan of 2026-12-12, from a review of that day's passage (its nine steps

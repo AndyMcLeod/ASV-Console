@@ -429,7 +429,7 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
       boxClick: /const placedB = !!pat\.A && !pat\.B;/.test(surveyClick) && /if\(placedB\) depthSpacingAsk\("box"\);/.test(surveyClick),
       dragC: /if\(h === "C" && moved\) pat\.spAuto = false;/.test(upDrag),
       dragAB: /if\(h !== "C" && moved\) depthSpacingAsk\("moved"\);/.test(upDrag),
-      corner: /if\(boundDrag!=null\)\{[^}]*\n\s*depthSpacingAsk\("moved"\); return; \}/.test(upDrag),
+      corner: /\n\s*boundDrag=null;[^}]*\n\s*depthSpacingAsk\("moved"\); return; \}/.test(upDrag.slice(upDrag.indexOf("if(boundDrag!=null){"))),
       bounded: /if\(boundaryActive\(\) !== was\) depthSpacingAsk\("bounded"\);/.test(grab("surveySetBounded")),
       close: /depthSpacingAsk\("area"\);/.test(grab("closeBoundary")),
       clear: /depthSpacingAsk\("bounded"\);/.test(grab("clearBoundary")),

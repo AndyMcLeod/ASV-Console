@@ -8329,7 +8329,7 @@ function holesOf(h){
   return Array.isArray(h) ? h.filter(r => Array.isArray(r) && r.length >= 3 && r.every(p => p && isFinite(p.lat) && isFinite(p.lon)))
                              .map(r => r.map(p => ({lat: +p.lat, lon: +p.lon}))) : [];
 }
-let boundaryClosed = false, boundDrag = null;  // closed ring? / vertex being dragged
+let boundaryClosed = false, boundDrag = null, boundFrom = null;  // closed ring? / vertex being dragged / where it stood when grabbed
 let boundaryShow = true;                       // overlay visibility (a selective layer toggle)
 // THE SURVEY TAB'S SWITCH (2026-10-16): false = PATTERN, the three-click box - the area, if any, kept but NOT applied
 // (boundaryActive) and not drawn; true = BOUNDED, the lines fill the area. Saved with the plan (`survey_bounded`).
@@ -25884,7 +25884,7 @@ mapEl.addEventListener("mousedown", e=>{
         patMoveLast = worldToLatLon(o.x+(e.clientX-r.left), o.y+(e.clientY-r.top), zoom); }
       return; } }                                                        // grab handle, no pan
   if(mode === "bound"){ const i = boundHandleAt(e.clientX, e.clientY);
-    if(i>=0){ boundDrag = i; downAt={x:e.clientX,y:e.clientY}; return; } }
+    if(i>=0){ boundDrag = i; boundFrom = boundary[i]; downAt={x:e.clientX,y:e.clientY}; return; } }
   if(mode === "search" && searchHandleAt(e.clientX, e.clientY)){
     searchDrag = true; downAt={x:e.clientX,y:e.clientY}; return; }   // grab datum, no pan
   if(mode === "wpt"){ const i = waypointAtPx(e.clientX, e.clientY);  // grab a waypoint to drag / click-delete
@@ -25919,7 +25919,15 @@ window.addEventListener("mouseup", e=>{
     updatePatReadout(); saveMission();
     if(h !== "C" && moved) depthSpacingAsk("moved");
     return; }
-  if(boundDrag!=null){ boundDrag=null; downAt=null; patClip=null; updatePatReadout(); saveMission(); render();
+  if(boundDrag!=null){
+    // A CLICK ON THE FIRST CORNER CLOSES THE AREA (2026-12-14: "the final click on the first point does not close the
+    // boundary"). The press had grabbed that corner to drag it (boundHandleAt), so its release ended a drag here and the
+    // closing test in the mode chain below never ran. Released within the 5 px every click is allowed, it was no drag:
+    // the corner goes back to where it was placed - a hand's tremble had moved it - and the area closes.
+    const click = !!downAt && Math.hypot(e.clientX-downAt.x, e.clientY-downAt.y) <= 5;
+    if(click && boundDrag === 0 && !boundaryClosed && boundary.length >= 3){
+      boundary[0] = boundFrom; downAt=null; closeBoundary(); return; }
+    boundDrag=null; downAt=null; patClip=null; updatePatReadout(); saveMission(); render();
     depthSpacingAsk("moved"); return; }
   if(searchDrag){ searchDrag=false; downAt=null; updateSearchPanel(); return; }
   if(wpDrag){ const moved=downAt?Math.hypot(e.clientX-downAt.x,e.clientY-downAt.y):0;
@@ -25977,7 +25985,7 @@ window.addEventListener("mouseup", e=>{
     if(placedB) depthSpacingAsk("box");        // the box is laid: its default spacing, 3 x its shallowest depth
   } else if(mode === "bound"){
     if(!boundaryClosed){
-      if(boundary.length>=3){                  // click the first vertex to close the ring
+      if(boundary.length>=3){                  // just outside its grab (boundHandleAt, 11 px): it closes too
         const s = worldPx(boundary[0].lat,boundary[0].lon,zoom);
         if(Math.hypot(s.x-o.x-(e.clientX-r.left), s.y-o.y-(e.clientY-r.top)) < 12){ closeBoundary(); return; }
       }
