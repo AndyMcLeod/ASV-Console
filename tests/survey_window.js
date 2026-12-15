@@ -39,6 +39,9 @@
 //       three times - on the promise, no timer
 //   12  the wiring: the fields' handlers, Punch Out and ✎ read the strip, reset clears it, Add to plan's hold, Upload
 //       asks the wait after the chart read and before anything is routed, and passes flightWindow no start
+//   13  the mission's tide under the chart's rose (2026-12-15, the strip's read and look): when a mission begins and ends
+//       (13), a reload (13b), its two times planned, under way, flown and repeating (13c), the curve and its dots (13d),
+//       the read - a day at a time, not again while it covers, a failed one leaving the curve (13e), and what is drawn (13f)
 //
 //   node tests/survey_window.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -669,6 +672,165 @@ console.log("A survey's start time and duration:");
               && /const lv = cardRouteLevel\(\), buf/.test(rph)
               && /"&trust_km=" \+ WATER_REMOTE_KM/.test(grab("waterSeriesRead")),
         () => "ink " + iInk + ", wait " + iWait + ", plan " + iPlan);
+}
+
+// ── 13. THE MISSION'S TIDE UNDER THE ROSE (2026-12-15; Andy: "add to compass rose graphic a tide curve - very simple
+// with dot at mission start and dot at mission end similar to path planning graphic") ──────────────────────────────
+{
+  const A = { lat: 43.0, lon: -70.6 }, B = { lat: 43.02, lon: -70.6 }, C = { lat: 43.02, lon: -70.58 };
+  const world = (store) => new Function("store", "distTo", "\"use strict\";\n"
+    + "let mission = {waypoints: [], surveys: []}, asv = null, S = null, lockTransit = null, UIROLE = 'main';\n"
+    + "let split = false, sailHold = false, pending = false, completion = 'loiter', proj = null, route = null, home = null, renders = 0;\n"
+    + "const fuelProj = {at: 0}, reads = []; let answer = null;\n"
+    + "const lsGet = (k, d) => k in store ? JSON.parse(store[k]) : d, lsSet = (k, v) => { store[k] = JSON.stringify(v); };\n"
+    + "const heldSplitRun = () => split, sailOwnsHold = () => sailHold, rthPending = () => pending, runCompletion = () => completion;\n"
+    + "const fuelProjection = () => proj, indexedRoute = () => route, homeDistFrom = () => home, render = () => { renders++; };\n"
+    + "const committedRoleLengths = () => null, waterSeriesRead = async (line, t0, t1) => { reads.push([t0, t1]); return answer(t0, t1); };\n"
+    + SPEEDS + decls("ROSE_TIDE", "ROSE_TIDE_MIN_M", "ROSE_TIDE_SPAN_S", "ROSE_TIDE_LEAD_S", "ROSE_TIDE_LEAD", "ROSE_TIDE_DAY_S", "ROSE_TIDE_DAYS",
+                     "ROSE_TIDE_EVERY_S", "ROSE_TIDE_TTL_S", "ROSE_RUN_KEY", "WATER_SAMPLE_M", "WATER_ALONG_MAX_PTS",
+                     "tideRun", "tideBoot", "tideEnd", "roseTide")
+    + fns("surveyById", "surveyStartT", "samplePts", "rosePlanKey", "roseTideMark", "rosePlanTimes", "roseRunEnd",
+          "roseTideWindow", "roseTideTick", "roseTideRead", "roseTideShape", "drawRoseTide")
+    + "return { reads, mark: (s, t) => { S = s; roseTideMark(s, t); return tideRun && {...tideRun}; }, roseTideShape, drawRoseTide,\n"
+    + "  win: (s, t) => { S = s; return roseTideWindow(t); }, tick: s => { S = s; roseTideTick(s); }, read: (w, t) => roseTideRead(w, t),\n"
+    + "  tide: () => roseTide, view: v => { if(v !== undefined) roseTideView = v; return roseTideView; }, put: t => { roseTide = t; }, set: o => {\n"
+    + "    if('wps' in o) mission.waypoints = o.wps; if('surveys' in o) mission.surveys = o.surveys; if('asv' in o) asv = o.asv;\n"
+    + "    if('split' in o) split = o.split; if('sailHold' in o) sailHold = o.sailHold; if('pending' in o) pending = o.pending;\n"
+    + "    if('lock' in o) lockTransit = o.lock; if('completion' in o) completion = o.completion; if('proj' in o) proj = o.proj;\n"
+    + "    if('at' in o) fuelProj.at = o.at; if('route' in o) route = o.route; if('home' in o) home = o.home; if('answer' in o) answer = o.answer;\n"
+    + "    if('role' in o) UIROLE = o.role; } };")(store, distTo);
+  const fr = (run, seq, behavior, holding, o) => ({ boot_id: "b", run, run_seq: seq, behavior, status: { holding: !!holding }, ...o });
+
+  // a survey, a pause, the guard's hold and her own way on; the RTH at its end; then a second survey from home, where the
+  // console still reads "running" (she station-keeps): the run clock's job never stops there, a mission does
+  const w = world({});
+  w.set({ wps: [A, B, C] });
+  const idle = w.mark(fr("idle", 0, "survey"), 1000);
+  const go = w.mark(fr("running", 1, "survey"), 2000), paused = w.mark(fr("paused", 1, "survey"), 2500);
+  w.mark(fr("running", 2, "hold"), 3000); w.mark(fr("running", 2, "hold", true), 3100);
+  const on = w.mark(fr("running", 3, "survey"), 3200);
+  w.set({ pending: true });
+  const atEnd = w.mark(fr("running", 3, "survey", true), 5000);
+  w.set({ pending: false });
+  w.mark(fr("running", 4, "rth"), 5001);
+  const homeward = w.mark(fr("running", 4, "rth"), 5100), docked = w.mark(fr("running", 4, "rth", true), 7000);
+  const still = w.mark(fr("running", 4, "rth", true), 7500), held = w.mark(fr("running", 5, "hold"), 7600);
+  const next = w.mark(fr("running", 6, "goto"), 9000);
+  const stop = w.mark(fr("stopped", 6, "goto"), 9500), reset = w.mark({ ...fr("idle", 0, "survey"), boot_id: "c" }, 9600);
+  check("13. A MISSION begins at the motion given from rest, and keeps its start through a pause, the guard's hold and "
+        + "the RTH at its end; it ends where she arrives and holds (home, when End of plan is RTH), or at a Stop, and a "
+        + "Hold there does not open it again; the next motion given there begins another; a new boat has none",
+        () => idle === null && go.t0 === 2000 && go.t1 === null && go.plan && paused.t1 === null && on.t0 === 2000 && on.t1 === null
+              && atEnd.t1 === null && homeward.t0 === 2000 && homeward.t1 === null && docked.t1 === 7000 && still.t1 === 7000
+              && held.t0 === 2000 && held.t1 === 7000 && next.t0 === 9000 && next.t1 === null && next.plan === null
+              && stop.t1 === 9500 && reset === null,
+        () => JSON.stringify({ go, on, homeward, docked, held, next, stop, reset }));
+  const inner = ["split", "sailHold", "lock"].map((k) => {
+    const v = world({}); v.mark(fr("idle", 0, "survey"), 0); v.mark(fr("running", 1, "survey"), 10);
+    v.set({ [k]: true }); v.mark(fr("running", 1, "survey", true), 20); v.set({ [k]: null });
+    return v.mark(fr("running", 2, "survey"), 30).t0; });
+
+  const store = {}, r1 = world(store);
+  r1.mark(fr("idle", 0, "survey"), 1000); r1.mark(fr("running", 1, "goto"), 2000);
+  const back = world(store).mark(fr("running", 1, "goto"), 4000);
+  const missed = world(store).mark(fr("running", 2, "goto"), 4000), other = world({}).mark(fr("running", 1, "goto"), 4000);
+  check("13b. a hold INSIDE a plan - before a survey, a passage's, a lock's - ends nothing; a reload keeps the start; a "
+        + "page that missed the start (another browser, or motions while it was shut) claims none",
+        () => inner.every((t) => t === 10) && back.t0 === 2000 && missed.t0 === null && missed.t1 === null && other.t0 === null,
+        () => JSON.stringify({ inner, back, missed, other }));
+
+  const p = world({}), idleS = fr("idle", 0, "survey", false, { completion: "rth", home: A }), len = distTo(A, B) + distTo(B, C);
+  p.mark(idleS, 1000);
+  const none = p.win(idleS, 1000);
+  p.set({ wps: [A, B, C], asv: { lat: 42.99, lon: -70.6 }, home: { m: 6000 } });
+  const app = distTo({ lat: 42.99, lon: -70.6 }, A) / 3.0, plan = p.win(idleS, 1000);
+  const stay = p.win({ ...idleS, completion: "loiter" }, 1000);
+  p.set({ wps: [{ ...A, sv: "s1" }, B, C], surveys: [{ id: "s1", settings: { start_t: 20000 } }] });
+  const later = p.win(idleS, 1000);
+  const run = fr("running", 1, "survey", false, { completion: "rth", home: A });
+  p.mark(run, 2000);
+  p.set({ route: [A, B], proj: { legs: 2, seconds: 3600, home: { m: 5144.44, twKn: 10 } }, at: 2100 * 1000 });
+  const live = p.win(run, 2105);
+  p.set({ completion: "repeat" }); const lap = p.win(run, 2105); p.set({ completion: "loiter" });
+  p.mark(fr("stopped", 1, "survey"), 6000);
+  const flown = p.win(fr("stopped", 1, "survey"), 8000);
+  p.set({ wps: [A, C] });
+  const fresh = p.win(fr("stopped", 1, "survey"), 8000);
+  p.set({ proj: { legs: 2, seconds: 100000, home: null }, at: 8000 * 1000 });
+  p.mark(fr("running", 2, "goto"), 8000);
+  const long = p.win(fr("running", 2, "goto"), 8001);
+  const near = (a, b) => Math.abs(a - b) < 1;
+  check("13c. ITS TWO TIMES: none with no plan; a plan not flown, from now - or its first survey's start - over its "
+        + "approach, its length and, with End of plan RTH, home; under way, the fuel row's own walk and way home; none "
+        + "at the end of a repeating run; once flown, as it was flown, until another plan is drawn. The curve spans one tide "
+        + "at least with the mission in its middle, and 1.5 h or 0.15 of it either side of a longer one",
+        () => none === null && plan.t0 === 1000 && near(plan.t1, 1000 + app + len / 1.5 + 2000) && near(stay.t1, plan.t1 - 2000)
+              && later.t0 === 20000 && near(later.t1, 20000 + len / 1.5 + 2000) && live.t0 === 2000 && near(live.t1, 2100 + 3600 + 1000)
+              && lap.t0 === 2000 && lap.t1 === null && lap.b > 2105 && flown.t0 === 2000 && flown.t1 === 6000 && fresh.t0 === 8000
+              && near(plan.b - plan.a, 44712) && near(plan.t0 - plan.a, plan.b - plan.t1)
+              && near(long.t1, 108000) && near(long.t0 - long.a, 15000) && near(long.b - long.t1, 15000),
+        () => JSON.stringify({ plan: [plan.t0, plan.t1 | 0], live: [live.t0, live.t1 | 0], lap: lap.t1, flown: [flown.t0, flown.t1] }));
+
+  const tide = (a, b, amp) => { const o = []; for (let e = a; e <= b; e += 360) o.push([e, amp * Math.sin(e / 44712 * 2 * Math.PI)]); return o; };
+  const W = { t0: 10000, t1: 24000, a: 4600, b: 29400 };
+  const big = w.roseTideShape(tide(4000, 33000, 1.5), W), flat = w.roseTideShape(tide(4000, 33000, 0.05), W);
+  const short = w.roseTideShape(tide(4000, 20000, 1.5), W), noStart = w.roseTideShape(tide(4000, 33000, 1.5), { ...W, t0: null });
+  const ys = (q) => q.pts.map((z) => z.y), span = (q) => Math.max(...ys(q)) - Math.min(...ys(q));
+  const crest = (q) => q.pts.reduce((m, z) => z.y < m.y ? z : m);
+  const yOf = (q, d) => { const i = q.pts.findIndex((z) => z.x >= d.x); return Math.min(Math.abs(q.pts[i].y - d.y), Math.abs(q.pts[i - 1].y - d.y)); };
+  check("13d. THE CURVE: its dots are on it at the two times, the mission's part runs from one to the other, high water is "
+        + "at the top, and it fills its height only for a meter of water or more - 10 cm of tide looks flat; a time past "
+        + "the water read, or not known, has no dot; no water, no curve",
+        () => near(big.start.x * 24800, 5400) && near(big.end.x * 24800, 19400) && yOf(big, big.start) < 0.05 && yOf(big, big.end) < 0.05
+              && big.run[0].x === big.start.x && big.run[big.run.length - 1].x === big.end.x && Math.abs(span(big) - 1) < 1e-9
+              && Math.abs(crest(big).x * 24800 + 4600 - 11178) <= 180          // (a quarter of 44712 s; a slot is 360 s)
+              && span(flat) < 0.11 && ys(flat).every((y) => y > 0.4 && y < 0.6)
+              && short.start && short.end === null && noStart.start === null && noStart.end
+              && w.roseTideShape([], W) === null && w.roseTideShape(tide(90000, 95000, 1), W) === null,
+        () => JSON.stringify({ start: big.start, end: big.end, span: span(big), flat: span(flat) }));
+
+  const d = world({}), ok = (t0, t1) => ({ ok: true, series: tide(Math.floor(t0 / 360) * 360 - 360, t1 + 360, 1) });
+  d.set({ answer: ok });
+  const day2 = { key: "k", a: 0, b: 30 * 3600, route: [A] };
+  await d.read(day2, 100);
+  const n1 = d.reads.length, ser = d.tide().series;
+  await d.read(day2, 200); await d.read({ ...day2, b: day2.b + 1800 }, 300);
+  const n2 = d.reads.length;
+  await d.read({ ...day2, b: day2.b + 7200 }, 400);
+  const n3 = d.reads.length;
+  d.set({ answer: () => ({ ok: false, note: "offline" }) });
+  await d.read(day2, 400 + 3601);
+  const keptTide = d.tide(), n4 = d.reads.length;
+  await d.read(day2, 400 + 3700);
+  const n5 = d.reads.length;
+  await d.read({ ...day2, key: "other" }, 5000);
+  check("13e. THE READ: a day at a time, joined in order with no slot twice; not again while it covers the mission, and "
+        + "again when it does not or in an hour; one that fails leaves the curve held for the same water, and is not "
+        + "asked again at once; for other water it says it was not read",
+        () => n1 === 2 && d.reads[0][1] === 86400 && d.reads[1][1] === day2.b + 3600 && ser.every((x, i) => !i || x[0] > ser[i - 1][0])
+              && n2 === n1 && n3 === n1 + 2 && n4 === n3 + 1 && keptTide.series.length > 300 && !keptTide.note && n5 === n4
+              && d.tide().note === "offline" && d.tide().key === "other",
+        () => JSON.stringify({ n1, n2, n3, n4, n5, kept: keptTide.series.length, note: d.tide().note }));
+
+  const pen = () => { const log = []; return { log, beginPath() { this.p = 0; }, moveTo() { this.p++; }, lineTo() { this.p++; },
+    stroke() { log.push(["line", this.p]); }, arc(x, y) { log.push(["dot", x, y]); }, fill() {}, strokeText() {}, fillText(t) { log.push(["text", t]); } }; };
+  const draw = (view, t) => { d.view(view); d.put(t); const c = pen(); d.drawRoseTide(c, 100, 250); return c.log; };
+  const good = draw({ ...W, key: "k" }, { key: "k", series: tide(4000, 33000, 1.5), note: null });
+  const dots = good.filter((x) => x[0] === "dot"), away = draw({ ...W, key: "k" }, { key: "z", series: tide(4000, 33000, 1.5), note: null });
+  const unread = draw({ ...W, key: "k" }, { key: "k", series: [], note: "offline" }), noView = draw(null, { key: "k", series: [], note: null });
+  const rose = grab("drawWindRose"), q = new Function("\"use strict\";\n" + decls("ROSE_TIDE") + "return ROSE_TIDE;")();
+  const quiet = world({}); quiet.set({ role: "controls", wps: [A, B], asv: A, answer: ok });
+  quiet.tick(fr("idle", 0, "survey", false, { server_t: 1000 }));
+  check("13f. WHAT IS DRAWN: the curve and two dots, left to right, inside its own box; never a curve read for other "
+        + "water; 'tide not read' where the read failed; nothing with no mission. Under the rose's last reading, on every "
+        + "frame and after the clearance guard, and in the window with the chart alone",
+        () => dots.length === 2 && dots[0][1] < dots[1][1] && dots.every((x) => Math.abs(x[1]) <= 100 * q.w && x[2] >= 250 && x[2] <= 250 + 100 * q.h)
+              && good.filter((x) => x[0] === "line").length >= 3 && !away.length && !noView.length
+              && unread.length === 1 && unread[0][1] === "tide not read"
+              && /drawRoseTide\(ctx, R, R\*\(ROSE_READ\[rows - 1\] \+ 0\.20 \+ ROSE_TIDE\.gap\)\);\s*ctx\.restore\(\);\s*\}$/.test(rose)
+              && /\n    clearanceGuard\(\);[\s\S]*\n  try\{ roseTideTick\(s\); \}catch\(e\)\{ console\.error\(e\); \}[^\n]*\n\}$/.test(grab("onState"))
+              && quiet.view() === null,
+        () => JSON.stringify({ dots, unread }));
 }
 
 finished = true;

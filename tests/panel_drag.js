@@ -590,14 +590,15 @@ check("26c no call site hard-codes a display any more - every one derives it",
   // literal `Math.max(ROSE_R` and so failed the moment the clamp was IMPROVED - widened
   // to the rose's true drawn extent, which reaches past R (cardinal letters at 1.20 R,
   // the wind, current and set lines hanging below them - ROSE_READ, to 2.00 R and 0.20 R tall
-  // since 2026-10-13, all three one format; moved down off the "S" 2026-10-08). A check that pins the shape
+  // since 2026-10-13, all three one format; moved down off the "S" 2026-10-08 - and the mission's tide curve
+  // under those, ROSE_TIDE, 2026-12-15). A check that pins the shape
   // of an expression fails on correct changes and passes on wrong ones with the same
   // shape; the property is what matters, so drive the function and look at the answer.
   {
     const VW = 900, VH = 700;
     // eslint-disable-next-line no-eval
     const centerAt = eval(
-      "(function(px, py){ " + grabDecl("ROSE_R") + "\n" + grabDecl("ROSE_READ") + "\n" +
+      "(function(px, py){ " + grabDecl("ROSE_R") + "\n" + grabDecl("ROSE_READ") + "\n" + grabDecl("ROSE_TIDE") + "\n" +
       "  var rosePos = {x:px, y:py};\n" +
       "  var viewSize = function(){ return {w:" + VW + ", h:" + VH + "}; };\n" +
       grab("roseCentre") + "\n  return roseCentre(); })");
@@ -605,7 +606,9 @@ check("26c no call site hard-codes a display any more - every one derives it",
     // The whole rose must land inside the viewport, readings included - not just its hub.
     const R = parseFloat(grabDecl("ROSE_R").match(/=\s*([\d.]+)/)[1]);
     const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
-    const below = R * (READ[READ.length - 1] + 0.20), side = R * 1.20;   // to the foot of the current's line, 0.20 R tall
+    const num = (k) => parseFloat(grabDecl("ROSE_TIDE").match(new RegExp("\\b" + k + ":\\s*([\\d.]+)"))[1]);
+    // to the foot of a dot (0.06 R) on the lowest water of the tide curve, under the last reading, 0.20 R tall
+    const below = R * (READ[READ.length - 1] + 0.20 + num("gap") + num("h") + 0.06), side = R * 1.20;
     const inside = (p) => p.x - side >= -1 && p.x + side <= VW + 1
                        && p.y - side >= -1 && p.y + below <= VH + 1;
     check("27d. the position is clamped inside the viewport every time it is read",

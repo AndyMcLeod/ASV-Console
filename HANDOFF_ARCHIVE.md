@@ -18,6 +18,44 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-15 — THE MISSION'S TIDE, UNDER THE COMPASS ROSE
+
+The operator: "add to compass rose graphic a tide curve - very simple with dot at mission start and dot at mission end
+similar to path planning graphic". Made in the worktree `.claude/worktrees/rose-tide` from master `8aa0081`. The page only;
+the server is as it was.
+
+**WHAT IT DRAWS.** The Survey Window's tide strip (`waterSeriesRead`, the lowest of the route's points at each 6-minute slot),
+under the rose's last reading: the curve faint, the mission's part heavy, a dot at each end of it. No numbers.
+
+**MY CALLS, all his to change:**
+
+- The curve spans one tide at least (`ROSE_TIDE_SPAN_S`, 12 h 25 min). The first build drew 1.5 h either side, and on the
+  lab console a short run was a nearly straight line that did not read as a tide.
+- The mission's END includes the way home when End of plan is RTH, as the card's fuel row does.
+- A mission begins at a motion given from REST - not running, or arrived and holding. The run clock's job (`jobElapsed`) was
+  not it: it runs on through a hold at a plan's end and is lost on a reload. A pause, a guard's hold, the hold before a
+  survey, a passage's and a lock's end nothing; a Return to Home is the mission's own way back.
+- The height stands for 1 m of water at least, so a small tide looks small. `tide not read` where the read failed.
+
+**LAST IN THE FRAME, AFTER THE CLEARANCE GUARD.** The first build ran it beside `passageTick`, ahead of the guard, and
+`tests/berth_grant.js` 1b went red: that check reads the first 9000 characters of `onState` (comments out), and the guard's
+call had left them. The call moved, not the check; the next line added ahead of the guard will meet it again.
+
+**WHAT IT COSTS.** The window is worked out every 5 s and at each new motion, from the fuel projection's own memo; the water
+is read when the window leaves what is held, the route changes, or an hour has passed. The rose's room (`roseCentre`) is
+0.60 R taller, kept with no mission too, so it does not jump when a plan is drawn; one left at the foot of the chart
+moves up by that much.
+
+**KNOWN.** The start is this browser's (localStorage `asv_rose_mission_v1`, by `boot_id` and `run_seq`): a second PC, or a page
+opened on a run it did not see start, draws no start dot. A mission over about 2.5 days has no end dot (three reads of 24 h).
+The recording's playback page has its own rose, without this.
+
+**PROVED.** `tests/survey_window.js` 13-13f and `tests/panel_drag.js` 27d, 26 of 26 mutants killed; on a lab console (8797,
+`--sim`) planned, under way, across a reload, stopped and started again. No manual describes the rose's readings, so none
+was rebuilt.
+Committed, pushed and merged at his word (--no-verify; 41 suites over the touched code green, 21 more at random green before
+the call moved).
+
 ## 2026-12-14 — EVERY RESET AND EVERY MOVE STARTS THE LIVE READINGS OVER
 
 The operator, on the running console: "The mission status card mistakenly holds onto a buoy even though the mission area

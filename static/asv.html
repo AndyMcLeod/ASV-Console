@@ -9849,10 +9849,11 @@ let roseSet = null;                                   // the vessel's own SET {k
 function roseCentre(){
   const {w,h} = viewSize();
   // CLAMP THE DRAWN EXTENT, NOT THE RADIUS. The rose paints well outside R: the cardinal
-  // letters sit at 1.20 R and the readings hang below them (ROSE_READ, the last 0.22 R tall).
+  // letters sit at 1.20 R, the readings hang below them (ROSE_READ, each 0.20 R tall), and the mission's tide curve
+  // below those (ROSE_TIDE; its room is kept with no mission too, so the rose does not jump when a plan is drawn).
   // Clamping to R alone let the wind's direction line - and then the current's - slide under
   // the bottom edge while the ring itself still looked correctly placed.
-  const below = ROSE_R*ROSE_READ[ROSE_READ.length - 1] + ROSE_R*0.22, side = ROSE_R*1.34;
+  const below = ROSE_R*(ROSE_READ[ROSE_READ.length - 1] + 0.20 + ROSE_TIDE.gap + ROSE_TIDE.h + 0.08), side = ROSE_R*1.34;
   const p = rosePos || {x: w - (side + 14), y: h - (below + 16)};      // default: clear of the scale bar
   return {x: Math.max(side, Math.min(w - side, p.x)),
           y: Math.max(ROSE_R*1.30, Math.min(h - below, p.y))};
@@ -9972,6 +9973,173 @@ function drawVesselGlyph(ctx, x, y, course, c1, c2, scale){
   ctx.closePath();
   ctx.lineWidth = 1.6 * Math.max(0.7, k); ctx.strokeStyle = glyphOutline(c1); ctx.stroke();
   ctx.restore();
+}
+// --- THE TIDE UNDER THE ROSE (Andy, 2026-12-15: "add to compass rose graphic a tide curve - very simple with dot at
+// mission start and dot at mission end similar to path planning graphic") ------------------------------------------ //
+// The survey window's tide strip (tideStripSvg), for the mission: the same read (waterSeriesRead - at each slot the
+// LOWEST of the route's points), a dot on the curve at the mission's start and one at its end, the curve heavy between
+// them and faint either side, one tide of it at least, so a short mission still sits on a tide and not on a line. DISPLAY ONLY.
+//   THE MISSION is the plan drawn and not yet flown (from now, or from its first survey's start time), then the one under
+// way, then the one just flown, until another plan is drawn or another mission starts. Its END is the card's own
+// projection (fuelProjection: each leg at its own speed, and home from there when End of plan is RTH), so the dot and the
+// card cannot disagree. A repeating run has no end, and a page that opened mid-run knows no start: neither dot is guessed.
+const ROSE_TIDE = {gap: 0.12, h: 0.42, w: 1.15};      // in R: the gap under the last reading, its height, its half width
+const ROSE_TIDE_MIN_M = 1;                            // the least water its height stands for: a 10 cm tide looks flat
+const ROSE_TIDE_SPAN_S = 44712;                       // one tide, high to high (12 h 25 min): the least the curve spans
+const ROSE_TIDE_LEAD_S = 5400;                        // ... and either side of a longer mission: this, or 0.15 of it
+const ROSE_TIDE_LEAD = 0.15;
+const ROSE_TIDE_DAY_S = 86400;                        // one read's reach (asv_console.py WATER_WINDOW_MAX_S) ...
+const ROSE_TIDE_DAYS = 3;                             // ... and the reads a long mission is given; past it, no end dot
+const ROSE_TIDE_EVERY_S = 5;                          // the window is worked out again this often, and at a new motion
+const ROSE_TIDE_TTL_S = 3600, ROSE_TIDE_RETRY_S = 300;   // read again after this; after a read that failed
+const ROSE_RUN_KEY = "asv_rose_mission_v1";           // the mission's start, kept across a reload
+let tideRun = null;                                   // {t0, t1, plan}: start, end once it HAS ended, the plan it flew
+let tideBoot = null, tideSeq = null, tideRest = true, tideSaved = "";
+let tideEnd = null;                                   // the end projected for the mission under way
+let roseTide = null, roseTideBusy = false, roseTideAt = 0, roseTideView = null;
+/** The drawn plan, named by its size and three of its points: enough to tell the plan just flown from another. */
+function rosePlanKey(){
+  const w = mission.waypoints || [], n = w.length;
+  return n < 2 ? null : [n, ...[w[0], w[n >> 1], w[n - 1]].map(p => p.lat.toFixed(5) + "," + p.lon.toFixed(5))].join("|");
+}
+/** On every frame: when the mission began, and when it ended. A motion given from REST begins one - not running, or
+ *  arrived and holding - where the run clock's job (jobElapsed) runs on through a hold at a plan's end. Never a Return
+ *  to Home (the mission's own way back), a Hold or an escape; nor what follows a hold INSIDE a plan: the guard's, the
+ *  one before a survey, a passage's, a lock's. */
+function roseTideMark(s, now){
+  const on = s.run === "running" || s.run === "paused", st = s.status || {};
+  if(tideBoot === null || tideBoot !== s.boot_id){
+    const k = tideBoot === null ? lsGet(ROSE_RUN_KEY, null) : null;
+    const own = !!(k && k.boot === s.boot_id && k.seq === s.run_seq);
+    tideRun = own ? k.run : tideBoot === null && on ? {t0: null, t1: null, plan: null} : null;
+    tideRest = own ? !!k.rest : !on;
+    tideBoot = s.boot_id; tideSeq = s.run_seq; tideEnd = null;
+  }
+  const fresh = on && s.run_seq !== tideSeq, inside = s.behavior === "hold" || s.behavior === "escape";
+  if(fresh){
+    tideSeq = s.run_seq; roseTideAt = 0;
+    if(s.behavior === "rth"){ if(tideRun) tideRun = {...tideRun, t1: null}; }
+    else if(!inside && (tideRest || !tideRun || tideRun.t1 != null)){
+      tideEnd = null;
+      tideRun = {t0: now, t1: null, plan: s.behavior === "survey" || s.behavior === "search" ? rosePlanKey() : null};
+    }
+  }
+  tideRest = !on || (!fresh && !!st.holding && !inside && !heldSplitRun(s) && !sailOwnsHold() && !lockTransit);
+  if(tideRun && tideRun.t1 == null && tideRest && !(on && rthPending())) tideRun = {...tideRun, t1: now};
+  const keep = JSON.stringify({boot: tideBoot, seq: tideSeq, run: tideRun, rest: tideRest});
+  if(keep !== tideSaved){ tideSaved = keep; lsSet(ROSE_RUN_KEY, JSON.parse(keep)); }
+}
+/** The drawn plan's {t0, t1}, not yet flown: the Survey and Approach rows' times (committedRoleLengths, each part at its
+ *  own speed), and home from its end when End of plan is RTH. Null with no plan. */
+function rosePlanTimes(now){
+  const w = mission.waypoints || [], vs = roleSpeedMS("survey"), vt = roleSpeedMS("transit");
+  if(w.length < 2 || !(vs > 0) || !(vt > 0)) return null;
+  const R = committedRoleLengths();
+  let run = 0;
+  if(R) run = R.survey / vs + R.turn / Math.max(0.1, roleSpeedMS("turn")) + R.transit / vt;
+  else for(let i = 1; i < w.length; i++) run += distTo(w[i - 1], w[i]) / vs;
+  const arrive = now + (asv ? distTo(asv, w[0]) / vt : 0), st = surveyStartT(surveyById(w[0].sv));
+  const waits = st != null && st > arrive, h = S.completion === "rth" && S.home ? homeDistFrom(w[w.length - 1]) : null;
+  return {t0: waits ? st : now, t1: (waits ? st : arrive) + run + (h ? h.m / vt : 0)};
+}
+/** When the mission under way ends: the fuel row's walk of it (its memo, at most 10 s old) and its way home, or null. */
+function roseRunEnd(){
+  if(runCompletion() === "repeat") return null;
+  const P = fuelProjection();
+  if(!P || !P.legs) return tideEnd;                   // (a guard's hold has no route: the end last projected stands)
+  const h = P.home && P.home.twKn > 0 ? P.home.m / (P.home.twKn * 0.514444) : 0;
+  return fuelProj.at / 1000 + P.seconds + h;
+}
+/** The mission to draw: {t0, t1, a, b, route, key} - its dots' times (null: not known), the curve's reach, and the water
+ *  it is read along - or null with none. */
+function roseTideWindow(now){
+  const live = !!tideRun && tideRun.t1 == null, plan = rosePlanKey();
+  let t = null, route = null;
+  if(!live && plan && !(tideRun && tideRun.plan === plan)){ t = rosePlanTimes(now); route = mission.waypoints; }
+  else if(tideRun){
+    if(live) tideEnd = roseRunEnd();
+    t = {t0: tideRun.t0, t1: live ? tideEnd : tideRun.t1};
+    route = indexedRoute();
+  }
+  if(!t) return null;
+  if(!route || !route.length){ if(!asv) return null; route = [asv]; }
+  const t0 = t.t0 == null ? now : t.t0, t1 = t.t1 == null ? Math.max(now, t0) : t.t1;
+  const lead = Math.max(ROSE_TIDE_LEAD_S, ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2), a = t0 - lead;
+  return {...t, a, b: Math.min(t1 + lead, a + ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S), route,
+          key: samplePts(route, WATER_SAMPLE_M, WATER_ALONG_MAX_PTS).map(p => p.lat.toFixed(2) + "," + p.lon.toFixed(2)).join(";")};
+}
+/** On every state frame, in the window with the chart. Never throws into the frame (its caller's catch). */
+function roseTideTick(s){
+  if(UIROLE !== "main") return;
+  const now = s.server_t || Date.now() / 1000;
+  roseTideMark(s, now);
+  if(Math.abs(now - roseTideAt) < ROSE_TIDE_EVERY_S) return;
+  roseTideAt = now;
+  roseTideView = roseTideWindow(now);
+  if(roseTideView) roseTideRead(roseTideView, now);
+}
+/** Read the water for `w` unless what is held still covers it: an hour past the window's end, a day to a read. A read
+ *  that fails leaves the curve held for the same water - a prediction does not go off when the link does. */
+async function roseTideRead(w, now){
+  const had = roseTide && roseTide.key === w.key ? roseTide : null;
+  if(roseTideBusy || (had && now < had.again && (had.note || (had.a <= w.a && had.b >= w.b)))) return;
+  roseTideBusy = true;
+  const a = w.a, b = w.b + 3600, series = [];
+  let note = null;
+  try{
+    for(let t = a; t < b && !note; t += ROSE_TIDE_DAY_S){
+      const r = await waterSeriesRead(w.route, t, Math.min(b, t + ROSE_TIDE_DAY_S));
+      const got = (r.ok === true && r.series || []).filter(x => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]));
+      if(!got.length) note = r.note || "no answer";
+      for(const x of got) if(!series.length || x[0] > series[series.length - 1][0]) series.push(x);
+    }
+  }catch(e){ note = String((e && e.message) || e); }
+  roseTideBusy = false;
+  roseTide = !note ? {key: w.key, a, b, series, note, again: now + ROSE_TIDE_TTL_S}
+    : had && !had.note ? {...had, again: now + ROSE_TIDE_RETRY_S, a: -Infinity, b: Infinity}
+    : {key: w.key, a, b, series: [], note, again: now + ROSE_TIDE_RETRY_S};
+  render();
+}
+/** The curve in a unit box (x 0-1 over the window, y 0 at the top): {pts, run, start, end} - all of it, the mission's own
+ *  part, and the two dots, null where the time is not known or lies past the water read. */
+function roseTideShape(series, w){
+  const n = series.length, a = n ? Math.max(w.a, series[0][0]) : 0, b = n ? Math.min(w.b, series[n - 1][0]) : 0;
+  if(n < 2 || !(b > a)) return null;
+  const level = t => { let i = 1; while(i < n - 1 && series[i][0] < t) i++;
+    const [ea, va] = series[i - 1], [eb, vb] = series[i]; return va + (vb - va) * (t - ea) / (eb - ea); };
+  const cut = (p, q) => [[p, level(p)], ...series.filter(x => x[0] > p && x[0] < q), [q, level(q)]];
+  const all = cut(a, b), v = all.map(x => x[1]), lo = Math.min(...v), hi = Math.max(...v);
+  const span = Math.max(ROSE_TIDE_MIN_M, hi - lo), top = (hi + lo + span) / 2;
+  const at = x => ({x: (x[0] - w.a) / (w.b - w.a), y: (top - x[1]) / span});
+  const dot = t => t != null && t >= a && t <= b ? at([t, level(t)]) : null;
+  const p = w.t0 == null ? a : Math.max(a, w.t0), q = w.t1 == null ? b : Math.min(b, w.t1);
+  return {pts: all.map(at), run: q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1)};
+}
+/** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in the current's blue. */
+function drawRoseTide(ctx, R, y){
+  const w = roseTideView, t = roseTide;
+  if(!w || !t || t.key !== w.key) return;
+  if(t.note){                                         // a mission with no curve says so, rather than nothing
+    ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace"; ctx.fillStyle = "rgba(60,72,84,0.75)";
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
+    ctx.strokeText("tide not read", 0, y); ctx.fillText("tide not read", 0, y);
+    return;
+  }
+  const q = roseTideShape(t.series, w);
+  if(!q) return;
+  const X = p => (p.x*2 - 1)*R*ROSE_TIDE.w, Y = p => y + p.y*R*ROSE_TIDE.h, INK = "rgba(12,74,120,0.95)";
+  const line = (pts, style, wide) => { if(pts.length < 2) return;
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)));
+    ctx.strokeStyle = style; ctx.lineWidth = wide; ctx.stroke(); };
+  ctx.lineJoin = ctx.lineCap = "round";
+  line(q.pts, "rgba(255,255,255,0.85)", R*0.095);
+  line(q.pts, "rgba(12,74,120,0.50)", R*0.022);
+  line(q.run, INK, R*0.042);
+  for(const p of [q.start, q.end]) if(p){
+    ctx.beginPath(); ctx.arc(X(p), Y(p), R*0.060, 0, 2*Math.PI);
+    ctx.fillStyle = INK; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = R*0.026; ctx.stroke();
+  }
 }
 function drawWindRose(){
   const c = roseCentre(), R = ROSE_R;
@@ -10121,6 +10289,9 @@ function drawWindRose(){
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
     ctx.strokeText(stx, 0, sy); ctx.fillText(stx, 0, sy);
   }
+  // the mission's tide, under the last reading there is
+  const rows = 1 + (cs != null && cset != null ? 1 : 0) + (sk != null && sdeg != null ? 1 : 0);
+  drawRoseTide(ctx, R, R*(ROSE_READ[rows - 1] + 0.20 + ROSE_TIDE.gap));
   ctx.restore();
 }
 
@@ -33203,6 +33374,7 @@ function onState(s){
   // ⚠ OUTSIDE THE RUNNING BLOCK ABOVE, BECAUSE A STOOD-DOWN BOAT IS PAUSED. Everything in that block is gated on
   // a running boat, which is precisely what the stand-down has just stopped her being - the alert would have been
   // raised by the frame that never came.
+  try{ roseTideTick(s); }catch(e){ console.error(e); }     // the rose's tide (2026-12-15): display only, so LAST - after the guard
 }
 // ⚠ THE SAFETY LOOP DOES NOT FAIL WITHOUT A SIGN (review #12, 2026-09-14). Every telemetry frame runs the
 // clearance guard, the speed governor, the re-approach and the end-of-plan chain inside onState - and every

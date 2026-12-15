@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-14)
+## Where things stand (2026-12-15)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -80,6 +80,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   yet (a login ends after 12 h unused, at a restart, or at `POST /logout`). **Step 9 is parked, waiting on
   others**: the protocol capture, where the Ask-the-manuals model runs, and water trials to check the simulator
   against the boat.
+- **The mission's tide under the chart's compass rose** (2026-12-15, the newest entry of `HANDOFF_ARCHIVE.md`): the
+  Survey Window's strip for the whole mission, a dot at its start and its end; display only (`roseTideTick`,
+  `tests/survey_window.js` 13-13f).
 - **The plan of 2026-12-12, from a review of that day's passage** (nine steps, listed in `HANDOFF_ARCHIVE.md`'s
   entry for its step 1; what changed in the plan since is in the entries after it). **Step 1, the recorder survives
   and says when it is not recording**: a write that is refused no longer ends the recording - the console opens the

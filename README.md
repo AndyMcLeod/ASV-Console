@@ -414,6 +414,16 @@ with `set N.NN kn DDD°` beneath (in the current line's place when there is none
 there - the vessel reports its set every tick - where the current needs a forecast: none at a
 port whose entry names no model (`ofs`), nor while NOAA's model server is down.
 
+Under those lines is **the mission's tide**: a small curve, one tide long at least, with a dot at the mission's
+start and a dot at its end and the part between them drawn heavy. It is the Survey Window's tide strip read along
+the route (`/api/water/series`, at each time the lowest of the route's points). Before Start the mission is the plan
+drawn, from now or from its first survey's start time; under way its end moves with the card's own projection, the
+way home in it when End of plan is RTH; after it, the dots stay where it began and ended until another plan is drawn
+or another mission starts. The start is kept across a reload. A repeating run has no end dot, and a page opened on a
+run it did not see start has no start dot. The curve carries no numbers, and a tide of less than 1 m is drawn low
+rather than stretched to fill the height. `tide not read` stands in its place when the water could not be read.
+Display only (`roseTideTick` / `drawRoseTide`, `tests/survey_window.js` 13-13f).
+
 **Page-thread performance (2026-10-17).** Measured from 40 session logs and an instrumented copy of
 the page: the chart page's thread had stopped 267 times in 40 sessions (892 s, median 2 s), mostly
 as the keep-out model arrived and as Go-Tos re-read the chart, and its fuel row cost about 100 ms
