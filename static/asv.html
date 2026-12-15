@@ -9841,6 +9841,11 @@ const ROSE_READ = [1.40, 1.70, 2.00];
 // named constants so the two are changed together and neither drifts into a literal.
 const ROSE_INK = "rgba(8,14,20,0.92)";                // rings, ticks, cardinal letters
 const ROSE_INK_SOFT = "rgba(8,14,20,0.62)";           // the 5° minor ticks
+// EACH READING HAS ONE COLOR, ITS ARROW'S AND ITS LINE'S (Andy, 2026-12-15: "The graphic colors and the text colors should
+// match. i.e., the wind arrow and the text should be the same color"). Dark enough to read as text on the light halo.
+const ROSE_WIND = "rgba(200,58,52,0.95)", ROSE_CURRENT = "rgba(20,120,190,0.95)", ROSE_SET = "rgba(190,102,4,0.95)";
+const ROSE_WIND_TAIL = "rgba(200,58,52,0.35)";        // the needle's trailing half: the same red, pale
+const ROSE_OFF = "rgba(104,112,120,0.90)";            // the wind with nothing live behind it, needle and line
 let rosePos = lsGet(ROSE_KEY, null);                  // {x,y} chart-local center, or null = default
 let roseDrag = null;                                  // {dx,dy} grab offset while dragging
 let roseEnv = null;                                   // last env block seen (wind lives here)
@@ -10115,7 +10120,8 @@ function roseTideShape(series, w){
   const p = w.t0 == null ? a : Math.max(a, w.t0), q = w.t1 == null ? b : Math.min(b, w.t1);
   return {pts: all.map(at), run: q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1)};
 }
-/** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in the current's blue. */
+/** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in a navy of its own: the
+ *  current's blue is the current's (ROSE_CURRENT). */
 function drawRoseTide(ctx, R, y){
   const w = roseTideView, t = roseTide;
   if(!w || !t || t.key !== w.key) return;
@@ -10176,16 +10182,18 @@ function drawWindRose(){
     const a = d*Math.PI/180, rr = R*1.20;
     ctx.fillText(ch, Math.sin(a)*rr, -Math.cos(a)*rr);
   });
-  // --- the WIND NEEDLE: red half points the way the wind is GOING, so the barb
-  // sits on the side it blows FROM (the operator reads "it is pushing me that way").
+  // --- the WIND NEEDLE: the solid half points the way the wind is GOING, the pale half at the side it blows FROM (the
+  // operator reads "it is pushing me that way"). Both halves are the wind's red: the trailing one was a blue beside the
+  // current's until 2026-12-15.
   if(from != null){
     ctx.save(); ctx.rotate((from + 180) * Math.PI/180);            // from -> toward
-    ctx.beginPath();                                                // leading (toward) half, red
+    ctx.beginPath();                                                // leading (toward) half, solid
     ctx.moveTo(0, -R*0.86); ctx.lineTo(R*0.085, 0); ctx.lineTo(-R*0.085, 0); ctx.closePath();
-    ctx.fillStyle = live ? "rgba(200,58,52,0.95)" : "rgba(150,150,150,0.55)"; ctx.fill();
-    ctx.beginPath();                                                // trailing (from) half, teal
+    ctx.fillStyle = live ? ROSE_WIND : ROSE_OFF; ctx.fill();
+    ctx.beginPath();                                                // trailing (from) half, pale, edged so it is seen
     ctx.moveTo(0, R*0.86); ctx.lineTo(R*0.075, 0); ctx.lineTo(-R*0.075, 0); ctx.closePath();
-    ctx.fillStyle = live ? "rgba(46,134,171,0.95)" : "rgba(120,120,120,0.45)"; ctx.fill();
+    ctx.fillStyle = live ? ROSE_WIND_TAIL : "rgba(104,112,120,0.30)"; ctx.fill();
+    ctx.lineWidth = R*0.014; ctx.strokeStyle = live ? ROSE_WIND : ROSE_OFF; ctx.stroke();
     ctx.restore();
   }
   // --- the CURRENT ARROW: a different SHAPE, not just a different color ------
@@ -10204,8 +10212,7 @@ function drawWindRose(){
     ctx.save(); ctx.rotate(cset * Math.PI/180);        // set IS the toward-direction
     // A PROJECTED current is an estimate (the module shifted it by whole tidal
     // cycles): drawn hollow, so it cannot be mistaken for a measured set.
-    const fill = cproj ? "rgba(255,255,255,0.55)" : "rgba(20,120,190,0.92)";
-    const line = "rgba(12,74,120,0.95)";
+    const fill = cproj ? "rgba(255,255,255,0.55)" : ROSE_CURRENT, line = ROSE_CURRENT;
     const tip = R*0.985, tail = R*0.60, hw = R*0.075, hl = R*0.20;
     ctx.beginPath();                                   // shaft
     ctx.moveTo(-R*0.030, -tail); ctx.lineTo(R*0.030, -tail);
@@ -10229,7 +10236,7 @@ function drawWindRose(){
   const sdeg = (roseSet && roseSet.deg != null) ? roseSet.deg : null;
   if(sk != null && sdeg != null){
     ctx.save(); ctx.rotate(sdeg * Math.PI/180);        // a set IS the toward-direction
-    const fill = "rgba(232,150,30,0.95)", line = "rgba(110,62,8,0.95)";
+    const fill = ROSE_SET, line = ROSE_SET;
     const tip = R*0.56, tail = R*0.10, hw = R*0.075, hl = R*0.17;
     ctx.beginPath();                                   // shaft
     ctx.moveTo(-R*0.030, -tail); ctx.lineTo(R*0.030, -tail);
@@ -10252,10 +10259,10 @@ function drawWindRose(){
     : kn != null ? kn.toFixed(1) + " kn" + (from != null ? " " + String(Math.round(from)).padStart(3,"0") + "°" : "")
     : (roseEnv && roseEnv.enabled ? "calm" : "off"));
   ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-  // Dark ink like the rings, over a LIGHT halo - the inverse of the chart's other labels.
-  // A NOAA harbor tile is pale, so black-on-light is the legible pairing here; the halo
+  // In its arrow's color, over a LIGHT halo - the inverse of the chart's other labels.
+  // A NOAA harbor tile is pale, so dark-on-light is the legible pairing here; the halo
   // is what carries it across a dark depth-area fill or the boat's own track.
-  ctx.fillStyle = live ? ROSE_INK : "rgba(60,72,84,0.75)";
+  ctx.fillStyle = live ? ROSE_WIND : ROSE_OFF;
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
   ctx.strokeText(txt, 0, R*ROSE_READ[0]); ctx.fillText(txt, 0, R*ROSE_READ[0]);
@@ -10273,7 +10280,7 @@ function drawWindRose(){
     const ct = "current " + cs.toFixed(2) + " kn " + String(Math.round(cset)).padStart(3,"0") + "°"
              + (cproj ? " ~" : "");
     ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-    ctx.fillStyle = cproj ? "rgba(120,96,20,0.95)" : "rgba(12,74,120,0.95)";
+    ctx.fillStyle = ROSE_CURRENT;                      // (a projected one too: its hollow arrow's edge is this blue)
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
     ctx.strokeText(ct, 0, R*ROSE_READ[1]); ctx.fillText(ct, 0, R*ROSE_READ[1]);
   }
@@ -10285,7 +10292,7 @@ function drawWindRose(){
               + (roseSet.src === "stream" ? " (stream)" : "");
     const sy = R*ROSE_READ[(cs != null && cset != null) ? 2 : 1];
     ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-    ctx.fillStyle = "rgba(140,80,10,0.95)";
+    ctx.fillStyle = ROSE_SET;
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
     ctx.strokeText(stx, 0, sy); ctx.fillText(stx, 0, sy);
   }

@@ -89,6 +89,7 @@ operator's own, not readings, and a Reset keeps them (`Engine.connect`, `put_dow
 `tests/reading_age.py`, `tests/run_link_control.py`).
 A **wind rose** sits on the chart itself — a graduated
 compass ring with the wind needle and `wind N.N kn DDD°` (speed, from-direction) beneath it,
+both red (gray with no live wind), the needle's solid half pointing where the wind goes and its pale half where it is from,
 drawn with a transparent background (no card, no chip) and **draggable anywhere on
 the chart**; it remembers where you put it and is clamped back into view if the
 window shrinks.
@@ -410,7 +411,8 @@ wind needle on purpose — wind is named by where it blows **from**, a current's
 where it **goes**, and two needles differing only in color is exactly how one gets read
 as the other. A projected (estimated) current draws **hollow** and keeps its `~`. And the
 **Set / crab** row's own value is on the rose too: a shorter **amber arrow** out from the hub,
-with `set N.NN kn DDD°` beneath (in the current line's place when there is none). It is always
+with `set N.NN kn DDD°` beneath (in the current line's place when there is none). Each reading
+has one color, its arrow's and its line's. It is always
 there - the vessel reports its set every tick - where the current needs a forecast: none at a
 port whose entry names no model (`ofs`), nor while NOAA's model server is down.
 

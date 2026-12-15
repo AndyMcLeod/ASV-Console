@@ -18,6 +18,23 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-15 — THE ROSE'S READINGS IN THEIR ARROWS' COLORS
+
+The operator: "The graphic colors and the text colors should match. i.e., the wind arrow and the text should be the same color".
+Made in the worktree `.claude/worktrees/rose-inks` from master `cb305bd`. The page only.
+
+- One color a reading, its arrow's and its line's: `ROSE_WIND` red, `ROSE_CURRENT` blue, `ROSE_SET` amber. The wind's line was
+  black; the current's and the set's lines were darker than their arrows, and the arrows' edges darker again.
+- **My calls.** The needle's trailing half was a blue beside the current's: it is the wind's red now, pale, so the solid half
+  still says which way the wind goes. The set's amber is darker than it was (its old one on the light halo was 2.4:1, under
+  the 3:1 of large text). With no live wind the needle and its line are one gray. An estimated current keeps its hollow arrow
+  and its `~`, in the current's blue; its line was olive.
+- The mission's tide keeps its navy: the current's blue is the current's. The playback page's rose is its own, as it was.
+
+**PROVED.** `tests/panel_drag.js` 27e draws the rose on a recording pen and holds each arrow against its line. 8 of 8 mutants killed;
+seen over the chart on a lab console.
+Committed, pushed and merged at his word (--no-verify; 7 related suites and 21 at random green).
+
 ## 2026-12-15 — THE MISSION'S TIDE, UNDER THE COMPASS ROSE
 
 The operator: "add to compass rose graphic a tide curve - very simple with dot at mission start and dot at mission end

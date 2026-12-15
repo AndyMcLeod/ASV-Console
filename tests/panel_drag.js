@@ -619,6 +619,47 @@ check("26c no call site hard-codes a display any more - every one derives it",
   }
 }
 
+// --- 27e. EACH READING IN ITS ARROW'S COLOR (Andy, 2026-12-15) ---------------------------- //
+// "The graphic colors and the text colors should match. i.e., the wind arrow and the text should be the same color".
+// The needle was red with a blue tail over black text, and the current's and the set's lines were darker than their
+// arrows. DRIVEN, not read: the rose is drawn on a recording pen, and each arrow (told by its rotation) is held against
+// the line that names it.
+{
+  const draw = eval("(function(roseEnv, roseCur, roseSet){ var out = [], turn = null, stack = [];\n"
+    + "  var put = function(k, style, t){ out.push({k: k, style: style, turn: turn, t: t}); };\n"
+    + "  var ctx = {save: function(){ stack.push(turn); }, restore: function(){ turn = stack.pop(); },\n"
+    + "    rotate: function(a){ turn = Math.round(a*180/Math.PI); }, translate: function(){}, beginPath: function(){}, closePath: function(){},\n"
+    + "    moveTo: function(){}, lineTo: function(){}, arc: function(){}, strokeText: function(){},\n"
+    + "    fill: function(){ put('fill', this.fillStyle); }, stroke: function(){ put('edge', this.strokeStyle); },\n"
+    + "    fillText: function(t){ put('text', this.fillStyle, t); }};\n"
+    + "  var roseDrag = null, roseCentre = function(){ return {x: 0, y: 0}; }, roseArm = function(){}, drawRoseTide = function(){};\n"
+    + ["ROSE_R", "ROSE_READ", "ROSE_INK", "ROSE_INK_SOFT", "ROSE_WIND", "ROSE_WIND_TAIL", "ROSE_OFF", "ROSE_TIDE"].map(grabDecl).join("\n") + "\n"
+    + grab("drawWindRose") + "\n  drawWindRose(); return out; })");
+  const env = (o) => ({ enabled: true, source: "ndbc", wind: { speed_kn: 7, dir_from_deg: 190 }, ...o });   // toward 370
+  const cur = (o) => ({ ok: true, speed_kn: 0.3, set_deg: 45, ...o }), set = { kn: 0.5, deg: 120 };
+  const look = (log, turn, word) => ({ arrow: log.filter(x => x.turn === turn), text: log.find(x => x.k === "text" && x.t.indexOf(word) === 0) });
+  const rgb = (c) => (String(c).match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).join(",");
+  const hue = (c) => { const [r, g, b] = rgb(c).split(",").map(Number); return r > g && r > b ? (g > 80 ? "amber" : "red") : b > r ? "blue" : "gray"; };
+  const lit = draw(env(), cur(), set), off = draw(env({ source: "off" }), cur(), set), est = draw(env(), cur({ projected_h: 12 }), set);
+  const W = look(lit, 370, "wind"), C = look(lit, 45, "current"), T = look(lit, 120, "set");
+  const G = look(off, 370, "wind"), E = look(est, 45, "current");
+  const whole = (q) => q.arrow.length >= 3 && q.arrow.every(x => rgb(x.style) === rgb(q.text.style));
+  // contrast with the halo's white, as WCAG has it; the lines are large bold text, whose floor is 3
+  const lum = (c) => rgb(c).split(",").map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const read = [W, C, T].map(q => 1.05 / (lum(q.text.style) + 0.05));
+  check("27e. each reading on the rose is in its arrow's color - the wind's line and BOTH halves of its needle, the "
+        + "current's, the set's - three colors apart, each dark enough to read; with no live wind the needle and its line "
+        + "gray together; an estimated current stays hollow, its edge and its line the current's blue",
+        () => whole(W) && whole(C) && whole(T) && whole(G)
+              && W.arrow.find(x => x.k === "fill").style === W.text.style && C.arrow[0].style === C.text.style && T.arrow[0].style === T.text.style
+              && hue(W.text.style) === "red" && hue(C.text.style) === "blue" && hue(T.text.style) === "amber"
+              && rgb(G.text.style) !== rgb(W.text.style) && read.every(v => v >= 3)
+              && E.arrow.filter(x => x.k === "fill").every(x => rgb(x.style) === "255,255,255")
+              && E.arrow.filter(x => x.k === "edge").every(x => x.style === C.text.style) && E.text.style === C.text.style && / ~$/.test(E.text.t),
+        () => JSON.stringify({ wind: W.text.style, current: C.text.style, set: T.text.style, off: G.text.style, contrast: read.map(v => +v.toFixed(1)) }));
+}
+
 // --- 28-31. THE ALERTS CARD ON THE CHART (Andy, 2026-09-29) ------------------------------ //
 // "The alert card when on the chart browser window locks to the left of the frame and cannot be moved around.
 // also, not all the lines wrap." The card is authored centered - left:50% plus translateX(-50%) - and the drag
