@@ -607,8 +607,8 @@ check("26c no call site hard-codes a display any more - every one derives it",
     const R = parseFloat(grabDecl("ROSE_R").match(/=\s*([\d.]+)/)[1]);
     const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
     const num = (k) => parseFloat(grabDecl("ROSE_TIDE").match(new RegExp("\\b" + k + ":\\s*([\\d.]+)"))[1]);
-    // to the foot of a dot (0.06 R) on the lowest water of the tide curve, under the last reading, 0.20 R tall
-    const below = R * (READ[READ.length - 1] + 0.20 + num("gap") + num("h") + 0.06), side = R * 1.20;
+    // to the foot of a dot (0.072 R) on the lowest water of the tide curve, under the last reading, 0.20 R tall
+    const below = R * (READ[READ.length - 1] + 0.20 + num("gap") + num("h") + 0.072), side = R * 1.20;
     const inside = (p) => p.x - side >= -1 && p.x + side <= VW + 1
                        && p.y - side >= -1 && p.y + below <= VH + 1;
     check("27d. the position is clamped inside the viewport every time it is read",

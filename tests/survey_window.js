@@ -41,6 +41,7 @@
 //       asks the wait after the chart read and before anything is routed, and passes flightWindow no start
 //   13  the mission's tide under the chart's rose (2026-12-15, the strip's read and look): when a mission begins and ends
 //       (13), a reload (13b), its two times planned, under way, flown and repeating (13c), the curve and its dots (13d),
+//       (with no mission the tide round now, no dots),
 //       the read - a day at a time, not again while it covers, a failed one leaving the curve (13e), and what is drawn (13f)
 //
 //   node tests/survey_window.js      # exit 0 = pass, 1 = fail   (stdlib Node)
@@ -686,7 +687,7 @@ console.log("A survey's start time and duration:");
     + "const heldSplitRun = () => split, sailOwnsHold = () => sailHold, rthPending = () => pending, runCompletion = () => completion;\n"
     + "const fuelProjection = () => proj, indexedRoute = () => route, homeDistFrom = () => home, render = () => { renders++; };\n"
     + "const committedRoleLengths = () => null, waterSeriesRead = async (line, t0, t1) => { reads.push([t0, t1]); return answer(t0, t1); };\n"
-    + SPEEDS + decls("ROSE_TIDE", "ROSE_TIDE_MIN_M", "ROSE_TIDE_SPAN_S", "ROSE_TIDE_LEAD_S", "ROSE_TIDE_LEAD", "ROSE_TIDE_DAY_S", "ROSE_TIDE_DAYS",
+    + SPEEDS + decls("ROSE_TIDE", "ROSE_TIDE_INK", "ROSE_TIDE_MIN_M", "ROSE_TIDE_SPAN_S", "ROSE_TIDE_LEAD_S", "ROSE_TIDE_LEAD", "ROSE_TIDE_DAY_S", "ROSE_TIDE_DAYS",
                      "ROSE_TIDE_EVERY_S", "ROSE_TIDE_TTL_S", "ROSE_RUN_KEY", "WATER_SAMPLE_M", "WATER_ALONG_MAX_PTS",
                      "tideRun", "tideBoot", "tideEnd", "roseTide")
     + fns("surveyById", "surveyStartT", "samplePts", "rosePlanKey", "roseTideMark", "rosePlanTimes", "roseRunEnd",
@@ -741,6 +742,8 @@ console.log("A survey's start time and duration:");
 
   const p = world({}), idleS = fr("idle", 0, "survey", false, { completion: "rth", home: A }), len = distTo(A, B) + distTo(B, C);
   p.mark(idleS, 1000);
+  const noFix = p.win(idleS, 1000);
+  p.set({ asv: { lat: 42.99, lon: -70.6 } });
   const none = p.win(idleS, 1000);
   p.set({ wps: [A, B, C], asv: { lat: 42.99, lon: -70.6 }, home: { m: 6000 } });
   const app = distTo({ lat: 42.99, lon: -70.6 }, A) / 3.0, plan = p.win(idleS, 1000);
@@ -760,11 +763,12 @@ console.log("A survey's start time and duration:");
   p.mark(fr("running", 2, "goto"), 8000);
   const long = p.win(fr("running", 2, "goto"), 8001);
   const near = (a, b) => Math.abs(a - b) < 1;
-  check("13c. ITS TWO TIMES: none with no plan; a plan not flown, from now - or its first survey's start - over its "
+  check("13c. ITS TWO TIMES: with no mission neither, and the tide round now where she lies; a plan not flown, from now - or its first survey's start - over its "
         + "approach, its length and, with End of plan RTH, home; under way, the fuel row's own walk and way home; none "
         + "at the end of a repeating run; once flown, as it was flown, until another plan is drawn. The curve spans one tide "
         + "at least with the mission in its middle, and 1.5 h or 0.15 of it either side of a longer one",
-        () => none === null && plan.t0 === 1000 && near(plan.t1, 1000 + app + len / 1.5 + 2000) && near(stay.t1, plan.t1 - 2000)
+        () => noFix === null && none.none && none.t0 === null && none.t1 === null && near(1000 - none.a, 22356) && near(none.b - 1000, 22356)
+              && none.key === "42.99,-70.60;42.99,-70.60" && !plan.none && !live.none && !flown.none && plan.t0 === 1000 && near(plan.t1, 1000 + app + len / 1.5 + 2000) && near(stay.t1, plan.t1 - 2000)
               && later.t0 === 20000 && near(later.t1, 20000 + len / 1.5 + 2000) && live.t0 === 2000 && near(live.t1, 2100 + 3600 + 1000)
               && lap.t0 === 2000 && lap.t1 === null && lap.b > 2105 && flown.t0 === 2000 && flown.t1 === 6000 && fresh.t0 === 8000
               && near(plan.b - plan.a, 44712) && near(plan.t0 - plan.a, plan.b - plan.t1)
@@ -813,24 +817,37 @@ console.log("A survey's start time and duration:");
         () => JSON.stringify({ n1, n2, n3, n4, n5, kept: keptTide.series.length, note: d.tide().note }));
 
   const pen = () => { const log = []; return { log, beginPath() { this.p = 0; }, moveTo() { this.p++; }, lineTo() { this.p++; },
-    stroke() { log.push(["line", this.p]); }, arc(x, y) { log.push(["dot", x, y]); }, fill() {}, strokeText() {}, fillText(t) { log.push(["text", t]); } }; };
+    stroke() { log.push(["line", this.p, this.strokeStyle, this.lineWidth]); }, arc(x, y) { log.push(["dot", x, y]); }, fill() {}, strokeText() {}, fillText(t) { log.push(["text", t, this.fillStyle]); } }; };
   const draw = (view, t) => { d.view(view); d.put(t); const c = pen(); d.drawRoseTide(c, 100, 250); return c.log; };
   const good = draw({ ...W, key: "k" }, { key: "k", series: tide(4000, 33000, 1.5), note: null });
   const dots = good.filter((x) => x[0] === "dot"), away = draw({ ...W, key: "k" }, { key: "z", series: tide(4000, 33000, 1.5), note: null });
+  // WITH NO MISSION: the curve alone. And a line that reads on white water, where its halo is nothing: the first one was 2 px
+  // at half strength, and read as a depth contour on his chart (2026-12-15).
+  const bare = draw({ ...W, t0: null, t1: null, none: true, key: "k" }, { key: "k", series: tide(4000, 33000, 1.5), note: null });
+  const ink = (x) => { const c = x[2].match(/[\d.]+/g).map(Number), v = c.slice(0, 3).map((u) => (u * c[3] + 255 * (1 - c[3])) / 255)
+    .map((u) => u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4)); return 1.05 / (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] + 0.05); };
+  const thin = bare[1], heavy = good[2];
+  // ... in ONE color, its dots' and its words' too, and no reading's: that far from each in red, green and blue together
+  const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number), inks = new Function(decls("ROSE_WIND", "ROSE_TIDE_INK")
+    + "return {tide: ROSE_TIDE_INK, others: [ROSE_WIND, ROSE_CURRENT, ROSE_SET]};")();
+  const apart = inks.others.map((o) => Math.hypot(...rgb(o).map((v, i) => v - rgb(inks.tide)[i])));
   const unread = draw({ ...W, key: "k" }, { key: "k", series: [], note: "offline" }), noView = draw(null, { key: "k", series: [], note: null });
   const rose = grab("drawWindRose"), q = new Function("\"use strict\";\n" + decls("ROSE_TIDE") + "return ROSE_TIDE;")();
   const quiet = world({}); quiet.set({ role: "controls", wps: [A, B], asv: A, answer: ok });
   quiet.tick(fr("idle", 0, "survey", false, { server_t: 1000 }));
-  check("13f. WHAT IS DRAWN: the curve and two dots, left to right, inside its own box; never a curve read for other "
-        + "water; 'tide not read' where the read failed; nothing with no mission. Under the rose's last reading, on every "
+  check("13f. WHAT IS DRAWN: the curve alone with no mission; with one, its part heavier and two dots, left to right, inside its own box; never a curve read for other "
+        + "water; 'tide not read' where the read failed; nothing before her first fix; its line 3 px at least, dark on white water, in one color that is no reading's. Under the rose's last reading, on every "
         + "frame and after the clearance guard, and in the window with the chart alone",
         () => dots.length === 2 && dots[0][1] < dots[1][1] && dots.every((x) => Math.abs(x[1]) <= 100 * q.w && x[2] >= 250 && x[2] <= 250 + 100 * q.h)
-              && good.filter((x) => x[0] === "line").length >= 3 && !away.length && !noView.length
+              && good.filter((x) => x[0] === "line").length === 5 && !away.length && !noView.length
+              && bare.length === 2 && bare.every((x) => x[0] === "line" && x[1] > 50) && thin[3] >= 100 * 3 / 92 && ink(thin) >= 5
+              && heavy[3] >= 1.5 * thin[3] && thin[2] === inks.tide && heavy[2] === inks.tide && unread[0][2] === inks.tide
+              && apart.every((v) => v > 100)
               && unread.length === 1 && unread[0][1] === "tide not read"
               && /drawRoseTide\(ctx, R, R\*\(ROSE_READ\[rows - 1\] \+ 0\.20 \+ ROSE_TIDE\.gap\)\);\s*ctx\.restore\(\);\s*\}$/.test(rose)
               && /\n    clearanceGuard\(\);[\s\S]*\n  try\{ roseTideTick\(s\); \}catch\(e\)\{ console\.error\(e\); \}[^\n]*\n\}$/.test(grab("onState"))
               && quiet.view() === null,
-        () => JSON.stringify({ dots, unread }));
+        () => JSON.stringify({ dots, unread, bare: bare.length, thin: [thin[3], +ink(thin).toFixed(1)], heavy: heavy[3], apart: apart.map(Math.round) }));
 }
 
 finished = true;

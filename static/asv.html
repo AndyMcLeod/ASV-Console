@@ -9845,6 +9845,8 @@ const ROSE_INK_SOFT = "rgba(8,14,20,0.62)";           // the 5° minor ticks
 // match. i.e., the wind arrow and the text should be the same color"). Dark enough to read as text on the light halo.
 const ROSE_WIND = "rgba(200,58,52,0.95)", ROSE_CURRENT = "rgba(20,120,190,0.95)", ROSE_SET = "rgba(190,102,4,0.95)";
 const ROSE_WIND_TAIL = "rgba(200,58,52,0.35)";        // the needle's trailing half: the same red, pale
+const ROSE_TIDE_INK = "rgba(124,30,220,1)";           // the tide curve: no reading's color, and none of the chart's (Andy, 2026-12-15:
+                                                      // "Change the color so it punches up more"; it was a navy)
 const ROSE_OFF = "rgba(104,112,120,0.90)";            // the wind with nothing live behind it, needle and line
 let rosePos = lsGet(ROSE_KEY, null);                  // {x,y} chart-local center, or null = default
 let roseDrag = null;                                  // {dx,dy} grab offset while dragging
@@ -9983,7 +9985,10 @@ function drawVesselGlyph(ctx, x, y, course, c1, c2, scale){
 // mission start and dot at mission end similar to path planning graphic") ------------------------------------------ //
 // The survey window's tide strip (tideStripSvg), for the mission: the same read (waterSeriesRead - at each slot the
 // LOWEST of the route's points), a dot on the curve at the mission's start and one at its end, the curve heavy between
-// them and faint either side, one tide of it at least, so a short mission still sits on a tide and not on a line. DISPLAY ONLY.
+// them and finer either side, one tide of it at least, so a short mission still sits on a tide and not on a line. DISPLAY ONLY.
+//   ⚠ THE CURVE IS ALWAYS THERE, THE DOTS WITH A MISSION (Andy, 2026-12-15: "the tide curve does not show in the current running
+// instance"). With no mission it drew nothing, so a console just started had none; and under way over white water it was a
+// pale 2 px line that read as a depth contour. With none it is the tide round now where she lies, all in the finer line.
 //   THE MISSION is the plan drawn and not yet flown (from now, or from its first survey's start time), then the one under
 // way, then the one just flown, until another plan is drawn or another mission starts. Its END is the card's own
 // projection (fuelProjection: each leg at its own speed, and home from there when End of plan is RTH), so the dot and the
@@ -10055,8 +10060,8 @@ function roseRunEnd(){
   const h = P.home && P.home.twKn > 0 ? P.home.m / (P.home.twKn * 0.514444) : 0;
   return fuelProj.at / 1000 + P.seconds + h;
 }
-/** The mission to draw: {t0, t1, a, b, route, key} - its dots' times (null: not known), the curve's reach, and the water
- *  it is read along - or null with none. */
+/** What to draw: {t0, t1, a, b, route, key, none} - the mission's dots (null: not known), the curve's reach, and the water it
+ *  is read along; with no mission (`none`) the tide round now where she lies, no dots. Null before her first fix. */
 function roseTideWindow(now){
   const live = !!tideRun && tideRun.t1 == null, plan = rosePlanKey();
   let t = null, route = null;
@@ -10066,11 +10071,12 @@ function roseTideWindow(now){
     t = {t0: tideRun.t0, t1: live ? tideEnd : tideRun.t1};
     route = indexedRoute();
   }
-  if(!t) return null;
-  if(!route || !route.length){ if(!asv) return null; route = [asv]; }
+  const none = !t;
+  if(none) t = {t0: null, t1: null};
+  if(none || !route || !route.length){ if(!asv) return null; route = [{lat: asv.lat, lon: asv.lon}]; }
   const t0 = t.t0 == null ? now : t.t0, t1 = t.t1 == null ? Math.max(now, t0) : t.t1;
   const lead = Math.max(ROSE_TIDE_LEAD_S, ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2), a = t0 - lead;
-  return {...t, a, b: Math.min(t1 + lead, a + ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S), route,
+  return {...t, none, a, b: Math.min(t1 + lead, a + ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S), route,
           key: samplePts(route, WATER_SAMPLE_M, WATER_ALONG_MAX_PTS).map(p => p.lat.toFixed(2) + "," + p.lon.toFixed(2)).join(";")};
 }
 /** On every state frame, in the window with the chart. Never throws into the frame (its caller's catch). */
@@ -10118,32 +10124,32 @@ function roseTideShape(series, w){
   const at = x => ({x: (x[0] - w.a) / (w.b - w.a), y: (top - x[1]) / span});
   const dot = t => t != null && t >= a && t <= b ? at([t, level(t)]) : null;
   const p = w.t0 == null ? a : Math.max(a, w.t0), q = w.t1 == null ? b : Math.min(b, w.t1);
-  return {pts: all.map(at), run: q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1)};
+  return {pts: all.map(at), run: !w.none && q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1)};
 }
-/** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in a navy of its own: the
- *  current's blue is the current's (ROSE_CURRENT). */
+/** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in a violet of its own
+ *  (ROSE_TIDE_INK), its words too. */
 function drawRoseTide(ctx, R, y){
   const w = roseTideView, t = roseTide;
   if(!w || !t || t.key !== w.key) return;
-  if(t.note){                                         // a mission with no curve says so, rather than nothing
-    ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace"; ctx.fillStyle = "rgba(60,72,84,0.75)";
+  if(t.note){                                         // no curve says so, rather than nothing
+    ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace"; ctx.fillStyle = ROSE_TIDE_INK;
     ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
     ctx.strokeText("tide not read", 0, y); ctx.fillText("tide not read", 0, y);
     return;
   }
   const q = roseTideShape(t.series, w);
   if(!q) return;
-  const X = p => (p.x*2 - 1)*R*ROSE_TIDE.w, Y = p => y + p.y*R*ROSE_TIDE.h, INK = "rgba(12,74,120,0.95)";
+  const X = p => (p.x*2 - 1)*R*ROSE_TIDE.w, Y = p => y + p.y*R*ROSE_TIDE.h;
   const line = (pts, style, wide) => { if(pts.length < 2) return;
     ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)));
     ctx.strokeStyle = style; ctx.lineWidth = wide; ctx.stroke(); };
   ctx.lineJoin = ctx.lineCap = "round";
-  line(q.pts, "rgba(255,255,255,0.85)", R*0.095);
-  line(q.pts, "rgba(12,74,120,0.50)", R*0.022);
-  line(q.run, INK, R*0.042);
+  line(q.pts, "rgba(255,255,255,0.95)", R*0.120);
+  line(q.pts, ROSE_TIDE_INK, R*0.036);
+  line(q.run, ROSE_TIDE_INK, R*0.066);
   for(const p of [q.start, q.end]) if(p){
-    ctx.beginPath(); ctx.arc(X(p), Y(p), R*0.060, 0, 2*Math.PI);
-    ctx.fillStyle = INK; ctx.fill();
+    ctx.beginPath(); ctx.arc(X(p), Y(p), R*0.072, 0, 2*Math.PI);
+    ctx.fillStyle = ROSE_TIDE_INK; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = R*0.026; ctx.stroke();
   }
 }

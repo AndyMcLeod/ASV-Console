@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-15 — THE ROSE'S TIDE CURVE IS ALWAYS THERE, AND VIOLET
+
+The operator, on his running console at `4a52c8e`: "the tide curve does not show in the current running instance", then, while it
+was being mended: "Change the color so it punches up more". Made in the worktree `.claude/worktrees/rose-always` from master
+`4a52c8e`; his console was only read (GETs, its session log, one look at his chart window with his leave).
+
+**WHAT IT WAS.** Two things, neither a fault in the read:
+
+- With no mission the rose drew no curve. His log has the console up for two minutes before the first Go-To.
+- Under way it WAS drawn, and was missed: a 2 px navy line at half strength whose white halo is nothing over white water,
+  so it read as one of the chart's depth contours. The lab pictures had it over blue water and land.
+
+**WHAT CHANGED.** With no mission the curve is the tide round now where she lies, no dots (`none` in `roseTideWindow`). It is
+violet (`ROSE_TIDE_INK`), full strength, its lines and dots thicker; violet, green, teal, pink and black were held against
+each other over the chart's white, blue and tan, and violet is no reading's color and not the chart's. `tide not read` is violet
+too. At a port with no tide station in reach those words now stand with no mission as well.
+
+**PROVED.** `tests/survey_window.js` 13c and 13f (the line's width, its contrast on white, its distance from the readings' colors);
+6 of 6 mutants killed; on a lab console with no mission and on the operator's own Go-To.
+Committed, pushed and merged at his word (--no-verify; the related suites and 21 at random green).
+
 ## 2026-12-15 — THE ROSE'S READINGS IN THEIR ARROWS' COLORS
 
 The operator: "The graphic colors and the text colors should match. i.e., the wind arrow and the text should be the same color".

@@ -416,8 +416,9 @@ has one color, its arrow's and its line's. It is always
 there - the vessel reports its set every tick - where the current needs a forecast: none at a
 port whose entry names no model (`ofs`), nor while NOAA's model server is down.
 
-Under those lines is **the mission's tide**: a small curve, one tide long at least, with a dot at the mission's
-start and a dot at its end and the part between them drawn heavy. It is the Survey Window's tide strip read along
+Under those lines is **the mission's tide**: a small violet curve, one tide long at least, with a dot at the mission's
+start and a dot at its end and the part between them drawn heavy. With no mission it is the tide round now where she lies,
+with no dots. It is the Survey Window's tide strip read along
 the route (`/api/water/series`, at each time the lowest of the route's points). Before Start the mission is the plan
 drawn, from now or from its first survey's start time; under way its end moves with the card's own projection, the
 way home in it when End of plan is RTH; after it, the dots stay where it began and ended until another plan is drawn
