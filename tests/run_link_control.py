@@ -177,6 +177,14 @@ list's item 6, "Start step 3 of the plan") - 10 mutations RUN the same way, 10 c
   * the chase taken up again and not said                                          -> 23c
   * the again note says MOVING of a ship lying still                               -> 23c
 
+25-25c PROVEN BY MUTATION, 2026-12-14 (every live reading starts over where she is put down; the operator: "On all mission
+area moves and mission resets can the realtime data be reset and timers restarted") - 4 mutations RUN against this
+suite, each one change in a sidecar copy of the app (ASV_APP), 4 caught:
+  * the water level not told of a new simulator                    -> 25, 25b
+  * the monitors told the port's spawn, not where she was put down -> 25
+  * the monitors told after her loop has started                   -> 25b
+  * a real link told too                                           -> 25c
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -2105,6 +2113,49 @@ check("24. A TRANSIT'S AND A STATIC RTH'S RUN NOTE TAKES THE PAGE'S CLAUSE FOR T
       and _g24["tr_none"]["coast"] == 14.0 and _g24["rth_none"]["beh"] == "rth" and _g24["rth_none"]["route"] == R24,
       lambda: json.dumps({k: {"note": (v.get("note") or "")[:110], "code": v.get("code"), "hold": v.get("hold")}
                           for k, v in _g24.items()}))
+
+# ── 25-25c. EVERY LIVE READING STARTS OVER WITH A NEW SIMULATOR (the operator, 2026-12-14: "On all mission area moves and
+# mission resets can the realtime data be reset and timers restarted") ─────────────────────────────────────────────────
+# A Reset, a Spawn, a port switch and a vessel switch all bring up a new simulator in connect(), which told no monitor: at
+# Bellingham, two port switches on, the water density still rested on a buoy off Cape Canaveral. Each of the four is told
+# where she is put down now (put_down; what each then does is tests/reading_age.py 13p-13w), before her first frame. The
+# monitors' own put_down is stood in for, so nothing here reads the network.
+_LIVE25 = ("WATER", "ENV", "DENSITY", "CURRENTS")
+_put25, _t25, _order25 = [], {}, []
+_SPOT25 = {"lat": 48.743391, "lon": -122.492849}
+E._run = lambda stop: _order25.append("loop")               # no loop: no frame feeds a fix under the check
+for _m25 in _LIVE25:
+    getattr(_C, _m25).put_down = (lambda la, lo, _n=_m25: (_put25.append((_n, round(la, 6), round(lo, 6))), _order25.append(_n)))
+try:
+    for _name, _do in (("reset", E.reset), ("spawn", lambda: E.reset(spawn=_SPOT25)), ("port", _port_switch),
+                       ("vessel", lambda: _hull(_hull0)), ("connect", _sim)):
+        _sim()
+        del _put25[:], _order25[:]
+        _do()
+        _until(lambda: "loop" in _order25, 2.0)
+        _t25[_name] = {"told": list(_put25), "at": (round(E._link.lat, 6), round(E._link.lon, 6)), "order": list(_order25)}
+    del _put25[:]
+    E.connect("serial", "", _C.DEFAULT_VCU_PORT, "serial")
+    _t25["real"] = list(_put25)
+finally:
+    for _m25 in _LIVE25:
+        del getattr(_C, _m25).put_down
+    del E._run
+    _C.SPAWN_LAT, _C.SPAWN_LON = _spawn0
+    _C.apply_vessel(_C.load_vessel(_hull0))
+    E.disconnect()
+_moves25 = ("reset", "spawn", "port", "vessel", "connect")
+check("25. A RESET, A SPAWN, A PORT SWITCH AND A VESSEL SWITCH EACH TELL ALL FOUR LIVE READINGS - water level, weather, "
+      "density, current - where she is put down, once each, at the new simulator's own position",
+      lambda: all(sorted(n for n, _, _ in _t25[k]["told"]) == sorted(_LIVE25)
+                  and all((la, lo) == _t25[k]["at"] for _, la, lo in _t25[k]["told"]) for k in _moves25)
+      and _t25["spawn"]["at"] == (_SPOT25["lat"], _SPOT25["lon"]) and _t25["port"]["at"] == (43.07, -70.70),
+      lambda: json.dumps(_t25))
+check("25b. ... before her loop starts, so her first frame carries nothing of the last place's",
+      lambda: all(_t25[k]["order"][-1] == "loop" and len(_t25[k]["order"]) == 5 for k in _moves25),
+      lambda: json.dumps({k: _t25[k]["order"] for k in _moves25}))
+check("25c. CONTROL - a real link is told nothing: her water is where she is, not where a simulator was put",
+      lambda: _t25["real"] == [], lambda: str(_t25["real"]))
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails
       else ("\nall checks passed (%d)" % ran))

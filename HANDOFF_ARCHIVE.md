@@ -18,6 +18,51 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-14 — EVERY RESET AND EVERY MOVE STARTS THE LIVE READINGS OVER
+
+The operator, on the running console: "The mission status card mistakenly holds onto a buoy even though the mission area
+moves. Check [current] running instance" (the brackets are a correction of one letter), and then: "On all mission area
+moves and mission resets can the realtime data be reset and timers restarted, or something like that." Made in the
+worktree `.claude/worktrees/stale-buoy` from master `6fc571c`; his console was mid-run and was only read (GET /api/state
+and its session log).
+
+**WHAT HIS CONSOLE HELD.** Two rows, seven minutes after a switch from Cape Canaveral to Bellingham:
+
+- **Buoys** read "Erie Harbor No Wake Buoy 143.2 m", two port switches back. `SimBuoys` kept its passes for the life of the
+  process (`clear()` was never called). And that pass was no pass: the log has all three of the Erie ones 0.2-0.3 s after a
+  Reset - she was lifted away, which read as opening from the buoy.
+- **Density** rested on buoy 41113 off Canaveral, 23.4 C. The first fix at a new base woke the weather and the density
+  together, the density took the weather's LAST reading, and did not look again for ten minutes. Reproduced live on the
+  old code and gone on the new, on consoles of their own.
+
+**WHAT CHANGED.**
+
+- `Engine.connect` tells WATER, ENV, DENSITY and CURRENTS where every new simulator is put down (`put_down`), before its
+  loop starts: Reset, Spawn, a port and a vessel switch all come through there. Each reads at once, its poll from zero.
+  In other water (3 / 5 / 5 / 1 km) what was read goes there and then, and a read in flight is not kept. A real link
+  tells them nothing.
+- **What was read in the SAME water stands until the new reading lands** - the one place this is less than "reset". A
+  Reset at her dock with NOAA out of reach would otherwise lose the level it had, and the page would build its keep-out
+  model twice. One line each to change (the distance test in `put_down`), and his to change.
+- The weather's first reading at a place wakes the density again when it carries a water temperature.
+- `SimBuoys.step` is told whose step it is (`boat`): another simulator's passes start over. A strike not yet opened from is
+  still written to the log - the old code lost one when she was put more than 2 km off.
+- NOT changed, because each already started over: the run timers (every fresh run; a Reset reloads the page), the AIS
+  area (`_ais_follow`, `_rescope_ais_service`), the trail. AIS contacts in the same water are kept: they age by themselves.
+
+**PROOF.** The new checks: `tests/sim_buoys.py` 4i-4n, 7g, 7h, 7j; `tests/reading_age.py` 13p-13w; `tests/run_link_control.py`
+25-25c.
+
+- On the old code `sim_buoys.py` fails six of its 49 checks (4i-4l, 7h, 7j) and `run_link_control.py` two of its 82 (25,
+  25b); `reading_age.py` fails 13p and then stops, the old monitors having no `put_down` to call.
+- 49 mutations, each on a copy of the app: 46 caught on the first run. **The three that got through were gaps in the
+  checks, two of them a race**: 13q let the density's new read finish before it looked at what had been kept, 13t let the
+  weather land before the density's own read, and 13v3 only put her down far off, where `forget_position` hides it. All
+  three closed, and the 25 of the weather, the density and the level run again: 25 caught. The lists are in the suites.
+- Live, two consoles on scratch ports with NOAA's real readings, Canaveral then a port switch to Bellingham: the old code
+  kept 23.38 C from buoy 41113 for all of the 45 s watched; the new one showed nothing of Canaveral from its first frame,
+  and had Bellingham's readings 0.5 s on.
+
 ## 2026-12-14 — THREE CHECKS THAT STOPPED A COMMIT FOR REASONS OF THEIR OWN
 
 `e953406` (a click on a survey area's first corner closes it, below) was blocked twice by suites it does not touch, and

@@ -8541,6 +8541,7 @@ class WaterLevel:
     browser always has the current offset to apply to charted depths."""
 
     POLL_S = 360.0
+    MOVED_KM = 3.0  # a level read further off than this is another water's: read at once, and put_down keeps nothing of it
     WAITING = {"ok": False, "note": "waiting for a GPS fix", "source": "none"}
     _gen = 0        # forget_position's count: a read begun before the last one is not kept (a class default, as the
                     # weather's, for a subclass a suite builds)
@@ -8567,8 +8568,23 @@ class WaterLevel:
             old = self._pos
             self._pos = (lat, lon)
             self._pos_real = bool(real)
-        if old is None or _haversine_km(old[0], old[1], lat, lon) > 3.0:
+        if old is None or _haversine_km(old[0], old[1], lat, lon) > self.MOVED_KM:
             self._force.set()
+
+    def put_down(self, lat, lon):
+        """A NEW SIMULATOR AT (lat, lon) - a Reset, a Spawn, a port or vessel switch (Engine.connect, which says why): the
+        level, its surge and the tide chart are read again AT ONCE and their six minutes start over. Put down more than
+        MOVED_KM off, what was read at the old place is forgotten there and then (forget_position); nearer, it is the same
+        water's and stands until the new read lands. The operator's own level (the Water m box) is not a reading, and is
+        kept, as at any Reset."""
+        with self._lock:
+            old = self._pos
+        if old is not None and _haversine_km(old[0], old[1], lat, lon) > self.MOVED_KM:
+            self.forget_position()
+        with self._lock:
+            self._pos, self._pos_real = (lat, lon), False
+            self._tide_cache = None
+        self._force.set()
 
     def set_manual(self, offset, by=None):
         """The operator's level, or None to clear it. `by`: the tab that asked (the first 8 characters of its
@@ -9186,7 +9202,7 @@ def fetch_environment(lat, lon):
 
 class EnvMonitor:
     """SIM-ONLY ambient environment. Locates the nearest NDBC buoys on the vessel
-    fix (IDW-interpolated), refreshing every 10 min / on a >5 km move / on demand.
+    fix (IDW-interpolated), refreshing every 10 min / when she is put down (put_down) / on demand.
     SimVcu reads `field()` each tick for the wind + wave vectors it pushes the boat
     with. A manual override (set any of wind/sea by hand) and an enable toggle make
     it easy to demo the effect or run a deterministic (calm) sim. `snapshot()` rides
@@ -9210,7 +9226,9 @@ class EnvMonitor:
     # ... and with the last read FAILED (the review of the 2026-12-06 fixes): "reading" promised a reading on its way
     # while the read had raised and the next one is a poll away. `monitor_error` says what failed. Both monitors.
     FAILED_NOTE = "not read yet - the last read failed"
+    MOVED_KM = 5.0                   # further than this is other water: read at once, and put_down keeps nothing of the old
     _active, _gen, _pos = True, 0, None   # (class defaults: a monitor a suite builds without __init__ is an active one)
+    _fetched_at = None
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -9230,15 +9248,32 @@ class EnvMonitor:
                 return
             old = self._pos
             self._pos = (lat, lon)
-        if old is None or _haversine_km(old[0], old[1], lat, lon) > 5.0:
+        if old is None or _haversine_km(old[0], old[1], lat, lon) > self.MOVED_KM:
             self._force.set()
+
+    def put_down(self, lat, lon):
+        """A NEW SIMULATOR AT (lat, lon) - a Reset, a Spawn, a port or vessel switch (Engine.connect, which says why): the
+        weather is read again AT ONCE and its ten minutes start over. Put down more than MOVED_KM off, she leaves the old
+        place's reading behind there and then, with any read of it in flight; nearer, it is the same water's and stands
+        until the new one lands - a Reset at her dock with NOAA out of reach keeps what it had, its age growing."""
+        with self._lock:
+            if not self._active:
+                return
+            if self._pos is not None and _haversine_km(self._pos[0], self._pos[1], lat, lon) > self.MOVED_KM:
+                self._gen += 1           # a read in flight was for the place she left: its answer is dropped (_fetch)
+                self._last = dict(self.WAITING)
+                self._fetched_at = None
+                self._error = None
+            self._pos = (lat, lon)
+        self._force.set()
 
     def set_active(self, on):
         """Whether the link is a SIMULATOR'S - Engine.connect() says, with the mode it sets. A change EITHER WAY drops
         the fix and the reading with it: a real link holds neither, and a simulator link that follows one starts as a
         console just booted does (waiting for a fix; the first fix reads at once). The manual override and the
         Environment switch are the operator's, and are kept. A simulator link after a simulator link (a Reset, a
-        Spawn, a port or vessel switch) changes nothing here: the reading in hand is still that water's."""
+        Spawn, a port or vessel switch) changes nothing here: put_down, which Engine.connect() calls beside it, has the
+        reading taken again."""
         on = bool(on)
         with self._lock:
             if on == self._active:
@@ -9406,9 +9441,14 @@ class EnvMonitor:
         res = fetch_environment(pos[0], pos[1])
         with self._lock:
             if gen is not None and gen != self._gen:
-                return                   # the link changed while this was read (set_active): not this link's reading
-            self._last = res
+                return                   # the link changed while this was read (set_active), or she was put down in other
+                                         # water (put_down): not this link's reading, or not this water's
+            first, self._last = self._fetched_at is None, res
             self._fetched_at = time.time()
+        # THE DENSITY WAITS ON THIS FOR ITS WATER TEMPERATURE (2026-12-14): what woke this read woke the density's too,
+        # which had no buoy's temperature to work from yet - and would not look again for ten minutes.
+        if first and res.get("water_temp"):
+            DENSITY.refresh_now()
 
 
 ENV = EnvMonitor()
@@ -9548,7 +9588,7 @@ def fetch_density(lat, lon, buoy_temp=None):
 
 
 class WaterDensity:
-    """SIM-ONLY water density at the boat, refreshed every 10 min, on a >5 km move or on demand - on its own
+    """SIM-ONLY water density at the boat, refreshed every 10 min, when she is put down (put_down) or on demand - on its own
     thread, so no tick or request ever waits on NOAA. SimVcu reads `rho()` every tick; `snapshot()` rides
     Engine.state() as `density`. Fetches nothing while the environment is switched off (the calm run uses no
     water density at all) - and nothing on a REAL LINK, where it holds no reading either (set_active, as the
@@ -9579,6 +9619,20 @@ class WaterDensity:
             self._pos = (lat, lon)
         if old is None or _haversine_km(old[0], old[1], lat, lon) > self.REFETCH_KM:
             self._force.set()
+
+    def put_down(self, lat, lon):
+        """A new simulator at (lat, lon): the density is worked out again at once and its ten minutes start over; what was
+        read more than REFETCH_KM off is dropped. EnvMonitor.put_down is the same rule."""
+        with self._lock:
+            if not self._active:
+                return
+            if self._pos is not None and _haversine_km(self._pos[0], self._pos[1], lat, lon) > self.REFETCH_KM:
+                self._gen += 1
+                self._last = dict(self.WAITING)
+                self._sampled_at = None
+                self._error = None
+            self._pos = (lat, lon)
+        self._force.set()
 
     def set_active(self, on):
         """Whether the link is a SIMULATOR'S (Engine.connect() says). A change either way drops the fix and the
@@ -9620,7 +9674,8 @@ class WaterDensity:
         res = fetch_density(pos[0], pos[1], ENV.water_temp())
         with self._lock:
             if gen is not None and gen != self._gen:
-                return                   # the link changed while this was read (set_active): not this link's reading
+                return                   # the link changed while this was read (set_active), or she was put down in other
+                                         # water (put_down): not this link's reading, or not this water's
             self._last = res
             self._sampled_at = time.time()
 
@@ -9739,7 +9794,10 @@ class CurrentsMonitor:
     PROBE_TIMEOUT_S = 10.0               # the one GET that says WHY there is no cycle (_why_no_cycle)
     CYCLE_WAIT_S = 20.0                  # a pass waits this long for the look before sampling (_look_for_cycle)
     REFETCH_KM = 15.0                    # a move this far re-scopes the fetch bbox
+    MOVED_KM = 1.0                       # put down further off than this, the reading in hand is not hers (put_down)
     BBOX_DEG = 0.35                      # ~39 km half-box around the boat
+    READING_NOTE = "reading the stream where she was put down"
+    _gen = 0                             # put_down's count: a reading worked out for where she was is not kept (_pass)
 
     def __init__(self, ofs=""):                # "" = no model until a port or --currents-ofs names one (2026-10-09)
         self._lock = threading.Lock()
@@ -9773,6 +9831,24 @@ class CurrentsMonitor:
             src.update_position(lat, lon)
         if old is None or _haversine_km(old[0], old[1], lat, lon) > self.REFETCH_KM:
             self._force.set()
+
+    def put_down(self, lat, lon):
+        """A NEW SIMULATOR AT (lat, lon) - a Reset, a Spawn, a port or vessel switch (Engine.connect, which says why): the
+        stream is worked out again at once, the cycle and the stations are looked for again, and the waits start over. A
+        reading from more than MOVED_KM off is dropped there and then - a pass waits up to CYCLE_WAIT_S for its look, and
+        the old place's stream stood in the Current row meanwhile. The cycle and the station tables held are FORECASTS:
+        kept, and used wherever they cover her."""
+        with self._lock:
+            if self._pos is not None and _haversine_km(self._pos[0], self._pos[1], lat, lon) > self.MOVED_KM:
+                self._gen += 1
+                self._last = {"ok": False, "source": self._ofs or "none", "note": self.READING_NOTE}
+                self._sampled_at = None
+                self._error = None
+            self._pos = (lat, lon)
+        src = getattr(self, "_sources", None)
+        if src is not None:
+            src.update_position(lat, lon)
+        self.refresh_now()
 
     def refresh_now(self):
         src = getattr(self, "_sources", None)
@@ -10105,17 +10181,17 @@ class CurrentsMonitor:
         due = 0.0                                    # when the cycle is next looked for
         while not self._stop.is_set():
             with self._lock:
-                pos = self._pos
+                pos, gen = self._pos, self._gen
             if pos:
                 look = time.time() >= due
-                _monitor_pass(self, "currents", lambda: self._pass(pos, look))
+                _monitor_pass(self, "currents", lambda: self._pass(pos, look, gen))
                 if look:
                     due = time.time() + self.POLL_S
             if self._force.wait(self.SAMPLE_S):     # a move, a refresh or a model switch: look at once
                 self._force.clear()                  # only when set: a clear after a timeout swallowed a refresh
                 due = 0.0                            # landing between the two - it failed a commit, under load
 
-    def _pass(self, pos, look):
+    def _pass(self, pos, look, gen=None):
         lk = getattr(self, "_look", None)
         if look or (lk is not None and not lk["thread"].is_alive()):   # due, or a look that finished behind a pass
             self._no_cycle_why = self._look_for_cycle(pos[0], pos[1])
@@ -10141,6 +10217,8 @@ class CurrentsMonitor:
             else:
                 res = dict(res, note=self._no_cycle_why)
         with self._lock:
+            if gen is not None and gen != self._gen:
+                return                   # put down somewhere else while this was worked out (put_down)
             self._last = res
             self._sampled_at = time.time()
 
@@ -11302,7 +11380,8 @@ class SimVcu(VcuLink):
         try:
             calm = not ENV.is_enabled()
             for rec in SIM_BUOYS.step(dt, self.lat, self.lon, self.heading,
-                                      (lambda la, lo: None) if calm else CURRENTS.field_at, BOAT_LEN_M, BOAT_BEAM_M):
+                                      (lambda la, lo: None) if calm else CURRENTS.field_at, BOAT_LEN_M, BOAT_BEAM_M,
+                                      boat=self):       # (a Reset's or a port switch's new simulator: passes of its own)
                 if LOG is not None:
                     LOG.event("sim_buoy_pass", **{k: v for k, v in rec.items() if k != "t"})
             SIM_BUOYS.error = None
@@ -11729,6 +11808,18 @@ class Engine:
                 self._link = (SimVcu(float(spawn["lat"]), float(spawn["lon"]))
                               if spawn else SimVcu())
                 self.note = "Simulator connected. No hardware in the loop."
+                # ⚠⚠ EVERY LIVE READING STARTS OVER WITH A NEW SIMULATOR (the operator, 2026-12-14: "On all mission area moves
+                # and mission resets can the realtime data be reset and timers restarted"). A Reset, a Spawn, a port switch
+                # and a vessel switch all come through here, and nothing told the monitors: each found out from her next
+                # fix, if that was far enough off, and went on showing the old place's reading until the new one landed. At
+                # Bellingham, two port switches on, the card still named a buoy she had passed at Erie, and the water
+                # density rested on one off Cape Canaveral for its whole ten minutes. Now each reads again at once where
+                # she is put down, its timer from zero, and what was read in other water goes there and then (each one's
+                # put_down). Her passes by the simulator's buoys start over with the boat itself (sim_buoys.py, `boat`);
+                # the AIS area is re-pointed by the routes that move her (_ais_follow, _rescope_ais_service). A real link
+                # is told nothing here: her water is where she is. tests/run_link_control.py 25-25c.
+                for live in (WATER, ENV, DENSITY, CURRENTS):
+                    live.put_down(self._link.lat, self._link.lon)
             else:
                 self._link = RealVcu(host, self._port, transport=transport)
                 self.note = "Connecting to VCU %s:%s (%s)..." % (host, self._port, transport)

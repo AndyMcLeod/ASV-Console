@@ -75,7 +75,18 @@ density, for up to ten minutes. With nothing read yet - after a real link, or at
 `/api/env` and the Density row say `reading the nearest buoys` / `reading the nearest stations`
 until the first reading is in, `not read yet - the last read failed` when that read failed, or
 `environment switched off - not read` while it is off; `waiting for a GPS fix` is said only with
-no fix. After a port switch the old water's reading stands until the new one lands.
+no fix.
+**Every Reset, Spawn here, port switch and vessel switch starts the live readings over (2026-12-14):**
+the wind and sea, the water's density, the water level with its surge and tide chart, and the current
+are each read again at once where she is put down, and their timers start from zero. What was read in
+other water - more than 5 km off for the wind and the density, 3 km for the water level, 1 km for the
+current - is dropped there and then, so no row goes on naming the last place's buoy or station; what
+was read nearer is the same water's, and stands until the new reading lands, so a Reset at her dock
+with NOAA out of reach keeps what it had, its age growing. The density is also read again as soon as
+the buoys are in, for their water temperature: it used to take the last place's, and keep it for ten
+minutes. A level typed in the Water m box, a wind set over the API and the on/off switch are the
+operator's own, not readings, and a Reset keeps them (`Engine.connect`, `put_down`,
+`tests/reading_age.py`, `tests/run_link_control.py`).
 A **wind rose** sits on the chart itself — a graduated
 compass ring with the wind needle and `wind N.N kn DDD°` (speed, from-direction) beneath it,
 drawn with a transparent background (no card, no chip) and **draggable anywhere on
@@ -5945,7 +5956,10 @@ plain. `tests/path_card.js` 15.
    dashed line back to where it is charted. As she passes a buoy the simulator writes
    down her hull's least clearance from where it really lay, and from where it is
    charted, in the session log (`sim_buoy_pass`). The Buoys row on the vessel-status card
-   reads the last pass; a pass within a meter of her hull is a strike, said on the banner. A mooring
+   reads the last pass; a pass within a meter of her hull is a strike, said on the banner. A
+   Reset, a Spawn here, and a port or vessel switch start her passes over (2026-12-14): the
+   row reads `no pass yet`, where it went on naming a buoy at the last port, and being lifted
+   away from a buoy is no pass of it. A mooring
    buoy moves within its own circle, with no boat modeled on it, and a buoy with no
    charted depth stays put. The planner, the guard and the punch still use the charted
    positions: the drift tests the margins they plan with and does not steer her

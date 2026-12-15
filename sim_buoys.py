@@ -23,6 +23,11 @@ WHAT THIS DOES:
     moment, how far it lay off its charted position, and its circle. A clearance under BUOY_BODY_M (a buoy is about a
     meter about) is a STRIKE. She may come back to a buoy: once she has opened PASS_DONE_M and then closes it by
     PASS_DONE_M again, that is another pass.
+  * SHE IS PUT SOMEWHERE ELSE - a Reset, a Spawn, a port or vessel switch, each a new boat to the step (`boat`): what the
+    last one passed is not hers. The passes, the strikes and the last pass begin again, and the pass she was taken out of
+    the middle of is no pass - the jump opened from the buoy, she did not. One exception: a STRIKE she had made and not
+    yet opened from is still written down, for the session log. The buoys are kept, and where they lie. (2026-12-14: a
+    card at Bellingham read "Erie Harbor No Wake Buoy 143.2 m", two port switches on - and that pass was a Reset's jump.)
   * NOTHING ELSE READS THE TRUE POSITIONS. The planner, the guard, the punch and the chart keep the charted ones: this
     rehearses the chart's own error against the margins the console plans with; it is not a model she is steered by.
 
@@ -99,6 +104,7 @@ class SimBuoys:
         self._passes = []            # the latest PASSES_KEPT passes, oldest first
         self._n_passes = 0
         self._strikes = 0
+        self._boat = None            # the boat the last step was for: another is one put down somewhere (_put_down)
         self.error = None            # the last step's failure, if it failed (the console's tick never does)
 
     # -- the buoys -------------------------------------------------------------------------------------------------- #
@@ -159,15 +165,20 @@ class SimBuoys:
                 b["lon"] + b["de"] / (M_PER_DEG * math.cos(math.radians(b["lat"]))))
 
     # -- a step ----------------------------------------------------------------------------------------------------- #
-    def step(self, dt, lat, lon, hdg_deg, field, loa_m, beam_m, wall=None):
+    def step(self, dt, lat, lon, hdg_deg, field, loa_m, beam_m, wall=None, boat=None):
         """Advance `dt` seconds with her at (lat, lon) on `hdg_deg`: lay the buoys near her, watch the passes. `field`
-        is the stream: field(lat, lon) -> (kn, set deg) or None. Returns the passes finished on this step."""
+        is the stream: field(lat, lon) -> (kn, set deg) or None. `boat` is the simulator the step is for: another than the
+        last step's is a boat put down somewhere, not sailed there (_put_down). Returns the passes finished on this
+        step."""
         if not (_finite(lat) and _finite(lon)):
             return []
         dt = max(0.0, float(dt)) if _finite(dt) else 0.0
         done = []
         with self._lock:
             self._t += dt
+            if boat is not self._boat:
+                self._boat = boat
+                done = self._put_down(wall)
             self._pos = (lat, lon)
             if not self._b:
                 return done
@@ -211,6 +222,17 @@ class SimBuoys:
                     done.append(self._record(b, p, wall))
                     b["pass"] = {"done": True, "far": c}
         return done
+
+    def _put_down(self, wall):
+        """A NEW BOAT: what the last one passed is not hers, and the passes begin again (the module's header). Returns the
+        strike she was taken from the middle of, if there was one, for the session log."""
+        cut = []
+        for b in self._b.values():
+            p, b["pass"] = b["pass"], None
+            if p is not None and not p.get("done") and p["min"] < BUOY_BODY_M:
+                cut.append(self._record(b, p, wall))
+        self._passes, self._n_passes, self._strikes = [], 0, 0
+        return cut
 
     def _lay(self, b, field):
         """Ease buoy `b` toward where the stream at it lays it."""

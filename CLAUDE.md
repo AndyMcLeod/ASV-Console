@@ -143,6 +143,11 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-14: three checks no longer fail for reasons of their own** - `stream_fusion.py` 20 read the operator's cached
   forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock. A check waits for the thing it asks about, and a
   suite gets folders of its own, the forecast's (`currents.CACHE`) included.
+- **2026-12-14: every Reset and every move starts the live readings over** (the operator's word). `Engine.connect` tells the
+  water level, the weather, the water density and the current where each new simulator is put down (`put_down`): read at
+  once, the poll from zero, and what was read in other water dropped there and then; the same water's stands until the new
+  reading lands. Her passes by the simulator's buoys start over with the boat (`tests/reading_age.py` 13p-13w,
+  `tests/run_link_control.py` 25, `tests/sim_buoys.py` 4i-4n).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

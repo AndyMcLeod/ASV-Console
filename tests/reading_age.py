@@ -122,6 +122,47 @@ runs it; 16 caught here, none by a throw alone:
   * the tab not cut to 8 characters                                 -> 13n
   * the port route names no tab                                     -> 13n
   * the Water m route names no tab                                  -> 13n
+
+PROVEN BY MUTATION, 2026-12-14 (every live reading starts over where she is put down; the operator: "On all mission
+area moves and mission resets can the realtime data be reset and timers restarted") - 34 mutations RUN against this
+suite, each one change in a sidecar copy of the app (ASV_APP), 34 caught:
+  * the weather not read again at once                         -> 13q, 13s
+  * another water's weather kept                               -> 13r, 13s, 13t
+  * the same water's weather dropped                           -> 13q
+  * a weather read in flight kept when it lands                -> 13r, 13s
+  * the old weather reading left standing                      -> 13r, 13s, 13t
+  * the old place's weather failure left standing              -> 13r
+  * the weather told on a real link                            -> 13u2
+  * the weather's place not taken                              -> 13q, 13s, 13t
+  * the weather's fetch time kept (the density then not woken) -> 13s
+  * the density not woken by the weather's first reading       -> 13p, 13q, 13s
+  * the density woken by every weather reading                 -> 13q
+  * the density woken with no water temperature to give it     -> 13t
+  * the density not read again at once                         -> 13q, 13s, 13t, 13u
+  * another water's density kept                               -> 13u
+  * the same water's density dropped                           -> 13q
+  * a density read in flight kept when it lands                -> 13u
+  * the old density reading left standing                      -> 13u
+  * the old place's density failure left standing              -> 13u
+  * the density told on a real link                            -> 13u2
+  * the density's place not taken                              -> 13q, 13s, 13u
+  * the water level not read again at once                     -> 13v, 13v2
+  * another water's level kept                                 -> 13v2
+  * the same water's level dropped                             -> 13v
+  * the place still said to be a real boat's                   -> 13v3
+  * the tide chart kept                                        -> 13v
+  * the station predictions not told where she is              -> 13w
+  * the station predictions not asked for again                -> 13w
+  * a current worked out for the old place kept when it lands  -> 13w
+  * the old current reading left standing                      -> 13w
+  * the same water's current dropped                           -> 13w
+  * another water's current kept                               -> 13w
+  * the old current's sample time kept                         -> 13w
+  * the old place's current failure left standing              -> 13w
+  * the loop hands the pass no count                           -> 13w
+Three of them passed the first run (the same water's density dropped, the density woken with no temperature, the place
+still a real boat's): 13q holds the density's read as well now, 13t lands the weather after it, and 13v3 puts her down
+near by too. The weather's, the density's and the level's were all run again on the suite as it stands.
 """
 
 import calendar
@@ -880,6 +921,302 @@ try:
             _m._stop.set()
             _m._force.set()
         A.ENV, A.DENSITY, A.fetch_density = real_ENV, real_DENSITY, real_fetch_density
+
+    # ── 13p-13w. EVERY LIVE READING STARTS OVER WHERE SHE IS PUT DOWN (the operator, 2026-12-14: "The mission status card
+    # mistakenly holds onto a buoy even though the mission area moves", then "On all mission area moves and mission resets
+    # can the realtime data be reset and timers restarted"). Seven minutes after a switch from Cape Canaveral to Bellingham
+    # the Density row still rested on buoy 41113 off Canaveral, 23.4 C: the first fix at the new base wakes both monitors at
+    # once, and the density's read took the weather's LAST reading, the old base's. put_down is what Engine.connect() tells
+    # each monitor with every new simulator (that wiring is tests/run_link_control.py 25-25c): read again at once, the poll
+    # from zero, and what was read in other water gone there and then. The poll is 30 s here, so a read inside a check is
+    # the move's own, or the weather's landing.
+    OLD_PORT, NEW_PORT, NEAR_OLD = (28.451, -80.524), (48.743, -122.493), (28.470, -80.524)      # (NEAR_OLD: 2.1 km)
+    CANAVERAL = {"c": 23.38, "stations": [{"id": "41113", "dist_km": 5.8}]}
+    BELLINGHAM = {"c": 8.9, "stations": [{"id": "46118", "dist_km": 6.5}]}
+    mv = {"n": 0, "hold": None, "held": 0, "wt": True}
+    md = {"asked": [], "hold": None}
+
+    def weather_at(lat, lon):
+        mv["n"] += 1
+        gate = mv["hold"]
+        if gate is not None:
+            mv["held"] += 1
+            gate.wait(5.0)
+        new = lat > 40
+        return {"ok": True, "source": "buoy", "note": "NDBC buoys", "sea": None, "obs_t": time.time() - 600,
+                "wind": {"dir_from_deg": 200.0, "speed_kn": 16.7 if new else 5.0, "speed_ms": 8.57 if new else 2.57},
+                "station": "46118" if new else "41113", "stations": [{"id": "46118" if new else "41113", "dist_km": 6.0}],
+                "water_temp": (BELLINGHAM if new else CANAVERAL) if mv["wt"] else None,
+                "buoys": [{"id": "46118" if new else "41113", "dist_km": 6.0, "WSPD": 4.0}]}
+
+    def density_at(lat, lon, buoy_temp=None):
+        md["asked"].append((round(lat), (buoy_temp or {}).get("c")))
+        gate = md["hold"]
+        if gate is not None:
+            gate.wait(5.0)
+        return {"ok": True, "rho": 1024.0, "salinity": {"psu": 35.0, "source": "estimate"},
+                "temp": dict(buoy_temp, source="buoy") if buoy_temp else {"c": 15.0, "source": "estimate"},
+                "estimated": True, "obs_t": None, "note": "UNESCO EOS-80 at the surface"}
+
+    A.fetch_environment, A.fetch_density = weather_at, density_at
+    ME, MD = SwitchEnv(), SwitchDensity()
+    A.ENV, A.DENSITY = ME, MD
+    try:
+        def fix(p):                              # as the engine feeds a simulator's fix: the weather, then the density
+            ME.update_position(*p)
+            MD.update_position(*p)
+
+        def temp():
+            return (MD.snapshot().get("temp") or {}).get("c")
+
+        mv["hold"] = _th.Event()                 # (the weather lands after the density's read, as it did at Bellingham)
+        fix(OLD_PORT)
+        until(lambda: temp() is not None and mv["held"] >= 1, 3.0)
+        guess = temp()
+        gate, mv["hold"] = mv["hold"], None
+        gate.set()
+        mv["held"] = 0
+        first = until(lambda: ME.snapshot().get("ok") and temp() == 23.38, 3.0)
+        check("13p. THE BUOYS' WATER TEMPERATURE REACHES THE DENSITY AT THE FIRST READING: both monitors wake on the first fix, "
+              "and when the weather lands after the density's own read the density is read again, at once - not at its poll, "
+              "ten minutes on", lambda: guess == 15.0 and first,
+              lambda: "estimated %s, then %s, asked %s" % (guess, temp(), md["asked"]))
+        def down(p):                             # as Engine.connect() tells them
+            ME.put_down(*p)
+            MD.put_down(*p)
+
+        time.sleep(0.3)
+        n0, d0 = mv["n"], len(md["asked"])
+        mv["hold"], md["hold"] = _th.Event(), _th.Event()      # (both held: a read back at once hid what was dropped)
+        down(NEAR_OLD)                           # a Reset back to her dock, 2 km off
+        near_read = until(lambda: mv["held"] >= 1 and len(md["asked"]) == d0 + 1, 2.0)      # both read again at once ...
+        near_kept = (ME.snapshot().get("station"), temp())                                  # ... and what stands meanwhile
+        for held in (mv, md):
+            gate, held["hold"] = held["hold"], None
+            gate.set()
+        time.sleep(0.3)
+        mv["held"] = 0
+        n1, d1 = mv["n"], len(md["asked"])
+        ME.refresh_now()                         # the weather read again where she is: no reason to read the density
+        again = until(lambda: mv["n"] == n1 + 1, 2.0)
+        time.sleep(0.3)
+        check("13q. RESET AT HER DOCK (put down 2 km off): the weather and the density are both read again at once, their polls "
+              "from zero - and what they held, the same water's, stands until then; the weather's later readings wake no "
+              "density read", lambda: near_read and near_kept == ("41113", 23.38) and n1 == n0 + 1 and d1 == d0 + 1
+              and again and len(md["asked"]) == d1 and ME._pos == NEAR_OLD and MD._pos == NEAR_OLD,
+              lambda: "read at once %s, meanwhile %s; weather reads %d, %d, %d; density reads %d, %d, %d"
+              % (near_read, near_kept, n0, n1, mv["n"], d0, d1, len(md["asked"])))
+        mv["hold"] = _th.Event()
+        ME.refresh_now()                         # a read at the OLD place in flight ...
+        in_flight = until(lambda: mv["held"] >= 1, 2.0)
+        old_gate, mv["hold"] = mv["hold"], _th.Event()
+        d1 = len(md["asked"])
+        ME._error = "OSError: the last read at the old place failed"
+        down(NEW_PORT)                           # ... and she is put down at the new one
+        at_once = (ME.snapshot(), ME.water_temp(), ME.buoys(), ME.field())
+        rho_gone = until(lambda: len(md["asked"]) > d1, 2.0)
+        old_gate.set()                           # the old place's read lands ...
+        until(lambda: mv["held"] >= 2, 2.0)      # (... and the new place's is in flight)
+        landed_old = (ME.snapshot().get("station"), ME.water_temp())
+        asked_before = list(md["asked"][d1:])
+        mv["hold"].set()                         # ... and now the new place's
+        new_in = until(lambda: ME.snapshot().get("station") == "46118" and temp() == 8.9, 2.0)
+        asked_all = list(md["asked"][d1:])
+        check("13r. PUT DOWN SOMEWHERE ELSE (a port switch, a Spawn across the country) SHE LEAVES THE OLD PLACE'S WEATHER "
+              "BEHIND, at once: no wind, no buoy and no buoy row of it, 'reading the nearest buoys' said until the new "
+              "place's is in; and a read in flight there is not kept when it lands",
+              lambda: in_flight and at_once[0].get("ok") is False and at_once[0].get("wind") is None
+              and at_once[0].get("station") is None and at_once[0].get("note") == "reading the nearest buoys"
+              and at_once[0].get("age_s") is None and at_once[1:] == (None, [], None) and landed_old == (None, None),
+              lambda: "in flight %s; at once %s; after the old read landed %s" % (in_flight, at_once, landed_old))
+        check("13s. ... AND SO DOES THE WATER DENSITY: it is never worked out from the old place's buoys, and is read again "
+              "with the new place's once they are in - not at its poll",
+              lambda: rho_gone and new_in and asked_before and all(q == (49, None) for q in asked_before)
+              and asked_all[-1] == (49, 8.9) and not any(q[1] == 23.38 for q in asked_all),
+              lambda: "read there %s before the weather was in, %s in all; now %s" % (asked_before, asked_all, temp()))
+        mv["hold"], mv["wt"] = _th.Event(), False      # buoys that report no water temperature, landing after the density's read
+        d2 = len(md["asked"])
+        mv["held"] = 0
+        down(OLD_PORT)
+        until(lambda: mv["held"] >= 1 and len(md["asked"]) > d2 and temp() == 15.0, 2.0)
+        gate, mv["hold"] = mv["hold"], None
+        gate.set()
+        until(lambda: ME.snapshot().get("station") == "41113", 2.0)
+        time.sleep(0.3)
+        dens_gone = (temp(), len(md["asked"]) - d2)
+        check("13t. CONTROL - where the buoys report no water temperature their landing wakes nothing: one density read, its "
+              "own estimate", lambda: dens_gone == (15.0, 1), lambda: "temperature %s, %d read(s)" % dens_gone)
+        # the density's own reading goes with the move, and so does one in flight: the old place's answer, then the new's
+        dg = {"n": 0, "gates": [_th.Event(), _th.Event()]}
+
+        def held_density(lat, lon, buoy_temp=None):
+            dg["n"] += 1
+            dg["gates"][min(dg["n"], 2) - 1].wait(5.0)
+            return dict(density_at(lat, lon, buoy_temp), rho=1021.0 if lat < 40 else 1025.0)
+
+        A.fetch_density = held_density
+        MD.refresh_now()                         # a read at the old place in flight ...
+        d_flight = until(lambda: dg["n"] == 1, 2.0)
+        MD._error = "OSError: the last read at the old place failed"
+        down(NEW_PORT)                           # ... and she is put down at the new one
+        gone = (MD.snapshot(), MD.rho())
+        dg["gates"][0].set()                     # the old place's lands ...
+        until(lambda: dg["n"] >= 2, 2.0)
+        d_landed = (MD.snapshot().get("ok"), MD.rho())
+        dg["gates"][1].set()                     # ... and the new one's
+        d_new = until(lambda: MD.rho() == 1025.0, 2.0)
+        check("13u. the density's own reading is dropped at the move too - 'reading the nearest stations', and the physics' "
+              "fallback until the new place's is in - and one in flight there is not kept when it lands",
+              lambda: d_flight and gone[0].get("ok") is False and gone[0].get("rho") is None
+              and gone[0].get("note") == "reading the nearest stations" and gone[1] == A.RHO_WATER
+              and d_landed == (False, A.RHO_WATER) and d_new,
+              lambda: "at once %s; after the old one landed %s; then %s" % (gone, d_landed, MD.rho()))
+        ME.set_active(False)                     # a real link: put_down is the simulator's, as a fix is
+        MD.set_active(False)
+        down(OLD_PORT)
+        check("13u2. CONTROL - on a real link neither takes it: no place, no reading, simulator only",
+              lambda: ME._pos is None and MD._pos is None and ME.snapshot().get("source") == "off"
+              and MD.snapshot().get("source") == "off", lambda: "%s, %s" % (ME._pos, MD._pos))
+    finally:
+        for _m in (ME, MD):
+            _m._stop.set()
+            _m._force.set()
+        A.ENV, A.DENSITY, A.fetch_density = real_ENV, real_DENSITY, real_fetch_density
+
+    # 13v. THE WATER LEVEL, its surge and the tide chart
+    pv = {"n": 0, "tides": 0, "hold": None, "held": 0}
+
+    def level_there(lat, lon, *_more):
+        pv["n"] += 1
+        gate = pv["hold"]
+        if gate is not None:
+            pv["held"] += 1
+            gate.wait(5.0)
+        return {"ok": True, "offset_m": 1.95 if lat > 40 else 0.42, "t": None, "station": "9449424" if lat > 40 else "8721604",
+                "lake": True}
+
+    def tides_there(lat, lon, *_more):
+        pv["tides"] += 1
+        return {"ok": True, "n": pv["tides"]}
+
+    real_fwl, real_surge, real_tides = A.fetch_water_level, A.surge_outlook, A.fetch_tide_series
+    A.fetch_water_level, A.fetch_tide_series = level_there, tides_there
+    A.surge_outlook = lambda res, pos=None: {"ok": True, "note": "surge read at %d" % round(pos[0])}
+
+    class DownWater(A.WaterLevel):
+        POLL_S = 30.0
+
+    PW = DownWater()
+    lvl = lambda: PW.snapshot().get("offset_m")                                              # noqa: E731
+    sur = lambda: (PW.snapshot().get("surge") or {}).get("note")                             # noqa: E731
+    try:
+        PW.update_position(*OLD_PORT)
+        until(lambda: lvl() == 0.42 and sur() == "surge read at 28", 2.0)
+        tide1, tide_again = PW.tide_series().get("n"), PW.tide_series().get("n")             # (cached five minutes)
+        n0, pv["hold"] = pv["n"], _th.Event()
+        PW.put_down(*NEAR_OLD)
+        w_near = until(lambda: pv["held"] >= 1, 2.0)         # read again at once ...
+        w_kept = (lvl(), sur())                              # ... the same water's standing meanwhile
+        gate, pv["hold"] = pv["hold"], None
+        gate.set()
+        time.sleep(0.2)
+        tide2 = PW.tide_series().get("n")
+        check("13v. THE WATER LEVEL: Reset at her dock, it is read again at once and what it held stands until then; and the "
+              "tide chart's five minutes start over", lambda: w_near and w_kept == (0.42, "surge read at 28")
+              and pv["n"] == n0 + 1 and (tide1, tide_again, tide2) == (1, 1, 2) and PW._pos == NEAR_OLD,
+              lambda: "read at once %s, meanwhile %s, reads %d -> %d, tide charts %s" % (w_near, w_kept, n0, pv["n"],
+                                                                                          (tide1, tide_again, tide2)))
+        pv["held"], pv["hold"] = 0, _th.Event()
+        PW.refresh_now()                                     # a read at the old place in flight ...
+        until(lambda: pv["held"] >= 1, 2.0)
+        PW.put_down(*NEW_PORT)                               # ... and she is put down at the new one
+        w_gone = (lvl(), PW.snapshot().get("source"), sur())
+        gate, pv["hold"] = pv["hold"], _th.Event()
+        gate.set()
+        until(lambda: pv["held"] >= 2, 2.0)
+        w_landed = (lvl(), PW.snapshot().get("source"))
+        pv["hold"].set()
+        w_new = until(lambda: lvl() == 1.95 and sur() == "surge read at 49", 2.0)
+        check("13v2. ... and put down in other water the old level and its surge go at once - no harbor's level on another's "
+              "chart - one in flight there is not kept when it lands, and the new place's is read at once",
+              lambda: w_gone == (None, "none", "waiting for a tide station") and w_landed == (None, "none") and w_new,
+              lambda: "at once %s; after the old one landed %s; new %s" % (w_gone, w_landed, w_new))
+        pv["hold"] = None
+        PW.set_manual(0.8)
+        PW.put_down(*OLD_PORT)
+        w_man = (lvl(), PW.snapshot().get("source"))
+        PW.update_position(*OLD_PORT, real=True)
+        was_real = PW._pos_real
+        PW.put_down(*NEAR_OLD)                               # (2 km off: further, and forget_position says it already)
+        w_sim = (was_real, PW._pos_real, PW._pos == NEAR_OLD)
+        check("13v3. CONTROL - the operator's own level (the Water m box) is no reading: kept, as at any Reset; and the place "
+              "is a simulator's, though a real boat reported the last one", lambda: w_man == (0.8, "manual")
+              and w_sim == (True, False, True), lambda: "%s; real %s" % (w_man, w_sim))
+    finally:
+        PW._stop.set()
+        PW._force.set()
+        A.fetch_water_level, A.surge_outlook, A.fetch_tide_series = real_fwl, real_surge, real_tides
+
+    # 13w. THE CURRENT: the reading, the look for a cycle and the station predictions
+    cu = {"n": 0, "looks": 0, "told": [], "hold": None, "held": 0}
+
+    class DownCurrents(A.CurrentsMonitor):
+        POLL_S = SAMPLE_S = 30.0
+
+        def _ensure_cycle(self, lat, lon):
+            cu["looks"] += 1
+            return None
+
+        def _sample(self, lat, lon):
+            cu["n"] += 1
+            gate = cu["hold"]
+            if gate is not None:
+                cu["held"] += 1
+                gate.wait(5.0)
+            return {"ok": True, "source": "fake", "speed_kn": 2.0 if lat > 40 else 1.0, "set_deg": 90.0, "projected_h": 0.0}
+
+    class ToldSources:
+        def update_position(self, lat, lon):
+            cu["told"].append((lat, lon))
+
+        def refresh_now(self):
+            cu["told"].append("again")
+
+    PC = DownCurrents("sscofs")
+    PC.disable_sources()
+    PC._sources = ToldSources()
+    kn = lambda: PC.snapshot().get("speed_kn")                                               # noqa: E731
+    try:
+        PC.update_position(*OLD_PORT)
+        until(lambda: kn() == 1.0, 2.0)
+        n0, l0, cu["hold"] = cu["n"], cu["looks"], _th.Event()
+        del cu["told"][:]
+        at_dock = (OLD_PORT[0] + 0.005, OLD_PORT[1])         # 0.6 km
+        PC.put_down(*at_dock)
+        c_near = until(lambda: cu["held"] >= 1, 2.0)
+        c_kept, c_told = kn(), list(cu["told"])
+        PC._error = "OSError: the last pass at the old place failed"
+        PC.put_down(*NEW_PORT)                               # ... and that reading still in flight, put down elsewhere
+        c_gone = PC.snapshot()
+        gate, cu["hold"] = cu["hold"], _th.Event()
+        gate.set()
+        until(lambda: cu["held"] >= 2, 2.0)
+        c_landed = PC.snapshot().get("ok")
+        cu["hold"].set()
+        c_new = until(lambda: kn() == 2.0, 2.0)
+        check("13w. THE CURRENT: Reset at her dock the stream is worked out again at once - the cycle looked for, the station "
+              "predictions asked again - and what it held stands until then; put down in other water it goes at once, "
+              "'reading the stream where she was put down', and one in flight is not kept when it lands",
+              lambda: c_near and c_kept == 1.0 and c_told == [at_dock, "again"] and cu["looks"] == l0 + 2
+              and c_gone.get("ok") is False and c_gone.get("speed_kn") is None and c_gone.get("age_s") is None
+              and c_gone.get("note") == "reading the stream where she was put down" and c_gone.get("source") == "sscofs"
+              and c_gone.get("sampled_t") is None and c_gone.get("monitor_error") is None
+              and c_landed is False and c_new and cu["n"] == n0 + 2,
+              lambda: "at once %s, meanwhile %s kn, told %s, looks %d -> %d | elsewhere %s; landed ok=%s; new %s, %d -> %d"
+              % (c_near, c_kept, c_told, l0, cu["looks"], (c_gone.get("ok"), c_gone.get("note")), c_landed, c_new, n0, cu["n"]))
+    finally:
+        PC._stop.set()
+        PC._force.set()
 
     # ── 13l. A CHANGE OF BASE WITH NO LINK FORGETS WHERE SHE WAS (the review of b664da5) ─────────────────────────────
     # The water level's position for her is the last fix fed, and with no link up that is the old base's: the level read

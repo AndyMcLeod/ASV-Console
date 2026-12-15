@@ -343,7 +343,7 @@ c.push(STEPS([
   "Check the Nogo row (6.2.1): its floor is now the new vessel's draft plus her under-keel clearance.",
   "On any other chart tab that had a Punch Out on its card, press Punch Out again before Add to plan.",
 ]));
-c.push(P("A vessel switch, and a change of operating port, is the same power-cycle as Reset: she comes up fresh at the spawn, SAFE, with no plan, and HOME is set again where she comes up. A Home you set by hand, a recovery point chosen as Home, and a launch grant are all dropped, as they are at a Reset."));
+c.push(P("A vessel switch, and a change of operating port, is the same power-cycle as Reset: she comes up fresh at the spawn, SAFE, with no plan, and HOME is set again where she comes up. A Home you set by hand, a recovery point chosen as Home, and a launch grant are all dropped, as they are at a Reset. In the simulator the live readings start over too (8.6)."));
 c.push(P("**Every chart tab follows the switch**, whichever tab made it: within a frame the others read the new hull, plan and guard for her, and say so. A Punch Out on their card was cut for the old hull: it is thrown away, and Add to plan says so until you press Punch Out again."));
 
 // 6 ---------------------------------------------------------------------------
@@ -956,6 +956,7 @@ c.push(P("It lies at the edge of its circle in a stream of 1 knot or more, that 
 c.push(P("The chart draws each buoy that lies off its charted position as an orange ring, with a dashed line back to where it is charted. A mooring buoy moves within its own circle, with no boat modeled on it; a buoy whose depth the chart does not give stays where it is charted."));
 c.push(P("**Her passes by them.** As she passes a buoy the simulator writes down, in the session log, her hull's least clearance from where the buoy really lay and from where it is charted, how far off its charted position it lay, and its circle."));
 c.push(P("The BUOYS row on the vessel-status card (4.3) reads the last pass: the buoy, her clearance from where it lay and, in brackets, from its charted position. A pass within a meter of her hull is a STRIKE: the row counts it and the banner says it. The planner, the clearance guard and Punch Out still use the charted positions: the drift tests the margins they plan with, and does not steer her."));
+c.push(P("Her passes and strikes are counted from where she was last put down. A Reset, a Spawn here, and a change of port or vessel start them over, and the row reads `no pass yet`; the session log keeps every pass."));
 
 // 8 ---------------------------------------------------------------------------
 c.push(H1("8  Direct behaviors"));
@@ -1089,6 +1090,9 @@ c.push(TBL(["Control", "Does"], [
 ], [1500, 7860]));
 
 c.push(P("After a Reset the page reloads itself fresh, as if the console had been shut down and restarted, so the track and the plan are gone from the chart."));
+c.push(P("**The live readings start over** at a Reset, a Spawn here, and a change of port or vessel. The wind and sea, the water density, the water level with its surge, and the current are read again at once where she is put down, and their timers start from zero."));
+c.push(P("What was read in other water is dropped at once, and the row shows no reading, usually for a few seconds, until the new one is in. What was read close by stays up until then, its age beside it. The Buoys row reads `no pass yet` until she passes a buoy there (7.4.3)."));
+c.push(P("A water level you typed is yours, not a reading: a Reset keeps it, and a change of port clears it (7.2)."));
 c.push(H3("8.6.1  Putting the boat somewhere else"));
 c.push(P("In the simulator, to put the boat where you want her:"));
 c.push(STEPS([

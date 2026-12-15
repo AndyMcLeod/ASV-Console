@@ -15,13 +15,31 @@ WHAT IT HOLDS THE SOURCE TO:
   4  a PASS: her hull's least clearance from where the buoy lay, written down ONCE when she has opened PASS_DONE_M from
      it - with the clearance from its charted position, how far off it lay, its circle - and a STRIKE under
      BUOY_BODY_M; she comes back to it: a second pass; she leaves PASS_NEAR_M mid-pass: written down then;
+     and SHE IS PUT SOMEWHERE ELSE (a new boat: Reset, Spawn, a port or vessel switch): that is no pass, and the passes
+     and strikes begin again - but a strike she had made and not yet opened from is written down all the same;
   5  the store: a list, or refused; a bad buoy skipped and counted; a circle capped at R_MAX_M; a buoy held keeps where
      it lies when it is sent again; past MAX_BUOYS the furthest from her go; a stream that throws is no stream;
   6  the frame's block: the buoys laid SHOW_MIN_M or more off, the passes, the strikes, the latest passes;
   7  THE CONSOLE (a simulator on a scratch port, its own state folder): /api/sim/buoys refuses what is not a list, takes
-     a list, and the frame carries `sim_buoys`; a calm run lays no buoy off its charted position; a pass is in the frame
-     and in the session log (`sim_buoy_pass`), and the command record carries a COUNT, not the list; the route is the
-     simulator's only (its source).
+     a list, and the frame carries `sim_buoys`; a calm run lays no buoy off its charted position; a pass she makes is in
+     the frame and in the session log (`sim_buoy_pass`), and the command record carries a COUNT, not the list; the route
+     is the simulator's only (its source); and spawned away, or Reset beside a buoy, the frame names no buoy she passed
+     before it and the session log gains no pass.
+
+PROVEN BY MUTATION, 2026-12-14 (every live reading starts over where she is put down; the operator: "On all mission
+area moves and mission resets can the realtime data be reset and timers restarted") - 11 mutations RUN against this
+suite, each one change in a sidecar copy of the app (ASV_APP), 11 caught:
+  * a new simulator never seen as a new boat                         -> 4i, 4j, 4k, 4l, 7j, 7h
+  * every pass under way written down at the move, not only a strike -> 4i, 7h
+  * a strike under way lost at the move                              -> 4l
+  * the pass under way kept across the move                          -> 4i, 4j, 4k, 7j, 7h
+  * the latest passes kept                                           -> 4j, 4l, 7j
+  * the count of passes kept                                         -> 4j, 4k, 4l, 7j
+  * the count of strikes kept                                        -> 4j, 4l
+  * every step taken for a new boat's                                -> 4i, 4j, 4k, 4m, 7g, 7h
+  * the strike under way not handed back for the session log         -> 4l
+  * a pass already written down written again                        -> a throw (no least clearance to read)
+  * the console's tick does not say whose step it is                 -> 7j, 7h
 
   python -I tests/sim_buoys.py      # exit 0 = pass
 """
@@ -202,11 +220,71 @@ s = SB.SimBuoys()
 s.load([{"lat": P[0], "lon": P[1], "r": 0, "name": "N 4"}])
 run_line(s, 10, -100, 0)                                # she comes up to it ...
 lat, lon = at(0, 400)
-left = s.step(1.0, lat, lon, 90, lambda la, lo: None, 10, 4, wall=0.0)   # ... and is gone (a spawn elsewhere)
+left = s.step(1.0, lat, lon, 90, lambda la, lo: None, 10, 4, wall=0.0)   # ... and is out of reach on the next step
 check("4g. she leaves PASS_NEAR_M mid-pass: the pass is written down then", len(left) == 1 and left[0]["hull_m"] == 8.0,
       left)
 check("4h. ... and only then: nothing more as she stays away",
       not s.step(1.0, lat, lon, 90, lambda la, lo: None, 10, 4) and s.telemetry()["passes"] == 1)
+
+# SHE IS PUT SOMEWHERE ELSE (the operator, 2026-12-14: "The mission status card mistakenly holds onto a buoy even though the
+# mission area moves"). At Bellingham the row still read "Erie Harbor No Wake Buoy 143.2 m": the passes outlived the Resets
+# and the two port switches since - and that pass was no pass, but the jump of the Reset itself. A NEW BOAT is what the step
+# is told (`boat`: each simulator link's own SimVcu): what the last one passed is not hers.
+NONE = lambda la, lo: None                               # noqa: E731 - no stream
+BOAT1, BOAT2 = object(), object()
+s = SB.SimBuoys()
+s.load([{"lat": P[0], "lon": P[1], "r": 20, "name": "No Wake"}, {"lat": at(0, 900)[0], "lon": P[1], "r": 0, "name": "G 1"}])
+for x in range(-300, 301):                               # the first boat strikes one ...
+    lat, lon = at(x, -20)
+    s.step(1.0, lat, lon, 90, stream(2.0, 180), 10, 4, wall=0.0, boat=BOAT1)
+for x in range(300, 20, -1):                             # ... and is 40 m from it again, nearer every second
+    lat, lon = at(x, 20)
+    s.step(1.0, lat, lon, 270, stream(2.0, 180), 10, 4, wall=0.0, boat=BOAT1)
+tel1 = s.telemetry()
+lat, lon = at(0, 1000)
+jump = s.step(1.0, lat, lon, 90, stream(2.0, 180), 10, 4, wall=0.0, boat=BOAT2)     # a Reset: another boat, 1 km off
+tel2 = s.telemetry()
+check("4i. put somewhere else mid-pass (a new boat - Reset, Spawn, a port or vessel switch): that is NO pass of the buoy "
+      "she was taken from", tel1["passes"] == 1 and jump == [], (tel1["passes"], jump))
+check("4j. ... and what the last boat passed is gone from the frame - passes 0, strikes 0, no last pass - with the buoys "
+      "still held, and where they lay", tel1["strikes"] == 1 and tel1["last"][-1]["name"] == "No Wake"
+      and (tel2["passes"], tel2["strikes"], tel2["last"]) == (0, 0, []) and tel2["held"] == 2
+      and near(s._b[SB._key(*P)]["dn"], -20), tel2)
+got = []
+for x in range(0, 200):                                  # the new boat's own pass, 98 m past G 1
+    lat, lon = at(x, 1000)
+    got += s.step(1.0, lat, lon, 90, stream(2.0, 180), 10, 4, wall=0.0, boat=BOAT2)
+check("4k. ... the new boat's own pass is her first", len(got) == 1 and got[0]["name"] == "G 1" and got[0]["n"] == 1
+      and got[0]["hull_m"] == 98.0 and s.telemetry()["passes"] == 1, got)
+s = SB.SimBuoys()
+s.load([{"lat": P[0], "lon": P[1], "r": 0, "name": "R 10"}])
+for x in range(-100, 6):                                 # over it, and 5 m on: a strike, not opened from yet
+    lat, lon = at(x, 0)
+    s.step(1.0, lat, lon, 90, NONE, 10, 4, wall=0.0, boat=BOAT1)
+lat, lon = at(0, 5000)
+cut = s.step(1.0, lat, lon, 90, NONE, 10, 4, wall=7.0, boat=BOAT2)
+tel = s.telemetry()
+check("4l. a STRIKE she had made and not opened from when she was put somewhere else is written down all the same, for "
+      "the session log - and is not the new boat's", len(cut) == 1 and cut[0]["strike"] is True and cut[0]["name"] == "R 10"
+      and cut[0]["t"] == 7.0 and (tel["passes"], tel["strikes"], tel["last"]) == (0, 0, []), (cut, tel))
+s = SB.SimBuoys()
+s.load([{"lat": P[0], "lon": P[1], "r": 0, "name": "R 12"}])
+n = 0
+for x in range(-100, 60):                                # over it and 60 m on: the strike is written down ...
+    lat, lon = at(x, 0)
+    n += len(s.step(1.0, lat, lon, 90, NONE, 10, 4, wall=0.0, boat=BOAT1))
+lat, lon = at(0, 5000)
+again = s.step(1.0, lat, lon, 90, NONE, 10, 4, wall=0.0, boat=BOAT2)
+check("4m. ... and one already written down is not written twice", n == 1 and again == [], (n, again))
+s = SB.SimBuoys()
+for x in range(-100, 6):
+    lat, lon = at(x, 0)
+    s.step(1.0, lat, lon, 90, NONE, 10, 4, boat=BOAT1)
+s.load([{"lat": P[0], "lon": P[1], "r": 0, "name": "R 14"}])
+lat, lon = at(0, 5000)
+s.step(1.0, lat, lon, 90, NONE, 10, 4, boat=BOAT2)       # put there with the list just in: nothing was passed
+check("4n. a boat put down before any buoy was near her: nothing is written, the buoys held",
+      s.telemetry()["passes"] == 0 and s.telemetry()["held"] == 1, s.telemetry())
 
 # ── 5. THE STORE ────────────────────────────────────────────────────────────────────────────────────────────────────
 s = SB.SimBuoys()
@@ -334,15 +412,31 @@ try:
     sb = (st.get("status") or {}).get("sim_buoys") or {}
     check("7f. the frame carries the block: 2 held, 1 near her, and in a calm run none laid off its charted position",
           sb.get("held") == 2 and sb.get("near") == 1 and sb.get("off") == [] and sb.get("passes") == 0, sb)
-    away = (here[0] + 0.01, here[1] + 0.01)                  # over a kilometer off: she leaves the buoy behind
-    api(port, "/api/cmd/spawn", {"lat": away[0], "lon": away[1]})
-    st = wait_for(port, lambda s: ((s.get("status") or {}).get("sim_buoys") or {}).get("passes") == 1)
+    # (she passes it under way: 300 m east, a straight line, the buoy opening from 40 m abeam)
+    armed = api(port, "/api/cmd/arm", {"on": True})
+    sent = api(port, "/api/cmd/goto", {"lat": here[0], "lon": here[1] + 300 / (SB.M_PER_DEG * math.cos(math.radians(here[0])))})
+    st = wait_for(port, lambda s: ((s.get("status") or {}).get("sim_buoys") or {}).get("passes") == 1, limit=90)
     sb = (st.get("status") or {}).get("sim_buoys") or {}
     last = (sb.get("last") or [{}])[-1]
-    check("7g. spawned away, she left it mid-pass: the pass is in the frame - R 8, under 40 m from her hull, "
-          "laid 0 m off its charted position", sb.get("passes") == 1 and last.get("name") == "R 8"
-          and 30 <= (last.get("hull_m") or -1) < 40 and last.get("off_m") == 0.0 and last.get("strike") is False, last)
+    check("7g. she runs past it: the pass is in the frame - R 8, under 40 m from her hull, laid 0 m off its charted position",
+          sb.get("passes") == 1 and last.get("name") == "R 8" and 30 <= (last.get("hull_m") or -1) < 40
+          and last.get("off_m") == 0.0 and last.get("strike") is False, (armed[0], sent[0], sent[1].get("error"), last))
+    # SHE IS PUT SOMEWHERE ELSE: over a kilometer off, beside another buoy ... and then Reset from beside that one
+    away = (here[0] + 0.01, here[1] + 0.01)
+    there = lambda s, p: abs(((s.get("status") or {}).get("lat_deg") or 0) - p[0]) < 1e-3                      # noqa: E731
+    api(port, "/api/sim/buoys", {"buoys": [{"lat": away[0] + 40 / SB.M_PER_DEG, "lon": away[1], "r": 15, "name": "G 9"}]})
+    c_spawn = api(port, "/api/cmd/spawn", {"lat": away[0], "lon": away[1]})[0]
+    st = wait_for(port, lambda s: there(s, away) and (s["status"].get("sim_buoys") or {}).get("near") is not None)
+    sb_away = (st.get("status") or {}).get("sim_buoys") or {}
+    time.sleep(1.0)                                          # (a few ticks beside G 9: a pass of it is under way)
+    c_reset = api(port, "/api/cmd/reset", {})[0]
+    st = wait_for(port, lambda s: there(s, here) and (s["status"].get("sim_buoys") or {}).get("near") is not None)
     time.sleep(1.0)
+    sb_reset = ((api(port, "/api/state")[1]).get("status") or {}).get("sim_buoys") or {}
+    check("7j. SPAWNED AWAY, the frame names no buoy she passed before it - and Reset from beside another (G 9), it has "
+          "none to name either: passes 0, no last pass, the three buoys still held",
+          c_spawn == 200 and c_reset == 200 and all(q.get("held") == 3 and q.get("passes") == 0 and q.get("last") == []
+                                                    for q in (sb_away, sb_reset)), (sb_away, sb_reset))
     recs = []
     for f in glob.glob(os.path.join(STATE.path("logs"), "**", "*.jsonl"), recursive=True):
         with open(f, encoding="utf-8") as fh:
@@ -353,8 +447,9 @@ try:
                     pass
     passes = [q for q in recs if q.get("kind") == "sim_buoy_pass"]
     cmds = [q for q in recs if q.get("kind") == "command" and q.get("path") == "/api/sim/buoys"]
-    check("7h. the pass is in the session log (sim_buoy_pass, R 8)", len(passes) == 1 and passes[0].get("name") == "R 8",
-          "%d pass record(s) in %d records" % (len(passes), len(recs)))
+    check("7h. the pass is in the session log (sim_buoy_pass, R 8) - and it alone: neither the Spawn nor the Reset wrote one",
+          len(passes) == 1 and passes[0].get("name") == "R 8",
+          "%d pass record(s) in %d records: %s" % (len(passes), len(recs), [q.get("name") for q in passes]))
     check("7i. the command record carries a COUNT of the buoys, not the list",
           any((q.get("body") or {}) == {"buoys": 2} for q in cmds), [q.get("body") for q in cmds])
 finally:
