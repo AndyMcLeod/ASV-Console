@@ -158,6 +158,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`leavingBuffer`, `projectRoute`'s `opts.leave`). No clearance changed. Open, for the operator to decide: a real charted
   hold whose way round would move nothing still waits for an order (`tests/ais_avoid.js` 35-35h,
   `tests/clearance_guard.js` 19h-19k).
+- **2026-12-16: a refusal reaches whoever is refused.** A POST answered with its body unread (no login, the read-only port, another
+  site) could lose its answer to a connection reset; `Handler.finish` closes it in two steps now (`body_unread`,
+  `tests/console_access.py` 26-27). It had been a suite that failed now and then.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

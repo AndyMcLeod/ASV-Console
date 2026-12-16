@@ -13971,6 +13971,11 @@ LOGIN_SESSIONS_MAX = 64                 # logins held at once; past it, the one 
 LOGIN_FAILS_MAX = 5                     # failed logins in a row from one address before it waits
 LOGIN_LOCK_S = 60.0                     # ... the first wait, doubled at each wait after, to LOGIN_LOCK_MAX_S
 LOGIN_LOCK_MAX_S = 900.0
+# A refusal sent with the request's body unread keeps its side of the connection open this long, and for this much of the
+# body, so the answer is not lost to it (Handler.finish). A client normally closes at once; these bound one that does not.
+UNREAD_LINGER_S = 2.0
+UNREAD_LINGER_MAX = 1 << 20
+
 VIEW_REFUSAL = ("this is the console's READ-ONLY port: it shows the boat and takes no command - not Start, not Stop, "
                 "not E-STOP, no setting and no plan. Command from the console's own port, on its PC.")
 
@@ -14256,6 +14261,29 @@ class Server(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    body_unread = False                     # set where a request is answered with its body unread: see finish
+
+    def finish(self):
+        """The connection's end. ⚠ ONE ANSWERED WITH ITS BODY UNREAD IS NOT CLOSED AT ONCE (2026-12-16). Closing a socket
+        that still has bytes to read, or that bytes then arrive at, resets it, and the reset takes the answer with it. A
+        body that came 4 ms after its headers lost nearly every refusal: a PC whose login had lapsed pressed Stop and got
+        a dropped connection, not "log in". So the answer goes first, this side is shut for writing, and what the client
+        still sends is thrown away until it closes (RFC 9112, section 9.6), or UNREAD_LINGER_S or UNREAD_LINGER_MAX is
+        reached. The refusal itself is as it was: decided and sent before any of the body is read."""
+        super().finish()
+        if not self.body_unread:
+            return
+        try:
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(UNREAD_LINGER_S)            # one that sends nothing more
+            end, left = time.monotonic() + UNREAD_LINGER_S, UNREAD_LINGER_MAX
+            while left > 0 and time.monotonic() < end:             # one that goes on sending
+                got = len(self.connection.recv(65536))
+                if not got:                 # the client closed: it has the answer
+                    break
+                left -= got
+        except OSError:                     # the time ran out, or the client went away
+            pass
 
     def log_message(self, *a):
         pass
@@ -14355,7 +14383,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             n = 0
         if n > ASK_MAX_BODY:
-            self.close_connection = True      # the body is not read, so this connection cannot carry another request
+            self.close_connection = self.body_unread = True   # so this connection cannot carry another request
             return self._send(413, json.dumps({"error": "a question's request is limited to %d bytes" % ASK_MAX_BODY}))
         self._serve_ask("POST", "/ask", self.rfile.read(n) if n > 0 else b"")
 
@@ -14375,7 +14403,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST":
             origin = self.headers.get("Origin")
             if origin is not None and origin_host(origin) != (self.headers.get("Host") or "").strip().lower():
-                self.close_connection = True
+                self.close_connection = self.body_unread = True
                 self._send(403, json.dumps({"error": "a POST from another site (%s) is refused" % origin[:80]}))
                 return True
         if root == "/login" and method == "GET":
@@ -14397,7 +14425,7 @@ class Handler(BaseHTTPRequestHandler):
             elif n > LOGIN_MAX_BODY:
                 refused = 413, "a login's request is limited to %d bytes" % LOGIN_MAX_BODY
             if refused:
-                self.close_connection = True          # the body is not read, so this connection cannot carry another
+                self.close_connection = self.body_unread = True   # so this connection cannot carry another request
                 self._send(refused[0], json.dumps({"error": refused[1]}))
                 return True
             try:
@@ -14420,7 +14448,7 @@ class Handler(BaseHTTPRequestHandler):
         if gate.holds(token):
             return None
         if method == "POST":
-            self.close_connection = True              # the body is not read
+            self.close_connection = self.body_unread = True
         if method == "GET" and (root == "/" or root.startswith("/index") or root == "/playback"):
             self._send(303, b"", "text/plain",
                        headers=[("Location", "/login?next=" + urllib.parse.quote(self.path, safe="/"))])
@@ -14744,7 +14772,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self._role() == "view":                 # THE READ-ONLY PORT takes no POST at all, its body not even read
-            self.close_connection = True
+            self.close_connection = self.body_unread = True
             return self._send(403, json.dumps({"error": VIEW_REFUSAL}))
         if self._gate("POST"):                     # the login: answered here unless this browser has one
             return

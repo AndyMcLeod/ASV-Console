@@ -13,7 +13,8 @@ password, and one the console cannot use is said, not used; a wrong password is 
 HttpOnly, SameSite=Strict cookie; without it the page is sent to /login and everything else refused 401 - a stop
 included, the RC transmitter is master - and with it everything is served as before; a POST from another site is
 refused; a login lapses unused and renews with use; an address that fails five times in a row waits, the wait doubling;
-logging out ends it. MAIN (22-25): a console that would ask for a login with no password set does not start;
+logging out ends it. A REFUSAL REACHES WHOEVER IS REFUSED (26-27, 2026-12-16): the answer to a request refused with its
+body unread is not lost when the body comes after it, and no client holds the console by it. MAIN (22-25): a console that would ask for a login with no password set does not start;
 --set-password from a pipe; --view's address; and one console end to end, its login on one port and its read-only port
 on another.
 
@@ -182,6 +183,48 @@ def stream_frame(port, headers=None):
                 break
     c.close()
     return r.status, line
+
+
+def late_body(port, path, body, gap=0.02, headers=None):
+    """The status of a POST whose body follows its headers by `gap` seconds, as it can over a network - or the name of the
+    error where the connection was dropped and the answer lost."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+    try:
+        c.putrequest("POST", path, skip_accept_encoding=True)
+        for k, v in dict({"Content-Length": str(len(body)), "Content-Type": "application/json"}, **(headers or {})).items():
+            c.putheader(k, v)
+        c.endheaders()
+        time.sleep(gap)
+        c.send(body)
+        time.sleep(gap)
+        r = c.getresponse()
+        r.read()
+        return r.status
+    except OSError as e:
+        return type(e).__name__
+    finally:
+        c.close()
+
+
+def until_dropped(port, chunk, every_s, most_s):
+    """A client that is refused and goes on sending: (the status it read, the bytes it sent after it, the seconds until
+    the console dropped it - None if it had not in `most_s`)."""
+    s = socket.create_connection(("127.0.0.1", port), timeout=15)
+    try:
+        s.sendall(b"POST /api/cmd/stop HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+                  b"Content-Length: 900000000\r\n\r\n")
+        head = s.recv(4096)
+        t, sent = time.time(), 0
+        while time.time() - t < most_s:
+            try:
+                s.sendall(chunk)
+                sent += len(chunk)
+            except OSError:
+                return int(head.split()[1]), sent, time.time() - t
+            time.sleep(every_s)
+        return int(head.split()[1]), sent, None
+    finally:
+        s.close()
 
 
 # ── THE READ-ONLY PORT ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -596,6 +639,71 @@ check("25. END TO END: --set-password from a pipe, then a console with --login a
       and "Login: asked for on this port" in said_run and "Read-only port: http://localhost:%d/" % V in said_run,
       lambda: "set-password exit %s; %s; said: %s" % (code_pw, e2e, [l for l in said_run.splitlines()
                                                                    if "Login" in l or "Read-only" in l]))
+
+# ── A REFUSAL REACHES WHOEVER IS REFUSED (2026-12-16) ───────────────────────────────────────────────────────────────
+# Every one of these is answered with its body unread, and the connection was then closed at once: a body still on its way
+# reset it, and the client lost the answer. A full run of the hook crashed this suite that way on 2026-12-16, at the POSTs
+# check 14 reads.
+LP2 = serve("control", _C.LoginGate(_C.login_load()))
+late = {
+    "no login": ([late_body(LP2, "/api/cmd/stop", b"{}") for _ in range(8)], 401),
+    "another site": ([late_body(LP2, "/api/cmd/stop", b"{}", headers={"Origin": "http://elsewhere.test"})
+                      for _ in range(8)], 403),
+    "a login not JSON": ([late_body(LP2, "/login", b"{}", headers={"Content-Type": "text/plain"}) for _ in range(8)], 415),
+    "a login too long": ([late_body(LP2, "/login", b"{" + b" " * 9000 + b"}") for _ in range(8)], 413),
+    "the read-only port": ([late_body(VP, "/api/cmd/stop", b"{}") for _ in range(8)], 403),
+    "a question too long": ([late_body(CP, "/ask", b"{" + b" " * 200000 + b"}") for _ in range(8)], 413),
+}
+check("26. a request refused with its body unread gets its answer, though the body comes after it: no login, a POST from "
+      "another site, a login that is not JSON or is too long, the read-only port, a question too long - 8 of 8 each",
+      lambda: all(got == [want] * 8 for got, want in late.values()),
+      lambda: "; ".join("%s: %s" % (k, sorted(set(map(str, got)))) for k, (got, _w) in late.items()))
+was_linger = _C.UNREAD_LINGER_S, _C.UNREAD_LINGER_MAX
+was_finish, finished = _C.Handler.finish, []
+
+
+def _finish(self):                                 # when the console lets a connection go, seen from its own side
+    was_finish(self)
+    finished.append(self.client_address[1])
+
+
+try:
+    _C.UNREAD_LINGER_S, _C.UNREAD_LINGER_MAX = 0.5, 1 << 30
+    _C.Handler.finish = _finish
+    mute = socket.create_connection(("127.0.0.1", LP2), timeout=15)    # reads its answer, then neither sends nor closes
+    mute.sendall(b"POST /api/cmd/stop HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n")
+    mute.recv(4096)
+    t_m = time.time()
+    while mute.getsockname()[1] not in finished and time.time() - t_m < 15:
+        time.sleep(0.05)
+    let_go = mute.getsockname()[1] in finished
+    mute.close()
+    slow = until_dropped(LP2, b" ", 0.05, 20)          # a byte at a time: the time ends it
+    _C.UNREAD_LINGER_S, _C.UNREAD_LINGER_MAX = 60.0, 1 << 18
+    flood = until_dropped(LP2, b" " * 65536, 0.0, 20)  # as fast as it can: the amount ends it
+    waits = socket.create_connection(("127.0.0.1", LP2), timeout=15)   # sends no body, and waits for the connection's end
+    waits.sendall(b"POST /api/cmd/stop HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n")
+    t_w, got_w = time.time(), b""
+    try:
+        while True:
+            part = waits.recv(4096)
+            if not part:
+                break
+            got_w += part
+        t_w = time.time() - t_w
+    except OSError:
+        t_w = None
+    waits.close()
+finally:
+    _C.UNREAD_LINGER_S, _C.UNREAD_LINGER_MAX = was_linger
+    _C.Handler.finish = was_finish
+check("27. ... and no client holds the console after its answer: one that says nothing more and never closes is let go, one "
+      "that goes on sending is dropped when the time is up, however little it sends, and at the amount, however long is left; one that sends no body at all sees the answer "
+      "and the end of the connection at once",
+      lambda: let_go and slow[0] == 401 and slow[2] is not None and 0.3 < slow[2] < 15
+      and flood[0] == 401 and flood[2] is not None and flood[1] < (1 << 26) and 0 < was_linger[0] <= 5
+      and 0 < was_linger[1] <= 1 << 22 and got_w.split()[1:2] == [b"401"] and t_w is not None and t_w < 5,
+      lambda: "silent let go %s; slow %s; flood %s; waiting %s s; the console's own bounds %s" % (let_go, slow, flood, t_w, was_linger))
 
 print("\nall checks passed (%d)" % ran if not fails else "\n%d of %d CHECK(S) FAILED" % (fails, ran))
 sys.exit(1 if fails else 0)

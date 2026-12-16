@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-16 — A REFUSAL REACHES WHOEVER IS REFUSED: THE FLAKY LOGIN SUITE WAS A DEFECT OF THE CONSOLE'S
+
+The operator: "fix the flaky console_access.py test next". It had blocked the commit of the Eastport fix: one full run of the
+hook crashed it with ConnectionAbortedError (WinError 10053), and it passed six times of six alone. Made in the worktree
+`.claude/worktrees/console-access-race`, branch `console-access-race`, from master `0d1e685`.
+
+**The cause was in the console, not the suite.** A POST refused for want of a login is answered before its body is read, on
+purpose, and the connection was closed at once. A body still on its way then resets the connection, and the reset takes the
+answer with it. On this PC the body is nearly always there first. Sent 4 ms after its headers, as it can be over a network, 324
+of 360 refusals were lost. So a PC whose login had lapsed could press Stop and get a dropped connection, not "log in". The
+read-only port's refusals, a login refused unread, a POST from another site and a question too long went the same way.
+
+**What it does now.** Those refusals set `body_unread`, and `Handler.finish` shuts its own side, so the answer and the end of the
+connection arrive at once, then throws away what still comes until the client closes: 2 s or 1 MiB at most
+(`UNREAD_LINGER_S`, `UNREAD_LINGER_MAX`; RFC 9112, section 9.6). What is refused, and that it is refused before its body is
+read, is as it was. A retry in the suite would have passed and left the console as it was, so it was not taken.
+
+**PROVED.** `tests/console_access.py` 26 and 27, new, send the body late on purpose: 26 fails on the old console for all six
+refusals, every time. By mutation, 10 of 11 caught; the one left, the wait on every connection and not only these, changes no
+answer.
+
 ## 2026-12-16 — THE GUARD TRAPPED HER AT THE END OF A PLAN (EASTPORT): THE FIRST FRAME OF A RETURN, AND THE WAY OUT OF THE BUFFER
 
 The operator: "Check the log for the most recent mission out of Eastport. Toward the end, the ASV got stuck in an avoidance
