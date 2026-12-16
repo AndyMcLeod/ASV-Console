@@ -1302,7 +1302,7 @@ deliberately **not** by `aisCaused`, which carries the contact's velocity and so
 every on-station frame - the exact frame a hold is judged on - and had been marking a contact's own
 episode charted the moment she stopped. The staleness gate is scoped to contact episodes (a dead
 feed cannot move a pier) and the 100 m automatic return stands aside for a charted one (a pier does
-not clear the line). **The limit is in both manuals:** the planner clipped that line at the same
+not clear the line; what it has instead is below, under *Where there is no way round a charted hold*). **The limit is in both manuals:** the planner clipped that line at the same
 standoff the walk keeps, so a charted hold usually means the two models have come apart - the chart
 read moved, was discarded, or she is off her line - and walking the same line past the feature can
 repeat whatever the plan got wrong. What it adds is distance from the feature the guard is
@@ -1318,6 +1318,17 @@ is one, that route alone reads SLOW instead of HOLD until she is out, walked aga
 guard keeping the throttle. Where it is not, because her bow is still toward the feature, she is held and
 started as before, and each pass turns her a little until it is. The clearances are the ones they always were,
 and every other order from inside the buffer, your own Go-To included, is judged as it was.
+
+**Where there is no way round a charted hold, she carries on by herself, slowly** (16 December). The guard holds
+her for the track she is on at that instant, and a bow swinging past a shoal is often all there was to it: minutes
+later she lay still beside a plan that led clear, waiting for an order. Now, on station and with the way round
+refused, the console reads the plan it kept from where she lies (`heldLowBlock`): the straight way in, the guard's
+own ladder at the slowest speed that makes way, and the route farther on against the chart at the water now. Once
+all three have read clear for four seconds she carries on at that speed (`aisReturnChartTick`), a survey line picked
+up twelve boat lengths back where that way is clear too. The guard watches her as on any plan, with no override, and
+gives the plan's speed back once she is twelve lengths away and the way reads clear at it. It is tried **once from
+each place**: held there again, she holds for you, and your next command starts the count afresh. Until the way reads
+clear the bar says what is in it. She still waits for you after an escape, where the set was carrying her in.
 
 The badge is one record (`avoiding`) read through one function (`avoidingNow`), because two surfaces
 show it - the chart badge and the Mission card's Doing row - and a flag that contradicts itself

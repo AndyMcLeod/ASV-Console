@@ -18,6 +18,40 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-16 — A CHARTED HOLD WITH NO WAY ROUND CARRIES ON BY ITSELF, AT LOW, ONCE ITS PLAN READS CLEAR
+
+The operator, asked whether she should resume by herself when she is rightly held for a charted hazard with no useful way
+round, or keep holding for an order: "Let her resume". This closes what the Eastport entry below left open, and changes the rule
+of 2026-11-03 that a charted episode has no automatic return. Made in the worktree `.claude/worktrees/charted-resume`, branch
+`charted-resume`, from master `d0e3ca3`. The page only: no clearance, threshold or rung changed.
+
+**What was wrong, reproduced on the old code first.** The ladder holds her for the track she is on at that instant: her bow
+swinging past a shoal, the way she has on, the set. The way round then finds that the plan already runs where it would put her,
+and is refused, rightly. Nothing else ever asked again. In 1,500 random runs beside a shoal, 71 ended with her lying still
+beside a plan that read clear, for as long as the run lasted.
+
+**What it does now** (`aisReturnChartTick`, `heldLowBlock`). On station, the way round tried and refused, the kept plan is read
+on every frame from where she lies: the straight way in, the ladder at the slowest speed that makes way (or the way she still
+has on, if more), and the route farther on against the chart at the water now. Clear for 4 s, she carries on at LOW through the
+same two resumes as every other way back, which ask the reading again of the route they built. Where it is not clear she holds,
+and the bar says what is in the way.
+
+**My calls, each one line to change.**
+- The guard has her throughout: no override is recorded, and LOW is the guard's own slow-down, not the operator's latch.
+- The plan's speed comes back only 12 boat lengths from where she was held (`lowStays`). Without that, one run of the 1,500 had its
+  speed back seven seconds on, while still turning beside the shoal, was held again two seconds later, and went aground in the
+  test vessel's hold.
+- One try per place, and a place is the same 12 lengths across. The operator's next command gives every place its try again.
+- After an escape she still waits for an order: there the set was carrying her in.
+- A survey line is picked up 12 lengths back, as the operator's own resume does, or where she was stopped if that way is not clear.
+
+**PROVED.** `tests/ais_avoid.js` 36-36l, 55 of 55 mutants caught. Old page against new on the same 1,500 seeds, twice (her way off
+at once when held, and coasting while she reports the hold): 74 and 39 runs resumed, once each; none went aground that had not
+before; one passed 1 cm inside its 3 m buffer, and 16 of the 1,077 runs that were never held pass inside theirs; every run
+without a resume is identical, command for command (one only when run alone: the test harness carried state into it). On the real page with the real simulator, in a throwaway console: a Go-To
+turned back beside a shoal 17 m off was held, carried on 4 s later, was never nearer than 8.3 m, and had its speed back 95 m on.
+The live run is what showed that the vessel reports the hold while still making 6 kn; the reading assumed LOW until then.
+
 ## 2026-12-16 — A REFUSAL REACHES WHOEVER IS REFUSED: THE FLAKY LOGIN SUITE WAS A DEFECT OF THE CONSOLE'S
 
 The operator: "fix the flaky console_access.py test next". It had blocked the commit of the Eastport fix: one full run of the

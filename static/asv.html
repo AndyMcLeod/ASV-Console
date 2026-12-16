@@ -3281,6 +3281,7 @@ function updateClearance(extra){
   const info = m <= buf ? blockedInfo(p, ko, buf + 0.01) : null;
   clearance = {m, kind: info ? info.kind : null, closing, slowed: clearance.slowed,
                slowKey: clearance.slowKey, slowRefusedAt: clearance.slowRefusedAt,
+               lowFrom: clearance.slowed ? clearance.lowFrom : null,          // (lowTakes: gone with the slow-down)
                prev: keep, info};
   return clearance;
 }
@@ -3474,10 +3475,11 @@ function renderHeldBar(bar, g){
     // of a boat on a straight run to the first line): no line under her, so no backtrack - the return picks the plan up
     // at its next waypoint once she is clear, and the way round walks the route past her (aisAroundPlan).
     const onLine = !!(g && g.mark);
-    // ⚠⚠ A CHARTED EPISODE IS NOT PROMISED THE AUTOMATIC RETURN, BECAUSE IT DOES NOT GET ONE (2026-11-03, the
-    // third review, measured on these two functions). aisReturnTick returns at its own first line on
-    // `aisAvoid.chart` - deliberately, and for the stated reason that a pier does not pass - so `clearSince`
-    // never starts and the 100 m return can never run. This bar said "resumes on its own once she is clear of
+    // ⚠⚠ A CHARTED EPISODE IS NOT PROMISED THE CONTACT'S RETURN, BECAUSE IT DOES NOT GET IT (2026-11-03, the
+    // third review, measured on these two functions). aisReturnTick never starts `clearSince` for one
+    // - deliberately, and for the stated reason that a pier does not pass - so the 100 m return can never run. What it
+    // does get (2026-12-16) is its own way on, at LOW, and chartReturnSay says which state that is in.
+    // This bar said "resumes on its own once she is clear of
     // the line" anyway, at 4 Hz, in front of an operator watching a boat that was never going to resume on its
     // own: an indefinite wait under a surface asserting the opposite, which is the fault this whole feature was
     // written to remove. It was unreachable on master because a charted hold opened no episode at all; THIS
@@ -3488,7 +3490,7 @@ function renderHeldBar(bar, g){
     // of the charted branch then said "it" and left the tail saying "her" in the same sentence.
     const it = charted ? "it" : "her";
     $("#gb_why").textContent += " · holding for " + aisAvoid.kind
-      + (charted ? " — charted water does not pass, so there is no automatic return"
+      + (charted ? chartReturnSay(aisAvoid)
                  : onLine ? " — resumes on its own once she is clear of the line (" + AIS_RETURN_BACK_M + " m back down it)"
                  : " - stopped OFF the coverage lines (on a turn or a transit): resumes on its own from the plan's next waypoint once she is clear")
       + "; right-click the line BEYOND " + it + " to resume there (routed round " + it + "), or "
@@ -3584,12 +3586,12 @@ function renderHeldLegBar(bar, g){
     + left + " waypoint" + (left === 1 ? "" : "s") + " to go to its end point";
   if(aisAvoid){
     // no count: the retry spacing is deleted (2026-11-02), so PAUSED is the only state that is not "now"
-    // ⚠⚠ AND NO AUTOMATIC RETURN IS PROMISED FOR CHARTED WATER (2026-11-03, review) - aisReturnLegTick cannot
-    // run for a charted episode (aisReturnTick returns on `aisAvoid.chart`), so "carries on by itself once she
-    // is clear of the way" was a promise the code refuses outright. See renderHeldBar's note.
+    // ⚠⚠ AND THE CONTACT'S RETURN IS NOT PROMISED FOR CHARTED WATER (2026-11-03, review) - aisReturnLegTick cannot
+    // run for a charted episode (aisReturnTick hands it to aisReturnChartTick), so "carries on by itself once she
+    // is clear of the way" was a promise the code refuses outright. chartReturnSay says what it does get.
     const it = aisAvoid.chart ? "it" : "her";      // one pronoun, chosen by the episode - see renderHeldBar
     why += " · holding for " + aisAvoid.kind
-      + (aisAvoid.chart ? " — charted water does not pass, so there is no automatic return"
+      + (aisAvoid.chart ? chartReturnSay(aisAvoid)
                         : " — carries on by itself once she is clear of the way")
       + "; " + aroundBarSay(aisAvoid, it);
   }
@@ -4661,7 +4663,8 @@ function markGuardHeld(c, ais){
   // `aisCaused || !!chartHer`, so `ais` means "something the console will route her round", contact or chart.
   // The sentence here used to say a charted leg banked nothing, and by then the code said otherwise - the one
   // thing a docstring must never do (2026-11-03, review). What a charted episode does NOT get is the 100 m
-  // return: a pier does not leave, so the way round or the operator's resume is the only way off that hold.
+  // return: a pier does not leave, so what ends that hold is the way round, the operator's resume or - since
+  // 2026-12-16, where there is no way round - the kept plan itself, at LOW, once it reads clear (aisReturnChartTick).
   const beh = S && S.behavior;
   const leg = !!ais && (beh === "goto" || beh === "rth" || beh === "transit");
   // ⚠ THE PLAN ABOARD, NOT THE ROUTE THIS PAGE STILL HOLDS (2026-12-16, Eastport): held on the frame a return began, the
@@ -4886,10 +4889,10 @@ function aisReturnTick(p, aisKo, buf, now){
   // ⚠⚠ THE 100 m RETURN OWNS A CONTACT'S WAY BACK, NEVER A CHARTED ONE (2026-11-02). Its whole argument is that
   // a contact PASSES: she clears the line by moving, and the coverage is taken back over water already run. A
   // pier does not pass. Reading one "clear of the line" would mean the chart changed under her or she was set
-  // off it - neither of which is a reason to drive back DOWN the line - so a charted episode is left entirely to
-  // the way round, which walks the plan PAST the feature and picks it up beyond. One episode, two ways back, and
-  // only ever one of them in play.
-  if(aisAvoid.chart) return;
+  // off it - neither of which is a reason to drive back DOWN the line - so a charted episode is left to the way
+  // round, which walks the plan PAST the feature and picks it up beyond, and, where that finds nothing, to its own
+  // way on at LOW (2026-12-16).
+  if(aisAvoid.chart) return aisReturnChartTick(g, now);
   if(aisKoStale){ aisAvoid.clearSince = 0; return; }
   if(!(S && S.run === "running")){ aisAvoid.clearSince = 0; return; }   // paused by the operator: theirs to end
   if(g.leg) return aisReturnLegTick(g, aisKo, buf, now);   // a held Go-To / RTH / transit: its own way back (2026-09-29)
@@ -4940,6 +4943,114 @@ function aisReturnLegTick(g, aisKo, buf, now){
             held_s: Math.round((now - ep.since) / 1000)});
   resumeHeldSurvey({auto: ep}).catch(e => showBanner("⚠ THE RETURN FAILED — " + (e && e.message) + ". The "
     + legName(g.leg) + " is still held; resume it from the guard bar."));
+}
+// ── THE CHARTED HOLD'S WAY ON (2026-12-16, the operator's word: "Let her resume") ─────────────────────────────────────
+// WHAT IT ANSWERS: a hold for charted water whose way round found nothing, or would have moved her nowhere, waited for an
+// order however long that took. The ladder had held her for the track she was on at that instant - her bow swinging past a
+// shoal, the way she had on, the set - and minutes later she lay still beside a plan that led clear of it.
+// THE RULE: on station on the guard's own hold, the way round tried on the model as it stands and refused, she carries on
+// with the plan that was kept, at the slowest speed that makes way, once that plan reads clear from where she lies for
+// AIS_RETURN_DWELL_MS (heldLowBlock). Where it does not read clear she keeps holding, and the bar says what stands in the way.
+//   * THE GUARD HAS HER THROUGHOUT. No override is recorded: every rung acts on her as on any other plan. Her LOW is the
+//     guard's own slow-down (`clearance.slowed`), so the one release there is gives the plan's speed back - when THAT reads
+//     clear, and not before she has left the place (lowStays) - and never a latch the operator did not set.
+//   * ONE TRY PER PLACE. The place is marked as the first command goes out, so whatever ends the try - a new hold a
+//     meter on, a command not taken - she then holds there for the operator, and hold, resume, hold cannot go round. A
+//     place is RESUME_BACK_LENGTHS of her lengths across, what a resume backs up; the list is this commanded motion's
+//     (cmdGen) and an operator's next command starts it afresh. A place and not a clock: no wait buys a second try.
+//   * NOT AFTER AN ESCAPE. There the set was carrying her in, and that water is what she would go back to, slowly.
+let lowTried = {gen: -1, at: []};
+function lowPlaceM(){ return Math.max(resumeBackM(), 20); }         // (a vessel file with no length: 20 m)
+function lowPlaceTried(at){
+  if(lowTried.gen !== cmdGen) lowTried = {gen: cmdGen, at: []};
+  return !!at && lowTried.at.some(q => distTo(q, at) <= lowPlaceM());
+}
+/** The guard's own slow-down, taken by the resume as its first command goes: LOW, and from where. */
+function lowTakes(g){
+  clearance.slowed = true; clearance.slowKey = slowestMakingWayKey(setMsNow());
+  clearance.lowFrom = {at: g.at || {lat: asv.lat, lon: asv.lon}, m: lowPlaceM(), gen: cmdGen};
+}
+/** Is she still at the place she carried on from, on that same commanded motion? The guard keeps her LOW there. */
+function lowStays(from){ return from.gen === cmdGen && !!asv && distTo(asv, from.at) <= from.m; }
+/** What is kept, as it would be flown from here: the waypoints left, with the pick-up on the held line in front of them -
+ *  `backM` back down it, or at the place she was stopped. resumeHeldRun builds the same and asks heldLowBlock again. */
+function heldLowTail(g, L, backM){
+  const tail = aroundTail(g, null), to = L ? resumePointOn(L, g.mark, backM) : null;
+  return to ? [to, ...tail] : tail;
+}
+/**
+ * WHAT STANDS BETWEEN HER AND GOING ON AT LOW, in words, or null when nothing does. Three questions, each the one the page
+ * already asks elsewhere: is the way in to the kept plan clear at the buffer (the resumes' own test); does the LADDER read
+ * that plan clear from where she lies - her bow as it points, the set as it runs, the slowest speed that makes way or the
+ * way she still has on, whichever is more (she reports the hold as soon as she has it, still slowing) - with the contacts in
+ * the model; and does the plan run into the chart at the water now (resumeRunsInto, which refuses the
+ * operator's RESUME AT LOW SPEED for the same reason). Asked in that order because the last one walks the longest.
+ */
+function heldLowBlock(from, tail, line){
+  const st = (S && S.status) || {}, buf = nogo.buffer || 0;
+  if(!(nogo.ready && nogo.frame && nogo.ko)) return "the keep-out model is not loaded";
+  const key = slowestMakingWayKey(setMsNow());
+  if(!key) return "none of her speeds makes way against the set";
+  if(!from || !tail || !tail.length || st.heading_deg == null) return "her position or her heading is not known";
+  const seen = (k) => aisKoDrawn.length ? {...k, polys: [...k.polys, ...aisKoDrawn]} : k, ko = seen(nogo.ko);
+  // (wayInKo: the model the resume lays its way in by - so what reads clear here is never routed there)
+  if(!legClear(from, tail[0], nogo.frame, seen(wayInKo().ko), buf)) return "the straight way to its next waypoint is not clear";
+  const p = nogo.frame.toEN(from), h = st.heading_deg * Math.PI / 180;
+  const drift = groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, vg = groundVel(st.cog_deg, st.sog_kn) || {e: 0, n: 0};
+  const ms = Math.max(V.SPEED_KN[key] * 0.514444, Math.hypot(vg.e - drift.e, vg.n - drift.n));
+  const a = guardAssess(p, {e: ms * Math.sin(h) + drift.e, n: ms * Math.cos(h) + drift.n}, drift, ko, buf,
+                        {route: tail.map(w => nogo.frame.toEN(w)), hdgDeg: st.heading_deg, twMs: ms, edge: false,
+                         turnRateDegS: V.MAX_TURN_RATE_DEG_S, approachM: Math.max(0.5, +(mission.approach_radius_m) || 1)});
+  if(a.level !== "clear"){
+    const at = a.entry ? blockedInfo(a.entry, ko, buf + 0.5) : null;
+    return "at low speed it comes within " + fmtDist(buf) + " of " + ((at && at.kind) || "a keep-out") + " in " + Math.round(a.tEntry || 0) + " s";
+  }
+  const into = resumeRunsInto(from, tail, line);
+  return into ? "it runs into " + ((into.info && into.info.kind) || "a charted keep-out") + " " + fmtDist(into.distM) + " on, at the water now" : null;
+}
+/** The reading, every frame she lies held, and the resume once it has stood. `lowWait` is what the bar says is in the way,
+ *  `lowSince` since when nothing has been, `lowSpent` that this place has had its try. */
+function aisReturnChartTick(g, now){
+  const ep = aisAvoid, st = (S && S.status) || {};
+  const no = (why) => { ep.lowSince = 0; ep.lowWait = why || null; };
+  // (paused: theirs to end. `asked`: LEAVE IT HOLDING is in front of the operator, who must not be answered by her leaving)
+  if(!(S && S.run === "running" && S.behavior === "hold" && st.holding) || !ep.aroundRefused || g.asked) return no(null);
+  const here = asv ? {lat: asv.lat, lon: asv.lon} : g.at;
+  if(lowPlaceTried(g.at || here)){
+    if(!ep.lowSpent){ ep.lowSpent = true;
+      showBanner("⚠ HOLDING FOR YOU — the console has tried once already to carry on from here by itself, and she is held for "
+        + ep.kind + ". It does not try twice from one place: resume the " + (g.leg ? legName(g.leg) : "survey") + " from the bar, or re-command her."); }
+    return no(null);
+  }
+  const L = aroundLine(g), line = L ? g.mark.line : null;
+  let backM = null, why = null;
+  for(const b of (L && resumeBackM() > 0) ? [resumeBackM(), 0] : [0]){      // the coverage overlapped where that reads clear too
+    why = heldLowBlock(here, heldLowTail(g, L, b), line);
+    if(!why){ backM = b; break; }
+  }
+  if(backM == null) return no(why);
+  ep.lowWait = null;
+  if(!ep.lowSince){ ep.lowSince = now; return; }
+  if(now - ep.lowSince < AIS_RETURN_DWELL_MS) return;
+  // THE WAY ROUND FIRST: on a frame whose model it has not been asked about (a new chart read, a contact moved) its own
+  // tick, next, asks it. Not a reason to start the wait over: a boat hunting across two cells of the signature never would.
+  if(!aroundTriedSame(ep.triedOn, aroundTrySig(g, ep))) return;
+  ep.lowSince = 0;
+  resumeHeldSurvey({auto: ep, low: true, backM}).catch(e => showBanner("⚠ SHE DID NOT CARRY ON — " + (e && e.message)
+    + ". The remainder is still held; resume it from the guard bar."));
+}
+/** The held bars' words for it - the ONE place they are said. */
+function chartReturnSay(ep){
+  if(S && S.behavior === "escape") return " — she was steered clear of it, so there is no automatic return";
+  if(ep.lowSpent) return " — the console has tried once already to carry on from here by itself, so she holds for you";
+  if(ep.lowSince && !(S && S.run === "paused")) return " — the way on reads clear at low speed: she carries on by herself in a few seconds";
+  return " — charted water does not pass, so with no way round it she carries on by herself at low speed once the way on reads clear"
+         + (ep.aroundRefused && ep.lowWait ? " (not yet: " + ep.lowWait + ")" : "");
+}
+/** ... and a refused way round's: what she does now that there is none. */
+function keepsHoldingSay(g, ep){
+  return "She keeps holding" + (ep && ep.chart && S && S.behavior === "hold" && !lowPlaceTried(g.at)
+    ? ", and carries on by herself at low speed once the way on reads clear" : "");
 }
 /**
  * WHERE A HELD LEG PICKS UP BEYOND HER - aisAroundPlan's walk, along the leg instead of a coverage line. The leg is the
@@ -5511,9 +5622,9 @@ function aroundNoOpWhy(g, auto, around, tail, viaN, stdM){
        + "be handed back onto the same track the guard just stopped her on, at the same place, and the way in "
        + "needs nothing in front of it. The hold is not about the route's distance from " + auto.kind + " (it keeps "
        + fmtDist(stdM) + "): it is about where she is being carried, or a chart read that has moved since the plan "
-       + "was built." + (g.leg
-         ? " She keeps holding; resume the " + legName(g.leg) + " from the bar, or re-command her."
-         : " She keeps holding; resume from the bar, right-click a line beyond her, or Go-To.");
+       + "was built. " + keepsHoldingSay(g, auto) + (g.leg
+         ? "; resume the " + legName(g.leg) + " from the bar, or re-command her."
+         : "; resume from the bar, right-click a line beyond her, or Go-To.");
 }
 /**
  * HER - the contact a way round goes round - out of this frame's contacts: the one named by `mmsi` (the episode's,
@@ -5984,9 +6095,9 @@ function aisAroundGo(g, polys, ep, manual){
   if(plan.error){
     noteAroundRefused(ep, plan.error, manual, "plan");      // the bar says it, and the session log has it (2026-11-07)
     if(manual || !ep.aroundSaid){ ep.aroundSaid = true;
-      showBanner('⚠ NO WAY ROUND ' + ep.kind + ' — ' + plan.error + (g.leg
-        ? ". She keeps holding; resume the " + legName(g.leg) + " from the bar, or re-command her."
-        : ". She keeps holding; resume from the bar, right-click a line beyond her, or Go-To.")); }
+      showBanner('⚠ NO WAY ROUND ' + ep.kind + ' — ' + plan.error + ". " + keepsHoldingSay(g, ep) + (g.leg
+        ? "; resume the " + legName(g.leg) + " from the bar, or re-command her."
+        : "; resume from the bar, right-click a line beyond her, or Go-To.")); }
     return false;
   }
   // ⚠ AND THE CLAIM THE MODEL CANNOT MAKE TRAVELS WITH THE PLAN (2026-11-02, review). `others` carried no
@@ -6525,6 +6636,10 @@ function clearanceGuard(){
       // correctness test and this is the dwell, and they answer different questions - "is
       // this safe" and "has it settled". One frame of clear water is not a settled state.
       release = release && clearRun;
+      // ⚠ AND NOT BESIDE THE CHARTED WATER SHE WAS HELD FOR (2026-12-16): carrying on from that hold at LOW (lowTakes), she
+      // keeps LOW until she has left the place. The counterfactual reads the track her bow makes at that instant, and turning
+      // back onto her route beside the shoal it read clear for four seconds where, at the plan's speed, the next heading did not.
+      if(c.lowFrom && lowStays(c.lowFrom)) release = false;
       if(release){
         clearHoldAt = 0;
         // ⚠⚠ AND IT MUST NOT PROMISE A HAND-BACK THE ESCAPE'S CLAIM MAKES IMPOSSIBLE.
@@ -6564,7 +6679,8 @@ function clearanceGuard(){
       }
       // NOT RELEASED: the water reads clear at the speed she is doing and not at the speed the release would
       // restore. The situation stands, and so does the bar - re-drawn with the range, not left on a stale frame.
-      if(!release) renderGuardBar({level: guardLevel, why: "clear at the speed she is doing, not yet at the plan's speed — the situation stands"}, c);
+      if(!release) renderGuardBar({level: guardLevel, why: c.lowFrom ? "carrying on at low speed: the plan's speed comes back once she is away from where she was held and the way reads clear at it"
+                                                : "clear at the speed she is doing, not yet at the plan's speed — the situation stands"}, c);
       setViolations(release ? [] : (c.info ? [{mode:"leg", info:c.info,
                                                at:{lat:asv.lat, lon:asv.lon}}] : []));
       return c;
@@ -31973,7 +32089,17 @@ async function resumeHeldSurvey(opts){
   heldResuming = true; heldResumingAt = Date.now();
   // A HELD LEG IS HANDED BACK BY ITS OWN COMMAND (2026-09-29) - resumeHeldLeg, never the survey's upload and Start.
   try { return await (g.leg ? resumeHeldLeg(opts || {}) : resumeHeldRun(opts || {})); }
-  finally { heldResuming = false; }
+  finally { heldResuming = false;
+            if(opts && opts.low && guardHeld) clearance.slowed = false; }   // still held: the guard's LOW it took is let go
+}
+/** THE CHARTED HOLD'S OWN RESUME, ASKED ONCE MORE OF THE ROUTE IT WOULD SEND (2026-12-16): `why` null and the place is
+ *  marked as tried - commands follow; else nothing is sent, the reading starts over and the bar says why. */
+function heldLowGoes(g, ep, why){
+  if(why){ ep.lowSince = 0; ep.lowWait = why; return false; }
+  const at = g.at || (asv ? {lat: asv.lat, lon: asv.lon} : null);
+  if(lowPlaceTried(at)) return false;                 // (asked first: it starts the list afresh for a new command)
+  if(at) lowTried.at.push(at);
+  return true;
 }
 /**
  * THE HELD LEG HANDED BACK (2026-09-29): the Go-To, Return-to-Home or transit a contact stopped, resumed with ITS OWN
@@ -31996,11 +32122,14 @@ async function resumeHeldLeg(opts){
   const beh = g.leg.behavior, name = legName(g.leg), NAME = legTitle(g.leg);
   const auto = (opts && opts.auto) || null, at = (opts && opts.at) || null;
   const around = !!(opts && opts.around), manual = !!(opts && opts.manual);
+  const low = !!(auto && opts.low);              // the charted hold's way on, at LOW (2026-12-16, aisReturnChartTick)
   // WHO GIVES ITS ORDERS (2026-12-13): the console's own resume (`auto` - the AIS return, the way round it tries
   // itself) is "resume"; the operator's press - RESUME on the bar, a point chosen on the chart, ROUTE ROUND HER NOW
   // (`manual`, which carries the episode as `auto` too) - is the operator's. Read from the named options, see cmd.
   const issuer = auto && !manual
-    ? {src: "resume", why: around ? "the way round, planned while she held for it" : "the held " + name + " handed back: its way read clear again"}
+    ? {src: "resume", why: around ? "the way round, planned while she held for it"
+                         : low ? "the held " + name + " handed back at low speed: no way round, and its way on reads clear"
+                         : "the held " + name + " handed back: its way read clear again"}
     : {src: "operator", why: around ? "ROUTE ROUND HER NOW" : at ? "resume the held " + name + " from the point chosen" : "RESUME the held " + name + " on the guard bar"};
   // THE WAY IN'S MODEL: the one handed (the guard's), else the chart's and the vessels not under way now (wayInKo,
   // 2026-12-07) - the strike below reads it too
@@ -32071,6 +32200,7 @@ async function resumeHeldLeg(opts){
   let rejoinIdx = 0, inStd = false;
   const wayClear = !!(nogo.ready && nogo.frame && koIn && from
                       && legClear(from, tail[0], nogo.frame, koIn, at ? std : (nogo.buffer || 0)));
+  if(low && !heldLowGoes(g, auto, heldLowBlock(from, tail, null))) return render();
   if(from && !wayClear){
     // ⚠ THE ROUTER GETS `std`, NOT patClipBufM() (2026-11-02, review). It had its own call, so the taut way
     // round and the way the router found were certified at DIFFERENT standoffs - and on a charted leg the
@@ -32139,7 +32269,7 @@ async function resumeHeldLeg(opts){
   // way round take neither, and keep a LOW the operator had standing before the hold.
   const hadLow = resumeSlow, ov = (!auto && !at) ? {t: Date.now(), level: "hold", clearM: g.clearM, slow: true} : null;
   if(ov) guardOverride = ov;
-  clearance.slowed = false;
+  clearance.slowed = false; if(low) lowTakes(g);
   resumeSlow = auto ? hadLow : at ? resumeSlow : true; commandedSpeed = null;
   const moved0 = guardMoved;
   const guardDoing = () => guardMovedHow === "took the helm" ? "on the guard's escape"
@@ -32152,7 +32282,7 @@ async function resumeHeldLeg(opts){
     sayRefusal("⚠ " + (around ? "THE WAY ROUND" : "THE " + NAME) + " IS NOT RUNNING — " + why + ". She is " + doing
       + (doing === "stopped" ? "." : ", and the " + name + " is still held" + (around
           ? ": ROUTE ROUND HER NOW on the bar tries again, and the console tries again itself as soon as anything that could change the answer has changed."
-          : auto ? ": the console tries again once the way reads clear again, or resume it from the guard bar."
+          : auto && !low ? ": the console tries again once the way reads clear again, or resume it from the guard bar."
           : "; resume it from the guard bar.")), "not_running");
     logClient("resume_not_running", {why, doing, around, auto: !!auto, manual, leg: beh,
               guard: guardMoved !== moved0 ? guardMovedHow : null, wpts: tail.length});
@@ -32210,7 +32340,7 @@ async function resumeHeldLeg(opts){
   if(ov) guardOverride = ov;
   const ep = aisAvoid; aisAvoid = null;               // the contact's episode, if one was open, is answered
   guardHeld = null;
-  guardActedAt = 0; holdWant = null; guardLevel = "clear"; holdBackAt = 0;
+  guardActedAt = 0; holdWant = null; guardLevel = low ? "slow" : "clear"; holdBackAt = 0;   // (low: its release gives the speed back)
   const left = tail.length, heldS = (ep || auto) ? Math.round((Date.now() - (ep || auto).since) / 1000) : null;
   if(around){
     // ⚠⚠ THE FLAG, AFTER setPlanIntent CLEARED IT AND ONLY WHEN THE WAY ROUND ACTUALLY WENT. `ep` is
@@ -32245,6 +32375,9 @@ async function resumeHeldLeg(opts){
               blind_traffic: !!(at && at.blindTraffic),
               // ... and whether the way in had to be found at the bare buffer (insideStandoff) - the same
               inside_standoff: inStd});
+  } else if(low){
+    if(sk.n) bankStrike(sk);
+    sayCarriesOn(auto, "the " + name, "on from where she lay" + (inNote ? ", " + inNote : ""), left, {leg: beh, line: null, back_m: 0, struck_wpts: sk.n || 0});
   } else if(auto){
     flashNote("The " + name + " carries on — " + who + " is clear of the way; " + note + ".");
     // the console's return strikes too since its model holds the vessels not under way (2026-12-07): banked, as every
@@ -32371,10 +32504,13 @@ async function resumeHeldRun(opts){
   // THE AIS RETURN (2026-09-25) COMES THROUGH HERE TOO, with its own backtrack and none of the
   // operator's latches - see aisReturnTick. `auto` is that episode's record, or null for a press.
   const auto = (opts && opts.auto) || null;
+  const low = !!(auto && opts.low);              // the charted hold's way on, at LOW (2026-12-16, aisReturnChartTick)
   // WHO GIVES ITS ORDERS (2026-12-13): as resumeHeldLeg - the console's own resume is "resume", a press (`manual`
   // included) the operator's. NOT tied to SUP_RELEASE below, which a manual way round does not send: two facts.
   const issuer = auto && !(opts && opts.manual)
-    ? {src: "resume", why: opts.around ? "the way round, planned while she held for it" : "the held survey handed back: its way read clear again"}
+    ? {src: "resume", why: opts.around ? "the way round, planned while she held for it"
+                         : low ? "the held survey handed back at low speed: no way round, and its way on reads clear"
+                         : "the held survey handed back: its way read clear again"}
     : {src: "operator", why: opts && opts.around ? "ROUTE ROUND HER NOW" : opts && opts.at ? "resume the held survey from the point chosen" : "RESUME the held survey on the guard bar"};
   // ⚠⚠ SAID ONCE PER EPISODE FOR THE CONSOLE'S OWN TRY - see resumeHeldLeg's note (2026-11-02).
   // ⚠ DECLARED HERE, ABOVE EVERY CALL SITE. A `const` is not hoisted for use: declared beside
@@ -32415,7 +32551,7 @@ async function resumeHeldRun(opts){
     render(); return;
   }
   let note = null, backedM = 0;
-  const to = (!at && !sk.n && L && back > 0) ? resumePointOn(L, g.mark, back) : null;
+  const to = (!at && !sk.n && L && (back > 0 || low)) ? resumePointOn(L, g.mark, back) : null;
   if(to){
     // The same check the pause resume makes, for the same reason - except that here the
     // console already knows something ahead is foul, so "she has just surveyed it" is worth
@@ -32433,7 +32569,8 @@ async function resumeHeldRun(opts){
       tail.unshift(to);
       // ⚠ lineNo(), like resumeRun's identical sentence. A drawn line the keep-outs cut
       // is several SEGMENTS, and g.mark.line is a segment index - see review #18.
-      note = "backed up " + fmtDist(backedM) + " down line " + lineNo(g.mark.line)
+      note = low && !(back > 0) ? "picked up on line " + lineNo(g.mark.line) + " where she was stopped"
+           : "backed up " + fmtDist(backedM) + " down line " + lineNo(g.mark.line)
            + (auto ? " (over water already run) so the coverage overlaps"
                    : " (" + RESUME_BACK_LENGTHS + " boat lengths) so the coverage overlaps");
     } else {
@@ -32509,6 +32646,7 @@ async function resumeHeldRun(opts){
   const stdIn = (at && at.stdM != null) ? at.stdM : patClipBufM();
   const wayClear = !!(firstWp && nogo.ready && nogo.frame && koIn
                       && legClear(backFrom, firstWp, nogo.frame, koIn, at ? stdIn : nogo.buffer));
+  if(low && !heldLowGoes(g, auto, heldLowBlock(backFrom, tail, L ? g.mark.line : null))) return render();
   if(firstWp && !wayClear){
     // TAUT ROUND HER FIRST when a way round brought her (2026-09-28); the router's own search where that cannot be certified.
     // ⚠ THE ROUTER GETS `stdIn` TOO (2026-11-02, review). The first version of this comment claimed "on this
@@ -32606,7 +32744,7 @@ async function resumeHeldRun(opts){
   // A CHOSEN POINT takes neither latch: the way in is routed round what stopped her, so no override
   // is needed to get past it, and the governor has the throttle as after Upload and Start.
   if(!auto && !at) guardOverride = {t: Date.now(), level: "hold", clearM: g.clearM, slow: true};
-  clearance.slowed = false;
+  clearance.slowed = false; if(low) lowTakes(g);
   // THE OPERATOR'S OWN LATCH SURVIVES THE CONSOLE'S RESUME (review, 2026-09-28): the automatic return and the way
   // round carry none of the operator's latches, but a LOW they had standing BEFORE the hold is theirs, not the
   // hold's - kept, and said below.
@@ -32634,7 +32772,7 @@ async function resumeHeldRun(opts){
     sayRefusal("⚠ " + (around ? "THE WAY ROUND" : "THE SURVEY") + " IS NOT RUNNING — " + why + ". She is " + doing
       + (!held ? "." : ", and the survey remainder is still held" + (around
           ? ": ROUTE ROUND HER NOW on the bar tries again, and the console tries again itself as soon as anything that could change the answer has changed."
-          : auto && !at ? ": the console tries again once the line reads clear again, or resume it from the guard bar."
+          : auto && !at && !low ? ": the console tries again once the line reads clear again, or resume it from the guard bar."
           : "; resume it from the guard bar.")), "not_running");
     logClient("resume_not_running", {why, doing, around, auto: !!auto, manual: !!(opts && opts.manual),
               guard: guardMoved !== moved0 ? guardMovedHow : null, wpts: tail.length});
@@ -32750,7 +32888,7 @@ async function resumeHeldRun(opts){
   // station-keeps on the guard's own hold - that hold is the answer, not a cleared situation - so the resume that
   // ends the hold, a new commanded motion, ends its record, and the ladder judges the new track afresh: a HOLD on it
   // is a first action, not a "hold not taken - re-sending" about a hold she was meant to leave.
-  guardActedAt = 0; holdWant = null; guardLevel = "clear"; holdBackAt = 0;
+  guardActedAt = 0; holdWant = null; guardLevel = low ? "slow" : "clear"; holdBackAt = 0;   // (low: its release gives the speed back)
   // ⚠⚠ AND THE BADGE WITH IT, BECAUSE THIS COMMAND DOES NOT GO THROUGH setPlanIntent (2026-11-03, review).
   // Every other commanded motion drops the per-episode records there - "a new commanded motion is a new
   // decision" - and the escape's raise is built on exactly that: it records `rejoin: null` deliberately, because
@@ -32822,6 +32960,14 @@ async function resumeHeldRun(opts){
     updateMissionCard(); render();
     return;
   }
+  if(low){
+    aisAvoid = null;                                    // the episode is answered
+    if(sk.n) bankStrike(sk);
+    sayCarriesOn(auto, "the survey", note || "on from where she lay", left,
+                 {line: g.mark ? lineNo(g.mark.line) : null, back_m: Math.round(backedM), struck_wpts: sk.n || 0, struck_lines: sk.lines});
+    updateMissionCard(); render();
+    return;
+  }
   if(auto){
     flashNote("Survey resumed — " + auto.kind + " is clear of the line; " + (note || "carrying on") + ".");
     // the 100 m return strikes too since its model holds the vessels not under way (2026-12-07): banked, as every other
@@ -32858,6 +33004,19 @@ async function resumeHeldRun(opts){
   updateMissionCard(); render();
 }
 
+/** THE CHARTED HOLD'S OWN RESUME, SAID AND RECORDED (2026-12-16) - one set of words for a leg and a survey. Logged as
+ *  `ais_return` with `charted` and `low`, so the record that opened with `ais_avoid` closes as every other hold's does. */
+function sayCarriesOn(ep, what, note, left, data){
+  const heldS = Math.round((Date.now() - ep.since) / 1000), What = what.charAt(0).toUpperCase() + what.slice(1);
+  flashNote(What + " carries on at low speed — the way on reads clear; " + note + ".");
+  if(planIntent) planIntent.why.push({t: "warn", s: "CARRIED ON AT LOW SPEED after " + heldS + " s holding for " + ep.kind
+    + ", no way round it and the way on reading clear — " + note + "; the guard is still watching"});
+  showBanner(What.toUpperCase() + " CARRIES ON AT LOW SPEED — she was held " + heldS + " s for " + ep.kind + " with no way round it, "
+    + "and the way on reads clear now" + (aisKoBlind ? " (the AIS model is BLIND: not checked against traffic)" : "") + ". "
+    + left + " waypoint" + (left === 1 ? "" : "s") + " to fly, " + note + ". The guard has her as on any plan and gives the plan's "
+    + "speed back once she is away from here and that reads clear too; held here again, she holds for you. Recorded in the session log.");
+  logClient("ais_return", {kind: ep.kind, charted: true, low: true, held_s: heldS, wpts: left, blind_traffic: !!aisKoBlind, ...data});
+}
 // An operator overriding a safety intervention goes in the recording, both ways round, or
 // the run cannot be read afterwards. Same event shape as the full PROCEED's.
 function logGuardLow(how, clearM, kindName, extra){
@@ -32884,6 +33043,7 @@ $("#gb_low").onclick = ()=>{
 async function dropHeldSurvey(){
   const g = guardHeldOffer(); if(!g) return;
   const left = Math.max(0, g.route.length - g.idx);
+  g.asked = true;                  // she does not carry on by herself while the operator is asked whether to leave her there
   // {always: true} - it forgets the survey's remainder, so it asks in the simulator too (review #11).
   // A held Go-To / RTH / transit (2026-09-29) says what IT loses: the way to its end point, and the way round.
   if(!await guiConfirm("Leave the boat holding", !g.leg
@@ -32892,7 +33052,7 @@ async function dropHeldSurvey(){
         + "waypoint one."
       : "The " + legName(g.leg) + "'s remaining " + left + " waypoint(s) to its end point are forgotten, and the "
         + "console will not route round the contact itself. The boat keeps station-keeping where it is; re-command "
-        + "the " + legName(g.leg) + " to go on.", {always: true})) return;
+        + "the " + legName(g.leg) + " to go on.", {always: true})){ g.asked = false; return; }
   guardHeld = null;
   flashNote("Held " + (g.leg ? legName(g.leg) : "survey") + " dropped — the boat is still station-keeping.");
   renderGuardBar({level: guardLevel, why: clearance.why}, clearance);

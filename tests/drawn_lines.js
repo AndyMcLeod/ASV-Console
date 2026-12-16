@@ -330,14 +330,15 @@ check("8. the chart's labels, the turn table, the line tip, the held-survey bar 
         + "beside it",
         // 5, then 8 (2026-09-27): the way round's three refusals in aisAroundPlan name the line the same way;
         // then 10 (2026-11-07): the charted walk past the line's end refuses twice more - beyond the survey's last
-        // line, and nothing clear on the rest of the line, the turn and the next line
-        () => raw.length === 0 && viaHelper === 10 && logSite,
+        // line, and nothing clear on the rest of the line, the turn and the next line; then 12 (2026-12-16): the charted
+        // hold's own way on names the line it picks up on, in its note and in its record
+        () => raw.length === 0 && viaHelper === 12 && logSite,
         () => raw.length
                 ? raw.length + " raw segment-index conversion(s) left: " + raw.join(", ")
                   + " - the note, the banner and the session log each name a line the chart "
                   + "does not have"
                 : viaHelper + " site(s) through lineNo (the held bar, the note, "
-                  + "banner and session log of the held resume, the AIS return's record, and the way round's five refusals); the log names the drawn "
+                  + "banner and session log of the held resume, the AIS return's record, the way round's five refusals, and the charted hold's own way on, twice); the log names the drawn "
                   + "line: " + logSite);
 }
 

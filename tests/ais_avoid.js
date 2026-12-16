@@ -529,6 +529,10 @@ eval([
   "function __overrideStale(){ return OVERRIDE_STALE_MS; }",
   "function __keyLast(){ return guardKeyLast; }",
   grab("aisReturnTick"), grab("logClient"),
+  // the charted hold's own way on (2026-12-16): the reading, the tick, its words, and the resume's last question (36)
+  "let cmdGen = 0;", "function __cmdGen(n){ if(n != null) cmdGen = n; return cmdGen; }", grabDecl("lowTried"),
+  grab("lowPlaceM"), grab("lowPlaceTried"), grab("lowTakes"), grab("lowStays"), grab("heldLowTail"), grab("heldLowBlock"), grab("aisReturnChartTick"), grab("chartReturnSay"),
+  grab("keepsHoldingSay"), grab("heldLowGoes"), grab("sayCarriesOn"),
   // the way round a contact that stays, and the operator's point beyond her (2026-09-27)
   grabDecl("AIS_AROUND_STEP_M"), grabDecl("AIS_AROUND_NOOP_M"),   // the walk's step, and what "the same place" means (2026-11-03)
   grab("koWithAis"), grab("aisAroundPlan"), grab("aisAroundTick"),
@@ -1695,10 +1699,10 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
         () => "sent " + JSON.stringify(paths()) + ", record kept " + kept + ", episode open " + open
             + ", said " + said + "x; banners " + JSON.stringify(banners.map(b => b.slice(0, 90))));
 }
-// ── 5d2. AND NEITHER BAR PROMISES THE RETURN FOR CHARTED WATER ───────────────────────────
+// ── 5d2. AND NEITHER BAR PROMISES THE CONTACT'S RETURN FOR CHARTED WATER ─────────────────
 // ⚠⚠ A NEW REGRESSION, AND THIS COMMIT IS WHAT MADE IT REACHABLE (2026-11-03, the third review). aisReturnTick
-// returns at its own first line on `aisAvoid.chart` - deliberately, because a pier does not pass - so
-// `clearSince` never starts and the 100 m return can never run for a charted episode. Both held bars said
+// never starts `clearSince` for a charted episode - deliberately, because a pier does not pass - so the 100 m
+// return can never run for one (its own way on, since 2026-12-16, is section 36's). Both held bars said
 // "resumes on its own once she is clear of the line" / "carries on by itself once she is clear of the way"
 // anyway, rewritten at 4 Hz in front of an operator watching a boat that was never going to resume on its own.
 // On master the `if(aisAvoid)` block was DEAD for a charted hold, because a charted hold opened no episode at
@@ -1720,8 +1724,8 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
   const chartedBar = bars(PIER, [], 0);
   // a CONTACT sitting across the line 30 m ahead: the same hold, and she DOES get the 100 m return
   const contactBar = bars(OPEN, [contact(30, 0, { sog: 0, cog: null, heading: 90 })], 90);
-  check("5d2. the held bar does NOT promise the automatic return for a charted episode, which aisReturnTick "
-        + "refuses outright - it says charted water does not pass and that the console routes round it - while "
+  check("5d2. the held bar does NOT promise the contact's return for a charted episode, which aisReturnTick never "
+        + "gives one - it says charted water does not pass and that the console routes round it - while "
         + "a CONTACT's bar still promises the return, which she still gets",
         () => chartedBar.charted === true
               && /does not pass/.test(chartedBar.why) && /routes round it/.test(chartedBar.why)
@@ -1755,8 +1759,8 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
 // ── 5d. THE 100 m RETURN DOES NOT CLAIM A CHARTED WAY BACK ───────────────────────────────
 // A pier does not pass. The return's whole argument is that a CONTACT clears the line by moving, and the
 // coverage is taken back over water already run; measuring a charted feature "clear" would mean the chart
-// changed under her or she was set off it, neither of which is a reason to drive back DOWN the line. So a
-// charted episode is left entirely to the way round, and aisReturnTick stands aside on `aisAvoid.chart`.
+// changed under her or she was set off it, neither of which is a reason to drive back DOWN the line. So
+// aisReturnTick hands a charted episode to its own tick, and no heading is known here, so that one waits (36e).
 {
   surveying(6, [], { ko: PIER });
   S.status.cog_deg = 0; S.status.heading_deg = null;
@@ -1765,8 +1769,7 @@ const EAST3 = () => [ll(-200, 0), ll(200, 0), ll(200, 60)];
   nogo.ko = PIER;                                   // the same water, still charted: nothing has "cleared"
   sent = []; for (let k = 0; k < 8; k++) { clock += 1000; aisPolledAt = clock; frame(); }
   await settle();
-  check("5d. the 100 m return never fires for a charted episode - its dwell is not even started, so the way "
-        + "round is the only answer in play",
+  check("5d. the 100 m return never fires for a charted episode - its dwell is not even started",
         () => charted && aisAvoid != null && !aisAvoid.clearSince
               || (aisAvoid === null && paths().includes("/api/cmd/upload")),   // or the way round already took it
         () => "charted " + charted + ", clearSince " + (aisAvoid && aisAvoid.clearSince)
@@ -5980,6 +5983,218 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => [h1, h2].every(x => !x.raised && x.lv === "hold" && x.m < 5 && x.went.length === 1 && x.cert === null),
         () => JSON.stringify([h1, h2]));
   V.SPEED_KN = kn35; onReply = null; pinNext = null;
+}
+
+// ── 36. THE CHARTED HOLD'S OWN WAY ON (2026-12-16, the operator's word: "Let her resume") ────────────────────────────
+// A hold for charted water whose way round finds nothing, or would move her nowhere, waited for an order however long that
+// took. Now, on station and with that way round refused, she carries on with the kept plan at LOW once it reads clear from
+// where she lies for 4 s: the guard fully on, one try per place, and the speed given back by the guard's own release once
+// she has left the place.
+{
+  const drain36 = async () => { let q = 0, n = sent.length;
+    for (let i = 0; i < 400 && q < 12; i++) { await new Promise(r => setImmediate(r));
+      if (heldResuming === true || sent.length !== n) { q = 0; n = sent.length; } else q++; } };
+  const kn36 = V.SPEED_KN; V.SPEED_KN = { low: 4, survey: 7, high: 10 };       // (put back at the end)
+  const box36 = (e0, n0, e1, n1, kind) => { const r = [{ e: e0, n: n0 }, { e: e1, n: n0 }, { e: e1, n: n1 }, { e: e0, n: n1 }]; return { ring: r, bb: bbOf(r), kind }; };
+  const ko36 = (...polys) => ({ polys, lines: [], points: [], marks: [], sys: [], chans: [] });
+  const SHOAL = () => box36(-900, -600, 900, -17, "shallow water");
+  const isLow = (x) => !!(x.iss && x.iss.src === "resume" && /handed back at low speed: no way round, and its way on reads clear/.test(x.iss.why));
+  const barSay = () => { const g = guardHeldOffer(); EL["#gb_why"].textContent = ""; if (g) renderGuardBar(g); return EL["#gb_why"].textContent || ""; };
+
+  // THE VESSEL: plan, index, heading, speed at 4 Hz; 20 deg/s, 1.5 kn/s; the plan's speed unless the guard has her at LOW.
+  // Her way comes off at once when she is held or paused, so every hold here is for the track she was on, never for a drift.
+  const sail36 = async ({ beh, plan, lines = [], hdg, secs, at0 = [0, 0], i0 = 0 }) => {
+    surveying(7, []); __cmdGen(__cmdGen() + 1); mission.approach_radius_m = 4; runLineIdx = -1;
+    mission.lines = lines.map(l => ({ a: ll(l[0][0], l[0][1]), b: ll(l[1][0], l[1][1]) }));
+    nogo = { ready: true, frame: ref, buffer: 5, ko: ko36(SHOAL()) };
+    const v = { e: at0[0], n: at0[1], h: hdg, tw: 3.6, plan, i: i0, beh, seq: 1, run: "running", holding: false, staged: null };
+    runRoute = plan.map(p => ll(p[0], p[1]));
+    const out = { minC: 99, raised: null, log: [], fastNear: 0, slowedNear: 0, latched: 0 }; let t = 0;
+    const pub = () => { asv = ll(v.e, v.n);
+      S = { armed: true, estop: false, run: v.run, behavior: v.beh, run_seq: v.seq, wp_total: v.plan.length, wp_index: v.i, plan_staged: !!v.staged,
+            status: { cog_deg: v.tw > 0.02 ? v.h : null, sog_kn: v.tw / 0.514444, heading_deg: v.h, env_set_deg: 0, env_set_kn: 0,
+                      holding: v.holding, drifting: false, speed_key: "low" } };
+      window._wpIndex = v.i; const rr = v.beh === "survey" && indexedRoute(), m = rr && v.i > 0 && v.i < rr.length ? lineOfLeg(rr[v.i - 1], rr[v.i]) : null;
+      runLineIdx = m ? m.line : -1; };
+    const loaded = (r) => r.map(q => { const x = ref.toEN(q); return [x.e, x.n]; });
+    const read = () => { const r = frame(); if (r.raised) out.raised = r.raised; };
+    onReply = (p) => { const x = sent[sent.length - 1], b = x.body; out.log.push({ t, p, low: isLow(x), speed: x.speed, n: b && b.route ? b.route.length : null, at: [v.e, v.n] });
+      if (p === "/api/cmd/hold") Object.assign(v, { plan: [[v.e, v.n]], i: 0, beh: "hold", seq: v.seq + 1, run: "running", holding: false, staged: null, tw: 0 });
+      if (p === "/api/cmd/pause") { v.run = "paused"; v.tw = 0; }
+      if (p === "/api/cmd/upload") v.staged = loaded(b.route);
+      if (p === "/api/cmd/start") { if (v.staged) Object.assign(v, { plan: v.staged, staged: null, i: 0, beh: "survey", seq: v.seq + 1 }); v.run = "running"; v.holding = false; }
+      if (p === "/api/cmd/rth" || p === "/api/cmd/goto") Object.assign(v, { plan: loaded(b.route), i: 0, beh: p.slice(9), seq: v.seq + 1, run: "running", holding: false });
+      pub(); read(); };
+    for (t = 0; t < secs && !out.raised && !out.done; t += 0.25) {
+      clock += 250; aisPolledAt = clock; pub(); read(); await drain36();
+      const st = out.log.find(x => x.low && /start|rth|goto/.test(x.p));
+      if (st && v.beh !== "hold") { const off = Math.hypot(v.e - st.at[0], v.n - st.at[1]);
+        if (off <= 12 * 7.71) { if (clearance.slowed) out.slowedNear++; else if (out.backAt == null) out.fastNear++; } else if (out.backAt == null && !clearance.slowed) out.backAt = off;
+        if (resumeSlow || guardOverride) out.latched++; }
+      if (v.run === "running" && !v.holding) { const g = v.plan[v.i], a = v.i ? v.plan[v.i - 1] : null;
+        const want = (clearance.slowed ? 4 : 7) * 0.514444;
+        let x = g; if (a) { const L = Math.hypot(g[0] - a[0], g[1] - a[1]), s = Math.min(L, ((v.e - a[0]) * (g[0] - a[0]) + (v.n - a[1]) * (g[1] - a[1])) / L + 12); x = [a[0] + (g[0] - a[0]) * s / L, a[1] + (g[1] - a[1]) * s / L]; }
+        const d = ((Math.atan2(x[0] - v.e, x[1] - v.n) * 180 / Math.PI - v.h + 900) % 360) - 180;
+        v.h = (v.h + Math.max(-5, Math.min(5, d)) + 360) % 360; v.tw += Math.max(-0.19, Math.min(0.19, want - v.tw));
+        const along = a ? ((v.e - a[0]) * (g[0] - a[0]) + (v.n - a[1]) * (g[1] - a[1])) / Math.hypot(g[0] - a[0], g[1] - a[1]) - Math.hypot(g[0] - a[0], g[1] - a[1]) : -1;
+        if (Math.hypot(g[0] - v.e, g[1] - v.n) < 4 || along > 0) { if (v.i < v.plan.length - 1) v.i++; else if (v.beh === "hold") { v.i = 1; v.holding = true; } else out.done = t; }
+      } else v.tw = 0;
+      v.e += v.tw * Math.sin(v.h * Math.PI / 180) * 0.25; v.n += v.tw * Math.cos(v.h * Math.PI / 180) * 0.25;
+      out.minC = Math.min(out.minC, v.n + 17);
+    }
+    onReply = null;
+    return { ...out, holds: out.log.filter(x => x.p === "/api/cmd/hold").length, lows: out.log.filter(x => x.low).map(x => x.p.slice(9) + (x.speed ? " " + x.speed : "")),
+             held: !!guardHeld, ep: !!aisAvoid, said: banners.slice(), rets: logged.filter(x => x.event === "ais_return" || x.name === "ais_return" || x.kind === "ais_return") };
+  };
+  const say36 = (o) => JSON.stringify({ ...o, log: o.log.map(x => x.t + " " + x.p.slice(9) + (x.low ? "*" : "") + (x.n ? "(" + x.n + ")" : "")), said: o.said.map(b => b.slice(0, 110)) });
+  const L36 = [[[-200, 0], [300, 0]], [[300, 15], [-200, 15]]], P36 = [[-200, 0], [300, 0], [300, 15], [-200, 15]];
+  const s1 = await sail36({ beh: "survey", lines: L36, plan: P36, hdg: 180, secs: 400, i0: 1, at0: [0, -3] });
+  const s2 = await sail36({ beh: "rth", plan: [[-60, 10], [-200, 20], [-300, 80]], hdg: 160, secs: 240, at0: [0, -2] });
+  const went36 = (o, lows) => !o.raised && o.holds === 1 && JSON.stringify(o.lows) === JSON.stringify(lows) && !!o.done && !o.held && !o.ep && o.minC >= 5
+                              && o.log.filter(x => x.low).every(x => x.t >= 4 && x.t <= 6);
+  check("36. HELD FOR A SHOAL HER BOW SWUNG TOWARD, with no way round it to fly: 4 s after her route reads clear from where "
+        + "she lies she CARRIES ON BY HERSELF AT LOW - a survey by pause, upload, LOW, Start, a Return-to-Home by its own "
+        + "command - flies the plan to its end and is never nearer the shoal than the buffer (was: she waited for an order)",
+        () => went36(s1, ["pause", "upload", "speed low", "start"]) && went36(s2, ["speed low", "rth"]), () => say36(s1) + " | " + say36(s2));
+  check("36b. ... AT LOW UNTIL SHE HAS LEFT THE PLACE: the slow-down is the guard's own on every frame within 12 boat lengths "
+        + "of where she was held - neither the operator's LOW latch nor an override - and its release gives the speed back beyond",
+        () => [s1, s2].every(o => o.slowedNear > 100 && o.fastNear === 0 && o.latched === 0 && o.backAt > 12 * 7.71 && o.backAt < 12 * 7.71 + 15),
+        () => JSON.stringify([s1, s2].map(o => [o.slowedNear, o.fastNear, o.latched, o.backAt])));
+  const r36 = s1.rets.map(x => x.data)[0] || {}, q36 = s2.rets.map(x => x.data)[0] || {};
+  check("36c. ... SAID AND RECORDED: one banner - that she was held, for what, that there was no way round, what the guard does "
+        + "now, and that she holds for the operator if held here again - and one ais_return, charted and low, with the line and "
+        + "the meters backed up",
+        () => [s1, s2].every(o => o.said.filter(b => /CARRIES ON AT LOW SPEED — she was held \d+ s for shallow water with no way round it, and the way on reads clear now\. \d waypoints to fly, .*The guard has her as on any plan .*held here again, she holds for you/.test(b)).length === 1 && o.rets.length === 1)
+              && r36.charted === true && r36.low === true && r36.line === 1 && r36.back_m === 93 && r36.held_s >= 4 && r36.wpts === 4
+              && q36.charted === true && q36.low === true && q36.line === null && q36.back_m === 0 && q36.leg === "rth" && q36.wpts === 3,
+        () => JSON.stringify([r36, q36]) + s1.said.slice(-1)[0] + s2.said.slice(-1)[0]);
+
+  // ---- static: she lies on station at (0,0) beside a pier 30 m north, held for the bow that pointed at it
+  const lie36 = async (o = {}) => {
+    surveying(6, o.vessels || [], { ko: o.ko || PIER, behavior: o.beh || "survey" }); if (!o.same) __cmdGen(__cmdGen() + 1);
+    if (o.beh && o.beh !== "survey") { mission.lines = []; runLineIdx = -1; }
+    runRoute = o.route || [ll(-200, 0), LINE_E.b, ll(200, -60), ll(-200, -60)]; S.wp_total = runRoute.length; window._wpIndex = o.idx != null ? o.idx : 1;
+    S.status.cog_deg = 0; S.status.heading_deg = null; asv = o.at || ll(0, 0);
+    frame(); nowHolding(); S.status.heading_deg = o.hdg === undefined ? 90 : o.hdg;
+    pinNext = o.shut ? NO_ROUTE : null;                         // (shut: the router finds no way round either)
+    if (o.then) o.then();
+    sent = []; banners = []; logged = []; notes = [];
+    frame(); await drain36();
+    return aisAvoid && aisAvoid.aroundRefused ? aisAvoid.aroundRefused.stage : aisAvoid ? "no refusal" : "no episode"; };
+  const wait36 = async (secs, each, dt = 0.25) => { let first = null;
+    for (let t = dt; t <= secs; t += dt) { clock += dt * 1000; aisPolledAt = clock; if (each) each(t); const r = frame(); if (r.raised) return { raised: r.raised }; await drain36();
+      if (sent.length) { first = t; break; } }
+    return { first, sent: sent.map(x => x.p.slice(9) + (x.speed ? " " + x.speed : "") + (isLow(x) ? "*" : "")), ep: !!aisAvoid, why: aisAvoid && aisAvoid.lowWait, spent: !!(aisAvoid && aisAvoid.lowSpent),
+             up: sent.filter(x => x.route).map(x => x.route.map(q => { const e = ref.toEN(q); return [Math.round(e.e), Math.round(e.n)]; }))[0] || null }; };
+  const GO = '["pause*","upload*","speed low*","start*"]';
+
+  // 36d. where a survey picks up
+  const a1 = await lie36(), d1 = await wait36(20);
+  const a2 = await lie36({ ko: ko36(PIER.polys[0], box36(-70, -4, -50, 4, "a wreck")) }), d2 = await wait36(20);
+  check("36d. ON A COVERAGE LINE she backs up 12 lengths down it, as the operator's own resume does, where that way reads clear; "
+        + "with a wreck on the line behind her she picks it up where she was stopped - not one frame before the 4 s are up, and the episode is over as it lands",
+        () => a1 === "plan" && !d1.ep && !d2.ep && d1.first === 4.25 && JSON.stringify(d1.sent) === GO && JSON.stringify(d1.up) === "[[-93,0],[200,0],[200,-60],[-200,-60]]"
+              && d2.first === 4.25 && JSON.stringify(d2.sent) === GO && JSON.stringify(d2.up) === "[[0,0],[200,0],[200,-60],[-200,-60]]",
+        () => JSON.stringify([a1, d1, a2, d2]));
+
+  // 36e. WHAT KEEPS HER THERE: each on its own, the same scene otherwise, for 30 s
+  const NEAR = () => ko36(box36(-900, 8, 900, 300, "a dock / pier")), leg = [ll(150, 0), ll(150, -200)];
+  const stays = async (o, each) => { const st = await lie36(o), w = await wait36(30, each); return { st, ...w }; };
+  const e1 = await stays({ ko: NEAR(), hdg: 0 }), e1c = await stays({ ko: NEAR(), hdg: 90 });
+  const e2 = await stays({ beh: "rth", route: leg, idx: 0, shut: 1, ko: ko36(PIER.polys[0], box36(100, 2, 110, 20, "a wreck")) });
+  const e3 = await stays({ beh: "rth", route: [ll(60, 0), ll(60, -300)], idx: 0, ko: ko36(PIER.polys[0], box36(30, -190, 90, -180, "a wreck")) });
+  const e4 = await stays({ then: () => { S.status.env_set_kn = 12; } }), e5 = await stays({ hdg: null });
+  await lie36({ beh: "rth", route: leg, idx: 0 }); const e6c = heldLowBlock(asv, leg, null);
+  aisVessels = [contact(100, 0, { sog: 0, cog: null, heading: 0 })]; aisKeepoutsNow(); const e6 = heldLowBlock(asv, leg, null);
+  aisVessels = [contact(60, -40, { sog: 4, cog: 0, heading: 0 })]; aisKeepoutsNow(); const e6b = heldLowBlock(asv, leg, null);      // under way, about to cross
+  const e8 = await stays({ beh: "rth", route: [ll(30, 0), ll(30, -150)], idx: 0, shut: 1, ko: ko36(PIER.polys[0], box36(32, -70, 40, -60, "a wreck")) });
+  const e7 = (() => { const was = nogo; nogo = { ...nogo, ready: false }; const w = heldLowBlock(asv, leg, null); nogo = was; return w; })();
+  // reported on station while 10 kn of way still comes off her, bow at a pier 16 m off: at LOW she would turn clear of it
+  const e9 = await stays({ ko: ko36(box36(-900, 16, 900, 300, "a dock / pier")), hdg: 0 }, (t) => { S.status.sog_kn = t < 10 ? 10 : 0; S.status.cog_deg = t < 10 ? 0 : null; });
+  const stay = (x, re) => x.first === null && !x.raised && x.sent.length === 0 && re.test(x.why || "");
+  check("36e. SHE KEEPS HOLDING, and the bar has the reason, while at LOW her bow takes her within the buffer (8 m off, bow at "
+        + "the pier; with it along the pier she goes), the straight way in passes 2 m off a wreck, the plan runs into the chart farther on "
+        + "than the ladder looks, no speed of hers makes way, her heading is not known, she still has 10 kn of way on that would carry her there (4 s after it is off her, she goes), a contact lies across the way in or is about to cross it, she would pass 2 m off a wreck half a minute on, or there is no model",
+        () => stay(e1, /^at low speed it comes within 3 m of a dock \/ pier in \d+ s$/) && e1c.first === 4.25
+              && stay(e2, /^the straight way to its next waypoint is not clear$/) && stay(e3, /^it runs into a wreck \d+ m on, at the water now$/)
+              && stay(e4, /^none of her speeds makes way against the set$/) && stay(e5, /heading is not known$/)
+              && e6c === null && /^the straight way to its next waypoint is not clear$/.test(e6) && typeof e6b === "string" && stay(e8, /^at low speed it comes within 3 m of a wreck in (2\d|3\d|4\d) s$/) && e9.first === 14 && /model is not loaded/.test(e7),
+        () => JSON.stringify({ e1, e1c, e2, e3, e4, e5, e6c, e6, e6b, e7, e8, e9 }));
+
+  // 36f. WHOSE IT IS TO END: paused, steered clear in extremis, or the operator being asked whether to leave her there
+  const f1 = await stays({}, () => { S = { ...S, run: "paused" }; }), f2 = await stays({}, () => { S = { ...S, behavior: "escape" }; });
+  const f3 = await stays({}, () => { if (guardHeld) guardHeld.asked = true; }), f3b = await wait36(10, () => { if (guardHeld) guardHeld.asked = false; });
+  await lie36(); confirmAnswer = false; const g36 = guardHeld, ask36 = dropHeldSurvey(), f4a = g36.asked; await ask36; const f4 = g36.asked; confirmAnswer = true;
+  const f5 = await stays({}, () => { if (aisAvoid) aisAvoid.aroundRefused = null; });
+  const f6 = await stays({}, () => { S = { ...S, status: { ...S.status, holding: false } }; });
+  check("36f. ... and while she is paused, not yet on station, after an ESCAPE (there the set was carrying her in), while LEAVE IT HOLDING is being "
+        + "asked - answered no, she goes 4 s later - and until the way round has been tried and refused",
+        () => [f1, f2, f3, f5, f6].every(x => x.first === null && !x.raised && x.sent.length === 0) && f3b.first === 4.25 && f4a === true && f4 === false,
+        () => JSON.stringify({ f1, f2, f3, f3b, f4a, f4, f5, f6 }));
+
+  // 36g. THE 4 s ARE UNBROKEN, AND THE WAY ROUND IS ASKED FIRST of a chart that changed on the very frame they end
+  await lie36(); const h36 = await wait36(20, (t) => { S.status.heading_deg = t === 3 ? null : 90; });
+  await lie36(); const i36 = await wait36(20, (t) => { if (t === 4.25) nogo.ko = ko36(PIER.polys[0], box36(0, -900, 10, -890, "a wreck")); });
+  check("36g. one frame that does not read clear starts the 4 s over; and where the chart is read afresh on the frame they end, "
+        + "the way round is tried on it before she goes", () => h36.first === 7.25 && i36.first === 4.5, () => JSON.stringify([h36, i36]));
+
+  // 36h. ONE TRY PER PLACE. She is held again where she was, then 80 m on, then 100 m on; then the operator commands her anew.
+  await lie36(); const t0 = await wait36(20);
+  await lie36({ same: true }); const t1 = await wait36(600, null, 5), b1 = banners.filter(b => /HOLDING FOR YOU — the console has tried once already/.test(b)).length, bar1 = barSay();
+  await lie36({ same: true, at: ll(80, 0) }); const t2 = await wait36(60, null, 1);
+  await lie36({ same: true, at: ll(100, 0) }); const t3 = await wait36(20);
+  await lie36({ same: true }); const t4 = await wait36(60, null, 1);
+  await lie36(); const t5 = await wait36(20);
+  check("36h. ONE TRY PER PLACE: held again where she was, or 80 m on, she HOLDS FOR THE OPERATOR - ten minutes, nothing sent, "
+        + "said once and on the bar - and goes again 100 m on, where she has not been; back at the first she still holds; a new command of the operator's starts it afresh",
+        () => t0.first === 4.25 && t1.first === null && t1.spent && b1 === 1 && /so she holds for you/.test(bar1) && t2.first === null && t2.spent
+              && t3.first === 4.25 && t4.first === null && t5.first === 4.25,
+        () => JSON.stringify({ t0: t0.first, t1, b1, bar1: bar1.slice(-140), t2: t2.first, t3: t3.first, t4: t4.first, t5: t5.first }));
+
+  // 36i. A COMMAND THE VESSEL DID NOT TAKE, and the reading gone bad before the first one
+  await lie36(); refuse = "/api/cmd/start"; const j1 = await wait36(20); refuse = null;
+  const j1s = { held: !!guardHeld, ep: !!aisAvoid, slowed: clearance.slowed, latch: resumeSlow }; S = { ...S, run: "running", behavior: "hold" }; nowHolding(); sent = []; const j2 = await wait36(30, null, 1);
+  await lie36({ ko: NEAR() }); S.status.heading_deg = 0; await resumeHeldSurvey({ auto: aisAvoid, low: true, backM: 0 }); await drain36();
+  const j3 = { sent: sent.length, why: aisAvoid && aisAvoid.lowWait }; S.status.heading_deg = 90; const j4 = await wait36(20);
+  await lie36({ beh: "rth", route: leg, idx: 0, shut: 1, ko: NEAR() }); S.status.heading_deg = 0; await resumeHeldSurvey({ auto: aisAvoid, low: true, backM: 0 }); await drain36();
+  const j5 = { sent: sent.length, why: aisAvoid && aisAvoid.lowWait }; S.status.heading_deg = 90; const j6 = await wait36(20);
+  check("36i. a Start the vessel refuses leaves her held, the guard's LOW let go, and the place HAS had its try; a reading that has "
+        + "gone bad by the time the plan is built sends nothing at all, for a survey or a leg, and costs no try",
+        () => j1.first === 4.25 && j1s.held && j1s.ep && !j1s.slowed && !j1s.latch && j2.first === null && j2.spent
+              && [j3, j5].every(x => x.sent === 0 && /^at low speed it comes within/.test(x.why || "")) && j4.first === 4.25 && j6.first === 4.25,
+        () => JSON.stringify({ j1, j1s, j2, j3, j4, j5, j6 }));
+
+  // 36j. THE GUARD HAS HER: on the first frame of the plan she carried on with, her bow at the pier, she is held - no override stands
+  await lie36(); await wait36(20); sent = []; onReply = null;
+  S = { ...S, run: "running", behavior: "survey", status: { ...S.status, holding: false, sog_kn: 4, cog_deg: 0, heading_deg: null } }; window._wpIndex = 1; S.wp_total = runRoute.length; asv = ll(0, 12);
+  const k0 = { ov: guardOverride, lv0: guardLevel, slowed: clearance.slowed }; frame();
+  check("36j. THE GUARD HAS HER AS ON ANY PLAN: no override is recorded with the resume, and the first frame that reads a hold holds her",
+        () => k0.ov === null && k0.lv0 === "slow" && k0.slowed === true && clearance.level === "hold" && paths().includes("/api/cmd/hold"),
+        () => JSON.stringify({ ...k0, lv: clearance.level, sent: paths() }));
+
+  // 36k. LOW at the place belongs to the motion it began: the operator's own next command from there is released as ever
+  const rel36 = async (bump) => { await lie36(); await wait36(20); notes = [];
+    S = { ...S, run: "running", behavior: "survey", status: { ...S.status, holding: false, sog_kn: 4, cog_deg: 90, heading_deg: 90 } }; window._wpIndex = 1; S.wp_total = runRoute.length;
+    if (bump) __cmdGen(__cmdGen() + 1);
+    for (let t = 0; t < 8; t += 0.25) { clock += 250; aisPolledAt = clock; frame(); } await drain36();
+    return { slowed: clearance.slowed, said: notes.some(n => /Clear ahead again/.test(n)), bar: EL["#gb_why"].textContent || "" }; };
+  const l1 = await rel36(false), l2 = await rel36(true);
+  check("36k. 8 s of clear water beside the place leave her at LOW, the bar saying why; from the operator's own command there the guard releases her as ever",
+        () => l1.slowed === true && !l1.said && /carrying on at low speed: the plan's speed comes back once she is away/.test(l1.bar) && l2.slowed === false && l2.said,
+        () => JSON.stringify([l1, l2]));
+
+  // 36l. THE WORDS, in each state
+  await lie36({ ko: NEAR(), hdg: 0 }); const ban = banners.find(b => /NO WAY ROUND/.test(b)) || ""; await wait36(1); const w1 = barSay();
+  S.status.heading_deg = 90; await wait36(1); const w2 = barSay(); S = { ...S, behavior: "escape" }; const w3 = barSay();
+  await lie36({ beh: "rth", route: leg, idx: 0, shut: 1, ko: NEAR(), hdg: 0 }); await wait36(1); const w4 = barSay();
+  await lie36({ beh: "rth", route: leg, idx: 0 }); const banL = banners.find(b => /NO WAY ROUND/.test(b)) || "";
+  check("36l. THE WORDS: both bars say she carries on by herself at low speed once the way on reads clear and what it is not clear "
+        + "for yet, then that it reads clear and she goes in a few seconds; after an escape there is no automatic return; and the banner that refuses the way round says what she does next",
+        () => [w1, w4].every(w => /with no way round it she carries on by herself at low speed once the way on reads clear \(not yet: at low speed it comes within 3 m of a dock \/ pier in \d+ s\)/.test(w))
+              && /the way on reads clear at low speed: she carries on by herself in a few seconds/.test(w2) && /steered clear of it, so there is no automatic return/.test(w3)
+              && [ban, banL].every(b => /She keeps holding, and carries on by herself at low speed once the way on reads clear; resume/.test(b)),
+        () => JSON.stringify({ w1, w2, w3, w4, ban: ban.slice(-200), banL: banL.slice(-200) }));
+  V.SPEED_KN = kn36; onReply = null; pinNext = null;
 }
 
 Date.now = realNow;

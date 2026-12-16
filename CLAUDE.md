@@ -155,9 +155,13 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-16: the guard no longer traps her at the end of a plan** (an Eastport mission). The first frame of a Go-To, a
   return or a transit is judged along the route just sent, read off the frame (`routeAboard`), not along her course of that
   instant; and a charted way round begun inside the keep-clear buffer is let take her out of it at the slow speed
-  (`leavingBuffer`, `projectRoute`'s `opts.leave`). No clearance changed. Open, for the operator to decide: a real charted
-  hold whose way round would move nothing still waits for an order (`tests/ais_avoid.js` 35-35h,
+  (`leavingBuffer`, `projectRoute`'s `opts.leave`). No clearance changed (`tests/ais_avoid.js` 35-35h,
   `tests/clearance_guard.js` 19h-19k).
+- **2026-12-16: a charted hold with no way round carries on by itself** (the operator's word: "Let her resume"). On station,
+  the way round refused, she goes on with the kept plan at LOW once it reads clear from where she lies for 4 s
+  (`aisReturnChartTick`, `heldLowBlock`): no override, the guard's own slow-down until she is 12 lengths away, one try per
+  place until the operator's next command. After an escape, or held again at that place, she waits for an order
+  (`tests/ais_avoid.js` 36-36l).
 - **2026-12-16: a refusal reaches whoever is refused.** A POST answered with its body unread (no login, the read-only port, another
   site) could lose its answer to a connection reset; `Handler.finish` closes it in two steps now (`body_unread`,
   `tests/console_access.py` 26-27). It had been a suite that failed now and then.
