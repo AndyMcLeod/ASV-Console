@@ -18,6 +18,25 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-16 — THE BOAT'S OWN DOT ON THE ROSE'S TIDE CURVE
+
+The operator: "The tide curve recently added works very well. Add a dot with the same color as the ASV icon to show where the
+vehicle is on the tide cycle". Made in the worktree `.claude/worktrees/rose-boat` from master `ef4ad35`. The page only.
+
+- A dot on the curve at the time now, with a mission or with none, in the chart icon's own color and edge (`hullColor`,
+  `glyphOutline`): red for the DriX, blue for BEN, yellow for the Z-Boat. It is a little larger than the mission's two and on top.
+- **Now had to be ON the curve.** Its window was the mission's alone, so her dot would have gone some hours after a mission,
+  been missing before a survey set to start tomorrow, and gone for good on the third day of a long run. The window reaches to
+  now with 1.5 h of water past it, three days at most (`ROSE_TIDE_DAYS`, as before).
+- **My calls.** A plan that starts now has its start under her dot: it is a violet ring round hers. Past three days the oldest
+  water goes, the mission's dots with it; a plan whose start is days off keeps its own tide, and has no boat's dot.
+- The curve is the mission's water, the lowest of its route's points at each time, as it was: her dot says where in the tide
+  she is, not the level at her hull. The playback page's rose has no tide, as before.
+
+**PROVED.** `tests/survey_window.js` 13g and 13h; 14 of 14 mutants killed; seen for the three hulls over white water, blue
+water and land, and on a lab console with no mission and on a Go-To.
+Committed, pushed and merged at his word (--no-verify; 13 related suites and 21 at random green).
+
 ## 2026-12-15 — THE ROSE'S TIDE CURVE IS ALWAYS THERE, AND VIOLET
 
 The operator, on his running console at `4a52c8e`: "the tide curve does not show in the current running instance", then, while it

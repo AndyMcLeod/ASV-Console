@@ -9986,13 +9986,16 @@ function drawVesselGlyph(ctx, x, y, course, c1, c2, scale){
 // The survey window's tide strip (tideStripSvg), for the mission: the same read (waterSeriesRead - at each slot the
 // LOWEST of the route's points), a dot on the curve at the mission's start and one at its end, the curve heavy between
 // them and finer either side, one tide of it at least, so a short mission still sits on a tide and not on a line. DISPLAY ONLY.
-//   ⚠ THE CURVE IS ALWAYS THERE, THE DOTS WITH A MISSION (Andy, 2026-12-15: "the tide curve does not show in the current running
+//   ⚠ THE CURVE IS ALWAYS THERE, THE MISSION'S DOTS WITH ONE (Andy, 2026-12-15: "the tide curve does not show in the current running
 // instance"). With no mission it drew nothing, so a console just started had none; and under way over white water it was a
 // pale 2 px line that read as a depth contour. With none it is the tide round now where she lies, all in the finer line.
 //   THE MISSION is the plan drawn and not yet flown (from now, or from its first survey's start time), then the one under
 // way, then the one just flown, until another plan is drawn or another mission starts. Its END is the card's own
 // projection (fuelProjection: each leg at its own speed, and home from there when End of plan is RTH), so the dot and the
 // card cannot disagree. A repeating run has no end, and a page that opened mid-run knows no start: neither dot is guessed.
+//   THE BOAT'S OWN DOT (Andy, 2026-12-16: "Add a dot with the same color as the ASV icon to show where the vehicle is on
+// the tide cycle") is on the curve at the time now, in the chart icon's color and edge (hullColor, glyphOutline), with a
+// mission or with none. The curve reaches to now for it: forward once a mission is over, back while one is still to start.
 const ROSE_TIDE = {gap: 0.12, h: 0.42, w: 1.15};      // in R: the gap under the last reading, its height, its half width
 const ROSE_TIDE_MIN_M = 1;                            // the least water its height stands for: a 10 cm tide looks flat
 const ROSE_TIDE_SPAN_S = 44712;                       // one tide, high to high (12 h 25 min): the least the curve spans
@@ -10060,8 +10063,8 @@ function roseRunEnd(){
   const h = P.home && P.home.twKn > 0 ? P.home.m / (P.home.twKn * 0.514444) : 0;
   return fuelProj.at / 1000 + P.seconds + h;
 }
-/** What to draw: {t0, t1, a, b, route, key, none} - the mission's dots (null: not known), the curve's reach, and the water it
- *  is read along; with no mission (`none`) the tide round now where she lies, no dots. Null before her first fix. */
+/** What to draw: {t0, t1, now, a, b, route, key, none} - the mission's dots (null: not known), the boat's, the curve's reach,
+ *  and the water it is read along; with no mission (`none`) the tide round now where she lies. Null before her first fix. */
 function roseTideWindow(now){
   const live = !!tideRun && tideRun.t1 == null, plan = rosePlanKey();
   let t = null, route = null;
@@ -10075,8 +10078,15 @@ function roseTideWindow(now){
   if(none) t = {t0: null, t1: null};
   if(none || !route || !route.length){ if(!asv) return null; route = [{lat: asv.lat, lon: asv.lon}]; }
   const t0 = t.t0 == null ? now : t.t0, t1 = t.t1 == null ? Math.max(now, t0) : t.t1;
-  const lead = Math.max(ROSE_TIDE_LEAD_S, ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2), a = t0 - lead;
-  return {...t, none, a, b: Math.min(t1 + lead, a + ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S), route,
+  const lead = Math.max(ROSE_TIDE_LEAD_S, ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2);
+  // NOW IS ON IT, with ROSE_TIDE_LEAD_S of water either side: a mission flown, or longer than the curve may be, gives up its
+  // oldest water for that; one still to start keeps its own water, and has no boat's dot while the two do not fit together.
+  const most = ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S, back = now - ROSE_TIDE_LEAD_S, on = now + ROSE_TIDE_LEAD_S;
+  let a = t0 - lead, b = Math.max(t1 + lead, on);
+  if(a > back && b - back <= most) a = back;
+  b = Math.min(b, a + most);
+  if(a <= back && b < on){ b = on; a = b - most; }
+  return {...t, now, none, a, b, route,
           key: samplePts(route, WATER_SAMPLE_M, WATER_ALONG_MAX_PTS).map(p => p.lat.toFixed(2) + "," + p.lon.toFixed(2)).join(";")};
 }
 /** On every state frame, in the window with the chart. Never throws into the frame (its caller's catch). */
@@ -10111,8 +10121,8 @@ async function roseTideRead(w, now){
     : {key: w.key, a, b, series: [], note, again: now + ROSE_TIDE_RETRY_S};
   render();
 }
-/** The curve in a unit box (x 0-1 over the window, y 0 at the top): {pts, run, start, end} - all of it, the mission's own
- *  part, and the two dots, null where the time is not known or lies past the water read. */
+/** The curve in a unit box (x 0-1 over the window, y 0 at the top): {pts, run, start, end, boat} - all of it, the mission's
+ *  own part, its two dots and the boat's, each null where its time is not known or lies past the water read. */
 function roseTideShape(series, w){
   const n = series.length, a = n ? Math.max(w.a, series[0][0]) : 0, b = n ? Math.min(w.b, series[n - 1][0]) : 0;
   if(n < 2 || !(b > a)) return null;
@@ -10124,7 +10134,7 @@ function roseTideShape(series, w){
   const at = x => ({x: (x[0] - w.a) / (w.b - w.a), y: (top - x[1]) / span});
   const dot = t => t != null && t >= a && t <= b ? at([t, level(t)]) : null;
   const p = w.t0 == null ? a : Math.max(a, w.t0), q = w.t1 == null ? b : Math.min(b, w.t1);
-  return {pts: all.map(at), run: !w.none && q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1)};
+  return {pts: all.map(at), run: !w.none && q > p ? cut(p, q).map(at) : [], start: dot(w.t0), end: dot(w.t1), boat: dot(w.now)};
 }
 /** Drawn by drawWindRose, hub at the origin, its top at `y`. Over the readings' light halo, in a violet of its own
  *  (ROSE_TIDE_INK), its words too. */
@@ -10147,11 +10157,13 @@ function drawRoseTide(ctx, R, y){
   line(q.pts, "rgba(255,255,255,0.95)", R*0.120);
   line(q.pts, ROSE_TIDE_INK, R*0.036);
   line(q.run, ROSE_TIDE_INK, R*0.066);
-  for(const p of [q.start, q.end]) if(p){
-    ctx.beginPath(); ctx.arc(X(p), Y(p), R*0.072, 0, 2*Math.PI);
-    ctx.fillStyle = ROSE_TIDE_INK; ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.95)"; ctx.lineWidth = R*0.026; ctx.stroke();
-  }
+  const disc = (p, r, fill, edge) => { ctx.beginPath(); ctx.arc(X(p), Y(p), R*r, 0, 2*Math.PI);
+    ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = R*0.026; ctx.stroke(); };
+  // The boat's dot goes on top. Where it would hide one of the mission's - a plan from now starts at her - that one is
+  // drawn wider, and shows as a violet ring round hers.
+  const under = p => q.boat && Math.hypot(X(p) - X(q.boat), Y(p) - Y(q.boat)) < R*0.072;
+  for(const p of [q.start, q.end]) if(p) disc(p, under(p) ? 0.130 : 0.072, ROSE_TIDE_INK, "rgba(255,255,255,0.95)");
+  if(q.boat) disc(q.boat, 0.078, hullColor(), glyphOutline(hullColor()));
 }
 function drawWindRose(){
   const c = roseCentre(), R = ROSE_R;

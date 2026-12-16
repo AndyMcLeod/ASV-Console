@@ -80,9 +80,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   yet (a login ends after 12 h unused, at a restart, or at `POST /logout`). **Step 9 is parked, waiting on
   others**: the protocol capture, where the Ask-the-manuals model runs, and water trials to check the simulator
   against the boat.
-- **The mission's tide under the chart's compass rose** (2026-12-15, the newest entry of `HANDOFF_ARCHIVE.md`): the
-  Survey Window's strip for the whole mission, a dot at its start and its end; display only (`roseTideTick`,
-  `tests/survey_window.js` 13-13f).
+- **The mission's tide under the chart's compass rose** (2026-12-15, the newest entries of `HANDOFF_ARCHIVE.md`): the
+  Survey Window's strip for the whole mission, a dot at its start and its end, and since 2026-12-16 the boat's own at now
+  in her icon's color; display only (`roseTideTick`, `tests/survey_window.js` 13-13h).
 - **The plan of 2026-12-12, from a review of that day's passage** (nine steps, listed in `HANDOFF_ARCHIVE.md`'s
   entry for its step 1; what changed in the plan since is in the entries after it). **Step 1, the recorder survives
   and says when it is not recording**: a write that is refused no longer ends the recording - the console opens the

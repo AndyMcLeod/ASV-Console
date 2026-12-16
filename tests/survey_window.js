@@ -41,8 +41,9 @@
 //       asks the wait after the chart read and before anything is routed, and passes flightWindow no start
 //   13  the mission's tide under the chart's rose (2026-12-15, the strip's read and look): when a mission begins and ends
 //       (13), a reload (13b), its two times planned, under way, flown and repeating (13c), the curve and its dots (13d),
-//       (with no mission the tide round now, no dots),
-//       the read - a day at a time, not again while it covers, a failed one leaving the curve (13e), and what is drawn (13f)
+//       (with no mission the tide round now, no dots of a mission's),
+//       the read - a day at a time, not again while it covers, a failed one leaving the curve (13e), what is drawn (13f),
+//       and the boat's own dot (2026-12-16): now kept on the curve (13g), and drawn as the chart's icon is colored (13h)
 //
 //   node tests/survey_window.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -681,6 +682,7 @@ console.log("A survey's start time and duration:");
   const A = { lat: 43.0, lon: -70.6 }, B = { lat: 43.02, lon: -70.6 }, C = { lat: 43.02, lon: -70.58 };
   const world = (store) => new Function("store", "distTo", "\"use strict\";\n"
     + "let mission = {waypoints: [], surveys: []}, asv = null, S = null, lockTransit = null, UIROLE = 'main';\n"
+    + "const V = {HULL_COLOR: null}, getCSS = () => '#ff9d2e';\n"
     + "let split = false, sailHold = false, pending = false, completion = 'loiter', proj = null, route = null, home = null, renders = 0;\n"
     + "const fuelProj = {at: 0}, reads = []; let answer = null;\n"
     + "const lsGet = (k, d) => k in store ? JSON.parse(store[k]) : d, lsSet = (k, v) => { store[k] = JSON.stringify(v); };\n"
@@ -691,7 +693,7 @@ console.log("A survey's start time and duration:");
                      "ROSE_TIDE_EVERY_S", "ROSE_TIDE_TTL_S", "ROSE_RUN_KEY", "WATER_SAMPLE_M", "WATER_ALONG_MAX_PTS",
                      "tideRun", "tideBoot", "tideEnd", "roseTide")
     + fns("surveyById", "surveyStartT", "samplePts", "rosePlanKey", "roseTideMark", "rosePlanTimes", "roseRunEnd",
-          "roseTideWindow", "roseTideTick", "roseTideRead", "roseTideShape", "drawRoseTide")
+          "roseTideWindow", "roseTideTick", "roseTideRead", "roseTideShape", "drawRoseTide", "hullColor", "glyphOutline")
     + "return { reads, mark: (s, t) => { S = s; roseTideMark(s, t); return tideRun && {...tideRun}; }, roseTideShape, drawRoseTide,\n"
     + "  win: (s, t) => { S = s; return roseTideWindow(t); }, tick: s => { S = s; roseTideTick(s); }, read: (w, t) => roseTideRead(w, t),\n"
     + "  tide: () => roseTide, view: v => { if(v !== undefined) roseTideView = v; return roseTideView; }, put: t => { roseTide = t; }, set: o => {\n"
@@ -699,7 +701,7 @@ console.log("A survey's start time and duration:");
     + "    if('split' in o) split = o.split; if('sailHold' in o) sailHold = o.sailHold; if('pending' in o) pending = o.pending;\n"
     + "    if('lock' in o) lockTransit = o.lock; if('completion' in o) completion = o.completion; if('proj' in o) proj = o.proj;\n"
     + "    if('at' in o) fuelProj.at = o.at; if('route' in o) route = o.route; if('home' in o) home = o.home; if('answer' in o) answer = o.answer;\n"
-    + "    if('role' in o) UIROLE = o.role; } };")(store, distTo);
+    + "    if('role' in o) UIROLE = o.role; if('hull' in o) V.HULL_COLOR = o.hull; } };")(store, distTo);
   const fr = (run, seq, behavior, holding, o) => ({ boot_id: "b", run, run_seq: seq, behavior, status: { holding: !!holding }, ...o });
 
   // a survey, a pause, the guard's hold and her own way on; the RTH at its end; then a second survey from home, where the
@@ -775,6 +777,30 @@ console.log("A survey's start time and duration:");
               && near(long.t1, 108000) && near(long.t0 - long.a, 15000) && near(long.b - long.t1, 15000),
         () => JSON.stringify({ plan: [plan.t0, plan.t1 | 0], live: [live.t0, live.t1 | 0], lap: lap.t1, flown: [flown.t0, flown.t1] }));
 
+  // THE BOAT'S DOT (Andy, 2026-12-16: "Add a dot with the same color as the ASV icon to show where the vehicle is on the tide
+  // cycle"): it stands at now, so now has to be on the curve - hours after a mission, and days into a long one
+  const H = 3600, D3 = 3 * 86400, side = (v, now) => now - v.a >= 5400 - 1 && v.b - now >= 5400 - 1 && v.now === now;
+  const stopped = fr("stopped", 1, "survey"), f = world({});
+  f.set({ asv: A, wps: [A, B, C], home: null });
+  f.mark(fr("idle", 0, "survey"), 1000); f.mark(fr("running", 1, "survey"), 2000); f.mark(stopped, 6000);
+  const soon = f.win(stopped, 6000 + 60), nextDay = f.win(stopped, 6000 + 20 * H), week = f.win(stopped, 6000 + 168 * H);
+  const g = world({}); g.set({ asv: A, wps: [{ ...A, sv: "s1" }, B, C], home: null }); g.mark(idleS, 1000);
+  const ahead = (h) => { g.set({ surveys: [{ id: "s1", settings: { start_t: 1000 + h * H } }] }); return g.win({ ...idleS, completion: "loiter" }, 1000); };
+  const tomorrow = ahead(20), farOff = ahead(240);
+  g.set({ proj: { legs: 2, seconds: 10 * 24 * H, home: null }, at: 1000 * 1000, route: [A, B] }); g.mark(fr("running", 1, "survey"), 1000);
+  const days = [0, 1, 2, 3, 5, 9].map((n) => [g.win(fr("running", 1, "survey"), 1000 + n * 24 * H), 1000 + n * 24 * H]);
+  check("13g. NOW IS ON THE CURVE, 1.5 h of water either side of it: with no mission, planned from now, under way and just flown, the "
+        + "curve as it was; a day after a mission, reaching on to now with the mission still on it; a survey to start "
+        + "tomorrow, reaching back; past three days the oldest water goes, not now; only a start days off keeps its own water",
+        () => side(none, 1000) && side(plan, 1000) && side(live, 2105) && side(soon, 6060) && near(soon.b - soon.a, 44712)
+              && side(nextDay, 6000 + 20 * H) && nextDay.a === soon.a && nextDay.t0 === 2000 && nextDay.t1 === 6000
+              && side(week, 6000 + 168 * H) && near(week.b - week.a, D3) && week.a > 6000
+              && side(tomorrow, 1000) && tomorrow.t1 < tomorrow.b && tomorrow.b - tomorrow.a < D3
+              && farOff.a > 1000 && near(farOff.t0 - farOff.a, farOff.b - farOff.t1)
+              && days.every(([v, t]) => side(v, t) && near(v.b - v.a, D3)) && days[0][0].t0 > days[0][0].a && days[5][0].t0 < days[5][0].a,
+        () => JSON.stringify({ soon: (soon.b - soon.a) / H, nextDay: (nextDay.b - nextDay.a) / H, week: (week.b - week.a) / H,
+                               tomorrow: (tomorrow.b - tomorrow.a) / H, days: days.map(([v, t]) => +((t - v.a) / H).toFixed(1)) }));
+
   const tide = (a, b, amp) => { const o = []; for (let e = a; e <= b; e += 360) o.push([e, amp * Math.sin(e / 44712 * 2 * Math.PI)]); return o; };
   const W = { t0: 10000, t1: 24000, a: 4600, b: 29400 };
   const big = w.roseTideShape(tide(4000, 33000, 1.5), W), flat = w.roseTideShape(tide(4000, 33000, 0.05), W);
@@ -817,7 +843,8 @@ console.log("A survey's start time and duration:");
         () => JSON.stringify({ n1, n2, n3, n4, n5, kept: keptTide.series.length, note: d.tide().note }));
 
   const pen = () => { const log = []; return { log, beginPath() { this.p = 0; }, moveTo() { this.p++; }, lineTo() { this.p++; },
-    stroke() { log.push(["line", this.p, this.strokeStyle, this.lineWidth]); }, arc(x, y) { log.push(["dot", x, y]); }, fill() {}, strokeText() {}, fillText(t) { log.push(["text", t, this.fillStyle]); } }; };
+    stroke() { log.push(["line", this.p, this.strokeStyle, this.lineWidth]); }, arc(x, y, r) { log.push(["dot", x, y, r]); },
+    fill() { log[log.length - 1].push(this.fillStyle); }, strokeText() {}, fillText(t) { log.push(["text", t, this.fillStyle]); } }; };
   const draw = (view, t) => { d.view(view); d.put(t); const c = pen(); d.drawRoseTide(c, 100, 250); return c.log; };
   const good = draw({ ...W, key: "k" }, { key: "k", series: tide(4000, 33000, 1.5), note: null });
   const dots = good.filter((x) => x[0] === "dot"), away = draw({ ...W, key: "k" }, { key: "z", series: tide(4000, 33000, 1.5), note: null });
@@ -848,6 +875,26 @@ console.log("A survey's start time and duration:");
               && /\n    clearanceGuard\(\);[\s\S]*\n  try\{ roseTideTick\(s\); \}catch\(e\)\{ console\.error\(e\); \}[^\n]*\n\}$/.test(grab("onState"))
               && quiet.view() === null,
         () => JSON.stringify({ dots, unread, bare: bare.length, thin: [thin[3], +ink(thin).toFixed(1)], heavy: heavy[3], apart: apart.map(Math.round) }));
+  // the boat's dot: one more, on top, at now, in the icon's own color and edge for every hull; over the mission's start - a
+  // plan from now - that dot is wider than hers, so both show; off the water read, none
+  const sea = { key: "k", series: tide(4000, 33000, 1.5), note: null }, only = (l) => l.filter((x) => x[0] === "dot");
+  const boatAt = (now, hull, o) => { d.set({ hull }); return draw({ ...W, key: "k", now, ...o }, sea); };
+  const glyph = new Function(grab("glyphOutline") + "\nreturn glyphOutline;")();
+  const hulls = ["#d0342c", "#4aa3df", "#ffd400", "#101820", null].map((h) => [h || "#ff9d2e", boatAt(17000, h)]);
+  const atStart = only(boatAt(10000, "#d0342c")), atEnd2 = only(boatAt(24000, "#d0342c")), gone = only(boatAt(99000, "#d0342c"));
+  const alone = only(boatAt(17000, "#d0342c", { t0: null, t1: null, none: true })), hers = only(hulls[0][1])[2];
+  const onCurve = w.roseTideShape(sea.series, { ...W, now: 17000 });
+  check("13h. THE BOAT'S DOT: on the curve at now, in the chart icon's color and edge whatever the hull, drawn last and on top, "
+        + "between the mission's two, which stay violet; with no mission, the only one; on the mission's start or end, a "
+        + "violet ring round hers; past the water read, none",
+        () => near(onCurve.boat.x * 24800, 12400) && yOf(onCurve, onCurve.boat) < 0.05
+              && hulls.every(([c, l]) => { const o = only(l), e = l[l.length - 1]; return o.length === 3 && o[2][4] === c && l[l.length - 2] === o[2]
+                   && e[0] === "line" && e[2] === glyph(c) && o[0][4] === inks.tide && o[1][4] === inks.tide && o[0][1] < o[2][1] && o[2][1] < o[1][1]; })
+              && near(hers[1], (onCurve.boat.x * 2 - 1) * 100 * q.w) && near(hers[2], 250 + onCurve.boat.y * 100 * q.h)
+              && alone.length === 1 && alone[0][4] === "#d0342c" && gone.length === 2 && gone.every((x) => x[4] === inks.tide)
+              && atStart.length === 3 && atStart[0][1] === atStart[2][1] && atStart[0][3] >= atStart[2][3] + 4 && atStart[1][3] < atStart[2][3]
+              && atEnd2[1][3] >= atEnd2[2][3] + 4 && atEnd2[0][3] < atEnd2[2][3],
+        () => JSON.stringify({ hers, alone, atStart, gone: gone.length }));
 }
 
 finished = true;
