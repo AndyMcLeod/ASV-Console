@@ -152,6 +152,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   once, the poll from zero, and what was read in other water dropped there and then; the same water's stands until the new
   reading lands. Her passes by the simulator's buoys start over with the boat (`tests/reading_age.py` 13p-13w,
   `tests/run_link_control.py` 25, `tests/sim_buoys.py` 4i-4n).
+- **2026-12-16: the guard no longer traps her at the end of a plan** (an Eastport mission). The first frame of a Go-To, a
+  return or a transit is judged along the route just sent, read off the frame (`routeAboard`), not along her course of that
+  instant; and a charted way round begun inside the keep-clear buffer is let take her out of it at the slow speed
+  (`leavingBuffer`, `projectRoute`'s `opts.leave`). No clearance changed. Open, for the operator to decide: a real charted
+  hold whose way round would move nothing still waits for an order (`tests/ais_avoid.js` 35-35h,
+  `tests/clearance_guard.js` 19h-19k).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

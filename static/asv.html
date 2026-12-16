@@ -1463,6 +1463,7 @@ import { berthClearM, berthNeedM, corridorGate, corridorHalfM, grantClockMs, gra
          grantProved, grantedFeatures, inCorridor, isBerth, isDepthKind,
          recessionGiveM } from "/static/js/berth.js";
 import { assess as guardAssess, escapeCourse, groundVel, restoreVel, edgeText,
+         projectRoute, leaveFloorM, STEP_S as GUARD_STEP_S,
          HORIZON_S as GUARD_HORIZON_S, edgeCapM, guardStandoffM, transitStandoffM as guardTransitStandoffM,
          HELM_S as GUARD_HELM_S, HOLD_S as GUARD_HOLD_S, followerAimDeg } from "/static/js/guard.js";
 // the signed turn from one bearing to another, (-180, 180] - the swing onto her first leg asks it of her bow (startSwingTick)
@@ -2637,12 +2638,14 @@ function linePhase(k, p){
 // reply FRAME reaches onState before the handler's await resumes and swaps `runRoute`, carrying the NEW plan's index 0
 // and count; guardTrack's length test catches it only when the counts differ (103 against 106 at 10:32:45), and two
 // plans of the same length in that window would loop the look-ahead astern on the old route exactly as before. While
-// one is in flight no route is projected. `legStart`: where the vessel began the leg its index names, when that is
-// NOT the waypoint before it. The vessel measures its along-track advance from `_seg_start` - the waypoint reached on
-// every advance, but HER POSITION at a start and at every amend (asv_console.py SimVcu.start, amend_plan). The page
-// used the waypoint before the index for every leg; after a Pause/Resume the backtrack target lies astern, between
-// that waypoint and her, so the look-ahead read it as passed and ran UP the line while she turned to run down it.
+// one is in flight routeAboard reads which plan the frame counts into.
+// `legStart`: where the vessel began the leg its index names, when that is NOT the waypoint before it. The vessel
+// measures its along-track advance from `_seg_start` - the waypoint reached on every advance, but HER POSITION at a
+// start and at every amend (asv_console.py SimVcu.start, amend_plan). The page used the waypoint before the index for
+// every leg; after a Pause/Resume the backtrack target lies astern, between that waypoint and her, so the look-ahead
+// read it as passed and ran UP the line while she turned to run down it.
 let routeCmdsInFlight = 0;
+let routeCmdSent = null;                         // ... and the one sent, while it is the only one (routeCmd), for routeAboard
 let legStart = null;                             // {idx, lat, lon} - the vessel's leg start while the index is `idx`
 let lastWpIndex = null;                          // the index of the last frame, so trackLegStart sees it move
 let runRoute = null;                             // last uploaded ENC-routed run path (drawn)
@@ -3736,10 +3739,10 @@ function guardOffSay(){
  * clears corners the boat will not clear, which is worse than no projection at all: it is a
  * safety check that reports safe because it modeled a better boat.
  */
-function guardTrack(p, vel, drift){
+function guardTrack(p, vel, drift, atRest){       // (`atRest`: the track of a boat with no way on yet too - leavingBuffer)
   const st = (S && S.status) || {};
   if(!(S && S.run === "running") || st.holding) return null;
-  if(!runRoute || !runRoute.length || !nogo.frame) return null;
+  if(!nogo.frame) return null;
   // ⚠⚠ THE INDEX MUST COUNT INTO THIS ROUTE (2026-10-06, Andy's 10:32:45 hold at Little Bay). `_wpIndex` is the
   // vessel's, taken from every state frame; `runRoute` is swapped by the command's handler when its await resumes.
   // The automatic re-plan after a chart read sent a new 103-point Go-To while she ran the old 106-point one at 13.7 kn:
@@ -3750,22 +3753,25 @@ function guardTrack(p, vel, drift){
   // since the frame answering it is the new plan's whatever its length; and a frame whose plan is not the length of
   // the route the page holds is another plan's index however it got there (the review found the length alone could
   // not see two plans of the same length). The straight projection stands in, as for any boat not on a plan.
-  if(routeCmdsInFlight > 0) return null;
-  if(S.wp_total != null && S.wp_total !== runRoute.length) return null;
-  const idx = Math.min(window._wpIndex || 0, runRoute.length);
-  const ahead = runRoute.slice(idx);
+  // (Both gates are routeAboard's since 2026-12-16, and while a command is in flight it names the plan the frame itself
+  // says is aboard - the one sent, or the one before it - and answers none only where the frame cannot say.)
+  const route = routeAboard();
+  if(!route || !route.length) return null;
+  const idx = Math.min(window._wpIndex || 0, route.length);
+  const ahead = route.slice(idx);
   if(!ahead.length) return null;
   if(st.heading_deg == null || !vel) return null;
   const twMs = Math.hypot(vel.e - drift.e, vel.n - drift.n);
-  if(!(twMs > 0.05)) return null;                 // no way on: nothing is being steered
+  if(!(twMs > 0.05) && !atRest) return null;      // no way on: nothing is being steered
   // THE LEG SHE IS ON BEGINS WHERE THE VESSEL SAYS IT DOES. projectRoute judges the first target by the vessel's own
   // along-track rule, measured from the start of the leg (2026-10-06, the 10:25:04 hold: the index on a waypoint 0.6 m
   // astern, reported a frame late). The vessel measures from `_seg_start`: the waypoint it reached on every advance -
-  // runRoute[idx-1], the default - but HER POSITION at a start and at every amend (asv_console.py SimVcu.start,
+  // route[idx-1], the default - but HER POSITION at a start and at every amend (asv_console.py SimVcu.start,
   // amend_plan), which `legStart` records (legStartsHere, trackLegStart). After a Pause/Resume the backtrack target lies
   // astern of her, between runRoute[idx-1] and her: measured from that waypoint it read as already passed, and the
   // look-ahead ran up the line while she turned to run twelve lengths down it (the review's finding SR-2).
-  const from = (legStart && legStart.idx === idx) ? legStart : (idx > 0 ? runRoute[idx - 1] : null);
+  // (a plan still in flight began this instant, where she is: the record is the leg's before it - 2026-12-16)
+  const from = (legStart && legStart.idx === idx && route === runRoute) ? legStart : (idx > 0 ? route[idx - 1] : null);
   // SHE HOLDS AN ORDER OVER THE GROUND (2026-11-29) when the vessel says so of a key that is one: the projection then
   // walks her at what the shaft makes on each heading (guard.js projectRoute, opts.sog), not at one speed through the
   // water carried round the turns. Her own report, never the selector: a named speed, a hold or a drift-in reads "stw".
@@ -3776,13 +3782,46 @@ function guardTrack(p, vel, drift){
           approachM: Math.max(0.5, +(mission.approach_radius_m) || 1),
           prev: from ? nogo.frame.toEN(from) : null};
 }
-/** A route-replacing command's round trip, counted so guardTrack projects no route while the frame answering it may be
- *  the new plan's (`routeCmdsInFlight`, 2026-10-06). Only the await is covered, and that is enough: once the reply is in
- *  hand the handler runs synchronously to its `runRoute = plan.route`, and no frame is processed in between. */
+/** A route-replacing command's round trip, counted so a frame that may be the new plan's is never read against the old
+ *  route (`routeCmdsInFlight`, 2026-10-06), and kept so it can be read against its own (`routeCmdSent`, 2026-12-16).
+ *  Only the await is covered, and that is enough: once the reply is in hand the handler runs synchronously to its
+ *  `runRoute = plan.route`, and no frame is processed in between. Two at once and neither is named: which of them a
+ *  frame answers cannot be told. */
 async function routeCmd(path, body, issuer){
+  routeCmdSent = (routeCmdsInFlight === 0 && S && body && Array.isArray(body.route))
+    ? {route: body.route, behavior: path.slice(path.lastIndexOf("/") + 1), seq: S.run_seq, total: S.wp_total} : null;
   routeCmdsInFlight++;
   try { return await cmd(path, body, issuer); }   // (`issuer`: who gave it - see cmd)
   finally { routeCmdsInFlight = Math.max(0, routeCmdsInFlight - 1); }
+}
+/**
+ * THE ROUTE OF THE PLAN THE LAST FRAME SAYS IS ABOARD, or null where the frame cannot say which it is (2026-12-16).
+ *
+ * ⚠⚠ THE FAULT (the Eastport mission of 2026-12-16). The vessel takes a Go-To, a return or a re-approach and pushes a frame
+ * before its reply is read, so the first frame of every new plan is judged between send and reply. No route was projected
+ * there, and the straight line that stood in flew her present course on for 45 s. She was coming round at 7.6 kn on a
+ * re-approach to her hold point, her bow for that moment toward a shoal 21 m off, when the end-of-plan return was taken: it
+ * turned her away from the shoal on its first leg, the straight line ran into the shoal in 5 s, and the guard held her 20 ms
+ * after the return began. What the hold kept was the route this page still had - the re-approach's one waypoint, under the
+ * return's name - so the way round had nothing to move, was refused, and she lay there until the operator sent her home.
+ *
+ * So the frame is asked. A command that starts a motion (Go-To, RTH, transit) is aboard once `run_seq` has moved from the
+ * number it was sent at and the frame carries its behavior and its count; until then, at the old number and the old count,
+ * the plan before it is. A re-approach keeps her run and her behavior, so its count alone says it, and only where the two
+ * counts differ. Anything else - two commands at once, a console that publishes no run_seq, another tab's plan - is null,
+ * and the straight projection stands in as before: an index is never read into a route it does not count.
+ */
+function routeAboard(){
+  const held = (n) => (runRoute && (n == null || n === runRoute.length)) ? runRoute : null;
+  const n = S ? S.wp_total : null;
+  if(!(routeCmdsInFlight > 0)) return held(n);
+  const c = routeCmdSent;
+  if(!c || routeCmdsInFlight !== 1 || n == null || S.run_seq == null || c.seq == null) return null;
+  const moved = S.run_seq !== c.seq, same = c.route.length === c.total;
+  if(c.behavior === "reapproach")
+    return (moved || same) ? null : n === c.route.length ? c.route : n === c.total ? held(n) : null;
+  if(moved) return (S.behavior === c.behavior && n === c.route.length) ? c.route : null;
+  return n === c.total ? held(n) : null;
 }
 /** The vessel begins the leg at index `idx` where she is now - a start, or an amend (SimVcu sets `_seg_start` to her
  *  position in both). Her position from the reply's state when there is one, else the last frame's; the record clears
@@ -4552,6 +4591,59 @@ let heldResumingAt = 0;
 function heldResumeOwns(level, now){
   return heldResuming && level !== "helm" && now - heldResumingAt < HELD_RESUME_OWNS_MS;
 }
+// ── THE WAY OUT OF THE BUFFER (2026-12-16, the same Eastport mission) ────────────────────────────────────────────────
+// THE FAULT: she overran her hold point into the keep-clear buffer of a shoal, 4 m off it, and was held there. The way
+// round was laid straight out of it and started - and the guard held her again a quarter of a second later, because from
+// inside the buffer every track "enters in 0 s". Hold, way round, hold: six times in five seconds, each way round planned
+// through the detour points of the one before it (5, 7, 9, 11, 13 waypoints), until the set had carried her out; then she
+// flew the tangle, circling beside the shoal. In still water nothing ends it but the few centimeters each pass gains.
+// THE RULE: a CHARTED way round begun inside the buffer is walked as a way OUT as it is started (wayOutOf: out within
+// GUARD_HOLD_S and out for the rest of the look-ahead, no nearer the feature than leaveFloorM on the way), and where it is
+// one the guard lets that plan, and only that plan, take her out: SLOW instead of HOLD, at the slowest speed that makes
+// way, re-walked from where she is on every frame, for the time it was certified for (leavingBuffer). The floor is fixed
+// when it is certified, so it cannot be walked in meter by meter. Where it is not one - her bow still at the feature - it
+// is judged as it always was, and each pass brings her bow round until one is. Every other plan - the operator's
+// Go-To from inside the buffer, a survey, a re-approach - is judged as it always was too. And one she is held on before it
+// is flown leaves its detour points out of the record the hold keeps (markGuardHeld): they were laid from where she lay
+// then, and the next way round was planned through them.
+let leaving = null;                     // the last way round sent from inside the buffer: {route, via, beh, floorM, until}
+/** The way out, walked: null when she gets out within `withinS` and stays out, else where she does not. `trk` as
+ *  guardTrack's. From rest she gains speed at the hull's own rate - a swing at the full slow speed from the first step is
+ *  wider than the one she makes - and each step is walked at its faster end. */
+function wayOutWalk(trk, p, drift, ko, buf, floorM, withinS){
+  const key = slowestMakingWayKey(Math.hypot(drift.e, drift.n)) || "low";
+  const cap = (V.SPEED_KN[key] || V.SPEED_KN.low || 0) * 0.514444, tw0 = trk.twMs || 0;
+  const man = (V.VESSEL && V.VESSEL.maneuvering) || {}, up = (man.speedup && man.speedup.ramp_kn_s) || SPEED_RAMP_KN_S;
+  const twAt = (t) => Math.max(tw0, Math.min(cap, tw0 + up * 0.514444 * (t + GUARD_STEP_S)));
+  return projectRoute(p, trk.hdgDeg, Math.max(tw0, 0.05), drift, trk.route, ko, buf,
+                      {...trk, sog: null, twAt, leave: {floorM, withinS}});
+}
+/** A charted way round sent from where she lies now, for `leaving`: null where she is not inside the buffer, else its route,
+ *  how many of its first waypoints are the detour's (`via`), the behavior it runs under, and `floorM`, the floor it is
+ *  certified at as the way out (leaveFloorM) - null where it is not one. */
+function wayOutOf(tail, via, beh, ko){
+  const buf = nogo.buffer || 0;
+  if(!nogo.ready || !nogo.frame || !ko || !asv || !tail.length) return null;
+  const p = nogo.frame.toEN({lat: asv.lat, lon: asv.lon});
+  if(!blocked(p, ko, buf)) return null;
+  const st = (S && S.status) || {}, floorM = leaveFloorM(clearanceM(p, ko, buf + 1), buf);
+  const trk = {route: tail.map(w => nogo.frame.toEN(w)), hdgDeg: st.heading_deg, twMs: twNowMs() || 0, prev: p,
+               turnRateDegS: V.MAX_TURN_RATE_DEG_S, approachM: Math.max(0.5, +(mission.approach_radius_m) || 1)};
+  const shut = st.heading_deg == null
+    || wayOutWalk(trk, p, groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, ko, buf, floorM, GUARD_HOLD_S);
+  return {route: tail, via, beh, floorM: shut ? null : floorM, until: Date.now() + GUARD_HOLD_S * 1000};
+}
+/** THE LADDER'S ANSWER WHILE SHE FLIES A CERTIFIED WAY OUT: `a` unchanged unless it is the hold rung, inside the buffer
+ *  (entry at 0 s), on that very plan, and the walk from here still gets her out - then SLOW, which keeps the alarm and the
+ *  slow speed and lets her go. Once she is out it answers nothing: a track that comes back in is a hold. */
+function leavingBuffer(a, p, vel, drift, ko, buf){
+  if(a.level !== "hold" || a.tEntry !== 0 || !leaving || leaving.floorM == null || S.behavior !== leaving.beh) return a;
+  const trk = vel && routeAboard() === leaving.route ? guardTrack(p, vel, drift, true) : null;
+  // (the time left to get out in: none left and the walk answers "in the buffer at 0 s", as it does for every other plan)
+  if(!trk || wayOutWalk(trk, p, drift, ko, buf, leaving.floorM, (leaving.until - Date.now()) / 1000)) return a;
+  return {...a, level: "slow", tEntry: null, leaving: true,
+          why: "inside the keep-clear buffer, and the route she is on takes her out of it - slow until she is clear"};
+}
 function markGuardHeld(c, ais){
   // ⚠ IT NEVER CLEARS WHAT IT CANNOT REPLACE. This began with `guardHeld = null` on entry,
   // and on 2026-09-10 that threw away a 645-waypoint survey: the hold rung fired THREE times
@@ -4572,10 +4664,15 @@ function markGuardHeld(c, ais){
   // return: a pier does not leave, so the way round or the operator's resume is the only way off that hold.
   const beh = S && S.behavior;
   const leg = !!ais && (beh === "goto" || beh === "rth" || beh === "transit");
-  if(!(beh === "survey" || leg) || !runRoute || !runRoute.length) return;
-  const idx = Math.min(window._wpIndex || 0, runRoute.length);
-  if(idx >= runRoute.length) return;      // nothing unflown: there is no survey (or leg) left to offer
-  guardHeld = {route: runRoute.slice(), idx, mark: leg ? null : lineMark(),
+  // ⚠ THE PLAN ABOARD, NOT THE ROUTE THIS PAGE STILL HOLDS (2026-12-16, Eastport): held on the frame a return began, the
+  // record kept the route before it - one waypoint - under the return's name, and nothing could be resumed from it.
+  let route = routeAboard() || runRoute;
+  if(!(beh === "survey" || leg) || !route || !route.length) return;
+  const idx = Math.min(window._wpIndex || 0, route.length);
+  // ... AND WITHOUT THE DETOUR OF A WAY ROUND SHE WAS HELD ON BEFORE SHE FLEW ANY OF IT - see `leaving`
+  if(leaving && route === leaving.route && idx === 0 && leaving.via) route = route.slice(leaving.via);
+  if(idx >= route.length) return;         // nothing unflown: there is no survey (or leg) left to offer
+  guardHeld = {route: route.slice(), idx, mark: leg ? null : lineMark(),
                at: asv ? {lat: asv.lat, lon: asv.lon} : null,
                kind: (c && c.kind) || null, clearM: (c && c.m != null) ? c.m : null,
                t: Date.now(), leg: leg ? {behavior: beh} : null};
@@ -6253,7 +6350,7 @@ function clearanceGuard(){
   const a0 = aVel ? guardAssess(p, aVel, drift, koG, buf, {...(trk||{}), edge: wantEdge})
                   : {level:"blind", tEntry:null,
                      why:"no course over the ground - nothing ahead is being assessed"};
-  const a = onStation ? onStationWhy(a0) : a0;
+  const a = leavingBuffer(onStation ? onStationWhy(a0) : a0, p, vel, drift, koG, buf);
   // WHICH WORLD THE LADDER IS ANSWERING (2026-09-25). Asked only when it is not clear, and asked of
   // the CHARTED model alone: if that reads clear, the contact is the whole of it, and aisReturnTick
   // owns the way back once she has passed.
@@ -6660,6 +6757,10 @@ function clearanceGuard(){
         // raise through toward a hazard reading SLOW; the slow key is sent again, which replaces the raise, and the rung holds.
         clearance.slowed = true; clearance.slowKey = runningKey;
         commandSpeed(runningKey, {src: "guard", why: "slow, again over a faster order not yet taken: " + a.why});
+      } else if(a.leaving){
+        // ON HER WAY OUT OF THE BUFFER (leavingBuffer) and already at the slowest that makes way: the rung takes the throttle,
+        // so the governor does not raise her to the leg's speed the moment her bow is round, with the feature still 4 m off
+        clearance.slowed = true; clearance.slowKey = runningKey;
       } else {
         // Nothing to take off: she is at the slowest speed that makes way, or already below it.
         // Said once a minute rather than commanded silently - a boat below the set is standing
@@ -32103,6 +32204,7 @@ async function resumeHeldLeg(opts){
   // operator's override, if this was their press, carried across it because it is THIS resume's.
   releaseEscapeClaim(auto ? "the console resumed the " + name : "you resumed the " + name);
   runRoute = tail; runUnsafe = [];
+  leaving = around && auto && auto.chart ? wayOutOf(tail, rejoinIdx, beh, koIn) : null;
   const plan = {route: tail, holdClear: hc, coast, routed: tail.length > 1};
   setPlanIntent(beh, plan, tail, !!auto, pressedAt);             // (the console's own resume is the guard's upkeep: cmdGen)
   if(ov) guardOverride = ov;
@@ -32599,6 +32701,7 @@ async function resumeHeldRun(opts){
   // un-gag the governor in the middle of an escape.
   releaseEscapeClaim("you resumed the survey");
   runRoute = tail; runUnsafe = [];
+  leaving = opts && opts.around && auto && auto.chart ? wayOutOf(tail, rejoinIdx, "survey", koIn) : null;
   // ⚠⚠ AND THE VESSEL'S WAYPOINT NUMBERING HAS RESTARTED AT ONE. This is an UPLOAD, not
   // an amendment: every index in the corner set now names a different corner of a different
   // plan, and `cornerSlowFor` is keyed on a length that a remainder will not match - so the

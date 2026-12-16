@@ -267,6 +267,24 @@ export const EDGE_SCREEN_MIN_S = 15;
 export const PROJECT_TURN_RATE_DEG_S = 20;
 /** Waypoint capture radius the projection advances at, mirroring the vessel's own. */
 export const PROJECT_APPROACH_M = 2.0;
+
+/**
+ * THE WAY OUT OF A BUFFER SHE IS ALREADY IN (2026-12-16, Eastport). Inside the buffer every projection answers "entry in
+ * 0 s" whatever the heading and the route, so the ladder held a boat whose plan led straight out of it, and the
+ * console's own way round - laid to take her out - was held a quarter of a second after each Start. `projectRoute` with
+ * `opts.leave` = {floorM, withinS} asks the question that tells the two apart: does she get OUT within `withinS`, and
+ * stay out for the rest of the look-ahead, without coming nearer the feature than `floorM` on the way?
+ * `leaveFloorM` is that floor, from her clearance where she begins: no more than LEAVE_GIVE_M nearer than she lies now,
+ * never inside half the buffer (HELM_ENTRY_FRAC, the line the helm rung is drawn at), as good as no nearer at all where she
+ * is inside half of it already, and never within LEAVE_MIN_M of the feature.
+ * ⚠ THE GIVE IS SMALL ON PURPOSE, AND MEASURED: a bow at the feature closes 2 m and more before it is round, and that way
+ * out is not taken. Over 45 closed-loop starts the hold and start, hold and start it replaces turned her by a few degrees
+ * a pass and brought her 0-1 m nearer; at 0.25 the way out stays within 0.2 m of where it brought her, at 1 m up to 0.8.
+ */
+export const LEAVE_GIVE_M = 0.25;
+export const LEAVE_MIN_M = 1;
+export const leaveFloorM = (clearM, buf) =>
+  Math.max(LEAVE_MIN_M, Math.min(Math.max((buf || 0) * HELM_ENTRY_FRAC, clearM - LEAVE_GIVE_M), clearM - 0.1));
 /** The most of her way through the water the projected bow spends crabbing across a set: the sine of the widest
  *  crab angle, ~64 deg - the simulator's own line-follower clamp (SimVcu.tick). A cross-set stronger than that is
  *  not canceled, and the projection carries her with it. */
@@ -439,6 +457,9 @@ export function timeToEntry(p, vel, ko, buf, horizonS = HORIZON_S, stepS = STEP_
  * `opts.prev` (optional): the waypoint the boat was steered FROM - the one before `route[0]` - so the first target is
  * judged by the vessel's own along-track rule exactly as every later one is (2026-10-06). Without it the boat's own
  * position stands in, and only a first target inside the approach radius can be read as already reached.
+ * `opts.leave` (optional, 2026-12-16): {floorM, withinS} - she begins IN the buffer, and the question is whether this is the
+ * way OUT of it: until she is first outside, for `withinS` seconds at most, water inside it is let pass where it is at least
+ * `floorM` from the feature, and she must come out (see leaveFloorM). Once out, or begun outside, it reads as it always did.
  * @returns {{t, at, i}|null} when it first enters the buffer, where, and WHICH waypoint of
  *                          `route` it was steering toward at the time. A boat ALREADY inside
  *                          returns t = 0, never null - "we are in it" and "we will never be
@@ -452,7 +473,9 @@ export function timeToEntry(p, vel, ko, buf, horizonS = HORIZON_S, stepS = STEP_
  */
 export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) {
   if (!p || !ko || !route || !route.length || !(twMs > 0) || hdgDeg == null) return null;
-  if (blocked(p, ko, buf)) return { t: 0, at: { e: p.e, n: p.n }, i: 0 };
+  const leave = opts.leave && opts.leave.floorM > 0 && opts.leave.withinS > 0 ? opts.leave : null;
+  let inside = blocked(p, ko, buf);                    // true past the next line only for a boat leaving, until she is out
+  if (inside && !leave) return { t: 0, at: { e: p.e, n: p.n }, i: 0 };
   const horizon = opts.horizonS ?? HORIZON_S;
   const step = opts.stepS ?? STEP_S;
   const swing = (opts.turnRateDegS ?? PROJECT_TURN_RATE_DEG_S) * step;
@@ -464,6 +487,8 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
   const sogSt = { lag: null };                         // under an order over the ground: the cut she is walked down,
   let twHeld = twMs, sogWant = twMs;                   // ... the speed through the water she has in the walk, and is asked
   let e = p.e, n = p.n, h = hdgDeg, i = 0;
+  // the motion or the look-ahead over: clear, unless she is still in the buffer she was to leave
+  const over = () => (inside ? { t: 0, at: { e: p.e, n: p.n }, i: Math.min(i, route.length - 1) } : null);
   let prev = (opts.prev && Number.isFinite(opts.prev.e) && Number.isFinite(opts.prev.n))
     ? { e: opts.prev.e, n: opts.prev.n } : { e: p.e, n: p.n };
   // ⚠⚠ A TARGET THE VESSEL HAS ALREADY REACHED IS CONSUMED BEFORE THE FIRST STEP (2026-10-06, Andy's two holds at
@@ -483,7 +508,7 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
     const along = segLen > 1e-6 ? ((p.e - prev.e) * de + (p.n - prev.n) * dn) / segLen : Infinity;
     if (!(Math.hypot(tg.e - p.e, tg.n - p.n) <= approach || along >= segLen - approach)) break;
     prev = tg;
-    if (++i >= route.length) return null;           // every waypoint already reached: the commanded motion is over
+    if (++i >= route.length) return over();         // every waypoint already reached: the commanded motion is over
   }
   for (let t = step; t <= horizon; t += step) {
     const tgt = route[i];
@@ -532,7 +557,9 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
     const a = h * D2R;
     e += (tw * Math.sin(a) + dr.e) * step;
     n += (tw * Math.cos(a) + dr.n) * step;
-    if (blocked({ e, n }, ko, buf)) return { t, at: { e, n }, i };
+    const was = inside;
+    inside = blocked({ e, n }, ko, buf);
+    if (inside && !(was && t <= leave.withinS && clearanceM({ e, n }, ko, buf) >= leave.floorM)) return { t, at: { e, n }, i };
     // ⚠⚠ CONSUME EVERY WAYPOINT THIS STEP PASSED, NOT ONE OF THEM. The advance used to sit
     // outside any loop, so `i` rose by at most 1 per step while the position rose by
     // `twMs * step` - and whenever a step is longer than the waypoint gap the projected boat
@@ -553,10 +580,10 @@ export function projectRoute(p, hdgDeg, twMs, drift, route, ko, buf, opts = {}) 
       const along = segLen > 1e-6 ? ((e - prev.e) * de + (n - prev.n) * dn) / segLen : Infinity;
       if (!(Math.hypot(tg.e - e, tg.n - n) <= approach || along >= segLen - approach)) break;
       prev = tg;
-      if (++i >= route.length) return null;         // the commanded motion is over
+      if (++i >= route.length) return over();       // the commanded motion is over
     }
   }
-  return null;
+  return over();
 }
 
 /**

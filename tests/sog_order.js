@@ -402,7 +402,7 @@ console.log("A speed ordered over the ground - the page:");
 // own assess. The same boat, the same route, the same stream and the same numbers in the frame - only `speed_order`
 // differs - and the frame that says "stw" (a named speed, a hold's way back) must NOT be walked at an order.
 const mkTrack = new Function("S", "runRoute", "nogo", "V", "mission", "isSogKey", "sogLimitsKn", "window",
-  "let routeCmdsInFlight = 0, legStart = null;\n" + grab("guardTrack") + "\nreturn guardTrack;");
+  "let routeCmdsInFlight = 0, routeCmdSent = null, legStart = null;\n" + grab("routeAboard") + "\n" + grab("guardTrack") + "\nreturn guardTrack;");
 const FR = planeFrame({ lat: 43.07, lon: -70.71 }), LL = (e, n) => FR.fromEN(e, n);
 {
   const route = [LL(0, 120), LL(60, 120), LL(60, -700)];

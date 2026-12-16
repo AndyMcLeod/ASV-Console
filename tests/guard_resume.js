@@ -228,7 +228,8 @@ var confirmAnswer = true, confirmAsked = 0, lastResume = null, lastContinue = nu
 // The real assess, counting the frames that asked it to SEARCH for a deviation (check 23 reads the count).
 const guardAssess = (p, v, d, ko, buf, o) => { if (o && o.edge) searchCount++; return G.assess(p, v, d, ko, buf, o); },
       groundVel = G.groundVel, restoreVel = G.restoreVel, guardStandoffM = G.guardStandoffM,
-      edgeText = G.edgeText, edgeCapM = G.edgeCapM, GUARD_HORIZON_S = G.HORIZON_S, GUARD_HOLD_S = G.HOLD_S;
+      edgeText = G.edgeText, edgeCapM = G.edgeCapM, GUARD_HORIZON_S = G.HORIZON_S, GUARD_HOLD_S = G.HOLD_S,
+      projectRoute = G.projectRoute, leaveFloorM = G.leaveFloorM, GUARD_STEP_S = G.STEP_S;
 function escapeCourse() { return null; }        // the helm rung is in_extremis's suite
 
 function fmtDist(m) { return Math.round(m) + " m"; }
@@ -441,6 +442,8 @@ eval([
   "const { blockedInfo, legCrossesEN } = require('../static/js/keepouts.js');",
   // the look-ahead's two facts beside the route, and the amend splice at the vessel's index (2026-10-06)
   "let routeCmdsInFlight = 0, legStart = null, lastWpIndex = null;", grab("spliceAt"), "function legStartsHere(){}",
+  // which plan a frame says is aboard, and the way out of the buffer she lies in (2026-12-16)
+  "let routeCmdSent = null, leaving = null;", grab("routeAboard"), grab("wayOutWalk"), grab("wayOutOf"), grab("leavingBuffer"),
   grab("guardTrack"), grab("guardOnStation"), grab("onStationWhy"), grab("clearanceGuard"),   // on station: the drift (2026-09-30)
   // the AIS keep-outs and the return (2026-09-25) - asked every frame, above every branch
   grab("aisGuardWanted"), grab("aisKeepoutsNow"), grab("aisNearestKind"), grab("aisAvoidOpen"),

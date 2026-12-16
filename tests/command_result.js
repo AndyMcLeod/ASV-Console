@@ -517,7 +517,7 @@ function world(opts) {
                            // ... and since 2026-10-06 Go-To / RTH / Transit post through routeCmd (the in-flight count the
                            // guard's look-ahead reads) and record where her first leg begins (legStartsHere - the guard is
                            // not in this world, so a stub): the real routeCmd, over this world's own cmd()
-                           + 'let routeCmdsInFlight = 0;' + "\n" + grab("routeCmd") + "\n"
+                           + 'let routeCmdsInFlight = 0, routeCmdSent = null;' + "\n" + grab("routeCmd") + "\n"
                            + 'function legStartsHere(){}' + "\n"
                            + grabDecl("SPEED_RESEND_MS") + "\n"
                            + grab("speedReconcile") + "\n"

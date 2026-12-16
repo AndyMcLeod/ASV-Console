@@ -747,6 +747,8 @@ check("15e. the dwell is asked once a frame, above the branch, so no path can sk
   const guard = eval("(function(){ " + grab(H, "took") + NL2 + grab(H, "notTookSay") + NL2
                      // the look-ahead's two facts beside the route, and the amend splice at the vessel's index (2026-10-06)
                      + "let routeCmdsInFlight = 0, legStart = null, lastWpIndex = null;" + NL2 + grab(H, "spliceAt") + NL2
+                     // which plan a frame says is aboard, and the way out of a buffer (2026-12-16)
+                     + "let routeCmdSent = null, leaving = null;" + NL2 + grab(H, "routeAboard") + NL2 + grab(H, "leavingBuffer") + NL2
                      + "function legStartsHere(){}" + NL2
                      + grab(H, "guardTrack") + NL2 + grab(H, "releaseSettled") + NL2
                      // HER when "she" is charted - the model's own poly, so the episode can be about a pier
@@ -2049,10 +2051,11 @@ check("17. the guard runs on every telemetry frame, before the readouts are draw
   let nogo = { ready: true, frame: ref, ko, buffer: 5 };
   let S = null, runRoute = [0, 65, 130, 195, 260].map((n) => ll(0.1, n)), asv = null;
   let routeCmdsInFlight = 0, legStart = null, lastWpIndex = null;       // the page's two facts beside the route
+  let routeCmdSent = null;                                             // ... and the command in flight (2026-12-16)
   const V = { MAX_TURN_RATE_DEG_S: 20 }, mission = { approach_radius_m: 1 };
   globalThis.window = globalThis;
   // eslint-disable-next-line no-eval
-  const guardTrack = eval("(" + grab(H, "guardTrack") + ")");
+  const routeAboard = eval("(" + grab(H, "routeAboard") + ")"), guardTrack = eval("(" + grab(H, "guardTrack") + ")");
   // eslint-disable-next-line no-eval
   const legStartsHere = eval("(" + grab(H, "legStartsHere") + ")"), trackLegStart = eval("(" + grab(H, "trackLegStart") + ")");
   // a frame: her at (o.e, n), the index, the frame's plan count; `o` also carries the world (ko), her speed and heading
@@ -2188,21 +2191,102 @@ check("17. the guard runs on every telemetry frame, before the readouts are draw
         "spliceAt " + [sA, sB, sC, sD, sE].map((x) => x ? "ok" : "NO").join("/") + "; routeCmd at " + posts.filter(Boolean).length
             + " of 5 posts; legStartsHere(0, r) x" + starts + "; trackLegStart from onState " + asked + "; splice sites "
             + splices.filter(Boolean).length + " of 4");
+  // ── WHICH PLAN A FRAME SAYS IS ABOARD (2026-12-16, an Eastport mission) ─────────────────────────────────────────────
+  // 19c's "no route" while a command is in flight was her course of that instant run straight on, and the vessel pushes the
+  // new plan's first frame BEFORE the reply is read - so the first frame of every Go-To, return and re-approach was judged
+  // that way. A frame that says which plan it counts into is judged along that plan; one that does not is 19c's still.
+  const rrOld = runRoute, sentR = [ll(40, 40), ll(80, 80), ll(80, 160)];
+  const aboard = (f, cmdSent, n = 1) => { S = { run: "running", behavior: "goto", run_seq: 7, wp_total: 5, status: {}, ...f };
+    routeCmdsInFlight = n; routeCmdSent = cmdSent; const r = routeAboard(); routeCmdsInFlight = 0; routeCmdSent = null;
+    return r === rrOld ? "before" : r === sentR ? "sent" : r === null ? "none" : "?"; };
+  const G0 = { route: sentR, behavior: "rth", seq: 7, total: 5 }, RA = { ...G0, behavior: "reapproach" };
+  const tab = [
+    ["the RTH's own frame", aboard({ run_seq: 8, behavior: "rth", wp_total: 3 }, G0), "sent"],
+    ["the plan before it, not yet replaced", aboard({}, G0), "before"],
+    ["run_seq moved, another behavior", aboard({ run_seq: 8, behavior: "hold", wp_total: 3 }, G0), "none"],
+    ["run_seq moved, another count", aboard({ run_seq: 8, behavior: "rth", wp_total: 4 }, G0), "none"],
+    ["run_seq not moved, the new count", aboard({ wp_total: 3 }, G0), "none"],
+    ["no run_seq on the frame", aboard({ run_seq: undefined, behavior: "rth", wp_total: 3 }, G0), "none"],
+    ["no count on the frame", aboard({ run_seq: 8, behavior: "rth", wp_total: null }, G0), "none"],
+    ["no count on the frame, nor on the one before it", aboard({ wp_total: null }, { ...G0, total: null }), "none"],
+    ["two commands in flight", aboard({ run_seq: 8, behavior: "rth", wp_total: 3 }, G0, 2), "none"],
+    ["in flight, none named", aboard({ run_seq: 8, behavior: "rth", wp_total: 3 }, null), "none"],
+    ["a re-approach's own frame", aboard({ behavior: "goto", wp_total: 3 }, RA), "sent"],
+    ["the plan before a re-approach", aboard({}, RA), "before"],
+    ["a re-approach of the same count", aboard({ wp_total: 3 }, { ...RA, total: 3 }), "none"],
+    ["run_seq moved under a re-approach", aboard({ run_seq: 8, wp_total: 3 }, RA), "none"],
+    ["nothing in flight", aboard({}, null, 0), "before"],
+    ["nothing in flight, another count", aboard({ wp_total: 4 }, null, 0), "none"],
+  ];
+  check("19h. the plan a frame says is aboard: a Go-To's, return's or transit's own route from the frame run_seq, behavior " +
+        "and count all say it, the route before it until then, a re-approach by its count alone - and NONE wherever the " +
+        "frame cannot say (the same count twice, two commands, no run_seq), where the straight projection stands in as in 19c",
+        () => tab.every(([, got, want]) => got === want),
+        tab.filter(([, got, want]) => got !== want).map(([n, got, want]) => n + ": " + got + ", not " + want).join("; ") || tab.length + " cases");
+  // ... and guardTrack reads its index and its first leg off that route: the sent one's, its first leg begun where she is
+  // now (the leg-start record is still the leg's before it), where the same frame with no run_seq has no track at all.
+  legStart = { idx: 0, ...ll(0, -65) };
+  const sentFrame = (f) => { asv = ll(0, 20); globalThis._wpIndex = 0;
+    S = { run: "running", behavior: "rth", run_seq: 8, wp_total: 3, wp_index: 0, ...f,
+          status: { lat_deg: asv.lat, lon_deg: asv.lon, heading_deg: 0, cog_deg: 0, sog_kn: 7 } };
+    routeCmdsInFlight = 1; routeCmdSent = G0; const t = guardTrack(ref.toEN(asv), { e: 0, n: 3.6 }, { e: 0, n: 0 });
+    routeCmdsInFlight = 0; routeCmdSent = null; return t; };
+  const tSent = sentFrame({}), tNone = sentFrame({ run_seq: undefined });
+  legStart = null;
+  const rest = () => { S = { run: "running", behavior: "goto", run_seq: 7, wp_total: 5, status: { heading_deg: 0 } }; globalThis._wpIndex = 2; };
+  rest(); const stopped = guardTrack({ e: 0, n: 0 }, { e: 0, n: 0 }, { e: 0, n: 0 });
+  rest(); const stoppedAsked = guardTrack({ e: 0, n: 0 }, { e: 0, n: 0 }, { e: 0, n: 0 }, true);
+  check("19i. ... and guardTrack walks that route from its first waypoint, its first leg begun where she is; a boat with no " +
+        "way on has a track only where it is asked for (the way out of a buffer, from rest)",
+        () => !!tSent && tSent.route.length === 3 && near(tSent.route[0], ref.toEN(sentR[0])) && tSent.prev === null && tNone === null
+              && stopped === null && !!stoppedAsked && stoppedAsked.route.length === 3,
+        "sent: " + (tSent ? tSent.route.length + " waypoints, prev " + JSON.stringify(tSent.prev) : "no track") + "; no run_seq: "
+            + (tNone ? "a track" : "none") + "; at rest: " + (stopped ? "a track" : "none") + ", asked: " + (stoppedAsked ? "a track" : "none"));
+  // ── THE WAY OUT OF A BUFFER SHE IS ALREADY IN: projectRoute's `leave` ──────────────────────────────────────────────
+  // a straight shore along n = 0, the buffer 5 m: her clearance is her n
+  const ringSh = [{ e: -900, n: -900 }, { e: 900, n: -900 }, { e: 900, n: 0 }, { e: -900, n: 0 }];
+  const shore = { polys: [{ ring: ringSh, bb: { minx: -900, maxx: 900, miny: -900, maxy: 0 }, kind: "shallow water" }],
+                  lines: [], points: [], marks: [], sys: [], chans: [] };
+  shore.polys[0].bb = require("../static/js/geometry.js").bbOf(ringSh);
+  const walk = (n0, hdg, route, leave, o = {}) => Gx.projectRoute({ e: 0, n: n0 }, hdg, 2, o.drift || { e: 0, n: 0 }, route.map(([e, n]) => ({ e, n })),
+    shore, 5, { turnRateDegS: 20, approachM: 4, ...(leave ? { leave } : {}), ...o });
+  const L = (floorM, withinS = 20) => ({ floorM, withinS }), outN = [[0, 40], [0, 200]];
+  const w = {
+    plain: walk(4, 0, outN, null), out: walk(4, 0, outN, L(3.75)), outside: walk(8, 0, outN, L(3.75)), outsidePlain: walk(8, 0, outN, null),
+    swing: walk(4, 180, outN, L(3.75)), along: walk(4, 90, [[200, 4], [400, 4]], L(3.75)), slow: walk(4, 90, [[200, 12], [400, 60]], L(3.75, 5)),
+    again: walk(4, 0, [[0, 12], [20, 4.2], [60, 200]], L(3.75), { approachM: 2 }), ends: walk(4, 0, [[0, 4.4]], L(3.75)), endsLater: walk(4, 90, [[8, 4.2]], L(3.75)),
+    never: walk(4, 90, [[400, 4]], L(3.75, 60)), back: walk(4, 0, [[0, 30], [60, 2]], L(3.75, 20), { approachM: 2 }),
+    early: walk(2, 0, outN, L(3.75)), nan: walk(4, 0, outN, { floorM: NaN, withinS: 20 }) };
+  check("19j. the way OUT: from 4 m off in a 5 m buffer the plain walk enters at 0 s as it always did, and with `leave` a track " +
+        "straight out is clear - but not one whose swing takes her under the floor, one that runs along inside, one not out in " +
+        "time, one that ENDS inside (reached already, or in a few seconds), one still inside when the look-ahead ends, one that comes back in (a moment after or long after), or one begun well inside the floor; from outside nothing changes",
+        () => w.plain && w.plain.t === 0 && w.out === null && w.outside === null && w.outsidePlain === null && !!w.swing && w.swing.t > 0
+              && !!w.along && w.along.t > 20 && !!w.slow && w.slow.t > 5 && w.slow.t < 6 && !!w.ends && !!w.endsLater && !!w.never && !!w.again && w.again.t > 5 && w.again.t < 20 && !!w.back && w.back.t > 20
+              && !!w.early && !!w.nan && w.nan.t === 0,
+        JSON.stringify(Object.fromEntries(Object.entries(w).map(([k, x]) => [k, x && +x.t.toFixed(1)]))));
+  const fl = [[4.8, 4.55], [4, 3.75], [3, 2.75], [2.6, 2.5], [2, 1.9], [1.5, 1.4], [1.05, 1], [0.4, 1]].map(([c, want]) => [c, Gx.leaveFloorM(c, 5), want]);
+  check("19k. the floor it is walked at: a quarter of a meter nearer than she lies and no more, never inside half the buffer, " +
+        "next to nothing where she is inside half of it already, and never within a meter of the feature",
+        () => fl.every(([, got, want]) => Math.abs(got - want) < 1e-9), JSON.stringify(fl));
   // THE COUNTER ITSELF, through the real routeCmd over a cmd() this block controls - LAST in the block, because the
   // decrement lands on a microtask and every frame above would otherwise read a command still in flight.
   let release = null, cmd = () => new Promise((res) => { release = res; });   // routeCmd awaits the page's cmd()
   // eslint-disable-next-line no-eval
   const routeCmd = eval("(async " + grab(H, "routeCmd") + ")");
-  const taken = routeCmd("/api/cmd/goto", {});                             // the increment runs before its first await
-  const during = routeCmdsInFlight;
+  S = { run: "running", behavior: "goto", run_seq: 7, wp_total: 5, status: {} };
+  const namedR = [ll(1, 1)];
+  const taken = routeCmd("/api/cmd/goto", { route: namedR });              // the increment runs before its first await
+  const during = routeCmdsInFlight, named = routeCmdSent;
   release({ ok: true });
   cmd = () => Promise.reject(new Error("lost"));
-  const lost = routeCmd("/api/cmd/goto", {}).catch(() => "lost");
-  const both = routeCmdsInFlight;
+  const lost = routeCmd("/api/cmd/goto", { route: namedR }).catch(() => "lost");
+  const both = routeCmdsInFlight, second = routeCmdSent;                   // two at once: neither is named
   globalThis.__routeCmdSettled = Promise.allSettled([taken, lost]).then(() => {
     check("19f. routeCmd counts the POST in flight from before its first await, and the counter comes back to zero once " +
-          "the reply has landed, taken or lost",
-          () => during === 1 && both === 2 && routeCmdsInFlight === 0,
+          "the reply has landed, taken or lost; and the command is named - its route, behavior, and the run_seq and count it " +
+          "was sent at - while it is the only one, and not while there are two",
+          () => during === 1 && both === 2 && routeCmdsInFlight === 0 && named.route === namedR && named.behavior === "goto"
+                && named.seq === 7 && named.total === 5 && second === null && routeCmdSent === null,
           "during the first: " + during + "; with the second sent: " + both + "; after both settled: " + routeCmdsInFlight);
   });
 }

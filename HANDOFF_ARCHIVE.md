@@ -18,6 +18,49 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-16 — THE GUARD TRAPPED HER AT THE END OF A PLAN (EASTPORT): THE FIRST FRAME OF A RETURN, AND THE WAY OUT OF THE BUFFER
+
+The operator: "Check the log for the most recent mission out of Eastport. Toward the end, the ASV got stuck in an avoidance
+situation. Review the details of this situation and implement a fix to prevent its recurrence without negatively impacting
+other behaviors." Made in the worktree `.claude/worktrees/eastport-trap`, branch `eastport-trap`, from master `ad193c7`. The
+page and `guard.js` only: nothing in the server, no clearance, threshold or rung changed.
+
+**What the session's log shows.** No vessel was involved: a charted shoal 17 m off the plan's last point, the keep-clear
+buffer 5 m, a 0.7 kn set away from the shoal.
+- 09:49:55, the survey ended, at 7 kn; she ran 15 m on past her hold point, to 4.8 m off the shoal and then 3.5 m.
+- 09:50:02 to 09:50:07, hold and way round by turns: eleven runs in five seconds, each of the console's own ways round held a
+  quarter of a second after its Start, the plan growing from 5 to 13 waypoints. The set carried her out. She then flew that
+  tangle beside the shoal for a minute.
+- **09:51:29, the trap.** The end-of-plan return was taken while she was turning at 7.6 kn, 20.8 m off. The guard held her 20 ms
+  later ("entry in 5 s"), kept the plan BEFORE the return as the return's record, and refused its own way round 60 ms after
+  that: "the plan already runs where the way round would put her". She lay there eight minutes.
+- The operator got her out: RESUME, RELEASE LOW, and at 10:01:02 a second RTH, which ran.
+
+**Two faults, both reproduced offline on the old code before anything was changed.**
+1. **The first frame of every Go-To, return and transit was judged with no route.** The vessel's frame lands before the
+   command's reply is read, and since 2026-10-06 a frame in that window was given no route at all, so that the old route was
+   never read with the new plan's index. "No route" means her course of that instant flown straight on. `routeAboard` reads
+   which plan is aboard off the frame itself: `run_seq`, behavior and count. The hold's record (`markGuardHeld`) takes it too.
+2. **No plan could take her out of the buffer.** From inside it every track enters in 0 s. A CHARTED way round begun inside it
+   is now walked as a way out (`wayOutOf`, `projectRoute`'s `opts.leave`), and on that plan alone the hold rung answers SLOW
+   until she is out (`leavingBuffer`). A way round held before any of it was flown leaves its detour out of the record.
+
+**My calls.** The way out may take her at most 0.25 m nearer than she lies and never inside half the buffer: measured over 45
+closed-loop starts, 1 m let her up to 0.8 m nearer than the old code brought her. A way round that is not a way out is sent and
+held as it was: refusing it left her held for good in still water. Contacts are left out: a ship can get under way.
+
+**PROVED.** `tests/ais_avoid.js` 35-35h and `tests/clearance_guard.js` 19h-19k fail on the old code; 46 of 46 mutants killed. Old
+page against new, the same world and the same seeds: 4,000 first frames, the new page's verdict and time those of the same
+frame with the route drawn in all 4,000, the old page's in 2,218 (791 holds that should have read clear, 149 that read clear
+and should have held); 900 closed-loop runs of surveys, Go-Tos, returns and transits among shoals, piers and vessels,
+frame for frame the same in all but the 45 where the console laid a way round from inside the buffer, and in those only from
+that moment on: 269 holds for 743 in the 300 runs begun inside it, never more than 0.14 m nearer.
+
+**Not done, and the operator's to decide.** A real charted hold whose way round would move nothing still waits for the operator
+(decided 2026-11-03). Seen on the way and left: the hold rung does not offer SLOW instead where the speed ordered is above LOW
+and she is still slower than it; a re-approach is flown at the transit speed; a survey that ends in tight water arrives at
+line speed; and the console's own pause withdraws an end-of-plan return that is being planned.
+
 ## 2026-12-16 — THE CURRENT READOUT'S CHECK 9 NO LONGER RACES THE FORECAST LOADING
 
 `tests/currents.py` 9 (the same reading rides the state as `current`) blocked a commit on 2026-12-08 that touched nothing

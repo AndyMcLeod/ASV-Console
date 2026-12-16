@@ -313,6 +313,7 @@ function guardWorld() {
     decl(/^const GUARD_LEVEL_MIN_MS = [^;]*;/m), decl(/^const AIS_MODEL_MOVE_MS = [^;]*;/m),
     grab("took"), grab("notTookSay"),
     "let routeCmdsInFlight = 0, legStart = null, lastWpIndex = null;", grab("spliceAt"), "function legStartsHere(){}",
+    "let routeCmdSent = null, leaving = null;", grab("routeAboard"), grab("leavingBuffer"),
     grab("guardTrack"), grab("releaseSettled"), grab("chartedHerPoly"),
     "let _koLessKey = null, _koLess = null;", grab("koWithoutFeature"), grab("herOnlyModel"), grab("aroundOthers"),
     grab("guardOnStation"), grab("onStationWhy"), grab("helmSettled"), grab("sendSpeed"), grab("commandSpeed"),

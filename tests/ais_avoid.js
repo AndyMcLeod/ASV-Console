@@ -223,7 +223,8 @@ var confirmAnswer = true, confirmAsked = 0, lastResume = null, lastContinue = nu
 // The real assess, counting the frames that asked it to SEARCH for a deviation (check 23 reads the count).
 const guardAssess = (p, v, d, ko, buf, o) => { if (o && o.edge) searchCount++; return G.assess(p, v, d, ko, buf, o); },
       groundVel = G.groundVel, restoreVel = G.restoreVel,
-      edgeText = G.edgeText, edgeCapM = G.edgeCapM, GUARD_HORIZON_S = G.HORIZON_S, GUARD_HOLD_S = G.HOLD_S;
+      edgeText = G.edgeText, edgeCapM = G.edgeCapM, GUARD_HORIZON_S = G.HORIZON_S, GUARD_HOLD_S = G.HOLD_S,
+      projectRoute = G.projectRoute, leaveFloorM = G.leaveFloorM, GUARD_STEP_S = G.STEP_S;
 // THE ESCAPE, STUBBED AND STEERABLE: it records the MODEL it was handed (the check that the contacts
 // reach the helm rung) and answers whatever `escFake` says, so the rung can be driven past its search.
 let escKo = null, escFake = null;
@@ -518,6 +519,9 @@ eval([
   // the look-ahead's two facts beside the route, and the amend splice at the vessel's index (2026-10-06): guardTrack reads
   // the first two, the edge rung / the way round / resume-from-here splice with the real spliceAt and record the leg start
   "let routeCmdsInFlight = 0, legStart = null, lastWpIndex = null;", grab("spliceAt"), "function legStartsHere(){}",
+  // which plan a frame says is aboard, and the way out of the buffer she lies in (2026-12-16)
+  "let routeCmdSent = null, leaving = null;", grab("routeAboard"), grab("wayOutWalk"), grab("wayOutOf"), grab("leavingBuffer"),
+  grab("routeCmd"), "function __leaving(){ return leaving; }",                                // (35: the real POST, and the certificate)
   grab("guardOverrideOk"), grab("guardTrack"), grab("guardOnStation"), grab("onStationWhy"), grab("clearanceGuard"),   // on station: the drift (2026-09-30)
   // the AIS keep-outs and the return (2026-09-25) - asked every frame, above every branch
   grab("aisGuardWanted"), grab("aisKeepoutsNow"), grab("aisNearestKind"), grab("aisNearestPoly"), grab("aisAvoidOpen"),
@@ -5807,6 +5811,175 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => "survey: asked " + s34g.asks.length + ", sent " + JSON.stringify(s34g.rte.map(en)) + " | leg: asked "
             + l34g.asks.length + ", sent " + JSON.stringify(l34g.rte.map(en)) + " | model: "
             + (q34g ? q34g.kind + " waived " + q34g.marginWaived : "no STILL"));
+}
+
+// ── 35. HELD BESIDE A SHOAL: THE RETURN'S FIRST FRAME, AND THE WAY OUT OF THE BUFFER (2026-12-16, an Eastport mission) ──
+// Two faults, one place. (a) The end-of-plan return was taken while she came round on a re-approach at 7.6 kn, and its
+// first frame - pushed before the command's reply is read - was judged along her course of that instant, into a shoal 21 m
+// off: held 20 ms after the return began, with the route BEFORE it banked under its name, so the way round had nothing to
+// move and she lay there until the operator sent her home. (b) A minute before, inside the shoal's buffer, the way round
+// that led straight out of it was held a quarter of a second after each Start, six times, each planned through the one
+// before. The geometry is a reduced one: water shallower than she draws everywhere south of n = -17, buffer 5 m.
+{
+  const drain = async () => { let q = 0, n = sent.length;
+    for (let i = 0; i < 400 && q < 12; i++) { await new Promise(r => setImmediate(r));
+      if (heldResuming === true || sent.length !== n) { q = 0; n = sent.length; } else q++; } };
+  const kn35 = V.SPEED_KN; V.SPEED_KN = { low: 4, survey: 7, high: 10 };       // (put back at the end)
+  const ringS = [{ e: -600, n: -600 }, { e: 600, n: -600 }, { e: 600, n: -17 }, { e: -600, n: -17 }];
+  const shoalWorld = () => { surveying(7, []); mission.lines = []; mission.approach_radius_m = 4; runLineIdx = -1;
+    nogo = { ready: true, frame: ref, buffer: 5, ko: { polys: [{ ring: ringS, bb: bbOf(ringS), kind: "shallow water" }],
+                                                       lines: [], points: [], marks: [], sys: [], chans: [] } }; };
+  const enOf = (w) => { const x = ref.toEN(w); return [Math.round(x.e), Math.round(x.n)]; };
+  const HOME35 = [[30, 70], [55, 130], [90, 180], [130, 230]].map(p => ll(p[0], p[1]));
+  // the return's POST between send and reply: the vessel's frame is already the return's, this page's route the one before it
+  const returnTaken = async (hdg, kn, o = {}) => {
+    shoalWorld(); asv = ll(1, o.n != null ? o.n : 4); runRoute = [ll(0, 0)]; window._wpIndex = 0;
+    const st = { cog_deg: hdg - 3, sog_kn: kn, heading_deg: hdg, env_set_deg: 0, env_set_kn: 0.7, holding: false, drifting: false, speed_key: "high" };
+    S = { armed: true, estop: false, run: "running", behavior: "survey", run_seq: 21, wp_total: 1, wp_index: 0, status: st };
+    let seen = null;
+    onReply = (p) => { if (p !== "/api/cmd/rth" || seen) return;
+      S = { ...S, behavior: "rth", run_seq: 22, wp_total: HOME35.length, status: { ...st } }; window._wpIndex = 0;
+      const r = frame();
+      seen = { raised: r.raised, level: clearance.level, onPlan: clearance.onPlan, t: clearance.tEntry,
+               held: guardHeld && { n: guardHeld.route.length, same: guardHeld.route[0] === HOME35[0], leg: guardHeld.leg && guardHeld.leg.behavior } }; };
+    await routeCmd("/api/cmd/rth", { route: HOME35 }, { src: "chain", why: "end of plan" });
+    onReply = null; await drain();
+    return { ...seen, paths: paths() };
+  };
+  const a35 = await returnTaken(146, 7.6);
+  check("35. THE END-OF-PLAN RETURN TAKEN WHILE SHE TURNS PAST A SHOAL is judged along the RETURN's own route on its first "
+        + "frame, between its send and its reply: clear, and nothing is sent but the return (was: her course of that instant "
+        + "run on, 'entry in 5 s', and a hold 20 ms after the return began)",
+        () => !a35.raised && a35.level === "clear" && a35.onPlan === true && JSON.stringify(a35.paths) === '["/api/cmd/rth"]',
+        () => JSON.stringify(a35));
+  // THE CONTROL: where the return itself turns her through the shoal's buffer she IS held on that frame - and the record
+  // the hold keeps is the return's own four waypoints, so there is a leg to resume.
+  const b35 = await returnTaken(190, 10, { n: -9 });
+  check("35b. ... and where the return itself swings her into the buffer at any speed (8 m off, bow 190 at 10 kn) that same frame HOLDS her, on "
+        + "the plan, and banks the RETURN - its 4 waypoints, as an RTH (was: the 1 waypoint of the plan before it)",
+        () => !b35.raised && b35.level === "hold" && b35.onPlan === true && b35.paths.includes("/api/cmd/hold")
+              && !!b35.held && b35.held.n === HOME35.length && b35.held.same && b35.held.leg === "rth",
+        () => JSON.stringify(b35));
+
+  // A SMALL VESSEL FOR THE WAY OUT: plan, index, heading and speed at 4 Hz; 20 deg/s, 1.5 kn/s up to LOW, her way off at
+  // once when she is held or paused. The router's answer is a detour of two waypoints that differs at every ask, as the
+  // real one's did. `stopAt` ends the run on the first frame that answers true, with everything as it stands.
+  const DT = 0.25;
+  const wayOut = async ({ set = 0, hdg, n0 = -13.4, beh = "survey", secs = 24, stopAt = null }) => {
+    shoalWorld(); let asks = 0;
+    pinNext = { get route() { const c = pinCalls[pinCalls.length - 1]; asks++;
+                              return [ll(-13 - asks % 3, 2 + asks % 2), ll(-9 - asks % 2, -2), { lat: c.to.lat, lon: c.to.lon }]; },
+                direct: false, routed: true, insideStandoff: false };
+    const v = { e: 0, n: n0, h: hdg, tw: 0.3, plan: [[-10, 0], [-6, 0], [0, 0]], i: 0, beh, seq: 1, run: "running", holding: false, staged: null };
+    const setN = set * 0.514444, out = { holds: 0, plans: [], minC: 99, slowUnclaimed: 0, slowFrames: 0, raised: null, v };
+    runRoute = v.plan.map(p => ll(p[0], p[1]));
+    const pub = () => { asv = ll(v.e, v.n);
+      const ve = v.tw * Math.sin(v.h * Math.PI / 180), vn = v.tw * Math.cos(v.h * Math.PI / 180) + setN, sog = Math.hypot(ve, vn);
+      S = { armed: true, estop: false, run: v.run, behavior: v.beh, run_seq: v.seq, wp_total: v.plan.length, wp_index: v.i, plan_staged: !!v.staged,
+            status: { cog_deg: sog > 0.02 ? (Math.atan2(ve, vn) * 180 / Math.PI + 360) % 360 : null, sog_kn: sog / 0.514444, heading_deg: v.h,
+                      env_set_deg: 0, env_set_kn: set, holding: v.holding, drifting: false, speed_key: "low" } };
+      window._wpIndex = v.i; };
+    const loaded = (r) => r.map(q => { const x = ref.toEN(q); return [x.e, x.n]; });
+    const take = (p, b) => {
+      if (p === "/api/cmd/hold") Object.assign(v, { plan: [[v.e, v.n]], i: 0, beh: "hold", seq: v.seq + 1, run: "running", holding: false, staged: null, tw: 0 });
+      if (p === "/api/cmd/pause") { v.run = "paused"; v.tw = 0; }
+      if (p === "/api/cmd/upload") v.staged = loaded(b.route);
+      if (p === "/api/cmd/start") { if (v.staged) Object.assign(v, { plan: v.staged, staged: null, i: 0, beh: "survey", seq: v.seq + 1 });
+                                    v.run = "running"; v.holding = false; }
+      if (p === "/api/cmd/rth") Object.assign(v, { plan: loaded(b.route), i: 0, beh: "rth", seq: v.seq + 1, run: "running", holding: false }); };
+    // (the guard's claim on the throttle is counted while she is under way on the plan: a resume between its commands has
+    //  her itself - heldResumeOwns)
+    const read = () => { const r = frame(); if (r.raised) out.raised = r.raised;
+      if (clearance.level === "slow" && v.n + 17 < 5 && !heldResuming) { out.slowFrames++; if (!clearance.slowed) out.slowUnclaimed++; } };
+    onReply = (p) => { const x = sent[sent.length - 1]; take(p, x && x.body); pub(); read(); };
+    for (let t = 0; t < secs && !out.raised; t += DT) {
+      clock += DT * 1000; aisPolledAt = clock; pub(); read(); await drain();
+      if (stopAt && stopAt(v)) { out.stopped = true; break; }
+      const g = v.plan[Math.min(v.i, v.plan.length - 1)];
+      if (v.run === "running" && !v.holding) {
+        const d = ((Math.atan2(g[0] - v.e, g[1] - v.n) * 180 / Math.PI - v.h + 900) % 360) - 180;
+        v.h = (v.h + Math.max(-20 * DT, Math.min(20 * DT, d)) + 360) % 360; v.tw = Math.min(4 * 0.514444, v.tw + 0.77 * DT);
+        if (Math.hypot(g[0] - v.e, g[1] - v.n) < 4) { if (v.i < v.plan.length - 1) v.i++; else { v.i = v.plan.length; v.holding = true; } }
+      } else v.tw = 0;
+      v.e += v.tw * Math.sin(v.h * Math.PI / 180) * DT; v.n += (v.tw * Math.cos(v.h * Math.PI / 180) + setN) * DT;
+      out.minC = Math.min(out.minC, v.n + 17);
+    }
+    if (!stopAt) { onReply = null; pinNext = null; }
+    out.holds = sent.filter(x => x.p === "/api/cmd/hold").length;
+    out.plans = sent.filter(x => x.p === "/api/cmd/upload" || x.p === "/api/cmd/rth").map(x => x.route.length);
+    out.clr = v.n + 17;
+    out.said = banners.filter(b => /^⚠ SLOW — .*the route she is on takes her out of it/.test(b)).length;
+    return out;
+  };
+  const sayOut = (o) => o.holds + " holds, plans " + JSON.stringify(o.plans) + ", nearest " + o.minC.toFixed(1) + " m, " + o.clr.toFixed(1)
+                      + " m off at the end, the slow-down unclaimed on " + o.slowUnclaimed + " of " + o.slowFrames + " frames"
+                      + (o.raised ? ", RAISED " + o.raised : "");
+  const c1 = await wayOut({ set: 0.7, hdg: 205 }), c2 = await wayOut({ hdg: 205 }), c3 = await wayOut({ hdg: 180 }),
+        c4 = await wayOut({ hdg: 205, beh: "rth" });
+  const gotOut = (o, holds) => !o.raised && o.holds >= 1 && o.holds <= holds && o.plans.length >= 1 && o.plans.every(n => n === 5 || n === 6)
+                               && o.minC >= 2.5 && o.clr > 10 && o.said >= 1;
+  check("35c. HELD INSIDE THE BUFFER, 3.6 m off, with the console's way round leading OUT of it: she is let fly it once her "
+        + "bow lets it, at LOW - the set carrying her out, 3 holds at most; still water, bow 25 degrees off the shoal, 9 - and "
+        + "she is 10 m off within 24 s (was: held again at every Start - 19 and 63 holds)",
+        () => gotOut(c1, 3) && gotOut(c2, 9), () => "set out: " + sayOut(c1) + " | still: " + sayOut(c2));
+  check("35c2. ... with her bow straight AT the shoal no way out is certified and she is held and started as before - her bow "
+        + "brought round a little each pass - until one is: 14 holds at most, never nearer than 2.5 m (was 74)",
+        () => gotOut(c3, 14) && c3.holds > c2.holds, () => sayOut(c3));
+  check("35c3. ... and a Return-to-Home held there goes the same way, by its own command",
+        () => gotOut(c4, 9) && !sent.some(x => x.p === "/api/cmd/upload"), () => sayOut(c4));
+  check("35d. ... NO PASS PLANS THROUGH THE DETOUR OF THE ONE BEFORE IT: every way round sent is the two detour points and "
+        + "the plan from its pick-up, however many passes (was: 6, 9, 12, 15 ... waypoints, and the tangle flown afterwards)",
+        () => [c1, c2, c3, c4].every(o => Math.max(...o.plans) <= 6) && c3.plans.length > 5,
+        () => [c1, c2, c3, c4].map(o => JSON.stringify(o.plans)).join(" | "));
+  check("35e. ... and while she is inside the buffer on the way out the guard HAS the throttle, on every frame, so the "
+        + "governor does not raise her to the plan's speed with the shoal 4 m off",
+        () => [c1, c2, c3, c4].every(o => o.slowFrames > 3 && o.slowUnclaimed === 0), () => [c1, c2, c3, c4].map(sayOut).join(" | "));
+
+  // 35f. WHAT IT DOES NOT COVER. She is on a certified way out, still inside; then one thing changes, and the next frame holds.
+  const onWay = async () => { const o = await wayOut({ hdg: 300, stopAt: (v) => clearance.level === "slow" && v.tw > 0.5 && v.n + 17 < 4.8 });
+                              return { ...o, lv: clearance.level, cert: __leaving() }; };
+  const again = (chg) => { sent = []; guardActedAt = 0; holdWant = null; guardLevel = "slow"; onReply = null; chg(); const r = frame();
+                           const lv = clearance.level; pinNext = null; return r.raised ? "RAISED " + r.raised : lv; };
+  const f0 = await onWay(), same = again(() => { clock += 250; aisPolledAt = clock; });
+  await onWay(); const bow = again(() => { S = { ...S, status: { ...S.status, heading_deg: 175, cog_deg: 175 } }; });
+  await onWay(); const late = again(() => { clock += 21000; aisPolledAt = clock; });
+  await onWay(); const other = again(() => { runRoute = runRoute.slice(); });
+  await onWay(); const asks = (t) => leavingBuffer({ level: "hold", tEntry: t }, ref.toEN(asv), { e: 0, n: 0.5 }, { e: 0, n: 0 }, nogo.ko, 5).level;
+  const inIt = asks(0), ahead = asks(3);                    // in the buffer now - and a hold for something further on
+  await onWay(); const byGoto = again(() => { S = { ...S, behavior: "goto" }; });
+  check("35f. ONLY THAT PLAN, ONLY WHILE IT TAKES HER OUT: on the way out the next frame is SLOW again; with her bow thrown "
+        + "back at the shoal, 21 s later and still inside, on any other route, or under another behavior - the operator's "
+        + "Go-To from the same water - it is a HOLD, as it always was; and so is a hold for water she has yet to reach",
+        () => f0.stopped && f0.lv === "slow" && f0.cert && f0.cert.floorM >= 2.5
+              && same === "slow" && bow === "hold" && late === "hold" && other === "hold" && byGoto === "hold" && inIt === "slow" && ahead === "hold",
+        () => JSON.stringify({ f0: f0.lv, floor: f0.cert && f0.cert.floorM, same, bow, late, other, byGoto, inIt, ahead }));
+  // 35g. THE RECORD OF IT, where each part of it is decided.
+  const g0 = await wayOut({ hdg: 300, stopAt: (v) => v.beh === "survey" && v.plan.length === 6 && v.i >= 1 });   // past its first detour point
+  const g1 = again(() => { S = { ...S, behavior: "survey", status: { ...S.status, heading_deg: 180, cog_deg: 180, sog_kn: 4 } }; asv = ll(0, -13.4); window._wpIndex = 1; });
+  const g2 = guardHeld && { n: guardHeld.route.length, idx: guardHeld.idx };
+  const from = (n, hdg) => { shoalWorld(); asv = ll(0, n); S.status = { ...S.status, heading_deg: hdg, sog_kn: 0, cog_deg: null };
+                             return wayOutOf([ll(-13, 2), ll(-9, -2), ll(0, 0)], 2, "survey", nogo.ko); };
+  const out300 = from(-13.4, 300), out180 = from(-13.4, 180), outNull = from(-13.4, null), outside = from(-11, 300);
+  check("35g. a hold once she has flown part of the detour keeps the route whole at its own index (its first point is behind "
+        + "her); a way round sent from OUTSIDE the buffer is not a way out of it; from inside it is certified with her bow "
+        + "pointing out, and not with it at the shoal or with no heading known",
+        () => g0.stopped && g1 === "hold" && !!g2 && g2.n === 6 && g2.idx === 1
+              && outside === null && !!out300 && Math.abs(out300.floorM - 3.35) < 0.01 && out300.via === 2
+              && !!out180 && out180.floorM === null && !!outNull && outNull.floorM === null,
+        () => JSON.stringify({ g1, g2, out300: out300 && out300.floorM, out180: out180 && out180.floorM, outNull: outNull && outNull.floorM, outside }));
+  // 35h. A CONTACT IS NOT A SHOAL: she can be under way in a minute, so the way round HER, begun inside her clear water, is
+  // judged as it always was - no certificate, at either of the two resumes.
+  const roundHer = async (beh) => {
+    surveying(4, [contact(0, -7.5, { sog: 0, cog: null, heading: 90 })], { behavior: beh }); mission.lines = []; runLineIdx = -1; nogo.buffer = 5;
+    S.status = { ...S.status, heading_deg: 180, cog_deg: 180 }; window._wpIndex = 1;
+    const r = frame(), lv = clearance.level; nowHolding(); clock += 3000; aisPolledAt = clock; frame(); await drain();
+    return { lv, raised: r.raised, went: paths().filter(p => /upload|goto/.test(p)), m: clearance.m, cert: __leaving() }; };
+  await onWay();
+  const h1 = await roundHer("survey"), h2 = await roundHer("goto");
+  check("35h. ... and the way round a CONTACT begun inside her clear water carries no such certificate, for a survey or a Go-To",
+        () => [h1, h2].every(x => !x.raised && x.lv === "hold" && x.m < 5 && x.went.length === 1 && x.cert === null),
+        () => JSON.stringify([h1, h2]));
+  V.SPEED_KN = kn35; onReply = null; pinNext = null;
 }
 
 Date.now = realNow;

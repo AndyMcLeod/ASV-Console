@@ -1308,6 +1308,17 @@ read moved, was discarded, or she is off her line - and walking the same line pa
 repeat whatever the plan got wrong. What it adds is distance from the feature the guard is
 measuring; it is not a second opinion about the chart.
 
+**Stopped inside the keep-clear buffer, the way round is also the way out of it** (16 December, from a
+mission out of Eastport). From inside the buffer every track enters it "in 0 s", so the guard used to hold her
+again a quarter of a second after each start of the console's own way round, whichever way that route led, and
+each new way round was planned through the detour of the one before it. Now a charted way round begun inside the
+buffer is walked first as a way out (`wayOutOf`): clear of the buffer within 20 s and for the rest of the
+look-ahead, and never more than 0.25 m nearer the feature than she lies, nor inside half the buffer. Where it
+is one, that route alone reads SLOW instead of HOLD until she is out, walked again on every frame, with the
+guard keeping the throttle. Where it is not, because her bow is still toward the feature, she is held and
+started as before, and each pass turns her a little until it is. The clearances are the ones they always were,
+and every other order from inside the buffer, your own Go-To included, is judged as it was.
+
 The badge is one record (`avoiding`) read through one function (`avoidingNow`), because two surfaces
 show it - the chart badge and the Mission card's Doing row - and a flag that contradicts itself
 about whether she is off her track is worse than none. It reads `⚠ AVOIDING — DEVIATED ROUND <what>`
@@ -3226,9 +3237,15 @@ plain. `tests/path_card.js` 15.
    its reply frame carries the new plan's index before the page has swapped the drawn
    route, and the console once sliced the old 106-point route at the new plan's index 0 —
    a waypoint 80 m astern — and held her 80 ms after the vessel had taken the new plan,
-   which the hold then replaced. So no route is projected while one of those commands is
-   in flight, nor for a frame whose plan is not the length of the route the page holds;
-   the straight projection stands in, as for any boat not on a plan. For the lengths to
+   which the hold then replaced. So the page reads off the frame itself which plan is
+   aboard. While one of those commands is between its send and its reply it walks the old
+   route until the frame's run number moves with the new behavior and the new count, and
+   from then on the route it sent. Where the frame cannot tell (two such commands at once,
+   a re-approach as long as the plan before it, a count that fits neither route) no route
+   is walked and the straight projection stands in, as for any boat not on a plan. The
+   straight projection once judged the first frame of every Go-To and return, and a return
+   begun while she was turning past a shoal was stopped by it 20 ms after it began, for a
+   track she was never going to fly. For the lengths to
    agree the page and the vessel must splice an amendment at the same waypoint, and the
    vessel's reply now says how long the plan aboard is, so the page splices where the
    vessel did even when she advanced a waypoint while the amendment was on its way.
