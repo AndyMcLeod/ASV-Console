@@ -28,6 +28,12 @@ a suite that fails on a train is a suite people stop running.
 PROVEN BY MUTATION (verified by mutation, table in the commit): swallow the projection flag and 4
 fails; let _sample raise instead of returning a refusal and 2 fails; sim-gate the
 snapshot and 6 fails; report a projected value without the flag and 5 fails.
+
+CHECK 9, 2026-12-16, on sidecar copies of the console. It fails when the state drops `current`, makes it null, turns its
+`ok` over, names another source, carries the wind's reading, another speed or another note, or keeps the first reading
+it had; when `current` is dropped or names another source while a cycle lands between the reads; and when /api/currents
+never gives one reading twice running. It passes on the console as it is, and with a forecast cycle landing before the
+state is read, after it, at both, or at each of the first six reads.
 """
 
 import json
@@ -371,12 +377,25 @@ try:
               code == 200 and isinstance(body, dict) and "ok" in body,
               "HTTP %s %s" % (code, json.dumps(body)[:80]))
 
-        st = api(port, "/api/state")[1]
-        cur = st.get("current")
+        # 9. ONE READING ON BOTH ROUTES, and all of it, not only `ok` and `source`. The monitor works on its own thread,
+        # so a forecast cycle that finishes loading between two reads gives two true answers that differ: "switching to
+        # gomofs", then that cycle's stream. So /api/currents is read on either side of the state, and the state is
+        # judged only when those two reads agree. When they do not, the monitor moved and nothing is shown about the
+        # state, so the pair is read again, ten times at most. `age_s` is left out: each read works it out afresh.
+        def reading(snapshot):
+            return {k: v for k, v in snapshot.items() if k != "age_s"} if isinstance(snapshot, dict) else None
+
+        before, cur, settled, reads = reading(body), None, False, 0
+        while not settled and reads < 10:
+            reads += 1
+            cur = api(port, "/api/state")[1].get("current")
+            after = reading(api(port, "/api/currents")[1])
+            settled, before = after == before, after
         check("9. the same reading rides the state as `current`",
-              isinstance(cur, dict) and cur.get("ok") == body.get("ok")
-              and cur.get("source") == body.get("source"),
-              json.dumps(cur)[:90] if cur else "absent from /api/state")
+              settled and isinstance(cur, dict) and reading(cur) == before,
+              "/api/currents never gave one reading twice running in %d tries" % reads if not settled
+              else (json.dumps(cur)[:90] if cur else "absent from /api/state")
+              + (" - try %d, the reading changed during those before it" % reads if reads > 1 else ""))
 
         # 10. NOT SIM-GATED. The wind rows are sim-only because the simulator invents
         # the wind; nobody invents the tide, so a real hull must still get this. The

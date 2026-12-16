@@ -144,7 +144,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   does not approve it for navigation - the page says both (`tests/norway_depths.py`). The drawing of any of them stops at
   the box it was read for.
 - **2026-12-14: three checks no longer fail for reasons of their own** - `stream_fusion.py` 20 read the operator's cached
-  forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock. A check waits for the thing it asks about, and a
+  forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock (and `currents.py` 9 a forecast loading between its
+  two reads, 2026-12-16). A check waits for the thing it asks about, and a
   suite gets folders of its own, the forecast's (`currents.CACHE`) included.
 - **2026-12-14: every Reset and every move starts the live readings over** (the operator's word). `Engine.connect` tells the
   water level, the weather, the water density and the current where each new simulator is put down (`put_down`): read at

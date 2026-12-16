@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-16 — THE CURRENT READOUT'S CHECK 9 NO LONGER RACES THE FORECAST LOADING
+
+`tests/currents.py` 9 (the same reading rides the state as `current`) blocked a commit on 2026-12-08 that touched nothing
+of the currents. Made in the worktree `.claude/worktrees/currents-check9`, branch `fix/currents-check9-race`, from master
+`0599c94`. The test, its notes and the hook's advice only: no console code, and no manual says otherwise than before.
+
+**Why it failed.** It read `/api/currents`, then `/api/state`, and wanted the same `ok` and `source`. The monitor works on
+its own thread, and a GOMOFS cycle finished loading between the two: "switching to gomofs", then that cycle's 0.08 kn.
+Both answers were true.
+
+**What it does now.** It reads `/api/currents` on both sides of the state and judges the state only when those two reads
+are one reading. When they differ the monitor moved, which says nothing about the state, and it reads again, ten times at
+most. It compares the whole reading now, all but `age_s`, which each read works out afresh. Passing when the state matched
+EITHER neighbor was the other way to do it, and was not taken: a state stuck on its first reading would have passed.
+Checks 8 and 10 cannot race: 8 reads once and compares it with nothing, and 10-10c read the source.
+
+**PROVEN** on sidecar copies, the old check and the new one on each of 18 consoles. The old one fails with a cycle landing
+between its two reads; the new one passes there, with a cycle landing after the state, at both, and at each of the first
+six reads. **By mutation**: 11 of 11 wrong consoles caught (listed in the suite's header). The old check let two of them by:
+another note under the same `ok` and `source`, and a state that keeps its first reading after a cycle lands.
+
 ## 2026-12-16 — THE BOAT'S OWN DOT ON THE ROSE'S TIDE CURVE
 
 The operator: "The tide curve recently added works very well. Add a dot with the same color as the ASV icon to show where the
