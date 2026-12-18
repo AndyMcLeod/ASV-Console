@@ -3384,7 +3384,7 @@ def _check_survey_settings(sid, st):
         raise PlanRefused("survey %s's turn shape must be arc or eased (got %r) - nothing was saved"
                           % (sid, st.get("turn_ease")))
     if st.get("reverse") is not None and not isinstance(st.get("reverse"), bool):
-        raise PlanRefused("survey %s's backwards flag must be true or false - nothing was saved" % sid)
+        raise PlanRefused("survey %s's inverted flag must be true or false - nothing was saved" % sid)
     # its start time and duration (the survey window, 2026-11-19): the start an epoch, the duration hours within the
     # one day a tide read spans (WATER_WINDOW_MAX_S)
     v = st.get("start_t")

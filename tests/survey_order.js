@@ -207,6 +207,8 @@ const commitWorld = new Function("regionOrder", "llEN", "REF", "\"use strict\";\
   // phase 2 (2026-10-02): no survey is being edited here (tests/survey_table.js drives the edit)
   + "let editingSv = null, cardSv = null; const surveySettingsNow = () => null; const replaceSurvey = () => {};\n"
   + "const sea = {waterOffset: 0};\n"                              // phase 3a: the water level the commit records
+  // ... and not inverted (2026-12-18: tests/survey_table.js 25b-25e)
+  + "let patReverse = false; const runBackwards = (o) => o.slice().reverse().map(s => [s[1], s[0]]);\n"
   + grab(H, "emptyPunchRefusal") + "\n" + grab(H, "punchRefusal") + "\n"
   + grab(H, "patUnpunchedRuns") + "\n" + grab(H, "patternWaypoints") + "\n" + grab(H, "commitPattern")
   + "\nreturn { mission, commitPattern, patternWaypoints, set: (o) => { patClip = o.clip || null; patTransits = o.transits || [];"

@@ -261,6 +261,8 @@ const world = () => new Function("\"use strict\";\n"
   + "let patStartT = null, punchLevel = null; const punchLevelFor = () => null;\n"
   // ... and nothing its window deferred (phase 2: tests/survey_select.js)
   + "let patDefer = null;\n"
+  // ... and not inverted (2026-12-18: tests/survey_table.js 25b-25e)
+  + "let patReverse = false; const runBackwards = (o) => o.slice().reverse().map(s => [s[1], s[0]]);\n"
   // ... and no Plan B on the card (phase 3: tests/survey_select.js)
   + "let patOnly = null, patPlanBName = ''; let patOutlineLowM = null, patOnlySig = null, patPlanBSay = ''; const planBDrawingCheck = () => false;\n"
   // ... and no area from a file on the card (THE AREAS FROM A FILE, 2026-11-27: tests/boundary_file.js 5f-5k)

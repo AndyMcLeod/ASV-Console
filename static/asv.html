@@ -773,7 +773,7 @@
             <select id="sp_align" title="Where the leftover margin goes across the survey width">
               <option value="0" selected>Start</option><option value="1">Center</option><option value="2">Finish</option>
             </select></div>
-          <div class="prow"><label>Backwards</label><input type="checkbox" id="sp_reverse" style="width:auto" title="Punch Out runs the survey from its other end: the lines in reverse order, each the other way, for the same coverage. The survey keeps the setting.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
+          <div class="prow"><label>Inverted</label><input type="checkbox" id="sp_reverse" style="width:auto" title="The whole pattern is run in reverse: the last line first, and each line the other way. A punch on the card is made again, and the survey keeps the setting.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
           <div class="prow"><label>Spacing m</label><span class="ppmode"><button class="ctl small" id="sp_sp_auto" title="AUTO: the spacing is the default, 3 × the shallowest charted depth in the area or box, and is read again when that water moves. Press to go back to it.&#10;More: Operations manual 9.2 Adjusting the pattern">Auto</button><button class="ctl small" id="sp_sp_manual" title="MANUAL: the spacing is yours. Typing Spacing or placing the 3rd (C) point chooses this; pressing it keeps the spacing as it stands.&#10;More: Operations manual 9.2 Adjusting the pattern">Manual</button></span><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
           <div class="phint" id="sp_depthsp" style="display:none"></div>
           <div class="prow"><label>Direction°</label><span class="ppmode"><button class="ctl small" id="sp_dir_short" title="SHORTEST: turns a bounded area's lines to the direction with the shortest path of lines, turns and hops after Punch Out's cuts. Water a direction leaves uncovered counts against it.&#10;More: Operations manual 9.2 Adjusting the pattern">Shortest</button><button class="ctl small" id="sp_dir_manual" title="MANUAL: the direction is yours. Typing Direction or moving the 3rd (C) point chooses this; pressing it keeps the direction as it stands.&#10;More: Operations manual 9.2 Adjusting the pattern">Manual</button></span><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
@@ -8235,8 +8235,10 @@ let dirFind = null, dirFindSeq = 0, dirFindAbort = null;
 let editingSv = null;
 // THE SURVEY THE CARD DESCRIBES while no pattern is being drawn: the row picked in the table, else the last listed.
 let cardSv = null;
-// RUN IT BACKWARDS (phase 3a, 2026-10-02): the drawing's punch walks its runs from the other end - the last run first,
-// each the other way (runBackwards) - before the turns are built. A per-survey setting, recorded and put back by ✎.
+// INVERTED (phase 3a, 2026-10-02; the card's word for it since 2026-12-18): the whole pattern is run in reverse - the
+// last run first, each the other way (runBackwards). A punch walks its runs so before the turns are built, and a
+// drawing added without a punch is turned over the same way (patternWaypoints). A per-survey setting, recorded as
+// `settings.reverse` and put back by ✎.
 let patReverse = false;
 // THE SURVEY WINDOW (2026-11-19): the drawing's start time (epoch s) and duration (h), or null - per-survey settings,
 // recorded and put back by ✎ like the rest. flightWindow reads them for the punch's water and the tide strip.
@@ -14883,7 +14885,11 @@ function patUnpunchedRuns(){
  * points, and the next line's start), -1 for a line's own leg and for the first waypoint (the leg into the survey).
  */
 function patternWaypoints(){
-  const lines = patClip || patUnpunchedRuns();  // punched > an area's runs, cell by cell > full (patUnpunchedRuns)
+  // punched > an area's runs, cell by cell > full (patUnpunchedRuns). ⚠ INVERTED TURNS THE UN-PUNCHED LINES OVER TOO
+  // (2026-12-18): the punch's runs are already inverted where they were ordered (punchOut), but a drawing added with
+  // no punch was committed forwards whatever the box said, and the survey's record still said it ran inverted.
+  const drawnRuns = patClip ? null : patUnpunchedRuns();
+  const lines = patClip || (patReverse ? runBackwards(drawnRuns) : drawnRuns);
   const transits = patClip ? patTransits : null;   // auto-routed detour waypoints
   // ⚠ LEADS ONLY EXIST ON A PUNCHED PLAN, and committing an un-punched one must carry
   // NONE. The lead is the one part of the geometry whose safety argument is the chart
@@ -16543,7 +16549,7 @@ function renderSurveyTable(){
       + (s.punched ? ", punched" : ", NOT punched")
       + (s.water_m != null ? " at a water level of " + (s.water_m >= 0 ? "+" : "") + s.water_m.toFixed(2) + " m"
                              + (s.water ? " (" + s.water + ")" : "") : "")
-      + ((s.settings && s.settings.reverse) ? ", run BACKWARDS" : "")
+      + ((s.settings && s.settings.reverse) ? ", run INVERTED" : "")
       // its start time and duration (the survey window, 2026-11-19)
       + (svStart != null ? ", to start " + surgeWhen(svStart) : "") + (surveyDurH(s) != null ? ", " + surveyDurH(s) + " h" : "")
       // ... and the lines its window deferred (phase 2), dashed on the chart and never flown
@@ -16567,8 +16573,8 @@ function renderSurveyTable(){
       + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO THIS SURVEY AND RUN IT: upload the plan from it on, approach included, and start it - Upload from and Start in one press. Arm first; she must be at rest, holding or paused.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Go-To</button>`
       + `<button class="ctl small" id="svr${i}_from" data-act="from" data-sv="${rocEsc(s.id)}" title="UPLOAD the plan FROM this survey on: it and everything after it, with the approach routed from the boat to its first line, leaving out the surveys before it. Start then runs it.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Upload from</button>`
       + `<button class="ctl small" id="svr${i}_rev" data-act="rev" data-sv="${rocEsc(s.id)}"${canEdit ? "" : " disabled"} title="${canEdit
-          ? "RUN IT BACKWARDS (or forwards again): punch this survey again from its other end, the lines in reverse order and each the other way, and replace it where it stands.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
-          : "No drawing was recorded for this survey, so it cannot be punched again.\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${(s.settings && s.settings.reverse) ? "Forwards" : "Backwards"}</button>`
+          ? "INVERT IT (or run it forwards again): punch this survey again with the whole pattern in reverse, the last line first and each line the other way, and replace it where it stands.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+          : "No drawing was recorded for this survey, so it cannot be punched again.\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${(s.settings && s.settings.reverse) ? "Forwards" : "Invert"}</button>`
       + `<button class="ctl small" id="svr${i}_clr" data-act="clr" data-sv="${rocEsc(s.id)}"${p.any ? "" : " disabled"} title="CLEAR this survey's progress: forget which of its lines this page has seen run, so it reads as not run.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Clear</button>`
       + `<button class="ctl small" id="svr${i}_hold" data-act="hold" data-sv="${rocEsc(s.id)}" title="${(s.hold
           ? "HOLD is ON: Upload sends the plan only up to this survey, and she waits for Continue on this row at its start"
@@ -16816,13 +16822,13 @@ async function punchAll(){
 /** Punch the survey again from its other end (or forwards again), in place. */
 async function reverseSurvey(id){
   const s = surveyById(id); if(!s) return;
-  const to = (s.settings && s.settings.reverse) ? "forwards" : "BACKWARDS";
+  const to = (s.settings && s.settings.reverse) ? "forwards" : "INVERTED";
   const r = await withCardKept("Run " + surveyLabel(s) + " " + to.toLowerCase(),
     surveyLabel(s) + " is punched again " + to.toLowerCase() + " and replaced where it stands.",
     () => repunchSurvey(id, {flip: true}));
   if(!r) return;
   if(r.ok) flashNote(surveyLabel(surveyById(id) || s) + " now runs " + to + " (" + r.lines + " lines). Upload sends it.");
-  else showBanner("⚠ " + r.label + " NOT REVERSED - " + (r.refused || r.skip) + ". It is left as it was.");
+  else showBanner("⚠ " + r.label + " NOT INVERTED - " + (r.refused || r.skip) + ". It is left as it was.");
 }
 /** Does this route END where the plan aboard was split to hold (3b)? Within half a meter of the record's own point -
  *  ⚠ WHERE THE PART ENDED (phase 4, pendingHold.p): a wait point is not the survey's first waypoint, and compared with
@@ -27465,8 +27471,16 @@ $("#sv_mode_bounded").onclick = () => surveySetBounded(true);
 $("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
 $("#sp_reset").onclick = ()=>{ resetPattern(); render(); };
 $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; patClip=null; updatePatReadout(); render(); };
-// Backwards (3a) is geometry like the alignment: a changed direction is a different plan, so the punch goes with it.
-$("#sp_reverse").onchange = ()=>{ patReverse = !!$("#sp_reverse").checked; patClip=null; updatePatReadout(); render(); };
+// Inverted (3a) is geometry like the alignment: a changed direction is a different plan, so the punch goes with it.
+// ⚠ AND A PUNCH THAT STOOD IS MADE AGAIN (2026-12-18): the box used to leave the card un-punched and say nothing, so
+// Add to plan pressed next committed the bare drawing. The new punch is built for the path she will fly; where it
+// cannot be made (no chart), the card stays un-punched and says why, as any Punch Out does.
+$("#sp_reverse").onchange = ()=>{ invertChanged(!!$("#sp_reverse").checked); };
+function invertChanged(on){
+  const wasPunched = !!patClip;
+  patReverse = !!on; patClip = null; updatePatReadout(); render();
+  if(wasPunched && currentPattern()) punchNow();
+}
 // THE SURVEY WINDOW (2026-11-19): a new start or duration is a new window - the punch on the card was cut for the old
 // one (patClip dropped, as Backwards drops it) and the strip reads the new one. A blank Start is no start.
 // AN UNREAD START CHANGES NOTHING (2026-11-29, the field typed 24-hour): the field goes back to the window's own start,

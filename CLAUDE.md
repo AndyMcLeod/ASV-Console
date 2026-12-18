@@ -171,6 +171,11 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `static/js/linedirection.js` estimates to be the shortest after Punch Out's cuts, with water left uncovered charged at
   twice its line; it stands like Auto spacing, is off until chosen, and leaves a direction he set alone. An estimate for
   ranking: Punch Out makes the plan (`dirShortestAsk`, `setSpacingAuto`, `tests/line_direction.js`).
+- **2026-12-18: Inverted runs the whole pattern in reverse, with or without a punch** (the Survey tab's Backwards,
+  renamed at the operator's word). The box dropped the punch on the card and made none, and a drawing added without a
+  punch was committed forwards while recorded as reversed. A standing punch is made again now (`invertChanged`), and
+  `patternWaypoints` inverts an un-punched drawing; the saved key is still `settings.reverse`
+  (`tests/survey_table.js` 25b-25e).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

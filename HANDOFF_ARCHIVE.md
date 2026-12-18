@@ -18,6 +18,33 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-18 — INVERTED: THE WHOLE PATTERN RUN IN REVERSE, WITH OR WITHOUT A PUNCH
+
+The operator: "When creating a survey plan, the backwards function is not working as intended. "Inverted" may be a better
+description of my intentions. If selected the entire pattern will be run in reverse so the highest number line becomes the
+lowest and each line is run in reverse of its initial direction." Made on master's working tree from `7fff523`.
+
+What was wrong. The setting acted in one place only, inside Punch Out (`punchOut`, on `regionOrder`'s runs). The card's
+box dropped the punch on the card and made no new one, so the card went back to an un-punched drawing and said nothing;
+and `patternWaypoints` committed an un-punched drawing forwards whatever the box said, while the survey's record
+(`settings.reverse`) said it ran the other way. Tick the box after a punch, press Add to plan, and the plan was the bare
+drawing, forwards. The row's button, which punches again itself, was right all along.
+
+What changed. `patternWaypoints` turns an un-punched drawing over with `runBackwards`, as a punch's runs are. The box's
+handler is `invertChanged`: the punch on the card is dropped first, then made again (`punchNow`) when one stood; a card
+with no punch gets none, and a punch that cannot be made (no chart) leaves the card un-punched, never the old punch.
+The words: the card's box reads Inverted, the row's button Invert (Forwards once it is), the row's tip "run INVERTED",
+the refusals NOT INVERTED and "inverted flag". The saved key is still `settings.reverse` and the function still
+`runBackwards`, so every saved plan reads as it did.
+
+Tests: `tests/survey_table.js` 25b-25e, 7 sidecar mutants of the page, 7 caught (the table is in the suite's header);
+`tests/survey_order.js` and `tests/survey_blocks.js` given the two names their page worlds now read. The operations and
+technical manuals and the README say Inverted and Invert. Left as it was, by the rule that no heading is renamed: the
+technical manual's heading "Backwards and Punch all".
+
+Not done: the drawing on the chart shows no direction before a punch, so an inverted un-punched drawing looks the same
+as a forwards one until it is in the plan (its L numbers then start at the other end).
+
 ## 2026-12-18 — THE LINE DIRECTION OF SHORTEST TOTAL PATH, AND AUTO OR MANUAL FOR THE SPACING AND THE DIRECTION
 
 The operator: "Boundary survey areas are often inconsistent shapes. The defined boundaries of seafloor basin can be a

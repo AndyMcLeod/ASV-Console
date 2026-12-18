@@ -45,6 +45,17 @@
 //   * the finding never said (the hint always) -> 24d
 //   * Punch all's refusal quotes the hint      -> 24d
 //
+// PROVEN BY MUTATION, 2026-12-18 (Inverted on the card; Andy, 2026-12-18: "the backwards function is not working as
+// intended") - 7 mutations RUN against this suite, each one change in a sidecar copy of the page; 7 caught here, none
+// by a throw alone:
+//   * the un-punched lines not inverted           -> 25b
+//   * their order reversed, the lines not turned  -> 25b
+//   * the lines turned, their order kept          -> 25b
+//   * the box makes no punch again                -> 25c, 25c2, 25d, 25e
+//   * the box punches a card that had no punch    -> 25d, 25e
+//   * the old punch kept while the new is made    -> 25c
+//   * the box's setting not taken                 -> 25c, 25d
+//
 //   node tests/survey_table.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // ASV_HTML, SURVEYS_JS and PASSAGE_JS point this at SIDECAR copies for a mutation run.
@@ -856,18 +867,18 @@ function commit(w, lines, anchors) {
     w.mission.surveys[1].pattern = null;
     w.cardSv = "S1"; w.renderSurveyTable();
     const h1 = v.env.els["#sv_table"].innerHTML;
-    check("23. only the PICKED row carries the actions; Backwards is offered where a drawing was recorded, Clear "
+    check("23. only the PICKED row carries the actions; Invert is offered where a drawing was recorded, Clear "
           + "progress only where there is progress",
           () => /id="svr0_go"/.test(h1) && /id="svr0_from"/.test(h1) && !/id="svr1_go"/.test(h1)
-                && !/id="svr0_rev"[^>]* disabled/.test(h1) && /id="svr0_clr"[^>]* disabled/.test(h1) && />Backwards</.test(h1));
+                && !/id="svr0_rev"[^>]* disabled/.test(h1) && /id="svr0_clr"[^>]* disabled/.test(h1) && />Invert</.test(h1));
     w.mission.surveys[0].settings.reverse = true; w.renderSurveyTable();
-    check("23b. ... and a survey that runs backwards offers Forwards", () => />Forwards</.test(v.env.els["#sv_table"].innerHTML));
+    check("23b. ... and a survey that runs inverted offers Forwards", () => />Forwards</.test(v.env.els["#sv_table"].innerHTML));
     w.mission.surveys.forEach((x) => { x.pattern = null; }); w.renderSurveyTable();
     check("23c. Punch all is disabled when no survey has a drawing to punch again, and says why",
           () => v.env.els["#sv_punchall"].disabled === true && /No survey here has a recorded drawing/.test(v.env.els["#sv_punchall"].title));
   }
 
-  // ── 24-25. repunch: Punch all and Backwards ─────────────────────────────────────────────────────────────────────
+  // ── 24-25. repunch: Punch all and Invert ────────────────────────────────────────────────────────────────────────
   {
     const v = pageWorldWithEnv(), w = v.w;
     for (const e of [0, 300, 600]) await commit(w, pattern(2, 100, 10, 0, e), ANCH(e));
@@ -929,12 +940,73 @@ function commit(w, lines, anchors) {
     const back = w.mission.surveys[0], firstAfter = w.mission.lines[0];
     await w.reverseSurvey("S1");
     const fwd = w.mission.surveys[0];
-    check("25. Backwards punches the survey again with the flag turned over and replaces it where it stands - recorded "
+    check("25. Invert punches the survey again with the flag turned over and replaces it where it stands - recorded "
           + "on the survey; pressed again it runs forwards",
           () => v.env.log.punches.length === 2 && v.env.log.punches[0].reverse === true && v.env.log.punches[1].reverse === false
                 && back.settings.reverse === true && fwd.settings.reverse === false && ids(w.mission) === "S1,S2,S3"
                 && Math.abs(firstAfter.a.lat - pattern(3, 90, 10, 0, 0)[2][1].lat) < 1e-12,
           () => JSON.stringify(v.env.log.punches.map((x) => x.reverse)));
+  }
+
+  // ── 25b-25e. INVERTED ON THE CARD (Andy, 2026-12-18: "the backwards function is not working as intended ... the
+  // entire pattern will be run in reverse so the highest number line becomes the lowest and each line is run in reverse
+  // of its initial direction"). The box acted only inside Punch Out: ticking it dropped the punch on the card and made
+  // none, and Add to plan then committed the bare drawing FORWARDS, recorded as running the other way.
+  {
+    const key = (list) => list.map((l) => l.a.lat.toFixed(7) + "," + l.a.lon.toFixed(7) + ">" + l.b.lat.toFixed(7) + "," + l.b.lon.toFixed(7)).join(" ");
+    const want = (runs) => runs.map((r) => r[0].lat.toFixed(7) + "," + r[0].lon.toFixed(7) + ">" + r[1].lat.toFixed(7) + "," + r[1].lon.toFixed(7)).join(" ");
+    const drawing = pattern(3, 100, 10, 0, 0);
+    // 25b: a drawing added with NO punch
+    const f = pageWorldWithEnv();
+    f.w.set({ drawn: drawing, anchors: ANCH(0) });
+    await f.w.commitPattern();
+    const fwdLines = key(f.w.mission.lines);
+    const i = pageWorldWithEnv();
+    i.w.set({ drawn: drawing, anchors: ANCH(0) }); i.w.setPatReverse(true);
+    await i.w.commitPattern();
+    const invLines = key(i.w.mission.lines), invWps = i.w.mission.waypoints;
+    check("25b. a drawing added to the plan WITHOUT a punch is inverted too: the last line first, each line the other "
+          + "way, the waypoints in that order, and the survey recorded as inverted - the control, the box clear, is "
+          + "committed as drawn",
+          () => fwdLines === want(drawing) && f.w.mission.surveys[0].settings.reverse === false
+                && invLines === want(SV.runBackwards(drawing)) && invLines !== fwdLines
+                && Math.abs(invWps[0].lat - drawing[2][1].lat) < 1e-12 && Math.abs(invWps[0].lon - drawing[2][1].lon) < 1e-12
+                && Math.abs(invWps[5].lat - drawing[0][0].lat) < 1e-12 && Math.abs(invWps[5].lon - drawing[0][0].lon) < 1e-12
+                && i.w.mission.surveys[0].settings.reverse === true && i.w.mission.surveys[0].punched === false,
+          () => "forwards " + (fwdLines === want(drawing)) + ", inverted " + (invLines === want(SV.runBackwards(drawing))));
+    // 25c-25e: the box itself
+    const v = pageWorldWithEnv(), w = v.w, L = v.env.log;
+    v.env.punch = ({ reverse }) => ({ clip: reverse ? SV.runBackwards(drawing) : drawing });
+    w.setCard({ A: ANCH(0).A, B: ANCH(0).B, C: ANCH(0).C, align: 1 });
+    w.set({ clip: drawing, transits: [[], []], lead: lead0(3), drawn: drawing, anchors: ANCH(0) });
+    w.invertChanged(true);
+    await Promise.resolve();
+    const punchedInv = w.patClip ? want(w.patClip) : null;
+    check("25c. ticking Inverted with a punch on the card makes the punch AGAIN, inverted - the card is not left "
+          + "un-punched for Add to plan to commit the bare drawing; and the old punch, cut for the other direction, is "
+          + "off the card BEFORE the new one is begun (a punch takes time, and Add to plan may be pressed meanwhile)",
+          () => w.patReverse === true && L.punches.length === 1 && L.punches[0].reverse === true && L.punches[0].had === false
+                && punchedInv === want(SV.runBackwards(drawing)),
+          () => JSON.stringify(L.punches.map((x) => x.reverse)) + " | punched " + (punchedInv !== null));
+    w.invertChanged(false);
+    await Promise.resolve();
+    check("25c2. ... and cleared, it is punched again forwards",
+          () => w.patReverse === false && L.punches.length === 2 && L.punches[1].reverse === false && want(w.patClip) === want(drawing),
+          () => JSON.stringify(L.punches.map((x) => x.reverse)));
+    w.set({ clip: null, drawn: drawing, anchors: ANCH(0) });
+    w.invertChanged(true);
+    await Promise.resolve();
+    check("25d. with NO punch on the card the box makes none: the drawing stays un-punched, the setting taken",
+          () => w.patReverse === true && L.punches.length === 2 && w.patClip === null,
+          () => L.punches.length + " punches");
+    w.set({ clip: drawing, transits: [[], []], lead: lead0(3), drawn: drawing, anchors: ANCH(0) });
+    v.env.punch = () => null;
+    w.invertChanged(false);
+    await Promise.resolve();
+    check("25e. a punch that cannot be made again (no chart) leaves the card UN-punched - never the old punch, cut "
+          + "for the other direction",
+          () => w.patReverse === false && L.punches.length === 3 && w.patClip === null,
+          () => L.punches.length + " punches, clip " + (w.patClip === null ? "none" : "kept"));
   }
 
   // ── 26. THE ROW'S GO-TO RUNS THE SURVEY (Andy, 2026-12-01) ────────────────────────────────────────────────────────
@@ -1228,7 +1300,7 @@ function buildWorld(env) {
     + "  if(env.uploadStages !== undefined) pendingNext = env.uploadStages; return env.uploadTakes !== false; };\n"
     // the punch, as the suite says it came out: {clip, red} - or null for a punch that did not finish (no chart)
     // (... and one with no chart says what it found, as punchOut leaves it - env.noChart, 24d)
-    + "const punchNow = async () => { env.log.punches.push({reverse: patReverse, A: pat.A && {...pat.A}});"
+    + "const punchNow = async () => { env.log.punches.push({reverse: patReverse, A: pat.A && {...pat.A}, had: !!patClip});"
     + "  patNoChart = null; const r = env.punch ? env.punch({pat, reverse: patReverse}) : null;"
     + "  if(!r){ patClip = null; if(env.noChart){ patNoChart = env.noChart; patNoChartKey = patPlaceKey(); } return; }"
     + "  patClip = r.clip; patTransits = r.clip.slice(1).map(() => []); patLead = r.clip.map(() => ({in: 0, out: 0}));"
@@ -1290,7 +1362,7 @@ function buildWorld(env) {
     + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
        "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "holesOf", "surveyById", "surveyFigures",
        "renderSurveyTable", "cardSurveyId", "surveysChanged", "editSurvey", "deleteSurvey", "moveSurveyRow",
-       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern",
+       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern", "invertChanged",
        // phase 3a
        "lineCovFrame", "lineGeoKey", "trackLineCoverage", "saveLineCov", "lineDoneFrac", "lineDoneSpans", "surveyProgress",
        "surveyTideMoved", "goToSurvey", "uploadFromSurvey", "repunchSurvey", "withCardKept", "punchAll",
@@ -1318,7 +1390,8 @@ function buildWorld(env) {
     + " set pendingNext(v){ pendingNext = v; }, get continueStagedAt(){ return continueStagedAt; },"
     + " set runUnsafe(v){ runUnsafe = v; }, set patFunnel(v){ patFunnel = v; },"
     + " get lineCov(){ return lineCov; }, set lineCov(v){ lineCov = v; }, get patReverse(){ return patReverse; },"
-    + " setPatReverse: (v) => { patReverse = v; }, at: (k, p) => { runLineIdx = k; asv = p; },"
+    + " setPatReverse: (v) => { patReverse = v; }, invertChanged, get patClip(){ return patClip; },"
+    + " setCard: (p) => { pat = p; }, at: (k, p) => { runLineIdx = k; asv = p; },"
     + " set missionLoaded(v){ missionLoaded = v; }, get punchAllBusy(){ return punchAllBusy; },"
     // (a Plan B on the card: its lines, its outline, the level its Max depth is anchored at - 24b2)
     + " get planB(){ return {only: patOnly, outlineM: patOutlineM, lowM: patOutlineLowM}; },"

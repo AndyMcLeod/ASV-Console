@@ -855,7 +855,7 @@ w_bad = {"a water level as text": sv_plan(surveys=[dict(SURVEYS[0], water_m="0.4
          "a water note that is a number": sv_plan(surveys=[dict(SURVEYS[0], water=0.4)]),
          "a water note too long": sv_plan(surveys=[dict(SURVEYS[0], water="x" * 401)])}
 w_said = {k: refused(v) for k, v in w_bad.items()}
-check("16g. a water level or its note, punch time or backwards flag that is not what it claims is REFUSED in words, naming the "
+check("16g. a water level or its note, punch time or inverted flag that is not what it claims is REFUSED in words, naming the "
       "survey, and nothing is written",
       all(w_said.values()) and all("S1" in v for v in w_said.values()) and open(_C.MISSION_PATH, "rb").read() == w_before,
       "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:40]) for k, v in w_said.items()))

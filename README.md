@@ -2085,7 +2085,7 @@ Draw..." under the Survey switch's own note - is written empty and takes no room
 says the run it adds, Eased its spiral (or, on a hull that cannot ease, NOT AVAILABLE in amber); the
 speed note says what the knots are - commanded through the water or, on the DriX and BEN, ordered
 over the ground - and names any speed its selector cannot show. `tests/path_card.js` 12, `tests/speed_knots.js` 3b-3d. **The Survey tab in three
-sections**, headed and folding like Route rules: **Pattern** (the switch, Align, Backwards, Spacing,
+sections**, headed and folding like Route rules: **Pattern** (the switch, Align, Inverted, Spacing,
 Direction, the readouts, the Area and Max depth), **Speeds, lead and turns** (Survey kn, Turn kn,
 Lead in/out, Turn shape - set for a hull and a sensor, then mostly left, so it starts FOLDED to one
 line naming each: "survey 7 kn · turn 7 kn · lead none · arc turns", an eased turn the hull cannot
@@ -2537,10 +2537,11 @@ plain. `tests/path_card.js` 15.
      there). Start's question comes first, and Upload's gates stand: she must be at rest, holding or
      paused, and with the survey's Hold on she waits at its start for Continue. **Upload from** uploads the plan *from* that survey on - it and everything after it,
      the approach routed from the boat; the surveys before it are left out, and the banner says
-     so. **Backwards** punches the survey again from its other end - entered at the far end of
-     its last line, the lines in reverse order and each the other way - and puts it back where it
-     stands (it then reads **Forwards**); the card's own **Backwards** box does the same for a
-     drawing, and it is one of the settings each survey records. **Clear** forgets the survey's
+     so. **Invert** punches the survey again with the whole pattern run in reverse - entered at the far
+     end of its last line, the last line first and each line the other way - and puts it back where it
+     stands (it then reads **Forwards**); the card's own **Inverted** box does the same for a
+     drawing - a punch on the card is made again when it changes, and a drawing added without a
+     punch is inverted too - and it is one of the settings each survey records. **Clear** forgets the survey's
      progress. **Progress**: each row reads ✓ when every line is done, **n/m** while some are,
      from what this page has seen her run ON each line - 90% of a line's coverage, leads left
      out, makes it done; it is kept in this browser and survives a reorder, a refresh and a
@@ -2640,7 +2641,7 @@ plain. `tests/path_card.js` 15.
      depth stays anchored at the level its first plan was cut at (the same seabed is too deep
      for both), and a geometry edit on its card (Spacing, Align, a handle, the boundary) ends
      the Plan B, said: the card is then an ordinary survey of every line drawn. Punch all and
-     Backwards do not put a discarded Plan B back on the empty card.
+     Invert do not put a discarded Plan B back on the empty card.
      **The record holds 2,000 deferred runs**, and a window that defers more keeps the whole
      lines that fit and SAYS the rest (the review of 2026-11-29: they were dropped from the
      record, the dashes and Plan B with no word). The punch note says how many of the lines it
