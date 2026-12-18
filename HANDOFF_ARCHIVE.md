@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-18 — THE FIFTEEN STATEMENTS THE MANUALS HAD WRONG
+
+The rewording of the manuals (`8ea32bc`) changed no fact, and listed fifteen statements that were already wrong. The operator:
+"fix the 15 errors now". Made in the worktree `.claude/worktrees/manual-errors`, branch `docs/manual-errors`, from master
+`8ea32bc`. No program file changes.
+
+**Each was read against the code first.** Fourteen were the manuals': Operations 8.6 (which questions the simulator still
+asks), 11.1.6 (a vessel since replaced by BEN; the README said it too), 14.1 (a step given twice) and 15.5 (a maintainer's plan
+cited to an operator); the Development guide's counts in 6.2 and 7.2; and in the Technical manual the tile format (`tile_v4`), the
+margin band (drawn over the waypoints), a server's fault split across two paragraphs, the Ask card's line, the sentence on the
+server's windows, the playback's keep-awake words, and a "step 6" of a plan its reader has not got. **The fifteenth was this
+project's guide, not the manual**: the option is `--vcu`, as the manuals have it, and CLAUDE.md said `--acm`.
+
+**Found beside them and mended:** 7.2 of the Development guide also said `docs_valid.py` expects four documents (five), and
+quoted the build's closing line for a failed run as it was with four. That run was made again, with one `.docx` held open: the
+words are today's.
+
+**PROVEN.** `tests/manual_form.js` 7-7d reads from the program what a suite can: the guide's counts, the tile format, the
+keep-awake words, and no plan named in the operator's manual. 10 mutants in sidecar copies, all caught, eight of them an old
+statement put back.
+
 ## 2026-12-17 — THE CHARTED HOLD'S WAY ON WAITS FOR THE AIS FEED
 
 The operator, asked whether the charted hold's own way on (`f544fef`, below) should go on while the AIS feed is not

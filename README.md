@@ -2879,7 +2879,7 @@ plain. `tests/path_card.js` 15.
    not raised only to be cut again), carries a following set for the cut's time, and latches the leg
    it is slowing for. Measured on synthetic DriX plans, without the lead every corner Upload answered
    by slowing came back "EVEN AT THE LOW SPEED"; with it the punch's verdicts are what the ramp gave
-   and Upload answers more. Hulls with no slow-down block - the Z-Boat and the 4 m example USV - are commanded as
+   and Upload answers more. Hulls with no slow-down block - the Z-Boat and BEN - are commanded as
    before, and their walk steps as before; but the walk's table of what each leg is commanded at now
    keys a slow-radius turn LOW and a routed hop's vias at TRANSIT, which is how the governor has
    always flown them (it keyed both at the turn speed - the hop an under-flag since 2026-09-24), so a

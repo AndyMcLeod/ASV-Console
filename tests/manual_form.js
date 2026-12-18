@@ -18,6 +18,10 @@
 //      a row points to is one the manual has, and 4.4 points to the table.
 //   6. Operations 6.4: its map names each of its subsections and nothing else, and no stretch of its prose runs past
 //      PROSE_RUN_MAX words without a heading.
+//   7. what the manuals state of the program is the program's (2026-12-18): the review of their wording found fifteen
+//      statements that had gone wrong as the code moved on. Those a suite can read from the code are read: the
+//      development guide's counts in 6.2 and 7.2, the tile format the technical manual calls current, the playback's
+//      keep-awake words in 11.1.2, and no maintainer's plan named in the operator's manual.
 //
 // PROVEN BY MUTATION: 26 seeded faults, one at a time in sidecar copies, all caught - 22 in tools/docx_kit.js, the
 // builders and the page (a bold read inside code, a code run or a table head losing its bold, an unclosed **, a
@@ -26,6 +30,10 @@
 // headings, a banner renamed in the page, a row pointing to no section, 4.4's pointer dropped, a subsection off
 // 6.4's map or one named that is not there, and a heading taken out of 6.4) and 4 in check 2's own reading of a
 // lead-in, each caught by 2b's probes.
+//
+// CHECK 7: 10 more, in sidecar copies of the builders, all caught - each of the old statements put back (three
+// mechanics, three to check, prints four, docs_valid.py expects four, 4 documents, tile_v3, the short keep-awake words,
+// the plan named in 15.5), a sixth builder added to the set, and a check command dropped from 7.2's list.
 //
 // ASV_TOOLS points this at sidecar copies of the builders and tools/docx_kit.js for a mutation run; ASV_HTML the page.
 
@@ -321,6 +329,48 @@ function capsLead(text) {
   check("6b. ... and no stretch of 6.4's prose runs past " + PROSE_RUN_MAX + " words without a heading",
         () => worst > 0 && worst <= PROSE_RUN_MAX,
         () => "the longest is " + worst + " words, under " + worstAt);
+}
+
+// ---- 7. what the manuals state of the program, read from the program ---------------------------------------------------
+{
+  const WORD = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  const DEV = SRC["build_dev_guide.js"];
+  const between = (src, from, to) => { const a = src.indexOf(from); return a < 0 ? "" : src.slice(a, src.indexOf(to, a + 1)); };
+  const docs = (between(read(path.join(TOOLS, "build_docs.js")), "const SCRIPTS = [", "];").match(/"build_\w+\.js"/g) || []).length;
+  const s62 = between(DEV, 'c.push(H2("6.2  ', 'c.push(H2("6.3  '), s72 = between(DEV, 'c.push(H2("7.2  ', 'c.push(H2("7.3  ');
+  const points = (s62.match(/c\.push\(B\(/g) || []).length;
+  const cmds = (between(s72, 'c.push(P("Then check from the repository root:"));', "]));").match(/"(?:python|node) tests\//g) || []).length;
+  const want = [
+    [s62, (WORD[points] || "").replace(/^./, c => c.toUpperCase()) + " mechanics lie behind this", points + " points in 6.2"],
+    [s72, "one command to build and " + WORD[cmds] + " to check", cmds + " check commands in 7.2"],
+    [s72, "a full rebuild prints " + WORD[docs] + ".", docs + " builders in build_docs.js"],
+    [s72, "first check, which expects " + WORD[docs] + ".", docs + " builders in build_docs.js"],
+    [s72, "Document set rebuilt (" + docs + " documents)", docs + " builders in build_docs.js"],
+  ];
+  const wrong = want.filter(([sec, words]) => !sec.includes(words));
+  check("7. the development guide's counts are the repository's: the mechanics in 6.2, and in 7.2 the check commands and "
+        + "the documents a rebuild writes",
+        () => docs > 0 && points > 0 && cmds > 0 && wrong.length === 0,
+        () => wrong.length ? wrong.map(w => "not said: \"" + w[1] + "\" (" + w[2] + ")").join("; ")
+                           : points + " mechanics, " + cmds + " check commands, " + docs + " documents");
+
+  const fmt = (/^_ENC_TILE_FMT = "(tile_v\d+)_/m.exec(read(path.join(ROOT, "asv_console.py"))) || [])[1];
+  const cur = between(TECH, 'c.push(H4("Tile currency"));', "c.push(H4(");
+  const said = (/Each tile is a `(tile_v\d+)` file/.exec(cur) || [])[1];
+  check("7b. ... the tile format the technical manual calls current is the one the console writes",
+        () => !!fmt && said === fmt, () => "the manual says " + said + ", the console writes " + fmt);
+
+  const pc = between(read(path.join(ROOT, "static", "playback.html")), "const PC_AWAKE = {", "};");
+  const words = [...pc.matchAll(/\w+: "([^"]+)"/g)].map(m => m[1]);
+  const s1112 = between(TECH, 'c.push(H3("11.1.2  ', "c.push(H2(");
+  const unsaid = words.filter(w => !s1112.includes("'" + w + "'"));
+  check("7c. ... 11.1.2 quotes the playback's words for the PC's keep-awake as the page has them",
+        () => words.length >= 6 && unsaid.length === 0,
+        () => unsaid.length ? "not quoted: " + unsaid.join(" | ") : words.length + " found");
+
+  const plans = [...OPS.matchAll(/[A-Z_]+_PLAN\.md/g)].map(m => m[0]);
+  check("7d. ... and the operations manual sends no operator to a maintainer's plan",
+        () => OPS.length > 0 && plans.length === 0, () => plans.length ? plans.join(", ") : "none named");
 }
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED" : "\nall checks passed (" + ran + ")");
