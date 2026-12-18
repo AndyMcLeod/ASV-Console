@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-15)
+## Where things stand (2026-12-18)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -166,6 +166,11 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-16: a refusal reaches whoever is refused.** A POST answered with its body unread (no login, the read-only port, another
   site) could lose its answer to a connection reset; `Handler.finish` closes it in two steps now (`body_unread`,
   `tests/console_access.py` 26-27). It had been a suite that failed now and then.
+- **2026-12-18: the line direction of shortest total path, and Auto or Manual for the spacing and the direction** (the
+  operator's words are in the archive's entry). The Survey tab's Shortest turns a bounded area's lines to the direction
+  `static/js/linedirection.js` estimates to be the shortest after Punch Out's cuts, with water left uncovered charged at
+  twice its line; it stands like Auto spacing, is off until chosen, and leaves a direction he set alone. An estimate for
+  ranking: Punch Out makes the plan (`dirShortestAsk`, `setSpacingAuto`, `tests/line_direction.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

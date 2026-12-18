@@ -357,6 +357,9 @@
   /* Pattern | Bounded side by side, one switch - not two 40 px squares stacked under each other */
   #sv_moderow .ppbtns{display:flex;flex:1;gap:2px;justify-content:flex-end;}
   #sv_moderow .ppbtns .ctl{width:auto;flex:1;height:22px;padding:0 6px;}
+  /* AUTO OR MANUAL, for the spacing and for the direction (2026-12-18): two small buttons beside the row's field */
+  .panel .ppmode{display:flex;gap:2px;margin-left:auto;}
+  #pathPanel .ppmode .ctl{width:auto;min-width:0;height:18px;padding:0 5px;font-size:10px;}
   /* a field wide enough for what it holds: at 50 px a 181.5 m spacing read "181.", and a typed latitude/longitude
      gets 120 px on both tabs (the Passage tab's 64 px showed its "or click chart" as "or c") */
   #pathPanel .prow > input[type=number]{width:64px;}
@@ -771,9 +774,11 @@
               <option value="0" selected>Start</option><option value="1">Center</option><option value="2">Finish</option>
             </select></div>
           <div class="prow"><label>Backwards</label><input type="checkbox" id="sp_reverse" style="width:auto" title="Punch Out runs the survey from its other end: the lines in reverse order, each the other way, for the same coverage. The survey keeps the setting.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"/></div>
-          <div class="prow"><label>Spacing m</label><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
+          <div class="prow"><label>Spacing m</label><span class="ppmode"><button class="ctl small" id="sp_sp_auto" title="AUTO: the spacing is the default, 3 × the shallowest charted depth in the area or box, and is read again when that water moves. Press to go back to it.&#10;More: Operations manual 9.2 Adjusting the pattern">Auto</button><button class="ctl small" id="sp_sp_manual" title="MANUAL: the spacing is yours. Typing Spacing or placing the 3rd (C) point chooses this; pressing it keeps the spacing as it stands.&#10;More: Operations manual 9.2 Adjusting the pattern">Manual</button></span><input type="number" id="sp_spacing" min="0.5" step="0.5" title="Line spacing - by default 3 × the shallowest charted depth in the area or box (the note under it says which depth); type to force it, or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
           <div class="phint" id="sp_depthsp" style="display:none"></div>
-          <div class="prow"><label>Direction°</label><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
+          <div class="prow"><label>Direction°</label><span class="ppmode"><button class="ctl small" id="sp_dir_short" title="SHORTEST: turns a bounded area's lines to the direction with the shortest path of lines, turns and hops after Punch Out's cuts. Water a direction leaves uncovered counts against it.&#10;More: Operations manual 9.2 Adjusting the pattern">Shortest</button><button class="ctl small" id="sp_dir_manual" title="MANUAL: the direction is yours. Typing Direction or moving the 3rd (C) point chooses this; pressing it keeps the direction as it stands.&#10;More: Operations manual 9.2 Adjusting the pattern">Manual</button></span><input type="number" id="sp_dir" min="0" max="359" step="1" title="Survey line bearing (°true) — type to rotate the pattern (keeps spacing + box), or set it by placing the 3rd (C) point&#10;More: Operations manual 9.2 Adjusting the pattern"/></div>
+          <!-- WHAT THE SEARCH FOR THE SHORTEST PATH FOUND (renderDirMode): the direction, its path and its coverage. -->
+          <div class="phint" id="sp_dirnote" style="display:none"></div>
           <!-- THE READOUTS (2026-11-21, the path card review, item 3): what a tab's drawing WORKS OUT TO, in one strip -
                a caption over each value, no boxes - so they no longer read as more rows to set among the ones that are.
                The ids and their writers are unchanged (the controls window relays by id; the suites read them). -->
@@ -1508,6 +1513,8 @@ import { simBuoyList } from "/static/js/watchcircles.js";   // the simulator's d
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
+// A BOUNDED SURVEY'S LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18): the search dirShortestAsk runs.
+import { chartGrid, stampChannels, coverSamples, shortestDirection, KEEP_WITHIN_SHARE } from "/static/js/linedirection.js";
 import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, inZone, lawZones, noWakeKnOf,
          NO_WAKE_DEFAULT_KN, harborKnOf, harborMOf, harborRings, HARBOR_M_DEFAULT, zoneKey } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
@@ -8215,6 +8222,13 @@ let pat = {A:null, B:null, C:null, align:0};   // align 0=start 1=center 2=finis
 // ... and, while its spacing is the default (`pat.spAuto`, or no C with `pat.defSp`): the default's last read and the ask
 // it answers (depthSpacingAsk, 2026-11-28), and the read in flight - ended when a newer ask takes its place
 let depthSp = null, depthSpSeq = 0, depthSpAbort = null;
+// THE LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18, dirShortestAsk). `dirShortestOn` is the card's choice,
+// Shortest or Manual, kept between sessions and off until it is chosen. `pat.dirManual` marks a pattern whose direction
+// the operator set himself, which the search then leaves alone. `dirFind` is the last search and what it found, for
+// the note under Direction; `dirFindSeq` numbers the searches so that an older one still running answers nothing.
+const DIR_SHORTEST_KEY = "asv_survey_dir_shortest_v1";
+let dirShortestOn = lsBool(DIR_SHORTEST_KEY, false);
+let dirFind = null, dirFindSeq = 0, dirFindAbort = null;
 // THE SURVEY BEING EDITED (sequenced surveys phase 2, 2026-10-02): its id while its drawing is loaded back into the
 // editor (✎ in the survey table), else null. Add to plan then REPLACES that survey where it stands - its number, name
 // and place in the run order kept - instead of adding a new one. Reset, CLR PLAN or deleting it ends the edit.
@@ -12907,12 +12921,14 @@ function patSourceLines(){
   return idx ? idx.map(i => all[i]) : all;
 }
 /** EVERY line of the drawing on the card - the pattern's, cut to the boundary when one is drawn - whatever a Plan B flies. */
-function patSourceAll(){
-  const sp = currentPattern(); if(!sp) return [];
+function patSourceAll(spOther, refOther){
+  // (`spOther`, `refOther`: the pattern at another direction, cut about a reference that stays put - the search for the
+  //  shortest path asks for 180 of them, dirShortestAsk; every other caller passes neither)
+  const sp = spOther || currentPattern(); if(!sp) return [];
   if(!boundaryActive()) return sp.lines;
   // ONE GRID OF THE AREA'S EDGES FOR ALL ITS LINES (2026-11-27): the clip asks only the edges near each line - the full
   // scan's answer exactly (geometry.js ringGrid), at a redraw's cost for an area of thousands of corners
-  const ref = planRef(), {ring, grid} = areaRingGrid(ref), holes = areaHoleGrids(ref);
+  const ref = refOther || planRef(), {ring, grid} = areaRingGrid(ref), holes = areaHoleGrids(ref);
   // ... and a SLIVER is no line: a line laid AREA_EDGE_M inside a pointed vertex clips to a few centimeters there
   // ⚠ ... AND EACH PIECE CUT AGAIN WHERE IT CROSSES ONE OF THE AREA'S HOLES (2026-12-11): the lines ran through them
   const out = [];
@@ -15701,6 +15717,7 @@ function updatePatReadout(){
   // about a pattern that now fits. Resetting here rather than in each of the
   // five branches that write this element means a new branch cannot forget.
   $("#sp_hint").style.color = "";
+  renderDirMode();                             // Auto or Manual on the spacing and the direction, and the search's note
   // ── ADD TO PLAN, and WHY IT IS REFUSED when it is (punchRefusal) ──────────────────────
   // ⚠ REFUSED WHILE THE PUNCH HAS A REVERSAL WITH NO FLYABLE TURN. Said in the button's own
   // state and tooltip and in the row under it, because that row is in the panel the controls
@@ -16644,7 +16661,9 @@ async function editSurvey(id){
   resetPattern();                                // ends any other edit, drops a punch and its strikes
   const had = applySurveySettings(s.settings);
   pat = {A: {lat: P.A.lat, lon: P.A.lon}, B: {lat: P.B.lat, lon: P.B.lon},
-         C: P.C ? {lat: P.C.lat, lon: P.C.lon} : null, align: (P.align | 0)};
+         C: P.C ? {lat: P.C.lat, lon: P.C.lon} : null, align: (P.align | 0),
+         // its direction is the one it was planned with: the search for the shortest path turns it only when asked
+         dirManual: true};
   $("#sp_align").value = String(pat.align);
   editingSv = id; cardSv = id;
   if(mode !== "survey") setMode("survey");
@@ -17417,6 +17436,7 @@ function fileSpacingApply(sp){
   pat.C = atDA(pat.A, sp, pat.C ? azTo(pat.A, pat.C) : 90); pat.spAuto = false; spFit = null;
   if(depthSpAbort){ depthSpAbort.abort(); depthSpAbort = null; }
   depthSp = {state: "file", sp, seq: ++depthSpSeq};   // a default's read under way answers nothing now
+  dirShortestAsk("file");                          // ... so the direction is searched from here, at the file's spacing
   return true;
 }
 // ── THE DEFAULT LINE SPACING: 3 x THE SHALLOWEST CHARTED DEPTH IN THE PATTERN'S WATER (2026-11-28, Andy: "Default line
@@ -17449,7 +17469,10 @@ function depthSpacingRing(){
 /** punchOut's own depth window (its `dr`): the hull's floor or the survey's Min depth, the deeper - and its Max. */
 function depthSpacingDR(){ const s = depthRange(); return {min: Math.max(V.NOGO_MIN_DEPTH_M, s.min), max: s.max}; }
 async function depthSpacingAsk(why){
-  if(!spacingIsDefault()) return;
+  // THE DIRECTION'S SEARCH IS ASKED FROM HERE (2026-12-18): this is called wherever the pattern's water is laid or
+  // moved, which is when the shortest direction changes. With a spacing the operator set it is asked at once; with
+  // the default it is asked when the read below has ended, so that it searches at the spacing that will stand.
+  if(!spacingIsDefault()){ dirShortestAsk(why); return; }
   // the lines fitted to the water as it is now, before it is read (fitDefaultSpacing): the default never asks for more
   // lines than a pattern draws, while it reads or where no depth comes
   const before = spacingNowM();
@@ -17461,7 +17484,7 @@ async function depthSpacingAsk(why){
   await null;                                    // the caller lays the rest first (areaLoad records its seed after this)
   if(seq !== depthSpSeq) return;
   const ring = spacingIsDefault() ? depthSpacingRing() : null;
-  if(!ring){ depthSp = null; renderDepthSpacing(); return; }
+  if(!ring){ depthSp = null; renderDepthSpacing(); dirShortestAsk(why); return; }
   const dr = depthSpacingDR();
   let S = 90, N = -90, W = 180, E = -180;
   for(const p of ring){ S = Math.min(S, p.lat); N = Math.max(N, p.lat); W = Math.min(W, p.lon); E = Math.max(E, p.lon); }
@@ -17505,6 +17528,7 @@ async function depthSpacingAsk(why){
   } else renderDepthSpacing();
   logClient("depth_spacing", {why, state: depthSp.state, depth: shoal ? shoal.depth : null, kind: shoal ? shoal.kind : null,
                               sp, applied: depthSp.applied, fail, unread});
+  dirShortestAsk(why);                           // the spacing stands now: the shortest direction at it
 }
 /** The note under Spacing: where its default came from, or why there is none - only while the spacing IS the default
  *  (an answer a punch got ahead of says so too). */
@@ -17545,6 +17569,236 @@ function renderDepthSpacing(){
   if(el.textContent !== txt) el.textContent = txt;
   el.style.display = txt ? "" : "none";
   el.style.color = show && d.state !== "reading" && !(d.state === "found" && d.applied) ? "var(--warn)" : "";
+}
+// ── AUTO OR MANUAL: THE SPACING'S DEFAULT, AND THE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18) ─────────────────────
+// Andy: "Boundary survey areas are often inconsistent shapes ... When creating path planning survey lines inside this
+// shape we have been manually selecting orientation. While selecting I notice the total line length changes. There is
+// obviously a least length total path ... Create a function that generates the shortest total path within the boundary
+// after a punch out. Consider a button in the path planner to select this or go for manual selection." And, the same
+// day: "Maintain the auto spacing function also, with manual selection as a choice."
+//
+// TWO SWITCHES ON THE CARD. Spacing: Auto is the default the card has always had (3 x the shallowest charted depth,
+// depthSpacingAsk) and Manual is the operator's own; typing Spacing or placing C chose Manual before there was a button,
+// and still does. Direction: Shortest turns a BOUNDED area's lines to the direction static/js/linedirection.js finds,
+// and Manual leaves the direction the operator's; typing Direction or moving C chooses Manual for that pattern.
+//
+// SHORTEST IS A CHOICE THAT STANDS, as Auto spacing is. It is searched when it is pressed and again whenever the
+// pattern's water is laid or moved or its spacing changes (depthSpacingAsk passes the word), so the lit button stays
+// true of the lines on the card. A pattern whose direction the operator set by hand keeps it (`pat.dirManual`), and so
+// does a survey loaded back for editing. The next pattern drawn follows the switch again.
+//
+// ONLY A BOUNDED AREA IS SEARCHED. A three-click box is laid out from its diagonal at the direction chosen, so turning
+// the lines changes the water the box covers, and the shortest path through it is the box turned to a sliver.
+//
+// THE SEARCH READS WHAT PUNCH OUT WOULD READ and changes none of it: the same chart features (the keep-out model's
+// where they cover the area, else an extract of the area's own box, as depthSpacingAsk reads one), the same depth
+// window, the same standoff and water level (liveCut), the structures read off the chart image, the ships at their
+// berths, and the rule that a line crossing a channel loses its coverage there. It is an estimate made to rank the
+// directions; the plan and its figures are Punch Out's. tests/line_direction.js
+/** How far past the area the search reads the chart, meters: what Punch Out reads past a survey's box (ensureNogoArea).
+ *  A shore a few meters outside the area still takes the standoff's width of water off the lines inside it. */
+const DIR_CHART_PAD_M = 120;
+/** Why the direction on the card is not searched, in the operator's words, or null where it can be. */
+function dirShortestRefusal(){
+  if(!surveyBounded) return "Shortest searches a bounded area's lines: a three-click box changes shape with its direction.";
+  if(patOnly != null) return "A Plan B flies its first plan's lines: their direction is not searched.";
+  return null;
+}
+/** Is the direction of the pattern on the card the search's to set? */
+function dirIsShortest(){ return dirShortestOn && !pat.dirManual && !dirShortestRefusal(); }
+/** The settings a search read, as one text: the note says so when one of them has changed since. The standoff and the
+ *  water level are left out, because they move by themselves from one minute to the next. */
+function dirSettingsKey(){
+  const dr = depthRange();
+  return [spacingNowM().toFixed(2), pat.align | 0, dr.min, dr.max, +nogo.buffer || 0, JSON.stringify(nogo.enf || null),
+          leadInM(), leadOutM(), roleSpeed("turn"), V.MIN_SURVEY_LINE_M || 0, boundary.length, boundaryHoles.length].join("|");
+}
+/** The card's Shortest (true) or Manual (false) for the direction. */
+function setDirShortest(on){
+  dirShortestOn = !!on; lsSet(DIR_SHORTEST_KEY, dirShortestOn);
+  if(dirShortestOn){
+    pat.dirManual = false;                       // pressed for the pattern on the card: its direction is the search's
+    dirShortestAsk("pressed");
+  } else {
+    dirFind = null;                              // a search under way ends itself (its `stale`); the direction stays as it is
+    if(dirFindAbort){ dirFindAbort.abort(); dirFindAbort = null; }
+  }
+  updatePatReadout();
+}
+/** The card's Auto (true) or Manual (false) for the spacing. Auto goes back to the default and reads it again; Manual
+ *  makes the spacing that stands the operator's, exactly as typing the same number would. */
+function setSpacingAuto(auto){
+  if(!pat.A || !pat.B) return;
+  if(auto){
+    if(!spacingIsDefault()){ pat.spAuto = true; patClip = null; updatePatReadout(); render(); }
+    depthSpacingAsk("auto");
+    return;
+  }
+  if(!spacingIsDefault()) return;
+  pat.C = atDA(pat.A, spacingNowM(), pat.C ? azTo(pat.A, pat.C) : 90);
+  pat.spAuto = false; spFit = null;
+  if(depthSpAbort){ depthSpAbort.abort(); depthSpAbort = null; }
+  depthSp = null; depthSpSeq++;                  // a default's read under way answers nothing now
+  updatePatReadout(); render();
+  dirShortestAsk("spacing");                     // ... so the direction is searched from here, at the spacing that stands
+}
+/**
+ * Search for the line direction of shortest total path and turn the pattern to it. Does nothing unless the card's
+ * choice is Shortest and the pattern on it is a bounded area's whose direction the operator has not set himself.
+ * `why` says what asked: "pressed" is the operator's own press, which also punches again when a punch was on the card.
+ * `again` is given only by the search itself, when it runs once more because a default spacing was fitted to the turned
+ * lines: {punched: a punch was on the card when the first search began}.
+ */
+async function dirShortestAsk(why, again){
+  if(!dirShortestOn || pat.dirManual || !pat.A || !pat.B) return;
+  const seq = ++dirFindSeq, ofPattern = pat;
+  if(dirFindAbort){ dirFindAbort.abort(); dirFindAbort = null; }
+  // Ended by a newer search, by Manual, by a direction set by hand, or by the pattern being discarded.
+  const stale = () => seq !== dirFindSeq || pat !== ofPattern || !dirShortestOn || !!pat.dirManual;
+  if(dirShortestRefusal() || !boundaryActive()){ dirFind = null; renderDirMode(); return; }
+  dirFind = {state: "searching", of: pat, done: 0, total: 0}; renderDirMode();
+  await null;                                    // the caller lays the rest of the pattern first, as depthSpacingAsk's does
+  if(stale()) return;
+  const drawn = currentPattern();
+  if(!drawn || !boundaryActive()){ dirFind = null; renderDirMode(); return; }
+  const spacing = drawn.spacing, wasPunched = !!patClip || !!(again && again.punched);
+  const cut = liveCut();                         // the standoff and the water level a punch would be cut at now
+  const surveyWindow = depthRange(), depthWindow = {min: Math.max(V.NOGO_MIN_DEPTH_M, surveyWindow.min), max: surveyWindow.max};
+  let S = 90, N = -90, W = 180, E = -180;
+  for(const p of boundary){ S = Math.min(S, p.lat); N = Math.max(N, p.lat); W = Math.min(W, p.lon); E = Math.max(E, p.lon); }
+  // (the area's box and DIR_CHART_PAD_M more each way, with the longer lead: the water Punch Out reads for the survey)
+  const padLat = (DIR_CHART_PAD_M + Math.max(leadInM(), leadOutM())) / M_PER_DEG_LAT, padLon = padLat / Math.cos((S + N) / 2 * Math.PI / 180);
+  const areaBox = {W: W - padLon, S: S - padLat, E: E + padLon, N: N + padLat};
+
+  // THE CHART: the keep-out model's features where they cover that water, else an extract of it read for this alone.
+  // The model is not touched: a read into it drops the chart-image reads the guard is working with.
+  let features = null, frame = null, chartWhy = null;
+  if(nogo.ready && nogo.features && nogo.frame && bboxContains(nogo.bbox, areaBox)){ features = nogo.features; frame = nogo.frame; }
+  else {
+    frame = planeFrame({lat: (S + N) / 2, lon: (W + E) / 2});
+    W = areaBox.W; S = areaBox.S; E = areaBox.E; N = areaBox.N;
+    const tooBig = encSpanRefusal(areaBox);
+    if(tooBig) chartWhy = "it would take " + tooBig;
+    else {
+      const waitMs = encReadMs(areaBox), ender = dirFindAbort = new AbortController(), timer = setTimeout(() => ender.abort(), waitMs);
+      try{
+        const resp = await fetch(`/api/enc?bbox=${W.toFixed(5)},${S.toFixed(5)},${E.toFixed(5)},${N.toFixed(5)}&min_depth=${depthWindow.min}`,
+                                 {signal: ender.signal});
+        if(!resp.ok) chartWhy = "the console answered " + resp.status;
+        else { const d = await resp.json(); features = (d && Array.isArray(d.features)) ? d.features : []; }
+      }catch(e){
+        chartWhy = e && e.name === "AbortError" ? "no answer in " + Math.round(waitMs / 60000) + " min" : String((e && e.message) || e);
+      }finally{ clearTimeout(timer); if(dirFindAbort === ender) dirFindAbort = null; }
+      if(stale()) return;
+    }
+  }
+
+  // THE AREA AND THE CHART IN ONE PLANE, and the chart burned into a grid at the standoff the coverage is clipped at.
+  const areaRingEN = boundary.map(p => frame.toEN(p)), holeRingsEN = boundaryHoles.map(h => h.map(p => frame.toEN(p)));
+  let grid = null;
+  if(features && features.length){
+    const enforce = nogo.enf || {land: $("#enf_land").checked, depth: $("#enf_depth").checked, haz: $("#enf_haz").checked,
+                                 area: $("#enf_area").checked, wreck: $("#enf_wreck").checked, chan: $("#enf_chan").checked};
+    const keepouts = buildKeepouts(frame, enforce, depthWindow, features, cut.waterM);
+    foldChartInk(keepouts, frame);
+    const berthed = aisMooredClipKeepouts(frame).polys;
+    const coverageKeepouts = berthed.length ? {...keepouts, polys: [...keepouts.polys, ...berthed]} : keepouts;
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for(const q of areaRingEN){ e0 = Math.min(e0, q.e); e1 = Math.max(e1, q.e); n0 = Math.min(n0, q.n); n1 = Math.max(n1, q.n); }
+    const padM = cut.bufM + spacing;             // a hop between two runs may leave the area by about this much
+    grid = chartGrid({e0: e0 - padM, n0: n0 - padM, e1: e1 + padM, n1: n1 + padM}, Math.min(5, Math.max(1, spacing / 5)));
+    rasterKeepouts(grid.blocked, grid.widthCells, grid.heightCells, grid.originE, grid.originN, grid.cellM, coverageKeepouts, cut.bufM);
+    if(enforce.chan !== false) stampChannels(grid, channelPolys(frame, features, keepouts.marks).map(c => c.ring));
+  }
+  const samples = coverSamples(areaRingEN, holeRingsEN, grid);
+
+  // THE LINES AT A DIRECTION ARE THE PAGE'S OWN: surveyPattern lays them and patSourceAll cuts them to the area and its
+  // holes, as it does for the lines on the card, about one reference so the area's grid is filed once.
+  const cutRef = planRef();
+  const linesAt = (bearingDeg) => {
+    const there = surveyPattern(pat.A, pat.B, atDA(pat.A, spacing, bearingDeg + 90), pat.align, boundary, 0);
+    return there ? {lines: patSourceAll(there, cutRef), capped: there.capped} : null;
+  };
+  const found = await shortestDirection({
+    linesAt, frame, grid, samples, spacingM: spacing, currentDeg: drawn.direction,
+    minLineM: V.MIN_SURVEY_LINE_M || 0, turnRadiusM: minTurnRadiusM(makesWayKey(roleSpeed("turn"))),
+    leadInM: leadInM(), leadOutM: leadOutM(), bufferM: +nogo.buffer || 0, standoffM: cut.bufM,
+    pause: punchYield, sliceMs: 25, now: () => performance.now(), stale,
+    progress: (done, total) => { if(dirFind && dirFind.of === ofPattern){ dirFind.done = done; dirFind.total = total; renderDirMode(); } }});
+  if(stale()) return;
+  if(!found){ dirFind = {state: "none", of: pat, chartWhy}; renderDirMode(); return; }
+
+  // TURN THE PATTERN, as a typed Direction does: C at the same spacing along the new bearing, and a spacing that was the
+  // default still the default. The direction on the card stands when nothing is shorter.
+  const turned = found.best !== found.current;
+  const wasDefault = spacingIsDefault();
+  if(turned){
+    pat.C = atDA(pat.A, spacing, found.best.bearingDeg + 90);
+    if(wasDefault) pat.spAuto = true;
+    patClip = null;
+  }
+  dirFind = {state: "found", of: pat, best: found.best, was: turned ? found.current : null, chartWhy,
+             noChart: !grid, settings: dirSettingsKey()};
+  updatePatReadout(); render();
+  logClient("line_direction", {why, deg: found.best.bearingDeg, path_m: Math.round(found.best.pathM),
+                               cover: +found.best.coverShare.toFixed(4), runs: found.best.runCount, turns: found.best.turnCount,
+                               hops: found.best.hopCount, was_deg: found.current ? +found.current.bearingDeg.toFixed(1) : null,
+                               was_path_m: found.current ? Math.round(found.current.pathM) : null, spacing, chart: !!grid,
+                               chart_why: chartWhy, searched: found.searched});
+  // A DEFAULT SPACING RAISED TO FIT THE LINE COUNT IS FITTED TO THE NEW DIRECTION (fitDefaultSpacing): the area is
+  // narrower or wider across the turned lines. Where that moves the spacing the search is made once more at it, and
+  // then stands, so two fits can never hand the pattern back and forth.
+  if(turned && wasDefault){
+    const before = spacingNowM();
+    fitDefaultSpacing();
+    if(Math.abs(spacingNowM() - before) > 1e-6){
+      updatePatReadout(); render();
+      if(!again){ dirShortestAsk(why, {punched: wasPunched}); return; }
+    }
+  }
+  // HIS OWN PRESS, WITH A PUNCH ON THE CARD: the lines he had punched are turned, so they are punched again.
+  if(turned && wasPunched && why === "pressed"){ punchOutPressed(); tideStripRefresh(); }
+}
+/** The two switches as they stand, and the note under Direction. Written only where something changed: the card is
+ *  mirrored to the controls window on every change. */
+function renderDirMode(){
+  const has = !!(pat.A && pat.B);
+  const lit = (id, on, off) => {
+    const el = $(id); if(!el) return;
+    if(el.classList.contains("on") !== !!on) el.classList.toggle("on", !!on);
+    if(!!el.disabled !== !!off) el.disabled = !!off;
+  };
+  const autoSpacing = !has || spacingIsDefault();
+  lit("#sp_sp_auto", autoSpacing, !has); lit("#sp_sp_manual", !autoSpacing, !has);
+  const refusal = dirShortestRefusal(), shortest = dirShortestOn && !pat.dirManual && !refusal;
+  lit("#sp_dir_short", shortest, !!refusal); lit("#sp_dir_manual", !shortest, false);
+
+  const el = $("#sp_dirnote"); if(!el) return;
+  const d = dirFind && dirFind.of === pat && shortest && has ? dirFind : null;
+  const percent = (x) => Math.round(x.coverShare * 100) + "%";
+  let txt = "", warn = false;
+  if(d && d.state === "searching")
+    txt = "Shortest path: searching the line directions" + (d.total ? " (" + d.done + " of " + d.total + ")" : "") + "…";
+  else if(d && d.state === "none"){
+    txt = "Shortest path: no direction makes a run in this area at this spacing. The direction is left as it is."; warn = true;
+  } else if(d && d.state === "found"){
+    txt = "Shortest path: " + d.best.bearingDeg.toFixed(0) + "°, about " + fmtDist(d.best.pathM) + " of lines, turns and hops, covering "
+        + percent(d.best) + " of the area's clear water. "
+        + (d.was ? "At " + d.was.bearingDeg.toFixed(0) + "° it was about " + fmtDist(d.was.pathM) + ", covering " + percent(d.was) + ". "
+                 : "No other direction is shorter by more than " + (KEEP_WITHIN_SHARE * 100) + "%. ")
+        + "Estimated ahead of Punch Out, which makes the plan.";
+    if(d.noChart){
+      txt += d.chartWhy ? " THE CHART WAS NOT READ (" + d.chartWhy + "): searched in the area's outline alone."
+                        : " No chart features came back for the area: searched in its outline alone.";
+      warn = true;
+    }
+    if(d.settings !== dirSettingsKey()){ txt += " A setting has changed since: press Shortest to search again."; warn = true; }
+  }
+  if(el.textContent !== txt) el.textContent = txt;
+  const show = txt ? "" : "none";
+  if(el.style.display !== show) el.style.display = show;
+  const color = warn ? "var(--warn)" : "";
+  if(el.style.color !== color) el.style.color = color;
 }
 function closeBoundary(){
   if(boundary.length < 3){ $("#bnd_hint").textContent="Need at least 3 points to close the area."; return; }
@@ -26390,6 +26644,7 @@ window.addEventListener("mouseup", e=>{
     const h = patDrag, moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) >= 3 : true;
     patDrag=null; patMoveLast=null; downAt=null;
     if(h === "C" && moved) pat.spAuto = false;
+    if(h === "C" && moved) pat.dirManual = true;   // ... and his direction (the search for the shortest leaves it)
     updatePatReadout(); saveMission();
     if(h !== "C" && moved) depthSpacingAsk("moved");
     return; }
@@ -27250,6 +27505,11 @@ function surveyWindowChanged(){
 $("#sp_start").onchange = surveyWindowChanged;
 $("#sp_dur").onchange = surveyWindowChanged;
 $("#sp_tide_ref").onclick = () => { tideStripRefresh(); };
+// AUTO OR MANUAL, for the spacing and for the direction (2026-12-18)
+$("#sp_sp_auto").onclick = () => setSpacingAuto(true);
+$("#sp_sp_manual").onclick = () => setSpacingAuto(false);
+$("#sp_dir_short").onclick = () => setDirShortest(true);
+$("#sp_dir_manual").onclick = () => setDirShortest(false);
 // force line spacing: move C to the typed distance along the current direction
 $("#sp_spacing").onchange = ()=>{
   const v = parseFloat($("#sp_spacing").value);
@@ -27258,6 +27518,7 @@ $("#sp_spacing").onchange = ()=>{
   pat.C = atDA(pat.A, v, ang);
   pat.spAuto = false;                            // the operator's spacing now: the depth's default never moves it
   patClip=null; updatePatReadout(); render();
+  dirShortestAsk("spacing");                     // other lines: the shortest direction is searched again
 };
 // force line direction: rotate the pattern to the typed bearing, keeping spacing + box
 $("#sp_dir").onchange = ()=>{
@@ -27267,6 +27528,7 @@ $("#sp_dir").onchange = ()=>{
   const wasDefault = spacingIsDefault();
   const spacing = pat.C ? distTo(pat.A, pat.C) : (pat.defSp > 0 ? pat.defSp : distTo(pat.A, pat.B)/10);
   pat.C = atDA(pat.A, spacing, (((v%360)+360)%360) + 90);   // spacingAngle = direction + 90
+  pat.dirManual = true;                          // the operator's direction now: the search leaves it
   if(wasDefault) pat.spAuto = true;              // a typed direction is not a typed spacing
   patClip=null; updatePatReadout(); render();
   if(wasDefault) depthSpacingAsk("direction");   // a box turned covers other water

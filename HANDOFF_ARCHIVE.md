@@ -18,6 +18,74 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-18 — THE LINE DIRECTION OF SHORTEST TOTAL PATH, AND AUTO OR MANUAL FOR THE SPACING AND THE DIRECTION
+
+The operator: "Boundary survey areas are often inconsistent shapes. The defined boundaries of seafloor basin can be a
+nonconvex closed curve. When creating path planning survey lines inside this shape we have been manually selecting
+orientation. While selecting I notice the total line length changes. There is obviously a least length total path that may
+be discovered/calculated. Create a function that generates the shortest total path within the boundary after a punch out.
+Consider a button in the path planner to select this or go for manual selection." And, while it was being built: "Maintain
+the auto spacing function also, with manual selection as a choice." Made on master's working tree from `b4a9d12`. The page,
+one new module, one new suite.
+
+**What it does.** The Survey tab's Pattern section has two small switches. Beside Spacing, **Auto | Manual**: Auto is the
+default the card always had (3 x the shallowest charted depth, `depthSpacingAsk`), Manual is the operator's figure; typing
+Spacing or placing C chose Manual before there was a button and still does, and pressing Auto goes back to the default
+(`setSpacingAuto`). Beside Direction, **Shortest | Manual**: Shortest turns a BOUNDED area's lines to the direction
+`static/js/linedirection.js` finds (`dirShortestAsk`), Manual leaves the direction his. The choice is `dirShortestOn`, kept
+in local storage, off until chosen. `pat.dirManual` marks a pattern whose direction he set (typed, or C moved), which the
+search leaves alone; a survey loaded back for editing comes back marked. The next pattern follows the switch again.
+
+**The search.** Every whole degree: the page's own lines at that bearing (`surveyPattern`, cut to the area and its holes by
+`patSourceAll`, which takes the pattern and the reference as optional arguments now), cut against a grid of the chart
+(`chartRuns`), ordered by the console's own `regionOrder`, joined as the punch's pair loop decides (`pathEstimate`), and its
+coverage sampled (`coveredShare`). A bearing and its opposite are the same lines flown from the other side; both are
+measured. The chart is what Punch Out would read: the model's features where its box holds the area and 120 m, else an
+extract fetched for this alone (the model is never written), the survey's depth window over the hull's floor, `liveCut`'s
+standoff and level, the chart-image structures, the berthed ships, and the channel rule (a line crossing a channel loses its
+coverage there). It runs on the page's thread in 25 ms slices; a full search took 1.5 s on the lab's chart.
+
+**My calls, each one line to change, and his to change.**
+- WHAT IS MINIMIZED IS NOT THE PATH ALONE. Ranked by path plus `UNCOVERED_LINE_FACTOR` (2) times the line it would take to
+  cover the water a direction leaves out. Measured on five nonconvex shapes: the raw path's minimum was a direction of 25
+  runs covering 79% where one of 14 runs covered 88% for 2% more path. At a factor of 1 the search is indifferent to dropping
+  a narrow arm of the area whole (it saves the arm's turns), which was found designing check 3, so it is 2.
+- THE CARD'S DIRECTION IS KEPT unless another costs less by more than `KEEP_WITHIN_SHARE` (0.5%). Without it, live, the
+  lines swung 91 -> 269 -> 91 across three searches whose costs differed by 22 m in 15 km.
+- SHORTEST STANDS, as Auto spacing does: searched again where the water is laid or moved (it is asked from
+  `depthSpacingAsk`: at once for a set spacing, after the default's read for a default) and when the spacing changes.
+- ONLY A BOUNDED AREA: a three-click box is laid out from its diagonal, so turning its lines changes its water. Never a
+  Plan B, which flies its first plan's lines.
+- HIS OWN PRESS PUNCHES AGAIN when a punch was on the card and the lines turned. A search the page asked for does not.
+- OFF BY DEFAULT: a console never told otherwise lays an area's lines north-south, as it always did.
+
+**It is an estimate, and the card says so.** Live on the lab's chart, an L-shaped area of 0.4 km2 off New Castle at the
+9.9 m default spacing: found 91 degrees, estimated 40.80 km, punched 39.24 km; north-south estimated 42.46 km, punched
+42.63 km. So the ranking held and the real saving was 3.4 km (8%). The punch came out 4% under the estimate at 91 degrees
+because it pulled 23 line ends back to fit their turns, which the estimate does not model (nor a reversal the punch
+refuses). Under the cost that is neutral: a line end pulled back is path saved and water lost in equal measure.
+
+**PROVEN.** `tests/line_direction.js`, 28 checks: the module driven over lines laid by the page's own pattern code, then
+`dirShortestAsk`, `setDirShortest`, `setSpacingAuto`, `renderDirMode` and the two typed-field handlers in a world with the real
+module, raster and pattern code under them. `tests/depth_spacing.js` 25 holds where the search is asked from. Mutants on
+sidecar copies, one at a time: 25 of the module, 38 of the page, 6 of the hooks, 69 of 69 caught, none by a crash. Five
+survived their first run and got checks (the standoff counted as feature; Auto keeping the punch; a discarded pattern's or
+an older search still answering) or, for one, the line itself was removed: Manual bumped the search's sequence number as
+well as clearing the switch, and a running search already asks the switch. Sandboxes in five other suites got a stub for the
+two new names (`renderDirMode`, `dirShortestAsk`); `updatePatReadout`'s call sits after the hint's color reset because
+`tests/survey_card.js` 30 counts characters from the function's top.
+
+**The hook.** Its first run blocked the commit on two suites. `tests/tip_brevity.js` 1 was this work's fault: the Shortest
+button's bubble ran to 249 characters before its manual line, where a bubble is allowed 200, and it is 181 now. A new bubble
+wants that suite run before the hook. `tests/log_quiet.py` 6 was not this work's: she was 74 m from home when the check's
+wait ran out, on a PC busy with the operator's own trial of the feature, and the suite passed on its own on a quiet one.
+
+**Not done.** The estimate could model the line ends the punch pulls back and the reversals it refuses, which would bring
+the note's figure nearer the punch's and let a direction be marked down for turns that do not fit. The search is not run
+off the page's thread (a worker would need the keep-out model sent to it); at 1.5 s in slices it has not needed it. A
+three-click box could be searched if its box were held fixed while its lines turned, which is a change to what a box is.
+The README has no license, copyright or AI-disclosure lines and the repository has no LICENSE file.
+
 ## 2026-12-18 — THE FIFTEEN STATEMENTS THE MANUALS HAD WRONG
 
 The rewording of the manuals (`8ea32bc`) changed no fact, and listed fifteen statements that were already wrong. The operator:

@@ -2136,6 +2136,27 @@ plain. `tests/path_card.js` 15.
    water's own box, waited as long as any chart read of that box; it never changes the model.
    `tests/depth_spacing.js`.
 
+   **Auto or Manual, for the spacing and for the direction.** Two small switches sit beside the
+   fields. For **Spacing**, Auto is the default above and Manual is your own figure; typing a
+   Spacing or placing C chooses Manual, and pressing Auto goes back to the default. For
+   **Direction**, **Shortest** turns a bounded area's lines to the direction with the shortest
+   total path, and Manual leaves the direction yours.
+
+   The line it takes to cover an area is about the same whichever way the lines run. The number
+   of turns, the hops between the stretches of water the chart cuts the lines into, and the
+   water lost at the line ends are not, and in an irregular area they are often several percent
+   of the survey. Shortest measures every whole degree: it lays the lines, cuts them where Punch
+   Out would, orders them as the vessel flies them, and adds up lines, turns and hops. Water a
+   direction leaves uncovered is counted against it at twice the line it would take to cover it,
+   so a direction cannot win by covering less. The note under Direction gives the direction
+   found, its path and coverage, and what it replaced. The figures are an estimate for comparing
+   directions; Punch Out makes the plan. Shortest stands until you choose Manual: it is searched
+   again when the area or the spacing changes, and a direction you type yourself is left alone.
+   It applies to a Bounded survey only, since a three-click box changes shape with its direction.
+   The method follows the coverage planning literature (Choset 2000; Huang 2001; Galceran and
+   Carreras 2013; cited in full in the technical manual, 8.3). `static/js/linedirection.js`,
+   `tests/line_direction.js`.
+
    `Add to plan` commits the lines + waypoints. Set the
    arrival and approach radii and **completion** (the End of plan, below) under the card's
    **Waypoints and end of plan**, and the transit speed (whole knots, the hull's own range) under

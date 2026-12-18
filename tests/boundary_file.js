@@ -651,6 +651,7 @@ const pageWorld = (o) => {
     "const viewBoundary = () => { w.views++; }, pathRender = () => {}, render = () => {};",
     // the default spacing's read of the area's water (tests/depth_spacing.js drives it): asked, recorded
     "const depthSpacingAsk = (why) => { (w.depthAsks || (w.depthAsks = [])).push(why); };",
+    "const dirShortestAsk = () => {};",   // the search for the shortest direction: tests/line_direction.js
     "const showBanner = (t) => w.banners.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km';",
     "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); (w.listArgs || (w.listArgs = [])).push([n, t, r]); return true; };",
@@ -1060,6 +1061,7 @@ const listWorld = (o) => {
     "const fmtBrgRange = () => '045° · 2.00 km';",
     // the default spacing's read of an area's water (tests/depth_spacing.js drives it): asked, recorded - never landing here
     "const depthSpacingAsk = (why) => { (w.depthAsks || (w.depthAsks = [])).push(why); };",
+    "const dirShortestAsk = () => {};",   // the search for the shortest direction: tests/line_direction.js
     "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
     "const surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
     "const guiConfirm = async () => { w.asks++; return w.confirm; };",

@@ -1216,7 +1216,9 @@ c.push(H2("9.2  Adjusting the pattern"));
 c.push(TBL(["Control", "Effect"], [
   ["Align (Start / Center / Finish)", "Where the leftover margin across the area goes"],
   ["Spacing m", "Type to force a spacing instead of setting it by the third click. Until you do, it is 3 × the shallowest charted depth in the box or area (9.1.2), and the note under it says where that came from"],
+  ["Auto / Manual (beside Spacing)", "Auto is that default, read again whenever the box or area moves. Manual makes the spacing yours. Typing Spacing or placing the third point chooses Manual; pressing Auto goes back to the default"],
   ["Direction°", "Type to rotate the whole pattern to a bearing, keeping spacing and box"],
+  ["Shortest / Manual (beside Direction)", "Shortest turns a bounded area's lines to the direction with the shortest total path (9.2.3). Manual leaves the direction yours. Typing Direction or moving the third point chooses Manual for that pattern"],
   ["Lines / Line len / Width", "Derived readouts showing what the current pattern is, in one strip of captions over values under Direction (every tab has one: its readings, not settings)"],
 ], [2400, 6960]));
 c.push(H3("9.2.1  Adding a lead-in and lead-out"));
@@ -1230,6 +1232,20 @@ c.push(P("Lead in/out makes each line's run longer than its coverage. The lead-i
 c.push(H3("9.2.2  Choosing the turn shape"));
 c.push(P("Turn shape, in the same section, chooses the reversal between lines. ARC, the default, steps straight into its curve at the line end, so the hull overshoots and settles onto the next line. A lead-in is there to hide that settling."));
 c.push(P("EASED ramps into and out of the curve, so the helm moves at a steady rate and she rolls onto the next line already straight. It costs a little more water past the line ends and about twice the waypoints. Eased needs a vessel that declares a steering settle time, and is offered only where the approach radius allows it (11.1). Where it is not offered, the note under Turn shape says so."));
+c.push(H3("9.2.3  The direction with the shortest total path"));
+c.push(P("The length of line it takes to cover an area is about the same whatever way the lines run. The rest of the path is not: the number of lines, and so of turns, the hops between stretches of water the chart cuts the lines into, and the water lost at the line ends all change with the direction. In an area with an irregular outline the difference is often several percent of the whole survey."));
+c.push(P("Shortest, beside Direction, finds the direction for you. It applies to a Bounded survey, where the area stays put while the lines turn. A three-click box is laid out from its diagonal, so turning its lines changes the water it covers, and the button is not offered for one."));
+c.push(STEPS([
+  "Draw or import the area (9.3) and let the lines appear.",
+  "Set the spacing, or leave it on Auto.",
+  "Press Shortest. The note under Direction counts the directions as it searches them, which takes a second or two.",
+  "Read the note: the direction found, its path and the share of the area's clear water it covers, and what the direction it replaced came to.",
+  "Press Punch Out as usual. If a punch was already on the card, it is punched again for you at the new direction.",
+]));
+c.push(P("The search measures every whole degree. At each one it lays the lines, cuts them where Punch Out would cut them (the chart at the survey's depth limits and standoff, the area's holes, and a channel the lines cross), orders them as the vessel would fly them, and adds up the lines, the turns and the hops. A bearing and its opposite are the same lines flown from the other side of the area, and both are measured."));
+c.push(P("A direction is not allowed to win by covering less. Every run gives up half a spacing at each end to its turn, and a run shorter than the hull's minimum line is dropped, so a direction that cuts the water into many short runs flies less line and leaves more water out. Water left uncovered is therefore counted against a direction at twice the line it would take to cover it."));
+c.push(P("The figures in the note are an estimate made to compare directions. Punch Out makes the plan, and its own total is the one to plan with. The punch can come out a few percent shorter than the estimate, because it pulls a line end back where the turn beyond it does not fit, which the estimate does not model."));
+c.push(P("Shortest is a choice that stands, as Auto spacing does. While it is lit, the direction is searched again whenever the area is redrawn or moved or the spacing changes, and the next area drawn or loaded from a list is searched too. The direction on the card is kept unless another is shorter by more than half a percent, so the lines do not swing between two directions that are as good as each other. A direction you type, or set by moving the third point, is yours and is left alone, and so is a survey loaded back for editing. If a depth limit, the buffer, a lead or the turn speed changes afterwards, the note says so in amber, and pressing Shortest searches again."));
 c.push(H2("9.3  Constraining the area"));
 c.push(P("On BOUNDED, the survey's lines fill an area you draw or import, rather than the box of the three clicks. With the Survey switch on BOUNDED and no area yet, the card's Draw (and choosing the tab) arms the chart to draw the area. Once it is closed, Draw moves A, B and C instead, which then set only where the lines start and their spacing and direction."));
 c.push(H3("9.3.1  Drawing a survey area"));

@@ -215,6 +215,8 @@ const pageWorld = (o) => {
     "const setTimeout = (fn, ms) => { (w.timers || (w.timers = [])).push(ms); return w.timers.length; }, clearTimeout = () => {};",
     "const logClient = (k, d) => w.logs.push([k, d]);",
     "const updatePatReadout = () => { w.readouts++; renderDepthSpacing(); }, render = () => { w.renders++; };",
+    // the search for the shortest direction, asked wherever the default spacing is (tests/line_direction.js): counted here
+    "const dirShortestAsk = (why) => { (w.dirAsks || (w.dirAsks = [])).push(why); };",
     "const areaPatKey = () => JSON.stringify([pat.A, pat.B, pat.C, pat.align | 0]);",
     "const areaPattern = () => null;", decl("MAX_SURVEY_LINES"), grab("surveyPattern"),
     "const currentPattern = () => surveyPattern(pat.A, pat.B, pat.C, pat.align, null, pat.defSp);",
@@ -558,6 +560,39 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
                 && note === "Spacing 12.5 m: the area file's line_half_width_m for this area. Type Spacing or place C to change it."
                 && shown && dragged === "" && his === false && Math.abs(spOf(H2.api.st().pat) - 40) < 1e-6,
           () => JSON.stringify({ ok, laid, ended, afterLand, landed, fetched, note, dragged, his }));
+  }
+
+  // 25. THE SEARCH FOR THE SHORTEST DIRECTION IS ASKED FROM HERE (2026-12-18, tests/line_direction.js): this is where the
+  // pattern's water is laid or moved. The world counts the asks (`dirAsks`); what the search does is that suite's.
+  {
+    const his = pageWorld({ pat: Object.assign(areaPat(25, 120), { spAuto: false }), boundary: AREA });
+    his.api.ask("moved"); await settle();
+    const hisAsks = (his.dirAsks || []).join(), hisFetches = his.fetches.length;
+    const dflt = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    dflt.api.ask("area"); await settle();
+    const before = (dflt.dirAsks || []).join();
+    dflt.reply(0, { features: FEATS, unread: [] }); await settle();
+    const after = (dflt.dirAsks || []).join(), spWhenAsked = spOf(dflt.api.st().pat);
+    const none = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    none.api.ask("area"); await settle(); none.reply(0, { features: [], unread: [] }); await settle();
+    const failed = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    failed.api.ask("area"); await settle(); failed.fail(0, new Error("down")); await settle();
+    const file = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    file.api.fileSp(12.5);
+    const typed = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    typed.api.els["#sp_spacing"].value = "60"; typed.api.typedSpacing();
+    const turned = pageWorld({ pat: areaPat(25, 120), boundary: AREA });
+    turned.api.els["#sp_dir"].value = "45"; turned.api.typedDir();
+    check("25. THE SEARCH FOR THE SHORTEST DIRECTION IS ASKED WHERE THE WATER IS LAID OR MOVED: at once, and with no read, "
+          + "when the spacing is the operator's; when it is the default, not until the default's read has ended - with "
+          + "the spacing it found already on the pattern (123.6 m), or with none found, or with the read failed; from a "
+          + "file's own spacing; and from a typed Spacing. A typed Direction marks the pattern as the operator's",
+          () => hisAsks === "moved" && hisFetches === 0 && before === "" && after === "area" && Math.abs(spWhenAsked - 123.6) < 0.01
+                && (none.dirAsks || []).join() === "area" && (failed.dirAsks || []).join() === "area"
+                && (file.dirAsks || []).join() === "file" && (typed.dirAsks || []).join() === "spacing"
+                && turned.api.st().pat.dirManual === true && typed.api.st().pat.dirManual === undefined,
+          () => JSON.stringify({ hisAsks, hisFetches, before, after, none: none.dirAsks, failed: failed.dirAsks, file: file.dirAsks,
+                                 typed: typed.dirAsks, turned: turned.api.st().pat.dirManual }));
   }
 
   __finished = true;
