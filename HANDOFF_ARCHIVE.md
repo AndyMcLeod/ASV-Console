@@ -18,6 +18,26 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-17 — THE CHARTED HOLD'S WAY ON WAITS FOR THE AIS FEED
+
+The operator, asked whether the charted hold's own way on (`f544fef`, below) should go on while the AIS feed is not
+answering, as the charted way round does, or wait for it, as the contact's return does: "Wait for the feed". Made in the
+worktree `.claude/worktrees/charted-feed`, branch `charted-wait-feed`, from master `f544fef`. The page only.
+
+**What it does now.** `heldLowBlock` asks first that the feed be answering. A traffic model that is stale (`aisKoStale`), or
+one a failed poll emptied (`aisTorn`), holds no contacts at all and reads as a quiet sea, so she keeps holding and the bar
+says "the AIS feed is not answering". Four seconds after the feed answers she goes, as before. The same reading is asked again
+by both resumes before their first command, so the check covers that moment too. A console with no AIS service never has an
+answer, and there she always waits for the operator, as she did before `f544fef`.
+
+**My calls.** Stale, not blind: `aisKoBlind` waits 40 s after the feed is first wanted before it says so, and she is not let go
+inside that grace. The carry-on banner's "the AIS model is BLIND" clause could no longer be reached, so it says that the
+traffic was checked instead; the `ais_return` record keeps its `blind_traffic` field, as every other return's does.
+
+**PROVEN.** `tests/ais_avoid.js` 36m (stale, inside the grace; torn; no service at all), with 36c holding the banner's words.
+Mutants on a sidecar copy, 5 of 5 caught: the feed not asked, a stale model only, a torn reply only, and blind for stale
+(each by 36m), and the old words (by 36c).
+
 ## 2026-12-16 — A CHARTED HOLD WITH NO WAY ROUND CARRIES ON BY ITSELF, AT LOW, ONCE ITS PLAN READS CLEAR
 
 The operator, asked whether she should resume by herself when she is rightly held for a charted hazard with no useful way

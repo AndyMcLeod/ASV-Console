@@ -1329,6 +1329,9 @@ up twelve boat lengths back where that way is clear too. The guard watches her a
 gives the plan's speed back once she is twelve lengths away and the way reads clear at it. It is tried **once from
 each place**: held there again, she holds for you, and your next command starts the count afresh. Until the way reads
 clear the bar says what is in it. She still waits for you after an escape, where the set was carrying her in.
+**She also waits for the AIS feed** (17 December, the operator's word): while the traffic model is stale, or a failed
+poll has emptied it, she does not carry on by herself, because an empty model reads as a quiet sea. On a console with no
+AIS service that means she always waits for you there.
 
 The badge is one record (`avoiding`) read through one function (`avoidingNow`), because two surfaces
 show it - the chart badge and the Mission card's Doing row - and a flag that contradicts itself

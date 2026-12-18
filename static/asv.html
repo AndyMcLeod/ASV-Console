@@ -4985,10 +4985,15 @@ function heldLowTail(g, L, backM){
  * way she still has on, whichever is more (she reports the hold as soon as she has it, still slowing) - with the contacts in
  * the model; and does the plan run into the chart at the water now (resumeRunsInto, which refuses the
  * operator's RESUME AT LOW SPEED for the same reason). Asked in that order because the last one walks the longest.
+ * Before any of them, the traffic feed must be answering (2026-12-17, the operator's word: "Wait for the feed"). A model
+ * that has gone stale holds no contacts at all, and neither does one emptied by a poll that failed (`aisTorn`), so either
+ * reads as a quiet sea. The contact's own return will not go on that (tests/ais_avoid.js 6c), and a way on she starts by
+ * herself waits for it too. A console with no traffic service never has an answer, so there she waits for the operator.
  */
 function heldLowBlock(from, tail, line){
   const st = (S && S.status) || {}, buf = nogo.buffer || 0;
   if(!(nogo.ready && nogo.frame && nogo.ko)) return "the keep-out model is not loaded";
+  if(aisKoStale || aisTorn) return "the AIS feed is not answering, so the traffic round her cannot be checked";
   const key = slowestMakingWayKey(setMsNow());
   if(!key) return "none of her speeds makes way against the set";
   if(!from || !tail || !tail.length || st.heading_deg == null) return "her position or her heading is not known";
@@ -33012,7 +33017,7 @@ function sayCarriesOn(ep, what, note, left, data){
   if(planIntent) planIntent.why.push({t: "warn", s: "CARRIED ON AT LOW SPEED after " + heldS + " s holding for " + ep.kind
     + ", no way round it and the way on reading clear — " + note + "; the guard is still watching"});
   showBanner(What.toUpperCase() + " CARRIES ON AT LOW SPEED — she was held " + heldS + " s for " + ep.kind + " with no way round it, "
-    + "and the way on reads clear now" + (aisKoBlind ? " (the AIS model is BLIND: not checked against traffic)" : "") + ". "
+    + "and the way on reads clear now, the traffic round her included. "
     + left + " waypoint" + (left === 1 ? "" : "s") + " to fly, " + note + ". The guard has her as on any plan and gives the plan's "
     + "speed back once she is away from here and that reads clear too; held here again, she holds for you. Recorded in the session log.");
   logClient("ais_return", {kind: ep.kind, charted: true, low: true, held_s: heldS, wpts: left, blind_traffic: !!aisKoBlind, ...data});

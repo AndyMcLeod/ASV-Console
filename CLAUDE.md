@@ -160,7 +160,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-16: a charted hold with no way round carries on by itself** (the operator's word: "Let her resume"). On station,
   the way round refused, she goes on with the kept plan at LOW once it reads clear from where she lies for 4 s
   (`aisReturnChartTick`, `heldLowBlock`): no override, the guard's own slow-down until she is 12 lengths away, one try per
-  place until the operator's next command. After an escape, or held again at that place, she waits for an order
+  place until the operator's next command. After an escape, or held again at that place, she waits for an order;
+  and since 2026-12-17 (the operator's word: "Wait for the feed") she waits while the AIS model is stale or torn (36m)
   (`tests/ais_avoid.js` 36-36l).
 - **2026-12-16: a refusal reaches whoever is refused.** A POST answered with its body unread (no login, the read-only port, another
   site) could lose its answer to a connection reset; `Handler.finish` closes it in two steps now (`body_unread`,

@@ -6064,7 +6064,7 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
   check("36c. ... SAID AND RECORDED: one banner - that she was held, for what, that there was no way round, what the guard does "
         + "now, and that she holds for the operator if held here again - and one ais_return, charted and low, with the line and "
         + "the meters backed up",
-        () => [s1, s2].every(o => o.said.filter(b => /CARRIES ON AT LOW SPEED — she was held \d+ s for shallow water with no way round it, and the way on reads clear now\. \d waypoints to fly, .*The guard has her as on any plan .*held here again, she holds for you/.test(b)).length === 1 && o.rets.length === 1)
+        () => [s1, s2].every(o => o.said.filter(b => /CARRIES ON AT LOW SPEED — she was held \d+ s for shallow water with no way round it, and the way on reads clear now, the traffic round her included\. \d waypoints to fly, .*The guard has her as on any plan .*held here again, she holds for you/.test(b)).length === 1 && o.rets.length === 1)
               && r36.charted === true && r36.low === true && r36.line === 1 && r36.back_m === 93 && r36.held_s >= 4 && r36.wpts === 4
               && q36.charted === true && q36.low === true && q36.line === null && q36.back_m === 0 && q36.leg === "rth" && q36.wpts === 3,
         () => JSON.stringify([r36, q36]) + s1.said.slice(-1)[0] + s2.said.slice(-1)[0]);
@@ -6194,6 +6194,28 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
               && /the way on reads clear at low speed: she carries on by herself in a few seconds/.test(w2) && /steered clear of it, so there is no automatic return/.test(w3)
               && [ban, banL].every(b => /She keeps holding, and carries on by herself at low speed once the way on reads clear; resume/.test(b)),
         () => JSON.stringify({ w1, w2, w3, w4, ban: ban.slice(-200), banL: banL.slice(-200) }));
+
+  // 36m. THE FEED (2026-12-17, the operator's word: "Wait for the feed"). A traffic model that has gone stale holds no contacts,
+  // and neither does one a failed poll emptied (`aisTorn`): either reads as a quiet sea, so the way on she starts by herself
+  // waits for the feed as the contact's own return does (6c). The stale case begins just as the feed is first wanted, while
+  // the blind banner's grace still runs: what she waits for is the feed, not the banner. With no answer at all - a console
+  // with no traffic service - she never goes by herself.
+  const OLD36 = () => { aisPolledAt = clock - (AIS_KO_STALE_S + 5) * 1000; };
+  const midWait = {};
+  await lie36(); const m1 = await wait36(30, (t) => { if (t === 0.25) aisKoWantedAt = clock; if (t < 20) OLD36();
+                                                      if (t === 10){ midWait.m1 = aisAvoid && aisAvoid.lowWait; midWait.bar = barSay(); } });
+  await lie36(); const m2 = await wait36(30, (t) => { aisTorn = t < 20; if (t === 10) midWait.m2 = aisAvoid && aisAvoid.lowWait; });
+  aisTorn = false;
+  await lie36(); const m3 = await wait36(60, () => { aisPolledAt = 0; }, 1);
+  const FEED = /^the AIS feed is not answering, so the traffic round her cannot be checked$/;
+  check("36m. SHE WAITS FOR THE AIS FEED: while the traffic model is stale (the blind banner's grace not yet run out), or emptied "
+        + "by a poll that failed, she keeps holding and the bar says why; 4 s after the feed answers she goes; with no answer at "
+        + "all (no traffic service) she does not go by herself",
+        () => m1.first === 24 && JSON.stringify(m1.sent) === GO && m2.first === 24 && JSON.stringify(m2.sent) === GO
+              && FEED.test(midWait.m1 || "") && FEED.test(midWait.m2 || "")
+              && /\(not yet: the AIS feed is not answering, so the traffic round her cannot be checked\)/.test(midWait.bar || "")
+              && m3.first === null && !m3.raised && m3.sent.length === 0 && FEED.test(m3.why || ""),
+        () => JSON.stringify({ m1, m2, m3, midWait }));
   V.SPEED_KN = kn36; onReply = null; pinNext = null;
 }
 
