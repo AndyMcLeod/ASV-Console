@@ -18,6 +18,17 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-18 — THE TECHNICAL MANUAL'S SECTION ON INVERTING AND PUNCHING AGAIN, RENAMED AND REWRITTEN
+
+The operator, told the heading "Backwards and Punch all" had been left under the rule that no heading is renamed: "Fix
+the manual. Make it more descriptive of the current actions". So this one heading is renamed at his word - "Inverting a
+survey and punching it again" - and the rule stands for every other. Nothing in the page, the suites or the other
+documents named the old heading. Its text, one long paragraph and a second, is now seven short ones, each led by what it
+is about: what Inverted means, where it is applied, the card's box, the row's Invert button, Punch all, what the two
+share, and what the drawing shows. No statement was added that the code does not make (`reverseSurvey`, `withCardKept`,
+`repunchSurvey`, `punchAll`, `invertChanged`, `drawPatDirection` read for it). Only `tools/build_tech_manual.js` and its
+built document changed; no code, so no suite is new.
+
 ## 2026-12-18 — THE DRAWING SHOWS THE WAY IT WILL BE RUN
 
 The operator: "show the drawing's direction before a punch" - the item the Inverted entry below left not done. Made on
