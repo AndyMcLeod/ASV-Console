@@ -18,6 +18,20 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-19 — THE ROSE'S TIDE ON A MISSION OF WEEKS: THE CURVE RUNS ON FROM THE START
+
+The operator, of an 828 h survey two minutes old: "The tide curve in the compass rose display is not placing the start
+point at the proper place, or it has become inverted". Neither dot was misplaced on the curve; the curve was the wrong
+water. `roseTideWindow` gave the mission 0.15 of its length either side, taken whole: 124 h here, more than the curve's
+three days, so the three days kept began 124 h before the start and ended before now, and the rule that now is always on
+the curve then slid them to end at now. What was drawn was the three days BEFORE the start, both her dot and the start's
+at the right end. Any mission over 20 days did it, planned or under way. Now the water either side is never more than
+the room the three days leave beside the mission (`room`), and never less than 1.5 h: a mission longer than the curve
+starts 1.5 h in from its left and the curve runs on from there; shorter missions are drawn as before.
+`tests/survey_window.js` 13g2, proven by mutation on a sidecar copy, 4 of 4 caught: the 0.15 taken whole again -> 13g2;
+the room not halved -> 13g2; no least lead -> 13g, 13g2; the room always taken -> 13c, 13g. Not seen on the live page:
+the operator's console was his own to restart.
+
 ## 2026-12-18 — THE TECHNICAL MANUAL'S SECTION ON INVERTING AND PUNCHING AGAIN, RENAMED AND REWRITTEN
 
 The operator, told the heading "Backwards and Punch all" had been left under the rule that no heading is renamed: "Fix

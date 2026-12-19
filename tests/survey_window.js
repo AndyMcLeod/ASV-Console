@@ -801,6 +801,23 @@ console.log("A survey's start time and duration:");
         () => JSON.stringify({ soon: (soon.b - soon.a) / H, nextDay: (nextDay.b - nextDay.a) / H, week: (week.b - week.a) / H,
                                tomorrow: (tomorrow.b - tomorrow.a) / H, days: days.map(([v, t]) => +((t - v.a) / H).toFixed(1)) }));
 
+  // A MISSION OF WEEKS (Andy, 2026-12-19, an 828 h survey two minutes old: "The tide curve in the compass rose display is
+  // not placing the start point at the proper place, or it has become inverted"). Its 0.15 either side was more than the
+  // curve's three days, so the three days drawn were the ones BEFORE the start and the start dot stood at the right end.
+  const weeks = (hours, begun) => {
+    const v = world({}); v.set({ asv: A, wps: [A, B, C], home: null, route: [A, B] }); v.mark(fr("idle", 0, "survey"), 1000);
+    if (!begun){ v.set({ wps: [A, { lat: A.lat + hours * H * 1.5 / 111320, lon: A.lon }] }); return v.win(fr("idle", 0, "survey"), 1000); }
+    v.set({ proj: { legs: 2, seconds: hours * H, home: null }, at: 1000 * 1000 }); v.mark(fr("running", 1, "survey"), 1000);
+    return v.win(fr("running", 1, "survey"), 1000 + 120);
+  };
+  const lefts = [[828, true], [200, true], [72, true], [60, true], [828, false]].map(([h, begun]) => {
+    const v = weeks(h, begun); return { h, lead: v.t0 - v.a, span: v.b - v.a, ahead: v.b - v.now, long: v.t1 - v.t0 }; });
+  check("13g2. A MISSION LONGER THAN THE CURVE MAY BE starts 1.5 h in from its left, under way or planned from now, and the "
+        + "curve runs on three days from there; one that just fits keeps what room there is either side, never more",
+        () => lefts.filter((z) => z.h >= 72).every((z) => near(z.lead, 5400) && near(z.span, D3) && z.ahead > D3 - 3 * H)
+              && near(lefts[3].lead, (D3 - lefts[3].long) / 2) && near(lefts[3].span, D3) && lefts[3].lead > 5400,
+        () => JSON.stringify(lefts.map((z) => ({ h: z.h, leadH: +(z.lead / H).toFixed(2), spanH: +(z.span / H).toFixed(1) }))));
+
   const tide = (a, b, amp) => { const o = []; for (let e = a; e <= b; e += 360) o.push([e, amp * Math.sin(e / 44712 * 2 * Math.PI)]); return o; };
   const W = { t0: 10000, t1: 24000, a: 4600, b: 29400 };
   const big = w.roseTideShape(tide(4000, 33000, 1.5), W), flat = w.roseTideShape(tide(4000, 33000, 0.05), W);

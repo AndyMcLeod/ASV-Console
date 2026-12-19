@@ -10317,10 +10317,14 @@ function roseTideWindow(now){
   if(none) t = {t0: null, t1: null};
   if(none || !route || !route.length){ if(!asv) return null; route = [{lat: asv.lat, lon: asv.lon}]; }
   const t0 = t.t0 == null ? now : t.t0, t1 = t.t1 == null ? Math.max(now, t0) : t.t1;
-  const lead = Math.max(ROSE_TIDE_LEAD_S, ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2);
+  // The water either side of the mission is never more than the curve has room for beside it: a mission longer than the
+  // curve may be starts ROSE_TIDE_LEAD_S in from the left, and the curve runs on from there. (Its 0.15 was once taken
+  // whole: on a mission of weeks that put the curve's three days BEFORE the start, and the start dot at its right end.)
+  const most = ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S, back = now - ROSE_TIDE_LEAD_S, on = now + ROSE_TIDE_LEAD_S;
+  const room = (most - (t1 - t0)) / 2;
+  const lead = Math.max(ROSE_TIDE_LEAD_S, Math.min(room, Math.max(ROSE_TIDE_LEAD * (t1 - t0), (ROSE_TIDE_SPAN_S - (t1 - t0)) / 2)));
   // NOW IS ON IT, with ROSE_TIDE_LEAD_S of water either side: a mission flown, or longer than the curve may be, gives up its
   // oldest water for that; one still to start keeps its own water, and has no boat's dot while the two do not fit together.
-  const most = ROSE_TIDE_DAYS * ROSE_TIDE_DAY_S, back = now - ROSE_TIDE_LEAD_S, on = now + ROSE_TIDE_LEAD_S;
   let a = t0 - lead, b = Math.max(t1 + lead, on);
   if(a > back && b - back <= most) a = back;
   b = Math.min(b, a + most);

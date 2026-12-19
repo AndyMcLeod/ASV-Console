@@ -425,7 +425,8 @@ drawn, from now or from its first survey's start time; under way its end moves w
 way home in it when End of plan is RTH; after it, the dots stay where it began and ended until another plan is drawn
 or another mission starts. So that her dot is always on it, the curve reaches on to now after a mission and back to now
 before one that is still to start, up to three days in all; past that the oldest water goes, and a plan whose start is
-days off shows its own tide without her dot. Where her dot and one of the mission's fall together, as they do for a plan
+days off shows its own tide without her dot. A mission longer than three days starts 1.5 h in from the curve's left, and the
+curve runs on from there. Where her dot and one of the mission's fall together, as they do for a plan
 that starts now, the mission's is a violet ring round hers. The start is kept across a reload.
 A repeating run has no end dot, and a page opened on a
 run it did not see start has no start dot. The curve carries no numbers, and a tide of less than 1 m is drawn low
