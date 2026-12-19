@@ -30,7 +30,7 @@ the room the three days leave beside the mission (`room`), and never less than 1
 starts 1.5 h in from its left and the curve runs on from there; shorter missions are drawn as before.
 `tests/survey_window.js` 13g2, proven by mutation on a sidecar copy, 4 of 4 caught: the 0.15 taken whole again -> 13g2;
 the room not halved -> 13g2; no least lead -> 13g, 13g2; the room always taken -> 13c, 13g. Not seen on the live page:
-the operator's console was his own to restart.
+the operator's console was his own to restart. Landed as `6a9e35c`, the hook's every suite passing, and pushed.
 
 ## 2026-12-18 — THE TECHNICAL MANUAL'S SECTION ON INVERTING AND PUNCHING AGAIN, RENAMED AND REWRITTEN
 
