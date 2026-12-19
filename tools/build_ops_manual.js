@@ -292,7 +292,7 @@ c.push(H2("4.5  ASKING WHAT A LINE IS"));
 c.push(P("The console draws seven things that look like lines, and only their color tells them apart:"));
 c.push(B("The committed survey lines are yellow, and are what the vessel runs. What she has run of them turns magenta (a done line turns magenta whole)."));
 c.push(B("The uploaded route is green, and is the only green on the chart."));
-c.push(B("The pattern preview is cyan, and is not in the plan until you press ADD TO PLAN."));
+c.push(B("The pattern preview is cyan, and is not in the plan until you press ADD TO PLAN. A solid ring marks where the vessel starts it, a dashed ring where she ends it, and an arrowhead on each line points the way it is run."));
 c.push(B("The survey-area boundary is its own outline."));
 c.push(B("A measurement you drew is magenta too, labeled with its length and bearing."));
 c.push(B("The vessel's trail is blue."));
@@ -1535,7 +1535,7 @@ c.push(STEPS([
 ]));
 c.push(H4("The row's other buttons and marks"));
 c.push(P("UPLOAD FROM uploads the plan from that survey on. The surveys before it are left out, and the banner says so. Press Start as usual."));
-c.push(P("INVERT punches the survey again with the whole pattern run in reverse (entered at the far end of its last line, the last line first and each line the other way) and puts it back where it stands. The button then reads Forwards. The card's Inverted box does the same for a pattern you are drawing: a punch on the card is made again when you change it, and a pattern added without a punch is inverted too. Each survey keeps the setting with its others. CLEAR forgets the survey's progress."));
+c.push(P("INVERT punches the survey again with the whole pattern run in reverse (entered at the far end of its last line, the last line first and each line the other way) and puts it back where it stands. The button then reads Forwards. The card's Inverted box does the same for a pattern you are drawing: a punch on the card is made again when you change it, and a pattern added without a punch is inverted too. Each survey keeps the setting with its others. The preview shows the change at once, before a punch and after one: the start ring and the end ring change places, and every arrowhead turns round. CLEAR forgets the survey's progress."));
 c.push(P("**Progress.** A row reads ✓ when every one of its lines has been run, and n/m while some have. A line counts as run once she has covered 90% of it on the line (its leads left out), as this page saw it. The record is kept in this browser."));
 c.push(P("**The water it was punched at.** Each survey also records the water level it was punched at, and where that level came from. The row shows ⚠ once the water has fallen a quarter meter under it, and its tip says what that means: its lines were cut for deeper water than there is now. A rise is not flagged. The lines are cut at the predicted low (9.5.3), so the water stands above it for most of the run by design."));
 c.push(H3("9.9.6  Holding her before a survey"));

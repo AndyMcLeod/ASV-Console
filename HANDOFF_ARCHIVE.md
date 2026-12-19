@@ -18,6 +18,30 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-18 — THE DRAWING SHOWS THE WAY IT WILL BE RUN
+
+The operator: "show the drawing's direction before a punch" - the item the Inverted entry below left not done. Made on
+master's working tree from `4d9bc9a`.
+
+The card's drawing carries a solid ring where she starts it, a dashed ring where she ends it, and a filled arrowhead at
+the middle of every run pointing the way it is run, in the preview's cyan with a dark halo. Before a punch and after one,
+so Inverted is seen the moment the box is ticked. `runMarks(runs, toScreen, minPx)` is the geometry, `patDirectionMarks`
+reads the runs off `patternWaypoints` (the build Add to plan commits, so the marks cannot disagree with the plan that
+would be added), and `drawPatDirection` draws them, called from `render` right after `drawPattern` - beside it, not in
+it, so the five suites that grab `drawPattern` need nothing new. Rings, not discs: the start is as a rule on a corner
+handle, which must still be seen inside it. A run under 24 px on screen (`RUN_HEAD_MIN_PX`) carries no arrowhead.
+
+Tests: `tests/survey_table.js` 25f-25j and 25h3, 11 sidecar mutants, 11 caught. Two more cannot change a result: the
+guard for no drawing taken out (no drawing has no lines; the guard was cut to the one test it needs), and the order
+never kept. Checked on the live page by
+counting the preview's ink on the canvas: three arrowheads on a three-line box, each turned round by the box, and the
+solid ring moved from the first corner to the far end. The operations and technical manuals and the README say it.
+
+Cost: an area's un-punched order is `regionOrder`'s, 12 ms for the 1,077 runs of a 359-line area of three arms
+(measured in Node), and the chart redraws continuously - so `patDrawnOrder` keeps the order while every number of the
+drawing's lines, Inverted, the direction, the spacing and the area's presence are the same. A punch's runs are read
+afresh each redraw (no ordering, under a millisecond).
+
 ## 2026-12-18 — INVERTED: THE WHOLE PATTERN RUN IN REVERSE, WITH OR WITHOUT A PUNCH
 
 The operator: "When creating a survey plan, the backwards function is not working as intended. "Inverted" may be a better

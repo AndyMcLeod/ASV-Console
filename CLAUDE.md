@@ -175,7 +175,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   renamed at the operator's word). The box dropped the punch on the card and made none, and a drawing added without a
   punch was committed forwards while recorded as reversed. A standing punch is made again now (`invertChanged`), and
   `patternWaypoints` inverts an un-punched drawing; the saved key is still `settings.reverse`
-  (`tests/survey_table.js` 25b-25e).
+  (`tests/survey_table.js` 25b-25e). **The card's drawing shows the way it will be run**, punched or not: a solid ring
+  at its start, a dashed ring at its end, an arrowhead on each run (`drawPatDirection`, read off `patternWaypoints`;
+  25f-25j).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

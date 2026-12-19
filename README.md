@@ -2541,7 +2541,10 @@ plain. `tests/path_card.js` 15.
      end of its last line, the last line first and each line the other way - and puts it back where it
      stands (it then reads **Forwards**); the card's own **Inverted** box does the same for a
      drawing - a punch on the card is made again when it changes, and a drawing added without a
-     punch is inverted too - and it is one of the settings each survey records. **Clear** forgets the survey's
+     punch is inverted too - and it is one of the settings each survey records. **The drawing shows
+     the way it will be run**, before a punch and after one: a solid ring where she starts, a dashed
+     ring where she ends, an arrowhead on each line (`drawPatDirection`, `tests/survey_table.js`
+     25f-25j). **Clear** forgets the survey's
      progress. **Progress**: each row reads ✓ when every line is done, **n/m** while some are,
      from what this page has seen her run ON each line - 90% of a line's coverage, leads left
      out, makes it done; it is kept in this browser and survives a reorder, a refresh and a

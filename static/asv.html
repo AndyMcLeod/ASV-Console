@@ -9956,6 +9956,7 @@ function render(){
   drawDeferredSurveys(toScreen);
   drawSpeedZones(toScreen);
   drawPattern(toScreen);
+  drawPatDirection(toScreen);                    // where the drawing starts and ends, and which way each run goes
   drawSearch(toScreen);
   drawTransit(toScreen);
   drawPassageWps(toScreen);
@@ -15615,6 +15616,84 @@ function drawPattern(toScreen){
     ctx.fillStyle=HANDLE[k].c; ctx.fillText(HANDLE[k].t, s.x+7, s.y-6); }
   ctx.restore();
   // (the whole-pattern move grip is NOT drawn here - see drawPatMoveGrip, called last)
+}
+// THE ORDER AND DIRECTION THE DRAWING WILL BE RUN IN (2026-12-18). The lines of a drawing looked the same whichever
+// way they were to be run, so Inverted changed nothing the operator could see until the survey was in the plan. Now the
+// card's drawing carries where she STARTS, where she ENDS, and an arrowhead on every run pointing the way it is run -
+// before a punch and after one.
+//
+// READ OFF patternWaypoints, the one build Add to plan commits, so what is drawn is what would be added: a punch's
+// runs in the order the punch made, an un-punched drawing's as drawn (an area's cell by cell), either one inverted.
+const RUN_HEAD_MIN_PX = 24;                      // a run shorter than this on screen carries no arrowhead (zoomed out)
+const RUN_HEAD_PX = 7;                           // the arrowhead's length
+/** The marks for `runs` ([[entry, exit], ...] in the order they are run) through `toScreen`: {start, end} - the first
+ *  run's entry and the last run's exit, in pixels - and heads[], one {x, y, a, run} per run at least `minPx` long on
+ *  screen: its middle, and the screen angle (radians, atan2(dy, dx)) from its entry to its exit. Null with no run. */
+function runMarks(runs, toScreen, minPx){
+  if(!runs || !runs.length) return null;
+  const heads = [];
+  runs.forEach((r, k) => {
+    const a = toScreen(r[0].lat, r[0].lon), b = toScreen(r[1].lat, r[1].lon);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if(Math.hypot(dx, dy) >= minPx) heads.push({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(dy, dx), run: k});
+  });
+  const first = runs[0][0], last = runs[runs.length - 1][1];
+  return {start: toScreen(first.lat, first.lon), end: toScreen(last.lat, last.lon), heads};
+}
+/** The marks of the drawing on the card, in the order and direction Add to plan would commit it - or null: no drawing. */
+function patDirectionMarks(toScreen){
+  const sp = currentPattern();
+  if(!sp) return null;                           // (no drawing has no lines either: the guard saves the build)
+  return runMarks(patClip ? patternWaypoints().lines.map(L => [L.a, L.b]) : patDrawnOrder(sp), toScreen, RUN_HEAD_MIN_PX);
+}
+// AN UN-PUNCHED DRAWING'S ORDER IS KEPT BETWEEN REDRAWS WHILE THE DRAWING IS THE SAME. The chart redraws continuously,
+// and an area's un-punched order is regionOrder's: 12 ms for the 1,077 runs of a 359-line area of three arms, measured,
+// every frame. "The same" is every number compared, as areaRingGrid compares its corners (a line's end is edited in
+// place, so a count or the array itself would hand back a stale order), with what else the order is made from: Inverted,
+// the direction and spacing the cells are swept by, and whether there is an area. What comes back is what
+// patternWaypoints built, so a hit and a miss answer the same.
+let patDirMemo = null;
+function patDrawnOrder(sp){
+  const src = patSourceLines(), n = src.length, m = patDirMemo, area = boundaryActive();
+  if(m && m.n === n && m.rev === patReverse && m.area === area && m.dir === sp.direction && m.spacing === sp.spacing){
+    let same = true;
+    for(let i = 0; i < n; i++){
+      const l = src[i], j = 4 * i;
+      if(m.ll[j] !== l[0].lat || m.ll[j + 1] !== l[0].lon || m.ll[j + 2] !== l[1].lat || m.ll[j + 3] !== l[1].lon){ same = false; break; }
+    }
+    if(same) return m.runs;
+  }
+  const ll = new Float64Array(4 * n);
+  for(let i = 0; i < n; i++){ const l = src[i], j = 4 * i; ll[j] = l[0].lat; ll[j + 1] = l[0].lon; ll[j + 2] = l[1].lat; ll[j + 3] = l[1].lon; }
+  const runs = patternWaypoints().lines.map(L => [L.a, L.b]);
+  patDirMemo = {n, rev: patReverse, area, dir: sp.direction, spacing: sp.spacing, ll, runs};
+  return runs;
+}
+function drawPatDirection(toScreen){
+  const m = patDirectionMarks(toScreen); if(!m) return;
+  const HALO = "rgba(10,20,28,0.92)";
+  ctx.save(); ctx.setLineDash([]); ctx.font = "10px Consolas,monospace";
+  for(const h of m.heads){                       // a filled arrowhead, its point forward of the run's middle
+    const c = Math.cos(h.a), n = Math.sin(h.a), L = RUN_HEAD_PX, W = RUN_HEAD_PX * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(h.x + c * L / 2, h.y + n * L / 2);
+    ctx.lineTo(h.x - c * L / 2 - n * W, h.y - n * L / 2 + c * W);
+    ctx.lineTo(h.x - c * L / 2 + n * W, h.y - n * L / 2 - c * W);
+    ctx.closePath();
+    ctx.lineWidth = 2; ctx.strokeStyle = HALO; ctx.stroke(); ctx.fillStyle = PREVIEW_INK; ctx.fill();
+  }
+  // START a solid ring, END a dashed one: told apart without the words. RINGS, not discs - the start is as a rule on
+  // a corner handle (A, B or C), which is drawn before this and must still be seen and grabbed inside it.
+  const mark = (p, word, solid) => {
+    ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, 2 * Math.PI);
+    ctx.setLineDash([]); ctx.lineWidth = 4.5; ctx.strokeStyle = HALO; ctx.stroke();
+    ctx.setLineDash(solid ? [] : [4, 3]); ctx.lineWidth = 2; ctx.strokeStyle = PREVIEW_INK; ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 3; ctx.strokeStyle = HALO; ctx.strokeText(word, p.x + 11, p.y + 14);
+    ctx.fillStyle = PREVIEW_INK; ctx.fillText(word, p.x + 11, p.y + 14);
+  };
+  mark(m.end, "end", false); mark(m.start, "start", true);
+  ctx.restore();
 }
 // WHOLE-PATTERN MOVE GRIP (crosshair, not a dot) - drawn at the very END of render(),
 // not inside drawPattern(), and that placement is the whole point. The grip sits at the

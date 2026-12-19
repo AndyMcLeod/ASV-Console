@@ -55,6 +55,18 @@
 //   * the box punches a card that had no punch    -> 25d, 25e
 //   * the old punch kept while the new is made    -> 25c
 //   * the box's setting not taken                 -> 25c, 25d
+// ... and 7 more for the drawing's start, end and arrowheads (runMarks, patDirectionMarks), 7 caught:
+//   * the marks read off the drawing, not the build Add to plan commits -> 25h, 25h2, 25i, 25j
+//   * the arrowheads pointing backwards           -> 25g, 25h, 25i
+//   * the start and the end changed places        -> 25g, 25h, 25h2, 25i, 25j
+//   * the end at the last run's entry             -> 25g, 25h, 25h2, 25i
+//   * short runs keeping their arrowheads         -> 25j
+//   * the arrowhead at the run's entry            -> 25g, 25h, 25h2, 25i
+//   * the least length a tenth of it              -> 25j
+// ... and 4 for the order kept between redraws (patDrawnOrder), 4 caught: a kept order never checked against the
+// lines -> 25h3; one that outlives the Inverted box -> 25h, 25h2, 25h3; only a line's first end compared -> 25h3; a
+// punch marked by the kept order of its drawing -> 25i. A fifth, the order never kept, costs time and cannot change a
+// result.
 //
 //   node tests/survey_table.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -1009,6 +1021,75 @@ function commit(w, lines, anchors) {
           () => L.punches.length + " punches, clip " + (w.patClip === null ? "none" : "kept"));
   }
 
+  // ── 25f-25j. THE DRAWING SHOWS THE WAY IT WILL BE RUN (Andy, 2026-12-18: "show the drawing's direction before a
+  // punch"). An inverted drawing looked the same as a forwards one until it was in the plan. The card's drawing now
+  // carries a start, an end and an arrowhead on every run (runMarks), read off patternWaypoints - the build Add to
+  // plan commits. The screen here: 1 px a meter, x east, y DOWN (north is up), as a chart is.
+  {
+    const toScreen = (lat, lon) => { const e = G.llEN(lat, lon, REF); return { x: e.e, y: -e.n }; };
+    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01;
+    const px = (ll) => toScreen(ll.lat, ll.lon);
+    const UP = -Math.PI / 2, DOWN = Math.PI / 2, ang = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 1e-6;
+    const drawing = pattern(3, 100, 10, 0, 0);       // three north-south lines 10 m apart: up, down, up
+    const v = pageWorldWithEnv(), w = v.w;
+    check("25f. no drawing on the card: nothing is marked", () => w.patDirectionMarks(toScreen) === null);
+    w.setCard({ A: ANCH(0).A, B: ANCH(0).B, C: ANCH(0).C, align: 1 });
+    w.set({ drawn: drawing, anchors: ANCH(0) });
+    const fwd = w.patDirectionMarks(toScreen);
+    check("25g. an UN-PUNCHED drawing is marked as it will be run: the start at the first line's first end, the end "
+          + "at the last line's far end, and an arrowhead at the middle of each line pointing the way it is run - up, "
+          + "down, up",
+          () => near(fwd.start, px(drawing[0][0])) && near(fwd.end, px(drawing[2][1])) && fwd.heads.length === 3
+                && fwd.heads.every((h, k) => h.run === k && near(h, { x: 10 * k, y: -50 }) && ang(h.a, k % 2 ? DOWN : UP)),
+          () => JSON.stringify(fwd));
+    w.setPatReverse(true);
+    const inv = w.patDirectionMarks(toScreen);
+    check("25h. INVERTED, the same drawing with no punch: the start and the end change places, and every arrowhead "
+          + "is turned round, the last line's first",
+          () => near(inv.start, px(drawing[2][1])) && near(inv.end, px(drawing[0][0])) && inv.heads.length === 3
+                && inv.heads.every((h, k) => near(h, { x: 10 * (2 - k), y: -50 }) && ang(h.a, k % 2 ? UP : DOWN)),
+          () => JSON.stringify(inv));
+    // 25h3. THE ORDER IS KEPT BETWEEN REDRAWS, AND NEVER PAST A CHANGE: a line's end moved IN PLACE (a dragged corner
+    // edits the drawing's own points), and the box cleared and ticked again
+    const again = w.patDirectionMarks(toScreen);
+    const movedTo = P(20, 160), was = drawing[2][1];
+    drawing[2][1] = movedTo;
+    const moved = w.patDirectionMarks(toScreen);
+    drawing[2][1] = was;
+    w.setPatReverse(false); const backFwd = w.patDirectionMarks(toScreen);
+    w.setPatReverse(true);
+    check("25h3. the marks of a drawing that has not changed are the same on the next redraw, and a kept order never "
+          + "outlives the drawing: one line's end moved in place moves the start with it, and the box cleared is "
+          + "forwards again at once",
+          () => JSON.stringify(again) === JSON.stringify(inv) && near(moved.start, px(movedTo)) && !near(moved.start, inv.start)
+                && near(backFwd.start, px(drawing[0][0])) && near(w.patDirectionMarks(toScreen).start, px(was)),
+          () => JSON.stringify({ moved: moved.start, back: backFwd.start }));
+    // the marks are of the plan Add to plan would add: the same order, the same ends
+    const built = w.patternWaypointsLines();
+    check("25h2. ... and they are of the lines Add to plan would add, in their order",
+          () => built.length === 3 && near(inv.start, px(built[0].a)) && near(inv.end, px(built[2].b))
+                && inv.heads.every((h, k) => near(h, { x: (px(built[k].a).x + px(built[k].b).x) / 2, y: -50 })));
+    // a punch on the card: its runs, in ITS order (here a punch that kept two runs, the far one first)
+    // (the un-punched order is KEPT first, forwards - so a punch marked from the kept order would show here)
+    w.setPatReverse(false); w.patDirectionMarks(toScreen);
+    const punched = [[drawing[2][1], drawing[2][0]], [drawing[0][0], drawing[0][1]]];
+    w.set({ clip: punched, transits: [[]], lead: lead0(2), drawn: drawing, anchors: ANCH(0) });
+    const pm = w.patDirectionMarks(toScreen);
+    check("25i. a PUNCH on the card is marked by its own runs, in the order the punch made, not the drawing's",
+          () => near(pm.start, px(drawing[2][1])) && near(pm.end, px(drawing[0][1])) && pm.heads.length === 2
+                && ang(pm.heads[0].a, DOWN) && ang(pm.heads[1].a, UP) && near(pm.heads[0], { x: 20, y: -50 }),
+          () => JSON.stringify(pm));
+    // zoomed out: a run under 24 px on screen carries no arrowhead; the start and the end stay
+    const far = (lat, lon) => { const p = toScreen(lat, lon); return { x: p.x * 0.2, y: p.y * 0.2 }; };
+    const small = w.patDirectionMarks(far), edge = w.runMarks([[P(0, 0), P(0, 24.1)], [P(5, 23.9), P(5, 0)]], toScreen, 24);
+    check("25j. zoomed out until a run is under 24 px long, it carries no arrowhead (a run just over does, one just under "
+          + "does not), and the start and the end are still marked; no runs, no marks",
+          () => small.heads.length === 0 && near(small.start, far(drawing[2][1].lat, drawing[2][1].lon)) && !!small.end
+                && edge.heads.length === 1 && edge.heads[0].run === 0
+                && w.runMarks([], toScreen, 24) === null && w.runMarks(null, toScreen, 24) === null,
+          () => JSON.stringify({ small: small.heads.length, edge: edge.heads.map((h) => h.run) }));
+  }
+
   // ── 26. THE ROW'S GO-TO RUNS THE SURVEY (Andy, 2026-12-01) ────────────────────────────────────────────────────────
   // It was a bare Go-To to the survey's first waypoint: she arrived, held, and End of plan RTH took her home from its first
   // line. Now it is Upload from and Start in one press, through their own code (the held survey's Continue's shape).
@@ -1318,7 +1399,7 @@ function buildWorld(env) {
     + decl(/^let patNoChart = [^;]*;/m) + "\n"   // what the last Punch Out found with no chart: punchRefusal says it
     + decl(/^const LEAD_MAX_M = [^;]*;/m) + "\n" + decl(/^const LINE_PART_OFFSET_M = [^;]*;/m) + "\n"
     + decl(/^let _drawnLines = [^;]*;/m) + "\n" + decl(/^let _svTableKey = [^;]*;/m) + "\n"
-    + decl(/^let patReverse = [^;]*;/m) + "\n" + decl(/^const SURVEY_TIDE_FLAG_M = [^;]*;/m) + "\n"
+    + decl(/^let patReverse = [^;]*;/m) + "\n" + decl(/^const RUN_HEAD_MIN_PX = [^;]*;/m) + "\n" + decl(/^let patDirMemo = [^;]*;/m) + "\n" + decl(/^const SURVEY_TIDE_FLAG_M = [^;]*;/m) + "\n"
     // the survey window (2026-11-19): its start and duration ride the settings; ✎ reads the strip (stubbed: the strip
     // itself is tests/survey_window.js 11)
     + decl(/^let patStartT = [^;]*;/m) + "\n" + decl(/^const WATER_WINDOW_MAX_H = [^;]*;/m) + "\n"
@@ -1362,7 +1443,7 @@ function buildWorld(env) {
     + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
        "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "holesOf", "surveyById", "surveyFigures",
        "renderSurveyTable", "cardSurveyId", "surveysChanged", "editSurvey", "deleteSurvey", "moveSurveyRow",
-       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern", "invertChanged",
+       "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern", "invertChanged", "runMarks", "patDirectionMarks", "patDrawnOrder",
        // phase 3a
        "lineCovFrame", "lineGeoKey", "trackLineCoverage", "saveLineCov", "lineDoneFrac", "lineDoneSpans", "surveyProgress",
        "surveyTideMoved", "goToSurvey", "uploadFromSurvey", "repunchSurvey", "withCardKept", "punchAll",
@@ -1390,8 +1471,8 @@ function buildWorld(env) {
     + " set pendingNext(v){ pendingNext = v; }, get continueStagedAt(){ return continueStagedAt; },"
     + " set runUnsafe(v){ runUnsafe = v; }, set patFunnel(v){ patFunnel = v; },"
     + " get lineCov(){ return lineCov; }, set lineCov(v){ lineCov = v; }, get patReverse(){ return patReverse; },"
-    + " setPatReverse: (v) => { patReverse = v; }, invertChanged, get patClip(){ return patClip; },"
-    + " setCard: (p) => { pat = p; }, at: (k, p) => { runLineIdx = k; asv = p; },"
+    + " setPatReverse: (v) => { patReverse = v; }, invertChanged, patDirectionMarks, runMarks, get patClip(){ return patClip; },"
+    + " setCard: (p) => { pat = p; }, patternWaypointsLines: () => patternWaypoints().lines, at: (k, p) => { runLineIdx = k; asv = p; },"
     + " set missionLoaded(v){ missionLoaded = v; }, get punchAllBusy(){ return punchAllBusy; },"
     // (a Plan B on the card: its lines, its outline, the level its Max depth is anchored at - 24b2)
     + " get planB(){ return {only: patOnly, outlineM: patOutlineM, lowM: patOutlineLowM}; },"
