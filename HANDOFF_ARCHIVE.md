@@ -27,7 +27,7 @@ documents named the old heading. Its text, one long paragraph and a second, is n
 is about: what Inverted means, where it is applied, the card's box, the row's Invert button, Punch all, what the two
 share, and what the drawing shows. No statement was added that the code does not make (`reverseSurvey`, `withCardKept`,
 `repunchSurvey`, `punchAll`, `invertChanged`, `drawPatDirection` read for it). Only `tools/build_tech_manual.js` and its
-built document changed; no code, so no suite is new.
+built document changed; no code, so no suite is new. Landed as `ad1d3a0`, the hook's every suite passing, and pushed.
 
 ## 2026-12-18 — THE DRAWING SHOWS THE WAY IT WILL BE RUN
 
