@@ -21,7 +21,7 @@ Four spans, after the handoffs written since:
 ## 2026-12-18 — THE DRAWING SHOWS THE WAY IT WILL BE RUN
 
 The operator: "show the drawing's direction before a punch" - the item the Inverted entry below left not done. Made on
-master's working tree from `4d9bc9a`.
+master's working tree from `4d9bc9a`; landed as `1ebb930`, the hook's every suite passing, and pushed.
 
 The card's drawing carries a solid ring where she starts it, a dashed ring where she ends it, and a filled arrowhead at
 the middle of every run pointing the way it is run, in the preview's cyan with a dark halo. Before a punch and after one,
