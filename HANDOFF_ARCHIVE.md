@@ -22,7 +22,8 @@ Four spans, after the handoffs written since:
 
 The operator: "When creating a survey plan, the backwards function is not working as intended. "Inverted" may be a better
 description of my intentions. If selected the entire pattern will be run in reverse so the highest number line becomes the
-lowest and each line is run in reverse of its initial direction." Made on master's working tree from `7fff523`.
+lowest and each line is run in reverse of its initial direction." Made on master's working tree from `7fff523`; landed as
+`d74f244`, the hook's every suite passing, and pushed.
 
 What was wrong. The setting acted in one place only, inside Punch Out (`punchOut`, on `regionOrder`'s runs). The card's
 box dropped the punch on the card and made no new one, so the card went back to an un-punched drawing and said nothing;
