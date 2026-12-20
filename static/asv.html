@@ -451,6 +451,9 @@
      recorder's bar is: nothing else on the page says that shore, depth and other vessels are not being watched. */
   .guardoff{font-family:var(--mono);font-size:10px;color:#fff;background:var(--bad);border-radius:3px;padding:4px 10px;
     text-align:center;display:none;}
+  /* TRAFFIC NOT WATCHED: a run in progress and the AIS feed the guard watches silent. Amber: the chart is still guarded. */
+  .trafficbar{font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
+    padding:4px 10px;text-align:center;display:none;}
   /* THIS PC (2026-12-13), while she is armed: NOT KEPT AWAKE - Windows refused the console's keep-awake request, or the
      console's watch of this PC has stopped - red and standing, as the recorder's bar is; ON BATTERY - off mains power -
      amber: a thing to put right, not a fault. hostCheck. */
@@ -1171,6 +1174,8 @@
           <button class="ctl small" id="gb_drop" style="display:none" title="Leave her station-keeping and forget the unflown remainder. As DROP THE GRANT it stops her and ends the launch grant.&#10;More: Operations manual 11.1 Run parameters">LEAVE IT HOLDING</button>
         </div>
       </div>
+      <!-- TRAFFIC NOT WATCHED: up while a run is in progress and the AIS feed the guard watches is silent - trafficSay -->
+      <div class="trafficbar" id="trafficBar"></div>
       <!-- GUARD OFF (2026-12-13): up while a run is in progress and the clearance guard is not assessing her - guardOffSay.
            A bar of its own beside the guard's, not a rung of it: that bar is drawn by the ladder, which does not run
            without a model, and its one slot belongs to the operator's answers. -->
@@ -1612,7 +1617,7 @@ function setAlertWhere(w){ lsSet(ALERT_WHERE_KEY, w === "chart" ? "chart" : "con
 // "Nothing standing" shows only while every surface is down - the card is never an empty box.
 function alertCardTidy(){
   const none = $("#alertNone"); if(!none) return;
-  const up = ["#guardBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
+  const up = ["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
   none.style.display = up ? "none" : "";
 }
 // The last few banners and notes, newest first, so a flash that faded is still there to read.
@@ -11612,6 +11617,44 @@ function logNogoModel(){
     if(sig !== inkLogged){ inkLogged = sig; logClient("chart_ink", chartInkRecord()); }
   }catch(e){ console.error("[asv] the chart ink record failed:", e); }
 }
+/**
+ * ⚠ THE GUARD'S TRAFFIC, WHEN THE FEED IS SILENT. The guard's AIS model goes stale by when the service last ANSWERED, and a
+ * service whose feed is connected and sends nothing answers every poll: no contacts, a fresh model, and the ladder reads
+ * clear. One overnight run read clear for hours on a feed that had sent no vessel. So the silence is a fact of its own:
+ * "silent" (connected, no vessel report for a minute: aisState "stalled"), "error" (every source failing), or null.
+ * It is SAID and RECORDED, and commands nothing: the chart is still guarded, and so is each vessel still held from the
+ * last reports. A quiet sea reads the same as a dead feed here, and no rung may act on a guess between the two.
+ * A service that does not answer at all is aisKoBlind's, with its own banner.
+ */
+function trafficSilent(){
+  if(!aisGuardWanted()) return null;
+  return aisState === "stalled" ? "silent" : aisState === "error" ? "error" : null;
+}
+const TRAFFIC_PREFIX = "TRAFFIC NOT WATCHED";
+let trafficSaid = "", trafficUp = false;
+/** The standing bar for it, while a run is in progress, on the tab in charge. Not beside GUARD OFF, which says it already.
+ *  Its words hold no running time (the AIS card has that), so the mirrored card is not rewritten on every poll. */
+function trafficSay(){
+  try{
+    const c = clearance || {}, run = !!(S && (S.run === "running" || S.run === "paused"));
+    const live = !!(c.koFrame && c.m != null && nogo.ready);      // logGuardLevel's `live`
+    const why = run && live && supervising() ? trafficSilent() : null;
+    const feed = aisSrcName || "the AIS feed";
+    const text = !why ? "" : TRAFFIC_PREFIX + " — " + (why === "silent" ? feed + " is connected but is sending no vessel reports"
+                                                                        : feed + " is failing")
+      + " · the guard is watching the chart, and only the vessels last heard: keep the lookout for other vessels yourself";
+    const el = $("#trafficBar");
+    if(el && trafficSaid !== text){
+      trafficSaid = text;
+      el.textContent = text;
+      el.style.display = text ? "block" : "none";
+      if(typeof alertCardTidy === "function") alertCardTidy();
+    }
+    if(why && !trafficUp) recordAction("banner", text);
+    trafficUp = !!why;
+  }catch(e){ console.error("[asv] the TRAFFIC NOT WATCHED bar failed:", e); }
+}
+
 /** client:ais_model - the AIS keep-outs the guard's last frame was handed (clearance.aisKo, written by clearanceGuard),
  *  each ring in lat/lon converted in the frame it was BUILT in (clearance.koFrame: a new extract between that frame and
  *  this tick moves the model's frame), and which of them its ladder had in reach. Asked every 2 s (logModelTick). */
@@ -11630,8 +11673,9 @@ function logAisModel(){
     const flags = q => (q.moving ? 1 : 0) + "" + (inR.has(id(q)) ? 1 : 0) + ":" + (q.rule || "") + ":" + Math.round(q.marginM || 0)
                        + ":" + (q.placed === false ? 0 : 1);
     const ringKey = q => q.bb ? [q.bb.x0, q.bb.y0, q.bb.x1, q.bb.y1].map(v => Math.round(v / 5)).join(",") : "";
+    const silent = trafficSilent();
     const head = (!live && !aisKoStale && !aisKoBlind && !aisTorn) ? ""
-      : [aisKoStale ? 1 : 0, aisKoBlind ? 1 : 0, aisTorn ? 1 : 0, live ? 1 : 0].join("") + "#"
+      : [aisKoStale ? 1 : 0, aisKoBlind ? 1 : 0, aisTorn ? 1 : 0, live ? 1 : 0].join("") + (silent || "") + "#"
         + qs.map(q => q.mmsi + ":" + flags(q)).join(";");
     const now = Date.now();
     const wake = aisHeadLogged === null;                     // logWakeTick's latch: say what stands, whole
@@ -11650,7 +11694,7 @@ function logAisModel(){
     const vs = new Map((aisVessels || []).map(v => [String(v.mmsi), v]));
     const ll = p => { const g = fr.fromEN(p.e, p.n); return [recNum(g.lat, 6), recNum(g.lon, 6)]; };
     // `unplaced`: how many of the keep-outs it holds the guard cannot place (each one's `placed`, step 6)
-    logClient("ais_model", {stale: !!aisKoStale, blind: !!aisKoBlind, torn: !!aisTorn, unplaced: qs.filter(q => q.placed === false).length,
+    logClient("ais_model", {stale: !!aisKoStale, blind: !!aisKoBlind, torn: !!aisTorn, silent, unplaced: qs.filter(q => q.placed === false).length,
       poll_age_s: aisPolledAt > 0 ? recNum(Math.max(0, now - aisPolledAt) / 1000, 1) : null,
       note: live ? (aisKoNote || null) : "no keep-out model, so the guard holds no contacts" + (aisKoNote ? " (" + aisKoNote + ")" : ""),
       reach_m: live ? recNum(c.aisReach, 1) : null,
@@ -11698,7 +11742,8 @@ function logGuardLevel(){
     // 12 m, 10.3 kn)"), so every SOG wobble on a 5 s poll re-posted the same rung - and gave it a timeline row. Her MMSI
     // when the rung is hers; else the kind without a speed in it. The name still rides the payload (kind_).
     const ident = her && her.mmsi != null ? "mmsi:" + her.mmsi : String(kind || "").replace(/,\s*-?\d+(\.\d+)?\s*kn(?=\))/g, "");
-    const key = level + "|" + ident + "|" + (act ? 1 : 0);
+    const traffic = live ? trafficSilent() : null;             // the feed she is guarded by: silent, failing, or null
+    const key = level + "|" + ident + "|" + (act ? 1 : 0) + "|" + (traffic || "");
     if(key === guardLevelLogged) return;
     const now = Date.now();
     if(!(level === "clear" && guardLevelPrev !== "clear") && now - guardLevelAt < GUARD_LEVEL_MIN_MS) return;
@@ -11712,7 +11757,7 @@ function logGuardLevel(){
       grant: !!grant, ais_in_reach: live ? (c.aisInReach || []).length : 0, ais_caused: !!(live && c.aisCaused),
       her_mmsi: her && her.mmsi != null ? her.mmsi : null,
       entry: en ? {lat: recNum(en.lat, 6), lon: recNum(en.lon, 6)} : null,
-      act, frame_t: S && S.server_t != null ? S.server_t : null});
+      act, traffic, frame_t: S && S.server_t != null ? S.server_t : null});
   }catch(e){ console.error("[asv] the guard-level record failed:", e); }
 }
 /** Every 2 s beside the guard bar's (connect): the model, the chart ink, the AIS keep-outs, each only on its change - and
@@ -34023,6 +34068,7 @@ function onState(s){
   updateMissionCard();                           // the common per-behavior Mission readout
   renderRoc();                                   // ROC · HOME card (from s.roc)
   if(typeof guardOffSay === "function") guardOffSay();   // GUARD OFF: a run, and the guard not assessing her (2026-12-13)
+  if(typeof trafficSay === "function") trafficSay();     // TRAFFIC NOT WATCHED: a run, and the guard's AIS feed silent
   // ⚠ OUTSIDE THE RUNNING BLOCK ABOVE, BECAUSE A STOOD-DOWN BOAT IS PAUSED. Everything in that block is gated on
   // a running boat, which is precisely what the stand-down has just stopped her being - the alert would have been
   // raised by the frame that never came.

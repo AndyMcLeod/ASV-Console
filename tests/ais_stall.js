@@ -11,6 +11,10 @@
 //   4. a dry source beside a live one is NOT a stall (no alert); a source in error is its own state (the alert lifted,
 //      silently - the card says "feed error"); an offline service and a failed poll are not stalls either;
 //   5. the card's status line has the state, and a stalled poll is not news to the contact list (aisHeard).
+//   6. THE GUARD'S BAR: a run on a silent or failing feed stands TRAFFIC NOT WATCHED on the ALERTS card, said once an
+//      episode; not without a run, not beside GUARD OFF, not on a tab that is not in charge; gone when vessels arrive;
+//   7. the record: the rung keeps its level (clear) and says the traffic is not watched, posted once as the feed goes
+//      silent and once as it comes back; the AIS model's record too. It commands nothing.
 //
 //   node tests/ais_stall.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -177,6 +181,65 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
               && R.indexOf('aisState==="stalled"') < R.indexOf('aisState==="empty"')
               && /function aisHeard\(\)\{ return aisState === "ok" \|\| aisState === "empty"; \}/.test(H),
         () => "");
+
+  // ── 6. THE GUARD'S BAR. An overnight run read "clear" for hours on a feed that had sent no vessel: the service answered
+  // every poll, so the guard's model was never stale. The page's own trafficSilent, trafficSay and alertCardTidy.
+  const G = (() => {
+    const els = {}, g = { hist: [], posts: [], errs: [], writes: 0, sup: true, now: 1e12 };
+    const $ = (s) => els[s] || (els[s] = { style: {}, t: "", get textContent() { return this.t; }, set textContent(v) { g.writes++; this.t = v; } });
+    const world = new Function("$", "g", "console", `"use strict";
+      const Date = { now: () => g.now }, supervising = () => g.sup, recNum = (v) => v;
+      const recordAction = (kind, label) => { g.hist.push([kind, label]); }, logClient = (kind, data) => { g.posts.push([kind, data]); };
+      const nogo = { ready: true }, grant = null, aisMotion = () => null;
+      let S = null, clearance = null, aisState = "ok", aisSrcName = "aisstream", aisVessels = [], aisPolledAt = 0;
+      let aisKoStale = false, aisKoBlind = false, aisTorn = false, aisKoNote = "0 AIS contacts modeled";
+      ${/^const TRAFFIC_PREFIX = [^\n]*/m.exec(H)[0]} ${/^let trafficSaid = [^\n]*/m.exec(H)[0]}
+      ${/^let aisHeadLogged = [^\n]*/m.exec(H)[0]}
+      ${/^let guardLevelLogged = [^\n]*/m.exec(H)[0]}
+      ${/^const GUARD_LEVEL_MIN_MS = [^\n]*/m.exec(H)[0]}
+      ${/^const AIS_MODEL_MOVE_MS = [^\n]*/m.exec(H)[0]}
+      ${["aisGuardWanted", "trafficSilent", "trafficSay", "alertCardTidy", "logGuardLevel", "logAisModel"].map(grab).join("\n")}
+      return (run, st, live = true, armed = true) => { S = { run, armed, estop: false }; aisState = st;
+        clearance = live ? { m: 400, koFrame: { fromEN: () => null }, level: "clear", why: "nothing within 45 s on the route ahead" } : { m: null };
+        g.now += 3000; trafficSay(); logGuardLevel(); logAisModel(); return trafficSilent(); };`)(
+      $, g, { error: (...a) => g.errs.push(a.map(String).join(" ")) });
+    g.at = (...a) => { const fact = world(...a); return { fact, text: $("#trafficBar").t, shown: $("#trafficBar").style.display, none: $("#alertNone").style.display }; };
+    return g;
+  })();
+  const heard = G.at("running", "ok"), quietSea = G.at("running", "empty");
+  const gone = G.at("running", "stalled"), w0 = G.writes, still = G.at("running", "stalled"), w1 = G.writes, histOne = G.hist.length;
+  const paused = G.at("paused", "stalled"), noRun = G.at("idle", "stalled"), noModel = G.at("running", "stalled", false);
+  const unarmed = G.at("running", "stalled", true, false);
+  G.sup = false; const other = G.at("running", "stalled"); G.sup = true;
+  const failing = G.at("running", "error"), backAgain = G.at("running", "ok");
+  const WATCH = " · the guard is watching the chart, and only the vessels last heard: keep the lookout for other vessels yourself";
+  check("6. A RUN ON A SILENT FEED: the bar stands on the ALERTS card in exact words, written once, in the history once; a "
+        + "failing feed says failing; it goes when vessels arrive. Vessels heard, or a feed that is heard with none in range, "
+        + "raise nothing",
+        () => heard.text === "" && quietSea.text === "" && gone.shown === "block" && gone.none === "none"
+              && gone.text === "TRAFFIC NOT WATCHED — aisstream is connected but is sending no vessel reports" + WATCH
+              && still.text === gone.text && w1 === w0 && histOne === 1 && G.hist[0][0] === "banner" && G.hist[0][1] === gone.text
+              && failing.text === "TRAFFIC NOT WATCHED — aisstream is failing" + WATCH
+              && backAgain.text === "" && backAgain.shown === "none" && backAgain.none === "" && !G.errs.length,
+        () => JSON.stringify({ gone, histOne, w0, w1, failing, backAgain, errs: G.errs }));
+  check("6b. paused, it stands; with no run, with no model (GUARD OFF says it), disarmed, or on a tab not in charge, it does not",
+        () => paused.text === gone.text && noRun.text === "" && noModel.text === "" && unarmed.text === "" && unarmed.fact === null
+              && other.text === "" && other.fact === "silent",
+        () => JSON.stringify({ paused, noRun, noModel, unarmed, other }));
+  const onS = grab("onState");
+  check("6c. WIRED: onState asks it on every frame right after GUARD OFF; the bar is in the ALERTS card once, hidden until shown",
+        () => /guardOffSay\(\);[^\n]*\n\s*if\(typeof trafficSay === "function"\) trafficSay\(\);/.test(onS)
+              && (H.match(/id="trafficBar"/g) || []).length === 1 && /\.trafficbar\{[^}]*display:none;\}/.test(H)
+              && H.indexOf('id="trafficBar"') > H.indexOf('id="alertBody"') && H.indexOf('id="trafficBar"') < H.indexOf('id="alertNone"'),
+        () => "");
+  G.posts.length = 0;
+  G.at("running", "ok"); G.at("running", "stalled"); G.at("running", "stalled"); G.at("running", "ok");
+  const rungs = G.posts.filter((p) => p[0] === "guard_level").map((p) => [p[1].level, p[1].traffic]);
+  const models = G.posts.filter((p) => p[0] === "ais_model").map((p) => [p[1].stale, p[1].silent]);
+  check("7. THE RECORD: the rung stays the ladder's own and carries the silence, posted as it begins and as it ends, not between; "
+        + "the AIS model's record the same, and not called stale",
+        () => JSON.stringify(rungs) === '[["clear","silent"],["clear",null]]' && JSON.stringify(models) === '[[false,"silent"],[false,null]]',
+        () => JSON.stringify({ rungs, models }));
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);

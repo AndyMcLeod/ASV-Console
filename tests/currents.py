@@ -77,6 +77,8 @@ def _crash_report(t, e, tb):
         shutil.rmtree(STATE.dir, ignore_errors=True)
     if "_cache_dir" in globals():          # 6e's OFS cache folder, made at module level below
         shutil.rmtree(_cache_dir, ignore_errors=True)
+    if "_box_dir" in globals():            # 6f's, the same
+        shutil.rmtree(_box_dir, ignore_errors=True)
     os._exit(1)
 
 
@@ -345,6 +347,64 @@ check("6e. A CYCLE WHOSE DATA FILE IS MISSING is set aside - its meta renamed .u
       and why2 is None and asked == 1 and why3 is not None and "at the next look" in why3 and relook3 is False,
       "first %r (relook %s, files %s); second %r asked NOAA %d time(s); third %r (relook %s)"
       % (why1, relook1, files1, why2, asked, why3, relook3))
+
+# ── 6f. THE SAME CYCLE, FETCHED AGAIN FOR WHERE SHE IS NOW ──────────────────────────────────────────────────────────
+# A cycle is cached as a box round the boat under the cycle's own name. Moved out of it, she had the box fetched again under
+# that same name, and the monitor, comparing names alone, kept the old box in memory: an overnight run 80 km from where the
+# page was opened read "no model water at this position" for six hours, while the file on disk covered her. The real look and
+# the real reader over two files written here; only the fetch is a stand-in.
+import gzip as _gzip                                                 # noqa: E402
+import struct as _struct                                             # noqa: E402
+
+_box_dir = tempfile.mkdtemp(prefix="asv-ofs-box-")
+BOX_TAG = "gomofs_20261220_t00z"
+PLACE_A, PLACE_B = (42.62, -68.99), (41.96, -69.45)
+fetches, opened = [], []
+
+
+def _write_box(lat, lon, east_ms):
+    now_s = (_dt.now(_tz.utc) - A.currents.EPOCH).total_seconds()
+    ny = nx = 9
+    meta = {"date": "20261220", "cycle": "00z", "lat0": lat - 0.4, "lon0": lon - 0.4, "dlat": 0.1, "dlon": 0.1, "ny": ny, "nx": nx,
+            "times": [now_s - 3600 * 6, now_s + 3600 * 6], "mask": [1] * (ny * nx)}
+    (_Path(_box_dir) / ("%s_meta.json" % BOX_TAG)).write_text(json.dumps(meta), encoding="utf8")
+    frame = [east_ms] * (ny * nx) + [0.0] * (ny * nx)
+    with _gzip.open(_Path(_box_dir) / ("%s_uv.bin.gz" % BOX_TAG), "wb") as fh:
+        fh.write(_struct.pack(">%df" % (2 * len(frame)), *(frame * 2)))
+
+
+def _fetch_box(ofs, datestr, cycle, bbox, cache=None, quiet=False):
+    fetches.append(bbox)
+    _write_box((bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2, 0.1 * len(fetches))
+
+
+class _CountedCurrents(A.currents.Currents):
+    def __init__(self, *a, **k):
+        opened.append(k.get("tag"))
+        super().__init__(*a, **k)
+
+
+B6 = _bare_monitor("gomofs")
+_keep6 = (A.currents.CACHE, A.currents.remote_cycle_covering, A.currents.fetch_cycle, A.currents.Currents)
+try:
+    A.currents.CACHE = _Path(_box_dir)
+    A.currents.remote_cycle_covering = lambda *a, **k: ("20261220", "00z", [])
+    A.currents.fetch_cycle, A.currents.Currents = _fetch_box, _CountedCurrents
+    B6._ensure_cycle(*PLACE_A)
+    at_a, key_a = B6._ofs_sample(*PLACE_A), B6._ofs_provider()[2]
+    B6._ensure_cycle(*PLACE_A)                                       # nothing new on disk: not read again
+    opened_a = len(opened)
+    B6._ensure_cycle(*PLACE_B)                                       # moved: the same cycle's name, another box
+    at_b, key_b, tag_b = B6._ofs_sample(*PLACE_B), B6._ofs_provider()[2], B6._tag
+finally:
+    (A.currents.CACHE, A.currents.remote_cycle_covering, A.currents.fetch_cycle, A.currents.Currents) = _keep6
+    shutil.rmtree(_box_dir, ignore_errors=True)
+check("6f. MOVED OUT OF THE BOX, the same cycle fetched again for where she is now is READ: her stream there, not 'no model "
+      "water at this position'; the stations' calibration is worked out again for it (its key moves); and a look that "
+      "finds the file unchanged does not read it again",
+      at_a.get("ok") is True and abs(at_a["speed_kn"] - 0.19) < 0.02 and opened_a == 1 and len(fetches) == 2
+      and tag_b == BOX_TAG and at_b.get("ok") is True and abs(at_b["speed_kn"] - 0.39) < 0.02 and key_a != key_b,
+      "at A %r; read %d time(s) there; fetched %d; at B %r; keys %r / %r" % (at_a, opened_a, len(fetches), at_b, key_a, key_b))
 
 # --- 7-10: the real console ---------------------------------------------------------- #
 port = free_port()

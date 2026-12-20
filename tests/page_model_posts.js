@@ -81,7 +81,7 @@ function grab(name) {
 function decl(re) { const m = H.match(re); if (!m) throw new Error("test setup: declaration " + re + " not found"); return m[0]; }
 
 const FNS = ["logClient", "recNum", "nogoInkN", "nogoModelSig", "logNogoModel", "chartInkSig", "chartInkRecord",
-             "logAisModel", "logGuardLevel", "logWakeTick", "logModelTick", "lineRowsForLog", "updateNogoUI", "logGuardChange"];
+             "logAisModel", "trafficSilent", "logGuardLevel", "logWakeTick", "logModelTick", "lineRowsForLog", "updateNogoUI", "logGuardChange"];
 const DECLS = [/^let lastNogoLogged = null;/m, /^let lastGuardLogged = "";/m, /^let modelLogged = [^\n]*;/m,
                /^let aisHeadLogged = [^\n]*;/m, /^let guardLevelLogged = [^\n]*;/m, /^let logQuietWas = [^\n]*;/m,
                /^const GUARD_LEVEL_MIN_MS = [^\n]*;/m, /^const AIS_MODEL_MOVE_MS = [^\n]*;/m];
@@ -127,6 +127,7 @@ function world(o = {}) {
     let chartReads = [], inkRefused = [], lockWaiver = null;
     let clearance = { m: null };
     let aisKoNote = null, aisKoStale = false, aisKoBlind = false, aisTorn = false, aisPolledAt = 0, aisVessels = [];
+    let aisState = "ok"; const aisGuardWanted = () => true;
     let grant = null, S = { run: "idle" };
     let lastActivity = "boot";
     ${DECLS.map(decl).join("\n")}
@@ -136,7 +137,7 @@ function world(o = {}) {
              set: { chartInk: v => { chartInk = v; }, chartReads: v => { chartReads = v; }, inkRefused: v => { inkRefused = v; },
                     lockWaiver: v => { lockWaiver = v; }, clearance: v => { clearance = v; }, aisKoNote: v => { aisKoNote = v; },
                     aisKoStale: v => { aisKoStale = v; }, aisKoBlind: v => { aisKoBlind = v; }, aisTorn: v => { aisTorn = v; },
-                    aisPolledAt: v => { aisPolledAt = v; }, aisVessels: v => { aisVessels = v; }, grant: v => { grant = v; },
+                    aisState: v => { aisState = v; }, aisPolledAt: v => { aisPolledAt = v; }, aisVessels: v => { aisVessels = v; }, grant: v => { grant = v; },
                     S: v => { S = v; }, lastActivity: v => { lastActivity = v; } },
              get: { lastActivity: () => lastActivity, lastNogoLogged: () => lastNogoLogged, lastGuardLogged: () => lastGuardLogged } };`;
   // eslint-disable-next-line no-new-func

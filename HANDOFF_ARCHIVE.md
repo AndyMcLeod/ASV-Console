@@ -18,6 +18,27 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-20 — TWO FAULTS FROM AN OVERNIGHT WATCH: THE GUARD'S "CLEAR" ON A SILENT FEED, AND NO CURRENT AFTER A MOVE
+
+The operator had one simulated run watched overnight, read-only, and then: "Fix the faults". Two were the console's.
+
+**1. The guard read clear while the AIS feed was connected and silent.** `aisKeepouts` calls its model stale by when the
+service last ANSWERED; a stalled feed answers every poll, so the model was fresh and empty for hours. The AIS card and its
+banner said so; the guard's own surfaces and its record did not. Now `trafficSilent()` is the fact ("silent", "error" or
+null), `trafficSay()` stands an amber TRAFFIC NOT WATCHED bar while a run is in progress with a model in force, and
+`guard_level.traffic` / `ais_model.silent` record it. **Decided: said and recorded, never acted on.** Calling the model
+stale instead would drop the contacts still held and block returns and resumes, and a minute's quiet offshore is
+ordinary. `tests/ais_stall.js` 6-7; 14 of 14 mutants caught on sidecar copies.
+
+**2. A boat moved out of the forecast's box had no current until the next cycle** - six hours, 80 km from where the page
+was opened. A cycle is cached as a box under the cycle's own name; the move fetched the same name for her new water, and
+`_ensure_cycle` compared names, so the old box stayed in memory. It compares the data file too now (`_cycle_file`), which
+is also in the calibration's key. `tests/currents.py` 6f; 4 of 4 mutants caught.
+
+**Left, and not a fault in the reading:** the box fetched is hardly wider than the box asked for, so a boat under way has
+it fetched again every few km (about 1 MB each), and a look may go back to an older cycle whose box still covers her.
+Neither was seen on the live page: the operator's console was running the old code, his to restart.
+
 ## 2026-12-19 — THE ROSE'S TIDE ON A MISSION OF WEEKS: THE CURVE RUNS ON FROM THE START
 
 The operator, of an 828 h survey two minutes old: "The tide curve in the compass rose display is not placing the start

@@ -9798,6 +9798,7 @@ class CurrentsMonitor:
     BBOX_DEG = 0.35                      # ~39 km half-box around the boat
     READING_NOTE = "reading the stream where she was put down"
     _gen = 0                             # put_down's count: a reading worked out for where she was is not kept (_pass)
+    _read = None                         # the data file `_cur` was read from, as _cycle_file names it
 
     def __init__(self, ofs=""):                # "" = no model until a port or --currents-ofs names one (2026-10-09)
         self._lock = threading.Lock()
@@ -9883,7 +9884,7 @@ class CurrentsMonitor:
         cur = self._cur
         if cur is None:
             return None, None, None
-        return self._ofs_uv(cur), self._ofs, ("ofs", self._ofs, self._tag)
+        return self._ofs_uv(cur), self._ofs, ("ofs", self._ofs, self._tag, self._read)
 
     def _model(self):
         """The gridded layer at the boat: the OFS where it has water, else the PacIOOS window. (field, label)."""
@@ -10073,10 +10074,15 @@ class CurrentsMonitor:
             print("[currents] NOAA's model server is down - %s read from its S3 copy" % tag, file=sys.stderr)
         if self._ofs != ofs:
             return None                      # the model was switched while this look ran: its cycle is the old grid's
-        if tag != self._tag or self._cur is None:
+        # ⚠ THE SAME CYCLE CAN BE ANOTHER FILE. A cycle is cached as a box round the boat under the cycle's own name, so a
+        # look from outside that box fetches the same name over again for the water she is in now. Compared by name alone,
+        # the old box stayed in memory, and she had "no model water at this position" until NOAA's next cycle.
+        read = self._cycle_file(tag)
+        if tag != self._tag or self._cur is None or read != self._read:
             try:
                 self._cur = currents.Currents(tag=tag)
                 self._tag = tag
+                self._read = read
                 self._box_at = (lat, lon)
                 print("[currents] cycle %s (%s .. %s)"
                       % (tag, self._cur.start.strftime("%Y-%m-%d %H:%MZ"),
@@ -10100,6 +10106,15 @@ class CurrentsMonitor:
                     self._relook = True
                 return "%s cycle %s could not be read (%s): set aside, fetched again %s" % (self._ofs, tag, type(e).__name__, when)
         return None
+
+    @staticmethod
+    def _cycle_file(tag):
+        """Which data file the cache holds for `tag`: its time and size, which change when it is fetched again. None: no file."""
+        try:
+            st = (currents.CACHE / ("%s_uv.bin.gz" % tag)).stat()
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None
 
     def _set_aside(self, tag):
         """A cycle's cache files renamed .unreadable, so no look returns it again; the names moved, for the log."""

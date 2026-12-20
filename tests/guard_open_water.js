@@ -286,6 +286,7 @@ function guardWorld() {
   let aisKoDrawn = [], aisKoNote = null, aisKoStale = false, aisKoBlind = false, aisKoBlindSaid = false, aisKoWantedAt = 0;
   let aisKoUnplaced = []; const aisKoUnplacedSaid = new Map();   // NOT PLACED (2026-12-13): the page's own two
   let aisTorn = false;
+  const trafficSilent = () => null;                     // the AIS feed is heard here: its silence is tests/ais_stall.js
   const AIS_RETURN_BACK_M = 100, AIS_RETURN_DWELL_MS = 4000, AIS_AROUND_STEP_M = 5;
   const logClient = (kind, data) => { posts.push({ kind, data }); };
   let escCourse = null;

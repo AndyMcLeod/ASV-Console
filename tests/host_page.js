@@ -96,7 +96,7 @@ const FUNCS = ["hostBlock", "hostPc", "hostDur", "hostSpan", "hostWakeWords", "h
   "hostArmWords", "hostBar", "hostSleepCovers", "hostCheck", "wakeLockWanted", "wakeLockTick", "wakeLockShown",
   "supHeldCause", "supHeldSay", "supervising", "showBanner", "takeDownBanner", "swapBanner", "sayUnlessAlarm", "flashNote",
   "alertCardTidy", "clockHMS", "stallWatch", "supervisorSlept"];
-const SURFACES = ["guardBar", "guardOffBar", "lockBar", "awakeBar", "batteryBar", "recBar", "encbanner", "note"];
+const SURFACES = ["guardBar", "trafficBar", "guardOffBar", "lockBar", "awakeBar", "batteryBar", "recBar", "encbanner", "note"];
 const T = 1790300000;                          // when the PC went to sleep (epoch seconds)
 
 // opts: hostname (the address the page was reached at), view (the read-only port), role ("controls"), navigator:

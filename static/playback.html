@@ -1335,6 +1335,7 @@ function fmtGuardLevel(e){
   else if(e.act === false && e.level && e.level !== "off") bits.push("watching only (not armed, or E-STOP)");
   if(e.ais_caused) bits.push("AIS" + (e.her_mmsi != null ? " " + e.her_mmsi : ""));
   if(e.grant) bits.push("berth grant");
+  if(e.traffic) bits.push("traffic not watched (AIS " + (e.traffic === "error" ? "failing" : "silent") + ")");
   return bits.join(" · ") + (e.why ? " — " + String(e.why).slice(0, 160) : "");
 }
 // A chart band in words: NOAA's key with `enc_` cut off, and its finest band in American (the page's bandWord, the review

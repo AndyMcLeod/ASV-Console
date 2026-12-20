@@ -463,7 +463,8 @@ her home from it); LINK LOST stops the run and says so, and LINK RESTORED says s
 check her, then ARM; a second console on the same port exits saying so instead of serving nothing; the
 states' speed zones never hold a chart read past 6 s (a slow service's tiles arrive behind the answer, said
 as still being read); the current readout keeps refreshing while NOAA's model server is slow (the look goes
-on behind it, said), and an unreadable cycle is set aside and fetched again; an E-STOP is taken from any tab
+on behind it, said), an unreadable cycle is set aside and fetched again, and a boat moved out of the water a
+cycle was read for has it read again where she is now; an E-STOP is taken from any tab
 but released only from the supervising one; a session log that cannot be written says so once and stops
 rather than silently (since 2026-12-12 it does not stop: the file is opened again and what happens meanwhile
 is held and written late - *Session recording*, under "Using it"); and a sleeping laptop no longer moves the
@@ -1827,6 +1828,9 @@ covering the alert does not bury it: the next try raises it again. One dry sourc
 populating one is not a stall, and a feed reporting an error is its own state. A minute is far
 outside a healthy feed's quiet: measured on the console's own subscription box, New Castle and
 Lewes deliver about a report a second, and Cape Canaveral, the sparsest, went 30 s at most.
+While a run is in progress the guard says it too: an amber **TRAFFIC NOT WATCHED** bar stands on the
+ALERTS card for as long as the feed is silent or failing, and the session record carries it beside the
+guard's level. The guard still watches the chart and the vessels last heard, and does nothing different.
 
 ## Using it
 

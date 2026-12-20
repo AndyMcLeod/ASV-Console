@@ -398,7 +398,7 @@ check("8b. the bar is in the ALERTS card, above the banner slot, hidden until it
       + "'Nothing standing' gives way to",
       () => cardStart >= 0 && /<div class="recbar" id="recBar"><\/div>\s*<div class="encbanner" id="encbanner">/.test(CARD)
             && (H.match(/id="recBar"/g) || []).length === 1 && /\.recbar\{[^}]*background:var\(--bad\)[^}]*display:none;\}/.test(H)
-            && /\["#guardBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"\]/.test(grab("alertCardTidy")),
+            && /\["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"\]/.test(grab("alertCardTidy")),
       () => "in the card: " + /id="recBar"/.test(CARD) + "; styled: " + /\.recbar\{/.test(H));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");

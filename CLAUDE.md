@@ -179,6 +179,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`tests/survey_table.js` 25b-25e). **The card's drawing shows the way it will be run**, punched or not: a solid ring
   at its start, a dashed ring at its end, an arrowhead on each run (`drawPatDirection`, read off `patternWaypoints`;
   25f-25j).
+- **2026-12-20: two faults an overnight watch of a run found.** The guard read clear for hours on an AIS feed that was
+  connected and sending nothing: a run now stands an amber TRAFFIC NOT WATCHED bar, and the silence is in the
+  `guard_level` (`traffic`) and `ais_model` (`silent`) records; it is said, and commands nothing (`trafficSilent`,
+  `trafficSay`, `tests/ais_stall.js` 6-7). And a boat moved out of the forecast's cached box read no current until NOAA's
+  next cycle: the same cycle fetched again for her new water is read now (`CurrentsMonitor._cycle_file`,
+  `tests/currents.py` 6f).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
