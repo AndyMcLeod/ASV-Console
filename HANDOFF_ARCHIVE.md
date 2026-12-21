@@ -73,6 +73,8 @@ passed. Of the five that failed, `console_log.py` 14 read the old log line (its 
 `chart_read_stall.py` 2 is a timing check that missed under the run's load (12 of 12 twice, run alone). The other three
 fail the same checks on master `26b058c` in that workspace, so not from this change: `log_survives.py` 18-20,
 `mission_record.py` 4b and `storage_watch.py` (it crashes making its link). None of them reads the AIS code.
+Landed as `618ee60` with the hook skipped at the operator's word ("commit"), those three failing the same checks on
+master in the same workspace and the AIS suites passing, and pushed to the branch.
 
 **Left, and open:**
 - The heartbeat list is not measured on the feed. Boston Harbor lies inside the Provincetown subscription (1.5 deg
