@@ -1634,6 +1634,78 @@ def _plan_digest(doc):
                                      default=str).encode("utf-8")).hexdigest()
 
 
+_LOG_LOSS = object()                # in the recorder's queue: the mark of records it could not hold (SessionLogger._loss_mark)
+_LOG_PART_RE = re.compile(r"^(asv_.+?)\.part([0-9]{3,})\.jsonl$")
+
+
+def log_part_name(session_name, n):
+    """The file name of part `n` of the session recorded as `session_name` (asv_<id>.jsonl): the first part IS the
+    session's name, so a session that never rolled is one file named as it always was; part n > 1 is
+    asv_<id>.part<nnn>.jsonl, three digits at least (SessionLogger.ROLL_S)."""
+    if n <= 1:
+        return session_name
+    stem = session_name[:-len(".jsonl")] if session_name.endswith(".jsonl") else session_name
+    return "%s.part%03d.jsonl" % (stem, n)
+
+
+def log_session_of(name):
+    """(session name, part number) of a recording's file name - a compressed part (.jsonl.gz) is its .jsonl's - or None
+    for a name that is not a recording's. Any asv_*.jsonl is a session of its own, its first part."""
+    base = name[:-3] if name.endswith(".gz") else name
+    if not (base.startswith("asv_") and base.endswith(".jsonl")):
+        return None
+    m = _LOG_PART_RE.match(base)
+    if m:
+        return m.group(1) + ".jsonl", int(m.group(2))
+    return base, 1
+
+
+def log_sessions(names):
+    """{session name: [(part number, file name), ...] in part order} of the recordings among `names`. A part kept both
+    plain and compressed - a compression pass that stopped between the copy and the removal - is its plain file."""
+    out = {}
+    for n in sorted(names):                 # .jsonl sorts before its .jsonl.gz
+        s = log_session_of(n)
+        if s is None:
+            continue
+        out.setdefault(s[0], {}).setdefault(s[1], n)
+    return {k: [(p, v[p]) for p in sorted(v)] for k, v in out.items()}
+
+
+def log_session_paths(log_dir, name, plain=False):
+    """The files of the session `name` in `log_dir`, oldest part first (plain=True: the uncompressed parts alone), or []
+    - a folder that cannot be listed has none."""
+    try:
+        names = [n for n in os.listdir(log_dir) if (log_session_of(n) or (None,))[0] == name
+                 and not (plain and n.endswith(".gz"))]
+    except OSError:
+        return []
+    return [p for p in (os.path.join(log_dir, f) for _n, f in log_sessions(names).get(name, [])) if os.path.isfile(p)]
+
+
+def _parts_tail(paths, n):
+    """(the last `n` bytes of the plain files `paths` read as ONE file, oldest first; whether the read began inside it -
+    its first line is then cut). A part that ends mid-line ends its line here, so the next part's first record stands
+    alone. Raises OSError as open does."""
+    chunks, need, cut = [], n, False
+    for p in reversed(paths):
+        with open(p, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            start = max(0, size - need)
+            f.seek(start)
+            b = f.read()
+        if chunks and b and not b.endswith(b"\n"):
+            b += b"\n"
+        chunks.append(b)
+        need -= size - start
+        if start > 0:
+            cut = True
+            break
+        if need <= 0:
+            break
+    return b"".join(reversed(chunks)), cut
+
+
 LOG_PLACES_KEEP = 64                # bases kept in a session's places (the newest): a label, not a history
 
 
@@ -1754,6 +1826,41 @@ class SessionLogger:
     GAP_BATCH_N = 200               # held lines written between two takes of the lock
     GAP_KINDS_MAX = 32              # kinds counted by name in lost_kinds (a page names its own); the rest are "other"
     CLOSE_WAIT_S = 3.0              # close() gives its last try this long at a time, while lines go into the file
+    # ⚠ NO CALLER WRITES THE FILE: A QUEUE AND ONE WRITER THREAD (2026-12-21; item 4 of the corrective plan of that day).
+    # On 20 Dec a 19-hour run grew its session log to 178 MB, and each time a watcher copied the open file on the PC the
+    # console's loop stood still for the length of the copy: 4.9, 5.3 and 6.4 s at 106, 124 and 142 MB, telemetry gaps
+    # of 5.2, 7.2 and 8.3 s, and host_load's work_ms_worst to match. The loop was a writer: every state(), every command
+    # and every page record wrote its line where it was made, and a write the file system held held the caller.
+    #   * _write MAKES THE LINE AND PUTS IT ON A BOUNDED QUEUE, and that is all a caller does: no file call, no wait on a
+    #     lock a file call holds, no line on the console's window. The queue's own lock is held for a list operation.
+    #   * ONE WRITER THREAD (`log-writer`, _writer_loop) takes the records in order and does the file work: the write,
+    #     the roll to the next part, and through a gap the hold, as before (_put). The file is tried again by the
+    #     recorder's reopen thread, as before - so while an open takes its time to fail the writer goes on moving
+    #     records from the queue into the hold, which keeps events before samples (GAP_EVENT_B) where a queue alone
+    #     would lose either.
+    #   * A FULL QUEUE NEVER WAITS: the record is lost and counted, by kind, with the events counted apart. QUEUE_B
+    #     bytes of lines of every kind, QUEUE_EVENT_B more of events alone - the hold's own rule. On 20 Dec's figures
+    #     (178 MB in 19 h, 2.6 KB/s) the queue holds about 25 minutes, against a measured stall of 6.4 s. While records
+    #     are being lost the recorder is NOT RECORDING on the frame (status: QUEUE_WHY); once the queue takes records
+    #     again ONE `log_gap` record marks the hole, at the place in the file where it was (_loss_put), and after a
+    #     loss the streams start whole again, as after a gap that lost records. A loss inside a file gap is that gap's.
+    #   * close() DRAINS THE QUEUE FIRST, waiting CLOSE_WAIT_S at a time for as long as the writer is taking records,
+    #     then closes as before. sync() waits for the writer to take what was handed to it before the call.
+    # ⚠ A PART AN HOUR (ROLL_S). The open file is the only one a copy can stall; a part closed is never written again, so
+    # it can be copied while the console runs. The FIRST PART KEEPS THE SESSION'S NAME, asv_<id>.jsonl, so a session of
+    # under an hour is one file named as it always was; the next are asv_<id>.part002.jsonl, part003, ... (log_part_name).
+    # The hours are the session's own: one ROLL_S after the session started on this PC's clock, and every ROLL_S after
+    # that. The writer rolls before the first record MADE past a part's hour (each record carries the clock as it went
+    # into the queue: a writer running behind carries nothing over), and closes an idle part at its hour (the next opens
+    # with the next record). Every record is in exactly one part, in the order it was made; a gap's held lines go
+    # into the part being written when the gap began. `path` stays the session's name - the first part - for everything
+    # that names the session (the manifest, /api/logs, the recording before this one); `part_path` is the open part.
+    # tests/log_writer.py
+    QUEUE_B = 4 << 20               # bytes of lines waiting for the writer, of every kind ...
+    QUEUE_EVENT_B = 1 << 20         # ... and this many more of events alone, past which an event is lost too
+    QUEUE_WHY = "the session log was not taking records as fast as they were made: the recorder's queue was full"
+    ROLL_S = 3600.0                 # a part of the session log is this long; the next one starts at the session's next hour
+    ROLL_POLL_S = 1.0               # an idle writer looks at the clock this often, so an idle part closes at its hour
     # ⚠ THE GUARD'S RUNGS, TOTALED PER RUN (2026-12-13; the plan of 2026-12-12, G2). The supervising page posts each change
     # of its clearance guard's rung as client:guard_level, and nothing added them up: a run that had the guard OFF for a
     # third of its time said nothing of it in its own run_end - the figure was one row among tens of thousands. Each
@@ -1781,8 +1888,33 @@ class SessionLogger:
     GUARD_TABS_MAX = 8              # posting tabs remembered (a reload is a new tab); the oldest not holding goes first
     GUARD_CHANGES_MAX = 16          # a tab's rung changes held, oldest first: a count walks those since the run's last frame
 
-    def __init__(self, enabled=True, log_dir=LOG_DIR, quiet_after_s=LOG_QUIET_AFTER_S):
+    def __init__(self, enabled=True, log_dir=LOG_DIR, quiet_after_s=LOG_QUIET_AFTER_S, roll_s=None, clock=None):
         self._lock = threading.Lock()
+        # THE QUEUE (see QUEUE_B): [(kind, t, line, rec, the roll's clock as it went in)] oldest first, its bytes, and its
+        # own lock - held by a caller for a list operation only, never across a file call. _q_in / _q_out count what went
+        # in and what the writer has finished with (sync, close). _q_loss: the records the queue could not hold since it last took one, or None.
+        # _w_item is the record the writer has taken and not finished; _w_noted, whether it has counted toward the
+        # session's places yet (places()).
+        self._q = collections.deque()
+        self._q_b = 0
+        self._q_cv = threading.Condition(threading.Lock())
+        self._q_in = 0
+        self._q_out = 0
+        self._q_loss = None
+        self._w_item = None
+        self._w_noted = True
+        self._w_stop = False
+        self._writer = None
+        # THE PARTS (see ROLL_S): `clock` is the roll's clock alone (a suite hands it one it moves by hand); records keep
+        # the time they were made. _roll_at is when the open part's hour ends; _between, that the last part closed at its
+        # hour and the next opens with the next record.
+        self.clock = clock if callable(clock) else time.time
+        self.roll_s = float(self.ROLL_S if roll_s is None else roll_s)
+        self._t0 = self.clock()
+        self._roll_at = self._t0 + self.roll_s
+        self._part = 1
+        self._between = False
+        self.part_path = None
         # ⚠ QUIET (Andy, 2026-09-25: "once the model is complete and the ASV is back home, wait 10 minutes
         # and stop the simulation so the file does not grow with useless information. Do not log again until
         # a new mission is planned"). A sim boat holding at home writes a telemetry line a second all night
@@ -1861,6 +1993,9 @@ class SessionLogger:
         if self.enabled:
             self.session_id = time.strftime("%Y%m%d-%H%M%S")
             self.path = os.path.join(log_dir, "asv_%s.jsonl" % self.session_id)
+            self.part_path = self.path
+            # ⚠ THE FIRST PART IS OPENED HERE, as the recorder is made at startup - before the loop runs, and so that main()
+            # can say at once whether it is recording. Every later open (a roll, a reopen) is on the recorder's threads.
             try:
                 os.makedirs(log_dir, exist_ok=True)
                 # line-buffered append: each event is on disk immediately, so a
@@ -1872,6 +2007,8 @@ class SessionLogger:
                 # page on its own (status).
                 with self._lock:
                     self._gap_open(e, round(time.time(), 3))
+            with self._q_cv:
+                self._writer_start()
 
     @staticmethod
     def _say(line):
@@ -1882,6 +2019,8 @@ class SessionLogger:
             pass
 
     def _write(self, kind, payload, routine=False):
+        """The record made and handed to the writer (see QUEUE_B). ⚠ THIS IS ALL A CALLER DOES: the loop that flies the
+        boat is one of them, and a file the system is holding - a copy of it being made - held the loop with it."""
         if not self.enabled or self._closed:
             return
         if routine and self.quiet:
@@ -1895,12 +2034,11 @@ class SessionLogger:
             line = json.dumps(rec, default=str) + "\n"
         except (ValueError, TypeError):
             return
-        say = None
-        with self._lock:
+        with self._q_cv:
             # ⚠ A ROUTINE RECORD ASKS AGAIN UNDER THE LOCK. The env, targets and incident writers run on threads
             # of their own, and quiet_on() raises the flag BEFORE it writes `log_quiet`: asked here, no routine
             # line can land after that record, whichever thread got the lock first. (And a record the quiet rule
-            # drops is not a record LOST: it is asked before the gap below counts anything.)
+            # drops is not a record LOST: it is asked before anything below counts one.)
             if routine and self.quiet:
                 return
             # ⚠ NOTHING FOLLOWS A SESSION'S END (2026-12-12). A thread still writing as the console shuts down - a
@@ -1908,45 +2046,289 @@ class SessionLogger:
             # after `session_end`; and close() now waits on a last try at the file while a gap stands, which made that
             # window seconds wide. How a session ended is read from its last record (_prev_tail), so a session that
             # closed was called cut short at the next start. Only a gap's own record follows the end (_gap_close).
+            # Asked as the record goes into the queue: the queue's order is the file's.
             if self._closed or self._ended:
                 return
             if kind == "session_end":
                 self._ended = True
+            self._enqueue(kind, rec, line)
+
+    @staticmethod
+    def _slim(kind, rec):
+        """What the writer needs of a record beside its line: its time - and the whole record for the two kinds that
+        step where the session ran (place_step). The rest of a record is not kept alive in the queue."""
+        return rec if kind in ("port", "run_start") else {"t": rec["t"]}
+
+    def _enqueue(self, kind, rec, line):
+        """Under _q_cv: the record onto the queue - or, past its bound, LOST and counted (see QUEUE_B). Never a wait.
+        The first record taken after a loss is preceded by the loss's own mark, so its `log_gap` goes where the hole is."""
+        sample = kind in self.GAP_SAMPLE_KINDS
+        room = self.QUEUE_B + (0 if sample else self.QUEUE_EVENT_B)
+        t = rec["t"]
+        if self._q and self._q_b + len(line) > room:
+            ql = self._q_loss
+            if ql is None:
+                ql = self._q_loss = {"from": t, "lost": 0, "lost_ev": 0, "kinds": {}, "lost_from": t, "lost_to": t}
+            ql["lost"] += 1
+            ql["lost_to"] = t
+            if not sample:
+                ql["lost_ev"] += 1
+            k = kind if (kind in ql["kinds"] or len(ql["kinds"]) < self.GAP_KINDS_MAX) else "other"
+            ql["kinds"][k] = ql["kinds"].get(k, 0) + 1
+            return
+        self._loss_mark(t)
+        self._q.append((kind, t, line, self._slim(kind, rec), self.clock()))
+        self._q_b += len(line)
+        self._q_in += 1
+        self._q_cv.notify_all()
+        if self._writer is None:
+            self._writer_start()
+
+    def _loss_mark(self, t):
+        """Under _q_cv: the records lost since the queue last took one, marked in the queue at time `t` - the end of
+        the hole - for the writer to write as one `log_gap` (_loss_put). Nothing when none were lost."""
+        m, self._q_loss = self._q_loss, None
+        if m is not None:
+            m["to"] = t
+            self._q.append((_LOG_LOSS, t, "", m, self.clock()))
+            self._q_in += 1
+            self._q_cv.notify_all()
+
+    def _writer_start(self):
+        """Under _q_cv: the writer thread, started when there is none. ⚠ ONE THE SYSTEM REFUSES IS ASKED FOR AGAIN AT THE
+        NEXT RECORD, as the reopen thread is (_reopener_start): records wait in the queue meanwhile, to its bound."""
+        if self._writer is not None or not self.enabled:
+            return
+        t = threading.Thread(target=self._writer_loop, daemon=True, name="log-writer")
+        try:
+            t.start()
+        except RuntimeError:                # "can't start new thread"
+            return
+        self._writer = t
+
+    def _writer_loop(self):
+        """The writer thread: every record, in the order it went into the queue, through _put; and an idle part closed
+        at its hour (_roll_idle). It ends when close() has stopped it and the queue is empty."""
+        while True:
+            item = None
+            with self._q_cv:
+                while not self._q:
+                    if self._w_stop:
+                        return
+                    wait = self._idle_wait()
+                    if wait is not None and wait <= 0:
+                        break
+                    self._q_cv.wait(wait)
+                if self._q:
+                    item = self._q.popleft()
+                    self._q_b -= len(item[2])
+                    self._w_item = item
+                    self._w_noted = False
+            try:
+                if item is None:
+                    self._roll_idle()
+                else:
+                    self._put(*item)
+            except Exception:               # noqa: BLE001 - this thread is the recording: it does not end on a surprise
+                pass
+            if item is not None:
+                with self._q_cv:
+                    self._w_item = None
+                    self._w_noted = True
+                    self._q_out += 1
+                    self._q_cv.notify_all()
+
+    def _idle_wait(self):
+        """Under _q_cv, the queue empty: how long the writer may wait for a record - to the open part's hour, looked at
+        again every ROLL_POLL_S (a clock handed in is moved by hand) - or None while no part is open to close."""
+        if self._f is None or self._gap is not None or self._closed:
+            return None
+        return min(self._roll_at - self.clock(), self.ROLL_POLL_S)
+
+    def sync(self, timeout=5.0):
+        """Wait until the writer has taken every record handed to the recorder before this call - written it, held it
+        in a gap, or found the session closed. True when it has; False at `timeout`. Never needed for the recording
+        itself: close() drains the queue on its own. A reader in this process that wants what was just recorded asks."""
+        with self._q_cv:
+            want = self._q_in
+            return self._q_cv.wait_for(lambda: self._q_out >= want, timeout)
+
+    def _part_due(self, now):
+        """Under the lock: the open part's hour is over at `now`."""
+        return self._f is not None and self._gap is None and now >= self._roll_at
+
+    def _roll_next(self, now):
+        """Under the lock: the hour of the part that opens next - the session's next hour after `now`. A PC that slept
+        through several opens ONE part when it wakes."""
+        if self.roll_s > 0:
+            k = math.floor((now - self._t0) / self.roll_s) + 1
+            self._roll_at = max(self._t0 + k * self.roll_s, self._roll_at)
+            while self._roll_at <= now:      # a clock that read the same twice: still past `now`
+                self._roll_at += self.roll_s
+
+    def _roll_check(self, ck):
+        """The writer thread, before a record made at `ck` (the roll's clock as it went into the queue) is written: the
+        open part closed when its hour is over, and the next part opened when one is due (a roll, or the part closed idle
+        at its hour). ⚠ BY WHEN THE RECORD WAS MADE, NOT WHEN IT IS WRITTEN: what was made in an hour is in that hour's
+        part however far behind the writer runs - a writer held for a minute at 59:30 does not carry 59:30's records over. ⚠ THE OPEN AND THE CLOSE ARE OUTSIDE THE
+        LOCK, as the reopen thread's are. A next part that cannot be opened is a GAP, the same as a refused write: the
+        record goes into the hold, and the reopen thread tries that part's file."""
+        if self.roll_s <= 0:
+            return
+        with self._lock:
+            if self._closed or self._gap is not None:
+                return
+            old = None
+            if self._part_due(ck):
+                old, self._f = self._f, None
+                self._between = True
+                self._roll_next(ck)
+            nxt = (self._part + 1) if (self._f is None and self._between) else None
+        if old is not None:
+            try:
+                old.close()
+            except Exception:               # noqa: BLE001 - a handle the system has already let go: its lines are in
+                pass
+        if nxt is None:
+            return
+        path = os.path.join(self._log_dir, log_part_name(os.path.basename(self.path), nxt))
+        f = err = None
+        try:
+            os.makedirs(self._log_dir, exist_ok=True)
+            f = open(path, "a", encoding="utf-8", buffering=1)
+        except OSError as e:
+            err = e
+        say = None
+        with self._lock:
+            if self._closed:
+                pass
+            elif self._f is None and self._between and self._gap is None:
+                self._part, self.part_path, self._between = nxt, path, False
+                if f is not None:
+                    self._f, f = f, None
+                    self._roll_next(ck)
+                else:
+                    say = self._gap_open(err, round(time.time(), 3))
+        if f is not None:                   # the session closed meanwhile: this part is not the recorder's
+            try:
+                f.close()
+            except Exception:               # noqa: BLE001
+                pass
+        if say:
+            self._say(say)
+
+    def _roll_idle(self):
+        """The writer thread, the queue empty at the open part's hour: the part is closed now, so it can be copied, and
+        the next opens with the next record. Nothing is made for an hour with nothing in it."""
+        with self._lock:
+            if not self._part_due(self.clock()) or self._closed:
+                return
+            old, self._f = self._f, None
+            self._between = True
+            self._roll_next(self.clock())
+        try:
+            old.close()
+        except Exception:                   # noqa: BLE001
+            pass
+
+    def _put(self, kind, t, line, rec, ck):
+        """The writer thread: one record into the file - or, in a gap, into the hold (_gap_take). A loss's mark is
+        written as its own `log_gap` (_loss_put)."""
+        if kind is _LOG_LOSS:
+            return self._loss_put(rec, ck)
+        self._roll_check(ck)
+        say = None
+        with self._lock:
+            try:
+                if self._closed:
+                    return
+                if self._gap is None:
+                    err = None
+                    if self._f is not None:
+                        try:
+                            self._f.write(line)
+                        except (OSError, ValueError) as e:  # ValueError: a handle closed underneath - a refusal too
+                            err = e
+                        else:
+                            self._last_ok_t = t
+                            self._note_place(kind, rec)
+                            return
+                    # ⚠ THE WRITE WAS REFUSED: A GAP OPENS (see REOPEN_WAITS). It said so once and stopped for the rest
+                    # of the session (the 2026-10-16 review, finding 27) - which is how 7 hours of a passage went
+                    # unrecorded after a sleep.
+                    say = self._gap_open(err, t)
+                elif self._reopener is None:
+                    self._reopener_start()      # the thread the system refused when the gap opened
+                self._gap_take(kind, rec, line)
+            finally:
+                self._w_noted = True
+        if say:
+            self._say(say)
+
+    def _loss_put(self, m, ck):
+        """The writer thread: the queue's loss `m` (see _loss_mark) written as ONE `log_gap` record, in time order - its
+        own time is the hole's end - with the same bookkeeping as a gap's close: counted on the frame, and the streams
+        started whole again. In a gap it is that gap's: one hole, one record. A file that refuses it opens a gap."""
+        self._roll_check(ck)
+        say = done = None
+        with self._lock:
+            if self._closed:
+                return
             if self._gap is None:
+                rec = {"t": m["to"], "iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(m["to"])),
+                       "kind": "log_gap", "from": m["from"], "to": m["to"], "last_t": self._last_ok_t,
+                       "why": self.QUEUE_WHY, "held": 0, "lost": m["lost"], "lost_kinds": dict(m["kinds"]),
+                       "lost_from": m["lost_from"], "lost_to": m["lost_to"], "tries": 0}
                 err = None
                 if self._f is not None:
                     try:
-                        self._f.write(line)
-                    except (OSError, ValueError) as e:  # ValueError: a handle closed underneath - a refusal too
+                        self._f.write(json.dumps(rec) + "\n")
+                    except (OSError, ValueError) as e:
                         err = e
                     else:
                         self._last_ok_t = rec["t"]
-                        self._note_place(kind, rec)
-                        return
-                # ⚠ THE WRITE WAS REFUSED: A GAP OPENS (see REOPEN_WAITS). It said so once and stopped for the rest
-                # of the session (the 2026-10-16 review, finding 27) - which is how 7 hours of a passage went
-                # unrecorded after a sleep.
-                say = self._gap_open(err, rec["t"])
-            elif self._reopener is None:
-                self._reopener_start()      # the thread the system refused when the gap opened
-            self._gap_take(kind, rec, line)
+                        done = self._gap_done(m["from"], m["to"], self.QUEUE_WHY, m["lost"], 0)
+                if done is None:
+                    say = self._gap_open(err, round(time.time(), 3))
+            if done is None:
+                self._gap_merge(self._gap, m)
         if say:
             self._say(say)
+        if done is not None:
+            self._say("[log] %d record(s) made over %.1f s were never written: the session log was not taking records "
+                      "as fast as they were made, and the recorder's queue was full - %s"
+                      % (done["lost"], done["to"] - done["from"], self.part_path))
+            if done["lost"] and callable(self.mission_source) and not self._reopen_stop.is_set():
+                threading.Thread(target=self.write_mission, args=("log_gap",), daemon=True).start()
+
+    def _gap_merge(self, g, m):
+        """Under the lock: the queue's loss `m` counted in the gap `g` - the hole began with the first record lost."""
+        if g is None or not m.get("lost"):
+            return
+        g["from"] = min(g["from"], m["from"])
+        g["lost_from"] = m["lost_from"] if g["lost_from"] is None else min(g["lost_from"], m["lost_from"])
+        g["lost_to"] = m["lost_to"] if g["lost_to"] is None else max(g["lost_to"], m["lost_to"])
+        g["lost"] += m["lost"]
+        g["lost_ev"] += m["lost_ev"]
+        for k, n in m["kinds"].items():
+            kk = k if (k in g["kinds"] or len(g["kinds"]) < self.GAP_KINDS_MAX) else "other"
+            g["kinds"][kk] = g["kinds"].get(kk, 0) + n
 
     def _gap_open(self, err, now):
         """Under the lock: the dead handle is set aside, the gap begins, and the recorder's own thread is started on
         the file. Answers the line for the console's window.
         ⚠ THE DEAD HANDLE IS NOT CLOSED HERE. Closing it writes what it still holds - the refused line may reach the
-        drive then - and that is a file call: this is the writer's thread, which makes none. The recorder's thread
-        lets it go before it looks at the file (_reopen_once)."""
+        drive then - and that is a file call: the writer thread holds the write lock here, and goes on moving records
+        from the queue into the hold. The reopen thread lets it go before it looks at the file (_reopen_once)."""
         f, self._f = self._f, None
+        self._between = False
         why = _oserr_words(err) if err is not None else "the file was not open"
         self._gap = {"from": now, "why": why, "tries": 0, "lost": 0, "lost_ev": 0, "kinds": {}, "lost_from": None,
                      "lost_to": None, "held": [], "held_b": 0, "late": 0, "flying": 0, "last_t": self._last_ok_t,
                      "dead": f}
         self._reopener_start()
         return ("[log] the session log cannot be written (%s): NOT RECORDING - the console holds what it can and "
-                "keeps trying to open %s again" % (why, self.path))
+                "keeps trying to open %s again" % (why, self.part_path))
 
     def _reopener_start(self):
         """Under the lock, a gap standing: the recorder's own thread, started when there is none.
@@ -2005,7 +2387,7 @@ class SessionLogger:
         cut = landed = False
         want = first.encode("utf-8") if first else b""
         try:
-            with open(self.path, "rb") as r:
+            with open(self.part_path, "rb") as r:
                 size = r.seek(0, os.SEEK_END)
                 if size > 0:
                     n = min(size, len(want) + 3)    # the line, a CR before its LF, and the end of the line before it
@@ -2020,7 +2402,7 @@ class SessionLogger:
                         landed = lines[-2] + b"\n" == want
         except FileNotFoundError:
             pass                            # the folder went and the file with it: a new file, at the same path
-        f = open(self.path, "a", encoding="utf-8", buffering=1)
+        f = open(self.part_path, "a", encoding="utf-8", buffering=1)
         if cut:
             try:
                 f.write("\n")
@@ -2082,7 +2464,7 @@ class SessionLogger:
             with self._lock:
                 return self._gap is None or self._closed
         self._say("[log] recording again after %.1f s: %d record(s) written late, %d lost - %s"
-                  % (closed["to"] - closed["from"], closed["held"], closed["lost"], self.path))
+                  % (closed["to"] - closed["from"], closed["held"], closed["lost"], self.part_path))
         self.prev_ask()
         if closed["lost"] and callable(self.mission_source) and not self._reopen_stop.is_set():
             # the plan on disk again, as at a wake - read off this thread's lock, on a thread of its own. ⚠ NOT WHEN
@@ -2146,12 +2528,17 @@ class SessionLogger:
         self._f = f
         self._gap = None
         self._last_ok_t = now
+        return self._gap_done(g["from"], now, g["why"], g["lost"], g["late"])
+
+    def _gap_done(self, frm, to, why, lost, held):
+        """Under the lock, a gap's record in the file: the gap counted on the frame (last_gap, gaps, lost), and after one
+        that lost records the streams started whole again. Answers the gap closed. (The queue's losses too, _loss_put.)"""
         # ⚠ last_gap BEFORE gaps: status() reads both without the lock, and the page says "recording again" when the
         # count rises, from last_gap - raised first, one frame could carry the new count with the gap before's numbers.
-        self.last_gap = {"from": g["from"], "to": now, "why": g["why"], "lost": g["lost"], "held": g["late"]}
-        self.lost_total += g["lost"]
+        self.last_gap = {"from": frm, "to": to, "why": why, "lost": lost, "held": held}
+        self.lost_total += lost
         self.gaps += 1
-        if g["lost"]:
+        if lost:
             # ⚠ THE STREAMS START WHOLE AGAIN, as after a wake: records of the gap are gone, so the next frame is a
             # full snapshot, the environment is written in full, and the targets restart from a keyframe (`wakes` is
             # what the target stream reads) - a contact that left in the hole would otherwise stay in a replay.
@@ -2210,13 +2597,20 @@ class SessionLogger:
         and the records lost in them; last_gap; prev - the recording before this one, when it ended without a close.
         ⚠ NO PATH AND NO FOLDER IN IT: the frame is served to the read-only port's viewers too.
         ⚠ READ WITHOUT THE LOCK: the frame is built four times a second, and a writer may be holding the lock on a
-        slow drive. Each value is read once; a count a moment old is the worst of it."""
+        slow drive. Each value is read once; a count a moment old is the worst of it.
+        ⚠ RECORDS THE QUEUE IS LOSING ARE A FAULT TOO (QUEUE_WHY): not on, held the records waiting in the queue - until
+        it takes one again, when its `log_gap` follows. A part closed at its hour with the next not yet opened is on."""
         g = self._gap
-        out = {"on": bool(self.enabled and not self._closed and self._f is not None and g is None),
+        ql = self._q_loss
+        out = {"on": bool(self.enabled and not self._closed and (self._f is not None or self._between) and g is None
+                          and ql is None),
                "wanted": self.wanted, "fault": None, "gaps": self.gaps, "lost": self.lost_total}
         if g is not None:
             out["fault"] = {"since": g["from"], "why": g["why"], "held": len(g["held"]), "lost": g["lost"],
                             "lost_events": g["lost_ev"], "tries": g["tries"]}
+        elif ql is not None and not self._closed:
+            out["fault"] = {"since": ql["from"], "why": self.QUEUE_WHY, "held": len(self._q), "lost": ql["lost"],
+                            "lost_events": ql["lost_ev"], "tries": 0}
         lg = self.last_gap
         if lg is not None:
             out["last_gap"] = dict(lg)
@@ -2241,9 +2635,20 @@ class SessionLogger:
 
     def places(self):
         """The bases this session has been at so far ([{id, name, runs}], a copy) - the `session_summary` record's, and
-        the live recording's label in /api/logs. From the records written and those a gap is holding to write."""
+        the live recording's label in /api/logs. From the records written and those a gap is holding to write.
+        ⚠ AND THOSE STILL IN THE QUEUE, the writer's own included until it has counted it (_w_noted): main() makes the
+        summary right behind a port switch or a run's start, before the writer has taken them. (The queue's lock is
+        asked inside the write lock, never the other way: no caller holds it while it waits on a file.)"""
         with self._lock:
-            return [dict(p) for p in self._places]
+            out = [dict(p) for p in self._places]
+            with self._q_cv:
+                items = list(self._q)
+                if self._w_item is not None and not self._w_noted:
+                    items.insert(0, self._w_item)
+        for kind, _t, _line, rec, _ck in items:
+            if kind in ("port", "run_start"):
+                place_step(out, kind, rec)
+        return out
 
     def routine(self, kind, payload):
         """Record one ROUTINE stream record (env, targets, track_info, incident). ⚠ DROPPED WHILE QUIET, BY THIS CALL:
@@ -2760,8 +3165,12 @@ class SessionLogger:
         went into the file in that time: a long hold going onto a slow card is written to its end, and an open the
         system is taking a minute to refuse - the try in flight's, or this last one's own - costs the shutdown one
         wait. (A try that answers after the close writes nothing more: _drain asks _closed before every line.)
+        ⚠ THE QUEUE IS DRAINED FIRST (_drain_queue): the session's end is in it, behind whatever the loop made last, and
+        it is the writer's to write - or, in a gap, to hold for the last try below. A writer the file is not answering is
+        given CLOSE_WAIT_S without taking a record, as a dead drive is, and what it never took is said.
         Nothing is written, and no gap opens, after this."""
         self._reopen_stop.set()             # the recorder's thread tries no more
+        self._drain_queue()
         if self._gap is not None and not self._closed:
             done = threading.Event()
 
@@ -2793,6 +3202,13 @@ class SessionLogger:
         finally:
             if got:
                 self._lock.release()
+        with self._q_cv:
+            # the writer ends once the queue is empty; what is left in it was never taken, and is never written now
+            self._w_stop = True
+            left = sum(1 for it in self._q if it[0] is not _LOG_LOSS)
+            left += sum(it[3]["lost"] for it in self._q if it[0] is _LOG_LOSS)
+            left += self._q_loss["lost"] if self._q_loss is not None else 0
+            self._q_cv.notify_all()
         if f is not None:
             try:
                 f.close()
@@ -2800,12 +3216,35 @@ class SessionLogger:
                 pass
         if not got:
             self._say("[log] the session ended with the session log not answering: a record was still being written "
-                      "to %s, and what followed it was not written" % self.path)
+                      "to %s, and what followed it was not written%s"
+                      % (self.part_path, (" (%d record(s) more)" % left) if left else ""))
         elif g is not None:
             # (what a try in flight had put in the file from the batch it was on is not among the never written)
             self._say("[log] the session ended NOT RECORDING: %d record(s) made since the session log could not be "
                       "written were never written to %s"
-                      % (max(0, len(g["held"]) - g["flying"]) + g["lost"], self.path))
+                      % (max(0, len(g["held"]) - g["flying"]) + g["lost"] + left, self.part_path))
+        elif left:
+            self._say("[log] the session ended with %d record(s) never written to %s: the session log was not taking "
+                      "them" % (left, self.part_path))
+
+    def _drain_queue(self):
+        """close(), first: the writer takes everything in the queue - a loss not yet marked is marked now, so it is
+        written - waited for CLOSE_WAIT_S at a time for as long as it is taking records. False when it took none in
+        all that time: the file is not answering, and the close goes on without it."""
+        with self._q_cv:
+            self._loss_mark(round(time.time(), 3))
+            want = self._q_in
+            if self._q and self._writer is None:
+                self._writer_start()
+            seen = self._q_out
+        while True:
+            with self._q_cv:
+                if self._q_cv.wait_for(lambda: self._q_out >= want, self.CLOSE_WAIT_S):
+                    return True
+                out = self._q_out
+            if out == seen:
+                return False
+            seen = out
 
 
 # The live recorder. Created in main() (so --help / --fetch-charts don't spawn a
@@ -13673,31 +14112,49 @@ def _gz_raw_size(path):
 def list_logs():
     """Newest-first list of session recordings in LOG_DIR (name/size/mtime). A recording compressed by
     compress_old_logs is listed ONCE, under its own .jsonl name, with compressed:true and what it takes on disk - so
-    the playback page names and fetches it exactly as it did before it was compressed."""
-    out, seen = [], set()
+    the playback page names and fetches it exactly as it did before it was compressed.
+    ⚠ A SESSION IN PARTS IS ONE ROW (2026-12-21, SessionLogger.ROLL_S): under the session's name, the size of all its
+    parts, the time of its newest, `parts` their count, and the label and places read across them - /api/log?file= of
+    that name serves the parts in order as one recording. A session that never rolled is listed as it always was."""
+    out = []
     try:
-        names = sorted(os.listdir(LOG_DIR))     # .jsonl sorts before .jsonl.gz: an interrupted pass lists the original
+        names = os.listdir(LOG_DIR)
     except OSError:
         return out
-    for name in names:
+    live_name = os.path.basename(LOG.path) if (LOG is not None and getattr(LOG, "path", None)) else None
+    for base, parts in log_sessions(names).items():
+        files = []
+        for _n, name in parts:
+            p = os.path.join(LOG_DIR, name)
+            try:
+                files.append((name, p, os.stat(p)))
+            except OSError:
+                continue
+        if not files:
+            continue
+        name, p, stat = files[0]
         gz = name.endswith(".gz")
-        base = name[:-3] if gz else name
-        if not (base.startswith("asv_") and base.endswith(".jsonl")) or base in seen:
-            continue
-        p = os.path.join(LOG_DIR, name)
-        try:
-            stat = os.stat(p)
-        except OSError:
-            continue
-        seen.add(base)
         row = {"name": base, "size": stat.st_size, "mtime": stat.st_mtime}
         if gz:
             row["compressed"], row["on_disk"] = True, stat.st_size
             row["size"] = _gz_raw_size(p) or stat.st_size
-        row.update(_log_label(p, base, stat.st_size, stat.st_mtime))
+        if len(files) > 1:
+            sizes = [((_gz_raw_size(fp) or st.st_size) if fn.endswith(".gz") else st.st_size) for fn, fp, st in files]
+            row["size"] = sum(sizes)
+            row["mtime"] = max(st.st_mtime for _fn, _fp, st in files)
+            if any(fn.endswith(".gz") for fn, _fp, _st in files):
+                row["compressed"], row["on_disk"] = True, sum(st.st_size for _fn, _fp, st in files)
+            row["parts"] = len(files)
+        row.update(_log_label(p, base, stat.st_size, stat.st_mtime))     # the head: the first part's
         # where it RAN (2026-11-10): the live recording from its own logger, every other from its file (_log_places)
-        live = LOG is not None and LOG.path and os.path.basename(LOG.path) == base and not gz
-        row["places"] = places_label(LOG.places()) if live else _log_places(p, base, stat.st_size, stat.st_mtime)
+        live = LOG is not None and live_name == base and not gz
+        if live:
+            row["places"] = places_label(LOG.places())
+        elif len(files) > 1:
+            row["places"] = _log_places(p, base, stat.st_size, stat.st_mtime,
+                                        parts=[(fp, st.st_size, st.st_mtime) for _fn, fp, st in files])
+        else:
+            row["places"] = _log_places(p, base, stat.st_size, stat.st_mtime)
         out.append(row)
     out.sort(key=lambda r: r["mtime"], reverse=True)
     return out
@@ -13807,16 +14264,15 @@ def places_label(places):
 
 
 def _summary_places(path):
-    """The places of the `session_summary` record in a plain recording's last PREV_TAIL_B, or None without one."""
+    """The places of the `session_summary` record in a plain recording's last PREV_TAIL_B, or None without one. `path`
+    may be a session's plain parts in order: their last PREV_TAIL_B read as one file (_parts_tail) - the summary is
+    written a record before the session's end, which may have rolled into a part of its own."""
     try:
-        with open(path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            start = max(0, f.tell() - PREV_TAIL_B)
-            f.seek(start)
-            lines = f.read().split(b"\n")
+        tail, cut = _parts_tail(path if isinstance(path, (list, tuple)) else [path], PREV_TAIL_B)
     except OSError:
         return None
-    if start > 0 and lines:
+    lines = tail.split(b"\n")
+    if cut and lines:
         lines = lines[1:]                      # the first line of a tail is cut
     for ln in reversed(lines):
         if b'"session_summary"' not in ln:
@@ -13865,15 +14321,22 @@ def _head_places(path, gz):
     return places
 
 
-def _log_places(path, name, size, mtime):
-    """`places` for one recording (places_label), kept per (path, size, mtime) as _log_label's are."""
-    key = (path, size, mtime)
+def _log_places(path, name, size, mtime, parts=None):
+    """`places` for one recording (places_label), kept per (path, size, mtime) as _log_label's are. `parts`: a session's
+    [(path, size, mtime), ...] in order, the first being `path` - the summary is read from the tail of its plain parts
+    together, the head from its first."""
+    key = (path, size, mtime) if not parts else tuple(parts)
     with _LOG_PLACES_LOCK:
         hit = _LOG_PLACES.get(key)
     if hit is not None:
         return list(hit)
     gz = path.endswith(".gz")
-    found = None if gz else _summary_places(path)      # a .gz is read from the start or not at all
+    if parts:
+        last_gz = parts[-1][0].endswith(".gz")
+        plain = [p for p, _s, _m in parts if not p.endswith(".gz")]
+        found = None if last_gz else _summary_places(plain)
+    else:
+        found = None if gz else _summary_places(path)      # a .gz is read from the start or not at all
     out = places_label(found if found is not None else _head_places(path, gz))
     with _LOG_PLACES_LOCK:
         if len(_LOG_PLACES) > 4096:
@@ -13906,6 +14369,32 @@ def read_log_text(path):
             return f.read()
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         return f.read()
+
+
+def safe_log_parts(name):
+    """The files a client-supplied recording name is served from, oldest first, or None - safe_log_path's guard.
+    ⚠ A SESSION'S NAME SERVES THE WHOLE SESSION (2026-12-21, SessionLogger.ROLL_S): every part of it in order, each
+    stored either way, so playback reads a session that rolled as the one recording it is. A part's own name
+    (asv_<id>.part<nnn>.jsonl) serves that part alone."""
+    base = os.path.basename(name or "")
+    if base != name or not (base.startswith("asv_") and base.endswith(".jsonl")):
+        return None
+    if log_session_of(base)[1] > 1:
+        p = safe_log_path(base)
+        return [p] if p else None
+    return log_session_paths(LOG_DIR, base) or None
+
+
+def read_log_parts_text(paths):
+    """The text of a recording's parts read as one, in order (read_log_text each). A part that ends mid-line - a
+    console stopped hard in a write - ends its line here, so the next part's first record is not joined to it."""
+    out = []
+    for p in paths:
+        t = read_log_text(p)
+        if out and out[-1] and not out[-1].endswith("\n"):
+            out[-1] += "\n"
+        out.append(t)
+    return "".join(out)
 
 
 # The page's ES modules (static/js/*.js). SAME GUARD SHAPE AS safe_log_path, and for the
@@ -14660,13 +15149,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _serve_log(self):
-        # /api/log?file=asv_<ts>.jsonl -> the raw JSONL recording (read-only).
+        # /api/log?file=asv_<ts>.jsonl -> the raw JSONL recording (read-only): every part of a session that rolled, in
+        # order (safe_log_parts).
         q = urllib.parse.parse_qs(self.path.split("?", 1)[1])
-        p = safe_log_path((q.get("file") or [""])[0])
-        if not p:
+        ps = safe_log_parts((q.get("file") or [""])[0])
+        if not ps:
             return self._send(404, json.dumps({"error": "log not found"}))
         try:
-            data = read_log_text(p)             # served as the recording either way - compressed is not a second format
+            data = read_log_parts_text(ps)      # served as the recording either way - compressed is not a second format
         except (OSError, EOFError, gzip.BadGzipFile, zlib.error) as e:
             return self._send(500, json.dumps({"error": str(e)}))
         self._send(200, data, "application/x-ndjson; charset=utf-8")
@@ -15749,7 +16239,9 @@ def _fmt_mb(mb):
     return ("%.1f GB" % (mb / 1024.0)) if mb >= 1024 else ("%d MB" % round(mb))
 
 
-_LOG_NAME_RE = re.compile(r"^asv_[0-9]{8}-[0-9]{6}\.jsonl$")   # a session recording, and nothing else in logs/
+# a session recording - a part of one included (SessionLogger.ROLL_S: each part is compressed by its own age, and read
+# back with the rest of its session either way) - and nothing else in logs/
+_LOG_NAME_RE = re.compile(r"^asv_[0-9]{8}-[0-9]{6}(\.part[0-9]{3,})?\.jsonl$")
 
 
 def _compress_one(path, st):
@@ -15812,6 +16304,8 @@ def compress_old_logs(now=None, budget_s=None):
     cut = now - STORAGE_OLD_DAYS * 86400.0
     started = time.monotonic()
     current = os.path.abspath(LOG.path) if (LOG is not None and getattr(LOG, "path", None)) else None
+    # every part of the session being recorded is passed over, not its open part alone (SessionLogger.ROLL_S)
+    live = (log_session_of(os.path.basename(current)) or (None,))[0] if current else None
     try:
         names = sorted(os.listdir(LOG_DIR))
     except OSError:
@@ -15824,7 +16318,7 @@ def compress_old_logs(now=None, budget_s=None):
             st = os.stat(path)
         except OSError:
             continue
-        if st.st_mtime >= cut or os.path.abspath(path) == current:
+        if st.st_mtime >= cut or os.path.abspath(path) == current or (live and log_session_of(name)[0] == live):
             continue
         if (out["files"] or out["failed"]) and time.monotonic() - started >= budget:
             out["left"] += 1
@@ -17990,22 +18484,27 @@ def _prev_scan(log_dir, own_path, port=None):
     verification run, or called a verification console still running a crash. With `port`, the newest file whose
     session_start names that port (its head, as /api/logs reads it) - and not one that never served (another console
     already held the port). port=None is the newest file of any."""
+    # ⚠ A SESSION IN PARTS IS ONE RECORDING HERE TOO (2026-12-21, SessionLogger.ROLL_S): named by its first part, its
+    # port read from that part's head, how it ended from the tail of its last (_prev_tail reads them as one file) - and
+    # this console's own session is passed over whole, every part of it.
     try:
-        own = os.path.basename(own_path or "")
-        names = sorted(n for n in os.listdir(log_dir) if n.startswith("asv_") and n.endswith(".jsonl") and n != own)
+        own = (log_session_of(os.path.basename(own_path or "")) or (None,))[0]
+        sessions = log_sessions(n for n in os.listdir(log_dir) if n.startswith("asv_") and n.endswith(".jsonl"))
     except OSError:
         return None, False
+    names = sorted(n for n in sessions if n != own)
     if not names:
         return None, True
     if port is None:
         return _prev_tail(log_dir, names[-1]), True
     for name in reversed(names[-PREV_SCAN_N:]):
-        path = os.path.join(log_dir, name)
+        first = sessions[name][0][1]
+        path = os.path.join(log_dir, first)
         try:
             st = os.stat(path)
         except OSError:
             continue
-        if _log_label(path, name, st.st_size, st.st_mtime).get("port") != port:
+        if _log_label(path, first, st.st_size, st.st_mtime).get("port") != port:
             continue
         out = _prev_tail(log_dir, name)
         if out.pop("never_served", False):
@@ -18015,16 +18514,14 @@ def _prev_scan(log_dir, own_path, port=None):
 
 
 def _prev_tail(log_dir, name):
-    """The end of one recording, read from its last PREV_TAIL_B: how it ended, and the run it was on."""
+    """The end of one recording, read from its last PREV_TAIL_B: how it ended, and the run it was on. A session in
+    parts is read across them, its last PREV_TAIL_B as one file: its end may have rolled into a part of its own."""
     out = {"name": name, "ended_clean": False, "last_t": None, "last_kind": None, "run": None, "armed": None,
            "behavior": None, "wp_index": None, "wp_total": None}
     try:
-        with open(os.path.join(log_dir, name), "rb") as f:
-            f.seek(0, os.SEEK_END)
-            size = f.tell()
-            start = max(0, size - PREV_TAIL_B)
-            f.seek(start)
-            tail = f.read()
+        tail, cut = _parts_tail(log_session_paths(log_dir, name, plain=True) or [os.path.join(log_dir, name)],
+                                PREV_TAIL_B)
+        start = 1 if cut else 0
     except OSError as e:
         # ⚠ WITHOUT THE PATH (2026-12-12): this goes into the next recording's manifest, and recordings are served to
         # the read-only port's viewers - str(e) ends with the file's whole path, a state folder under a user's

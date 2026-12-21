@@ -379,6 +379,8 @@ def _no_nan(c):
 
 def records(lg, strict=False):
     out = []
+    if callable(getattr(lg, "sync", None)):
+        lg.sync(10.0)                             # the recorder's writer thread has written what it was handed
     with open(lg.path, "r", encoding="utf-8") as f:
         for line in f:
             if line.strip():

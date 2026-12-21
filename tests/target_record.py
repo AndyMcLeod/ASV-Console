@@ -115,8 +115,12 @@ def _no_nan(s):
 
 def read(log, strict=False):
     """Every record in a SessionLogger's file. STRICT (check 9b) fails on a NaN or Infinity in any line; the other reads
-    take what Python's json takes, so a non-finite line is that check's failure and not a crash hiding the rest."""
+    take what Python's json takes, so a non-finite line is that check's failure and not a crash hiding the rest.
+    The recorder's writer thread is waited for first (SessionLogger.sync, 2026-12-21): a caller only hands it the
+    record."""
     out = []
+    if callable(getattr(log, "sync", None)):
+        log.sync(10.0)
     with open(log.path, "r", encoding="utf-8") as f:
         for line in f:
             if line.strip():

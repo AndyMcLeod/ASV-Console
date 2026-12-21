@@ -6626,7 +6626,9 @@ and outcome code, interleaved with a telemetry trace of the same state the brows
 sees (a full snapshot on every transition, plus a ~1 Hz position/heading/speed/
 battery sample in between). It works identically in sim and against a real VCU.
 Passwords are redacted; the file is append-only and line-buffered, so a crash or
-kill still leaves a complete record. It's on by default (both sim and live);
+kill still leaves a complete record up to the last line its writer thread wrote (it runs
+milliseconds behind the console; a kill loses what was still waiting in its queue, a clean
+stop writes it). It's on by default (both sim and live);
 `--no-log` disables it, and `logs/console.log` with it. `logs/` is gitignored.
 
 **A recording that cannot be written is not over (2026-12-12).** A passage of 14 hours was recorded
@@ -6676,6 +6678,27 @@ write was tried. Now a refused write opens a **gap**, and the recording goes on:
 
 Keep the console's folder (or `--state-dir`) on a fixed drive: a memory card or a USB drive can drop
 out when the PC sleeps (`tests/log_survives.py`, `tests/rec_pill.js`, `tests/playback_cards.js` 9b-9d).
+
+**The console never waits on its recording, and the recording is kept in parts (2026-12-21).** On 20 Dec
+a 19-hour run grew its session log to 178 MB, and each time a watcher on the PC copied the open file the
+console's loop stood still for the length of the copy: 4.9, 5.3 and 6.4 s, telemetry gaps of 5.2 to
+8.3 s. Every caller of the recorder wrote its own line, the loop among them.
+
+- **A caller only hands its record over.** It goes on a bounded queue, and one writer thread of the
+  recorder's own writes it - and through a gap holds it, as above. A copy of the file holds the writer,
+  never the loop: the frames go on at 4 Hz.
+- **A full queue never waits.** About 4 MB of records can wait (some twenty-five minutes of a passage at
+  that day's rate), events 1 MB more. Past that a record is lost and counted: the page says NOT
+  RECORDING while records are being lost, and one `log_gap` record marks the hole where it was, with
+  the queue's why. After it the streams start whole again.
+- **A part an hour.** The first part is the session's own file, `asv_<ts>.jsonl`; each hour of the
+  session after that starts `asv_<ts>.part002.jsonl`, `part003` and on. A part is by when its records
+  were made, every record is in exactly one part, in order, and an hour with nothing in it makes no
+  file. A part that is no longer being written is closed: it can be copied while the console runs.
+- **A session in parts is one recording**: `/api/logs` lists it once under the session's name with
+  the size of all its parts and `parts`, `/api/log?file=` serves its parts in order, playback plays it
+  whole, the recording before this one is read across its parts, and each part is compressed by its
+  own age. A clean stop drains the queue before the file is closed (`tests/log_writer.py`).
 
 **The PC is held awake while she runs, and a sleep is recorded (2026-12-13).** The same passage
 lost half its record to the PC sleeping under the console, and nothing said so: the run loop cuts
@@ -6773,7 +6796,7 @@ folder that is a link or junction is measured and named by the drive it leads to
 
 **Old recordings are compressed, and that is the only retention there is.** On the same thread,
 a session recording older than 30 days is gzipped in place: `asv_<ts>.jsonl` becomes
-`asv_<ts>.jsonl.gz` and keeps its own date. Measured on a real `logs/`: 118 recordings, 309.6 MB
+`asv_<ts>.jsonl.gz` and keeps its own date (each part of a session by its own age). Measured on a real `logs/`: 118 recordings, 309.6 MB
 to 8.9 MB, about 35x. **It is still the same record, and it still opens the same way** -
 `/api/logs` lists it under its own name at the size of the RECORD (read to its end once, in the
 background: one cut short by a failed copy is listed at its bytes on disk, never at what its last

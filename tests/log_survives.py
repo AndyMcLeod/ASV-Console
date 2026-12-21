@@ -208,8 +208,18 @@ def new_log(waits=FAST, log_dir=None, **kw):
     return lg
 
 
+def caught_up(lg, limit=10.0):
+    """The recorder's writer has taken every record handed to it so far (SessionLogger.sync). ⚠ SINCE 2026-12-21 A
+    CALLER ONLY HANDS ITS RECORD OVER: the writer thread writes it, holds it in a gap or finds the session closed, so a
+    check that reads the file, the recorder's account or its gap waits for that first - every helper below does. (A
+    recorder with no sync is taken as one that writes where it is called.)"""
+    fn = getattr(lg, "sync", None)
+    return fn(limit) if callable(fn) else True
+
+
 def lines_of(lg):
     """The file's lines as they stand (a recording on Windows ends each with CR LF: the CR is not part of a line)."""
+    caught_up(lg)
     with open(lg.path, "rb") as f:
         return [x.rstrip("\r") for x in f.read().decode("utf-8", "replace").split("\n")]
 
@@ -237,7 +247,8 @@ def gaps_in(lg):
 
 
 def st(lg):
-    """The recorder's own account of itself, {} from one that gives none."""
+    """The recorder's own account of itself, {} from one that gives none - once its writer has caught up."""
+    caught_up(lg)
     try:
         s = lg.status()
     except Exception:                      # noqa: BLE001
@@ -276,6 +287,7 @@ class Dead:
 
 
 def kill(lg, err=(22, "Invalid argument")):
+    caught_up(lg)                          # what was handed over before is written: the handle dies after it
     try:
         lg._f.close()
     except Exception:                      # noqa: BLE001
@@ -414,6 +426,7 @@ check("1. a write that is refused is not the end of the recording: the file is o
       lambda: "recording again %s; enabled %s; file: %s" % (ok1, L1.enabled, kinds(L1)))
 L1b = new_log()
 L1b.event("one")
+caught_up(L1b)
 L1b._f.close()                               # the handle closed underneath it: the write raises ValueError, not OSError
 L1b.event("two")
 ok1b = settled(L1b)
@@ -548,8 +561,11 @@ check("4g. the recorder's account is read without the write lock: the frame is b
 L4h = new_log()
 L4h.event("one")
 dead4h = kill(L4h)
-L4h.event("two")                             # the refused write: this thread opens the gap
+gate4h = Gate(L4h)                           # (shut: the file is not opened again before the handle is looked at)
+L4h.event("two")                             # the refused write: the writer opens the gap
+caught_up(L4h)
 at4h = (dead4h.writes, L4h._f)
+gate4h.open()
 ok4h = settled(L4h)
 check("4h. the handle the failure left is let go by the recorder's own thread, never the writer's: closing it writes "
       "what it still holds, and that is a file call - on a drive that takes its time to refuse, the loop that flies "
@@ -637,6 +653,7 @@ gate5e = Gate(L5e)
 kill(L5e)
 for _k in range(400):
     L5e._write("telemetry", {"n": _k, "pad": "x" * 200})
+caught_up(L5e)
 big5e = sum(len(x) for x in L5e._gap["held"]) if L5e._gap else -1
 gate5e.open()
 settled(L5e)
@@ -776,6 +793,7 @@ check("6c. the recorder's thread is the only way back, and it does not end on a 
       lambda: "alive %s; recording again %s; %s" % (alive6c, ok6c, kinds(L6c)))
 L6d = new_log()
 L6d.event("before")
+caught_up(L6d)
 L6d._f = Lands(L6d._f)                       # the next write reaches the drive, and is reported refused
 L6d.command("/api/cmd/estop", {}, 200)
 ok6d = settled(L6d)
@@ -804,6 +822,7 @@ L6f.event("ev", k=7)
 gate6f = Gate(L6f)
 kill(L6f)
 L6f.event("other")
+caught_up(L6f)
 with open(L6f.path, "ab") as _f:             # the file now ends with a LONGER line whose last bytes are the held line's
     _f.write(b'{"pad": 1}' + L6f._gap["held"][0].encode("utf-8"))
 gate6f.open()
@@ -815,6 +834,7 @@ check("6f. only the WHOLE last line counts as already written: a file whose last
 
 L6h = new_log()
 L6h.event("before")
+caught_up(L6h)
 try:
     L6h._f.close()
 except Exception:                          # noqa: BLE001
@@ -829,6 +849,7 @@ gate6h.open()
 ok6h = settled(L6h)
 L6h2 = new_log()                             # ... and a file that opens at the FIRST try
 L6h2.event("before")
+caught_up(L6h2)
 try:
     L6h2._f.close()
 except Exception:                          # noqa: BLE001
@@ -1200,6 +1221,7 @@ check("10j. ... in a gap too, where the close waits on its last try at the file:
 L10k = new_log()
 L10k.CLOSE_WAIT_S = 0.3
 L10k.event("one")
+caught_up(L10k)                              # "one" is in the file; the write that stalls is the next one
 _hold10k = threading.Event()
 
 
@@ -1399,10 +1421,12 @@ try:
     kill(L12f)
     try:
         L12f.event("two")                    # the gap opens, and the system refuses the recorder its thread
+        caught_up(L12f)                      # (the writer thread has met the refusal while it is still in force)
     except Exception as _e:                  # noqa: BLE001 - raised into the writer: the check says so
         err12f = "%s: %s" % (type(_e).__name__, _e)
     mid12f = (getattr(L12f, "_reopener", "missing"), fault(L12f).get("held"))
     L12f.event("three")                      # the next record asks for the thread again
+    caught_up(L12f)
 finally:
     threading.Thread.start = _real_start
 ok12f = settled(L12f)
@@ -1442,6 +1466,7 @@ try:
     gate14 = Gate(L14)
     kill(L14)
     L14._write("telemetry", {"n": 1})
+    caught_up(L14)
     A.LOG = L14
     f14b = A.ENGINE.state()
     gate14.open()

@@ -7,8 +7,9 @@ instant. Playback is **read-only** — a review tool that reconstructs a run fro
 its recording. It can never command a boat.
 
 It is the consumer of the **session recorder** (see `README_SIM.md` §9): every run
-writes an append-only JSONL log to `logs/asv_<timestamp>.jsonl`; playback reads
-those files back. A recording made before the mission record (2026-11-05) still
+writes an append-only JSONL log to `logs/asv_<timestamp>.jsonl`, in parts of an hour
+(`asv_<timestamp>.part002.jsonl` and on, since 2026-12-21); playback reads a session's
+parts back as one recording. A recording made before the mission record (2026-11-05) still
 plays; §6 says what it lacks.
 
 ---
@@ -191,8 +192,8 @@ Playback adds three GET routes; none of them can change console state:
 | Route | Returns |
 |---|---|
 | `GET /playback` | The playback page. |
-| `GET /api/logs` | Newest-first list of recordings: `{name, size, mtime}`, and the picker's labels, read from the head of each file (never the whole file): `port`, `mode`, `vessel` and `base`, and `places`, the names of the bases its runs started at (the live recording's from the console's own logger; another's from the `session_summary` in its last 64 KB, else from its head as far as its first run). The command line is read, not served (an older recording carries its own raw). An older recording is labeled from its `session_start` command line and first `connect`. |
-| `GET /api/log?file=asv_<ts>.jsonl` | The raw JSONL of one recording. The filename is validated to a bare `asv_*.jsonl` basename inside `logs/` (no path traversal). |
+| `GET /api/logs` | Newest-first list of recordings: `{name, size, mtime}` - a session in parts is ONE row under its first part's name, with the size of all its parts, the time of its newest and `parts`, their count - and the picker's labels, read from the head of each file (never the whole file): `port`, `mode`, `vessel` and `base`, and `places`, the names of the bases its runs started at (the live recording's from the console's own logger; another's from the `session_summary` in its last 64 KB, else from its head as far as its first run). The command line is read, not served (an older recording carries its own raw). An older recording is labeled from its `session_start` command line and first `connect`. |
+| `GET /api/log?file=asv_<ts>.jsonl` | The raw JSONL of one recording: every part of the session, in order (a part cut mid-line ends its line there). A part's own name (`asv_<ts>.part002.jsonl`) serves that part alone. The filename is validated to a bare `asv_*.jsonl` basename inside `logs/` (no path traversal). |
 
 ---
 

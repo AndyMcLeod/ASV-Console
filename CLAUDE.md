@@ -193,6 +193,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the operating area (`--ais-heartbeat`, default the nearest of `AIS_HEARTBEATS`) keeps a live feed from reading silent;
   its vessels never reach the registry (`AisstreamSource._sort`). A stall's reconnects wait 60 s doubling to 15 min,
   reset by a vessel report (`stall_wait`, `tests/ais_stall.py` 7-9, `tests/ais_restart.py` 10b).
+- **2026-12-21: a recorder a reader cannot stall** (item 4 of the corrective plan of 2026-12-21; staged on
+  `feat/recorder-thread-roll`, not merged). A caller only hands its record to a bounded queue; one writer thread
+  (`log-writer`) writes it, so a copy of the open file holds the writer, never the loop. A full queue loses and counts,
+  says NOT RECORDING meanwhile and one `log_gap` after (`QUEUE_B`, `QUEUE_WHY`). The log rolls each hour of the session:
+  `asv_<id>.jsonl`, then `asv_<id>.part002.jsonl` and on (`ROLL_S`, `log_part_name`), and every reader reads a session
+  in parts as one (`log_sessions`, `safe_log_parts`, `_parts_tail`). `close()` drains the queue (`tests/log_writer.py`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

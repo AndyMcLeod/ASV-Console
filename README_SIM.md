@@ -533,6 +533,10 @@ curl -s -X POST localhost:8791/api/vessel -d '{"id":"ben_cworker4"}'  # switch (
 
 Every run — sim **or** real — is recorded to `logs/asv_<timestamp>.jsonl`, an
 append-only, line-delimited JSON event stream created fresh each server launch.
+It is written by a thread of the recorder's own through a bounded queue, so no
+caller - the 4 Hz loop least of all - waits on the file, and it rolls into a part
+each hour of the session: `asv_<timestamp>.part002.jsonl`, `part003` and on, read
+back as one recording (`tests/log_writer.py`).
 The built-in **playback** viewer replays it (see `README_PLAYBACK.md`). Since
 2026-11-05 the file describes the whole mission, not only its motion and its
 commands: which hull, which base, which build, the plan on disk, what the link was
@@ -666,7 +670,7 @@ Inspect the latest recording (kinds histogram):
 ```bash
 python -c "import json,collections,glob; f=sorted(glob.glob('logs/*.jsonl'))[-1]; \
 c=collections.Counter(json.loads(l)['kind'] for l in open(f,encoding='utf-8')); \
-print(f, dict(c))"
+print(f, dict(c))"            # the newest PART of the newest session
 ```
 
 **Playback.** These recordings are replayed by the built-in **playback viewer** at

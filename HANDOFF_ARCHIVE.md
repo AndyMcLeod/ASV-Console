@@ -18,6 +18,122 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — A RECORDER A READER CANNOT STALL: A WRITER THREAD, A BOUNDED QUEUE, AND A PART AN HOUR
+
+Item 4 of the corrective plan of 2026-12-21, priority 1: "A recorder a reader cannot stall: write the session log from a
+background thread with a bounded queue, and roll the file each hour so closed parts can be copied. Copies of the open log
+on 20 Dec blocked the console loop 4.9, 5.3 and 6.4 s (106, 124, 142 MB)." The operator gave no decisions beyond the
+plan's text; where a choice had to be made the least disruptive one was taken, each one line to change, listed under
+Decided here. Made from master `088bbc9` on the branch `feat/recorder-thread-roll`.
+
+**1. No caller writes the session log.** `_write` makes the line and puts it on a bounded queue, under the queue's own
+lock (`_enqueue`, `_q_cv`): no file call, no wait on the write lock. One writer thread, `log-writer` (`_writer_loop`),
+takes the records in order and does the file work in `_put`: the write, the roll, and through a gap the hold, as before.
+The reopen thread (`log-reopen`) still tries the file in a gap, so while an open takes its time to fail the writer goes
+on moving records from the queue into the hold, which keeps events before samples. The first part is opened as the
+recorder is made, at startup, before the loop runs. Measured in-process with the Engine's own loop recording to a file
+whose writes were held 3 s (the hook's run): 16 frames in the 3 s, the longest gap 0.25 s, `LOG.state()` at worst
+0.2 ms (`tests/log_writer.py` 1d-1e). With the write made on the caller's thread again (the first mutant) both fail.
+
+**2. A full queue never waits.** `QUEUE_B` is 4 MB of lines of every kind, `QUEUE_EVENT_B` 1 MB more of events (the
+hold's own rule). On 20 Dec's figures (178 MB in 19 h, 2.6 KB/s) that is about 25 minutes, against a measured stall of
+6.4 s. Past it a record is lost and counted by kind, the events apart. While records are being lost the frame's
+`log_state.fault` says so (`why` is `QUEUE_WHY`, `held` the records waiting in the queue, `tries` 0), so the page's
+NOT RECORDING pill and bar come up with no change to the page. The first record taken after a loss goes in behind a
+mark, and the writer writes ONE `log_gap` record there (`_loss_put`): `from` and `lost_from` the first record lost,
+`to` and its own `t` the time the queue took a record again, `last_t` the record before it, `held` 0, `tries` 0. It is
+counted as a file gap is (`_gap_done`: `gaps`, `lost`, `last_gap`) and after it the streams start whole again. A loss
+that reaches the writer while a file gap stands is that gap's (`_gap_merge`): one hole, one record. The console's
+window is told once a hole.
+
+**3. A part an hour.** The first part keeps the session's name, `asv_<id>.jsonl`; then `asv_<id>.part002.jsonl`,
+`part003` and on, three digits at least (`log_part_name`). A part ends `ROLL_S` (3600 s) after the session started and
+at each hour of the session after that, on the PC's clock. The roll is by when a record was made: each queued record
+carries the clock as it went in (`_roll_check`), so a writer that runs behind carries nothing into the next part. A part
+with nothing to write is closed at its hour (`_roll_idle`), and an hour with nothing in it makes no file. A PC that
+slept through hours opens one part when it wakes, to the session's next hour (`_roll_next`). A part that cannot be
+opened at the roll is a gap at that part's path. Every record is in exactly one part, in order; a gap's held lines go
+into the part being written when it began. `LOG.path` stays the first part and names the session everywhere (the
+manifest, `/api/logs`, the recording before this one); `part_path` is the open part.
+
+**4. Every reader of the session log reads a session in parts as one.** Found by search, in the console:
+`list_logs`, `_log_label`, `_log_places` / `_summary_places` / `_head_places`, `safe_log_path` / `read_log_text` /
+`_serve_log`, `_prev_scan` / `_prev_tail`, `prev_unclosed_still` / `_log_head_addr`, `prev_late`, `compress_old_logs` /
+`_LOG_NAME_RE` / `check_gz_sizes` and the storage watch's count; the playback page through `/api/logs` and `/api/log`;
+and the suites that list a logs folder (`mission_record`, `log_quiet`, `state_dir`, `ask_card`, `sim_buoys`,
+`http_contract`), each reading a session of under an hour, one file as before. New: `log_session_of`, `log_sessions`,
+`log_session_paths`, `_parts_tail`, `safe_log_parts`, `read_log_parts_text`. `/api/logs` lists a session once under its
+first part's name, with the size of all its parts, the time of its newest and `parts`; `/api/log?file=` of that name
+serves its parts in order, a part cut mid-line ending its line there, and a part's own name serves that part alone.
+Playback is unchanged: it reads the session whole (`tests/lib/replay_recording.js` on the served text: one run, started
+in the first part and ended in the second). The recording before this one is named by the session, read across its
+parts, with this console's own session passed over whole. A part is compressed by its own age, never a part of the
+session being recorded.
+
+**5. A clean stop drains the queue.** `close()` drains it first (`_drain_queue`), waiting `CLOSE_WAIT_S` at a time for
+as long as the writer is taking records, marks a loss not yet marked, then closes as before. A writer the file is not
+answering is given one wait, and what it never took is said on the console's window.
+
+**Tests.** `tests/log_writer.py`, new, 40 checks. The in-process suites that read the file right after a record was
+made now wait for the writer first (`SessionLogger.sync`): `tests/log_survives.py` (its helpers, and before each direct
+read of the recorder's internals), `tests/cache_writes.py` 7, `tests/host_watch.py`'s and `tests/target_record.py`'s
+readers. No check's meaning changed. `log_survives.py` 4h has a shut gate, so the handle is looked at before a reopen
+can succeed (it failed once without it), 10k a catch-up, so "one" is in the file before the write that stalls, and 12f
+a catch-up while the refused thread is in force.
+
+**Proven by mutation** on sidecar copies of the tree, one change at a time: 25 mutants against `tests/log_writer.py`,
+25 caught by named checks (the list is in the suite's header), and 3 of the code moved onto the writer thread against
+`tests/log_survives.py`, 3 caught (a refused write dropped instead of opening a gap: 1 to 6e fail, then the suite
+stops; nothing held in a gap: the same; a record taken after the session's end: 10i, 10j). The first run of the first
+mutant hung the suite: a caller writing the file itself waited on a held write nothing released. Every held write is
+now let go by a timer, so a mutant is measured and fails its checks.
+
+**Decided here** (the operator's to change):
+- The queue: 4 MB of every kind and 1 MB more of events, the hold's rule. A full queue loses and counts, never waits,
+  and is said in the gap's own terms, so the page needed no change.
+- The roll's boundary: the session's own hours from its start, on the PC's clock, not the clock's hour. A session of
+  under an hour is never split, and is one file named as it always was. A record's part is decided by when it was made.
+- The part names: the first part keeps the session's name; `.part002` and on after it.
+- At a part boundary playback shows nothing: the session plays as one recording, listed once at the size of all its
+  parts. No record marks a part's start, and a part does not start with a full state, the environment or the plan.
+- The reopen stays on the reopen thread, not the writer: while an open is slow the hold keeps events before samples.
+- The first part is opened at startup on the main thread, as before, so the console says at once whether it is
+  recording.
+
+**The hook's suites, run on the staged change in the agent's Linux workspace under Python 3.11:** 211 of 214 passed,
+`log_writer.py` 40 of 40. The first run had a fourth failure, `state_dir.py` 1b: the new suite's crash handler ended in
+`os._exit` without removing its temp folders; it removes them now, and `state_dir.py` passes. The three that fail are
+the three that fail on master `088bbc9` in the same workspace, with the same checks and the same messages (times, file
+names and temp folders apart): `log_survives.py` 18, 18b, 19 and 20, `mission_record.py` 4b, and `storage_watch.py`,
+which crashes in its clean-up. So the change is staged and not committed: the hook may be skipped only at the
+operator's word.
+
+**Why three of the recorder's suites fail on master in that workspace** (each fails identically before and after this
+change; none is a fault in the console):
+- `log_survives.py` 18-20: the second console cannot take the port the first one was killed on. The console binds
+  with `allow_reuse_address = False` (one console a port, for Windows). On Linux the killed console's connections stay
+  in TIME_WAIT for 60 s, and Linux refuses a bind over them: measured, 6 TIME_WAIT sockets on the port after the kill,
+  `[Errno 98] Address already in use` with or without SO_REUSEADDR, and the bind taken 61 s later. So the second console
+  says "port in use" and exits (18, 18b), the third starts a minute on and serves (19), and the fourth reads the third's
+  file (20).
+- `mission_record.py` 4b: the workspace's temp folder is `/tmp`, outside the home folder, and `TEMP=/tmp` makes the
+  check take "tmp" for the account's name. The manifest writes the state folder as a full path, not `~/...`. Run with
+  `TEMP`, `TMP` and `TMPDIR` under the home folder in a Windows-like `AppData/Local/Temp`, the suite passes, 33 of 33.
+- `storage_watch.py`: the crash is in the suite's clean-up, not the link: `os.rmdir` removes a Windows junction, and on
+  Linux the link is a symlink, which `rmdir` refuses (`NotADirectoryError`). Checks 1-9 pass before it.
+
+**Left, and open:**
+- Not checked on the operator's PC. The copy that held the file there is a Windows file system behavior; here it is a
+  write held in-process. `log_survives.py` 24 (Windows only) closes a real console's window and reads its session's
+  end, which now goes through the queue's drain.
+- A part read alone starts mid-stream. Starting each part with a full state, the environment in full, a targets
+  keyframe and the plan (65-140 KB) would make one readable on its own.
+- A watcher that copies the session log can copy the closed parts only: every part but the session's newest.
+- `log_survives.py` 18-20 would pass on Linux if the console set SO_REUSEADDR on systems other than Windows: Linux
+  still refuses a second listener on a port that is held, and takes a bind over a dead console's TIME_WAIT
+  connections. A console restarted on Linux within a minute of a crash meets the same refusal. Not done: another
+  system's behavior, not this item.
+
 ## 2026-12-21 — THE AIS SILENCE ESCALATED: A NOTICE AT 15 MIN, A HEARTBEAT, AND RECONNECTS THAT BACK OFF
 
 Item 3 of the corrective plan of 2026-12-21, written from the overnight watch and the daytime watch of 20 Dec. The

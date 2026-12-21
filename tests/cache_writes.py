@@ -328,11 +328,13 @@ _lg._f = _FullDisk()
 _err = io.StringIO()
 with contextlib.redirect_stderr(_err):
     _lg.event("one")
+    getattr(_lg, "sync", lambda *a: True)(10.0)      # the recorder's writer thread has met the full disk
     _t7 = time.time()
     while time.time() - _t7 < 5.0 and not (getattr(_lg, "status", dict)() or {}).get("on"):
         time.sleep(0.01)
     _lg.event("two")
     _lg.event("three")
+    getattr(_lg, "sync", lambda *a: True)(10.0)
 _said = [ln for ln in _err.getvalue().splitlines() if "[log]" in ln and "cannot be written" in ln]
 with open(_lg.path, encoding="utf-8") as _fh7:
     _kinds7 = [json.loads(_ln)["kind"] for _ln in _fh7 if _ln.strip()]
