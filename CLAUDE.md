@@ -199,8 +199,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   says NOT RECORDING meanwhile and one `log_gap` after (`QUEUE_B`, `QUEUE_WHY`). The log rolls each hour of the session:
   `asv_<id>.jsonl`, then `asv_<id>.part002.jsonl` and on (`ROLL_S`, `log_part_name`), and every reader reads a session
   in parts as one (`log_sessions`, `safe_log_parts`, `_parts_tail`). `close()` drains the queue (`tests/log_writer.py`).
-- **2026-12-21: the preflight at Start** (item 1 of the corrective plan of 2026-12-21; staged on `feat/preflight-at-start`,
-  not merged). Start asks first when HOME is open water, the plan needs more than one sortie, or a ROC is on land or off the
+- **2026-12-21: the preflight at Start** (item 1 of the corrective plan of 2026-12-21; committed as `98fa93a`
+  on `feat/preflight-at-start`, not merged). Start asks first when HOME is open water, the plan needs more than one sortie, or a ROC is on land or off the
   chart, and says when the low-fuel return fires, day or night; Confirm starts her, Cancel sends nothing
   (`static/js/preflight.js`, `startRun` / `preflightAsk`, `tests/preflight_start.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value

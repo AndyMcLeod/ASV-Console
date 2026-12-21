@@ -109,8 +109,8 @@ advice say it.
 functions stood between the Start button's handler and `startRun` (see Tests). The three that fail are the three that
 fail on master `594f2bf` in the same workspace, with the same checks: `log_survives.py` 18, 18b, 19 and 20,
 `mission_record.py` 4b, and `storage_watch.py`, which crashes in its clean-up (the reasons are in the item 4 entry
-below). So the change is staged on the branch `feat/preflight-at-start` and not committed, and not merged: the hook may
-be skipped only at the operator's word. The commit message is written and waits with it.
+below). So the change was staged on the branch `feat/preflight-at-start` and not committed: the hook may be skipped
+only at the operator's word.
 
 **Left, and open:**
 - Not checked on the operator's PC or a live page. The page's part was run lifted, against the real module and the real
@@ -122,6 +122,10 @@ be skipped only at the operator's word. The commit message is written and waits 
   a Start press. Not measured on the PC.
 - Out of scope, untouched: chart tiles of 2.0 deg (item 2), sub-tiling the survey into tank-sized groups (item 10),
   full-throttle transits (item 17), the guard in the server (item 16), the forecast cycle (item 6).
+
+Landed as `98fa93a` with the hook skipped at the operator's word ("commit item 1 with skip"), those three failing
+the same checks on master in the same workspace and the preflight's suites passing, and pushed to the branch
+`feat/preflight-at-start`. Not merged.
 
 ## 2026-12-21 — A RECORDER A READER CANNOT STALL: A WRITER THREAD, A BOUNDED QUEUE, AND A PART AN HOUR
 
