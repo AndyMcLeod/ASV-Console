@@ -137,7 +137,7 @@ change; none is a fault in the console):
 
 Landed as `4b183cd` with the hook skipped at the operator's word ("Commit now"), those three failing the same
 checks on master in the same workspace and the recorder's suites passing, and pushed to the branch
-`feat/recorder-thread-roll`. Not merged.
+`feat/recorder-thread-roll`, and merged to master at the operator's word ("Merge").
 
 ## 2026-12-21 — THE AIS SILENCE ESCALATED: A NOTICE AT 15 MIN, A HEARTBEAT, AND RECONNECTS THAT BACK OFF
 
