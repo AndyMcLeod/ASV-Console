@@ -186,7 +186,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   next cycle: the same cycle fetched again for her new water is read now (`CurrentsMonitor._cycle_file`,
   `tests/currents.py` 6f).
 - **2026-12-21: the AIS silence escalated, notify only** (item 3 of the corrective plan of 2026-12-21; the operator's words
-  are in the archive's entry; on the branch `feat/ais-silence-escalation`, to be merged on his word). After 15 min of TRAFFIC NOT
+  are in the archive's entry; merged to master from `feat/ais-silence-escalation` at his word). After 15 min of TRAFFIC NOT
   WATCHED one banner tells the operator, and a note says when the feed is heard again; nothing is commanded
   (`trafficNotice`, `TRAFFIC_NOTIFY_MS`, `tests/ais_stall.js` 8-10). Silence is the feed's: an empty range with reports
   arriving is a clear sea, and the empty card says the feed was heard (`aisFeedHeard`). A heartbeat box of busy water near

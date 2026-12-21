@@ -23,7 +23,7 @@ Four spans, after the handoffs written since:
 Item 3 of the corrective plan of 2026-12-21, written from the overnight watch and the daytime watch of 20 Dec. The
 operator's decisions: "The 15 minute suggestion is fine. Also consider that there are no contacts within the selected
 range and this could appear like a fault." And for the action: "notify only". Made from master `26b058c` on the branch
-`feat/ais-silence-escalation`, not merged: the merge is on the operator's word.
+`feat/ais-silence-escalation`, and merged to master at the operator's word ("merge and push").
 
 **1. The notice.** After 15 min of TRAFFIC NOT WATCHED without a break, `trafficSay` raises one banner in `trafficNotice`'s
 words (`TRAFFIC_NOTIFY_MS`): "⚠ TRAFFIC NOT WATCHED FOR 15 MIN — aisstream is connected but has sent no vessel report, from
@@ -74,7 +74,7 @@ passed. Of the five that failed, `console_log.py` 14 read the old log line (its 
 fail the same checks on master `26b058c` in that workspace, so not from this change: `log_survives.py` 18-20,
 `mission_record.py` 4b and `storage_watch.py` (it crashes making its link). None of them reads the AIS code.
 Landed as `618ee60` with the hook skipped at the operator's word ("commit"), those three failing the same checks on
-master in the same workspace and the AIS suites passing, and pushed to the branch.
+master in the same workspace and the AIS suites passing, pushed to the branch, then fast-forwarded onto master.
 
 **Left, and open:**
 - The heartbeat list is not measured on the feed. Boston Harbor lies inside the Provincetown subscription (1.5 deg
