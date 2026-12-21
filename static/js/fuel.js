@@ -203,8 +203,9 @@ export function fuelWatch(model, need, farM) {
  *   { used, seconds, levelEnd, turn }
  *
  * `turn` is the FIRST point, stepping FUEL_STEP_M along the route, where her projected level has come down to the
- * RTH point there: {idx, alongM, at: {e, n}, level, rth} - where the mission will be cut short and she will be sent
- * home. Null when the whole mission is flown above it (or her level is unknown).
+ * RTH point there: {idx, alongM, at: {e, n}, level, rth, seconds} - where the mission will be cut short and she will be
+ * sent home, and how long she takes to get there (the preflight at Start says when: preflight.js). Null when the whole
+ * mission is flown above it (or her level is unknown).
  */
 export function projectMission(model, legs, drift, level0, homeNeedAt) {
   const out = { used: 0, seconds: 0, levelEnd: null, turn: null };
@@ -214,7 +215,7 @@ export function projectMission(model, legs, drift, level0, homeNeedAt) {
     const need = homeNeedAt(at);
     if (!Number.isFinite(need)) return;
     const level = level0 - out.used, rth = rthLevel(model, need);
-    if (level <= rth) out.turn = { idx, alongM, at, level, rth };
+    if (level <= rth) out.turn = { idx, alongM, at, level, rth, seconds: out.seconds };
   };
   let alongM = 0;
   if (legs.length) probe(legs[0].a, legs[0].idx, 0);

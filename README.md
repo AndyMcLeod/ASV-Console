@@ -1897,6 +1897,20 @@ command a direct bearing through whatever lies between with no ladder watching; 
 the only answer that commands *less* motion rather than *different* motion, and the cost is
 that she drifts on the set while she is stopped.
 
+**Start asks first when the run starts unsafely (the preflight at Start).** Pressing Start asks
+for a confirmation when HOME is open water (no charted shore, dock, port on the list or berth
+within 1 km of it; also a HOME on the chart's land, or off the chart that was read), when the
+plan needs more than one tank (the fuel card's walk of the plan, flown sortie by sortie as the
+low-fuel rule flies it, refueled at HOME and run back out each time; it names the number of
+sorties), or when a ROC sits on land (a ship ROC or any ROC's arrival point, staged ones
+included; a shore ROC's antenna is on land by design; a ROC off the chart that was read is
+named as not checked). The same question always says when the low-fuel return is expected to
+fire: the clock time, and day or night at her expected position then. Confirm starts her;
+Cancel sends nothing. It is asked in the simulator too, only on the Start button (a survey
+row's Go-To, Continue and Re-fly ask their own question; the console's own starts are not
+held), and what it found and the answer go to the session log as `client:preflight`
+(`static/js/preflight.js`, `tests/preflight_start.js`; operations manual 11.2.2).
+
 **Before a mission, put the console's PC on mains power, and read what its lid and power button
 do.** While she is armed or a run is in progress the console holds the PC's idle timer off, and it
 says at its start and in the HISTORY list at each arm what that cannot stop: the lid and the power

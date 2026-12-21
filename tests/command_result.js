@@ -282,6 +282,8 @@ const PRELUDE = [
   "const mission = {waypoints: []};",
   // #b_start asks before it commands, and hands a paused boat to resumeRun
   "const guiConfirm = async () => true;",
+  // ... and the preflight at Start (startRun asks it first) finds nothing in this world: tests/preflight_start.js owns it
+  "const preflightAsk = async () => null;",
   "const resumeRun = async () => { out.resumed++; };",
   // the survey break-off doRTH takes at the press and banks once the RTH took (2026-10-11): tests/survey_break.js's;
   // this world has no survey under way, so there is none to take - unless a world hands one in (W.brk, 54b)

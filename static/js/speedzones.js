@@ -338,8 +338,9 @@ export const MA_HEADWAY_MAX_KN = Math.round(6 / 1.15078 * 10) / 10;   // 5.2 kn:
 export const LAW_STATE_BOXES = { NH: [-71.6, 42.69, -70.5, 43.4], ME: [-71.1, 42.9, -66.9, 47.5], MA: [-71.15, 41.2, -69.85, 42.9] };
 export const PISCATAQUA_R2 = { lat: 43.06106, lon: -70.70118 };   // Wood Island Lighted Buoy 2 (the chart, 2026-10-16)
 export const PISCATAQUA_R12 = { lat: 43.11986, lon: -70.81059 };  // Piscataqua River Buoy 12, opposite Sprague Terminal
-const SHORE_ROLES = ["land", "land_point", "land_line", "shore_line"];
-const DOCK_ROLES = ["dock", "dock_line"];
+// (exported for the preflight at Start, static/js/preflight.js: HOME at a shore is measured from this same shore)
+export const SHORE_ROLES = ["land", "land_point", "land_line", "shore_line"];
+export const DOCK_ROLES = ["dock", "dock_line"];
 const SHORE_CELL_M = 50;
 const SHORE_STEP_M = SHORE_CELL_M / 2;
 const LAW_EDGE_REACH_M = 40;                       // how far past a rule's line her distance from shore is still measured

@@ -18,6 +18,111 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — THE PREFLIGHT AT START: OPEN-WATER HOME, THE SORTIES, A ROC ON LAND, AND WHEN THE LOW-FUEL RETURN FIRES
+
+Item 1 of the corrective plan of 2026-12-21, priority 1 ("runs that start unsafely or run blind"): "Preflight at Start.
+Ask before starting when HOME is open water, the plan needs more than one tank, or a ROC sits on land. Name the number of
+sorties and when the low-fuel return will fire, day or night." Where: "Start path and the fuel card". The finding behind
+it, from the watches of the T01 Wilkinson Basin run of 19-20 Dec: "T01 started needing about 18 to 23 tanks, with an
+open-water HOME and an inland ROC." The operator's decision 2: "#2. Home will spawn at Provincetown for the southern
+portion of the Wilkinson survey." The plan says of it: "item 1 checks it at Start". Where a choice had to be made the
+least disruptive one was taken, each one line to change, listed under Decided here. Made from master `594f2bf` on the
+branch `feat/preflight-at-start`.
+
+**1. HOME at a shore** (`static/js/preflight.js` `homePlace`). HOME is at a shore when the chart that was read has land, a
+shoreline, an islet or a dock within `PREFLIGHT.HOME_SHORE_M` of it (1000 m, the harbor ring's `HARBOR_M_DEFAULT`),
+measured from the shore the speed-law layer reads (`SHORE_ROLES`, `DOCK_ROLES`, now exported from speedzones.js). Within
+1000 m of a port on the list or the berth it is at that port. Past it, on the chart, it is open water, and the question
+names the nearest charted shore. Inside the chart's land it is on land. Off the chart that was read (its box, less the
+squares no chart covers), and at no port, it is not checked. All three are asked. T01's HOME, 21 km off, is open water; a
+launch ramp, the end of a pier and a HOME at Provincetown's harbor are not.
+
+**2. The sorties** (`sortiesOf`, `sortieWalk`). The fuel card's own walk of the plan (`fuelProjection`, fuel.js
+`projectMission`) is flown again as the low-fuel rule flies it: from her level until it comes down to the RTH point (the
+floor, the 20% reserve and the energy home from there), then from a full tank at HOME, out to that point (the same energy
+again: Continue rejoins a survey where she broke off) and on until the point comes again, to the plan's end. The energy is
+walked at `FUEL_STEP_M` (250 m); the way home is asked with the card's own ask every 1/`SORTIE_ASKS` (2000) of the plan.
+More than one sortie is asked, and the count is named. A full tank that cannot reach the point and come back with the
+reserve gives no count, and the question says the plan cannot be flown in sorties from this HOME. On a T01-sized plan on
+the drix08_em712 file (about 15,000 km at 7 kn) it is about 22 tanks above the reserve, one tank to the return is about
+190 L as the finding measured, and the count agrees within one with a step-by-step walk. A battery hull is counted the
+same way, in charges of its pack above its alarm. `fuelProjection` now hands on `P.turnLL` (the point's place) and
+`P.walk` (its legs, the set and its ask), and `projectMission`'s turn carries `seconds`.
+
+**3. A ROC on land** (`rocFindings`). `roc_tracks.py`: a shore ROC is a fixed antenna on land by design, and its arrival
+point, the HOME it gives, is offset into the water. So a shore ROC's antenna is not read. Its arrival point is. A ship ROC's
+own position is read first, then its arrival point. Staged ROCs are read too: one Confirm makes one HOME. A point inside the
+chart's land is on land. One off the chart that was read is not checked, and is named with its distance from her and its
+place. T01's staged Mothership at 42.14 N 75.10 W is off the chart, 426 km from her in the suite's case.
+
+**4. When the low-fuel return fires** (`lowWhen`), said whenever the question is asked: the clock time (`dateHMS`), how long
+from now, day or night at the point then, and the point. The time is the walk's own (`turn.seconds`) at the plan's speeds in
+the set now. No sun or daylight function existed in the code, so `sunElevationDeg` is new: NOAA's solar position
+equations. Day is the sun above -0.833 deg, the sunrise height; twilight to -6 deg; night below. Checked against Boston's
+published sunrise and sunset: within seconds of sunrise-sunset.org on 21-22 Dec 2026, within 41 s of sunrisesunset.io on
+21 Jun 2026. Where home is out of range at the point (a diesel hull's alert-only rule, fuel.js `fuelWatch`) it names the
+low-fuel alert instead. With the energy override on, her level not reported, no HOME or no energy model, it says so.
+
+**The question.** `startRun` asks `preflightAsk` first when the Start is not confirmed, which is the Start button alone.
+Found something: one dialog, "Preflight at Start", in `preflightSay`'s words, ending with Start's own question word for
+word (`START_WORDS`). It is asked in the simulator too (`guiConfirm` with `always`); T01 was a simulator run. Its Confirm
+stands for Start's question, and the Start goes as it always did. Cancel sends nothing, the press answers not taken, and
+the note says "Start: nothing was sent - canceled at the preflight." Found nothing: Start's own question as before
+(skipped in the simulator). A preflight that throws does not hold Start: its error is noted and logged, and Start asks its
+own question. It commands nothing, and no clearance, the guard, the governor or routing changed. A survey row's Go-To,
+Continue and Re-fly pass `confirmed`: they ask their own question before their upload, because a dialog must not hold a
+staged plan (goToSurvey's note). The console's own starts (the guard's, a resume, a chain) never call `startRun`.
+
+**The record.** Every Start press logs `client:preflight` (`preflightRecord`): asked, the answer ("start", "cancel", or null
+when nothing was found), HOME's place and distance, the fuel's need, tanks, sorties and turns, each ROC found, and the
+low-fuel return's time, day or night, sun height and place.
+
+**Tests.** `tests/preflight_start.js`, new, 25 checks: the sun (1-1b), HOME (2-2b), the ROCs (3), the sorties on the real
+fuel.js (4-4e), the low-fuel return's time (5-5b), the whole question for T01 word for word and its record (6-6c), the page
+lifted with the real `guiConfirm` on a stand-in dialog (7-7g), and the card's walk (8-8b). Proven by mutation on sidecar
+copies of static/, vessels/ and tests/, one change at a time: 33 mutants, 33 caught (the list is in the suite's header).
+`tests/command_result.js` lifts the Start button's handler with `startRun` beside it, so `startRun` stays directly under
+`$("#b_start").onclick` and the preflight's two functions sit after it. Its world now has a `preflightAsk` that finds
+nothing, as it has a `guiConfirm` that answers yes; no check's meaning changed (the hook's first run crashed it without).
+The operations manual (4.3.2, 11.2.2 new, 16.1), the technical manual (6.1.6 new, 12, 13.1), the README and the hook's
+advice say it.
+
+**Decided here** (the operator's to change):
+- HOME at a shore: within 1000 m (the harbor ring's `HARBOR_M_DEFAULT`) of the chart's land, shoreline, islet or dock, or of
+  a port on the list or the berth.
+- HOME on land, and HOME off the chart that was read at no port, are asked about too.
+- "More than one tank" is asked as more than one sortie, which includes a plan she cannot finish on what is aboard now.
+- The sorties are walked as the low-fuel rule flies them, refueled at HOME and run back out to where the last one turned;
+  the way home asked 2000 times over a plan (`SORTIE_ASKS`).
+- Her level not known (the energy override, no reading): counted from a full tank, and said so.
+- A battery hull: the same rule in charges of its pack above its alarm.
+- A ROC off the chart that was read is asked about as not checked, shore ROCs included. No chart is read there at Start.
+- Day above -0.833 deg, civil twilight to -6 deg, night below.
+- The time to the low-fuel return counts no waits or holds on the plan.
+- Asked in the simulator too. Its Confirm stands for Start's question: one question, not two.
+- Only the Start button asks it, not a survey row's Go-To, Continue or Re-fly.
+- Recorded on every Start press, found or not. A preflight that throws does not hold Start.
+- The fuel card's rows are unchanged; the preflight reads the card's own walk.
+
+**The hook's suites, run on the staged change in the agent's Linux workspace under Python 3.11:** 212 of 215 passed,
+`preflight_start.js` 25 of 25. The first run had a fourth failure, `command_result.js`, which crashed: the preflight's
+functions stood between the Start button's handler and `startRun` (see Tests). The three that fail are the three that
+fail on master `594f2bf` in the same workspace, with the same checks: `log_survives.py` 18, 18b, 19 and 20,
+`mission_record.py` 4b, and `storage_watch.py`, which crashes in its clean-up (the reasons are in the item 4 entry
+below). So the change is staged on the branch `feat/preflight-at-start` and not committed, and not merged: the hook may
+be skipped only at the operator's word. The commit message is written and waits with it.
+
+**Left, and open:**
+- Not checked on the operator's PC or a live page. The page's part was run lifted, against the real module and the real
+  `guiConfirm`.
+- A ROC or HOME off the chart that was read could be judged against the chart's coverage (`/api/chartinfo` answers "no
+  ENC coverage here" inland). Not done: it can take seconds and reads cells.
+- The fuel card could show the sorties before Start. Not done.
+- The sortie walk on a T01-sized plan walks about 60,000 steps and asks the way home 2000 times on the page's thread, once
+  a Start press. Not measured on the PC.
+- Out of scope, untouched: chart tiles of 2.0 deg (item 2), sub-tiling the survey into tank-sized groups (item 10),
+  full-throttle transits (item 17), the guard in the server (item 16), the forecast cycle (item 6).
+
 ## 2026-12-21 — A RECORDER A READER CANNOT STALL: A WRITER THREAD, A BOUNDED QUEUE, AND A PART AN HOUR
 
 Item 4 of the corrective plan of 2026-12-21, priority 1: "A recorder a reader cannot stall: write the session log from a

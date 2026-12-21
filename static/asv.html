@@ -1450,6 +1450,9 @@ import { cpa as cpaOf, cpaAlong, routeTrack, legGroundMs, hullBox, KN_TO_MS } fr
 // the monitor's decision (fuel.js), and her WATER distance home (home_field.js, built in a worker). The page acts on them.
 import { energyModel, energyLevel, homeEnergy, rthLevel, projectMission, rthDecision, fuelWatch, pathEnergy, passageFuel,
          FUEL_RESERVE_FRAC, FUEL_REARM_FRAC } from "/static/js/fuel.js";
+// THE PREFLIGHT AT START (item 1 of the corrective plan of 2026-12-21): HOME at a shore, the sorties, a ROC on land and
+// when the low-fuel return fires, asked before the operator's Start (startRun). Pure; the page hands in what it holds.
+import { preflightFind, preflightSay, preflightRecord, PREFLIGHT_TITLE } from "/static/js/preflight.js";
 // THE PASSAGE, PLANNED COARSE (2026-10-12): the circle round each port the console's own planner plans in detail. The
 // plan itself is made in a worker (coarse_worker.js); the page only draws and says it.
 import { PORT_R_M as PASSAGE_PORT_R_M, homeSections, coarseHomeDistM } from "/static/js/coarse.js";
@@ -12646,10 +12649,15 @@ function fuelProjection(){
   }
   // Each step asks the rule the monitor will ask when she is there: in range, the energy home (her RTH point); out of
   // range, none - she is watched against the reserve itself, so `turn` is where she will come down to 20%.
-  const P = projectMission(model, legs, drift, level, (q) => {
+  const needAt = (q) => {
     const w = fuelWatchAt(model, fr.fromEN(q.e, q.n));
-    return !w ? null : w.mode === "rth" ? (w.h ? w.h.need : null) : 0; });
+    return !w ? null : w.mode === "rth" ? (w.h ? w.h.need : null) : 0; };
+  const P = projectMission(model, legs, drift, level, needAt);
   P.legs = legs.length;
+  // (for the preflight at Start, static/js/preflight.js: where that point lies - its clock time and day or night there -
+  //  and the walk itself, which it flies again sortie by sortie with the same ask of the way home)
+  P.turnLL = P.turn ? fr.fromEN(P.turn.at.e, P.turn.at.n) : null;
+  P.walk = {legs, drift, needAt};
   // ⚠ NOT ONE TANK'S WORTH PAST RTH_MAX_M (2026-11-12): from a plan's end that far out End of plan RTH goes home along
   // the passage, a port at a time, each leg sent only with fuel for its port - or is refused - so the whole way home
   // charged against what she has would read red "at home" on every long passage's last section. ... BUT WITH NO PASSAGE
@@ -31109,8 +31117,15 @@ async function startRun(opts){
   // toggle is what stops the backtrack depending on which control the operator reached for.
   // ... EXCEPT FOR CONTINUE (2026-10-11): it has just uploaded a NEW plan (`fresh`) and asked its own question
   // (`confirmed`) - the pause it would "resume" belonged to the plan that upload replaced.
-  const fresh = !!(opts && opts.fresh), confirmed = !!(opts && opts.confirmed);
+  const fresh = !!(opts && opts.fresh);
+  let confirmed = !!(opts && opts.confirmed);
   if(S && S.run === "paused" && !fresh) return resumeRun();
+  // THE PREFLIGHT AT START (below): asked, its Confirm is Start's - one question, not two; canceled, nothing is sent
+  if(!confirmed){
+    const pf = await preflightAsk();
+    if(pf === false) return false;
+    if(pf === true) confirmed = true;
+  }
   if(!confirmed && !await guiConfirm("Start the autonomous survey",
     "The transit is planned clear of ENC obstacles (green path). Confirm the routed path looks safe and no uncharted obstacle is in the way.")) return;
   // (a caller's last word before the post, asked AFTER the question: Continue's staged plan may have been replaced
@@ -31154,6 +31169,49 @@ async function startRun(opts){
     return false;
   }
   return true;
+}
+// ── THE PREFLIGHT AT START (item 1 of the corrective plan of 2026-12-21, priority 1: "Preflight at Start. Ask before
+// starting when HOME is open water, the plan needs more than one tank, or a ROC sits on land. Name the number of sorties
+// and when the low-fuel return will fire, day or night.") ─────────────────────────────────────────────────────────────
+// The T01 run of 19-20 Dec started needing about 18 to 23 tanks, with HOME open water 21 km off the Outer Cape and a
+// staged Mothership ROC in New York State. The checks and their thresholds are static/js/preflight.js's; this gathers
+// what the page holds - the chart that was read (sea.enc), HOME, the ports on the list and the berth, the ROCs, and the
+// fuel card's own walk of the plan (fuelProjection) with the low-fuel rule at its point (fuelWatchAt) - and asks.
+// ⚠ ONLY THE OPERATOR'S OWN START: startRun unconfirmed, which is the Start button. A survey row's Go-To, Continue and
+// Re-fly ask their own question before their upload (a dialog must not hold a staged plan: goToSurvey), and the console's
+// own starts - the guard's, a resume, a chain - never come here. It is a CONFIRMATION: Confirm starts her as Start
+// always did, Cancel sends nothing. Asked in the simulator too (`always`), where Start's own question is not: T01 was a
+// simulator run. What was found and the answer go to the session log (client:preflight).
+function preflightNow(){
+  const model = fuelModel(), st = (S && S.status) || {};
+  const P = model && asv ? fuelProjection() : null;
+  const turnLL = P && P.turn ? P.turnLL : null;
+  const w = turnLL ? fuelWatchAt(model, turnLL) : null;
+  const places = (portList || []).map(q => ({name: q.name || q.id, lat: q.lat, lon: q.lon}));
+  const berth = berthAt();
+  if(berth) places.push({name: "the berth", lat: berth.lat, lon: berth.lon});
+  return preflightFind({now: Date.now(), here: asv ? {lat: asv.lat, lon: asv.lon} : null, home: S && S.home,
+    chart: {features: (sea.enc && sea.enc.features) || [], box: sea.enc && sea.enc.box, unread: (sea.enc && sea.enc.unread) || []},
+    places, rocs: (S && S.roc && S.roc.rocs) || [], homeId: S && S.roc ? S.roc.home_id : null,
+    model, P, level: model ? energyLevel(model, st) : null, override: !!st.unlimited_energy, turnMode: w ? w.mode : null, turnLL});
+}
+/** The preflight's question, asked when it found something: true to start, false when the operator canceled, null when
+ *  nothing was found (Start's own question is then asked, as before). A preflight that throws does not hold Start. */
+async function preflightAsk(){
+  let f, say = null;
+  try{
+    f = preflightNow();
+    if(f.ask) say = preflightSay(f, {dist: fmtDist, vol: (x) => fuelFmt(fuelModel(), x), when: dateHMS, dur: fmtDur});
+  }catch(e){
+    logClient("preflight", {asked: false, answer: null, error: String((e && e.message) || e).slice(0, 200)});
+    flashNote("The preflight at Start could not run (" + ((e && e.message) || e) + "): Start asks its own question.");
+    return null;
+  }
+  if(!f.ask){ logClient("preflight", preflightRecord(f, null)); return null; }
+  const yes = await guiConfirm(PREFLIGHT_TITLE, say, {always: true});
+  logClient("preflight", preflightRecord(f, yes ? "start" : "cancel"));
+  if(!yes) flashNote("Start: nothing was sent - canceled at the preflight.");
+  return !!yes;
 }
 
 // ── A SURVEY BROKEN OFF FOR A RETURN HOME, AND CONTINUED (2026-10-11) ──────────────────────────────────────────────

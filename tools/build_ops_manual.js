@@ -259,6 +259,7 @@ c.push(STEPS([
   "If she is under way, answer the question: it asks first because it ends what she is doing, and a no leaves the fuel as it was.",
   "The tank is put just below the point. On the next update the console alerts and, if she is armed and running, sends her home.",
 ]));
+c.push(P("At `Start`, the preflight counts from this projection the sorties the plan needs, and says when the low-fuel return is expected to fire (11.2.2)."));
 c.push(H3("4.3.3  Continuing a survey broken off"));
 c.push(P("When a return home takes her off a survey under way (the fuel RTH above, or your own RTH), the console records where she broke off: the survey, the line, how far along it and which way she was running it, the rest of the survey she still had to fly, and the fuel aboard."));
 c.push(P("If the survey was paused, the point is the one taken when you pressed Pause, not where she has drifted since. The record is kept with the plan, so it survives a page reload and a console restart. Each survey keeps its newest record and the plan keeps three. The return home at the end of the plan records nothing, because nothing was left to fly."));
@@ -1744,6 +1745,15 @@ c.push(P("If the chart model has not loaded, Upload asks before sending the plan
 c.push(P("Two more buttons appear beside Start when there is something to pick up again:"));
 c.push(B("`Continue` appears beside Start only when a survey was broken off by a return home. It routes her back to her line 100 m short of where she left it and flies the rest of that survey. After a fuel RTH it waits until she is refueled. See 4.3.3."));
 c.push(B("`Re-fly` appears beside Continue only while the plan banks coverage that was struck for a vessel sitting on it. It is enabled, and flashes, when every struck waypoint tests clear of moored traffic on a fresh AIS read, and pressing it routes her to the struck stretch and flies it. The x drops the record, and the selector picks between banked stretches. See 6.5."));
+c.push(H3("11.2.2  The preflight at Start"));
+c.push(P("When you press `Start`, the console checks the run before it sends her. It asks you to confirm when any of these holds:"));
+c.push(B("Open water at HOME: no charted shore or dock within 1 km of it, and no port on the list or the berth within 1 km. A HOME inside the chart's land area is asked about too, and so is one off the chart that was read and at no port, as not checked. The low-fuel return and End of plan's RTH both go to HOME."));
+c.push(B("A plan that needs more than one tank, or one charge of a battery pack. The console flies the plan as the low-fuel rule does: from her level to the point where the low-fuel return fires, then from a full tank at HOME, out to that point and on, until it fires again. It names the number of sorties."));
+c.push(B("A ROC on land. A shore ROC's antenna is on land by design, so its arrival point is read: it must be in the water. A ship ROC and its arrival point must both be in the water. Staged ROCs are read too, since one Confirm makes one HOME. A ROC off the chart that was read is named with its distance from her, as not checked."));
+c.push(P("The same question always says when the low-fuel return is expected to fire: the clock time, how long from now, day or night at her expected position then, and that position. Day is the sun above the height it has at sunrise, twilight is down to 6 degrees below the horizon, and night is below that. Where home is out of range at that point, it names the low-fuel alert instead, since no return is sent there."));
+c.push(P("`Confirm` starts her, as Start always did. `Cancel` sends nothing. The question takes the place of Start's own question, and it is asked in the simulator too. It commands nothing."));
+c.push(P("Only the `Start` button asks it. A survey row's Go-To, `Continue` and `Re-fly` ask their own question before their upload, and the console's own starts (a resume, the guard, a chain) are not held by it. What the preflight found and your answer are kept in the session log."));
+c.push(P("The figures are estimates from the fuel card's projection: the vessel file's burn law, the plan's speeds and the set now. The time does not count the plan's waits and holds."));
 c.push(H2("11.3  Pause, Stop, E-STOP"));
 c.push(P("Pause, Stop and E-STOP all stop the vessel, and they differ in what each leaves behind. To stop her, choose by what you want next:"));
 c.push(B("To take the way off and keep her place in the plan, press `Pause`. `Start` resumes. She drifts while paused, so to hold her where she is, use HOLD, which station-keeps (8.3)."));
@@ -2422,7 +2432,7 @@ c.push(STEPS([
   "Buffer, arrival and approach radii appropriate for the water.",
   "End of plan set deliberately.",
   "Plan punched out and reviewed: no untrackable turns, and coverage where you expect it.",
-  "Energy sufficient for the run plus the return.",
+  "Energy sufficient for the run plus the return. The preflight at Start names the sorties the plan needs (11.2.2).",
   "Transmitter operator present, autonomy switch understood.",
   "No NOT RECORDING pill and no REC OFF pill on the top status bar: the session is being recorded (14).",
   "The console's PC on mains power, not its battery: keeping it awake does not stop Windows hibernating it at critical battery (13.8.3).",
