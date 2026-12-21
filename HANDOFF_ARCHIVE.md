@@ -24,7 +24,8 @@ Item 4 of the corrective plan of 2026-12-21, priority 1: "A recorder a reader ca
 background thread with a bounded queue, and roll the file each hour so closed parts can be copied. Copies of the open log
 on 20 Dec blocked the console loop 4.9, 5.3 and 6.4 s (106, 124, 142 MB)." The operator gave no decisions beyond the
 plan's text; where a choice had to be made the least disruptive one was taken, each one line to change, listed under
-Decided here. Made from master `088bbc9` on the branch `feat/recorder-thread-roll`.
+Decided here. Made from master `088bbc9` on the branch `feat/recorder-thread-roll`, and moved onto master `6714acf`
+(a Markdown-only commit) before it landed.
 
 **1. No caller writes the session log.** `_write` makes the line and puts it on a bounded queue, under the queue's own
 lock (`_enqueue`, `_q_cv`): no file call, no wait on the write lock. One writer thread, `log-writer` (`_writer_loop`),
@@ -105,7 +106,7 @@ now let go by a timer, so a mutant is measured and fails its checks.
 `os._exit` without removing its temp folders; it removes them now, and `state_dir.py` passes. The three that fail are
 the three that fail on master `088bbc9` in the same workspace, with the same checks and the same messages (times, file
 names and temp folders apart): `log_survives.py` 18, 18b, 19 and 20, `mission_record.py` 4b, and `storage_watch.py`,
-which crashes in its clean-up. So the change is staged and not committed: the hook may be skipped only at the
+which crashes in its clean-up. So the change was staged and not committed: the hook may be skipped only at the
 operator's word.
 
 **Why three of the recorder's suites fail on master in that workspace** (each fails identically before and after this
@@ -133,6 +134,10 @@ change; none is a fault in the console):
   still refuses a second listener on a port that is held, and takes a bind over a dead console's TIME_WAIT
   connections. A console restarted on Linux within a minute of a crash meets the same refusal. Not done: another
   system's behavior, not this item.
+
+Landed as `4b183cd` with the hook skipped at the operator's word ("Commit now"), those three failing the same
+checks on master in the same workspace and the recorder's suites passing, and pushed to the branch
+`feat/recorder-thread-roll`. Not merged.
 
 ## 2026-12-21 — THE AIS SILENCE ESCALATED: A NOTICE AT 15 MIN, A HEARTBEAT, AND RECONNECTS THAT BACK OFF
 
