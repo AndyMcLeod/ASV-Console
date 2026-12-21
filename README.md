@@ -537,6 +537,7 @@ python asv_console.py --sim --browser none --port 8791   # headless, no auto-ope
 python asv_console.py --sim --vessel ben_cworker4        # start on a different vessel profile
 python asv_console.py --sim --single-window               # one window (no controls window)
 python asv_console.py --sim --ais-collect-km 250          # collect a wider AIS area (sparse feed coverage)
+python asv_console.py --sim --ais-heartbeat new_york      # the AIS heartbeat: busy water that tells a live feed
 python asv_console.py --sim --no-keep-awake               # do not keep this PC awake while she runs
 ```
 
@@ -1814,15 +1815,16 @@ stopped for it. The service's `/health` says when a feed's thread has ended: tha
 reads as an error, *this feed has stopped (its thread ended) - it will not reconnect until the
 AIS service is started again*.
 
-**A feed that is connected but not populating is said, and its connection made again every
-minute** (2026-10-20, Andy: "generate an alert when the AIS card is not populating even though its connected to the given service. Force retry connection every minute if this condition persists."). A push feed can
+**A feed that is connected but not populating is said, and its connection made again** (2026-10-20, Andy: "generate an alert when the AIS card is not populating even though its connected to the given service. Force retry connection every minute if this condition persists."). A push feed can
 keep its connection open and send nothing, and the card then read "connected" over contacts that
 only aged. The aisstream source now times the silence from its last vessel report, across
 reconnects, so a far end that accepts and hangs up counts too. After a minute with no vessel the
 source is *stalled*: the AIS card reads **connected, not populating**, with how long and how many
 tries, and a standing alert **AIS NOT POPULATING** names the source. The service then drops the
-connection and makes it again once each new connection has had its minute, closing the old
-socket first. The contacts it still holds stay on the chart as the last ones heard, and the guard
+connection and makes it again, closing the old socket first: after a minute, then after twice the
+last wait each time, up to 15 minutes (2026-12-21: one outage on 20 Dec made 454 reconnects at a
+fixed minute). A vessel report starts the next silence at a minute again. The card's note gives the
+wait in force. The contacts it still holds stay on the chart as the last ones heard, and the guard
 ages each by its own report. Vessels arriving lift the alert with a note. Another message
 covering the alert does not bury it: the next try raises it again. One dry source beside a
 populating one is not a stall, and a feed reporting an error is its own state. A minute is far
@@ -1831,6 +1833,24 @@ Lewes deliver about a report a second, and Cape Canaveral, the sparsest, went 30
 While a run is in progress the guard says it too: an amber **TRAFFIC NOT WATCHED** bar stands on the
 ALERTS card for as long as the feed is silent or failing, and the session record carries it beside the
 guard's level. The guard still watches the chart and the vessels last heard, and does nothing different.
+
+**After 15 minutes of TRAFFIC NOT WATCHED the operator is told, and nothing more is done** (the corrective plan of
+2026-12-21, item 3; Andy: "The 15 minute suggestion is fine.", and for the action, "notify only"). One banner,
+**⚠ TRAFFIC NOT WATCHED FOR 15 MIN**, names the feed and its heartbeat; it is in the history and the session record
+with every banner. The console sends the boat no command because of it. When vessel reports arrive again the banner
+comes down and a note says **TRAFFIC WATCHED AGAIN**. The 15 minutes are the bar's own: a bar that goes down (the run
+ended, no model) starts the next one's over.
+
+**Silence is the feed's, never the range's, and a heartbeat tells a dead feed from an empty sea** (the same item;
+Andy: "Also consider that there are no contacts within the selected range and this could appear like a fault.").
+No vessel report from anywhere the service subscribes to is a fault; no contact within the card's range while reports
+still arrive is a clear sea, and raises nothing. The subscription also covers a box of busy water near the operating
+area, the **heartbeat**: `--ais-heartbeat auto` (the default) takes the nearest of a list of major ports and lanes,
+Boston Harbor for the Gulf of Maine, chosen again wherever the operating area moves; a key from the list takes that
+one, `--ais-heartbeat=W,S,E,N` a box of your own, and `off` none. Its reports keep a live feed from reading as silent;
+its vessels are counted and never kept, so neither the card nor the guard holds one. An empty card says when the
+feed and its heartbeat were last heard. The list is chosen for traffic and not measured on this feed: where one
+proves quiet, name another.
 
 ## Using it
 

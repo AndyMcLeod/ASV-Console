@@ -579,7 +579,8 @@ WORDS = {
         "[console.log] %d line(s) before this one were not kept: the file could not be written, and %d at most are held "
         "for it",
         "[%s] %s", "chart tile worker", "chart grid worker",
-        "%s [console] starting the AIS service (%s): console pid %d, port %d, box %s\n", "no reason given",
+        # (the heartbeat after the box since 2026-12-21: tests/ais_restart.py 10b, 17)
+        "%s [console] starting the AIS service (%s): console pid %d, port %d, box %s, heartbeat %s\n", "no reason given",
         "the first start", "the operating area moved", "a restart after it exited (code %s)",
         "a restart after it hung: %s",
         "disable the session recorder (logs/*.jsonl for future playback) and logs/console.log, the file that keeps "

@@ -18,6 +18,72 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — THE AIS SILENCE ESCALATED: A NOTICE AT 15 MIN, A HEARTBEAT, AND RECONNECTS THAT BACK OFF
+
+Item 3 of the corrective plan of 2026-12-21, written from the overnight watch and the daytime watch of 20 Dec. The
+operator's decisions: "The 15 minute suggestion is fine. Also consider that there are no contacts within the selected
+range and this could appear like a fault." And for the action: "notify only". Made from master `26b058c` on the branch
+`feat/ais-silence-escalation`, not merged: the merge is on the operator's word.
+
+**1. The notice.** After 15 min of TRAFFIC NOT WATCHED without a break, `trafficSay` raises one banner in `trafficNotice`'s
+words (`TRAFFIC_NOTIFY_MS`): "⚠ TRAFFIC NOT WATCHED FOR 15 MIN — aisstream is connected but has sent no vessel report, from
+the operating area or from Boston Harbor, its heartbeat: the feed has stopped. The guard is watching the chart, and only
+the vessels last heard. Nothing has been commanded: keep the lookout for other vessels yourself." A failing feed says
+failing. It goes into the HISTORY and the session record (`client:history`), as every banner does. No hold, no slow-down,
+no command of any kind. When the bar goes down with the feed heard again, the banner is lifted and a note says TRAFFIC
+WATCHED AGAIN; when it goes down for another reason (the run ended, no model, another tab in charge) the banner is lifted
+with no note. **Decided here:** the 15 minutes are the bar's own, timed on the supervising tab, so a bar that goes down
+starts the next one's 15 minutes over, and so does a reload. It is said once and not raised again if another banner
+covers it; the bar still stands, and the ALERTS card's recent list keeps it.
+
+**2. Silence is the feed's, never the range's.** It already was on master: the service's `stalled` is no vessel report
+from anywhere in the subscription, and no contact in range with reports arriving is aisState "empty", which
+`trafficSilent` never reads as silent. Now pinned: half an hour of an empty range during a run raises nothing
+(`tests/ais_stall.js` 9). And the empty card says when the feed and its heartbeat were last heard (`aisFeedHeard`, 9b), so
+an empty range does not read as a fault.
+
+**3. The heartbeat.** `--ais-heartbeat`, default `auto`: the console hands the service a box of busy water near the
+operating area (`--heartbeat`, `--heartbeat-name`), chosen again whenever the area moves. Auto takes the entry of
+`AIS_HEARTBEATS` whose middle is nearest: 22 major ports and lanes, chosen for their traffic and not measured on this
+feed. Boston Harbor at New Castle and at Provincetown (the southern part of Wilkinson Basin), the Delaware River at
+Philadelphia at Lewes. A key takes another entry, `W,S,E,N` a box of the operator's own, `off` none. The aisstream source
+subscribes to it beside the operating box unless that box holds it whole. `_sort` places each message by its position
+report, or for static data by the aggregator's position in MetaData, read for this alone. A vessel heard only in the
+heartbeat box stamps the data clock (`_heard`) and the heartbeat's own count and time, and never reaches the registry:
+no card or keep-out holds her. One in both boxes is traffic, and is counted on the heartbeat too. `health()` serves
+`heartbeat` with its name, box, count and `quiet_s`.
+
+**4. The reconnects back off.** `stall_wait`: 60 s before the first, then twice the last, to `STALL_RETRY_MAX_S` (900 s):
+60, 120, 240, 480 s, then every 15 min. 7.5 h of silence is 33 reconnects, where the fixed minute made 454 on 20 Dec. A
+vessel report, traffic or heartbeat, clears the count and the wait. Served as `stall_wait_s`; the card's note and the AIS
+NOT POPULATING alert say it.
+
+Tests: `tests/ais_stall.py` 1 and 5 changed for the wait, 7-9 new; `tests/ais_stall.js` 1-2 changed, 8-10 new;
+`tests/ais_restart.py` 10b new, and 17 reads the heartbeat in the log line, as `tests/console_log.py` 14's fixed list of
+words does. Proven by mutation on sidecar copies of the
+tree, one change at a time: 38 mutants, 37 caught (16 of the service, 16 of the page, 5 of 6 of the console; the lists are
+in the suites' headers). The 38th, "off" read as auto in `_ais_heartbeat_for`, cannot change a result: "off" is not a box
+either, so it names nothing and none is handed. The operations manual (3.2, 6.5.2, a 16.5 row for the notice), the
+technical manual (5.3.4, the constants, 13.1), the README and the hook's advice say it. The two manuals' PDFs were made by
+the agent's LibreOffice on Linux (Carlito for Calibri, the same metrics), not the PC's: rebuild them there if the look
+matters. Not checked on a live page.
+
+**The hook's suites, run on the staged change in the agent's Linux workspace under Python 3.11:** 208 of 213
+passed. Of the five that failed, `console_log.py` 14 read the old log line (its list is mended, 23 of 23), and
+`chart_read_stall.py` 2 is a timing check that missed under the run's load (12 of 12 twice, run alone). The other three
+fail the same checks on master `26b058c` in that workspace, so not from this change: `log_survives.py` 18-20,
+`mission_record.py` 4b and `storage_watch.py` (it crashes making its link). None of them reads the AIS code.
+
+**Left, and open:**
+- The heartbeat list is not measured on the feed. Boston Harbor lies inside the Provincetown subscription (1.5 deg
+  either side), so there it adds no subscription, only a named clock of its own. It adds a second box where the
+  operating area is far offshore.
+- Only aisstream has a heartbeat. A poll source is never stalled, and a local receiver has no box (item 5 is the
+  second source).
+- The notice is the page's, as TRAFFIC NOT WATCHED is: with no tab supervising, nothing is said. That is item 16.
+- A reload starts the 15 minutes over. The service's `quiet_s` could time it across reloads; not done, because the
+  operator named the bar's own 15 minutes.
+
 ## 2026-12-20 — TWO FAULTS FROM AN OVERNIGHT WATCH: THE GUARD'S "CLEAR" ON A SILENT FEED, AND NO CURRENT AFTER A MOVE
 
 The operator had one simulated run watched overnight, read-only, and then: "Fix the faults". Two were the console's.

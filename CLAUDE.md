@@ -185,6 +185,14 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `trafficSay`, `tests/ais_stall.js` 6-7). And a boat moved out of the forecast's cached box read no current until NOAA's
   next cycle: the same cycle fetched again for her new water is read now (`CurrentsMonitor._cycle_file`,
   `tests/currents.py` 6f).
+- **2026-12-21: the AIS silence escalated, notify only** (item 3 of the corrective plan of 2026-12-21; the operator's words
+  are in the archive's entry; on the branch `feat/ais-silence-escalation`, to be merged on his word). After 15 min of TRAFFIC NOT
+  WATCHED one banner tells the operator, and a note says when the feed is heard again; nothing is commanded
+  (`trafficNotice`, `TRAFFIC_NOTIFY_MS`, `tests/ais_stall.js` 8-10). Silence is the feed's: an empty range with reports
+  arriving is a clear sea, and the empty card says the feed was heard (`aisFeedHeard`). A heartbeat box of busy water near
+  the operating area (`--ais-heartbeat`, default the nearest of `AIS_HEARTBEATS`) keeps a live feed from reading silent;
+  its vessels never reach the registry (`AisstreamSource._sort`). A stall's reconnects wait 60 s doubling to 15 min,
+  reset by a vessel report (`stall_wait`, `tests/ais_stall.py` 7-9, `tests/ais_restart.py` 10b).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

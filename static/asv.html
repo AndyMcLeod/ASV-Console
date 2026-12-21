@@ -8652,15 +8652,30 @@ let aisState = "idle", aisSrc = null, aisSrcName = null;
 // ⚠ CONNECTED, BUT NOT POPULATING (Andy, 2026-10-20: "generate an alert when the AIS card is not populating even though its
 // connected to the given service. Force retry connection every minute if this condition persists."). The service says
 // so per source (ais_service.py stall_check: connected, no vessel report for a minute - and it then drops and remakes the
-// connection once a minute while that lasts), and the layer reads "stalled" when NO connected source is populating.
-// `aisStall` is the dry source's {name, quiet_s, retries} while it does; aisStallSay raises the alert once and lifts it.
+// connection while that lasts), and the layer reads "stalled" when NO connected source is populating.
+// ⚠ SINCE 2026-12-21 THE WAIT BETWEEN THOSE RECONNECTS DOUBLES (the corrective plan's item 3, Andy's decision: 60 s doubling
+// to a 15 min cap, reset on the first vessel report): one outage on 2026-12-20 made 454 reconnects at a fixed minute. The
+// service serves the wait in force (`stall_wait_s`), and the words here say it.
+// `aisStall` is the dry source's {name, quiet_s, retries, wait_s} while it does; aisStallSay raises the alert once and
+// lifts it.
 let aisStall = null, aisStallSaid = false, aisStallSaidAt = -1;
 const AIS_STALL_BANNER = "⚠ AIS NOT POPULATING — ";
-/** The card's words for a stalled feed: how long it has been dry and how many times the service has reconnected. */
+/** The card's words for a stalled feed: how long it has been dry, how long the connection in hand is given before the next
+ *  reconnect, and how many times the service has reconnected. */
 function aisStallNote(st){
   if(!st) return "";
   return (st.quiet_s != null ? "no vessel report for " + fmtDur(st.quiet_s) : "no vessel report")
-    + " · reconnecting every minute" + (st.retries ? " (" + st.retries + " so far)" : "");
+    + " · reconnecting " + (st.wait_s > 0 ? "after " + fmtDur(st.wait_s) : "with a growing wait")
+    + (st.retries ? " (" + st.retries + " so far)" : "");
+}
+/** AN EMPTY RANGE IS NOT A DEAD FEED (2026-12-21, Andy: "Also consider that there are no contacts within the selected
+ *  range and this could appear like a fault."). What the empty card adds: when the feed last brought a vessel report from
+ *  anywhere it subscribes to, and when its heartbeat did - the service's own clocks (`quiet_s`). "" when it gives none. */
+function aisFeedHeard(src){
+  if(!src || src.quiet_s == null) return "";
+  const hb = src.heartbeat;
+  return "feed heard " + fmtDur(src.quiet_s) + " ago"
+    + (hb && hb.name ? " · heartbeat " + hb.name + (hb.quiet_s != null ? " " + fmtDur(hb.quiet_s) + " ago" : " not heard yet") : "");
 }
 const SUP_HELD_BANNER = "⚠⚠ SUPERVISION LOST — ";
 let supHeldSaid = false;
@@ -8709,16 +8724,18 @@ function supHeldCause(why){
 /** THE ALERT: raised when the layer reads "stalled" - a standing banner, in the alerts card with the rest - and lifted
  *  when it does not, with a note when vessels are arriving again. Not re-written on every poll (the history would hold a
  *  line every 5 s): the card's status line carries the live figures (aisStallNote). ⚠ BUT RAISED AGAIN, on the service's
- *  next try - once a minute - if another banner has covered it: the banner is one slot, and measured live the chart
- *  read's "Nogo established" covered it within a second of its being raised. */
+ *  next try - a minute after the first, then each wait twice the last up to 15 min - if another banner has covered it:
+ *  the banner is one slot, and measured live the chart read's "Nogo established" covered it within a second of its being
+ *  raised. */
 function aisStallSay(){
   if(aisState === "stalled"){
     const b = $("#encbanner"), up = !!(b && b.style.display === "block" && (b.textContent || "").indexOf(AIS_STALL_BANNER) === 0);
     if(up) aisStallSaidAt = aisStall.retries;          // seen showing at this try: covered later, the NEXT try raises it
     if(!aisStallSaid || (!up && aisStall.retries !== aisStallSaidAt)){ aisStallSaid = true; aisStallSaidAt = aisStall.retries;
       showBanner(AIS_STALL_BANNER + aisStall.name + " says it is connected, but no vessel report has arrived for "
-        + (aisStall.quiet_s != null ? aisStall.quiet_s + " s" : "over a minute") + ". The console is reconnecting to it "
-        + "every minute until vessels arrive; the contacts on the chart are the last ones heard."); }
+        + (aisStall.quiet_s != null ? aisStall.quiet_s + " s" : "over a minute") + ". The console reconnects to it after "
+        + "a minute, then waits twice as long before each next try, up to 15 minutes, until vessels arrive; the contacts "
+        + "on the chart are the last ones heard."); }
   } else if(aisStallSaid){ aisStallSaid = false; aisStallSaidAt = -1;
     takeDownBanner(/^⚠ AIS NOT POPULATING/);
     if(aisState === "ok" || aisState === "empty")
@@ -11623,7 +11640,12 @@ function logNogoModel(){
  * clear. One overnight run read clear for hours on a feed that had sent no vessel. So the silence is a fact of its own:
  * "silent" (connected, no vessel report for a minute: aisState "stalled"), "error" (every source failing), or null.
  * It is SAID and RECORDED, and commands nothing: the chart is still guarded, and so is each vessel still held from the
- * last reports. A quiet sea reads the same as a dead feed here, and no rung may act on a guess between the two.
+ * last reports. No rung may act on it.
+ * ⚠ SILENCE IS THE FEED'S, NEVER THE RANGE'S (the corrective plan of 2026-12-21, item 3; Andy: "Also consider that there
+ * are no contacts within the selected range and this could appear like a fault."). "stalled" is the service's word for no
+ * vessel report from ANYWHERE it subscribes to; no contact within the card's range while reports still arrive is
+ * aisState "empty", a clear sea, and nothing here. The service's heartbeat box (busy water near the operating area,
+ * ais_service.py AisstreamSource._sort) keeps a live feed over an empty operating area from reading "stalled" at all.
  * A service that does not answer at all is aisKoBlind's, with its own banner.
  */
 function trafficSilent(){
@@ -11632,8 +11654,29 @@ function trafficSilent(){
 }
 const TRAFFIC_PREFIX = "TRAFFIC NOT WATCHED";
 let trafficSaid = "", trafficUp = false;
+// ⚠ AFTER 15 MIN OF IT, THE OPERATOR IS TOLD (the corrective plan of 2026-12-21, item 3). Andy: "The 15 minute suggestion
+// is fine." And for the action: "notify only". One banner when TRAFFIC NOT WATCHED has stood TRAFFIC_NOTIFY_MS without a
+// break, in the history and the session record with every banner; a note when the feed is heard again. No hold, no
+// slow-down, no command of any kind. Timed on this tab, from when its bar went up: a bar that goes down (the feed heard,
+// the run ended, the model gone, the post moved to another tab) starts the next one's 15 minutes over.
+const TRAFFIC_NOTIFY_MS = 15 * 60 * 1000;
+const TRAFFIC_NOTIFY_BANNER = "⚠ TRAFFIC NOT WATCHED FOR ";
+let trafficSince = 0, trafficNotified = false;
+/** The 15-minute notice's words: how long, and why - a silent feed, with its heartbeat when the service has one, or a
+ *  failing one. `src` is the feed's own health from the service (aisSrc). */
+function trafficNotice(why, feed, ms, src){
+  const hb = src && src.heartbeat && src.heartbeat.name;
+  return TRAFFIC_NOTIFY_BANNER + fmtDur(ms / 1000).toUpperCase() + " — "
+    + (why === "silent"
+       ? feed + " is connected but has sent no vessel report"
+         + (hb ? ", from the operating area or from " + hb + ", its heartbeat: the feed has stopped. " : ". ")
+       : feed + " is failing. ")
+    + "The guard is watching the chart, and only the vessels last heard. Nothing has been commanded: keep the lookout "
+    + "for other vessels yourself.";
+}
 /** The standing bar for it, while a run is in progress, on the tab in charge. Not beside GUARD OFF, which says it already.
- *  Its words hold no running time (the AIS card has that), so the mirrored card is not rewritten on every poll. */
+ *  Its words hold no running time (the AIS card has that), so the mirrored card is not rewritten on every poll. After
+ *  TRAFFIC_NOTIFY_MS of it, the notice (above), once; and when the feed is heard again, a note saying so. */
 function trafficSay(){
   try{
     const c = clearance || {}, run = !!(S && (S.run === "running" || S.run === "paused"));
@@ -11650,7 +11693,17 @@ function trafficSay(){
       el.style.display = text ? "block" : "none";
       if(typeof alertCardTidy === "function") alertCardTidy();
     }
-    if(why && !trafficUp) recordAction("banner", text);
+    const now = Date.now();
+    if(why && !trafficUp){ recordAction("banner", text); trafficSince = now; }
+    if(why && !trafficNotified && now - trafficSince >= TRAFFIC_NOTIFY_MS){
+      trafficNotified = true;
+      showBanner(trafficNotice(why, feed, now - trafficSince, aisSrc));
+    } else if(!why && trafficNotified){
+      trafficNotified = false;
+      takeDownBanner(/^⚠ TRAFFIC NOT WATCHED FOR /);
+      if(aisHeard()) flashNote("TRAFFIC WATCHED AGAIN — " + feed + ": vessel reports arriving, after "
+                               + fmtDur((now - trafficSince) / 1000) + " without.");
+    }
     trafficUp = !!why;
   }catch(e){ console.error("[asv] the TRAFFIC NOT WATCHED bar failed:", e); }
 }
@@ -23452,7 +23505,8 @@ async function pollAIS(){ if(UIROLE === "controls" || !aisWanted() || aisBusy) r
     // is not, as one dead feed beside a live one is not an outage). Ahead of "ok": the contacts it still holds only age.
     const conn = srcNames.filter(n => srcs[n].state === "ok"), dry = conn.filter(n => srcs[n].stalled);
     aisStall = (conn.length && dry.length === conn.length)
-      ? {name: dry[0], quiet_s: srcs[dry[0]].quiet_s, retries: srcs[dry[0]].stall_retries || 0} : null;
+      ? {name: dry[0], quiet_s: srcs[dry[0]].quiet_s, retries: srcs[dry[0]].stall_retries || 0,
+         wait_s: srcs[dry[0]].stall_wait_s || 0} : null;
     if(d && d.ok===false)                     aisState = "offline";
     else if(aisStall)                         aisState = "stalled";
     else if(aisVessels.length)                aisState = "ok";
@@ -23837,7 +23891,9 @@ function renderAisTable(){
     const inner = (col > 0 && near != null)
       ? `none within ${aisAreaLabel()} · nearest ${nmRound(near)} nm of ${col} tracked`
       : `no vessels in ${aisAreaLabel()} yet`;
-    stDot="#e8a13f"; stMain="connected" + held; stNote=[srcLbl, inner].filter(Boolean).join(" · ");
+    // ... and that the feed itself is live (aisFeedHeard, 2026-12-21): an empty range is a clear sea, not a fault
+    stDot="#e8a13f"; stMain="connected" + held;
+    stNote=[srcLbl, inner, aisState==="empty" ? aisFeedHeard(aisSrc) : ""].filter(Boolean).join(" · ");
   }
   // ⚠ THE HEADLINE COUNTS THE ROWS THE OPERATOR CAN SEE, by what they are: in range, dimmed not reporting (out of range
   // there is no row, so no count). A count the operator cannot reconcile with the rows reads as a fault in the feed.

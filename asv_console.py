@@ -329,6 +329,39 @@ AIS_COLLECT_RADIUS_KM = 150.0
 # filter lets through, and need far less: its horizon is 45 s, and a contact closing at 30 kn covers under
 # 700 m in that.
 AIS_SHOW_RADIUS_KM = 5 * 1852 / 1000.0          # 5 nm = 9.26 km
+# THE HEARTBEAT (the corrective plan of 2026-12-21, item 3). Andy: "The 15 minute suggestion is fine. Also consider that
+# there are no contacts within the selected range and this could appear like a fault." The service's subscription also
+# covers a box of busy water near the operating area, so a feed that has stopped can be told from a sea with nothing in
+# it: the heartbeat's reports keep a live feed from reading as stalled, and its vessels are never traffic - the service
+# counts them and keeps them out of its registry, so neither the card nor the guard ever holds one (ais_service.py,
+# AisstreamSource._sort). --ais-heartbeat sets it: "auto" (the default) takes the entry below nearest the operating area,
+# a key below takes that entry, "W,S,E,N" a box of the operator's own, and "off" none. The entries are major ports and
+# lanes, chosen for their traffic and NOT measured on this feed: where one proves quiet, name another.
+AIS_HEARTBEAT_ARG = "auto"
+AIS_HEARTBEATS = {                                # key: (name, (W, S, E, N))
+    "boston":       ("Boston Harbor", (-71.10, 42.25, -70.80, 42.42)),
+    "new_york":     ("New York Harbor", (-74.20, 40.45, -73.85, 40.75)),
+    "philadelphia": ("the Delaware River at Philadelphia", (-75.45, 39.80, -75.05, 40.00)),
+    "baltimore":    ("Baltimore Harbor", (-76.65, 39.15, -76.40, 39.30)),
+    "hampton_roads": ("Hampton Roads", (-76.45, 36.85, -76.00, 37.05)),
+    "charleston":   ("Charleston Harbor", (-79.95, 32.70, -79.75, 32.85)),
+    "savannah":     ("the Savannah River", (-81.15, 31.98, -80.85, 32.12)),
+    "miami":        ("Port Everglades and Miami", (-80.20, 25.70, -80.05, 26.15)),
+    "tampa":        ("Tampa Bay", (-82.75, 27.55, -82.40, 27.95)),
+    "new_orleans":  ("the Mississippi River at New Orleans", (-90.20, 29.85, -89.90, 30.05)),
+    "houston":      ("the Houston Ship Channel and Galveston", (-95.10, 29.25, -94.65, 29.80)),
+    "los_angeles":  ("Los Angeles and Long Beach", (-118.30, 33.65, -118.10, 33.80)),
+    "san_francisco": ("San Francisco Bay", (-122.50, 37.70, -122.25, 37.90)),
+    "seattle":      ("Puget Sound at Seattle", (-122.50, 47.50, -122.30, 47.70)),
+    "honolulu":     ("Honolulu Harbor", (-157.95, 21.25, -157.80, 21.35)),
+    "detroit":      ("the Detroit River", (-83.20, 42.20, -83.00, 42.40)),
+    "mackinac":     ("the Straits of Mackinac", (-84.85, 45.75, -84.55, 45.90)),
+    "duluth":       ("Duluth-Superior", (-92.15, 46.65, -91.95, 46.80)),
+    "welland":      ("the Welland Canal", (-79.30, 42.85, -79.15, 43.25)),
+    "dover":        ("the Strait of Dover", (1.15, 50.85, 1.75, 51.15)),
+    "rotterdam":    ("Rotterdam", (3.95, 51.90, 4.30, 52.05)),
+    "helsinki":     ("Helsinki", (24.80, 60.05, 25.10, 60.20)),
+}
 # TEST CONTACTS (2026-09-27, simulator only): synthetic AIS vessels the operator places from the chart menu
 # to rehearse the contact avoidance - a moored hull across a survey line - without waiting for the live feed
 # to put one there. Merged into every /api/ais answer with age 0 (never stale) and served even while the AIS
@@ -17328,6 +17361,39 @@ def _ais_sub_bbox_for(lat, lon):
     return (lon - dlon, lat - dlat, lon + dlon, lat + dlat)
 
 
+def _ais_heartbeat_for(lat, lon, arg=None):
+    """The heartbeat box for an operating area at (lat, lon), as --ais-heartbeat (`arg`, else AIS_HEARTBEAT_ARG) sets it:
+    (name, (W, S, E, N), km from (lat, lon) to the box's middle), or None for "off" or a setting that names nothing."""
+    arg = (AIS_HEARTBEAT_ARG if arg is None else str(arg)).strip()
+    key = arg.lower()
+    if key in ("off", "none", ""):
+        return None
+
+    def far(box):
+        return _haversine_km(lat, lon, (box[1] + box[3]) / 2.0, (box[0] + box[2]) / 2.0)
+    if key == "auto":
+        name, box = min(AIS_HEARTBEATS.values(), key=lambda e: far(e[1]))
+        return name, box, far(box)
+    if key in AIS_HEARTBEATS:
+        name, box = AIS_HEARTBEATS[key]
+        return name, box, far(box)
+    try:
+        box = tuple(float(x) for x in arg.split(","))
+    except ValueError:
+        return None
+    if (len(box) != 4 or not all(math.isfinite(x) for x in box) or not (-180 <= box[0] < box[2] <= 180)
+            or not (-90 <= box[1] < box[3] <= 90)):
+        return None
+    return "the --ais-heartbeat box", box, far(box)
+
+
+def _ais_heartbeat_words(hb):
+    """The heartbeat in words for a log line: its name, its box and how far it is, or "off"."""
+    if not hb:
+        return "off"
+    return "%s (%s, %.0f km off)" % (hb[0], ",".join("%.4f" % x for x in hb[1]), hb[2])
+
+
 def _ais_query_bbox(lat, lon):
     """The box /api/ais asks the service about for a boat at (lat, lon): the whole lake, or the COLLECT box round her."""
     lake = _lake_of(lat, lon)
@@ -17401,6 +17467,8 @@ def _start_ais_service(why=None):
     # Round the spawn - or where a spawn put her since (AIS_AREA, _ais_follow).
     sub = _ais_sub_bbox_for(*(AIS_AREA or (SPAWN_LAT, SPAWN_LON)))
     bbox = "%.4f,%.4f,%.4f,%.4f" % sub
+    # ... and the heartbeat's busy water near it (AIS_HEARTBEATS), chosen again wherever the area moves
+    hb = _ais_heartbeat_for(*(AIS_AREA or (SPAWN_LAT, SPAWN_LON)))
     log_path = os.path.join(LOG_DIR, "ais_service.log")
     try:
         os.makedirs(LOG_DIR, exist_ok=True)
@@ -17414,6 +17482,8 @@ def _start_ais_service(why=None):
            "--port", str(port), "--bbox=" + bbox, "--parent-pid", str(os.getpid()), "--log-file", log_path]
     for spec in AIS_NMEA_SPECS:
         cmd += ["--nmea", spec]
+    if hb:
+        cmd += ["--heartbeat=" + "%.4f,%.4f,%.4f,%.4f" % hb[1], "--heartbeat-name", hb[0]]
     if AIS_OPENCPN:
         # "[HOST:]PORT" - a bare port keeps the service's 127.0.0.1 default
         h, _, p = AIS_OPENCPN.rpartition(":")
@@ -17424,8 +17494,9 @@ def _start_ais_service(why=None):
     # the log cannot be opened - it is a number, not a file)
     if hasattr(logf, "write"):
         try:
-            logf.write("%s [console] starting the AIS service (%s): console pid %d, port %d, box %s\n"
-                       % (time.strftime("%Y-%m-%d %H:%M:%S"), why or "no reason given", os.getpid(), port, bbox))
+            logf.write("%s [console] starting the AIS service (%s): console pid %d, port %d, box %s, heartbeat %s\n"
+                       % (time.strftime("%Y-%m-%d %H:%M:%S"), why or "no reason given", os.getpid(), port, bbox,
+                          _ais_heartbeat_words(hb)))
             logf.flush()
         except Exception:                         # noqa: BLE001 - a log line never stops the service starting
             pass
@@ -17436,8 +17507,8 @@ def _start_ais_service(why=None):
             _ais_wanted_now(_ais_proc)
             _ais_sub_bbox = sub
         atexit.register(_stop_ais_service)
-        print("[ais] auto-started ais_service.py on %s:%d (source %s, bbox %s)"
-              % (host, port, AIS_SOURCE_ARG, bbox))
+        print("[ais] auto-started ais_service.py on %s:%d (source %s, bbox %s, heartbeat %s)"
+              % (host, port, AIS_SOURCE_ARG, bbox, _ais_heartbeat_words(hb)))
     except Exception as e:
         print("[ais] could not auto-start ais_service.py: %s" % e)
     finally:
@@ -19247,7 +19318,7 @@ def host_load_start(log):
 
 def main():
     global AIS_BASE, AIS_COLLECT_RADIUS_KM, AIS_SHOW_RADIUS_KM
-    global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN
+    global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN, AIS_HEARTBEAT_ARG
     global PORTS_PATH, ENC_SOURCE, NOTICES
     ap = argparse.ArgumentParser(description="ASV Simulator Console (Phase 0, sim-first).")
     ap.add_argument("--host", default="127.0.0.1", help="bind address for the web UI")
@@ -19276,6 +19347,12 @@ def main():
                          "e.g. the Delaware Bay mouth, whose traffic is 60-120 km up-river. "
                          "Costs a wider subscription, so it is set at boot, not live."
                          % AIS_COLLECT_RADIUS_KM)
+    ap.add_argument("--ais-heartbeat", default=AIS_HEARTBEAT_ARG, metavar="auto|off|KEY|W,S,E,N",
+                    help="busy water the AIS service also subscribes to, so a feed that has stopped can be told from "
+                         "an empty sea; its vessels are never traffic. auto (default): the nearest of %s; a key from "
+                         "that list; a W,S,E,N box (write --ais-heartbeat=W,... for a leading minus); off: none. Set "
+                         "at boot, and chosen again for a new operating area"
+                         % ", ".join(sorted(AIS_HEARTBEATS)))
     ap.add_argument("--single-window", action="store_true",
                     help="open only the main window (skip the separate controls window)")
     ap.add_argument("--sim", action="store_true", help="auto-connect the simulator at start")
@@ -19474,6 +19551,13 @@ def main():
             have = ", ".join(q["id"] for q in PORTS.get("ports") or []) or "(none)"
             print("[ports] no such port '%s' - have: %s" % (base, have), file=sys.stderr)
     AIS_SOURCE_ARG = (args.ais_source or "auto").strip() or "auto"
+    # THE HEARTBEAT (2026-12-21): before the service starts, as the radii are. A setting that names nothing is said, and
+    # the service runs without one rather than not at all.
+    AIS_HEARTBEAT_ARG = (args.ais_heartbeat or "auto").strip() or "auto"
+    if (AIS_HEARTBEAT_ARG.lower() not in ("off", "none")
+            and _ais_heartbeat_for(*(AIS_AREA or (SPAWN_LAT, SPAWN_LON))) is None):
+        print("[ais] --ais-heartbeat %r is not auto, off, one of %s, or W,S,E,N - no heartbeat"
+              % (AIS_HEARTBEAT_ARG, ", ".join(sorted(AIS_HEARTBEATS))), file=sys.stderr)
     # The currents monitor is constructed at import (like ENV), so the model choice is
     # applied here rather than passed to a constructor that already ran.
     # THE CLI IS THE FALLBACK, THE PORT IS THE AUTHORITY. This assignment used to run

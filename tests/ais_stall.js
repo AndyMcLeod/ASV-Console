@@ -15,6 +15,19 @@
 //      episode; not without a run, not beside GUARD OFF, not on a tab that is not in charge; gone when vessels arrive;
 //   7. the record: the rung keeps its level (clear) and says the traffic is not watched, posted once as the feed goes
 //      silent and once as it comes back; the AIS model's record too. It commands nothing.
+//   8. AFTER 15 MIN OF IT, THE OPERATOR IS TOLD (the corrective plan of 2026-12-21, item 3; Andy: "The 15 minute
+//      suggestion is fine." and "notify only"): one banner at 15 min, never before, never twice, naming the heartbeat; the
+//      feed heard again lifts it with a note, and the next episode has its own 15 min; a failing feed says failing; the
+//      run ended lifts it without the note; a bar that went down starts the clock over; nothing is commanded;
+//   9. AN EMPTY RANGE WITH A LIVE FEED IS A CLEAR SEA (Andy: "Also consider that there are no contacts within the selected
+//      range and this could appear like a fault."): the poll reads "empty", no alert, no bar and no notice however long
+//      it lasts; and the card says the feed and its heartbeat were heard (aisFeedHeard);
+//  10. the reconnects' wait as the service serves it (stall_wait_s, doubling to 15 min) in the card's note and the alert.
+//   PROVEN BY MUTATION (8-10) on a sidecar copy, 16 of 16 caught: the notice never raised -> 8, 8b, 8c; at 14 min -> 8;
+//   on every frame -> 8; the clock never started over -> 8, 8c; not lifted -> 8, 8b; 'watched again' with the feed not
+//   heard -> 8b, or never -> 8; the heartbeat not named -> 8; a failing feed called silent -> 8b; an empty range read as
+//   silent -> 6, 8, 9; the empty card without the feed's clock -> 9b, or the heartbeat's -> 9b; the note or the poll
+//   dropping the served wait -> 1, 2, 10; the notice commanding a hold -> 8c; the alert still saying every minute -> 1.
 //
 //   node tests/ais_stall.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
@@ -91,8 +104,11 @@ function mkWorld() {
 const ship = (mmsi, age) => ({ mmsi, lat: 43.07, lon: -70.70, age, name: "SHIP " + mmsi });
 const answer = (sources, vessels = [ship(1, 80), ship(2, 95)]) => ({ ok: true, vessels, count: vessels.length, sources,
                                                                      area: { mode: "sea", show_km: 9.26, collected: 40 } });
+// the wait the service serves for the connection in hand: 60 s doubled for each try made, to 900 s (ais_service.stall_wait)
 const dry = (quiet, tries) => ({ state: "ok", stalled: true, quiet_s: quiet, stall_retries: tries,
-                                 note: "connected, but no vessel report for " + quiet + " s - reconnecting every 60 s" });
+                                 stall_wait_s: Math.min(900, 60 * Math.pow(2, tries)),
+                                 note: "connected, but no vessel report for " + quiet + " s - reconnecting after "
+                                       + Math.min(900, 60 * Math.pow(2, tries)) + " s, each wait twice the last up to 900 s" });
 const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "connected" };
 
 (async () => {
@@ -119,19 +135,20 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
   await W.api.poll();
   const s3 = { state: W.api.state(), stall: W.api.stall(), downs: W.downs.length, heard: W.api.heard() };
   check("1. ONE SOURCE CONNECTED AND STALLED: the card reads 'stalled' and keeps the contacts it holds (the last heard); "
-        + "the ALERT is raised naming the source and how long it has been dry, and that the console reconnects every "
-        + "minute; the card's note gives the live figures; a stalled poll is not news to the list (aisHeard)",
+        + "the ALERT is raised naming the source and how long it has been dry, and that the console reconnects after a "
+        + "minute and then at twice the wait up to 15 min; the card's note gives the live figures and the wait the service "
+        + "serves; a stalled poll is not news to the list (aisHeard)",
         () => s1.state === "stalled" && s1.held === 2 && s1.heard === false
-              && JSON.stringify(s1.stall) === JSON.stringify({ name: "aisstream", quiet_s: 72, retries: 1 })
+              && JSON.stringify(s1.stall) === JSON.stringify({ name: "aisstream", quiet_s: 72, retries: 1, wait_s: 120 })
               && W.banners[0] === "⚠ AIS NOT POPULATING — aisstream says it is connected, but no vessel report has "
-                 + "arrived for 72 s. The console is reconnecting to it every minute until vessels arrive; the contacts "
-                 + "on the chart are the last ones heard."
-              && s1.note === "no vessel report for 1 min · reconnecting every minute (1 so far)",
+                 + "arrived for 72 s. The console reconnects to it after a minute, then waits twice as long before each "
+                 + "next try, up to 15 minutes, until vessels arrive; the contacts on the chart are the last ones heard."
+              && s1.note === "no vessel report for 1 min · reconnecting after 2 min (1 so far)",
         () => JSON.stringify({ s1, banner: W.banners[0] }));
   check("2. STILL STALLED ON THE NEXT POLL: no second alert while it shows, and the card's note moves on (2 min, 2 tries); "
-        + "COVERED by another banner, it is NOT raised again on a poll of the same try, but IS on the service's next try "
-        + "(once a minute), with the figures of then - and not again while that one shows",
-        () => s2.state === "stalled" && s2.banners === 1 && s2.note === "no vessel report for 2 min · reconnecting every minute (2 so far)"
+        + "COVERED by another banner, it is NOT raised again on a poll of the same try, but IS on the service's next try, "
+        + "with the figures of then - and not again while that one shows",
+        () => s2.state === "stalled" && s2.banners === 1 && s2.note === "no vessel report for 2 min · reconnecting after 4 min (2 so far)"
               && sameTry === 1 && nextTry.n === 2 && /^⚠ AIS NOT POPULATING — aisstream [^\n]* for 197 s\./.test(nextTry.text)
               && shown === 2,
         () => JSON.stringify({ s2, sameTry, nextTry, shown }));
@@ -184,28 +201,41 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
 
   // ── 6. THE GUARD'S BAR. An overnight run read "clear" for hours on a feed that had sent no vessel: the service answered
   // every poll, so the guard's model was never stale. The page's own trafficSilent, trafficSay and alertCardTidy.
-  const G = (() => {
-    const els = {}, g = { hist: [], posts: [], errs: [], writes: 0, sup: true, now: 1e12 };
+  // The page's own showBanner and takeDownBanner on a banner slot of the world's; flashNote kept as the history keeps it.
+  // `g.now` is the page's clock (every frame moves it 3 s; a test moves it on by hand); `g.src` the feed's own health
+  // from the service (aisSrc) - its heartbeat named, as the service serves it since 2026-12-21.
+  const mkTraffic = () => {
+    const els = {}, g = { hist: [], posts: [], errs: [], notes: [], writes: 0, sup: true, now: 1e12 };
     const $ = (s) => els[s] || (els[s] = { style: {}, t: "", get textContent() { return this.t; }, set textContent(v) { g.writes++; this.t = v; } });
     const world = new Function("$", "g", "console", `"use strict";
       const Date = { now: () => g.now }, supervising = () => g.sup, recNum = (v) => v;
       const recordAction = (kind, label) => { g.hist.push([kind, label]); }, logClient = (kind, data) => { g.posts.push([kind, data]); };
+      const flashNote = (msg) => { recordAction("note", msg); g.notes.push(msg); };
       const nogo = { ready: true }, grant = null, aisMotion = () => null;
       let S = null, clearance = null, aisState = "ok", aisSrcName = "aisstream", aisVessels = [], aisPolledAt = 0;
+      let aisSrc = { state: "ok", stalled: false, quiet_s: 1, heartbeat: { name: "Boston Harbor", quiet_s: 1 } };
       let aisKoStale = false, aisKoBlind = false, aisTorn = false, aisKoNote = "0 AIS contacts modeled";
       ${/^const TRAFFIC_PREFIX = [^\n]*/m.exec(H)[0]} ${/^let trafficSaid = [^\n]*/m.exec(H)[0]}
+      ${/^const TRAFFIC_NOTIFY_MS = [^\n]*/m.exec(H)[0]} ${/^const TRAFFIC_NOTIFY_BANNER = [^\n]*/m.exec(H)[0]}
+      ${/^let trafficSince = [^\n]*/m.exec(H)[0]}
       ${/^let aisHeadLogged = [^\n]*/m.exec(H)[0]}
       ${/^let guardLevelLogged = [^\n]*/m.exec(H)[0]}
       ${/^const GUARD_LEVEL_MIN_MS = [^\n]*/m.exec(H)[0]}
       ${/^const AIS_MODEL_MOVE_MS = [^\n]*/m.exec(H)[0]}
-      ${["aisGuardWanted", "trafficSilent", "trafficSay", "alertCardTidy", "logGuardLevel", "logAisModel"].map(grab).join("\n")}
+      ${grabIn(UNITS, "fmtDur")}
+      ${["aisGuardWanted", "trafficSilent", "trafficNotice", "trafficSay", "alertCardTidy", "logGuardLevel", "logAisModel",
+         "showBanner", "takeDownBanner", "aisHeard"].map(grab).join("\n")}
+      g.setSrc = (v) => { aisSrc = v; }; g.notifyMs = TRAFFIC_NOTIFY_MS;
       return (run, st, live = true, armed = true) => { S = { run, armed, estop: false }; aisState = st;
         clearance = live ? { m: 400, koFrame: { fromEN: () => null }, level: "clear", why: "nothing within 45 s on the route ahead" } : { m: null };
         g.now += 3000; trafficSay(); logGuardLevel(); logAisModel(); return trafficSilent(); };`)(
       $, g, { error: (...a) => g.errs.push(a.map(String).join(" ")) });
     g.at = (...a) => { const fact = world(...a); return { fact, text: $("#trafficBar").t, shown: $("#trafficBar").style.display, none: $("#alertNone").style.display }; };
+    g.banner = () => ($("#encbanner").style.display === "block" ? $("#encbanner").t : "");
+    g.banners = () => g.hist.filter((h) => h[0] === "banner" && h[1].indexOf("⚠ TRAFFIC NOT WATCHED FOR ") === 0).map((h) => h[1]);
     return g;
-  })();
+  };
+  const G = mkTraffic();
   const heard = G.at("running", "ok"), quietSea = G.at("running", "empty");
   const gone = G.at("running", "stalled"), w0 = G.writes, still = G.at("running", "stalled"), w1 = G.writes, histOne = G.hist.length;
   const paused = G.at("paused", "stalled"), noRun = G.at("idle", "stalled"), noModel = G.at("running", "stalled", false);
@@ -240,6 +270,103 @@ const wet = { state: "ok", stalled: false, quiet_s: 1, stall_retries: 0, note: "
         + "the AIS model's record the same, and not called stale",
         () => JSON.stringify(rungs) === '[["clear","silent"],["clear",null]]' && JSON.stringify(models) === '[[false,"silent"],[false,null]]',
         () => JSON.stringify({ rungs, models }));
+
+  // ── 8. AFTER 15 MIN, THE OPERATOR IS TOLD - AND NOTHING IS COMMANDED (the corrective plan of 2026-12-21, item 3).
+  const MIN = 60 * 1000, NOTICE_TAIL = "The guard is watching the chart, and only the vessels last heard. Nothing has been "
+    + "commanded: keep the lookout for other vessels yourself.";
+  const N = mkTraffic();
+  N.setSrc({ state: "ok", stalled: true, quiet_s: 70, stall_retries: 1, heartbeat: { name: "Boston Harbor", quiet_s: 70 } });
+  N.at("running", "stalled");                                   // the bar goes up: the 15 min begin
+  N.now += 15 * MIN - 3000 - 1; N.at("running", "stalled");     // 1 ms short of 15 min
+  const justShort = { n: N.banners().length, slot: N.banner() };
+  N.at("running", "stalled");                                   // 15 min (and 3 s)
+  const at15 = { n: N.banners().length, slot: N.banner() };
+  N.now += 5 * MIN; N.at("running", "stalled"); N.at("paused", "stalled");
+  const at20 = { n: N.banners().length, hist: N.hist.length };
+  N.at("running", "empty");                                     // the feed heard again, the operating area empty
+  const back = { n: N.banners().length, slot: N.banner(), notes: N.notes.slice() };
+  N.at("running", "stalled"); N.now += 14 * MIN; N.at("running", "stalled");
+  const second14 = N.banners().length;
+  N.now += MIN; N.at("running", "stalled");
+  const second15 = N.banners().length;
+  check("8. AFTER 15 MIN OF TRAFFIC NOT WATCHED THE OPERATOR IS TOLD, ONCE: no banner 1 ms short of 15 min; at 15 min the "
+        + "banner in exact words, naming the feed and its heartbeat, in the history once; not again at 20 min or paused; the "
+        + "feed heard again lifts it, with a note saying so; the next episode has its own 15 min",
+        () => N.notifyMs === 15 * MIN && justShort.n === 0 && justShort.slot === ""
+              && at15.n === 1 && at15.slot === "⚠ TRAFFIC NOT WATCHED FOR 15 MIN — aisstream is connected but has sent no "
+                 + "vessel report, from the operating area or from Boston Harbor, its heartbeat: the feed has stopped. " + NOTICE_TAIL
+              && at20.n === 1 && back.n === 1 && back.slot === ""
+              && JSON.stringify(back.notes) === JSON.stringify(["TRAFFIC WATCHED AGAIN — aisstream: vessel reports arriving, "
+                 + "after 20 min without."])
+              && second14 === 1 && second15 === 2 && !N.errs.length,
+        () => JSON.stringify({ justShort, at15, at20, back, second14, second15, errs: N.errs }));
+  const FL = mkTraffic();
+  FL.setSrc({ state: "error", note: "aisstream: Api Key Is Not Valid" });
+  FL.at("running", "error"); FL.now += 15 * MIN; FL.at("running", "error");
+  const failing15 = FL.banner();
+  FL.at("idle", "error");                                         // the run ended, the feed still failing
+  const ended = { slot: FL.banner(), notes: FL.notes.slice(), n: FL.banners().length };
+  const NH = mkTraffic();
+  NH.setSrc({ state: "ok", stalled: true, quiet_s: 70 });         // a service with no heartbeat
+  NH.at("running", "stalled"); NH.now += 15 * MIN; NH.at("running", "stalled");
+  const plain15 = NH.banner();
+  check("8b. A FAILING FEED says failing; a feed with no heartbeat says no more than it knows; the run ending lifts the "
+        + "banner without saying the feed is back",
+        () => failing15 === "⚠ TRAFFIC NOT WATCHED FOR 15 MIN — aisstream is failing. " + NOTICE_TAIL
+              && plain15 === "⚠ TRAFFIC NOT WATCHED FOR 15 MIN — aisstream is connected but has sent no vessel report. " + NOTICE_TAIL
+              && ended.slot === "" && ended.notes.length === 0 && ended.n === 1 && !FL.errs.length && !NH.errs.length,
+        () => JSON.stringify({ failing15, plain15, ended, errs: FL.errs.concat(NH.errs) }));
+  const GAP = mkTraffic();
+  GAP.setSrc({ state: "ok", stalled: true, quiet_s: 70, heartbeat: { name: "Boston Harbor", quiet_s: 70 } });
+  GAP.at("running", "stalled"); GAP.now += 10 * MIN; GAP.at("running", "stalled");
+  GAP.at("running", "stalled", false);                             // the model gone: GUARD OFF stands instead, this bar goes down
+  GAP.at("running", "stalled"); GAP.now += 10 * MIN; GAP.at("running", "stalled");
+  const gap10 = GAP.banners().length;
+  GAP.now += 5 * MIN; GAP.at("running", "stalled");
+  const gap15 = GAP.banners().length;
+  const sayFns = grab("trafficSay") + grab("trafficNotice");
+  check("8c. CONTINUOUS MEANS THE BAR'S OWN 15 MIN: a bar that went down (the model gone) starts the clock over - nothing at "
+        + "10 min after it, the notice at 15; AND IT IS NOTIFY ONLY: neither function sends, posts or commands anything",
+        () => gap10 === 0 && gap15 === 1
+              && !/\b(cmd|sendSpeed|sendCmd|doHold|doRTH|doGoTo|holdHere|fetch|post)\s*\(/.test(sayFns),
+        () => JSON.stringify({ gap10, gap15 }));
+
+  // ── 9. AN EMPTY RANGE WITH A LIVE FEED IS A CLEAR SEA, NOT A FAULT.
+  const E9 = mkTraffic();
+  E9.at("running", "empty"); E9.now += 30 * MIN; const empty30 = E9.at("running", "empty");
+  const PW = mkWorld();
+  const live = { state: "ok", stalled: false, quiet_s: 2, stall_retries: 0, stall_wait_s: 0, note: "connected",
+                 heartbeat: { name: "Boston Harbor", box: [-71.1, 42.25, -70.8, 42.42], reports: 812, quiet_s: 2 } };
+  PW.answer = answer({ aisstream: live }, []);
+  await PW.api.poll(); await PW.api.poll();
+  const poll9 = { state: PW.api.state(), stall: PW.api.stall(), banners: PW.banners.length, heard: PW.api.heard() };
+  check("9. NO CONTACT IN RANGE WHILE THE FEED IS HEARD: the poll reads 'empty' - heard, no stall, no alert - and a run on it "
+        + "half an hour long stands no TRAFFIC NOT WATCHED bar and no notice, and records nothing as silent",
+        () => poll9.state === "empty" && poll9.stall === null && poll9.banners === 0 && poll9.heard === true
+              && empty30.fact === null && empty30.text === "" && E9.banners().length === 0 && E9.hist.length === 0
+              && E9.posts.every((p) => !(p[1] && (p[1].traffic || p[1].silent))),
+        () => JSON.stringify({ poll9, empty30, hist: E9.hist, posts: E9.posts.map((p) => [p[0], p[1].traffic, p[1].silent]) }));
+  const heardFn = new Function(grabIn(UNITS, "fmtDur") + "\n" + grab("aisFeedHeard") + "\nreturn aisFeedHeard;")();
+  const words9 = [heardFn(live), heardFn({ quiet_s: 3 }), heardFn({ quiet_s: 40, heartbeat: { name: "Rotterdam", quiet_s: null } }),
+                  heardFn({ quiet_s: null }), heardFn(null)];
+  const R9 = grab("renderAisTable");
+  check("9b. THE EMPTY CARD SAYS THE FEED IS LIVE: when it and its heartbeat were last heard, by the service's clocks "
+        + "(aisFeedHeard), in the 'empty' branch only",
+        () => JSON.stringify(words9) === JSON.stringify(["feed heard under a minute ago · heartbeat Boston Harbor under a minute ago",
+                                                         "feed heard under a minute ago",
+                                                         "feed heard 1 min ago · heartbeat Rotterdam not heard yet", "", ""])
+              && /stNote=\[srcLbl, inner, aisState==="empty" \? aisFeedHeard\(aisSrc\) : ""\]\.filter\(Boolean\)\.join\(" · "\);/.test(R9),
+        () => JSON.stringify(words9));
+
+  // ── 10. THE RECONNECTS' WAIT, as the service serves it
+  const noteFn = new Function(grabIn(UNITS, "fmtDur") + "\n" + grab("aisStallNote") + "\nreturn aisStallNote;")();
+  const notes10 = [noteFn({ name: "aisstream", quiet_s: 3600, retries: 5, wait_s: 900 }),
+                   noteFn({ name: "aisstream", quiet_s: 90, retries: 0 })];
+  check("10. THE CARD'S NOTE SAYS THE WAIT IN FORCE (stall_wait_s, at its 15 min cap after five tries), and with no wait "
+        + "served, that it grows",
+        () => JSON.stringify(notes10) === JSON.stringify(["no vessel report for 1 h · reconnecting after 15 min (5 so far)",
+                                                          "no vessel report for 2 min · reconnecting with a growing wait"]),
+        () => JSON.stringify(notes10));
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
   process.exit(fails ? 1 : 0);

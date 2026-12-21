@@ -34,6 +34,9 @@
 #       4. `_say` and `--log-file` (2026-12-13): every line the service says
 #          carries its time and is flushed, and a parent that starts it hands
 #          its log's path, opened and closed for each line. tests/ais_sources.py.
+#       5. The stall's reconnects back off (STALL_RETRY_MAX_S, stall_wait) and the
+#          heartbeat box (--heartbeat, AisstreamSource._sort) (2026-12-21).
+#          tests/ais_stall.py.
 #
 # ⚠⚠ AND THAT CHECK HAD BEEN LYING BY OMISSION UNTIL 2026-09-21. `vendor.py
 # --check` prints the first differing line of a drifted copy; a Windows console
@@ -188,8 +191,17 @@ UA = {"User-Agent": "ais-service/1.0 (+survey-asv console; open AIS aggregation)
 # New Castle about a report a second, never more than 3 s apart; Lewes the same; Cape Canaveral, the sparsest, 8 reports
 # in 75 s with silences up to 30 s. A minute with no vessel at all is a feed that has stopped, not a quiet sea.
 STALL_S = 60.0          # connected, and no vessel report for this long (the DATA clock): the feed is not populating
-STALL_RETRY_S = 60.0    # ... so the connection is dropped and made again, once this connection has had this long
+STALL_RETRY_S = 60.0    # ... so the connection is dropped and made again, the first time once this connection has had this long
 STALL_PAUSE_S = 1.0     # the pause before that reconnect - not the error backoff: nothing failed, the link is just dry
+# ⚠ AND THE WAIT DOUBLES (the corrective plan of 2026-12-21, item 3; Andy's decision: 60 s doubling to a 15 min cap, reset
+# on the first vessel report). At a fixed minute one outage on 2026-12-20 made 454 reconnects, every one of them a new
+# subscription asked of the far end, and the feed did not come back sooner for them. Each reconnect now waits twice the
+# last (stall_wait): 60, 120, 240, 480 s, then 900 s for as long as it lasts. A vessel report starts it over at 60 s.
+STALL_RETRY_MAX_S = 900.0
+# THE HEARTBEAT (the same item). The subscription also covers a box of busy water near the operating area (--heartbeat),
+# so a feed that has stopped can be told from a sea with nothing in it: a report from the heartbeat box is a vessel report
+# on the data clock, so a live feed over an empty operating area is never `stalled`. A vessel heard ONLY in the heartbeat
+# box is not traffic: she is counted and never put in the registry, so neither the card nor the guard ever holds her.
 
 
 # --------------------------------------------------------------------------- #
@@ -490,9 +502,10 @@ class Source(threading.Thread):
         # transport clock never older than 1.5 s, and the poll that exists to carry
         # the feed when the stream drops deferred to it for ever.
         # `stalled`: connected, and no vessel report for STALL_S (stall_check); `stall_retries`: the connections
-        # dropped and made again since it began. Both cleared by the next vessel.
+        # dropped and made again since it began; `stall_wait_s`: what the connection in hand is given before the next
+        # (stall_wait). All cleared by the next vessel.
         self.status = {"state": "starting", "note": "", "updated": 0, "reports": 0,
-                       "last_report": 0, "stalled": False, "stall_since": 0, "stall_retries": 0}
+                       "last_report": 0, "stalled": False, "stall_since": 0, "stall_retries": 0, "stall_wait_s": 0}
         self._first_connect = None       # the first connection this source made: the data clock's start before any report
         self._conn_at = None             # when the CURRENT connection was made: it gets its minute before a forced retry
 
@@ -506,10 +519,21 @@ class Source(threading.Thread):
     def _report(self, mmsi, **fields):
         self.reg.update(mmsi, self.name, **fields)
         self.status["reports"] += 1
-        self.status["last_report"] = time.time()
+        self._heard()
+
+    def _heard(self, now=None):
+        """A vessel report arrived, traffic or heartbeat: the DATA clock is stamped, and a stall ends with its count, so
+        the next stall's reconnects start again at STALL_RETRY_S."""
+        self.status["last_report"] = time.time() if now is None else now
         if self.status.get("stalled") or self.status.get("stall_retries"):
             _say("[ais] %s: vessels arriving again (after %d reconnect(s))" % (self.name, self.status["stall_retries"]))
-            self.status.update(stalled=False, stall_since=0, stall_retries=0)
+            self.status.update(stalled=False, stall_since=0, stall_retries=0, stall_wait_s=0)
+
+    def stall_wait(self, tries=None):
+        """How long the current connection is given before the next stall reconnect: STALL_RETRY_S before the first, and
+        twice the last wait before each one after it, to STALL_RETRY_MAX_S."""
+        tries = self.status.get("stall_retries", 0) if tries is None else tries
+        return min(STALL_RETRY_MAX_S, STALL_RETRY_S * (2 ** min(int(tries), 30)))
 
     def _connected(self, now=None):
         """A connection has been made. The data clock starts at the FIRST one and is not reset by the next: a far end that
@@ -529,22 +553,26 @@ class Source(threading.Thread):
     def stall_check(self, now=None):
         """One look at a connected feed (the read loop's, on every frame and every read timeout). None: populating, or
         not connected (an error is its own state). "stalled": connected and no vessel for STALL_S - said in the status
-        and the note. "reconnect": stalled, and the current connection has had its STALL_RETRY_S - the caller drops it
-        and makes it again, so a stall that persists is retried once a minute."""
+        and the note. "reconnect": stalled, and the current connection has had its wait (stall_wait: STALL_RETRY_S, then
+        twice the last, to STALL_RETRY_MAX_S) - the caller drops it and makes it again."""
         now = time.time() if now is None else now
         q = self.quiet_s(now)
         if q is None or q < STALL_S or self.status.get("state") != "ok":
             return None
+        tries = self.status.get("stall_retries", 0)
+        wait = self.stall_wait(tries)
         if not self.status.get("stalled"):
             self.status.update(stalled=True, stall_since=now)
-            _say("[ais] %s: connected, but no vessel report for %.0f s - reconnecting every %.0f s while it lasts"
-                 % (self.name, q, STALL_RETRY_S))
-        tries = self.status.get("stall_retries", 0)
-        self.status["note"] = ("connected, but no vessel report for %.0f s - reconnecting every %.0f s (%d so far)"
-                               % (q, STALL_RETRY_S, tries))
-        if self._conn_at is not None and now - self._conn_at >= STALL_RETRY_S:
+            _say("[ais] %s: connected, but no vessel report for %.0f s - reconnecting after %.0f s, each wait twice the "
+                 "last up to %.0f s, while it lasts" % (self.name, q, wait, STALL_RETRY_MAX_S))
+        self.status["stall_wait_s"] = wait
+        self.status["note"] = ("connected, but no vessel report for %.0f s - reconnecting after %.0f s, each wait twice "
+                               "the last up to %.0f s (%d so far)" % (q, wait, STALL_RETRY_MAX_S, tries))
+        if self._conn_at is not None and now - self._conn_at >= wait:
             self.status["stall_retries"] = tries + 1
-            _say("[ais] %s: still no vessel after %.0f s - reconnecting (try %d)" % (self.name, q, tries + 1))
+            self.status["stall_wait_s"] = self.stall_wait(tries + 1)      # what the connection about to be made is given
+            _say("[ais] %s: still no vessel after %.0f s - reconnecting (try %d; the next after %.0f s)"
+                 % (self.name, q, tries + 1, self.status["stall_wait_s"]))
             return "reconnect"
         return "stalled"
 
@@ -554,6 +582,12 @@ class Source(threading.Thread):
         st = dict(self.status)
         q = self.quiet_s(now)
         st["quiet_s"] = None if q is None else round(q)
+        hb = self.status.get("heartbeat")
+        if hb:                                   # the heartbeat's own clock, read now as the feed's is
+            hb = dict(hb)
+            hb["quiet_s"] = (None if not hb.get("last")
+                             else round(max(0.0, (time.time() if now is None else now) - hb["last"])))
+            st["heartbeat"] = hb
         return st
 
 
@@ -647,7 +681,7 @@ class AisstreamSource(Source):
     # made "a minute" anything up to ninety seconds. A timeout mid-frame keeps the bytes read (WSClient._recv_exact).
     READ_S = 10.0
 
-    def __init__(self, reg, key, bbox=None):
+    def __init__(self, reg, key, bbox=None, heartbeat=None, heartbeat_name=None):
         super().__init__(reg)
         self.key = key
         # aisstream wants [[[lat_min,lon_min],[lat_max,lon_max]]]; default = world
@@ -655,6 +689,30 @@ class AisstreamSource(Source):
             self.boxes = [[[bbox[1], bbox[0]], [bbox[3], bbox[2]]]]
         else:
             self.boxes = [[[-90.0, -180.0], [90.0, 180.0]]]
+        # THE OPERATING BOX (W,S,E,N; None: the world) - a vessel reported in it is traffic - and THE HEARTBEAT'S, a box
+        # of busy water near it (--heartbeat): a report there tells the feed is alive. It is subscribed to as a second box
+        # unless the operating box already holds it whole.
+        self.area = tuple(float(x) for x in bbox) if bbox else None
+        self.heartbeat = tuple(float(x) for x in heartbeat) if heartbeat else None
+        if self.heartbeat:
+            if not (self.area is None or _box_holds(self.area, self.heartbeat)):
+                hb = self.heartbeat
+                self.boxes.append([[hb[1], hb[0]], [hb[3], hb[2]]])
+            self.status["heartbeat"] = {"name": heartbeat_name or "the heartbeat box", "box": list(self.heartbeat),
+                                        "reports": 0, "last": 0}
+
+    def _sort(self, lat, lon):
+        """Where a report came from: "traffic" (the operating box, or nowhere known), "heartbeat" (the heartbeat box and the
+        operating box both - traffic, and counted on the heartbeat), or "heartbeat only" (not traffic)."""
+        if not self.heartbeat or lat is None or lon is None or not _box_has(self.heartbeat, lat, lon):
+            return "traffic"
+        return "heartbeat" if (self.area is None or _box_has(self.area, lat, lon)) else "heartbeat only"
+
+    def _heartbeat_heard(self, now=None):
+        now = time.time() if now is None else now
+        hb = self.status["heartbeat"]
+        hb["reports"] += 1
+        hb["last"] = now
 
     def run(self):
         backoff = 2.0
@@ -693,7 +751,8 @@ class AisstreamSource(Source):
                         else:
                             self._ok("connected; no vessels reporting in this area yet")
                         # ... UNTIL IT HAS BEEN QUIET A MINUTE (STALL_S): then it is a feed not populating, said, and
-                        # the connection is made again once a minute while that lasts (stall_check)
+                        # the connection is made again while that lasts, a minute first and each wait twice the last
+                        # up to 15 minutes (stall_check, stall_wait)
                         if self.stall_check() == "reconnect":
                             forced = True
                             break
@@ -780,8 +839,20 @@ class AisstreamSource(Source):
             # need no other source at all - they need this branch to stop discarding them.
             # (Tonnage genuinely is not in AIS, in any message. See `extra` below.)
             static.update(_static_from_aisstream(body))
-        self._report(mmsi, lat=lat, lon=lon, sog=sog, cog=cog, heading=hdg,
-                     nav=nav, name=name, type=shiptype, **static)
+        # WHERE SHE WAS HEARD decides whether she is traffic (the heartbeat, 2026-12-21): her position report's own place,
+        # else the aggregator's copy in MetaData - read for that alone, never taken as her position (above).
+        if lat is not None and lon is not None:
+            at = (lat, lon)
+        else:
+            at = (_num(meta.get("latitude"), None), _num(meta.get("longitude"), None))
+        kind = self._sort(*at)
+        if kind != "traffic":
+            self._heartbeat_heard()
+        if kind == "heartbeat only":
+            self._heard()               # the feed is alive; she is not traffic, so no registry, card or guard holds her
+        else:
+            self._report(mmsi, lat=lat, lon=lon, sog=sog, cog=cog, heading=hdg,
+                         nav=nav, name=name, type=shiptype, **static)
         self.status["updated"] = time.time()
 
 
@@ -1587,6 +1658,28 @@ def _static_from_aisstream(body):
     return out
 
 
+def _box_has(box, lat, lon):
+    """Is (lat, lon) inside `box` (W, S, E, N), edges included."""
+    return box[0] <= lon <= box[2] and box[1] <= lat <= box[3]
+
+
+def _box_holds(outer, inner):
+    """Does `outer` (W, S, E, N) hold `inner` whole."""
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and outer[2] >= inner[2] and outer[3] >= inner[3]
+
+
+def _parse_box(text):
+    """'W,S,E,N' -> a 4-tuple of floats with W < E and S < N, both within the world; None for anything else."""
+    try:
+        b = tuple(float(x) for x in str(text).split(","))
+    except ValueError:
+        return None
+    if (len(b) != 4 or not all(math.isfinite(x) for x in b) or not (-180 <= b[0] < b[2] <= 180)
+            or not (-90 <= b[1] < b[3] <= 90)):
+        return None
+    return b
+
+
 def _num(v, na):
     """Float or None; treat the AIS not-available sentinel `na` as None."""
     try:
@@ -1788,7 +1881,15 @@ def build_sources(reg, args):
             if not key:
                 _say("[ais] aisstream needs a key (--aisstream-key, $AISSTREAM_KEY, or ais_key.txt); skipping")
                 continue
-            out.append(AisstreamSource(reg, key, bbox=bbox))
+            hb_text = getattr(args, "heartbeat", "") or ""
+            hb_name = (getattr(args, "heartbeat_name", "") or "").strip() or None
+            hb = _parse_box(hb_text) if hb_text else None
+            if hb_text and hb is None:
+                _say("[ais] --heartbeat %r is not W,S,E,N - no heartbeat" % hb_text)
+            out.append(AisstreamSource(reg, key, bbox=bbox, heartbeat=hb, heartbeat_name=hb_name))
+            if hb:
+                _say("[ais] heartbeat: %s (%s) - its reports tell a live feed from an empty sea; its vessels are not "
+                     "traffic" % (hb_name or "the heartbeat box", ",".join("%.4f" % x for x in hb)))
         elif n == "aishub":
             if not hub_user:
                 _say("[ais] aishub needs a member username (--aishub-user or $AISHUB_USER; "
@@ -1937,6 +2038,10 @@ def main():
     ap.add_argument("--ttl", type=float, default=DEFAULT_TTL,
                     help="drop a vessel unheard this many seconds")
     ap.add_argument("--bbox", default="", help="W,S,E,N area for aisstream subscribe")
+    ap.add_argument("--heartbeat", default="", metavar="W,S,E,N",
+                    help="a box of busy water near the area, also subscribed to on aisstream: its reports tell a feed "
+                         "that is alive from an empty sea, and its vessels are never served as traffic")
+    ap.add_argument("--heartbeat-name", default="", metavar="NAME", help="what the heartbeat box is called")
     ap.add_argument("--aisstream-key", default="", help="aisstream.io API key (or $AISSTREAM_KEY)")
     ap.add_argument("--aishub-user", default="",
                     help="AISHub member username (or $AISHUB_USER) for --source aishub")

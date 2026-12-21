@@ -47,6 +47,14 @@ console writes one timed line before the child starts - its pid, the port, the b
 down (the first start, the operating area moved, a restart after an exit or after a hang) - hands the service its
 log's path (--log-file), and closes its own copy of the handle; DEVNULL, the fallback, is written to by nobody.
 tests/console_log.py 12-13 drive the service's own lines. Proven by mutation: the handoff entry of the change.
+
+AND ITS HEARTBEAT (the corrective plan of 2026-12-21, item 3): 10b. The service is handed a box of busy water near the
+operating area (--heartbeat, --heartbeat-name), chosen again wherever the area moves: --ais-heartbeat auto takes the
+nearest of AIS_HEARTBEATS, a key that entry, W,S,E,N a box of the operator's own, off none. The service half is
+tests/ais_stall.py 8-9; the line in its log names it (17). PROVEN BY MUTATION on a sidecar copy, 5 of 6 caught: the
+service not handed it -> 10b; the first entry, not the nearest -> 10b; chosen round the spawn, never the moved area ->
+10b; a key not looked up -> 10b; the log line without it -> 17, 17c. The sixth, off read as auto, cannot change a result:
+off is not a box either, so it names nothing and none is handed.
 """
 
 import importlib.util as _ilu
@@ -424,6 +432,46 @@ check("10. THE AIS AREA FOLLOWS A SPAWN: one inside the subscribed box restarts 
                  tuple(round(x, 2) for x in box_erie), tuple(round(x, 2) for x in want_erie), back,
                  tuple(round(x, 3) for x in c_back), area_back, wired))
 
+
+
+# 10b. THE HEARTBEAT (the corrective plan of 2026-12-21, item 3): handed to the service with its box, round each new area.
+def _hb(p):
+    """(name, box) the fake service was handed, or None."""
+    box = [a for a in p.cmd if a.startswith("--heartbeat=")]
+    if not box:
+        return None
+    return p.cmd[p.cmd.index("--heartbeat-name") + 1], tuple(float(x) for x in box[0][len("--heartbeat="):].split(","))
+
+
+fspawned.clear()
+_F.AIS_AREA = None
+with redirect_stdout(io.StringIO()) as _out10b:
+    _F._start_ais_service()                                      # New Castle (the suite's spawn)
+    hb_nc = _hb(fspawned[-1])
+    _F._ais_follow(38.78, -75.14)                                # Lewes
+    hb_lewes = _hb(fspawned[-1])
+    _F._ais_follow(42.05, -70.18)                                # Provincetown: Wilkinson Basin's southern part
+    hb_ptown = _hb(fspawned[-1])
+    _F._ais_follow(_F.SPAWN_LAT, _F.SPAWN_LON, at_spawn=True)
+    hb_by = {}
+    for arg in ("off", "new_york", "-74.2,40.45,-73.85,40.75", "nonsense", "1,2,3"):
+        _F.AIS_HEARTBEAT_ARG = arg
+        _F._rescope_ais_service(None)
+        hb_by[arg] = _hb(fspawned[-1])
+    _F.AIS_HEARTBEAT_ARG = "auto"
+said10b = _out10b.getvalue()
+check("10b. THE HEARTBEAT GOES TO THE SERVICE: auto hands it the nearest busy water round each area - Boston Harbor at New "
+      "Castle and at Provincetown, the Delaware River at Philadelphia at Lewes - with its name; off hands none; a key "
+      "that entry; a W,S,E,N box that box; a setting that names nothing, none; the console's line names it",
+      lambda: hb_nc == ("Boston Harbor", _F.AIS_HEARTBEATS["boston"][1]) and hb_ptown == hb_nc
+              and hb_lewes == ("the Delaware River at Philadelphia", _F.AIS_HEARTBEATS["philadelphia"][1])
+              and hb_by["off"] is None and hb_by["new_york"] == ("New York Harbor", _F.AIS_HEARTBEATS["new_york"][1])
+              and hb_by["-74.2,40.45,-73.85,40.75"] == ("the --ais-heartbeat box", (-74.2, 40.45, -73.85, 40.75))
+              and hb_by["nonsense"] is None and hb_by["1,2,3"] is None
+              and "heartbeat Boston Harbor (-71.1000,42.2500,-70.8000,42.4200, " in said10b
+              and "heartbeat off)" in said10b,
+      lambda: "New Castle %s; Lewes %s; Provincetown %s; by setting %s" % (hb_nc, hb_lewes, hb_ptown, hb_by))
+
 # ---- 11-16. A SERVICE THAT RUNS BUT DOES NOT WORK (2026-12-01, Andy: "fix the AIS hung service gap") --------------- #
 # The watchdog asked only proc.poll(): a service whose HTTP wedged, or a feed's thread ended inside it, ran on unasked.
 BAD = "no answer to /health (TimeoutError)"
@@ -796,7 +844,8 @@ class _LPopen:
 
 _L.subprocess = type("S", (), {"Popen": _LPopen, "DEVNULL": -3, "STDOUT": -2})
 HEAD_RE = (r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[console\] starting the AIS service \(%s\): console pid %d, port 9, "
-           r"box -?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}$")
+           r"box -?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}, "
+           r"heartbeat [^(]+ \(-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4},-?\d+\.\d{4}, \d+ km off\)$")
 with redirect_stdout(io.StringIO()):
     _L._start_ais_service("the first start")
 p17 = lspawned[-1] if lspawned else None
