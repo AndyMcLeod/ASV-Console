@@ -125,7 +125,7 @@ only at the operator's word.
 
 Landed as `98fa93a` with the hook skipped at the operator's word ("commit item 1 with skip"), those three failing
 the same checks on master in the same workspace and the preflight's suites passing, and pushed to the branch
-`feat/preflight-at-start`. Not merged.
+`feat/preflight-at-start`, and merged to master at the operator's word ("merge").
 
 ## 2026-12-21 — A RECORDER A READER CANNOT STALL: A WRITER THREAD, A BOUNDED QUEUE, AND A PART AN HOUR
 
