@@ -107,6 +107,8 @@ is also in the calibration's key. `tests/currents.py` 6f; 4 of 4 mutants caught.
 it fetched again every few km (about 1 MB each), and a look may go back to an older cycle whose box still covers her.
 Neither was seen on the live page: the operator's console was running the old code, his to restart.
 
+Landed as `26b058c`, every suite of the hook passing, and pushed to master.
+
 ## 2026-12-19 — THE ROSE'S TIDE ON A MISSION OF WEEKS: THE CURVE RUNS ON FROM THE START
 
 The operator, of an 828 h survey two minutes old: "The tide curve in the compass rose display is not placing the start
