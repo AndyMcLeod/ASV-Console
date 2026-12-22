@@ -204,7 +204,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   sortie, or a ROC is on land or off the chart, and says when the low-fuel return fires, day or night; Confirm starts
   her, Cancel sends nothing (`static/js/preflight.js`, `startRun` / `preflightAsk`, `tests/preflight_start.js`).
 - **2026-12-21: Punch Out for a survey area wider than one chart read** (item 2 of the corrective plan of 2026-12-21;
-  committed on the branch `feat/punch-out-chart-tiles` as `eecd5dd`, the hook skipped at his standing word, not merged). Where
+  merged to master from `feat/punch-out-chart-tiles` at his word). Where
   the read Punch Out asks would be wider than 2.0° - the area itself, or an area offshore joined to the model's water
   round the dock - the chart is read over the survey area in boxes of 2.0° or less, 4 at most, for the punch alone, and
   every line is trimmed against every box; the keep-out model is left as it is. A box that cannot be read ends the

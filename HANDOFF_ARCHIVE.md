@@ -28,8 +28,8 @@ T01's lines (2.10° × 1.27°) were never trimmed against the chart". The operat
 text; where a choice had to be made the least disruptive one was taken, each one line to change, listed under Decided
 here. Made from master `8190031` on the branch `feat/punch-out-chart-tiles`. **It is committed on that branch as
 `eecd5dd` with the hook skipped, at the operator's standing word of 21 Dec for the remaining items of the plan ("commit
-each remaining item to its own branch with the pre-commit hook skipped"), pushed, and not merged** (the hook's runs, and
-the check before the commit, below).
+each remaining item to its own branch with the pre-commit hook skipped"), pushed, and merged to master at his word
+("merge")** (the hook's runs, and the check before the commit, below).
 
 **What was wrong.** Punch Out cut the lines against the keep-out model, and read the model over the survey's box joined
 to the water the model already held (`ensureNogoArea`). `refreshNogo` asks for no box wider than `ENC_MAX_SPAN_DEG`, the
@@ -187,7 +187,8 @@ the result, and all pass. **The hook was run again, whole, on the change as comm
 its corrections): 213 of 216 passed, `punch_boxes.js` 70 of 70. The three that fail are the same three:
 `mission_record.py` 4b and `storage_watch.py`'s clean-up as on master, and `log_survives.py` 18, 18b, 19 and 20 (5d passed this time). The
 operator's standing word of 21 Dec covers a commit whose only failures are those three suites, so the change is
-committed on the branch `feat/punch-out-chart-tiles` with the hook skipped, and not merged.
+committed on the branch `feat/punch-out-chart-tiles` with the hook skipped, and merged to master at the operator's word
+("merge").
 
 **Left, and open:**
 - Not checked on the operator's PC, on a live page or against NOAA: the workspace cannot reach NOAA's hosts. The page's
