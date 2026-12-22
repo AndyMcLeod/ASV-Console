@@ -212,6 +212,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   more than 2.0° says ⚠ not trimmed on its row and Upload refuses it. Upload still reads the model as one box, so a
   plan wider than 2.0° is refused there (`static/js/punchboxes.js`, `punchChartOwn`, `untrimmedRefusal`,
   `tests/punch_boxes.js`).
+- **2026-12-21: a survey that needs many tanks is split into tank-sized groups, nearest HOME first** (item 10 of the
+  corrective plan of 2026-12-21; committed UNFINISHED on the branch `feat/tank-sized-groups` at his word, made on top
+  of item 2's branch: the hook's run was stopped, `corner_slow.js` and `path_card.js` fail on it, it was not checked,
+  and it is not merged). Add to plan or Update S# asks when a punched survey is more than one sortie from HOME on a
+  full tank by the preflight's own walk. Confirm makes each group its own row: adjacent lines of the drawing, one tank
+  each, and every row after the first held to wait at HOME with no start time, for a refuel and Continue. Cancel leaves
+  one survey. A group is lines of the drawing (`settings.only`) marked `settings.tank`, so its row's edit, Punch all and
+  Invert punch its own lines again. A group that starts or ends past the 50 km a return is routed over is counted in the
+  question, and Upload refuses it as before (`static/js/tankgroups.js`, `tankSplitOffer`, `waitHomeSplit`,
+  `tests/tank_groups.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

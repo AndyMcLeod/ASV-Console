@@ -958,6 +958,39 @@ check("16m. a floor mark or an anchor level that is not what it claims is REFUSE
       all(r3_said.values()) and all("S1" in v for v in r3_said.values()) and open(_C.MISSION_PATH, "rb").read() == r3_before,
       "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:40]) for k, v in r3_said.items()))
 
+# 16m2-16m3. A TANK GROUP (item 10 of the corrective plan of 2026-12-21: "When the lines far exceed one tank, sub-tile the
+# survey into tank-sized groups, nearest HOME first"). A survey split for fuel is several surveys, each the lines of the
+# drawing in its settings' `only`, and `tank` says which part of which survey it is and whether its last punch found it
+# over one tank. The page reads it (the row's words, the wait at home with no start time: tests/tank_groups.js); here it
+# is saved and loaded as it is, types checked.
+T_SURVEYS = [dict(SURVEYS[0], hold=False, settings=dict(ST, only=[0, 1, 2], tank={"of": "S1 T01", "part": 1, "parts": 2})),
+             dict(SURVEYS[1], hold=True, wait="home",
+                  settings=dict(ST, only=[3, 4], tank={"of": "S1 T01", "part": 2, "parts": 2, "over": True}))]
+_, t3_err = attempt(_C.save_mission, sv_plan(surveys=T_SURVEYS))
+t3_back = _C.load_mission().get("surveys")
+check("16m2. a tank group's mark - which part of which survey it is, and that it is over one tank - is saved and loaded "
+      "as it was",
+      t3_err is None and t3_back == T_SURVEYS, "save: %s; loaded %s" % (t3_err or "ok", json.dumps(t3_back)[:160]))
+t3_before = open(_C.MISSION_PATH, "rb").read()
+t3_bad = {"a mark that is text": st_plan(tank="2 of 3"),
+          "a mark that is a list": st_plan(tank=[2, 3]),
+          "no part": st_plan(tank={"of": "S1", "parts": 3}),
+          "part 0": st_plan(tank={"of": "S1", "part": 0, "parts": 3}),
+          "a part past its parts": st_plan(tank={"of": "S1", "part": 4, "parts": 3}),
+          "a part a fraction": st_plan(tank={"of": "S1", "part": 1.5, "parts": 3}),
+          "a part a bool": st_plan(tank={"of": "S1", "part": True, "parts": 3}),
+          "parts as text": st_plan(tank={"of": "S1", "part": 1, "parts": "3"}),
+          "no survey named": st_plan(tank={"part": 1, "parts": 3}),
+          "a survey's name a number": st_plan(tank={"of": 7, "part": 1, "parts": 3}),
+          "a name too long": st_plan(tank={"of": "x" * (_C.SURVEY_NAME_MAX + _C.SURVEY_ID_MAX + 1), "part": 1, "parts": 3}),
+          "over as text": st_plan(tank={"of": "S1", "part": 1, "parts": 3, "over": "yes"})}
+t3_said = {k: refused(v) for k, v in t3_bad.items()}
+check("16m3. a tank group's mark that is not what it claims is REFUSED in words, naming the survey, and nothing is "
+      "written",
+      all(t3_said.values()) and all("S1" in v and "tank group" in v for v in t3_said.values())
+      and open(_C.MISSION_PATH, "rb").read() == t3_before,
+      "; ".join("%s: %s" % (k, (v or "NOT REFUSED")[:40]) for k, v in t3_said.items()))
+
 # 16n-16o. THE WAIT (2026-11-20, the survey window phase 4; Andy: "Provide a hold point for the ASV to loiter while
 # waiting or offer a RTH for refuel/wait"). How a survey waits for its start is the survey's own - `wait`, "home" or
 # "loiter" (absent: loiter) - saved and loaded as it is, so a page reloaded mid-plan sends her where it was set to.

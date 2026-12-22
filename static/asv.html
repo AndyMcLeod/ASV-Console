@@ -1543,6 +1543,10 @@ import { INK_PATH_MAX_BOXES, INK_READS_MAX, boxAround, coveringRead, endsFirst, 
 import { PUNCH_MAX_BOXES, punchBoxes, mergeBoxFeatures, mergeSquares, linesThrough, widerThanRead, punchReadingSay,
          punchReadingLine, punchOverSay, punchBoxFailedSay, punchPartLine, punchPartSay, untrimmedSay, untrimmedTip,
          UNTRIMMED_TAG } from "/static/js/punchboxes.js";
+// A SURVEY SPLIT INTO TANK-SIZED GROUPS, NEAREST HOME FIRST (item 10 of the corrective plan of 2026-12-21): where it may
+// be cut, the groups sized by the preflight's own walk, the rows they become, and the words (tankSplitOffer)
+import { tankTitle, tankPrep, tankPart, tankOnePlan, tankGroups, tankApply, tankSay, tankDoneSay, tankRowSay, tankCardSay,
+         tankChangedSay, tankRecord } from "/static/js/tankgroups.js";
 "use strict";
 const $ = s => document.querySelector(s);
 
@@ -8276,6 +8280,11 @@ const DEFER_INK = "rgba(190,160,255,0.95)";
 // high water ahead of its own later start (which could defer them again, plan after plan). Per-survey settings
 // (`only`, `outline_m`), recorded and put back by ✎; Reset clears them. See planBFrom. `patPlanBName` the name Add to plan
 // gives the new survey ("Plan B of S3 ...").
+// ⚠ A TANK GROUP'S LINES ARE THE SAME LIST, MARKED (item 10 of the corrective plan of 2026-12-21): `patOnly.tank` {of, part,
+// parts, over} says the lines are one group of a survey split for fuel (applySurveySettings puts it there from the
+// survey's `settings.tank`, surveySettingsNow records it again). The mark is ON the list, so it cannot outlive the lines
+// it describes: every writer of patOnly replaces the list. A marked list is no Plan B: its punch is an ordinary one
+// (windowSelects), and its words are the group's (showPlanBNote, planBDrawingCheck).
 let patOnly = null, patOutlineM = null, patPlanBName = "";
 // ... the level its first plan was CUT at, which its Max depth stays anchored to (deferHighDR; the phase 3 review),
 // and the drawing those line numbers are of (planBSig: a drawing changed under them is no longer that Plan B)
@@ -13446,8 +13455,12 @@ function punchDrawnM(lines){
 }
 /** Whether the card's punch SELECTS for its window (2026-11-19, phase 2): a start time or a duration on it - or a Plan B
  *  (patOnly, phase 3), whose lines are whole or not flown, start or none. With none of them, Punch Out is exactly as it
- *  was - every line cut at the low, none deferred. */
-function windowSelects(){ return patOnly != null || patStartT != null || (Number.isFinite(patDurH) && patDurH > 0); }
+ *  was - every line cut at the low, none deferred. ⚠ A TANK GROUP'S LINES ARE NO WINDOW (item 10 of the corrective plan of
+ *  2026-12-21, `patOnly.tank`): the survey they were split from was cut at the low with none deferred, and a group
+ *  punched again is cut the same way. */
+function windowSelects(){
+  if(patOnly != null && patOnly.tank) return patStartT != null || (Number.isFinite(patDurH) && patDurH > 0);
+  return patOnly != null || patStartT != null || (Number.isFinite(patDurH) && patDurH > 0); }
 /**
  * THE FLIGHT THE CARD'S WATER IS READ OVER (phase 2): punchFlightM - except with a DURATION, whose lines past it are
  * deferred (deferPastDuration), so the drawing's flight beyond it is no part of what is flown: the drawing is counted up
@@ -14102,11 +14115,16 @@ function waitHomeSplit(hold){
   if(!s || s.wait !== "home" || !asv) return null;
   const st = surveyStartT(s), first = hold.part[hold.part.length - 1], part = hold.part.slice(0, -1);
   const L = surveyLabel(s), now = Date.now() / 1000;
+  // ⚠ A TANK GROUP WAITS AT HOME WITH NO START (item 10 of the corrective plan of 2026-12-21): a group of a survey split
+  // for fuel (its settings' `tank`) waits for a refuel and Continue, not for a time - so with no start time on it the two
+  // answers below, and the test that she is home before she must leave, are not asked of it. What a wait at home NEEDS
+  // is asked of it as of any: a home, End of plan RTH, a home that does not move, and a return the console routes.
+  const tank = st == null && !!(s.settings && s.settings.tank);
   // (NO WAIT, NO WAIT AT HOME - said, and asked before what a wait at home needs: with no start, or its start passed,
   //  "no home is set" refused an Upload a wait at home had no part in, and no start said nothing at all. The review.)
-  if(st == null) return {said: L + "'s Wait is HOME, but it has no start time - there is nothing to wait for: she holds at its start until you press Continue."};
-  if(st <= now) return {said: L + "'s Wait is HOME, but its start " + surgeWhen(st) + " has passed: she holds at its start until you press Continue."};
-  const no = (why, fix) => ({refuse: "Upload refused - NOTHING WAS SENT: " + L + " is to wait AT HOME for its start, and " + why
+  if(st == null && !tank) return {said: L + "'s Wait is HOME, but it has no start time - there is nothing to wait for: she holds at its start until you press Continue."};
+  if(!tank && st <= now) return {said: L + "'s Wait is HOME, but its start " + surgeWhen(st) + " has passed: she holds at its start until you press Continue."};
+  const no = (why, fix) => ({refuse: "Upload refused - NOTHING WAS SENT: " + L + " is to wait AT HOME for " + (tank ? "a refuel and Continue" : "its start") + ", and " + why
                                      + ". " + fix + ", or set its row's Wait to LOITER.", short: "Upload refused: " + L + " cannot wait at home (" + why + ")."});
   if(!S.home) return no("no home is set", "Set Home");
   // ⚠ HOME AT THE SPEEDS SHE FLIES (the review): a survey's own legs at the survey speed (both ends its waypoints, as
@@ -14120,7 +14138,7 @@ function waitHomeSplit(hold){
     T += distTo(path[i - 1], path[i]) / (path[i - 1].sv && path[i - 1].sv === path[i].sv ? vs : vt);
   const homeAt = now + T + distTo(end, S.home) / vt, leaveBy = st - distTo(S.home, first) / vf;
   const leave = st - distTo(S.home, first) / waitFastMS();
-  if(!(leaveBy > homeAt + 60)) return {said: L + "'s Wait is HOME, but she would be home no sooner than she must leave for its start "
+  if(!tank && !(leaveBy > homeAt + 60)) return {said: L + "'s Wait is HOME, but she would be home no sooner than she must leave for its start "
                                            + surgeWhen(st) + ": she waits near its start instead."};
   // (End of plan RTH is what takes her home from the end of what is SENT - with nothing to send it has no part: the
   //  wait at home with nothing before it says what takes her home from where she is, waitHomeNothing)
@@ -14129,7 +14147,8 @@ function waitHomeSplit(hold){
   if(S.home_source != null) return no("home is a ROC's, which moves", "Choose a fixed home");
   const far = rthTooFar(end, S.home) || rthTooFar(first, S.home);
   if(far) return no("home is " + fmtDist(far.m) + " away - past the " + fmtDist(RTH_MAX_M) + " a return is routed over", "Move home nearer");
-  return {s, part, first, homeAt, leave, start: st};
+  // (a tank group's wait has no start and no time to leave: `tank` says so to the words - holdUploadedSay, waitHomeNothing)
+  return tank ? {s, part, first, homeAt, leave: null, start: null, tank: true} : {s, part, first, homeAt, leave, start: st};
 }
 /** A wait at home with NOTHING before the survey to send: no post of any kind (a bare upload would load the WHOLE saved
  *  plan), the record written, and said - with what takes her home from where she is. */
@@ -14147,8 +14166,10 @@ function waitHomeNothing(home){
     : holding && rthPending() ? "She is holding on a plan that ended: End of plan RTH takes her home from it."
     : S.run === "paused" ? "She is PAUSED, and a paused boat drifts: press RTH to take her home, or Start to resume what she was flying first."
     : "Press RTH to take her home if she is not there.";
-  showBanner(L + " WAITS AT HOME for its start " + surgeWhen(home.start) + " - there is nothing before it to send, so NOTHING WAS "
-    + "SENT. " + where + " Press Continue on its row when it is time to leave, about " + surgeWhen(home.leave) + "."
+  showBanner(L + " WAITS AT HOME for " + (home.tank ? "a refuel and Continue" : "its start " + surgeWhen(home.start))
+    + " - there is nothing before it to send, so NOTHING WAS "
+    + "SENT. " + where + (home.tank ? " Refuel her, then press Continue on its row."
+                                    : " Press Continue on its row when it is time to leave, about " + surgeWhen(home.leave) + ".")
     + (S.plan_staged ? " ⚠ A plan uploaded earlier is still STAGED aboard: Start would run THAT plan, not this." : "")
     + WAIT_WATCHED_HOME);
   flashNote(L + " waits at home: nothing was sent.");
@@ -14178,6 +14199,10 @@ function holdUploadedSay(hold, home, wait, n, said, held){
   // (the reason HOME was not in effect rides THIS banner: as a note alone it was overwritten in the same task by the
   //  tide read's, before it was ever painted - the review)
   const why = said ? " ⚠ " + said : "";
+  // (a tank group, item 10 of the corrective plan of 2026-12-21: it waits for a refuel and Continue, not for a time)
+  if(home && home.tank) return "UPLOADED UP TO THE END OF WHAT COMES BEFORE " + L + " (" + n + " waypoints): " + L + " WAITS AT HOME for a refuel "
+    + "and Continue - End of plan RTH takes her home from there. Refuel her, then press Continue on its row. "
+    + "The rest of the plan is NOT aboard yet." + (home.homeSay || "") + (home.fuelSay || "") + WAIT_WATCHED_HOME;
   if(home) return "UPLOADED UP TO THE END OF WHAT COMES BEFORE " + L + " (" + n + " waypoints): " + L + " WAITS AT HOME for its start "
     + surgeWhen(home.start) + " - End of plan RTH takes her home from there. Press Continue on its row when it is time to leave, about "
     + surgeWhen(home.leave) + ". The rest of the plan is NOT aboard yet." + (home.homeSay || "") + (home.fuelSay || "") + WAIT_WATCHED_HOME;
@@ -16563,6 +16588,9 @@ function surveySettingsNow(){
           turn_ease: mission.turn_ease === "eased" ? "eased" : "arc",
           reverse: !!patReverse,                  // run backwards (phase 3a)
           start_t: patStartT, duration_h: patDurH,   // its start time and duration (the survey window, 2026-11-19)
+          // for a tank group's lines, which part of which survey they are (item 10 of the corrective plan of
+          // 2026-12-21, `patOnly.tank`) - the key is there only for such a survey
+          ...(patOnly && patOnly.tank ? {tank: {...patOnly.tank}} : {}),
           // a Plan B's lines and the outline they were judged against (the survey window phase 3), or null
           only: patOnly ? [...patOnly] : null, outline_m: patOutlineM,
           // ... and the level its first plan was cut at, which its Max depth stays anchored to (the phase 3 review)
@@ -16593,6 +16621,10 @@ function applySurveySettings(st){
   // a Plan B (phase 3): its lines and its outline level; any other survey has neither
   patOnly = Array.isArray(st.only) ? [...new Set(st.only.filter(i => Number.isInteger(i) && i >= 0))].sort((a, b) => a - b) : null;
   if(patOnly && !patOnly.length) patOnly = null;
+  // ... or a TANK GROUP's lines (item 10 of the corrective plan of 2026-12-21): the same list, marked with which part of
+  // which survey they are (see `patOnly`'s declaration)
+  if(patOnly && st.tank && typeof st.tank === "object" && st.tank.part >= 1 && st.tank.parts >= st.tank.part)
+    patOnly.tank = {of: String(st.tank.of || ""), part: st.tank.part | 0, parts: st.tank.parts | 0, ...(st.tank.over === true ? {over: true} : {})};
   patOutlineM = st.outline_m != null && Number.isFinite(+st.outline_m) ? +st.outline_m : null;
   patOutlineLowM = patOnly && st.outline_low_m != null && Number.isFinite(+st.outline_low_m) ? +st.outline_low_m : null;
   patOnlySig = null; patPlanBSay = "";          // (the drawing they are of is pinned once it is on the card: planBDrawingCheck)
@@ -16630,6 +16662,8 @@ function showPlanBNote(){
   const el = $("#sp_planb_note"); if(!el) return;
   if(!patOnly){ el.style.display = "none"; el.textContent = ""; return; }
   el.style.display = "";
+  // (a tank group's lines - `patOnly.tank`, item 10 of the corrective plan of 2026-12-21 - are no Plan B: its own words)
+  if(patOnly.tank){ el.textContent = tankCardSay(patOnly.tank, patOnly, tankKind()); return; }
   el.textContent = "PLAN B: line" + (patOnly.length === 1 ? " " : "s ") + patOnly.map(i => i + 1).join(", ")
     + " of this drawing only - the ones its first plan deferred"
     + (patOutlineM != null ? ", judged against that plan's outline at " + fmtLevel(patOutlineM) : "")
@@ -16659,10 +16693,21 @@ function planBDrawingCheck(){
   const sig = planBSig(patSourceAll());
   if(patOnlySig == null){ patOnlySig = sig; return false; }
   if(sig === patOnlySig) return false;
-  const was = patPlanBName || "a Plan B";
+  const was = patPlanBName || "a Plan B", tank = patOnly.tank || null;
   patOnly = null; patOutlineM = null; patOutlineLowM = null; patPlanBName = ""; patOnlySig = null; patPlanBSay = "";
   patClip = null;
   showPlanBNote();
+  // ⚠ A TANK GROUP'S EDIT ENDS WITH ITS LINE NUMBERS (item 10 of the corrective plan of 2026-12-21). The card is an
+  // ordinary survey of every line drawn now, and Update would put all of them - the whole survey's lines - into the
+  // one group's row, over the water its other groups cover. So the edit is ended, said, and the group stays as it was:
+  // what is on the card can only be added as a NEW survey (commitPattern's rule for a card with no edit).
+  if(tank){
+    const g = editingSv ? surveyById(editingSv) : null;
+    editingSv = null;
+    flashNote(tankChangedSay(tank, g ? surveyLabel(g) : "the group", tankKind()));
+    renderSurveyTable();
+    return true;
+  }
   flashNote("The drawing changed, so the card is no longer " + was + ": its line numbers were of the drawing as it "
     + "was. It is an ordinary survey of every line drawn now. To plan the deferred lines again: Reset, then Plan B on "
     + "their survey's row.");
@@ -16727,7 +16772,10 @@ function renderSurveyTable(){
                                             !!r.s.hold, r.blk, surveyDeferredN(r.s),
                                             r.u ? [r.u.box.W, r.u.box.S, r.u.box.E, r.u.box.N].map(v => v.toFixed(3)).join(",") : "",
                                             // (phase 4) how it waits, and whether its start is still ahead
-                                            r.s.wait || "", (st => st != null && st > nowK)(surveyStartT(r.s))]),
+                                            r.s.wait || "", (st => st != null && st > nowK)(surveyStartT(r.s)),
+                                            // ... and which tank group it is, and whether it fits one tank (item 10 of
+                                            // the corrective plan of 2026-12-21)
+                                            (tk => tk ? [tk.part, tk.parts, tk.of, !!tk.over] : "")(r.s.settings && r.s.settings.tank)]),
                               editingSv, pick, pendingHold && pendingHold.sv, holdWaiting(),
                               // ... and where she is for the waiting survey, and whether its leave time has come
                               // (booleans: the countdown itself is written in place, never by a rebuild)
@@ -16756,6 +16804,13 @@ function renderSurveyTable(){
     const dCut = Number.isInteger(s.deferred_cut) && s.deferred_cut > 0 ? Math.min(s.deferred_cut, dN) : 0;
     const svStart = surveyStartT(s), startSay = svStart == null ? ""
       : "; its start is " + surgeWhen(svStart) + (svStart > Date.now() / 1000 ? "" : " (passed)");
+    // A TANK GROUP (item 10 of the corrective plan of 2026-12-21: a survey split for fuel, its settings' `tank`): which
+    // part of which survey it is, among the row's figures and in its bubble - and that it does not fit one tank, where
+    // its last punch found so. With no start time it waits at home on its Hold and Wait alone (waitHomeSplit).
+    // (`typeof`: the suites that lift this function without the words render every other row as before.)
+    const tkRec = s.settings && s.settings.tank && typeof s.settings.tank === "object" ? s.settings.tank : null;
+    const tk = tkRec && typeof tankRowSay === "function" ? tankRowSay(tkRec, typeof tankKind === "function" ? tankKind() : null) : null;
+    const tkHome = !!tkRec && svStart == null;
     const tip = rocEsc(surveyLabel(s) + ": " + f.lines + " line(s), " + fmtDist(f.m) + " of coverage"
       + (s.punched ? ", punched" : ", NOT punched")
       + (s.water_m != null ? " at a water level of " + (s.water_m >= 0 ? "+" : "") + s.water_m.toFixed(2) + " m"
@@ -16768,18 +16823,20 @@ function renderSurveyTable(){
             + (dCut >= dN ? "none dashed on the chart" : (dCut ? (dN - dCut) + " of them " : "") + "dashed lavender on the chart")
             + ": " + deferredWhy(s) : "")
       + "; " + stateSay + "; run " + (i + 1) + " of " + n
-      + "." + tideSay + (u ? untrimmedTip(u.box, ENC_MAX_SPAN_DEG) : "")
+      + "." + tideSay + (u ? untrimmedTip(u.box, ENC_MAX_SPAN_DEG) : "") + (tk ? tk.tip : "")
       + "\nMore: Operations manual 9.9 The order the vessel runs the plan in");
     const on = s.id === pick;
     // (HOME IN EFFECT only with the hold on and a start ahead - shown ON without them, Upload flew it straight through
-    //  and nothing said so: the review)
-    const ahead = svStart != null && svStart > Date.now() / 1000, homeOn = s.wait === "home" && !!s.hold && ahead;
+    //  and nothing said so: the review. A tank group with no start needs the hold alone: `tkHome`.)
+    const ahead = svStart != null && svStart > Date.now() / 1000, homeOn = s.wait === "home" && !!s.hold && (ahead || tkHome);
     const waitTip = homeOn
       ? "WAIT AT HOME is ON: once what comes before this survey is flown, she goes home to refuel and wait for Continue here. It needs End of plan RTH and a fixed home; click for LOITER.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
       : s.wait === "home"
-      ? "WAIT AT HOME is set but NOT IN EFFECT: it needs Hold on and a start ahead, and " + (!s.hold ? "Hold is off - she flies it as she gets there"
+      ? "WAIT AT HOME is set but NOT IN EFFECT: it needs Hold on" + (tkHome ? "" : " and a start ahead") + ", and " + (!s.hold ? "Hold is off - she flies it as she gets there"
           : svStart == null ? "it has no start time - she holds at its start until Continue" : "its start has passed - she holds at its start until Continue")
         + ". Click for LOITER.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
+      : tkHome
+      ? "LOITER: she holds at its start until Continue, on the fuel she has left and with no return home to refuel. Click for HOME.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
       : "LOITER: she waits near its start, in water that holds her at the wait's lowest, out of navigation channels while Shipping channels is checked. Click for HOME.\nMore: Operations manual 9.9 The order the vessel runs the plan in";
     const acts = !on ? "" : `<span class="svbr"></span><span class="svacts">`
       + `<button class="ctl small" id="svr${i}_go" data-act="goto" data-sv="${rocEsc(s.id)}" title="GO-TO THIS SURVEY AND RUN IT: upload the plan from it on, approach included, and start it - Upload from and Start in one press. Arm first; she must be at rest, holding or paused.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Go-To</button>`
@@ -16791,11 +16848,12 @@ function renderSurveyTable(){
       + `<button class="ctl small" id="svr${i}_hold" data-act="hold" data-sv="${rocEsc(s.id)}" title="${(s.hold
           ? "HOLD is ON: Upload sends the plan only up to this survey, and she waits for Continue on this row at its start"
           : "If on, Upload sends the plan only up to this survey, and she waits for Continue on this row at its start")
-          + (svStart != null && svStart > Date.now() / 1000 ? " or where its Wait says" : "")
+          + ((svStart != null && svStart > Date.now() / 1000) || tkHome ? " or where its Wait says" : "")
           + rocEsc(startSay + (svStart != null && !s.hold ? "; without it she flies it on arrival" : ""))
           + ".\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${s.hold ? "Hold: on" : "Hold: off"}</button>`
       // WHERE SHE WAITS FOR ITS START (phase 4): near its start (loiter) or at home - on a survey that waits
-      + ((s.wait === "home" || (s.hold && ahead))
+      // (... and on a held tank group, which waits with no start: taken off HOME, its button must stay to put it back)
+      + ((s.wait === "home" || (s.hold && (ahead || tkHome)))
           ? `<button class="ctl small" id="svr${i}_wait" data-act="wait" data-sv="${rocEsc(s.id)}" title="${rocEsc(waitTip)}">${homeOn ? "Wait: home" : s.wait === "home" ? "Wait: home (off)" : "Wait: loiter"}</button>` : "")
       // PLAN B (the survey window phase 3): the lines its window deferred, as a new survey with a start that has the water
       + (canEdit && planBLines(s).length ? `<button class="ctl small" id="svr${i}_planb" data-act="planb" data-sv="${rocEsc(s.id)}" title="PLAN B: load the ${dN} line(s) this survey's window deferred onto the card as a NEW survey, started when the next ${WATER_WINDOW_MAX_H} h first give them their water, and Punch Out. ${rocEsc(surveyLabel(s))} stays as it is.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Plan B</button>` : "")
@@ -16817,7 +16875,7 @@ function renderSurveyTable(){
       + `<input class="svname" id="svr${i}_name" data-sv="${rocEsc(s.id)}" maxlength="120" placeholder="name" value="${rocEsc(s.name || "")}" title="The survey's name - shown on the chart and in the LINES card. Its number S${s.no} stays with it.\nMore: Operations manual 9.9 The order the vessel runs the plan in"/>`
       // (item 6: in words, each part named - it read "⏸⚠3/6 2L(+2) 668m"; the glyphs kept in front of their words; each
       //  part held whole by no-break spaces, so a second line starts at a " · ", never inside "2 lines" - the lab)
-      + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", u ? UNTRIMMED_TAG : "", state,
+      + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", u ? UNTRIMMED_TAG : "", tk ? tk.tag : "", state,
           f.lines + (f.lines === 1 ? " line" : " lines") + (dN ? " +" + dN + " deferred" : ""), fmtDist(f.m)].filter(Boolean)
           .map(x => x.replace(/ /g, "\u00a0")).join(" · ")}</span>`
       + `<button class="ctl small" id="svr${i}_up" data-act="up" data-sv="${rocEsc(s.id)}"${i === 0 ? " disabled" : ""} title="Run this survey one place EARLIER. Upload sends the new order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">▲</button>`
@@ -17077,7 +17135,8 @@ function toggleSurveyHold(id){
   const s = surveyById(id); if(!s) return;
   s.hold = !s.hold;
   saveMission(); renderSurveyTable(); render();
-  const t = surveyStartT(s), ahead = t != null && t > Date.now() / 1000;
+  // (a tank group with no start waits at home when its Wait says so - item 10 of the corrective plan of 2026-12-21)
+  const t = surveyStartT(s), ahead = (t != null && t > Date.now() / 1000) || (t == null && s.wait === "home" && !!(s.settings && s.settings.tank));
   flashNote(s.hold ? "Hold before " + surveyLabel(s) + " is ON: Upload sends the plan as far as "
                      + (ahead ? (s.wait === "home" ? "the end of what comes before it, and she waits at home (its Wait button)"
                                                    : "water near its start that holds her through the wait (its Wait button: loiter or home)")
@@ -17090,7 +17149,13 @@ function toggleSurveyWait(id){
   const s = surveyById(id); if(!s) return;
   if(s.wait === "home") delete s.wait; else s.wait = "home";
   saveMission(); renderSurveyTable(); render();
-  flashNote(s.wait === "home"
+  // (a tank group with no start - item 10 of the corrective plan of 2026-12-21 - waits for a refuel and Continue, and
+  //  set to loiter it holds at its own start on the fuel she has left: said, because that is where the reserve goes)
+  const tank = surveyStartT(s) == null && !!(s.settings && s.settings.tank);
+  flashNote(tank ? (s.wait === "home"
+      ? surveyLabel(s) + " waits AT HOME for a refuel and Continue: Upload sends the plan as far as the end of what comes before it, and End of plan RTH takes her home."
+      : "⚠ " + surveyLabel(s) + " waits AT ITS START (loiter): Upload sends her there on the fuel she has left, with no return home to refuel. Its Wait button puts it back to HOME.")
+    : s.wait === "home"
     ? surveyLabel(s) + " waits AT HOME for its start: Upload sends the plan as far as the end of what comes before it, and End of plan RTH takes her home."
     : surveyLabel(s) + " waits NEAR ITS START (loiter): Upload sends her to water there that holds her through the wait.");
 }
@@ -17217,7 +17282,13 @@ function surveyFlightEnergy(model, id){
  *  - as energy from where she is: the way OUT to its first waypoint and every leg after, a survey's own at the survey
  *  speed, the rest at the transit speed (still water). {e, last, held: the next held survey or null}. */
 function continueSendEnergy(model, id){
-  const all = waypointsFrom(mission, id), h = splitAtHold(all, mission.surveys, id), w = h ? h.part : all;
+  const all = waypointsFrom(mission, id), h = splitAtHold(all, mission.surveys, id);
+  // ⚠ A TANK GROUP NEXT WAITS AT HOME, SO WHAT IS SENT ENDS BEFORE IT (item 10 of the corrective plan of 2026-12-21,
+  // waitHomeSplit's `tank`): the hop on to its start, and the way home from there, are no part of this flight. Counted,
+  // a group sized to one tank was asked about at every Continue, on a full tank.
+  const nx = h ? surveyById(h.held) : null;
+  const tankNext = !!(nx && nx.hold && nx.wait === "home" && nx.settings && nx.settings.tank && surveyStartT(nx) == null);
+  const w = h ? (tankNext ? h.part.slice(0, -1) : h.part) : all;
   const zero = {e: 0, n: 0}, knS = V.SPEED_KN[roleSpeed("survey")] || 0, knT = V.SPEED_KN[roleSpeed("transit")] || knS;
   const path = [...(asv ? [{lat: asv.lat, lon: asv.lon}] : []), ...w];
   let e = 0;
@@ -17225,7 +17296,7 @@ function continueSendEnergy(model, id){
     const own = !!(path[i - 1].sv && path[i - 1].sv === path[i].sv);
     e += pathEnergy(model, [path[i - 1], path[i]], own ? knS : knT, zero) || 0;
   }
-  return {e, last: w[w.length - 1] || null, held: h ? h.held : null};
+  return {e, last: w[w.length - 1] || null, held: h && !tankNext ? h.held : null};
 }
 /** Is what is aboard short of what Continue for survey `id` sends - the way out to it, its flight and on to the next
  *  hold - and the way home from its end, with the reserve? {level, want, model, held} or null - not short, or not
@@ -17288,6 +17359,9 @@ async function waitHomeWater(home){
   const not = (why) => " Home's water over the wait was NOT judged: " + why + ".";
   try{
     if(!S.home) return "";
+    // (a tank group's wait - item 10 of the corrective plan of 2026-12-21 - ends at a refuel, not at a time: there is no
+    //  window to read the water over, and nothing is said of it)
+    if(home && home.tank) return "";
     if(!nogo.ready || !nogo.frame || !nogo.ko) return not("the chart model is not loaded");
     const hp = {lat: S.home.lat, lon: S.home.lon};
     if(beyondChart([hp], nogo.bbox, undefined, nogo.unread, {points: true, all: true})) return not("the chart was not read there");
@@ -17519,6 +17593,10 @@ async function commitPattern(){
   // of Upload (uploadDryRun) asks Upload's router about - so the plan judged "not blocked" is the plan added here.
   // Its header carries why leads and the slow-turn flag ride only on a punched plan, and on the line.
   const built = patternWaypoints();
+  // (for the split into tank-sized groups, item 10 of the corrective plan of 2026-12-21: the punch's runs and the
+  //  drawing's lines, kept before the card is reset - they tell which line of the drawing each committed line lies on.
+  //  `typeof`: the suites that lift this function without it add to the plan as before.)
+  const tankCap = patClip && typeof tankCapture === "function" ? tankCapture() : null;
   mission.lines.push(...built.lines);
   mission.waypoints.push(...built.wps);
   // THE PATTERN IS A SURVEY (sequenced surveys, phase 1, 2026-10-02). Everything it has just put in the plan - its
@@ -17592,6 +17670,9 @@ async function commitPattern(){
     mission.surveys = [...(mission.surveys || []), rec];
   }
   cardSv = sv;                                 // the card goes on describing the survey just committed
+  // A TANK GROUP PUNCHED AGAIN (item 10 of the corrective plan of 2026-12-21): whether it still fits one tank from HOME
+  // is walked again for the lines it has now, and its row says so (tankFitRefresh) - before the plan is saved.
+  if(rec.settings && rec.settings.tank && typeof tankFitRefresh === "function") tankFitRefresh(sv);
   // resetPattern() blanks the duration rows along with the pattern; recompute them from
   // the plan that was just committed, so they describe it instead of going to "--" at the
   // moment it becomes real. Same fault the survey card had, one row over.
@@ -17600,6 +17681,9 @@ async function commitPattern(){
     flashNote(surveyLabel(rec) + " starts " + surgeWhen(surveyStartT(rec)) + ": its HOLD is on - Upload sends her as far "
       + "as its start, where she holds until you press Continue on its row. Nothing releases her by itself.");
   if(fromArea){ areaList.carry = carry; areaAdvance(rec, fromArea); }
+  // WHAT WAS ADDED, for the press that asked for it (the Add to plan button offers the split into tank-sized groups:
+  // tankSplitOffer). Punch all and Invert call this too and read nothing from it.
+  return {sv, lines: built.lines, wps: built.wps, tank: tankCap};
 }
 /** Whether the pattern being committed has a start she will wait for: the card's read says she reaches it before its
  *  start (flightWindow's `start`) - or, with no read of the card's own, its start is still ahead at all. A start she
@@ -17608,6 +17692,152 @@ function commitWaitsForStart(){
   if(!(Number.isFinite(patStartT) && patStartT > Date.now() / 1000)) return false;
   const lv = punchLevel ? punchLevelFor() : null;
   return lv ? !!lv.start : true;
+}
+// ── A SURVEY SPLIT INTO TANK-SIZED GROUPS, NEAREST HOME FIRST (item 10 of the corrective plan of 2026-12-21, priority 2:
+// "When the lines far exceed one tank, sub-tile the survey into tank-sized groups, nearest HOME first (decision 4)."
+// The operator's decision 4: "#4. If the sum total lines in a given survey far exceed fuel capabilities, then sub-tile
+// the survey in groups proximal to the home.") ──────────────────────────────────────────────────────────────────────────
+// T01 of 19-20 Dec was one survey started as one plan "needing about 18 to 23 tanks". The grouping, the rows and the
+// words are static/js/tankgroups.js's; this gathers what the page holds and asks.
+//   WHERE IT IS ASKED: at the press of Add to plan (or Update S#), AFTER the survey is in the plan as one survey and
+// saved (commitPattern). There the punch is final (a strike's re-punch has been waited for and a refused punch never
+// gets this far), the fuel walk can read the plan's own lines and speeds through the governor's own table
+// (routeSpeedKeys reads mission.lines), and Cancel needs no code: the plan is already what it is today. A dialog must
+// not hold a half-made plan, and this one holds none.
+//   WHAT IS READ: the vessel's energy model (fuelModel), each leg at the key the governor will command on it
+// (routeSpeedKeys, which the fuel card's walk reads through runLegKeys), the set now, and the way home by the low-fuel
+// rule's own ask (fuelWatchAt) - fuelProjection's sources, from HOME instead of from her. A change to the transit speed
+// reaches the groups through roleSpeed and that table; a change made inside fuelProjection alone would not.
+//   A GROUP IS LINES OF THE DRAWING, as a Plan B is (`settings.only`), marked `settings.tank` {of, part, parts, over}. So
+// the row's edit, Punch all and Invert punch that group's lines again and no other group's (repunchSurvey puts the
+// settings back), with an ordinary punch (windowSelects). It waits at HOME on its Hold and Wait with no start time
+// (waitHomeSplit), which is the one change to the wait.
+/** The hull's energy, for the words: "fuel" (a tank) or "battery" (a charge); null with no model. */
+function tankKind(){ const m = fuelModel(); return m ? m.kind : null; }
+/** Survey `s`'s tank-group mark (its settings' `tank`), or null: it is no group of a split survey. */
+function tankOf(s){
+  const t = s && s.settings ? s.settings.tank : null;
+  return t && typeof t === "object" && t.part >= 1 && t.parts >= t.part ? t : null;
+}
+/** What Add to plan keeps of the punch on the card, taken before the card is reset: its runs, and every line of the
+ *  drawing. Together they say which line of the drawing each committed line lies on (tankSrc). */
+function tankCapture(){ return {runs: patClip ? patClip.slice() : null, all: patSourceAll()}; }
+/** The drawing's line each of the capture's runs lies on (srcLineOf, the punch's own answer for a deferred line), or
+ *  null with nothing kept. */
+function tankSrc(cap){ return cap && cap.runs && cap.all && cap.all.length ? cap.runs.map(r => srcLineOf(r, cap.all)) : null; }
+/**
+ * SURVEY `id` AS THE FUEL WALK FLIES IT FROM HOME (tankgroups.js tankPrep's `plan`), with the waypoints and lines it was
+ * read from - or null: no energy model, no HOME, or nothing to fly. `whole` false: its lines' ends could not all be
+ * found among its waypoints (a plan edited by hand), so it cannot be cut between lines.
+ */
+function tankPlanNow(id){
+  const model = fuelModel();
+  if(!model || !(S && S.home)) return null;
+  const Ws = (mission.waypoints || []).filter(p => (p.sv || "") === id), Ls = (mission.lines || []).filter(l => (l.sv || "") === id);
+  if(Ws.length < 2 || !Ls.length) return null;
+  const homeLL = {lat: S.home.lat, lon: S.home.lon}, fr = planeFrame(homeLL), st = (S && S.status) || {};
+  // each leg at the key the governor will command on it: a line at the survey speed, a turn at the turn speed (LOW out
+  // of a line marked slow), the way out and a hop between regions at the transit speed
+  const keyAt = memoLegKeys(routeSpeedKeys([homeLL, ...Ws])), lim = sogHull() ? sogLimitsKn() : null;
+  const how = (i) => { const k = keyAt(i) || roleSpeed("transit"); return {twKn: V.SPEED_KN[k] || 0, sog: isSogKey(k) ? lim : null}; };
+  const run = [null];
+  for(let i = 1; i < Ws.length; i++) run.push(how(i + 1));
+  // each line's two ends among the waypoints: Add to plan lays them as two waypoints that are no turn's, in the lines' order
+  const ends = [];
+  for(let i = 0, k = 0; i + 1 < Ws.length && k < Ls.length; i++){
+    if(Ws[i].turn || Ws[i + 1].turn || !_eqLL(Ws[i], Ls[k].a) || !_eqLL(Ws[i + 1], Ls[k].b)) continue;
+    ends.push({w0: i, w1: i + 1}); k++; i++;
+  }
+  // (the way home as the low-fuel rule will ask it there: in range, the energy home; out of range, none - fuelProjection's)
+  const needAt = (q) => { const w = fuelWatchAt(model, fr.fromEN(q.e, q.n)); return !w ? null : w.mode === "rth" ? (w.h ? w.h.need : null) : 0; };
+  return {plan: {model, drift: groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, home: {e: 0, n: 0},
+                 pts: Ws.map(p => fr.toEN(p)), run, out: how(1), ends, needAt},
+          Ws, Ls, homeLL, whole: ends.length === Ls.length};
+}
+/** A tank group has just been punched again and put back (commitPattern): whether it still fits one tank from HOME is
+ *  walked for the lines it has now, and its mark says so (`over`, the row's "over one tank"). With no model or no HOME
+ *  the mark stands as it was. */
+function tankFitRefresh(id){
+  try{
+    const tk = tankOf(surveyById(id)), now = tk ? tankPlanNow(id) : null;
+    if(!now) return;
+    if(tankPart(tankPrep(now.plan), 0, now.plan.pts.length - 1, 0).fits) delete tk.over; else tk.over = true;
+  }catch(e){ logClient("tank_split", {sv: id, asked: false, error: String((e && e.message) || e).slice(0, 200)}); }
+}
+/**
+ * THE OFFER, after Add to plan or Update S# has put a punched survey in the plan (`done`, commitPattern's answer). Asked
+ * when, flown as one plan from HOME on a full tank, the survey takes more than one sortie by the preflight's own count
+ * (tankOnePlan) - in the simulator too (`always`: T01 was a simulator run). Confirm makes the groups (tankApply); Cancel
+ * changes nothing, and the preflight at Start still asks. Where a group could not wait at home - End of plan is not
+ * RTH, HOME is a ROC's - or the survey cannot be cut, the dialog says what stands in the way and nothing is split:
+ * never groups whose wait is not in effect. A survey with a window on it (a start time, a duration, a Plan B's lines)
+ * is not split. With no energy model or no HOME there is nothing to size a group by, and nothing is asked. The
+ * grouping hands the page back every PUNCH_SLICE.sliceMs, as Punch Out's joins do, and a plan changed meanwhile - while
+ * it worked, or while the question stood - is left as it is, said. Returns true (split), false (declined), or null.
+ */
+let tankOfferBusy = false;
+async function tankSplitOffer(done){
+  if(tankOfferBusy || !done || !done.sv) return null;
+  const s0 = surveyById(done.sv);
+  // (a group's own Update is not split again: its row says when it no longer fits - tankFitRefresh)
+  if(!s0 || !s0.punched || tankOf(s0)) return null;
+  tankOfferBusy = true;
+  try{
+    await punchYield();                              // the page's turn after the commit: its save, its redraw
+    if(surveyById(done.sv) !== s0) return null;
+    // (the plan and the governor's leg table are built in one piece; the page's turn again after it)
+    const t0 = performance.now(), now = tankPlanNow(done.sv), tPlan = performance.now();
+    if(!now) return null;
+    await punchYield();
+    const same = () => {
+      const W = (mission.waypoints || []).filter(p => (p.sv || "") === done.sv), L = (mission.lines || []).filter(l => (l.sv || "") === done.sv);
+      return surveyById(done.sv) === s0 && W.length === now.Ws.length && L.length === now.Ls.length
+          && W.every((p, i) => p === now.Ws[i]) && L.every((l, i) => l === now.Ls[i]);
+    };
+    const tOne0 = performance.now(), pre = tankPrep(now.plan), one = tankOnePlan(pre), tOne = performance.now();
+    if(one.fits) return null;                        // one tank from HOME: nothing to offer
+    const model = now.plan.model, kind = model.kind, label = surveyLabel(s0), f = surveyFigures(done.sv), st = s0.settings || {};
+    const blocked = [];
+    if(st.start_t != null || st.duration_h != null || st.only) blocked.push("window");
+    if(S.completion !== "rth") blocked.push("completion");
+    if(S.home_source != null) blocked.push("roc");
+    // which line of the drawing each committed line lies on - of the lines this press added, as they stand in the plan
+    const src = now.whole && done.lines && done.lines.length === now.Ls.length && now.Ls.every((l, i) => l === done.lines[i]) ? tankSrc(done.tank) : null;
+    if(!src || src.length !== now.Ls.length || src.some(i => !(i >= 0))) blocked.push("lines");
+    const tSrc = performance.now();
+    let G = null, tG0 = tSrc;
+    if(!blocked.length){
+      showNote("Sizing " + label + " into groups of one " + (kind === "battery" ? "charge" : "tank") + " from HOME…");
+      await punchYield();
+      tG0 = performance.now();
+      G = await tankGroups(pre, src, {pause: punchYield, sliceMs: PUNCH_SLICE.sliceMs, now: () => performance.now(), stale: () => !same()});
+      if(G && G.groups.length < 2) blocked.push("one");
+    }
+    const groups = G && !blocked.length ? G.groups : [];
+    const far = groups.filter(g => rthTooFar(now.Ws[g.w0], S.home) || rthTooFar(now.Ws[g.w1], S.home)).length;
+    const o = {sv: done.sv, label, kind, one, lines: f.lines, lineM: f.m, home: now.homeLL, blocked, completion: S.completion,
+               groups: groups.length, over: groups.filter(g => !g.fits).length, far, rthMaxM: RTH_MAX_M,
+               // (how long the sizing took, and its pieces: the plan with the governor's leg table - one piece - the
+               //  count as one plan, the lines of the drawing, and the groups, which hand the page back)
+               ms: performance.now() - t0, msParts: [tPlan - t0, tOne - tOne0, tSrc - tOne, performance.now() - tG0], walks: G ? G.walks : 0};
+    const rec = (answer, list) => logClient("tank_split", tankRecord({...o, list: list || groups}, answer));
+    if(!blocked.length && (!G || !same())){ rec("stale"); flashNote(tankDoneSay(o, "stale")); return null; }
+    const yes = await guiConfirm(tankTitle(kind), tankSay(o, {dist: fmtDist, vol: (x) => fuelFmt(model, x)}), {always: true});
+    if(blocked.length){ rec("blocked", []); flashNote(tankDoneSay({...o, sorties: one.sorties}, "one")); return null; }
+    if(!yes){ rec("one"); flashNote(tankDoneSay({...o, sorties: one.sorties}, "one")); return false; }
+    // (the question is unbounded operator time: the plan it sized must still be the plan)
+    const made = same() ? tankApply(mission, done.sv, groups, {kind, label}) : null;
+    if(!made){ rec("stale"); flashNote(tankDoneSay(o, "stale")); return null; }
+    cardSv = made.ids[0];
+    surveysChanged();
+    rec("split", groups.map((g, k) => ({...g, sv: made.ids[k]})));
+    flashNote(tankDoneSay({...o, first: "S" + made.recs[0].no, last: "S" + made.recs[made.recs.length - 1].no}, "split"));
+    return true;
+  }catch(e){
+    logClient("tank_split", {sv: done.sv, asked: false, error: String((e && e.message) || e).slice(0, 200)});
+    flashNote("The split into tank-sized groups could not be worked out (" + ((e && e.message) || e) + "): the survey is as it was added, and the preflight at Start asks.");
+    return null;
+  }finally{ tankOfferBusy = false; }
 }
 function boundHandleAt(cx, cy){
   const r = mapEl.getBoundingClientRect(), o = originPx();
@@ -17819,7 +18049,8 @@ const DIR_CHART_PAD_M = 120;
 /** Why the direction on the card is not searched, in the operator's words, or null where it can be. */
 function dirShortestRefusal(){
   if(!surveyBounded) return "Shortest searches a bounded area's lines: a three-click box changes shape with its direction.";
-  if(patOnly != null) return "A Plan B flies its first plan's lines: their direction is not searched.";
+  if(patOnly != null) return patOnly.tank ? "A group of a split survey flies that survey's lines: their direction is not searched."
+                                          : "A Plan B flies its first plan's lines: their direction is not searched.";
   return null;
 }
 /** Is the direction of the pattern on the card the search's to set? */
@@ -27957,7 +28188,10 @@ $("#bnd_import").onclick = openBoundaryFile;      // (in the controls window set
 $("#bndFile").onchange = (e) => boundaryFilesPicked(e.target.files);
 $("#sv_mode_pattern").onclick = () => surveySetBounded(false);
 $("#sv_mode_bounded").onclick = () => surveySetBounded(true);
-$("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
+$("#sp_add").onclick = async ()=>{ const done = await commitPattern(); if(!pat.A) pathStopDrawing();   // added (the pattern resets): stop drawing
+  // ... and a punched survey that needs more than one tank is offered the split into tank-sized groups (item 10 of the
+  // corrective plan of 2026-12-21) - on this press alone: Punch all and Invert put a survey back as it stood
+  if(done) await tankSplitOffer(done); };
 $("#sp_reset").onclick = ()=>{ resetPattern(); render(); };
 $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; patClip=null; updatePatReadout(); render(); };
 // Inverted (3a) is geometry like the alignment: a changed direction is a different plan, so the punch goes with it.

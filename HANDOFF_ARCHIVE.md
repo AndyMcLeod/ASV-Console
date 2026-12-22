@@ -18,6 +18,243 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — A SURVEY THAT NEEDS MANY TANKS: TANK-SIZED GROUPS, NEAREST HOME FIRST, EACH ITS OWN ROW
+
+Item 10 of the corrective plan of 2026-12-21, priority 2: "When the lines far exceed one tank, sub-tile the survey into
+tank-sized groups, nearest HOME first (decision 4)." The operator's decision 4: "#4. If the sum total lines in a given
+survey far exceed fuel capabilities, then sub-tile the survey in groups proximal to the home." The plan's table of actions
+for the next run: "Size each area to one tank" - "One tank to the RTH point is about 190 L, about 355 NM at 7 kn. T01 is
+about 23 sorties as one plan." Decision 2 puts HOME at Provincetown for the next run: "#2. Home will spawn at
+Provincetown for the southern portion of the Wilkinson survey." The finding behind it is item 1's: "T01 started needing
+about 18 to 23 tanks". Two choices were put to the operator as recommendations, and he accepted them with the words "yes,
+continue with the unfinished items". They are recommendations he accepted, not his own words: (a) each tank-sized group
+is its own row in the Survey table and ends with a return to HOME, and he starts the next group after refueling; (b) a
+dialog offers the split, with the group count, whenever the punched plan needs more than one tank, and he accepts or
+declines. Where another choice had to be made the least disruptive one was taken, each one line to change, listed under
+Decided here. Made on the branch `feat/tank-sized-groups`, from item 2's branch `feat/punch-out-chart-tiles` at
+`d593406`: this build is stacked on item 2. **It is committed on that branch UNFINISHED, at the operator's word ("stop
+and commit"), with the hook skipped: the hook's run was stopped before its end, two suites fail on it that pass without
+it, and the check the session makes before a commit was not made. It is not merged, and is not fit to merge as it
+stands** (the hook's run, below). Nothing in this entry was checked by anyone but the build that wrote it.
+
+**1. Where it is asked, and why there** (`tankSplitOffer` in static/asv.html, called by the Add to plan button's
+handler). At the press of Add to plan, or Update S#, after `commitPattern` has put the survey in the plan as ONE survey
+and saved it. Three reasons. The punch is final there: a strike's re-punch has been waited for, and a refused punch never
+gets that far. The fuel walk can read the plan's own lines and speeds through the governor's own leg table, which reads
+`mission.lines`. And Cancel needs no code: the plan is already what it is today, so a dialog never holds a half-made
+plan. It is not asked at Punch Out (the pattern can still change), at Upload or at Start (the preflight is there). Punch
+all and Invert call `commitPattern` too and are not offered it: they put a survey back as it stood.
+
+**2. When it is asked** (`tankOnePlan`). The survey is flown as one plan from HOME on a full tank with `sortieWalk`, the
+preflight's walk, the way home asked every 1/`SORTIE_ASKS` of the plan as `sortiesOf` asks it. More than one sortie, or
+an end she reaches under her RTH point, asks. One sortie asks nothing. Only a punched survey is asked about. With no
+HOME or no energy model there is nothing to size a group by, and nothing is asked. It is asked in the simulator too
+(`guiConfirm` with `always`): T01 was a simulator run.
+
+**3. The dialog's words** (`tankSay`, static/js/tankgroups.js; title "Split into tank-sized groups"). From the suite's
+case of 36 lines of 40 km:
+"S1 needs more than one tank: about 454 L, 2.3 tanks above the 20% reserve, about 3 sorties as one plan (36 lines,
+1445.2 km).
+Split it into 3 tank-sized groups, nearest HOME first? Each group is its own row, sized to fly from HOME and back on one
+tank with the reserve.
+Each row after the first is held and waits at HOME: she flies a group, End of plan RTH takes her home, you refuel her and
+press Continue on the next row.
+
+Confirm splits it. Cancel keeps it one survey, and the preflight at Start asks."
+Two more lines come when they apply: "⚠ 1 of the groups does not fit one tank even alone: a line too long, or too far
+from HOME. Its row says so, and the preflight at Start asks." and "⚠ 2 of the groups start or end more than 50.0 km from
+HOME. Upload refuses a group that starts that far from her, and a wait at home after one that ends that far: they need a
+nearer HOME." **Confirm** makes the groups (4). **Cancel** changes nothing: the survey is one row, exactly as it was
+added, and the preflight at Start still asks. A battery hull reads "charge" for "tank".
+
+**4. What is read** (`tankPlanNow`). The vessel's energy model (`fuelModel`). Each leg at the key the governor will
+command on it (`routeSpeedKeys`, the table the fuel card's walk reads through `runLegKeys`): a line at the survey speed,
+a turn at the turn speed, the way out and a hop at the transit speed. The set now. The way home by the low-fuel rule's
+own ask (`fuelWatchAt`), in range the energy home, out of range none. These are `fuelProjection`'s sources, read from
+HOME instead of from her. `fuelProjection` itself is not changed (six suites lift it). **For item 17:** a change of the
+transit speed made in `roleSpeed`, in `routeSpeedKeys` or in `fuelHomeNeed` reaches the groups. A change made inside
+`fuelProjection` alone would not.
+
+**5. How a group is sized and ordered** (`tankBlocks`, `tankPart`, `tankGroups`). Adjacent lines are kept together, as
+many in a group as fit one tank. A group fits when, flown by itself from HOME - the way out, its lines and turns -
+`sortieWalk` from a full tank finds ONE sortie, the way home asked every stride (never under 250 m, `FUEL_STEP_M`), and
+at its end her level is above the floor, the 20% reserve and the energy home. The walk asks every stride, so its last
+step can go unasked: the end is asked too. A survey is cut only between two lines of its drawing, never through one, so
+a row holds whole lines of the drawing (7). The groups are filled from the end of the pattern nearer HOME, so the
+fullest are the nearest and the last one filled holds what was left. They are run nearest HOME first, by the least
+distance from HOME to any point of a group's lines. Inside a group the lines are flown in the punch's order. Each
+group's size is guessed from energies kept once and then confirmed by the walk itself, a line given back while it
+fails. A line too long or too far to fit alone is a group all the same: counted in the dialog, and "⚠ over one tank" on
+its row.
+
+**6. The rows, and the operator's steps** (`tankApply`). The first group in run order keeps the survey's id and number.
+Each other takes the next number the plan has not used. They stand where the survey stood, in run order. A group's
+lines and waypoints are the survey's own from its first line's start to its last line's end. The waypoints between two
+groups, the turn that joined them, are dropped: she goes home there. The names say the survey and the part: "T01 tank 2
+of 23", or "tank 2 of 3 of S1" for a survey with no name. The row's figures say "tank 2 of 3", and its bubble "It is
+tank 2 of 3 of S1, sized to fly from HOME and back on one tank with the reserve." Every row after the first has its Hold
+on and its Wait set to HOME. The steps: Upload and Start. She flies the first group, End of plan RTH takes her home, she
+waits. He refuels her and presses Continue on the next row. She flies that group and comes home. The same for each row.
+
+**7. The wait at HOME with no start time, the one change to the wait** (`waitHomeSplit`). A wait at home needed the
+Hold on, a start time ahead, a home, End of plan RTH as the console holds it, a home that is not a ROC's, and a return
+within `RTH_MAX_M` (50 km). A survey with no start was told "there is nothing to wait for" and loitered at its own
+start. Now a survey marked as a tank group (`settings.tank`), with no start time, is not asked for a start, nor
+whether she is home before she must leave. Everything else is asked as before, and refused in words with nothing sent.
+A group with a start time put on it follows the timed rules. An ordinary survey with no start reads as it always did.
+With it: the row shows "Wait: home" in effect on the Hold alone and keeps its Wait button (taken off HOME, it must be
+there to put it back); `holdUploadedSay` and `waitHomeNothing` say "WAITS AT HOME for a refuel and Continue" with no
+start and no time to leave; `waitHomeWater` reads no water for a wait with no end; and `continueSendEnergy` ends what
+Continue sends at the group's own last waypoint when the next row is a group waiting at HOME. It had counted the hop on
+to the next survey's start, so a group sized to one tank was asked about at every Continue.
+
+**8. What stands in the way is said in the dialog, and nothing is split.** End of plan not RTH: "End of plan is LOITER.
+A group ends with End of plan RTH taking her home: set End of plan to RTH." HOME a ROC's: "HOME is a ROC's, which moves.
+A group waits at a fixed home: choose a fixed home." A survey with a start time, a duration or a Plan B's lines is not
+split. So is one whose lines cannot be matched to its drawing, or make one group. The dialog ends "Nothing was changed:
+it is one survey, and the preflight at Start asks. To be asked again: ✎ on its row, Punch Out, then Update it. Confirm
+or Cancel closes this." No groups are made whose wait is not in effect. A plan changed while the groups were sized, or
+while the question stood, is left as it is, said.
+
+**9. Punch all, ✎ and a re-punch on a group.** A group's record holds its line numbers in the drawing
+(`settings.only`, the Plan B mechanism) and its mark (`settings.tank`: of, part, parts, over). `applySurveySettings`
+puts the numbers in `patOnly` and marks that list (`patOnly.tank`); `surveySettingsNow` records both again.
+- **✎** loads the group's own lines of the drawing. The card says "TANK GROUP: lines 8 to 21 of this drawing only - tank
+  2 of 3 of S1. Reset to draw anew." Punch Out cuts those lines. Update puts them back in the group's row, its hold, wait
+  and part kept, and asks nothing.
+- **Punch all** punches every group again, each with its own lines, in its place. **Invert** runs a group's own lines in
+  reverse. Both go through `repunchSurvey`, as before.
+- **A group is punched as an ordinary survey.** A Plan B's lines select for a window: a line not clear end to end is
+  deferred whole. A group's lines do not (`windowSelects`), so it is cut as the survey it came from was.
+- **The whole survey cannot go back into one group's row.** If the drawing is changed while a group is edited, its line
+  numbers mean nothing. `planBDrawingCheck` then ends the edit and says so. The group stays as it was, and what is on
+  the card can only be added as a NEW survey.
+- **After a group is punched again** `tankFitRefresh` walks it and sets or clears `over`, so its row says whether it
+  still fits one tank from HOME. A group's own Update is not offered a split again.
+
+**10. The preflight at Start** agrees. The route aboard after an Upload is the first group alone. `fuelProjection`'s
+walk of it from HOME on a full tank, counted by `sortiesOf`, is one sortie, and `preflightFind` asks nothing about
+fuel. So is every other group's, started by its Continue. The same lines as one plan are more than one, and asked
+(check 13).
+
+**11. The time, on a T01-sized plan.** Measured in Node in the agent's workspace, with the page's own functions lifted
+and the way home a straight line. The plan: 343 lines of 43.6 km, 411 m apart, a rectangle 43.6 km by 141 km (T01's own
+area is not a rectangle), 14,751 km of line by the row's figure, the drix08_em712 file at 7 kn on every leg, still
+water. HOME 25 km south of the first line's west end: 33 sorties and 22.5 tanks as one plan, cut into 34 groups of 14
+down to 7 lines. The first group is 14 lines, 610 km of line, 643 km flown with the way out, 197.6 L of the 200 L above
+the reserve. HOME 60 km off: 41 groups of 12 down to 1 line. The sizing took 118 to 176 ms over the runs made: the plan
+with the governor's leg table 80 to 120 ms, the count as one plan 5 to 8 ms, the lines of the drawing 7 to 10 ms, the
+groups 23 to 41 ms (one walk a group). The page is handed back after the commit, after the leg table, and before the
+groups; the groups hand it back every 100 ms (`PUNCH_SLICE`), which the suite drives with a slice of 2 ms. **The leg
+table is one piece.** It is `routeSpeedKeys`, the governor's own, which Upload also builds in one piece for the same
+plan. Nearly all of its time is its own first pass over the plan's waypoints (`lineOfLeg`).
+
+**12. The record.** `client:tank_split`, through `logClient`, once per offer: the survey, the answer (`split`, `one`,
+`blocked`, `stale`), HOME, the survey as one plan (lines, length, need, tanks, sorties), what stood in the way, the
+count of groups past 50 km, the sizing's time and its pieces, and for each group in run order its survey, lines,
+length, fuel need, what it leaves, whether it fits and its distance from HOME.
+
+**Tests.** `tests/tank_groups.js`, new, 46 checks: where a survey may be cut (1), a part that fits and the whole survey
+as one plan (2-2c), the groups (3-3g), the groups made surveys of a plan (4-4c), the words exactly and the record
+(5-5b), the page asking and not asking (6-7b), Confirm (8-8a), what stands in the way and a plan changed meanwhile
+(9-9b), the row (10-10b), the wait at home (11-11c), Continue's fuel question (12), the preflight at Start (13), the
+row's edit, Punch all, Invert and a Plan B (14-14d), a drawing changed under an edit (15), a group punched again (16),
+the speeds through the governor's table (17), and a T01-sized plan with its time (18). `tests/mission_store.py` 16m2 and
+16m3, new: the console saves and loads `settings.tank` as it is and refuses one that is not what it claims
+(`_check_survey_settings`). Proven by mutation on sidecar copies of the tree, one change at a time: 60 mutants, 22 in
+the module, 35 in the page and 3 in the console, 60 caught (the list is in the suite's header). Four survived the first
+run: the reserve left out of the end check, the whole survey counted with a group's stride, a plan changed while the
+question stood, and a group's own Update offered a split. Checks 2, 2b, 9b and 16 were written for them. No other
+suite's check was changed. `windowSelects` and `surveySettingsNow` were written so the text `tests/survey_select.js`
+27 pins still stands. New names inside functions other suites lift are behind `typeof`, as item 2's are. The operations
+manual (9.9.13 new, 11.2.2, 16.5), the technical manual (8.3.8 new, 13.1), the README and the hook's advice say it.
+
+**Decided here** (the operator's to change):
+- Asked at Add to plan and Update S#, after the survey is added as one. Not at Punch Out, Upload or Start, and not by
+  Punch all or Invert.
+- Asked when the survey is more than one sortie from HOME on a FULL tank. Her level now is not read: the groups are for
+  a refueled boat.
+- A group has no margin beyond the 20% reserve the low-fuel rule keeps: it fits when the preflight's walk says one
+  sortie and her end is above the RTH point.
+- Cut only between whole lines of the drawing. Where the punch ran two cells that share lines, those lines stay in one
+  group.
+- Filled from the end of the pattern nearer HOME, and run in the order of the least distance from HOME to a group's
+  lines. Lines inside a group are flown in the punch's order.
+- A group that does not fit one tank even alone is kept, counted, and marked on its row. The split is still offered.
+- The names: "<survey's name> tank k of n", or "tank k of n of S<number>" with no name. The first group keeps the
+  survey's id and number.
+- Every group after the first is held and waits at HOME. The first keeps the survey's own hold.
+- The wait at HOME needs no start time only for a survey marked as a tank group, with no start time on it.
+- With End of plan not RTH or a ROC's HOME the dialog is a notice and nothing is split. The same for a survey with a
+  start time, a duration or a Plan B's lines, for lines not matched to their drawing, and for one group.
+- Groups that start or end past 50 km from HOME are counted in the dialog and made all the same.
+- The turn between two groups is dropped, and a group's last line no longer names a slow turn out of it.
+- A group is punched again as an ordinary survey, not as a Plan B. The mark rides the list of line numbers
+  (`patOnly.tank`), so it cannot outlive them.
+- A drawing changed under a group's edit ends the edit. The card is then a new survey.
+- A group punched again says whether it still fits. A group's own Update is not offered a split again.
+- Home's water over the wait is not read for a group: its wait ends at a refuel, not at a time.
+- Continue's fuel question ends at the group's own last waypoint when the next row is a group waiting at HOME.
+- One record per offer, `client:tank_split`. The console checks the types of `settings.tank` and nothing else.
+- Every group carries the survey's `area` tag, so the area list shows the area in the plan while any group is.
+
+**The hook's suites, run on the staged change in the agent's Linux workspace under Python 3.11: the run was stopped
+before its end.** The operator stopped the build while the hook was running. 170 of the tree's 217 suites had been
+started: every Node suite, and the Python suites up to `escape_chain.py`. The Python suites after it did not run. Two had
+failed, and both fail run alone:
+- `tests/corner_slow.js`: 14e fails, and the suite stops at "anchor gone: commitPattern no longer pushes
+  patternWaypoints' lines and waypoints".
+- `tests/path_card.js`: 7b fails ("a committed pattern (it resets) ... stops drawing").
+Both read `commitPattern`'s source text, which this change rewrote. Neither was brought to the new text, and whether
+either marks a change of behavior was not looked into. `tests/tank_groups.js` run alone passes 46 of 46, and
+`tests/mission_store.py` passes. The three suites that fail in this workspace on master had not been reached.
+
+**Left, and open:**
+- Not checked on the operator's PC, on a live page or against NOAA: the workspace cannot reach NOAA's hosts. The page's
+  part was run lifted, with the punch a stand-in that cuts the lines the card asks for.
+- **Groups more than 50 km from HOME cannot be flown from HOME as the console stands.** `uploadTooFar` refuses an Upload
+  whose first waypoint is past `RTH_MAX_M` (50 km) from her, and `waitHomeSplit` refuses a wait at home after a part that
+  ends past it. Neither was changed (the brief: no change to the RTH or routing). The dialog counts those groups. On the
+  T01-sized rectangle 33 of 34 groups are past it from a HOME 25 km off its corner. Whether the southern portion of the
+  Wilkinson survey lies within 50 km of Provincetown was not measured here.
+- **Whether each group, joined to HOME, fits the one chart read Upload makes.** Upload reads the keep-out model as one
+  box over the vessel and the part it sends, 2.0° at most (item 2's entry). A group Upload takes starts within 50 km of
+  her. An inference, not a run: T01's lines span 1.29° by item 2's entry, and 50 km of longitude at 42° N is 0.61°, so a
+  group there joined to HOME could reach 1.90°, under the 2.0°. A first read of a box that size is long.
+- **HOME moved after the split.** The groups are not sized again, and neither are they when the speeds or the set
+  change. A group punched again says whether it still fits, and Punch all does that for every row. The preflight at
+  Start asks about a group that no longer fits. Upload's two refusals above are judged at each Upload from HOME as it is
+  then. The order of the rows is not changed.
+- **What in the wait at HOME could leave her off HOME, as built.** (a) A group's Hold turned off: she flies it as she
+  gets there, straight from the group before, and the low-fuel return breaks it off. The row then shows no hold. (b) A
+  group's Wait set to loiter: she is held at its own start on the fuel she has left. The note warns of it, and the
+  button puts it back. (c) A start time put on a group: the timed rules apply, and with its start passed she holds at
+  its start. (d) The first row is not held: moved down with ▲▼, it is flown straight on after the row above it. (e) The
+  return home refused or withdrawn at a group's end: she holds there, and the wait's own alert says to press RTH (as
+  before, `waitTick`). (f) A low-fuel break-off inside a group banks it; its Continue is beside Start, and the next row's
+  Continue stays open at home with the question that leaves the broken group banked (as before, `continueAsk`).
+- A group at the limit has no margin. A routed approach longer than the straight line, a foul set, or a level under
+  full at Start makes the preflight ask, and the low-fuel return breaks it off inside its last line.
+- Continue's fuel question reckons a survey's turns at the survey speed in still water. The group walk reckons them at
+  the turn speed in the set. With a turn speed unlike the survey speed, a group within about a liter of the limit can
+  be asked about at Continue. Not changed.
+- The walk measures in a plane about HOME, as the fuel card's does about her. On the T01-sized plan, with every line
+  north of HOME, its lines read 14,955 km against 14,751 km by the row's figure: 1.4% long, the safe side. Lines south
+  of HOME read short.
+- The leg table is built in one piece, 80 to 120 ms on the T01-sized plan in Node, and again for each group punched
+  again. Keyed from the survey's own structure with `roleSpeed` it would be a few milliseconds, and a change made
+  inside `routeSpeedKeys` would then not reach the groups. Not measured on the PC.
+- Each group's record carries the drawing and its settings whole, the area's corners too. A plan of 34 groups holds 34
+  copies.
+- A survey with a start time or a duration is not split. The preflight at Start asks about it.
+- To change the drawing of a split survey, its groups are deleted one by one, each with its own question, and the
+  survey is added again.
+- A Go-To on a held group's row sends nothing and says to press Continue on it (`waitHomeNothing`), as for any survey
+  that waits at home.
+- Out of scope, untouched: full-throttle transits (item 17, the next build, made on top of this one), ordering sections
+  as one sweep (item 8), auto spacing from several soundings (item 9), the guard in the server (item 16), the forecast
+  cycle (item 6).
+
 ## 2026-12-21 — PUNCH OUT FOR A SURVEY AREA WIDER THAN ONE CHART READ: THE CHART READ IN BOXES, FOR THE PUNCH ALONE
 
 Item 2 of the corrective plan of 2026-12-21, priority 1 ("runs that start unsafely or run blind"): "Punch Out for areas

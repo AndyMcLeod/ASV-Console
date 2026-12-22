@@ -2746,6 +2746,30 @@ plain. `tests/path_card.js` 15.
      contacts, or says it could not. **Said, not changed**: the console pauses a boat no chart
      window supervises, and a paused boat drifts; at home, Stop her and make her fast before
      leaving the window. A survey's `wait` is saved with the plan (`"loiter"` or `"home"`).
+   - **A survey that needs more than one tank is offered a split into tank-sized groups
+     (2026-12-21).** At the press of *Add to plan* or *Update*, a punched survey is flown as one
+     plan from HOME on a full tank, with the fuel card's own figures: the vessel file's burn,
+     the plan's speeds, the set now, the way home and the 20% reserve. If that is more than one
+     sortie, a question, **Split into tank-sized groups**, names the number of groups, the
+     survey's lines and length, and the tanks and sorties it needs as one plan. It is asked in
+     the simulator too. **Confirm** splits it: each group is its own row, adjacent lines of the
+     drawing, as many as fit one tank (one sortie from HOME by the count the preflight at Start
+     uses), named for the survey and its part ("T01 tank 2 of 23") and run nearest HOME first.
+     Every row after the first is held and waits at HOME with no start time: she flies a group,
+     End of plan RTH takes her home, you refuel her and press **Continue** on the next row.
+     **Cancel** leaves it one survey, and the preflight at Start still asks. Where a group
+     could not wait at home (End of plan is not RTH, HOME is a ROC's) the question says what to
+     set and nothing is split; a survey with a start time, a duration or a Plan B's lines is
+     not split. A group that does not fit one tank even alone (a line too long, or too far from
+     HOME) is kept, counted in the question, and says **over one tank** on its row. The question
+     also counts the groups that start or end more than 50 km from HOME: Upload refuses a group
+     that starts that far from her, and a wait at home after one that ends that far. A group
+     is an ordinary survey for everything else. Its row's ✎, Punch all and Invert punch that
+     group's own lines of the drawing again, and no other group's; a drawing changed under a
+     group's edit ends the edit and leaves the group as it was. Moving HOME does not move the
+     groups. The offer, the answer and each group's lines, length and fuel need go to the
+     session log as `client:tank_split` (`static/js/tankgroups.js`, `tankSplitOffer`,
+     `waitHomeSplit`, `tests/tank_groups.js`; operations manual 9.9.13, technical manual 8.3.8).
    - *Upload* walks the waypoints in order from where the boat is **now**. The
      **approach** is routed clear of the chart and keeps to the starboard side of any
      channel, and so is the **leg into each later survey** (2026-10-02: routed exactly as a

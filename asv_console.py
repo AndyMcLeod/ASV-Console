@@ -3702,6 +3702,11 @@ def _is_survey_id(v):
     return isinstance(v, str) and 0 < len(v) <= SURVEY_ID_MAX
 
 
+def _is_count(v):
+    """A whole number from 1 (never a bool, which Python counts as one)."""
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+
+
 def _check_surveys(m):
     """The plan's SURVEYS and the tags that name them (sequenced surveys, phase 1, 2026-10-02) are what they claim, or
     nothing is saved. `surveys` lists them in run order, each with an id and a whole-number `no` - the survey's number,
@@ -3883,6 +3888,17 @@ def _check_survey_settings(sid, st):
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
         raise PlanRefused("survey %s's Plan B anchor level must be a finite number of meters (got %r) - nothing was saved"
                           % (sid, v))
+    # A TANK GROUP (item 10 of the corrective plan of 2026-12-21): a survey split for fuel is several surveys, each the
+    # lines of the drawing in `only`, and `tank` says which part of which survey it is - {part, parts: whole numbers from
+    # 1, part no more than parts; of: the survey's label as the operator knew it; over: its last punch found it does not
+    # fit one tank}. The page's to read (its row's words, and that it waits at home with no start time); types only here.
+    v = st.get("tank")
+    if v is not None:
+        if not (isinstance(v, dict) and _is_count(v.get("part")) and _is_count(v.get("parts")) and v["part"] <= v["parts"]
+                and isinstance(v.get("of"), str) and len(v["of"]) <= SURVEY_NAME_MAX + SURVEY_ID_MAX
+                and (v.get("over") is None or isinstance(v.get("over"), bool))):
+            raise PlanRefused("survey %s's tank group must be a part of a survey - its part and parts whole numbers from "
+                              "1, the survey's name text (got %s) - nothing was saved" % (sid, repr(v)[:80]))
 
 
 _MISSION_CACHE = None      # the last plan read or written successfully - see mission_params
