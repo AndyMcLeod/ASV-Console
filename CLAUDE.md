@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-18)
+## Where things stand (2026-12-21)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -212,6 +212,13 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   more than 2.0° says ⚠ not trimmed on its row and Upload refuses it. Upload still reads the model as one box, so a
   plan wider than 2.0° is refused there (`static/js/punchboxes.js`, `punchChartOwn`, `untrimmedRefusal`,
   `tests/punch_boxes.js`).
+- **2026-12-21: a large survey area cut into tiles of one tank each** (the operator's words are in the archive's
+  entry; on the branch `feat/survey-tiles`, NOT merged: his word is awaited). The Area row's Tile cuts the bounded area
+  on the card into the fewest tiles she can leave HOME for, survey and come home from on one tank (10% in hand beyond
+  the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines; the tiles are
+  rows of the area list, ordered like any. A survey added from a tile is marked `sortie: true`, and Upload sends one
+  sortie at a time (`static/js/surveytiles.js`, `tileAreaAsked`, `tilesToList`, `sortieSplit`,
+  `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6). An estimate in still water: Punch Out makes each plan.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

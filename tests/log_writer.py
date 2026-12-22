@@ -804,7 +804,7 @@ os.makedirs(CD)
 _old = time.time() - 60 * 86400
 for _nm in ("asv_20260101-000000.jsonl", "asv_20260101-000000.part002.jsonl",
             "asv_20260201-000000.jsonl", "asv_20260201-000000.part002.jsonl"):
-    with open(os.path.join(CD, _nm), "w", encoding="utf-8") as _f:
+    with open(os.path.join(CD, _nm), "w", encoding="utf-8", newline="\n") as _f:
         _f.write('{"t": 1.0, "kind": "x"}\n' * 200)
     os.utime(os.path.join(CD, _nm), (_old, _old))
 

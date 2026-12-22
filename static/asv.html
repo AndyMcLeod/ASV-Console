@@ -796,6 +796,7 @@
             <div class="prow"><label>Area</label><span class="ppbtns">
               <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.&#10;More: Operations manual 9.3 Constraining the area">Draw</button>
               <button class="ctl small" id="bnd_import" title="Imports survey areas from GeoJSON, KML or CSV files: one area replaces the one here, several make a list to survey in turn. If any file cannot be read, none is imported.&#10;More: Operations manual 9.3 Constraining the area">Import</button>
+              <button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them to survey in turn. Asked first.&#10;More: Operations manual 9.3.5 Tiling a large area">Tile</button>
               <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
               <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
               <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.&#10;More: Operations manual 9.3 Constraining the area">Show</button></span></div>
@@ -1519,6 +1520,10 @@ import { APPROACH, channelNote, channelWhy } from "/static/js/channelfirst.js";
 import { trackWhy } from "/static/js/localtracks.js";
 import { simBuoyList } from "/static/js/watchcircles.js";   // the simulator's drifting buoys (simBuoysTick, 2026-12-04)
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
+import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/static/js/boundary_file.js";   // tileAreaAsked: the list's budgets
+// A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
+import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
+         sortieUploadedSay, sortieToggleSay } from "/static/js/surveytiles.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 // A BOUNDED SURVEY'S LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18): the search dirShortestAsk runs.
@@ -16727,7 +16732,7 @@ function renderSurveyTable(){
                                             !!r.s.hold, r.blk, surveyDeferredN(r.s),
                                             r.u ? [r.u.box.W, r.u.box.S, r.u.box.E, r.u.box.N].map(v => v.toFixed(3)).join(",") : "",
                                             // (phase 4) how it waits, and whether its start is still ahead
-                                            r.s.wait || "", (st => st != null && st > nowK)(surveyStartT(r.s))]),
+                                            r.s.wait || "", (st => st != null && st > nowK)(surveyStartT(r.s)), r.s.sortie === true]),
                               editingSv, pick, pendingHold && pendingHold.sv, holdWaiting(),
                               // ... and where she is for the waiting survey, and whether its leave time has come
                               // (booleans: the countdown itself is written in place, never by a rebuild)
@@ -16794,6 +16799,10 @@ function renderSurveyTable(){
           + (svStart != null && svStart > Date.now() / 1000 ? " or where its Wait says" : "")
           + rocEsc(startSay + (svStart != null && !s.hold ? "; without it she flies it on arrival" : ""))
           + ".\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${s.hold ? "Hold: on" : "Hold: off"}</button>`
+      // A NEW SORTIE (2026-12-21): Upload ends before this survey - a tile's is marked so when it is added
+      + `<button class="ctl small" id="svr${i}_sortie" data-act="sortie" data-sv="${rocEsc(s.id)}" title="${s.sortie === true
+          ? "NEW SORTIE is ON: Upload sends the plan only as far as the survey before this one, and End of plan takes her home. Once she is refueled, Upload from on this row sends it."
+          : "If on, Upload sends the plan only as far as the survey before this one, so that she flies this one from a full tank. A survey made from a tile has it on."}\nMore: Operations manual 9.9 The order the vessel runs the plan in">${s.sortie === true ? "Sortie: on" : "Sortie: off"}</button>`
       // WHERE SHE WAITS FOR ITS START (phase 4): near its start (loiter) or at home - on a survey that waits
       + ((s.wait === "home" || (s.hold && ahead))
           ? `<button class="ctl small" id="svr${i}_wait" data-act="wait" data-sv="${rocEsc(s.id)}" title="${rocEsc(waitTip)}">${homeOn ? "Wait: home" : s.wait === "home" ? "Wait: home (off)" : "Wait: loiter"}</button>` : "")
@@ -16817,7 +16826,7 @@ function renderSurveyTable(){
       + `<input class="svname" id="svr${i}_name" data-sv="${rocEsc(s.id)}" maxlength="120" placeholder="name" value="${rocEsc(s.name || "")}" title="The survey's name - shown on the chart and in the LINES card. Its number S${s.no} stays with it.\nMore: Operations manual 9.9 The order the vessel runs the plan in"/>`
       // (item 6: in words, each part named - it read "⏸⚠3/6 2L(+2) 668m"; the glyphs kept in front of their words; each
       //  part held whole by no-break spaces, so a second line starts at a " · ", never inside "2 lines" - the lab)
-      + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", u ? UNTRIMMED_TAG : "", state,
+      + `<span class="svbr"></span><span class="svinfo">${[s.sortie === true ? "⛽ new sortie" : "", s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", u ? UNTRIMMED_TAG : "", state,
           f.lines + (f.lines === 1 ? " line" : " lines") + (dN ? " +" + dN + " deferred" : ""), fmtDist(f.m)].filter(Boolean)
           .map(x => x.replace(/ /g, "\u00a0")).join(" · ")}</span>`
       + `<button class="ctl small" id="svr${i}_up" data-act="up" data-sv="${rocEsc(s.id)}"${i === 0 ? " disabled" : ""} title="Run this survey one place EARLIER. Upload sends the new order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">▲</button>`
@@ -17084,6 +17093,13 @@ function toggleSurveyHold(id){
                               : "its start, where she waits") + " until you press Continue."
                    : "Hold before " + surveyLabel(s) + " is off"
                      + (s.wait === "home" ? " - so it does not wait at home either: she flies it as she gets there" : "") + ".");
+}
+/** Whether survey `id` starts a NEW SORTIE (2026-12-21): Upload then ends before it (doUpload). Saved with the plan. */
+function toggleSurveySortie(id){
+  const s = surveyById(id); if(!s) return;
+  if(s.sortie === true) delete s.sortie; else s.sortie = true;
+  saveMission(); renderSurveyTable(); render();
+  flashNote(sortieToggleSay(surveyLabel(s), s.sortie === true));
 }
 /** How she waits for survey `id`: LOITER near its start (the default) or AT HOME (phase 4). Saved with the plan. */
 function toggleSurveyWait(id){
@@ -17469,6 +17485,7 @@ function clearSurveyProgress(id){
       else if(act === "clr") clearSurveyProgress(id);
       else if(act === "hold") toggleSurveyHold(id);
       else if(act === "wait") toggleSurveyWait(id);
+      else if(act === "sortie") toggleSurveySortie(id);
       else if(act === "cont") continueHold(id).catch(err => flashNote("Continue failed: " + ((err && err.message) || err)));
       else if(act === "unblock") unblockSurvey(id).catch(err => flashNote("Unblock failed: " + ((err && err.message) || err)));
       else if(act === "planb") planBFrom(id).catch(err => flashNote("Plan B failed: " + ((err && err.message) || err)));
@@ -17554,6 +17571,9 @@ async function commitPattern(){
     ...(areaTag ? {area: areaTag} : {}), punched: !!patClip,
     hold: !!(editing && editing.hold) || startsLater,   // the hold before it (3b) is the survey's, not the drawing's
     ...(editing && editing.wait === "home" ? {wait: "home"} : {}),   // ... and how it waits (phase 4): an edit replaces the record whole
+    // A TILE'S SURVEY STARTS A NEW SORTIE (2026-12-21): it was sized to be flown from a full tank at HOME, so Upload
+    // ends before it (doUpload, sortieSplit). An edit keeps the mark it had; its row's Sortie button turns it.
+    ...((editing ? editing.sortie === true : !!(fromArea && fromArea.tile)) ? {sortie: true} : {}),
     pattern: drawnFrom ? {A: pos(drawnFrom.A), B: pos(drawnFrom.B), C: pos(drawnFrom.C), align: drawnFrom.align | 0}
                        : null,
     settings: surveySettingsNow(),             // the drawing's own settings, so ✎ can put them back (Andy's per-survey list)
@@ -18124,6 +18144,135 @@ function importBoundaryText(name, text){
                                 in_file: r.inFile, area_m2: Math.round(a), notes: r.notes});
   return true;
 }
+// ── A LARGE SURVEY AREA IN TILES OF ONE TANK EACH (2026-12-21; static/js/surveytiles.js) ────────────────────────────
+// The operator: "Uploads for large surveys are getting blocked because waypoints exceed 20,000. For large surveys
+// develop a sub-tiling function that tiles the large survey into n tiles of a size defined by ASV fuel duration to
+// include transits to and from home ... allow the tiles to become new bounded areas that may be prioritized and
+// ordered for logistical needs as determined by the user."
+// The Area row's TILE cuts the area on the card (planTiles: its pattern's line direction and spacing, the vessel's own
+// burn law, HOME as the console holds it) and makes each tile A ROW OF THE AREA LIST - a bounded area as any listed
+// one, ordered by the shortest run from HOME, moved with ↑ ↓, loaded, punched and added to the plan in turn. An area
+// that is itself a row of a list is REPLACED in that list by its tiles, where it stood; any other area makes a list of
+// its own. A tile's row carries the spacing it was sized at (`spacing`, laid as a file's is: fileSpacingApply) and its
+// figures (`tile`). The survey made from a tile is marked `sortie` (commitPattern): Upload ends before it (doUpload).
+// IT ASKS FIRST AND COMMANDS NOTHING: the question says what the area takes as it stands and what each tile takes.
+let tileBusy = false;
+/** A row's `tile` figures as this page reads them: {k, of, line_m, share, kind}. */
+function tileOk(t){
+  return !!t && typeof t === "object" && Number.isInteger(t.k) && Number.isInteger(t.of) && isFinite(t.line_m) && isFinite(t.share);
+}
+/** What a tiling is sized from, read off the card and the console's state: {error} in words, or {o: planTiles' input,
+ *  fr: the flat frame its rings are in, model, spacingM}. */
+function tileInputs(){
+  if(!boundaryActive()) return {error: "there is no closed survey area on the card: choose Bounded, then Draw or Import one"};
+  const sp = currentPattern();
+  if(!sp) return {error: "the area has no pattern: its lines' spacing and direction size the tiles"};
+  const model = fuelModel();
+  if(!model) return {error: "the vessel's file gives no fuel or battery to size a tile from"};
+  const home = S && S.home && isFinite(S.home.lat) && isFinite(S.home.lon) ? {lat: +S.home.lat, lon: +S.home.lon} : null;
+  if(!home) return {error: "no HOME is set: Set Home where she will refuel, and the tiles are sized from there"};
+  // THE SPACING ASKED FOR, not one raised only so that the pattern's line cap fills the whole area (fitDefaultSpacing):
+  // a tile is the area made small enough for the spacing wanted.
+  const spacingM = spFit && Math.abs(sp.spacing - spFit.to) < 0.01 && spFit.from > 0 ? spFit.from : sp.spacing;
+  const fr = planeFrame(ringMiddle(boundary));
+  // the waypoints a line, counted off the pattern as Add to plan would build it now (its turns' points with it)
+  let per = TILING.WPTS_PER_LINE;
+  try{ const b = patternWaypoints(); if(b && b.lines && b.lines.length && b.wps) per = Math.max(2, b.wps.length / b.lines.length); }catch(e){}
+  const kn = (role) => roleSpeedMS(role) / KN_TO_MS;
+  return {fr, model, spacingM,
+          o: {ring: boundary.map(p => fr.toEN(p)), holes: boundaryHoles.map(h => h.map(p => fr.toEN(p))), home: fr.toEN(home),
+              lineBearingDeg: sp.direction, spacingM, model, transitKn: kn("transit"), surveyKn: kn("survey"), turnKn: kn("turn"),
+              turnRadiusM: minTurnRadiusM(roleSpeed("turn")), wptsPerLine: per,
+              maxWpts: (S && S.route_max_wpts) || 0, maxLines: MAX_SURVEY_LINES}, home};
+}
+/** The Area row's TILE: the area on the card cut into tiles of one tank each, asked first, and listed (the block's
+ *  header). Refused in words where there is nothing to size a tile from, where the area is out of range, and where the
+ *  list could not hold the tiles; an area that fits one sortie is said to, and left as it is. */
+async function tileAreaAsked(){
+  if(tileBusy) return;
+  const nope = (why) => { showBanner("NOT TILED: " + why + "."); flashNote("Not tiled: " + why + "."); };
+  if(punchAllBusy){ flashNote("Punch all is running: tile the area when it is done."); return; }
+  if(editingSv){ nope("a survey is being edited on the card - press Update, or load another area, first"); return; }
+  const inp = tileInputs();
+  if(inp.error){ nope(inp.error); return; }
+  const card = areaOnCard(), L0 = areaList, ring0 = boundary, fmt = {dist: fmtDist};
+  const what = card ? "\"" + (card.name || card.id) + "\"" : "The survey area";
+  tileBusy = true;
+  try{
+    showNote("Tiling the survey area…");
+    await inkYield();                              // the note painted before the cut (a region's ring takes seconds)
+    const plan = planTiles(inp.o);
+    const rec = (extra) => logClient("area_tiles", Object.assign({area: card ? card.id : null, spacing_m: +inp.spacingM.toFixed(3),
+      dir_deg: +(+inp.o.lineBearingDeg).toFixed(2), wpts_per_line: +inp.o.wptsPerLine.toFixed(1)}, extra));
+    if(plan.error){
+      showBanner(tileRefusedSay(plan, inp.model, what, fmt)); flashNote("Not tiled: " + plan.error + ".");
+      rec({ok: false, code: plan.code, why: String(plan.error).slice(0, 200)}); return;
+    }
+    const whole = {share: +plan.whole.share.toFixed(3), line_m: Math.round(plan.whole.lineM), wpts: plan.whole.wpts, over: plan.whole.over};
+    if(plan.tiles.length < 2){
+      showBanner(tileNoneSay(plan, inp.model, what, fmt)); flashNote("Not tiled: it fits one sortie as it stands.");
+      rec({ok: true, n: 1, whole}); return;
+    }
+    // WHAT THE LIST WOULD HOLD, against the list's own budgets (boundary_file.js; the console refuses past them)
+    const keep = card && L0 ? L0.rows : [];
+    const holeN = (ids) => ids.reduce((n, h) => n + ((boundaryHoles[h] || []).length), 0);
+    const corners = plan.tiles.reduce((n, t) => n + t.ring.length + holeN(t.holes), 0)
+                  + keep.reduce((n, r) => n + r.pts.length + (r.holes_pts || []).reduce((m, h) => m + h.length, 0), 0);
+    if(keep.length + plan.tiles.length > AREA_LIST_MAX){ nope("the area list would hold " + (keep.length + plan.tiles.length) + " areas, more than the " + AREA_LIST_MAX + " it takes"); return; }
+    if(corners > AREA_LIST_CORNERS_MAX || plan.tiles.some(t => t.ring.length > BOUNDARY_FILE_MAX_PTS)){
+      nope("the tiles' corners (" + corners.toLocaleString("en-US") + " with the list's) are more than an area list holds"); return; }
+    const into = card ? "replace it in the area list, where it stood"
+               : L0 ? "make a new area list in place of the one from " + L0.file + " (the surveys made from that one stay in the plan)"
+               : "make an area list under the Area row";
+    const say = tilePlanSay(plan, inp.model, {what, spacingM: inp.spacingM, maxLines: MAX_SURVEY_LINES,
+                                              maxWpts: (S && S.route_max_wpts) || 0, into, lose: areaLoadLoses(true)}, fmt);
+    if(!await guiConfirm("Tile the survey area", say, {always: true})){ rec({ok: true, n: plan.tiles.length, whole, answer: "cancel"}); return; }
+    if(areaList !== L0 || boundary !== ring0 || editingSv || punchAllBusy){
+      flashNote("The survey area changed while the question was up: nothing was tiled."); return; }
+    const first = tilesToList(plan, inp, card);
+    rec({ok: true, n: plan.tiles.length, rows: plan.rows, cols: plan.cols, whole, answer: "tile",
+         shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
+    showBanner(tiledSay(what, plan.tiles.length, first));
+  }catch(e){ nope("the cut failed (" + ((e && e.message) || e) + ")"); }
+  finally{ tileBusy = false; }
+}
+/** The tiles made rows of the area list - in place of the listed area they were cut from (`card`), else as a list of
+ *  their own - in the shortest run from HOME, and the first put on the card. The name of the tile loaded, or "". */
+function tilesToList(plan, inp, card){
+  const fr = inp.fr, n = plan.tiles.length, base = card ? (card.name || card.id) : "";
+  const r7 = (v) => Math.round(v * 1e7) / 1e7;
+  const stem = card && (card.id + ".T" + n).length <= 32 ? card.id + ".T" : "T";
+  const spOk = inp.spacingM >= 0.1 && inp.spacingM <= 10000;
+  const rows = plan.tiles.map((t, i) => {
+    const hp = t.holes.map(h => boundaryHoles[h]).filter(Boolean).map(h => h.map(p => ({lat: p.lat, lon: p.lon})));
+    return Object.assign({id: stem + (i + 1), name: tileName(base, i + 1),
+                          pts: t.ring.map(p => { const q = fr.fromEN(p.e, p.n); return {lat: r7(q.lat), lon: r7(q.lon)}; }),
+                          holes: 0, in_file: t.ring.length, dropped: 0,
+                          tile: {k: i + 1, of: n, line_m: Math.round(t.lineM), wpts: t.wpts, share: +t.share.toFixed(3), kind: inp.model.kind}},
+                         hp.length ? {holes_pts: hp} : {}, spOk ? {spacing: Math.round(inp.spacingM * 1000) / 1000} : {});
+  });
+  const ids = new Set(rows.map(r => r.id)), run = areaRunOrder(rows, inp.home);
+  const carry = (pat.A && pat.C ? areaCarryOf(pat) : null) || (areaList && areaList.carry) || null;
+  if(card && areaList){
+    // IN PLACE OF THE AREA THEY WERE CUT FROM: its row stays in the list's file (importing the file again lists it
+    // again), out of the run order; tiles cut from it before are replaced by these.
+    const L = areaList, at = L.order.indexOf(card.id);
+    L.rows = L.rows.filter(r => !ids.has(r.id)).concat(rows);
+    const order = L.order.filter(id => !ids.has(id) && id !== card.id);
+    order.splice(at < 0 ? order.length : Math.min(at, order.length), 0, ...run);
+    L.order = order; L.card = null; L.carry = carry;
+  } else {
+    const text = JSON.stringify(boundary);
+    areaList = {v: 1, key: "tiles#" + areaFileHash(text), file: "the area on the card, tiled", made: new Date().toISOString(),
+                rows, order: run, card: null, carry};
+  }
+  areaPick = null;
+  saveAreaList();                                  // the list whole: its rows changed, not only its state
+  const firstRow = rows.find(r => r.id === run[0]);
+  const loaded = firstRow ? areaLoad(firstRow.id, "tiles") : false;
+  if(!loaded){ renderAreaList(); render(); }
+  return loaded ? firstRow.name : "";
+}
 // ── THE AREAS FROM A FILE (Andy, 2026-11-27: "a GEOJSON boundary survey file may come in with multiple survey areas.
 // Generate a process to define each independently and sequence them for survey") ─────────────────────────────────────
 // A file of several areas is a LIST, not an area. Import lists every area it holds under the Area row (renderAreaList),
@@ -18334,7 +18483,7 @@ function areaLoad(id, why){
   const no = L.order.indexOf(id) + 1, inPlan = areaInPlan().get(id);
   $("#bnd_hint").textContent = "Area " + (no || "?") + " of " + L.order.length + " on the card: \"" + (row.name || id) + "\""
     + (inPlan ? " - IN THE PLAN already as " + surveyLabel(inPlan) + ": Add to plan adds it again" : "")
-    + (fileSp ? "; its line spacing " + row.spacing + " m, from the file" : "")
+    + (fileSp ? "; its line spacing " + row.spacing + " m, " + (row.tile ? "the tiling's" : "from the file") : "")
     + (boundaryHoles.length ? "; its " + boundaryHoles.length + " hole(s) cut its lines" : "")
     + ". Set up its pattern, Punch Out, then Add to plan - the next area then comes onto the card.";
   saveAreaState(); updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();
@@ -18364,7 +18513,7 @@ function areaAdvance(rec, row){
   showBanner(surveyLabel(rec) + " ADDED TO THE PLAN. NEXT AREA ON THE CARD: " + (L.order.indexOf(next) + 1) + " of "
     + L.order.length + ", \"" + (nr.name || next) + "\", "
     + (carried ? "at the same line direction" : "at the DEFAULT line direction (the survey added had no spacing point)")
-    + (nr.spacing > 0 ? " and its line spacing " + nr.spacing + " m, its file's line_half_width_m - check its pattern, Punch Out, then Add to plan."
+    + (nr.spacing > 0 ? " and its line spacing " + nr.spacing + " m, " + (nr.tile ? "the tiling's" : "its file's line_half_width_m") + " - check its pattern, Punch Out, then Add to plan."
                       : " and its line spacing 3 × its own shallowest charted depth (the note under Spacing says what it came to) - check "
     + "its pattern, Punch Out, then Add to plan.") + (left ? " " + left + " more after it to add." : " It is the last of the list to add."));
 }
@@ -18492,6 +18641,8 @@ function renderAreaList(){
       const tip = rocEsc((r.name || r.id) + ": " + r.pts.length + " corners"
         + (r.dropped ? " (" + r.in_file + " in the file - those on its straight edges dropped)" : "")
         + ", " + (f.m2 / 1e6).toFixed(f.m2 < 1e5 ? 3 : 2) + " km²" + (r.holes ? ", " + r.holes + " hole(s) not used" : "")
+        // (a tile of a large area, 2026-12-21: its figures; `typeof` - the suites that lift this function without it)
+        + (typeof tileOk === "function" && tileOk(r.tile) ? "; " + tileRowSay(r.tile, null, {dist: fmtDist}) : "")
         + "; " + (isCard ? "ON THE CARD now" : s ? "IN THE PLAN as " + surveyLabel(s) : "not in the plan yet")
         + "; area " + (i + 1) + " of " + n + " - click to show its actions.\nMore: Operations manual 9.3 Constraining the area");
       return `<div class="alrow${isCard ? " card" : ""}${on ? " on" : ""}" id="bnd_lr${i}" data-area="${rocEsc(r.id)}" title="${tip}">`
@@ -27942,6 +28093,7 @@ $("#tr_plan").onclick = () => planPassageNow();
 $("#areaBtn").onclick = ()=>setBoundaryShow(!boundaryShow);
 $("#bnd_close").onclick = closeBoundary;
 $("#bnd_clr").onclick = clearBoundary;
+$("#bnd_tile").onclick = () => tileAreaAsked();
 // THE AREAS FROM A FILE (2026-11-27): the list's clicks, delegated - its rows are rebuilt (renderAreaList), and a click
 // the controls window relays lands on the same id here
 $("#bnd_list").addEventListener("click", (e) => {
@@ -30844,7 +30996,8 @@ function routeTooLong(n){
   if(!(maxW > 0) || n <= maxW) return false;
   showBanner("⚠ UPLOAD BLOCKED — this plan has " + n.toLocaleString() + " waypoints and the console takes at most "
     + maxW.toLocaleString() + ". Nothing was sent. Reduce it (strike runs off the pattern, or split the survey) "
-    + "and upload again.");
+    + "and upload again. A large survey area is split by the Survey tab's TILE, on the Area row: tiles of one tank each, "
+    + "sent one sortie at a time.");
   flashNote("Upload blocked: " + n.toLocaleString() + " waypoints, the limit is " + maxW.toLocaleString() + ".");
   return true;
 }
@@ -30894,7 +31047,20 @@ async function doUpload(opts){
   // `opts` is the button's click event otherwise, which never carries `fromSv`. A survey with no waypoints is refused
   // HERE, before the empty-plan branch below could take an empty slice for "clear the plan aboard".
   const fromSv = (opts && typeof opts.fromSv === "string") ? opts.fromSv : null;
-  const wpsAll = fromSv ? waypointsFrom(mission, fromSv) : mission.waypoints || [];
+  const wpsPlan = fromSv ? waypointsFrom(mission, fromSv) : mission.waypoints || [];
+  // ⚠ ONE SORTIE AT A TIME (2026-12-21, static/js/surveytiles.js sortieSplit): the plan ends BEFORE the first survey
+  // marked `sortie` that it enters after its own start - a tile's survey, sized to be flown from a full tank at HOME.
+  // What is sent is then a part of the plan, as an Upload from a survey is; nothing of the rest is read, routed or
+  // counted against the console's waypoint limit. (`typeof`: the suites that lift this function without it upload as
+  // before.)
+  const sortie = typeof sortieSplit === "function" ? sortieSplit(wpsPlan, mission.surveys) : null;
+  const wpsAll = sortie ? sortie.part : wpsPlan;
+  const sortieSay = (n) => {
+    if(!sortie) return "";
+    const nx = surveyById(sortie.next), lastW = wpsAll[wpsAll.length - 1];
+    const end = lastW && typeof lastW.sv === "string" ? surveyById(lastW.sv) : null;
+    return sortieUploadedSay(end ? surveyLabel(end) : "", nx ? surveyLabel(nx) : sortie.next, n, S && S.completion);
+  };
   if(fromSv && !wpsAll.length){ flashNote("Upload from that survey: it has no waypoints in the plan - nothing was sent."); return; }
   // THE HOLD BEFORE A SURVEY (phase 3b, 2026-10-02 - Andy: she waits at the held survey's start until Continue). The
   // vessel has no mid-route dwell, so the plan is SPLIT there: what is sent ends at the held survey's first waypoint and
@@ -30909,7 +31075,7 @@ async function doUpload(opts){
   if(home && !home.part.length){ waitHomeNothing(home); render(); return; }
   let wps = home ? home.part : hold ? hold.part : wpsAll;
   const loiter = !!(hold && !home);         // the split's own end: she holds where it ends (a wait at home ends in none)
-  const partial = !!(fromSv || hold);       // not the saved plan as it stands - so it is always sent as a route
+  const partial = !!(fromSv || hold || sortie);   // not the saved plan as it stands - so it is always sent as a route
   // The server refuses an empty plan in words, so the clear past this gate will essentially
   // never run - and that is the point rather than dead code: `runRoute` may hold the Go-To or
   // RTH she is still flying (this branch is reachable only while mission.waypoints is empty,
@@ -31031,7 +31197,8 @@ async function doUpload(opts){
     // refused, because she is still flying the plan they were measured on.
     cornerSlow = new Set(); cornerUnanswered = []; cornerSlowFor = -1;
     showBanner("⚠ UNROUTED UPLOAD — " + why + ". The approach and transits were NOT checked against "
-      + "the chart, and the clearance guard is not watching the track until the model loads.");
+      + "the chart, and the clearance guard is not watching the track until the model loads."
+      + (sortie ? " " + sortieSay(raw.route.length) : ""));
     stagedNote(r0);
     render(); return;
   }
@@ -31396,9 +31563,18 @@ async function doUpload(opts){
     const left = (mission.surveys || []).slice(0, Math.max(0, i)).map(x => "S" + x.no);
     showBanner("UPLOADED FROM " + (sv ? surveyLabel(sv) : fromSv) + " (" + plan.route.length + " waypoints)"
       + (left.length ? " - " + left.join(", ") + " " + (left.length === 1 ? "is" : "are") + " NOT in the plan sent" : "")
-      + ". Start runs it from that survey's first line." + (holdSay ? " " + holdSay : ""));
+      + ". Start runs it from that survey's first line." + (holdSay ? " " + holdSay : "")
+      + (sortie ? " " + sortieSay(plan.route.length) : ""));
     if(planIntent) planIntent.why.push({t: "info", s: "uploaded from " + (sv ? surveyLabel(sv) : fromSv)
       + (left.length ? "; " + left.join(", ") + " left out" : "")});
+  }
+  if(sortie){
+    if(!fromSv) showBanner(sortieSay(plan.route.length) + (holdSay ? " " + holdSay : ""));
+    const nx = surveyById(sortie.next);
+    if(planIntent) planIntent.why.push({t: "info", s: "one sortie: ends before " + (nx ? surveyLabel(nx) : sortie.next)
+      + ", which starts a new one - its row's Upload from sends it"});
+    logClient("upload_sortie", {next: sortie.next, wps: plan.route.length, left: wpsPlan.length - sortie.cut,
+                                completion: (S && S.completion) || null});
   }
   render();
   return true;                                // TAKEN and drawn - what Continue waits for before it starts the rest

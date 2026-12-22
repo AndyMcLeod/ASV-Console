@@ -504,11 +504,12 @@ function commit(w, lines, anchors) {
     const tb = v.env.els["#sv_table"], html = tb.innerHTML;
     const idsIn = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
     const acts = [...html.matchAll(/<(\w+)[^>]*data-act="([^"]+)"[^>]*>/g)];
-    // (3 rows x 6 ids, and the PICKED row's actions - four since phase 3a, five with 3b's hold - S3, the one just committed)
-    check("12. one row per survey, in run order; EVERY control - row, name, ▲ ▼ ✎ ✕, and the picked row's five "
+    // (3 rows x 6 ids, and the PICKED row's actions - four since phase 3a, five with 3b's hold, six with the sortie
+    //  mark of 2026-12-21 - S3, the one just committed)
+    check("12. one row per survey, in run order; EVERY control - row, name, ▲ ▼ ✎ ✕, and the picked row's six "
           + "actions - carries a unique id (the controls window forwards clicks and edits BY ID)",
-          () => /S1<\/span>[\s\S]*S2<\/span>[\s\S]*S3<\/span>/.test(html) && idsIn.length === 23
-                && new Set(idsIn).size === 23 && acts.length === 20 && acts.every((m) => / id="/.test(m[0]))
+          () => /S1<\/span>[\s\S]*S2<\/span>[\s\S]*S3<\/span>/.test(html) && idsIn.length === 24
+                && new Set(idsIn).size === 24 && acts.length === 21 && acts.every((m) => / id="/.test(m[0]))
                 && /id="svr2_go"/.test(html) && !/id="svr0_go"/.test(html),
           () => idsIn.length + " ids, " + new Set(idsIn).size + " unique, " + acts.length + " actions");
     check("12b. ▲ is disabled on the first row, ▼ on the last, ✎ on the survey with no recorded drawing - and only there",

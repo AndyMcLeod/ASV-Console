@@ -2433,6 +2433,24 @@ plain. `tests/path_card.js` 15.
    is refused there for its size, trimmed or not (`static/js/punchboxes.js`,
    `punchChartOwn`, `tests/punch_boxes.js`; operations manual 9.5.9, technical manual 8.3.7).
 
+   **A survey area too large for one tank is cut into tiles (2026-12-21).** A large survey met
+   the console's 20,000-waypoint limit at Upload, and no single plan of it could be flown on one
+   tank in any case. The Area row's **Tile** cuts the bounded area on the card into the fewest
+   tiles she can each leave HOME for, survey and come home from on one tank or charge: the
+   lines at the Survey speed, a half turn per line, and the way out from HOME and back, with the
+   20% reserve kept on arrival and 10% more in hand; 600 lines and about half the waypoint
+   limit at most per tile; 100 tiles at most. The cuts lie along the survey lines, in bands of
+   whole lines, and across them where a band is still too long. It asks first. The tiles are
+   listed under the Area row as areas of their own (an area of a list is replaced by its
+   tiles where it stood), in the shortest run from HOME, and are moved with ↑ ↓, loaded or
+   removed like any listed area. A survey added from a tile is marked **⛽ new sortie**: Upload
+   sends one sortie at a time and names the survey that waits, and that row's **Upload from**
+   sends the next once she is home and refueled. The row's **Sortie** button sets or clears
+   the mark. The figures are an estimate in still water; Punch Out makes each plan and the
+   preflight at Start checks its fuel (`static/js/surveytiles.js`, `tileAreaAsked`,
+   `sortieSplit`, `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6; operations manual
+   9.3.5, technical manual 8.4.6).
+
    **Two of the toggles DISREGARD a rule, and both start armed (2026-09-30).** The survey
    card lists six: the four it always had — *Land / shore / docks*, *Water shallower than
    floor*, *Aids & hazards*, *Dredged / restricted* — and **Shipwrecks** and **Shipping

@@ -1,0 +1,397 @@
+// static/js/surveytiles.js - A LARGE SURVEY AREA CUT INTO TILES OF ONE TANK EACH, and the sortie an Upload sends.
+//
+// The operator, 2026-12-21: "Uploads for large surveys are getting blocked because waypoints exceed 20,000. For large
+// surveys develop a sub-tiling function that tiles the large survey into n tiles of a size defined by ASV fuel duration
+// to include transits to and from home. This should reduce waypoint size to a value that is easily managed. In the path
+// planner, allow the tiles to become new bounded areas that may be prioritized and ordered for logistical needs as
+// determined by the user."
+//
+// WHAT A TILE IS. A part of the survey area that she can leave HOME for on a full tank, survey, and come home from with
+// the reserve aboard (fuel.js FUEL_RESERVE_FRAC, 20% of the tank) and TILING.MARGIN_FRAC of the usable fuel in hand. The
+// page makes each tile a row of the Survey tab's area list (asv.html tileAreaAsked): a bounded area of its own, ordered
+// and loaded as any listed area is, and added to the plan as a survey that STARTS A NEW SORTIE (sortieSplit below).
+//
+// HOW THE AREA IS CUT (planTiles). In a frame turned to the survey lines - t along a line, s across them - the area's
+// box is cut into ROWS across the lines, each a whole number of line spacings high, so the lines of two rows never
+// double at their seam, and a row may be cut into COLUMNS along the lines. THE FEWEST TILES THAT ALL FIT are taken:
+// every sortie is a day's work and a refueling, so one fewer is worth a line cut in two. Rows alone are tried first,
+// and columns are taken only where they give fewer tiles - or where a row of TILING.MIN_LINES lines is still more than
+// a tank. A cell of the grid that holds two separate parts of a concave area gives two tiles (cutKeep cuts a ring by a
+// straight line into the simple rings each side of it).
+//
+// WHAT A TILE IS CHARGED (tileNeed), in still water, with the vessel's own burn law (fuel.js energyModel):
+//   * the way out and the way back at the transit speed: HOME to the tile's nearest corner and its farthest corner to
+//     HOME, straight lines. A lawnmower pattern is entered at one side and left at the other, and Inverted lets the
+//     operator enter at the near one;
+//   * its survey lines at the survey speed: its area, less its holes, over the line spacing;
+//   * a turn a line at the turn speed: a half circle of the wider of the line spacing and the turning circle.
+// It is an ESTIMATE FOR SIZING: Punch Out makes the plan, and the preflight at Start (preflight.js) walks the plan that
+// was made. The margin is for what the estimate leaves out: detours round the chart's keep-outs, the hops Punch Out's
+// cuts add, the current.
+//
+// A TILE ALSO KEEPS UNDER the pattern's line cap (asv.html MAX_SURVEY_LINES) and TILING.WPT_SHARE of the console's route
+// limit (asv_console.py ROUTE_MAX_WPTS), its waypoints estimated from the waypoints a line the pattern on the card has.
+//
+// PURE: rings, a fuel model and speeds in; tiles, figures and words out. No DOM, no fetch, no page state.
+
+import { legEnergy, FUEL_RESERVE_FRAC } from "./fuel.js";
+import { svOf } from "./surveys.js";
+
+export const TILING = Object.freeze({
+  /** The share of the usable fuel (the tank less its reserve) a tile leaves unspent, for what the estimate leaves out. */
+  MARGIN_FRAC: 0.10,
+  /** The share of the console's route limit a tile's estimated waypoints may reach: the approach, the detours and
+   *  Punch Out's cuts take the rest. */
+  WPT_SHARE: 0.5,
+  /** The most tiles one area is cut into. An area list holds 200 areas (boundary_file.js AREA_LIST_MAX). */
+  MAX_TILES: 100,
+  /** The most columns a row is cut into along its lines. */
+  MAX_COLS: 12,
+  /** The fewest lines a row holds: below it a row is no survey, and the area is out of her range. */
+  MIN_LINES: 2,
+  /** Waypoints a line, where the page has no pattern to count them from: its two ends and a turn of ten points. */
+  WPTS_PER_LINE: 12,
+  /** A part of the area smaller than this many line spacings squared holds no line worth a sortie, and is left out. */
+  SLIVER_SPACINGS2: 1,
+});
+
+const KN_MS = 0.514444;                    // knots to meters per second (fuel.js FUEL_KN_MS)
+const ON_LINE_M = 1e-7;                    // a corner this near a cut is on it (cutKeep)
+const fin = (x) => typeof x === "number" && Number.isFinite(x);
+
+// ── geometry, in the lines' frame: {t, s} meters, t along a survey line and s across the lines ──────────────────────
+
+/** A ring's signed area, m² (positive counterclockwise in t, s). */
+function signedArea(ring) {
+  let a = 0;
+  for (let i = 0, n = ring.length; i < n; i++) { const p = ring[i], q = ring[(i + 1) % n]; a += p.t * q.s - q.t * p.s; }
+  return a / 2;
+}
+
+/** Is `p` inside `ring` (even-odd)? */
+function inside(ring, p) {
+  let c = false;
+  for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.s > p.s) !== (b.s > p.s) && p.t < (b.t - a.t) * (p.s - a.s) / (b.s - a.s) + a.t) c = !c;
+  }
+  return c;
+}
+
+/**
+ * THE PART OF A SIMPLE RING ON ONE SIDE OF A STRAIGHT CUT, as simple rings: `axis` "t" or "s" is the coordinate the cut
+ * holds at `c`, and `greater` keeps the side where it is larger. A concave ring can leave several parts, and each is
+ * returned as a ring of its own - never one ring that doubles back along the cut to join them.
+ *
+ * The ring's boundary on the kept side is a set of CHAINS, each entering at one crossing of the cut and leaving at
+ * another. Along the cut the crossings alternate between entering and leaving the ring's inside, so sorted along it
+ * they pair off, first with second, third with fourth: each pair is a stretch of the cut inside the ring, and it
+ * closes the chain that ends at one of the pair onto the chain that starts at the other.
+ */
+export function cutKeep(ring, axis, c, greater) {
+  const n = ring.length;
+  if (n < 3) return [];
+  const along = axis === "s" ? "t" : "s", sign = greater ? 1 : -1;
+  // A CORNER ON THE CUT IS TAKEN TO THE SIDE NOT KEPT, for both sides: an edge that lies along the cut is then no part
+  // of either side's ring, and two parts of the area that only that edge joins come apart. Taken to the kept side, a
+  // stub and a prong either end of such an edge came back as ONE ring, joined along the seam by a strip of no width.
+  const d = ring.map((p) => { const v = (p[axis] - c) * sign; return Math.abs(v) < ON_LINE_M ? -ON_LINE_M : v; });
+  if (d.every((v) => v > 0)) return [ring];
+  if (d.every((v) => v < 0)) return [];
+  const cross = (i, j) => {
+    const f = d[i] / (d[i] - d[j]), p = {};
+    p[axis] = c; p[along] = ring[i][along] + (ring[j][along] - ring[i][along]) * f;
+    return p;
+  };
+  const start = d.findIndex((v) => v < 0), chains = [];
+  let cur = null;
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n, j = (i + 1) % n;
+    if (d[i] < 0 && d[j] > 0) cur = [cross(i, j), ring[j]];                     // the ring comes in over the cut
+    else if (d[i] > 0 && d[j] > 0) { if (cur) cur.push(ring[j]); }              // ... runs on inside
+    else if (d[i] > 0 && d[j] < 0) { if (cur) { cur.push(cross(i, j)); chains.push(cur); } cur = null; }   // ... and goes out
+  }
+  // every chain's two ends, sorted along the cut and paired off
+  const ends = [];
+  chains.forEach((ch, q) => { ends.push({ q, end: 0, v: ch[0][along] }); ends.push({ q, end: 1, v: ch[ch.length - 1][along] }); });
+  ends.sort((a, b) => a.v - b.v);
+  const next = new Map();                    // a chain -> the chain its end is closed onto
+  for (let k = 0; k + 1 < ends.length; k += 2) {
+    const a = ends[k], b = ends[k + 1];
+    if (a.end === 1) next.set(a.q, b.q); else if (b.end === 1) next.set(b.q, a.q);
+  }
+  const used = new Set(), out = [];
+  for (let q0 = 0; q0 < chains.length; q0++) {
+    if (used.has(q0)) continue;
+    const part = [];
+    for (let q = q0, guard = chains.length + 1; guard-- > 0 && !used.has(q);) {
+      used.add(q); part.push(...chains[q]);
+      const nx = next.get(q);
+      if (nx == null || nx === q0) break;
+      q = nx;
+    }
+    if (part.length >= 3) out.push(part);
+  }
+  return out;
+}
+
+/** Rings cut to the band lo <= axis <= hi. */
+function band(rings, axis, lo, hi) {
+  return rings.flatMap((r) => cutKeep(r, axis, lo, true)).flatMap((r) => cutKeep(r, axis, hi, false));
+}
+
+/** A ring's extent: {t0, t1, s0, s1}. */
+function extent(ring) {
+  let t0 = Infinity, t1 = -Infinity, s0 = Infinity, s1 = -Infinity;
+  for (const p of ring) { t0 = Math.min(t0, p.t); t1 = Math.max(t1, p.t); s0 = Math.min(s0, p.s); s1 = Math.max(s1, p.s); }
+  return { t0, t1, s0, s1 };
+}
+
+/** The lines' frame for a line bearing (degrees true, 0 north, clockwise): {to({e, n}) -> {t, s}, from({t, s}) -> {e, n}}. */
+export function lineFrame(lineBearingDeg) {
+  const r = lineBearingDeg * Math.PI / 180, ue = Math.sin(r), un = Math.cos(r), ve = Math.cos(r), vn = -Math.sin(r);
+  return {
+    to: (p) => ({ t: p.e * ue + p.n * un, s: p.e * ve + p.n * vn }),
+    from: (p) => ({ e: p.t * ue + p.s * ve, n: p.t * un + p.s * vn }),
+  };
+}
+
+// ── what a tile takes ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The fuel she may spend on one sortie from a full tank: the tank less its floor and its reserve, in the model's unit. */
+export function usableEnergy(model) { return model ? model.full - model.floor - model.reserve : NaN; }
+
+/**
+ * WHAT ONE TILE TAKES. `ring` in the lines' frame, `netM2` its area less its holes, `o`:
+ *   {home {t, s}, spacingM, model, transitKn, surveyKn, turnKn, turnRadiusM, wptsPerLine}
+ * Returns {lines, lineM, turnM, outM, backM, wpts, energy, transit, share, transitShare}: `share` is the fuel of the
+ * whole sortie over the usable fuel, `transitShare` that of the way out and back alone.
+ */
+export function tileNeed(ring, netM2, o) {
+  const x = extent(ring), sp = o.spacingM;
+  const lines = Math.max(1, Math.ceil((x.s1 - x.s0) / sp - 1e-3));
+  const lineM = Math.max(0, netM2) / sp;
+  const turnM = lines * Math.PI / 2 * Math.max(sp, 2 * (o.turnRadiusM > 0 ? o.turnRadiusM : 0));
+  let outM = Infinity, backM = 0;
+  for (const p of ring) { const dm = Math.hypot(p.t - o.home.t, p.s - o.home.s); outM = Math.min(outM, dm); backM = Math.max(backM, dm); }
+  const E = (m, kn) => legEnergy(o.model, m, kn, kn * KN_MS);
+  const transit = E(outM + backM, o.transitKn);
+  const energy = transit + E(lineM, o.surveyKn) + E(turnM, o.turnKn);
+  const usable = usableEnergy(o.model);
+  return { lines, lineM, turnM, outM, backM, wpts: Math.ceil(lines * o.wptsPerLine), energy, transit,
+           share: energy / usable, transitShare: transit / usable };
+}
+
+/** Why a tile does not fit one sortie - "fuel", "lines" or "waypoints" - or "" when it does. */
+export function tileOver(need, o) {
+  if (need.share > 1 - TILING.MARGIN_FRAC) return "fuel";
+  if (o.maxLines > 0 && need.lines > o.maxLines) return "lines";
+  if (o.maxWpts > 0 && need.wpts > o.maxWpts * TILING.WPT_SHARE) return "waypoints";
+  return "";
+}
+
+/** The area cut into a grid of `rows` across the lines and `cols` along them: the tiles, each with its need, and the
+ *  slivers left out. */
+function gridTiles(ring, holes, x, rows, cols, o) {
+  const sp = o.spacingM, sSpan = x.s1 - x.s0;
+  const h = Math.max(TILING.MIN_LINES, Math.ceil(sSpan / rows / sp - 1e-9)) * sp;       // a whole number of lines high
+  const tiles = [], sliver = { n: 0, m2: 0 }, minM2 = TILING.SLIVER_SPACINGS2 * sp * sp;
+  let rest = [ring], row = 0;
+  for (let lo = x.s0; lo < x.s1 - 1e-6 && rest.length; lo += h, row++) {
+    const hi = lo + h, last = hi >= x.s1 - 1e-6;
+    const inRow = last ? rest : rest.flatMap((r) => cutKeep(r, "s", hi, false));
+    rest = last ? [] : rest.flatMap((r) => cutKeep(r, "s", hi, true));
+    if (!inRow.length) continue;
+    let t0 = Infinity, t1 = -Infinity;
+    for (const r of inRow) { const e = extent(r); t0 = Math.min(t0, e.t0); t1 = Math.max(t1, e.t1); }
+    for (let c = 0; c < cols; c++) {
+      const a = t0 + (t1 - t0) * c / cols, b = c === cols - 1 ? t1 : t0 + (t1 - t0) * (c + 1) / cols;
+      const parts = cols === 1 ? inRow : band(inRow, "t", a, b);
+      if (!parts.length) continue;
+      // the holes' parts in this cell, each taken off the part of the area it lies in
+      const cell = { t0: a, t1: b, s0: lo, s1: Math.min(hi, x.s1) };
+      const holeParts = holes.map((hr, hi2) => ({ hi2, parts: band(band([hr], "s", cell.s0, cell.s1), "t", cell.t0, cell.t1) }))
+        .filter((q) => q.parts.length);
+      for (const part of parts) {
+        const gross = Math.abs(signedArea(part));
+        let off = 0;
+        const mine = [];
+        for (const q of holeParts) for (const hp of q.parts) {
+          const mid = hp.reduce((m, p) => ({ t: m.t + p.t / hp.length, s: m.s + p.s / hp.length }), { t: 0, s: 0 });
+          if (parts.length === 1 || inside(part, mid) || inside(part, hp[0])) { off += Math.abs(signedArea(hp)); if (!mine.includes(q.hi2)) mine.push(q.hi2); }
+        }
+        const net = Math.max(0, gross - off);
+        if (gross < 1e-3) continue;                 // a cut's own leavings on a seam: no part of the area
+        if (net < minM2) { sliver.n++; sliver.m2 += net; continue; }
+        const need = tileNeed(part, net, o);
+        tiles.push({ ring: part, holes: mine, row, col: c, areaM2: net, ...need, over: tileOver(need, o) });
+      }
+    }
+  }
+  return { tiles, sliver };
+}
+
+/**
+ * THE AREA CUT INTO TILES OF ONE SORTIE EACH. `o`:
+ *   {ring [{e, n}], holes [[{e, n}]], home {e, n}, lineBearingDeg, spacingM, model (fuel.js energyModel),
+ *    transitKn, surveyKn, turnKn, turnRadiusM, wptsPerLine, maxWpts, maxLines}
+ * all in one flat frame of meters. Returns
+ *   {tiles: [{ring [{e, n}], holes [indices into o.holes], row, col, areaM2, lines, lineM, turnM, outM, backM, wpts,
+ *             energy, share, transitShare}], rows, cols, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
+ * - one tile, the area itself, where it fits a sortie as it is - or {error, code}: "input" (what was handed in is not a
+ * survey to cut), "range" (its far side is past what a tank reaches and returns from), "tiles" (no grid of
+ * TILING.MAX_TILES or fewer fits).
+ */
+export function planTiles(o) {
+  const model = o && o.model, usable = usableEnergy(model);
+  if (!model || !(usable > 0)) return { error: "the vessel's file gives no fuel or battery to size a tile from", code: "input" };
+  if (!Array.isArray(o.ring) || o.ring.length < 3 || !o.ring.every((p) => p && fin(p.e) && fin(p.n)))
+    return { error: "there is no closed survey area to cut", code: "input" };
+  if (!(o.spacingM > 0) || !fin(o.lineBearingDeg)) return { error: "the pattern gives no line spacing and direction", code: "input" };
+  if (!o.home || !fin(o.home.e) || !fin(o.home.n)) return { error: "there is no HOME to size the transits from", code: "input" };
+  if (![o.transitKn, o.surveyKn, o.turnKn].every((v) => v > 0)) return { error: "the transit, survey and turn speeds are not all set", code: "input" };
+  const fr = lineFrame(o.lineBearingDeg);
+  const ring = o.ring.map(fr.to), holes = (o.holes || []).filter((h) => Array.isArray(h) && h.length >= 3).map((h) => h.map(fr.to));
+  const q = { home: fr.to(o.home), spacingM: o.spacingM, model, transitKn: o.transitKn, surveyKn: o.surveyKn, turnKn: o.turnKn,
+              turnRadiusM: o.turnRadiusM, wptsPerLine: o.wptsPerLine > 0 ? o.wptsPerLine : TILING.WPTS_PER_LINE,
+              maxWpts: o.maxWpts, maxLines: o.maxLines };
+  const x = extent(ring), gross = Math.abs(signedArea(ring));
+  const net = Math.max(0, gross - holes.reduce((a, h) => a + Math.abs(signedArea(h)), 0));
+  if (!(net > 0)) return { error: "the survey area encloses no water", code: "input" };
+  const wholeNeed = tileNeed(ring, net, q), whole = { ...wholeNeed, areaM2: net, over: tileOver(wholeNeed, q) };
+  const back = (t) => ({ ...t, ring: t.ring.map(fr.from) });
+  if (!whole.over)
+    return { tiles: [back({ ring, holes: holes.map((_, i) => i), row: 0, col: 0, ...whole })], rows: 1, cols: 1, whole, usable,
+             sliver: { n: 0, m2: 0 } };
+  // OUT OF RANGE: the smallest tile at the area's far corner still pays the way there and back
+  const far = ring.reduce((m, p) => Math.max(m, Math.hypot(p.t - q.home.t, p.s - q.home.s)), 0);
+  const farShare = legEnergy(model, 2 * far, q.transitKn, q.transitKn * KN_MS) / usable;
+  if (farShare > 1 - TILING.MARGIN_FRAC) return { error: "its far side is out of range", code: "range", farM: far, farShare, whole, usable };
+  const rowsMax = Math.max(1, Math.floor((x.s1 - x.s0) / (TILING.MIN_LINES * q.spacingM)));
+  // no fewer tiles than the lines' and turns' own fuel fills, the transits apart
+  const work = (whole.energy - whole.transit) / (usable * (1 - TILING.MARGIN_FRAC));
+  const least = Math.max(2, Math.ceil(work - 1e-9), q.maxLines > 0 ? Math.ceil(whole.lines / q.maxLines) : 1);
+  let best = null;
+  for (let cols = 1; cols <= TILING.MAX_COLS; cols++) {
+    if (best && cols >= best.tiles.length) break;
+    const top = Math.min(rowsMax, Math.floor(TILING.MAX_TILES / cols));
+    for (let rows = Math.min(top, Math.max(1, Math.ceil(least / cols))); rows <= top; rows += Math.max(1, rows >> 3)) {
+      if (best && rows * cols >= 2 * best.tiles.length) break;
+      const g = gridTiles(ring, holes, x, rows, cols, q);
+      if (!g.tiles.length || g.tiles.length > TILING.MAX_TILES || g.tiles.some((t) => t.over)) continue;
+      if (!best || g.tiles.length < best.tiles.length) best = { tiles: g.tiles, rows, cols, sliver: g.sliver };
+      break;
+    }
+  }
+  if (!best) return { error: "no cut of " + TILING.MAX_TILES + " tiles or fewer fits a sortie", code: "tiles", whole, usable };
+  return { tiles: best.tiles.map(back), rows: best.rows, cols: best.cols, whole, usable, sliver: best.sliver };
+}
+
+// ── the sortie an Upload sends ──────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * WHERE AN UPLOAD ENDS FOR A NEW SORTIE: the plan's waypoints are cut BEFORE the first waypoint of the first survey
+ * marked `sortie` that the list enters after its own start. A tile's survey is sized to start from a full tank at
+ * HOME, so what comes before it is flown, End of plan takes her home, and the survey is sent by its row's Upload from
+ * once she is refueled. A marked survey the list STARTS with is flown: it is the sortie being sent.
+ * Returns {part, next, cut} - the waypoints sent, the id of the survey that waits, the index it was cut at - or null
+ * when nothing in the list starts a new sortie.
+ */
+export function sortieSplit(wps, surveys) {
+  const marked = new Set((surveys || []).filter((s) => s && s.sortie === true).map((s) => s.id));
+  if (!marked.size) return null;
+  const w = wps || [];
+  for (let i = 1; i < w.length; i++) {
+    const sv = svOf(w[i]);
+    if (sv && marked.has(sv) && svOf(w[i - 1]) !== sv) return { part: w.slice(0, i), next: sv, cut: i };
+  }
+  return null;
+}
+
+// ── words (held exactly by tests/survey_tiles.js) ───────────────────────────────────────────────────────────────────
+
+const pct = (f) => Math.round(f * 100) + "%";
+/** A tank or a charge: what one sortie is counted in. */
+export function tankWord(model) { return model && model.kind === "battery" ? "charge" : "tank"; }
+/** How many tanks a need is, in words: "5.2 tanks". */
+function tanksSay(share, model) {
+  const v = share < 10 ? share.toFixed(1) : String(Math.round(share)), w = tankWord(model);
+  return v + " " + w + (v === "1.0" ? "" : "s");
+}
+
+/** A tile's name: its area's, and its number. The number stays with the tile whatever order the list is put in. */
+export function tileName(base, k, max = 120) {
+  const tail = "tile " + k, b = String(base || "").trim();
+  return b ? b.slice(0, Math.max(0, max - tail.length - 1)).trim() + " " + tail : tail;
+}
+
+/** The question before an area is tiled. `fmt.dist(m)` writes a distance; `what` names the area; `into` says where the
+ *  tiles go ("replace it in the area list" or "make a new area list"); `lose` what loading the first discards, or "". */
+export function tilePlanSay(plan, model, o, fmt) {
+  const n = plan.tiles.length, w = tankWord(model), sh = plan.tiles.map((t) => t.share);
+  const lo = Math.min(...sh), hi = Math.max(...sh);
+  const overSay = plan.whole.over === "fuel" ? "about " + tanksSay(plan.whole.share, model)
+    : plan.whole.over === "lines" ? plan.whole.lines + " lines, more than the " + o.maxLines + " a pattern draws"
+    : "about " + plan.whole.wpts.toLocaleString("en-US") + " waypoints, more than a tile's share of the " + Number(o.maxWpts).toLocaleString("en-US") + " the console takes";
+  return o.what + " as it stands takes " + overSay + ": " + fmt.dist(plan.whole.lineM) + " of line at " + fmt.dist(o.spacingM)
+    + " spacing, HOME " + fmt.dist(plan.whole.outM) + " away at its nearest. Cut into " + n + " tiles ("
+    + plan.rows + (plan.rows === 1 ? " row" : " rows") + " of whole lines" + (plan.cols > 1 ? ", each in up to " + plan.cols + " along the lines" : "")
+    + "), each takes " + (pct(lo) === pct(hi) ? pct(lo) : pct(lo) + " to " + pct(hi)) + " of what one " + w
+    + " gives a sortie, the way out from HOME and back included: the " + pct(FUEL_RESERVE_FRAC) + " reserve is kept on arrival and "
+    + pct(TILING.MARGIN_FRAC) + " more is left in hand."
+    + (plan.sliver.n ? " " + plan.sliver.n + (plan.sliver.n === 1 ? " corner" : " corners") + " of the area too small to hold a line ("
+        + Math.round(plan.sliver.m2).toLocaleString("en-US") + " m² together) " + (plan.sliver.n === 1 ? "is" : "are") + " left out." : "")
+    + " An estimate in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles " + o.into
+    + ", in the shortest run from HOME: move them with ↑ ↓, Load one, Punch Out, Add to plan. Each is added as a survey that starts a NEW "
+    + "SORTIE, and Upload sends one sortie at a time." + (o.lose ? " On the card, " + o.lose + " is DISCARDED for the first tile." : "");
+}
+
+/** The area fits one sortie as it is: nothing is cut. */
+export function tileNoneSay(plan, model, what, fmt) {
+  return what + " fits one sortie as it stands: " + fmt.dist(plan.whole.lineM) + " of line and the way out from HOME and back take "
+    + pct(plan.whole.share) + " of what one " + tankWord(model) + " gives a sortie, about " + plan.whole.wpts.toLocaleString("en-US")
+    + " waypoints. It was not tiled.";
+}
+
+/** The area could not be tiled, and why. */
+export function tileRefusedSay(r, model, what, fmt) {
+  const w = tankWord(model);
+  if (r.code === "range") return "NOT TILED: " + what + " reaches " + fmt.dist(r.farM) + " from HOME, and the way there and back alone takes "
+    + pct(r.farShare) + " of what one " + w + " gives a sortie, more than the " + pct(1 - TILING.MARGIN_FRAC)
+    + " a tile may take. Set a HOME nearer the area, or survey its far side from another port.";
+  if (r.code === "tiles") return "NOT TILED: no cut of " + what + " into " + TILING.MAX_TILES + " tiles or fewer leaves every tile inside one "
+    + w + " (it takes about " + tanksSay(r.whole.share, model) + " as it stands). Widen the line spacing, set a HOME nearer the area, or cut the "
+    + "area into parts and tile each.";
+  return "NOT TILED: " + r.error + ".";
+}
+
+/** A tile's part of its row's tip in the area list. */
+export function tileRowSay(tile, model, fmt) {
+  return "tile " + tile.k + " of " + tile.of + ": about " + fmt.dist(tile.line_m) + " of line, " + pct(tile.share) + " of what one "
+    + tankWord(model || { kind: tile.kind }) + " gives a sortie with its way out and back";
+}
+
+/** Upload's banner where it ended for a new sortie. `sentTo` is the label of the last survey sent ("" for none),
+ *  `next` that of the survey that waits, `n` the waypoints sent, `completion` the console's End of plan. */
+export function sortieUploadedSay(sentTo, next, n, completion) {
+  const rth = completion === "rth";
+  return "UPLOADED ONE SORTIE (" + n + " waypoints)" + (sentTo ? ", as far as the end of " + sentTo : "") + ": " + next
+    + " starts a NEW SORTIE and is NOT aboard. "
+    + (rth ? "End of plan RTH brings her home from the end of this one."
+           : "⚠ End of plan is " + String(completion || "none").toUpperCase() + ": nothing brings her home from the end of this one - set End of plan to RTH before Start, or press RTH then.")
+    + " Once she is home and refueled, press Upload from on " + next + "'s row.";
+}
+
+/** The banner once an area is tiled: `n` tiles listed, `first` the name of the one put on the card ("" where none was). */
+export function tiledSay(what, n, first) {
+  return what + " TILED: " + n + " tiles are listed under the Area row, in the shortest run from HOME; pick a row to move it (↑ ↓), Load it or Remove it. "
+    + (first ? "\"" + first + "\" IS ON THE CARD at the same line spacing and direction: check its pattern, Punch Out, then Add to plan - the next tile then comes onto the card."
+             : "Nothing is on the card yet: Load a tile when ready.")
+    + " Each tile's survey starts a NEW SORTIE: Upload sends one sortie at a time, and its row's Upload from sends the next once she is home and refueled.";
+}
+
+/** The note a row's Sortie button leaves. */
+export function sortieToggleSay(label, on) {
+  return on ? label + " starts a NEW SORTIE: Upload sends the plan only as far as the survey before it, and its row's Upload from sends it once she is home and refueled."
+            : label + " no longer starts a new sortie: Upload sends it with what comes before it.";
+}

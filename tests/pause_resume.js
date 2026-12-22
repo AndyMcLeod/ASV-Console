@@ -1060,6 +1060,67 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
     check("1s. ... and the plain Upload button (its click event as the argument) still sends the WHOLE plan",
           () => calls.length === 1 && calls[0].b && calls[0].b.route && calls[0].b.route.length === 5,
           () => "sent=" + JSON.stringify(calls.map((c) => c.b && c.b.route && c.b.route.length)));
+    // 1s2-1s5. ONE SORTIE AT A TIME (2026-12-21, static/js/surveytiles.js): a survey marked `sortie` - a tile of a large
+    // area, sized to be flown from a full tank at HOME - ends the Upload before it. The page's own sortieSplit and
+    // words, under this world's doUpload (lifted again, so that it sees them).
+    {
+      const { sortieSplit, sortieUploadedSay } = require("../static/js/surveytiles.js");
+      // eslint-disable-next-line no-eval
+      const doUploadS = eval("(" + grab("doUpload") + ")");
+      const keptS = mission.surveys;
+      const run = async (opts, setup) => { calls.length = 0; unotes.length = 0; banners.length = 0; asked = null; runRoute = null;
+                                           reply = null; covered = null; routedAfterCover = null; clientLog.length = 0;
+                                           nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = false;
+                                           if (setup) setup();
+                                           await doUploadS(opts); await Promise.resolve(); };
+      const lats = () => (calls.length === 1 && calls[0].b && calls[0].b.route ? calls[0].b.route.map((q) => q.lat) : null);
+      mission.surveys = [{ id: "S1", no: 1, name: "" }, { id: "S2", no: 2, name: "Ledge", sortie: true }];
+      S.completion = "rth";
+      await run({ issuer: { src: "operator", why: "Upload" } });
+      const s2 = lats(), b2 = banners.join(" | "), log2 = clientLog.filter((l) => l.kind === "upload_sortie").map((l) => l.o);
+      check("1s2. ONE SORTIE AT A TIME: with S2 marked a NEW SORTIE the plain Upload sends S1's waypoints and nothing "
+            + "after them - S2's and the free waypoint behind it are not aboard - and the banner says which survey waits, "
+            + "what takes her home, and how the next is sent; the record names it",
+            () => JSON.stringify(s2) === JSON.stringify([43.08, 43.081])
+                  && banners.includes(sortieUploadedSay("S1", "S2 Ledge", 2, "rth"))
+                  && log2.length === 1 && log2[0].next === "S2" && log2[0].wps === 2 && log2[0].left === 3,
+            () => "sent " + JSON.stringify(s2) + " | " + b2.slice(0, 200) + " | " + JSON.stringify(log2));
+      await run({ fromSv: "S2" });
+      const s3 = lats();
+      check("1s3. ... and Upload from on S2's own row sends S2 and what follows it: the survey a part STARTS with is the "
+            + "sortie being sent, never cut off",
+            () => JSON.stringify(s3) === JSON.stringify([43.09, 43.091, 43.095]) && !/NEW SORTIE/.test(banners.join(" ")),
+            () => "sent " + JSON.stringify(s3) + " | " + banners.join(" | ").slice(0, 160));
+      await run({ issuer: { src: "operator", why: "Upload" } }, () => { S.route_max_wpts = 3; S.completion = "loiter"; });
+      const s4 = lats(), b4 = banners.join(" | ");
+      check("1s4. THE WAYPOINT LIMIT IS COUNTED ON THE SORTIE SENT, not on the plan: a plan of 5 waypoints over a limit "
+            + "of 3 goes as its first sortie of 2 - and with End of plan not RTH the banner warns that nothing brings "
+            + "her home",
+            () => JSON.stringify(s4) === JSON.stringify([43.08, 43.081]) && !/UPLOAD BLOCKED/.test(b4)
+                  && banners.includes(sortieUploadedSay("S1", "S2 Ledge", 2, "loiter")) && /nothing brings her home/.test(b4),
+            () => "sent " + JSON.stringify(s4) + " | " + b4.slice(0, 200));
+      // with no chart model the console would fall back to the WHOLE saved plan: the sortie goes as its own waypoints
+      delete S.route_max_wpts;
+      calls.length = 0; unotes.length = 0; banners.length = 0; asked = null; runRoute = null; reply = null;
+      nogo = { ready: false, busy: false, band: null, note: "extract failed" }; answer = true;
+      await doUploadS({ issuer: { src: "operator", why: "Upload" } }); await Promise.resolve();
+      const s6 = calls.length === 1 && calls[0].b && calls[0].b.route ? calls[0].b.route.map((q) => q.lat) : null, b6 = banners.join(" | ");
+      check("1s6. AN UNROUTED UPLOAD OF A SORTIE sends the sortie's own waypoints - never the empty body that makes the "
+            + "console fly the whole saved plan - and its banner says the sortie as well as what was not checked",
+            () => JSON.stringify(s6) === JSON.stringify([43.08, 43.081]) && /UNROUTED UPLOAD/.test(b6)
+                  && b6.endsWith(sortieUploadedSay("S1", "S2 Ledge", 2, "loiter")),
+            () => "sent " + JSON.stringify(calls.map((c) => c.b)) + " | " + b6.slice(-200));
+      S.route_max_wpts = 3;
+      mission.surveys = [{ id: "S1", no: 1, name: "" }, { id: "S2", no: 2, name: "Ledge" }];
+      await run({ issuer: { src: "operator", why: "Upload" } });
+      const b5 = banners.join(" | ");
+      check("1s5. ... and with no survey marked the same plan over the same limit is refused whole, as before, the "
+            + "refusal naming the Survey tab's TILE",
+            () => calls.length === 0 && /UPLOAD BLOCKED — this plan has 5 waypoints and the console takes at most 3\./.test(b5)
+                  && /A large survey area is split by the Survey tab's TILE, on the Area row: tiles of one tank each, sent one sortie at a time\.$/.test(banners[0] || ""),
+            () => "sent=" + calls.length + " | " + b5.slice(0, 300));
+      delete S.route_max_wpts; delete S.completion; mission.surveys = keptS;
+    }
     // 1t-1x. THE HOLD BEFORE A SURVEY (3b, 2026-10-02 - Andy: she waits at the held survey's start until Continue).
     // S2 held: Upload sends the plan only as far as S2's FIRST waypoint and asks the vessel to LOITER there; the
     // page remembers the hold (Continue's cue). Continue is an upload FROM S2 with `release` naming that hold - the

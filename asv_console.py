@@ -3770,6 +3770,10 @@ def _check_surveys(m):
             if s.get("wait") is not None and s.get("wait") not in ("loiter", "home"):
                 raise PlanRefused("survey %s's wait must be \"loiter\" or \"home\" (got %s) - nothing was saved"
                                   % (sid, repr(s.get("wait"))[:40]))
+            # whether it starts a NEW SORTIE (2026-12-21): the page's Upload then ends before it - a survey made from a
+            # tile of a large area, sized to be flown from a full tank at HOME (static/js/surveytiles.js)
+            if s.get("sortie") is not None and not isinstance(s.get("sortie"), bool):
+                raise PlanRefused("survey %s's sortie flag must be true or false - nothing was saved" % sid)
             pa = s.get("punched_at")
             if pa is not None and not (isinstance(pa, str) and len(pa) <= 40):
                 raise PlanRefused("survey %s's punch time must be a time stamp (got %r) - nothing was saved" % (sid, pa))
@@ -4187,6 +4191,7 @@ def check_area_list(a):
         if sp is not None and not (_finite_num(sp) and AREA_SPACING_MIN_M <= sp <= AREA_SPACING_MAX_M):
             raise AreasRefused("area %s's line spacing must be a number from %g to %g m (got %r) - nothing was saved"
                                % (r["id"], AREA_SPACING_MIN_M, AREA_SPACING_MAX_M, sp))
+        _check_area_tile(r)
         for k in ("holes", "in_file", "dropped"):
             v = r.get(k)
             if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 0):
@@ -4222,6 +4227,22 @@ def check_area_state(st, ids=None):
 
 
 _LIST_KEYS = ("v", "key", "file", "made", "rows")
+
+
+def _check_area_tile(r):
+    """A row's `tile` (2026-12-21): the figures of a tile the page cut a large area into (static/js/surveytiles.js, the
+    Survey tab's Tile) - {k: its number, of: how many, line_m, wpts, share: of the fuel a tank gives a sortie, kind:
+    "fuel" | "battery"}. The page's to read; types only here. Raises AreasRefused in words."""
+    t = r.get("tile")
+    if t is None:
+        return
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1
+    num = lambda v: _finite_num(v) and v >= 0
+    if not (isinstance(t, dict) and whole(t.get("k")) and whole(t.get("of")) and t["k"] <= t["of"] <= AREA_LIST_MAX
+            and num(t.get("line_m")) and num(t.get("share")) and (t.get("wpts") is None or num(t.get("wpts")))
+            and t.get("kind") in (None, "fuel", "battery") and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind"}):
+        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?} with k of at most %d - nothing "
+                           "was saved" % (r.get("id"), AREA_LIST_MAX))
 
 
 def _read_json_or_none(p, what):

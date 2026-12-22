@@ -18,6 +18,65 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — A LARGE SURVEY AREA CUT INTO TILES OF ONE TANK EACH, LISTED AS AREAS, ONE SORTIE SENT AT A TIME
+
+The operator, 2026-12-21: "Uploads for large surveys are getting blocked because waypoints exceed 20,000. For large
+surveys develop a sub-tiling function that tiles the large survey into n tiles of a size defined by ASV fuel duration to
+include transits to and from home. This should reduce waypoint size to a value that is easily managed. In the path
+planner, allow the tiles to become new bounded areas that may be prioritized and ordered for logistical needs as
+determined by the user." And: "overnight proceed with this turn. Implement with your suggested responses. I will review
+in the morning." Made from master `d5ed60e` on the branch `feat/survey-tiles`. **It is NOT merged and NOT pushed: both
+wait on his word.**
+
+**What it does.** The Survey tab's Area row has a **Tile** button. It cuts the bounded area on the card into the fewest
+tiles she can each leave HOME for, survey and come home from on one tank or charge, and asks before it changes
+anything. The tiles become rows of the area list (the list a file of several areas makes), so they are ordered, moved
+with ↑ ↓, loaded and removed like any listed area, and each is punched and added to the plan as a survey of its own. A
+survey added from a tile is marked the start of a new sortie (`sortie: true`, ⛽ on its row), and Upload sends the plan
+only as far as the survey before the next mark; the row's Upload from sends the next sortie. The waypoint refusal's
+banner now names Tile.
+
+**How a tile is sized** (`static/js/surveytiles.js`, pure). Lines = net area over spacing at the survey speed; a half
+circle of the turn radius per line at the turn speed; HOME to the tile's nearest corner and back from its farthest at
+the transit speed; all through fuel.js's `legEnergy`, still water. A tile passes when that is at most 90% of the usable
+(tank less floor less the 20% reserve), it has at most 600 lines (`MAX_SURVEY_LINES`), and its estimated waypoints are
+at most half the route limit. The cut is a grid in a frame turned to the lines: rows a whole number of spacings high
+(a seam lies on a line, never between two), columns only where they give fewer tiles; the fewest tiles win, 100 at most.
+
+**Decided here, on my recommendation (each one line to change, and his to change):**
+
+1. 10% of a sortie's usable fuel is left in hand beyond the reserve (`TILING.MARGIN_FRAC`), because the estimate is
+   made in still water before the chart is read.
+2. A tile's waypoints may take half the route limit (`TILING.WPT_SHARE`); in practice fuel binds long before it.
+3. 100 tiles at most (`TILING.MAX_TILES`, the area list holds 200); more is refused in words with what to change.
+4. The transit is charged to the nearest corner and from the farthest, as straight lines. A HOME behind a headland is
+   undercharged; the preflight at Start checks the routed plan.
+5. Tiles replace a listed area in place and keep its row in the list's rows; an area not of a list gets a new list,
+   which replaces any list standing (the question says so where a card's work would be discarded).
+6. The sortie mark is on the survey, set by Add to plan from a tile and by a Sortie button on the picked row. Upload
+   cuts at it; nothing is commanded by it. End of plan RTH is what brings her home, and the banner warns when it is
+   not set.
+7. A tile is not refueled for automatically: the operator presses Upload from on the next row once she is home.
+
+**Proven by mutation** (a sidecar copy, one change at a time): 77 mutants over the module, the page's functions,
+Upload's cut and the console's checks; all caught. Two survived the first run (a row not a whole number of lines high,
+a row of one line allowed) and each got a check (3g2, 3g3). One real fault was found by the suite while it was written:
+`cutKeep` joined two parts of a concave area along an edge lying on the cut (3m).
+
+**Not verified, and said:** no water trial and no run in the simulator end to end (tile, punch, upload, fly, return,
+Upload from); the page was exercised through its own functions in Node, not by hand in a browser. The estimate against
+a punched plan's real length was not measured on a chart.
+
+**The hook's first run refused the commit on three suites.** `clock_hms.js` 6 was mine (a count written through the
+browser's locale; it is written "en-US" now, as the module's are). `energy_chartinfo.py` timed out under the hook's load
+and passes alone. `log_writer.py` 5h was failing on master on Windows before this work: its fixture was written in text
+mode, 25 bytes a line where the check counts 24; the fixture now writes the line end it counts (a test-only change).
+
+**Files:** `static/js/surveytiles.js` (new), `static/asv.html`, `asv_console.py`, `tests/survey_tiles.js` (new),
+`tests/pause_resume.js` (1s2-1s6), `tests/survey_order.js` (8), `tests/survey_table.js` (12), `tests/log_writer.py` (5h's fixture), `.githooks/pre-commit`,
+`README.md`, the operations manual (9.3.5 new; 9.9.3, 9.9.5) and the technical manual (8.4.6 new; the suite tables; the
+constants).
+
 ## 2026-12-21 — PUNCH OUT FOR A SURVEY AREA WIDER THAN ONE CHART READ: THE CHART READ IN BOXES, FOR THE PUNCH ALONE
 
 Item 2 of the corrective plan of 2026-12-21, priority 1 ("runs that start unsafely or run blind"): "Punch Out for areas

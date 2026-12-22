@@ -1310,6 +1310,37 @@ c.push(P("On Pattern, with a corner added to the area by hand, after importing a
 c.push(H3("9.3.4  Importing several files at once"));
 c.push(P("In Import's file picker, Ctrl- or Shift-click to pick several files; their areas make one list, just as a file of several areas does. The files are taken in the order of their names, so picking the same files again gives the same list, its order kept. An area keeps its own name. An unnamed area alone in its file is named after the file, and the areas of a file of several carry the file's name first (blocks · Alpha)."));
 c.push(P("The limits are for the files together: 200 areas, 150,000 corners and 20 MB. If any file cannot be read, none is imported, so that no area is left out of the list without your knowing. The banner names the file: pick again without it, or fix it. Picking one file works as described above (9.3.2)."));
+c.push(H3("9.3.5  Tiling a large area"));
+c.push(P("**An area too large for one tank** is cut into tiles with the Area row's TILE. Each tile is an area she can leave HOME for, survey and come home from on one tank or one charge. Its plan is also far smaller than the 20,000 waypoints the console takes in one Upload, which is the limit a large survey otherwise meets."));
+c.push(STEPS([
+  "Set HOME where she will be launched and refueled (8.5).",
+  "Put the area on the card: draw it, import it, or Load it from the list.",
+  "Set the pattern's Spacing and Direction. The tiles are cut for the spacing and direction on the card.",
+  "Press Tile. The question says what the area takes as it stands, how many tiles it is cut into, and how much of a sortie each takes.",
+  "Press OK. The tiles are listed under the Area row, and the first comes onto the card.",
+  "For each tile in turn: check its pattern, press Punch Out, then Add to plan. The next tile then comes onto the card (9.3.3).",
+]));
+c.push(H4("How a tile is sized"));
+c.push(P("A tile is charged its lines at the Survey speed, a half turn for each line at the Turn speed, and the way out from HOME to its nearest corner and back from its farthest at the Transit speed. That may take no more than what one tank gives a sortie, less 10% left in hand: the 20% reserve is kept on arrival home. A tile also holds no more than 600 lines and about half the waypoints one Upload takes. The fewest tiles that meet all three are made, 100 at most."));
+c.push(P("The cuts lie along the survey lines first, so a tile is a band of whole lines and no line is run twice at a seam. Where a band of two lines is still too long for one tank, it is cut across its lines as well. A corner of the area too small to hold a line is left out, and the question says how many and how large."));
+c.push(P("The figures are an estimate in still water, made before the chart is read. Punch Out makes each tile's plan, and the preflight at Start checks the fuel of the plan she is sent (11.2.2). A tile whose punch comes out longer than the estimate is caught there."));
+c.push(H4("Where the tiles go, and their order"));
+c.push(P("An area drawn or imported alone gets a list of its tiles. An area of a list is replaced in that list by its tiles, where it stood, and the list's other areas stay. Each tile is named after its area with its number (blocks · Alpha tile 3), and the number stays with the tile wherever you move it. Its row's tip gives its line and its share of a sortie."));
+c.push(P("The tiles start in the shortest run from HOME. Put them in the order your logistics need with a row's ↑ and ↓, Load one out of turn, or Remove one you will not survey. Everything in 9.3.3 applies to them as to any listed area."));
+c.push(H4("One sortie at a time"));
+c.push(P("A survey added from a tile is marked ⛽ new sortie on its row in the survey table. Upload sends the plan only as far as the survey before the next such mark, and its banner says UPLOADED ONE SORTIE and names the survey that waits. To run the tiles:"));
+c.push(STEPS([
+  "Set End of plan to RTH (11.5), so that she comes home from the end of each sortie. The banner warns when it is not.",
+  "Press Upload, then Start. She surveys the first tile and comes home.",
+  "Refuel her.",
+  "Click the next tile's survey in the survey table and press Upload from, then Start (9.9.5).",
+]));
+c.push(P("Two tiles small enough for one tank together can go in one sortie: click the second one's row and press Sortie: on, which then reads Sortie: off. The preflight at Start still says when a plan needs more than one tank."));
+c.push(H4("When an area is not tiled"));
+c.push(B("It fits one sortie as it stands: the banner gives its share of a sortie and its waypoints, and nothing is cut."));
+c.push(B("It reaches too far from HOME, so that the way there and back alone takes more than a tile may: set a HOME nearer the area, or survey its far side from another port."));
+c.push(B("No cut into 100 tiles or fewer fits: widen the line spacing, set a HOME nearer, or cut the area into parts and tile each."));
+c.push(B("HOME is not set, there is no bounded area on the card, or she is running a survey: the banner says which."));
 c.push(H2("9.4  Depth limits for coverage"));
 c.push(P("`Max depth` on the Survey tab is a coverage limit: do not survey deeper than this. Blank means deep water is fine. `Min depth`, under Route rules, is both the shallow edge of the coverage and the floor every route keeps above. It is never below the hull's own navigability floor, which every behavior always avoids and which you cannot survey your way around."));
 c.push(H2("9.5  Punch Out"));
@@ -1523,7 +1554,7 @@ c.push(P("Two things follow. The leg from the last line of one survey to the fir
 c.push(P("A plan saved by an older console, before plans recorded their surveys, loads as one survey, S1, and runs exactly as it did, because nothing recorded where one pattern ended. If a plan's surveys cannot be told apart (a file edited by hand, say), the page says PLAN LOADED AS ONE SURVEY, gives the reason, and runs it as one survey."));
 c.push(H3("9.9.3  The survey table"));
 c.push(P("**The survey table**, at the top of the Survey tab, lists the plan's surveys in the order they run. Each row has the survey's number, a name you can type (it labels the survey on the chart and in the LINES table), a line in words, and four buttons. Click a row and the card's Spacing, Direction, Line len and Lines describe that survey."));
-c.push(P("**The line in words** reads like “⏸ hold · ⚠ water fell · 3/6 run · 2 lines +2 deferred · 668 m”. It shows a hold before the survey, the water fallen since it was punched, how much of it she has run (✓ done when all of it), its lines and those its window deferred, and its coverage. Each part is shown only when it applies. A survey added without a punch whose lines span more than one chart read also shows ⚠ not trimmed, and Upload refuses it until it is punched (9.5.9)."));
+c.push(P("**The line in words** reads like “⏸ hold · ⚠ water fell · 3/6 run · 2 lines +2 deferred · 668 m”. It begins ⛽ new sortie where the survey starts a new sortie (9.3.5). It shows a hold before the survey, the water fallen since it was punched, how much of it she has run (✓ done when all of it), its lines and those its window deferred, and its coverage. Each part is shown only when it applies. A survey added without a punch whose lines span more than one chart read also shows ⚠ not trimmed, and Upload refuses it until it is punched (9.5.9)."));
 c.push(P("**The four buttons.** ▲ and ▼ run the survey one place earlier or later. ✎ loads the survey back onto the card to edit it (9.9.4). ✕ deletes the survey after asking. The other surveys keep their numbers and order, and the plan as it was is kept on the console as mission.json.bak1."));
 c.push(P("To change the order of the surveys:"));
 c.push(STEPS([
@@ -1553,6 +1584,7 @@ c.push(STEPS([
 ]));
 c.push(H4("The row's other buttons and marks"));
 c.push(P("UPLOAD FROM uploads the plan from that survey on. The surveys before it are left out, and the banner says so. Press Start as usual."));
+c.push(P("**The Sortie button** reads Sortie: off until it is pressed. It makes the survey the start of a new sortie, and then reads Sortie: on. Upload sends the plan only as far as the survey before it, and Upload from on its row sends it once she is home and refueled. A survey added from a tile comes with the mark set (9.3.5)."));
 c.push(P("INVERT punches the survey again with the whole pattern run in reverse (entered at the far end of its last line, the last line first and each line the other way) and puts it back where it stands. The button then reads Forwards. The card's Inverted box does the same for a pattern you are drawing: a punch on the card is made again when you change it, and a pattern added without a punch is inverted too. Each survey keeps the setting with its others. The preview shows the change at once, before a punch and after one: the start ring and the end ring change places, and every arrowhead turns round. CLEAR forgets the survey's progress."));
 c.push(P("**Progress.** A row reads ✓ when every one of its lines has been run, and n/m while some have. A line counts as run once she has covered 90% of it on the line (its leads left out), as this page saw it. The record is kept in this browser."));
 c.push(P("**The water it was punched at.** Each survey also records the water level it was punched at, and where that level came from. The row shows ⚠ once the water has fallen a quarter meter under it, and its tip says what that means: its lines were cut for deeper water than there is now. A rise is not flagged. The lines are cut at the predicted low (9.5.3), so the water stands above it for most of the run by design."));
