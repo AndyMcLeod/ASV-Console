@@ -26,10 +26,10 @@ history note." Where: "`ENC_MAX_SPAN_DEG` and the span check in `asv_console.py`
 watches of the T01 Wilkinson Basin run of 19-20 Dec: "T01's lines ran untrimmed" - "Punch Out reads at most 2.0°, so
 T01's lines (2.10° × 1.27°) were never trimmed against the chart". The operator gave no decisions beyond the plan's
 text; where a choice had to be made the least disruptive one was taken, each one line to change, listed under Decided
-here. Made from master `8190031` on the branch `feat/punch-out-chart-tiles`. **It is committed on that branch with the
-hook skipped, at the operator's standing word of 21 Dec for the remaining items of the plan ("commit each remaining item
-to its own branch with the pre-commit hook skipped"), and not merged** (the hook's runs, and the check before the
-commit, below).
+here. Made from master `8190031` on the branch `feat/punch-out-chart-tiles`. **It is committed on that branch as
+`eecd5dd` with the hook skipped, at the operator's standing word of 21 Dec for the remaining items of the plan ("commit
+each remaining item to its own branch with the pre-commit hook skipped"), pushed, and not merged** (the hook's runs, and
+the check before the commit, below).
 
 **What was wrong.** Punch Out cut the lines against the keep-out model, and read the model over the survey's box joined
 to the water the model already held (`ensureNogoArea`). `refreshNogo` asks for no box wider than `ENC_MAX_SPAN_DEG`, the
