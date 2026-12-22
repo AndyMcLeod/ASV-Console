@@ -352,10 +352,13 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
   // `cutAt` (2026-11-06): the punch's cut - the water level both models are built at; the wrapper above builds at 0.
   // `drCov` (2026-11-20, the survey window phase 3 review): the coverage's own depth window - a Plan B's Max depth is
   // anchored at its first plan's cut (deferHighDR); for every other survey it is `dr` itself, handed so here.
+  // `chart` (2026-12-21): the chart the punch is cut against - the model, or a survey area's own read in boxes
+  // (asv.html punchChartOwn); handed the same features here.
   const M = new Function("buildKeepouts", "foldChartInk", "ref", "enf", "dr", "nogo",
-                         "chanExcl", "turnExcl", "aisExcl", "cutAt", "drCov",
+                         "chanExcl", "turnExcl", "aisExcl", "cutAt", "drCov", "chart",
     stmts.join("\n") + "\nreturn {ko, koClip, koTurn};")(
-      buildKeepouts, () => 0, F, enf, dr, { features: feats }, [], [], [], { bufM: 3, waterM: 0, held: false }, dr);
+      buildKeepouts, () => 0, F, enf, dr, { features: feats }, [], [], [], { bufM: 3, waterM: 0, held: false }, dr,
+      { features: feats });
   // 17c. THE AIS EXCLUSION REACHES EXACTLY THE CLIP (2026-11-04, the moored-contact clip): a hull handed
   // to the same sliced model lands in koClip's polys and in NEITHER ko nor koTurn - the two-model rule's
   // third direction (ceiling to the clip, floor to the turns, contacts to the clip alone).
@@ -363,9 +366,10 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
     const R17 = [{ e: -10, n: 90 }, { e: 10, n: 90 }, { e: 10, n: 110 }, { e: -10, n: 110 }];
     const fake = { ring: R17, bb: { x0: -10, y0: 90, x1: 10, y1: 110 }, kind: "AIS: X (30 x 8 m, moored)", mmsi: 1 };
     const M2 = new Function("buildKeepouts", "foldChartInk", "ref", "enf", "dr", "nogo",
-                            "chanExcl", "turnExcl", "aisExcl", "cutAt", "drCov",
+                            "chanExcl", "turnExcl", "aisExcl", "cutAt", "drCov", "chart",
       stmts.join("\n") + "\nreturn {ko, koClip, koTurn};")(
-        buildKeepouts, () => 0, F, enf, dr, { features: feats }, [], [], [fake], { bufM: 3, waterM: 0, held: false }, dr);
+        buildKeepouts, () => 0, F, enf, dr, { features: feats }, [], [], [fake], { bufM: 3, waterM: 0, held: false }, dr,
+        { features: feats });
     check("17c. a moored contact handed to the punch's model reaches the CLIP alone: in koClip's polys, "
           + "in neither ko nor koTurn - lines never through her, turns and leads never refused for her",
           () => M2.koClip.polys.includes(fake) && !M2.ko.polys.includes(fake) && !M2.koTurn.polys.includes(fake),
@@ -419,16 +423,17 @@ check("17b. ... and each model is bound to its own consumer: koClip spreads koCo
         //  `cutAt.waterM` for both, so the two models cannot come to stand at different water)
         // (2026-11-20, the survey window phase 3 review: the coverage's window is `drCov` - `dr` itself for every survey
         //  but a Plan B, whose Max depth stays anchored at its first plan's cut; pinned that it IS dr with no anchor)
-        return /const koCov=buildKeepouts\(ref, enf, drCov, nogo\.features, cutAt\.waterM\);/.test(po)
+        // (2026-12-21: the punch's chart is `chart` - the model, or a survey area's own read in boxes, asv.html punchChartOwn)
+        return /const koCov=buildKeepouts\(ref, enf, drCov, chart\.features, cutAt\.waterM\);/.test(po)
             && /const drCov = anchorM !== cutAt\.waterM \? deferHighDR\(dr, anchorM, cutAt\.waterM\) : dr;/.test(po)
             && /const anchorM = patOutlineLowM != null && Number\.isFinite\(patOutlineLowM\) \? patOutlineLowM : cutAt\.waterM;/.test(po)
-            && /const ko=buildKeepouts\(ref, enf, \{min: dr\.min, max: 0\}, nogo\.features, cutAt\.waterM\);/.test(po)
+            && /const ko=buildKeepouts\(ref, enf, \{min: dr\.min, max: 0\}, chart\.features, cutAt\.waterM\);/.test(po)
             // the moored-contact clip joined the SAME statement 2026-11-04 (aisExcl beside chanExcl), so the
             // slice filter that feeds 17 still carries it - an AIS exclusion spliced via a NEW statement
             // would never reach 17's executed model, and 17 would test a model without the clip
             && /const koClip = \(chanExcl\.length \|\| aisExcl\.length\) \? \{\.\.\.koCov, polys:\[\.\.\.koCov\.polys, \.\.\.chanExcl, \.\.\.aisExcl\]\} : koCov;/.test(po)
             && /const koTurn = turnExcl\.length \? \{\.\.\.ko, polys:\[\.\.\.ko\.polys, \.\.\.turnExcl\]\} : ko;/.test(po)
-            && /foldChartInk\(koCov, ref\);/.test(po) && /foldChartInk\(ko, ref\);/.test(po);
+            && /foldChartInk\(koCov, ref, chart\.features\);/.test(po) && /foldChartInk\(ko, ref, chart\.features\);/.test(po);
       },
       "both builds, both spreads and both chart folds are pinned. Rebasing koClip onto `ko` "
         + "stops the operator's Max depth applying to coverage at all; rebasing koTurn onto "

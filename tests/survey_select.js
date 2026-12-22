@@ -1388,7 +1388,8 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
                 // (the phase 3 review) the channel rule asked of the WHOLE drawing; the anchor rides the settings and
                 // goes back; Punch all / Backwards put no Plan B back on the empty card; the drawing is checked where the
                 // card is read, at a press of Punch Out and at Add to plan
-                && /channelSpanKeepouts\(patSourceAll\(\), ref, nogo\.features, ko\.marks\)/.test(po)
+                // (2026-12-21: the punch's chart is `chart` - the model, or a survey area's own read in boxes, asv.html punchChartOwn)
+                && /channelSpanKeepouts\(patSourceAll\(\), ref, chart\.features, ko\.marks\)/.test(po)
                 && !/channelSpanKeepouts\(src,/.test(po)
                 && /outline_low_m: patOnly \? patOutlineLowM : null\}/.test(sn)
                 && /patOutlineLowM = patOnly && st\.outline_low_m != null && Number\.isFinite\(\+st\.outline_low_m\) \? \+st\.outline_low_m : null;/.test(ap)

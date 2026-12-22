@@ -1538,6 +1538,11 @@ import { normalizeSurveys, surveyPoints, pathThroughSurveys,
 // EVERY CHART READ OF THE EXTRACT, KEPT AND MERGED (2026-10-02): what is already read, the reads as one set of
 // structures, and a plan too big for one read cut into boxes that are not. See the module header.
 import { INK_PATH_MAX_BOXES, INK_READS_MAX, boxAround, coveringRead, endsFirst, mergeReads, pathBoxes, readsCover } from "/static/js/inkreads.js";
+// PUNCH OUT'S CHART IN BOXES, for a survey area wider than one chart read (item 2 of the corrective plan of 2026-12-21):
+// the boxes, their features made one list, and the words (punchChartOwn, untrimmedRefusal)
+import { PUNCH_MAX_BOXES, punchBoxes, mergeBoxFeatures, mergeSquares, linesThrough, widerThanRead, punchReadingSay,
+         punchReadingLine, punchOverSay, punchBoxFailedSay, punchPartLine, punchPartSay, untrimmedSay, untrimmedTip,
+         UNTRIMMED_TAG } from "/static/js/punchboxes.js";
 "use strict";
 const $ = s => document.querySelector(s);
 
@@ -14413,9 +14418,10 @@ function deferHighDR(dr, lowM, highM){
 }
 /** The OUTLINE's model: koClip's, at the high water - the same features, chart ink and `extra` keep-outs (the channels
  *  the survey spans, the moored ships), the depth window moved up with the water (deferHighDR). */
-function deferOutlineKo(ref, enf, dr, lowM, highM, extra){
-  const koHi = buildKeepouts(ref, enf, deferHighDR(dr, lowM, highM), nogo.features, highM);
-  foldChartInk(koHi, ref);
+function deferOutlineKo(ref, enf, dr, lowM, highM, extra, feats){
+  // (`feats`: the punch's own chart where it is not the model's - a survey area read in boxes, punchChartOwn)
+  const koHi = buildKeepouts(ref, enf, deferHighDR(dr, lowM, highM), feats || nogo.features, highM);
+  foldChartInk(koHi, ref, feats);
   return extra && extra.length ? {...koHi, polys: [...koHi.polys, ...extra]} : koHi;
 }
 // ── THE WATER EACH DEFERRED LINE NEEDS (2026-11-19, the survey window phase 3) ───────────────────────────────────────
@@ -14855,6 +14861,10 @@ async function judgeRedHops(){
   if(!patClip || !patJoined || !nogo.ready || !nogo.ko) return;
   const hops = patRed.filter(r => !r.turn && r.a && r.b);
   if(!hops.length) return;
+  // ⚠ NOT ASKED OF A PUNCH CUT ON A CHART READ IN BOXES (punchChartOwn, 2026-12-21): Upload's router reads the model, and
+  // the model does not hold this survey's water - where it holds nothing every hop would read "Upload routes it". Left
+  // to Upload (null), as every red hop was before 2026-11-06.
+  if(patFunnel && patFunnel.boxes){ hops.forEach(r => { r.upload = null; }); updatePatReadout(); render(); return; }
   const lv = cardRouteLevel(), buf = +nogo.buffer || 0;
   // ⚠ THE MODEL ASKED ON IS THE CHART AS IT IS AT EACH MESSAGE (re-review 2026-11-08). planOffThread sends the frame as it
   // is when each message goes, and the frame moves with the chart (the centroid of the features read): a chart rebuilt
@@ -15410,6 +15420,9 @@ async function punchOutPressed(opts){
     await settlePunchLevel(true);
     if(clr.gen !== gen) return;
     if(currentPattern()) takePunchHold();
+    // (a press asks again for a chart read in boxes that left water unread, or was answered from an older chart - the
+    //  strikes' re-punches after it keep the read this one makes: punchOwnAskAgain)
+    if(typeof punchOwnAskAgain === "function") punchOwnAskAgain();
     await punchNow();
   }
   finally { if(clr.gen === gen && clr.phase === "punching") clr.phase = "idle"; }
@@ -15999,6 +16012,11 @@ function updatePatReadout(){
     // With no punch, Add to plan is refused only when the page threw the punch away (patDropped) or the card holds the
     // edit of a survey that was punched (2026-12-06) - and then this line must not offer it: the note under the button
     // says why, and Punch Out is the way on.
+    // ⚠ A PUNCH WHOSE CHART READ DID NOT LAND IS SAID HERE WHILE THE DRAWING LIES WHERE IT WAS ASKED FOR (punchOwnNote,
+    // item 2 of the corrective plan of 2026-12-21: "Today the refusal is only a history note"). The banner that said it
+    // is replaced by the next one, and this line then offered "Punch Out / Add to plan" over lines never trimmed.
+    else if(!patClip && typeof punchOwnNote === "function" && punchOwnNote()){
+      $("#sp_hint").textContent = punchOwnNote(); $("#sp_hint").style.color = "var(--warn)"; }
     else if(!patClip) $("#sp_hint").textContent = pat.C
       ? "Drag A / B / C to adjust, the center grip to move the whole pattern, or Punch Out" + (refused ? " again." : " / " + addTxt + ".")
       : "Click a 3rd point to set line spacing + direction (or type Spacing, or Punch Out" + (refused ? " again" : " / " + (edSv ? addTxt : "Add"))
@@ -16041,6 +16059,7 @@ function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=n
   { const s = $("#sp_start"), d = $("#sp_dur"); if(s) s.value = ""; if(d) d.value = ""; }
   patUnsafe=[]; patRed=[]; patJoined=false; patDropped=null; patFunnel=null; patRoutes=[]; patTransits=[]; patTrim=[]; $("#encbanner").style.display="none";
   patNoChart = null;                             // ... and no punch's "no chart" said of the next drawing or edit
+  if(typeof punchOwnDrop === "function") punchOwnDrop();   // ... nor a chart read in boxes for the drawing that went
   // The strikes go with the pattern they were made against, and so does any rebuild still
   // scheduled for it — a timer left running would re-punch a pattern that no longer
   // exists and end in a render against state this just cleared.
@@ -16688,8 +16707,10 @@ function renderSurveyTable(){
   if(!show){ if(_svTableKey !== "") { tb.innerHTML = ""; _svTableKey = ""; } return; }
   const pick = cardSurveyId();
   const blocked = surveysUploadBlocked();     // surveys holding a leg the last Upload refused (2026-11-06)
+  // ... and those added without a punch that are wider than one chart read: never trimmed, refused at Upload (2026-12-21)
+  const untrim = typeof untrimmedSurveys === "function" ? untrimmedSurveys() : new Map();
   const rows = list.map((s, i) => ({s, i, f: surveyFigures(s.id), p: surveyProgress(s.id), t: surveyTideMoved(s),
-                                    blk: blocked.has(s.id)}));
+                                    blk: blocked.has(s.id), u: untrim.get(s.id) || null}));
   const pa = $("#sv_punchall");
   if(pa){ const can = list.some(s => s.pattern && s.pattern.A && s.pattern.B);
     pa.disabled = !can || punchAllBusy;
@@ -16704,6 +16725,7 @@ function renderSurveyTable(){
                                             !!(r.s.pattern && r.s.pattern.A && r.s.pattern.B), r.p.done, r.p.of, r.p.any,
                                             r.t == null ? null : r.t.toFixed(2), !!(r.s.settings && r.s.settings.reverse),
                                             !!r.s.hold, r.blk, surveyDeferredN(r.s),
+                                            r.u ? [r.u.box.W, r.u.box.S, r.u.box.E, r.u.box.N].map(v => v.toFixed(3)).join(",") : "",
                                             // (phase 4) how it waits, and whether its start is still ahead
                                             r.s.wait || "", (st => st != null && st > nowK)(surveyStartT(r.s))]),
                               editingSv, pick, pendingHold && pendingHold.sv, holdWaiting(),
@@ -16719,7 +16741,7 @@ function renderSurveyTable(){
   if(foc && tb.contains(foc) && foc.tagName === "INPUT"){ waitCountdownWrite(rows); return; }
   _svTableKey = key;
   const n = list.length;
-  tb.innerHTML = rows.map(({s, i, f, p, t, blk}) => {
+  tb.innerHTML = rows.map(({s, i, f, p, t, blk, u}) => {
     const canEdit = !!(s.pattern && s.pattern.A && s.pattern.B);
     // DONE / PARTIAL (3a): by drawn line, from what this page saw her run (trackLineCoverage).
     const state = (p.of && p.done === p.of) ? "✓ done" : p.any ? p.done + "/" + p.of + " run" : "";
@@ -16746,7 +16768,8 @@ function renderSurveyTable(){
             + (dCut >= dN ? "none dashed on the chart" : (dCut ? (dN - dCut) + " of them " : "") + "dashed lavender on the chart")
             + ": " + deferredWhy(s) : "")
       + "; " + stateSay + "; run " + (i + 1) + " of " + n
-      + "." + tideSay + "\nMore: Operations manual 9.9 The order the vessel runs the plan in");
+      + "." + tideSay + (u ? untrimmedTip(u.box, ENC_MAX_SPAN_DEG) : "")
+      + "\nMore: Operations manual 9.9 The order the vessel runs the plan in");
     const on = s.id === pick;
     // (HOME IN EFFECT only with the hold on and a start ahead - shown ON without them, Upload flew it straight through
     //  and nothing said so: the review)
@@ -16794,7 +16817,7 @@ function renderSurveyTable(){
       + `<input class="svname" id="svr${i}_name" data-sv="${rocEsc(s.id)}" maxlength="120" placeholder="name" value="${rocEsc(s.name || "")}" title="The survey's name - shown on the chart and in the LINES card. Its number S${s.no} stays with it.\nMore: Operations manual 9.9 The order the vessel runs the plan in"/>`
       // (item 6: in words, each part named - it read "⏸⚠3/6 2L(+2) 668m"; the glyphs kept in front of their words; each
       //  part held whole by no-break spaces, so a second line starts at a " · ", never inside "2 lines" - the lab)
-      + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", state,
+      + `<span class="svbr"></span><span class="svinfo">${[s.hold ? "⏸ hold" : "", t == null ? "" : "⚠ water fell", u ? UNTRIMMED_TAG : "", state,
           f.lines + (f.lines === 1 ? " line" : " lines") + (dN ? " +" + dN + " deferred" : ""), fmtDist(f.m)].filter(Boolean)
           .map(x => x.replace(/ /g, "\u00a0")).join(" · ")}</span>`
       + `<button class="ctl small" id="svr${i}_up" data-act="up" data-sv="${rocEsc(s.id)}"${i === 0 ? " disabled" : ""} title="Run this survey one place EARLIER. Upload sends the new order.\nMore: Operations manual 9.9 The order the vessel runs the plan in">▲</button>`
@@ -24363,10 +24386,14 @@ function drawAisKeepouts(toScreen){
 // clear (Transit / Survey Upload / Punch Out), remember the offending keep-out(s)
 // + the exact spot(s) so the chart points at them and the banner names them.
 // Supports MANY violations (a survey can have several unroutable transits).
+// `frame` (2026-12-21): the frame the reasons' shapes were built in, where that is not the model's - a punch cut on a
+// chart read in boxes builds its keep-outs in the boxes' own frame (punchChartOwn), and read in the model's its
+// blockers were outlined about the model's origin, in other water. punchOut hands its own `ref`; every other caller
+// hands none and the model's frame is used, as before.
 let nogoViolations=[], violationTimer=null;
-function violationFromReason(reason){
+function violationFromReason(reason, frame){
   if(!reason) return null;
-  const ref=nogo.frame, info=reason.info; let poly=null, pt=null;
+  const ref=frame||nogo.frame, info=reason.info; let poly=null, pt=null;
   if(info){
     if(info.type==="poly")      poly=info.ring.map(q=>fromEN(q.e,q.n,ref));
     else if(info.type==="line") poly=info.pts.map(q=>fromEN(q.e,q.n,ref));
@@ -24375,12 +24402,12 @@ function violationFromReason(reason){
   return {kind: info?info.kind:"a nogo zone", mode:reason.mode, near:!!reason.near, closed:!!(info&&info.type==="poly"),
           poly, pt, at:reason.at||reason.target||null};
 }
-function setViolations(reasons){
+function setViolations(reasons, frame){
   clearTimeout(violationTimer);
   reasons = (reasons||[]).filter(Boolean);
-  if(!nogo.ready || !reasons.length){ nogoViolations=[]; return; }
+  if(!(frame || nogo.ready) || !reasons.length){ nogoViolations=[]; return; }
   const seen=new Set(); nogoViolations=[];
-  for(const r of reasons){ const v=violationFromReason(r); if(!v) continue;   // dedupe near-identical spots
+  for(const r of reasons){ const v=violationFromReason(r, frame); if(!v) continue;   // dedupe near-identical spots
     const key=v.kind+"|"+(v.at?v.at.lat.toFixed(4)+","+v.at.lon.toFixed(4):"");
     if(seen.has(key)) continue; seen.add(key); nogoViolations.push(v); }
   violationTimer=setTimeout(()=>{ nogoViolations=[]; render(); }, 12000);
@@ -24549,7 +24576,8 @@ let chartReads = [], chartReadSeq = 0, inkRefused = [];
  * an edge distance, so the water INSIDE a marina is refused rather than merely its outline -
  * a line would let the router thread between the floats.
  */
-function foldChartInk(ko, frame){
+function foldChartInk(ko, frame, feats){
+  // (`feats`: the features `ko` was built from, where they are not the model's - a punch on a chart read in boxes)
   if(!ko || !frame || (nogo.enf && nogo.enf.land === false)) return 0;
   const lines = chartInk.lines || [], areas = chartInk.areas || [];
   for(const L of lines){
@@ -24563,8 +24591,8 @@ function foldChartInk(ko, frame){
   }
   // (and the corridors about the chart's recommended tracks laid again on the model with them: built before them,
   //  keepouts.js trackChans never stopped at a pier read off the chart - the review of phase 4, 2026-12-04)
-  if((lines.length || areas.length) && ko.trackChans && nogo.features)
-    ko.trackChans = trackChans(frame, nogo.features, ko, ko.chans);
+  if((lines.length || areas.length) && ko.trackChans && (feats || nogo.features))
+    ko.trackChans = trackChans(frame, feats || nogo.features, ko, ko.chans);
   return lines.length + areas.length;
 }
 
@@ -24964,6 +24992,204 @@ async function ensureNogoArea(ask){
   // `nogo.ready` on its own was TRUE for a box this area sits OUTSIDE of, and punchOut acts
   // on this return.
   return nogo.ready && bboxContains(nogo.bbox, b);
+}
+// ── A SURVEY AREA WIDER THAN ONE CHART READ: ITS CHART IN BOXES, FOR THE PUNCH ALONE (item 2 of the corrective plan of
+// 2026-12-21, priority 1: "Punch Out for areas over 2.0°. Read the chart in tiles of 2.0° or less, or refuse Start until
+// the area is split. Today the refusal is only a history note.") ────────────────────────────────────────────────────────
+// The finding, from the watches of the T01 Wilkinson Basin run of 19-20 Dec: "Punch Out reads at most 2.0°, so T01's
+// lines (2.10° × 1.27°) were never trimmed against the chart". (The 2.10° × 1.27° was the READ that punch asked for.
+// T01's own lines span 1.29° × 1.21° by the run's session log, and would have fitted one read: their box was joined to
+// the model's, still the 10 km box round the port the console had started at, 129 km from the area's middle. She had
+// been moved into the area 11 s before, and the model round her new place had not landed. The plan gave the read's size
+// as the lines'.) ensureNogoArea reads the survey's box joined to the water the keep-out model already holds, and
+// refreshNogo does not ask for a box wider than ENC_MAX_SPAN_DEG: the punch said NOT trimmed in a banner, the next banner
+// replaced it, the card went back to "Punch Out / Add to plan", and the pattern was added as drawn.
+//
+// WHERE THAT READ WOULD BE REFUSED FOR ITS SIZE, the survey's own box is read in boxes of ENC_MAX_SPAN_DEG or less
+// (punchboxes.js punchBoxes, PUNCH_MAX_BOXES at most), one after the other, each asked as the model's own read is asked
+// (/api/enc, bounded by encReadMs, aborted at its end: corridorAsk). The boxes' features are made one list, a feature
+// two boxes hold kept once (mergeBoxFeatures), and the seabed's gaps are walked over that list and the whole area
+// (skinOverHarbour): walked box by box, a float across a seam would be dropped by both boxes as a hole that reaches
+// outside the extract, and a seabed area held twice would leave its edges uncanceled. punchOut then cuts the lines
+// against that chart in a frame of its own, by every rule it cuts them by on the model.
+//
+// ⚠ THE KEEP-OUT MODEL IS NOT TOUCHED: not asked, replaced, widened or dropped, and `sea.enc` - the chart drawn - is
+// not written. The guard goes on reading the model it had. A read into the model would drop the chart-image reads the
+// guard is working with, and the model holds one box.
+//
+// ⚠ A BOX THAT CANNOT BE READ IS PUNCH OUT'S OWN "the chart could not be read over the survey": no answer in time, the
+// network, the console's refusal, or a read that failed with no chart. The punch ends there with the lines NOT trimmed,
+// as it does for one box. Nothing is trimmed in part, and the boxes after it are not asked. An area of more boxes than
+// PUNCH_MAX_BOXES is not read at all, and the banner says to split it.
+//
+// ⚠ AND IT IS SAID WHERE IT STAYS: while the drawing lies where that punch was asked for, the line under the card says
+// NOT TRIMMED and why (punchNotTrimmed, punchOwnNote, updatePatReadout) - for the model's own read that did not land as
+// for a read in boxes: the same rule, said in the same place. Added to the plan as drawn, a survey wider than one read
+// says so on its row and Upload refuses it (untrimmedSurveys, untrimmedRefusal).
+let punchOwn = null;                // the boxes read kept: {id, bbox, minDepth, boxes, features, frame, band, bands, note, unread, stale, world}
+let punchOwnSeq = 0;
+let punchOwnSaid = null;            // {key, text}: what the last punch's chart read could not do, for the drawing it was asked for
+/** The boxes read is no longer kept: the drawing it was read for has gone (resetPattern), or the model's own read
+ *  serves it. What the last punch could not do goes with it. */
+function punchOwnDrop(){ punchOwn = null; punchOwnSaid = null; }
+/** What the last punch's chart read could not do for the drawing on the card - while the drawing lies where it was
+ *  asked for and no punch stands - or null. */
+function punchOwnNote(){ return punchOwnSaid && !patClip && punchOwnSaid.key === patPlaceKey() ? punchOwnSaid.text : null; }
+/** A PUNCH WHOSE CHART READ DID NOT LAND (punchOut's "the chart could not be read over the survey": `ask.failed`, with
+ *  `ask.late` and `ask.todo`) IS KEPT FOR THE CARD'S LINE, with the way on - the model's own read or a read in boxes. */
+function punchNotTrimmed(ask){
+  punchOwnSaid = {key: patPlaceKey(), text: "NOT TRIMMED - the chart could not be read over the survey (" + ask.failed + ")."
+    + (ask.todo ? " " + ask.todo : " Punch Out again" + (ask.late ? " to ask for it again" + lateKeeps(ask.failed) : "") + ".")};
+}
+/** A PRESS OF PUNCH OUT ASKS AGAIN for a kept read that left squares whose chart could not be read, or that was
+ *  answered from an older chart: the way on its banner names. A strike's re-punch, and a punch run again after a pause,
+ *  keep the read they have (punchOutPressed). */
+function punchOwnAskAgain(){ if(punchOwn && (punchOwn.stale.length || punchOwn.unread.some(q => q.failed))) punchOwn = null; }
+/** ONE BOX OF THE SURVEY'S AREA, asked of the console as the model's own read asks it: its answer, or null when there
+ *  is none to take, and then `note.why` says why (corridorAsk). Nothing is written: not the model, not `sea.enc`. */
+async function punchBoxAsk(b, minDepth, note, gone){
+  const url = `/api/enc?bbox=${b.W.toFixed(5)},${b.S.toFixed(5)},${b.E.toFixed(5)},${b.N.toFixed(5)}&min_depth=${minDepth}`;
+  return corridorAsk(async (signal) => {
+    const resp = await fetch(url, {signal});
+    if(resp.status >= 500) return corridorReply(resp);         // (the console's own failure: thrown, no answer to take)
+    return resp.json();
+  }, note, encReadMs(b), gone);
+}
+/**
+ * THE CHART THIS PUNCH IS CUT AGAINST, WHEN IT IS NOT THE MODEL'S. Null where the model's own read serves (the model
+ * holds the survey's box, or the read ensureNogoArea asks can be had): punchOut then reads into the model as it always
+ * has. Else {chart} - the boxes read, kept while the drawing stays in the water it was read over - or {chart: null}
+ * with `ask.failed` (and `ask.late`, `ask.todo`) saying why, or {moved: true} when the drawing moved or went while its
+ * chart was read.
+ */
+async function punchChartOwn(ask){
+  const b = encBbox(120 + Math.max(leadInM(), leadOutM()));
+  if(!b) return null;
+  // the read the model would be asked: the survey's box joined to the water it holds (ensureNogoArea)
+  if((nogo.ready && bboxContains(nogo.bbox, b)) || !encSpanRefusal(nogo.bbox ? bbUnion(nogo.bbox, b) : b)){
+    punchOwnDrop(); return null;
+  }
+  const minDepth = V.NOGO_MIN_DEPTH_M, place = patPlaceKey();
+  punchOwnSaid = null;                                    // (this punch's own answer: punchOut sets it again if this read fails)
+  if(punchOwn && punchOwn.minDepth === minDepth && bboxContains(punchOwn.bbox, b)) return {chart: punchOwn};
+  const plan = punchBoxes(b, ENC_MAX_SPAN_DEG, ENC_READ_TILE_DEG, PUNCH_MAX_BOXES);
+  // THE AREA ALONE FITS ONE READ, and it is the water the model holds that makes the read too wide (T01's own case: the
+  // area off shore, the model round the dock): said as that, with the size the joined read would have been
+  const joined = nogo.bbox && !encSpanRefusal(b) ? bbUnion(nogo.bbox, b) : null;
+  const rec = {area: [b.W, b.S, b.E, b.N].map(v => +v.toFixed(5)), need: plan.need, most: PUNCH_MAX_BOXES, min_depth: minDepth,
+               ...(joined ? {joined: [joined.W, joined.S, joined.E, joined.N].map(v => +v.toFixed(5))} : {})};
+  const fail = (failed, todo, late) => {
+    punchOwn = null;
+    if(ask){ ask.failed = failed; ask.late = !!late; ask.todo = todo || null; }
+    return {chart: null};
+  };
+  if(plan.over){
+    const o = punchOverSay(b, plan, ENC_MAX_SPAN_DEG, PUNCH_MAX_BOXES);
+    logClient("punch_chart", {...rec, state: "over"});
+    return fail(o.failed, o.todo, false);
+  }
+  showBanner(punchReadingSay(b, plan, ENC_MAX_SPAN_DEG, joined));
+  const t0 = Date.now(), n = plan.boxes.length, got = [], said = [];
+  const gone = () => patPlaceKey() !== place;            // the drawing moved or went while its chart was read
+  for(let i = 0; i < n; i++){
+    const bx = plan.boxes[i], t1 = Date.now(), note = {};
+    const line = () => { $("#sp_hint").textContent = punchReadingLine(i + 1, n, Math.max(0, Math.round((Date.now() - t1) / 1000))); };
+    line();
+    const tick = setInterval(line, 1000);
+    let d = null;
+    try{ d = await punchBoxAsk(bx, minDepth, note, gone); } finally { clearInterval(tick); }
+    if(note.gone || gone()){
+      logClient("punch_chart", {...rec, state: "moved", boxes: said, ms: Date.now() - t0});
+      punchOwnDrop(); return {chart: null, moved: true};
+    }
+    const boxRec = {box: [bx.W, bx.S, bx.E, bx.N], ms: Date.now() - t1};
+    // NO ANSWER, THE CONSOLE'S REFUSAL, OR A READ THAT FAILED WITH NO CHART - judged as the model's own read is
+    // (refreshNogo): none of them is a sea with no chart
+    const whyNot = !d ? "the console gave no answer it could use to the chart read (" + note.why + ")"
+                 : d.error ? String(d.error)
+                 : (!d.band && (d.unread_failed || []).length) ? String(d.note || "the chart there could not be read")
+                 : null;
+    if(whyNot){
+      said.push({...boxRec, ok: false, why: String(whyNot).slice(0, 200)});
+      logClient("punch_chart", {...rec, state: "failed", at: i + 1, boxes: said, ms: Date.now() - t0});
+      return fail(punchBoxFailedSay(i + 1, n, whyNot, n - 1 - i), null, !d);
+    }
+    got.push(d);
+    said.push({...boxRec, ok: true, band: d.band || null, tiles: d.tiles == null ? null : d.tiles, n: (d.features || []).length,
+               unread: (d.unread || []).length, unread_failed: (d.unread_failed || []).length,
+               partial: (d.partial_named || []).length, stale: (d.stale || []).length});
+    await punchYield();                                   // the page's turn between boxes: each answer is parsed on this thread
+  }
+  // ONE CHART: every feature once, the seabed's gaps walked over the whole of it, the unread squares one list
+  const sq = (rs, failed) => (rs || []).map(r => ({W: r[0], S: r[1], E: r[2], N: r[3], failed}));
+  const m = mergeBoxFeatures(got.map(d => d.features || []));
+  const area = {W: plan.boxes[0].W, S: plan.boxes[0].S, E: plan.boxes[n - 1].E, N: plan.boxes[n - 1].N};
+  await punchYield();
+  const tSkin = Date.now();
+  const skin = skinOverHarbour(m.features, area, {layered: got.some(d => d.layered), partial: [...new Set(got.flatMap(d => d.partial || []))]});
+  const skinMs = Date.now() - tSkin;
+  const bands = [...new Set(got.map(d => d.band).filter(Boolean))];
+  const unread = mergeSquares(got.map(d => [...sq(d.unread, false), ...sq(d.unread_failed, true)]));
+  const world = [], worldSeen = new Set();
+  for(const d of got) for(const w of d.world || []){ const k = JSON.stringify(w); if(!worldSeen.has(k)){ worldSeen.add(k); world.push(w); } }
+  // (an older copy of a chart a box was answered from, in the console's words - the model's own read says it on the Nogo row)
+  const stale = [...new Set(got.flatMap(d => d.stale || []).map(String))];
+  const chart = {id: ++punchOwnSeq, bbox: area, minDepth, boxes: plan.boxes, features: m.features.concat(skin.gaps.map(skinGapFeature)),
+                 frame: planeFrame({lat: (area.S + area.N) / 2, lon: (area.W + area.E) / 2}),
+                 band: bands[0] || null, bands, note: (got.find(d => d.note) || {}).note || "no ENC coverage here", unread, stale, world};
+  // KEPT for the next punch of this drawing - but not a read that found no chart in any box: that is asked again, as
+  // the model's own read is while there is no model. (One that left squares whose chart could not be read, or was
+  // answered from an older chart, is asked again at the next PRESS of Punch Out: punchOwnAskAgain.)
+  punchOwn = chart.features.length ? chart : null;
+  logClient("punch_chart", {...rec, state: "read", boxes: said, features: chart.features.length, doubled: m.doubled,
+                            newer: m.newer, gaps: skin.gaps.length, skin_ms: skinMs, skin_refused: skin.refused ? true : undefined,
+                            unread: unread.filter(q => !q.failed).length, unread_failed: unread.filter(q => q.failed).length,
+                            ms: Date.now() - t0});
+  return {chart};
+}
+/**
+ * THE SURVEYS ADDED WITHOUT A PUNCH WHOSE LINES SPAN MORE THAN ONE CHART READ COVERS: Map(id -> {box, over}), `over`
+ * when the area takes more boxes than a punch reads. Their lines were never trimmed against the chart, and no one read
+ * of the model holds them, so Upload's router cannot judge them either. Read off the plan as it stands - a survey's
+ * `punched` flag and its own waypoints - so a plan saved before this was written is judged too. One pass over the
+ * waypoints, and none where every survey was punched.
+ */
+function untrimmedSurveys(){
+  const out = new Map(), open = new Set((mission.surveys || []).filter(s => s && s.punched === false).map(s => s.id));
+  if(!open.size) return out;
+  const bb = new Map();
+  for(const w of mission.waypoints || []){
+    if(!w || !open.has(w.sv) || !Number.isFinite(w.lat) || !Number.isFinite(w.lon)) continue;
+    const b = bb.get(w.sv);
+    if(!b) bb.set(w.sv, {W: w.lon, S: w.lat, E: w.lon, N: w.lat});
+    else { b.W = Math.min(b.W, w.lon); b.E = Math.max(b.E, w.lon); b.S = Math.min(b.S, w.lat); b.N = Math.max(b.N, w.lat); }
+  }
+  for(const [id, b] of bb)
+    if(widerThanRead(b, ENC_MAX_SPAN_DEG))
+      out.set(id, {box: b, over: punchBoxes(b, ENC_MAX_SPAN_DEG, ENC_READ_TILE_DEG, PUNCH_MAX_BOXES).over});
+  return out;
+}
+/**
+ * UPLOAD REFUSES A SURVEY THAT WAS NEVER TRIMMED AND IS WIDER THAN ONE CHART READ (the plan's words: "refuse Start until
+ * the area is split"). Asked of the waypoints about to be sent - the whole plan, the plan from a survey on, the part
+ * before a hold - before anything is read or sent. A plan is started only after it is uploaded, and a survey row's
+ * Go-To uploads through here, so lines never trimmed are not sent and not started. True when it refused: said in a
+ * banner and a note, and recorded (client:upload_untrimmed).
+ */
+function untrimmedRefusal(wps){
+  const unt = untrimmedSurveys();
+  if(!unt.size) return false;
+  const ids = [...new Set((wps || []).map(w => w && w.sv).filter(id => unt.has(id)))];
+  if(!ids.length) return false;
+  const lab = (id) => { const s = surveyById(id); return s ? surveyLabel(s) : String(id); };
+  const s0 = surveyById(ids[0]), u0 = unt.get(ids[0]);
+  const say = untrimmedSay(lab(ids[0]), s0 ? s0.no : "", u0.box, ENC_MAX_SPAN_DEG, u0.over, PUNCH_MAX_BOXES);
+  showBanner(say.say + (ids.length > 1 ? " The same holds for " + ids.slice(1).map(lab).join(", ") + "." : ""));
+  flashNote(say.note);
+  logClient("upload_untrimmed", {surveys: ids.map(id => ({sv: id, box: [unt.get(id).box.W, unt.get(id).box.S, unt.get(id).box.E,
+                                                                         unt.get(id).box.N].map(v => +v.toFixed(5)),
+                                                           over: unt.get(id).over})), wps: (wps || []).length});
+  return true;
 }
 // How far round each survey's own waypoints the Upload reads that survey's water (2026-10-02). Less than the punch's
 // 120 m-plus-lead box round the drawn pattern, so the read the punch already made usually holds it and nothing is
@@ -25727,14 +25953,22 @@ async function punchOut(cut, slicer){
   patNoChart = null;                               // THIS punch's answer: set below only if it has no chart
   try{
     const areaAsk = {};
-    const ok=await ensureNogoArea(areaAsk);
+    // ⚠ A SURVEY AREA WIDER THAN ONE CHART READ IS READ IN BOXES, FOR THIS PUNCH ALONE (punchChartOwn; item 2 of the
+    // corrective plan of 2026-12-21). `own` is null where the model's own read serves, and then nothing here differs:
+    // `chart` is the model. Else the lines are cut against the boxes' features in the boxes' own frame, by every rule
+    // below, and the model is left as it is. (`typeof`: the suites that lift this function without it punch on the
+    // model as before.)
+    const own = typeof punchChartOwn === "function" ? await punchChartOwn(areaAsk) : null;
+    if(own && own.moved) return "stopped";         // the drawing moved or went while its chart was read: nothing is cut
+    const ok = own ? !!own.chart : await ensureNogoArea(areaAsk);
+    const chart = own && own.chart ? own.chart : nogo;       // {features, frame, band, note}: the boxes read, or the model
     // ⚠ THE DEPTH WINDOW IS READ AFTER THE CHART READ, as the buffer and the cut are (review 2026-11-06): read before
     // it, a Min depth raised while the chart was read clipped at the old one while patStrikeKey - read after - named the
     // new, so the memo served that clip to the next punch at the new depth (measured: 5 runs where a fresh punch gives 3).
     const surveyDr=depthRange();                   // survey COVERAGE window (panel)
     const dr={min: Math.max(V.NOGO_MIN_DEPTH_M, surveyDr.min), max: surveyDr.max};  // >= the fixed nogo floor
     encShow=true; $("#chrtBtn").classList.add("on"); render();
-    if(!ok || !nogo.features || !nogo.features.length){
+    if(!ok || !chart.features || !chart.features.length){
       // THIS punch's answer, said in the banner below: no chart, so the un-punched pattern is what Add to plan
       // commits, as it always has - which is why a punch the tide threw away earlier stops refusing here. All but the
       // edit of a survey that WAS punched: punchRefusal keeps Update S# refused, and says what this punch found
@@ -25746,10 +25980,16 @@ async function punchOut(cut, slicer){
         patNoChart = "the chart could not be read over it (" + areaAsk.failed + ")"; patNoChartKey = patPlaceKey();
         $("#sp_hint").textContent="Punch Out: the chart could not be read over the survey — lines unchanged.";
         showBanner("Punch Out: the chart could not be read over the survey ("+areaAsk.failed+") — survey lines were NOT trimmed."
-          + (areaAsk.late ? " Punch Out again to ask for it again" + lateKeeps(areaAsk.failed) + "." : ""));
+          + (areaAsk.late ? " Punch Out again to ask for it again" + lateKeeps(areaAsk.failed) + "." : "")
+          // (an area of more boxes than a punch reads: what to do about it - punchChartOwn)
+          + (areaAsk.todo ? " " + areaAsk.todo : ""));
+        // ... AND IT IS KEPT FOR THE LINE UNDER THE CARD (punchNotTrimmed, updatePatReadout: item 2 of the corrective plan
+        // of 2026-12-21, "Today the refusal is only a history note") - the model's own read as a read in boxes. (`typeof`:
+        // the suites that lift this function without it say it as before.)
+        if(typeof punchNotTrimmed === "function") punchNotTrimmed(areaAsk);
         updatePatReadout(); return;
       }
-      const why=nogo.note||"no ENC features returned";
+      const why=chart.note||"no ENC features returned";
       patNoChart = "no chart came back for it (" + why + ")"; patNoChartKey = patPlaceKey();
       $("#sp_hint").textContent="Punch Out: "+why+" — lines unchanged.";
       showBanner("Punch Out found no ENC coverage here ("+why+") — survey lines were NOT trimmed. Verify the plan manually.");
@@ -25759,7 +25999,7 @@ async function punchOut(cut, slicer){
     // behaviors use) — but with the survey's coverage depth window layered on the
     // fixed navigability floor. So a survey is trimmed to exactly the water the
     // vessel is allowed in, plus the operator's depth-of-interest band.
-    const ref=nogo.frame, buffer=nogo.buffer, enf=nogo.enf;
+    const ref=chart.frame, buffer=nogo.buffer, enf=nogo.enf;
     // ⚠⚠ TWO MODELS, AND THE OPERATOR'S CEILING REACHES ONLY ONE OF THEM. Max depth is a
     // COVERAGE window - "don't survey deeper than this" - and three headers already said so:
     // nogoDR's ("deep water is not a hazard ... punchOut still layers the operator's full
@@ -25798,16 +26038,16 @@ async function punchOut(cut, slicer){
     const anchorM = patOutlineLowM != null && Number.isFinite(patOutlineLowM) ? patOutlineLowM : cutAt.waterM;
     // (asked only of a Plan B: any other survey's window is its own cut's, exactly as before)
     const drCov = anchorM !== cutAt.waterM ? deferHighDR(dr, anchorM, cutAt.waterM) : dr;
-    const koCov=buildKeepouts(ref, enf, drCov, nogo.features, cutAt.waterM);
-    const ko=buildKeepouts(ref, enf, {min: dr.min, max: 0}, nogo.features, cutAt.waterM);
+    const koCov=buildKeepouts(ref, enf, drCov, chart.features, cutAt.waterM);
+    const ko=buildKeepouts(ref, enf, {min: dr.min, max: 0}, chart.features, cutAt.waterM);
     // ⚠ AND THE STRUCTURES READ OFF THE CHART, which this model used to be blind to. It
     // is built fresh from `nogo.features` so it can carry the SURVEY's own depth window,
     // and that rebuild silently dropped everything the chart scan had added - so a Go-To
     // went round the piers at New Castle and a survey LINE was clipped through them.
     // BOTH models are folded: koClip is a spread of koCov and koTurn is a spread of `ko`,
     // so folding one only would leave the other blind to the piers all over again.
-    foldChartInk(koCov, ref);
-    foldChartInk(ko, ref);
+    foldChartInk(koCov, ref, chart.features);
+    foldChartInk(ko, ref, chart.features);
     const src=patSourceLines();                // boundary-clipped legs (if any) feed the ENC clip
     // If the survey SPANS ACROSS a channel, exclude that channel from the coverage
     // lines only (koClip). Transits keep using `ko`, so they may still cross it; an
@@ -25820,7 +26060,7 @@ async function punchOut(cut, slicer){
     // only lines that END in a fairway its drawing's other lines span asked the rule of itself, got nothing, and flew
     // 35 m into the fairway its first plan - and the outline and need recorded for that line - had cut it out of.
     // (patSourceAll is patSourceLines for every survey that is not a Plan B.)
-    const chanExcl = enf.chan === false ? [] : channelSpanKeepouts(patSourceAll(), ref, nogo.features, ko.marks);
+    const chanExcl = enf.chan === false ? [] : channelSpanKeepouts(patSourceAll(), ref, chart.features, ko.marks);
     // A SHIP AT HER BERTH IS CLIPPED ROUND AT PUNCH TIME (Andy, 2026-11-04, the pier convergence - his
     // "OR the survey pattern should modify in realtime as the AIS targets are discovered", taken at its
     // safe half): every contact NOT under way at punch time joins the COVERAGE clip, so a new pattern never
@@ -25861,7 +26101,10 @@ async function punchOut(cut, slicer){
     const baseKey = patClipKey(cutAt);  // the strike key PLUS this punch's standoff and water level
     // (and the level a Plan B's Max depth is anchored at: a clip under one anchor is never served under another)
     const clipKey = baseKey && baseKey + "|ais:" + (aisClip.stale ? "stale" : aisClipSig(aisExcl))
-                    + (anchorM !== cutAt.waterM ? "|anc:" + anchorM.toFixed(3) : "");
+                    + (anchorM !== cutAt.waterM ? "|anc:" + anchorM.toFixed(3) : "")
+                    // (... and the boxes read it was cut against, where that was not the model: never one served for the other)
+                    + (own && own.chart ? "|boxes:" + own.chart.id : "");
+    const clipT0 = performance.now();
     if(clipKey && patClipMemo && patClipMemo.key === clipKey){
       // A COPY, not the cached array. The caller sorts, re-orients and filters what it is
       // given, and handing out the memo itself would let the next punch inherit the last
@@ -25882,7 +26125,31 @@ async function punchOut(cut, slicer){
       // outboard to the bare buffer is the helm rung waiting at every shoreward end - the
       // seam's promise ("not on a line") was kept and the boat was escaped from the turn.
       // Transits keep the plain buffer (legSafe, the hops), and the guard covers them.
+      if(own && own.chart && slicer){
+        // ⚠ ON A CHART READ IN BOXES THE CLIP HANDS THE PAGE BACK BETWEEN LINES, as the joins do below (item 2 of the
+        // corrective plan of 2026-12-21): a T01-sized area is some 340 lines and 15,000 km of them, and the clearance
+        // guard runs on this thread. While it is paused the drawing, a setting, the chart image or the water may
+        // move: asked after every pause, as the join loop asks, and the punch stops before it cuts another line -
+        // "again" when the chart or the water moved it, "stopped" when the operator did. Nothing of this punch has
+        // been written yet, so a punch that stood before it stands as it was.
+        clipped = [];
+        const chartPart = () => strikeKeyChart(patStrikeKey());
+        const ownPart = () => [patPlaceKey(), nogo.buffer, JSON.stringify(nogo.enf || {}), JSON.stringify(depthRange())].join("#");
+        const clipWas = patClip, dropWas = patDropped, chart0 = chartPart(), own0 = ownPart();
+        let clipT = performance.now();
+        for(let i = 0; i < src.length; i++){
+          if(performance.now() - clipT >= slicer.sliceMs){
+            $("#sp_hint").textContent = "Punch Out: trimming the lines against the chart - " + i + " of " + src.length + " lines done…";
+            await slicer.pause();
+            const hers = ownPart() !== own0 || (patClip !== clipWas && patDropped === dropWas);
+            if(hers || patDropped !== dropWas || chartPart() !== chart0) return hers ? "stopped" : "again";
+            clipT = performance.now();
+          }
+          clipLine(src[i][0], src[i][1], ref, koClip, clipBuf).forEach(s => clipped.push(s));
+        }
+      } else {
       clipped = []; src.forEach(l=>clipLine(l[0],l[1],ref,koClip,clipBuf).forEach(s=>clipped.push(s)));
+      }
       patClipMemo = clipKey ? {key: clipKey, runs: clipped.map(s=>[s[0], s[1]])} : null;
     }
     // ⚠⚠ THE WINDOW'S SELECTION (2026-11-19, the survey window phase 2 - deferForWindow): with a start or a duration on
@@ -25891,7 +26158,7 @@ async function punchOut(cut, slicer){
     // clipped as the coverage is - the same features, chart ink, channels and moored ships, at the same standoff - at
     // the high water ahead (the cut's `high`), and only for a line the low left short (patDeferMemo keeps them through a
     // strike's re-punch). With neither, nothing here runs and the punch is exactly what it was.
-    const clippedN = clipped.length;
+    const clippedN = clipped.length, clipMs = performance.now() - clipT0;
     patDefer = null;
     if(windowSelects()){
       // A PLAN B is judged against the outline its lines were deferred at (patOutlineM, phase 3), never the high water
@@ -25908,7 +26175,7 @@ async function punchOut(cut, slicer){
         let koHiClip = null;
         clipHigh = i => {
           if(memo.runs.has(i)) return memo.runs.get(i);
-          if(!koHiClip) koHiClip = deferOutlineKo(ref, enf, dr, anchorM, highM, [...chanExcl, ...aisExcl]);
+          if(!koHiClip) koHiClip = deferOutlineKo(ref, enf, dr, anchorM, highM, [...chanExcl, ...aisExcl], chart.features);
           const r = clipLine(src[i][0], src[i][1], ref, koHiClip, clipBuf);
           memo.runs.set(i, r);
           return r;
@@ -25926,7 +26193,7 @@ async function punchOut(cut, slicer){
         const memo = patDeferMemo && patDeferMemo.key && Number.isFinite(highM) ? patDeferMemo : null;
         const kos = new Map();
         const koAt = L => { const k = L.toFixed(3);
-          if(!kos.has(k)) kos.set(k, deferOutlineKo(ref, enf, dr, anchorM, L, [...chanExcl, ...aisExcl]));
+          if(!kos.has(k)) kos.set(k, deferOutlineKo(ref, enf, dr, anchorM, L, [...chanExcl, ...aisExcl], chart.features));
           return kos.get(k); };
         for(const x of patDefer.lines){
           if(memo && memo.needs && memo.needs.has(x.i)){ const kept = memo.needs.get(x.i); x.needM = kept.m; x.needFloor = kept.floor; continue; }
@@ -25954,7 +26221,7 @@ async function punchOut(cut, slicer){
     // serpentine adjacency) - the lines' own water is the plan's declared water.
     // Routed region-hop transits keep plain `ko`: crossing a channel to reach the
     // other side is lawful navigation and channelLaneRoute/gateLegClear governs it.
-    const turnExcl = enf.chan === false ? [] : channelTurnKeepouts(clipped, ref, nogo.features, ko.marks);
+    const turnExcl = enf.chan === false ? [] : channelTurnKeepouts(clipped, ref, chart.features, ko.marks);
     const koTurn = turnExcl.length ? {...ko, polys:[...ko.polys, ...turnExcl]} : ko;
     // Re-order so the ASV covers each obstacle-free region as a serpentine and no
     // leg is numbered through a keep-out; flag any residual crossing transit.
@@ -26083,6 +26350,8 @@ async function punchOut(cut, slicer){
                                        time: patDefer.lines.filter(x => x.why === "time").length, lowM: patDefer.lowM,
                                        durH: patDefer.durH} : null,
                  slivers: ro.ordered.length - shortened.length, short: nShort, minLine, chans: chanExcl.length,
+                 // (cut on a chart read in boxes, not the model: judgeRedHops does not ask Upload's router of it)
+                 ...(own && own.chart ? {boxes: own.chart.boxes.length} : {}),
                  // (the radius every turn of THIS punch is built at: Add to plan stamps it on the survey, turn_r_m)
                  turnR: minTurnR,
                  // (the level said as it stood at THIS punch: Add to plan stamps it on the survey - 2026-11-07)
@@ -26191,7 +26460,7 @@ async function punchOut(cut, slicer){
       if(slicer && performance.now() - sliceT >= slicer.sliceMs){
         $("#sp_hint").textContent = "Punch Out: joining the runs - " + k + " of " + (patClip.length - 1) + " joins done…";
         await slicer.pause();
-        const chartMoved = nogo.frame !== ref || strikeKeyChart(patStrikeKey()) !== chartJ;
+        const chartMoved = chart.frame !== ref || strikeKeyChart(patStrikeKey()) !== chartJ;
         if(patClip !== myClip || chartMoved || punchSpeedSig() !== spdJ)
           return (patClip === myClip ? chartMoved : !patClip && !!patDropped) ? "again" : "stopped";
         sliceT = performance.now();
@@ -26530,8 +26799,20 @@ async function punchOut(cut, slicer){
     $("#v_surveydur").textContent = surveyTxt;                                   // vessel-card readouts
     $("#v_approach").textContent = approachTxt;
     const depthLbl = dr.max>0 ? `${dr.min}-${dr.max} m` : `≥ ${dr.min} m`;
+    // THE CHART IT WAS CUT AGAINST, WHERE THAT WAS NOT THE MODEL (a survey area read in boxes, punchChartOwn): said in
+    // the model's place - and the lines that run through water those boxes did not read, which are not trimmed there.
+    const ownN = own && own.chart ? own.chart.boxes.length : 0;
+    // (the chart IMAGE is not compared on a boxes read: its reads are the model's, each taken over the model's own
+    //  features - said here; Upload compares it over each survey's water it reads, readPlanInk)
+    const ownSay = !ownN ? `` : `chart read in ${ownN} box${ownN === 1 ? "" : "es"} for this punch, band `
+      + (own.chart.bands.map(bandWord).join(" / ") || "?") + `, chart image NOT compared`
+      // (an older copy of a chart in use, in the words the model's own read says it in; and a chart that is not NOAA's)
+      + (own.chart.stale.length ? ` - ⚠ OLDER CHART IN USE: ${own.chart.stale[0]}` : ``)
+      + (own.chart.world.length ? ` - ⚠ ${sourceSay(own.chart.world)}` : ``);
+    const ownThrough = ownN && own.chart.unread.length ? linesThrough(src, own.chart.unread) : null;
     $("#sp_hint").textContent=`Punched: ${src.length} lines → ${patClip.length} segments `+
-      `(${depthLbl}, ${buffer} m buffer, −${turnMargin.toFixed(0)} m turn margin, nogo band ${bandWord(nogo.band)})`+
+      `(${depthLbl}, ${buffer} m buffer, −${turnMargin.toFixed(0)} m turn margin, ${ownSay || `nogo band ${bandWord(nogo.band)}`})`+
+      (ownThrough && ownThrough.lines ? ` · ${punchPartLine(ownThrough, src.length)}` : ``)+
       // THE WATER IT WAS CUT AT, AND WHERE THAT CAME FROM (2026-11-07): the survey's predicted low, which costs the
       // coverage only high water reaches - said, as every other dropped meter on this line is.
       ` · ${(patFunnel && patFunnel.cut && patFunnel.cut.say) || punchLevelSay(cutAt.waterM, false, cutAt.held)}`+
@@ -26663,17 +26944,22 @@ async function punchOut(cut, slicer){
       // Named from what the punch itself found on each HOP, against the model it refused the hop
       // with. (A refused reversal's blocker is in turnBlocks; its straight line is not what refused it.)
       const hopBlocks = patRed.filter(r=>!r.turn && r.block).map(r=>r.block);
-      setViolations([...hopBlocks, ...turnBlocks]);
+      // (in the punch's own frame: on a chart read in boxes that is not the model's - violationFromReason)
+      setViolations([...hopBlocks, ...turnBlocks], ref);
       const refusal = punchRefusal();            // the same words as the note under Add to plan
       showBanner(
         (nUnsafeTurn && refusal?`${refusal.text} `:``)+
-        (nUnsafeLeg?`${nUnsafeLeg} hop(s) between runs are blocked by ${kindsSummary(hopBlocks)} with no detour found here (dashed red). Each is put to Upload's own router now: a hop it routes turns amber and does not block; one it cannot route either keeps the pattern out of the plan, as it would block Upload - Clear blocked lines strikes the runs beside it one at a time.`:``)); }
+        (nUnsafeLeg?`${nUnsafeLeg} hop(s) between runs are blocked by ${kindsSummary(hopBlocks)} with no detour found here (dashed red). `
+          // (on a chart read in boxes they are NOT put to Upload's router now - it reads the model, which does not hold
+          //  this water: judgeRedHops - and the banner said they were)
+          + (own && own.chart ? `They do not keep the pattern out of the plan: the keep-out model does not hold this water, so Upload's own router is asked when the plan is uploaded, and refuses the upload if it finds no way round one.`
+                              : `Each is put to Upload's own router now: a hop it routes turns amber and does not block; one it cannot route either keeps the pattern out of the plan, as it would block Upload - Clear blocked lines strikes the runs beside it one at a time.`):``)); }
     // ⚠ ONLY A FOLDED DETOUR REACHES THIS BRANCH NOW: every refused reversal is red and takes
     // the one above, so what is left of nNoTurn is nKnotFold - a routed detour that folds back
     // on itself at a line end, round an obstacle it had to clear. It ships WITH its fold (the
     // fold is the only way round), and this banner used to say those legs "fall back to a
     // straight hop", which they do not, and to offer a wider spacing, which cannot reach them.
-    else if(nNoTurn){ setViolations(turnBlocks);
+    else if(nNoTurn){ setViolations(turnBlocks, ref);
       // The channel case earns its own sentence: the "keep-out" the loop hit LOOKS
       // like open water on the chart, and widening the spacing may not cure a line
       // that already ENDS at the channel's edge - the sure remedy is standoff.
@@ -26703,6 +26989,17 @@ async function punchOut(cut, slicer){
       showBanner(`${nTear} turn(s) are teardrops at the ASV's ${minTurnR.toFixed(1)} m minimum radius — ${tearWhy}. They swing up to ${maxOutboard.toFixed(0)} m past the line ends; confirm that water is clear.${widenTxt?` ${widenTxt}`:``}`); }
     else if(nRoute){ clearViolation(); showBanner(`${nRoute} transit(s) auto-routed around obstacles (amber). Review the detours before committing.`); }
     else { clearViolation(); showBanner("Chart-feature planning aid — ENC scale/currency varies; NOT hydrographic-certified. The operator remains responsible for the survey plan."); }
+    // ⚠ LINES OVER WATER THE BOXES DID NOT READ ARE SAID LAST, so it is the banner standing (the one before it is in the
+    // HISTORY): no chart covers that water, or its chart could not be read, and the lines are as drawn there.
+    if(ownThrough && ownThrough.lines) showBanner(punchPartSay(ownThrough, src.length, ownN));
+    if(ownN) logClient("punch_chart", {state: "punched", id: own.chart.id, boxes: ownN, lines: src.length, runs: patClip.length,
+                                       features: own.chart.features.length, clip_ms: Math.round(clipMs),
+                                       lines_unread: ownThrough ? ownThrough.lines : 0,
+                                       squares_unread: ownThrough ? ownThrough.squares : 0,
+                                       squares_failed: ownThrough ? ownThrough.failed : 0,
+                                       ...(ownThrough && ownThrough.box ? {where: [ownThrough.box.W, ownThrough.box.S,
+                                             ownThrough.box.E, ownThrough.box.N].map(v => +v.toFixed(5))} : {}),
+                                       ...(own.chart.stale.length ? {stale: own.chart.stale.length} : {})});
     updatePatReadout(); render();
   }catch(e){ $("#sp_hint").textContent="Punch Out failed: "+e; }
   finally{ punchBusy=false; $("#sp_punch").disabled=false; }
@@ -30639,6 +30936,11 @@ async function doUpload(opts){
   }
   if(!asv){ flashNote("No position fix yet — Upload routes the approach from the boat, so it needs one."); return; }
   if(routeTooLong(wps.length)) return;                // the saved plan itself - and before the question below
+  // ⚠ A SURVEY NEVER TRIMMED AGAINST THE CHART, AND WIDER THAN ONE CHART READ, IS NOT SENT (item 2 of the corrective plan
+  // of 2026-12-21: "refuse Start until the area is split"): refused here, before anything is read for it - and before
+  // the question below, which would send its lines as they are with no model. (`typeof`: the suites that lift this
+  // function without it upload as before.)
+  if(typeof untrimmedRefusal === "function" && untrimmedRefusal(wps)) return;
   if(uploadTooFar(wps)) return;                       // past RTH_MAX_M from her: refused before anything is read for it
   // ⚠ A SURVEY CUT FOR DEEPER WATER THAN IT WILL BE FLOWN IN IS ASKED ABOUT (2026-11-07) - see uploadTideRisk. Fenced by
   // `was` like every await below it.

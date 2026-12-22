@@ -234,7 +234,8 @@ const P = grab("punchOut");
 // genuine region hop may use.
 check("10. punchOut hands the TURNS koTurn, and derives it from the CLIPPED lines",
       () => /turnWithRetry\(Ap, Bp, hE, hF, ref, koTurn,/.test(P) &&
-            P.includes("channelTurnKeepouts(clipped, ref, nogo.features, ko.marks)"));
+            // (2026-12-21: the punch's chart is `chart` - the model, or a survey area's own read in boxes, asv.html punchChartOwn)
+            P.includes("channelTurnKeepouts(clipped, ref, chart.features, ko.marks)"));
 // 10b. AND EVERY RUNG OF THE LADDER GETS THE SAME MODEL. A retry that quietly fell back to
 // a looser keep-out set would be worse than no retry at all: it would find a turn exactly
 // where the first attempt had correctly refused one. turnWithRetry takes ONE ko and hands
@@ -269,7 +270,9 @@ check("12b. ... and it does NOT ride the Rule 9 lane, while keeping the gate and
       () => /\{lane:false\}/.test(P) && P.includes("pruneJunctionKnots("),
       "lane:false keeps smoothTrack / gateLegClear / pruneStitch and skips only the offset");
 check("13. the nNoTurn banner HIGHLIGHTS the blockers (setViolations, not clearViolation)",
-      () => /else if\(nNoTurn\)\{ setViolations\(turnBlocks\);/.test(P));
+      // (2026-12-21: handed the punch's own frame - on a chart read in boxes that is not the model's, and the outlines
+      //  were drawn about the model's origin, in other water: asv.html violationFromReason, tests/punch_boxes.js 19-19b)
+      () => /else if\(nNoTurn\)\{ setViolations\(turnBlocks, ref\);/.test(P));
 check("14. the banner and the hint NAME the channel (open-looking water needs naming)",
       () => P.includes("a navigation channel the survey lines do not enter") &&
             P.includes("refused by a navigation channel"));
@@ -283,9 +286,11 @@ check("15. punchOut skips BOTH channel rules - the span exclusion and the turn w
       // (2026-11-20, the survey window phase 3 review: the span rule is asked of the WHOLE drawing - patSourceAll, which
       //  is the card's lines for every survey but a Plan B - so a Plan B's line that only ends in a fairway the
       //  drawing's other lines span stays cut out of it: tests/survey_select.js 28a)
-      () => P.includes("const chanExcl = enf.chan === false ? [] : channelSpanKeepouts(patSourceAll(), ref, nogo.features, ko.marks);")
-            && P.includes("const turnExcl = enf.chan === false ? [] : channelTurnKeepouts(clipped, ref, nogo.features, ko.marks);")
-            && /const ref=nogo\.frame, buffer=nogo\.buffer, enf=nogo\.enf;/.test(P),
+      // (2026-12-21: the features and the frame are the punch's chart's - the model's, or a survey area's own read in
+      //  boxes, asv.html punchChartOwn; the buffer and what is enforced are the model's own settings either way)
+      () => P.includes("const chanExcl = enf.chan === false ? [] : channelSpanKeepouts(patSourceAll(), ref, chart.features, ko.marks);")
+            && P.includes("const turnExcl = enf.chan === false ? [] : channelTurnKeepouts(clipped, ref, chart.features, ko.marks);")
+            && /const ref=chart\.frame, buffer=nogo\.buffer, enf=nogo\.enf;/.test(P),
       "chanExcl and turnExcl in punchOut, both read off the punch's own `enf`");
 {
   const anc = grab("applyNogoControls"), key = grab("patStrikeKey");

@@ -2415,6 +2415,24 @@ plain. `tests/path_card.js` 15.
    `planning.nogo_buffer_m` — a plan saved against a small boat must not quietly narrow
    a bigger one's clearance.
 
+   **A survey area wider than one chart read is read in boxes (2026-12-21).** One chart read
+   covers 2.0° on a side at most, and Punch Out reads the survey's box joined to the water the
+   keep-out model already holds. Where that read would be too wide - the area itself, or an
+   area offshore punched from the dock - Punch Out now reads the chart over the survey area in
+   boxes of 2.0° or less, for that punch alone, and trims every line against every box by the
+   rules of any punch. A feature across a seam counts once. The keep-out model is left as it
+   is. It reads four boxes at most (an area up to 4.0° × 4.0° or 8.0° × 2.0°); a box never read
+   before is up to 81 tiles and can take up to about two hours, and every tile is kept. A box
+   that cannot be read ends the punch with the lines NOT trimmed, as any failed chart read
+   does, and the line under the card keeps saying NOT TRIMMED and what to do while the drawing
+   lies there. An area of more than four boxes is not read: split it. Lines that run through
+   squares the boxes could not read are counted and placed in one banner, TRIMMED IN PART. A
+   survey added without a punch whose lines span more than 2.0° says **⚠ not trimmed** on its
+   row, and Upload refuses it before anything is read or sent. Upload itself still reads the
+   keep-out model as one box over the vessel and the plan it sends, so a plan wider than 2.0°
+   is refused there for its size, trimmed or not (`static/js/punchboxes.js`,
+   `punchChartOwn`, `tests/punch_boxes.js`; operations manual 9.5.9, technical manual 8.3.7).
+
    **Two of the toggles DISREGARD a rule, and both start armed (2026-09-30).** The survey
    card lists six: the four it always had — *Land / shore / docks*, *Water shallower than
    floor*, *Aids & hazards*, *Dredged / restricted* — and **Shipwrecks** and **Shipping

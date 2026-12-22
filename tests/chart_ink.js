@@ -483,12 +483,14 @@ check("12b. ⚠ AND THE SURVEY CLIP SEES THEM TOO. punchOut builds its OWN keep-
         // (both at the level the punch is CUT at, since 2026-11-06: a clearing's held water - tests/auto_clear.js)
         // (2026-11-20, the survey window phase 3 review: the coverage's window is `drCov` - `dr` itself for every
         //  survey but a Plan B, whose Max depth is anchored at its first plan's cut: min_depth_floor 17b pins that)
-        const both = /const koCov=buildKeepouts\(ref, enf, drCov, nogo\.features, cutAt\.waterM\);/.test(po)
-            && /const ko=buildKeepouts\(ref, enf, \{min: dr\.min, max: 0\}, nogo\.features, cutAt\.waterM\);/.test(po);
-        const folded = /foldChartInk\(koCov, ref\);/.test(po) && /foldChartInk\(ko, ref\);/.test(po);
-        const beforeSpreads = po.indexOf("foldChartInk(ko, ref)") > po.indexOf("const ko=buildKeepouts")
-            && po.indexOf("foldChartInk(koCov, ref)") > po.indexOf("const koCov=buildKeepouts")
-            && Math.max(po.indexOf("foldChartInk(ko, ref)"), po.indexOf("foldChartInk(koCov, ref)"))
+        // (2026-12-21: the punch's chart is `chart` - the model, or a survey area's own read in boxes, asv.html punchChartOwn)
+        // and each fold is handed the features its model was built from
+        const both = /const koCov=buildKeepouts\(ref, enf, drCov, chart\.features, cutAt\.waterM\);/.test(po)
+            && /const ko=buildKeepouts\(ref, enf, \{min: dr\.min, max: 0\}, chart\.features, cutAt\.waterM\);/.test(po);
+        const folded = /foldChartInk\(koCov, ref, chart\.features\);/.test(po) && /foldChartInk\(ko, ref, chart\.features\);/.test(po);
+        const beforeSpreads = po.indexOf("foldChartInk(ko, ref, chart.features)") > po.indexOf("const ko=buildKeepouts")
+            && po.indexOf("foldChartInk(koCov, ref, chart.features)") > po.indexOf("const koCov=buildKeepouts")
+            && Math.max(po.indexOf("foldChartInk(ko, ref, chart.features)"), po.indexOf("foldChartInk(koCov, ref, chart.features)"))
                < po.indexOf("channelSpanKeepouts");
         return both && folded && beforeSpreads;
       },
@@ -497,7 +499,7 @@ check("12b. ⚠ AND THE SURVEY CLIP SEES THEM TOO. punchOut builds its OWN keep-
       "BOTH folds have to happen before either spread is made");
 check("12c. ... and BOTH callers fold through the one helper, so they cannot disagree about " +
       "what a chart-read keep-out is",
-      () => /function foldChartInk\(ko, frame\)\{/.test(H)
+      () => /function foldChartInk\(ko, frame, feats\)\{/.test(H)
             && /const inkN = foldChartInk\(nogo\.ko, nogo\.frame\);/.test(H)
             && (H.match(/ko\.lines\.push\(\{pts, bb: bbOf\(pts\), kind: CHART_INK_KIND/g) || []).length === 1,
       "two folds is two chances to drift - the same fault clearanceM was written to prevent");

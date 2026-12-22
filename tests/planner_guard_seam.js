@@ -198,7 +198,9 @@ check("5b. ... and the CLIP MEMO names it while the STRIKE key does not - a set 
             // (2026-11-20, the survey window phase 3 review: and the level a Plan B's Max depth is anchored at, when it
             //  is not this punch's own cut - a clip under one anchor is never served under another; the key is what it
             //  was for every other survey)
-            && /const clipKey = baseKey && baseKey \+ "\|ais:" \+ \(aisClip\.stale \? "stale" : aisClipSig\(aisExcl\)\)\r?\n\s*\+ \(anchorM !== cutAt\.waterM \? "\|anc:" \+ anchorM\.toFixed\(3\) : ""\);/.test(H);
+            // (2026-12-21: and the boxes read it was cut against, where that was not the model - a survey area wider
+            //  than one chart read, asv.html punchChartOwn: a clip on one chart is never served for the other)
+            && /const clipKey = baseKey && baseKey \+ "\|ais:" \+ \(aisClip\.stale \? "stale" : aisClipSig\(aisExcl\)\)\r?\n\s*\+ \(anchorM !== cutAt\.waterM \? "\|anc:" \+ anchorM\.toFixed\(3\) : ""\)\r?\n[^\n]*\r?\n\s*\+ \(own && own\.chart \? "\|boxes:" \+ own\.chart\.id : ""\);/.test(H);
       },
       "the memo reads patClipKey(), which is patStrikeKey() plus the standoff. Without the "
         + "standoff, two punches at the same buffer in different sets share one memo and the "

@@ -18,6 +18,218 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-21 — PUNCH OUT FOR A SURVEY AREA WIDER THAN ONE CHART READ: THE CHART READ IN BOXES, FOR THE PUNCH ALONE
+
+Item 2 of the corrective plan of 2026-12-21, priority 1 ("runs that start unsafely or run blind"): "Punch Out for areas
+over 2.0°. Read the chart in tiles of 2.0° or less, or refuse Start until the area is split. Today the refusal is only a
+history note." Where: "`ENC_MAX_SPAN_DEG` and the span check in `asv_console.py`". The finding behind it, from the
+watches of the T01 Wilkinson Basin run of 19-20 Dec: "T01's lines ran untrimmed" - "Punch Out reads at most 2.0°, so
+T01's lines (2.10° × 1.27°) were never trimmed against the chart". The operator gave no decisions beyond the plan's
+text; where a choice had to be made the least disruptive one was taken, each one line to change, listed under Decided
+here. Made from master `8190031` on the branch `feat/punch-out-chart-tiles`. **It is committed on that branch with the
+hook skipped, at the operator's standing word of 21 Dec for the remaining items of the plan ("commit each remaining item
+to its own branch with the pre-commit hook skipped"), and not merged** (the hook's runs, and the check before the
+commit, below).
+
+**What was wrong.** Punch Out cut the lines against the keep-out model, and read the model over the survey's box joined
+to the water the model already held (`ensureNogoArea`). `refreshNogo` asks for no box wider than `ENC_MAX_SPAN_DEG`, the
+console's own limit. A punch whose joined box was wider said "survey lines were NOT trimmed" in a banner, the next
+banner replaced it, the line under the card went back to "Punch Out / Add to plan", and the pattern could be added as
+drawn. **T01's own lines fitted one read.** The run's session log has them: their box is 1.29° × 1.21°. The 2.10° × 1.27°
+was that box joined to the model's, and the model was still the 10 km box round the port the console had started at,
+129 km from the area's middle. Punch Out was pressed 11 s after she was moved into the area, before the read round her
+new place had landed (its "Nogo established" follows the punch's banner in the log). `refreshNogo` judges a box's size
+before it waits for a read in flight. The plan's "T01's lines (2.10° × 1.27°)" gave the read's size as the lines'. (Read
+from the log at the check before the commit. The build had no log, and inferred 0.53° × 1.27° from the line count and
+the area: wrong, and corrected here and in the code's comments.) Both cases are handled: an area too wide by itself, and
+an area only the model's water makes too wide, which was T01's.
+
+**1. The read** (`punchChartOwn` in static/asv.html, static/js/punchboxes.js). `punchOut` asks `punchChartOwn` first. It
+answers null where the model holds the survey's box, or the joined read can be had: the punch then reads into the model
+as it always has, and nothing differs. Otherwise the survey's own box (`encBbox`: 120 m and the longer lead round the
+pattern) is read in boxes of `ENC_MAX_SPAN_DEG` or less, for that punch alone. `ENC_MAX_SPAN_DEG` is 2.0 as before, in
+the console and the page. The keep-out model is not asked, replaced, widened or dropped, and `sea.enc`, the chart drawn,
+is not written. The guard reads the model it had.
+
+**2. The boxes, the cap and the cost** (`punchBoxes`, `PUNCH_MAX_BOXES`). Each side is cut into the fewest equal parts
+that fit, judged on the five decimals a read is asked in, as the console judges a box. The cap is 4 boxes: an area up to
+4.0° × 4.0° or 8.0° × 2.0°. A box of 2.0° on a side is up to 81 of the console's 0.25° tiles (64 when it lies on the
+tile lines). Master's comments put a tile never read before at about 20 to 45 s, and the page waits 90 s a tile, 30 min
+at least (`encReadMs`): up to about 2 h a box, as those comments say, and about 8 h for four. A box of 2.10° × 1.27° is
+two boxes of 35 tiles, each waited 52.5 min at most; at those rates about 25 to 55 min for both, cold. T01's own box,
+1.29° × 1.21°, read alone is one box of 36 tiles, waited 54 min at most. Every tile is kept on the console's disk, so a
+read given up is shorter when asked again, and a box read before answers in seconds.
+The boxes are asked one after another, each through the model's own ask (`/api/enc`, `corridorAsk`, bounded and aborted
+at its end), with the page given its turn between them.
+
+**3. One chart, and the seam** (`mergeBoxFeatures`, `featureIdentity`). A seam goes on the console's tile line nearest
+it where every box still fits, so no tile is read for two boxes. The console answers a box with every feature that
+reaches into it, whole, so a coastline or a shoal across a seam comes with both boxes. It is kept once, by the console's
+own rule for the tiles of one read (`_enc_identity`: band, class and object id, a newer update's copy replacing an older
+one). The seabed's gaps (the floats, skin.js) are walked once over the one list and the whole area. Walked box by box, a
+float across a seam would be dropped by both boxes, and a seabed area held twice would make false gaps. Checked: a punch
+in two boxes gives the same runs and the same joins, to the last digit, as the page's punch on one read of the same
+chart, with a set's standoff, with Max depth and with Shipping channels unchecked (checks 6-6d, 7-7d).
+
+**4. The cut, and its time.** `punchOut` cuts against `chart`, which is the boxes read or the model: both of its models,
+the channel exclusions, the survey window's outline and the chart-image fold take `chart.features` and `chart.frame`.
+The buffer, the enforce boxes, the standoff and the water level are read as before, and no clearance changed. On a boxes
+read the clip hands the page back between lines every 100 ms (`PUNCH_SLICE`), as the joins already do; the operator's
+change stops it and a change of the chart or the water runs it again. Measured in Node in the agent's workspace, on a
+band of 344 lines 411 m apart (14,931 km) in a 2.11° × 1.27° box with two boxes of 282 and 245 synthetic features, five
+held by both: the clip took 0.71 to 0.78 s of a punch of about 6 s, 744 runs, the page given about 50 turns (check 18).
+
+**5. A box that cannot be read, and water not read.** A box with no answer in time, the console's failure or refusal, or
+a read that failed with no chart ends the punch as a normal-size read that fails ends it: Punch Out's own banner, "the
+chart could not be read over the survey (box 1 of 2: ...) — survey lines were NOT trimmed", no line cut, and the boxes
+after it not asked. Nothing is trimmed against the half that arrived. An area of more than four boxes is not read at
+all: the same banner with "its area is 9.50° × 1.27°, which takes 5 boxes of 2.0° or less, and Punch Out reads 4 at
+most", and "Split the area into 2 or more parts and Punch Out each. A part of 4.0° × 4.0° or 8.0° × 2.0° is 4 boxes." A
+box no chart covers at any scale is a read, as one box partly uncharted is. The lines that run through unread squares
+are counted and said under the card, and one banner is left standing: "⚠ TRIMMED IN PART — the chart was read over the
+survey area in 2 boxes; 17 of 343 line(s) run through 3 square(s) it was not read over, within 42.25°N to 42.75°N,
+69.75°W to 69.25°W (2 that no chart covers at any scale, 1 whose chart could not be read). Those lines are NOT trimmed
+there, and Upload refuses a route through that water. Punch Out again once the chart can be read there." A press of
+Punch Out asks the boxes again when the read kept left squares that failed, or was answered from an older chart
+(`punchOwnAskAgain`); the summary says OLDER CHART IN USE in the console's own sentence.
+
+**6. Said where it stays, the survey's row, and Upload** ("Today the refusal is only a history note"). After a punch
+whose chart read did not land, the line under the card says "NOT TRIMMED - the chart could not be read over the survey
+(...)" with the way on, in the warning color, while the drawing lies where it was punched (`punchNotTrimmed`,
+`punchOwnNote`, `updatePatReadout`). An un-punched pattern may still be added as drawn, as before. A survey added
+without a punch whose own waypoints span more than 2.0° is read off the plan (`untrimmedSurveys`: the `punched` flag and
+the span, nothing stored). Its row says "⚠ not trimmed". Upload refuses any part of the plan that holds it, before
+anything is read or sent and before the question an Upload with no model asks: "⚠ UPLOAD BLOCKED — S1 T01 was added
+without a punch, so its lines were never trimmed against the chart, and they span 2.10° × 1.27°: wider than the 2.0° one
+chart read covers. Nothing was read or sent. ✎ on its row, Punch Out, then Update S1." Past the cap it ends "Its area
+takes more than the 4 boxes a punch reads: split the area, Punch Out each part and add them in its place." The plan's
+"refuse Start until the area is split" is taken at Upload: a plan is started only after it is uploaded, and a survey
+row's Go-To uploads through the same function.
+
+**7. The record.** `client:punch_chart` with `state`: `read` (the area, the boxes it takes and the most, the joined box
+where that was the cause, each box with its time, band, tiles, features and unread squares, the features kept, the
+doubled and newer copies, the gaps), `failed` (the box and why), `over`, `moved`, and `punched` (lines, runs, the clip's
+time, the lines through unread squares and where). `client:upload_untrimmed` records a refused Upload. Both go through
+`logClient`.
+
+**Tests.** `tests/punch_boxes.js`, new, 70 checks: the boxes (1-1e), one list of features (2-2c), the unread squares and
+the lines through them (3-3b), the words exactly (4), an area 2.10° wide punched in two boxes with the model untouched (5-5e),
+the same runs and joins as one read (6-6d), the seam (7-7d), a normal-size area as before, the area only the model's
+water makes too wide, and the card's line after the model's own read fails (8-8d), the cap (9-9e), a box that cannot be
+read and water not read (10-10j), while it reads and the read kept (11-11f), the clip handed back (12-12c), the red hops
+(13), the record (14-14b), the outline and the fold (15-15b), the surveys never trimmed and Upload (16-16d), the row
+(17-17c), an area of T01's lines in a box wider than one read, with its clip's time (18), and a blocked hop of a punch
+on a boxes read (19-19c, from the check before the commit, below). Proven by mutation on sidecar copies of static/, one
+change at a time: 137 mutants, 31 in the module and 106 in the page, 137 caught (the list is in the suite's header). One
+survived the first run, the table's key without the survey's box, and check 17c was written for it. Five suites pin
+`punchOut`'s own text and were brought to its new words, no check's meaning changed: `chart_ink.js` 12b and 12c,
+`min_depth_floor.js` 17 to 17c, `planner_guard_seam.js` 5b, `survey_select.js` 27, `turn_channel.js` 10 and 15
+(`nogo.features` is `chart.features` there now, and the clip's key names the read); `turn_channel.js` 13 too, for the
+frame handed to `setViolations`. The operations manual (9.5.9 new, 9.9.3, 16.5), the technical manual (7.4.4, 8.3.7 new,
+12, 13.1), the README and the hook's advice say it.
+
+**The check before the commit** (the session that briefed the build, on the staged change). The staged diff was read, and
+the 50 Node suites that lift the punch, the survey table or Upload were run again: all pass. Five seeded faults of its
+own, on sidecar copies, were each caught by the checks expected: a box read that failed with no chart taken as a read
+(10e), the kept read served at another depth floor (11d), only the first box's features merged (5b, 6-6d, 7, 14, 18),
+every un-punched survey tagged (16-16c, 17, 17c), and "stopped" and "again" swapped in the clip (12b, 12c). The T01
+run's session log was read, and what this entry, the comments and the technical manual's example said of T01's size
+was corrected (What was wrong, above). It found and mended two faults, both only on a punch cut on a boxes read:
+- **What blocks a hop or a turn was outlined in the wrong place.** `violationFromReason` read every shape in the model's
+  frame, and a boxes punch builds its keep-outs in the boxes' own (5e): the outline was drawn about the model's origin,
+  in other water. `setViolations(reasons, frame)` now takes the frame the shapes were built in. `punchOut` hands its own
+  `ref`; every other caller hands none and gets the model's frame, as before. With a frame handed the outline is drawn
+  with no model in force too.
+- **The banner said the red hops were "put to Upload's own router now".** They are not (`judgeRedHops`, 13). On a boxes
+  read the banner now says they do not keep the pattern out of the plan, and that Upload's own router is asked when the
+  plan is uploaded. A punch on the model says what it said.
+Checks 19-19c hold both, proven by seven more seeded faults (S01-S07 in the suite's header). `turn_channel.js` 13 pins
+the frame at the refused turn's call. The two manuals were rebuilt for it (operations 9.5.9, technical 8.3.7).
+
+**Decided here** (the operator's to change):
+- Boxes are read wherever the read Punch Out asks of the model would be refused for its size: the area itself wider than
+  2.0°, or the area joined to the water the model holds (then one box, for the punch alone).
+- The cap is 4 boxes (`PUNCH_MAX_BOXES`): up to 4.0° × 4.0° or 8.0° × 2.0°, and about 8 h for a first read at the page's
+  own waits.
+- Seams go on the console's 0.25° tile lines where every box still fits, else in the middle.
+- The boxes are asked one after another, each waited as the model's own read of that box is (`encReadMs`).
+- Any box that cannot be read ends the punch NOT trimmed: nothing is trimmed in part, and the later boxes are not asked.
+- A box no chart covers is a read. Lines through unread squares are counted and said (TRIMMED IN PART), with where to a
+  hundredth of a degree, and the punch stands.
+- A box read that failed with no chart is said as a read that failed. The model's own read with no chart of any kind
+  still says "found no ENC coverage here", as before.
+- The read is kept while the drawing stays inside the water read at the same depth floor, and dropped at Reset. A press
+  of Punch Out asks again when squares failed or an older chart answered; a strike's re-punch does not.
+- The seabed walk runs over the whole area, on the page's thread.
+- The chart image is not compared on a boxes read, and the summary says so. Upload compares it.
+- The red hops of a boxes punch are left to Upload, not put to its router at the punch.
+- The clip hands the page back between lines on a boxes read only. The model's clip is as it was.
+- NOT TRIMMED stays under the card after any punch whose chart read did not land, a normal-size area's too (the console
+  gave no answer). One line keeps it to boxes (`if(own && ...)` at the call of `punchNotTrimmed`). A punch that found no
+  chart at all ("found no ENC coverage here") leaves no such line, as before.
+- "Refuse Start until the area is split" is refused at Upload, not at Start.
+- Only a survey added without a punch whose own waypoints span more than 2.0° is refused and tagged. A smaller one added
+  without a punch is the operator's choice, as before.
+- That refusal is read off the plan. No field is stored and the console's side is unchanged.
+
+**The hook's suites, run on the staged change in the agent's Linux workspace under Python 3.11:** 213 of 216 passed,
+`punch_boxes.js` 67 of 67. The three that fail are the three that fail on master `8190031` in the same workspace.
+`mission_record.py` fails 4b and `storage_watch.py` crashes in its clean-up, each as on master (the reasons are in the
+item 4 entry below). `log_survives.py` failed 18, 18b, 19 and 20, the checks the item 1 entry records; on master in this
+workspace before the change it failed 20 alone, and which of them fail turns on how long Linux holds a killed console's
+port. In the hook's run it failed 5d as well, once. 5d is a race of that suite's own: it opens the gate without waiting
+for the writer thread to take the seven records (`caught_up`, as 5e does). Its own sequence, repeated 400 times on
+untouched master, closed the gap short of the seven records 7 times, the first with the hook run's own numbers (2 lost,
+`client:a` and `client:b`). Run again alone on the staged change, the suite failed 18, 18b, 19 and 20 and passed 5d.
+This change touches nothing that suite runs. After that run five sentences of the two manuals' new sections were
+corrected and the documents rebuilt. The 17 suites that read the manuals, their builders or the hook were run again on
+the result, and all pass. **The hook was run again, whole, on the change as committed** (after the check's two mends and
+its corrections): 213 of 216 passed, `punch_boxes.js` 70 of 70. The three that fail are the same three:
+`mission_record.py` 4b and `storage_watch.py`'s clean-up as on master, and `log_survives.py` 18, 18b, 19 and 20 (5d passed this time). The
+operator's standing word of 21 Dec covers a commit whose only failures are those three suites, so the change is
+committed on the branch `feat/punch-out-chart-tiles` with the hook skipped, and not merged.
+
+**Left, and open:**
+- Not checked on the operator's PC, on a live page or against NOAA: the workspace cannot reach NOAA's hosts. The page's
+  part was run lifted, against the real keep-out model, clip, seabed walk and turn code, with a stand-in chart service
+  that answers a box as `fetch_enc_layered` does.
+- **Upload still reads the keep-out model as one box** over the vessel and the plan it sends (`ensureNogoCovers`,
+  `planInsideChart`). A plan wider than 2.0° is refused there for its size, trimmed or not: "UPLOAD BLOCKED: ... reading
+  the chart over it would take an extract of ...". So an area wider than 2.0° by itself can now be trimmed and added,
+  and cannot be uploaded whole. T01's own area, 1.29° × 1.21°, fits one read: punched with the model still round the dock
+  it is trimmed now, and uploaded from in or near the area the joined read fits, as it did on 19 Dec (that Upload read the
+  model over the whole plan and routed its transits). Item 10's groups each have to fit one read at Upload.
+- **The guard's model while she flies a survey wider than its box.** At Upload the model holds every point sent. Under
+  way it is the 10 km box round her (`NOGO_RADIUS_M`), read again when she is 3 km from its center, with the console
+  asked for the tiles 30 km ahead on the route every 2 km (`corridorAheadTick`). The lines beyond that box are not in
+  the model. A re-read that gets no answer keeps the old model while she is inside its box; once she is out of it the
+  model goes down and GUARD OFF stands. Nothing of this was changed.
+- With no model in force, Upload still asks "Upload WITHOUT routing" and sends a punched plan of any width as straight
+  lines, as before. A wide survey never punched is refused before that question. So a survey wider than one read in
+  water no chart covers cannot be sent at all: a punch that finds no chart leaves it un-punched. Before this change that
+  question sent it.
+- `refreshNogo` judges a box's size before it waits for a read in flight, which is how T01's punch was refused. The punch
+  no longer depends on it. A Go-To, a transit or an Upload asked in the seconds after she is moved (the simulator's
+  spawn) still joins its box to the model of the water she left.
+- A survey of normal size added without a punch is uploaded as drawn, as before, with no word at Upload. Its row's tip
+  says NOT punched. T01's own area is of that size.
+- A wide survey whose lines run through unread squares carries no mark on its row once added. The banner and the line
+  under the card say it at the punch.
+- Start is not asked. A plan already aboard is not judged for surveys never trimmed, and the console's side has no rule:
+  a bare POST to `/api/cmd/upload` sends the saved plan (item 16's ground).
+- The boxes' features are not drawn. The chart layer and the NOGO zones show the model's box.
+- Each box's answer is parsed on the page's thread, and the merge, the punch's two models and the seabed walk of a dense
+  coast in several boxes run there in one piece (the record's `skin_ms` is the walk's time). Measured on synthetic
+  features only.
+- `patStrikeKey` still names the model's band and feature count. When the model is read again, the runs struck off a
+  punch cut on boxes no longer apply ("the chart was read again"), and a punch in flight is run again. The read kept
+  serves it.
+- The two manuals' PDFs were converted by LibreOffice in the agent's Linux workspace, as item 1's were.
+- `log_survives.py` 5d can fail by a race of its own (the hook's run, above). Not mended here: it is another topic.
+- Out of scope, untouched: sub-tiling the survey into tank-sized groups (item 10), ordering sections as one sweep (item
+  8), auto spacing from several soundings (item 9), full-throttle transits (item 17), the guard in the server (item 16),
+  the forecast cycle (item 6).
+
 ## 2026-12-21 — THE PREFLIGHT AT START: OPEN-WATER HOME, THE SORTIES, A ROC ON LAND, AND WHEN THE LOW-FUEL RETURN FIRES
 
 Item 1 of the corrective plan of 2026-12-21, priority 1 ("runs that start unsafely or run blind"): "Preflight at Start.
