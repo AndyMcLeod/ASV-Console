@@ -25,8 +25,9 @@ surveys develop a sub-tiling function that tiles the large survey into n tiles o
 include transits to and from home. This should reduce waypoint size to a value that is easily managed. In the path
 planner, allow the tiles to become new bounded areas that may be prioritized and ordered for logistical needs as
 determined by the user." And: "overnight proceed with this turn. Implement with your suggested responses. I will review
-in the morning." Made from master `d5ed60e` on the branch `feat/survey-tiles`. **It is NOT merged and NOT pushed: both
-wait on his word.**
+in the morning." Made from master `d5ed60e` on the branch `feat/survey-tiles`. **It is committed as `c81603c`, through the hook with every suite passing (its
+second run; the first is below), and merged to master and pushed at his word of 2026-12-22 ("merge feat/survey-tiles
+to master", "push master once it's merged").**
 
 **What it does.** The Survey tab's Area row has a **Tile** button. It cuts the bounded area on the card into the fewest
 tiles she can each leave HOME for, survey and come home from on one tank or charge, and asks before it changes

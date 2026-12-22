@@ -213,7 +213,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   plan wider than 2.0° is refused there (`static/js/punchboxes.js`, `punchChartOwn`, `untrimmedRefusal`,
   `tests/punch_boxes.js`).
 - **2026-12-21: a large survey area cut into tiles of one tank each** (the operator's words are in the archive's
-  entry; on the branch `feat/survey-tiles`, NOT merged: his word is awaited). The Area row's Tile cuts the bounded area
+  entry; merged to master from `feat/survey-tiles` at his word). The Area row's Tile cuts the bounded area
   on the card into the fewest tiles she can leave HOME for, survey and come home from on one tank (10% in hand beyond
   the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines; the tiles are
   rows of the area list, ordered like any. A survey added from a tile is marked `sortie: true`, and Upload sends one
