@@ -22,7 +22,8 @@ Four spans, after the handoffs written since:
 
 The operator, 2026-12-23: "On tile generation the numbering system should match the Area number: #1 on the list should
 be Tile 1, and so on." And: "The number should appear on the chart in the middle of the tile". Made from master
-`2b9c6b5` on the branch `fix/tile-numbers-list-order`.
+`2b9c6b5` on the branch `fix/tile-numbers-list-order`. **It is committed there as `d198fb9`, through the hook with every
+suite passing. It is NOT merged and NOT pushed: both wait on his word.**
 
 **What was wrong.** The tiles were numbered as they were cut (row by row across the lines) and then listed in the
 shortest run from HOME, so the first row of the list could be "tile 7". On the chart a listed tile carried its place
