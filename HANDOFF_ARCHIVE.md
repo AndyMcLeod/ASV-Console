@@ -24,9 +24,9 @@ Item 17 of the corrective plan of 2026-12-21. The operator, decision 3 of that p
 throttle. Even the longer (not turn) transits between lines within a survey pattern." Of item 17, 21 Dec: "Do item 17
 and then commit push and merge." The session measured the plan of the run that was watched and recommended leaving it
 (below); the operator, 22 Dec: "Do the change". Made from master `2b9c6b5` on the branch
-`feat/long-connector-transit`. **It is committed on that branch with the hook skipped, at the operator's standing word
-of 21 Dec for the plan's remaining items ("commit each remaining item to its own branch with the pre-commit hook
-skipped"); the push and the merge are at his word for item 17, above** (the hook's run, below).
+`feat/long-connector-transit`. **It is committed on that branch as `40c0e8b` with the hook skipped, at the operator's
+standing word of 21 Dec for the plan's remaining items ("commit each remaining item to its own branch with the
+pre-commit hook skipped"), and pushed and merged to master at his word for item 17, above** (the hook's run, below).
 
 **What was wrong.** A gap between two lines within four of the survey's median gaps is a reversal (`isReversalGap`),
 and all of it was flown at the Turn speed: `turnZoneM` measures a to a, about a line's length on a boustrophedon plan,
