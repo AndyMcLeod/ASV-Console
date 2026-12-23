@@ -18,6 +18,66 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-22 — A LONG LEG BETWEEN TWO LINES IS FLOWN AS A TRANSIT
+
+Item 17 of the corrective plan of 2026-12-21. The operator, decision 3 of that plan: "All transits run at full
+throttle. Even the longer (not turn) transits between lines within a survey pattern." Of item 17, 21 Dec: "Do item 17
+and then commit push and merge." The session measured the plan of the run that was watched and recommended leaving it
+(below); the operator, 22 Dec: "Do the change". Made from master `2b9c6b5` on the branch
+`feat/long-connector-transit`. **It is committed on that branch with the hook skipped, at the operator's standing word
+of 21 Dec for the plan's remaining items ("commit each remaining item to its own branch with the pre-commit hook
+skipped"); the push and the merge are at his word for item 17, above** (the hook's run, below).
+
+**What was wrong.** A gap between two lines within four of the survey's median gaps is a reversal (`isReversalGap`),
+and all of it was flown at the Turn speed: `turnZoneM` measures a to a, about a line's length on a boustrophedon plan,
+so "near a line end" is true the whole way across. Where the chart clip leaves two neighbors at different extents the
+reversal is a quarter arc, a straight of up to four and a half line spacings and a second quarter arc
+(`racetrackTurn`; probed: ends 1,459 m apart give 13 points with one leg of 1,400 m). A drawing added without a punch
+joins the two ends with one straight leg.
+
+**The measurement, and what the change is worth.** The T01 plan (411 m spacing, median gap 485 m, added without a
+punch) has 357 gaps in the reversal class, 198 km in all. 19 of them are over 1 km, 23 km in all, of about 15,000 km of
+lines. At 10 kn against 7 kn that is about half an hour. Another 17 gaps, 197 km, are hops and were already flown at
+the Transit speed. Nearly all the time is in the Transit speed itself, which is the operator's setting.
+
+**What it does.** A leg of a reversal longer than `LONG_CONNECTOR_M` (1,000 m) is flown at the transit role while she
+is on it (`turnLegLong`): the route leg her waypoint index counts into. `accumLineTime` writes it onto the open turn's
+record (`long`) and `currentActivity` reads the role off it, with the detail "on a long leg between lines (off line
+N)". The arcs either side stay the turn's. The per-leg table (`routeSpeedKeys`: the governor's lead, the guard's
+look-ahead, the fuel walk, Upload's corner walk) keys the leg at the Transit speed, and the estimate
+(`committedRoleLengths`) bills it as a transit.
+
+**Decided here** (the operator's to change, each one line):
+1. 1,000 m, the plan's own example ("longer than a set length (for example 1 km)").
+2. The leg, not the gap. A gap made a transit outright would fly its two arcs at the Transit speed, and they are
+   built at the Turn speed's radius: the fault recorded at `reversalScaleM`. `isReversalGap` is not changed.
+3. A leg of exactly 1,000 m is the turn's.
+4. Never on a reversal that only fitted at the slow radius (`slow_turn_out`): that one is flown at LOW throughout.
+5. The record stays one turn record. The LINES card is not changed: a turn's row still times the whole gap.
+6. The Transit speed is not forced and its default is not changed. For every transit at full throttle the operator
+   sets Transit kn (Route rules) to the hull's highest speed; a saved plan keeps the speed it has.
+
+**Tests.** `tests/survey_transit_roles.js` 18-18h, eight checks, 48 in the suite: the roles leg by leg along a
+staggered reversal (survey, turn, transit, turn, survey), one turn record, a 990 m and a 1,000 m leg left the turn's,
+the slow-radius reversal, the answer where the page cannot name her leg, a drawing added without a punch, the per-leg
+table, and the estimate. Nineteen seeded faults on sidecar copies, one change each, all caught (the suite's last
+lines list them); a twentieth crashed the suite and is not counted. The 21 other suites that lift those functions
+pass.
+
+**Left, and open.**
+- Not flown in the simulator and not run on the operator's PC: the page's own functions were driven in Node.
+- This session was not linked to the operator's PC, so the PC's copy could not be read. The work was made from
+  GitHub's master.
+- By reading, not by measurement: on a hull the governor has no lead for (`leadSpeedKey` null), she meets the arc
+  after the long leg at the Transit speed and is slowed there, as she is where a hop meets a line.
+- A reversal's leg of 1 km or less is still flown at the Turn speed. On T01 that is 338 of the 357, 174 km.
+
+**The hook's suites, run on the staged change in the session's Linux workspace under Python 3.11:** 214 of 217 passed,
+`survey_transit_roles.js` 48 of 48. The three that failed are the three that fail in that workspace on master, for
+reasons of the workspace: `log_survives.py` 18, 18b, 19 and 20 (Linux keeps a killed console's port for 60 s),
+`mission_record.py` 4b (its temp folder is outside the home folder) and `storage_watch.py`'s clean-up (`os.rmdir` on a
+Linux symlink). The entry below this one records every suite passing on the operator's PC for the commit before.
+
 ## 2026-12-21 — A LARGE SURVEY AREA CUT INTO TILES OF ONE TANK EACH, LISTED AS AREAS, ONE SORTIE SENT AT A TIME
 
 The operator, 2026-12-21: "Uploads for large surveys are getting blocked because waypoints exceed 20,000. For large

@@ -2416,8 +2416,13 @@ function routeSpeedKeys(route){
   const keyOf = p => p.lat + "," + p.lon;
   const isTurn = p => !!p && !hopPts.has(keyOf(p)) && (p.turn || turnPts.has(keyOf(p)));
   const isSlow = p => !!p && slowPts.has(keyOf(p));
+  // ⚠ A LONG LEG OF A REVERSAL IS A TRANSIT (2026-12-22, turnLegLong - the governor's own rule, so the lead reads the
+  // speed she is flown at): never where the reversal only fitted at the slow radius.
+  const longM = typeof LONG_CONNECTOR_M === "number" ? LONG_CONNECTOR_M : Infinity;
   return i => { const a = route[i-1], b = route[i]; if(!a || !b) return null;
-    if(isTurn(a) || isTurn(b)) return (isSlow(a) || isSlow(b)) ? "low" : roleSpeed("turn");
+    if(isTurn(a) || isTurn(b)){
+      if(isSlow(a) || isSlow(b)) return "low";
+      return (longM < Infinity && distTo(a, b) > longM) ? roleSpeed("transit") : roleSpeed("turn"); }
     if(legIsLine(a, b)) return roleSpeed("survey");
     return roleSpeed("transit"); };
 }
@@ -10837,6 +10842,33 @@ function reversalScaleM(k){
 // ⚠ AND A GAP BETWEEN TWO SURVEYS IS NEVER A REVERSAL (2026-10-02), however close the next survey's first line lies:
 // his rule names the leg "to the next survey" a transit outright. Two surveys drawn side by side used to make that
 // leg a turn whenever it fell inside four reversals' span.
+// A LONG LEG BETWEEN TWO LINES IS A TRANSIT, NOT PART OF THE TURN (2026-12-22, item 17 of the corrective plan of
+// 2026-12-21). The operator, decision 3 of that plan: "All transits run at full throttle. Even the longer (not turn)
+// transits between lines within a survey pattern."
+//
+// A gap within four of the survey's median gaps is a reversal (isReversalGap, below), and all of it was flown at the
+// TURN speed: turnZoneM measures a to a, about a line's length on a boustrophedon plan, so "near a line end" is true
+// the whole way across. Where the chart clip leaves two neighbors at different extents the reversal is a quarter arc,
+// a straight of up to four and a half line spacings and a second quarter arc (core_turns.js racetrackTurn); a drawing
+// added without a punch joins the two ends with one straight leg. On the plan of the run that was watched (T01: 411 m
+// spacing, median gap 485 m, added without a punch) 19 reversals were over 1 km, 23 km in all, at the turn speed.
+//
+// THE LEG, NOT THE GAP. A gap made a transit outright would fly its two arcs at the transit speed, and they are built
+// at the TURN speed's radius - the fault recorded at reversalScaleM ("flown at the TRANSIT speed on a turn built at the
+// turn radius"). So the reversal stays a reversal, its record stays one turn record, and only the ROLE changes while
+// the leg she is on is a long one: the route leg her waypoint index counts into, longer than LONG_CONNECTOR_M. The arcs'
+// legs are a few meters each (arcStepFor), so they stay the turn's. The per-leg table agrees (routeSpeedKeys), so the
+// governor's lead slows her ahead of the second arc as it does ahead of any slower leg, and the estimate bills the
+// leg as a transit (committedRoleLengths).
+// ⚠ NEVER on a reversal that only fitted at the slow radius (`slow_turn_out`): that one is flown at LOW throughout
+// (speedGovernor), and it is in tight water.
+const LONG_CONNECTOR_M = 1000;
+function turnLegLong(k){
+  if(((mission.lines || [])[k] || {}).slow_turn_out) return false;
+  const rr = indexedRoute() || [], idx = window._wpIndex || 0;
+  if(idx < 1 || idx >= rr.length) return false;
+  return distTo(rr[idx-1], rr[idx]) > LONG_CONNECTOR_M;
+}
 function isReversalGap(k){
   const L = mission.lines; if(!L || k < 0 || k+1 >= L.length) return false;
   if((L[k].sv || "") !== (L[k+1].sv || "")) return false;
@@ -11197,6 +11229,10 @@ function accumLineTime(){
       // we're near a line end: a between-lines maneuver (teardrop / routed turn) = a turn
       if(curTurn<0){ curTurn=turnSeg.length; turnSeg.push({from:lastRunLine, to:-1, sec:0}); }
       turnSeg[curTurn].sec+=dt;
+      // ... and a LONG leg of it is a transit (turnLegLong, 2026-12-22): the record is still the turn's, and
+      // currentActivity reads the role off it. Written only where it is true, so every other record is as it was.
+      const longNow = typeof turnLegLong === "function" && turnLegLong(lastRunLine);
+      if(longNow) turnSeg[curTurn].long = true; else if(turnSeg[curTurn].long) turnSeg[curTurn].long = false;
     } else if(curTurn>=0){
       // ⚠⚠ AND THIS IS THE BRANCH THAT WAS MISSING. `curTurn` was cleared ONLY when a line
       // was ENTERED, so the first frame near a line end opened a turn that then survived
@@ -11419,6 +11455,10 @@ function currentActivity(){
     }
     if(curTurn >= 0){
       const t = turnSeg[curTurn] || {};
+      // A LONG LEG OF A REVERSAL IS A TRANSIT (2026-12-22, turnLegLong): the operator's "longer (not turn) transits
+      // between lines". accumLineTime says when she is on one; the arcs either side of it are the turn below.
+      if(t.long) return {activity:"transiting", surveying:false, role:"transit",
+                         detail:"on a long leg between lines" + (t.from>=0 ? " (off line " + lineNo(t.from) + ")" : "")};
       return {activity:"transiting", surveying:false, role:"turn",
               detail:"turning between lines" + (t.from>=0 ? " (off line " + lineNo(t.from) + ")" : "")};
     }
@@ -28586,7 +28626,9 @@ function committedRoleLengths(){
     R.survey += distTo(wps[idx[k]], wps[idx[k]+1]);
     if(k+1 < L.length){
       const role = isReversalGap(k) ? "turn" : "transit";      // ← the one rule, shared
-      for(let i=idx[k]+2; i<=idx[k+1]; i++) R[role] += distTo(wps[i-1], wps[i]);
+      // ... and a long leg of a reversal is billed as the transit it is flown as (turnLegLong, 2026-12-22)
+      const longM = (role === "turn" && typeof LONG_CONNECTOR_M === "number" && !L[k].slow_turn_out) ? LONG_CONNECTOR_M : Infinity;
+      for(let i=idx[k]+2; i<=idx[k+1]; i++){ const d = distTo(wps[i-1], wps[i]); R[d > longM ? "transit" : role] += d; }
     }
   }
   return R;

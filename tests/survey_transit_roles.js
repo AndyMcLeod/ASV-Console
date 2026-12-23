@@ -108,6 +108,9 @@ eval([
   grabDecl("LINE_PART_OFFSET_M"), grabDecl("_drawnLines"), grab("linePartContinues"), grab("drawnLines"),
   grab("lineNo"), grab("lineCount"), grab("linePartTxt"),
   grab("reversalScaleM"), grab("isReversalGap"),
+  // a long leg between two lines is a transit (2026-12-22): the rule, its constant, and the per-leg table that must agree
+  grabDecl("LONG_CONNECTOR_M"), grab("turnLegLong"), grab("legIsLine"), grab("routeSpeedKeys"),
+  "function __longM(){ return LONG_CONNECTOR_M; }",
   grab("indexedRoute"), grab("currentLegLine"), grab("lineOfLeg"), grab("onLineM"), grab("accumLineTime"),
   // linePhase splits a committed line into lead-in / coverage / lead-out; currentActivity
   // asks it before reporting coverage. The fixtures here carry no lead, so every line is
@@ -680,6 +683,124 @@ plan();
                      + R17.transit.toFixed(0) : "null") + "; the old walk: " + oldWalk());
 }
 
+
+// --- 18-18h. A LONG LEG BETWEEN TWO LINES IS A TRANSIT, NOT PART OF THE TURN (2026-12-22) ------------------------- //
+// Item 17 of the corrective plan of 2026-12-21. The operator: "All transits run at full throttle. Even the longer (not
+// turn) transits between lines within a survey pattern." A gap within four median gaps is a reversal and all of it was
+// flown at the turn speed. Where two neighbors end at different extents the reversal is two short arcs and one long
+// straight (the page's racetrack turn); a drawing added without a punch joins the ends with one straight leg. The
+// leg longer than LONG_CONNECTOR_M is flown as a transit; the arcs stay the turn's, and so does the record.
+{
+  // 411 m spacing, 3 km lines. Line 2 starts 1,400 m further east than line 1 ends: the gap is 1,459 m, under four
+  // times the 411 m median, so it is a reversal. Its turn: a short arc, a straight `longM` long, and a wider arc in.
+  const reversal = (longM) => {
+    const L = [[P(0, 0), P(0, 3000)], [P(411, 3000 + longM), P(411, 0)], [P(822, 0), P(822, 3000)],
+               [P(1233, 3000), P(1233, 0)], [P(1644, 0), P(1644, 3000)]];
+    const x = 3036 + longM;
+    const turn = [P(36, 3036), P(36, x), P(100, x + 64), P(250, x + 84), P(380, x + 14)].map((p) => ({ ...p, turn: true }));
+    return { L, turn, chain: [L[0][0], L[0][1], ...turn, L[1][0], L[1][1], ...L.slice(2).flatMap(([a, b]) => [a, b])] };
+  };
+  // fly line 1, the reversal leg by leg, and onto line 2; the role seen on each leg, in order
+  const flown = (over, longM) => {
+    const g = reversal(longM == null ? 1400 : longM);
+    plan({ lines: g.L.map(([a, b], k) => ({ a, b, ...(over && k === 0 ? over : {}) })), waypoints: g.chain });
+    const en = (p) => [(p.lat - LAT0) * M_PER_DEG_LAT, (p.lon - LON0) * MLON];
+    const legs = [];
+    for (let wp = 1; wp <= 8; wp++) {
+      const seen = fly(en(g.chain[wp - 1]), en(g.chain[wp]), wp, 16);
+      legs.push(seen.join("/"));
+    }
+    return { legs, g, turns: JSON.parse(JSON.stringify(turnSeg)) };
+  };
+  const a = flown();
+  // the activity's own words while she is half way along the long leg
+  const mid = (() => {
+    const g = reversal(1400);
+    plan({ lines: g.L.map(([p, q]) => ({ a: p, b: q })), waypoints: g.chain });
+    fly([0, 0], [0, 3000], 1, 16); tick(18, 3018, 45, 2);
+    const role = tick(36, 3736, 90, 3);
+    return { role, act: currentActivity() };
+  })();
+  check("18. A LONG LEG OF A REVERSAL IS FLOWN AS A TRANSIT: the gap is still a reversal (1,459 m against four times the "
+        + "411 m median), the line is the survey's, the short arc out of it the turn's, the 1,400 m straight a TRANSIT, "
+        + "the arc into the next line the turn's again, and the next line the survey's",
+        () => isReversalGap(0) && Math.abs(__scale() - 411) < 2 && __longM() === 1000
+              && a.legs[0] === "survey" && a.legs[1] === "turn" && a.legs[2] === "transit"
+              && a.legs.slice(3, 7).every((r) => r === "turn") && /survey$/.test(a.legs[7]),
+        () => "legs 1-8: " + a.legs.join(" | "));
+  check("18b. ... AND IT IS STILL ONE TURN IN THE RECORD: one turn record for the gap, from line 1 into line 2, its "
+        + "seconds the whole way across - no second record opened by the long leg, and the activity says where she is",
+        () => a.turns.length === 1 && a.turns[0].from === 0 && a.turns[0].to === 1 && a.turns[0].sec > 15
+              && mid.role === "transit" && mid.act.role === "transit" && mid.act.activity === "transiting"
+              && mid.act.surveying === false && mid.act.detail === "on a long leg between lines (off line 1)",
+        () => a.turns.length + " turn record(s) " + JSON.stringify(a.turns) + "; mid-leg: " + mid.act.detail);
+  const short = flown(null, 990), edge = flown(null, 1000);
+  check("18c. A LEG OF 1 km OR LESS STAYS THE TURN'S: the same reversal with a 990 m straight, and one of exactly "
+        + "1,000 m, are flown at the turn role throughout",
+        () => short.legs.slice(1, 7).every((r) => r === "turn") && edge.legs.slice(1, 7).every((r) => r === "turn")
+              && !short.turns.some((t) => "long" in t) && !edge.turns.some((t) => "long" in t),
+        () => "990 m: " + short.legs.slice(1, 7).join(" | ") + "; 1,000 m: " + edge.legs.slice(1, 7).join(" | "));
+  const slow = flown({ slow_turn_out: true });
+  check("18d. NEVER ON A REVERSAL THAT ONLY FITTED AT THE SLOW RADIUS: with slow_turn_out on the line before it, the "
+        + "1,400 m leg is the turn's, so the governor's LOW stands the whole way across",
+        () => slow.legs.slice(1, 7).every((r) => r === "turn"),
+        () => "legs 2-7: " + slow.legs.slice(1, 7).join(" | "));
+  // The rule reads the route leg her waypoint index counts into. Where this page cannot name that leg it must answer
+  // "not long": the governor stands down on such a page, and "cannot say" must never read as the faster speed.
+  const cannot = (() => {
+    const g = reversal(1400);
+    plan({ lines: g.L.map(([p, q]) => ({ a: p, b: q })), waypoints: g.chain });
+    window._wpIndex = 3; const onIt = turnLegLong(0);
+    window._wpIndex = 0; const before = turnLegLong(0);
+    window._wpIndex = g.chain.length; const past = turnLegLong(0);
+    window._wpIndex = 3; S.wp_total = 999; const noRoute = turnLegLong(0), route = indexedRoute();
+    return { onIt, before, past, noRoute, route };
+  })();
+  check("18e. WHERE THE PAGE CANNOT NAME HER LEG THE RULE ANSWERS \"NOT LONG\": true on the 1,400 m leg; false before "
+        + "the first waypoint, past the last, and with a route this page does not hold (indexedRoute null)",
+        () => cannot.onIt === true && cannot.before === false && cannot.past === false && cannot.noRoute === false
+              && cannot.route === null,
+        () => "on the leg " + cannot.onIt + "; before " + cannot.before + "; past " + cannot.past + "; no route " + cannot.noRoute);
+  // a drawing added without a punch: no turn points, the two ends joined by one straight leg of 1,459 m
+  const bare = (() => {
+    const g = reversal(1400);
+    plan({ lines: g.L.map(([p, q]) => ({ a: p, b: q })), waypoints: g.L.flatMap(([p, q]) => [p, q]) });
+    const on = fly([0, 0], [0, 3000], 1, 16), across = fly([0, 3000], [411, 4400], 2, 16);
+    return { on: on.join("/"), across: across.join("/"), rev: isReversalGap(0) };
+  })();
+  check("18f. A DRAWING ADDED WITHOUT A PUNCH: the two line ends 1,459 m apart are joined by one straight leg, the gap "
+        + "is a reversal, and the leg is flown as a transit",
+        () => bare.rev && bare.on === "survey" && bare.across === "transit",
+        () => "line 1: " + bare.on + "; the leg across: " + bare.across);
+  // THE PER-LEG TABLE (routeSpeedKeys): what the governor's lead, the guard's look-ahead, the fuel walk and Upload's
+  // corner walk read. It must name the speed she is flown at.
+  const keys = (over, longM) => {
+    const g = reversal(longM == null ? 1400 : longM);
+    plan({ lines: g.L.map(([p, q], k) => ({ a: p, b: q, ...(over && k === 0 ? over : {}) })), waypoints: g.chain });
+    const keyAt = routeSpeedKeys(mission.waypoints);
+    return [1, 2, 3, 4, 5, 6, 7, 8].map((i) => keyAt(i));
+  };
+  const k1400 = keys(), k990 = keys(null, 990), kSlow = keys({ slow_turn_out: true });
+  check("18g. THE PER-LEG TABLE AGREES: the line at the survey speed, the arcs at the turn speed, the 1,400 m leg at "
+        + "the TRANSIT speed; a 990 m leg at the turn speed; and every leg of a slow-radius reversal at LOW",
+        () => k1400.join() === "survey,low,high,low,low,low,low,survey" && k990.join() === "survey,low,low,low,low,low,low,survey"
+              && kSlow.slice(1, 7).every((k) => k === "low"),
+        () => "1,400 m: " + k1400.join(",") + "; 990 m: " + k990.join(",") + "; slow: " + kSlow.join(","));
+  const R1400 = (() => { const g = reversal(1400);
+    plan({ lines: g.L.map(([p, q]) => ({ a: p, b: q })), waypoints: g.chain }); return committedRoleLengths(); })();
+  const Rslow = (() => { const g = reversal(1400);
+    plan({ lines: g.L.map(([p, q], k) => ({ a: p, b: q, ...(k === 0 ? { slow_turn_out: true } : {}) })), waypoints: g.chain });
+    return committedRoleLengths(); })();
+  check("18h. THE ESTIMATE BILLS IT AS IT IS FLOWN: the 1,400 m leg is in the plan's TRANSIT meters and out of its turn "
+        + "meters; on a slow-radius reversal it stays in the turn's; the three totals still account for the whole chain",
+        () => R1400 && Rslow && Math.abs(R1400.transit - 1400) < 1 && Math.abs((Rslow.turn - R1400.turn) - 1400) < 1
+              && Math.abs(Rslow.transit) < 1 && Math.abs(R1400.survey - 16400) < 5
+              && Math.abs((R1400.survey + R1400.turn + R1400.transit) - (Rslow.survey + Rslow.turn + Rslow.transit)) < 1,
+        () => R1400 ? "transit " + R1400.transit.toFixed(0) + " m, turn " + R1400.turn.toFixed(0) + " m, survey "
+                      + R1400.survey.toFixed(0) + " m; slow-radius: transit " + Rslow.transit.toFixed(0) + " m, turn "
+                      + Rslow.turn.toFixed(0) + " m" : "null");
+}
+
 console.log("\n" + (fails ? fails + " CHECK(S) FAILED" : "all " + ran + " checks passed"));
 process.exit(fails ? 1 : 0);
 
@@ -713,3 +834,18 @@ process.exit(fails ? 1 : 0);
 //   * "zeros instead of null" survived because committedRoleLengths refuses in TWO places
 //     and check 13 only ever reached one of them. Both are asserted now, and the runner
 //     carries a mutation for each.
+
+// AND NINETEEN MORE for 18-18h (2026-12-22, a long leg between two lines is a transit), each a one-change sidecar copy:
+//   turnLegLong never true                                  -> 18, 18b, 18e, 18f
+//   turnLegLong always true                                 -> 6, 6c, 7d, 16b, 18, 18c
+//   >= with 15 m of slack instead of >                      -> 18c
+//   LONG_CONNECTOR_M 500 / 2000                             -> 18, 18c, 18g / 18, 18b, 18e, 18f, 18g, 18h
+//   slow_turn_out not read by the rule                      -> 18d
+//   true where her waypoint index names no leg              -> 18e
+//   the leg before hers measured                            -> 18, 18b, 18c, 18e
+//   accumLineTime never sets the flag / never clears it     -> 18, 18b, 18f / 18
+//   the flag written on every turn record                   -> 18c
+//   currentActivity ignores the flag / answers role "turn"  -> 18, 18b, 18f
+//   routeSpeedKeys keys the leg as the turn / every turn leg as a transit / reads slow last -> 18g
+//   committedRoleLengths bills the leg as the turn / as survey / on a slow-radius reversal  -> 18h
+// 19 of 19 killed. (A twentieth, a second record opened for the long leg, crashed the suite and is not counted.)

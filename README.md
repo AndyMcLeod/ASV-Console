@@ -270,7 +270,13 @@ card is resizable and remembers its size):
   The gap between two consecutive lines is a reversal when it is within four times the plan's
   own median end-to-start gap, and a transit otherwise — so a gap where a line was struck or
   dropped (two or three times the spacing) is still flown as the reversal it is, while a hop
-  to another region, which is many times it, is flown as a transit. The committed plan's
+  to another region, which is many times it, is flown as a transit. **A long leg of a reversal
+  is a transit too**: where two neighboring lines end at different extents the reversal has a
+  straight between its two arcs, and a drawing added without a punch joins the two ends with
+  one straight leg. A leg of more than 1 km is flown at the transit speed while she is on it;
+  the arcs stay at the turn speed, and a reversal that only fitted at the slow radius is flown
+  at the low speed throughout. For every transit at full throttle, set **Transit kn** (Route
+  rules) to the hull's highest speed. The committed plan's
   duration estimate is billed by the same rule, which is why the vessel card's **Survey** row
   can read `@ survey/low/high`: each part of the run is timed at the speed it will be run at.
 
