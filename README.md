@@ -2449,7 +2449,8 @@ plain. `tests/path_card.js` 15.
    whole lines, and across them where a band is still too long. It asks first. The tiles are
    listed under the Area row as areas of their own (an area of a list is replaced by its
    tiles where it stood), in the shortest run from HOME, and are moved with ↑ ↓, loaded or
-   removed like any listed area. A survey added from a tile is marked **⛽ new sortie**: Upload
+   removed like any listed area. They are numbered in the order they are listed (row 1 is
+   tile 1), and each tile's number is written on the chart in the middle of the tile. A survey added from a tile is marked **⛽ new sortie**: Upload
    sends one sortie at a time and names the survey that waits, and that row's **Upload from**
    sends the next once she is home and refueled. The row's **Sortie** button sets or clears
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the

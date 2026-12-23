@@ -18277,13 +18277,13 @@ async function tileAreaAsked(){
   finally{ tileBusy = false; }
 }
 /** The tiles made rows of the area list - in place of the listed area they were cut from (`card`), else as a list of
- *  their own - in the shortest run from HOME, and the first put on the card. The name of the tile loaded, or "". */
+ *  their own - in the shortest run from HOME and numbered in it, and the first put on the card. The name of the tile loaded, or "". */
 function tilesToList(plan, inp, card){
   const fr = inp.fr, n = plan.tiles.length, base = card ? (card.name || card.id) : "";
   const r7 = (v) => Math.round(v * 1e7) / 1e7;
   const stem = card && (card.id + ".T" + n).length <= 32 ? card.id + ".T" : "T";
   const spOk = inp.spacingM >= 0.1 && inp.spacingM <= 10000;
-  const rows = plan.tiles.map((t, i) => {
+  const cut = plan.tiles.map((t, i) => {
     const hp = t.holes.map(h => boundaryHoles[h]).filter(Boolean).map(h => h.map(p => ({lat: p.lat, lon: p.lon})));
     return Object.assign({id: stem + (i + 1), name: tileName(base, i + 1),
                           pts: t.ring.map(p => { const q = fr.fromEN(p.e, p.n); return {lat: r7(q.lat), lon: r7(q.lon)}; }),
@@ -18291,7 +18291,14 @@ function tilesToList(plan, inp, card){
                           tile: {k: i + 1, of: n, line_m: Math.round(t.lineM), wpts: t.wpts, share: +t.share.toFixed(3), kind: inp.model.kind}},
                          hp.length ? {holes_pts: hp} : {}, spOk ? {spacing: Math.round(inp.spacingM * 1000) / 1000} : {});
   });
-  const ids = new Set(rows.map(r => r.id)), run = areaRunOrder(rows, inp.home);
+  // A TILE'S NUMBER IS ITS PLACE IN THE LIST AS IT IS MADE (the operator, 2026-12-23: "#1 on the list should be Tile 1,
+  // and so on"): the tiles are put in the shortest run from HOME first, and numbered in that order. The cut's own order
+  // (row by row across the lines) is not one anybody surveys in.
+  const rows = areaRunOrder(cut, inp.home).map((id, j) => {
+    const r = cut.find(c => c.id === id);
+    return Object.assign({}, r, {id: stem + (j + 1), name: tileName(base, j + 1), tile: Object.assign({}, r.tile, {k: j + 1})});
+  });
+  const ids = new Set(rows.map(r => r.id)), run = rows.map(r => r.id);
   const carry = (pat.A && pat.C ? areaCarryOf(pat) : null) || (areaList && areaList.carry) || null;
   if(card && areaList){
     // IN PLACE OF THE AREA THEY WERE CUT FROM: its row stays in the list's file (importing the file again lists it
@@ -18695,6 +18702,7 @@ function renderAreaList(){
           + `<button class="ctl small" id="bnd_lr${i}_x" data-act="x" title="REMOVE it from the list: it is not surveyed from here (importing the file again brings it back). A survey already made from it stays in the plan.\nMore: Operations manual 9.3 Constraining the area">Remove</button></span>`)
         + `</div>`; }).join("") + `</div>`;
 }
+const TILE_LABEL_PX = 16;                          // a tile's number on the chart: larger than an area's 12 px
 /** The list's other areas on the chart, dashed on a dark casing, the band inside their edge (skipped on an area too
  *  small on the chart to hold it), each with its number in the run order; one already in the plan dimmed - the one on
  *  the card is drawn by drawBoundary. Only on BOUNDED, and with the area shown. */
@@ -18704,11 +18712,23 @@ function drawAreaList(toScreen){
   const card = areaOnCard(), inPlan = areaInPlan(), byId = new Map(L.rows.map(r => [r.id, r]));
   const {w, h} = viewSize();
   ctx.save(); ctx.font = "bold 12px Consolas,monospace";
+  // A TILE'S OWN NUMBER, IN THE MIDDLE OF THE TILE (the operator, 2026-12-23: "The number should appear on the chart in
+  // the middle of the tile"): the number in its name, which is its place in the list as the tiles were made, larger
+  // than an area's and centered on the tile's middle - on the tile on the card too, which draws nothing else here. In
+  // a list that also holds areas that are not tiles it reads T3, so it is not taken for an area's place in the run.
+  const isTile = (r) => typeof tileOk === "function" && !!r && tileOk(r.tile);
+  const allTiles = L.order.every(id => isTile(byId.get(id)));
+  const tileLabel = (r, m, done) => {
+    ctx.save(); ctx.font = "bold " + TILE_LABEL_PX + "px Consolas,monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = AREA_INK; fillHaloed((allTiles ? "" : "T") + r.tile.k + (done ? " ✓" : ""), m.x, m.y);
+    ctx.restore();
+  };
   L.order.forEach((id, i) => {
-    const r = byId.get(id); if(!r || r === card) return;
+    const r = byId.get(id); if(!r || (r === card && !isTile(r))) return;
     const f = areaFacts(r), nw = toScreen(f.N, f.W), se = toScreen(f.S, f.E);
     if(se.x < 0 || se.y < 0 || nw.x > w || nw.y > h) return;          // off the chart (a region's list)
     const m = toScreen(f.mid.lat, f.mid.lon), done = inPlan.has(id);
+    if(r === card){ ctx.globalAlpha = 1; tileLabel(r, m, done); return; }                  // its outline is drawBoundary's
     // its outline as ONE path, a corner within a pixel and a half of the last one drawn left out (a region's areas are
     // thousands of corners, most of them under a pixel apart zoomed out)
     const scr = [];
@@ -18719,6 +18739,7 @@ function drawAreaList(toScreen){
     ctx.globalAlpha = done ? 0.5 : 1;
     if(se.x - nw.x > 4 * AREA_BAND_PX && se.y - nw.y > 4 * AREA_BAND_PX) areaBand(path, AREA_BAND_PX, AREA_BAND);
     path(); strokeCased(AREA_INK, 2, [10, 4]);                     // a dash no other line on the chart draws
+    if(isTile(r)){ tileLabel(r, m, done); return; }
     ctx.fillStyle = AREA_INK; fillHaloed(String(i + 1) + (done ? " ✓" : ""), m.x - 7, m.y + 4);
   });
   ctx.restore();

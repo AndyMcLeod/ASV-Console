@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-22)
+## Where things stand (2026-12-23)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -216,7 +216,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   entry; merged to master from `feat/survey-tiles` at his word). The Area row's Tile cuts the bounded area
   on the card into the fewest tiles she can leave HOME for, survey and come home from on one tank (10% in hand beyond
   the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines; the tiles are
-  rows of the area list, ordered like any. A survey added from a tile is marked `sortie: true`, and Upload sends one
+  rows of the area list, ordered like any, numbered in the order they are listed (row 1 is tile 1) with each number
+  written on the chart in the middle of its tile (2026-12-23, `drawAreaList`, 6o-6r). A survey added from a tile is
+  marked `sortie: true`, and Upload sends one
   sortie at a time (`static/js/surveytiles.js`, `tileAreaAsked`, `tilesToList`, `sortieSplit`,
   `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6). An estimate in still water: Punch Out makes each plan.
 - **2026-12-22: a long leg between two lines is flown as a transit** (item 17 of the corrective plan of 2026-12-21;
