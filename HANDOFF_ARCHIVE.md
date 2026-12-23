@@ -18,6 +18,41 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-23 — THE TILES ARE NUMBERED IN THE ORDER THEY ARE LISTED, AND EACH NUMBER IS WRITTEN IN THE MIDDLE OF ITS TILE
+
+The operator, 2026-12-23: "On tile generation the numbering system should match the Area number: #1 on the list should
+be Tile 1, and so on." And: "The number should appear on the chart in the middle of the tile". Made from master
+`2b9c6b5` on the branch `fix/tile-numbers-list-order`.
+
+**What was wrong.** The tiles were numbered as they were cut (row by row across the lines) and then listed in the
+shortest run from HOME, so the first row of the list could be "tile 7". On the chart a listed tile carried its place
+in the run in the small figure every listed area has, and the tile on the card carried none.
+
+**What it does now.** `tilesToList` puts the tiles in the shortest run first and numbers them in that order: id, name
+and `tile.k` are the row's place in the list as it is made. `drawAreaList` writes a tile's own number centered on its
+middle, 16 px (`TILE_LABEL_PX`), on the card's tile too, with ✓ and dimmed once its survey is in the plan.
+
+**Decided here, each one line to change:**
+
+1. The number is given at generation and then stays with the tile: moving a row with ↑ ↓ does not rename it, because
+   the surveys already added are named after their tiles.
+2. Tiles that replace an area of a longer list are numbered 1, 2, 3 in their own order in that list; they cannot also
+   be the list's row numbers. In such a list the chart writes T1, T2 for tiles, so a tile's number is not taken for an
+   area's place in the run. In a list of tiles alone it is the bare number.
+3. The middle is the one the list already keeps for an area (`areaFacts`); for a strongly concave tile it can lie
+   outside the tile's water.
+
+**Proven by mutation** (a sidecar of the page, one change at a time): 13 mutants, all caught - the numbering by
+6o (four: id, name, k, all three), the drawing by 6p-6r (nine: not centered, the old offset, the card's tile not
+written, the list place for the number, no T, T never, the dimming carried onto the card's tile, the size, the area's
+figure written as well).
+
+**Not verified:** not looked at in a browser; the drawing was checked through the page's own `drawAreaList` over a
+canvas that records what is written.
+
+**Files:** `static/asv.html`, `tests/survey_tiles.js` (6o-6r), `.githooks/pre-commit`, `README.md`, the operations
+manual (9.3.5) and the technical manual (8.4.6).
+
 ## 2026-12-21 — A LARGE SURVEY AREA CUT INTO TILES OF ONE TANK EACH, LISTED AS AREAS, ONE SORTIE SENT AT A TIME
 
 The operator, 2026-12-21: "Uploads for large surveys are getting blocked because waypoints exceed 20,000. For large

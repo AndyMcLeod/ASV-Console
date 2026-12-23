@@ -27,7 +27,8 @@
 //           holes; a concave area; a corner too small for a line
 //   4-4b    the sortie an Upload sends (sortieSplit)
 //   5-5g    the words, each exactly
-//   6-6k    the page: Tile on an area drawn makes a list of its tiles, on a listed area replaces it in the list;
+//   6-6r    the page: Tile on an area drawn makes a list of its tiles, on a listed area replaces it in the list;
+//           the tiles numbered in the order they are listed, each number written on the chart in its tile's middle;
 //           canceled, nothing changes; an area that fits is left; what is refused; the spacing asked for, not one
 //           raised to fit the line cap; Add to plan marks a tile's survey a new sortie, and no other; the Sortie button
 //   7-7c    the wiring: the button, the list's row, the survey's row, Upload's cut and the waypoint refusal's advice
@@ -465,6 +466,66 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
   properties: { name }, geometry: { type: "Polygon", coordinates: [ring.concat([ring[0]]).map((p) => [p.lon, p.lat])] } })) });
 
 (async () => {
+  // ── 6p-6r. a tile's number on the chart, in the middle of the tile ─────
+  {
+    // the page's own drawAreaList over a canvas that records what is written: screen x is the longitude, y the latitude
+    const box = (x, y, s) => [{ lat: y, lon: x }, { lat: y, lon: x + s }, { lat: y + s, lon: x + s }, { lat: y + s, lon: x }];
+    const tileRow = (k, x) => ({ id: "T" + k, name: "tile " + k, pts: box(x, 100, 100), tile: { k, of: 3, line_m: 1000, share: 0.5, kind: "fuel" } });
+    const draw = (rows, order, cardId, planIds) => {
+      const texts = [], state = { font: "", textAlign: "start", textBaseline: "alphabetic", globalAlpha: 1, fillStyle: "" }, stack = [];
+      const ctx = new Proxy(state, { get: (t, k) => k in t ? t[k]
+        : k === "save" ? () => stack.push({ ...t }) : k === "restore" ? () => Object.assign(t, stack.pop())
+        : k === "fillText" ? (s, x, y) => texts.push({ s, x, y, font: t.font, align: t.textAlign, base: t.textBaseline, alpha: t.globalAlpha, ink: t.fillStyle })
+        : () => {} });
+      const ink = (H.match(/^const AREA_INK = [^\n]+$/m) || [""])[0], px = (H.match(/^const TILE_LABEL_PX = \d+;/m) || [""])[0];
+      new Function("ctx", "rows", "order", "cardId", "planIds",
+        "let surveyBounded = true, boundaryShow = true, mode = 'pan';" + ink + px + "const PASSAGE_CASING = '#000';"
+        + "const areaList = {order, rows}, toScreen = (lat, lon) => ({x: lon, y: lat}), viewSize = () => ({w: 2000, h: 800});"
+        + "const areaOnCard = () => rows.find((r) => r.id === cardId) || null, areaInPlan = () => new Map(planIds.map((id) => [id, {}]));"
+        + "const areaFacts = (r) => { const ys = r.pts.map((p) => p.lat), xs = r.pts.map((p) => p.lon);"
+        + "  return {N: Math.min(...ys), S: Math.max(...ys), W: Math.min(...xs), E: Math.max(...xs),"
+        + "          mid: {lat: (Math.min(...ys) + Math.max(...ys)) / 2, lon: (Math.min(...xs) + Math.max(...xs)) / 2}}; };"
+        + grab("tileOk") + grab("strokeCased") + grab("fillHaloed") + grab("areaBand") + grab("drawAreaList") + "drawAreaList(toScreen);")(ctx, rows, order, cardId, planIds);
+      return texts;
+    };
+    const t3 = [tileRow(1, 100), tileRow(2, 300), tileRow(3, 500)];
+    const a = draw(t3, ["T1", "T2", "T3"], "T1", ["T3"]);
+    const at = (t, x) => t.x === x && t.y === 150 && t.align === "center" && t.base === "middle" && /^bold 16px /.test(t.font) && t.ink === "#c878dc";
+    check("6p. A TILE'S NUMBER IS WRITTEN IN THE MIDDLE OF ITS TILE: each tile's own number, 16 px in the area's ink, centered "
+          + "on the tile's middle - the tile on the card too - and one in the plan reads 3 ✓, dimmed",
+          () => a.length === 3 && a.map((t) => t.s).join("|") === "1|2|3 ✓" && at(a[0], 150) && at(a[1], 350) && at(a[2], 550)
+                && a[0].alpha === 1 && a[1].alpha === 1 && a[2].alpha === 0.5,
+          () => JSON.stringify(a));
+    const b = draw(t3, ["T3", "T1", "T2"], "T1", ["T3"]);
+    check("6q. ... and it is the tile's OWN number wherever the row is moved: with tile 3 moved first, the three still read "
+          + "3, 1 and 2 at their own middles, and the card's tile is written at full strength after a dimmed one",
+          () => b.map((t) => t.s + "@" + t.x + "@" + t.alpha).join("|") === "3 ✓@550@0.5|1@150@1|2@350@1" && b.every((t) => at(t, t.x)),
+          () => JSON.stringify(b));
+    const area = { id: "A1", name: "Alpha", pts: box(700, 100, 100) };
+    const c = draw([area, ...t3], ["A1", "T1", "T2", "T3"], "T2", []);
+    check("6r. IN A LIST THAT ALSO HOLDS AREAS, a tile reads T1, T2, T3, and an area keeps its place in the run (1) where it "
+          + "always was written, in the 12 px it always had; an area on the card is still not written",
+          () => c.map((t) => t.s).join("|") === "1|T1|T2|T3" && c[0].x === 750 - 7 && c[0].y === 150 + 4 && c[0].align === "start"
+                && !/16px/.test(c[0].font) && c.slice(1).every((t) => at(t, t.x))
+                && draw([area, ...t3], ["A1", "T1", "T2", "T3"], "A1", []).map((t) => t.s).join("|") === "T1|T2|T3",
+          () => JSON.stringify(c));
+  }
+  // ── 6o. the tiles are numbered in the order they are listed ─────
+  {
+    // the area lies WEST of HOME, HOME at its south-east corner: the cut's first band is the far one
+    const w = world(); drawn(w, sqLL(4, -4));
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const L = w.api.st().areaList || {}, rows = L.rows || [], byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+    const mid = (r) => r.pts.reduce((a, p) => a + p.lon, 0) / r.pts.length;
+    const listed = (L.order || []).map((id) => byId[id]).filter(Boolean);
+    check("6o. A TILE'S NUMBER IS ITS PLACE IN THE LIST: with HOME east of the area the nearer, eastern tile is first in the "
+          + "list, and it is T1, 'tile 1', tile 1 of 2 - the far one T2 - so row 1 is tile 1 and row 2 tile 2; the first is "
+          + "on the card",
+          () => listed.length === 2 && listed.map((r) => r.id).join() === "T1,T2" && listed.map((r) => r.name).join() === "tile 1,tile 2"
+                && listed.map((r) => r.tile.k).join() === "1,2" && mid(listed[0]) > mid(listed[1]) && L.card === "T1"
+                && (w.posts[0].areas.rows || []).map((r) => r.id + ":" + r.tile.k).join() === "T1:1,T2:2",
+          () => JSON.stringify({ order: L.order, rows: rows.map((r) => [r.id, r.name, r.tile.k, +mid(r).toFixed(4)]), card: L.card }));
+  }
   // ── 6. an area drawn, tiled: a list of its own ─────
   {
     const w = world(); drawn(w, sqLL(4));
