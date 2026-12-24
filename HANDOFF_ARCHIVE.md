@@ -99,7 +99,7 @@ The operator, 2026-12-23, of a screenshot of the rows-only tiling: "1. The surve
 parallel as can be seen in the attached image. 2. Tiles are not to stretch across the entire survey area. The previous
 design was correct in how it generated tiles as rectangular bounded areas (barring the edge along the curved boundary).
 It is not obvious how the tiles chain together." Made from master `1c708d5` on the branch `fix/tile-grid-line-direction`.
-**Committed as `2a7596f` through the hook (218 suites, all passed) and merged to master at his word ("Commit and merge"), a fast-forward. Not pushed.**
+**Committed as `2a7596f` through the hook (218 suites, all passed) and merged to master at his word ("Commit and merge"), a fast-forward, then pushed at his word ("Push").**
 
 **The entry of 2026-12-23 below ("EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES") was a misreading of his first
 message and is reverted here.** He had not asked for the column cuts to go: he had seen lines that were not parallel to
