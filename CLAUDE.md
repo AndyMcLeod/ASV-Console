@@ -222,6 +222,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   marked `sortie: true`, and Upload sends one
   sortie at a time (`static/js/surveytiles.js`, `tileAreaAsked`, `tilesToList`, `sortieSplit`,
   `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6). An estimate in still water: Punch Out makes each plan.
+- **2026-12-23: the Tiles card** (the operator's word: the tile steps were "complex and confusing"). `#tilesPanel`, the
+  `TILES` button, opened by a tiling: every tile in the order listed with where it stands, and ONE step to take next
+  in a sentence and a button - Plan all tiles, Upload tile N, Start tile N, with End of plan set to RTH first. The
+  order listed is the order flown. It sends nothing of its own: the page's `punchNow` / `commitPattern`, `doUpload`
+  from the tile's survey and `startRun`; a tile whose punch was refused or did not finish is never added
+  (`static/js/tilecard.js`, `renderTilesCard`, `tileRunNow`, `tilesPlanAll`, `tests/tile_card.js`).
 - **2026-12-22: a long leg between two lines is flown as a transit** (item 17 of the corrective plan of 2026-12-21;
   the operator's words are in the archive's entry; merged to master from `feat/long-connector-transit` at his
   word). A leg of a reversal longer than 1,000 m - the straight between a staggered reversal's two arcs, or the one leg that joins two
@@ -229,6 +235,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   turn's, the record stays one turn record, and a slow-radius reversal is flown at LOW throughout (`turnLegLong`,
   `LONG_CONNECTOR_M`, `routeSpeedKeys`, `committedRoleLengths`, `tests/survey_transit_roles.js` 18-18h). The Transit
   speed itself is the operator's setting.
+- **2026-12-23: Notices to Mariners is a card of its own** (the operator's word: "Move Notice to Mariners to a new
+  card"). `#ntmCard`, out of the Alerts card: mirrored to the controls window, wrapped, resized and dragged like the
+  others, shown once the console answers and hidden while the source is off; no close button. The matching and the
+  console's side are as they were (`renderNtm`, `NTMCARD_KEY`, `tests/ntm_alert.js` 7-7d2).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

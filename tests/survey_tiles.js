@@ -380,8 +380,8 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
               + "one tank gives a sortie, the way out from HOME "
               + "and back included: the 20% reserve is kept on arrival and 10% more is left in hand. An estimate in still water: "
               + "Punch Out makes each plan, and the preflight at Start checks it. The tiles replace it in the area list, where it stood, "
-              + "in the shortest run from HOME: move them with ↑ ↓, Load one, Punch Out, Add to plan. Each is added as a survey that "
-              + "starts a NEW SORTIE, and Upload sends one sortie at a time.",
+              + "in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at a time, each a "
+              + "sortie of its own.",
         () => say);
   const plan2 = { tiles: [{ share: 0.5 }, { share: 0.5 }], rows: 1, sliver: { n: 1, m2: 2000.4 },
                   whole: { over: "lines", share: 0.2, lineM: 1000, outM: 250, wpts: 99, lines: 1500 } };
@@ -394,9 +394,8 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
               + "50% of what one charge gives a sortie, the way out from HOME and back included: the 20% reserve is kept on arrival and "
               + "10% more is left in hand. 1 corner of the area too small to hold a line (2,000 m² together) is left out. An estimate "
               + "in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles make an area list under "
-              + "the Area row, in the shortest run from HOME: move them with ↑ ↓, Load one, Punch Out, Add to plan. Each is added as a "
-              + "survey that starts a NEW SORTIE, and Upload sends one sortie at a time. On the card, the pattern's Punch Out is "
-              + "DISCARDED for the first tile.",
+              + "the Area row, in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at "
+              + "a time, each a sortie of its own. On the card, the pattern's Punch Out is DISCARDED for the first tile.",
         () => say2);
   const say3 = T.tilePlanSay({ ...plan2, sliver: { n: 2, m2: 10 }, whole: { ...plan2.whole, over: "waypoints", wpts: 30000 } }, M,
                              { what: "It", spacingM: 1, maxLines: 600, maxWpts: 20000, into: "go", lose: "" }, fmtM);
@@ -428,11 +427,10 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   const done = T.tiledSay("\"T01\"", 8, "T01 tile 3"), done0 = T.tiledSay("The survey area", 2, "");
   check("5f. a tile's row, the banner once tiled, and a tile's name: its area's and its own number",
         () => row === "tile 3 of 8: about 91234 m of line, 71% of what one tank gives a sortie with its way out and back"
-              && done === "\"T01\" TILED: 8 tiles are listed under the Area row, in the shortest run from HOME; pick a row to move it (↑ ↓), "
-              + "Load it or Remove it. \"T01 tile 3\" IS ON THE CARD at the same line spacing and direction: check its pattern, Punch Out, "
-              + "then Add to plan - the next tile then comes onto the card. Each tile's survey starts a NEW SORTIE: Upload sends one "
-              + "sortie at a time, and its row's Upload from sends the next once she is home and refueled."
-              && done0.includes(" Nothing is on the card yet: Load a tile when ready. ")
+              && done === "\"T01\" TILED: 8 tiles, numbered in the shortest run from HOME. THE TILES CARD lists them and gives the next step: "
+              + "Plan all tiles makes each one's plan, then Upload and Start send them one at a time, with her home to refuel between. "
+              + "\"T01 tile 3\" is on the Survey tab's card, at the same line spacing and direction."
+              && done0.endsWith(" Nothing is on the Survey tab's card yet.")
               && T.tileName("Wilkinson Basin", 4) === "Wilkinson Basin tile 4" && T.tileName("", 4) === "tile 4"
               && T.tileName("x".repeat(200), 12).length === 120 && T.tileName("x".repeat(200), 12).endsWith("x tile 12"),
         () => [row, done, T.tileName("x".repeat(200), 12).length].join(" | "));
@@ -713,7 +711,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && L.rows.filter((r) => r.tile).map((r) => r.name).join() === "Big tile 1,Big tile 2"
                 && /^"Big" as it stands takes about 1\.1 tanks/.test(q.text) && /The tiles replace it in the area list, where it stood, /.test(q.text)
                 && w.posts[0].areas && w.posts[0].areas.rows.length === 5 && w.posts[0].areas.order.length === 4
-                && L.card === L.order[0] && /^"Big" TILED: 2 tiles are listed/.test(w.banners[w.banners.length - 1]),
+                && L.card === L.order[0] && /^"Big" TILED: 2 tiles, numbered in the shortest run from HOME\. THE TILES CARD lists them/.test(w.banners[w.banners.length - 1]),
           () => JSON.stringify({ card0, order0, order: L.order, rows: L.rows.map((r) => r.id), text: (q.text || "").slice(0, 120),
                                  posts: w.posts.map((p) => Object.keys(p)[0]), banner: (w.banners.slice(-1)[0] || "").slice(0, 60) }));
     // the tiles added, then a listed area that is no tile

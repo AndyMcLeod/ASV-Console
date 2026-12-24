@@ -1,4 +1,4 @@
-// tests/ntm_alert.js - the Alert card's NOTICES TO MARINERS: which notices the page lists, and what it says when one
+// tests/ntm_alert.js - the NOTICES TO MARINERS card: which notices the page lists, and what it says when one
 // comes onto the list during a run (static/asv.html ntm*; the console's side is tests/notices.py).
 //
 // Andy, 2026-12-02: "In the Alert card add a subsection for relevant Notice to Mariners warnings based on location and
@@ -91,7 +91,7 @@ function makeEl(tag, id) {
   el.all = () => el.childNodes.flatMap((c) => c.nodeType === 1 ? [c, ...c.all()] : []);
   return el;
 }
-const IDS = ["ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll"];
+const IDS = ["ntmCard", "ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll"];
 
 // ── the page's code in one scope ──────────────────────────────────────────────────────────────────────────────────
 const NTM_FNS = ["ntmRunning", "ntmHull", "ntmInRing", "ntmPtSeg", "ntmSegSeg", "ntmSegs", "ntmSegsOf", "ntmDistNm", "ntmInForce",
@@ -108,7 +108,7 @@ const SRC = [
 const RealDate = Date;
 function makePage() {
   const env = { now: 1800000000000, sup: true, notes: [], logs: [], asks: [], answers: [], cardLines: [],
-                timers: [], els: {} };
+                timers: [], els: {}, shows: [] };
   for (const id of IDS) env.els[id] = makeEl(id === "ntmRead" || id === "ntmAll" ? "button" : "div", id);
   const $ = (s) => env.els[s.replace(/^#/, "")] || null;
   const document = { createElement: (t) => makeEl(t), createTextNode: (v) => textNode(v) };
@@ -136,6 +136,7 @@ function makePage() {
     punchPreM: () => 0, punchOwnM: (l) => l.length * 1000,
     supervising: () => env.sup,
     flashNote: (t) => env.notes.push(t),
+    showPanel: (el, show) => { env.shows.push(show); el.style.display = show ? "block" : "none"; },
     logClient: (k, d) => env.logs.push({ k, d }),
     setInterval: (f, ms) => env.timers.push({ f, ms, every: true }),
     setTimeout: (f, ms) => env.timers.push({ f, ms }),
@@ -170,7 +171,7 @@ const HERE = { name: "her position", geo: { t: "pt", parts: [[at(0, 0)]] }, t0: 
 const p = makePage();
 const R = p.K.NTM_RADIUS_NM;
 
-console.log("The Alert card's NOTICES TO MARINERS:");
+console.log("The NOTICES TO MARINERS card:");
 
 // 1. geometry
 const d = (it, part) => p.ntmDistNm(it, part, R);
@@ -311,7 +312,7 @@ q.set({ ntmAns: ANS([ptN("A", 0, 1), ptN("B", 0, 3)], true) }); q.ntmFill(null);
 q.set({ ntmAns: ANS([ptN("A", 0, 1), ptN("B", 0, 3), ptN("C", 0, 4), ptN("D", 0, 5)], true) }); q.ntmFill(null);
 const after = q.env.notes.slice(n0 + 1);
 check("5b. SAID ONCE: one that leaves and comes back is not said again; two entering together are one note",
-  () => after.length === 1 && /Hazard to navigation: Obstructions, 4\.0 nm from her position\. s C And 1 more - the Alert card lists them/.test(after[0])
+  () => after.length === 1 && /Hazard to navigation: Obstructions, 4\.0 nm from her position\. s C And 1 more - the Notices to Mariners card lists them/.test(after[0])
         && q.env.logs.filter((l) => l.k === "ntm_alert").pop().d.n === 2,
   () => JSON.stringify(after));
 const before5c = q.env.notes.length;
@@ -387,18 +388,18 @@ r.ntmTick();
   // 7. the card
   const v = makePage();
   v.renderNtm(true);
-  const hidden0 = v.env.els.ntmBox.style.display;
+  const hidden0 = v.env.els.ntmCard.style.display;
   v.set({ ntmAns: { ...ANS([], true), source: "off" } }); v.ntmFill(null);
-  const hiddenOff = v.env.els.ntmBox.style.display;
+  const hiddenOff = v.env.els.ntmCard.style.display;
   v.set({ asv: { lat: LAT0, lon: LON0 } });
   const items = [ptN("ok", 0, 1, { summary: "<img src=x onerror=alert(1)> Mooring", first_seen: NOW - 10 }),
                  ptN("js", 0, 2, { link: "javascript:alert(1)" }), ptN("ev", 0, 3, { link: "https://evil.example/x" }),
                  ...[4, 5, 6, 7, 8].map((k) => ptN("n" + k, 0, k))];
   v.set({ ntmAns: ANS(items, true) }); v.ntmFill(null);
-  const box7 = v.env.els.ntmBox, rows = v.env.els.ntmList.childNodes, links = v.env.els.ntmList.all().filter((e) => e.tagName === "A");
+  const box7 = v.env.els.ntmCard, rows = v.env.els.ntmList.childNodes, links = v.env.els.ntmList.all().filter((e) => e.tagName === "A");
   check("7. THE CARD: hidden until the console answers and while its source is off; then the list, " + v.K.NTM_SHOW_N
         + " rows, NEW first with its mark, and a sum of how many and how many NEW",
-    () => hidden0 === "none" && hiddenOff === "none" && box7.style.display === "" && rows.length === 6
+    () => hidden0 === "none" && hiddenOff === "none" && box7.style.display === "block" && rows.length === 6
           && rows[0].className === "ntm-row new" && /NEW/.test(rows[0].textContent)
           && v.env.els.ntmSum.textContent === "8 within 10 nm, 1 NEW" && v.env.els.ntmAll.style.display === ""
           && v.env.els.ntmAll.textContent === "SHOW ALL 8",
@@ -414,15 +415,33 @@ r.ntmTick();
     () => links.map((a) => a.href).join(" | "));
   v.set({ ntmShowAll: true }); v.ntmFill(null);
   check("7c. SHOW ALL lists every one", () => v.env.els.ntmList.childNodes.length === 8 && v.env.els.ntmAll.textContent === "SHOW FEWER");
-  const mark = H.indexOf('id="alertBody"'), boxAt = H.indexOf('id="ntmBox"'), recent = H.indexOf('id="alertRecent"');
-  const card = H.slice(H.indexOf('<div class="vcard alertcard" id="alertCard">'), recent);
+  v.ntmFill(null); v.ntmFill(null);
+  check("7c2. THE CARD IS SHOWN ONCE, not at every fill: it is placed on the chart when it comes up, and left where "
+        + "the operator puts it after",
+    () => JSON.stringify(v.env.shows) === "[false,true]", () => JSON.stringify(v.env.shows));
+  const aStart = H.indexOf('<div class="vcard alertcard" id="alertCard">'), aEnd = H.indexOf("\n  </div>", aStart);
+  const nStart = H.indexOf('<div class="vcard ntmcard" id="ntmCard" style="display:none">'), nEnd = H.indexOf("\n  </div>", nStart);
+  const alertHtml = H.slice(aStart, aEnd), ntmHtml = H.slice(nStart, nEnd);
+  const cssAt = H.indexOf('const s = document.createElement("style"); s.textContent =');
+  const CSS = H.slice(cssAt, H.indexOf("document.head.appendChild(s);", cssAt));
   const relay = (/document\.addEventListener\("click", e=>\{ if\(!e\.isTrusted\) return;[\s\S]*?uiBus\.postMessage\(\{t:"ev", kind:"click", id:el\.id\}\);/.exec(H) || [""])[0];
-  check("7d. THE SUBSECTION is in the Alert card (the card the controls window mirrors), hidden in the markup until an "
-        + "answer, before the Recent list; a link clicked in the controls window opens THERE - the relay passes it by",
-    () => mark > 0 && boxAt > mark && boxAt < recent && card.includes('id="ntmBox" style="display:none"')
-          && /"#alertCard"/.test(decl(/const UI_BRIDGED = \[[^\]]*\]/))
+  check("7d. A CARD OF ITS OWN, not a part of the Alert card: hidden in the markup until an answer, its list, READ NOW, "
+        + "SHOW ALL and the MSI map inside it and nothing of it left in the Alert card",
+    () => aStart > 0 && nStart > aEnd && IDS.every((id) => (H.match(new RegExp('id="' + id + '"', "g")) || []).length === 1)
+          && IDS.slice(1).every((id) => ntmHtml.includes('id="' + id + '"')) && ntmHtml.includes('id="ntmHead"')
+          && ntmHtml.includes('<span>NOTICES TO MARINERS</span>') && ntmHtml.includes('href="https://navcen.uscg.gov/msi"')
+          && !/ntm/i.test(alertHtml) && !/NOTICES? TO MARINERS/i.test(alertHtml),
+    () => JSON.stringify({ aStart, aEnd, nStart, nEnd }));
+  check("7d2. ... A CARD LIKE THE OTHERS: mirrored to the controls window and wrapped there, hidden on the chart while "
+        + "that window holds the cards, resized and dragged by its head on the chart; a link clicked in the controls "
+        + "window opens THERE - the relay passes it by",
+    () => /"#ntmCard"/.test(decl(/const UI_BRIDGED = \[[^\]]*\]/))
+          && /"#ntmCard":"Notices to Mariners"/.test(decl(/const UI_CARD_TITLES = \{[^}]*\}/))
+          && /body\.ui-split #ntmCard\b/.test(CSS)
+          && /\{sel:"#ntmCard",\s+body:"#ntmBody"\}/.test(H.slice(H.indexOf("const RESIZABLE_CARDS"), H.indexOf("function loadCardSizes")))
+          && /makeDraggablePanel\(\$\("#ntmCard"\), \$\("#ntmHead"\), \{key: NTMCARD_KEY\}\)/.test(H)
           && /if\(e\.target\.closest\("a\[href\]"\)\) return;/.test(relay),
-    () => JSON.stringify({ mark, boxAt, recent, relay: relay.length }));
+    () => JSON.stringify({ relay: relay.length }));
   const s = makePage();
   s.ntmStart();
   check("7e. A CHART PAGE STARTS IT from connect() - the tick every " + s.K.NTM_TICK_MS / 1000 + " s, and a first one once "

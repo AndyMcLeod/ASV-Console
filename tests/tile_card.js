@@ -1,0 +1,537 @@
+// tests/tile_card.js - the Tiles card: every tile of a large survey area with where it stands, and the one step to
+// take next.
+//
+// The operator, 2026-12-23: "The user interface for multiple tile management is complex and confusing to mere humans.
+// Reconsider and provide a smoother and clearer GUI for the user. If necessary add another card to help out."
+//
+// DRIVEN: static/js/tilecard.js directly; then the page's own setTilesCard, tileListRows, tileRunNow, renderTilesCard,
+// tilesAct, tileUpload and tilesPlanAll in a world of their own. What the world stands in for is what those functions
+// only read or call: the area list, the plan, a survey's progress, the console's state, Upload and Start (their
+// buttons, and doUpload and startRun themselves), and the page's Punch Out and Add to plan (punchNow, commitPattern).
+//
+//   1-1c    a tile's state, and the words its row shows
+//   2-2b    the rows' counts and the card's head line
+//   3-3l    the steps: none, the planning, Plan, End of plan, Upload, Start, Resume, under way, by hand, done; and
+//           which comes first
+//   4       what making the plans came to, in words
+//   5-5b    the page's rows: the tiles of the list, in the order listed, each with its survey and its progress
+//   6-6g    how she stands: a tile uploaded and not started, started, home again, held on a survey, replaced, paused
+//   7-7f    the card drawn: closed it reads nothing; its head, its step and button, why a button is off, the next
+//           tile marked, a picked row's actions, and no write when nothing changed
+//   8-8h    a press: Upload from the tile's survey, behind Upload's gate; Start fresh after an upload and plain on a
+//           pause; End of plan set; a row picked and moved
+//   9-9j    Plan all tiles: each in turn through the card, the punch and Add to plan; a punch refused or unfinished
+//           never added; Stop; what refuses it; the question when the card holds work
+//   10-10c  the wiring: the card in the page and in every registry a card is in, its button, and what opens it
+//
+//   node tests/tile_card.js      # exit 0 = pass, 1 = fail   (stdlib Node)
+//
+// ASV_APP points this at a SIDECAR copy of the tree for a mutation run, and ASV_HTML at a sidecar of the page alone.
+//
+// NOTE: the page's script is <script type="module">, which runs STRICT; the page functions are evaluated strict here.
+"use strict";
+
+function __crash(e) {
+  console.log("  FAIL 0. the suite itself CRASHED before finishing - " +
+              ((e && e.stack) ? e.stack.split("\n").slice(0, 4).join(" | ") : e));
+  console.log("\n1 CHECK(S) FAILED (crashed before finishing)");
+  process.exit(1);
+}
+process.on("uncaughtException", __crash);
+process.on("unhandledRejection", __crash);
+let __finished = false;
+process.on("beforeExit", () => {
+  if (__finished) return;
+  console.log("  FAIL 0. the suite stopped before finishing - something waited on an answer it was never given");
+  console.log("\n1 CHECK(S) FAILED (stopped before finishing)");
+  process.exitCode = 1;
+});
+
+const fs = require("fs");
+const path = require("path");
+const APP = process.env.ASV_APP || path.join(__dirname, "..");
+const ASV_HTML = process.env.ASV_HTML || path.join(APP, "static", "asv.html");
+const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
+const C = require(path.join(APP, "static", "js", "tilecard.js"));
+const SVS = require(path.join(APP, "static", "js", "surveys.js"));
+
+let fails = 0, ran = 0;
+function check(name, cond, detail) {
+  ran++;
+  let ok, note;
+  try { ok = !!(typeof cond === "function" ? cond() : cond);
+        note = typeof detail === "function" ? detail() : detail; }
+  catch (e) { ok = false; note = "THREW: " + e.message; }
+  console.log((ok ? "  ok   " : "  FAIL ") + name + (note ? "   [" + String(note).slice(0, 900) + "]" : ""));
+  if (!ok) fails++;
+}
+function grab(name) {
+  const start = H.search(new RegExp("(async )?function " + name + "\\("));
+  if (start < 0) throw new Error("function " + name + " not found in the page (renamed?)");
+  let k = H.indexOf("{", H.indexOf(")", start)), depth = 0;
+  for (;;) { const c = H[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
+  return H.slice(start, k + 1);
+}
+const J = JSON.stringify;
+const same = (a, b) => J(a) === J(b);
+
+// ── the module ────────────────────────────────────────────────────────────────
+const { TILE_STATE: ST, TILE_STEP: SP } = C;
+const sv = (id, done, of, any) => ({ id, label: id, done, of, any: any == null ? done > 0 : any });
+const tile = (k, s, fail) => ({ id: "T" + k, k, name: "tile " + k, share: 0.5 + k / 100, sv: s || null, fail: fail || "" });
+const rowsOf = (tiles, aboard, run) => C.tileCardRows(tiles, aboard == null ? null : aboard, run || "idle");
+const stepsOf = (tiles, o) => { const q = Object.assign({ run: "idle", completion: "rth", aboard: null }, o || {});
+  return C.tileCardSteps(Object.assign({ rows: rowsOf(tiles, q.aboard, q.run).rows }, q)); };
+const kinds = (s) => s.map((x) => x.kind);
+
+(async () => {
+  check("1. A TILE'S STATE: to plan with no survey; planned with one; part surveyed once a line is begun; surveyed once "
+        + "every line is run",
+        () => C.tileState(tile(1), null, "idle") === ST.TODO && C.tileState(tile(1, sv("S1", 0, 4)), null, "idle") === ST.PLANNED
+              && C.tileState(tile(1, sv("S1", 1, 4)), null, "idle") === ST.PART && C.tileState(tile(1, sv("S1", 0, 4, true)), null, "idle") === ST.PART
+              && C.tileState(tile(1, sv("S1", 4, 4)), null, "idle") === ST.DONE && C.tileState(tile(1, sv("S1", 0, 0)), null, "idle") === ST.PLANNED);
+  check("1b the tile whose survey is aboard is ABOARD at rest and UNDER WAY while she runs or is paused on it - and no "
+        + "other tile is; a tile every line of which is run is surveyed even while it is the one aboard; one whose plan "
+        + "could not be made says so until it is in the plan",
+        () => C.tileState(tile(1, sv("S1", 0, 4)), "S1", "idle") === ST.ABOARD && C.tileState(tile(1, sv("S1", 1, 4)), "S1", "running") === ST.FLYING
+              && C.tileState(tile(1, sv("S1", 1, 4)), "S1", "paused") === ST.FLYING && C.tileState(tile(2, sv("S2", 0, 4)), "S1", "running") === ST.PLANNED
+              && C.tileState(tile(1, sv("S1", 4, 4)), "S1", "running") === ST.DONE
+              && C.tileState(tile(1, null, "no chart"), null, "idle") === ST.FAILED && C.tileState(tile(1, sv("S1", 0, 4), "no chart"), null, "idle") === ST.PLANNED);
+  check("1c THE WORDS A ROW SHOWS, each exactly",
+        () => same([ST.DONE, ST.FLYING, ST.ABOARD, ST.PART, ST.PLANNED, ST.FAILED, ST.TODO].map((s) => C.tileStateSay(s, tile(1, sv("S1", 3, 8)))),
+                   ["✓ surveyed", "under way · 3/8 lines", "aboard", "3/8 lines", "planned", "⚠ plan by hand", "to plan"]),
+        () => J([ST.DONE, ST.FLYING, ST.ABOARD, ST.PART, ST.PLANNED, ST.FAILED, ST.TODO].map((s) => C.tileStateSay(s, tile(1, sv("S1", 3, 8))))));
+
+  const mix = [tile(1, sv("S1", 4, 4)), tile(2, sv("S2", 1, 4)), tile(3, sv("S3", 0, 4)), tile(4), tile(5, null, "no chart")];
+  check("2. THE ROWS keep the order they were handed, each with its state and its words, and count the surveyed, the "
+        + "planned (begun and aboard among them), those to plan and those to plan by hand",
+        () => { const R = rowsOf(mix, "S3", "idle");
+                return same(R.rows.map((r) => [r.id, r.state, r.say]), [["T1", ST.DONE, "✓ surveyed"], ["T2", ST.PART, "1/4 lines"],
+                              ["T3", ST.ABOARD, "aboard"], ["T4", ST.TODO, "to plan"], ["T5", ST.FAILED, "⚠ plan by hand"]])
+                       && same(R.count, { all: 5, done: 1, todo: 1, failed: 1, planned: 2 }); },
+        () => J(rowsOf(mix, "S3", "idle").count));
+  check("2b THE HEAD LINE names only the states that have a tile",
+        () => C.tileCardHead(rowsOf(mix).count) === "5 tiles · 1 surveyed · 2 planned · 1 to plan · 1 to plan by hand"
+              && C.tileCardHead(rowsOf([tile(1)]).count) === "1 tile · 1 to plan" && C.tileCardHead(rowsOf([]).count) === "No tiles"
+              && C.tileCardHead(rowsOf([tile(1, sv("S1", 2, 2)), tile(2, sv("S2", 2, 2))]).count) === "2 tiles · 2 surveyed",
+        () => C.tileCardHead(rowsOf(mix).count));
+
+  check("3. NO TILES: one step that says where Tile is, and no button",
+        () => { const s = stepsOf([]); return s.length === 1 && s[0].kind === SP.NONE && !s[0].button && /Tile, on the Survey tab's Area row/.test(s[0].say); });
+  check("3b NONE PLANNED YET: the one step is Plan all, with the count, and nothing to upload",
+        () => { const s = stepsOf([tile(1), tile(2), tile(3)]);
+                return s.length === 1 && s[0].kind === SP.PLAN && s[0].button === "Plan all 3 tiles" && s[0].act === "plan" && !s[0].off
+                       && s[0].say === "Make the plan of each of the 3 tiles not planned yet: each is punched out against the chart and added to the plan, in turn."; },
+        () => J(stepsOf([tile(1), tile(2), tile(3)])));
+  check("3c SOME PLANNED: Plan comes first with those left, in the singular for one, and the next tile can be sent meanwhile",
+        () => { const s = stepsOf([tile(1, sv("S1", 0, 4)), tile(2)]);
+                return same(kinds(s), [SP.PLAN, SP.UPLOAD]) && s[0].button === "Plan 1 tile"
+                       && s[0].say === "Make the plan of the tile not planned yet: it is punched out against the chart and added to the plan."
+                       && s[1].button === "Upload tile 1"; },
+        () => J(stepsOf([tile(1, sv("S1", 0, 4)), tile(2)])));
+  check("3d UPLOAD names the first tile LISTED that is planned and not surveyed, and carries its survey; its sentence "
+        + "says Send for the first tile and Refuel once one is surveyed",
+        () => { const a = stepsOf([tile(1, sv("S1", 0, 4)), tile(2, sv("S2", 0, 4))]), b = stepsOf([tile(1, sv("S1", 4, 4)), tile(2, sv("S2", 0, 4))]);
+                const c = stepsOf([tile(2, sv("S2", 0, 4)), tile(1, sv("S1", 0, 4))]);
+                return a.length === 1 && a[0].kind === SP.UPLOAD && a[0].button === "Upload tile 1" && a[0].act === "upload" && a[0].arg === "S1"
+                       && a[0].say === "Send tile 1 to her. Upload routes her from where she lies to its first line."
+                       && b[0].button === "Upload tile 2" && b[0].arg === "S2"
+                       && b[0].say === "Refuel her, then send tile 2. Upload routes her from where she lies to its first line."
+                       && c[0].button === "Upload tile 2" && c[0].arg === "S2"; },
+        () => J(stepsOf([tile(1, sv("S1", 4, 4)), tile(2, sv("S2", 0, 4))])));
+  check("3e A TILE PART SURVEYED is still the next: its sentence gives its lines and both ways on",
+        () => { const s = stepsOf([tile(1, sv("S1", 3, 8)), tile(2, sv("S2", 0, 4))]);
+                return s[0].kind === SP.UPLOAD && s[0].arg === "S1"
+                       && s[0].say === "Tile 1 is part surveyed, 3 of 8 lines run. Upload sends it whole again; Continue, beside Start, carries on from where she broke off."; },
+        () => J(stepsOf([tile(1, sv("S1", 3, 8))])));
+  check("3f WHY UPLOAD IS OFF rides on its step, and Start's on Start's, never one on the other",
+        () => { const u = stepsOf([tile(1, sv("S1", 0, 4))], { uploadOff: "ARM before uploading a plan", startOff: "x" });
+                const s = stepsOf([tile(1, sv("S1", 0, 4))], { aboard: "S1", uploadOff: "x", startOff: "ARM before starting her" });
+                return u[0].off === "ARM before uploading a plan" && s[0].kind === SP.START && s[0].off === "ARM before starting her"
+                       && stepsOf([tile(1, sv("S1", 0, 4))])[0].off === ""; });
+  check("3g THE TILE ABOARD: Start, by its number, and no Upload",
+        () => { const s = stepsOf([tile(1, sv("S1", 4, 4)), tile(2, sv("S2", 0, 4))], { aboard: "S2" });
+                return s.length === 1 && s[0].kind === SP.START && s[0].button === "Start tile 2" && s[0].act === "start"
+                       && s[0].say === "Tile 2 is aboard. Check the green path on the chart, then start her. She surveys it and comes home."; },
+        () => J(stepsOf([tile(2, sv("S2", 0, 4))], { aboard: "S2" })));
+  check("3h END OF PLAN NOT RTH: that step in place of Upload, Start and the under-way line, its setting named",
+        () => { const a = stepsOf([tile(1, sv("S1", 0, 4))], { completion: "loiter" }), b = stepsOf([tile(1, sv("S1", 0, 4))], { completion: "loiter", aboard: "S1" });
+                const c = stepsOf([tile(1, sv("S1", 1, 4))], { completion: "hold", aboard: "S1", run: "running" });
+                return [a, b, c].every((s) => s.length === 1 && s[0].kind === SP.RTH && s[0].button === "Set End of plan to RTH" && s[0].act === "rth")
+                       && a[0].say === "End of plan is LOITER: she would not come home at the end of a tile. Set it to RTH first." && /is HOLD:/.test(c[0].say)
+                       // ... and nothing asks for it where no tile is left to fly
+                       && !kinds(stepsOf([tile(1)], { completion: "loiter" })).includes(SP.RTH); },
+        () => J(stepsOf([tile(1, sv("S1", 0, 4))], { completion: "loiter" })));
+  check("3i UNDER WAY ON A TILE: a line that says so with its lines, no button, FIRST - and Plan after it, off, with why",
+        () => { const s = stepsOf([tile(1, sv("S1", 2, 6)), tile(2)], { aboard: "S1", run: "running" });
+                return same(kinds(s), [SP.FLYING, SP.PLAN]) && !s[0].button
+                       && s[0].say === "Tile 1 is under way, 2 of 6 lines run. She comes home when it ends."
+                       && s[1].off === "she is under way, and the Survey tab's card is not changed meanwhile"; },
+        () => J(stepsOf([tile(1, sv("S1", 2, 6)), tile(2)], { aboard: "S1", run: "running" })));
+  check("3j UNDER WAY ON SOMETHING ELSE: the next tile waits, said, with no button",
+        () => { const s = stepsOf([tile(1, sv("S1", 0, 4))], { run: "running" });
+                return s.length === 1 && s[0].kind === SP.BUSY && !s[0].button && s[0].say === "She is under way. The next, tile 1, can be sent when she is at rest."; });
+  check("3k PAUSED ON A TILE: Resume, which is Start's; paused on something else, the next tile can be uploaded",
+        () => { const s = stepsOf([tile(1, sv("S1", 2, 6))], { aboard: "S1", run: "paused", startOff: "" }), o = stepsOf([tile(1, sv("S1", 0, 4))], { run: "paused" });
+                return s.length === 1 && s[0].kind === SP.START && s[0].button === "Resume tile 1" && s[0].act === "start"
+                       && s[0].say === "Tile 1 is paused, 2 of 6 lines run. Resume carries on with it." && o[0].kind === SP.UPLOAD; },
+        () => J(stepsOf([tile(1, sv("S1", 2, 6))], { aboard: "S1", run: "paused" })));
+  check("3l THE END: every tile surveyed says so; tiles left with no plan that could not be made say what to do by hand; "
+        + "and while the plans are being made the one step is the planning, with Stop",
+        () => { const d = stepsOf([tile(1, sv("S1", 4, 4)), tile(2, sv("S2", 2, 2))]), h = stepsOf([tile(1, sv("S1", 4, 4)), tile(2, null, "no chart"), tile(3, null, "x")]);
+                const p = stepsOf([tile(1, sv("S1", 0, 4)), tile(2)], { planning: { at: 2, of: 5 } });
+                return d.length === 1 && d[0].kind === SP.DONE && d[0].say === "Every tile is surveyed." && !d[0].button
+                       && h.length === 1 && h[0].kind === SP.HAND && !h[0].button
+                       && h[0].say === "2 tiles have no plan: click one, press Show, then Punch Out and Add to plan on the Survey tab. Its row says why."
+                       && /^1 tile has no plan/.test(stepsOf([tile(1, null, "x")])[0].say)
+                       && p.length === 1 && p[0].kind === SP.PLANNING && p[0].button === "Stop planning" && p[0].act === "stop"
+                       && p[0].say === "Making the plan of tile 2 of 5: Punch Out against the chart, then Add to plan."; },
+        () => J(stepsOf([tile(1, sv("S1", 4, 4)), tile(2, null, "no chart")])));
+
+  check("4. WHAT MAKING THE PLANS CAME TO, each exactly: all added; some refused, each with its reason and the way on; stopped",
+        () => C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: true }], false) === "TILES PLANNED: 2 of 2 added to the plan. The Tiles card sends them one at a time."
+              && C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: false, why: "no chart" }, { k: 3, ok: false, why: "a turn too tight" }], false)
+                 === "⚠ TILES PLANNED: 1 of 3 added to the plan; NOT PLANNED: tile 2 - no chart; tile 3 - a turn too tight. Click such a tile on the Tiles card, "
+                   + "press Show, then Punch Out and Add to plan on the Survey tab. The Tiles card sends them one at a time."
+              && C.tilePlanDoneSay([{ k: 1, ok: true }], true) === "TILES PLANNED: 1 of 1 added to the plan; stopped before the rest. The Tiles card sends them one at a time."
+              && C.tilePlanDoneSay([{ k: 1, ok: false, why: "no chart" }], false)
+                 === "⚠ TILES PLANNED: 0 of 1 added to the plan; NOT PLANNED: tile 1 - no chart. Click such a tile on the Tiles card, press Show, then Punch Out and Add to plan on the Survey tab.",
+        () => C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: false, why: "no chart" }], true));
+
+  // ── the page ──────────────────────────────────────────────────────────────────
+  const FNS = ["tileOk", "areaInPlan", "tipBody", "setTilesCard", "tileListRows", "tileRunNow", "renderTilesCard", "tilesAct", "tileUpload", "tilesPlanAll"];
+  const tl = (k) => ({ k, of: 3, line_m: 1000 * k, wpts: 100, share: 0.5 + k / 10, kind: "fuel" });
+  const pts = [{ lat: 43, lon: -70 }, { lat: 43, lon: -69.9 }, { lat: 43.1, lon: -69.9 }];
+  const newList = () => ({ v: 1, key: "tiles#k", file: "the area on the card, tiled", rows: [
+    { id: "A1", name: "an area of the file", pts }, { id: "T1", name: "tile 1", pts, tile: tl(1) },
+    { id: "T2", name: "tile 2", pts, tile: tl(2) }, { id: "T3", name: "tile 3", pts, tile: tl(3) }],
+    order: ["T2", "A1", "T1", "T3"], card: null, carry: null });
+  const world = (o) => {
+    const w = Object.assign({ list: newList(), S: { run: "idle", status: {}, behavior: "", completion: "rth", armed: true, estop: false },
+      prog: {}, punch: {}, uploadOk: true, loses: "", confirm: true, loadFails: null, onPunch: null, surveys: [],
+      uploads: [], starts: [], loads: [], punches: [], commits: [], banners: [], notes: [], logs: [], asked: [], acts: [], shown: [], modes: [],
+      listDraws: 0, completionChanges: 0 }, o || {});
+    const src = [
+      "'use strict';",
+      "let areaList = w.list, areaPick = null, _areaListKey = 'k', planIntent = null, tilePlanRun = null, tileSent = null, tileUploadBusy = false, _tilesKey = null;",
+      "let tileBusy = false, punchAllBusy = false, editingSv = null, patClip = null, mode = 'pan', runLineIdx = -1, lastRunLine = -1, card = null;",
+      "const tilePlanFail = new Map(), mission = {lines: [], surveys: w.surveys}, S = w.S, UIROLE = w.role || 'main';",
+      "const {TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay} = C, {surveyLabel} = SVS;",
+      "const cls = () => { const s = new Set(); return {toggle: (c, on) => { on ? s.add(c) : s.delete(c); }, has: (c) => s.has(c)}; };",
+      "const els = {'#tilesPanel': {style: {display: 'none'}}, '#tilesBody': {innerHTML: '', writes: 0}, '#tilesBtn': {classList: cls()},",
+      "  '#b_upload': {disabled: false, title: 'Send the plan on the chart to the boat. She flies it when you press Start.\\nMore: Operations manual 11.2 The sequence'},",
+      "  '#b_start': {disabled: false}, '#c_completion': {value: w.S.completion, onchange: () => { w.completionChanges++; w.S.completion = els['#c_completion'].value; }}};",
+      "let html = ''; Object.defineProperty(els['#tilesBody'], 'innerHTML', {get: () => html, set: (v) => { html = v; els['#tilesBody'].writes++; }});",
+      "const $ = (s) => els[s] || null;",
+      "const showPanel = (el, show) => { el.style.display = show ? 'block' : 'none'; };",
+      "const surveyProgress = (id) => w.prog[id] || {done: 0, of: 4, any: false}, surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
+      "const fuelModel = () => ({kind: w.kind || 'fuel'});",
+      "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
+      "const doUpload = async (o) => { w.uploads.push(o); if(w.uploadOk) planIntent = {kind: 'upload'}; return w.uploadOk; };",
+      "const startRun = async (o) => { w.starts.push(o === undefined ? 'plain' : o); };",
+      "const areaOnCard = () => (card ? areaList.rows.find((r) => r.id === card) : null);",
+      "const areaLoad = (id, why) => { w.loads.push([id, why]); if(w.loadFails === id) return false; card = id; patClip = null; return true; };",
+      "const punchNow = async () => { w.punches.push(card); patClip = w.punch[card] === 'unfinished' ? null : {}; if(w.onPunch) w.onPunch(card, api); };",
+      "const punchRefusal = () => (w.punch[card] === 'refused' ? {short: 'a reversal is too tight to steer'} : null), punchUnfinishedSay = () => 'no chart was read under it';",
+      "const commitPattern = async () => { w.commits.push(card); if(w.punch[card] === 'nocommit') return; const n = mission.surveys.length + 1;",
+      "  mission.surveys.push({id: 'S' + n, no: n, name: '', area: areaList.key + '/' + card, sortie: true}); patClip = null;",
+      "  const at = areaList.order.indexOf(card), have = areaInPlan(); card = areaList.order.slice(at + 1).find((id) => !have.has(id)) || null; };",
+      "const areaLoadLoses = () => w.loses, guiConfirm = async (title, text, opts) => { w.asked.push({title, text, opts}); return w.confirm; };",
+      "const showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t), logClient = (k, d) => w.logs.push([k, d]);",
+      "const renderAreaList = () => { w.listDraws++; }, render = () => {}, areaAct = (a, id) => w.acts.push([a, id]);",
+      "const areaLoadAsked = async (id) => { w.shown.push(id); return true; }, setMode = (m) => { mode = m; w.modes.push(m); };",
+      ...FNS.map(grab),
+      "const api = {" + FNS.join(", ") + ",",
+      "  st: () => ({tileSent, planIntent, html, writes: els['#tilesBody'].writes, shown: els['#tilesPanel'].style.display, btnOn: els['#tilesBtn'].classList.has('on'),",
+      "              areaPick, fails: [...tilePlanFail], surveys: mission.surveys, card, planning: tilePlanRun, areaListKey: _areaListKey}),",
+      "  set: (k, v) => { if(k === 'planIntent') planIntent = v; else if(k === 'tileSent') tileSent = v; else if(k === 'editingSv') editingSv = v;",
+      "    else if(k === 'punchAllBusy') punchAllBusy = v; else if(k === 'runLineIdx') runLineIdx = v; else if(k === 'lastRunLine') lastRunLine = v;",
+      "    else if(k === 'lines') mission.lines = v; else if(k === 'areaList') areaList = v; else if(k === 'card') card = v; else if(k === 'patClip') patClip = v;",
+      "    else if(k === 'uploadOff'){ els['#b_upload'].disabled = !!v; els['#b_upload'].title = v || ''; } else if(k === 'startOff') els['#b_start'].disabled = !!v; },",
+      "  stop: () => { if(tilePlanRun) tilePlanRun.stop = true; }};",
+      "return api;",
+    ].join("\n");
+    w.api = new Function("w", "C", "SVS", src)(w, C, SVS);
+    return w;
+  };
+  const planned = (ids) => ids.map((id, i) => ({ id: "S" + (i + 1), no: i + 1, name: "", area: "tiles#k/" + id, sortie: true }));
+
+  {
+    const w = world({ surveys: planned(["T1", "T3"]).concat([{ id: "S9", no: 9, name: "", area: "other#k/T2" }]), prog: { S1: { done: 2, of: 5, any: true } } });
+    const r = w.api.tileListRows();
+    check("5. THE PAGE'S ROWS are the list's TILES only, in the order the list is in, each with its number, name and share",
+          () => same(r.map((t) => [t.id, t.k, t.name, t.share]), [["T2", 2, "tile 2", 0.7], ["T1", 1, "tile 1", 0.6], ["T3", 3, "tile 3", 0.8]]),
+          () => J(r.map((t) => [t.id, t.k])));
+    check("5b each with its survey IN THIS LIST'S plan and that survey's progress - a survey of another list's tile of the "
+          + "same id is not its",
+          () => r[0].sv === null && same(r[1].sv, { id: "S1", label: "S1", done: 2, of: 5, any: true }) && same(r[2].sv, { id: "S2", label: "S2", done: 0, of: 4, any: false })
+                && w.api.tileListRows.length === 0 && world({ list: null }).api.tileListRows().length === 0,
+          () => J(r.map((t) => t.sv)));
+  }
+
+  {
+    const w = world({ surveys: planned(["T2", "T1"]) }), a = w.api, it = { kind: "upload" };
+    check("6. HOW SHE STANDS, with nothing uploaded from the card: at rest, no tile aboard",
+          () => same(a.tileRunNow(), { run: "idle", aboard: null }));
+    a.set("planIntent", it); a.set("tileSent", { sv: "S1", intent: it, started: false });
+    check("6b A TILE THE CARD UPLOADED IS ABOARD, at rest, until she moves on it - also where the upload was staged on a "
+          + "pause or a hold, which the console reports as a run",
+          () => { const r0 = a.tileRunNow(); w.S.run = "paused"; const r1 = a.tileRunNow(); w.S.run = "running"; w.S.status = { holding: true }; w.S.behavior = "rth";
+                  const r2 = a.tileRunNow();
+                  return [r0, r1, r2].every((r) => same(r, { run: "idle", aboard: "S1" })) && a.st().tileSent.started === false; });
+    w.S.run = "running"; w.S.status = { holding: false }; w.S.behavior = "survey";
+    check("6c ONCE SHE MOVES ON IT the tile is under way, and stays so when another route command replaces the plan's "
+          + "record (the guard's way round, the return home)",
+          () => { const r0 = a.tileRunNow(); a.set("planIntent", { kind: "rth" }); w.S.behavior = "rth"; const r1 = a.tileRunNow();
+                  return same(r0, { run: "running", aboard: "S1" }) && same(r1, { run: "running", aboard: "S1" }) && a.st().tileSent.started === true; });
+    check("6d HELD ON A SURVEY (the guard's hold, an End wait) is still under way; PAUSED on it reads paused",
+          () => { w.S.behavior = "survey"; w.S.status = { holding: true }; const r0 = a.tileRunNow(); w.S.run = "paused"; const r1 = a.tileRunNow();
+                  return same(r0, { run: "running", aboard: "S1" }) && same(r1, { run: "paused", aboard: "S1" }); });
+    check("6e HOME AGAIN, station-keeping after the return - which the console still reports as a run - is at rest, and "
+          + "the card's upload is over",
+          () => { w.S.run = "running"; w.S.behavior = "rth"; w.S.status = { holding: true }; const r = a.tileRunNow();
+                  return same(r, { run: "idle", aboard: null }) && a.st().tileSent === null; });
+    check("6f AN UPLOAD REPLACED BEFORE IT WAS STARTED (another upload, a Go-To) is no longer the tile aboard",
+          () => { const x = world({ surveys: planned(["T2"]) }); x.api.set("planIntent", it); x.api.set("tileSent", { sv: "S1", intent: it, started: false });
+                  x.api.set("planIntent", { kind: "goto" });
+                  const r = x.api.tileRunNow(), gone = x.api.st().tileSent === null;
+                  // (nor is one with no record at all behind it: null is not "the same record")
+                  x.api.set("planIntent", null); x.api.set("tileSent", { sv: "S1", intent: null, started: false });
+                  return same(r, { run: "idle", aboard: null }) && gone && same(x.api.tileRunNow(), { run: "idle", aboard: null }); });
+    check("6g WITH NO UPLOAD OF THE CARD'S OWN (a reload, a tile sent from the survey table) the tile under way is the one "
+          + "whose line she is on, or was last on between lines - and none at rest",
+          () => { const x = world(); x.api.set("lines", [{ sv: "S1" }, { sv: "S2" }]); x.S.run = "running"; x.S.status = {}; x.S.behavior = "survey";
+                  x.api.set("runLineIdx", 1); const r0 = x.api.tileRunNow();
+                  x.api.set("runLineIdx", -1); x.api.set("lastRunLine", 0); const r1 = x.api.tileRunNow();
+                  x.api.set("lastRunLine", -1); const r2 = x.api.tileRunNow();
+                  x.S.run = "idle"; x.api.set("runLineIdx", 1); const r3 = x.api.tileRunNow();
+                  return same(r0, { run: "running", aboard: "S2" }) && same(r1, { run: "running", aboard: "S1" }) && same(r2, { run: "running", aboard: null })
+                         && same(r3, { run: "idle", aboard: null }); });
+  }
+
+  {
+    const w = world({ surveys: planned(["T2", "T1"]), prog: { S1: { done: 4, of: 4, any: true } } }), a = w.api;
+    a.renderTilesCard();
+    check("7. CLOSED, THE CARD WRITES NOTHING; opened (setTilesCard), it is shown, its button lit, and drawn; closed "
+          + "again the button goes out; and the controls window draws none of its own",
+          () => { const s0 = a.st(); a.setTilesCard(true); const s1 = a.st(); a.setTilesCard(false); const s2 = a.st(); a.setTilesCard(true);
+                  const c = world({ role: "controls" }); c.api.setTilesCard(true);
+                  return s0.writes === 0 && s0.html === "" && s1.shown === "block" && s1.btnOn && s1.writes === 1 && s2.shown === "none" && !s2.btnOn
+                         && c.api.st().writes === 0; });
+    const h = () => a.st().html;
+    const stepBtn = (i) => (h().match(new RegExp('<button class="ctl small" id="tiles_go' + i + '"([^>]*)>([^<]*)</button>')) || []);
+    check("7b ITS HEAD LINE, and ITS STEPS: the first marked as the one to take, each button carrying its act and its "
+          + "argument - Plan for tile 3, then Upload for tile 1 (tile 2, listed first, is surveyed)",
+          () => /<div class="tlsum" id="tiles_sum">3 tiles · 1 surveyed · 1 planned · 1 to plan<\/div>/.test(h())
+                && /<div class="tlstep now" id="tiles_step0">/.test(h()) && /<div class="tlstep" id="tiles_step1">/.test(h())
+                && stepBtn(0)[2] === "Plan 1 tile" && /data-tact="plan"/.test(stepBtn(0)[1]) && !/disabled/.test(stepBtn(0)[1])
+                && stepBtn(1)[2] === "Upload tile 1" && /data-tact="upload" data-targ="S2"/.test(stepBtn(1)[1]),
+          () => h().slice(0, 700));
+    check("7c A BUTTON THAT CANNOT BE PRESSED IS OFF AND SAYS WHY, in Upload's own words without its manual pointer",
+          () => { a.set("uploadOff", "ARM before uploading a plan.\nMore: Operations manual 11.2 The sequence"); a.renderTilesCard();
+                  const ok = / disabled/.test(stepBtn(1)[1]) && /<span class="tloff">Not now: ARM before uploading a plan\.<\/span>/.test(h()) && !/disabled/.test(stepBtn(0)[1]);
+                  a.set("uploadOff", ""); a.renderTilesCard();
+                  return ok && !/tloff/.test(h()) && !/disabled/.test(stepBtn(1)[1]); },
+          () => h().slice(0, 900));
+    const row = (i) => (h().match(new RegExp('<div class="(tlrow[^"]*)" id="tiles_r' + i + '" data-tact="pick" data-targ="([^"]*)"[^>]*>([\\s\\S]*?)</div>')) || []);
+    check("7d THE ROWS in the order listed, each with its number, name, share and state; THE NEXT TILE TO FLY marked, and "
+          + "no other",
+          () => same([0, 1, 2].map((i) => [row(i)[1], row(i)[2]]), [["tlrow", "T2"], ["tlrow next", "T1"], ["tlrow", "T3"]])
+                && /<span class="tlno">2<\/span><span class="tlname">tile 2<\/span><span class="tlshare">70%<\/span><span class="tlst done">✓ surveyed<\/span>/.test(row(0)[3])
+                && /<span class="tlst planned">planned<\/span>/.test(row(1)[3]) && /<span class="tlst todo">to plan<\/span>/.test(row(2)[3]),
+          () => J([0, 1, 2].map((i) => [row(i)[1], row(i)[2]])));
+  }
+  {
+    const w = world({ surveys: planned(["T2", "T1"]), prog: { S1: { done: 4, of: 4, any: true } } }), a = w.api;
+    a.setTilesCard(true);
+    const row = (i) => (a.st().html.match(new RegExp('<div class="(tlrow[^"]*)" id="tiles_r' + i + '" data-tact="pick" data-targ="([^"]*)"[^>]*>([\\s\\S]*?)</div>')) || []);
+    const none = !/tlacts/.test(a.st().html);
+    await a.tilesAct("pick", "T2"); a.renderTilesCard();
+    const r = row(0)[3] || "";
+    const b = (s) => (r.match(new RegExp('<button class="ctl small" id="tiles_r0_' + s + '" data-tact="' + s + '" data-targ="T2"( disabled)?')) || null);
+    check("7e A PICKED ROW shows its actions - Show, Earlier, Later, Remove - each with the tile's id and an id of its own; "
+          + "the first cannot go earlier; no other row shows any; and picking redraws the list under the Area row too",
+          () => none && a.st().areaPick === "T2" && /tlrow on/.test(row(0)[1]) && !!b("show") && !b("show")[1] && !!b("up") && b("up")[1] === " disabled"
+                && !!b("dn") && !b("dn")[1] && !!b("x") && (a.st().html.match(/tlacts/g) || []).length === 1 && w.listDraws === 1 && a.st().areaListKey === null,
+          () => r.slice(0, 300));
+    await a.tilesAct("pick", "T2"); a.renderTilesCard();
+    check("7e2 a second press on the row puts its actions away",
+          () => a.st().areaPick === null && !/tlacts/.test(a.st().html));
+    const n0 = a.st().writes; a.renderTilesCard(); a.renderTilesCard();
+    w.prog.S2 = { done: 1, of: 4, any: true }; a.renderTilesCard();
+    check("7f NOTHING IS WRITTEN WHEN NOTHING IT SAYS CHANGED (a rebuild under the cursor would lose a press), and it is "
+          + "written again when a tile's progress moves",
+          () => a.st().writes === n0 + 1 && /1\/4 lines/.test(a.st().html), () => a.st().writes - n0);
+  }
+  {
+    const x = world({ kind: "battery", punch: { T2: "refused" } }); x.api.setTilesCard(true);
+    await x.api.tilesPlanAll(); x.api.renderTilesCard();
+    const t = x.api.st().html;
+    check("7g WHY A TILE'S PLAN COULD NOT BE MADE is on its row; a battery hull's rows speak of a charge, not a tank",
+          () => /<span class="tlst failed">⚠ plan by hand<\/span><span class="tlwhy">a reversal is too tight to steer<\/span>/.test(t)
+                && /% of one charge, the way out and home included/.test(t) && !/of one tank/.test(t), () => t.slice(0, 500));
+  }
+
+  {
+    const w = world({ surveys: planned(["T2", "T1"]) }), a = w.api;
+    a.setTilesCard(true);
+    await a.tilesAct("upload", "S1");
+    check("8. UPLOAD on the card is Upload from the tile's survey - that survey and no other, as the operator's - and "
+          + "the tile is then the one aboard, on the very record that upload left",
+          () => w.uploads.length === 1 && w.uploads[0].fromSv === "S1" && w.uploads[0].issuer.src === "operator" && w.uploads[0].issuer.why === "Upload a tile from the Tiles card"
+                && a.st().tileSent && a.st().tileSent.sv === "S1" && a.st().tileSent.intent === a.st().planIntent && a.st().tileSent.started === false
+                && same(a.tileRunNow(), { run: "idle", aboard: "S1" }) && /Start tile 2/.test(a.st().html),
+          () => J([w.uploads, a.st().tileSent]));
+    await a.tilesAct("start", "");
+    check("8b START after the card's upload is a FRESH run (a pause it would resume belonged to the plan the upload replaced)",
+          () => w.starts.length === 1 && same(w.starts[0], { fresh: true }), () => J(w.starts));
+    w.S.run = "running"; w.S.status = {}; w.S.behavior = "survey"; a.tileRunNow(); w.S.run = "paused";
+    await a.tilesAct("start", "");
+    check("8c ... and on a tile PAUSED under way it is Start as the command bar's: a resume, not a fresh run",
+          () => w.starts.length === 2 && w.starts[1] === "plain", () => J(w.starts));
+  }
+  {
+    const w = world({ surveys: planned(["T2"]), uploadOk: false }), a = w.api;
+    await a.tilesAct("upload", "S1");
+    const s0 = a.st().tileSent;
+    w.uploadOk = true; a.set("uploadOff", "She is under way on a plan, and an upload never changes what the boat is doing: Pause, Hold or Stop her first.\nMore: Operations manual 11.2 The sequence");
+    await a.tilesAct("upload", "S1"); await a.tilesAct("upload", "S404");
+    check("8d AN UPLOAD THAT WAS REFUSED leaves no tile aboard; with Upload off nothing is sent and the note gives "
+          + "Upload's own reason; a survey no longer in the plan sends nothing",
+          () => s0 === null && w.uploads.length === 1 && a.st().tileSent === null
+                && w.notes[w.notes.length - 1] === "Upload S1: not now - She is under way on a plan, and an upload never changes what the boat is doing: Pause, Hold or Stop her first.",
+          () => J([w.uploads.length, w.notes]));
+  }
+  {
+    const w = world({ surveys: planned(["T2"]) }); w.S.completion = "loiter"; const a = w.api;
+    a.setTilesCard(true);
+    const before = /Set End of plan to RTH/.test(a.st().html);
+    await a.tilesAct("rth", "");
+    check("8e SET END OF PLAN TO RTH sets Route rules' own control and fires its change, as if the operator had - and the "
+          + "card moves on to Upload",
+          () => before && w.completionChanges === 1 && w.S.completion === "rth" && /Upload tile 2/.test(a.st().html) && !/Set End of plan/.test(a.st().html),
+          () => a.st().html.slice(0, 300));
+    await a.tilesAct("up", "T1"); await a.tilesAct("dn", "T2"); await a.tilesAct("x", "T3"); await a.tilesAct("show", "T1");
+    check("8f EARLIER, LATER AND REMOVE are the list's own (areaAct), so the two lists cannot disagree; SHOW puts the "
+          + "tile on the Survey tab's card through its own question and turns the card to Survey",
+          () => same(w.acts, [["up", "T1"], ["dn", "T2"], ["x", "T3"]]) && same(w.shown, ["T1"]) && same(w.modes, ["survey"]), () => J([w.acts, w.shown, w.modes]));
+    const u0 = w.uploads.length, st0 = w.starts.length;
+    await a.tilesAct("stop", ""); await a.tilesAct("nonsense", "");
+    check("8g a press that is none of these does nothing", () => w.uploads.length === u0 && w.starts.length === st0 && w.acts.length === 3);
+  }
+  {
+    // two presses on Upload, the second while the first is still out
+    const w = world({ surveys: planned(["T2"]) }), a = w.api;
+    const p1 = a.tileUpload("S1"), p2 = a.tileUpload("S1"); await p1; await p2;
+    const n1 = w.uploads.length;
+    await a.tileUpload("S1");
+    check("8h A SECOND PRESS while an upload is out sends no second upload; a press once it is back sends its own",
+          () => n1 === 1 && w.uploads.length === 2, () => J([n1, w.uploads.length]));
+  }
+  {
+    const w = world({ surveys: [] }), a = w.api;
+    a.setTilesCard(true);
+    await a.tilesPlanAll();
+    check("9. PLAN ALL TILES takes every tile not in the plan, IN THE ORDER LISTED, each onto the card, through the real "
+          + "Punch Out and then Add to plan - the tile that Add to plan itself put on the card next is not loaded twice - "
+          + "and never an area that is not a tile",
+          () => same(w.punches, ["T2", "T1", "T3"]) && same(w.commits, ["T2", "T1", "T3"]) && same(w.loads, [["T2", "tiles-plan"], ["T1", "tiles-plan"]])
+                && same(a.st().surveys.map((s) => s.area), ["tiles#k/T2", "tiles#k/T1", "tiles#k/T3"]) && a.st().planning === null,
+          () => J([w.punches, w.commits, w.loads]));
+    check("9b its banner is what it came to, it is recorded, and the card then offers the first tile listed",
+          () => w.banners[w.banners.length - 1] === "TILES PLANNED: 3 of 3 added to the plan. The Tiles card sends them one at a time."
+                && same(w.logs[w.logs.length - 1], ["tiles_plan", { key: "tiles#k", asked: 3, ok: 3, failed: [], stopped: false }])
+                && /Upload tile 2/.test(a.st().html) && !/Plan all/.test(a.st().html),
+          () => J([w.banners[w.banners.length - 1], w.logs[w.logs.length - 1]]));
+  }
+  {
+    const w = world({ surveys: planned(["T1"]), punch: { T2: "refused", T3: "unfinished" } }), a = w.api;
+    await a.tilesPlanAll();
+    check("9c A PUNCH THAT WAS REFUSED, AND ONE THAT DID NOT FINISH, ARE NEVER ADDED TO THE PLAN (unfinished, Add to plan "
+          + "would add the drawing un-punched): each is left out with its reason, the others go on, and a tile already in "
+          + "the plan is not planned again",
+          () => same(w.punches, ["T2", "T3"]) && w.commits.length === 0 && a.st().surveys.length === 1
+                && w.logs[w.logs.length - 1][1].asked === 2          // (two were asked for: the one in the plan is not counted)
+                && same(a.st().fails, [["tiles#k/T2", "a reversal is too tight to steer"], ["tiles#k/T3", "no chart was read under it"]])
+                && w.banners[w.banners.length - 1] === "⚠ TILES PLANNED: 0 of 2 added to the plan; NOT PLANNED: tile 2 - a reversal is too tight to steer; "
+                   + "tile 3 - no chart was read under it. Click such a tile on the Tiles card, press Show, then Punch Out and Add to plan on the Survey tab.",
+          () => J([w.punches, w.commits, a.st().fails]));
+    w.punch = {}; await a.tilesPlanAll();
+    check("9d ... and planned again once it can be, a tile's reason goes",
+          () => a.st().surveys.length === 3 && a.st().fails.length === 0, () => J(a.st().fails));
+  }
+  {
+    const w = world({ punch: { T1: "nocommit" } }), a = w.api;
+    w.onPunch = (card) => { if(card === "T1") a.stop(); };
+    await a.tilesPlanAll();
+    check("9e A TILE ADD TO PLAN DID NOT TAKE is not counted as planned; STOP PLANNING ends it between two tiles - the one "
+          + "being punched is finished, the rest are left, and the banner says it was stopped",
+          () => same(w.punches, ["T2", "T1"]) && same(a.st().surveys.map((s) => s.area), ["tiles#k/T2"])
+                && same(a.st().fails, [["tiles#k/T1", "Add to plan did not take it"]])
+                && /^⚠ TILES PLANNED: 1 of 2 added to the plan; NOT PLANNED: tile 1 - Add to plan did not take it\..*; stopped before the rest\./.test(w.banners[w.banners.length - 1])
+                && w.logs[w.logs.length - 1][1].stopped === true,
+          () => J([w.punches, a.st().fails, w.banners[w.banners.length - 1]]));
+  }
+  {
+    const mk = (f) => { const w = world(); f(w); return w.api.tilesPlanAll().then(() => w); };
+    const ed = await mk((w) => w.api.set("editingSv", "S1")), pa = await mk((w) => w.api.set("punchAllBusy", true));
+    const uw = await mk((w) => { w.S.run = "running"; w.S.status = {}; });
+    check("9f REFUSED, in words, with nothing punched: while a survey is being edited on the card, while Punch all runs, "
+          + "and while she is under way",
+          () => [ed, pa, uw].every((w) => w.punches.length === 0 && w.loads.length === 0)
+                && ed.banners[0] === "TILES NOT PLANNED: a survey is being edited on the card - press Update, or Reset, first."
+                && pa.banners[0] === "TILES NOT PLANNED: Punch all is running - plan the tiles when it is done."
+                && uw.banners[0] === "TILES NOT PLANNED: she is under way, and the card's pattern is not changed meanwhile.",
+          () => J([ed.banners, pa.banners, uw.banners]));
+    const ask = await mk((w) => { w.loses = "the pattern's Punch Out"; w.confirm = false; });
+    const yes = await mk((w) => { w.loses = "the pattern's Punch Out"; }), quiet = await mk(() => {});
+    check("9g WORK ON THE CARD IS NOT THROWN AWAY UNASKED: the question names what would go, Cancel plans nothing, Confirm "
+          + "plans; with nothing to lose there is no question",
+          () => ask.asked.length === 1 && ask.asked[0].title === "Plan 3 tile(s)" && /the pattern's Punch Out is DISCARDED/.test(ask.asked[0].text)
+                && ask.asked[0].opts.always === true && ask.punches.length === 0 && yes.punches.length === 3 && quiet.asked.length === 0,
+          () => J([ask.asked, ask.punches.length, yes.punches.length]));
+    const lf = await mk((w) => { w.loadFails = "T1"; });
+    check("9h A TILE THAT COULD NOT BE PUT ON THE CARD is left out with that said, and the next is tried",
+          () => same(lf.punches, ["T2", "T3"]) && same(lf.api.st().fails, [["tiles#k/T1", "it could not be put on the card"]]), () => J([lf.punches, lf.api.st().fails]));
+    const sw = world(); sw.onPunch = (card) => { if(card === "T2") sw.api.set("card", "A1"); };
+    await sw.api.tilesPlanAll();
+    check("9i THE CARD CHANGED UNDER A PUNCH (another area loaded while it ran): what is on the card is NOT added as that "
+          + "tile, and the planning ends there",
+          () => same(sw.punches, ["T2"]) && sw.commits.length === 0 && same(sw.api.st().fails, [["tiles#k/T2", "the card was changed while it was punched"]]),
+          () => J([sw.punches, sw.commits, sw.api.st().fails]));
+  }
+
+  {
+    const w = world(), a = w.api;
+    a.set("card", "T2"); a.set("patClip", { old: true });
+    await a.tilesPlanAll();
+    check("9j A TILE ALREADY ON THE CARD WITH A PUNCH (made before a setting was changed, perhaps) is put on the card afresh "
+          + "and punched now, not added as it stood",
+          () => same(w.loads[0], ["T2", "tiles-plan"]) && same(w.punches, ["T2", "T1", "T3"]) && a.st().surveys.length === 3, () => J(w.loads));
+  }
+
+  // ── the wiring ────────────────────────────────────────────────────────────────
+  const decl = (re) => (H.match(re) || [""])[0];
+  check("10. THE CARD IS IN THE PAGE - its panel, head, close and body - and in every registry a card is in: mirrored to "
+        + "the controls window, titled there, hidden in the split, resizable, and dragged by its head",
+        () => /<div id="tilesPanel" style="position:absolute;[^"]*display:none;/.test(H) && /<div id="tilesPanelHead"/.test(H) && /<span id="tilesClose"/.test(H)
+              && /<div id="tilesBody"/.test(H) && /"#tilesPanel"/.test(decl(/const UI_BRIDGED = \[[^\]]*\]/))
+              && /"#tilesPanel":"Tiles"/.test(decl(/const UI_CARD_TITLES = \{[^}]*\}/)) && /body\.ui-split #tilesPanel/.test(H)
+              && /\{sel:"#tilesPanel",\s*body:"#tilesBody"\}/.test(decl(/const RESIZABLE_CARDS = \[[\s\S]*?\n\];/))
+              && /makeDraggablePanel\(\$\("#tilesPanel"\), \$\("#tilesPanelHead"\), \{key: TILESPANEL_KEY, ignore: "#tilesClose"\}\);/.test(H));
+  check("10b ITS BUTTON AND ITS CLOSE open and shut it, and a click in it goes to tilesAct with the act and argument of "
+        + "the control pressed - never one that is disabled",
+        () => /<button class="ctl small" id="tilesBtn" title="[^"]*More: Operations manual 9\.3\.5 Tiling a large area">TILES<\/button>/.test(H)
+              && /\$\("#tilesBtn"\)\.onclick = \(\) => setTilesCard\(\$\("#tilesPanel"\)\.style\.display === "none"\);/.test(H)
+              && /\$\("#tilesClose"\)\.onclick = \(\) => setTilesCard\(false\);/.test(H)
+              && /\$\("#tilesBody"\)\.addEventListener\("click", \(e\) => \{\s*const b = e\.target\.closest\("\[data-tact\]"\); if\(!b \|\| b\.disabled\) return;[\s\S]{0,120}tilesAct\(b\.dataset\.tact, b\.dataset\.targ \|\| ""\)/.test(H));
+  check("10c TILING AN AREA OPENS THE CARD, the list's own render draws it (so it follows the plan and every state frame), "
+        + "and the page takes the module's functions",
+        () => /showBanner\(tiledSay\(what, plan\.tiles\.length, first\)\);\n\s*if\(typeof setTilesCard === "function"\) setTilesCard\(true\);/.test(H)
+              && /function renderAreaList\(\)\{\n  if\(UIROLE === "controls"\) return;[^\n]*\n  if\(typeof renderTilesCard === "function"\) renderTilesCard\(\);/.test(H)
+              && /import \{ TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay \} from "\/static\/js\/tilecard\.js";/.test(H));
+
+  console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");
+  __finished = true;
+  process.exit(fails ? 1 : 0);
+})();

@@ -1,4 +1,4 @@
-"""notices.py - THE COAST GUARD'S LOCAL NOTICE TO MARINERS, read for the Alert card's NOTICES TO MARINERS list.
+"""notices.py - THE COAST GUARD'S LOCAL NOTICE TO MARINERS, read for the page's NOTICES TO MARINERS card.
 
 Andy, 2026-12-02: "In the Alert card add a subsection for relevant Notice to Mariners warnings based on location and time
 of survey." Asked, he chose: a notice within 10 nm (he first answered 50 nm, then "ok, 10 nm"), of the surveys AND the
