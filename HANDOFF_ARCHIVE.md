@@ -84,8 +84,8 @@ the technical manual (8.4.6, the suite's entries).
 ## 2026-12-23 — NOTICES TO MARINERS IS A CARD OF ITS OWN
 
 The operator, 2026-12-23: "Move Notice to Mariners to a new card." Made on master's working tree from `82dbc8f`,
-beside the tile-edge work of the entry below, which was in the same tree and uncommitted at the time. The card's move landed in `e8117a0`, with the Tiles card; the close button below is the
-commit after it.
+beside the tile-edge work of the entry below, which was in the same tree and uncommitted at the time. The card's move landed in `e8117a0`, with the Tiles card; the close button below is
+`e1e3b4c`, the commit after it, through the hook, every suite passing; on master, not pushed.
 
 **What it was.** The list was a subsection of the Alerts card (`#ntmBox` inside `#alertBody`, 2026-12-02), between
 "Nothing standing" and the Recent list.
