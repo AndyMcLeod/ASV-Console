@@ -329,7 +329,10 @@ const cps = (s) => Array.from(s).length;
           && /const issuer = auto && !\(opts && opts\.manual\)\s*\? \{src: "resume"/.test(heldRun)
           && /: \{src: "operator", why: opts && opts\.around/.test(heldRun)
           && /await cmd\("\/api\/cmd\/start", \(opts && opts\.auto\) \? undefined : SUP_RELEASE, issuer\)/.test(heldRun)
-          && starts.length === 5 && bodies.every((b) => !/\b(src|why|issuer)\s*:/.test(b)),
+          // (the one start the console gives for a plan a passage was sailed for - startRun's `auto`, at the
+          // passage's arrival - carries its caller's source and NOT the flag: a stand-down is never released by it)
+          && /opts && opts\.auto \? await cmd\("\/api\/cmd\/start", undefined, opts\.issuer\)/.test(grab("startRun"))
+          && starts.length === 6 && bodies.every((b) => !/\b(src|why|issuer)\s*:/.test(b)),
     () => JSON.stringify({ relStarts: relStarts.map((s) => s.fn + " " + (s.a[2] || "").slice(0, 40)), starts }));
 
   // 14. no names in a reason
@@ -344,7 +347,7 @@ const cps = (s) => Array.from(s).length;
               + "{src, why} the page hands a door, the governor's own, the launch grant's ends, a long Go-To's passage - "
               + "is one listed here, none a charted feature's or a contact's name (its kind, its name, an MMSI); the "
               + "guard's rung carries the guard's own sentence (a.why: times, meters, the deviation's offset and side)",
-    () => lits.length >= 60 && !!gov && grantEnds.length >= 5 && passWhys.length === 1
+    () => lits.length >= 60 && !!gov && grantEnds.length >= 5 && passWhys.length === 2
           && !dId.missing.length && !dId.extra.length,
     () => lits.length + " issuers, " + exprs.length + " reasons; " + JSON.stringify(dId)
           + (dId.missing.length || dId.extra.length ? " ALL NOW: " + JSON.stringify(ids) : ""));
@@ -538,6 +541,7 @@ function doorSites() {
     "doUpload | cmd | \"/api/cmd/upload\" | issuer",
     "doUpload | cmd | \"/api/cmd/upload\" | issuer",
     "doUpload | cmd | \"/api/cmd/upload\" | issuer",
+    "startRun | cmd | \"/api/cmd/start\" | opts.issuer",
     "startRun | cmd | \"/api/cmd/start\" | operator",
     "continueSurvey | cmd | \"/api/cmd/upload\" | operator",
     "reflyStrike | cmd | \"/api/cmd/upload\" | operator",
@@ -583,6 +587,8 @@ function takerSites() {
     "tileUpload | doUpload | operator",
     "continueHold | doUpload | operator",
     "goToOrPassage | doGoTo | operator",
+    "outboundStart | sailPassage | {then: hand, why: \"Start: the passage to the start of a plan past the reach of a routed approach\"}",
+    "outboundArrive | doUpload | passage",
     "goToOrPassage | sailPassage | {why: \"Go-To \" + Math.round(d) + \" m away, past the one-leg reach: sailed as a passage\"}",
     "lockStart | doGoTo | operator",
     "lockGoIn | doGoTo | operator",
@@ -649,6 +655,8 @@ function reasonRows() {
     "\"fuel\" | \"low fuel at the RTH point\"",
     "\"operator\" | (opts && typeof opts.why === \"string\" && opts.why) || \"Sail passage\"",
     "\"passage\" | (P.kind === \"rth\" ? \"home along the passage\" : \"the passage\") + \": section \" + (k + 1) + \" of \" + P.sections.length + \", sent before she reaches the end of section \" + k",
+    "\"passage\" | \"the passage's arrival: the plan it was sailed for, uploaded\"",
+    "\"passage\" | \"the passage's arrival: the plan it was sailed for, started\"",
     "\"passage\" | \"the passage rejoined in section \" + (k + 1) + \" of \" + P.sections.length + \", at the end of the Go-To given while she sailed\"",
     "\"operator\" | \"Continue passage, section \" + (k + 1) + \" of \" + P.sections.length",
     "\"operator\" | \"Divert the passage (chart menu)\"",
@@ -692,6 +700,7 @@ function reasonRows() {
     "launch grant's end | \"a new motion was commanded, which the launch grant does not cover.\"",
     "launch grant's end | \"the keep-out model is no longer available, so nothing can be certified.\"",
     "launch grant's end | \"the operator dropped the launch grant.\"",
+    "a long Go-To's passage | \"Start: the passage to the start of a plan past the reach of a routed approach\"",
     "a long Go-To's passage | \"Go-To \" + Math.round(d) + \" m away, past the one-leg reach: sailed as a passage\"",
   ];
 }

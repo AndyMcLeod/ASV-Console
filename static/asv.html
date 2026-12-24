@@ -1569,6 +1569,10 @@ import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, til
          sortieUploadedSay, sortieToggleSay } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay } from "/static/js/tilecard.js";
+import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, outboundFuel, outboundPending, outboundStep,
+         outboundStagedSay, outboundAskSay, outboundNotStagedSay, outboundRefusedSay, outboundStartRefusedSay,
+         outboundUnderWaySay, outboundArrivedSay, outboundStartedSay, outboundFailedSay, outboundLeftSay,
+         outboundLineSay } from "/static/js/outbound.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 // A BOUNDED SURVEY'S LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18): the search dirShortestAsk runs.
@@ -18423,6 +18427,14 @@ function tileRunNow(){
   const st = (S && S.status) || {}, raw = (S && S.run) || "idle";
   const moving = raw === "running" && !st.holding;
   const run = raw === "paused" ? "paused" : raw === "running" && (moving || S.behavior === "survey") ? "running" : "idle";
+  // A TILE WHOSE WAY OUT IS A PASSAGE (2026-12-23, uploadByPassage): aboard while that is staged for Start, and the tile
+  // under way while she sails to it; from its arrival the tile is the one whose line she is on, as after a reload
+  if(tileSent && tileSent.wayOut){
+    const T = outboundThen(mission && mission.passage);
+    if(outboundStaged()) return {run: "idle", aboard: tileSent.sv};
+    if(T && T.fromSv === tileSent.sv) return {run: "running", aboard: tileSent.sv};
+    tileSent = null;
+  }
   if(tileSent && !tileSent.started){
     if(!(planIntent && tileSent.intent === planIntent)) tileSent = null;       // another route command replaced it
     else if(moving) tileSent.started = true;
@@ -18500,7 +18512,7 @@ async function tileUpload(id){
   tileUploadBusy = true;
   try{
     if(await doUpload({fromSv: id, issuer: {src: "operator", why: "Upload a tile from the Tiles card"}}))
-      tileSent = {sv: id, intent: planIntent, started: false};
+      tileSent = {sv: id, intent: planIntent, started: false, ...(typeof outboundStaged === "function" && outboundStaged() ? {wayOut: true} : {})};
   } finally { tileUploadBusy = false; _tilesKey = null; renderTilesCard(); }
 }
 /**
@@ -22397,6 +22409,10 @@ async function sailPassage(opts){
      && !await guiConfirm("Sail the passage", "She is under way on another plan. Sailing the passage replaces it.")) return;
   if(lockTransit) lockEnd("the passage replaces the lock transit");   // the gates back before its sections plan (2026-10-18 review)
   const P = sailRecord(passage), pressedAt = performance.now();   // (its press, after its confirm: cmdPressedMax)
+  // (the plan this passage was sailed for, uploaded and started at its arrival: outboundStart, 2026-12-23)
+  const then = opts && opts.then ? {fromSv: opts.then.fromSv || null, what: String(opts.then.what || "the plan").slice(0, 120),
+                                    state: OUTBOUND_STATE.WAIT, tries: 0, seq: null} : null;
+  if(then) P.then = then;
   const stopAt = routeStopGen;                   // (the press: a Stop while the pre-read is waited on withdraws it)
   sailBusy = true; updateTransitPanel(); applyCmdState(S);
   try{
@@ -22439,8 +22455,9 @@ async function sailPassage(opts){
     showBanner("PASSAGE UNDER WAY: section 1 of " + P.sections.length + " sent (" + r.route.length + " waypoints, planned at "
       + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next "
       + "section is planned by the console against its own chart and sent a whole section ahead of her; at a fuel stop "
-      + "or wherever the next could not be sent, she HOLDS and waits for Continue passage.");
-    logClient("passage_sail", {id: P.id, ok: true, sections: P.sections.length, wpts: r.route.length});
+      + "or wherever the next could not be sent, she HOLDS and waits for Continue passage." + (then ? outboundUnderWaySay(then.what) : ""));
+    logClient("passage_sail", {id: P.id, ok: true, sections: P.sections.length, wpts: r.route.length, ...(then ? {then: then.fromSv || "plan"} : {})});
+    return true;
   }catch(e){ showBanner("Passage NOT sailed: " + ((e && e.message) || e) + "."); }
   finally{ sailBusy = false; updateTransitPanel(); applyCmdState(S); render(); }
 }
@@ -22510,7 +22527,10 @@ function sailAtEnd(P){
   saveMission();
   const port = c.port != null ? sailPortName(P, c.port) : null;
   const endWait = end === "arrival" ? endWaitShown() : null;   // the End wait at the arrival, said (2026-12-13)
-  showBanner(end === "home" ? "HOME ALONG THE PASSAGE: she is home, all " + P.sections.length
+  // (sailed for a plan, 2026-12-23: the arrival is not the end of the mission - the plan is uploaded and started here,
+  //  outboundTick on the next frame)
+  const then = end === "arrival" && typeof outboundThen === "function" ? outboundThen(P) : null;
+  showBanner(then ? outboundArrivedSay(then.what, P.sections.length) : end === "home" ? "HOME ALONG THE PASSAGE: she is home, all " + P.sections.length
       + " sections sailed. She holds there."
     : end === "arrival" ? "PASSAGE ARRIVED at " + port + ": all " + P.sections.length + " sections sailed. "
       + (rthPending() ? "End of plan RTH sends her home from here" + (endWait ? " after a " + endWait.min + " min wait" : "") + "."
@@ -22579,6 +22599,7 @@ function passageTick(s){
   const P = mission && mission.passage;
   if(!P || sailBusy || !supervising()) return;
   if(P.state === "stopped" && P.breakoff && P.breakoff.rejoin){ sailRejoinTick(P, s); return; }   // left for a Go-To
+  if(P.state === "done"){ if(typeof outboundTick === "function") outboundTick(P, s); return; }   // arrived, sailed for a plan: it is uploaded and started (2026-12-23)
   if(P.state !== "running") return;
   if(!(runRoute && runRoute.length) && P.route && P.route.length === s.wp_total) runRoute = P.route.slice();   // a reload
   if(!sailOwns(P, s)){
@@ -22768,7 +22789,8 @@ function sailLine(P){
     : P.state === "diverted" ? "diverted from section " + (P.breakoff.sec + 1) + " - Continue rejoins it there"
     : P.state === "stopped" ? "left in section " + (P.breakoff.sec + 1) + " for " + P.breakoff.why
       + (P.breakoff.rejoin ? " - she rejoins it at the Go-To's end" : " - Continue rejoins it there")
-    : P.state === "done" ? (P.kind === "rth" ? "she is home, all " : "arrived: all ") + n + " sections sailed" : P.state);
+    : P.state === "done" ? (P.kind === "rth" ? "she is home, all " : "arrived: all ") + n + " sections sailed" : P.state)
+    + (typeof outboundLineSay === "function" ? outboundLineSay(P.then) : "");
 }
 /**
  * THE PASSAGE'S PROGRESS IN THE RECORD (2026-12-13): client:passage_progress every PASSAGE_LOG_MS, and at the next tick
@@ -22861,6 +22883,10 @@ function sailOwnsHold(){
   const hk = mission && mission.passage_hold;
   if(hk && hk.run_seq != null && S && S.run_seq === hk.run_seq && asv && distTo(asv, hk) <= PASSAGE_HOLD_NEAR_M) return true;
   if(!P) return false;
+  // ⚠ THE ARRIVAL OF A PASSAGE SAILED FOR A PLAN IS NOT THE END OF THE MISSION (2026-12-23): the plan is uploaded and
+  // started there (outboundArrive), and while that is pending the hold is the passage's - through the upload too, which
+  // makes the route aboard another's. Failed or given up, End of plan answers there as below.
+  if(sailArrival(P) && typeof outboundThen === "function" && outboundThen(P)) return true;
   // ⚠ NOT THE ARRIVAL (2026-11-12): the end of the mission - End of plan answers there, as at the end of any plan
   if(sailArrival(P)) return false;
   // ⚠ THE RECORD, NOT THIS TAB'S MEMORY (the 2026-10-16 review, finding 4). This answered from `runRoute`, which a
@@ -31320,15 +31346,196 @@ function routeTooLong(n){
 // distance past which a Go-To becomes a passage (goToOrPassage) - is refused in words, before the tide read and the chart
 // read: nothing is read or sent. Measured to the first waypoint SENT: an Upload from a survey, or the rest after a hold,
 // starts where that part starts. A distance that is not a number refuses nothing (the plan goes on as before).
+// ⚠ REFUSED ONLY WHERE NO PASSAGE THERE CAN BE PLANNED (the operator, 2026-12-23: "the goto or transit or passage mode
+// should be selected for the ASV to achieve arrival at the survey area and RTH"). On a hull that can plan a passage the
+// way out is one (uploadFarPassage, uploadByPassage, below), and this is never reached; on any other - a battery hull,
+// a Continue's part - it refuses as before, and says why no passage is planned. (`typeof`: the suites that lift this
+// function without the passage's names refuse as before.)
 function uploadTooFar(wps){
   const m = asv && wps && wps.length ? distTo({lat: asv.lat, lon: asv.lon}, wps[0]) : 0;
   if(!(m > RTH_MAX_M)) return false;
+  const noPassage = typeof passageRefusal === "function" && typeof outboundRefusedSay === "function" ? passageRefusal() : null;
   showBanner("⚠ UPLOAD REFUSED — the plan starts " + fmtDist(m) + " from her, past the " + fmtDist(RTH_MAX_M)
     + " an Upload routes its approach over. Nothing was read or sent. If it is a plan left from another port, clear it "
-    + "or load the one for here; to survey there, plan a passage to its start on the Passage tab and sail it first.");
+    + "or load the one for here; to survey there, plan a passage to its start on the Passage tab and sail it first."
+    + (noPassage ? outboundRefusedSay(noPassage) : ""));
   flashNote("Upload refused: the plan starts " + fmtDist(m) + " from her.");
   logClient("upload_far", {km: +(m / 1000).toFixed(1), wps: wps.length});
   return true;
+}
+// ── THE WAY OUT TO A PLAN THAT STARTS FAR FROM HER IS A PASSAGE (the operator, 2026-12-23: "The limit for transit to a
+// survey area is not making sense. If a survey area is any given distance, the goto or transit or passage mode should be
+// selected for the ASV to achieve arrival at the survey area and RTH.") ────────────────────────────────────────────────
+// A Go-To past RTH_MAX_M is planned as a passage (goToOrPassage) and so is the way home (doRTH, sailHomeFresh), but an
+// Upload whose plan started past it was refused, with the advice to plan and sail a passage there by hand and upload on
+// arrival. A tile of a large area lying more than that from HOME could not be sent at all. The way out is now chosen
+// by the same rule (static/js/outbound.js outboundMode): within RTH_MAX_M the routed approach, as before; past it, on a
+// hull that can plan a passage, a passage to the plan's first waypoint.
+//   UPLOAD plans that passage and SENDS NOTHING (uploadByPassage): the Passage tab's line is set to the plan's start, the
+//     passage is planned as Plan passage plans one, and it must be sailable (sailRefusal: its ends planned in detail, its
+//     fuel arriving with the reserve). The banner says what Start will do, and what the passage leaves for the survey
+//     once the way home is charged as the way out was (outboundFuel).
+//   START sails it (startRun -> outboundStart), behind a question of its own asked in the simulator too. The passage
+//     record carries what follows it (`then`: which survey the plan is uploaded from, its label, its state), saved with
+//     the plan, so a reload, a Go-To given while she sails and Continue passage all keep it.
+//   AT THE ARRIVAL the console uploads the plan and starts it (sailAtEnd -> outboundArrive), through doUpload and
+//     startRun themselves: every check of an Upload stands. A question an Upload would ask - a survey cut for deeper
+//     water, no chart model - is not asked of nobody: the plan is then NOT sent, and it is said. The end-of-plan chain
+//     stands down at that hold while the hand-over is pending (sailOwnsHold); once it has failed or was given up, End of
+//     plan answers there as at any passage's arrival.
+//   WHAT VOIDS A STAGED WAY OUT: the passage edited, planned again or sailed (the plan it holds is no longer the Passage
+//     tab's), another Upload, and a new motion of hers (run_seq). The plan's start moved since is found at Start.
+let outbound = null;                    // the way out staged by Upload: {plan, fromSv, what, to, m, seq, t}
+let outboundBusy = false;               // Start's question and send, or the arrival's hand-over, in hand
+/** The staged way out, or null: voided once the passage it holds is no longer the one planned for it, or she was
+ *  commanded another motion since. */
+function outboundStaged(){
+  const o = outbound;
+  if(!o) return null;
+  if(!passage || passage !== o.plan || (S && S.run_seq != null && o.seq != null && S.run_seq !== o.seq)){ outbound = null; return null; }
+  return o;
+}
+/** Another Upload replaces a staged way out. */
+function outboundDrop(){ outbound = null; }
+/** The label of what is uploaded: a survey's, or the plan. */
+function outboundWhat(fromSv){
+  const s = fromSv ? surveyById(fromSv) : null;
+  return s ? surveyLabel(s) : "the plan";
+}
+/** {m}: the plan starts past the reach of a routed approach and the way there can be planned as a passage; else null
+ *  (the routed approach, or uploadTooFar's refusal). */
+function uploadFarPassage(wps){
+  const m = asv && wps && wps.length ? distTo({lat: asv.lat, lon: asv.lon}, wps[0]) : NaN;
+  return outboundMode(m, RTH_MAX_M, passageRefusal()) === OUTBOUND_MODE.PASSAGE ? {m} : null;
+}
+/** What the staged passage is, in the figures its banner and Start's question say. */
+function outboundFigures(o){
+  const plan = o.plan, model = plan.model, x = plan.fuel && plan.fuel.length === 1 ? plan.fuel[0] : null;
+  const hours = plan.fuel ? plan.fuel.reduce((s, q) => s + (q ? q.hours : 0), 0) : 0;
+  const f = plan.level0 != null ? outboundFuel(model, x) : null;      // from her level now; none reported, nothing said
+  return {what: o.what, dist: fmtDist(o.m), reach: fmtDist(RTH_MAX_M), length: fmtDist(plan.lengthM), n: plan.sections.length,
+          dur: fmtDur(hours * 3600),
+          fuel: f ? {arrive: fuelFmt(model, f.arrive), home: fuelFmt(model, f.home), left: fuelFmt(model, Math.max(0, f.left)), short: f.short} : null};
+}
+/** UPLOAD, THE PLAN STARTING FAR FROM HER: the passage to its first waypoint planned, and staged for Start. Nothing is
+ *  sent. Answers true once it is staged (what a survey row's Go-To and the Tiles card wait for before their Start). */
+async function uploadByPassage(wps, far, fromSv){
+  const what = outboundWhat(fromSv), to = {lat: wps[0].lat, lon: wps[0].lon};
+  if(passageBusy){ flashNote("Upload: a passage is being planned already - Upload again when it is done."); return false; }
+  showBanner("Upload: " + what + " starts " + fmtDist(far.m) + " from her, past the " + fmtDist(RTH_MAX_M)
+    + " an Upload routes its approach over - planning the way there as a PASSAGE…");
+  passageWps = [to]; passageEdited();
+  await planPassageNow("press Upload again");
+  if(!passage) return false;                       // planPassageNow said why
+  const why = sailRefusal(passage);
+  if(why){
+    showBanner(outboundNotStagedSay(what, why));
+    logClient("upload_passage", {km: +(far.m / 1000).toFixed(1), wps: wps.length, sv: fromSv || null, ok: false, why});
+    return false;
+  }
+  outbound = {plan: passage, fromSv: fromSv || null, what, to, m: far.m, seq: S && S.run_seq != null ? S.run_seq : null, t: Date.now()};
+  const fig = outboundFigures(outbound);
+  showBanner(outboundStagedSay(fig));
+  flashNote("Upload: the way to " + what + " is planned as a passage. Start sails it.");
+  logClient("upload_passage", {km: +(far.m / 1000).toFixed(1), wps: wps.length, sv: fromSv || null, ok: true,
+                               sections: fig.n, passage_km: +(outbound.plan.lengthM / 1000).toFixed(1), fuel_short: fig.fuel ? fig.fuel.short : null});
+  applyCmdState(S); render();
+  return true;
+}
+/** START, A WAY OUT STAGED: asked, then the passage sailed with the plan behind it. Answers whether she was sent. */
+async function outboundStart(ob){
+  if(outboundBusy) return false;
+  outboundBusy = true;
+  try{
+    // the plan's start as it is NOW: moved, or gone, since the passage to it was planned
+    const wps = ob.fromSv ? waypointsFrom(mission, ob.fromSv) : (mission.waypoints || []);
+    const moved = !wps.length ? "it has no waypoints now" : distTo(wps[0], ob.to) > PASSAGE_END_M ? "its first waypoint moved" : null;
+    const why = moved ? "the plan changed since the passage was planned (" + moved + ")" : sailRefusal(ob.plan);
+    if(why){
+      if(moved) outbound = null;
+      showBanner(outboundStartRefusedSay(ob.what, why));
+      flashNote("Start: nothing was sent.");
+      logClient("outbound_start", {sv: ob.fromSv, ok: false, why});
+      return false;
+    }
+    const yes = await guiConfirm(OUTBOUND_TITLE, outboundAskSay(outboundFigures(ob)), {always: true});
+    if(!yes){
+      flashNote("Start: nothing was sent - canceled.");
+      logClient("outbound_start", {sv: ob.fromSv, ok: false, why: "canceled"});
+      return false;
+    }
+    if(outboundStaged() !== ob){                   // voided while the question stood
+      showBanner(outboundStartRefusedSay(ob.what, "it was replaced while Start was asked"));
+      logClient("outbound_start", {sv: ob.fromSv, ok: false, why: "replaced"});
+      return false;
+    }
+    const hand = {fromSv: ob.fromSv, what: ob.what};
+    const sent = await sailPassage({then: hand, why: "Start: the passage to the start of a plan past the reach of a routed approach"});
+    if(sent) outbound = null;
+    logClient("outbound_start", {sv: ob.fromSv, ok: !!sent, ...(sent ? {} : {why: "the passage was not sailed"})});
+    return !!sent;
+  } finally { outboundBusy = false; applyCmdState(S); }
+}
+/** The hand-over's record on a passage, while it still waits (static/js/outbound.js outboundPending). */
+function outboundThen(P){ return P && P.then && typeof P.then === "object" && outboundPending(P.then) ? P.then : null; }
+/** The hand-over ended without the plan started: said, recorded, and the hold given back to End of plan. */
+function outboundEnd(P, state, say, why, noteOnly){
+  P.then.state = state; saveMission();
+  // (`noteOnly`: an Upload or a Start that was not taken said why on the banner, which stays up)
+  if(noteOnly) flashNote(say); else sayUnlessAlarm(say);
+  logClient("outbound_arrive", {id: P.id, sv: P.then.fromSv || null, ok: false, state, why});
+  updateTransitPanel();
+}
+/** THE HAND-OVER ON EVERY FRAME she holds at the arrival of a passage sailed for a plan (passageTick, the supervising
+ *  window): sent at the arrival (sailAtEnd), and here again where a page was reloaded part way through. */
+function outboundTick(P, s){
+  const T = P && P.then;
+  if(!T || typeof T !== "object") return;
+  const step = outboundStep({then: T, busy: outboundBusy, run: s.run, holding: !!(s.status || {}).holding, seq: s.run_seq, tries: OUTBOUND.TRIES});
+  if(step === "left")
+    outboundEnd(P, OUTBOUND_STATE.LEFT, outboundLeftSay(T.what, s.run !== "running" ? "her run ended (" + s.run + ")" : "she was commanded another motion"),
+                "left");
+  else if(step === "failed")
+    outboundEnd(P, OUTBOUND_STATE.FAILED, outboundFailedSay(T.what, "it was tried " + OUTBOUND.TRIES + " times", s.completion === "rth"), "tries");
+  else if(step === "send") outboundArrive(P).catch((e) => console.error(e));
+}
+/** AT THE ARRIVAL: the plan uploaded from where she holds, and started - Upload's and Start's own code, behind every
+ *  check of theirs, with no question asked (doUpload's `auto`). Withdrawn by a Stop, another motion or a passage
+ *  dropped meanwhile: nothing is started over the operator's word. */
+async function outboundArrive(P){
+  const T = P.then;
+  if(outboundBusy || !T) return;
+  outboundBusy = true;
+  const stop0 = routeStopGen, seq0 = S.run_seq;
+  let stagedAt = 0;
+  T.state = OUTBOUND_STATE.SENDING; T.tries = (T.tries || 0) + 1; T.seq = seq0 != null ? seq0 : null; saveMission();
+  const gone = () => routeStopGen !== stop0 ? (routeStopName || "a stop") + " was pressed"
+                   : mission.passage !== P ? "the passage was dropped"
+                   : S.run_seq !== seq0 ? "she was commanded another motion"
+                   : !canCommand() ? (S.estop ? "E-STOP is set" : !S.armed ? "she is disarmed" : "this window is not supervising") : null;
+  const fail = (why, noteOnly) => outboundEnd(P, OUTBOUND_STATE.FAILED, outboundFailedSay(T.what, why, S.completion === "rth"), why, noteOnly);
+  try{
+    // the chart model the Upload routes on: the last section's read may still be landing
+    for(let k = 0; k < OUTBOUND.MODEL_WAIT_S && !nogo.ready && !gone(); k++) await new Promise((r) => setTimeout(r, 1000));
+    let g = gone();
+    if(g){ outboundEnd(P, OUTBOUND_STATE.LEFT, outboundLeftSay(T.what, g), g); return; }
+    const up = await doUpload({...(T.fromSv ? {fromSv: T.fromSv} : {}), auto: true,
+                               issuer: {src: "passage", why: "the passage's arrival: the plan it was sailed for, uploaded"}});
+    g = gone();
+    if(g){ outboundEnd(P, OUTBOUND_STATE.LEFT, outboundLeftSay(T.what, g), g); return; }
+    if(!up){ fail("its Upload was not taken (the banner says why)", true); return; }
+    stagedAt = continueStagedAt = Date.now();      // (the guard's re-approach stands down from the upload's reply to the Start's: goToSurvey)
+    const bank = pendingNext;
+    const started = await startRun({confirmed: true, fresh: true, auto: true,
+      issuer: {src: "passage", why: "the passage's arrival: the plan it was sailed for, started"},
+      stillStaged: () => gone() || (bank && pendingNext !== bank ? "the plan staged for it was replaced" : null)});
+    if(!started){ fail("its Start was not taken (the banner says why)", true); return; }
+    T.state = OUTBOUND_STATE.DONE; saveMission();
+    flashNote(outboundStartedSay(T.what));
+    logClient("outbound_arrive", {id: P.id, sv: T.fromSv || null, ok: true});
+    updateTransitPanel();
+  }catch(e){ fail(String((e && e.message) || e)); }
+  finally{ outboundBusy = false; if(stagedAt && continueStagedAt === stagedAt) continueStagedAt = 0; applyCmdState(S); }
 }
 // UPLOAD. A named function, and async, because it may have to ASK - see the chart-model branch.
 async function doUpload(opts){
@@ -31345,6 +31552,10 @@ async function doUpload(opts){
   // costs the operator the round trip, bounded at CMD_TIMEOUT_MS - the price #b_hold weighed
   // and paid.
   uploadBusy = true; applyCmdState(S);
+  // (another Upload replaces a way out staged by the one before: outboundStaged. `auto`: the hand-over at a passage's
+  //  arrival, outboundArrive - nobody is asked a question there. `typeof`: the suites that lift this function alone.)
+  if(typeof outboundDrop === "function") outboundDrop();
+  const auto = !!(opts && opts.auto);
   if(lockTransit) lockEnd("an Upload replaces the lock transit");     // the gates back before this plans (2026-10-18 review)
   const missionAt = Date.now();                  // a new mission's history opens here (newMission, below)
   const pressedAt = performance.now();           // (when it was pressed, its confirms after it: cmdPressedMax)
@@ -31418,12 +31629,29 @@ async function doUpload(opts){
   // the question below, which would send its lines as they are with no model. (`typeof`: the suites that lift this
   // function without it upload as before.)
   if(typeof untrimmedRefusal === "function" && untrimmedRefusal(wps)) return;
+  // ⚠ A PLAN THAT STARTS PAST THE REACH OF A ROUTED APPROACH GOES OUT BY A PASSAGE (2026-12-23, uploadByPassage): planned
+  // here and staged for Start, nothing read for the plan itself and nothing sent. Not a Continue's part (`release`: she
+  // holds where it starts) and not the arrival's own upload, which is the routed one. Where no passage can be planned it
+  // is refused as before, one line down.
+  if(!release && !auto && typeof uploadFarPassage === "function"){
+    const far = uploadFarPassage(wps);
+    if(far) return await uploadByPassage(wps, far, fromSv);
+  }
   if(uploadTooFar(wps)) return;                       // past RTH_MAX_M from her: refused before anything is read for it
   // ⚠ A SURVEY CUT FOR DEEPER WATER THAN IT WILL BE FLOWN IN IS ASKED ABOUT (2026-11-07) - see uploadTideRisk. Fenced by
   // `was` like every await below it.
   // (a read of NOAA can take seconds: said, so a press that seems to do nothing is not pressed again - review 2026-11-07)
   if((mission.surveys || []).some(s => s && s.water_m != null)) showNote("Upload: reading the water predicted along each survey first…");
   const tide = await uploadTideRisk(wps, release);
+  if(tide && tide.over.length && auto){
+    // ⚠ NOBODY TO ASK AT A PASSAGE'S ARRIVAL (2026-12-23): the question's safe answer is taken - nothing is sent - and said
+    showBanner("⚠ NOT UPLOADED at the passage's arrival: " + tide.over.map(o => surveyLabel(o.s) + " was cut at " + fmtLevel(+o.s.water_m)
+        + "; the water along it before she finishes it goes as low as " + o.say).join(". ")
+      + ". Upload asks about a survey cut for deeper water than it will be flown in, and nobody was asked: ✎ the survey, "
+      + "Punch Out and Update it, or press Upload to send it as it is.");
+    logClient("upload_tide", {surveys: tide.over.map(o => ({sv: o.s.id, water_m: +o.s.water_m, low_m: o.low})), asked: false, answer: "auto"});
+    return;
+  }
   if(tide && tide.over.length){
     const yes = await guiConfirm("Upload — survey cut for deeper water",
         // (o.say starts with the level itself - sectionLevel's, or uploadTideRisk's own - so it is said once; lab 2026-11-07)
@@ -31457,6 +31685,9 @@ async function doUpload(opts){
     const why = nogo.busy ? "the chart model is still loading"
               : nogo.band ? "the chart model is not in force (" + (nogo.note || "no note") + ")"
               : "the chart model is not loaded (" + (nogo.note || "no extract") + ")";
+    // (nobody to ask at a passage's arrival, 2026-12-23: an unrouted plan is never sent there by itself)
+    if(auto){ showBanner("⚠ NOT UPLOADED at the passage's arrival: " + why + ", so the plan could not be routed. Press Upload "
+                         + "once the NOGO row shows a model in force."); render(); return; }
     if(!await guiConfirm("Upload WITHOUT routing",
         "Upload now, and " + why + ": the approach and every transit go out as straight lines that "
         + "have NOT been checked against the chart, and the clearance guard has no model to watch "
@@ -31908,6 +32139,11 @@ async function startRun(opts){
   // (`confirmed`) - the pause it would "resume" belonged to the plan that upload replaced.
   const fresh = !!(opts && opts.fresh);
   let confirmed = !!(opts && opts.confirmed);
+  // ⚠ A WAY OUT STAGED BY UPLOAD IS WHAT START SENDS (2026-12-23, outboundStart): the passage to a plan that starts past
+  // the reach of a routed approach, behind its own question - a caller's `confirmed` answered another one. Before the
+  // pause's resume: the Upload that staged it is the newer word. (`typeof`: the suites that lift this function alone.)
+  const ob = typeof outboundStaged === "function" ? outboundStaged() : null;
+  if(ob) return outboundStart(ob);
   if(S && S.run === "paused" && !fresh) return resumeRun();
   // THE PREFLIGHT AT START (below): asked, its Confirm is Start's - one question, not two; canceled, nothing is sent
   if(!confirmed){
@@ -31939,7 +32175,10 @@ async function startRun(opts){
   // this one did not, so a refused Start was a button press that looked like a departure.
   // (the operator's, as SUP_RELEASE says - every caller of startRun is a press: Start, a survey row's Go-To and Continue,
   //  Continue survey, Refly; the source and the release are two facts, neither read from the other - see cmd)
-  const r = await cmd("/api/cmd/start", SUP_RELEASE, {src: "operator", why: "Start"});   // a press: it releases a stand-down (see SUP_RELEASE)
+  // ... but the Start at a passage's arrival (outboundArrive, `auto`) is the console's own: it names itself and releases
+  // no stand-down
+  const r = opts && opts.auto ? await cmd("/api/cmd/start", undefined, opts.issuer)
+          : await cmd("/api/cmd/start", SUP_RELEASE, {src: "operator", why: "Start"});   // a press: it releases a stand-down (see SUP_RELEASE)
   if(!took(r)){
     // ⚠⚠ PUT BACK ONLY WHAT THIS PRESS STILL OWNS. Restoring unconditionally is the same
     // fault as clearing unconditionally, in the mirror: the guard runs at 4 Hz through this
@@ -34694,7 +34933,9 @@ function applyCmdState(s){
     : underWay ? "She is under way on a plan, and an upload never changes what the boat is doing: Pause, Hold or Stop her first"
     : uploadBusy ? "Measuring the plan’s corners — the route has not been sent yet"
     : "Send the plan on the chart to the boat. She flies it when you press Start.\nMore: Operations manual 11.2 The sequence";
-  $("#b_start").disabled = !armed || estop || !s.plan_uploaded || (run==="running" && !s.plan_staged);
+  // (a way out staged by Upload, 2026-12-23: Start sails it, with nothing uploaded yet - outboundStart)
+  const wayOut = typeof outboundStaged === "function" && !underWay && !!outboundStaged();
+  $("#b_start").disabled = !armed || estop || (!wayOut && (!s.plan_uploaded || (run==="running" && !s.plan_staged)));
   renderBreakControls(armed, estop, underWay);   // Continue, beside Start (2026-10-11)
   renderStrikeControls(armed, estop, underWay);  // Re-fly, beside Continue (2026-11-05)
   renderPassageControls(armed, estop, underWay); // ... and Continue passage (2026-10-12)

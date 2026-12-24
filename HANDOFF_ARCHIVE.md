@@ -18,6 +18,82 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-24 — A SURVEY ANY DISTANCE AWAY: UPLOAD PICKS THE WAY OUT, AND A FAR ONE GOES BY A PASSAGE
+
+The operator, 2026-12-23: "The limit for transit to a survey area is not making sense. If a survey area is any given
+distance, the goto or transit or passage mode should be selected for the ASV to achieve arrival at the survey area and
+RTH. Consider how this can be done and implement overnight." Made overnight on the branch `feat/far-survey-passage`,
+cut from master `1c708d5`. **It is NOT merged and NOT pushed: both wait for his word.**
+
+**What it was.** Upload refused any plan whose first waypoint lay more than 50 km from her (`uploadTooFar`,
+`RTH_MAX_M`), and told the operator to transit closer first. A Go-To past that reach already became a passage
+(`goToOrPassage`) and so did an RTH (`sailHomeFresh`); Upload alone had no way out. His own tiled area lies some
+190 km from HOME, so the Tiles card's "Upload tile 1" was refused.
+
+**What it is now.** Upload chooses by distance (`outboundMode`, `static/js/outbound.js`):
+
+| the plan's first waypoint | what Upload does |
+|---|---|
+| within 50 km of her | as before: the routed approach, then the plan, in one upload |
+| past 50 km, a hull that can plan a passage (diesel) | plans the way there as a passage and STAGES it; nothing is sent |
+| past 50 km, a hull that cannot (battery) | refused as before, and the refusal now says why no passage can be planned |
+
+With a passage staged, the banner gives its length, sections, time under way, the fuel she arrives with, what the
+way home costs from there and what that leaves above the reserve (`outboundFuel`: SHORT is said, and is not a
+refusal, since the survey's own fuel is not in that sum and the preflight and the low-fuel return still stand).
+**Start is lit though nothing is uploaded** (`applyCmdState`'s `wayOut`). Start asks one question, always, also in
+the simulator ("Start: sail to the survey as a passage"); Confirm sails the passage with a record of what to do at
+its end (`mission.passage.then`: the survey id or the whole plan, `state` wait / sending / done / failed / left).
+At the ARRIVAL, holding, the supervising window uploads the plan and starts it (`outboundTick`, `outboundArrive`),
+src `passage` on both orders. From there it is an ordinary run: the approach is routed from where she lies, End of
+plan RTH brings her home, and past 50 km that return is a passage home, as it was.
+
+**Decisions taken for him, each one place to change.**
+1. *Nobody is asked at the arrival.* The question was asked at Start. The plan's own Start confirmations (a fresh
+   start, the preflight) are passed as confirmed; `startRun({auto:true})` posts with the passage's source and
+   without `SUP_RELEASE`.
+2. *What a person would be asked is never answered for him.* If the plan's lines carry a tide risk, or the keep-out
+   model is not ready within 120 s (`OUTBOUND.MODEL_WAIT_S`), it is NOT uploaded: a banner says so, the record reads
+   `failed`, and she holds at the arrival. Two tries at most (`OUTBOUND.TRIES`), the second only after a reload.
+3. *His word comes first.* Any command of his since the passage was sailed (a new `run_seq`), a Stop, a paused or
+   ended run, or a second supervising window reads `left`: the console sends nothing and says so in a note.
+4. *The end-of-plan chain stands down at that arrival* (`sailOwnsHold`) while the record waits, so End of plan RTH
+   does not send her home before the survey is sent. Once the record reads failed or left, the chain answers as it
+   does at any passage's end.
+5. *The staging is void* the moment anything else is uploaded, the Passage tab's plan changes, or she is commanded
+   (`outboundStaged`). Upload again stages it afresh. Staging it overwrites what was drawn on the Passage tab.
+6. *The Tiles card* reads a staged tile as aboard and a tile being sailed to as under way (`tileSent.wayOut`).
+
+**The console's side.** `_check_passage` accepts `then` on the passage record and refuses a malformed one
+(`PASSAGE_THEN_STATES`); it acts on none of it.
+
+**Checked.** `tests/far_survey.js`, 58 checks; `tests/pause_resume.js` 1c5-1c10. 70 mutants of the module,
+the page and the console on sidecar copies: 69 caught. The one left (`uploadByPassage(wpsAll, ...)` for `wps`) cannot
+change a result: the staging reads only the part's first waypoint, which a hold's split never moves, and its length
+goes only to a count in the `upload_passage` record. Six other suites held lists or lines this work added to (`passage_plan.js` 19 and `passage_sail.js` 19h among them, which the hook's first run refused the commit on), and were
+brought up to date: `command_source.js` (the console's start at an arrival carries src `passage` and no release
+flag; three reasons, none carrying a name), `survey_break.js` (a fourth already-confirmed fresh start),
+`survey_wait.js` (the tide question's safe answer first where nobody can be asked) and `passage_sail.js`, whose
+world does not hold the new names (the page asks `typeof` before each).
+
+**In a live page** (a console of its own, its state in a scratch folder, on a copy of the tree whose page alone
+had the reach set to 4 km so the whole errand fits in an hour; the DriX with the EM712): a two-line survey 8.75 km
+from her. Upload said it was planning the way there as a passage, then staged it (9.29 km in 1 section, about 30
+min, the fuel at the arrival and for the way home) with Start lit and nothing uploaded. Start asked; Confirm sent
+section 1 (152 waypoints) and the banner ended "When she arrives, the console uploads the plan and starts it." At
+the arrival: "PASSAGE ARRIVED at the start of the plan ... The console uploads the plan and starts it now.", then
+behavior `survey` on a new `run_seq` with no hand on the page. At the survey's end the End of plan RTH fired by
+itself and, home being past that copy's reach, went as "RTH ALONG THE PASSAGE". The chain did not fire at the
+arrival.
+
+**Not checked live:** the 190 km case itself (hours of simulated passage), a passage of more than one section ahead
+of a survey, a fuel stop on the way out, a tide-risk refusal at the arrival, and a reload in mid hand-over; those
+are the suite's.
+
+**Files:** `static/js/outbound.js` (new), `static/asv.html`, `asv_console.py`, `tests/far_survey.js` (new),
+`tests/pause_resume.js`, `.githooks/pre-commit`, `README.md`, `README_SIM.md`, the operations manual (8.7.4, 9.3.5,
+9.5.5) and the technical manual (the suite's entries, and two paragraphs on the hand-over).
+
 ## 2026-12-23 — THE TILES CARD: EVERY TILE WITH WHERE IT STANDS, AND THE ONE STEP TO TAKE NEXT
 
 The operator, 2026-12-23, of running a tiled area: "The user interface for multiple tile management is complex and

@@ -6312,12 +6312,19 @@ plain. `tests/path_card.js` 15.
    changes what the boat is doing: under way on a plan it is refused (Hold or Stop first);
    station-keeping or paused, the plan is **staged** and the boat carries on until Start. With no
    position fix Upload refuses. A plan whose first waypoint is more than 50 km from her (the
-   distance past which a Go-To becomes a passage) is refused in words before anything is read
-   for it. Switching ports keeps the plan in hand, and an Upload of a plan left from another
-   port asked the console for one chart box spanning both, which took about 20 minutes to read. So
-   clear that plan or load the one for here, or plan a passage to its start and sail it first.
-   An Upload from a survey is measured to that survey's first waypoint (`tests/pause_resume.js`
-   1c2-1c4). With the chart model not loaded it asks first (in the simulator
+   distance past which a Go-To becomes a passage) **goes out by a passage** on a diesel hull:
+   Upload plans a passage to the plan's first waypoint and sends nothing, the banner says its
+   length, its time and what it leaves for the survey once the way home is charged, Start asks
+   once and sails it, and at the arrival the console uploads the plan and starts it. End of plan
+   answers where that plan ends, and a return from past 50 km is a passage home as before. The
+   console's own upload at the arrival asks no question: a survey cut for deeper water, or a
+   plan with no chart model to route it on, is not sent, and it says so. A Stop, a Hold, another
+   command or a disarm before the arrival's Start withdraws it. On a battery hull, which plans no
+   passage, such a plan is refused in words before anything is read for it, as a plan left from
+   another port is. An Upload from a survey is measured to that survey's first waypoint, so a
+   tile far from HOME goes out the same way (`static/js/outbound.js`, `uploadByPassage`,
+   `outboundStart`, `outboundArrive`, `tests/far_survey.js`, `tests/pause_resume.js` 1c2-1c10;
+   operations manual 9.5.5). With the chart model not loaded it asks first (in the simulator
    too) and keeps an UNROUTED banner up. A plan goes whole or not at all: one whose routed path
    is longer than the console's waypoint limit is blocked before anything is sent, and the
    banner gives both numbers (the console used to keep the first 1000 waypoints and drop the

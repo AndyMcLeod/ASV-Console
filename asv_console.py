@@ -3617,6 +3617,9 @@ PASSAGE_SECTIONS_MAX = 600          # sections of a passage the plan keeps (~20 
 PASSAGE_VIA_MAX = 2000              # turning points one section keeps
 PASSAGE_POINTS_MAX = 200            # the drawn points of a passage
 PASSAGE_STATES = ("ready", "running", "holding", "at_port", "diverting", "diverted", "stopped", "done")
+# A passage sailed for a plan that starts far from her carries what follows it (`then`, static/js/outbound.js
+# OUTBOUND_STATE): the survey the plan is uploaded from at the arrival, its label, and where that hand-over stands.
+PASSAGE_THEN_STATES = ("wait", "sending", "done", "failed", "left")
 
 
 def _check_passage(m):
@@ -3689,6 +3692,19 @@ def _check_passage(m):
                 bad("its break-off's %s must be a finite number" % k)
         if bo.get("why") is not None and not (isinstance(bo.get("why"), str) and len(bo.get("why")) <= SURVEY_NAME_MAX):
             bad("its break-off's why must be short text")
+    th = P.get("then")
+    if th is not None:
+        if not isinstance(th, dict):
+            bad("its then is not a record")
+        if th.get("state") not in PASSAGE_THEN_STATES:
+            bad("its then's state must be one of %s" % ", ".join(PASSAGE_THEN_STATES))
+        if th.get("fromSv") is not None and not _is_survey_id(th.get("fromSv")):
+            bad("its then's survey is not a survey id")
+        if not (isinstance(th.get("what"), str) and 0 < len(th["what"]) <= 400):
+            bad("its then's what must be text of at most 400 characters")
+        for k in ("tries", "seq"):
+            if th.get(k) is not None and not _finite_num(th.get(k)):
+                bad("its then's %s must be a finite number" % k)
     for k in ("t", "kn", "floor_m", "sent", "sec", "base"):
         if P.get(k) is not None and not _finite_num(P.get(k)):
             bad("its %s must be a finite number (got %r)" % (k, P.get(k)))

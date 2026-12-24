@@ -338,7 +338,10 @@ console.log("A paused survey leaves a hole, and the resume has to close it:");
               // be dead for that window - otherwise Start in the gap runs the PREVIOUS staged
               // plan while the operator believes the new one went up. See tests/corner_slow.js 21.
               && /\$\("#b_upload"\)\.disabled = !armed \|\| estop \|\| underWay \|\| uploadBusy;/.test(cmdState)
-              && /\$\("#b_start"\)\.disabled = !armed \|\| estop \|\| !s\.plan_uploaded \|\| \(run==="running" && !s\.plan_staged\);/.test(cmdState),
+              // (2026-12-23: a way out staged by Upload - the passage to a plan that starts far from her - makes Start live
+              //  with nothing uploaded; with none staged the gate is the one above, term for term. tests/far_survey.js 15
+              //  runs it in each state.)
+              && /\$\("#b_start"\)\.disabled = !armed \|\| estop \|\| \(!wayOut && \(!s\.plan_uploaded \|\| \(run==="running" && !s\.plan_staged\)\)\);/.test(cmdState),
         "without the staged clause Start is dead after a staged upload; without underWay Upload offers a click the server refuses");
   // 1b2 (the review of 2026-11-29): the Upload title was written only while a measure ran - `if(uploadBusy) ...title = ` -
   // and never cleared, so for the rest of the session it named a measure that was not running, and Upload from here on
@@ -915,6 +918,10 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
         .map((f) => eval("(" + grab(f) + ")"));
     // eslint-disable-next-line no-eval
     const [surveyStartT, surgeWhen, clockHMS] = ["surveyStartT", "surgeWhen", "clockHMS"].map((f) => eval("(" + grab(f) + ")"));
+    // THE WAY OUT TO A FAR PLAN IS A PASSAGE (2026-12-23, 1c5-1c10): doUpload's own branch. None of the three names is a
+    // function in this world until 1c5 makes them one (doUpload asks `typeof`), so every Upload before it refuses a far
+    // plan as it did. The passage itself - planned, staged, sailed, handed over - is tests/far_survey.js's.
+    let uploadFarPassage, uploadByPassage, outboundDrop;
     // eslint-disable-next-line no-eval
     const doUpload = eval("(" + grab("doUpload") + ")");
     const up = async (setup) => { calls.length = 0; unotes.length = 0; banners.length = 0; asked = null;
@@ -978,6 +985,77 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
                   && !calls[0].b.route.some((p) => p.lat > asv.lat + 0.1) && !/UPLOAD REFUSED/.test(banners.join(" ")),
             () => JSON.stringify(calls.map((c) => ({ p: c.p, n: c.b && c.b.route && c.b.route.length })))
                   + ", banner: " + (banners[0] || "").slice(0, 90));
+      // ── 1c5-1c10. PAST THE REACH, THE WAY OUT IS A PASSAGE (the operator, 2026-12-23: "the goto or transit or passage mode
+      // should be selected for the ASV to achieve arrival at the survey area and RTH"). Where the page's uploadFarPassage
+      // says the way there can be a passage, doUpload hands the part it would send to uploadByPassage and answers with its
+      // answer: nothing posted, nothing read. Not a Continue's part, and not the upload at a passage's arrival (`auto`),
+      // which also asks no question of nobody.
+      const farAsked = [], byPassage = []; let drops = 0, farSays = (w) => ({ m: distTo(asv, w[0]) }), staged = true;
+      uploadFarPassage = (w) => { farAsked.push(w.length); return farSays(w); };
+      uploadByPassage = (w, f, sv) => Promise.resolve().then(() => { byPassage.push({ n: w.length, first: w[0], m: f.m, sv }); return staged; });
+      outboundDrop = () => { drops++; };
+      const run = async (plan, opts) => { tideAsked = null; clientLog.length = 0; calls.length = 0; unotes.length = 0; banners.length = 0;
+        asked = null; runRoute = null; reply = null; covered = null; routedAfterCover = null; farAsked.length = 0; byPassage.length = 0;
+        nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = true; mission = plan;
+        const r = await doUpload(opts); await Promise.resolve(); return r; };
+      const farPlan = { waypoints: [at(far), at(far + 0.01)] };
+      const d0 = drops, r5 = await run(farPlan);
+      check("1c5. A PLAN THAT STARTS PAST THE REACH, the way there able to be a passage: handed to uploadByPassage - the part it "
+            + "would send, the distance - and its answer is Upload's; NOTHING is posted, neither the tide nor the chart is read "
+            + "for it, it is not refused, and the Upload before it is no longer staged (outboundDrop)",
+            () => r5 === true && byPassage.length === 1 && byPassage[0].n === 2 && Math.abs(byPassage[0].first.lat - at(far).lat) < 1e-9
+                  && Math.abs(byPassage[0].m - mFar) < 1 && byPassage[0].sv === null && calls.length === 0 && covered === null
+                  && tideAsked === null && asked === null && !/UPLOAD REFUSED/.test(banners.join(" ")) && drops === d0 + 1,
+            () => JSON.stringify(byPassage) + ", sent " + calls.length + ", drops " + (drops - d0));
+      const twoPlan = { waypoints: [at(0.01, "S1"), at(0.02, "S1"), at(far, "S2"), at(far + 0.01, "S2")] };
+      const r6 = await run(twoPlan, { fromSv: "S2" });
+      check("1c6. ... measured to the first waypoint SENT and named by the survey it is uploaded from: Upload from a far survey, in "
+            + "a plan that starts beside her, goes out by a passage to THAT survey's start",
+            () => r6 === true && byPassage.length === 1 && byPassage[0].sv === "S2" && byPassage[0].n === 2
+                  && Math.abs(byPassage[0].first.lat - at(far).lat) < 1e-9 && calls.length === 0,
+            () => JSON.stringify(byPassage));
+      staged = false;
+      const r7 = await run(farPlan);
+      staged = true; farSays = () => null;
+      const r8 = await run(farPlan), b8 = banners.join(" "), asked8 = farAsked.length, by8 = byPassage.length;
+      check("1c7. A PASSAGE NOT STAGED is Upload not done (false, nothing posted); and where NO passage can be planned (a battery "
+            + "hull) the plan is REFUSED in words as before, nothing read or sent",
+            () => r7 === false && r8 === undefined && asked8 === 1 && by8 === 0 && /UPLOAD REFUSED/.test(b8)
+                  && /Nothing was read or sent/.test(b8) && calls.length === 0 && covered === null && tideAsked === null,
+            () => "r7 " + r7 + ", r8 " + r8 + ", banner: " + b8.slice(0, 80));
+      farSays = (w) => ({ m: distTo(asv, w[0]) });
+      await run(farPlan, { release: "S9" });
+      const relAsked = farAsked.length, relBanner = banners.join(" ");
+      await run(farPlan, { auto: true });
+      check("1c8. NOT A CONTINUE'S PART (`release`: she holds where it starts) and NOT THE UPLOAD AT A PASSAGE'S ARRIVAL (`auto`): "
+            + "neither is asked for a passage - far, each is refused as before",
+            () => relAsked === 0 && /UPLOAD REFUSED/.test(relBanner) && farAsked.length === 0 && byPassage.length === 0
+                  && /UPLOAD REFUSED/.test(banners.join(" ")) && calls.length === 0,
+            () => "release asked " + relAsked + ", auto asked " + farAsked.length);
+      const nearPlan = { waypoints: [at(0.01, "S1"), at(0.02, "S1")], surveys: [{ id: "S1", no: 1, name: "near", water_m: 1.2 }] };
+      farSays = () => null;                                      // (a plan beside her: the routed approach)
+      tideRisk = { over: [{ s: nearPlan.surveys[0], low: 0.4, say: "+0.40 m" }], far: [] };
+      const r9 = await run(nearPlan, { auto: true }), b9 = banners.join(" "), asked9 = asked, sent9 = calls.length;
+      const log9 = clientLog.filter((e) => e.kind === "upload_tide");
+      await run(nearPlan);
+      const askedOp = asked;
+      tideRisk = null;
+      check("1c9. NOBODY IS ASKED AT A PASSAGE'S ARRIVAL: a survey cut for deeper water than it will be flown in is NOT sent by the "
+            + "console's own upload - no question, nothing posted, said and recorded as not asked - where the operator's Upload "
+            + "asks (1z-1z2: what a yes and a no then do)",
+            () => r9 === undefined && asked9 === null && sent9 === 0 && /^⚠ NOT UPLOADED at the passage's arrival: /.test(b9)
+                  && /nobody was asked/.test(b9) && log9.length === 1 && log9[0].o.asked === false && log9[0].o.answer === "auto"
+                  && askedOp && /cut for deeper water/.test(askedOp.title),
+            () => "auto: asked " + JSON.stringify(asked9) + ", sent " + sent9 + "; operator asked: " + JSON.stringify(askedOp && askedOp.title) + "; " + b9.slice(0, 80));
+      tideAsked = null; clientLog.length = 0; calls.length = 0; unotes.length = 0; banners.length = 0; asked = null; runRoute = null;
+      reply = null; covered = null; routedAfterCover = null; nogo = { ready: false, busy: true, band: null }; answer = true;
+      mission = { waypoints: [at(0.01), at(0.02)] };
+      const r10 = await doUpload({ auto: true }); await Promise.resolve();
+      check("1c10. ... and with no chart model the console's own upload sends NOTHING unrouted: no question, nothing posted, said",
+            () => r10 === undefined && asked === null && calls.length === 0
+                  && /^⚠ NOT UPLOADED at the passage's arrival: the chart model is still loading/.test(banners.join(" ")),
+            () => "asked " + JSON.stringify(asked) + ", sent " + calls.length + ", " + banners.join(" ").slice(0, 90));
+      uploadFarPassage = uploadByPassage = outboundDrop = undefined;
       mission = planWas; tideAsked = null; clientLog.length = 0;
     }
     await up(() => { nogo = { ready: false, busy: true, band: null }; answer = false; });
