@@ -21,8 +21,8 @@ Four spans, after the handoffs written since:
 ## 2026-12-24 — THE TILES' RUN ORDER IS DRAWN ON THE CHART
 
 The operator, 2026-12-23: "It is not obvious how the tiles chain together." And 2026-12-24: "Draw the tile run order on
-the chart". Made from master `c39b2a8` on the branch `feat/tile-run-order`. **Not committed when this was written: the
-hook has not run on it.**
+the chart". Made from master `c39b2a8` on the branch `feat/tile-run-order`. **Committed as `fb217ab` through the hook (219 suites,
+all passed), merged to master (a fast-forward) and pushed, at his word ("Commit and merge", "Push when it's merged").**
 
 `drawAreaList` draws an arrow from each tile's number to the number of the tile listed next, before the outlines and the
 numbers so they lie over it. `tileRunLeg(a, b)` is one leg on the screen: a solid 1.5 px line in the area's ink that
