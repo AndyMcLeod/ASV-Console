@@ -18,6 +18,102 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-23 — THE TILES CARD: EVERY TILE WITH WHERE IT STANDS, AND THE ONE STEP TO TAKE NEXT
+
+The operator, 2026-12-23, of running a tiled area: "The user interface for multiple tile management is complex and
+confusing to mere humans. Reconsider and provide a smoother and clearer GUI for the user. If necessary add another card
+to help out." Made on the branch `feat/tiles-card`, cut from master `82dbc8f`. **Not committed when this was written,
+and the hook has not run on it** (see "The shared folder", below).
+
+**What it was.** Running a tiled area took five places on the page: the Area row (Tile, the list), the pattern (Punch
+Out and Add to plan, a tile at a time), Route rules (End of plan), the survey table (Upload from, on the right row) and
+the command bar (Start).
+
+**What it is now.** A card of its own, `#tilesPanel` ("Tiles"; the `TILES` button beside the chart, and it opens by
+itself when an area is tiled). It lists every tile in the order listed - its number, name, share of one tank and state:
+to plan, planned, aboard, under way with its lines, part surveyed, ✓ surveyed, ⚠ plan by hand - and above them ONE
+STEP to take next, in a sentence and a button:
+
+`Plan all tiles` -> `Upload tile 1` -> `Start tile 1` -> (she surveys it and comes home; refuel) -> `Upload tile 2` ...
+
+with `Set End of plan to RTH` first where it is not, `Resume tile N` on a pause, and a line with no button while she is
+under way. A button that cannot be pressed is off with the reason under it (Upload's own, from its button). A picked
+row has Show, Earlier, Later and Remove - the area list's own actions (`areaAct`), so the two lists cannot disagree.
+
+**The rules.** The order the tiles are listed in is the order they are flown in: the next tile is the first listed
+whose survey is in the plan and not yet surveyed. Nothing keeps a place in a sequence: the card is read from where
+things stand on every pass, so it is right after a reload, a tile flown from the survey table, or a tile moved. **The
+card sends nothing of its own**: Plan all tiles is the page's `punchNow` and `commitPattern` for each tile, as Punch
+all's `repunchSurvey` does, and a tile whose punch was refused or did not finish is NEVER added (it is left with its
+reason on its row, to make by hand); Upload is `doUpload` from the tile's survey; Start is `startRun`, fresh after the
+card's own upload and plain on a pause.
+
+**How she stands** (`tileRunNow`). A tile uploaded from the card is ABOARD while `planIntent` is still the very record
+that upload left (every route command writes a new one), UNDER WAY from the moment she moves on it, and over once she
+is at rest. Station-keeping at home after the return reads "running" on the console and is at rest here; a hold on a
+survey is under way. With no upload of the card's own, the tile under way is the one whose line she is on.
+
+**Words changed with it.** The Tile question (`tilePlanSay`) and the banner once tiled (`tiledSay`) now point to the
+Tiles card in place of "Load one, Punch Out, Add to plan".
+
+**Checked.** `tests/tile_card.js`, 56 checks, with 63 mutants of the module and the page on sidecar copies, each
+caught (two survived the first run - a planned tile counted among those asked for, and a tile already punched on the
+card taken as fresh - and got checks 9c's count and 9j). Run alone and passing: `survey_tiles.js` (60), `ui_split.js`,
+`ui_split_peers.js`, `ui_tooltips.js`, `tip_brevity.js`, `panel_drag.js`, `path_card.js`, `page_strict.js`,
+`spelling.js`, `survey_order.js`, `survey_table.js`, `boundary_file.js`, `nogo_key.js`, `manual_form.js`,
+`precommit_hook.py`. **In a live page** (a console of its own, its state in a scratch folder): an area of 2,718 km of
+line was imported and tiled into 6; the card opened; Plan all 6 tiles planned all six with no hand on the Survey tab;
+armed, Upload tile 1 sent 1,114 waypoints and the card read "Tile 1 is aboard"; Start tile 1 started her and it read
+"Tile 1 is under way, 0 of 29 lines run". **Not checked live:** a tile flown to its end and the next sent, a pause, a
+refused punch, and the card in the controls window - those are the suite's.
+
+**The shared folder.** Two other sessions worked in this folder at the same time. One committed `2f61670` ("Every edge
+between two tiles runs along the lines") while this branch was checked out, so that commit is ON `feat/tiles-card` and
+not on master. The other left the Notices to Mariners card of the entry below uncommitted in the same files as this
+work (`static/asv.html`, both manual scripts, the README, the built manuals). How the two land is the operator's to
+say.
+
+**Files:** `static/js/tilecard.js` (new), `static/asv.html`, `static/js/surveytiles.js`, `tests/tile_card.js` (new),
+`tests/survey_tiles.js`, `.githooks/pre-commit`, `README.md`, the operations manual (the sentence that lists the cards, and 9.3.5) and
+the technical manual (8.4.6, the suite's entries).
+
+## 2026-12-23 — NOTICES TO MARINERS IS A CARD OF ITS OWN
+
+The operator, 2026-12-23: "Move Notice to Mariners to a new card." Made on master's working tree from `82dbc8f`,
+beside the tile-edge work of the entry below, which was in the same tree and uncommitted at the time. **Not committed
+when this was written: the hook has not run on it.**
+
+**What it was.** The list was a subsection of the Alerts card (`#ntmBox` inside `#alertBody`, 2026-12-02), between
+"Nothing standing" and the Recent list.
+
+**What it is now.** `#ntmCard` (`.vcard.ntmcard`, head `#ntmHead`, body `#ntmBody`), with the same list, READ NOW, SHOW
+ALL and MSI map inside it under the same ids. A card like the others: in `UI_BRIDGED` (mirrored), `UI_CARD_TITLES`
+("Notices to Mariners", wrapped in the controls window), the split-hidden list, `RESIZABLE_CARDS` and
+`makeDraggablePanel` (`NTMCARD_KEY`, `asv_ntmcard_pos_v1`). `renderNtm` shows and hides the CARD (through `showPanel`,
+and only on a change, so a card first shown is clamped onto the chart at its real size and one the operator has placed
+is left alone). The note said when a notice enters the list during a run now ends "the Notices to Mariners card lists
+it with the source". Nothing in the matching, the asking or the console's side changed.
+
+**Where it stands on the chart** (when the chart holds the cards): left 658 px, top 96 px, 420 px wide, no taller than
+36% of the window. Measured in a live page: clear of every card at 1920 x 1080, and at 1366 x 768 clear of the Path
+planning card, the NOGO key stepped out beside it (288 to 648 px) and the Alerts card. At 1024 x 768 it overlaps the
+mission status card; it is dragged from there and the place is remembered. **It has no close button**, as the Alerts
+card has none: it is up whenever the console has an answer and the source is not off.
+
+**Tests.** `tests/ntm_alert.js` 7 (the card's display), 7c2 (shown once, not at every fill), 7d (a card of its own,
+nothing of it left in the Alerts card, every id once), 7d2 (bridged, titled, split-hidden, resizable, dragged, the
+link relay). 28 checks. The suites that read the cards and the page's words were run and pass: ui_split, ui_split_peers,
+ui_tooltips, tip_brevity, panel_drag, path_card, nogo_key, ask_card.py, spelling, sanitization.py and twelve more.
+**Mutation testing has NOT been run on this change, and the hook has not run.**
+
+**Documents.** Operations manual 4.7 (the heading is unchanged, so the page's "More: Operations manual 4.7" tooltips
+stand): the card, a new figure `tools/figures/notices-card.png` in place of `alerts-card.png` (captured through Edge's
+DevTools protocol at 1.5 device pixels per CSS pixel, the element's own box), and a paragraph on where the card is.
+Technical manual: the cards table has a Notices to Mariners row, and the harness entries say the card. README and the
+hook's advice for `ntm_alert.js` and `notices.py` too. `tools/figures/alerts-card.png` is no longer used by any
+document and is left in the tree.
+
+
 ## 2026-12-23 — EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES, AND NO TILE CUTS A LINE
 
 The operator, 2026-12-23: "Tile boundaries should run the same direction as the plan lines so the path lines and the

@@ -36,7 +36,7 @@ c.push(FIG("chart-window.jpg", "The console during a survey, with everything in 
 c.push(TBL(["Where", "What it is"], [
   ["Top bar", "Position, speed, heading, energy, and the safety state, which reads SAFE until you arm"],
   ["Right-hand card", "The detailed vessel state, plus a RUN block once anything is planned"],
-  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table) and `SRC` (the chart source card)"],
+  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `TILES` (the tiles of a large area) and `SRC` (the chart source card)"],
   ["Command bar, bottom", "The chart's own controls (`+` / `−`, BOAT, CHRT, NOGO), the four manuals (QUICK, OPS, TECH, DEV) and the commands, Arm to E-STOP"],
   ["Path planning card", "Everything you plan with: the Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
   ["`?` bottom-left", "The Quick Start on one page (PDF, in a new tab)"],

@@ -318,6 +318,28 @@
      down to it. Dragged, clampPanelPos holds a card off the bar. The chart window only: the controls window has no bar,
      and sizes these cards by their .uicard. */
   body:not(.ui-controls) #lineTablePanel{max-height:min(82vh, calc(100vh - 74px - var(--cmdbar-lift, 0px)));}
+  /* THE TILES CARD (2026-12-23): the tiles of a large area, and the one step to take next (renderTilesCard) */
+  #tilesBody{display:flex;flex-direction:column;gap:6px;}
+  #tilesBody .tlsum{font-size:10px;color:var(--ink-dim);}
+  #tilesBody .tlstep{display:flex;flex-direction:column;gap:4px;padding:6px 7px;border:1px solid #24506a;border-radius:4px;}
+  #tilesBody .tlstep.now{border-color:#c878dc;background:rgba(200,120,220,0.10);}
+  #tilesBody .tlsay{color:var(--ink);font-size:11px;line-height:1.35;overflow-wrap:anywhere;}
+  #tilesBody .tloff{color:var(--warn);font-size:10px;overflow-wrap:anywhere;}
+  #tilesBody .tlstep button{width:auto;height:22px;padding:0 10px;font-size:11px;align-self:flex-start;}
+  #tilesBody .tlstep.now button{border-color:#c878dc;color:#f0d8f8;font-weight:700;}
+  #tilesBody .tlrows{display:flex;flex-direction:column;gap:1px;}
+  #tilesBody .tlrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 6px;padding:2px 3px;border-left:2px solid transparent;cursor:pointer;font-size:10.5px;}
+  #tilesBody .tlrow.on{background:rgba(255,215,106,0.06);}
+  #tilesBody .tlrow.next{border-left-color:#c878dc;}
+  #tilesBody .tlno{color:#c878dc;min-width:20px;font-weight:700;}
+  #tilesBody .tlname{flex:1 1 0;min-width:0;overflow-wrap:anywhere;color:var(--ink);}
+  #tilesBody .tlshare{font-size:9.5px;color:var(--ink-faint);}
+  #tilesBody .tlst{font-size:10px;color:var(--ink-dim);}
+  #tilesBody .tlst.done{color:var(--ok);}
+  #tilesBody .tlst.failed{color:var(--warn);}
+  #tilesBody .tlwhy{flex:1 1 100%;font-size:9.5px;color:var(--warn);overflow-wrap:anywhere;}
+  #tilesBody .tlacts{display:flex;flex-wrap:wrap;gap:3px;width:100%;}
+  #tilesBody .tlacts button{width:auto;height:17px;padding:0 6px;font-size:9px;}
   body:not(.ui-controls) #aisTablePanel{max-height:min(82vh, calc(100vh - 186px - var(--cmdbar-lift, 0px)));}
   body:not(.ui-controls) #chartPanel{max-height:min(82vh, calc(100vh - 366px - var(--cmdbar-lift, 0px)));}
   body:not(.ui-controls) #askCard{max-height:min(82vh, calc(100vh - 162px - var(--cmdbar-lift, 0px)));}
@@ -483,12 +505,14 @@
      did not wrap. min-width:0 lets the row's text narrow past its longest word; `anywhere` breaks a long token. */
   .alertrecent .arow .ax{min-width:0;overflow-wrap:anywhere;}
   .alertrecent .arow.banner .ax{color:var(--warn);}
-  /* THE LOCAL NOTICE TO MARINERS (2026-12-02): the card's subsection (renderNtm). A NEW notice is marked in the
-     caution color; every line wraps, as the rest of the card's do. */
-  .ntmbox{display:flex;flex-direction:column;gap:2px;font-family:var(--mono);font-size:10px;color:var(--ink-dim);
-    border-top:1px solid var(--line);padding-top:3px;margin-top:2px;}
+  /* THE NOTICES TO MARINERS CARD (renderNtm). On the chart it stands at the top, right of the place the NOGO key steps
+     out to beside the Path planning card on a short window (288 to 648 px), and no taller than 36% of the window, which
+     keeps it off the Alerts card at the bottom center; its list scrolls past that. In the controls window the .uicard
+     rules override its place and its width. A NEW notice is marked in the caution color; every line wraps, and the
+     text can be selected. */
+  .ntmcard{left:658px;top:96px;width:420px;max-height:36vh;user-select:text;}
+  .ntmbox{display:flex;flex-direction:column;gap:2px;font-family:var(--mono);font-size:10px;color:var(--ink-dim);}
   .ntmbox .ntm-head,.ntmbox .ntm-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
-  .ntmbox .ntm-title{font-weight:700;letter-spacing:.08em;color:var(--ink);}
   .ntmbox .ntm-sum{flex:1 1 auto;min-width:0;}
   .ntmbox .ntm-list{display:flex;flex-direction:column;gap:3px;}
   .ntmbox .ntm-none{color:var(--ink-faint);padding:2px 4px;}
@@ -599,6 +623,13 @@
     <div id="lineTablePanelHead" title="Drag to move" style="cursor:move;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;">&#10287; Survey lines</div>
     <div id="lineTableBody" style="max-height:44vh;overflow:auto;padding:8px 10px;"></div>
   </div>
+  <!-- THE TILES CARD (2026-12-23): a large survey area cut into tiles is run one tile to a sortie, and this card is
+       where that is done - each tile and where it stands, and the one step to take next (renderTilesCard,
+       static/js/tilecard.js). Mirrored to the controls window like the other cards; every control carries an id. -->
+  <div id="tilesPanel" style="position:absolute;z-index:40;display:none;left:190px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
+    <div id="tilesPanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#10287; Tiles</span><span id="tilesClose" title="Close (reopen with the TILES button)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
+    <div id="tilesBody" style="max-height:60vh;overflow:auto;padding:8px 10px;"></div>
+  </div>
   <div id="aisTablePanel" style="position:absolute;z-index:41;display:none;right:14px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
     <div id="aisTablePanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#10287; AIS traffic</span><span id="aisTableClose" title="Close (reopen from the AIS chip)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
     <div id="aisRangeRow" style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-bottom:1px solid #24506a;">
@@ -679,6 +710,7 @@
     <button class="ctl small" id="rocBtn" title="Remote Operations Centers: track each shore or ship ROC, set its recovery offset, and pick one as HOME. A ship chosen as HOME moves, and Return-to-Home chases it live.&#10;More: Operations manual 12 Remote Operations Centers and a moving HOME">ROC</button>
     <button class="ctl small" id="clear" title="Clear the displayed track">CLR</button>
     <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
+    <button class="ctl small" id="tilesBtn" title="Show or hide the Tiles card: the tiles of a large survey area, where each stands, and the one step to take next. It opens by itself when an area is tiled.&#10;More: Operations manual 9.3.5 Tiling a large area">TILES</button>
     <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
   </div>
   <!-- THE QUICK START ON ONE PAGE (Andy, 2026-12-04: "generate a one page version of the quick start. attach it to the
@@ -1204,15 +1236,23 @@
            what left a permanent box sitting on the status bar. -->
       <div class="note" id="note"></div>
       <div class="alertnone" id="alertNone">Nothing standing — the console is clear.</div>
-      <!-- THE LOCAL NOTICE TO MARINERS (Andy, 2026-12-02): the notices in force within NTM_RADIUS_NM of her position and
-           her plan while she is there - each a short summary and a link to its source. Built by renderNtm from the
-           console's /api/notices (notices.py); hidden until the console answers, and while its source is off. -->
-      <div class="ntmbox" id="ntmBox" style="display:none">
-        <div class="ntm-head"><span class="ntm-title">NOTICES TO MARINERS</span><span class="ntm-sum" id="ntmSum"></span><button class="ctl small" id="ntmRead" title="Ask the console to read the Local Notice to Mariners from NAVCEN now. The list is matched to her plan again when the read is in.&#10;More: Operations manual 4.7 Notices to Mariners">READ NOW</button></div>
+      <div class="alertrecent" id="alertRecent"></div>
+    </div>
+  </div>
+
+  <!-- THE LOCAL NOTICE TO MARINERS: the notices in force within NTM_RADIUS_NM of her position and her plan while she
+       is there - each a short summary and a link to its source. Built by renderNtm from the console's /api/notices
+       (notices.py); the card is hidden until the console answers, and while its source is off. A card of its own,
+       beside the Alerts card: MIRRORED to the controls window like the other cards (UI_BRIDGED), and on the chart
+       while no controls window holds them. -->
+  <div class="vcard ntmcard" id="ntmCard" style="display:none">
+    <div class="vhead" id="ntmHead"><span>NOTICES TO MARINERS</span></div>
+    <div class="vbody" id="ntmBody">
+      <div class="ntmbox" id="ntmBox">
+        <div class="ntm-head"><span class="ntm-sum" id="ntmSum"></span><button class="ctl small" id="ntmRead" title="Ask the console to read the Local Notice to Mariners from NAVCEN now. The list is matched to her plan again when the read is in.&#10;More: Operations manual 4.7 Notices to Mariners">READ NOW</button></div>
         <div class="ntm-list" id="ntmList"></div>
         <div class="ntm-foot" id="ntmFoot"><span id="ntmFootTxt"></span><a href="https://navcen.uscg.gov/msi" target="_blank" rel="noopener noreferrer" title="Opens NAVCEN's map of every district's notices in a new tab. It shows each notice where it lies.&#10;More: Operations manual 4.7 Notices to Mariners">MSI map</a><button class="ctl small" id="ntmAll" style="display:none" title="Show every notice that matters to the plan, or only the first 6. NEW ones come first, then the nearest.&#10;More: Operations manual 4.7 Notices to Mariners">SHOW ALL</button></div>
       </div>
-      <div class="alertrecent" id="alertRecent"></div>
     </div>
   </div>
 
@@ -1524,6 +1564,8 @@ import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/st
 // A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
 import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
          sortieUploadedSay, sortieToggleSay } from "/static/js/surveytiles.js";
+// THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
+import { TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay } from "/static/js/tilecard.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 // A BOUNDED SURVEY'S LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18): the search dirShortestAsk runs.
@@ -1766,8 +1808,9 @@ let lockTransit = null, lockWaiver = null;
 // Every pop-out this console has. There is no Mission entry: the Mission readout is a
 // section of #vcard, so it rides across on that card's mirror.
 const UI_BRIDGED = [".controls", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
-                    "#aisReopen", "#chartPanel",
-                    "#alertCard"];                    // the alerts card (2026-09-28): the messages and the buttons that answer them
+                    "#aisReopen", "#chartPanel", "#tilesPanel",
+                    "#alertCard",                     // the alerts card (2026-09-28): the messages and the buttons that answer them
+                    "#ntmCard"];                      // the Notices to Mariners card: the list, READ NOW and SHOW ALL
 document.body.classList.add("ui-" + UIROLE);
 (function(){ const s = document.createElement("style"); s.textContent =
   // controls window: show ONLY the control column + its panels; hide the chart/status/etc.
@@ -1824,7 +1867,7 @@ document.body.classList.add("ui-" + UIROLE);
   "body.ui-controls.ui-away .controls,body.ui-controls.ui-away .uicard,body.ui-controls.ui-away #aisReopen{display:none!important;}"+
   "body.ui-split .controls,body.ui-split #pathPanel,"+
   "body.ui-split #rocPanel,body.ui-split #lineTablePanel,body.ui-split #aisTablePanel,"+
-  "body.ui-split #chartPanel,body.ui-split #askCard,"+
+  "body.ui-split #chartPanel,body.ui-split #askCard,body.ui-split #ntmCard,body.ui-split #tilesPanel,"+
   "body.ui-split #aisReopen{display:none!important;}"+
   // THE ASK CARD in its .uicard (2026-12-04): the WRAPPER has a height of its own, so the card fills it and its
   // conversation scrolls inside, the question box at the foot - a card sized by its contents grew past the window
@@ -18275,6 +18318,7 @@ async function tileAreaAsked(){
     rec({ok: true, n: plan.tiles.length, rows: plan.rows, whole, answer: "tile",
          shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
     showBanner(tiledSay(what, plan.tiles.length, first));
+    if(typeof setTilesCard === "function") setTilesCard(true);   // where the tiles are run from (2026-12-23)
   }catch(e){ nope("the cut failed (" + ((e && e.message) || e) + ")"); }
   finally{ tileBusy = false; }
 }
@@ -18321,6 +18365,183 @@ function tilesToList(plan, inp, card){
   const loaded = firstRow ? areaLoad(firstRow.id, "tiles") : false;
   if(!loaded){ renderAreaList(); render(); }
   return loaded ? firstRow.name : "";
+}
+// ── THE TILES CARD (the operator, 2026-12-23: "The user interface for multiple tile management is complex and confusing
+// to mere humans. Reconsider and provide a smoother and clearer GUI for the user. If necessary add another card to help
+// out.") ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Running a tiled area took the Area row (Tile, the list), the pattern (Punch Out, Add to plan, a tile at a time), Route
+// rules (End of plan), the survey table (Upload from, on the right row) and the command bar (Start). The card puts it
+// in one place: every tile with where it stands, and ONE STEP to take next, in a sentence and a button -
+//   Plan all tiles  ->  Upload tile 1  ->  Start tile 1  ->  (she surveys it and comes home; refuel)  ->  Upload tile 2 ...
+// What a row and a step say is static/js/tilecard.js's, read from where things stand on every pass: nothing here keeps a
+// place in a sequence, so the card is right after a reload, a tile flown from the survey table, or one moved in the list.
+// THE ORDER THE TILES ARE LISTED IN IS THE ORDER THEY ARE FLOWN IN: the next tile is the first listed whose survey is in
+// the plan and not yet surveyed. The card SENDS NOTHING OF ITS OWN: Plan is the page's Punch Out and Add to plan
+// (punchNow, commitPattern - Punch all's way), Upload is Upload from on the tile's survey (doUpload), Start is Start
+// (startRun, its preflight with it), each behind its own gate and its own question.
+let tilePlanRun = null;                            // {at, of, stop} while the tiles' plans are being made
+const tilePlanFail = new Map();                    // "<list key>/<row id>" -> why its plan could not be made here
+// THE TILE THIS CARD UPLOADED, while that upload is still the plan aboard: {sv, intent, started}. `intent` is the very
+// planIntent the upload left - every route command writes a new one, so another upload, a Go-To or a return ends it.
+let tileSent = null;
+let tileUploadBusy = false, _tilesKey = null;
+/** The Tiles card shown or hidden, its button with it. */
+function setTilesCard(show){
+  const el = $("#tilesPanel"); if(!el) return;
+  showPanel(el, show);
+  const b = $("#tilesBtn"); if(b) b.classList.toggle("on", !!show);
+  _tilesKey = null;
+  if(show) renderTilesCard();
+}
+/** The list's tiles in the order they are listed, each with its survey in the plan (or null) and that survey's progress. */
+function tileListRows(){
+  const L = areaList; if(!L) return [];
+  const byId = new Map(L.rows.map(r => [r.id, r])), inPlan = areaInPlan();
+  return L.order.map(id => byId.get(id)).filter(r => r && tileOk(r.tile)).map(r => {
+    const s = inPlan.get(r.id) || null, p = s ? surveyProgress(s.id) : null;
+    return {id: r.id, k: r.tile.k, name: r.name || r.id, share: r.tile.share,
+            sv: s ? {id: s.id, label: surveyLabel(s), done: p.done, of: p.of, any: p.any} : null,
+            fail: tilePlanFail.get(L.key + "/" + r.id) || ""};
+  });
+}
+/**
+ * How she stands for the card: {run: "running" | "paused" | "idle", aboard: the survey aboard that is a tile's, or null}.
+ * UNDER WAY is moving on a plan, or held on a survey (the guard's hold, an End wait) - not station-keeping at home after
+ * the return, which reads "running" on the console too. A tile this card uploaded is ABOARD until she moves on it
+ * (`started`), and from then is the tile under way until she is at rest again. With no upload of the card's own - a
+ * reload, a tile sent from the survey table - the tile under way is the one whose line she is on.
+ */
+function tileRunNow(){
+  const st = (S && S.status) || {}, raw = (S && S.run) || "idle";
+  const moving = raw === "running" && !st.holding;
+  const run = raw === "paused" ? "paused" : raw === "running" && (moving || S.behavior === "survey") ? "running" : "idle";
+  if(tileSent && !tileSent.started){
+    if(!(planIntent && tileSent.intent === planIntent)) tileSent = null;       // another route command replaced it
+    else if(moving) tileSent.started = true;
+    else return {run: "idle", aboard: tileSent.sv};                           // uploaded, and not started yet
+  }
+  if(tileSent){
+    if(run === "idle"){ tileSent = null; return {run, aboard: null}; }         // its run is over
+    return {run, aboard: tileSent.sv};
+  }
+  const li = runLineIdx >= 0 ? runLineIdx : lastRunLine, l = run !== "idle" && li >= 0 ? (mission.lines || [])[li] : null;
+  return {run, aboard: l && l.sv ? l.sv : null};
+}
+/** The card, written only when what it says changes. Nothing is read while it is closed. */
+function renderTilesCard(){
+  if(UIROLE === "controls") return;                // the chart's picture is mirrored here
+  const body = $("#tilesBody"), panel = $("#tilesPanel");
+  if(!body || !panel || panel.style.display === "none") return;
+  const rn = tileRunNow(), R = tileCardRows(tileListRows(), rn.aboard, rn.run);
+  const up = $("#b_upload"), go = $("#b_start");
+  const offSay = (b, none) => !b || !b.disabled ? "" : (tipBody(b.title) || none).replace(/[.\s]+$/, "");
+  const steps = tileCardSteps({rows: R.rows, planning: tilePlanRun ? {at: tilePlanRun.at, of: tilePlanRun.of} : null,
+    run: rn.run, completion: S && S.completion, aboard: rn.aboard,
+    uploadOff: offSay(up, "Upload is not available"),
+    startOff: !go || !go.disabled ? "" : !(S && S.armed) ? "ARM before starting her" : S.estop ? "E-STOP is set: clear it first" : "Start is not available yet"});
+  const next = R.rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
+  const key = JSON.stringify([R.rows.map(r => [r.id, r.k, r.name, r.say, r.share, r.fail]), steps, areaPick, next && next.id, fuelModel() && fuelModel().kind]);
+  if(key === _tilesKey) return;
+  _tilesKey = key;
+  const MORE = "\nMore: Operations manual 9.3.5 Tiling a large area";
+  const kind = (fuelModel() || {}).kind === "battery" ? "charge" : "tank";
+  const stepHtml = steps.map((s, i) => `<div class="tlstep${i ? "" : " now"}" id="tiles_step${i}">`
+    + `<span class="tlsay">${rocEsc(s.say)}</span>`
+    + (s.button ? `<button class="ctl small" id="tiles_go${i}" data-tact="${rocEsc(s.act)}" data-targ="${rocEsc(s.arg || "")}"${s.off ? " disabled" : ""} title="${rocEsc(s.say + MORE)}">${rocEsc(s.button)}</button>` : "")
+    + (s.off ? `<span class="tloff">Not now: ${rocEsc(s.off)}.</span>` : "") + `</div>`).join("");
+  const n = R.rows.length;
+  const rowHtml = R.rows.map((r, i) => {
+    const on = r.id === areaPick;
+    const tip = rocEsc(r.name + ": " + r.say.replace(/^[✓⚠] /, "") + (r.sv ? ", " + r.sv.label + " in the plan" : "")
+      + "; about " + Math.round(r.share * 100) + "% of one " + kind + ", the way out and home included. Click to show its actions." + MORE);
+    return `<div class="tlrow${on ? " on" : ""}${next && next.id === r.id ? " next" : ""}" id="tiles_r${i}" data-tact="pick" data-targ="${rocEsc(r.id)}" title="${tip}">`
+      + `<span class="tlno">${r.k}</span><span class="tlname">${rocEsc(r.name)}</span>`
+      + `<span class="tlshare">${Math.round(r.share * 100)}%</span>`
+      + `<span class="tlst ${rocEsc(r.state)}">${rocEsc(r.say)}</span>`
+      + (r.state === TILE_STATE.FAILED ? `<span class="tlwhy">${rocEsc(r.fail)}</span>` : "")
+      + (!on ? "" : `<span class="tlacts">`
+        + `<button class="ctl small" id="tiles_r${i}_show" data-tact="show" data-targ="${rocEsc(r.id)}" title="${rocEsc("SHOW this tile: puts it on the Survey tab's card and takes the chart to it. Punch Out and Add to plan there make its plan by hand." + MORE)}">Show</button>`
+        + `<button class="ctl small" id="tiles_r${i}_up" data-tact="up" data-targ="${rocEsc(r.id)}"${i ? "" : " disabled"} title="${rocEsc("Fly this tile one place EARLIER. The tiles are flown in the order listed." + MORE)}">↑ Earlier</button>`
+        + `<button class="ctl small" id="tiles_r${i}_dn" data-tact="dn" data-targ="${rocEsc(r.id)}"${i < n - 1 ? "" : " disabled"} title="${rocEsc("Fly this tile one place LATER. The tiles are flown in the order listed." + MORE)}">↓ Later</button>`
+        + `<button class="ctl small" id="tiles_r${i}_x" data-tact="x" data-targ="${rocEsc(r.id)}" title="${rocEsc("REMOVE this tile from the list: it is not surveyed. A survey already made from it stays in the plan." + MORE)}">Remove</button></span>`)
+      + `</div>`; }).join("");
+  body.innerHTML = `<div class="tlsum" id="tiles_sum">${rocEsc(tileCardHead(R.count))}</div>` + stepHtml
+    + (n ? `<div class="tlrows" id="tiles_rows">${rowHtml}</div>` : "");
+}
+/** A press on the card: a step's button, or a row and its actions (the list's own: areaAct). */
+async function tilesAct(act, arg){
+  if(act === "plan") return tilesPlanAll();
+  if(act === "stop"){ if(tilePlanRun) tilePlanRun.stop = true; return; }
+  if(act === "rth"){ const el = $("#c_completion"); if(el){ el.value = "rth"; el.onchange(); } _tilesKey = null; renderTilesCard(); return; }
+  if(act === "upload") return tileUpload(arg);
+  if(act === "start"){
+    // A TILE JUST UPLOADED IS A FRESH RUN (a pause it would "resume" belonged to the plan the upload replaced: goToSurvey);
+    // a tile paused under way is resumed, as Start does
+    if(tileSent && !tileSent.started) await startRun({fresh: true}); else await startRun();
+    return;
+  }
+  if(act === "pick"){ areaPick = areaPick === arg ? null : arg; _areaListKey = null; renderAreaList(); return; }
+  if(act === "show"){ await areaLoadAsked(arg); if(mode !== "survey") setMode("survey"); return; }
+  if(act === "up" || act === "dn" || act === "x"){ areaAct(act, arg); _tilesKey = null; renderTilesCard(); }
+}
+/** A tile's survey uploaded, alone: Upload from on its row (uploadFromSurvey), behind Upload's own gate. */
+async function tileUpload(id){
+  const s = surveyById(id); if(!s || tileUploadBusy) return;
+  const b = $("#b_upload");
+  if(b && b.disabled){ flashNote("Upload " + surveyLabel(s) + ": not now - " + (tipBody(b.title) || "Upload is not available").replace(/[.\s]+$/, "") + "."); return; }
+  tileUploadBusy = true;
+  try{
+    if(await doUpload({fromSv: id, issuer: {src: "operator", why: "Upload a tile from the Tiles card"}}))
+      tileSent = {sv: id, intent: planIntent, started: false};
+  } finally { tileUploadBusy = false; _tilesKey = null; renderTilesCard(); }
+}
+/**
+ * PLAN ALL TILES: every tile not in the plan yet, in the order listed - onto the card, the real Punch Out (punchNow),
+ * and the real Add to plan (commitPattern) ONLY when the punch finished with nothing refused, as Punch all does
+ * (repunchSurvey). A tile whose punch did not finish, or was refused, is left out of the plan with the reason on its
+ * row: the operator makes that one by hand. Stopped between two tiles by the card's Stop planning.
+ */
+async function tilesPlanAll(){
+  if(tilePlanRun || tileBusy) return;
+  const L = areaList; if(!L) return;
+  const nope = (why) => { showBanner("TILES NOT PLANNED: " + why + "."); flashNote("Tiles not planned: " + why + "."); };
+  if(punchAllBusy){ nope("Punch all is running - plan the tiles when it is done"); return; }
+  if(editingSv){ nope("a survey is being edited on the card - press Update, or Reset, first"); return; }
+  if(tileRunNow().run !== "idle"){ nope("she is under way, and the card's pattern is not changed meanwhile"); return; }
+  const todo = tileListRows().filter(t => !t.sv);
+  if(!todo.length) return;
+  const lose = areaLoadLoses(true);
+  if(lose && !await guiConfirm("Plan " + todo.length + " tile(s)", "On the card, " + lose + " is DISCARDED: each tile is put "
+      + "there in turn, punched out and added to the plan.", {always: true})) return;
+  if(areaList !== L || tilePlanRun || editingSv) return;                        // changed while the question was up
+  const run = tilePlanRun = {at: 0, of: todo.length, stop: false}, res = [];
+  try{
+    for(const t of todo){
+      if(run.stop || areaList !== L) break;
+      if(areaInPlan().has(t.id)) continue;                                      // added meanwhile
+      run.at = res.length + 1; _tilesKey = null; renderTilesCard();
+      showBanner("Planning tile " + t.k + " (" + run.at + " of " + run.of + ")…");
+      const key = L.key + "/" + t.id;
+      const bad = (why) => { tilePlanFail.set(key, why); res.push({k: t.k, ok: false, why}); };
+      const on = areaOnCard();
+      // (the one areaAdvance put there after the last Add to plan is the card's already, un-punched)
+      if(!(on && on.id === t.id && !patClip) && !areaLoad(t.id, "tiles-plan")){ bad("it could not be put on the card"); continue; }
+      await punchNow();
+      const now = areaOnCard();
+      if(areaList !== L || editingSv || !now || now.id !== t.id){ bad("the card was changed while it was punched"); break; }
+      const refused = !patClip ? {short: punchUnfinishedSay()} : punchRefusal();
+      if(refused){ bad(refused.short); continue; }
+      await commitPattern();
+      if(areaInPlan().has(t.id)){ tilePlanFail.delete(key); res.push({k: t.k, ok: true}); }
+      else bad("Add to plan did not take it");
+    }
+  } catch(e){ res.push({k: "?", ok: false, why: "the planning failed (" + ((e && e.message) || e) + ")"}); }
+  finally { tilePlanRun = null; _tilesKey = null; }
+  const stopped = run.stop && res.length < todo.length;
+  showBanner(tilePlanDoneSay(res, stopped));
+  logClient("tiles_plan", {key: L.key.slice(0, 200), asked: todo.length, ok: res.filter(r => r.ok).length,
+                           failed: res.filter(r => !r.ok).slice(0, 20).map(r => ({k: r.k, why: String(r.why).slice(0, 120)})), stopped});
+  renderAreaList(); renderTilesCard(); render();
 }
 // ── THE AREAS FROM A FILE (Andy, 2026-11-27: "a GEOJSON boundary survey file may come in with multiple survey areas.
 // Generate a process to define each independently and sequence them for survey") ─────────────────────────────────────
@@ -18666,6 +18887,7 @@ function postAreas(body){
  *  add. The PICKED row shows its actions (Load, ↑ ↓, Remove). Written only when it changes. */
 function renderAreaList(){
   if(UIROLE === "controls") return;                // the chart's picture is mirrored here
+  if(typeof renderTilesCard === "function") renderTilesCard();   // the tiles among its rows, and their next step (2026-12-23)
   const el = $("#bnd_list"); if(!el) return;
   const L = areaList;
   if(!L || !L.order.length){
@@ -27542,6 +27764,13 @@ $("#follow").onclick = ()=>{ follow=!follow; setFollow(); if(follow && asv){ cen
 $("#clear").onclick = ()=>{ clearTrack(); render(); };
 $("#linesBtn").onclick = ()=>{ const el=$("#lineTablePanel"); const show=el.style.display==="none";
   showPanel(el, show); $("#linesBtn").classList.toggle("on",show); if(show) renderLineTable(); };
+$("#tilesBtn").onclick = () => setTilesCard($("#tilesPanel").style.display === "none");
+$("#tilesClose").onclick = () => setTilesCard(false);
+$("#tilesBody").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tact]"); if(!b || b.disabled) return;
+  e.stopPropagation();
+  Promise.resolve(tilesAct(b.dataset.tact, b.dataset.targ || "")).catch(err => flashNote("The Tiles card: " + ((err && err.message) || err)));
+});
 $("#aisBtn").onclick = ()=> setAIS(!aisShow);
 $("#aisTableClose").onclick = ()=> setAisTable(false);   // close to the reopen chip
 $("#aisReopen").onclick = ()=> setAisTable(true);
@@ -29873,6 +30102,8 @@ function uiYield(){
 const UI_CARD_TITLES = {"#alertCard":"Alerts",
   "#pathPanel":"Path planning", "#rocPanel":"ROC · HOME",
   "#lineTablePanel":"Lines", "#aisTablePanel":"AIS traffic", "#chartPanel":"Chart source",
+  "#tilesPanel":"Tiles",
+  "#ntmCard":"Notices to Mariners",
   "#askCard":"Ask the manuals"};                      // LOCAL, not in UI_BRIDGED (2026-12-04: see its markup)
 const UI_LAYOUT_KEY = "asv_ui_cards_v1";
 function loadUILayout(){ return lsGet(UI_LAYOUT_KEY, {}); }
@@ -30069,7 +30300,9 @@ const CARD_SIZE_KEY = "asv_card_sizes_v1";
 const RESIZABLE_CARDS = [
   {sel:"#vcard",          body:".vbody"},          // always visible: the one worth resizing most
   {sel:"#alertCard",      body:"#alertBody"},      // the alerts card (2026-09-28)
+  {sel:"#ntmCard",        body:"#ntmBody"},        // the Notices to Mariners card: its list grows with the notices
   {sel:"#lineTablePanel", body:"#lineTableBody"},  // per-line table, grows with the plan
+  {sel:"#tilesPanel",     body:"#tilesBody"},      // the tiles of a large area (2026-12-23)
   {sel:"#aisTablePanel",  body:"#aisTableBody"},   // traffic list, grows with the sea
   {sel:"#chartPanel",     body:"#chartBody"},
   {sel:"#rocPanel",       body:"#roc_list"},       // one row per operations center
@@ -30246,6 +30479,8 @@ makeCardsResizable();      // chart-window cards: one resize mechanism, one key
 const PATHPANEL_KEY  = "asv_pathpanel_pos_v1";   // the Path planning card (the SURV card's was asv_survpanel_pos_v1)
 const LINESPANEL_KEY = "asv_linespanel_pos_v1";
 const AISPANEL_KEY   = "asv_aispanel_pos_v1";
+const TILESPANEL_KEY = "asv_tilespanel_pos_v1";
+const NTMCARD_KEY    = "asv_ntmcard_pos_v1";     // the Notices to Mariners card
 const lineTableEl = $("#lineTablePanel"), lineTableHead = $("#lineTablePanelHead");
 const aisTableEl  = $("#aisTablePanel"),  aisTableHead  = $("#aisTablePanelHead");
 makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold",
@@ -30254,7 +30489,9 @@ makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ig
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});
 makeDraggablePanel($("#alertCard"), $("#alertHead"), {key: ALERTCARD_KEY, unanchor: "bottom", uncenter: true,
                                                     ignore: "#alertWhere"});   // 2026-09-28; uncenter 2026-09-29
+makeDraggablePanel($("#ntmCard"), $("#ntmHead"), {key: NTMCARD_KEY});
 makeDraggablePanel(lineTableEl, lineTableHead, {key: LINESPANEL_KEY, unanchor: "bottom"});
+makeDraggablePanel($("#tilesPanel"), $("#tilesPanelHead"), {key: TILESPANEL_KEY, ignore: "#tilesClose"});
 makeDraggablePanel(aisTableEl,  aisTableHead,  {key: AISPANEL_KEY,   unanchor: "right",
                                                 ignore: "#aisTableClose"});
 
@@ -35380,7 +35617,7 @@ function connect(){
   setInterval(passageProgressTick, 60000);        // the passage's progress, every 5 min and at each new section
   perfStart();                                    // the page's own load: the long tasks, the time hidden (client:perf)
   setInterval(perfTick, PERF_LOG_MS);             // ... and one record of it a minute
-  ntmStart();                                     // the Alert card's Notices to Mariners (a chart page asks)
+  ntmStart();                                     // the Notices to Mariners card (a chart page asks)
 }
 // ── THE LOCAL NOTICE TO MARINERS (Andy, 2026-12-02) ──────────────────────────────────────────────────────────────────
 // "In the Alert card add a subsection for relevant Notice to Mariners warnings based on location and time of survey."
@@ -35395,9 +35632,11 @@ function connect(){
 // source - the district's Local Notice to Mariners page, opened in a new tab.
 // NEW: a notice NAVCEN created, or this console first saw, within NTM_NEW_S. WHILE A RUN IS UNDER WAY the console is
 // asked for a read no older than NTM_FRESH_RUN_S, and a notice that ENTERS the list - published mid-run, or reached by a
-// plan changed under way - is said the moment it does (a note, so the history and the card's Recent list keep it, and
+// plan changed under way - is said the moment it does (a note, so the history and the Alerts card's Recent list keep it, and
 // the session log: client:ntm_alert), by the supervising chart only. Only a chart page asks; the controls window shows
 // the card's mirror, and a link clicked there opens from there (the click relay passes links by).
+// THE LIST IS A CARD OF ITS OWN (#ntmCard), beside the Alerts card it was first a subsection of: mirrored to the
+// controls window like the other cards, dragged by its head and resized on the chart.
 // tests/ntm_alert.js (the matching, the windows, the alert), tests/notices.py (the console's side)
 const NTM_RADIUS_NM = 10;              // his call, 2026-12-02 ("ok, 10 nm")
 const NTM_TICK_MS = 30 * 1000;         // the list is matched to the plan again this often, and a due read asked for
@@ -35659,7 +35898,7 @@ function ntmAlert(entered){
   const x = entered[0], more = entered.length - 1;
   flashNote("NOTICE TO MARINERS" + (x.isNew ? " (NEW)" : "") + " now on her plan: " + ntmWhat(x.it) + ", " + ntmWhere(x)
     + (x.it.summary ? ". " + x.it.summary : "") + (more > 0 ? " And " + more + " more" : "")
-    + " - the Alert card lists " + (more > 0 ? "them" : "it") + " with the source.");
+    + " - the Notices to Mariners card lists " + (more > 0 ? "them" : "it") + " with the source.");
   logClient("ntm_alert", {n: entered.length, ids: entered.slice(0, 20).map(y => y.it.id),
                           nearest_nm: +x.d.toFixed(2), part: x.part.name, isNew: x.isNew});
 }
@@ -35705,12 +35944,14 @@ function ntmTick(force){
   if(box && due && !ntmBusy){ ntmAsk(ntmBox(parts, 2 * NTM_RADIUS_NM), force === true, running); return; }
   ntmFill(parts);
 }
-/** The card's subsection: hidden until the console answers, and while its source is off. */
+/** The Notices to Mariners card: hidden until the console answers, and while its source is off. */
 function renderNtm(hasParts){
-  const box = $("#ntmBox"); if(!box) return;
+  const card = $("#ntmCard"); if(!card) return;
   const off = ntmAns && ntmAns.source === "off";
-  box.style.display = off || (!ntmAns && !ntmErr) ? "none" : "";
-  if(box.style.display === "none") return;
+  const show = !(off || (!ntmAns && !ntmErr));
+  // showPanel, and only on a change: a card first shown is clamped onto the chart at its real size there
+  if((card.style.display !== "none") !== show) showPanel(card, show);
+  if(!show) return;
   const read = ntmAns && ntmAns.fetched_t != null;
   const nNew = ntmList.filter(x => x.isNew).length;
   const sum = $("#ntmSum");

@@ -51,7 +51,7 @@ c.push(h("The screen"));
 c.push(grid([
   ["Top bar", "Position, speed, heading, energy, the vessel picker, and the safety state, SAFE until you arm"],
   ["Right-hand card", "The vessel's state, and a RUN block once anything is planned"],
-  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SRC` (the chart source card)"],
+  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `TILES`, `SRC` (the chart source card)"],
   ["Command bar, bottom", "The chart's `+` / `−`, BOAT, CHRT and NOGO; the manuals QUICK, OPS, TECH and DEV; the commands, Arm to E-STOP"],
   ["Path planning card", "The Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
   ["Right-click the chart", "The point commands: Go-To here, Set Home, Spawn and the measuring tool"],

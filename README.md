@@ -934,10 +934,11 @@ The `?` button, lower left, opens the **Quick Start on one page** (a PDF, in a t
 its own; lit until you first press it), and QUICK on the command bar the full Quick
 Start. The survey-planning and command steps are below.
 
-### Notices to Mariners (the Alert card)
+### Notices to Mariners (a card of its own)
 
-The Alert card's **NOTICES TO MARINERS** list (2026-12-02, Andy: "In the Alert card add a subsection
-for relevant Notice to Mariners warnings based on location and time of survey") shows the Coast
+The **NOTICES TO MARINERS** card (2026-12-02, Andy: "In the Alert card add a subsection
+for relevant Notice to Mariners warnings based on location and time of survey"; 2026-12-23: "Move
+Notice to Mariners to a new card") lists the Coast
 Guard's Local Notice to Mariners that matter to what she is doing: every notice within **10 nm**
 (his call) of her position, her plan, the route she was sent, a passage, each survey in the plan or
 the survey on the card, **and in force while she is there** - a survey's time is its own window from
@@ -947,7 +948,9 @@ each side and it is not dropped before its last day is over. Each row says what 
 it lies from the plan, a **short summary** and a **link to its source** - the district's Local
 Notice to Mariners on navcen.uscg.gov, in a new tab ("In the Alert Card create a short summary of
 the Notice and then an HTML link to the source"). Six rows show, NEW ones first; SHOW ALL lists the
-rest.
+rest. The card is `#ntmCard`, a card like the others: mirrored to the controls window, on the chart at
+the top when the chart holds the cards, dragged by its header and resized from its corner, hidden
+until the console answers and while the source is off.
 
 The console reads the data behind NAVCEN's MSI map (`notices.py`): every district's notices, not
 the buoys and not an aid reported back on station. NAVCEN rewrites it every 15 minutes; the
@@ -955,7 +958,7 @@ console reads it again when its copy is more than 15 minutes old while a run is 
 otherwise, and only while a page asks (`/api/notices`). **During a run** ("the ASV may reach into
 an area of a new Notice. Make sure that is available") a notice that comes onto the list - newly
 published, or reached because the plan changed - is said at once: a note beginning NOTICE TO
-MARINERS, kept in the history and the card's Recent list, and `client:ntm_alert` in the session
+MARINERS, kept in the history and the Alerts card's Recent list, and `client:ntm_alert` in the session
 log. A notice NAVCEN created, or this console first saw, within a day is marked NEW. **It is a list,
 not a keep-out**: nothing in it reaches the nogo model, the route or the guard.
 
@@ -2456,7 +2459,9 @@ plain. `tests/path_card.js` 15.
    sends the next once she is home and refueled. The row's **Sortie** button sets or clears
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the
    preflight at Start checks its fuel (`static/js/surveytiles.js`, `tileAreaAsked`,
-   `sortieSplit`, `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6; operations manual
+   `sortieSplit`, `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6; the **Tiles card** (`TILES`) lists every tile with where it
+   stands and gives the one step to take next - Plan all tiles, Upload tile N, Start tile N - (`static/js/tilecard.js`,
+   `tests/tile_card.js`); operations manual
    9.3.5, technical manual 8.4.6).
 
    **Two of the toggles DISREGARD a rule, and both start armed (2026-09-30).** The survey
@@ -6898,7 +6903,7 @@ ENCDirect, only where they cannot be had; `encdirect` reads that service alone, 
 that seeds the chart cache passes `encdirect`, so its console never reads or downloads the cells
 (`tests/energy_chartinfo.py`).
 
-**`--notices-source URL|off`** says where the Alert card's Local Notice to Mariners is read from:
+**`--notices-source URL|off`** says where the Notices to Mariners card's Local Notice to Mariners is read from:
 NAVCEN's MSI data folder (the default), another folder of the same files (a test's `file://`
 fixture), or `off` - nothing read, nothing listed, and the card's subsection hidden. Every test
 harness's console passes `off` (`tests/lib/console_state.py`); `tests/notices.py` gives its own.

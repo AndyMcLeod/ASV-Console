@@ -338,8 +338,8 @@ export function tilePlanSay(plan, model, o, fmt) {
     + (plan.sliver.n ? " " + plan.sliver.n + (plan.sliver.n === 1 ? " corner" : " corners") + " of the area too small to hold a line ("
         + Math.round(plan.sliver.m2).toLocaleString("en-US") + " m² together) " + (plan.sliver.n === 1 ? "is" : "are") + " left out." : "")
     + " An estimate in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles " + o.into
-    + ", in the shortest run from HOME: move them with ↑ ↓, Load one, Punch Out, Add to plan. Each is added as a survey that starts a NEW "
-    + "SORTIE, and Upload sends one sortie at a time." + (o.lose ? " On the card, " + o.lose + " is DISCARDED for the first tile." : "");
+    + ", in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at a time, each a "
+    + "sortie of its own." + (o.lose ? " On the card, " + o.lose + " is DISCARDED for the first tile." : "");
 }
 
 /** The area fits one sortie as it is: nothing is cut. */
@@ -383,10 +383,10 @@ export function sortieUploadedSay(sentTo, next, n, completion) {
 
 /** The banner once an area is tiled: `n` tiles listed, `first` the name of the one put on the card ("" where none was). */
 export function tiledSay(what, n, first) {
-  return what + " TILED: " + n + " tiles are listed under the Area row, in the shortest run from HOME; pick a row to move it (↑ ↓), Load it or Remove it. "
-    + (first ? "\"" + first + "\" IS ON THE CARD at the same line spacing and direction: check its pattern, Punch Out, then Add to plan - the next tile then comes onto the card."
-             : "Nothing is on the card yet: Load a tile when ready.")
-    + " Each tile's survey starts a NEW SORTIE: Upload sends one sortie at a time, and its row's Upload from sends the next once she is home and refueled.";
+  return what + " TILED: " + n + " tiles, numbered in the shortest run from HOME. THE TILES CARD lists them and gives the next step: "
+    + "Plan all tiles makes each one's plan, then Upload and Start send them one at a time, with her home to refuel between. "
+    + (first ? "\"" + first + "\" is on the Survey tab's card, at the same line spacing and direction."
+             : "Nothing is on the Survey tab's card yet.");
 }
 
 /** The note a row's Sortie button leaves. */

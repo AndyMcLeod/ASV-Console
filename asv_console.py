@@ -90,7 +90,7 @@ import roc_tracks                          # Remote Operations Center tracking +
 import s57                                 # NOAA's S-57 chart cells, read with the standard library (phase 1)
 import enc_cells                           # ... as the chart source: NOAA's catalog, the cells, per band and box
 import world_cells                         # ... and other countries' cells, where NOAA charts nothing (ENC_WORLD)
-import notices                             # the Coast Guard's Local Notice to Mariners, for the Alert card (/api/notices)
+import notices                             # the Coast Guard's Local Notice to Mariners, for the Notices to Mariners card (/api/notices)
 import sim_buoys                           # the simulator's floating buoys, laid by the stream within their watch circles
 
 # --------------------------------------------------------------------------- #
@@ -19963,7 +19963,7 @@ def main():
                          "A test harness that seeds the chart cache passes 'encdirect', so its console "
                          "never reads or downloads the cells")
     ap.add_argument("--notices-source", default=notices.SOURCE_DEFAULT, metavar="URL",
-                    help="where the Local Notice to Mariners is read for the Alert card: NAVCEN's MSI data folder "
+                    help="where the Local Notice to Mariners is read for the Notices to Mariners card: NAVCEN's MSI data folder "
                          "(the default), another folder of the same files (a test's file:// fixture), or 'off' - "
                          "nothing read, nothing listed. Every test harness's console passes 'off' "
                          "(tests/lib/console_state.py)")

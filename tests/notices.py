@@ -1,4 +1,4 @@
-"""notices.py - THE COAST GUARD'S LOCAL NOTICE TO MARINERS, as the console reads it for the Alert card (notices.py, the
+"""notices.py - THE COAST GUARD'S LOCAL NOTICE TO MARINERS, as the console reads it for the Notices to Mariners card (notices.py, the
 console's /api/notices). Hermetic: NAVCEN is never asked - the module reads a network that is a function, and the console
 a file:// folder this suite writes; nothing is written outside a temp folder.
 

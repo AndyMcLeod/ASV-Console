@@ -138,7 +138,7 @@ c.push(P("The `?` button in the lower-left corner opens the Quick Start on one p
 c.push(P("**Every help bubble names its section.** Rest the pointer on a control or a readout and a bubble says, in two sentences or so, what it is and the one thing to know about it. Its last line names the section of this manual that says more: a bubble ending More: Operations manual 9.5 Punch Out means section 9.5, Punch Out."));
 c.push(P("Saved card positions are always kept on the chart. If you place a card near the edge on a large display and later open the console in a smaller window, it is drawn at the nearest position that keeps it fully visible instead of off the edge where you could not reach it. Your saved position is not overwritten. Widen the window again and the card returns to exactly where you put it. If a card ever appears to be missing, reloading the page brings it back."));
 c.push(P("The controls window’s cards behave the same way. A card whose saved position falls outside a smaller window is drawn at the nearest reachable spot, with its grip and resize handle on screen, and its saved position is preserved for the larger display it was set on. Dragging a card re-places it for good."));
-c.push(P("**Opening a card never changes what you are drawing.** A card (`LINES`, `AIS`, `SRC`, `ROC`) is something to look at. Opening one leaves the Path planning card drawing whatever it was drawing (chapter 8), so you can check HOME or a contact mid-layout and carry straight on. Arming a ROC placement with `+ Shore` or `+ Ship` is the exception. The next click on the chart has to mean “put it here”, so it takes over from the tool you were using."));
+c.push(P("**Opening a card never changes what you are drawing.** A card (`LINES`, `TILES`, `AIS`, `SRC`, `ROC`) is something to look at. Opening one leaves the Path planning card drawing whatever it was drawing (chapter 8), so you can check HOME or a contact mid-layout and carry straight on. Arming a ROC placement with `+ Shore` or `+ Ship` is the exception. The next click on the chart has to mean “put it here”, so it takes over from the tool you were using."));
 
 // 4 ---------------------------------------------------------------------------
 c.push(H1("4  Reading the display"));
@@ -314,19 +314,20 @@ c.push(P("The distance follows the UNITS pill on the top status bar, like every 
 c.push(P("Escape works through the measurements one layer at a time (first a half-drawn line, then the finished measurements, then the tool itself), so a single press never takes more than you were looking at."));
 c.push(NOTE("A MEASUREMENT IS YOURS, NOT THE VESSEL'S", "The ruler is an annotation and nothing more. It is drawn in magenta, the color a paper chart reserves for the mariner's own markings. Magenta never marks anything ahead of her: the only other magenta on this display is what she has already run of a survey line, a heavy stroke along the yellow line. A measurement can therefore never be confused with something the vessel will drive. Measurements are not uploaded, not saved with the mission, not sent to the vessel, and not written to the session record. They disappear when you reload the page."));
 c.push(H2("4.7  Notices to Mariners"));
-c.push(P("The alerts card's NOTICES TO MARINERS list shows the Coast Guard's Local Notice to Mariners that matter to what she is doing: every notice that is within 10 nautical miles of her position, her plan, the route she was sent, a passage, each survey in the plan, or the survey on the card, and that is in force while she is there."));
+c.push(P("The NOTICES TO MARINERS card lists the Coast Guard's Local Notice to Mariners that matter to what she is doing: every notice that is within 10 nautical miles of her position, her plan, the route she was sent, a passage, each survey in the plan, or the survey on the card, and that is in force while she is there."));
 c.push(P("A notice that starts after she has left that part of the plan, or ends before she reaches it, is not listed. A notice with no dates is always listed. NAVCEN dates a notice by the day, so the list takes its days half a day wider each side, and a notice stays listed until its last day is over wherever it is. The row shows the days as NAVCEN gives them."));
-c.push(FIG("alerts-card.png", "The alerts card with its NOTICES TO MARINERS list and, below it, the recent messages."));
+c.push(FIG("notices-card.png", "The NOTICES TO MARINERS card: a NEW notice first, then the nearest."));
+c.push(P("**The card is one of the console's cards.** It is in the controls window with the others, and on the chart, at the top, when the chart holds the cards. Drag it by its header and resize it from its corner, and the console remembers where you put it. It comes up once the console has an answer about the notices, and it is not shown while the notices source is off."));
 c.push(P("A survey's time is its own window, from its start time if it has one, as Punch Out reads the water. While a run is under way, every window starts now, so nothing she is already in drops off the list."));
 c.push(H3("4.7.1  Reading a notice"));
 c.push(P("**Each row** says what the notice is, where it lies from the plan (inside a survey, over her route, on it, or how far from it), a short summary, the waterway and the dates. It also carries a link to its source, the district's Local Notice to Mariners on navcen.uscg.gov, opened in a new tab. The summary is the console's own, the first sentence or two of the notice cut at 200 characters, so read the source before you rely on the detail."));
-c.push(P("Six rows are shown, NEW ones first and then the nearest, and SHOW ALL lists the rest. The MSI MAP link opens NAVCEN's map of every notice. The card shows the same list in the controls window, and a link opens from whichever window you click it in."));
+c.push(P("Six rows are shown, NEW ones first and then the nearest, and SHOW ALL lists the rest. The MSI MAP link opens NAVCEN's map of every notice. A link opens from whichever window you click it in."));
 c.push(H3("4.7.2  Where the notices come from"));
 c.push(P("**Where it comes from.** The console reads the data behind NAVCEN's MSI map, every district's notices: hazards to navigation, safety zones, naval and autonomous-vessel operations, marine construction and events, bridges, aid discrepancies and changes, and the rest. An aid reported back on station is not listed."));
 c.push(P("NAVCEN rewrites the data every 15 minutes. While a run is under way the console reads it again when its copy is more than 15 minutes old, and otherwise once an hour. The card asks every 5 minutes, and its last line says how old the read is. READ NOW asks for a read at once."));
 c.push(P("A read that fails is tried again after 1, 2 and 4 minutes, then every 8, and the last line says why. Meanwhile the last good read stays on the list, and so do the notices of any one file that could not be read."));
 c.push(H3("4.7.3  New notices"));
-c.push(P("NEW. A notice NAVCEN created in the last day, or that this console first saw in the last day, is marked NEW. While a run is under way, a notice that comes onto the list (published while she is out, or reached because the plan changed) is said at once: a note beginning NOTICE TO MARINERS, kept in the history and the card's Recent list, and an entry in the session record. Each notice is said once in a session."));
+c.push(P("NEW. A notice NAVCEN created in the last day, or that this console first saw in the last day, is marked NEW. While a run is under way, a notice that comes onto the list (published while she is out, or reached because the plan changed) is said at once: a note beginning NOTICE TO MARINERS, kept in the history and the alerts card's Recent list, and an entry in the session record. Each notice is said once in a session."));
 c.push(NOTE("A LIST, NOT A KEEP-OUT", "Nothing on this list changes the keep-out model, the route or the guard. The planner does not avoid a safety zone or a hazard listed here, so read the notice and plan round it yourself. With no Internet connection the list stays as it was last read, and says how old that is."));
 
 // 5 ---------------------------------------------------------------------------
@@ -1317,9 +1318,23 @@ c.push(STEPS([
   "Put the area on the card: draw it, import it, or Load it from the list.",
   "Set the pattern's Spacing and Direction. The tiles are cut for the spacing and direction on the card.",
   "Press Tile. The question says what the area takes as it stands, how many tiles it is cut into, and how much of a sortie each takes.",
-  "Press OK. The tiles are listed under the Area row, and the first comes onto the card.",
-  "For each tile in turn: check its pattern, press Punch Out, then Add to plan. The next tile then comes onto the card (9.3.3).",
+  "Press Confirm. The Tiles card opens with every tile listed, and the first tile comes onto the Survey tab's card.",
+  "Press Plan all tiles on the Tiles card. Each tile is punched out against the chart and added to the plan, in turn.",
 ]));
+c.push(H4("The Tiles card"));
+c.push(P("The Tiles card is where a tiled area is run from. It lists every tile with its number, its share of one tank and where it stands, and above them it gives the one step to take next, in a sentence and a button. The `TILES` button beside the chart shows and hides it."));
+c.push(TBL(["A tile reads", "It means"], [
+  ["to plan", "Its plan is not made yet. Plan all tiles makes it."],
+  ["planned", "Its survey is in the plan, and none of it is run."],
+  ["aboard", "Its survey was uploaded from this card, and she has not been started."],
+  ["under way", "She is surveying it. The row counts its lines as they are run."],
+  ["3/8 lines", "She ran part of it and came away."],
+  ["✓ surveyed", "Every line of it is run."],
+  ["⚠ plan by hand", "Its plan could not be made for you. The row says why."],
+]));
+c.push(P("**The next tile** is the first one listed that is planned and not yet surveyed. Its row carries a bar at its left edge. Click a row for its actions: Earlier and Later move it in the order the tiles are flown in, Show puts it on the Survey tab's card and takes the chart to it, and Remove takes it out of the list."));
+c.push(P("**Plan all tiles** does for each tile what Punch Out and Add to plan do by hand, with the same checks. Stop planning ends it after the tile being punched. A tile whose punch was refused, or did not finish, is not added: press Show on its row, then Punch Out and Add to plan on the Survey tab, where the clearing of blocked lines is at hand (9.5.1)."));
+c.push(P("The card sends nothing of its own. Its Upload is Upload from on the tile's survey, and its Start is Start, each with its own checks and its own question (9.9.5, 11.2)."));
 c.push(H4("How a tile is sized"));
 c.push(P("A tile is charged its lines at the Survey speed, a half turn for each line at the Turn speed, and the way out from HOME to its nearest corner and back from its farthest at the Transit speed. That may take no more than what one tank gives a sortie, less 10% left in hand: the 20% reserve is kept on arrival home. A tile also holds no more than 600 lines and about half the waypoints one Upload takes. The fewest tiles that meet all three are made, 100 at most."));
 c.push(P("Every cut lies along the survey lines, so a tile is a band of whole lines: the edge between two tiles has the lines' direction, no line ends at a tile's edge, and no line is run twice at a seam. Where a band of two lines is still too long for one tank, the area is not tiled and the banner says NOT TILED and why. Turn the lines to run the area's shorter way, set a HOME nearer the area, or cut the area into parts and tile each. A corner of the area too small to hold a line is left out, and the question says how many and how large."));
@@ -1327,15 +1342,17 @@ c.push(P("The figures are an estimate in still water, made before the chart is r
 c.push(H4("Where the tiles go, and their order"));
 c.push(P("An area drawn or imported alone gets a list of its tiles. An area of a list is replaced in that list by its tiles, where it stood, and the list's other areas stay. Each tile is named after its area with its number (blocks · Alpha tile 3). The tiles are numbered in the order they are listed, so the first row is tile 1, the second tile 2, and so on. The number then stays with the tile wherever you move it. Its row's tip gives its line and its share of a sortie."));
 c.push(P("On the chart each tile has its number written in the middle of it, the tile on the card included, with ✓ once its survey is in the plan. In a list that also holds areas that are not tiles, a tile's number reads T1, T2 and so on, and an area keeps its number in the run."));
-c.push(P("The tiles start in the shortest run from HOME. Put them in the order your logistics need with a row's ↑ and ↓, Load one out of turn, or Remove one you will not survey. Everything in 9.3.3 applies to them as to any listed area."));
+c.push(P("The tiles start in the shortest run from HOME. Put them in the order your logistics need with a row's Earlier and Later on the Tiles card, or Remove one you will not survey. The list under the Area row shows the same tiles in the same order, and everything in 9.3.3 applies to them as to any listed area."));
 c.push(H4("One sortie at a time"));
 c.push(P("A survey added from a tile is marked ⛽ new sortie on its row in the survey table. Upload sends the plan only as far as the survey before the next such mark, and its banner says UPLOADED ONE SORTIE and names the survey that waits. To run the tiles:"));
 c.push(STEPS([
-  "Set End of plan to RTH (11.5), so that she comes home from the end of each sortie. The banner warns when it is not.",
-  "Press Upload, then Start. She surveys the first tile and comes home.",
+  "Arm her. The Tiles card offers Upload tile 1.",
+  "Where End of plan is not RTH, the card offers Set End of plan to RTH first, so that she comes home from the end of each tile (11.5).",
+  "Press Upload tile 1, then Start tile 1. She surveys the tile and comes home.",
   "Refuel her.",
-  "Click the next tile's survey in the survey table and press Upload from, then Start (9.9.5).",
+  "Press Upload on the card for the next tile, then Start. Repeat until the card says every tile is surveyed.",
 ]));
+c.push(P("A step that cannot be taken yet has its button off, with the reason under it. While she is under way the card says which tile she is on and how many of its lines are run. The same can be done from the survey table: click a tile's survey there and press Upload from, then Start (9.9.5)."));
 c.push(P("Two tiles small enough for one tank together can go in one sortie: click the second one's row and press Sortie: on, which then reads Sortie: off. The preflight at Start still says when a plan needs more than one tank."));
 c.push(H4("When an area is not tiled"));
 c.push(B("It fits one sortie as it stands: the banner gives its share of a sortie and its waypoints, and nothing is cut."));
