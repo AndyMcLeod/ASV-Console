@@ -23,7 +23,8 @@ Four spans, after the handoffs written since:
 The operator, 2026-12-23: "Tile boundaries should run the same direction as the plan lines so the path lines and the
 parallel boundaries lines are on the same direction and the boundaries don't enforce a truncated path planning line."
 Made from `82dbc8f` and committed on the branch `feat/tiles-card` at his word of 2026-12-23 ("Commit now. Do not run the
-suites."): **the hook did not run, and no suite has been run on the commit.** `tests/survey_tiles.js` passed all 60
+suites."), as `2f61670`: **the hook did not run, and no suite has been run on the commit.** It was merged to master
+by fast-forward and pushed at his word of 2026-12-23 ("Merge and push"). `tests/survey_tiles.js` passed all 60
 of its checks on these files before another session's work on the tiles card reached the same checkout.
 
 **What was wrong.** `planTiles` cut the area into rows across the lines and, where that gave fewer tiles or where a
