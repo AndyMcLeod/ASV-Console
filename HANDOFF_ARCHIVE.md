@@ -22,8 +22,13 @@ Four spans, after the handoffs written since:
 
 The operator, 2026-12-23, of running a tiled area: "The user interface for multiple tile management is complex and
 confusing to mere humans. Reconsider and provide a smoother and clearer GUI for the user. If necessary add another card
-to help out." Made on the branch `feat/tiles-card`, cut from master `82dbc8f`. **Not committed when this was written,
-and the hook has not run on it** (see "The shared folder", below).
+to help out." Made on the branch `feat/tiles-card`, cut from master `82dbc8f`. **It is committed there as `e8117a0`,
+through the hook with every suite passing, together with the Notices to Mariners card of the entry below, at his word
+("Commit both"), and merged to master and pushed at his word ("merge to master and push when the hook passes").** The
+hook's first run refused the commit on three suites, each for a cause in this work: `command_source.js` (the card's
+upload was not in its list of orders; it has a reason of its own now, "Upload a tile from the Tiles card"),
+`survey_break.js` (its count of fresh starts; the card's Start is fresh and not confirmed, so it asks) and
+`doc_buttons.js` (the Quick Starts did not name `TILES` in the button column).
 
 **What it was.** Running a tiled area took five places on the page: the Area row (Tile, the list), the pattern (Punch
 Out and Add to plan, a tile at a time), Route rules (End of plan), the survey table (Upload from, on the right row) and
@@ -70,8 +75,7 @@ refused punch, and the card in the controls window - those are the suite's.
 **The shared folder.** Two other sessions worked in this folder at the same time. One committed `2f61670` ("Every edge
 between two tiles runs along the lines") while this branch was checked out, so that commit is ON `feat/tiles-card` and
 not on master. The other left the Notices to Mariners card of the entry below uncommitted in the same files as this
-work (`static/asv.html`, both manual scripts, the README, the built manuals). How the two land is the operator's to
-say.
+work (`static/asv.html`, both manual scripts, the README, the built manuals); the two were committed together.
 
 **Files:** `static/js/tilecard.js` (new), `static/asv.html`, `static/js/surveytiles.js`, `tests/tile_card.js` (new),
 `tests/survey_tiles.js`, `.githooks/pre-commit`, `README.md`, the operations manual (the sentence that lists the cards, and 9.3.5) and
