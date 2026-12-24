@@ -950,7 +950,9 @@ Notice to Mariners on navcen.uscg.gov, in a new tab ("In the Alert Card create a
 the Notice and then an HTML link to the source"). Six rows show, NEW ones first; SHOW ALL lists the
 rest. The card is `#ntmCard`, a card like the others: mirrored to the controls window, on the chart at
 the top when the chart holds the cards, dragged by its header and resized from its corner, hidden
-until the console answers and while the source is off.
+until the console answers and while the source is off. The × in its header closes it and the
+**NOTICES** pill, which carries the count listed, brings it back; the choice is kept over a reload,
+and a closed card stops nothing - the notices are still read, matched and said.
 
 The console reads the data behind NAVCEN's MSI map (`notices.py`): every district's notices, not
 the buoys and not an aid reported back on station. NAVCEN rewrites it every 15 minutes; the

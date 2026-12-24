@@ -345,6 +345,7 @@
   body:not(.ui-controls) #askCard{max-height:min(82vh, calc(100vh - 162px - var(--cmdbar-lift, 0px)));}
   .vminipill{display:none;position:absolute;z-index:7;font-family:var(--mono);font-size:10px;padding:4px 9px;
     border-radius:2px;border:1px solid var(--line2);background:rgba(10,17,25,.9);color:var(--ink-dim);cursor:pointer;}
+  .vminipill.new{color:var(--warn);border-color:var(--warn);}     /* the NOTICES pill while a listed notice is NEW */
   /* TRANSIENT ALERTS ONLY, AND NOT OVER THE STATUS BAR. This box used to sit at top:52px -
      centered, directly on top of the status bar's second row - and it carried the SERVER'S
      STANDING NOTE, which on a simulator connection reads "Simulator connected. No hardware in
@@ -1244,9 +1245,10 @@
        is there - each a short summary and a link to its source. Built by renderNtm from the console's /api/notices
        (notices.py); the card is hidden until the console answers, and while its source is off. A card of its own,
        beside the Alerts card: MIRRORED to the controls window like the other cards (UI_BRIDGED), and on the chart
-       while no controls window holds them. -->
+       while no controls window holds them. Its close button puts it away until the NOTICES pill is clicked
+       (ntmSetClosed): the pill stands where the card is authored, and says how many notices are listed. -->
   <div class="vcard ntmcard" id="ntmCard" style="display:none">
-    <div class="vhead" id="ntmHead"><span>NOTICES TO MARINERS</span></div>
+    <div class="vhead" id="ntmHead"><span>NOTICES TO MARINERS</span><span class="vclose" id="ntmClose" title="Close this card. The NOTICES pill brings it back.&#10;More: Operations manual 4.7 Notices to Mariners">&times;</span></div>
     <div class="vbody" id="ntmBody">
       <div class="ntmbox" id="ntmBox">
         <div class="ntm-head"><span class="ntm-sum" id="ntmSum"></span><button class="ctl small" id="ntmRead" title="Ask the console to read the Local Notice to Mariners from NAVCEN now. The list is matched to her plan again when the read is in.&#10;More: Operations manual 4.7 Notices to Mariners">READ NOW</button></div>
@@ -1255,6 +1257,7 @@
       </div>
     </div>
   </div>
+  <div class="vminipill" id="ntmReopen" title="Show the Notices to Mariners card: the count is the notices listed.&#10;More: Operations manual 4.7 Notices to Mariners" style="display:none;left:658px;top:96px;">NOTICES</div>
 
   <!-- MOVING BASE. Up for the whole port change - from the moment the operator picks one
        until the new area's keep-out model is loaded - not a flash, because the thing being
@@ -1807,10 +1810,13 @@ let uiCardsHome = "controls";      // where the cards are while a controls windo
 let lockTransit = null, lockWaiver = null;
 // Every pop-out this console has. There is no Mission entry: the Mission readout is a
 // section of #vcard, so it rides across on that card's mirror.
+// UI_BUTTON_ROOTS: the bridged elements that are themselves a control, not a container of them - a click on one in
+// the controls window is relayed to the chart like any button's (the NOTICES pill: only the chart page acts on it).
+const UI_BUTTON_ROOTS = ["#ntmReopen"];
 const UI_BRIDGED = [".controls", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
                     "#aisReopen", "#chartPanel", "#tilesPanel",
                     "#alertCard",                     // the alerts card (2026-09-28): the messages and the buttons that answer them
-                    "#ntmCard"];                      // the Notices to Mariners card: the list, READ NOW and SHOW ALL
+                    "#ntmCard", "#ntmReopen"];        // the Notices to Mariners card (the list, READ NOW, SHOW ALL) and its pill
 document.body.classList.add("ui-" + UIROLE);
 (function(){ const s = document.createElement("style"); s.textContent =
   // controls window: show ONLY the control column + its panels; hide the chart/status/etc.
@@ -1855,6 +1861,8 @@ document.body.classList.add("ui-" + UIROLE);
   "body.ui-controls .uicard>.panel,body.ui-controls .uicard>[id]{position:static!important;left:auto!important;right:auto!important;"+
     "top:auto!important;bottom:auto!important;transform:none!important;margin:0!important;border:0!important;box-shadow:none!important;width:auto!important;}"+
   "body.ui-controls #aisReopen{position:fixed!important;left:190px!important;top:12px!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:19;}"+
+  // the NOTICES pill, in the strip between the button column (to 52 px) and the first card (from 190 px)
+  "body.ui-controls #ntmReopen{position:fixed!important;left:60px!important;top:12px!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:19;}"+
   // main window: hide the control column + its panels ONLY while a controls window is
   // actually alive (body.ui-split, set by the presence pings in setupUISplit). With no
   // peer — --single-window, or the controls window closed/crashed — everything shows on
@@ -1864,11 +1872,11 @@ document.body.classList.add("ui-" + UIROLE);
   "body.ui-peer #ctlReopen{display:none!important;}"+
   "body:not(.ui-peer) #cardsSwap{display:none!important;}"+
   // the controls window while the cards are on the chart (ui-away): nothing but a note and the button that brings them back
-  "body.ui-controls.ui-away .controls,body.ui-controls.ui-away .uicard,body.ui-controls.ui-away #aisReopen{display:none!important;}"+
+  "body.ui-controls.ui-away .controls,body.ui-controls.ui-away .uicard,body.ui-controls.ui-away #aisReopen,body.ui-controls.ui-away #ntmReopen{display:none!important;}"+
   "body.ui-split .controls,body.ui-split #pathPanel,"+
   "body.ui-split #rocPanel,body.ui-split #lineTablePanel,body.ui-split #aisTablePanel,"+
   "body.ui-split #chartPanel,body.ui-split #askCard,body.ui-split #ntmCard,body.ui-split #tilesPanel,"+
-  "body.ui-split #aisReopen{display:none!important;}"+
+  "body.ui-split #aisReopen,body.ui-split #ntmReopen{display:none!important;}"+
   // THE ASK CARD in its .uicard (2026-12-04): the WRAPPER has a height of its own, so the card fills it and its
   // conversation scrolls inside, the question box at the foot - a card sized by its contents grew past the window
   // with the box out of sight. (26 px: the grip.)
@@ -29659,7 +29667,8 @@ function setupUISplit(){
       if(!el || !el.closest(sel)) return;
       // A LINK OPENS FROM HERE (2026-12-02: a notice's source, the MSI map): relayed, the chart would click a container
       if(e.target.closest("a[href]")) return;
-      if(UI_BRIDGED.includes("#"+el.id) || el.classList.contains("controls")) return;  // a container, not a control
+      if((UI_BRIDGED.includes("#"+el.id) && !UI_BUTTON_ROOTS.includes("#"+el.id))
+         || el.classList.contains("controls")) return;                                  // a container, not a control
       if(/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;                          // handled via change/input
       // A FILE PICKER OPENS HERE (2026-10-16): relayed, the click is no user gesture in the chart window and no picker
       // opens - so the survey area's file is picked and read in this window, and its TEXT sent (kind "file", below)
@@ -30489,7 +30498,7 @@ makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ig
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});
 makeDraggablePanel($("#alertCard"), $("#alertHead"), {key: ALERTCARD_KEY, unanchor: "bottom", uncenter: true,
                                                     ignore: "#alertWhere"});   // 2026-09-28; uncenter 2026-09-29
-makeDraggablePanel($("#ntmCard"), $("#ntmHead"), {key: NTMCARD_KEY});
+makeDraggablePanel($("#ntmCard"), $("#ntmHead"), {key: NTMCARD_KEY, ignore: "#ntmClose"});
 makeDraggablePanel(lineTableEl, lineTableHead, {key: LINESPANEL_KEY, unanchor: "bottom"});
 makeDraggablePanel($("#tilesPanel"), $("#tilesPanelHead"), {key: TILESPANEL_KEY, ignore: "#tilesClose"});
 makeDraggablePanel(aisTableEl,  aisTableHead,  {key: AISPANEL_KEY,   unanchor: "right",
@@ -35636,7 +35645,10 @@ function connect(){
 // the session log: client:ntm_alert), by the supervising chart only. Only a chart page asks; the controls window shows
 // the card's mirror, and a link clicked there opens from there (the click relay passes links by).
 // THE LIST IS A CARD OF ITS OWN (#ntmCard), beside the Alerts card it was first a subsection of: mirrored to the
-// controls window like the other cards, dragged by its head and resized on the chart.
+// controls window like the other cards, dragged by its head and resized on the chart. CLOSED by the button in its head
+// and brought back by the NOTICES pill (#ntmReopen), which says how many notices are listed and marks a NEW one; the
+// choice is kept (NTM_CLOSED_KEY), so a reload leaves a closed card closed. Closing changes nothing else: the list is
+// still matched, the console still asked, and a notice entering it during a run still said.
 // tests/ntm_alert.js (the matching, the windows, the alert), tests/notices.py (the console's side)
 const NTM_RADIUS_NM = 10;              // his call, 2026-12-02 ("ok, 10 nm")
 const NTM_TICK_MS = 30 * 1000;         // the list is matched to the plan again this often, and a due read asked for
@@ -35647,6 +35659,7 @@ const NTM_FRESH_IDLE_S = 3600;         // ... and otherwise
 const NTM_NEW_S = 86400;               // NEW for a day
 const NTM_DAY_PAD_S = 43200;           // a notice's days are taken this much wider each side (ntmInForce: its days are local)
 const NTM_SHOW_N = 6;                  // the rows shown before SHOW ALL
+const NTM_CLOSED_KEY = "asv_ntm_closed_v1";   // true while the operator has the card closed (ntmSetClosed)
 const NTM_LINK_RE = /^https:\/\/navcen\.uscg\.gov\//;   // the only links a row carries: the ones notices.py builds
 const NTM_TIP_LINK = "Opens the source in a new tab: the district's Local Notice to Mariners. The summary here is the "
   + "console's, cut short.\nMore: Operations manual 4.7 Notices to Mariners";
@@ -35944,11 +35957,26 @@ function ntmTick(force){
   if(box && due && !ntmBusy){ ntmAsk(ntmBox(parts, 2 * NTM_RADIUS_NM), force === true, running); return; }
   ntmFill(parts);
 }
-/** The Notices to Mariners card: hidden until the console answers, and while its source is off. */
+/** Whether the operator has the card closed. */
+function ntmClosed(){ return lsGet(NTM_CLOSED_KEY, false) === true; }
+/** Close the card, or bring it back: kept, and drawn at once. The chart page's own (a click in the controls window is
+ *  relayed here by the button's id). */
+function ntmSetClosed(closed){ lsSet(NTM_CLOSED_KEY, closed === true); ntmFill(null); }
+/** The Notices to Mariners card: hidden until the console answers, while its source is off, and while the operator has
+ *  it closed - the NOTICES pill stands in its place then, with the count of the notices listed. */
 function renderNtm(hasParts){
   const card = $("#ntmCard"); if(!card) return;
   const off = ntmAns && ntmAns.source === "off";
-  const show = !(off || (!ntmAns && !ntmErr));
+  const avail = !(off || (!ntmAns && !ntmErr));      // there is something to show
+  const closed = avail && ntmClosed(), show = avail && !closed;
+  const pill = $("#ntmReopen");
+  if(pill){
+    const nNewP = ntmList.filter(x => x.isNew).length;
+    const w = "NOTICES" + (ntmList.length ? " " + ntmList.length : "") + (nNewP ? " · " + nNewP + " NEW" : "");
+    if(pill.textContent !== w) pill.textContent = w;
+    const cls = "vminipill" + (nNewP ? " new" : ""); if(pill.className !== cls) pill.className = cls;
+    const d = closed ? "block" : "none"; if(pill.style.display !== d) pill.style.display = d;
+  }
   // showPanel, and only on a change: a card first shown is clamped onto the chart at its real size there
   if((card.style.display !== "none") !== show) showPanel(card, show);
   if(!show) return;
@@ -36004,8 +36032,10 @@ function renderNtm(hasParts){
 }
 /** Start: the buttons, the tick. A chart page only (connect). */
 function ntmStart(){
-  const rd = $("#ntmRead"), all = $("#ntmAll");
+  const rd = $("#ntmRead"), all = $("#ntmAll"), cl = $("#ntmClose"), re = $("#ntmReopen");
   if(rd) rd.onclick = () => ntmTick(true);         // (the buttons' bubbles are in the markup)
+  if(cl) cl.onclick = () => ntmSetClosed(true);
+  if(re) re.onclick = () => ntmSetClosed(false);
   if(all) all.onclick = () => { ntmShowAll = !ntmShowAll; ntmFill(null); };
   setInterval(ntmTick, NTM_TICK_MS);
   setTimeout(ntmTick, 5000);          // after the plan and the ports have loaded

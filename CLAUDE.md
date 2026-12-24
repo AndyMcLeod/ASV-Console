@@ -237,8 +237,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   speed itself is the operator's setting.
 - **2026-12-23: Notices to Mariners is a card of its own** (the operator's word: "Move Notice to Mariners to a new
   card"). `#ntmCard`, out of the Alerts card: mirrored to the controls window, wrapped, resized and dragged like the
-  others, shown once the console answers and hidden while the source is off; no close button. The matching and the
-  console's side are as they were (`renderNtm`, `NTMCARD_KEY`, `tests/ntm_alert.js` 7-7d2).
+  others, shown once the console answers and hidden while the source is off. Its × closes it and the NOTICES pill, with
+  the count listed, brings it back; the choice is kept and a closed card stops nothing ("Add a close button to the
+  card"). The matching and the console's side are as they were (`renderNtm`, `ntmSetClosed`, `UI_BUTTON_ROOTS`,
+  `tests/ntm_alert.js` 7-8f).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

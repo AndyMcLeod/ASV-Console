@@ -84,8 +84,8 @@ the technical manual (8.4.6, the suite's entries).
 ## 2026-12-23 — NOTICES TO MARINERS IS A CARD OF ITS OWN
 
 The operator, 2026-12-23: "Move Notice to Mariners to a new card." Made on master's working tree from `82dbc8f`,
-beside the tile-edge work of the entry below, which was in the same tree and uncommitted at the time. **Not committed
-when this was written: the hook has not run on it.**
+beside the tile-edge work of the entry below, which was in the same tree and uncommitted at the time. The card's move landed in `e8117a0`, with the Tiles card; the close button below is the
+commit after it.
 
 **What it was.** The list was a subsection of the Alerts card (`#ntmBox` inside `#alertBody`, 2026-12-02), between
 "Nothing standing" and the Recent list.
@@ -101,14 +101,25 @@ it with the source". Nothing in the matching, the asking or the console's side c
 **Where it stands on the chart** (when the chart holds the cards): left 658 px, top 96 px, 420 px wide, no taller than
 36% of the window. Measured in a live page: clear of every card at 1920 x 1080, and at 1366 x 768 clear of the Path
 planning card, the NOGO key stepped out beside it (288 to 648 px) and the Alerts card. At 1024 x 768 it overlaps the
-mission status card; it is dragged from there and the place is remembered. **It has no close button**, as the Alerts
-card has none: it is up whenever the console has an answer and the source is not off.
+mission status card; it is dragged from there and the place is remembered.
+
+**The close button** (the operator, the same day: "Add a close button to the card"). `#ntmClose` (the × in the head,
+no drag grip) closes the card and stands the `#ntmReopen` pill where the card is authored: NOTICES, the count listed,
+and how many are NEW (in the caution color then). A click on the pill brings the card back. `ntmSetClosed` keeps the
+choice under `NTM_CLOSED_KEY` (`asv_ntm_closed_v1`), so a reload leaves a closed card closed; there is no pill while
+there is nothing to show. Closing stops nothing: the list is matched, the console asked, and a notice entering the
+list during a run said. **Found in the live page, not by a suite:** the pill is bridged on its own, and the controls
+window's click relay passes every bridged root by as a container, so a click on the pill there reached nobody - the
+pill is named in `UI_BUTTON_ROOTS` and relayed; and at the AIS chip's side (270 px) it lay under the first card's
+default tile, so it stands at 60 px, between the button column and the cards. `#aisReopen` is bridged the same way
+and was not looked at. `tests/ntm_alert.js` 8-8f; 18 mutants of the page, all killed. The first suite run used a
+sidecar copy of the staged tree, because another commit's hook was running in the checkout.
 
 **Tests.** `tests/ntm_alert.js` 7 (the card's display), 7c2 (shown once, not at every fill), 7d (a card of its own,
 nothing of it left in the Alerts card, every id once), 7d2 (bridged, titled, split-hidden, resizable, dragged, the
-link relay). 28 checks. The suites that read the cards and the page's words were run and pass: ui_split, ui_split_peers,
+link relay), 8-8f (closed and brought back). 34 checks. The suites that read the cards and the page's words were run and pass: ui_split, ui_split_peers,
 ui_tooltips, tip_brevity, panel_drag, path_card, nogo_key, ask_card.py, spelling, sanitization.py and twelve more.
-**Mutation testing has NOT been run on this change, and the hook has not run.**
+**Mutation testing was run on the close button only; the hook's run is the commit's.**
 
 **Documents.** Operations manual 4.7 (the heading is unchanged, so the page's "More: Operations manual 4.7" tooltips
 stand): the card, a new figure `tools/figures/notices-card.png` in place of `alerts-card.png` (captured through Edge's

@@ -91,12 +91,13 @@ function makeEl(tag, id) {
   el.all = () => el.childNodes.flatMap((c) => c.nodeType === 1 ? [c, ...c.all()] : []);
   return el;
 }
-const IDS = ["ntmCard", "ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll"];
+const IDS = ["ntmCard", "ntmReopen", "ntmClose", "ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll"];
 
 // ── the page's code in one scope ──────────────────────────────────────────────────────────────────────────────────
 const NTM_FNS = ["ntmRunning", "ntmHull", "ntmInRing", "ntmPtSeg", "ntmSegSeg", "ntmSegs", "ntmSegsOf", "ntmDistNm", "ntmInForce",
                  "ntmIsNew", "ntmPlanParts", "ntmParts", "ntmBox", "ntmCovers", "ntmMatch", "ntmWhere", "ntmWhat",
-                 "ntmDates", "ntmLink", "ntmAlert", "ntmFill", "ntmAsk", "ntmTick", "renderNtm", "ntmStart"];
+                 "ntmDates", "ntmLink", "ntmAlert", "ntmFill", "ntmAsk", "ntmTick", "ntmClosed", "ntmSetClosed", "renderNtm",
+                 "ntmStart"];
 const PAGE_FNS = ["flightWindow", "flightOwnM", "turnTimeFactor", "surveyStartT", "surveyDurH", "clockHMS", "dateHMS",
                   "fmtAge", "surgeWhen"];
 const SRC = [
@@ -106,10 +107,11 @@ const SRC = [
   ...PAGE_FNS.map(grab), ...NTM_FNS.map(grab),
 ].join("\n");
 const RealDate = Date;
-function makePage() {
+function makePage(ls) {
   const env = { now: 1800000000000, sup: true, notes: [], logs: [], asks: [], answers: [], cardLines: [],
-                timers: [], els: {}, shows: [] };
+                timers: [], els: {}, shows: [], ls: ls || {} };
   for (const id of IDS) env.els[id] = makeEl(id === "ntmRead" || id === "ntmAll" ? "button" : "div", id);
+  env.els.ntmCard.style.display = "none";                  // as the markup has it (7d)
   const $ = (s) => env.els[s.replace(/^#/, "")] || null;
   const document = { createElement: (t) => makeEl(t), createTextNode: (v) => textNode(v) };
   class FakeDate extends RealDate {
@@ -136,6 +138,8 @@ function makePage() {
     punchPreM: () => 0, punchOwnM: (l) => l.length * 1000,
     supervising: () => env.sup,
     flashNote: (t) => env.notes.push(t),
+    lsGet: (k, d) => (k in env.ls ? JSON.parse(env.ls[k]) : d),
+    lsSet: (k, v) => { env.ls[k] = JSON.stringify(v); },
     showPanel: (el, show) => { env.shows.push(show); el.style.display = show ? "block" : "none"; },
     logClient: (k, d) => env.logs.push({ k, d }),
     setInterval: (f, ms) => env.timers.push({ f, ms, every: true }),
@@ -150,7 +154,7 @@ function makePage() {
     + " if('patStartT' in o) patStartT = o.patStartT; if('patDurH' in o) patDurH = o.patDurH; if('UIROLE' in o) UIROLE = o.UIROLE;"
     + " if('ntmAns' in o){ ntmAns = o.ntmAns; ntmAnsAt = Date.now(); } if('ntmShowAll' in o) ntmShowAll = o.ntmShowAll; },"
     + " get st(){ return {ntmAns, ntmAsked, ntmBusy, ntmErr, ntmPlanErr, ntmList, ntmKnown, ntmShowAll}; },"
-    + " K: {NTM_RADIUS_NM, NTM_POLL_MS, NTM_BUSY_MS, NTM_FRESH_RUN_S, NTM_FRESH_IDLE_S, NTM_NEW_S, NTM_SHOW_N, NTM_TICK_MS, NTM_DAY_PAD_S} };";
+    + " K: {NTM_RADIUS_NM, NTM_POLL_MS, NTM_BUSY_MS, NTM_FRESH_RUN_S, NTM_FRESH_IDLE_S, NTM_NEW_S, NTM_SHOW_N, NTM_TICK_MS, NTM_DAY_PAD_S, NTM_CLOSED_KEY} };";
   const page = new Function(...names, body)(...names.map((n) => lib[n]));
   page.env = env;
   return page;
@@ -418,7 +422,7 @@ r.ntmTick();
   v.ntmFill(null); v.ntmFill(null);
   check("7c2. THE CARD IS SHOWN ONCE, not at every fill: it is placed on the chart when it comes up, and left where "
         + "the operator puts it after",
-    () => JSON.stringify(v.env.shows) === "[false,true]", () => JSON.stringify(v.env.shows));
+    () => JSON.stringify(v.env.shows) === "[true]", () => JSON.stringify(v.env.shows));
   const aStart = H.indexOf('<div class="vcard alertcard" id="alertCard">'), aEnd = H.indexOf("\n  </div>", aStart);
   const nStart = H.indexOf('<div class="vcard ntmcard" id="ntmCard" style="display:none">'), nEnd = H.indexOf("\n  </div>", nStart);
   const alertHtml = H.slice(aStart, aEnd), ntmHtml = H.slice(nStart, nEnd);
@@ -428,7 +432,8 @@ r.ntmTick();
   check("7d. A CARD OF ITS OWN, not a part of the Alert card: hidden in the markup until an answer, its list, READ NOW, "
         + "SHOW ALL and the MSI map inside it and nothing of it left in the Alert card",
     () => aStart > 0 && nStart > aEnd && IDS.every((id) => (H.match(new RegExp('id="' + id + '"', "g")) || []).length === 1)
-          && IDS.slice(1).every((id) => ntmHtml.includes('id="' + id + '"')) && ntmHtml.includes('id="ntmHead"')
+          && IDS.filter((id) => id !== "ntmCard" && id !== "ntmReopen").every((id) => ntmHtml.includes('id="' + id + '"'))
+          && ntmHtml.includes('id="ntmHead"')
           && ntmHtml.includes('<span>NOTICES TO MARINERS</span>') && ntmHtml.includes('href="https://navcen.uscg.gov/msi"')
           && !/ntm/i.test(alertHtml) && !/NOTICES? TO MARINERS/i.test(alertHtml),
     () => JSON.stringify({ aStart, aEnd, nStart, nEnd }));
@@ -439,9 +444,72 @@ r.ntmTick();
           && /"#ntmCard":"Notices to Mariners"/.test(decl(/const UI_CARD_TITLES = \{[^}]*\}/))
           && /body\.ui-split #ntmCard\b/.test(CSS)
           && /\{sel:"#ntmCard",\s+body:"#ntmBody"\}/.test(H.slice(H.indexOf("const RESIZABLE_CARDS"), H.indexOf("function loadCardSizes")))
-          && /makeDraggablePanel\(\$\("#ntmCard"\), \$\("#ntmHead"\), \{key: NTMCARD_KEY\}\)/.test(H)
+          && /makeDraggablePanel\(\$\("#ntmCard"\), \$\("#ntmHead"\), \{key: NTMCARD_KEY, ignore: "#ntmClose"\}\)/.test(H)
           && /if\(e\.target\.closest\("a\[href\]"\)\) return;/.test(relay),
     () => JSON.stringify({ relay: relay.length }));
+  // 8. closed, and brought back
+  const store = {};
+  const k = makePage(store);
+  k.set({ asv: { lat: LAT0, lon: LON0 }, ntmAns: ANS(items, true) });
+  k.ntmStart(); k.ntmFill(null);
+  const K = k.env.els, key = k.K.NTM_CLOSED_KEY;
+  const open0 = [K.ntmCard.style.display, K.ntmReopen.style.display];
+  K.ntmClose.onclick();
+  const shut = [K.ntmCard.style.display, K.ntmReopen.style.display, K.ntmReopen.textContent, K.ntmReopen.className, store[key]];
+  check("8. THE CLOSE BUTTON puts the card away and stands the NOTICES pill in its place, with how many notices are "
+        + "listed and how many are NEW; the choice is kept",
+    () => JSON.stringify(open0) === '["block","none"]'
+          && JSON.stringify(shut) === '["none","block","NOTICES 8 · 1 NEW","vminipill new","true"]',
+    () => JSON.stringify({ open0, shut }));
+  k.set({ S: { run: "running" } });
+  const notes8 = k.env.notes.length, asks8 = k.env.asks.length;
+  k.set({ ntmAns: ANS([...items, ptN("late", 0, 9)], true) }); k.ntmFill(null);
+  k.env.answers.push({ status: 200, body: ANS([...items, ptN("late", 0, 9)], true) });
+  k.ntmTick(true); await flush();
+  check("8b. A CLOSED CARD STAYS CLOSED and nothing else stops: a notice entering the list during a run is still said, "
+        + "the console is still asked, and the pill counts it",
+    () => K.ntmCard.style.display === "none" && K.ntmReopen.style.display === "block"
+          && k.env.notes.length === notes8 + 1 && /^NOTICE TO MARINERS now on her plan/.test(k.env.notes[notes8])
+          && k.env.asks.length === asks8 + 1 && K.ntmReopen.textContent === "NOTICES 9 · 1 NEW",
+    () => JSON.stringify({ card: K.ntmCard.style.display, notes: k.env.notes.slice(notes8), asks: k.env.asks.length - asks8,
+                           pill: K.ntmReopen.textContent }));
+  const k2 = makePage(store);                               // the page loaded again: the same storage
+  k2.set({ asv: { lat: LAT0, lon: LON0 }, ntmAns: ANS([ptN("old", 0, 2)], true) }); k2.ntmFill(null);
+  const again = [k2.env.els.ntmCard.style.display, k2.env.els.ntmReopen.style.display, k2.env.els.ntmReopen.textContent,
+                 k2.env.els.ntmReopen.className];
+  k2.set({ ntmAns: { ...ANS([], true), source: "off" } }); k2.ntmFill(null);
+  const offPill = k2.env.els.ntmReopen.style.display;
+  const k3 = makePage(store); k3.renderNtm(true);
+  check("8c. ... OVER A RELOAD TOO, the pill without a mark when none is NEW; and no pill while there is nothing to "
+        + "show - the source off, or no answer yet",
+    () => JSON.stringify(again) === '["none","block","NOTICES 1","vminipill"]' && offPill === "none"
+          && k3.env.els.ntmReopen.style.display === "none" && k3.env.els.ntmCard.style.display === "none",
+    () => JSON.stringify({ again, offPill, none: k3.env.els.ntmReopen.style.display }));
+  K.ntmReopen.onclick();
+  check("8d. THE PILL BRINGS IT BACK: the card with its list, the pill gone, and the choice kept",
+    () => K.ntmCard.style.display === "block" && K.ntmReopen.style.display === "none" && store[key] === "false"
+          && K.ntmList.childNodes.length === 6 && makePage(store).ntmClosed() === false,
+    () => JSON.stringify({ card: K.ntmCard.style.display, pill: K.ntmReopen.style.display, kept: store[key] }));
+  const pillAt = H.indexOf('<div class="vminipill" id="ntmReopen"');
+  const splitCss = (CSS.match(/body\.ui-split [^"]*/g) || []).join(" ");
+  check("8e. IN THE PAGE: the close button is in the card's head and is no drag grip; the pill is outside the card, "
+        + "hidden in the markup, mirrored to the controls window with a place of its own there, and hidden on the chart "
+        + "while that window holds the cards",
+    () => /<div class="vhead" id="ntmHead"><span>NOTICES TO MARINERS<\/span><span class="vclose" id="ntmClose" title="[^"]+">&times;<\/span><\/div>/.test(ntmHtml)
+          && pillAt > nEnd && /^<div class="vminipill" id="ntmReopen" title="[^"]+" style="display:none;left:658px;top:96px;">NOTICES<\/div>/.test(H.slice(pillAt))
+          && /"#ntmReopen"/.test(decl(/const UI_BRIDGED = \[[^\]]*\]/))
+          && /body\.ui-controls #ntmReopen\{position:fixed!important;left:60px!important;top:12px!important;/.test(CSS)
+          && /body\.ui-controls\.ui-away #ntmReopen\{display:none!important;\}/.test(CSS)
+          && /body\.ui-split #ntmReopen\b/.test(splitCss),
+    () => JSON.stringify({ pillAt, nEnd }));
+
+  check("8f. A CLICK ON THE PILL IN THE CONTROLS WINDOW REACHES THE CHART: the pill is bridged on its own, and the relay "
+        + "passes a bridged container by - but not one named a button",
+    () => /const UI_BUTTON_ROOTS = \["#ntmReopen"\];/.test(H)
+          && /if\(\(UI_BRIDGED\.includes\("#"\+el\.id\) && !UI_BUTTON_ROOTS\.includes\("#"\+el\.id\)\)\s+\|\| el\.classList\.contains\("controls"\)\) return;/.test(relay)
+          && /if\(m\.kind==="click"\)\{ el\.click\(\); \}/.test(H),
+    () => JSON.stringify({ relay: relay.length }));
+
   const s = makePage();
   s.ntmStart();
   check("7e. A CHART PAGE STARTS IT from connect() - the tick every " + s.K.NTM_TICK_MS / 1000 + " s, and a first one once "
