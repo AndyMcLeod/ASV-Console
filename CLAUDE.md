@@ -218,7 +218,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines cut across where that makes fewer tiles: rectangles laid to the lines. **A
   tile keeps the line direction it was cut at** (2026-12-24: `tile.dir` / `dir_lat`, `bearingAtLat`, `tileDirOnCard`;
   `areaLoad` lays its lines at it, Shortest is refused for a tile, Tile is refused while Shortest searches; 3n-3p,
-  6s-6v, `tests/line_direction.js` 16t). The rows-only cut of 2026-12-23 was a misreading and is reverted; the tiles are
+  6s-6v, `tests/line_direction.js` 16t). The rows-only cut of 2026-12-23 was a misreading and is reverted (`2a7596f`, merged); the tiles are
   rows of the area list, ordered like any, numbered in the order they are listed (row 1 is tile 1) with each number
   written on the chart in the middle of its tile (2026-12-23, `drawAreaList`, 6o-6r). A survey added from a tile is
   marked `sortie: true`, and Upload sends one
