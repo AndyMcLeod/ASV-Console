@@ -40,6 +40,8 @@ card, and a real click on it in the controls window opened the table in both win
 
 **Not looked at.** A saved layout can still put any card over the chip or the pill; the operator moves the card.
 
+**Committed** as `46032dc`, through the hook, every suite passing; on master, pushed at the operator's word.
+
 ## 2026-12-24 — THE TILES' RUN ORDER IS DRAWN ON THE CHART
 
 The operator, 2026-12-23: "It is not obvious how the tiles chain together." And 2026-12-24: "Draw the tile run order on
