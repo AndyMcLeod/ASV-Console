@@ -140,7 +140,11 @@ link (sim or real) only obeys. Order matters:
 2. **Upload** — sends the current plan (from `mission.json`: waypoints + arrival
    radius + speed + completion) to the VCU, first **routing the transit clear of ENC
    obstacles** (the approach from the boat to the first waypoint, and any transit
-   between lines). Requires **armed**, no E-STOP, and ≥ 1 waypoint.
+   between lines). Requires **armed**, no E-STOP, and ≥ 1 waypoint. A plan that
+   starts more than 50 km from her is not uploaded yet: on a diesel hull Upload plans
+   the way there as a **passage** and stages it, Start asks and sails it, and at the
+   arrival the console uploads the plan and starts it. A battery hull is refused,
+   with the reason.
 3. **Start** — begins the survey/search run. Requires **armed**, a **plan uploaded**,
    no E-STOP. **Completion** (command bar) sets the end behavior: *RTH* (chain the
    ENC-routed Return-to-Home and station-keep at home — the default), *Complete* (stop),

@@ -3075,7 +3075,8 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
           () => JSON.stringify(kinds19) === '["next","fuel","arrival","next","home"]'
                 && /const c = P\.sections\[P\.sent\], end = sailEndKind\(P, P\.sent\);/.test(at19)
                 && /P\.state = end === "next" \? "holding" : end === "fuel" \? "at_port" : "done";/.test(at19)
-                && /showBanner\(end === "home" \?/.test(at19) && /: end === "arrival" \?/.test(at19) && /: end === "fuel" \?/.test(at19)
+                // (the arrival of a passage sailed for a plan says the plan is uploaded and started: 2026-12-24, tests/far_survey.js)
+                && /showBanner\(then \? outboundArrivedSay\(then\.what, P\.sections\.length\) : end === "home" \?/.test(at19) && /: end === "arrival" \?/.test(at19) && /: end === "fuel" \?/.test(at19)
                 && !/\.end === "/.test(at19.replace(/end === "(home|arrival|fuel|next)"/g, ""))
                 && /end = sailEndKind\(P, k\)/.test(say19) && !/c\.end/.test(say19),
           () => JSON.stringify({ kinds19 }));

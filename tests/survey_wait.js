@@ -926,7 +926,9 @@ const ask = (env, level, o, center) => { env.margins = []; const w = waitWorld(e
                 && (up.match(/\.\.\.\(loiter \? \{completion: "loiter"\} : \{\}\)/g) || []).length === 2 && !/\.\.\.\(hold \? \{completion/.test(up)
                 && /hold_clear_m: wait && wait\.to \? waitDisc\(wait\) : holdClearAt\(plan\.route\[plan\.route\.length-1\]\),/.test(up)
                 && (up.match(/holdRecordTaken\(holdRec\(hold, home, /g) || []).length === 2 && !/setPendingHold\(/.test(up)
-                && /const tide = await uploadTideRisk\(wps, release\);\s*\n\s*if\(tide && tide\.over\.length\)\{/.test(up)
+                // (at a passage's arrival nobody is there to ask, so the question's safe answer is taken first - nothing
+                // sent - and the question itself still follows for everyone else: 2026-12-24)
+                && /const tide = await uploadTideRisk\(wps, release\);\s*\n\s*if\(tide && tide\.over\.length && auto\)\{[\s\S]*?return;\s*\n\s*\}\s*\n\s*if\(tide && tide\.over\.length\)\{/.test(up)
                 && /const farCard = farSv \? \{sv: farSv, m: surveyCutM\(surveyById\(farSv\)\), waits: true\} : undefined;/.test(up)
                 && /lk = surveyLegKos\(wps, farCard\);/.test(up)
                 && /try\{ waitTick\(s, st\); \}catch\(e\)\{ if\(!waitErrSaid\)\{ waitErrSaid = true;/.test(on)

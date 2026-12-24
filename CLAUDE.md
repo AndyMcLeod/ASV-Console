@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-23)
+## Where things stand (2026-12-24)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -243,6 +243,13 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the count listed, brings it back; the choice is kept and a closed card stops nothing ("Add a close button to the
   card"). The matching and the console's side are as they were (`renderNtm`, `ntmSetClosed`, `UI_BUTTON_ROOTS`,
   `tests/ntm_alert.js` 7-8f).
+- **2026-12-24: a survey any distance away** (the operator's word: "the goto or transit or passage mode should be
+  selected"; merged to master from `feat/far-survey-passage` at his word). Upload of a plan that starts
+  more than 50 km from her no longer refuses on a diesel hull: it plans the way there as a passage and stages it, Start
+  asks once and sails it, and at the arrival the console uploads the plan and starts it, asking nobody
+  (`mission.passage.then`). A tide risk or no keep-out model at the arrival is never answered for him: not uploaded,
+  said, and she holds. A battery hull is refused as before, with the reason (`static/js/outbound.js`,
+  `uploadByPassage`, `outboundStart`, `outboundArrive`, `tests/far_survey.js`, `tests/pause_resume.js` 1c5-1c10).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

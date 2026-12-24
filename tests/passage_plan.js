@@ -1695,9 +1695,10 @@ const FLOOR = 30;
     drawn: /drawTransit\(toScreen\);\s*\n\s*drawPassageWps\(toScreen\);\s*\n\s*drawPassage\(toScreen\);/.test(H),
     click: /const hit = passagePointAt\(.*\);\s*\n\s*if\(hit >= 0\) toggleFuelStop\(hit\);\s*\n\s*else \{ passageWps\.push\(\{lat:ll\.lat, lon:ll\.lon\}\); passageEdited\(\); \}/.test(H),
     undo: /passageWps\.pop\(\); passageEdited\(\);/.test(H) && /passageWps=\[\]; passageEdited\(\);/.test(H),
-    // every edit of the passage's line drops the plan: the click, Add, Undo, Clear and a long Go-To's - and the declaration
-    every_edit: (H.match(/passageWps(\.push\(|\.pop\(|\s*=\s*\[)/g) || []).length === 6
-                && (H.match(/passageWps(\.push\([^;]*\)|\.pop\(\)|\s*=\s*\[[^;]*\]); passageEdited\(\)/g) || []).length === 5,
+    // every edit of the passage's line drops the plan: the click, Add, Undo, Clear, a long Go-To's and the Upload of a plan
+    // that starts past the reach of a routed approach (2026-12-24, uploadByPassage) - and the declaration
+    every_edit: (H.match(/passageWps(\.push\(|\.pop\(|\s*=\s*\[)/g) || []).length === 7
+                && (H.match(/passageWps(\.push\([^;]*\)|\.pop\(\)|\s*=\s*\[[^;]*\]); passageEdited\(\)/g) || []).length === 6,
     imports: /passageFuel,\s*\n\s*FUEL_RESERVE_FRAC, FUEL_REARM_FRAC \} from "\/static\/js\/fuel\.js"/.test(H) && /import \{ PORT_R_M as PASSAGE_PORT_R_M, homeSections, coarseHomeDistM \} from "\/static\/js\/coarse\.js"/.test(H),
     // (the worker imports the coarse home field's functions too since 2026-10-12 - tests/fuel_rth.js 11)
     worker: /new Worker\("\/static\/js\/coarse_worker\.js", \{type: "module"\}\)/.test(H) && /import \{[^}]*\bplanPassage\b[^}]*\} from "\.\/coarse\.js"/.test(WK) && /id: d\.id/.test(WK),
