@@ -23,7 +23,7 @@ Four spans, after the handoffs written since:
 The operator, 2026-12-23: "The limit for transit to a survey area is not making sense. If a survey area is any given
 distance, the goto or transit or passage mode should be selected for the ASV to achieve arrival at the survey area and
 RTH. Consider how this can be done and implement overnight." Made overnight on the branch `feat/far-survey-passage`,
-cut from master `1c708d5`. **It is NOT merged and NOT pushed: both wait for his word.**
+cut from master `1c708d5`. **It is committed there as `40506dd`, through the hook with every suite passing on its second run. It is NOT merged and NOT pushed: both wait for his word.**
 
 **What it was.** Upload refused any plan whose first waypoint lay more than 50 km from her (`uploadTooFar`,
 `RTH_MAX_M`), and told the operator to transit closer first. A Go-To past that reach already became a passage
