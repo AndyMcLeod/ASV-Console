@@ -4232,7 +4232,8 @@ _LIST_KEYS = ("v", "key", "file", "made", "rows")
 def _check_area_tile(r):
     """A row's `tile` (2026-12-21): the figures of a tile the page cut a large area into (static/js/surveytiles.js, the
     Survey tab's Tile) - {k: its number, of: how many, line_m, wpts, share: of the fuel a tank gives a sortie, kind:
-    "fuel" | "battery"}. The page's to read; types only here. Raises AreasRefused in words."""
+    "fuel" | "battery", dir: the line direction its edges were cut at, dir_lat: the latitude of the plane that is true
+    in}. The page's to read; types only here. Raises AreasRefused in words."""
     t = r.get("tile")
     if t is None:
         return
@@ -4240,8 +4241,11 @@ def _check_area_tile(r):
     num = lambda v: _finite_num(v) and v >= 0
     if not (isinstance(t, dict) and whole(t.get("k")) and whole(t.get("of")) and t["k"] <= t["of"] <= AREA_LIST_MAX
             and num(t.get("line_m")) and num(t.get("share")) and (t.get("wpts") is None or num(t.get("wpts")))
-            and t.get("kind") in (None, "fuel", "battery") and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind"}):
-        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?} with k of at most %d - nothing "
+            and t.get("kind") in (None, "fuel", "battery")
+            and (t.get("dir") is None or (num(t.get("dir")) and t["dir"] < 360))
+            and (t.get("dir_lat") is None or (_finite_num(t.get("dir_lat")) and -90 <= t["dir_lat"] <= 90))
+            and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind", "dir", "dir_lat"}):
+        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?, dir?, dir_lat?} with k of at most %d - nothing "
                            "was saved" % (r.get("id"), AREA_LIST_MAX))
 
 

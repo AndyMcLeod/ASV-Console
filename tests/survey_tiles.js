@@ -22,10 +22,9 @@
 //   1-1d    a ring cut by a straight line (cutKeep): a square, a concave ring in two parts, a corner on the cut
 //   2-2b    what one tile takes (tileNeed): lines, line length, turns, the way out and back, the fuel, the waypoints
 //   3-3m    the area cut (planTiles): one tile where it fits; rows of whole lines; the fewest rows; the line direction
-//           turned; the pattern's line cap; the route limit's share; lines too long for a tank refused, never cut
-//           across; a row a whole number of lines high and never of one line; every edge between two tiles along the
-//           lines; out of range; too many tiles; what is not a survey to cut; holes; a concave area; a corner too
-//           small for a line
+//           turned; the pattern's line cap; the route limit's share; columns where a row is too long; a row a whole
+//           number of lines high and never of one line; out of range; too many tiles; what is not a survey to cut;
+//           holes; a concave area; a corner too small for a line
 //   4-4b    the sortie an Upload sends (sortieSplit)
 //   5-5g    the words, each exactly
 //   6-6r    the page: Tile on an area drawn makes a list of its tiles, on a listed area replaces it in the list;
@@ -167,7 +166,7 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   const small = T.planTiles({ ...P0, ring: boxEN(0, 0, 2 * NM, 2 * NM) });
   check("3. AN AREA THAT FITS ONE SORTIE IS ONE TILE, the area itself: 2 nm square at 0.1 nm is 40 nm of line, 20 L, and "
         + "nothing is cut",
-        () => !small.error && small.tiles.length === 1 && small.rows === 1 && !("cols" in small) && small.whole.over === ""
+        () => !small.error && small.tiles.length === 1 && small.rows === 1 && small.cols === 1 && small.whole.over === ""
               && small.tiles[0].ring.length === 4 && near(areaEN(small.tiles[0].ring), 4 * NM * NM, 1) && small.usable === 80,
         () => JSON.stringify({ n: small.tiles && small.tiles.length, share: small.whole && small.whole.share, err: small.error }));
 
@@ -176,11 +175,11 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   check("3b. AN AREA OVER ONE TANK IS CUT IN ROWS OF WHOLE LINES: 4 nm square is 160 nm of line, 80 L, and with its turns "
         + "and the way home 109% of a sortie - cut into 2 tiles across the lines, each the area's whole length along them, "
         + "each a whole number of line spacings wide, every one inside 90%, and together the whole area",
-        () => !r.error && r.whole.over === "fuel" && r.whole.share > 1 && r.tiles.length === 2 && r.rows === 2
+        () => !r.error && r.whole.over === "fuel" && r.whole.share > 1 && r.tiles.length === 2 && r.rows === 2 && r.cols === 1
               && r.tiles.every((t) => t.share <= 0.9 && near(ext(t.ring, "n")[1] - ext(t.ring, "n")[0], 4 * NM, 1e-3))
               && r.tiles.every((t) => near((ext(t.ring, "e")[1] - ext(t.ring, "e")[0]) / SP, 20, 1e-6))
               && near(sumA, 16 * NM * NM, 1) && r.tiles.every((t) => t.lines === 20),
-        () => JSON.stringify({ err: r.error, over: r.whole && r.whole.over, whole: r.whole && r.whole.share, rows: r.rows,
+        () => JSON.stringify({ err: r.error, over: r.whole && r.whole.over, whole: r.whole && r.whole.share, rows: r.rows, cols: r.cols,
                                shares: (r.tiles || []).map((t) => +t.share.toFixed(3)), sumA }));
 
   // 12 nm across the lines: more rows, and one row fewer would not do
@@ -192,7 +191,7 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   const worstFew = Math.max(T.tileNeed(farBand, areaTS(farBand), o3).share, T.tileNeed(firstBand, areaTS(firstBand), o3).share);
   check("3c. THE FEWEST ROWS THAT ALL FIT: every tile of a 12 nm by 4 nm area is inside 90% of a sortie, the tiles are "
         + "the whole area - and one row fewer would put a tile over it",
-        () => !wideA.error && wideA.tiles.length === wideA.rows && wideA.tiles.every((t) => t.share <= 0.9)
+        () => !wideA.error && wideA.cols === 1 && wideA.tiles.length === wideA.rows && wideA.tiles.every((t) => t.share <= 0.9)
               && near(wideA.tiles.reduce((a, t) => a + t.areaM2, 0), 48 * NM * NM, 1) && worstFew > 0.9,
         () => JSON.stringify({ rows: wideA.rows, shares: (wideA.tiles || []).map((t) => +t.share.toFixed(3)), worstFew }));
 
@@ -218,30 +217,16 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
               && wp.tiles.every((t) => t.lines === 100 && t.wpts === 10000),
         () => JSON.stringify({ over: wp.whole && wp.whole.over, n: (wp.tiles || []).length, lines: (wp.tiles || []).map((t) => t.lines).slice(0, 3) }));
 
-  // 4 lines, each 60 nm long: a row of 2 lines is 120 nm of line, more than a tank. The operator, 2026-12-23: "Tile
-  // boundaries should run the same direction as the plan lines so the path lines and the parallel boundaries lines are
-  // on the same direction and the boundaries don't enforce a truncated path planning line."
+  // 4 lines, each 60 nm long: a row of 2 lines is 120 nm of line, more than a tank, so the rows are cut along the lines
   const slow = { ...BASE, transitKn: 2, surveyKn: 10 };
   const strip = T.planTiles({ ...P0, ...slow, ring: boxEN(0, 0, 400, 60 * NM), spacingM: 100 });
-  const stripRow = (e0) => { const b = boxEN(e0, 0, e0 + 200, 60 * NM).map(fr.to);
-                             return T.tileNeed(b, areaTS(b), { ...slow, home: fr.to({ e: 0, n: 0 }), spacingM: 100 }).share; };
-  const stripNear = stripRow(0), stripFar = stripRow(200);
-  check("3g. LINES TOO LONG FOR A TANK ARE REFUSED, NEVER CUT ACROSS: 4 lines of 60 nm cannot be cut into rows that fit (a "
-        + "row holds 2 lines at least, 120 nm of line), and no cut is made across them - the refusal is `long`, and carries "
-        + "the 2 lines of the thinnest row and the share of a sortie of the row that takes the MOST, the far one",
-        () => strip.code === "long" && typeof strip.error === "string" && !strip.tiles && strip.lines === 2 && strip.share > 1
-              && strip.share < strip.whole.share && strip.whole.over === "fuel" && strip.usable === 80
-              && near(strip.share, stripFar, 1e-9) && stripFar > stripNear + 1e-6,
-        () => JSON.stringify({ err: strip.error, code: strip.code, lines: strip.lines, share: strip.share, stripFar, stripNear,
-                               n: (strip.tiles || []).length }));
-
-  // 6 lines of 18 nm, 20 nm from HOME: the way out and back is 59% of a sortie, so 3 lines (93%) are over and 2 (81%) fit
-  const farStrip = T.planTiles({ ...P0, ring: boxEN(20 * NM, 0, 20 * NM + 600, 18 * NM), spacingM: 100 });
-  check("3g1. THE THINNEST ROWS ARE TRIED: 6 lines of 18 nm a long way from HOME fit only as 3 rows of 2 lines - the most "
-        + "rows there are - and are cut so, not refused",
-        () => !farStrip.error && farStrip.rows === 3 && farStrip.tiles.length === 3
-              && farStrip.tiles.every((t) => t.lines === 2 && t.share <= 0.9 && t.share > 0.6),
-        () => JSON.stringify({ err: farStrip.error, code: farStrip.code, rows: farStrip.rows, shares: (farStrip.tiles || []).map((t) => +t.share.toFixed(3)) }));
+  check("3g. COLUMNS ONLY WHERE A ROW IS TOO LONG: 4 lines of 60 nm cannot be cut into rows that fit (a row holds 2 lines "
+        + "at least), so they are cut along the lines - 5 tiles, each all 4 lines over a fifth of their length, every one "
+        + "inside 90%",
+        () => !strip.error && strip.cols === 5 && strip.rows === 1 && strip.tiles.length === 5 && strip.tiles.every((t) => t.share <= 0.9 && t.lines === 4)
+              && strip.tiles.every((t) => near(ext(t.ring, "n")[1] - ext(t.ring, "n")[0], 12 * NM, 1e-3))
+              && near(strip.tiles.reduce((a, t) => a + t.areaM2, 0), 400 * 60 * NM, 1),
+        () => JSON.stringify({ err: strip.error, rows: strip.rows, cols: strip.cols, shares: (strip.tiles || []).map((t) => +t.share.toFixed(3)) }));
 
   // 4.05 nm across the lines is 40.5 spacings: two rows of 20.25 would double a line at the seam
   const odd = T.planTiles({ ...P0, ring: boxEN(0, 0, 4.05 * NM, 4 * NM) });
@@ -252,38 +237,11 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => JSON.stringify({ err: odd.error, widths }));
   // 2 lines of 58 nm: a row of ONE line would fit a tank, and is no survey
   const two = T.planTiles({ ...P0, ...slow, ring: boxEN(0, 0, 200, 58 * NM), spacingM: 100 });
-  check("3g3. NO ROW OF ONE LINE: 2 lines of 58 nm are refused as too long - never cut into 2 rows of a line each, though "
-        + "each would fit a tank",
-        () => two.code === "long" && two.lines === 2 && !two.tiles && T.TILING.MIN_LINES === 2,
-        () => JSON.stringify({ err: two.error, code: two.code, lines: two.lines, n: (two.tiles || []).length }));
-
-  // EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES: an edge of a tile is a piece of the area's own boundary, or it
-  // has the lines' bearing. The lines at 030, 075 and 120 through a square, a 12 nm by 4 nm box and a U.
-  const U8 = [{ e: 0, n: 0 }, { e: 6 * NM, n: 0 }, { e: 6 * NM, n: 4 * NM }, { e: 4 * NM, n: 4 * NM }, { e: 4 * NM, n: NM },
-              { e: 2 * NM, n: NM }, { e: 2 * NM, n: 4 * NM }, { e: 0, n: 4 * NM }];
-  const onRing = (ring, p) => ring.some((a, i) => {
-    const b = ring[(i + 1) % ring.length], de = b.e - a.e, dn = b.n - a.n, L2 = de * de + dn * dn;
-    const f = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / L2));
-    return Math.hypot(p.e - a.e - f * de, p.n - a.n - f * dn) < 0.01;
-  });
-  const seams = [];
-  for (const ring of [SQ4, boxEN(0, 0, 12 * NM, 4 * NM), U8]) for (const brg of [30, 75, 120]) {
-    const p = T.planTiles({ ...P0, ring, lineBearingDeg: brg }), rad = brg * Math.PI / 180;
-    let across = 0, along = 0;
-    for (const t of p.tiles || []) t.ring.forEach((a, i) => {
-      const b = t.ring[(i + 1) % t.ring.length], de = b.e - a.e, dn = b.n - a.n, len = Math.hypot(de, dn);
-      if (len < 0.01 || onRing(ring, { e: (a.e + b.e) / 2, n: (a.n + b.n) / 2 })) return;
-      // the edge's reach across the lines: nothing where it runs along them
-      if (Math.abs(de * Math.cos(rad) - dn * Math.sin(rad)) < 0.01) along++; else across++;
-    });
-    seams.push({ brg, n: (p.tiles || []).length, across, along, err: p.error || "",
-                 a: (p.tiles || []).reduce((s, t) => s + t.areaM2, 0) / areaEN(ring) });
-  }
-  check("3g4. EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES: a square, a 12 nm by 4 nm box and a U, their lines at 030, "
-        + "075 and 120, are each cut into 2 tiles or more that are together the whole area - and every edge of a tile that "
-        + "is not the area's own boundary has the lines' bearing, so no line ends at a tile's edge",
-        () => seams.length === 9 && seams.every((q) => !q.err && q.n >= 2 && q.across === 0 && q.along >= 2 * (q.n - 1) && near(q.a, 1, 1e-6)),
-        () => JSON.stringify(seams));
+  check("3g3. NO ROW OF ONE LINE: 2 lines of 58 nm are cut along their length into 3 tiles of both lines - never into 2 "
+        + "rows of a line each, though each would fit a tank",
+        () => !two.error && two.rows === 1 && two.tiles.length === 3 && two.tiles.every((t) => t.lines === 2 && t.share <= 0.9)
+              && T.TILING.MIN_LINES === 2,
+        () => JSON.stringify({ err: two.error, rows: two.rows, cols: two.cols, lines: (two.tiles || []).map((t) => t.lines) }));
 
   const far = T.planTiles({ ...P0, ring: boxEN(40 * NM, 0, 44 * NM, 4 * NM) });
   check("3h. OUT OF RANGE IS SAID, NOT TILED: an area whose far corner is 44.2 nm from HOME takes 88 L there and back, "
@@ -295,11 +253,6 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   check("3i. ... and an area no cut of 100 tiles holds is refused as such, with what it takes as it stands",
         () => many.error && many.code === "tiles" && many.whole.share > 100 && !many.tiles && T.TILING.MAX_TILES === 100,
         () => JSON.stringify({ code: many.code, share: many.whole && many.whole.share }));
-  const wpLong = T.planTiles({ ...P0, model: { ...M, full: 1e6, reserve: 2e5 }, ring: boxEN(0, 0, 400, 100), spacingM: 100, wptsPerLine: 6000 });
-  check("3i2. ... and `long` is the fuel's refusal alone: 4 lines whose thinnest row of 2 is over the route limit's share, "
-        + "on a tank that is no limit, are refused as `tiles`, never as lines too long for a tank",
-        () => wpLong.code === "tiles" && wpLong.whole.over === "waypoints" && !wpLong.tiles && !("lines" in wpLong),
-        () => JSON.stringify({ code: wpLong.code, err: wpLong.error, over: wpLong.whole && wpLong.whole.over }));
   const bad = [
     T.planTiles({ ...P0, model: null }), T.planTiles({ ...P0, model: { ...M, reserve: 100 } }),
     T.planTiles({ ...P0, ring: SQ4.slice(0, 2) }), T.planTiles({ ...P0, ring: [{ e: 0, n: 0 }, { e: NaN, n: 1 }, { e: 1, n: 1 }] }),
@@ -348,6 +301,61 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => JSON.stringify({ err: s.error, n: (s.tiles || []).length, sliver: s.sliver }));
 }
 
+// ── 3n-3p. rectangles, and a bearing carried between two planes ─────────────────────────────────────────────────────
+{
+  // EVERY TILE IS A RECTANGLE IN THE LINES' FRAME: an edge of a tile is a piece of the area's own boundary, or it runs
+  // along the lines, or square to them. The operator, 2026-12-23: "The previous design was correct in how it generated
+  // tiles as rectangular bounded areas (barring the edge along the curved boundary)."
+  const onRing = (ring, p) => ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length], de = b.e - a.e, dn = b.n - a.n, L2 = de * de + dn * dn;
+    const f = Math.max(0, Math.min(1, ((p.e - a.e) * de + (p.n - a.n) * dn) / L2));
+    return Math.hypot(p.e - a.e - f * de, p.n - a.n - f * dn) < 0.01;
+  });
+  const slow = { ...BASE, transitKn: 2, surveyKn: 10 };
+  const cases = [];
+  for (const [ring, more] of [[SQ4, {}], [boxEN(0, 0, 12 * NM, 4 * NM), {}], [boxEN(0, 0, 3 * NM, 60 * NM), { ...slow, spacingM: 1000 }]])
+    for (const brg of [0, 30, 75, 120]) {
+      const p = T.planTiles({ ...P0, ...more, ring, lineBearingDeg: brg }), rad = brg * Math.PI / 180;
+      let along = 0, square = 0, skew = 0;
+      for (const t of p.tiles || []) t.ring.forEach((a, i) => {
+        const b = t.ring[(i + 1) % t.ring.length], de = b.e - a.e, dn = b.n - a.n;
+        if (Math.hypot(de, dn) < 0.01 || onRing(ring, { e: (a.e + b.e) / 2, n: (a.n + b.n) / 2 })) return;
+        const acrossM = Math.abs(de * Math.cos(rad) - dn * Math.sin(rad)), alongM = Math.abs(de * Math.sin(rad) + dn * Math.cos(rad));
+        if (acrossM < 0.01) along++; else if (alongM < 0.01) square++; else skew++;
+      });
+      cases.push({ brg, n: (p.tiles || []).length, cols: p.cols, along, square, skew, err: p.error || "",
+                   a: (p.tiles || []).reduce((s, t) => s + t.areaM2, 0) / areaEN(ring) });
+    }
+  check("3n. EVERY TILE IS A RECTANGLE IN THE LINES' FRAME: a square, a 12 nm by 4 nm box and a 3 nm by 60 nm strip, their "
+        + "lines at 000, 030, 075 and 120, are each cut into tiles that are together the whole area, and every edge of a "
+        + "tile that is not the area's own boundary runs along the lines or square to them - never askew - and a cut "
+        + "into columns has edges square to the lines",
+        () => cases.length === 12 && cases.every((q) => !q.err && q.n >= 2 && q.skew === 0 && q.along + q.square >= 2 * (q.n - 1) / 2 && near(q.a, 1, 1e-6))
+              && cases.some((q) => q.cols > 1 && q.square > 0),
+        () => JSON.stringify(cases));
+
+  const r = Math.PI / 180, want45 = Math.atan2(Math.sin(45 * r) * Math.cos(42.5 * r) / Math.cos(42 * r), Math.cos(45 * r)) / r;
+  const b45 = T.bearingAtLat(45, 42, 42.5);
+  // the same line both ways: a step of one unit along the bearing in the plane about 42, read in the plane about 42.5
+  const dLon = Math.sin(45 * r) / Math.cos(42 * r), dLat = Math.cos(45 * r);
+  const inOther = Math.atan2(dLon * Math.cos(42.5 * r), dLat) / r;
+  check("3o. A LINE'S BEARING IN A PLANE ABOUT ANOTHER LATITUDE: 045 in the plane about 42 N is the same line on the chart "
+        + "as 044.77 in the plane about 42.5 N; north-south and east-west lines read the same in both; the same latitude "
+        + "changes nothing; there and back is where it began; and what is not a bearing or a latitude is handed back",
+        () => near(b45, want45, 1e-12) && near(b45, inOther, 1e-12) && b45 < 44.8 && b45 > 44.7
+              && near(T.bearingAtLat(0, 42, 44), 0, 1e-12) && near(T.bearingAtLat(90, 42, 44), 90, 1e-12)
+              && near(T.bearingAtLat(180, 42, 44), 180, 1e-9) && near(T.bearingAtLat(270, 42, 44), 270, 1e-9)
+              && near(T.bearingAtLat(123.4, 42, 42), 123.4, 1e-9) && near(T.bearingAtLat(T.bearingAtLat(200, 10, 60), 60, 10), 200, 1e-9)
+              && T.bearingAtLat(300, 42, 42.5) > 300 && Number.isNaN(T.bearingAtLat(NaN, 1, 2)) && T.bearingAtLat(45, 90, 42) === 45,
+        () => JSON.stringify({ b45, want45, inOther, b300: T.bearingAtLat(300, 42, 42.5) }));
+  check("3p. THE DIRECTION A TILE'S ROW CARRIES: its bearing and the latitude it is true at - nothing for a row with no "
+        + "tile, a tile with no direction, one that is not a number, or a latitude at a pole",
+        () => JSON.stringify(T.tileDirOf({ tile: { dir: 95, dir_lat: 42.5 } })) === '{"dir":95,"lat":42.5}'
+              && JSON.stringify(T.tileDirOf({ tile: { dir: 0, dir_lat: 0 } })) === '{"dir":0,"lat":0}'
+              && T.tileDirOf({ tile: { dir: 95 } }) === null && T.tileDirOf({ tile: { dir: "95", dir_lat: 42 } }) === null
+              && T.tileDirOf({ tile: { dir: 95, dir_lat: 90 } }) === null && T.tileDirOf({}) === null && T.tileDirOf(null) === null);
+}
+
 // ── 4. sortieSplit ──────────────────────────────────────────────────────────────────────────────────────────────────
 {
   const w = [{ lat: 1, sv: "S1" }, { lat: 2, sv: "S1" }, { lat: 3 }, { lat: 4, sv: "S2" }, { lat: 5, sv: "S2" }, { lat: 6, sv: "S3" }];
@@ -369,28 +377,27 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
 
 // ── 5. the words ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const plan = { tiles: [{ share: 0.604 }, { share: 0.874 }], rows: 2, sliver: { n: 0, m2: 0 },
+  const plan = { tiles: [{ share: 0.604 }, { share: 0.874 }], rows: 2, cols: 1, sliver: { n: 0, m2: 0 },
                  whole: { over: "fuel", share: 1.086, lineM: 296320, outM: 0, wpts: 480, lines: 40 } };
   const say = T.tilePlanSay(plan, M, { what: "\"T01\"", spacingM: 185.2, maxLines: 600, maxWpts: 20000,
                                        into: "replace it in the area list, where it stood", lose: "" }, fmtM);
   check("5. the question, word for word: what the area takes as it stands, the cut, what each tile takes, the reserve "
         + "and the margin, that it is an estimate, where the tiles go and what they become",
         () => say === "\"T01\" as it stands takes about 1.1 tanks: 296320 m of line at 185 m spacing, HOME 0 m away at its nearest. "
-              + "Cut into 2 tiles (2 bands of whole lines, every edge between two tiles along the lines), each takes 60% to 87% of what "
-              + "one tank gives a sortie, the way out from HOME "
+              + "Cut into 2 tiles (2 rows of whole lines), each takes 60% to 87% of what one tank gives a sortie, the way out from HOME "
               + "and back included: the 20% reserve is kept on arrival and 10% more is left in hand. An estimate in still water: "
               + "Punch Out makes each plan, and the preflight at Start checks it. The tiles replace it in the area list, where it stood, "
               + "in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at a time, each a "
               + "sortie of its own.",
         () => say);
-  const plan2 = { tiles: [{ share: 0.5 }, { share: 0.5 }], rows: 1, sliver: { n: 1, m2: 2000.4 },
+  const plan2 = { tiles: [{ share: 0.5 }, { share: 0.5 }], rows: 1, cols: 3, sliver: { n: 1, m2: 2000.4 },
                   whole: { over: "lines", share: 0.2, lineM: 1000, outM: 250, wpts: 99, lines: 1500 } };
   const say2 = T.tilePlanSay(plan2, { kind: "battery" }, { what: "The survey area", spacingM: 1, maxLines: 600, maxWpts: 20000,
                                                            into: "make an area list under the Area row", lose: "the pattern's Punch Out" }, fmtM);
-  check("5b. ... for an area over the line cap, on a battery hull, one band in two parts, with a corner left out and a "
+  check("5b. ... for an area over the line cap, on a battery hull, cut along the lines too, with a corner left out and a "
         + "punch that the first tile discards",
         () => say2 === "The survey area as it stands takes 1500 lines, more than the 600 a pattern draws: 1000 m of line at 1 m spacing, "
-              + "HOME 250 m away at its nearest. Cut into 2 tiles (1 band of whole lines, every edge between two tiles along the lines), each takes "
+              + "HOME 250 m away at its nearest. Cut into 2 tiles (1 row of whole lines, each in up to 3 along the lines), each takes "
               + "50% of what one charge gives a sortie, the way out from HOME and back included: the 20% reserve is kept on arrival and "
               + "10% more is left in hand. 1 corner of the area too small to hold a line (2,000 m² together) is left out. An estimate "
               + "in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles make an area list under "
@@ -410,12 +417,6 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   const rr = T.tileRefusedSay({ code: "range", farM: 81858, farShare: 1.105 }, M, "\"T01\"", fmtM);
   const rt = T.tileRefusedSay({ code: "tiles", whole: { share: 312.4 } }, { kind: "battery" }, "The survey area", fmtM);
   const ri = T.tileRefusedSay({ code: "input", error: "there is no HOME to size the transits from" }, M, "x", fmtM);
-  const rl = T.tileRefusedSay({ code: "long", lines: 2, share: 1.651 }, M, "\"T01\"", fmtM);
-  check("5e2. ... and lines too long for a tank: the band, what it takes, that no line is cut, and what to do",
-        () => rl === "NOT TILED: a band of 2 lines of \"T01\" is still more than one tank gives a sortie (about 1.7 tanks with its way "
-              + "out and back), and a tile's edges run along the lines, so that no line is cut in two. Turn the lines to run the area's "
-              + "shorter way, set a HOME nearer the area, or cut the area into parts and tile each.",
-        () => rl);
   check("5e. the refusals, word for word: out of range, too many tiles, nothing to size from",
         () => rr === "NOT TILED: \"T01\" reaches 81858 m from HOME, and the way there and back alone takes 111% of what one tank gives a "
               + "sortie, more than the 90% a tile may take. Set a HOME nearer the area, or survey its far side from another port."
@@ -453,7 +454,8 @@ const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "importBoundaryTe
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
   "areaLoad", "areaAdvance", "saveAreaList", "saveAreaState", "postAreas", "renderAreaList", "commitPattern",
   "holesOf", "spacingIsDefault", "spacingNowM", "fitDefaultSpacing", "fileSpacingApply",
-  "surveyPattern", "areaPattern", "currentPattern", "tileOk", "tileInputs", "tileAreaAsked", "tilesToList", "toggleSurveySortie"];
+  "surveyPattern", "areaPattern", "currentPattern", "tileOk", "tileInputs", "tileAreaAsked", "tilesToList", "toggleSurveySortie",
+  "tileDirOnCard", "dirShortestRefusal"];
 const HOME = { lat: 43.0, lon: -70.5 };
 const world = (o) => {
   const w = Object.assign({ asv: { lat: 43.0, lon: -70.52 }, home: HOME, model: M, kn: { transit: 10, survey: 5, turn: 2 }, maxWpts: 20000,
@@ -471,7 +473,8 @@ const world = (o) => {
     "const {distTo, azTo, atDA, planeFrame} = G, {surveyLabel} = SVS;",
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const {AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS} = B;",
-    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay} = T;",
+    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf} = T;",
+    "let dirFind = null;",
     "const els = {'#bnd_hint': {textContent: ''}, '#bnd_list': {innerHTML: '', style: {display: 'none'}}, '#sp_align': {value: '0'}, '#sp_add': {disabled: false}};",
     "const $ = (s) => els[s] || null;",
     "const setMode = (m) => { mode = (mode === m) ? 'pan' : m; };",
@@ -498,7 +501,8 @@ const world = (o) => {
     "  st: () => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, pat, spFit, areaList, areaPick, editingSv, mission, html: els['#bnd_list'].innerHTML, hint: els['#bnd_hint'].textContent}),",
     "  set: (k, v) => { if(k === 'pat') pat = v; else if(k === 'editingSv') editingSv = v; else if(k === 'spFit') spFit = v; else if(k === 'boundary') boundary = v;",
     "                   else if(k === 'closed') boundaryClosed = v; else if(k === 'bounded') surveyBounded = v; else if(k === 'patClip') patClip = v;",
-    "                   else if(k === 'holes') boundaryHoles = v; else if(k === 'busy') punchAllBusy = v; }};",
+    "                   else if(k === 'holes') boundaryHoles = v; else if(k === 'busy') punchAllBusy = v;",
+    "                   else if(k === 'searching') dirFind = v ? {state: 'searching', of: pat} : null; }};",
   ].join("\n");
   w.api = new Function("w", "B", "G", "SVS", "T", src)(w, B, G, SVS, T);
   return w;
@@ -590,7 +594,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "they were sized at and their figures - sent to the console whole before the state that names its card; the "
           + "first is on the card, bounded, and the banner says so",
           () => w.asked.length === 1 && q.title === "Tile the survey area" && q.opts && q.opts.always === true
-                && /^The survey area as it stands takes about 1\.1 tanks: \d+ m of line at 185 m spacing, HOME \d+ m away at its nearest\. Cut into 2 tiles \(2 bands of whole lines, every edge between two tiles along the lines\), each takes \d+% to \d+% of what one tank gives a sortie/.test(q.text)
+                && /^The survey area as it stands takes about 1\.1 tanks: \d+ m of line at 185 m spacing, HOME \d+ m away at its nearest\. Cut into 2 tiles \(2 rows of whole lines\), each takes \d+% to \d+% of what one tank gives a sortie/.test(q.text)
                 && /The tiles make an area list under the Area row, in the shortest run from HOME/.test(q.text)
                 && rows.length === 2 && rows.map((r) => r.id).join() === "T1,T2" && rows.map((r) => r.name).join() === "tile 1,tile 2"
                 && rows.every((r) => r.pts.length === 4 && near(r.spacing, 185.2) && r.tile.of === 2 && r.tile.share > 0.3 && r.tile.share <= 0.9 && r.tile.kind === "fuel")
@@ -599,7 +603,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && w.posts[1].state && w.posts[1].state.card === L.card && L.card === L.order[0]
                 && s.boundary !== ring0 && s.boundary.length === 4 && s.boundaryClosed && s.surveyBounded
                 && w.banners[w.banners.length - 1] === T.tiledSay("The survey area", 2, rows.find((r) => r.id === L.card).name)
-                && log.n === 2 && log.rows === 2 && !("cols" in log) && near(log.spacing_m, 185.2) && log.shares.length === 2,
+                && log.n === 2 && log.rows === 2 && log.cols === 1 && near(log.spacing_m, 185.2) && log.shares.length === 2,
           () => JSON.stringify({ asked: w.asked.length, text: (q.text || "").slice(0, 200), rows: rows.map((r) => [r.id, r.name, r.spacing, r.tile]),
                                  posts: w.posts.map((p) => Object.keys(p)[0]), card: L.card, order: L.order, banner: (w.banners.slice(-1)[0] || "").slice(0, 80), log }));
     const a1 = rows.reduce((a, r) => a + B.ringAreaM2(r.pts), 0), a0 = B.ringAreaM2(ring0);
@@ -765,6 +769,92 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           () => JSON.stringify(refusals.filter((r) => !r[1])) + " | " + JSON.stringify(busy.notes));
   }
 
+  // ── 6s-6v. a tile's lines run along its edges ─────
+  {
+    // 30 nm square, half a degree of latitude, its lines at 030 and a nautical mile apart, on a tank of 400 L
+    const big = { ...M, full: 400, reserve: 80 };
+    const tiled = async (o) => {
+      const w = world({ model: big, ...(o || {}) }); drawn(w, sqLL(30));
+      const p = w.api.st().pat;
+      w.api.set("pat", Object.assign({}, p, { C: G.atDA(p.A, NM, 120) }));
+      w.dir0 = w.api.currentPattern().direction;       // 030 as the page reads it back off A and C
+      await w.api.tileAreaAsked(); await w.api.flush();
+      return w;
+    };
+    const w = await tiled();
+    const L = w.api.st().areaList || {}, rows = L.rows || [], rad = Math.PI / 180;
+    const area0 = sqLL(30), midLat = B.ringMiddle(area0).lat, A0 = area0[0];
+    const wantDir = T.bearingAtLat(w.dir0, A0.lat, midLat);
+    // a direction on the chart, as a unit step in degrees of longitude and latitude
+    const stepOf = (dirDeg, latDeg) => { const x = Math.sin(dirDeg * rad) / Math.cos(latDeg * rad), y = Math.cos(dirDeg * rad), h = Math.hypot(x, y); return [x / h, y / h]; };
+    const cross = (u, v) => Math.abs(u[0] * v[1] - u[1] * v[0]);
+    const stepLL = (a, b) => { const x = b.lon - a.lon, y = b.lat - a.lat, h = Math.hypot(x, y); return [x / h, y / h]; };
+    check("6s. A TILE'S ROW CARRIES THE DIRECTION ITS EDGES WERE CUT AT: the lines' 030, read in the plane about the area's "
+          + "middle where the tiles are cut (a little off 030: the lines are laid in a plane about the pattern's start "
+          + "corner), and that middle's latitude - the same on every tile, and sent to the console with the list",
+          () => rows.length >= 2 && rows.every((r) => near(r.tile.dir, wantDir, 1e-4) && near(r.tile.dir_lat, midLat, 1e-6))
+                && near(w.dir0, 30, 0.01) && Math.abs(wantDir - 30) > 0.05 && Math.abs(wantDir - 30) < 0.5
+                && (w.posts[0].areas.rows || []).every((r) => near(r.tile.dir, wantDir, 1e-4) && near(r.tile.dir_lat, midLat, 1e-6)),
+          () => JSON.stringify({ n: rows.length, wantDir, midLat, tiles: rows.map((r) => [r.tile.dir, r.tile.dir_lat]) }));
+
+    // each tile on the card in turn, the list's carry turned to 077 meanwhile as a survey added at another direction would
+    const cut = stepOf(wantDir, midLat), res = [];
+    for (const id of L.order || []) {
+      w.api.st().areaList.carry = { sp: 2 * NM, ang: 77 + 90, align: 0 };
+      w.api.areaLoad(id, "picked");
+      const s = w.api.st(), row = rows.find((r) => r.id === id), sp = w.api.currentPattern();
+      const lineSkew = Math.max(...sp.lines.map((l) => cross(stepLL(l[0], l[1]), cut)));
+      // the tile's own ring has an edge along the cut, and the pattern's lines lie along that edge
+      const edges = row.pts.map((p, i) => [p, row.pts[(i + 1) % row.pts.length]]).filter(([a, b]) => G.distTo(a, b) > 100);
+      const edgeSkew = Math.min(...edges.map(([a, b]) => cross(stepLL(a, b), cut)));
+      const toEdge = Math.min(...edges.map(([a, b]) => cross(stepLL(a, b), stepLL(sp.lines[0][0], sp.lines[0][1]))));
+      res.push({ id, lineSkew, edgeSkew, toEdge, dir: sp.direction, sp: sp.spacing, refusal: w.api.dirShortestRefusal(), hint: s.hint, n: sp.lines.length });
+    }
+    check("6t. A TILE'S LINES RUN ALONG ITS EDGES: each tile put on the card has its lines laid at the direction its row "
+          + "carries, not at the one the list carries by then (077 here): on the chart every line is the same straight "
+          + "direction as the cut and as an edge of the tile's own ring, to 15 m in 50 km (the plane's own change with "
+          + "latitude, left in, is 90 m) - at the tiling's spacing",
+          () => res.length >= 2 && res.every((q) => q.lineSkew < 3e-4 && q.edgeSkew < 1e-5 && q.toEdge < 3e-4 && near(q.sp, NM, 1)
+                                                   && Math.abs(q.dir - 30) < 0.5 && q.n >= 2),
+          () => JSON.stringify(res.map((q) => [q.id, q.lineSkew, q.edgeSkew, q.toEdge, +q.dir.toFixed(4), q.n, q.sp])));
+    // with nothing carried (a list no survey was yet added from, its carry lost): the tile's own direction still
+    w.api.st().areaList.carry = null;
+    w.api.areaLoad(L.order[0], "picked");
+    const bare = w.api.currentPattern(), bareSkew = Math.max(...bare.lines.map((l) => cross(stepLL(l[0], l[1]), cut)));
+    check("6t2. ... and with NOTHING carried by the list a tile is still laid at its own direction and the tiling's "
+          + "spacing, not seeded north-south at 5 m as an area with nothing carried is",
+          () => bareSkew < 3e-4 && Math.abs(bare.direction - 30) < 0.5 && near(bare.spacing, NM, 1),
+          () => JSON.stringify({ bareSkew, dir: bare.direction, sp: bare.spacing }));
+    check("6u. ... AND THE SEARCH FOR THE SHORTEST DIRECTION LEAVES THEM: with a tile on the card it is refused, in words, "
+          + "and the hint says whose direction the lines have; an area that is no tile, and a tile listed before the rows "
+          + "carried a direction, are searched as they always were",
+          () => {
+            const plain = world(); drawn(plain, sqLL(4));
+            const old = rows.map((r) => Object.assign({}, r, { tile: { k: r.tile.k, of: r.tile.of, line_m: 1, share: 0.5 } }));
+            w.api.st().areaList.rows.splice(0, rows.length, ...old);
+            w.api.st().areaList.carry = { sp: 2 * NM, ang: 77 + 90, align: 0 };
+            w.api.areaLoad(L.order[0], "picked");
+            const oldRefusal = w.api.dirShortestRefusal(), oldHint = w.api.st().hint, oldDir = w.api.currentPattern().direction;
+            return res.every((q) => q.refusal === "A tile's lines keep the direction its edges were cut at: Shortest does not turn them."
+                                    && /; its lines run along its edges, at the tiling's direction\. Set up its pattern/.test(q.hint))
+                   && plain.api.dirShortestRefusal() === null && oldRefusal === null && !/along its edges/.test(oldHint) && near(oldDir, 77, 0.01);
+          },
+          () => JSON.stringify(res.map((q) => [q.refusal, q.hint])).slice(0, 600));
+
+    const busy = world({ model: big }); drawn(busy, sqLL(30)); busy.api.set("searching", true);
+    await busy.api.tileAreaAsked(); await busy.api.flush();
+    const other = world({ model: big }); drawn(other, sqLL(30)); other.api.set("searching", true);
+    other.api.set("pat", Object.assign({}, other.api.st().pat));          // ... a search for a pattern since discarded
+    await other.api.tileAreaAsked(); await other.api.flush();
+    check("6v. NOT TILED WHILE THE DIRECTION IS BEING SEARCHED: the tiles would be cut along lines the search is about to "
+          + "turn - refused in words, nothing asked and nothing made; a search for a pattern no longer on the card does "
+          + "not hold it",
+          () => busy.asked.length === 0 && busy.api.st().areaList === null && busy.posts.length === 0
+                && busy.banners[0] === "NOT TILED: the shortest line direction is still being searched - tile the area when the note under Direction gives it."
+                && other.asked.length === 1 && (other.api.st().areaList || {}).rows.length >= 2,
+          () => JSON.stringify({ banners: busy.banners, asked: [busy.asked.length, other.asked.length] }));
+  }
+
   // ── 6i. the spacing asked for, not the one raised to fit the line cap ─────
   {
     const w = world({ confirm: false }); drawn(w, sqLL(4));
@@ -810,7 +900,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them to survey in turn\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
                 && H.indexOf('id="bnd_tile"') > H.indexOf('id="bnd_import"') && H.indexOf('id="bnd_tile"') < H.indexOf('id="bnd_hint"')
                 && /\$\("#bnd_tile"\)\.onclick = \(\) => tileAreaAsked\(\);/.test(H)
-                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay \} from "\/static\/js\/surveytiles\.js";/.test(H));
+                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf \} from "\/static\/js\/surveytiles\.js";/.test(H));
     check("7b. UPLOAD ENDS AT A NEW SORTIE before anything is read, routed or counted: the cut is made on the plan's "
           + "waypoints (or on those from a survey) ahead of the hold's split and the waypoint limit, what is sent is a "
           + "part of the plan, and a commit marks a tile's survey - an edit keeping the mark it had",
@@ -854,9 +944,13 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
       "out['tile_good'] = tries(c.check_area_list, lst(good))",
       "out['tile_none'] = tries(c.check_area_list, lst(None))",
       "out['tile_bare'] = tries(c.check_area_list, lst({'k': 1, 'of': 1, 'line_m': 0, 'share': 0}))",
+      "out['tile_dir'] = tries(c.check_area_list, lst(dict(good, dir=95.25, dir_lat=-42.5)))",
+      "out['tile_dir0'] = tries(c.check_area_list, lst(dict(good, dir=0, dir_lat=0)))",
       "for name, bad in [('text', 'tile 1'), ('k0', dict(good, k=0)), ('k_over', dict(good, k=3)), ('of_over', dict(good, k=1, of=201)),",
       "                  ('share', dict(good, share='most')), ('nan', dict(good, line_m=float('nan'))), ('neg', dict(good, line_m=-1)),",
-      "                  ('kind', dict(good, kind='coal')), ('extra', dict(good, note='x')), ('bool', dict(good, k=True))]:",
+      "                  ('kind', dict(good, kind='coal')), ('extra', dict(good, note='x')), ('bool', dict(good, k=True)),",
+      "                  ('dir360', dict(good, dir=360)), ('dir_neg', dict(good, dir=-1)), ('dir_text', dict(good, dir='095')),",
+      "                  ('lat_over', dict(good, dir=95, dir_lat=91)), ('lat_nan', dict(good, dir=95, dir_lat=float('nan')))]:",
       "    out['tile_' + name] = tries(c.check_area_list, lst(bad))",
       "print(json.dumps(out))",
     ].join("\n");
@@ -868,12 +962,14 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && out.plan_text === "PlanRefused: survey S1's sortie flag must be true or false - nothing was saved"
                 && /^PlanRefused: survey S1's sortie flag/.test(out.plan_one),
           () => JSON.stringify(out).slice(0, 500));
-    const badKeys = ["text", "k0", "k_over", "of_over", "share", "nan", "neg", "kind", "extra", "bool"];
+    const badKeys = ["text", "k0", "k_over", "of_over", "share", "nan", "neg", "kind", "extra", "bool",
+                     "dir360", "dir_neg", "dir_text", "lat_over", "lat_nan"];
     check("8b. ... AND A TILE'S FIGURES WITH AN AREA LIST: its number, how many, its line, its share, its waypoints and "
-          + "the kind of hull - a row with none is a row; figures that are not those are refused, nothing saved",
-          () => out.tile_good === "ok" && out.tile_none === "ok" && out.tile_bare === "ok"
-                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
-          () => JSON.stringify(badKeys.map((k) => [k, out["tile_" + k]]).filter((x) => !/^AreasRefused/.test(x[1] || ""))) + " " + JSON.stringify([out.tile_good, out.tile_none, out.tile_bare, out.crash]));
+          + "the kind of hull, and the line direction it was cut at with the latitude that is true at - a row with none is "
+          + "a row; figures that are not those are refused, nothing saved",
+          () => out.tile_good === "ok" && out.tile_none === "ok" && out.tile_bare === "ok" && out.tile_dir === "ok" && out.tile_dir0 === "ok"
+                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?, dir\?, dir_lat\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
+          () => JSON.stringify(badKeys.map((k) => [k, out["tile_" + k]]).filter((x) => !/^AreasRefused/.test(x[1] || ""))) + " " + JSON.stringify([out.tile_good, out.tile_none, out.tile_bare, out.tile_dir, out.tile_dir0, out.crash]));
   }
 
   // ── 9. the shipped vessels ──────────────────────────────────────────────────────────────────────────────────────

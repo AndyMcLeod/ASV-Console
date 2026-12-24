@@ -1566,7 +1566,7 @@ import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY
 import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/static/js/boundary_file.js";   // tileAreaAsked: the list's budgets
 // A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
 import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
-         sortieUploadedSay, sortieToggleSay } from "/static/js/surveytiles.js";
+         sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay } from "/static/js/tilecard.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
@@ -17931,7 +17931,18 @@ const DIR_CHART_PAD_M = 120;
 function dirShortestRefusal(){
   if(!surveyBounded) return "Shortest searches a bounded area's lines: a three-click box changes shape with its direction.";
   if(patOnly != null) return "A Plan B flies its first plan's lines: their direction is not searched.";
+  if(tileDirOnCard()) return "A tile's lines keep the direction its edges were cut at: Shortest does not turn them.";
   return null;
+}
+/** THE TILE ON THE CARD KEEPS ITS LINES ALONG ITS EDGES (the operator, 2026-12-23: "The survey lines and the tile
+ *  boundaries are NOT parallel"). A tile's row carries the line direction its edges were cut at (`tile.dir`,
+ *  tilesToList), areaLoad lays its lines at it, and while that tile is the card's area the search for the shortest
+ *  direction is refused (dirShortestRefusal): the search had turned every tile as it was loaded, a degree or two away
+ *  from the edges cut for it, so each line ended at an edge it should have run beside. A Direction typed, or the C
+ *  handle dragged, is still the operator's to set. Returns the row's {dir, lat} or null. */
+function tileDirOnCard(){
+  const row = areaOnCard();
+  return row ? tileDirOf(row) : null;
 }
 /** Is the direction of the pattern on the card the search's to set? */
 function dirIsShortest(){ return dirShortestOn && !pat.dirManual && !dirShortestRefusal(); }
@@ -18106,7 +18117,9 @@ function renderDirMode(){
   const d = dirFind && dirFind.of === pat && shortest && has ? dirFind : null;
   const percent = (x) => Math.round(x.coverShare * 100) + "%";
   let txt = "", warn = false;
-  if(d && d.state === "searching")
+  if(has && !pat.dirManual && tileDirOnCard())
+    txt = "The tiling's direction: a tile's lines run along its edges, and Shortest does not turn them.";
+  else if(d && d.state === "searching")
     txt = "Shortest path: searching the line directions" + (d.total ? " (" + d.done + " of " + d.total + ")" : "") + "…";
   else if(d && d.state === "none"){
     txt = "Shortest path: no direction makes a run in this area at this spacing. The direction is left as it is."; warn = true;
@@ -18246,8 +18259,6 @@ function importBoundaryText(name, text){
 // that is itself a row of a list is REPLACED in that list by its tiles, where it stood; any other area makes a list of
 // its own. A tile's row carries the spacing it was sized at (`spacing`, laid as a file's is: fileSpacingApply) and its
 // figures (`tile`). The survey made from a tile is marked `sortie` (commitPattern): Upload ends before it (doUpload).
-// EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES (the operator, 2026-12-23): a tile is a band of whole lines, and an
-// area whose lines are too long for a tank is refused in words (planTiles' "long"), never cut across them.
 // IT ASKS FIRST AND COMMANDS NOTHING: the question says what the area takes as it stands and what each tile takes.
 let tileBusy = false;
 /** A row's `tile` figures as this page reads them: {k, of, line_m, share, kind}. */
@@ -18268,13 +18279,17 @@ function tileInputs(){
   // a tile is the area made small enough for the spacing wanted.
   const spacingM = spFit && Math.abs(sp.spacing - spFit.to) < 0.01 && spFit.from > 0 ? spFit.from : sp.spacing;
   const fr = planeFrame(ringMiddle(boundary));
+  // THE LINES' BEARING IN THE PLANE THE AREA IS CUT IN: they are laid in a plane about the pattern's start corner
+  // (areaPattern), the tiles are cut in one about the area's middle, and the same line has a bearing a fraction of a
+  // degree apart in the two (surveytiles.js bearingAtLat)
+  const lineBearingDeg = bearingAtLat(sp.direction, pat.A.lat, fr.lat);
   // the waypoints a line, counted off the pattern as Add to plan would build it now (its turns' points with it)
   let per = TILING.WPTS_PER_LINE;
   try{ const b = patternWaypoints(); if(b && b.lines && b.lines.length && b.wps) per = Math.max(2, b.wps.length / b.lines.length); }catch(e){}
   const kn = (role) => roleSpeedMS(role) / KN_TO_MS;
   return {fr, model, spacingM,
           o: {ring: boundary.map(p => fr.toEN(p)), holes: boundaryHoles.map(h => h.map(p => fr.toEN(p))), home: fr.toEN(home),
-              lineBearingDeg: sp.direction, spacingM, model, transitKn: kn("transit"), surveyKn: kn("survey"), turnKn: kn("turn"),
+              lineBearingDeg, spacingM, model, transitKn: kn("transit"), surveyKn: kn("survey"), turnKn: kn("turn"),
               turnRadiusM: minTurnRadiusM(roleSpeed("turn")), wptsPerLine: per,
               maxWpts: (S && S.route_max_wpts) || 0, maxLines: MAX_SURVEY_LINES}, home};
 }
@@ -18286,6 +18301,10 @@ async function tileAreaAsked(){
   const nope = (why) => { showBanner("NOT TILED: " + why + "."); flashNote("Not tiled: " + why + "."); };
   if(punchAllBusy){ flashNote("Punch all is running: tile the area when it is done."); return; }
   if(editingSv){ nope("a survey is being edited on the card - press Update, or load another area, first"); return; }
+  // THE DIRECTION IS STILL BEING SEARCHED: the tiles would be cut along the lines as they lie now, and the search then
+  // turns the lines away from them (a session of 2026-12-23 cut its tiles at 000 while the search went to 095)
+  if(dirFind && dirFind.of === pat && dirFind.state === "searching"){
+    nope("the shortest line direction is still being searched - tile the area when the note under Direction gives it"); return; }
   const inp = tileInputs();
   if(inp.error){ nope(inp.error); return; }
   const card = areaOnCard(), L0 = areaList, ring0 = boundary, fmt = {dist: fmtDist};
@@ -18323,7 +18342,7 @@ async function tileAreaAsked(){
     if(areaList !== L0 || boundary !== ring0 || editingSv || punchAllBusy){
       flashNote("The survey area changed while the question was up: nothing was tiled."); return; }
     const first = tilesToList(plan, inp, card);
-    rec({ok: true, n: plan.tiles.length, rows: plan.rows, whole, answer: "tile",
+    rec({ok: true, n: plan.tiles.length, rows: plan.rows, cols: plan.cols, whole, answer: "tile",
          shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
     showBanner(tiledSay(what, plan.tiles.length, first));
     if(typeof setTilesCard === "function") setTilesCard(true);   // where the tiles are run from (2026-12-23)
@@ -18342,7 +18361,10 @@ function tilesToList(plan, inp, card){
     return Object.assign({id: stem + (i + 1), name: tileName(base, i + 1),
                           pts: t.ring.map(p => { const q = fr.fromEN(p.e, p.n); return {lat: r7(q.lat), lon: r7(q.lon)}; }),
                           holes: 0, in_file: t.ring.length, dropped: 0,
-                          tile: {k: i + 1, of: n, line_m: Math.round(t.lineM), wpts: t.wpts, share: +t.share.toFixed(3), kind: inp.model.kind}},
+                          tile: {k: i + 1, of: n, line_m: Math.round(t.lineM), wpts: t.wpts, share: +t.share.toFixed(3), kind: inp.model.kind,
+                                 // the line direction its edges were cut at, and the latitude of the plane it is true in:
+                                 // areaLoad lays the tile's lines at it, whatever the list carries by then
+                                 dir: Math.round(inp.o.lineBearingDeg * 1e4) / 1e4, dir_lat: Math.round(fr.lat * 1e6) / 1e6}},
                          hp.length ? {holes_pts: hp} : {}, spOk ? {spacing: Math.round(inp.spacingM * 1000) / 1000} : {});
   });
   // A TILE'S NUMBER IS ITS PLACE IN THE LIST AS IT IS MADE (the operator, 2026-12-23: "#1 on the list should be Tile 1,
@@ -18745,11 +18767,16 @@ function areaLoad(id, why){
   boundaryHoles = holesOf(row.holes_pts);          // its holes: the lines are cut at them (2026-12-11)
   surveyBounded = true; areaCardRing = boundary;
   L.card = id; areaPick = id;
-  const c = L.carry;
-  if(c && c.sp > 0 && isFinite(c.ang)){
+  const c = L.carry, carried = !!(c && c.sp > 0 && isFinite(c.ang));
+  // A TILE'S LINES ARE LAID AT THE DIRECTION ITS EDGES WERE CUT AT (tileDirOnCard), not at the one the list carries: the
+  // carry is the last survey added's, and a tile turned by hand would turn every tile after it away from its own edges
+  const td = tileDirOf(row);
+  if(carried || td){
     let S = 90, N = -90, W = 180, E = -180;
     boundary.forEach(p => { S = Math.min(S, p.lat); N = Math.max(N, p.lat); W = Math.min(W, p.lon); E = Math.max(E, p.lon); });
-    pat.A = {lat: S, lon: W}; pat.B = {lat: N, lon: E}; pat.C = atDA(pat.A, c.sp, c.ang); pat.align = c.align | 0;
+    pat.A = {lat: S, lon: W}; pat.B = {lat: N, lon: E};
+    pat.C = atDA(pat.A, carried ? c.sp : (row.spacing > 0 ? row.spacing : 5), td ? bearingAtLat(td.dir, td.lat, S) + 90 : c.ang);
+    if(carried) pat.align = c.align | 0;
     const al = $("#sp_align"); if(al) al.value = String(pat.align);
     // ... its DIRECTION and alignment the last survey's; its SPACING its own water's (2026-11-28: the default is 3 x the
     // shallowest depth in the area, and every area is its own depth) - the carried one stands until that lands, and
@@ -18762,6 +18789,7 @@ function areaLoad(id, why){
   $("#bnd_hint").textContent = "Area " + (no || "?") + " of " + L.order.length + " on the card: \"" + (row.name || id) + "\""
     + (inPlan ? " - IN THE PLAN already as " + surveyLabel(inPlan) + ": Add to plan adds it again" : "")
     + (fileSp ? "; its line spacing " + row.spacing + " m, " + (row.tile ? "the tiling's" : "from the file") : "")
+    + (td ? "; its lines run along its edges, at the tiling's direction" : "")
     + (boundaryHoles.length ? "; its " + boundaryHoles.length + " hole(s) cut its lines" : "")
     + ". Set up its pattern, Punch Out, then Add to plan - the next area then comes onto the card.";
   saveAreaState(); updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();

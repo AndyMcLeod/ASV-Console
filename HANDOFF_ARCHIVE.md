@@ -18,6 +18,62 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-24 — A TILE KEEPS THE LINE DIRECTION IT WAS CUT AT, AND THE TILES ARE RECTANGLES AGAIN
+
+The operator, 2026-12-23, of a screenshot of the rows-only tiling: "1. The survey lines and the tile boundaries are NOT
+parallel as can be seen in the attached image. 2. Tiles are not to stretch across the entire survey area. The previous
+design was correct in how it generated tiles as rectangular bounded areas (barring the edge along the curved boundary).
+It is not obvious how the tiles chain together." Made from master `1c708d5` on the branch `fix/tile-grid-line-direction`.
+**Not committed when this was written: the hook has not run on it.**
+
+**The entry of 2026-12-23 below ("EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES") was a misreading of his first
+message and is reverted here.** He had not asked for the column cuts to go: he had seen lines that were not parallel to
+the tiles' edges, and so were cut by them. `2f61670` is reverted in full (the grid of rows and columns, `TILING.MAX_COLS`,
+the plan's `cols`, the question's words; the `long` refusal is gone).
+
+**What was wrong, read off his session logs** (`client:area_tiles`, `client:line_direction`, `client:area_load`). With
+Shortest chosen, every tile put on the card had its direction searched again (`fileSpacingApply` asks `dirShortestAsk`):
+an area tiled at 095 had its tiles' lines turned to 094 and 093, one tiled at 119 to 120, 118, 115 and 116. And Tile
+could be pressed while the search for the whole area still ran: one tiling was cut at 000 while the search went on to
+095, and its first tile was then turned to 178.
+
+**What it does now.**
+
+1. A tile's row carries the direction its edges were cut at: `tile.dir`, and `tile.dir_lat`, the latitude of the plane
+   that bearing is true in (`tilesToList`; `_check_area_tile` takes both, optional).
+2. `areaLoad` lays a tile's lines at that direction (`tileDirOf`), not at the list's carried one, which is the last
+   survey added's.
+3. While such a tile is the card's area `dirShortestRefusal` refuses the search (`tileDirOnCard`): the Shortest button
+   cannot be pressed and the note under Direction says the direction is the tiling's. A Direction typed or the spacing
+   point dragged is still his.
+4. `tileAreaAsked` refuses while the search runs for the pattern on the card.
+5. `bearingAtLat` (surveytiles.js): the page's flat planes scale east by the cosine of their own latitude, the lines are
+   laid in a plane about the pattern's start corner and the tiles cut in one about the area's middle, so the bearing is
+   carried between the two. Left out it is 0.2 degrees at 045 over half a degree of latitude.
+
+**Decided here, each one line to change:** a tile listed before the rows carried a direction behaves as before (the
+carry, and searched); a direction he sets by hand on a tile is taken, and its lines then cross the tile's edges; the
+Shortest button is disabled for a tile rather than left pressable with a warning.
+
+**Not done: "It is not obvious how the tiles chain together."** Asked back to him rather than guessed at: the tiles are
+numbered in the shortest run from HOME, and nothing on the chart joins one to the next.
+
+**Proven by mutation** (a sidecar of the tree, one change at a time): 21 mutants, all caught - the page's twelve by
+survey_tiles.js 6s-6v and line_direction.js 16t (a tile laid at the carry, laid or cut with no change of plane, the search
+not refused, tiled while searching, a search for another pattern holding it, the row without its direction or with the
+corner's latitude, no note, the note over a typed direction, no hint, a tile with nothing carried seeded), the module's
+five by 3n-3p, the console's four by 8b.
+
+**Named residual:** the page reads a direction back off two points a spacing apart (`azTo(A, C)`), which moves it a few
+thousandths of a degree each time the spacing point is placed again: a tile's lines lie along its edges to about 5 m in
+50 km.
+
+**Not verified:** not looked at in a browser.
+
+**Files:** `static/js/surveytiles.js`, `static/asv.html`, `asv_console.py`, `tests/survey_tiles.js` (3n-3p, 6s-6v, 8b),
+`tests/line_direction.js` (16t), `tests/boundary_file.js` and `tests/depth_spacing.js` (their worlds), `.githooks/pre-commit`,
+`README.md`, `CLAUDE.md`, the operations manual (9.2.3, 9.3.5) and the technical manual (8.4.6, the suite table).
+
 ## 2026-12-23 — THE TILES CARD: EVERY TILE WITH WHERE IT STANDS, AND THE ONE STEP TO TAKE NEXT
 
 The operator, 2026-12-23, of running a tiled area: "The user interface for multiple tile management is complex and

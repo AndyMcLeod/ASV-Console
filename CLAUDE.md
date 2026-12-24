@@ -215,8 +215,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-21: a large survey area cut into tiles of one tank each** (the operator's words are in the archive's
   entry; merged to master from `feat/survey-tiles` at his word). The Area row's Tile cuts the bounded area
   on the card into the fewest tiles she can leave HOME for, survey and come home from on one tank (10% in hand beyond
-  the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines: every edge between two tiles runs along the lines and none across
-  them (2026-12-23, the operator's word; lines too long for a tank are refused as `long`, 3g-3g4); the tiles are
+  the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines cut across where that makes fewer tiles: rectangles laid to the lines. **A
+  tile keeps the line direction it was cut at** (2026-12-24: `tile.dir` / `dir_lat`, `bearingAtLat`, `tileDirOnCard`;
+  `areaLoad` lays its lines at it, Shortest is refused for a tile, Tile is refused while Shortest searches; 3n-3p,
+  6s-6v, `tests/line_direction.js` 16t). The rows-only cut of 2026-12-23 was a misreading and is reverted; the tiles are
   rows of the area list, ordered like any, numbered in the order they are listed (row 1 is tile 1) with each number
   written on the chart in the middle of its tile (2026-12-23, `drawAreaList`, 6o-6r). A survey added from a tile is
   marked `sortie: true`, and Upload sends one

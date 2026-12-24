@@ -471,6 +471,7 @@ function gridOver(e0, n0, e1, n1, cellM, blockedAt) {
       "const leadInM = () => w.lead[0], leadOutM = () => w.lead[1];",
       "const punchOutPressed = () => { w.punches++; w.punchedAt = currentPattern().direction; }, tideStripRefresh = () => { w.strips++; };",
       "const depthSpacingAsk = (why) => { w.depthAsks.push(why); };",
+      "const tileDirOnCard = () => w.tileDir || null;",   // the card's area a tile with a direction of its own: tests/survey_tiles.js
       "const fmtDist = UN.fmtDist;", grab("surveyPattern"), grab("areaPattern"), grab("clipToPoly"), grab("boundaryActive"), grab("currentPattern"),
       grab("planRef"), grab("patSourceAll"), grab("areaRingGrid"), grab("areaHoleGrids"), grab("encReadMs"), grab("encSpanRefusal"),
       grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"),
@@ -553,6 +554,30 @@ function gridOver(e0, n0, e1, n1, cellM, blockedAt) {
     const changed = note(w), changedColor = w.els["#sp_dirnote"].style.color;
     const none = pageWorld({ boundary: areaLL(RECT37), pat: seeded(RECT37, 50), nogo: covering(), minLine: 5000, shortestOn: true });
     await none.api.ask("moved"); await settle();
+    // A TILE ON THE CARD (the operator, 2026-12-23: "The survey lines and the tile boundaries are NOT parallel"): the
+    // same area and pattern as `found` above, which the search turns from 0 to 39 degrees
+    const tileW = pageWorld({ boundary: areaLL(RECT37), pat: seeded(RECT37, 50), nogo: covering(), shortestOn: true, tileDir: { dir: 0, lat: 43 } });
+    const tileWas = tileW.api.pattern().direction;
+    await tileW.api.ask("file"); await settle();
+    tileW.api.setShortest(true); await settle();        // ... and his own press of Shortest
+    tileW.api.draw();
+    const tileNote = note(tileW);
+    tileW.api.st().pat.dirManual = true; tileW.api.draw();    // a Direction he typed on the tile: his, and the note says no more
+    const typedNote = note(tileW);
+    const freeW = pageWorld({ boundary: areaLL(RECT37), pat: seeded(RECT37, 50), nogo: covering(), shortestOn: true });
+    await freeW.api.ask("file"); await settle();
+    check("16t. A TILE'S LINES ARE NOT TURNED BY THE SEARCH: with a tile on the card, a load's ask and a press of Shortest "
+          + "search nothing and leave the direction as it was laid, Shortest is unlit and cannot be pressed, and the note "
+          + "says whose direction it is, until he sets a direction himself - where the same area that is no tile is turned",
+          () => tileW.api.refusal() === "A tile's lines keep the direction its edges were cut at: Shortest does not turn them."
+                && tileW.api.pattern().direction === tileWas && tileW.yields === 0 && !tileW.logs.length && !tileW.api.isShortest()
+                && tileW.els["#sp_dir_short"].disabled === true && tileW.els["#sp_dir_short"].on === false
+                && tileNote === "The tiling's direction: a tile's lines run along its edges, and Shortest does not turn them."
+                && typedNote === ""
+                && freeW.api.refusal() === null && Math.abs(freeW.api.pattern().direction - tileWas) > 10 && freeW.logs.length === 1,
+          () => JSON.stringify({ refusal: tileW.api.refusal(), was: tileWas, now: tileW.api.pattern().direction, yields: tileW.yields,
+                                 logs: tileW.logs.length, is: tileW.api.isShortest(), btn: [tileW.els["#sp_dir_short"].disabled, tileW.els["#sp_dir_short"].on], fy: freeW.yields,
+                                 note: tileNote, typedNote, free: freeW.api.pattern().direction }));
     const refusals = [pageWorld({ bounded: false, pat: seeded(SQUARE, 40) }).api.refusal(),
                       pageWorld({ patOnly: [1, 2], pat: seeded(SQUARE, 40) }).api.refusal(),
                       pageWorld({ pat: seeded(SQUARE, 40) }).api.refusal()];

@@ -427,7 +427,7 @@ const qs = (u) => Object.fromEntries(new URL("http://x" + u).searchParams);
     const upDrag = up.slice(up.indexOf("if(patDrag){"), up.indexOf("if(searchDrag)"));
     const wires = {
       seed: /pat\.spAuto = true; fitDefaultSpacing\(true\); depthSpacingAsk\("area"\);/.test(seed),
-      carry: /pat\.C = atDA\(pat\.A, c\.sp, c\.ang\)[\s\S]*?pat\.spAuto = true; fitDefaultSpacing\(true\); depthSpacingAsk\("area"\);[\s\S]*?\} else seedPatternFromBoundary\(\);/.test(load),
+      carry: /pat\.C = atDA\(pat\.A, carried \? c\.sp : [^\n]*c\.ang\);[\s\S]*?pat\.spAuto = true; fitDefaultSpacing\(true\); depthSpacingAsk\("area"\);[\s\S]*?\} else seedPatternFromBoundary\(\);/.test(load),
       boxClick: /const placedB = !!pat\.A && !pat\.B;/.test(surveyClick) && /if\(placedB\) depthSpacingAsk\("box"\);/.test(surveyClick),
       dragC: /if\(h === "C" && moved\) pat\.spAuto = false;/.test(upDrag),
       dragAB: /if\(h !== "C" && moved\) depthSpacingAsk\("moved"\);/.test(upDrag),

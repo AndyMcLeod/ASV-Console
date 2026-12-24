@@ -13,14 +13,12 @@
 //
 // HOW THE AREA IS CUT (planTiles). In a frame turned to the survey lines - t along a line, s across them - the area's
 // box is cut into ROWS across the lines, each a whole number of line spacings high, so the lines of two rows never
-// double at their seam. EVERY CUT RUNS ALONG THE LINES, AND NONE ACROSS THEM (the operator, 2026-12-23: "Tile boundaries
-// should run the same direction as the plan lines so the path lines and the parallel boundaries lines are on the same
-// direction and the boundaries don't enforce a truncated path planning line"): a tile holds whole lines, each as long
-// as the area itself is there, and no line is ended at a tile's edge to be picked up on another sortie. THE FEWEST ROWS
-// THAT ALL FIT are taken: every sortie is a day's work and a refueling. Where a row of TILING.MIN_LINES lines is still
-// more than a tank, the area is NOT tiled and the refusal says so ("long"): the lines are turned, or the area is cut
-// by hand. A row that holds two separate parts of a concave area gives two tiles (cutKeep cuts a ring by a straight
-// line into the simple rings each side of it).
+// double at their seam, and a row may be cut into COLUMNS along the lines: a tile is a RECTANGLE in the lines' frame,
+// two of its sides along the lines and two square to them (the area's own boundary apart). THE FEWEST TILES THAT ALL FIT are taken:
+// every sortie is a day's work and a refueling, so one fewer is worth a line cut in two. Rows alone are tried first,
+// and columns are taken only where they give fewer tiles - or where a row of TILING.MIN_LINES lines is still more than
+// a tank. A cell of the grid that holds two separate parts of a concave area gives two tiles (cutKeep cuts a ring by a
+// straight line into the simple rings each side of it).
 //
 // WHAT A TILE IS CHARGED (tileNeed), in still water, with the vessel's own burn law (fuel.js energyModel):
 //   * the way out and the way back at the transit speed: HOME to the tile's nearest corner and its farthest corner to
@@ -48,6 +46,8 @@ export const TILING = Object.freeze({
   WPT_SHARE: 0.5,
   /** The most tiles one area is cut into. An area list holds 200 areas (boundary_file.js AREA_LIST_MAX). */
   MAX_TILES: 100,
+  /** The most columns a row is cut into along its lines. */
+  MAX_COLS: 12,
   /** The fewest lines a row holds: below it a row is no survey, and the area is out of her range. */
   MIN_LINES: 2,
   /** Waypoints a line, where the page has no pattern to count them from: its two ends and a turn of ten points. */
@@ -157,6 +157,30 @@ export function lineFrame(lineBearingDeg) {
   };
 }
 
+/**
+ * A LINE'S BEARING IN A PLANE ABOUT ANOTHER LATITUDE. The page's flat planes (geodesy.js planeFrame) scale east by the
+ * cosine of their own reference latitude, so one straight line on the chart has a slightly different bearing in a plane
+ * about its area's middle than in one about a corner of it: 0.2 degrees at 045 over half a degree of latitude at 42 N,
+ * which is 200 m across a 50 km line. The survey lines are laid in a plane about the pattern's start corner (asv.html
+ * areaPattern) and the tiles are cut in one about the area's middle, so the bearing is carried from the one to the
+ * other with this, and back again when a tile's own lines are laid: the lines and the tiles' edges are then the same
+ * straight lines on the chart, not lines a fraction of a degree apart.
+ * `bearingDeg` true in the plane about `fromLatDeg`; returns it in the plane about `toLatDeg`, in [0, 360).
+ */
+export function bearingAtLat(bearingDeg, fromLatDeg, toLatDeg) {
+  const r = Math.PI / 180, c0 = Math.cos(fromLatDeg * r), c1 = Math.cos(toLatDeg * r);
+  // (no plane about a pole: east has no length there)
+  if (!fin(bearingDeg) || !(Math.abs(fromLatDeg) < 89) || !(Math.abs(toLatDeg) < 89)) return bearingDeg;
+  return (Math.atan2(Math.sin(bearingDeg * r) * c1 / c0, Math.cos(bearingDeg * r)) / r + 360) % 360;
+}
+
+/** The line direction a tile's row was cut at - {dir, lat}: the bearing, and the latitude of the plane it is true in -
+ *  or null for a row that carries none (a tile listed before the rows carried it, or no tile at all). */
+export function tileDirOf(row) {
+  const t = row && row.tile;
+  return t && fin(t.dir) && fin(t.dir_lat) && Math.abs(t.dir_lat) < 89 ? { dir: t.dir, lat: t.dir_lat } : null;
+}
+
 // ── what a tile takes ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The fuel she may spend on one sortie from a full tank: the tank less its floor and its reserve, in the model's unit. */
@@ -191,9 +215,9 @@ export function tileOver(need, o) {
   return "";
 }
 
-/** The area cut into `rows` across the lines, every cut along them: the tiles, each with its need, and the slivers
- *  left out. */
-function rowTiles(ring, holes, x, rows, o) {
+/** The area cut into a grid of `rows` across the lines and `cols` along them: the tiles, each with its need, and the
+ *  slivers left out. */
+function gridTiles(ring, holes, x, rows, cols, o) {
   const sp = o.spacingM, sSpan = x.s1 - x.s0;
   const h = Math.max(TILING.MIN_LINES, Math.ceil(sSpan / rows / sp - 1e-9)) * sp;       // a whole number of lines high
   const tiles = [], sliver = { n: 0, m2: 0 }, minM2 = TILING.SLIVER_SPACINGS2 * sp * sp;
@@ -203,21 +227,30 @@ function rowTiles(ring, holes, x, rows, o) {
     const inRow = last ? rest : rest.flatMap((r) => cutKeep(r, "s", hi, false));
     rest = last ? [] : rest.flatMap((r) => cutKeep(r, "s", hi, true));
     if (!inRow.length) continue;
-    // the holes' parts in this row, each taken off the part of the area it lies in
-    const holeParts = holes.map((hr, hi2) => ({ hi2, parts: band([hr], "s", lo, Math.min(hi, x.s1)) })).filter((q) => q.parts.length);
-    for (const part of inRow) {
-      const gross = Math.abs(signedArea(part));
-      let off = 0;
-      const mine = [];
-      for (const q of holeParts) for (const hp of q.parts) {
-        const mid = hp.reduce((m, p) => ({ t: m.t + p.t / hp.length, s: m.s + p.s / hp.length }), { t: 0, s: 0 });
-        if (inRow.length === 1 || inside(part, mid) || inside(part, hp[0])) { off += Math.abs(signedArea(hp)); if (!mine.includes(q.hi2)) mine.push(q.hi2); }
+    let t0 = Infinity, t1 = -Infinity;
+    for (const r of inRow) { const e = extent(r); t0 = Math.min(t0, e.t0); t1 = Math.max(t1, e.t1); }
+    for (let c = 0; c < cols; c++) {
+      const a = t0 + (t1 - t0) * c / cols, b = c === cols - 1 ? t1 : t0 + (t1 - t0) * (c + 1) / cols;
+      const parts = cols === 1 ? inRow : band(inRow, "t", a, b);
+      if (!parts.length) continue;
+      // the holes' parts in this cell, each taken off the part of the area it lies in
+      const cell = { t0: a, t1: b, s0: lo, s1: Math.min(hi, x.s1) };
+      const holeParts = holes.map((hr, hi2) => ({ hi2, parts: band(band([hr], "s", cell.s0, cell.s1), "t", cell.t0, cell.t1) }))
+        .filter((q) => q.parts.length);
+      for (const part of parts) {
+        const gross = Math.abs(signedArea(part));
+        let off = 0;
+        const mine = [];
+        for (const q of holeParts) for (const hp of q.parts) {
+          const mid = hp.reduce((m, p) => ({ t: m.t + p.t / hp.length, s: m.s + p.s / hp.length }), { t: 0, s: 0 });
+          if (parts.length === 1 || inside(part, mid) || inside(part, hp[0])) { off += Math.abs(signedArea(hp)); if (!mine.includes(q.hi2)) mine.push(q.hi2); }
+        }
+        const net = Math.max(0, gross - off);
+        if (gross < 1e-3) continue;                 // a cut's own leavings on a seam: no part of the area
+        if (net < minM2) { sliver.n++; sliver.m2 += net; continue; }
+        const need = tileNeed(part, net, o);
+        tiles.push({ ring: part, holes: mine, row, col: c, areaM2: net, ...need, over: tileOver(need, o) });
       }
-      const net = Math.max(0, gross - off);
-      if (gross < 1e-3) continue;                 // a cut's own leavings on a seam: no part of the area
-      if (net < minM2) { sliver.n++; sliver.m2 += net; continue; }
-      const need = tileNeed(part, net, o);
-      tiles.push({ ring: part, holes: mine, row, areaM2: net, ...need, over: tileOver(need, o) });
     }
   }
   return { tiles, sliver };
@@ -228,12 +261,11 @@ function rowTiles(ring, holes, x, rows, o) {
  *   {ring [{e, n}], holes [[{e, n}]], home {e, n}, lineBearingDeg, spacingM, model (fuel.js energyModel),
  *    transitKn, surveyKn, turnKn, turnRadiusM, wptsPerLine, maxWpts, maxLines}
  * all in one flat frame of meters. Returns
- *   {tiles: [{ring [{e, n}], holes [indices into o.holes], row, areaM2, lines, lineM, turnM, outM, backM, wpts,
- *             energy, share, transitShare}], rows, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
+ *   {tiles: [{ring [{e, n}], holes [indices into o.holes], row, col, areaM2, lines, lineM, turnM, outM, backM, wpts,
+ *             energy, share, transitShare}], rows, cols, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
  * - one tile, the area itself, where it fits a sortie as it is - or {error, code}: "input" (what was handed in is not a
- * survey to cut), "range" (its far side is past what a tank reaches and returns from), "long" (a row of the fewest
- * lines a row holds is still more than a tank: {lines, share} are that row's), "tiles" (no cut of TILING.MAX_TILES
- * rows or fewer fits).
+ * survey to cut), "range" (its far side is past what a tank reaches and returns from), "tiles" (no grid of
+ * TILING.MAX_TILES or fewer fits).
  */
 export function planTiles(o) {
   const model = o && o.model, usable = usableEnergy(model);
@@ -254,7 +286,7 @@ export function planTiles(o) {
   const wholeNeed = tileNeed(ring, net, q), whole = { ...wholeNeed, areaM2: net, over: tileOver(wholeNeed, q) };
   const back = (t) => ({ ...t, ring: t.ring.map(fr.from) });
   if (!whole.over)
-    return { tiles: [back({ ring, holes: holes.map((_, i) => i), row: 0, ...whole })], rows: 1, whole, usable,
+    return { tiles: [back({ ring, holes: holes.map((_, i) => i), row: 0, col: 0, ...whole })], rows: 1, cols: 1, whole, usable,
              sliver: { n: 0, m2: 0 } };
   // OUT OF RANGE: the smallest tile at the area's far corner still pays the way there and back
   const far = ring.reduce((m, p) => Math.max(m, Math.hypot(p.t - q.home.t, p.s - q.home.s)), 0);
@@ -264,23 +296,20 @@ export function planTiles(o) {
   // no fewer tiles than the lines' and turns' own fuel fills, the transits apart
   const work = (whole.energy - whole.transit) / (usable * (1 - TILING.MARGIN_FRAC));
   const least = Math.max(2, Math.ceil(work - 1e-9), q.maxLines > 0 ? Math.ceil(whole.lines / q.maxLines) : 1);
-  // ROWS ALONE, the fewest first, as far as the thinnest row there is (rowsMax) or the most tiles a list takes
-  const top = Math.min(rowsMax, TILING.MAX_TILES);
-  let best = null, g = null;
-  for (let rows = Math.min(top, least); ; rows = Math.min(top, rows + Math.max(1, rows >> 3))) {
-    g = rowTiles(ring, holes, x, rows, q);
-    if (g.tiles.length && g.tiles.length <= TILING.MAX_TILES && !g.tiles.some((t) => t.over)) { best = { tiles: g.tiles, rows, sliver: g.sliver }; break; }
-    if (rows >= top) break;
+  let best = null;
+  for (let cols = 1; cols <= TILING.MAX_COLS; cols++) {
+    if (best && cols >= best.tiles.length) break;
+    const top = Math.min(rowsMax, Math.floor(TILING.MAX_TILES / cols));
+    for (let rows = Math.min(top, Math.max(1, Math.ceil(least / cols))); rows <= top; rows += Math.max(1, rows >> 3)) {
+      if (best && rows * cols >= 2 * best.tiles.length) break;
+      const g = gridTiles(ring, holes, x, rows, cols, q);
+      if (!g.tiles.length || g.tiles.length > TILING.MAX_TILES || g.tiles.some((t) => t.over)) continue;
+      if (!best || g.tiles.length < best.tiles.length) best = { tiles: g.tiles, rows, cols, sliver: g.sliver };
+      break;
+    }
   }
-  if (!best) {
-    // THE THINNEST ROWS THERE ARE, AND ONE IS STILL MORE THAN A TANK: its lines are too long for a sortie. A cut across
-    // them would end every line at a tile's edge, and none is made.
-    const worst = top === rowsMax ? g.tiles.filter((t) => t.over === "fuel").sort((a, b) => b.share - a.share)[0] : null;
-    if (worst) return { error: "a band of " + worst.lines + " of its lines is more than a sortie", code: "long", lines: worst.lines,
-                        share: worst.share, whole, usable };
-    return { error: "no cut of " + TILING.MAX_TILES + " tiles or fewer fits a sortie", code: "tiles", whole, usable };
-  }
-  return { tiles: best.tiles.map(back), rows: best.rows, whole, usable, sliver: best.sliver };
+  if (!best) return { error: "no cut of " + TILING.MAX_TILES + " tiles or fewer fits a sortie", code: "tiles", whole, usable };
+  return { tiles: best.tiles.map(back), rows: best.rows, cols: best.cols, whole, usable, sliver: best.sliver };
 }
 
 // ── the sortie an Upload sends ──────────────────────────────────────────────────────────────────────────────────────
@@ -331,7 +360,7 @@ export function tilePlanSay(plan, model, o, fmt) {
     : "about " + plan.whole.wpts.toLocaleString("en-US") + " waypoints, more than a tile's share of the " + Number(o.maxWpts).toLocaleString("en-US") + " the console takes";
   return o.what + " as it stands takes " + overSay + ": " + fmt.dist(plan.whole.lineM) + " of line at " + fmt.dist(o.spacingM)
     + " spacing, HOME " + fmt.dist(plan.whole.outM) + " away at its nearest. Cut into " + n + " tiles ("
-    + plan.rows + (plan.rows === 1 ? " band" : " bands") + " of whole lines, every edge between two tiles along the lines"
+    + plan.rows + (plan.rows === 1 ? " row" : " rows") + " of whole lines" + (plan.cols > 1 ? ", each in up to " + plan.cols + " along the lines" : "")
     + "), each takes " + (pct(lo) === pct(hi) ? pct(lo) : pct(lo) + " to " + pct(hi)) + " of what one " + w
     + " gives a sortie, the way out from HOME and back included: the " + pct(FUEL_RESERVE_FRAC) + " reserve is kept on arrival and "
     + pct(TILING.MARGIN_FRAC) + " more is left in hand."
@@ -355,9 +384,6 @@ export function tileRefusedSay(r, model, what, fmt) {
   if (r.code === "range") return "NOT TILED: " + what + " reaches " + fmt.dist(r.farM) + " from HOME, and the way there and back alone takes "
     + pct(r.farShare) + " of what one " + w + " gives a sortie, more than the " + pct(1 - TILING.MARGIN_FRAC)
     + " a tile may take. Set a HOME nearer the area, or survey its far side from another port.";
-  if (r.code === "long") return "NOT TILED: a band of " + r.lines + " lines of " + what + " is still more than one " + w + " gives a sortie (about "
-    + tanksSay(r.share, model) + " with its way out and back), and a tile's edges run along the lines, so that no line is cut in two. "
-    + "Turn the lines to run the area's shorter way, set a HOME nearer the area, or cut the area into parts and tile each.";
   if (r.code === "tiles") return "NOT TILED: no cut of " + what + " into " + TILING.MAX_TILES + " tiles or fewer leaves every tile inside one "
     + w + " (it takes about " + tanksSay(r.whole.share, model) + " as it stands). Widen the line spacing, set a HOME nearer the area, or cut the "
     + "area into parts and tile each.";
