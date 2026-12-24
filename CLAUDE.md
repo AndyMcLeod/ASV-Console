@@ -244,6 +244,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the count listed, brings it back; the choice is kept and a closed card stops nothing ("Add a close button to the
   card"). The matching and the console's side are as they were (`renderNtm`, `ntmSetClosed`, `UI_BUTTON_ROOTS`,
   `tests/ntm_alert.js` 7-8f).
+- **2026-12-24: the AIS chip works in the controls window.** A click on it there did nothing and the Alerts card lay
+  over it: it is named in `UI_BUTTON_ROOTS` beside the NOTICES pill, and stands under that pill, left of the first card
+  (`tests/ui_split.js` 24-24b).
 - **2026-12-24: a survey any distance away** (the operator's word: "the goto or transit or passage mode should be
   selected"; merged to master from `feat/far-survey-passage` at his word). Upload of a plan that starts
   more than 50 km from her no longer refuses on a diesel hull: it plans the way there as a passage and stages it, Start

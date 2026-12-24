@@ -18,6 +18,28 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-24 — THE AIS CHIP WORKS IN THE CONTROLS WINDOW
+
+The operator's words: "Test the AIS chip in the controls window", then "Make that fix".
+
+**What was wrong.** With AIS on and the traffic table closed, the chip that reopens the table (`#aisReopen`) is mirrored
+to the controls window. Two faults there, the two the NOTICES pill had the day before. A click on it did nothing: the
+controls window's click relay passes by an element that is itself a root in `UI_BRIDGED` (a container, as a rule), and
+the chip is one. And it was pinned at left 190 px, top 12 px, where the Alerts card's default place (190, 14) covers it.
+
+**What changed.** `UI_BUTTON_ROOTS` names `#aisReopen` beside `#ntmReopen`, so the relay sends its click to the chart.
+In the controls window the chip stands at left 60 px, top 44 px: under the NOTICES pill, in the strip between the button
+column (to 52 px) and the first card (from 190 px). Nothing on the chart window changed.
+
+**Checks.** `tests/ui_split.js` 24 (every mirrored root the page binds a click to is named in `UI_BUTTON_ROOTS`, and the
+relay makes the exception) and 24b (the chip and the pill left of 190 px, one clear under the other);
+`tests/ntm_alert.js` 8f reads the list for the pill rather than the whole line. Seven mutants of the page in a sidecar
+copy, all killed: the chip not named, the pill not named, the list empty, the relay's exception dropped, the chip back
+at 190 px, the chip on the pill, the chip reaching into the card. Live, on a fresh card layout: the chip clear of every
+card, and a real click on it in the controls window opened the table in both windows.
+
+**Not looked at.** A saved layout can still put any card over the chip or the pill; the operator moves the card.
+
 ## 2026-12-24 — THE TILES' RUN ORDER IS DRAWN ON THE CHART
 
 The operator, 2026-12-23: "It is not obvious how the tiles chain together." And 2026-12-24: "Draw the tile run order on

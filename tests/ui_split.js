@@ -284,6 +284,33 @@ check("22. a window RESIZE re-derives from the STORED layout, never the DOM",
       && /dataset\.storedLeft\|\|card\.style\.left/.test(WRAP),
       "re-clamping the clamped would RATCHET: shrink then grow strands the card");
 
+// ── 24. A MIRRORED ELEMENT THAT IS ITSELF A BUTTON ───────────────────────────────────────────────────────────────────────
+// The controls window relays a click by the id of the element clicked, and passes by an element that is a mirrored root:
+// a root is a container of controls as a rule. One that is a control itself (the AIS chip, the NOTICES pill) has to be
+// named in UI_BUTTON_ROOTS, or a click on it in that window does nothing at all - the chip did nothing there.
+{
+  const list = (re) => ((H.match(re) || [0, ""])[1].match(/"#[A-Za-z_]\w*"/g) || []).map((s) => s.slice(2, -1));
+  const roots = list(/const UI_BRIDGED = \[([\s\S]*?)\];/), buttons = list(/const UI_BUTTON_ROOTS = \[([^\]]*)\];/);
+  // a root the page binds a click to directly: $("#id").onclick = ..., or const x = $("#id") ... x.onclick (the pill)
+  const clicked = roots.filter((id) => new RegExp('\\$\\("#' + id + '"\\)\\.onclick\\s*=').test(H)
+                                       || new RegExp('<div class="vminipill" id="' + id + '"').test(H));
+  const unnamed = clicked.filter((id) => !buttons.includes(id));
+  check("24. every mirrored root that is itself a button is named in UI_BUTTON_ROOTS, so its click is relayed to the chart",
+        clicked.includes("aisReopen") && clicked.includes("ntmReopen") && unnamed.length === 0
+        && buttons.every((id) => roots.includes(id))
+        && /if\(\(UI_BRIDGED\.includes\("#"\+el\.id\) && !UI_BUTTON_ROOTS\.includes\("#"\+el\.id\)\)/.test(H),
+        "clicked roots: " + clicked.join(", ") + " - not named: " + (unnamed.join(", ") || "none"));
+  // WHERE THEY STAND IN THE CONTROLS WINDOW: the strip between the button column (to 52 px) and the first card's default
+  // place (190 px), one under the other - at 190 px the chip lay under the Alerts card and could not be clicked.
+  const at = (id) => { const m = H.match(new RegExp("body\\.ui-controls #" + id + "\\{position:fixed!important;left:(\\d+)px!important;top:(\\d+)px!important;"));
+                       return m ? { left: +m[1], top: +m[2] } : null; };
+  const chip = at("aisReopen"), pill = at("ntmReopen");
+  check("24b. the chip and the pill stand left of the first card in the controls window, one clear under the other",
+        !!chip && !!pill && chip.left >= 56 && chip.left + 50 <= 190 && pill.left >= 56 && pill.left < 190
+        && Math.abs(chip.top - pill.top) >= 28,
+        JSON.stringify({ chip, pill }));
+}
+
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

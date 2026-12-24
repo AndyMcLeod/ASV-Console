@@ -505,7 +505,7 @@ r.ntmTick();
 
   check("8f. A CLICK ON THE PILL IN THE CONTROLS WINDOW REACHES THE CHART: the pill is bridged on its own, and the relay "
         + "passes a bridged container by - but not one named a button",
-    () => /const UI_BUTTON_ROOTS = \["#ntmReopen"\];/.test(H)
+    () => /const UI_BUTTON_ROOTS = \[[^\]]*"#ntmReopen"[^\]]*\];/.test(H)
           && /if\(\(UI_BRIDGED\.includes\("#"\+el\.id\) && !UI_BUTTON_ROOTS\.includes\("#"\+el\.id\)\)\s+\|\| el\.classList\.contains\("controls"\)\) return;/.test(relay)
           && /if\(m\.kind==="click"\)\{ el\.click\(\); \}/.test(H),
     () => JSON.stringify({ relay: relay.length }));

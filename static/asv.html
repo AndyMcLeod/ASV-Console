@@ -1815,8 +1815,9 @@ let lockTransit = null, lockWaiver = null;
 // Every pop-out this console has. There is no Mission entry: the Mission readout is a
 // section of #vcard, so it rides across on that card's mirror.
 // UI_BUTTON_ROOTS: the bridged elements that are themselves a control, not a container of them - a click on one in
-// the controls window is relayed to the chart like any button's (the NOTICES pill: only the chart page acts on it).
-const UI_BUTTON_ROOTS = ["#ntmReopen"];
+// the controls window is relayed to the chart like any button's (the NOTICES pill and the AIS chip: only the chart page
+// acts on them).
+const UI_BUTTON_ROOTS = ["#ntmReopen", "#aisReopen"];
 const UI_BRIDGED = [".controls", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
                     "#aisReopen", "#chartPanel", "#tilesPanel",
                     "#alertCard",                     // the alerts card (2026-09-28): the messages and the buttons that answer them
@@ -1864,8 +1865,9 @@ document.body.classList.add("ui-" + UIROLE);
     "background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;}"+
   "body.ui-controls .uicard>.panel,body.ui-controls .uicard>[id]{position:static!important;left:auto!important;right:auto!important;"+
     "top:auto!important;bottom:auto!important;transform:none!important;margin:0!important;border:0!important;box-shadow:none!important;width:auto!important;}"+
-  "body.ui-controls #aisReopen{position:fixed!important;left:190px!important;top:12px!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:19;}"+
-  // the NOTICES pill, in the strip between the button column (to 52 px) and the first card (from 190 px)
+  // the NOTICES pill and, under it, the AIS chip: in the strip between the button column (to 52 px) and the first card
+  // (from 190 px), where no card lies over them on a fresh layout
+  "body.ui-controls #aisReopen{position:fixed!important;left:60px!important;top:44px!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:19;}"+
   "body.ui-controls #ntmReopen{position:fixed!important;left:60px!important;top:12px!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0!important;z-index:19;}"+
   // main window: hide the control column + its panels ONLY while a controls window is
   // actually alive (body.ui-split, set by the presence pings in setupUISplit). With no
