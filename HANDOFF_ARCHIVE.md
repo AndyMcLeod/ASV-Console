@@ -18,6 +18,39 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-23 — EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES, AND NO TILE CUTS A LINE
+
+The operator, 2026-12-23: "Tile boundaries should run the same direction as the plan lines so the path lines and the
+parallel boundaries lines are on the same direction and the boundaries don't enforce a truncated path planning line."
+Made from `82dbc8f` and committed on the branch `feat/tiles-card` at his word of 2026-12-23 ("Commit now. Do not run the
+suites."): **the hook did not run, and no suite has been run on the commit.** `tests/survey_tiles.js` passed all 60
+of its checks on these files before another session's work on the tiles card reached the same checkout.
+
+**What was wrong.** `planTiles` cut the area into rows across the lines and, where that gave fewer tiles or where a
+row of two lines was still more than a tank, into columns along them. A column seam lies across the lines, so every
+line was ended at it and picked up again on another sortie.
+
+**What it does now.** Rows alone (`rowTiles`, in place of `gridTiles`): every cut is along the lines, a tile is a band
+of whole lines, and the fewest rows that all fit are taken, tried up to the thinnest rows there are. Where a row of
+`TILING.MIN_LINES` lines is still over on fuel the area is NOT tiled: `planTiles` answers `code: "long"` with that
+row's `lines` and `share`, and the banner says to turn the lines, set a HOME nearer, or cut the area into parts.
+`TILING.MAX_COLS`, the plan's `cols`, a tile's `col` and the `area_tiles` record's `cols` are gone. The question reads
+"2 bands of whole lines, every edge between two tiles along the lines".
+
+**Decided here, one line to change:** an area whose lines are longer than a tank flies is refused rather than cut
+across them. His words rule the cut out; the other reading (cut across only then, and say so) is the old code.
+
+**Proven by mutation** (a sidecar of the tree, one change at a time): the old module whole (8 checks fail), the rows
+cut across the lines (15), no `long` refusal (3g, 3g3), the thinnest rows never tried (3g1), the least-over row named
+(3g), any limit read as `long` (3i2), the rows stepped by two (3c, 3f). Two survivors, each shown unable to change a
+result: the one-line guard stands twice (`rowsMax` and the row height `h`), either alone holds, and both removed
+together fail 3g, 3g3 and 3i2.
+
+**Not verified:** not looked at in a browser; the hook's suites, on his word.
+
+**Files:** `static/js/surveytiles.js`, `static/asv.html` (the record, a comment), `tests/survey_tiles.js` (3g-3g4,
+3i2, 5e2), `README.md`, `CLAUDE.md`, the operations manual (9.3.5) and the technical manual (8.4.6, the suite table).
+
 ## 2026-12-23 — THE TILES ARE NUMBERED IN THE ORDER THEY ARE LISTED, AND EACH NUMBER IS WRITTEN IN THE MIDDLE OF ITS TILE
 
 The operator, 2026-12-23: "On tile generation the numbering system should match the Area number: #1 on the list should

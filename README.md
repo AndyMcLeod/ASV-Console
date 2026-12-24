@@ -2445,8 +2445,9 @@ plain. `tests/path_card.js` 15.
    tiles she can each leave HOME for, survey and come home from on one tank or charge: the
    lines at the Survey speed, a half turn per line, and the way out from HOME and back, with the
    20% reserve kept on arrival and 10% more in hand; 600 lines and about half the waypoint
-   limit at most per tile; 100 tiles at most. The cuts lie along the survey lines, in bands of
-   whole lines, and across them where a band is still too long. It asks first. The tiles are
+   limit at most per tile; 100 tiles at most. Every cut lies along the survey lines, in bands of
+   whole lines, so no line ends at a tile's edge; an area whose band of two lines is still more
+   than a tank is refused in words, never cut across its lines. It asks first. The tiles are
    listed under the Area row as areas of their own (an area of a list is replaced by its
    tiles where it stood), in the shortest run from HOME, and are moved with ↑ ↓, loaded or
    removed like any listed area. They are numbered in the order they are listed (row 1 is

@@ -18195,6 +18195,8 @@ function importBoundaryText(name, text){
 // that is itself a row of a list is REPLACED in that list by its tiles, where it stood; any other area makes a list of
 // its own. A tile's row carries the spacing it was sized at (`spacing`, laid as a file's is: fileSpacingApply) and its
 // figures (`tile`). The survey made from a tile is marked `sortie` (commitPattern): Upload ends before it (doUpload).
+// EVERY EDGE BETWEEN TWO TILES RUNS ALONG THE LINES (the operator, 2026-12-23): a tile is a band of whole lines, and an
+// area whose lines are too long for a tank is refused in words (planTiles' "long"), never cut across them.
 // IT ASKS FIRST AND COMMANDS NOTHING: the question says what the area takes as it stands and what each tile takes.
 let tileBusy = false;
 /** A row's `tile` figures as this page reads them: {k, of, line_m, share, kind}. */
@@ -18270,7 +18272,7 @@ async function tileAreaAsked(){
     if(areaList !== L0 || boundary !== ring0 || editingSv || punchAllBusy){
       flashNote("The survey area changed while the question was up: nothing was tiled."); return; }
     const first = tilesToList(plan, inp, card);
-    rec({ok: true, n: plan.tiles.length, rows: plan.rows, cols: plan.cols, whole, answer: "tile",
+    rec({ok: true, n: plan.tiles.length, rows: plan.rows, whole, answer: "tile",
          shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
     showBanner(tiledSay(what, plan.tiles.length, first));
   }catch(e){ nope("the cut failed (" + ((e && e.message) || e) + ")"); }
