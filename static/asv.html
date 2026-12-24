@@ -18975,9 +18975,22 @@ function renderAreaList(){
         + `</div>`; }).join("") + `</div>`;
 }
 const TILE_LABEL_PX = 16;                          // a tile's number on the chart: larger than an area's 12 px
+const TILE_RUN_GAP_PX = 16;                        // a run-order leg stops this far short of each tile's number
+const TILE_RUN_HEAD_PX = 9;                        // its arrowhead's length
+/** One leg of the tiles' run order on the screen, from tile a's middle toward tile b's: the line's two ends, the
+ *  arrowhead's point (short of b's number by the gap) and the unit vector along it - or null where the two middles
+ *  are too close on the chart to hold a line and a head between the numbers. */
+function tileRunLeg(a, b){
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+  if(!(d > 2 * TILE_RUN_GAP_PX + TILE_RUN_HEAD_PX)) return null;
+  const ux = dx / d, uy = dy / d, G = TILE_RUN_GAP_PX, H = TILE_RUN_HEAD_PX;
+  return {x0: a.x + ux * G, y0: a.y + uy * G, x1: b.x - ux * (G + H), y1: b.y - uy * (G + H),
+          tx: b.x - ux * G, ty: b.y - uy * G, ux, uy};
+}
 /** The list's other areas on the chart, dashed on a dark casing, the band inside their edge (skipped on an area too
  *  small on the chart to hold it), each with its number in the run order; one already in the plan dimmed - the one on
- *  the card is drawn by drawBoundary. Only on BOUNDED, and with the area shown. */
+ *  the card is drawn by drawBoundary. Tiles are joined by arrows in the order they are listed, which is the order
+ *  they are surveyed. Only on BOUNDED, and with the area shown. */
 function drawAreaList(toScreen){
   const L = areaList;
   if(!L || !surveyBounded || (!boundaryShow && mode !== "bound")) return;
@@ -18995,6 +19008,23 @@ function drawAreaList(toScreen){
     ctx.fillStyle = AREA_INK; fillHaloed((allTiles ? "" : "T") + r.tile.k + (done ? " ✓" : ""), m.x, m.y);
     ctx.restore();
   };
+  // THE TILES' RUN ORDER (the operator, 2026-12-23: "It is not obvious how the tiles chain together"; 2026-12-24:
+  // "Draw the tile run order on the chart"): an arrow from each tile's number to the number of the tile listed next,
+  // which is the tile surveyed next. Only between two tiles that follow one another in the list: a row that is not a
+  // tile breaks the chain there. An arrow into a tile already in the plan is dimmed as that tile's number is. Drawn
+  // first, so the outlines and the numbers lie over it; a tile off the chart still has its arrow, cut at the edge.
+  const mids = L.order.map(id => { const r = byId.get(id); if(!isTile(r)) return null;
+    const f = areaFacts(r); return toScreen(f.mid.lat, f.mid.lon); });
+  for(let i = 1; i < mids.length; i++){
+    const g = mids[i - 1] && mids[i] ? tileRunLeg(mids[i - 1], mids[i]) : null; if(!g) continue;
+    ctx.globalAlpha = inPlan.has(L.order[i]) ? 0.5 : 1;
+    ctx.beginPath(); ctx.moveTo(g.x0, g.y0); ctx.lineTo(g.x1, g.y1); strokeCased(AREA_INK, 1.5, []);
+    const W = TILE_RUN_HEAD_PX * 0.45;                             // the head: its point toward the next tile
+    ctx.beginPath(); ctx.moveTo(g.tx, g.ty);
+    ctx.lineTo(g.x1 - g.uy * W, g.y1 + g.ux * W); ctx.lineTo(g.x1 + g.uy * W, g.y1 - g.ux * W); ctx.closePath();
+    ctx.lineWidth = 2; ctx.strokeStyle = PASSAGE_CASING; ctx.stroke(); ctx.fillStyle = AREA_INK; ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   L.order.forEach((id, i) => {
     const r = byId.get(id); if(!r || (r === card && !isTile(r))) return;
     const f = areaFacts(r), nw = toScreen(f.N, f.W), se = toScreen(f.S, f.E);

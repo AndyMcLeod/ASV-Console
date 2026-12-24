@@ -2461,7 +2461,9 @@ plain. `tests/path_card.js` 15.
    listed under the Area row as areas of their own (an area of a list is replaced by its
    tiles where it stood), in the shortest run from HOME, and are moved with ↑ ↓, loaded or
    removed like any listed area. They are numbered in the order they are listed (row 1 is
-   tile 1), and each tile's number is written on the chart in the middle of the tile. A survey added from a tile is marked **⛽ new sortie**: Upload
+   tile 1), and each tile's number is written on the chart in the middle of the tile. **An arrow joins
+   each tile to the tile listed next**, so the order of the sorties can be read off the chart
+   (`tileRunLeg`, drawn by `drawAreaList`). A survey added from a tile is marked **⛽ new sortie**: Upload
    sends one sortie at a time and names the survey that waits, and that row's **Upload from**
    sends the next once she is home and refueled. The row's **Sortie** button sets or clears
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the

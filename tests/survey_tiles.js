@@ -528,12 +528,19 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     const box = (x, y, s) => [{ lat: y, lon: x }, { lat: y, lon: x + s }, { lat: y + s, lon: x + s }, { lat: y + s, lon: x }];
     const tileRow = (k, x) => ({ id: "T" + k, name: "tile " + k, pts: box(x, 100, 100), tile: { k, of: 3, line_m: 1000, share: 0.5, kind: "fuel" } });
     const draw = (rows, order, cardId, planIds) => {
-      const texts = [], state = { font: "", textAlign: "start", textBaseline: "alphabetic", globalAlpha: 1, fillStyle: "" }, stack = [];
+      const texts = [], state = { font: "", textAlign: "start", textBaseline: "alphabetic", globalAlpha: 1, fillStyle: "", strokeStyle: "", lineWidth: 1 }, stack = [];
+      let path = [], dash = [];
+      texts.strokes = []; texts.fills = [];                 // every path stroked or filled, with the ink it was drawn in
       const ctx = new Proxy(state, { get: (t, k) => k in t ? t[k]
         : k === "save" ? () => stack.push({ ...t }) : k === "restore" ? () => Object.assign(t, stack.pop())
+        : k === "beginPath" ? () => { path = []; } : k === "moveTo" || k === "lineTo" ? (x, y) => path.push([x, y])
+        : k === "setLineDash" ? (d) => { dash = d.slice(); }
+        : k === "stroke" ? () => texts.strokes.push({ pts: path.slice(), ink: t.strokeStyle, w: t.lineWidth, dash: dash.slice(), alpha: t.globalAlpha })
+        : k === "fill" ? () => texts.fills.push({ pts: path.slice(), ink: t.fillStyle, alpha: t.globalAlpha })
         : k === "fillText" ? (s, x, y) => texts.push({ s, x, y, font: t.font, align: t.textAlign, base: t.textBaseline, alpha: t.globalAlpha, ink: t.fillStyle })
         : () => {} });
-      const ink = (H.match(/^const AREA_INK = [^\n]+$/m) || [""])[0], px = (H.match(/^const TILE_LABEL_PX = \d+;/m) || [""])[0];
+      const ink = (H.match(/^const AREA_INK = [^\n]+$/m) || [""])[0], px = (H.match(/^const TILE_LABEL_PX = \d+;/m) || [""])[0]
+        + (H.match(/^const TILE_RUN_GAP_PX = \d+;/m) || [""])[0] + (H.match(/^const TILE_RUN_HEAD_PX = \d+;/m) || [""])[0];
       new Function("ctx", "rows", "order", "cardId", "planIds",
         "let surveyBounded = true, boundaryShow = true, mode = 'pan';" + ink + px + "const PASSAGE_CASING = '#000';"
         + "const areaList = {order, rows}, toScreen = (lat, lon) => ({x: lon, y: lat}), viewSize = () => ({w: 2000, h: 800});"
@@ -541,7 +548,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
         + "const areaFacts = (r) => { const ys = r.pts.map((p) => p.lat), xs = r.pts.map((p) => p.lon);"
         + "  return {N: Math.min(...ys), S: Math.max(...ys), W: Math.min(...xs), E: Math.max(...xs),"
         + "          mid: {lat: (Math.min(...ys) + Math.max(...ys)) / 2, lon: (Math.min(...xs) + Math.max(...xs)) / 2}}; };"
-        + grab("tileOk") + grab("strokeCased") + grab("fillHaloed") + grab("areaBand") + grab("drawAreaList") + "drawAreaList(toScreen);")(ctx, rows, order, cardId, planIds);
+        + grab("tileOk") + grab("strokeCased") + grab("fillHaloed") + grab("areaBand") + grab("tileRunLeg") + grab("drawAreaList") + "drawAreaList(toScreen);")(ctx, rows, order, cardId, planIds);
       return texts;
     };
     const t3 = [tileRow(1, 100), tileRow(2, 300), tileRow(3, 500)];
@@ -565,6 +572,34 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && !/16px/.test(c[0].font) && c.slice(1).every((t) => at(t, t.x))
                 && draw([area, ...t3], ["A1", "T1", "T2", "T3"], "A1", []).map((t) => t.s).join("|") === "T1|T2|T3",
           () => JSON.stringify(c));
+    // ── 6w-6z. the tiles' run order on the chart ─────
+    // a leg is a solid 1.5 px line in the area's ink (an outline is dashed, 2 px), its head a filled triangle
+    const legs = (d) => d.strokes.filter((s) => s.ink === "#c878dc" && s.w === 1.5 && !s.dash.length)
+      .map((s) => s.pts.map((p) => p.map((v) => Math.round(v * 100) / 100).join(",")).join(">") + "@" + s.alpha);
+    const heads = (d) => d.fills.filter((f) => f.ink === "#c878dc" && f.pts.length === 3)
+      .map((f) => f.pts.map((p) => p.map((v) => Math.round(v * 100) / 100).join(",")).join(">") + "@" + f.alpha);
+    check("6w. THE TILES' RUN ORDER IS DRAWN: an arrow from each tile's number to the next listed tile's, stopping 16 px short "
+          + "of each number, its head pointing at the next tile - the one into a tile already in the plan dimmed",
+          () => legs(a).join("|") === "166,150>325,150@1|366,150>525,150@0.5"
+                && heads(a).join("|") === "334,150>325,154.05>325,145.95@1|534,150>525,154.05>525,145.95@0.5",
+          () => JSON.stringify([legs(a), heads(a)]));
+    check("6x. ... and it follows the LIST, not the tiles' numbers: with tile 3 moved first the arrows run 3 to 1 (westward, at "
+          + "full strength) and 1 to 2",
+          () => legs(b).join("|") === "534,150>175,150@1|166,150>325,150@1"
+                && heads(b).join("|") === "166,150>175,145.95>175,154.05@1|334,150>325,154.05>325,145.95@1",
+          () => JSON.stringify([legs(b), heads(b)]));
+    const split = draw([area, ...t3], ["T1", "A1", "T2", "T3"], "T2", []);
+    const near2 = draw([tileRow(1, 100), { ...tileRow(2, 100), pts: box(140, 100, 100) }], ["T1", "T2"], "", []);
+    const far2 = draw([tileRow(1, 100), { ...tileRow(2, 100), pts: box(142, 100, 100) }], ["T1", "T2"], "", []);
+    check("6y. ONLY TWO TILES THAT FOLLOW ONE ANOTHER ARE JOINED: an area listed between two tiles breaks the chain there, and "
+          + "one listed before them joins nothing to itself",
+          () => legs(split).join("|") === "366,150>525,150@1" && heads(split).length === 1
+                && legs(c).join("|") === "166,150>325,150@1|366,150>525,150@1" && heads(c).length === 2,
+          () => JSON.stringify([legs(split), legs(c)]));
+    check("6z. NO ARROW WHERE THERE IS NO ROOM FOR ONE: two tiles whose numbers are 41 px apart or less on the chart are not "
+          + "joined (the gaps and the head would meet), and at 42 px they are",
+          () => legs(near2).length === 0 && heads(near2).length === 0 && legs(far2).join("|") === "166,150>167,150@1" && heads(far2).length === 1,
+          () => JSON.stringify([legs(near2), legs(far2), heads(far2)]));
   }
   // ── 6o. the tiles are numbered in the order they are listed ─────
   {

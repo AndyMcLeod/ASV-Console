@@ -18,6 +18,32 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-24 — THE TILES' RUN ORDER IS DRAWN ON THE CHART
+
+The operator, 2026-12-23: "It is not obvious how the tiles chain together." And 2026-12-24: "Draw the tile run order on
+the chart". Made from master `c39b2a8` on the branch `feat/tile-run-order`. **Not committed when this was written: the
+hook has not run on it.**
+
+`drawAreaList` draws an arrow from each tile's number to the number of the tile listed next, before the outlines and the
+numbers so they lie over it. `tileRunLeg(a, b)` is one leg on the screen: a solid 1.5 px line in the area's ink that
+stops `TILE_RUN_GAP_PX` (16) short of each number, a filled head of `TILE_RUN_HEAD_PX` (9) pointing at the later tile,
+and nothing where the two numbers are 41 px apart or less. The arrows follow the list's order, which is the order
+flown, not the tiles' numbers. A leg into a tile already in the plan is dimmed as that tile's number is. A row that is
+not a tile breaks the chain where it stands.
+
+**Decided here, each one line to change:** nothing joins HOME to the first tile or the last tile to HOME; areas of a
+list that are not tiles are not joined; the head is at the leg's far end, not its middle.
+
+**Proven by mutation** (a sidecar of the page, one change at a time): 12 mutants, all caught by `tests/survey_tiles.js`
+6w-6z - no gap at the start, the head pointing back or its base at the wrong end, dimmed by the tile left or never, the
+chain not broken by an area, no room asked or asked 2 px too much, the legs following the numbers, no legs, no head, a
+dashed leg. The reset of the alpha after the legs cannot change a result: every row sets its own.
+
+**Not verified:** not looked at in a browser, so the weight of the line against the outlines is unjudged.
+
+**Files:** `static/asv.html`, `tests/survey_tiles.js`, `.githooks/pre-commit`, `README.md`, `CLAUDE.md`, the operations
+manual (9.3.5) and the technical manual (8.4.6, the suite table).
+
 ## 2026-12-24 — A SURVEY ANY DISTANCE AWAY: UPLOAD PICKS THE WAY OUT, AND A FAR ONE GOES BY A PASSAGE
 
 The operator, 2026-12-23: "The limit for transit to a survey area is not making sense. If a survey area is any given
