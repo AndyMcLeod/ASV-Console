@@ -25,7 +25,7 @@ change confusion. While requesting tile function, I get: 'no cut of The survey a
 every tile inside one tank (it takes about 23 tanks as it stands). Widen the line spacing, set a HOME nearer the area,
 or cut the area into parts and tile each.' Repair this issue. Ask questions if needed." Made on the branch
 `fix/tile-cap-and-words`, in a worktree of its own, from master `844424e`. **Committed there as `1433008`, through the hook
-with every suite passing. Not merged to master and not pushed: that waits on his word.**
+with every suite passing, and merged to master by fast-forward and pushed at his word of 2026-12-25 ("Yes").**
 
 **What it was.** Nothing was wrong with the fuel figures. The area on the card (read from the running console's saved
 mission, never changed) was a ring of 5,985 corners, 106 km by 134 km, lying 75 to 185 km from HOME, with the diesel
