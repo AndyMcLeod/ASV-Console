@@ -268,8 +268,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   and the page asks again and shows the coarser chart meanwhile (`tile_for_page`, `static/js/maptiles.js`,
   `tests/tile_route.py`, `tests/map_tiles.js`).
 - **2026-12-25: the rudder angle, the status bar on one line, and the Notices card found again** (the operator's three
-  messages are in the archive's entry; on `feat/nav-rudder`, not yet merged). **Rudder** on the Navigation card: whole
-  degrees and the side, from the frame's `rudder_deg` - in the simulator the share of her turn rate in use
+  messages are in the archive's entry; merged to master from `feat/nav-rudder` at his word). **Rudder** on the
+  Navigation card: whole degrees and the side, from the frame's `rudder_deg` - in the simulator the share of her turn
+  rate in use
   (`SimVcu._steer`), of the vessel file's optional `maneuvering.rudder.max_deg` (35, 35, 35 and 30 degrees, none
   measured); `--` with no limit (`rudderSay`, `tests/rudder_angle.py`, `tests/status_cards.js` 1b). **The status bar is
   one line where the window holds its two groups** - about 1,720 px with one station pill, so a 1,920 px screen but not

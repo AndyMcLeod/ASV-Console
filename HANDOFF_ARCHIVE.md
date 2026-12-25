@@ -22,7 +22,8 @@ Four spans, after the handoffs written since:
 
 The operator's words, three messages: "Add rudder angle value to Navigation card", "Compress ASV Status bar to one line
 if possible." and "Notice to Mariners has disappeared. Add a chip and card for it." Made from master `9491265` on the
-branch `feat/nav-rudder`.
+branch `feat/nav-rudder`. **Committed as `8d5620a`** through the hook (223 suites, all passed), merged to master (a
+fast-forward) and pushed, at his word ("Yes", asked whether to commit, merge and push).
 
 **1. The rudder angle.** The Navigation card has a Rudder row after COG: whole degrees and the side the rudder is put
 over to (`12° stbd`, `3° port`, `0°`), `--` where the frame carries no angle (`rudderSay`, written by `onState` to
