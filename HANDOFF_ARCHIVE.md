@@ -94,7 +94,8 @@ blank for the first seconds; asking sooner would cost a request for every tile o
 no cut of The survey area into ..." has a capital in mid sentence (`tileAreaAsked`'s `what`), as on master. A saved
 layout can still put any card over another. The playback page's tiles were not watched live.
 
-**Not committed yet when this was written:** the commit, the merge and the push wait for his word.
+**Committed as `d5164ed`** through the hook (222 suites, all passed), merged to master (a fast-forward) and pushed, at
+his word ("Commit merge push").
 
 ## 2026-12-24 — THE AIS CHIP WORKS IN THE CONTROLS WINDOW
 

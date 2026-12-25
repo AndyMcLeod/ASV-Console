@@ -254,8 +254,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`mission.passage.then`). A tide risk or no keep-out model at the arrival is never answered for him: not uploaded,
   said, and she holds. A battery hull is refused as before, with the reason (`static/js/outbound.js`,
   `uploadByPassage`, `outboundStart`, `outboundArrive`, `tests/far_survey.js`, `tests/pause_resume.js` 1c5-1c10).
-- **2026-12-24: GUI cleaning** (the operator's four-part word is in the archive's entry; on the branch
-  `feat/gui-cleaning`, not committed when this was written). **The tiles are listed on the Tiles card alone**: the
+- **2026-12-24: GUI cleaning** (the operator's four-part word is in the archive's entry; merged to master from
+  `feat/gui-cleaning` at his word). **The tiles are listed on the Tiles card alone**: the
   list under the Area row holds the areas that are not tiles, and the card opens by itself - an area tiled, a tile on
   the Survey tab's card, an area too large for one sortie (its step is then Tile the area) - and closes again if the
   page opened it (`tilesCardWanted`, `tileNeedCheck`, `tilesCardSettle`, `tests/tile_card.js` 10d-11k). **Two cards**:
