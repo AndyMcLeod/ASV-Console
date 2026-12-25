@@ -476,6 +476,9 @@ SLOW_LAW = None
 # speed-up is the core's SPEED_RAMP_KN_S, as every hull's was before. See speed_step_kn.
 UP_LAW = None
 MAX_TURN_RATE_DEG_S = 60.0
+# The active vessel's RUDDER LIMIT, degrees each way (maneuvering.rudder.max_deg, an optional block of the vessel
+# file), or None where the file declares none: the simulator then reports no rudder angle. See SimVcu._steer.
+RUDDER_MAX_DEG = None
 # Energy model: "battery" (draining voltage) or "fuel" (diesel liters burned).
 POWER_TYPE = "battery"
 DRAIN_IDLE = DRAIN_LOAD = 0.0                            # battery: per-second voltage drain
@@ -933,6 +936,9 @@ _VESSEL_SCHEMA = [
 # memory, where every other wrong number is refused in a sentence. 100 kn is past any hull this console models.
 SPEED_HIGH_MAX_KN = 100.0
 
+# THE LARGEST RUDDER LIMIT A VESSEL FILE MAY DECLARE, DEGREES (maneuvering.rudder.max_deg): a rudder put over past a
+# right angle to the keel is not a steering angle.
+RUDDER_LIMIT_CEILING_DEG = 90.0
 # HOW FAR ABOVE HER HIGHEST SPEED A SPEED-UP'S TOP MAY SIT, AT LEAST, KNOTS (2026-12-13; maneuvering.speedup.top_kn). A
 # speed-up that tails off toward a top only approaches it, so a top at or under a speed she is ordered at is a speed she
 # never reaches - the order would hang just short of it for ever. The 0.25 kn of the slow-down's idle margin
@@ -1172,6 +1178,23 @@ def validate_vessel(v, source="<vessel>"):
             raise ValueError("%s: maneuvering.speedup.top_kn must be a number of at least %g kn, %g above her highest "
                              "speed - a speed-up that tails off toward it never reaches a speed at or above it (got %s)"
                              % (source, top_floor, SPEEDUP_TOP_MARGIN_KN, _got(sp_up["top_kn"])))
+    # OPTIONAL RUDDER LIMIT (2026-12-25, the operator: "Add rudder angle value to Navigation card"): maneuvering.rudder
+    # is the angle her rudder - or the nozzle of a waterjet - goes to each way, and whether that was measured on this
+    # hull. The simulator has no rudder of its own: it reports the share of her turn rate in use, of this limit
+    # (SimVcu._steer), so a file that declares none gets no rudder angle and the card reads "--". A wrong shape is
+    # REFUSED, never read: `measured` a boolean by the same rule as the speed-up's, max_deg a real angle short of 90.
+    if "rudder" in v["maneuvering"]:
+        rud = v["maneuvering"]["rudder"]
+        if not isinstance(rud, dict):
+            raise ValueError("%s: maneuvering.rudder must be a block holding max_deg and measured (got %s)"
+                             % (source, _got(rud)))
+        if not (_finite_number(rud.get("max_deg")) and 0 < rud["max_deg"] <= RUDDER_LIMIT_CEILING_DEG):
+            raise ValueError("%s: maneuvering.rudder.max_deg must be a number of degrees above 0 and no more than %g - "
+                             "the angle the rudder goes to each way (got %s)"
+                             % (source, RUDDER_LIMIT_CEILING_DEG, _got(rud.get("max_deg"))))
+        if not isinstance(rud.get("measured"), bool):
+            raise ValueError("%s: maneuvering.rudder.measured must be true or false - whether max_deg was measured on "
+                             "this hull (got %s)" % (source, _got(rud.get("measured"))))
     # OPTIONAL SHAFT AND SPEED ORDER (2026-11-29, Andy: "Generate an interface that allows the user to select speed over
     # ground and allows the SRPM to change in order to achieve the ordered speed"). propulsion.shaft is the hull's shaft
     # RPM against her speed through the water - [rpm, kn] points, both rising, joined by straight lines - and
@@ -1338,7 +1361,7 @@ def apply_vessel(v):
     global WP_APPROACH_M, WP_LOOKAHEAD_M, XTE_KI_DEG, XTE_I_MAX_DEG
     global BOAT_LEN_M, BOAT_BEAM_M, BOAT_ABOVE_H, BOAT_DRAFT_M, WIND_CD, HULL_CD
     global WIND_A_SIDE, WIND_A_FRONT, HULL_A_LAT, MAX_TURN_RATE_DEG_S, DRAIN_IDLE, DRAIN_LOAD
-    global COAST_LENGTH_M, SLOW_LAW, UP_LAW, SHAFT, SOG_KEYS
+    global COAST_LENGTH_M, SLOW_LAW, UP_LAW, SHAFT, SOG_KEYS, RUDDER_MAX_DEG
     global SPAWN_LAT, SPAWN_LON, ARRIVAL_DEFAULT_M, NOGO_BUFFER_DEFAULT_M
     global POWER_TYPE, FUEL_CAPACITY_L, FUEL_BURN_IDLE, FUEL_BURN_FULL, FUEL_BURN_EXP
     global FUEL_WARN_FRAC, FUEL_CRIT_FRAC, UNDER_KEEL_CLEARANCE_M, MIN_NAV_DEPTH_M
@@ -1456,6 +1479,11 @@ def apply_vessel(v):
                   else None)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         UP_LAW = None
+    # THE RUDDER LIMIT (maneuvering.rudder, optional): re-derived on every vessel switch, here, like the laws above. A
+    # file's block was validated; a dict that never was degrades to None, and the simulator then reports no angle.
+    _rud = m.get("rudder")
+    _deg = _rud.get("max_deg") if isinstance(_rud, dict) else None
+    RUDDER_MAX_DEG = float(_deg) if _real(_deg) and 0 < _deg <= RUDDER_LIMIT_CEILING_DEG else None
     NOGO_BUFFER_DEFAULT_M = float(pl["nogo_buffer_m"])
     UNDER_KEEL_CLEARANCE_M = float(pl["under_keel_clearance_m"])
     MIN_NAV_DEPTH_M = BOAT_DRAFT_M + UNDER_KEEL_CLEARANCE_M   # water shallower than this is nogo
@@ -1750,7 +1778,7 @@ class SessionLogger:
     # adds only what it reports. env_set_kn stays THE SUM (tests/currents.py pins it); `forcing` is the split.
     TELEM_FIELDS = ("lat_deg", "lon_deg", "heading_deg", "cog_deg", "sog_kn", "speed_key",
                     "battery_v", "battery_pct", "battery_state", "holding", "laps",
-                    "env_set_kn", "env_set_deg", "env_set_src", "crab_deg", "pitch_deg", "roll_deg",
+                    "env_set_kn", "env_set_deg", "env_set_src", "crab_deg", "pitch_deg", "roll_deg", "rudder_deg",
                     "speed_target_kn", "fuel_l", "fuel_pct", "fuel_state", "off_station_m", "drifting", "forcing",
                     # (2026-11-29, a hull with a shaft: what the speed ordered is, her speed through the water, the
                     # shaft RPM ordered for it, and whether an order over the ground is held - SimVcu.tick)
@@ -11140,6 +11168,7 @@ class SimVcu(VcuLink):
         self.lat = start_lat
         self.lon = start_lon
         self.heading = 90.0
+        self._helm = 0.0                # the share of the hull's turn rate the last tick's steering used, -1 to 1 (_steer)
         self.sog_kn = 0.0
         self.pitch = 0.0
         self.roll = 0.0
@@ -11517,10 +11546,24 @@ class SimVcu(VcuLink):
             self._apply_plan(self._staged)
         self.sog_kn = 0.0
 
+    def _steer(self, desired, dt):
+        """Turn her bow toward `desired`, no faster than the hull's turn rate, and keep the HELM that turn used: the
+        turn made this tick as a share of the most the hull turns in one, -1 (hard to port) to 1 (hard to starboard).
+
+        The simulator has no rudder: it turns the heading itself. The rudder angle it reports is this share of the
+        vessel file's rudder limit (RUDDER_MAX_DEG), so full rudder is the hull turning at her turn rate and the
+        angle falls as the turn eases. It is a reading of the model's turn, not a model of a rudder."""
+        most = MAX_TURN_RATE_DEG_S * dt
+        before = self.heading
+        self.heading = _turn_toward(before, desired, most)
+        turned = ((self.heading - before + 540.0) % 360.0) - 180.0     # signed, + to starboard
+        self._helm = clamp(turned / most, -1.0, 1.0) if most > 0 else 0.0
+
     # -- physics tick ------------------------------------------------------ #
     def tick(self, dt):
         moving = self._running and not self._paused and not self._estop and self._plan
         target_kn = SPEED_KN[self._speed_key] if moving else 0.0
+        self._helm = 0.0               # amidships unless this tick steers her (_steer)
         course = None                  # the ground course of the leg she steers: where a speed over the ground is held
 
         if moving and self._wp_index < len(self._plan):
@@ -11557,7 +11600,7 @@ class SimVcu(VcuLink):
                 d_cross = de * math.cos(chi) - dn * math.sin(chi)   # drift, + = right of course
                 desired -= math.degrees(math.asin(clamp(d_cross / v_thru, -0.9, 0.9)))
             desired -= self._xte_i
-            self.heading = _turn_toward(self.heading, desired, MAX_TURN_RATE_DEG_S * dt)  # vessel turn-rate cap
+            self._steer(desired, dt)                       # vessel turn-rate cap
             # ── THE DRIFT-IN: STOP THE PROP ─────────────────────────────────────────────
             # Latched at the range the console solved for, measured ALONG WHAT IS LEFT OF THE
             # PLAN (`_route_left_m`). It is tested HERE, before the waypoint advance below,
@@ -11639,7 +11682,7 @@ class SimVcu(VcuLink):
                     chi = math.radians(desired)
                     d_cross = de * math.cos(chi) - dn * math.sin(chi)   # set, + = right of the way back
                     desired -= math.degrees(math.asin(clamp(d_cross / v_thru, -0.9, 0.9)))
-                self.heading = _turn_toward(self.heading, desired, MAX_TURN_RATE_DEG_S * dt)
+                self._steer(desired, dt)
                 target_kn = hold_speed_kn(math.hypot(de, dn))
                 self._hold_wants_route = False
             else:
@@ -12053,6 +12096,9 @@ class SimVcu(VcuLink):
             "speed_target_kn": round(SPEED_KN.get(self._speed_key, 0.0), 2),
             "pitch_deg": self.pitch,
             "roll_deg": self.roll,
+            # The rudder angle, + to starboard: the helm this tick used, of the vessel file's rudder limit. None for
+            # a hull whose file declares no limit.
+            "rudder_deg": round(self._helm * RUDDER_MAX_DEG, 1) if RUDDER_MAX_DEG is not None else None,
             "energy_type": POWER_TYPE,
             # battery vessels report a voltage; fuel vessels report tank liters (the
             # other stays None so state()/UI shows only the relevant gauge)

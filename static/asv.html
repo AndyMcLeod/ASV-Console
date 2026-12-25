@@ -18,7 +18,13 @@
   #map.drag{cursor:grabbing;}
   #tiles img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;image-rendering:auto;}
   #overlay{position:absolute;inset:0;pointer-events:none;}
-  /* TWO LINES, ALWAYS (Andy, 2026-10-14: "The ASV Status bar should be 2 lines tall. The upper, and left aligned
+  /* ONE LINE WHERE THE WINDOW HAS ROOM FOR IT (the operator, 2026-12-25: "Compress ASV Status bar to one line if
+     possible."). The bar is a wrapping row of its two groups: the console's group from the left, the readouts from
+     the right. Side by side they need the group's width and the readouts' 712 px: about 1,720 px with one station
+     window's pill, about 1,870 with all three. In a narrower window the readouts go DOWN a line as one block, still
+     packed from the right, so their lateral place is the same on either line; that is the two lines the bar had
+     always, and the rest of this note is why it had them.
+     TWO LINES (Andy, 2026-10-14: "The ASV Status bar should be 2 lines tall. The upper, and left aligned
      portion, will hold the mission/vessel/pills group in roughly the same position they are now. The lower line, aligned
      right, will hold the dynamic data of the ASV. This is to accommodate smaller screens where the dynamic data wraps to
      the second line and jitters about as numbers change. Try to keep everything stable in size and lateral placement.")
@@ -32,7 +38,7 @@
      (NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT; either fits by itself). The readouts then move DOWN
      a line, never sideways: the bar is 93 px, still clear of the cards, and it is no more with every warning of the
      row up at its longest (measured at 1,366 and at 1,280 px). */
-  .topbar{position:absolute;top:0;left:0;right:0;display:flex;flex-direction:column;gap:6px;
+  .topbar{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
     padding:8px 14px;background:linear-gradient(180deg,rgba(13,22,32,.96),rgba(10,17,25,.86));
     border-bottom:1px solid var(--line);z-index:5;}
   .topbar .tbrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 6px;}
@@ -41,7 +47,9 @@
      window wider than about 750 px) */
   .topbar .tbrow .pill{padding:3px 6px;gap:4px;}
   .topbar .tbgroup{justify-content:flex-start;}
-  .topbar .tblive{justify-content:flex-end;}
+  /* (margin-left:auto packs the readouts from the right on whichever line they are; justify-content does the same
+     for their own lines in a window too narrow for the five of them) */
+  .topbar .tblive{margin-left:auto;justify-content:flex-end;}
   .brand{font-family:var(--mono);letter-spacing:.14em;font-size:13px;color:var(--bronze);text-transform:uppercase;}
   .spacer{flex:1}
   .pill{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:2px;border:1px solid var(--line2);
@@ -511,11 +519,14 @@
      off the top status bar. On the chart they stand in a column left of Mission Status's own place, Navigation over
      Engineering, and under the cards that carry warnings (z 6: the Alerts, Notices and Mission Status cards are 7).
      In the controls window the .uicard rules override place and width. A long reading wraps to the right. The
-     Engineering card's settings take the Path planning card's sizes, which is where they were read before. */
+     Engineering card's settings take the Path planning card's sizes, which is where they were read before.
+     THE ENGINEERING CARD'S FIRST PLACE IS UNDER THE NAVIGATION CARD'S FOOT: that card is 175 px tall with its seven
+     rows, the set's on two lines (measured), so 96 + 175 and a gap of 5. A row added to the Navigation card moves
+     this (it stood at 262 px, under a card of six rows, and the Rudder row put that card's foot beneath it). */
   .statcard{z-index:6;}
   .navcard{right:270px;top:96px;}
   .statcard .vhead .statwhere{height:18px;font-size:9px;padding:0 6px;width:auto;margin-left:auto;margin-right:6px;}
-  .engcard{right:270px;top:262px;width:250px;}
+  .engcard{right:270px;top:276px;width:250px;}
   .statcard .vrow{gap:8px;}
   .statcard .vrow .vv{text-align:right;}
   .engcard .prow{display:flex;align-items:center;justify-content:space-between;gap:6px;}
@@ -527,6 +538,8 @@
   /* THE ENG BUTTON SAYS WHAT A CLOSED ENGINEERING CARD WOULD (engBtnState): its edge magenta while the energy override
      is on, amber or red with the fuel or battery state - and its letters too while the card is closed. */
   #engBtn.warn{border-color:var(--warn);} #engBtn.critical{border-color:var(--bad);} #engBtn.ovr{border-color:var(--magenta);}
+  /* the NTM chip: amber while a listed notice is new, dim while there is nothing to show (the source off, or no answer yet) */
+  #ntmBtn.new{border-color:var(--warn);} #ntmBtn.new:not(.on){color:var(--warn);} #ntmBtn.none{opacity:.5;}
   #engBtn.warn:not(.on){color:var(--warn);} #engBtn.critical:not(.on){color:var(--bad);} #engBtn.ovr:not(.on){color:var(--magenta);}
   /* THE NOTICES TO MARINERS CARD (renderNtm). On the chart it stands at the top, right of the place the NOGO key steps
      out to beside the Path planning card on a short window (288 to 648 px), and no taller than 36% of the window, which
@@ -690,7 +703,8 @@
   <div class="vminipill" id="aisReopen" title="Show AIS traffic table" style="display:none;right:14px;top:120px;">AIS &#10287;</div>
 
   <div class="topbar">
-    <!-- THE UPPER ROW, from the left: the console's group. The warnings that come and go (the build, the disk, the
+    <!-- THE GROUP, from the left: the console's own. (It is the upper row where the window is too narrow for the
+         bar's one line.) The warnings that come and go (the build, the disk, the
          supervisor, the recording, the recording before this one) are LAST, so one showing moves nothing that was
          already there. -->
     <div class="tbrow tbgroup">
@@ -711,8 +725,8 @@
     <div class="pill" id="recPill" style="display:none;" title=""></div>
     <div class="pill" id="prevLogPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
     </div>
-    <!-- THE LOWER ROW, from the right: her position, home, the waypoint, the units and the time, each readout at a
-         fixed width. Her speed, heading, course, pitch and roll are on the Navigation card; the fuel or battery is
+    <!-- THE READOUTS, from the right (the lower row in a narrow window): her position, home, the waypoint, the
+         units and the time, each readout at a fixed width. Her speed, heading, course, pitch and roll are on the Navigation card; the fuel or battery is
          on the Engineering card. -->
     <div class="tbrow tblive">
     <div class="pill"><span class="k">POS</span><b id="p_pos">no fix</b></div>
@@ -731,6 +745,7 @@
     <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
     <button class="ctl small" id="tilesBtn" title="Show or hide the Tiles card: the tiles of a large survey area, where each stands, and the one step to take next. It opens by itself when an area is tiled or is too large for one sortie.&#10;More: Operations manual 9.3.5 Tiling a large area">TILES</button>
     <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
+    <button class="ctl small" id="ntmBtn" title="Show or hide the Notices to Mariners card: the notices in force near her and her plan. Its edge is amber while a listed notice is new.&#10;More: Operations manual 4.7 Notices to Mariners">NTM</button>
     <button class="ctl small" id="navBtn" title="Show or hide the Navigation card: her speed and course over the ground, her heading, pitch and roll, and the set with her crab angle.&#10;More: Operations manual 4.8 The Navigation card">NAV</button>
     <button class="ctl small" id="engBtn" title="Show or hide the Engineering card: fuel or battery, shaft, RTH point and the speeds she is run at. Its edge is magenta under the energy override, amber or red on low fuel.&#10;More: Operations manual 4.9 The Engineering card">ENG</button>
   </div>
@@ -1352,6 +1367,7 @@
       <div class="vrow"><span class="vk">SOG</span><span class="vv" id="p_sog">--</span></div>
       <div class="vrow"><span class="vk">HDG</span><span class="vv" id="p_hdg">--</span></div>
       <div class="vrow" title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">COG</span><span class="vv" id="p_cog">--</span></div>
+      <div class="vrow" title="Rudder angle, and the side it is put over to. In the simulator it is the share of her turn rate in use, of the rudder limit in the vessel file.&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">Rudder</span><span class="vv" id="p_rudder">--</span></div>
       <div class="vrow" title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">Pitch</span><span class="vv" id="p_pitch">--</span></div>
       <div class="vrow" title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">Roll</span><span class="vv" id="p_roll">--</span></div>
       <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set the boat is fighting, and the crab angle (heading minus course made good).&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
@@ -29951,6 +29967,7 @@ function setupUISplit(){
       // A FILE PICKER OPENS HERE (2026-10-16): relayed, the click is no user gesture in the chart window and no picker
       // opens - so the survey area's file is picked and read in this window, and its TEXT sent (kind "file", below)
       if(el.id === "bnd_import"){ openBoundaryFile(); e.stopImmediatePropagation(); return; }
+      if(uiChipFronts(el.id)){ e.stopImmediatePropagation(); return; }     // its card was up but covered: now in front
       uiBus.postMessage({t:"ev", kind:"click", id:el.id});
       e.stopImmediatePropagation(); }, true);
     wrapUICards();                                   // panels -> draggable/resizable cards (restores saved layout)
@@ -30422,6 +30439,39 @@ function placeUICard(card, left, top){
   const c = clampUICard(left, top);
   card.style.left = c.left + "px"; card.style.top = c.top + "px";
 }
+// WHICH CARD IS IN FRONT (2026-12-25). Every card of the controls window had one level, so where two overlapped the
+// one later in the page covered the other for good: the Navigation and Engineering cards, sent there, took the two
+// places after the Notices card's and lay over its list. Now the cards the operator last brought up or pressed are a
+// stack above the rest, the latest on top (uiCardFront). The rule's level (UICARD_Z) is every other card's.
+const UICARD_Z = 20, UICARD_FRONT_Z = 21;
+let uiFrontStack = [];
+function uiCardFront(card){
+  uiFrontStack = uiFrontStack.filter(c => c !== card);
+  uiFrontStack.push(card);
+  uiFrontStack.forEach((c, n) => { c.style.zIndex = UICARD_FRONT_Z + n; });
+}
+/** Whether another card of the controls window lies over this one: a card showing, overlapping it, and stacked above
+ *  it - a higher level, or the same level and later in the page. */
+function uiCardCovered(card){
+  const level = c => +(c.style.zIndex || UICARD_Z);
+  const all = [...document.querySelectorAll(".uicard")], me = card.getBoundingClientRect(), at = all.indexOf(card);
+  return all.some((c, i) => {
+    if(c === card || c.style.display === "none") return false;
+    const b = c.getBoundingClientRect();
+    const over = b.left < me.right && b.right > me.left && b.top < me.bottom && b.bottom > me.top;
+    return over && (level(c) > level(card) || (level(c) === level(card) && i > at)); });
+}
+// THE CARD EACH CHIP OF THE BUTTON COLUMN SHOWS AND HIDES. A chip pressed in the controls window while its card is up
+// but under another brings the card to the front, and the press ends there (uiChipFronts): relayed to the chart it
+// would close the card the operator pressed the chip to see. (AIS is not here: its chip is the chart's overlay too.)
+const UI_CHIP_CARDS = {ntmBtn: "#ntmCard", navBtn: "#navCard", engBtn: "#engCard", tilesBtn: "#tilesPanel",
+                       srcBtn: "#chartPanel", linesBtn: "#lineTablePanel", rocBtn: "#rocPanel"};
+function uiChipFronts(id){
+  const sel = UI_CHIP_CARDS[id], card = sel && document.querySelector(".uicard[data-for='" + sel + "']");
+  if(!card || card.style.display === "none" || !uiCardCovered(card)) return false;
+  uiCardFront(card);
+  return true;
+}
 function wrapUICards(){
   const saved=loadUILayout(); let i=0;
   for(const sel in UI_CARD_TITLES){ const p=document.querySelector(sel);
@@ -30435,6 +30485,7 @@ function wrapUICards(){
     const grip=document.createElement("div"); grip.className="uicard-grip"; grip.textContent=UI_CARD_TITLES[sel];
     p.parentNode.insertBefore(card, p); card.appendChild(grip); card.appendChild(p);
     makeUIDraggable(card, grip);
+    card.addEventListener("mousedown", () => uiCardFront(card), true);   // a card pressed anywhere comes to the front
     new ResizeObserver(uiSaveSoon).observe(card);      // persist size changes (debounced)
     i++; }
   // A window that SHRINKS strands whatever was near its far edge. Re-derive from the
@@ -30449,18 +30500,21 @@ function uiSaveSoon(){ clearTimeout(uiSaveTimer); uiSaveTimer=setTimeout(saveUIL
 function makeUIDraggable(card, grip){
   grip.addEventListener("mousedown", e=>{ if(e.button!==0) return; e.preventDefault();
     const r=card.getBoundingClientRect(), ox=e.clientX-r.left, oy=e.clientY-r.top;
-    card.style.zIndex=30;
+    uiCardFront(card);                                 // in front while it is dragged, and where it is dropped
     delete card.dataset.storedLeft; delete card.dataset.storedTop;   // operator re-places it: inline is now the truth
     const mv=ev=>{ placeUICard(card, ev.clientX-ox, ev.clientY-oy); };   // same clamp as restore
     const up=()=>{ document.removeEventListener("mousemove",mv); document.removeEventListener("mouseup",up);
-      card.style.zIndex=20; saveUILayout(); };         // persist on drop
+      saveUILayout(); };                               // persist on drop
     document.addEventListener("mousemove",mv); document.addEventListener("mouseup",up); });
 }
 function syncUICards(){                                 // show a card only while its panel is visible
   if(UIROLE!=="controls") return;
   for(const sel in UI_CARD_TITLES){ const p=document.querySelector(sel); if(!p) continue;
     const card=p.closest(".uicard"); if(!card) continue;
-    card.style.display = (getComputedStyle(p).display==="none") ? "none" : "block"; }
+    const was = card.style.display, now = (getComputedStyle(p).display==="none") ? "none" : "block";
+    card.style.display = now;
+    // a card that has just COME UP (never at the window's first sync, where `was` is empty) is brought to the front
+    if(was === "none" && now === "block") uiCardFront(card); }
 }
 
 // Reopen the controls window (pill shows only while the controls peer is gone - the
@@ -30805,6 +30859,13 @@ function statusCardApply(c){
   const b = $(c.btn); if(b) b.classList.toggle("on", open);
 }
 function statusCardSet(c, open){ lsSet(c.openKey, !!open); statusCardApply(c); }
+/** A rudder angle as the Navigation card says it: whole degrees and the side the rudder is put over to (the frame's
+ *  angle is positive to starboard). Amidships is 0 with no side, and a link that reports no rudder reads "--". */
+function rudderSay(deg){
+  if(typeof deg !== "number" || !isFinite(deg)) return "--";
+  const whole = Math.round(Math.abs(deg));
+  return whole === 0 ? "0°" : whole + "° " + (deg > 0 ? "stbd" : "port");
+}
 // WHERE EACH LIVES WHILE A CONTROLS WINDOW IS OPEN, the Alerts card's way (applyAlertWhere): one stored choice a card,
 // read by both windows, said as two classes on the body that the rules in setupUISplit's block hide by. ON THE CHART
 // until the operator sends it to the controls window, and the button reads as the move it would make.
@@ -35385,6 +35446,7 @@ function onState(s){
 
   // course over ground + bearing / range from home to the ASV
   $("#p_cog").textContent = st.cog_deg!=null ? Math.round(st.cog_deg)+"°" : "--";
+  $("#p_rudder").textContent = rudderSay(st.rudder_deg);
   let homeTxt = "--";
   if(S.home && st.lat_deg!=null && st.lon_deg!=null){
     const brg = azTo({lat:S.home.lat,lon:S.home.lon}, {lat:st.lat_deg,lon:st.lon_deg});
@@ -36511,6 +36573,15 @@ function ntmClosed(){ return lsGet(NTM_CLOSED_KEY, false) === true; }
 /** Close the card, or bring it back: kept, and drawn at once. The chart page's own (a click in the controls window is
  *  relayed here by the button's id). */
 function ntmSetClosed(closed){ lsSet(NTM_CLOSED_KEY, closed === true); ntmFill(null); }
+/** THE NTM CHIP, PRESSED (the operator, 2026-12-25: "Notice to Mariners has disappeared. Add a chip and card for
+ *  it."): the card shown, or put away, as its close button and the NOTICES pill do. The chip is in the button column,
+ *  so it is there whatever lies over the card or the pill; in the controls window a card that comes up is brought to
+ *  the front (uiCardFront). With nothing to show, the press says why and changes nothing. */
+function ntmBtnPressed(){
+  if(ntmAns && ntmAns.source === "off"){ flashNote("Notices to Mariners: the notices source is off on this console."); return; }
+  if(!ntmAns && !ntmErr){ flashNote("Notices to Mariners: the console has not answered yet."); return; }
+  ntmSetClosed(!ntmClosed());
+}
 /** The Notices to Mariners card: hidden until the console answers, while its source is off, and while the operator has
  *  it closed - the NOTICES pill stands in its place then, with the count of the notices listed. */
 function renderNtm(hasParts){
@@ -36525,6 +36596,13 @@ function renderNtm(hasParts){
     if(pill.textContent !== w) pill.textContent = w;
     const cls = "vminipill" + (nNewP ? " new" : ""); if(pill.className !== cls) pill.className = cls;
     const d = closed ? "block" : "none"; if(pill.style.display !== d) pill.style.display = d;
+  }
+  // the NTM chip in the button column: lit while the card is up, amber for a NEW notice, dim with nothing to show
+  const chip = $("#ntmBtn");
+  if(chip){
+    chip.classList.toggle("on", show);
+    chip.classList.toggle("new", avail && ntmList.some(x => x.isNew));
+    chip.classList.toggle("none", !avail);
   }
   // showPanel, and only on a change: a card first shown is clamped onto the chart at its real size there
   if((card.style.display !== "none") !== show) showPanel(card, show);
@@ -36581,7 +36659,8 @@ function renderNtm(hasParts){
 }
 /** Start: the buttons, the tick. A chart page only (connect). */
 function ntmStart(){
-  const rd = $("#ntmRead"), all = $("#ntmAll"), cl = $("#ntmClose"), re = $("#ntmReopen");
+  const rd = $("#ntmRead"), all = $("#ntmAll"), cl = $("#ntmClose"), re = $("#ntmReopen"), chip = $("#ntmBtn");
+  if(chip) chip.onclick = ntmBtnPressed;
   if(rd) rd.onclick = () => ntmTick(true);         // (the buttons' bubbles are in the markup)
   if(cl) cl.onclick = () => ntmSetClosed(true);
   if(re) re.onclick = () => ntmSetClosed(false);

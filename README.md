@@ -94,18 +94,26 @@ drawn with a transparent background (no card, no chip) and **draggable anywhere 
 the chart**; it remembers where you put it and is clamped back into view if the
 window shrinks.
 
-**The status bar is two lines (2026-10-14).** The upper line, from the left, is the console:
+**The status bar is one line where the window has room for it, and two lines where it has not**
+(2026-12-25, Andy: "Compress ASV Status bar to one line if possible."). It is a wrapping row of
+two groups, and one line needs their two widths side by side: about 1,720 px with one station
+window's pill showing, about 1,870 px with all three, and a warning's own width more. So a
+1,920 px window shows one line (40 px tall where two were 67) and a 1,536 px laptop screen two.
+In the narrower window the readouts go down a line as one block, still packed from the right, so
+their place across the window is the same on either line (`tests/status_bar.js` 1-1b).
+
+**The two groups (2026-10-14).** From the left is the console:
 the port and vessel pickers, the link, the autonomy state, Playback, Controls, the station
 windows, and last any warning that comes and goes (`RESTART CONSOLE`, `DISK LOW`, the
 supervisor's pill), so one appearing moves nothing already there (only a warning too long for
-the room left can add a line, and that moves the readouts down, never sideways). The lower line, from the
-right, is the vessel's live data - POS, HOME→, WPT, the units (METRIC / SAE) and TIME - each at a
-fixed width sized to its longest value, so nothing in either line moves as the numbers change. (Her
+the room left can add a line, and that moves the readouts down, never sideways). From the
+right is the vessel's live data - POS, HOME→, WPT, the units (METRIC / SAE) and TIME - each at a
+fixed width sized to its longest value, so nothing in either group moves as the numbers change. (Her
 speed, heading, course, pitch and roll are on the Navigation card and the energy pill on the
 Engineering card since 2026-12-24: see *The Navigation and Engineering cards*, below.) Until then it was one line that wrapped inside the
 readouts on most screens, and the readouts jumped between lines as their widths changed. The
-lower line is about 710 px long and fits a window wider than about 750 px; a narrower one wraps
-it, always at the same place.
+readouts are about 710 px long and fit a window wider than about 750 px; a narrower one wraps
+them, always at the same place.
 
 **Operating port + vessel — two choices, not one.** The top bar carries two pickers.
 The **port** is *where you are*; the **ASV** is *what you are driving*. Selecting a port
@@ -747,6 +755,10 @@ illustrative hull). Add your own by dropping a new complete `vessels/<id>.json`:
 required field, `maneuvering.speedup` among them. A file that lacks one is left out of the
 vessel picker, and the console's window says which file and why, once until it is mended.
 
+**The rudder limit is optional** (`maneuvering.rudder`): `max_deg`, the angle the rudder or a
+waterjet's nozzle goes to each way (above 0, 90 at most), `measured` true or false, and a `source`.
+It scales the Navigation card's Rudder row and nothing else; a file with none reads `--` there.
+
 **How fast she gains speed is the hull's own** (`maneuvering.speedup`): `ramp_kn_s` in kn/s,
 `measured` true or false, and a `source` saying where it came from. Every shipped file declares
 1.5 kn/s, `measured: false` - the one flat ramp every hull had before the block - so nothing flies
@@ -949,7 +961,15 @@ Two cards carry what used to be spread over the top status bar, the Mission Stat
 Path planning card (2026-12-24, Andy: "Create a Navigation card" and "Put them onto a new
 Engineering card").
 
-- **NAVIGATION** is how she is moving: SOG, HDG, COG, Pitch, Roll and Set / crab.
+- **NAVIGATION** is how she is moving: SOG, HDG, COG, Rudder, Pitch, Roll and Set / crab.
+  **Rudder** (2026-12-25, Andy: "Add rudder angle value to Navigation card") is the angle in whole
+  degrees and the side it is put over to (`12° stbd`, `3° port`, `0°`). The simulator has no rudder:
+  the angle is the share of her turn rate in use, of the limit in the vessel file's optional
+  `maneuvering.rudder` block (`max_deg`, `measured`, `source`; 35° in three shipped files and 30° in
+  BEN's, none measured), so full rudder is her turning at her turn rate. The frame carries it as
+  `rudder_deg`, positive to starboard, and the session record's trace keeps it. A vessel whose
+  file gives no limit reads `--` (`SimVcu._steer`, `rudderSay`; `tests/rudder_angle.py`,
+  `tests/status_cards.js` 1b).
 - **ENGINEERING** is her energy and propulsion: the FUEL or BATT pill (click it for the energy
   override), the Shaft row, the mission's Fuel and the RTH point, and under **Speeds** the Survey,
   Turn and Transit kn selectors, No-wake kn, Harbor kn and Harbor m. This is the only place the
@@ -983,6 +1003,17 @@ the top when the chart holds the cards, dragged by its header and resized from i
 until the console answers and while the source is off. The × in its header closes it and the
 **NOTICES** pill, which carries the count listed, brings it back; the choice is kept over a reload,
 and a closed card stops nothing - the notices are still read, matched and said.
+
+**The NTM button** beside the chart shows and hides the card too (2026-12-25, Andy: "Notice to
+Mariners has disappeared. Add a chip and card for it."). It is lit while the card is up, its edge
+is amber while a listed notice is NEW, and it is dim with nothing to show - no answer yet, or the
+source off - when a press says which. The card had not gone: in the controls window the
+Navigation and Engineering cards, sent there, took the two places after the Notices card's and lay
+over its list, and every card of that window had one level. **In the controls window the card last
+touched is in front now**: a card that comes up, or is pressed or dragged, is drawn over the others,
+and a button pressed for a card that is up but covered brings the card to the front where it used
+to close it - NTM, NAV, ENG, TILES, SRC, LINES and ROC (`ntmBtnPressed`, `uiCardFront`,
+`uiCardCovered`, `uiChipFronts`; `tests/ntm_alert.js` 9-9d, `tests/ui_split.js` 26-26f).
 
 The console reads the data behind NAVCEN's MSI map (`notices.py`): every district's notices, not
 the buoys and not an aid reported back on station. NAVCEN rewrites it every 15 minutes; the

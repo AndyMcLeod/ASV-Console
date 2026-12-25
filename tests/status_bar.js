@@ -1,4 +1,14 @@
-// tests/status_bar.js - the status bar is two lines, and nothing in it moves as the numbers change (2026-10-14).
+// tests/status_bar.js - the status bar is one line where the window has room and two where it has not, and nothing in
+// it moves sideways as the numbers change.
+//
+// The operator, 2026-12-25: "Compress ASV Status bar to one line if possible." The bar is a wrapping row of its two
+// groups now. Side by side they need the group's width and the readouts' 712 px: about 1,710 px with one station
+// window's pill showing, about 1,870 with all three, more with a warning up. In a narrower window the readouts go down
+// a line as one block, packed from the right as before, so their place across the window is the same on either line.
+// Measured live (scratch 8798): at 1,920 px one line, the bar 40 px tall; at 1,536 px two lines, 67 px, the readouts'
+// right edge 14 px from the window's on both; at 700 px each group wraps inside itself, as it always did.
+//
+// What it was, and why it had two lines (2026-10-14):
 //
 // Andy: "The ASV Status bar should be 2 lines tall. The upper, and left aligned portion, will hold the mission/vessel/
 // pills group in roughly the same position they are now. The lower line, aligned right, will hold the dynamic data of
@@ -7,15 +17,17 @@
 //
 // It was ONE wrapping row - the group, a spacer, the readouts - so nearly every screen broke it inside the readouts, and
 // the break moved whenever a width did. Now:
-//   1   TWO ROWS: the bar a column of exactly two rows, the group's from the left, the readouts' from the right; no spacer;
-//   2   THE UPPER ROW: the console's group in its order, the warnings that come and go LAST (five of them since 2026-12-12) - none of the readouts;
-//   3   THE LOWER ROW: the five readouts in their order, nothing else (her speed, heading, course, pitch and roll are
+//   1   ONE WRAPPING ROW OF TWO GROUPS: the console's from the left, the readouts' from the right and able to go down a
+//       line; no spacer; (1b) driven - which line each group is on at a window's width;
+//   2   THE GROUP (the upper row in a narrow window): the console's group in its order, the warnings that come and go LAST (five of them since 2026-12-12) - none of the readouts;
+//   3   THE READOUTS (the lower row in a narrow window): the five in their order, nothing else (her speed, heading, course, pitch and roll are
 //       the Navigation card's and the energy pill the Engineering card's: tests/status_cards.js);
 //   4   EVERY CHANGING VALUE AT A FIXED WIDTH, AT ITS LONGEST: each value's min-width (ch) is at least the longest text
 //       its writer can put there - derived from the code that writes it (the position and distance formatters run, the
 //       console's link modes and states, autonomy labels and route cap read from asv_console.py, the clock's format) -
 //       and each writer still writes that format, so a new format fails here before it jitters on the water;
-//   5   UNDER THE CARDS: two rows of the bar's padding and gap fit above the cards and buttons at 96 px.
+//   5   UNDER THE CARDS: the bar on two lines - its padding, two rows, the gap - fits above the cards and buttons at
+//       96 px, and on one line is a row shorter.
 //   6   (2026-10-17) THE CONTROLS WINDOW, a window of its own, WATCHES THE CHART: red across its top on the console's
 //       word that the chart has stopped handling the stream (its supervisor post stale, or none held past the
 //       stale time), amber in a corner for the supervising chart covered or minimized (6, 6b, 6c).
@@ -77,7 +89,7 @@ function check(name, cond, detail) {
   console.log((ok ? "  ok   " : "  FAIL ") + name + (note ? "   [" + note + "]" : ""));
   if (!ok) fails++;
 }
-console.log("The status bar is two lines, and nothing in it moves:");
+console.log("The status bar is one line where the window has room, and nothing in it moves sideways:");
 
 // the bar's markup: from its opening tag to the controls that follow it
 const bar = H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'));
@@ -86,15 +98,44 @@ const row1 = bar.slice(iRow1, iRow2), row2 = bar.slice(iRow2);
 const css = (sel) => { const m = new RegExp("\\n\\s*" + sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\{([^}]*)\\}").exec(H); return m ? m[1] : null; };
 const idsIn = (html) => [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 
-// ── 1. two rows ────────────────────────────────────────────────────────────────────
+// ── 1. one wrapping row of two groups ─────────────────────────────────────────────────────────
+// What each rule is there for. The bar WRAPS, so the readouts go down a line where the two groups do not fit side by
+// side; it is a row, not a column, so they share a line where they do. margin-left:auto on the readouts packs them
+// from the right on whichever line they are - the place across the window is the same on both - and their own
+// justify-content does it for their lines in a window too narrow for the five.
 {
   const top = css(".topbar") || "", g = css(".topbar .tbgroup") || "", l = css(".topbar .tblive") || "", r = css(".topbar .tbrow") || "";
-  check("1. TWO ROWS: the bar is a column of exactly two rows - the group's, packed from the LEFT, then the readouts', "
-        + "packed from the RIGHT - and no spacer between them",
-        () => /flex-direction:column/.test(top) && iRow1 > 0 && iRow2 > iRow1 && (bar.match(/class="tbrow /g) || []).length === 2
-              && /justify-content:flex-start/.test(g) && /justify-content:flex-end/.test(l) && /display:flex/.test(r)
-              && !/class="spacer"/.test(bar),
+  check("1. ONE WRAPPING ROW OF TWO GROUPS: the bar is a row that wraps, of exactly two groups - the console's, packed "
+        + "from the LEFT, then the readouts', packed from the RIGHT on whichever line they are - and no spacer between",
+        () => /display:flex;flex-wrap:wrap;/.test(top) && !/flex-direction:column/.test(top) && /align-items:center/.test(top)
+              && iRow1 > 0 && iRow2 > iRow1 && (bar.match(/class="tbrow /g) || []).length === 2
+              && /justify-content:flex-start/.test(g) && /margin-left:auto/.test(l) && /justify-content:flex-end/.test(l)
+              && /display:flex/.test(r) && !/class="spacer"/.test(bar),
         () => JSON.stringify({ top, g, l, rows: (bar.match(/class="tbrow /g) || []).length, spacer: /class="spacer"/.test(bar) }));
+
+  // 1b. DRIVEN: the bar's rules laid out by the browser's own wrapping rule for a row - a group goes on the line while
+  // it fits beside what is there, else on the next - for the two groups' measured widths. (The rules above decide
+  // which of these a browser does; this shows what the operator gets from them, and what the old column gave.)
+  const PAD = +((/padding:\d+px (\d+)px/.exec(top) || [])[1]), GAP = +((/gap:(\d+)px/.exec(top) || [])[1]);
+  const wraps = /flex-wrap:wrap/.test(top) && !/flex-direction:column/.test(top);
+  const fromRight = /margin-left:auto/.test(l);
+  /** Which line each group is on, and where the readouts' right edge is, in a window `win` px wide. */
+  const layout = (win, groupPx, livePx) => {
+    const room = win - 2 * PAD;
+    const oneLine = wraps && groupPx + GAP + livePx <= room;
+    const liveLine = oneLine ? 1 : 2;
+    const liveRight = fromRight ? win - PAD : (oneLine ? PAD + groupPx + GAP + livePx : PAD + Math.min(livePx, room));
+    return { lines: liveLine, liveRight };
+  };
+  const GROUP_PX = 974, LIVE_PX = 712;            // measured: the group with one station window's pill, the five readouts
+  const wide = layout(1920, GROUP_PX, LIVE_PX), laptop = layout(1536, GROUP_PX, LIVE_PX), warned = layout(1920, GROUP_PX + 181, LIVE_PX);
+  const edge = layout(GROUP_PX + GAP + LIVE_PX + 2 * PAD, GROUP_PX, LIVE_PX), under = layout(GROUP_PX + GAP + LIVE_PX + 2 * PAD - 1, GROUP_PX, LIVE_PX);
+  check("1b. ONE LINE WHERE THE TWO GROUPS FIT SIDE BY SIDE, TWO WHERE THEY DO NOT, the readouts' right edge at the same "
+        + "place on either: one line at 1,920 px, with a 181 px warning up too; two at 1,536 px; and the change at the "
+        + "pixel the groups, the gap and the bar's padding add up to",
+        () => PAD > 0 && GAP > 0 && wide.lines === 1 && warned.lines === 1 && laptop.lines === 2 && edge.lines === 1 && under.lines === 2
+              && wide.liveRight === 1920 - PAD && laptop.liveRight === 1536 - PAD && under.liveRight === edge.liveRight - 1,
+        () => JSON.stringify({ PAD, GAP, wide, warned, laptop, edge, under, needs: GROUP_PX + GAP + LIVE_PX + 2 * PAD }));
 }
 
 // ── 2-3. what each row holds ──────────────────────────────────────────────────────────
@@ -174,15 +215,17 @@ check("3. THE LOWER ROW: the five readouts, in their order - POS, HOME→, WPT, 
 // ── 5. under the cards ───────────────────────────────────────────────────────────────
 {
   const top = css(".topbar") || "", rowcss = css(".topbar .tbrow") || "";
-  const pad = +((/padding:(\d+)px/.exec(top) || [])[1]), gap = +((/flex-direction:column;gap:(\d+)px/.exec(top) || [])[1]);
+  const pad = +((/padding:(\d+)px/.exec(top) || [])[1]), gap = +((/flex-wrap:wrap;align-items:center;gap:(\d+)px/.exec(top) || [])[1]);
   const ROW_PX = 24;                             // a row's tallest item, a pill or a picker, measured 22-23 px
-  const barPx = 2 * pad + 2 * ROW_PX + gap + 1;  // and the bottom border
+  const barPx = 2 * pad + 2 * ROW_PX + gap + 1;  // on two lines, and the bottom border
+  const onePx = 2 * pad + ROW_PX + 1;            // on one line (measured 40 px)
   const at96 = /\.controls\{position:absolute;top:96px;/.test(H) && /\.panel\{position:absolute;left:14px;top:96px;/.test(H)
                && /function vcardDefaultPos\(\)\{[^\n]*top: 96\}/.test(H);
-  check("5. UNDER THE CARDS: two rows of the bar - its padding, a row's tallest pill or picker each, the gap - stand above the "
-        + "Path planning card, the Mission Status card and the chart buttons at 96 px",
-        () => at96 && pad > 0 && gap > 0 && barPx < 96 && /flex-wrap:wrap/.test(rowcss),
-        () => "padding " + pad + ", gap " + gap + " -> about " + barPx + " px; cards at 96: " + at96);
+  check("5. UNDER THE CARDS: the bar on two lines - its padding, a row's tallest pill or picker each, the gap - stands above the "
+        + "Path planning card, the Mission Status card and the chart buttons at 96 px, and on one line it is a row and "
+        + "the gap shorter",
+        () => at96 && pad > 0 && gap > 0 && barPx < 96 && onePx === barPx - ROW_PX - gap && /flex-wrap:wrap/.test(rowcss),
+        () => "padding " + pad + ", gap " + gap + " -> about " + barPx + " px on two lines, " + onePx + " on one; cards at 96: " + at96);
 }
 
 // ── THE CONTROLS WINDOW, A WINDOW; AND IT WATCHES THE CHART (2026-10-17: the performance review, then "implement option 2") ─

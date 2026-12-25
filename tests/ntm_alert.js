@@ -82,6 +82,9 @@ function textNode(v) { return { nodeType: 3, nodeValue: String(v), get textConte
 function makeEl(tag, id) {
   const el = { nodeType: 1, tagName: String(tag).toUpperCase(), id: id || "", className: "", title: "", style: {},
                childNodes: [], href: "", target: "", rel: "", onclick: null };
+  // the classes a script toggles (the NTM chip's): kept apart from className, which the page writes whole elsewhere
+  el.classList = { set: new Set(), toggle(name, on) { if (on) this.set.add(name); else this.set.delete(name); },
+                   contains(name) { return this.set.has(name); } };
   Object.defineProperty(el, "textContent", {
     get: () => el.childNodes.map((n) => n.textContent).join(""),
     set: (v) => { el.childNodes = String(v) === "" ? [] : [textNode(v)]; },
@@ -91,13 +94,14 @@ function makeEl(tag, id) {
   el.all = () => el.childNodes.flatMap((c) => c.nodeType === 1 ? [c, ...c.all()] : []);
   return el;
 }
-const IDS = ["ntmCard", "ntmReopen", "ntmClose", "ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll"];
+const IDS = ["ntmCard", "ntmReopen", "ntmClose", "ntmBox", "ntmSum", "ntmRead", "ntmList", "ntmFoot", "ntmFootTxt", "ntmAll",
+             "ntmBtn"];
 
 // ── the page's code in one scope ──────────────────────────────────────────────────────────────────────────────────
 const NTM_FNS = ["ntmRunning", "ntmHull", "ntmInRing", "ntmPtSeg", "ntmSegSeg", "ntmSegs", "ntmSegsOf", "ntmDistNm", "ntmInForce",
                  "ntmIsNew", "ntmPlanParts", "ntmParts", "ntmBox", "ntmCovers", "ntmMatch", "ntmWhere", "ntmWhat",
-                 "ntmDates", "ntmLink", "ntmAlert", "ntmFill", "ntmAsk", "ntmTick", "ntmClosed", "ntmSetClosed", "renderNtm",
-                 "ntmStart"];
+                 "ntmDates", "ntmLink", "ntmAlert", "ntmFill", "ntmAsk", "ntmTick", "ntmClosed", "ntmSetClosed", "ntmBtnPressed",
+                 "renderNtm", "ntmStart"];
 const PAGE_FNS = ["flightWindow", "flightOwnM", "turnTimeFactor", "surveyStartT", "surveyDurH", "clockHMS", "dateHMS",
                   "fmtAge", "surgeWhen"];
 const SRC = [
@@ -432,7 +436,7 @@ r.ntmTick();
   check("7d. A CARD OF ITS OWN, not a part of the Alert card: hidden in the markup until an answer, its list, READ NOW, "
         + "SHOW ALL and the MSI map inside it and nothing of it left in the Alert card",
     () => aStart > 0 && nStart > aEnd && IDS.every((id) => (H.match(new RegExp('id="' + id + '"', "g")) || []).length === 1)
-          && IDS.filter((id) => id !== "ntmCard" && id !== "ntmReopen").every((id) => ntmHtml.includes('id="' + id + '"'))
+          && IDS.filter((id) => id !== "ntmCard" && id !== "ntmReopen" && id !== "ntmBtn").every((id) => ntmHtml.includes('id="' + id + '"'))
           && ntmHtml.includes('id="ntmHead"')
           && ntmHtml.includes('<span>NOTICES TO MARINERS</span>') && ntmHtml.includes('href="https://navcen.uscg.gov/msi"')
           && !/ntm/i.test(alertHtml) && !/NOTICES? TO MARINERS/i.test(alertHtml),
@@ -512,6 +516,81 @@ r.ntmTick();
 
   const s = makePage();
   s.ntmStart();
+
+  // 9. THE NTM CHIP (the operator, 2026-12-25: "Notice to Mariners has disappeared. Add a chip and card for it.").
+  // The card had not gone: in the controls window the Navigation and Engineering cards, sent there, lay over it, and
+  // the NOTICES pill stands only while the card is CLOSED, so nothing on the screen brought it back. The chip is a
+  // button of the control column, there whatever lies over the card or the pill.
+  const cs = {};
+  const c9 = makePage(cs);
+  const chip = c9.env.els.ntmBtn, cls = () => [...chip.classList.set].sort().join(" ");
+  c9.ntmStart();
+  c9.renderNtm(true);
+  const before = cls();                                    // no answer yet
+  c9.set({ ntmAns: { ...ANS([], true), source: "off" } }); c9.ntmFill(null);
+  const off = cls();
+  c9.set({ asv: { lat: LAT0, lon: LON0 }, ntmAns: ANS([ptN("old", 0, 2)], true) }); c9.ntmFill(null);
+  const up = cls();
+  c9.set({ ntmAns: ANS(items, true) }); c9.ntmFill(null);   // one of these is NEW
+  const upNew = cls();
+  c9.env.els.ntmClose.onclick();
+  const shutNew = cls();
+  check("9. THE NTM CHIP SAYS HOW THE CARD STANDS: lit while the card is up and not while it is closed; amber while a "
+        + "listed notice is NEW, card up or closed; dim while there is nothing to show - no answer yet, or the source off",
+    () => before === "none" && off === "none" && up === "on" && upNew === "new on" && shutNew === "new",
+    () => JSON.stringify({ before, off, up, upNew, shutNew }));
+
+  const ckey = c9.K.NTM_CLOSED_KEY, E9 = c9.env.els;
+  // a press on a chip the page never bound is no press: said in the check, not a throw of the suite's
+  const press = (el) => { if (typeof el.onclick !== "function") return false; el.onclick(); return true; };
+  const wired = press(chip);                               // closed -> up
+  const pressed1 = [E9.ntmCard.style.display, E9.ntmReopen.style.display, cs[ckey], cls()];
+  press(chip);                                             // up -> closed
+  const pressed2 = [E9.ntmCard.style.display, E9.ntmReopen.style.display, cs[ckey], cls()];
+  check("9b. PRESSED, IT SHOWS THE CARD OR PUTS IT AWAY, as the close button and the NOTICES pill do: the card and the "
+        + "pill change places, the choice is kept, and nothing is said",
+    () => wired && JSON.stringify(pressed1) === '["block","none","false","new on"]'
+          && JSON.stringify(pressed2) === '["none","block","true","new"]' && c9.env.notes.length === 0,
+    () => JSON.stringify({ wired, pressed1, pressed2, notes: c9.env.notes }));
+
+  const os = {};
+  const o9 = makePage(os); o9.ntmStart();
+  press(o9.env.els.ntmBtn);                                // no answer yet
+  const said0 = o9.env.notes.slice(), kept0 = os[o9.K.NTM_CLOSED_KEY];
+  o9.set({ ntmAns: { ...ANS([], true), source: "off" } }); o9.ntmFill(null);
+  press(o9.env.els.ntmBtn);                                // the source off
+  const said1 = o9.env.notes.slice(1), kept1 = os[o9.K.NTM_CLOSED_KEY];
+  check("9c. WITH NOTHING TO SHOW THE PRESS SAYS WHY AND CHANGES NOTHING: before the console has answered, and with "
+        + "its notices source off - each in its own words, the card still hidden and no choice stored",
+    () => JSON.stringify(said0) === '["Notices to Mariners: the console has not answered yet."]'
+          && JSON.stringify(said1) === '["Notices to Mariners: the notices source is off on this console."]'
+          && kept0 === undefined && kept1 === undefined && o9.env.els.ntmCard.style.display === "none",
+    () => JSON.stringify({ said0, said1, kept0, kept1 }));
+
+  // a console that does not answer is something to show: the card is up, saying so, and the chip works it
+  const es = {};
+  const e9 = makePage(es); e9.ntmStart();
+  e9.set({ asv: { lat: LAT0, lon: LON0 } });
+  e9.ntmTick(true); await flush(); await flush();          // no answer queued: the ask fails
+  const E = e9.env.els, eCls = () => [...E.ntmBtn.classList.set].sort().join(" ");
+  const errUp = [/did not answer/.test(e9.st.ntmErr || ""), E.ntmCard.style.display, eCls()];
+  press(E.ntmBtn);
+  const errShut = [E.ntmCard.style.display, E.ntmReopen.style.display, es[e9.K.NTM_CLOSED_KEY], eCls(), e9.env.notes.length];
+  check("9c2. A CONSOLE THAT DID NOT ANSWER IS SOMETHING TO SHOW - the card is up saying so and the chip lit - and the "
+        + "press puts that card away like any, saying nothing",
+    () => JSON.stringify(errUp) === '[true,"block","on"]' && JSON.stringify(errShut) === '["none","block","true","",0]',
+    () => JSON.stringify({ errUp, errShut, notes: e9.env.notes }));
+
+  const column = H.slice(H.indexOf('<div class="controls">'), H.indexOf("</div>", H.indexOf('<div class="controls">')));
+  const colIds = [...column.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  check("9d. IN THE PAGE: the chip is a button of the control column, between SRC and NAV, with a tooltip - the column "
+        + "is mirrored, so it is in the controls window and its press is relayed like any button's - and its two states "
+        + "have a style",
+    () => colIds.indexOf("ntmBtn") === colIds.indexOf("srcBtn") + 1 && colIds.indexOf("navBtn") === colIds.indexOf("ntmBtn") + 1
+          && /<button class="ctl small" id="ntmBtn" title="Show or hide the Notices to Mariners card: the notices in force near her and her plan\. Its edge is amber while a listed notice is new\.&#10;More: Operations manual 4\.7 Notices to Mariners">NTM<\/button>/.test(column)
+          && /#ntmBtn\.new\{border-color:var\(--warn\);\}/.test(H) && /#ntmBtn\.none\{opacity:\.5;\}/.test(H),
+    () => JSON.stringify(colIds));
+
   check("7e. A CHART PAGE STARTS IT from connect() - the tick every " + s.K.NTM_TICK_MS / 1000 + " s, and a first one once "
         + "the plan has loaded",
     () => /\n  ntmStart\(\);[^\n]*\n\}/.test(H.slice(H.indexOf("\nfunction connect("), H.indexOf("\nfunction connect(") + 2500))

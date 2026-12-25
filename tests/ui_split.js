@@ -314,6 +314,147 @@ check("22. a window RESIZE re-derives from the STORED layout, never the DOM",
         JSON.stringify({ chip, pill }));
 }
 
+// ── 26. WHICH CARD IS IN FRONT (2026-12-25) ───────────────────────────────────────────────────────────────
+// Every card of the controls window had one level, so of two that overlapped the one later in the page covered the
+// other for good. The Navigation and Engineering cards, sent to that window, took the two tiles after the Notices
+// card's and lay over its list: "Notice to Mariners has disappeared." Now a card that comes up, or is pressed, is
+// brought to the front and stays there, and a chip pressed for a card that is up but covered brings the card up
+// rather than closing it.
+{
+  const decl = (name) => { const i = H.indexOf("const " + name); if (i < 0) throw new Error("test setup: " + name + " not found");
+                           return H.slice(i, H.indexOf(";", i) + 1); };
+  const card = (sel, x, y, w, h) => ({ sel, style: { display: "block" }, dataset: { for: sel },
+    getBoundingClientRect: () => ({ left: x, top: y, right: x + w, bottom: y + h, width: w, height: h }) });
+  /** The page's stacking code over a list of cards, in page order. */
+  const world = (cards) => {
+    const document = { querySelectorAll: (q) => (q === ".uicard" ? cards : []),
+                       querySelector: (q) => { const m = /^\.uicard\[data-for='([^']+)'\]$/.exec(q); return m ? (cards.find((c) => c.sel === m[1]) || null) : null; } };
+    return new Function("document", decl("UICARD_Z") + "\nlet uiFrontStack = [];\n" + decl("UI_CHIP_CARDS") + "\n"
+      + grab("uiCardFront") + "\n" + grab("uiCardCovered") + "\n" + grab("uiChipFronts")
+      + "\nreturn { uiCardFront, uiCardCovered, uiChipFronts, UI_CHIP_CARDS, UICARD_Z, UICARD_FRONT_Z };")(document);
+  };
+  const z = (cards) => cards.map((c) => c.style.zIndex === undefined ? "-" : c.style.zIndex);
+
+  // the order a press makes: the latest on top, the ones before it in the order they were brought up, the rest as ruled
+  const a = card("#a", 0, 0, 100, 100), b = card("#b", 0, 0, 100, 100), c = card("#c", 0, 0, 100, 100), d = card("#d", 0, 0, 100, 100);
+  const s = world([a, b, c, d]);
+  s.uiCardFront(a); s.uiCardFront(b); s.uiCardFront(c);
+  const first = z([a, b, c, d]);
+  s.uiCardFront(a);
+  const again = z([a, b, c, d]);
+  s.uiCardFront(a);
+  const twice = z([a, b, c, d]);
+  check("26. A CARD BROUGHT TO THE FRONT IS ABOVE EVERY OTHER, and the ones brought up before it keep their order under "
+        + "it: three in turn stand 21, 22, 23; the first again goes on top and the other two close up; a card nobody "
+        + "touched keeps the rule's level",
+        s.UICARD_Z === 20 && s.UICARD_FRONT_Z === 21 && JSON.stringify(first) === '[21,22,23,"-"]'
+        && JSON.stringify(again) === '[23,21,22,"-"]' && JSON.stringify(twice) === '[23,21,22,"-"]',
+        JSON.stringify({ first, again, twice }));
+
+  // what "covered" is
+  const under = card("#ntmCard", 100, 100, 300, 200), later = card("#navCard", 150, 150, 200, 200);
+  const apart = card("#engCard", 500, 100, 100, 100), touching = card("#rocPanel", 400, 100, 100, 100);
+  const earlier = card("#pathPanel", 50, 50, 200, 200), hidden = card("#tilesPanel", 100, 100, 300, 200);
+  hidden.style.display = "none";
+  const w1 = world([earlier, under, later, apart, touching, hidden]);
+  const plain = { under: w1.uiCardCovered(under), later: w1.uiCardCovered(later), apart: w1.uiCardCovered(apart), earlier: w1.uiCardCovered(earlier) };
+  const w2 = world([earlier, under, apart, touching, hidden]);          // nothing later lies over it
+  const clear = w2.uiCardCovered(under);
+  const w3 = world([earlier, under, later]);
+  w3.uiCardFront(under);
+  const fronted = { under: w3.uiCardCovered(under), later: w3.uiCardCovered(later) };
+  check("26b. A CARD IS COVERED BY ONE THAT IS SHOWING, OVERLAPS IT AND STANDS ABOVE IT - a higher level, or the same "
+        + "level and later in the page: not by a card apart from it, one whose edge only touches its own, one earlier "
+        + "in the page, or one that is hidden; and once it is brought to the front, the card that covered it is the "
+        + "one covered",
+        plain.under === true && plain.later === false && plain.apart === false && plain.earlier === true && clear === false
+        && fronted.under === false && fronted.later === true,
+        JSON.stringify({ plain, clear, fronted }));
+
+  // the chip: brings a covered card up and ends the press; otherwise the press goes on to the chart
+  const under4 = card("#ntmCard", 100, 100, 300, 200), later4 = card("#navCard", 150, 150, 200, 200);   // a window of its own
+  const w4 = world([earlier, under4, later4]);
+  const took = w4.uiChipFronts("ntmBtn"), after = z([earlier, under4, later4]), nowCovered = w4.uiCardCovered(under4);
+  const second = w4.uiChipFronts("ntmBtn");                      // in front now: the press is the chart's, to close it
+  const shut = card("#ntmCard", 100, 100, 300, 200); shut.style.display = "none";
+  const later5 = card("#navCard", 150, 150, 200, 200);
+  const w5 = world([shut, later5]);
+  const closed = w5.uiChipFronts("ntmBtn"), untouched = z([shut, later5]);
+  const others = [w4.uiChipFronts("aisBtn"), w4.uiChipFronts("clear"), w4.uiChipFronts("srcBtn"), w4.uiChipFronts(undefined)];
+  const relay = H.slice(H.indexOf('document.addEventListener("click", e=>{ if(!e.isTrusted) return;'));
+  const asks = relay.indexOf("if(uiChipFronts(el.id)){ e.stopImmediatePropagation(); return; }");
+  const posts = relay.indexOf('uiBus.postMessage({t:"ev", kind:"click", id:el.id});');
+  check("26c. A CHIP PRESSED FOR A CARD THAT IS UP BUT COVERED BRINGS THE CARD TO THE FRONT, AND THE PRESS ENDS THERE: "
+        + "relayed, it would close the card. A card in front, a card that is closed, a chip with no card of its own "
+        + "and a card not in this window are the chart's press as before; the relay asks before it sends",
+        took === true && JSON.stringify(after) === '["-",21,"-"]' && nowCovered === false && second === false
+        && closed === false && JSON.stringify(untouched) === '["-","-"]' && others.every((x) => x === false)
+        && asks > 0 && posts > asks,
+        JSON.stringify({ took, after, nowCovered, second, closed, untouched, others, asks, posts }));
+
+  // every chip named has a button in the column and a card the controls window wraps
+  const chips = w4.UI_CHIP_CARDS;
+  const column = H.slice(H.indexOf('<div class="controls">'), H.indexOf("</div>", H.indexOf('<div class="controls">')));
+  const strays = Object.keys(chips).filter((id) => !new RegExp('<button class="ctl small" id="' + id + '"').test(column) || !titles.includes(chips[id]));
+  // THE CARD EACH BUTTON WORKS, read off the page's own bindings: the first card the button's click handler names; the
+  // Navigation and Engineering cards from STATUS_CARDS, which pairs each with its button; the NTM chip's from the
+  // card its handler's ntmSetClosed shows through renderNtm. A chip named for another's card would raise the wrong one.
+  const works = {};
+  for (const id of ["linesBtn", "tilesBtn", "srcBtn", "rocBtn"]) {
+    const bound = '$("#' + id + '").onclick =', i = H.indexOf(bound);
+    works[id] = i < 0 ? null : ((/\$\("(#[A-Za-z]+)"\)/.exec(H.slice(i + bound.length, i + bound.length + 300)) || [])[1] || null);
+  }
+  for (const m of block("STATUS_CARDS").matchAll(/card: "(#[A-Za-z]+)", btn: "#([A-Za-z]+)"/g)) works[m[2]] = m[1];
+  if (/ntmSetClosed\(!ntmClosed\(\)\);/.test(grab("ntmBtnPressed")) && /if\(chip\) chip\.onclick = ntmBtnPressed;/.test(grab("ntmStart")))
+    works.ntmBtn = (/const card = \$\("(#[A-Za-z]+)"\)/.exec(grab("renderNtm")) || [])[1] || null;
+  const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
+  check("26d. every chip named for a card is a button of the control column, its card is one the controls window "
+        + "wraps, and it is the card that button works on the chart: NTM, NAV, ENG, TILES, SRC, LINES and ROC",
+        strays.length === 0 && Object.keys(chips).length === 7 && sorted(chips) === sorted(works),
+        JSON.stringify({ chips, works, strays }));
+
+  // a card that COMES UP is in front; the window's first sync fronts nothing
+  const panels = { "#ntmCard": { shown: true }, "#navCard": { shown: false } };
+  const wraps = { "#ntmCard": { style: {}, front: 0 }, "#navCard": { style: {}, front: 0 } };
+  for (const sel in panels) panels[sel].closest = () => wraps[sel];
+  const fronts = [];
+  const sync = new Function("UIROLE", "UI_CARD_TITLES", "document", "getComputedStyle", "uiCardFront",
+    grab("syncUICards") + "\nreturn syncUICards;")("controls", { "#ntmCard": "Notices", "#navCard": "Navigation", "#gone": "Gone" },
+    { querySelector: (q) => panels[q] || null }, (p) => ({ display: p.shown ? "block" : "none" }), (cardEl) => fronts.push(cardEl));
+  sync();
+  const firstSync = [wraps["#ntmCard"].style.display, wraps["#navCard"].style.display, fronts.length];
+  sync();
+  const steady = fronts.length;
+  panels["#navCard"].shown = true; sync();                       // sent to the controls window: it comes up
+  const cameUp = [wraps["#navCard"].style.display, fronts.length, fronts[0] === wraps["#navCard"]];
+  panels["#ntmCard"].shown = false; sync();
+  panels["#ntmCard"].shown = true; sync();                       // closed, and opened again
+  const reopened = [wraps["#ntmCard"].style.display, fronts.length, fronts[1] === wraps["#ntmCard"]];
+  check("26e. A CARD THAT COMES UP IS BROUGHT TO THE FRONT - one sent to this window, one closed and opened again - "
+        + "and nothing is at the window's first sync or while a card just stays up",
+        JSON.stringify(firstSync) === '["block","none",0]' && steady === 0
+        && JSON.stringify(cameUp) === '["block",1,true]' && JSON.stringify(reopened) === '["block",2,true]',
+        JSON.stringify({ firstSync, steady, cameUp, reopened }));
+
+  // a card pressed anywhere, or dragged by its grip, comes to the front and is left there at the drop
+  const handlers = {};
+  const grip = { addEventListener: (t, f) => { handlers["grip:" + t] = f; } };
+  const dragged = { style: { zIndex: "" }, dataset: { storedLeft: "1px", storedTop: "2px" }, getBoundingClientRect: () => ({ left: 10, top: 10 }) };
+  const pressedOn = [], docH = {};
+  new Function("document", "placeUICard", "saveUILayout", "uiCardFront", grab("makeUIDraggable") + "\nreturn makeUIDraggable;")(
+    { addEventListener: (t, f) => { docH[t] = f; }, removeEventListener: (t) => { delete docH[t]; } },
+    () => {}, () => { pressedOn.push("saved"); }, (cardEl) => { pressedOn.push("front"); cardEl.style.zIndex = 23; })(dragged, grip);
+  handlers["grip:mousedown"]({ button: 0, preventDefault() {}, clientX: 20, clientY: 20 });
+  const during = dragged.style.zIndex;
+  docH.mouseup();
+  const dropped = dragged.style.zIndex;
+  check("26f. A CARD DRAGGED BY ITS GRIP IS IN FRONT WHILE IT MOVES AND WHERE IT IS DROPPED (it fell back to the rule's "
+        + "level at the drop before, under whatever lay there); and a press anywhere on a card brings it to the front",
+        during === 23 && dropped === 23 && JSON.stringify(pressedOn) === '["front","saved"]'
+        && /card\.addEventListener\("mousedown", \(\) => uiCardFront\(card\), true\);/.test(WRAP),
+        JSON.stringify({ during, dropped, pressedOn }));
+}
+
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

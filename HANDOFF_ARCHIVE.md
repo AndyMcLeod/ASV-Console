@@ -18,6 +18,80 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — THE RUDDER ANGLE ON THE NAVIGATION CARD, THE STATUS BAR ON ONE LINE, AND THE NOTICES CARD FOUND AGAIN
+
+The operator's words, three messages: "Add rudder angle value to Navigation card", "Compress ASV Status bar to one line
+if possible." and "Notice to Mariners has disappeared. Add a chip and card for it." Made from master `9491265` on the
+branch `feat/nav-rudder`.
+
+**1. The rudder angle.** The Navigation card has a Rudder row after COG: whole degrees and the side the rudder is put
+over to (`12° stbd`, `3° port`, `0°`), `--` where the frame carries no angle (`rudderSay`, written by `onState` to
+`#p_rudder`). The simulator has no rudder; it turns the heading itself. `SimVcu._steer` now makes that turn at both
+places `tick` steered (the leg-follower and the station-keeping re-approach), and keeps the share of the hull's turn
+rate the tick used, -1 to 1 (`_helm`, put amidships at the start of every tick). The frame's `rudder_deg` is that share
+of the vessel file's rudder limit, positive to starboard, so full rudder is her turning at her turn rate. The limit is
+a new OPTIONAL block of the vessel file, `maneuvering.rudder` (`max_deg` above 0 and at most 90, `measured`, `source`),
+checked by `validate_vessel` and derived again in `apply_vessel` on every switch (`RUDDER_MAX_DEG`). All four shipped
+files declare one, `measured: false`: 35 degrees, and 30 for BEN's waterjet nozzle. A file with no block reports
+`rudder_deg` as null. The session record's 1 Hz trace carries it (`TELEM_FIELDS`). The Navigation card is a row
+taller for it (175 px), so the Engineering card's first place moved from 262 to 276 px: left at 262, the Navigation
+card's last row lay under it, which showed when the figures were re-made. `tests/status_cards.js` 3b ties that place to
+the card's measured height and its count of rows, so a row added later fails until the card is measured again.
+
+**2. The status bar.** The bar was a column of two rows. It is a wrapping row of the same two groups now, the readouts
+packed from the right by `margin-left:auto`, so they share a line where the window holds both and go down a line, as
+one block and at the same place across the window, where it does not. One line needs the two widths side by side:
+about 1,720 px with one station window's pill showing, about 1,870 px with all three, and a warning's own width more.
+**So it is one line on a 1,920 px screen and still two on this PC's own 1,536 px screen** (1,920 by 1,200 at 125%). One
+line there would mean cutting about 190 px of content - the UNITS, TIME and POS labels, narrower pickers, a shorter
+brand or Playback button - and nothing was cut: that is his call. The cards still start at 96 px.
+
+**3. Notices to Mariners.** The card had not gone, and his console's notices source was healthy (6,170 items, read
+minutes before). In the controls window every card had one level, so of two that overlapped the one later in the page
+covered the other; the Navigation and Engineering cards of 2026-12-24, sent to that window, took the two cascade places
+after the Notices card's and lay over its list. The NOTICES pill stands only while the card is CLOSED, so nothing on
+the screen brought it back. Reproduced on a scratch console with a fresh layout. Two changes. **A chip**: `NTM` in the
+button column, between SRC and NAV, shows and hides the card (`ntmBtnPressed`); `renderNtm` lights it while the card is
+up, ambers its edge while a listed notice is NEW and dims it with nothing to show, when a press says why (no answer
+yet, or the source off) and stores no choice. The pill is kept. **Which card is in front in the controls window**: a
+card that comes up (`syncUICards`), or is pressed or dragged, is brought to the front and stays there (`uiCardFront`,
+a stack of levels above the rule's); and a chip pressed there for a card that is up but covered brings the card to the
+front, the click not relayed to the chart, where it would have closed the card he pressed the chip to see
+(`uiCardCovered`, `uiChipFronts`, `UI_CHIP_CARDS`: NTM, NAV, ENG, TILES, SRC, LINES, ROC).
+
+**Decisions taken for him, each one line to change.** The rudder angle is a reading of the simulator's turn, not a
+model of a rudder, and the limits are usual figures nobody measured. Rudder sits after COG. The chip is named NTM and
+the pill stays. A dragged card stays in front where it is dropped (it fell back to the common level before). Nothing
+was changed about stacking on the chart window.
+
+**Checks.** New suite `tests/rudder_angle.py` (16). `tests/status_cards.js` (28: 1 and 4 brought up to date, 1b new),
+`tests/status_bar.js` (11: 1 and 5 rewritten for the wrapping row, 1b lays the two measured widths out),
+`tests/ntm_alert.js` (39: 9-9d new) and `tests/ui_split.js` (34: 26-26f new). 72 mutants in sidecar copies, one change
+each: 18 of the console's rudder, 8 of the card's, 13 of the chip, 24 of the stacking, 6 of the bar's rules, 3 of the
+Engineering card's first place. 71 killed, each by a named check. One first survived and got a check: a chip named for
+another's card (26d now reads each pairing off the page's own bindings). One cannot change a result: the helm taken
+from the turn wanted instead of the turn made is the arithmetic of `_turn_toward` itself. The card and bar mutants were
+first scored by a crash of the suite, not a check (the sidecar named by a relative path, which `ASV_APP` cannot be),
+and were run again; a kill is read by the name of the check that failed.
+
+**Measured live** (scratch console, the worktree's code). The bar: one line, 40 px tall, at 1,920 and 1,740 px; two
+lines, 67 px, at 1,700, 1,600, 1,536 and 1,000 px, the readouts' right edge 14 px from the window's on either; 123 px
+at 700 px, each group wrapping inside itself as before. The rudder: `rudder_deg` 35.0 through the first turn of a
+Go-To, then -1.0 to -3.4 holding her course against the weather, the card reading `1° port`. The controls window, both
+new cards sent to it over the Notices card: NTM pressed brought the Notices card to the front and left it open, the
+next press closed it, the third opened it in front.
+
+**Documents.** Operations manual 3.3, 4.2, 4.7, 4.8, 15.3.1 and 16.4 (no heading renamed); technical manual 4.1 (the
+rudder block), 6.1 (the cards table and a paragraph on the controls window's stacking), 11 (the trace) and the suites'
+entries; the Quick Start's map (the Navigation card's row, and NTM in the button column's, which `tests/doc_buttons.js`
+6 asked for); README, README_SIM and the hook's advice. Figures re-made: `navigation-card.png`, `chart-window.jpg` (the
+Notices card closed to its pill, so the chart shows) and `controls-window.jpg`.
+
+**Not done, and not looked at.** No figure of the bar on one line: a 1,920 px capture is too small to read on a page.
+On the chart window, in a window narrower than about 1,550 px, the Notices card's first place overlaps the Navigation
+card's (Notices on top); the chart's cards kept their stacking. A real link reports no rudder angle: `RealVcu` has no
+telemetry codec. Whether 35 and 30 degrees are right for these hulls is for a drawing or a log to say.
+
 ## 2026-12-24 — GUI CLEANING: THE TILES IN ONE PLACE, THE NAVIGATION AND ENGINEERING CARDS, AND CHART TILES THAT COME
 
 The operator's words, one message of four parts: "GUI Cleaning. 1. Survey tiles now appear in 3 places taking up

@@ -23,6 +23,11 @@
   "maneuvering": {
     "max_turn_rate_deg_s": 60,
     "steering_settle_s": 1.5,
+    "rudder": {
+      "max_deg": 35,
+      "measured": false,
+      "source": "NOT MEASURED: 35 degrees each way, a usual hard-over limit, stands until her own steering's is read. The simulator turns her heading itself and reports the share of her turn rate in use, of this limit."
+    },
     "approach_m": 2.0,
     "lookahead_m": 3.0,
     "arrival_radius_m": 2.0,

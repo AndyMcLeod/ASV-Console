@@ -40,6 +40,11 @@
   "maneuvering": {
     "max_turn_rate_deg_s": 25,
     "steering_settle_s": 2.5,
+    "rudder": {
+      "max_deg": 30,
+      "measured": false,
+      "source": "NOT MEASURED: she steers by the nozzle of her waterjet, and 30 degrees each way is a usual limit for one; hers has not been read off a drawing or a log. The simulator turns her heading itself and reports the share of her turn rate in use, of this limit."
+    },
     "approach_m": 2.0,
     "lookahead_m": 8.0,
     "arrival_radius_m": 2.0,

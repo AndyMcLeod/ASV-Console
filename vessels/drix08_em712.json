@@ -52,6 +52,11 @@
   "maneuvering": {
     "max_turn_rate_deg_s": 20,
     "steering_settle_s": 4.0,
+    "rudder": {
+      "max_deg": 35,
+      "measured": false,
+      "source": "NOT MEASURED: 35 degrees each way is the usual hard-over limit of a single rudder abaft a propeller; hers has not been read off a drawing, and her logged rudder angles have not been read. The simulator turns her heading itself and reports the share of her turn rate in use, of this limit."
+    },
     "approach_m": 4.0,
     "lookahead_m": 20.0,
     "arrival_radius_m": 4.0,

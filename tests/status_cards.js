@@ -12,12 +12,13 @@
 // progress. What the world stands in for is what that code only reads or calls: the stored choices, the elements,
 // showPanel and the drag registration.
 //
-//   1      the Navigation card's six readings, in their order, each in the page once and on no other surface
+//   1      the Navigation card's seven readings, in their order, each in the page once and on no other surface
+//   1b     the Rudder row: the angle in whole degrees with its side, amidships, and a link that reports none
 //   2-2c   the Engineering card's gauge, readings and settings, likewise; each still bound by its id; the shaft row
 //          hidden until a frame carries a shaft
 //   3-3b   a card that can go to the controls window: mirrored, wrapped, resizable; in one place at a time by its own
 //          choice; its place on the chart
-//   4      the NAV and ENG buttons, last in the control column
+//   4      the NAV and ENG buttons, last in the control column (the NTM chip before them: tests/ntm_alert.js 9-9d)
 //   5-5f   open until closed: the default, the button, the x, a choice kept, a change in another window followed, and
 //          each card dragged by its head with its right anchor released
 //   5g-5j  on the chart until sent to the controls window: the default, the switch and what it sends, with no other
@@ -90,13 +91,13 @@ const labels = (html) => [...html.matchAll(/<(?:span class="vk"[^>]*|label|div c
 console.log("The Navigation and Engineering cards:");
 
 // ── 1. the Navigation card ─────────────────────────────────────────────────────────────────────────────────────────
-const NAV_IDS = ["p_sog", "p_hdg", "p_cog", "p_pitch", "p_roll", "v_set"];
-check("1. THE NAVIGATION CARD HOLDS HER SPEED AND COURSE OVER THE GROUND, HEADING, PITCH, ROLL AND THE SET, in that order "
+const NAV_IDS = ["p_sog", "p_hdg", "p_cog", "p_rudder", "p_pitch", "p_roll", "v_set"];
+check("1. THE NAVIGATION CARD HOLDS HER SPEED AND COURSE OVER THE GROUND, HEADING, RUDDER ANGLE, PITCH, ROLL AND THE SET, in that order "
       + "under their labels: each reading keeps its id, is in the page once, and is on no other surface - not the top "
       + "status bar, not the Mission Status card",
       () => BAR.length > 0 && VCARD.length > 0 && PATH.length > 0
             && same(idsIn(NAV), ["navCard", "navHead", "navWhere", "navClose", "navBody"].concat(NAV_IDS))
-            && same(labels(NAV), ["SOG", "HDG", "COG", "Pitch", "Roll", "Set / crab"])
+            && same(labels(NAV), ["SOG", "HDG", "COG", "Rudder", "Pitch", "Roll", "Set / crab"])
             && NAV_IDS.every(once) && strays(NAV_IDS).length === 0
             && NAV_IDS.every((id) => new RegExp('<span class="vv" id="' + id + '"[^>]*>--</span>').test(NAV)),
       () => J({ ids: idsIn(NAV), labels: labels(NAV), twice: NAV_IDS.filter((id) => !once(id)), strays: strays(NAV_IDS) }));
@@ -156,18 +157,41 @@ check("2c. THE SHAFT ROW IS HIDDEN UNTIL A FRAME CARRIES A SHAFT: its markup sta
   const px = (css, prop) => +((new RegExp("(?:^|;)" + prop + ":(\\d+)px").exec(css) || [])[1]);
   const z = (css) => +((/z-index:(\d+)/.exec(css) || [])[1]);
   const nav = rule(".navcard"), eng = rule(".engcard");
+  // THE NAVIGATION CARD'S HEIGHT, MEASURED in a browser at its seven rows with the set's on two lines. A layout cannot
+  // be run here, so the figure is tied to the count of rows: a row added to the card fails this until the card is
+  // measured again and the Engineering card's first place moved under its new foot. (The Rudder row was added with
+  // the Engineering card left at 262 px, and the Navigation card's last row lay under it.)
+  const NAV_ROWS_MEASURED = 7, NAV_CARD_PX = 175;
   check("3b. ON THE CHART THEY STAND IN A COLUMN LEFT OF MISSION STATUS, UNDER THE CARDS THAT CARRY WARNINGS: both anchored "
         + "to the right at the same inset, wider than Mission Status's own place (64 px in, 196 px wide), Navigation at "
-        + "the cards' 96 px and Engineering below it, and drawn under the Alerts, Notices and Mission Status cards",
+        + "the cards' 96 px and Engineering clear of its foot (" + NAV_CARD_PX + " px tall at " + NAV_ROWS_MEASURED
+        + " rows), and drawn under the Alerts, Notices and Mission Status cards",
         () => px(nav, "right") === px(eng, "right") && px(nav, "right") >= 64 + 196 && px(nav, "top") === 96
-              && px(eng, "top") > px(nav, "top") + 100 && z(rule(".statcard")) < z(rule(".vcard")) && z(rule(".statcard")) > 0,
-        () => J({ nav, eng, statcard: rule(".statcard"), vcardZ: z(rule(".vcard")) }));
+              && labels(NAV).length === NAV_ROWS_MEASURED && px(eng, "top") >= px(nav, "top") + NAV_CARD_PX
+              && px(eng, "top") <= px(nav, "top") + NAV_CARD_PX + 12
+              && z(rule(".statcard")) < z(rule(".vcard")) && z(rule(".statcard")) > 0,
+        () => J({ nav, eng, rows: labels(NAV).length, statcard: rule(".statcard"), vcardZ: z(rule(".vcard")) }));
+}
+
+// ── 1b. the Rudder row (the operator, 2026-12-25: "Add rudder angle value to Navigation card") ───────────────────
+// The frame's rudder_deg is positive to starboard (asv_console.py SimVcu, tests/rudder_angle.py). The card says whole
+// degrees and the side the rudder is put over to, so no sign has to be remembered at a glance.
+{
+  const rudderSay = new Function(grab("rudderSay") + "\nreturn rudderSay;")();
+  const said = [12.4, -12.6, 35, -35, 0.4, -0.4, 0, 0.5, -0.5].map(rudderSay);
+  const none = [null, undefined, NaN, Infinity, -Infinity, "5", {}].map(rudderSay);
+  const writes = (grab("onState").match(/\$\("#p_rudder"\)\.textContent = rudderSay\(st\.rudder_deg\);/g) || []).length;
+  check("1b. THE RUDDER ROW SAYS WHOLE DEGREES AND THE SIDE - stbd for an angle above zero, port for one below - 0 with "
+        + "no side within half a degree of amidships, and -- for a frame that carries no angle; written from every frame, once",
+        () => same(said, ["12° stbd", "13° port", "35° stbd", "35° port", "0°", "0°", "0°", "1° stbd", "1° port"])
+              && none.every((t) => t === "--") && writes === 1,
+        () => J({ said, none, writes }));
 }
 
 // ── 4. the buttons ─────────────────────────────────────────────────────────────────────────────────────────────────
 check("4. NAV AND ENG ARE THE LAST TWO BUTTONS OF THE CONTROL COLUMN, each a button with a tooltip - the column is "
       + "mirrored, so both are in the controls window too",
-      () => same(idsIn(CONTROLS), ["aisBtn", "rocBtn", "clear", "linesBtn", "tilesBtn", "srcBtn", "navBtn", "engBtn"])
+      () => same(idsIn(CONTROLS), ["aisBtn", "rocBtn", "clear", "linesBtn", "tilesBtn", "srcBtn", "ntmBtn", "navBtn", "engBtn"])
             && /<button class="ctl small" id="navBtn" title="[^"]+">NAV<\/button>/.test(CONTROLS)
             && /<button class="ctl small" id="engBtn" title="[^"]+">ENG<\/button>/.test(CONTROLS),
       () => J(idsIn(CONTROLS)));
@@ -380,6 +404,7 @@ function world(stored, peer) {
     ["the NAV button", CONTROLS, 'id="navBtn" title="Show or hide the Navigation card: her speed and course over the ground, her heading, pitch and roll, and the set with her crab angle.' + MORE_NAV + '">NAV<'],
     ["the ENG button", CONTROLS, 'id="engBtn" title="Show or hide the Engineering card: fuel or battery, shaft, RTH point and the speeds she is run at. Its edge is magenta under the energy override, amber or red on low fuel.' + MORE_ENG + '">ENG<'],
     ["the course's tip", NAV, 'title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line).' + MORE_NAV + '"><span class="vk">COG</span>'],
+    ["the rudder's tip", NAV, 'title="Rudder angle, and the side it is put over to. In the simulator it is the share of her turn rate in use, of the rudder limit in the vessel file.' + MORE_NAV + '"><span class="vk">Rudder</span>'],
     ["the pitch's tip", NAV, 'title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most).' + MORE_NAV + '"><span class="vk">Pitch</span>'],
     ["the roll's tip", NAV, 'title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most).' + MORE_NAV + '"><span class="vk">Roll</span>'],
     ["the current row names the Navigation card's set", VCARD, "A model prediction: the Navigation card's Set / crab is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea"],
@@ -392,7 +417,7 @@ function world(stored, peer) {
     ["the override's note", H, '+ "(the Engineering card\'s RTH point row says what it watches).");'],
   ];
   const missing = WORDS.filter(([, where, text]) => !where.includes(text)).map(([what]) => what);
-  check("9. THE WORDS, one exact list: the two cards' heads with their switch and their x, the two buttons, the three tips that came off the "
+  check("9. THE WORDS, one exact list: the two cards' heads with their switch and their x, the two buttons, the rudder's tip, the three tips that came off the "
         + "top status bar and now name the Navigation card's section, the Mission Status card's Current row naming the "
         + "Navigation card's set, the Survey tab's section renamed 'Lead and turns', every Time row saying the Transit "
         + "speed is the Engineering card's, and the override's note naming the Engineering card's RTH point row - and "

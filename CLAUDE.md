@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-24)
+## Where things stand (2026-12-25)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -261,12 +261,23 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   page opened it (`tilesCardWanted`, `tileNeedCheck`, `tilesCardSettle`, `tests/tile_card.js` 10d-11k). **Two cards**:
   NAVIGATION (`#navCard`: SOG, HDG, COG, Pitch, Roll, Set / crab) and ENGINEERING (`#engCard`: the energy pill, Shaft,
   Fuel, RTH point, and the speeds - Survey, Turn, Transit, No-wake, Harbor kn and Harbor m - set nowhere else). Every
-  element kept its id; the top bar's lower row holds POS, HOME, WPT, UNITS and TIME. NAV and ENG show and hide them,
+  element kept its id; the top bar's readouts are POS, HOME, WPT, UNITS and TIME. NAV and ENG show and hide them,
   and with a controls window open each stays on the chart until sent with TO CONTROLS (`STATUS_CARDS`,
   `statusCardWhere`, `engBtnState`, `tests/status_cards.js`). **A chart tile that has not come**: the console answers
   a tile request within 2 s (503 with why) and reads on behind on 6 threads, a slow tile no longer marks NOAA down,
   and the page asks again and shows the coarser chart meanwhile (`tile_for_page`, `static/js/maptiles.js`,
   `tests/tile_route.py`, `tests/map_tiles.js`).
+- **2026-12-25: the rudder angle, the status bar on one line, and the Notices card found again** (the operator's three
+  messages are in the archive's entry; on `feat/nav-rudder`, not yet merged). **Rudder** on the Navigation card: whole
+  degrees and the side, from the frame's `rudder_deg` - in the simulator the share of her turn rate in use
+  (`SimVcu._steer`), of the vessel file's optional `maneuvering.rudder.max_deg` (35, 35, 35 and 30 degrees, none
+  measured); `--` with no limit (`rudderSay`, `tests/rudder_angle.py`, `tests/status_cards.js` 1b). **The status bar is
+  one line where the window holds its two groups** - about 1,720 px with one station pill, so a 1,920 px screen but not
+  a 1,536 px one - and two lines otherwise, the readouts packed from the right on either (`tests/status_bar.js` 1-1b).
+  **The `NTM` chip** in the button column shows and hides the Notices card, lit, amber or dim as the card stands
+  (`ntmBtnPressed`, `tests/ntm_alert.js` 9-9d). The card had been buried in the controls window under the two new
+  cards: **there the card last touched is in front now**, and a chip pressed for a covered card raises it instead of
+  closing it (`uiCardFront`, `uiChipFronts`, `tests/ui_split.js` 26-26f).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
