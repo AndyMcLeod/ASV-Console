@@ -18,6 +18,38 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — AN AREA MAY BE CUT INTO 200 TILES, AND THE REFUSAL PAST THAT SAYS WHY
+
+The operator, 2026-12-25: "The currently running instance shows the bounded area, but will not tile because of fuel
+change confusion. While requesting tile function, I get: 'no cut of The survey area into 100 tiles or fewer leaves
+every tile inside one tank (it takes about 23 tanks as it stands). Widen the line spacing, set a HOME nearer the area,
+or cut the area into parts and tile each.' Repair this issue. Ask questions if needed." Made on the branch
+`fix/tile-cap-and-words`, in a worktree of its own, from master `844424e`.
+
+**What it was.** Nothing was wrong with the fuel figures. The area on the card (read from the running console's saved
+mission, never changed) was a ring of 5,985 corners, 106 km by 134 km, lying 75 to 185 km from HOME, with the diesel
+hull's 250 L tank (200 L a sortie may spend). Put through `planTiles` offline, its lines and turns burn about 23 tanks
+at the spacing asked, but every sortie spends 31% to 54% of its fuel on the way out and back, and the grid is sized by
+its worst tile: the area takes 82 to 129 tiles by line direction and Transit speed. The cap was 100 (the overnight
+work's own choice), so it was refused, in words that named 23 tanks beside a limit of 100 and so read as a fault.
+
+**What it is now.** `TILING.MAX_TILES` is 200, the size of an area list (`AREA_LIST_MAX`), so the page's own check that
+the list can hold the tiles still stands behind it. The refusal past 200 carries `workShare` (the lines' and turns'
+fuel in sorties' worth), `nearShare` and `farShare` (the way out and back to the area's nearest and farthest corner,
+as a share of one sortie's fuel), and says: "takes more than 200 sorties from this HOME. Its lines and turns burn about
+23 tanks, and on every sortie the way out and back takes 31% to 54% of what one tank gives."
+
+**Not changed.** The grid is still uniform, sized by its worst tile; a cut with larger tiles near HOME would make
+fewer, and is not attempted. The Tiles card lists up to 200 rows as it listed 100.
+
+**Checked.** `tests/survey_tiles.js` 3i, 3i1, 3i2 and 5e (83 checks), with 8 mutants of the module on a sidecar copy,
+each caught (one survived the first run - the near way counted one way only - and got 3i1). His own area through the
+changed module offline: 82 tiles at 400 m and 000, 126 at 400 m and 090, 161 at 200 m and 000, and the new refusal at
+100 m. Not tried in his running page: it serves master's files, and takes the change at a reload once this is merged.
+
+**Files:** `static/js/surveytiles.js`, `tests/survey_tiles.js`, `README.md`, the operations manual (9.3.5, When an
+area is not tiled).
+
 ## 2026-12-25 — THE RUDDER ANGLE ON THE NAVIGATION CARD, THE STATUS BAR ON ONE LINE, AND THE NOTICES CARD FOUND AGAIN
 
 The operator's words, three messages: "Add rudder angle value to Navigation card", "Compress ASV Status bar to one line

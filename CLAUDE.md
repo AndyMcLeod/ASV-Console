@@ -215,7 +215,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-21: a large survey area cut into tiles of one tank each** (the operator's words are in the archive's
   entry; merged to master from `feat/survey-tiles` at his word). The Area row's Tile cuts the bounded area
   on the card into the fewest tiles she can leave HOME for, survey and come home from on one tank (10% in hand beyond
-  the reserve, 600 lines, half the route limit's waypoints, 100 tiles at most), in bands of whole lines cut across where that makes fewer tiles: rectangles laid to the lines. **A
+  the reserve, 600 lines, half the route limit's waypoints, 200 tiles at most), in bands of whole lines cut across where that makes fewer tiles: rectangles laid to the lines. **A
   tile keeps the line direction it was cut at** (2026-12-24: `tile.dir` / `dir_lat`, `bearingAtLat`, `tileDirOnCard`;
   `areaLoad` lays its lines at it, Shortest is refused for a tile, Tile is refused while Shortest searches; 3n-3p,
   6s-6v, `tests/line_direction.js` 16t). The rows-only cut of 2026-12-23 was a misreading and is reverted (`2a7596f`, merged); the tiles are
@@ -279,6 +279,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`ntmBtnPressed`, `tests/ntm_alert.js` 9-9d). The card had been buried in the controls window under the two new
   cards: **there the card last touched is in front now**, and a chip pressed for a covered card raises it instead of
   closing it (`uiCardFront`, `uiChipFronts`, `tests/ui_split.js` 26-26f).
+- **2026-12-25: an area may be cut into 200 tiles, and the refusal past that says why** (the operator: Tile refused a
+  bounded area with "it takes about 23 tanks as it stands"; nothing was wrong with the fuel).
+  The area lay 75 to 185 km from HOME, so each sortie spent 31% to 54% of its fuel on the way out and back and the 23
+  tanks of lines took 82 to 129 tiles, past the old cap of 100. `TILING.MAX_TILES` is 200, the area list's own size,
+  and the refusal gives the lines' tanks and the way's share (`workShare`, `nearShare`, `farShare`,
+  `tests/survey_tiles.js` 3i-3i2, 5e).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

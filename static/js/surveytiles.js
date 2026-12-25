@@ -44,8 +44,9 @@ export const TILING = Object.freeze({
   /** The share of the console's route limit a tile's estimated waypoints may reach: the approach, the detours and
    *  Punch Out's cuts take the rest. */
   WPT_SHARE: 0.5,
-  /** The most tiles one area is cut into. An area list holds 200 areas (boundary_file.js AREA_LIST_MAX). */
-  MAX_TILES: 100,
+  /** The most tiles one area is cut into: as many as an area list holds (boundary_file.js AREA_LIST_MAX). An area
+   *  far from HOME takes many more sorties than the tanks its lines burn, since every sortie pays the way out and back. */
+  MAX_TILES: 200,
   /** The most columns a row is cut into along its lines. */
   MAX_COLS: 12,
   /** The fewest lines a row holds: below it a row is no survey, and the area is out of her range. */
@@ -301,7 +302,8 @@ export function wholeNeed(o) {
  *             energy, share, transitShare}], rows, cols, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
  * - one tile, the area itself, where it fits a sortie as it is - or {error, code}: "input" (what was handed in is not a
  * survey to cut), "range" (its far side is past what a tank reaches and returns from), "tiles" (no grid of
- * TILING.MAX_TILES or fewer fits).
+ * TILING.MAX_TILES or fewer fits; it carries `workShare`, the lines' and turns' fuel in sorties' worth, and `nearShare`
+ * and `farShare`, the way out and back to the area's nearest and farthest corner as a share of one sortie's fuel).
  */
 export function planTiles(o) {
   const w = wholeOf(o);
@@ -331,7 +333,13 @@ export function planTiles(o) {
       break;
     }
   }
-  if (!best) return { error: "no cut of " + TILING.MAX_TILES + " tiles or fewer fits a sortie", code: "tiles", whole, usable };
+  if (!best) {
+    // WHY SO MANY: the surveying itself, and what every sortie spends before its first line and after its last
+    const near = ring.reduce((m, p) => Math.min(m, Math.hypot(p.t - q.home.t, p.s - q.home.s)), Infinity);
+    const nearShare = legEnergy(model, 2 * near, q.transitKn, q.transitKn * KN_MS) / usable;
+    return { error: "no cut of " + TILING.MAX_TILES + " tiles or fewer fits a sortie", code: "tiles", whole, usable,
+             workShare: (whole.energy - whole.transit) / usable, nearShare, farShare };
+  }
   return { tiles: best.tiles.map(back), rows: best.rows, cols: best.cols, whole, usable, sliver: best.sliver };
 }
 
@@ -419,9 +427,10 @@ export function tileRefusedSay(r, model, what, fmt) {
   if (r.code === "range") return "NOT TILED: " + what + " reaches " + fmt.dist(r.farM) + " from HOME, and the way there and back alone takes "
     + pct(r.farShare) + " of what one " + w + " gives a sortie, more than the " + pct(1 - TILING.MARGIN_FRAC)
     + " a tile may take. Set a HOME nearer the area, or survey its far side from another port.";
-  if (r.code === "tiles") return "NOT TILED: no cut of " + what + " into " + TILING.MAX_TILES + " tiles or fewer leaves every tile inside one "
-    + w + " (it takes about " + tanksSay(r.whole.share, model) + " as it stands). Widen the line spacing, set a HOME nearer the area, or cut the "
-    + "area into parts and tile each.";
+  // (the tanks alone read as if that many tiles would do: the way out and back, paid on every sortie, is why they do not)
+  if (r.code === "tiles") return "NOT TILED: " + what + " takes more than " + TILING.MAX_TILES + " sorties from this HOME. Its lines and turns burn about "
+    + tanksSay(r.workShare, model) + ", and on every sortie the way out and back takes " + pct(r.nearShare) + " to " + pct(r.farShare)
+    + " of what one " + w + " gives. Widen the line spacing, set a HOME nearer the area, or cut the area into parts and tile each.";
   return "NOT TILED: " + r.error + ".";
 }
 

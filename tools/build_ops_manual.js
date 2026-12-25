@@ -1396,7 +1396,7 @@ c.push(P("Two tiles small enough for one tank together can go in one sortie: cli
 c.push(H4("When an area is not tiled"));
 c.push(B("It fits one sortie as it stands: the banner gives its share of a sortie and its waypoints, and nothing is cut."));
 c.push(B("It reaches too far from HOME, so that the way there and back alone takes more than a tile may: set a HOME nearer the area, or survey its far side from another port."));
-c.push(B("No cut into 100 tiles or fewer fits: widen the line spacing, set a HOME nearer, or cut the area into parts and tile each."));
+c.push(B("It takes more than 200 sorties from this HOME: widen the line spacing, set a HOME nearer, or cut the area into parts and tile each. The banner gives the tanks its lines and turns burn, and the share of a tank that the way out and back takes on every sortie. An area far from HOME takes many more sorties than the tanks its lines burn, because every sortie pays that way first."));
 c.push(B("HOME is not set, there is no bounded area on the card, or she is running a survey: the banner says which."));
 c.push(H2("9.4  Depth limits for coverage"));
 c.push(P("`Max depth` on the Survey tab is a coverage limit: do not survey deeper than this. Blank means deep water is fine. `Min depth`, under Route rules, is both the shallow edge of the coverage and the floor every route keeps above. It is never below the hull's own navigability floor, which every behavior always avoids and which you cannot survey your way around."));

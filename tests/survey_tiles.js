@@ -261,9 +261,25 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
               && near(far.farShare, 2 * Math.hypot(44, 4) * NM / KNM / 80, 1e-9) && !far.tiles,
         () => JSON.stringify(far).slice(0, 300));
   const many = T.planTiles({ ...P0, ring: boxEN(0, 0, 6 * NM, 6 * NM), spacingM: 0.001 * NM });
-  check("3i. ... and an area no cut of 100 tiles holds is refused as such, with what it takes as it stands",
-        () => many.error && many.code === "tiles" && many.whole.share > 100 && !many.tiles && T.TILING.MAX_TILES === 100,
-        () => JSON.stringify({ code: many.code, share: many.whole && many.whole.share }));
+  check("3i. ... and an area no cut of 200 tiles holds is refused as such, with what it takes as it stands: its lines' "
+        + "and turns' fuel in sorties' worth, and the way out and back to its nearest and its farthest corner",
+        () => many.error && many.code === "tiles" && many.whole.share > 200 && !many.tiles && T.TILING.MAX_TILES === 200
+              && near(many.workShare, (many.whole.energy - many.whole.transit) / 80, 1e-9)
+              && near(many.nearShare, 0, 1e-9) && near(many.farShare, 2 * Math.hypot(6, 6) * NM / KNM / 80, 1e-9),
+        () => JSON.stringify({ code: many.code, share: many.whole && many.whole.share, work: many.workShare, near: many.nearShare, far: many.farShare }));
+  const manyFar = T.planTiles({ ...P0, ring: boxEN(30 * NM, 0, 34 * NM, 4 * NM), spacingM: 0.001 * NM });
+  check("3i1. ... and for an area that starts 30 nm out, the nearest corner's share is the way there AND back",
+        () => manyFar.code === "tiles" && near(manyFar.nearShare, 2 * 30 * NM / KNM / 80, 1e-9)
+              && near(manyFar.farShare, 2 * Math.hypot(34, 4) * NM / KNM / 80, 1e-9) && manyFar.nearShare > 0.5,
+        () => JSON.stringify({ code: manyFar.code, near: manyFar.nearShare, far: manyFar.farShare }));
+  // AN AREA FAR FROM HOME: 30 to 34 nm out, where the way out and back is three quarters of a sortie's fuel and a tile
+  // holds little surveying. It takes more tiles than 100 and fewer than 200, and is tiled.
+  const farMany = T.planTiles({ ...P0, ring: boxEN(30 * NM, 0, 34 * NM, 4 * NM), spacingM: 0.015 * NM });
+  check("3i2. AN AREA THAT TAKES MORE THAN 100 TILES IS TILED, up to the 200 an area list holds: far from HOME every "
+        + "sortie pays the way out and back, so the tiles are many more than the tanks its lines burn",
+        () => !farMany.error && farMany.tiles.length > 100 && farMany.tiles.length <= 200 && farMany.tiles.every((t) => !t.over)
+              && farMany.tiles.length > 1.5 * (farMany.whole.energy - farMany.whole.transit) / 80,
+        () => JSON.stringify({ err: farMany.error, n: (farMany.tiles || []).length, share: farMany.whole && farMany.whole.share }));
   const bad = [
     T.planTiles({ ...P0, model: null }), T.planTiles({ ...P0, model: { ...M, reserve: 100 } }),
     T.planTiles({ ...P0, ring: SQ4.slice(0, 2) }), T.planTiles({ ...P0, ring: [{ e: 0, n: 0 }, { e: NaN, n: 1 }, { e: 1, n: 1 }] }),
@@ -426,13 +442,15 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => none === "\"T02\" fits one sortie as it stands: 74080 m of line and the way out from HOME and back take 31% of what one "
               + "tank gives a sortie, about 480 waypoints. It was not tiled.", () => none);
   const rr = T.tileRefusedSay({ code: "range", farM: 81858, farShare: 1.105 }, M, "\"T01\"", fmtM);
-  const rt = T.tileRefusedSay({ code: "tiles", whole: { share: 312.4 } }, { kind: "battery" }, "The survey area", fmtM);
+  const rt = T.tileRefusedSay({ code: "tiles", whole: { share: 312.4 }, workShare: 22.7, nearShare: 0.314, farShare: 0.538 },
+                              { kind: "battery" }, "The survey area", fmtM);
   const ri = T.tileRefusedSay({ code: "input", error: "there is no HOME to size the transits from" }, M, "x", fmtM);
   check("5e. the refusals, word for word: out of range, too many tiles, nothing to size from",
         () => rr === "NOT TILED: \"T01\" reaches 81858 m from HOME, and the way there and back alone takes 111% of what one tank gives a "
               + "sortie, more than the 90% a tile may take. Set a HOME nearer the area, or survey its far side from another port."
-              && rt === "NOT TILED: no cut of The survey area into 100 tiles or fewer leaves every tile inside one charge (it takes about "
-              + "312 charges as it stands). Widen the line spacing, set a HOME nearer the area, or cut the area into parts and tile each."
+              && rt === "NOT TILED: The survey area takes more than 200 sorties from this HOME. Its lines and turns burn about 23 charges, "
+              + "and on every sortie the way out and back takes 31% to 54% of what one charge gives. Widen the line spacing, set a HOME "
+              + "nearer the area, or cut the area into parts and tile each."
               && ri === "NOT TILED: there is no HOME to size the transits from.",
         () => [rr, rt, ri].join(" | "));
   const nd = { share: 2.31, lines: 1500, wpts: 30000 };
