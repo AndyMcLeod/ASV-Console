@@ -39,7 +39,7 @@
 //         empty note takes no room, the area row's instruction (the Survey switch's note says it) gone. 4 mutations,
 //         4/4 caught: the empty rule gone; "lead: none" again; "turns: arc" again; the area row's instruction back.
 //         (The speed note's half is tests/speed_knots.js 3b-3d.)
-//   13    the Survey tab in three headed sections folding like Route rules - Pattern, Speeds lead and turns (folded to
+//   13    the Survey tab in three headed sections folding like Route rules - Pattern, Lead and turns (folded to
 //         start), Survey window - each control in its own, Punch Out and the Plan B note outside them all, a fold set
 //         kept, each folded section's line naming what is in it (2026-11-21, item 5). 4 mutations, 4/4 caught: Speeds
 //         lead and turns open to start; the folds not applied; the summary dropping an eased turn NOT AVAILABLE; the
@@ -146,11 +146,14 @@ check("1b. ... ONE card crosses to the controls window, as ONE uicard titled Pat
             && !/sel:"#(linePanel|boundPanel|searchPanel|transitPanel)"/.test(H)
             && /body\.ui-split #pathPanel/.test(H),
       "one card, one mirror, one placement");
-check("1c. ROUTE RULES IS THE ONE COPY: Min depth, Water, Buffer, Transit kn, Channel rocks and the chart features "
+check("1c. ROUTE RULES IS THE ONE COPY: Min depth, Water, Buffer, Channel rocks and the chart features (the speeds are on the Engineering card, none on this one) "
       + "are under it, shown under every tab - and the command bar no longer repeats Buffer, Min depth or Transit kn",
       () => { const R = CARD.slice(CARD.indexOf('id="pp_rules"'), CARD.indexOf('id="pp_plan"'));
-              return ["sp_mindepth", "sp_water", "sp_buffer", "sp_spd_transit", "enf_rock", "enf_land", "enf_chan"].every(id => R.includes('id="' + id + '"'))
-                && !/id="(c_buffer|c_mindepth|c_spd_transit)"/.test(H); },
+              return ["sp_mindepth", "sp_water", "sp_buffer", "enf_rock", "enf_land", "enf_chan"].every(id => R.includes('id="' + id + '"'))
+                && !/id="(c_buffer|c_mindepth|c_spd_transit)"/.test(H)
+                // the speeds are the Engineering card's (the operator, 2026-12-24): none is on this card
+                && ["sp_spd_transit", "sp_spd_survey", "sp_spd_turn", "sp_spd_note", "sp_nowake", "sp_harbor_kn", "sp_harbor_m"]
+                     .every(id => !CARD.includes('id="' + id + '"') && H.split('id="' + id + '"').length === 2); },
       "(Arr m, Appr m and End of plan stayed on the bar on 10-13; they joined the card on 10-14 - 1d)");
 const WHOLE_BAR = H.slice(H.indexOf('<div class="cmdbar">'), H.indexOf("</div>", H.indexOf('id="b_estop"')));
 check("1d. WAYPOINTS AND END OF PLAN IS ON THE CARD: Arrival m, Approach m and End of plan - their ids kept, one of each "
@@ -510,10 +513,10 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
   const empty = w.D["#pp_plan .ppsum"].textContent;
   check("6. THE READINGS: the transit line's length and its time at the TRANSIT speed (2.00 km at 6 kn, 11 min); the "
         + "plan at the foot of every tab (3 waypoints, its length; 'plan: empty' with none); Route rules in one line, each "
-        + "value by its name and the No-wake speed with them (2026-11-21: '6 kn' alone did not say it was the transit speed)",
+        + "value by its name - and no speed: the transit, no-wake and harbor speeds are the Engineering card's",
         () => r.tl === "2.00 km" && r.tt === "11 min at 6 kn" && r.n === "3" && r.lines === "2"
               && r.plan === "plan: 3 wpts · 1.82 km" && empty === "plan: empty"
-              && r.rules === "min 2 m · buffer 5 m · water auto · transit 6 kn · no-wake 4.5 kn",
+              && r.rules === "min 2 m · buffer 5 m · water auto",
         () => JSON.stringify({ r, empty }));
   const fol0 = w.D["#pp_follow .pprsum"].textContent;
   w.D["#c_arrival"].value = "5"; w.D["#c_completion"].selectedIndex = 2; a.pathReadings();
@@ -814,8 +817,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   }
   const IN = { pattern: ["sv_moderow", "sv_mode_hint", "sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width",
                          "boundPanel", "sp_maxdepth"],
-               run: ["sp_spd_survey", "sp_spd_turn", "sp_spd_note", "sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note",
-                     "sp_turn_ease", "sp_ease_note"],
+               run: ["sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note", "sp_turn_ease", "sp_ease_note"],
                window: ["sp_start", "sp_dur", "sp_tide", "sp_tide_ref", "sp_tide_note"],
                none: ["sv_table", "sp_planb_note", "sp_punch", "sp_add", "sp_refuse", "sp_clear", "sp_reset", "sp_hint", "sp_strike"] };
   const wrong = Object.entries(IN).flatMap(([s, ids]) => ids.filter((id) => where[id] !== s).map((id) => id + "@" + where[id]));
@@ -837,21 +839,22 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); a.pathReadings(); const s4 = sum()[1];
   const w2 = world({ asv_path_sv_run_fold_v1: false, asv_path_sv_window_fold_v1: true }); w2.api.pathRender();
   const kept = ["pattern", "run", "window"].map((k) => w2.D["#sv_sec_" + k].classList.contains("fold")).join(",");
-  check("13. THE SURVEY TAB IN THREE SECTIONS: Pattern, Speeds lead and turns, Survey window - in that order, each headed "
+  check("13. THE SURVEY TAB IN THREE SECTIONS: Pattern, Lead and turns, Survey window - in that order, each headed "
         + "and folding like Route rules, each control in its own, Punch Out, its reports and the Plan B note outside them "
-        + "all, no row's old divider left; Speeds lead and turns FOLDED to start and a fold set by hand kept; folded, each "
+        + "all, no row's old divider left; Lead and turns FOLDED to start and a fold set by hand kept; folded, each "
         + "line names what is in it - an eased turn this hull cannot fly, NOT AVAILABLE, and one the approach radius keeps "
         + "the ladder from offering, NOT ATTEMPTED",
         () => order.join(",") === "pattern,run,window" && wrong.length === 0 && heads && !/punchsep/.test(LP)
               && dflt.join("|") === '{"pattern":false,"run":true,"window":false}|false,true,false' && kept === "false,false,true"
-              && s0.join("|") === "pattern · lines 6 · line len 314 m · width 181 m|survey 4 kn · turn 4 kn · lead none · arc turns"
+              && />Lead and turns<\/span>/.test(LP) && !/Speeds, lead and turns/.test(H)
+              && s0.join("|") === "pattern · lines 6 · line len 314 m · width 181 m|lead none · arc turns"
                                    + "|start on arrival · its own flight"
               && s1.join("|") === "pattern · lines 6 · line len 314 m · width 181 m · max depth 40 m"
-                                   + "|survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
+                                   + "|lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
                                    + "|start 2026-11-22 06:30:00 · 3 h"
-              && s2 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns"
-              && s3 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (approach radius)"
-              && s4 === "survey 4 kn · turn 4 kn · lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (turn speed)"
+              && s2 === "lead 20 m in / 0 m out · eased turns"
+              && s3 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (approach radius)"
+              && s4 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (turn speed)"
               && /SV_SECS\.forEach\(\(\[k, key\]\) => \{ \$\("#sv_sec_" \+ k \+ "_head"\)\.onclick = \(\) => \{ svFold\[k\] = !svFold\[k\]; lsSet\(key, svFold\[k\]\); pathRender\(\); \}; \}\);/.test(H)
               && /#pp_follow input, #pp_follow select, \.svsec input, \.svsec select/.test(H),
         () => JSON.stringify({ order, wrong, heads, dflt, kept, s0, s1, s2, s3, s4 }));

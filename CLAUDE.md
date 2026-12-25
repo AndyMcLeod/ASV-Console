@@ -114,7 +114,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   mutation testing is spent on behavior, the words an operator reads held by one exact list each.
   **Step 5, leaving a hold, turn first** (S1): from rest onto a new first leg she is held at her slowest speed
   making way until her bow is within 30 degrees of the follower's own aim, or a clock of 180 / turn rate + settle
-  + 5 s runs out (`tests/start_swing.js`); **and the plan's harbor speed** (S2, off until set): Route rules' Harbor
+  + 5 s runs out (`tests/start_swing.js`); **and the plan's harbor speed** (S2, off until set; on the Engineering card since 2026-12-24): Route rules' Harbor
   kn rings the passage's departure and each port or home end it stops at, a ceiling for the governor, its fuel and
   time charged (`tests/harbor_speed.js`). **Step 6, vessels under way**: the traffic service takes a position only
   from a position report and ages it from the report's own time where a feed gives one; a vessel at 2 kn or more
@@ -219,7 +219,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   tile keeps the line direction it was cut at** (2026-12-24: `tile.dir` / `dir_lat`, `bearingAtLat`, `tileDirOnCard`;
   `areaLoad` lays its lines at it, Shortest is refused for a tile, Tile is refused while Shortest searches; 3n-3p,
   6s-6v, `tests/line_direction.js` 16t). The rows-only cut of 2026-12-23 was a misreading and is reverted (`2a7596f`, merged); the tiles are
-  rows of the area list, ordered like any, numbered in the order they are listed (row 1 is tile 1) with each number
+  rows of the area list (shown on the Tiles card alone since 2026-12-24), ordered like any, numbered in the order they are listed (row 1 is tile 1) with each number
   written on the chart in the middle of its tile (2026-12-23, `drawAreaList`, 6o-6r), **an arrow joining each tile to
   the tile listed next** (2026-12-24, `tileRunLeg`, 6w-6z). A survey added from a tile is
   marked `sortie: true`, and Upload sends one
@@ -254,6 +254,19 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`mission.passage.then`). A tide risk or no keep-out model at the arrival is never answered for him: not uploaded,
   said, and she holds. A battery hull is refused as before, with the reason (`static/js/outbound.js`,
   `uploadByPassage`, `outboundStart`, `outboundArrive`, `tests/far_survey.js`, `tests/pause_resume.js` 1c5-1c10).
+- **2026-12-24: GUI cleaning** (the operator's four-part word is in the archive's entry; on the branch
+  `feat/gui-cleaning`, not committed when this was written). **The tiles are listed on the Tiles card alone**: the
+  list under the Area row holds the areas that are not tiles, and the card opens by itself - an area tiled, a tile on
+  the Survey tab's card, an area too large for one sortie (its step is then Tile the area) - and closes again if the
+  page opened it (`tilesCardWanted`, `tileNeedCheck`, `tilesCardSettle`, `tests/tile_card.js` 10d-11k). **Two cards**:
+  NAVIGATION (`#navCard`: SOG, HDG, COG, Pitch, Roll, Set / crab) and ENGINEERING (`#engCard`: the energy pill, Shaft,
+  Fuel, RTH point, and the speeds - Survey, Turn, Transit, No-wake, Harbor kn and Harbor m - set nowhere else). Every
+  element kept its id; the top bar's lower row holds POS, HOME, WPT, UNITS and TIME. NAV and ENG show and hide them,
+  and with a controls window open each stays on the chart until sent with TO CONTROLS (`STATUS_CARDS`,
+  `statusCardWhere`, `engBtnState`, `tests/status_cards.js`). **A chart tile that has not come**: the console answers
+  a tile request within 2 s (503 with why) and reads on behind on 6 threads, a slow tile no longer marks NOAA down,
+  and the page asks again and shows the coarser chart meanwhile (`tile_for_page`, `static/js/maptiles.js`,
+  `tests/tile_route.py`, `tests/map_tiles.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

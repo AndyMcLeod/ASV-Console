@@ -970,10 +970,13 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
         () => !/rasterKeepouts\(/.test(BUILD) && /type: "build"/.test(BUILD) && /homeFldKoSent !== homeKoGen/.test(BUILD)
               && /rasterKeepouts\(/.test(WORKER) && /homeField\(/.test(WORKER) && /homeSeeds\(/.test(WORKER),
         "homeFieldTick / home_field_worker.js");
+  // (the two rows are the Engineering card's since 2026-12-24, and no longer the Mission Status card's Run block's)
   const mission = H.slice(H.indexOf('id="v_mission"'), H.indexOf('id="v_intent"'));
-  check("9d. the card carries the two rows in its Run block, the RTH banner names why it was sent, and the rehearsal row is "
-        + "in the chart menu, gated to the simulator",
-        () => /id="mi_fuel"/.test(mission) && /id="mi_rthpt"/.test(mission) && /showBanner\(why\+"RTH: "\+\(plan\.routed/.test(grab("doRTH"))
+  const eng = H.slice(H.indexOf('id="engCard"'), H.indexOf('<!-- MISSION STATUS'));
+  check("9d. the Engineering card carries the two rows - the Mission Status card's Run block no longer does - the RTH "
+        + "banner names why it was sent, and the rehearsal row is in the chart menu, gated to the simulator",
+        () => /id="mi_fuel"/.test(eng) && /id="mi_rthpt"/.test(eng) && !/id="mi_(fuel|rthpt)"/.test(mission) && mission.length > 0
+              && /showBanner\(why\+"RTH: "\+\(plan\.routed/.test(grab("doRTH"))
               && /id="cmFuelRth"/.test(H) && /cmGate\("#cmFuelRth",\s+canSpawn\(\)/.test(H) && /cmRow\("#cmFuelRth"/.test(H),
         "markup / doRTH / chart menu");
 }
@@ -1313,7 +1316,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
           () => a.sent.length === 1 && a.sent[0][0] === "/api/cmd/energy" && a.sent[0][1].unlimited === true && early === 0
                 && a.notes.length === 1 && /^Energy override ON — .*low-fuel monitor is OFF/.test(a.notes[0])
                 && oneFlight === 1 && b.sent.length === 2 && b.sent[1][1].unlimited === false && b.notes.length === 2
-                && /^Energy override OFF — .*monitor is no longer held off \(the card's RTH point row says what it watches\)\.$/.test(b.notes[1]) && !/watching/.test(b.notes[1])
+                && /^Energy override OFF — .*monitor is no longer held off \(the Engineering card's RTH point row says what it watches\)\.$/.test(b.notes[1]) && !/watching/.test(b.notes[1])
                 && c.sent.length === 1 && c.notes.length === 0 && d.notes.length === 1 && dSent === 2 && /^Energy override OFF/.test(d.notes[0])
                 && e.notes.length === 1 && /^Energy override OFF/.test(e.notes[0]),
           () => JSON.stringify({ a: [a.sent, early, a.notes], b: [oneFlight, b.sent.length, b.notes.length], c: c.notes, d: [dSent, d.notes], e: e.notes }));

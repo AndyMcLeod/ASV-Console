@@ -36,8 +36,9 @@
     padding:8px 14px;background:linear-gradient(180deg,rgba(13,22,32,.96),rgba(10,17,25,.86));
     border-bottom:1px solid var(--line);z-index:5;}
   .topbar .tbrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 6px;}
-  /* (tighter than the pills elsewhere: the lower row was 1,296 px at the old 10 px gaps and 9 px padding, and wrapped
-     even at 1,280; at 6 and 6 it is 1,168 to 1,172 - one line in a window wider than about 1,200 px) */
+  /* (tighter than the pills elsewhere, from when the lower row held eleven readouts and wrapped even at 1,280 px. It
+     holds five now - the others are on the Navigation and Engineering cards - and is about 712 px, one line in a
+     window wider than about 750 px) */
   .topbar .tbrow .pill{padding:3px 6px;gap:4px;}
   .topbar .tbgroup{justify-content:flex-start;}
   .topbar .tblive{justify-content:flex-end;}
@@ -49,16 +50,14 @@
   .pill .k{color:var(--ink-faint);font-size:9px;text-transform:uppercase;letter-spacing:.06em;}
   /* fixed-width telemetry values (mono font -> ch units are exact): each pill is
      sized to its maximum possible content and the value centered, so the bar
-     doesn't reflow/jump as digits change (e.g. "3 kn" vs "2.65 kn").
-     (2026-10-14, the two-line bar: each at its LONGEST, which four were not - a position at 100 degrees of longitude
-     or more is 25 characters ("44.38785° N  140.79505° W"), a speed of 10 kn or more 8 ("10.37 kn", the server's two
-     places), HOME→ past 100 km 16 ("359° · 123.45 km"), a plan of 1,000 waypoints or more up to 13 ("12345 / 20000",
-     route_max_wpts 20000) - each one pushed every readout left of it as it grew. TIME is always 20 ("HH:MM:SS ·
-     HH:MM:SSZ"). The link's words and the autonomy word are fixed too: they sit in the upper row, before the rest.) */
+     doesn't reflow/jump as digits change.
+     Each at its LONGEST: a position at 100 degrees of longitude or more is 25 characters ("44.38785° N  140.79505° W"),
+     HOME→ past 100 km 16 ("359° · 123.45 km"), a plan of 1,000 waypoints or more up to 13 ("12345 / 20000",
+     route_max_wpts 20000) - a shorter width let one push every readout left of it as it grew. TIME is always 20
+     ("HH:MM:SS · HH:MM:SSZ"). The link's words and the autonomy word are fixed too: they sit in the upper row, before
+     the rest. The energy pill keeps its width on the Engineering card. */
   .pill b{display:inline-block;text-align:center;}
-  #p_pos{min-width:25ch;} #p_sog{min-width:8ch;} #p_hdg{min-width:6ch;}
-  #p_cog{min-width:4ch;} #p_home{min-width:17ch;} #p_pitch{min-width:6ch;}
-  #p_roll{min-width:6ch;} #p_batt{min-width:7ch;} #p_wpt{min-width:13ch;}
+  #p_pos{min-width:25ch;} #p_home{min-width:17ch;} #p_batt{min-width:7ch;} #p_wpt{min-width:13ch;}
   #p_time{min-width:20ch;} #p_units{min-width:6ch;}
   #linktext{display:inline-block;min-width:14ch;}   /* "serial · stale" (the console's modes: sim, tcp, serial) */
   #autonomy{min-width:10ch;}                         /* "FAILSAFE" (the console's longest), and the letter-spacing */
@@ -69,7 +68,7 @@
   .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok);}
   .dot.lost{background:var(--bad);box-shadow:0 0 8px var(--bad);}
   .batt b.ok{color:var(--ok);} .batt b.warn{color:var(--warn);} .batt b.critical{color:var(--bad);}
-  /* click the energy pill (BATT/FUEL) anywhere to toggle the energy-full override; magenta = on */
+  /* click the energy pill (BATT/FUEL), on the Engineering card, to toggle the energy-full override; magenta = on */
   .pill.batt{cursor:pointer;} .pill.batt:hover{border-color:var(--ink-dim);}
   .pill.batt.ovr{border-color:var(--magenta);background:rgba(224,92,255,.12);}
   .pill.batt.ovr .k, .pill.batt.ovr b{color:var(--magenta)!important;}
@@ -340,6 +339,8 @@
   #tilesBody .tlwhy{flex:1 1 100%;font-size:9.5px;color:var(--warn);overflow-wrap:anywhere;}
   #tilesBody .tlacts{display:flex;flex-wrap:wrap;gap:3px;width:100%;}
   #tilesBody .tlacts button{width:auto;height:17px;padding:0 6px;font-size:9px;}
+  #tilesBody .tlfoot{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;}
+  #tilesBody .tlfoot button{width:auto;height:17px;padding:0 6px;font-size:9px;}
   body:not(.ui-controls) #aisTablePanel{max-height:min(82vh, calc(100vh - 186px - var(--cmdbar-lift, 0px)));}
   body:not(.ui-controls) #chartPanel{max-height:min(82vh, calc(100vh - 366px - var(--cmdbar-lift, 0px)));}
   body:not(.ui-controls) #askCard{max-height:min(82vh, calc(100vh - 162px - var(--cmdbar-lift, 0px)));}
@@ -506,6 +507,27 @@
      did not wrap. min-width:0 lets the row's text narrow past its longest word; `anywhere` breaks a long token. */
   .alertrecent .arow .ax{min-width:0;overflow-wrap:anywhere;}
   .alertrecent .arow.banner .ax{color:var(--warn);}
+  /* THE NAVIGATION AND ENGINEERING CARDS (.statcard): Mission Status's look, for the readings that came off it and
+     off the top status bar. On the chart they stand in a column left of Mission Status's own place, Navigation over
+     Engineering, and under the cards that carry warnings (z 6: the Alerts, Notices and Mission Status cards are 7).
+     In the controls window the .uicard rules override place and width. A long reading wraps to the right. The
+     Engineering card's settings take the Path planning card's sizes, which is where they were read before. */
+  .statcard{z-index:6;}
+  .navcard{right:270px;top:96px;}
+  .statcard .vhead .statwhere{height:18px;font-size:9px;padding:0 6px;width:auto;margin-left:auto;margin-right:6px;}
+  .engcard{right:270px;top:262px;width:250px;}
+  .statcard .vrow{gap:8px;}
+  .statcard .vrow .vv{text-align:right;}
+  .engcard .prow{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+  .engcard label{font-family:var(--mono);font-size:10px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;}
+  .engcard input,.engcard select{width:72px;background:var(--abyss);border:1px solid var(--line2);color:var(--ink);
+    font-family:var(--mono);font-size:12px;padding:3px 4px;border-radius:2px;}
+  .engcard .phint{font-family:var(--sans);font-size:10.5px;color:var(--ink-faint);line-height:1.35;white-space:normal;}
+  .engcard .phint:empty{display:none;}
+  /* THE ENG BUTTON SAYS WHAT A CLOSED ENGINEERING CARD WOULD (engBtnState): its edge magenta while the energy override
+     is on, amber or red with the fuel or battery state - and its letters too while the card is closed. */
+  #engBtn.warn{border-color:var(--warn);} #engBtn.critical{border-color:var(--bad);} #engBtn.ovr{border-color:var(--magenta);}
+  #engBtn.warn:not(.on){color:var(--warn);} #engBtn.critical:not(.on){color:var(--bad);} #engBtn.ovr:not(.on){color:var(--magenta);}
   /* THE NOTICES TO MARINERS CARD (renderNtm). On the chart it stands at the top, right of the place the NOGO key steps
      out to beside the Path planning card on a short window (288 to 648 px), and no taller than 36% of the window, which
      keeps it off the Alerts card at the bottom center; its list scrolls past that. In the controls window the .uicard
@@ -627,7 +649,7 @@
   <!-- THE TILES CARD (2026-12-23): a large survey area cut into tiles is run one tile to a sortie, and this card is
        where that is done - each tile and where it stands, and the one step to take next (renderTilesCard,
        static/js/tilecard.js). Mirrored to the controls window like the other cards; every control carries an id. -->
-  <div id="tilesPanel" style="position:absolute;z-index:40;display:none;left:190px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
+  <div id="tilesPanel" style="position:absolute;z-index:40;display:none;left:290px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
     <div id="tilesPanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#10287; Tiles</span><span id="tilesClose" title="Close (reopen with the TILES button)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
     <div id="tilesBody" style="max-height:60vh;overflow:auto;padding:8px 10px;"></div>
   </div>
@@ -689,16 +711,12 @@
     <div class="pill" id="recPill" style="display:none;" title=""></div>
     <div class="pill" id="prevLogPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
     </div>
-    <!-- THE LOWER ROW, from the right: the vessel's live data, each readout at a fixed width. -->
+    <!-- THE LOWER ROW, from the right: her position, home, the waypoint, the units and the time, each readout at a
+         fixed width. Her speed, heading, course, pitch and roll are on the Navigation card; the fuel or battery is
+         on the Engineering card. -->
     <div class="tbrow tblive">
     <div class="pill"><span class="k">POS</span><b id="p_pos">no fix</b></div>
-    <div class="pill"><span class="k">SOG</span><b id="p_sog">--</b></div>
-    <div class="pill"><span class="k">HDG</span><b id="p_hdg">--</b></div>
-    <div class="pill" title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line).&#10;More: Operations manual 4.2 The top status bar"><span class="k">COG</span><b id="p_cog">--</b></div>
     <div class="pill" title="Bearing and range from Home to the ASV."><span class="k">HOME→</span><b id="p_home">--</b></div>
-    <div class="pill" title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most).&#10;More: Operations manual 4.2 The top status bar"><span class="k">PITCH</span><b id="p_pitch">--</b></div>
-    <div class="pill" title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most).&#10;More: Operations manual 4.2 The top status bar"><span class="k">ROLL</span><b id="p_roll">--</b></div>
-    <div class="pill batt" id="battPill" title="Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point"><span class="k" id="p_batt_k">BATT</span><b id="p_batt">--</b></div>
     <div class="pill"><span class="k">WPT</span><b id="p_wpt">--</b></div>
     <div class="pill" id="unitsPill" style="cursor:pointer" title="Click to switch long distances and fuel between METRIC (kilometers, liters) and SAE (nautical miles, US gallons). Short distances always read in meters.&#10;More: Operations manual 4.2 The top status bar"><span class="k">UNITS</span><b id="p_units">METRIC</b></div>
     <div class="pill" title="Local time · UTC"><span class="k">TIME</span><b id="p_time">--</b></div>
@@ -711,8 +729,10 @@
     <button class="ctl small" id="rocBtn" title="Remote Operations Centers: track each shore or ship ROC, set its recovery offset, and pick one as HOME. A ship chosen as HOME moves, and Return-to-Home chases it live.&#10;More: Operations manual 12 Remote Operations Centers and a moving HOME">ROC</button>
     <button class="ctl small" id="clear" title="Clear the displayed track">CLR</button>
     <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
-    <button class="ctl small" id="tilesBtn" title="Show or hide the Tiles card: the tiles of a large survey area, where each stands, and the one step to take next. It opens by itself when an area is tiled.&#10;More: Operations manual 9.3.5 Tiling a large area">TILES</button>
+    <button class="ctl small" id="tilesBtn" title="Show or hide the Tiles card: the tiles of a large survey area, where each stands, and the one step to take next. It opens by itself when an area is tiled or is too large for one sortie.&#10;More: Operations manual 9.3.5 Tiling a large area">TILES</button>
     <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
+    <button class="ctl small" id="navBtn" title="Show or hide the Navigation card: her speed and course over the ground, her heading, pitch and roll, and the set with her crab angle.&#10;More: Operations manual 4.8 The Navigation card">NAV</button>
+    <button class="ctl small" id="engBtn" title="Show or hide the Engineering card: fuel or battery, shaft, RTH point and the speeds she is run at. Its edge is magenta under the energy override, amber or red on low fuel.&#10;More: Operations manual 4.9 The Engineering card">ENG</button>
   </div>
   <!-- THE QUICK START ON ONE PAGE (Andy, 2026-12-04: "generate a one page version of the quick start. attach it to the
        question mark chip instead of the longer version."): the ? button, pinned to the LOWER-LEFT corner, opens its PDF in a
@@ -829,7 +849,7 @@
             <div class="prow"><label>Area</label><span class="ppbtns">
               <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.&#10;More: Operations manual 9.3 Constraining the area">Draw</button>
               <button class="ctl small" id="bnd_import" title="Imports survey areas from GeoJSON, KML or CSV files: one area replaces the one here, several make a list to survey in turn. If any file cannot be read, none is imported.&#10;More: Operations manual 9.3 Constraining the area">Import</button>
-              <button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them to survey in turn. Asked first.&#10;More: Operations manual 9.3.5 Tiling a large area">Tile</button>
+              <button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card. Asked first.&#10;More: Operations manual 9.3.5 Tiling a large area">Tile</button>
               <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
               <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
               <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.&#10;More: Operations manual 9.3 Constraining the area">Show</button></span></div>
@@ -842,18 +862,8 @@
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_run">
-        <div class="pprules-head" id="sv_sec_run_head" title="The survey and turn speeds, the lead-in and lead-out, and the turn shape - set for a hull and a sensor, then mostly left. Click to fold or open.&#10;More: Operations manual 9.2 Adjusting the pattern"><span>Speeds, lead and turns</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_run_head" title="The lead-in and lead-out, and the turn shape - set for a hull and a sensor, then mostly left. Click to fold or open.&#10;More: Operations manual 9.2 Adjusting the pattern"><span>Lead and turns</span><span class="pprsum"></span></div>
         <div class="pprules-body">
-          <!-- SPEED BY ROLE. A survey run is three jobs and they do not want one speed; the
-               console commands each as the boat moves between them. They start EQUAL, so a
-               console that has never been told otherwise behaves exactly as it always did.
-               IN WHOLE KNOTS since 2026-10-09, the hull's own range: the options are filled from the
-               vessel (fillSpeedSelects), so the markup carries none. -->
-          <div class="prow"><label>Survey kn</label>
-            <select id="sp_spd_survey" title="Speed on the coverage lines, the one the sensor is specified at. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ.&#10;More: Operations manual 11.1 Run parameters"></select></div>
-          <div class="prow"><label>Turn kn</label>
-            <select id="sp_spd_turn" title="Speed through the turns between lines: a slower turn is tighter, reaching less far past the line ends. Whole knots, COMMANDED through the water.&#10;More: Operations manual 11.1 Run parameters"></select></div>
-          <div class="phint" id="sp_spd_note">speeds: --</div>
           <!-- LEAD-IN / LEAD-OUT. The first stretch of a survey line is not usable data: the
                steering is still settling onto the track after the reversal, and the IMU is
                still settling with it. So the RUN is made longer than the COVERAGE — the boat
@@ -971,7 +981,7 @@
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Points</label><span class="phint" id="tr_count" style="color:var(--ink);">0</span></div>
         <div class="prow"><label>Length</label><span class="phint" id="tr_len" style="color:var(--ink);" title="The drawn line's length, point to point. Follow routes it clear of the chart, which can be longer.&#10;More: Operations manual 8.2 Transit">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="tr_time" style="color:var(--ink);" title="The drawn length at the Transit speed (Route rules), through the water - current and wind change it&#10;More: Operations manual 8.2 Transit">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="tr_time" style="color:var(--ink);" title="The drawn length at the Transit speed (the Engineering card), through the water - current and wind change it&#10;More: Operations manual 8.2 Transit">--</span></div>
       </div>
       <button class="ctl small punch" id="tr_follow" disabled title="Drive the transit line now (ENC-routed around obstacles); requires ARM. She station-keeps at its end - or, with End of plan RTH (the default), is sent home from it.&#10;More: Operations manual 8.2 Transit">Follow</button>
       <div class="prow" style="gap:4px">
@@ -995,7 +1005,7 @@
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Points</label><span class="phint" id="ps_count" style="color:var(--ink);">0</span></div>
         <div class="prow"><label>Length</label><span class="phint" id="ps_len" style="color:var(--ink);" title="Her position, then the line's points, straight - the passage planned round the chart can be longer&#10;More: Operations manual 8.7 Passages">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="ps_time" style="color:var(--ink);" title="That length at the Transit speed (Route rules), through the water&#10;More: Operations manual 8.7 Passages">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="ps_time" style="color:var(--ink);" title="That length at the Transit speed (the Engineering card), through the water&#10;More: Operations manual 8.7 Passages">--</span></div>
       </div>
       <div class="prow"><label>Lat</label><input type="number" id="ps_lat" step="0.00001" min="-90" max="90" placeholder="or click chart" title="A point's latitude, decimal degrees (north +). Add puts it at the end of the line: the new arrival.&#10;More: Operations manual 8.7 Passages"/></div>
       <div class="prow"><label>Lon</label><input type="number" id="ps_lon" step="0.00001" min="-180" max="180" placeholder="or click chart" title="A point's longitude, decimal degrees (east +, so west is negative)."/></div>
@@ -1021,7 +1031,7 @@
       <div class="prow"><label>Lon</label><input type="number" id="gt_lon" step="0.00001" min="-180" max="180" placeholder="click chart" title="The point's longitude, decimal degrees (east +, so west is negative). Set by a chart click while drawing, or typed.&#10;More: Operations manual 8.1 Go-To"/></div>
       <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
         <div class="prow"><label>Brg · range</label><span class="phint" id="gt_range" style="color:var(--ink);" title="From the boat, straight line">--</span></div>
-        <div class="prow"><label>Time</label><span class="phint" id="gt_time" style="color:var(--ink);" title="The straight-line range at the Transit speed (Route rules). The route Go plans goes round the chart's keep-outs and can be longer.&#10;More: Operations manual 8.1 Go-To">--</span></div>
+        <div class="prow"><label>Time</label><span class="phint" id="gt_time" style="color:var(--ink);" title="The straight-line range at the Transit speed (the Engineering card). The route Go plans goes round the chart's keep-outs and can be longer.&#10;More: Operations manual 8.1 Go-To">--</span></div>
       </div>
       <button class="ctl small punch" id="gt_go" disabled title="Route her to the point, clear of the chart's keep-outs; requires ARM. She holds there - or, with End of plan RTH (the default), is sent home from it.&#10;More: Operations manual 8.1 Go-To">Go</button>
       <button class="ctl small" id="gt_clr" title="Discard the point">Clear</button>
@@ -1049,11 +1059,6 @@
           </span></div>
         <div class="phint" id="sp_water_note">tide station: --</div>
         <div class="prow"><label>Buffer m</label><input type="number" id="sp_buffer" value="3" min="0" max="200" step="1" title="Keep-clear buffer around every nogo zone. SHARED — this is the buffer all behaviors (Go-To / RTH / search / survey) route clear by.&#10;More: Operations manual 11.1 Run parameters"/></div>
-        <div class="prow"><label>Transit kn</label>
-          <select id="sp_spd_transit" title="Speed for the way out to a survey, hops between regions, and Go-To, RTH and Transit. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
-        <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="Speed for a zone with no number - no wake, headway, slow: her fastest whole knot at or under this, COMMANDED through the water. A zone's stated speed wins.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
-        <div class="prow"><label>Harbor kn</label><input type="number" id="sp_harbor_kn" min="0.5" max="30" step="0.5" placeholder="off" title="Speed she is held to near a port while she sails a passage or its way home - blank is off. A ceiling that never raises her; 5 kn is a fair start.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
-        <div class="prow"><label>Harbor m</label><input type="number" id="sp_harbor_m" min="50" max="20000" step="50" placeholder="1000" title="How near a port Harbor kn holds her, in meters - blank is 1000. Each port of the passage gets its ring: departure, fuel stops, arrival; on a way home its fuel stops and home.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
         <div class="prow" title="First keeps any leg of 3 km or more up to 1 km off charted dangers where the water allows, as the chart may be wrong. Off plans the shortest clear way; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Open water</label><select id="enf_openwater"><option value="first" selected>First</option><option value="off">Off</option></select></div>
         <div class="prow" title="First brings a passage that runs beside a charted channel, along it, into the channel, where she keeps right. Off leaves her route as the search found it; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Channel first</label><select id="enf_channel"><option value="first" selected>First</option><option value="off">Off</option></select></div>
         <div class="prow" title="Keep right holds her right of center between banks up to 500 m apart where no chart or buoy marks a channel. Off keeps right only in marked channels and water under 150 m wide; the next plan reads it.&#10;More: Operations manual 6.4 Keeping right in channels"><label>Natural channels</label><select id="enf_natural"><option value="right" selected>Keep right</option><option value="off">Off</option></select></div>
@@ -1336,6 +1341,50 @@
     <button class="cbtn reset" id="b_reset" title="Sim power-cycle: full energy, boat back at spawn, all plans/lines cleared, SAFE — then reloads the page fresh. As if shut down and restarted.&#10;More: Operations manual 8.6 Simulator-only controls">Reset</button>
   </div>
 
+  <!-- THE NAVIGATION CARD: how she moves - her speed and course over the ground, her heading, pitch and roll, and the
+       set she is fighting with the crab angle it costs her. (The operator, 2026-12-24: "Create a Navigation card.
+       Move the SOG, HDG, COG, Pitch, Roll pills from the Status bar onto it. From the mission status card move the
+       set/crab to navigation card.") Each reading keeps the id it had, so the code that writes it is unchanged. The
+       NAV button opens and closes it (statusCardSet); it is mirrored to the controls window like the other cards. -->
+  <div class="vcard statcard navcard" id="navCard">
+    <div class="vhead" id="navHead"><span>NAVIGATION</span><button class="ctl small statwhere" id="navWhere" title="Where this card lives while the controls window is open: on the chart, or in the controls window with the other cards. One place at a time.&#10;More: Operations manual 4.8 The Navigation card">TO CONTROLS</button><span class="vclose" id="navClose" title="Close this card. The NAV button brings it back.&#10;More: Operations manual 4.8 The Navigation card">&times;</span></div>
+    <div class="vbody" id="navBody">
+      <div class="vrow"><span class="vk">SOG</span><span class="vv" id="p_sog">--</span></div>
+      <div class="vrow"><span class="vk">HDG</span><span class="vv" id="p_hdg">--</span></div>
+      <div class="vrow" title="Course over ground — the direction the boat is actually tracking (differs from heading by the crab angle when wind/waves set it off its bow line).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">COG</span><span class="vv" id="p_cog">--</span></div>
+      <div class="vrow" title="Vessel pitch (bow up +). In the sim, driven by the sea state (head seas pitch most).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">Pitch</span><span class="vv" id="p_pitch">--</span></div>
+      <div class="vrow" title="Vessel roll (starboard down +). In the sim, driven by the sea state (beam seas roll most).&#10;More: Operations manual 4.8 The Navigation card"><span class="vk">Roll</span><span class="vv" id="p_roll">--</span></div>
+      <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set the boat is fighting, and the crab angle (heading minus course made good).&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+    </div>
+  </div>
+  <!-- THE ENGINEERING CARD: what drives her - the fuel or the battery (the pill; a click on it is the energy
+       override), the shaft, the mission's fuel and the RTH point, and the speeds she is run at. (The operator,
+       2026-12-24: "remove the no wake kn and harbor kn and survey kn and turns kn and transit kn selections. Put them
+       onto a new Engineering card. From the status bar move the fuel status pill onto it. From Mission Status card
+       move shaft speed, fuel onto it.") Harbor m goes with Harbor kn, whose ring it sizes, and the RTH point with
+       the fuel it is reckoned from. Every control and reading keeps its id. The shaft row is shown on a hull with a
+       shaft (shaftSay). The speed selectors' options are filled from the vessel (fillSpeedSelects): a survey run is
+       three jobs, each commanded at its own speed as she moves between them. The ENG button opens and closes the
+       card (statusCardSet); it is mirrored to the controls window like the other cards. -->
+  <div class="vcard statcard engcard" id="engCard">
+    <div class="vhead" id="engHead"><span>ENGINEERING</span><button class="ctl small statwhere" id="engWhere" title="Where this card lives while the controls window is open: on the chart, or in the controls window with the other cards. One place at a time.&#10;More: Operations manual 4.9 The Engineering card">TO CONTROLS</button><span class="vclose" id="engClose" title="Close this card. The ENG button brings it back.&#10;More: Operations manual 4.9 The Engineering card">&times;</span></div>
+    <div class="vbody" id="engBody">
+      <div class="vrow"><div class="pill batt" id="battPill" title="Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point"><span class="k" id="p_batt_k">BATT</span><b id="p_batt">--</b></div></div>
+      <div class="vrow" id="mi_shaft_row" style="display:none"><span class="vk">Shaft</span><span class="vv" id="mi_shaft">--</span></div>
+      <div class="vrow"><span class="vk" id="mi_fuel_k">Fuel</span><span class="vv" id="mi_fuel" title="Projected fuel for the rest of the mission, home included when the run ends in an RTH, and what she will have left there. Amber below her reserve, red if she would run out.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
+      <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with 20% of her tank. When she reaches it the console alerts and sends her home.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
+      <div class="vsec" id="eng_speeds">
+        <div class="vsechead">Speeds</div>
+        <div class="prow"><label>Survey kn</label><select id="sp_spd_survey" title="Speed on the coverage lines, the one the sensor is specified at. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ.&#10;More: Operations manual 11.1 Run parameters"></select></div>
+        <div class="prow"><label>Turn kn</label><select id="sp_spd_turn" title="Speed through the turns between lines: a slower turn is tighter, reaching less far past the line ends. Whole knots, COMMANDED through the water.&#10;More: Operations manual 11.1 Run parameters"></select></div>
+        <div class="prow"><label>Transit kn</label><select id="sp_spd_transit" title="Speed for the way out to a survey, hops between regions, and Go-To, RTH and Transit. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
+        <div class="phint" id="sp_spd_note">speeds: --</div>
+        <div class="prow"><label>No-wake kn</label><input type="number" id="sp_nowake" value="5" min="0.5" max="30" step="0.5" title="Speed for a zone with no number - no wake, headway, slow: her fastest whole knot at or under this, COMMANDED through the water. A zone's stated speed wins.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+        <div class="prow"><label>Harbor kn</label><input type="number" id="sp_harbor_kn" min="0.5" max="30" step="0.5" placeholder="off" title="Speed she is held to near a port while she sails a passage or its way home - blank is off. A ceiling that never raises her; 5 kn is a fair start.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+        <div class="prow"><label>Harbor m</label><input type="number" id="sp_harbor_m" min="50" max="20000" step="50" placeholder="1000" title="How near a port Harbor kn holds her, in meters - blank is 1000. Each port of the passage gets its ring: departure, fuel stops, arrival; on a way home its fuel stops and home.&#10;More: Operations manual 6.2.2 Speed zones: where the law sets her speed"/></div>
+      </div>
+    </div>
+  </div>
   <!-- MISSION STATUS (Andy, 2026-09-06: "Rename Vessel status Card to Mission Status").
        ⚠ THE NAME NOW COLLIDES WITH THE CARD'S OWN "Mission" SECTION HEAD below - the card is
        MISSION STATUS and one of its three sections is Mission. That is a readout an operator
@@ -1349,23 +1398,15 @@
   <div class="vcard" id="vcard">
     <div class="vhead" id="vcardHead"><span>MISSION STATUS</span><span class="vclose" id="vcardClose" title="Hide (click MISSION to bring back)">&times;</span></div>
     <div class="vbody">
-      <!-- ⚠ EIGHT ROWS WERE REMOVED FROM HERE (Andy, 2026-09-05: "remove: Speed, Heading,
-           Course, From Home, Pitch, Roll, Battery, Autonomy. These are repeated elsewhere.")
-           Every one of them is on the PERSISTENT TOP STATUS BAR, which is always visible
-           while this card can be closed: SOG, HDG, COG, HOME→, PITCH, ROLL, BATT and the
-           autonomy pill. Six were written by the same statement as their p_ twin, so they
-           could not disagree; they were two views of one value and this was the closable one.
-           What is left here is what the top bar does NOT carry: the environment the boat is
-           in (wind / sea / set / current / water level), the keep-out model, the mission
-           block and comms. Don't re-add a row here that a pill already shows.
-           THE ONE THING THAT WAS NOT A DUPLICATE went to the BATT pill's tooltip - see the
-           energy gauge in onState. -->
+      <!-- WHAT THIS CARD CARRIES: the water and the weather she is in (wind, sea, density, current, water level,
+           surge), the keep-out model, the run, her intent and the history. Her speed, heading, course, pitch, roll
+           and the set are on the Navigation card; the fuel or battery, the shaft and the RTH point are on the
+           Engineering card. Each value has one place: a row another card shows is not added here. -->
       <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (wave height / period / direction) pushing the sim boat. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys</span><span class="vv" id="v_buoys" title="Sim only: each floating buoy lies where the modeled stream laid it in its watch circle, drawn orange. The last she passed: her hull's clearance from where it lay, and from its charted position.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
-      <div class="vrow"><span class="vk">Set / crab</span><span class="vv" id="v_set" title="Environmental set the boat is fighting, and the crab angle (heading minus course made good).&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
-      <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's position: set is where the water GOES, degrees true. A model prediction, not the Set / crab row, which is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's position: set is where the water GOES, degrees true. A model prediction: the Navigation card's Set / crab is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Water lvl</span><span class="vv" id="v_water" title="Live water level above chart datum, added to charted depths&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
       <div class="vrow"><span class="vk">Surge</span><span class="vv" id="v_surge" title="NOAA's surge forecast (STOFS-3D) at the boat's tide station against the tide prediction, next 24 h. A passage is planned on the lower of the two.&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
       <!-- Nogo: text + tooltip are both written by updateNogoUI() -> nogoReadout(), which
@@ -1390,15 +1431,9 @@
         <div class="vrow"><span class="vk">Doing</span><span class="vv" id="mi_activity" style="text-transform:uppercase;" title="What the vessel is doing RIGHT NOW. Only SURVEYING is acquiring coverage; under way anywhere else, the turns between lines included, it reads TRANSITING.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vrow"><span class="vk">Mode</span><span class="vv" id="mi_type" style="text-transform:uppercase;" title="The behavior the RUN is in: survey / search / goto / rth / transit. This stays the same for the whole run - it is not what the vessel is doing at this moment (see Doing).&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vrow"><span class="vk">Speed</span><span class="vv" id="mi_speed" title="The speed the VESSEL is running to, as it reports it — not merely what the selector says. They should agree; if they do not, this is the one that is moving the boat.&#10;More: Operations manual 11.1 Run parameters">--</span></div>
-        <!-- THE SHAFT (2026-11-29, Andy: "select speed over ground and allows the SRPM to change in order to achieve the
-             ordered speed"): the shaft RPM the vessel is ordered and her speed through the water, on a hull with a shaft
-             (the DriX, BEN) - shown only for one (shaftSay). Under an order over the ground it is the RPM that moves. -->
-        <div class="vrow" id="mi_shaft_row" style="display:none"><span class="vk">Shaft</span><span class="vv" id="mi_shaft">--</span></div>
         <div class="vrow"><span class="vk">Waypoint</span><span class="vv" id="v_wpt" title="The waypoint she is heading for, of the uploaded route's waypoints, numbered from 1 as the Intent section numbers them. Before Upload it shows the planned count.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vrow"><span class="vk">Length</span><span class="vv" id="mi_len" title="Total routed run length (ENC-routed path, incl. the approach)&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vrow"><span class="vk">To end</span><span class="vv" id="mi_toend" title="Remaining distance and ~time to the end of the plan (live SOG when moving, else the plan speed)&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
-        <div class="vrow"><span class="vk" id="mi_fuel_k">Fuel</span><span class="vv" id="mi_fuel" title="Projected fuel for the rest of the mission, home included when the run ends in an RTH, and what she will have left there. Amber below her reserve, red if she would run out.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
-        <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with 20% of her tank. When she reaches it the console alerts and sends her home.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
         <div class="vrow"><span class="vk">End mode</span><span class="vv" id="mi_endmode" style="text-transform:uppercase;" title="Where this run leaves the boat. It reads RTH whenever an end-of-plan Return-to-Home will follow, so a Go-To, Transit or Survey under End of plan RTH ends at HOME.&#10;More: Operations manual 11.5 End of plan — where the run leaves the vessel">--</span></div>
         <div class="vrow"><span class="vk">Run time</span><span class="vv" id="v_runtime" title="Live once Started: time elapsed, estimated time remaining to finish the whole run, and percent complete. Ticks from Start, including the approach to the survey.&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
         <div class="vrow"><span class="vk">Survey</span><span class="vv" id="v_surveydur" title="Estimated survey run time (coverage lines + inter-line transits) at the plan speed, from the last Punch Out&#10;More: Operations manual 4.3.1 The RUN block">--</span></div>
@@ -1566,9 +1601,11 @@ import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY
 import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/static/js/boundary_file.js";   // tileAreaAsked: the list's budgets
 // A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
 import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
-         sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf } from "/static/js/surveytiles.js";
+         sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay } from "/static/js/tilecard.js";
+// THE CHART'S BACKGROUND TILES: one that has not come is asked for again, the coarser chart standing in (render, loadTile).
+import { makeTileLayer, viewTiles, tileRetryMs } from "/static/js/maptiles.js";
 import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, outboundFuel, outboundPending, outboundStep,
          outboundStagedSay, outboundAskSay, outboundNotStagedSay, outboundRefusedSay, outboundStartRefusedSay,
          outboundUnderWaySay, outboundArrivedSay, outboundStartedSay, outboundFailedSay, outboundLeftSay,
@@ -1821,7 +1858,8 @@ const UI_BUTTON_ROOTS = ["#ntmReopen", "#aisReopen"];
 const UI_BRIDGED = [".controls", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
                     "#aisReopen", "#chartPanel", "#tilesPanel",
                     "#alertCard",                     // the alerts card (2026-09-28): the messages and the buttons that answer them
-                    "#ntmCard", "#ntmReopen"];        // the Notices to Mariners card (the list, READ NOW, SHOW ALL) and its pill
+                    "#ntmCard", "#ntmReopen",         // the Notices to Mariners card (the list, READ NOW, SHOW ALL) and its pill
+                    "#navCard", "#engCard"];          // the Navigation and Engineering cards: her readings, and the speeds
 document.body.classList.add("ui-" + UIROLE);
 (function(){ const s = document.createElement("style"); s.textContent =
   // controls window: show ONLY the control column + its panels; hide the chart/status/etc.
@@ -1887,16 +1925,26 @@ document.body.classList.add("ui-" + UIROLE);
   // conversation scrolls inside, the question box at the foot - a card sized by its contents grew past the window
   // with the box out of sight. (26 px: the grip.)
   "body.ui-controls .uicard[data-for='#askCard']{width:420px;height:70vh;}"+
+  // the Navigation and Engineering cards in their .uicard: the width they have on the chart, until one is resized
+  "body.ui-controls .uicard[data-for='#navCard']{width:200px;}body.ui-controls .uicard[data-for='#engCard']{width:254px;}"+
   "body.ui-controls #askCard{height:calc(100% - 26px)!important;}"+
   // THE ALERTS CARD IS IN ONE PLACE (2026-09-28): while a controls window is alive and the operator has it there,
   // the chart hides it; when they put it ON CHART, the controls window hides it. No peer at all - single window,
   // or the controls window closed - and the chart shows it whatever the setting says, so the alerts never vanish.
   "body.ui-main.ui-split.alerts-in-controls #alertCard{display:none!important;}"+
-  "body.ui-controls.alerts-on-chart #alertCard{display:none!important;}";
+  "body.ui-controls.alerts-on-chart #alertCard{display:none!important;}"+
+  // THE NAVIGATION AND ENGINEERING CARDS ARE IN ONE PLACE TOO, EACH BY ITS OWN CHOICE (statusCardWhere). They start
+  // ON THE CHART, with Mission Status: the readings on them came off the chart window's own top bar and card, and
+  // the chart window alone is to give the vessel's quick read (the #vcard note above). Sent TO CONTROLS, a card is
+  // hidden on the chart while a controls window is alive; with no such window the chart shows it whatever is chosen.
+  "body.ui-main.ui-split.nav-in-controls #navCard{display:none!important;}"+
+  "body.ui-controls.nav-on-chart #navCard{display:none!important;}"+
+  "body.ui-main.ui-split.eng-in-controls #engCard{display:none!important;}"+
+  "body.ui-controls.eng-on-chart #engCard{display:none!important;}";
   document.head.appendChild(s); })();
 
 // --- map config ---------------------------------------------------------- //
-const TILE_URL = z => (x,y) => `/tiles/${z}/${x}/${y}.png`;
+const TILE_URL = (z, x, y) => `/tiles/${z}/${x}/${y}.png`;
 const MINZ = 3, MAXZ = 20, MAX_TRACK = 40000;  // TILE + M_PER_DEG_LAT: geodesy.js. The trail: 80 km at TRACK_STEP_M
 
 let zoom = 13;
@@ -8293,7 +8341,7 @@ let pathTab = PATH_TABS.includes(lsGet(PATH_TAB_KEY, "survey")) ? lsGet(PATH_TAB
 let pathFold = lsBool(PATH_FOLD_KEY, false), pathRulesFold = lsBool(PATH_RULES_KEY, true);
 let pathFollowFold = lsBool(PATH_FOLLOW_KEY, true);
 // THE SURVEY TAB'S SECTIONS (2026-11-21, the path card review, item 5): [section, its fold's key, folded to start].
-// Speeds, lead and turns - set for a hull and a sensor, then mostly left - starts folded; a fold set by hand is kept.
+// Lead and turns - set for a hull and a sensor, then mostly left - starts folded; a fold set by hand is kept.
 const SV_SECS = [["pattern", "asv_path_sv_pattern_fold_v1", false], ["run", "asv_path_sv_run_fold_v1", true], ["window", "asv_path_sv_window_fold_v1", false]];
 const svFold = Object.fromEntries(SV_SECS.map(([k, key, d]) => [k, lsBool(key, d)]));
 let gotoTarget = null;                          // the Go-To tab's point, {lat, lon} or null - in memory, like every draft   // no `activeLine`: the chart highlights runLineIdx
@@ -9831,6 +9879,7 @@ function areaPattern(A, area, spacing, spacingAngle, legHeading, legSgn, sgn, al
 }
 
 const mapEl = $("#map"), tilesEl = $("#tiles"), cv = $("#overlay"), ctx = cv.getContext("2d");
+const tileLayer = makeTileLayer(tilesEl, TILE_URL, TILE);   // the chart's background tiles (render)
 
 // --- keeping floating panels reachable ------------------------------------ //
 // KEEP A PANEL REACHABLE. The DRAG has always clamped to the chart; RESTORE never did, and
@@ -9973,20 +10022,9 @@ function render(){
   const {w,h} = viewSize();
   cv.width = w; cv.height = h;
   const o = originPx();
-  const n = Math.pow(2, zoom);
-  const x0 = Math.floor(o.x/TILE), x1 = Math.floor((o.x+w)/TILE);
-  const y0 = Math.floor(o.y/TILE), y1 = Math.floor((o.y+h)/TILE);
-  const want = new Set(), url = TILE_URL(zoom);
-  for(let tx=x0; tx<=x1; tx++) for(let ty=y0; ty<=y1; ty++){
-    if(ty<0 || ty>=n) continue;
-    const wx = ((tx%n)+n)%n, key = `${zoom}/${wx}/${ty}`;
-    want.add(key);
-    let img = tilesEl.querySelector(`img[data-k="${key}"]`);
-    if(!img){ img = new Image(); img.dataset.k = key; img.src = url(wx, ty);
-      img.onerror = ()=>{ img.style.visibility="hidden"; }; tilesEl.appendChild(img); }
-    img.style.left = (tx*TILE - o.x) + "px"; img.style.top = (ty*TILE - o.y) + "px";
-  }
-  tilesEl.querySelectorAll("img").forEach(img=>{ if(!want.has(img.dataset.k)) img.remove(); });
+  // THE CHART'S TILES for this view. One that does not come is asked for again while it is in the view, and the
+  // coarser chart stands in for it meanwhile (static/js/maptiles.js).
+  tileLayer.show(viewTiles(zoom, o, w, h, TILE));
 
   ctx.clearRect(0,0,w,h);
   const toScreen = (lat,lon)=>{ const p = worldPx(lat,lon,zoom); return {x:p.x-o.x, y:p.y-o.y}; };
@@ -12962,7 +13000,7 @@ function fuelTick(s){
   showBanner("⚠ LOW FUEL — THE RTH POINT: " + say + " " + why);
   logClient("fuel_rth", {...rec, sent: false, why});
 }
-// THE CARD'S TWO ROWS (Run block): the mission's projected fuel, and the RTH point.
+// THE ENGINEERING CARD'S TWO ROWS: the mission's projected fuel, and the RTH point.
 function renderFuelRows(){
   const fe = $("#mi_fuel"), re = $("#mi_rthpt"), fk = $("#mi_fuel_k");
   if(!fe || !re) return;
@@ -16028,6 +16066,7 @@ function updatePatReadout(){
   // five branches that write this element means a new branch cannot forget.
   $("#sp_hint").style.color = "";
   renderDirMode();                             // Auto or Manual on the spacing and the direction, and the search's note
+  if(typeof tileNeedSoon === "function") tileNeedSoon();   // whether the card's area is too large for one sortie (the Tiles card)
   // ── ADD TO PLAN, and WHY IT IS REFUSED when it is (punchRefusal) ──────────────────────
   // ⚠ REFUSED WHILE THE PUNCH HAS A REVERSAL WITH NO FLYABLE TURN. Said in the button's own
   // state and tooltip and in the row under it, because that row is in the panel the controls
@@ -18341,7 +18380,7 @@ async function tileAreaAsked(){
       nope("the tiles' corners (" + corners.toLocaleString("en-US") + " with the list's) are more than an area list holds"); return; }
     const into = card ? "replace it in the area list, where it stood"
                : L0 ? "make a new area list in place of the one from " + L0.file + " (the surveys made from that one stay in the plan)"
-               : "make an area list under the Area row";
+               : "make a list of their own";
     const say = tilePlanSay(plan, inp.model, {what, spacingM: inp.spacingM, maxLines: MAX_SURVEY_LINES,
                                               maxWpts: (S && S.route_max_wpts) || 0, into, lose: areaLoadLoses(true)}, fmt);
     if(!await guiConfirm("Tile the survey area", say, {always: true})){ rec({ok: true, n: plan.tiles.length, whole, answer: "cancel"}); return; }
@@ -18351,7 +18390,7 @@ async function tileAreaAsked(){
     rec({ok: true, n: plan.tiles.length, rows: plan.rows, cols: plan.cols, whole, answer: "tile",
          shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
     showBanner(tiledSay(what, plan.tiles.length, first));
-    if(typeof setTilesCard === "function") setTilesCard(true);   // where the tiles are run from (2026-12-23)
+    if(typeof tilesCardWanted === "function") tilesCardWanted();   // where the tiles are listed and run from
   }catch(e){ nope("the cut failed (" + ((e && e.message) || e) + ")"); }
   finally{ tileBusy = false; }
 }
@@ -18421,13 +18460,85 @@ const tilePlanFail = new Map();                    // "<list key>/<row id>" -> w
 // planIntent the upload left - every route command writes a new one, so another upload, a Go-To or a return ends it.
 let tileSent = null;
 let tileUploadBusy = false, _tilesKey = null;
-/** The Tiles card shown or hidden, its button with it. */
-function setTilesCard(show){
+// ── WHEN THE CARD OPENS BY ITSELF (the operator, 2026-12-24: "Survey tiles now appear in 3 places taking up significant
+// desktop space. IF a tile structure is selected or required activate the tile card. Remove the tile list feature from
+// the Area section of the path planning card.") ───────────────────────────────────────────────────────────────────────
+// THE TILES ARE LISTED IN ONE PLACE, THIS CARD: the list under the Area row holds the areas that are not tiles
+// (renderAreaList). The card opens by itself (tilesCardWanted) when there are tiles to list - an area is tiled, a list
+// that holds tiles is read at startup, a tile is put on the Survey tab's card - and when the area on that card is too
+// large for one sortie as it stands (`tileNeeded`, reckoned by tileNeedCheck): its step is then Tile the area. A card
+// the page opened closes again once neither holds (tilesCardSettle). One the operator opened or closed with its button
+// stays as he left it until the next such event.
+let tilesAuto = false;                             // the card is open because the page opened it
+let tileNeeded = null;                             // {over, say, ring} while the card's area is too large for one sortie
+let tileNeedKey = "", tileNeedTimer = null;
+const TILE_NEED_WAIT_MS = 400;                     // the card's area is reckoned once it has stood unchanged this long
+/** The Tiles card shown or hidden, its button with it. `auto` marks a card the page opened by itself. */
+function setTilesCard(show, auto){
   const el = $("#tilesPanel"); if(!el) return;
   showPanel(el, show);
+  tilesAuto = !!show && !!auto;
   const b = $("#tilesBtn"); if(b) b.classList.toggle("on", !!show);
   _tilesKey = null;
   if(show) renderTilesCard();
+}
+/** Whether the area list holds a tile. */
+function tileListHasTiles(){
+  const L = areaList; if(!L) return false;
+  const byId = new Map(L.rows.map(r => [r.id, r]));
+  return L.order.some(id => { const r = byId.get(id); return !!r && tileOk(r.tile); });
+}
+/** The card opened by the page itself. A card already open stays as the operator has it, and is drawn afresh. */
+function tilesCardWanted(){
+  const el = $("#tilesPanel"); if(!el || UIROLE === "controls") return;
+  if(el.style.display === "none") setTilesCard(true, true);
+  else { _tilesKey = null; renderTilesCard(); }
+}
+/** A card the page opened is closed once it has no tile to list and no area to offer to tile. */
+function tilesCardSettle(){
+  if(!tilesAuto || tileNeeded || tileListHasTiles()) return;
+  setTilesCard(false);
+}
+/** What the reckoning of the card's area is made from, as one string: it is made again only when this changes. */
+function tileNeedInputs(){
+  if(!surveyBounded || !boundaryActive()) return "";
+  let sum = 0;
+  for(const p of boundary) sum += p.lat * 3 + p.lon;
+  const h = S && S.home, at = (p) => p ? p.lat + "," + p.lon : "";
+  return [boundary.length, sum, boundaryHoles.length, at(pat.A), at(pat.B), at(pat.C), h ? at(h) : "", S && S.vessel_id,
+          roleSpeed("transit"), roleSpeed("survey"), roleSpeed("turn"), S && S.route_max_wpts,
+          areaList ? areaList.key + "/" + areaList.card : "", editingSv || ""].join("|");
+}
+/** The card's area reckoned again, once what it is made from has stood unchanged for TILE_NEED_WAIT_MS. Called
+ *  wherever the Survey tab's card or the console's state changes; it costs one string while nothing has. */
+function tileNeedSoon(){
+  if(UIROLE !== "main") return;
+  const key = tileNeedInputs();
+  if(key === tileNeedKey) return;
+  tileNeedKey = key;
+  if(tileNeedTimer != null) clearTimeout(tileNeedTimer);
+  tileNeedTimer = setTimeout(tileNeedCheck, TILE_NEED_WAIT_MS);
+}
+/**
+ * WHETHER THE AREA ON THE SURVEY TAB'S CARD NEEDS TILING: what it takes as it stands (surveytiles.js wholeNeed, from
+ * the very inputs Tile would cut it with) against one sortie. A tile on the card is the answer already, and a survey
+ * being edited is that survey's own area. The card comes up the first time an area is found too large, once for each
+ * area: closed by hand, it stays closed while that area is still the one on the card.
+ */
+function tileNeedCheck(){
+  tileNeedTimer = null;
+  const was = tileNeeded, row = areaOnCard();
+  tileNeeded = null;
+  if(surveyBounded && boundaryActive() && !editingSv && !(row && tileOk(row.tile))){
+    let inp = null;
+    try{ inp = tileInputs(); }catch(e){ inp = null; }
+    const whole = inp && !inp.error ? wholeNeed(inp.o) : null;
+    if(whole && whole.over)
+      tileNeeded = {over: whole.over, ring: boundary,
+                    say: tileNeededSay(whole, inp.model, {maxLines: MAX_SURVEY_LINES, maxWpts: (S && S.route_max_wpts) || 0})};
+  }
+  if(tileNeeded && !(was && was.ring === tileNeeded.ring)) tilesCardWanted();
+  else { tilesCardSettle(); _tilesKey = null; renderTilesCard(); }
 }
 /** The list's tiles in the order they are listed, each with its survey in the plan (or null) and that survey's progress. */
 function tileListRows(){
@@ -18435,7 +18546,7 @@ function tileListRows(){
   const byId = new Map(L.rows.map(r => [r.id, r])), inPlan = areaInPlan();
   return L.order.map(id => byId.get(id)).filter(r => r && tileOk(r.tile)).map(r => {
     const s = inPlan.get(r.id) || null, p = s ? surveyProgress(s.id) : null;
-    return {id: r.id, k: r.tile.k, name: r.name || r.id, share: r.tile.share,
+    return {id: r.id, k: r.tile.k, name: r.name || r.id, share: r.tile.share, tile: r.tile,
             sv: s ? {id: s.id, label: surveyLabel(s), done: p.done, of: p.of, any: p.any} : null,
             fail: tilePlanFail.get(L.key + "/" + r.id) || ""};
   });
@@ -18480,7 +18591,7 @@ function renderTilesCard(){
   const up = $("#b_upload"), go = $("#b_start");
   const offSay = (b, none) => !b || !b.disabled ? "" : (tipBody(b.title) || none).replace(/[.\s]+$/, "");
   const steps = tileCardSteps({rows: R.rows, planning: tilePlanRun ? {at: tilePlanRun.at, of: tilePlanRun.of} : null,
-    run: rn.run, completion: S && S.completion, aboard: rn.aboard,
+    run: rn.run, completion: S && S.completion, aboard: rn.aboard, need: tileNeeded ? tileNeeded.say : "",
     uploadOff: offSay(up, "Upload is not available"),
     startOff: !go || !go.disabled ? "" : !(S && S.armed) ? "ARM before starting her" : S.estop ? "E-STOP is set: clear it first" : "Start is not available yet"});
   const next = R.rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
@@ -18488,7 +18599,6 @@ function renderTilesCard(){
   if(key === _tilesKey) return;
   _tilesKey = key;
   const MORE = "\nMore: Operations manual 9.3.5 Tiling a large area";
-  const kind = (fuelModel() || {}).kind === "battery" ? "charge" : "tank";
   const stepHtml = steps.map((s, i) => `<div class="tlstep${i ? "" : " now"}" id="tiles_step${i}">`
     + `<span class="tlsay">${rocEsc(s.say)}</span>`
     + (s.button ? `<button class="ctl small" id="tiles_go${i}" data-tact="${rocEsc(s.act)}" data-targ="${rocEsc(s.arg || "")}"${s.off ? " disabled" : ""} title="${rocEsc(s.say + MORE)}">${rocEsc(s.button)}</button>` : "")
@@ -18497,7 +18607,7 @@ function renderTilesCard(){
   const rowHtml = R.rows.map((r, i) => {
     const on = r.id === areaPick;
     const tip = rocEsc(r.name + ": " + r.say.replace(/^[✓⚠] /, "") + (r.sv ? ", " + r.sv.label + " in the plan" : "")
-      + "; about " + Math.round(r.share * 100) + "% of one " + kind + ", the way out and home included. Click to show its actions." + MORE);
+      + "; " + tileRowSay(r.tile, fuelModel(), {dist: fmtDist}) + ". Click to show its actions." + MORE);
     return `<div class="tlrow${on ? " on" : ""}${next && next.id === r.id ? " next" : ""}" id="tiles_r${i}" data-tact="pick" data-targ="${rocEsc(r.id)}" title="${tip}">`
       + `<span class="tlno">${r.k}</span><span class="tlname">${rocEsc(r.name)}</span>`
       + `<span class="tlshare">${Math.round(r.share * 100)}%</span>`
@@ -18509,8 +18619,12 @@ function renderTilesCard(){
         + `<button class="ctl small" id="tiles_r${i}_dn" data-tact="dn" data-targ="${rocEsc(r.id)}"${i < n - 1 ? "" : " disabled"} title="${rocEsc("Fly this tile one place LATER. The tiles are flown in the order listed." + MORE)}">↓ Later</button>`
         + `<button class="ctl small" id="tiles_r${i}_x" data-tact="x" data-targ="${rocEsc(r.id)}" title="${rocEsc("REMOVE this tile from the list: it is not surveyed. A survey already made from it stays in the plan." + MORE)}">Remove</button></span>`)
       + `</div>`; }).join("");
+  // THE WHOLE LIST'S ACTIONS, under its rows: the order put right again, and the tiles forgotten
+  const footHtml = !n ? "" : `<div class="tlfoot" id="tiles_foot">`
+    + `<button class="ctl small" id="tiles_order" data-tact="order"${n > 1 ? "" : " disabled"} title="${rocEsc("SHORTEST RUN: puts the tiles in order again from where she is now, nearest first with no leg crossing another. The tiles are flown in the order listed." + MORE)}">Shortest run</button>`
+    + `<button class="ctl small" id="tiles_clear" data-tact="clear" title="${rocEsc("CLEAR TILES: forgets every tile listed, asked first. The surveys already in the plan stay, and so does the area on the Survey tab's card." + MORE)}">Clear tiles</button></div>`;
   body.innerHTML = `<div class="tlsum" id="tiles_sum">${rocEsc(tileCardHead(R.count))}</div>` + stepHtml
-    + (n ? `<div class="tlrows" id="tiles_rows">${rowHtml}</div>` : "");
+    + (n ? `<div class="tlrows" id="tiles_rows">${rowHtml}</div>` : "") + footHtml;
 }
 /** A press on the card: a step's button, or a row and its actions (the list's own: areaAct). */
 async function tilesAct(act, arg){
@@ -18526,7 +18640,32 @@ async function tilesAct(act, arg){
   }
   if(act === "pick"){ areaPick = areaPick === arg ? null : arg; _areaListKey = null; renderAreaList(); return; }
   if(act === "show"){ await areaLoadAsked(arg); if(mode !== "survey") setMode("survey"); return; }
-  if(act === "up" || act === "dn" || act === "x"){ areaAct(act, arg); _tilesKey = null; renderTilesCard(); }
+  if(act === "up" || act === "dn" || act === "x"){ areaAct(act, arg); _tilesKey = null; renderTilesCard(); return; }
+  if(act === "tile") return tileAreaAsked();       // the area on the Survey tab's card, too large for one sortie
+  if(act === "order"){ areaReorderShortest("tile"); _tilesKey = null; renderTilesCard(); return; }
+  if(act === "clear") return tilesClearAsked();
+}
+/** CLEAR TILES (asked): every tile out of the list. A list of tiles alone is forgotten whole; in a list that also holds
+ *  areas, the areas stay. The surveys made from the tiles stay in the plan, and the area on the card stays on it. */
+async function tilesClearAsked(){
+  const L = areaList; if(!L) return;
+  if(tilePlanRun){ flashNote("The tiles' plans are being made: stop the planning, then clear the tiles."); return; }
+  const byId = new Map(L.rows.map(r => [r.id, r])), isTile = (id) => { const r = byId.get(id); return !!r && tileOk(r.tile); };
+  const tiles = L.order.filter(isTile), rest = L.order.filter(id => !isTile(id));
+  if(!tiles.length) return;
+  if(!await guiConfirm("Clear the tiles", "Forget the " + tiles.length + " tile(s) listed? The surveys already added to the "
+      + "plan stay as they are, and the area on the Survey tab's card stays on it."
+      + (rest.length ? " The " + rest.length + " area(s) listed with them stay in the area list." : ""), {always: true})) return;
+  if(areaList !== L || tilePlanRun) return;        // replaced, or being planned, while the question was up
+  if(!rest.length){ areaList = null; areaPick = null; saveAreaList(); }
+  else {
+    L.order = rest;
+    if(tiles.includes(areaPick)) areaPick = null;
+    if(tiles.includes(L.card)) L.card = null;      // its tile stays on the card, no longer the list's
+    saveAreaState();
+  }
+  _areaListKey = null; renderAreaList(); render();
+  flashNote("The tiles are cleared: " + tiles.length + " forgotten.");
 }
 /** A tile's survey uploaded, alone: Upload from on its row (uploadFromSurvey), behind Upload's own gate. */
 async function tileUpload(id){
@@ -18799,8 +18938,8 @@ function areaLoad(id, why){
   } else seedPatternFromBoundary();
   const fileSp = row.spacing > 0 && fileSpacingApply(row.spacing);   // its file's own spacing (2026-12-11)
   areaSeed = areaPatKey();
-  const no = L.order.indexOf(id) + 1, inPlan = areaInPlan().get(id);
-  $("#bnd_hint").textContent = "Area " + (no || "?") + " of " + L.order.length + " on the card: \"" + (row.name || id) + "\""
+  const no = L.order.indexOf(id) + 1, inPlan = areaInPlan().get(id), an = areaNo(id);
+  $("#bnd_hint").textContent = (an.tile ? "Tile " : "Area ") + (an.no || "?") + " of " + an.of + " on the card: \"" + (row.name || id) + "\""
     + (inPlan ? " - IN THE PLAN already as " + surveyLabel(inPlan) + ": Add to plan adds it again" : "")
     + (fileSp ? "; its line spacing " + row.spacing + " m, " + (row.tile ? "the tiling's" : "from the file") : "")
     + (td ? "; its lines run along its edges, at the tiling's direction" : "")
@@ -18809,6 +18948,9 @@ function areaLoad(id, why){
   saveAreaState(); updatePatReadout(); saveMission(); viewBoundary(); pathRender(); render();
   if(wasEdit) flashNote("The edit of " + surveyLabel(wasEdit) + " was let go: " + (row.name || id) + " is on the card.");
   logClient("area_load", {key: L.key.slice(0, 200), id, no, why: why || "picked"});
+  // A TILE PUT ON THE CARD BRINGS UP THE CARD THE TILES ARE LISTED ON - not the next tile coming on by itself after Add
+  // to plan (`why` "next"): a card the operator closed stays closed while he adds one tile after another
+  if(an.tile && why !== "next" && typeof tilesCardWanted === "function") tilesCardWanted();
   return true;
 }
 /** After an area was added to the plan: the NEXT in the run order not yet in it onto the card (after it, then from the
@@ -18829,9 +18971,9 @@ function areaAdvance(rec, row){
   // (depthSpacingAsk, 2026-11-28): the note under Spacing says what it came to.
   const c = L.carry, carried = !!(c && c.sp > 0 && isFinite(c.ang));
   if(!areaLoad(next, "next")) return;
-  const nr = L.rows.find(r => r.id === next), left = L.order.filter(id => !inPlan.has(id)).length - 1;
-  showBanner(surveyLabel(rec) + " ADDED TO THE PLAN. NEXT AREA ON THE CARD: " + (L.order.indexOf(next) + 1) + " of "
-    + L.order.length + ", \"" + (nr.name || next) + "\", "
+  const nr = L.rows.find(r => r.id === next), left = L.order.filter(id => !inPlan.has(id)).length - 1, an = areaNo(next);
+  showBanner(surveyLabel(rec) + " ADDED TO THE PLAN. NEXT AREA ON THE CARD: " + (an.tile ? "tile " : "") + an.no + " of "
+    + an.of + ", \"" + (nr.name || next) + "\", "
     + (carried ? "at the same line direction" : "at the DEFAULT line direction (the survey added had no spacing point)")
     + (nr.spacing > 0 ? " and its line spacing " + nr.spacing + " m, " + (nr.tile ? "the tiling's" : "its file's line_half_width_m") + " - check its pattern, Punch Out, then Add to plan."
                       : " and its line spacing 3 × its own shallowest charted depth (the note under Spacing says what it came to) - check "
@@ -18843,9 +18985,15 @@ function areaAct(act, id){
   const i = L.order.indexOf(id); if(i < 0) return;
   if(act === "load"){ areaLoadAsked(id); return; }
   if(act === "up" || act === "dn"){
-    const j = act === "up" ? i - 1 : i + 1;
+    // AMONG ITS OWN KIND: the areas are listed under the Area row and the tiles on the Tiles card, so a row moves past
+    // the next row its own list shows - an area past the tiles that lie between it and the next area, a tile past areas
+    const byId = new Map(L.rows.map(r => [r.id, r]));
+    const isTile = (x) => { const r = byId.get(x); return !!r && typeof tileOk === "function" && tileOk(r.tile); };
+    const mine = isTile(id), step = act === "up" ? -1 : 1;
+    let j = i + step;
+    while(j >= 0 && j < L.order.length && isTile(L.order[j]) !== mine) j += step;
     if(j < 0 || j >= L.order.length) return;
-    [L.order[i], L.order[j]] = [L.order[j], L.order[i]];
+    L.order.splice(i, 1); L.order.splice(j, 0, id);
     saveAreaState(); renderAreaList(); render(); return;
   }
   if(act === "x"){
@@ -18857,18 +19005,30 @@ function areaAct(act, id){
     flashNote("\"" + ((L.rows.find(r => r.id === id) || {}).name || id) + "\" is out of the list - importing the file again brings it back.");
   }
 }
-/** The list in order again: the shortest run from her now. */
-function areaReorderShortest(){
+/** The list in order again: the shortest run from her now. With `kind` "area" or "tile" only the rows of that kind
+ *  are put in order, in the places their kind holds in the list: the areas are listed under the Area row and the tiles
+ *  on the Tiles card, and neither's button moves the other's rows. */
+function areaReorderShortest(kind){
   const L = areaList; if(!L) return;
   const byId = new Map(L.rows.map(r => [r.id, r]));
-  L.order = areaRunOrder(L.order.map(id => byId.get(id)).filter(Boolean), asv ? {lat: asv.lat, lon: asv.lon} : null);
+  const isTile = (id) => typeof tileOk === "function" && tileOk(byId.get(id).tile);
+  const mine = (id) => kind === "tile" ? isTile(id) : kind === "area" ? !isTile(id) : true;
+  const listed = L.order.filter(id => byId.has(id));
+  const run = areaRunOrder(listed.filter(mine).map(id => byId.get(id)), asv ? {lat: asv.lat, lon: asv.lon} : null);
+  let at = 0;
+  L.order = listed.map(id => mine(id) ? run[at++] : id);
   saveAreaState(); renderAreaList(); render();
-  flashNote("The area list is in order again: the shortest run from " + (asv ? "her" : "its first area") + ".");
+  flashNote(kind === "tile" ? "The tiles are in order again: the shortest run from " + (asv ? "her" : "the first tile") + "."
+                            : "The area list is in order again: the shortest run from " + (asv ? "her" : "its first area") + ".");
 }
 /** Forget the list (asked). The surveys made from it stay in the plan, and the area on the card stays on it. */
 async function areaListClear(){
   const L = areaList; if(!L) return;
-  if(!await guiConfirm("Clear the area list", "Forget the " + L.order.length + " area(s) listed from " + L.file + "? The "
+  // a list that also holds tiles forgets them too, and the question says so (they are listed on the Tiles card)
+  const byId = new Map(L.rows.map(r => [r.id, r]));
+  const nTiles = L.order.filter(id => byId.has(id) && typeof tileOk === "function" && tileOk(byId.get(id).tile)).length;
+  if(!await guiConfirm("Clear the area list", "Forget the " + (L.order.length - nTiles) + " area(s) listed from " + L.file
+      + (nTiles ? ", and the " + nTiles + " tile(s) on the Tiles card with them" : "") + "? The "
       + "surveys already added to the plan stay as they are, and the area on the card stays on it. Importing the file "
       + "again lists them again.", {always: true})) return;
   if(areaList !== L) return;                       // replaced while the question was up
@@ -18895,6 +19055,8 @@ async function loadAreaList(){
   }
   if(!a || !areaList || a.key !== areaList.key) areaPick = null;
   areaList = a || null;
+  // a list that holds tiles: the card they are listed on comes up
+  if(typeof tileListHasTiles === "function" && tileListHasTiles()) tilesCardWanted();
   renderAreaList(); render();
 }
 function areaListOk(a){
@@ -18932,20 +19094,37 @@ function postAreas(body){
     }
   });
 }
+/** A listed row's number as it is shown, and how many it is one of: a tile's own number (it stays with the tile), an
+ *  area's place among the areas that are not tiles. {tile, no, of}. */
+function areaNo(id){
+  const L = areaList, none = {tile: false, no: 0, of: 0};
+  if(!L) return none;
+  const byId = new Map(L.rows.map(r => [r.id, r])), isTile = (r) => !!r && typeof tileOk === "function" && tileOk(r.tile);
+  const r = byId.get(id);
+  if(isTile(r)) return {tile: true, no: r.tile.k, of: r.tile.of};
+  const areas = L.order.filter(x => byId.has(x) && !isTile(byId.get(x)));
+  return {tile: false, no: areas.indexOf(id) + 1, of: areas.length};
+}
 /** The list under the Area row: a header (its file, how many are in the plan; Shortest run, Clear list) and a row an
  *  area in the run order - its number, its name, and where it is: on the card, in the plan (its survey), or still to
- *  add. The PICKED row shows its actions (Load, ↑ ↓, Remove). Written only when it changes. */
+ *  add. The PICKED row shows its actions (Load, ↑ ↓, Remove). Written only when it changes.
+ *  THE TILES OF A LARGE AREA ARE NOT LISTED HERE: they are listed on the Tiles card, and only there. A list of tiles
+ *  alone shows nothing under the Area row; a list that holds both shows its areas and says how many tiles it has. */
 function renderAreaList(){
   if(UIROLE === "controls") return;                // the chart's picture is mirrored here
-  if(typeof renderTilesCard === "function") renderTilesCard();   // the tiles among its rows, and their next step (2026-12-23)
+  if(typeof renderTilesCard === "function") renderTilesCard();   // the list's tiles, and their next step (2026-12-23)
+  if(typeof tilesCardSettle === "function") tilesCardSettle();   // ... and a card with nothing left to list is put away
   const el = $("#bnd_list"); if(!el) return;
   const L = areaList;
-  if(!L || !L.order.length){
+  const isTile = (r) => typeof tileOk === "function" && tileOk(r.tile);
+  const byId = L ? new Map(L.rows.map(r => [r.id, r])) : null;
+  const listed = L ? L.order.map(id => byId.get(id)).filter(Boolean) : [];
+  const rows = listed.filter(r => !isTile(r)), nTiles = listed.length - rows.length;
+  if(!rows.length){
     if(_areaListKey !== ""){ el.innerHTML = ""; el.style.display = "none"; _areaListKey = ""; }
     return;
   }
-  const inPlan = areaInPlan(), card = areaOnCard(), byId = new Map(L.rows.map(r => [r.id, r]));
-  const rows = L.order.map(id => byId.get(id)).filter(Boolean);
+  const inPlan = areaInPlan(), card = areaOnCard();
   const key = JSON.stringify([L.key, L.order, card && card.id, areaPick, rows.map(r => { const s = inPlan.get(r.id); return s ? s.id : ""; })]);
   if(key === _areaListKey) return;
   _areaListKey = key;
@@ -18953,7 +19132,8 @@ function renderAreaList(){
   const done = rows.filter(r => inPlan.has(r.id)).length, n = rows.length;
   el.innerHTML = `<div class="alhead"><span class="alsay" title="${rocEsc("THE AREAS FROM " + L.file + ": " + n + " in the order "
       + "they are to be surveyed. Add to plan adds the one on the card as a survey named after it, and the next comes onto "
-      + "the card.\nMore: Operations manual 9.3 Constraining the area")}">${rocEsc(n + " areas from " + L.file + " · " + done + " in the plan")}</span>`
+      + "the card.\nMore: Operations manual 9.3 Constraining the area")}">${rocEsc(n + " areas from " + L.file + " · " + done + " in the plan"
+      + (nTiles ? " · " + nTiles + (nTiles === 1 ? " tile" : " tiles") + " on the Tiles card" : ""))}</span>`
     + `<button class="ctl small" id="bnd_lorder" title="SHORTEST RUN: reorder the list from where she is now, nearest first with no leg crossing another. It changes which area comes onto the card next, not the surveys in the plan.\nMore: Operations manual 9.3 Constraining the area">Shortest run</button>`
     + `<button class="ctl small" id="bnd_lclr" title="CLEAR THE LIST: forget this file's areas (asked first). The surveys already in the plan stay, and the area on the card stays on it.\nMore: Operations manual 9.3 Constraining the area">Clear list</button></div>`
     + `<div class="alrows" id="bnd_lrows">` + rows.map((r, i) => {
@@ -18962,8 +19142,6 @@ function renderAreaList(){
       const tip = rocEsc((r.name || r.id) + ": " + r.pts.length + " corners"
         + (r.dropped ? " (" + r.in_file + " in the file - those on its straight edges dropped)" : "")
         + ", " + (f.m2 / 1e6).toFixed(f.m2 < 1e5 ? 3 : 2) + " km²" + (r.holes ? ", " + r.holes + " hole(s) not used" : "")
-        // (a tile of a large area, 2026-12-21: its figures; `typeof` - the suites that lift this function without it)
-        + (typeof tileOk === "function" && tileOk(r.tile) ? "; " + tileRowSay(r.tile, null, {dist: fmtDist}) : "")
         + "; " + (isCard ? "ON THE CARD now" : s ? "IN THE PLAN as " + surveyLabel(s) : "not in the plan yet")
         + "; area " + (i + 1) + " of " + n + " - click to show its actions.\nMore: Operations manual 9.3 Constraining the area");
       return `<div class="alrow${isCard ? " card" : ""}${on ? " on" : ""}" id="bnd_lr${i}" data-area="${rocEsc(r.id)}" title="${tip}">`
@@ -19005,6 +19183,9 @@ function drawAreaList(toScreen){
   // a list that also holds areas that are not tiles it reads T3, so it is not taken for an area's place in the run.
   const isTile = (r) => typeof tileOk === "function" && !!r && tileOk(r.tile);
   const allTiles = L.order.every(id => isTile(byId.get(id)));
+  // AN AREA'S NUMBER IS ITS PLACE AMONG THE AREAS, as the list under the Area row numbers it: the tiles between two
+  // areas are listed on the Tiles card and carry numbers of their own
+  const areaIds = L.order.filter(id => byId.has(id) && !isTile(byId.get(id)));
   const tileLabel = (r, m, done) => {
     ctx.save(); ctx.font = "bold " + TILE_LABEL_PX + "px Consolas,monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = AREA_INK; fillHaloed((allTiles ? "" : "T") + r.tile.k + (done ? " ✓" : ""), m.x, m.y);
@@ -19044,7 +19225,7 @@ function drawAreaList(toScreen){
     if(se.x - nw.x > 4 * AREA_BAND_PX && se.y - nw.y > 4 * AREA_BAND_PX) areaBand(path, AREA_BAND_PX, AREA_BAND);
     path(); strokeCased(AREA_INK, 2, [10, 4]);                     // a dash no other line on the chart draws
     if(isTile(r)){ tileLabel(r, m, done); return; }
-    ctx.fillStyle = AREA_INK; fillHaloed(String(i + 1) + (done ? " ✓" : ""), m.x - 7, m.y + 4);
+    ctx.fillStyle = AREA_INK; fillHaloed(String(areaIds.indexOf(id) + 1) + (done ? " ✓" : ""), m.x - 7, m.y + 4);
   });
   ctx.restore();
 }
@@ -25126,12 +25307,23 @@ function foldChartInk(ko, frame, feats){
   return lines.length + areas.length;
 }
 
-/** One tile as an Image, or null. A miss is a hole in the mosaic, never a rejection. */
-function loadTile(z, x, y){
+/** One tile as an Image, or null. A miss is a hole in the mosaic, never a rejection.
+ *  A tile the console is still reading from NOAA is answered "not yet" within a couple of seconds (asv_console.py
+ *  tile_for_page), so one that does not come is asked for again, after maptiles.js's waits, until the time `until`
+ *  (Date.now()'s clock). With no `until` it is asked for once. */
+function loadTile(z, x, y, until){
   return new Promise(res=>{
-    const im = new Image();
-    im.onload = ()=>res(im); im.onerror = ()=>res(null);
-    im.src = "/tiles/" + z + "/" + x + "/" + y + ".png";
+    const ask = (n)=>{
+      const im = new Image();
+      im.onload = ()=>res(im);
+      im.onerror = ()=>{
+        const wait = tileRetryMs(n);
+        if(!(until > 0) || Date.now() + wait >= until){ res(null); return; }
+        setTimeout(()=>{ if(Date.now() >= until) res(null); else ask(n + 1); }, wait);
+      };
+      im.src = TILE_URL(z, x, y);
+    };
+    ask(0);
   });
 }
 
@@ -25171,7 +25363,7 @@ async function scanChartInk(bb){
   let got = 0;
   const jobs = [];
   for(let i=0;i<nx;i++) for(let j=0;j<ny;j++)
-    jobs.push(loadTile(z, x0+i, y0+j).then(im=>{ if(im){ ctx.drawImage(im, i*TILE, j*TILE); got++; } }));
+    jobs.push(loadTile(z, x0+i, y0+j, t0 + CHART_INK_DEADLINE_MS).then(im=>{ if(im){ ctx.drawImage(im, i*TILE, j*TILE); got++; } }));
   nogoStatus("Reading the chart image over the planned water (" + (nx*ny)
              + " tiles at z" + z + ")…");
   await Promise.race([Promise.all(jobs),
@@ -28412,10 +28604,9 @@ function pathReadings(){
   set("#wp_n", String(n)); set("#wp_lines", String((mission.lines || []).length)); set("#wp_len", n > 1 ? fmtDist(len) : "--");
   set("#pp_plan .ppsum", n ? "plan: " + n + " wpts · " + fmtDist(len) : "plan: empty");
   const v = sel => { const el = $(sel); return el ? String(el.value).trim() : ""; };
-  // (2026-11-21: each value by its name - "7 kn" alone did not say it was the transit speed - and the No-wake speed)
+  // (each value by its name; the transit, no-wake and harbor speeds are the Engineering card's, and are not said here)
   set("#pp_rules .pprsum", "min " + (v("#sp_mindepth") || "--") + " m · buffer " + (v("#sp_buffer") || "--") + " m · water "
-    + (v("#sp_water") ? v("#sp_water") + " m" : "auto") + " · transit " + spdTxt(roleSpeed("transit"))
-    + " · no-wake " + (v("#sp_nowake") || "--") + " kn"
+    + (v("#sp_water") ? v("#sp_water") + " m" : "auto")
     + (v("#enf_openwater") === "off" ? " · open water off" : "")
     + (v("#enf_channel") === "off" ? " · channel first off" : "") + (v("#enf_natural") === "off" ? " · natural channels off" : ""));
   const end = $("#c_completion");
@@ -28430,8 +28621,7 @@ function pathReadings(){
   set("#sv_sec_pattern .pprsum", (surveyBounded ? "bounded" : "pattern") + " · lines " + txt("#sp_count") + " · line len "
     + txt("#sp_len") + " · width " + txt("#sp_width") + (v("#sp_maxdepth") ? " · max depth " + v("#sp_maxdepth") + " m" : ""));
   const li = leadInM(), lo = leadOutM();
-  set("#sv_sec_run .pprsum", "survey " + spdTxt(roleSpeed("survey")) + " · turn " + spdTxt(roleSpeed("turn"))
-    + " · lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
+  set("#sv_sec_run .pprsum", "lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
     + (mission.turn_ease !== "eased" ? "arc turns" : !((V.STEERING_SETTLE_S || 0) > 0) ? "eased turns NOT AVAILABLE"
       : easeOffered(easeLsM(), {approachM: mission.approach_radius_m}) ? "eased turns"
       : "eased turns NOT ATTEMPTED (" + (easeRemedy(easeLsM()).radius ? "approach radius" : "turn speed") + ")"));
@@ -28455,7 +28645,9 @@ $("#gt_go").onclick = () => {
   pathStopDrawing();
   goToOrPassage({lat: gotoTarget.lat, lon: gotoTarget.lon}).catch(err => flashNote("Go-To failed: " + ((err && err.message) || err)));
 };
-document.querySelectorAll("#pp_rules input, #pp_rules select, #pp_follow input, #pp_follow select, .svsec input, .svsec select")
+// (the Engineering card's speeds too: the tabs' Time rows are lengths at the Transit speed, read again when it changes)
+document.querySelectorAll("#pp_rules input, #pp_rules select, #pp_follow input, #pp_follow select, .svsec input, .svsec select, "
+                          + "#eng_speeds input, #eng_speeds select")
   .forEach(el => el.addEventListener("change", () => pathReadings()));
 $("#sr_type").onchange = ()=>{ search.type = $("#sr_type").value; updateSearchPanel(); render(); };
 $("#sr_turn").onchange = ()=>{ search.turn = parseInt($("#sr_turn").value)||1; updateSearchPanel(); render(); };
@@ -28484,7 +28676,7 @@ $("#bnd_tile").onclick = () => tileAreaAsked();
 // the controls window relays lands on the same id here
 $("#bnd_list").addEventListener("click", (e) => {
   const t = e.target;
-  if(t.closest("#bnd_lorder")){ areaReorderShortest(); return; }
+  if(t.closest("#bnd_lorder")){ areaReorderShortest("area"); return; }
   if(t.closest("#bnd_lclr")){ areaListClear(); return; }
   const row = t.closest(".alrow"); if(!row) return;
   const id = row.dataset.area, act = t.closest("[data-act]");
@@ -29148,10 +29340,10 @@ function fillSpeedSelects(){
                                                 "ORDERED OVER THE GROUND on this hull: the shaft RPM changes to hold it."));
   // ... and the two Time rows that are a length at the Transit speed (the Transit and Passage cards) say which it is
   const og = sogHull(), trT = $("#tr_time"), psT = $("#ps_time");
-  if(trT) trT.title = "The drawn length at the Transit speed (Route rules), "
+  if(trT) trT.title = "The drawn length at the Transit speed (the Engineering card), "
     + (og ? "over the ground - the shaft RPM holds it against current and wind" : "through the water - current and wind change it")
     + "\nMore: Operations manual 8.2 Transit";
-  if(psT) psT.title = "That length at the Transit speed (Route rules), " + (og ? "over the ground" : "through the water") + "\nMore: Operations manual 8.7 Passages";
+  if(psT) psT.title = "That length at the Transit speed (the Engineering card), " + (og ? "over the ground" : "through the water") + "\nMore: Operations manual 8.7 Passages";
   updateSpeedNote();
 }
 /** A control's tooltip for the active hull: the markup's own words (kept on the element the first time it is asked)
@@ -29167,7 +29359,7 @@ function speedOrderTip(){
   return "Whole knots, ORDERED OVER THE GROUND: the shaft RPM changes to hold them.\nMore: Operations manual 11.1 Run parameters";
 }
 /**
- * THE MISSION CARD'S SHAFT ROW, from the vessel's own frame (2026-11-29, Andy: "select speed over ground and allows the
+ * THE ENGINEERING CARD'S SHAFT ROW, from the vessel's own frame (2026-11-29, Andy: "select speed over ground and allows the
  * SRPM to change in order to achieve the ordered speed"): {text, warn, tip}, or null for a frame with no shaft RPM - a
  * hull with no shaft, a link that reports none - and the row is hidden. The RPM ordered and her speed through the
  * water; and where an order over the ground is NOT being made good, that - at her top she makes less than ordered, at
@@ -29211,7 +29403,7 @@ function shaftSay(st){
                 : "The speed she runs to now is through the water (a console speed), so the current and the wind change "
                   + "her speed over the ground.")};
 }
-/** The mission card's Shaft row, written from a frame: shown with shaftSay's text, its warning color and its tip for a
+/** The Engineering card's Shaft row, written from a frame: shown with shaftSay's text, its warning color and its tip for a
  *  frame that carries a shaft RPM, hidden for any other. */
 function fillShaftRow(st){
   const row = $("#mi_shaft_row"), el = $("#mi_shaft"), sh = shaftSay(st);
@@ -30199,6 +30391,7 @@ const UI_CARD_TITLES = {"#alertCard":"Alerts",
   "#lineTablePanel":"Lines", "#aisTablePanel":"AIS traffic", "#chartPanel":"Chart source",
   "#tilesPanel":"Tiles",
   "#ntmCard":"Notices to Mariners",
+  "#navCard":"Navigation", "#engCard":"Engineering",
   "#askCard":"Ask the manuals"};                      // LOCAL, not in UI_BRIDGED (2026-12-04: see its markup)
 const UI_LAYOUT_KEY = "asv_ui_cards_v1";
 function loadUILayout(){ return lsGet(UI_LAYOUT_KEY, {}); }
@@ -30396,6 +30589,8 @@ const RESIZABLE_CARDS = [
   {sel:"#vcard",          body:".vbody"},          // always visible: the one worth resizing most
   {sel:"#alertCard",      body:"#alertBody"},      // the alerts card (2026-09-28)
   {sel:"#ntmCard",        body:"#ntmBody"},        // the Notices to Mariners card: its list grows with the notices
+  {sel:"#navCard",        body:"#navBody"},        // the Navigation card
+  {sel:"#engCard",        body:"#engBody"},        // the Engineering card
   {sel:"#lineTablePanel", body:"#lineTableBody"},  // per-line table, grows with the plan
   {sel:"#tilesPanel",     body:"#tilesBody"},      // the tiles of a large area (2026-12-23)
   {sel:"#aisTablePanel",  body:"#aisTableBody"},   // traffic list, grows with the sea
@@ -30589,6 +30784,64 @@ makeDraggablePanel(lineTableEl, lineTableHead, {key: LINESPANEL_KEY, unanchor: "
 makeDraggablePanel($("#tilesPanel"), $("#tilesPanelHead"), {key: TILESPANEL_KEY, ignore: "#tilesClose"});
 makeDraggablePanel(aisTableEl,  aisTableHead,  {key: AISPANEL_KEY,   unanchor: "right",
                                                 ignore: "#aisTableClose"});
+
+// --- THE NAVIGATION AND ENGINEERING CARDS: open or closed ---------------------------------------------------------- //
+// Each card is open until it is closed - by its × or by its button in the control column, NAV or ENG - and the choice
+// is kept (one localStorage key a card), so a reload leaves a closed card closed. The chart page acts on the press:
+// the controls window relays it, as it does for every mirrored card, and is sent the picture. A change made in another
+// tab of this console is followed (the storage event). Closing a card stops nothing: its readings are written as
+// before, and the ENG button goes on saying what a closed Engineering card would (engBtnState).
+const NAV_OPEN_KEY = "asv_nav_open_v1", ENG_OPEN_KEY = "asv_eng_open_v1";
+const NAVCARD_KEY = "asv_navcard_pos_v1", ENGCARD_KEY = "asv_engcard_pos_v1";
+const NAV_WHERE_KEY = "asv_nav_where_v1", ENG_WHERE_KEY = "asv_eng_where_v1";
+const STATUS_CARDS = [
+  {name: "nav", card: "#navCard", btn: "#navBtn", close: "#navClose", where: "#navWhere", openKey: NAV_OPEN_KEY, whereKey: NAV_WHERE_KEY},
+  {name: "eng", card: "#engCard", btn: "#engBtn", close: "#engClose", where: "#engWhere", openKey: ENG_OPEN_KEY, whereKey: ENG_WHERE_KEY}];
+function statusCardOpen(c){ return lsBool(c.openKey, true); }
+/** Show or hide one of the two cards as its stored choice says, and light its button while it is open. */
+function statusCardApply(c){
+  const open = statusCardOpen(c);
+  showPanel($(c.card), open);
+  const b = $(c.btn); if(b) b.classList.toggle("on", open);
+}
+function statusCardSet(c, open){ lsSet(c.openKey, !!open); statusCardApply(c); }
+// WHERE EACH LIVES WHILE A CONTROLS WINDOW IS OPEN, the Alerts card's way (applyAlertWhere): one stored choice a card,
+// read by both windows, said as two classes on the body that the rules in setupUISplit's block hide by. ON THE CHART
+// until the operator sends it to the controls window, and the button reads as the move it would make.
+function statusCardWhere(c){ return lsGet(c.whereKey, "chart") === "controls" ? "controls" : "chart"; }
+function statusCardWhereApply(c){
+  const where = statusCardWhere(c);
+  document.body.classList.toggle(c.name + "-in-controls", where === "controls");
+  document.body.classList.toggle(c.name + "-on-chart", where === "chart");
+  const b = $(c.where); if(b) b.textContent = where === "chart" ? "TO CONTROLS" : "ON CHART";
+  syncUICards();
+}
+function statusCardWhereSet(c, where){ lsSet(c.whereKey, where); statusCardWhereApply(c); }
+// authored right-anchored, left of Mission Status's place: the anchor is released once a card is placed by left and top
+makeDraggablePanel($("#navCard"), $("#navHead"), {key: NAVCARD_KEY, unanchor: "right", ignore: "#navClose, #navWhere"});
+makeDraggablePanel($("#engCard"), $("#engHead"), {key: ENGCARD_KEY, unanchor: "right", ignore: "#engClose, #engWhere"});
+for(const c of STATUS_CARDS){
+  $(c.btn).onclick = () => statusCardSet(c, !statusCardOpen(c));
+  $(c.close).onclick = () => statusCardSet(c, false);
+  $(c.where).onclick = () => { statusCardWhereSet(c, statusCardWhere(c) === "chart" ? "controls" : "chart"); if(uiBus) pushUISync(); };
+  statusCardApply(c);
+  statusCardWhereApply(c);
+}
+window.addEventListener("storage", e => { for(const c of STATUS_CARDS){
+  if(e.key === c.openKey) statusCardApply(c);
+  if(e.key === c.whereKey) statusCardWhereApply(c);
+} });
+/** The ENG button's state, from a telemetry frame: `ovr` while the energy override is on - nothing is monitored then,
+ *  and she reads full - and otherwise the fuel or battery state's `warn` or `critical`. It is what the Engineering
+ *  card's gauge shows, said on the button for a card that is closed. */
+function engBtnState(st){
+  const b = $("#engBtn");
+  const state = (st.energy_type === "fuel" || st.fuel_l != null) ? st.fuel_state : st.battery_state;
+  const ovr = !!st.unlimited_energy;
+  b.classList.toggle("ovr", ovr);
+  b.classList.toggle("warn", !ovr && state === "warn");
+  b.classList.toggle("critical", !ovr && state === "critical");
+}
 
 // --- CHART SOURCE: the ENC's title block --------------------------------- //
 // A paper chart prints its title block ONCE: cell, scale, units, datum, source.
@@ -34890,7 +35143,7 @@ $("#battPill").onclick = async ()=>{
     const on = !!(r.state && r.state.status && r.state.status.unlimited_energy);
     flashNote(on ? "Energy override ON — the gauge reads full and the low-fuel monitor is OFF."
                  : "Energy override OFF — actual energy reported, and the low-fuel monitor is no longer held off "
-                   + "(the card's RTH point row says what it watches).");
+                   + "(the Engineering card's RTH point row says what it watches).");
   } finally { energyBusy = false; }
 };
 
@@ -34909,7 +35162,7 @@ function applyDistUnit(u, save){
   const el = $("#p_units"); if(el) el.textContent = unitLabel(adopted);
   if(save) lsSet(UNITS_KEY, {u: adopted});
   recalcForSpeed();
-  // the mission card's fuel rows (liters or gallons) at once, not at the next frame the card draws on (2026-10-17)
+  // the Engineering card's fuel rows (liters or gallons) at once, not at the next frame the card draws on (2026-10-17)
   renderFuelRows();
 }
 if($("#unitsPill")) $("#unitsPill").onclick = ()=> applyDistUnit(distUnit()==="km" ? "nm" : "km", true);
@@ -35061,6 +35314,8 @@ function onState(s){
   // transit and a gauge dropping out of service are all the same event to them.
   syncStationWindows();
   syncCompletionSel(s);                          // the selector mirrors the server setting
+  // HOME, the hull and the speeds size a sortie: the card's area is reckoned again when one of them changes
+  if(typeof tileNeedSoon === "function") tileNeedSoon();
   rearmRthChain(s, st);
   // the fuel monitor: the RTH point, the alert and the shift to RTH (2026-10-11) - CAUGHT, so a fault in it can never
   // take the rest of this frame (the guard among it) down with it; said once, because it means fuel is not watched
@@ -35117,12 +35372,11 @@ function onState(s){
   const auto = (s.autonomy||"safe").toUpperCase();
   const ap = $("#p_autonomy");
   ap.className = "pill state " + (s.estop?"estop":(s.autonomy==="auto"?"auto":(s.armed?"armed":"safe")));
-  // ONE WRITE PER VALUE NOW. The vessel card's Autonomy / Speed / Heading / Course /
-  // From-home / Pitch / Roll rows are gone (see the card markup): they were the same value
-  // written twice in the same statement, on the card the operator can close, beside a pill
-  // that is always up.
+  // ONE WRITE PER VALUE: each reading has one place. The autonomy word is the top bar's.
   $("#autonomy").textContent = s.estop ? "E-STOP" : auto;
 
+  // THE NAVIGATION CARD'S READINGS: her speed over the ground, heading, pitch, roll and course over the ground. (Its
+  // Set / crab row is written with the environment's rows, further down.)
   $("#p_sog").textContent = st.sog_kn!=null ? st.sog_kn+" kn" : "--";
   $("#p_hdg").textContent = st.heading_deg!=null ? st.heading_deg+"°" : "--";
   // (the TIME pill is driven by tickClock() every second — local · UTC)
@@ -35139,16 +35393,9 @@ function onState(s){
   }
   $("#p_home").textContent = homeTxt;
 
-  // battery
-  // Energy gauge: diesel vessels show FUEL (% · endurance · range); electric
-  // vessels show BATT (V · %). Which one is driven by the vessel's power.type.
-  // ⚠ THE VESSEL CARD'S ENERGY ROW IS GONE, AND IT WAS THE ONLY ONE OF THE EIGHT THAT WAS
-  // NOT PURELY A DUPLICATE. The pill shows the headline - FUEL % or BATT V - but the row
-  // also carried the LITERS, the ENDURANCE and the RANGE, and `endurance_h` / `range_nm`
-  // appeared NOWHERE else in the page. Deleting the row outright would have taken a diesel
-  // vessel's remaining hours and miles off the console altogether, which is not what
-  // "repeated elsewhere" covers. They are the pill's TOOLTIP now, so the long form is one
-  // hover from the short one and nothing was lost with the row.
+  // THE ENERGY GAUGE, the Engineering card's pill: a diesel vessel shows FUEL and its percentage, an electric one BATT
+  // and its voltage - which one is the vessel's power.type. The pill is the headline; the liters, the endurance and
+  // the range are its TOOLTIP, and `endurance_h` and `range_nm` are shown nowhere else in the page.
   const pbk = $("#p_batt_k"), pb = $("#p_batt"), pill = $("#battPill");
   const OVR_TIP = "Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill "
                 + "turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH."
@@ -35176,6 +35423,7 @@ function onState(s){
   }
   // energy-override: the energy pill turns MAGENTA while the override is on (click it to toggle)
   $("#battPill").classList.toggle("ovr", !!st.unlimited_energy);
+  engBtnState(st);                               // ... and the ENG button says it, and the fuel state, for a card that is closed
 
   // waypoint progress: the waypoint she is heading for, numbered from 1 as the Intent card numbers it ("waypoint 1 of 31"
   // - the review of 2026-11-29: this read "0 / 31" beside it, for the same waypoint), and never past the last
@@ -36645,6 +36893,11 @@ function currentBasisTxt(cur){
 function updateMissionCard(){
   const p=$("#v_mission"); if(!p) return;
   const st=(S&&S.status)||{}, run=S&&S.run;
+  // THE ENGINEERING CARD'S READINGS, a run or none: its card is up whether or not there is a run to describe, so the
+  // shaft row - the RPM ordered and her speed through the water, on a frame that carries them (shaftSay) - and the
+  // mission's fuel with the RTH point are written before the Run block decides whether it has anything to show.
+  fillShaftRow(st);
+  try{ renderFuelRows(); }catch(e){ console.error(e); }
   // nogo.busy counts as active so the "loading" phase is visible while the chart is
   // extracted / the route is prepared (the phase before "running").
   const active = (runRoute&&runRoute.length) || run==="running" || run==="paused"
@@ -36735,8 +36988,6 @@ function updateMissionCard(){
                : " for the " + speedRole() + " it is doing")) + ". The vessel's value is the one moving it.\nMore: Operations manual 11.1 Run parameters";
     }
   }
-  // THE SHAFT ROW (2026-11-29): the RPM ordered and her speed through the water, on a frame that carries them (shaftSay)
-  fillShaftRow(st);
   // Waypoint progress is the top bar's WPT pill (written in onState) once a plan is
   // uploaded; before that there is no progress to report, so show what was PLANNED.
   if(!S.wp_total && runRoute && runRoute.length) $("#v_wpt").textContent = runRoute.length + " planned";
@@ -36752,7 +37003,6 @@ function updateMissionCard(){
     : (rr && spd>0 ? fmtDist(rr.remain)+" · ~"+fmtMS(rr.remain/spd) : "--");
   const endWait = endWaitShown();                 // the End wait, in words where one is set at this end (2026-12-13)
   $("#mi_endmode").textContent = endWait ? endWaitTxt(endWait) : endAction();     // "rth" while an end-of-plan RTH is still to come
-  try{ renderFuelRows(); }catch(e){ console.error(e); }   // the mission's fuel and the RTH point (2026-10-11)
   // plan status -> through to the END state (the common paradigm's last phase)
   const end=(runRoute&&runRoute.length)?runRoute[runRoute.length-1]
            :((mission.waypoints||[]).length?mission.waypoints[mission.waypoints.length-1]:null);

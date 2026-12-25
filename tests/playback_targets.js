@@ -330,9 +330,12 @@ EV.sort((a, b) => a.t - b.t);
     for (const n of im.names) if (typeof ns[n] !== "function") probs.push(n + " is not exported by " + im.from);
   }
   const pbkKeys = (/window\.PBK = \{([^}]*)\}/.exec(mod) || [, ""])[1].split(",").map((s) => s.trim());
+  const pbtKeys = (/window\.PBT = \{([^}]*)\}/.exec(mod) || [, ""])[1].split(",").map((s) => s.trim());
   check("14. the module bridge imports only names its modules export, from /static/js/ (where the console serves them), puts aisMotion, "
-        + "hullBox, aisDiscM and cpa on window.PBK, and declares no function the classic script's harness would miss",
-        () => imps.length === 2 && probs.length === 0 && ["aisMotion", "hullBox", "aisDiscM", "cpa"].every((k) => pbkKeys.includes(k))
+        + "hullBox, aisDiscM and cpa on window.PBK and the chart's tile layer (makeTileLayer, viewTiles) on window.PBT, and declares no "
+        + "function the classic script's harness would miss",
+        () => imps.length === 3 && probs.length === 0 && ["aisMotion", "hullBox", "aisDiscM", "cpa"].every((k) => pbkKeys.includes(k))
+              && ["makeTileLayer", "viewTiles"].every((k) => pbtKeys.includes(k))
               && !/^\s*(async\s+)?function\s+[\w$]+\s*\(/m.test(mod.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")),
         () => probs.length ? probs.join("; ") : imps.map((i) => i.from + " {" + i.names.join(",") + "}").join(" + "));
 

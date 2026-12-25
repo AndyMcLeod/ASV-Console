@@ -1032,7 +1032,7 @@ const G = require(path.join(APP, "static", "js", "geodesy.js"));
 const SVS = require(path.join(APP, "static", "js", "surveys.js"));
 const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "clearBoundary", "importBoundaryText", "importBoundaryFiles", "importAreaList", "areaFileHash",
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
-  "areaLoadAsked", "areaLoad", "areaAdvance", "areaAct",
+  "areaLoadAsked", "areaLoad", "areaAdvance", "areaNo", "areaAct",
   "areaReorderShortest", "areaListClear", "loadAreaList", "areaListOk", "saveAreaList", "saveAreaState", "postAreas",
   "renderAreaList", "commitPattern",
   // an area's holes and its file's spacing (2026-12-11): the page's own
@@ -1514,7 +1514,7 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
     imported: /import \{ parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES \} from "\/static\/js\/boundary_file\.js";/.test(H),
     // the list: in the Area row's panel (a bridged card: mirrored, its clicks relayed by id), its clicks delegated
     listIn: listAt > bpAt && bpAt > 0 && listAt < mmAt,
-    listClicks: /\$\("#bnd_list"\)\.addEventListener\("click", /.test(H) && /if\(t\.closest\("#bnd_lorder"\)\)\{ areaReorderShortest\(\); return; \}/.test(H)
+    listClicks: /\$\("#bnd_list"\)\.addEventListener\("click", /.test(H) && /if\(t\.closest\("#bnd_lorder"\)\)\{ areaReorderShortest\("area"\); return; \}/.test(H)
                 && /if\(act === "load"\)\{ areaLoadAsked\(id\); return; \}/.test(grab("areaAct")),
     startup: /loadPorts\(\)\.then\(loadVessel\)\.then\(loadMission\)\.then\(loadAreaList\);/.test(H),
     takeOver: /if\(j && j\.you\)\{ await loadVessel\(\); await loadMission\(\); await loadAreaList\(\); \}/.test(H),

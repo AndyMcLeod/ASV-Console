@@ -203,12 +203,17 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
 // 2026-09-07 put Min depth and Transit kn on the command bar: they lived only on the SURV card, closed unless a survey
 // was drawn. 2026-10-13 the Path planning card is always loaded, with ROUTE RULES under every tab, and the bar's copies
 // went (Andy: "Consider removing the repeats in the command bar") - one control each, where every behavior is planned.
+// 2026-12-24 the Transit speed went to the Engineering card with the other speeds, at the operator's word (11's last
+// clause; tests/status_cards.js holds the card).
 {
   const RULES = H.slice(H.indexOf('id="pp_rules"'), H.indexOf('id="pp_plan"'));
-  check("11. Min depth, Buffer and TRANSIT speed are under Route rules on the always-loaded Path planning card, and the "
-        + "command bar no longer repeats them",
-        () => RULES.length > 200 && /id="sp_mindepth"/.test(RULES) && /id="sp_buffer"/.test(RULES) && /id="sp_spd_transit"/.test(RULES)
+  const ENG = H.slice(H.indexOf('id="engCard"'), H.indexOf('<div class="vcard" id="vcard">'));
+  check("11. Min depth and Buffer are under Route rules on the always-loaded Path planning card, the TRANSIT speed is on "
+        + "the Engineering card - one control each, in the page once - and the command bar repeats none of them",
+        () => RULES.length > 200 && /id="sp_mindepth"/.test(RULES) && /id="sp_buffer"/.test(RULES)
+              && ENG.length > 200 && /id="sp_spd_transit"/.test(ENG) && H.split('id="sp_spd_transit"').length === 2
               && /<div class="panel" id="pathPanel">/.test(H) && /UI_BRIDGED = \[[^\]]*"#pathPanel"/.test(H)
+              && /UI_BRIDGED = \[[^\]]*"#engCard"/.test(H)
               && !/id="c_mindepth"|id="c_spd_transit"|id="c_buffer"/.test(H),
         "the reported gap: with no survey drawn, the SURV card was closed");
 

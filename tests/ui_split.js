@@ -15,8 +15,9 @@
 //    a "Vessel" card in the controls window with nine rows trimmed out to stop it echoing
 //    the top status bar. Two copies of one card is not a second view, it is a second place
 //    to look. The chart window has the card, the top bar has the quick read, the controls
-//    window is the toolbar. THE TOP STATUS BAR IS DELIBERATELY UNTOUCHED - it is liked as
-//    it is, and the nine-row overlap with the card is accepted, not a defect to fix.
+//    window is the toolbar. Her speed, heading, course, pitch and roll and the energy pill
+//    left the top status bar for the Navigation and Engineering cards on the operator's
+//    word of 2026-12-24 (tests/status_cards.js); the bar keeps the five readouts no card shows.
 //
 //   node tests/ui_split.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -156,11 +157,13 @@ check("25. ... and on the chart it is resizable and draggable like every other c
       && /\.alertcard \.guardbar,\.alertcard \.encbanner,\.alertcard \.note\{position:static/.test(H),
       "registered in RESIZABLE_CARDS, dragged by its head, the surfaces static inside it");
 
-// 9. The top status bar is deliberately left alone, overlap and all. If someone ever
-// "tidies" the duplication away, this says it was a decision.
-check("9. the top status bar still carries its own quick-read pills",
-      (H.match(/<b id="p_[a-z_0-9]+"/g) || []).length >= 9,
-      (H.match(/<b id="p_[a-z_0-9]+"/g) || []).length + " pills — the overlap with the card is accepted");
+// 9. The top status bar carries the readouts no card shows. The readings that left it for the Navigation and
+// Engineering cards (the operator, 2026-12-24) are tests/status_cards.js's subject.
+const BAR_HTML = H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'));
+const barPills = (BAR_HTML.match(/<b id="p_[a-z_0-9]+"/g) || []).map(s => s.slice(7, -1));
+check("9. the top status bar carries its own quick-read pills: her position, home, the waypoint, the units and the time",
+      barPills.join(",") === "p_pos,p_home,p_wpt,p_units,p_time",
+      barPills.join(", "));
 
 // 10-13. RESIZABLE CARDS - ONE MECHANISM, not a special case per card.
 // The vessel-status card was very nearly given a private resize with its own storage key

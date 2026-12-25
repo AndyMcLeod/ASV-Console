@@ -18,6 +18,84 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-24 — GUI CLEANING: THE TILES IN ONE PLACE, THE NAVIGATION AND ENGINEERING CARDS, AND CHART TILES THAT COME
+
+The operator's words, one message of four parts: "GUI Cleaning. 1. Survey tiles now appear in 3 places taking up
+significant desktop space. IF a tile structure is selected or required activate the tile card. Remove the tile list
+feature from the Area section of the path planning card. 2. From the path planning card, remove the no wake kn and
+harbor kn and survey kn and turns kn and transit kn selections. Put them onto a new Engineering card. From the status
+bar move the fuel status pill onto it. From Mission Status card move shaft speed, fuel onto it. 3. Create a Navigation
+card. Move the SOG, HDG, COG, Pitch, Roll pills from the Status bar onto it. From the mission status card move the
+set/crab to navigation card. 4. On zoom levels 15 and greater ENC tiles are not completely populating the chart view."
+Made from master `948de04` on the branch `feat/gui-cleaning`.
+
+**1. The tiles are listed on the Tiles card alone.** `renderAreaList` lists under the Area row only the rows that are
+not tiles, numbered among themselves (`areaNo`), says how many tiles the Tiles card holds, and is put away when the
+list holds tiles alone. The card opens by itself (`tilesCardWanted`): an area tiled, a list with tiles read at startup,
+a tile put on the Survey tab's card, and an area on that card too large for one sortie as it stands (`tileNeedCheck`,
+`wholeNeed`, reckoned `TILE_NEED_WAIT_MS` after the inputs last changed). In the last case its step is Tile the area,
+with the number of tanks. A card the page opened closes again once neither holds (`tilesCardSettle`); one he opened or
+closed stays as he left it. Shortest run and Clear tiles are at the card's foot, and Clear list forgets a list's tiles
+with its areas and says how many. The card's first place is beside the Path planning card (left 290 px): it was 190 px,
+on that card's controls, which mattered less while only a button opened it.
+
+**2 and 3. Two cards.** NAVIGATION (`#navCard`) holds SOG, HDG, COG, Pitch, Roll and Set / crab. ENGINEERING
+(`#engCard`) holds the FUEL or BATT pill, Shaft, Fuel, RTH point and, under Speeds, Survey kn, Turn kn, Transit kn,
+No-wake kn, Harbor kn and Harbor m. Every element kept its id, so nothing that writes or reads one changed. The top
+bar's lower row holds POS, HOME, WPT, UNITS and TIME (about 712 px, one line in a window wider than about 750 px). The
+Survey tab's section is Lead and turns, and the two folded lines no longer state speeds. `updateMissionCard` writes the
+shaft and fuel rows before it decides whether there is a run to describe, the fuel rows inside a catch. NAV and ENG at
+the foot of the button column show and hide the cards, as each card's x does; `engBtnState` puts the energy override
+(magenta) and otherwise the fuel or battery state (amber, red) on ENG every frame, so a closed card hides nothing.
+
+**Decisions taken for him, each one line to change.** Both cards are open until closed. With a controls window open
+they stay ON THE CHART with Mission Status, and `TO CONTROLS` / `ON CHART` in each header moves one (the Alerts card's
+way: a stored choice a card, two body classes, four hide rules). His rule of 2026-08-02 is that the chart window alone
+gives the vessel's quick read, and the controls window hides the top bar, so mirroring them away by default would have
+taken her speed, heading and fuel off the chart window. Harbor m went with Harbor kn, and the RTH point row with Fuel.
+SOG and HDG have no tooltip, as before. New manual sections 4.8 and 4.9 at the end of chapter 4; no heading renamed.
+
+**4. Chart tiles at zoom 15 and up.** Two faults. In the console, a tile NOAA was slow with ran out its time and marked
+NOAA down, so every tile not in the cache was refused for the next minute; and a request was held for as long as NOAA
+took, six at a time, with commands waiting behind them. On the page, a tile was asked for once and hidden for good if
+it failed. Now `tile_for_page` serves a kept tile at once, and otherwise hands the read to one of 6 reader threads,
+waits 2 s and answers 503 with the reason (`reading`, `slow`, `busy`) while the read goes on behind for up to 45 s; a
+slow tile is not NOAA down, and is not asked of NOAA again for 20 s. The page's tile layer is a module of its own,
+`static/js/maptiles.js` (the playback page uses it too): a tile that did not come is asked for again after 2, 3, 5, 8,
+12, 20, 30 and then every 60 s while it is in the view, and the part of a coarser tile over the same water stands in
+for it meanwhile, from up to four levels above. The chart-image check's `loadTile` asks again until its deadline.
+
+**Checks.** New suites: `tests/status_cards.js` (27), `tests/map_tiles.js` (25), `tests/tile_route.py` (24);
+`tests/tile_card.js` (80) and `tests/survey_tiles.js` (81) grew; `status_bar.js`, `path_card.js`, `ui_split.js`,
+`fuel_rth.js`, `speed_modes.js`, `boundary_file.js`, `berth_grant.js` 1b, `min_depth_floor.js` 11, `host_page.js` 10b and
+`playback_targets.js` 14 were brought up to the new truth. Mutants in sidecar copies, one change each: 46 for the
+tiles' route and layer, 94 for the tiles' one place, 51 for the two cards and the Tiles card's first place, all killed.
+Three first survived: low fuel shown on ENG under the override (a case added to 6b), a place normalized where it is
+stored as well as where it is read (redundant, and gone), and the Survey tab's readout no longer asking whether the
+area is too large (`tile_card.js` 11k, which holds the state frame's asking too). Every suite of `tests/` run two
+at a time: 218 of 222 passed. `playback_targets.js` 14 and `precommit_hook.py` 8 were suites to bring up to date;
+`survey_card.js` 30 allows 700 characters before the hint's color reset and an added line had passed it (moved below);
+`watch_circles.js` 20 is a time limit that failed the same on master's tree under that load and passes alone.
+
+**Measured live** (a scratch console, the simulator, NOAA slow that evening). A view at zoom 16 never read before was
+whole in 14 s, with stand-ins from 5 s. A view at zoom 15 over water never read: half of it kept and shown at once,
+stand-ins over the rest by 15 s, whole at 42 s. The console answered 503 in 2.3 s with twelve tiles asked at once. Both
+cards filled, opened and closed from the chart and from the controls window, a Survey kn changed on the card reached
+the plan, the fuel pill's click turned the override on and off from the controls window, and the place switch worked
+both ways. A drawn area of 103 tanks opened the Tiles card with Tile the area; cleared, the card closed; an area of 2.1
+tanks tiled into 3, listed on the card and nowhere under the Area row.
+
+**The figures.** Eight of `tools/figures` were made again or new (the chart window, the lower status line, the
+vessel-status card, the two Path planning tabs, the controls window, and the two cards), at 1,600 by 1,000 px and a
+scale of 1.5 as `FIG` expects, by the method of the earlier ones.
+
+**Not looked at, and seen in passing.** The stand-in is asked for only once a tile has failed, so a tile not kept is
+blank for the first seconds; asking sooner would cost a request for every tile of a slow view. The refusal "NOT TILED:
+no cut of The survey area into ..." has a capital in mid sentence (`tileAreaAsked`'s `what`), as on master. A saved
+layout can still put any card over another. The playback page's tiles were not watched live.
+
+**Not committed yet when this was written:** the commit, the merge and the push wait for his word.
+
 ## 2026-12-24 — THE AIS CHIP WORKS IN THE CONTROLS WINDOW
 
 The operator's words: "Test the AIS chip in the controls window", then "Make that fix".

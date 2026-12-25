@@ -99,12 +99,13 @@ the port and vessel pickers, the link, the autonomy state, Playback, Controls, t
 windows, and last any warning that comes and goes (`RESTART CONSOLE`, `DISK LOW`, the
 supervisor's pill), so one appearing moves nothing already there (only a warning too long for
 the room left can add a line, and that moves the readouts down, never sideways). The lower line, from the
-right, is the vessel's live data - POS, SOG, HDG, COG, HOME→, PITCH, ROLL, the energy, WPT,
-the units (METRIC / SAE) and TIME - each at a fixed width sized to its longest value, so nothing in
-either line moves as the numbers change. Until then it was one line that wrapped inside the
-readouts on most screens, and the readouts jumped between lines as their widths changed. Both
-lines fit a window wider than about 1,200 px; a narrower one wraps a line, always at the same
-place.
+right, is the vessel's live data - POS, HOME→, WPT, the units (METRIC / SAE) and TIME - each at a
+fixed width sized to its longest value, so nothing in either line moves as the numbers change. (Her
+speed, heading, course, pitch and roll are on the Navigation card and the energy pill on the
+Engineering card since 2026-12-24: see *The Navigation and Engineering cards*, below.) Until then it was one line that wrapped inside the
+readouts on most screens, and the readouts jumped between lines as their widths changed. The
+lower line is about 710 px long and fits a window wider than about 750 px; a narrower one wraps
+it, always at the same place.
 
 **Operating port + vessel — two choices, not one.** The top bar carries two pickers.
 The **port** is *where you are*; the **ASV** is *what you are driving*. Selecting a port
@@ -275,8 +276,8 @@ card is resizable and remembers its size):
   straight between its two arcs, and a drawing added without a punch joins the two ends with
   one straight leg. A leg of more than 1 km is flown at the transit speed while she is on it;
   the arcs stay at the turn speed, and a reversal that only fitted at the slow radius is flown
-  at the low speed throughout. For every transit at full throttle, set **Transit kn** (Route
-  rules) to the hull's highest speed. The committed plan's
+  at the low speed throughout. For every transit at full throttle, set **Transit kn** (the
+  Engineering card) to the hull's highest speed. The committed plan's
   duration estimate is billed by the same rule, which is why the vessel card's **Survey** row
   can read `@ survey/low/high`: each part of the run is timed at the speed it will be run at.
 
@@ -614,7 +615,8 @@ drag left the card's centering on, so it was drawn half its width left of where 
 held there, and the recent rows were cut off). The **Mission Status card stays on the chart window** — it is
 not mirrored, because two copies of one card is a second place to look rather than a
 second view; the chart window has the card, the top bar has the quick read, and the
-controls window is the toolbar. **Every card on the chart window is resizable** —
+controls window is the toolbar. The Navigation and Engineering cards stay on the chart with it
+until one is sent to the controls window (2026-12-24). **Every card on the chart window is resizable** —
 drag its bottom-right corner; the size is remembered per card, and only a size you
 actually changed is stored, so a card's default can still be improved later. If the controls window is closed the toolbar and panels
 return to the main window automatically, and a **⏏ Controls** pill appears on the top
@@ -793,7 +795,7 @@ it and her 20 h of survey at full throttle; the burn below full throttle is stil
 file's `notes` and `*.source` fields name every estimate.
 
 **Speed is selected in whole knots** (2026-10-09, every hull). The three role speeds - the
-survey card's Survey, Turn and Transit kn, and the command bar's Transit kn - offer the hull's
+Engineering card's Survey, Turn and Transit kn - offer the hull's
 whole knots, from its low speed rounded up to its high speed rounded down: 4-10 kn on the DriX
 with the EM712 gondola, 4-11 with the EM2040, 2-5 on BEN and 2-6 on the small-class
 hull. On the small-class hull the speed picked is **commanded through the water**: the current
@@ -930,9 +932,37 @@ Offline chart prep (bulk-cache NOAA ENC tiles for a survey area):
 python asv_console.py --fetch-charts "42.137,-80.087,3" --zooms 8-16
 ```
 
+**A chart tile that has not come yet (2026-12-24).** A tile the console has no copy of is read from
+NOAA, which draws it when asked and on a slow day takes tens of seconds, most of all zoomed far in. A
+tile request now waits two seconds at most and is then answered "still being read" while the read goes
+on behind, so commands never wait behind tiles, and one slow tile no longer refuses the others. The
+page asks again by itself and shows the coarser chart over the same water, enlarged, until the tile
+arrives (`tile_for_page`, `static/js/maptiles.js`; `tests/tile_route.py`, `tests/map_tiles.js`).
+
 The `?` button, lower left, opens the **Quick Start on one page** (a PDF, in a tab of
 its own; lit until you first press it), and QUICK on the command bar the full Quick
 Start. The survey-planning and command steps are below.
+
+### The Navigation and Engineering cards
+
+Two cards carry what used to be spread over the top status bar, the Mission Status card and the
+Path planning card (2026-12-24, Andy: "Create a Navigation card" and "Put them onto a new
+Engineering card").
+
+- **NAVIGATION** is how she is moving: SOG, HDG, COG, Pitch, Roll and Set / crab.
+- **ENGINEERING** is her energy and propulsion: the FUEL or BATT pill (click it for the energy
+  override), the Shaft row, the mission's Fuel and the RTH point, and under **Speeds** the Survey,
+  Turn and Transit kn selectors, No-wake kn, Harbor kn and Harbor m. This is the only place the
+  speeds are set.
+
+The **NAV** and **ENG** buttons beside the chart show and hide them, the × in a card's header
+closes it, and the choice is kept. The ENG button's edge is magenta under the energy override,
+amber on low fuel and red when it is critical, so a closed card hides nothing. While the controls
+window is open each card stays on the chart with Mission Status, so the chart window alone still
+gives the vessel's quick read; **TO CONTROLS** in its header sends it to the controls window with
+the other cards, and **ON CHART** brings it back. Every reading and setting kept its id, so the
+code that writes and reads it is unchanged (`STATUS_CARDS`, `statusCardSet`, `statusCardWhereSet`,
+`engBtnState`; `tests/status_cards.js`; operations manual 4.8 and 4.9).
 
 ### Notices to Mariners (a card of its own)
 
@@ -2088,8 +2118,8 @@ point added to a plan. A tab with nothing drawn yet arms itself (Waypoints never
 there adds a waypoint); **Esc**, Add to plan, Follow, Sail passage and Go put the chart back to
 panning, and while it draws the chart says so (*DRAWING SURVEY PATTERN · ESC TO STOP*).
 **Route rules** under every tab is what every behavior routes by - Min depth, Water, Buffer,
-Transit kn, No-wake kn, Harbor kn, Harbor m, Open water, Channel first, Natural channels, Channel rocks, the chart features - and the only copy: the command bar no longer
-repeats Buffer, Min depth or Transit kn. **Waypoints and end of plan**, under every tab after Route
+Open water, Channel first, Natural channels, Channel rocks, the chart features - and the only copy: the command bar no longer
+repeats Buffer or Min depth, and the speeds are on the Engineering card (2026-12-24). **Waypoints and end of plan**, under every tab after Route
 rules (2026-10-14, Andy: "Move waypoint approach and arrival status and end of plan to the Path
 Planning card"), holds what the command bar did: the arrival radius (Arrival m), the approach
 radius (Approach m) and the End of plan; it folds to one line like Route rules. **The two radii
@@ -2136,10 +2166,11 @@ says the run it adds, Eased its spiral (or, on a hull that cannot ease, NOT AVAI
 speed note says what the knots are - commanded through the water or, on the DriX and BEN, ordered
 over the ground - and names any speed its selector cannot show. `tests/path_card.js` 12, `tests/speed_knots.js` 3b-3d. **The Survey tab in three
 sections**, headed and folding like Route rules: **Pattern** (the switch, Align, Inverted, Spacing,
-Direction, the readouts, the Area and Max depth), **Speeds, lead and turns** (Survey kn, Turn kn,
-Lead in/out, Turn shape - set for a hull and a sensor, then mostly left, so it starts FOLDED to one
-line naming each: "survey 7 kn · turn 7 kn · lead none · arc turns", an eased turn the hull cannot
-fly said NOT AVAILABLE there) and **Survey window** (Start, Duration h, the water strip). Punch Out,
+Direction, the readouts, the Area and Max depth), **Lead and turns** (Lead in/out,
+Turn shape - set for a hull and a sensor, then mostly left, so it starts FOLDED to one
+line naming each: "lead none · arc turns", an eased turn the hull cannot
+fly said NOT AVAILABLE there; it held Survey kn and Turn kn until 2026-12-24, when the speeds went
+to the Engineering card) and **Survey window** (Start, Duration h, the water strip). Punch Out,
 Add to plan, what they report and the Plan B note stay outside them: no fold hides what the punch
 says. A fold set by hand is kept in that browser. `tests/path_card.js` 13. **The survey rows in
 words**: each row's line read "⏸⚠2L(+2) 668m"; it now says "⏸ hold · ⚠ water fell · 2 lines +2
@@ -2458,9 +2489,9 @@ plain. `tests/path_card.js` 15.
    searched again and turned a degree or two off its own sides, and an area tiled while the
    search ran was cut along lines the search then turned away. Tile is now refused while the
    search runs. It asks first. The tiles are
-   listed under the Area row as areas of their own (an area of a list is replaced by its
-   tiles where it stood), in the shortest run from HOME, and are moved with ↑ ↓, loaded or
-   removed like any listed area. They are numbered in the order they are listed (row 1 is
+   listed on the Tiles card, and only there since 2026-12-24 (an area of a list is replaced by its
+   tiles where it stood, and the list under the Area row shows the areas that are not tiles), in
+   the shortest run from HOME, and are moved, shown or removed from that card. They are numbered in the order they are listed (row 1 is
    tile 1), and each tile's number is written on the chart in the middle of the tile. **An arrow joins
    each tile to the tile listed next**, so the order of the sorties can be read off the chart
    (`tileRunLeg`, drawn by `drawAreaList`). A survey added from a tile is marked **⛽ new sortie**: Upload
@@ -2469,7 +2500,10 @@ plain. `tests/path_card.js` 15.
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the
    preflight at Start checks its fuel (`static/js/surveytiles.js`, `tileAreaAsked`,
    `sortieSplit`, `tests/survey_tiles.js`, `tests/pause_resume.js` 1s2-1s6; the **Tiles card** (`TILES`) lists every tile with where it
-   stands and gives the one step to take next - Plan all tiles, Upload tile N, Start tile N - (`static/js/tilecard.js`,
+   stands and gives the one step to take next - Plan all tiles, Upload tile N, Start tile N - and opens
+   by itself when an area is tiled, when a tile is on the Survey tab's card, and when the area on that
+   card is too large for one sortie (its step is then Tile the area); Shortest run and Clear tiles are
+   at its foot (`static/js/tilecard.js`, `tilesCardWanted`, `tileNeedCheck`,
    `tests/tile_card.js`); operations manual
    9.3.5, technical manual 8.4.6).
 
@@ -3897,7 +3931,7 @@ plain. `tests/path_card.js` 15.
    same, and declined leaves the card as it was. **↑ ↓** move it in the
    order, and **Remove** takes it out of the list (importing the file again brings it back).
    **Shortest run** puts the list in order again from where she is now. **Clear list** asks, then
-   drops the list; the surveys already added stay in the plan. A row reads ✓ and its survey once
+   drops the list, its tiles on the Tiles card with it; the surveys already added stay in the plan. A row reads ✓ and its survey once
    the area is in the plan. That is read from the plan, so deleting the survey puts the area back
    in the list's work. The same file imported again is the same list, its order kept; another file
    replaces it. Only the area the list put on the card is the list's, and only while it IS that
@@ -4069,7 +4103,7 @@ plain. `tests/path_card.js` 15.
    banner says the zone "is no longer on her way", not that she is clear of it. A numeric limit
    takes her fastest speed at or under it, and a no-wake zone that gives its speed ("5 knot no
    wake", "No wake - 5 MPH") is that limit. "No wake", "headway", "idle", "slow" and "speed
-   restricted" with no number are flown at the plan's **No-wake kn** (Route rules; 5 kn unless
+   restricted" with no number are flown at the plan's **No-wake kn** (the Engineering card; 5 kn unless
    set - since 2026-11-20, before which they took her slowest): her fastest speed at or under it,
    and under a law's own cap where it has one (Massachusetts' 6 mph). New Hampshire, Maine and
    Massachusetts define headway as the slowest speed that keeps steerage way: set No-wake kn to
@@ -4083,7 +4117,7 @@ plain. `tests/path_card.js` 15.
    not bind this hull is not drawn (Andy, 2026-11-28: "don't display these" - the right whale
    areas, gray and labeled "10 kn (65 ft+)"); in one, a note says once that it does not bind her.
 
-   **The plan's harbor speed** (2026-12-13; Route rules' **Harbor kn**, blank = off, the default,
+   **The plan's harbor speed** (2026-12-13; the Engineering card's **Harbor kn**, blank = off, the default,
    and **Harbor m**, 1000 m unless set; `harbor_kn` / `harbor_m` in the plan). While a passage or
    its way home is sailed, a ring of Harbor m round each of its ports - the departure (her
    position when it was planned), each fuel stop and the arrival; on a way home its fuel stops

@@ -254,6 +254,7 @@ let follow = true, showTrack = true, showPlan = true, showTgt = true, showKo = t
 
 // ---- Web-Mercator projection (identical to the live console) -------------- //
 const mapEl = $("#map"), tilesEl = $("#tiles"), cv = $("#overlay"), ctx = cv.getContext("2d");
+let pbTileLayer = null;                    // the live chart's tile layer, made at the first redraw that has window.PBT
 function worldPx(lat, lon, z){
   const s = TILE * Math.pow(2, z);
   const x = (lon + 180) / 360 * s;
@@ -1689,16 +1690,27 @@ function render(){
   const {w,h} = viewSize();
   if(cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }   // a resize clears and reallocates: only on a change
   const o = originPx(), n = Math.pow(2,zoom);
-  const x0=Math.floor(o.x/TILE), x1=Math.floor((o.x+w)/TILE), y0=Math.floor(o.y/TILE), y1=Math.floor((o.y+h)/TILE);
-  const want=new Set(), url=TILE_URL(zoom);
-  for(let tx=x0;tx<=x1;tx++) for(let ty=y0;ty<=y1;ty++){
-    if(ty<0||ty>=n) continue;
-    const wx=((tx%n)+n)%n, key=`${zoom}/${wx}/${ty}`; want.add(key);
-    let img=tilesEl.querySelector(`img[data-k="${key}"]`);
-    if(!img){ img=new Image(); img.dataset.k=key; img.src=url(wx,ty); img.onerror=()=>{img.style.visibility="hidden";}; tilesEl.appendChild(img); }
-    img.style.left=(tx*TILE-o.x)+"px"; img.style.top=(ty*TILE-o.y)+"px";
+  // THE LIVE CHART'S TILE LAYER, when the module script below has brought it (window.PBT, static/js/maptiles.js): a
+  // tile that did not come is asked for again, and the coarser chart stands in for it meanwhile. Until it loads, or
+  // where it cannot, the loop below stands: each tile asked for once.
+  if(window.PBT){
+    if(!pbTileLayer){
+      tilesEl.querySelectorAll("img").forEach(img=>img.remove());        // the loop's images: the layer keeps its own
+      pbTileLayer = window.PBT.makeTileLayer(tilesEl, (z,x,y)=>TILE_URL(z)(x,y), TILE);
+    }
+    pbTileLayer.show(window.PBT.viewTiles(zoom, o, w, h, TILE));
+  } else {
+    const x0=Math.floor(o.x/TILE), x1=Math.floor((o.x+w)/TILE), y0=Math.floor(o.y/TILE), y1=Math.floor((o.y+h)/TILE);
+    const want=new Set(), url=TILE_URL(zoom);
+    for(let tx=x0;tx<=x1;tx++) for(let ty=y0;ty<=y1;ty++){
+      if(ty<0||ty>=n) continue;
+      const wx=((tx%n)+n)%n, key=`${zoom}/${wx}/${ty}`; want.add(key);
+      let img=tilesEl.querySelector(`img[data-k="${key}"]`);
+      if(!img){ img=new Image(); img.dataset.k=key; img.src=url(wx,ty); img.onerror=()=>{img.style.visibility="hidden";}; tilesEl.appendChild(img); }
+      img.style.left=(tx*TILE-o.x)+"px"; img.style.top=(ty*TILE-o.y)+"px";
+    }
+    tilesEl.querySelectorAll("img").forEach(img=>{ if(!want.has(img.dataset.k)) img.remove(); });
   }
-  tilesEl.querySelectorAll("img").forEach(img=>{ if(!want.has(img.dataset.k)) img.remove(); });
 
   ctx.clearRect(0,0,w,h);
   if(!PB) return;
@@ -2334,6 +2346,7 @@ window.addEventListener("keydown", e=>{
 window.addEventListener("resize", ()=>{ stripBuild(); render(); });
 // the module bridge below loads after this script: once it has, redraw with the live page's own pointing rule
 window.pbkReady = ()=>{ if(EVENTS.length){ applyAt(pt); render(); } };
+window.pbtReady = ()=>{ render(); };       // the tile layer has loaded: the chart is drawn through it from here on
 
 loadList();
 </script>
@@ -2347,6 +2360,10 @@ import { aisMotion, aisBox, aisDiscM, hullRingEN, aisAgeS } from "/static/js/ais
 import { cpa, hullBox } from "/static/js/targets.js";
 window.PBK = { aisMotion, aisBox, aisDiscM, hullRingEN, aisAgeS, cpa, hullBox };
 if (typeof window.pbkReady === "function") window.pbkReady();
+// THE LIVE CHART'S TILE LAYER TOO (static/js/maptiles.js): the classic script's redraw uses window.PBT when it is here.
+import { makeTileLayer, viewTiles } from "/static/js/maptiles.js";
+window.PBT = { makeTileLayer, viewTiles };
+if (typeof window.pbtReady === "function") window.pbtReady();
 </script>
 </body>
 </html>

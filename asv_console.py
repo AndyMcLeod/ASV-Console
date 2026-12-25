@@ -4977,26 +4977,33 @@ def _png_whole(data):
     return data.startswith(b"\x89PNG") and data.endswith(_PNG_END)
 
 
-def fetch_tile(z, x, y, timeout=12.0):
-    """Tile PNG bytes from the local cache, else NOAA (caching it). None offline.
+def _tile_kept(z, x, y):
+    """The cached copy of a tile, as a pair: the whole PNG or None, and a copy cut short (by an older build) or None."""
+    try:
+        with open(tile_cache_path(z, x, y), "rb") as f:
+            kept = f.read()
+    except OSError:
+        return None, None
+    return (kept, None) if _png_whole(kept) else (None, kept)
 
-    ⚠ ONLY A WHOLE PNG IS SERVED FROM NOAA OR KEPT (the review of 2026-11-29). A body cut mid-read raised IncompleteRead
-    - an http.client.HTTPException, not an OSError - past the catch below, out of the tile route and the chart prefetch;
-    with no Content-Length the cut bytes were taken as the tile and cached for good. A copy on disk cut short (by an
-    older build) is read again, and served as it is only when that read fails."""
+
+def _tile_from_noaa(z, x, y, timeout):
+    """One tile read from NOAA and cached, as a pair: the PNG and "", or None and why it did not come.
+
+    The reasons are "down" (NOAA could not be reached, or answered with an error: no tile is asked of it for the next
+    60 s), "slow" (NOAA was reached and did not send this tile within `timeout`) and "cut" (what came was not a whole
+    PNG).
+
+    ⚠ A TILE NOAA IS SLOW WITH IS NOT NOAA DOWN. NOAA draws each tile when it is asked, and on a busy day one tile takes
+    8 to 30 s and more (measured 2026-12-24). Were a read that ran out of time to mark NOAA down, one slow tile would
+    refuse every other tile for a minute and a chart never seen before would come up in pieces. Only a failure to reach
+    NOAA, or an error it answers with, holds the other tiles off.
+
+    ⚠ ONLY A WHOLE PNG IS SERVED FROM NOAA OR KEPT (the review of 2026-11-29). A body cut mid-read raises IncompleteRead,
+    an http.client.HTTPException and not an OSError; with no Content-Length the cut bytes would be taken as the tile
+    and cached for good."""
     global _noaa_down_until
     path = tile_cache_path(z, x, y)
-    cut = None
-    try:
-        with open(path, "rb") as f:
-            kept = f.read()
-        if _png_whole(kept):
-            return kept
-        cut = kept
-    except OSError:
-        pass
-    if time.monotonic() < _noaa_down_until:
-        return cut
     # ⚠ ONE TLS CONTEXT, THE CHART QUERIES' OWN (2026-11-14, the Castine Upload). This was the one NOAA fetch left building
     # a context per request (Windows' certificate store loaded every call): measured 6 at a time, as the page asks,
     # 9-11 tiles/s and ~85 ms of CPU a tile; shared, 22-40 tiles/s and ~8 ms. An Upload's chart-image read asks ~140
@@ -5007,11 +5014,15 @@ def fetch_tile(z, x, y, timeout=12.0):
                                      headers={"User-Agent": "ASV-Console/1.0"})
         with urllib.request.urlopen(req, timeout=timeout, context=_enc_ssl()) as r:
             data = r.read()
+    except socket.timeout:
+        # The connection was made and the answer did not come in time. urlopen wraps a failure to CONNECT in URLError
+        # (caught below, as NOAA down); a timeout that reaches here bare is one waiting for the answer or reading it.
+        return None, "slow"
     except (OSError, ValueError, http.client.HTTPException):
         _noaa_down_until = time.monotonic() + 60.0
-        return cut
+        return None, "down"
     if not _png_whole(data):
-        return cut
+        return None, "cut"
     # ⚠ A CACHE WRITE THAT FAILS IS NOT NOAA DOWN (2026-11-14). It shared the fetch's `except`, so a write that failed
     # marked NOAA down for 60 s and every tile in that minute came back None - and on Windows os.replace FAILS while any
     # other request has the tile open to read it (measured here: 487 of 588 replaces raised PermissionError beside a
@@ -5027,7 +5038,116 @@ def fetch_tile(z, x, y, timeout=12.0):
             os.remove(tmp)
         except OSError:
             pass
-    return data
+    return data, ""
+
+
+def fetch_tile(z, x, y, timeout=12.0):
+    """Tile PNG bytes from the local cache, else NOAA (caching it), waiting up to `timeout` for NOAA. None offline.
+
+    This is the read the chart prefetch makes, one tile at a time. A page's request goes through tile_for_page, which
+    does not hold the request for as long as NOAA takes. A copy on disk cut short (by an older build) is read again,
+    and served as it is only when that read fails."""
+    kept, cut = _tile_kept(z, x, y)
+    if kept is not None:
+        return kept
+    if time.monotonic() < _noaa_down_until:
+        return cut
+    data, _why = _tile_from_noaa(z, x, y, timeout)
+    return data if data is not None else cut
+
+
+# ── A PAGE'S TILE, WHILE NOAA IS SLOW ────────────────────────────────────────────────────────────────────────────────
+# A page asks for the 20 to 60 tiles of its view at once, and its browser sends six requests at a time to this console:
+# commands, Stop and E-STOP included, wait their turn behind them. So a tile request is never held for as long as NOAA
+# takes. A tile not in the cache is read from NOAA by a reader thread; the request waits TILE_WAIT_S for it and is then
+# answered 503, "still being read", and the page asks again (static/js/maptiles.js) while it shows the coarser chart it
+# already has. The read goes on behind, up to TILE_NOAA_TIMEOUT_S, and the tile is in the cache when it lands.
+TILE_WAIT_S = 2.0              # the longest a request waits for a tile NOAA is being asked for
+TILE_REWAIT_S = 0.25           # ... and the longest a later request waits on the same read: it has been waited on once
+TILE_NOAA_TIMEOUT_S = 45.0     # how long one read of a tile from NOAA is given
+TILE_READERS = 6               # tiles read from NOAA at once (the page asks six at a time: fetch_tile's own measure)
+TILE_READS_MAX = 512           # reads under way or waiting: past this a new one is not started, and the page asks again
+TILE_SLOW_HOLD_S = 20.0        # a tile NOAA did not send in time is not asked of it again for this long
+
+
+class _TileRead:
+    """One tile's read of NOAA. `done` is set when the read ends; `data` is the PNG or None, and `why` is the reason
+    for None (_tile_from_noaa's). `waited` is True once a request has waited TILE_WAIT_S on this read."""
+    __slots__ = ("done", "data", "why", "waited")
+
+    def __init__(self):
+        self.done = threading.Event()
+        self.data = None
+        self.why = "down"
+        self.waited = False
+
+
+_tile_lock = threading.Lock()
+_tile_reads = {}               # (z, x, y) -> _TileRead: the reads under way or waiting their turn
+_tile_slow = {}                # (z, x, y) -> the monotonic time before which a slow tile is not asked of NOAA again
+_tile_queue = queue.LifoQueue()   # the newest tile asked for is read first: it is the one in the view now
+_tile_readers = []             # the reader threads, started with the first read
+
+
+def _tile_reader():
+    """A reader thread: takes the newest tile waiting, reads it from NOAA, and tells every request waiting on it."""
+    while True:
+        key = _tile_queue.get()
+        with _tile_lock:
+            job = _tile_reads.get(key)
+        if job is None:
+            continue
+        data, why = None, "down"
+        try:
+            if time.monotonic() >= _noaa_down_until:
+                data, why = _tile_from_noaa(key[0], key[1], key[2], TILE_NOAA_TIMEOUT_S)
+        except Exception:                           # noqa: BLE001 - a reader that dies leaves its tiles waiting for ever
+            data, why = None, "down"
+        with _tile_lock:
+            _tile_reads.pop(key, None)
+            if why == "slow":
+                now = time.monotonic()
+                for k in [k for k, t in _tile_slow.items() if t <= now]:
+                    del _tile_slow[k]
+                _tile_slow[key] = now + TILE_SLOW_HOLD_S
+        job.data, job.why = data, why
+        job.done.set()
+
+
+def tile_for_page(z, x, y):
+    """A tile for a page's request, as a pair: the PNG and "", or None and why there is none.
+
+    The reasons a page asks again for are "reading" (NOAA is being asked, and has not answered within the wait),
+    "slow" (NOAA did not send it in time a moment ago, and is not asked again yet) and "busy" (too many reads are
+    waiting already). "down" is NOAA out of reach and "cut" a tile that did not come whole; for those two, and for
+    "slow", a copy on disk cut short by an older build is served as it is."""
+    kept, cut = _tile_kept(z, x, y)
+    if kept is not None:
+        return kept, ""
+    now = time.monotonic()
+    if now < _noaa_down_until:
+        return cut, "down"
+    key = (z, x, y)
+    with _tile_lock:
+        job = _tile_reads.get(key)
+        if job is None:
+            if _tile_slow.get(key, 0.0) > now:
+                return cut, "slow"
+            if len(_tile_reads) >= TILE_READS_MAX:
+                return None, "busy"
+            job = _tile_reads[key] = _TileRead()
+            _tile_queue.put(key)
+            while len(_tile_readers) < TILE_READERS:
+                t = threading.Thread(target=_tile_reader, name="tile-reader-%d" % len(_tile_readers), daemon=True)
+                _tile_readers.append(t)
+                t.start()
+        wait_s = TILE_REWAIT_S if job.waited else TILE_WAIT_S
+        job.waited = True
+    if not job.done.wait(wait_s):
+        return None, "reading"
+    if job.data is not None:
+        return job.data, ""
+    return cut, job.why
 
 
 def prefetch_charts(lat, lon, radius_km, zmin, zmax, max_tiles=6000):
@@ -15179,8 +15299,11 @@ class Handler(BaseHTTPRequestHandler):
             z, x, y = int(z), int(x), int(y)
         except ValueError:
             return self._send(404, json.dumps({"error": "bad tile path"}))
-        data = fetch_tile(z, x, y)
+        data, why = tile_for_page(z, x, y)
         if data is None:
+            if why in ("reading", "slow", "busy"):
+                # NOAA has not sent it yet: the page shows the coarser chart it has and asks again (maptiles.js)
+                return self._send(503, json.dumps({"error": "the tile is still being read from NOAA", "why": why}))
             return self._send(404, json.dumps({"error": "tile unavailable offline"}))
         self.send_response(200)
         self.send_header("Content-Type", "image/png")

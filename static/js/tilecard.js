@@ -4,10 +4,11 @@
 // THE TILES CARD: what it lists and the one step it offers next.
 //
 // A large survey area cut into tiles (surveytiles.js) is run one tile to a sortie: each tile's plan is made, she is
-// sent one tile, she comes home, she is refueled, and the next tile is sent. Those steps were spread over the Area row,
+// sent one tile, she comes home, she is refueled, and the next tile is sent. Those steps belong to the Area row,
 // Punch Out, Add to plan, Route rules, the survey table and the command bar. This module reads where the tiles stand
 // and says, in one sentence and one button, what comes next. It decides nothing about the vessel and sends nothing:
-// the page's own Punch Out, Upload and Start do the work, behind their own checks and questions.
+// the page's own Punch Out, Upload and Start do the work, behind their own checks and questions. The card is the one
+// place the tiles are listed.
 //
 // Everything here is a pure function of what it is handed, so it is tested without a page (tests/tile_card.js).
 
@@ -24,7 +25,7 @@ export const TILE_STATE = {
 
 /** The step the card offers: each has a sentence and, where the operator has something to press, a button. */
 export const TILE_STEP = {
-  NONE: "none", PLANNING: "planning", PLAN: "plan", RTH: "rth", UPLOAD: "upload", START: "start",
+  NONE: "none", TILE: "tile", PLANNING: "planning", PLAN: "plan", RTH: "rth", UPLOAD: "upload", START: "start",
   FLYING: "flying", BUSY: "busy", HAND: "hand", DONE: "done",
 };
 
@@ -84,14 +85,18 @@ export function tileCardHead(count){
  *
  * `o` is {rows: tileCardRows' rows, planning: {at, of} while the tiles' plans are being made else null,
  *         run: the console's run state, completion: End of plan's setting, aboard: as for tileState,
- *         uploadOff / startOff: why Upload / Start cannot be pressed now, or ""}.
+ *         uploadOff / startOff: why Upload / Start cannot be pressed now, or "",
+ *         need: the sentence for an area on the Survey tab's card that is too large for one sortie, or ""}.
  *
  * The order of the tiles is the order they are flown in: the next tile is the first listed whose survey is in the plan
  * and not yet surveyed. Making the plans comes first while any tile has none, and the next tile can be sent meanwhile.
+ * An area that needs tiling is the one step while there are no tiles, and the last step while there are.
  */
 export function tileCardSteps(o){
   const rows = (o && o.rows) || [];
-  if(!rows.length) return [{kind: TILE_STEP.NONE, say: "No survey area is cut into tiles. Tile, on the Survey tab's Area row, cuts an area too large for one tank."}];
+  const tile = o && o.need ? [{kind: TILE_STEP.TILE, button: "Tile the area", act: "tile", say: o.need}] : [];
+  if(!rows.length) return tile.length ? tile
+    : [{kind: TILE_STEP.NONE, say: "No survey area is cut into tiles. Tile, on the Survey tab's Area row, cuts an area too large for one tank."}];
   if(o.planning) return [{kind: TILE_STEP.PLANNING, button: "Stop planning", act: "stop",
                           say: "Making the plan of tile " + o.planning.at + " of " + o.planning.of + ": Punch Out against the chart, then Add to plan."}];
   const todo = rows.filter(r => r.state === TILE_STATE.TODO), failed = rows.filter(r => r.state === TILE_STATE.FAILED);
@@ -103,10 +108,10 @@ export function tileCardSteps(o){
     say: todo.length === 1 ? "Make the plan of the tile not planned yet: it is punched out against the chart and added to the plan."
        : "Make the plan of each of the " + todo.length + " tiles not planned yet: each is punched out against the chart and added to the plan, in turn."}];
   if(!next){
-    if(todo.length) return plan;
+    if(todo.length) return [...plan, ...tile];
     return [failed.length
       ? {kind: TILE_STEP.HAND, say: plural(failed.length, "tile has", "tiles have") + " no plan: click one, press Show, then Punch Out and Add to plan on the Survey tab. Its row says why."}
-      : {kind: TILE_STEP.DONE, say: "Every tile is surveyed."}];
+      : {kind: TILE_STEP.DONE, say: "Every tile is surveyed."}, ...tile];
   }
   const lines = next.sv.done + " of " + next.sv.of + " lines run";
   let fly;
@@ -132,7 +137,7 @@ export function tileCardSteps(o){
              : (begun ? "Refuel her, then send tile " + next.k + "." : "Send tile " + next.k + " to her.") + " Upload routes her from where she lies to its first line."};
   }
   // WHAT TO DO NOW COMES FIRST: under way that is how she stands; at rest it is the plans still to make
-  return running ? [fly, ...plan] : [...plan, fly];
+  return [...(running ? [fly, ...plan] : [...plan, fly]), ...tile];
 }
 
 /** What making the tiles' plans came to, for the banner: `res` is [{k, ok, why}] in the order they were tried. */

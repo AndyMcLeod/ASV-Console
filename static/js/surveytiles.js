@@ -257,17 +257,11 @@ function gridTiles(ring, holes, x, rows, cols, o) {
 }
 
 /**
- * THE AREA CUT INTO TILES OF ONE SORTIE EACH. `o`:
- *   {ring [{e, n}], holes [[{e, n}]], home {e, n}, lineBearingDeg, spacingM, model (fuel.js energyModel),
- *    transitKn, surveyKn, turnKn, turnRadiusM, wptsPerLine, maxWpts, maxLines}
- * all in one flat frame of meters. Returns
- *   {tiles: [{ring [{e, n}], holes [indices into o.holes], row, col, areaM2, lines, lineM, turnM, outM, backM, wpts,
- *             energy, share, transitShare}], rows, cols, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
- * - one tile, the area itself, where it fits a sortie as it is - or {error, code}: "input" (what was handed in is not a
- * survey to cut), "range" (its far side is past what a tank reaches and returns from), "tiles" (no grid of
- * TILING.MAX_TILES or fewer fits).
+ * The area as it stands, read from planTiles' input `o` and put in the lines' frame: {error, code: "input"} where `o`
+ * is not a survey to cut, else {fr, ring, holes, q, x, whole, usable, model}. `q` is what tileNeed and tileOver are
+ * handed for any part of the area, and `whole` is the need of the area uncut, with `areaM2` and `over`.
  */
-export function planTiles(o) {
+function wholeOf(o) {
   const model = o && o.model, usable = usableEnergy(model);
   if (!model || !(usable > 0)) return { error: "the vessel's file gives no fuel or battery to size a tile from", code: "input" };
   if (!Array.isArray(o.ring) || o.ring.length < 3 || !o.ring.every((p) => p && fin(p.e) && fin(p.n)))
@@ -283,7 +277,36 @@ export function planTiles(o) {
   const x = extent(ring), gross = Math.abs(signedArea(ring));
   const net = Math.max(0, gross - holes.reduce((a, h) => a + Math.abs(signedArea(h)), 0));
   if (!(net > 0)) return { error: "the survey area encloses no water", code: "input" };
-  const wholeNeed = tileNeed(ring, net, q), whole = { ...wholeNeed, areaM2: net, over: tileOver(wholeNeed, q) };
+  const need = tileNeed(ring, net, q);
+  return { fr, ring, holes, q, x, usable, model, whole: { ...need, areaM2: net, over: tileOver(need, q) } };
+}
+
+/**
+ * WHAT THE AREA TAKES AS IT STANDS, uncut: planTiles' own first reckoning, without the cut. `o` is planTiles' input.
+ * Returns the area's need with `over` - "fuel", "lines" or "waypoints" where it is more than one sortie, "" where it
+ * fits one - or null where `o` is not a survey to reckon. It is a single pass over the area's corners, so the page asks
+ * it whenever the area on the card changes, to say that the area needs tiling before Tile is pressed.
+ */
+export function wholeNeed(o) {
+  const w = wholeOf(o);
+  return w.error ? null : w.whole;
+}
+
+/**
+ * THE AREA CUT INTO TILES OF ONE SORTIE EACH. `o`:
+ *   {ring [{e, n}], holes [[{e, n}]], home {e, n}, lineBearingDeg, spacingM, model (fuel.js energyModel),
+ *    transitKn, surveyKn, turnKn, turnRadiusM, wptsPerLine, maxWpts, maxLines}
+ * all in one flat frame of meters. Returns
+ *   {tiles: [{ring [{e, n}], holes [indices into o.holes], row, col, areaM2, lines, lineM, turnM, outM, backM, wpts,
+ *             energy, share, transitShare}], rows, cols, whole (the area's need uncut, with `over`), usable, sliver {n, m2}}
+ * - one tile, the area itself, where it fits a sortie as it is - or {error, code}: "input" (what was handed in is not a
+ * survey to cut), "range" (its far side is past what a tank reaches and returns from), "tiles" (no grid of
+ * TILING.MAX_TILES or fewer fits).
+ */
+export function planTiles(o) {
+  const w = wholeOf(o);
+  if (w.error) return w;
+  const { fr, ring, holes, q, x, whole, usable, model } = w;
   const back = (t) => ({ ...t, ring: t.ring.map(fr.from) });
   if (!whole.over)
     return { tiles: [back({ ring, holes: holes.map((_, i) => i), row: 0, col: 0, ...whole })], rows: 1, cols: 1, whole, usable,
@@ -350,15 +373,27 @@ export function tileName(base, k, max = 120) {
   return b ? b.slice(0, Math.max(0, max - tail.length - 1)).trim() + " " + tail : tail;
 }
 
+/** What an area that is more than one sortie takes as it stands, in words. `whole` is its need with `over`; `o` gives
+ *  the limits the words name, {maxLines, maxWpts}. */
+function overSay(whole, model, o) {
+  return whole.over === "fuel" ? "about " + tanksSay(whole.share, model)
+    : whole.over === "lines" ? whole.lines + " lines, more than the " + o.maxLines + " a pattern draws"
+    : "about " + whole.wpts.toLocaleString("en-US") + " waypoints, more than a tile's share of the " + Number(o.maxWpts).toLocaleString("en-US") + " the console takes";
+}
+
+/** The Tiles card's sentence for an area on the Survey tab's card that is more than one sortie as it stands, before
+ *  it is tiled. `whole` is wholeNeed's answer; `o` is {maxLines, maxWpts}. */
+export function tileNeededSay(whole, model, o) {
+  return "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes " + overSay(whole, model, o)
+    + ". Tile cuts it into tiles of one " + tankWord(model) + " each, and they are listed here.";
+}
+
 /** The question before an area is tiled. `fmt.dist(m)` writes a distance; `what` names the area; `into` says where the
- *  tiles go ("replace it in the area list" or "make a new area list"); `lose` what loading the first discards, or "". */
+ *  tiles go ("replace it in the area list" or "make a list of their own"); `lose` what loading the first discards, or "". */
 export function tilePlanSay(plan, model, o, fmt) {
   const n = plan.tiles.length, w = tankWord(model), sh = plan.tiles.map((t) => t.share);
   const lo = Math.min(...sh), hi = Math.max(...sh);
-  const overSay = plan.whole.over === "fuel" ? "about " + tanksSay(plan.whole.share, model)
-    : plan.whole.over === "lines" ? plan.whole.lines + " lines, more than the " + o.maxLines + " a pattern draws"
-    : "about " + plan.whole.wpts.toLocaleString("en-US") + " waypoints, more than a tile's share of the " + Number(o.maxWpts).toLocaleString("en-US") + " the console takes";
-  return o.what + " as it stands takes " + overSay + ": " + fmt.dist(plan.whole.lineM) + " of line at " + fmt.dist(o.spacingM)
+  return o.what + " as it stands takes " + overSay(plan.whole, model, o) + ": " + fmt.dist(plan.whole.lineM) + " of line at " + fmt.dist(o.spacingM)
     + " spacing, HOME " + fmt.dist(plan.whole.outM) + " away at its nearest. Cut into " + n + " tiles ("
     + plan.rows + (plan.rows === 1 ? " row" : " rows") + " of whole lines" + (plan.cols > 1 ? ", each in up to " + plan.cols + " along the lines" : "")
     + "), each takes " + (pct(lo) === pct(hi) ? pct(lo) : pct(lo) + " to " + pct(hi)) + " of what one " + w
@@ -390,7 +425,7 @@ export function tileRefusedSay(r, model, what, fmt) {
   return "NOT TILED: " + r.error + ".";
 }
 
-/** A tile's part of its row's tip in the area list. */
+/** A tile's figures, for its row's tip on the Tiles card. */
 export function tileRowSay(tile, model, fmt) {
   return "tile " + tile.k + " of " + tile.of + ": about " + fmt.dist(tile.line_m) + " of line, " + pct(tile.share) + " of what one "
     + tankWord(model || { kind: tile.kind }) + " gives a sortie with its way out and back";

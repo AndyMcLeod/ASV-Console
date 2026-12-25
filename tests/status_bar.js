@@ -9,7 +9,8 @@
 // the break moved whenever a width did. Now:
 //   1   TWO ROWS: the bar a column of exactly two rows, the group's from the left, the readouts' from the right; no spacer;
 //   2   THE UPPER ROW: the console's group in its order, the warnings that come and go LAST (five of them since 2026-12-12) - none of the readouts;
-//   3   THE LOWER ROW: the eleven readouts in their order, nothing else;
+//   3   THE LOWER ROW: the five readouts in their order, nothing else (her speed, heading, course, pitch and roll are
+//       the Navigation card's and the energy pill the Engineering card's: tests/status_cards.js);
 //   4   EVERY CHANGING VALUE AT A FIXED WIDTH, AT ITS LONGEST: each value's min-width (ch) is at least the longest text
 //       its writer can put there - derived from the code that writes it (the position and distance formatters run, the
 //       console's link modes and states, autonomy labels and route cap read from asv_console.py, the clock's format) -
@@ -20,7 +21,8 @@
 //       stale time), amber in a corner for the supervising chart covered or minimized (6, 6b, 6c).
 // Measured live (scratch 8796, 1,366 px): 20 s of a Go-To - 40 positions, 21 times, 13 rolls - moved nothing in the bar
 // by more than 0.0125 px; every value written at its shortest and then its longest moved nothing by more than 0.1 px.
-// The lower row is 1,168 to 1,172 px, one line in a window wider than about 1,200. At 1,366 px with the station windows
+// The lower row was 1,168 to 1,172 px then; with five readouts (the others on the Navigation and Engineering cards) it is
+// about 712 px, one line in a window wider than about 750. At 1,366 px with the station windows
 // open, every warning fits beside the group but "VIEW ONLY · the other tab is planning", which adds a line (93 px).
 // With the two recording pills (2026-12-13, measured the same way at 1,366 and at 1,280 px): either fits by itself;
 // NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT adds a line; and every warning of the row at its
@@ -99,8 +101,9 @@ const idsIn = (html) => [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 // cardsSwap beside ctlReopen (2026-10-18): one or the other shows - reopen a controls window gone, swap with one open
 const GROUP = ["portSel", "vesselSel", "dot", "linktext", "p_autonomy", "autonomy", "ctlReopen", "cardsSwap", "tideWin", "wxWin",
                "curWin", "buildPill", "diskPill", "supPill", "recPill", "prevLogPill"];
-const LIVE = ["p_pos", "p_sog", "p_hdg", "p_cog", "p_home", "p_pitch", "p_roll", "battPill", "p_batt_k", "p_batt", "p_wpt",
-              "unitsPill", "p_units", "p_time"];
+const LIVE = ["p_pos", "p_home", "p_wpt", "unitsPill", "p_units", "p_time"];
+// the readings that left the bar for the Navigation and Engineering cards (the operator, 2026-12-24)
+const MOVED = ["p_sog", "p_hdg", "p_cog", "p_pitch", "p_roll", "battPill", "p_batt_k", "p_batt"];
 {
   const ids = idsIn(row1), at = (id) => ids.indexOf(id);
   check("2. THE UPPER ROW: the console's group in its order - port, vessel, link, autonomy, Playback, Controls, the station "
@@ -110,9 +113,11 @@ const LIVE = ["p_pos", "p_sog", "p_hdg", "p_cog", "p_home", "p_pitch", "p_roll",
               && at("curWin") < at("buildPill") && LIVE.every((id) => !ids.includes(id)),
         () => JSON.stringify(ids));
 }
-check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, COG, HOME→, PITCH, ROLL, the energy, WPT, the "
-      + "distance unit, TIME - and nothing else",
-      () => JSON.stringify(idsIn(row2)) === JSON.stringify(LIVE),
+check("3. THE LOWER ROW: the five readouts, in their order - POS, HOME→, WPT, the distance unit, TIME - and nothing else: "
+      + "her speed, heading, course, pitch and roll and the energy pill are on no row of the bar, and each is still in the "
+      + "page once",
+      () => JSON.stringify(idsIn(row2)) === JSON.stringify(LIVE) && MOVED.every((id) => !idsIn(bar).includes(id))
+            && MOVED.every((id) => H.split('id="' + id + '"').length === 2),
       () => JSON.stringify(idsIn(row2)));
 
 // ── 4. fixed widths, at their longest ───────────────────────────────────────────────────
@@ -133,9 +138,6 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
   U.setDistUnit("km");
   const want = {
     p_pos: longest([U.fmtLL(-89.99999, -179.99999), U.fmtLL(89.99999, 179.99999), "no fix"]),
-    p_sog: len("99.99 kn"),                       // the console's two places (sog_kn), under 100 kn
-    p_hdg: len("359.9°"), p_cog: len("359°"),     // heading to one place; COG rounded
-    p_pitch: len("-99.9°"), p_roll: len("-99.9°"), // one place each
     p_home: longest([homeKm, homeNm]),             // a home 9,999 km off, either unit
     p_batt: longest(["100%", "99.99 V", "on RC", "--"]),
     p_wpt: len(routeMax + " / " + routeMax),
@@ -160,7 +162,7 @@ check("3. THE LOWER ROW: the eleven readouts, in their order - POS, SOG, HDG, CO
     link: /\$\("#linktext"\)\.textContent = s\.mode \? \(s\.mode\+" · "\+\(s\.link\|\|"idle"\)\) : \(s\.link\|\|"idle"\);/.test(H),
     autonomy: /\$\("#autonomy"\)\.textContent = s\.estop \? "E-STOP" : auto;/.test(H) && /const auto = \(s\.autonomy\|\|"safe"\)\.toUpperCase\(\);/.test(H),
   };
-  check("4. EVERY CHANGING VALUE AT A FIXED WIDTH, AT ITS LONGEST - derived from the code that writes it (the formatters run, "
+  check("4. EVERY CHANGING VALUE OF THE BAR, AND THE ENERGY PILL, AT A FIXED WIDTH, AT ITS LONGEST - derived from the code that writes it (the formatters run, "
         + "the console's modes, states, autonomy labels and route cap read from asv_console.py) - and every writer still "
         + "writing that format; the link and autonomy words (the upper row) too",
         () => short.length === 0 && Object.values(writers).every(Boolean) && modes.includes("serial") && labels.includes("FAILSAFE")

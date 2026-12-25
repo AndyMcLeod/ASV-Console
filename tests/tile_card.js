@@ -13,16 +13,22 @@
 //   2-2b    the rows' counts and the card's head line
 //   3-3l    the steps: none, the planning, Plan, End of plan, Upload, Start, Resume, under way, by hand, done; and
 //           which comes first
+//   3m-3o   an area too large for one sortie: Tile the area, alone with no tiles and last beside them
 //   4       what making the plans came to, in words
 //   5-5b    the page's rows: the tiles of the list, in the order listed, each with its survey and its progress
 //   6-6g    how she stands: a tile uploaded and not started, started, home again, held on a survey, replaced, paused
-//   7-7f    the card drawn: closed it reads nothing; its head, its step and button, why a button is off, the next
-//           tile marked, a picked row's actions, and no write when nothing changed
+//   7-7j    the card drawn: closed it reads nothing; its head, its step and button, why a button is off, the next
+//           tile marked, a picked row's actions, and no write when nothing changed; the foot's Shortest run and Clear
+//           tiles; the step for an area that needs tiling
 //   8-8h    a press: Upload from the tile's survey, behind Upload's gate; Start fresh after an upload and plain on a
 //           pause; End of plan set; a row picked and moved
 //   9-9j    Plan all tiles: each in turn through the card, the punch and Add to plan; a punch refused or unfinished
 //           never added; Stop; what refuses it; the question when the card holds work
-//   10-10c  the wiring: the card in the page and in every registry a card is in, its button, and what opens it
+//   10-10d  the wiring: the card in the page and in every registry a card is in, its button, what opens it, and its
+//           first place clear of the Path planning card
+//   11-11k  the card opens by itself - an area tiled, a tile on the Survey tab's card, an area too large for one sortie
+//           - and one the page opened closes itself; Clear tiles; what the reckoning is made from, and when; and the
+//           two places that ask for it
 //
 //   node tests/tile_card.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
@@ -54,6 +60,7 @@ const ASV_HTML = process.env.ASV_HTML || path.join(APP, "static", "asv.html");
 const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
 const C = require(path.join(APP, "static", "js", "tilecard.js"));
 const SVS = require(path.join(APP, "static", "js", "surveys.js"));
+const T = require(path.join(APP, "static", "js", "surveytiles.js"));
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -188,6 +195,27 @@ const kinds = (s) => s.map((x) => x.kind);
                        && p[0].say === "Making the plan of tile 2 of 5: Punch Out against the chart, then Add to plan."; },
         () => J(stepsOf([tile(1, sv("S1", 4, 4)), tile(2, null, "no chart")])));
 
+  const NEED = "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes about 2.3 tanks. "
+             + "Tile cuts it into tiles of one tank each, and they are listed here.";
+  check("3m AN AREA TOO LARGE FOR ONE SORTIE, AND NO TILES: the one step is Tile the area, with what the area takes - "
+        + "in place of the sentence that says where Tile is",
+        () => { const s = stepsOf([], { need: NEED });
+                return s.length === 1 && s[0].kind === SP.TILE && s[0].button === "Tile the area" && s[0].act === "tile" && s[0].say === NEED && !s[0].off; },
+        () => J(stepsOf([], { need: NEED })));
+  check("3n ... AND BESIDE TILES IT COMES LAST, after whatever the tiles' own next step is: Plan, Upload, under way, by "
+        + "hand and done alike - and with no such area there is no such step",
+        () => { const cases = [stepsOf([tile(1), tile(2)], { need: NEED }), stepsOf([tile(1, sv("S1", 0, 4))], { need: NEED }),
+                               stepsOf([tile(1, sv("S1", 2, 6)), tile(2)], { need: NEED, aboard: "S1", run: "running" }),
+                               stepsOf([tile(1, null, "x")], { need: NEED }), stepsOf([tile(1, sv("S1", 4, 4))], { need: NEED })];
+                return same(cases.map(kinds), [[SP.PLAN, SP.TILE], [SP.UPLOAD, SP.TILE], [SP.FLYING, SP.PLAN, SP.TILE], [SP.HAND, SP.TILE], [SP.DONE, SP.TILE]])
+                       && cases.every((s) => s[s.length - 1].say === NEED && s[s.length - 1].act === "tile")
+                       && !kinds(stepsOf([tile(1), tile(2)])).includes(SP.TILE) && !kinds(stepsOf([tile(1)], { need: "" })).includes(SP.TILE); },
+        () => J([stepsOf([tile(1), tile(2)], { need: NEED }), stepsOf([tile(1, sv("S1", 4, 4))], { need: NEED })].map(kinds)));
+  check("3o ... after End of plan's step too; but while the tiles' plans are being made the one step is the planning",
+        () => same(kinds(stepsOf([tile(1, sv("S1", 0, 4)), tile(2)], { need: NEED, planning: { at: 2, of: 2 } })), [SP.PLANNING])
+              && same(kinds(stepsOf([tile(1, sv("S1", 0, 4))], { need: NEED, completion: "loiter" })), [SP.RTH, SP.TILE]),
+        () => J([stepsOf([tile(1, sv("S1", 0, 4)), tile(2)], { need: NEED, planning: { at: 2, of: 2 } }), stepsOf([tile(1, sv("S1", 0, 4))], { need: NEED, completion: "loiter" })].map(kinds)));
+
   check("4. WHAT MAKING THE PLANS CAME TO, each exactly: all added; some refused, each with its reason and the way on; stopped",
         () => C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: true }], false) === "TILES PLANNED: 2 of 2 added to the plan. The Tiles card sends them one at a time."
               && C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: false, why: "no chart" }, { k: 3, ok: false, why: "a turn too tight" }], false)
@@ -199,7 +227,9 @@ const kinds = (s) => s.map((x) => x.kind);
         () => C.tilePlanDoneSay([{ k: 1, ok: true }, { k: 2, ok: false, why: "no chart" }], true));
 
   // ── the page ──────────────────────────────────────────────────────────────────
-  const FNS = ["tileOk", "areaInPlan", "tipBody", "setTilesCard", "tileListRows", "tileRunNow", "renderTilesCard", "tilesAct", "tileUpload", "tilesPlanAll"];
+  const FNS = ["tileOk", "areaInPlan", "tipBody", "setTilesCard", "tileListRows", "tileRunNow", "renderTilesCard", "tilesAct", "tileUpload", "tilesPlanAll",
+               "tileListHasTiles", "tilesCardWanted", "tilesCardSettle", "tileNeedInputs", "tileNeedSoon", "tileNeedCheck", "tilesClearAsked"];
+  const NEED_WAIT = (H.match(/^const TILE_NEED_WAIT_MS = \d+;/m) || ["const TILE_NEED_WAIT_MS = NaN;"])[0];
   const tl = (k) => ({ k, of: 3, line_m: 1000 * k, wpts: 100, share: 0.5 + k / 10, kind: "fuel" });
   const pts = [{ lat: 43, lon: -70 }, { lat: 43, lon: -69.9 }, { lat: 43.1, lon: -69.9 }];
   const newList = () => ({ v: 1, key: "tiles#k", file: "the area on the card, tiled", rows: [
@@ -210,12 +240,25 @@ const kinds = (s) => s.map((x) => x.kind);
     const w = Object.assign({ list: newList(), S: { run: "idle", status: {}, behavior: "", completion: "rth", armed: true, estop: false },
       prog: {}, punch: {}, uploadOk: true, loses: "", confirm: true, loadFails: null, onPunch: null, surveys: [],
       uploads: [], starts: [], loads: [], punches: [], commits: [], banners: [], notes: [], logs: [], asked: [], acts: [], shown: [], modes: [],
-      listDraws: 0, completionChanges: 0 }, o || {});
+      listDraws: 0, completionChanges: 0,
+      // the area on the Survey tab's card, for the reckoning of whether it needs tiling: bounded or not, its ring, what
+      // Tile would size it from (`inputs`, tileInputs' answer) and what it takes as it stands (`whole`, wholeNeed's)
+      bounded: false, ring: [{ lat: 43, lon: -70 }, { lat: 43, lon: -69 }, { lat: 44, lon: -69 }], inputs: { o: {}, model: { kind: "fuel" } }, whole: null,
+      kn: { transit: 10, survey: 5, turn: 2 }, timers: [], cleared: [], reorders: [], tiled: 0, listSaves: 0, stateSaves: 0, inputReads: 0, wholeReads: 0 }, o || {});
     const src = [
       "'use strict';",
       "let areaList = w.list, areaPick = null, _areaListKey = 'k', planIntent = null, tilePlanRun = null, tileSent = null, tileUploadBusy = false, _tilesKey = null;",
       "let tileBusy = false, punchAllBusy = false, editingSv = null, patClip = null, mode = 'pan', runLineIdx = -1, lastRunLine = -1, card = null;",
       "const tilePlanFail = new Map(), mission = {lines: [], surveys: w.surveys}, S = w.S, UIROLE = w.role || 'main';",
+      "let tilesAuto = false, tileNeeded = null, tileNeedKey = '', tileNeedTimer = null; " + NEED_WAIT + " const MAX_SURVEY_LINES = 600;",
+      "let surveyBounded = w.bounded, boundary = w.ring, boundaryHoles = [], pat = {A: {lat: 43, lon: -70}, B: {lat: 44, lon: -69}, C: {lat: 43, lon: -69.99}};",
+      "const {tileRowSay, tileNeededSay} = T, fmtDist = (m) => Math.round(m) + ' m', roleSpeed = (r) => w.kn[r];",
+      "const boundaryActive = () => surveyBounded && boundary.length >= 3;",
+      "const tileInputs = () => { w.inputReads++; if(w.inputs === 'throws') throw new Error('no pattern'); return w.inputs; };",
+      "const wholeNeed = (o) => { w.wholeReads++; return w.whole; };",
+      "const setTimeout = (f, ms) => { w.timers.push({f, ms}); return w.timers.length; }, clearTimeout = (id) => { w.cleared.push(id); };",
+      "const areaReorderShortest = (kind) => { w.reorders.push(kind); }, tileAreaAsked = async () => { w.tiled++; };",
+      "const saveAreaList = () => { w.listSaves++; }, saveAreaState = () => { w.stateSaves++; };",
       "const {TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay} = C, {surveyLabel} = SVS;",
       "const cls = () => { const s = new Set(); return {toggle: (c, on) => { on ? s.add(c) : s.delete(c); }, has: (c) => s.has(c)}; };",
       "const els = {'#tilesPanel': {style: {display: 'none'}}, '#tilesBody': {innerHTML: '', writes: 0}, '#tilesBtn': {classList: cls()},",
@@ -238,20 +281,24 @@ const kinds = (s) => s.map((x) => x.kind);
       "  const at = areaList.order.indexOf(card), have = areaInPlan(); card = areaList.order.slice(at + 1).find((id) => !have.has(id)) || null; };",
       "const areaLoadLoses = () => w.loses, guiConfirm = async (title, text, opts) => { w.asked.push({title, text, opts}); return w.confirm; };",
       "const showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t), logClient = (k, d) => w.logs.push([k, d]);",
-      "const renderAreaList = () => { w.listDraws++; }, render = () => {}, areaAct = (a, id) => w.acts.push([a, id]);",
+      // (the page's own list render draws the card and puts away one with nothing left to list: the two calls it makes)
+      "const renderAreaList = () => { w.listDraws++; renderTilesCard(); tilesCardSettle(); }, render = () => {}, areaAct = (a, id) => w.acts.push([a, id]);",
       "const areaLoadAsked = async (id) => { w.shown.push(id); return true; }, setMode = (m) => { mode = m; w.modes.push(m); };",
       ...FNS.map(grab),
       "const api = {" + FNS.join(", ") + ",",
       "  st: () => ({tileSent, planIntent, html, writes: els['#tilesBody'].writes, shown: els['#tilesPanel'].style.display, btnOn: els['#tilesBtn'].classList.has('on'),",
-      "              areaPick, fails: [...tilePlanFail], surveys: mission.surveys, card, planning: tilePlanRun, areaListKey: _areaListKey}),",
+      "              areaPick, fails: [...tilePlanFail], surveys: mission.surveys, card, planning: tilePlanRun, areaListKey: _areaListKey,",
+      "              auto: tilesAuto, need: tileNeeded, areaList, timer: tileNeedTimer}),",
       "  set: (k, v) => { if(k === 'planIntent') planIntent = v; else if(k === 'tileSent') tileSent = v; else if(k === 'editingSv') editingSv = v;",
       "    else if(k === 'punchAllBusy') punchAllBusy = v; else if(k === 'runLineIdx') runLineIdx = v; else if(k === 'lastRunLine') lastRunLine = v;",
       "    else if(k === 'lines') mission.lines = v; else if(k === 'areaList') areaList = v; else if(k === 'card') card = v; else if(k === 'patClip') patClip = v;",
+      "    else if(k === 'bounded') surveyBounded = v; else if(k === 'boundary') boundary = v; else if(k === 'tilePlanRun') tilePlanRun = v; else if(k === 'pat') pat = v;",
+      "    else if(k === 'holes') boundaryHoles = v;",
       "    else if(k === 'uploadOff'){ els['#b_upload'].disabled = !!v; els['#b_upload'].title = v || ''; } else if(k === 'startOff') els['#b_start'].disabled = !!v; },",
       "  stop: () => { if(tilePlanRun) tilePlanRun.stop = true; }};",
       "return api;",
     ].join("\n");
-    w.api = new Function("w", "C", "SVS", src)(w, C, SVS);
+    w.api = new Function("w", "C", "SVS", "T", src)(w, C, SVS, T);
     return w;
   };
   const planned = (ids) => ids.map((id, i) => ({ id: "S" + (i + 1), no: i + 1, name: "", area: "tiles#k/" + id, sortie: true }));
@@ -340,6 +387,23 @@ const kinds = (s) => s.map((x) => x.kind);
                 && /<span class="tlno">2<\/span><span class="tlname">tile 2<\/span><span class="tlshare">70%<\/span><span class="tlst done">✓ surveyed<\/span>/.test(row(0)[3])
                 && /<span class="tlst planned">planned<\/span>/.test(row(1)[3]) && /<span class="tlst todo">to plan<\/span>/.test(row(2)[3]),
           () => J([0, 1, 2].map((i) => [row(i)[1], row(i)[2]])));
+    const tip = (i) => (h().match(new RegExp('id="tiles_r' + i + '" data-tact="pick" data-targ="[^"]*" title="([^"]*)"')) || [])[1] || "";
+    check("7d2 A ROW'S TIP gives the tile's figures - its line and its share of a tank, which the list under the Area row "
+          + "used to give - with where it stands and its survey",
+          () => tip(1) === "tile 1: planned, S2 in the plan; tile 1 of 3: about 1000 m of line, 60% of what one tank gives a sortie with its way out and back. "
+                           + "Click to show its actions.\nMore: Operations manual 9.3.5 Tiling a large area"
+                && /^tile 3: to plan; tile 3 of 3: about 3000 m of line, 80% of what one tank/.test(tip(2)),
+          () => J([tip(1), tip(2)]));
+    const foot = (id) => (h().match(new RegExp('<button class="ctl small" id="' + id + '" data-tact="([a-z]+)"( disabled)? title="([^"]*)">([^<]*)</button>')) || []);
+    check("7h UNDER THE ROWS, THE WHOLE LIST'S ACTIONS: Shortest run and Clear tiles, each with its act and a tip of its "
+          + "own; and no foot on a card with no tiles",
+          () => /<\/div><div class="tlfoot" id="tiles_foot">/.test(h()) && foot("tiles_order")[1] === "order" && !foot("tiles_order")[2] && foot("tiles_order")[4] === "Shortest run"
+                && foot("tiles_clear")[1] === "clear" && foot("tiles_clear")[4] === "Clear tiles"
+                && /^SHORTEST RUN: /.test(foot("tiles_order")[3]) && /^CLEAR TILES: /.test(foot("tiles_clear")[3])
+                && (() => { const e = world({ list: null }); e.api.setTilesCard(true); return !/tlfoot/.test(e.api.st().html) && /No tiles/.test(e.api.st().html); })()
+                && (() => { const L = newList(); L.order = ["A1", "T1"]; const e = world({ list: L }); e.api.setTilesCard(true);
+                            return / id="tiles_order" data-tact="order" disabled /.test(e.api.st().html); })(),
+          () => h().slice(-700));
   }
   {
     const w = world({ surveys: planned(["T2", "T1"]), prog: { S1: { done: 4, of: 4, any: true } } }), a = w.api;
@@ -369,7 +433,26 @@ const kinds = (s) => s.map((x) => x.kind);
     const t = x.api.st().html;
     check("7g WHY A TILE'S PLAN COULD NOT BE MADE is on its row; a battery hull's rows speak of a charge, not a tank",
           () => /<span class="tlst failed">⚠ plan by hand<\/span><span class="tlwhy">a reversal is too tight to steer<\/span>/.test(t)
-                && /% of one charge, the way out and home included/.test(t) && !/of one tank/.test(t), () => t.slice(0, 500));
+                && /% of what one charge gives a sortie with its way out and back/.test(t) && !/of what one tank/.test(t), () => t.slice(0, 500));
+  }
+  {
+    // the area on the Survey tab's card too large for one sortie: the step on the card, with tiles and without
+    const whole = { over: "fuel", share: 2.3, lineM: 500000, outM: 0, wpts: 900, lines: 80 };
+    const e = world({ list: null, bounded: true, whole }); e.api.tileNeedCheck();
+    const eh = e.api.st().html;
+    const m = world({ surveys: planned(["T2"]), bounded: true, whole }); m.api.setTilesCard(true); m.api.tileNeedCheck();
+    const mh = m.api.st().html;
+    check("7i THE STEP FOR AN AREA THAT NEEDS TILING: with no tiles the card says what the area takes and offers Tile the "
+          + "area, marked as the step to take; with tiles it is the last step, after theirs",
+          () => /<div class="tlsum" id="tiles_sum">No tiles<\/div><div class="tlstep now" id="tiles_step0"><span class="tlsay">The survey area on the Survey tab's card is too large for one sortie: as it stands it takes about 2\.3 tanks\. Tile cuts it into tiles of one tank each, and they are listed here\.<\/span><button class="ctl small" id="tiles_go0" data-tact="tile" data-targ=""[^>]*>Tile the area<\/button><\/div>$/.test(eh)
+                && /id="tiles_go0" data-tact="plan"/.test(mh) && /id="tiles_go1" data-tact="upload" data-targ="S1"/.test(mh)
+                && /<div class="tlstep" id="tiles_step2"><span class="tlsay">The survey area[^<]*<\/span><button class="ctl small" id="tiles_go2" data-tact="tile"/.test(mh),
+          () => eh.slice(0, 600));
+    await e.api.tilesAct("tile", ""); await m.api.tilesAct("order", ""); await m.api.tilesAct("clear", "");
+    check("7j ITS BUTTON IS THE AREA ROW'S TILE (asked there, as ever); Shortest run puts the TILES in order and no other "
+          + "row; Clear tiles asks before it forgets any",
+          () => e.tiled === 1 && same(m.reorders, ["tile"]) && m.asked.length === 1 && m.asked[0].title === "Clear the tiles",
+          () => J([e.tiled, m.reorders, m.asked]));
   }
 
   {
@@ -519,6 +602,14 @@ const kinds = (s) => s.map((x) => x.kind);
               && /"#tilesPanel":"Tiles"/.test(decl(/const UI_CARD_TITLES = \{[^}]*\}/)) && /body\.ui-split #tilesPanel/.test(H)
               && /\{sel:"#tilesPanel",\s*body:"#tilesBody"\}/.test(decl(/const RESIZABLE_CARDS = \[[\s\S]*?\n\];/))
               && /makeDraggablePanel\(\$\("#tilesPanel"\), \$\("#tilesPanelHead"\), \{key: TILESPANEL_KEY, ignore: "#tilesClose"\}\);/.test(H));
+  // The card opens by itself, so where it first opens matters: beside the Path planning card, never on its controls.
+  const px = (re) => { const m = re.exec(H); return m ? +m[1] : NaN; };
+  const pathLeft = px(/\n  \.panel\{position:absolute;left:(\d+)px;/), pathWide = px(/\n  #pathPanel\{width:(\d+)px;/);
+  const tilesLeft = px(/<div id="tilesPanel" style="position:absolute;[^"]*?left:(\d+)px;/);
+  check("10d ITS FIRST PLACE IS CLEAR OF THE PATH PLANNING CARD: the card opens by itself, and its left edge is at or beyond "
+        + "that card's right edge (a place the operator dragged it to is kept, as before)",
+        () => pathLeft > 0 && pathWide > 0 && tilesLeft >= pathLeft + pathWide,
+        () => "Tiles card left " + tilesLeft + " px, Path planning card " + pathLeft + " to " + (pathLeft + pathWide) + " px");
   check("10b ITS BUTTON AND ITS CLOSE open and shut it, and a click in it goes to tilesAct with the act and argument of "
         + "the control pressed - never one that is disabled",
         () => /<button class="ctl small" id="tilesBtn" title="[^"]*More: Operations manual 9\.3\.5 Tiling a large area">TILES<\/button>/.test(H)
@@ -527,9 +618,202 @@ const kinds = (s) => s.map((x) => x.kind);
               && /\$\("#tilesBody"\)\.addEventListener\("click", \(e\) => \{\s*const b = e\.target\.closest\("\[data-tact\]"\); if\(!b \|\| b\.disabled\) return;[\s\S]{0,120}tilesAct\(b\.dataset\.tact, b\.dataset\.targ \|\| ""\)/.test(H));
   check("10c TILING AN AREA OPENS THE CARD, the list's own render draws it (so it follows the plan and every state frame), "
         + "and the page takes the module's functions",
-        () => /showBanner\(tiledSay\(what, plan\.tiles\.length, first\)\);\n\s*if\(typeof setTilesCard === "function"\) setTilesCard\(true\);/.test(H)
-              && /function renderAreaList\(\)\{\n  if\(UIROLE === "controls"\) return;[^\n]*\n  if\(typeof renderTilesCard === "function"\) renderTilesCard\(\);/.test(H)
+        () => /showBanner\(tiledSay\(what, plan\.tiles\.length, first\)\);\n\s*if\(typeof tilesCardWanted === "function"\) tilesCardWanted\(\);/.test(H)
+              && /function renderAreaList\(\)\{\n  if\(UIROLE === "controls"\) return;[^\n]*\n  if\(typeof renderTilesCard === "function"\) renderTilesCard\(\);[^\n]*\n  if\(typeof tilesCardSettle === "function"\) tilesCardSettle\(\);/.test(H)
               && /import \{ TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay \} from "\/static\/js\/tilecard\.js";/.test(H));
+
+  // ── 11. the card opens by itself, and one the page opened closes itself ─────────
+  // The operator, 2026-12-24: "IF a tile structure is selected or required activate the tile card."
+  const whole = { over: "fuel", share: 2.3, lineM: 500000, outM: 0, wpts: 900, lines: 80 };
+  const S0 = () => ({ run: "idle", status: {}, behavior: "", completion: "rth", armed: true, estop: false, route_max_wpts: 20000 });
+  {
+    const w = world(), a = w.api;
+    a.tilesCardWanted();
+    const s1 = a.st();
+    const c = world({ role: "controls" }); c.api.tilesCardWanted();
+    check("11. THE CARD ASKED FOR BY THE PAGE: closed, it is opened, its button lit, drawn, and marked as the page's own; "
+          + "the controls window opens none of its own",
+          () => s1.shown === "block" && s1.btnOn && s1.auto === true && s1.writes === 1 && c.api.st().shown === "none" && c.api.st().writes === 0,
+          () => J([s1.shown, s1.btnOn, s1.auto, s1.writes, c.api.st().shown]));
+    const o = world(); o.api.setTilesCard(true); const n0 = o.api.st().writes; o.api.tilesCardWanted();
+    check("11b ... and a card the operator opened stays his - it is drawn afresh, and not marked as the page's",
+          () => o.api.st().shown === "block" && o.api.st().auto === false && o.api.st().writes === n0 + 1, () => J([o.api.st().auto, o.api.st().writes - n0]));
+    // settle: a page-opened card with nothing to list is put away; any other stays
+    const gone = world({ list: null }); gone.api.tilesCardWanted(); gone.api.tilesCardSettle();
+    const tiles = world(); tiles.api.tilesCardWanted(); tiles.api.tilesCardSettle();
+    const his = world({ list: null }); his.api.setTilesCard(true); his.api.tilesCardSettle();
+    const noTile = newList(); noTile.order = ["A1"];
+    const areasOnly = world({ list: noTile }); areasOnly.api.tilesCardWanted(); areasOnly.api.tilesCardSettle();
+    const stale = newList(); stale.order = ["T9", "A1"];                              // a tile's id with no row is no tile
+    const staleW = world({ list: stale }); staleW.api.tilesCardWanted(); staleW.api.tilesCardSettle();
+    check("11c A CARD THE PAGE OPENED IS PUT AWAY ONCE IT HAS NOTHING TO LIST: with no list, or a list whose order holds no "
+          + "tile, it closes and its button goes out; with a tile listed it stays; and a card the operator opened stays "
+          + "open with nothing on it",
+          () => gone.api.st().shown === "none" && !gone.api.st().btnOn && gone.api.st().auto === false && tiles.api.st().shown === "block"
+                && his.api.st().shown === "block" && areasOnly.api.st().shown === "none" && staleW.api.st().shown === "none",
+          () => J([gone.api.st().shown, tiles.api.st().shown, his.api.st().shown, areasOnly.api.st().shown, staleW.api.st().shown]));
+  }
+  {
+    const w = world({ list: null, bounded: true, whole, S: S0() }), a = w.api;
+    a.tileNeedCheck();
+    const s1 = a.st();
+    // reckoned again with nothing changed, and the list under the Area row drawn: the card the page opened stays up
+    a.tileNeedCheck(); await a.tilesAct("pick", "none");
+    const s1b = a.st();
+    // what it takes changes (a spacing widened, say) while the same area is on the card: the open card says the new figure
+    w.whole = Object.assign({}, whole, { share: 1.4 }); a.tileNeedCheck();
+    const s1c = a.st();
+    w.whole = whole; a.tileNeedCheck();
+    a.setTilesCard(false); a.tileNeedCheck();
+    const s2 = a.st();
+    a.set("boundary", w.ring.map((p) => ({ lat: p.lat, lon: p.lon }))); a.tileNeedCheck();
+    const s3 = a.st();
+    check("11d AN AREA TOO LARGE FOR ONE SORTIE BRINGS THE CARD UP, with what it takes in the module's own sentence; "
+          + "closed by hand it STAYS CLOSED while that area is the one on the card, and still says so when opened; "
+          + "another area that is too large brings it up again",
+          () => s1.need && s1.need.over === "fuel" && s1.need.say === T.tileNeededSay(whole, { kind: "fuel" }, { maxLines: 600, maxWpts: 20000 })
+                && s1.shown === "block" && s1.auto === true && /Tile the area/.test(s1.html)
+                && s2.shown === "none" && !!s2.need && s3.shown === "block" && s3.auto === true,
+          () => J([s1.need, s1.shown, s2.shown, s3.shown]));
+    check("11d1 ... WHILE THE AREA STILL NEEDS TILING THE CARD THE PAGE OPENED STAYS UP, reckoned again or the area list "
+          + "redrawn, and it follows what the area takes: 2.3 tanks, then 1.4 with the same area on the card",
+          () => s1b.shown === "block" && s1b.auto === true && /takes about 2\.3 tanks/.test(s1b.html)
+                && s1c.shown === "block" && /takes about 1\.4 tanks/.test(s1c.html) && !/2\.3 tanks/.test(s1c.html),
+          () => J([s1b.shown, s1b.auto, s1c.shown, s1c.html.slice(0, 260)]));
+    const lim = (over) => { const x = world({ list: null, bounded: true, whole: Object.assign({}, whole, { over, lines: 1500, wpts: 30000 }), S: S0() });
+                            x.api.tileNeedCheck(); return x.api.st().need.say; };
+    check("11d2 ... the limits its sentence names are the page's own: the 600 lines a pattern draws, and the console's "
+          + "route limit",
+          () => /takes 1500 lines, more than the 600 a pattern draws\./.test(lim("lines"))
+                && /takes about 30,000 waypoints, more than a tile's share of the 20,000 the console takes\./.test(lim("waypoints")),
+          () => J([lim("lines"), lim("waypoints")]));
+    // what is never an area that needs tiling
+    const off = (o, f) => { const x = world(Object.assign({ list: null, bounded: true, whole, S: S0() }, o)); x.api.tilesCardWanted();
+                            if (f) f(x); x.api.tileNeedCheck(); return x; };
+    const unb = off({ bounded: false }), ed = off({}, (x) => x.api.set("editingSv", "S1"));
+    const onTile = off({ list: newList() }, (x) => x.api.set("card", "T1")), onArea = off({ list: newList() }, (x) => x.api.set("card", "A1"));
+    const err = off({ inputs: { error: "no HOME is set" } }), thr = off({ inputs: "throws" }), none = off({ whole: null });
+    const fits = off({ whole: Object.assign({}, whole, { over: "" }) });
+    check("11e WHAT IS NOT AN AREA THAT NEEDS TILING, and is not reckoned: no bounded area, a survey being edited (its own "
+          + "area), and a TILE on the card (the answer already) - while a listed area that is no tile IS reckoned",
+          () => [unb, ed, onTile].every((x) => x.api.st().need === null && x.inputReads === 0) && !!onArea.api.st().need && onArea.inputReads === 1,
+          () => J([unb, ed, onTile, onArea].map((x) => [!!x.api.st().need, x.inputReads])));
+    check("11e2 ... nor one there is nothing to size from (said when Tile is pressed, not here), one that cannot be "
+          + "reckoned, or one that FITS one sortie; and the card the page had opened is put away - unless tiles are listed",
+          () => [err, thr, none, fits].every((x) => x.api.st().need === null && x.api.st().shown === "none") && err.wholeReads === 0 && thr.wholeReads === 0
+                && unb.api.st().shown === "none" && onTile.api.st().shown === "block",
+          () => J([err, thr, none, fits, onTile].map((x) => [!!x.api.st().need, x.api.st().shown])));
+    const was = world({ list: null, bounded: true, whole, S: S0() }); was.api.tileNeedCheck(); was.whole = null; was.api.tileNeedCheck();
+    check("11e3 AN AREA MADE SMALL ENOUGH (or put away) takes its step with it: the card the page opened for it closes",
+          () => was.api.st().need === null && was.api.st().shown === "none", () => J([was.api.st().need, was.api.st().shown]));
+  }
+  {
+    const w = world({ list: null, bounded: true, whole, S: S0() }), a = w.api;
+    a.tileNeedSoon(); a.tileNeedSoon();
+    const t1 = w.timers.length, ms = (w.timers[0] || {}).ms, c1 = w.cleared.length;
+    w.kn.survey = 6; a.tileNeedSoon();
+    const t2 = w.timers.length, c2 = w.cleared.slice(), before = a.st().need;
+    w.timers[1].f();
+    const s = a.st();
+    a.tileNeedSoon(); const t3 = w.timers.length;
+    w.kn.turn = 3; a.tileNeedSoon();
+    const c = world({ role: "controls", list: null, bounded: true, whole }); c.api.tileNeedSoon();
+    check("11f THE AREA IS RECKONED ONCE IT HAS STOOD UNCHANGED FOR 400 ms, and only when something it is made from "
+          + "changed: one timer for the first call and none for the next, a change meanwhile puts that timer off and sets "
+          + "another, nothing is reckoned until one fires, and none is set in the controls window",
+          () => t1 === 1 && ms === 400 && c1 === 0 && t2 === 2 && same(c2, [1]) && before === null && !!s.need && s.timer === null
+                && t3 === 2 && w.timers.length === 3 && same(w.cleared, [1]) && c.timers.length === 0,
+          () => J([t1, ms, c1, t2, c2, !!before, !!s.need, s.timer, t3, w.timers.length, w.cleared, c.timers.length]));
+  }
+  {
+    const L = newList(), w = world({ list: L, bounded: true, S: S0() }), a = w.api;
+    let last = a.tileNeedInputs();
+    const first = last;
+    const moved = (f) => { f(); const k = a.tileNeedInputs(), d = k !== last; last = k; return d; };
+    const ring2 = w.ring.map((p) => ({ lat: p.lat, lon: p.lon })); ring2[1].lat += 0.001;
+    const ring3 = ring2.map((p) => ({ lat: p.lat, lon: p.lon })); ring3[2].lon += 0.001;
+    const all = [
+      ["a corner's latitude", () => a.set("boundary", ring2)], ["a corner's longitude", () => a.set("boundary", ring3)],
+      ["a corner more", () => a.set("boundary", ring3.concat([{ lat: 0, lon: 0 }]))],
+      ["a hole", () => a.set("holes", [[{ lat: 43.2, lon: -69.5 }, { lat: 43.2, lon: -69.4 }, { lat: 43.3, lon: -69.4 }]])],
+      ["the pattern's first corner", () => a.set("pat", { A: { lat: 43.1, lon: -70 }, B: { lat: 44, lon: -69 }, C: { lat: 43, lon: -69.99 } })],
+      ["its far corner", () => a.set("pat", { A: { lat: 43.1, lon: -70 }, B: { lat: 44.1, lon: -69 }, C: { lat: 43, lon: -69.99 } })],
+      ["its spacing point", () => a.set("pat", { A: { lat: 43.1, lon: -70 }, B: { lat: 44.1, lon: -69 }, C: { lat: 43, lon: -69.98 } })],
+      ["HOME", () => { w.S.home = { lat: 43, lon: -70.5 }; }], ["the vessel", () => { w.S.vessel_id = "another"; }],
+      ["the transit speed", () => { w.kn.transit = 11; }], ["the survey speed", () => { w.kn.survey = 6; }], ["the turn speed", () => { w.kn.turn = 3; }],
+      ["the route limit", () => { w.S.route_max_wpts = 10000; }], ["the list's area on the card", () => { L.card = "T1"; }],
+      ["a survey being edited", () => a.set("editingSv", "S1")]].map(([name, f]) => [name, moved(f)]);
+    a.set("bounded", false);
+    check("11g WHAT THE RECKONING IS MADE FROM: every one of these changes it - a corner, a hole, the pattern's three points, HOME, "
+          + "the vessel, the three speeds, the route limit, the list's area on the card, an edit - and with no bounded "
+          + "area it is nothing",
+          () => first !== "" && all.every(([, d]) => d === true) && a.tileNeedInputs() === "",
+          () => J(all.filter(([, d]) => !d).map(([n]) => n)));
+  }
+  {
+    // Clear tiles: a list of tiles alone is forgotten whole
+    const only = newList(); only.rows = only.rows.filter((r) => r.tile); only.order = ["T2", "T1", "T3"];
+    const w = world({ list: only }), a = w.api;
+    a.tilesCardWanted();
+    w.confirm = false; await a.tilesClearAsked();
+    const kept = a.st().areaList === only && w.listSaves === 0 && w.notes.length === 0, q = w.asked[0] || {};
+    w.confirm = true; await a.tilesClearAsked();
+    const s = a.st();
+    check("11h CLEAR TILES ASKS FIRST, in these words; with Cancel nothing changes; confirmed, a list of tiles alone is "
+          + "forgotten WHOLE and sent to the console as such, the list under the Area row is redrawn, the note counts "
+          + "them, and the card the page had opened closes",
+          () => kept && q.title === "Clear the tiles" && q.opts && q.opts.always === true
+                && q.text === "Forget the 3 tile(s) listed? The surveys already added to the plan stay as they are, and the area on the Survey tab's card stays on it."
+                && s.areaList === null && s.areaPick === null && w.listSaves === 1 && w.stateSaves === 0 && w.listDraws === 1
+                && w.notes[w.notes.length - 1] === "The tiles are cleared: 3 forgotten." && s.shown === "none",
+          () => J([kept, q, s.areaList, w.listSaves, w.stateSaves, w.listDraws, w.notes, s.shown]));
+    // ... and in a list that also holds areas the areas stay
+    const mixed = newList(); mixed.card = "T1";
+    const m = world({ list: mixed }); await m.api.tilesAct("pick", "T3"); const picked = m.api.st().areaPick;
+    await m.api.tilesClearAsked();
+    const ms = m.api.st();
+    check("11i IN A LIST THAT ALSO HOLDS AREAS THE AREAS STAY: the tiles leave the order, their rows stay in the list's "
+          + "file, the picked tile and the list's card (a tile) are let go, only the list's STATE is sent - and the "
+          + "question says the areas stay",
+          () => picked === "T3" && ms.areaList === mixed && same(mixed.order, ["A1"]) && mixed.rows.length === 4 && mixed.card === null && ms.areaPick === null
+                && m.stateSaves === 1 && m.listSaves === 0
+                && m.asked[0].text === "Forget the 3 tile(s) listed? The surveys already added to the plan stay as they are, and the area on the Survey tab's card "
+                                       + "stays on it. The 1 area(s) listed with them stay in the area list.",
+          () => J([picked, mixed.order, mixed.rows.length, mixed.card, ms.areaPick, m.stateSaves, m.listSaves, m.asked[0]]));
+    const keepCard = newList(); keepCard.card = "A1";
+    const kc = world({ list: keepCard }); await kc.api.tilesAct("pick", "A1"); await kc.api.tilesClearAsked();
+    check("11i2 ... and an AREA that is the list's card, or the row picked, stays so",
+          () => keepCard.card === "A1" && kc.api.st().areaPick === "A1", () => J([keepCard.card, kc.api.st().areaPick]));
+    // refused, or nothing to do
+    const busy = world(); busy.api.set("tilePlanRun", { at: 1, of: 3, stop: false }); await busy.api.tilesClearAsked();
+    const noList = world({ list: null }); await noList.api.tilesClearAsked();
+    const noTiles = newList(); noTiles.order = ["A1"];
+    const nt = world({ list: noTiles }); await nt.api.tilesClearAsked();
+    const swapped = world(); swapped.confirm = undefined;
+    const other = newList();
+    Object.defineProperty(swapped, "confirm", { get: () => { swapped.api.set("areaList", other); return true; } });
+    await swapped.api.tilesClearAsked();
+    const started = world();
+    Object.defineProperty(started, "confirm", { get: () => { started.api.set("tilePlanRun", { at: 1, of: 3, stop: false }); return true; } });
+    await started.api.tilesClearAsked();
+    check("11j NOT CLEARED: while the tiles' plans are being made (said, and nothing asked); with no list, or no tile "
+          + "listed (nothing asked); and where the list was replaced, or the planning begun, while the question was up",
+          () => busy.asked.length === 0 && busy.notes[0] === "The tiles' plans are being made: stop the planning, then clear the tiles."
+                && busy.api.st().areaList.order.length === 4 && noList.asked.length === 0 && nt.asked.length === 0
+                && swapped.asked.length === 1 && swapped.api.st().areaList === other && other.order.length === 4 && swapped.listSaves === 0 && swapped.stateSaves === 0
+                && started.asked.length === 1 && started.api.st().areaList.order.length === 4 && started.stateSaves === 0 && started.listSaves === 0,
+          () => J([busy.asked.length, busy.notes, noList.asked.length, nt.asked.length, swapped.asked.length, other.order, started.api.st().areaList.order]));
+  }
+
+  // tileNeedSoon is cheap and asks nothing while its inputs stand, so it is called wherever they can change: the Survey
+  // tab's readout (the area drawn, moved or cleared, the spacing, the direction) and every state frame (HOME, the hull,
+  // the speeds). Without the first an area drawn with the console's stream down is never reckoned; without the second a
+  // new HOME or hull is not. Each call is guarded, because other suites lift these functions without it.
+  const ASKS = /\n  if\(typeof tileNeedSoon === "function"\) tileNeedSoon\(\);/;
+  check("11k THE AREA IS RECKONED AGAIN WHEN THE SURVEY TAB'S CARD CHANGES AND WHEN THE CONSOLE'S STATE DOES: the card's "
+        + "readout and the state frame both ask, each behind a guard",
+        () => ASKS.test(grab("updatePatReadout")) && ASKS.test(grab("onState")),
+        () => J({ readout: ASKS.test(grab("updatePatReadout")), frame: ASKS.test(grab("onState")) }));
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");
   __finished = true;

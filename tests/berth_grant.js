@@ -704,7 +704,9 @@ check("14g. loss of the keep-out model ENDS the grant, and is asked ABOVE the gu
 // ── R1: THE LATCH IS WIRED, WHICH IS THE ONE LINE THAT MAKES ANY OF THIS EXIST ─────────
 check("1b. maybeLatchBerth() is CALLED from onState - without it the whole feature is inert",
   () => {
-    const os = HC.slice(HC.indexOf("function onState"), HC.indexOf("function onState") + 9000);
+    // the whole of onState, its comments out: a count of characters from its head was a window the call could be
+    // pushed out of by any line added above it
+    const os = codeOnly(grab("onState"));
     const iLatch = os.indexOf("maybeLatchBerth();");
     const iGuard = os.indexOf("clearanceGuard();");
     return iLatch > 0 && iGuard > 0 && iLatch < iGuard;

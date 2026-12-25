@@ -182,6 +182,17 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => JSON.stringify({ err: r.error, over: r.whole && r.whole.over, whole: r.whole && r.whole.share, rows: r.rows, cols: r.cols,
                                shares: (r.tiles || []).map((t) => +t.share.toFixed(3)), sumA }));
 
+  const wSmall = T.wholeNeed({ ...P0, ring: boxEN(0, 0, 2 * NM, 2 * NM) }), wBig = T.wholeNeed(P0);
+  const wLines = T.wholeNeed({ ...P0, model: { ...M, full: 1e6, reserve: 2e5 }, ring: boxEN(0, 0, 1500, 100), spacingM: 1 });
+  check("3b2. WHAT AN AREA TAKES AS IT STANDS, WITHOUT THE CUT (wholeNeed): the very figures planTiles starts from - "
+        + "nothing over for the 2 nm square, fuel for the 4 nm one, lines for 1500 of them - and nothing at all for what "
+        + "is not a survey to reckon",
+        () => wSmall.over === "" && JSON.stringify(wSmall) === JSON.stringify(small.whole) && wBig.over === "fuel"
+              && JSON.stringify(wBig) === JSON.stringify(r.whole) && wLines.over === "lines" && wLines.lines === 1500
+              && T.wholeNeed({ ...P0, model: null }) === null && T.wholeNeed({ ...P0, ring: SQ4.slice(0, 2) }) === null
+              && T.wholeNeed({ ...P0, home: null }) === null,
+        () => JSON.stringify({ wSmall, wBig, wLines }));
+
   // 12 nm across the lines: more rows, and one row fewer would not do
   const wideA = T.planTiles({ ...P0, ring: boxEN(0, 0, 12 * NM, 4 * NM) });
   const fr = T.lineFrame(0), fewer = wideA.rows - 1, hFew = Math.ceil(12 * NM / fewer / SP - 1e-9) * SP;
@@ -393,15 +404,15 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
   const plan2 = { tiles: [{ share: 0.5 }, { share: 0.5 }], rows: 1, cols: 3, sliver: { n: 1, m2: 2000.4 },
                   whole: { over: "lines", share: 0.2, lineM: 1000, outM: 250, wpts: 99, lines: 1500 } };
   const say2 = T.tilePlanSay(plan2, { kind: "battery" }, { what: "The survey area", spacingM: 1, maxLines: 600, maxWpts: 20000,
-                                                           into: "make an area list under the Area row", lose: "the pattern's Punch Out" }, fmtM);
+                                                           into: "make a list of their own", lose: "the pattern's Punch Out" }, fmtM);
   check("5b. ... for an area over the line cap, on a battery hull, cut along the lines too, with a corner left out and a "
         + "punch that the first tile discards",
         () => say2 === "The survey area as it stands takes 1500 lines, more than the 600 a pattern draws: 1000 m of line at 1 m spacing, "
               + "HOME 250 m away at its nearest. Cut into 2 tiles (1 row of whole lines, each in up to 3 along the lines), each takes "
               + "50% of what one charge gives a sortie, the way out from HOME and back included: the 20% reserve is kept on arrival and "
               + "10% more is left in hand. 1 corner of the area too small to hold a line (2,000 m² together) is left out. An estimate "
-              + "in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles make an area list under "
-              + "the Area row, in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at "
+              + "in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles make a list of their "
+              + "own, in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at "
               + "a time, each a sortie of its own. On the card, the pattern's Punch Out is DISCARDED for the first tile.",
         () => say2);
   const say3 = T.tilePlanSay({ ...plan2, sliver: { n: 2, m2: 10 }, whole: { ...plan2.whole, over: "waypoints", wpts: 30000 } }, M,
@@ -424,6 +435,22 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
               + "312 charges as it stands). Widen the line spacing, set a HOME nearer the area, or cut the area into parts and tile each."
               && ri === "NOT TILED: there is no HOME to size the transits from.",
         () => [rr, rt, ri].join(" | "));
+  const nd = { share: 2.31, lines: 1500, wpts: 30000 };
+  check("5e2. the Tiles card's sentence for an area that needs tiling, word for word: over a tank, over a charge, over "
+        + "the line cap and over the route limit's share",
+        () => T.tileNeededSay({ ...nd, over: "fuel" }, M, { maxLines: 600, maxWpts: 20000 })
+                === "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes about 2.3 tanks. "
+                  + "Tile cuts it into tiles of one tank each, and they are listed here."
+              && T.tileNeededSay({ ...nd, over: "fuel" }, { kind: "battery" }, { maxLines: 600, maxWpts: 20000 })
+                === "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes about 2.3 charges. "
+                  + "Tile cuts it into tiles of one charge each, and they are listed here."
+              && T.tileNeededSay({ ...nd, over: "lines" }, M, { maxLines: 600, maxWpts: 20000 })
+                === "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes 1500 lines, more than the "
+                  + "600 a pattern draws. Tile cuts it into tiles of one tank each, and they are listed here."
+              && T.tileNeededSay({ ...nd, over: "waypoints" }, M, { maxLines: 600, maxWpts: 20000 })
+                === "The survey area on the Survey tab's card is too large for one sortie: as it stands it takes about 30,000 waypoints, "
+                  + "more than a tile's share of the 20,000 the console takes. Tile cuts it into tiles of one tank each, and they are listed here.",
+        () => T.tileNeededSay({ ...nd, over: "fuel" }, M, { maxLines: 600, maxWpts: 20000 }));
   const row = T.tileRowSay({ k: 3, of: 8, line_m: 91234, share: 0.714, kind: "fuel" }, null, fmtM);
   const done = T.tiledSay("\"T01\"", 8, "T01 tile 3"), done0 = T.tiledSay("The survey area", 2, "");
   check("5f. a tile's row, the banner once tiled, and a tile's name: its area's and its own number",
@@ -452,14 +479,15 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
 // ── 6. the page ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "importBoundaryText", "importAreaList", "areaFileHash",
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
-  "areaLoad", "areaAdvance", "saveAreaList", "saveAreaState", "postAreas", "renderAreaList", "commitPattern",
+  "areaLoad", "areaAdvance", "areaNo", "areaAct", "areaReorderShortest", "areaListClear", "loadAreaList", "areaListOk", "tileListHasTiles",
+  "saveAreaList", "saveAreaState", "postAreas", "renderAreaList", "commitPattern",
   "holesOf", "spacingIsDefault", "spacingNowM", "fitDefaultSpacing", "fileSpacingApply",
   "surveyPattern", "areaPattern", "currentPattern", "tileOk", "tileInputs", "tileAreaAsked", "tilesToList", "toggleSurveySortie",
   "tileDirOnCard", "dirShortestRefusal"];
 const HOME = { lat: 43.0, lon: -70.5 };
 const world = (o) => {
   const w = Object.assign({ asv: { lat: 43.0, lon: -70.52 }, home: HOME, model: M, kn: { transit: 10, survey: 5, turn: 2 }, maxWpts: 20000,
-    banners: [], notes: [], shown: [], logs: [], asked: [], posts: [], confirm: true, busy: false, saves: 0, tableDraws: 0 }, o || {});
+    banners: [], notes: [], shown: [], logs: [], asked: [], posts: [], wanted: [], confirm: true, busy: false, saves: 0, tableDraws: 0 }, o || {});
   const src = [
     "'use strict';",
     "let boundary = [], boundaryHoles = [], spFit = null, boundaryClosed = false, surveyBounded = false, boundDrag = null, patClip = null, mode = 'pan', boundaryShow = true;",
@@ -484,10 +512,14 @@ const world = (o) => {
     "const showBanner = (t) => w.banners.push(t), flashNote = (t) => w.notes.push(t), showNote = (t) => w.shown.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km', fmtDist = (m) => Math.round(m) + ' m';",
     "const depthSpacingAsk = () => {}, dirShortestAsk = () => {}, inkYield = async () => {};",
+    // the Tiles card asked for by the page itself: each call noted with how many banners had been shown by then
+    "const tilesCardWanted = () => { w.wanted.push(w.banners.length); };",
     "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
     "const surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
     "const guiConfirm = async (title, text, opts) => { w.asked.push({title, text, opts}); return w.confirm; };",
-    "const fetch = async (u, opt) => { if(opt && opt.method === 'POST') w.posts.push(JSON.parse(opt.body)); return {ok: true, status: 200, json: async () => ({ok: true})}; };",
+    // a POST is recorded; a GET of the list answers with what the console is made to hold (`w.served`)
+    "const fetch = async (u, opt) => { if(opt && opt.method === 'POST'){ w.posts.push(JSON.parse(opt.body)); return {ok: true, status: 200, json: async () => ({ok: true})}; }",
+    "  return {ok: true, status: 200, json: async () => ({areas: w.served || null})}; };",
     "const fuelModel = () => w.model, roleSpeed = (r) => r, roleSpeedMS = (r) => w.kn[r] * KN_TO_MS, minTurnRadiusM = () => 30;",
     "const planBDrawingCheck = () => false, stopClearingFor = () => {}, flushRepunch = async () => {}, punchRefusal = () => null;",
     // the lines and waypoints Add to plan would build: 12 waypoints a line of the pattern as it is drawn
@@ -498,7 +530,8 @@ const world = (o) => {
     "const surgeWhen = () => '', surveyStartT = () => null;",
     ...LIST_FNS.map(grab),
     "return {" + LIST_FNS.join(", ") + ", flush: () => areaPostChain,",
-    "  st: () => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, pat, spFit, areaList, areaPick, editingSv, mission, html: els['#bnd_list'].innerHTML, hint: els['#bnd_hint'].textContent}),",
+    "  st: () => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, pat, spFit, areaList, areaPick, editingSv, mission, html: els['#bnd_list'].innerHTML, hint: els['#bnd_hint'].textContent,",
+    "              listShown: els['#bnd_list'].style.display !== 'none'}),",
     "  set: (k, v) => { if(k === 'pat') pat = v; else if(k === 'editingSv') editingSv = v; else if(k === 'spFit') spFit = v; else if(k === 'boundary') boundary = v;",
     "                   else if(k === 'closed') boundaryClosed = v; else if(k === 'bounded') surveyBounded = v; else if(k === 'patClip') patClip = v;",
     "                   else if(k === 'holes') boundaryHoles = v; else if(k === 'busy') punchAllBusy = v;",
@@ -572,6 +605,11 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && !/16px/.test(c[0].font) && c.slice(1).every((t) => at(t, t.x))
                 && draw([area, ...t3], ["A1", "T1", "T2", "T3"], "A1", []).map((t) => t.s).join("|") === "T1|T2|T3",
           () => JSON.stringify(c));
+    const area2 = { id: "A2", name: "Bravo", pts: box(900, 100, 100) };
+    const c2 = draw([area, area2, ...t3], ["T1", "A1", "T2", "T3", "A2"], "", []);
+    check("6r2. AN AREA'S NUMBER IS ITS PLACE AMONG THE AREAS, as the list under the Area row numbers it: with tiles "
+          + "listed before and between them, the two areas still read 1 and 2",
+          () => c2.map((t) => t.s).join("|") === "T1|1|T2|T3|2", () => JSON.stringify(c2.map((t) => t.s)));
     // ── 6w-6z. the tiles' run order on the chart ─────
     // a leg is a solid 1.5 px line in the area's ink (an outline is dashed, 2 px), its head a filled triangle
     const legs = (d) => d.strokes.filter((s) => s.ink === "#c878dc" && s.w === 1.5 && !s.dash.length)
@@ -630,7 +668,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "first is on the card, bounded, and the banner says so",
           () => w.asked.length === 1 && q.title === "Tile the survey area" && q.opts && q.opts.always === true
                 && /^The survey area as it stands takes about 1\.1 tanks: \d+ m of line at 185 m spacing, HOME \d+ m away at its nearest\. Cut into 2 tiles \(2 rows of whole lines\), each takes \d+% to \d+% of what one tank gives a sortie/.test(q.text)
-                && /The tiles make an area list under the Area row, in the shortest run from HOME/.test(q.text)
+                && /The tiles make a list of their own, in the shortest run from HOME/.test(q.text)
                 && rows.length === 2 && rows.map((r) => r.id).join() === "T1,T2" && rows.map((r) => r.name).join() === "tile 1,tile 2"
                 && rows.every((r) => r.pts.length === 4 && near(r.spacing, 185.2) && r.tile.of === 2 && r.tile.share > 0.3 && r.tile.share <= 0.9 && r.tile.kind === "fuel")
                 && rows.map((r) => r.tile.k).join() === "1,2" && /^tiles#[0-9a-f]{8}\.\d+$/.test(L.key)
@@ -655,23 +693,29 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     const near1 = rows.find((r) => r.id === L.order[0]), far1 = rows.find((r) => r.id === L.order[1]);
     check("6b. THE TILES ARE THE AREA, AND THE NEAREST HOME IS FIRST: together they cover the area drawn to a part in a "
           + "thousand, the run order starts at the tile nearest HOME, the tile on the card is laid at the tiling's spacing "
-          + "and the area's line direction, and its row says its figures",
+          + "and the area's line direction, and the Area row says which tile it is",
           () => Math.abs(a1 - a0) / a0 < 1e-3
                 && G.distTo(HOME, B.ringMiddle(near1.pts)) < G.distTo(HOME, B.ringMiddle(far1.pts))
                 && near(G.distTo(s.pat.A, s.pat.C), 185.2, 0.01) && near(G.azTo(s.pat.A, s.pat.C), 90, 0.05) && s.pat.spAuto === false
                 && /its line spacing 185\.2 m, the tiling's/.test(s.hint)
-                && new RegExp("tile " + near1.tile.k + " of 2: about \\d+ m of line, \\d+% of what one tank gives a sortie with its way out and back").test(s.html),
+                && s.hint.startsWith("Tile " + near1.tile.k + " of 2 on the card: \"" + near1.name + "\""),
           () => JSON.stringify({ a1, a0, order: L.order, sp: G.distTo(s.pat.A, s.pat.C), az: G.azTo(s.pat.A, s.pat.C), hint: s.hint.slice(0, 160) }));
+    check("6b2. THE TILES ARE NOT LISTED UNDER THE AREA ROW (the operator, 2026-12-24: 'Remove the tile list feature from the "
+          + "Area section of the path planning card'): a list of tiles alone shows nothing there - and the Tiles card is "
+          + "asked for, when the first tile goes onto the Survey tab's card and again once the banner has said it is tiled",
+          () => s.html === "" && s.listShown === false && JSON.stringify(w.wanted) === "[0,1]",
+          () => JSON.stringify({ html: s.html.slice(0, 120), listShown: s.listShown, wanted: w.wanted }));
 
     // ── 6g. Add to plan: the tile's survey starts a new sortie, and the next tile comes on ─────
     await w.api.commitPattern(); await w.api.flush();
     const g = w.api.st(), sv1 = g.mission.surveys[0] || {}, cardAfter1 = g.areaList.card;
     await w.api.commitPattern(); await w.api.flush();
-    const g2 = w.api.st(), sv2 = g2.mission.surveys[1] || {};
+    const g2 = w.api.st(), sv2 = g2.mission.surveys[1] || {}, wantedAfterAdds = w.wanted.length;
     check("6g. ADD TO PLAN MARKS A TILE'S SURVEY A NEW SORTIE: the survey takes the tile's name and its tag, carries "
           + "sortie: true, and the next tile comes onto the card - and so the second; the plan's waypoints of the two are "
           + "tagged apart, which is where Upload ends the first sortie",
-          () => sv1.sortie === true && sv1.name === near1.name && sv1.area === L.key + "/" + near1.id
+          () => wantedAfterAdds === 2          // (the card was asked for at the tiling, and not again by the tile that came on next)
+                && sv1.sortie === true && sv1.name === near1.name && sv1.area === L.key + "/" + near1.id
                 && cardAfter1 === far1.id && sv2.sortie === true && sv2.name === far1.name
                 && T.sortieSplit(g2.mission.waypoints, g2.mission.surveys).next === sv2.id
                 && T.sortieSplit(g2.mission.waypoints, g2.mission.surveys).part.every((p) => p.sv === sv1.id),
@@ -753,6 +797,15 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && L.card === L.order[0] && /^"Big" TILED: 2 tiles, numbered in the shortest run from HOME\. THE TILES CARD lists them/.test(w.banners[w.banners.length - 1]),
           () => JSON.stringify({ card0, order0, order: L.order, rows: L.rows.map((r) => r.id), text: (q.text || "").slice(0, 120),
                                  posts: w.posts.map((p) => Object.keys(p)[0]), banner: (w.banners.slice(-1)[0] || "").slice(0, 60) }));
+    const names = (h) => [...h.matchAll(/<span class="alno">(\d+)<\/span><span class="alname">([^<]*)<\/span>/g)].map((m) => m[1] + " " + m[2]);
+    check("6c2. IN A LIST THAT HOLDS BOTH, THE AREA ROW LISTS THE AREAS AND NOT THE TILES: 'Small' and 'Tiny', numbered 1 "
+          + "and 2 among themselves, the head saying how many areas there are and that 2 tiles are on the Tiles card; no "
+          + "row is a tile's, and the Area row says the tile on the card is a tile",
+          () => s.listShown && names(s.html).join("|") === "1 Small|2 Tiny" && !/Big tile/.test(s.html)
+                && />2 areas from blocks\.geojson · 0 in the plan · 2 tiles on the Tiles card</.test(s.html)
+                && /; area 2 of 2 - click to show its actions\./.test(s.html)
+                && /^Tile 1 of 2 on the card: "Big tile 1"/.test(s.hint),
+          () => JSON.stringify({ rows: names(s.html), head: (s.html.match(/<span class="alsay"[^>]*>([^<]*)</) || [])[1], hint: s.hint.slice(0, 60) }));
     // the tiles added, then a listed area that is no tile
     await w.api.commitPattern(); await w.api.flush();
     await w.api.commitPattern(); await w.api.flush();
@@ -762,6 +815,99 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "'Small', an area of the file, does not",
           () => svs.length === 3 && svs[0].sortie === true && svs[1].sortie === true && svs[2].name === "Small" && !("sortie" in svs[2]),
           () => JSON.stringify(svs.map((x) => [x.name, x.sortie])));
+  }
+  // ── 6c3-6c9. a row moves among its own kind, and an area's number is its place among the areas ─────
+  {
+    const w = world();
+    w.api.importBoundaryText("blocks.geojson", listFile([["Tiny", sqLL(0.5, 9)], ["Big", sqLL(4, 0)], ["Small", sqLL(1, 6)]]));
+    await w.api.flush();
+    const s0 = w.api.st();
+    w.api.set("pat", Object.assign({}, s0.pat, { C: G.atDA(s0.pat.A, SP, 90), spAuto: false })); w.api.set("spFit", null);
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const L = w.api.st().areaList, ord = () => L.order.join();
+    const o0 = ord();                                              // A2.T1, A2.T2, A3 (Small), A1 (Tiny)
+    w.api.areaAct("up", "A3"); const o1 = ord();                   // the first of the areas: nowhere to go, tiles before it or not
+    w.api.areaAct("up", "A1"); const o2 = ord();                   // past Small
+    w.api.areaAct("dn", "A2.T1"); const o3 = ord();                // past the other tile
+    L.order = ["A2.T2", "A1", "A2.T1", "A3"];                      // the two kinds interleaved
+    w.api.areaAct("dn", "A1"); const o4 = ord();                   // an area goes past the tile between it and the next area
+    w.api.areaAct("up", "A2.T1"); const o5 = ord();                // ... and a tile past the area between it and the tile before
+    w.api.areaAct("dn", "A1"); const o6 = ord();                   // the last of its kind: nowhere to go
+    check("6c3. A ROW MOVES AMONG ITS OWN KIND: the areas are listed under the Area row and the tiles on the Tiles card, so "
+          + "↑ and ↓ take a row past the next row its own list shows - an area past the tiles between it and the next area, "
+          + "a tile past the areas - and the first and last of a kind stay where they are",
+          () => o0 === "A2.T1,A2.T2,A3,A1" && o1 === o0 && o2 === "A2.T1,A2.T2,A1,A3" && o3 === "A2.T2,A2.T1,A1,A3"
+                && o4 === "A2.T2,A2.T1,A3,A1" && o5 === "A2.T1,A2.T2,A3,A1" && o6 === o5,
+          () => JSON.stringify([o0, o1, o2, o3, o4, o5, o6]));
+    L.order = ["A2.T1", "A3", "A2.T2", "A1"];
+    w.api.areaLoad("A1", "picked"); await w.api.flush();
+    const hintA = w.api.st().hint, wanted0 = w.wanted.length;
+    w.api.areaLoad("A2.T2", "picked"); await w.api.flush();
+    check("6c4. AN AREA'S NUMBER IS ITS PLACE AMONG THE AREAS, and a tile's is its own: 'Tiny', fourth in the list and the "
+          + "second of its two areas, is Area 2 of 2 on the card, and tile 2 is Tile 2 of 2",
+          () => /^Area 2 of 2 on the card: "Tiny"/.test(hintA) && /^Tile 2 of 2 on the card: "Big tile 2"/.test(w.api.st().hint),
+          () => JSON.stringify([hintA.slice(0, 40), w.api.st().hint.slice(0, 40)]));
+    check("6c5. A TILE PUT ON THE SURVEY TAB'S CARD ASKS FOR THE TILES CARD; an area that is no tile does not",
+          () => wanted0 === 2 && w.wanted.length === 3, () => JSON.stringify(w.wanted));
+    // the next tile coming on BY ITSELF after Add to plan: a card the operator closed stays closed
+    L.order = ["A2.T1", "A2.T2", "A3", "A1"];
+    w.api.areaLoad("A2.T1", "picked"); await w.api.flush();
+    const n0 = w.wanted.length;
+    await w.api.commitPattern(); await w.api.flush();
+    check("6c6. ... NOR DOES THE NEXT TILE COMING ON BY ITSELF AFTER ADD TO PLAN: tile 1 added, tile 2 is on the card, and "
+          + "the card was not asked for again",
+          () => w.api.st().areaList.card === "A2.T2" && /^Tile 2 of 2 on the card/.test(w.api.st().hint) && w.wanted.length === n0,
+          () => JSON.stringify([w.api.st().areaList.card, w.wanted.length - n0]));
+    // the two areas removed: the list holds tiles alone, and the rows it showed under the Area row are put away
+    const shown0 = w.api.st().listShown && /<span class="alname">Small<\/span>/.test(w.api.st().html);
+    w.api.areaAct("x", "A3"); w.api.areaAct("x", "A1"); await w.api.flush();
+    const left = w.api.st();
+    check("6c6b. A LIST LEFT WITH TILES ALONE IS PUT AWAY: the areas it showed under the Area row removed one by one, "
+          + "nothing is listed there and the list itself is hidden - the tiles are still in the run order",
+          () => shown0 && left.html === "" && left.listShown === false
+                && left.areaList.order.every((id) => /^A2\.T\d$/.test(id)) && left.areaList.order.length >= 1,
+          () => JSON.stringify({ shown0, html: left.html.slice(0, 80), listShown: left.listShown, order: left.areaList.order }));
+  }
+  {
+    // Shortest run, for the areas alone and for the tiles alone, each in the places its own kind holds
+    const mk = () => { const x = world();
+      x.api.importBoundaryText("blocks.geojson", listFile([["Near", sqLL(0.5, 1)], ["Mid", sqLL(0.5, 3)], ["Far", sqLL(0.5, 5)]]));
+      const L = x.api.st().areaList, tl = (k, east) => ({ id: "T" + k, name: "tile " + k, pts: sqLL(0.5, east), tile: { k, of: 2, line_m: 1000, share: 0.5, kind: "fuel" } });
+      L.rows.push(tl(1, 2), tl(2, 4));                             // tile 1 lies nearer her than tile 2
+      L.order = ["A3", "T2", "A2", "T1", "A1"];                    // both kinds listed farthest first
+      x.notes.length = 0; return x; };
+    const a = mk(); a.api.areaReorderShortest("area");
+    const t = mk(); t.api.areaReorderShortest("tile");
+    const all = mk(); all.api.areaReorderShortest();
+    check("6c7. SHORTEST RUN ORDERS ONE KIND, IN THE PLACES THAT KIND HOLDS: the Area row's button puts the three areas "
+          + "nearest first and leaves the two tiles where they stood; the Tiles card's does the tiles and leaves the areas; "
+          + "each says which it put in order",
+          () => a.api.st().areaList.order.join() === "A1,T2,A2,T1,A3" && t.api.st().areaList.order.join() === "A3,T1,A2,T2,A1"
+                && all.api.st().areaList.order.join() === "A1,T1,A2,T2,A3"
+                && a.notes[0] === "The area list is in order again: the shortest run from her."
+                && t.notes[0] === "The tiles are in order again: the shortest run from her."
+                && all.notes[0] === "The area list is in order again: the shortest run from her.",
+          () => JSON.stringify([a.api.st().areaList.order, t.api.st().areaList.order, all.api.st().areaList.order, a.notes, t.notes]));
+    const c = mk(); c.confirm = false; await c.api.areaListClear();
+    const p = world(); p.api.importBoundaryText("blocks.geojson", listFile([["Near", sqLL(0.5, 1)], ["Mid", sqLL(0.5, 3)]])); p.confirm = false;
+    await p.api.areaListClear();
+    check("6c8. CLEAR LIST, UNDER THE AREA ROW, FORGETS THE TILES WITH THE AREAS AND ITS QUESTION SAYS SO: 3 areas, and the "
+          + "2 tiles on the Tiles card with them; a list with no tiles is asked about as it always was",
+          () => /^Forget the 3 area\(s\) listed from blocks\.geojson, and the 2 tile\(s\) on the Tiles card with them\? The surveys already added/.test(c.asked[0].text)
+                && /^Forget the 2 area\(s\) listed from blocks\.geojson\? The surveys already added/.test(p.asked[0].text),
+          () => JSON.stringify([c.asked[0].text.slice(0, 110), p.asked[0].text.slice(0, 70)]));
+    // a list read from the console at startup
+    const tileRows = [1, 2].map((k) => ({ id: "T" + k, name: "tile " + k, pts: sqLL(0.5, k), tile: { k, of: 2, line_m: 1000, share: 0.5, kind: "fuel" } }));
+    const served = (rows, order) => ({ v: 1, key: "k#1", file: "f", rows, order, card: null, carry: null });
+    const withTiles = world({ served: served(tileRows, ["T1", "T2"]) }); await withTiles.api.loadAreaList();
+    const plain = world({ served: served([{ id: "A1", name: "Near", pts: sqLL(0.5, 1) }], ["A1"]) }); await plain.api.loadAreaList();
+    const unlisted = world({ served: served([{ id: "A1", name: "Near", pts: sqLL(0.5, 1) }].concat(tileRows), ["A1"]) }); await unlisted.api.loadAreaList();
+    const empty = world({ served: null }); await empty.api.loadAreaList();
+    check("6c9. A LIST READ FROM THE CONSOLE AT STARTUP THAT HOLDS TILES ASKS FOR THE TILES CARD - one of areas alone does "
+          + "not, nor one whose tiles are out of its run order, nor no list",
+          () => withTiles.api.st().areaList.order.length === 2 && withTiles.wanted.length === 1 && plain.api.st().areaList.order.length === 1
+                && plain.wanted.length === 0 && unlisted.wanted.length === 0 && empty.wanted.length === 0 && empty.api.st().areaList === null,
+          () => JSON.stringify([withTiles.wanted, plain.wanted, unlisted.wanted, empty.wanted]));
   }
 
   // ── 6d. canceled; fits; refused ─────
@@ -932,10 +1078,10 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     const up = grab("doUpload"), table = grab("renderSurveyTable"), commit = grab("commitPattern"), tooLong = grab("routeTooLong");
     check("7. THE TILE BUTTON sits in the Area row, bound to tileAreaAsked, its bubble two sentences and the manual's "
           + "section; the page takes the module's names",
-          () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them to survey in turn\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
+          () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
                 && H.indexOf('id="bnd_tile"') > H.indexOf('id="bnd_import"') && H.indexOf('id="bnd_tile"') < H.indexOf('id="bnd_hint"')
                 && /\$\("#bnd_tile"\)\.onclick = \(\) => tileAreaAsked\(\);/.test(H)
-                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf \} from "\/static\/js\/surveytiles\.js";/.test(H));
+                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay \} from "\/static\/js\/surveytiles\.js";/.test(H));
     check("7b. UPLOAD ENDS AT A NEW SORTIE before anything is read, routed or counted: the cut is made on the plan's "
           + "waypoints (or on those from a survey) ahead of the hold's split and the waypoint limit, what is sent is a "
           + "part of the plan, and a commit marks a tile's survey - an edit keeping the mark it had",

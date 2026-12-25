@@ -49,8 +49,8 @@ c.push(p("From the project folder: `python asv_console.py --sim`. A browser open
 
 c.push(h("The screen"));
 c.push(grid([
-  ["Top bar", "Position, speed, heading, energy, the vessel picker, and the safety state, SAFE until you arm"],
-  ["Right-hand card", "The vessel's state, and a RUN block once anything is planned"],
+  ["Top bar", "Position, the vessel picker, and the safety state, SAFE until you arm"],
+  ["Right-hand cards", "The vessel's state and a RUN block; `NAV`: speed and heading; `ENG`: fuel and the speeds she is run at"],
   ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `TILES`, `SRC` (the chart source card)"],
   ["Command bar, bottom", "The chart's `+` / `−`, BOAT, CHRT and NOGO; the manuals QUICK, OPS, TECH and DEV; the commands, Arm to E-STOP"],
   ["Path planning card", "The Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],

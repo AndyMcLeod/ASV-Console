@@ -467,19 +467,20 @@ console.log("Speed by mode - three settings, and the console governs which one i
   check("12. the old speed selector is GONE from the chart command bar",
         () => !/id="c_speed"/.test(H) && !/\$\("#c_speed"\)/.test(H),
         "no markup and no handler left behind");
-  // 2026-10-13: the Path planning card. Survey and turn are the Survey tab's (#linePanel); TRANSIT governs Go-To, RTH
-  // and a transit as well, so it is under ROUTE RULES, shown under every tab.
-  const SURVEY_TAB = H.slice(H.indexOf('id="linePanel"'), H.indexOf('id="searchPanel"'));
-  const RULES = H.slice(H.indexOf('id="pp_rules"'), H.indexOf('id="pp_plan"'));
-  check("13. ... and the Path planning card carries one select per role: survey and turn on its Survey tab, transit "
-        + "under Route rules",
-        () => SPEED_ROLES.every(r => new RegExp('id="sp_spd_' + r + '"').test(H)) &&
-              /id="sp_spd_survey"/.test(SURVEY_TAB) && /id="sp_spd_turn"/.test(SURVEY_TAB) && /id="sp_spd_transit"/.test(RULES),
-        "sp_spd_survey / sp_spd_turn on the Survey tab, sp_spd_transit under Route rules");
+  // The three selectors are the ENGINEERING CARD's since 2026-12-24 (the operator: "Put them onto a new Engineering
+  // card"); they were the Path planning card's - survey and turn on its Survey tab, transit under Route rules.
+  const ENG = H.slice(H.indexOf('id="engCard"'), H.indexOf('<!-- MISSION STATUS'));
+  const PATH = H.slice(H.indexOf('<div class="panel" id="pathPanel">'), H.indexOf('<!-- ROC / HOME card'));
+  check("13. ... and the Engineering card carries one select per role - survey, turn and transit - each in the page "
+        + "once, and none on the Path planning card",
+        () => ENG.length > 0 && PATH.length > 0
+              && SPEED_ROLES.every(r => new RegExp('id="sp_spd_' + r + '"').test(ENG) && !new RegExp('id="sp_spd_' + r + '"').test(PATH)
+                                        && H.split('id="sp_spd_' + r + '"').length === 2),
+        "sp_spd_survey / sp_spd_turn / sp_spd_transit on the Engineering card");
   // The card is BRIDGED to the controls window, so the split layout gets them too - a
   // control only reachable in one of the two windows is how the split grows a hole.
-  check("13b. ... and the card (#pathPanel) is bridged, so the controls window has them as well",
-        () => /UI_BRIDGED = \[[^\]]*"#pathPanel"/.test(H),
+  check("13b. ... and the card (#engCard) is bridged, so the controls window has them as well",
+        () => /UI_BRIDGED = \[[^\]]*"#engCard"/.test(H),
         "otherwise the speeds are unreachable whenever the operator splits the windows");
 }
 // 14. THE OPERATOR'S SETTING AND THE COMMANDED VALUE ARE TWO FIELDS. The governor writes
