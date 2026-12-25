@@ -22,7 +22,8 @@ Four spans, after the handoffs written since:
 
 The operator, 2026-12-25: "make larger tiles near HOME so fewer are needed. Try to make the tiles as square as possible
 and large enough to burn a full available tank prior to RTH". Made on the branch `feat/tiles-fill-a-tank`, in a
-worktree of its own, from master `f4a454c`.
+worktree of its own, from master `f4a454c`. **Committed there as `37af3ba`, through the hook with every suite passing, and
+merged to master by fast-forward and pushed at his word ("merge to master and push when the hook passes").**
 
 **What it was.** `planTiles` searched even grids only: rows of equal height, each cut into equal columns. Every tile
 of a grid has to fit, so the grid is sized by its worst tile, the one farthest from HOME, and every nearer tile came
