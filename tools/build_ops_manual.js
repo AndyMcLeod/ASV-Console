@@ -1393,6 +1393,7 @@ c.push(STEPS([
 ]));
 c.push(P("A step that cannot be taken yet has its button off, with the reason under it. While she is under way the card says which tile she is on and how many of its lines are run. The same can be done from the survey table: click a tile's survey there and press Upload from, then Start (9.9.5)."));
 c.push(P("Two tiles small enough for one tank together can go in one sortie: click the second one's row and press Sortie: on, which then reads Sortie: off. The preflight at Start still says when a plan needs more than one tank."));
+c.push(P("**Larger near HOME.** A tile near HOME spends little fuel on the way out and back, so it holds more surveying than one far away. The area is cut across the lines into bands of whole lines, each as high as the square tile that fills one tank at that band's distance from HOME. Each band is then cut along the lines into tiles, and each tile runs as far as one sortie reaches. Every tile but the last of its band burns what a sortie may, and the tiles are close to square. A small area near HOME is cut into even tiles of whole lines where that takes no more tiles and leaves them squarer."));
 c.push(H4("When an area is not tiled"));
 c.push(B("It fits one sortie as it stands: the banner gives its share of a sortie and its waypoints, and nothing is cut."));
 c.push(B("It reaches too far from HOME, so that the way there and back alone takes more than a tile may: set a HOME nearer the area, or survey its far side from another port."));

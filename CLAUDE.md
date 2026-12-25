@@ -285,6 +285,11 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   tanks of lines took 82 to 129 tiles, past the old cap of 100. `TILING.MAX_TILES` is 200, the area list's own size,
   and the refusal gives the lines' tanks and the way's share (`workShare`, `nearShare`, `farShare`,
   `tests/survey_tiles.js` 3i-3i2, 5e).
+- **2026-12-25: tiles that each fill a tank, larger near HOME** (the operator's words are in the archive's entry). An
+  even grid is sized by its farthest tile; `fillTiles` sizes each band of whole lines by its own distance from HOME
+  (`squareSideM`) and runs each tile along the band as far as one sortie reaches. It is tried first, the even grid is
+  searched for no more tiles, and of two cuts of as many the squarer is taken (`squareness`; `plan.cut` is "fill" or
+  "grid"). His area: 54 tiles where the grid made 82 to 126 (`tests/survey_tiles.js` 3r-3r11).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

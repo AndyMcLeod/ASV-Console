@@ -18,6 +18,42 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — TILES THAT EACH FILL A TANK, LARGER NEAR HOME
+
+The operator, 2026-12-25: "make larger tiles near HOME so fewer are needed. Try to make the tiles as square as possible
+and large enough to burn a full available tank prior to RTH". Made on the branch `feat/tiles-fill-a-tank`, in a
+worktree of its own, from master `f4a454c`.
+
+**What it was.** `planTiles` searched even grids only: rows of equal height, each cut into equal columns. Every tile
+of a grid has to fit, so the grid is sized by its worst tile, the one farthest from HOME, and every nearer tile came
+home with fuel unspent. His area (the entry below) took 82 to 126 tiles.
+
+**What it is now** (`fillTiles`, `static/js/surveytiles.js`). The area is cut across the lines into bands of whole
+lines. A band is as many lines high as the side of the square tile that fills a tank at the band's own distance from
+HOME (`squareSideM`: what a sortie may spend, less the way there and back, set equal to the square's lines and turns,
+and solved for its side). Along a band each tile is run out from the last one's edge to the farthest cut at which
+every part of the area inside it still fits a sortie (`tileOver`, found by halving), so every tile but a band's last
+burns what a sortie may. The last band takes what is left where that is within a quarter of its height, and the last
+two share what is left where one alone would be a strip. `planTiles` tries this first, then searches the even grid
+for a cut of no more tiles; of two cuts of as many tiles it takes the squarer (`squareness`, the mean of each tile's
+longer side over its shorter), an exact tie going to the grid. So a small area near HOME is still two or three even
+tiles of whole lines. The result carries `cut`, "fill" or "grid", and the Tile question says which way it lies.
+
+**His area, offline** (the saved mission of the running console, read and never changed; 400 m spacing, Transit 7 kn):
+54 tiles at 000 and at 090, where the grid made 82 and 126. At 000, 42 of the 54 burn 85% or more of a sortie and 45
+are within 1.5 to 1 of square. At 200 m it is 102 tiles (the grid: 161, or refused), and at 100 m 194 (refused before).
+The cut takes 0.4 to 1.5 s on its 5,985 corners.
+
+**Not changed.** What a tile is charged (`tileNeed`), the 10% in hand, the caps, the list, the Tiles card. The fill
+cut measures a band's distance to the middle of the area's extent along the lines, so on a very wide band the far
+tiles are narrower than square. A band's last tile is what is left, and may be a small sortie.
+
+**Checked.** `tests/survey_tiles.js` 3r-3r11, with 3g3 and 3i2 changed for the new cut (94 checks), proven by mutation
+on a sidecar copy. `tile_card.js`, `line_direction.js`, `pause_resume.js` pass beside it. Not tried in a live page.
+
+**Files:** `static/js/surveytiles.js`, `tests/survey_tiles.js`, `README.md`, the operations manual (9.3.5) and the
+technical manual (the suite's line).
+
 ## 2026-12-25 — AN AREA MAY BE CUT INTO 200 TILES, AND THE REFUSAL PAST THAT SAYS WHY
 
 The operator, 2026-12-25: "The currently running instance shows the bounded area, but will not tile because of fuel

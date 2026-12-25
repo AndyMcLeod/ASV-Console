@@ -555,7 +555,7 @@ const GUARDS_SHORT = {
   "frame_health.js": "Page safety loop never fails silently: CONSOLE FAULT, TELEMETRY STALE, and a watchdog logging on-screen stalls.",
   "fuel_rth.js": "Mission fuel, the 20%-reserve RTH point, and when she is sent home or only alerted.",
   "preflight_start.js": "The preflight at Start: HOME at a shore, the sorties, a ROC on land, the low-fuel return's time and daylight.",
-  "survey_tiles.js": "A large survey area cut into tiles of one tank each; a tile's survey starts a new sortie.",
+  "survey_tiles.js": "A large survey area cut into tiles that each fill a tank; a tile's survey starts a new sortie.",
   "tile_card.js": "The Tiles card lists every tile with its state and offers the one step to take next.",
   "status_cards.js": "Navigation and Engineering cards: what each holds, one place at a time, open until closed.",
   "map_tiles.js": "A chart tile that has not come is asked for again; a coarser tile stands in.",

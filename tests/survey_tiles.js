@@ -248,9 +248,10 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => JSON.stringify({ err: odd.error, widths }));
   // 2 lines of 58 nm: a row of ONE line would fit a tank, and is no survey
   const two = T.planTiles({ ...P0, ...slow, ring: boxEN(0, 0, 200, 58 * NM), spacingM: 100 });
-  check("3g3. NO ROW OF ONE LINE: 2 lines of 58 nm are cut along their length into 3 tiles of both lines - never into 2 "
-        + "rows of a line each, though each would fit a tank",
-        () => !two.error && two.rows === 1 && two.tiles.length === 3 && two.tiles.every((t) => t.lines === 2 && t.share <= 0.9)
+  check("3g3. NO ROW OF ONE LINE: 2 lines of 58 nm are cut along their length into 2 tiles of both lines, the first "
+        + "filling a tank - never into 2 rows of a line each, though each would fit a tank",
+        () => !two.error && two.rows === 1 && two.tiles.length === 2 && two.cut === "fill" && two.tiles.every((t) => t.lines === 2 && t.share <= 0.9 + 1e-9)
+              && two.tiles[0].share > 0.89
               && T.TILING.MIN_LINES === 2,
         () => JSON.stringify({ err: two.error, rows: two.rows, cols: two.cols, lines: (two.tiles || []).map((t) => t.lines) }));
 
@@ -274,12 +275,97 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => JSON.stringify({ code: manyFar.code, near: manyFar.nearShare, far: manyFar.farShare }));
   // AN AREA FAR FROM HOME: 30 to 34 nm out, where the way out and back is three quarters of a sortie's fuel and a tile
   // holds little surveying. It takes more tiles than 100 and fewer than 200, and is tiled.
-  const farMany = T.planTiles({ ...P0, ring: boxEN(30 * NM, 0, 34 * NM, 4 * NM), spacingM: 0.015 * NM });
+  const farMany = T.planTiles({ ...P0, ring: boxEN(30 * NM, 0, 34 * NM, 4 * NM), spacingM: 0.011 * NM });
   check("3i2. AN AREA THAT TAKES MORE THAN 100 TILES IS TILED, up to the 200 an area list holds: far from HOME every "
         + "sortie pays the way out and back, so the tiles are many more than the tanks its lines burn",
         () => !farMany.error && farMany.tiles.length > 100 && farMany.tiles.length <= 200 && farMany.tiles.every((t) => !t.over)
               && farMany.tiles.length > 1.5 * (farMany.whole.energy - farMany.whole.transit) / 80,
         () => JSON.stringify({ err: farMany.error, n: (farMany.tiles || []).length, share: farMany.whole && farMany.whole.share }));
+  // ── THE FILL CUT: tiles that each fill a tank, larger near HOME ────────────────────────────────────────────────
+  // A tank of 100 L, 80 of it a sortie's, burned at 0.5 L a mile at 10 kn. The area lies 10 to 50 nm east of HOME and
+  // 12 nm north to south, its lines run north at 0.05 nm: 9,600 nm of line, 60 tanks of surveying. No even grid of
+  // 200 tiles holds it, since a grid is sized by its far side, where the way out and back is 50 of a sortie's 72 L.
+  {
+    const FM = { kind: "fuel", unit: "L", full: 100, floor: 0, reserve: 20, rateAt: (kn) => kn / 2 };
+    const FP = { ring: boxEN(10 * NM, 0, 50 * NM, 12 * NM), holes: [], home: { e: 0, n: 0 }, lineBearingDeg: 0, spacingM: 0.05 * NM, model: FM,
+                 transitKn: 10, surveyKn: 10, turnKn: 10, turnRadiusM: 0, wptsPerLine: 12, maxWpts: 0, maxLines: 0 };
+    const f = T.planTiles(FP), ft = f.tiles || [];
+    const bands = [];
+    for (const t of ft) (bands[t.row] = bands[t.row] || []).push(t);
+    const wOf = (t) => (ext(t.ring, "e")[1] - ext(t.ring, "e")[0]) / NM, hOf = (t) => (ext(t.ring, "n")[1] - ext(t.ring, "n")[0]) / NM;
+    const work = (f.whole.energy - f.whole.transit) / 72;
+    check("3r. AN AREA FAR FROM HOME IS CUT INTO TILES THAT EACH FILL A TANK: where no even grid of 200 tiles fits, the "
+          + "fill cut makes fewer than 200 - every tile inside a sortie, together the whole area, and no more than a "
+          + "quarter over the tiles the surveying and each tile's own way would fill",
+          () => !f.error && f.cut === "fill" && ft.length < 200 && ft.length >= Math.ceil(work) && ft.every((t) => !t.over && t.share <= 0.9 + 1e-9)
+                && near(ft.reduce((a, t) => a + t.areaM2, 0), 40 * NM * 12 * NM, 1) && f.rows === bands.length
+                && f.cols === Math.max(...bands.map((b) => b.length))
+                && ft.length <= 1.25 * ft.reduce((a, t) => a + t.share, 0) / 0.9,
+          () => JSON.stringify({ err: f.error, cut: f.cut, n: ft.length, rows: f.rows, cols: f.cols, work }));
+    check("3r2. EVERY TILE BUT A BAND'S LAST BURNS WHAT A SORTIE MAY: 89% to 90% of it, the way out and back included",
+          () => bands.length > 10 && bands.every((b) => b.slice(0, -1).every((t) => t.share > 0.89 && t.share <= 0.9 + 1e-9))
+                && bands.filter((b) => b.length > 2).length === bands.length,
+          () => JSON.stringify(bands.map((b) => b.map((t) => +t.share.toFixed(3))).slice(0, 3)));
+    const wide = bands.map((b) => wOf(b[0]));
+    check("3r3. LARGER NEAR HOME: a band is a whole number of lines across, the band nearest HOME is the widest, and "
+          + "each one on is no wider, to the last two, which share what is left; along a band the tile nearest HOME is "
+          + "the longest of the full ones",
+          () => wide.every((w) => near(w / 0.05, Math.round(w / 0.05), 1e-6)) && wide[0] > 1.4 * wide[wide.length - 3]
+                && wide.slice(0, -2).every((w, i) => i === 0 || w <= wide[i - 1] + 1e-9)
+                && bands.every((b) => b.slice(0, -1).every((t, i) => i === 0 || hOf(t) <= hOf(b[i - 1]) + 0.02)),
+          () => JSON.stringify(wide.map((w) => +w.toFixed(2))));
+    const full = bands.slice(0, -2).flatMap((b) => b.slice(0, -1));
+    check("3r4. AS SQUARE AS THE TANK ALLOWS: every full tile, the last two bands apart, is within 12% of square",
+          () => full.length > 80 && full.every((t) => Math.abs(hOf(t) / wOf(t) - 1) < 0.12),
+          () => JSON.stringify(full.map((t) => +(hOf(t) / wOf(t)).toFixed(2)).sort().filter((v, i, a) => i === 0 || i === a.length - 1)));
+    // the square's side at 20 nm: 72 L less 20 L of way leaves 52 L for L * L / 0.05 nm of line and L / 0.05 turns
+    const L = T.squareSideM({ ...FP, home: { t: 0, s: 0 } }, 20 * NM) / NM;
+    check("3r5. THE SQUARE THAT FILLS A TANK: at 20 nm from HOME its lines and turns burn exactly what the way there and "
+          + "back leaves of a sortie's fuel; at 80 nm, where the way alone takes it, there is none; nearer HOME it is larger",
+          () => near(L * L / 0.05 * 0.5 + L / 0.05 * Math.PI / 2 * 0.05 * 0.5, 52, 1e-3)
+                && T.squareSideM({ ...FP, home: { t: 0, s: 0 } }, 80 * NM) === 0
+                && T.squareSideM({ ...FP, home: { t: 0, s: 0 } }, 5 * NM) > L * NM,
+          () => L);
+    // HOME in the middle of the area's south side: the bands are sized at each one's own distance still
+    const near0 = T.planTiles({ ...FP, ring: boxEN(0, 0, 12 * NM, 12 * NM), spacingM: 0.1 * NM });
+    const even = T.planTiles({ ...P0 });
+    check("3r6. OF TWO CUTS OF AS MANY TILES THE SQUARER IS TAKEN: the 4 nm square near HOME is still two even tiles of "
+          + "whole lines (a full one and a strip of its leavings would be no fewer), and a larger area near HOME is filled",
+          () => even.cut === "grid" && even.tiles.length === 2 && near0.cut === "fill" && near0.tiles.every((t) => !t.over),
+          () => JSON.stringify({ even: even.cut, near0: near0.cut, n: (near0.tiles || []).length }));
+    // a concave area: an L, whose band past the corner holds two parts, each a tile of its own that fits
+    const ell = [{ e: 10 * NM, n: 0 }, { e: 30 * NM, n: 0 }, { e: 30 * NM, n: 3 * NM }, { e: 14 * NM, n: 3 * NM }, { e: 14 * NM, n: 9 * NM },
+                 { e: 30 * NM, n: 9 * NM }, { e: 30 * NM, n: 12 * NM }, { e: 10 * NM, n: 12 * NM }];
+    const el = T.planTiles({ ...FP, ring: ell });
+    const say = T.tilePlanSay(f, FM, { what: "The survey area", spacingM: 92.6, into: "make a list of their own", lose: "", maxLines: 0, maxWpts: 0 },
+                              { dist: (m) => Math.round(m) + " m" });
+    check("3r8. THE QUESTION SAYS HOW THE FILL CUT LIES: bands of whole lines, larger near HOME, cut into tiles that fill a tank",
+          () => say.indexOf("Cut into " + ft.length + " tiles (" + f.rows + " bands of whole lines, larger near HOME, each band cut along the lines "
+                            + "into tiles that fill a tank), each takes ") > 0
+                && T.tilePlanSay(T.planTiles({ ...P0 }), M, { what: "x", spacingM: SP, into: "y", lose: "" }, { dist: (m) => Math.round(m) + " m" })
+                     .indexOf("Cut into 2 tiles (2 rows of whole lines), each takes ") > 0,
+          () => say.slice(0, 400));
+    const n2 = wide.length;
+    check("3r9. THE LAST TWO BANDS SHARE WHAT IS LEFT: neither is a strip - they are within a line of each other",
+          () => Math.abs(wide[n2 - 1] - wide[n2 - 2]) <= 0.05 + 1e-6 && wide[n2 - 1] > 0.5 * wide[n2 - 3],
+          () => JSON.stringify(wide.slice(-3)));
+    const capped = T.planTiles({ ...FP, maxLines: 20 });
+    check("3r10. A BAND KEEPS UNDER THE PATTERN'S LINE CAP: with 20 lines a pattern, no band is more than 20 lines across "
+          + "though a tank would fill 48, and the area is filled still",
+          () => !capped.error && capped.cut === "fill" && capped.tiles.every((x) => x.lines <= 20 && !x.over)
+                && capped.tiles.some((x) => x.lines === 20),
+          () => JSON.stringify({ err: capped.error, cut: capped.cut, lines: (capped.tiles || []).map((x) => x.lines).slice(0, 6) }));
+    const tooMany = T.planTiles({ ...FP, spacingM: 0.02 * NM });
+    check("3r11. THE FILL CUT KEEPS TO 200 TILES TOO: at 0.02 nm the same area is 150 tanks of surveying, and is refused",
+          () => tooMany.error && tooMany.code === "tiles" && !tooMany.tiles && tooMany.workShare > 150,
+          () => JSON.stringify({ err: tooMany.error, n: (tooMany.tiles || []).length, work: tooMany.workShare }));
+    check("3r7. A CONCAVE AREA IS FILLED TOO: a C whose arms a band crosses apart gives a tile for each arm, every one "
+          + "inside a sortie, and together the whole area",
+          () => !el.error && el.cut === "fill" && el.tiles.every((t) => !t.over)
+                && near(el.tiles.reduce((a, t) => a + t.areaM2, 0), (20 * 12 - 16 * 6) * NM * NM, 1),
+          () => JSON.stringify({ err: el.error, cut: el.cut, n: (el.tiles || []).length }));
+  }
+
   const bad = [
     T.planTiles({ ...P0, model: null }), T.planTiles({ ...P0, model: { ...M, reserve: 100 } }),
     T.planTiles({ ...P0, ring: SQ4.slice(0, 2) }), T.planTiles({ ...P0, ring: [{ e: 0, n: 0 }, { e: NaN, n: 1 }, { e: 1, n: 1 }] }),
