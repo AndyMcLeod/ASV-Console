@@ -291,7 +291,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   searched for no more tiles, and of two cuts of as many the squarer is taken (`squareness`; `plan.cut` is "fill" or
   "grid"). His area: 54 tiles where the grid made 82 to 126 (`tests/survey_tiles.js` 3r-3r11).
 - **2026-12-25: tiles sized for a HOME that has moved, and Run all tiles** (the operator's words are in the archive's
-  entry). A session cut nine tiles from a HOME 183 km off, moved her to the area 43 s later, and flew tiles of a third
+  entry; merged to master from `feat/tiles-run-all` at his word). A session cut nine tiles from a HOME 183 km off, moved her to the area 43 s later, and flew tiles of a third
   of a tank. A tile now carries the HOME it was sized for (`tile.home_lat` / `home_lon`) and the row it was cut from
   (`from`; an area drawn is kept as the row `whole`); once HOME has moved by 2% of a sortie's fuel out and back the
   Tiles card says so first and offers Tile again (`tilesStaleNow`, `tilesAgainAsked`, `homeMovedShare`). A line's

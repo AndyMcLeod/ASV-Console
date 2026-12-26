@@ -25,7 +25,8 @@ run the other 9 tiles in sequence?", then "Add an option to run all tiles automa
 carefully at the current running instance, the tile its on is not a full tank. The bounded area will not require 10
 tanks. Look into this carefully and reanalyze." And, once told what was found: "The calculation of tile size with
 transit to and from home is a good call. i'm sorry I did not understand it. Keep that in place but fix any other bugs
-you find." Made on the branch `feat/tiles-run-all`, in a worktree of its own, from master `82e62a8`.
+you find." Made on the branch `feat/tiles-run-all`, in a worktree of its own, from master `82e62a8`. **Committed there as `73d9390`, through the hook with every
+suite passing, and merged to master by fast-forward and pushed at his word ("Merge and push").**
 
 **What was found, read from his running console and its session log (nothing on it was changed).** At 20:10:11 he
 pressed Tile with HOME at the port, 183 km from the area: 9 tiles, each paying some 366 km of transit, their shares
