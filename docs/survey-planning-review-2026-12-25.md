@@ -215,6 +215,12 @@ Passage stay together on the Path planning card. The proposal, for discussion be
 - The **pattern, its settings and its punch kept through a reload** (S7), and a new area given a new pattern (S9).
 - **One word for one thing**: the list of section 4.3, settled with the operator before any label changes.
 
+**The operator's answers to decision 4, 2026-12-26** ("1. Yes. 2. Yes. 3. No."). The Search patterns move to the Survey
+card as a second kind of pattern. The Tiles card stays a card of its own. Min depth, Buffer and the keep-outs are NOT
+shown on the Survey card's Limits step: they are set in Route rules and nowhere else. So the fourth point above
+changes: the Limits step holds Max depth and the survey speed, and (this part is a reading of his answer, his to
+correct) says in a line where the other three are set, since they still shape a punch.
+
 Three or four sessions, the first of them a mock-up to agree on.
 
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
