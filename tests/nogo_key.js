@@ -283,10 +283,10 @@ check("5. IT MOVES AND RESIZES LIKE EVERY CHART CARD: registered with the one dr
 // pane measured: a key not placed by the operator stands 10 px right of the card while the card would lie over its place.
 const kbox = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b, width: r - l, height: b - t });
 const kel = (rect, shown = true) => ({ offsetHeight: shown ? rect.height : 0, getBoundingClientRect: () => rect });
-const clearAt = (key, card, map) => {
+const clearAt = (key, card, map, survey) => {
   let said = null;
   const fn = new Function("$", "mapEl", "document", grab("nogoKeyClear") + "\nreturn nogoKeyClear;")(
-    s => ({ "#nogoKey": key, "#pathPanel": card })[s] || null, { getBoundingClientRect: () => map },
+    s => ({ "#nogoKey": key, "#pathPanel": card, "#surveyPanel": survey || null })[s] || null, { getBoundingClientRect: () => map },
     { documentElement: { style: { setProperty: (k, v) => { said = k + "=" + v; } } } });
   const left = fn();
   return { left, said };
@@ -304,12 +304,20 @@ const KC = (() => {
       wider: clearAt(kel(KEY), kel(kbox(14, 96, 420, 746)), M),                      // the card widened by its corner
       narrow: clearAt(kel(kbox(14, 160, 374, 584)), kel(kbox(14, 96, 400, 560)), kbox(0, 0, 700, 600)),   // no room right
       tall: clearAt(kel(kbox(14, 538, 374, 962)), kel(kbox(14, 96, 278, 520)), kbox(0, 0, 1600, 1080)),   // card ends above
+      // THE SURVEY CARD TOO (the two cards side by side, 264 px each): the key steps past both, or past whichever lies over it
+      both: clearAt(kel(KEY), kel(CARD), kbox(0, 0, 1600, 800), kel(kbox(290, 96, 554, 746))),
+      surveyOnly: clearAt(kel(KEY), kel(kbox(900, 96, 1164, 746)), kbox(0, 0, 1600, 800), kel(kbox(14, 96, 278, 746))),
+      surveyHidden: clearAt(kel(KEY), kel(CARD), kbox(0, 0, 1600, 800), kel(kbox(290, 96, 554, 746), false)),
+      // the order the cards are stepped past is left to right, whichever card is which: a narrow key under the left card
+      // clears the right card's place too once it has stepped there
+      swapped: clearAt(kel(kbox(14, 220, 114, 644)), kel(kbox(290, 96, 554, 746)), kbox(0, 0, 1600, 800), kel(kbox(14, 96, 278, 746))),
+      surveyAbove: clearAt(kel(KEY), kel(CARD), kbox(0, 0, 1600, 800), kel(kbox(290, 96, 554, 200))),
     };
   } catch (e) { return { err: e.message }; }
 })();
 const shows = (() => { const w = mkWorld(); const n0 = w.cleared || 0; w.api.nogoKeyShow(); return (w.cleared || 0) - n0; })();
 const keyRule = (H.match(/\.nogokey\{[^}]*\}/) || [""])[0], showSrc = grab("nogoKeyShow");
-check("6. CLEAR OF THE PATH PLANNING CARD ON A SHORT WINDOW: a key the operator has not placed stands 10 px right of the "
+check("6. CLEAR OF THE PATH PLANNING CARD AND THE SURVEY CARD ON A SHORT WINDOW: past both where they stand side by side (564 px), past the one that lies over it, not a card hidden or ending above it; a key the operator has not placed stands 10 px right of the "
       + "card while the card would lie over its place (288 px at 1100 x 800), asked at its own place - a key already beside "
       + "the card stays - and goes home when the card is folded, hidden, moved off or ends above it; a wider card moves it "
       + "further, a narrow window keeps it inside; set as --nogokey-left, the .nogokey rule's left; asked as the key shows, "
@@ -321,7 +329,9 @@ check("6. CLEAR OF THE PATH PLANNING CARD ON A SHORT WINDOW: a key the operator 
             && /(^|[{;])left:var\(--nogokey-left, 14px\);/.test(keyRule)
             && /showPanel\(el, [^;]*\);\s*nogoKeyClear\(\);/.test(showSrc) && shows === 1
             && /new ResizeObserver\(nogoKeyClear\)/.test(H)
-            && /for\(const s of \["#nogoKey", "#pathPanel", "\.cmdbar"\]\)\{ const e = document\.querySelector\(s\); if\(ro && e\) ro\.observe\(e\); \}/.test(H)
+            && KC.both.left === 564 && KC.swapped.left === 564 && KC.surveyOnly.left === 288 && KC.surveyHidden.left === 288 && KC.surveyAbove.left === 288
+            && /makeDraggablePanel\(\$\("#surveyPanel"\), \$\("#surveyPanelHead"\), \{[^}]*\bmoved: nogoKeyClear\}\);/.test(H)
+            && /for\(const s of \["#nogoKey", "#pathPanel", "#surveyPanel", "\.cmdbar"\]\)\{ const e = document\.querySelector\(s\); if\(ro && e\) ro\.observe\(e\); \}/.test(H)
             && /window\.addEventListener\("resize", nogoKeyClear\);/.test(H)
             && /makeDraggablePanel\(\$\("#pathPanel"\), \$\("#pathPanelHead"\), \{[^}]*\bmoved: nogoKeyClear\}\);/.test(H)
             && /if\(d\.o\.moved\) d\.o\.moved\(pos\);/.test(H),

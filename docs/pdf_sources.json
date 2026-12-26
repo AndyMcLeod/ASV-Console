@@ -5,18 +5,18 @@
   },
   "asv-simulator-operations-manual.pdf": {
     "from": "asv-simulator-operations-manual.docx",
-    "content_sha256": "6c0df48a21dc6a292b9268f00f15a687dc2fbe54f2b84de0911add5363face74"
+    "content_sha256": "ce6eba8566f7d775dc7787f41091fc815585b61fd8b09fdf111992563ca39d7e"
   },
   "asv-simulator-quick-start-one-page.pdf": {
     "from": "asv-simulator-quick-start-one-page.docx",
-    "content_sha256": "fcdc7b15fc54617d1ac59cf5828bf4fb68f6770db7c720fad7d00a018f58b2c6"
+    "content_sha256": "e31dcd35a6223e5ce559409807f40155e8cecad3297ac866b1d65a4398678dfe"
   },
   "asv-simulator-quick-start.pdf": {
     "from": "asv-simulator-quick-start.docx",
-    "content_sha256": "e4dd5f47df7e4385200716b164f062b0245a38d68e0462eb52c08dab093fd0a6"
+    "content_sha256": "af81fdf598018cfa0a28c0b23f06e1a17f9b79aedbfb413952a56fe085a10db6"
   },
   "asv-simulator-technical-manual.pdf": {
     "from": "asv-simulator-technical-manual.docx",
-    "content_sha256": "fe05b126b0cd2d1829ca2780c6d29f721312286eb29d584b622e89ae9067b46c"
+    "content_sha256": "56374b5434038bb77db6aadf867b997093ad5e23579bbb393d01af938548f17e"
   }
 }

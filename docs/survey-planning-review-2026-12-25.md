@@ -223,6 +223,17 @@ correct) says in a line where the other three are set, since they still shape a 
 
 Three or four sessions, the first of them a mock-up to agree on.
 
+**Landed, the mock-up and the first session, 2026-12-26** (branch `feat/survey-card`). The mock-up was shown and the
+operator's word was "Build this layout". The Survey card is on the page: the Survey, Search and Waypoints tabs moved to
+it with every control's id kept, `SURV` on the button column, a Draw and a fold of its own, and the Survey tab in the
+order worked (1 Area, 2 Lines, 3 Limits, 4 Punch Out, 5 Add to plan, the surveys in the plan last). The Limits section
+holds Max depth and a line that names the Min depth, the Buffer and the survey speed in force and where each is set.
+The Survey card stands at the chart's left edge and the Path planning card to its right, since the Survey card is the
+tall one and its foot lay under the Alerts card in the other order. Nothing a control does has changed. **Still to
+come in step 4**: the steps strip with its one next action, the Kind row (Bounded, Pattern, Search) in place of the
+Survey and Search tabs, Upload and Start on the card, a Survey kn control on the Limits section, the Waypoints tab as
+Edit lines, the pattern kept through a reload (S7), a new area given a new pattern (S9), and one word for one thing.
+
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
 own and a version number on the plan's lines (E5, E6, E7, E8), the plan saved one survey at a time and logged by digest
 (E9), the chart read over the area (E3), the channel cuts (E2), the direction search (E10). Each is measured before and

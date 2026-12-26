@@ -2214,9 +2214,20 @@ to their words. `tests/path_card.js` 14. **Section titles that stand out** (2026
 new drop down section titles should be larger, and more colorful with distinct separator lines"):
 every folding section's title - Route rules, Waypoints and end of plan, the Survey tab's three - is
 12 px, bold and light blue (the track color), over a light blue line; the folded line under it stays
-plain. `tests/path_card.js` 15.
+plain. `tests/path_card.js` 15. **The Survey card (2026-12-26, Andy: "Perhaps survey functionality
+should be separate card from other path planning. Go to, transit and passage belong together"):** the
+Survey, Search and Waypoints tabs stand on a card of their own, `SURV` on the button column showing and
+hiding it, and the Path planning card keeps Transit, Passage and Go-To with Route rules, Waypoints and
+end of plan and the plan's foot. Each card has its own Draw and fold and shows the tab last chosen on
+it; the chart draws for the tab chosen last on either. The Survey tab is laid out in the order it is
+worked - **1 Area**, **2 Lines** (Lead and turns under it), **3 Limits** (the Survey window under it),
+then **4 Punch Out** and **5 Add to plan**, and the surveys in the plan last - and its Limits section
+names the Min depth, the Buffer and the survey speed in force and the card each is set on. The Survey
+card opens at the chart's left edge and the Path planning card to its right. Every
+control kept its id and nothing changed in what a control does. `tests/path_card.js` 1f-1g, 2h-2j, 13,
+14b; `tests/nogo_key.js` 6.
 
-1. **Plan** — on the **Path planning card**: the **Waypoints** tab to drop/remove
+1. **Plan** — on the **Survey card**: the **Waypoints** tab to drop/remove
    waypoints, or the **Survey** tab for a **CAMP-style 3-click survey pattern** (its switch on
    **Pattern**, the default; **Bounded** fills an area instead, below): press
    **Draw**, then click the start corner, the opposite (diagonal)

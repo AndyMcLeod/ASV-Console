@@ -330,7 +330,20 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`oldCutSurveysAsked`); the same file imported again keeps its tiles; **Upload on the command bar** passes the
   surveyed tiles by (`sortieNext`, `tests/pause_resume.js` 1s7-1s9); Plan all tiles lays a pattern for a tile on the
   card that has none; the lines record is written at each pause with lines run since the last (`logLinesIfRun`;
-  `tests/survey_tiles.js` 4c-4e, 14-14f). Steps 4 to 6 wait on his word.
+  `tests/survey_tiles.js` 4c-4e, 14-14f).
+- **2026-12-26: the review's step 4 begun, the Survey card** (the operator: "Perhaps survey functionality should be
+  separate card from other path planning. Go to, transit and passage belong together"; a mock-up shown, then "Build
+  this layout"; on `feat/survey-card`, not merged). `#surveyPanel`, the `SURV` chip: the Survey, Search and Waypoints
+  tabs, every control's id kept, nothing changed in what a control does. `#pathPanel` keeps Transit, Passage and
+  Go-To, Route rules, end of plan and the plan's foot. **A card shows the tab last chosen on it and has its own Draw
+  and fold; the chart still draws for one tab** (`PATH_CARDS`, `pathCardOf`, `pathCardTab`, `pathDraw(card)`,
+  `setSurveyCard`). The Survey tab is in the order worked: 1 Area, 2 Lines, Lead and turns, 3 Limits (Max depth, and
+  `#sv_limits_note` naming the Min depth, Buffer and survey speed in force and where each is set), Survey window,
+  4 Punch Out, 5 Add to plan, the survey table last; Lead and turns and the Survey window start folded. The Survey card has the panels' own place at the left edge and
+  the Path planning card stands right of it (290 px); the ROC and Tiles cards open clear of both. Every `#pathPanel`
+  CSS rule has a `#surveyPanel` twin on the next line (`tests/path_card.js` 1f-1g, 2h-2j, 13, 14b,
+  `tests/nogo_key.js` 6). **Still to come in step 4**: the steps strip, the Kind row, Upload and Start on the card, a
+  Survey kn control, Edit lines, S7 and S9. Steps 5 and 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

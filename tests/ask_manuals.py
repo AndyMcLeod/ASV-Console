@@ -223,7 +223,7 @@ R = LIB.answer("How do I draw a survey pattern?")
 # Two lists answer it: the Quick Start's three clicks (4.1) and the Operations manual's numbered procedure (9.1).
 # Whichever ranks first must be quoted whole, word for word, in order.
 _lists = [run for doc, lead_end in (("asv-simulator-quick-start", "three times:"),
-                                    ("asv-simulator-operations-manual", "On the Path planning card:"))
+                                    ("asv-simulator-operations-manual", "On the Survey card:"))
           for lead, run in docx_lists_and_tables(os.path.join(DOCS, doc + ".docx"))[0]
           if lead.endswith(lead_end) and len(run) >= 3 and any("corner" in x.lower() for x in run)]
 

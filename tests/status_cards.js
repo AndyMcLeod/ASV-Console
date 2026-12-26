@@ -83,7 +83,8 @@ const CONTROLS = between('<div class="controls">', "</div>");
 const NAV = between('<div class="vcard statcard navcard" id="navCard">', '<div class="vcard statcard engcard" id="engCard">');
 const ENG = between('<div class="vcard statcard engcard" id="engCard">', '<div class="vcard" id="vcard">');
 const VCARD = between('<div class="vcard" id="vcard">', '<div class="vminipill" id="vReopen"');
-const PATH = between('<div class="panel" id="pathPanel">', "<!-- ROC / HOME card");
+// (the Survey card and the Path planning card together: the tabs stand on the two since the Survey card was made)
+const PATH = between('<div class="panel" id="surveyPanel">', "<!-- ROC / HOME card");
 const ELSEWHERE = { "the top status bar": BAR, "the Mission Status card": VCARD, "the Path planning card": PATH };
 const strays = (ids) => Object.entries(ELSEWHERE).flatMap(([where, html]) => ids.filter((id) => idsIn(html).includes(id)).map((id) => id + " on " + where));
 const labels = (html) => [...html.matchAll(/<(?:span class="vk"[^>]*|label|div class="vsechead")>([^<]+)</g)].map((m) => m[1]);
@@ -191,7 +192,7 @@ check("2c. THE SHAFT ROW IS HIDDEN UNTIL A FRAME CARRIES A SHAFT: its markup sta
 // ── 4. the buttons ─────────────────────────────────────────────────────────────────────────────────────────────────
 check("4. NAV AND ENG ARE THE LAST TWO BUTTONS OF THE CONTROL COLUMN, each a button with a tooltip - the column is "
       + "mirrored, so both are in the controls window too",
-      () => same(idsIn(CONTROLS), ["aisBtn", "rocBtn", "clear", "linesBtn", "tilesBtn", "srcBtn", "ntmBtn", "navBtn", "engBtn"])
+      () => same(idsIn(CONTROLS), ["aisBtn", "rocBtn", "clear", "linesBtn", "surveyBtn", "tilesBtn", "srcBtn", "ntmBtn", "navBtn", "engBtn"])
             && /<button class="ctl small" id="navBtn" title="[^"]+">NAV<\/button>/.test(CONTROLS)
             && /<button class="ctl small" id="engBtn" title="[^"]+">ENG<\/button>/.test(CONTROLS),
       () => J(idsIn(CONTROLS)));

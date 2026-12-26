@@ -685,7 +685,8 @@ const kinds = (s) => s.map((x) => x.kind);
               && /makeDraggablePanel\(\$\("#tilesPanel"\), \$\("#tilesPanelHead"\), \{key: TILESPANEL_KEY, ignore: "#tilesClose"\}\);/.test(H));
   // The card opens by itself, so where it first opens matters: beside the Path planning card, never on its controls.
   const px = (re) => { const m = re.exec(H); return m ? +m[1] : NaN; };
-  const pathLeft = px(/\n  \.panel\{position:absolute;left:(\d+)px;/), pathWide = px(/\n  #pathPanel\{width:(\d+)px;/);
+  // (the Survey card has the panels' own place and the Path planning card stands right of it: clear of that one is clear of both)
+  const pathLeft = px(/\n  #pathPanel\{left:(\d+)px;\}/), pathWide = px(/\n  #pathPanel\{width:(\d+)px;/);
   const tilesLeft = px(/<div id="tilesPanel" style="position:absolute;[^"]*?left:(\d+)px;/);
   check("10d ITS FIRST PLACE IS CLEAR OF THE PATH PLANNING CARD: the card opens by itself, and its left edge is at or beyond "
         + "that card's right edge (a place the operator dragged it to is kept, as before)",

@@ -18,6 +18,75 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — THE SURVEY CARD (step 4 of the review of bounded survey planning, its first session)
+
+The operator, on reading the review's plan: "Perhaps survey functionality should be separate card from other path
+planning. Go to, transit and passage belong together." His answers to the three questions of step 4, 2026-12-26: "1.
+Yes. 2. Yes. 3. No." (the Search patterns move to the Survey card; the Tiles card stays a card of its own; Min depth,
+Buffer and the keep-outs are not shown on the Survey card's Limits step). Then "Start step 4 with the mock-up", and on
+seeing it, "Build this layout". Made on the branch `feat/survey-card`, in a worktree of its own, from master `59f179b`.
+**Not merged: that waits on his word.**
+
+**What is built.** This is the move and the layout's order, and nothing a control does has changed.
+
+- **A Survey card** (`#surveyPanel`, head `#surveyPanelHead`, its chip `SURV` / `#surveyBtn` on the button column). The
+  Survey, Search and Waypoints tabs and their bodies (`#linePanel`, `#searchPanel`, `#wptPanel`) moved to it from the Path
+  planning card, every id kept. The Path planning card keeps Transit, Passage and Go-To, Route rules, Waypoints and end
+  of plan, and the plan's foot.
+- **Two cards, one chart.** The chart still draws for one tab (`pathTab`, `mode`). Each card shows the tab last chosen
+  on it (`PATH_CARDS`, `pathCardOf`, `cardTabKept`, `pathCardTab(card)`; kept per card under `asv_survey_card_tab_v1`
+  and `asv_path_card_tab_v1`), and each has its own Draw (`#sv_draw`, `#pp_draw`; `pathDraw(card)` arms that card's tab
+  and takes the chart from the other card) and its own fold (`surveyFold`, `asv_survey_fold_v1`). The Search preview and
+  the Go-To marker follow their own card's tab (`searchShown`, `drawGotoTarget`), not the chart's.
+- **The Survey tab in the order it is worked.** Five folding sections (`SV_SECS`): 1 Area (`sv_sec_area`: the Pattern /
+  Bounded switch and the Area rows), 2 Lines (`sv_sec_pattern`), Lead and turns (`sv_sec_run`), 3 Limits
+  (`sv_sec_limits`: Max depth, and `#sv_limits_note`), Survey window (`sv_sec_window`); then the heading 4 Punch Out, 5
+  Add to plan with those buttons, Clear and Reset; and the surveys in the plan (`sv_head`, `sv_table`, `sv_note`) last,
+  where they had stood first. Lead and turns and the Survey window start folded to their one line (the window had
+  started open; the mock-up showed it folded).
+- **The card scrolls down only**, on a thin bar (`overflow-y:auto;overflow-x:hidden;scrollbar-width:thin`). It is the
+  tall card and scrolls on a 1,000 px window once a survey is in the plan; the bar's width had put the Direction field
+  3 px past the card's edge and a second bar across its foot. Seen in the figures' capture.
+- **The Limits line**, his third answer as I read it: Min depth, Buffer and the keep-outs are not controls on the card.
+  One line names the Min depth and Buffer in force, says they and the chart features are set in Route rules on the Path
+  planning card, and gives the survey speed and that it is set on the Engineering card (`pathReadings`).
+- **Where the cards stand.** The Survey card has the panels' own place at the chart's left edge and the Path planning
+  card stands 12 px to its right (`#pathPanel{left:290px;}`). It was first built the other way round, and the
+  figures' capture showed the fault: the Survey card is the tall one, and at 290 px its foot lay under the Alerts card,
+  which took the presses meant for Punch Out and Add to plan. The ROC card opens at 568 px and the Tiles card at 566 px,
+  clear of both. The NOGO key steps right past each card that lies over its place (`nogoKeyClear`, leftmost first).
+- **The controls window** mirrors the Survey card as a card of its own titled Survey (`UI_BRIDGED`, `UI_CARD_TITLES`,
+  `UI_CHIP_CARDS`, `RESIZABLE_CARDS`), with `SURV` in its column.
+- **The stylesheet**: every `#pathPanel` rule has a `#surveyPanel` twin on the line after it. A grouped selector was
+  tried and dropped, since three checks pin the literal rules.
+
+**Checks.** `tests/path_card.js` 47 (new: 1f the two cards and their tabs, 1g `setSurveyCard`, 2h a Draw for each card,
+2i a card shows its own tab while the chart draws for the other, 2j a fold each, 14b the CSS twins; 13 rewritten for the
+five sections, the order and the Limits line; 1b, 2 to 3b, 5d, 7, 11 and 14 brought up to date), `tests/nogo_key.js` 6
+(both cards, either alone, one hidden, one above the key, the order stepped), `tests/ui_split.js` 26d (eight chips),
+`tests/status_cards.js` 4 and 9, `tests/doc_buttons.js` 6 (a row for each card naming its own three tabs),
+`tests/tile_card.js` 10d (the Tiles card clear of the Path planning card where it stands now). **Proven by mutation**
+on a sidecar copy of the page, the baseline passing there first: 36 mutants, 35 caught by a failing check and none by a
+crash. The one survivor makes `pathCardTab` return the kept tab alone; `pathRender` writes the kept tab for the chart's
+card before anything reads it, so the two agree after the first render and no result can change.
+
+**Seen in a real browser** (my own console, on a spare port with a state folder of its own; the operator's was not
+touched): both cards up, tabs lit per card, the five sections, the Limits line with the live values, each Draw arming
+its own tab and taking the chart from the other, the fold per card, `SURV` hiding the card and the choice kept through
+a reload, the controls window wrapping the card, and a survey drawn, punched, added, uploaded and started from the
+Survey card for the figures. **Not checked**: an operator's own two-window session with a real mouse.
+
+**The documents.** The operations manual (chapter 8's two cards, 9.1, 9.6, 10, "The Survey tab's sections", the quick
+reference), both quick starts, the technical manual (6.1.1, the cards table, the two suites' notes) and the README. Four
+figures re-made from the page as it stands: `chart-window.jpg`, `path-planning-survey.png`, `path-planning-goto.png`,
+`controls-window.jpg`.
+
+**Still to come in step 4** (none of it is built): the steps strip with its one next action; the Kind row (Bounded,
+Pattern, Search) in place of the Survey and Search tabs; Upload and Start on the card; a Survey kn control on the
+Limits section; the Waypoints tab as Edit lines; the pattern kept through a reload (S7); a new area given a new pattern
+(S9); one word for one thing. Four choices in the mock-up are his to change: the survey speed shown in two places, the
+Survey window folded under Limits, waypoint editing on the Survey card, and the survey table below Add to plan.
+
 ## 2026-12-26 — TILES THAT KEEP THEIR RECORD (step 3 of the review of bounded survey planning)
 
 The operator, 2026-12-25: "Start step 3". Step 3 of `docs/survey-planning-review-2026-12-25.md`, its findings D4, D5, D6,

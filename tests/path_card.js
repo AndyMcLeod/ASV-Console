@@ -122,7 +122,11 @@ function decl(re) {
 console.log("The Path planning card:");
 
 // ── 1. the markup ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const CARD = H.slice(H.indexOf('<div class="panel" id="pathPanel">'), H.indexOf("<!-- ROC / HOME card"));
+// THE TWO CARDS (the survey planning review of 2026-12-25, step 4): SCARD is the Survey card, PCARD the Path planning
+// card, and CARD the two together - a check of what a tab holds reads CARD, a check of which card holds it the other two.
+const SCARD = H.slice(H.indexOf('<div class="panel" id="surveyPanel">'), H.indexOf('<div class="panel" id="pathPanel">'));
+const PCARD = H.slice(H.indexOf('<div class="panel" id="pathPanel">'), H.indexOf("<!-- ROC / HOME card"));
+const CARD = SCARD + PCARD;
 const CONTROLS = H.slice(H.indexOf('<div class="controls">'), H.indexOf("</div>", H.indexOf('<div class="controls">')));
 const CMDBAR = H.slice(H.indexOf('<div class="cmdbar">'), H.indexOf('id="b_arm"'));
 const bodyOf = (id) => { const m = CARD.match(new RegExp('<div class="ppbody" id="' + id + '" data-tab="(\\w+)">')); return m && m[1]; };
@@ -137,15 +141,16 @@ check("1. THE CHIPS ARE GONE AND THE CARD IS ALWAYS THERE: no WPT / SURV / BND /
             && CARD.indexOf('id="boundPanel"') > CARD.indexOf('id="linePanel"') && CARD.indexOf('id="boundPanel"') < CARD.indexOf('id="searchPanel"')
             && /id="areaBtn"/.test(CARD),
       () => "card " + CARD.length + " chars; bodies " + ["linePanel", "searchPanel", "transitPanel", "passagePanel", "gotoPanel", "wptPanel"].map(b => b + "=" + bodyOf(b)).join(" "));
-check("1b. ... ONE card crosses to the controls window, as ONE uicard titled Path planning, ONE resizable card on the "
-      + "chart - none of the four old cards named anywhere - and the chart hides it while a controls window shows it",
-      () => /const UI_BRIDGED = \[".controls", "#pathPanel", "#rocPanel",/.test(H)
-            && /"#pathPanel":"Path planning"/.test(H) && /\{sel:"#pathPanel"\}/.test(H)
+check("1b. ... TWO cards cross to the controls window, each ONE uicard - Survey and Path planning - and each ONE resizable "
+      + "card on the chart - none of the four old cards named anywhere - and the chart hides both while a controls window shows them",
+      () => /const UI_BRIDGED = \[".controls", "#surveyPanel", "#pathPanel", "#rocPanel",/.test(H)
+            && /"#surveyPanel":"Survey", "#pathPanel":"Path planning"/.test(H) && /\{sel:"#pathPanel"\}/.test(H) && /\{sel:"#surveyPanel"\}/.test(H)
+            && /body\.ui-split #surveyPanel/.test(H)
             && !/"#(linePanel|boundPanel|searchPanel|transitPanel)"/.test(decl("^const UI_BRIDGED = \\[[^\\]]*\\]"))
             && !/"#(linePanel|boundPanel|searchPanel|transitPanel)"/.test(H.slice(H.indexOf("const UI_CARD_TITLES"), H.indexOf("const UI_LAYOUT_KEY")))
             && !/sel:"#(linePanel|boundPanel|searchPanel|transitPanel)"/.test(H)
             && /body\.ui-split #pathPanel/.test(H),
-      "one card, one mirror, one placement");
+      "two cards, each one mirror and one placement");
 check("1c. ROUTE RULES IS THE ONE COPY: Min depth, Water, Buffer, Channel rocks and the chart features (the speeds are on the Engineering card, none on this one) "
       + "are under it, shown under every tab - and the command bar no longer repeats Buffer, Min depth or Transit kn",
       () => { const R = CARD.slice(CARD.indexOf('id="pp_rules"'), CARD.indexOf('id="pp_plan"'));
@@ -186,6 +191,52 @@ check("1d. WAYPOINTS AND END OF PLAN IS ON THE CARD: Arrival m, Approach m and E
         () => "on the bar at " + at.join(",") + "; in the column: " + (CHART_IDS.filter(id => CONTROLS.includes('id="' + id + '"')).join(",") || "none"));
 }
 
+// ── 1f-1g. the Survey card (the survey planning review of 2026-12-25, step 4) ───────────────────────────────────────────
+{
+  const tabsOf = (C) => [...C.matchAll(/<button class="pptab" id="pp_tab_(\w+)"/g)].map((m) => m[1]).join(",");
+  const bodiesOf = (C) => [...C.matchAll(/<div class="ppbody" id="(\w+)" data-tab="(\w+)">/g)].map((m) => m[1] + "=" + m[2]).join(",");
+  const cards = (H.match(/^const PATH_CARDS = \{[\s\S]*?\}\};/m) || [""])[0];
+  check("1f. THE SURVEY CARD HOLDS SURVEY, SEARCH AND WAYPOINTS, THE PATH PLANNING CARD TRANSIT, PASSAGE AND GO-TO: each "
+        + "tab's button and body on its own card and nowhere else, every id as it was; the Survey card with a Draw and a "
+        + "fold of its own, authored shown; Route rules, Waypoints and end of plan and the plan line on the Path planning "
+        + "card alone; and the page's own table of the two cards names the same tabs",
+        () => tabsOf(SCARD) === "survey,search,wpt" && tabsOf(PCARD) === "transit,passage,goto"
+              && bodiesOf(SCARD) === "linePanel=survey,searchPanel=search,wptPanel=wpt"
+              && bodiesOf(PCARD) === "transitPanel=transit,passagePanel=passage,gotoPanel=goto"
+              && /^<div class="panel" id="surveyPanel">\n    <div class="phead" id="surveyPanelHead" title="Drag to move"><span class="pptitle">Survey<\/span>/.test(SCARD)
+              && /<button class="ctl small" id="sv_draw" title="[^"]+">Draw<\/button>/.test(SCARD) && /<button class="ctl small" id="sv_fold" title="[^"]+">/.test(SCARD)
+              && ["pp_rules", "pp_follow", "pp_plan", "ln_clr", "pp_draw", "pp_fold"].every((id) => PCARD.includes('id="' + id + '"') && !SCARD.includes('id="' + id + '"'))
+              && ["sv_table", "sp_punch", "sp_add", "boundPanel", "sp_maxdepth", "sr_add", "wp_hint"].every((id) => SCARD.includes('id="' + id + '"') && !PCARD.includes('id="' + id + '"'))
+              && /survey: \{sel: "#surveyPanel", tabs: \["survey", "search", "wpt"\], draw: "#sv_draw", fold: "#sv_fold",/.test(cards)
+              && /path: +\{sel: "#pathPanel", tabs: \["transit", "passage", "goto"\], draw: "#pp_draw", fold: "#pp_fold",/.test(cards),
+        () => JSON.stringify({ s: [tabsOf(SCARD), bodiesOf(SCARD)], p: [tabsOf(PCARD), bodiesOf(PCARD)] }));
+  // SURV shows and hides it, driven: the page's own setSurveyCard over a panel, a chip and the store
+  const drive = (stored) => {
+    const ls = Object.assign({}, stored), panel = { style: { display: "flex" } }, chip = mkEl("surveyBtn"), shows = [];
+    chip.classList.add("on");
+    const f = new Function("$", "showPanel", "lsSet", "SURVEY_SHOW_KEY", grab("setSurveyCard") + "\nreturn setSurveyCard;")(
+      (s) => ({ "#surveyPanel": panel, "#surveyBtn": chip })[s] || null,
+      (el, show) => { shows.push(show); el.style.display = show ? "flex" : "none"; },
+      (k, v) => { ls[k] = v; }, "asv_survey_card_show_v1");
+    return { f, ls, panel, chip, shows };
+  };
+  const d = drive({});
+  d.f(false); const off = [d.panel.style.display, d.chip.classList.contains("on"), d.ls.asv_survey_card_show_v1];
+  d.f(true); const on = [d.panel.style.display, d.chip.classList.contains("on"), d.ls.asv_survey_card_show_v1];
+  const d2 = drive({}); d2.f(false, false);                    // the load's own closing of a card he closed: nothing written
+  const col = CONTROLS.match(/<button class="ctl small" id="surveyBtn" title="([^"]+)">SURV<\/button>/);
+  check("1g. SURV ON THE BUTTON COLUMN SHOWS AND HIDES THE SURVEY CARD, lit while it is up, and the choice is kept: hidden "
+        + "it is hidden and stored false, shown again it is stored true; at load the page puts it up unless he had "
+        + "closed it, writing nothing then; the chip stands above TILES with a tip that names its manual",
+        () => off.join("|") === "none|false|false" && on.join("|") === "flex|true|true"
+              && d2.panel.style.display === "none" && !("asv_survey_card_show_v1" in d2.ls)
+              && !!col && /More: Operations manual 9 Planning a survey$/.test(col[1].split("&#10;").pop())
+              && CONTROLS.indexOf('id="surveyBtn"') < CONTROLS.indexOf('id="tilesBtn"')
+              && /\$\("#surveyBtn"\)\.onclick = \(\) => setSurveyCard\(\$\("#surveyPanel"\)\.style\.display === "none"\);\nif\(UIROLE !== "controls"\) setSurveyCard\(lsBool\(SURVEY_SHOW_KEY, true\), false\);/.test(H)
+              && /makeDraggablePanel\(\$\("#surveyPanel"\), \$\("#surveyPanelHead"\), \{key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold",/.test(H),
+        () => JSON.stringify({ off, on, d2: [d2.panel.style.display, d2.ls] }));
+}
+
 // ── the sandbox: the page's own functions over a small DOM ─────────────────────────────────────────────────────────────
 function mkEl(id, extra) {
   const cls = new Set();
@@ -193,7 +244,8 @@ function mkEl(id, extra) {
     classList: { toggle(c, f) { const on = f === undefined ? !cls.has(c) : !!f; if (on) cls.add(c); else cls.delete(c); return on; },
                  contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } }, extra || {});
 }
-const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_TAB_OF = .*$"), decl("^const PATH_DRAW = .*$"),
+const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_CARDS = \\{[\\s\\S]*?\\}\\};"), grab("pathCardOf"),
+  decl("^const cardTabKept = [\\s\\S]*?\\]\\)\\);"), grab("pathCardTab"), decl("^const PATH_TAB_OF = .*$"), decl("^const PATH_DRAW = .*$"),
   decl("^const PATH_TAG = \\{[^}]*\\};"), decl("^const PATH_TAB_KEY = .*$"),
   grab("setMode"), grab("pathDrawing"), grab("pathEmpty"), grab("pathSelect"), grab("pathDraw"), grab("pathStopDrawing"),
   grab("pathEscape"), grab("searchShown"), grab("setGotoTarget"), grab("gotoFromInputs"), grab("pathLen"), grab("pathTimeTxt"),
@@ -207,7 +259,8 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_TAB_OF = .*$"), d
   grab("easeLsM"), grab("easeRemedy")].join("\n");
 // (`opts.realGate`, check 16: the page's own canCommand and supervising instead of the stub keyed on `armed`)
 function world(ls, opts) {
-  const ids = ["#pathPanel", "#pp_draw", "#pp_fold", "#pp_rules", "#bnd_draw", "#r_draw", "#gt_lat", "#gt_lon", "#gt_range",
+  const ids = ["#pathPanel", "#surveyPanel", "#sv_draw", "#sv_fold", "#sv_sec_area", "#sv_sec_limits", "#sv_sec_area .pprsum",
+    "#sv_sec_limits .pprsum", "#sv_limits_note", "#pp_draw", "#pp_fold", "#pp_rules", "#bnd_draw", "#r_draw", "#gt_lat", "#gt_lon", "#gt_range",
     "#gt_time", "#gt_go", "#gt_hint", "#tr_len", "#tr_time", "#tr_follow", "#tr_hint", "#sr_len", "#wp_n", "#wp_lines", "#wp_len", "#pp_plan .ppsum",
     "#pp_rules .pprsum", "#sp_mindepth", "#sp_buffer", "#sp_water", "#sp_nowake",
     "#pp_follow", "#pp_follow .pprsum", "#c_arrival", "#c_approach", "#c_completion",
@@ -222,7 +275,8 @@ function world(ls, opts) {
   D["#c_completion"].options = [{ text: "RTH" }, { text: "Complete" }, { text: "Loiter" }, { text: "Repeat" }];
   D["#c_completion"].selectedIndex = 0;
   const bodies = ["survey", "search", "transit", "passage", "goto", "wpt"].map(t => mkEl("body-" + t, { dataset: { tab: t } }));
-  D["#pathPanel"].querySelectorAll = () => bodies;
+  D["#pathPanel"].querySelectorAll = () => bodies.filter(b => ["transit", "passage", "goto"].includes(b.dataset.tab));
+  D["#surveyPanel"].querySelectorAll = () => bodies.filter(b => ["survey", "search", "wpt"].includes(b.dataset.tab));
   const log = { renders: 0, readings: 0, ls: Object.assign({}, ls), seeds: 0, saves: 0 };
   const env = { D, bodies, log, mapEl: { style: {} },
     seedPatternFromBoundary() { log.seeds++; }, saveMission() { log.saves++; },
@@ -244,7 +298,7 @@ function world(ls, opts) {
     const renderAreaList = () => {};                  // a file's areas under the Area row: tests/boundary_file.js 5f-5k
     let surveyBounded = false, boundary = [], boundaryClosed = false, patClip = null;
     let mode = "pan", rocPlaceKind = null, measPend = null, center = {lat: 43, lon: -70.7};
-    let pathTab = "survey", pathFold = false, pathRulesFold = false, pathFollowFold = false, gotoTarget = null, searchRouted = env.searchRouted;
+    let pathTab = "survey", surveyFold = false, pathFold = false, pathRulesFold = false, pathFollowFold = false, gotoTarget = null, searchRouted = env.searchRouted;
     let pat = {A: null, B: null, C: null}, search = {type: "expbox", datum: null}, transit = [], asv = {lat: 43.07, lon: -70.71};
     let mission = {waypoints: [], lines: []}, armed = false, passageWps = [], S = null;
     // the motion gate: a stub keyed on \`armed\` for the card's other checks; for Follow's one rule (16) the page's own
@@ -256,11 +310,11 @@ function world(ls, opts) {
     ${SRC}
     return { setMode, pathSelect, pathDraw, pathEscape, pathStopDrawing, searchShown, setGotoTarget, gotoFromInputs, pathRender,
              pathReadings, surveySetBounded, pathDrawMode, boundaryActive,
-             get mode(){ return mode; }, get tab(){ return pathTab; }, get target(){ return gotoTarget; },
+             get mode(){ return mode; }, get tab(){ return pathTab; }, pathCardTab, get target(){ return gotoTarget; },
              get bounded(){ return surveyBounded; }, get patClip(){ return patClip; }, get svFold(){ return svFold; },
              set: (k, v) => { if(k === "pat") pat = v; else if(k === "transit") transit = v; else if(k === "search") search = v;
                               else if(k === "boundary"){ boundary = v; boundaryClosed = v.length >= 3; } else if(k === "patClip") patClip = v;
-                              else if(k === "mission") mission = v; else if(k === "armed") armed = v; else if(k === "tab") pathTab = v;
+                              else if(k === "mission") mission = v; else if(k === "armed") armed = v; else if(k === "tab") pathTab = v; else if(k === "surveyFold") surveyFold = v;
                               else if(k === "S") S = v; else if(k === "supHolder") supHolder = v;
                               else if(k === "rulesFold") pathRulesFold = v; else if(k === "followFold") pathFollowFold = v; } };`)(env);
   return { api, D, bodies, log, env };
@@ -270,16 +324,19 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
 
 // ── 2. tab vs drawing ──────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const w = world(), a = w.api;
+  // (each card shows a tab of its own: the Survey card Survey, the Path planning card the one kept for it - Go-To here)
+  const w = world({ asv_path_card_tab_v1: "goto" }), a = w.api;
   a.pathRender();
   const start = [a.mode, tabOn(w), shown(w), w.D["#pp_draw"].textContent, w.D["#r_draw"].style.display];
   a.pathSelect("transit");                                   // nothing drawn on Transit: the chart is armed for it
   const armed = [a.mode, tabOn(w), shown(w), w.D["#pp_draw"].textContent, w.D["#pp_draw"].classList.contains("on"),
-                 w.D["#r_draw"].textContent, w.D["#r_draw"].style.display, w.D["#bnd_draw"].classList.contains("on")];
+                 w.D["#r_draw"].textContent, w.D["#r_draw"].style.display, w.D["#bnd_draw"].classList.contains("on"),
+                 w.D["#sv_draw"].textContent, w.D["#sv_draw"].classList.contains("on")];
   check("2. AN EMPTY TAB ARMS THE CHART FOR ITSELF, AS THE OLD CHIP'S FIRST CLICK DID: from panning on Survey, Transit "
-        + "(nothing drawn) shows its body, lights Draw ('Drawing') and the chart's pill says what a click will do",
-        () => start.join("|") === "pan|survey|survey|Draw|none"
-              && armed.join("|") === "transit|transit|transit|Drawing|true|DRAWING TRANSIT LINE · ESC TO STOP||false",
+        + "(nothing drawn) shows its body on its own card, lights THAT card's Draw ('Drawing') - the Survey card keeps "
+        + "its tab and its Draw unlit - and the chart's pill says what a click will do",
+        () => start.join("|") === "pan|survey,goto|survey,goto|Draw|none"
+              && armed.join("|") === "transit|survey,transit|survey,transit|Drawing|true|DRAWING TRANSIT LINE · ESC TO STOP||false|Draw|false",
         () => JSON.stringify({ start, armed }));
   a.set("pat", { A: { lat: 43, lon: -70.7 }, B: null, C: null });
   a.pathSelect("survey");                                    // drawing Transit; Survey HAS a pattern: stop, do not draw
@@ -288,26 +345,72 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
   const s2 = [a.mode, tabOn(w)];
   check("2b. A TAB WITH SOMETHING DRAWN DOES NOT ARM THE CHART - and choosing it stops another tab's drawing - so a click "
         + "to look at the chart is never a point added to a plan",
-        () => s1.join("|") === "pan|survey|survey|Draw|none",
+        () => s1.join("|") === "pan|survey,transit|survey,transit|Draw|none",
         () => JSON.stringify({ s1, s2 }));
   check("2c. ... (Search had nothing drawn, so choosing it armed the datum; Survey after it, with its pattern, panned)",
-        () => s2.join("|") === "pan|survey", () => JSON.stringify(s2));
+        () => s2.join("|") === "pan|survey,transit", () => JSON.stringify(s2));
   const w2 = world(), b = w2.api;
   b.pathSelect("wpt");
-  const wp = [b.mode, tabOn(w2), w2.D["#pp_draw"].textContent];
-  b.pathDraw(); const wpOn = [b.mode, w2.D["#pp_draw"].textContent, w2.D["#r_draw"].textContent];
-  b.pathDraw(); const wpOff = [b.mode, w2.D["#pp_draw"].textContent];
+  const wp = [b.mode, tabOn(w2), w2.D["#sv_draw"].textContent];
+  b.pathDraw("survey"); const wpOn = [b.mode, w2.D["#sv_draw"].textContent, w2.D["#r_draw"].textContent];
+  b.pathDraw("survey"); const wpOff = [b.mode, w2.D["#sv_draw"].textContent];
   b.pathSelect("goto"); b.pathSelect("goto");                // the tab already showing: nothing changes
   const same = [b.mode, tabOn(w2)];
   b.set("pat", { A: { lat: 43, lon: -70.7 }, B: null, C: null });
-  b.pathSelect("survey"); b.pathDraw();                      // drawing a survey that has a corner down...
+  b.pathSelect("survey"); b.pathDraw("survey");              // drawing a survey that has a corner down...
   b.pathSelect("survey");                                    // ...and its own tab clicked again: still drawing
   same.push(b.mode, tabOn(w2));
   check("2d. WAYPOINTS NEVER ARMS ITSELF - a click there ADDS a waypoint - its button reads Edit, Edit arms it "
         + "('EDITING WAYPOINTS'), again disarms; and choosing the tab already showing changes nothing",
-        () => wp.join("|") === "pan|wpt|Edit" && wpOn.join("|") === "wpt|Editing|EDITING WAYPOINTS · ESC TO STOP"
-              && wpOff.join("|") === "pan|Edit" && same.join("|") === "goto|goto|survey|survey",
+        () => wp.join("|") === "pan|transit,wpt|Edit" && wpOn.join("|") === "wpt|Editing|EDITING WAYPOINTS · ESC TO STOP"
+              && wpOff.join("|") === "pan|Edit" && same.join("|") === "goto|goto,wpt|survey|survey,goto",
         () => JSON.stringify({ wp, wpOn, wpOff, same }));
+}
+
+// ── 2h-2j. TWO CARDS (the survey planning review of 2026-12-25, step 4; the operator: "Perhaps survey functionality
+// should be separate card from other path planning. Go to, transit and passage belong together") ───────────────────────
+{
+  const w = world({ asv_path_card_tab_v1: "passage" }), a = w.api;
+  a.set("pat", { A: { lat: 43, lon: -70.7 }, B: null, C: null });
+  a.pathRender();
+  const first = [shown(w), tabOn(w)];
+  const drawn = () => [a.mode, a.tab, w.D["#sv_draw"].textContent, w.D["#sv_draw"].classList.contains("on"),
+                       w.D["#pp_draw"].textContent, w.D["#pp_draw"].classList.contains("on")].join("|");
+  a.pathDraw("survey"); const d1 = drawn();                  // the Survey card's Draw: its own tab
+  a.pathDraw("path"); const d2 = drawn();                    // the other card's Draw while this one draws: it takes the chart
+  a.pathDraw("path"); const d3 = drawn();                    // and again: back to panning
+  a.pathDraw("survey"); a.pathDraw("survey"); const d4 = drawn();
+  check("2h. EACH CARD HAS ITS OWN DRAW: the Survey card's arms the chart for the tab that card shows and only it lights; "
+        + "the Path planning card's, pressed while the survey is drawn, takes the chart for ITS tab (the chart's tab with "
+        + "it) and the Survey card's goes out; pressed again it pans; a card's Draw pressed twice arms and pans",
+        () => first.join("|") === "survey,passage|survey,passage"
+              && d1 === "survey|survey|Drawing|true|Draw|false" && d2 === "passage|passage|Draw|false|Drawing|true"
+              && d3 === "pan|passage|Draw|false|Draw|false" && d4 === "pan|survey|Draw|false|Draw|false",
+        () => JSON.stringify({ first, d1, d2, d3, d4 }));
+  a.pathSelect("search");                                    // the Survey card to Search...
+  const kept1 = [shown(w), w.log.ls.asv_survey_card_tab_v1, w.log.ls.asv_path_tab_v1];
+  a.pathSelect("goto");                                      // ...then a tab of the OTHER card: Search stays up on its own
+  const kept2 = [a.tab, shown(w), tabOn(w), a.pathCardTab("survey"), a.pathCardTab("path"), a.searchShown(),
+                 w.log.ls.asv_survey_card_tab_v1, w.log.ls.asv_path_card_tab_v1];
+  a.setMode("pan"); const kept3 = a.searchShown();
+  a.pathSelect("survey"); const kept4 = [a.searchShown(), shown(w)];
+  check("2i. A CARD KEEPS THE TAB LAST CHOSEN ON IT while the chart's tab is the other card's: Search stays up on the "
+        + "Survey card after Go-To is chosen - and its preview with it, panning or not, until the card shows another tab - "
+        + "and each card's tab is kept under its own key",
+        () => kept1.join("|") === "search,passage|search|search"
+              && kept2.join("|") === "goto|search,goto|search,goto|search|goto|true|search|goto"
+              && kept3 === true && kept4.join("|") === "false|survey,goto",
+        () => JSON.stringify({ kept1, kept2, kept3, kept4 }));
+  const w2 = world(), b = w2.api;
+  b.set("surveyFold", true); b.pathRender();
+  const f1 = [w2.D["#surveyPanel"].classList.contains("ppfold"), w2.D["#pathPanel"].classList.contains("ppfold"),
+              w2.D["#sv_fold"].textContent, w2.D["#pp_fold"].textContent];
+  check("2j. EACH CARD FOLDS BY ITSELF: the Survey card folded to its tabs leaves the Path planning card open, each fold "
+        + "button showing its own card's state - and the page binds each card's Draw and fold to that card",
+        () => f1.join("|") === "true|false|\u25B8|\u25BE"
+              && /\$\("#pp_draw"\)\.onclick = \(\) => pathDraw\("path"\);\n\$\("#sv_draw"\)\.onclick = \(\) => pathDraw\("survey"\);/.test(H)
+              && /\$\("#sv_fold"\)\.onclick = \(\) => \{ surveyFold = !surveyFold; lsSet\(SURVEY_FOLD_KEY, surveyFold\); pathRender\(\); \};/.test(H),
+        () => JSON.stringify(f1));
 }
 
 // ── 2e-2g. PATTERN OR BOUNDED (Andy, 2026-10-16: "For some surveys the boundary box is critical and should have a draw
@@ -321,8 +424,8 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
                 w.D["#boundPanel"].style.display, w.D["#sv_mode_hint"].textContent];
   a.surveySetBounded(true);                                  // BOUNDED with no area: the chart armed to draw the AREA
   const b0 = [a.mode, a.bounded, w.D["#sv_mode_bounded"].classList.contains("on"), w.D["#boundPanel"].style.display,
-              w.D["#sv_mode_hint"].textContent, w.D["#pp_draw"].textContent, w.log.saves];
-  a.pathDraw(); const bOff = a.mode; a.pathDraw(); const bOn = a.mode;   // the card's Draw: off, then the area again
+              w.D["#sv_mode_hint"].textContent, w.D["#sv_draw"].textContent, w.log.saves];
+  a.pathDraw("survey"); const bOff = a.mode; a.pathDraw("survey"); const bOn = a.mode;   // the card's Draw: off, then the area again
   check("2e. PATTERN IS THE PLAIN THREE-CLICK SURVEY: a Survey tab with nothing drawn arms the pattern's clicks, the switch "
         + "reads Pattern, the Area row is hidden and the tab says how to draw A, B and C; BOUNDED with no area arms the AREA "
         + "(the card's Draw too), shows the Area row, says Draw or Import, and is saved with the plan",
@@ -374,17 +477,17 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
   a.setMode("survey");                                      // what the survey table's ✎ does (if(mode !== "survey") setMode("survey"))
   const ed = [a.mode, a.tab, shown(w), w.log.ls.asv_path_tab_v1];
   a.setMode("bound");                                       // the Area row's Draw
-  const area = [a.mode, a.tab, w.D["#pp_draw"].textContent, w.D["#bnd_draw"].classList.contains("on"), w.D["#bnd_draw"].textContent,
+  const area = [a.mode, a.tab, w.D["#sv_draw"].textContent, w.D["#bnd_draw"].classList.contains("on"), w.D["#bnd_draw"].textContent,
                 w.D["#r_draw"].textContent];
   check("3. A DRAWING MODE BRINGS ITS TAB: the survey table's ✎ arms \"survey\" with the card on Transit - the card "
         + "follows to Survey (and remembers it); the Area row's Draw is the Survey tab's (\"Drawing area\")",
-        () => ed.join("|") === "survey|survey|survey|survey"
+        () => ed.join("|") === "survey|survey|survey,transit|survey"
               && area.join("|") === "bound|survey|Drawing area|true|Drawing|DRAWING SURVEY AREA · ESC TO STOP",
         () => JSON.stringify({ ed, area }));
-  a.pathDraw();
-  const off = [a.mode, w.D["#pp_draw"].textContent, w.D["#bnd_draw"].classList.contains("on")];
+  a.pathDraw("survey");
+  const off = [a.mode, w.D["#sv_draw"].textContent, w.D["#bnd_draw"].classList.contains("on")];
   a.setMode("measure");                                     // the ruler is not the card's: the card keeps its tab, unlit
-  const meas = [a.mode, a.tab, w.D["#pp_draw"].textContent, w.D["#r_draw"].style.display];
+  const meas = [a.mode, a.tab, w.D["#sv_draw"].textContent, w.D["#r_draw"].style.display];
   check("3b. Draw while drawing the area puts the chart back to panning; the ruler is not a drawing of the card's",
         () => off.join("|") === "pan|Draw|false" && meas.join("|") === "measure|survey|Draw|none",
         () => JSON.stringify({ off, meas }));
@@ -464,7 +567,10 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
     const ctx = { save() {}, restore() {}, beginPath() {}, stroke() {}, moveTo() {}, lineTo() {},
                   arc: (x, y) => ops.push("arc " + x + "," + y), fillText: (t) => ops.push("text " + t) };
     // eslint-disable-next-line no-new-func
-    const f = new Function("ctx", "mode", "pathTab", "gotoTarget", grab("drawGotoTarget") + "\nreturn drawGotoTarget;")(ctx, mode, tab, target);
+    // (the marker follows the tab the PATH PLANNING CARD shows - `tab` here - not the chart's own tab, which may be the
+    // Survey card's: `pathTab` is handed in as "survey" so a marker keyed on it again is not drawn, and the check says so)
+    const f = new Function("ctx", "mode", "pathTab", "pathCardTab", "gotoTarget", grab("drawGotoTarget") + "\nreturn drawGotoTarget;")(
+      ctx, mode, "survey", (card) => (card === "path" ? tab : "survey"), target);
     f((lat, lon) => ({ x: Math.round(lon * 10), y: Math.round(lat * 10) }));
     return ops.join(";");
   };
@@ -545,10 +651,10 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
   const w = world(), a = w.api;
   a.pathSelect("search"); a.pathEscape();                   // panning on the Search tab
   const pan = [a.mode, a.searchShown()];
-  a.set("tab", "transit");
+  a.pathSelect("wpt");                                      // the Survey card on another of its tabs
   const other = a.searchShown();
   check("7. THE SEARCH PREVIEW FOLLOWS ITS TAB, drawing or not (it was drawn in search MODE only, and the card now shows "
-        + "the tab while panning) - and the page's draw and route both ask searchShown",
+        + "the tab while panning) - gone once its card shows another tab - and the page's draw and route both ask searchShown",
         () => pan.join("|") === "pan|true" && other === false
               && /if\(!searchShown\(\) \|\| !search\.datum\) return;/.test(H) && /if\(!search\.datum \|\| !searchShown\(\) \|\| !nogo\.ready\) return;/.test(H),
         () => JSON.stringify({ pan, other }));
@@ -689,8 +795,8 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
     if (!VOID.has(tag) && !/\/\s*$/.test(attrs)) depth++;
   }
   const got = Object.fromEntries(Object.entries(strips).map(([k, v]) => [k, v.map((s) => s.join(","))]));
-  const WANT = { linePanel: ["sp_count,sp_len,sp_width"], searchPanel: ["sr_count,sr_len"], transitPanel: ["tr_count,tr_len,tr_time"],
-                 passagePanel: ["ps_count,ps_len,ps_time"], gotoPanel: ["gt_range,gt_time"], wptPanel: ["wp_n,wp_lines,wp_len"] };
+  const WANT = { linePanel: ["sp_count,sp_len,sp_width"], searchPanel: ["sr_count,sr_len"], wptPanel: ["wp_n,wp_lines,wp_len"],
+                 transitPanel: ["tr_count,tr_len,tr_time"], passagePanel: ["ps_count,ps_len,ps_time"], gotoPanel: ["gt_range,gt_time"] };
   const SR = page.slice(page.indexOf('id="searchPanel"'), page.indexOf('id="transitPanel"'));
   check("11. THE READOUTS IN ONE STRIP PER TAB: each of the six tabs has exactly one .ppread holding its computed values in "
         + "order (Survey: lines, line length, width) and no readout stands outside one; the strip a caption over each value "
@@ -815,49 +921,67 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
     if (id) where[id] = stack.filter(Boolean).slice(-1)[0] || "none";
     if (!VOID.has(tag) && !/\/\s*$/.test(attrs)) stack.push(sec);
   }
-  const IN = { pattern: ["sv_moderow", "sv_mode_hint", "sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width",
-                         "boundPanel", "sp_maxdepth"],
+  const IN = { area: ["sv_moderow", "sv_mode_hint", "boundPanel", "bnd_draw", "bnd_import", "bnd_tile", "bnd_list"],
+               pattern: ["sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width"],
+               limits: ["sp_maxdepth", "sv_limits_note"],
                run: ["sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note", "sp_turn_ease", "sp_ease_note"],
                window: ["sp_start", "sp_dur", "sp_tide", "sp_tide_ref", "sp_tide_note"],
-               none: ["sv_table", "sp_planb_note", "sp_punch", "sp_add", "sp_refuse", "sp_clear", "sp_reset", "sp_hint", "sp_strike"] };
+               none: ["sv_table", "sv_head", "sv_note", "sv_step_punch", "sp_planb_note", "sp_punch", "sp_add", "sp_refuse", "sp_clear", "sp_reset", "sp_hint", "sp_strike"] };
   const wrong = Object.entries(IN).flatMap(([s, ids]) => ids.filter((id) => where[id] !== s).map((id) => id + "@" + where[id]));
-  const heads = ["pattern", "run", "window"].every((k) => new RegExp('<div class="pprules-head" id="sv_sec_' + k
+  const SECS = ["area", "pattern", "run", "limits", "window"];
+  // THE ORDER IT IS WORKED IN: the sections, then Punch Out and Add to plan under their own line, then the surveys in the plan
+  const at = (id) => LP.indexOf('id="' + id + '"');
+  const worked = at("sv_sec_window") < at("sv_step_punch") && at("sv_step_punch") < at("sp_punch") && at("sp_punch") < at("sp_add")
+    && at("sp_strike") < at("sv_head") && at("sv_head") < at("sv_table")
+    && /<div class="ppsub" id="sv_step_punch">4 Punch Out, 5 Add to plan<\/div>/.test(LP)
+    && [["area", "1 Area"], ["pattern", "2 Lines"], ["limits", "3 Limits"]].every(([k, t]) => LP.includes('id="sv_sec_' + k + '_head"') && new RegExp('id="sv_sec_' + k + '_head" title="[^"]+"><span>' + t + "</span>").test(LP));
+  const heads = SECS.every((k) => new RegExp('<div class="pprules-head" id="sv_sec_' + k
     + '_head" title="[^"]+"><span>[^<]+</span><span class="pprsum"></span></div>').test(LP));
   // the folds: the page's defaults, then a fold set by hand kept; the lines at the defaults, then with something in each
   const w = world(), a = w.api; a.pathRender();
-  const dflt = [JSON.stringify(a.svFold), ["pattern", "run", "window"].map((k) => w.D["#sv_sec_" + k].classList.contains("fold")).join(",")];
-  const sum = () => ["pattern", "run", "window"].map((k) => w.D["#sv_sec_" + k + " .pprsum"].textContent);
+  const dflt = [JSON.stringify(a.svFold), SECS.map((k) => w.D["#sv_sec_" + k].classList.contains("fold")).join(",")];
+  const sum = () => SECS.map((k) => w.D["#sv_sec_" + k + " .pprsum"].textContent);
   w.D["#sp_count"].textContent = "6"; w.D["#sp_len"].textContent = "314 m"; w.D["#sp_width"].textContent = "181 m";
   a.pathReadings(); const s0 = sum();
   w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); w.D["#sp_maxdepth"].value = "40";
   w.D["#sp_start"].value = "2026-11-22 06:30"; w.D["#sp_dur"].value = "3"; a.pathReadings(); const s1 = sum();
-  w.env.V.STEERING_SETTLE_S = 4; a.pathReadings(); const s2 = sum()[1];
+  const note1 = w.D["#sv_limits_note"].textContent;
+  w.env.V.STEERING_SETTLE_S = 4; a.pathReadings(); const s2 = sum()[2];
   // (the review of 2026-11-30) the same 8.2 m of spiral at a 4 m approach radius - under four spacings: never offered
-  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 4 }); a.pathReadings(); const s3 = sum()[1];
+  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 4 }); a.pathReadings(); const s3 = sum()[2];
   // (the review of the review) 0.9 s of settle at 4 kn is 1.85 m of spiral - no approach radius serves: the turn speed
   w.env.V.STEERING_SETTLE_S = 0.9;
-  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); a.pathReadings(); const s4 = sum()[1];
-  const w2 = world({ asv_path_sv_run_fold_v1: false, asv_path_sv_window_fold_v1: true }); w2.api.pathRender();
-  const kept = ["pattern", "run", "window"].map((k) => w2.D["#sv_sec_" + k].classList.contains("fold")).join(",");
-  check("13. THE SURVEY TAB IN THREE SECTIONS: Pattern, Lead and turns, Survey window - in that order, each headed "
-        + "and folding like Route rules, each control in its own, Punch Out, its reports and the Plan B note outside them "
-        + "all, no row's old divider left; Lead and turns FOLDED to start and a fold set by hand kept; folded, each "
+  a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); a.pathReadings(); const s4 = sum()[2];
+  // the Area section's line: Pattern, Bounded with no area yet, Bounded with one
+  a.surveySetBounded(true); a.pathReadings(); const ar1 = sum()[0];
+  a.set("boundary", [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }]); a.pathReadings(); const ar2 = sum()[0];
+  const w2 = world({ asv_path_sv_run_fold_v1: false, asv_path_sv_window_fold_v1: true, asv_path_sv_area_fold_v1: true }); w2.api.pathRender();
+  const kept = SECS.map((k) => w2.D["#sv_sec_" + k].classList.contains("fold")).join(",");
+  check("13. THE SURVEY TAB IN THE ORDER IT IS WORKED: 1 Area, 2 Lines, Lead and turns, 3 Limits, Survey window - each headed "
+        + "and folding like Route rules, each control in its own - then Punch Out and Add to plan under a line that numbers "
+        + "them, their reports and the Plan B note outside every section, and the surveys in the plan last; no row's old "
+        + "divider left; Lead and turns FOLDED to start and a fold set by hand kept; folded, each "
         + "line names what is in it - an eased turn this hull cannot fly, NOT AVAILABLE, and one the approach radius keeps "
-        + "the ladder from offering, NOT ATTEMPTED",
-        () => order.join(",") === "pattern,run,window" && wrong.length === 0 && heads && !/punchsep/.test(LP)
-              && dflt.join("|") === '{"pattern":false,"run":true,"window":false}|false,true,false' && kept === "false,false,true"
+        + "the ladder from offering, NOT ATTEMPTED; the Limits section says where Min depth, Buffer, the chart features "
+        + "and the survey speed are set, each with its value",
+        () => order.join(",") === "area,pattern,run,limits,window" && wrong.length === 0 && heads && worked && !/punchsep/.test(LP)
+              && dflt.join("|") === '{"area":false,"pattern":false,"run":true,"limits":false,"window":true}|false,false,true,false,true'
+              && kept === "true,false,false,false,true"
+              && ar1 === "bounded · no area yet" && ar2 === "bounded · the lines fill the area"
+              && note1 === "Min depth 2 m, Buffer 5 m and the chart features she keeps out of are set in Route rules, on the Path "
+                           + "planning card. The survey speed, 4 kn, is set on the Engineering card."
               && />Lead and turns<\/span>/.test(LP) && !/Speeds, lead and turns/.test(H)
-              && s0.join("|") === "pattern · lines 6 · line len 314 m · width 181 m|lead none · arc turns"
-                                   + "|start on arrival · its own flight"
-              && s1.join("|") === "pattern · lines 6 · line len 314 m · width 181 m · max depth 40 m"
+              && s0.join("|") === "pattern · nothing bounds the lines|lines 6 · line len 314 m · width 181 m|lead none · arc turns"
+                                   + "|no max depth · survey 4 kn|start on arrival · its own flight"
+              && s1.join("|") === "pattern · nothing bounds the lines|lines 6 · line len 314 m · width 181 m"
                                    + "|lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
-                                   + "|start 2026-11-22 06:30:00 · 3 h"
+                                   + "|max depth 40 m · survey 4 kn|start 2026-11-22 06:30:00 · 3 h"
               && s2 === "lead 20 m in / 0 m out · eased turns"
               && s3 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (approach radius)"
               && s4 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (turn speed)"
               && /SV_SECS\.forEach\(\(\[k, key\]\) => \{ \$\("#sv_sec_" \+ k \+ "_head"\)\.onclick = \(\) => \{ svFold\[k\] = !svFold\[k\]; lsSet\(key, svFold\[k\]\); pathRender\(\); \}; \}\);/.test(H)
               && /#pp_follow input, #pp_follow select, \.svsec input, \.svsec select/.test(H),
-        () => JSON.stringify({ order, wrong, heads, dflt, kept, s0, s1, s2, s3, s4 }));
+        () => JSON.stringify({ order, wrong, heads, worked, dflt, kept, ar1, ar2, note1, s0, s1, s2, s3, s4 }));
 }
 
 // ── 14. LARGER TYPE (2026-11-21, the card review's item 7). The card read at 7.5-9.5 px - captions, notes, section lines,
@@ -871,6 +995,8 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   const W = +((H.match(/\n  #pathPanel\{width:(\d+)px;/) || [])[1]);
   const ROC = +((H.match(/<div class="panel" id="rocPanel" style="display:none;width:252px;left:(\d+)px;">/) || [])[1]);
   const LEFT = +((H.match(/\n  \.panel\{position:absolute;left:(\d+)px;/) || [])[1]);
+  // (the Survey card has the panels' own place, the Path planning card stands 12 px right of it, and the ROC card clear of both)
+  const PLEFT = +((H.match(/\n  #pathPanel\{left:(\d+)px;\}/) || [])[1]);
   const SIZES = [["#pathPanel label", 10], ["#pathPanel .enf label", 11], ["#pathPanel .phint", 10.5],
     ["#pathPanel input,#pathPanel select", 12], ["#pathPanel .ctl.small", 11], ["#pathPanel .phead", 10], ["#pathPanel .pptab", 9.5],
     ["#pathPanel .ppsub", 10], ["#pathPanel .pprules-head", 12], ["#pathPanel .pprules .pprsum", 9.5], ["#pathPanel .ppread label", 8.5],
@@ -882,7 +1008,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   check("14. LARGER TYPE: every size on the card one px larger, scoped to #pathPanel (captions 8.5, labels 10, notes "
         + "10.5, values and fields 12, the survey rows 9.5-11); the card 264 px wide and the ROC card's default left 14 px "
         + "clear of it; the head's, the Area row's and the plan foot's buttons sized to their words, never under 40 px",
-        () => W === 264 && ROC === LEFT + W + 14 && missing.length === 0
+        () => W === 264 && PLEFT === LEFT + W + 12 && ROC === PLEFT + W + 14 && missing.length === 0
               && /\n  #pathPanel \.phead \.ctl,#pathPanel \.pparea \.ppbtns \.ctl,#pathPanel \.ppplan \.ctl\{width:auto;min-width:40px;\}/.test(H)
               && /<div id="sv_head" style="display:none;font-family:var\(--mono\);font-size:10px;/.test(H),
         () => JSON.stringify({ W, ROC, LEFT, missing }));
@@ -904,6 +1030,20 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /color:var\(--ink-faint\);/.test(SUM) && /font-weight:400;/.test(SUM)
               && /\n  #pathPanel \.pprules-head\{font-size:12px;\}/.test(H),
         () => JSON.stringify({ SEC, HEAD, SUM }));
+}
+
+// 14b. THE SURVEY CARD IS UNDER THE SAME RULES: every stylesheet rule scoped to #pathPanel has its twin for #surveyPanel on
+// the line after it, the same but for the id, so the tabs that moved read as they did.
+{
+  const css = H.slice(0, H.indexOf("</style>")).split("\n");
+  const rules = css.map((ln, i) => [ln, css[i + 1] || ""]).filter(([ln]) => /#pathPanel/.test(ln) && /\{/.test(ln) && !/^  #pathPanel\{(width|left):/.test(ln));
+  const lone = rules.filter(([ln, next]) => next !== ln.split("#pathPanel").join("#surveyPanel")).map(([ln]) => ln.trim().slice(0, 60));
+  check("14b. EVERY RULE OF THE PATH PLANNING CARD HAS ITS TWIN FOR THE SURVEY CARD on the line after it - the type, the "
+        + "buttons, the fold - and the Survey card is as wide, at the panels' own place with the Path planning card to its right",
+        () => rules.length >= 25 && lone.length === 0
+              && /\n  #surveyPanel\{width:264px;max-height:calc\(100vh - 150px\);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;\}\n  #pathPanel\{left:290px;\}/.test(H)
+              && /\n  #pp_draw\.on,#sv_draw\.on\{/.test(H),
+        () => JSON.stringify({ rules: rules.length, lone }));
 }
 
 // 16. FOLLOW HAS ONE RULE (2026-12-05). Two lines grayed the Transit tab's Follow and they did not agree: applyCmdState, on

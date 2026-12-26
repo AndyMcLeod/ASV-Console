@@ -147,10 +147,21 @@
      old 158 px card squeezed (its own note measured the name field at 7.6 px on one line). 264 px since 2026-11-21 (the
      path card review, item 7): its type one px larger, the card 28 px wider so the rows that fitted still fit. */
   #pathPanel{width:264px;max-height:calc(100vh - 150px);overflow:auto;}
+  /* THE SURVEY CARD is as wide, and EVERY #pathPanel rule below has its twin for #surveyPanel on the line after it
+     (tests/path_card.js 14b holds them together). THE SURVEY CARD HAS THE PANELS' OWN PLACE, at the chart's left edge, and
+     the Path planning card stands to its right: the Survey card is the tall one, and 290 px in its foot lay under the
+     Alerts card, which took the presses meant for Punch Out and Add to plan. The Path planning card ends above it. */
+  /* (it is the tall card, so it scrolls on most screens: down only, on a thin bar - the bar's width off its rows had
+     put the Direction field 3 px past the card's edge and a second bar across its foot) */
+  #surveyPanel{width:264px;max-height:calc(100vh - 150px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;}
+  #pathPanel{left:290px;}
   #pathPanel .phead{position:sticky;top:-8px;z-index:2;}
+  #surveyPanel .phead{position:sticky;top:-8px;z-index:2;}
   #pathPanel .pptitle{flex:1;}
+  #surveyPanel .pptitle{flex:1;}
   #pathPanel .phead .ctl{height:18px;padding:0 6px;font-size:9px;}
-  #pp_draw.on{background:rgba(224,165,58,.18);border-color:#e0a53a;color:#e0a53a;}
+  #surveyPanel .phead .ctl{height:18px;padding:0 6px;font-size:9px;}
+  #pp_draw.on,#sv_draw.on{background:rgba(224,165,58,.18);border-color:#e0a53a;color:#e0a53a;}
   /* SIX TABS IN TWO ROWS OF THREE since the Passage tab (2026-10-14): six in one row of the card's 220 px left each 35 px,
      and TRANSIT ran into PASSAGE and WAYPOINTS past its edge */
   .pptabs{display:flex;flex-wrap:wrap;gap:2px;}
@@ -186,6 +197,7 @@
     font-family:var(--mono);font-size:9px;color:var(--ink-dim);}
   .ppplan .ctl{height:18px;padding:0 6px;font-size:9px;}
   #pathPanel.ppfold>:not(.phead):not(.pptabs){display:none!important;}
+  #surveyPanel.ppfold>:not(.phead):not(.pptabs){display:none!important;}
   .drawtag{position:absolute;top:88px;left:50%;transform:translateX(-50%);z-index:8;pointer-events:none;
     background:rgba(10,17,25,.92);border:1px solid #e0a53a;border-radius:3px;padding:3px 10px;
     color:#e0a53a;font:600 10px var(--mono);letter-spacing:.06em;white-space:nowrap;}
@@ -392,10 +404,13 @@
   /* AUTO OR MANUAL, for the spacing and for the direction (2026-12-18): two small buttons beside the row's field */
   .panel .ppmode{display:flex;gap:2px;margin-left:auto;}
   #pathPanel .ppmode .ctl{width:auto;min-width:0;height:18px;padding:0 5px;font-size:10px;}
+  #surveyPanel .ppmode .ctl{width:auto;min-width:0;height:18px;padding:0 5px;font-size:10px;}
   /* a field wide enough for what it holds: at 50 px a 181.5 m spacing read "181.", and a typed latitude/longitude
      gets 120 px on both tabs (the Passage tab's 64 px showed its "or click chart" as "or c") */
   #pathPanel .prow > input[type=number]{width:64px;}
+  #surveyPanel .prow > input[type=number]{width:64px;}
   #pathPanel .prow > #gt_lat,#pathPanel .prow > #gt_lon,#pathPanel .prow > #ps_lat,#pathPanel .prow > #ps_lon{width:120px;}
+  #surveyPanel .prow > #gt_lat,#surveyPanel .prow > #gt_lon,#surveyPanel .prow > #ps_lat,#surveyPanel .prow > #ps_lon{width:120px;}
   /* Search's pattern by name: at 64 px "Expanding box" read "Expanc" */
   #sr_type{width:118px;}
   /* THE READOUTS (item 3): each tab's computed values in one strip, a caption over each value, so they read as what the
@@ -411,30 +426,50 @@
      larger, scoped to the card (the other panels keep theirs), each rule one step more specific than the one it lifts
      (the survey table's own <style> comes later in the page, so its rules are lifted through #pathPanel #sv_table). */
   #pathPanel label{font-size:10px;}
+  #surveyPanel label{font-size:10px;}
   #pathPanel .enf label{font-size:11px;}
+  #surveyPanel .enf label{font-size:11px;}
   #pathPanel .phint{font-size:10.5px;}
+  #surveyPanel .phint{font-size:10.5px;}
   #pathPanel input,#pathPanel select{font-size:12px;}
+  #surveyPanel input,#surveyPanel select{font-size:12px;}
   #pathPanel .ctl.small{font-size:11px;}
+  #surveyPanel .ctl.small{font-size:11px;}
   #pathPanel .phead{font-size:10px;}
+  #surveyPanel .phead{font-size:10px;}
   #pathPanel .phead .ctl,#pathPanel .pparea .ppbtns .ctl,#pathPanel .ppplan .ctl{font-size:10px;}
+  #surveyPanel .phead .ctl,#surveyPanel .pparea .ppbtns .ctl,#surveyPanel .ppplan .ctl{font-size:10px;}
   /* sized to their words, never under the old 40 px: at 10 px the base .ctl's 40 px cut CLR PLAN, and the head's and
      the Area row's Draw while they read "Drawing" / "Drawing area" (the lab, every tab) */
   #pathPanel .phead .ctl,#pathPanel .pparea .ppbtns .ctl,#pathPanel .ppplan .ctl{width:auto;min-width:40px;}
+  #surveyPanel .phead .ctl,#surveyPanel .pparea .ppbtns .ctl,#surveyPanel .ppplan .ctl{width:auto;min-width:40px;}
   #pathPanel .pptab{font-size:9.5px;}
+  #surveyPanel .pptab{font-size:9.5px;}
   #pathPanel .ppsub{font-size:10px;}
+  #surveyPanel .ppsub{font-size:10px;}
   #pathPanel .pprules-head{font-size:12px;}
+  #surveyPanel .pprules-head{font-size:12px;}
   #pathPanel .pprules .pprsum{font-size:9.5px;}
+  #surveyPanel .pprules .pprsum{font-size:9.5px;}
   #pathPanel .ppread label{font-size:8.5px;}
+  #surveyPanel .ppread label{font-size:8.5px;}
   #pathPanel .ppread .phint{font-size:12px;}
+  #surveyPanel .ppread .phint{font-size:12px;}
   #pathPanel #sv_table .svno,#pathPanel #sv_table .svname{font-size:11px;}
+  #surveyPanel #sv_table .svno,#surveyPanel #sv_table .svname{font-size:11px;}
   #pathPanel #sv_table button{font-size:10px;}
+  #surveyPanel #sv_table button{font-size:10px;}
   #pathPanel #sv_table .svacts button{font-size:9.5px;}
+  #surveyPanel #sv_table .svacts button{font-size:9.5px;}
   #pathPanel #sv_table .svcont{font-size:10px;}
+  #surveyPanel #sv_table .svcont{font-size:10px;}
   #pathPanel #sv_table .svinfo{font-size:9.5px;}
+  #surveyPanel #sv_table .svinfo{font-size:9.5px;}
   /* A NOTE ONLY WHEN IT ADDS SOMETHING (2026-11-21, the path card review, item 4): a note whose whole content is what
      its control already shows - "lead: none" under two zeros, "turns: arc" under Arc, "all three at 7 kn" under the
      selectors that say 7 - is written EMPTY, and an empty one takes no room. */
   #pathPanel div.phint:empty{display:none;}
+  #surveyPanel div.phint:empty{display:none;}
   .encbanner{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;z-index:6;
     font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
     padding:4px 10px;max-width:80vw;text-align:center;display:none;}
@@ -662,7 +697,7 @@
   <!-- THE TILES CARD (2026-12-23): a large survey area cut into tiles is run one tile to a sortie, and this card is
        where that is done - each tile and where it stands, and the one step to take next (renderTilesCard,
        static/js/tilecard.js). Mirrored to the controls window like the other cards; every control carries an id. -->
-  <div id="tilesPanel" style="position:absolute;z-index:40;display:none;left:290px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
+  <div id="tilesPanel" style="position:absolute;z-index:40;display:none;left:566px;top:120px;width:300px;background:rgba(10,20,28,0.95);border:1px solid #24506a;border-radius:6px;font:11px Consolas,monospace;color:var(--ink-dim);box-shadow:0 3px 12px rgba(0,0,0,0.5);">
     <div id="tilesPanelHead" title="Drag to move" style="cursor:move;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:linear-gradient(180deg,#182636,#101c28);border-bottom:1px solid #24506a;border-radius:6px 6px 0 0;font-size:9px;letter-spacing:.08em;color:var(--ink-dim);text-transform:uppercase;user-select:none;"><span>&#10287; Tiles</span><span id="tilesClose" title="Close (reopen with the TILES button)" style="cursor:pointer;padding:0 3px;color:var(--ink-faint);">&times;</span></div>
     <div id="tilesBody" style="max-height:60vh;overflow:auto;padding:8px 10px;"></div>
   </div>
@@ -744,6 +779,7 @@
     <button class="ctl small" id="rocBtn" title="Remote Operations Centers: track each shore or ship ROC, set its recovery offset, and pick one as HOME. A ship chosen as HOME moves, and Return-to-Home chases it live.&#10;More: Operations manual 12 Remote Operations Centers and a moving HOME">ROC</button>
     <button class="ctl small" id="clear" title="Clear the displayed track">CLR</button>
     <button class="ctl small" id="linesBtn" title="Show or hide the survey-line table: each line's planned and actual time, plus the transit out and home. Actual times go into the session record.&#10;More: Operations manual 9.7 The LINES table">LINES</button>
+    <button class="ctl small" id="surveyBtn" title="Show or hide the Survey card: the area, the lines, the limits, Punch Out and the surveys in the plan. The choice is kept, and a hidden card stops nothing.&#10;More: Operations manual 9 Planning a survey">SURV</button>
     <button class="ctl small" id="tilesBtn" title="Show or hide the Tiles card: the tiles of a large survey area, where each stands, and the one step to take next. It opens by itself when an area is tiled or is too large for one sortie.&#10;More: Operations manual 9.3.5 Tiling a large area">TILES</button>
     <button class="ctl small" id="srcBtn" title="Show or hide the chart-source card: the chart cells in view, the datum and water-level correction, and the zone of confidence under her right now.&#10;More: Operations manual 6.3 Survey confidence — the SRC card">SRC</button>
     <button class="ctl small" id="ntmBtn" title="Show or hide the Notices to Mariners card: the notices in force near her and her plan. Its edge is amber while a listed notice is new.&#10;More: Operations manual 4.7 Notices to Mariners">NTM</button>
@@ -765,16 +801,19 @@
        back to panning, and the chart says while it is drawing (#r_draw). ROUTE RULES - what every behavior routes by - is
        one section under every tab, and the only copy: the command bar no longer repeats Buffer, Min depth or Transit kn.
        The bodies keep the ids the four mode cards had: the controls window relays clicks and edits BY ID. -->
-  <div class="panel" id="pathPanel">
-    <div class="phead" id="pathPanelHead" title="Drag to move"><span class="pptitle">Path planning</span>
-      <button class="ctl small" id="pp_draw" title="Arm the chart for this tab: each click draws (Survey corners, the search datum, transit points, the Go-To point; on Waypoints, edits). Press again, or Esc, to go back to panning.&#10;More: Operations manual 8 Direct behaviors">Draw</button>
-      <button class="ctl small" id="pp_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
+  <!-- THE SURVEY CARD (the survey planning review of 2026-12-25, step 4; the operator: "Perhaps survey functionality
+       should be separate card from other path planning. Go to, transit and passage belong together"). The Survey,
+       Search and Waypoints tabs, each with the body it had on the Path planning card, every id kept: the controls
+       window relays clicks and edits BY ID. A card shows the tab last chosen ON IT (pathCardTab); the chart draws for
+       the tab chosen last on either (pathTab). SURV on the button column shows and hides it, and the choice is kept.
+       Route rules, Waypoints and end of plan and CLR PLAN stay on the Path planning card. -->
+  <div class="panel" id="surveyPanel">
+    <div class="phead" id="surveyPanelHead" title="Drag to move"><span class="pptitle">Survey</span>
+      <button class="ctl small" id="sv_draw" title="Arm the chart for this tab: each click draws (the survey's corners or its area, the search datum; on Waypoints, edits). Press again, or Esc, to go back to panning.&#10;More: Operations manual 9 Planning a survey">Draw</button>
+      <button class="ctl small" id="sv_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
     <div class="pptabs">
       <button class="pptab" id="pp_tab_survey" title="Survey patterns: the plan's surveys in run order, the pattern, its area, depths, speeds, leads and turns, Punch Out&#10;More: Operations manual 9 Planning a survey">Survey</button>
       <button class="pptab" id="pp_tab_search" title="Search patterns: expanding box, sector, parallel&#10;More: Operations manual 10 Search patterns">Search</button>
-      <button class="pptab" id="pp_tab_transit" title="A drawn transit line: Follow it now&#10;More: Operations manual 8.2 Transit">Transit</button>
-      <button class="pptab" id="pp_tab_passage" title="A long passage: read along it, planned coarse and its two ends in detail, sailed a section at a time (diesel hulls)&#10;More: Operations manual 8.7 Passages">Passage</button>
-      <button class="pptab" id="pp_tab_goto" title="Go-To a point.&#10;More: Operations manual 8.1 Go-To">Go-To</button>
       <button class="pptab" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
     </div>
     <div class="ppbody" id="linePanel" data-tab="survey">
@@ -821,16 +860,15 @@
         #bnd_list .alst.done{color:var(--ok);}
         #bnd_list .alacts{display:flex;flex-wrap:wrap;gap:2px;width:100%;}
       </style>
-      <div id="sv_head" style="display:none;font-family:var(--mono);font-size:10px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;"><span>Surveys, in run order</span><button class="ctl small" id="sv_punchall">Punch all</button></div>
-      <div id="sv_table" style="display:none"></div>
-      <div class="phint" id="sv_note" style="display:none"></div>
-      <!-- THE SURVEY TAB'S SECTIONS (2026-11-21, the path card review, item 5): the tab ran a column of rows with nothing to
-           say which belonged together. Three sections now, headed and folding like Route rules: PATTERN (the lines and
-           their area), SPEEDS, LEAD AND TURNS (set for a hull and a sensor, then left - it starts folded, its line naming
-           each), SURVEY WINDOW (the start, the duration, the water). A fold set by hand is kept (SV_SECS). Punch Out, Add to
-           plan and what they report stay outside them, and so does the Plan B note: no fold hides what the punch says. -->
-      <div class="pprules svsec" id="sv_sec_pattern">
-        <div class="pprules-head" id="sv_sec_pattern_head" title="The survey's lines, their area and depth limit, and what they work out to. Click to fold or open.&#10;More: Operations manual 9.1 The three-click pattern"><span>Pattern</span><span class="pprsum"></span></div>
+      <!-- THE SURVEY TAB IN THE ORDER IT IS WORKED (the survey planning review of 2026-12-25, step 4; the operator:
+           "Sequence of user selection is unclear"): 1 AREA (Pattern or Bounded, and the area), 2 LINES (their spacing,
+           direction and what they work out to; Lead and turns under it), 3 LIMITS (Max depth, and where the other
+           limits of a punch are set; the Survey window under it), then Punch Out and Add to plan, and last the
+           surveys in the plan. Every control kept its id: the controls window relays clicks and edits BY ID. Each
+           section folds, and a fold set by hand is kept (SV_SECS). Punch Out, Add to plan and what they report stay
+           outside the sections, and so does the Plan B note: no fold hides what the punch says. -->
+      <div class="pprules svsec" id="sv_sec_area">
+        <div class="pprules-head" id="sv_sec_area_head" title="Pattern or Bounded, and the area a bounded survey's lines fill: drawn here, imported, or cut into tiles. Click to fold or open.&#10;More: Operations manual 9.3 Constraining the area"><span>1 Area</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <!-- PATTERN OR BOUNDED (Andy, 2026-10-16: "For some surveys the boundary box is critical and should have a draw mode
                or an input mode for pre-drawn surveys. Otherwise, allow the unbounded survey pattern 3 point draw
@@ -841,6 +879,26 @@
             <button class="ctl small" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
             <button class="ctl small" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button></span></div>
           <div class="phint" id="sv_mode_hint"></div>
+          <!-- THE SURVEY AREA (was its own BND card): only ever the polygon the survey's lines are clipped to, so it
+               lives with the survey. Draw arms the chart for it ("bound"); the AREA show/hide toggle came with it. -->
+          <div class="pparea" id="boundPanel">
+            <div class="prow"><label>Area</label><span class="ppbtns">
+              <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.&#10;More: Operations manual 9.3 Constraining the area">Draw</button>
+              <button class="ctl small" id="bnd_import" title="Imports survey areas from GeoJSON, KML or CSV files: one area replaces the one here, several make a list to survey in turn. If any file cannot be read, none is imported.&#10;More: Operations manual 9.3 Constraining the area">Import</button>
+              <button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card. Asked first.&#10;More: Operations manual 9.3.5 Tiling a large area">Tile</button>
+              <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
+              <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
+              <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.&#10;More: Operations manual 9.3 Constraining the area">Show</button></span></div>
+            <div class="phint" id="bnd_hint"></div>
+            <!-- THE AREAS FROM A FILE (2026-11-27): a file of several areas lists them here, in the order they are to be
+                 surveyed. Built by renderAreaList; every control carries an id (the controls window relays clicks BY ID). -->
+            <div id="bnd_list" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+      <div class="pprules svsec" id="sv_sec_pattern">
+        <div class="pprules-head" id="sv_sec_pattern_head" title="The survey's lines: their spacing, direction and order, and what they work out to. Click to fold or open.&#10;More: Operations manual 9.2 Adjusting the pattern"><span>2 Lines</span><span class="pprsum"></span></div>
+        <div class="pprules-body">
           <div class="prow"><label>Align</label>
             <select id="sp_align" title="Where the leftover margin goes across the survey width">
               <option value="0" selected>Start</option><option value="1">Center</option><option value="2">Finish</option>
@@ -859,22 +917,6 @@
             <div class="prow"><label>Line len</label><span class="phint" id="sp_len" style="color:var(--ink);">--</span></div>
             <div class="prow"><label>Width</label><span class="phint" id="sp_width" style="color:var(--ink);">--</span></div>
           </div>
-          <!-- THE SURVEY AREA (was its own BND card): only ever the polygon the survey's lines are clipped to, so it
-               lives with the survey. Draw arms the chart for it ("bound"); the AREA show/hide toggle came with it. -->
-          <div class="pparea" id="boundPanel">
-            <div class="prow"><label>Area</label><span class="ppbtns">
-              <button class="ctl small" id="bnd_draw" title="Draw the survey area: each chart click drops a boundary point, a click on the first point closes it. Press again (or Esc) to stop.&#10;More: Operations manual 9.3 Constraining the area">Draw</button>
-              <button class="ctl small" id="bnd_import" title="Imports survey areas from GeoJSON, KML or CSV files: one area replaces the one here, several make a list to survey in turn. If any file cannot be read, none is imported.&#10;More: Operations manual 9.3 Constraining the area">Import</button>
-              <button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card. Asked first.&#10;More: Operations manual 9.3.5 Tiling a large area">Tile</button>
-              <button class="ctl small" id="bnd_close" title="Close the polygon (needs ≥3 points)">Close</button>
-              <button class="ctl small" id="bnd_clr" title="Delete the boundary polygon">Clear</button>
-              <button class="ctl small on" id="areaBtn" title="Show / hide the survey-area boundary overlay (persisted). It still clips the lines while hidden; drawing the area always shows it.&#10;More: Operations manual 9.3 Constraining the area">Show</button></span></div>
-            <div class="phint" id="bnd_hint"></div>
-            <!-- THE AREAS FROM A FILE (2026-11-27): a file of several areas lists them here, in the order they are to be
-                 surveyed. Built by renderAreaList; every control carries an id (the controls window relays clicks BY ID). -->
-            <div id="bnd_list" style="display:none"></div>
-          </div>
-          <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum; blank = no maximum. Deep water is never a nogo — the boat may transit it.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_run">
@@ -915,6 +957,16 @@
           <div class="phint" id="sp_ease_note"></div>
         </div>
       </div>
+      <div class="pprules svsec" id="sv_sec_limits">
+        <div class="pprules-head" id="sv_sec_limits_head" title="The deepest water the lines cover, and where the other limits of a punch are set. Click to fold or open.&#10;More: Operations manual 9.4 Depth limits for coverage"><span>3 Limits</span><span class="pprsum"></span></div>
+        <div class="pprules-body">
+          <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum; blank = no maximum. Deep water is never a nogo — the boat may transit it.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
+          <!-- WHERE THE OTHER LIMITS ARE SET (the operator, 2026-12-26: Min depth, Buffer and the keep-outs are set in
+               Route rules and nowhere else). They shape a punch all the same, so this line names each value in force
+               and the card it is set on (pathReadings). -->
+          <div class="phint" id="sv_limits_note"></div>
+        </div>
+      </div>
       <div class="pprules svsec" id="sv_sec_window">
         <div class="pprules-head" id="sv_sec_window_head" title="When the survey is to start and how long it is given, and the water predicted over that window. Click to fold or open.&#10;More: Operations manual 9.9 The order the vessel runs the plan in"><span>Survey window</span><span class="pprsum"></span></div>
         <div class="pprules-body">
@@ -937,6 +989,7 @@
           <div class="phint" id="sp_tide_note">tide: draw a pattern, then set a start or press Punch Out</div>
         </div>
       </div>
+      <div class="ppsub" id="sv_step_punch">4 Punch Out, 5 Add to plan</div>
       <!-- PLAN B (the survey window phase 3): which of the drawing's lines a Plan B flies, and the outline it is judged
            against - shown only for a Plan B (showPlanBNote). -->
       <div class="phint" id="sp_planb_note" style="display:none"></div>
@@ -959,6 +1012,9 @@
            struck run is not on the chart to click a second time — carries the only way
            home as a real control rather than a sentence describing one. -->
       <div class="phint" id="sp_strike" style="display:none"></div>
+      <div id="sv_head" style="display:none;font-family:var(--mono);font-size:10px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;"><span>Surveys, in run order</span><button class="ctl small" id="sv_punchall">Punch all</button></div>
+      <div id="sv_table" style="display:none"></div>
+      <div class="phint" id="sv_note" style="display:none"></div>
     </div>
     <div class="ppbody" id="searchPanel" data-tab="search">
       <div style="font-family:var(--mono);font-size:9px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;">Search pattern</div>
@@ -991,6 +1047,27 @@
       <button class="ctl small" id="sr_add" disabled>Add to plan</button>
       <button class="ctl small" id="sr_reset" title="Discard the search pattern being drawn">Reset</button>
       <div class="phint" id="sr_hint">Click the chart to set the datum (search origin), then tune the params.</div>
+    </div>
+    <!-- WAYPOINTS (was WPT): editing the plan itself, so it never arms on its own - a click while editing ADDS a
+         waypoint. Edit arms it; the gestures are the old WPT mode's. -->
+    <div class="ppbody" id="wptPanel" data-tab="wpt">
+      <div class="ppsub">The plan's waypoints</div>
+      <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
+        <div class="prow"><label>Waypoints</label><span class="phint" id="wp_n" style="color:var(--ink);">--</span></div>
+        <div class="prow"><label>Survey lines</label><span class="phint" id="wp_lines" style="color:var(--ink);">--</span></div>
+        <div class="prow"><label>Length</label><span class="phint" id="wp_len" style="color:var(--ink);" title="Waypoint to waypoint, in plan order">--</span></div>
+      </div>
+      <div class="phint" id="wp_hint">Press Edit, then: drag a waypoint to move it, click one to delete it, click open water to add one, SHIFT-click a survey line to delete it. Edit a punched plan before Upload.</div>
+    </div>
+  </div>
+  <div class="panel" id="pathPanel">
+    <div class="phead" id="pathPanelHead" title="Drag to move"><span class="pptitle">Path planning</span>
+      <button class="ctl small" id="pp_draw" title="Arm the chart for this tab: each click draws (transit points, a passage's points, the Go-To point). Press again, or Esc, to go back to panning.&#10;More: Operations manual 8 Direct behaviors">Draw</button>
+      <button class="ctl small" id="pp_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
+    <div class="pptabs">
+      <button class="pptab" id="pp_tab_transit" title="A drawn transit line: Follow it now&#10;More: Operations manual 8.2 Transit">Transit</button>
+      <button class="pptab" id="pp_tab_passage" title="A long passage: read along it, planned coarse and its two ends in detail, sailed a section at a time (diesel hulls)&#10;More: Operations manual 8.7 Passages">Passage</button>
+      <button class="pptab" id="pp_tab_goto" title="Go-To a point.&#10;More: Operations manual 8.1 Go-To">Go-To</button>
     </div>
     <div class="ppbody" id="transitPanel" data-tab="transit">
       <div style="font-family:var(--mono);font-size:9px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;">Transit line</div>
@@ -1053,19 +1130,8 @@
       <button class="ctl small" id="gt_clr" title="Discard the point">Clear</button>
       <div class="phint" id="gt_hint">Press Draw and click the chart to set the point, or type it. Then Go.</div>
     </div>
-    <!-- WAYPOINTS (was WPT): editing the plan itself, so it never arms on its own - a click while editing ADDS a
-         waypoint. Edit arms it; the gestures are the old WPT mode's. -->
-    <div class="ppbody" id="wptPanel" data-tab="wpt">
-      <div class="ppsub">The plan's waypoints</div>
-      <div class="ppread" title="What this tab's drawing works out to - readings, not settings">
-        <div class="prow"><label>Waypoints</label><span class="phint" id="wp_n" style="color:var(--ink);">--</span></div>
-        <div class="prow"><label>Survey lines</label><span class="phint" id="wp_lines" style="color:var(--ink);">--</span></div>
-        <div class="prow"><label>Length</label><span class="phint" id="wp_len" style="color:var(--ink);" title="Waypoint to waypoint, in plan order">--</span></div>
-      </div>
-      <div class="phint" id="wp_hint">Press Edit, then: drag a waypoint to move it, click one to delete it, click open water to add one, SHIFT-click a survey line to delete it. Edit a punched plan before Upload.</div>
-    </div>
     <div class="pprules" id="pp_rules">
-      <div class="pprules-head" id="pp_rules_head" title="What every behavior routes by - Go-To, RTH, transit, search and survey. Click to fold or open.&#10;More: Operations manual 8 Direct behaviors"><span>Route rules</span><span class="pprsum"></span></div>
+      <div class="pprules-head" id="pp_rules_head" title="What every behavior routes by - Go-To, RTH, transit, search and survey, whichever card it is planned on. Click to fold or open.&#10;More: Operations manual 8 Direct behaviors"><span>Route rules</span><span class="pprsum"></span></div>
       <div class="pprules-body">
         <div class="prow punchsep"><label>Min depth m</label><input type="number" id="sp_mindepth" value="2" min="0" max="500" step="0.5" title="MINIMUM WATER for every route, and the shallow edge of survey coverage. The floor used is the deeper of this and the hull's own, so a lower number here cannot narrow her clearance.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
         <div class="prow"><label>Water m</label>
@@ -1144,9 +1210,9 @@
        left:14px/top:96px, which is where the PATH PLANNING card sits (the four mode panels until 2026-10-13)
        sit; the ROC card is a `.panel` too, so on a fresh profile it opened exactly on
        top of them. That collision is why the ROC button used to cancel the chart mode.
-       14 + 264 (the Path planning card's width since 2026-11-21; 236 before) = 278, so 292 clears it with a 14px
-       gap and the mode can be left alone. A dragged position is persisted and overrides it. -->
-  <div class="panel" id="rocPanel" style="display:none;width:252px;left:292px;">
+       The Survey card stands there now and the Path planning card beside it (290 + 264 = 554), so 568 clears both
+       with a 14px gap and the mode can be left alone. A dragged position is persisted and overrides it. -->
+  <div class="panel" id="rocPanel" style="display:none;width:252px;left:568px;">
     <div class="phead" id="rocPanelHead" title="Drag to move">ROC · HOME</div>
     <div class="phint">Remote Operations Centers. Click + Shore or + Ship, then click the chart to
       place it. Edit its position (and a ship's heading/speed) here, then Confirm to start it —
@@ -1876,7 +1942,7 @@ let lockTransit = null, lockWaiver = null;
 // the controls window is relayed to the chart like any button's (the NOTICES pill and the AIS chip: only the chart page
 // acts on them).
 const UI_BUTTON_ROOTS = ["#ntmReopen", "#aisReopen"];
-const UI_BRIDGED = [".controls", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
+const UI_BRIDGED = [".controls", "#surveyPanel", "#pathPanel", "#rocPanel", "#lineTablePanel", "#aisTablePanel",
                     "#aisReopen", "#chartPanel", "#tilesPanel",
                     "#alertCard",                     // the alerts card (2026-09-28): the messages and the buttons that answer them
                     "#ntmCard", "#ntmReopen",         // the Notices to Mariners card (the list, READ NOW, SHOW ALL) and its pill
@@ -1908,9 +1974,9 @@ document.body.classList.add("ui-" + UIROLE);
   "body.ui-controls #nogoKey{display:none!important;}"+          // the key belongs to the chart it explains (2026-10-18)
   "body.ui-controls{overflow:hidden;}"+
   // the Path planning card in its .uicard: the card scrolls, not the panel inside it, and the grip names it
-  "body.ui-controls #pathPanel{max-height:none!important;overflow:visible!important;}"+
-  "body.ui-controls #pathPanel .phead{position:static;cursor:default;margin-top:0;}"+
-  "body.ui-controls #pathPanel .pptitle{visibility:hidden;}"+
+  "body.ui-controls :is(#pathPanel,#surveyPanel){max-height:none!important;overflow:visible!important;}"+
+  "body.ui-controls :is(#pathPanel,#surveyPanel) .phead{position:static;cursor:default;margin-top:0;}"+
+  "body.ui-controls :is(#pathPanel,#surveyPanel) .pptitle{visibility:hidden;}"+
   // buttons: a fixed vertical column pinned to the left
   "body.ui-controls .controls{position:fixed!important;left:12px!important;top:12px!important;right:auto!important;"+
     "flex-direction:column!important;flex-wrap:nowrap!important;gap:8px!important;max-height:calc(100vh - 24px);overflow:auto;z-index:6;}"+
@@ -1938,7 +2004,7 @@ document.body.classList.add("ui-" + UIROLE);
   "body:not(.ui-peer) #cardsSwap{display:none!important;}"+
   // the controls window while the cards are on the chart (ui-away): nothing but a note and the button that brings them back
   "body.ui-controls.ui-away .controls,body.ui-controls.ui-away .uicard,body.ui-controls.ui-away #aisReopen,body.ui-controls.ui-away #ntmReopen{display:none!important;}"+
-  "body.ui-split .controls,body.ui-split #pathPanel,"+
+  "body.ui-split .controls,body.ui-split #pathPanel,body.ui-split #surveyPanel,"+
   "body.ui-split #rocPanel,body.ui-split #lineTablePanel,body.ui-split #aisTablePanel,"+
   "body.ui-split #chartPanel,body.ui-split #askCard,body.ui-split #ntmCard,body.ui-split #tilesPanel,"+
   "body.ui-split #aisReopen,body.ui-split #ntmReopen{display:none!important;}"+
@@ -8349,6 +8415,13 @@ let mode = "pan", saveTimer = null;
 // because setMode reads pathTab. A TAB is what the card shows; DRAWING is the chart's mode (PATH_TAB_OF names the tab
 // each drawing mode belongs to - the survey AREA is the Survey tab's).
 const PATH_TABS = ["survey", "search", "transit", "passage", "goto", "wpt"];
+// THE TWO CARDS THE TABS STAND ON (the survey planning review of 2026-12-25, step 4): the Survey card holds Survey,
+// Search and Waypoints, the Path planning card Transit, Passage and Go-To. Each card shows the tab last chosen on it
+// (pathCardTab) and has its own Draw and fold; `pathTab` is still the one tab the chart draws for.
+const PATH_CARDS = {
+  survey: {sel: "#surveyPanel", tabs: ["survey", "search", "wpt"], draw: "#sv_draw", fold: "#sv_fold", key: "asv_survey_card_tab_v1"},
+  path:   {sel: "#pathPanel", tabs: ["transit", "passage", "goto"], draw: "#pp_draw", fold: "#pp_fold", key: "asv_path_card_tab_v1"}};
+function pathCardOf(tab){ return PATH_CARDS.survey.tabs.includes(tab) ? "survey" : "path"; }
 const PATH_TAB_OF = {survey: "survey", bound: "survey", search: "search", transit: "transit", passage: "passage", goto: "goto", wpt: "wpt"};
 const PATH_DRAW = {survey: "survey", search: "search", transit: "transit", passage: "passage", goto: "goto", wpt: "wpt"};
 const PATH_TAG = {survey: "SURVEY PATTERN", bound: "SURVEY AREA", search: "SEARCH DATUM", transit: "TRANSIT LINE", passage: "PASSAGE",
@@ -8361,9 +8434,16 @@ let pathTab = PATH_TABS.includes(lsGet(PATH_TAB_KEY, "survey")) ? lsGet(PATH_TAB
 // operator has set (its key stored) is kept either way.
 let pathFold = lsBool(PATH_FOLD_KEY, false), pathRulesFold = lsBool(PATH_RULES_KEY, true);
 let pathFollowFold = lsBool(PATH_FOLLOW_KEY, true);
+const SURVEY_FOLD_KEY = "asv_survey_fold_v1", SURVEY_SHOW_KEY = "asv_survey_card_show_v1";
+let surveyFold = lsBool(SURVEY_FOLD_KEY, false);
+// the tab each card showed last, kept; the card that holds `pathTab` shows it whatever is kept (pathCardTab)
+const cardTabKept = Object.fromEntries(Object.entries(PATH_CARDS).map(([k, c]) =>
+  [k, c.tabs.includes(lsGet(c.key, c.tabs[0])) ? lsGet(c.key, c.tabs[0]) : c.tabs[0]]));
+/** The tab a card shows: the chart's own tab where that is one of the card's, else the one last chosen on it. */
+function pathCardTab(card){ return pathCardOf(pathTab) === card ? pathTab : cardTabKept[card]; }
 // THE SURVEY TAB'S SECTIONS (2026-11-21, the path card review, item 5): [section, its fold's key, folded to start].
 // Lead and turns - set for a hull and a sensor, then mostly left - starts folded; a fold set by hand is kept.
-const SV_SECS = [["pattern", "asv_path_sv_pattern_fold_v1", false], ["run", "asv_path_sv_run_fold_v1", true], ["window", "asv_path_sv_window_fold_v1", false]];
+const SV_SECS = [["area", "asv_path_sv_area_fold_v1", false], ["pattern", "asv_path_sv_pattern_fold_v1", false], ["run", "asv_path_sv_run_fold_v1", true], ["limits", "asv_path_sv_limits_fold_v1", false], ["window", "asv_path_sv_window_fold_v1", true]];
 const svFold = Object.fromEntries(SV_SECS.map(([k, key, d]) => [k, lsBool(key, d)]));
 let gotoTarget = null;                          // the Go-To tab's point, {lat, lon} or null - in memory, like every draft   // no `activeLine`: the chart highlights runLineIdx
 // CAMP-style 3-click survey pattern: A=start, B=diagonal end, C=spacing/direction
@@ -21081,13 +21161,16 @@ function nogoKeyBuild(){
 // Asked again when the key is shown, when the key, the card or the command bar change size, on a resize, and when the
 // card is dropped (its `moved`). Returns the left it set.
 function nogoKeyClear(){
-  const key = $("#nogoKey"), card = $("#pathPanel");
+  const key = $("#nogoKey"), cards = ["#pathPanel", "#surveyPanel"].map(s => $(s)).filter(c => c && c.offsetHeight);
   let left = 14;
-  if(key && card && key.offsetHeight && card.offsetHeight){
-    const mr = mapEl.getBoundingClientRect(), kr = key.getBoundingClientRect(), cr = card.getBoundingClientRect();
-    const l = mr.left + 14, r = l + kr.width;            // the key's own place, wherever it stands now
-    if(cr.left < r && cr.right > l && cr.top < kr.bottom && cr.bottom > kr.top)
-      left = Math.max(14, Math.min(Math.round(cr.right - mr.left) + 10, Math.floor(mr.width - kr.width - 14)));
+  if(key && cards.length && key.offsetHeight){
+    const mr = mapEl.getBoundingClientRect(), kr = key.getBoundingClientRect();
+    // the key's own place, wherever it stands now, stepped right past each card that lies over it, the leftmost first
+    let l = mr.left + 14, stepped = false;
+    for(const cr of cards.map(c => c.getBoundingClientRect()).sort((a, b) => a.left - b.left)){
+      if(cr.left < l + kr.width && cr.right > l && cr.top < kr.bottom && cr.bottom > kr.top){ l = cr.right + 10; stepped = true; }
+    }
+    if(stepped) left = Math.max(14, Math.min(Math.round(l - mr.left), Math.floor(mr.width - kr.width - 14)));
   }
   document.documentElement.style.setProperty("--nogokey-left", left + "px");
   return left;
@@ -28601,6 +28684,8 @@ $("#follow").onclick = ()=>{ follow=!follow; setFollow(); if(follow && asv){ cen
 $("#clear").onclick = ()=>{ clearTrack(); render(); };
 $("#linesBtn").onclick = ()=>{ const el=$("#lineTablePanel"); const show=el.style.display==="none";
   showPanel(el, show); $("#linesBtn").classList.toggle("on",show); if(show) renderLineTable(); };
+$("#surveyBtn").onclick = () => setSurveyCard($("#surveyPanel").style.display === "none");
+if(UIROLE !== "controls") setSurveyCard(lsBool(SURVEY_SHOW_KEY, true), false);   // up, unless he closed it: nothing written
 $("#tilesBtn").onclick = () => setTilesCard($("#tilesPanel").style.display === "none");
 $("#tilesClose").onclick = () => setTilesCard(false);
 $("#tilesBody").addEventListener("click", (e) => {
@@ -29001,7 +29086,22 @@ function pathSelect(tab){
   else if(tab === "transit") updateTransitPanel();
   render();
 }
-function pathDraw(){ if(pathDrawing()) setMode("pan"); else setMode(pathDrawMode(pathTab)); }
+/** A card's Draw. While the chart draws for one of that card's tabs it stops; otherwise it arms the chart for the tab
+ *  the card shows, which becomes the chart's tab (a Draw on the other card while this one draws takes the chart over). */
+function pathDraw(card){
+  const c = PATH_CARDS[card] || PATH_CARDS[pathCardOf(pathTab)];
+  if(pathDrawing() && c.tabs.includes(PATH_TAB_OF[mode])){ setMode("pan"); return; }
+  const tab = pathCardTab(c === PATH_CARDS.survey ? "survey" : "path");
+  if(tab !== pathTab){ pathTab = tab; lsSet(PATH_TAB_KEY, tab); }
+  setMode(pathDrawMode(tab));
+}
+/** The Survey card shown or hidden, its chip with it; the choice is kept. A hidden card stops nothing. */
+function setSurveyCard(show, keep){
+  const el = $("#surveyPanel"); if(!el) return;
+  showPanel(el, !!show);
+  const b = $("#surveyBtn"); if(b) b.classList.toggle("on", !!show);
+  if(keep !== false) lsSet(SURVEY_SHOW_KEY, !!show);
+}
 /** What the card's Draw arms for a tab: its own mode - but the Survey tab in BOUNDED with no area closed yet draws the
  *  AREA first ("bound"), the pattern's three clicks only once there is an area for its lines to fill. */
 function pathDrawMode(tab){ return tab === "survey" && surveyBounded && !boundaryActive() ? "bound" : PATH_DRAW[tab]; }
@@ -29041,7 +29141,7 @@ function renderSurveyMode(){
 function pathStopDrawing(){ if(pathDrawing()) setMode("pan"); }
 function pathEscape(){ if(!pathDrawing()) return false; setMode("pan"); return true; }
 // The search pattern is a PREVIEW: drawn (and routed clear of the chart) while its tab shows, drawing or not.
-function searchShown(){ return mode === "search" || pathTab === "search"; }
+function searchShown(){ return mode === "search" || pathCardTab("survey") === "search"; }
 // THE GO-TO POINT. A chart click while drawing, or the typed fields, SET it; nothing reaches the boat until Go.
 function setGotoTarget(ll){
   gotoTarget = (ll && Number.isFinite(+ll.lat) && Number.isFinite(+ll.lon)) ? {lat: +ll.lat, lon: +ll.lon} : null;
@@ -29056,7 +29156,7 @@ function gotoFromInputs(){
   pathReadings(); render();
 }
 function drawGotoTarget(toScreen){
-  if(!gotoTarget || !(pathTab === "goto" || mode === "goto")) return;
+  if(!gotoTarget || !(pathCardTab("path") === "goto" || mode === "goto")) return;
   const p = toScreen(gotoTarget.lat, gotoTarget.lon);
   ctx.save();
   ctx.strokeStyle = "#39c0ff"; ctx.lineWidth = 2;
@@ -29093,15 +29193,24 @@ function pathLen(pts){ let m = 0; for(let i = 1; i < (pts || []).length; i++) m 
 // A length as time at the TRANSIT speed - through the water, so current and wind change it.
 function pathTimeTxt(m){ const v = roleSpeedMS("transit"); return (m > 0 && v > 0) ? fmtDur(m / v) + " at " + spdTxt(roleSpeed("transit")) : "--"; }
 function pathRender(){
-  const card = $("#pathPanel"); if(!card) return;
-  PATH_TABS.forEach(t => { const b = $("#pp_tab_" + t); if(b) b.classList.toggle("on", t === pathTab); });
-  card.querySelectorAll(".ppbody").forEach(b => b.classList.toggle("on", b.dataset.tab === pathTab));
+  if(!$("#pathPanel")) return;
   const drawing = pathDrawing();
-  const db = $("#pp_draw");
-  if(db){
-    db.classList.toggle("on", drawing);
-    const t = drawing ? (mode === "bound" ? "Drawing area" : mode === "wpt" ? "Editing" : "Drawing") : (pathTab === "wpt" ? "Edit" : "Draw");
-    if(db.textContent !== t) db.textContent = t;
+  { const k = pathCardOf(pathTab); if(cardTabKept[k] !== pathTab){ cardTabKept[k] = pathTab; lsSet(PATH_CARDS[k].key, pathTab); } }
+  // EACH CARD: the tab it shows lit and its body up; its Draw lit only while the chart draws for one of ITS tabs; its fold
+  for(const [name, c] of Object.entries(PATH_CARDS)){
+    const card = $(c.sel); if(!card) continue;
+    const tab = pathCardTab(name), mine = drawing && c.tabs.includes(PATH_TAB_OF[mode]);
+    c.tabs.forEach(t => { const b = $("#pp_tab_" + t); if(b) b.classList.toggle("on", t === tab); });
+    card.querySelectorAll(".ppbody").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    const db = $(c.draw);
+    if(db){
+      db.classList.toggle("on", mine);
+      const t = mine ? (mode === "bound" ? "Drawing area" : mode === "wpt" ? "Editing" : "Drawing") : (tab === "wpt" ? "Edit" : "Draw");
+      if(db.textContent !== t) db.textContent = t;
+    }
+    const folded = name === "survey" ? surveyFold : pathFold;
+    card.classList.toggle("ppfold", folded);
+    const fb = $(c.fold); if(fb){ const t = folded ? "\u25B8" : "\u25BE"; if(fb.textContent !== t) fb.textContent = t; }
   }
   const ba = $("#bnd_draw");
   if(ba){ ba.classList.toggle("on", mode === "bound"); const t = mode === "bound" ? "Drawing" : "Draw"; if(ba.textContent !== t) ba.textContent = t; }
@@ -29112,8 +29221,6 @@ function pathRender(){
     if(tag.textContent !== t) tag.textContent = t;
     tag.style.display = drawing ? "" : "none";
   }
-  card.classList.toggle("ppfold", pathFold);
-  const fb = $("#pp_fold"); if(fb){ const t = pathFold ? "\u25B8" : "\u25BE"; if(fb.textContent !== t) fb.textContent = t; }
   const rules = $("#pp_rules"); if(rules) rules.classList.toggle("fold", pathRulesFold);
   const follow = $("#pp_follow"); if(follow) follow.classList.toggle("fold", pathFollowFold);
   SV_SECS.forEach(([k]) => { const s = $("#sv_sec_" + k); if(s) s.classList.toggle("fold", svFold[k]); });
@@ -29169,8 +29276,15 @@ function pathReadings(){
   // the ladder from offering (updateEaseNote; the review of 2026-11-30) - or the turn speed, where no radius the field
   // takes would serve (easeRemedy; the review of the review).
   const txt = sel => { const el = $(sel); return el ? el.textContent : "--"; };
-  set("#sv_sec_pattern .pprsum", (surveyBounded ? "bounded" : "pattern") + " · lines " + txt("#sp_count") + " · line len "
-    + txt("#sp_len") + " · width " + txt("#sp_width") + (v("#sp_maxdepth") ? " · max depth " + v("#sp_maxdepth") + " m" : ""));
+  set("#sv_sec_area .pprsum", !surveyBounded ? "pattern · nothing bounds the lines"
+    : boundaryActive() ? "bounded · the lines fill the area" : "bounded · no area yet");
+  set("#sv_sec_pattern .pprsum", "lines " + txt("#sp_count") + " · line len " + txt("#sp_len") + " · width " + txt("#sp_width"));
+  set("#sv_sec_limits .pprsum", (v("#sp_maxdepth") ? "max depth " + v("#sp_maxdepth") + " m" : "no max depth")
+    + " · survey " + spdTxt(roleSpeed("survey")));
+  // WHERE THE OTHER LIMITS OF A PUNCH ARE SET, each with its value in force: they are not repeated on this card
+  set("#sv_limits_note", "Min depth " + (v("#sp_mindepth") || "--") + " m, Buffer " + (v("#sp_buffer") || "--")
+    + " m and the chart features she keeps out of are set in Route rules, on the Path planning card. The survey speed, "
+    + spdTxt(roleSpeed("survey")) + ", is set on the Engineering card.");
   const li = leadInM(), lo = leadOutM();
   set("#sv_sec_run .pprsum", "lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
     + (mission.turn_ease !== "eased" ? "arc turns" : !((V.STEERING_SETTLE_S || 0) > 0) ? "eased turns NOT AVAILABLE"
@@ -29181,8 +29295,10 @@ function pathReadings(){
     + (v("#sp_dur") ? v("#sp_dur") + " h" : "its own flight"));
 }
 PATH_TABS.forEach(t => { $("#pp_tab_" + t).onclick = () => pathSelect(t); });
-$("#pp_draw").onclick = pathDraw;
+$("#pp_draw").onclick = () => pathDraw("path");
+$("#sv_draw").onclick = () => pathDraw("survey");
 $("#pp_fold").onclick = () => { pathFold = !pathFold; lsSet(PATH_FOLD_KEY, pathFold); pathRender(); };
+$("#sv_fold").onclick = () => { surveyFold = !surveyFold; lsSet(SURVEY_FOLD_KEY, surveyFold); pathRender(); };
 $("#pp_rules_head").onclick = () => { pathRulesFold = !pathRulesFold; lsSet(PATH_RULES_KEY, pathRulesFold); pathRender(); };
 $("#pp_follow_head").onclick = () => { pathFollowFold = !pathFollowFold; lsSet(PATH_FOLLOW_KEY, pathFollowFold); pathRender(); };
 SV_SECS.forEach(([k, key]) => { $("#sv_sec_" + k + "_head").onclick = () => { svFold[k] = !svFold[k]; lsSet(key, svFold[k]); pathRender(); }; });
@@ -29561,7 +29677,7 @@ cmdbarLift();
 // the NOGO key's place beside the Path planning card (nogoKeyClear): asked again when the key, the card or the bar change
 // size, and on a resize - an observer is not called while the window is hidden, the resize event is
 { const ro = window.ResizeObserver ? new ResizeObserver(nogoKeyClear) : null;
-  for(const s of ["#nogoKey", "#pathPanel", ".cmdbar"]){ const e = document.querySelector(s); if(ro && e) ro.observe(e); } }
+  for(const s of ["#nogoKey", "#pathPanel", "#surveyPanel", ".cmdbar"]){ const e = document.querySelector(s); if(ro && e) ro.observe(e); } }
 window.addEventListener("resize", nogoKeyClear);
 $("#nogoBtn").onclick = ()=>{                     // toggle overlay; if nogo never loaded, extract it now
   if(!nogo.ready && !nogo.busy){ refreshNogo(asv ? undefined : (nogo.failed && nogo.failed.ll) || undefined); return; }
@@ -30942,7 +31058,7 @@ function uiYield(){
 // The alerts card FIRST: with no saved layout it takes the first tile, beside the button column, because it is
 // the card the operator answers from (2026-09-28); a saved layout still wins for every card.
 const UI_CARD_TITLES = {"#alertCard":"Alerts",
-  "#pathPanel":"Path planning", "#rocPanel":"ROC · HOME",
+  "#surveyPanel":"Survey", "#pathPanel":"Path planning", "#rocPanel":"ROC · HOME",
   "#lineTablePanel":"Lines", "#aisTablePanel":"AIS traffic", "#chartPanel":"Chart source",
   "#tilesPanel":"Tiles",
   "#ntmCard":"Notices to Mariners",
@@ -31002,7 +31118,7 @@ function uiCardCovered(card){
 // THE CARD EACH CHIP OF THE BUTTON COLUMN SHOWS AND HIDES. A chip pressed in the controls window while its card is up
 // but under another brings the card to the front, and the press ends there (uiChipFronts): relayed to the chart it
 // would close the card the operator pressed the chip to see. (AIS is not here: its chip is the chart's overlay too.)
-const UI_CHIP_CARDS = {ntmBtn: "#ntmCard", navBtn: "#navCard", engBtn: "#engCard", tilesBtn: "#tilesPanel",
+const UI_CHIP_CARDS = {ntmBtn: "#ntmCard", navBtn: "#navCard", engBtn: "#engCard", tilesBtn: "#tilesPanel", surveyBtn: "#surveyPanel",
                        srcBtn: "#chartPanel", linesBtn: "#lineTablePanel", rocBtn: "#rocPanel"};
 function uiChipFronts(id){
   const sel = UI_CHIP_CARDS[id], card = sel && document.querySelector(".uicard[data-for='" + sel + "']");
@@ -31189,6 +31305,7 @@ const RESIZABLE_CARDS = [
   {sel:"#chartPanel",     body:"#chartBody"},
   {sel:"#rocPanel",       body:"#roc_list"},       // one row per operations center
   {sel:"#pathPanel"},                              // the Path planning card (2026-10-13): one form, scroll whole
+  {sel:"#surveyPanel"},                            // the Survey card: one form, scroll whole
   {sel:"#nogoKey",        body:".nkbody"},         // the NOGO key (2026-10-18: "too small to read and cannot be moved")
   {sel:"#askCard"},                                // Ask the manuals (2026-12-04): a fixed height its conversation scrolls in
 ];
@@ -31358,6 +31475,7 @@ makeCardsResizable();      // chart-window cards: one resize mechanism, one key
 // bottom-anchored (clear of the command bar) and AIS right-anchored, so both name the anchor the
 // helper must release once they are placed by left/top. Only the header grabs — the
 // bodies scroll freely.
+const SURVEYPANEL_KEY = "asv_surveypanel_pos_v1"; // the Survey card
 const PATHPANEL_KEY  = "asv_pathpanel_pos_v1";   // the Path planning card (the SURV card's was asv_survpanel_pos_v1)
 const LINESPANEL_KEY = "asv_linespanel_pos_v1";
 const AISPANEL_KEY   = "asv_aispanel_pos_v1";
@@ -31367,6 +31485,8 @@ const lineTableEl = $("#lineTablePanel"), lineTableHead = $("#lineTablePanelHead
 const aisTableEl  = $("#aisTablePanel"),  aisTableHead  = $("#aisTablePanelHead");
 makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold",
                                                          moved: nogoKeyClear});   // the NOGO key may stand at home again
+makeDraggablePanel($("#surveyPanel"), $("#surveyPanelHead"), {key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold",
+                                                             moved: nogoKeyClear});
 // the NOGO key (2026-10-18) starts bottom-anchored above the cursor readout; its fold button is not a grip
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});
 makeDraggablePanel($("#alertCard"), $("#alertHead"), {key: ALERTCARD_KEY, unanchor: "bottom", uncenter: true,

@@ -32,15 +32,16 @@ c.push(NOTE("WATCH THIS FIRST", "The vessel-status card's Nogo row tells you whe
 
 // ------------------------------------------------------------------
 c.push(H1("2  Get your bearings"));
-c.push(FIG("chart-window.jpg", "The console during a survey, with everything in one window: the top bar, the Path planning card on the left, the vessel-status card with the Navigation and Engineering cards beside it and the button column on the right, the Alerts card low in the middle, and the command bar along the bottom. With a second screen, the controls window takes the cards (Ops manual 15)."));
+c.push(FIG("chart-window.jpg", "The console during a survey, with everything in one window: the top bar, the Survey and Path planning cards on the left, the vessel-status card with the Navigation and Engineering cards beside it and the button column on the right, the Alerts card low in the middle, and the command bar along the bottom. With a second screen, the controls window takes the cards (Ops manual 15)."));
 c.push(TBL(["Where", "What it is"], [
   ["Top bar", "Position, range from HOME, the time, and the safety state, which reads SAFE until you arm"],
   ["Right-hand card", "The detailed vessel state, plus a RUN block once anything is planned"],
   ["Navigation card", "Speed and course over the ground, heading, rudder angle, pitch, roll and the set"],
   ["Engineering card", "Fuel or battery, the shaft, and the speeds she is run at"],
-  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `TILES` (the tiles of a large area), `SRC` (the chart source card), `NTM` (the Notices to Mariners card), and `NAV` and `ENG` (the Navigation and Engineering cards)"],
+  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SURV` (the Survey card), `TILES` (the tiles of a large area), `SRC` (the chart source card), `NTM` (the Notices to Mariners card), and `NAV` and `ENG` (the Navigation and Engineering cards)"],
   ["Command bar, bottom", "The chart's own controls (`+` / `−`, BOAT, CHRT, NOGO), the four manuals (QUICK, OPS, TECH, DEV) and the commands, Arm to E-STOP"],
-  ["Path planning card", "Everything you plan with: the Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
+  ["Survey card", "What you plan a survey with: the Survey, Search and Waypoints tabs"],
+  ["Path planning card", "The Transit, Passage and Go-To tabs, Route rules, and Waypoints and end of plan"],
   ["`?` bottom-left", "The Quick Start on one page (PDF, in a new tab)"],
 ], [1800, 7560]));
 c.push(P("Zoom with `+` / `−` (on the command bar, left of ARM) and drag to pan. `BOAT` re-centers on the vessel. Turn on `NOGO` to see the keep-out zones the vessel will refuse to cross. While you are learning, that overlay is the single most useful thing on screen. (Ops manual 4)"));
@@ -56,7 +57,7 @@ c.push(P("The vessel drives there, around anything charted in the way, and stati
 // ------------------------------------------------------------------
 c.push(H1("4  Your first survey"));
 c.push(H2("4.1  Draw the pattern"));
-c.push(P("On the Path planning card, choose the Survey tab. With no pattern yet, that arms the chart; otherwise press Draw (Esc stops). Then click three times:"));
+c.push(P("On the Survey card, choose the Survey tab. With no pattern yet, that arms the chart; otherwise press Draw (Esc stops). Then click three times:"));
 c.push(B("The start corner of the area you want covered."));
 c.push(B("The opposite (diagonal) corner."));
 c.push(B("A third point. Its distance from the start sets the line spacing, and its bearing sets the line direction."));

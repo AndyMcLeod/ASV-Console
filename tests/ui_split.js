@@ -400,7 +400,7 @@ check("22. a window RESIZE re-derives from the STORED layout, never the DOM",
   // Navigation and Engineering cards from STATUS_CARDS, which pairs each with its button; the NTM chip's from the
   // card its handler's ntmSetClosed shows through renderNtm. A chip named for another's card would raise the wrong one.
   const works = {};
-  for (const id of ["linesBtn", "tilesBtn", "srcBtn", "rocBtn"]) {
+  for (const id of ["linesBtn", "tilesBtn", "srcBtn", "rocBtn", "surveyBtn"]) {
     const bound = '$("#' + id + '").onclick =', i = H.indexOf(bound);
     works[id] = i < 0 ? null : ((/\$\("(#[A-Za-z]+)"\)/.exec(H.slice(i + bound.length, i + bound.length + 300)) || [])[1] || null);
   }
@@ -409,8 +409,8 @@ check("22. a window RESIZE re-derives from the STORED layout, never the DOM",
     works.ntmBtn = (/const card = \$\("(#[A-Za-z]+)"\)/.exec(grab("renderNtm")) || [])[1] || null;
   const sorted = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   check("26d. every chip named for a card is a button of the control column, its card is one the controls window "
-        + "wraps, and it is the card that button works on the chart: NTM, NAV, ENG, TILES, SRC, LINES and ROC",
-        strays.length === 0 && Object.keys(chips).length === 7 && sorted(chips) === sorted(works),
+        + "wraps, and it is the card that button works on the chart: NTM, NAV, ENG, TILES, SURV, SRC, LINES and ROC",
+        strays.length === 0 && Object.keys(chips).length === 8 && sorted(chips) === sorted(works),
         JSON.stringify({ chips, works, strays }));
 
   // a card that COMES UP is in front; the window's first sync fronts nothing

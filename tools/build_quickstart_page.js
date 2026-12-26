@@ -51,9 +51,10 @@ c.push(h("The screen"));
 c.push(grid([
   ["Top bar", "Position, the vessel picker, and the safety state, SAFE until you arm"],
   ["Right-hand cards", "The vessel's state and a RUN block; `NAV`: speed and heading; `ENG`: fuel and the speeds she is run at"],
-  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `TILES`, `SRC` (the chart source card)"],
+  ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SURV`, `TILES`, `SRC` (the chart source)"],
   ["Command bar, bottom", "The chart's `+` / `−`, BOAT, CHRT and NOGO; the manuals QUICK, OPS, TECH and DEV; the commands, Arm to E-STOP"],
-  ["Path planning card", "The Survey, Search, Transit, Passage, Go-To and Waypoints tabs, Route rules, and Waypoints and end of plan"],
+  ["Survey card", "The Survey, Search and Waypoints tabs"],
+  ["Path planning card", "The Transit, Passage and Go-To tabs, Route rules, and Waypoints and end of plan"],
   ["Right-click the chart", "The point commands: Go-To here, Set Home, Spawn and the measuring tool"],
 ], 2000));
 c.push(p("Drag to pan. BOAT re-centers on her, and NOGO shows the keep-out zones she will refuse to cross. (Ops 4)", { after: 0 }));
@@ -65,11 +66,11 @@ c.push(h("A first Go-To"));
 c.push(p("Once armed, right-click open water a few hundred meters away and choose GO-TO HERE. The banner says whether the route went direct or round obstacles, or that it was refused, with the feature in the way pulsed. A refusal is a result, not a failure. She station-keeps on arrival and then, with End of plan RTH (the default), comes home. (Ops 8.1)"));
 
 c.push(h("A first survey"));
-c.push(b("DRAW. Choose the Path planning card's Survey tab (with no pattern yet it arms the chart; otherwise press Draw, and Esc stops). Click the start corner, the opposite corner, then a third point. Its distance from the start sets the line spacing, and its bearing the line direction. Drag any point to adjust. To keep inside a set area, choose Bounded and draw the area or Import it. (Ops 9.1, 9.3)"));
+c.push(b("DRAW. Choose the Survey card's Survey tab (with no pattern yet it arms the chart; otherwise press Draw, and Esc stops). Click the start corner, the opposite corner, then a third point. Its distance from the start sets the line spacing, and its bearing the line direction. Drag any point to adjust. To keep inside a set area, choose Bounded and draw the area or Import it. (Ops 9.1, 9.3)"));
 c.push(b("PUNCH OUT. It trims every line out of land, structures, hazards and water outside your depth limits, so read what it reports. UNTRACKABLE means the spacing is tighter than she can turn at the plan speed: widen it or slow down. Whatever blocks Add to plan, it clears for you a line at a time. (Ops 9.5)"));
 c.push(b("COMMIT AND RUN. Press `Add to plan`, then, armed, `Upload` (it routes the approach clear of obstacles) and `Start`. The RUN block shows the progress, and `LINES` each line's planned and actual time. (Ops 9.8, 11.2)"));
 
-c.push(h("Other ways to plan: the Path planning card's tabs"));
+c.push(h("Other ways to plan: the two cards' other tabs"));
 c.push(grid([
   ["Search", "An expanding box, sector or parallel search round a datum you click: Add to plan, then Upload and Start (Ops 10)"],
   ["Transit", "Draw a line of one leg or more and Follow it, clear of charted obstacles (Ops 8.2)"],
@@ -83,7 +84,7 @@ c.push(p("End of plan, under Waypoints and end of plan on every tab, is RTH (hom
 
 c.push(h("Stopping"));
 c.push(grid([
-  ["`Pause`", "Takes the way off and keeps her place in the plan (`Start` resumes). Nothing holds her: she drifts with any current or wind"],
+  ["`Pause`", "Takes the way off and keeps her place (`Start` resumes). Nothing holds her: she drifts with any current or wind"],
   ["`Hold`", "Station-keeps where she is, against current and wind"],
   ["`Stop`", "Aborts the run"],
   ["`E-STOP`", "Command-side motor cut and force-disarm. It is not the true failsafe, which is the transmitter"],
