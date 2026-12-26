@@ -223,7 +223,7 @@ correct) says in a line where the other three are set, since they still shape a 
 
 Three or four sessions, the first of them a mock-up to agree on.
 
-**Landed, the mock-up and the first session, 2026-12-26** (branch `feat/survey-card`). The mock-up was shown and the
+**Landed, the mock-up and the first session, 2026-12-26** (`e182211`, merged to master from `feat/survey-card`). The mock-up was shown and the
 operator's word was "Build this layout". The Survey card is on the page: the Survey, Search and Waypoints tabs moved to
 it with every control's id kept, `SURV` on the button column, a Draw and a fold of its own, and the Survey tab in the
 order worked (1 Area, 2 Lines, 3 Limits, 4 Punch Out, 5 Add to plan, the surveys in the plan last). The Limits section

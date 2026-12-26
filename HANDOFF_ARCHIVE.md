@@ -25,7 +25,7 @@ planning. Go to, transit and passage belong together." His answers to the three 
 Yes. 2. Yes. 3. No." (the Search patterns move to the Survey card; the Tiles card stays a card of its own; Min depth,
 Buffer and the keep-outs are not shown on the Survey card's Limits step). Then "Start step 4 with the mock-up", and on
 seeing it, "Build this layout". Made on the branch `feat/survey-card`, in a worktree of its own, from master `59f179b`.
-**Not merged: that waits on his word.**
+**Committed there as `e182211`, through the hook, every suite passing. Merged to master and pushed at his word ("Merge and push").**
 
 **What is built.** This is the move and the layout's order, and nothing a control does has changed.
 

@@ -333,7 +333,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/survey_tiles.js` 4c-4e, 14-14f).
 - **2026-12-26: the review's step 4 begun, the Survey card** (the operator: "Perhaps survey functionality should be
   separate card from other path planning. Go to, transit and passage belong together"; a mock-up shown, then "Build
-  this layout"; on `feat/survey-card`, not merged). `#surveyPanel`, the `SURV` chip: the Survey, Search and Waypoints
+  this layout"; `e182211`, merged to master from `feat/survey-card` at his word). `#surveyPanel`, the `SURV` chip: the Survey, Search and Waypoints
   tabs, every control's id kept, nothing changed in what a control does. `#pathPanel` keeps Transit, Passage and
   Go-To, Route rules, end of plan and the plan's foot. **A card shows the tab last chosen on it and has its own Draw
   and fold; the chart still draws for one tab** (`PATH_CARDS`, `pathCardOf`, `pathCardTab`, `pathDraw(card)`,
