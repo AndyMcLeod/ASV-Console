@@ -721,6 +721,7 @@
     <div class="pill" id="curWin" style="display:none;cursor:pointer;color:var(--ink-dim);">⏏ Current</div>
     <div class="pill" id="buildPill" style="display:none;color:var(--warn);border-color:var(--warn);" title=""></div>
     <div class="pill" id="diskPill" style="display:none;color:var(--warn);border-color:var(--warn);" title=""></div>
+    <div class="pill" id="planPill" style="display:none;color:var(--bad);border-color:var(--bad);" title=""></div>
     <div class="pill" id="supPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
     <div class="pill" id="recPill" style="display:none;" title=""></div>
     <div class="pill" id="prevLogPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
@@ -1246,6 +1247,8 @@
       <!-- THIS PC (2026-12-13): up only while she is armed - hostCheck. NOT KEPT AWAKE when Windows refused the console's
            keep-awake request or the console's watch of this PC has stopped; ON BATTERY when it is off mains power. Ahead
            of the recorder's bar, which stays the one beside the banner (tests/rec_pill.js 8b). -->
+      <!-- PLAN NOT SAVED: up for as long as this page holds plan edits the console has not taken - planSaveCheck. -->
+      <div class="recbar" id="planBar"></div>
       <div class="awakebar" id="awakeBar"></div>
       <div class="batterybar" id="batteryBar"></div>
       <!-- NOT RECORDING (2026-12-12): up for as long as the session log cannot be written - recordingCheck. In this
@@ -1734,7 +1737,7 @@ function setAlertWhere(w){ lsSet(ALERT_WHERE_KEY, w === "chart" ? "chart" : "con
 // "Nothing standing" shows only while every surface is down - the card is never an empty box.
 function alertCardTidy(){
   const none = $("#alertNone"); if(!none) return;
-  const up = ["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
+  const up = ["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#planBar", "#recBar", "#encbanner", "#note"].some(s => { const e = $(s); return e && e.style.display && e.style.display !== "none"; });
   none.style.display = up ? "none" : "";
 }
 // The last few banners and notes, newest first, so a flash that faded is still there to read.
@@ -9004,6 +9007,62 @@ let missionRev = null, missionSaving = false, missionSaveAgain = false, missionC
 // keeps trying to load.
 let missionLoaded = false, missionLoadRetry = null;
 const MISSION_LOAD_RETRY_MS = 3000;
+// ⚠ A SAVE THAT IS NOT KEPT STANDS ON THE PAGE, AND IS TRIED AGAIN (the review of 2026-12-25, D1-D3). It was one banner,
+// which the next banner replaced and Add to plan, Reset and CLR PLAN took down (resetPattern): a page could go on
+// planning tiles that were never saved with nothing on it to say so.
+//   * WHILE A SAVE IS NOT KEPT a red PLAN NOT SAVED pill stands on the top bar and a red bar in the ALERTS card - the
+//     card is what the controls window shows - until a save is kept or the plan is loaded again (planSaveCheck).
+//   * A SAVE THE CONSOLE DID NOT TAKE FOR A REASON OF THE MOMENT (a held file, no answer) is sent again every
+//     MISSION_SAVE_RETRY_MS, not only at the operator's next change: it was the last edit of a sitting that was lost.
+//   * A REFUSAL FOR ANOTHER REVISION IS ASKED ABOUT ONCE: every save names itself (`save_id`), the console keeps the
+//     name with the plan, and a plan that carries one of this page's own names is this page's own save whose answer
+//     was lost - its revision is taken and saving goes on. Any other plan there is another window's, and this page
+//     stops saving as before.
+//   * A PLAN LOADED AGAIN IS THE CONSOLE'S: TAKE OVER loads it, and the page it loads into saves again. It had left
+//     the window in charge saving nothing, for good.
+const MISSION_SAVE_RETRY_MS = 5000, PLAN_WARN_PREFIX = "⚠ PLAN NOT SAVED";
+let missionSaveFault = null, missionSaveRetry = null, missionSaveSeq = 0, missionSaveIds = [];
+/** The save that is not kept, or none: said on the pill and the bar. `f`: {why, conflict} or null. */
+function planSaveSay(f){
+  missionSaveFault = !f ? null : {since: (missionSaveFault && !!missionSaveFault.conflict === !!f.conflict && missionSaveFault.since) || Date.now(),
+                                  why: String(f.why || "no reason given"), conflict: !!f.conflict};
+  planSaveCheck();
+}
+/** The words while a save is not kept: the bar's. */
+function planSaveBarSay(f){
+  const at = typeof clockHMS === "function" ? clockHMS(f.since) : "";
+  return PLAN_WARN_PREFIX + (at ? " since " + at : "") + " — " + (f.conflict
+    ? f.why + ". This page has stopped saving, and edits made on it are not kept. Reload it, or press TAKE OVER, to pick up the plan the console holds."
+    : f.why + ". Your edits are held on this page, and the console is asked again every " + Math.round(MISSION_SAVE_RETRY_MS / 1000) + " s.");
+}
+function planSaveCheck(){
+  const f = missionSaveFault, bar = f ? planSaveBarSay(f) : "";
+  const pill = $("#planPill");
+  if(pill && pill._said !== bar){
+    pill._said = bar;
+    pill.textContent = f ? PLAN_WARN_PREFIX : "";
+    pill.title = bar ? bar + "\nMore: Operations manual 9.8 Committing" : "";
+    pill.style.display = f ? "" : "none";
+  }
+  const pb = $("#planBar");
+  if(pb && pb._said !== bar){
+    pb._said = bar;
+    pb.textContent = bar;
+    pb.style.display = bar ? "block" : "none";
+    if(typeof alertCardTidy === "function") alertCardTidy();
+    if(bar && typeof recordAction === "function") recordAction("banner", bar);
+  }
+}
+/** A save refused for another revision: is the plan the console holds this page's own save, its answer lost? Then its
+ *  revision is taken. Asked of the console, never assumed. */
+async function missionConflictOurs(){
+  try{
+    const r = await fetch("/api/mission"), m = await r.json().catch(() => null);
+    if(!(r.ok && m && typeof m.save_id === "string" && missionSaveIds.includes(m.save_id) && Number.isInteger(m.rev))) return false;
+    missionRev = m.rev;
+    return true;
+  }catch(e){ return false; }
+}
 function saveMission(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushMission, 400);
@@ -9021,6 +9080,10 @@ async function flushMission(){
     // fold the survey-area boundary into the persisted plan so it survives a reload
     const body = {...mission, boundary, boundary_holes: boundaryHoles, boundary_closed: boundaryClosed, survey_bounded: surveyBounded};
     if(missionRev != null) body.rev = missionRev;
+    // this save's own name, kept by the console with the plan (missionConflictOurs)
+    body.save_id = (typeof CLIENT_ID === "string" ? CLIENT_ID.slice(0, 8) : "page") + "-" + (++missionSaveSeq);
+    missionSaveIds = [...missionSaveIds.slice(-7), body.save_id];
+    clearTimeout(missionSaveRetry);
     let r = null, j = {};
     try{
       r = await fetch("/api/mission", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -9029,13 +9092,21 @@ async function flushMission(){
     }catch(e){ r = null; }
     if(r && r.ok){
       if(Number.isInteger(j.rev)) missionRev = j.rev;
+      planSaveSay(null);
     } else if(r && r.status === 409){
-      missionConflict = true;
-      showBanner("⚠ PLAN NOT SAVED — " + (j.error || "the plan was changed from somewhere else")
-        + ". Edits made on this page are NOT being kept: reload it to pick up the newer plan.");
+      if(await missionConflictOurs()) missionSaveAgain = true;      // this page's own save, its answer lost: saved again on it
+      else {
+        missionConflict = true;
+        const why = j.error || "the plan was changed from somewhere else";
+        planSaveSay({why, conflict: true});
+        showBanner("⚠ PLAN NOT SAVED — " + why
+          + ". Edits made on this page are NOT being kept: reload it to pick up the newer plan.");
+      }
     } else {
-      showBanner("⚠ PLAN NOT SAVED — " + ((j && j.error) || (r ? "the console answered " + r.status
-        : "the console did not answer")) + ". It is tried again with your next change.");
+      const why = (j && j.error) || (r ? "the console answered " + r.status : "the console did not answer");
+      planSaveSay({why});
+      showBanner("⚠ PLAN NOT SAVED — " + why + ". It is tried again every " + Math.round(MISSION_SAVE_RETRY_MS / 1000) + " s, and with your next change.");
+      missionSaveRetry = setTimeout(flushMission, MISSION_SAVE_RETRY_MS);
     }
   } finally {
     missionSaving = false;
@@ -9112,6 +9183,8 @@ async function loadMission(){
       surveyBounded = typeof m.survey_bounded === "boolean" ? m.survey_bounded : (boundaryClosed && boundary.length >= 3);
       // The revision the next save is made against (review #10) - null from a console that keeps none.
       missionRev = Number.isInteger(m.rev) ? m.rev : null;
+      // ... AND THIS PAGE SAVES AGAIN (D1): what it holds now is the console's plan, at the console's revision
+      if(missionConflict || missionSaveFault){ missionConflict = false; clearTimeout(missionSaveRetry); planSaveSay(null); }
       // Loaded - set here, before the controls are refreshed, so a control that fails to refresh below
       // cannot leave a plan that DID load marked as not loaded.
       if(!missionLoaded){
@@ -16216,7 +16289,11 @@ function resetPattern(){ pat = {A:null,B:null,C:null,align:pat.align}; patDrag=n
   patDefer = null; patDeferTime = null; patDeferMemo = null;   // ... and nothing deferred (phase 2)
   patOnly = null; patOutlineM = null; patPlanBName = ""; patOutlineLowM = null; patOnlySig = null; patPlanBSay = ""; showPlanBNote();   // ... and no Plan B: every line (phase 3)
   { const s = $("#sp_start"), d = $("#sp_dur"); if(s) s.value = ""; if(d) d.value = ""; }
-  patUnsafe=[]; patRed=[]; patJoined=false; patDropped=null; patFunnel=null; patRoutes=[]; patTransits=[]; patTrim=[]; $("#encbanner").style.display="none";
+  patUnsafe=[]; patRed=[]; patJoined=false; patDropped=null; patFunnel=null; patRoutes=[]; patTransits=[]; patTrim=[];
+  // ⚠ THE PATTERN'S OWN BANNER GOES WITH IT, AND NO OTHER WARNING (the review of 2026-12-25, S2). This took down
+  // whatever stood - a guard's alarm, an Upload's refusal, PLAN NOT SAVED - at every Add to plan, Reset, edit and load.
+  // A warning (⚠) that is not the punch's own stays until it is answered or replaced.
+  { const b = $("#encbanner"), t = (b && b.textContent) || ""; if(b && (!/^⚠/.test(t) || /^⚠ TRIMMED IN PART/.test(t))) b.style.display = "none"; }
   patNoChart = null;                             // ... and no punch's "no chart" said of the next drawing or edit
   if(typeof punchOwnDrop === "function") punchOwnDrop();   // ... nor a chart read in boxes for the drawing that went
   // The strikes go with the pattern they were made against, and so does any rebuild still
@@ -17035,8 +17112,13 @@ async function editSurvey(id){
               + "and delete this one.");
     return;
   }
-  if(pat.A && editingSv !== id && !await guiConfirm("Edit " + surveyLabel(s),
-      "The pattern being drawn is DISCARDED and " + surveyLabel(s) + "'s drawing loaded onto the card in its place.",
+  // ... and the card's AREA goes with it where nothing else holds it (cardLoses; the review of 2026-12-25, S4): one
+  // being drawn, or one kept while the switch is on Pattern, was replaced by the survey's own with no word
+  const drawn = pat.A && editingSv !== id, loseArea = editingSv !== id ? cardLoses({area: true}) : "";
+  if((drawn || loseArea) && !await guiConfirm("Edit " + surveyLabel(s),
+      (drawn ? "The pattern being drawn is DISCARDED and " + surveyLabel(s) + "'s drawing loaded onto the card in its place."
+             : surveyLabel(s) + "'s drawing is loaded onto the card.")
+      + (loseArea ? " It brings its own survey area, so " + loseArea + " is DISCARDED too." : ""),
       {always: true})) return;
   if(!surveyById(id)) return;                    // deleted while the question was up
   resetPattern();                                // ends any other edit, drops a punch and its strikes
@@ -17164,7 +17246,9 @@ async function withCardKept(title, why, work){
   if(punchAllBusy) return null;
   if(pat.A && !await guiConfirm(title, "The pattern being drawn" + (editingSv ? " (an edit)" : "") + " is DISCARDED. " + why,
       {always: true})) return null;
-  const keep = surveySettingsNow();
+  // THE CARD'S AREA AS IT IS, not as the settings record it (the review of 2026-12-25, S4): surveySettingsNow holds an
+  // area only while it bounds the lines, so one being drawn, or one kept while the switch is on Pattern, came back as none
+  const keep = surveySettingsNow(), area0 = {boundary, boundaryClosed, boundaryHoles, surveyBounded};
   punchAllBusy = true; renderSurveyTable();
   // ... AND THE LIST'S AREA ON THE CARD STAYS ITS AREA (2026-11-27): each survey's own area goes on the card in turn and
   // the card's comes back after, so the link a listed area has to the card is held through it (areaCardEnd)
@@ -17174,7 +17258,9 @@ async function withCardKept(title, why, work){
   // the drawing was discarded by the question above. Put back, the next survey drawn flew only those line numbers of
   // ITS lines, judged against another survey's outline, recorded unnamed with `only` set.
   finally { punchAllBusy = false; resetPattern();
-            applySurveySettings({...keep, only: null, outline_m: null, outline_low_m: null}); areaLinkHold--; surveysChanged(); }
+            applySurveySettings({...keep, only: null, outline_m: null, outline_low_m: null});
+            ({boundary, boundaryClosed, boundaryHoles, surveyBounded} = area0);
+            areaLinkHold--; surveysChanged(); }
 }
 /** Punch every survey again against the chart now, each at the water it will be flown in (punchLevel), with its own
  *  settings, in place. */
@@ -18278,7 +18364,7 @@ function importBoundaryFiles(files){
 }
 /** A survey area's file, read onto the card - or, holding several, made the list under the Area row (importAreaList):
  *  true when it was. */
-function importBoundaryText(name, text){
+function importBoundaryText(name, text, asked){
   const r = parseBoundaryFile(name, text, {near: asv ? {lat: asv.lat, lon: asv.lon} : null});   // (latitude first: boundary_file.js)
   if(r.error){
     showBanner("SURVEY AREA NOT IMPORTED from " + name + ": " + r.error + ". The survey area is as it was.");
@@ -18286,6 +18372,15 @@ function importBoundaryText(name, text){
     return false;
   }
   if(r.areas.length > 1) return importAreaList(name, text, r);
+  // ASKED FIRST when the area or the punch on the card would be thrown away (cardLoses): the import is made on a yes, of
+  // the card as it then stands. Null meanwhile: nothing is imported yet.
+  const lose = asked === true ? "" : cardLoses({punch: true, area: true});
+  if(lose){
+    const b0 = boundary;
+    guiConfirm("Import " + name, "This discards " + lose + ", and puts the area from " + name + " on the card in its "
+      + "place.", {always: true}).then(ok => { if(ok && boundary === b0) importBoundaryText(name, text, true); });
+    return null;
+  }
   const had = boundary.length;
   if(mode === "bound") setMode("pan");             // an area being drawn by hand is replaced, not added to
   areaCardEnd();                                   // the card's area is this file's now, not a listed one
@@ -19105,6 +19200,47 @@ function areaLoadLoses(carried){
   if(patClip) return "the pattern's Punch Out";
   if(pat.A && !carried && areaPatKey() !== areaSeed) return "the pattern being drawn";
   return "";
+}
+/** The card's area is held somewhere else too, so replacing it on the card loses nothing: an area of the list is still
+ *  in the list, and one a survey of the plan was drawn in is in that survey's settings. One drawn by hand or imported
+ *  alone is held by the card and nothing else. */
+function cardAreaKept(){
+  if(areaOnCard()) return true;
+  const same = (ring) => Array.isArray(ring) && ring.length === boundary.length
+    && ring.every((q, i) => q && q.lat === boundary[i].lat && q.lon === boundary[i].lon);
+  return (mission.surveys || []).some(v => v && v.settings && same(v.settings.boundary));
+}
+/** WHAT A PRESS WOULD THROW AWAY OF THE SURVEY CARD, in words, or "" (the review of 2026-12-25, S4 and S8): the ONE rule
+ *  for every press that discards, so each asks alike and names what goes. `o.pattern`: the press drops the drawing - an
+ *  edit, a punch, or a pattern worked since it was laid (areaLoadLoses; `o.carried` leaves a plain pattern out, as there).
+ *  `o.punch`: it drops the punch alone. `o.area`: it replaces or removes the card's area, lost where nothing else
+ *  holds it (cardAreaKept). */
+function cardLoses(o){
+  const out = [];
+  if(o.pattern){ const lose = areaLoadLoses(!!o.carried); if(lose) out.push(lose); }
+  else if(o.punch && patClip) out.push("the pattern's Punch Out");
+  if(o.area && boundary.length && !cardAreaKept())
+    out.push(boundaryClosed ? "the survey area on the card (" + boundary.length + " corners)"
+                            : "the survey area being drawn (" + boundary.length + " corners so far)");
+  return out.join(" and ");
+}
+/** The Area row's Clear, ASKED first when it would throw work away: a punch, and an area nothing else holds. */
+async function clearBoundaryAsked(){
+  const lose = cardLoses({punch: true, area: true}), b0 = boundary;
+  if(lose && !await guiConfirm("Clear the survey area", "This discards " + lose + ". A cleared area is kept nowhere: "
+      + "it is drawn or imported again.", {always: true})) return false;
+  if(boundary !== b0) return false;              // another area was put on the card while the question was up
+  clearBoundary();
+  return true;
+}
+/** The Survey tab's Reset, ASKED first when it would throw away an edit or a punch; a pattern only drawn is what Reset is
+ *  for, and goes unasked. */
+async function resetAsked(){
+  const lose = cardLoses({pattern: true, carried: true});
+  if(lose && !await guiConfirm("Reset the pattern", "This discards " + lose + ". The survey area and the saved plan are "
+      + "left as they are.", {always: true})) return false;
+  resetPattern(); render();
+  return true;
 }
 /** A row's Load - the operator's: ASKED first when it would throw work away (areaLoadLoses), as ✎ and Plan B ask. */
 async function areaLoadAsked(id){
@@ -26895,9 +27031,16 @@ async function punchOut(cut, slicer){
     // `chart` is the model. Else the lines are cut against the boxes' features in the boxes' own frame, by every rule
     // below, and the model is left as it is. (`typeof`: the suites that lift this function without it punch on the
     // model as before.)
+    // ⚠ WHERE THE DRAWING LAY WHEN THE READ BEGAN (the review of 2026-12-25, G1). `sp` above is the pattern at entry and
+    // the lines are read after the chart (patSourceLines, below): a corner dragged or a Direction typed while the model
+    // read its chart gave NEW lines, cut against the OLD drawing's read - clear wherever that had read nothing - and
+    // ordered by the old direction, and the punch ended offering Add to plan. The read in boxes asked this already
+    // (own.moved); the model's read now does. "again": punchNow punches the drawing as it lies now.
+    const place0 = typeof patPlaceKey === "function" ? patPlaceKey() : null;
     const own = typeof punchChartOwn === "function" ? await punchChartOwn(areaAsk) : null;
     if(own && own.moved) return "stopped";         // the drawing moved or went while its chart was read: nothing is cut
     const ok = own ? !!own.chart : await ensureNogoArea(areaAsk);
+    if(!own && place0 !== null && patPlaceKey() !== place0) return "again";
     const chart = own && own.chart ? own.chart : nogo;       // {features, frame, band, note}: the boxes read, or the model
     // ⚠ THE DEPTH WINDOW IS READ AFTER THE CHART READ, as the buffer and the cut are (review 2026-11-06): read before
     // it, a Min depth raised while the chart was read clipped at the old one while patStrikeKey - read after - named the
@@ -28885,7 +29028,7 @@ $("#ps_add").onclick = ()=>{
 $("#tr_plan").onclick = () => planPassageNow();
 $("#areaBtn").onclick = ()=>setBoundaryShow(!boundaryShow);
 $("#bnd_close").onclick = closeBoundary;
-$("#bnd_clr").onclick = clearBoundary;
+$("#bnd_clr").onclick = clearBoundaryAsked;
 $("#bnd_tile").onclick = () => tileAreaAsked();
 // THE AREAS FROM A FILE (2026-11-27): the list's clicks, delegated - its rows are rebuilt (renderAreaList), and a click
 // the controls window relays lands on the same id here
@@ -28903,7 +29046,7 @@ $("#bndFile").onchange = (e) => boundaryFilesPicked(e.target.files);
 $("#sv_mode_pattern").onclick = () => surveySetBounded(false);
 $("#sv_mode_bounded").onclick = () => surveySetBounded(true);
 $("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
-$("#sp_reset").onclick = ()=>{ resetPattern(); render(); };
+$("#sp_reset").onclick = resetAsked;
 $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; patClip=null; updatePatReadout(); render(); };
 // Inverted (3a) is geometry like the alignment: a changed direction is a different plan, so the punch goes with it.
 // ⚠ AND A PUNCH THAT STOOD IS MADE AGAIN (2026-12-18): the box used to leave the card un-punched and say nothing, so
@@ -29239,10 +29382,13 @@ async function clearPlan(){
   // keep-outs cut in two is two entries, and this is the confirmation for the one irreversible
   // action on the card. "a line is what the operator drew, not what the keep-outs left of it".
   // nW stays as it is - the endpoint waypoints this deletes really are per segment.
-  const nW = (mission.waypoints || []).length, nL = lineCount();
-  if((nW || nL) && !await guiConfirm("Clear the plan",
+  // ... and what goes from the Survey card with it (cardLoses; the review of 2026-12-25): resetPattern below drops the
+  // drawing there, which this question did not name and, over an empty plan, did not ask
+  const nW = (mission.waypoints || []).length, nL = lineCount(), lose = cardLoses({pattern: true});
+  if((nW || nL || lose) && !await guiConfirm("Clear the plan",
       "Deletes all " + nW + " waypoint(s) and " + nL + " survey line(s) from the saved plan. The plan as it was "
-      + "is kept on the console as mission.json.bak1.", {always: true})) return;
+      + "is kept on the console as mission.json.bak1." + (lose ? " On the Survey card, " + lose + " is discarded too." : ""),
+      {always: true})) return;
   mission.waypoints=[]; mission.lines=[]; mission.surveys=[]; cardSv=null; resetPattern();   // the surveys go with their lines
   setPendingHold(null); setPendingNext(null);     // ... and a record staged for Start (phase 4): its survey is gone
   giveUpRoute("this page cleared the drawn plan"); saveMission(); render();

@@ -18,6 +18,48 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — NOTHING LOST WITHOUT A WORD (step 2 of the review of bounded survey planning)
+
+The operator, 2026-12-25: "Start step 2". Step 2 of `docs/survey-planning-review-2026-12-25.md`, its findings D1, D2, D3,
+S2, S14, G1, S4 and S8. Made on the branch `fix/nothing-lost-silently`, in a worktree of its own, from master `cf6655c`.
+Both halves of the step are in one commit, as two steps have been since 2026-12-13.
+
+**What was wrong, and what is done.**
+
+- **D1, a page that had one save refused never saved again.** `missionConflict` was set in one place and cleared
+  nowhere, so TAKE OVER loaded the plan and the window in charge went on saving nothing. `loadMission` clears it now,
+  with the standing notice.
+- **D2, PLAN NOT SAVED was one banner.** It stands now: `#planPill` on the top bar and `#planBar` in the ALERTS card
+  (`planSaveSay`, `planSaveBarSay`, `planSaveCheck`), with since when and why, in the history once per fault. A save
+  that failed for a reason of the moment is sent again after `MISSION_SAVE_RETRY_MS` (5 s), not only at the next edit.
+- **D3, a save whose answer was lost was taken for a change from elsewhere.** Every save carries a name (`save_id`: the
+  tab's id and a count), which `save_mission` keeps with the plan (`_save_id`: a plain token of 48 characters at most)
+  and `load_mission` returns. Refused with a 409, the page reads the plan (`missionConflictOurs`): one carrying its own
+  save's name is its own, so it takes the revision and saves again. Any other is a conflict, which stands.
+- **S2, `resetPattern` hid whatever banner stood.** It hides the banner only when it holds no warning, or the punch's
+  own TRIMMED IN PART. **S14** is met in part: see the decisions.
+- **G1, a punch did not notice the drawing moved while the model read its chart.** `punchOut` takes `patPlaceKey()`
+  before the read and returns "again" if it differs after, so `punchNow` punches the drawing as it lies, with the
+  chart read for that place. The read in boxes already checked.
+- **S4, Edit, Punch all and Inverted replaced the card's area with nothing** when the area was not closed, or was kept
+  while the switch was on Pattern. `withCardKept` keeps the four variables themselves and puts them back; `editSurvey`
+  asks when the survey's own area would replace one nothing else holds.
+- **S8, a punch or an area discarded with no question.** One rule, `cardLoses`, with `cardAreaKept` (an area of the
+  list is in the list, a survey's own is in the plan). `clearBoundaryAsked`, `resetAsked`, `importBoundaryText` for
+  one area, `editSurvey` and `clearPlan` ask through it, always, the simulator included.
+
+**Decisions taken for him, each one line to change.** A change of Spacing, Direction, Align, Max depth or the survey
+window, a handle drag and the Pattern / Bounded switch still drop a punch unasked: the pattern and the area stay, one
+press makes the punch again, and a question on every drag would be worse than the loss. Reset asks for a punch or an
+edit and not for a pattern only drawn, which is what Reset is for. The one banner still carries instructions, results
+and refusals (S14); the rest of that belongs with step 4's steps strip. The retry is 5 s.
+
+**Checked.** `tests/plan_save.js` 10b and 15-15e, `tests/mission_store.py` 24, `tests/punch_boxes.js` 8a2-8a3,
+`tests/boundary_file.js` 10-10d, `tests/survey_table.js` 9f-9h; the pinned lists of `tests/host_page.js`,
+`tests/status_bar.js`, `tests/rec_pill.js` and `tests/lock_transit.js` name the new pill and bar. Proven by mutation on a sidecar copy: 62 seeded faults in the page, one at a time, all caught (one of them, an import that asks for ever, by the suite running out of time, and one, the retry taken out, by the suite's own setup naming it).
+Not checked in a running console: the suites drive the page's functions in a sandbox, and the pill, the bar and the
+questions have not been seen on the page.
+
 ## 2026-12-25 — A REVIEW OF BOUNDED SURVEY PLANNING, AND RUN ALL TILES MADE SAFE (its step 1)
 
 The operator, 2026-12-25: "Bounded survey planning is a high priority feature in the ASV-Console. It need vast

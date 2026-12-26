@@ -3388,6 +3388,12 @@ def _harbor_m(v):
 END_WAIT_MAX_MIN = 240
 
 
+def _save_id(v):
+    """The name a page gave its save, kept with the plan: a short plain token, or None. A page whose save was
+    refused for another revision reads it to tell its own save, the answer lost, from another window's."""
+    return v if isinstance(v, str) and 0 < len(v) <= 48 and all(c.isalnum() or c in "-_" for c in v) else None
+
+
 def _end_wait_min(v):
     """The plan's End wait, whole minutes (halves up, as the page rounds): what it holds if that is a number of minutes
     from 0 to END_WAIT_MAX_MIN, else 0 - no wait."""
@@ -4652,6 +4658,7 @@ def load_mission(refresh=True):
             "strikes": m.get("strikes") if isinstance(m.get("strikes"), list) else [],
             "passage": m.get("passage") if isinstance(m.get("passage"), dict) else None,
             "passage_hold": m.get("passage_hold") if isinstance(m.get("passage_hold"), dict) else None,
+            "save_id": _save_id(m.get("save_id")),      # the name of the save that wrote this plan (see _save_id)
             # the revision a page sends back with its next save - see save_mission (review #10)
             "rev": (m.get("rev") if isinstance(m.get("rev"), int) and not isinstance(m.get("rev"), bool)
                     and m.get("rev") >= 0 else 0),
@@ -4666,7 +4673,7 @@ def load_mission(refresh=True):
             "end_wait_min": 0, "end_wait": None,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
             "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
-            "rev": 0}
+            "save_id": None, "rev": 0}
     if refresh:
         _MISSION_CACHE = view
     return dict(view)
@@ -4745,6 +4752,7 @@ def save_mission(m):
         "passage": m.get("passage") if isinstance(m.get("passage"), dict) else None,   # the passage sailed (2026-10-12)
         # the hold a dropped passage left her at (2026-10-16): {lat, lon, run_seq, t}; carried in load_mission too
         "passage_hold": m.get("passage_hold") if isinstance(m.get("passage_hold"), dict) else None,
+        "save_id": _save_id(m.get("save_id")),      # the saving page's name for this save (see _save_id)
     }
     # ⚠ THE LOCK THE READS NOW HOLD TOO, the previous plan kept (_keep_previous_plan), a temp
     # file per writer, and the replace retried - review #5, see _read_mission_file. The revision is

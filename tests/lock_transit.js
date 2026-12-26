@@ -430,7 +430,7 @@ async function refusals() {
               && /if\(how\.lead && how\.lead\.length\) plan\.route = \[\.\.\.how\.lead/.test(goto) && /return true;\s*\}$/.test(goto)
               && /if\(supervising\(\)\) lockTick\(st\);/.test(on)
               && /<div class="lockbar" id="lockBar" style="display:none">[\s\S]{0,400}id="lk_go"[\s\S]{0,400}id="lk_cancel"/.test(H)
-              && /\["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#recBar", "#encbanner", "#note"\]/.test(H)
+              && /\["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#planBar", "#recBar", "#encbanner", "#note"\]/.test(H)
               && /function rebuildNogo\(\)\{[^\n]*\n  const feats = modelFeatures\(\);/.test(H) && /function nogoModelAt\(m\)\{\n  const feats = modelFeatures\(\);/.test(H)
               && /\$\("#lk_go"\)\.onclick = /.test(H) && /\$\("#lk_cancel"\)\.onclick = /.test(H)
               && /ENC_KEEP_PROPS = \([\s\S]{0,600}"CATGAT"\)/.test(PY),

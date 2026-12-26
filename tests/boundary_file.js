@@ -655,6 +655,7 @@ const pageWorld = (o) => {
     "const tileDirOf = () => null, bearingAtLat = (b) => b;",   // a tile's own line direction: tests/survey_tiles.js
     "const showBanner = (t) => w.banners.push(t), logClient = (k, d) => w.logs.push([k, d]);",
     "const fmtBrgRange = () => '045° · 2.00 km';",
+    "const cardLoses = () => '';",   // nothing on these cards to lose: the question is 10-10d's
     "const areaCardEnd = () => { w.cardEnds++; }, importAreaList = (n, t, r) => { w.lists.push(r.areas.length); (w.listArgs || (w.listArgs = [])).push([n, t, r]); return true; };",
     grab("openBoundaryFile"), grab("boundaryFilePicked"), grab("importBoundaryText"), grab("boundaryFilesPicked"), grab("importBoundaryFiles"),
     "return {openBoundaryFile, boundaryFilePicked, importBoundaryText, boundaryFilesPicked, importBoundaryFiles, st:() => ({boundary, boundaryHoles, boundaryClosed, surveyBounded, patClip, mode, hint: hintEl.textContent, file: fileEl.value})};",
@@ -1032,7 +1033,7 @@ const G = require(path.join(APP, "static", "js", "geodesy.js"));
 const SVS = require(path.join(APP, "static", "js", "surveys.js"));
 const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "clearBoundary", "importBoundaryText", "importBoundaryFiles", "importAreaList", "areaFileHash",
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
-  "areaLoadAsked", "areaLoad", "areaAdvance", "areaNo", "areaAct",
+  "areaLoadAsked", "areaLoad", "areaAdvance", "areaNo", "areaAct", "cardAreaKept", "cardLoses", "clearBoundaryAsked", "resetAsked",
   "areaReorderShortest", "areaListClear", "loadAreaList", "areaListOk", "saveAreaList", "saveAreaState", "postAreas",
   "renderAreaList", "commitPattern",
   // an area's holes and its file's spacing (2026-12-11): the page's own
@@ -1521,7 +1522,7 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
     redraw: /function renderSurveyTable\(\)\{\s+renderAreaList\(\);/.test(H) && /drawAreaList\(toScreen\);\s+drawBoundary\(toScreen\);/.test(H),
     // the commit names, tags and advances; the link ends where a survey's own area goes on the card, held through Punch all
     commit: /const fromArea = editing \|\| patOnly \? null : areaOnCard\(\);/.test(commit) && /if\(fromArea\)\{ areaList\.carry = carry; areaAdvance\(rec, fromArea\); \}/.test(commit),
-    edits: /areaCardEnd\(\);/.test(applyS) && /areaLinkHold\+\+;/.test(kept2) && /applySurveySettings\(\{\.\.\.keep, only: null, outline_m: null, outline_low_m: null\}\); areaLinkHold--;/.test(kept2),
+    edits: /areaCardEnd\(\);/.test(applyS) && /areaLinkHold\+\+;/.test(kept2) && /applySurveySettings\(\{\.\.\.keep, only: null, outline_m: null, outline_low_m: null\}\);\s+\(\{boundary, boundaryClosed, boundaryHoles, surveyBounded\} = area0\);\s+areaLinkHold--;/.test(kept2),
     reset: /areaList = null; areaPick = null; saveAreaList\(\);\s+try\{ await areaPostChain; \}catch\(e\)\{\}/.test(grab("resetMission")),
     // an area's holes (2026-12-11): an area drawn by hand has none; Reset and Clear take them off with the area
     handDrawn: /if\(!boundary\.length\) boundaryHoles = \[\];[^\n]*\n\s*boundary\.push\(\{lat:ll\.lat, lon:ll\.lon\}\);/.test(H),
@@ -1536,6 +1537,71 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
         + "drawn by hand starts with no holes, and Reset and Clear take them off with the area",
         () => Object.values(wiring).every(Boolean),
         () => Object.entries(wiring).filter(([, v]) => !v).map(([k]) => k).join(", ") || "all wired");
+
+  // ── 10-10d. A PRESS THAT DISCARDS ASKS FIRST, AND NAMES WHAT GOES (the review of 2026-12-25, S8) ──────────────────
+  {
+    const ring = () => [[43.06, -70.70], [43.06, -70.69], [43.07, -70.69], [43.07, -70.70]].map(([lat, lon]) => ({ lat, lon }));
+    const drawn = (o) => { const W = listWorld(o); W.api.set("boundary", ring()); W.api.set("closed", true); W.api.set("surveyBounded", true); return W; };
+    const asked = [];
+    const spy = (W) => { W.msgs = []; return W; };
+    // 10. Clear over an area nothing else holds
+    const C1 = drawn({ confirm: false }); const c1 = await C1.api.clearBoundaryAsked();
+    const C2 = drawn(); const c2 = await C2.api.clearBoundaryAsked();
+    const C3 = drawn(); C3.api.set("closed", false); const lose3 = C3.api.cardLoses({ punch: true, area: true });
+    const C4 = drawn(); C4.api.set("patClip", [[1]]); const lose4 = C4.api.cardLoses({ punch: true, area: true });
+    check("10. CLEAR ASKS BEFORE IT DELETES AN AREA NOTHING ELSE HOLDS: a no leaves the area on the card, a yes clears it; "
+          + "the question names the area and its corners - one still being drawn as that - and a punch with it",
+          () => c1 === false && C1.asks === 1 && C1.api.st().boundary.length === 4 && c2 === true && C2.asks === 1 && C2.api.st().boundary.length === 0
+                && C2.api.cardLoses({ punch: true, area: true }) === ""
+                && lose3 === "the survey area being drawn (4 corners so far)"
+                && lose4 === "the pattern's Punch Out and the survey area on the card (4 corners)",
+          () => JSON.stringify([c1, C1.asks, c2, C2.asks, lose3, lose4]));
+    // 10b. ... and not over one the list or a survey of the plan still holds
+    const L = listWorld({ confirm: false }); L.api.importBoundaryText("blocks.geojson", FILE4); await L.api.flush();
+    const onCard = L.api.st().boundary.length, loseL = L.api.cardLoses({ punch: true, area: true });
+    const l1 = await L.api.clearBoundaryAsked(), asksL = L.asks;
+    const L2 = listWorld({ confirm: false }); L2.api.importBoundaryText("blocks.geojson", FILE4); await L2.api.flush();
+    L2.api.set("patClip", [[1]]); const l2 = await L2.api.clearBoundaryAsked();
+    const Sv = drawn({ confirm: false }); Sv.api.st().mission.surveys.push({ id: "S1", no: 1, settings: { boundary: ring() } });
+    const sv = await Sv.api.clearBoundaryAsked();
+    // (... a survey's area of as many corners that is another area holds nothing of this one)
+    const Sw = drawn({ confirm: false }); Sw.api.st().mission.surveys.push({ id: "S1", no: 1, settings: { boundary: ring().map((q) => ({ lat: q.lat + 0.5, lon: q.lon })) } });
+    const sw = await Sw.api.clearBoundaryAsked();
+    check("10b. ... and an area the list still holds, or one a survey of the plan was drawn in, is cleared unasked - it is "
+          + "not lost; with a punch on the card the question is asked for the punch",
+          () => onCard >= 3 && loseL === "" && l1 === true && asksL === 0 && L.api.st().boundary.length === 0
+                && l2 === false && L2.asks === 1 && L2.api.st().boundary.length >= 3
+                && sv === true && Sv.asks === 0 && Sv.api.st().boundary.length === 0
+                && sw === false && Sw.asks === 1 && Sw.api.st().boundary.length === 4,
+          () => JSON.stringify([onCard, loseL, l1, asksL, l2, L2.asks, sv, Sv.asks]));
+    // 10c. a one-area import over an area nothing else holds
+    const I1 = drawn({ confirm: false }); const i1 = I1.api.importBoundaryText("job.kml", KML1); await tick(); await tick();
+    const i1s = I1.api.st().boundary.length;
+    const I2 = drawn(); const i2 = I2.api.importBoundaryText("job.kml", KML1); const i2mid = I2.api.st().boundary.length; await tick(); await tick();
+    const i2s = I2.api.st(), i2b = I2.banners.join(" ");
+    const I3 = listWorld({ confirm: false }); const i3 = I3.api.importBoundaryText("job.kml", KML1);
+    const I4 = drawn(); I4.api.importBoundaryText("blocks.geojson", FILE4);       // (a list asks its own question: 5f on)
+    check("10c. A ONE-AREA IMPORT ASKS BEFORE IT REPLACES AN AREA NOTHING ELSE HOLDS: nothing is imported until the answer "
+          + "(null); a no leaves the card as it was, a yes puts the file's area there; over an empty card it is imported "
+          + "at once, unasked",
+          () => i1 === null && I1.asks === 1 && i1s === 4 && !/IMPORTED/.test(I1.banners.join(" "))
+                && i2 === null && i2mid === 4 && I2.asks === 1 && /SURVEY AREA IMPORTED from job\.kml/.test(i2b) && i2s.boundaryClosed
+                && !sameRing(i2s.boundary, ring()) && i3 === true && I3.asks === 0,
+          () => JSON.stringify([i1, I1.asks, i1s, i2, i2mid, I2.asks, i2b.slice(0, 60), i3, I3.asks]));
+    // 10d. Reset
+    const R1 = drawn({ confirm: false }); R1.api.set("pat", { A: { lat: 1, lon: 1 }, B: { lat: 2, lon: 2 }, C: null, align: 0 }); R1.api.set("patClip", [[1]]);
+    const r1 = await R1.api.resetAsked(), r1n = R1.resets; R1.confirm = true; const r1y = await R1.api.resetAsked();
+    const R2 = drawn({ confirm: false }); R2.api.set("pat", { A: { lat: 1, lon: 1 }, B: { lat: 2, lon: 2 }, C: null, align: 0 });
+    const r2 = await R2.api.resetAsked();
+    const R3 = drawn({ confirm: false }); R3.api.st().mission.surveys.push({ id: "S1", no: 1, name: "Pier" }); R3.api.set("editingSv", "S1");
+    const lose5 = R3.api.cardLoses({ pattern: true, carried: true }); const r3 = await R3.api.resetAsked();
+    check("10d. RESET ASKS BEFORE IT DROPS A PUNCH OR AN EDIT, and resets on a yes; a pattern only drawn is what Reset is "
+          + "for, and goes unasked; the area is not named, for Reset leaves it",
+          () => r1 === false && r1n === 0 && r1y === true && R1.resets === 1 && R1.asks === 2
+                && r2 === true && R2.asks === 0 && R2.resets === 1
+                && /^the edit of /.test(lose5) && !/area/.test(lose5) && r3 === false && R3.asks === 1 && R3.resets === 0,
+          () => JSON.stringify([r1, r1n, r1y, R1.resets, R1.asks, r2, R2.asks, lose5, r3]));
+  }
 
   console.log("\n" + (fails ? fails + " CHECK(S) FAILED" : "all checks passed") + " (" + ran + ")");
   process.exit(fails ? 1 : 0);

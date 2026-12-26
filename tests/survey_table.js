@@ -433,6 +433,47 @@ function commit(w, lines, anchors) {
           + "no area comes back PATTERN, though the card was on Bounded with an area when its edit was pressed",
           () => w.surveyBounded === true && w4.editingSv === "S1" && w4.surveyBounded === false && !w4.boundaryClosed,
           () => JSON.stringify({ s1: w.surveyBounded, s4: w4.surveyBounded, closed4: w4.boundaryClosed }));
+    // 9f-9g. THE CARD'S AREA GOES WITH AN EDIT, SO THE EDIT ASKS (the review of 2026-12-25, S4): the survey brings its own
+    // area, and one on the card that nothing else holds - kept while the switch is on Pattern, or still being drawn -
+    // was replaced with no word unless a pattern was drawn too, and then the question named only the pattern
+    const RING9 = () => [P(-5, -5), P(50, -5), P(50, 120), P(-5, 120)];
+    const edit9 = async (set, answer) => { const v = pageWorldWithEnv(), x = v.w;
+      await commit(x, pattern(2, 100, 10, 0, 0), ANCH(0));
+      x.mission.surveys[0].settings = { boundary: [P(-5, -5), P(50, -5), P(50, 120)], max_depth_m: null, lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc" };
+      set(x); v.env.answer = answer; v.env.log.asked.length = 0;
+      await x.editSurvey("S1");
+      return { asked: v.env.log.asked.map((q) => q.msg), opts: v.env.log.asked.map((q) => q.opts && q.opts.always), ed: x.editingSv, n: x.boundary.length, closed: x.boundaryClosed }; };
+    const kept9 = await edit9((x) => { x.setBoundary(RING9()); x.surveyBounded = false; }, false);
+    const yes9 = await edit9((x) => { x.setBoundary(RING9()); x.surveyBounded = false; }, true);
+    const open9 = await edit9((x) => { x.setBoundary(RING9().slice(0, 2)); }, false);
+    const own9 = await edit9((x) => { x.setBoundary([P(-5, -5), P(50, -5), P(50, 120)]); x.surveyBounded = true; }, false);
+    const none9 = await edit9(() => {}, false);
+    check("9f. AN EDIT ASKS BEFORE IT REPLACES AN AREA NOTHING ELSE HOLDS: one kept on the card while the switch is on "
+          + "Pattern, or one still being drawn, with no pattern drawn - named with its corners; a no leaves the card as "
+          + "it was, a yes loads the survey with its own area",
+          () => kept9.asked.length === 1 && kept9.opts[0] === true
+                && kept9.asked[0] === "S1's drawing is loaded onto the card. It brings its own survey area, so the survey area on the card (4 corners) is DISCARDED too."
+                && kept9.ed === null && kept9.n === 4 && yes9.ed === "S1" && yes9.n === 3
+                && open9.asked.length === 1 && /so the survey area being drawn \(2 corners so far\) is DISCARDED too\.$/.test(open9.asked[0])
+                && open9.ed === null && open9.n === 2,
+          () => JSON.stringify([kept9, yes9, open9]));
+    check("9g. ... and not where nothing is lost: the card's area is the survey's own (the plan holds it), or there is none",
+          () => own9.asked.length === 0 && own9.ed === "S1" && none9.asked.length === 0 && none9.ed === "S1",
+          () => JSON.stringify([own9, none9]));
+    // 9h. PUNCH ALL AND INVERT LEAVE THE CARD'S AREA AS IT WAS: the settings they keep hold an area only while it bounds
+    // the lines, so one kept while the switch is on Pattern, or one being drawn, came back as none
+    const all9 = async (set) => { const v = pageWorldWithEnv(), x = v.w;
+      await commit(x, pattern(2, 100, 10, 0, 0), ANCH(0));
+      v.env.punch = () => ({ clip: pattern(2, 100, 10, 0, 0) });
+      const ring = set(x); const bounded = x.surveyBounded, closed = x.boundaryClosed;
+      await x.punchAll();
+      return x.boundary === ring && x.boundaryClosed === closed && x.surveyBounded === bounded && x.boundary.length === ring.length; };
+    const a9 = [await all9((x) => { const r = RING9(); x.setBoundary(r); x.surveyBounded = false; return r; }),
+                await all9((x) => { const r = RING9().slice(0, 2); x.setBoundary(r); x.surveyBounded = true; return r; }),
+                await all9((x) => { const r = RING9(); x.setBoundary(r); x.surveyBounded = true; return r; })];
+    check("9h. PUNCH ALL PUTS THE CARD'S AREA BACK AS IT WAS, whatever it was: kept while the switch is on Pattern, still "
+          + "being drawn (two corners), or bounding the lines - the same corners, closed or open, the switch where it stood",
+          () => a9.every(Boolean), () => JSON.stringify(a9));
   }
   {
     // the notes and the question - the env is reachable through a world built with its log kept
@@ -1441,7 +1482,7 @@ function buildWorld(env) {
     + "let pendingNext = null; const setPendingNext = (v) => { pendingNext = v; };\n"
     // THE AREAS FROM A FILE (2026-11-27): none here - the list, its rows and its link are tests/boundary_file.js's (5f-5k)
     + decl(/^let areaList = null, [^;]*;/m) + "\n" + "const renderAreaList = () => {};\n"
-    + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
+    + ["rocEsc", "depthRange", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses", "cardAreaKept", "cardLoses", "boundaryActive", "lineSetKey", "linePartContinues", "drawnLines", "lineNo", "lineCount",
        "committedPatternInfo", "surveySettingsNow", "applySurveySettings", "holesOf", "surveyById", "surveyFigures",
        "renderSurveyTable", "cardSurveyId", "surveysChanged", "editSurvey", "deleteSurvey", "moveSurveyRow",
        "renameSurvey", "emptyPunchRefusal", "isStepKey", "spdTxt", "spdAtTxt", "slowestSelectableKey", "punchRefusal", "patNoChartHere", "patPlaceKey", "punchUnfinishedSay", "patUnpunchedRuns", "patternWaypoints", "commitPattern", "invertChanged", "runMarks", "patDirectionMarks", "patDrawnOrder",

@@ -95,12 +95,17 @@ function grab(name) {
   for (;;) { const c = H[k]; if (c === "{") depth++; else if (c === "}") { depth--; if (!depth) break; } k++; }
   return H.slice(start, k + 1);
 }
-const DECL = ["^let missionRev = [^;]*;", "^let missionLoaded = [^;]*;", "^const MISSION_LOAD_RETRY_MS = [^;]*;"]
+// (with what a save that is not kept stands on, 2026-12-25: its declarations and the four functions that say it. The
+//  timed retry is handed to __retry, the suite's own, so that no check waits five seconds on a real clock.)
+const DECL = ["^let missionRev = [^;]*;", "^let missionLoaded = [^;]*;", "^const MISSION_LOAD_RETRY_MS = [^;]*;",
+              "^const MISSION_SAVE_RETRY_MS = [^;]*;", "^let missionSaveFault = [^;]*;"]
   .map((re) => {
     const m = H.match(new RegExp(re, "m"));
     if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
     return m[0];
-  }).join("\n");
+  }).join("\n") + "\n" + ["planSaveSay", "planSaveBarSay", "planSaveCheck", "missionConflictOurs"].map(grab).join("\n");
+const grabFlush = () => { const f = grab("flushMission"), g = f.replace("setTimeout(flushMission, MISSION_SAVE_RETRY_MS)", "__retry(flushMission, MISSION_SAVE_RETRY_MS)");
+                          if (g === f) throw new Error("test setup: flushMission's timed retry not found (renamed?)"); return g; };
 // The vessel's own waypoint radii and the two fields that show them (2026-11-30): loadMission and resetMission call
 // them - and loadMission takes a plan view's radius through radiusLoaded, the console's no-flag defaults beside it (the
 // review of 2026-11-30). Lifted when the page has them, so this suite still runs against a build from before them.
@@ -136,7 +141,10 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
   const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // its harbor speed and radius (2026-12-13): the REAL ones
-  const $ = () => ({ value: 0 }), SPEED_ROLES = [], V = {}, nogo = {};
+  const pels = {}, $ = (sel) => pels[sel] || (pels[sel] = { value: 0, style: {} }), SPEED_ROLES = [], V = {}, nogo = {};
+  const retries = [], __retry = (fn, ms) => { retries.push({ fn, ms }); return 1000 + retries.length; };
+  const clockHMS = (ms) => "12:00:00", alertCardTidy = () => { tidies++; }, recordAction = (k, t) => history.push([k, t]);
+  let tidies = 0; const history = [];
   // loadMission shows the radii as a vessel arriving does - never over the field being typed in (radiiShown(true)), so
   // it asks which has the focus: none here, but in 14g.
   const document = { activeElement: null };
@@ -145,7 +153,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // loadMission asks floorFollows after its Min depth (2026-11-09): the REAL one, which with no chart here (nogo has no
   // features) rebuilds nothing - tests/min_depth_floor.js 18 is its subject.
   // eslint-disable-next-line no-eval
-  const page = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+  const page = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
     + grab("floorFollows") + "\n" + RADII + "\n" + grab("holesOf") + "\n" + grab("loadMission") + "\n"
     + "return { saveMission, flushMission, loadMission, get: () => ({ missionRev, missionSaving, "
     + "missionSaveAgain, missionConflict, missionLoaded, surveyBounded }), setRev: (v) => { missionRev = v; }, "
@@ -192,11 +200,15 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const fc = page.flushMission();
   await settle();
   answer(n1, 409, { error: "the plan was changed from somewhere else after this page loaded it", rev: 14 });
+  await settle(); await settle();
+  // (the page asks the console whose plan it holds: another window's here - 15c is the page's own)
+  const asked409 = calls.length - n1 === 2 && calls[n1 + 1].url === "/api/mission" && calls[n1 + 1].body === null;
+  if (asked409) answer(n1 + 1, 200, { waypoints: [], lines: [], rev: 14, save_id: "another-3" });
   await within(fc);
   const stopped = page.flushMission();
   await settle();
   await within(stopped);
-  const after409 = calls.length - n1;
+  const after409 = calls.length - n1 - (asked409 ? 1 : 0);
   check("3. a save REFUSED as stale is said plainly - edits here are not being kept, reload - and the page stops saving",
         () => page.get().missionConflict === true && after409 === 1
               && /PLAN NOT SAVED/.test(banners.join(" ")) && /NOT being kept/.test(banners.join(" "))
@@ -205,7 +217,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
 
   // 4. Any other failure is said too, and the next edit tries again. A fresh page: the one above
   // has stopped saving, which is what check 3 wants of it.
-  const page2 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+  const page2 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
     + "return { flushMission, get: () => ({ missionRev, missionConflict }), setRev: (v) => { missionRev = v; }, "
     + "setLoaded: (v) => { missionLoaded = v; } }; })()");
   page2.setLoaded(true);
@@ -272,7 +284,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const HOLES5c = [[{ lat: 43.002, lon: -70.698 }, { lat: 43.002, lon: -70.696 }, { lat: 43.003, lon: -70.696 }]];
   boundary = AREA.slice(); boundaryClosed = true; boundaryHoles = HOLES5c;
   // (a fresh page: the first one stopped saving at check 3, as that check wants)
-  const page5c = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+  const page5c = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
     + "return { flushMission, setLoaded: (v) => { missionLoaded = v; }, setRev: (v) => { missionRev = v; } }; })()");
   page5c.setLoaded(true);
   page5c.setRev(39);
@@ -300,7 +312,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
 
   // 6. The debounce is kept: a burst of edits is ONE save, 400 ms after the last.
   const n3 = calls.length;
-  const page3 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+  const page3 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
     + "return { saveMission, setLoaded: (v) => { missionLoaded = v; } }; })()");
   page3.setLoaded(true);
   page3.saveMission(); page3.saveMission(); page3.saveMission();
@@ -315,7 +327,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // ── 7-8c. NEVER A PLAN THIS PAGE DID NOT LOAD (review #11) ───────────────────────────────────
   // A page whose load failed - the console still starting, the plan file locked for a moment - carried on
   // with an EMPTY plan, and its first edit saved that over the real one.
-  const page4 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n"
+  const page4 = eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
     + "return { flushMission }; })()");
   banners.length = 0;
   const n4 = calls.length;
@@ -327,9 +339,9 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const timers = [];
   const els = { "#encbanner": { textContent: "", style: { display: "none" } } };
   const loadingPage = () => eval("(function(){ const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };"
-    + " const clearTimeout = () => {}; const $ = (sel) => els[sel] || { value: 0 };"
+    + " const clearTimeout = () => {}; const $ = (sel) => els[sel] || { value: 0, style: {} };"
     + " const showBanner = (t) => { banners.push(t); els['#encbanner'].textContent = t; els['#encbanner'].style.display = 'block'; };\n"
-    + DECL + "\n" + grab("saveMission") + "\n" + grab("flushMission") + "\n" + grab("floorFollows") + "\n" + RADII + "\n"
+    + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n" + grab("floorFollows") + "\n" + RADII + "\n"
     + grab("holesOf") + "\n" + grab("loadMission") + "\n"
     + "return { loadMission, flushMission, get: () => ({ missionLoaded, missionRev }) }; })()");
   const page5 = loadingPage();
@@ -383,7 +395,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // remainder was not asked about either. Each is driven with the answer NO, then YES.
   const asked = [];
   let answerYes = false;
-  const guiConfirm = (title, msg, opts) => { asked.push({ title, opts: opts || {} }); return Promise.resolve(answerYes); };
+  const guiConfirm = (title, msg, opts) => { asked.push({ title, msg, opts: opts || {} }); return Promise.resolve(answerYes); };
   const posted = [], commanded = [], replaced = [], listSaves = [];
   // (the areas imported from a file - THE AREAS FROM A FILE, 2026-11-27 - go with the plan: forgotten, and that written)
   const resetPage = eval("(function(){ let mission = { waypoints: [{ lat: 1, lon: 2 }], lines: [] }, boundary = [], "
@@ -426,7 +438,9 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
     + "let routeGone = null;\n" + grab("giveUpRoute") + "\n"
     // a cleared plan takes the pending hold with it (sequenced surveys 3b) - the hold's Continue is tests/survey_table.js
     + "const setPendingHold = () => {}, setPendingNext = () => {};\n"
-    + grab("clearPlan") + "\nreturn { clearPlan, plan: () => mission, gone: () => routeGone,"
+    // what the Survey card would lose with it (cardLoses: tests/boundary_file.js 10-10d) - nothing, until 10b says so
+    + "let cardLose = ''; const cardLoses = (o) => (o && o.pattern && !o.carried ? cardLose : 'asked wrongly');\n"
+    + grab("clearPlan") + "\nreturn { clearPlan, plan: () => mission, gone: () => routeGone, lose: (t) => { cardLose = t; },"
     + " empty: () => { mission = { waypoints: [], lines: [] }; } }; })()");
   const q0 = asked.length;
   answerYes = false;
@@ -447,6 +461,25 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
         () => clearNo.q && clearNo.q.title === "Clear the plan" && clearNo.q.opts.always === true && clearNo.kept === 2
               && clearNo.saves === 0 && clearYes.cleared && clearYes.saves === 1 && asked.length === q1 && saves.length === 2,
         () => "no: " + JSON.stringify(clearNo) + "; yes: " + JSON.stringify(clearYes) + "; empty asked " + (asked.length - q1));
+
+  // 10b. ... and what goes from the Survey card with it (the review of 2026-12-25)
+  const plainMsg = clearNo.q && clearNo.q.msg;
+  clearPage.empty(); clearPage.lose("the pattern's Punch Out");
+  const q1b = asked.length, s1b = saves.length;
+  answerYes = false;
+  await within(clearPage.clearPlan());
+  const loseQ = asked[q1b], loseNoSaves = saves.length - s1b;
+  answerYes = true;
+  await within(clearPage.clearPlan());
+  clearPage.lose("");
+  check("10b. ... and it names what goes from the Survey card with the plan - a punch, an edit, a pattern being drawn - "
+        + "and asks for that alone over an empty plan, where it had asked nothing; with nothing there the words are as "
+        + "they were",
+        () => loseQ && loseQ.title === "Clear the plan" && loseQ.opts.always === true
+              && / On the Survey card, the pattern's Punch Out is discarded too\.$/.test(loseQ.msg) && loseNoSaves === 0
+              && asked.length === q1b + 2 && saves.length === s1b + 1
+              && /mission\.json\.bak1\.$/.test(plainMsg || ""),
+        () => JSON.stringify([loseQ, loseNoSaves, asked.length - q1b, saves.length - s1b, plainMsg]));
 
   const dropPage = eval("(function(){ let guardHeld = { route: [1, 2, 3], idx: 1 }; const guardLevel = 'hold', clearance = {};"
     + " const guardHeldOffer = () => guardHeld, flashNote = () => {}, renderGuardBar = () => {};\n"
@@ -809,6 +842,96 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
           + "no field focused both show the plan's at once",
           () => JSON.stringify(seen) === JSON.stringify(want),
           () => JSON.stringify(seen));
+  }
+
+  // ── A SAVE THAT IS NOT KEPT STANDS, IS TRIED AGAIN, AND A PLAN LOADED AGAIN SAVES AGAIN (the review of 2026-12-25) ──
+  {
+    const mk = () => eval("(function(){ " + DECL + "\n" + grab("saveMission") + "\n" + grabFlush() + "\n"
+      + grab("floorFollows") + "\n" + RADII + "\n" + grab("holesOf") + "\n" + grab("loadMission") + "\n"
+      + "return { flushMission, loadMission, get: () => ({ missionRev, missionConflict, missionSaveFault, missionSaveIds }), "
+      + "setRev: (v) => { missionRev = v; }, setLoaded: (v) => { missionLoaded = v; } }; })()");
+    const none = { style: {} }, bar = () => pels["#planBar"] || none, pill = () => pels["#planPill"] || none;
+    const ans = (i, st, j) => { if (calls[i] && calls[i].resolve) answer(i, st, j); };      // (a save a fault never sent has no answer to give)
+    const fresh = () => { delete pels["#planBar"]; delete pels["#planPill"]; retries.length = 0; history.length = 0; banners.length = 0; const P = mk(); P.setLoaded(true); P.setRev(30); return P; };
+    const send = async (P, status, json) => { const n = calls.length, f = P.flushMission(); await settle(); answer(n, status, json); await settle(); await settle(); return [n, f]; };
+
+    // 15. a failure of the moment: the bar and the pill stand, a retry is set, and a save that is kept takes them down
+    const P = fresh();
+    const [, f1] = await send(P, 503, { error: "the plan could not be saved: the file is held" }); await within(f1);
+    const up = [bar().style.display, bar().textContent, pill().style.display, pill().textContent, pill().title, retries.length, retries[0] && retries[0].ms, history.length];
+    const n1 = calls.length; if (retries[0]) retries[0].fn(); await settle();
+    const again = calls.length - n1; ans(n1, 200, { ok: true, rev: 31 }); await settle(); await settle();
+    const down = [bar().style.display, bar().textContent, pill().style.display, P.get().missionSaveFault, P.get().missionRev];
+    check("15. A SAVE THE CONSOLE DID NOT TAKE STANDS ON THE PAGE AND IS SENT AGAIN: a red bar in the ALERTS card and a pill on "
+          + "the top bar, with since when and why, in the history once; the save is set to go again in 5 s, not only at the next "
+          + "edit; and the save that is kept takes both down",
+          () => up[0] === "block" && up[1] === "⚠ PLAN NOT SAVED since 12:00:00 — the plan could not be saved: the file is held. Your edits are held on this page, and the console is asked again every 5 s."
+                && up[2] === "" && up[3] === "⚠ PLAN NOT SAVED" && up[4] === up[1] + "\nMore: Operations manual 9.8 Committing"
+                && up[5] === 1 && up[6] === 5000 && up[7] === 1 && again === 1
+                && down[0] === "none" && down[1] === "" && down[2] === "none" && down[3] === null && down[4] === 31,
+          () => JSON.stringify([up, again, down]));
+
+    // 15b. the same failure twice: said once in the history, its start kept; no answer at all is said as that
+    const Q = fresh();
+    const [, q1] = await send(Q, 503, { error: "x" }); await within(q1);
+    const since1 = (Q.get().missionSaveFault || {}).since; const tid = tidies;
+    const [, q2] = await send(Q, 503, { error: "x" }); await within(q2);
+    fetchFails = true; await within(Q.flushMission()); fetchFails = false;
+    check("15b. ... while it lasts it is one fault: its start is kept and the same words are in the history once; a console "
+          + "that does not answer is said as that, a retry set each time",
+          () => since1 > 0 && Q.get().missionSaveFault.since === since1 && history.length === 2 && tidies === tid + 1
+                && /the console did not answer\. Your edits are held/.test(bar().textContent) && retries.length === 3,
+          () => JSON.stringify([history.length, tidies - tid, bar().textContent, retries.length]));
+
+    // 15c. refused for another revision, and the plan the console holds carries this page's own save name
+    const R = fresh();
+    const [r0, rf] = await send(R, 409, { error: "the plan was changed from somewhere else", rev: 31 });
+    const mine = calls[r0].body.save_id, askedGet = calls.length - r0 === 2 && calls[r0 + 1].body === null;
+    ans(r0 + 1, 200, { waypoints: [], lines: [], rev: 31, save_id: mine }); await settle(); await settle();
+    const resent = calls.length - r0 === 3 ? calls[r0 + 2].body : null;
+    if (resent) answer(r0 + 2, 200, { ok: true, rev: 32 });
+    await within(rf); await settle();
+    check("15c. A SAVE WHOSE ANSWER WAS LOST IS NOT A CHANGE FROM ELSEWHERE: every save names itself; refused for another "
+          + "revision the page asks the console for the plan, and one carrying its own save's name is its own - the revision "
+          + "is taken, the save goes again against it, the page goes on saving and nothing stands",
+          () => /^[A-Za-z0-9_-]{1,48}$/.test(mine) && askedGet && resent && resent.rev === 31 && resent.save_id !== mine
+                && R.get().missionConflict === false && R.get().missionRev === 32 && R.get().missionSaveFault === null && banners.length === 0,
+          () => JSON.stringify([mine, askedGet, resent && [resent.rev, resent.save_id], R.get().missionConflict, R.get().missionRev, banners]));
+
+    // 15d. ... and another window's plan, a plan with no name, or an answer that is no plan: a real conflict, standing
+    const conflict = async (getStatus, getJson) => { const C = fresh(); const [c0, cf] = await send(C, 409, { error: "the plan was changed from somewhere else", rev: 31 });
+      ans(c0 + 1, getStatus, typeof getJson === "function" ? getJson(calls[c0].body.save_id) : getJson); await within(cf); await settle();
+      const n = calls.length, f = C.flushMission(); await settle();
+      const sent = calls.length - n; if (sent) ans(n, 200, { ok: true, rev: 99 });
+      await within(f); await settle();
+      return [C.get().missionConflict, sent, bar().style.display, bar().textContent, retries.length, C.get().missionRev]; };
+    const other = await conflict(200, { waypoints: [], lines: [], rev: 31, save_id: "another-9" });
+    const unnamed = await conflict(200, { waypoints: [], lines: [], rev: 31 });
+    // (its own name on an answer that is a refusal, or with no revision beside it, proves nothing either)
+    const noPlan = await conflict(503, (mine) => ({ error: "no", rev: 31, save_id: mine })), noRev = await conflict(200, (mine) => ({ waypoints: [], save_id: mine }));
+    check("15d. ... while a plan another window saved, one with no name, an answer that is no plan or one with no revision "
+          + "is a real conflict: the page stops saving, no retry is set, and the bar STANDS saying so and what to do",
+          () => [other, unnamed, noPlan, noRev].every((x) => x[0] === true && x[1] === 0 && x[2] === "block" && x[4] === 0 && x[5] === 30
+                && x[3] === "⚠ PLAN NOT SAVED since 12:00:00 — the plan was changed from somewhere else. This page has stopped saving, and edits made on it are not kept. Reload it, or press TAKE OVER, to pick up the plan the console holds."),
+          () => JSON.stringify([other, unnamed, noPlan, noRev]));
+
+    // 15e. the plan loaded again (TAKE OVER's loadMission): the page saves again
+    const T = fresh();
+    const [t0, tf] = await send(T, 409, { error: "the plan was changed from somewhere else", rev: 31 });
+    ans(t0 + 1, 200, { waypoints: [], lines: [], rev: 31, save_id: "another-9" }); await within(tf); await settle();
+    const stood = [T.get().missionConflict, bar().style.display];
+    const nL = calls.length, lf = T.loadMission(); await settle();
+    answer(nL, 200, { waypoints: [{ lat: 44.9, lon: -67.0 }], lines: [], rev: 31, completion: "rth" }); await within(lf); await settle();
+    const loaded = [T.get().missionConflict, T.get().missionSaveFault, bar().style.display, T.get().missionRev];
+    const nS = calls.length, sf = T.flushMission(); await settle();
+    const savedAgain = calls.length - nS === 1 ? calls[nS].body.rev : "(no save)";
+    if (calls.length - nS === 1) answer(nS, 200, { ok: true, rev: 32 });
+    await within(sf);
+    check("15e. A PLAN LOADED AGAIN IS THE CONSOLE'S, AND THE PAGE SAVES AGAIN: after a conflict that stood, loadMission - "
+          + "TAKE OVER's - takes the bar down and the next edit is saved against the revision loaded",
+          () => stood[0] === true && stood[1] === "block" && loaded[0] === false && loaded[1] === null && loaded[2] === "none" && loaded[3] === 31
+                && savedAgain === 31 && T.get().missionRev === 32,
+          () => JSON.stringify([stood, loaded, savedAgain]));
   }
 
   __finished = true;

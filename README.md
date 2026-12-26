@@ -2305,8 +2305,12 @@ plain. `tests/path_card.js` 15.
    carries a **revision**: every save bumps it and the page sends back the one it holds, so a
    page whose copy is older than the plan on disk - another tab, or a window left open - is
    refused rather than writing over the newer plan, and it says **PLAN NOT SAVED** and stops
-   saving until it is reloaded. Any other failed save is said too and retried with the next
-   change. A page that could not LOAD the plan - the console still starting, the file locked for a
+   saving until it is reloaded or TAKE OVER loads the plan again. Any other failed save is sent again
+   every 5 s. While a save is not kept a red **PLAN NOT SAVED** pill and a bar on the ALERTS card stand.
+   A save whose answer was lost is told from another window's by the name each save carries (`save_id`).
+   A press that would discard work on the Survey card asks first and names what goes: Reset over a punch or
+   an edit, the Area row's Clear and a one-area import over a punch or an area nothing else holds, an edit
+   whose own area would replace such an area, and CLR PLAN (`cardLoses`, `tests/boundary_file.js` 10-10d). A page that could not LOAD the plan - the console still starting, the file locked for a
    moment - saves nothing until it has, says **PLAN NOT LOADED**, and tries again every 3 s, so an
    empty page can never be saved over a real plan. And what destroys work asks first even in the
    simulator, where every other confirmation answers itself: **Reset**, **CLR PLAN** (naming what it

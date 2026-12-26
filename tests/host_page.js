@@ -621,21 +621,21 @@ const UNWATCHED = ", and no clearance guard or speed governor watched her meanwh
 
   const cardStart = H.indexOf('<div class="vcard alertcard" id="alertCard">'), cardEnd = H.indexOf("\n  </div>\n", cardStart);
   const CARD = H.slice(cardStart, cardEnd);
-  // the top bar as it stands without them: every id in it, in order, and its 20 pills (26 until 2026-12-24, when her
+  // the top bar as it stands without them: every id in it, in order, and its 21 pills, PLAN NOT SAVED the newest (26 until 2026-12-24, when her
   // speed, heading, course, pitch and roll went to the Navigation card and the energy pill to the Engineering card)
   const TOP_IDS = "portSel,vesselSel,dot,linktext,p_autonomy,autonomy,ctlReopen,cardsSwap,tideWin,wxWin,curWin,buildPill,diskPill,"
-    + "supPill,recPill,prevLogPill,p_pos,p_home,p_wpt,unitsPill,p_units,p_time";
+    + "planPill,supPill,recPill,prevLogPill,p_pos,p_home,p_wpt,unitsPill,p_units,p_time";
   const TOP = (H.match(/<div class="topbar">[\s\S]*?\n  <div class="controls">/) || [""])[0];
   const topIds = [...TOP.matchAll(/ id="([A-Za-z_]+)"/g)].map((m) => m[1]);
   check("10b. the two bars are in the ALERTS card, after the lock bar and before the recorder's, hidden until raised, red and "
-        + "amber, and surfaces 'Nothing standing' gives way to; NO new pill on the top bar - its ids and its 20 pills are what "
+        + "amber, and surfaces 'Nothing standing' gives way to; NO new pill on the top bar - its ids and its 21 pills are what "
         + "they were",
         () => /id="lockBar"[\s\S]*<div class="awakebar" id="awakeBar"><\/div>\s*<div class="batterybar" id="batteryBar"><\/div>\s*(<!--[\s\S]*?-->\s*)?<div class="recbar" id="recBar">/.test(CARD)
               && (H.match(/id="awakeBar"/g) || []).length === 1 && (H.match(/id="batteryBar"/g) || []).length === 1
               && /\.awakebar\{[^}]*background:var\(--bad\)[^}]*display:none;\}/.test(H)
               && /\.batterybar\{[^}]*background:var\(--warn\)[^}]*display:none;\}/.test(H)
               && /"#awakeBar", "#batteryBar"/.test(grab("alertCardTidy"))
-              && topIds.join(",") === TOP_IDS && (TOP.match(/class="pill/g) || []).length === 20,
+              && topIds.join(",") === TOP_IDS && (TOP.match(/class="pill/g) || []).length === 21,
         () => "in the card: " + /id="awakeBar"/.test(CARD) + "/" + /id="batteryBar"/.test(CARD) + "; the top bar: "
               + topIds.length + " ids, " + (TOP.match(/class="pill/g) || []).length + " pills");
 

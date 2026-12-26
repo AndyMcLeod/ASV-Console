@@ -496,7 +496,7 @@ async function check18() {
   const plan = (min_depth_m) => ({ waypoints: [], lines: [], buffer_m: 3, min_depth_m, rev: 1 });
   // (chartInk and inkFoldNow, 2026-11-14: rebuildNogo records what it folded - a read that changes nothing rebuilds nothing)
   const DECL = ["^let missionRev = [^;]*;", "^let missionLoaded = [^;]*;", "^const MISSION_LOAD_RETRY_MS = [^;]*;",
-                "^const NOGO_RETRY_MS = [^;]*;", "^let chartInk = [^;]*;"].map((re) => {
+                "^const NOGO_RETRY_MS = [^;]*;", "^let chartInk = [^;]*;", "^let missionSaveFault = [^;]*;"].map((re) => {
     const m = H.match(new RegExp(re, "m"));
     if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
     return m[0];
@@ -714,7 +714,7 @@ async function check19() {
   const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
   const DECL = ["^let vesselBusy = [^;]*;", "^let vesselAskedAt = [^;]*;", "^const VESSEL_ASK_MS = [^;]*;",
                 "^let vesselRestartRead = [^;]*;",
-                "^const NOGO_RETRY_MS = [^;]*;", "^let chartInk = [^;]*;"].map((re) => {
+                "^const NOGO_RETRY_MS = [^;]*;", "^let chartInk = [^;]*;", "^let missionSaveFault = [^;]*;"].map((re) => {
     const m = H.match(new RegExp(re, "m"));
     if (!m) throw new Error("test setup: declaration " + re + " not found (renamed?)");
     return m[0];

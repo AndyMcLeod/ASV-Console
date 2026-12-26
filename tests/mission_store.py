@@ -1906,6 +1906,24 @@ check("23b. AN AREA'S HOLES ARE RECORDED SHORT: the plan's own and each survey's
       "%s; bare %s; none %s" % (json.dumps(rec23b)[:200], json.dumps(rec23b_bare), json.dumps(rec23b_none)))
 
 
+# 24. A save's own name is kept with the plan (the review of 2026-12-25): the page that sent it reads it back to tell
+# its own save, the answer lost, from another window's.
+_C.save_mission(dict(PLAN, save_id="ab12cd34-7"))
+named24 = _C.load_mission().get("save_id")
+odd24 = []
+for bad in (7, True, "", "x" * 49, "a b", "a/b", None, ["a"]):
+    _C.save_mission(dict(PLAN, save_id=bad))
+    odd24.append(_C.load_mission().get("save_id"))
+_C.save_mission(dict(PLAN, save_id="x" * 48))
+long24 = _C.load_mission().get("save_id")
+_C.save_mission(PLAN)
+check("24. A SAVE'S OWN NAME IS KEPT WITH THE PLAN AND READ BACK WITH IT: a short plain token is kept, 48 characters at "
+      "most; a number, a boolean, an empty or longer text, one with a space or a slash, a list or none is kept as none; "
+      "and a save that names none leaves none",
+      named24 == "ab12cd34-7" and odd24 == [None] * 8 and long24 == "x" * 48 and _C.load_mission().get("save_id") is None,
+      "%r %r %r" % (named24, odd24, long24 and len(long24)))
+
+
 # 10. None of it touched the operator's own plan.
 check("10. nothing in this suite wrote, replaced or removed the app directory's own plan files",
       not _WRITES_TO_APP, "; ".join(_WRITES_TO_APP[:3]) or "no write named them")

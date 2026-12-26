@@ -829,6 +829,42 @@ const last = (a) => a[a.length - 1];
                 && far.log.refresh[0].bbox.E >= -69.5 && far.get().patClip && far.get().punchOwn === null
                 && w.get().punchOwn === null && /nogo band coastal/.test(last(far.log.hints.filter((h) => /^Punched:/.test(h)))),
           () => "boxes asked " + w.log.enc.length + " / " + far.log.enc.length + ", the model read " + w.log.refresh.length + " / " + far.log.refresh.length);
+    // ── the review of 2026-12-25 (G1): the drawing moved while the model read its chart ──────────────────────────
+    {
+      const g = makeWorld({ enc: () => { throw new Error("asked"); } });
+      const MOVED = { W: -69.60, S: 42.30, E: -69.50, N: 42.36 };          // 0.1° north of SMALL: not in SMALL's read
+      linesOver(g, SMALL, 500);
+      g.HOOK.refresh = async (pt, bbox) => {
+        if (g.log.refresh.length === 1) linesOver(g, MOVED, 500);          // dragged while the first read was out
+        Object.assign(S.nogo, { bbox, features: [land("M3", -69.56, 42.32, -69.55, 42.33)], ready: true }); };
+      await g.punchNow();
+      const r = g.log.refresh, clip = g.get().patClip || [];
+      const lats = clip.flatMap((sg) => sg.map((q) => q.lat));
+      // ... and one that stays where it lay is punched on its one read, as ever
+      const still = makeWorld({ enc: () => { throw new Error("asked"); } });
+      linesOver(still, SMALL, 500);
+      still.HOOK.refresh = async (pt, bbox) => { Object.assign(S.nogo, { bbox, features: [land("M2", -69.56, 42.22, -69.55, 42.23)], ready: true }); };
+      await still.punchNow();
+      check("8a2. A DRAWING MOVED WHILE THE MODEL READ ITS CHART IS NOT CUT AGAINST THAT READ: the punch is made again of "
+            + "the drawing as it lies now - the chart read a second time, over the new place - and its runs are the new "
+            + "drawing's, cut round the land read there; it had cut the new lines against the old place's read, clear "
+            + "where nothing was read. A drawing that did not move is punched on its one read",
+            () => r.length === 2 && r[1].bbox.N > r[0].bbox.N + 0.05 && r[0].bbox.N < MOVED.S && clip.length > 5
+                  && Math.min(...lats) >= MOVED.S - 0.01 && Math.max(...lats) <= MOVED.N + 0.01
+                  && still.log.refresh.length === 1 && (still.get().patClip || []).length > 5,
+            () => "reads " + r.length + " (" + r.map((x) => x.bbox.S.toFixed(2) + ".." + x.bbox.N.toFixed(2)).join(", ") + "), runs " + clip.length
+                  + ", lat " + (lats.length ? Math.min(...lats).toFixed(3) + ".." + Math.max(...lats).toFixed(3) : "none") + "; still: " + still.log.refresh.length);
+      // ── S2: Reset, Add to plan and the rest take down the pattern's own banner and no other warning ──
+      const b = g.$("#encbanner");
+      const after = (text) => { b.textContent = text; b.style.display = "block"; g.resetPattern(); return b.style.display; };
+      const kept = ["⚠ PLAN NOT SAVED — x", "⚠ UPLOAD REFUSED — the plan starts 60 km from her", "⚠ AVOIDING a vessel"].map(after);
+      const gone = ["Punched: 12 runs", "3 join(s) have no clean turn", "⚠ TRIMMED IN PART: 2 lines run through water not read", ""].map(after);
+      check("8a3. A RESET OF THE PATTERN TAKES DOWN THE PATTERN'S OWN BANNER AND NO OTHER WARNING: PLAN NOT SAVED, an "
+            + "Upload's refusal and the guard's alarm stand through it; a punch's summary, its turn notice and TRIMMED IN "
+            + "PART go with the drawing they were about",
+            () => kept.every((d) => d === "block") && gone.every((d) => d === "none"),
+            () => JSON.stringify([kept, gone]));
+    }
     // 2.05 degrees east of the model's box: the survey alone is 0.1 degree, joined to the water read it is 2.3
     const EAST = { W: -67.60, S: 42.20, E: -67.50, N: 42.26 };
     const v = makeWorld({ enc: serve([land("L-e", -67.56, 42.22, -67.54, 42.24), deep("D-sea", -68, 42, -67, 43, "enc_general")]) });

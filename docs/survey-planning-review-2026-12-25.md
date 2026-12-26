@@ -180,6 +180,12 @@ landed; T6 and T7 are left for step 6.
 red PLAN NOT SAVED pill stands while the page holds an unsaved edit, with a timed retry. Notices that must stand get a
 place of their own that no reset or later banner clears. A punch is dropped if the drawing changed while the chart was
 read. One rule, in one function, for every press that discards a punch or an area: ask, and name what goes. Two sessions.
+This step has landed, with two things left as they were. The one banner (S14) still carries instructions, results and
+refusals: PLAN NOT SAVED has a place of its own now and a reset of the pattern leaves other warnings standing, and the
+rest belongs with step 4's steps strip. And a change of Spacing, Direction, Align, Max depth or the survey window, a
+handle drag and the Pattern and Bounded switch still drop a punch without a question (S8): the pattern and the area
+stay and one press makes the punch again, so a question on each would cost more than it saved. That is the
+operator's to change.
 
 **Step 3. Tiles that keep their record (D4, D5, D6, D7, S5, S6, D13).** The console keeps which surveys were flown,
 beside the plan, and the page writes it. A tile can be marked surveyed or not by hand. Tile again counts only what it

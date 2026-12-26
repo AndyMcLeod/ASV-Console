@@ -306,7 +306,19 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   way she was sent (`TILE_REST_BEHAVIORS`); held by the guard, an escape, a Hold or a passage nothing is sent
   (`tileRunNow`'s `held`); the count is dropped on every pass that does not count it; a stop or an E-STOP seen on the
   frame turns it off, whoever gave it (`cut`, `estop`); it waits for another command in hand; and a tile past 50 km
-  turns it off in words (`tests/tile_card.js` 12o-12t; merged to master at his word). Steps 2 to 6 wait on his word.
+  turns it off in words (`tests/tile_card.js` 12o-12t; merged to master at his word). Steps 3 to 6 wait on his word.
+- **2026-12-25: the review's step 2, nothing lost without a word** (on `fix/nothing-lost-silently`, not merged: it
+  waits on his word). **A save that is not kept stands and is sent again**: a red PLAN NOT SAVED pill and a bar on
+  the ALERTS card, a retry every 5 s, and a plan loaded again (TAKE OVER) saves again; each save names itself
+  (`save_id`, kept with the plan) so a save whose answer was lost is not taken for another window's
+  (`planSaveSay`, `missionConflictOurs`, `tests/plan_save.js` 15-15e, `tests/mission_store.py` 24). **A pattern moved
+  while the model reads its chart is punched again** as it lies, and a reset of the pattern takes down the pattern's
+  own banner and no other warning (`tests/punch_boxes.js` 8a2-8a3). **A press that discards work on the Survey card
+  asks first and names what goes**, by one rule (`cardLoses`, `cardAreaKept`): Clear, a one-area import, Reset over a
+  punch or an edit, an edit over an area nothing else holds, CLR PLAN; Punch all and Inverted put the card's area back
+  as it was (`tests/boundary_file.js` 10-10d, `tests/survey_table.js` 9f-9h, `tests/plan_save.js` 10b). A change of
+  Spacing, Direction, Align, Max depth or the window, a handle drag and the Pattern / Bounded switch still drop a
+  punch unasked: his to change.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

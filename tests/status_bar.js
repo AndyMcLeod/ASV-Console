@@ -141,7 +141,7 @@ const idsIn = (html) => [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 // ── 2-3. what each row holds ──────────────────────────────────────────────────────────
 // cardsSwap beside ctlReopen (2026-10-18): one or the other shows - reopen a controls window gone, swap with one open
 const GROUP = ["portSel", "vesselSel", "dot", "linktext", "p_autonomy", "autonomy", "ctlReopen", "cardsSwap", "tideWin", "wxWin",
-               "curWin", "buildPill", "diskPill", "supPill", "recPill", "prevLogPill"];
+               "curWin", "buildPill", "diskPill", "planPill", "supPill", "recPill", "prevLogPill"];
 const LIVE = ["p_pos", "p_home", "p_wpt", "unitsPill", "p_units", "p_time"];
 // the readings that left the bar for the Navigation and Engineering cards (the operator, 2026-12-24)
 const MOVED = ["p_sog", "p_hdg", "p_cog", "p_pitch", "p_roll", "battPill", "p_batt_k", "p_batt"];
