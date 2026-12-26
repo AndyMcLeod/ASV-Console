@@ -343,8 +343,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the Path planning card stands right of it (290 px); the ROC and Tiles cards open clear of both. Every `#pathPanel`
   CSS rule has a `#surveyPanel` twin on the next line (`tests/path_card.js` 1f-1g, 2h-2j, 13, 14b,
   `tests/nogo_key.js` 6).
-- **2026-12-26: the Survey card's steps strip** (the operator: "Start the steps strip"; on `feat/survey-steps`, not
-  merged). At the top of the Survey tab, six chips - Area, Lines, Limits, Punch Out, Add to plan, Upload - each done,
+- **2026-12-26: the Survey card's steps strip** (the operator: "Start the steps strip"; `55c278a`, merged to master from
+  `feat/survey-steps` at his word). At the top of the Survey tab, six chips - Area, Lines, Limits, Punch Out, Add to plan, Upload - each done,
   todo or the step to take, with ONE sentence and ONE button. `static/js/surveysteps.js` is pure (`surveyStepNow`,
   `surveySteps`, `cardHolds`); the page's `surveyStepsNow` reads how things stand, `renderSurveySteps` writes on
   change, and `surveyStepAct` presses the card's own control (Draw, the Punch Out and Add to plan buttons, Tile,

@@ -24,7 +24,9 @@ The operator, 2026-12-26, the Survey card merged: "Start the steps strip". The r
 the top of the Survey card, worked out from how things stand as the Tiles card's is: Area, Lines, Limits, Punch Out, Add
 to plan, then Upload and Start or Tile. Each step shows done, next or blocked with the reason in a sentence, and the next
 step carries the one button to press." Made on the branch `feat/survey-steps`, in a worktree of its own, from master
-`562b5ea`. **Not merged: that waits on his word.**
+`562b5ea`. **Commit `55c278a`**, through the hook, every suite passing (the first run was stopped by
+`tests/command_source.js`, whose exact lists did not hold the strip's Upload; its two entries were added). **Merged to
+master and pushed at his word** ("merge to master and push when the hook passes").
 
 **What is built.**
 
