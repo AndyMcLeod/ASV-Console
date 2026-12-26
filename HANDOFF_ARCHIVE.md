@@ -22,7 +22,7 @@ Four spans, after the handoffs written since:
 
 The operator, 2026-12-25: "Start step 2". Step 2 of `docs/survey-planning-review-2026-12-25.md`, its findings D1, D2, D3,
 S2, S14, G1, S4 and S8. Made on the branch `fix/nothing-lost-silently`, in a worktree of its own, from master `cf6655c`.
-Both halves of the step are in one commit, as two steps have been since 2026-12-13. **Committed there as `e15e1e9`, through the hook, every suite passing (a first run was blocked by `tests/min_depth_floor.js`, whose sandbox lacked the new save-fault variable). Not merged and not pushed: that waits on his word.**
+Both halves of the step are in one commit, as two steps have been since 2026-12-13. **Committed there as `e15e1e9`, through the hook, every suite passing (a first run was blocked by `tests/min_depth_floor.js`, whose sandbox lacked the new save-fault variable). Merged to master and pushed at his word (2026-12-26), master at `18f28aa` before this note.**
 
 **What was wrong, and what is done.**
 
