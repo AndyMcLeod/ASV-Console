@@ -27,7 +27,9 @@ survey function and how it works. look for robust behavior over speed. This deve
 to make code more efficient on a faster machine. At this point I want the full code review and then a plan is to be
 presented to me so we can implement fixes." Then, of the plan: "Perhaps survey functionality should be separate card
 from other path planning. Go to, transit and passage belong together." and "With that in consideration start step 1".
-Made on the branch `fix/tiles-run-all-safe`, in a worktree of its own, from master `86ae5b2`.
+Made on the branch `fix/tiles-run-all-safe`, in a worktree of its own, from master `86ae5b2`. **Committed there as `e81649a`,
+through the hook with every suite passing, and merged to master by fast-forward and pushed at his word ("merge to master
+and push when the hook passes").**
 
 **The review.** `docs/survey-planning-review-2026-12-25.md`: four readers, one part each (the sequence and its cards,
 the geometry and Punch Out, the saving of the area, list, tiles and plan, and Upload, the run and the work per frame),

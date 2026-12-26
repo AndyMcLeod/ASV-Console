@@ -306,7 +306,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   way she was sent (`TILE_REST_BEHAVIORS`); held by the guard, an escape, a Hold or a passage nothing is sent
   (`tileRunNow`'s `held`); the count is dropped on every pass that does not count it; a stop or an E-STOP seen on the
   frame turns it off, whoever gave it (`cut`, `estop`); it waits for another command in hand; and a tile past 50 km
-  turns it off in words (`tests/tile_card.js` 12o-12t). Steps 2 to 6 wait on his word.
+  turns it off in words (`tests/tile_card.js` 12o-12t; merged to master at his word). Steps 2 to 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
