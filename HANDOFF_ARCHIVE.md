@@ -18,6 +18,49 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — THE SURVEY CARD'S KIND ROW (step 4 of the review of bounded survey planning, its third session)
+
+The operator, 2026-12-26, the steps strip merged: "Start the Kind row". The review's proposal, and the mock-up he approved
+("Build this layout"): a row `Kind: Bounded | Pattern | Search` in place of the Survey and Search tabs. Made on the
+branch `feat/survey-kind`, in a worktree of its own, from master `30a7f73`. **Not merged: that waits on his word.**
+
+**What is built.**
+
+- **The row** (`#sv_kindrow`, under the card's head, shown while the card is folded): the label Kind, then
+  `#sv_mode_bounded`, `#sv_mode_pattern` and `#pp_tab_search`, the three ids kept from the controls they were. The
+  Survey tab's button (`#pp_tab_survey`) and the switch row inside section 1 (`#sv_moderow`) are gone. One kind is lit at
+  a time: Bounded or Pattern only while the survey sections show (`surveyKindNow`, `renderSurveyMode`).
+- **A press** (`surveyKind`): Bounded and Pattern set `surveyBounded` FIRST and then select the `survey` tab. A card with
+  nothing drawn arms the chart as it comes up, and it arms for the kind just chosen: the area for Bounded, the three
+  clicks for Pattern. Search selects the `search` tab. Pressed while the chart is on a tab of the Path planning card,
+  a kind takes the chart to the survey.
+- **Waypoints is a button on the card's head** (`#pp_tab_wpt`, between the title and Draw), since it is an edit of the
+  plan and not a kind. Pressed again it goes back to the kind the card showed (`surveyWptToggle`, `svKindBack`). It
+  becomes Edit lines in a later session.
+- **Nothing a control does has changed** beyond that: the tab names in the code (`survey`, `search`, `wpt`), the stored
+  keys, `PATH_CARDS` and every other id are as they were. The Pattern and Bounded choice still drops a punch unasked
+  where the lines change (his to change, as the handoff of step 2 says).
+
+**Checks.** `tests/path_card.js` 1h-1m (53 checks in all): one kind at a time, the chart armed for the kind just chosen,
+a kind pressed from the other card's tab, Waypoints and its way back, the row on the page, and its bindings. Checks 1,
+1f, 1g, 10 and 13 changed with the markup; `tests/boundary_file.js` 5d reads the new bindings. **Proven by mutation** on
+a sidecar copy of `static/`, the baseline passing there first: 21 mutants, 21 caught by a failing check.
+
+**Seen in a real browser** (my own console on a spare port; the operator's was not touched): each kind pressed, lit
+alone, its body up and the chart armed as it should be; Waypoints and back; nothing on the row or the head cut short at
+the card's 264 px. **Not checked**: the row pressed in the controls window by a real mouse (clicks there are relayed by
+id, and every button has one).
+
+**The documents.** The operations manual (the Kind row in 9.1, and each place that sent the reader to a tab or the
+switch), both Quick Starts, the technical manual (the Kind row's paragraph, the suite's note) and the README. The
+manuals still say "the Survey tab" for the card on Bounded or Pattern, and say so once; the sweep of that term is the
+"one word for one thing" item. Three figures re-made: `chart-window.jpg`, `path-planning-survey.png`,
+`controls-window.jpg`.
+
+**Still to come in step 4**: a Survey kn control on the Limits section; the Waypoints button as Edit lines; the pattern
+kept through a reload (S7); a new area given a new pattern (S9); one word for one thing; a question asked in a window
+answered in that window (S1).
+
 ## 2026-12-26 — THE SURVEY CARD'S STEPS STRIP (step 4 of the review of bounded survey planning, its second session)
 
 The operator, 2026-12-26, the Survey card merged: "Start the steps strip". The review's proposal for it: "A steps strip at

@@ -53,7 +53,7 @@ c.push(grid([
   ["Right-hand cards", "The vessel's state and a RUN block; `NAV`: speed and heading; `ENG`: fuel and the speeds she is run at"],
   ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SURV`, `TILES`, `SRC` (the chart source)"],
   ["Command bar, bottom", "The chart's `+` / `−`, BOAT, CHRT and NOGO; the manuals QUICK, OPS, TECH and DEV; the commands, Arm to E-STOP"],
-  ["Survey card", "The Survey, Search and Waypoints tabs"],
+  ["Survey card", "Kind: Bounded, Pattern or Search"],
   ["Path planning card", "The Transit, Passage and Go-To tabs, Route rules, and Waypoints and end of plan"],
   ["Right-click the chart", "The point commands: Go-To here, Set Home, Spawn and the measuring tool"],
 ], 2000));

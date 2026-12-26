@@ -158,11 +158,12 @@ check("5. THE MANUALS NAME THE BUTTONS: the README and the operations manual say
   const colRow = row("Button column"), barRow = row("Command bar"), cardRow = row("Path planning card"), surveyRow = row("Survey card");
   // the card's tabs as the page labels them, each named in the row's list of tabs (the review of 2026-11-29, its second
   // round: the row named five of the six - not Waypoints, which its "Waypoints and end of plan" let a plain search pass)
-  const tabs = [...H.matchAll(/<button class="pptab" id="pp_tab_\w+"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+  // (the Survey card's are its Kind row's since 2026-12-26 - Bounded, Pattern, Search - so a tab button is any .pptab)
+  const tabs = [...H.matchAll(/<button class="pptab" id="\w+"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
   // (the tabs stand on two cards since the Survey card was made: each row names its own card's, and no tab is on both)
-  const said = (r) => (r.match(/the ([^.]*?) tabs\b/i) || [])[1] || "";
+  const said = (r) => (r.match(/the ([^.]*?) tabs\b/i) || r.match(/Kind row chooses ([^.]*)$/) || [])[1] || "";
   const onCard = (id) => [...H.slice(H.indexOf('<div class="panel" id="' + id + '">')).split('<div class="panel" id="')[1]
-    .matchAll(/<button class="pptab" id="pp_tab_\w+"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+    .matchAll(/<button class="pptab" id="\w+"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
   const named = (list, r) => list.length === 3 && list.every((t) => new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(said(r)));
   const twoCards = named(onCard("surveyPanel"), surveyRow) && named(onCard("pathPanel"), cardRow)
     && onCard("surveyPanel").every((t) => !new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(said(cardRow)));
@@ -170,7 +171,7 @@ check("5. THE MANUALS NAME THE BUTTONS: the README and the operations manual say
   const pauseQS = row("`Pause`"), pauseOPS = (OPS.match(/\["`Pause`", "([^"]*)"/) || [])[1] || "";
   const sim = /moving = self\._running and not self\._paused and not self\._estop and self\._plan/.test(PY);
   check("6. THE QUICK START'S MAP IS THE SCREEN'S: its button-column row names each button the column holds, its "
-        + "command-bar row the bar's own chart controls and manuals, the Survey card and the Path planning card each have a row naming their own three tabs, and no "
+        + "command-bar row the bar's own chart controls and manuals, the Survey card's row names its Kind row's three and the Path planning card's its own three tabs, and no "
         + "row places planning modes or run parameters anywhere; and Pause is said as the link does it - the way taken "
         + "off, nothing holding her on station - in the quick start and the operations manual, beside a Hold that does",
         () => colBtns.length >= 4 && colBtns.every((b) => colRow.indexOf("`" + b + "`") >= 0)

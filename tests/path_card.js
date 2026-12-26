@@ -135,7 +135,8 @@ check("1. THE CHIPS ARE GONE AND THE CARD IS ALWAYS THERE: no WPT / SURV / BND /
       + "the area #boundPanel inside it), Search, Transit - beside Passage (2026-10-14), Go-To and Waypoints",
       () => !/id="(wptBtn|lineBtn|bndBtn|srchBtn|tranBtn|areaBtn)"/.test(CONTROLS) && !/id="(wptBtn|lineBtn|bndBtn|srchBtn|tranBtn)"/.test(H)
             && CARD.length > 5000
-            && ["survey", "search", "transit", "passage", "goto", "wpt"].every(t => new RegExp('id="pp_tab_' + t + '"').test(CARD))
+            && ["search", "transit", "passage", "goto", "wpt"].every(t => new RegExp('id="pp_tab_' + t + '"').test(CARD))
+            && ["sv_mode_bounded", "sv_mode_pattern"].every(id => CARD.includes('id="' + id + '"'))   // the survey's, since the Kind row (1l)
             && bodyOf("linePanel") === "survey" && bodyOf("searchPanel") === "search" && bodyOf("transitPanel") === "transit"
             && bodyOf("passagePanel") === "passage" && bodyOf("gotoPanel") === "goto" && bodyOf("wptPanel") === "wpt"
             && CARD.indexOf('id="boundPanel"') > CARD.indexOf('id="linePanel"') && CARD.indexOf('id="boundPanel"') < CARD.indexOf('id="searchPanel"')
@@ -200,7 +201,8 @@ check("1d. WAYPOINTS AND END OF PLAN IS ON THE CARD: Arrival m, Approach m and E
         + "tab's button and body on its own card and nowhere else, every id as it was; the Survey card with a Draw and a "
         + "fold of its own, authored shown; Route rules, Waypoints and end of plan and the plan line on the Path planning "
         + "card alone; and the page's own table of the two cards names the same tabs",
-        () => tabsOf(SCARD) === "survey,search,wpt" && tabsOf(PCARD) === "transit,passage,goto"
+        () => tabsOf(SCARD) === "search" && /<button class="ctl small" id="pp_tab_wpt"/.test(SCARD)   // (the survey's two are the Kind row's: 1l)
+              && tabsOf(PCARD) === "transit,passage,goto" && !/id="(sv_mode_\w+|pp_tab_wpt|pp_tab_search)"/.test(PCARD)
               && bodiesOf(SCARD) === "linePanel=survey,searchPanel=search,wptPanel=wpt"
               && bodiesOf(PCARD) === "transitPanel=transit,passagePanel=passage,gotoPanel=goto"
               && /^<div class="panel" id="surveyPanel">\n    <div class="phead" id="surveyPanelHead" title="Drag to move"><span class="pptitle">Survey<\/span>/.test(SCARD)
@@ -233,7 +235,7 @@ check("1d. WAYPOINTS AND END OF PLAN IS ON THE CARD: Arrival m, Approach m and E
               && !!col && /More: Operations manual 9 Planning a survey$/.test(col[1].split("&#10;").pop())
               && CONTROLS.indexOf('id="surveyBtn"') < CONTROLS.indexOf('id="tilesBtn"')
               && /\$\("#surveyBtn"\)\.onclick = \(\) => setSurveyCard\(\$\("#surveyPanel"\)\.style\.display === "none"\);\nif\(UIROLE !== "controls"\) setSurveyCard\(lsBool\(SURVEY_SHOW_KEY, true\), false\);/.test(H)
-              && /makeDraggablePanel\(\$\("#surveyPanel"\), \$\("#surveyPanelHead"\), \{key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold",/.test(H),
+              && /makeDraggablePanel\(\$\("#surveyPanel"\), \$\("#surveyPanelHead"\), \{key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold,#pp_tab_wpt",/.test(H),
         () => JSON.stringify({ off, on, d2: [d2.panel.style.display, d2.ls] }));
 }
 
@@ -253,6 +255,8 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_CARDS = \\{[\\s\\
   grab("canFollow"),                 // Follow's one rule, which pathReadings writes the button and its hint from (16)
   // the Survey tab's Pattern / Bounded switch (2026-10-16, 2e-2g)
   grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyMode"), grab("boundaryActive"),
+  // the Kind row (the survey planning review of 2026-12-25, step 4; 1h-1m)
+  grab("surveyKindNow"), grab("surveyKind"), grab("surveyWptToggle"), decl("^let svKindBack = .*$"),
   // the Survey tab's sections (2026-11-21, item 5, 13)
   grab("lsBool"), decl("^const SV_SECS = .*$"), decl("^const svFold = .*$"),
   // an eased turn's spiral, for the Run section's line (13; the review of 2026-11-30)
@@ -264,7 +268,7 @@ function world(ls, opts) {
     "#gt_time", "#gt_go", "#gt_hint", "#tr_len", "#tr_time", "#tr_follow", "#tr_hint", "#sr_len", "#wp_n", "#wp_lines", "#wp_len", "#pp_plan .ppsum",
     "#pp_rules .pprsum", "#sp_mindepth", "#sp_buffer", "#sp_water", "#sp_nowake",
     "#pp_follow", "#pp_follow .pprsum", "#c_arrival", "#c_approach", "#c_completion",
-    "#pp_tab_survey", "#pp_tab_search", "#pp_tab_transit", "#pp_tab_passage", "#pp_tab_goto", "#pp_tab_wpt",
+    "#pp_tab_search", "#pp_tab_transit", "#pp_tab_passage", "#pp_tab_goto", "#pp_tab_wpt",
     "#sv_mode_pattern", "#sv_mode_bounded", "#boundPanel", "#sv_mode_hint",
     "#sv_sec_pattern", "#sv_sec_run", "#sv_sec_window", "#sv_sec_pattern .pprsum", "#sv_sec_run .pprsum", "#sv_sec_window .pprsum",
     "#sp_count", "#sp_len", "#sp_width", "#sp_maxdepth", "#sp_start", "#sp_dur"];
@@ -309,7 +313,7 @@ function world(ls, opts) {
     const leadInM = () => env.lead[0], leadOutM = () => env.lead[1], V = env.V;
     ${SRC}
     return { setMode, pathSelect, pathDraw, pathEscape, pathStopDrawing, searchShown, setGotoTarget, gotoFromInputs, pathRender,
-             pathReadings, surveySetBounded, pathDrawMode, boundaryActive,
+             pathReadings, surveySetBounded, pathDrawMode, boundaryActive, surveyKindNow, surveyKind, surveyWptToggle,
              get mode(){ return mode; }, get tab(){ return pathTab; }, pathCardTab, get target(){ return gotoTarget; },
              get bounded(){ return surveyBounded; }, get patClip(){ return patClip; }, get svFold(){ return svFold; },
              set: (k, v) => { if(k === "pat") pat = v; else if(k === "transit") transit = v; else if(k === "search") search = v;
@@ -320,7 +324,99 @@ function world(ls, opts) {
   return { api, D, bodies, log, env };
 }
 const shown = (w) => w.bodies.filter(b => b.classList.contains("on")).map(b => b.dataset.tab).join(",");
-const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].filter(t => w.D["#pp_tab_" + t].classList.contains("on")).join(",");
+// (no Survey tab since the Kind row: the survey sections' buttons are Bounded and Pattern, and one of them lit is "survey")
+const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].filter(t => t === "survey"
+  ? w.D["#sv_mode_pattern"].classList.contains("on") || w.D["#sv_mode_bounded"].classList.contains("on")
+  : w.D["#pp_tab_" + t].classList.contains("on")).join(",");
+
+// ── 1h-1m. the Kind row (the survey planning review of 2026-12-25, step 4): Bounded, Pattern or Search ─────────────────
+{
+  const lit = (w) => ["sv_mode_bounded", "sv_mode_pattern", "pp_tab_search", "pp_tab_wpt"].filter((id) => w.D["#" + id].classList.contains("on")).join(",");
+  const st = (w) => [w.api.surveyKindNow(), lit(w), shown(w).split(",").filter((t) => ["survey", "search", "wpt"].includes(t)).join("+"), w.api.mode, w.api.bounded].join("|");
+  {
+    const w = world({}), a = w.api, seen = [];
+    a.pathRender(); seen.push(st(w));
+    a.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });   // lines drawn: no press arms the chart
+    a.surveyKind("bounded"); seen.push(st(w));
+    a.surveyKind("tiles"); seen.push(st(w));                 // not a kind: the bounded survey stands
+    a.surveyKind("search"); seen.push(st(w));
+    a.surveyKind("pattern"); seen.push(st(w));
+    check("1h. ONE KIND AT A TIME, AND THE ROW SAYS WHICH: Pattern lit at the start; Bounded pressed is lit alone, the "
+          + "survey sections up and the survey bounded; Search pressed is lit alone, the search patterns up, and the survey "
+          + "still bounded underneath (the chart armed for its datum, none being set); Pattern pressed from Search brings the survey sections back unbounded; a kind the "
+          + "row does not have changes nothing",
+          () => seen.join(" ") === "pattern|sv_mode_pattern|survey|pan|false bounded|sv_mode_bounded|survey|bound|true bounded|sv_mode_bounded|survey|bound|true "
+                + "search|pp_tab_search|search|search|true pattern|sv_mode_pattern|survey|pan|false",
+          () => seen.join(" "));
+  }
+  {
+    // nothing drawn at all: the card arms the chart as it comes up, and for the kind JUST chosen
+    const w1 = world({ asv_survey_card_tab_v1: "search", asv_path_tab_v1: "search" }), a1 = w1.api;
+    a1.set("tab", "search"); a1.pathRender();
+    a1.surveyKind("bounded");
+    const w2 = world({}), a2 = w2.api;
+    a2.surveySetBounded(true); a2.set("tab", "search"); a2.pathRender();
+    const before2 = st(w2);
+    a2.surveyKind("pattern");
+    check("1i. THE CHART IS ARMED FOR THE KIND JUST CHOSEN, NOT THE ONE BEFORE: from Search with nothing drawn, Bounded arms "
+          + "the AREA's drawing (an area comes before its lines) and Pattern, from a bounded survey with no area, the three "
+          + "clicks",
+          () => st(w1) === "bounded|sv_mode_bounded|survey|bound|true" && w1.D["#sv_draw"].textContent === "Drawing area"
+                && before2.startsWith("search|pp_tab_search|search|") && st(w2) === "pattern|sv_mode_pattern|survey|survey|false"
+                && w2.D["#sv_draw"].textContent === "Drawing",
+          () => st(w1) + " / " + before2 + " -> " + st(w2));
+  }
+  {
+    // the chart on a tab of the OTHER card (Go-To): a kind pressed takes the chart to the survey
+    const w = world({ asv_path_card_tab_v1: "goto" }), a = w.api;
+    a.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });
+    a.pathSelect("goto"); a.setGotoTarget({ lat: 43.1, lon: -70.7 }); a.pathStopDrawing();
+    const b = [a.tab, st(w)];
+    a.surveyKind("pattern");                            // the kind already lit: still the chart's tab now
+    const c = [a.tab, st(w), tabOn(w)];
+    check("1j. A KIND PRESSED WHILE THE CHART IS ON THE PATH PLANNING CARD'S TAB TAKES THE CHART TO THE SURVEY: Pattern, lit "
+          + "already on its card, pressed with Go-To the chart's tab makes the survey the chart's tab, Go-To still lit on its card",
+          () => b.join("|") === "goto|pattern|sv_mode_pattern|survey|pan|false" && c[0] === "survey"
+                && c[1] === "pattern|sv_mode_pattern|survey|pan|false" && c[2] === "survey,goto",
+          () => JSON.stringify([b, c]));
+  }
+  {
+    const w = world({}), a = w.api, seen = [];
+    a.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });
+    a.set("mission", { waypoints: [{ lat: 43, lon: -70.7 }, { lat: 43.01, lon: -70.7 }], lines: [] });
+    a.surveyKind("bounded"); a.pathStopDrawing();
+    a.surveyWptToggle(); seen.push(st(w) + "|" + w.D["#sv_draw"].textContent);
+    a.surveyWptToggle(); seen.push(st(w));
+    a.surveyKind("search"); a.surveyWptToggle(); seen.push(st(w));
+    a.surveyWptToggle(); seen.push(st(w));
+    a.surveyWptToggle(); a.surveyKind("pattern"); seen.push(st(w));
+    check("1k. WAYPOINTS, ON THE CARD'S HEAD, IS AN EDIT AND NOT A KIND: pressed it shows the plan's waypoints, lit, no kind "
+          + "lit and the card's Draw reading Edit; pressed again it goes back to the kind the card showed - the bounded "
+          + "survey (its area not drawn yet, so the chart is armed for it), or Search - and a kind pressed while it shows leaves it",
+          () => seen.join(" ") === "wpt|pp_tab_wpt|wpt|pan|true|Edit bounded|sv_mode_bounded|survey|bound|true "
+                + "wpt|pp_tab_wpt|wpt|pan|true search|pp_tab_search|search|pan|true pattern|sv_mode_pattern|survey|pan|false",
+          () => seen.join(" "));
+  }
+  const kindRow = (SCARD.match(/<div class="pptabs" id="sv_kindrow">[\s\S]*?\n    <\/div>/) || [""])[0];
+  const kindIds = [...kindRow.matchAll(/<button class="pptab" id="(\w+)" title="[^"]+">([^<]+)<\/button>/g)].map((m) => m[1] + "=" + m[2]).join(",");
+  check("1l. THE ROW ON THE PAGE: Kind, then Bounded, Pattern and Search in that order, above every body of the card and "
+        + "shown while the card is folded; no Survey tab and no switch inside section 1; Waypoints on the head between the "
+        + "title and Draw, and not a handle the card is dragged by",
+        () => /^<div class="pptabs" id="sv_kindrow"><label id="sv_kind_lbl" title="[^"]+">Kind<\/label>/.test(kindRow)
+              && kindIds === "sv_mode_bounded=Bounded,sv_mode_pattern=Pattern,pp_tab_search=Search"
+              && SCARD.indexOf('id="sv_kindrow"') < SCARD.indexOf('id="linePanel"')
+              && !/id="pp_tab_survey"|id="sv_moderow"/.test(H)
+              && /<span class="pptitle">Survey<\/span>\n      <button class="ctl small" id="pp_tab_wpt" title="[^"]+">Waypoints<\/button>\n      <button class="ctl small" id="sv_draw"/.test(SCARD)
+              && /#surveyPanel\.ppfold>:not\(\.phead\):not\(\.pptabs\)\{display:none!important;\}/.test(H)
+              && /ignore: "#sv_draw,#sv_fold,#pp_tab_wpt",/.test(H),
+        () => kindIds + " | row " + kindRow.length + " chars");
+  check("1m. THE ROW IS BOUND: Bounded and Pattern to the kind's own press (not to the switch alone, which would leave "
+        + "Search showing), Search to its tab, Waypoints to its toggle, and no tab's button is bound that is not on the page",
+        () => /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveyKind\("pattern"\);/.test(H)
+              && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveyKind\("bounded"\);/.test(H)
+              && /PATH_TABS\.forEach\(t => \{ const b = \$\("#pp_tab_" \+ t\); if\(b && t !== "wpt"\) b\.onclick = \(\) => pathSelect\(t\); \}\);/.test(H)
+              && /\$\("#pp_tab_wpt"\)\.onclick = \(\) => surveyWptToggle\(\);/.test(H));
+}
 
 // ── 2. tab vs drawing ──────────────────────────────────────────────────────────────────────────────────────────────────
 {
@@ -760,7 +856,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /^\s*\.ctl\{width:40px;/m.test(H)
               && /^\s*\.ppbody > button\.ctl\{width:auto;align-self:stretch;\}/m.test(H)
               && !/#\w+Panel > button\.ctl\{/.test(H)
-              && /#sv_moderow \.ppbtns \.ctl\{width:auto;flex:1;/.test(H)
+              && /#sv_kindrow\{flex-wrap:nowrap;align-items:center;\}/.test(H) && /#sv_kindrow \.pptab\{flex:1 1 0;\}/.test(H)
               && /#pathPanel \.prow > input\[type=number\]\{width:64px;\}/.test(H)
               && /#pathPanel \.prow > #gt_lat,#pathPanel \.prow > #gt_lon,#pathPanel \.prow > #ps_lat,#pathPanel \.prow > #ps_lon\{width:120px;\}/.test(H)
               && /#sr_type\{width:118px;\}/.test(H),
@@ -921,7 +1017,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
     if (id) where[id] = stack.filter(Boolean).slice(-1)[0] || "none";
     if (!VOID.has(tag) && !/\/\s*$/.test(attrs)) stack.push(sec);
   }
-  const IN = { area: ["sv_moderow", "sv_mode_hint", "boundPanel", "bnd_draw", "bnd_import", "bnd_tile", "bnd_list"],
+  const IN = { area: ["sv_mode_hint", "boundPanel", "bnd_draw", "bnd_import", "bnd_tile", "bnd_list"],
                pattern: ["sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width"],
                limits: ["sp_maxdepth", "sv_limits_note"],
                run: ["sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note", "sp_turn_ease", "sp_ease_note"],

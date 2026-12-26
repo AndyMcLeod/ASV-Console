@@ -240,6 +240,11 @@ done, todo or the step to take, with one sentence and one button that presses th
 own gates, so that point of the list above is met by the strip. Still to come: the Kind row, the Survey kn control,
 Edit lines, S7, S9, S1 and one word for one thing.
 
+**Landed, the Kind row, 2026-12-26** (branch `feat/survey-kind`). `Kind: Bounded | Pattern | Search` under the card's
+head, in place of the Survey and Search tabs and the switch inside section 1; Waypoints is a button on the head until
+it becomes Edit lines (`surveyKind`, `tests/path_card.js` 1h-1m). Still to come: the Survey kn control, Edit lines,
+S7, S9, S1 and one word for one thing.
+
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
 own and a version number on the plan's lines (E5, E6, E7, E8), the plan saved one survey at a time and logged by digest
 (E9), the chart read over the area (E3), the channel cuts (E2), the direction search (E10). Each is measured before and

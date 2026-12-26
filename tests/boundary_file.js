@@ -1511,7 +1511,8 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
            && /else if\(m\.kind==="file" && m\.id==="bnd_import" && Array\.isArray\(m\.files\)\)\{\s+importBoundaryFiles\(m\.files\.map\(/.test(split),
     outside: inputAt > 0 && !(inputAt > panelAt && inputAt < panelEnd) && /<input type="file" id="bndFile" accept="\.geojson,\.json,\.kml,\.kmz,\.csv,\.txt" multiple /.test(H),
     bound: /\$\("#bnd_import"\)\.onclick = openBoundaryFile;/.test(H) && /\$\("#bndFile"\)\.onchange = \(e\) => boundaryFilesPicked\(e\.target\.files\);/.test(H)
-           && /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveySetBounded\(false\);/.test(H) && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveySetBounded\(true\);/.test(H),
+           && /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveyKind\("pattern"\);/.test(H) && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveyKind\("bounded"\);/.test(H)
+           && /^function surveyKind\(kind\)\{[\s\S]*?\n  surveySetBounded\(kind === "bounded"\);\n/m.test(H),
     imported: /import \{ parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES \} from "\/static\/js\/boundary_file\.js";/.test(H),
     // the list: in the Area row's panel (a bridged card: mirrored, its clicks relayed by id), its clicks delegated
     listIn: listAt > bpAt && bpAt > 0 && listAt < mmAt,

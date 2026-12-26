@@ -398,9 +398,11 @@
      OUT" onto two lines and "ADD TO PLAN" onto three - and Go, Search's Add to plan - while Reset beside them ran the full
      width. The Passage tab alone had this rule (a 40 px button had folded "PLAN PASSAGE"); now every tab's buttons do. */
   .ppbody > button.ctl{width:auto;align-self:stretch;}
-  /* Pattern | Bounded side by side, one switch - not two 40 px squares stacked under each other */
-  #sv_moderow .ppbtns{display:flex;flex:1;gap:2px;justify-content:flex-end;}
-  #sv_moderow .ppbtns .ctl{width:auto;flex:1;height:22px;padding:0 6px;}
+  /* THE KIND ROW: its label, then Bounded | Pattern | Search sharing the rest of one line */
+  #sv_kindrow{flex-wrap:nowrap;align-items:center;}
+  #sv_kindrow label{flex:0 0 auto;margin-right:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);}
+  #sv_kindrow .pptab{flex:1 1 0;}
+  #pp_tab_wpt.on{background:rgba(57,192,255,.10);border-color:#39c0ff;color:#39c0ff;}
   /* AUTO OR MANUAL, for the spacing and for the direction (2026-12-18): two small buttons beside the row's field */
   .panel .ppmode{display:flex;gap:2px;margin-left:auto;}
   #pathPanel .ppmode .ctl{width:auto;min-width:0;height:18px;padding:0 5px;font-size:10px;}
@@ -809,12 +811,17 @@
        Route rules, Waypoints and end of plan and CLR PLAN stay on the Path planning card. -->
   <div class="panel" id="surveyPanel">
     <div class="phead" id="surveyPanelHead" title="Drag to move"><span class="pptitle">Survey</span>
+      <button class="ctl small" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
       <button class="ctl small" id="sv_draw" title="Arm the chart for this tab: each click draws (the survey's corners or its area, the search datum; on Waypoints, edits). Press again, or Esc, to go back to panning.&#10;More: Operations manual 9 Planning a survey">Draw</button>
       <button class="ctl small" id="sv_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
-    <div class="pptabs">
-      <button class="pptab" id="pp_tab_survey" title="Survey patterns: the plan's surveys in run order, the pattern, its area, depths, speeds, leads and turns, Punch Out&#10;More: Operations manual 9 Planning a survey">Survey</button>
+    <!-- THE KIND ROW (the survey planning review of 2026-12-25, step 4): what this card plans - a BOUNDED survey, a
+         PATTERN, or a SEARCH - in place of a Survey tab with a switch inside it beside a Search tab. Bounded and
+         Pattern show the same sections (the "survey" tab, as the code still calls it) and set surveyBounded; Search
+         shows the search patterns. Waypoints, an edit of the plan and not a kind, is a button on the card's head. -->
+    <div class="pptabs" id="sv_kindrow"><label id="sv_kind_lbl" title="What this card plans: a survey whose lines fill an area, a survey of three clicks, or a search pattern.&#10;More: Operations manual 9 Planning a survey">Kind</label>
+      <button class="pptab" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button>
+      <button class="pptab" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
       <button class="pptab" id="pp_tab_search" title="Search patterns: expanding box, sector, parallel&#10;More: Operations manual 10 Search patterns">Search</button>
-      <button class="pptab" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
     </div>
     <div class="ppbody" id="linePanel" data-tab="survey">
       <!-- THE SURVEYS IN THE PLAN (sequenced surveys, phase 2, 2026-10-02): one row per survey, in the order the plan
@@ -896,9 +903,6 @@
                functionality"; asked, he chose this switch and importing a file). PATTERN is the three-click box, no area
                applied - the Area row hidden, an area already drawn kept for Bounded. BOUNDED fills an area - drawn here, or
                imported - and A, B and C set only the lines' start, spacing and direction (surveySetBounded). -->
-          <div class="prow" id="sv_moderow"><label>Survey</label><span class="ppbtns">
-            <button class="ctl small" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
-            <button class="ctl small" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button></span></div>
           <div class="phint" id="sv_mode_hint"></div>
           <!-- THE SURVEY AREA (was its own BND card): only ever the polygon the survey's lines are clipped to, so it
                lives with the survey. Draw arms the chart for it ("bound"); the AREA show/hide toggle came with it. -->
@@ -29200,6 +29204,24 @@ function setSurveyCard(show, keep){
 }
 /** What the card's Draw arms for a tab: its own mode - but the Survey tab in BOUNDED with no area closed yet draws the
  *  AREA first ("bound"), the pattern's three clicks only once there is an area for its lines to fill. */
+/** THE KIND ROW. What the Survey card plans now: "bounded" or "pattern" while its survey sections show, else "search"
+ *  or "wpt" (the Waypoints button on its head). */
+function surveyKindNow(){
+  const t = pathCardTab("survey");
+  return t === "survey" ? (surveyBounded ? "bounded" : "pattern") : t;
+}
+/** A press on the Kind row. Bounded and Pattern set the switch FIRST and then show the survey sections: a card with
+ *  nothing drawn arms the chart as it comes up, and it must arm for the kind just chosen (the area for Bounded, the
+ *  three clicks for Pattern), not for the one before. */
+function surveyKind(kind){
+  if(kind === "search"){ pathSelect("search"); return; }
+  if(kind !== "bounded" && kind !== "pattern") return;
+  surveySetBounded(kind === "bounded");
+  pathSelect("survey");
+}
+/** The Waypoints button: the plan's waypoints for editing, and pressed again the kind the card showed before. */
+let svKindBack = "survey";
+function surveyWptToggle(){ pathSelect(pathCardTab("survey") === "wpt" ? svKindBack : "wpt"); }
 function pathDrawMode(tab){ return tab === "survey" && surveyBounded && !boundaryActive() ? "bound" : PATH_DRAW[tab]; }
 /** PATTERN OR BOUNDED (Andy, 2026-10-16 - the markup's note has his words). The lines change only when an area is
  *  closed, so only then is a punch thrown away. Pattern stops an area being drawn; Bounded with nothing drawn arms the
@@ -29221,8 +29243,9 @@ function surveySetBounded(on){
 /** The Survey tab's switch and its words: written only when they change (the card is mirrored on every change). */
 function renderSurveyMode(){
   const pb = $("#sv_mode_pattern"), bb = $("#sv_mode_bounded"), panel = $("#boundPanel"), hint = $("#sv_mode_hint");
-  if(pb && pb.classList.contains("on") === surveyBounded) pb.classList.toggle("on", !surveyBounded);
-  if(bb && bb.classList.contains("on") !== surveyBounded) bb.classList.toggle("on", surveyBounded);
+  const kind = surveyKindNow();                    // lit only while the card shows the survey sections: one kind at a time
+  if(pb && pb.classList.contains("on") !== (kind === "pattern")) pb.classList.toggle("on", kind === "pattern");
+  if(bb && bb.classList.contains("on") !== (kind === "bounded")) bb.classList.toggle("on", kind === "bounded");
   const disp = surveyBounded ? "" : "none";
   if(panel && panel.style.display !== disp) panel.style.display = disp;
   const t = !surveyBounded
@@ -29293,6 +29316,7 @@ function pathRender(){
   if(!$("#pathPanel")) return;
   const drawing = pathDrawing();
   { const k = pathCardOf(pathTab); if(cardTabKept[k] !== pathTab){ cardTabKept[k] = pathTab; lsSet(PATH_CARDS[k].key, pathTab); } }
+  { const t = pathCardTab("survey"); if(t !== "wpt") svKindBack = t; }   // where the Waypoints button goes back to
   // EACH CARD: the tab it shows lit and its body up; its Draw lit only while the chart draws for one of ITS tabs; its fold
   for(const [name, c] of Object.entries(PATH_CARDS)){
     const card = $(c.sel); if(!card) continue;
@@ -29391,7 +29415,8 @@ function pathReadings(){
   set("#sv_sec_window .pprsum", "start " + (st != null ? dateHMS(st * 1000) : "on arrival") + " · "
     + (v("#sp_dur") ? v("#sp_dur") + " h" : "its own flight"));
 }
-PATH_TABS.forEach(t => { $("#pp_tab_" + t).onclick = () => pathSelect(t); });
+PATH_TABS.forEach(t => { const b = $("#pp_tab_" + t); if(b && t !== "wpt") b.onclick = () => pathSelect(t); });   // no Survey tab: the Kind row
+$("#pp_tab_wpt").onclick = () => surveyWptToggle();
 $("#pp_draw").onclick = () => pathDraw("path");
 $("#sv_draw").onclick = () => pathDraw("survey");
 $("#pp_fold").onclick = () => { pathFold = !pathFold; lsSet(PATH_FOLD_KEY, pathFold); pathRender(); };
@@ -29449,8 +29474,8 @@ $("#bnd_list").addEventListener("click", (e) => {
 });
 $("#bnd_import").onclick = openBoundaryFile;      // (in the controls window setupUISplit opens it there - see openBoundaryFile)
 $("#bndFile").onchange = (e) => boundaryFilesPicked(e.target.files);
-$("#sv_mode_pattern").onclick = () => surveySetBounded(false);
-$("#sv_mode_bounded").onclick = () => surveySetBounded(true);
+$("#sv_mode_pattern").onclick = () => surveyKind("pattern");
+$("#sv_mode_bounded").onclick = () => surveyKind("bounded");
 $("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
 $("#sp_reset").onclick = resetAsked;
 $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; patClip=null; updatePatReadout(); render(); };
@@ -31582,7 +31607,7 @@ const lineTableEl = $("#lineTablePanel"), lineTableHead = $("#lineTablePanelHead
 const aisTableEl  = $("#aisTablePanel"),  aisTableHead  = $("#aisTablePanelHead");
 makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold",
                                                          moved: nogoKeyClear});   // the NOGO key may stand at home again
-makeDraggablePanel($("#surveyPanel"), $("#surveyPanelHead"), {key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold",
+makeDraggablePanel($("#surveyPanel"), $("#surveyPanelHead"), {key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold,#pp_tab_wpt",
                                                              moved: nogoKeyClear});
 // the NOGO key (2026-10-18) starts bottom-anchored above the cursor readout; its fold button is not a grip
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});
