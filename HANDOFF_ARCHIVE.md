@@ -22,7 +22,7 @@ Four spans, after the handoffs written since:
 
 The operator, 2026-12-25: "Start step 3". Step 3 of `docs/survey-planning-review-2026-12-25.md`, its findings D4, D5, D6,
 D7, S5, S6 and D13. Made on the branch `fix/tiles-keep-record`, in a worktree of its own, from master `9c1718c`. Both
-halves of the step are in one commit. The commit and its hook run are named in the commit after it.
+halves of the step are in one commit. **Committed there as `20cd69a`, through the hook, every suite passing** (a first run was blocked by two checks on the new suites themselves: `tests/coverage_record.js` lacked the crash guard, and the hook had no advice entry for either). **Merged to master and pushed at his word** ("merge to master and push when the hook passes").
 
 **What was wrong, and what is done.**
 

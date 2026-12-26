@@ -319,8 +319,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   as it was (`tests/boundary_file.js` 10-10d, `tests/survey_table.js` 9f-9h, `tests/plan_save.js` 10b). A change of
   Spacing, Direction, Align, Max depth or the window, a handle drag and the Pattern / Bounded switch still drop a
   punch unasked: his to change.
-- **2026-12-26: the review's step 3, tiles that keep their record** (on the branch `fix/tiles-keep-record`; master
-  takes it at his word). **Which lines are run is kept on the console**, beside the plan (`mission.json.coverage.json`,
+- **2026-12-26: the review's step 3, tiles that keep their record** (`20cd69a`; merged to master from
+  `fix/tiles-keep-record` at his word). **Which lines are run is kept on the console**, beside the plan (`mission.json.coverage.json`,
   `GET` / `POST /api/coverage`, `cov_rev` on every frame): a page's stretches are joined to what is held, a browser's
   old record goes to a console that holds none, and a console that does not answer is said, the record kept in the
   browser and sent again (`save_coverage`, `covSend`, `covLoad`, `covTick`; `tests/coverage_store.py`,
