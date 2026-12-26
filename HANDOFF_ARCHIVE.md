@@ -18,6 +18,52 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — A REVIEW OF BOUNDED SURVEY PLANNING, AND RUN ALL TILES MADE SAFE (its step 1)
+
+The operator, 2026-12-25: "Bounded survey planning is a high priority feature in the ASV-Console. It need vast
+improvement before it is truly user friendly. Sequence of user selection is unclear and spread across too many cards
+and browsers. i don't have a definitive answer to solve this issue, but first, i want an in-depth ode review around the
+survey function and how it works. look for robust behavior over speed. This development PC is slow hardware. Use this
+to make code more efficient on a faster machine. At this point I want the full code review and then a plan is to be
+presented to me so we can implement fixes." Then, of the plan: "Perhaps survey functionality should be separate card
+from other path planning. Go to, transit and passage belong together." and "With that in consideration start step 1".
+Made on the branch `fix/tiles-run-all-safe`, in a worktree of its own, from master `86ae5b2`.
+
+**The review.** `docs/survey-planning-review-2026-12-25.md`: four readers, one part each (the sequence and its cards,
+the geometry and Punch Out, the saving of the area, list, tiles and plan, and Upload, the run and the work per frame),
+their findings read against the code a second time and marked checked or reported. About 60 findings and a plan of six
+steps: Run all tiles made safe; nothing lost without a word; tiles that keep their record; one place that holds the
+sequence; the cost taken out; the rest. Five decisions are left to him in its section 8. **His direction for step 4**:
+a Survey card of its own, Go-To, Transit and Passage left together on the Path planning card. Three points of that
+split wait on his answer: whether Search patterns go with the Survey card, whether the Tiles card stays a card of its
+own, and whether Route rules' depth and buffer are shown on the Survey card as well as where they are.
+
+**Step 1: what was wrong with Run all tiles, landed the same day.**
+
+- **A hold was taken for rest (T1).** `tileRunNow` read running, holding and any behavior but `survey` as idle. The
+  guard's hold posts `/api/cmd/hold` (behavior `hold`), its escape is `escape`: within 150 m of HOME the count ran and
+  the next tile was uploaded and started over the guard's hold. At rest is now holding on `TILE_REST_BEHAVIORS` (`rth`,
+  `goto`, `transit`, `search`); holding on anything else but `survey` is `held`, read as under way by the card and
+  waited through by `tileAutoStep`. A tile this card sent stays its own through a hold.
+- **A count that outlived its wait (T2).** The due time was dropped only on a wait and at a send, so a count armed and
+  then overtaken by a run of the operator's own was long past at her next rest at HOME, and the tile went at once. It is
+  dropped on every pass that is not arming, counting or sending.
+- **A stop from elsewhere (T3).** The option watched a counter of presses on this page. `tileAutoTick` now keeps whether
+  she was moving on the frame before: idle on the next is a stop, whoever gave it (`cut`), and `S.estop` on a frame is
+  one too. Both turn it off. A tile's own end goes through a hold and is no stop; a disarm at rest is none.
+- **A far tile (T4).** Past `RTH_MAX_M` the way out is a passage, and Start asks about a passage every time. The option
+  turns itself off at such a tile, with the distance, where it had failed with "its Upload was not taken".
+- **Another command in hand (T5).** It waits while a Continue, a row's Go-To, a Refly or a passage is being sent, and
+  while a plan or a passage that is not the tile's is staged for Start.
+
+**Decisions taken for him, each one line to change.** A Pause given from another window is waited through, not a
+turning off: the console's own way round a held survey pauses her for a moment, and that must not end the sequence. An
+operator's Hold reads as under way on the Tiles card while it stands. A far tile is never sent by passage unasked.
+Not done: one refusal still ends the sequence (T6), and no preflight is asked per tile (T7).
+
+**Tests.** `tests/tile_card.js` 12o-12t, and 12e, 12k, 12l, 12m brought up to date: 100 checks. 38 mutants on a sidecar
+copy, all caught. Not tried in a running console: the suites drive the page's own functions in a sandbox.
+
 ## 2026-12-25 — TILES SIZED FOR A HOME THAT HAS MOVED, AND RUN ALL TILES
 
 The operator, 2026-12-25, with a mission running on the first of the tiles of a bounded area: "How do I automatically

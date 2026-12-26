@@ -30,6 +30,14 @@ export const TILE_STEP = {
 };
 
 /** Run all tiles: how long the card counts down, she at HOME with the fuel for the next tile, before it is sent. */
+/**
+ * The behaviors she is AT REST on once she holds station: the end of a way she was sent (home, to a point, along a
+ * transit, round a search). Holding on any other - the guard's "hold" and "escape", an operator's Hold, a passage's
+ * hold - she is HELD: not under way on a tile and not at rest either, and nothing is sent to her by Run all tiles.
+ * (A hold on "survey" is a tile under way: the end of its lines, an End wait.)
+ */
+export const TILE_REST_BEHAVIORS = ["rth", "goto", "transit", "search"];
+
 export const TILE_AUTO = {
   WAIT_MS: 60000,
   HOME_M: 150,          // she is at HOME within this many meters of it
@@ -172,8 +180,13 @@ export function tileCardSteps(o){
 export function tileAutoStep(o){
   const n = o.next, T = n ? "tile " + n.k : "";
   if(o.stopped) return {act: "off", say: o.stopped + " was pressed: Run all tiles is off"};
+  // A STOP THIS PAGE DID NOT SEE PRESSED - another window's or PC's, or the console's own - read off the frame itself
+  if(o.estop) return {act: "off", say: "E-STOP is set: Run all tiles is off"};
+  if(o.cut) return {act: "off", say: "She was stopped while under way: Run all tiles is off"};
   if(o.busy) return {act: "", say: "Sending " + T + "."};
   if(o.run === "paused") return {act: "wait", say: "She is paused. Run all tiles waits for Resume"};
+  // HELD where she lies by the guard, an escape, a Hold or a passage: nothing is sent over that, at HOME or away
+  if(o.held) return {act: "wait", say: "She is held on station by a hold that is not the end of a tile. Run all tiles waits for it to end"};
   if(o.run === "running")
     return {act: "", say: n && n.state === TILE_STATE.FLYING ? "The tile after " + T + " is sent by itself once she is home with the fuel for it"
                                                              : "The next tile is sent by itself once she is home with the fuel for it"};
@@ -186,6 +199,9 @@ export function tileAutoStep(o){
   if(o.completion !== "rth") return {act: "wait", say: "End of plan is not RTH, so she would not come home at the end of a tile. Run all tiles waits for it"};
   if(o.cmdOff) return {act: "wait", say: "Run all tiles waits: " + o.cmdOff};
   if(o.homeOff) return {act: "wait", say: "Run all tiles waits for her at HOME: " + o.homeOff};
+  if(o.otherOff) return {act: "wait", say: "Run all tiles waits: " + o.otherOff};
+  if(o.farOff && n.state !== TILE_STATE.ABOARD)
+    return {act: "off", say: T + " starts " + o.farOff + " from her, and the way out to it is a passage that Start asks about. Upload and start it on this card: Run all tiles is off"};
   if(o.fuelOff) return {act: "wait", say: "REFUEL HER: " + T + " takes " + o.fuelOff + ". It is sent by itself once she has it"};
   if(o.uploadOff && n.state !== TILE_STATE.ABOARD) return {act: "wait", say: "Run all tiles waits: " + o.uploadOff};
   if(o.dueMs == null) return {act: "arm", say: T + " is sent in " + Math.round(TILE_AUTO.WAIT_MS / 1000) + " s"};
@@ -200,7 +216,7 @@ export function tileAutoAskSay(n, tank){
     + "tile she comes home. Once she lies at HOME, armed, with the " + tank + " the next tile takes, the console counts down "
     + Math.round(TILE_AUTO.WAIT_MS / 1000) + " s, then uploads that tile and STARTS HER, with no further question. "
     + "KEEP HER DISARMED WHILE ANYONE IS NEAR HER: refueled and armed, she leaves by herself. Stop, Pause, Hold and E-STOP "
-    + "turn this off, and so does a page reloaded. This page must stay open.";
+    + "turn this off, and so does a page reloaded. A stop or an E-STOP from another window turns it off too. This page must stay open.";
 }
 
 /** The banner as a tile is sent by Run all tiles, and the one where its send did not take. */

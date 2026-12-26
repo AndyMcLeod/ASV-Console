@@ -2532,7 +2532,8 @@ plain. `tests/path_card.js` 15.
    offers **Tile again**, which cuts the area, kept in the list, afresh from the HOME of now
    (`tilesStaleNow`, `tilesAgainAsked`). **Run all tiles**, on the card, uploads and starts each
    tile by itself once she lies at HOME, armed, with the fuel for it, after a count of 60 s; a
-   Stop, Pause, Hold or E-STOP turns it off (`tileAutoStep`, `tileAutoTick`, `tileAutoSend`). A survey added from a tile is marked **⛽ new sortie**: Upload
+   Stop, Pause, Hold or E-STOP turns it off, from this window or another, and it sends nothing while
+   she is held on station by the guard, an escape or a Hold (`tileAutoStep`, `tileAutoTick`, `tileAutoSend`, `TILE_REST_BEHAVIORS`). A survey added from a tile is marked **⛽ new sortie**: Upload
    sends one sortie at a time and names the survey that waits, and that row's **Upload from**
    sends the next once she is home and refueled. The row's **Sortie** button sets or clears
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the

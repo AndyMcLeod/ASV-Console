@@ -1620,7 +1620,7 @@ import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, til
          sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,
          tilesStaleSay, usableEnergy, tankWord } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
-import { TILE_STATE, TILE_AUTO, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
+import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
          tileAutoSentSay, tileAutoFailedSay } from "/static/js/tilecard.js";
 // THE CHART'S BACKGROUND TILES: one that has not come is asked for again, the coarser chart standing in (render, loadTile).
 import { makeTileLayer, viewTiles, tileRetryMs } from "/static/js/maptiles.js";
@@ -18614,7 +18614,13 @@ function tileListRows(){
 function tileRunNow(){
   const st = (S && S.status) || {}, raw = (S && S.run) || "idle";
   const moving = raw === "running" && !st.holding;
-  const run = raw === "paused" ? "paused" : raw === "running" && (moving || S.behavior === "survey") ? "running" : "idle";
+  // ⚠ AT REST IS THE END OF A WAY SHE WAS SENT, NOT ANY HOLD (the review of 2026-12-25, T1). The guard's hold and its
+  // escape, an operator's Hold and a passage's hold each read running and holding too, and were taken for rest: Run all
+  // tiles then counted and started the next tile over the guard's hold. Held so, she is not at rest (`held`).
+  const rest = raw === "running" && !!st.holding && TILE_REST_BEHAVIORS.includes(S.behavior);
+  const held = raw === "running" && !!st.holding && !rest && S.behavior !== "survey";
+  const run = raw === "paused" ? "paused" : raw === "running" && !rest ? "running" : "idle";
+  const H = held ? {held: true} : {};
   // A TILE WHOSE WAY OUT IS A PASSAGE (2026-12-23, uploadByPassage): aboard while that is staged for Start, and the tile
   // under way while she sails to it; from its arrival the tile is the one whose line she is on, as after a reload
   if(tileSent && tileSent.wayOut){
@@ -18626,14 +18632,14 @@ function tileRunNow(){
   if(tileSent && !tileSent.started){
     if(!(planIntent && tileSent.intent === planIntent)) tileSent = null;       // another route command replaced it
     else if(moving) tileSent.started = true;
-    else return {run: "idle", aboard: tileSent.sv};                           // uploaded, and not started yet
+    else return {run: held ? "running" : "idle", aboard: tileSent.sv, ...H};  // uploaded, and not started yet
   }
   if(tileSent){
     if(run === "idle"){ tileSent = null; return {run, aboard: null}; }         // its run is over
-    return {run, aboard: tileSent.sv};
+    return {run, aboard: tileSent.sv, ...H};
   }
   const li = runLineIdx >= 0 ? runLineIdx : lastRunLine, l = run !== "idle" && li >= 0 ? (mission.lines || [])[li] : null;
-  return {run, aboard: l && l.sv ? l.sv : null};
+  return {run, aboard: l && l.sv ? l.sv : null, ...H};
 }
 /** The card, written only when what it says changes. Nothing is read while it is closed. */
 function renderTilesCard(){
@@ -18779,7 +18785,17 @@ function tileAutoNow(){
   const fuelOff = lv != null && need != null && lv < need ? "about " + fuelFmt(model, need) + " aboard, and she has " + fuelFmt(model, lv) : "";
   const up = $("#b_upload");
   const uploadOff = !up || !up.disabled ? "" : (tipBody(up.title) || "Upload is not available").replace(/[.\s]+$/, "");
-  const step = tileAutoStep({next, todo: rows.filter(r => r.state === TILE_STATE.TODO).length, run: rn.run, busy: !!(A && A.busy),
+  // SOMETHING ELSE IN HAND that an upload of the tile's would replace or cross: a plan staged for Start that is not the
+  // tile's, a way out staged, a Continue, a row's Go-To or a Refly being sent
+  const ours = !!(next && next.state === TILE_STATE.ABOARD);
+  const otherOff = continueBusy || goToSurveyBusy || continueHoldBusy || reflyBusy || outboundBusy ? "another command is being sent"
+                 : !ours && S && S.plan_staged ? "a plan that is not the next tile's is staged for Start. Start it, or upload another, first"
+                 : !ours && outboundStaged() ? "a passage is staged for Start" : "";
+  // A TILE PAST THE REACH OF A ROUTED APPROACH: its way out is a passage, which Start asks about - never sent unasked
+  const w0 = next && next.sv && !ours ? waypointsFrom(mission, next.sv.id)[0] : null;
+  const farM = w0 && asv ? distTo(asv, w0) : 0;
+  const farOff = farM > RTH_MAX_M ? fmtDist(farM) : "";
+  const step = tileAutoStep({next, held: !!rn.held, estop: !!(S && S.estop), cut: !!(A && A.cut), otherOff, farOff, todo: rows.filter(r => r.state === TILE_STATE.TODO).length, run: rn.run, busy: !!(A && A.busy),
     planning: !!tilePlanRun, stale: !!tilesStaleNow(), completion: S && S.completion,
     stopped: A && routeStopGen !== A.stop0 ? (routeStopName || "A stop") : "", cmdOff, homeOff, fuelOff, uploadOff,
     nowMs: Date.now(), dueMs: A ? A.due : null});
@@ -18801,7 +18817,7 @@ async function tileAutoAsked(){
   if(!left){ flashNote("Run all tiles: every tile is surveyed."); return; }
   if(!await guiConfirm("Run all tiles", tileAutoAskSay(left, tankWord(fuelModel())), {always: true})) return;
   if(areaList !== L || tileAuto) return;           // replaced, or turned on, while the question was up
-  tileAuto = {key: L.key, stop0: routeStopGen, due: null, busy: false};
+  tileAuto = {key: L.key, stop0: routeStopGen, due: null, busy: false, moving: false, cut: false};
   logClient("tiles_auto", {on: true, key: L.key.slice(0, 200), left});
   _tilesKey = null; tileAutoTick();
 }
@@ -18811,10 +18827,17 @@ function tileAutoTick(){
   const A = tileAuto;
   if(!A || UIROLE !== "main") return;
   if(!areaList || areaList.key !== A.key){ tileAutoOff("the tiles it was turned on for are no longer listed: it is off"); return; }
+  // ⚠ A STOP SEEN ON THE FRAME, WHOEVER GAVE IT (T3): under way on one frame and the run idle on the next is a Stop,
+  // a disarm or the console's own stop - the end of a tile goes through a hold, never straight to idle
+  const raw = (S && S.run) || "idle", mv = raw === "running" && !((S && S.status) || {}).holding;
+  if(A.moving && raw === "idle") A.cut = true;
+  A.moving = mv;
   const a = tileAutoNow();
   if(a.act === "off"){ tileAutoOff(a.say); return; }
-  if(a.act === "wait") A.due = null;
-  else if(a.act === "arm"){ A.due = Date.now() + TILE_AUTO.WAIT_MS; showBanner("RUN ALL TILES: " + tileAutoNow().say + "."); }
+  // ⚠ THE COUNT STANDS ONLY WHILE IT IS COUNTED (T2): kept through a run of the operator's own, it was long past when
+  // she next lay at HOME and the tile went with no count at all
+  if(a.act !== "count" && a.act !== "send" && a.act !== "arm") A.due = null;
+  if(a.act === "arm"){ A.due = Date.now() + TILE_AUTO.WAIT_MS; showBanner("RUN ALL TILES: " + tileAutoNow().say + "."); }
   else if(a.act === "send" && a.next) tileAutoSend(a.next).catch((e) => console.error(e));
   renderTilesCard();
 }
