@@ -4277,7 +4277,8 @@ def _check_area_tile(r):
     """A row's `tile` (2026-12-21): the figures of a tile the page cut a large area into (static/js/surveytiles.js, the
     Survey tab's Tile) - {k: its number, of: how many, line_m, wpts, share: of the fuel a tank gives a sortie, kind:
     "fuel" | "battery", dir: the line direction its edges were cut at, dir_lat: the latitude of the plane that is true
-    in}. The page's to read; types only here. Raises AreasRefused in words."""
+    in, home_lat / home_lon: the HOME it was sized for, from: the id of the row it was cut from}. The page's to read;
+    types only here. Raises AreasRefused in words."""
     t = r.get("tile")
     if t is None:
         return
@@ -4288,8 +4289,11 @@ def _check_area_tile(r):
             and t.get("kind") in (None, "fuel", "battery")
             and (t.get("dir") is None or (num(t.get("dir")) and t["dir"] < 360))
             and (t.get("dir_lat") is None or (_finite_num(t.get("dir_lat")) and -90 <= t["dir_lat"] <= 90))
-            and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind", "dir", "dir_lat"}):
-        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?, dir?, dir_lat?} with k of at most %d - nothing "
+            and (t.get("home_lat") is None or (_finite_num(t.get("home_lat")) and -90 <= t["home_lat"] <= 90))
+            and (t.get("home_lon") is None or (_finite_num(t.get("home_lon")) and -180 <= t["home_lon"] <= 180))
+            and (t.get("from") is None or _short_text(t.get("from"), AREA_ID_MAX))
+            and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind", "dir", "dir_lat", "home_lat", "home_lon", "from"}):
+        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?, dir?, dir_lat?, home_lat?, home_lon?, from?} with k of at most %d - nothing "
                            "was saved" % (r.get("id"), AREA_LIST_MAX))
 
 

@@ -26,7 +26,13 @@ export const TILE_STATE = {
 /** The step the card offers: each has a sentence and, where the operator has something to press, a button. */
 export const TILE_STEP = {
   NONE: "none", TILE: "tile", PLANNING: "planning", PLAN: "plan", RTH: "rth", UPLOAD: "upload", START: "start",
-  FLYING: "flying", BUSY: "busy", HAND: "hand", DONE: "done",
+  FLYING: "flying", BUSY: "busy", HAND: "hand", DONE: "done", STALE: "stale",
+};
+
+/** Run all tiles: how long the card counts down, she at HOME with the fuel for the next tile, before it is sent. */
+export const TILE_AUTO = {
+  WAIT_MS: 60000,
+  HOME_M: 150,          // she is at HOME within this many meters of it
 };
 
 const underWay = (run) => run === "running" || run === "paused";   // on a tile: flying it, or paused on it
@@ -86,7 +92,9 @@ export function tileCardHead(count){
  * `o` is {rows: tileCardRows' rows, planning: {at, of} while the tiles' plans are being made else null,
  *         run: the console's run state, completion: End of plan's setting, aboard: as for tileState,
  *         uploadOff / startOff: why Upload / Start cannot be pressed now, or "",
- *         need: the sentence for an area on the Survey tab's card that is too large for one sortie, or ""}.
+ *         need: the sentence for an area on the Survey tab's card that is too large for one sortie, or "",
+ *         stale: {say, again} where the tiles are sized for another HOME (surveytiles.js tilesStaleSay), else null -
+ *                `again`: the area they were cut from is kept, and Tile again cuts it from the HOME of now}.
  *
  * The order of the tiles is the order they are flown in: the next tile is the first listed whose survey is in the plan
  * and not yet surveyed. Making the plans comes first while any tile has none, and the next tile can be sent meanwhile.
@@ -102,14 +110,18 @@ export function tileCardSteps(o){
   const todo = rows.filter(r => r.state === TILE_STATE.TODO), failed = rows.filter(r => r.state === TILE_STATE.FAILED);
   const next = rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
   const running = o.run === "running";
+  // TILES SIZED FOR ANOTHER HOME come before every other step: planning or sending them spends sorties on the wrong cut
+  const stale = !o.stale ? [] : [Object.assign({kind: TILE_STEP.STALE, say: o.stale.say},
+    !o.stale.again ? {} : {button: "Tile again", act: "again",
+                           off: o.run !== "idle" ? "she is under way, and the Survey tab's card is not changed meanwhile" : ""})];
   const plan = !todo.length ? [] : [{kind: TILE_STEP.PLAN, act: "plan",
     button: todo.length === rows.length ? "Plan all " + plural(todo.length, "tile", "tiles") : "Plan " + plural(todo.length, "tile", "tiles"),
     off: running ? "she is under way, and the Survey tab's card is not changed meanwhile" : "",
     say: todo.length === 1 ? "Make the plan of the tile not planned yet: it is punched out against the chart and added to the plan."
        : "Make the plan of each of the " + todo.length + " tiles not planned yet: each is punched out against the chart and added to the plan, in turn."}];
   if(!next){
-    if(todo.length) return [...plan, ...tile];
-    return [failed.length
+    if(todo.length) return [...stale, ...plan, ...tile];
+    return [...stale, failed.length
       ? {kind: TILE_STEP.HAND, say: plural(failed.length, "tile has", "tiles have") + " no plan: click one, press Show, then Punch Out and Add to plan on the Survey tab. Its row says why."}
       : {kind: TILE_STEP.DONE, say: "Every tile is surveyed."}, ...tile];
   }
@@ -137,7 +149,64 @@ export function tileCardSteps(o){
              : (begun ? "Refuel her, then send tile " + next.k + "." : "Send tile " + next.k + " to her.") + " Upload routes her from where she lies to its first line."};
   }
   // WHAT TO DO NOW COMES FIRST: under way that is how she stands; at rest it is the plans still to make
-  return [...(running ? [fly, ...plan] : [...plan, fly]), ...tile];
+  return [...stale, ...(running ? [fly, ...plan] : [...plan, fly]), ...tile];
+}
+
+/**
+ * RUN ALL TILES: what the card does by itself on this pass, the option being on. The tiles are flown in the order
+ * listed, one to a sortie: at the end of each she comes home (End of plan RTH), and once she lies at HOME with the fuel
+ * for the next tile the card counts down TILE_AUTO.WAIT_MS and then uploads that tile and starts it, asking nobody.
+ * Anything that is not that plain case waits, and says what it waits for; what only the operator can settle turns the
+ * option off.
+ *
+ * `o` is {next: the next tile's row (tileCardSteps' own choice: the first listed in the plan and not surveyed) or null,
+ *         todo: how many tiles have no plan yet, run: "running" | "paused" | "idle", busy: a send of the card's own is
+ *         out, planning: the tiles' plans are being made, stale: the tiles are sized for another HOME,
+ *         completion: End of plan's setting, stopped: the name of a Stop, Pause, Hold or E-STOP pressed since the
+ *         option was turned on or "", cmdOff: why this window cannot command her now or "", homeOff: why she is not
+ *         at HOME or "", fuelOff: what she has against what the tile takes where that is short or "",
+ *         uploadOff: why Upload cannot be pressed or "", nowMs, dueMs: when the count ends or null}.
+ * Returns {act, say}: act "off" (turn the option off), "wait" (nothing now; the count is dropped), "arm" (begin the
+ * count), "count" (counting), "send" (upload the next tile and start it), or "" while a tile is under way.
+ */
+export function tileAutoStep(o){
+  const n = o.next, T = n ? "tile " + n.k : "";
+  if(o.stopped) return {act: "off", say: o.stopped + " was pressed: Run all tiles is off"};
+  if(o.busy) return {act: "", say: "Sending " + T + "."};
+  if(o.run === "paused") return {act: "wait", say: "She is paused. Run all tiles waits for Resume"};
+  if(o.run === "running")
+    return {act: "", say: n && n.state === TILE_STATE.FLYING ? "The tile after " + T + " is sent by itself once she is home with the fuel for it"
+                                                             : "The next tile is sent by itself once she is home with the fuel for it"};
+  if(o.planning) return {act: "wait", say: "The tiles' plans are being made. Run all tiles waits for them"};
+  if(!n) return o.todo ? {act: "wait", say: "No tile is planned yet: press Plan all tiles. Run all tiles waits for the plans"}
+                       : {act: "off", say: "every tile is surveyed: Run all tiles is off"};
+  if(n.state === TILE_STATE.PART)
+    return {act: "off", say: T + " is part surveyed, and whether to carry on with it or fly it whole again is yours to say: Run all tiles is off"};
+  if(o.stale) return {act: "wait", say: "The tiles are sized for another HOME. Run all tiles waits for them to be cut again"};
+  if(o.completion !== "rth") return {act: "wait", say: "End of plan is not RTH, so she would not come home at the end of a tile. Run all tiles waits for it"};
+  if(o.cmdOff) return {act: "wait", say: "Run all tiles waits: " + o.cmdOff};
+  if(o.homeOff) return {act: "wait", say: "Run all tiles waits for her at HOME: " + o.homeOff};
+  if(o.fuelOff) return {act: "wait", say: "REFUEL HER: " + T + " takes " + o.fuelOff + ". It is sent by itself once she has it"};
+  if(o.uploadOff && n.state !== TILE_STATE.ABOARD) return {act: "wait", say: "Run all tiles waits: " + o.uploadOff};
+  if(o.dueMs == null) return {act: "arm", say: T + " is sent in " + Math.round(TILE_AUTO.WAIT_MS / 1000) + " s"};
+  const left = Math.ceil((o.dueMs - o.nowMs) / 1000);
+  return left > 0 ? {act: "count", say: T + " is uploaded and started in " + left + " s. Disarm her, or turn Run all tiles off, to keep her at HOME"}
+                  : {act: "send", say: "Sending " + T + "."};
+}
+
+/** The question asked before Run all tiles is turned on. `n`: the tiles not surveyed yet; `tank`: "tank" or "charge". */
+export function tileAutoAskSay(n, tank){
+  return "Run the " + plural(n, "tile", "tiles") + " not surveyed yet one after another, in the order listed? At the end of each "
+    + "tile she comes home. Once she lies at HOME, armed, with the " + tank + " the next tile takes, the console counts down "
+    + Math.round(TILE_AUTO.WAIT_MS / 1000) + " s, then uploads that tile and STARTS HER, with no further question. "
+    + "KEEP HER DISARMED WHILE ANYONE IS NEAR HER: refueled and armed, she leaves by herself. Stop, Pause, Hold and E-STOP "
+    + "turn this off, and so does a page reloaded. This page must stay open.";
+}
+
+/** The banner as a tile is sent by Run all tiles, and the one where its send did not take. */
+export function tileAutoSentSay(k){ return "RUN ALL TILES: tile " + k + " was uploaded and started."; }
+export function tileAutoFailedSay(k, why){
+  return "⚠ RUN ALL TILES IS OFF: tile " + k + " was not started - " + why + ". Upload and Start on the Tiles card send it by hand.";
 }
 
 /** What making the tiles' plans came to, for the banner: `res` is [{k, ok, why}] in the order they were tried. */

@@ -30,6 +30,9 @@
 //           - and one the page opened closes itself; Clear tiles; what the reckoning is made from, and when; and the
 //           two places that ask for it
 //
+//   12-12n  tiles sized for another HOME: the step that comes first, and Tile again; Run all tiles: what it does on a
+//           pass, what it waits for, what turns it off, its words, the next tile sent as the console's own, and the wiring
+//
 //   node tests/tile_card.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 //
 // ASV_APP points this at a SIDECAR copy of the tree for a mutation run, and ASV_HTML at a sidecar of the page alone.
@@ -228,7 +231,8 @@ const kinds = (s) => s.map((x) => x.kind);
 
   // ── the page ──────────────────────────────────────────────────────────────────
   const FNS = ["tileOk", "areaInPlan", "tipBody", "setTilesCard", "tileListRows", "tileRunNow", "renderTilesCard", "tilesAct", "tileUpload", "tilesPlanAll",
-               "tileListHasTiles", "tilesCardWanted", "tilesCardSettle", "tileNeedInputs", "tileNeedSoon", "tileNeedCheck", "tilesClearAsked"];
+               "tileListHasTiles", "tilesCardWanted", "tilesCardSettle", "tileNeedInputs", "tileNeedSoon", "tileNeedCheck", "tilesClearAsked",
+               "tilesStaleNow", "tilesAgainAsked", "tileAutoNow", "tileAutoOff", "tileAutoAsked", "tileAutoTick", "tileAutoSend"];
   const NEED_WAIT = (H.match(/^const TILE_NEED_WAIT_MS = \d+;/m) || ["const TILE_NEED_WAIT_MS = NaN;"])[0];
   const tl = (k) => ({ k, of: 3, line_m: 1000 * k, wpts: 100, share: 0.5 + k / 10, kind: "fuel" });
   const pts = [{ lat: 43, lon: -70 }, { lat: 43, lon: -69.9 }, { lat: 43.1, lon: -69.9 }];
@@ -252,14 +256,20 @@ const kinds = (s) => s.map((x) => x.kind);
       "const tilePlanFail = new Map(), mission = {lines: [], surveys: w.surveys}, S = w.S, UIROLE = w.role || 'main';",
       "let tilesAuto = false, tileNeeded = null, tileNeedKey = '', tileNeedTimer = null; " + NEED_WAIT + " const MAX_SURVEY_LINES = 600;",
       "let surveyBounded = w.bounded, boundary = w.ring, boundaryHoles = [], pat = {A: {lat: 43, lon: -70}, B: {lat: 44, lon: -69}, C: {lat: 43, lon: -69.99}};",
-      "const {tileRowSay, tileNeededSay} = T, fmtDist = (m) => Math.round(m) + ' m', roleSpeed = (r) => w.kn[r];",
+      "const {tileRowSay, tileNeededSay, tilesStale, tilesStaleSay, usableEnergy, tankWord} = T, fmtDist = (m) => Math.round(m) + ' m', roleSpeed = (r) => w.kn[r];",
+      // Run all tiles and the tiles' HOME: her position, the stops pressed, who may command, her level and what Start answers
+      "let tileAuto = null, routeStopGen = 0, routeStopName = null, continueStagedAt = 0, pendingNext = null, asv = w.asv || null;",
+      "const KN_TO_MS = 0.514444, roleSpeedMS = (r) => w.kn[r] * KN_TO_MS, applyCmdState = () => {}, outboundStaged = () => w.staged || null;",
+      "const distTo = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));",
+      "const energyLevel = (m, st) => (st && Number.isFinite(st.fuel_l) ? st.fuel_l : null), fuelFmt = (m, x) => Math.round(x) + ' L';",
+      "const supervising = () => w.sup !== false, canCommand = () => !!(S.armed && !S.estop) && supervising();",
       "const boundaryActive = () => surveyBounded && boundary.length >= 3;",
       "const tileInputs = () => { w.inputReads++; if(w.inputs === 'throws') throw new Error('no pattern'); return w.inputs; };",
       "const wholeNeed = (o) => { w.wholeReads++; return w.whole; };",
       "const setTimeout = (f, ms) => { w.timers.push({f, ms}); return w.timers.length; }, clearTimeout = (id) => { w.cleared.push(id); };",
       "const areaReorderShortest = (kind) => { w.reorders.push(kind); }, tileAreaAsked = async () => { w.tiled++; };",
       "const saveAreaList = () => { w.listSaves++; }, saveAreaState = () => { w.stateSaves++; };",
-      "const {TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay} = C, {surveyLabel} = SVS;",
+      "const {TILE_STATE, TILE_AUTO, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay, tileAutoSentSay, tileAutoFailedSay} = C, {surveyLabel} = SVS;",
       "const cls = () => { const s = new Set(); return {toggle: (c, on) => { on ? s.add(c) : s.delete(c); }, has: (c) => s.has(c)}; };",
       "const els = {'#tilesPanel': {style: {display: 'none'}}, '#tilesBody': {innerHTML: '', writes: 0}, '#tilesBtn': {classList: cls()},",
       "  '#b_upload': {disabled: false, title: 'Send the plan on the chart to the boat. She flies it when you press Start.\\nMore: Operations manual 11.2 The sequence'},",
@@ -268,10 +278,10 @@ const kinds = (s) => s.map((x) => x.kind);
       "const $ = (s) => els[s] || null;",
       "const showPanel = (el, show) => { el.style.display = show ? 'block' : 'none'; };",
       "const surveyProgress = (id) => w.prog[id] || {done: 0, of: 4, any: false}, surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
-      "const fuelModel = () => ({kind: w.kind || 'fuel'});",
+      "const fuelModel = () => w.model || ({kind: w.kind || 'fuel'});",
       "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
       "const doUpload = async (o) => { w.uploads.push(o); if(w.uploadOk) planIntent = {kind: 'upload'}; return w.uploadOk; };",
-      "const startRun = async (o) => { w.starts.push(o === undefined ? 'plain' : o); };",
+      "const startRun = async (o) => { w.starts.push(o === undefined ? 'plain' : o); return w.startOk !== false; };",
       "const areaOnCard = () => (card ? areaList.rows.find((r) => r.id === card) : null);",
       "const areaLoad = (id, why) => { w.loads.push([id, why]); if(w.loadFails === id) return false; card = id; patClip = null; return true; };",
       "const punchNow = async () => { w.punches.push(card); patClip = w.punch[card] === 'unfinished' ? null : {}; if(w.onPunch) w.onPunch(card, api); };",
@@ -288,12 +298,12 @@ const kinds = (s) => s.map((x) => x.kind);
       "const api = {" + FNS.join(", ") + ",",
       "  st: () => ({tileSent, planIntent, html, writes: els['#tilesBody'].writes, shown: els['#tilesPanel'].style.display, btnOn: els['#tilesBtn'].classList.has('on'),",
       "              areaPick, fails: [...tilePlanFail], surveys: mission.surveys, card, planning: tilePlanRun, areaListKey: _areaListKey,",
-      "              auto: tilesAuto, need: tileNeeded, areaList, timer: tileNeedTimer}),",
+      "              auto: tilesAuto, need: tileNeeded, areaList, timer: tileNeedTimer, tileAuto, mode}),",
       "  set: (k, v) => { if(k === 'planIntent') planIntent = v; else if(k === 'tileSent') tileSent = v; else if(k === 'editingSv') editingSv = v;",
       "    else if(k === 'punchAllBusy') punchAllBusy = v; else if(k === 'runLineIdx') runLineIdx = v; else if(k === 'lastRunLine') lastRunLine = v;",
       "    else if(k === 'lines') mission.lines = v; else if(k === 'areaList') areaList = v; else if(k === 'card') card = v; else if(k === 'patClip') patClip = v;",
       "    else if(k === 'bounded') surveyBounded = v; else if(k === 'boundary') boundary = v; else if(k === 'tilePlanRun') tilePlanRun = v; else if(k === 'pat') pat = v;",
-      "    else if(k === 'holes') boundaryHoles = v;",
+      "    else if(k === 'holes') boundaryHoles = v; else if(k === 'asv') asv = v; else if(k === 'stop'){ routeStopGen++; routeStopName = v; }",
       "    else if(k === 'uploadOff'){ els['#b_upload'].disabled = !!v; els['#b_upload'].title = v || ''; } else if(k === 'startOff') els['#b_start'].disabled = !!v; },",
       "  stop: () => { if(tilePlanRun) tilePlanRun.stop = true; }};",
       "return api;",
@@ -620,7 +630,7 @@ const kinds = (s) => s.map((x) => x.kind);
         + "and the page takes the module's functions",
         () => /showBanner\(tiledSay\(what, plan\.tiles\.length, first\)\);\n\s*if\(typeof tilesCardWanted === "function"\) tilesCardWanted\(\);/.test(H)
               && /function renderAreaList\(\)\{\n  if\(UIROLE === "controls"\) return;[^\n]*\n  if\(typeof renderTilesCard === "function"\) renderTilesCard\(\);[^\n]*\n  if\(typeof tilesCardSettle === "function"\) tilesCardSettle\(\);/.test(H)
-              && /import \{ TILE_STATE, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay \} from "\/static\/js\/tilecard\.js";/.test(H));
+              && /import \{ TILE_STATE, TILE_AUTO, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay \} from "\/static\/js\/tilecard\.js";/.test(H));
 
   // ── 11. the card opens by itself, and one the page opened closes itself ─────────
   // The operator, 2026-12-24: "IF a tile structure is selected or required activate the tile card."
@@ -803,6 +813,209 @@ const kinds = (s) => s.map((x) => x.kind);
                 && swapped.asked.length === 1 && swapped.api.st().areaList === other && other.order.length === 4 && swapped.listSaves === 0 && swapped.stateSaves === 0
                 && started.asked.length === 1 && started.api.st().areaList.order.length === 4 && started.stateSaves === 0 && started.listSaves === 0,
           () => J([busy.asked.length, busy.notes, noList.asked.length, nt.asked.length, swapped.asked.length, other.order, started.api.st().areaList.order]));
+  }
+
+  // ── 12. tiles sized for another HOME, and Run all tiles ─────────────────────────────────────────────────────────
+  {
+    const rowsOf = (sts) => sts.map((st, i) => ({ id: "T" + (i + 1), k: i + 1, state: st, sv: st === "todo" ? null : { id: "S" + (i + 1), done: st === "done" ? 4 : 0, of: 4 } }));
+    const base = { rows: rowsOf(["planned", "planned"]), run: "idle", completion: "rth", planning: null };
+    const st1 = C.tileCardSteps({ ...base, stale: { say: "moved", again: true } }), st2 = C.tileCardSteps({ ...base, run: "running", stale: { say: "moved", again: true } });
+    const st3 = C.tileCardSteps({ ...base, stale: { say: "moved", again: false } }), st4 = C.tileCardSteps({ ...base, rows: rowsOf(["todo", "todo"]), stale: { say: "moved", again: true } });
+    const st5 = C.tileCardSteps({ ...base, rows: rowsOf(["done", "done"]), stale: { say: "moved", again: true } });
+    check("12. TILES SIZED FOR ANOTHER HOME COME BEFORE EVERY OTHER STEP: the sentence with Tile again, its button off under "
+          + "way with the reason; no button where the area they were cut from is not kept; first also with no tile planned "
+          + "and with every tile surveyed; and no such step while HOME stands",
+          () => st1[0].kind === "stale" && st1[0].say === "moved" && st1[0].button === "Tile again" && st1[0].act === "again" && st1[0].off === "" && st1[1].kind === "upload"
+                && st2[0].kind === "stale" && st2[0].off === "she is under way, and the Survey tab's card is not changed meanwhile"
+                && st3[0].kind === "stale" && st3[0].button === undefined && st3[0].act === undefined
+                && st4[0].kind === "stale" && st4[1].kind === "plan" && st5[0].kind === "stale" && st5[1].kind === "done"
+                && C.tileCardSteps(base)[0].kind === "upload" && C.TILE_STEP.STALE === "stale",
+          () => J([st1, st2, st3, st4, st5].map((x) => x.map((y) => [y.kind, y.button, y.off]))));
+
+    const nx = (state) => ({ k: 2, id: "T2", state, sv: { id: "S2" } });
+    const A0 = { next: nx("planned"), todo: 0, run: "idle", busy: false, planning: false, stale: false, completion: "rth", stopped: "", cmdOff: "",
+                 homeOff: "", fuelOff: "", uploadOff: "", nowMs: 1000, dueMs: null };
+    const a = (o) => C.tileAutoStep({ ...A0, ...o }), act = (o) => a(o).act;
+    check("12b RUN ALL TILES, WHAT IT DOES ON A PASS: at HOME, armed, fueled, End of plan RTH, the next tile planned - the "
+          + "count begins, runs to its end, and the tile is sent; a tile aboard is sent though Upload is off; and it is 60 s "
+          + "within 150 m of HOME",
+          () => act({}) === "arm" && a({}).say === "tile 2 is sent in 60 s" && act({ dueMs: 61000 }) === "count"
+                && a({ dueMs: 61000 }).say === "tile 2 is uploaded and started in 60 s. Disarm her, or turn Run all tiles off, to keep her at HOME"
+                && a({ dueMs: 1001 }).say.startsWith("tile 2 is uploaded and started in 1 s.") && act({ dueMs: 1000 }) === "send" && act({ dueMs: 5 }) === "send"
+                && act({ uploadOff: "no chart" }) === "wait" && act({ uploadOff: "no chart", next: nx("aboard") }) === "arm"
+                && C.TILE_AUTO.WAIT_MS === 60000 && C.TILE_AUTO.HOME_M === 150,
+          () => J([a({}), a({ dueMs: 61000 }), a({ dueMs: 1000 }), a({ uploadOff: "no chart" })]));
+    check("12c ... WHAT IT WAITS FOR, each in words and each dropping the count: a pause, the plans being made, no tile "
+          + "planned yet, tiles sized for another HOME, End of plan not RTH, a window that cannot command, her not at "
+          + "HOME, fuel short, Upload off - and under way or sending it does nothing",
+          () => same([{ run: "paused" }, { planning: true }, { next: null, todo: 2 }, { stale: true }, { completion: "hold" }, { cmdOff: "she is disarmed" },
+                      { homeOff: "she lies 900 m from it" }, { fuelOff: "about 76 L aboard, and she has 30 L" }, { uploadOff: "no chart model" }].map((o) => [act({ ...o, dueMs: 5 }), a(o).say]),
+                     [["wait", "She is paused. Run all tiles waits for Resume"], ["wait", "The tiles' plans are being made. Run all tiles waits for them"],
+                      ["wait", "No tile is planned yet: press Plan all tiles. Run all tiles waits for the plans"],
+                      ["wait", "The tiles are sized for another HOME. Run all tiles waits for them to be cut again"],
+                      ["wait", "End of plan is not RTH, so she would not come home at the end of a tile. Run all tiles waits for it"],
+                      ["wait", "Run all tiles waits: she is disarmed"], ["wait", "Run all tiles waits for her at HOME: she lies 900 m from it"],
+                      ["wait", "REFUEL HER: tile 2 takes about 76 L aboard, and she has 30 L. It is sent by itself once she has it"],
+                      ["wait", "Run all tiles waits: no chart model"]])
+                && same(a({ run: "running", next: nx("flying"), dueMs: 5 }), { act: "", say: "The tile after tile 2 is sent by itself once she is home with the fuel for it" })
+                && same(a({ run: "running", dueMs: 5 }), { act: "", say: "The next tile is sent by itself once she is home with the fuel for it" })
+                && same(a({ busy: true, dueMs: 5 }), { act: "", say: "Sending tile 2." }),
+          () => J([a({ run: "paused" }), a({ fuelOff: "x" }), a({ run: "running" }), a({ busy: true })]));
+    check("12d ... AND WHAT TURNS IT OFF: a Stop, Pause, Hold or E-STOP pressed - before anything else, a send under way "
+          + "too - every tile surveyed, and a tile part surveyed, which is the operator's to decide",
+          () => same(a({ stopped: "STOP", busy: true, run: "running" }), { act: "off", say: "STOP was pressed: Run all tiles is off" })
+                && same(a({ next: null, todo: 0 }), { act: "off", say: "every tile is surveyed: Run all tiles is off" })
+                && same(a({ next: nx("part") }), { act: "off", say: "tile 2 is part surveyed, and whether to carry on with it or fly it whole again is yours to say: Run all tiles is off" }),
+          () => J([a({ stopped: "STOP" }), a({ next: null }), a({ next: nx("part") })]));
+    check("12e ITS WORDS: the question before it is turned on, the banner as a tile is sent, and the one where a send did not take",
+          () => C.tileAutoAskSay(9, "tank") === "Run the 9 tiles not surveyed yet one after another, in the order listed? At the end of each tile she comes home. "
+                + "Once she lies at HOME, armed, with the tank the next tile takes, the console counts down 60 s, then uploads that tile and STARTS HER, with no further question. "
+                + "KEEP HER DISARMED WHILE ANYONE IS NEAR HER: refueled and armed, she leaves by herself. Stop, Pause, Hold and E-STOP turn this off, and so does a page reloaded. This page must stay open."
+                && C.tileAutoAskSay(1, "charge").startsWith("Run the 1 tile not surveyed yet") && /with the charge the next tile takes/.test(C.tileAutoAskSay(1, "charge"))
+                && C.tileAutoSentSay(3) === "RUN ALL TILES: tile 3 was uploaded and started."
+                && C.tileAutoFailedSay(3, "its Start was not taken") === "⚠ RUN ALL TILES IS OFF: tile 3 was not started - its Start was not taken. Upload and Start on the Tiles card send it by hand.",
+          () => C.tileAutoAskSay(9, "tank"));
+  }
+  {
+    // the page: three tiles cut for a HOME at 43 N 70 W from a row "whole", all planned; a hull of 100 L with 20 kept
+    const MODEL = { kind: "fuel", unit: "L", full: 100, floor: 0, reserve: 20, rateAt: (kn) => kn * kn / 10 };
+    const HOME0 = { lat: 43, lon: -70 };
+    const tiledList = (from) => { const L = newList(); L.rows.forEach((r) => { if (r.tile) Object.assign(r.tile, { home_lat: 43, home_lon: -70 }, from ? { from } : {}); });
+                                  if (from) L.rows.push({ id: from, name: "the whole area", pts }); return L; };
+    const mk = (o) => world(Object.assign({ list: tiledList("whole"), model: MODEL, asv: { lat: 43, lon: -70 }, surveys: planned(["T2", "T1", "T3"]),
+      S: { run: "idle", status: { fuel_l: 95 }, behavior: "", completion: "rth", armed: true, estop: false, home: { ...HOME0 } } }, o || {}));
+    const w = mk(), a = w.api;
+    const near0 = a.tilesStaleNow();
+    w.S.home.lon = -70.2;                                                    // about 16 km west
+    const st = a.tilesStaleNow(), m = Math.hypot(0, 0.2 * 111320 * Math.cos(43 * Math.PI / 180));
+    const noRow = mk({ list: tiledList(null) }); noRow.S.home.lon = -70.2;
+    const lost = mk(); lost.S.home.lon = -70.2; lost.api.st().areaList.rows.pop();
+    const old = mk({ list: newList() }); old.S.home.lon = -70.2;
+    const noHome = mk(); noHome.S.home = null;
+    check("12f THE PAGE: the tiles are sized for another HOME once HOME lies far enough from the one they carry - how far, "
+          + "the sentence, and the row to cut again; no row to cut again where the tiles name none or the list no longer "
+          + "holds it; and nothing is said while HOME stands, of tiles that carry no HOME, or with no HOME",
+          () => near0 === null && st && Math.abs(st.m - m) < 1 && st.again === true && st.from === "whole" && st.say === T.tilesStaleSay(Math.round(st.m) + " m", true)
+                && noRow.api.tilesStaleNow().again === false && noRow.api.tilesStaleNow().from === null && noRow.api.tilesStaleNow().say === T.tilesStaleSay(Math.round(m) + " m", false)
+                && lost.api.tilesStaleNow().again === false && old.api.tilesStaleNow() === null && noHome.api.tilesStaleNow() === null,
+          () => J([near0, st, noRow.api.tilesStaleNow(), old.api.tilesStaleNow()]));
+    a.setTilesCard(true);
+    const html = a.st().html;
+    await a.tilesAct("again");
+    check("12g THE CARD SAYS IT FIRST, with Tile again; pressed, the row the tiles were cut from goes onto the Survey tab's "
+          + "card, the Survey tab is shown, and Tile's own question does the rest",
+          () => { return /<div class="tlstep now" id="tiles_step0"><span class="tlsay">⚠ HOME has moved \d+ m since these tiles were cut/.test(html)
+                               && /<button class="ctl small" id="tiles_go0" data-tact="again" data-targ=""/.test(html)
+                               && same(w.loads, [["whole", "tiles-again"]]) && same(w.modes, ["survey"]) && w.tiled === 1; },
+          () => J([html.slice(0, 300), w.loads, w.modes, w.tiled]));
+    const uw = mk(); uw.S.home.lon = -70.2; uw.S.run = "running"; uw.S.behavior = "survey"; uw.S.status = { holding: false };
+    const ed = mk(); ed.S.home.lon = -70.2; ed.api.set("editingSv", "S1");
+    const lf = mk({ loadFails: "whole" }); lf.S.home.lon = -70.2;
+    const on = mk(); on.S.home.lon = -70.2; await on.api.tileAutoAsked(); const wasOn = !!on.api.st().tileAuto;
+    await uw.api.tilesAgainAsked(); await ed.api.tilesAgainAsked(); await lf.api.tilesAgainAsked(); await on.api.tilesAgainAsked();
+    check("12h NOT TILED AGAIN under way or while a survey is edited, each said and nothing loaded; where the row cannot be "
+          + "put on the card, said and not tiled; and Run all tiles is turned off by it",
+          () => { return uw.loads.length === 0 && uw.tiled === 0 && uw.banners[0] === "NOT TILED AGAIN: she is under way, and the Survey tab's card is not changed meanwhile."
+                               && ed.loads.length === 0 && ed.banners[0] === "NOT TILED AGAIN: a survey is being edited on the card - press Update, or Reset, first."
+                               && lf.tiled === 0 && lf.banners[0] === "NOT TILED AGAIN: the area the tiles were cut from could not be put on the card."
+                               && wasOn && on.api.st().tileAuto === null && on.tiled === 1
+                               && on.banners.includes("RUN ALL TILES: the tiles are being cut again: Run all tiles is off."); },
+          () => J([uw.banners, ed.banners, lf.banners, on.banners, wasOn]));
+  }
+  {
+    const MODEL = { kind: "fuel", unit: "L", full: 100, floor: 0, reserve: 20, rateAt: (kn) => kn * kn / 10 };
+    const mk = (o) => { const L = newList(); return world(Object.assign({ list: L, model: MODEL, asv: { lat: 43, lon: -70 }, surveys: planned(["T2", "T1", "T3"]),
+      S: { run: "idle", status: { fuel_l: 95 }, behavior: "", completion: "rth", armed: true, estop: false, home: { lat: 43, lon: -70 } } }, o || {})); };
+    const no = mk({ confirm: false }); await no.api.tileAutoAsked();
+    const w = mk(), a = w.api;
+    a.setTilesCard(true);
+    const offHtml = a.st().html;
+    await a.tileAutoAsked();
+    const A = a.st().tileAuto, onHtml = a.st().html;
+    check("12i RUN ALL TILES ON THE CARD: a button that reads OFF; pressed, the question is asked with the tiles left and the "
+          + "word for her tank, and answered no nothing is on; answered yes it is on for this list, recorded, the button "
+          + "reads ON, and the count for the next tile has begun and is said on the card and in a banner",
+          () => /<div class="tlstep" id="tiles_auto_row"><button class="ctl small" id="tiles_auto" data-tact="auto" title="RUN ALL TILES: [^"]+More: Operations manual 9\.3\.5 Tiling a large area">Run all tiles: OFF<\/button><\/div>/.test(offHtml)
+                && no.asked.length === 1 && no.asked[0].title === "Run all tiles" && no.asked[0].text === C.tileAutoAskSay(3, "tank") && no.asked[0].opts.always === true
+                && no.api.st().tileAuto === null && no.logs.length === 0
+                && A && A.key === "tiles#k" && A.stop0 === 0 && A.busy === false && A.due > Date.now() + 55000 && A.due <= Date.now() + 60000
+                && same(w.logs[0], ["tiles_auto", { on: true, key: "tiles#k", left: 3 }])
+                && w.banners[0] === "RUN ALL TILES: tile 2 is uploaded and started in 60 s. Disarm her, or turn Run all tiles off, to keep her at HOME."
+                && /<div class="tlstep now" id="tiles_auto_row"><span class="tlsay" id="tiles_auto_say">tile 2 is uploaded and started in \d+ s\. Disarm her, or turn Run all tiles off, to keep her at HOME\.<\/span><button [^>]+>Run all tiles: ON<\/button>/.test(onHtml)
+                && w.uploads.length === 0 && w.starts.length === 0,
+          () => J([offHtml.match(/<div class="tlstep[^>]*id="tiles_auto_row">.*?<\/div>/), no.asked.length, A, w.logs, w.banners, onHtml.match(/id="tiles_auto_row">.{0,200}/)]));
+    // the count runs out: the next tile, the first listed, is uploaded and started as the console's own
+    A.due = Date.now() - 1; a.tileAutoTick();
+    await new Promise((r) => setTimeout(r, 20));
+    check("12j THE COUNT ENDED, THE NEXT TILE IS SENT: Upload from its survey and a fresh, confirmed Start, each with no "
+          + "question and named as the console's own in the record; the tile is the card's own upload, the banner says "
+          + "it, it is recorded, and the option stays on for the tile after",
+          () => same(w.uploads, [{ fromSv: "S1", auto: true, issuer: { src: "chain", why: "Run all tiles: the next tile, uploaded" } }])
+                && w.starts.length === 1 && w.starts[0].confirmed === true && w.starts[0].fresh === true && w.starts[0].auto === true
+                && same(w.starts[0].issuer, { src: "chain", why: "Run all tiles: the next tile, started" }) && w.starts[0].stillStaged() === null
+                && a.st().tileSent && a.st().tileSent.sv === "S1" && a.st().tileSent.started === false
+                && w.banners[w.banners.length - 1] === "RUN ALL TILES: tile 2 was uploaded and started."
+                && same(w.logs[w.logs.length - 1], ["tiles_auto", { sent: 2, sv: "S1" }])
+                && a.st().tileAuto === A && A.busy === false && A.due === null,
+          () => J([w.uploads, w.starts.map((x) => [x.confirmed, x.fresh, x.auto, x.issuer]), a.st().tileSent, w.banners, w.logs, A]));
+    // what it waits for, from how she stands: each drops a count that had begun
+    const waits = async (set) => { const v = mk(); await v.api.tileAutoAsked(); set(v); v.api.tileAutoTick(); await new Promise((r) => setTimeout(r, 5));
+                                   return [v.api.st().tileAuto && v.api.st().tileAuto.due, v.api.tileAutoNow().say, v.uploads.length]; };
+    const away = await waits((v) => v.api.set("asv", { lat: 43.01, lon: -70 })), short = await waits((v) => { v.S.status = { fuel_l: 75 }; });
+    const dis = await waits((v) => { v.S.armed = false; }), est = await waits((v) => { v.S.estop = true; }), sup = await waits((v) => { v.sup = false; });
+    const upOff = await waits((v) => v.api.set("uploadOff", "No chart model yet.\nMore: Operations manual 11.2 The sequence"));
+    const noLevel = await waits((v) => { v.S.status = {}; }), just = await waits((v) => { v.S.status = { fuel_l: 76 }; });
+    const edge = await waits((v) => v.api.set("asv", { lat: 43 + 149 / 111320, lon: -70 }));
+    check("12k IT WAITS, AND SENDS NOTHING: more than 150 m from HOME; with less aboard than the tile's share of a tank and "
+          + "the reserve (76 L here: 70% of the 80 L a sortie has, and the 20 L kept); disarmed; E-STOP set; a window not "
+          + "supervising; Upload off, in Upload's own words - while a level that is not read, the very fuel it takes, and "
+          + "149 m from HOME let the count run",
+          () => same(away, [null, "Run all tiles waits for her at HOME: she lies 1113 m from it", 0])
+                && same(short, [null, "REFUEL HER: tile 2 takes about 76 L aboard, and she has 75 L. It is sent by itself once she has it", 0])
+                && same(dis, [null, "Run all tiles waits: she is disarmed. ARM her when she may leave", 0])
+                && same(est, [null, "Run all tiles waits: E-STOP is set", 0]) && same(sup, [null, "Run all tiles waits: this window is not supervising", 0])
+                && same(upOff, [null, "Run all tiles waits: No chart model yet", 0])
+                && noLevel[0] > 0 && just[0] > 0 && edge[0] > 0,
+          () => J([away, short, dis, est, sup, upOff, noLevel, just, edge]));
+    // what turns it off
+    const offBy = async (set, send) => { const v = mk(send); await v.api.tileAutoAsked(); const B = v.api.st().tileAuto; await set(v, B); await new Promise((r) => setTimeout(r, 20));
+                                         return [v.api.st().tileAuto, v.banners[v.banners.length - 1], v.notes[v.notes.length - 1], v.uploads.length, v.starts.length, v.logs[v.logs.length - 1]]; };
+    const stop = await offBy((v) => { v.api.set("stop", "PAUSE"); v.api.tileAutoTick(); });
+    const press = await offBy((v) => v.api.tilesAct("auto"));
+    const swap = await offBy((v) => { v.api.set("areaList", Object.assign(newList(), { key: "other#k" })); v.api.tileAutoTick(); });
+    const done = await offBy((v) => { v.prog.S1 = v.prog.S2 = v.prog.S3 = { done: 4, of: 4, any: true }; v.api.tileAutoTick(); });
+    const upNo = await offBy((v, B) => { B.due = Date.now() - 1; v.api.tileAutoTick(); }, { uploadOk: false });
+    const goNo = await offBy((v, B) => { B.due = Date.now() - 1; v.api.tileAutoTick(); }, { startOk: false });
+    const way = await offBy((v, B) => { B.due = Date.now() - 1; v.api.tileAutoTick(); }, { staged: { id: "P1" } });
+    check("12l IT IS TURNED OFF, AND SAYS WHY: by a stop pressed; by its own button; where the tiles it was turned on for "
+          + "are no longer listed; with every tile surveyed; and by a send that did not take - an Upload refused (no Start "
+          + "follows), a Start refused, a way out that is a passage (not started: Start asks about that one)",
+          () => stop[0] === null && stop[1] === "RUN ALL TILES: PAUSE was pressed: Run all tiles is off." && stop[2] === "Run all tiles is off." && stop[3] === 0
+                && press[0] === null && press[1] === "RUN ALL TILES: turned off on the Tiles card."
+                && swap[0] === null && swap[1] === "RUN ALL TILES: the tiles it was turned on for are no longer listed: it is off."
+                && done[0] === null && done[1] === "RUN ALL TILES: every tile is surveyed: Run all tiles is off."
+                && upNo[0] === null && upNo[3] === 1 && upNo[4] === 0 && upNo[2] === C.tileAutoFailedSay(2, "its Upload was not taken (the banner says why)")
+                && same(upNo[5], ["tiles_auto", { on: false, k: 2, why: "its Upload was not taken (the banner says why)" }])
+                && goNo[0] === null && goNo[3] === 1 && goNo[4] === 1 && goNo[2] === C.tileAutoFailedSay(2, "its Start was not taken (the banner says why)")
+                && way[0] === null && way[3] === 1 && way[4] === 0 && way[1] === C.tileAutoFailedSay(2, "its way out is a passage, and Start asks about that one"),
+          () => J([stop, press, swap, done, upNo, goNo, way]));
+    // a stop pressed while the upload is out withdraws the start
+    const mid = mk(); await mid.api.tileAutoAsked(); const B = mid.api.st().tileAuto; B.due = Date.now() - 1;
+    Object.defineProperty(mid, "uploadOk", { get: () => { mid.api.set("stop", "STOP"); return true; } });
+    mid.api.tileAutoTick(); await new Promise((r) => setTimeout(r, 20));
+    const aboard = mk(); aboard.api.set("planIntent", { kind: "upload" }); aboard.api.set("tileSent", { sv: "S1", intent: aboard.api.st().planIntent, started: false });
+    await aboard.api.tileAutoAsked(); aboard.api.st().tileAuto.due = Date.now() - 1; aboard.api.tileAutoTick(); await new Promise((r) => setTimeout(r, 20));
+    check("12m A STOP PRESSED WHILE THE UPLOAD IS OUT WITHDRAWS THE START: nothing is started over the operator's word; and "
+          + "a tile already aboard is started without another upload",
+          () => mid.uploads.length === 1 && mid.starts.length === 0 && mid.api.st().tileAuto === null
+                && mid.banners[mid.banners.length - 1] === C.tileAutoFailedSay(2, "STOP was pressed")
+                && aboard.uploads.length === 0 && aboard.starts.length === 1 && aboard.starts[0].auto === true,
+          () => J([mid.uploads.length, mid.starts.length, mid.banners, aboard.uploads.length, aboard.starts.length]));
+    check("12n THE WIRING: every state frame runs it, caught so that a fault in it cannot take the frame; it runs in the "
+          + "chart window alone; and the page takes the module's names",
+          () => /\n  try\{ tileAutoTick\(\); \}catch\(e\)\{ console\.error\(e\); \}/.test(grab("onState"))
+                && /if\(!A \|\| UIROLE !== "main"\) return;/.test(grab("tileAutoTick"))
+                && /import \{ TILE_STATE, TILE_AUTO, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay \} from "\/static\/js\/tilecard\.js";/.test(H));
   }
 
   // tileNeedSoon is cheap and asks nothing while its inputs stand, so it is called wherever they can change: the Survey

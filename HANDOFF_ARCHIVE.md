@@ -18,6 +18,50 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-25 — TILES SIZED FOR A HOME THAT HAS MOVED, AND RUN ALL TILES
+
+The operator, 2026-12-25, with a mission running on the first of the tiles of a bounded area: "How do I automatically
+run the other 9 tiles in sequence?", then "Add an option to run all tiles automatically in sequence. Also, look
+carefully at the current running instance, the tile its on is not a full tank. The bounded area will not require 10
+tanks. Look into this carefully and reanalyze." And, once told what was found: "The calculation of tile size with
+transit to and from home is a good call. i'm sorry I did not understand it. Keep that in place but fix any other bugs
+you find." Made on the branch `feat/tiles-run-all`, in a worktree of its own, from master `82e62a8`.
+
+**What was found, read from his running console and its session log (nothing on it was changed).** At 20:10:11 he
+pressed Tile with HOME at the port, 183 km from the area: 9 tiles, each paying some 366 km of transit, their shares
+57% to 90% of a sortie. At 20:10:54 he moved her to the area with the chart menu, and HOME went with her. The tiles
+stayed as cut. From the new HOME tile 7's 198 km of line is about 30% of a sortie, and the whole area about three
+tiles. The fuel law and the sizing were right; the tiles were stale, and nothing said so. A second fault beside it:
+the tiling counted 2 waypoints a line, off a pattern that has no turns until it is punched out, where the plans made
+from his tiles held 137 a line (2,458 waypoints for 18 lines), so the waypoint share a tile is held to was not held.
+
+**What changed.**
+- `static/js/surveytiles.js`: `lineWpts` (a line's two ends and its turn's points, thinned as the turn code thins
+  them), `homeMovedShare`, `tilesStale` (`TILING.HOME_MOVED_FRAC`, 2%), `tilesStaleSay`.
+- `static/asv.html`: `tileInputs` takes `lineWpts` where it is the larger; `tilesToList` writes `home_lat`, `home_lon`
+  and `from` on each tile, keeps an area drawn on the card as the row `whole` out of the run order, drops every tile cut
+  from the same row before, and gives the new tiles ids no survey in the plan is tagged with; `tilesStaleNow`,
+  `tilesAgainAsked`; `tileAuto`, `tileAutoNow`, `tileAutoAsked`, `tileAutoTick`, `tileAutoSend`, `tileAutoOff`.
+- `static/js/tilecard.js`: the stale step, first; `tileAutoStep` and its words.
+- `asv_console.py`: `_check_area_tile` takes `home_lat`, `home_lon` and `from`.
+
+**Run all tiles, as built.** Off until turned on behind one question. On every state frame: a stop pressed turns it
+off; under way it does nothing; at rest it waits, saying for what (paused, the plans, stale tiles, End of plan not RTH,
+a window that cannot command, her more than 150 m from HOME, fuel short of the tile's share of a sortie with the
+reserve, Upload off); otherwise it counts 60 s and sends the next tile through `doUpload` and `startRun` with `auto`,
+source `chain`. A send that does not take, a part surveyed tile, and every tile surveyed turn it off. It is kept by
+the page alone: a reload has it off.
+
+**Decisions taken for him, each one line to change.** The count is 60 s and "at HOME" is 150 m (`TILE_AUTO`). The
+option does not survive a reload. A tile whose way out is a passage is not started by it. A fuel level that is not
+read (the energy override) does not hold a tile back. Tile again leaves the surveys made from the old tiles in the
+plan.
+
+**Not done, and not verified.** His list of nine tiles carries no HOME and no kept area (it was cut before this), so
+the card cannot say it is stale or offer Tile again for it: clear the tiles, put the area on the card again and tile.
+Nothing was tried in a browser or against a running console. Tiles are still each one sortie with a return home
+between: two tiles that fit one tank together are not joined by Run all tiles.
+
 ## 2026-12-25 — TILES THAT EACH FILL A TANK, LARGER NEAR HOME
 
 The operator, 2026-12-25: "make larger tiles near HOME so fewer are needed. Try to make the tiles as square as possible

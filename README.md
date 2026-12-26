@@ -2527,7 +2527,12 @@ plain. `tests/path_card.js` 15.
    the shortest run from HOME, and are moved, shown or removed from that card. They are numbered in the order they are listed (row 1 is
    tile 1), and each tile's number is written on the chart in the middle of the tile. **An arrow joins
    each tile to the tile listed next**, so the order of the sorties can be read off the chart
-   (`tileRunLeg`, drawn by `drawAreaList`). A survey added from a tile is marked **⛽ new sortie**: Upload
+   (`tileRunLeg`, drawn by `drawAreaList`). **A tile is sized for the HOME of the cut**, and carries it:
+   once HOME has moved by 2% of a sortie's fuel out and back, the Tiles card says so first and
+   offers **Tile again**, which cuts the area, kept in the list, afresh from the HOME of now
+   (`tilesStaleNow`, `tilesAgainAsked`). **Run all tiles**, on the card, uploads and starts each
+   tile by itself once she lies at HOME, armed, with the fuel for it, after a count of 60 s; a
+   Stop, Pause, Hold or E-STOP turns it off (`tileAutoStep`, `tileAutoTick`, `tileAutoSend`). A survey added from a tile is marked **⛽ new sortie**: Upload
    sends one sortie at a time and names the survey that waits, and that row's **Upload from**
    sends the next once she is home and refueled. The row's **Sortie** button sets or clears
    the mark. The figures are an estimate in still water; Punch Out makes each plan and the

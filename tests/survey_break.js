@@ -330,12 +330,12 @@ const homeAt = (o) => world(Object.assign({ asv: LL(-200, -100),
           "doRTH / fuelTick");
     const bar = H.slice(H.indexOf('id="b_start"'), H.indexOf('id="b_pause"'));
     check("6b. CONTINUE sits beside Start; Start skips its pause-resume and its question only for an already-confirmed "
-          + "fresh plan - Continue's, the re-fly's, the survey row's Go-To's, a passage's arrival - while the Tiles card's Start of a tile it just "
+          + "fresh plan - Continue's, the re-fly's, the survey row's Go-To's, a passage's arrival, Run all tiles' next tile - while the Tiles card's Start of a tile it just "
           + "uploaded is fresh and NOT confirmed, so it asks; the plan's loader keeps the break-offs (or "
           + "the next save would drop them)",
           () => /id="b_continue"/.test(bar) && /id="b_contSel"/.test(bar) && /id="b_contDrop"/.test(bar)
                 && /if\(S && S\.run === "paused" && !fresh\) return resumeRun\(\);/.test(grab("startRun"))
-                && (H.match(/fresh: true/g) || []).length === 5 && (H.match(/confirmed: true, fresh: true/g) || []).length === 4
+                && (H.match(/fresh: true/g) || []).length === 6 && (H.match(/confirmed: true, fresh: true/g) || []).length === 5
                 && /await startRun\(\{fresh: true\}\); else await startRun\(\);/.test(grab("tilesAct")) && /fresh: true/.test(grab("continueSurvey"))
                 && /fresh: true/.test(grab("reflyStrike"))   // the re-fly is the second already-confirmed fresh start (2026-11-05)
                 // ... and the survey row's Go-To the third (2026-12-01): it asks Start's question itself, then uploads the
@@ -344,6 +344,9 @@ const homeAt = (o) => world(Object.assign({ asv: LL(-200, -100),
                 // ... and the fourth (2026-12-24) is the console's own at the arrival of a passage sailed for a plan:
                 // its question was asked at the Start that sailed the passage
                 && /confirmed: true, fresh: true, auto: true/.test(grab("outboundArrive"))
+                // ... and the fifth (2026-12-25) the console's own for the next tile of Run all tiles: its question was
+                // asked when the option was turned on
+                && /confirmed: true, fresh: true, auto: true/.test(grab("tileAutoSend"))
                 && /if\(!confirmed && !await guiConfirm\("Start the autonomous survey"/.test(grab("startRun"))
                 && /breaks:Array\.isArray\(m\.breaks\) \? m\.breaks : \[\]/.test(grab("loadMission"))
                 && /renderBreakControls\(armed, estop, underWay\)/.test(grab("applyCmdState")),

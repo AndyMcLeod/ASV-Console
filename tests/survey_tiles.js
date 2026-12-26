@@ -34,6 +34,8 @@
 //   7-7c    the wiring: the button, the list's row, the survey's row, Upload's cut and the waypoint refusal's advice
 //   8-8b    the console takes the sortie mark and a tile's figures, and refuses what is not one
 //   9       every shipped vessel's own fuel law sizes tiles
+//   13-13g  the waypoints a line brings with its turn; HOME moved since the tiles were cut; Tile again: the area kept,
+//           the tiles of the cut before replaced, and ids no survey in the plan is tagged with
 //
 //   node tests/survey_tiles.js      # exit 0 = pass, 1 = fail   (stdlib Node; check 8 runs Python)
 //
@@ -606,6 +608,10 @@ const world = (o) => {
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const {AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS} = B;",
     "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf} = T;",
+    // the waypoints a line with its turn: the module's own where a world asks for it (`turnWpts`), else none, so that
+    // the worlds sized before it was counted keep the 12 a line their pattern has
+    "const TILE_WHOLE_ID = 'whole', ARC_STEP_M = 3, trackGapM = (o) => (o && o.approachM) || 0;",
+    "const lineWpts = (...a) => (w.turnWpts ? T.lineWpts(...a) : 0);",
     "let dirFind = null;",
     "const els = {'#bnd_hint': {textContent: ''}, '#bnd_list': {innerHTML: '', style: {display: 'none'}}, '#sp_align': {value: '0'}, '#sp_add': {disabled: false}};",
     "const $ = (s) => els[s] || null;",
@@ -748,7 +754,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     // the area lies WEST of HOME, HOME at its south-east corner: the cut's first band is the far one
     const w = world(); drawn(w, sqLL(4, -4));
     await w.api.tileAreaAsked(); await w.api.flush();
-    const L = w.api.st().areaList || {}, rows = L.rows || [], byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+    const L = w.api.st().areaList || {}, rows = (L.rows || []).filter((r) => r.tile), byId = Object.fromEntries(rows.map((r) => [r.id, r]));
     const mid = (r) => r.pts.reduce((a, p) => a + p.lon, 0) / r.pts.length;
     const listed = (L.order || []).map((id) => byId[id]).filter(Boolean);
     check("6o. A TILE'S NUMBER IS ITS PLACE IN THE LIST: with HOME east of the area the nearer, eastern tile is first in the "
@@ -756,7 +762,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "on the card",
           () => listed.length === 2 && listed.map((r) => r.id).join() === "T1,T2" && listed.map((r) => r.name).join() === "tile 1,tile 2"
                 && listed.map((r) => r.tile.k).join() === "1,2" && mid(listed[0]) > mid(listed[1]) && L.card === "T1"
-                && (w.posts[0].areas.rows || []).map((r) => r.id + ":" + r.tile.k).join() === "T1:1,T2:2",
+                && (w.posts[0].areas.rows || []).filter((r) => r.tile).map((r) => r.id + ":" + r.tile.k).join() === "T1:1,T2:2",
           () => JSON.stringify({ order: L.order, rows: rows.map((r) => [r.id, r.name, r.tile.k, +mid(r).toFixed(4)]), card: L.card }));
   }
   // ── 6. an area drawn, tiled: a list of its own ─────
@@ -764,7 +770,8 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     const w = world(); drawn(w, sqLL(4));
     const ring0 = w.api.st().boundary;
     await w.api.tileAreaAsked(); await w.api.flush();
-    const s = w.api.st(), L = s.areaList || {}, rows = L.rows || [], q = w.asked[0] || {};
+    const s = w.api.st(), L = s.areaList || {}, rows = (L.rows || []).filter((r) => r.tile), q = w.asked[0] || {};
+    const kept = (L.rows || []).filter((r) => !r.tile);
     const log = (w.logs.find((l) => l[0] === "area_tiles" && l[1].answer === "tile") || [])[1] || {};
     check("6. TILE ON AN AREA DRAWN: asked once, with what the area takes and what each tile takes; confirmed, its 2 tiles "
           + "are a LIST of their own - rows T1 and T2 named 'tile 1' and 'tile 2', each a closed ring, carrying the spacing "
@@ -776,13 +783,21 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && rows.length === 2 && rows.map((r) => r.id).join() === "T1,T2" && rows.map((r) => r.name).join() === "tile 1,tile 2"
                 && rows.every((r) => r.pts.length === 4 && near(r.spacing, 185.2) && r.tile.of === 2 && r.tile.share > 0.3 && r.tile.share <= 0.9 && r.tile.kind === "fuel")
                 && rows.map((r) => r.tile.k).join() === "1,2" && /^tiles#[0-9a-f]{8}\.\d+$/.test(L.key)
-                && w.posts.length === 2 && w.posts[0].areas && w.posts[0].areas.rows.length === 2 && w.posts[0].areas.card === null
+                && w.posts.length === 2 && w.posts[0].areas && w.posts[0].areas.rows.length === 3 && w.posts[0].areas.card === null
                 && w.posts[1].state && w.posts[1].state.card === L.card && L.card === L.order[0]
                 && s.boundary !== ring0 && s.boundary.length === 4 && s.boundaryClosed && s.surveyBounded
                 && w.banners[w.banners.length - 1] === T.tiledSay("The survey area", 2, rows.find((r) => r.id === L.card).name)
                 && log.n === 2 && log.rows === 2 && log.cols === 1 && near(log.spacing_m, 185.2) && log.shares.length === 2,
           () => JSON.stringify({ asked: w.asked.length, text: (q.text || "").slice(0, 200), rows: rows.map((r) => [r.id, r.name, r.spacing, r.tile]),
                                  posts: w.posts.map((p) => Object.keys(p)[0]), card: L.card, order: L.order, banner: (w.banners.slice(-1)[0] || "").slice(0, 80), log }));
+    check("6a0. EACH TILE CARRIES THE HOME IT WAS SIZED FOR AND THE ROW IT WAS CUT FROM, and THE AREA ITSELF IS KEPT in the "
+          + "list's rows, out of the run order, corner for corner, at the spacing the tiles were sized at: Tile again cuts "
+          + "it afresh once HOME has moved",
+          () => rows.every((r) => near(r.tile.home_lat, HOME.lat, 1e-7) && near(r.tile.home_lon, HOME.lon, 1e-7) && r.tile.from === "whole")
+                && kept.length === 1 && kept[0].id === "whole" && kept[0].name === "the whole area" && !L.order.includes("whole")
+                && kept[0].pts.length === ring0.length && kept[0].pts.every((p, i) => p.lat === ring0[i].lat && p.lon === ring0[i].lon)
+                && near(kept[0].spacing, 185.2) && w.posts[0].areas.rows.some((r) => r.id === "whole"),
+          () => JSON.stringify({ tiles: rows.map((r) => r.tile), kept: kept.map((r) => [r.id, r.name, r.pts.length, r.spacing]), order: L.order }));
     const a1 = rows.reduce((a, r) => a + B.ringAreaM2(r.pts), 0), a0 = B.ringAreaM2(ring0);
     // what the module makes of the same area, sized from HOME at the three speeds, the lines north-south
     const frP = G.planeFrame(B.ringMiddle(ring0));
@@ -844,7 +859,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
     const p = w.api.st().pat;
     w.api.set("pat", Object.assign({}, p, { C: G.atDA(p.A, SP, 0) }));          // the spacing stepped north: lines east-west
     await w.api.tileAreaAsked(); await w.api.flush();
-    const rows = (w.api.st().areaList || {}).rows || [];
+    const rows = ((w.api.st().areaList || {}).rows || []).filter((r) => r.tile);
     const span = (r, k) => Math.max(...r.pts.map((q) => q[k])) - Math.min(...r.pts.map((q) => q[k]));
     check("6l. THE TILES FOLLOW THE PATTERN'S LINES: with the lines east-west the two tiles lie one north of the other, "
           + "each the area's whole width",
@@ -1067,7 +1082,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
       return w;
     };
     const w = await tiled();
-    const L = w.api.st().areaList || {}, rows = L.rows || [], rad = Math.PI / 180;
+    const L = w.api.st().areaList || {}, rows = (L.rows || []).filter((r) => r.tile), rad = Math.PI / 180;
     const area0 = sqLL(30), midLat = B.ringMiddle(area0).lat, A0 = area0[0];
     const wantDir = T.bearingAtLat(w.dir0, A0.lat, midLat);
     // a direction on the chart, as a unit step in degrees of longitude and latitude
@@ -1079,7 +1094,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "corner), and that middle's latitude - the same on every tile, and sent to the console with the list",
           () => rows.length >= 2 && rows.every((r) => near(r.tile.dir, wantDir, 1e-4) && near(r.tile.dir_lat, midLat, 1e-6))
                 && near(w.dir0, 30, 0.01) && Math.abs(wantDir - 30) > 0.05 && Math.abs(wantDir - 30) < 0.5
-                && (w.posts[0].areas.rows || []).every((r) => near(r.tile.dir, wantDir, 1e-4) && near(r.tile.dir_lat, midLat, 1e-6)),
+                && (w.posts[0].areas.rows || []).filter((r) => r.tile).every((r) => near(r.tile.dir, wantDir, 1e-4) && near(r.tile.dir_lat, midLat, 1e-6)),
           () => JSON.stringify({ n: rows.length, wantDir, midLat, tiles: rows.map((r) => [r.tile.dir, r.tile.dir_lat]) }));
 
     // each tile on the card in turn, the list's carry turned to 077 meanwhile as a survey added at another direction would
@@ -1185,7 +1200,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
                 && H.indexOf('id="bnd_tile"') > H.indexOf('id="bnd_import"') && H.indexOf('id="bnd_tile"') < H.indexOf('id="bnd_hint"')
                 && /\$\("#bnd_tile"\)\.onclick = \(\) => tileAreaAsked\(\);/.test(H)
-                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay \} from "\/static\/js\/surveytiles\.js";/.test(H));
+                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,\s*\n\s*tilesStaleSay, usableEnergy, tankWord \} from "\/static\/js\/surveytiles\.js";/.test(H));
     check("7b. UPLOAD ENDS AT A NEW SORTIE before anything is read, routed or counted: the cut is made on the plan's "
           + "waypoints (or on those from a survey) ahead of the hold's split and the waypoint limit, what is sent is a "
           + "part of the plan, and a commit marks a tile's survey - an edit keeping the mark it had",
@@ -1231,11 +1246,15 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
       "out['tile_bare'] = tries(c.check_area_list, lst({'k': 1, 'of': 1, 'line_m': 0, 'share': 0}))",
       "out['tile_dir'] = tries(c.check_area_list, lst(dict(good, dir=95.25, dir_lat=-42.5)))",
       "out['tile_dir0'] = tries(c.check_area_list, lst(dict(good, dir=0, dir_lat=0)))",
+      "out['tile_home'] = tries(c.check_area_list, lst(dict(good, home_lat=43.07, home_lon=-70.71, **{'from': 'whole'})))",
       "for name, bad in [('text', 'tile 1'), ('k0', dict(good, k=0)), ('k_over', dict(good, k=3)), ('of_over', dict(good, k=1, of=201)),",
       "                  ('share', dict(good, share='most')), ('nan', dict(good, line_m=float('nan'))), ('neg', dict(good, line_m=-1)),",
       "                  ('kind', dict(good, kind='coal')), ('extra', dict(good, note='x')), ('bool', dict(good, k=True)),",
       "                  ('dir360', dict(good, dir=360)), ('dir_neg', dict(good, dir=-1)), ('dir_text', dict(good, dir='095')),",
-      "                  ('lat_over', dict(good, dir=95, dir_lat=91)), ('lat_nan', dict(good, dir=95, dir_lat=float('nan')))]:",
+      "                  ('lat_over', dict(good, dir=95, dir_lat=91)), ('lat_nan', dict(good, dir=95, dir_lat=float('nan'))),",
+      "                  ('home_lat', dict(good, home_lat=91, home_lon=0)), ('home_lon', dict(good, home_lat=0, home_lon=181)),",
+      "                  ('home_text', dict(good, home_lat='43', home_lon=0)), ('from_num', dict(good, **{'from': 7})),",
+      "                  ('from_long', dict(good, **{'from': 'x' * 33}))]:",
       "    out['tile_' + name] = tries(c.check_area_list, lst(bad))",
       "print(json.dumps(out))",
     ].join("\n");
@@ -1248,13 +1267,87 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && /^PlanRefused: survey S1's sortie flag/.test(out.plan_one),
           () => JSON.stringify(out).slice(0, 500));
     const badKeys = ["text", "k0", "k_over", "of_over", "share", "nan", "neg", "kind", "extra", "bool",
-                     "dir360", "dir_neg", "dir_text", "lat_over", "lat_nan"];
+                     "dir360", "dir_neg", "dir_text", "lat_over", "lat_nan", "home_lat", "home_lon", "home_text", "from_num", "from_long"];
     check("8b. ... AND A TILE'S FIGURES WITH AN AREA LIST: its number, how many, its line, its share, its waypoints and "
-          + "the kind of hull, and the line direction it was cut at with the latitude that is true at - a row with none is "
+          + "the kind of hull, and the line direction it was cut at with the latitude that is true at, the HOME it was sized for and the row it was cut from - a row with none is "
           + "a row; figures that are not those are refused, nothing saved",
-          () => out.tile_good === "ok" && out.tile_none === "ok" && out.tile_bare === "ok" && out.tile_dir === "ok" && out.tile_dir0 === "ok"
-                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?, dir\?, dir_lat\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
+          () => out.tile_good === "ok" && out.tile_none === "ok" && out.tile_bare === "ok" && out.tile_dir === "ok" && out.tile_dir0 === "ok" && out.tile_home === "ok"
+                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?, dir\?, dir_lat\?, home_lat\?, home_lon\?, from\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
           () => JSON.stringify(badKeys.map((k) => [k, out["tile_" + k]]).filter((x) => !/^AreasRefused/.test(x[1] || ""))) + " " + JSON.stringify([out.tile_good, out.tile_none, out.tile_bare, out.tile_dir, out.tile_dir0, out.crash]));
+  }
+
+  // ── 13. the waypoints a line, HOME moved since the tiles were cut, and Tile again ────────────────────────────────
+  {
+    check("13. THE WAYPOINTS A LINE BRINGS: its two ends and its turn's points - a half circle across the spacing, or "
+          + "across twice the turn radius where that is wider, in arc steps, every second one where the waypoint spacing "
+          + "floor is wider than a step (a plan of 18 lines at 548 m held 2,458 waypoints: 137 a line)",
+          () => T.lineWpts(548.4, 14.4, 3, 4) === 146 && T.lineWpts(548.4, 14.4, 3, 0) === 290 && T.lineWpts(10, 30, 3, 0) === 34
+                && T.lineWpts(90, 14.4, 3, 3) === 50 && T.lineWpts(90, 14.4, 3, 7) === 18 && T.lineWpts(0, 0, 3, 0) === 2,
+          () => JSON.stringify([T.lineWpts(548.4, 14.4, 3, 4), T.lineWpts(548.4, 14.4, 3, 0), T.lineWpts(10, 30, 3, 0), T.lineWpts(90, 14.4, 3, 3),
+                                T.lineWpts(90, 14.4, 3, 7), T.lineWpts(0, 0, 3, 0)]));
+    const w = world({ turnWpts: true }); drawn(w, sqLL(4));
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const log = (w.logs.find((l) => l[0] === "area_tiles") || [])[1] || {};
+    check("13b THE PAGE SIZES A TILE FROM THEM: the pattern on the card has no turns until it is punched out, so the count "
+          + "off it is taken only where it is the larger - 99 a line here, at 185 m between lines, where the pattern gave 12",
+          () => near(log.wpts_per_line, T.lineWpts(SP, 30, 3, 1), 0.01) && near(log.wpts_per_line, 99, 0.01),
+          () => JSON.stringify(log));
+    const usable = T.usableEnergy(M), share = (m) => F.legEnergy(M, 2 * m, 10, 10 * 0.514444) / usable;
+    let lo = 0, hi = 1e6;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (share(mid) < T.TILING.HOME_MOVED_FRAC) lo = mid; else hi = mid; }
+    check("13c HOME MOVED: the fuel of the way out and back over the distance it moved, at the transit speed, as a share "
+          + "of what one tank gives a sortie; the tiles are sized for another HOME from 2% on, and never on a distance, a "
+          + "speed or a tank that is not known",
+          () => near(T.homeMovedShare(M, 10, 5000), share(5000), 1e-12) && T.homeMovedShare(M, 10, 0) === 0 && T.TILING.HOME_MOVED_FRAC === 0.02
+                && T.tilesStale(M, 10, hi + 1) === true && T.tilesStale(M, 10, lo - 1) === false && T.tilesStale(M, 10, 0) === false
+                && Number.isNaN(T.homeMovedShare(null, 10, 5000)) && Number.isNaN(T.homeMovedShare(M, 0, 5000)) && Number.isNaN(T.homeMovedShare(M, 10, NaN))
+                && T.tilesStale(null, 10, 1e9) === false && T.tilesStale(M, 10, NaN) === false,
+          () => JSON.stringify([T.homeMovedShare(M, 10, 5000), share(5000), lo, hi]));
+    check("13d ... SAID ON THE TILES CARD, with what to press - or, where the area they were cut from is not kept, what to do",
+          () => T.tilesStaleSay("183 km", true) === "⚠ HOME has moved 183 km since these tiles were cut, and each tile was sized for the way out and back from "
+                + "the HOME of then. From this HOME a tile may be far less than a tank, or more than one. Tile again cuts the area afresh from this HOME."
+                && T.tilesStaleSay("7 km", false) === "⚠ HOME has moved 7 km since these tiles were cut, and each tile was sized for the way out and back from "
+                + "the HOME of then. From this HOME a tile may be far less than a tank, or more than one. Clear tiles, put the whole area on the Survey tab's card again, and press Tile.",
+          () => T.tilesStaleSay("183 km", true));
+  }
+  {
+    // an area drawn 4 NM square: 2 tiles from a HOME at its corner. HOME is then moved far west, and the area cut again
+    const home = { lat: HOME.lat, lon: HOME.lon }, w = world({ home }); drawn(w, sqLL(4));
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const L = w.api.st().areaList, tilesNow = () => L.rows.filter((r) => r.tile), n0 = tilesNow().length, key0 = L.key;
+    const far = G.atDA(HOME, 15 * NM, 270); home.lat = far.lat; home.lon = far.lon;
+    w.api.areaLoad("whole", "tiles-again");
+    const onCard = w.api.areaOnCard(), hint1 = w.api.st().hint;
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const t1 = tilesNow(), order1 = L.order.slice(), q1 = (w.asked[1] || {}).text || "";
+    check("13e TILE AGAIN, from a HOME 15 NM off: the area kept is put on the card and cut afresh - more tiles than from the "
+          + "HOME at its corner, each sized for the new HOME and cut from the same row; the tiles of the cut before are "
+          + "gone from the list and from its run order, which holds the new ones alone, and the area is still kept; the Area row "
+          + "says what is on the card and what Tile does with it",
+          () => n0 === 2 && onCard && onCard.id === "whole" && w.api.st().areaList === L && L.key === key0 && t1.length > 2
+                && t1.every((r) => near(r.tile.home_lon, far.lon, 1e-6) && r.tile.from === "whole" && r.tile.of === t1.length)
+                && order1.length === t1.length && order1.every((id) => t1.some((r) => r.id === id)) && !order1.includes("whole")
+                && L.rows.filter((r) => !r.tile).map((r) => r.id).join() === "whole" && /replace it in the area list, where it stood/.test(q1)
+                && hint1.startsWith("The area the tiles were cut from is on the card: \"the whole area\"") && hint1.endsWith(". Tile cuts it into tiles again, from the HOME of now."),
+          () => JSON.stringify({ n0, n1: t1.length, order1, rows: L.rows.map((r) => r.id), q1: q1.slice(-200) }));
+    // home again, and cut a third time: fewer tiles than the cut before, none of which may stay listed
+    home.lat = HOME.lat; home.lon = HOME.lon;
+    w.api.areaLoad("whole", "tiles-again");
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const t2 = tilesNow();
+    check("13f ... and a cut of FEWER tiles leaves none of the cut before listed: 2 tiles again, and the run order is those two",
+          () => t2.length === 2 && L.order.length === 2 && L.order.every((id) => t2.some((r) => r.id === id)) && L.rows.length === 3,
+          () => JSON.stringify({ order: L.order, rows: L.rows.map((r) => r.id) }));
+    // a survey made from a tile is tagged with the tile's id: a new cut takes ids no survey in the plan is tagged with
+    const ids2 = t2.map((r) => r.id);
+    w.api.st().mission.surveys.push({ id: "S1", no: 1, name: "", area: L.key + "/" + ids2[0] });
+    w.api.areaLoad("whole", "tiles-again");
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const ids3 = tilesNow().map((r) => r.id);
+    check("13g A NEW CUT'S TILES TAKE IDS NO SURVEY IN THE PLAN IS TAGGED WITH: the survey made from a tile of the cut "
+          + "before is not taken for the survey of a tile of this one",
+          () => ids2.join() === "whole.T1,whole.T2" && ids3.join() === "whole.T2-1,whole.T2-2" && !ids3.some((id) => w.api.areaInPlan().has(id)),
+          () => JSON.stringify({ ids2, ids3 }));
   }
 
   // ── 9. the shipped vessels ──────────────────────────────────────────────────────────────────────────────────────

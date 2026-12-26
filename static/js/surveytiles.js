@@ -62,6 +62,9 @@ export const TILING = Object.freeze({
   WPTS_PER_LINE: 12,
   /** A part of the area smaller than this many line spacings squared holds no line worth a sortie, and is left out. */
   SLIVER_SPACINGS2: 1,
+  /** The tiles are sized for another HOME once the way out and back from the HOME of now differs from the one they
+   *  were cut for by this share of what one tank gives a sortie (homeMovedShare). */
+  HOME_MOVED_FRAC: 0.02,
 });
 
 const KN_MS = 0.514444;                    // knots to meters per second (fuel.js FUEL_KN_MS)
@@ -213,6 +216,44 @@ export function tileNeed(ring, netM2, o) {
   const usable = usableEnergy(o.model);
   return { lines, lineM, turnM, outM, backM, wpts: Math.ceil(lines * o.wptsPerLine), energy, transit,
            share: energy / usable, transitShare: transit / usable };
+}
+
+/**
+ * THE WAYPOINTS ONE LINE BRINGS TO A PLAN: its two ends, and the points of the turn that follows it. A turn is drawn
+ * as an arc of points `arcStepM` apart (turns.js ARC_STEP_M), thinned so that no two are nearer than the waypoint
+ * spacing floor `gapM` (turns.js thinTrack, trackGapM), so its points are that many steps apart. The turn's length is
+ * tileNeed's own: a half circle across the spacing, or across twice the turn radius where that is wider.
+ */
+export function lineWpts(spacingM, turnRadiusM, arcStepM, gapM) {
+  const step = arcStepM > 0 ? arcStepM : 3;
+  const apart = step * Math.max(1, Math.ceil((gapM > 0 ? gapM : 0) / step - 1e-9));
+  const turnM = Math.PI / 2 * Math.max(spacingM > 0 ? spacingM : 0, 2 * (turnRadiusM > 0 ? turnRadiusM : 0));
+  return 2 + Math.ceil(turnM / apart);
+}
+
+/**
+ * HOW FAR THE TILES' SIZING IS OFF SINCE HOME MOVED: the fuel of the way out and back over `movedM`, the distance
+ * between the HOME the tiles were cut for and the HOME of now, as a share of what one tank gives a sortie. Every tile's
+ * way out and back changes by at most this much. NaN where there is nothing to reckon it from.
+ */
+export function homeMovedShare(model, transitKn, movedM) {
+  const usable = usableEnergy(model);
+  if (!(usable > 0) || !(transitKn > 0) || !fin(movedM)) return NaN;
+  return legEnergy(model, 2 * Math.max(0, movedM), transitKn, transitKn * KN_MS) / usable;
+}
+
+/** Are tiles cut for a HOME `movedM` from the HOME of now sized for another HOME (TILING.HOME_MOVED_FRAC)? */
+export function tilesStale(model, transitKn, movedM) {
+  return homeMovedShare(model, transitKn, movedM) >= TILING.HOME_MOVED_FRAC;
+}
+
+/** The Tiles card's sentence where the tiles are sized for another HOME. `moved`: the distance HOME moved, formatted;
+ *  `again`: the area they were cut from is kept, so Tile again can cut it from the HOME of now. */
+export function tilesStaleSay(moved, again) {
+  return "⚠ HOME has moved " + moved + " since these tiles were cut, and each tile was sized for the way out and back from "
+    + "the HOME of then. From this HOME a tile may be far less than a tank, or more than one. "
+    + (again ? "Tile again cuts the area afresh from this HOME."
+             : "Clear tiles, put the whole area on the Survey tab's card again, and press Tile.");
 }
 
 /** Why a tile does not fit one sortie - "fuel", "lines" or "waypoints" - or "" when it does. */

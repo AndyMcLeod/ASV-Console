@@ -290,6 +290,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   (`squareSideM`) and runs each tile along the band as far as one sortie reaches. It is tried first, the even grid is
   searched for no more tiles, and of two cuts of as many the squarer is taken (`squareness`; `plan.cut` is "fill" or
   "grid"). His area: 54 tiles where the grid made 82 to 126 (`tests/survey_tiles.js` 3r-3r11).
+- **2026-12-25: tiles sized for a HOME that has moved, and Run all tiles** (the operator's words are in the archive's
+  entry). A session cut nine tiles from a HOME 183 km off, moved her to the area 43 s later, and flew tiles of a third
+  of a tank. A tile now carries the HOME it was sized for (`tile.home_lat` / `home_lon`) and the row it was cut from
+  (`from`; an area drawn is kept as the row `whole`); once HOME has moved by 2% of a sortie's fuel out and back the
+  Tiles card says so first and offers Tile again (`tilesStaleNow`, `tilesAgainAsked`, `homeMovedShare`). A line's
+  waypoints are counted with its turn's points (`lineWpts`: the count was 2 a line where the plan held 137). **Run all
+  tiles**, on the card, off until turned on behind one question: she at HOME, armed, with the next tile's fuel, a 60 s
+  count, then that tile uploaded and started as the console's own (`chain`); a Stop, Pause, Hold or E-STOP, a part
+  surveyed tile, a refused send or a reload turns it off (`tileAutoStep`, `tileAutoTick`, `tileAutoSend`,
+  `tests/tile_card.js` 12-12n, `tests/survey_tiles.js` 13-13g).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
