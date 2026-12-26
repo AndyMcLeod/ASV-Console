@@ -191,6 +191,11 @@ operator's to change.
 beside the plan, and the page writes it. A tile can be marked surveyed or not by hand. Tile again counts only what it
 keeps, and offers to remove the old cut's surveys that were not flown. A second import of a file keeps its tiles. Upload
 on the command bar sends the next tile not surveyed. Two sessions.
+This step has landed. The record is `mission.json.coverage.json`, read and written at `/api/coverage`; a browser's own
+record goes to a console that holds none, so nothing recorded before is lost. Plan all tiles no longer fails the tile
+on the card that has no pattern (S6), and the lines record is written at every pause with lines run since the last
+(D13). Left as they were: Clear on a survey's row still asks nothing, and a different file imported does not carry
+another file's tiles.
 
 **Step 4. One place that holds the sequence.** This is the answer to "unclear and spread across too many cards". The
 operator's direction, given on reading this plan: survey planning becomes a card of its own, and Go-To, Transit and

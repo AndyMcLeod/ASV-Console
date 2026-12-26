@@ -18,6 +18,62 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — TILES THAT KEEP THEIR RECORD (step 3 of the review of bounded survey planning)
+
+The operator, 2026-12-25: "Start step 3". Step 3 of `docs/survey-planning-review-2026-12-25.md`, its findings D4, D5, D6,
+D7, S5, S6 and D13. Made on the branch `fix/tiles-keep-record`, in a worktree of its own, from master `9c1718c`. Both
+halves of the step are in one commit. The commit and its hook run are named in the commit after it.
+
+**What was wrong, and what is done.**
+
+- **D4, which tiles were surveyed was known to one browser.** The record of lines run lay in that browser's storage, so
+  another browser, another PC or a cleared profile showed every tile as not surveyed, and Run all tiles would fly them
+  again. The console keeps it now, beside the plan and not in it: `mission.json.coverage.json`, `{v, rev, cov}`, read
+  and written at `GET` / `POST /api/coverage` (`load_coverage`, `save_coverage`), with `cov_rev` on every state frame.
+  A page's stretches are JOINED to what the console holds, so two pages never undo one another. The page marks what
+  she runs (`covDirty`), sends it one post at a time, 15 s apart on a line and at once when a line is left (`covSend`),
+  and reads the record again when the frame's revision is not its own (`covTick`, `covLoad`). A console that holds no
+  record is sent the browser's, so what was recorded before this step is kept. A console that does not answer is said
+  in one note, the record stays in the browser and is sent again, and a second note says when it is kept again.
+- **D4, no way to say a tile was flown.** A tile's row on the Tiles card has Mark surveyed and Mark not surveyed
+  (`tileMarks`, `markSurvey`), and a survey's row in the survey table has Mark done beside Clear. Each asks first,
+  the simulator included, is refused for the survey under way, and writes `client:survey_marked`.
+- **D5, importing the same file again dropped its tiles.** `importAreaList` keeps the tile rows cut from a row of that
+  file, and the tiled area stays out of the run order.
+- **D6, Tile again left the old cut's surveys in the plan.** `oldCutSurveysAsked` asks once (`oldCutAsk`): on Confirm
+  the surveys of the old cut with no line run are removed, and those flown in whole or in part are kept and counted
+  in the note.
+- **D7, Tile again was refused near the list's limit.** The tiles about to be replaced were counted against the 200
+  rows. `tileAreaAsked` leaves them out of the count.
+- **S5, Upload on the command bar always sent the first tile.** With no survey named, `doUpload` asks
+  `sortieNext(surveys, isDone)`: where a plan of sorties has surveys surveyed in full at its head, it starts at the
+  first that is not, and a note says how many it passed (`sortieSkippedSay`). A survey part surveyed is not passed by.
+  Upload from, the Tiles card's Upload, a Continue and a passage's hand-over send what they name.
+- **S6, Plan all tiles failed the tile on the card that had no pattern** (after a reload, a Reset or Punch all), at
+  every press. It is put on the card afresh, which lays its pattern.
+- **D13, the lines record was written once a run.** `logLinesIfRun` writes `client:survey_lines` each time a run
+  leaves running, and when a new motion is commanded, where lines were run since the last record.
+
+**Decisions taken for him, each small to change.** The record is on the console beside the plan (the review's
+decision 3, as recommended). A page never sends a drop for a line only because its own plan lacks it; lines the plan
+no longer holds are forgotten on the console only when the record is full, at 50,000 lines. Both marks ask first;
+Clear on the survey table still asks nothing, as before. Marking is refused for the survey under way. Old-cut surveys
+flown in whole or in part are kept. A different file imported does not carry another file's tiles. The send is every
+15 s on a line and at once when a line is left.
+
+**Checked.** `tests/coverage_store.py` (new, 14 checks), `tests/coverage_record.js` (new, 26), `tests/tile_card.js`
+9k and 13-13f, `tests/survey_tiles.js` 4c-4e and 14-14f, `tests/pause_resume.js` 1s7-1s9, `tests/survey_table.js` 12
+(the row's seven actions), `tests/line_stats.js` 15. Proven by mutation on a sidecar copy: 92 seeded
+faults, one at a time, in the console, the page and the two modules, every one caught by a failing check.
+In a console started for it on a port of its own, the record was posted, joined, read back, refused for a key that
+is not one and dropped over HTTP, `cov_rev` followed it on the state frame, and the page loaded with no error and
+read the record. Not checked in a browser: the new buttons and notes have not been pressed or read on a chart; the
+suites drive the page's functions in a sandbox.
+
+**Still open in the review.** Steps 4 to 6 wait on his word, and step 4 on three answers: whether the Search patterns
+move to the Survey card, whether the Tiles card stays a card of its own, and whether Min depth, Buffer and the
+keep-outs are shown on the Survey card's Limits step as well as in Route rules.
+
 ## 2026-12-25 — NOTHING LOST WITHOUT A WORD (step 2 of the review of bounded survey planning)
 
 The operator, 2026-12-25: "Start step 2". Step 2 of `docs/survey-planning-review-2026-12-25.md`, its findings D1, D2, D3,

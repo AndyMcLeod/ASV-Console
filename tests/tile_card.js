@@ -245,7 +245,7 @@ const kinds = (s) => s.map((x) => x.kind);
   const world = (o) => {
     const w = Object.assign({ list: newList(), S: { run: "idle", status: {}, behavior: "", completion: "rth", armed: true, estop: false },
       prog: {}, punch: {}, uploadOk: true, loses: "", confirm: true, loadFails: null, onPunch: null, surveys: [],
-      uploads: [], starts: [], loads: [], punches: [], commits: [], banners: [], notes: [], logs: [], asked: [], acts: [], shown: [], modes: [],
+      uploads: [], starts: [], loads: [], punches: [], marks: [], commits: [], banners: [], notes: [], logs: [], asked: [], acts: [], shown: [], modes: [],
       listDraws: 0, completionChanges: 0,
       // the area on the Survey tab's card, for the reckoning of whether it needs tiling: bounded or not, its ring, what
       // Tile would size it from (`inputs`, tileInputs' answer) and what it takes as it stands (`whole`, wholeNeed's)
@@ -273,7 +273,9 @@ const kinds = (s) => s.map((x) => x.kind);
       "const setTimeout = (f, ms) => { w.timers.push({f, ms}); return w.timers.length; }, clearTimeout = (id) => { w.cleared.push(id); };",
       "const areaReorderShortest = (kind) => { w.reorders.push(kind); }, tileAreaAsked = async () => { w.tiled++; };",
       "const saveAreaList = () => { w.listSaves++; }, saveAreaState = () => { w.stateSaves++; };",
-      "const {TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay, tileAutoSentSay, tileAutoFailedSay} = C, {surveyLabel} = SVS;",
+      "const {TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay, tileAutoSentSay, tileAutoFailedSay, tileMarks} = C, {surveyLabel} = SVS;",
+      // a survey marked by hand (the page's markSurvey: tests/coverage_record.js 12-13), and the pattern on the card
+      "const markSurvey = async (id, done) => { w.marks.push([id, done]); return true; }, currentPattern = () => (w.pattern === false ? null : {lines: []});",
       "const cls = () => { const s = new Set(); return {toggle: (c, on) => { on ? s.add(c) : s.delete(c); }, has: (c) => s.has(c)}; };",
       "const els = {'#tilesPanel': {style: {display: 'none'}}, '#tilesBody': {innerHTML: '', writes: 0}, '#tilesBtn': {classList: cls()},",
       "  '#b_upload': {disabled: false, title: 'Send the plan on the chart to the boat. She flies it when you press Start.\\nMore: Operations manual 11.2 The sequence'},",
@@ -287,8 +289,8 @@ const kinds = (s) => s.map((x) => x.kind);
       "const doUpload = async (o) => { w.uploads.push(o); if(w.uploadOk) planIntent = {kind: 'upload'}; return w.uploadOk; };",
       "const startRun = async (o) => { w.starts.push(o === undefined ? 'plain' : o); return w.startOk !== false; };",
       "const areaOnCard = () => (card ? areaList.rows.find((r) => r.id === card) : null);",
-      "const areaLoad = (id, why) => { w.loads.push([id, why]); if(w.loadFails === id) return false; card = id; patClip = null; return true; };",
-      "const punchNow = async () => { w.punches.push(card); patClip = w.punch[card] === 'unfinished' ? null : {}; if(w.onPunch) w.onPunch(card, api); };",
+      "const areaLoad = (id, why) => { w.loads.push([id, why]); if(w.loadFails === id) return false; card = id; patClip = null; w.pattern = true; return true; };",
+      "const punchNow = async () => { w.punches.push(card); patClip = w.punch[card] === 'unfinished' || w.pattern === false ? null : {}; if(w.onPunch) w.onPunch(card, api); };",
       "const punchRefusal = () => (w.punch[card] === 'refused' ? {short: 'a reversal is too tight to steer'} : null), punchUnfinishedSay = () => 'no chart was read under it';",
       "const commitPattern = async () => { w.commits.push(card); if(w.punch[card] === 'nocommit') return; const n = mission.surveys.length + 1;",
       "  mission.surveys.push({id: 'S' + n, no: n, name: '', area: areaList.key + '/' + card, sortie: true}); patClip = null;",
@@ -609,6 +611,69 @@ const kinds = (s) => s.map((x) => x.kind);
           () => same(w.loads[0], ["T2", "tiles-plan"]) && same(w.punches, ["T2", "T1", "T3"]) && a.st().surveys.length === 3, () => J(w.loads));
   }
 
+  {
+    // S6: the tile on the card with no pattern - after a reload, a Reset or Punch all
+    const w = world({ pattern: false }), a = w.api;
+    a.set("card", "T2");
+    await a.tilesPlanAll();
+    check("9k A TILE ON THE CARD WITH NO PATTERN (a reload, a Reset, Punch all) is put on the card afresh, which lays "
+          + "its pattern, and is then punched and added: it had failed, and failed again at every press",
+          () => same(w.loads[0], ["T2", "tiles-plan"]) && same(w.punches, ["T2", "T1", "T3"]) && a.st().surveys.length === 3 && a.st().fails.length === 0,
+          () => J([w.loads, w.punches, a.st().fails]));
+  }
+
+  // ── 13. a tile marked by hand ─────────────────────────────────────────────────
+  {
+    const rowOf = (state, s) => ({ state, sv: s });
+    check("13. WHAT A ROW OFFERS: Mark surveyed for a tile in the plan and not surveyed; Mark not surveyed once any of "
+          + "it is recorded as run; both for one part surveyed; neither for a tile with no survey or no lines; and for "
+          + "the tile under way both are off, with why",
+          () => same(C.tileMarks(rowOf(ST.PLANNED, sv("S1", 0, 4))), { mark: true, unmark: false, off: "" })
+                && same(C.tileMarks(rowOf(ST.PART, sv("S1", 1, 4))), { mark: true, unmark: true, off: "" })
+                && same(C.tileMarks(rowOf(ST.PART, sv("S1", 0, 4, true))), { mark: true, unmark: true, off: "" })
+                && same(C.tileMarks(rowOf(ST.DONE, sv("S1", 4, 4))), { mark: false, unmark: true, off: "" })
+                && same(C.tileMarks(rowOf(ST.ABOARD, sv("S1", 0, 4))), { mark: true, unmark: false, off: "" })
+                && same(C.tileMarks(rowOf(ST.FLYING, sv("S1", 1, 4))), { mark: true, unmark: true, off: "it is the tile under way" })
+                && same(C.tileMarks(rowOf(ST.TODO, null)), { mark: false, unmark: false, off: "" })
+                && same(C.tileMarks(rowOf(ST.PLANNED, sv("S1", 0, 0))), { mark: false, unmark: false, off: "" })
+                && same(C.tileMarks(null), { mark: false, unmark: false, off: "" }),
+          () => J([C.tileMarks(rowOf(ST.PART, sv("S1", 1, 4))), C.tileMarks(rowOf(ST.FLYING, sv("S1", 1, 4)))]));
+    // on the card: T2 planned (S1), T1 surveyed (S2), T3 with no survey
+    const w = world({ surveys: planned(["T2", "T1"]), prog: { S2: { done: 4, of: 4, any: true } } }), a = w.api;
+    a.setTilesCard(true);
+    const btn = async (id, i) => { if (a.st().areaPick !== id) await a.tilesAct("pick", id); a.renderTilesCard();
+      const h = a.st().html, m = (k) => h.match(new RegExp('<button class="ctl small" id="tiles_r' + i + '_' + k + '" data-tact="' + k + '" data-targ="([^"]*)"( disabled)? title="([^"]*)">([^<]*)</button>'));
+      return { mark: m("mark"), unmark: m("unmark") }; };
+    const b2 = await btn("T2", 0), b1 = await btn("T1", 1), b3 = await btn("T3", 2);
+    check("13b ON THE CARD a picked row shows them beside its other actions, each carrying the tile's SURVEY: the planned "
+          + "tile Mark surveyed, the surveyed one Mark not surveyed, and a tile with no survey neither",
+          () => b2.mark && b2.mark[1] === "S1" && !b2.mark[2] && b2.mark[4] === "Mark surveyed" && !b2.unmark
+                && b1.unmark && b1.unmark[1] === "S2" && !b1.unmark[2] && b1.unmark[4] === "Mark not surveyed" && !b1.mark
+                && !b3.mark && !b3.unmark,
+          () => J([b2, b1, b3]));
+    check("13c their bubbles, exactly",
+          () => b2.mark[3] === "MARK this tile SURVEYED, asked first: every line of it is recorded as run, and Upload and Run all tiles pass it by. For a tile she ran that the page did not see whole.\nMore: Operations manual 9.3.5 Tiling a large area"
+                && b1.unmark[3] === "MARK this tile NOT SURVEYED, asked first: the record of its lines run is forgotten. Upload and Run all tiles send it again.\nMore: Operations manual 9.3.5 Tiling a large area",
+          () => J([b2.mark[3], b1.unmark[3]]));
+    await a.tilesAct("mark", "S1"); await a.tilesAct("unmark", "S2");
+    check("13d a press hands the survey to the page's own mark, surveyed or not, which asks before it changes anything",
+          () => same(w.marks, [["S1", true], ["S2", false]]), () => J(w.marks));
+    // the tile under way
+    const f = world({ surveys: planned(["T2", "T1"]), prog: { S1: { done: 1, of: 4, any: true } }, S: { run: "running", status: {}, behavior: "survey", completion: "rth", armed: true, estop: false } });
+    f.api.set("lines", [{ sv: "S1" }]); f.api.set("runLineIdx", 0);
+    f.api.setTilesCard(true); await f.api.tilesAct("pick", "T2"); f.api.renderTilesCard();
+    const hf = f.api.st().html;
+    check("13e for the tile under way both are shown and neither can be pressed",
+          () => / id="tiles_r0_mark" data-tact="mark" data-targ="S1" disabled /.test(hf) && / id="tiles_r0_unmark" data-tact="unmark" data-targ="S1" disabled /.test(hf),
+          () => hf.slice(hf.indexOf("tlacts"), hf.indexOf("tlacts") + 900));
+    // a record read from the console that changes a row's buttons redraws the card
+    const g = world({ surveys: planned(["T2"]) }), ga = g.api;
+    ga.setTilesCard(true); await ga.tilesAct("pick", "T2"); ga.renderTilesCard();
+    const w0 = ga.st().writes; g.prog.S1 = { done: 0, of: 4, any: true }; ga.renderTilesCard();
+    check("13f the card is drawn again when a tile's record changes what its row offers",
+          () => ga.st().writes === w0 + 1 && /tiles_r0_unmark/.test(ga.st().html), () => J([w0, ga.st().writes]));
+  }
+
   // ── the wiring ────────────────────────────────────────────────────────────────
   const decl = (re) => (H.match(re) || [""])[0];
   check("10. THE CARD IS IN THE PAGE - its panel, head, close and body - and in every registry a card is in: mirrored to "
@@ -636,7 +701,7 @@ const kinds = (s) => s.map((x) => x.kind);
         + "and the page takes the module's functions",
         () => /showBanner\(tiledSay\(what, plan\.tiles\.length, first\)\);\n\s*if\(typeof tilesCardWanted === "function"\) tilesCardWanted\(\);/.test(H)
               && /function renderAreaList\(\)\{\n  if\(UIROLE === "controls"\) return;[^\n]*\n  if\(typeof renderTilesCard === "function"\) renderTilesCard\(\);[^\n]*\n  if\(typeof tilesCardSettle === "function"\) tilesCardSettle\(\);/.test(H)
-              && /import \{ TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay \} from "\/static\/js\/tilecard\.js";/.test(H));
+              && /import \{ TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay, tileMarks \} from "\/static\/js\/tilecard\.js";/.test(H));
 
   // ── 11. the card opens by itself, and one the page opened closes itself ─────────
   // The operator, 2026-12-24: "IF a tile structure is selected or required activate the tile card."
@@ -1122,7 +1187,7 @@ const kinds = (s) => s.map((x) => x.kind);
           + "chart window alone; and the page takes the module's names",
           () => /\n  try\{ tileAutoTick\(\); \}catch\(e\)\{ console\.error\(e\); \}/.test(grab("onState"))
                 && /if\(!A \|\| UIROLE !== "main"\) return;/.test(grab("tileAutoTick"))
-                && /import \{ TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay \} from "\/static\/js\/tilecard\.js";/.test(H));
+                && /import \{ TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,\s*\n\s*tileAutoSentSay, tileAutoFailedSay, tileMarks \} from "\/static\/js\/tilecard\.js";/.test(H));
   }
 
   // tileNeedSoon is cheap and asks nothing while its inputs stand, so it is called wherever they can change: the Survey

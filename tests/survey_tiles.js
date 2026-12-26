@@ -582,6 +582,41 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => [u1, u2].join(" | "));
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// ── 4c-4e. the next survey not surveyed, and the words for a cut before ──────────────────────────────
+{
+  const sv = (marks) => ["S1", "S2", "S3", "S4"].map((id) => ({ id, ...(marks.includes(id) ? { sortie: true } : {}) }));
+  const done = (...ids) => (id) => ids.includes(id);
+  const all = ["S1", "S2", "S3", "S4"];
+  check("4c. THE COMMAND BAR'S UPLOAD STARTS AT THE FIRST SURVEY NOT SURVEYED, in a plan flown one sortie at a time: "
+        + "the surveyed ones before it are counted, and one surveyed after it does not move it",
+        () => same(T.sortieNext(sv(all), done("S1")), { from: "S2", skipped: 1 })
+              && same(T.sortieNext(sv(all), done("S1", "S2", "S3")), { from: "S4", skipped: 3 })
+              && same(T.sortieNext(sv(all), done("S1", "S3")), { from: "S2", skipped: 1 })
+              && same(T.sortieNext(sv(["S3"]), done("S1", "S2")), { from: "S3", skipped: 2 }),
+        () => JSON.stringify([T.sortieNext(sv(all), done("S1")), T.sortieNext(sv(all), done("S1", "S3"))]));
+  check("4d. ... and it starts at the plan's start, as it always did, where the first is not surveyed, where every one "
+        + "is, where no survey is marked a sortie (a mark that is not `true` is none), and for no surveys",
+        () => T.sortieNext(sv(all), done()) === null && T.sortieNext(sv(all), done("S2", "S3")) === null
+              && T.sortieNext(sv(all), done(...all)) === null && T.sortieNext(sv([]), done("S1")) === null
+              && T.sortieNext([{ id: "S1" }, { id: "S2", sortie: 1 }], done("S1")) === null
+              && T.sortieNext([], done()) === null && T.sortieNext(null, done()) === null);
+  check("4e. THE WORDS, each exactly: the note as Upload starts past surveyed surveys, and the question about the "
+        + "surveys of a cut before",
+        () => T.sortieSkippedSay("S2 Ledge", 1) === "Upload starts at S2 Ledge: the survey before it is surveyed already. Upload from, on a survey's row, sends any other."
+              && T.sortieSkippedSay("S4", 3) === "Upload starts at S4: the 3 surveys before it are surveyed already. Upload from, on a survey's row, sends any other."
+              && T.oldCutAsk([], []) === ""
+              && T.oldCutAsk(["S1"], []) === "The cut before left 1 survey in the plan, over the same water as the new tiles. "
+                 + "1 was never flown (S1): REMOVE it from the plan? Left in, that water is planned twice. "
+              && T.oldCutAsk(["S1", "S2"], ["S3"]) === "The cut before left 3 surveys in the plan, over the same water as the new tiles. "
+                 + "2 were never flown (S1, S2): REMOVE them from the plan? Left in, that water is planned twice. "
+                 + "1 was flown in whole or in part (S3) and stays: delete it on the survey table if the new tiles are to cover that water again."
+              && T.oldCutAsk([], ["S3", "S4"]) === "The cut before left 2 surveys in the plan, over the same water as the new tiles. "
+                 + "2 were flown in whole or in part (S3, S4) and stay: delete them on the survey table if the new tiles are to cover that water again."
+              && T.oldCutAsk(Array.from({ length: 10 }, (_, i) => "S" + (i + 1)), []).includes("(S1, S2, S3, S4, S5, S6, S7, S8 and 2 more)"),
+        () => T.oldCutAsk(["S1", "S2"], ["S3"]));
+}
+
 // ── 6. the page ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "importBoundaryText", "importAreaList", "areaFileHash",
   "areaCarryOf", "areaFacts", "areaRunOrder", "areaInPlan", "areaOnCard", "areaCardEnd", "areaPatKey", "areaLoadLoses",
@@ -589,7 +624,7 @@ const LIST_FNS = ["boundaryActive", "seedPatternFromBoundary", "importBoundaryTe
   "saveAreaList", "saveAreaState", "postAreas", "renderAreaList", "commitPattern",
   "holesOf", "spacingIsDefault", "spacingNowM", "fitDefaultSpacing", "fileSpacingApply",
   "surveyPattern", "areaPattern", "currentPattern", "tileOk", "tileInputs", "tileAreaAsked", "tilesToList", "toggleSurveySortie",
-  "tileDirOnCard", "dirShortestRefusal"];
+  "tileDirOnCard", "dirShortestRefusal", "oldCutSurveysAsked"];
 const HOME = { lat: 43.0, lon: -70.5 };
 const world = (o) => {
   const w = Object.assign({ asv: { lat: 43.0, lon: -70.52 }, home: HOME, model: M, kn: { transit: 10, survey: 5, turn: 2 }, maxWpts: 20000,
@@ -607,7 +642,11 @@ const world = (o) => {
     "const {distTo, azTo, atDA, planeFrame} = G, {surveyLabel} = SVS;",
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const {AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS} = B;",
-    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf} = T;",
+    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf, oldCutAsk} = T;",
+    // the surveys a cut before left in the plan (oldCutSurveysAsked): which were flown is the world's to say
+    "const surveyProgress = (id) => (w.progress && w.progress[id]) || {done: 0, of: 1, any: false}, surveyUnderWay = (id) => w.underWay === id;",
+    "const {removeSurvey} = SVS; let pendingHold = null, pendingNext = null;",
+    "const setPendingHold = (v) => { pendingHold = v; }, setPendingNext = (v) => { pendingNext = v; }, surveysChanged = () => { w.changed = (w.changed || 0) + 1; };",
     // the waypoints a line with its turn: the module's own where a world asks for it (`turnWpts`), else none, so that
     // the worlds sized before it was counted keep the 12 a line their pattern has
     "const TILE_WHOLE_ID = 'whole', ARC_STEP_M = 3, trackGapM = (o) => (o && o.approachM) || 0;",
@@ -626,7 +665,7 @@ const world = (o) => {
     "const tilesCardWanted = () => { w.wanted.push(w.banners.length); };",
     "const rocEsc = (s) => String(s == null ? '' : s).replace(/[&<>\"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));",
     "const surveyById = (id) => mission.surveys.find((s) => s.id === id) || null;",
-    "const guiConfirm = async (title, text, opts) => { w.asked.push({title, text, opts}); return w.confirm; };",
+    "const guiConfirm = async (title, text, opts) => { w.asked.push({title, text, opts}); return typeof w.confirm === 'function' ? w.confirm(title) : w.confirm; };",
     // a POST is recorded; a GET of the list answers with what the console is made to hold (`w.served`)
     "const fetch = async (u, opt) => { if(opt && opt.method === 'POST'){ w.posts.push(JSON.parse(opt.body)); return {ok: true, status: 200, json: async () => ({ok: true})}; }",
     "  return {ok: true, status: 200, json: async () => ({areas: w.served || null})}; };",
@@ -1200,7 +1239,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
                 && H.indexOf('id="bnd_tile"') > H.indexOf('id="bnd_import"') && H.indexOf('id="bnd_tile"') < H.indexOf('id="bnd_hint"')
                 && /\$\("#bnd_tile"\)\.onclick = \(\) => tileAreaAsked\(\);/.test(H)
-                && /import \{ TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,\s*\n\s*tilesStaleSay, usableEnergy, tankWord \} from "\/static\/js\/surveytiles\.js";/.test(H));
+                && /import \{ TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,\s*\n\s*tilesStaleSay, usableEnergy, tankWord \} from "\/static\/js\/surveytiles\.js";/.test(H));
     check("7b. UPLOAD ENDS AT A NEW SORTIE before anything is read, routed or counted: the cut is made on the plan's "
           + "waypoints (or on those from a survey) ahead of the hold's split and the waypoint limit, what is sent is a "
           + "part of the plan, and a commit marks a tile's survey - an edit keeping the mark it had",
@@ -1348,6 +1387,114 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           + "before is not taken for the survey of a tile of this one",
           () => ids2.join() === "whole.T1,whole.T2" && ids3.join() === "whole.T2-1,whole.T2-2" && !ids3.some((id) => w.api.areaInPlan().has(id)),
           () => JSON.stringify({ ids2, ids3 }));
+  }
+
+  // ── 14. tiles that keep their record (the review of 2026-12-25: D5, D6, D7) ─────
+  {
+    // an area drawn 4 NM square, 2 tiles; its tiles' surveys in the plan, one of them flown
+    const mk = async (o) => { const w = world(Object.assign({ home: { lat: HOME.lat, lon: HOME.lon } }, o || {})); drawn(w, sqLL(4));
+                              await w.api.tileAreaAsked(); await w.api.flush(); return w; };
+    const again = async (w) => { w.api.areaLoad("whole", "tiles-again"); await w.api.tileAreaAsked(); await w.api.flush(); };
+    const planOf = (w, ids) => { const m = w.api.st().mission, L = w.api.st().areaList;
+      ids.forEach((rid, i) => { const id = "S" + (i + 1);
+        m.surveys.push({ id, no: i + 1, name: "", area: L.key + "/" + rid, sortie: true });
+        m.lines.push({ a: { lat: 1, lon: i }, b: { lat: 2, lon: i }, sv: id }); m.waypoints.push({ lat: 1, lon: i, sv: id }, { lat: 2, lon: i, sv: id }); }); };
+    const tiles = (w) => w.api.st().areaList.rows.filter((r) => r.tile).map((r) => r.id);
+
+    const w = await mk(); planOf(w, tiles(w)); w.progress = { S2: { done: 1, of: 1, any: true } };
+    const n0 = w.asked.length;
+    await again(w);
+    const q = w.asked.slice(n0), m = w.api.st().mission;
+    check("14. TILE AGAIN OFFERS TO REMOVE THE SURVEYS THE CUT BEFORE LEFT: after the tiling, one more question, asked in "
+          + "the simulator too, naming the one never flown and the one flown; a Yes removes the first with its lines and "
+          + "waypoints and keeps the second; the plan is saved once and the record written",
+          () => q.length === 2 && q[0].title === "Tile the survey area" && q[1].title === "The surveys of the cut before"
+                && q[1].opts && q[1].opts.always === true && q[1].text === T.oldCutAsk(["S1"], ["S2"])
+                && same(m.surveys.map((s) => s.id), ["S2"]) && m.lines.every((l) => l.sv === "S2") && m.waypoints.every((p) => p.sv === "S2")
+                && m.lines.length === 1 && w.changed === 1
+                && same(w.logs.filter((l) => l[0] === "old_cut_removed"), [["old_cut_removed", { n: 1, kept: 1 }]])
+                && w.notes.includes("1 survey(s) of the cut before removed from the plan; 1 flown stay."),
+          () => JSON.stringify({ q: q.map((x) => x.title), sv: m.surveys.map((s) => s.id), changed: w.changed, notes: w.notes.slice(-2) }));
+
+    const no = await mk(); planOf(no, tiles(no));
+    no.confirm = (title) => title !== "The surveys of the cut before";
+    await again(no);
+    const flown = await mk(); planOf(flown, tiles(flown)); flown.progress = { S1: { any: true }, S2: { any: true } };
+    const nf = flown.asked.length;
+    await again(flown);
+    const none = await mk(); const nn = none.asked.length; await again(none);
+    check("14b. A NO LEAVES EVERY SURVEY IN THE PLAN; where each was flown nothing is asked and a note says they stay; "
+          + "and where the cut before left none, nothing is asked or said",
+          () => same(no.api.st().mission.surveys.map((s) => s.id), ["S1", "S2"]) && !no.changed
+                && flown.asked.length === nf + 1 && same(flown.api.st().mission.surveys.map((s) => s.id), ["S1", "S2"]) && !flown.changed
+                && flown.notes.includes(T.oldCutAsk([], ["S1", "S2"]))
+                && none.asked.length === nn + 1 && !none.notes.some((t) => /cut before/.test(t)),
+          () => JSON.stringify({ no: no.api.st().mission.surveys.map((s) => s.id), flown: flown.notes.slice(-1), none: none.asked.length - nn }));
+
+    // a survey flown, begun, or deleted and made again while the question was up is not removed
+    const race = await mk(); planOf(race, tiles(race));
+    race.confirm = (title) => { if (title === "The surveys of the cut before") { race.progress = { S1: { any: true } };
+        const ms = race.api.st().mission; ms.surveys[1] = Object.assign({}, ms.surveys[1]); } return true; };
+    await again(race);
+    const under = await mk(); planOf(under, tiles(under)); under.underWay = "S1";
+    await again(under);
+    check("14c. ... and a survey that was begun, or replaced, while the question was up stays, as does the one she is "
+          + "under way on",
+          () => same(race.api.st().mission.surveys.map((s) => s.id), ["S1", "S2"]) && !race.changed
+                && same(under.api.st().mission.surveys.map((s) => s.id), ["S1"]) && under.changed === 1,
+          () => JSON.stringify([race.api.st().mission.surveys.map((s) => s.id), under.api.st().mission.surveys.map((s) => s.id)]));
+
+    // D7: a list that is full of the cut being replaced
+    const full = await mk();
+    const Lf = full.api.st().areaList, t0 = Lf.rows.find((r) => r.tile);
+    for (let i = 0; i < 197; i++) { const id = "old" + i; Lf.rows.push(Object.assign({}, t0, { id, name: id })); Lf.order.push(id); }
+    const far = G.atDA(HOME, 15 * NM, 270); full.home.lat = far.lat; full.home.lon = far.lon;
+    const bf = full.banners.length;
+    await again(full);
+    const tf = Lf.rows.filter((r) => r.tile);
+    const other = await mk(); const Lo = other.api.st().areaList, to = Lo.rows.find((r) => r.tile);
+    for (let i = 0; i < 197; i++) { const id = "old" + i; Lo.rows.push(Object.assign({}, to, { id, name: id, tile: Object.assign({}, to.tile, { from: "elsewhere" }) })); Lo.order.push(id); }
+    other.home.lat = far.lat; other.home.lon = far.lon;
+    await again(other);
+    check("14d. TILE AGAIN COUNTS ONLY WHAT IT KEEPS: a list of 200 rows, 199 of them tiles of the cut being replaced, is "
+          + "cut again - the new tiles and the area, and none of the old; where those rows are another area's tiles they "
+          + "are kept, counted, and the cut is refused in words",
+          () => tf.length > 2 && tf.length < 199 && Lf.rows.length === tf.length + 1
+                && tf.every((r) => r.tile.of === tf.length) && !full.banners.slice(bf).some((b) => /^NOT TILED/.test(b))
+                && Lo.rows.length === 200 && other.banners.some((b) => /^NOT TILED: the area list would hold \d+ areas, more than the 200 it takes\.$/.test(b)),
+          () => JSON.stringify({ rows: Lf.rows.length, tiles: tf.length, banners: full.banners.slice(bf).map((b) => b.slice(0, 60)), other: other.banners.slice(-1) }));
+  }
+  {
+    // D5: a file of two areas, the first tiled; the file imported again
+    const file = listFile([["Big", sqLL(4, 0)], ["Small", sqLL(0.3, 8)]]);
+    const w = world();
+    w.api.importBoundaryText("two.geojson", file); await w.api.flush();
+    const s0 = w.api.st();
+    w.api.set("pat", Object.assign({}, s0.pat, { C: G.atDA(s0.pat.A, SP, 90), spAuto: false })); w.api.set("spFit", null);
+    await w.api.tileAreaAsked(); await w.api.flush();
+    const L1 = w.api.st().areaList, tiles1 = L1.rows.filter((r) => r.tile).map((r) => r.id), order1 = L1.order.slice(), key1 = L1.key;
+    w.api.st().mission.surveys.push({ id: "S1", no: 1, name: "", area: key1 + "/" + tiles1[0] });
+    w.api.areaAct("dn", order1[0]);                          // the order he set: the first tile moved one place later
+    const order2 = w.api.st().areaList.order.slice();
+    w.banners.length = 0; w.posts.length = 0;
+    w.api.importBoundaryText("two.geojson", file); await w.api.flush();
+    const L2 = w.api.st().areaList, posted = w.posts.find((b) => b.areas) || {};
+    check("14e. THE SAME FILE IMPORTED AGAIN KEEPS ITS TILES: the tiles cut from one of its areas are listed still, in "
+          + "the order set, with the tile's survey still found in the plan; the area they were cut from stays out of the "
+          + "run order; the banner says so, and the console is sent the list with them",
+          () => tiles1.length >= 2 && L2 !== L1 && L2.key === key1
+                && same(L2.rows.filter((r) => r.tile).map((r) => r.id).sort(), tiles1.slice().sort())
+                && same(L2.order, order2) && !L2.order.includes("A1") && L2.order.includes("A2") && L2.rows.some((r) => r.id === "A1")
+                && w.api.areaInPlan().has(tiles1[0])
+                && /: the list that was here, read again - its order kept, and its \d+ tile\(s\)/.test(w.banners.join(" | "))
+                && posted.areas && posted.areas.rows.length === L2.rows.length,
+          () => JSON.stringify({ tiles1, order2, order: L2.order, rows: L2.rows.map((r) => r.id), banner: w.banners.join(" | ").slice(0, 200) }));
+    // another file is another list: its tiles are not carried to it
+    w.api.importBoundaryText("other.geojson", listFile([["Big", sqLL(4, 0)], ["Else", sqLL(0.3, 9)]])); await w.api.flush();
+    const L3 = w.api.st().areaList;
+    check("14f. ... and another file is another list: no tile is carried to it, and its areas are listed in its own run",
+          () => L3.key !== key1 && !L3.rows.some((r) => r.tile) && same(L3.order.slice().sort(), ["A1", "A2"]),
+          () => JSON.stringify({ rows: L3.rows.map((r) => r.id), order: L3.order }));
   }
 
   // ── 9. the shipped vessels ──────────────────────────────────────────────────────────────────────────────────────

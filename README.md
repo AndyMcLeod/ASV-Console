@@ -2547,7 +2547,13 @@ plain. `tests/path_card.js` 15.
    by itself when an area is tiled, when a tile is on the Survey tab's card, and when the area on that
    card is too large for one sortie (its step is then Tile the area); Shortest run and Clear tiles are
    at its foot (`static/js/tilecard.js`, `tilesCardWanted`, `tileNeedCheck`,
-   `tests/tile_card.js`); operations manual
+   `tests/tile_card.js`). **Which tiles are surveyed is kept on the console**, beside the plan
+   (`mission.json.coverage.json`, `GET`/`POST /api/coverage`), so every browser reads the same; a
+   tile's row on the card has **Mark surveyed** and **Mark not surveyed**, asked first; **Tile again**
+   offers to remove the old cut's surveys that were never flown; the same file imported again keeps
+   its tiles; and **Upload** on the command bar passes the surveyed tiles by (`save_coverage`,
+   `covSend`, `covLoad`, `markSurvey`, `oldCutSurveysAsked`, `sortieNext`,
+   `tests/coverage_store.py`, `tests/coverage_record.js`); operations manual
    9.3.5, technical manual 8.4.6).
 
    **Two of the toggles DISREGARD a rule, and both start armed (2026-09-30).** The survey

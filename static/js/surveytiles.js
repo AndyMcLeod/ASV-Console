@@ -507,6 +507,19 @@ export function sortieSplit(wps, surveys) {
   return null;
 }
 
+/**
+ * WHERE THE COMMAND BAR'S UPLOAD STARTS IN A PLAN FLOWN ONE SORTIE AT A TIME: the first survey in run order that is
+ * not surveyed yet. `isDone(id)` says whether every line of a survey has been run. Returns {from, skipped} - the id of
+ * that survey and how many surveyed ones come before it - or null where the Upload starts at the plan's start as it
+ * always did: no survey is marked `sortie`, the first is not surveyed, or all of them are.
+ */
+export function sortieNext(surveys, isDone) {
+  const list = (surveys || []).filter((s) => s && typeof s.id === "string");
+  if (!list.some((s) => s.sortie === true)) return null;
+  const i = list.findIndex((s) => !isDone(s.id));
+  return i > 0 ? { from: list[i].id, skipped: i } : null;
+}
+
 // ── words (held exactly by tests/survey_tiles.js) ───────────────────────────────────────────────────────────────────
 
 const pct = (f) => Math.round(f * 100) + "%";
@@ -594,6 +607,26 @@ export function sortieUploadedSay(sentTo, next, n, completion) {
     + (rth ? "End of plan RTH brings her home from the end of this one."
            : "⚠ End of plan is " + String(completion || "none").toUpperCase() + ": nothing brings her home from the end of this one - set End of plan to RTH before Start, or press RTH then.")
     + " Once she is home and refueled, press Upload from on " + next + "'s row.";
+}
+
+/** The note as the command bar's Upload starts past the surveys already surveyed. */
+export function sortieSkippedSay(label, n) {
+  return "Upload starts at " + label + ": the " + (n === 1 ? "survey" : n + " surveys") + " before it "
+    + (n === 1 ? "is" : "are") + " surveyed already. Upload from, on a survey's row, sends any other.";
+}
+
+/** The question once an area is tiled again: the surveys the cut before left in the plan. `fresh` are the labels of
+ *  those with no line run, `flown` of those run in whole or in part. "" where it left none. */
+export function oldCutAsk(fresh, flown) {
+  const n = fresh.length + flown.length;
+  if (!n) return "";
+  const list = (a) => a.slice(0, 8).join(", ") + (a.length > 8 ? " and " + (a.length - 8) + " more" : "");
+  return "The cut before left " + (n === 1 ? "1 survey" : n + " surveys") + " in the plan, over the same water as the new tiles. "
+    + (fresh.length ? (fresh.length === 1 ? "1 was" : fresh.length + " were") + " never flown (" + list(fresh) + "): REMOVE "
+        + (fresh.length === 1 ? "it" : "them") + " from the plan? Left in, that water is planned twice. " : "")
+    + (flown.length ? (flown.length === 1 ? "1 was" : flown.length + " were") + " flown in whole or in part (" + list(flown)
+        + ") and " + (flown.length === 1 ? "stays" : "stay") + ": delete " + (flown.length === 1 ? "it" : "them")
+        + " on the survey table if the new tiles are to cover that water again." : "");
 }
 
 /** The banner once an area is tiled: `n` tiles listed, `first` the name of the one put on the card ("" where none was). */

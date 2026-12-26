@@ -4415,6 +4415,169 @@ def save_area_state(st):
         _write_json_atomic(area_state_path(), st, durable=True)
 
 
+# ── THE COVERAGE RECORD: which part of each survey line she has run (the review of 2026-12-25, D4) ─────────────────────
+# The page reckons it (static/asv.html trackLineCoverage): for each line, the stretches of it she covered, in meters
+# from one of its ends, under a key made of the line's two ends. It was kept in one browser, so another browser or PC
+# showed every tile as planned and Run all tiles would have flown the first tile again. It is kept HERE now, beside the
+# plan, and every page reads it.
+#   * POST /api/coverage {set: {key: [[lo, hi], ...]}, drop: [key, ...]}: what a page saw since it last said is JOINED
+#     to what is held (two windows watching one run both add to it, and neither takes the other's away); a key dropped
+#     is forgotten whole (a survey marked not surveyed). Answers {rev}.
+#   * GET /api/coverage: {rev, cov}. The revision is in every state frame (`cov_rev`), so a page that did not write
+#     the change reads it.
+#   * It is a record of what the pages SAW, as it was in the browser: not telemetry, and never read by the Engine.
+#   * Lines no longer in the plan are forgotten only when the record is full (COVERAGE_MAX_KEYS): a line laid again
+#     over the same water keeps what was run of it, as it did in the browser.
+COVERAGE_MAX_KEYS = 50000     # lines with a record
+COVERAGE_MAX_SPANS = 64       # stretches kept for one line
+COVERAGE_MAX_M = 1.0e6        # a stretch's end, meters along its line
+COVERAGE_JOIN_M = 1.0         # two stretches this near are one (the page's own gap, trackLineCoverage)
+_COV_KEY_RE = re.compile(r"^-?\d{1,3}\.\d{6}(,-?\d{1,3}\.\d{6}){3}$")
+_cov_lock = threading.Lock()
+_cov_held = None              # {"path", "rev", "cov"} once read: the file is read once, and written at each change
+
+
+class CoverageRefused(ValueError):
+    """A posted coverage record that is not one: refused in words, nothing written."""
+
+
+def coverage_path():
+    """Where this console keeps the coverage record: beside its plan, named off it."""
+    return MISSION_PATH + ".coverage.json"
+
+
+def _cov_spans(v, key):
+    """A line's stretches as posted or read: [[lo, hi], ...] with 0 <= lo < hi, in meters. Raises CoverageRefused."""
+    if not isinstance(v, list) or len(v) > COVERAGE_MAX_SPANS * 4:
+        raise CoverageRefused("the coverage of line %s must be a list of [from, to] stretches - nothing was saved" % key)
+    out = []
+    for sp in v:
+        if not (isinstance(sp, list) and len(sp) == 2 and _finite_num(sp[0]) and _finite_num(sp[1])
+                and 0 <= sp[0] < sp[1] <= COVERAGE_MAX_M):
+            raise CoverageRefused("a stretch of line %s is not [from, to] in meters, from before to - nothing was saved" % key)
+        out.append([float(sp[0]), float(sp[1])])
+    return out
+
+
+def _cov_join(a, b):
+    """Two lists of stretches as one, sorted, those that touch or lie within COVERAGE_JOIN_M of one another joined
+    (surveys.js addCoverage). Past COVERAGE_MAX_SPANS the narrowest gaps are closed: never a refusal in mid-run."""
+    out = []
+    for lo, hi in sorted([list(x) for x in a] + [list(x) for x in b]):
+        if out and lo <= out[-1][1] + COVERAGE_JOIN_M:
+            out[-1][1] = max(out[-1][1], hi)
+        else:
+            out.append([lo, hi])
+    while len(out) > COVERAGE_MAX_SPANS:
+        i = min(range(1, len(out)), key=lambda k: out[k][0] - out[k - 1][1])
+        out[i - 1][1] = out[i][1]
+        del out[i]
+    return [[round(lo, 2), round(hi, 2)] for lo, hi in out]
+
+
+def _cov_fixed6(x):
+    """A coordinate as the page writes it in a line's key (JavaScript's toFixed(6): the nearest, a tie away from
+    zero, and zero never signed)."""
+    import decimal
+    d = decimal.Decimal(float(x)).quantize(decimal.Decimal("0.000001"), rounding=decimal.ROUND_HALF_UP)
+    t = format(d, "f")
+    return t[1:] if t.startswith("-") and float(x) == 0 else t
+
+
+def coverage_key(line):
+    """The key the page keeps a line's coverage under (static/asv.html lineCovFrame): its two ends, the one that
+    sorts first as text first, so the same water has the same key whichever way it is run. None for no line."""
+    try:
+        a = [_cov_fixed6(line["a"]["lat"]), _cov_fixed6(line["a"]["lon"])]
+        b = [_cov_fixed6(line["b"]["lat"]), _cov_fixed6(line["b"]["lon"])]
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+    flip = b[0] < a[0] or (b[0] == a[0] and b[1] < a[1])
+    return ",".join(b + a if flip else a + b)
+
+
+def _cov_read():
+    """The record held, read from its file the first time (and again when the plan's path has moved): the caller holds
+    _cov_lock. A file that cannot be read or is not a record raises MissionUnavailable in words, and is asked again."""
+    global _cov_held
+    p = coverage_path()
+    if _cov_held is not None and _cov_held["path"] == p:
+        return _cov_held
+    raw = _read_json_or_none(p, "the coverage record")
+    rev, cov = 0, {}
+    if raw is not None:
+        try:
+            if not (isinstance(raw, dict) and raw.get("v") == 1 and isinstance(raw.get("cov"), dict)
+                    and isinstance(raw.get("rev"), int) and not isinstance(raw.get("rev"), bool) and raw["rev"] >= 0):
+                raise CoverageRefused("no version 1 record in it")
+            for k, v in raw["cov"].items():
+                if not _COV_KEY_RE.match(k):
+                    raise CoverageRefused("%r is not a line's key" % (k[:60],))
+                cov[k] = _cov_join(_cov_spans(v, k), [])
+            rev = raw["rev"]
+        except CoverageRefused as e:
+            raise MissionUnavailable("the coverage record on disk is not one: %s" % e)
+    _cov_held = {"path": p, "rev": rev, "cov": cov}
+    return _cov_held
+
+
+def load_coverage():
+    """{rev, cov}: the coverage record held. Raises MissionUnavailable in words where its file cannot be read."""
+    with _cov_lock:
+        h = _cov_read()
+        return {"rev": h["rev"], "cov": {k: [list(x) for x in v] for k, v in h["cov"].items()}}
+
+
+def coverage_rev():
+    """The record's revision for the state frame, or None where it cannot be read (the page then asks, and is told why)."""
+    try:
+        with _cov_lock:
+            return _cov_read()["rev"]
+    except (MissionUnavailable, OSError):
+        return None
+
+
+def save_coverage(body):
+    """What a page saw joined to the record, and what it dropped forgotten (the block's header). The new revision.
+    Refuses (CoverageRefused) a body that is not one; nothing is written then. A body that changes nothing writes
+    nothing and keeps the revision."""
+    if not isinstance(body, dict) or not set(body) <= {"set", "drop"} or not body:
+        raise CoverageRefused("coverage must come as {set: {line: stretches}, drop: [lines]} - nothing was saved")
+    sets, drops = body.get("set", {}), body.get("drop", [])
+    if not isinstance(sets, dict) or not isinstance(drops, list) or len(sets) > COVERAGE_MAX_KEYS \
+            or len(drops) > COVERAGE_MAX_KEYS:
+        raise CoverageRefused("coverage must come as {set: {line: stretches}, drop: [lines]} - nothing was saved")
+    for k in list(sets) + drops:
+        if not (isinstance(k, str) and _COV_KEY_RE.match(k)):
+            raise CoverageRefused("%r is not a line's key - nothing was saved" % (str(k)[:60],))
+    add = {k: _cov_spans(v, k) for k, v in sets.items()}
+    with _cov_lock:
+        h = _cov_read()
+        cov = dict(h["cov"])
+        for k in drops:
+            cov.pop(k, None)
+        for k, v in add.items():
+            if k in drops or not v:
+                continue
+            cov[k] = _cov_join(cov.get(k, []), v)
+        if cov == h["cov"]:
+            return h["rev"]
+        if len(cov) > COVERAGE_MAX_KEYS:
+            # FULL: the lines no longer in the plan are forgotten, and only then is a record refused
+            try:
+                keep = {coverage_key(l) for l in (load_mission(refresh=False).get("lines") or [])}
+            except (MissionUnavailable, OSError):
+                keep = None
+            if keep is not None:
+                cov = {k: v for k, v in cov.items() if k in keep}
+            if len(cov) > COVERAGE_MAX_KEYS:
+                raise CoverageRefused("the coverage record is full (%d lines) - nothing was saved" % COVERAGE_MAX_KEYS)
+        rev = h["rev"] + 1
+        _write_json_atomic(coverage_path(), {"v": 1, "rev": rev, "cov": cov})
+        globals()["_cov_held"] = {"path": h["path"], "rev": rev, "cov": cov}
+        return rev
+
+
 def _json_kind(v):
     """A JSON value's kind in the words a refusal uses - never Python's type names."""
     if v is None:
@@ -4463,6 +4626,10 @@ def _command_body(path, body):
         return body
     if path == "/api/sim/buoys" and isinstance(body, dict) and isinstance(body.get("buoys"), list):
         return {"buoys": len(body["buoys"])}           # (the simulator's buoys: a count - the chart has their places)
+    if path == "/api/coverage" and isinstance(body, dict):
+        # (the coverage record: how many lines it adds to and drops - the stretches are in the record kept)
+        return {"set": len(body["set"]) if isinstance(body.get("set"), dict) else 0,
+                "drop": len(body["drop"]) if isinstance(body.get("drop"), list) else 0}
     if path == "/api/areas" and isinstance(body, dict):
         a = body.get("areas")
         if isinstance(a, dict):
@@ -14121,6 +14288,8 @@ class Engine:
             # paused) - the page enables Start for it even though the run reads "running".
             "plan_staged": bool(link is not None and link.plan_staged),
             "route_max_wpts": ROUTE_MAX_WPTS,          # a longer route is refused whole (review #9)
+            # the coverage record's revision: a page that did not write its last change reads it (coverage_rev)
+            "cov_rev": coverage_rev(),
             # a fault the telemetry loop survived: {error, count, since}, or None (review #12)
             "loop_fault": dict(lf) if lf else None,
             "log_quiet": bool(LOG is not None and LOG.quiet),
@@ -15316,6 +15485,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(503, json.dumps({"error": str(e)}))
         elif root == "/api/notices":
             self._serve_notices()
+        elif self.path == "/api/coverage":
+            # THE COVERAGE RECORD (load_coverage): {rev, cov}; one that cannot be read is a 503 in words
+            try:
+                self._send(200, json.dumps(load_coverage()))
+            except MissionUnavailable as e:
+                self._send(503, json.dumps({"error": str(e)}))
         elif self.path == "/api/areas":
             # THE AREAS FROM A FILE (2026-11-27; load_areas): {areas: the list with its state, or null}; one that
             # cannot be read is a 503 in words, never "no list"
@@ -15617,6 +15792,17 @@ class Handler(BaseHTTPRequestHandler):
                 return 503, {"error": "the plan could not be saved: %s" % e}
             log_mission_saved(rev)
             return 200, {"ok": True, "rev": rev}
+        if path == "/api/coverage":
+            # THE COVERAGE RECORD (save_coverage): what a page saw run, joined to what is held. Not a command: it
+            # moves nothing, and its command record is two counts (_command_body).
+            try:
+                return 200, {"ok": True, "rev": save_coverage(body)}
+            except CoverageRefused as e:
+                return 400, {"error": str(e)}
+            except MissionUnavailable as e:
+                return 503, {"error": "the coverage record could not be saved: %s" % e}
+            except OSError as e:
+                return 503, {"error": "the coverage record could not be saved: %s" % e}
         if path == "/api/areas":
             # THE AREAS FROM A FILE (2026-11-27): {areas: the list and its state, or null for none} - an import
             # (save_areas) - or {state: ...}, the run order, the card and the carry alone (save_area_state). Not a

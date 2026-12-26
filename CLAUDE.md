@@ -306,7 +306,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   way she was sent (`TILE_REST_BEHAVIORS`); held by the guard, an escape, a Hold or a passage nothing is sent
   (`tileRunNow`'s `held`); the count is dropped on every pass that does not count it; a stop or an E-STOP seen on the
   frame turns it off, whoever gave it (`cut`, `estop`); it waits for another command in hand; and a tile past 50 km
-  turns it off in words (`tests/tile_card.js` 12o-12t; merged to master at his word). Steps 3 to 6 wait on his word.
+  turns it off in words (`tests/tile_card.js` 12o-12t; merged to master at his word).
 - **2026-12-25: the review's step 2, nothing lost without a word** (`e15e1e9`; merged to master from
   `fix/nothing-lost-silently` at his word). **A save that is not kept stands and is sent again**: a red PLAN NOT SAVED pill and a bar on
   the ALERTS card, a retry every 5 s, and a plan loaded again (TAKE OVER) saves again; each save names itself
@@ -319,6 +319,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   as it was (`tests/boundary_file.js` 10-10d, `tests/survey_table.js` 9f-9h, `tests/plan_save.js` 10b). A change of
   Spacing, Direction, Align, Max depth or the window, a handle drag and the Pattern / Bounded switch still drop a
   punch unasked: his to change.
+- **2026-12-26: the review's step 3, tiles that keep their record** (on the branch `fix/tiles-keep-record`; master
+  takes it at his word). **Which lines are run is kept on the console**, beside the plan (`mission.json.coverage.json`,
+  `GET` / `POST /api/coverage`, `cov_rev` on every frame): a page's stretches are joined to what is held, a browser's
+  old record goes to a console that holds none, and a console that does not answer is said, the record kept in the
+  browser and sent again (`save_coverage`, `covSend`, `covLoad`, `covTick`; `tests/coverage_store.py`,
+  `tests/coverage_record.js`). **A survey marked by hand**: Mark surveyed and Mark not surveyed on a tile's row, Mark
+  done on the survey table, asked first, refused under way (`markSurvey`, `tileMarks`, `tests/tile_card.js` 13-13f).
+  **Tile again** counts only the rows it keeps and offers to remove the old cut's surveys never flown
+  (`oldCutSurveysAsked`); the same file imported again keeps its tiles; **Upload on the command bar** passes the
+  surveyed tiles by (`sortieNext`, `tests/pause_resume.js` 1s7-1s9); Plan all tiles lays a pattern for a tile on the
+  card that has none; the lines record is written at each pause with lines run since the last (`logLinesIfRun`;
+  `tests/survey_tiles.js` 4c-4e, 14-14f). Steps 4 to 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

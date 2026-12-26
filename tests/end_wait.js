@@ -112,6 +112,7 @@ function world(o) {
       + " w.console.end_wait_min = mission.end_wait_min; } };",
     "const flashNote = (t) => w.notes.push(t), showNote = (t) => w.notes.push(t), doRTH = (opts) => { w.rth.push(opts); };",
     "const resetLineStats = () => {}, resetRunTimer = () => {}, updateMissionCard = () => {}, renderLineTable = () => {};",
+    "const logLinesIfRun = () => false;                // (the lines record: tests/coverage_record.js 14)",
     // (the banner slot is the page's ONE element, its showBanner, takeDownBanner and sayUnlessAlarm the page's own)
     "const els = {'#c_completion': {value: 'rth'}, '#c_endwait': {value: ''}, '#encbanner': {textContent: '', style: {display: 'none'}}}, $ = (q) => els[q];",
     grab("showBanner"), grab("takeDownBanner"), grab("sayUnlessAlarm"),

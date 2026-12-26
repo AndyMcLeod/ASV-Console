@@ -1619,12 +1619,12 @@ import { simBuoyList } from "/static/js/watchcircles.js";   // the simulator's d
 import { parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES } from "/static/js/boundary_file.js";
 import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/static/js/boundary_file.js";   // tileAreaAsked: the list's budgets
 // A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
-import { TILING, planTiles, sortieSplit, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
+import { TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
          sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,
          tilesStaleSay, usableEnergy, tankWord } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
-         tileAutoSentSay, tileAutoFailedSay } from "/static/js/tilecard.js";
+         tileAutoSentSay, tileAutoFailedSay, tileMarks } from "/static/js/tilecard.js";
 // THE CHART'S BACKGROUND TILES: one that has not come is asked for again, the coarser chart standing in (render, loadTile).
 import { makeTileLayer, viewTiles, tileRetryMs } from "/static/js/maptiles.js";
 import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, outboundFuel, outboundPending, outboundStep,
@@ -9193,6 +9193,8 @@ async function loadMission(){
         const b = $("#encbanner");
         if(b && /PLAN NOT LOADED/.test(b.textContent || "")) b.style.display = "none";
       }
+      // the console's record of lines run, read with the plan it belongs to (covLoad; at Take over too)
+      if(typeof covLoad === "function" && typeof UIROLE !== "undefined" && UIROLE === "main") covLoad();
       radiiShown(true);                          // ... never over a field being typed in (radiiShown)
       // MIGRATE FORWARD, so an upgrade is a no-op: a mission that only has the legacy
       // single `speed` starts all three roles there rather than at a default that would
@@ -10873,12 +10875,24 @@ function updateLineTip(e){
 //     component {from,to,sec}. Approaches / inter-area transits count as neither.
 // Shown in the LINES table + written to the session log on run end.
 let lineActual=[], lineClock=null, prevRun=null, loggedLines=false;
+// THE LINES RECORD IS WRITTEN WHENEVER LINES WERE RUN SINCE THE LAST ONE (the review of 2026-12-25, D13): as the run
+// leaves "running" - every time, where it was the first time only, so a run paused once was never recorded at its end
+// - and as a new motion is commanded, which is how a tile ends under Run all tiles (she is never idle between two).
+let loggedLineSum = 0;                // the seconds on lines the last record held
+function lineSecondsRun(){ return lineActual.reduce((a, v) => a + (v || 0), 0); }
+/** The record written if lines were run since the last (or `first`: none was written for this line set yet). */
+function logLinesIfRun(reason, first){
+  const sum = lineSecondsRun();
+  if(!(sum > loggedLineSum + 0.5) && !(first && !loggedLines)) return false;
+  logLineTable(reason); loggedLineSum = sum; loggedLines = true;
+  return true;
+}
 let rthChained=false;              // one-shot: End-of-Plan RTH has been chained for this run
 let rthChainFailed=false;          // ... and it was REFUSED (no home / nogo) - stop promising an RTH
 let runLineIdx=-1;                 // coverage line the ASV is CURRENTLY running (-1 = none / turning / transit)
 let turnSeg=[], curTurn=-1, lastRunLine=-1;   // recorded turns [{from,to,sec}]; open turn index; last line run
 let hopSeg=[], curHop=-1, approachSec=0, rthSec=0;   // TRANSITS: hops between regions [{from,to,sec}], the open one; the approach and the RTH, clocked
-function resetLineStats(){ lineActual=mission.lines.map(()=>0); lineClock=null; loggedLines=false;
+function resetLineStats(){ lineActual=mission.lines.map(()=>0); lineClock=null; loggedLines=false; loggedLineSum=0;
   turnSeg=[]; curTurn=-1; lastRunLine=-1; runLineIdx=-1; hopSeg=[]; curHop=-1; approachSec=0; rthSec=0; lineStatsKey=lineSetKey(); }
 /**
  * ⚠⚠ THE PER-LINE TIMES BELONG TO A LINE SET, NOT TO A RUN STATE, AND THAT WAS THE BUG.
@@ -11466,6 +11480,88 @@ const COV_STEP_MAX_M = 40;            // one frame's step along a line; a bigger
 const LINE_COV_KEY = "asv_line_cov_v1";
 let lineCov = (() => { const v = lsGet(LINE_COV_KEY, {}); return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; })();
 let covPrev = null, covSavedAt = 0;
+// ⚠ THE RECORD IS THE CONSOLE'S NOW (the review of 2026-12-25, D4): kept in one browser, another browser or PC showed
+// every tile as planned and Run all tiles would have flown the first again. The console keeps it beside the plan
+// (asv_console.py, THE COVERAGE RECORD) and every page reads it. This page sends what it saw since it last said
+// (`covDirty`, the keys changed) and what it dropped (`covDrop`), and the console JOINS a stretch to what it holds, so
+// two windows on one run both add and neither takes the other's away. The browser's copy is kept as before: it is
+// what stands while the console does not answer, and it is sent when it does.
+//   * `covRev` is the console's revision this page holds, null until it has read the record. Every state frame
+//     carries the console's (`cov_rev`): one that is not this page's is read (covTick).
+//   * What the console holds is the record. A key this page did not change is the console's, whatever the browser had.
+//   * A console that holds no record yet (revision 0) takes this browser's whole: what was kept here before.
+const LINE_COV_DIRTY_KEY = "asv_line_cov_dirty_v1";
+const COV_SEND_MS = 15000;            // while she is on a line; a line left, a mark and a clear go at once
+const COV_READ_RETRY_MS = 5000;
+let covRev = null, covSending = false, covLoading = false, covSentAt = 0, covReadAt = 0, covFault = "";
+const covDirty = new Set((() => { const v = lsGet(LINE_COV_DIRTY_KEY, []); return Array.isArray(v) ? v.filter(k => typeof k === "string") : []; })());
+const covDrop = new Set();
+/** Two lists of stretches as one (surveys.js addCoverage, a stretch at a time). */
+function covJoin(a, b){ return (b || []).reduce((l, x) => addCoverage(l, x[0], x[1], 1), (a || []).slice()); }
+function covOk(c){
+  return !!c && typeof c === "object" && !Array.isArray(c)
+    && Object.keys(c).every(k => Array.isArray(c[k]) && c[k].every(x => Array.isArray(x) && x.length === 2 && isFinite(x[0]) && isFinite(x[1])));
+}
+/** The record could not be read or sent (said once per reason), or it can again (""). */
+function covSay(why){
+  if(why === covFault) return;
+  const was = covFault; covFault = why;
+  if(why) flashNote("⚠ The record of lines run was not kept on the console: " + why + ". It is kept in this browser and sent again.");
+  else if(was) flashNote("The record of lines run is kept on the console again.");
+}
+/** Every state frame: the console's record read when its revision is not this page's. */
+function covTick(s){
+  if(UIROLE !== "main" || !missionLoaded || covLoading || covSending) return;
+  if(!s || !Number.isInteger(s.cov_rev) || s.cov_rev === covRev) return;
+  if(Date.now() - covReadAt < COV_READ_RETRY_MS) return;
+  covLoad();
+}
+async function covLoad(){
+  if(covLoading) return;
+  covLoading = true; covReadAt = Date.now();
+  try{
+    const r = await fetch("/api/coverage", {cache: "no-store"});
+    const j = await r.json().catch(() => null);
+    if(!r.ok) throw new Error((j && j.error) || ("the console answered " + r.status));
+    if(!j || !Number.isInteger(j.rev) || !covOk(j.cov)) throw new Error("what the console sent is not a record");
+    if(j.rev === 0 && covRev === null) for(const k in lineCov) covDirty.add(k);   // a console with no record yet: this browser's
+    const out = {};
+    for(const k in j.cov) if(!covDrop.has(k)) out[k] = covDirty.has(k) ? covJoin(lineCov[k], j.cov[k]) : j.cov[k];
+    for(const k of covDirty) if(!(k in out) && lineCov[k] && !covDrop.has(k)) out[k] = lineCov[k];
+    lineCov = out; covRev = j.rev;
+    lsSet(LINE_COV_KEY, out);
+    covSay("");
+    if(typeof renderSurveyTable === "function") renderSurveyTable();
+    if(typeof renderTilesCard === "function"){ _tilesKey = null; renderTilesCard(); }
+  }catch(e){ covSay((e && e.message) || String(e)); }
+  finally{ covLoading = false; }
+  covSend(true);
+}
+/** What this page saw since it last said, to the console. One POST at a time; what changed meanwhile stays to send. */
+async function covSend(now){
+  if(UIROLE !== "main" || covSending || covLoading || covRev === null) return;
+  if(!covDirty.size && !covDrop.size) return;
+  const t = Date.now();
+  if(!now && t - covSentAt < COV_SEND_MS) return;
+  covSentAt = t; covSending = true;
+  const drop = [...covDrop], set = {}, sent = {};
+  for(const k of covDirty) if(lineCov[k] && lineCov[k].length){ set[k] = lineCov[k]; sent[k] = JSON.stringify(lineCov[k]); }
+  try{
+    const r = await fetch("/api/coverage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({set, drop})});
+    const j = await r.json().catch(() => null);
+    if(!r.ok || !j || !Number.isInteger(j.rev)) throw new Error((j && j.error) || ("the console answered " + r.status));
+    for(const k of Object.keys(sent)) if(JSON.stringify(lineCov[k] || null) === sent[k]) covDirty.delete(k);
+    for(const k of [...covDirty]) if(!lineCov[k]) covDirty.delete(k);
+    for(const k of drop) covDrop.delete(k);
+    lsSet(LINE_COV_DIRTY_KEY, [...covDirty]);
+    // ANOTHER PAGE WROTE BETWEEN: the revision is not the one after this page's, so the record is read
+    const mine = j.rev === covRev || j.rev === covRev + 1;
+    if(mine) covRev = j.rev;
+    covSay("");
+    if(!mine){ covSending = false; covLoad(); }
+  }catch(e){ covSay((e && e.message) || String(e)); }
+  finally{ covSending = false; }
+}
 // ⚠ THE SAME WATER WHICHEVER WAY IT IS RUN: the key names the line's two ends in a fixed order (the lower latitude, then
 // longitude, first) and coverage is measured from THAT end - so a survey punched again backwards over the same lines
 // keeps what she has already run. `flip` says the line's own a->b runs the other way to the key's frame.
@@ -11478,16 +11574,19 @@ function lineGeoKey(L){ return lineCovFrame(L).key; }
 /** Called every telemetry frame after accumLineTime: the step she made along the line she is on, as coverage. */
 function trackLineCoverage(){
   const L = (runLineIdx >= 0 && asv) ? (mission.lines || [])[runLineIdx] : null;
-  if(!L){ covPrev = null; return; }
+  if(!L){ if(covPrev){ covPrev = null; saveLineCov(true); } return; }   // a line left: its record goes at once
   const a = toEN(L.a, asv), b = toEN(L.b, asv);                  // the boat at the origin
   const dx = b.e - a.e, dy = b.n - a.n, len = Math.hypot(dx, dy);
   if(!(len > 0)){ covPrev = null; return; }
   const s0 = Math.max(0, Math.min(len, -(a.e * dx + a.n * dy) / len));
   const fr = lineCovFrame(L), key = fr.key, s = fr.flip ? len - s0 : s0;    // meters from the key's own end
-  if(covPrev && covPrev.key === key && Math.abs(s - covPrev.s) <= COV_STEP_MAX_M)
+  if(covPrev && covPrev.key === key && Math.abs(s - covPrev.s) <= COV_STEP_MAX_M){
     lineCov[key] = addCoverage(lineCov[key], Math.min(s, covPrev.s), Math.max(s, covPrev.s), 1);
+    covDirty.add(key);
+  }
+  const left = !!covPrev && covPrev.key !== key;                 // a line left for another: its record goes at once
   covPrev = {key, s};
-  saveLineCov(false);
+  saveLineCov(left);
 }
 function saveLineCov(now){
   if(!missionLoaded) return;                     // an unloaded plan has no lines - pruning to it would erase everything
@@ -11497,6 +11596,11 @@ function saveLineCov(now){
   const keep = new Set((mission.lines || []).map(lineGeoKey)), out = {};
   for(const k in lineCov) if(keep.has(k)) out[k] = lineCov[k];
   lineCov = out; lsSet(LINE_COV_KEY, out);
+  // (a line no longer in this page's plan is left out of what is sent, and is never sent as dropped: the plan of
+  //  another window may hold it)
+  for(const k of [...covDirty]) if(!keep.has(k)) covDirty.delete(k);
+  lsSet(LINE_COV_DIRTY_KEY, [...covDirty]);
+  covSend(!!now);
 }
 /** The share of line L's coverage (between its leads) she has run, 0..1. */
 function lineDoneFrac(L){
@@ -17023,7 +17127,8 @@ function renderSurveyTable(){
       + `<button class="ctl small" id="svr${i}_rev" data-act="rev" data-sv="${rocEsc(s.id)}"${canEdit ? "" : " disabled"} title="${canEdit
           ? "INVERT IT (or run it forwards again): punch this survey again with the whole pattern in reverse, the last line first and each line the other way, and replace it where it stands.\nMore: Operations manual 9.9 The order the vessel runs the plan in"
           : "No drawing was recorded for this survey, so it cannot be punched again.\nMore: Operations manual 9.9 The order the vessel runs the plan in"}">${(s.settings && s.settings.reverse) ? "Forwards" : "Invert"}</button>`
-      + `<button class="ctl small" id="svr${i}_clr" data-act="clr" data-sv="${rocEsc(s.id)}"${p.any ? "" : " disabled"} title="CLEAR this survey's progress: forget which of its lines this page has seen run, so it reads as not run.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Clear</button>`
+      + `<button class="ctl small" id="svr${i}_clr" data-act="clr" data-sv="${rocEsc(s.id)}"${p.any ? "" : " disabled"} title="CLEAR this survey's progress: forget which of its lines were run, so it reads as not run. The record is the console's, for every window.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Clear</button>`
+      + `<button class="ctl small" id="svr${i}_done" data-act="done" data-sv="${rocEsc(s.id)}"${p.of > 0 && p.done < p.of ? "" : " disabled"} title="MARK this survey SURVEYED, asked first: every line of it is recorded as run. For a survey she ran that the page did not see whole.\nMore: Operations manual 9.9 The order the vessel runs the plan in">Mark done</button>`
       + `<button class="ctl small" id="svr${i}_hold" data-act="hold" data-sv="${rocEsc(s.id)}" title="${(s.hold
           ? "HOLD is ON: Upload sends the plan only up to this survey, and she waits for Continue on this row at its start"
           : "If on, Upload sends the plan only up to this survey, and she waits for Continue on this row at its start")
@@ -17702,12 +17807,51 @@ function waitAlertDown(){
   if(waitAlertUp()) takeDownBanner(/^⏱ /);
   waitSaid = null; waitSaidKey = null; waitUp = false;
 }
-/** Forget the survey's progress (which lines this page has seen run). */
+/** Forget the survey's progress (which of its lines were run): here and on the console, so in every window. */
 function clearSurveyProgress(id){
   const s = surveyById(id); if(!s) return;
-  for(const L of (mission.lines || [])) if((L.sv || "") === id) delete lineCov[lineGeoKey(L)];
+  for(const L of (mission.lines || [])) if((L.sv || "") === id){
+    const k = lineGeoKey(L); delete lineCov[k]; covDirty.delete(k); covDrop.add(k); }
   saveLineCov(true); renderSurveyTable();
+  if(typeof renderTilesCard === "function"){ _tilesKey = null; renderTilesCard(); }
+  logClient("survey_marked", {sv: id, no: s.no, done: false});
   flashNote(surveyLabel(s) + "'s progress cleared - it reads as not run.");
+}
+/** Whether a survey is the one she is under way on: its record is hers to write, not the operator's. */
+function surveyUnderWay(id){
+  const rn = typeof tileRunNow === "function" ? tileRunNow() : null;
+  return !!rn && rn.run !== "idle" && rn.aboard === id;
+}
+/**
+ * A SURVEY MARKED BY HAND (the review of 2026-12-25, D4): SURVEYED - every line of it recorded as run - or NOT SURVEYED
+ * - its record forgotten. The record is what the pages saw of her on each line: a page closed, asleep or late for a
+ * stretch leaves a hole that nothing closes, and the survey then read part surveyed for good. Asked first, both ways:
+ * it changes what Run all tiles and Upload send next, on the console and so in every window.
+ */
+async function markSurvey(id, done){
+  const s = surveyById(id); if(!s) return false;
+  const n = (mission.lines || []).filter(L => (L.sv || "") === id).length;
+  if(!n) return false;
+  const label = surveyLabel(s);
+  if(surveyUnderWay(id)){ flashNote(label + " is under way: mark it once she is at rest."); return false; }
+  const yes = await guiConfirm(done ? "Mark " + label + " surveyed" : "Mark " + label + " not surveyed",
+    done ? "Record every one of " + label + "'s " + n + " line(s) as run? The record is the console's, for every window: Run all "
+           + "tiles and Upload pass a surveyed tile by. Use it for a survey she did run that the page did not see whole."
+         : "Forget which of " + label + "'s " + n + " line(s) were run? The record is the console's, for every window: it reads "
+           + "as not run, and Run all tiles and Upload send it again.", {always: true});
+  if(!yes || surveyById(id) !== s) return false;
+  if(surveyUnderWay(id)){ flashNote(label + " is under way: mark it once she is at rest."); return false; }
+  if(!done){ clearSurveyProgress(id); return true; }
+  for(const L of (mission.lines || [])) if((L.sv || "") === id){
+    const k = lineGeoKey(L), len = distTo(L.a, L.b);
+    if(!(len > 0)) continue;
+    lineCov[k] = [[0, Math.ceil(len)]]; covDrop.delete(k); covDirty.add(k);
+  }
+  saveLineCov(true); renderSurveyTable();
+  if(typeof renderTilesCard === "function"){ _tilesKey = null; renderTilesCard(); }
+  logClient("survey_marked", {sv: id, no: s.no, done: true, lines: n});
+  flashNote(label + " is marked surveyed.");
+  return true;
 }
 { const tb = $("#sv_table");
   if(tb){
@@ -17723,6 +17867,7 @@ function clearSurveyProgress(id){
       else if(act === "from") uploadFromSurvey(id).catch(err => flashNote("Upload failed: " + ((err && err.message) || err)));
       else if(act === "rev") reverseSurvey(id).catch(err => flashNote("Reverse failed: " + ((err && err.message) || err)));
       else if(act === "clr") clearSurveyProgress(id);
+      else if(act === "done") markSurvey(id, true).catch(err => flashNote("Mark failed: " + ((err && err.message) || err)));
       else if(act === "hold") toggleSurveyHold(id);
       else if(act === "wait") toggleSurveyWait(id);
       else if(act === "sortie") toggleSurveySortie(id);
@@ -18489,7 +18634,12 @@ async function tileAreaAsked(){
       rec({ok: true, n: 1, whole}); return;
     }
     // WHAT THE LIST WOULD HOLD, against the list's own budgets (boundary_file.js; the console refuses past them)
-    const keep = card && L0 ? L0.rows : [];
+    // (the tiles of a cut of this area before are replaced by these, tilesToList: they are not counted with them - a
+    //  cut of about 100 tiles could not be made again, the review of 2026-12-25, D7)
+    const oldCut = card && L0 ? L0.rows.filter(r => r.tile && r.tile.from === card.id) : [];
+    const keep = card && L0 ? L0.rows.filter(r => !oldCut.includes(r)) : [];
+    // THE SURVEYS THAT CUT LEFT IN THE PLAN (D6), read before the list changes
+    const oldSv = oldCut.length ? [...areaInPlan()].filter(([rid]) => oldCut.some(r => r.id === rid)).map(([, v]) => v) : [];
     const holeN = (ids) => ids.reduce((n, h) => n + ((boundaryHoles[h] || []).length), 0);
     const corners = plan.tiles.reduce((n, t) => n + t.ring.length + holeN(t.holes), 0)
                   + keep.reduce((n, r) => n + r.pts.length + (r.holes_pts || []).reduce((m, h) => m + h.length, 0), 0);
@@ -18514,8 +18664,36 @@ async function tileAreaAsked(){
          shares: plan.tiles.slice(0, 100).map(t => +t.share.toFixed(3))});
     showBanner(tiledSay(what, plan.tiles.length, first));
     if(typeof tilesCardWanted === "function") tilesCardWanted();   // where the tiles are listed and run from
+    if(oldSv.length) await oldCutSurveysAsked(oldSv);
   }catch(e){ nope("the cut failed (" + ((e && e.message) || e) + ")"); }
   finally{ tileBusy = false; }
+}
+/**
+ * THE SURVEYS OF THE CUT BEFORE (the review of 2026-12-25, D6): an area tiled again left the old tiles' surveys in the
+ * plan, over the same water as the new tiles, with nothing to remove them by. Those never flown are removed, asked
+ * first; one flown in whole or in part is the record of water covered, and stays for the operator to delete.
+ */
+async function oldCutSurveysAsked(list){
+  const live = () => list.filter(v => surveyById(v.id) === v);
+  const fresh = live().filter(v => !surveyProgress(v.id).any), flown = live().filter(v => surveyProgress(v.id).any);
+  const say = oldCutAsk(fresh.map(surveyLabel), flown.map(surveyLabel));
+  if(!say) return;
+  if(!fresh.length){ flashNote(say); return; }
+  if(!await guiConfirm("The surveys of the cut before", say, {always: true})) return;
+  let n = 0;
+  for(const v of fresh){
+    if(surveyById(v.id) !== v || surveyProgress(v.id).any || surveyUnderWay(v.id)) continue;   // changed while asked
+    if(!removeSurvey(mission, v.id)) continue;
+    if(pendingHold && pendingHold.sv === v.id) setPendingHold(null);
+    if(pendingNext && pendingNext.rec && pendingNext.rec.sv === v.id) setPendingNext({...pendingNext, rec: null});
+    if(editingSv === v.id) editingSv = null;
+    if(cardSv === v.id) cardSv = null;
+    n++;
+  }
+  if(!n) return;
+  surveysChanged();
+  logClient("old_cut_removed", {n, kept: flown.length});
+  flashNote(n + " survey(s) of the cut before removed from the plan" + (flown.length ? "; " + flown.length + " flown stay." : "."));
 }
 /** The tiles made rows of the area list - in place of the listed area they were cut from (`card`), else as a list of
  *  their own - in the shortest run from HOME and numbered in it, and the first put on the card. The name of the tile loaded, or "". */
@@ -18774,7 +18952,11 @@ function renderTilesCard(){
         + `<button class="ctl small" id="tiles_r${i}_show" data-tact="show" data-targ="${rocEsc(r.id)}" title="${rocEsc("SHOW this tile: puts it on the Survey tab's card and takes the chart to it. Punch Out and Add to plan there make its plan by hand." + MORE)}">Show</button>`
         + `<button class="ctl small" id="tiles_r${i}_up" data-tact="up" data-targ="${rocEsc(r.id)}"${i ? "" : " disabled"} title="${rocEsc("Fly this tile one place EARLIER. The tiles are flown in the order listed." + MORE)}">↑ Earlier</button>`
         + `<button class="ctl small" id="tiles_r${i}_dn" data-tact="dn" data-targ="${rocEsc(r.id)}"${i < n - 1 ? "" : " disabled"} title="${rocEsc("Fly this tile one place LATER. The tiles are flown in the order listed." + MORE)}">↓ Later</button>`
-        + `<button class="ctl small" id="tiles_r${i}_x" data-tact="x" data-targ="${rocEsc(r.id)}" title="${rocEsc("REMOVE this tile from the list: it is not surveyed. A survey already made from it stays in the plan." + MORE)}">Remove</button></span>`)
+        + `<button class="ctl small" id="tiles_r${i}_x" data-tact="x" data-targ="${rocEsc(r.id)}" title="${rocEsc("REMOVE this tile from the list: it is not surveyed. A survey already made from it stays in the plan." + MORE)}">Remove</button>`
+        + (() => { const m = tileMarks(r), off = m.off ? " disabled" : "";
+            return (m.mark ? `<button class="ctl small" id="tiles_r${i}_mark" data-tact="mark" data-targ="${rocEsc(r.sv.id)}"${off} title="${rocEsc("MARK this tile SURVEYED, asked first: every line of it is recorded as run, and Upload and Run all tiles pass it by. For a tile she ran that the page did not see whole." + MORE)}">Mark surveyed</button>` : "")
+                 + (m.unmark ? `<button class="ctl small" id="tiles_r${i}_unmark" data-tact="unmark" data-targ="${rocEsc(r.sv.id)}"${off} title="${rocEsc("MARK this tile NOT SURVEYED, asked first: the record of its lines run is forgotten. Upload and Run all tiles send it again." + MORE)}">Mark not surveyed</button>` : ""); })()
+        + `</span>`)
       + `</div>`; }).join("");
   // THE WHOLE LIST'S ACTIONS, under its rows: the order put right again, and the tiles forgotten
   const footHtml = !n ? "" : `<div class="tlfoot" id="tiles_foot">`
@@ -18805,6 +18987,7 @@ async function tilesAct(act, arg){
   if(act === "pick"){ areaPick = areaPick === arg ? null : arg; _areaListKey = null; renderAreaList(); return; }
   if(act === "show"){ await areaLoadAsked(arg); if(mode !== "survey") setMode("survey"); return; }
   if(act === "up" || act === "dn" || act === "x"){ areaAct(act, arg); _tilesKey = null; renderTilesCard(); return; }
+  if(act === "mark" || act === "unmark"){ await markSurvey(arg, act === "mark"); _tilesKey = null; renderTilesCard(); return; }
   if(act === "tile") return tileAreaAsked();       // the area on the Survey tab's card, too large for one sortie
   if(act === "order"){ areaReorderShortest("tile"); _tilesKey = null; renderTilesCard(); return; }
   if(act === "clear") return tilesClearAsked();
@@ -19014,7 +19197,9 @@ async function tilesPlanAll(){
       const bad = (why) => { tilePlanFail.set(key, why); res.push({k: t.k, ok: false, why}); };
       const on = areaOnCard();
       // (the one areaAdvance put there after the last Add to plan is the card's already, un-punched)
-      if(!(on && on.id === t.id && !patClip) && !areaLoad(t.id, "tiles-plan")){ bad("it could not be put on the card"); continue; }
+      // ... AND ONLY WITH ITS PATTERN: after a reload, a Reset or Punch all the tile is on the card with none, and the
+      // punch then had nothing to cut - the tile failed, and failed again at every press (the review of 2026-12-25, S6)
+      if(!(on && on.id === t.id && !patClip && currentPattern()) && !areaLoad(t.id, "tiles-plan")){ bad("it could not be put on the card"); continue; }
       await punchNow();
       const now = areaOnCard();
       if(areaList !== L || editingSv || !now || now.id !== t.id){ bad("the card was changed while it was punched"); break; }
@@ -19068,8 +19253,16 @@ function importAreaList(name, text, r){
   const key = nm.slice(0, 150) + "#" + areaFileHash(String(text)), runOrder = areaRunOrder(rows, asv ? {lat: asv.lat, lon: asv.lon} : null);
   // THE SAME FILE AGAIN is the same list (its key): the order set for it kept, an area removed from it back at its end
   const again = !!had && had.key === key;
-  areaList = {v: 1, key, file: nm.slice(0, 200), made: new Date().toISOString(), rows,
-              order: again ? had.order.filter(id => rows.some(r => r.id === id)).concat(runOrder.filter(id => !had.order.includes(id))) : runOrder,
+  // ... AND ITS TILES KEPT (the review of 2026-12-25, D5): the rows of a file are its areas, so reading it again dropped
+  // every tile cut from one of them and left their surveys in the plan - and three of the page's own notices advise
+  // that import. A tile is kept with the area it was cut from, which stays out of the run order as the cut left it.
+  const tiles = again ? had.rows.filter(t => t.tile && typeof t.tile.from === "string" && rows.some(x => x.id === t.tile.from)
+                                             && !rows.some(x => x.id === t.id)) : [];
+  const cutFrom = new Set(tiles.map(t => t.tile.from));
+  const listed = rows.concat(tiles);
+  areaList = {v: 1, key, file: nm.slice(0, 200), made: new Date().toISOString(), rows: listed,
+              order: again ? had.order.filter(id => listed.some(r => r.id === id))
+                               .concat(runOrder.filter(id => !had.order.includes(id) && !cutFrom.has(id))) : runOrder,
               card: null, carry: drawn || (had && had.carry) || null};
   areaPick = null;
   saveAreaList();                                  // the list whole, before the state its first area's load writes
@@ -19083,7 +19276,7 @@ function importAreaList(name, text, r){
     const fr = loaded ? rows.find(x => x.id === first) : null, fa = fr ? areaFacts(fr) : null;
     showBanner("SURVEY AREAS IMPORTED from " + nm + " (" + r.kind + "): " + rows.length + " areas, " + corners + " corners"
       + (dropped ? " (" + dropped + " more on their straight edges dropped)" : "")
-      + (again ? ": the list that was here, read again - its order kept"
+      + (again ? ": the list that was here, read again - its order kept" + (tiles.length ? ", and its " + tiles.length + " tile(s)" : "")
                : ", listed under the Area row in the SHORTEST RUN from " + (asv ? "her" : "the first in the file")
                  + (had ? "; the list that was here (" + had.file + ") is replaced - its surveys stay in the plan" : ""))
       + (inPlan.size ? "; " + inPlan.size + " of them are in the plan already" : "")
@@ -32287,7 +32480,14 @@ async function doUpload(opts){
   // first waypoint on - it and everything after it - with the approach routed from the boat to it like any other.
   // `opts` is the button's click event otherwise, which never carries `fromSv`. A survey with no waypoints is refused
   // HERE, before the empty-plan branch below could take an empty slice for "clear the plan aboard".
-  const fromSv = (opts && typeof opts.fromSv === "string") ? opts.fromSv : null;
+  let fromSv = (opts && typeof opts.fromSv === "string") ? opts.fromSv : null;
+  // ⚠ IN A PLAN FLOWN ONE SORTIE AT A TIME, THE NEXT SURVEY NOT SURVEYED (the review of 2026-12-25, S5): the command
+  // bar's Upload sent the plan from its start, so with tiles it always sent the first, surveyed or not. It starts at
+  // the first survey not surveyed now, and says so (surveytiles.js sortieNext). An Upload that names its survey, a
+  // Continue and a passage's hand-over are as they were.
+  const skip = (!fromSv && !auto && !(opts && typeof opts.release === "string") && typeof sortieNext === "function")
+    ? sortieNext(mission.surveys, id => { const p = surveyProgress(id); return p.of > 0 && p.done >= p.of; }) : null;
+  if(skip){ fromSv = skip.from; flashNote(sortieSkippedSay(surveyLabel(surveyById(skip.from)), skip.skipped)); }
   const wpsPlan = fromSv ? waypointsFrom(mission, fromSv) : mission.waypoints || [];
   // ⚠ ONE SORTIE AT A TIME (2026-12-21, static/js/surveytiles.js sortieSplit): the plan ends BEFORE the first survey
   // marked `sortie` that it enters after its own start - a tile's survey, sized to be flown from a full tank at HOME.
@@ -35702,14 +35902,15 @@ function onState(s){
   // finished survey: Andy's held resume at New Castle was answered 7 ms later by a Return-to-Home.
   const seqMoved = s.run_seq!=null && s.run_seq!==runSeq;
   if(s.run_seq!=null && s.run_seq!==runSeq){
-    if(!freshRun && runSeq!=null) startNewMotion();
+    if(!freshRun && runSeq!=null){ logLinesIfRun("motion"); startNewMotion(); }
     runSeq = s.run_seq;
     // R14 - a new commanded motion is one of the six ends. Asked HERE, where the console
     // already notices a new motion, rather than inside grantTick: the grant must end on the
     // COMMAND, not on the first frame after it that happens to reach the guard.
     grantOnNewMotion(s.run_seq);
   }
-  if(prevRun==="running" && s.run!=="running" && !loggedLines){ logLineTable(s.run); loggedLines=true; renderLineTable(); }  // run ended: log the table
+  if(prevRun==="running" && s.run!=="running" && logLinesIfRun(s.run, true)) renderLineTable();   // the run left running: the table recorded
+  if(typeof covTick === "function") covTick(s);  // the console's record of lines run, read when it is not this page's
   prevRun=s.run;
   accumRunTime();                                // accrue the motion's elapsed, and the job's (ticks while running)
   const st = s.status || {};

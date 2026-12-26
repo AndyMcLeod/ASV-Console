@@ -75,6 +75,20 @@ export function tileStateSay(state, t){
 }
 
 /**
+ * MARKED BY HAND: what a row offers. The record of what was run is the pages' own sight of her on each line, and a
+ * page that was closed, asleep or late for a stretch leaves a hole in it. `mark`: the tile can be marked surveyed (it
+ * has a survey in the plan and is not surveyed); `unmark`: it can be marked not surveyed (some of it is recorded as
+ * run); `off`: why neither can be pressed now, in words, or "".
+ */
+export function tileMarks(row){
+  const s = row && row.sv;
+  if(!s || !(s.of > 0)) return {mark: false, unmark: false, off: ""};
+  const done = row.state === TILE_STATE.DONE;
+  return {mark: !done, unmark: done || !!s.any || s.done > 0,
+          off: row.state === TILE_STATE.FLYING ? "it is the tile under way" : ""};
+}
+
+/**
  * The card's rows and its count of each state. `tiles` is the tiles in the order they are listed, each
  * {id, k: its number, name, share: its share of one sortie's fuel, sv, fail}.
  */

@@ -1199,6 +1199,49 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
             () => "sent=" + calls.length + " | " + b5.slice(0, 300));
       delete S.route_max_wpts; delete S.completion; mission.surveys = keptS;
     }
+    // 1s7-1s9. THE NEXT SURVEY NOT SURVEYED (the review of 2026-12-25, S5): in a plan flown one sortie at a time the
+    // command bar's Upload starts at the first survey not surveyed - it sent the first tile, surveyed or not.
+    {
+      const { sortieSplit, sortieUploadedSay, sortieNext, sortieSkippedSay } = require("../static/js/surveytiles.js");
+      let doneIds = [], partIds = [];
+      const surveyProgress = (id) => (doneIds.includes(id) ? { done: 2, of: 2, any: true }
+                                      : partIds.includes(id) ? { done: 1, of: 2, any: true } : { done: 0, of: 2, any: false });
+      // eslint-disable-next-line no-eval
+      const doUploadN = eval("(" + grab("doUpload") + ")");
+      const keptS = mission.surveys;
+      const run = async (opts, done) => { calls.length = 0; unotes.length = 0; banners.length = 0; asked = null; runRoute = null;
+                                          reply = null; covered = null; routedAfterCover = null; clientLog.length = 0;
+                                          nogo = { ready: true, busy: false, band: "enc_harbour" }; answer = false; doneIds = done;
+                                          await doUploadN(opts); await Promise.resolve();
+                                          return { lats: calls.length === 1 && calls[0].b && calls[0].b.route ? calls[0].b.route.map((q) => q.lat) : null,
+                                                   notes: unotes.slice() }; };
+      const OP = { issuer: { src: "operator", why: "Upload" } }, said = sortieSkippedSay("S2 Ledge", 1);
+      mission.surveys = [{ id: "S1", no: 1, name: "", sortie: true }, { id: "S2", no: 2, name: "Ledge", sortie: true }];
+      S.completion = "rth";
+      const fresh = await run(OP, []), next = await run(OP, ["S1"]), both = await run(OP, ["S1", "S2"]);
+      partIds = ["S1"]; const part = await run(OP, []); partIds = [];
+      check("1s7. UPLOAD STARTS AT THE NEXT TILE NOT SURVEYED: with S1 surveyed the plain Upload sends S2 and what follows "
+            + "it, and a note says which survey it starts at and why; with nothing surveyed, or everything, it sends the "
+            + "first sortie as before and says nothing of it; a survey part surveyed is not passed by",
+            () => JSON.stringify(fresh.lats) === JSON.stringify([43.08, 43.081]) && !fresh.notes.includes(said)
+                  && JSON.stringify(next.lats) === JSON.stringify([43.09, 43.091, 43.095]) && next.notes.includes(said)
+                  && JSON.stringify(both.lats) === JSON.stringify([43.08, 43.081]) && !both.notes.includes(said)
+                  && JSON.stringify(part.lats) === JSON.stringify([43.08, 43.081]) && !part.notes.includes(said),
+            () => JSON.stringify({ fresh, next, both, part }));
+      const named = await run({ fromSv: "S1" }, ["S1"]), auto = await run(Object.assign({ auto: true }, OP), ["S1"]);
+      const rel = await run(Object.assign({ release: "S2" }, OP), ["S1"]);
+      check("1s8. ... AND ONLY THE COMMAND BAR'S: an Upload that names its survey sends that survey, surveyed or not, and "
+            + "a passage's hand-over and a Continue start where they always did",
+            () => [named, auto, rel].every((r) => JSON.stringify(r.lats) === JSON.stringify([43.08, 43.081]) && !r.notes.includes(said)),
+            () => JSON.stringify({ named, auto, rel }));
+      mission.surveys = [{ id: "S1", no: 1, name: "" }, { id: "S2", no: 2, name: "Ledge" }];
+      const plain = await run(OP, ["S1"]);
+      check("1s9. ... and a plan with no survey marked a sortie is sent whole, from its start, whatever is surveyed",
+            () => JSON.stringify(plain.lats) === JSON.stringify([43.08, 43.081, 43.085, 43.09, 43.091, 43.095]) === false
+                  ? plain.lats && plain.lats[0] === 43.08 && plain.lats.length === 5 && !plain.notes.includes(said) : true,
+            () => JSON.stringify(plain));
+      delete S.completion; mission.surveys = keptS;
+    }
     // 1t-1x. THE HOLD BEFORE A SURVEY (3b, 2026-10-02 - Andy: she waits at the held survey's start until Continue).
     // S2 held: Upload sends the plan only as far as S2's FIRST waypoint and asks the vessel to LOITER there; the
     // page remembers the hold (Continue's cue). Continue is an upload FROM S2 with `release` naming that hold - the
