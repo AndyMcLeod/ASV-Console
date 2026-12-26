@@ -2225,7 +2225,13 @@ then **4 Punch Out** and **5 Add to plan**, and the surveys in the plan last - a
 names the Min depth, the Buffer and the survey speed in force and the card each is set on. The Survey
 card opens at the chart's left edge and the Path planning card to its right. Every
 control kept its id and nothing changed in what a control does. `tests/path_card.js` 1f-1g, 2h-2j, 13,
-14b; `tests/nogo_key.js` 6.
+14b; `tests/nogo_key.js` 6. **The steps strip (2026-12-26):** at the top of the Survey tab, the six
+steps of a survey - Area, Lines, Limits, Punch Out, Add to plan, Upload - each ticked when done, the
+one to take next lit, with one sentence and one button that presses the card's own control for it
+(Draw, Punch Out, Add to plan, Upload, Start, or Tile for an area too large for one tank). It says
+why a button cannot be pressed, the click a drawing waits for, and the lines run while she is under
+way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyStepAct`,
+`tests/survey_steps.js`.
 
 1. **Plan** — on the **Survey card**: the **Waypoints** tab to drop/remove
    waypoints, or the **Survey** tab for a **CAMP-style 3-click survey pattern** (its switch on

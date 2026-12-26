@@ -859,6 +859,17 @@
         #bnd_list .alst{font-family:var(--mono);font-size:8.5px;color:var(--ink-dim);}
         #bnd_list .alst.done{color:var(--ok);}
         #bnd_list .alacts{display:flex;flex-wrap:wrap;gap:2px;width:100%;}
+        /* THE STEPS STRIP (static/js/surveysteps.js): six steps in the order worked, and the one to take now */
+        #sv_steps{display:flex;flex-direction:column;gap:5px;padding:6px 7px;border:1px solid #24506a;border-radius:4px;}
+        #sv_steps .svstrip{display:flex;flex-wrap:wrap;gap:3px;}
+        #sv_steps .svstep{font-family:var(--mono);font-size:9px;padding:1px 5px;border:1px solid var(--line2);border-radius:9px;color:var(--ink-dim);white-space:nowrap;}
+        #sv_steps .svstep.done{color:var(--ok);border-color:#2c6a4a;}
+        #sv_steps .svstep.now,#sv_steps .svstep.busy{color:#f0d8f8;border-color:#c878dc;background:rgba(200,120,220,0.14);font-weight:700;}
+        #sv_steps .svstep.blocked{color:var(--warn);border-color:var(--warn);font-weight:700;}
+        #sv_step_say{color:var(--ink);font-size:11px;line-height:1.35;overflow-wrap:anywhere;}
+        #sv_step_off{color:var(--warn);font-size:10px;overflow-wrap:anywhere;}
+        #sv_steps #sv_step_go{width:auto;height:24px;padding:0 12px;font-size:11px;align-self:flex-start;border-color:#c878dc;color:#f0d8f8;font-weight:700;}
+        #sv_steps #sv_step_go:disabled{opacity:.5;}
       </style>
       <!-- THE SURVEY TAB IN THE ORDER IT IS WORKED (the survey planning review of 2026-12-25, step 4; the operator:
            "Sequence of user selection is unclear"): 1 AREA (Pattern or Bounded, and the area), 2 LINES (their spacing,
@@ -867,6 +878,16 @@
            surveys in the plan. Every control kept its id: the controls window relays clicks and edits BY ID. Each
            section folds, and a fold set by hand is kept (SV_SECS). Punch Out, Add to plan and what they report stay
            outside the sections, and so does the Plan B note: no fold hides what the punch says. -->
+      <!-- THE STEPS STRIP (the survey planning review of 2026-12-25, step 4): where the survey on this card stands in
+           its six steps, and ONE step to take next in a sentence and a button. What it says is surveysteps.js's, read
+           from where things stand; the button presses the page's own Draw, Punch Out, Add to plan, Upload or Start.
+           Every element carries an id (the controls window relays clicks BY ID). -->
+      <div id="sv_steps" title="The six steps of a survey, in the order they are worked. The lit step is the one to take next.&#10;More: Operations manual 9.1 The three-click pattern">
+        <div class="svstrip" id="sv_strip"><span class="svstep" id="sv_chip_area"></span><span class="svstep" id="sv_chip_lines"></span><span class="svstep" id="sv_chip_limits"></span><span class="svstep" id="sv_chip_punch"></span><span class="svstep" id="sv_chip_add"></span><span class="svstep" id="sv_chip_send"></span></div>
+        <span id="sv_step_say"></span>
+        <button class="ctl small" id="sv_step_go" style="display:none" title="Takes the step named above. It presses this card's own control for it, behind the same checks.&#10;More: Operations manual 9.1 The three-click pattern"></button>
+        <span id="sv_step_off" style="display:none"></span>
+      </div>
       <div class="pprules svsec" id="sv_sec_area">
         <div class="pprules-head" id="sv_sec_area_head" title="Pattern or Bounded, and the area a bounded survey's lines fill: drawn here, imported, or cut into tiles. Click to fold or open.&#10;More: Operations manual 9.3 Constraining the area"><span>1 Area</span><span class="pprsum"></span></div>
         <div class="pprules-body">
@@ -1691,6 +1712,7 @@ import { TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
          tileAutoSentSay, tileAutoFailedSay, tileMarks } from "/static/js/tilecard.js";
+import { surveySteps } from "/static/js/surveysteps.js";
 // THE CHART'S BACKGROUND TILES: one that has not come is asked for again, the coarser chart standing in (render, loadTile).
 import { makeTileLayer, viewTiles, tileRetryMs } from "/static/js/maptiles.js";
 import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, outboundFuel, outboundPending, outboundStep,
@@ -16362,6 +16384,7 @@ function updatePatReadout(){
   const addTxt = edSv ? "Update S" + edSv.no : "Add to plan";
   if($("#sp_add").textContent !== addTxt) $("#sp_add").textContent = addTxt;
   renderSurveyTable();
+  if(typeof renderSurveySteps === "function") renderSurveySteps();
   { const el = $("#sp_refuse");
     if(el){ el.textContent = refused ? refused.text : ""; el.style.display = refused ? "" : "none"; } }
   renderClearRow();                            // the clearing's row, under the refusal it answers
@@ -18879,6 +18902,76 @@ let tilesAuto = false;                             // the card is open because t
 let tileNeeded = null;                             // {over, say, ring} while the card's area is too large for one sortie
 let tileNeedKey = "", tileNeedTimer = null;
 const TILE_NEED_WAIT_MS = 400;                     // the card's area is reckoned once it has stood unchanged this long
+// ── THE SURVEY CARD'S STEPS STRIP (the survey planning review of 2026-12-25, step 4) ───────────────────────────────
+// The operator: "Sequence of user selection is unclear and spread across too many cards and browsers." The strip at
+// the top of the Survey tab says where the survey on the card stands in its six steps and offers ONE step to take
+// next. What it says is static/js/surveysteps.js's, a pure function of what surveyStepsNow hands it; nothing here keeps
+// a state of its own. Its button presses the page's own controls - Draw, Punch Out, Add to plan, Upload, Start - so
+// every check and question of theirs stands, and a step taken from the strip is the step taken from the control.
+let _svStepsKey = null;
+/** How things stand for the strip (surveysteps.js surveyStepNow's `o`), read from the page as it is now. */
+function surveyStepsNow(){
+  const st = (S && S.status) || {}, raw = (S && S.run) || "idle";
+  // THE SURVEY PLAN ABOARD: the last route command of this page was an Upload, and the console holds its plan
+  const svAboard = !!(S && S.plan_uploaded && planIntent && planIntent.kind === "survey");
+  const moving = raw === "running" && !st.holding;
+  // under way ON THE SURVEY is moving on its plan, or held on it (the guard's hold, an End wait); moving on anything
+  // else she is busy; station-keeping at the end of another way, or paused on another plan, she is at rest for this
+  const run = raw === "paused" ? (svAboard ? "paused" : "idle")
+            : raw === "running" && svAboard && (moving || S.behavior === "survey") ? "running"
+            : moving ? "busy" : "idle";
+  const list = mission.surveys || [];
+  let done = 0, of = 0, left = 0;
+  for(const s of list){ const p = surveyProgress(s.id); done += p.done; of += p.of; if(!(p.of > 0 && p.done >= p.of)) left++; }
+  const sp = pat.A && pat.B ? currentPattern() : null, refused = punchRefusal(), edSv = editingSv ? surveyById(editingSv) : null;
+  const up = $("#b_upload"), go = $("#b_start");
+  const offSay = (b, none) => !b || !b.disabled ? "" : (tipBody(b.title) || none).replace(/[.\s]+$/, "");
+  return {kind: surveyBounded ? "bounded" : "pattern", area: {closed: boundaryActive()},
+    pat: {a: !!pat.A, b: !!pat.B},
+    drawing: mode === "bound" ? "bound" : mode === "survey" ? "survey" : "",
+    lines: sp ? (boundaryActive() ? patSourceLines().length : sp.count) : null,
+    punchBusy: !!punchBusy, punched: !!patClip, runs: patClip ? patClip.length : 0,
+    note: (!patClip && punchOwnNote()) || "", refused: refused ? refused.short : "",
+    editing: edSv ? "S" + edSv.no : "", need: tileNeeded ? tileNeeded.say : "",
+    surveys: list.length, left, done, of, tiles: tileListRows().length,
+    run, aboard: svAboard && run === "idle",
+    uploadOff: offSay(up, "Upload is not available"),
+    startOff: !go || !go.disabled ? "" : !(S && S.armed) ? "ARM before starting her" : S.estop ? "E-STOP is set: clear it first" : "Start is not available yet"};
+}
+/** The strip, written only when what it says changes (the card is mirrored on every change). */
+function renderSurveySteps(){
+  if(UIROLE === "controls") return;                // the chart's picture is mirrored here
+  const box = $("#sv_steps"); if(!box || !missionLoaded) return;
+  let R;
+  try{ R = surveySteps(surveyStepsNow()); }catch(e){ return; }   // (a frame before the page's state stands: the next pass writes it)
+  const key = JSON.stringify(R);
+  if(key === _svStepsKey) return;
+  _svStepsKey = key;
+  const MARK = {done: "✓ ", blocked: "⚠ "};
+  for(const s of R.steps){
+    const el = $("#sv_chip_" + s.key); if(!el) continue;
+    el.className = "svstep " + s.state;
+    el.textContent = (MARK[s.state] || "") + s.n + " " + s.label;
+  }
+  const n = R.now;
+  $("#sv_step_say").textContent = n.say;
+  const b = $("#sv_step_go"), off = $("#sv_step_off");
+  b.style.display = n.button ? "" : "none";
+  b.textContent = n.button || ""; b.dataset.act = n.act || ""; b.disabled = !!n.off;
+  off.style.display = n.off ? "" : "none";
+  off.textContent = n.off ? "Not now: " + n.off + "." : "";
+}
+/** A press on the strip's button: the page's own control for that step. */
+async function surveyStepAct(act){
+  if(act === "draw") return pathDraw("survey");
+  if(act === "seed"){ seedPatternFromBoundary(); updatePatReadout(); render(); return; }
+  if(act === "punch") return $("#sp_punch").click();
+  if(act === "add") return $("#sp_add").click();
+  if(act === "tile") return tileAreaAsked();
+  if(act === "tiles") return setTilesCard(true);
+  if(act === "upload") return doUpload({issuer: {src: "operator", why: "Upload, from the Survey card's steps"}});
+  if(act === "start") return startRun();
+}
 /** The Tiles card shown or hidden, its button with it. `auto` marks a card the page opened by itself. */
 function setTilesCard(show, auto){
   const el = $("#tilesPanel"); if(!el) return;
@@ -28686,6 +28779,9 @@ $("#linesBtn").onclick = ()=>{ const el=$("#lineTablePanel"); const show=el.styl
   showPanel(el, show); $("#linesBtn").classList.toggle("on",show); if(show) renderLineTable(); };
 $("#surveyBtn").onclick = () => setSurveyCard($("#surveyPanel").style.display === "none");
 if(UIROLE !== "controls") setSurveyCard(lsBool(SURVEY_SHOW_KEY, true), false);   // up, unless he closed it: nothing written
+$("#sv_step_go").onclick = (e) => { const b = e.currentTarget; if(b.disabled) return;
+  Promise.resolve(surveyStepAct(b.dataset.act || "")).catch(err => flashNote("The Survey card's steps: " + ((err && err.message) || err)))
+    .finally(() => { _svStepsKey = null; renderSurveySteps(); }); };
 $("#tilesBtn").onclick = () => setTilesCard($("#tilesPanel").style.display === "none");
 $("#tilesClose").onclick = () => setTilesCard(false);
 $("#tilesBody").addEventListener("click", (e) => {
@@ -29193,6 +29289,7 @@ function pathLen(pts){ let m = 0; for(let i = 1; i < (pts || []).length; i++) m 
 // A length as time at the TRANSIT speed - through the water, so current and wind change it.
 function pathTimeTxt(m){ const v = roleSpeedMS("transit"); return (m > 0 && v > 0) ? fmtDur(m / v) + " at " + spdTxt(roleSpeed("transit")) : "--"; }
 function pathRender(){
+  if(typeof renderSurveySteps === "function") setTimeout(renderSurveySteps, 0);   // the steps strip says the click a drawing waits for
   if(!$("#pathPanel")) return;
   const drawing = pathDrawing();
   { const k = pathCardOf(pathTab); if(cardTabKept[k] !== pathTab){ cardTabKept[k] = pathTab; lsSet(PATH_CARDS[k].key, pathTab); } }
@@ -35979,6 +36076,7 @@ function applyCmdState(s){
   renderStrikeControls(armed, estop, underWay);  // Re-fly, beside Continue (2026-11-05)
   renderPassageControls(armed, estop, underWay); // ... and Continue passage (2026-10-12)
   updateSailButton();                            // ... and Sail passage on the transit panel
+  if(typeof renderSurveySteps === "function") renderSurveySteps();   // the Survey card's steps read Upload's and Start's state
   // ⚠ PAUSE IS ENABLED WHILE PAUSED, BECAUSE IT IS THE WAY BACK. It used to gray out the
   // moment it worked, which left Start as the only resume — a control the operator has no
   // reason to look at for a run that is already going. It toggles, it says which way it
@@ -36898,6 +36996,7 @@ function connect(){
   es.addEventListener("tick", ()=>{ supervisorStreamed(); supervisorReport(); });
   es.onerror = ()=>{ $("#dot").className="dot lost"; supervisorStreamLost(); if(typeof loginLapsed === "function") loginLapsed(); };
   setInterval(consoleHealth, 1000);
+  setInterval(renderSurveySteps, 1000);           // the Survey card's steps, from how things stand (written on change)
   setInterval(logGuardChange, 2000);              // the guard bar into the log, on change (playback's cards)
   setInterval(logModelTick, 2000);                // the keep-out model, chart ink, AIS keep-outs and rung, on change
   setInterval(logLinesTick, 30000);               // the LINES table + run-time readouts, while running

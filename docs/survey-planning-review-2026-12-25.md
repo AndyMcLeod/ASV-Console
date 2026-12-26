@@ -234,6 +234,12 @@ come in step 4**: the steps strip with its one next action, the Kind row (Bounde
 Survey and Search tabs, Upload and Start on the card, a Survey kn control on the Limits section, the Waypoints tab as
 Edit lines, the pattern kept through a reload (S7), a new area given a new pattern (S9), and one word for one thing.
 
+**Landed, the steps strip, 2026-12-26** (branch `feat/survey-steps`). Six steps at the top of the Survey tab, each
+done, todo or the step to take, with one sentence and one button that presses the card's own control for it
+(`static/js/surveysteps.js`, `tests/survey_steps.js`). Upload and Start are pressed from it, behind the command bar's
+own gates, so that point of the list above is met by the strip. Still to come: the Kind row, the Survey kn control,
+Edit lines, S7, S9, S1 and one word for one thing.
+
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
 own and a version number on the plan's lines (E5, E6, E7, E8), the plan saved one survey at a time and logged by digest
 (E9), the chart read over the area (E3), the channel cuts (E2), the direction search (E10). Each is measured before and

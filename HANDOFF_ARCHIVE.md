@@ -18,6 +18,58 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — THE SURVEY CARD'S STEPS STRIP (step 4 of the review of bounded survey planning, its second session)
+
+The operator, 2026-12-26, the Survey card merged: "Start the steps strip". The review's proposal for it: "A steps strip at
+the top of the Survey card, worked out from how things stand as the Tiles card's is: Area, Lines, Limits, Punch Out, Add
+to plan, then Upload and Start or Tile. Each step shows done, next or blocked with the reason in a sentence, and the next
+step carries the one button to press." Made on the branch `feat/survey-steps`, in a worktree of its own, from master
+`562b5ea`. **Not merged: that waits on his word.**
+
+**What is built.**
+
+- **`static/js/surveysteps.js`**, pure, as `tilecard.js` is. `surveyStepNow(o)` returns the ONE step to take: `{step,
+  state, say, button, act, off}`. `surveySteps(o)` adds the six steps in order, each done, todo or the step to take
+  (now, busy, blocked, done). `cardHolds(o)` says what the card holds: a pattern (both corners down), the plan (nothing
+  on the card and a survey in the plan), or nothing; a drawing in progress is never the plan.
+- **The order the cases are judged in** is the behavior. A punch at work comes first. With lines on the card: an area
+  too large for one tank (Tile the area, before Punch Out), a punch whose chart was not read (blocked, Punch Out
+  again), a punch thrown away, no punch (Punch Out), Add to plan refused over a standing punch (blocked, no button: the
+  note under Add to plan has the ways on), Add to plan (Update S2 for an edit). Then a drawing in progress, which says
+  the click it waits for. Then the plan: an area cut into tiles (Open the Tiles card), under way on the survey (the
+  lines run), paused (Resume), under way on something else, every survey run, aboard (Start), Upload. Then the first
+  step: Draw the area, Lay the lines, or Draw the lines.
+- **The strip on the page** (`#sv_steps`, above section 1 of the Survey tab): six chips (`#sv_chip_area` to
+  `#sv_chip_send`), the sentence (`#sv_step_say`), the button (`#sv_step_go`, its act in `data-act`) and why it is off
+  (`#sv_step_off`). `surveyStepsNow` reads how things stand, `renderSurveySteps` writes the strip only when what it says
+  changes, and it is asked again from `updatePatReadout`, `applyCmdState`, `pathRender` and once a second.
+- **The button presses the card's own control** (`surveyStepAct`): the Survey card's Draw, the Punch Out and Add to plan
+  buttons themselves, Tile's question, the Tiles card, `doUpload` as the operator's (its `why` says it came from the
+  Survey card's steps) and `startRun`. So **Upload and Start can be pressed on the Survey card**, behind the command
+  bar's own gates; the reason Upload is off is that button's own title.
+- **The survey plan is aboard** only where this page's last route command was an Upload (`planIntent.kind` "survey") and
+  the console holds a plan. Held on the survey she is under way; station-keeping at the end of another way she is at
+  rest; moving on anything else she is busy.
+
+**Checks.** `tests/survey_steps.js`, 25 checks: the module through a survey and through what stands in the way, the six
+steps' states and labels, the page's three functions in a world of their own, and one exact list of the strip's
+sentences. **Proven by mutation** on a sidecar copy of `static/`, the baseline passing there first: 68 mutants, 68
+caught by a failing check, none by a crash.
+
+**Seen in a real browser** (my own console on a spare port with a state folder of its own; the operator's was not
+touched): the strip driven by its own button from an empty card through Draw the lines, the three clicks, Punch Out,
+Add to plan, Upload refused while disarmed with the reason, Upload, Start and under way, and Bounded arming the area's
+drawing. **Not checked**: the strip's button pressed in the controls window by a real mouse (clicks there are relayed
+by id, and the button has one); a refusal, a chart not read and the tile cases in a browser (the suite holds them).
+
+**The documents.** The operations manual ("The steps strip", before "The Survey tab's sections" in 9.1), the technical
+manual (the strip's paragraph beside the Tiles card's, the suite's two entries), the README and the hook's advice. Three
+figures re-made, since the card shows the strip: `chart-window.jpg`, `path-planning-survey.png`, `controls-window.jpg`.
+
+**Still to come in step 4**: the Kind row (Bounded, Pattern, Search) in place of the Survey and Search tabs; a Survey kn
+control on the Limits section; the Waypoints tab as Edit lines; the pattern kept through a reload (S7); a new area given
+a new pattern (S9); one word for one thing; a question asked in a window answered in that window (S1).
+
 ## 2026-12-26 — THE SURVEY CARD (step 4 of the review of bounded survey planning, its first session)
 
 The operator, on reading the review's plan: "Perhaps survey functionality should be separate card from other path

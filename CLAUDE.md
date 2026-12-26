@@ -342,8 +342,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   4 Punch Out, 5 Add to plan, the survey table last; Lead and turns and the Survey window start folded. The Survey card has the panels' own place at the left edge and
   the Path planning card stands right of it (290 px); the ROC and Tiles cards open clear of both. Every `#pathPanel`
   CSS rule has a `#surveyPanel` twin on the next line (`tests/path_card.js` 1f-1g, 2h-2j, 13, 14b,
-  `tests/nogo_key.js` 6). **Still to come in step 4**: the steps strip, the Kind row, Upload and Start on the card, a
-  Survey kn control, Edit lines, S7 and S9. Steps 5 and 6 wait on his word.
+  `tests/nogo_key.js` 6).
+- **2026-12-26: the Survey card's steps strip** (the operator: "Start the steps strip"; on `feat/survey-steps`, not
+  merged). At the top of the Survey tab, six chips - Area, Lines, Limits, Punch Out, Add to plan, Upload - each done,
+  todo or the step to take, with ONE sentence and ONE button. `static/js/surveysteps.js` is pure (`surveyStepNow`,
+  `surveySteps`, `cardHolds`); the page's `surveyStepsNow` reads how things stand, `renderSurveySteps` writes on
+  change, and `surveyStepAct` presses the card's own control (Draw, the Punch Out and Add to plan buttons, Tile,
+  `doUpload`, `startRun`), so Upload and Start can be pressed on the card behind the command bar's gates. The order
+  of `surveyStepNow`'s cases is the behavior (`tests/survey_steps.js`, its check 6 the one list of its sentences).
+  **Still to come in step 4**: the Kind row, a Survey kn control, Edit lines, S7, S9 and S1. Steps 5 and 6 wait on
+  his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
