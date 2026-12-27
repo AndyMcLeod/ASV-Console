@@ -24,7 +24,8 @@ The survey speed merged, the operator was asked whether to start on keeping the 
 reload, and answered "Yes, start on the reload fix". The review's S7: "A reload keeps the area and loses the rest: the
 start corner, spacing, direction, the punch, Inverted, Start and Duration, Max depth and struck runs (...). The area comes
 back with no lines and nothing says why." Made on the branch `feat/pattern-reload`, in a worktree of its own, from master
-`0336cb4`. **Not merged: that waits on his word.**
+`0336cb4`, and committed there as `fdbe8f2`, through the hook with all 228 suites passing. **Not merged: that waits on his
+word.**
 
 **What an operator sees.** A pattern drawn and not yet added is on the card again after a reload of the page, a restart of
 the console and a TAKE OVER, with its settings, the runs struck off and its Punch Out, and one note says it is back. Add
@@ -77,7 +78,7 @@ made there (10h4). The 46 suites that touch what changed pass.
 
 **Seen in a real browser** (my own console on a spare port and a headless browser; the operator's console was not
 touched). A bounded area punched to 26 runs came back the same after a reload and after a restart of the console: the card
-read the same, the same punch, and Add to plan, Arm and Upload then put 496 waypoints aboard. A change made 0.1 s before
+read the same, the same punch, and Add to plan, Arm and Upload then put 494 waypoints aboard. A change made 0.1 s before
 the page was left was kept. A page left in the middle of a Punch Out said why it had none. A second window opened with the
 same card, took over, changed Max depth, and the first had that change when it took over again. RESET left nothing. A
 look at the card costs 0.12 ms.
