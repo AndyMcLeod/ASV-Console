@@ -131,7 +131,7 @@ const CONTROLS = H.slice(H.indexOf('<div class="controls">'), H.indexOf("</div>"
 const CMDBAR = H.slice(H.indexOf('<div class="cmdbar">'), H.indexOf('id="b_arm"'));
 const bodyOf = (id) => { const m = CARD.match(new RegExp('<div class="ppbody" id="' + id + '" data-tab="(\\w+)">')); return m && m[1]; };
 check("1. THE CHIPS ARE GONE AND THE CARD IS ALWAYS THERE: no WPT / SURV / BND / SRCH / TRAN on the toolbar, the card "
-      + "authored shown (no display:none), six tabs, and the bodies keep the four cards' ids - Survey (#linePanel, with "
+      + "authored shown (no display:none), five tab buttons and the Kind row's two kinds, and the bodies keep the four cards' ids - Survey (#linePanel, with "
       + "the area #boundPanel inside it), Search, Transit - beside Passage (2026-10-14), Go-To and Waypoints",
       () => !/id="(wptBtn|lineBtn|bndBtn|srchBtn|tranBtn|areaBtn)"/.test(CONTROLS) && !/id="(wptBtn|lineBtn|bndBtn|srchBtn|tranBtn)"/.test(H)
             && CARD.length > 5000
@@ -254,7 +254,7 @@ const SRC = [decl("^const PATH_TABS = .*$"), decl("^const PATH_CARDS = \\{[\\s\\
   grab("pathRender"), grab("pathReadings"), grab("epochOfLocalInput"), grab("clockHMS"), grab("dateHMS"),
   grab("canFollow"),                 // Follow's one rule, which pathReadings writes the button and its hint from (16)
   // the Survey tab's Pattern / Bounded switch (2026-10-16, 2e-2g)
-  grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyMode"), grab("boundaryActive"),
+  grab("pathDrawMode"), grab("surveySetBounded"), grab("renderSurveyKind"), grab("renderSurveyMode"), grab("boundaryActive"),
   // the Kind row (the survey planning review of 2026-12-25, step 4; 1h-1m)
   grab("surveyKindNow"), grab("surveyKind"), grab("surveyWptToggle"), decl("^let svKindBack = .*$"),
   // the Survey tab's sections (2026-11-21, item 5, 13)
@@ -300,6 +300,7 @@ function world(ls, opts) {
            roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission, depthSpacingAsk, easeOffered} = env;
     const render = () => env.render();
     const renderAreaList = () => {};                  // a file's areas under the Area row: tests/boundary_file.js 5f-5k
+    const UIROLE = ${JSON.stringify((opts && opts.role) || "main")};   // the chart window, unless a check asks for the controls window
     let surveyBounded = false, boundary = [], boundaryClosed = false, patClip = null;
     let mode = "pan", rocPlaceKind = null, measPend = null, center = {lat: 43, lon: -70.7};
     let pathTab = "survey", surveyFold = false, pathFold = false, pathRulesFold = false, pathFollowFold = false, gotoTarget = null, searchRouted = env.searchRouted;
@@ -313,14 +314,15 @@ function world(ls, opts) {
     const leadInM = () => env.lead[0], leadOutM = () => env.lead[1], V = env.V;
     ${SRC}
     return { setMode, pathSelect, pathDraw, pathEscape, pathStopDrawing, searchShown, setGotoTarget, gotoFromInputs, pathRender,
-             pathReadings, surveySetBounded, pathDrawMode, boundaryActive, surveyKindNow, surveyKind, surveyWptToggle,
+             pathReadings, surveySetBounded, pathDrawMode, boundaryActive, surveyKindNow, surveyKind, surveyWptToggle, renderSurveyKind,
              get mode(){ return mode; }, get tab(){ return pathTab; }, pathCardTab, get target(){ return gotoTarget; },
              get bounded(){ return surveyBounded; }, get patClip(){ return patClip; }, get svFold(){ return svFold; },
              set: (k, v) => { if(k === "pat") pat = v; else if(k === "transit") transit = v; else if(k === "search") search = v;
                               else if(k === "boundary"){ boundary = v; boundaryClosed = v.length >= 3; } else if(k === "patClip") patClip = v;
                               else if(k === "mission") mission = v; else if(k === "armed") armed = v; else if(k === "tab") pathTab = v; else if(k === "surveyFold") surveyFold = v;
                               else if(k === "S") S = v; else if(k === "supHolder") supHolder = v;
-                              else if(k === "rulesFold") pathRulesFold = v; else if(k === "followFold") pathFollowFold = v; } };`)(env);
+                              else if(k === "rulesFold") pathRulesFold = v; else if(k === "followFold") pathFollowFold = v;
+                              else if(k === "bounded") surveyBounded = v; } };`)(env);   // (the kind as a LOAD sets it: no press, no render)
   return { api, D, bodies, log, env };
 }
 const shown = (w) => w.bodies.filter(b => b.classList.contains("on")).map(b => b.dataset.tab).join(",");
@@ -338,13 +340,13 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
     a.pathRender(); seen.push(st(w));
     a.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });   // lines drawn: no press arms the chart
     a.surveyKind("bounded"); seen.push(st(w));
-    a.surveyKind("tiles"); seen.push(st(w));                 // not a kind: the bounded survey stands
-    a.surveyKind("search"); seen.push(st(w));
+    a.surveyKind("tiles"); a.surveyKind("search"); seen.push(st(w));   // neither is a kind this press takes: the bounded survey stands
+    a.pathSelect("search"); seen.push(st(w));               // Search as its button presses it (the tab loop's: 1m)
     a.surveyKind("pattern"); seen.push(st(w));
     check("1h. ONE KIND AT A TIME, AND THE ROW SAYS WHICH: Pattern lit at the start; Bounded pressed is lit alone, the "
           + "survey sections up and the survey bounded; Search pressed is lit alone, the search patterns up, and the survey "
           + "still bounded underneath (the chart armed for its datum, none being set); Pattern pressed from Search brings the survey sections back unbounded; a kind the "
-          + "row does not have changes nothing",
+          + "row does not have changes nothing, and nor does Search given to the kind's own press (Search is a tab's)",
           () => seen.join(" ") === "pattern|sv_mode_pattern|survey|pan|false bounded|sv_mode_bounded|survey|bound|true bounded|sv_mode_bounded|survey|bound|true "
                 + "search|pp_tab_search|search|search|true pattern|sv_mode_pattern|survey|pan|false",
           () => seen.join(" "));
@@ -387,15 +389,37 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
     a.surveyKind("bounded"); a.pathStopDrawing();
     a.surveyWptToggle(); seen.push(st(w) + "|" + w.D["#sv_draw"].textContent);
     a.surveyWptToggle(); seen.push(st(w));
-    a.surveyKind("search"); a.surveyWptToggle(); seen.push(st(w));
+    a.pathSelect("search"); a.surveyWptToggle(); seen.push(st(w));
     a.surveyWptToggle(); seen.push(st(w));
     a.surveyWptToggle(); a.surveyKind("pattern"); seen.push(st(w));
+    // THE WAY BACK IS THE CARD'S, NOT THE CHART'S TAB, at both ends. The Survey card on Search and Go-To chosen on the
+    // other card: Waypoints pressed keeps SEARCH as the way back (the chart's tab then is Go-To). And with Waypoints
+    // showing and Go-To chosen again (the Survey card still shows Waypoints, lit), the next press goes back to Search.
+    const w3 = world({ asv_path_card_tab_v1: "goto" }), a3 = w3.api;
+    a3.pathSelect("search");
+    a3.pathSelect("goto"); a3.setGotoTarget({ lat: 43.1, lon: -70.7 }); a3.pathStopDrawing();
+    const pre3 = [a3.tab, st(w3)];
+    a3.surveyWptToggle();
+    a3.pathSelect("goto");
+    const mid3 = pre3.concat([a3.tab, st(w3)]);
+    a3.surveyWptToggle();
+    // ... AND AFTER A RELOAD ON WAYPOINTS (the card kept on it, nothing shown before it): back to the survey sections
+    const w4 = world({ asv_survey_card_tab_v1: "wpt" }), a4 = w4.api;
+    a4.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });
+    a4.set("tab", "wpt"); a4.pathRender();
+    const mid4 = st(w4);
+    a4.surveyWptToggle();
     check("1k. WAYPOINTS, ON THE CARD'S HEAD, IS AN EDIT AND NOT A KIND: pressed it shows the plan's waypoints, lit, no kind "
           + "lit and the card's Draw reading Edit; pressed again it goes back to the kind the card showed - the bounded "
-          + "survey (its area not drawn yet, so the chart is armed for it), or Search - and a kind pressed while it shows leaves it",
+          + "survey (its area not drawn yet, so the chart is armed for it), or Search - and a kind pressed while it shows leaves it; "
+          + "the way back is read off the CARD (with Go-To the chart's tab meanwhile it is still Search); and after a "
+          + "reload on Waypoints it is the survey sections",
           () => seen.join(" ") === "wpt|pp_tab_wpt|wpt|pan|true|Edit bounded|sv_mode_bounded|survey|bound|true "
-                + "wpt|pp_tab_wpt|wpt|pan|true search|pp_tab_search|search|pan|true pattern|sv_mode_pattern|survey|pan|false",
-          () => seen.join(" "));
+                + "wpt|pp_tab_wpt|wpt|pan|true search|pp_tab_search|search|pan|true pattern|sv_mode_pattern|survey|pan|false"
+                && mid3.join("|") === "goto|search|pp_tab_search|search|pan|false|goto|wpt|pp_tab_wpt|wpt|pan|false"
+                && a3.tab === "search" && st(w3) === "search|pp_tab_search|search|pan|false"
+                && mid4 === "wpt|pp_tab_wpt|wpt|pan|false" && st(w4) === "pattern|sv_mode_pattern|survey|pan|false",
+          () => seen.join(" ") + " / other card: " + mid3.join("|") + " -> " + a3.tab + " " + st(w3) + " / reload: " + mid4 + " -> " + st(w4));
   }
   const kindRow = (SCARD.match(/<div class="pptabs" id="sv_kindrow">[\s\S]*?\n    <\/div>/) || [""])[0];
   const kindIds = [...kindRow.matchAll(/<button class="pptab" id="(\w+)" title="[^"]+">([^<]+)<\/button>/g)].map((m) => m[1] + "=" + m[2]).join(",");
@@ -416,6 +440,151 @@ const tabOn = (w) => ["survey", "search", "transit", "passage", "goto", "wpt"].f
               && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveyKind\("bounded"\);/.test(H)
               && /PATH_TABS\.forEach\(t => \{ const b = \$\("#pp_tab_" \+ t\); if\(b && t !== "wpt"\) b\.onclick = \(\) => pathSelect\(t\); \}\);/.test(H)
               && /\$\("#pp_tab_wpt"\)\.onclick = \(\) => surveyWptToggle\(\);/.test(H));
+  // ── 1n-1p. the review of the Kind row (2026-12-26) ───────────────────────────────────────────────────────────────────
+  // 1n. On the card, the only way back from Search to the survey sections is Bounded or Pattern (from Waypoints its own
+  // button goes back too; off the card, the Tiles card's Show and Tile again bring them back by arming the chart for the
+  // survey), and neither is lit there. Before the row the way back was the Survey tab, which changed nothing; now the
+  // press that goes back and the press that CHANGES THE KIND (and with an area closed drops the punch, unasked) stood
+  // side by side, alike. So the survey's own kind is outlined while it is not lit.
+  const marked = (w) => ["sv_mode_bounded", "sv_mode_pattern", "pp_tab_search", "pp_tab_wpt"].filter((id) => w.D["#" + id].classList.contains("stands")).join(",");
+  {
+    const w = world({}), a = w.api, seen = [];
+    const AREA = [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }];
+    const say = () => seen.push(lit(w) + "/" + marked(w));
+    a.set("pat", { A: { lat: 43, lon: -70.7 }, B: { lat: 43.01, lon: -70.7 }, C: null });
+    a.pathRender(); say();                                // the survey sections: Pattern lit, nothing outlined
+    a.pathSelect("search"); say();                        // Search: Pattern outlined
+    a.set("boundary", AREA); a.surveyKind("bounded"); say();   // Bounded lit: nothing outlined
+    a.set("patClip", ["a punch"]);
+    a.pathSelect("search"); say();                        // Search: Bounded outlined
+    a.surveyWptToggle(); say();                           // Waypoints: Bounded still outlined
+    a.surveyWptToggle(); say();                           // ... and back on Search
+    a.surveyKind("bounded"); say();                       // THE OUTLINED KIND: only goes back
+    const kept = a.patClip && a.patClip[0];
+    a.pathSelect("search"); a.surveyKind("pattern"); say();   // THE OTHER ONE: a change of kind
+    const dropped = a.patClip;
+    // ... and the survey's own kind is what the SWITCH says, not what a closed area makes of it: Bounded with nothing
+    // drawn, or with two corners dropped, is the outlined one all the same - read off the closed area, Pattern would be
+    // outlined there and its press would change the kind (the review of these fixes)
+    const u = world({}), b = u.api, open = [];
+    b.surveyKind("bounded");                              // nothing drawn
+    b.pathSelect("search"); open.push(lit(u) + "/" + marked(u));
+    b.surveyWptToggle(); open.push(lit(u) + "/" + marked(u));
+    b.surveyKind("bounded");                              // the outlined kind: back, and still a bounded survey
+    b.set("boundary", [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }]);   // two corners dropped, not closed
+    b.pathSelect("search"); open.push(lit(u) + "/" + marked(u));
+    b.surveyWptToggle(); open.push(lit(u) + "/" + marked(u));                // ... and on Waypoints over those two corners
+    check("1n. THE SURVEY'S OWN KIND IS OUTLINED WHILE SEARCH OR WAYPOINTS SHOWS: no kind is lit there and the survey's is "
+          + "outlined, alone; lit, it is not outlined; a press on the outlined kind brings the survey back as it stands, "
+          + "its punch kept, where a press on the other one changes the kind and drops the punch; and a bounded survey "
+          + "with no area closed yet is outlined as Bounded all the same",
+          () => seen.join(" ") === "sv_mode_pattern/ pp_tab_search/sv_mode_pattern sv_mode_bounded/ pp_tab_search/sv_mode_bounded "
+                + "pp_tab_wpt/sv_mode_bounded pp_tab_search/sv_mode_bounded sv_mode_bounded/ sv_mode_pattern/"
+                && kept === "a punch" && dropped === null
+                && open.join(" ") === "pp_tab_search/sv_mode_bounded pp_tab_wpt/sv_mode_bounded pp_tab_search/sv_mode_bounded pp_tab_wpt/sv_mode_bounded"
+                && b.bounded === true
+                && /\n  #sv_kindrow \.pptab\.stands\{border-style:dashed;border-color:#39c0ff;color:#39c0ff;\}/.test(H),
+          () => seen.join(" ") + " | punch kept " + JSON.stringify(kept) + ", then " + JSON.stringify(dropped) + " | no area closed: " + open.join(" "));
+  }
+  // 1o. The kind is set with no press on the row when a plan is loaded (the page's start, Take over, a vessel switch),
+  // when a survey is brought back for an edit and when every survey is punched again. The row was written by the card's
+  // own render alone. A plan load and Punch all never reach that, and an edit reaches it only when the chart is not
+  // already armed for the pattern's clicks: a Bounded plan reloaded stood with Pattern lit and its Area row hidden
+  // until some press. Every one of them writes the pattern's readout, so the row is written there too.
+  {
+    const w = world({}), a = w.api;
+    const AREA = [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }];
+    const row = (x) => [lit(x), x.D["#boundPanel"].style.display, /The lines fill the area/.test(x.D["#sv_mode_hint"].textContent)].join("|");
+    a.pathRender(); const before = row(w);
+    a.set("boundary", AREA); a.set("bounded", true);      // as a load sets it: the variables, and nothing rendered
+    const stale = row(w);
+    a.renderSurveyKind(); const after = row(w);           // what the pattern's readout calls
+    const wc = world({}, { role: "controls" }), c = wc.api;   // the controls window mirrors the chart's picture: it writes none
+    c.set("boundary", AREA); c.set("bounded", true); c.renderSurveyKind();
+    // The readout's call, DRIVEN: the page's own updatePatReadout, run with every name it reads a stand-in (whatever is
+    // asked of it, it answers) but the ones set here, in the states a load, an edit or Punch all can leave. The row's
+    // render is called once in each - with nothing drawn too, where a guard on the pattern would return. A test of the
+    // source alone saw a return only where it began a line: six other spellings passed it, and so did a condition
+    // opened two lines above the call (the review of these fixes). (That a plan LOAD ends in the readout, the kind set
+    // first, is driven through the page's own loadMission in tests/plan_save.js 5b2.)
+    const RO = grab("updatePatReadout");
+    const any = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === Symbol.unscopables ? undefined : any),
+                                            apply: () => any, construct: () => any, set: () => true, has: () => true });
+    const readout = (state) => {
+      let calls = 0, threw = "";
+      const own = Object.assign({ renderSurveyKind: () => { calls++; } }, state);
+      const env = new Proxy(own, { has: () => true, set: (t, k, v) => { t[k] = v; return true; },
+                                   get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : any) });
+      // eslint-disable-next-line no-new-func
+      try { new Function("env", "with(env){ " + RO + "\n updatePatReadout(); }")(env); } catch (e) { threw = " THREW " + String((e && e.message) || e); }
+      return calls + threw;
+    };
+    const P = { lat: 43, lon: -70.7 }, SP = { spacing: 20, direction: 0, legLength: 100, width: 100, count: 5, wanted: 5, capped: false };
+    const NONE = { pat: { A: null, B: null, C: null }, currentPattern: () => null, punchRefusal: () => null, editingSv: null,
+                   mission: { surveys: [], waypoints: [] }, patSel: null, patClip: null, activeStruck: () => [], cardSurveyId: () => null,
+                   committedPatternInfo: () => null, surveyBounded: false, boundary: [], boundaryClosed: false, boundaryActive: () => false };
+    const STATES = {
+      "nothing drawn": NONE,
+      "A alone": { ...NONE, pat: { A: P, B: null, C: null } },
+      "a pattern": { ...NONE, pat: { A: P, B: P, C: P }, currentPattern: () => SP },
+      "bounded, nothing drawn": { ...NONE, surveyBounded: true },
+      "bounded, two corners": { ...NONE, surveyBounded: true, boundary: [P, P] },
+      "bounded, its area closed": { ...NONE, surveyBounded: true, boundary: [P, P, P], boundaryClosed: true, boundaryActive: () => true },
+      "a punch refused": { ...NONE, pat: { A: P, B: P, C: P }, currentPattern: () => SP, punchRefusal: () => ({ short: "no turn", text: "no turn fits" }) },
+      "a plan committed, the card empty": { ...NONE, committedPatternInfo: () => ({ spacing: 20, direction: 0, legLength: 100, width: 100, count: 5 }),
+                                            mission: { surveys: [{ id: "s1", no: 1 }], waypoints: [P] } },
+    };
+    const driven = Object.entries(STATES).map(([k, s]) => readout(s) + " " + k);
+    // ... and read from its source, for the states not driven: the call is a statement of the readout's own on a line
+    // to itself (two spaces in), the line above it ends a statement, and the word "return" stands nowhere above it.
+    const iCall = RO.indexOf('\n  if(typeof renderSurveyKind === "function") renderSurveyKind();');
+    const above = iCall > 0 ? RO.slice(0, iCall) : "";
+    const reached = iCall > 0 && /;(?:[ \t]*\/\/[^\r\n]*)?\r?$/.test(above) && !/\breturn\b/.test(above);
+    check("1o. THE ROW FOLLOWS A KIND SET WITH NO PRESS ON IT: a plan loaded Bounded lights Bounded, shows the Area row and "
+          + "says the lines fill the area as soon as the pattern's readout is written - and the page's own readout, driven, "
+          + "calls the row's render once in every state: nothing drawn, a pattern begun or laid, bounded with no area, with "
+          + "two corners and with its area closed, a punch refused, a plan committed; the controls window, which mirrors "
+          + "the chart's picture, writes nothing",
+          () => before === "sv_mode_pattern|none|false" && stale === before && after === "sv_mode_bounded||true"
+                && row(wc) === "||false" && reached && driven.length === 8 && driven.every((d) => /^1 /.test(d))
+                && /\n  renderSurveyKind\(\);\r?\n  renderAreaList\(\);\r?\n\}$/.test(grab("renderSurveyMode")),
+          () => JSON.stringify({ before, stale, after, controls: row(wc), reached, driven }));
+  }
+  // 1p. Bounded pressed while the chart is armed for the pattern's three clicks, an area begun and not closed: the card
+  // says to drop the area's corners, and the next click set the pattern's A. What Draw arms on Bounded with no area
+  // closed is the area (pathDrawMode); the press now arms that.
+  {
+    const w = world({}), a = w.api;
+    a.surveySetBounded(true);                             // no area: the chart armed for it
+    a.set("boundary", [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }]);   // two corners dropped, not closed
+    a.surveyKind("pattern");                              // Pattern: the area's drawing stops, its corners kept
+    const off = a.mode;
+    a.surveyKind("bounded"); const idle = a.mode;         // Bounded with corners kept and the chart not armed: not armed
+    a.surveyKind("pattern"); a.pathDraw("survey");        // the card's Draw on Pattern: the three clicks
+    const armed = a.mode;
+    a.surveyKind("bounded");
+    const now = a.mode, draw = w.D["#sv_draw"].textContent, says = w.D["#sv_mode_hint"].textContent;   // section 1's words
+    a.surveyKind("pattern"); a.setMode("measure");        // the ruler is not this card's drawing: Bounded leaves it armed
+    a.surveyKind("bounded");
+    // ... and over an area already CLOSED the press takes nothing: Draw on a bounded survey with its area closed is the
+    // pattern's three clicks, so the chart stays armed for those - armed for the area there, a click on open water
+    // would do nothing (the area is closed) and A, B and C could not be dragged (the review of these fixes)
+    const v = world({}), c = v.api;
+    c.set("boundary", [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }]);
+    c.surveyKind("bounded");                              // an area closed, the survey bounded
+    c.surveyKind("pattern"); c.pathDraw("survey");        // Pattern, and the card's Draw: the three clicks
+    const armedC = c.mode;
+    c.surveyKind("bounded");
+    const closed = [armedC, c.mode, v.D["#sv_draw"].textContent, v.D["#r_draw"].textContent, c.pathDrawMode("survey")].join("|");
+    check("1p. BOUNDED PRESSED WHILE THE CHART IS ARMED FOR THE PATTERN'S CLICKS, AN AREA BEGUN AND NOT CLOSED, ARMS THE AREA: "
+          + "the next click is a corner of the area, as the card says, not the pattern's A - and with the chart not armed "
+          + "the press arms nothing (corners are kept, so the card is not empty), nor does it take the chart from the ruler; "
+          + "over an area already closed the chart stays armed for the pattern's A, B and C, which Draw arms there",
+          () => off === "pan" && idle === "pan" && armed === "survey" && now === "bound" && draw === "Drawing area" && a.mode === "measure"
+                && /^Draw the area below, or Import one \(GeoJSON, KML, CSV\): a chart click drops each corner, a click on the first closes it\./.test(says)
+                && closed === "survey|survey|Drawing|DRAWING SURVEY PATTERN · ESC TO STOP|survey",
+          () => JSON.stringify({ off, idle, armed, now, draw, says, ruler: a.mode, closed }));
+  }
 }
 
 // ── 2. tab vs drawing ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -939,7 +1108,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && tags.join("|") === "||"
               && /#pathPanel div\.phint:empty\{display:none;\}/.test(H)
               && /\$\("#bnd_hint"\)\.textContent = "";/.test(grab("clearBoundary"))
-              && /a chart click drops each corner, a click on the first closes it/.test(grab("renderSurveyMode")),
+              && /a chart click drops each corner, a click on the first closes it/.test(grab("renderSurveyKind")),
         () => JSON.stringify({ none, some, eased, tags }));
   // 12b (the review of 2026-11-30). ASKED FOR, ABLE TO - AND NOT OFFERED: the same 9 m of spiral at a 4 m approach radius
   // (the DriX's own since 2026-11-30) is under four waypoint spacings, so the ladder never offers the eased rung - by the
@@ -1140,6 +1309,50 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /\n  #surveyPanel\{width:264px;max-height:calc\(100vh - 150px\);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;\}\n  #pathPanel\{left:290px;\}/.test(H)
               && /\n  #pp_draw\.on,#sv_draw\.on\{/.test(H),
         () => JSON.stringify({ rules: rules.length, lone }));
+}
+
+// 14c. THE SURVEY CARD'S HEAD HOLDS ITS LONGEST WORDS ON ONE LINE (the review of the Kind row, 2026-12-26). Waypoints went
+// onto the head beside Draw, and Draw reads "Drawing area" at its longest: at the head's base rules that came 13 px past
+// the 264 px card - 24 px with the card's scrollbar up - the two worded buttons gave way, and Draw's words folded onto
+// two lines of an 18 px button. A suite cannot lay a page out, so this holds the ROOM, worked from the stylesheet's own
+// numbers at the widest letter a monospace font has (0.6 em - Menlo; Consolas, the lab's font, is 0.55): the grip, the
+// title, Waypoints, Draw at its longest and the fold button, with their gaps, inside the card less its border, the
+// head's padding and a thin scrollbar. The base rules are worked the same way and must NOT fit, so the sum is shown
+// able to fail. (It was measured in a real browser as well: the handoff has the numbers.)
+{
+  // (a rule that is not found is a FAILED check naming it, not a crash: the sum is then not a number)
+  const unread = [], num = (re, what) => { const m = H.match(re); if (!m) { unread.push(what); return NaN; } return parseFloat(m[1]); };
+  const EM = 0.6, BAR = 11;
+  const cardW = num(/\n  #surveyPanel\{width:(\d+)px;/, "Survey card width"), edge = num(/\n  \.panel\{[^}]*border:(\d+)px solid/, "panel border");
+  const headPad = num(/\n  \.panel \.phead\{[^}]*padding:\d+px (\d+)px;/, "head padding"), titleLs = num(/\n  \.panel \.phead\{[^}]*letter-spacing:(\.\d+)em;/, "head letter spacing");
+  const headPx = num(/\n  #surveyPanel \.phead\{font-size:(\d+)px;\}/, "head type size"), grip = num(/\n  \.panel \.phead::before\{[^}]*font-size:(\d+)px;/, "grip size");
+  const btnPx = num(/\n  #surveyPanel \.phead \.ctl,#surveyPanel \.pparea \.ppbtns \.ctl,#surveyPanel \.ppplan \.ctl\{font-size:(\d+)px;\}/, "head button type size");
+  const btnEdge = num(/\n  \.ctl\{[^}]*border:(\d+)px solid/, "button border");
+  const own = { gap: num(/\n  #surveyPanel \.phead\{gap:(\d+)px;\}/, "Survey head gap"),
+                pad: num(/\n  #surveyPanel \.phead \.ctl\{padding:0 (\d+)px;letter-spacing:[\d.]+(?:em)?;white-space:nowrap;\}/, "Survey head button padding"),
+                ls: num(/\n  #surveyPanel \.phead \.ctl\{padding:0 \d+px;letter-spacing:([\d.]+)(?:em)?;white-space:nowrap;\}/, "Survey head button letter spacing"),
+                fold: num(/\n  #surveyPanel \.phead #sv_fold\{min-width:(\d+)px;\}/, "Survey fold button width") };
+  const base = { gap: num(/\n  \.panel \.phead\{[^}]*gap:(\d+)px;\}/, "base head gap"),
+                 pad: num(/\n  #surveyPanel \.phead \.ctl\{height:18px;padding:0 (\d+)px;font-size:9px;\}/, "base head button padding"),
+                 ls: num(/\n  \.ctl\.small\{[^}]*letter-spacing:(\.\d+)em;/, "base button letter spacing"),
+                 fold: num(/\n  #surveyPanel \.phead \.ctl,#surveyPanel \.pparea \.ppbtns \.ctl,#surveyPanel \.ppplan \.ctl\{width:auto;min-width:(\d+)px;\}/, "base button width") };
+  const title = (SCARD.match(/<span class="pptitle">([^<]+)<\/span>/) || [])[1] || "", wpt = (SCARD.match(/id="pp_tab_wpt"[^>]*>([^<]+)</) || [])[1] || "";
+  // Draw's words, off the line that writes them: the longest is the one that must fit
+  const drawSays = [...((grab("pathRender").match(/const t = mine \? ([^;]*);/) || [])[1] || "").matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((s) => !["bound", "wpt"].includes(s));
+  const longest = drawSays.reduce((a, b) => (b.length > a.length ? b : a), "");
+  const word = (s, px, lsEm) => s.length * (EM * px + lsEm * px);
+  const need = (r) => grip + word(title, headPx, titleLs)
+    + (word(wpt, btnPx, r.ls) + 2 * r.pad + 2 * btnEdge) + (word(longest, btnPx, r.ls) + 2 * r.pad + 2 * btnEdge)
+    + Math.max(r.fold, EM * btnPx + 2 * r.pad + 2 * btnEdge) + 4 * r.gap;       // five things on the head, four gaps
+  const room = cardW - 2 * edge - BAR - 2 * headPad;
+  check("14c. THE SURVEY CARD'S HEAD HOLDS ITS LONGEST WORDS ON ONE LINE: the grip, SURVEY, WAYPOINTS, Draw reading DRAWING "
+        + "AREA and the fold button fit the 264 px card with its scrollbar up, at the widest letter a monospace font has - "
+        + "where the head's base rules do not (the control) - and the head's buttons never fold their words",
+        () => unread.length === 0 && title === "Survey" && wpt === "Waypoints" && longest === "Drawing area" && drawSays.length === 5
+              && need(own) <= room && need(base) > room + 20
+              && own.fold >= 18,                          // the fold button no narrower than the head's 18 px buttons are tall
+        () => (unread.length ? "NOT READ FROM THE STYLESHEET: " + unread.join(", ") + "; " : "") + "room " + room + " px; needed " + need(own).toFixed(1) + " px as set (" + JSON.stringify(own) + "), "
+            + need(base).toFixed(1) + " px at the base rules (" + JSON.stringify(base) + "); Draw says " + drawSays.join(" / "));
 }
 
 // 16. FOLLOW HAS ONE RULE (2026-12-05). Two lines grayed the Transit tab's Follow and they did not agree: applyCmdState, on

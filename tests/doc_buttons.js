@@ -168,20 +168,24 @@ check("5. THE MANUALS NAME THE BUTTONS: the README and the operations manual say
   const twoCards = named(onCard("surveyPanel"), surveyRow) && named(onCard("pathPanel"), cardRow)
     && onCard("surveyPanel").every((t) => !new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(said(cardRow)));
   const tabsSaid = said(surveyRow) + ", " + said(cardRow);
+  // ... and WAYPOINTS, which is not on the Kind row: it stands on the Survey card's head, and the row says where (the
+  // review of the Kind row, 2026-12-26: the map named the row's three and left a reader to find the fourth)
+  const wptHead = ((H.match(/<div class="phead" id="surveyPanelHead"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "").match(/id="pp_tab_wpt"[^>]*>([^<]+)</);
+  const wptSaid = !!wptHead && new RegExp("\\b" + wptHead[1] + " on its head\\b").test(surveyRow);
   const pauseQS = row("`Pause`"), pauseOPS = (OPS.match(/\["`Pause`", "([^"]*)"/) || [])[1] || "";
   const sim = /moving = self\._running and not self\._paused and not self\._estop and self\._plan/.test(PY);
   check("6. THE QUICK START'S MAP IS THE SCREEN'S: its button-column row names each button the column holds, its "
-        + "command-bar row the bar's own chart controls and manuals, the Survey card's row names its Kind row's three and the Path planning card's its own three tabs, and no "
+        + "command-bar row the bar's own chart controls and manuals, the Survey card's row names its Kind row's three and Waypoints on its head, the Path planning card's its own three tabs, and no "
         + "row places planning modes or run parameters anywhere; and Pause is said as the link does it - the way taken "
         + "off, nothing holding her on station - in the quick start and the operations manual, beside a Hold that does",
         () => colBtns.length >= 4 && colBtns.every((b) => colRow.indexOf("`" + b + "`") >= 0)
               && barOwn.length === 7 && barOwn.every((b) => barRow.indexOf(b) >= 0)
-              && tabs.length >= 6 && tabs.every((t) => new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(tabsSaid)) && twoCards
+              && tabs.length >= 6 && tabs.every((t) => new RegExp("(^|[ ,])" + t + "([ ,]|$)").test(tabsSaid)) && twoCards && wptSaid
               && !/planning modes|Run parameters/i.test(QS)
               && sim && [pauseQS, pauseOPS].every((t) => /^Takes the way off/.test(t) && /drifts with any current or wind/.test(t)
                                                    && !/Holds position/i.test(t))
               && /Station-keeps where she is/.test(row("`Hold`")),
-        () => JSON.stringify({ colBtns, colRow: colRow.slice(0, 60), barOwn, tabs, tabsSaid, sim, pauseQS: pauseQS.slice(0, 40), pauseOPS: pauseOPS.slice(0, 40) }));
+        () => JSON.stringify({ colBtns, colRow: colRow.slice(0, 60), barOwn, tabs, tabsSaid, wptHead: wptHead && wptHead[1], wptSaid, sim, pauseQS: pauseQS.slice(0, 40), pauseOPS: pauseOPS.slice(0, 40) }));
 }
 
 // ---- 7. the ? button: the Quick Start on one page (Andy, 2026-12-04) ------------------------------------------------ //

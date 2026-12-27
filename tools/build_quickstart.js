@@ -40,7 +40,7 @@ c.push(TBL(["Where", "What it is"], [
   ["Engineering card", "Fuel or battery, the shaft, and the speeds she is run at"],
   ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SURV` (the Survey card), `TILES` (the tiles of a large area), `SRC` (the chart source card), `NTM` (the Notices to Mariners card), and `NAV` and `ENG` (the Navigation and Engineering cards)"],
   ["Command bar, bottom", "The chart's own controls (`+` / `−`, BOAT, CHRT, NOGO), the four manuals (QUICK, OPS, TECH, DEV) and the commands, Arm to E-STOP"],
-  ["Survey card", "What you plan a survey with: its Kind row chooses Bounded, Pattern or Search"],
+  ["Survey card", "What you plan a survey with: its Kind row chooses Bounded, Pattern or Search, and Waypoints on its head edits the plan"],
   ["Path planning card", "The Transit, Passage and Go-To tabs, Route rules, and Waypoints and end of plan"],
   ["`?` bottom-left", "The Quick Start on one page (PDF, in a new tab)"],
 ], [1800, 7560]));
@@ -57,13 +57,13 @@ c.push(P("The vessel drives there, around anything charted in the way, and stati
 // ------------------------------------------------------------------
 c.push(H1("4  Your first survey"));
 c.push(H2("4.1  Draw the pattern"));
-c.push(P("On the Survey card, choose the Survey tab. With no pattern yet, that arms the chart; otherwise press Draw (Esc stops). Then click three times:"));
+c.push(P("On the Survey card, with its Kind row on PATTERN (the default), press Draw (Esc stops). Then click three times:"));
 c.push(B("The start corner of the area you want covered."));
 c.push(B("The opposite (diagonal) corner."));
 c.push(B("A third point. Its distance from the start sets the line spacing, and its bearing sets the line direction."));
 c.push(P("Parallel lines fill the box at once. Drag any of the three points to adjust it, or drag the crosshair grip at the center to move the whole pattern without changing its shape. (Ops manual 9.1)"));
 c.push(P("Until you place the third point or type a Spacing, the spacing is 3 × the shallowest charted depth in the box (or the area), and the note under Spacing says where that depth came from. Treat it as a starting point and set the spacing the job needs. (Ops manual 9.1)"));
-c.push(P("All of that is with the Survey card's Kind row on PATTERN, the default. When the survey has to stay inside a set area, choose BOUNDED instead: draw the area on the chart, or press Import and pick a GeoJSON, KML or CSV file of it. The lines fill the area. A file of several areas is listed under the Area row in the shortest run from her. Punch Out and Add to plan each in turn, and the next comes onto the card by itself. (Ops manual 9.3)"));
+c.push(P("When the survey has to stay inside a set area, choose BOUNDED on the Kind row instead: draw the area on the chart, or press Import and pick a GeoJSON, KML or CSV file of it. The lines fill the area. A file of several areas is listed under the Area row in the shortest run from her. Punch Out and Add to plan each in turn, and the next comes onto the card by itself. (Ops manual 9.3)"));
 c.push(H2("4.2  Punch it out"));
 c.push(P("Press `Punch Out`. The console fetches the chart for the survey area and trims every line out of land, structures, hazards and water outside your depth limits. This is the step that makes the plan trustworthy, so read what it reports."));
 c.push(NOTE("IF IT SAYS “UNTRACKABLE”", "Your line spacing is tighter than the vessel can turn in at the plan speed. Widen the spacing or drop the speed and punch out again. (Ops manual 9.5.1)"));

@@ -1226,7 +1226,8 @@ c.push(P("**The fuel on a passage.** With home more than 50 km from the plan's e
 // 9 ---------------------------------------------------------------------------
 c.push(H1("9  Planning a survey"));
 c.push(H2("9.1  The three-click pattern"));
-c.push(P("**The Kind row.** The row under the Survey card's head chooses what the card plans: BOUNDED, PATTERN or SEARCH. One is lit at a time. Bounded and Pattern show the same sections, which this manual calls the Survey tab, and Search shows the search patterns of chapter 10, which it calls the Search tab. WAYPOINTS, on the card's head, shows the plan's waypoints for editing (9.6), which it calls the Waypoints tab, and pressed again goes back to the kind the card showed."));
+c.push(P("**The Kind row.** The row under the Survey card's head chooses what the card plans: BOUNDED, PATTERN or SEARCH. The one the card shows is lit. Bounded and Pattern show the same sections, which this manual calls the Survey tab, and Search shows the search patterns of chapter 10, which it calls the Search tab. WAYPOINTS, on the card's head, shows the plan's waypoints for editing (9.6), which it calls the Waypoints tab, and pressed again goes back to what the card showed before."));
+c.push(P("While Search or Waypoints shows, neither Bounded nor Pattern is lit, and the survey's own kind has a dashed outline. Press the outlined one to go back to the survey as it stands. Pressing the other one changes the survey's kind, and where an area is closed that drops a Punch Out (9.8.1)."));
 c.push(P("**Pattern or bounded.** Bounded and Pattern differ in how the lines are laid. PATTERN, the default, is the three-click survey below: nothing bounds the lines, and the Area row is hidden. BOUNDED fills a survey area with the lines, an area you draw or import (9.3). An area drawn earlier is kept while you are on Pattern, but it is not shown and not used. The choice between them is saved with the plan, and a survey you bring back with its edit button brings its own choice back with it."));
 c.push(FIG("path-planning-survey.png", "The Survey card on its Survey tab with one survey committed (S1) and under way: the steps strip, then the AREA, LINES, LEAD AND TURNS, LIMITS and SURVEY WINDOW sections, then Punch Out, Add to plan and Reset, and the survey table at the foot.", { maxIn: 7.0 }));
 c.push(H4("The steps strip"));
@@ -1241,7 +1242,7 @@ c.push(P("3 LIMITS holds Max depth (9.4). A line under it gives the Min depth an
 c.push(H4("Drawing a survey pattern"));
 c.push(P("On the Survey card:"));
 c.push(STEPS([
-  "Choose the Survey tab. A tab with no pattern arms itself; otherwise press Draw.",
+  "Make sure PATTERN is lit on the Survey card's Kind row. With no pattern drawn yet, pressing PATTERN from Search or Waypoints arms the chart, which then says DRAWING SURVEY PATTERN · ESC TO STOP at its top. If it does not say so, press DRAW in the card's head.",
   "Click the start corner of the area, the corner the lines are laid out from. Where the vessel starts the survey is decided at Punch Out (9.9).",
   "Click the opposite (diagonal) corner.",
   "Click a third point. Its distance from the start sets the line spacing, and its bearing sets the line direction.",
@@ -1296,12 +1297,12 @@ c.push(P("A direction is not allowed to win by covering less. Every run gives up
 c.push(P("The figures in the note are an estimate made to compare directions. Punch Out makes the plan, and its own total is the one to plan with. The punch can come out a few percent shorter than the estimate, because it pulls a line end back where the turn beyond it does not fit, which the estimate does not model."));
 c.push(P("Shortest is a choice that stands, as Auto spacing does. While it is lit, the direction is searched again whenever the area is redrawn or moved or the spacing changes, and the next area drawn or loaded from a list is searched too. The direction on the card is kept unless another is shorter by more than half a percent, so the lines do not swing between two directions that are as good as each other. A direction you type, or set by moving the third point, is yours and is left alone, and so is a survey loaded back for editing. If a depth limit, the buffer, a lead or the turn speed changes afterwards, the note says so in amber, and pressing Shortest searches again."));
 c.push(H2("9.3  Constraining the area"));
-c.push(P("On BOUNDED, the survey's lines fill an area you draw or import, rather than the box of the three clicks. With the Kind row on BOUNDED and no area yet, the card's Draw (and pressing Bounded) arms the chart to draw the area. Once it is closed, Draw moves A, B and C instead, which then set only where the lines start and their spacing and direction."));
+c.push(P("On BOUNDED, the survey's lines fill an area you draw or import, rather than the box of the three clicks. With no area yet, the card's Draw arms the chart to draw the area, and so does pressing BOUNDED when that changes the kind or brings the survey back from Search or Waypoints. Once it is closed, Draw moves A, B and C instead, which then set only where the lines start and their spacing and direction."));
 c.push(H3("9.3.1  Drawing a survey area"));
 c.push(P("The Survey tab's AREA row draws an arbitrary boundary polygon:"));
 c.push(STEPS([
   "Press BOUNDED on the Survey card's Kind row.",
-  "Press the Area row's Draw. With no area yet, choosing the tab or the card's Draw arms the chart to draw the area too.",
+  "With no area yet, pressing BOUNDED arms the chart, which then says DRAWING SURVEY AREA · ESC TO STOP at its top. If it does not say so, press the Area row's Draw or DRAW in the card's head.",
   "Click the chart to drop the area's corners.",
   "Click the first point to close it (Close does the same).",
   "Set the lines with A, B and C. Once the area is closed, the card's Draw moves them, and they set only where the lines start and their spacing and direction.",
@@ -1607,7 +1608,7 @@ c.push(STEPS([
 c.push(P("Committing removes the draggable pattern overlay, but the card keeps describing the plan. Its spacing, direction, line length, across-plan width and line count stay on it through Upload and across a page refresh, so you can check what you are about to run. The figures are read back off the committed lines, so if you edit the plan on the Waypoints tab they describe what the plan is now. They clear when the plan does, with `CLR PLAN`."));
 c.push(P("The Survey tab's own `Reset` discards only a pattern you are part-way through drawing. A plan already committed is untouched, and the card goes back to describing it."));
 c.push(P("**A press that would discard work on the card asks first, and names what goes.** Reset asks when the pattern has been punched or is an edit of a survey. The Area row's `Clear`, and the import of a single area, ask when the card holds a Punch Out or a survey area that nothing else holds: one drawn by hand or imported alone, since an area of the list stays in the list and a survey's own area stays in the plan. ✎ asks when the survey's own area would replace such an area. `CLR PLAN` names what goes from the Survey card with the plan. Answer No and nothing changes. Punch all and Inverted put the card's area back as it was, including one you are still drawing."));
-c.push(P("A change to Spacing, Direction, Align, Max depth or the survey window, a dragged handle, and the Pattern and Bounded switch drop a Punch Out without asking. The pattern and the area stay, and one press of Punch Out makes the punch again."));
+c.push(P("A change to Spacing, Direction, Align, Max depth or the survey window, a dragged handle, and a change between Pattern and Bounded drop a Punch Out without asking. The pattern and the area stay, and one press of Punch Out makes the punch again."));
 c.push(H3("9.8.2  Getting back a plan you cleared"));
 c.push(P("A plan cleared with `CLR PLAN`, or by Reset in the simulator, is kept in mission.json.bak1. To put a backup back:"));
 c.push(STEPS([

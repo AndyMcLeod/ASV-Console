@@ -353,10 +353,15 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-26: the Survey card's Kind row** (the operator: "Start the Kind row"; on `feat/survey-kind`, not merged).
   `#sv_kindrow`: Kind, then Bounded, Pattern and Search in place of the Survey and Search tabs and the switch inside
   section 1 (`#pp_tab_survey` and `#sv_moderow` are gone; the three buttons kept their ids). `surveyKind` sets
-  `surveyBounded` FIRST and then selects the `survey` tab, so an empty card arms the chart for the kind just chosen.
-  Waypoints is a button on the card's head and goes back to the kind shown before (`surveyWptToggle`, `svKindBack`).
-  The tab names in the code and the stored keys are unchanged (`tests/path_card.js` 1h-1m). **Still to come in step
-  4**: a Survey kn control, Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
+  `surveyBounded` FIRST and then selects the `survey` tab, so an empty card brought to the chart arms it for that kind.
+  Waypoints is a button on the card's head and goes back to what the card showed before (`surveyWptToggle`,
+  `svKindBack`). While Search or Waypoints shows, the survey's own kind is outlined: that press only goes back, the
+  other one changes the kind (`renderSurveyKind`, run from `updatePatReadout` too, so the row follows a loaded plan).
+  The tab names in the code and the stored keys are unchanged (`tests/path_card.js` 1h-1p, 14c; that a plan load
+  writes the row, `tests/plan_save.js` 5b2). **A titled control inside a titled one**, a button on a card's head, shows
+  its own tip (`tipOuter`, `tests/ui_tooltips.js` 7b, 19-19k, 20).
+  **Still to come in step 4**: a Survey kn control, Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6
+  wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

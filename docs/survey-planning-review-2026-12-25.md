@@ -242,7 +242,18 @@ Edit lines, S7, S9, S1 and one word for one thing.
 
 **Landed, the Kind row, 2026-12-26** (branch `feat/survey-kind`). `Kind: Bounded | Pattern | Search` under the card's
 head, in place of the Survey and Search tabs and the switch inside section 1; Waypoints is a button on the head until
-it becomes Edit lines (`surveyKind`, `tests/path_card.js` 1h-1m). Still to come: the Survey kn control, Edit lines,
+it becomes Edit lines (`surveyKind`, `tests/path_card.js` 1h-1m). An independent review of the row before its merge
+confirmed 21 findings, and the branch's second commit answers them: the survey's own kind is outlined while Search or
+Waypoints shows, the head holds its longest words on one line, the row is written after a plan loads, a button on a
+card's head shows its own tip, and the instructions that still named a tab or the switch are corrected
+(`tests/path_card.js` 1n-1p and 14c, `tests/ui_tooltips.js` 19-19f). A second review, of those fixes, found no fault in
+the page and ten things in the new checks and their words: six faults the checks let through, each given a check that
+fails on it (`tests/path_card.js` 1n-1p, `tests/ui_tooltips.js` 7b and 19g-19i, `tests/plan_save.js` 5b2), and four
+sentences, put right. A last check, of what that second round changed, found twelve more of the same two kinds and
+none in the page: five gaps in the checks, three of them places where the tooltip suite's stand-in page was unlike a
+browser (`tests/ui_tooltips.js` 19j, 19k and 20, `tests/path_card.js` 1o and 1p), and seven sentences. With them,
+`tests/boundary_file.js` 5d, which the row's commit left passing only where the page has LF line ends, takes a
+checkout's CRLF as well. Still to come: the Survey kn control, Edit lines,
 S7, S9, S1 and one word for one thing.
 
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its

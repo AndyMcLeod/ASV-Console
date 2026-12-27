@@ -119,9 +119,34 @@ check("5. hover STASHES the title off the element - that is what suppresses the 
 check("6. the restore is GUARDED: a title already back on the element is not overwritten, and no empty words are put back",
       () => /if\(tipStash && !tipEl\.getAttribute\("title"\)\) tipEl\.setAttribute\("title", tipStash\)/.test(MECH),
       "a title written mid-hover is in the stash by then (tipWatch, 13), so the newest words come back");
-check("7. moving within the hovered control's children keeps the tip up",
-      () => /if\(tipEl && tipEl\.contains\(e\.target\)\) return;/.test(MECH),
-      "the title is stashed, so closest('[title]') no longer matches the hovered element itself");
+// (DRIVEN since 2026-12-26: the source line it read is two lines now - a titled control INSIDE the hovered one takes
+// the tip over, 19-19k - and "its own children" is the half that must not change)
+{
+  const W = pageWorld();
+  W.body('<div id="mi_row" title="The speed she is ordered"><span id="mi_lbl">Speed</span><b id="mi_val">6.0 kn</b></div>');
+  const row = W.q("#mi_row");
+  W.over(row); W.wait();
+  W.out(row, W.q("#mi_lbl")); W.over(W.q("#mi_lbl")); W.out(W.q("#mi_lbl"), W.q("#mi_val")); W.over(W.q("#mi_val"));
+  check("7. DRIVEN: moving within the hovered control's own children keeps the tip up - never taken down, its words the control's",
+        () => W.uiTip.style.display === "block" && W.uiTip.textContent === "The speed she is ordered" && W.downs === 0 && !row.hasAttribute("title"),
+        () => "tip " + W.uiTip.style.display + " " + JSON.stringify(W.uiTip.textContent) + ", taken down " + W.downs + "x");
+}
+// ... and the same INSIDE AN ELEMENT WHOSE TITLE IS EMPTY (the review of the Kind row's fixes, 2026-12-26). With the
+// hovered control's own title off, the nearest "[title]" above one of its children is that element: it is not a
+// control inside the hovered one, so the move must not take the tip down to look again.
+{
+  const W = pageWorld();
+  W.body('<div id="mi_card" title=""><div id="mi_row" title="The speed she is ordered"><span id="mi_lbl">Speed</span><b id="mi_val">6.0 kn</b></div></div>');
+  const row = W.q("#mi_row");
+  W.over(row); W.wait();
+  W.out(row, W.q("#mi_lbl")); W.over(W.q("#mi_lbl")); W.out(W.q("#mi_lbl"), W.q("#mi_val")); W.over(W.q("#mi_val"));
+  check("7b. DRIVEN: ... and inside an element whose title is EMPTY the same: the tip stays up through the moves, and that "
+        + "element's empty title is left as it is",
+        () => W.uiTip.style.display === "block" && W.uiTip.textContent === "The speed she is ordered" && W.downs === 0
+              && !row.hasAttribute("title") && W.q("#mi_card").getAttribute("title") === "",
+        () => "tip " + W.uiTip.style.display + " " + JSON.stringify(W.uiTip.textContent) + ", taken down " + W.downs + "x; the outer title "
+            + JSON.stringify(W.q("#mi_card").getAttribute("title")));
+}
 check("8. a mousedown hides the tip - a click means acting, not reading",
       () => /addEventListener\("mousedown", hideUiTip, true\)/.test(MECH),
       "");
@@ -141,7 +166,7 @@ check("8. a mousedown hides the tip - a click means acting, not reading",
     getAttribute(k){ return a[k]; }, removeAttribute(k){ delete a[k]; this.title = ""; } }; };
   const uiTip = { style: { display: "none" }, textContent: "" };
   const $ = () => uiTip;
-  let tipEl = null, tipStash = "";
+  let tipEl = null, tipStash = "", tipOuter = [];
   eval(grab("setTip")); eval(grab("tipSay"));
 
   const hovered = mkEl(), other = mkEl();
@@ -167,6 +192,14 @@ check("8. a mousedown hides the tip - a click means acting, not reading",
             + "tip stays suppressed), stash " + JSON.stringify(onHovered.stash)
             + "; un-hovered: " + JSON.stringify(onOther.attr)
             + "; the shown tip followed the value -> " + JSON.stringify(shown));
+  // ... and a control that HOLDS the hovered one has its title stashed too (19): words written to it wait there
+  const holder = mkEl();
+  tipOuter = [[holder, "Drag to move"]];
+  setTip(holder, "Drag to move the card");
+  check("10b. DRIVEN: words written to a control that HOLDS the hovered one go to its own stash, not onto it",
+        () => holder.title === "" && tipOuter[0][1] === "Drag to move the card" && tipStash === "fresher still",
+        () => "holder's attribute " + JSON.stringify(holder.title) + ", its stash " + JSON.stringify(tipOuter[0][1])
+            + "; the hovered control's stash untouched: " + JSON.stringify(tipStash));
 }
 
 check("9. the tip element is pointer-transparent and wraps long text",
@@ -238,9 +271,12 @@ function grabDecl(name) {
   }
   throw new Error("test setup: declaration " + name + " not found (renamed?)");
 }
-function pageWorld() {
+function pageWorld(opts) {
   const handlers = {}, timers = [], observers = [], queued = new Set();
-  const W = { downs: 0 };
+  const W = { downs: 0, threw: [] };
+  // every world built is kept on the function itself (it is called from checks above this line, where a const
+  // declared here would not be made yet): the suite's last check asks each whether a handler of the page's threw in it
+  (pageWorld.worlds = pageWorld.worlds || []).push(W);
   // #uiTip: counts every time it is taken DOWN while up - a flash is exactly that
   let disp = "none";
   const style = { left: "", top: "" };
@@ -260,8 +296,16 @@ function pageWorld() {
       o.q.push({ type: "attributes", target: el, attributeName: k }); queued.add(o);
     }
   }
-  // the microtask checkpoint: everything that runs before the browser next paints or hit-tests
-  W.settle = () => { for (const o of [...queued]) { queued.delete(o); const q = o.q; o.q = []; if (q.length) o.cb(q, o); } };
+  // the microtask checkpoint: everything that runs before the browser next paints or hit-tests. A browser goes ROUND
+  // until no observer has records left: what a callback itself writes or takes off is delivered in the same checkpoint,
+  // to that callback again (the layer's "our own removal"). With one round only, that second run was never driven.
+  // (50 rounds without rest is a layer that feeds itself: kept, and said by the suite's last check.)
+  W.settle = () => {
+    for (let round = 0; queued.size; round++) {
+      if (round === 50) { W.threw.push("settle: the observers did not come to rest in 50 rounds"); for (const o of queued) o.q = []; queued.clear(); break; }
+      for (const o of [...queued]) { queued.delete(o); const q = o.q; o.q = []; if (q.length) o.cb(q, o); }
+    }
+  };
   // ---- a small DOM: elements, text, attributes in order, parse and serialize ----
   function detach(n) { if (n.parentNode) { const k = n.parentNode.kids; k.splice(k.indexOf(n), 1); n.parentNode = null; } }
   function Text(v) { const t = { nodeType: 3, nodeValue: v, parentNode: null, remove() { detach(t); } }; return t; }
@@ -272,7 +316,7 @@ function pageWorld() {
       get attributes() { return [...attrs].map(([name, value]) => ({ name, value })); },
       get childNodes() { return el.kids; },
       get firstElementChild() { return el.kids.find(k => k.nodeType === 1) || null; },
-      get isConnected() { let n = el; while (n.parentNode) n = n.parentNode; return n === root; },
+      get isConnected() { let n = el; while (n.parentNode) n = n.parentNode; return n === DOC; },
       getAttribute: k => (attrs.has(k) ? attrs.get(k) : null), hasAttribute: k => attrs.has(k),
       setAttribute(k, v) { attrs.set(k, String(v)); notify(el, k); },
       removeAttribute(k) { if (attrs.delete(k)) notify(el, k); },
@@ -311,13 +355,19 @@ function pageWorld() {
     for (const k of n.kids) { const f = find(k, s); if (f) return f; }
     return null;
   }
-  const root = El("body");
+  // the tree above the page's own: <body> in <html> in the DOCUMENT, which is a node and not an element - it has no
+  // attributes to ask for. In a browser the layer's walk up from a hovered control ends there.
+  const DOC = { nodeType: 9, parentNode: null }, html = El("html"), root = El("body");
+  html.appendChild(root); html.parentNode = DOC;
   W.body = h => { root.kids.length = 0; root.appendChild(parse(h)); };
   W.q = s => find(root, s);
   W.el = (id, title, rect) => { const e = El("span"); e.setAttribute("id", id); if (title != null) e.setAttribute("title", title);
                                 e.rect = rect || null; root.appendChild(e); return e; };
-  W.over = el => handlers.mouseover({ target: el });
-  W.out = (el, to) => handlers.mouseout({ target: el, relatedTarget: to || null });
+  // (a handler that throws does not stop a browser's page: the error is reported and the page goes on. Here it is
+  // kept on the world, and the suite's last check says it by name - a throw is a failed check, not a crash)
+  const fire = (ev, e) => { try { handlers[ev](e); } catch (x) { W.threw.push(ev + ": " + String((x && x.message) || x)); } };
+  W.over = el => fire("mouseover", { target: el });
+  W.out = (el, to) => fire("mouseout", { target: el, relatedTarget: to || null });
   W.wait = () => { const t = timers.splice(0); t.forEach(f => f()); };          // the hover delay elapses
   W.sync = html => W.api.applyUISync({ t: "sync", html, vals: {} });
   const document = {
@@ -325,7 +375,11 @@ function pageWorld() {
     querySelector: s => find(root, s), getElementById: id => find(root, "#" + id),
     createElement: t => (t === "template" ? { set innerHTML(h) { this.content = { firstElementChild: parse(h) }; } } : El(t)),
   };
-  const window = { addEventListener: () => {}, MutationObserver: MO };
+  const window = { addEventListener: () => {} };
+  // (19k: a browser that has NO MutationObserver - not on window, and not as a bare name either: there a layer that
+  // made its observer without asking would stop the page's script at that line)
+  const Observer = opts && opts.noObserver ? undefined : MO;
+  if (Observer) window.MutationObserver = Observer;
   const $ = s => (s === "#uiTip" ? uiTip : null);
   const setTimeout = fn => { timers.push(fn); return timers.length; }, clearTimeout = () => { timers.length = 0; };
   const SRC = H.slice(H.indexOf("const TIP_DELAY_MS"), H.indexOf("function drawAIS")) + "\n"
@@ -333,7 +387,7 @@ function pageWorld() {
   // eslint-disable-next-line no-new-func
   W.api = new Function("document", "window", "$", "setTimeout", "clearTimeout", "MutationObserver", "innerWidth", "innerHeight",
                        "syncUICards", SRC + "\nreturn { applyUISync, setTip };")
-                      (document, window, $, setTimeout, clearTimeout, MO, 1280, 720, () => {});
+                      (document, window, $, setTimeout, clearTimeout, Observer, 1280, 720, () => {});
   return W;
 }
 
@@ -450,6 +504,249 @@ function pageWorld() {
         () => (got === want ? "card == picture" : "card " + got) + "; row 1 kept " + (W.q("#r1") === r1)
             + "; row of another id rebuilt " + (W.q("#r3") !== r2));
 }
+
+// -- 19. A TITLED CONTROL INSIDE A TITLED ONE (the review of the Kind row, 2026-12-26) ----------------------------- //
+// A card's head says "Drag to move" and holds buttons with tips of their own - Waypoints, Draw and the fold button on
+// the Survey card. A browser shows the nearest title at or above the pointer, so stashing ONE title was not enough:
+//   * the button reached ACROSS the head (the usual way: the head's padding surrounds it): the head was the hovered
+//     control, the button "inside it", so the bubble said "Drag to move" and the button kept its own title - the
+//     browser's tip, under the pointer;
+//   * the button reached directly: its title was stashed and the HEAD's stayed, which the browser shows for a child
+//     that has none.
+// Now the control under the pointer is the one whose words show, and the title of everything that holds it is
+// stashed with it and comes back with it.
+{
+  const HEAD = '<div id="surveyPanel"><div id="surveyPanelHead" title="Drag to move"><span id="sv_ttl">Survey</span>'
+             + '<button id="pp_tab_wpt" title="The plan\'s waypoints">Waypoints</button>'
+             + '<button id="sv_draw" title="Arm the chart">Draw</button></div></div>';
+  // (each one's title attribute, "-" where it carries none: an EMPTY attribute reads as nothing between the bars)
+  const titles = (W) => ["#surveyPanelHead", "#pp_tab_wpt", "#sv_draw"].map((s) => { const t = W.q(s).getAttribute("title"); return t === null ? "-" : t; }).join("|");
+  {
+    const W = pageWorld(); W.body(HEAD);
+    const head = W.q("#surveyPanelHead"), wpt = W.q("#pp_tab_wpt");
+    W.over(head); W.wait();                             // across the head's own edge first
+    const onHead = W.uiTip.textContent + " / " + titles(W);
+    W.out(head, wpt); W.over(wpt);
+    const during = W.uiTip.style.display + " / " + titles(W);   // the head's bubble is down, the button's not yet up
+    W.wait();
+    const onBtn = W.uiTip.style.display + " " + W.uiTip.textContent + " / " + titles(W);
+    W.out(wpt, null);
+    check("19. DRIVEN: a button reached ACROSS its card's head shows ITS OWN words - the head's bubble comes down, the "
+          + "button's goes up after the delay - and while the pointer is on the button neither it nor the head carries a "
+          + "title; on leave both are back",
+          () => onHead === "Drag to move / -|The plan's waypoints|Arm the chart" && during === "none / -|-|Arm the chart"
+                && onBtn === "block The plan's waypoints / -|-|Arm the chart"
+                && titles(W) === "Drag to move|The plan's waypoints|Arm the chart" && W.uiTip.style.display === "none",
+          () => JSON.stringify({ onHead, during, onBtn, after: titles(W) }));
+  }
+  {
+    const W = pageWorld(); W.body(HEAD);
+    const head = W.q("#surveyPanelHead"), wpt = W.q("#pp_tab_wpt"), draw = W.q("#sv_draw");
+    W.over(wpt); W.wait();                              // straight onto the button
+    const direct = W.uiTip.textContent + " / " + titles(W);
+    W.out(wpt, head); W.over(head); W.wait();           // back onto the head's own area
+    const back = W.uiTip.textContent + " / " + titles(W);
+    W.out(head, draw); W.over(draw); W.wait();          // and on to the next button
+    const next = W.uiTip.textContent + " / " + titles(W);
+    W.out(draw, null);
+    check("19b. DRIVEN: reached directly, the button's words show and the HEAD's title is off as well; back on the head's "
+          + "own area the head's words show and the button has its title again; the next button takes over the same way",
+          () => direct === "The plan's waypoints / -|-|Arm the chart" && back === "Drag to move / -|The plan's waypoints|Arm the chart"
+                && next === "Arm the chart / -|The plan's waypoints|-" && titles(W) === "Drag to move|The plan's waypoints|Arm the chart",
+          () => JSON.stringify({ direct, back, next, after: titles(W) }));
+  }
+  {
+    const W = pageWorld(); W.body(HEAD);
+    const head = W.q("#surveyPanelHead"), wpt = W.q("#pp_tab_wpt");
+    W.over(wpt); W.wait();
+    let present = 0;
+    for (let i = 0; i < 10; i++) {                      // a writer puts the head's title back, ten times over
+      head.title = "Drag to move (" + i + ")"; W.settle();
+      if (head.hasAttribute("title")) present++;
+    }
+    const mid = W.uiTip.textContent + " / " + titles(W) + " / down " + W.downs;
+    W.out(wpt, null);
+    const left1 = titles(W);                            // the newest words written to it are the ones put back
+    W.over(wpt); W.wait();
+    W.api.setTip(head, "Drag to move the card");        // ... and a writer that asks properly, the same
+    const mid2 = titles(W);
+    W.out(wpt, null);
+    const left2 = titles(W);
+    W.api.setTip(head, "Drag the card");                // nobody on the button now: the words go onto the head itself
+    check("19c. DRIVEN: a title written to the head while its button is hovered never stays on it and takes nothing "
+          + "down - the button's words stay up - and the head's newest words are the ones put back on leave, by either "
+          + "kind of writer; with the pointer gone, a write goes onto the head as it always did",
+          () => present === 0 && mid === "The plan's waypoints / -|-|Arm the chart / down 0"
+                && left1 === "Drag to move (9)|The plan's waypoints|Arm the chart" && mid2 === "-|-|Arm the chart"
+                && left2 === "Drag to move the card|The plan's waypoints|Arm the chart"
+                && titles(W) === "Drag the card|The plan's waypoints|Arm the chart",
+          () => "on the head after the checkpoint " + present + "/10; " + mid + "; after leave " + left1 + "; setTip: " + mid2
+              + " -> " + left2 + "; un-hovered write: " + titles(W));
+  }
+  {
+    // the controls window: the picture takes the HEAD's title away while its button is hovered
+    const W = pageWorld(); W.body(HEAD.replace("Arm the chart", "Arm"));
+    W.sync({ "#surveyPanel": HEAD });                   // the first picture differs from the boot's card, so it replaces it
+    const wpt = W.q("#pp_tab_wpt");
+    W.over(wpt); W.wait();
+    W.sync({ "#surveyPanel": HEAD.replace(' title="Drag to move"', "") }); W.settle();
+    const up = W.uiTip.style.display + " " + W.uiTip.textContent;
+    W.out(wpt, null);
+    check("19d. DRIVEN: a picture that drops the head's title while its button is hovered leaves the button's tip up, and "
+          + "the head's old words are not put back on leave",
+          () => W.q("#pp_tab_wpt") === wpt && up === "block The plan's waypoints" && titles(W) === "-|The plan's waypoints|Arm the chart",
+          () => up + "; after leave " + titles(W));
+  }
+  {
+    // a control with no title of its own, inside a titled one: its holder's words, as before
+    const W = pageWorld(); W.body(HEAD);
+    W.over(W.q("#sv_ttl")); W.wait();
+    check("19e. DRIVEN: the card's title, which has no words of its own, still shows the head's",
+          () => W.uiTip.textContent === "Drag to move" && titles(W) === "-|The plan's waypoints|Arm the chart",
+          () => JSON.stringify(W.uiTip.textContent) + " / " + titles(W));
+  }
+  {
+    // EVERY holder, not the nearest: with the button's and the head's titles off, a browser would show the card's
+    const W = pageWorld(); W.body(HEAD.replace('<div id="surveyPanel">', '<div id="surveyPanel" title="The Survey card">'));
+    const all = () => W.q("#surveyPanel").getAttribute("title") + " > " + titles(W);
+    W.over(W.q("#pp_tab_wpt")); W.wait();
+    const during = W.uiTip.textContent + " / " + all();
+    W.out(W.q("#pp_tab_wpt"), null);
+    check("19f. DRIVEN: with a titled card round the titled head, the button's words show and NONE of the three carries a "
+          + "title while the pointer is on it; all three are back on leave",
+          () => during === "The plan's waypoints / null > -|-|Arm the chart" && all() === "The Survey card > Drag to move|The plan's waypoints|Arm the chart",
+          () => during + "; after leave " + all());
+  }
+  // ── 19g-19k. the review of those fixes (2026-12-26): each is a fault the checks above let through ─────────────────
+  {
+    // a writer that CLEARS the head's title while its button is hovered: an empty title is still an attribute, so it
+    // comes off like any other, and the old words do not come back on leave - as 15 has it for the hovered control
+    const W = pageWorld(); W.body(HEAD);
+    const head = W.q("#surveyPanelHead"), wpt = W.q("#pp_tab_wpt");
+    W.over(wpt); W.wait();
+    head.title = ""; W.settle();
+    const mid = W.uiTip.style.display + " " + W.uiTip.textContent + " / " + titles(W);
+    W.out(wpt, null);
+    check("19g. DRIVEN: a writer that CLEARS the head's title while its button is hovered leaves no attribute on the head, "
+          + "the button's tip stays up, and the head's old words are not put back on leave",
+          () => mid === "block The plan's waypoints / -|-|Arm the chart" && titles(W) === "-|The plan's waypoints|Arm the chart",
+          () => mid + "; after leave " + titles(W));
+  }
+  {
+    // THE HOVERED BUTTON GOES WITH NO MOUSEOUT - a re-render took it, or the mirror's picture has something else in its
+    // place - and the pointer is then on what held it. Every title taken is put back BEFORE the next control is looked
+    // for: looked for first, the holder's title was still off, so no bubble came and its title went back under the
+    // pointer, where the browser shows its own tip.
+    const one = (W, s) => { const e = W.q(s); if (!e) return "gone"; const t = e.getAttribute("title"); return t === null ? "-" : t; };
+    const W = pageWorld(); W.body(HEAD);
+    W.over(W.q("#pp_tab_wpt")); W.wait();
+    W.q("#pp_tab_wpt").remove();
+    W.over(W.q("#sv_ttl")); W.wait();
+    const plain = W.uiTip.style.display + " " + W.uiTip.textContent + " / "
+                + ["#surveyPanelHead", "#pp_tab_wpt", "#sv_draw"].map((s) => one(W, s)).join("|");
+    // ... and through the mirror: a row with a title, its Continue button hovered, and a picture with a countdown there
+    const ROW = (inner) => '<div id="surveyPanel"><div id="svr1" title="Survey 1: 22 lines"><span id="svr1_n">S1</span>' + inner + "</div></div>";
+    const M = pageWorld(); M.body(ROW('<i id="boot">boot</i>'));
+    M.sync({ "#surveyPanel": ROW('<button id="svr1_cont" title="Continue the survey">Continue</button>') });
+    const row = M.q("#svr1");
+    M.over(M.q("#svr1_cont")); M.wait();
+    M.sync({ "#surveyPanel": ROW('<span id="svr1_due">in 2 min</span>') }); M.settle();
+    M.over(M.q("#svr1_due")); M.wait();
+    const mirrored = (M.q("#svr1") === row) + " " + M.uiTip.style.display + " " + M.uiTip.textContent + " / " + one(M, "#svr1");
+    check("19h. DRIVEN: the hovered button GONE with no mouseout, the pointer then on what held it: the holder's words show "
+          + "and it carries no title - on the page, and through the mirror, where the row is kept and its button replaced",
+          () => plain === "block Drag to move / -|gone|Arm the chart" && mirrored === "true block Survey 1: 22 lines / -",
+          () => plain + "; mirrored: " + mirrored);
+  }
+  {
+    // AN ELEMENT WITH NO TITLE BETWEEN the control and a titled holder: a tab's readings strip is titled and holds its
+    // readouts inside rows that are not. The walk up goes on past them.
+    const W = pageWorld();
+    W.body('<div id="pathPanel"><div id="gt_read" title="What this tab works out to"><div id="gt_row"><span id="gt_lbl">Range</span>'
+           + '<b id="gt_range" title="From the boat, straight line">1.2 km</b></div></div></div>');
+    const three = () => ["#gt_read", "#gt_row", "#gt_range"].map((s) => { const t = W.q(s).getAttribute("title"); return t === null ? "-" : t; }).join("|");
+    W.over(W.q("#gt_range")); W.wait();
+    const during = W.uiTip.textContent + " / " + three();
+    W.out(W.q("#gt_range"), null);
+    check("19i. DRIVEN: with an untitled row between a readout and its titled strip, the readout's words show and the STRIP's "
+          + "title is off as well while the pointer is on it; both are back on leave",
+          () => during === "From the boat, straight line / -|-|-" && three() === "What this tab works out to|-|From the boat, straight line",
+          () => during + "; after leave " + three());
+  }
+  {
+    // THE HOLDER'S HOLDER, by each writer: the card round the head, its title written directly, asked through setTip,
+    // and dropped by the mirror's picture, each while the head's button is hovered
+    const CARD = HEAD.replace('<div id="surveyPanel">', '<div id="surveyPanel" title="The Survey card">');
+    const W = pageWorld(); W.body(CARD.replace("Arm the chart", "Arm"));
+    W.sync({ "#surveyPanel": CARD });                   // the first picture differs from the boot's card, so it replaces it
+    const card = () => { const t = W.q("#surveyPanel").getAttribute("title"); return t === null ? "-" : t; };
+    const wpt = W.q("#pp_tab_wpt"), BACK = "Drag to move|The plan's waypoints|Arm the chart";
+    W.over(wpt); W.wait();
+    W.q("#surveyPanel").title = "The Survey card (2)"; W.settle();
+    const direct = card() + " > " + titles(W);
+    W.out(wpt, null);
+    const left1 = card() + " > " + titles(W);           // (the head's title read too: it was not written, and must be back)
+    W.over(wpt); W.wait();
+    W.api.setTip(W.q("#surveyPanel"), "The Survey card (3)");   // (read before any checkpoint: nothing is written to it at all)
+    const asked = card();
+    W.out(wpt, null);
+    const left2 = card() + " > " + titles(W);
+    W.over(wpt); W.wait();
+    W.sync({ "#surveyPanel": CARD.replace(' title="The Survey card"', "") }); W.settle();
+    const up = W.uiTip.style.display + " " + W.uiTip.textContent;
+    W.out(wpt, null);
+    check("19j. DRIVEN: THE HOLDER'S HOLDER IS KEPT LIKE THE NEAREST ONE: a title written to the card while the head's button "
+          + "is hovered never stays on it, by either kind of writer, and its newest words are the ones put back, the head's "
+          + "own beside them; a picture that drops the card's title leaves the button's tip up and the old words are not put back",
+          () => direct === "- > -|-|Arm the chart" && left1 === "The Survey card (2) > " + BACK && asked === "-" && left2 === "The Survey card (3) > " + BACK
+                && up === "block The plan's waypoints" && card() === "-" && titles(W) === "Drag to move|The plan's waypoints|Arm the chart",
+          () => JSON.stringify({ direct, left1, asked, left2, up, after: card() + " > " + titles(W) }));
+  }
+  {
+    // A BROWSER WITH NO MutationObserver (the layer asks before it makes one): nothing takes a written title off again,
+    // so one written to the hovered control, or to what holds it, stays where it was written. Three terms are for that
+    // alone: a move within the control does not take the tip down (its own title is the nearest "[title]" by then),
+    // and on leave the words written meanwhile are kept on each - not written over by the ones stashed.
+    // (driven inside a try: a layer that MAKES its observer without asking throws as the world is built - the name is
+    // not there - and one that uses it without asking has its throw kept on the world: a failed check, not a crash)
+    let threw = "", moved = "", own = "", upN = "", holder = "";
+    try {
+      const W = pageWorld({ noObserver: true });
+      W.body('<div id="mi_row" title="The speed she is ordered"><span id="mi_lbl">Speed</span><b id="mi_val">6.0 kn</b></div>');
+      const row = W.q("#mi_row");
+      W.over(row); W.wait();
+      row.title = "The speed she is ordered now";
+      W.out(row, W.q("#mi_lbl")); W.over(W.q("#mi_lbl")); W.out(W.q("#mi_lbl"), W.q("#mi_val")); W.over(W.q("#mi_val"));
+      moved = W.uiTip.style.display + ", taken down " + W.downs + "x";
+      W.out(W.q("#mi_val"), null);
+      own = row.getAttribute("title");
+      const N = pageWorld({ noObserver: true }); N.body(HEAD);
+      N.over(N.q("#pp_tab_wpt")); N.wait();
+      upN = N.uiTip.style.display + " " + N.uiTip.textContent;
+      N.q("#surveyPanelHead").title = "Drag to move (2)";
+      N.out(N.q("#pp_tab_wpt"), null);
+      holder = titles(N);
+      threw = [...W.threw, ...N.threw].join(" | ");
+    } catch (e) { threw = String((e && e.message) || e); }
+    check("19k. DRIVEN: IN A BROWSER WITH NO MutationObserver the tips still work, and a title written during a hover stays "
+          + "where it was written: a move within the hovered control keeps the tip up, and on leave the words written "
+          + "meanwhile are kept on the control and on its holder, not written over by the old ones",
+          () => !threw && moved === "block, taken down 0x" && own === "The speed she is ordered now" && upN === "block The plan's waypoints"
+                && holder === "Drag to move (2)|The plan's waypoints|Arm the chart",
+          () => (threw ? "THREW: " + threw + "; " : "") + JSON.stringify({ moved, own, upN, holder }));
+  }
+}
+
+// -- 20. NO HANDLER OF THE PAGE'S THREW (the review of the Kind row's fixes, 2026-12-26) ------------------------------- //
+// The stand-in page was unlike a browser in three places, and each let a fault through. Its tree ended at <body>: a
+// browser's goes on to the document, a node with no attributes, and the walk up from a hovered control must stop
+// there or every hover throws before its tip is set. Its checkpoint ran each observer once: a browser goes round until
+// they rest. And its world with "no MutationObserver" still handed the page one as a bare name. All three are as a
+// browser has them now, and a handler that throws is kept on its world and said here by name.
+check("20. NO HANDLER THREW: in every world this suite built, each mouseover and mouseout of the page's ran to its end - the "
+      + "walk up from a hovered control stops at the document, which has no attributes - and the observers came to rest",
+      () => (pageWorld.worlds || []).length > 0 && pageWorld.worlds.every((w) => !w.threw.length),
+      () => (pageWorld.worlds || []).length + " worlds; " + ((pageWorld.worlds || []).flatMap((w) => w.threw).slice(0, 3).join(" | ") || "none threw"));
 
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)"
                   : "\nall checks passed (" + ran + ")");

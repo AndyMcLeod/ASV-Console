@@ -2227,8 +2227,11 @@ card opens at the chart's left edge and the Path planning card to its right. Eve
 control kept its id and nothing changed in what a control does. `tests/path_card.js` 1f-1g, 2h-2j, 13,
 14b; `tests/nogo_key.js` 6. **The Kind row (2026-12-26):** the Survey card's tab row is
 `Kind: Bounded | Pattern | Search` - one press where it was a Survey tab and a switch inside it - and
-Waypoints is a button on the card's head that goes back to the kind shown before (`surveyKind`,
-`surveyKindNow`, `surveyWptToggle`, `tests/path_card.js` 1h-1m). **The steps strip (2026-12-26):** at the top of the Survey tab, the six
+Waypoints is a button on the card's head that goes back to what the card showed before (`surveyKind`,
+`surveyKindNow`, `surveyWptToggle`, `tests/path_card.js` 1h-1m). While Search or Waypoints shows, the
+survey's own kind is outlined: that press only goes back, where the other one changes the kind and,
+with an area closed, drops a Punch Out (`renderSurveyKind`, 1n-1p, 14c; that a plan load writes the row,
+`tests/plan_save.js` 5b2). **The steps strip (2026-12-26):** at the top of the Survey tab, the six
 steps of a survey - Area, Lines, Limits, Punch Out, Add to plan, Upload - each ticked when done, the
 one to take next lit, with one sentence and one button that presses the card's own control for it
 (Draw, Punch Out, Add to plan, Upload, Start, or Tile for an area too large for one tank). It says
@@ -2236,9 +2239,9 @@ why a button cannot be pressed, the click a drawing waits for, and the lines run
 way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyStepAct`,
 `tests/survey_steps.js`.
 
-1. **Plan** — on the **Survey card**: the **Waypoints** tab to drop/remove
-   waypoints, or the **Survey** tab for a **CAMP-style 3-click survey pattern** (its switch on
-   **Pattern**, the default; **Bounded** fills an area instead, below): press
+1. **Plan** — on the **Survey card**: **Waypoints** on its head to drop/remove
+   waypoints, or **Pattern** on its **Kind** row (the default; **Bounded** fills an area
+   instead, below) for a **CAMP-style 3-click survey pattern**: press
    **Draw**, then click the start corner, the opposite (diagonal)
    corner, then a third point that sets the **line spacing** (distance from the
    start) and **orientation** (its bearing). Parallel lines fill the box
@@ -3897,15 +3900,16 @@ way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyS
 
    **Pattern or Bounded** (Andy, 2026-10-16: "For some surveys the boundary box is critical and
    should have a draw mode or an input mode for pre-drawn surveys. Otherwise, allow the unbounded
-   survey pattern 3 point draw functionality"). The Survey tab's **Survey** switch chooses.
+   survey pattern 3 point draw functionality"). The Survey card's **Kind** row chooses.
    **Pattern** (the default for a new plan) is the three-click survey above. No area applies and
    the Area row is hidden; an area already drawn is kept for Bounded but neither drawn nor used.
    **Bounded** fills an area with the lines: draw it on the chart, or **Import** one drawn
-   elsewhere. With no area yet, the card's Draw (and choosing the tab) arms the chart for the area.
+   elsewhere. With no area yet, the card's Draw arms the chart for the area, and so does pressing Bounded
+   when that changes the kind or brings the survey back from Search or Waypoints.
    Once it is closed, Draw moves A, B and C, which then set only the lines' start, spacing and
-   direction. The switch is saved with the plan (`survey_bounded`); a plan saved before it loads
+   direction. The choice is saved with the plan (`survey_bounded`); a plan saved before it loads
    Bounded only when its area was closed, which is when an area applied then. A survey brought back
-   with its edit (✎) brings its own switch back: Bounded if it was drawn in an area, Pattern if not.
+   with its edit (✎) brings its own choice back: Bounded if it was drawn in an area, Pattern if not.
 
    **Import a survey area** (Bounded): a **GeoJSON** (`.geojson`, `.json`), **KML** (`.kml`) or
    **CSV** (`.csv`, `.txt`) file, read by `static/js/boundary_file.js`. GeoJSON and KML give each
