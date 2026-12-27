@@ -362,10 +362,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   it looks for where the page has LF line ends and stopped 80 short where it has CRLF, as git checks it out on this
   PC. It reads the whole function now.
 - **2026-12-26: the Survey card's Kind row** (the operator: "Start the Kind row"; `670bcd3` and `74e1418`, merged to
-  master from `feat/survey-kind` at his word). `#sv_kindrow`: Kind, then Bounded, Pattern and Search in place of the
-  Survey and Search tabs and the switch inside section 1 (`#pp_tab_survey` and `#sv_moderow` are gone; the three
-  buttons kept their ids). `surveyKind` sets
-  `surveyBounded` FIRST and then selects the `survey` tab, so an empty card brought to the chart arms it for that kind.
+  master from `feat/survey-kind` at his word, by `3e665fa`). `#sv_kindrow`: Kind, then Bounded, Pattern and Search in
+  place of the Survey and Search tabs and the switch inside section 1 (`#pp_tab_survey` and `#sv_moderow` are gone; the
+  three buttons kept their ids). `surveyKind` sets `surveyBounded` FIRST and then selects the `survey` tab, so an empty
+  card brought to the chart arms it for that kind.
   Waypoints is a button on the card's head and goes back to what the card showed before (`surveyWptToggle`,
   `svKindBack`). While Search or Waypoints shows, the survey's own kind is outlined: that press only goes back, the
   other one changes the kind (`renderSurveyKind`, run from `updatePatReadout` too, so the row follows a loaded plan).

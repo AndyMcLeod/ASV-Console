@@ -25,9 +25,9 @@ The operator, 2026-12-26, the steps strip merged: "Start the Kind row". The revi
 branch `feat/survey-kind`, in a worktree of its own, from master `30a7f73`, in two commits: the row (`670bcd3`), and
 what two independent reviews and a last read-only check found before the merge (`74e1418`): the first review of the row, the
 second of its fixes, the check of what the second changed (below). Each went through the hook, every suite passing.
-**Merged to master and pushed at his word** ("merge to master and push when the hook passes"), by a merge commit:
-master had moved while the branch was in review (the status bar's cut, the entry after this one). What the merge
-itself needed is at the end of this entry.
+**Merged to master and pushed at his word** ("merge to master and push when the hook passes"), by the merge commit
+`3e665fa`, through the hook in its turn (226 suites): master had moved while the branch was in review (the status bar's
+cut, the entry after this one). What the merge itself needed is at the end of this entry.
 
 **What is built.**
 
