@@ -401,7 +401,9 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-27: she keeps to the line of a long leg** (the operator, told of it: "Fix the steering"; `99b75cd`,
   merged to master from `fix/long-line-steering` at his word). The simulator measured a leg with one map scale and her place on it with another. On a
   25.7 km diagonal line she rode up to 14 m to one side: past the 5 m Buffer, and by its end past the 16 m within which
-  the page counts a line as run on this hull, so the last kilometer of some long lines is missing from the record.
+  the page counts a line as run on this hull, so the last kilometer of some long lines is missing from the record. And at the
+  end of a line run away from the equator, from about 20 km up, she circled a point up to 22 m short of the waypoint until a
+  current took her past it. **Pause, then Resume, frees her on a console still running the old steering.**
   `leg_place` measures a leg with one scale, and **a leg is the line straight in latitude and longitude**, as the page
   draws and checks it (`SimVcu.tick`, `tests/long_leg.py`). A record made before this keeps its gaps: mark the survey
   done, or run those ends again. **For the real link**: a controller that sails great circles is 13 m off such a line at

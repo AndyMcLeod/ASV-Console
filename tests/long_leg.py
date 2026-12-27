@@ -8,6 +8,9 @@ the point it aims at. On a short leg they are the same. On a long diagonal one t
 to ride 14 m to one side of the line, with the trim that is there for wind and current at its limit from about 10 km up.
 Punch Out keeps its clearance from the line, not from where she went. And the page counts a line as run only while she is
 within 15 m of it, or four arrival radii, so the last kilometer of such a line was missing from the record of lines run.
+And on a line run away from the equator, from about 20 km up, the point it aimed at lay as much as 22 m from the waypoint,
+short of it and to one side, where 4 m counts as being there. She circled that point until a current took her past the end,
+or until she was paused and resumed: for almost an hour and a half on one survey.
 
 WHAT IT IS NOW. leg_place measures the leg, her place along it and her distance from it with one scale, and the aim point is
 a share of the way from one waypoint to the next. A leg is then the line straight in latitude and longitude, which is the
@@ -203,11 +206,11 @@ check("2b. THE TRIM IS LEFT FOR THE WIND AND THE CURRENT: in still water it stay
       lambda: {"most, deg": round(most_trim, 4), "limit": A.XTE_I_MAX_DEG})
 
 
-def put_on(a, b, share, right_m=0.0, speed="high"):
-    """A simulator under way on the leg a -> b, `share` of the way along it and `right_m` to the right."""
+def put_on(a, b, share, right_m=0.0, speed="high", then=()):
+    """A simulator under way on the leg a -> b, `share` of the way along it and `right_m` to the right; `then` what follows."""
     p = beside(a, b, share, right_m)
     v = A.SimVcu(p["lat"], p["lon"])
-    v.upload_plan([b], 4.0, speed, completion="loiter")
+    v.upload_plan([b, *then], 4.0, speed, completion="loiter")
     v.start()
     v._seg_start = pt(a["lat"], a["lon"])
     v.heading = A.range_bearing(a["lat"], a["lon"], b["lat"], b["lon"])[1]
@@ -295,6 +298,35 @@ check("6. IN A KNOT OF CURRENT ACROSS THE LINE SHE IS WHERE SHE WOULD BE ON A SH
       "both, and within 0.1 m of each other",
       lambda: all(abs(o) < 0.5 for o in in_stream.values()) and abs(in_stream["26 km"] - in_stream["6 km"]) < 0.1,
       lambda: {k: round(o, 3) for k, o in in_stream.items()})
+
+
+# 7. THE END OF A LONG LINE, at the speed she surveys at. North of the equator the lines run north were the ones that held
+#    her, south of it the lines run south, in still water and in a current setting back along the line.
+SHORT_M = 300.0
+SOON_S = SHORT_M / (A.SPEED_KN["survey"] * 0.514444) + 12.0          # the way there, and 12 s to gather speed and turn
+
+
+def goes_on(brg, lat, kn=0.0, set_deg=0.0):
+    """Seconds from SHORT_M before the end of a long leg until she is on the next one, or None: still there after 5 min."""
+    a, b = leg(brg, LONG_M, lat)
+    A.CURRENTS = Stream(kn, set_deg)
+    v = put_on(a, b, 1.0 - SHORT_M / LONG_M, speed="survey", then=[beside(a, b, 1.0, 150.0)])
+    took = None
+    for i in range(1200):
+        v.tick(0.25)
+        if v._wp_index > 0:
+            took = (i + 1) * 0.25
+            break
+    A.CURRENTS = Stream()
+    return took
+
+
+ends = {"%g at %g" % (brg, lat): goes_on(brg, lat) for lat in (43.0, -36.0) for brg in DIAGONALS}
+ends["313 at 43, 0.7 kn toward 166"] = goes_on(313.0, 43.0, 0.7, 166.0)
+check("7. SHE GOES ON AT THE END OF A LONG LINE: from 300 m short of it she is on the next leg as soon as she can have "
+      "sailed there, on every diagonal, north and south of the equator, and with a current setting her back along the line",
+      lambda: len(ends) == 9 and all(t is not None and t < SOON_S for t in ends.values()),
+      lambda: {"at most, s": round(SOON_S, 1), "took": ends})
 
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))
 sys.stdout.flush()

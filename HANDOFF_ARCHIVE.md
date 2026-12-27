@@ -18,6 +18,40 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-27 — THE END OF A LONG LINE, WHERE THE OLD STEERING HELD HER (a check, and what the entry below left out)
+
+The entry below says of the operator's running survey "She was not stuck". An hour later she was. With the fix merged and
+pushed, a last look at his console, reading only, found the waypoint number unchanged for two hours. She had come to the end
+of a 25 km line run northwest and was circling about 20 m short of it. He was told, pressed Pause and then Resume, and she
+went on 21 seconds later: 88 minutes in all. The look an hour before had read the same number, and its report said only
+that she was at the end of a line. **A waypoint number that stands still over two looks is to be measured, not reported.**
+
+**Why she was held.** The point she aims at goes no farther than the end of the leg. The old steering laid it from the leg's
+start with the scale there, and on a leg run away from the equator that puts it short of the waypoint and to one side: on that
+line 22.5 m from it, 16.4 m short along the leg and 15.4 m to the side. She is on the next leg once she is within the arrival radius of the waypoint (4 m on that hull) or past it along the leg, and
+circling the point she came no nearer than 20 m. A current setting her past the end let her go; one setting her back along
+the line, or still water, held her. On his earlier lines run the same way it had taken 57 s, 86 s, 206 s and 35 minutes from
+60 m short of the end, where 15 s is usual. A line run toward the equator has the point beyond the waypoint and never held her.
+
+**The fix below covers it already**: the aim is a share of the way from one waypoint to the next, so at the end of the leg it
+is the waypoint. The ends of all fifteen long legs still ahead in his plan were flown offline on both, in still water and in
+currents of 0.4 to 0.9 kn. The old steering is held at the next three run northwest (23.8, 22.4 and 21.4 km), and at a
+fourth (19.8 km) in 0.9 kn toward the southeast alone. The new goes on in 14 s at every one.
+
+**Until a console is started again with the new steering**, Pause and then Resume frees her: a run taken up again steers
+straight from where she is to the waypoint. Resume holds her at LOW until RELEASE LOW. Proved on three consoles of my own
+running the version he runs, with her put 120 m short of such an end in calm water: Resume, 18 s; Resume with the way back
+down the line first, 109 s; Pause and Start as an outside caller sends them, 8 s and at her own speed. Approach m set to 20
+lets her by without either, as another session of the operator's found that looked into the same run and came to the same
+cause by itself: checked here offline at the three ends, in still water and in 0.6 kn. It stays with the plan, so it is to be
+set back.
+
+**Checks.** `tests/long_leg.py` 7 (12 checks now): from 300 m short of the end of a 26 km line she is on the next leg as soon
+as she can have sailed there, on every diagonal in both hemispheres, and with 0.7 kn setting her back along the line.
+**Proven by mutation**: 19 planted faults, the steering as it was among them (caught by 7 as well now), none by a crash. Made
+on the branch `fix/long-line-end`, from master `3cc1d4c`; nothing in the simulator or the page is changed. **Not merged: that
+waits on his word.**
+
 ## 2026-12-27 — SHE KEEPS TO THE LINE OF A LONG LEG (the simulator's steering)
 
 The reload fix merged, a look at the operator's running survey found the same waypoint number half an hour later. She was
