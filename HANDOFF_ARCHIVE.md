@@ -23,7 +23,8 @@ Four spans, after the handoffs written since:
 The reload fix merged, a look at the operator's running survey found the same waypoint number half an hour later. She was
 not stuck: she was on a line 25.7 km long. But she was 11 m to one side of it. Told of it, with the cause, and asked
 whether to fix it next, the operator answered "Fix the steering". Made on the branch `fix/long-line-steering`, in a worktree
-of its own, from master `e5e334f`. **Not merged: that waits on his word.**
+of its own, from master `e5e334f`, and committed there as `99b75cd`, through the hook with all 229 suites passing. **Merged to
+master by fast-forward and pushed at his word ("merge to master and push when the hook passes").**
 
 **The fault.** `SimVcu.tick` used three map scales on one leg. The leg was measured by `range_bearing` at the leg's middle
 latitude, her place on it at the middle of the part behind her, and the point she aims at was laid by `dest_point` with

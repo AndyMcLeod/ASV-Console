@@ -398,8 +398,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   that has not read its tide station yet moves no water** (`waterUnread`, `levelBeforeRead`): each restart had thrown the
   punch away (`tests/card_keep.js`, `tests/card_store.py`).
   **Still to come in step 4**: Edit lines, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
-- **2026-12-27: she keeps to the line of a long leg** (the operator, told of it: "Fix the steering"; on the branch
-  `fix/long-line-steering`). The simulator measured a leg with one map scale and her place on it with another. On a
+- **2026-12-27: she keeps to the line of a long leg** (the operator, told of it: "Fix the steering"; `99b75cd`,
+  merged to master from `fix/long-line-steering` at his word). The simulator measured a leg with one map scale and her place on it with another. On a
   25.7 km diagonal line she rode up to 14 m to one side: past the 5 m Buffer, and by its end past the 16 m within which
   the page counts a line as run on this hull, so the last kilometer of some long lines is missing from the record.
   `leg_place` measures a leg with one scale, and **a leg is the line straight in latitude and longitude**, as the page
