@@ -405,9 +405,22 @@
      OUT" onto two lines and "ADD TO PLAN" onto three - and Go, Search's Add to plan - while Reset beside them ran the full
      width. The Passage tab alone had this rule (a 40 px button had folded "PLAN PASSAGE"); now every tab's buttons do. */
   .ppbody > button.ctl{width:auto;align-self:stretch;}
-  /* Pattern | Bounded side by side, one switch - not two 40 px squares stacked under each other */
-  #sv_moderow .ppbtns{display:flex;flex:1;gap:2px;justify-content:flex-end;}
-  #sv_moderow .ppbtns .ctl{width:auto;flex:1;height:22px;padding:0 6px;}
+  /* THE KIND ROW: its label, then Bounded | Pattern | Search sharing the rest of one line */
+  #sv_kindrow{flex-wrap:nowrap;align-items:center;}
+  #sv_kindrow label{flex:0 0 auto;margin-right:6px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);}
+  #sv_kindrow .pptab{flex:1 1 0;}
+  #pp_tab_wpt.on{background:rgba(57,192,255,.10);border-color:#39c0ff;color:#39c0ff;}
+  /* THE SURVEY'S OWN KIND IS OUTLINED WHILE SEARCH OR WAYPOINTS SHOWS: neither Bounded nor Pattern is lit then, and a
+     press on the other one is a change of kind, which drops a punch. The outline says which press only goes back. */
+  #sv_kindrow .pptab.stands{border-style:dashed;border-color:#39c0ff;color:#39c0ff;}
+  /* THE SURVEY CARD'S HEAD HOLDS THREE BUTTONS since Waypoints stands on it, and Draw reads "Drawing area" at its
+     longest: at the head's base rules that came 13 px past the 264 px card (24 px with the card's scrollbar up), the
+     two worded buttons gave way and Draw's words folded onto two lines. So this head is set closer - its gaps, its
+     buttons' padding and letter spacing, a fold button the width of its one glyph - and its buttons never fold their
+     words. tests/path_card.js 14c holds the room, at the widest letter a monospace font has. */
+  #surveyPanel .phead{gap:4px;}
+  #surveyPanel .phead .ctl{padding:0 5px;letter-spacing:0;white-space:nowrap;}
+  #surveyPanel .phead #sv_fold{min-width:18px;}
   /* AUTO OR MANUAL, for the spacing and for the direction (2026-12-18): two small buttons beside the row's field */
   .panel .ppmode{display:flex;gap:2px;margin-left:auto;}
   #pathPanel .ppmode .ctl{width:auto;min-width:0;height:18px;padding:0 5px;font-size:10px;}
@@ -816,12 +829,19 @@
        Route rules, Waypoints and end of plan and CLR PLAN stay on the Path planning card. -->
   <div class="panel" id="surveyPanel">
     <div class="phead" id="surveyPanelHead" title="Drag to move"><span class="pptitle">Survey</span>
+      <button class="ctl small" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
       <button class="ctl small" id="sv_draw" title="Arm the chart for this tab: each click draws (the survey's corners or its area, the search datum; on Waypoints, edits). Press again, or Esc, to go back to panning.&#10;More: Operations manual 9 Planning a survey">Draw</button>
-      <button class="ctl small" id="sv_fold" title="Fold the card to its tabs, or open it again">&#9662;</button></div>
-    <div class="pptabs">
-      <button class="pptab" id="pp_tab_survey" title="Survey patterns: the plan's surveys in run order, the pattern, its area, depths, speeds, leads and turns, Punch Out&#10;More: Operations manual 9 Planning a survey">Survey</button>
+      <button class="ctl small" id="sv_fold" title="Fold the card to its head and Kind row, or open it again">&#9662;</button></div>
+    <!-- THE KIND ROW (the survey planning review of 2026-12-25, step 4): what this card plans - a BOUNDED survey, a
+         PATTERN, or a SEARCH - in place of a Survey tab with a switch inside it beside a Search tab. Bounded and
+         Pattern show the same sections (the "survey" tab, as the code still calls it) and set surveyBounded; Search
+         shows the search patterns. Waypoints, an edit of the plan and not a kind, is a button on the card's head.
+         While Search or Waypoints shows, neither Bounded nor Pattern is lit, and the survey's own kind is OUTLINED
+         (renderSurveyKind): the press that only goes back, where the other one changes the kind. -->
+    <div class="pptabs" id="sv_kindrow"><label id="sv_kind_lbl" title="What this card plans: a survey whose lines fill an area, a survey of three clicks, or a search pattern. While Search or Waypoints shows, the survey's own kind is outlined.&#10;More: Operations manual 9 Planning a survey">Kind</label>
+      <button class="pptab" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button>
+      <button class="pptab" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
       <button class="pptab" id="pp_tab_search" title="Search patterns: expanding box, sector, parallel&#10;More: Operations manual 10 Search patterns">Search</button>
-      <button class="pptab" id="pp_tab_wpt" title="The plan's waypoints: move, delete or add them&#10;More: Operations manual 9.6 Editing the plan before Upload">Waypoints</button>
     </div>
     <div class="ppbody" id="linePanel" data-tab="survey">
       <!-- THE SURVEYS IN THE PLAN (sequenced surveys, phase 2, 2026-10-02): one row per survey, in the order the plan
@@ -879,7 +899,7 @@
         #sv_steps #sv_step_go:disabled{opacity:.5;}
       </style>
       <!-- THE SURVEY TAB IN THE ORDER IT IS WORKED (the survey planning review of 2026-12-25, step 4; the operator:
-           "Sequence of user selection is unclear"): 1 AREA (Pattern or Bounded, and the area), 2 LINES (their spacing,
+           "Sequence of user selection is unclear"): 1 AREA (the area a bounded survey's lines fill), 2 LINES (their spacing,
            direction and what they work out to; Lead and turns under it), 3 LIMITS (Max depth, and where the other
            limits of a punch are set; the Survey window under it), then Punch Out and Add to plan, and last the
            surveys in the plan. Every control kept its id: the controls window relays clicks and edits BY ID. Each
@@ -896,16 +916,13 @@
         <span id="sv_step_off" style="display:none"></span>
       </div>
       <div class="pprules svsec" id="sv_sec_area">
-        <div class="pprules-head" id="sv_sec_area_head" title="Pattern or Bounded, and the area a bounded survey's lines fill: drawn here, imported, or cut into tiles. Click to fold or open.&#10;More: Operations manual 9.3 Constraining the area"><span>1 Area</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_area_head" title="The area a bounded survey's lines fill: drawn here, imported, or cut into tiles. Click to fold or open.&#10;More: Operations manual 9.3 Constraining the area"><span>1 Area</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <!-- PATTERN OR BOUNDED (Andy, 2026-10-16: "For some surveys the boundary box is critical and should have a draw mode
                or an input mode for pre-drawn surveys. Otherwise, allow the unbounded survey pattern 3 point draw
-               functionality"; asked, he chose this switch and importing a file). PATTERN is the three-click box, no area
+               functionality"; asked, he chose a switch - the Kind row's Bounded and Pattern now - and importing a file). PATTERN is the three-click box, no area
                applied - the Area row hidden, an area already drawn kept for Bounded. BOUNDED fills an area - drawn here, or
                imported - and A, B and C set only the lines' start, spacing and direction (surveySetBounded). -->
-          <div class="prow" id="sv_moderow"><label>Survey</label><span class="ppbtns">
-            <button class="ctl small" id="sv_mode_pattern" title="PATTERN: the three-click survey; nothing bounds the lines. Draw (top of the card), then click A the start corner, B the opposite corner, C the line spacing and direction.&#10;More: Operations manual 9.1 The three-click pattern">Pattern</button>
-            <button class="ctl small" id="sv_mode_bounded" title="BOUNDED: the lines fill a survey area - draw it on the chart, or import one drawn elsewhere (GeoJSON, KML or CSV). A, B and C then set only the lines' start, spacing and direction.&#10;More: Operations manual 9.3 Constraining the area">Bounded</button></span></div>
           <div class="phint" id="sv_mode_hint"></div>
           <!-- THE SURVEY AREA (was its own BND card): only ever the polygon the survey's lines are clipped to, so it
                lives with the survey. Draw arms the chart for it ("bound"); the AREA show/hide toggle came with it. -->
@@ -16391,6 +16408,7 @@ function updatePatReadout(){
   const addTxt = edSv ? "Update S" + edSv.no : "Add to plan";
   if($("#sp_add").textContent !== addTxt) $("#sp_add").textContent = addTxt;
   renderSurveyTable();
+  if(typeof renderSurveyKind === "function") renderSurveyKind();   // the Kind row follows the kind however it was set
   if(typeof renderSurveySteps === "function") renderSurveySteps();
   { const el = $("#sp_refuse");
     if(el){ el.textContent = refused ? refused.text : ""; el.style.display = refused ? "" : "none"; } }
@@ -25624,6 +25642,11 @@ function updateAisTip(e){ const tip=$("#aisTip");
 // restored ONLY if still absent; a title written mid-hover has already gone to the
 // stash (tipWatch), so the newest words come back. #aisTip stays separate: it is a canvas pointer-follower
 // over hit-tested vessels, not an attribute tip.
+// A TITLED CONTROL INSIDE A TITLED ONE - a button on a card's head, which says "Drag to move". The browser shows the
+// nearest title above the pointer, so taking one title off is not enough: with the button's stashed, the head's showed
+// under the pointer; and reached across the head, the button kept its own and the bubble said "Drag to move". So the
+// control under the pointer is the one whose words show, whichever was entered first, and the title of everything
+// that HOLDS it is stashed with it (tipOuter) and comes back with it.
 const TIP_DELAY_MS = 400, TIP_GAP = 8, TIP_MARGIN = 4;
 function tipPos(r, tw, th, ww, wh){
   const left = Math.max(TIP_MARGIN, Math.min(ww - tw - TIP_MARGIN, r.left));
@@ -25632,7 +25655,7 @@ function tipPos(r, tw, th, ww, wh){
   if(top < TIP_MARGIN) top = Math.min(wh - th - TIP_MARGIN, r.bottom + TIP_GAP);  // no room either side: best effort below
   return {left, top};
 }
-let tipTimer=null, tipEl=null, tipStash="";
+let tipTimer=null, tipEl=null, tipStash="", tipOuter=[];   // tipOuter: [element, its title] for each holder of tipEl
 // ⚠⚠ A TITLE WRITTEN WHILE THE POINTER IS ON THE ELEMENT GOES TO THE STASH, NOT TO THE
 // ELEMENT. The whole mechanism above works by REMOVING the title attribute, so a runtime
 // writer that sets it back re-arms the native tooltip under the cursor - the one thing this
@@ -25652,6 +25675,8 @@ function tipBody(text){ return String(text || "").replace(/\n+More: Operations m
 function setTip(el, text){
   if(!el) return;
   if(tipEl === el){ tipSay(text); return; }
+  const o = tipOuter.find(x => x[0] === el);       // it holds the hovered control: its words wait in the stash too
+  if(o){ o[1] = text; return; }
   el.title = text;
 }
 // The hovered control's tip has new words: they go to the stash, and to #uiTip if it is up - placed again, since a
@@ -25679,6 +25704,10 @@ function tipPlace(t, el){
 // disconnect on leave.
 const tipWatch = ("MutationObserver" in window) ? new MutationObserver(()=>{
   if(!tipEl) return;
+  for(const o of tipOuter){                        // ... and one written to what HOLDS it comes off again as well
+    const t = o[0].getAttribute("title");
+    if(t != null){ o[0].removeAttribute("title"); o[1] = t; }
+  }
   const text = tipEl.getAttribute("title");
   if(text == null) return;                         // our own removal
   tipEl.removeAttribute("title");
@@ -25690,15 +25719,25 @@ function hideUiTip(){
   if(tipWatch) tipWatch.disconnect();              // before the restore, which is not a writer
   if(tipEl){ if(tipStash && !tipEl.getAttribute("title")) tipEl.setAttribute("title", tipStash);
     tipEl=null; tipStash=""; }
+  for(const [el, text] of tipOuter){ if(text && !el.getAttribute("title")) el.setAttribute("title", text); }
+  tipOuter = [];
 }
 document.addEventListener("mouseover", e=>{
-  if(tipEl && tipEl.contains(e.target)) return;    // still inside the hovered control
+  if(tipEl && tipEl.contains(e.target)){           // still inside the hovered control ...
+    const inner = e.target.closest ? e.target.closest("[title]") : null;
+    if(!inner || inner === tipEl || !tipEl.contains(inner)) return;   // ... and not on a titled control of its own in it
+  }
+  hideUiTip();                                     // every title taken is back before the next control is looked for
   const el = e.target.closest ? e.target.closest("[title]") : null;
-  hideUiTip();
   if(!el) return;
   const text = el.getAttribute("title"); if(!text) return;
   tipEl = el; tipStash = text; el.removeAttribute("title");   // suppress the native tip
-  if(tipWatch) tipWatch.observe(el, {attributes: true, attributeFilter: ["title"]});
+  for(let p = el.parentNode; p && p.getAttribute; p = p.parentNode){   // ... and the title of everything that holds it
+    const t = p.getAttribute("title");
+    if(t){ tipOuter.push([p, t]); p.removeAttribute("title"); }
+  }
+  if(tipWatch){ tipWatch.observe(el, {attributes: true, attributeFilter: ["title"]});
+    for(const [p] of tipOuter) tipWatch.observe(p, {attributes: true, attributeFilter: ["title"]}); }
   tipTimer = setTimeout(()=>{
     if(!tipStash) return;                          // its title was cleared during the delay
     const t=$("#uiTip"); t.textContent = tipStash;   // the NEWEST words, not those it had when the hover began
@@ -29205,6 +29244,23 @@ function setSurveyCard(show, keep){
   const b = $("#surveyBtn"); if(b) b.classList.toggle("on", !!show);
   if(keep !== false) lsSet(SURVEY_SHOW_KEY, !!show);
 }
+/** THE KIND ROW. What the Survey card plans now: "bounded" or "pattern" while its survey sections show, else "search"
+ *  or "wpt" (the Waypoints button on its head). */
+function surveyKindNow(){
+  const t = pathCardTab("survey");
+  return t === "survey" ? (surveyBounded ? "bounded" : "pattern") : t;
+}
+/** A press on Bounded or Pattern (Search is a tab of the card's own, pressed through pathSelect). The switch is set
+ *  FIRST and the survey sections shown after: a card with nothing drawn arms the chart as it comes up, and it must arm
+ *  for the kind just chosen (the area for Bounded, the three clicks for Pattern), not for the one before. */
+function surveyKind(kind){
+  if(kind !== "bounded" && kind !== "pattern") return;
+  surveySetBounded(kind === "bounded");
+  pathSelect("survey");
+}
+/** The Waypoints button: the plan's waypoints for editing, and pressed again the kind the card showed before. */
+let svKindBack = "survey";
+function surveyWptToggle(){ pathSelect(pathCardTab("survey") === "wpt" ? svKindBack : "wpt"); }
 /** What the card's Draw arms for a tab: its own mode - but the Survey tab in BOUNDED with no area closed yet draws the
  *  AREA first ("bound"), the pattern's three clicks only once there is an area for its lines to fill. */
 function pathDrawMode(tab){ return tab === "survey" && surveyBounded && !boundaryActive() ? "bound" : PATH_DRAW[tab]; }
@@ -29219,17 +29275,33 @@ function surveySetBounded(on){
     if(boundaryActive() !== was) patClip = null;
     if(!on && mode === "bound") setMode("pan");
     if(on && boundaryActive()) seedPatternFromBoundary();
-    else if(on && !boundary.length && pathTab === "survey" && mode !== "bound") setMode("bound");
+    // no area closed yet, so the chart draws the AREA (pathDrawMode): armed for it when nothing is drawn at all, and
+    // taken from the pattern's three clicks when it was armed for those - a click meant for a corner of the area
+    // would otherwise set the pattern's A. The ruler, armed by the operator, is left armed while corners are kept.
+    // (pathTab: the chart is this card's. From any other tab the Kind row's press selects the survey tab next, and
+    // pathSelect arms an empty card by pathEmpty's same test - so through that press the term changes nothing; it
+    // keeps a caller that does not select the tab from taking the chart off another tab's drawing.)
+    else if(on && pathTab === "survey" && (mode === "survey" || (!boundary.length && mode !== "bound"))) setMode("bound");
     updatePatReadout(); saveMission();
     if(boundaryActive() !== was) depthSpacingAsk("bounded");   // the lines fill other water: the area, or the box again
   }
   pathRender(); render();
 }
-/** The Survey tab's switch and its words: written only when they change (the card is mirrored on every change). */
-function renderSurveyMode(){
+/** The Kind row and what follows the kind on the card: the kind lit, the survey's own kind OUTLINED while Search or
+ *  Waypoints shows (neither is lit then, and a press on the other one is a change of kind, which drops a punch: the
+ *  outline says which press only goes back), the Area row on Bounded alone, and section 1's words. Written only when
+ *  they change (the card is mirrored on every change), and wherever the pattern's readout is written (updatePatReadout):
+ *  a plan loaded, a survey brought back for an edit and a punch of every survey set the kind with no press on the row. */
+function renderSurveyKind(){
+  if(UIROLE === "controls") return;                // the chart's picture is mirrored here
   const pb = $("#sv_mode_pattern"), bb = $("#sv_mode_bounded"), panel = $("#boundPanel"), hint = $("#sv_mode_hint");
-  if(pb && pb.classList.contains("on") === surveyBounded) pb.classList.toggle("on", !surveyBounded);
-  if(bb && bb.classList.contains("on") !== surveyBounded) bb.classList.toggle("on", surveyBounded);
+  const kind = surveyKindNow(), own = surveyBounded ? "bounded" : "pattern";
+  for(const [b, k] of [[pb, "pattern"], [bb, "bounded"]]){
+    if(!b) continue;
+    if(b.classList.contains("on") !== (kind === k)) b.classList.toggle("on", kind === k);   // lit: one kind at a time
+    const stands = own === k && kind !== k;        // the survey's own kind, while the card shows something else
+    if(b.classList.contains("stands") !== stands) b.classList.toggle("stands", stands);
+  }
   const disp = surveyBounded ? "" : "none";
   if(panel && panel.style.display !== disp) panel.style.display = disp;
   const t = !surveyBounded
@@ -29239,7 +29311,11 @@ function renderSurveyMode(){
         + "The lines fill it; A, B and C then set their start, spacing and direction."
       : "The lines fill the area. Draw (top of the card) moves A, B and C - the lines' start, spacing and direction.";
   if(hint && hint.textContent !== t) hint.textContent = t;
-  renderAreaList();                                // a file's areas, under the Area row (written only when they change)
+}
+/** The Kind row, and the list of a file's areas under the Area row (written only when they change). */
+function renderSurveyMode(){
+  renderSurveyKind();
+  renderAreaList();
 }
 function pathStopDrawing(){ if(pathDrawing()) setMode("pan"); }
 function pathEscape(){ if(!pathDrawing()) return false; setMode("pan"); return true; }
@@ -29300,6 +29376,7 @@ function pathRender(){
   if(!$("#pathPanel")) return;
   const drawing = pathDrawing();
   { const k = pathCardOf(pathTab); if(cardTabKept[k] !== pathTab){ cardTabKept[k] = pathTab; lsSet(PATH_CARDS[k].key, pathTab); } }
+  { const t = pathCardTab("survey"); if(t !== "wpt") svKindBack = t; }   // where the Waypoints button goes back to
   // EACH CARD: the tab it shows lit and its body up; its Draw lit only while the chart draws for one of ITS tabs; its fold
   for(const [name, c] of Object.entries(PATH_CARDS)){
     const card = $(c.sel); if(!card) continue;
@@ -29398,7 +29475,8 @@ function pathReadings(){
   set("#sv_sec_window .pprsum", "start " + (st != null ? dateHMS(st * 1000) : "on arrival") + " · "
     + (v("#sp_dur") ? v("#sp_dur") + " h" : "its own flight"));
 }
-PATH_TABS.forEach(t => { $("#pp_tab_" + t).onclick = () => pathSelect(t); });
+PATH_TABS.forEach(t => { const b = $("#pp_tab_" + t); if(b && t !== "wpt") b.onclick = () => pathSelect(t); });   // no Survey tab: the Kind row
+$("#pp_tab_wpt").onclick = () => surveyWptToggle();
 $("#pp_draw").onclick = () => pathDraw("path");
 $("#sv_draw").onclick = () => pathDraw("survey");
 $("#pp_fold").onclick = () => { pathFold = !pathFold; lsSet(PATH_FOLD_KEY, pathFold); pathRender(); };
@@ -29456,8 +29534,8 @@ $("#bnd_list").addEventListener("click", (e) => {
 });
 $("#bnd_import").onclick = openBoundaryFile;      // (in the controls window setupUISplit opens it there - see openBoundaryFile)
 $("#bndFile").onchange = (e) => boundaryFilesPicked(e.target.files);
-$("#sv_mode_pattern").onclick = () => surveySetBounded(false);
-$("#sv_mode_bounded").onclick = () => surveySetBounded(true);
+$("#sv_mode_pattern").onclick = () => surveyKind("pattern");
+$("#sv_mode_bounded").onclick = () => surveyKind("bounded");
 $("#sp_add").onclick = async ()=>{ await commitPattern(); if(!pat.A) pathStopDrawing(); };   // added (the pattern resets): stop drawing
 $("#sp_reset").onclick = resetAsked;
 $("#sp_align").onchange = ()=>{ pat.align = parseInt($("#sp_align").value)||0; patClip=null; updatePatReadout(); render(); };
@@ -31061,6 +31139,7 @@ function uiMorph(live, next){
   for(const a of [...live.attributes]) if(!next.hasAttribute(a.name)) live.removeAttribute(a.name);
   for(const a of next.attributes) if(live.getAttribute(a.name) !== a.value) live.setAttribute(a.name, a.value);
   if(live === tipEl && !next.hasAttribute("title")) tipSay("");   // its title is stashed: no write for tipWatch to see
+  if(!next.hasAttribute("title")){ const o = tipOuter.find(x => x[0] === live); if(o) o[1] = ""; }   // ... nor a holder's
   const want = [...next.childNodes], have = [...live.childNodes];
   want.forEach((b, i)=>{ const a = have[i];
     if(!a) live.appendChild(b);
@@ -31589,7 +31668,7 @@ const lineTableEl = $("#lineTablePanel"), lineTableHead = $("#lineTablePanelHead
 const aisTableEl  = $("#aisTablePanel"),  aisTableHead  = $("#aisTablePanelHead");
 makeDraggablePanel($("#pathPanel"), $("#pathPanelHead"), {key: PATHPANEL_KEY, ignore: "#pp_draw,#pp_fold",
                                                          moved: nogoKeyClear});   // the NOGO key may stand at home again
-makeDraggablePanel($("#surveyPanel"), $("#surveyPanelHead"), {key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold",
+makeDraggablePanel($("#surveyPanel"), $("#surveyPanelHead"), {key: SURVEYPANEL_KEY, ignore: "#sv_draw,#sv_fold,#pp_tab_wpt",
                                                              moved: nogoKeyClear});
 // the NOGO key (2026-10-18) starts bottom-anchored above the cursor readout; its fold button is not a grip
 makeDraggablePanel($("#nogoKey"), $("#nogoKeyHead"), {key: NOGO_KEY_POS_KEY, unanchor: "bottom", ignore: "#nogoKeyFold"});

@@ -1511,7 +1511,8 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
            && /else if\(m\.kind==="file" && m\.id==="bnd_import" && Array\.isArray\(m\.files\)\)\{\s+importBoundaryFiles\(m\.files\.map\(/.test(split),
     outside: inputAt > 0 && !(inputAt > panelAt && inputAt < panelEnd) && /<input type="file" id="bndFile" accept="\.geojson,\.json,\.kml,\.kmz,\.csv,\.txt" multiple /.test(H),
     bound: /\$\("#bnd_import"\)\.onclick = openBoundaryFile;/.test(H) && /\$\("#bndFile"\)\.onchange = \(e\) => boundaryFilesPicked\(e\.target\.files\);/.test(H)
-           && /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveySetBounded\(false\);/.test(H) && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveySetBounded\(true\);/.test(H),
+           && /\$\("#sv_mode_pattern"\)\.onclick = \(\) => surveyKind\("pattern"\);/.test(H) && /\$\("#sv_mode_bounded"\)\.onclick = \(\) => surveyKind\("bounded"\);/.test(H)
+           && /^function surveyKind\(kind\)\{[\s\S]*?\n  surveySetBounded\(kind === "bounded"\);\r?\n/m.test(H),   // (the page has CRLF line ends in a checkout on Windows)
     imported: /import \{ parseBoundaryFile, mergeBoundaryFiles, ringAreaM2, ringMiddle, BOUNDARY_FILE_MAX_BYTES \} from "\/static\/js\/boundary_file\.js";/.test(H),
     // the list: in the Area row's panel (a bridged card: mirrored, its clicks relayed by id), its clicks delegated
     listIn: listAt > bpAt && bpAt > 0 && listAt < mmAt,
@@ -1530,7 +1531,7 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
              && /boundary = \[\]; boundaryClosed = false; boundDrag = null; patClip = null; boundaryHoles = \[\];/.test(grab("clearBoundary")),
   };
   check("5d. THE WIRING: the controls window opens the picker itself and relays nothing; the chart imports the text it is "
-        + "sent; the file input sits outside every bridged card; Import, the input and the Pattern / Bounded switch are bound; "
+        + "sent; the file input sits outside every bridged card; Import, the input and the Kind row's Bounded and Pattern are bound; "
         + "the area list sits in the Area row's card, its clicks delegated, read after the plan at startup and at Take over, redrawn with the "
         + "survey table and drawn on the chart under the card's area; Add to plan names, tags and advances; a survey's own "
         + "area put on the card ends the link, held through Punch all; Reset clears the list before the reload; an area "

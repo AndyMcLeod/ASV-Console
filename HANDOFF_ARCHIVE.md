@@ -18,6 +18,191 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — THE SURVEY CARD'S KIND ROW (step 4 of the review of bounded survey planning, its third session)
+
+The operator, 2026-12-26, the steps strip merged: "Start the Kind row". The review's proposal, and the mock-up he approved
+("Build this layout"): a row `Kind: Bounded | Pattern | Search` in place of the Survey and Search tabs. Made on the
+branch `feat/survey-kind`, in a worktree of its own, from master `30a7f73`, in two commits: the row (`670bcd3`), and
+what two independent reviews and a last read-only check found before the merge (`74e1418`): the first review of the row, the
+second of its fixes, the check of what the second changed (below). Each went through the hook, every suite passing.
+**Merged to master and pushed at his word** ("merge to master and push when the hook passes"), by a merge commit:
+master had moved while the branch was in review (the status bar's cut, the entry after this one). What the merge
+itself needed is at the end of this entry.
+
+**What is built.**
+
+- **The row** (`#sv_kindrow`, under the card's head, shown while the card is folded): the label Kind, then
+  `#sv_mode_bounded`, `#sv_mode_pattern` and `#pp_tab_search`, the three ids kept from the controls they were. The
+  Survey tab's button (`#pp_tab_survey`) and the switch row inside section 1 (`#sv_moderow`) are gone. The one the card
+  shows is lit: Bounded or Pattern only while the survey sections show (`surveyKindNow`, `renderSurveyKind`).
+- **The survey's own kind is outlined while Search or Waypoints shows** (class `stands`, a dashed outline). On the
+  card, Bounded and Pattern are the only way back from Search to the survey sections (from Waypoints its own button
+  goes back as well; off the card, the Tiles card's Show and Tile again bring them back by arming the chart for the
+  survey). The outlined one goes back and changes nothing; the other one changes the kind. The survey's own kind is
+  what the switch says, with or without an area closed.
+- **A press** (`surveyKind`): Bounded and Pattern set `surveyBounded` FIRST and then select the `survey` tab. Search is
+  a tab's press (`pathSelect`), as it always was. **What a press arms goes by the chart's tab**, not by what the card
+  shows. Where the press brings the chart to the survey - from Search or Waypoints, or from a tab of the Path planning
+  card, where the Survey card may show its survey sections all the while - a card with nothing drawn for the kind
+  pressed arms the chart for it, lit or not: the area for Bounded, the three clicks for Pattern. With the chart already
+  on the survey, Bounded pressed from Pattern with no corner dropped arms the chart for the area, as the switch did;
+  Pattern arms nothing there, and neither does a press on the kind already lit: the card's Draw does (seen in the
+  browser with the chart on the survey). The switch before the row never moved the chart's tab, so from another tab it
+  armed nothing.
+- **Waypoints is a button on the card's head** (`#pp_tab_wpt`, between the title and Draw), since it is an edit of the
+  plan and not a kind. Pressed again it goes back to what the card showed, read off the card's own tab and not the
+  chart's (`surveyWptToggle`, `svKindBack`). It becomes Edit lines in a later session.
+- **The row follows a kind that nothing pressed.** A plan loaded (the page's start, Take over, a vessel switch), a survey
+  brought back for an edit and Punch all set the kind themselves; each ends in `updatePatReadout`, which writes the row
+  (`renderSurveyKind`).
+- **Nothing else a control does has changed**: the tab names in the code (`survey`, `search`, `wpt`), the stored keys
+  and `PATH_CARDS` are as they were. A change between Pattern and Bounded still drops a punch unasked where the lines
+  change (his to change, as the handoff of step 2 says). One press does differ from before the row: Bounded pressed
+  while the chart is armed for the pattern's three clicks, an area begun and not closed, arms the area. It had left the
+  pattern's clicks armed under a card that said to drop the area's corners.
+
+**The review before the merge.** The session was set to check its work exhaustively, so the first commit was put to
+an independent review before it went to master: four reviewers (what a press does, the markup
+and layout, the checks, the words), each finding given to a second reviewer told to refute it, and a last pass for what
+none of them covered. 21 findings came back and none was refuted. The second commit answers every one:
+
+- **The way back from Search or Waypoints was not marked** (the row's doing). Neither Bounded nor Pattern was lit there,
+  so the press back was made from memory, and the wrong one changes the kind and drops a punch. The outline above is
+  the answer. What a press does was left alone.
+- **The head folded Draw's words** (the row's doing). With Waypoints beside it, Draw reading "Drawing area" folded onto
+  two lines of an 18 px button at the card's 264 px. The Survey card's head has a 4 px gap, its buttons 5 px of padding,
+  no letter spacing and `white-space:nowrap`, and its fold button is 18 px wide.
+- **A button's tip inside the head's** (older; Waypoints walked into it). The head says "Drag to move". A button
+  reached across the head showed the head's words in the bubble and kept its own title, so the browser's own tip came up
+  under the pointer too. The tooltip layer now shows the words of the control under the pointer, whichever was entered
+  first, and takes the title off everything that holds it (`tipOuter`), each put back on leave.
+- **The row was not written after a load** (older): the item above.
+- **Bounded pressed over the pattern's clicks** (older): the item above.
+- **A branch nothing called** (`surveyKind("search")`) is removed.
+- **Words** (the row's doing): section 1's tooltip named the switch; the operations manual's 9.1 step 1, 9.3.1 step 2
+  and 9.8.1, both Quick Starts' first-survey step and the README's "Using it" still sent the reader to a tab or a
+  switch; the Quick Start's map did not say where Waypoints is; the hook's advice named the wrong symptom for
+  `surveyKind`'s two calls made in the other order; three comments and three check names were stale.
+
+**The review of the fixes.** The second commit's working tree was reviewed in its turn before it was committed: three
+reviewers (the Kind row's code, the tooltip layer, the checks and the words), each finding given to a second reviewer
+told to refute it. Both readers of the page found no fault in it. Ten findings came back, none refuted, and every one
+is a check that let a fault through, or a sentence:
+
+- **Faults the new checks let through**, each shown by planting it on a copy of the page and seeing every check pass.
+  The survey's own kind read off the closed area, so that a bounded survey with no area closed outlined Pattern (1n
+  now shows Search and Waypoints over Bounded with nothing drawn and with two corners). Bounded arming the area's
+  drawing over an area already closed (1p now presses it there). The walk up the page stopping at an element with no
+  title, which is how the readouts sit in their titled strips (19i). The titles put back after the next control is
+  looked for and not before, the order before this change (19h: the hovered button gone with no mouseout). A plan load
+  that no longer reaches the row's render: 1o called the render itself (`tests/plan_save.js` 5b2 now drives the page's
+  own `loadMission`, and 1o holds that the readout's call is reached every time). A holder's title cleared during a
+  hover (19g), and an empty title above the hovered control (7b).
+- **Faults the reviewers judged unable to change anything on the page as it stands**, given checks all the same: the
+  holder's holder kept by each writer and by the mirror (19j), a browser with no MutationObserver (19k), and the fold
+  button's least width (14c).
+- **Sentences.** The hook's advice for 14c named a fold the head's buttons can no longer make. This entry said Bounded
+  and Pattern were the only way back from Waypoints. The technical manual was built before its last edit.
+
+**A check that passed here and would have failed in the main checkout.** The first commit added a term to
+`tests/boundary_file.js` 5d that ended in a bare line feed, and that suite reads the page as the checkout gives it. This
+worktree's page had LF line ends, so the hook passed it; git checks the page out with CRLF on this PC, so the suite
+would have failed in the main checkout after the merge. It was found by running the 48 suites that read the touched code
+against a copy of the page with CRLF line ends. The term takes either line end now, and four planted faults are caught
+by 5d on a page of each kind. `tests/chart_ink.js` 12b failed on that copy as well: master mended it in `53776d1`,
+after this branch was cut.
+
+**The last check.** What the second review changed was read once more before the commit, by two readers who might
+change nothing (one on the new checks, one on the new sentences), each finding again given to a second reader told to
+refute it. Twelve came back, none refuted and none a fault in the page:
+
+- **Five gaps in the new checks.** Three were places where the tooltip suite's stand-in page was unlike a browser, and
+  each let a planted fault through. Its tree ended at `<body>`, where a browser's goes on to the document, a node with
+  no attributes: a walk up that asked it for one would throw on every hover, unseen. Its checkpoint ran each observer
+  once, where a browser goes round until they rest: a watch that lost a holder's words on its second run passed. Its
+  world with no `MutationObserver` still handed the page one as a bare name: a layer that made its observer without
+  asking passed 19k. All three are as a browser has them now; a handler that throws is kept on its world, as a browser
+  reports it and goes on, and the new check 20 says it by name. The other two were in `tests/path_card.js`. 1o saw a
+  return before the readout's call only where it began a line (six other spellings passed, and so did a condition
+  opened two lines above the call), so it now drives the page's own `updatePatReadout` in eight states and wants the
+  row's render called once in each. 1p never read the card's own words with an area begun and not closed, and now does.
+- **Seven sentences**, each saying more than the code does: what a press arms (it goes by the chart's tab, above), "the
+  only way back" in this entry and over 1n (it is the only way on the card), what 1n reads over two corners (it reads
+  Waypoints there too now), which of the three setters of the kind reach the card's render, and the review document's
+  count of checks for the second review's ten. The seventh was this entry saying nothing of `tests/boundary_file.js` 5d.
+
+**Checks.** `tests/path_card.js` 1h-1p and 14c (57 checks in all): one kind at a time, the chart armed for the kind just
+chosen, a kind pressed from the other card's tab, Waypoints and its way back off the card's own tab, the row on the
+page and its bindings, the outline, the row after a kind set with no press, Bounded over the pattern's clicks, and the
+head's room worked from the stylesheet's own numbers (the base rules worked the same way do not fit, which shows the
+sum able to fail). `tests/ui_tooltips.js` 7, 7b, 10b, 19-19k and 20 (33 in all): a titled control inside a titled one,
+driven through the page's own tooltip layer and mirror. `tests/plan_save.js` 5b2 (31 in all): every load writes the
+pattern's readout after it takes the kind from the plan. `tests/doc_buttons.js` 6: the Quick Start's map names
+Waypoints on the Survey card's head. **Proven by mutation** on a sidecar copy, the baseline passing there first: 99
+mutants over the four suites, 98 caught by a failing check and none by a crash. They are 43 for the first review's
+fixes, 19 of the first commit's 21 run again against the code as it is now (the other two no longer apply), 22 for the
+second review and 15 for the last check, each round's own planted faults among them. Four more, for
+`tests/boundary_file.js` 5d, are caught on a page of each kind of line end. **The one survivor** drops
+`pathTab === "survey"` from the line in `surveySetBounded` that arms the area. `surveyKind` is that function's only
+caller and selects the survey tab next,
+where `pathSelect` arms an empty card by the same test, so through the row's press the term cannot change a result. A
+comment at the line says so, and says what the term is kept for; the second review's reader of that code agreed.
+**Four more, planted in the tooltip layer by the last check's reader, pass every check**, and each was read against
+the page and shown unable to change what it does as it stands. `setTip` ignoring empty words for a holder: none of its
+20 callers passes empty words. The watch never disconnected on leave: it returns at once for a control no longer
+hovered, a cost and nothing seen. The guard on a control inside the hovered one asking for its title in place of where
+it stands: the two differ only for a visible control with an empty title inside a titled one (the page's six empty
+titles are on hidden pills) or in a browser with no observer. The mirror forgetting a holder's words at every picture:
+the picture writes them again and the watch learns them at the same checkpoint.
+
+**Seen in a real browser** (my own console on a spare port and a headless browser; the operator's console was not
+touched).
+
+- **The head.** At the card's 264 px with its scrollbar up (10 px) and Draw reading "Drawing area": SURVEY 53.6 px,
+  WAYPOINTS 61.5, DRAWING AREA 78 and the fold button 18, each on one line of an 18 px button, nothing past the head's
+  edge. With no scrollbar the title has 10 px more.
+- **The outline.** On Search and on Waypoints the survey's own kind has a dashed border in the card's blue and the
+  other kind is plain; lit, its border is solid. Pressed, the outlined kind brought the survey sections back.
+- **The tips.** On the head the bubble said "Drag to move". On Waypoints, on Draw and on the fold button it said each
+  one's own words, whether the button was reached across the head or from outside it, and while the pointer was on a
+  button neither the button nor the head carried a title. Every title was back when the pointer left. In the controls
+  window the same, held for 8 s while eight pictures of the card came over: the bubble never came down in 161 samples
+  and no title was on the head or the button at any of them, though the mirror wrote one to each eight times.
+- **Bounded over the pattern's clicks.** Two corners dropped, Pattern pressed, the card's Draw pressed (the chart said
+  DRAWING SURVEY PATTERN), Bounded pressed: the chart said DRAWING SURVEY AREA.
+- **A load.** A plan saved Bounded and the page loaded again: Bounded lit and the Area row shown with nothing pressed.
+  The same with the card left on Waypoints: Waypoints lit, Bounded outlined, and Waypoints pressed again showed the
+  survey sections.
+- **A closed area, loaded again.** Four corners clicked on the chart and the first clicked again, the console holding
+  the area closed: after a load Bounded was lit, nothing outlined, the Area row shown and the chart not armed. Search
+  over it outlined Bounded, the outlined kind went back and armed nothing, and the page raised no error.
+
+**Not checked in a browser**: the row pressed in the controls window by a real mouse (clicks there are relayed by id,
+and every button has one); any font but this PC's (the head's sum in 14c is worked at a wider letter than it has);
+and the cases the second review's checks drive (a hovered button taken away under the pointer, a readout in its
+strip), which are driven through the page's own code over a small DOM and not in a browser.
+
+**The documents.** The operations manual (the Kind row and its outline in 9.1; 9.1 step 1; 9.3.1 step 2; 9.8.1), both
+Quick Starts (the first survey's step, and the map's Survey card row), the technical manual (the Kind row's paragraph, a
+paragraph on a tip inside a tip, four suite notes), the README and the hook's advice for four suites. The manuals
+still say "the Survey tab" for the card on Bounded or Pattern, and say so once, and one banner on the page still says
+"Waypoints tab"; the sweep of those is the "one word for one thing" item. Three figures re-made with each commit:
+`chart-window.jpg`, `path-planning-survey.png`, `controls-window.jpg`.
+
+**Still to come in step 4**: a Survey kn control on the Limits section; the Waypoints button as Edit lines; the pattern
+kept through a reload (S7); a new area given a new pattern (S9); one word for one thing; a question asked in a window
+answered in that window (S1).
+
+**The merge.** Made in a fresh checkout of master, where the page has the CRLF line ends a checkout gives it on this PC,
+so the hook judged the files as the main checkout holds them. Git joined the page, the hook, the README and the builders
+by itself. By hand: this file and the project guide, where each side had an entry at the same place and both are kept;
+the documents and their PDFs, rebuilt from the merged builders; and `chart-window.jpg`, made again on the merged page,
+since each side's own copy showed the other's part of the window as it had been. The merged tree was read before the
+commit by two readers who might change nothing, one on the page, its checks and the hook, one on the documents and the
+words, and each was followed by a second reader looking for what the first had missed: neither side makes the other
+wrong. They did see one thing the status bar's cut had left: the technical manual (twice) and the README (once) still
+say "the TIME pill", a pill with no label now. It is for the "one word for one thing" sweep.
+
 ## 2026-12-26 — THE STATUS BAR CUT TO ONE LINE ON A 1,536 PX SCREEN
 
 The operator, 2026-12-26, asked "Do you want me to cut the bar down so it fits one line on the 1,536 px screen?": "Yes,

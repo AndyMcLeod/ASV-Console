@@ -149,7 +149,9 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // it asks which has the focus: none here, but in 14g.
   const document = { activeElement: null };
   const updateSpeedNote = () => {}, bufferFloor = (b) => b, updateLeadNote = () => {};
-  const updateEaseNote = () => {}, updatePatReadout = () => {}, render = () => {};
+  // (the pattern's readout, which writes the Survey card's Kind row: what the kind was when a load wrote it - 5b2)
+  const readouts = [];
+  const updateEaseNote = () => {}, updatePatReadout = () => { readouts.push(surveyBounded); }, render = () => {};
   // loadMission asks floorFollows after its Min depth (2026-11-09): the REAL one, which with no chart here (nogo has no
   // features) rebuilds nothing - tests/min_depth_floor.js 18 is its subject.
   // eslint-disable-next-line no-eval
@@ -264,7 +266,8 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   // Bounded exactly when its area was closed, which is when an area applied then.
   const AREA = [{ lat: 43, lon: -70.7 }, { lat: 43, lon: -70.69 }, { lat: 43.005, lon: -70.69 }];
   const sent5b = calls[0] && calls[0].body ? calls[0].body.survey_bounded : "(no save)";
-  const boundedOf = async (plan) => { await load(plan); return page.get().surveyBounded; };
+  const rd5 = [];                     // (5b2: the kind as each load's readout found it)
+  const boundedOf = async (plan) => { const n = readouts.length; await load(plan); rd5.push(readouts.slice(n)); return page.get().surveyBounded; };
   const b5 = {
     savedTrue: await boundedOf({ waypoints: [], lines: [], survey_bounded: true }),
     savedFalseWithArea: await boundedOf({ waypoints: [], lines: [], survey_bounded: false, boundary: AREA, boundary_closed: true }),
@@ -277,6 +280,18 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
         () => sent5b === false && b5.savedTrue === true && b5.savedFalseWithArea === false && b5.oldClosed === true
               && b5.oldOpen === false && b5.oldNone === false,
         () => JSON.stringify({ sent5b, b5 }));
+
+  // 5b2. ... AND THE CARD IS WRITTEN FOR THE KIND THE LOAD SET (the review of the Kind row, 2026-12-26). The Kind row -
+  // Bounded or Pattern lit, the Area row shown or hidden - is written from the pattern's readout, and a load presses
+  // nothing: without the readout at its end, or with it written before the kind is taken from the plan, a plan saved
+  // Bounded stood with Pattern lit and its Area row hidden until some press. Each of 5b's five loads writes it, and
+  // the last time it does the kind is the plan's.
+  const last5 = rd5.map((r) => (r.length ? r[r.length - 1] : "not written"));
+  check("5b2. ... and every load writes the pattern's readout AFTER the kind is taken from the plan, so the Survey card's "
+        + "Kind row is written for the plan just loaded with nothing pressed",
+        () => JSON.stringify(last5) === JSON.stringify([true, false, true, false, false]),
+        () => "the kind at each load's last readout: " + JSON.stringify(last5) + ", written " + rd5.map((r) => r.length).join("/")
+            + " times (5b's loads: saved Bounded, saved Pattern with an area, old and closed, old and open, old with none)");
 
   // 5c. THE AREA'S HOLES RIDE THE PLAN (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at
   // holes"): the save carries `boundary_holes` as the page holds them; a load takes them for a closed area - none for an
