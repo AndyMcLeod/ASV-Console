@@ -49,8 +49,12 @@ set back.
 **Checks.** `tests/long_leg.py` 7 (12 checks now): from 300 m short of the end of a 26 km line she is on the next leg as soon
 as she can have sailed there, on every diagonal in both hemispheres, and with 0.7 kn setting her back along the line.
 **Proven by mutation**: 19 planted faults, the steering as it was among them (caught by 7 as well now), none by a crash. Made
-on the branch `fix/long-line-end`, from master `3cc1d4c`; nothing in the simulator or the page is changed. **Not merged: that
-waits on his word.**
+on the branch `fix/long-line-end`, from master `3cc1d4c`, and committed there as `70a274a`, through the hook with all 229
+suites passing; nothing in the simulator or the page is changed. **Not merged: that waits on his word.**
+
+**That night's run is watched at his word** ("Watch her tonight"), by a script of mine and not by the console: held for more
+than five minutes at one of those three ends, she is sent Pause and then Start. A command of its is in the log with src
+`claude` and the reason.
 
 ## 2026-12-27 — SHE KEEPS TO THE LINE OF A LONG LEG (the simulator's steering)
 
