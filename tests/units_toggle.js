@@ -330,7 +330,8 @@ check("12. the AIS card still reads nm ALWAYS — its own earlier decision, not 
 check("15. the pill names the SYSTEM - METRIC for km, SAE for nm - from the same stored value (a preference saved before "
       + "reads the same), and the page writes it through unitLabel at the click, at the other window's echo and at startup",
   () => unitLabel("km") === "METRIC" && unitLabel("nm") === "SAE" && unitLabel("garbage") === "METRIC"
-        && /<span class="k">UNITS<\/span><b id="p_units">METRIC<\/b>/.test(H)
+        // (the pill carries no label since the bar was cut to one line: its tooltip names it)
+        && /id="unitsPill"[^>]*title="The display units: [^"]*"><b id="p_units">METRIC<\/b>/.test(H)
         && /el\.textContent = unitLabel\(adopted\);/.test(H) && /el\.textContent = unitLabel\(distUnit\(\)\);/.test(H)
         && !/p_units"\)[^\n]*toUpperCase\(\)/.test(H),
   () => unitLabel("km") + " / " + unitLabel("nm"));

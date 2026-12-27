@@ -477,9 +477,16 @@ check("12b. ⚠ AND THE SURVEY CLIP SEES THEM TOO. punchOut builds its OWN keep-
       // folds have to precede the spreads that make koClip and koTurn.
       () => {
         // "punchOut(" WITH ITS PAREN: "async function punchOutPressed" (2026-11-06) comes first in the page, and the bare
-        // name sliced that instead. 11000: the window reaches past channelSpanKeepouts, 8 k into punchOut since 2026-11-20.
-        const po = H.slice(H.indexOf("async function punchOut("),
-                           H.indexOf("async function punchOut(") + 11000);
+        // name sliced that instead.
+        // THE WHOLE FUNCTION, to its own closing brace, as the later checks of this suite slice one. A count of
+        // characters is not used: it runs out as punchOut grows, and sooner where the page has CRLF line ends than where
+        // it has LF. At 11,000 the count stopped 80 short of channelSpanKeepouts with CRLF and reached it with LF, so one
+        // commit passed in one checkout and failed in the next.
+        // PROVEN BY MUTATION, 2026-12-26: seven mutants of the two builds and the two folds (either fold gone, the folds
+        // after the channel rule, before the builds, outside punchOut, a fold handed the model's features, the turn model
+        // built at the coverage window), each run with CRLF and with LF line ends, and each caught here.
+        const punchOutAt = H.indexOf("async function punchOut(");
+        const po = H.slice(punchOutAt, H.indexOf("\n}", punchOutAt));
         // (both at the level the punch is CUT at, since 2026-11-06: a clearing's held water - tests/auto_clear.js)
         // (2026-11-20, the survey window phase 3 review: the coverage's window is `drCov` - `dr` itself for every
         //  survey but a Plan B, whose Max depth is anchored at its first plan's cut: min_depth_floor 17b pins that)

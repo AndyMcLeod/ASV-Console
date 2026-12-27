@@ -1,12 +1,16 @@
-// tests/status_bar.js - the status bar is one line where the window has room and two where it has not, and nothing in
-// it moves sideways as the numbers change.
+// tests/status_bar.js - the status bar is one line on a 1,536 px screen and two where the window has not the room, and
+// nothing in it moves sideways as the numbers change.
 //
-// The operator, 2026-12-25: "Compress ASV Status bar to one line if possible." The bar is a wrapping row of its two
-// groups now. Side by side they need the group's width and the readouts' 712 px: about 1,710 px with one station
-// window's pill showing, about 1,870 with all three, more with a warning up. In a narrower window the readouts go down
-// a line as one block, packed from the right as before, so their place across the window is the same on either line.
-// Measured live (scratch 8798): at 1,920 px one line, the bar 40 px tall; at 1,536 px two lines, 67 px, the readouts'
-// right edge 14 px from the window's on both; at 700 px each group wraps inside itself, as it always did.
+// The operator, 2026-12-25: "Compress ASV Status bar to one line if possible."; and 2026-12-26, asked whether to cut the
+// bar's content until it fits his 1,536 px screen: "Yes, cut it to one line". The bar is a wrapping row of its two
+// groups. Side by side, the bar's padding counted, they are 1,474 px on a page just opened (the Controls pill and the
+// three station windows' pills standing), 1,488 with a controls window open ("⇄ Cards here") and 1,531 with its cards
+// brought to the chart ("⇄ Cards to Controls"); more with a warning up. In a narrower window the readouts go down a
+// line as one block, packed from the right as before, so their place across the window is the same on either line.
+// What was cut to get there: the bar's name ("ASV Status"), the POS, UNITS and TIME labels, the two pickers' width
+// (each was as wide as its longest row) and 2 px from each side of every pill and from every gap.
+// Measured live (scratch 8799, at 125% scaling): at 1,536 px one line, the bar 39 px tall; at 1,366 px two lines,
+// 65 px; the readouts' right edge 14 px from the window's on both.
 //
 // What it was, and why it had two lines (2026-10-14):
 //
@@ -18,10 +22,13 @@
 // It was ONE wrapping row - the group, a spacer, the readouts - so nearly every screen broke it inside the readouts, and
 // the break moved whenever a width did. Now:
 //   1   ONE WRAPPING ROW OF TWO GROUPS: the console's from the left, the readouts' from the right and able to go down a
-//       line; no spacer; (1b) driven - which line each group is on at a window's width;
+//       line; no spacer; (1b) the bar added up from its own rules - its padding, its gaps, each pill's padding, each
+//       readout's width, each picker's - holds one line at 1,536 px with every pill that stands without a warning;
+//       (1c) the two pickers at a fixed width, each showing enough of the choice to tell the shipped ones apart;
 //   2   THE GROUP (the upper row in a narrow window): the console's group in its order, the warnings that come and go LAST (five of them since 2026-12-12) - none of the readouts;
 //   3   THE READOUTS (the lower row in a narrow window): the five in their order, nothing else (her speed, heading, course, pitch and roll are
-//       the Navigation card's and the energy pill the Engineering card's: tests/status_cards.js);
+//       the Navigation card's and the energy pill the Engineering card's: tests/status_cards.js); the position, the
+//       units and the time with no label, each named by its tooltip;
 //   4   EVERY CHANGING VALUE AT A FIXED WIDTH, AT ITS LONGEST: each value's min-width (ch) is at least the longest text
 //       its writer can put there - derived from the code that writes it (the position and distance formatters run, the
 //       console's link modes and states, autonomy labels and route cap read from asv_console.py, the clock's format) -
@@ -49,6 +56,17 @@
 //   POS, SOG, HOME→, WPT, TIME, the link's words, the autonomy word each too narrow -> 4 (seven mutants)
 //   the speed written in a longer format -> 4  the bar's padding grown to 26 px (about 107 px tall) -> 5
 // (a padding of 20 px - about 95 by the estimate, 89 in fact - still clears 96, so it is not a fault)
+//
+// PROVEN BY MUTATION, the cut to one line (2026-12-26) - 24 sidecar mutations RUN, 24/24 caught, each by a check named:
+//   a pill's padding 5 or 6 px a side -> 1b, 1c (two)          the groups' gap, the items' gap 6 px -> 1b (two)
+//   a picker as wide as its longest row again -> 1b, 1c (two)  the port picker 150 px wide -> 1b; 100 px -> 1c
+//   the vessel picker 150 px (two vessels read alike), 176 px (a sonar's model number cut) -> 1c (two)
+//   a picker cut with no ellipsis -> 1c (two)                  the bar's name back -> 1b, 2
+//   the POS, TIME or UNITS label back -> 1b, 3 (three; UNITS tests/units_toggle.js 15 too)
+//   the position's or the time's tooltip gone -> 3 (two)       the units pill's tooltip not naming it -> 3
+//   the time two characters wider -> 1b                        the bar's own padding 20 px a side -> 1b
+//   the bar not wrapping -> 1, 1b, 5                           the readouts packed from the left -> 1, 1b
+//   a label's gap to its value 8 px -> 1b
 //
 // PROVEN BY MUTATION, 2026-12-06 (the fixes of the b664da5 review's findings A-M, and of their own review; Andy,
 // 2026-12-06: "Yes, fix them") - 8 mutations RUN against this suite, each one change in a scratch clone of the tree
@@ -89,7 +107,7 @@ function check(name, cond, detail) {
   console.log((ok ? "  ok   " : "  FAIL ") + name + (note ? "   [" + note + "]" : ""));
   if (!ok) fails++;
 }
-console.log("The status bar is one line where the window has room, and nothing in it moves sideways:");
+console.log("The status bar is one line on a 1,536 px screen, and nothing in it moves sideways:");
 
 // the bar's markup: from its opening tag to the controls that follow it
 const bar = H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'));
@@ -113,29 +131,95 @@ const idsIn = (html) => [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
               && /display:flex/.test(r) && !/class="spacer"/.test(bar),
         () => JSON.stringify({ top, g, l, rows: (bar.match(/class="tbrow /g) || []).length, spacer: /class="spacer"/.test(bar) }));
 
-  // 1b. DRIVEN: the bar's rules laid out by the browser's own wrapping rule for a row - a group goes on the line while
-  // it fits beside what is there, else on the next - for the two groups' measured widths. (The rules above decide
-  // which of these a browser does; this shows what the operator gets from them, and what the old column gave.)
-  const PAD = +((/padding:\d+px (\d+)px/.exec(top) || [])[1]), GAP = +((/gap:(\d+)px/.exec(top) || [])[1]);
+  // 1b. THE BAR ADDED UP FROM ITS OWN RULES, and laid out by the browser's wrapping rule for a row: a group goes on
+  // the line while it fits beside what is there, else on the next. What is INSIDE an item's padding is a fact of the
+  // font (measured live, scratch 8799: Consolas at 11 px, 6.048 px a character) or a width the page's rules give (a
+  // readout's value at its fixed width in characters, a picker's width). The padding, the gaps and the bar's own
+  // padding are read from the rules. So a rule put back - a wider pill, a wider gap, a picker as wide as its longest
+  // row, a label, the bar's name - makes the bar added up here wider, and this check says whether it still holds one
+  // line. (A pill's border is counted at its full 1 px a side. At 125% scaling a browser draws 0.8, so the page
+  // measured 1,474 px where this adds up to 1,479.)
+  const num = (re, s) => +((re.exec(s) || [])[1]);
+  const pillCss = css(".topbar .tbrow .pill") || "";
+  const PAD = num(/padding:\d+px (\d+)px/, top);                      // the bar's own, each side
+  const GAP = num(/gap:\d+px (\d+)px/, top);                          // between the two groups on one line
+  const ITEM_GAP = num(/gap:\d+px (\d+)px/, r);                       // between two items of a group
+  const PILL_PAD = num(/padding:\d+px (\d+)px/, pillCss);             // a pill's, each side
+  const LABEL_GAP = num(/gap:(\d+)px/, pillCss);                      // a pill's label to its value
+  const CH_PX = 6.048, CH10_PX = 5.498;          // a character of the bar's 11 px font, and of the autonomy word's 10 px
+  const BORDER_PX = 2, DOT_PX = 8;               // a pill's border, both sides; the link's dot
+  const minCh = (id) => num(new RegExp("#" + id + "\\{[^}]*min-width:(\\d+(?:\\.\\d+)?)ch"), H);
+  const pickerRule = (id) => num(new RegExp("#" + id + "\\{width:(\\d+)px;"), H);
+  // what is inside a picker left as wide as its longest row (measured before the pickers were given a width)
+  const PICKER_WIDEST_PX = { portSel: 183.6, vesselSel: 213.2 };
+  const pickerPx = (id) => pickerRule(id) > 0 ? pickerRule(id) : PICKER_WIDEST_PX[id] + 2 * PILL_PAD + BORDER_PX;
+  // a label's width (9 px capitals, measured), for whichever labels the markup gives
+  const LABEL_PX = { "POS": 16.5, "HOME→": 27.5, "WPT": 16.5, "UNITS": 27.5, "TIME": 22 };
+  const labelOf = (id) => (new RegExp('<span class="k">([^<]*)</span><b id="' + id + '"').exec(row2) || [])[1] || null;
+  const boxPx = (insidePx) => insidePx + 2 * PILL_PAD + BORDER_PX;
+  const readoutPx = (id) => boxPx((labelOf(id) ? LABEL_PX[labelOf(id)] + LABEL_GAP : 0) + minCh(id) * CH_PX);
+  // what is inside the pills whose words are fixed (measured): the controls window's three, and the station windows'
+  const WORDS_PX = { "▶ Playback": 63.9, "⏏ Controls": 62.0, "⇄ Cards here": 76.1, "⇄ Cards to Controls": 118.5,
+                     "⏏ Tide": 37.8, "⏏ Weather": 55.9, "⏏ Current": 55.9 };
+  const NAME_PX = 89.7;                          // the bar's name, "ASV Status", where the markup still has it
+  /** The console's group with one of the controls window's three pills standing, and the three station windows'. */
+  const groupPx = (controlsPill) => {
+    const items = [pickerPx("portSel"), pickerPx("vesselSel"), boxPx(DOT_PX + LABEL_GAP + minCh("linktext") * CH_PX),
+                   boxPx(minCh("autonomy") * CH10_PX), boxPx(WORDS_PX["▶ Playback"]), boxPx(WORDS_PX[controlsPill]),
+                   boxPx(WORDS_PX["⏏ Tide"]), boxPx(WORDS_PX["⏏ Weather"]), boxPx(WORDS_PX["⏏ Current"])];
+    if (/class="brand"/.test(bar)) items.unshift(NAME_PX);
+    return items.reduce((a, b) => a + b, 0) + (items.length - 1) * ITEM_GAP;
+  };
+  const READOUTS = ["p_pos", "p_home", "p_wpt", "p_units", "p_time"];
+  const livePx = READOUTS.map(readoutPx).reduce((a, b) => a + b, 0) + (READOUTS.length - 1) * ITEM_GAP;
+  /** The bar's width on one line: the group (and a warning pill `warningPx` inside its padding, if one), the readouts. */
+  const barWidth = (controlsPill, warningPx) => groupPx(controlsPill) + (warningPx ? ITEM_GAP + boxPx(warningPx) : 0)
+                                                 + GAP + livePx + 2 * PAD;
   const wraps = /flex-wrap:wrap/.test(top) && !/flex-direction:column/.test(top);
   const fromRight = /margin-left:auto/.test(l);
-  /** Which line each group is on, and where the readouts' right edge is, in a window `win` px wide. */
-  const layout = (win, groupPx, livePx) => {
-    const room = win - 2 * PAD;
-    const oneLine = wraps && groupPx + GAP + livePx <= room;
-    const liveLine = oneLine ? 1 : 2;
-    const liveRight = fromRight ? win - PAD : (oneLine ? PAD + groupPx + GAP + livePx : PAD + Math.min(livePx, room));
-    return { lines: liveLine, liveRight };
+  /** Which line the readouts are on, and where their right edge is, in a window `win` px wide. */
+  const layout = (win, controlsPill, warningPx) => {
+    const oneLine = wraps && barWidth(controlsPill, warningPx) <= win;
+    return { lines: oneLine ? 1 : 2, liveRight: fromRight ? win - PAD : (oneLine ? win - PAD : PAD + Math.min(livePx, win - 2 * PAD)) };
   };
-  const GROUP_PX = 974, LIVE_PX = 712;            // measured: the group with one station window's pill, the five readouts
-  const wide = layout(1920, GROUP_PX, LIVE_PX), laptop = layout(1536, GROUP_PX, LIVE_PX), warned = layout(1920, GROUP_PX + 181, LIVE_PX);
-  const edge = layout(GROUP_PX + GAP + LIVE_PX + 2 * PAD, GROUP_PX, LIVE_PX), under = layout(GROUP_PX + GAP + LIVE_PX + 2 * PAD - 1, GROUP_PX, LIVE_PX);
-  check("1b. ONE LINE WHERE THE TWO GROUPS FIT SIDE BY SIDE, TWO WHERE THEY DO NOT, the readouts' right edge at the same "
-        + "place on either: one line at 1,920 px, with a 181 px warning up too; two at 1,536 px; and the change at the "
-        + "pixel the groups, the gap and the bar's padding add up to",
-        () => PAD > 0 && GAP > 0 && wide.lines === 1 && warned.lines === 1 && laptop.lines === 2 && edge.lines === 1 && under.lines === 2
-              && wide.liveRight === 1920 - PAD && laptop.liveRight === 1536 - PAD && under.liveRight === edge.liveRight - 1,
-        () => JSON.stringify({ PAD, GAP, wide, warned, laptop, edge, under, needs: GROUP_PX + GAP + LIVE_PX + 2 * PAD }));
+  const SCREEN = 1536;                           // the operator's: 1,920 px at 125% scaling
+  const opened = layout(SCREEN, "⏏ Controls"), split = layout(SCREEN, "⇄ Cards here"), swapped = layout(SCREEN, "⇄ Cards to Controls");
+  const laptop = layout(1366, "⏏ Controls"), wide = layout(1920, "⇄ Cards to Controls", 160.7), warned = layout(SCREEN, "⏏ Controls", 160.7);
+  const needs = barWidth("⏏ Controls");
+  const edge = layout(Math.ceil(needs), "⏏ Controls"), under = layout(Math.ceil(needs) - 1, "⏏ Controls");
+  check("1b. ONE LINE ON A 1,536 PX SCREEN, the bar added up from its own rules: with the three station windows' pills "
+        + "standing and whichever of the controls window's three - Controls, Cards here, Cards to Controls; two lines at "
+        + "1,366 px, and at 1,536 with a warning up (LAST RECORDING CUT SHORT, 161 px inside); one at 1,920 px with it; "
+        + "the change at the pixel the rules add up to; and the readouts' right edge at the same place on either line",
+        () => PAD > 0 && GAP > 0 && ITEM_GAP > 0 && PILL_PAD > 0 && LABEL_GAP > 0 && READOUTS.every((id) => minCh(id) > 0)
+              && opened.lines === 1 && split.lines === 1 && swapped.lines === 1 && laptop.lines === 2 && warned.lines === 2
+              && wide.lines === 1 && edge.lines === 1 && under.lines === 2
+              && opened.liveRight === SCREEN - PAD && laptop.liveRight === 1366 - PAD && under.liveRight === edge.liveRight - 1,
+        () => JSON.stringify({ PAD, GAP, ITEM_GAP, PILL_PAD, LABEL_GAP, group: Math.round(groupPx("⏏ Controls") * 10) / 10,
+                               readouts: Math.round(livePx * 10) / 10,
+                               bar: ["⏏ Controls", "⇄ Cards here", "⇄ Cards to Controls"].map((p) => Math.round(barWidth(p) * 10) / 10),
+                               lines: [opened.lines, split.lines, swapped.lines, laptop.lines, warned.lines, wide.lines] }));
+
+  // 1c. THE TWO PICKERS. A picker is as wide as its longest row whatever is chosen unless a rule says otherwise: the
+  // port's "+ Save this view as a port…" made it 198 px, the vessel's longest name 227. Each has a width now, and shows
+  // the start of the choice: all of a name that fits, else the characters that fit less one, and an ellipsis.
+  const ARROW_PX = 20.03;                        // a picker's arrow (measured: a row of 16 characters made one 130.4 px at 6 px a side)
+  const showsCh = (id) => Math.floor((pickerRule(id) - 2 * PILL_PAD - BORDER_PX - ARROW_PX) / CH_PX);
+  const saidAs = (name, n) => [...name].length <= n ? name : [...name].slice(0, Math.max(0, n - 1)).join("") + "…";
+  const portNames = JSON.parse(fs.readFileSync(path.join(APP, "ports.default.json"), "utf8")).ports.map((p) => p.name);
+  const vesselNames = fs.readdirSync(path.join(APP, "vessels")).filter((f) => f.endsWith(".json")).sort()
+    .map((f) => JSON.parse(fs.readFileSync(path.join(APP, "vessels", f), "utf8")).name);
+  const portsSaid = portNames.map((n) => saidAs(n, showsCh("portSel"))), vesselsSaid = vesselNames.map((n) => saidAs(n, showsCh("vesselSel")));
+  const ellipsis = (id) => new RegExp("#" + id + "\\{width:\\d+px;text-overflow:ellipsis;\\}").test(H);
+  check("1c. THE TWO PICKERS AT A FIXED WIDTH, each showing the start of the choice and an ellipsis where it is cut: the "
+        + "port picker shows every shipped port's name whole, and the vessel picker enough of every shipped vessel's "
+        + "name to tell it from the others, the sonar's model number whole",
+        () => pickerRule("portSel") > 0 && pickerRule("vesselSel") > 0 && ellipsis("portSel") && ellipsis("vesselSel")
+              && portNames.length >= 2 && portsSaid.every((s, i) => s === portNames[i])
+              && vesselNames.length >= 4 && new Set(vesselsSaid).size === vesselNames.length
+              && vesselNames.every((n, i) => (n.match(/EM\d+/g) || []).every((model) => new RegExp(model + "(?!\\d)").test(vesselsSaid[i]))),
+        () => JSON.stringify({ port: pickerRule("portSel") + " px, " + showsCh("portSel") + " characters", portsSaid,
+                               vessel: pickerRule("vesselSel") + " px, " + showsCh("vesselSel") + " characters", vesselsSaid }));
 }
 
 // ── 2-3. what each row holds ──────────────────────────────────────────────────────────
@@ -149,17 +233,27 @@ const MOVED = ["p_sog", "p_hdg", "p_cog", "p_pitch", "p_roll", "battPill", "p_ba
   const ids = idsIn(row1), at = (id) => ids.indexOf(id);
   check("2. THE UPPER ROW: the console's group in its order - port, vessel, link, autonomy, Playback, Controls, the station "
         + "windows - and the warnings that come and go (build, disk, supervisor, the recording, the recording before "
-        + "this one) LAST, so one showing moves nothing; none of the readouts",
-        () => JSON.stringify(ids) === JSON.stringify(GROUP) && /class="brand"/.test(row1) && /href="\/playback"/.test(row1)
+        + "this one) LAST, so one showing moves nothing; none of the readouts, and the bar's name no longer on it",
+        () => JSON.stringify(ids) === JSON.stringify(GROUP) && !/class="brand"/.test(bar) && !/ASV<\/b>/.test(bar)
+              && row1.indexOf('<select id="portSel"') === row1.indexOf("<", 1) && /href="\/playback"/.test(row1)
               && at("curWin") < at("buildPill") && LIVE.every((id) => !ids.includes(id)),
         () => JSON.stringify(ids));
 }
-check("3. THE LOWER ROW: the five readouts, in their order - POS, HOME→, WPT, the distance unit, TIME - and nothing else: "
-      + "her speed, heading, course, pitch and roll and the energy pill are on no row of the bar, and each is still in the "
-      + "page once",
-      () => JSON.stringify(idsIn(row2)) === JSON.stringify(LIVE) && MOVED.every((id) => !idsIn(bar).includes(id))
-            && MOVED.every((id) => H.split('id="' + id + '"').length === 2),
-      () => JSON.stringify(idsIn(row2)));
+{
+  // the label each readout's pill carries, and the tooltip of each pill that carries none
+  const labels = [...row2.matchAll(/<span class="k">([^<]*)<\/span>/g)].map((m) => m[1]);
+  const tipOf = (id) => (new RegExp('<div class="pill"[^>]*title="([^"]*)"[^>]*><b id="' + id + '"').exec(row2) || [])[1] || "";
+  check("3. THE LOWER ROW: the five readouts, in their order - the position, HOME→, WPT, the units, the time - and nothing "
+        + "else: her speed, heading, course, pitch and roll and the energy pill are on no row of the bar, and each is still "
+        + "in the page once; HOME→ and WPT carry their labels, and the position, the units and the time carry none, each "
+        + "named by its pill's tooltip",
+        () => JSON.stringify(idsIn(row2)) === JSON.stringify(LIVE) && MOVED.every((id) => !idsIn(bar).includes(id))
+              && MOVED.every((id) => H.split('id="' + id + '"').length === 2)
+              && JSON.stringify(labels) === JSON.stringify(["HOME→", "WPT"])
+              && /^Her position: latitude, then longitude\.$/.test(tipOf("p_pos")) && /^The display units: click to switch /.test(tipOf("p_units"))
+              && tipOf("p_time") === "Local time · UTC",
+        () => JSON.stringify({ ids: idsIn(row2), labels, tips: [tipOf("p_pos"), tipOf("p_units").slice(0, 40), tipOf("p_time")] }));
+}
 
 // ── 4. fixed widths, at their longest ───────────────────────────────────────────────────
 {

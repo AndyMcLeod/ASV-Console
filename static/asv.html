@@ -18,12 +18,17 @@
   #map.drag{cursor:grabbing;}
   #tiles img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;image-rendering:auto;}
   #overlay{position:absolute;inset:0;pointer-events:none;}
-  /* ONE LINE WHERE THE WINDOW HAS ROOM FOR IT (the operator, 2026-12-25: "Compress ASV Status bar to one line if
-     possible."). The bar is a wrapping row of its two groups: the console's group from the left, the readouts from
-     the right. Side by side they need the group's width and the readouts' 712 px: about 1,720 px with one station
-     window's pill, about 1,870 with all three. In a narrower window the readouts go DOWN a line as one block, still
-     packed from the right, so their lateral place is the same on either line; that is the two lines the bar had
-     always, and the rest of this note is why it had them.
+  /* ONE LINE ON A 1,536 PX SCREEN (the operator, 2026-12-25: "Compress ASV Status bar to one line if possible."; and
+     2026-12-26, asked whether to cut the bar's content until it fits that screen: "Yes, cut it to one line"). The bar
+     is a wrapping row of its two groups: the console's group from the left, the readouts from the right. Side by
+     side, the bar's padding counted, they are 1,474 px on a page just opened (the Controls pill and the three station
+     windows' pills standing), 1,488 with a controls window open ("⇄ Cards here") and 1,531 with its cards brought to
+     the chart ("⇄ Cards to Controls"). What was cut to get there: the bar's name ("ASV Status"; the window's tab
+     says which page it is), the POS, UNITS and TIME labels (each value says what it is, and its tooltip names it), the two
+     pickers' width (fixed, below), and 2 px from each side of every pill and from every gap. A WARNING pill is more
+     than the room left at 1,536 px, and a narrower window has less: the readouts then go DOWN a line as one block,
+     still packed from the right, so their lateral place is the same on either line; that is the two lines the bar
+     had always, and the rest of this note is why it had them.
      TWO LINES (Andy, 2026-10-14: "The ASV Status bar should be 2 lines tall. The upper, and left aligned
      portion, will hold the mission/vessel/pills group in roughly the same position they are now. The lower line, aligned
      right, will hold the dynamic data of the ASV. This is to accommodate smaller screens where the dynamic data wraps to
@@ -33,24 +38,26 @@
      left and the readouts the lower row from the right, every readout at a FIXED width (below), so nothing in either
      row moves as the numbers change. A window too narrow for a row still wraps it - but at the same place every time,
      the widths being fixed. The cards under the bar start at 96 px; the bar is about 65.
-     The one thing still able to add a line is a WARNING too long for the room left in the upper row: at 1,366 px with
-     the station windows open, "VIEW ONLY · the other tab is planning" is, and so are the two recording pills together
-     (NOT RECORDING · RECORDS LOST beside LAST RECORDING CUT SHORT; either fits by itself). The readouts then move DOWN
-     a line, never sideways: the bar is 93 px, still clear of the cards, and it is no more with every warning of the
-     row up at its longest (measured at 1,366 and at 1,280 px). */
-  .topbar{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+     The one thing able to add a THIRD line is warnings too long for the room left in the upper row of a narrow
+     window. The readouts then move DOWN a line more, never sideways: the bar is 93 px, still clear of the cards, and
+     it was no more with every warning of the row up at its longest (measured at 1,366 and at 1,280 px, with a group
+     about 260 px wider than it is now). */
+  .topbar{position:absolute;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 4px;
     padding:8px 14px;background:linear-gradient(180deg,rgba(13,22,32,.96),rgba(10,17,25,.86));
     border-bottom:1px solid var(--line);z-index:5;}
-  .topbar .tbrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 6px;}
-  /* (tighter than the pills elsewhere, from when the lower row held eleven readouts and wrapped even at 1,280 px. It
-     holds five now - the others are on the Navigation and Engineering cards - and is about 712 px, one line in a
-     window wider than about 750 px) */
-  .topbar .tbrow .pill{padding:3px 6px;gap:4px;}
+  .topbar .tbrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 4px;}
+  /* (tighter than the pills elsewhere: 4 px a side where a pill has 9, and 4 px between two items. The readouts' group
+     holds five - the others are on the Navigation and Engineering cards - and is about 598 px, one line in a window
+     wider than about 630 px) */
+  .topbar .tbrow .pill{padding:3px 4px;gap:4px;}
+  /* THE TWO PICKERS AT A FIXED WIDTH. A picker is otherwise as wide as its longest row whatever is chosen: the port's
+     "+ Save this view as a port…" made it 198 px, the vessel's longest name 227. Each shows the start of the choice -
+     16 characters of a port's name, 25 of a vessel's - and the list that drops down shows every row whole. */
+  #portSel{width:127px;text-overflow:ellipsis;} #vesselSel{width:183px;text-overflow:ellipsis;}
   .topbar .tbgroup{justify-content:flex-start;}
   /* (margin-left:auto packs the readouts from the right on whichever line they are; justify-content does the same
      for their own lines in a window too narrow for the five of them) */
   .topbar .tblive{margin-left:auto;justify-content:flex-end;}
-  .brand{font-family:var(--mono);letter-spacing:.14em;font-size:13px;color:var(--bronze);text-transform:uppercase;}
   .spacer{flex:1}
   .pill{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:2px;border:1px solid var(--line2);
     color:var(--ink-dim);display:flex;align-items:center;gap:6px;white-space:nowrap;}
@@ -738,12 +745,11 @@
   <div class="vminipill" id="aisReopen" title="Show AIS traffic table" style="display:none;right:14px;top:120px;">AIS &#10287;</div>
 
   <div class="topbar">
-    <!-- THE GROUP, from the left: the console's own. (It is the upper row where the window is too narrow for the
-         bar's one line.) The warnings that come and go (the build, the disk, the
+    <!-- THE GROUP, from the left: the console's own, the port picker first. (It is the upper row where the window
+         is too narrow for the bar's one line.) The warnings that come and go (the build, the disk, the
          supervisor, the recording, the recording before this one) are LAST, so one showing moves nothing that was
          already there. -->
     <div class="tbrow tbgroup">
-    <div class="brand"><b>ASV</b> Status</div>
     <select id="portSel" class="pill" title="Operating port: where the console opens and, in the simulator, where she spawns; &quot;+ Save this view as a port…&quot; adds one. Disarm and stop the run first.&#10;More: Operations manual 4.2 The top status bar"></select>
     <select id="vesselSel" class="pill" title="Active vessel profile — switch to study another ASV (disarm and stop the run first)&#10;More: Operations manual 5 Choosing the vessel"></select>
     <div class="pill"><span class="dot" id="dot"></span><span id="linktext">idle</span></div>
@@ -762,14 +768,15 @@
     <div class="pill" id="prevLogPill" style="display:none;cursor:pointer;color:var(--warn);border-color:var(--warn);" title=""></div>
     </div>
     <!-- THE READOUTS, from the right (the lower row in a narrow window): her position, home, the waypoint, the
-         units and the time, each readout at a fixed width. Her speed, heading, course, pitch and roll are on the Navigation card; the fuel or battery is
-         on the Engineering card. -->
+         units and the time, each readout at a fixed width. The position, the units and the time carry no label: each
+         value says what it is, and the pill's tooltip names it. Her speed, heading, course, pitch and roll are on the
+         Navigation card; the fuel or battery is on the Engineering card. -->
     <div class="tbrow tblive">
-    <div class="pill"><span class="k">POS</span><b id="p_pos">no fix</b></div>
+    <div class="pill" title="Her position: latitude, then longitude."><b id="p_pos">no fix</b></div>
     <div class="pill" title="Bearing and range from Home to the ASV."><span class="k">HOME→</span><b id="p_home">--</b></div>
     <div class="pill"><span class="k">WPT</span><b id="p_wpt">--</b></div>
-    <div class="pill" id="unitsPill" style="cursor:pointer" title="Click to switch long distances and fuel between METRIC (kilometers, liters) and SAE (nautical miles, US gallons). Short distances always read in meters.&#10;More: Operations manual 4.2 The top status bar"><span class="k">UNITS</span><b id="p_units">METRIC</b></div>
-    <div class="pill" title="Local time · UTC"><span class="k">TIME</span><b id="p_time">--</b></div>
+    <div class="pill" id="unitsPill" style="cursor:pointer" title="The display units: click to switch long distances and fuel between METRIC (kilometers, liters) and SAE (nautical miles, US gallons). Short distances always read in meters.&#10;More: Operations manual 4.2 The top status bar"><b id="p_units">METRIC</b></div>
+    <div class="pill" title="Local time · UTC"><b id="p_time">--</b></div>
     </div>
   </div>
 
@@ -13114,7 +13121,7 @@ function fuelProjection(){
 }
 function fuelFmt(model, x){
   if(x == null || !Number.isFinite(x)) return "--";
-  // fuel in the operator's units - liters or US gallons (units.js fmtVol, the UNITS pill); a battery in volts
+  // fuel in the operator's units - liters or US gallons (units.js fmtVol, the units pill); a battery in volts
   return model.kind === "fuel" ? fmtVol(x) : x.toFixed(2) + " V";
 }
 // Percent of the USABLE span: the tank, or a pack down to its factory alarm (fuel.js header).
@@ -35970,7 +35977,7 @@ $("#battPill").onclick = async ()=>{
   } finally { energyBusy = false; }
 };
 
-// UNITS pill: METRIC (km, liters) <-> SAE (nm, US gallons) - units.js, where the scope decisions live (2026-10-17: it
+// The units pill: METRIC (km, liters) <-> SAE (nm, US gallons) - units.js, where the scope decisions live (2026-10-17: it
 // was the DIST pill, km <-> nm; the stored value is still "km" / "nm").
 // One function whether the change came from a click HERE or from the OTHER window of the
 // UI split: localStorage is shared per-origin and `storage` fires in every window that
@@ -36232,7 +36239,7 @@ function onState(s){
     const fcls = fstate==="critical"?"critical":fstate==="warn"?"warn":fstate==="ok"?"ok":"";
     if(pbk) pbk.textContent = "FUEL";
     pb.textContent = (st.fuel_pct!=null ? st.fuel_pct+"%" : "--"); pb.className = fcls;
-    // the tank and her range in the operator's units (the UNITS pill: liters and km, or US gallons and nm)
+    // the tank and her range in the operator's units (the units pill: liters and km, or US gallons and nm)
     let vtxt = (st.fuel_l!=null ? fmtVol(st.fuel_l) : "--") + (st.fuel_pct!=null ? " ("+st.fuel_pct+"%)" : "");
     if(st.endurance_h!=null) vtxt += " · " + st.endurance_h + " h";
     if(st.range_nm!=null)    vtxt += " · " + fmtDist(st.range_nm * M_PER_NM, 1);

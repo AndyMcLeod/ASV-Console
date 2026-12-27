@@ -94,25 +94,32 @@ drawn with a transparent background (no card, no chip) and **draggable anywhere 
 the chart**; it remembers where you put it and is clamped back into view if the
 window shrinks.
 
-**The status bar is one line where the window has room for it, and two lines where it has not**
-(2026-12-25, Andy: "Compress ASV Status bar to one line if possible."). It is a wrapping row of
-two groups, and one line needs their two widths side by side: about 1,720 px with one station
-window's pill showing, about 1,870 px with all three, and a warning's own width more. So a
-1,920 px window shows one line (40 px tall where two were 67) and a 1,536 px laptop screen two.
-In the narrower window the readouts go down a line as one block, still packed from the right, so
-their place across the window is the same on either line (`tests/status_bar.js` 1-1b).
+**The status bar is one line on a screen 1,536 px wide, and two lines where the window has not
+the room** (2026-12-25, Andy: "Compress ASV Status bar to one line if possible."; 2026-12-26,
+asked whether to cut its content until it fits that screen: "Yes, cut it to one line"). It is a
+wrapping row of two groups, and one line needs their two widths side by side: 1,474 px on a page
+just opened (the Controls pill and the three station windows' pills showing), 1,488 px with a
+controls window open, 1,531 px with its cards brought to the chart, and a warning's own width
+more. What was cut to get there: the bar's name ("ASV Status"), the POS, UNITS and TIME labels
+(each value says what it is, and its tooltip names it), the two pickers' width (each was as wide
+as its longest row; the port picker is 127 px now, 16 characters of a name, and the vessel
+picker 183 px, 25 characters, with an ellipsis where a name is cut), and 2 px from each side of
+every pill and from every gap. In a narrower window, or with a warning up at 1,536 px, the
+readouts go down a line as one block, still packed from the right, so their place across the
+window is the same on either line (39 px tall on one line, 65 on two). `tests/status_bar.js`
+1b adds the bar up from the page's own rules and 1c holds the pickers.
 
 **The two groups (2026-10-14).** From the left is the console:
 the port and vessel pickers, the link, the autonomy state, Playback, Controls, the station
 windows, and last any warning that comes and goes (`RESTART CONSOLE`, `DISK LOW`, the
 supervisor's pill), so one appearing moves nothing already there (only a warning too long for
 the room left can add a line, and that moves the readouts down, never sideways). From the
-right is the vessel's live data - POS, HOME→, WPT, the units (METRIC / SAE) and TIME - each at a
-fixed width sized to its longest value, so nothing in either group moves as the numbers change. (Her
+right is the vessel's live data - her position, HOME→, WPT, the units (METRIC / SAE) and the
+time - each at a fixed width sized to its longest value, so nothing in either group moves as the numbers change. (Her
 speed, heading, course, pitch and roll are on the Navigation card and the energy pill on the
 Engineering card since 2026-12-24: see *The Navigation and Engineering cards*, below.) Until then it was one line that wrapped inside the
 readouts on most screens, and the readouts jumped between lines as their widths changed. The
-readouts are about 710 px long and fit a window wider than about 750 px; a narrower one wraps
+readouts are about 606 px long and fit a window wider than about 640 px; a narrower one wraps
 them, always at the same place.
 
 **Operating port + vessel — two choices, not one.** The top bar carries two pickers.
@@ -496,7 +503,7 @@ takes its points exactly or not at all; nothing is commanded while the link is L
 says where she stands; a chart answer that came from a failure is asked again, not kept as "no chart
 here"; a read that lost a marina's layer is unread water, not a whole chart; the NOGO row keeps saying
 a failed read in place of the earlier read's zones, and its retry no longer dies on a tide tick; the NOGO key
-names the floor the overlay is drawn at; every long distance follows the UNITS pill; the controls
+names the floor the overlay is drawn at; every long distance follows the units pill; the controls
 window does not read red while the console restarts; a ship anchored just outside the chart box is in
 the plan's model; a dead NMEA peer is noticed within a minute.
 
@@ -2352,7 +2359,7 @@ way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyS
    says which and asks again every 30 s (2026-10-17: it had kept the empty answer for as long as she
    stayed there).
 
-   **Units (`UNITS`: METRIC / SAE).** A pill on the top bar switches the display
+   **Units (METRIC / SAE).** A pill on the top bar switches the display
    units (2026-10-17; it was the DIST pill, km / nm): **METRIC** reads every **long**
    distance — route lengths, distance remaining, HOME range, station distances — in
    **kilometers** and fuel in **liters**; **SAE** reads them in **nautical miles** and
@@ -2471,7 +2478,7 @@ way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyS
    pointer and the reading — **distance and true bearing** — is drawn **along the
    line**, rotated to it and flipped so it never reads upside-down. Distance goes
    through the same `fmtDist()` as every other long distance, so a measurement follows
-   the `UNITS` pill. Legs accumulate until cleared; `Esc` peels one layer at a time
+   the units pill. Legs accumulate until cleared; `Esc` peels one layer at a time
    (menu → half-drawn leg → all measurements → the tool), and **dragging still pans**.
    Drawn in **magenta** — S-52's color for the mariner's own information, and the one
    chart color this console had not spent — because a measurement is an *annotation*:

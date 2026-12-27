@@ -273,8 +273,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   rate in use
   (`SimVcu._steer`), of the vessel file's optional `maneuvering.rudder.max_deg` (35, 35, 35 and 30 degrees, none
   measured); `--` with no limit (`rudderSay`, `tests/rudder_angle.py`, `tests/status_cards.js` 1b). **The status bar is
-  one line where the window holds its two groups** - about 1,720 px with one station pill, so a 1,920 px screen but not
-  a 1,536 px one - and two lines otherwise, the readouts packed from the right on either (`tests/status_bar.js` 1-1b).
+  one line where the window holds its two groups** and two lines otherwise, the readouts packed from the right on
+  either. It needed about 1,720 px then, and was cut to hold a 1,536 px screen on 2026-12-26 (below).
   **The `NTM` chip** in the button column shows and hides the Notices card, lit, amber or dim as the card stands
   (`ntmBtnPressed`, `tests/ntm_alert.js` 9-9d). The card had been buried in the controls window under the two new
   cards: **there the card last touched is in front now**, and a chip pressed for a covered card raises it instead of
@@ -352,6 +352,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   of `surveyStepNow`'s cases is the behavior (`tests/survey_steps.js`, its check 6 the one list of its sentences).
   **Still to come in step 4**: the Kind row, a Survey kn control, Edit lines, S7, S9 and S1. Steps 5 and 6 wait on
   his word.
+- **2026-12-26: the status bar cut to one line on a 1,536 px screen** (the operator, asked whether to cut its content
+  until it fits: "Yes, cut it to one line"; on the branch `feat/status-bar-one-line`). Out of the bar: its name
+  ("ASV Status"), the POS, UNITS and TIME labels (each pill's tooltip names it, and the manuals say "the units pill"),
+  the pickers' width (the port's 127 px, the vessel's 183 px, an ellipsis where a name is cut) and 2 px from each side
+  of every pill and from every gap. It is 1,474 px on a page just opened, 1,488 with a controls window open and 1,531
+  with its cards brought to the chart, where a page just opened had been 1,837. A warning up at 1,536 px still moves
+  the readouts down a line. `tests/status_bar.js` 1b adds the bar up from the page's own rules, so a rule that widens
+  it fails there; 1c holds the pickers. **With it, a check that failed on master**: `tests/chart_ink.js` 12b counted
+  11,000 characters into `punchOut`, which since `e15e1e9` reached the call it looks for where the page has LF line
+  ends and stopped 80 short where it has CRLF, as git checks it out on this PC. It reads the whole function now.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

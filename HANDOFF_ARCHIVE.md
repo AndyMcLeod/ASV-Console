@@ -18,6 +18,64 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-26 — THE STATUS BAR CUT TO ONE LINE ON A 1,536 PX SCREEN
+
+The operator, 2026-12-26, asked "Do you want me to cut the bar down so it fits one line on the 1,536 px screen?": "Yes,
+cut it to one line". Made on the branch `feat/status-bar-one-line`, in a worktree of its own, from master `30a7f73`.
+
+**What the bar needed.** I had told him about 190 px. That was measured with a controls window open and the tide and
+weather windows open, so with one station pill standing. A page just opened stands the Controls pill and all three
+station pills, and was 1,837 px with the bar's padding; with a controls window open and its cards brought to the chart
+("⇄ Cards to Controls") it was 1,893. One line at 1,536 px in every state that has no warning up meant about 360 px out.
+
+**What was cut** (`static/asv.html`):
+
+- **the bar's name**, "ASV Status" (96 px with its gap). The window's tab says which page it is;
+- **the POS, UNITS and TIME labels** (78 px). Each of the three pills has a tooltip that names it: "Her position:
+  latitude, then longitude.", "The display units: click to switch ...", "Local time · UTC". HOME→ and WPT keep theirs;
+- **the two pickers' width** (115 px). A picker is as wide as its longest row whatever is chosen: the port's "+ Save
+  this view as a port…" made it 198 px and the vessel's longest name 227. `#portSel` is 127 px (16 characters) and
+  `#vesselSel` 183 px (25), each with `text-overflow:ellipsis`; the list that drops down shows every row whole;
+- **2 px from each side of every pill of the bar and from every gap between two items** (74 px): `.topbar .tbrow .pill`
+  padding 3px 4px, and `.topbar` and `.tbrow` gap 6px 4px, which is 6 px between two lines as before and 4 between
+  two items.
+
+**Measured live** (a scratch console on 8799, 125% scaling): the bar is 1,474 px on a page just opened, 1,488 with a
+controls window open and 1,531 with its cards brought to the chart, and one line (39 px tall) at 1,536 px in each. On a
+page just opened it is one line at 1,475 px and two at 1,474; two lines (65 px) at 1,366 px. A warning pill is more
+than the room left at 1,536 px, so the readouts go down a line while one is up, as they do in any window too narrow.
+
+**The suite.** `tests/status_bar.js` 1b no longer lays out two widths measured once. It adds the bar up from the page's
+own rules (the bar's padding and gap, the groups' gap, a pill's padding and its label gap, each readout's `min-width`,
+each picker's width) over the measured width of what is inside each item, and wants one line at 1,536 px with the three
+station pills and each of the controls window's three pills. A pill's border is counted at 1 px a side, so the sum is
+1,479 / 1,493 / 1,535.5 px where the page measured 1,474 / 1,488 / 1,531 at 125% scaling (borders of 0.8 px): by that
+count the widest state has half a pixel in hand, and a rule that widens the bar by 1 px fails it. 1c holds the
+pickers: a width in px and an ellipsis each, every shipped port's name shown whole, every shipped vessel told from the
+others with its sonar's model number whole. 2 holds the name off the bar; 3 the three pills with no label, and their
+tooltips. `tests/units_toggle.js` 15 reads the units pill without its label.
+
+**Proven by mutation**: 24 mutants in a sidecar copy, the two suites passing there unmutated first; 24 caught, each by
+a named check (the list is in the suite's header).
+
+**The documents.** The operations manual's 4.2 (the widths, the pickers, the three pills with no label, the table's
+rows), the port picker's place ("first on the top status bar"), and "the units pill" where it said "the UNITS pill";
+the technical manual's entry for the suite and its display-units row; the README; the hook's advice. Three figures
+re-made: `chart-window.jpg`, `top-bar-upper.png` and `top-bar-lower.png`.
+
+**The hook's first run was stopped by a check that was failing on master**, which nothing of the bar's reaches.
+`tests/chart_ink.js` 12b read the first 11,000 characters of `punchOut` and wanted `channelSpanKeepouts` within them.
+Since `e15e1e9` that call lies 10,957 characters in where the page has LF line ends and 11,080 where it has CRLF. So the
+check passed only where a worktree's page had LF line ends, and failed in every checkout as git makes it on this PC
+(`core.autocrlf` is true): master's, and this branch's. Of the four worktrees standing, the page had LF line ends in one,
+`feat/survey-kind`'s. The check reads `punchOut` to its own closing brace now, as the suite's later checks slice a
+function. Seven mutants of the two builds and the two folds, each run with CRLF and with LF line ends: all caught by
+12b. **A script that edits the page must write it back with the line ends it read**, or the hook judges a page no
+fresh checkout holds.
+
+**His to change**, each one line: the bar's name could come back as "ASV" (31 px) if the widest state may take two
+lines; the UNITS label is 32 px; the pickers' widths.
+
 ## 2026-12-26 — THE SURVEY CARD'S STEPS STRIP (step 4 of the review of bounded survey planning, its second session)
 
 The operator, 2026-12-26, the Survey card merged: "Start the steps strip". The review's proposal for it: "A steps strip at
