@@ -147,7 +147,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-14: three checks no longer fail for reasons of their own** - `stream_fusion.py` 20 read the operator's cached
   forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock (and `currents.py` 9 a forecast loading between its
   two reads, 2026-12-16; `state_dir.py` 2b, `supervisor.py` 10 and `target_record.py` 27h the recorder's writer thread,
-  2026-12-27: a post is answered before its line is in the file). A check waits for the thing it asks about, and a
+  2026-12-27: a post is answered before its line is in the file; `reading_age.py` 13h, 2026-12-27: a monitor whose thread
+  starts late reads twice for its first fix). A check waits for the thing it asks about, and a
   suite gets folders of its own, the forecast's (`currents.CACHE`) included.
 - **2026-12-14: every Reset and every move starts the live readings over** (the operator's word). `Engine.connect` tells the
   water level, the weather, the water density and the current where each new simulator is put down (`put_down`): read at
@@ -397,6 +398,14 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   that has not read its tide station yet moves no water** (`waterUnread`, `levelBeforeRead`): each restart had thrown the
   punch away (`tests/card_keep.js`, `tests/card_store.py`).
   **Still to come in step 4**: Edit lines, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
+- **2026-12-27: she keeps to the line of a long leg** (the operator, told of it: "Fix the steering"; on the branch
+  `fix/long-line-steering`). The simulator measured a leg with one map scale and her place on it with another. On a
+  25.7 km diagonal line she rode up to 14 m to one side: past the 5 m Buffer, and by its end past the 16 m within which
+  the page counts a line as run on this hull, so the last kilometer of some long lines is missing from the record.
+  `leg_place` measures a leg with one scale, and **a leg is the line straight in latitude and longitude**, as the page
+  draws and checks it (`SimVcu.tick`, `tests/long_leg.py`). A record made before this keeps its gaps: mark the survey
+  done, or run those ends again. **For the real link**: a controller that sails great circles is 13 m off such a line at
+  25.7 km and 70 m at 60 km; a waypoint every 5 km keeps that under half a meter.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

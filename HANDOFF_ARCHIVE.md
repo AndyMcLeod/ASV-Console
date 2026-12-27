@@ -18,6 +18,54 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-27 — SHE KEEPS TO THE LINE OF A LONG LEG (the simulator's steering)
+
+The reload fix merged, a look at the operator's running survey found the same waypoint number half an hour later. She was
+not stuck: she was on a line 25.7 km long. But she was 11 m to one side of it. Told of it, with the cause, and asked
+whether to fix it next, the operator answered "Fix the steering". Made on the branch `fix/long-line-steering`, in a worktree
+of its own, from master `e5e334f`. **Not merged: that waits on his word.**
+
+**The fault.** `SimVcu.tick` used three map scales on one leg. The leg was measured by `range_bearing` at the leg's middle
+latitude, her place on it at the middle of the part behind her, and the point she aims at was laid by `dest_point` with
+the scale at the leg's start. A meter of longitude shrinks with latitude, so on a long diagonal leg the three part. The aim
+drew her to one side, the trim that is there for wind and current worked against it, and from about 10 km up it stood at
+its limit. Measured on made-up lines in still water, the default hull: 0.2 m off at 5 km, 0.6 m at 10 km, 2.9 m at 15 km
+and 14 m at 25.7 km. Lines due north and south or due east and west are not touched. The page's own model of her follower
+(guard.js `lookaheadCourse`) takes all of it in one frame and was right; the simulator was the one that differed.
+
+**What it cost.** The Punch Out keeps its clearance from the line, so on a line that long she could pass a charted danger
+closer than the Buffer. Two neighboring lines are run in opposite directions and drift by different amounts, so the gap
+between them was up to 12 m off at the ends. And `accumLineTime` counts a line as run only within 15 m of it, or four
+arrival radii (16 m on the DriX): on three of the operator's nine lines over 25 km done by then, 0.8 to 1.1 km near one
+end was not recorded as run, although she had sailed it. Nothing in the record was changed: that is his.
+
+**What it is now.** `leg_place` gives the leg's length, how far along it a point is and how far to the right of it, all with
+one scale, the leg's own at its middle latitude. The aim point is a share of the way from one waypoint to the next. A leg
+is therefore the line straight in latitude and longitude, which is the line the page draws, trims and checks (every flat
+frame of geodesy.js keeps it straight, whatever its origin). On lines of 10, 25.7 and 60 km, out and back, she is 0.0 m off.
+
+**Looked at and left alone.** The page's off-track row, the line she is on, the record of lines run and the guard's
+projection each measure in one frame already. `range_bearing` stays as it is for distances and for the bearing to a point
+near her. **For the real link, when it is built**: what a real controller takes a leg to be is not known. One that sails
+great circles would be 13 m off a 25.7 km line and 70 m off one of 60 km (computed, 43 N, a diagonal; an east-west leg is
+nearly as bad). A waypoint every 5 km along a long line keeps every reading of it within half a meter.
+
+**Checks.** `tests/long_leg.py` (11, in-process, 6 s): the place on a leg, two 26 km lines flown whole, every diagonal in
+both hemispheres, every hull, the aim, the trim and a current across the line, with her distance from the line taken by the
+page's own formula and never by the function under test. **Proven by mutation** on sidecar copies, the baseline passing
+there first: 18 mutants, the steering as it was among them, every one caught by a failing check and none by a crash. The 17
+suites that use the simulator pass. **Seen on two consoles of my own** (spare ports; the operator's was not touched), one
+with the old steering and one with the new, down the same made-up 100 km diagonal in calm water: 740 m along, the old was
+1.84 m off the line and still going, the new within 0.04 m of it from the time she had settled on it.
+
+**A check mended on the way.** The first run of the hook blocked the commit on `tests/reading_age.py` 13h, which has
+nothing to do with the steering: it wanted exactly one read from each monitor before the Environment switch goes off, and a
+monitor whose thread first runs after the fix reads twice, for the fix it finds and for the wake the fix left. It fails the
+same way on master with the threads made to start late. It counts from where both have settled now, passes with the
+threads late or not, and still catches the four faults it is there for.
+
+**Documents.** The technical manual (5.2 and the suites), README_SIM, the hook's advice and CLAUDE.md.
+
 ## 2026-12-27 — THE SURVEY CARD KEPT THROUGH A RELOAD (step 4 of the review of bounded survey planning, finding S7, its fifth session)
 
 The survey speed merged, the operator was asked whether to start on keeping the card's pattern and punch through a page

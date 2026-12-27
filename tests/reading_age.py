@@ -845,6 +845,11 @@ try:
         for _m in (WE, WD):
             _m.update_position(*SIM_FIX)
         until(lambda: WE.snapshot().get("ok") and WD.snapshot().get("ok"), 3.0)
+        # (a loop whose thread first runs after the fix reads for it twice: for the fix it finds, and for the wake the
+        #  fix left. So the reads are counted from where both have settled, not from one each)
+        until(lambda: not WE._force.is_set() and not WD._force.is_set(), 2.0)
+        settled(lambda: (sw["n"], sd["n"]))
+        n_on = (sw["n"], sd["n"])
         WE.set_enabled(False)                    # a calm rehearsal ...
         for _m in (WE, WD):
             _m.set_active(False)                 # ... a real link ...
@@ -870,10 +875,10 @@ try:
         check("13h. THE ENVIRONMENT SWITCH TURNED ON READS AT ONCE: switched off across a real link, the next simulator "
               "link's first fix reads nothing - and switching it on reads the weather AND the water density at her fix "
               "within 2 s (the poll is 30 s), so the wind and the density are applied again",
-              lambda: n_off == (1, 1) and in_flight and read and at == (list(NEXT_FIX), list(NEXT_FIX))
-              and WE.field() is not None and WD.rho() == 1024.5,
-              lambda: "reads while off %s; switched on: in flight %s, read %s at %s, field %s, rho %s"
-              % (n_off, in_flight, read, at, WE.field() is not None, WD.rho()))
+              lambda: min(n_on) >= 1 and n_off == n_on and in_flight and read
+              and at == (list(NEXT_FIX), list(NEXT_FIX)) and WE.field() is not None and WD.rho() == 1024.5,
+              lambda: "reads %s, and while off %s; switched on: in flight %s, read %s at %s, field %s, rho %s"
+              % (n_on, n_off, in_flight, read, at, WE.field() is not None, WD.rho()))
         check("13i. ... and WAITING FOR A GPS FIX is said only with no fix: with one in hand the switch's state is "
               "said - 'environment switched off - not read' while off, and the reply that switches it on says the "
               "buoys are being read, the Density row the stations",

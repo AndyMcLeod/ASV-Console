@@ -11334,6 +11334,25 @@ def range_bearing(lat1, lon1, lat2, lon2):
     return dist, brg
 
 
+def leg_place(a, b, lat, lon):
+    """Where a point lies on the leg from a to b, in meters: the length of the leg, how far along it the point is, and
+    how far to the right of it (negative to the left). The point may lie before the leg's start or past its end.
+
+    A leg is the line straight in latitude and longitude between its two ends. That is the line the chart tab trims to
+    the chart and measures clearance from (static/js/geodesy.js, toEN), so it is the line the boat has to keep to. All
+    three figures are measured with one scale for a degree of longitude, the one at the leg's middle latitude.
+    range_bearing takes its scale from the two points it is given. That is right for a distance, but not for a place on
+    a leg: the whole leg and the part of it behind the boat have different middle latitudes, and on a long diagonal leg
+    the difference reads as meters to one side of the line."""
+    mlon = M_PER_DEG_LAT * math.cos(math.radians((a["lat"] + b["lat"]) / 2.0))
+    leg_e, leg_n = (b["lon"] - a["lon"]) * mlon, (b["lat"] - a["lat"]) * M_PER_DEG_LAT
+    e, n = (lon - a["lon"]) * mlon, (lat - a["lat"]) * M_PER_DEG_LAT
+    length = math.hypot(leg_e, leg_n)
+    if length <= 0.0:
+        return 0.0, 0.0, 0.0                       # a leg with no length has no direction
+    return length, (e * leg_e + n * leg_n) / length, (e * leg_n - n * leg_e) / length
+
+
 # --------------------------------------------------------------------------- #
 #  VCU command link (the seam) - SimVcu + a honest RealVcu stub               #
 # --------------------------------------------------------------------------- #
@@ -11873,21 +11892,19 @@ class SimVcu(VcuLink):
         if moving and self._wp_index < len(self._plan):
             wp = self._plan[self._wp_index]
             a = self._seg_start
-            seg_len, seg_brg = range_bearing(a["lat"], a["lon"], wp["lat"], wp["lon"])
+            seg_len, along, xte = leg_place(a, wp, self.lat, self.lon)   # xte: + = she is right of the line
             dist_b, brg_b = range_bearing(self.lat, self.lon, wp["lat"], wp["lon"])
             if seg_len < 1.0:
                 desired, along = brg_b, seg_len           # degenerate leg: aim at wp
                 xte = 0.0
             else:
-                d_a, brg_a = range_bearing(a["lat"], a["lon"], self.lat, self.lon)
-                rel = math.radians(brg_a - seg_brg)
-                along = d_a * math.cos(rel)               # along-track distance from A
-                xte = d_a * math.sin(rel)                 # signed cross-track (+ = right of line)
                 # LINE-FOLLOWING: aim a look-ahead ahead ON the line, so the boat
                 # tracks the survey line (pulling out any cross-track error) rather
-                # than steering straight at the waypoint.
-                tgt = min(seg_len, max(along, 0.0) + WP_LOOKAHEAD_M)
-                tlat, tlon = dest_point(a["lat"], a["lon"], seg_brg, tgt)
+                # than steering straight at the waypoint. The aim point is a share of the
+                # way from A to the waypoint, so it is on the line whatever the leg's length.
+                share = min(seg_len, max(along, 0.0) + WP_LOOKAHEAD_M) / seg_len
+                tlat = a["lat"] + share * (wp["lat"] - a["lat"])
+                tlon = a["lon"] + share * (wp["lon"] - a["lon"])
                 _d, desired = range_bearing(self.lat, self.lon, tlat, tlon)
             # `desired` is the ground COURSE we want. A proportional-only LOS must
             # hold a standing XTE under constant wind/wave drift, so:
