@@ -23,7 +23,8 @@ Four spans, after the handoffs written since:
 The Kind row merged, the operator was asked whether to start on the survey speed control next and answered "Yes". It is the
 mock-up's `Survey kn` in 3 Limits ("Build this layout", 2026-12-26), and the review's point that the controls stay where they
 are as well. Made on the branch `feat/survey-kn`, in a worktree of its own, from master `001754a`, and committed there as
-`bdfc0f7`, through the hook with all 226 suites passing. **Not merged**: it goes to master at his word.
+`bdfc0f7`, through the hook with all 226 suites passing. **Merged to master by fast-forward and pushed at his word
+("Merge and push").**
 
 **What is built.**
 
