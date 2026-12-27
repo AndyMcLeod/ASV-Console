@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-26)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -353,15 +353,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   **Still to come in step 4**: the Kind row, a Survey kn control, Edit lines, S7, S9 and S1. Steps 5 and 6 wait on
   his word.
 - **2026-12-26: the status bar cut to one line on a 1,536 px screen** (the operator, asked whether to cut its content
-  until it fits: "Yes, cut it to one line"; on the branch `feat/status-bar-one-line`). Out of the bar: its name
-  ("ASV Status"), the POS, UNITS and TIME labels (each pill's tooltip names it, and the manuals say "the units pill"),
-  the pickers' width (the port's 127 px, the vessel's 183 px, an ellipsis where a name is cut) and 2 px from each side
-  of every pill and from every gap. It is 1,474 px on a page just opened, 1,488 with a controls window open and 1,531
-  with its cards brought to the chart, where a page just opened had been 1,837. A warning up at 1,536 px still moves
-  the readouts down a line. `tests/status_bar.js` 1b adds the bar up from the page's own rules, so a rule that widens
-  it fails there; 1c holds the pickers. **With it, a check that failed on master**: `tests/chart_ink.js` 12b counted
-  11,000 characters into `punchOut`, which since `e15e1e9` reached the call it looks for where the page has LF line
-  ends and stopped 80 short where it has CRLF, as git checks it out on this PC. It reads the whole function now.
+  until it fits: "Yes, cut it to one line"; `53776d1`, merged to master from `feat/status-bar-one-line` at his word).
+  Out of the bar: its name ("ASV Status"), the POS, UNITS and TIME labels (each pill's tooltip names it, and the
+  manuals say "the units pill"), the pickers' width (the port's 127 px, the vessel's 183 px, an ellipsis where a name
+  is cut) and 2 px from each side of every pill and from every gap. It is 1,474 px on a page just opened, 1,488 with a
+  controls window open and 1,531 with its cards brought to the chart, where a page just opened had been 1,837. A
+  warning up at 1,536 px still moves the readouts down a line. `tests/status_bar.js` 1b adds the bar up from the
+  page's own rules, so a rule that widens it fails there; 1c holds the pickers. **With it, a check that failed on
+  master**: `tests/chart_ink.js` 12b counted 11,000 characters into `punchOut`, which since `e15e1e9` reached the call
+  it looks for where the page has LF line ends and stopped 80 short where it has CRLF, as git checks it out on this
+  PC. It reads the whole function now.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
