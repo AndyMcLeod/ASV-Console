@@ -2253,6 +2253,19 @@ and both show it. It is one speed for every survey in the plan, and it is live: 
 lines she is running and works out the pattern on the card again, so while she is under way on the
 survey a note under the field says so (`SPEED_SELECTS`, `updateSpeedNote`, `surveySpeedSay`;
 `tests/speed_knots.js` 3e-3g, `tests/path_card.js` 13c, `tests/survey_steps.js` 3e, 4f and 5e).
+**The card through a reload (2026-12-27):** a pattern that is not in the plan yet is kept on the console,
+so a reload of the page or a restart of the console brings the Survey card back as it was left - the
+pattern, its settings, the runs struck off and its Punch Out - and a note says so. The punch comes back
+only where nothing it was cut by has changed (the vessel, Min depth, Buffer, the leads, a speed, a
+checkbox under Route rules ...). Otherwise the pattern comes back without it, the note names what
+changed, and Add to plan is refused until Punch Out is pressed again. Only the window in charge keeps its
+card, and a pattern drawn in a window is never replaced by the console's older copy. Not kept: one
+corner on its own, and a search pattern not yet added. The console holds it beside the plan, not in it
+(`mission.json.card.json` and `mission.json.card-punch.json`, `GET`/`POST /api/card`); nothing she sails
+is read from it. A console that has just started has no water level until its tide station is read, and
+a punch is kept while it waits and judged by that first reading (`static/js/cardkeep.js`, `cardTick`,
+`cardPutBack`, `levelBeforeRead`, `save_card`; `tests/card_keep.js`, `tests/card_store.py`; operations
+manual 9.8.3).
 
 1. **Plan** — on the **Survey card**: **Waypoints** on its head to drop/remove
    waypoints, or **Pattern** on its **Kind** row (the default; **Bounded** fills an area
@@ -7012,7 +7025,8 @@ what it did (`logs_compressed`). **`--no-log-compress`** turns it off - and the 
 so, rather than claiming a policy the console no longer has. **The chart cache is not capped**:
 it is what lets an area already seen plan with the network down (`tests/log_compress.py`).
 
-**`--state-dir DIR`** keeps this console's own state - the plan (`mission.json` and its backups),
+**`--state-dir DIR`** keeps this console's own state - the plan (`mission.json`, its backups and the
+files named after it: the area list, the lines run and the Survey card),
 `comms_config.json`, `ports.json`, `roc_config.json` and `logs/` - in DIR instead of beside the
 program. Every test that starts a console passes a temp folder this way
 (`tests/lib/console_state.py`), so running the suites or committing never writes your own plan,

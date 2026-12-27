@@ -265,6 +265,15 @@ survey, a note under the field says that a change also reaches the lines she is 
 fault, mended with it: a card there stood still for as long as one of its fields kept the focus, which a list does
 after every pick (`tests/ui_tooltips.js` 18b-18g). Still to come: Edit lines, S7, S9, S1 and one word for one thing.
 
+**Landed, the card kept through a reload (S7), 2026-12-27** (branch `feat/pattern-reload`). The console keeps the pattern
+on the card, its settings, the runs struck off and its punch, beside the plan, and the page puts them back when it is
+loaded again, when the console is restarted and when another window takes over. The punch comes back as it was made, and
+only where nothing it was cut by has changed; otherwise the pattern comes back without it, and the note and Add to plan
+say why (`static/js/cardkeep.js`, `tests/card_keep.js`, `tests/card_store.py`). A pattern worked in a window is never
+replaced by an older copy. Trying it with a restarted console showed that every restart threw the punch away before the
+tide station had been read; it is kept through that now, and judged by the first reading. Still to come: Edit lines, S9,
+S1 and one word for one thing.
+
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
 own and a version number on the plan's lines (E5, E6, E7, E8), the plan saved one survey at a time and logged by digest
 (E9), the chart read over the area (E3), the channel cuts (E2), the direction search (E10). Each is measured before and

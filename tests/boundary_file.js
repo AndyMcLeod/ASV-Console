@@ -1518,7 +1518,7 @@ const commitAll = async (W, n) => { for (let i = 0; i < n; i++) { await W.api.co
     listIn: listAt > bpAt && bpAt > 0 && listAt < mmAt,
     listClicks: /\$\("#bnd_list"\)\.addEventListener\("click", /.test(H) && /if\(t\.closest\("#bnd_lorder"\)\)\{ areaReorderShortest\("area"\); return; \}/.test(H)
                 && /if\(act === "load"\)\{ areaLoadAsked\(id\); return; \}/.test(grab("areaAct")),
-    startup: /loadPorts\(\)\.then\(loadVessel\)\.then\(loadMission\)\.then\(loadAreaList\);/.test(H),
+    startup: /loadPorts\(\)\.then\(loadVessel\)\.then\(loadMission\)\.then\(loadAreaList\)[.;]/.test(H),   // (a step after the list may follow: the Survey card's)
     takeOver: /if\(j && j\.you\)\{ await loadVessel\(\); await loadMission\(\); await loadAreaList\(\); \}/.test(H),
     redraw: /function renderSurveyTable\(\)\{\s+renderAreaList\(\);/.test(H) && /drawAreaList\(toScreen\);\s+drawBoundary\(toScreen\);/.test(H),
     // the commit names, tags and advances; the link ends where a survey's own area goes on the card, held through Punch all

@@ -735,8 +735,10 @@ const spanN = (seg) => { const a = xy(seg[0]).n, b = xy(seg[1]).n; return [Math.
                 + JSON.stringify(rec.deferred) + " high " + rec.deferred_high_m);
     // ... and BY CONSTRUCTION: every place the page names the deferred lines is one that draws, says or records them
     // (phase 3: and PLAN B, which plans them again as a NEW survey - its drawing, a start - that Punch Out judges afresh)
+    // (and the Survey card through a reload: the punch's name, its text as the console keeps it, and the punch put back)
     const ALLOWED = new Set(["punchOut", "drawPattern", "commitPattern", "resetPattern", "emptyPunchRefusal",
-                             "drawDeferredSurveys", "surveyDeferredN", "deferredWhy", "planBLines", "planBNeeds", "planBFrom"]);
+                             "drawDeferredSurveys", "surveyDeferredN", "deferredWhy", "planBLines", "planBNeeds", "planBFrom",
+                             "cardPunchParts", "cardPunchText", "cardPutBack"]);
     const FN = /\n(?:async )?function ([A-Za-z0-9_$]+)\(/g;
     const fns = [];
     for (let mm; (mm = FN.exec(H));) { const r = grabAt(mm[1]); if (r.start === mm.index + 1 || r.start === mm.index + 7) fns.push({ name: mm[1], ...r }); }

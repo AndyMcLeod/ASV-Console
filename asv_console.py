@@ -4578,6 +4578,126 @@ def save_coverage(body):
         return rev
 
 
+# ── THE SURVEY CARD: the pattern being worked, its settings and its punch (the review of 2026-12-25, S7) ───────────────
+# A survey is drawn, set and punched on the page's Survey card before it is added to the plan. That work was in the
+# page's memory alone, so a reload of the page brought the area back with no lines on it. The chart window in charge
+# keeps it HERE now, beside the plan and not in it: nothing she sails is read from it - Upload reads the plan, as ever.
+# TWO FILES, named off the plan's own path:
+#   * THE DRAWING (card_path, ".card.json"): the corners and the settings on the card. Small, and written at each change.
+#   * ITS PUNCH (card_punch_path, ".card-punch.json"): the runs, the turns and the ways round Punch Out made. Up to
+#     megabytes, and written once a punch. It comes and is kept as ONE TEXT this console never reads into: taking it
+#     apart here would hold this process's one interpreter, and the control loop with it, for what only the page can
+#     use. The page checks every field of it as it reads it back (static/js/cardkeep.js).
+# The drawing names its punch by an id, and a punch of another id is no punch: the punch is written FIRST, so a drawing
+# on disk never names one that was still to come. TYPES ONLY, as the area list's state is checked: what a card means is
+# the page's.
+# ⚠ A SAVE OLDER THAN ONE ALREADY WRITTEN IS NOT WRITTEN. A page that is left sends its last word as a beacon, which can
+# overtake the save it had out: each page counts its saves (`by`, one id a page load, and `n`), and a drawing whose count
+# is not past the last one written for that page is let go - after the page that followed has saved too. A punch that
+# comes with it is written all the same: the newer drawing may name it, and one that no drawing names is no punch.
+CARD_MAX_CHARS = 256 * 1024                 # the drawing and its settings, as JSON text
+CARD_PUNCH_MAX_CHARS = 8 * 1024 * 1024      # a punch's text (static/js/cardkeep.js PUNCH_MAX_CHARS)
+CARD_ID_MAX = 64                            # a punch's id, and a page load's
+CARD_PAGES_MAX = 16                         # the page loads whose counts are remembered, the last to save
+_card_lock = threading.Lock()
+_card_counts = {}                           # a page load's id: the count of its last drawing written, the newest page last
+
+
+class CardRefused(ValueError):
+    """A posted survey card that is not one: refused in words, nothing written."""
+
+
+def card_path():
+    """Where this console keeps what is on the Survey card - the drawing and its settings: beside its plan."""
+    return MISSION_PATH + ".card.json"
+
+
+def card_punch_path():
+    """... and the punch of it, one text: beside it."""
+    return MISSION_PATH + ".card-punch.json"
+
+
+def check_card(card):
+    """The drawing as posted or read: {v: 1, pat: {A, B, C: positions or null, align: 0-2} or null, punch: {id, ...} or
+    null, ...the page's own settings}, at most CARD_MAX_CHARS of JSON. Null is no card. The id of the punch it names,
+    or None. Raises CardRefused in words."""
+    if card is None:
+        return None
+    if not isinstance(card, dict) or card.get("v") != 1 or isinstance(card.get("v"), bool):
+        raise CardRefused("the survey card is not one (no version 1) - nothing was saved")
+    pat = card.get("pat")
+    if pat is not None and not (isinstance(pat, dict) and all(pat.get(k) is None or _is_position(pat[k]) for k in "ABC")
+                                and pat.get("align") in (0, 1, 2) and not isinstance(pat.get("align"), bool)):
+        raise CardRefused("the survey card's pattern must have corners that are positions and an alignment of 0 to 2 - "
+                          "nothing was saved")
+    named = card.get("punch")
+    if named is not None and not (isinstance(named, dict) and _short_text(named.get("id"), CARD_ID_MAX)):
+        raise CardRefused("the survey card's punch must be named by an id of at most %d characters - nothing was saved"
+                          % CARD_ID_MAX)
+    if len(json.dumps(card)) > CARD_MAX_CHARS:
+        raise CardRefused("the survey card is over %d KB without its punch - nothing was saved" % (CARD_MAX_CHARS // 1024))
+    return named["id"] if named is not None else None
+
+
+def load_card():
+    """What is kept of the Survey card: {card, punch: {id, text} or null, punch_error?}. The punch is the one the
+    drawing names, or none; one that cannot be read is said in `punch_error`, and the drawing is answered all the
+    same. A drawing that cannot be read, or is not one, raises MissionUnavailable in words - never "no card"."""
+    with _card_lock:
+        card = _read_json_or_none(card_path(), "the survey card")
+        try:
+            want = check_card(card)
+        except CardRefused as e:
+            raise MissionUnavailable("the survey card on disk is not one: %s" % e)
+        out = {"card": card, "punch": None}
+        if want is None:
+            return out
+        try:
+            p = _read_json_or_none(card_punch_path(), "the survey card's Punch Out")
+        except MissionUnavailable as e:
+            out["punch_error"] = str(e)
+            return out
+    if isinstance(p, dict) and p.get("v") == 1 and p.get("id") == want and isinstance(p.get("text"), str):
+        out["punch"] = {"id": want, "text": p["text"]}
+    return out
+
+
+def save_card(body):
+    """What is on the Survey card, kept (the block's header): {card: the drawing, or null for none, punch: {id, text}
+    where it has one this console was not sent yet, by, n: the page load and its count of saves}. Whether the drawing
+    was written: False for one not past the last of its page load. Refuses (CardRefused) a body that is not one;
+    nothing is written then."""
+    if not isinstance(body, dict) or "card" not in body or not set(body) <= {"card", "punch", "by", "n"}:
+        raise CardRefused("the survey card must come as {card: ...}, with its punch as {punch: {id, text}} - nothing was saved")
+    card, punch, by, n = body["card"], body.get("punch"), body.get("by"), body.get("n")
+    named = check_card(card)
+    if punch is not None:
+        if not (isinstance(punch, dict) and set(punch) == {"id", "text"} and isinstance(punch["text"], str)
+                and named is not None and punch["id"] == named):
+            raise CardRefused("a survey card's punch must come as {id, text} with the id the card names - nothing was saved")
+        if len(punch["text"]) > CARD_PUNCH_MAX_CHARS:
+            raise CardRefused("the survey card's punch is over %d MB - nothing was saved"
+                              % (CARD_PUNCH_MAX_CHARS // (1024 * 1024)))
+    if (by is None) != (n is None) or (by is not None and not (_short_text(by, CARD_ID_MAX) and isinstance(n, int)
+                                                              and not isinstance(n, bool) and n >= 0)):
+        raise CardRefused("a survey card's save is counted as {by: the page's id, n: a whole number}, or not at all - "
+                          "nothing was saved")
+    with _card_lock:
+        if punch is not None:
+            _write_json_atomic(card_punch_path(), {"v": 1, "id": punch["id"], "text": punch["text"]}, durable=True)
+        if by is not None and n <= _card_counts.get(by, -1):
+            return False
+        _write_json_atomic(card_path(), card, durable=True)
+        if by is not None:
+            _card_counts.pop(by, None)
+            _card_counts[by] = n
+            while len(_card_counts) > CARD_PAGES_MAX:
+                del _card_counts[next(iter(_card_counts))]
+        if card is None:                        # no card: its punch goes with it
+            _write_json_atomic(card_punch_path(), None, durable=True)
+        return True
+
+
 def _json_kind(v):
     """A JSON value's kind in the words a refusal uses - never Python's type names."""
     if v is None:
@@ -4630,6 +4750,11 @@ def _command_body(path, body):
         # (the coverage record: how many lines it adds to and drops - the stretches are in the record kept)
         return {"set": len(body["set"]) if isinstance(body.get("set"), dict) else 0,
                 "drop": len(body["drop"]) if isinstance(body.get("drop"), list) else 0}
+    if path == "/api/card" and isinstance(body, dict):
+        # (the Survey card kept: whether it holds a pattern and names a punch, and how long a punch came with it)
+        c, p = body.get("card"), body.get("punch")
+        return {"card": {"pattern": bool(c.get("pat")), "punch": bool(c.get("punch"))} if isinstance(c, dict) else None,
+                "punch_chars": len(p["text"]) if isinstance(p, dict) and isinstance(p.get("text"), str) else 0}
     if path == "/api/areas" and isinstance(body, dict):
         a = body.get("areas")
         if isinstance(a, dict):
@@ -15491,6 +15616,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, json.dumps(load_coverage()))
             except MissionUnavailable as e:
                 self._send(503, json.dumps({"error": str(e)}))
+        elif self.path == "/api/card":
+            # THE SURVEY CARD (load_card): {card, punch}; a drawing that cannot be read is a 503 in words
+            try:
+                self._send(200, json.dumps(load_card()))
+            except MissionUnavailable as e:
+                self._send(503, json.dumps({"error": str(e)}))
         elif self.path == "/api/areas":
             # THE AREAS FROM A FILE (2026-11-27; load_areas): {areas: the list with its state, or null}; one that
             # cannot be read is a 503 in words, never "no list"
@@ -15803,6 +15934,15 @@ class Handler(BaseHTTPRequestHandler):
                 return 503, {"error": "the coverage record could not be saved: %s" % e}
             except OSError as e:
                 return 503, {"error": "the coverage record could not be saved: %s" % e}
+        if path == "/api/card":
+            # THE SURVEY CARD (save_card): the pattern being worked, kept. Not a command: it moves nothing, and its
+            # command record says what was kept, not the drawing (_command_body).
+            try:
+                return 200, {"ok": True, "kept": save_card(body)}
+            except CardRefused as e:
+                return 400, {"error": str(e)}
+            except OSError as e:
+                return 503, {"error": "the survey card could not be saved: %s" % e}
         if path == "/api/areas":
             # THE AREAS FROM A FILE (2026-11-27): {areas: the list and its state, or null for none} - an import
             # (save_areas) - or {state: ...}, the run order, the card and the carry alone (save_area_state). Not a

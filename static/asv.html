@@ -1744,6 +1744,10 @@ import { TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk
 import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
          tileAutoSentSay, tileAutoFailedSay, tileMarks } from "/static/js/tilecard.js";
 import { surveySteps } from "/static/js/surveysteps.js";
+// THE SURVEY CARD KEPT THROUGH A RELOAD (2026-12-27): what is handed to the console, and what of it is believed when it
+// comes back (cardNow, cardPutBack).
+import { PUNCH_MAX_CHARS, GONE, canonical, digestText, digestRings, standChange, packCard, unpackCard, cardKey, packPunch,
+         unpackPunch, cardBackSay, cardFaultSay, goneRefusal } from "/static/js/cardkeep.js";
 // THE CHART'S BACKGROUND TILES: one that has not come is asked for again, the coarser chart standing in (render, loadTile).
 import { makeTileLayer, viewTiles, tileRetryMs } from "/static/js/maptiles.js";
 import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, outboundFuel, outboundPending, outboundStep,
@@ -8649,6 +8653,12 @@ let patFunnel = null;
 // un-punched - right for a pattern the operator never punched, wrong for one whose punch vanished under them - so
 // punchRefusal refuses while this is set. Cleared when Punch Out produces runs again, and by resetPattern.
 let patDropped = null;
+// WHY THE PUNCH DID NOT COME BACK when the page was loaded again (cardPutBack), or null. patDropped holds the same words
+// while it stands, so whatever ends that ends this: it only changes how punchRefusal says it.
+let patGone = null;
+// THE LEVEL THE PUNCH ON THE CARD WAS LAST JUDGED AT, {clip: that punch, m}, while the console has no water level to give
+// yet - it has just started, or this page has - or null (levelBeforeRead).
+let patLevelFrom = null;
 // WHAT THE LAST PUNCH OUT FOUND WHEN IT HAD NO CHART TO PUNCH AGAINST, in its words, or null (punchOut's no-chart
 // answer). Read only by punchRefusal's refusal of the edit of a survey that WAS punched: that refusal still stands after
 // such a punch - a punch that did not finish leaves a survey as it was, as Punch all's does (repunchSurvey) - and it says
@@ -8758,6 +8768,10 @@ let patStruck = [];                            // midpoints of runs struck off b
 // into different runs, and carrying a strike across either would delete a run the
 // operator never chose — silently.
 let patStruckKey = null;
+// ... and for strikes that came back with the card (cardPutBack): {own, clip} - the drawing and its settings, short
+// (strikeKeyOwn), and the punch they came with. The chart is left out: the page that was left had read it, and this one
+// reads it afresh. Null once a punch made here has them (strikesSettle).
+let patStruckOwn = null;
 let patSel = null;                             // {lat,lon,length} — the run awaiting Delete
 let patRepunchT = null;                        // pending coalesced re-punch (see scheduleRepunch)
 let punchInFlight = null;                      // the punch currently running — see punchNow
@@ -14802,7 +14816,19 @@ function refreshPunchHold(){
 }
 
 /** The strikes that still apply. A read — see patStrikeKey. */
-function activeStruck(){ return patStruckKey && patStruckKey === patStrikeKey() ? patStruck : []; }
+function activeStruck(){
+  const key = patStrikeKey();
+  return patStruckKey && (patStruckKey === key || (typeof strikesBackHold === "function" && strikesBackHold(key))) ? patStruck : [];
+}
+/** Do the strikes that came back with the card hold for the drawing `key` names (patStrikeKey)? */
+function strikesBackHold(key){ return !!key && !!patStruckOwn && strikeKeyOwn(key) === patStruckOwn.own; }
+/** Once a punch made here in their own setting stands, they hold as any do: for the chart it was cut against too
+ *  (cardTick). A punch in another setting is not theirs, and they wait for that one. */
+function strikesSettle(){
+  if(!patStruckOwn || !patClip || patClip === patStruckOwn.clip || !cardPunchNow().id) return;
+  const key = patStrikeKey();
+  if(strikesBackHold(key)){ patStruckKey = key; patStruckOwn = null; }
+}
 
 /**
  * `runs` minus anything struck off: a run a strike lies ON (isStruckRun).
@@ -15153,7 +15179,13 @@ function strikeSelectedRun(){
   if(!patSel || !patClip) return false;
   const key = patStrikeKey();
   if(!key) return false;
-  if(patStruckKey !== key){ patStruck = []; patStruckKey = key; }
+  if(patStruckKey !== key){
+    if(!(typeof strikesBackHold === "function" && strikesBackHold(key))){
+      patStruck = [];
+      if(typeof patStruckOwn !== "undefined") patStruckOwn = null;      // (this list is not the one that came back)
+    }
+    patStruckKey = key;
+  }
   // ...with the struck run's CLIP length, so a run a rising tide later grows through the point is not taken whole
   // (isStruckRun). The run is the one the selection names - its coverage midpoint, as every selection reader asks.
   const k = patClip.findIndex((s, i) => { const m = patCoverMid(i); return m && distTo(m, patSel) < 1; });
@@ -15618,6 +15650,8 @@ async function startClearing(why, opts){
 /** The CHART's fields of a strike key - strikeKeyChange's "the chart was read again" (5-6) and "the chart image was read
  *  again" (8-9), by the same positions. What a paused punch is run again for (punchOut); the rest is the operator's. */
 function strikeKeyChart(k){ const x = String(k || "").split("|"); return [x[5], x[6], x[8], x[9]].join("|"); }
+/** ... and that rest, short: the corners, the alignment and the area, the buffer, the enforce boxes and the depth window. */
+function strikeKeyOwn(k){ const x = String(k || "").split("|"); return digestText([...x.slice(0, 5), x[7], ...x.slice(10)].join("|")); }
 /** What a punch reads LIVE at every join besides the chart: the speeds (judgeJoin, roleSpeed) and the approach radius. */
 function punchSpeedSig(){ return JSON.stringify([mission.speeds, V.SPEED_KN, mission.approach_radius_m]); }
 function strikeKeyChange(a, b){
@@ -16619,6 +16653,8 @@ function punchRefusal(){
   // No punch: an un-punched pattern is the operator's to add, as it always was - unless the page threw the punch away
   // under them (patDropped), in which case adding would commit something they never saw.
   // (the short one names no cause: the water and the routing floor both throw a punch away - patDropped says which)
+  // ... and one that did not come back when the page was loaded again is said as that (cardPutBack)
+  if(!patClip && patDropped && typeof patGone === "string" && patGone === patDropped) return goneRefusal(patGone);
   if(!patClip && patDropped) return {short: "the punch was thrown away when the chart or the water it was cut for moved",
     text: "ADD TO PLAN REFUSED — Punch Out's runs were thrown away when " + patDropped + ": they were cut for "
         + "water, or against a chart, that is not there now. Adding now would commit the pattern UN-punched - its lines as drawn, through "
@@ -18147,6 +18183,285 @@ function commitWaitsForStart(){
   if(!(Number.isFinite(patStartT) && patStartT > Date.now() / 1000)) return false;
   const lv = punchLevel ? punchLevelFor() : null;
   return lv ? !!lv.start : true;
+}
+// ── THE SURVEY CARD THROUGH A RELOAD (2026-12-27; the review of 2026-12-25, S7) ──────────────────────────────────────
+// Asked whether to keep the card's pattern and punch through a page reload, the operator said: "Yes, start on the reload
+// fix." The survey area is saved with the plan, and it came back; the pattern drawn in it, its settings, the runs struck
+// off and a punch that can take minutes were in this page's memory, and nothing said they had gone. The console keeps
+// them now (asv_console.py, THE SURVEY CARD). This block hands them over and puts them back. What is handed over, and
+// how much of it is believed when it comes back, is static/js/cardkeep.js. tests/card_keep.js, tests/card_store.py
+//
+// AFTER A RELOAD THE CARD IS AS IT WOULD BE HAD THE PAGE STAYED OPEN. So a punch is not asked how old it is. What throws
+// one away on an open page throws it away here: another vessel, floor, buffer, lead or speed (standChange), and a water
+// level that has moved 0.1 m (applyWaterOffset). Upload then asks about the tide it was cut for, as it does of any.
+// Not kept: a box with one corner down, a Search datum, and the standoff a clearing was holding - its strikes are kept.
+//
+// WHO WRITES, AND WHO READS. Only the window in charge writes. Every chart window reads the card as it opens, and again
+// when it comes into charge after another window was. WORK IN FRONT OF THE OPERATOR IS NEVER REPLACED BY AN OLDER COPY:
+// a pattern drawn, or a punch made, in this window since it and the console last agreed stays, and is kept instead.
+const CARD_LOOK_MS = 500;                      // how often the card is looked at: a change is sent once it has stood for two looks
+const CARD_RETRY_MS = 5000;                    // ... and how long after a read or a save that failed the next is tried
+const CARD_READ_TRIES = 3;                     // answers that are no card, before the card here goes on without it
+let cardOpen = false;                          // the vessel, the plan and the area list are read: the card may be (page start, Take over)
+let cardRead = false;                          // the console's card has been read since this window opened, or came into charge
+let cardAway = false;                          // another window has been in charge since, and may have changed it
+let cardEnded = false;                         // the mission is being reset: nothing more of this page's is kept
+let cardIO = false, cardAskAt = 0, cardFails = 0, cardFault = "";
+let cardReads = 0;                             // the reads that brought a card, or word that there is none
+let cardHeld = cardKey(null);                  // the card the console holds, as this window last knew it (cardKey)
+let cardSeen = null, cardRefused = null;       // the card at the last look; one the console would not take
+let cardBase = {at: canonical([null, null]), punch: null};   // cardMark when this window and the console last agreed
+let cardKeepOff = null;                        // ... and when the console was left a card that could not be put here
+let cardGen = 0, cardSaves = 0;                // the page's last word (cardLeave) overtakes an answer still out; its saves, counted
+let cardPunch = {id: null, of: []}, cardPunches = 0;   // the punch on the card by name, and what the name stands for
+let cardPunchSent = null, cardPunchNot = null; // the punch the console holds, and one it cannot
+let cardPunchAsked = null, cardPunchDone = true;       // punchNow's last promise, and whether it has settled
+let cardHull = {of: null, name: ""};           // her hull file's short name, worked out once a hull
+
+/** The survey area the lines on the card fill, as a short name, or null for a box of three clicks. */
+function cardAreaName(){ return boundaryActive() ? digestRings([boundary, ...boundaryHoles]) : null; }
+/** What the punch on the card was cut by, besides the card, the chart and the water (cardkeep.js standChange). */
+function cardStand(){
+  if(cardHull.of !== V.VESSEL) cardHull = {of: V.VESSEL, name: digestText(canonical(V.VESSEL))};
+  const speeds = {};
+  for(const role of ["survey", "turn", "transit"]) speeds[role] = V.SPEED_KN[roleSpeed(role)];
+  return {vessel: V.VESSEL.id, name: V.VESSEL.name || V.VESSEL.id, hull: cardHull.name, floor: nogoDR().min,
+          buffer: +nogo.buffer || 0, radius: mission.approach_radius_m, lead: [leadInM(), leadOutM()],
+          ease: mission.turn_ease, speeds, enf: {...nogo.enf}};
+}
+/** Is a punch still to finish? Asked of the promise Add to plan waits for (flushRepunch): from the read of the water
+ *  before a punch to Upload's verdict on its red hops, the runs and their joins need not be of one punch. */
+function cardPunchOut(){
+  const p = punchInFlight;
+  if(p !== cardPunchAsked){
+    cardPunchAsked = p; cardPunchDone = !p;
+    const settled = () => { if(cardPunchAsked === p) cardPunchDone = true; };
+    if(p) Promise.resolve(p).then(settled, settled);
+  }
+  return !cardPunchDone;
+}
+/** Everything a finished punch is known by: another run list, level, window's selection or verdict is another punch. */
+function cardPunchParts(){
+  return [patClip, punchLevel, punchFlown, patDefer, patDeferTime, patFunnel, patRed.map(r => String(r.upload)).join()];
+}
+/** The punch on the card as it can be kept: {id} once it is whole, {gone: why not} while it is not, {} with none. While
+ *  it is being made (GONE.RUNNING) the console's card is not put on this one: it is read once the punch is done. */
+function cardPunchNow(){
+  if(punchBusy || patRepunchT || cardPunchOut() || ["running", "checking", "punching"].includes(clr.phase)) return {gone: GONE.RUNNING};
+  if(!patClip) return {};
+  if(!patJoined) return {gone: GONE.PART};
+  const parts = cardPunchParts();
+  if(!cardPunch.id || parts.some((x, i) => x !== cardPunch.of[i])) cardPunch = {id: CLIENT_ID + "." + (++cardPunches), of: parts};
+  return cardPunch.id === cardPunchNot ? {gone: GONE.UNKEPT} : {id: cardPunch.id};
+}
+/** Its text (cardkeep.js packPunch), or "" where there is none the console can hold. */
+function cardPunchText(){
+  const says = (id) => $(id).textContent || "";
+  try{
+    const t = packPunch({clip: patClip, lead: patLead, trim: patTrim, transits: patTransits, routes: patRoutes, red: patRed,
+                         slowAt: turnSlowAt, funnel: patFunnel, defer: patDefer, deferTime: patDeferTime, level: punchLevel,
+                         flown: punchFlown, hint: says("#sp_hint"), durText: says("#v_surveydur"), apprText: says("#v_approach")});
+    return t.length <= PUNCH_MAX_CHARS ? t : "";
+  }catch(e){ console.error(e); return ""; }
+}
+/** What stands on the Survey card, as the console keeps it (cardkeep.js packCard), or null for nothing. */
+function cardNow(){
+  const punch = cardPunchNow(), lost = patDropped && patDropped === patGone ? patGone : null;
+  const struck = patStruck.length ? activeStruck() : [];
+  const levelM = patLevelFrom && patLevelFrom.clip === patClip ? patLevelFrom.m : modelLevelM(sea.waterOffset);
+  return packCard({
+    pat, area: cardAreaName(), laid: areaSeed != null && areaPatKey() === areaSeed, maxDepth: depthRange().max,
+    inverted: patReverse, startT: patStartT, durH: patDurH,
+    planB: patOnly ? {only: patOnly, outlineM: patOutlineM, lowM: patOutlineLowM, name: patPlanBName, say: patPlanBSay,
+                      sig: patOnlySig} : null,
+    editing: editingSv, depth: depthSp, fit: spFit, dir: dirFind && dirFind.of === pat ? dirFind : null,
+    strip: !!(tideStrip || tideStripBusy), struck, struckKey: struck.length ? strikeKeyOwn(patStrikeKey()) : null,
+    noChart: patNoChartHere(), ownNote: punchOwnSaid && punchOwnSaid.key === patPlaceKey() ? punchOwnSaid.text : null,
+    dropped: lost ? null : patDropped, gone: punch.gone || lost,
+    punch: punch.id ? {id: punch.id, stand: cardStand(), water: levelM} : null});
+}
+/** What tells a card worked in this window from one only put here: where the pattern's two corners are, and which punch
+ *  is on it. ⚠ NOT THE CARD WHOLE: the spacing, the direction and the punch change by themselves - a depth read lands, a
+ *  search ends, the tide throws a punch away - and in a window that only watches, that is nobody's work. */
+function cardMark(){
+  return {at: canonical([pat.A, pat.B]), punch: cardPunch.of[0] === patClip ? cardPunch.id : null};
+}
+/** Has a pattern been drawn here, or a punch made, `since` that mark? A punch that is gone is no work, and nor is one
+ *  corner alone. */
+function cardWorked(since){
+  const m = cardMark();
+  return !!(pat.A && pat.B) && (m.at !== since.at || (m.punch !== null && m.punch !== since.punch));
+}
+/** Is the card, as `key` says it stands, to be sent? Asked once the console's has been read. */
+function cardDue(key){
+  return !cardEnded && !punchAllBusy && !tilePlanRun && key !== cardHeld && key !== cardRefused
+    && !(cardKeepOff && !cardWorked(cardKeepOff));
+}
+/** Twice a second (connect): the console's card read where this window has not, and this one's sent where it has changed.
+ *  Punch all and Plan all tiles work on the card, so it is left as it was before them until they are done. */
+function cardTick(){
+  if(!SUPERVISES || cardEnded || !cardOpen || !missionLoaded || !V.VESSEL) return;
+  strikesSettle();
+  if(supHolder && supHolder !== CLIENT_ID){ if(!cardAway){ cardAway = true; cardBase = cardMark(); } }
+  else if(cardAway && supHolder === CLIENT_ID){ cardAway = false; cardRead = false; }
+  if(cardIO || punchAllBusy || tilePlanRun || Date.now() < cardAskAt) return;
+  if(!cardRead){ if(cardPunchNow().gone !== GONE.RUNNING) cardLoad(); return; }
+  if(supHolder !== CLIENT_ID) return;
+  const card = cardNow(), key = cardKey(card);
+  if(key !== cardSeen){ cardSeen = key; return; }
+  if(cardDue(key)) cardSave(card, key);
+}
+/** The card could not be read, kept or taken (said once a reason), or it is kept again ("" for `what`). */
+function cardSay(what, why){
+  const t = what ? cardFaultSay(what, why) : "";
+  if(t === cardFault) return;
+  const was = cardFault; cardFault = t;
+  if(t) flashNote(t); else if(was) flashNote(cardFaultSay("again"));
+}
+/** The console's card, read, and put on this one where that is right (the block's header). */
+async function cardLoad(){
+  cardIO = true;
+  let j = null, why = "", answered = false;
+  try{
+    const r = await fetch("/api/card", {cache: "no-store"});
+    answered = true;
+    j = await r.json().catch(() => null);
+    if(!r.ok || !j || typeof j !== "object" || !("card" in j)) why = (j && j.error) || "the console answered " + r.status;
+  }catch(e){ why = "the console did not answer"; }
+  finally{ cardIO = false; }
+  // (Take over began, or the reset, or a run or a punch that works on the card, while the answer was out: it is read
+  //  again after them)
+  if(!cardOpen || cardEnded || punchAllBusy || tilePlanRun || cardPunchNow().gone === GONE.RUNNING) return;
+  const c = why ? null : unpackCard(j.card || {v: 1, pat: null});
+  if(!c){
+    // no answer is asked for again for as long as it takes; answers that are no card, CARD_READ_TRIES times
+    cardAskAt = Date.now() + CARD_RETRY_MS;
+    if(!answered || ++cardFails < CARD_READ_TRIES) return;
+    cardRead = true; cardHeld = null; cardKeepOff = cardMark();
+    cardSay("read", why || "what the console kept is not a survey card");
+    return;
+  }
+  const theirs = cardKey(j.card), other = cardReads++ > 0;    // (read before, so what differs is another window's)
+  cardRead = true; cardFails = 0; cardKeepOff = null; cardSay("");
+  if(theirs === cardHeld || theirs === cardKey(cardNow())){ cardHeld = theirs; return; }
+  cardHeld = theirs;
+  const log = {pattern: !!c.pat, punched: !!c.punch, other};
+  if(cardWorked(cardBase)){
+    if(c.pat) flashNote(cardBackSay({kept: true}));
+    logClient("card_back", {...log, kept: "this window's"});
+    return;
+  }
+  if(c.pat && c.area !== cardAreaName()){
+    cardKeepOff = cardMark();
+    flashNote(cardBackSay({elsewhere: true}));
+    logClient("card_back", {...log, kept: "neither: another area"});
+    return;
+  }
+  let back = null;
+  try{ back = cardPutBack(c, j.punch, j.punch_error); }
+  catch(e){
+    // half a card is none: this one is left empty, and the console's as it is
+    console.error(e); resetPattern(); cardHeld = null; cardKeepOff = cardMark();
+    cardSay("read", "the page could not put it back (" + ((e && e.message) || e) + ")");
+    return;
+  }
+  cardBase = cardMark();
+  const say = cardBackSay({pattern: !!c.pat, punch: back.punch, gone: back.gone, other});
+  if(say) flashNote(say);
+  logClient("card_back", {...log, kept: "the console's", runs: back.punch ? patClip.length : null, gone: back.gone || null});
+}
+/** Card `c` (unpackCard's) put on this one, in place of what is here; and its punch, {id, text}, where nothing it was cut
+ *  by has changed. {punch: it came back, gone: why it did not, or ""}. */
+function cardPutBack(c, punch, punchError){
+  if(pat.A || cardNow()) resetPattern();         // (not on an empty card: a banner of another matter would go with it)
+  pat = c.pat || {A: null, B: null, C: null, align: c.align};
+  $("#sp_align").value = String(pat.align);
+  $("#sp_maxdepth").value = c.maxDepth != null ? String(c.maxDepth) : "";
+  patReverse = c.inverted; $("#sp_reverse").checked = patReverse;
+  patStartT = c.startT; patDurH = c.durH != null ? Math.min(WATER_WINDOW_MAX_H, c.durH) : null;
+  if(c.planB) ({only: patOnly, outlineM: patOutlineM, lowM: patOutlineLowM, name: patPlanBName, say: patPlanBSay, sig: patOnlySig} = c.planB);
+  showSurveyWindow(); showPlanBNote();
+  editingSv = c.editing && surveyById(c.editing) ? c.editing : null;     // (a survey since deleted: its drawing is a new one)
+  if(editingSv) cardSv = editingSv;
+  areaSeed = c.laid ? areaPatKey() : null;
+  spFit = c.fit;
+  depthSpSeq++; depthSp = c.depth && c.depth.state !== "reading" ? c.depth : null;
+  dirFind = c.dir && c.dir.state !== "searching" ? {...c.dir, of: pat} : null;
+  patNoChart = c.noChart; patNoChartKey = c.noChart ? patPlaceKey() : null;
+  punchOwnSaid = c.ownNote ? {key: patPlaceKey(), text: c.ownNote} : null;
+  // THE PUNCH, as it was made - or why there is none, which Add to plan then says (punchRefusal)
+  let p = null, gone = c.gone || "";
+  if(c.punch){
+    gone = standChange(c.punch.stand, cardStand()) || (punch ? "" : punchError ? GONE.DAMAGED : GONE.UNSENT);
+    if(!gone && !(p = unpackPunch(punch.text))) gone = GONE.DAMAGED;
+  }
+  if(p){
+    patClip = p.clip; patLead = p.lead; patTrim = p.trim; patTransits = p.transits; patRoutes = p.routes;
+    patRed = p.red; patUnsafe = p.unsafe; turnSlowAt = p.slowAt; patFunnel = p.funnel;
+    patDefer = p.defer; patDeferTime = p.deferTime; punchLevel = p.level; punchFlown = p.flown;
+    patJoined = true;
+    if(c.punch.water != null) patLevelFrom = {clip: patClip, m: c.punch.water};
+    cardPunch = {id: c.punch.id, of: cardPunchParts()}; cardPunchSent = c.punch.id;
+  }
+  patGone = gone || null; patDropped = patGone || c.dropped;
+  // the runs struck off, for as long as the drawing and its settings are the ones they were struck in (strikesBackHold)
+  const key = patStrikeKey(), own = key ? strikeKeyOwn(key) : null;
+  patStruckKey = key; patStruck = own && own === c.struckKey ? c.struck : [];
+  patStruckOwn = own ? {own, clip: patClip} : null;
+  updatePatReadout();
+  if(p){
+    const sp = currentPattern();
+    if(!(sp && sp.capped)) $("#sp_hint").textContent = p.hint;   // (a pattern cut short says that first: updatePatReadout)
+    $("#v_surveydur").textContent = p.durText; $("#v_approach").textContent = p.apprText;
+  }
+  pathRender(); render();
+  // what was being read or searched for as the page was left is asked again
+  if(c.strip) tideStripRefresh();
+  if(c.depth && c.depth.state === "reading") depthSpacingAsk("reload");
+  else if(c.dir && c.dir.state === "searching") dirShortestAsk("reload");
+  return {punch: !!p, gone};
+}
+/** The card as it stands, to the console, with its punch where the console was not sent that one yet. */
+async function cardSave(card, key){
+  const gen = cardGen, id = card && card.punch ? card.punch.id : null;
+  let punch = null;
+  if(id && id !== cardPunchSent){
+    punch = {id, text: cardPunchText()};
+    if(!punch.text){ cardPunchNot = id; return; }        // kept without it, from the next look on (cardPunchNow)
+  }
+  cardIO = true;
+  let why = "", refused = false;
+  try{
+    const r = await fetch("/api/card", {method: "POST", headers: {"Content-Type": "application/json"},
+                                        body: JSON.stringify({card, ...(punch ? {punch} : {}), by: CLIENT_ID, n: ++cardSaves})});
+    const j = await r.json().catch(() => null);
+    refused = r.status === 400;
+    if(!r.ok) why = (j && j.error) || "the console answered " + r.status;
+  }catch(e){ why = "the console did not answer"; }
+  finally{ cardIO = false; }
+  if(gen !== cardGen) return;                    // the page was being left, and its last word went after this one
+  if(!why){ cardHeld = key; cardRefused = null; cardKeepOff = null; if(punch) cardPunchSent = id; cardSay(""); return; }
+  if(refused) cardRefused = key; else cardAskAt = Date.now() + CARD_RETRY_MS;
+  cardSay(refused ? "refused" : "save", why);
+}
+/** THE PAGE IS BEING LEFT: a card not sent yet goes as a beacon, which a closing page can still send. A punch the console
+ *  was not sent cannot go with it, being too long for one, and the card then names a punch that is not there: the page
+ *  that reads it says so (GONE.UNSENT). A page that comes back from the browser's own cache sends it all again. */
+function cardLeave(){
+  if(!SUPERVISES || supHolder !== CLIENT_ID || !cardRead) return;
+  const card = cardNow();
+  if(!cardDue(cardKey(card))) return;
+  cardGen++; cardHeld = null;
+  try{
+    navigator.sendBeacon("/api/card", new Blob([JSON.stringify({card, by: CLIENT_ID, n: ++cardSaves})], {type: "application/json"}));
+  }catch(e){}
+}
+addEventListener("pagehide", cardLeave);
+/** The mission is reset: the console forgets the card, and nothing more of this page's is kept. */
+async function cardForget(){
+  cardEnded = true; cardGen++;
+  try{ await fetch("/api/card", {method: "POST", headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify({card: null, by: CLIENT_ID, n: ++cardSaves})}); }catch(e){}
 }
 function boundHandleAt(cx, cy){
   const r = mapEl.getBoundingClientRect(), o = originPx();
@@ -20643,6 +20958,24 @@ function rebuildNogo(){                         // (re)build the keep-out model 
 // threshold and the model would fall a meter behind one small step at a time.
 // A REBUILD, NOT A RE-FETCH: every feature already carries its own soundings.
 const TIDE_REBUILD_M = 0.1;
+/** The level the guard's chart is built at, m, or `other` where no chart is read. */
+function modelLevelM(other){ return nogo.features && nogo.features.length && nogo.builtOffset != null ? nogo.builtOffset : other; }
+/** The console has no water level to give YET: it has just started, or has just been told where she is. A read that found
+ *  no station, or failed, is an answer (asv_console.py WaterLevel.snapshot). */
+function waterUnread(wl){ return !!wl && wl.source === "none" && wl.fetched_at == null && !wl.monitor_error; }
+/**
+ * NO LEVEL READ YET IS NOT A MOVE OF THE WATER (2026-12-27). A console that restarts reads its station again, and until it
+ * has, the level it gives is none, which is applied as 0.00 m: the punch on the card was thrown away because "the water
+ * level moved (+1.20 m to +0.00 m)", in the first second of every restart, and again as the reading came. The level the
+ * punch was last judged at is kept through that instead, and the first reading is measured from it. A punch put back
+ * after a reload is measured from the level it was left at in the same way (cardPutBack).
+ * {unread, back: the level to measure this reading from, or null for the usual rule}. `prev`: the level before this one.
+ */
+function levelBeforeRead(wl, prev){
+  const unread = waterUnread(wl), held = patClip && patLevelFrom && patLevelFrom.clip === patClip ? patLevelFrom : null;
+  patLevelFrom = !unread ? null : held || (patClip ? {clip: patClip, m: modelLevelM(prev)} : null);
+  return {unread, back: !unread && held ? held.m : null};
+}
 function applyWaterOffset(wl){
   const prev = sea.waterOffset;
   sea.waterOffset = effectiveWaterOffset(wl);
@@ -20683,12 +21016,14 @@ function applyWaterOffset(wl){
   // update threw the punch away. She is not flown in the water now (the hold keeps the start; Upload asks of a survey
   // sent before it). Once the start is past, the water now judges it again.
   const under = !!cutOn && !cutWaits(cutOn) && sea.waterOffset < cutOn.waterM - (TIDE_REBUILD_M - 1e-9);
-  const keep = !!cutOn && !rebuilds && !under;
-  if(sea.waterOffset !== prev && patClip && !keep){
+  const {unread, back} = typeof levelBeforeRead === "function" ? levelBeforeRead(wl, prev) : {unread: false, back: null};
+  const moved = back === null ? rebuilds : Math.abs(sea.waterOffset - back) >= TIDE_REBUILD_M - 1e-9;
+  const keep = unread || (!!cutOn && !moved && !under);
+  if((sea.waterOffset !== prev || back !== null) && patClip && !keep){
     patClip = null;
     const lvl = v => (v >= 0 ? "+" : "") + v.toFixed(2) + " m";
     patDropped = under ? "the water fell to " + lvl(sea.waterOffset) + ", under the " + lvl(cutOn.waterM) + " it was cut at"
-                       : "the water level moved (" + lvl(prev) + " to " + lvl(sea.waterOffset) + ")"
+                       : "the water level moved (" + lvl(back === null ? prev : back) + " to " + lvl(sea.waterOffset) + ")"
                          + (cutOn ? " and the guard's chart was rebuilt at it" : "");
     updatePatReadout();
   }
@@ -35944,6 +36279,7 @@ $("#supPill").onclick = async ()=>{
   if(!await guiConfirm("Supervise from this tab",
     "The tab supervising now stops commanding the moment this one takes over: its clearance guard and speed governor "
     + "stand down and this tab's take their place. The vessel is not touched by the handover.", {always: true})) return;
+  cardOpen = false;                              // the Survey card is read after them, for the plan it goes with (cardTick)
   const j = await supervisorBeat(true);
   // THE PLAN AS SAVED, READ AGAIN (the 2026-10-16 review, finding 4): the tab that supervised wrote the passage record
   // (which section she is on, where she holds); this one loaded the plan when it opened and knows none of that - and
@@ -35951,7 +36287,8 @@ $("#supPill").onclick = async ()=>{
   // start's order: the frames follow one switched elsewhere (vesselFollows), but a tab that slept may not have yet.
   // THE AREA LIST AFTER THE PLAN (2026-11-27), as page start reads it: a list imported in the tab that supervised is
   // the console's, and this tab's - none, or an older one - would post states the console refuses.
-  if(j && j.you){ await loadVessel(); await loadMission(); await loadAreaList(); }
+  try{ if(j && j.you){ await loadVessel(); await loadMission(); await loadAreaList(); } }
+  finally{ cardOpen = true; }
   showNote(j && j.you ? "This tab is supervising." : "The console did not hand supervision over.");
 };
 $("#b_estop").onclick = async ()=>{
@@ -36050,6 +36387,7 @@ async function resetMission(){
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
   areaList = null; areaPick = null; saveAreaList();
   try{ await areaPostChain; }catch(e){}
+  if(typeof cardForget === "function") await cardForget();     // ... and the pattern on the Survey card (2026-12-27)
   clearTrack();
   flashNote("Resetting — reloading fresh…");
   clearTimeout(saveTimer);                        // cancel the throttled save; persist now instead
@@ -37113,6 +37451,7 @@ function connect(){
   es.onerror = ()=>{ $("#dot").className="dot lost"; supervisorStreamLost(); if(typeof loginLapsed === "function") loginLapsed(); };
   setInterval(consoleHealth, 1000);
   setInterval(renderSurveySteps, 1000);           // the Survey card's steps, from how things stand (written on change)
+  setInterval(cardTick, CARD_LOOK_MS);            // ... and the card itself, kept on the console through a reload
   setInterval(logGuardChange, 2000);              // the guard bar into the log, on change (playback's cards)
   setInterval(logModelTick, 2000);                // the keep-out model, chart ink, AIS keep-outs and rung, on change
   setInterval(logLinesTick, 30000);               // the LINES table + run-time readouts, while running
@@ -38242,7 +38581,9 @@ setInterval(tickClock, 1000); tickClock();
 if(UIROLE === "main"){ setFollow(); pathRender(); render();
   // PORTS FIRST: it seeds the chart center, so the first paint is the operating
   // area rather than the literal above it.
-  loadPorts().then(loadVessel).then(loadMission).then(loadAreaList); applyNogoControls(); updateNogoUI(); connect(); }
+  // THE SURVEY CARD LAST: its pattern goes with the plan's area, and its punch with the vessel (cardTick).
+  loadPorts().then(loadVessel).then(loadMission).then(loadAreaList).finally(() => { cardOpen = true; });
+  applyNogoControls(); updateNogoUI(); connect(); }
 setupUISplit();
 // the controls window asks the console whether the chart is still running (chartWatchVerdict)
 if(UIROLE === "controls") chartWatchStart();

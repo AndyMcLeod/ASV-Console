@@ -385,7 +385,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   Engineering card's fuel and shaft waited for the next click in that window. It is patched around the field, which is
   never written over, except a list left for the other window (`uiKeeps`, `applyUISync`, `tests/ui_tooltips.js`
   18b-18g).
-  **Still to come in step 4**: Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
+- **2026-12-27: the Survey card kept through a reload** (S7; the operator, asked whether to start on it: "Yes, start on
+  the reload fix"; on the branch `feat/pattern-reload`). The pattern, its settings, the runs struck off and the Punch Out
+  are kept by the console, beside the plan and never in it (`mission.json.card.json`, `mission.json.card-punch.json`,
+  `GET` / `POST /api/card`, `save_card`), and put back when the page opens or comes into charge (`cardTick`, `cardNow`,
+  `cardPutBack`; `static/js/cardkeep.js` is pure). **The punch comes back as it was made**, never made again, and only
+  where nothing it was cut by has changed (`cardStand`, `standChange`): **a new thing a punch is cut by belongs in
+  `cardStand`, and a new page variable that a pattern or a punch sets in `cardNow` and `cardPutBack`.** Otherwise the
+  note and Add to plan say why (`patGone`, `goneRefusal`). Only the window in charge writes, and work in a window is never
+  replaced by an older copy (`cardWorked`). Not kept: one corner alone, a Search datum, a clearing's standoff. **A console
+  that has not read its tide station yet moves no water** (`waterUnread`, `levelBeforeRead`): each restart had thrown the
+  punch away (`tests/card_keep.js`, `tests/card_store.py`).
+  **Still to come in step 4**: Edit lines, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

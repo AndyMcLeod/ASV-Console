@@ -17,6 +17,9 @@ comms_config.json.corrupt-*
 mission.json.areas.json*
 mission.json.areas-state.json*
 mission.json.coverage.json*
+# what is on the Survey card, and its punch, kept so a reload brings them back (asv_console.py card_path)
+mission.json.card.json*
+mission.json.card-punch.json*
 comms_config.json
 # the console's password, as its key (--set-password; asv_console.py LOGIN_PATH): this PC's alone, never committed
 login.json

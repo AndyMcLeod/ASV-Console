@@ -18,6 +18,77 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-27 — THE SURVEY CARD KEPT THROUGH A RELOAD (step 4 of the review of bounded survey planning, finding S7, its fifth session)
+
+The survey speed merged, the operator was asked whether to start on keeping the card's pattern and punch through a page
+reload, and answered "Yes, start on the reload fix". The review's S7: "A reload keeps the area and loses the rest: the
+start corner, spacing, direction, the punch, Inverted, Start and Duration, Max depth and struck runs (...). The area comes
+back with no lines and nothing says why." Made on the branch `feat/pattern-reload`, in a worktree of its own, from master
+`0336cb4`. **Not merged: that waits on his word.**
+
+**What an operator sees.** A pattern drawn and not yet added is on the card again after a reload of the page, a restart of
+the console and a TAKE OVER, with its settings, the runs struck off and its Punch Out, and one note says it is back. Add
+to plan takes that punch as it would have before. Where the punch cannot come back, the pattern does, the note says why,
+and Add to plan is refused with the same reason until Punch Out is pressed again.
+
+**How it is built.**
+
+- **The console keeps it beside the plan, never in it** (`asv_console.py`, THE SURVEY CARD; `GET` / `POST /api/card`). Two
+  files, named off the plan's path: the drawing and its settings (`mission.json.card.json`, a few KB, written at each
+  change) and the punch (`mission.json.card-punch.json`, up to 8 MB, written once a punch, and first). The punch is ONE
+  TEXT the console never reads into: parsing it would hold the interpreter that runs the control loop.
+- **The page hands it over and puts it back** (the block THE SURVEY CARD THROUGH A RELOAD; `cardTick` twice a second,
+  `cardNow`, `cardSave`, `cardLoad`, `cardPutBack`, and `cardLeave` with a beacon at pagehide). A change is sent once it
+  has stood for two looks, so a corner being dragged is not. A closing page's beacon can overtake the save it had out, so
+  each page load counts its saves and the console writes none older than the last one written for that load.
+- **What comes back is not taken on trust** (`static/js/cardkeep.js`, pure): these runs are added to a plan and sailed, so
+  a punch with one field wrong is no punch, and a setting that is not what it should be is read as not set.
+- **The punch comes back as it was made, never by punching again.** A new one reads the chart, the water and the ships
+  afresh, is another plan and takes minutes. What it was cut by is kept with it (`cardStand`: the vessel and her hull
+  file, the routing floor, the buffer, the approach radius, the leads, the turns, the three speeds, the six checkboxes),
+  and one that differs keeps the punch from coming back, said in words (`standChange`).
+- **Work in front of the operator is never replaced by an older copy** (`cardWorked`): a pattern drawn or a punch made in
+  a window since it and the console last agreed stays there and is kept instead. Only the window in charge writes. A
+  pattern drawn in another survey area than the one on the card is left on the console, and that is said.
+
+**Found on the way: every restart of the console threw the punch away.** A console that has just started has no water level
+until its station's first reading, and that none was applied as 0.00 m: "the water level moved (+1.20 m to +0.00 m)". The
+punch on an open page went in the first second, with nothing in the water changed. Now a console that has not read yet
+moves no water (`waterUnread`, `levelBeforeRead`): the level the punch was last judged at is kept, and the first reading
+is measured from it. A read that found no station, or failed, is still an answer, and is applied as before. A punch put
+back is measured from the level it was left at, so an hour away from the page counts as an hour on it.
+
+**Decided by best recommendation, each his to change.** The six checkboxes under Route rules go back to their usual
+settings at a reload, as they always have, so a punch made with one of them changed does not come back (it says which).
+Not kept: one corner on its own, a Search datum, the standoff a clearing was holding (its strikes are kept), and runs
+struck off under a setting other than the one on the card as the page was left. While Punch all or Plan all tiles works on
+the card it is kept as it was before them.
+
+**Left alone.** The plan itself is saved 400 ms after a change and not as the page is left, so a survey area closed in
+that last moment is lost, and its pattern is then said to be of another area.
+
+**Checks.** `tests/card_keep.js` (104: the module directly, then the page's block in two pages that share a stand-in
+console, the second compared with the first variable by variable) and `tests/card_store.py` (25). `tests/boundary_file.js`
+5d, `tests/min_depth_floor.js` 19l and `tests/survey_select.js` 14b read the wiring as it is now. **Proven by mutation** on
+sidecar copies, the baseline passing there first: 404 mutants, 350 in the page and its module and 54 in the console, every
+one caught by a failing check and none by a crash. The first runs left gaps, and each got a check or was shown unable to
+change a result. One hole in the page was closed on the way: the console's answer could land in the middle of a Punch Out
+made there (10h4). The 46 suites that touch what changed pass.
+
+**Seen in a real browser** (my own console on a spare port and a headless browser; the operator's console was not
+touched). A bounded area punched to 26 runs came back the same after a reload and after a restart of the console: the card
+read the same, the same punch, and Add to plan, Arm and Upload then put 496 waypoints aboard. A change made 0.1 s before
+the page was left was kept. A page left in the middle of a Punch Out said why it had none. A second window opened with the
+same card, took over, changed Max depth, and the first had that change when it took over again. RESET left nothing. A
+look at the card costs 0.12 ms.
+
+**Documents.** The operations manual (9.8.3, new; 9.5.3, 9.8, 13.9.2, 13.10.2, 15.1.1), the technical manual (8.4.6, the
+endpoints, the files and the suites), both READMEs, the hook's advice and the review's step 4.
+
+**Still to come in step 4**: the Waypoints button as Edit lines, a new area given a new pattern (S9), a question asked in a
+window answered in that window (S1), and one word for one thing, with the words listed for it in the entry below. Still his
+to decide: a change between Pattern and Bounded drops a finished punch without asking. Steps 5 and 6 wait on his word.
+
 ## 2026-12-27 — THE SURVEY SPEED ON THE SURVEY CARD (step 4 of the review of bounded survey planning, its fourth session)
 
 The Kind row merged, the operator was asked whether to start on the survey speed control next and answered "Yes". It is the

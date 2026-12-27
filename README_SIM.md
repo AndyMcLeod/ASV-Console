@@ -471,6 +471,7 @@ seconds after that). Taking the helm is meant to buy the operator's attention: a
 holds at the point it reaches and waits — nothing chains from it, and the operator
 re-commands when ready.
 Data: `/api/state` · `/events` (SSE) · `/api/mission` ·
+`/api/card` (the pattern on the Survey card and its Punch Out, kept until it is in the plan) ·
 `/api/enc?bbox=…` (ENC features) · `/api/chartinfo?bbox=…` (chart-source metadata:
 ENC cells + zone-of-confidence polygons, for the Chart source card); both name in
 `world` any chart read that is another country's, not a NOAA ENC (`enc: false`: Norway's depth data, no chart at all) ·
