@@ -900,8 +900,8 @@
       </style>
       <!-- THE SURVEY TAB IN THE ORDER IT IS WORKED (the survey planning review of 2026-12-25, step 4; the operator:
            "Sequence of user selection is unclear"): 1 AREA (the area a bounded survey's lines fill), 2 LINES (their spacing,
-           direction and what they work out to; Lead and turns under it), 3 LIMITS (Max depth, and where the other
-           limits of a punch are set; the Survey window under it), then Punch Out and Add to plan, and last the
+           direction and what they work out to; Lead and turns under it), 3 LIMITS (Max depth and the survey speed, and
+           where the other limits of a punch are set; the Survey window under it), then Punch Out and Add to plan, and last the
            surveys in the plan. Every control kept its id: the controls window relays clicks and edits BY ID. Each
            section folds, and a fold set by hand is kept (SV_SECS). Punch Out, Add to plan and what they report stay
            outside the sections, and so does the Plan B note: no fold hides what the punch says. -->
@@ -1003,9 +1003,16 @@
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_limits">
-        <div class="pprules-head" id="sv_sec_limits_head" title="The deepest water the lines cover, and where the other limits of a punch are set. Click to fold or open.&#10;More: Operations manual 9.4 Depth limits for coverage"><span>3 Limits</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_limits_head" title="The deepest water the lines cover, the speed they are run at, and where the other limits of a punch are set. Click to fold or open.&#10;More: Operations manual 9.4 Depth limits for coverage"><span>3 Limits</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum; blank = no maximum. Deep water is never a nogo — the boat may transit it.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
+          <!-- THE SURVEY SPEED, SET WHERE THE LINES ARE PLANNED (the survey planning review of 2026-12-25, step 4, in the
+               layout the operator approved). It is ONE SETTING with the Engineering card's Survey kn, and the whole
+               plan's, not this survey's: either field sets it and both show it (SPEED_SELECTS, updateSpeedNote). It is
+               live, so while she is under way on the survey the note under it says what a change here does to the lines
+               she is running (surveysteps.js surveySpeedSay). -->
+          <div class="prow"><label>Survey kn</label><select id="sv_spd_survey" title="The speed on the lines of every survey in the plan, the same setting as the Engineering card's. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
+          <div class="phint" id="sv_spd_note"></div>
           <!-- WHERE THE OTHER LIMITS ARE SET (the operator, 2026-12-26: Min depth, Buffer and the keep-outs are set in
                Route rules and nowhere else). They shape a punch all the same, so this line names each value in force
                and the card it is set on (pathReadings). -->
@@ -2358,7 +2365,7 @@ function roleSpeedMS(role){ return (V.SPEED_KN[roleSpeed(role)] || V.SPEED_KN.su
 // ground and allows the SRPM to change in order to achieve the ordered speed. This also works with BEN, but not the
 // [small-class boat]. for [the small-class boat] stay with the existing paradigm for now") ──────────────────────────────────────────────────────────
 // On a hull whose file says propulsion.speed_order "sog" (the DriX with either gondola, BEN) the OPERATOR'S speeds - the
-// whole knots: the three selectors, a zone's speed, the No-wake speed - are over the ground, and the vessel changes her
+// whole knots: the role selectors, a zone's speed, the No-wake speed - are over the ground, and the vessel changes her
 // shaft RPM to hold them (asv_console.py sog_hold_kn; static/js/sogorder.js is the same arithmetic for the page's own
 // predictions). This replaces, on those hulls, his rule of 2026-10-09 ("commanded speed that environmental forcing will
 // affect") - every other hull keeps it.
@@ -9328,8 +9335,7 @@ async function loadMission(){
       mission.speeds = {...(mission.speeds || {})};
       SPEED_ROLES.forEach(r=>{
         if(!mission.speeds[r]) mission.speeds[r] = mission.speed || "survey";
-        const el = $("#sp_spd_" + r); if(el) el.value = mission.speeds[r];
-      });
+      });                                                     // (shown on their selectors by updateSpeedNote, below)
       // The operator MIN DEPTH is a routing floor now, so it is restored the same way the
       // buffer is below: onto the card's control AND into V, which is what nogoDR() reads.
       V.OPER_MIN_DEPTH_M = mission.min_depth_m ?? 2;
@@ -18959,7 +18965,7 @@ function surveyStepsNow(){
     note: (!patClip && punchOwnNote()) || "", refused: refused ? refused.short : "",
     editing: edSv ? "S" + edSv.no : "", need: tileNeeded ? tileNeeded.say : "",
     surveys: list.length, left, done, of, tiles: tileListRows().length,
-    run, aboard: svAboard && run === "idle",
+    run, aboard: svAboard && run === "idle", inCharge: supervising(),
     uploadOff: offSay(up, "Upload is not available"),
     startOff: !go || !go.disabled ? "" : !(S && S.armed) ? "ARM before starting her" : S.estop ? "E-STOP is set: clear it first" : "Start is not available yet"};
 }
@@ -18978,6 +18984,7 @@ function renderSurveySteps(){
     el.className = "svstep " + s.state;
     el.textContent = (MARK[s.state] || "") + s.n + " " + s.label;
   }
+  $("#sv_spd_note").textContent = R.speedNote;    // under Survey kn, in the Limits section
   const n = R.now;
   $("#sv_step_say").textContent = n.say;
   const b = $("#sv_step_go"), off = $("#sv_step_off");
@@ -29464,8 +29471,7 @@ function pathReadings(){
     + " · survey " + spdTxt(roleSpeed("survey")));
   // WHERE THE OTHER LIMITS OF A PUNCH ARE SET, each with its value in force: they are not repeated on this card
   set("#sv_limits_note", "Min depth " + (v("#sp_mindepth") || "--") + " m, Buffer " + (v("#sp_buffer") || "--")
-    + " m and the chart features she keeps out of are set in Route rules, on the Path planning card. The survey speed, "
-    + spdTxt(roleSpeed("survey")) + ", is set on the Engineering card.");
+    + " m and the chart features she keeps out of are set in Route rules, on the Path planning card.");
   const li = leadInM(), lo = leadOutM();
   set("#sv_sec_run .pprsum", "lead " + (li > 0 || lo > 0 ? fmtDist(li) + " in / " + fmtDist(lo) + " out" : "none") + " · "
     + (mission.turn_ease !== "eased" ? "arc turns" : !((V.STEERING_SETTLE_S || 0) > 0) ? "eased turns NOT AVAILABLE"
@@ -30118,11 +30124,10 @@ function recalcCommittedForSpeed(){
 // Still one writer: a second handler writing `mission.speeds` on its own is the "two places holding one value" fault.
 function setRoleSpeed(role, v){
   mission.speeds = {...(mission.speeds||{}), [role]: v};
-  const panel = $("#sp_spd_" + role); if(panel) panel.value = v;
   saveMission();
   commandedSpeed = null;            // let the governor decide whether this one is live now
   // ⚠ THIS IS "until user changes speed manually" (Andy, 2026-09-09), AND IT IS THE ONLY
-  // WAY THE POST-PAUSE HOLD ENDS. Touching any of the three role selectors is the operator
+  // WAY THE POST-PAUSE HOLD ENDS. Touching any of the role selectors is the operator
   // taking the speed back, so the hold lapses and the governor re-asserts on the next frame
   // — including when they select "low" itself, which is them owning the choice rather than
   // inheriting it.
@@ -30132,7 +30137,7 @@ function setRoleSpeed(role, v){
   // frame. Said out loud, because the escape's HIGH is a safety speed and dropping it is
   // not a thing to discover from the readout.
   releaseEscapeClaim("you set a speed by hand");
-  updateSpeedNote();
+  updateSpeedNote();                // and every selector of the role shows it, whichever one it was picked on
   // A lead typed as a DURATION is a distance only once a speed is chosen, so the survey
   // speed moving moves it. The note is what tells the operator their 20 s just became a
   // different number of meters; without this it would keep quoting the old one until the
@@ -30145,11 +30150,10 @@ function setRoleSpeed(role, v){
   // built at, so changing it can make a committed plan's reversals unflyable (or make
   // ones that were refused fit). recalcForSpeed is what re-checks and says so.
   recalcForSpeed();
+  // ... and the cards' readings are taken again at this speed: the listener that reads them on a field's change is
+  // bound before this handler, so it has just read the speed as it was
+  if(typeof pathReadings === "function") pathReadings();
 }
-SPEED_ROLES.forEach(role=>{
-  const el = $("#sp_spd_" + role); if(!el) return;
-  el.onchange = ()=>setRoleSpeed(role, el.value);
-});
 // SPEED IN WHOLE KNOTS (Andy, 2026-10-09: "Change speed selection to knots in integer increments. This is commanded
 // speed that environmental forcing will affect. All ASV's."). The four selectors offer the hull's whole knots, its low
 // rounded up to its high rounded down - V.SPEED_STEPS, derived by the console and sent with the vessel (apply_vessel),
@@ -30159,7 +30163,11 @@ SPEED_ROLES.forEach(role=>{
 // with a named speed comes back from the console moved to the nearest whole knot (_norm_speeds).
 // And all of it is COMMANDED speed, through the water: the stream and the wind are added, and her speed over the
 // ground is the sum - which is why the vessel card's SOG and the selector need not agree.
-const SPEED_SELECTS = [["transit", "#sp_spd_transit"], ["turn", "#sp_spd_turn"], ["survey", "#sp_spd_survey"]];
+// THE SURVEY SPEED HAS TWO: the Engineering card's, with the other speeds, and the Survey card's, where the lines are
+// planned (2026-12-27). One setting, so nothing here may name a selector by its role: this list says which fields a role
+// has, each sets it, and updateSpeedNote writes them all.
+const SPEED_SELECTS = [["transit", "#sp_spd_transit"], ["turn", "#sp_spd_turn"], ["survey", "#sp_spd_survey"], ["survey", "#sv_spd_survey"]];
+SPEED_SELECTS.forEach(([role, id]) => { const el = $(id); if(el) el.onchange = () => setRoleSpeed(role, el.value); });
 function isStepKey(k){ return /^\d+$/.test(String(k)); }
 // A speed key as the operator reads it: a whole knot is "7 kn"; a named one is its name, as every message naming one
 // always said ("SLOWED to low").
@@ -30172,12 +30180,11 @@ function spdAtTxt(k){ return isStepKey(k) ? spdTxt(k) : k + " speed"; }
 function slowestSelectableKey(){ return (V.SPEED_STEPS && V.SPEED_STEPS.length) ? String(V.SPEED_STEPS[0]) : "low"; }
 function fillSpeedSelects(){
   const steps = V.SPEED_STEPS || [];
-  SPEED_SELECTS.forEach(([role, id]) => {
+  SPEED_SELECTS.forEach(([, id]) => {
     const el = $(id); if(!el) return;
     el.innerHTML = "";
     steps.forEach(n => { const o = document.createElement("option");
-      o.value = String(n); o.textContent = n + " kn"; el.appendChild(o); });
-    el.value = (mission.speeds || {})[role] || "";
+      o.value = String(n); o.textContent = n + " kn"; el.appendChild(o); });    // (its value: updateSpeedNote, below)
     // WHAT ITS KNOTS ARE ON THIS HULL (2026-11-29): the tooltip's last sentence - from "Whole knots," on - is the
     // hull's, written here whenever the selectors are filled (a vessel switch fills them). Through the water: THE
     // MARKUP'S OWN WORDS, kept the first time and put back untouched - a hull not ordered over the ground reads exactly
@@ -30276,14 +30283,18 @@ function speedRowText(st){
 // selector cannot show (a named one from a plan older than the knots, or a knot this hull has no step for: the selector
 // reads blank). It no longer repeats the selectors' own values (2026-11-21, the path card review, item 4: "all three at
 // 7 kn" under two selectors saying 7, and the transit's in Route rules' line).
+// ⚠ AND IT WRITES THE SELECTORS THEMSELVES, the one place that does: the plan's load, a vessel's knots filled in and a
+// speed picked on any of them all end here, so a role's fields cannot show two speeds.
 function updateSpeedNote(){
+  SPEED_SELECTS.forEach(([role, id]) => { const f = $(id); if(f) f.value = (mission.speeds || {})[role] || ""; });
   const el = $("#sp_spd_note"); if(!el) return;
   const kn = r => (V.SPEED_KN[roleSpeed(r)] != null ? V.SPEED_KN[roleSpeed(r)].toFixed(1) + " kn" : "--");
   // (a NAMED speed is through the water on every hull: said, where the line's last words say the knots are over the ground)
   const one = r => isStepKey(roleSpeed(r)) ? spdTxt(roleSpeed(r))
                  : roleSpeed(r) + " (" + kn(r) + (sogHull() ? " through the water" : "") + ")";
-  const unshown = SPEED_SELECTS.filter(([r, id]) => { const s = $(id); return !s || s.value !== String(roleSpeed(r)); });
-  el.textContent = unshown.map(([r]) => r + " at " + one(r) + ", not on its selector").join(" · ")
+  // (a role's fields hold the same list and the same value: one that shows the speed is all of them, and it is said once)
+  const unshown = SPEED_ROLES.filter(r => !SPEED_SELECTS.some(([q, id]) => { const s = q === r && $(id); return s && s.value === String(roleSpeed(r)); }));
+  el.textContent = unshown.map(r => r + " at " + one(r) + ", not on its selector").join(" · ")
     + (unshown.length ? " · " : "")
     + (sogHull() ? "knots ordered over the ground; the shaft RPM changes to hold them against current and wind"
                  : "knots commanded through the water; current and wind change her speed over the ground");
@@ -31148,6 +31159,16 @@ function uiMorph(live, next){
     else if(a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; });
   for(let i = want.length; i < have.length; i++) have[i].remove();
 }
+// Would uiMorph keep `node`, and everything it stands in, where it is? It keeps a node of the same kind in the same
+// place, so that is asked at each step of the way down from the panel to it.
+function uiKeeps(live, next, node){
+  const way = [];
+  for(let n = node; n !== live; n = n.parentNode) way.unshift([...n.parentNode.childNodes].indexOf(n));
+  let a = live, b = next;
+  if(!uiSameNode(a, b)) return false;
+  for(const i of way){ a = a.childNodes[i]; b = b.childNodes[i]; if(!b || !uiSameNode(a, b)) return false; }
+  return true;
+}
 function applyUISync(m){
   // the cards on the chart (uiCardsTo): this window shows only the note and the button that brings them back
   if(m.home === "chart" || m.home === "controls"){
@@ -31155,22 +31176,31 @@ function applyUISync(m){
   const foc=document.activeElement;
   for(const s of UI_BRIDGED){ const h=m.html[s]; if(h==null) continue;
     const el=document.querySelector(s); if(!el) continue;
-    // Skip a rebuild only when an EDITABLE field in this panel has focus (don't clobber
-    // mid-edit). A focused button/label must NOT freeze the panel — that dropped the new
+    // An EDITABLE field in this panel has the focus: the panel is patched AROUND it, and a picture that would take the
+    // field away waits for the focus to leave (don't clobber mid-edit). ⚠ It is not left alone altogether, as it was until
+    // 2026-12-27: a pick leaves the focus on its list, so the fuel, the shaft and the RTH point on the Engineering card,
+    // and the steps and the estimates on the Survey card, stood still from a speed picked there until the next click in
+    // this window - for good, if the operator went on in the chart's.
+    // A focused button/label must NOT hold the panel — that dropped the new
     // panel row after a button click kept focus inside that panel - the trap applies to
     // any card that re-renders its own rows while a control in it still holds focus.
-    if(foc && el.contains(foc) && /^(INPUT|SELECT|TEXTAREA)$/.test(foc.tagName)) continue;
+    const editing = foc && el.contains(foc) && /^(INPUT|SELECT|TEXTAREA)$/.test(foc.tagName);
+    if(editing && !uiMirrored.has(el)) continue;      // (its first picture replaces the panel whole)
     // (The hovered control's title is stashed, so a picture that DROPS it matches this card exactly: that card is
     // always patched, or the old words would stay up and be put back on leave.)
     if(el.outerHTML===h && !(tipEl && el.contains(tipEl))) continue;
     if(uiMirrored.has(el)){                           // patched in place (uiMorph); a different root is replaced
       const tpl = document.createElement("template"); tpl.innerHTML = h;
       const next = tpl.content.firstElementChild;
+      if(editing && !(next && uiKeeps(el, next, foc))) continue;
       if(next && uiSameNode(el, next)){ uiMorph(el, next); continue; }
     }
     try{ el.outerHTML=h; }catch(e){}                  // replaces the panel INSIDE its card
     const n = document.querySelector(s); if(n) uiMirrored.add(n); }
-  if(m.vals){ for(const id in m.vals){ const f=document.getElementById(id); if(!f || f===foc) continue;
+  // The field with the focus keeps what is in it - but a list the operator picked from and left for another window shows
+  // what the chart holds: the survey speed has a field on two cards, and the other one can be the chart's (2026-12-27)
+  const leftList = foc && foc.tagName === "SELECT" && !document.hasFocus();
+  if(m.vals){ for(const id in m.vals){ const f=document.getElementById(id); if(!f || (f===foc && !leftList)) continue;
     const v=m.vals[id]; if(f.type==="checkbox"||f.type==="radio") f.checked=v.checked; else f.value=v.value; } }
   syncUICards();                                        // a hidden panel hides its whole card
 }

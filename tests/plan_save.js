@@ -141,14 +141,18 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
   const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // its harbor speed and radius (2026-12-13): the REAL ones
-  const pels = {}, $ = (sel) => pels[sel] || (pels[sel] = { value: 0, style: {} }), SPEED_ROLES = [], V = {}, nogo = {};
+  const pels = {}, $ = (sel) => pels[sel] || (pels[sel] = { value: 0, style: {} }), V = {}, nogo = {};
+  const SPEED_ROLES = eval((H.match(/^const SPEED_ROLES = (\[[^\]]*\]);/m) || [])[1]);     // the page's own three
   const retries = [], __retry = (fn, ms) => { retries.push({ fn, ms }); return 1000 + retries.length; };
   const clockHMS = (ms) => "12:00:00", alertCardTidy = () => { tidies++; }, recordAction = (k, t) => history.push([k, t]);
   let tidies = 0; const history = [];
   // loadMission shows the radii as a vessel arriving does - never over the field being typed in (radiiShown(true)), so
   // it asks which has the focus: none here, but in 14g.
   const document = { activeElement: null };
-  const updateSpeedNote = () => {}, bufferFloor = (b) => b, updateLeadNote = () => {};
+  // (updateSpeedNote shows the plan's speeds on their fields - tests/speed_knots.js; here, what they were when a load asked it: 5b3)
+  const speedsShown = [];
+  const updateSpeedNote = () => { speedsShown.push(SPEED_ROLES.map((r) => (mission.speeds || {})[r]).join("/")); };
+  const bufferFloor = (b) => b, updateLeadNote = () => {};
   // (the pattern's readout, which writes the Survey card's Kind row: what the kind was when a load wrote it - 5b2)
   const readouts = [];
   const updateEaseNote = () => {}, updatePatReadout = () => { readouts.push(surveyBounded); }, render = () => {};
@@ -292,6 +296,17 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
         () => JSON.stringify(last5) === JSON.stringify([true, false, true, false, false]),
         () => "the kind at each load's last readout: " + JSON.stringify(last5) + ", written " + rd5.map((r) => r.length).join("/")
             + " times (5b's loads: saved Bounded, saved Pattern with an area, old and closed, old and open, old with none)");
+
+  // 5b3. ... AND ITS SPEEDS ARE SHOWN, ONCE THE PLAN HAS ONE FOR EVERY ROLE (2026-12-27): the survey speed has a field on
+  // two cards, and updateSpeedNote is what writes them all. Asked before the plan's speeds are taken, or before a plan
+  // older than the three speeds has been given them, the fields would open showing another plan's, or none.
+  const shownBy = async (plan) => { const n = speedsShown.length; await load(plan); return speedsShown.slice(n).pop() || "not shown"; };
+  const sp5 = [await shownBy({ waypoints: [], lines: [], speeds: { transit: "6", turn: "4", survey: "7" }, speed: "9" }),
+               await shownBy({ waypoints: [], lines: [], speeds: { turn: "3" }, speed: "5" }),
+               await shownBy({ waypoints: [], lines: [] })];
+  check("5b3. a plan's load shows its speeds on their fields: the three it was saved with; an old plan's one speed for each "
+        + "role it has none for; and the survey speed's name for a plan with none at all",
+        () => sp5.join(" ") === "6/4/7 5/3/5 survey/survey/survey", () => "transit/turn/survey as shown: " + sp5.join(" "));
 
   // 5c. THE AREA'S HOLES RIDE THE PLAN (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at
   // holes"): the save carries `boundary_holes` as the page holds them; a load takes them for a closed area - none for an

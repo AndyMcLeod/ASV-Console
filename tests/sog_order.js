@@ -112,9 +112,10 @@ function fakeSelect(title) {
 const tipOf = (id) => { const m = new RegExp('<(?:select|input type="number") id="' + id + '"[^>]*? title="([^"]*)"').exec(H); if (!m) throw new Error("no " + id);
   // as the browser reads it: a bubble's manual line is &#10; in the markup (tests/tip_brevity.js)
   return m[1].replace(/&#10;/g, "\n").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"); };
-const MARKUP = { survey: tipOf("sp_spd_survey"), turn: tipOf("sp_spd_turn"), transit: tipOf("sp_spd_transit"), nowake: tipOf("sp_nowake") };
+const MARKUP = { survey: tipOf("sp_spd_survey"), turn: tipOf("sp_spd_turn"), transit: tipOf("sp_spd_transit"),
+                 card: tipOf("sv_spd_survey"), nowake: tipOf("sp_nowake") };       // card: the Survey card's Survey kn
 const DOM = { "#sp_spd_transit": fakeSelect(MARKUP.transit), "#sp_spd_turn": fakeSelect(MARKUP.turn),
-              "#sp_spd_survey": fakeSelect(MARKUP.survey), "#sp_spd_note": { textContent: "" },
+              "#sp_spd_survey": fakeSelect(MARKUP.survey), "#sv_spd_survey": fakeSelect(MARKUP.card), "#sp_spd_note": { textContent: "" },
               "#sp_nowake": { title: MARKUP.nowake },
               "#tr_time": { title: "" }, "#ps_time": { title: "" },
               "#mi_shaft_row": { style: { display: "none" } }, "#mi_shaft": { textContent: "--", className: "vv", title: "" } };
@@ -126,7 +127,7 @@ var ROLE = "transit";
 function speedRole() { return ROLE; }
 
 // eslint-disable-next-line no-eval
-eval(grabDecl("SPEED_SELECTS") + "\n" + grabDecl("WAIT_SET_FLOOR_MS") + "\n"
+eval(grabDecl("SPEED_ROLES") + "\n" + grabDecl("SPEED_SELECTS") + "\n" + grabDecl("WAIT_SET_FLOOR_MS") + "\n"
   + ["isStepKey", "spdTxt", "roleSpeed", "roleSpeedMS", "sogHull", "isSogKey", "sogLimitsKn", "keyTwKn", "keyTwMaxKn",
      "keyFaster", "restoreSpeed", "keyLegRun", "slowestMakingWayKey", "slowKeyFor", "setMsNow", "makesWayKey", "hullTitle",
      "speedOrderTip", "shaftSay", "fillShaftRow", "speedRowText", "updateSpeedNote", "fillSpeedSelects", "waitFastMS",
@@ -832,9 +833,9 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
 // ── 11. THE SELECTORS SAY WHAT THEIR KNOTS ARE ───────────────────────────────────────────────────────────────────────
 {
   S = { status: {} };
-  const ids = ["#sp_spd_survey", "#sp_spd_turn", "#sp_spd_transit"];
+  const ids = ["#sp_spd_survey", "#sp_spd_turn", "#sp_spd_transit", "#sv_spd_survey"];
   const tips = () => ids.map((id) => DOM[id].title);
-  const markup = [MARKUP.survey, MARKUP.turn, MARKUP.transit];
+  const markup = [MARKUP.survey, MARKUP.turn, MARKUP.transit, MARKUP.card];
   const base = markup.map((t) => t.replace(/ Whole knots,[\s\S]*$/, ""));
   const snap = () => ({ tips: tips(), nw: DOM["#sp_nowake"].title, note: DOM["#sp_spd_note"].textContent, tr: DOM["#tr_time"].title, ps: DOM["#ps_time"].title });
   mission.speeds = { transit: "7", turn: "4", survey: "7" };
@@ -860,9 +861,10 @@ const EAST = { e: 1, n: 0 }, HEAD_SET = { e: -KN, n: 0 }, FAIR_SET = { e: KN, n:
         + "role fallen back to a named speed is said to be through the water where the knots are over the ground; the "
         + "Transit and Passage Time rows say which too",
         () => og.tips.every((t, i) => t === base[i] + " " + OG) && JSON.stringify(og2) === JSON.stringify(og)
-              && ben.tips.every((t, i) => t === base[i] + " " + OG) && base.every((b) => b.length > 40)
+              && ben.tips.every((t, i) => t === base[i] + " " + OG) && base.every((b) => b.length > 40 && !/COMMANDED/.test(b))
               && tw.tips.every((t, i) => t === markup[i]) && tw.nw === MARKUP.nowake && JSON.stringify(tw2) === JSON.stringify(tw)
               && words(markup[1]).endsWith("Whole knots, COMMANDED through the water.") && words(markup[0]).endsWith("make her speed over the ground differ.")
+              && words(markup[3]).endsWith("current and wind change her speed over the ground.")
               && og.nw === MARKUP.nowake.replace("COMMANDED through the water.", NW_OG) && og.nw.includes(NW_OG)
               && !og.nw.includes("COMMANDED through the water") && MARKUP.nowake.includes("COMMANDED through the water.")
               && og.note === "knots ordered over the ground; the shaft RPM changes to hold them against current and wind"

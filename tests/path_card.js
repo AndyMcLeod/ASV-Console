@@ -152,7 +152,7 @@ check("1b. ... TWO cards cross to the controls window, each ONE uicard - Survey 
             && !/sel:"#(linePanel|boundPanel|searchPanel|transitPanel)"/.test(H)
             && /body\.ui-split #pathPanel/.test(H),
       "two cards, each one mirror and one placement");
-check("1c. ROUTE RULES IS THE ONE COPY: Min depth, Water, Buffer, Channel rocks and the chart features (the speeds are on the Engineering card, none on this one) "
+check("1c. ROUTE RULES IS THE ONE COPY: Min depth, Water, Buffer, Channel rocks and the chart features (the speeds are on the Engineering card, none on this one, and the survey speed on the Survey card too: 13c) "
       + "are under it, shown under every tab - and the command bar no longer repeats Buffer, Min depth or Transit kn",
       () => { const R = CARD.slice(CARD.indexOf('id="pp_rules"'), CARD.indexOf('id="pp_plan"'));
               return ["sp_mindepth", "sp_water", "sp_buffer", "enf_rock", "enf_land", "enf_chan"].every(id => R.includes('id="' + id + '"'))
@@ -1188,7 +1188,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   }
   const IN = { area: ["sv_mode_hint", "boundPanel", "bnd_draw", "bnd_import", "bnd_tile", "bnd_list"],
                pattern: ["sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width"],
-               limits: ["sp_maxdepth", "sv_limits_note"],
+               limits: ["sp_maxdepth", "sv_spd_survey", "sv_spd_note", "sv_limits_note"],
                run: ["sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note", "sp_turn_ease", "sp_ease_note"],
                window: ["sp_start", "sp_dur", "sp_tide", "sp_tide_ref", "sp_tide_note"],
                none: ["sv_table", "sv_head", "sv_note", "sv_step_punch", "sp_planb_note", "sp_punch", "sp_add", "sp_refuse", "sp_clear", "sp_reset", "sp_hint", "sp_strike"] };
@@ -1227,14 +1227,13 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
         + "them, their reports and the Plan B note outside every section, and the surveys in the plan last; no row's old "
         + "divider left; Lead and turns FOLDED to start and a fold set by hand kept; folded, each "
         + "line names what is in it - an eased turn this hull cannot fly, NOT AVAILABLE, and one the approach radius keeps "
-        + "the ladder from offering, NOT ATTEMPTED; the Limits section says where Min depth, Buffer, the chart features "
-        + "and the survey speed are set, each with its value",
+        + "the ladder from offering, NOT ATTEMPTED; the Limits section says where Min depth, Buffer and the chart "
+        + "features are set, each with its value",
         () => order.join(",") === "area,pattern,run,limits,window" && wrong.length === 0 && heads && worked && !/punchsep/.test(LP)
               && dflt.join("|") === '{"area":false,"pattern":false,"run":true,"limits":false,"window":true}|false,false,true,false,true'
               && kept === "true,false,false,false,true"
               && ar1 === "bounded · no area yet" && ar2 === "bounded · the lines fill the area"
-              && note1 === "Min depth 2 m, Buffer 5 m and the chart features she keeps out of are set in Route rules, on the Path "
-                           + "planning card. The survey speed, 4 kn, is set on the Engineering card."
+              && note1 === "Min depth 2 m, Buffer 5 m and the chart features she keeps out of are set in Route rules, on the Path planning card."
               && />Lead and turns<\/span>/.test(LP) && !/Speeds, lead and turns/.test(H)
               && s0.join("|") === "pattern · nothing bounds the lines|lines 6 · line len 314 m · width 181 m|lead none · arc turns"
                                    + "|no max depth · survey 4 kn|start on arrival · its own flight"
@@ -1247,6 +1246,21 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && /SV_SECS\.forEach\(\(\[k, key\]\) => \{ \$\("#sv_sec_" \+ k \+ "_head"\)\.onclick = \(\) => \{ svFold\[k\] = !svFold\[k\]; lsSet\(key, svFold\[k\]\); pathRender\(\); \}; \}\);/.test(H)
               && /#pp_follow input, #pp_follow select, \.svsec input, \.svsec select/.test(H),
         () => JSON.stringify({ order, wrong, heads, worked, dflt, kept, ar1, ar2, note1, s0, s1, s2, s3, s4 }));
+
+  // 13c. SURVEY KN IN THE LIMITS SECTION (2026-12-27, the layout the operator approved): the survey speed is set where the
+  // lines are planned as well as on the Engineering card. Its field is filled, bound and shown by tests/speed_knots.js
+  // 3e-3g, and what the note under it says is tests/survey_steps.js 3e and 5e.
+  const LIM = LP.slice(LP.indexOf('id="sv_sec_limits"'), LP.indexOf('id="sv_sec_window"'));
+  const rows = [...LIM.matchAll(/<div class="prow"><label>([^<]+)<\/label><(\w+)[^>]*? id="(\w+)"|<div class="phint" id="(\w+)"/g)]
+    .map((r) => (r[4] ? r[4] : r[1] + "=" + r[2] + "#" + r[3])).join(",");
+  const speedsIn = (C) => [...C.matchAll(/<select id="(s[pv]_spd_\w+)"/g)].map((r) => r[1]).join(",");
+  check("13c. THE SURVEY SPEED IS SET ON THE SURVEY CARD: in 3 Limits, under Max depth, a field labeled Survey kn as the "
+        + "Engineering card's is, then the note on it, then the line on the other limits; it is the one speed on the "
+        + "card, and the Path planning card has none; the section's own bubble names it",
+        () => rows === "Max depth m=input#sp_maxdepth,Survey kn=select#sv_spd_survey,sv_spd_note,sv_limits_note"
+              && speedsIn(SCARD) === "sv_spd_survey" && speedsIn(PCARD) === "" && H.split('id="sv_spd_survey"').length === 2
+              && /id="sv_sec_limits_head" title="[^"]*the speed they are run at/.test(LIM),
+        () => JSON.stringify({ rows, survey: speedsIn(SCARD), path: speedsIn(PCARD) }));
 }
 
 // ── 14. LARGER TYPE (2026-11-21, the card review's item 7). The card read at 7.5-9.5 px - captions, notes, section lines,

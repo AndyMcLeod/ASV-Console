@@ -31,6 +31,8 @@ tests/lib/console_state.py), and nothing a test does is written beside the progr
         broken flag cannot reach the operator's files, writes its plan, comms settings, port registry,
         ROC registry and session log into the state folder and nothing beside the program - and
         without the flag the same copy DOES write beside the program, so check 3 can see a write there.
+        The console answers a log event before the line is in its file (one thread writes the log), and stop() ends it
+        with whatever that thread had still to write: the line is waited for before the console is stopped (2026-12-27).
   4-4c. --mission PATH (2026-09-30): the plan alone goes to PATH - read there, saved there with its .bak1 beside it,
         winning over --state-dir for the plan while the comms settings still land in the state folder - and a
         PATH whose folder does not exist yet is given the folder.
@@ -52,6 +54,12 @@ PROVEN BY MUTATION - 11 mutations RUN in a scratch clone, 11 killed, no crash:
     the comms settings / port registry not RE-READ              -> 2 (each)
     a suite starts a console without *STATE.args()             -> 1
 (and mission_store.py's own re-pointing removed -> its 2, 3, 8, 9, 10)
+2b RUN AGAIN with its wait for the log line, 2026-12-27 - checks 2-3b cut out of the suite, on sidecar copies of the console
+(ASV_APP). With the log's writer a second behind it passes; with the wait taken out it fails, as it did in the hook. 6
+mutations RUN, 6 caught, 2b naming the one file not kept:
+    the plan / comms settings / port registry not moved         -> 2, 2b, 3 (each)
+    the session logs / ROC registry not moved                   -> 2b, 3 (each)
+    a page event answered and never recorded                    -> 2b
 5-5f PROVEN BY MUTATION, 2026-12-06 - 13 mutations RUN on a sidecar copy of the console (ASV_APP), 13 caught, none by
 a crash of the suite:
     the default loaded unguarded at import again                 -> 5, 5b, 5c, 5d, 5e, 5f
@@ -414,6 +422,24 @@ def beside_program():
     return sorted(n for n in STATE_FILES if os.path.exists(os.path.join(COPY, n)))
 
 
+def read(*parts):
+    try:
+        with open(STATE.path(*parts), "r", encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def log_names():
+    folder = STATE.path("logs")
+    return sorted(n for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+                  if n.startswith("asv_") and n.endswith(".jsonl"))
+
+
+def probe_logged():
+    return any("state_dir_probe" in read("logs", n) for n in log_names())
+
+
 STATE = ConsoleState()
 # SEEDED, so the folder is READ as well as written: three of these files were loaded at import, and a
 # console that wrote the folder while still reading beside the program would be two consoles at once.
@@ -445,20 +471,13 @@ try:
         answers["roc"] = post(port, "/api/roc", {"op": "add", "kind": "shore", "name": "state-dir-probe",
                                                  "lat": 38.79, "lon": -75.161})
         answers["log"] = post(port, "/api/logevent", {"kind": "state_dir_probe", "data": {"n": 1}})
+        give_up = time.monotonic() + 20           # the answer comes before the line is in the file: wait for the line
+        while not probe_logged() and time.monotonic() < give_up:
+            time.sleep(0.05)
 finally:
     stop(proc)
 
-
-def read(*parts):
-    try:
-        with open(STATE.path(*parts), "r", encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return ""
-
-
-logs = sorted(n for n in (os.listdir(STATE.path("logs")) if os.path.isdir(STATE.path("logs")) else [])
-              if n.startswith("asv_") and n.endswith(".jsonl"))
+logs = log_names()
 plan_in = json.loads(read("mission.json") or "{}")
 ports_in = json.loads(read("ports.json") or "{}")
 comms_in = json.loads(read("comms_config.json") or "{}")
@@ -470,13 +489,13 @@ check("2. a console given --state-dir READS the plan, comms settings and port re
       and seen_comms.get("host") == "192.0.2.77" and seen_ports.get("active") == "lewes_de",
       lambda: "plan waypoints %s, comms host %s, active port %s"
       % (len(seen_plan.get("waypoints") or []), seen_comms.get("host"), seen_ports.get("active")))
+kept = {"plan": len(plan_in.get("waypoints") or []) == 1, "comms": comms_in.get("host") == "10.20.30.40",
+        "port": ports_in.get("active") == "new_castle_nh", "roc": "state-dir-probe" in read("roc_config.json"),
+        "log": probe_logged()}
 check("2b. ... and keeps its plan, comms settings, port registry, ROC registry and session log in that folder",
-      lambda: up and acked and all(c == 200 for c, _ in answers.values())
-      and len(plan_in.get("waypoints") or []) == 1 and comms_in.get("host") == "10.20.30.40"
-      and ports_in.get("active") == "new_castle_nh" and "state-dir-probe" in read("roc_config.json")
-      and logs and any("state_dir_probe" in read("logs", n) for n in logs),
-      lambda: "up=%s acked=%s answers=%s; in the folder: %s, logs %s"
-      % (up, acked, {k: c for k, (c, _) in answers.items()},
+      lambda: up and acked and all(c == 200 for c, _ in answers.values()) and all(kept.values()),
+      lambda: "up=%s acked=%s answers=%s; not kept: %s; in the folder: %s, logs %s"
+      % (up, acked, {k: c for k, (c, _) in answers.items()}, ", ".join(k for k in kept if not kept[k]) or "none",
          sorted(n for n in os.listdir(STATE.dir)), logs))
 check("3. ... and wrote NONE of them beside the program",
       lambda: up and acked and beside_program() == [],

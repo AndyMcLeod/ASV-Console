@@ -11,6 +11,10 @@
 // and are on no selector - so nothing may tell the operator to select LOW, and advice to slow down is judged at, and
 // names, the slowest speed they CAN select (on the small-class hull 2 kn, where its low is 1.5).
 //
+// THE SURVEY SPEED IS ON TWO CARDS SINCE 2026-12-27 (3e-3g): the Engineering card with the other speeds, and the Survey
+// card's Limits section, where the lines are planned. It is one setting: either field sets it, both show it, and the
+// fields are bound and written from one list (SPEED_SELECTS), so there is no field a pick, a load or a vessel can miss.
+//
 //   node tests/speed_knots.js      # exit 0 = pass, 1 = fail   (stdlib Node)
 
 function __crash(e) {
@@ -28,7 +32,7 @@ const { V } = require("../static/js/state.js");
 const { minTurnRadiusM } = require("../static/js/turns.js");
 
 // ASV_HTML points this at a SIDECAR copy for a mutation run, never the real page.
-const H = fs.readFileSync(process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html"), "utf8");
+const H = fs.readFileSync(process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.html"), "utf8").split("\r\n").join("\n");
 
 function grab(name) {
   const start = H.indexOf("function " + name + "(");
@@ -66,7 +70,8 @@ function fakeSelect() {
   return el;
 }
 const DOM = { "#sp_spd_transit": fakeSelect(), "#sp_spd_turn": fakeSelect(), "#sp_spd_survey": fakeSelect(),
-              "#sp_spd_note": { textContent: "" } };
+              "#sv_spd_survey": fakeSelect(), "#sp_spd_note": { textContent: "" } };
+const FIELDS = ["#sp_spd_transit", "#sp_spd_turn", "#sp_spd_survey", "#sv_spd_survey"];
 function $(id) { return DOM[id] || null; }
 global.document = { createElement: () => ({ value: "", textContent: "" }) };
 
@@ -79,13 +84,18 @@ function releaseEscapeClaim(why) { released.push(why); }
 function updateLeadNote() {}
 function updateEaseNote() {}        // a turn speed set reads it again (tests/path_card.js 12b, the review of 2026-11-30)
 function recalcForSpeed() { recalcs++; }
+var readAt = [];                    // the plan's speeds each time the cards' readings were taken
+function pathReadings() { readAt.push({ ...mission.speeds }); }
+// THE PAGE'S OWN BINDING of the fields, run as the page runs it: one statement, right after the list it reads
+const BIND = (H.match(/^SPEED_SELECTS\.forEach\(\(\[role, id\]\) => \{.*onchange.*\}\);$/m) || [])[0];
+if (!BIND) throw new Error("test setup: the statement that binds SPEED_SELECTS not found (rewritten?)");
 
 // eslint-disable-next-line no-eval
 eval(grabDecl("SPEED_ROLES") + "\n" + grabDecl("SPEED_SELECTS") + "\n" +
      grab("isStepKey") + "\n" + grab("spdTxt") + "\n" + grab("spdAtTxt") + "\n" + grab("slowestSelectableKey") + "\n" +
      grab("fillSpeedSelects") + "\n" + grab("updateSpeedNote") + "\n" + grab("setRoleSpeed") + "\n" +
      grab("sogHull") + "\n" + grab("speedOrderTip") + "\n" + grab("hullTitle") + "\n" +     // what the knots ARE on the hull (2026-11-29; tests/sog_order.js)
-     grab("roleSpeed") + "\n" + grab("roleSpeedMS") + "\n" +
+     grab("roleSpeed") + "\n" + grab("roleSpeedMS") + "\n" + BIND + "\n" +
      "function __roles(){ return SPEED_ROLES; }");
 
 // applyVesselToUI's speed block, run as the page runs it: everything else in that function (the buffer floor, the depth
@@ -113,16 +123,13 @@ check("1. the vessel's whole knots join the named three in V.SPEED_KN (\"7\" -> 
             && V.SPEED_KN.low === 4 && V.SPEED_KN.survey === 7 && V.SPEED_KN.high === 10
             && Object.keys(V.SPEED_KN).length === 10,
       () => JSON.stringify(V.SPEED_KN));
-check("1b. ALL THREE selectors offer exactly those, labeled in knots, and show the plan's speeds (the command bar's "
-      + "transit copy went 2026-10-13: Transit kn is under the Path planning card's Route rules)",
-      () => ["#sp_spd_transit", "#sp_spd_turn", "#sp_spd_survey"].every(id =>
-              opts(DOM[id]) === "4=4 kn,5=5 kn,6=6 kn,7=7 kn,8=8 kn,9=9 kn,10=10 kn")
-            && DOM["#sp_spd_transit"].value === "9"
-            && DOM["#sp_spd_turn"].value === "4" && DOM["#sp_spd_survey"].value === "7"
-            && /const SPEED_SELECTS = \[\["transit", "#sp_spd_transit"\], \["turn", "#sp_spd_turn"\], \["survey", "#sp_spd_survey"\]\];/.test(H)
+check("1b. ALL FOUR selectors offer exactly those, labeled in knots, and show the plan's speeds - the Survey card's "
+      + "Survey kn as the Engineering card's three (the command bar's transit copy went 2026-10-13)",
+      () => FIELDS.every(id => opts(DOM[id]) === "4=4 kn,5=5 kn,6=6 kn,7=7 kn,8=8 kn,9=9 kn,10=10 kn")
+            && FIELDS.map(id => DOM[id].value).join("/") === "9/4/7/7"
+            && /const SPEED_SELECTS = \[\["transit", "#sp_spd_transit"\], \["turn", "#sp_spd_turn"\], \["survey", "#sp_spd_survey"\], \["survey", "#sv_spd_survey"\]\];/.test(H)
             && !/id="c_spd_transit"/.test(H),
-      () => opts(DOM["#sp_spd_survey"]) + " | " + ["#sp_spd_transit", "#sp_spd_turn", "#sp_spd_survey"]
-              .map(id => DOM[id].value).join("/"));
+      () => opts(DOM["#sv_spd_survey"]) + " | " + FIELDS.map(id => DOM[id].value).join("/"));
 
 // 2. A WHOLE KNOT IS A SPEED LIKE ANY OTHER to everything that turns a key into one.
 check("2. roleSpeed answers the whole knot, roleSpeedMS its m/s, and the turn radius is the one that speed has "
@@ -162,6 +169,35 @@ check("3d. a speed its selector CANNOT show (a named one: the selector reads bla
             && DOM["#sp_spd_note"].textContent === "knots commanded through the water; current and wind change her speed over the ground",
       () => odd);
 
+// 3e-3g. ONE SETTING, TWO CARDS (2026-12-27): the page's own handlers, pressed as a pick presses them.
+{
+  const pick = (id, v) => { DOM[id].value = v; if (DOM[id].onchange) DOM[id].onchange(); };   // (a field nothing is bound to does nothing)
+  const says = () => FIELDS.map(id => DOM[id].value).join("/") + " plan " + ["transit", "turn", "survey"].map(r => mission.speeds[r]).join("/");
+  const seen = [];
+  mission.speeds = { transit: "9", turn: "4", survey: "7" }; updateSpeedNote(); seen.push(says());
+  const s0 = saved, r0 = recalcs; commandedSpeed = "7"; readAt = [];
+  pick("#sv_spd_survey", "5"); seen.push(says());
+  const once = [saved - s0, recalcs - r0, commandedSpeed].join(","), read = readAt.map(x => x.survey).join(",");
+  pick("#sp_spd_survey", "6"); seen.push(says());
+  pick("#sp_spd_turn", "5"); seen.push(says());
+  check("3e. THE SURVEY SPEED IS ONE SETTING ON TWO CARDS: picked on the Survey card it is the plan's, the Engineering "
+        + "card's field shows it, the plan is saved once and the governor asked again - as a pick there always did - and "
+        + "picked on the Engineering card the Survey card shows it; no other role's speed or field moves",
+        () => seen.join(" | ") === "9/4/7/7 plan 9/4/7 | 9/4/5/5 plan 9/4/5 | 9/4/6/6 plan 9/4/6 | 9/5/6/6 plan 9/5/6"
+              && once === "1,1,",
+        () => seen.join(" | ") + "; the first pick: saved, re-planned, commanded = " + once);
+  check("3f. ... and the cards' readings are taken again AT the speed picked (the listener on the field reads them before "
+        + "the speed is set)",
+        () => readAt.length >= 1 && read.split(",").pop() === "5", () => "survey speed at each reading: " + read);
+  const quiet = "knots commanded through the water; current and wind change her speed over the ground";
+  mission.speeds = { ...mission.speeds, survey: "low" }; updateSpeedNote();
+  check("3g. a survey speed neither field can show (a named one) is said ONCE in the note, and both fields read blank",
+        () => DOM["#sp_spd_note"].textContent === "survey at low (4.0 kn), not on its selector · " + quiet
+              && DOM["#sp_spd_survey"].value === "" && DOM["#sv_spd_survey"].value === "",
+        () => DOM["#sp_spd_note"].textContent);
+  mission.speeds = { transit: "8", turn: "8", survey: "8" }; updateSpeedNote();
+}
+
 // 4. THE WORDS.
 check("4. spdTxt reads a whole knot as \"7 kn\" and a named speed as its name (\"SLOWED to low\" is unchanged); "
       + "spdAtTxt says \"7 kn\" or \"survey speed\"",
@@ -176,9 +212,9 @@ applySpeeds(SMALL);
 check("5. the slowest speed the operator can SELECT is the first whole knot - 4 on the EM712, 2 on the small-class "
       + "hull, whose low (1.5) is on no selector - and a switch re-fills every selector with the new hull's knots",
       () => slow712 === "4" && slowestSelectableKey() === "2" && V.SPEED_KN.low === 1.5 && V.SPEED_KN["10"] === undefined
-            && opts(DOM["#sp_spd_turn"]) === "2=2 kn,3=3 kn,4=4 kn,5=5 kn,6=6 kn"
-            && DOM["#sp_spd_turn"].value === "2" && DOM["#sp_spd_transit"].value === "6",
-      () => "EM712 " + slow712 + ", small " + slowestSelectableKey() + "; " + opts(DOM["#sp_spd_turn"]));
+            && FIELDS.every(id => opts(DOM[id]) === "2=2 kn,3=3 kn,4=4 kn,5=5 kn,6=6 kn")
+            && FIELDS.map(id => DOM[id].value).join("/") === "6/2/3/3",
+      () => "EM712 " + slow712 + ", small " + slowestSelectableKey() + "; " + opts(DOM["#sv_spd_survey"]) + " " + FIELDS.map(id => DOM[id].value).join("/"));
 V.SPEED_STEPS = [];
 check("5b. with no whole knots (no vessel yet) it falls back to `low`, as the advice did before",
       () => slowestSelectableKey() === "low");
@@ -200,12 +236,12 @@ check("6b. the spacing advice likewise (\"or set the turn speed to N kn\"), and 
 
 // 7. THE MARKUP carries no options - they come from the vessel - and the labels say knots.
 const sel = id => { const i = H.indexOf('<select id="' + id + '"'); return H.slice(i, H.indexOf("</select>", i)); };
-check("7. none of the three selectors carries an option in the markup (a Low / Survey / High left there would show "
+check("7. none of the four selectors carries an option in the markup (a Low / Survey / High left there would show "
       + "before the vessel arrives and be a speed the console no longer offers), and their labels read kn",
-      () => ["sp_spd_survey", "sp_spd_turn", "sp_spd_transit"].every(id => H.indexOf('<select id="' + id + '"') > 0 && !/<option/.test(sel(id)))
+      () => FIELDS.every(id => H.split('<select id="' + id.slice(1) + '"').length === 2 && !/<option/.test(sel(id.slice(1))))
             && /<label>Survey kn<\/label>/.test(H) && /<label>Turn kn<\/label>/.test(H)
             && /<label>Transit kn<\/label>/.test(H),
-      () => ["sp_spd_survey", "sp_spd_turn", "sp_spd_transit"].map(id => id + ":" + /<option/.test(sel(id))).join(" "));
+      () => FIELDS.map(id => id + ":" + /<option/.test(sel(id.slice(1)))).join(" "));
 
 // 8. THE READOUTS say a whole knot once ("told 7 kn", "transit 9 kn", the vessel card's "7 kn") - pinned in the source.
 check("8. the route card's told and speeds rows and the vessel card read a whole knot as \"N kn\" (a named key keeps "

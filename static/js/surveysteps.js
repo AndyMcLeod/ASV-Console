@@ -57,6 +57,7 @@ export function cardHolds(o){
  *         tiles: how many tiles the area list holds,
  *         run: "idle" | "running" (under way on the survey) | "paused" | "busy" (under way on something else),
  *         aboard: the survey plan is uploaded and she has not been started on it,
+ *         inCharge: this page is the one that commands her (surveySpeedSay),
  *         uploadOff / startOff: why Upload / Start cannot be pressed now, or ""}.
  */
 export function surveyStepNow(o){
@@ -124,6 +125,16 @@ export function surveyStepNow(o){
           say: "Click the start corner on the chart, the opposite corner, then a third point: its distance sets the line spacing and its bearing the direction."};
 }
 
+/**
+ * What a change of Survey kn on the card does while she is under way on the survey, or "" when there is nothing to
+ * say. The survey speed is the whole plan's and it is live: set for the survey being planned here, it is ordered on
+ * the lines she is running as well. Said only in the tab in charge (`o.inCharge`), the one whose orders she takes.
+ */
+export function surveySpeedSay(o){
+  return o && o.run === "running" && o.inCharge
+    ? "She is under way: a change here also changes her speed on the lines she is running." : "";
+}
+
 /** The label of the last step: what the survey on the card is sent by. */
 function sendLabel(o, now){
   if(now.act === "tile" || now.act === "tiles") return "Tile";
@@ -133,7 +144,8 @@ function sendLabel(o, now){
 }
 
 /**
- * The strip: {steps: [{key, n, label, state}] for the six steps in order, now: surveyStepNow's step}. A step before
+ * The strip: {steps: [{key, n, label, state}] for the six steps in order, now: surveyStepNow's step,
+ * speedNote: surveySpeedSay's line for the Limits section, given with the strip because it turns on the same things}. A step before
  * the one to take is done only where its own work stands: an area too large for one tank sends the operator to Tile
  * with Punch Out and Add to plan not done, and they read "todo".
  */
@@ -153,5 +165,5 @@ export function surveySteps(o){
                  add: o.editing && drawn ? "Update " + o.editing : "Add to plan", send: sendLabel(o, now)};
   const steps = SURVEY_STEPS.map((key, i) => ({key, n: i + 1, label: label[key],
     state: key === now.step ? now.state : done[key] ? STEP_STATE.DONE : STEP_STATE.TODO}));
-  return {steps, now};
+  return {steps, now, speedNote: surveySpeedSay(o)};
 }

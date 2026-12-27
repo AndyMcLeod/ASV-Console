@@ -1261,7 +1261,8 @@ lg_live._write("run_start", {"run_id": "r1"})
 shutil.copyfile(hp, os.path.join(os.path.dirname(lg_live.path), os.path.basename(hp)))
 try:
     A.LOG_DIR, A.LOG = os.path.dirname(lg_live.path), lg_live
-    rows_l = {r["name"]: r for r in A.list_logs()}
+    lg_live.sync(10.0)                  # its `base` is read from the file, which the writer thread writes ...
+    rows_l = {r["name"]: r for r in A.list_logs()}      # ... its places are the logger's, so the next read waits for none
     lg_live.event("port", why="switch", port=PE("nc", "New Castle"))
     lg_live._write("run_start", {"run_id": "r2"})
     rows_l2 = {r["name"]: r for r in A.list_logs()}

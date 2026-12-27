@@ -114,11 +114,11 @@ check("2. THE ENGINEERING CARD HOLDS THE ENERGY PILL, THE SHAFT, THE MISSION'S F
             && ENG_READ.concat(ENG_SET).every(once) && strays(ENG_READ.concat(ENG_SET)).length === 0,
       () => J({ ids: idsIn(ENG), labels: labels(ENG), twice: ENG_READ.concat(ENG_SET).filter((id) => !once(id)), strays: strays(ENG_READ.concat(ENG_SET)) }));
 check("2b. EACH IS STILL BOUND BY ITS ID, so the code that fills and reads it is the code that did: the three selectors are "
-      + "empty in the markup and filled from the vessel (SPEED_SELECTS), each commanding its role; the No-wake and Harbor "
+      + "empty in the markup and filled from the vessel (SPEED_SELECTS), each commanding its role - the survey speed's second "
+      + "field, on the Survey card, from the same list (tests/speed_knots.js 3e); the No-wake and Harbor "
       + "fields and the pill's click are bound as they were",
       () => ["survey", "turn", "transit"].every((r) => new RegExp('<select id="sp_spd_' + r + '" title="[^"]+"></select>').test(ENG))
-            && /const SPEED_SELECTS = \[\["transit", "#sp_spd_transit"\], \["turn", "#sp_spd_turn"\], \["survey", "#sp_spd_survey"\]\];/.test(H)
-            && /SPEED_ROLES\.forEach\(role=>\{\n  const el = \$\("#sp_spd_" \+ role\); if\(!el\) return;\n  el\.onchange = \(\)=>setRoleSpeed\(role, el\.value\);/.test(H)
+            && /const SPEED_SELECTS = \[\["transit", "#sp_spd_transit"\], \["turn", "#sp_spd_turn"\], \["survey", "#sp_spd_survey"\], \["survey", "#sv_spd_survey"\]\];\nSPEED_SELECTS\.forEach\(\(\[role, id\]\) => \{ const el = \$\(id\); if\(el\) el\.onchange = \(\) => setRoleSpeed\(role, el\.value\); \}\);/.test(H)
             && /\$\("#sp_nowake"\)\.onchange = \(\)=>setNoWake\(\$\("#sp_nowake"\)\.value\);/.test(H)
             && /\$\("#sp_harbor_kn"\)\.onchange = setHarbor;\n\$\("#sp_harbor_m"\)\.onchange = setHarbor;/.test(H)
             && /\$\("#battPill"\)\.onclick = async \(\)=>\{/.test(H) && /<div class="pill batt" id="battPill" title="Click to toggle the energy override/.test(ENG));

@@ -158,11 +158,11 @@ eval(grab("speedOrderTip"));
 const sel = id => { const m = MARKUP.match(new RegExp('id="' + id + '"[^>]*?title="([^"]*)"'))
                              || MARKUP.match(new RegExp('title="([^"]*)"[^>]*?id="' + id + '"'));
                     return m ? unescapeHtml(m[1]) : null; };
-const SPEEDS = [...(H.match(/const SPEED_SELECTS = \[[^;]*\];/) || [""])[0].matchAll(/"#(sp_spd_[a-z]+)"/g)].map(m => m[1]);
+const SPEEDS = [...(H.match(/const SPEED_SELECTS = \[[^;]*\];/) || [""])[0].matchAll(/"#(\w+)"/g)].map(m => m[1]);
 const over = SPEEDS.map(id => { const t = sel(id); return [id, t, t == null ? null : t.replace(/ Whole knots,[\s\S]*$/, "") + " " + speedOrderTip()]; });
 check("5. DRIVEN: each speed selector's bubble keeps its ' Whole knots,' tail, and on a hull ordered over the ground "
       + "the swapped bubble still keeps the rule - one reference, at its end",
-      () => over.length === 3 && over.every(([, t, o]) => t && / Whole knots,/.test(t) && breaks(o) === null && o.split(REF).length === 2),
+      () => over.length === 4 && over.every(([, t, o]) => t && / Whole knots,/.test(t) && breaks(o) === null && o.split(REF).length === 2),
       () => over.map(([id, t, o]) => id + ": " + (t == null ? "NO TITLE" : breaks(o) || "ok")).join("; "));
 const nw = sel("sp_nowake") || "";
 check("5b. the No-wake speed's bubble still says 'COMMANDED through the water.' - the words swapped on a hull "

@@ -56,6 +56,12 @@ PROVEN BY MUTATION for the 2026-09-16 fix - 9 mutations RUN the same way, 9/9 ca
     an idle stream sends a comment again -> 10b            the idle tick is an unnamed message -> 10b
     the idle tick has no data line (a page never dispatches it) -> 10b
     the stream ticks every 5 s again -> 10b
+
+10 AND 11 NO LONGER FAIL BY CHANCE (2026-12-27). 10 read the recording before the console's writer thread had put the last
+lines in it, and waits for them now. 11 failed when the console looked between the holder's last report and a later one
+from another tab, and the holder reports last now. Each was shown failing as it was with that moment forced, and passing
+since. 3 mutations RUN on sidecar copies of the tree, 3 caught by 10: the heartbeat recorded as a command, a release never
+recorded, a lapse never recorded.
 """
 
 import http.client
@@ -144,6 +150,15 @@ def session_records(path):
     return out
 
 
+def said(path, word):
+    """How many times the recording says `word` so far - counted in its text, so a line still being written is no error."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().count(word)
+    except OSError:
+        return 0
+
+
 print("One tab supervises; the others watch:")
 
 STATE = ConsoleState(prefix="asv_supervisor_")
@@ -211,6 +226,9 @@ try:
     # A third tab reports ONCE, now, and then goes as quiet as the holder is about to - the throttled window of
     # 2026-09-16, which woke once a minute. (Tab-two has just taken the post, so this report takes nothing.)
     beat(port, "tab-three")
+    # ... and the holder reports last of all, so that no other tab still counts as reporting when its silence is said: with
+    # tab-three's the later report, a look that fell between the two said "another tab is reporting", and 11 failed.
+    beat(port, "tab-two")
 
     # 8. THE ONE THE ITEM IS ABOUT: the supervising tab stops reporting (asleep, throttled, crashed).
     # ⚠ READ WITH .get FROM HERE DOWN: this is setup, not a check, and a console that published no supervision at
@@ -262,6 +280,11 @@ try:
     # 10. what is written down - and what is NOT
     new = sorted(set(os.listdir(LOG_DIR)) - before)
     spath = os.path.join(LOG_DIR, new[0]) if new else None
+    # The console answers a post before the line is in its file (one thread writes the log, in order): wait for the last
+    # thing it was told, the second release, and everything said before it is there too (2026-12-27).
+    give_up = time.monotonic() + 20
+    while spath and said(spath, "supervisor_released") < 2 and time.monotonic() < give_up:
+        time.sleep(0.05)
     recs = session_records(spath) if spath else []
     kinds = [r.get("kind") for r in recs]
     beats = [r for r in recs if r.get("kind") == "command" and r.get("path") == "/api/supervisor"]

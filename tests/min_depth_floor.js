@@ -218,13 +218,18 @@ check("3. an unset operator floor leaves the hull's exactly as it was",
         "the reported gap: with no survey drawn, the SURV card was closed");
 
   const SRS = grab(H, "setRoleSpeed");
-  check("11b. ...and the transit select has ONE writer",
-        () => /#sp_spd_/.test(SRS) && !/#c_spd_transit/.test(SRS)
-              && /mission\.speeds/.test(SRS) && /recalcForSpeed\(\)/.test(SRS),
+  check("11b. ...and the speeds have ONE writer: setRoleSpeed, bound once to every field in the page's list of them",
+        () => /mission\.speeds = /.test(SRS) && /recalcForSpeed\(\)/.test(SRS)
+              && H.split("setRoleSpeed(role, el.value)").length === 2 && H.split("setRoleSpeed(").length === 3
+              && /\nSPEED_SELECTS\.forEach\(\(\[role, id\]\) => \{ const el = \$\(id\); if\(el\) el\.onchange = \(\) => setRoleSpeed\(role, el\.value\); \}\);/.test(H),
         "a second handler writing mission.speeds is the two-places fault again");
 
-  check("11c. ...and the load path seeds the card's selects",
-        () => /const el = \$\("#sp_spd_" \+ r\); if\(el\) el\.value = mission\.speeds\[r\];/.test(H),
+  const LM = grab(H, "loadMission"), USN = grab(H, "updateSpeedNote");
+  check("11c. ...and the load path shows the plan's speeds on the fields, once each role has one (updateSpeedNote: driven "
+        + "in tests/plan_save.js 5b3 and tests/speed_knots.js)",
+        () => LM.indexOf('mission.speeds[r] = mission.speed || "survey"') > 0
+              && LM.indexOf("updateSpeedNote();") > LM.indexOf('mission.speeds[r] = mission.speed || "survey"')
+              && /SPEED_SELECTS\.forEach\(\(\[role, id\]\) => \{ const f = \$\(id\); if\(f\) f\.value = /.test(USN),
         "or it opens showing the markup default while the plan says otherwise");
 }
 

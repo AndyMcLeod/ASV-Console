@@ -369,9 +369,11 @@ function pageWorld(opts) {
   W.over = el => fire("mouseover", { target: el });
   W.out = (el, to) => fire("mouseout", { target: el, relatedTarget: to || null });
   W.wait = () => { const t = timers.splice(0); t.forEach(f => f()); };          // the hover delay elapses
-  W.sync = html => W.api.applyUISync({ t: "sync", html, vals: {} });
+  W.sync = (html, vals) => W.api.applyUISync({ t: "sync", html, vals: vals || {} });
+  // the field that has the focus, and whether the operator is in this window at all (a window left keeps its focused field)
+  W.focus = el => { document.activeElement = el; }; W.here = true;
   const document = {
-    addEventListener: (ev, fn) => { handlers[ev] = fn; }, activeElement: null,
+    addEventListener: (ev, fn) => { handlers[ev] = fn; }, activeElement: null, hasFocus: () => W.here,
     querySelector: s => find(root, s), getElementById: id => find(root, "#" + id),
     createElement: t => (t === "template" ? { set innerHTML(h) { this.content = { firstElementChild: parse(h) }; } } : El(t)),
   };
@@ -383,7 +385,8 @@ function pageWorld(opts) {
   const $ = s => (s === "#uiTip" ? uiTip : null);
   const setTimeout = fn => { timers.push(fn); return timers.length; }, clearTimeout = () => { timers.length = 0; };
   const SRC = H.slice(H.indexOf("const TIP_DELAY_MS"), H.indexOf("function drawAIS")) + "\n"
-            + [grabDecl("UI_BRIDGED"), grabDecl("uiMirrored"), grab("uiSameNode"), grab("uiMorph"), grab("applyUISync")].join("\n");
+            + [grabDecl("UI_BRIDGED"), grabDecl("uiMirrored"), grab("uiSameNode"), grab("uiMorph"),
+               H.includes("function uiKeeps(") ? grab("uiKeeps") : "", grab("applyUISync")].join("\n");
   // eslint-disable-next-line no-new-func
   W.api = new Function("document", "window", "$", "setTimeout", "clearTimeout", "MutationObserver", "innerWidth", "innerHeight",
                        "syncUICards", SRC + "\nreturn { applyUISync, setTip };")
@@ -503,6 +506,93 @@ function pageWorld(opts) {
         () => got === want && W.q("#r1") === r1 && W.q("#r3") !== r2 && !W.q("#gone"),
         () => (got === want ? "card == picture" : "card " + got) + "; row 1 kept " + (W.q("#r1") === r1)
             + "; row of another id rebuilt " + (W.q("#r3") !== r2));
+}
+
+// -- 18b-18g. A FIELD WITH THE FOCUS DOES NOT STOP ITS CARD (2026-12-27) -------------------------------------------- //
+// A pick leaves the focus on its list. The mirror left a card alone while a field in it had the focus, so in the
+// controls window the Engineering card's fuel and shaft stood still from a speed picked there until the next click in
+// that window, and the Survey card's steps and estimates from any pick on it. The card is patched around the field now.
+{
+  const CARD = (fuel, more, sel) => '<div id="engCard"><b id="v_fuel">' + fuel + '</b><div id="rows">' + (more || "")
+    + '<select id="sp_spd_survey"' + (sel || "") + '><option value="6">6 kn</option><option value="7">7 kn</option></select></div>'
+    + '<input id="sp_harbor_m"><i id="tail">' + fuel + '</i></div>';
+  const fuel = (W) => W.q("#v_fuel").kids[0].nodeValue + "/" + W.q("#tail").kids[0].nodeValue;
+  const mk = () => { const W = pageWorld(); W.body('<div id="engCard"></div>'); W.sync({ "#engCard": CARD("81%") }, { sp_spd_survey: { value: "7" }, sp_harbor_m: { value: "" } }); return W; };
+  {
+    const W = mk(), list = W.q("#sp_spd_survey");
+    W.focus(list); list.value = "6";                    // picked here; the chart has not answered yet
+    W.sync({ "#engCard": CARD("80%") }, { sp_spd_survey: { value: "7" } });
+    const one = [fuel(W), W.q("#sp_spd_survey") === list, list.isConnected, list.value].join(",");
+    W.sync({ "#engCard": CARD("79%", "", ' title="Knots over the ground"') }, { sp_spd_survey: { value: "6" } });
+    const two = [fuel(W), W.q("#sp_spd_survey") === list, list.getAttribute("title"), list.value].join(",");
+    check("18b. DRIVEN: A LIST JUST PICKED FROM KEEPS THE FOCUS, AND ITS CARD GOES ON: every reading before and after it "
+          + "follows the chart, what is new on the list itself comes too, the list is the same element, and what was "
+          + "picked is not written over by a picture from before the pick",
+          () => one === "80%/80%,true,true,6" && two === "79%/79%,true,Knots over the ground,6", () => one + " | " + two);
+  }
+  {
+    const W = mk(), field = W.q("#sp_harbor_m"), list = W.q("#sp_spd_survey");
+    W.focus(field); field.value = "25";                 // half typed
+    W.sync({ "#engCard": CARD("80%") }, { sp_harbor_m: { value: "2" }, sp_spd_survey: { value: "6" } });
+    const typing = [fuel(W), W.q("#sp_harbor_m") === field, field.value, list.value].join(",");
+    W.here = false;                                     // ... and the operator goes to the chart's window
+    W.sync({ "#engCard": CARD("78%") }, { sp_harbor_m: { value: "" }, sp_spd_survey: { value: "7" } });
+    const away = [fuel(W), field.value, list.value].join(",");
+    check("18c. DRIVEN: A NUMBER HALF TYPED is never written over, in this window or while the operator is in the other, "
+          + "and the card goes on around it",
+          () => typing === "80%/80%,true,25,6" && away === "78%/78%,25,7", () => typing + " | " + away);
+  }
+  {
+    const W = mk(), list = W.q("#sp_spd_survey");
+    W.focus(list); list.value = "6"; W.here = false;    // picked here, then the speed set again in the chart's window
+    W.sync({ "#engCard": CARD("80%") }, { sp_spd_survey: { value: "7" } });
+    const left = list.value; W.here = true; list.value = "6";
+    W.sync({ "#engCard": CARD("79%") }, { sp_spd_survey: { value: "7" } });
+    check("18d. DRIVEN: A LIST LEFT FOR THE OTHER WINDOW SHOWS WHAT THE CHART HOLDS, though it still has this window's focus; "
+          + "back in this window a pick stands again",
+          () => left === "7" && list.value === "6", () => "left: " + left + ", back: " + list.value);
+  }
+  {
+    const other = CARD("70%").replace('<div id="engCard">', '<p id="engCard">').replace(/<\/div>$/, "</p>");   // the card of another kind
+    const TAKES = { "#sp_spd_survey": [CARD("70%", '<u id="new">x</u>'),                              // a row before it: it would be rebuilt
+                                       CARD("70%").replace('<div id="rows">', '<div id="lines">'),    // what holds it is another box now
+                                       CARD("70%").replace(/<select[\s\S]*<\/select>/, ""), other],     // it is gone
+                    "#sp_harbor_m": [CARD("70%").replace("<input", '<u id="new">x</u><input'),
+                                     CARD("70%").replace(/<input[\s\S]*$/, "</div>"), other] };
+    const held = [], after = [];
+    for (const [id, pics] of Object.entries(TAKES)) {
+      const W = mk(), field = W.q(id);
+      W.focus(field);
+      for (const pic of pics) {
+        try { W.sync({ "#engCard": pic }); held.push([fuel(W), W.q(id) === field && field.isConnected].join(",")); }
+        catch (e) { held.push("threw " + e.message); }  // (in the page a throw loses the whole picture, every other card's too)
+      }
+      W.focus(null); W.sync({ "#engCard": pics[0] });
+      after.push([fuel(W), !!W.q("#new"), W.q(id) !== field].join(","));
+    }
+    check("18e. DRIVEN: A PICTURE THAT WOULD TAKE THE FIELD AWAY WAITS, a list's and a number's: something put before it, "
+          + "another box around it, the field gone, the card of another kind - the card stands whole as it was, and the "
+          + "next picture once the focus has left is taken",
+          () => held.length === 7 && held.every((h) => h === "81%/81%,true") && after.join(" ") === "70%/70%,true,true 70%/70%,true,true",
+          () => held.join(" ") + " | " + after.join(" "));
+  }
+  {
+    const W = pageWorld();                              // a card with no picture yet: its first one replaces it whole
+    W.body(CARD("--")); const list = W.q("#sp_spd_survey"); W.focus(list);
+    W.sync({ "#engCard": CARD("81%") });
+    const first = [fuel(W), W.q("#sp_spd_survey") === list].join(",");
+    W.focus(null); W.sync({ "#engCard": CARD("81%") });
+    check("18f. DRIVEN: THE FIRST PICTURE OF A CARD waits for the focus to leave it, as it always has: it replaces the card",
+          () => first === "--/--,true" && fuel(W) === "81%/81%" && W.q("#sp_spd_survey") !== list, () => first + " | " + fuel(W));
+  }
+  {
+    const W = pageWorld(); W.body('<div id="rocPanel"></div>');
+    const ROC = (n) => '<div id="rocPanel">' + "<p>row</p>".repeat(n) + '<button id="roc_add">Add</button></div>';
+    W.sync({ "#rocPanel": ROC(1) }); W.focus(W.q("#roc_add"));
+    W.sync({ "#rocPanel": ROC(2) });
+    check("18g. DRIVEN: A FOCUSED BUTTON HOLDS NOTHING BACK: the row its click added is shown", () => W.q("#rocPanel").outerHTML === ROC(2),
+          () => W.q("#rocPanel").outerHTML);
+  }
 }
 
 // -- 19. A TITLED CONTROL INSIDE A TITLED ONE (the review of the Kind row, 2026-12-26) ----------------------------- //

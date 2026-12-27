@@ -631,7 +631,10 @@ held there, and the recent rows were cut off). The **Mission Status card stays o
 not mirrored, because two copies of one card is a second place to look rather than a
 second view; the chart window has the card, the top bar has the quick read, and the
 controls window is the toolbar. The Navigation and Engineering cards stay on the chart with it
-until one is sent to the controls window (2026-12-24). **Every card on the chart window is resizable** —
+until one is sent to the controls window (2026-12-24). **A card in the controls window goes on while a
+field on it has the focus** (2026-12-27): a list keeps the focus after a pick, so the card is brought
+up to date around it, and a pick or a number half typed is never written over (`uiKeeps`,
+`tests/ui_tooltips.js` 18b-18g). **Every card on the chart window is resizable** —
 drag its bottom-right corner; the size is remembered per card, and only a size you
 actually changed is stored, so a card's default can still be improved later. If the controls window is closed the toolbar and panels
 return to the main window automatically, and a **⏏ Controls** pill appears on the top
@@ -814,7 +817,7 @@ it and her 20 h of survey at full throttle; the burn below full throttle is stil
 file's `notes` and `*.source` fields name every estimate.
 
 **Speed is selected in whole knots** (2026-10-09, every hull). The three role speeds - the
-Engineering card's Survey, Turn and Transit kn - offer the hull's
+Engineering card's Survey, Turn and Transit kn, the survey speed on the Survey card as well - offer the hull's
 whole knots, from its low speed rounded up to its high speed rounded down: 4-10 kn on the DriX
 with the EM712 gondola, 4-11 with the EM2040, 2-5 on BEN and 2-6 on the small-class
 hull. On the small-class hull the speed picked is **commanded through the water**: the current
@@ -979,8 +982,8 @@ Engineering card").
   `tests/status_cards.js` 1b).
 - **ENGINEERING** is her energy and propulsion: the FUEL or BATT pill (click it for the energy
   override), the Shaft row, the mission's Fuel and the RTH point, and under **Speeds** the Survey,
-  Turn and Transit kn selectors, No-wake kn, Harbor kn and Harbor m. This is the only place the
-  speeds are set.
+  Turn and Transit kn selectors, No-wake kn, Harbor kn and Harbor m. The speeds are set here, and
+  the survey speed on the Survey card as well (2026-12-27).
 
 The **NAV** and **ENG** buttons beside the chart show and hide them, the × in a card's header
 closes it, and the choice is kept. The ENG button's edge is magenta under the energy override,
@@ -2229,7 +2232,7 @@ end of plan and the plan's foot. Each card has its own Draw and fold and shows t
 it; the chart draws for the tab chosen last on either. The Survey tab is laid out in the order it is
 worked - **1 Area**, **2 Lines** (Lead and turns under it), **3 Limits** (the Survey window under it),
 then **4 Punch Out** and **5 Add to plan**, and the surveys in the plan last - and its Limits section
-names the Min depth, the Buffer and the survey speed in force and the card each is set on. The Survey
+names the Min depth and the Buffer in force and the card they are set on. The Survey
 card opens at the chart's left edge and the Path planning card to its right. Every
 control kept its id and nothing changed in what a control does. `tests/path_card.js` 1f-1g, 2h-2j, 13,
 14b; `tests/nogo_key.js` 6. **The Kind row (2026-12-26):** the Survey card's tab row is
@@ -2244,7 +2247,12 @@ one to take next lit, with one sentence and one button that presses the card's o
 (Draw, Punch Out, Add to plan, Upload, Start, or Tile for an area too large for one tank). It says
 why a button cannot be pressed, the click a drawing waits for, and the lines run while she is under
 way. `static/js/surveysteps.js`, `surveyStepsNow`, `renderSurveySteps`, `surveyStepAct`,
-`tests/survey_steps.js`.
+`tests/survey_steps.js`. **The survey speed on the card (2026-12-27):** **Survey kn** stands in the Limits
+section under Max depth, and it is the same setting as the Engineering card's - set it on either card
+and both show it. It is one speed for every survey in the plan, and it is live: a change orders the
+lines she is running and works out the pattern on the card again, so while she is under way on the
+survey a note under the field says so (`SPEED_SELECTS`, `updateSpeedNote`, `surveySpeedSay`;
+`tests/speed_knots.js` 3e-3g, `tests/path_card.js` 13c, `tests/survey_steps.js` 3e, 4f and 5e).
 
 1. **Plan** — on the **Survey card**: **Waypoints** on its head to drop/remove
    waypoints, or **Pattern** on its **Kind** row (the default; **Bounded** fills an area

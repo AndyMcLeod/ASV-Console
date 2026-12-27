@@ -256,6 +256,15 @@ browser (`tests/ui_tooltips.js` 19j, 19k and 20, `tests/path_card.js` 1o and 1p)
 checkout's CRLF as well. Still to come: the Survey kn control, Edit lines,
 S7, S9, S1 and one word for one thing.
 
+**Landed, the survey speed on the card, 2026-12-27** (branch `feat/survey-kn`). Survey kn is in the Limits section under
+Max depth, as in the mock-up, and it stays on the Engineering card as well, so nothing moved. The two are one setting:
+either field sets the plan's one survey speed and both show it. Setting it where a survey is planned made one thing
+worth saying, since the speed is the whole plan's and a change is ordered at once: while she is under way on the
+survey, a note under the field says that a change also reaches the lines she is running (`tests/speed_knots.js` 3e-3g,
+`tests/path_card.js` 13c, `tests/survey_steps.js` 3e, 4f and 5e). Trying it in the controls window showed an older
+fault, mended with it: a card there stood still for as long as one of its fields kept the focus, which a list does
+after every pick (`tests/ui_tooltips.js` 18b-18g). Still to come: Edit lines, S7, S9, S1 and one word for one thing.
+
 **Step 5. The cost taken out (section 7).** In order of return: the clip's step (E1), the plan drawn to a layer of its
 own and a version number on the plan's lines (E5, E6, E7, E8), the plan saved one survey at a time and logged by digest
 (E9), the chart read over the area (E3), the channel cuts (E2), the direction search (E10). Each is measured before and

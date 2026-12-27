@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-26)
+## Where things stand (2026-12-27)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -146,7 +146,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the box it was read for.
 - **2026-12-14: three checks no longer fail for reasons of their own** - `stream_fusion.py` 20 read the operator's cached
   forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock (and `currents.py` 9 a forecast loading between its
-  two reads, 2026-12-16). A check waits for the thing it asks about, and a
+  two reads, 2026-12-16; `state_dir.py` 2b, `supervisor.py` 10 and `target_record.py` 27h the recorder's writer thread,
+  2026-12-27: a post is answered before its line is in the file). A check waits for the thing it asks about, and a
   suite gets folders of its own, the forecast's (`currents.CACHE`) included.
 - **2026-12-14: every Reset and every move starts the live readings over** (the operator's word). `Engine.connect` tells the
   water level, the weather, the water density and the current where each new simulator is put down (`put_down`): read at
@@ -260,7 +261,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the Survey tab's card, an area too large for one sortie (its step is then Tile the area) - and closes again if the
   page opened it (`tilesCardWanted`, `tileNeedCheck`, `tilesCardSettle`, `tests/tile_card.js` 10d-11k). **Two cards**:
   NAVIGATION (`#navCard`: SOG, HDG, COG, Pitch, Roll, Set / crab) and ENGINEERING (`#engCard`: the energy pill, Shaft,
-  Fuel, RTH point, and the speeds - Survey, Turn, Transit, No-wake, Harbor kn and Harbor m - set nowhere else). Every
+  Fuel, RTH point, and the speeds - Survey, Turn, Transit, No-wake, Harbor kn and Harbor m - set nowhere else but the
+  survey speed, on the Survey card too since 2026-12-27). Every
   element kept its id; the top bar's readouts are POS, HOME, WPT, UNITS and TIME. NAV and ENG show and hide them,
   and with a controls window open each stays on the chart until sent with TO CONTROLS (`STATUS_CARDS`,
   `statusCardWhere`, `engBtnState`, `tests/status_cards.js`). **A chart tile that has not come**: the console answers
@@ -338,7 +340,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   Go-To, Route rules, end of plan and the plan's foot. **A card shows the tab last chosen on it and has its own Draw
   and fold; the chart still draws for one tab** (`PATH_CARDS`, `pathCardOf`, `pathCardTab`, `pathDraw(card)`,
   `setSurveyCard`). The Survey tab is in the order worked: 1 Area, 2 Lines, Lead and turns, 3 Limits (Max depth, and
-  `#sv_limits_note` naming the Min depth, Buffer and survey speed in force and where each is set), Survey window,
+  `#sv_limits_note` naming the Min depth and Buffer in force and where they are set), Survey window,
   4 Punch Out, 5 Add to plan, the survey table last; Lead and turns and the Survey window start folded. The Survey card has the panels' own place at the left edge and
   the Path planning card stands right of it (290 px); the ROC and Tiles cards open clear of both. Every `#pathPanel`
   CSS rule has a `#surveyPanel` twin on the next line (`tests/path_card.js` 1f-1g, 2h-2j, 13, 14b,
@@ -372,8 +374,17 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   The tab names in the code and the stored keys are unchanged (`tests/path_card.js` 1h-1p, 14c; that a plan load
   writes the row, `tests/plan_save.js` 5b2). **A titled control inside a titled one**, a button on a card's head, shows
   its own tip (`tipOuter`, `tests/ui_tooltips.js` 7b, 19-19k, 20).
-  **Still to come in step 4**: a Survey kn control, Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6
-  wait on his word.
+- **2026-12-27: the survey speed on the Survey card** (the operator, asked whether to start on it next: "Yes"; on the
+  branch `feat/survey-kn`, not merged). `#sv_spd_survey`, in 3 Limits under Max depth: ONE setting with the Engineering
+  card's `#sp_spd_survey`, the whole plan's survey speed. `SPEED_SELECTS` lists every speed field with its role, all bound
+  to `setRoleSpeed`, and `updateSpeedNote` is the one place that writes them, so nothing may find a field by its role. It
+  is live: a change punches a standing punch again and is ordered on the lines she is running, and the note under it says
+  so while she is under way on the survey (`surveySpeedSay`; `tests/speed_knots.js` 3e-3g, `tests/path_card.js` 13c,
+  `tests/survey_steps.js` 3e, 4f, 5e). **A card in the controls window no longer stands still while one of its fields has
+  the focus**: a pick leaves the focus on its list, so after a speed picked there the Engineering card's fuel and shaft
+  waited for the next click in that window. It is patched around the field, which is never written over, except a list
+  left for the other window (`uiKeeps`, `applyUISync`, `tests/ui_tooltips.js` 18b-18g).
+  **Still to come in step 4**: Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

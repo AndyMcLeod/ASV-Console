@@ -7,7 +7,7 @@
 // stay with the existing paradigm for now."
 //
 // WHAT IT IS. On a hull whose file says `propulsion.speed_order: "sog"` (and gives its `propulsion.shaft`: the shaft RPM
-// against her speed through the water), the OPERATOR'S speeds - the whole knots of the three selectors, a speed zone's,
+// against her speed through the water), the OPERATOR'S speeds - the whole knots of the role selectors, a speed zone's,
 // the No-wake speed - are what she is to make OVER THE GROUND. The vessel changes her shaft RPM to hold them: her speed
 // through the water is the ground velocity ordered LESS the water's own (the stream, and the leeway the wind and the
 // waves make), and the RPM is that speed read off her curve. It replaces, on those hulls, his rule of 2026-10-09

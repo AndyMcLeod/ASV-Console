@@ -13,9 +13,9 @@
 //
 //   1-1f    the step to take now, through a survey from an empty card to her under way
 //   2-2d    a punch at work, a chart that was not read, Add to plan refused, an edit, an area too large for one tank
-//   3-3c    the six steps' states and labels
-//   4-4e    the page: how she stands for the strip (surveyStepsNow)
-//   5-5d    the page: the strip written, and what its button presses
+//   3-3e    the six steps' states and labels, and the note on the survey speed while she is under way (3e)
+//   4-4f    the page: how she stands for the strip (surveyStepsNow)
+//   5-5e    the page: the strip written, what its button presses, and the note under Survey kn (5e)
 //   6       the words, one exact list
 // ASV_APP points this at a SIDECAR copy of the tree for a mutation run, and ASV_HTML at a sidecar of the page alone.
 //
@@ -68,7 +68,7 @@ const J = JSON.stringify;
 // A card as it stands with nothing on it; each case changes what it is about.
 const base = (o) => Object.assign({ kind: "pattern", area: { closed: false }, pat: { a: false, b: false }, drawing: "",
   lines: null, punchBusy: false, punched: false, runs: 0, note: "", refused: "", editing: "", need: "", surveys: 0,
-  left: 0, done: 0, of: 0, tiles: 0, run: "idle", aboard: false, uploadOff: "", startOff: "" }, o || {});
+  left: 0, done: 0, of: 0, tiles: 0, run: "idle", aboard: false, inCharge: true, uploadOff: "", startOff: "" }, o || {});
 const now = (o) => M.surveyStepNow(base(o));
 const brief = (n) => [n.step, n.state, n.act || "", n.button || "", n.off || ""].join("|");
 const drawn = (o) => Object.assign({ pat: { a: true, b: true }, lines: 22 }, o || {});
@@ -201,6 +201,18 @@ check("3d. cardHolds: lines on the card (both corners) are a pattern; one corner
       () => J([{ pat: { a: 1, b: 1 }, surveys: 2 }, { pat: { a: 1 }, surveys: 2 }, { drawing: "survey", surveys: 2 }, { surveys: 2 },
                { surveys: 0 }, null].map(M.cardHolds)) === J(["pattern", "empty", "empty", "plan", "empty", "empty"]));
 
+// SURVEY KN ON THE CARD IS LIVE (2026-12-27): it is the plan's one survey speed, so a speed chosen for the survey being
+// planned is ordered on the lines she is running too. The card says so exactly while that is true.
+const noteFor = (o) => M.surveySteps(base(o)).speedNote;
+check("3e. THE NOTE ON THE SURVEY SPEED: said while she is under way on the survey, whatever the card holds - a new "
+      + "pattern being planned most of all - and in the tab in charge only; nothing at rest, paused, aboard and not "
+      + "started, or under way on something else",
+      () => [inPlan({ run: "running" }), drawn({ run: "running" }), drawn({ run: "running", punched: true }), { run: "running", drawing: "survey" }]
+              .every((o) => /^She is under way: /.test(noteFor(o)) && noteFor(Object.assign({}, o, { inCharge: false })) === "")
+         && ["idle", "paused", "busy", undefined].every((run) => noteFor(inPlan({ run })) === "" && noteFor(drawn({ run })) === "")
+         && noteFor(inPlan({ aboard: true })) === "" && M.surveySpeedSay(null) === "" && M.surveySpeedSay({ run: "running" }) === "",
+      () => noteFor(drawn({ run: "running" })));
+
 // ── the page ──────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log("\nThe page: how she stands for the strip:");
 /** A world for the page's own functions: what they read is `w`, changed between calls; what they call is recorded. */
@@ -210,7 +222,7 @@ function world(over) {
     planIntent: null, mission: { surveys: [] }, pat: { A: null, B: null }, patClip: null, punchBusy: false,
     surveyBounded: false, mode: "pan", editingSv: null, tileNeeded: null, tiles: 0, closed: false, note: null,
     refusal: null, progress: {}, upDisabled: false, upTitle: "", goDisabled: false, count: 22, areaLines: 7,
-    UIROLE: "main", missionLoaded: true, calls: [],
+    UIROLE: "main", missionLoaded: true, inCharge: true, calls: [],
   }, over || {});
   const els = {};
   const el = (sel) => els[sel] || (els[sel] = { style: { display: "" }, dataset: {}, className: "", textContent: "", disabled: false,
@@ -229,7 +241,7 @@ function world(over) {
     + " act: surveyStepAct, forget: () => { _svStepsKey = null; } };";
   const api = new Function("w", "$", "surveySteps", "surveyProgress", "surveyById", "currentPattern", "punchRefusal",
     "boundaryActive", "patSourceLines", "punchOwnNote", "tileListRows", "pathDraw", "seedPatternFromBoundary",
-    "updatePatReadout", "render", "tileAreaAsked", "setTilesCard", "doUpload", "startRun", "punchNow", "commitPattern", src)(
+    "updatePatReadout", "render", "tileAreaAsked", "setTilesCard", "doUpload", "startRun", "punchNow", "commitPattern", "supervising", src)(
     w, $, M.surveySteps,
     (id) => w.progress[id] || { done: 0, of: 0, any: false },
     (id) => w.mission.surveys.find((s) => s.id === id) || null,
@@ -239,7 +251,7 @@ function world(over) {
     () => w.calls.push("tile"), (on) => w.calls.push("tilesCard " + on),
     (o) => w.calls.push("upload " + J(o)), (o) => w.calls.push("start " + J(o === undefined ? null : o)),
     // (the card's own buttons are pressed, never these: a step taken past its button skips that button's checks)
-    () => w.calls.push("punchNow"), () => w.calls.push("commitPattern"));
+    () => w.calls.push("punchNow"), () => w.calls.push("commitPattern"), () => w.inCharge);
   return { w, api, el };
 }
 const surveyPlan = { surveys: [{ id: "a", no: 1 }, { id: "b", no: 2 }] };
@@ -303,6 +315,9 @@ check("4e. WHY A BUTTON IS OFF, AND THE REST: Upload's own title without its man
           && E.note === "" && F.editing === "" && world().api.now().startOff === "";
       });
 
+check("4f. WHETHER THIS TAB COMMANDS HER is the page's own answer (supervising), asked each time",
+      () => { const W = world(); const a = W.api.now().inCharge; W.w.inCharge = false; return a === true && W.api.now().inCharge === false; });
+
 console.log("\nThe page: the strip, and what its button presses:");
 check("5. THE STRIP IS WRITTEN from what the module says: each step's chip with its number, its label and its state "
       + "(a tick on a step done, a warning sign on one blocked), the sentence, the button with its act, and why it is "
@@ -339,6 +354,18 @@ check("5b. WRITTEN ONLY WHEN WHAT IT SAYS CHANGES (the card is mirrored on every
         const Nw = world({ missionLoaded: false }); Nw.api.render();
         return kept && still && changed && Cw.el("#sv_step_say").textContent === "" && Nw.el("#sv_step_say").textContent === "";
       });
+check("5e. THE NOTE UNDER SURVEY KN IS WRITTEN WITH THE STRIP AND FOLLOWS HER: with a pattern on the card it appears as "
+      + "she gets under way on the survey, though not a word of the strip changes, and goes when she is at rest again",
+      () => {
+        const W = world({ mission: surveyPlan, pat: { A: {}, B: {} }, planIntent: { kind: "survey" },
+                          S: { status: {}, run: "idle", plan_uploaded: true, behavior: "survey", armed: true } });
+        const note = () => W.el("#sv_spd_note").textContent, say = () => W.el("#sv_step_say").textContent;
+        const go = (run) => { W.w.S = Object.assign({}, W.w.S, { run }); W.api.render(); return [note(), say()]; };
+        W.api.render();
+        const rest = [note(), say()], way = go("running"), back = go("idle");
+        return rest[0] === "" && /^She is under way: /.test(way[0]) && back[0] === "" && rest[1].length > 20 && rest[1] === way[1] && way[1] === back[1];
+      },
+      () => "the strip says the same throughout");
 (async () => {
   // (the presses are awaited, so this check is made here)
   {
@@ -381,6 +408,7 @@ check("5b. WRITTEN ONLY WHEN WHAT IT SAYS CHANGES (the card is mirrored on every
     now(drawn()).say, now(drawn({ punchBusy: true })).say, now(drawn({ punched: true, runs: 24 })).say,
     now(inPlan()).say, now(inPlan({ aboard: true })).say, now(inPlan({ run: "paused", done: 4 })).say,
     now(inPlan({ run: "busy" })).say, now(inPlan({ left: 0 })).say, now(inPlan({ tiles: 9 })).say,
+    noteFor(inPlan({ run: "running" })),
   ];
   const WANT = [
     "Click the start corner on the chart, the opposite corner, then a third point: its distance sets the line spacing and its bearing the direction.",
@@ -398,8 +426,9 @@ check("5b. WRITTEN ONLY WHEN WHAT IT SAYS CHANGES (the card is mirrored on every
     "She is under way. The plan can be uploaded when she is at rest.",
     "Every survey in the plan is run. Draw a new pattern to add another.",
     "The area is cut into 9 tiles. The Tiles card lists them and gives the next step.",
+    "She is under way: a change here also changes her speed on the lines she is running.",
   ];
-  check("6. THE WORDS, one exact list: every sentence the strip can say for a plain case",
+  check("6. THE WORDS, one exact list: every sentence the strip can say for a plain case, and the note under Survey kn",
         () => J(WORDS) === J(WANT), () => WORDS.filter((x, i) => x !== WANT[i]).join(" | ") || "as listed");
 
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");

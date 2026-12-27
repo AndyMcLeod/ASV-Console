@@ -18,6 +18,93 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-27 — THE SURVEY SPEED ON THE SURVEY CARD (step 4 of the review of bounded survey planning, its fourth session)
+
+The Kind row merged, the operator was asked whether to start on the survey speed control next and answered "Yes". It is the
+mock-up's `Survey kn` in 3 Limits ("Build this layout", 2026-12-26), and the review's point that the controls stay where they
+are as well. Made on the branch `feat/survey-kn`, in a worktree of its own, from master `001754a`. **Not merged**: it goes
+to master at his word.
+
+**What is built.**
+
+- **The field** (`#sv_spd_survey`, labeled Survey kn as the Engineering card's is), in 3 Limits under Max depth. The
+  hull's whole knots, as on the Engineering card, and the same words in its bubble about what the knots are on this hull.
+- **One setting, two fields.** The plan has one survey speed (`mission.speeds.survey`), and either field sets it.
+  `SPEED_SELECTS` lists every speed field with its role, and the fields are filled, bound and written from that list:
+  each is bound to `setRoleSpeed`, the one writer of the plan's speeds, and `updateSpeedNote` is the one place that writes
+  the fields. A pick, a plan's load and a vessel's knots all end in it, so a role's fields cannot show two speeds.
+  Before, three places wrote a field each, found by its role (`"#sp_spd_" + role`): a second field would have been missed
+  by all three.
+- **A note while she is under way on the survey** (`#sv_spd_note`, `surveySpeedSay` in `static/js/surveysteps.js`): "She is
+  under way: a change here also changes her speed on the lines she is running." On the Survey card the field stands
+  beside the survey being planned, which may not be the one she is running, and the speed is the whole plan's and is
+  ordered at once. It is said in the tab that commands her and nowhere else, whatever the card holds, and it is gone when
+  she stops. The strip and the note come from one answer, since both turn on how she stands.
+- **The line at the foot of 3 Limits** (`#sv_limits_note`) names the Min depth and the Buffer in force and Route rules. It
+  no longer sends the operator to another card for the speed.
+- **The cards' readings are taken again after a pick.** The listener that takes them on a field's change is bound before
+  the field's own handler, so it read the speed as it was, and a time shown on a card stayed at the speed before until the
+  next thing that took them. `setRoleSpeed` ends by taking them.
+
+**What was already so, and is now one press nearer.** A change of the survey speed punches a standing punch again (14 s
+on this PC for a pattern of two lines, most of it the chart), as it did from the Engineering card. It is one speed for
+every survey in the plan: a speed of its own for each survey is not built and was not asked for.
+
+**An older fault, found by trying the field in the controls window: a card there stood still while one of its fields had
+the focus.** The mirror left a card alone while an INPUT, a SELECT or a TEXTAREA in it was focused, so as not to write over
+what was being typed. A pick leaves the focus on its list. So in the controls window, from a speed picked on the
+Engineering card, her fuel, the shaft and the RTH point stood still until the next click in that window, and from any pick
+on the Survey card its steps and estimates did. An operator who went on in the chart's window never made that click. The
+second field made it plain: with the Survey card in one window and the Engineering card in the other, the Survey card went
+on saying 8 kn after 7 was picked on the chart. Now:
+
+- **The card is patched around the field** (`applyUISync`). `uiKeeps` asks whether the patch would keep the field and
+  everything it stands in, the card's own kind included. If not, the card waits until the focus has left, as it does for
+  its first picture, which replaces it whole.
+- **The field is never written over**: a pick or a number half typed stands, in either window.
+- **But a list left for the other window shows what the chart holds** (`document.hasFocus()` false). Nothing is half
+  done in a list once it is picked from, and the survey speed's other field may be in that window.
+
+**Checks.** `tests/speed_knots.js` 3e-3g (one setting on two cards, driven through the page's own binding; the readings
+taken at the speed picked; a speed no field can show said once), with 1b, 5 and 7 over four fields. `tests/path_card.js`
+13c (where the row stands, that it is the one speed on the card and that the Path planning card has none), and 1c and 13
+for the words. `tests/survey_steps.js` 3e, 4f and 5e (when the note is said, which tab says it, that it comes and goes
+while the strip's own words stay the same), its sentence in the one list (6). `tests/plan_save.js` 5b3 (a load shows the
+speeds it was saved with, or an old plan's one speed for each role it has none for). `tests/ui_tooltips.js` 18b-18g (the
+card patched around the field, over the page's own mirror); 18b, 18c and 18d fail on the page as it was.
+`tests/sog_order.js` 11, `tests/tip_brevity.js` 5, `tests/min_depth_floor.js` 11b and 11c and `tests/status_cards.js` 2b
+take the fourth field. **Proven by mutation** on sidecar copies, the baseline passing there first: 67 mutants, 53 for the
+speed and 14 for the mirror, every one caught by a failing check and none by a crash. Two survived the first run and got a
+term each (a bubble that says nothing of the knots, sog_order 11; the kind of the card and of the field, ui_tooltips 18e),
+and one was struck out as unable to change a result (a role judged by another role's field: every field offers the same
+list). The ten suites pass on a page of either line end, this checkout's CRLF and a copy with LF.
+
+**Seen in a real browser** (my own console on a spare port and a headless browser; the operator's console was not
+touched). Either field moves the other, and both come back with a reload and the saved plan. With a punch standing the
+change punched again. Under way on a line the note was there; 8 kn picked on the Survey card for 7 was ordered, and she
+made 7.97 kn within 9 s; the note was gone after a Stop. In the controls window, with the Survey card there and the
+Engineering card on the chart, the card's steps, folded line and note went on while its list kept the focus, a speed set
+on the chart showed on that list, and a Max depth and a Harbor kn half typed there stood until Enter took them.
+
+**The first commit was blocked, by a check that lost a race** (only tests changed for this). The console answers a log event
+before its writer thread has put the line in the file (2026-12-21), and `tests/state_dir.py` 2b stopped the console at once,
+which drops what that thread still had to write. It waits for the line now, and a failure names which of the five files was
+not kept. The eleven suites that read a console's recording were then run with that writer a quarter of a second behind:
+`tests/supervisor.py` 10 and `tests/target_record.py` 27h could fail the same way, and both wait now. `supervisor.py` 11
+failed once in those runs for a reason of its own: the console looked between the holder's last report and a later one
+from another tab, and said rightly that another tab was reporting. The holder reports last now. Each of the four was shown
+failing as it was with its moment forced, and passing since; 11 planted faults in what they check were all caught.
+
+**Documents.** The operations manual (4.9, 9.1 and 11.1.3, and the pictures of the chart window, the controls window and the
+Survey card), the Quick Start's picture of the chart window, the technical manual, the README, the hook's advice and the
+review's step 4.
+
+**Still to come in step 4**: the Waypoints button as Edit lines, the drawn pattern kept through a page reload (S7), a new
+area given a new pattern (S9), a question asked in a window answered in that window (S1), and one word for one thing.
+Three words left for that last sweep: "the TIME pill" in the technical manual and the README, "the DIST pill" in the
+hook's advice for `measure_tool.js`, and "the Survey tab" with one "Waypoints tab" in the page's banners. Still his to
+decide: a change between Pattern and Bounded drops a finished punch without asking. Steps 5 and 6 wait on his word.
+
 ## 2026-12-26 — THE SURVEY CARD'S KIND ROW (step 4 of the review of bounded survey planning, its third session)
 
 The operator, 2026-12-26, the steps strip merged: "Start the Kind row". The review's proposal, and the mock-up he approved
