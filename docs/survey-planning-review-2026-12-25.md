@@ -256,7 +256,7 @@ browser (`tests/ui_tooltips.js` 19j, 19k and 20, `tests/path_card.js` 1o and 1p)
 checkout's CRLF as well. Still to come: the Survey kn control, Edit lines,
 S7, S9, S1 and one word for one thing.
 
-**Landed, the survey speed on the card, 2026-12-27** (branch `feat/survey-kn`). Survey kn is in the Limits section under
+**Landed, the survey speed on the card, 2026-12-27** (`bdfc0f7`, branch `feat/survey-kn`). Survey kn is in the Limits section under
 Max depth, as in the mock-up, and it stays on the Engineering card as well, so nothing moved. The two are one setting:
 either field sets the plan's one survey speed and both show it. Setting it where a survey is planned made one thing
 worth saying, since the speed is the whole plan's and a change is ordered at once: while she is under way on the

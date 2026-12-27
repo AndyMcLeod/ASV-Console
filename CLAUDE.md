@@ -375,15 +375,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   writes the row, `tests/plan_save.js` 5b2). **A titled control inside a titled one**, a button on a card's head, shows
   its own tip (`tipOuter`, `tests/ui_tooltips.js` 7b, 19-19k, 20).
 - **2026-12-27: the survey speed on the Survey card** (the operator, asked whether to start on it next: "Yes"; on the
-  branch `feat/survey-kn`, not merged). `#sv_spd_survey`, in 3 Limits under Max depth: ONE setting with the Engineering
-  card's `#sp_spd_survey`, the whole plan's survey speed. `SPEED_SELECTS` lists every speed field with its role, all bound
-  to `setRoleSpeed`, and `updateSpeedNote` is the one place that writes them, so nothing may find a field by its role. It
-  is live: a change punches a standing punch again and is ordered on the lines she is running, and the note under it says
-  so while she is under way on the survey (`surveySpeedSay`; `tests/speed_knots.js` 3e-3g, `tests/path_card.js` 13c,
-  `tests/survey_steps.js` 3e, 4f, 5e). **A card in the controls window no longer stands still while one of its fields has
-  the focus**: a pick leaves the focus on its list, so after a speed picked there the Engineering card's fuel and shaft
-  waited for the next click in that window. It is patched around the field, which is never written over, except a list
-  left for the other window (`uiKeeps`, `applyUISync`, `tests/ui_tooltips.js` 18b-18g).
+  branch `feat/survey-kn` as `bdfc0f7`, not merged). `#sv_spd_survey`, in 3 Limits under Max depth: ONE setting with
+  the Engineering card's `#sp_spd_survey`, the whole plan's survey speed. `SPEED_SELECTS` lists every speed field with
+  its role, all bound to `setRoleSpeed`, and `updateSpeedNote` is the one place that writes them, so nothing may find a
+  field by its role. It is live: a change punches a standing punch again and is ordered on the lines she is running,
+  and the note under it says so while she is under way on the survey (`surveySpeedSay`; `tests/speed_knots.js` 3e-3g,
+  `tests/path_card.js` 13c, `tests/survey_steps.js` 3e, 4f, 5e). **A card in the controls window no longer stands still
+  while one of its fields has the focus**: a pick leaves the focus on its list, so after a speed picked there the
+  Engineering card's fuel and shaft waited for the next click in that window. It is patched around the field, which is
+  never written over, except a list left for the other window (`uiKeeps`, `applyUISync`, `tests/ui_tooltips.js`
+  18b-18g).
   **Still to come in step 4**: Edit lines, S7, S9, S1 and one word for one thing. Steps 5 and 6 wait on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
