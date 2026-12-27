@@ -265,7 +265,7 @@ survey, a note under the field says that a change also reaches the lines she is 
 fault, mended with it: a card there stood still for as long as one of its fields kept the focus, which a list does
 after every pick (`tests/ui_tooltips.js` 18b-18g). Still to come: Edit lines, S7, S9, S1 and one word for one thing.
 
-**Landed, the card kept through a reload (S7), 2026-12-27** (`fdbe8f2`, branch `feat/pattern-reload`). The console keeps the pattern
+**Landed, the card kept through a reload (S7), 2026-12-27** (`fdbe8f2`, merged to master from `feat/pattern-reload`). The console keeps the pattern
 on the card, its settings, the runs struck off and its punch, beside the plan, and the page puts them back when it is
 loaded again, when the console is restarted and when another window takes over. The punch comes back as it was made, and
 only where nothing it was cut by has changed; otherwise the pattern comes back without it, and the note and Add to plan

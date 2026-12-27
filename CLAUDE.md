@@ -386,7 +386,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   never written over, except a list left for the other window (`uiKeeps`, `applyUISync`, `tests/ui_tooltips.js`
   18b-18g).
 - **2026-12-27: the Survey card kept through a reload** (S7; the operator, asked whether to start on it: "Yes, start on
-  the reload fix"; `fdbe8f2`, on the branch `feat/pattern-reload`, not merged). The pattern, its settings, the runs struck off and the Punch Out
+  the reload fix"; `fdbe8f2`, merged to master from `feat/pattern-reload` at his word). The pattern, its settings, the runs struck off and the Punch Out
   are kept by the console, beside the plan and never in it (`mission.json.card.json`, `mission.json.card-punch.json`,
   `GET` / `POST /api/card`, `save_card`), and put back when the page opens or comes into charge (`cardTick`, `cardNow`,
   `cardPutBack`; `static/js/cardkeep.js` is pure). **The punch comes back as it was made**, never made again, and only

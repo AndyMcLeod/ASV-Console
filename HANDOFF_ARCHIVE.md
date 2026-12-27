@@ -24,8 +24,8 @@ The survey speed merged, the operator was asked whether to start on keeping the 
 reload, and answered "Yes, start on the reload fix". The review's S7: "A reload keeps the area and loses the rest: the
 start corner, spacing, direction, the punch, Inverted, Start and Duration, Max depth and struck runs (...). The area comes
 back with no lines and nothing says why." Made on the branch `feat/pattern-reload`, in a worktree of its own, from master
-`0336cb4`, and committed there as `fdbe8f2`, through the hook with all 228 suites passing. **Not merged: that waits on his
-word.**
+`0336cb4`, and committed there as `fdbe8f2`, through the hook with all 228 suites passing. **Merged to
+master by fast-forward and pushed at his word ("Merge and push").**
 
 **What an operator sees.** A pattern drawn and not yet added is on the card again after a reload of the page, a restart of
 the console and a TAKE OVER, with its settings, the runs struck off and its Punch Out, and one note says it is back. Add
