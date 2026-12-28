@@ -15,7 +15,7 @@
 //
 // ⚠ IT IS AN ESTIMATE OF THE PLANNER'S ROUTE, NOT THE ROUTE. The planner keeps right in buoyed channels and prefers
 // the guard's standoff to the bare buffer, so the RTH it lays runs somewhat longer than the shortest water path at the
-// buffer; the 20% reserve is what absorbs that. A grid coarse enough to close a narrow passage makes the field LONGER
+// buffer; the RTH reserve is what absorbs that. A grid coarse enough to close a narrow passage makes the field LONGER
 // (a detour) or unreachable, which the page then says - the safe direction.
 //
 // Pure, and runs in a Web Worker (home_field_worker.js) so the build never touches the page's thread.

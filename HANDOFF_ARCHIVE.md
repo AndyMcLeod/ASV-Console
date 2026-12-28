@@ -18,6 +18,67 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
+
+The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this
+value." One figure was fixed, and it was 20%: what she is to have left on arrival home, of the tank, or of a pack above its
+alarm. The RTH point is that and the fuel home from where she is, so it moves with her. The nearest thing to that 30% is the
+28% a tile sortie is planned to come home with: the reserve, and 10% of the rest that the tiling leaves in hand
+(`TILING.MARGIN_FRAC`). The operator was told so.
+
+**The setting.** `reserve_pct` in the plan, whole percent, 5 to 50, 20 where a plan holds none. **RTH reserve %** in 3 Limits
+on the Survey card (`#sv_reserve`), with a line under it that says where the RTH point is now and what it is made of. The
+bounds: not 0, because the way home she sails runs somewhat longer than the shortest water path the monitor measures and the
+reserve is what covers that; not over 50, to leave half a tank to work with. Each is one line to change, in `RESERVE`
+(`static/js/fuel.js`) and beside `_reserve_pct` (`asv_console.py`).
+
+**One figure for everything.** `FUEL_RESERVE_FRAC` is gone. `energyModel` takes the percentage, and the RTH point, the alert
+out of range, a passage's legs and its Continue, the tiles, the preflight and the wait at a survey's start read
+`model.reserve`; the sentences read `reservePctSay(model)`. `tests/rth_reserve.js` 8c looks for a "20%" written into any
+sentence of the page or its modules.
+
+**Which value is in force** (`reservePctNow`): the one set in this window until a frame carries it, then the console's frame,
+then this page's own plan's. The frame first, because a page's first frames come before its plan: with 10% stored and her
+below the 20% point, a page just opened would have sent her home on the default. The console publishes null until it has read
+a plan, never the default as if it were the plan's.
+
+**A change under way.** Asked first where it would send her home on the next frame, and where a full tank would no longer get
+her home with it, since she would then be alerted and not sent. Not asked while she is disarmed: the line under the field says
+it. The monitor's latch is dropped when the reserve changes (`reserveNewWatch`): it otherwise holds until she is 2% of the
+tank above the point, so a reserve lowered by 1% left a crossing already answered standing for the new point, and nothing
+would have been sent at it. Lowered with her below the new point already, that crossing is the one answered. A passage planned
+is judged again, once a change, and the Fuel row's walk is made again at once.
+
+**The tiles.** A tile carries the reserve it was cut with (`tile.reserve_pct`; none is 20). Raised until a tile takes more than
+she may spend, the Tiles card says so first and Run all tiles waits, as for a HOME that has moved. Lowered, the tiles still
+fit: Tile again is offered after the other steps, and nothing waits for it.
+
+**Checks.** `tests/rth_reserve.js` (29), `tests/tile_card.js` 12u and 12v, `tests/survey_tiles.js` 5b, 5e2, 5e3 and 8b,
+`tests/path_card.js` 13c, `tests/passage_plan.js` 18, `tests/passage_sail.js` 2. **Proven by mutation**: 69
+planted faults in the module, the page, the Tiles card and the console, all caught, none by a crash. The first run had let
+seven through: four were lines that could change no result, taken out, and three wanted a case each.
+
+**Tried on a console of my own** (a cold chart cache, HOME 11.3 km off, 90 L aboard): 45 typed in the field asked, and Cancel
+left 20; Confirm set it, the alert followed on the next frame, and she was sent home once the chart was read; 10 set under way
+moved the point to 29 L and left her going home; the setting came back after a reload. One fault was found there and mended:
+for the seconds before the vessel's file is loaded the line under the field said that the file has no energy model (6e2).
+
+**A question over every card** (the operator, told that a question had opened under the Ask the manuals card: "fix the
+confirmation boxes hidden under the manuals card"; in the same commit). The confirmation (`.cfmwrap`) stood at level 12, above
+the command bar and below all five pop-out cards: Lines and Tiles at 40, AIS traffic, Chart source and Ask the manuals at 41.
+The Tiles card could hide the questions that its own buttons ask. It is at 65 now: over the cards, and under the tooltip at
+70, so its own buttons' tips read. (A question opens on the chart alone, a press in the controls window included; the level is
+over the highest that window can stack its cards all the same.) Seen on a console of my own, with each of the five laid over
+the box's buttons in turn: the button is what a click lands on. `tests/panel_drag.js` 32a reads every level the page names, so a card put over a question later
+fails there; ten planted faults, all caught. Then the MOVING BASE notice, which had stood under
+the same five (the operator: "fix the moving base notice too"): `.portmove` is at 50 now, over the cards and under a question,
+and a click still goes through it to the card below (32a2, five planted faults, all caught).
+
+**A check mended on the way.** The first run of the hook to its end blocked the commit on `tests/live_speed.py` 5: told 4.0 kn,
+she made good 3.19. The simulator puts the port's live wind, sea and current on her and a named speed is one through the
+water, so the check rested on the day's weather. Shown on master's own code: 4.00 kn becalmed, 3.45 to 3.59 in the weather of
+the day, 2.56 with 35 kn ahead. Its console is becalmed now (`/api/env` off), and 5b says so if that is lost.
+
 ## 2026-12-27 — THE END OF A LONG LINE, WHERE THE OLD STEERING HELD HER (a check, and what the entry below left out)
 
 The entry below says of the operator's running survey "She was not stuck". An hour later she was. With the fix merged and

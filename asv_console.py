@@ -3402,6 +3402,24 @@ def _end_wait_min(v):
     return int(math.floor(v + 0.5))
 
 
+# THE RTH RESERVE (2026-12-28): the plan's `reserve_pct` - the share of her tank, or of a pack above its low-voltage alarm,
+# that she is to have left on arrival home: whole percent. The page's own (static/js/fuel.js RESERVE, reservePctOf), which
+# reckons the RTH point, the tiles, the passages and the preflight from it. The console carries it and publishes it on
+# every state frame from the stored plan (plan_reserve_pct), as it does End of plan, so every window judges her fuel by
+# one value. A save with a bad one is refused (check_plan_body); a file holding a bad one or none reads as the default.
+RESERVE_DEFAULT_PCT = 20
+RESERVE_MIN_PCT = 5
+RESERVE_MAX_PCT = 50
+
+
+def _reserve_pct(v):
+    """The plan's RTH reserve, whole percent (halves up, as the page rounds): what it holds if that is a number from
+    RESERVE_MIN_PCT to RESERVE_MAX_PCT, else the default."""
+    if not _finite_number(v) or not RESERVE_MIN_PCT <= v <= RESERVE_MAX_PCT:
+        return RESERVE_DEFAULT_PCT
+    return int(math.floor(v + 0.5))
+
+
 def _end_wait_rec(v):
     """The wait standing at her end as the page wrote it - {boot, run_seq, start, until} - or None when `v` is not one."""
     if not isinstance(v, dict):
@@ -3547,6 +3565,10 @@ def check_plan_body(m):
     if v is not None and (not _finite_number(v) or not 0 <= v <= END_WAIT_MAX_MIN):
         raise PlanRefused("end_wait_min must be a number of minutes from 0 to %d, or none (got %s) - nothing was saved"
                           % (END_WAIT_MAX_MIN, _got(v)))
+    v = m.get("reserve_pct")
+    if v is not None and (not _finite_number(v) or not RESERVE_MIN_PCT <= v <= RESERVE_MAX_PCT):
+        raise PlanRefused("reserve_pct must be a percentage from %d to %d (got %s) - nothing was saved"
+                          % (RESERVE_MIN_PCT, RESERVE_MAX_PCT, _got(v)))
     rev = m.get("rev")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 0):
         raise PlanRefused("rev must be the revision of the plan this edit was made to (got %r) - "
@@ -4283,8 +4305,8 @@ def _check_area_tile(r):
     """A row's `tile` (2026-12-21): the figures of a tile the page cut a large area into (static/js/surveytiles.js, the
     Survey tab's Tile) - {k: its number, of: how many, line_m, wpts, share: of the fuel a tank gives a sortie, kind:
     "fuel" | "battery", dir: the line direction its edges were cut at, dir_lat: the latitude of the plane that is true
-    in, home_lat / home_lon: the HOME it was sized for, from: the id of the row it was cut from}. The page's to read;
-    types only here. Raises AreasRefused in words."""
+    in, home_lat / home_lon: the HOME it was sized for, reserve_pct: the RTH reserve it was sized with, from: the id of
+    the row it was cut from}. The page's to read; types only here. Raises AreasRefused in words."""
     t = r.get("tile")
     if t is None:
         return
@@ -4297,9 +4319,10 @@ def _check_area_tile(r):
             and (t.get("dir_lat") is None or (_finite_num(t.get("dir_lat")) and -90 <= t["dir_lat"] <= 90))
             and (t.get("home_lat") is None or (_finite_num(t.get("home_lat")) and -90 <= t["home_lat"] <= 90))
             and (t.get("home_lon") is None or (_finite_num(t.get("home_lon")) and -180 <= t["home_lon"] <= 180))
+            and (t.get("reserve_pct") is None or (num(t.get("reserve_pct")) and t["reserve_pct"] < 100))
             and (t.get("from") is None or _short_text(t.get("from"), AREA_ID_MAX))
-            and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind", "dir", "dir_lat", "home_lat", "home_lon", "from"}):
-        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?, dir?, dir_lat?, home_lat?, home_lon?, from?} with k of at most %d - nothing "
+            and set(t) <= {"k", "of", "line_m", "wpts", "share", "kind", "dir", "dir_lat", "home_lat", "home_lon", "reserve_pct", "from"}):
+        raise AreasRefused("area %s's tile must be {k, of, line_m, share, wpts?, kind?, dir?, dir_lat?, home_lat?, home_lon?, reserve_pct?, from?} with k of at most %d - nothing "
                            "was saved" % (r.get("id"), AREA_LIST_MAX))
 
 
@@ -4902,6 +4925,8 @@ def load_mission(refresh=True):
             "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
             # the End wait and the wait standing at her end (2026-12-13) - carried in both dicts, see plan_end_wait
             "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),
+            # the RTH reserve, percent (2026-12-28) - carried in both dicts, see plan_reserve_pct
+            "reserve_pct": _reserve_pct(m.get("reserve_pct")),
             # operator MIN DEPTH (m) - a routing floor for EVERY behavior, not just
             # survey coverage (2026-09-07). The client takes the deeper of this and the
             # hull's own navigability limit, so a value below what the hull needs cannot
@@ -4962,7 +4987,7 @@ def load_mission(refresh=True):
     view = {"waypoints": [], "lines": [], **_radii_of({}), "speed": "survey",
             "speeds": _norm_speeds(None), "completion": "rth",
             "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN, "harbor_kn": None, "harbor_m": None,
-            "end_wait_min": 0, "end_wait": None,
+            "end_wait_min": 0, "end_wait": None, "reserve_pct": RESERVE_DEFAULT_PCT,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
             "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
             "save_id": None, "rev": 0}
@@ -4993,6 +5018,16 @@ def plan_end_wait():
         return _end_wait_min(c.get("end_wait_min")), _end_wait_rec(c.get("end_wait"))
     except Exception:
         return 0, None
+
+
+def plan_reserve_pct():
+    """The plan's RTH reserve, percent, for the state frame, from the last plan read or written (as plan_end_wait) - or
+    None before any plan is read: the page then uses its own plan's, never a default said as if it were the plan's."""
+    try:
+        c = _MISSION_CACHE
+        return _reserve_pct(c.get("reserve_pct")) if isinstance(c, dict) else None
+    except Exception:
+        return None
 
 
 def _end_wait_clause():
@@ -5029,6 +5064,7 @@ def save_mission(m):
         "buffer_m": m.get("buffer_m", 3.0),
         "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
         "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),   # see load_mission
+        "reserve_pct": _reserve_pct(m.get("reserve_pct")),      # the RTH reserve; checked above, see load_mission
         "min_depth_m": m.get("min_depth_m", 2.0),
         "lead_mode": ("s" if m.get("lead_mode") == "s" else "m"),
         "lead_in": m.get("lead_in", 0),
@@ -14471,6 +14507,9 @@ class Engine:
             # `completion` is - so a tab that loaded its plan before the minutes were set judges the one value the
             # others do, and the record's start and until are judged against server_t, above
             "end_wait_min": ew[0], "end_wait": ew[1],
+            # THE RTH RESERVE (2026-12-28): the plan's percent, from the stored plan as `completion` is, so the monitor in
+            # every window reckons her RTH point from the one value; None before the console has read a plan
+            "reserve_pct": plan_reserve_pct(),
             "run_completion": self.run_completion,
             "home": self.home,
             "home_source": self.home_source,      # None (first-fix/manual) | active ROC id

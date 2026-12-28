@@ -15,7 +15,7 @@
 //      area it is ON LAND; off the chart that was read, and at no port, it is NOT CHECKED. All three are asked.
 //   2. MORE THAN ONE TANK (sortiesOf, sortieWalk). The card's own walk of the mission (asv.html fuelProjection, fuel.js
 //      projectMission) and its low-fuel rule, flown sortie by sortie: the first from her level to the point where the
-//      low-fuel return fires (the floor, the 20% reserve and the energy home from there); each later one from a full tank
+//      low-fuel return fires (the floor, the RTH reserve and the energy home from there); each later one from a full tank
 //      at HOME, out to where the last one turned and on until the return fires again. More than one sortie is asked. A
 //      battery hull is counted the same way in charges of its pack, as fuel.js models it.
 //   3. A ROC ON LAND (rocFindings). A SHORE ROC is a fixed antenna on land by design: its ARRIVAL POINT, the HOME it gives,
@@ -33,7 +33,7 @@
 import { distTo, planeFrame } from "./geodesy.js";
 import { dSeg, eachRing, eachPath, eachPoint, ptInGeom } from "./geometry.js";
 import { SHORE_ROLES, DOCK_ROLES, HARBOR_M_DEFAULT } from "./speedzones.js";
-import { FUEL_RESERVE_FRAC, FUEL_STEP_M, legEnergy, legRun } from "./fuel.js";
+import { reservePctSay, FUEL_STEP_M, legEnergy, legRun } from "./fuel.js";
 
 export const PREFLIGHT = Object.freeze({
   /** HOME within this of the chart's shore, a dock, a port on the list or the berth is at a shore; past it, open water. */
@@ -181,7 +181,7 @@ export function sortieWalk(model, legs, drift, level0, homeNeedAt, strideM) {
  * home, asv.html fuelProjection) from her level `level0` (null when it is not known: counted from a full tank). Null with
  * no model or no plan. {need, usable, tanks, sorties, turns, exact}:
  *   need     what the plan takes, End of plan's return home included
- *   usable   one tank (or charge) above the 20% reserve
+ *   usable   one tank (or charge) above the RTH reserve
  *   tanks    need / usable
  *   sorties  sortieWalk's count (Infinity: a full tank does not reach the work and back); whole tanks with no walk
  *   exact    her level known and the plan walked
@@ -298,7 +298,7 @@ export function preflightSay(f, fmt) {
   const s = f.fuel;
   if (f.fuelAsk) {
     const head = "The plan needs more than one " + tank + ": about " + fmt.vol(s.need) + ", " + one(s.tanks) + " " + tanks
-      + " above the " + Math.round(FUEL_RESERVE_FRAC * 100) + "% reserve.";
+      + " above the " + reservePctSay(f.model) + " reserve.";
     if (!fin(s.sorties))
       lines.push(head + " A full " + tank + " does not take her from HOME out to where a " + ret + " fires and back with the reserve,"
         + " so the plan cannot be flown in sorties from this HOME.");

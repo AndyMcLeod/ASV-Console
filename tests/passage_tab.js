@@ -502,8 +502,8 @@ function gotoWorld(o) {
     const drawings = {
       "the Passage tab's line": inked(["drawPassageWps"], "const asv = {lat: 0, lon: 0}, passageWps = [{lat: 1, lon: 1}, {lat: 2, lon: 2, fuel: true}, {lat: 3, lon: 3}], passage = null, mission = null;",
                                       `drawPassageWps(${toS});`),
-      "the planned passage": inked(["drawPassage"], "const PASSAGE_PORT_R_M = 1500, M_PER_DEG_LAT = 111320, FUEL_RESERVE_FRAC = 0.2;\n"
-        + "const passage = {points: [{lat: 0, lon: 0, port: true}, {lat: 1, lon: 1}, {lat: 2, lon: 2, port: true}], reserveAt: [null, {lat: 1.5, lon: 1.5}],\n"
+      "the planned passage": inked(["drawPassage"], "const PASSAGE_PORT_R_M = 1500, M_PER_DEG_LAT = 111320, reservePctSay = (m) => m + '%';\n"
+        + "const passage = {model: 20, points: [{lat: 0, lon: 0, port: true}, {lat: 1, lon: 1}, {lat: 2, lon: 2, port: true}], reserveAt: [null, {lat: 1.5, lon: 1.5}],\n"
         + "  legs: [{from: {lat: 0, lon: 0}, to: {lat: 1, lon: 1}, pts: [{lat: 0, lon: 0}, {lat: 0.5, lon: 0.6}, {lat: 1, lon: 1}], narrow: [{at: {lat: 0.5, lon: 0.6}}]},\n"
         + "         {error: 'blocked', from: {lat: 1, lon: 1}, to: {lat: 2, lon: 2}, pts: [], narrow: []}]};", `drawPassage(${toS});`),
       "the passage sailed": inked(["drawSail"], "const mission = {passage: {sent: 0, sections: [{from: {lat: 0, lon: 0}, via: [{lat: 0.5, lon: 0.4}], to: {lat: 1, lon: 1}, end: 'hold'},\n"

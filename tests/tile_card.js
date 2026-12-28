@@ -258,7 +258,7 @@ const kinds = (s) => s.map((x) => x.kind);
       "const tilePlanFail = new Map(), mission = {lines: [], surveys: w.surveys}, S = w.S, UIROLE = w.role || 'main';",
       "let tilesAuto = false, tileNeeded = null, tileNeedKey = '', tileNeedTimer = null; " + NEED_WAIT + " const MAX_SURVEY_LINES = 600;",
       "let surveyBounded = w.bounded, boundary = w.ring, boundaryHoles = [], pat = {A: {lat: 43, lon: -70}, B: {lat: 44, lon: -69}, C: {lat: 43, lon: -69.99}};",
-      "const {tileRowSay, tileNeededSay, tilesStale, tilesStaleSay, usableEnergy, tankWord} = T, fmtDist = (m) => Math.round(m) + ' m', roleSpeed = (r) => w.kn[r];",
+      "const {tileRowSay, tileNeededSay, tilesStale, tilesStaleSay, usableEnergy, tankWord, tileShareNow, tilesReserve, tilesReserveSay} = T, reservePctNow = () => w.reserve || 20, fmtDist = (m) => Math.round(m) + ' m', roleSpeed = (r) => w.kn[r];",
       // Run all tiles and the tiles' HOME: her position, the stops pressed, who may command, her level and what Start answers
       "let tileAuto = null, routeStopGen = 0, routeStopName = null, continueStagedAt = 0, pendingNext = null, asv = w.asv || null;",
       "let continueBusy = false, goToSurveyBusy = false, continueHoldBusy = false, reflyBusy = false, outboundBusy = false;",
@@ -924,7 +924,7 @@ const kinds = (s) => s.map((x) => x.kind);
                       { homeOff: "she lies 900 m from it" }, { fuelOff: "about 76 L aboard, and she has 30 L" }, { uploadOff: "no chart model" }].map((o) => [act({ ...o, dueMs: 5 }), a(o).say]),
                      [["wait", "She is paused. Run all tiles waits for Resume"], ["wait", "The tiles' plans are being made. Run all tiles waits for them"],
                       ["wait", "No tile is planned yet: press Plan all tiles. Run all tiles waits for the plans"],
-                      ["wait", "The tiles are sized for another HOME. Run all tiles waits for them to be cut again"],
+                      ["wait", "The tiles are sized for another HOME or RTH reserve. Run all tiles waits for them to be cut again"],
                       ["wait", "End of plan is not RTH, so she would not come home at the end of a tile. Run all tiles waits for it"],
                       ["wait", "Run all tiles waits: she is disarmed"], ["wait", "Run all tiles waits for her at HOME: she lies 900 m from it"],
                       ["wait", "REFUEL HER: tile 2 takes about 76 L aboard, and she has 30 L. It is sent by itself once she has it"],
@@ -980,6 +980,36 @@ const kinds = (s) => s.map((x) => x.kind);
                                && /<button class="ctl small" id="tiles_go0" data-tact="again" data-targ=""/.test(html)
                                && same(w.loads, [["whole", "tiles-again"]]) && same(w.modes, ["survey"]) && w.tiled === 1; },
           () => J([html.slice(0, 300), w.loads, w.modes, w.tiled]));
+    // THE RTH RESERVE CHANGED SINCE THE CUT (2026-12-28): the tiles take 60%, 70% and 80% of what a tank gives with 20 of its
+    // 100 L kept. With 35 kept the largest takes 98% of what is left to spend; with 10 kept each leaves more unspent.
+    const kept = (pct, o) => mk(Object.assign({ reserve: pct, model: { ...MODEL, reserve: pct } }, o || {}));
+    const rs = Object.fromEntries([10, 19, 20, 25, 35].map((p) => [p, kept(p).api.tilesStaleNow()]));
+    const cut35 = tiledList("whole"); cut35.rows.forEach((r) => { if (r.tile) r.tile.reserve_pct = 35; });
+    const same35 = kept(35, { list: cut35 }).api.tilesStaleNow(), back20 = kept(20, { list: cut35 }).api.tilesStaleNow();
+    const both = kept(35); both.S.home.lon = -70.2; const bothSay = both.api.tilesStaleNow();
+    check("12u THE TILES AND THE RTH RESERVE: raised until a tile takes more than she may now spend, they are sized for another "
+          + "reserve - said, with the row to cut again; raised or lowered a little they stand; lowered, they still fit, and "
+          + "cutting them again is for later; a tile carries the reserve it was cut with, and one that carries none was cut "
+          + "with 20%; a HOME that has moved is said first",
+          () => same(rs[35], { m: 0, from: "whole", again: true, later: false, say: T.tilesReserveSay("over", 20, 35, true, "tank") })
+                && same(rs[10], { m: 0, from: "whole", again: true, later: true, say: T.tilesReserveSay("under", 20, 10, true, "tank") })
+                && rs[19] === null && rs[20] === null && rs[25] === null && same35 === null
+                && back20 && back20.later === true && back20.say === T.tilesReserveSay("under", 35, 20, true, "tank")
+                && bothSay.later === false && /^⚠ HOME has moved/.test(bothSay.say),
+          () => J([rs, same35, back20, bothSay]));
+    const over = kept(35), under = kept(10); over.api.setTilesCard(true); under.api.setTilesCard(true);
+    const stepsOf = (x) => [...x.api.st().html.matchAll(/<div class="tlstep(?: now)?" id="tiles_step(\d)"><span class="tlsay">([^<]{0,46})/g)].map((r) => r[2]);
+    const shareOf = (x) => x.api.tileListRows().map((r) => +r.share.toFixed(3));
+    const pass = async (x) => { await x.api.tileAutoAsked(); const n = x.api.tileAutoNow(); return n.act + ": " + n.say.slice(0, 60); };
+    const passOver = await pass(kept(35, { S: { ...over.S, home: { ...HOME0 } } })), passUnder = await pass(kept(10, { S: { ...under.S, home: { ...HOME0 } } }));
+    check("12v ... ON THE CARD: more kept back, it is the first step; less kept back, the tiles can be sent as they are and it "
+          + "comes after; Run all tiles waits for the first and not for the second; and each tile's share is of what a tank "
+          + "gives with the reserve of now",
+          () => /^⚠ The RTH reserve is 35% and these tiles were/.test(stepsOf(over)[0]) && stepsOf(under).length === 2
+                && /tile 2/.test(stepsOf(under)[0]) && /^These tiles were sized with 20% kept/.test(stepsOf(under)[1])
+                && passOver === "wait: The tiles are sized for another HOME or RTH reserve. Run all" && !/^wait/.test(passUnder)
+                && same(shareOf(over), [0.862, 0.738, 0.985]) && same(shareOf(under), [0.622, 0.533, 0.711]) && same(shareOf(mk()), [0.7, 0.6, 0.8]),
+          () => J([stepsOf(over), stepsOf(under), passOver, passUnder, shareOf(over), shareOf(under)]));
     const uw = mk(); uw.S.home.lon = -70.2; uw.S.run = "running"; uw.S.behavior = "survey"; uw.S.status = { holding: false };
     const ed = mk(); ed.S.home.lon = -70.2; ed.api.set("editingSv", "S1");
     const lf = mk({ loadFails: "whole" }); lf.S.home.lon = -70.2;

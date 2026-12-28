@@ -274,7 +274,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
   check("4. THE RTH POINT is the floor, plus 20% of the TANK (not of what is aboard - the Transit Calculator's rule), plus "
         + "the fuel home: 50 L of the DriX's 250 L whatever she carries; a battery's floor is its factory alarm and its 20% "
         + "is of the span above it (23.7 V on the small-class boat, not the gauge's 19.7)",
-        () => F.FUEL_RESERVE_FRAC === 0.2 && m.reserve === 50 && m.floor === 0 && F.rthLevel(m, 7.5) === 57.5
+        () => F.RESERVE.DEFAULT_PCT === 20 && m.reserve === 50 && m.floor === 0 && F.rthLevel(m, 7.5) === 57.5
               && near(z.reserve, 0.7, 1e-9) && near(F.rthLevel(z, 0), 23.7, 1e-9) && F.rthLevel(m, null) === null,
         () => "DriX reserve " + m.reserve + " L, RTH point with 7.5 L home " + F.rthLevel(m, 7.5) + " L; small-class " + F.rthLevel(z, 0).toFixed(2) + " V at home");
 }
@@ -477,11 +477,11 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
                 fields: 0, clock: 1000000, hang: false, land: null, up: null };
     const mk = new Function("S", "asv0", "fuelModel", "energyLevel", "fuelHomeNeed", "rthTooFar", "fuelWatch", "rthLevel", "rthDecision",
       "homeFieldTick", "coarseHomeTick", "supervising", "showBanner", "logClient", "doRTH", "fuelSay", "fuelFmt", "fmtDist", "FUEL_AT_HOME_M",
-      "FUEL_RESERVE_FRAC", "RTH_MAX_M", "fmtVol", "FUEL_FLIGHT_MS", "Date", "takeDownBanner", "passageHomeRefusal", "RTH_BUSY_RETRY_MS",
-      "GUARD_REASSESS_MS",
+      "reservePctSay", "RTH_MAX_M", "fmtVol", "FUEL_FLIGHT_MS", "Date", "takeDownBanner", "passageHomeRefusal", "RTH_BUSY_RETRY_MS",
+      "GUARD_REASSESS_MS", "reserveNewWatch",
       // `asv` a binding the world can set (8t: a page's first frame, before it has a position of its own); the guard's
       // level and its last in-extremis action, which the monitor asks after an escape withdrew its way home (8x2)
-      "let asv = asv0;\nlet fuelRth = {acted: false, alerted: false};\nlet fuelNow = null, fuelErrSaid = false, fuelFlight = 0, fuelBoot, fuelRetryAt = 0;\n"
+      "let asv = asv0;\nlet fuelRth = {acted: false, alerted: false};\nlet fuelNow = null, fuelErrSaid = false, fuelFlight = 0, fuelBoot, fuelRetryAt = 0, fuelReserveWas = null;\n"
       + "let guardLevel = 'clear', guardEscapeAt = 0;\n" + grab("fuelTick")
       + "\n" + grab("fuelWatchAt") + "\n" + grab("fuelOutOfRangeSay") + "\n" + grab("fuelReserveOf") + "\n" + grab("homeHowSay")
       // (the page's own answer to "withdrawn, but not called off" - home moved, the guard's escape - which the end-of-plan
@@ -494,18 +494,19 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
     const flown = () => { const p = { thens: [], catch() { return p; }, then(fn) { p.thens.push(fn); return p; },
       finally(fn) { const settle = () => { p.thens.forEach((t) => t(w.outcome)); fn(); }; if (w.hang) w.land = settle; else settle(); return p; } };
       return p; };
-    w.api = mk(w.S, { lat: 0.01, lon: 0 }, () => m0, F.energyLevel,
+    // (`w.model`: the model from here on, as setReserve's change of the RTH reserve gives the page another - 13)
+    w.api = mk(w.S, { lat: 0.01, lon: 0 }, () => w.model || m0, F.energyLevel,
       (m, ll) => { w.at = ll; return { need: w.need, m: 5000, water: true, twKn: 8 }; }, () => (w.far == null ? null : { m: w.far }), F.fuelWatch,
       F.rthLevel, F.rthDecision, () => { w.fields++; }, () => { w.fields++; }, () => w.sup,
       (t) => { w.banners.push(t); w.up = t; }, (k, d) => w.logs.push([k, d]),
       (o) => { w.sent.push(o); return flown(); }, () => "the sentence", (m, x) => x.toFixed(1) + " L",
-      (m) => (m / 1000).toFixed(1) + " km", AT_HOME, F.FUEL_RESERVE_FRAC, RTH_MAX,
+      (m) => (m / 1000).toFixed(1) + " km", AT_HOME, F.reservePctSay, RTH_MAX,
       require("../static/js/units.js").fmtVol,   // the alert's tenths in the operator's units (2026-10-17)
       FLIGHT_MS, { now: () => w.clock }, (re) => { if (w.up != null && re.test(w.up)) w.up = null; },
       // (2026-11-13) why no passage home can be planned past RTH_MAX_M - a reason unless the world says none (8u), so `far`
       // is out of range as every check before 8u has it
       () => (w.passageNo === undefined ? "a passage is being sailed - it goes home along itself, or not at all" : w.passageNo),
-      BUSY_MS, REASSESS_MS);
+      BUSY_MS, REASSESS_MS, F.reserveNewWatch);
     w.frame = (fuel, o) => w.api.tick({ armed: true, estop: false, behavior: "survey",
       status: m0.kind === "fuel" ? { fuel_l: fuel } : { battery_v: fuel }, ...(o || {}) });
     return w;
@@ -986,7 +987,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
   const v = vessel("drix08_em712"), model = F.energyModel(v, v.propulsion.speeds_kn.high);
   const RTH_MAX = 10 * +(/const NOGO_RADIUS_M = ([\d.]+);/.exec(H) || [])[1];
   const mk = new Function("$", "fuelModel", "setCellText", "setTip", "fuelProjection", "fuelFmt", "fuelPct", "fmtMS", "fmtDist",
-    "fuelSay", "S", "RTH_MAX_M", "FUEL_RESERVE_FRAC", "N0", "V",
+    "fuelSay", "S", "RTH_MAX_M", "reservePctSay", "N0", "V",
     "let fuelNow = N0;\n" + grab("sogHull") + "\n"      // (the row's tip says what a leg's time is on the hull, 2026-11-29)
     + grab("renderFuelRows") + "\n" + grab("fuelPillLine") + "\n" + grab("fuelOutOfRangeSay") + "\n"
     + grab("fuelReserveOf") + "\n" + grab("homeHowSay") + "\nreturn {rows: renderFuelRows, pill: fuelPillLine};");
@@ -995,7 +996,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
     const els = {}, $ = (s) => (els[s] = els[s] || { className: "vv", text: "", tip: "" });
     const api = mk($, () => mdl || model, (e, t) => { e.text = t; }, (e, t) => { e.tip = t; }, () => proj || null, (m, x) => x.toFixed(1) + " L",
       (m, x) => Math.round(100 * (x - m.floor) / (m.full - m.floor)), (s) => s + " s", (m) => (m / 1000).toFixed(1) + " km",
-      () => "the sentence", { home: { lat: 0, lon: 0 }, behavior: "survey" }, RTH_MAX, F.FUEL_RESERVE_FRAC, N, { VESSEL: v });
+      () => "the sentence", { home: { lat: 0, lon: 0 }, behavior: "survey" }, RTH_MAX, F.reservePctSay, N, { VESSEL: v });
     api.rows();
     const r = $("#mi_rthpt"), fr = $("#mi_fuel");
     return { label: $("#mi_rthpt_k").text, row: r.text, cls: r.className, tip: r.tip, pill: api.pill(),
@@ -1133,8 +1134,8 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       ["fineHomeDist", "homeDistFrom", "homeHowSay", "coarseHomeKey", "passageHome", "fuelHomeNeed", "fuelSay",
        "sogHull", "isSogKey"].map(grab).join("\n"),      // (which keys are ordered over the ground (2026-11-29): makesWayKey asks)
       "return {homeDistFrom, fuelHomeNeed, fuelSay, key: coarseHomeKey};"].join("\n");
-    return new Function("w", "HOME", "M", "KN", "distTo", "homeSections", "homeEnergy", "pathEnergy", "FUEL_RESERVE_FRAC", src)(
-      w, HOME, M, KN, flatD, C.homeSections, F.homeEnergy, F.pathEnergy, F.FUEL_RESERVE_FRAC);
+    return new Function("w", "HOME", "M", "KN", "distTo", "homeSections", "homeEnergy", "pathEnergy", "reservePctSay", src)(
+      w, HOME, M, KN, flatD, C.homeSections, F.homeEnergy, F.pathEnergy, F.reservePctSay);
   };
   // she is on the last section, 3 km short of T1 - home is where the passage left from, the long way round behind her
   const her = east(T1, 3000);

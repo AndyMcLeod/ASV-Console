@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-27)
+## Where things stand (2026-12-28)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -148,7 +148,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   forecast, `console_log.py` 9 and `enc_acquire.py` 5 raced a clock (and `currents.py` 9 a forecast loading between its
   two reads, 2026-12-16; `state_dir.py` 2b, `supervisor.py` 10 and `target_record.py` 27h the recorder's writer thread,
   2026-12-27: a post is answered before its line is in the file; `reading_age.py` 13h, 2026-12-27: a monitor whose thread
-  starts late reads twice for its first fix). A check waits for the thing it asks about, and a
+  starts late reads twice for its first fix; `live_speed.py` 5, 2026-12-28: the day's own wind held her under the speed she
+  was told, so its console is becalmed, as `run_link_control.py`'s is). A check waits for the thing it asks about, and a
   suite gets folders of its own, the forecast's (`currents.CACHE`) included.
 - **2026-12-14: every Reset and every move starts the live readings over** (the operator's word). `Engine.connect` tells the
   water level, the weather, the water density and the current where each new simulator is put down (`put_down`): read at
@@ -408,6 +409,20 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   draws and checks it (`SimVcu.tick`, `tests/long_leg.py`). A record made before this keeps its gaps: mark the survey
   done, or run those ends again. **For the real link**: a controller that sails great circles is 13 m off such a line at
   25.7 km and 70 m at 60 km; a waypoint every 5 km keeps that under half a meter.
+- **2026-12-28: the RTH reserve, set on the Survey card** (the operator: "RTH fuel levels appear to be hard coded at 30%.
+  Add a control on the Survey card so the user may adjust this value"; branch `feat/rth-reserve`). What was fixed was 20%
+  of the tank on arrival home; the 28% a tile sortie is planned to come home with is that and the tiles' own 10%. **RTH
+  reserve %**, `#sv_reserve` in 3 Limits: 5 to 50, 20 until set, the plan's `reserve_pct`, on every state frame
+  (`plan_reserve_pct`). **Every rule and sentence that keeps fuel back reads it off the energy model** (`model.reserve`,
+  `reserveFracOf`, `reservePctSay`): a new one must do the same, and `tests/rth_reserve.js` 8c looks for a figure written
+  in. The frame's value comes before this page's own plan's (`reservePctNow`), or a page just opened sends her home on the
+  default. It is live: a change that would send her home at once, or put home out of range, is asked first (`reserveAsk`);
+  a changed point is watched afresh (`reserveNewWatch`); a passage planned is judged again (`passageJudge`); tiles cut with
+  another reserve are said on the Tiles card (`tilesReserve`, `tests/tile_card.js` 12u-12v).
+- **2026-12-28: a question, and the MOVING BASE notice, over every card** (the operator: "fix the confirmation boxes hidden
+  under the manuals card", then "fix the moving base notice too"; in the same commit). `.cfmwrap` is at level 65, over every card and under the tooltip; it had been at 12, under the five pop-out
+  cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
+  every level the page names.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

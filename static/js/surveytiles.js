@@ -7,7 +7,7 @@
 // determined by the user."
 //
 // WHAT A TILE IS. A part of the survey area that she can leave HOME for on a full tank, survey, and come home from with
-// the reserve aboard (fuel.js FUEL_RESERVE_FRAC, 20% of the tank) and TILING.MARGIN_FRAC of the usable fuel in hand. The
+// the reserve aboard (fuel.js RESERVE, the operator's RTH reserve) and TILING.MARGIN_FRAC of the usable fuel in hand. The
 // page makes each tile a row of the Survey tab's area list (asv.html tileAreaAsked): a bounded area of its own, ordered
 // and loaded as any listed area is, and added to the plan as a survey that STARTS A NEW SORTIE (sortieSplit below).
 //
@@ -42,7 +42,7 @@
 //
 // PURE: rings, a fuel model and speeds in; tiles, figures and words out. No DOM, no fetch, no page state.
 
-import { legEnergy, FUEL_RESERVE_FRAC } from "./fuel.js";
+import { legEnergy, RESERVE, reserveFracOf, reservePctSay } from "./fuel.js";
 import { svOf } from "./surveys.js";
 
 export const TILING = Object.freeze({
@@ -254,6 +254,55 @@ export function tilesStaleSay(moved, again) {
     + "the HOME of then. From this HOME a tile may be far less than a tank, or more than one. "
     + (again ? "Tile again cuts the area afresh from this HOME."
              : "Clear tiles, put the whole area on the Survey tab's card again, and press Tile.");
+}
+
+/** What a tile is sized to come home with, percent of the tank: the reserve, and the margin on what is above it. */
+export function tileHomePct(model) {
+  const r = reserveFracOf(model);
+  return 100 * (r + (1 - r) * TILING.MARGIN_FRAC);
+}
+
+/** The RTH reserve a tile was sized with, percent: a tile listed before the reserve was the operator's to set carries
+ *  none, and was sized with the default. */
+export function tileReservePct(tile) {
+  const p = tile && tile.reserve_pct;
+  return fin(p) && p >= 0 && p < 100 ? p : RESERVE.DEFAULT_PCT;
+}
+
+/**
+ * A TILE'S SHARE OF ONE SORTIE'S FUEL WITH THE RESERVE OF NOW. `share` was reckoned against what a tank gave a sortie when
+ * the tile was cut, and that is the tank less the reserve of then: kept more back, the same tile is a larger part of what
+ * is left to spend.
+ */
+export function tileShareNow(tile, model) {
+  const then = 1 - tileReservePct(tile) / 100, now = 1 - reserveFracOf(model);
+  return now > 0 ? tile.share * then / now : tile.share;
+}
+
+/**
+ * ARE THE TILES SIZED FOR ANOTHER RESERVE: {kind, was}, `was` the reserve they were sized with, or null. `kind` is "over" where one of them takes more than a tile may now that more is kept back
+ * (she would turn for home before its end), "under" where less is kept back and each leaves more unspent.
+ * TILING.HOME_MOVED_FRAC is what the sizing may be off by, as it is for a HOME that has moved.
+ */
+export function tilesReserve(tiles, model) {
+  if (!model || !tiles || !tiles.length) return null;
+  const was = tiles.map(tileReservePct), now = 1 - reserveFracOf(model);
+  const over = was.filter((p, i) => 1 - p / 100 > now && tileShareNow(tiles[i], model) > 1 - TILING.MARGIN_FRAC + TILING.HOME_MOVED_FRAC);
+  if (over.length) return { kind: "over", was: Math.min(...over) };
+  const least = Math.min(...was);
+  return (1 - least / 100) / now < 1 - TILING.HOME_MOVED_FRAC ? { kind: "under", was: least } : null;
+}
+
+/** The Tiles card's sentence where the tiles are sized for another reserve. `kind`: tilesReserve's; `was` and `now` the two
+ *  reserves, percent; `again`: as tilesStaleSay's; `tank`: tankWord's. */
+export function tilesReserveSay(kind, was, now, again, tank) {
+  const how = again ? "Tile again cuts the area afresh with " + now + "% kept."
+                    : "Clear tiles, put the whole area on the Survey tab's card again, and press Tile.";
+  return kind === "over"
+    ? "⚠ The RTH reserve is " + now + "% and these tiles were sized with " + was + "%: a tile may now take more than she has to spend, "
+      + "and she would turn for home before its end. " + how
+    : "These tiles were sized with " + was + "% kept on arrival home, and the RTH reserve is " + now + "% now: they still fit, with "
+      + "more of each " + tank + " left unspent. " + how;
 }
 
 /** Why a tile does not fit one sortie - "fuel", "lines" or "waypoints" - or "" when it does. */
@@ -563,7 +612,7 @@ export function tilePlanSay(plan, model, o, fmt) {
         ? plan.rows + (plan.rows === 1 ? " band" : " bands") + " of whole lines, larger near HOME, each band cut along the lines into tiles that fill a " + w
         : plan.rows + (plan.rows === 1 ? " row" : " rows") + " of whole lines" + (plan.cols > 1 ? ", each in up to " + plan.cols + " along the lines" : ""))
     + "), each takes " + (pct(lo) === pct(hi) ? pct(lo) : pct(lo) + " to " + pct(hi)) + " of what one " + w
-    + " gives a sortie, the way out from HOME and back included: the " + pct(FUEL_RESERVE_FRAC) + " reserve is kept on arrival and "
+    + " gives a sortie, the way out from HOME and back included: the " + reservePctSay(model) + " reserve is kept on arrival and "
     + pct(TILING.MARGIN_FRAC) + " more is left in hand."
     + (plan.sliver.n ? " " + plan.sliver.n + (plan.sliver.n === 1 ? " corner" : " corners") + " of the area too small to hold a line ("
         + Math.round(plan.sliver.m2).toLocaleString("en-US") + " m² together) " + (plan.sliver.n === 1 ? "is" : "are") + " left out." : "")

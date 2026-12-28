@@ -141,6 +141,8 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
   const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // its harbor speed and radius (2026-12-13): the REAL ones
+  const { RESERVE, reservePctOf } = require("../static/js/fuel.js");         // its RTH reserve (2026-12-28): the REAL ones
+  let reserveSet = null; const reserveShown = () => {};                      // the field and its note: tests/rth_reserve.js
   const pels = {}, $ = (sel) => pels[sel] || (pels[sel] = { value: 0, style: {} }), V = {}, nogo = {};
   const SPEED_ROLES = eval((H.match(/^const SPEED_ROLES = (\[[^\]]*\]);/m) || [])[1]);     // the page's own three
   const retries = [], __retry = (fn, ms) => { retries.push({ fn, ms }); return 1000 + retries.length; };

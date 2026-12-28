@@ -155,6 +155,9 @@ link (sim or real) only obeys. Order matters:
    in the plan on the console's clock (`end_wait`), carried on every state frame with
    `end_wait_min`, so a reload or a take-over keeps its end; RTH sends her sooner, Loiter keeps
    her, any new command ends it; the run note says the wait. A survey or search goes home at once.
+   The plan's `reserve_pct` (5 to 50, 20 when it holds none; the Survey card's **RTH reserve %**) is
+   what she is to arrive home with, percent of the tank. The state frame carries it, and the page
+   works out the low-fuel return from it. A save with any other value is refused.
    The vessel-status card's **Mission**
    block says so up front — *End mode* reads **RTH** for the whole run, and only reads it
    when the return can actually happen (a home is set, armed, no E-STOP, the run does end,

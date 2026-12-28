@@ -785,6 +785,39 @@ check("32. HOLD, RTH and E-STOP are never under a card the chart shows unasked: 
             && Z.cmdbar < Z.cfmwrap && H.indexOf('<div class="cmdbar">') > 0,
       () => JSON.stringify(Z));
 
+// 32a. A QUESTION IS OVER EVERY CARD. The confirmation stood above the bar and below the pop-out cards, so a card open
+// over the middle of the chart hid the question, and the Tiles card hid the ones its own buttons ask. Every level the page
+// names is read here with what it is the level of: an id where it is written in a tag, a selector where it is in a rule,
+// "script" where the script writes it. What may stand over a question is one short list; anything else is a card on it.
+const LEVELS = [...H.matchAll(/z-index:\s*(-?\d+)/g)].map(m => {
+  const before = H.slice(Math.max(0, m.index - 900), m.index), tag = before.lastIndexOf("<"), rule = before.lastIndexOf("{");
+  const line = before.slice(before.lastIndexOf("\n") + 1);
+  const id = tag > rule && (before.slice(tag).match(/\bid="([^"]+)"/) || [])[1];
+  const sel = !/"position:fixed/.test(line) && (before.slice(0, rule).match(/([^{}"\n]+)$/) || [])[1];
+  return { of: id ? "#" + id : sel ? sel.trim() : "script", z: +m[1] }; });
+const CARD_COUNT = ((H.match(/const UI_CARD_TITLES = \{([\s\S]*?)\};/) || [])[1] || "").match(/"#\w+":/g) || [];
+const STACK_TOP = +((H.match(/UICARD_FRONT_Z = (\d+);/) || [])[1]) + CARD_COUNT.length - 1;
+const POPOUTS = ["#lineTablePanel", "#tilesPanel", "#aisTablePanel", "#chartPanel", "#askCard"];
+const popZ = POPOUTS.map(id => (LEVELS.find(l => l.of === id) || {}).z);
+const tipZ = (LEVELS.find(l => l.of === "#uiTip") || {}).z;
+const overAsk = LEVELS.filter(l => l.z >= Z.cfmwrap && l.of !== ".cfmwrap").map(l => l.of).sort();
+check("32a. a question is over every card: the pop-outs, and the highest the controls window can stack its own - and only "
+      + "the tooltip, the chart's menu and the controls window's two warning bars (the guard steering her, the chart "
+      + "stopped) are over a question",
+      () => popZ.every(z => Number.isFinite(z) && z < Z.cfmwrap) && CARD_COUNT.length >= 12 && STACK_TOP < Z.cfmwrap && tipZ > Z.cfmwrap
+            && JSON.stringify(overAsk) === JSON.stringify(["#uiTip", ".cmenu", "script", "script", "script"]),
+      () => JSON.stringify({ question: Z.cfmwrap, popouts: popZ, stack_top: STACK_TOP, cards: CARD_COUNT.length, over: overAsk }));
+
+// 32a2. AND SO IS THE MOVING BASE NOTICE, under the question. It stood below the pop-out cards too, so a card open over the
+// middle of the chart hid the one sign that a shift of port was in hand. It lies over cards, so it must take no click.
+const moveRule = ruleOf(".portmove"), moveZ = zOf(".portmove");
+const overMove = LEVELS.filter(l => l.z >= moveZ && l.z < Z.cfmwrap && l.of !== ".portmove").map(l => l.of).sort();
+check("32a2. the MOVING BASE notice is over every card and under a question, with only the pointer's own tips between, and a "
+      + "click goes through it to the card below",
+      () => popZ.every(z => z < moveZ) && moveZ < Z.cfmwrap && JSON.stringify(overMove) === JSON.stringify(["#aisTip", "#lineTip"])
+            && /(^|;)\s*pointer-events:\s*none/.test(moveRule),
+      () => JSON.stringify({ notice: moveZ, question: Z.cfmwrap, popouts: popZ, between: overMove }));
+
 // 32b. ... AND IT STAYS INSIDE THE WINDOW. One row, centered by left:50% and a translate, it ran off both edges of a
 // narrow window and under the ? button. It wraps now, and is centered by margins between two insets clear of that button
 // - not by left:50%, which leaves the bar only the half of the window right of its left edge to fill, so it wrapped at

@@ -584,7 +584,7 @@ const FLOOR = 30;
       + fuelSrc + "\n"
       + /const PASSAGE_CASING = [^;]*;/.exec(H)[0] + "\n"
       + ["strokeCased", "fillHaloed", "passageEdited", "passagePointAt", "toggleFuelStop", "passageRefusal", "passagePoints", "passageName", "passageFuelLegs",
-         "passageAlong", "passageSummary", "passageLine", "passageGrids", "passageHalfKm", "passageEndsSay", "passagePlanFor", "planPassageNow",
+         "passageAlong", "passageJudge", "passageSummary", "passageLine", "passageGrids", "passageHalfKm", "passageEndsSay", "passagePlanFor", "planPassageNow",
          "drawPassage", "preReadFirstSection"].map(grab).join("\n")
       + "\nlet passagePreRead = null;"
       // (16s: the coarse field home's build beside the planner - the two ask the console for ONE read of the way home)
@@ -600,13 +600,13 @@ const FLOOR = 30;
       + " yieldOwn: passageOwnYield,"
       + " preRead: () => passagePreRead};";
     const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...a) => { w.ops.push([k, ...a]); }), set: (t, k, v) => { t[k] = v; return true; } });
-    w.api = new Function("w", "asv", "passageWps", "planPassageEnds", "fuelModel", "V", "roleSpeed", "S", "energyLevel", "passageFuel", "FUEL_RESERVE_FRAC",
+    w.api = new Function("w", "asv", "passageWps", "planPassageEnds", "fuelModel", "V", "roleSpeed", "S", "energyLevel", "passageFuel", "reservePctSay",
       "fmtDist", "fmtDur", "fmtMS", "distTo", "PASSAGE_PORT_R_M", "M_PER_DEG_LAT", "nogoDR", "postCorridor", "getCorridor",
       "corridorSummary", "toCorridor", "fetch", "passageInWorker", "showBanner", "flashNote", "logClient", "updateTransitPanel",
       "render", "worldPx", "zoom", "ctx", "airNeedM", "ensureNogoCovers", "fmtVol", "coarseHomeInWorker", "coarseHomeDistM", "harborPlanned", src)(
       // (`endsGone`: what the planner hands the ends to ask whether the plan is still wanted - 16z)
       w, w.asv, w.transit, async (plan, gone) => { w.endsAsked = (w.endsAsked || 0) + 1; w.endsGone = typeof gone; if (w.duringEnds) w.duringEnds(w); return w.ends; }, () => w.model, { SPEED_KN: { transit: w.kn } }, () => "transit", { status: w.status, home: w.home || null }, F.energyLevel,
-      F.passageFuel, F.FUEL_RESERVE_FRAC, fmtDist, fmtDur, (s) => s + "s", flat, C.PORT_R_M, 111320, () => ({ min: 3.15 }),
+      F.passageFuel, F.reservePctSay, fmtDist, fmtDur, (s) => s + "s", flat, C.PORT_R_M, 111320, () => ({ min: 3.15 }),
       // (`postAnswer` / `getAnswer`: the world's own answers to the post and to each poll - a read that never leaves
       // "running", a request never answered or failed, one answered late - 16j-16o; `sigs` each ask's abort signal. A poll
       // past the world's answers is a refusal in words, never undefined: a page that asks again on no answer would ask for good)
@@ -1674,7 +1674,7 @@ const FLOOR = 30;
 
   // ── 18. the drawing ─────────────────────────────────────────────────────────────────────────────────────────────
   const W18 = world();
-  W18.api.setPassage({ points: P12, reserveAt: [null, P12[3]],
+  W18.api.setPassage({ model: F.energyModel(vessel, high, 30), points: P12, reserveAt: [null, P12[3]],
     legs: [mkLeg(0, P12[0], P12[1], 1, { pts: [P12[0], { lat: 43.02, lon: -70.65 }, P12[1]] }), mkLeg(1, P12[1], P12[2], 0, { error: "blocked", pts: [] }),
            mkLeg(2, P12[2], P12[3], 1, { narrow: [{ lenM: 1, at: P12[3] }] })] });
   W18.api.drawPassage((lat, lon) => ({ x: lon, y: -lat }));
@@ -1682,10 +1682,10 @@ const FLOOR = 30;
   const arcs = W18.ops.filter((o) => o[0] === "arc");
   const portR = Math.abs(C.PORT_R_M / 111320);
   check("18. THE DRAWING: each planned leg's line through its points; the failed leg straight; a mark per narrow stretch; "
-        + "a circle per port (" + P12.filter((p) => p.port).length + ") the port's radius; the reserve mark, labeled 20%",
+        + "a circle per port (" + P12.filter((p) => p.port).length + ") the port's radius; the reserve mark, labeled with the reserve the plan was judged by, 30% here",
         () => ops.filter((k) => k === "lineTo").length === 2 + 1 + 1 && arcs.length === 1 + 3 + 1
               && arcs.filter((a) => Math.abs(a[3] - portR) < 1e-9).length === 3
-              && W18.ops.some((o) => o[0] === "fillText" && o[1] === "20%"),
+              && W18.ops.some((o) => o[0] === "fillText" && o[1] === "30%"),
         () => "lineTo " + ops.filter((k) => k === "lineTo").length + ", arcs " + arcs.map((a) => +a[3].toFixed(4)).join("/"));
 
   // ── 19. the wiring ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -1699,7 +1699,7 @@ const FLOOR = 30;
     // that starts past the reach of a routed approach (2026-12-24, uploadByPassage) - and the declaration
     every_edit: (H.match(/passageWps(\.push\(|\.pop\(|\s*=\s*\[)/g) || []).length === 7
                 && (H.match(/passageWps(\.push\([^;]*\)|\.pop\(\)|\s*=\s*\[[^;]*\]); passageEdited\(\)/g) || []).length === 6,
-    imports: /passageFuel,\s*\n\s*FUEL_RESERVE_FRAC, FUEL_REARM_FRAC \} from "\/static\/js\/fuel\.js"/.test(H) && /import \{ PORT_R_M as PASSAGE_PORT_R_M, homeSections, coarseHomeDistM \} from "\/static\/js\/coarse\.js"/.test(H),
+    imports: /passageFuel,\s*\n\s*FUEL_REARM_FRAC, RESERVE, reservePctOf, reservePctSay, reserveFracOf, reserveChange, reserveNewWatch, reserveSay \} from "\/static\/js\/fuel\.js"/.test(H) && /import \{ PORT_R_M as PASSAGE_PORT_R_M, homeSections, coarseHomeDistM \} from "\/static\/js\/coarse\.js"/.test(H),
     // (the worker imports the coarse home field's functions too since 2026-10-12 - tests/fuel_rth.js 11)
     worker: /new Worker\("\/static\/js\/coarse_worker\.js", \{type: "module"\}\)/.test(H) && /import \{[^}]*\bplanPassage\b[^}]*\} from "\.\/coarse\.js"/.test(WK) && /id: d\.id/.test(WK),
   };

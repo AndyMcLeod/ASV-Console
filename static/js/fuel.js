@@ -15,12 +15,13 @@
 // AS THE REFERENCE PROJECTS DO IT (the Fuel planner's engine.py and the Transit Calculator's fuel.py): a leg's TIME
 // is its length over the speed made good over the ground, and its FUEL is that time at the burn of the speed through
 // the water - the set changes the fuel, never the boat's commanded speed. The RESERVE is a fraction of the TANK, not
-// of what is aboard (both projects; Transit's mutate.py fails a load-based floor): 20% of capacity here, at his word.
+// of what is aboard (both projects; Transit's mutate.py fails a load-based floor): 20% of capacity by default, at his
+// word, and the operator's to set (RESERVE, below).
 //
 // ⚠ A BATTERY'S EMPTY IS NOT THE GAUGE'S EMPTY. The console's battery gauge reads 0% at `battery_v.empty` (18 V on the
 // small-class boat - where its maker's guide says the steering fails), and 20% of THAT span arrives home at 19.7 V: below the console's
 // own critical band (20 V) and its factory low-voltage alarm (23 V, `battery_v.warn`). So a battery's usable
-// span for this purpose runs down to `warn`, the alarm, and the 20% is of full - warn. An estimate, like the drain law.
+// span for this purpose runs down to `warn`, the alarm, and the reserve is of full - warn. An estimate, like the drain law.
 //
 // ⚠ ONLY WHILE HOME IS IN RANGE (Andy, 2026-10-11: "automatic RTH only when home is in range, otherwise an alert at 20%
 // with no automatic action"). From a visiting harbor with home the far end of a passage, the fuel home plus the reserve
@@ -39,8 +40,26 @@ import { sogLeg } from "./sogorder.js";
 const FUEL_KN_MS = 0.514444;
 const M_PER_DEG = 111320;                // meters a degree of latitude (pathEnergy's stretches)
 
-/** What she must have left on arrival home: Andy, "projected having 20% fuel on arrival home". */
-export const FUEL_RESERVE_FRAC = 0.20;
+/**
+ * THE RTH RESERVE: what she must have left on arrival home, as a percentage of the tank (a pack: of what is above its
+ * alarm). DEFAULT_PCT is Andy's "projected having 20% fuel on arrival home"; since 2026-12-28 the operator sets it, on the
+ * Survey card, and it is kept with the plan (`mission.reserve_pct`) and sent back on every state frame.
+ *
+ * ⚠ ONE NUMBER FOR EVERY RULE THAT KEEPS FUEL BACK: the RTH point, the alert out of range, a passage's legs, the tiles and
+ * the preflight all read it off the MODEL (energyModel's `reserve`, reserveFracOf), never off the default here - a check
+ * that read the default would send her out on one reserve and home on another.
+ *
+ * MIN_PCT is not 0 because the way home is an estimate: the RTH she sails runs somewhat longer than the shortest water
+ * path the monitor measures (home_field.js), and the reserve is what absorbs that. MAX_PCT leaves half a tank to work with.
+ */
+export const RESERVE = Object.freeze({ DEFAULT_PCT: 20, MIN_PCT: 5, MAX_PCT: 50 });
+
+/** A reserve as the operator typed it, or as the plan or a frame holds it: whole percent (halves up), or null for
+ *  anything that is not a number from RESERVE.MIN_PCT to RESERVE.MAX_PCT. */
+export function reservePctOf(v) {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;         // (a blank is 0: refused below)
+  return Number.isFinite(n) && n >= RESERVE.MIN_PCT && n <= RESERVE.MAX_PCT ? Math.floor(n + 0.5) : null;
+}
 
 /** The projection's step along the route, m: where along it the RTH point is looked for. */
 export const FUEL_STEP_M = 250;
@@ -66,17 +85,18 @@ export const FUEL_REARM_FRAC = 0.02;
  *
  *   { kind: "fuel" | "battery", unit: "L" | "V", full, floor, reserve, rateAt(kn) per hour, measured, source }
  *
- * `floor` is empty FOR A MISSION (0 L; a battery's factory alarm), `reserve` the 20% she must arrive home with, above
- * the floor. Levels are in the unit: liters aboard, or the pack's volts.
+ * `floor` is empty FOR A MISSION (0 L; a battery's factory alarm), `reserve` what she must arrive home with, above the
+ * floor: `reservePct` of the span from floor to full (the operator's RTH reserve; the default where it is not one).
+ * Levels are in the unit: liters aboard, or the pack's volts.
  */
-export function energyModel(vessel, highKn) {
-  const p = vessel && vessel.power;
+export function energyModel(vessel, highKn, reservePct) {
+  const p = vessel && vessel.power, frac = (reservePctOf(reservePct) ?? RESERVE.DEFAULT_PCT) / 100;
   if (!p || !(highKn > 0)) return null;
   if (p.type === "fuel" && p.fuel) {
     const f = p.fuel, cap = f.capacity_l;
     if (!(cap > 0) || ![f.burn_lph_idle, f.burn_lph_full, f.burn_exp].every(Number.isFinite)) return null;
     return {
-      kind: "fuel", unit: "L", full: cap, floor: 0, reserve: FUEL_RESERVE_FRAC * cap,
+      kind: "fuel", unit: "L", full: cap, floor: 0, reserve: frac * cap,
       rateAt: (kn) => {
         const fr = Math.min(1, Math.max(0, (kn || 0) / highKn));
         return f.burn_lph_idle + (f.burn_lph_full - f.burn_lph_idle) * Math.pow(fr, f.burn_exp);
@@ -88,12 +108,65 @@ export function energyModel(vessel, highKn) {
     const b = p.battery_v, d = p.drain;
     if (![b.full, b.warn, d.idle, d.load].every(Number.isFinite) || !(b.full > b.warn)) return null;
     return {
-      kind: "battery", unit: "V", full: b.full, floor: b.warn, reserve: FUEL_RESERVE_FRAC * (b.full - b.warn),
+      kind: "battery", unit: "V", full: b.full, floor: b.warn, reserve: frac * (b.full - b.warn),
       rateAt: (kn) => (d.idle + d.load * ((kn || 0) / highKn)) * 3600,
       measured: false, source: p.source || "",
     };
   }
   return null;
+}
+
+/** The reserve a model keeps, as a fraction of its usable span (floor to full) - what every sentence that names the
+ *  reserve's percentage reads. */
+export function reserveFracOf(model) {
+  const span = model ? model.full - model.floor : 0;
+  return span > 0 ? model.reserve / span : NaN;
+}
+
+/** That percentage in words: "20%". */
+export function reservePctSay(model) { return Math.round(100 * reserveFracOf(model)) + "%"; }
+
+/**
+ * WHAT A CHANGE OF THE RESERVE WOULD DO TO HER NOW, so the page can ask first. `now` and `next` are fuelWatch's answers at
+ * her position under the reserve in force and the one asked for, `dec` is rthDecision's under the one asked for:
+ *   "send"   she is at or below the new RTH point, and would be sent home on the next frame
+ *   "alert"  home goes out of range: she would only be alerted, and no longer sent home
+ *   ""       neither: the change is taken without a question
+ */
+export function reserveChange(now, next, dec) {
+  if (dec && dec.send) return "send";
+  if (now && next && now.mode === "rth" && next.mode === "alert") return "alert";
+  return "";
+}
+
+/**
+ * IS A CHANGE OF THE RESERVE A NEW WATCH (the monitor's latch dropped: rthDecision's `acted`)? `was` and `now` are the
+ * model's reserves, `was` null where there is none to compare. The latch says her last crossing was answered, and it is
+ * let go only 2% of the tank above the point - so a reserve lowered by less than that left it set, and the new, lower
+ * point was never answered at all. Lowered, she is watched afresh once she is above the new point; raised, afresh at once.
+ * Lowered with her still below it, the crossing is the one already answered, and she is not sent home a second time.
+ */
+export function reserveNewWatch(was, now, level, rth) {
+  if (!Number.isFinite(was) || !Number.isFinite(now) || was === now) return false;
+  return now > was || (Number.isFinite(level) && Number.isFinite(rth) && level > rth);
+}
+
+/**
+ * THE LINE UNDER THE RTH RESERVE FIELD: {say, warn}. `o`: {model, w: fuelWatch's answer where she is or null, need: the
+ * energy home from there or null, level: her level or null, override: the energy override is on, tilePct: what a tile
+ * is sized to come home with in percent, or null where there is no area to tile}; `fmt(level)` writes a level.
+ */
+export function reserveSay(o, fmt) {
+  const m = o && o.model;
+  if (!m) return { say: "This vessel's file carries no energy model, so nothing is kept back.", warn: false };
+  const kept = fmt(m.floor + m.reserve) + (m.kind === "fuel" ? "" : " (its " + m.floor + " V alarm and " + reservePctSay(m) + " of the pack above it)");
+  const tile = Number.isFinite(o.tilePct) ? " A tile is sized to come home with about " + Math.round(o.tilePct) + "%." : "";
+  if (o.override) return { say: "NOT MONITORED: the energy override is on." + tile, warn: true };
+  const w = o.w;
+  if (!w || !Number.isFinite(w.level) || !Number.isFinite(o.level)) return { say: "Home with " + kept + " left." + tile, warn: false };
+  if (w.mode === "alert")
+    return { say: "Home is out of range: she is alerted at " + fmt(w.level) + " and NOT sent home." + tile, warn: true };
+  return { say: "RTH point now " + fmt(w.level) + ": " + fmt(o.need) + " to get home, with " + kept + " left." + tile, warn: false };
 }
 
 /**
@@ -174,7 +247,7 @@ export function rthLevel(model, need) {
  * (`farM` null - the page's rthTooFar, the test doRTH refuses by) and a FULL tank gets her there with the reserve (the
  * RTH point is not above `full`). Then she is watched against the RTH point and sent home at it, as before. Otherwise -
  * further than a return the console will route, beyond a full tank, or no home known - she is watched against the
- * reserve itself (floor + reserve: 20% of the tank) and the console only alerts, for the operator to find a port.
+ * reserve itself (floor + reserve) and the console only alerts, for the operator to find a port.
  *
  * ⚠ A DIESEL HULL'S RULE ONLY (Andy, the same day: "Long range missions are not to be undertaken by the battery powered
  * units. Consider this only for the diesel powered ASV"). A battery hull is ALWAYS watched against the RTH point and sent
@@ -240,13 +313,13 @@ export function projectMission(model, legs, drift, level0, homeNeedAt) {
 
 /**
  * THE PASSAGE'S FUEL, LEG BY LEG (Andy, 2026-10-12, step 4 of the long-transit plan: "fuel stops with a per-leg check
- * that each arrives with 20%"). `legs` [{lengthM}] - the passage cut at its fuel stops - each flown at `twKn` through
+ * that each arrives with 20%", the reserve since). `legs` [{lengthM}] - the passage cut at its fuel stops - each flown at `twKn` through
  * still water (a passage's set is not known days ahead); the first from `level0` (her level now, or null: a full tank),
  * each after a fuel stop from a FULL tank. Per leg:
  *
  *   { start, used, arrive, ok, reachM, hours, arriveFrac }
  *
- * `ok`: she arrives with the reserve (floor + 20% of the tank). `reachM`: how far she goes before she is down to it -
+ * `ok`: she arrives with the reserve (floor + the RTH reserve). `reachM`: how far she goes before she is down to it -
  * where, on a leg that fails, a fuel stop has to come first. `arriveFrac` is the arrival as a fraction of the usable
  * span (the card's percent). Null when the speed is not known.
  *

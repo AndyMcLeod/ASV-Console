@@ -474,6 +474,8 @@ async function check18() {
   const { planeFrame } = require("../static/js/geodesy.js");
   const { normalizeSurveys } = require("../static/js/surveys.js");
   const { noWakeKnOf } = require("../static/js/speedzones.js");   // loadMission's No-wake speed (2026-11-20): the REAL one
+  const { RESERVE, reservePctOf } = require("../static/js/fuel.js");         // ... and its RTH reserve (2026-12-28)
+  let reserveSet = null; const reserveShown = () => {};
   const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // ... and its harbor speed and radius (2026-12-13)
   const { V, nogo, sea } = ST, { nogoDR, buildKeepouts, buildMargin } = CH;
   // the harness's own premise: chart.js reads THIS V (one module instance), or the builder is judging another floor

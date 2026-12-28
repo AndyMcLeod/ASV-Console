@@ -490,6 +490,7 @@
      selectors that say 7 - is written EMPTY, and an empty one takes no room. */
   #pathPanel div.phint:empty{display:none;}
   #surveyPanel div.phint:empty{display:none;}
+  #sv_reserve_note.warn{color:var(--warn);}
   .encbanner{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;z-index:6;
     font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
     padding:4px 10px;max-width:80vw;text-align:center;display:none;}
@@ -621,9 +622,10 @@
      some more obvious and overt indication that a shift of port is in process"). It is
      bigger than the note, sits over the middle of the chart rather than at an edge, and
      it does not go away on a timer - it clears when the new area is actually READY, which
-     is the fact the operator is waiting on. z-index 11: above every card and the drag
-     layer, below .cfmwrap (12) so a confirmation can still be read over it. */
-  .portmove{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:11;
+     is the fact the operator is waiting on. z-index 50: above every card, the pop-outs (40
+     and 41) among them, and below .cfmwrap so a confirmation can still be read over it. It takes
+     no click (pointer-events:none): a card under it still answers. */
+  .portmove{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:50;
     font-family:var(--mono);text-align:center;display:none;pointer-events:none;
     background:rgba(6,14,22,.93);border:1px solid var(--bronze);border-radius:5px;
     padding:12px 20px;min-width:260px;max-width:80vw;box-shadow:0 6px 28px rgba(0,0,0,.65);}
@@ -633,8 +635,11 @@
   .portmove .bar{margin-top:9px;height:3px;background:rgba(255,255,255,.13);border-radius:2px;overflow:hidden;}
   .portmove .bar i{display:block;height:100%;width:0;background:var(--bronze);}
   /* in-GUI confirmation (does not depend on native confirm(), which some
-     embedded browsers suppress; auto-skipped in simulator mode) */
-  .cfmwrap{position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;
+     embedded browsers suppress; auto-skipped in simulator mode). Its level is above every card: the
+     pop-outs (40 and 41, the Tiles card that asks questions of its own among them) and, though a
+     question opens on the chart alone, the controls window's stack (UICARD_FRONT_Z). It is below #uiTip's 70, so its own buttons'
+     tips read over it. */
+  .cfmwrap{position:absolute;inset:0;z-index:65;display:none;align-items:center;justify-content:center;
     background:rgba(3,6,10,.6);}
   .cfmbox{width:380px;max-width:92vw;background:rgba(10,17,25,.98);border:1px solid var(--line2);
     border-radius:6px;box-shadow:0 10px 44px rgba(0,0,0,.6);padding:16px 18px;}
@@ -1003,7 +1008,7 @@
         </div>
       </div>
       <div class="pprules svsec" id="sv_sec_limits">
-        <div class="pprules-head" id="sv_sec_limits_head" title="The deepest water the lines cover, the speed they are run at, and where the other limits of a punch are set. Click to fold or open.&#10;More: Operations manual 9.4 Depth limits for coverage"><span>3 Limits</span><span class="pprsum"></span></div>
+        <div class="pprules-head" id="sv_sec_limits_head" title="The deepest water the lines cover, the speed they are run at, the fuel kept back for the way home, and where the other limits of a punch are set. Click to fold or open.&#10;More: Operations manual 9.4 Depth limits for coverage"><span>3 Limits</span><span class="pprsum"></span></div>
         <div class="pprules-body">
           <div class="prow"><label>Max depth m</label><input type="number" id="sp_maxdepth" value="" min="0" max="1000" step="1" placeholder="none" title="Survey coverage maximum; blank = no maximum. Deep water is never a nogo — the boat may transit it.&#10;More: Operations manual 9.4 Depth limits for coverage"/></div>
           <!-- THE SURVEY SPEED, SET WHERE THE LINES ARE PLANNED (the survey planning review of 2026-12-25, step 4, in the
@@ -1013,6 +1018,13 @@
                she is running (surveysteps.js surveySpeedSay). -->
           <div class="prow"><label>Survey kn</label><select id="sv_spd_survey" title="The speed on the lines of every survey in the plan, the same setting as the Engineering card's. Whole knots, COMMANDED through the water: current and wind change her speed over the ground.&#10;More: Operations manual 11.1 Run parameters"></select></div>
           <div class="phint" id="sv_spd_note"></div>
+          <!-- THE RTH RESERVE (the operator, 2026-12-28: "Add a control on the Survey card so the user may adjust this
+               value"): the share of her tank she is to have left on arrival home. The plan's, and the one number the RTH
+               point, the alert out of range, the tiles, the passages and the preflight at Start keep back (fuel.js
+               RESERVE). It is live: setReserve asks first where a change would send her home at once, or leave her with
+               an alert and no return. The note says what it comes to where she is (reserveShown). -->
+          <div class="prow"><label>RTH reserve %</label><input type="number" id="sv_reserve" value="20" min="5" max="50" step="1" title="What she is to have left on arrival home, % of the tank, or of a pack above its alarm. The RTH point, the tiles and the passages all keep it back, and a change moves the RTH point at once.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point"/></div>
+          <div class="phint" id="sv_reserve_note"></div>
           <!-- WHERE THE OTHER LIMITS ARE SET (the operator, 2026-12-26: Min depth, Buffer and the keep-outs are set in
                Route rules and nowhere else). They shape a punch all the same, so this line names each value in force
                and the card it is set on (pathReadings). -->
@@ -1160,7 +1172,7 @@
         <button class="ctl small" id="ps_clr" title="Discard the passage's line" style="flex:1">Clear</button>
       </div>
       <div class="phint" id="ps_hint">Press Draw and click the chart to drop the passage's points (the last is the arrival), or type one and Add. Click a point again to make it a fuel stop. Then Plan passage.</div>
-      <button class="ctl small" id="tr_plan" disabled title="Plan the line as a passage (diesel hulls): read the chart along it, plan it coarse and check her fuel - each leg between fuel stops must arrive with 20% of the tank. Moves nothing.&#10;More: Operations manual 8.7 Passages">Plan passage</button>
+      <button class="ctl small" id="tr_plan" disabled title="Plan the line as a passage (diesel hulls): read the chart along it, plan it coarse and check her fuel - each leg between fuel stops must arrive with the RTH reserve. Moves nothing.&#10;More: Operations manual 8.7 Passages">Plan passage</button>
       <div class="phint" id="tr_plan_st"></div>
       <button class="ctl small punch" id="tr_sail" disabled title="Sail the planned passage section by section, each planned as she nears it; requires ARM. She HOLDS at the end of the last section sent and waits at fuel stops for Continue passage.&#10;More: Operations manual 8.7 Passages">Sail passage</button>
       <div class="phint" id="tr_sail_st"></div>
@@ -1509,7 +1521,7 @@
       <div class="vrow"><div class="pill batt" id="battPill" title="Click to toggle the energy override, in any mode: she reads full, the sim stops draining, the pill turns MAGENTA and the low-fuel monitor is OFF - no alert, no automatic RTH.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point"><span class="k" id="p_batt_k">BATT</span><b id="p_batt">--</b></div></div>
       <div class="vrow" id="mi_shaft_row" style="display:none"><span class="vk">Shaft</span><span class="vv" id="mi_shaft">--</span></div>
       <div class="vrow"><span class="vk" id="mi_fuel_k">Fuel</span><span class="vv" id="mi_fuel" title="Projected fuel for the rest of the mission, home included when the run ends in an RTH, and what she will have left there. Amber below her reserve, red if she would run out.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
-      <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with 20% of her tank. When she reaches it the console alerts and sends her home.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
+      <div class="vrow"><span class="vk" id="mi_rthpt_k">RTH point</span><span class="vv" id="mi_rthpt" title="The level at which she must turn for home to arrive with the RTH reserve, set on the Survey card. When she reaches it the console alerts and sends her home.&#10;More: Operations manual 4.3.2 Fuel, and the RTH point">--</span></div>
       <div class="vsec" id="eng_speeds">
         <div class="vsechead">Speeds</div>
         <div class="prow"><label>Survey kn</label><select id="sp_spd_survey" title="Speed on the coverage lines, the one the sensor is specified at. Whole knots, COMMANDED through the water: the current and the wind make her speed over the ground differ.&#10;More: Operations manual 11.1 Run parameters"></select></div>
@@ -1665,7 +1677,7 @@ import { cpa as cpaOf, cpaAlong, routeTrack, legGroundMs, hullBox, KN_TO_MS } fr
 // THE MISSION'S FUEL, AND THE POINT SHE MUST TURN FOR HOME (2026-10-11). Pure: the burn law, the walk of the mission and
 // the monitor's decision (fuel.js), and her WATER distance home (home_field.js, built in a worker). The page acts on them.
 import { energyModel, energyLevel, homeEnergy, rthLevel, projectMission, rthDecision, fuelWatch, pathEnergy, passageFuel,
-         FUEL_RESERVE_FRAC, FUEL_REARM_FRAC } from "/static/js/fuel.js";
+         FUEL_REARM_FRAC, RESERVE, reservePctOf, reservePctSay, reserveFracOf, reserveChange, reserveNewWatch, reserveSay } from "/static/js/fuel.js";
 // THE PREFLIGHT AT START (item 1 of the corrective plan of 2026-12-21): HOME at a shore, the sorties, a ROC on land and
 // when the low-fuel return fires, asked before the operator's Start (startRun). Pure; the page hands in what it holds.
 import { preflightFind, preflightSay, preflightRecord, PREFLIGHT_TITLE } from "/static/js/preflight.js";
@@ -1739,7 +1751,7 @@ import { AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS } from "/st
 // A LARGE SURVEY AREA IN TILES OF ONE TANK EACH, and the sortie an Upload sends (2026-12-21): tileAreaAsked, doUpload.
 import { TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,
          sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,
-         tilesStaleSay, usableEnergy, tankWord } from "/static/js/surveytiles.js";
+         tilesStaleSay, usableEnergy, tankWord, tileHomePct, tileShareNow, tilesReserve, tilesReserveSay } from "/static/js/surveytiles.js";
 // THE TILES CARD (2026-12-23): what it lists and the one step it offers next - renderTilesCard, tilesPlanAll.
 import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
          tileAutoSentSay, tileAutoFailedSay, tileMarks } from "/static/js/tilecard.js";
@@ -2258,7 +2270,7 @@ document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState 
 let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m: 2,
                arrival_radius_set: false, approach_radius_set: false, speed: "survey",
                speeds: {transit:"survey", turn:"survey", survey:"survey"}, completion: "rth", buffer_m: 3,
-               no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0,
+               no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0, reserve_pct: RESERVE.DEFAULT_PCT,
                lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc", surveys: []};
 // THE VESSEL'S OWN WAYPOINT RADII (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m
 // on the DriX): her hull file's maneuvering.arrival_radius_m and approach_m. A plan's radius is hers until the operator
@@ -9296,6 +9308,8 @@ async function loadMission(){
                  // ... and THE END WAIT (2026-12-13): the console's own reading (asv_console.py _end_wait_min - a plan saved
                  // before it, or one holding a bad value, is 0); none from a console before it is none
                  end_wait_min:Number.isFinite(m.end_wait_min) ? m.end_wait_min : 0,
+                 // ... and THE RTH RESERVE (2026-12-28), the default from a plan saved before it
+                 reserve_pct:reservePctOf(m.reserve_pct) ?? RESERVE.DEFAULT_PCT,
                  min_depth_m:m.min_depth_m ?? 2,
                  // The lead settings are the operator's, in the unit they chose - so all
                  // three travel together or none of them mean anything (a stored 20 that
@@ -9357,6 +9371,7 @@ async function loadMission(){
       updateSpeedNote();
       $("#c_completion").value = mission.completion || "rth";
       if($("#c_endwait")) $("#c_endwait").value = mission.end_wait_min || "";
+      reserveSet = null; reserveShown();                      // the plan's own reserve now: a value set here before it is gone
       // Apply the persisted nogo buffer to the card's control + the shared model, but never
       // BELOW the active vessel's own planning.nogo_buffer_m - a plan saved against a
       // small boat must not quietly narrow a big one's clearance. ⚠ Nor ABOVE the control's own
@@ -12857,7 +12872,7 @@ function updateRunTime(){
 //   ⚠ AND ONE ANSWER TO "IS HOME IN RANGE", `fuelWatchAt` (Andy, 2026-10-11: "automatic RTH only when home is in range,
 // otherwise an alert at 20% with no automatic action"), for the monitor, the projection and the rows alike. In range:
 // the RTH point and the send home. Out of range - further than doRTH will route a return, or beyond a full tank - the
-// monitor watches 20% of the tank and only ALERTS, for the operator to find a port: a passage, or a visiting harbor
+// monitor watches the reserve itself and only ALERTS, for the operator to find a port: a passage, or a visiting harbor
 // with home the far end of one, where the old rule read REACHED on arming and sent an RTH that was then refused.
 // DIESEL HULLS ONLY ("Long range missions are not to be undertaken by the battery powered units"): fuel.js fuelWatch
 // keeps a battery hull on the RTH point whatever the range.
@@ -13066,11 +13081,24 @@ async function coarseHomeBuild(key, here){
   logClient("coarse_home", {ok: true, tiles: res.tiles.length, missing: g.missing, half_km: +halfKm.toFixed(1),
                             reached: res.reached, ms: Date.now() - t0, search_ms: res.ms, m: coarseHomeDistM(coarseHome.hf, here)});
 }
-let fuelModelMemo = {v: undefined, high: undefined, m: null};
+let fuelModelMemo = {v: undefined, high: undefined, pct: undefined, m: null};
+/** The vessel's energy model with the RTH reserve in force (reservePctNow): every reader of the reserve takes it from here. */
 function fuelModel(){
-  const v = V.VESSEL, hi = V.SPEED_KN && V.SPEED_KN.high;
-  if(fuelModelMemo.v !== v || fuelModelMemo.high !== hi) fuelModelMemo = {v, high: hi, m: energyModel(v, hi)};
+  const v = V.VESSEL, hi = V.SPEED_KN && V.SPEED_KN.high, pct = reservePctNow();
+  if(fuelModelMemo.v !== v || fuelModelMemo.high !== hi || fuelModelMemo.pct !== pct) fuelModelMemo = {v, high: hi, pct, m: energyModel(v, hi, pct)};
   return fuelModelMemo.m;
+}
+let reserveSet = null;                  // the RTH reserve set in this window and not yet on a frame, percent
+/**
+ * THE RTH RESERVE IN FORCE, percent (fuel.js RESERVE; setReserve is its one writer). Read off the CONSOLE'S FRAME, which
+ * publishes the stored plan's: a window that loaded its plan before another window changed it judges her fuel by the same
+ * value, and a page just opened - its frames come before its plan - does not judge her by the default and send her home
+ * on it. The value set here counts until a frame carries it. With none on the frame (the console has read no plan yet,
+ * or is older than this page), this page's own plan's.
+ */
+function reservePctNow(){
+  if(reserveSet != null) return reserveSet;
+  return reservePctOf(S && S.reserve_pct) ?? reservePctOf(mission && mission.reserve_pct) ?? RESERVE.DEFAULT_PCT;
 }
 // THE ENERGY HOME from a point: her water distance home at the transit speed (an RTH flies the transit role), in the
 // set taken along the straight line home - or, along the passage, along each of its stretches (fuel.js pathEnergy).
@@ -13109,7 +13137,7 @@ function fuelWatchAt(model, ll){
 // walked at once, and so is a JUMP in the level - a refuel, the rehearsal row - of FUEL_PROJECT_JUMP of the usable span.
 // A new waypoint alone waits for the 10 s: on a turn's arc the index moves every couple of seconds, and a walk from her
 // position that still counts the waypoint just passed reads a few meters long - the safe side.
-let fuelProj = {at: 0, route: null, idx: -1, level: null, val: null};
+let fuelProj = {at: 0, route: null, idx: -1, level: null, model: null, val: null};
 function fuelProjection(){
   const model = fuelModel(); if(!model || !asv) return null;
   const rr = indexedRoute(), idx = window._wpIndex || 0;
@@ -13120,7 +13148,8 @@ function fuelProjection(){
   const jumped = (fuelProj.level == null) !== (level == null)
                  || (fuelProj.level != null && level != null
                      && Math.abs(level - fuelProj.level) >= FUEL_PROJECT_JUMP * Math.abs((model.full - model.floor) || 1));
-  if(fuelProj.val && fuelProj.route === rr && !jumped && Date.now() - fuelProj.at < FUEL_PROJECT_MS) return fuelProj.val;
+  // (and so is another model: a vessel switched, or the RTH reserve changed)
+  if(fuelProj.val && fuelProj.model === model && fuelProj.route === rr && !jumped && Date.now() - fuelProj.at < FUEL_PROJECT_MS) return fuelProj.val;
   const here = {lat: asv.lat, lon: asv.lon}, fr = planeFrame(here);
   const drift = groundVel(st.env_set_deg, st.env_set_kn) || {e: 0, n: 0}, legs = [];
   let end = here;
@@ -13134,7 +13163,7 @@ function fuelProjection(){
     end = rr[rr.length - 1];
   }
   // Each step asks the rule the monitor will ask when she is there: in range, the energy home (her RTH point); out of
-  // range, none - she is watched against the reserve itself, so `turn` is where she will come down to 20%.
+  // range, none - she is watched against the reserve itself, so `turn` is where she will come down to it.
   const needAt = (q) => {
     const w = fuelWatchAt(model, fr.fromEN(q.e, q.n));
     return !w ? null : w.mode === "rth" ? (w.h ? w.h.need : null) : 0; };
@@ -13148,12 +13177,12 @@ function fuelProjection(){
   // the passage, a port at a time, each leg sent only with fuel for its port - or is refused - so the whole way home
   // charged against what she has would read red "at home" on every long passage's last section. ... BUT WITH NO PASSAGE
   // BEING SAILED IT IS ONE LEG (2026-11-13): End of plan plans a passage home from the plan's end (sailHomeFresh), sent
-  // only with the fuel to get there with 20% - so it is charged, as a return in range is (passageHomeRefusal).
+  // only with the fuel to get there with the reserve - so it is charged, as a return in range is (passageHomeRefusal).
   const rthEnd = legs.length && endAction() === "rth";
   const farEnd = rthEnd && S && S.home && passageHomeRefusal() ? rthTooFar(end, S.home) : null;
   P.home = rthEnd && !farEnd ? fuelHomeNeed(model, end) : null;
   P.homeFar = farEnd || null;
-  fuelProj = {at: Date.now(), route: rr, idx, level, val: P};
+  fuelProj = {at: Date.now(), route: rr, idx, level, model, val: P};
   return P;
 }
 function fuelFmt(model, x){
@@ -13173,8 +13202,8 @@ function fuelSay(model, level, rth, h){
   const f = (x) => fuelFmt(model, x);
   const head = f(level) + " " + (model.kind === "fuel" ? "aboard" : "on the pack") + "; home is " + fmtDist(h.m)
     + homeHowSay(h, true) + " and takes " + f(h.need) + " at " + h.twKn + " kn";
-  const of = " reserve (" + Math.round(FUEL_RESERVE_FRAC * 100)
-    + "% of " + (model.kind === "fuel" ? "the tank" : "the pack above its " + model.floor + " V alarm") + ")";
+  const of = " reserve (" + reservePctSay(model)
+    + " of " + (model.kind === "fuel" ? "the tank" : "the pack above its " + model.floor + " V alarm") + ")";
   const reserve = f(model.reserve) + of, arrive = level - h.need;
   if(!(rth - level > 0.005 * (model.full - model.floor))) return head + ", which leaves the " + reserve + " on arrival.";
   // SHORT, to a tenth for a fuel hull (the alert-only banner's `fine`): whole gallons put 47.5 L on arrival as "13 gal"
@@ -13186,7 +13215,7 @@ function fuelSay(model, level, rth, h){
 }
 // What the reserve is a fraction of, in words: the tank, or a pack down to its alarm (fuel.js header).
 function fuelReserveOf(model){
-  return Math.round(FUEL_RESERVE_FRAC * 100) + "% of " + (model.kind === "fuel" ? "the tank" : "the pack above its " + model.floor + " V alarm");
+  return reservePctSay(model) + " of " + (model.kind === "fuel" ? "the tank" : "the pack above its " + model.floor + " V alarm");
 }
 // WHY HOME IS OUT OF RANGE, in words (fuelWatch's `why`) - for the alert, the row's tip and the pill alike.
 function fuelOutOfRangeSay(model, w){
@@ -13195,7 +13224,7 @@ function fuelOutOfRangeSay(model, w){
                            + (w.farWhy ? " in one box, and the way home cannot be planned as a passage: " + w.farWhy : "")
     : w.why === "fuel" ? "home is " + fmtDist(h.m) + homeHowSay(h, false).toLowerCase() + " and takes " + fuelFmt(model, h.need)
                          + ", so even a full " + (model.kind === "fuel" ? "tank" : "pack") + " does not get her there with the "
-                         + Math.round(FUEL_RESERVE_FRAC * 100) + "% reserve"
+                         + reservePctSay(model) + " reserve"
     : (S && S.home) ? "the way home is not known" : "no home is set";
 }
 // THE MONITOR, on every state frame: the RTH point now, and - once she has come down to it - the alert and the shift
@@ -13229,7 +13258,7 @@ const RTH_BUSY_RETRY_MS = 15000;
 // window" - so a view-only window counted the crossing as answered, and after TAKE OVER (the reason for one is often
 // that the supervising tab has died) nobody sent her home. It latches there only once she IS going home.
 let fuelRth = {acted: false, alerted: false};
-let fuelNow = null, fuelErrSaid = false, fuelFlight = 0, fuelBoot, fuelRetryAt = 0;
+let fuelNow = null, fuelErrSaid = false, fuelFlight = 0, fuelBoot, fuelRetryAt = 0, fuelReserveWas = null;
 function fuelTick(s){
   const st = (s && s.status) || {};
   // JUDGED AT THIS FRAME'S OWN FIX (2026-11-10 review): onState moves `asv` well below this call, so the first frame of a
@@ -13254,6 +13283,10 @@ function fuelTick(s){
   const h = w ? w.h : null, rth = w ? w.level : null, alertOnly = !!w && w.mode === "alert";
   const atHome = !!(h && h.m <= FUEL_AT_HOME_M);
   const override = !!st.unlimited_energy;
+  // THE RESERVE CHANGED (set here or in another window): the point has moved under her, and a crossing answered at the
+  // old one does not answer the new (fuel.js reserveNewWatch)
+  if(reserveNewWatch(fuelReserveWas, model.reserve, level, rth)) fuelRth = {acted: false, alerted: false};
+  fuelReserveWas = model.reserve;
   const dec = rthDecision({model, level, rth, alertOnly, armed: s.armed, estop: s.estop, behavior: s.behavior, atHome,
                            acted: fuelRth.acted, said: fuelRth.alerted, override});
   fuelNow = {model, level, rth, h, w, state: dec.state, override};
@@ -13281,7 +13314,7 @@ function fuelTick(s){
     // To a tenth of a liter: the card's whole liters put 49.5 aboard as "50 L" beside a 50 L reserve - an alert whose
     // two numbers read equal (seen on the live check).
     const fine = (x) => model.kind === "fuel" ? fmtVol(x, 1) : fuelFmt(model, x);
-    showBanner("⚠ LOW FUEL — AT THE " + Math.round(FUEL_RESERVE_FRAC * 100) + "% RESERVE: " + fine(level)
+    showBanner("⚠ LOW FUEL — AT THE " + reservePctSay(model) + " RESERVE: " + fine(level)
       + (model.kind === "fuel" ? " aboard" : " on the pack") + " (" + fuelReserveOf(model) + " is " + fine(rth) + "). "
       + out.charAt(0).toUpperCase() + out.slice(1) + ", so she is NOT being sent home: find a port to refuel.");
     logClient("fuel_rth", {unit: model.unit, level: +level.toFixed(2), rth: +rth.toFixed(2), reserve: +model.reserve.toFixed(2),
@@ -13440,7 +13473,77 @@ function fuelPillLine(){
     return "\nLow-" + (N.model.kind === "fuel" ? "fuel" : "battery") + " alert: " + at + ", " + fuelReserveOf(N.model) + " - "
       + fuelOutOfRangeSay(N.model, N.w) + ", so the console alerts and does not send her home.";
   return "\nRTH point: " + at
-    + " - home " + fmtDist(N.h.m) + homeHowSay(N.h, true) + ", arriving with the " + Math.round(FUEL_RESERVE_FRAC * 100) + "% reserve.";
+    + " - home " + fmtDist(N.h.m) + homeHowSay(N.h, true) + ", arriving with the " + reservePctSay(N.model) + " reserve.";
+}
+/**
+ * WHAT TO ASK BEFORE THE RTH RESERVE IS SET TO `pct`, or "": where it would send her home on the next frame, or take home
+ * out of range, so that she would only be alerted (fuel.js reserveChange) - reckoned where she is, by the monitor's own
+ * reading of her. Nothing is asked while she is disarmed: nothing is commanded then, and the note under the field says it.
+ */
+function reserveAsk(pct){
+  const was = fuelModel(), model = energyModel(V.VESSEL, V.SPEED_KN && V.SPEED_KN.high, pct), st = (S && S.status) || {};
+  const level = energyLevel(model, st);
+  if(!was || !model || level == null || !asv || !S.armed) return "";       // (no level under the energy override: energyLevel)
+  const at = {lat: asv.lat, lon: asv.lon}, now = fuelWatchAt(was, at), next = fuelWatchAt(model, at);
+  if(!now || !next) return "";
+  const fresh = reserveNewWatch(was.reserve, model.reserve, level, next.level);
+  const dec = rthDecision({model, level, rth: next.level, alertOnly: next.mode === "alert", armed: S.armed, estop: S.estop, behavior: S.behavior,
+                           atHome: !!(next.h && next.h.m <= FUEL_AT_HOME_M), acted: !fresh && fuelRth.acted, said: !fresh && fuelRth.alerted});
+  const what = reserveChange(now, next, dec), f = (x) => fuelFmt(model, x);
+  if(what === "send")
+    return "With " + pct + "% kept on arrival home the RTH point is " + f(next.level) + ", and she has " + f(level)
+      + ". THE CONSOLE WOULD SEND HER HOME AT ONCE.\n\nConfirm sets it. Cancel leaves it at " + reservePctSay(was) + ".";
+  if(what === "alert")
+    return "With " + pct + "% kept on arrival home, " + fuelOutOfRangeSay(model, next) + ". The console would then only ALERT, at " + f(next.level)
+      + ", and WOULD NOT SEND HER HOME.\n\nConfirm sets it. Cancel leaves it at " + reservePctSay(was) + ".";
+  return "";
+}
+/** THE RTH RESERVE'S ONE WRITER (the Survey card's field): kept with the plan, and in force in this window at once. A value
+ *  that is not a percentage in the range is refused, said and put back. */
+async function setReserve(){
+  const el = $("#sv_reserve"), was = reservePctNow(), pct = reservePctOf(el.value);
+  if(pct == null){
+    reserveShown(true);
+    flashNote("RTH reserve refused: it is a percentage from " + RESERVE.MIN_PCT + " to " + RESERVE.MAX_PCT + ". It stays at " + was + "%.");
+    return;
+  }
+  if(pct === was){ reserveShown(true); return; }
+  const ask = reserveAsk(pct);
+  if(ask && !await guiConfirm("RTH reserve " + pct + "%", ask, {always: true})){
+    reserveShown(true);
+    flashNote("RTH reserve: canceled. It stays at " + reservePctNow() + "%.");
+    return;
+  }
+  mission.reserve_pct = reserveSet = pct;
+  saveMission();
+  logClient("rth_reserve", {from: was, to: pct, asked: !!ask, run: S && S.run, behavior: S && S.behavior});
+  reserveFollows();
+  flashNote("RTH reserve: " + pct + "% (it was " + was + "%).");
+}
+$("#sv_reserve").onchange = setReserve;
+/** The field and the note under it, as things stand. The field is left alone while it is being typed in, unless `put`. */
+function reserveShown(put){
+  const el = $("#sv_reserve"), note = $("#sv_reserve_note"), v = String(reservePctNow());
+  if(el && el.value !== v && (put || document.activeElement !== el)) el.value = v;
+  if(!note || !V.VESSEL) return;                     // (her file is not loaded yet: nothing is known of her tank)
+  const model = fuelModel(), N = fuelNow, same = !!(N && N.model === model);
+  const R = reserveSay({model, w: same ? N.w : null, need: same && N.h ? N.h.need : null, level: same ? N.level : null,
+                        override: !!(S && S.status && S.status.unlimited_energy),
+                        tilePct: model && surveyBounded && boundaryActive() ? tileHomePct(model) : null}, (x) => fuelFmt(model, x));
+  if(note.textContent !== R.say) note.textContent = R.say;
+  note.classList.toggle("warn", R.warn);
+}
+/** What was reckoned with another reserve, reckoned again: the passage on the Passage tab. The monitor, the Fuel row and the
+ *  tiles read the reserve as they are asked. On every frame, so a reserve set in another window is followed too. */
+function reserveFollows(){
+  // (a console that took another window's plan does not hold the value set here: the frame's stands - missionConflict)
+  if(reserveSet != null && S && (S.reserve_pct === reserveSet || missionConflict)) reserveSet = null;
+  const m = fuelModel();
+  if(passage && passage.model && m && passage.model.full === m.full && passage.model.reserve !== m.reserve){
+    passageJudge(passage, m);
+    updateTransitPanel(); render();
+  }
+  reserveShown();
 }
 // THE REHEARSAL (sim only): the tank (or pack) put just below the RTH point, so the alert and the shift to RTH follow on
 // the next frame.
@@ -19167,6 +19270,8 @@ function tilesToList(plan, inp, card, keepWhole){
                                  // the HOME it is sized for, and the area it was cut from: the card says when HOME has
                                  // moved since, and Tile again cuts that area afresh (tilesStaleNow, tilesAgainAsked)
                                  home_lat: r7(inp.home.lat), home_lon: r7(inp.home.lon), ...(from ? {from} : {}),
+                                 // ... and the RTH reserve: its share is of the tank less that (surveytiles.js tileShareNow)
+                                 reserve_pct: Math.round(100 * reserveFracOf(inp.model)),
                                  // the line direction its edges were cut at, and the latitude of the plane it is true in:
                                  // areaLoad lays the tile's lines at it, whatever the list carries by then
                                  dir: Math.round(inp.o.lineBearingDeg * 1e4) / 1e4, dir_lat: Math.round(fr.lat * 1e6) / 1e6}},
@@ -19353,7 +19458,7 @@ function tileNeedInputs(){
   const h = S && S.home, at = (p) => p ? p.lat + "," + p.lon : "";
   return [boundary.length, sum, boundaryHoles.length, at(pat.A), at(pat.B), at(pat.C), h ? at(h) : "", S && S.vessel_id,
           roleSpeed("transit"), roleSpeed("survey"), roleSpeed("turn"), S && S.route_max_wpts,
-          areaList ? areaList.key + "/" + areaList.card : "", editingSv || ""].join("|");
+          areaList ? areaList.key + "/" + areaList.card : "", editingSv || "", reservePctNow()].join("|");
 }
 /** The card's area reckoned again, once what it is made from has stood unchanged for TILE_NEED_WAIT_MS. Called
  *  wherever the Survey tab's card or the console's state changes; it costs one string while nothing has. */
@@ -19389,10 +19494,12 @@ function tileNeedCheck(){
 /** The list's tiles in the order they are listed, each with its survey in the plan (or null) and that survey's progress. */
 function tileListRows(){
   const L = areaList; if(!L) return [];
-  const byId = new Map(L.rows.map(r => [r.id, r])), inPlan = areaInPlan();
+  const byId = new Map(L.rows.map(r => [r.id, r])), inPlan = areaInPlan(), model = fuelModel();
   return L.order.map(id => byId.get(id)).filter(r => r && tileOk(r.tile)).map(r => {
     const s = inPlan.get(r.id) || null, p = s ? surveyProgress(s.id) : null;
-    return {id: r.id, k: r.tile.k, name: r.name || r.id, share: r.tile.share, tile: r.tile,
+    // (its share of what one tank gives a sortie with the RTH reserve of now, which may not be the one it was cut with)
+    const share = model ? tileShareNow(r.tile, model) : r.tile.share;
+    return {id: r.id, k: r.tile.k, name: r.name || r.id, share, tile: Object.assign({}, r.tile, {share}),
             sv: s ? {id: s.id, label: surveyLabel(s), done: p.done, of: p.of, any: p.any} : null,
             fail: tilePlanFail.get(L.key + "/" + r.id) || ""};
   });
@@ -19445,7 +19552,7 @@ function renderTilesCard(){
   const stale = tilesStaleNow(), auto = tileAuto ? tileAutoNow() : null;
   const steps = tileCardSteps({rows: R.rows, planning: tilePlanRun ? {at: tilePlanRun.at, of: tilePlanRun.of} : null,
     run: rn.run, completion: S && S.completion, aboard: rn.aboard, need: tileNeeded ? tileNeeded.say : "",
-    stale: stale ? {say: stale.say, again: stale.again} : null,
+    stale: stale ? {say: stale.say, again: stale.again, later: stale.later} : null,
     uploadOff: offSay(up, "Upload is not available"),
     startOff: !go || !go.disabled ? "" : !(S && S.armed) ? "ARM before starting her" : S.estop ? "E-STOP is set: clear it first" : "Start is not available yet"});
   const next = R.rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
@@ -19535,25 +19642,30 @@ async function tilesClearAsked(){
   flashNote("The tiles are cleared: " + tiles.length + " forgotten.");
 }
 /**
- * WHETHER THE TILES LISTED ARE SIZED FOR ANOTHER HOME: {m, say, again, from} or null. A tile is cut to fill a tank from
+ * WHETHER THE TILES LISTED ARE SIZED FOR ANOTHER HOME, or another RTH reserve: {m, say, again, from, later} or null. A tile is cut to fill a tank from
  * the HOME of the moment it was cut (`tile.home_lat` / `home_lon`), and HOME moves - Set Home, a boat moved in the
  * simulator, a ROC. A session of 2026-12-25 cut nine tiles from a HOME 183 km off, moved her to the area 43 s later,
- * and flew tiles of a third of a tank. `from` is the row they were all cut from, where the list still holds it.
+ * and flew tiles of a third of a tank. `from` is the row they were all cut from, where the list still holds it. The
+ * reserve is a setting (setReserve): raised, a tile may take more than she has to spend; lowered, the tiles still fit
+ * and cutting them again is only offered (`later`: surveytiles.js tilesReserve).
  */
 function tilesStaleNow(){
   const L = areaList, h = S && S.home, model = fuelModel();
   if(!L || !model || !h || !isFinite(h.lat) || !isFinite(h.lon)) return null;
   const byId = new Map(L.rows.map(r => [r.id, r]));
+  const tiles = [];
   let far = 0, from;
   for(const id of L.order){
     const r = byId.get(id), t = r && r.tile;
+    if(tileOk(t)) tiles.push(t);
     if(!tileOk(t) || !isFinite(t.home_lat) || !isFinite(t.home_lon)) continue;
     far = Math.max(far, distTo({lat: t.home_lat, lon: t.home_lon}, h));
     from = from === undefined || from === (t.from || null) ? (t.from || null) : null;
   }
-  if(!tilesStale(model, roleSpeedMS("transit") / KN_TO_MS, far)) return null;
-  const again = !!(from && byId.has(from));
-  return {m: far, from: again ? from : null, again, say: tilesStaleSay(fmtDist(far), again)};
+  const again = !!(from && byId.has(from)), base = {m: far, from: again ? from : null, again};
+  if(tilesStale(model, roleSpeedMS("transit") / KN_TO_MS, far)) return {...base, later: false, say: tilesStaleSay(fmtDist(far), again)};
+  const R = tilesReserve(tiles, model);
+  return !R ? null : {...base, later: R.kind === "under", say: tilesReserveSay(R.kind, R.was, reservePctNow(), again, tankWord(model))};
 }
 /** TILE AGAIN: the area the tiles were cut from back on the Survey tab's card, and Tile's own question (tileAreaAsked),
  *  which replaces them. Refused under way and while a survey is edited: the card is not changed then. */
@@ -19572,7 +19684,7 @@ async function tilesAgainAsked(){
 function tileAutoNow(){
   const A = tileAuto, rn = tileRunNow(), rows = tileCardRows(tileListRows(), rn.aboard, rn.run).rows;
   const next = rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
-  const st = (S && S.status) || {}, model = fuelModel(), h = S && S.home;
+  const st = (S && S.status) || {}, model = fuelModel(), h = S && S.home, stale = tilesStaleNow();
   const cmdOff = !S ? "the console is not heard" : S.estop ? "E-STOP is set" : !S.armed ? "she is disarmed. ARM her when she may leave"
                : !supervising() ? "this window is not supervising" : "";
   const homeM = h && asv ? distTo(asv, h) : null;
@@ -19594,7 +19706,7 @@ function tileAutoNow(){
   const farM = w0 && asv ? distTo(asv, w0) : 0;
   const farOff = farM > RTH_MAX_M ? fmtDist(farM) : "";
   const step = tileAutoStep({next, held: !!rn.held, estop: !!(S && S.estop), cut: !!(A && A.cut), otherOff, farOff, todo: rows.filter(r => r.state === TILE_STATE.TODO).length, run: rn.run, busy: !!(A && A.busy),
-    planning: !!tilePlanRun, stale: !!tilesStaleNow(), completion: S && S.completion,
+    planning: !!tilePlanRun, stale: !!(stale && !stale.later), completion: S && S.completion,
     stopped: A && routeStopGen !== A.stop0 ? (routeStopName || "A stop") : "", cmdOff, homeOff, fuelOff, uploadOff,
     nowMs: Date.now(), dueMs: A ? A.due : null});
   return Object.assign(step, {next});
@@ -22882,7 +22994,7 @@ function corridorAheadTick(s){
 }
 // ── THE PASSAGE, PLANNED COARSE (2026-10-12, step 4 of the long-transit plan) ──────────────────────────────────────
 // Andy: "Step 4" - a passage planner for the DIESEL hulls, with FUEL STOPS and a check that every leg between them
-// arrives with 20%. The transit line is the passage: her position (or T1) the departure, the last point the arrival,
+// arrives with the RTH reserve. The transit line is the passage: her position (or T1) the departure, the last point the arrival,
 // and any point he clicks a FUEL STOP. PLAN PASSAGE reads the chart along it with each tile's grid made (the corridor
 // read, `grids`), fetches the grids, and plans it coarse in a worker (coarse.js over asv_console.py's grids, ~100 m
 // cells) - so a passage of hundreds of miles is planned in seconds, off the guard's thread, without the 1.5 degree
@@ -23008,12 +23120,20 @@ function passageAlong(plan, fl, m){
   }
   return null;
 }
+/** A planned passage's fuel, judged against `model` and the reserve it carries: each fuel leg's arrival, and where a leg that
+ *  falls short is down to the reserve. At the planning, and again when the RTH reserve changes (reserveFollows). */
+function passageJudge(plan, model){
+  plan.model = model;
+  // a fuel leg part of which could not be planned has no length to judge its fuel by: not checked, and said so
+  plan.fuel = (passageFuel(model, plan.fuelLegs, plan.twKn, plan.level0, harborPlanned()) || []).map((x, k) => plan.fuelLegs[k].whole ? x : null);
+  plan.reserveAt = plan.fuel.map((x, k) => !x || x.ok ? null : passageAlong(plan, plan.fuelLegs[k], x.reachM));
+}
 const PASSAGE_LEG_WHY = {
   unread: "the chart is not read there - a tile that could not be read, or water no chart covers",
   blocked: "no water way within the chart read along the line - add a point to lead round what is in the way",
   too_long: "too long to search as one leg - add points along it",
 };
-/** The plan in words: the whole, the fuel leg by leg against the 20% reserve, what could not be planned, and what is
+/** The plan in words: the whole, the fuel leg by leg against the RTH reserve, what could not be planned, and what is
  *  planned in detail as she approaches it. */
 function passageSummary(plan){
   const m = plan.model, f = (x) => fuelFmt(m, x), pct = (x) => fuelPct(m, x) + "%";
@@ -23032,7 +23152,7 @@ function passageSummary(plan){
     t += Cap(fl.from) + " to " + passageName(fl.to) + ": " + fmtDist(fl.lengthM) + ", " + fmtDur(x.hours * 3600)
       + ", from " + (k === 0 && plan.level0 != null ? f(x.start) + " aboard now" : "a full tank (" + f(x.start) + ")")
       + ", arrives with " + f(x.arrive) + " (" + pct(x.arrive) + ")"
-      + (x.ok ? "" : " - BELOW THE " + Math.round(FUEL_RESERVE_FRAC * 100) + "% RESERVE: she is down to it " + fmtDist(x.reachM)
+      + (x.ok ? "" : " - BELOW THE " + reservePctSay(m) + " RESERVE: she is down to it " + fmtDist(x.reachM)
         + " along (marked red); make a point before there a fuel stop") + ". ";
   });
   for(const g of bad)
@@ -23055,8 +23175,8 @@ function passageLine(plan){
   const bad = plan.legs.filter(g => g.error).length, short = (plan.fuel || []).filter(x => x && !x.ok).length;
   const unchecked = (plan.fuelLegs || []).filter(fl => !fl.whole).length;
   return "passage: " + fmtDist(plan.lengthM) + (bad ? " planned" : "") + " · " + (plan.fuelLegs || []).length + " fuel leg(s)"
-    + (bad ? " · " + bad + " leg(s) NOT planned" : "") + (short ? " · " + short + " short of the 20% reserve" : "")
-    + (unchecked ? " · " + unchecked + " fuel leg(s) NOT checked" : short ? "" : " · all arrive above 20%");
+    + (bad ? " · " + bad + " leg(s) NOT planned" : "") + (short ? " · " + short + " short of the " + reservePctSay(plan.model) + " reserve" : "")
+    + (unchecked ? " · " + unchecked + " fuel leg(s) NOT checked" : short ? "" : " · all arrive above " + reservePctSay(plan.model));
 }
 /** The plan, in the worker (coarse_worker.js): {legs, lengthM, ports, ms} or {error}. The grids are transferred.
  *  {error, late: true} when it has not answered in COARSE_WORKER_MS: the worker is STOPPED (terminated - it answers one
@@ -23211,12 +23331,10 @@ async function passagePlanFor(points, say, gone){
   if(res.error) return {error: res.error};
   const fuelLegs = passageFuelLegs(points, res.legs);
   const level0 = asv ? energyLevel(model, S && S.status) : null;
-  // a fuel leg part of which could not be planned has no length to judge its fuel by: not checked, and said so
-  const fuel = (passageFuel(model, fuelLegs, twKn, level0, harborPlanned()) || []).map((x, k) => fuelLegs[k].whole ? x : null);
-  const plan = {points, legs: res.legs, lengthM: res.lengthM, fuelLegs, model, twKn, floorM, level0, fuel,
+  const plan = {points, legs: res.legs, lengthM: res.lengthM, fuelLegs, model, twKn, floorM, level0, fuel: null,
                 tiles: (st.tiles || []).length, missing: g.missing, failedTiles: (st.failed || []).length, ms: res.ms,
                 at: Date.now(), gen, sections: res.sections || null};
-  plan.reserveAt = fuel.map((x, k) => !x || x.ok ? null : passageAlong(plan, fuelLegs[k], x.reachM));
+  passageJudge(plan, model);
   // ENDS FIRST: the harbor she leaves and the one she makes for, in detail, before the passage is offered to sail
   say("planning its two ends in detail…");
   plan.ends = await planPassageEnds(plan, gone);
@@ -23228,7 +23346,7 @@ async function passagePlanFor(points, say, gone){
   logClient("passage_plan", {state: "planned", id: st.id, nm: +(plan.lengthM / 1852).toFixed(1), kn: twKn, floor_m: floorM,
     points: points.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5), p.port ? 1 : 0]),
     legs: res.legs.length, not_planned: res.legs.filter(x => x.error).map(x => ({i: x.i, why: x.error})),
-    fuel: fuel.map((x, k) => ({from: passageName(fuelLegs[k].from), to: passageName(fuelLegs[k].to),
+    fuel: plan.fuel.map((x, k) => ({from: passageName(fuelLegs[k].from), to: passageName(fuelLegs[k].to),
       nm: +(fuelLegs[k].lengthM / 1852).toFixed(1), arrive: x ? +x.arrive.toFixed(1) : null, ok: x ? x.ok : null})),
     narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms});
   return {plan, id: st.id};
@@ -23493,7 +23611,7 @@ function drawPassage(toScreen){
     const s = toScreen(at.lat, at.lon);
     ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 2 * Math.PI); ctx.fillStyle = "#ff4d4d"; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = "#0a141c"; ctx.stroke();
-    ctx.fillStyle = "#ff4d4d"; fillHaloed(Math.round(FUEL_RESERVE_FRAC * 100) + "%", s.x + 8, s.y + 4);
+    ctx.fillStyle = "#ff4d4d"; fillHaloed(reservePctSay(P.model), s.x + 8, s.y + 4);
   });
   ctx.restore();
 }
@@ -23528,7 +23646,7 @@ function drawPassage(toScreen){
 //   point the Go-To holds her at is kept with the leaving; there the chain stands down (sailOwnsHold) and she rejoins
 //   the passage where she left it - Continue's own send, with no confirmation (sailRejoinTick, continueSend). A newer
 //   Go-To before then is followed to its end; anything else commanded meanwhile leaves the passage for Continue.
-//   CONTINUE AFTER A PORT is refused until what is aboard reaches the next port with 20% of the tank (the passage's own
+//   CONTINUE AFTER A PORT is refused until what is aboard reaches the next port with the RTH reserve (the passage's own
 //   fuel rule, fuel.js passageFuel) - where she reports a level.
 const PASSAGE_RETRY_MS = 60000;                // a section that could not be planned is tried again after this
 const PASSAGE_END_M = 1;                       // the route she flies is the passage's when it ends within this of its end
@@ -23568,7 +23686,7 @@ function sailRefusal(plan){
   if(!plan.sections || !plan.sections.length) return "it could not be cut into sections";
   const short = (plan.fuelLegs || []).findIndex((fl, k) => !plan.fuel || !plan.fuel[k] || !plan.fuel[k].ok);
   if(short >= 0) return passageName(plan.fuelLegs[short].from) + " to " + passageName(plan.fuelLegs[short].to)
-    + " does not arrive with " + Math.round(FUEL_RESERVE_FRAC * 100) + "% of the tank - make a point before it a fuel stop";
+    + " does not arrive with " + reservePctSay(plan.model) + " of the tank - make a point before it a fuel stop";
   if(!asv) return "she has no position fix";
   if(plan.points[0].t !== 0 || distTo(asv, plan.points[0]) > 1000)
     return "it was planned from somewhere she no longer is - plan it again from her position";
@@ -23956,10 +24074,10 @@ function sailRestM(c, at){
   let m = 0; for(let k = 1; k < line.length; k++) m += distTo(line[k - 1], line[k]);
   return m;
 }
-/** The fuel to the next port from here, against what is aboard: null when it reaches it with 20%, else why not. A WAY
+/** The fuel to the next port from here, against what is aboard: null when it reaches it with the RTH reserve, else why not. A WAY
  *  HOME THE LOW-FUEL MONITOR SENT (`P.lowFuel`, homePassageRecord) is judged by the monitor's rule instead - it reaches
- *  home at all (homePassageRefusal): the 20% she was turned at is what the point is for. Without it (the 2026-11-13
- *  review) its Continue after a Stop, its re-send by the RTH button and its own send were held to 20% and refused. */
+ *  home at all (homePassageRefusal): the reserve she was turned at is what the point is for. Without it (the 2026-11-13
+ *  review) its Continue after a Stop, its re-send by the RTH button and its own send were held to the reserve and refused. */
 function sailFuelShort(P, k, bo){
   if(!asv) return null;
   const w = sailPortWalk(P, k, bo ? distTo(asv, bo.at) + sailRestM(P.sections[k], bo.at)
@@ -23971,7 +24089,7 @@ function sailFuelShort(P, k, bo){
                 + " - the energy override is on, so her level is not read): "
               : "refuel first: " + fuelFmt(model, lv) + " aboard, and ") + to + " is " + fmtDist(L) + " on - she needs "
     + fuelFmt(model, x[0].used + model.floor + (low ? 0 : model.reserve))
-    + (low ? " just to get there" : " to arrive with " + Math.round(FUEL_RESERVE_FRAC * 100) + "% of the tank");
+    + (low ? " just to get there" : " to arrive with " + reservePctSay(model) + " of the tank");
 }
 /** THE WALK TO THE NEXT PORT: from section k - `startM`, the meters of it still to go, however its caller measures them
  *  - on through the sections after it to the first that ends at a port, or the last. ONE walk for Continue's refusal
@@ -23989,7 +24107,7 @@ function sailPortSay(P, j){
   return c.port != null ? sailPortName(P, c.port) : c.end === "home" ? "home" : "the end";
 }
 /** The fuel for `L` meters by the passage's own rule, from what is aboard: {model, ovr, lv, low, x, ok}, or null when no
- *  level is reported (not held). `ok`: it arrives with 20% of the tank - or, for A WAY HOME THE LOW-FUEL MONITOR SENT
+ *  level is reported (not held). `ok`: it arrives with the RTH reserve - or, for A WAY HOME THE LOW-FUEL MONITOR SENT
  *  (`P.lowFuel`), above the floor (the monitor's rule). */
 function sailFuelAt(P, L){
   // UNDER THE ENERGY OVERRIDE judged from a FULL tank - what Plan passage assumes - not "no level, not held" (2026-11-10
@@ -24266,7 +24384,7 @@ const PASSAGE_HOLD_NEAR_M = 50;
 // a Go-To, Divert and Continue treat it as they treat any passage. The operator's RTH and the end-of-plan chain's (2026-11-12);
 // the low-fuel monitor sends one only with home in range. Never to a ROC's home, which moves: the server drives
 // straight at it, whatever route it is sent. Refused, as Continue is, while what is aboard does not reach the first
-// port on the way with 20% of the tank.
+// port on the way with the RTH reserve.
 /** THE WAY HOME ALONG THE PASSAGE on the plan from `ll` (coarse.js homeSections, with the passage `P` and the sections it
  *  runs along `G`) - or {why} when there is a passage but no way home along it from there, or null when there is no
  *  passage. ONE answer for the RTH button (homeRecord) and the fuel monitor's distance home (homeDistFrom), so the
@@ -24288,10 +24406,10 @@ function homeRecord(){
   const h = passageHome({lat: asv.lat, lon: asv.lon});
   if(!h || h.why) return h;
   const P = h.P, G = h.G;
-  // (a way home the low-fuel monitor sent keeps its rule - home on what is aboard, not with 20% - when it is sent again
+  // (a way home the low-fuel monitor sent keeps its rule - home on what is aboard, not with the reserve - when it is sent again
   // along itself: sailFuelShort, the 2026-11-13 review. ⚠ ONLY WHILE THAT TRIP IS UNDER WAY (the 2026-11-14 review): a
   // record of one sailed and DONE - she came home, refueled, went out again - passed its rule to the operator's next RTH,
-  // which was sent home with under 20% of the tank)
+  // which was sent home with less than the reserve)
   return {id: "H" + Date.now().toString(36), t: Date.now(), kind: "rth", kn: P.kn, floor_m: P.floor_m, points: P.points,
           sections: h.sections, path: G, home: {lat: S.home.lat, lon: S.home.lon}, homeEnd: h.homeEnd,
           from: {id: P.kind === "rth" && P.from ? P.from.id : P.id, sec: h.rejoin.sec},
@@ -24305,7 +24423,7 @@ function homeRecord(){
  *  taken along one on the plan; {fence} - the press, kept (rthFence): asked again before the section is sent, and
  *  "withdrawn" (`how.by` naming why) when it no longer stands. And handed back on `how`: the console's own answer when it
  *  refused (`how.post`, for the monitor - fuelTick reads the state it carries). THE FUEL is judged here for every way
- *  home, at the send (sailFuelShort: with 20% of the tank on arrival, or - the low-fuel monitor's, `H.lowFuel` - home at
+ *  home, at the send (sailFuelShort: with the RTH reserve on arrival, or - the low-fuel monitor's, `H.lowFuel` - home at
  *  all; the 2026-11-13 review: the monitor's skipped it, so its level was judged only at the plan, minutes before).
  *  "busy" (the 2026-11-14 review): a section is being sent - it was "refused", final for the end-of-plan chain and the
  *  monitor under a note telling the OPERATOR to press again; both ask again now (doRTH, fuelTick), and the press is told. */
@@ -24430,8 +24548,8 @@ function homePassageRecord(plan, lowFuel){
 }
 /** Why the way home planned as a passage cannot be sailed, or null. Its ends planned in detail, all of it planned, cut
  *  into sections; and the fuel: the low-fuel monitor's RTH (`lowFuel`) goes home on what is aboard if it gets her there
- *  at all - the 20% she is turned at is what the point is for, and the way home measured on the chart can come out a
- *  little past the monitor's reckoning - every other only with 20% of the tank on arrival, as Continue and the way home
+ *  at all - the reserve she is turned at is what the point is for, and the way home measured on the chart can come out a
+ *  little past the monitor's reckoning - every other only with the RTH reserve on arrival, as Continue and the way home
  *  along a passage are (sailFuelShort). */
 function homePassageRefusal(plan, lowFuel){
   const ends = passageEndsSay(plan.ends);
@@ -24441,7 +24559,7 @@ function homePassageRefusal(plan, lowFuel){
   const x = (plan.fuel || [])[0], model = plan.model;
   if(x && model && (lowFuel ? x.arrive < model.floor : !x.ok))
     return "the way home is " + fmtDist(plan.lengthM) + " and needs " + fuelFmt(model, x.used + model.floor + (lowFuel ? 0 : model.reserve))
-      + (lowFuel ? " just to get there" : " to arrive with " + Math.round(FUEL_RESERVE_FRAC * 100) + "% of the tank") + "; she has "
+      + (lowFuel ? " just to get there" : " to arrive with " + reservePctSay(model) + " of the tank") + "; she has "
       + fuelFmt(model, x.start) + " aboard" + (lowFuel ? " - find a port to refuel" : "");
   return null;
 }
@@ -24637,7 +24755,7 @@ let homeFlight = null;
  *  ⚠ ONE AT A TIME, AND JOINED (the 2026-11-13 review): a second far RTH - the chain at the survey's end while the monitor's
  *  plans, the monitor's past FUEL_FLIGHT_MS, the button pressed twice - was "refused" because the first held passageBusy,
  *  with a banner blaming the Passage tab: final for the chain and the monitor. It takes the first one's answer now, and the
- *  monitor's rule goes with it (home at all, not with 20%) if the first one has not yet been judged.
+ *  monitor's rule goes with it (home at all, not with the reserve) if the first one has not yet been judged.
  *  ⚠ BUT ONLY AN ANSWER ABOUT THE WAY HOME IS THE JOINER'S (the 2026-11-14 review). Sent, not sent from this tab, lost,
  *  busy, refused: the way home itself, and the joiner's too. WITHDRAWN and OVERRIDDEN are the first press's own reasons:
  *  the chain that joined the monitor's took "overridden" when the energy override came on - an answer its caller has no
@@ -24680,7 +24798,7 @@ async function sailHomeFresh(brk, far, missionAt, how){
       return ans;
     }
     how.by = fl.how.by; how.post = fl.how.post;
-    // (judged by the 20% rule before the monitor joined, and refused by it: the monitor's own, by its rule)
+    // (judged by the reserve's rule before the monitor joined, and refused by it: the monitor's own, by its rule)
     if(how.lowFuel && ans === "refused" && !fl.lowFuelJudged && !fl.how.post) return sailHomeFresh(brk, far, missionAt, how);
     return ans;
   }
@@ -29803,7 +29921,7 @@ function pathReadings(){
     : boundaryActive() ? "bounded · the lines fill the area" : "bounded · no area yet");
   set("#sv_sec_pattern .pprsum", "lines " + txt("#sp_count") + " · line len " + txt("#sp_len") + " · width " + txt("#sp_width"));
   set("#sv_sec_limits .pprsum", (v("#sp_maxdepth") ? "max depth " + v("#sp_maxdepth") + " m" : "no max depth")
-    + " · survey " + spdTxt(roleSpeed("survey")));
+    + " · survey " + spdTxt(roleSpeed("survey")) + " · reserve " + reservePctNow() + "%");
   // WHERE THE OTHER LIMITS OF A PUNCH ARE SET, each with its value in force: they are not repeated on this card
   set("#sv_limits_note", "Min depth " + (v("#sp_mindepth") || "--") + " m, Buffer " + (v("#sp_buffer") || "--")
     + " m and the chart features she keeps out of are set in Route rules, on the Path planning card.");
@@ -30729,7 +30847,7 @@ function endAction(){
 //     refused (missionConflict) cannot put a record on the console, so it fires at once.
 //   FUEL: the low-fuel monitor is not touched - fuelTick runs first, and sends her home at her RTH point from the wait as
 //     from any hold. As a convenience, never the safety, the wait also ends early while the monitor reads NEAR under its
-//     "rth" rule (fuelNow.w.mode): past RTH_MAX_M the chain's own way home needs 20% on arrival.
+//     "rth" rule (fuelNow.w.mode): past RTH_MAX_M the chain's own way home needs the reserve on arrival.
 //   THE CARDS: rthPending and endAction answer "rth" through the wait - the fuel projection charges the way home off them -
 //     and the wait is endWaitShown's, for the words alone.
 const END_WAIT_MAX_MIN = 240;
@@ -36382,7 +36500,7 @@ async function resetMission(){
   mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
              arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
              speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0,
-             surveys: []};
+             reserve_pct: RESERVE.DEFAULT_PCT, surveys: []};
   boundary = []; boundaryClosed = false; boundaryHoles = [];
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
   areaList = null; areaPick = null; saveAreaList();
@@ -36600,6 +36718,7 @@ function onState(s){
   // take the rest of this frame (the guard among it) down with it; said once, because it means fuel is not watched
   try{ fuelTick(s); }catch(e){ if(!fuelErrSaid){ fuelErrSaid = true; console.error(e);
     showBanner("⚠ THE FUEL MONITOR FAILED: " + ((e && e.message) || e) + " - fuel is NOT being watched; keep an eye on the gauge."); } }
+  try{ reserveFollows(); }catch(e){ console.error(e); }                 // the RTH reserve's field, its note, and what it changes
   // the wait's clock (phase 4): a staged upload's record, and the word that it is time - CAUGHT and said once, as the
   // fuel monitor is
   try{ waitTick(s, st); }catch(e){ if(!waitErrSaid){ waitErrSaid = true; console.error(e);

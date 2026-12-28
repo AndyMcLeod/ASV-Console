@@ -161,8 +161,8 @@ nothing re-armed it - Home is seeded only while it is empty), a ROC that owned H
 planting its point there, and the grant stood. A Home you set by hand, or a ROC you chose for
 it, is dropped as at Reset: set it again at the new base. `tests/run_link_control.py` 22-22d.
 
-**Changing base is shown as the journey it is.** A **MOVING BASE** card comes up the moment
-you pick — before the console has even been told where the new base is — and stays up
+**Changing base is shown as the journey it is.** A **MOVING BASE** card comes up over
+every other card the moment you pick — before the console has even been told where the new base is — and stays up
 through the whole change, naming what is still outstanding: the lookup, the slew, then
 reading the chart for the new area. It clears when the area is *ready*, not on a timer.
 Under it the chart **slews**: it zooms out until both bases are on screen, crosses at a
@@ -2253,6 +2253,13 @@ and both show it. It is one speed for every survey in the plan, and it is live: 
 lines she is running and works out the pattern on the card again, so while she is under way on the
 survey a note under the field says so (`SPEED_SELECTS`, `updateSpeedNote`, `surveySpeedSay`;
 `tests/speed_knots.js` 3e-3g, `tests/path_card.js` 13c, `tests/survey_steps.js` 3e, 4f and 5e).
+**The RTH reserve (2026-12-28):** **RTH reserve %**, in the same section, is what she is to have left on
+arrival home: 5 to 50% of the tank, 20 until it is changed, kept with the plan (`reserve_pct`). The RTH
+point, the alert out of range, the passage planner's legs, the tiles and the preflight all keep it back,
+and none has a figure of its own. It is live. The line under it says where the RTH point is now, a change
+that would send her home at once or put home out of range is asked about first, and a changed point is
+watched afresh. Tiles cut with another reserve are named on the Tiles card (`RESERVE`, `reservePctNow`,
+`setReserve`, `plan_reserve_pct`; `tests/rth_reserve.js`, `tests/tile_card.js` 12u and 12v).
 **The card through a reload (2026-12-27):** a pattern that is not in the plan yet is kept on the console,
 so a reload of the page or a restart of the console brings the Survey card back as it was left - the
 pattern, its settings, the runs struck off and its Punch Out - and a note says so. The punch comes back
@@ -2566,7 +2573,7 @@ manual 9.8.3).
    tank in any case. The Area row's **Tile** cuts the bounded area on the card into the fewest
    tiles she can each leave HOME for, survey and come home from on one tank or charge: the
    lines at the Survey speed, a half turn per line, and the way out from HOME and back, with the
-   20% reserve kept on arrival and 10% more in hand; 600 lines and about half the waypoint
+   RTH reserve (20% unless set) kept on arrival and 10% more in hand; 600 lines and about half the waypoint
    limit at most per tile; 200 tiles at most. The tiles are larger near HOME: each band of whole
    lines is as high as the square that fills a tank at its distance from HOME, and each tile of a
    band runs as far as one sortie reaches, so all but a band's last burn a full sortie. The cuts lie along the survey lines, in bands of
@@ -4848,7 +4855,7 @@ manual 9.8.3).
    there is room - and, open water first (2026-10-14, below), up to 1 km off it where the water
    allows. Then the fuel, leg by leg between fuel stops, at the transit speed in still water:
    the first leg from what is aboard now, each leg after a fuel stop from a full tank. A leg that
-   arrives with less than **20% of the tank** says how far she gets before she is down to it, marked
+   arrives with less than the **RTH reserve** (20% of the tank unless set) says how far she gets before she is down to it, marked
    red on the chart: put a fuel stop before there. The plan is drawn (pale dashed, on a dark
    casing - 2026-10-14, Andy: "the passage line drawn on the chart is hard to see": the pale dash
    alone was 1.3:1 against a NOAA tile's white water; the Passage tab's violet line and the passage
@@ -4910,7 +4917,7 @@ manual 9.8.3).
    serves a grid. `tests/passage_grid.py`, `tests/passage_plan.js`.
 
    **Sail passage: the passage sailed a section at a time (2026-10-12, diesel hulls).** Once a
-   passage is planned (its fuel legs all arriving with 20%), **Sail passage** on the Passage tab
+   passage is planned (its fuel legs all arriving with the reserve), **Sail passage** on the Passage tab
    sails it. The coarse plan is cut into **sections** of about 20 km, each ending at a port (a fuel
    stop or the arrival) or at a point with water clear all round it to hold in, and never beside a
    danger or inside a port's 4 km circle. Each section is planned in detail by the console's own
@@ -4937,7 +4944,7 @@ manual 9.8.3).
    happens when no window is open to plan the next section, or when it could not be planned. At a
    fuel stop she also holds and waits. Nothing moves her on from a hold but **Continue passage**,
    beside Start. At a port, Continue passage is refused until the fuel aboard reaches the next port
-   with 20% of the tank, and the refusal says so with the numbers (under the energy override the
+   with the RTH reserve, and the refusal says so with the numbers (under the energy override the
    leg is judged from a full tank, as Plan passage judges it). A Go-To, an RTH, a Hold or a Stop
    while she sails records where she left the passage, and Continue passage brings her back to that
    point and sails the rest of the section. **A Go-To given while she sails ends back on the
@@ -4983,9 +4990,9 @@ manual 9.8.3).
    than 50 km from a plan's end, the Fuel row shows what is left at the end of the plan, not one
    tank's worth "at home", and its tip says how the way home goes. The low-fuel
    monitor does not send her home along a passage: while one is being sailed it only alerts at
-   20% (Andy, 2026-10-11), because the passage's fuel is planned port to port. A ROC's home moves,
-   so it is refused, and so is a way home that does not reach the first port on it with 20% of the
-   tank.
+   the RTH reserve (Andy, 2026-10-11), because the passage's fuel is planned port to port. A ROC's home moves,
+   so it is refused, and so is a way home that does not reach the first port on it with the
+   reserve.
 
    **A passage home, planned from where she is (2026-11-13, diesel hulls).** Andy's Castine
    survey ran 87 lines of 45 km offshore with End of plan RTH. His intent: "let the fuel low
@@ -5002,8 +5009,8 @@ manual 9.8.3).
    the first section is sent she carries on as she was. The Passage tab shows the planning and
    its own plan is left alone. Refused, and said, when: its ends cannot be planned in detail, part
    of it cannot be planned, home is a ROC's (it moves), the hull runs on a battery, or the fuel is
-   short. The operator's RTH and End of plan need 20% of the tank on arrival, as Continue passage
-   does. The low-fuel RTH goes if she reaches home at all: the 20% she is turned at is what the
+   short. The operator's RTH and End of plan need the RTH reserve on arrival, as Continue passage
+   does. The low-fuel RTH goes if she reaches home at all: the reserve she is turned at is what the
    RTH point is for, and the planned way home can come out a little longer than the monitor's
    estimate. That way home keeps its rule wherever its fuel is asked again: its first section's
    send, Continue after a Stop, and RTH pressed again along it. A survey broken off for low fuel
@@ -5264,7 +5271,7 @@ manual 9.8.3).
    1.0° × 0.7° Upload read took about 15 minutes, with the telemetry stale 47 times. While a
    passage is being sailed nothing changes: it goes home along itself or not at all. The fuel
    monitor's range follows the same test (`passageHomeRefusal`). Past 50 km home is in range
-   where a passage home can be planned and a full tank reaches it with the 20% reserve. The coarse
+   where a passage home can be planned and a full tank reaches it with the RTH reserve. The coarse
    water distance home is built past 50 km there too, so the RTH point is measured by water. The
    Fuel row charges the way home from a far plan end when no passage is being sailed.
    `tests/passage_sail.js` 13b, 16h, 16i, 16j, 16k, 16s, 16t, 16u, 17-17x, `tests/end_action.js` 14-16g, `tests/hold_point.js` 11,
@@ -6511,7 +6518,8 @@ manual 9.8.3).
    RTH: each leg at the speed the plan flies it (survey, turn, transit), its time over the
    ground in the set now running, its burn at the speed through the water, by the hull's
    own burn law, the one the simulator burns by. **RTH point** is the level at which she
-   must turn for home to arrive with **20% of her tank**: the fuel home from where she is,
+   must turn for home to arrive with the **RTH reserve** (20% of her tank until it is set on the
+   Survey card): the fuel home from where she is,
    by water at the transit speed, plus that reserve. When the plan would bring her down to
    it, the row says how far ahead ("reached in 3.2 km"). When she reaches it the console
    **alerts** (banner, alerts card, history and the session log's `fuel_rth`) and **shifts
@@ -6629,12 +6637,12 @@ manual 9.8.3).
    console's one tile builder, ahead of her own reads, for a field that did not reach her
    (`tests/fuel_rth.js` 11d2).
 
-   **Home out of range: an alert at 20%, nothing commanded (2026-10-11, diesel hulls only).** On a
+   **Home out of range: an alert at the reserve, nothing commanded (2026-10-11, diesel hulls only).** On a
    diesel hull the automatic RTH applies only while home is **in range**: within the 50 km the console
    will route a return in one box, or past it where a passage home can be planned (2026-11-13), and
-   near enough that a full tank gets her there with the 20% reserve. Otherwise (a passage being
+   near enough that a full tank gets her there with the RTH reserve. Otherwise (a passage being
    sailed, work from a visiting harbor with home the far end of one, a ROC's home, or no home set)
-   the second row is labeled **Low fuel** and watches 20% of the tank itself: when she comes down to
+   the second row is labeled **Low fuel** and watches the reserve itself: when she comes down to
    it the console alerts once (banner, alerts card, history, `fuel_rth` with `watch: "alert"`) so you
    can find a port to refuel, and commands nothing; she carries on with what she was doing. The rule
    is decided from where she is, for the monitor and for every step of the card's projection alike. A
@@ -7562,6 +7570,18 @@ and the guard's hold and resume keep its end; a window that does not supervise, 
 plan, sends nothing; a refused save goes at once; fuel near the RTH point under the RTH rule ends it
 early; the minutes changed shorten it, never lengthen it; both fields through every whitelist, a
 real console refusing bad values; every word said, exactly.
+
+```
+node tests/rth_reserve.js
+```
+
+**The RTH reserve** - what she is to have left on arrival home, set on the Survey card: a percentage
+from 5 to 50, anything else refused and put back; kept with the plan, in force at once, followed in
+every window off the console's frame, and never the default while a page's plan is still loading; every
+rule that keeps fuel back on the one value, on both kinds of hull; a change that would send her home at
+once, or put home out of range, asked first and nothing changed on Cancel; the moved point a new watch;
+the passage planned judged again; no sentence with a figure of its own; a real console refusing bad
+values and publishing the plan's.
 
 ```
 node tests/chart_box.js

@@ -115,8 +115,10 @@ export function tileCardHead(count){
  *         run: the console's run state, completion: End of plan's setting, aboard: as for tileState,
  *         uploadOff / startOff: why Upload / Start cannot be pressed now, or "",
  *         need: the sentence for an area on the Survey tab's card that is too large for one sortie, or "",
- *         stale: {say, again} where the tiles are sized for another HOME (surveytiles.js tilesStaleSay), else null -
- *                `again`: the area they were cut from is kept, and Tile again cuts it from the HOME of now}.
+ *         stale: {say, again, later} where the tiles are sized for another HOME or another RTH reserve (surveytiles.js
+ *                tilesStaleSay, tilesReserveSay), else null - `again`: the area they were cut from is kept, and Tile
+ *                again cuts it for the HOME and the reserve of now; `later`: they still fit as they are, so cutting them
+ *                again is the last step offered and not the first}.
  *
  * The order of the tiles is the order they are flown in: the next tile is the first listed whose survey is in the plan
  * and not yet surveyed. Making the plans comes first while any tile has none, and the next tile can be sent meanwhile.
@@ -132,17 +134,19 @@ export function tileCardSteps(o){
   const todo = rows.filter(r => r.state === TILE_STATE.TODO), failed = rows.filter(r => r.state === TILE_STATE.FAILED);
   const next = rows.find(r => r.sv && r.state !== TILE_STATE.DONE) || null;
   const running = o.run === "running";
-  // TILES SIZED FOR ANOTHER HOME come before every other step: planning or sending them spends sorties on the wrong cut
-  const stale = !o.stale ? [] : [Object.assign({kind: TILE_STEP.STALE, say: o.stale.say},
+  // TILES SIZED FOR ANOTHER HOME, or for less kept back, come before every other step: planning or sending them spends
+  // sorties on the wrong cut. Tiles that only could be larger come after it.
+  const cutAgain = !o.stale ? [] : [Object.assign({kind: TILE_STEP.STALE, say: o.stale.say},
     !o.stale.again ? {} : {button: "Tile again", act: "again",
                            off: o.run !== "idle" ? "she is under way, and the Survey tab's card is not changed meanwhile" : ""})];
+  const stale = o.stale && !o.stale.later ? cutAgain : [], larger = o.stale && o.stale.later ? cutAgain : [];
   const plan = !todo.length ? [] : [{kind: TILE_STEP.PLAN, act: "plan",
     button: todo.length === rows.length ? "Plan all " + plural(todo.length, "tile", "tiles") : "Plan " + plural(todo.length, "tile", "tiles"),
     off: running ? "she is under way, and the Survey tab's card is not changed meanwhile" : "",
     say: todo.length === 1 ? "Make the plan of the tile not planned yet: it is punched out against the chart and added to the plan."
        : "Make the plan of each of the " + todo.length + " tiles not planned yet: each is punched out against the chart and added to the plan, in turn."}];
   if(!next){
-    if(todo.length) return [...stale, ...plan, ...tile];
+    if(todo.length) return [...stale, ...plan, ...larger, ...tile];
     return [...stale, failed.length
       ? {kind: TILE_STEP.HAND, say: plural(failed.length, "tile has", "tiles have") + " no plan: click one, press Show, then Punch Out and Add to plan on the Survey tab. Its row says why."}
       : {kind: TILE_STEP.DONE, say: "Every tile is surveyed."}, ...tile];
@@ -171,7 +175,7 @@ export function tileCardSteps(o){
              : (begun ? "Refuel her, then send tile " + next.k + "." : "Send tile " + next.k + " to her.") + " Upload routes her from where she lies to its first line."};
   }
   // WHAT TO DO NOW COMES FIRST: under way that is how she stands; at rest it is the plans still to make
-  return [...stale, ...(running ? [fly, ...plan] : [...plan, fly]), ...tile];
+  return [...stale, ...(running ? [fly, ...plan] : [...plan, fly]), ...larger, ...tile];
 }
 
 /**
@@ -183,7 +187,7 @@ export function tileCardSteps(o){
  *
  * `o` is {next: the next tile's row (tileCardSteps' own choice: the first listed in the plan and not surveyed) or null,
  *         todo: how many tiles have no plan yet, run: "running" | "paused" | "idle", busy: a send of the card's own is
- *         out, planning: the tiles' plans are being made, stale: the tiles are sized for another HOME,
+ *         out, planning: the tiles' plans are being made, stale: the tiles are sized for another HOME or reserve,
  *         completion: End of plan's setting, stopped: the name of a Stop, Pause, Hold or E-STOP pressed since the
  *         option was turned on or "", cmdOff: why this window cannot command her now or "", homeOff: why she is not
  *         at HOME or "", fuelOff: what she has against what the tile takes where that is short or "",
@@ -209,7 +213,7 @@ export function tileAutoStep(o){
                        : {act: "off", say: "every tile is surveyed: Run all tiles is off"};
   if(n.state === TILE_STATE.PART)
     return {act: "off", say: T + " is part surveyed, and whether to carry on with it or fly it whole again is yours to say: Run all tiles is off"};
-  if(o.stale) return {act: "wait", say: "The tiles are sized for another HOME. Run all tiles waits for them to be cut again"};
+  if(o.stale) return {act: "wait", say: "The tiles are sized for another HOME or RTH reserve. Run all tiles waits for them to be cut again"};
   if(o.completion !== "rth") return {act: "wait", say: "End of plan is not RTH, so she would not come home at the end of a tile. Run all tiles waits for it"};
   if(o.cmdOff) return {act: "wait", say: "Run all tiles waits: " + o.cmdOff};
   if(o.homeOff) return {act: "wait", say: "Run all tiles waits for her at HOME: " + o.homeOff};

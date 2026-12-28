@@ -507,13 +507,13 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => say);
   const plan2 = { tiles: [{ share: 0.5 }, { share: 0.5 }], rows: 1, cols: 3, sliver: { n: 1, m2: 2000.4 },
                   whole: { over: "lines", share: 0.2, lineM: 1000, outM: 250, wpts: 99, lines: 1500 } };
-  const say2 = T.tilePlanSay(plan2, { kind: "battery" }, { what: "The survey area", spacingM: 1, maxLines: 600, maxWpts: 20000,
+  const say2 = T.tilePlanSay(plan2, { kind: "battery", full: 29, floor: 21, reserve: 2.4 }, { what: "The survey area", spacingM: 1, maxLines: 600, maxWpts: 20000,
                                                            into: "make a list of their own", lose: "the pattern's Punch Out" }, fmtM);
   check("5b. ... for an area over the line cap, on a battery hull, cut along the lines too, with a corner left out and a "
-        + "punch that the first tile discards",
+        + "punch that the first tile discards - and the reserve is the one the hull's model carries, 30% here",
         () => say2 === "The survey area as it stands takes 1500 lines, more than the 600 a pattern draws: 1000 m of line at 1 m spacing, "
               + "HOME 250 m away at its nearest. Cut into 2 tiles (1 row of whole lines, each in up to 3 along the lines), each takes "
-              + "50% of what one charge gives a sortie, the way out from HOME and back included: the 20% reserve is kept on arrival and "
+              + "50% of what one charge gives a sortie, the way out from HOME and back included: the 30% reserve is kept on arrival and "
               + "10% more is left in hand. 1 corner of the area too small to hold a line (2,000 m² together) is left out. An estimate "
               + "in still water: Punch Out makes each plan, and the preflight at Start checks it. The tiles make a list of their "
               + "own, in the shortest run from HOME, and the Tiles card opens: it makes each tile's plan and sends them one at "
@@ -525,6 +525,26 @@ const P0 = { ...BASE, ring: SQ4, holes: [], home: { e: 0, n: 0 }, lineBearingDeg
         () => say3.startsWith("It as it stands takes about 30,000 waypoints, more than a tile's share of the 20,000 the console takes: ")
               && say3.includes(" 2 corners of the area too small to hold a line (10 m² together) are left out. "),
         () => say3);
+  // what a tile is sized to come home with, and the sentences where the reserve has changed since the cut (2026-12-28)
+  const rs = [T.tilesReserveSay("over", 20, 35, true, "tank"), T.tilesReserveSay("under", 35, 20, false, "charge")];
+  const kept = (r) => ({ ...M, reserve: r }), tl = (share, pct) => ({ share, ...(pct == null ? {} : { reserve_pct: pct }) });
+  check("5e2. THE RTH RESERVE: a tile is sized to come home with the reserve and the margin (28% at 20%, 41.5% at 35%), its share is "
+        + "restated for the reserve of now, and the tiles are sized for another one where a tile takes more than may be spent, "
+        + "or all of them less than they could; no model, no tiles, a model with no span and tiles cut with the reserve of now say nothing",
+        () => Math.abs(T.tileHomePct(kept(20)) - 28) < 1e-9 && Math.abs(T.tileHomePct(kept(35)) - 41.5) < 1e-9
+              && Math.abs(T.tileShareNow(tl(0.65, 20), kept(35)) - 0.8) < 1e-9 && Math.abs(T.tileShareNow(tl(0.65), kept(20)) - 0.65) < 1e-9
+              && T.tileReservePct(tl(1, 0)) === 0 && T.tileReservePct(tl(1, 100)) === 20 && T.tileReservePct(tl(1, "35")) === 20 && T.tileReservePct(null) === 20
+              && JSON.stringify([T.tilesReserve([tl(0.8), tl(0.2, 25)], kept(35)), T.tilesReserve([tl(0.8, 35), tl(0.7, 30)], kept(20)), T.tilesReserve([tl(0.3)], kept(35)),
+                                 T.tilesReserve([tl(0.8)], kept(20)), T.tilesReserve([], kept(35)), T.tilesReserve([tl(0.8)], null), T.tilesReserve([tl(0.8)], { kind: "fuel" }), T.tilesReserve([tl(0.95)], kept(20))])
+                 === JSON.stringify([{ kind: "over", was: 20 }, { kind: "under", was: 30 }, null, null, null, null, null, null])
+              && T.tileShareNow(tl(0.8), { kind: "fuel" }) === 0.8,
+        () => JSON.stringify([T.tileHomePct(kept(35)), T.tilesReserve([tl(0.8), tl(0.2, 25)], kept(35)), T.tilesReserve([tl(0.8, 35), tl(0.7, 30)], kept(20))]));
+  check("5e3. ... in words",
+        () => rs[0] === "⚠ The RTH reserve is 35% and these tiles were sized with 20%: a tile may now take more than she has to spend, and she would "
+                        + "turn for home before its end. Tile again cuts the area afresh with 35% kept."
+              && rs[1] === "These tiles were sized with 35% kept on arrival home, and the RTH reserve is 20% now: they still fit, with more of each "
+                           + "charge left unspent. Clear tiles, put the whole area on the Survey tab's card again, and press Tile.",
+        () => rs.join(" | "));
   const none = T.tileNoneSay({ whole: { lineM: 74080, share: 0.31, wpts: 480 } }, M, "\"T02\"", fmtM);
   check("5d. an area that fits is said to, and that it was not tiled",
         () => none === "\"T02\" fits one sortie as it stands: 74080 m of line and the way out from HOME and back take 31% of what one "
@@ -642,7 +662,7 @@ const world = (o) => {
     "const {distTo, azTo, atDA, planeFrame} = G, {surveyLabel} = SVS;",
     "const parseBoundaryFile = B.parseBoundaryFile, ringAreaM2 = B.ringAreaM2, ringMiddle = B.ringMiddle, mergeBoundaryFiles = B.mergeBoundaryFiles;",
     "const {AREA_LIST_MAX, AREA_LIST_CORNERS_MAX, BOUNDARY_FILE_MAX_PTS} = B;",
-    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf, oldCutAsk} = T;",
+    "const {TILING, planTiles, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay, sortieToggleSay, bearingAtLat, tileDirOf, oldCutAsk, tileHomePct} = T, {reserveFracOf, reservePctOf} = F;",
     // the surveys a cut before left in the plan (oldCutSurveysAsked): which were flown is the world's to say
     "const surveyProgress = (id) => (w.progress && w.progress[id]) || {done: 0, of: 1, any: false}, surveyUnderWay = (id) => w.underWay === id;",
     "const {removeSurvey} = SVS; let pendingHold = null, pendingNext = null;",
@@ -686,7 +706,7 @@ const world = (o) => {
     "                   else if(k === 'holes') boundaryHoles = v; else if(k === 'busy') punchAllBusy = v;",
     "                   else if(k === 'searching') dirFind = v ? {state: 'searching', of: pat} : null; }};",
   ].join("\n");
-  w.api = new Function("w", "B", "G", "SVS", "T", src)(w, B, G, SVS, T);
+  w.api = new Function("w", "B", "G", "SVS", "T", "F", src)(w, B, G, SVS, T, require("../static/js/fuel.js"));
   return w;
 };
 // a square of `nm` nautical miles a side, its south-west corner `eastNm` east of HOME, as [lon, lat] corners
@@ -1239,7 +1259,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
           () => /<button class="ctl small" id="bnd_tile" title="TILE: cuts a survey area too large for one tank into tiles she can leave HOME for, survey and return from, and lists them on the Tiles card\. Asked first\.&#10;More: Operations manual 9\.3\.5 Tiling a large area">Tile<\/button>/.test(H)
                 && H.indexOf('id="bnd_tile"') > H.indexOf('id="bnd_import"') && H.indexOf('id="bnd_tile"') < H.indexOf('id="bnd_hint"')
                 && /\$\("#bnd_tile"\)\.onclick = \(\) => tileAreaAsked\(\);/.test(H)
-                && /import \{ TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,\s*\n\s*tilesStaleSay, usableEnergy, tankWord \} from "\/static\/js\/surveytiles\.js";/.test(H));
+                && /import \{ TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk, tileName, tilePlanSay, tileNoneSay, tileRefusedSay, tileRowSay, tiledSay,\s*\n\s*sortieUploadedSay, sortieToggleSay, bearingAtLat, tileDirOf, wholeNeed, tileNeededSay, lineWpts, tilesStale,\s*\n\s*tilesStaleSay, usableEnergy, tankWord, tileHomePct, tileShareNow, tilesReserve, tilesReserveSay \} from "\/static\/js\/surveytiles\.js";/.test(H));
     check("7b. UPLOAD ENDS AT A NEW SORTIE before anything is read, routed or counted: the cut is made on the plan's "
           + "waypoints (or on those from a survey) ahead of the hold's split and the waypoint limit, what is sent is a "
           + "part of the plan, and a commit marks a tile's survey - an edit keeping the mark it had",
@@ -1285,7 +1305,7 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
       "out['tile_bare'] = tries(c.check_area_list, lst({'k': 1, 'of': 1, 'line_m': 0, 'share': 0}))",
       "out['tile_dir'] = tries(c.check_area_list, lst(dict(good, dir=95.25, dir_lat=-42.5)))",
       "out['tile_dir0'] = tries(c.check_area_list, lst(dict(good, dir=0, dir_lat=0)))",
-      "out['tile_home'] = tries(c.check_area_list, lst(dict(good, home_lat=43.07, home_lon=-70.71, **{'from': 'whole'})))",
+      "out['tile_home'] = tries(c.check_area_list, lst(dict(good, home_lat=43.07, home_lon=-70.71, reserve_pct=35, **{'from': 'whole'})))",
       "for name, bad in [('text', 'tile 1'), ('k0', dict(good, k=0)), ('k_over', dict(good, k=3)), ('of_over', dict(good, k=1, of=201)),",
       "                  ('share', dict(good, share='most')), ('nan', dict(good, line_m=float('nan'))), ('neg', dict(good, line_m=-1)),",
       "                  ('kind', dict(good, kind='coal')), ('extra', dict(good, note='x')), ('bool', dict(good, k=True)),",
@@ -1293,7 +1313,8 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
       "                  ('lat_over', dict(good, dir=95, dir_lat=91)), ('lat_nan', dict(good, dir=95, dir_lat=float('nan'))),",
       "                  ('home_lat', dict(good, home_lat=91, home_lon=0)), ('home_lon', dict(good, home_lat=0, home_lon=181)),",
       "                  ('home_text', dict(good, home_lat='43', home_lon=0)), ('from_num', dict(good, **{'from': 7})),",
-      "                  ('from_long', dict(good, **{'from': 'x' * 33}))]:",
+      "                  ('from_long', dict(good, **{'from': 'x' * 33})), ('res_text', dict(good, reserve_pct='20')),",
+      "                  ('res_neg', dict(good, reserve_pct=-1)), ('res_100', dict(good, reserve_pct=100))]:",
       "    out['tile_' + name] = tries(c.check_area_list, lst(bad))",
       "print(json.dumps(out))",
     ].join("\n");
@@ -1306,12 +1327,13 @@ const listFile = (areas) => JSON.stringify({ type: "FeatureCollection", features
                 && /^PlanRefused: survey S1's sortie flag/.test(out.plan_one),
           () => JSON.stringify(out).slice(0, 500));
     const badKeys = ["text", "k0", "k_over", "of_over", "share", "nan", "neg", "kind", "extra", "bool",
-                     "dir360", "dir_neg", "dir_text", "lat_over", "lat_nan", "home_lat", "home_lon", "home_text", "from_num", "from_long"];
+                     "dir360", "dir_neg", "dir_text", "lat_over", "lat_nan", "home_lat", "home_lon", "home_text", "from_num", "from_long",
+                     "res_text", "res_neg", "res_100"];
     check("8b. ... AND A TILE'S FIGURES WITH AN AREA LIST: its number, how many, its line, its share, its waypoints and "
-          + "the kind of hull, and the line direction it was cut at with the latitude that is true at, the HOME it was sized for and the row it was cut from - a row with none is "
+          + "the kind of hull, and the line direction it was cut at with the latitude that is true at, the HOME and the RTH reserve it was sized for and the row it was cut from - a row with none is "
           + "a row; figures that are not those are refused, nothing saved",
           () => out.tile_good === "ok" && out.tile_none === "ok" && out.tile_bare === "ok" && out.tile_dir === "ok" && out.tile_dir0 === "ok" && out.tile_home === "ok"
-                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?, dir\?, dir_lat\?, home_lat\?, home_lon\?, from\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
+                && badKeys.every((k) => /^AreasRefused: area T1's tile must be \{k, of, line_m, share, wpts\?, kind\?, dir\?, dir_lat\?, home_lat\?, home_lon\?, reserve_pct\?, from\?\} with k of at most 200 - nothing was saved$/.test(out["tile_" + k])),
           () => JSON.stringify(badKeys.map((k) => [k, out["tile_" + k]]).filter((x) => !/^AreasRefused/.test(x[1] || ""))) + " " + JSON.stringify([out.tile_good, out.tile_none, out.tile_bare, out.tile_dir, out.tile_dir0, out.crash]));
   }
 

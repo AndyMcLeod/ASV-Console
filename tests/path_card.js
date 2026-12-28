@@ -298,6 +298,7 @@ function world(ls, opts) {
     const $ = (s) => env.D[s] || null;
     const {mapEl, lsGet, lsSet, updatePatReadout, updateSearchPanel, updateTransitPanel, distTo, fmtDist, fmtDur, fmtBrgRange,
            roleSpeed, roleSpeedMS, spdTxt, searchRoute, seedPatternFromBoundary, saveMission, depthSpacingAsk, easeOffered} = env;
+    const reservePctNow = () => env.reserve || 20;    // the RTH reserve in force (tests/rth_reserve.js has its rules)
     const render = () => env.render();
     const renderAreaList = () => {};                  // a file's areas under the Area row: tests/boundary_file.js 5f-5k
     const UIROLE = ${JSON.stringify((opts && opts.role) || "main")};   // the chart window, unless a check asks for the controls window
@@ -1188,7 +1189,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   }
   const IN = { area: ["sv_mode_hint", "boundPanel", "bnd_draw", "bnd_import", "bnd_tile", "bnd_list"],
                pattern: ["sp_align", "sp_reverse", "sp_spacing", "sp_dir", "sp_count", "sp_len", "sp_width"],
-               limits: ["sp_maxdepth", "sv_spd_survey", "sv_spd_note", "sv_limits_note"],
+               limits: ["sp_maxdepth", "sv_spd_survey", "sv_spd_note", "sv_reserve", "sv_reserve_note", "sv_limits_note"],
                run: ["sp_lead_in", "sp_lead_out", "sp_lead_mode", "sp_lead_note", "sp_turn_ease", "sp_ease_note"],
                window: ["sp_start", "sp_dur", "sp_tide", "sp_tide_ref", "sp_tide_note"],
                none: ["sv_table", "sv_head", "sv_note", "sv_step_punch", "sp_planb_note", "sp_punch", "sp_add", "sp_refuse", "sp_clear", "sp_reset", "sp_hint", "sp_strike"] };
@@ -1208,7 +1209,7 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   const sum = () => SECS.map((k) => w.D["#sv_sec_" + k + " .pprsum"].textContent);
   w.D["#sp_count"].textContent = "6"; w.D["#sp_len"].textContent = "314 m"; w.D["#sp_width"].textContent = "181 m";
   a.pathReadings(); const s0 = sum();
-  w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); w.D["#sp_maxdepth"].value = "40";
+  w.env.reserve = 35; w.env.lead = [20, 0]; a.set("mission", { waypoints: [], lines: [], turn_ease: "eased", approach_radius_m: 2 }); w.D["#sp_maxdepth"].value = "40";
   w.D["#sp_start"].value = "2026-11-22 06:30"; w.D["#sp_dur"].value = "3"; a.pathReadings(); const s1 = sum();
   const note1 = w.D["#sv_limits_note"].textContent;
   w.env.V.STEERING_SETTLE_S = 4; a.pathReadings(); const s2 = sum()[2];
@@ -1236,10 +1237,10 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
               && note1 === "Min depth 2 m, Buffer 5 m and the chart features she keeps out of are set in Route rules, on the Path planning card."
               && />Lead and turns<\/span>/.test(LP) && !/Speeds, lead and turns/.test(H)
               && s0.join("|") === "pattern · nothing bounds the lines|lines 6 · line len 314 m · width 181 m|lead none · arc turns"
-                                   + "|no max depth · survey 4 kn|start on arrival · its own flight"
+                                   + "|no max depth · survey 4 kn · reserve 20%|start on arrival · its own flight"
               && s1.join("|") === "pattern · nothing bounds the lines|lines 6 · line len 314 m · width 181 m"
                                    + "|lead 20 m in / 0 m out · eased turns NOT AVAILABLE"
-                                   + "|max depth 40 m · survey 4 kn|start 2026-11-22 06:30:00 · 3 h"
+                                   + "|max depth 40 m · survey 4 kn · reserve 35%|start 2026-11-22 06:30:00 · 3 h"
               && s2 === "lead 20 m in / 0 m out · eased turns"
               && s3 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (approach radius)"
               && s4 === "lead 20 m in / 0 m out · eased turns NOT ATTEMPTED (turn speed)"
@@ -1254,12 +1255,12 @@ check("8. THE FIRST RENDER RUNS AFTER EVERY NAME IT READS IS DECLARED - S (canCo
   const rows = [...LIM.matchAll(/<div class="prow"><label>([^<]+)<\/label><(\w+)[^>]*? id="(\w+)"|<div class="phint" id="(\w+)"/g)]
     .map((r) => (r[4] ? r[4] : r[1] + "=" + r[2] + "#" + r[3])).join(",");
   const speedsIn = (C) => [...C.matchAll(/<select id="(s[pv]_spd_\w+)"/g)].map((r) => r[1]).join(",");
-  check("13c. THE SURVEY SPEED IS SET ON THE SURVEY CARD: in 3 Limits, under Max depth, a field labeled Survey kn as the "
-        + "Engineering card's is, then the note on it, then the line on the other limits; it is the one speed on the "
+  check("13c. THE SURVEY SPEED AND THE RTH RESERVE ARE SET ON THE SURVEY CARD: in 3 Limits, under Max depth, a field labeled Survey kn as the "
+        + "Engineering card's is, then the note on it, the RTH reserve with its own, then the line on the other limits; it is the one speed on the "
         + "card, and the Path planning card has none; the section's own bubble names it",
-        () => rows === "Max depth m=input#sp_maxdepth,Survey kn=select#sv_spd_survey,sv_spd_note,sv_limits_note"
-              && speedsIn(SCARD) === "sv_spd_survey" && speedsIn(PCARD) === "" && H.split('id="sv_spd_survey"').length === 2
-              && /id="sv_sec_limits_head" title="[^"]*the speed they are run at/.test(LIM),
+        () => rows === "Max depth m=input#sp_maxdepth,Survey kn=select#sv_spd_survey,sv_spd_note,RTH reserve %=input#sv_reserve,sv_reserve_note,sv_limits_note"
+              && speedsIn(SCARD) === "sv_spd_survey" && speedsIn(PCARD) === "" && H.split('id="sv_spd_survey"').length === 2 && H.split('id="sv_reserve"').length === 2
+              && /id="sv_sec_limits_head" title="[^"]*the speed they are run at, the fuel kept back for the way home/.test(LIM),
         () => JSON.stringify({ rows, survey: speedsIn(SCARD), path: speedsIn(PCARD) }));
 }
 

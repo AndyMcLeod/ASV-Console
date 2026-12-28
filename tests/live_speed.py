@@ -175,6 +175,12 @@ try:
     check("4b. ... and the refusal left the vessel on its previous speed",
           status(port).get("speed_key") == "survey")
 
+    # IN STILL WATER. The simulator sets the boat about with the LIVE wind, sea and current of the port, and a named speed
+    # is a speed through the water: told 4 kn in a December blow she made good 3.2, and check 5 failed on code that had
+    # nothing wrong with it. The subject here is the command, not the weather (env_water.py and currents.py have that), so
+    # this console is becalmed, as run_link_control.py's is - and 5b holds it to that once she is under way.
+    api(port, "/api/env", {"enabled": False})
+
     # 5-7. THE REPORTED FAULT. Get the vessel genuinely under way, then change speed and
     # watch SPEED OVER GROUND follow. Accepting the command proves nothing - the old code
     # accepted it too and dropped it on the floor.
@@ -192,6 +198,10 @@ try:
     check("5. under way, speed over ground settles on the commanded LOW",
           abs(low - speeds["low"]) <= max(0.6, speeds["low"] * 0.12),
           "%.2f kn vs %.1f commanded" % (low, speeds["low"]))
+    f5 = status(port).get("forcing") or {}
+    check("5b. ... in still water: no wind, sea or current of the day is on her, so what is measured here is the command",
+          all(f5.get(k) == 0 for k in ("wind_kn", "stream_kn", "leeway_kn", "hs_m")),
+          json.dumps({k: f5.get(k) for k in ("wind_kn", "stream_kn", "leeway_kn", "hs_m")}))
 
     api(port, "/api/cmd/speed", {"speed": "high"})
     high = settle(port, speeds["high"])

@@ -191,7 +191,9 @@ console.log("The passage, sailed:");
   const HERE = { lat: 43.07, lon: -70.71 };
   const sec = (from, to, via, end, port) => ({ from, to, via: via || [], end: end || "hold", port: port == null ? null : port, lengthM: distTo(from, to) });
   const P0 = east(HERE, 0), P1 = east(HERE, 20000), P2 = east(HERE, 40000), P3 = east(HERE, 60000);
-  const PLAN = () => ({ points: [{ ...HERE, port: true, t: 0 }, { ...P2, port: true, t: 1 }, { ...P3, port: true, t: 2 }],
+  // (its fuel judged with a reserve of 30%, which is what a refusal names: the plan's own model, not a figure of the page's)
+  const model30 = F.energyModel(vessel, 10, 30);
+  const PLAN = () => ({ model: model30, points: [{ ...HERE, port: true, t: 0 }, { ...P2, port: true, t: 1 }, { ...P3, port: true, t: 2 }],
     legs: [{ lengthM: 40000 }, { lengthM: 20000 }], twKn: 7, floorM: 3.15,
     sections: [sec(P0, P1, [east(HERE, 10000)]), sec(P1, P2, [east(HERE, 30000)], "port", 1), sec(P2, P3, [], "port", 2)],
     fuelLegs: [{ from: { t: 0 }, to: { t: 1 } }, { from: { t: 1 }, to: { t: 2 } }], fuel: [{ ok: true }, { ok: true }] });
@@ -222,7 +224,7 @@ console.log("The passage, sailed:");
       "let guardLevel = 'clear', guardEscapeAt = 0;",
       "let lockTransit = null; const lockEnd = () => {};",     // a passage ends a lock transit before its sections plan (2026-10-18): none here
       "const clearance = {slowed: false}, EDGE_REASSESS_MS = 2000, M_PER_DEG_LAT = 111320;",
-      "const distTo = w.distTo, FUEL_RESERVE_FRAC = w.F.FUEL_RESERVE_FRAC, passageFuel = w.F.passageFuel, energyLevel = w.F.energyLevel;",
+      "const distTo = w.distTo, reservePctSay = w.F.reservePctSay, passageFuel = w.F.passageFuel, energyLevel = w.F.energyLevel;",
       "const harborPlanned = () => null;",     // the plan's harbor speed off (2026-12-13): tests/harbor_speed.js 9b and 10 drive it
       "const fuelModel = () => w.model, V = {SPEED_KN: {transit: 7}}, roleSpeed = () => 'transit';",
       "const fuelFmt = (m, x) => x.toFixed(1) + ' L', fmtDist = (m) => (m / 1000).toFixed(1) + ' km';",
@@ -377,10 +379,10 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
                arm: ref({ canCommand: false, S: { armed: false, estop: false, run: "idle", status: {}, wp_total: 0 } }), busy: ref({ mission: { passage: { state: "running" } } }), hull: ref({ refuse: "long passages are for the diesel hulls" }),
                ends: ref({}, endsBad), ok: ref({}) };
   check("2. THE RECORD: the plan's points and sections, ready, nothing sent - and refused first, in words: no plan, a leg "
-        + "not planned, a fuel leg short of 20%, planned from where she no longer is, not armed, a passage already sailed, a "
+        + "not planned, a fuel leg short of the reserve (30% here), planned from where she no longer is, not armed, a passage already sailed, a "
         + "battery hull; and (ENDS FIRST, 2026-10-14) a plan whose arrival could not be planned in detail",
         () => R2.state === "ready" && R2.sent === -1 && R2.sections.length === 3 && R2.points.length === 3 && !R2.breakoff
-              && /Plan passage/.test(r2.none) && /could not be planned/.test(r2.leg) && /P1 to P2 does not arrive with 20%/.test(r2.fuel)
+              && /Plan passage/.test(r2.none) && /could not be planned/.test(r2.leg) && /P1 to P2 does not arrive with 30% of the tank/.test(r2.fuel)
               && /no longer is/.test(r2.moved) && /arm her first/.test(r2.arm) && /drop it first/.test(r2.busy)
               && /diesel/.test(r2.hull) && r2.ok === null
               && r2.ends === "its ends could not be planned in detail - arriving: no route clear of the chart's keep-outs on 1 leg(s)",
