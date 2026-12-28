@@ -410,7 +410,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   done, or run those ends again. **For the real link**: a controller that sails great circles is 13 m off such a line at
   25.7 km and 70 m at 60 km; a waypoint every 5 km keeps that under half a meter.
 - **2026-12-28: the RTH reserve, set on the Survey card** (the operator: "RTH fuel levels appear to be hard coded at 30%.
-  Add a control on the Survey card so the user may adjust this value"; branch `feat/rth-reserve`). What was fixed was 20%
+  Add a control on the Survey card so the user may adjust this value"; `09abf9c`, merged to
+  master from `feat/rth-reserve` at the operator's word). What was fixed was 20%
   of the tank on arrival home; the 28% a tile sortie is planned to come home with is that and the tiles' own 10%. **RTH
   reserve %**, `#sv_reserve` in 3 Limits: 5 to 50, 20 until set, the plan's `reserve_pct`, on every state frame
   (`plan_reserve_pct`). **Every rule and sentence that keeps fuel back reads it off the energy model** (`model.reserve`,

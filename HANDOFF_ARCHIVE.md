@@ -79,6 +79,11 @@ she made good 3.19. The simulator puts the port's live wind, sea and current on 
 water, so the check rested on the day's weather. Shown on master's own code: 4.00 kn becalmed, 3.45 to 3.59 in the weather of
 the day, 2.56 with 35 kn ahead. Its console is becalmed now (`/api/env` off), and 5b says so if that is lost.
 
+Made on the branch `feat/rth-reserve`, in a worktree of its own, from master `2c14ba0`, and committed there as `09abf9c`,
+through the hook with all 230 suites passing. **Merged to master by fast-forward and pushed at the operator's word ("proceed
+with all commits and merge and push at will").** A console started before the merge has neither the setting nor the raised
+question: it is to be started again.
+
 ## 2026-12-27 — THE END OF A LONG LINE, WHERE THE OLD STEERING HELD HER (a check, and what the entry below left out)
 
 The entry below says of the operator's running survey "She was not stuck". An hour later she was. With the fix merged and
