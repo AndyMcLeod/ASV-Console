@@ -432,7 +432,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `ENV_STALE_S`; the half says `src: "forecast"`, and the Wind and Sea rows, the rose and playback say so. **A wave height
   is refused unless all four grid points round her are water, and a harbor cell published as one 0 is not a calm**: there
   the sea is still estimated from the wind (`tests/wx_forecast.py`, `tests/reading_age.js` 6h, `tests/panel_drag.js` 27f,
-  `tests/playback_env.js` 4b). Step 2 is the next entry.
+  `tests/playback_env.js` 4b). Step 2 is the entry of 2026-12-29 below, the forecast along a passage.
 - **2026-12-28: Open Waters AIS is the public feed** (the operator, shown why the AIS card stayed empty: "Add Open
   Waters"; merged to master from `feat/ais-openwaters` at his word, in one merge with the forecast weather, 2026-12-29:
   every suite had passed on them joined). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought

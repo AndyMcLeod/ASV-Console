@@ -23,7 +23,7 @@ Four spans, after the handoffs written since:
 The operator, 2026-12-28: "Start step 2". The step as it was put to him, with step 1, when he asked whether a weather
 site's data could improve the simulator: "Put the forecast along a passage. Show wind and sea at each section's
 expected time, warn above limits you set, and allow for the wind in the fuel." It needed step 1's reader
-(`wx_forecast.py`, the entry below) and nothing else.
+(`wx_forecast.py`, step 1's entry of 2026-12-28, below) and nothing else.
 
 **What the operator gets.** On the Passage tab, two settings kept with the plan, **Wind limit kn** and **Sea limit m**,
 blank (off) until set; a one-line forecast under the plan's status; and a row for each section with the time she is
@@ -150,7 +150,7 @@ since 2026-12-25, and the table says 200 now. Nothing else of that entry was tou
 **Where it is.** Commit `0ffb8a5` on the branch `feat/passage-forecast`, cut from `feat/forecast-weather` at `97ff230`,
 and pushed to GitHub. Neither branch is merged to master: the operator asked for the commit and the push ("Yes"), not
 for a merge. The hook ran every suite, 233 of them, and all passed. The work was done in a clone on drive C:, because
-the project's drive is failing (the entry below).
+the project's drive is failing (step 1's entry, below).
 
 **Master moved while this was in the hook.** It took the session log's read-back (`9831ee6`, three commits from
 `c018f22`), so this branch no longer fast-forwards onto it. A trial merge of `0ffb8a5` with that master, no file
