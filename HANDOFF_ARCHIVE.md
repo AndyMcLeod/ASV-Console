@@ -296,9 +296,10 @@ clone on another drive, because Windows had marked the removable drive the proje
 written to that drive, and the four recordings were only read.
 
 Committed on the branch as `d173be5`, through the hook with all 230 suites passing. **Pushed to GitHub as the branch
-`fix/log-gap-readback` at the operator's word ("Yes", to "Shall I put this on GitHub as the branch fix/log-gap-readback?").
-It is not merged to master: that is his word too.** A console started from master, or before the merge, does not read its
-file back.
+`fix/log-gap-readback` at the operator's word ("Yes", to "Shall I put this on GitHub as the branch fix/log-gap-readback?"),
+and merged to master by a fast-forward at his word ("Merge to master").** A console started before the merge, or from a
+checkout that has not pulled it, does not read its file back. The project's own checkout on the removable drive is such a
+one until the merge is pulled there.
 
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 

@@ -426,7 +426,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   every level the page names.
 - **2026-12-28: the session log is read back when it opens again** (the task of another session: in four hour-parts of
   two passages the 10 to 24 s of records before a refused write were in no file, and each gap's record said `lost: 0`;
-  `d173be5`, on the branch `fix/log-gap-readback`, pushed at the operator's word and not merged to master yet). A write
+  `d173be5`, merged to master from `fix/log-gap-readback` at the operator's word). A write
   returns once Windows has the line, and a
   removable drive that drops out loses what was not yet on it. The recorder remembers the lines it wrote (`_wrote`: whole
   for the newest 2 MB, `RECENT_B`, then by a fingerprint, 8,192 lines in all, `RECENT_N`), and `_reopen_once` reads each
