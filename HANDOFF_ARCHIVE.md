@@ -105,6 +105,17 @@ commit with the hook skipped and push the branch so that the work was safe while
 suites, the document checks and the mutation runs passed on that tree. The whole set had not been run on it when this was
 written: **it is not to be merged before that run.** Pushed to GitHub as that branch. Master is untouched.
 
+**The suites, run together (2026-12-29).** Once the other two pieces of work were finished, this branch, both steps of the
+forecast weather and the recorder's read-back were joined in a scratch copy on drive C:, and every suite was run on the
+joined tree by the hook's own script, with nothing committed. 234 of 235 passed. The one that failed was this entry's own:
+`tests/ais_avoid.js` lifts `pollAIS` and `setAIS` out of the page into a world of its own, both now write and paint the
+credit lines, and that world named none of `aisCredits`, `aisCreditLines` and `aisCreditPaint`, so the suite stopped at its
+first poll. It had not been run before the commit. Its world has the three names now, holding nothing, and its check 32d,
+which pins in the page's source that the layer turned off unarmed empties the vessels and sets the torn flag, no longer asks
+that the block end at the flag, because the credit lines are cleared there too. Two faults planted in a sidecar copy of the
+page, the flag not set and the vessels not emptied, are both caught by 32d. Run again on the joined tree with that one
+change, all 235 passed, in 40 minutes with no other suite running on the PC.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this

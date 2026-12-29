@@ -650,6 +650,12 @@ var UIROLE = "main";                       // the chart window; 12f is the contr
 function aisCenter() { return asv ? { lat: asv.lat, lon: asv.lon } : { lat: 0, lon: 0 }; }
 function renderAisTable() {}
 function setAisTable() {}
+// the credit lines of the feeds the contacts came from (pollAIS writes them, setAIS clears them, and both paint
+// them at the card's foot and the chart's corner): tests/ais_credit.js is their subject, and this world has
+// neither a card nor a chart, so here they hold nothing and paint nothing
+var aisCredits = [];
+function aisCreditLines() { return []; }
+function aisCreditPaint() {}
 // the card's own list (2026-10-10): the poll names the contacts it holds and keeps the server's `beyond` apart - the
 // card's business alone, driven in tests/ais_table.js 6l-6m; this world's card holds nothing
 var aisBeyondRpts = [];
@@ -5543,7 +5549,7 @@ function stationing(beh, sogKn, cogDeg, o = {}) {
         () => torn32.polys.length === 0 && torn32.stale === true && /no AIS read in hand/.test(torn32.note || "")
               && whole32.polys.length === 1
               && /\}catch\(e\)\{ aisVessels=\[\]; aisTorn=true;/.test(H)
-              && /if\(!aisGuardWanted\(\)\)\{ aisVessels=\[\]; aisTorn=true; \}/.test(H)
+              && /if\(!aisGuardWanted\(\)\)\{ aisVessels=\[\]; aisTorn=true;/.test(H)
               && H.includes("aisTorn = !(d && d.ok);"),
         () => "torn " + JSON.stringify({n: torn32.polys.length, stale: torn32.stale, note: torn32.note})
             + "; whole " + whole32.polys.length + "; the ok:false writer pinned "

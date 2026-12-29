@@ -425,8 +425,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
   every level the page names.
 - **2026-12-28: Open Waters AIS is the public feed** (the operator, shown why the AIS card stayed empty: "Add Open
-  Waters"; on `feat/ais-openwaters`, **not merged: its commit skipped the hook at his word, and every suite is to be
-  run on it first**). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought
+  Waters"; on `feat/ais-openwaters`, not merged; every suite passed on it joined with the forecast weather and the
+  recorder's read-back, 2026-12-29). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought
   2,341 vessels in a minute, none in US water), and aisstream.io says its service ends on 2026-12-31. **`--ais-source auto`
   is `openwaters` over the operating area, with no key**, and `aishub` beside it where its user is set; aisstream runs only
   where it is named (`OpenwatersSource`, an `AreaFeed` like aisstream's). **A position is aged from its report's own
@@ -442,7 +442,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   receiver of his own (`--ais-nmea`) is the source that lasts there. A connection with no account takes at most 100 square
   degrees (a collected radius just under 400 km at 43° N) and a subscription past that is refused, with both numbers said.
   Its terms: free where the use is not commercial, nothing for navigation (`tests/ais_openwaters.py`,
-  `tests/ais_credit.js`, `tests/target_record.py` 15b).
+  `tests/ais_credit.js`, `tests/target_record.py` 15b). **A suite that lifts `pollAIS` or `setAIS` into a world of its
+  own names `aisCredits`, `aisCreditLines` and `aisCreditPaint` there** (`tests/ais_stall.js`, `tests/ais_avoid.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
