@@ -98,7 +98,12 @@ header: it says now that the file is this repository's own.
 covers. Whether the aisstream source is taken out once its service has closed. And the direct Digitraffic feed has never
 shown its publisher's credit: the same line could carry it.
 
-Made on the branch `feat/ais-openwaters`, from master `c018f22`.
+Made on the branch `feat/ais-openwaters`, from master `c018f22`, and committed there as `2370d2c`. **The pre-commit hook was
+skipped for that commit, at the operator's word.** He had asked that the suites be run once, together with two other pieces
+of work then in progress ("wait for the other context windows to finish and run suites together"), and, asked whether to
+commit with the hook skipped and push the branch so that the work was safe while it waited, he said "yes". The two new
+suites, the document checks and the mutation runs passed on that tree. The whole set had not been run on it when this was
+written: **it is not to be merged before that run.** Pushed to GitHub as that branch. Master is untouched.
 
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 

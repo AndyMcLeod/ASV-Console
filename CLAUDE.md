@@ -425,7 +425,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
   every level the page names.
 - **2026-12-28: Open Waters AIS is the public feed** (the operator, shown why the AIS card stayed empty: "Add Open
-  Waters"; on `feat/ais-openwaters`). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought
+  Waters"; on `feat/ais-openwaters`, **not merged: its commit skipped the hook at his word, and every suite is to be
+  run on it first**). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought
   2,341 vessels in a minute, none in US water), and aisstream.io says its service ends on 2026-12-31. **`--ais-source auto`
   is `openwaters` over the operating area, with no key**, and `aishub` beside it where its user is set; aisstream runs only
   where it is named (`OpenwatersSource`, an `AreaFeed` like aisstream's). **A position is aged from its report's own
