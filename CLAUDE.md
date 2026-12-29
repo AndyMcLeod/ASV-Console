@@ -435,20 +435,20 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/playback_env.js` 4b). Step 2 is the next entry.
 - **2026-12-29: the forecast along a passage** (the operator, 2026-12-28: "Start step 2", the step put to him as "Put
   the forecast along a passage. Show wind and sea at each section's expected time, warn above limits you set, and allow
-  for the wind in the fuel"; on the branch `feat/passage-forecast`, cut from `feat/forecast-weather`, not merged). Once a
-  passage is planned the page asks the console for NOAA's forecast at the middle of each section, for the time she is
-  expected there in still water at the passage's speed, leaving now (`GET /api/wx/along`, `fetch_wx_along`,
-  `static/js/passagewx.js`). The Passage tab shows a line and a row a section, and its **Wind limit kn** and **Sea
-  limit m** (the plan's `wind_limit_kn`, `sea_limit_m`; off until set) are judged against the sustained wind and the
-  wave height. **Above a limit the page warns and asks, and commands nothing**: the tab, a triangle on the chart, the
-  plan's banner or a note, a question at Sail passage and at Continue passage (in the simulator too), one banner under
-  way. **The fuel is charged what the weather costs her and never credited** (`passageFuel`'s `wind`, `windCharge`;
-  the plan's line on the tab says how much), by the simulator's own law of her set: `leeway_en`, which `SimVcu.tick`
-  calls too. **A new term in her set goes into `leeway_en`, or the plan and the simulator part.** A forecast that
-  cannot be read blocks nothing, a way home is neither read nor charged, and a sea estimated from the wind is shown,
-  charged and not judged. What she sailed on is recorded after the command (`passageWxSailed`): a quiet recorder keeps
-  nothing the page posts before it (`tests/passage_wx.js`, `tests/wx_along.py`, `tests/wx_forecast.py` 16-17,
-  `tests/plan_save.js` 5b4).
+  for the wind in the fuel"; `0ffb8a5` on the branch `feat/passage-forecast`, cut from `feat/forecast-weather`, pushed,
+  not merged). Once a passage is planned the page asks the console for NOAA's forecast at the middle of each section,
+  for the time she is expected there in still water at the passage's speed, leaving now (`GET /api/wx/along`,
+  `fetch_wx_along`, `static/js/passagewx.js`). The Passage tab shows a line and a row a section, and its **Wind limit
+  kn** and **Sea limit m** (the plan's `wind_limit_kn`, `sea_limit_m`; off until set) are judged against the sustained
+  wind and the wave height. **Above a limit the page warns and asks, and commands nothing**: the tab, a triangle on the
+  chart, the plan's banner or a note, a question at Sail passage and at Continue passage (in the simulator too), one
+  banner under way. **The fuel is charged what the weather costs her and never credited** (`passageFuel`'s `wind`,
+  `windCharge`; the plan's line on the tab says how much), by the simulator's own law of her set: `leeway_en`, which
+  `SimVcu.tick` calls too. **A new term in her set goes into `leeway_en`, or the plan and the simulator part.** A
+  forecast that cannot be read blocks nothing, a way home is neither read nor charged, and a sea estimated from the wind
+  is shown, charged and not judged. What she sailed on is recorded after the command (`passageWxSailed`): a quiet
+  recorder keeps nothing the page posts before it (`tests/passage_wx.js`, `tests/wx_along.py`, `tests/wx_forecast.py`
+  16-17, `tests/plan_save.js` 5b4).
 - **2026-12-29, seen on a live page and not fixed: a supervision stand-down outlives a Stop and a Reset.**
   `Engine._clear_supervisor_hold` is called by `start` alone, so after a stand-down a Stop, a Reset, a Go-To or a Sail
   passage leaves `supervisor_held` on the frame, and the page puts its SUPERVISION LOST banner back on every frame,

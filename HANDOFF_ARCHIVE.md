@@ -147,8 +147,17 @@ run again and pass. The documents were rebuilt in the clone first, and `tests/do
 **Also corrected.** The technical manual's table of constants gave `TILING.MAX_TILES` as 100. The code has had 200
 since 2026-12-25, and the table says 200 now. Nothing else of that entry was touched.
 
-**Where it is.** On the branch `feat/passage-forecast`, cut from `feat/forecast-weather` at `97ff230`. Neither branch is
-merged to master. The work was done in a clone on drive C:, because the project's drive is failing (the entry below).
+**Where it is.** Commit `0ffb8a5` on the branch `feat/passage-forecast`, cut from `feat/forecast-weather` at `97ff230`,
+and pushed to GitHub. Neither branch is merged to master: the operator asked for the commit and the push ("Yes"), not
+for a merge. The hook ran every suite, 233 of them, and all passed. The work was done in a clone on drive C:, because
+the project's drive is failing (the entry below).
+
+**Master moved while this was in the hook.** It took the session log's read-back (`9831ee6`, three commits from
+`c018f22`), so this branch no longer fast-forwards onto it. A trial merge of `0ffb8a5` with that master, no file
+touched, joins the code without a conflict (`asv_console.py`, `static/asv.html`, `static/playback.html`, the hook, the
+two builders, `README.md`) and stops on eight files: `CLAUDE.md`, `HANDOFF_ARCHIVE.md`, `README_SIM.md`, the two
+manuals' `.docx` and `.pdf`, and `docs/pdf_sources.json`. A merge is then the notes and that README joined by hand, the
+documents built again, and every suite run on the result: the two changes have not been run together.
 
 **Not done.** The times are still water's: a current is not counted in when she is in a section, though the fuel's
 own current allowance is unchanged. Each source reaches only so far ahead, and the console asks none past 16 days;
