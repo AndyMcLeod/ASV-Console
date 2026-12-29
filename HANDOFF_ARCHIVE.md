@@ -119,8 +119,9 @@ change, all 235 passed, in 40 minutes with no other suite running on the PC.
 **That change and the paragraph above are commit `b113a06`**, made with the hook skipped at the operator's word (asked
 whether to commit it so and push the branch: "Yes"), because the joined tree that holds it had passed in full. On this
 branch by itself `tests/ais_avoid.js` (327 checks), `tests/sanitization.py` and `tests/spelling.js` pass, and the whole
-set has not been run on it by itself. Pushed to GitHub. Nothing is merged and master is untouched: the tree that passed
-holds the forecast's second step, which was not committed when this was written.
+set has not been run on it by itself. Pushed to GitHub. This branch is not merged. Of the other pieces the joined tree
+holds, the session log's read-back went to master the same morning, at `9831ee6`, and the forecast's second step was
+not on GitHub when this was written.
 
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
