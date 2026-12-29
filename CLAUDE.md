@@ -426,7 +426,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   every level the page names.
 - **2026-12-28: what no buoy reports is NOAA's forecast for the hour** (the operator asked whether data from Windy.com
   could improve the simulator's weather; told that the site gives a program nothing it may read while NOAA's own forecasts
-  are free: "Start step 1"; on the branch `feat/forecast-weather`, not merged). `wx_forecast.py` reads the National Weather
+  are free: "Start step 1"; `51842b1` on the branch `feat/forecast-weather`, pushed, not merged). `wx_forecast.py` reads the National Weather
   Service's grid near the US coast and NOAA's global wind and wave models, served by PacIOOS, elsewhere.
   `fetch_environment` asks it for the wind, the sea or both, only where no buoy in reach has reported that half within
   `ENV_STALE_S`; the half says `src: "forecast"`, and the Wind and Sea rows, the rose and playback say so. **A wave height

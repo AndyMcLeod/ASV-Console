@@ -95,7 +95,9 @@ were run again and pass.
 
 **Also corrected.** `README_SIM.md` said the weather is read again every 20 min. `EnvMonitor.POLL_S` is 10 min.
 
-**Where it is.** On the branch `feat/forecast-weather`, cut from `c018f22`. The work was done in a copy of the repository
+**Where it is.** Commit `51842b1` on the branch `feat/forecast-weather`, cut from `c018f22`, and pushed to GitHub. It is
+not merged to master: the operator asked for the commit and the push ("yes"), not for a merge. The hook ran every suite,
+231 of them, and all passed. The work was done in a copy of the repository
 on drive C:, cloned from GitHub, because drive D: was dropping out during the session (below).
 
 **The project's drive is failing, and the operator was told.** Windows marks the SD card the project lives on (drive
