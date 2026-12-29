@@ -208,6 +208,7 @@
     <h3>Targets <span id="a_count" style="color:var(--ink-faint);font-weight:400;"></span></h3>
     <div class="ltab" id="a_list">—</div>
     <div class="vnote" id="a_sensors"></div>
+    <div class="vnote" id="a_credit" style="overflow-wrap:anywhere"></div>
     <div class="vnote" id="a_notice" style="color:#ff9682"></div>
   </div>
   <div class="vcard">
@@ -1487,14 +1488,16 @@ function envWind(env){
   const ids = stnList(w.stations && w.stations.length ? w.stations : env.stations);
   return n2(w.speed_kn, 1) + " kn from " + dirTxt(w.dir_from_deg)
        + (numOr(w.gust_kn) != null ? " · gust " + n2(w.gust_kn, 1) + " kn" + (w.gust_src ? " (" + w.gust_src + ")" : "") : "")
-       + (env.source ? " · " + env.source : "") + (ids ? " · " + ids : "") + fmtAgeS(env.age_s);
+       + (env.source ? " · " + env.source : "") + (ids && w.src !== "forecast" ? " · " + ids : "")
+       + fmtAgeS(w.src === "forecast" ? null : env.age_s);
 }
 function envSea(env){
   const s = env && env.sea;
   if(!s || numOr(s.hs_m) == null) return env && env.enabled === false ? "off" : "—";
   const ids = stnList(s.stations);
   return n2(s.hs_m, 2) + " m / " + (numOr(s.tp_s) != null ? n2(s.tp_s, 1) + " s" : "?") + " from " + dirTxt(s.dir_from_deg)
-       + (s.derived ? " · derived from the wind" : "") + (ids ? " · " + ids : "") + fmtAgeS(env.age_s);
+       + (s.derived ? " · derived from the wind" : "") + (s.src === "forecast" ? " · forecast" : "")
+       + (ids ? " · " + ids : "") + fmtAgeS(s.src === "forecast" ? null : env.age_s);
 }
 function setAt(absT){ return lastBefore(PB.sets, absT); }
 function envSet(x){
@@ -1619,8 +1622,8 @@ function lastBefore(arr, absT){ const i = idxAt(arr, absT); return i >= 0 ? arr[
 function dirTxt(d){ return d==null ? "—" : ((Math.round(d)%360+360)%360)+"°"; }
 function fmtAgeS(s){ if(s==null) return ""; s=Math.round(s); return s<60 ? " · "+s+" s" : s<3600 ? " · "+Math.round(s/60)+" min" : " · "+(s/3600).toFixed(1)+" h"; }
 function fmtWind(env){ const w = env && env.wind; if(!env || env.enabled===false) return env ? "off" : "—";
-  return w && w.speed_kn!=null ? w.speed_kn + " kn @ " + dirTxt(w.dir_from_deg) + fmtAgeS(env.age_s) : (env.ok ? "calm" : (env.note || "—")); }
-function fmtSea(env){ const s = env && env.sea; return s && s.hs_m!=null ? (+s.hs_m).toFixed(2)+" m / "+(s.tp_s!=null? s.tp_s+"s":"?")+" @ "+dirTxt(s.dir_from_deg)+(s.derived?" ~":"") : "—"; }
+  return w && w.speed_kn!=null ? w.speed_kn + " kn @ " + dirTxt(w.dir_from_deg) + (w.src === "forecast" ? " · forecast" : fmtAgeS(env.age_s)) : (env.ok ? "calm" : (env.note || "—")); }
+function fmtSea(env){ const s = env && env.sea; return s && s.hs_m!=null ? (+s.hs_m).toFixed(2)+" m / "+(s.tp_s!=null? s.tp_s+"s":"?")+" @ "+dirTxt(s.dir_from_deg)+(s.derived?" ~":"")+(s.src==="forecast"?" · forecast":"") : "—"; }
 function fmtSet(st){ const set = st && st.env_set_kn, sd = st && st.env_set_deg, crab = st && st.crab_deg;
   return (set!=null && set>0.01) ? (+set).toFixed(2)+" kn @ "+dirTxt(sd)+(crab!=null?" · crab "+(crab>=0?"+":"")+(+crab).toFixed(0)+"°":"") : "—"; }
 function fmtCurrent(c){ if(!c) return "—"; if(!c.ok) return c.note ? "-- ("+String(c.note).slice(0,60)+")" : "--";
@@ -2160,6 +2163,7 @@ function applyAt(ptv){
   $("#a_count").textContent = live.length ? rows.length + " contact(s)" : "";
   setHtml($("#a_list"), rows.length ? rows.slice(0,12).map(r=>`<div${r.old ? ' style="opacity:.55"' : ""}>${escapeHtml(r.text)}</div>`).join("") : (live.length ? "no contacts" : "—"));
   $("#a_sensors").textContent = c.targets.map(sensorText).join(" · ");
+  $("#a_credit").textContent = targetCreditText(c.targets);
   $("#a_notice").textContent = targetNotices(c).join(" · ");
   setHtml($("#h_list"), c.history.length ? c.history.map(h=>`<div><span class="tt">${fmtDur(h.t-T0)}</span>${escapeHtml(h.text||"")}</div>`).join("") : "—");
 
@@ -2254,6 +2258,24 @@ function sensorText(S){
   const h = S.health && typeof S.health === "object" ? Object.keys(S.health).filter(k => S.health[k] && S.health[k].stalled) : [];
   return S.sensor + ": " + (S.stale ? (S.age_s != null ? "no record for " + fmtDur(S.age_s) : "none yet") : S.contacts.length + " held")
        + (S.ok === false && S.note ? " (" + String(S.note).slice(0, 60) + ")" : "") + (h.length ? " · stalled " + h.join(", ") : "");
+}
+
+/** WHOSE DATA THE REPLAYED CONTACTS ARE. A feed may ask for a credit wherever its positions are shown (Open Waters AIS
+ *  does), and the session record keeps the lines it named with each poll (`health[feed].credits`, asv_console.py
+ *  _ais_health), so a replay shows the credit the live chart showed. The lines are shown as the feed gave them: each once,
+ *  and without a line that another begins with, as the live page does (static/js/aiscredit.js creditsShown). "" for a
+ *  record that names none. Written as text, never as markup. */
+function targetCreditText(targets){
+  const lines = [];
+  for(const S of targets || []){
+    const health = S.health && typeof S.health === "object" ? S.health : {};
+    for(const feed of Object.keys(health)){
+      const credits = health[feed] && Array.isArray(health[feed].credits) ? health[feed].credits : [];
+      for(const line of credits) if(typeof line === "string" && line && !lines.includes(line)) lines.push(line);
+    }
+  }
+  const shown = lines.sort().filter(line => !lines.some(other => other !== line && other.startsWith(line)));
+  return shown.length ? "AIS data: " + shown.join(" · ") : "";
 }
 
 // ---- the Runs list (2026-11-05) ------------------------------------------- //

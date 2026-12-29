@@ -587,6 +587,9 @@ const FLOOR = 30;
          "passageAlong", "passageJudge", "passageSummary", "passageLine", "passageGrids", "passageHalfKm", "passageEndsSay", "passagePlanFor", "planPassageNow",
          "drawPassage", "preReadFirstSection"].map(grab).join("\n")
       + "\nlet passagePreRead = null;"
+      // (the forecast along a passage, 2026-12-28, is not in this world: a plan is judged in still water, as one with no
+      //  forecast read is - tests/passage_wx.js drives the page's own planWind and passageSog)
+      + "\nconst planWind = () => null, passageSog = () => null;"
       // (16s: the coarse field home's build beside the planner - the two ask the console for ONE read of the way home)
       + "\nlet coarseHome = {key: null, hf: null, at: 0, tried: null, note: null, busy: false};\n"
       + ["COARSE_HOME_HALF_MIN_KM", "COARSE_HOME_HALF_FRAC", "COARSE_HOME_HALF_MAX_KM", "COARSE_HOME_MAX_TILES"].map((n) => {

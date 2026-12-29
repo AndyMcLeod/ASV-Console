@@ -177,6 +177,23 @@ const rec2d = (log) => new Proxy({}, {
   get: (o, k) => k in o ? o[k] : k === "measureText" ? (() => ({ width: 10 })) : ((...a) => { log.push([k].concat(a)); }),
   set: (o, k, v) => { o[k] = v; return true; } });
 
+// 4b. A FORECAST IS CALLED ONE (2026-12-28), on the Environment card and in the readouts, and claims no buoy and no
+// buoy's age
+const FC_WIND = { speed_kn: 19.4, dir_from_deg: 200, gust_kn: 29.2, gust_src: "forecast", stations: [], src: "forecast" };
+const FC_SEA = { hs_m: 1.5, tp_s: 7, dir_from_deg: 200, stations: [], src: "forecast" };
+const fcLog = (e) => PW.world([{ t: t0, kind: "session_start", argv: ["--sim"] },
+  { t: t0 + 10, kind: "env", full: true, changed: ["env"], blocks: { env: Object.assign({}, ENV0, e) } }]).fn.cardsAt(t0 + 70);
+const fcAll = fcLog({ source: "forecast", station: null, stations: [], obs_t: null, wind: FC_WIND, sea: FC_SEA });
+const fcSea = fcLog({ sea: FC_SEA }), fcWind = fcLog({ source: "forecast", wind: FC_WIND });
+check("4b. playback says forecast for a wind or a sea that was one, and gives it no station and no buoy's age; the half the "
+      + "buoys measured keeps its own",
+      () => fcAll.envCard.wind === "19.4 kn from 200° · gust 29.2 kn (forecast) · forecast"
+            && fcAll.envCard.sea === "1.50 m / 7.0 s from 200° · forecast"
+            && fcAll.wind === "19.4 kn @ 200° · forecast" && fcAll.sea === "1.50 m / 7s @ 200° · forecast"
+            && fcSea.envCard.wind.endsWith(" · buoy · 51201 · 11 min") && fcSea.envCard.sea.endsWith(" · forecast")
+            && fcWind.envCard.wind === fcAll.envCard.wind && fcWind.envCard.sea === "0.80 m / 7.0 s from 290° · 51201 · 11 min",
+      () => JSON.stringify([fcAll.envCard.wind, fcAll.envCard.sea, fcAll.wind, fcAll.sea, fcSea.envCard.wind, fcWind.envCard.sea]));
+
 // 10. A GONE READING IS A GAP (review 2026-11-05: only readings were pushed, so a switched-off environment drew its last
 // value to the end of the recording beside a card that said off)
 const ENVON = (kn) => ({ ok: true, enabled: true, source: "buoy", wind: { speed_kn: kn, dir_from_deg: 300 } });

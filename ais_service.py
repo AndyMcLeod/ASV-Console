@@ -35,8 +35,11 @@
 #          carries its time and is flushed, and a parent that starts it hands
 #          its log's path, opened and closed for each line. tests/ais_sources.py.
 #       5. The stall's reconnects back off (STALL_RETRY_MAX_S, stall_wait) and the
-#          heartbeat box (--heartbeat, AisstreamSource._sort) (2026-12-21).
+#          heartbeat box (--heartbeat, AreaFeed._sort) (2026-12-21).
 #          tests/ais_stall.py.
+#       6. The Open Waters source (OpenwatersSource, AreaFeed, WSRefused), which
+#          `auto` picks, and the credit lines it serves (2026-12-28).
+#          tests/ais_openwaters.py.
 #
 # ⚠⚠ AND THAT CHECK HAD BEEN LYING BY OMISSION UNTIL 2026-09-21. `vendor.py
 # --check` prints the first differing line of a drifted copy; a Windows console
@@ -112,10 +115,15 @@ Sources (enable any combination with --source, comma-separated — every enabled
 source merges into ONE vessel registry, so the console always reads a single
 combined picture with per-vessel provenance):
 
+  * openwaters   Open Waters AIS (openwaters.io/ais) real-time WebSocket feed — keyless.
+                 Volunteer receivers and open government feeds, so it covers the water
+                 a receiver of its network hears. Subscribed by area: it needs --bbox.
+                 Each report's credit line is served in `sources` for the console to show.
   * digitraffic  Finland/Fintraffic open REST feed (meri.digitraffic.fi) — keyless,
                  real live vessels in Finnish/Baltic waters. CC BY 4.0.
-  * aisstream    aisstream.io global real-time WebSocket feed — needs a FREE API key
-                 (--aisstream-key or $AISSTREAM_KEY). Covers US waters (Erie, Lewes).
+  * aisstream    aisstream.io real-time WebSocket feed — needs an API key
+                 (--aisstream-key or $AISSTREAM_KEY). Its service says it closes on
+                 31 December 2026 and issues no new keys.
   * aishub       AISHub member pool (data.aishub.net) — HTTP poll, ≥65 s interval
                  (their hard limit is one request/minute). Needs a MEMBER username
                  (--aishub-user or $AISHUB_USER); membership is earned by
@@ -127,14 +135,17 @@ combined picture with per-vessel provenance):
                  (Options > Connections > add Network/TCP connection, Output
                  enabled, port 10110) — we connect and decode what it serves.
 
-Run (zero-config): set an aisstream key up ONCE, then just start it:
-  setx AISSTREAM_KEY YOUR_FREE_KEY      # one-time, machine-wide (or: echo KEY > ais_key.txt)
-  python ais_service.py                 # --source auto: aisstream if a key exists, else digitraffic
+Run (zero-config): give it the area, and it reads Open Waters with no key:
+  python ais_service.py --bbox=-75.6,38.4,-74.6,39.2   # --source auto: openwaters over the area
+  python ais_service.py                                # no area: auto is digitraffic (Finland / Baltic)
+
+Open Waters asks every client to say where its operator can be reached. Set that once:
+  setx AIS_CONTACT https://example.org/my-boat         # a URL or an email address (or: --contact)
 
 Or pick sources explicitly (all of these merge):
-  python ais_service.py --source aisstream,nmea --nmea udp:10110 --nmea udp:10111
-  python ais_service.py --source aisstream,opencpn --opencpn-port 10110
-  python ais_service.py --source aishub --aishub-user AH_USER --bbox -75.6,38.4,-74.6,39.2
+  python ais_service.py --source openwaters,nmea --bbox=-75.6,38.4,-74.6,39.2 --nmea udp:10110 --nmea udp:10111
+  python ais_service.py --source openwaters,opencpn --bbox=-75.6,38.4,-74.6,39.2 --opencpn-port 10110
+  python ais_service.py --source aishub --aishub-user AH_USER --bbox=-75.6,38.4,-74.6,39.2
 
 Query (what the console does):
   GET /vessels?bbox=W,S,E,N[&max=N]   -> {"ok":true,"count":..,"vessels":[..],"sources":{..}}
@@ -151,6 +162,7 @@ import gzip
 import json
 import math
 import os
+import re
 import socket
 import ssl
 import struct
@@ -198,6 +210,8 @@ STALL_PAUSE_S = 1.0     # the pause before that reconnect - not the error backof
 # subscription asked of the far end, and the feed did not come back sooner for them. Each reconnect now waits twice the
 # last (stall_wait): 60, 120, 240, 480 s, then 900 s for as long as it lasts. A vessel report starts it over at 60 s.
 STALL_RETRY_MAX_S = 900.0
+# A source's error note is cut at this many characters (Source._err): it is one line of the AIS card's status.
+NOTE_MAX_CHARS = 200
 # THE HEARTBEAT (the same item). The subscription also covers a box of busy water near the operating area (--heartbeat),
 # so a feed that has stopped can be told from a sea with nothing in it: a report from the heartbeat box is a vessel report
 # on the data clock, so a live feed over an empty operating area is never `stalled`. A vessel heard ONLY in the heartbeat
@@ -276,7 +290,7 @@ class Registry:
     #: travel. At equal rank the FRESHER position wins (the freshness test in update), so a late AISHub report can still
     #: never walk a live track backwards, and AISHub carries her wherever the receiver cannot hear her.
     PRIORITY = {"aishub": 30, "nmea": 30, "opencpn": 30, "aisstream": 10,
-                "digitraffic": 10}
+                "digitraffic": 10, "openwaters": 10}
 
     #: How long the primary holds a vessel without reporting before a
     #: lower-priority feed may move it. A primary that stops must not freeze the
@@ -514,7 +528,7 @@ class Source(threading.Thread):
 
     def _err(self, note):
         # an error is its own state (the card says "feed error"): not a connected feed that is merely dry
-        self.status.update(state="error", note=str(note)[:200], updated=time.time(), stalled=False)
+        self.status.update(state="error", note=str(note)[:NOTE_MAX_CHARS], updated=time.time(), stalled=False)
 
     def _report(self, mmsi, **fields):
         self.reg.update(mmsi, self.name, **fields)
@@ -674,32 +688,32 @@ def _frame_error(raw):
     return str(err)[:160] if err else None
 
 
-class AisstreamSource(Source):
-    name = "aisstream"
-    URL = "wss://stream.aisstream.io/v0/stream"
-    # The socket's read timeout: how often a QUIET connection is looked at (stall_check). It was 30 s, which would have
-    # made "a minute" anything up to ninety seconds. A timeout mid-frame keeps the bytes read (WSClient._recv_exact).
-    READ_S = 10.0
+#: The whole world as a box (W, S, E, N): what an area feed asks for when it is given no operating box.
+WORLD_BOX = (-180.0, -90.0, 180.0, 90.0)
 
-    def __init__(self, reg, key, bbox=None, heartbeat=None, heartbeat_name=None):
+
+class AreaFeed(Source):
+    """A push feed that is subscribed to by area: the operating box, and the heartbeat's box beside it.
+
+    THE OPERATING BOX (W, S, E, N; None: the world) is where a reported vessel is traffic. THE HEARTBEAT'S is a box of
+    busy water near it (--heartbeat): a report there tells that the feed is alive, so a feed that has stopped can be
+    told from a sea with nothing in it. A vessel heard only in the heartbeat box is counted and is never traffic."""
+
+    def __init__(self, reg, bbox=None, heartbeat=None, heartbeat_name=None):
         super().__init__(reg)
-        self.key = key
-        # aisstream wants [[[lat_min,lon_min],[lat_max,lon_max]]]; default = world
-        if bbox:
-            self.boxes = [[[bbox[1], bbox[0]], [bbox[3], bbox[2]]]]
-        else:
-            self.boxes = [[[-90.0, -180.0], [90.0, 180.0]]]
-        # THE OPERATING BOX (W,S,E,N; None: the world) - a vessel reported in it is traffic - and THE HEARTBEAT'S, a box
-        # of busy water near it (--heartbeat): a report there tells the feed is alive. It is subscribed to as a second box
-        # unless the operating box already holds it whole.
         self.area = tuple(float(x) for x in bbox) if bbox else None
         self.heartbeat = tuple(float(x) for x in heartbeat) if heartbeat else None
         if self.heartbeat:
-            if not (self.area is None or _box_holds(self.area, self.heartbeat)):
-                hb = self.heartbeat
-                self.boxes.append([[hb[1], hb[0]], [hb[3], hb[2]]])
             self.status["heartbeat"] = {"name": heartbeat_name or "the heartbeat box", "box": list(self.heartbeat),
                                         "reports": 0, "last": 0}
+
+    def asked_boxes(self):
+        """The boxes (W, S, E, N) this feed subscribes to: the operating box (the world when there is none), and the
+        heartbeat's as a second box unless the operating box already holds it whole."""
+        boxes = [self.area or WORLD_BOX]
+        if self.heartbeat and not (self.area is None or _box_holds(self.area, self.heartbeat)):
+            boxes.append(self.heartbeat)
+        return boxes
 
     def _sort(self, lat, lon):
         """Where a report came from: "traffic" (the operating box, or nowhere known), "heartbeat" (the heartbeat box and the
@@ -713,6 +727,20 @@ class AisstreamSource(Source):
         hb = self.status["heartbeat"]
         hb["reports"] += 1
         hb["last"] = now
+
+
+class AisstreamSource(AreaFeed):
+    name = "aisstream"
+    URL = "wss://stream.aisstream.io/v0/stream"
+    # The socket's read timeout: how often a QUIET connection is looked at (stall_check). It was 30 s, which would have
+    # made "a minute" anything up to ninety seconds. A timeout mid-frame keeps the bytes read (WSClient._recv_exact).
+    READ_S = 10.0
+
+    def __init__(self, reg, key, bbox=None, heartbeat=None, heartbeat_name=None):
+        super().__init__(reg, bbox=bbox, heartbeat=heartbeat, heartbeat_name=heartbeat_name)
+        self.key = key
+        # aisstream wants each box as [[lat_min, lon_min], [lat_max, lon_max]]
+        self.boxes = [[[b[1], b[0]], [b[3], b[2]]] for b in self.asked_boxes()]
 
     def run(self):
         backoff = 2.0
@@ -854,6 +882,355 @@ class AisstreamSource(Source):
             self._report(mmsi, lat=lat, lon=lon, sog=sog, cog=cog, heading=hdg,
                          nav=nav, name=name, type=shiptype, **static)
         self.status["updated"] = time.time()
+
+
+# --------------------------------------------------------------------------- #
+#  Source: Open Waters AIS — volunteer receivers and open feeds, no key        #
+# --------------------------------------------------------------------------- #
+class OpenwatersSource(AreaFeed):
+    """Open Waters AIS: a network of volunteer receivers and open government feeds, read from its WebSocket stream.
+
+    It needs no key. The protocol is the one its API reference publishes (https://openwaters.io/api/ais/, "Real-time
+    events over WebSocket"). This source sends one `subscribe` frame naming its boxes, each
+    [minLat, minLon, maxLat, maxLon]. The far end answers with a `welcome` frame (the limits of the connection), then
+    with one `event` frame for each AIS message heard in a box, and with an `error` frame when it refuses what was
+    asked. An event's `msg_type` and `message` use the same names as aisstream's messages, so the particulars are
+    read by the same function (_static_from_aisstream).
+
+    THREE THINGS SET IT APART FROM THE OTHER PUSH FEEDS, and each is handled in _event.
+
+    1. An event carries the time its message was transmitted (`time`), so a position is aged from the report and not
+       from when this service heard it. That matters twice over here. The subscription asks for a snapshot, which
+       replays the last known state of every vessel in the boxes: positions up to 30 minutes old. And the network
+       relays AISHub's periodic snapshot, whose positions are minutes old when they arrive (measured on New York
+       Harbor and the Gulf of Maine: 28 to 348 s, a median of 87 s). A position whose time cannot be read is not
+       taken at all, because stamping it as just heard could place a vessel under way where she was half an hour ago.
+
+    2. A replay is not news. Every reconnect replays the same states, so the data clock (the one the stall check
+       reads) is stamped only by an event newer than the newest already heard from that vessel. A feed whose live
+       flow has stopped therefore stays stalled through its reconnects, and one that has come back is seen at once.
+
+    3. Every event names the credit line of its source (`attribution`). The terms of use ask that the credit be shown
+       wherever the data is (https://openwaters.io/terms/, https://openwaters.io/ais/faq/license/), so the lines of
+       the positions this source holds are served in its status (`credits`) for the console to show.
+
+    The connection is made without a token, which its documentation calls the anonymous tier: at the time of writing 2
+    streams for each network address, 20 messages a second, and 100 square degrees of subscribed area. The limits in
+    force arrive in the welcome frame, and the far end is the judge of them: a refused subscription is said in its
+    own words. A token would raise them, and none is read here."""
+
+    name = "openwaters"
+    URL = "wss://ais.openwaters.io/v1/stream"
+    READ_S = 10.0                   # the socket's read timeout: how often a quiet connection is looked at (stall_check)
+    #: The wait before a connection that failed or was closed is made again: this long first, then twice the last, up
+    #: to the maximum. It starts over when an event arrives. The far end allows 10 connections a minute for each
+    #: address and penalizes a client that keeps asking past its refusals, so the wait never starts shorter than this.
+    BACKOFF_MIN_S = 5.0
+    BACKOFF_MAX_S = 60.0
+    #: The wait after a REFUSAL (an HTTP status in place of the connection, an `error` frame, or a close for policy)
+    #: when the far end names none itself: a refusal does not heal by asking again at once.
+    REFUSED_WAIT_S = 60.0
+    REFUSED_WAIT_MAX_S = 900.0
+    RETRY_AFTER_MAX_S = 86400.0     # the longest Retry-After that is honored whole (its longest penalty is a day)
+    #: An event older than this is never news, and a vessel not heard from for this long is forgotten by the news rule.
+    #: The two are one number so that forgetting her cannot make an old replayed state read as news again.
+    NEWS_HORIZON_S = 3600.0
+    #: A credit line stands for as long as a position that carried it can still be served: the registry keeps a moored
+    #: vessel for STATIONARY_TTL after her last report.
+    CREDIT_HOLD_S = STATIONARY_TTL
+    CREDITS_MAX = 8                 # credit lines held at once: the far end names one for each kind of source
+    #: The network's own credit line, in the words its stream uses for its volunteer receivers. A taken position whose
+    #: event names no credit is credited with it, so that nothing from this feed is ever shown uncredited.
+    NETWORK_CREDIT = "Open Waters AIS (https://openwaters.io/ais/)"
+    #: The messages that carry a vessel's own position (ITU-R M.1371 messages 1 to 3, 18 and 19). Message 27, the
+    #: long-range broadcast, is left out: its position is rounded to a tenth of a minute and its speed and course use
+    #: other "not available" codes.
+    POSITION_TYPES = ("PositionReport", "StandardClassBPositionReport", "ExtendedClassBPositionReport")
+    #: The messages that carry her particulars and no position of their own (messages 5 and 24).
+    STATIC_TYPES = ("ShipStaticData", "StaticDataReport")
+
+    def __init__(self, reg, bbox=None, heartbeat=None, heartbeat_name=None, contact=None):
+        super().__init__(reg, bbox=bbox, heartbeat=heartbeat, heartbeat_name=heartbeat_name)
+        self.contact = _clean_contact(contact)
+        self.user_agent = _user_agent(self.contact)
+        self._newest = {}               # MMSI -> the time of the newest event heard from her (the news rule)
+        self._tidied_at = 0.0           # when the news rule's memory and the credit lines were last gone over
+        self._credit_at = {}            # credit line -> the time of the newest position taken that carried it
+        self._limits = {}               # the connection's limits, as the welcome frame gave them
+        self._refusal = None            # what the far end said when it refused this connection's subscription
+        # `credits`: the credit lines of the positions held, for whoever shows them. `untimed`: position reports
+        # whose time could not be read, and so were not taken. `closes`: connections the far end has closed.
+        self.status.update(credits=[], untimed=0, closes=0)
+
+    # -- what is asked for ------------------------------------------------------------------------------------------
+    def subscription(self):
+        """The `subscribe` frame: every asked box as [minLat, minLon, maxLat, maxLon], and the snapshot, so the card
+        fills with the last known state of the area at once and not one vessel at a time as each next reports."""
+        return {"type": "subscribe", "snapshot": True,
+                "bbox": [[box[1], box[0], box[3], box[2]] for box in self.asked_boxes()]}
+
+    def asked_area(self):
+        """The area asked for in square degrees, as the far end counts it: a box of 20 by 20 degrees is 400."""
+        return sum((box[2] - box[0]) * (box[3] - box[1]) for box in self.asked_boxes())
+
+    # -- one frame --------------------------------------------------------------------------------------------------
+    def _frame(self, raw, now=None):
+        """One text frame from the far end. Returns its kind - "event", "welcome" or "error" - or None for anything
+        else, which is passed by."""
+        try:
+            frame = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(frame, dict):
+            return None
+        kind = frame.get("type")
+        if kind == "event":
+            self._event(frame, now)
+            return "event"
+        if kind == "welcome":
+            # Only the limits are kept. The frame also names this connection (`sub`), which for a connection without
+            # a token is the network address it came from, and that is written nowhere.
+            limits = frame.get("limits")
+            self._limits = limits if isinstance(limits, dict) else {}
+            return "welcome"
+        if kind == "error":
+            self._refusal = self._refusal_words(frame.get("error"))
+            return "error"
+        return None
+
+    def _refusal_words(self, said):
+        """The far end's own words for a refused subscription, on one line."""
+        return " ".join(str(said or "the subscription was refused").split())[:160]
+
+    def _area_words(self):
+        """The two numbers that explain the commonest refusal - a subscription that asks for more area than the
+        connection is allowed - or nothing where the area asked is within the limit the welcome frame gave."""
+        cap = self._limits.get("area")
+        asked = self.asked_area()
+        if isinstance(cap, (int, float)) and not isinstance(cap, bool) and asked > cap:
+            return " - the subscription asks for %.0f square degrees and this connection allows %g" % (asked, cap)
+        return ""
+
+    @staticmethod
+    def _refusal_note(before, theirs, after):
+        """A refusal's status note: `before` and `after` are this service's own words, `theirs` the far end's.
+
+        A note is cut at NOTE_MAX_CHARS (Source._err). The words an operator can act on are this service's - the wait
+        before the next try, the numbers that explain the refusal, what to set - so it is the far end's words that are
+        cut to the room left, and never those."""
+        room = NOTE_MAX_CHARS - len("openwaters: ") - len(before) - len(after)
+        return "openwaters: " + before + (theirs or "")[:max(0, room)] + after
+
+    def _event(self, event, now=None):
+        """One `event` frame: a vessel's position report or her particulars, merged into the registry. Returns True
+        when it was one of those, and False for everything else the stream carries (a base station, an aid to
+        navigation, a message its decoder marked as not valid), which is passed by."""
+        now = time.time() if now is None else now
+        message_type = event.get("msg_type")
+        positional = message_type in self.POSITION_TYPES
+        if not positional and message_type not in self.STATIC_TYPES:
+            return False
+        mmsi = event.get("mmsi")
+        if isinstance(mmsi, bool) or not isinstance(mmsi, int) or mmsi <= 0:
+            return False
+        body = event.get("message")
+        if not isinstance(body, dict) or body.get("Valid") is False:
+            return False
+        when = _rfc3339_time(event.get("time"))
+        if when is not None:
+            when = min(when, now)       # a far clock running fast is now: a time ahead would hold off what follows it
+        lat = lon = sog = cog = heading = nav = name = ship_type = None
+        particulars = {}
+        if positional:
+            # HER POSITION IS THE MESSAGE'S OWN. The event's top-level lat and lon are the network's last known
+            # position for her, and where `position_at` is present they come from an earlier message. They are read
+            # only when a frame was rebuilt without the message's own coordinates, and never when they are another
+            # message's.
+            lat, lon = _lat_lon(body.get("Latitude"), body.get("Longitude"))
+            if lat is None and "position_at" not in event:
+                lat, lon = _lat_lon(event.get("lat"), event.get("lon"))
+            sog = _num(body.get("Sog"), 102.3)
+            cog = _num(body.get("Cog"), 360.0)
+            heading = _num(body.get("TrueHeading"), 511)
+            nav = body.get("NavigationalStatus")
+            if message_type == "ExtendedClassBPositionReport":      # message 19 carries her particulars as well
+                name = _ais_text(body.get("Name"))
+                ship_type = body.get("Type") or None
+                dimension = body.get("Dimension") if isinstance(body.get("Dimension"), dict) else {}
+                particulars.update(_dims(dimension.get("A"), dimension.get("B"), dimension.get("C"), dimension.get("D")))
+            if lat is not None and when is None:
+                # NO TIME, NO POSITION. Counted, and said in the status, so an empty card has its reason beside it.
+                self.status["untimed"] += 1
+                lat = lon = None
+        elif message_type == "ShipStaticData":
+            name = _ais_text(body.get("Name"))
+            ship_type = body.get("Type") or None                    # 0 is "not available", and must not clear a known type
+            particulars.update(_static_from_aisstream(body))
+        else:
+            name, ship_type, particulars = _static_from_class_b(body)
+
+        # WHERE SHE WAS HEARD decides whether she is traffic (the heartbeat): her own report's place, else the
+        # network's last known position for her - read for that alone, never taken as her position.
+        heard_at = (lat, lon) if lat is not None else _lat_lon(event.get("lat"), event.get("lon"))
+        place = self._sort(*heard_at)
+
+        # THE NEWS RULE: only an event newer than the newest already heard from her stamps the data clock and the
+        # heartbeat's. A replayed state is merged below like any other report, and proves nothing about the feed.
+        if when is not None and when > self._newest.get(mmsi, now - self.NEWS_HORIZON_S):
+            self._newest[mmsi] = when
+            if place != "traffic":
+                self._heartbeat_heard(now)
+            self._heard(now)
+
+        if place != "heartbeat only":   # a vessel heard only in the heartbeat box is not traffic: no registry holds her
+            self.reg.update(mmsi, self.name, pos_time=when if lat is not None else None, lat=lat, lon=lon, sog=sog,
+                            cog=cog, heading=heading, nav=nav, name=name, type=ship_type, **particulars)
+            self.status["reports"] += 1
+            if lat is not None:
+                self._credit(event.get("attribution"), when, now)
+        self.status["updated"] = now
+        return True
+
+    # -- the credit lines -------------------------------------------------------------------------------------------
+    def _credit(self, line, when, now):
+        """Note the credit line a taken position carried. The line is the far end's text, so it is kept as one line of
+        printable characters of a bounded length, and only CREDITS_MAX of them are held. Where the event named none,
+        the position is credited to the network itself (NETWORK_CREDIT)."""
+        line = line if isinstance(line, str) else ""
+        line = " ".join("".join(ch if ch.isprintable() else " " for ch in line).split())[:300]
+        if not line:
+            line = self.NETWORK_CREDIT
+        if line not in self._credit_at and len(self._credit_at) >= self.CREDITS_MAX:
+            del self._credit_at[min(self._credit_at, key=self._credit_at.get)]     # the one longest unused makes room
+        self._credit_at[line] = max(when, self._credit_at.get(line, 0.0))
+        self._credits_now(now)
+
+    def _credits_now(self, now):
+        """Serve the credit lines of the positions that can still be on the card (CREDIT_HOLD_S)."""
+        self._credit_at = {line: t for line, t in self._credit_at.items() if now - t <= self.CREDIT_HOLD_S}
+        lines = _credit_lines(self._credit_at)
+        if lines != self.status["credits"]:
+            self.status["credits"] = lines
+
+    def _tidy(self, now=None):
+        """Once a minute: forget the vessels the news rule no longer needs, and let a credit line lapse."""
+        now = time.time() if now is None else now
+        if now - self._tidied_at < 60.0:
+            return
+        self._tidied_at = now
+        self._newest = {mmsi: t for mmsi, t in self._newest.items() if now - t <= self.NEWS_HORIZON_S}
+        self._credits_now(now)
+
+    # -- the connection ---------------------------------------------------------------------------------------------
+    def _quiet_note(self):
+        """What a connected feed says of itself while no frame is arriving."""
+        if self.status["untimed"]:
+            return ("connected; %d position report(s) carried a time this service could not read, and were not taken"
+                    % self.status["untimed"])
+        return "connected; no vessels reporting in this area yet"
+
+    def _handshake_words(self, refused, wait):
+        """This service's own words round a connection the far end answered with an HTTP status: the status before
+        what it said, and after it the wait and - where no contact is set and it turned the client away (403) - what
+        to set, because its User-Agent policy asks every client for a contact."""
+        before = "the connection was refused (%s)" % (refused.status if refused.status else "no status")
+        if refused.said:
+            before += " - "
+        after = " - trying again in %.0f s" % wait
+        if refused.status == 403 and not self.contact:
+            after += ". Set a contact: AIS_CONTACT, or --ais-contact on the console (--contact here)"
+        return before, after
+
+    def run(self):
+        backoff = self.BACKOFF_MIN_S
+        refused_wait = self.REFUSED_WAIT_S
+        while True:
+            ws = None
+            forced = False              # this connection was dropped because it was dry (stall_check), not because it failed
+            wait = None                 # how long before the next connection; None: the backoff
+            self._refusal = None
+            try:
+                ws = WSClient(self.URL, timeout=self.READ_S, headers={"User-Agent": self.user_agent})
+                ws.connect()
+                ws.send_text(json.dumps(self.subscription()))
+                self._ok("connected")
+                self._connected()
+                self.stall_check()      # a connection remade for a stall still says so: "connected" alone would hide it
+                heard_here = False      # has this connection brought an event yet
+                while True:
+                    try:
+                        raw = ws.recv_text()
+                    except (socket.timeout, TimeoutError):
+                        # A quiet box is not an error: the connection is held, and looked at (stall_check).
+                        self._tidy()
+                        self._ok(self._quiet_note())
+                        if self.stall_check() == "reconnect":
+                            forced = True
+                            break
+                        continue
+                    if raw is None:
+                        # THE FAR END CLOSED IT. A close for policy (1008) is its word for a refusal - too many
+                        # connections from this address, or a client that could not keep up - and is the feed's
+                        # error. Any other close is a connection to make again, with its reason kept in the note.
+                        code = getattr(ws, "close_code", None)
+                        reason = getattr(ws, "close_reason", "") or ""
+                        said = ("%s %s" % (code, reason)).strip() if code is not None else "no reason given"
+                        self.status["closes"] += 1
+                        if code == 1008:
+                            wait, refused_wait = refused_wait, min(self.REFUSED_WAIT_MAX_S, refused_wait * 2)
+                            self._err(self._refusal_note("closed the connection (", said,
+                                                         ") - trying again in %.0f s" % wait))
+                        else:
+                            self.status["note"] = "the far end closed the connection (%s) - connecting again" % said
+                        _say("[ais] openwaters: the far end closed the connection (%s; %d so far)"
+                             % (said, self.status["closes"]))
+                        break
+                    kind = self._frame(raw)
+                    if kind == "error":
+                        # THE SUBSCRIPTION WAS REFUSED, in the far end's own words. It leaves the connection open and
+                        # sends nothing on it, so the connection is given up and asked for again later.
+                        wait, refused_wait = refused_wait, min(self.REFUSED_WAIT_MAX_S, refused_wait * 2)
+                        after = self._area_words() + " - trying again in %.0f s" % wait
+                        self._err(self._refusal_note("", self._refusal, after))
+                        _say("[ais] openwaters: " + self._refusal + after)      # the log holds its words whole
+                        break
+                    if kind == "event":
+                        if not heard_here:          # data is flowing: the next failure starts its waits over
+                            heard_here = True
+                            backoff, refused_wait = self.BACKOFF_MIN_S, self.REFUSED_WAIT_S
+                        self._ok("connected")
+                        self._tidy()
+                    # a frame that carried no news (a replayed state, a welcome) does not populate the card either
+                    if self.stall_check() == "reconnect":
+                        forced = True
+                        break
+            except WSRefused as refused:
+                # AN HTTP STATUS IN PLACE OF THE CONNECTION: a rate limit (429), or a client it turns away. Its
+                # Retry-After is honored whole, because asking again sooner is what its penalties are for.
+                if refused.retry_after is not None:
+                    wait = min(self.RETRY_AFTER_MAX_S, max(refused.retry_after, self.BACKOFF_MIN_S))
+                else:
+                    wait = refused_wait
+                refused_wait = min(self.REFUSED_WAIT_MAX_S, refused_wait * 2)
+                before, after = self._handshake_words(refused, wait)
+                self._err(self._refusal_note(before, refused.said, after))
+                _say("[ais] openwaters: " + before + refused.said + after)      # the log holds its words whole
+            except Exception as e:
+                self._err(e)
+            finally:
+                # THE OLD SOCKET IS CLOSED BEFORE THE NEXT IS MADE: the far end counts the streams an address holds
+                close = getattr(ws, "close", None)
+                if close:
+                    try:
+                        close()
+                    except Exception:
+                        pass
+            if forced:
+                time.sleep(STALL_PAUSE_S)
+                continue
+            if wait is None:
+                wait, backoff = backoff, min(self.BACKOFF_MAX_S, backoff * 2)
+            time.sleep(wait)
 
 
 # --------------------------------------------------------------------------- #
@@ -1445,8 +1822,25 @@ class AishubSource(Source):
 # --------------------------------------------------------------------------- #
 #  Minimal RFC-6455 WebSocket client (stdlib only)                            #
 # --------------------------------------------------------------------------- #
+class WSRefused(IOError):
+    """The far end answered the opening handshake with an HTTP status instead of taking the connection.
+
+    `status` is that status (429 for a rate limit), `retry_after` the seconds its Retry-After header asks the caller
+    to wait (None when it sent none), and `said` the start of the body, which a service uses to say which limit
+    refused the connection. An IOError, so a caller that catches every failure the same way still does."""
+
+    def __init__(self, status_line, status=None, retry_after=None, said=""):
+        text = "ws handshake failed: " + status_line
+        if said:
+            text += " - " + said
+        super().__init__(text)
+        self.status = status
+        self.retry_after = retry_after
+        self.said = said
+
+
 class WSClient:
-    def __init__(self, url, timeout=30):
+    def __init__(self, url, timeout=30, headers=None):
         if not url.startswith("wss://"):
             raise ValueError("only wss:// supported")
         rest = url[6:]
@@ -1455,17 +1849,25 @@ class WSClient:
         self.port = int(host.split(":")[1]) if ":" in host else 443
         self.path = "/" + path
         self.timeout = timeout
+        # Extra request headers for the opening handshake (a User-Agent, for a service that asks who is calling).
+        # A line break in a value would end the header and start another, so none is ever sent.
+        self.headers = {str(k): str(v).replace("\r", " ").replace("\n", " ") for k, v in (headers or {}).items()}
         self.sock = None
         self._buf = b""
+        # WHY THE FAR END CLOSED, when it said: the code and the reason of its close frame (RFC 6455 section 5.5.1).
+        # recv_text still answers None for a close, as it always did; a caller that wants the reason reads these.
+        self.close_code = None
+        self.close_reason = ""
 
     def connect(self):
         raw = socket.create_connection((self.host, self.port), self.timeout)
         ctx = ssl.create_default_context()
         self.sock = ctx.wrap_socket(raw, server_hostname=self.host)
         key = base64.b64encode(os.urandom(16)).decode()
-        req = ("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
+        extra = "".join("%s: %s\r\n" % (k, v) for k, v in self.headers.items())
+        req = ("GET %s HTTP/1.1\r\nHost: %s\r\n%sUpgrade: websocket\r\n"
                "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
-               "Sec-WebSocket-Version: 13\r\n\r\n") % (self.path, self.host, key)
+               "Sec-WebSocket-Version: 13\r\n\r\n") % (self.path, self.host, extra, key)
         self.sock.sendall(req.encode())
         # read until end of headers
         hdr = b""
@@ -1475,8 +1877,28 @@ class WSClient:
                 raise IOError("ws handshake closed")
             hdr += chunk
         head, _, self._buf = hdr.partition(b"\r\n\r\n")
-        if b" 101 " not in head.split(b"\r\n", 1)[0]:
-            raise IOError("ws handshake failed: " + head.split(b"\r\n", 1)[0].decode("latin1"))
+        status_line = head.split(b"\r\n", 1)[0].decode("latin1")
+        if " 101 " not in status_line + " ":
+            raise self._refused(status_line, head, self._buf)
+
+    @staticmethod
+    def _refused(status_line, head, body):
+        """The WSRefused for a handshake answered with `status_line`: its status, its Retry-After and what it said."""
+        parts = status_line.split(" ")
+        try:
+            status = int(parts[1])
+        except (IndexError, ValueError):
+            status = None
+        retry_after = None
+        for line in head.split(b"\r\n")[1:]:
+            name, _, value = line.decode("latin1").partition(":")
+            if name.strip().lower() == "retry-after":
+                try:
+                    retry_after = max(0.0, float(value.strip()))
+                except ValueError:
+                    retry_after = None      # an HTTP date: not a count of seconds, so the caller's own wait stands
+        said = " ".join(body.decode("utf-8", "replace").split())[:160]
+        return WSRefused(status_line, status=status, retry_after=retry_after, said=said)
 
     def _recv_exact(self, n):
         while len(self._buf) < n:
@@ -1549,7 +1971,10 @@ class WSClient:
                 return None
             if mask:
                 payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-            if opcode == 0x8:               # close
+            if opcode == 0x8:               # close: its code and reason are kept for whoever asks why
+                if len(payload) >= 2:
+                    self.close_code = struct.unpack(">H", payload[:2])[0]
+                    self.close_reason = payload[2:].decode("utf-8", "replace")[:120]
                 return None
             if opcode == 0x9:               # ping -> pong
                 self._send_frame(0xA, payload)
@@ -1656,6 +2081,95 @@ def _static_from_aisstream(body):
         out["eta"] = "%02d-%02d %02d:%02d" % (eta.get("Month") or 0, eta.get("Day") or 0,
                                               eta.get("Hour") or 0, eta.get("Minute") or 0)
     return out
+
+
+def _static_from_class_b(body):
+    """(name, ship type, particulars) out of a Class B static data report, AIS message 24.
+
+    The message comes in two parts, and a vessel sends them separately: part A carries her name, part B her type, call
+    sign and dimensions. The decoded body holds both as `ReportA` and `ReportB`, each with a `Valid` flag that says
+    which part this message was, so only the valid one is read. The field names are those of the published message
+    definition the Open Waters stream uses (go-ais; https://openwaters.io/api/ais/)."""
+    report_a = body.get("ReportA") if isinstance(body.get("ReportA"), dict) else {}
+    report_b = body.get("ReportB") if isinstance(body.get("ReportB"), dict) else {}
+    name = _ais_text(report_a.get("Name")) if report_a.get("Valid") else None
+    ship_type = None
+    particulars = {}
+    if report_b.get("Valid"):
+        ship_type = report_b.get("ShipType") or None            # 0 is "not available"
+        dimension = report_b.get("Dimension") if isinstance(report_b.get("Dimension"), dict) else {}
+        particulars.update(_dims(dimension.get("A"), dimension.get("B"), dimension.get("C"), dimension.get("D")))
+        call_sign = _ais_text(report_b.get("CallSign"))
+        if call_sign:
+            particulars["callsign"] = call_sign
+    return name, ship_type, particulars
+
+
+#: An RFC 3339 time as the Open Waters stream writes it: a date, "T", a time of day with an optional fraction of any
+#: length, and a zone - "Z" or an offset. A time with no zone is not matched: nothing says which clock it was read on.
+_RFC3339 = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?([Zz]|[+-]\d{2}:\d{2})$")
+
+
+def _rfc3339_time(text):
+    """An RFC 3339 time ('2026-12-29T02:11:32Z', '2026-12-29T02:01:08.657952243Z', '...+01:00') as epoch seconds, or
+    None for anything that is not one. Written out by hand because the fraction runs to nanoseconds, which the
+    standard library's own parser does not take on every Python this service runs on."""
+    match = _RFC3339.match(text) if isinstance(text, str) else None
+    if not match:
+        return None
+    year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+    try:
+        if not (1 <= day <= calendar.monthrange(year, month)[1]) or hour > 23 or minute > 59 or second > 60:
+            return None
+        whole_seconds = calendar.timegm((year, month, day, hour, minute, second, 0, 0, 0))
+    except (ValueError, OverflowError):                      # a month of 13, a year of 0
+        return None
+    fraction = float("0." + match.group(7)) if match.group(7) else 0.0
+    zone = match.group(8)
+    offset_s = 0
+    if zone not in ("Z", "z"):
+        offset_s = (int(zone[1:3]) * 3600 + int(zone[4:6]) * 60) * (1 if zone[0] == "+" else -1)
+    return whole_seconds + fraction - offset_s
+
+
+def _lat_lon(lat, lon):
+    """(lat, lon) as floats when they are a place on Earth, else (None, None). AIS says "not available" with 91 and
+    181, which are off the Earth, and a position of exactly 0, 0 is what an unset receiver reports: neither is a
+    position."""
+    lat, lon = _num(lat, None), _num(lon, None)
+    if (lat is None or lon is None or not math.isfinite(lat) or not math.isfinite(lon)
+            or abs(lat) > 90.0 or abs(lon) > 180.0 or (lat == 0.0 and lon == 0.0)):
+        return None, None
+    return lat, lon
+
+
+def _credit_lines(lines):
+    """The credit lines to show for a set of them: each once, in a steady order, and without any line that another
+    one begins with. Every credit line of the Open Waters stream opens with the network's own credit, so the line of
+    its volunteer receivers is the opening of the line of a relayed feed, and showing both would say it twice. No
+    line is reworded: the terms ask for the text as given."""
+    distinct = sorted(set(line for line in lines if isinstance(line, str) and line))
+    return [line for line in distinct
+            if not any(other != line and other.startswith(line) for other in distinct)]
+
+
+def _clean_contact(contact):
+    """A contact for the User-Agent - a URL or an email address - reduced to the characters one is written with, or
+    None. It goes into an HTTP header, so nothing that could end the header or the comment it sits in is kept."""
+    if not contact:
+        return None
+    kept = "".join(ch for ch in str(contact).strip() if ch.isascii() and (ch.isalnum() or ch in ":/.@_~%+?=&#,-"))
+    return kept[:120] or None
+
+
+def _user_agent(contact=None):
+    """What this service calls itself to a feed that asks who is calling: its name and version and, when whoever runs
+    it has given one, where they can be reached. Open Waters asks for exactly that of every client, and this is the
+    form its policy shows: `my-app/1.2 (https://example.org/my-app)` (https://openwaters.io/terms/user-agent/). Nothing
+    else goes in the parentheses, so its check has only the contact to read. With no contact it is the name the other
+    feeds are given, which that policy says it refuses from 1 February 2027."""
+    contact = _clean_contact(contact)
+    return "ais-service/1.0 (%s)" % contact if contact else UA["User-Agent"]
 
 
 def _box_has(box, lat, lon):
@@ -1838,6 +2352,18 @@ def resolve_aishub_user(args):
     return _win_persisted_env("AISHUB_USER")
 
 
+def resolve_contact(args):
+    """Where whoever runs this service can be reached - a URL or an email address - for the User-Agent of a feed that
+    asks for one: --contact, then $AIS_CONTACT (a setx'd value read from the registry too, as the key is). None when
+    none is set: nothing is ever made up for it."""
+    given = getattr(args, "contact", "") or ""
+    if given.strip():
+        return given.strip()
+    if os.environ.get("AIS_CONTACT", "").strip():
+        return os.environ["AIS_CONTACT"].strip()
+    return _win_persisted_env("AIS_CONTACT")
+
+
 def build_sources(reg, args):
     bbox = None
     if args.bbox:
@@ -1849,13 +2375,32 @@ def build_sources(reg, args):
             bbox = None
     key = resolve_aisstream_key(args)
     hub_user = resolve_aishub_user(args)
+    contact = resolve_contact(args)
     names = [s.strip() for s in args.source.split(",") if s.strip()]
+    heartbeat_read = []                 # [(box or None, name or None)] once --heartbeat has been read
+
+    def heartbeat():
+        """--heartbeat as (box, name) for an area feed: read once and said once, however many area feeds run."""
+        if not heartbeat_read:
+            text = getattr(args, "heartbeat", "") or ""
+            box_name = (getattr(args, "heartbeat_name", "") or "").strip() or None
+            box = _parse_box(text) if text else None
+            if text and box is None:
+                _say("[ais] --heartbeat %r is not W,S,E,N - no heartbeat" % text)
+            if box:
+                _say("[ais] heartbeat: %s (%s) - its reports tell a live feed from an empty sea; its vessels are not "
+                     "traffic" % (box_name or "the heartbeat box", ",".join("%.4f" % x for x in box)))
+            heartbeat_read.append((box, box_name))
+        return heartbeat_read[0]
+
     if "auto" in names:
-        # zero-config: the global push feed if a key is set up, else the keyless one -
-        # plus aishub alongside if ITS credential is set up (it is poll-and-merge, so
+        # zero-config: Open Waters over the area asked for, which needs no key - or, with no area, the keyless feed
+        # that needs none - plus aishub alongside if ITS credential is set up (it is poll-and-merge, so
         # it only ever adds coverage). Local receivers are never auto-enabled: an
         # endpoint nobody is feeding would sit in the card as a permanent error.
         # Expanded IN PLACE so "auto,opencpn" means auto's picks PLUS OpenCPN.
+        # aisstream is no longer one of auto's picks, key or no key: its service says it closes on 31 December 2026
+        # and it had stopped carrying North American waters before that. It runs when it is named.
         # ⚠ AISHUB RUNS ALONGSIDE THE OTHERS, AND IS PRIMARY AMONG THEM. Andy,
         # 2026-08-25: *"along with other sources but as the primary."* Every
         # enabled feed still merges into the one registry — more coverage is
@@ -1864,32 +2409,36 @@ def build_sources(reg, args):
         # not a source list: see `Registry.PRIORITY`. Dropping the others would
         # have thrown away coverage; leaving them equal would have made the
         # displayed position a coin-toss on whichever wrote last.
-        expanded = ["aisstream"] if key else ["digitraffic"]
+        expanded = ["openwaters"] if bbox else ["digitraffic"]
         if hub_user:
             expanded.append("aishub")
         names = [x for n in names for x in (expanded if n == "auto" else [n])]
         seen = set()
         names = [n for n in names if not (n in seen or seen.add(n))]
         why = (" (aishub is primary)" if hub_user else
-               ("" if key else " (no aisstream key found; set $AISSTREAM_KEY for global coverage)"))
+               ("" if bbox else " (no --bbox: Open Waters is asked for an area, so give --bbox W,S,E,N for it)"))
         _say("[ais] source 'auto' -> %s%s" % (",".join(names), why))
     out = []
     for n in names:
         if n == "digitraffic":
             out.append(DigitrafficSource(reg))
+        elif n == "openwaters":
+            if not bbox:
+                _say("[ais] openwaters needs an area (--bbox W,S,E,N): it caps the area one connection may ask for, "
+                     "and the whole world is over the cap; skipping")
+                continue
+            hb, hb_name = heartbeat()
+            out.append(OpenwatersSource(reg, bbox=bbox, heartbeat=hb, heartbeat_name=hb_name, contact=contact))
+            if not _clean_contact(contact):
+                _say("[ais] openwaters: no contact is set (AIS_CONTACT, or --ais-contact on the console, --contact on "
+                     "this service). Open Waters asks every client to name a URL or an email address in its "
+                     "User-Agent, and says it refuses the ones that do not from 1 February 2027")
         elif n == "aisstream":
             if not key:
                 _say("[ais] aisstream needs a key (--aisstream-key, $AISSTREAM_KEY, or ais_key.txt); skipping")
                 continue
-            hb_text = getattr(args, "heartbeat", "") or ""
-            hb_name = (getattr(args, "heartbeat_name", "") or "").strip() or None
-            hb = _parse_box(hb_text) if hb_text else None
-            if hb_text and hb is None:
-                _say("[ais] --heartbeat %r is not W,S,E,N - no heartbeat" % hb_text)
+            hb, hb_name = heartbeat()
             out.append(AisstreamSource(reg, key, bbox=bbox, heartbeat=hb, heartbeat_name=hb_name))
-            if hb:
-                _say("[ais] heartbeat: %s (%s) - its reports tell a live feed from an empty sea; its vessels are not "
-                     "traffic" % (hb_name or "the heartbeat box", ",".join("%.4f" % x for x in hb)))
         elif n == "aishub":
             if not hub_user:
                 _say("[ais] aishub needs a member username (--aishub-user or $AISHUB_USER; "
@@ -1924,7 +2473,7 @@ def build_sources(reg, args):
         elif n == "opencpn":
             out.append(OpencpnSource(reg, host=args.opencpn_host, port=args.opencpn_port))
         else:
-            _say("[ais] unknown source '%s' (want auto|digitraffic|aisstream|aishub|nmea|opencpn)" % n)
+            _say("[ais] unknown source '%s' (want auto|openwaters|digitraffic|aisstream|aishub|nmea|opencpn)" % n)
     return out
 
 
@@ -2029,19 +2578,25 @@ def main():
     ap.add_argument("--parent-pid", type=int, default=0,
                     help="exit automatically when this process (the console) exits")
     ap.add_argument("--source", default="auto",
-                    help="auto (default: aisstream if a key is set up, else digitraffic; "
+                    help="auto (default: openwaters over --bbox, or digitraffic when no --bbox is given; "
                          "+aishub if $AISHUB_USER is set), or a comma list of "
-                         "digitraffic,aisstream,aishub,nmea,opencpn - all enabled sources "
+                         "openwaters,digitraffic,aisstream,aishub,nmea,opencpn - all enabled sources "
                          "merge into one vessel registry")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT, help="HTTP query port")
     ap.add_argument("--host", default="127.0.0.1", help="HTTP bind host")
     ap.add_argument("--ttl", type=float, default=DEFAULT_TTL,
                     help="drop a vessel unheard this many seconds")
-    ap.add_argument("--bbox", default="", help="W,S,E,N area for aisstream subscribe")
+    ap.add_argument("--bbox", default="",
+                    help="W,S,E,N: the area the area feeds (openwaters, aisstream) subscribe to. openwaters needs one")
     ap.add_argument("--heartbeat", default="", metavar="W,S,E,N",
-                    help="a box of busy water near the area, also subscribed to on aisstream: its reports tell a feed "
-                         "that is alive from an empty sea, and its vessels are never served as traffic")
+                    help="a box of busy water near the area, also subscribed to on openwaters and aisstream: its "
+                         "reports tell a feed that is alive from an empty sea, and its vessels are never served as "
+                         "traffic")
     ap.add_argument("--heartbeat-name", default="", metavar="NAME", help="what the heartbeat box is called")
+    ap.add_argument("--contact", default="", metavar="URL-OR-EMAIL",
+                    help="where whoever runs this service can be reached (or $AIS_CONTACT): sent to Open Waters in "
+                         "the User-Agent of each connection, which it asks of every client. Sent nowhere else, and "
+                         "nothing is sent in its place when it is not set")
     ap.add_argument("--aisstream-key", default="", help="aisstream.io API key (or $AISSTREAM_KEY)")
     ap.add_argument("--aishub-user", default="",
                     help="AISHub member username (or $AISHUB_USER) for --source aishub")

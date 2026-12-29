@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2026-12-28)
+## Where things stand (2026-12-29)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -424,6 +424,36 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   under the manuals card", then "fix the moving base notice too"; in the same commit). `.cfmwrap` is at level 65, over every card and under the tooltip; it had been at 12, under the five pop-out
   cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
   every level the page names.
+- **2026-12-28: what no buoy reports is NOAA's forecast for the hour** (the operator asked whether data from Windy.com
+  could improve the simulator's weather; told that the site gives a program nothing it may read while NOAA's own forecasts
+  are free: "Start step 1"; `51842b1`, merged to master with step 2 at the operator's word). `wx_forecast.py` reads the National Weather
+  Service's grid near the US coast and NOAA's global wind and wave models, served by PacIOOS, elsewhere.
+  `fetch_environment` asks it for the wind, the sea or both, only where no buoy in reach has reported that half within
+  `ENV_STALE_S`; the half says `src: "forecast"`, and the Wind and Sea rows, the rose and playback say so. **A wave height
+  is refused unless all four grid points round her are water, and a harbor cell published as one 0 is not a calm**: there
+  the sea is still estimated from the wind (`tests/wx_forecast.py`, `tests/reading_age.js` 6h, `tests/panel_drag.js` 27f,
+  `tests/playback_env.js` 4b). Step 2 is the next entry.
+- **2026-12-28: Open Waters AIS is the public feed** (the operator, shown why the AIS card stayed empty: "Add Open
+  Waters"; merged to master from `feat/ais-openwaters` at his word, in one merge with the forecast weather, 2026-12-29:
+  every suite had passed on them joined). His aisstream feed had brought no vessel since 2026-12-22 (a world box brought
+  2,341 vessels in a minute, none in US water), and aisstream.io says its service ends on 2026-12-31. **`--ais-source auto`
+  is `openwaters` over the operating area, with no key**, and `aishub` beside it where its user is set; aisstream runs only
+  where it is named (`OpenwatersSource`, an `AreaFeed` like aisstream's). **A position is aged from its report's own
+  time**, one whose time cannot be read is not taken, a replayed state is never news to the stall's clock (`_newest`),
+  and a refusal is waited out: 60 s doubling to 15 min, the far end's Retry-After whole. The welcome frame names the
+  connection by this PC's address: it is kept nowhere. **Its credit is shown wherever its traffic is**: the AIS card's
+  foot, the chart's corner (`#aisChartCredit`), the playback page, and each `targets` record's `health`
+  (`static/js/aiscredit.js`, `aisCreditPaint`, `targetCreditText`, `_ais_health`). **`--ais-contact` / `AIS_CONTACT`**
+  is where he can be reached, sent in the User-Agent: Open Waters says it refuses a client that names none from
+  1 February 2027, and nothing is sent in its place until he sets it. **It covers the water its receivers hear.**
+  Portsmouth Harbor, Delaware Bay and Lake Erie were covered only by the list it relays from AISHub, whose positions
+  arrive minutes old (a vessel under way reads NOT PLACED) and which it says it carries until 1 January 2027: a
+  receiver of his own (`--ais-nmea`) is the source that lasts there. A connection with no account takes at most 100 square
+  degrees (a collected radius just under 400 km at 43° N) and a subscription past that is refused, with both numbers said.
+  Its terms: free where the use is not commercial, nothing for navigation (`tests/ais_openwaters.py`,
+  `tests/ais_credit.js`, `tests/target_record.py` 15b). **A suite that lifts `pollAIS` or `setAIS` into a world of its
+  own names `aisCredits`, `aisCreditLines` and `aisCreditPaint` there** (`tests/ais_stall.js`, `tests/ais_avoid.js`).
+  Its commits are `2370d2c` and `b113a06`.
 - **2026-12-28: the session log is read back when it opens again** (the task of another session: in four hour-parts of
   two passages the 10 to 24 s of records before a refused write were in no file, and each gap's record said `lost: 0`;
   `d173be5`, merged to master from `fix/log-gap-readback` at the operator's word). A write
@@ -438,6 +468,26 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   it. Recordings made before this keep their holes; playback marks each from the gap's `last_t` (`gapUnkept`). Not read
   back: a session that ends with no refused write (`tests/log_survives.py` 25-25y, `tests/log_writer.py` 9-9l,
   `tests/rec_pill.js` 9-9e, `tests/playback_cards.js` 9d2-9d6).
+- **2026-12-29: the forecast along a passage** (the operator, 2026-12-28: "Start step 2", the step put to him as "Put
+  the forecast along a passage. Show wind and sea at each section's expected time, warn above limits you set, and allow
+  for the wind in the fuel"; `0ffb8a5`, merged to master from `feat/passage-forecast` at the operator's word).
+  Once a passage is planned the page asks the console for NOAA's forecast at the middle of each section,
+  for the time she is expected there in still water at the passage's speed, leaving now (`GET /api/wx/along`,
+  `fetch_wx_along`, `static/js/passagewx.js`). The Passage tab shows a line and a row a section, and its **Wind limit
+  kn** and **Sea limit m** (the plan's `wind_limit_kn`, `sea_limit_m`; off until set) are judged against the sustained
+  wind and the wave height. **Above a limit the page warns and asks, and commands nothing**: the tab, a triangle on the
+  chart, the plan's banner or a note, a question at Sail passage and at Continue passage (in the simulator too), one
+  banner under way. **The fuel is charged what the weather costs her and never credited** (`passageFuel`'s `wind`,
+  `windCharge`; the plan's line on the tab says how much), by the simulator's own law of her set: `leeway_en`, which
+  `SimVcu.tick` calls too. **A new term in her set goes into `leeway_en`, or the plan and the simulator part.** A
+  forecast that cannot be read blocks nothing, a way home is neither read nor charged, and a sea estimated from the wind
+  is shown, charged and not judged. What she sailed on is recorded after the command (`passageWxSailed`): a quiet
+  recorder keeps nothing the page posts before it (`tests/passage_wx.js`, `tests/wx_along.py`, `tests/wx_forecast.py`
+  16-17, `tests/plan_save.js` 5b4).
+- **2026-12-29, seen on a live page and not fixed: a supervision stand-down outlives a Stop and a Reset.**
+  `Engine._clear_supervisor_hold` is called by `start` alone, so after a stand-down a Stop, a Reset, a Go-To or a Sail
+  passage leaves `supervisor_held` on the frame, and the page puts its SUPERVISION LOST banner back on every frame,
+  over whatever else is said. A task of its own.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
@@ -496,7 +546,7 @@ and the two projects now behave identically at the point an operator touches the
 - State + telemetry stream over SSE at `/events`; snapshot at `/api/state` (live telemetry is nested under `status`).
 - Session recorder writes `logs/*.jsonl` (disable with `--no-log`); playback reads them via `/api/logs`, `/api/log?file=`.
 - `--vcu <host>` (generic VCU host) + `--transport {tcp,serial}` for a real link; `RealVcu` opens the transport but **refuses to actuate** (no wire format implemented — honest 409, never a fabricated frame).
-- **AIS layer (2026-07-25):** selectable **AIS** on/off overlay of nearby vessels + an openable/closable draggable **AIS traffic table** (range/bearing/speed, nearest-first). Data from a **separate stdlib script `ais_service.py`** the console proxies at `/api/ais` (`--ais URL`, default `http://127.0.0.1:8788`). **Area is lake-aware, decided server-side** from the boat center via `_lake_of`/`GREAT_LAKES_BOXES`: whole lake on a Great Lake, else a 50 km box (response carries an `area` tag). Sources: **digitraffic** (keyless REST), **aisstream** (global WS, minimal stdlib WS client), **nmea** (RTL-SDR/AIS-catcher AIVDM; bundled stdlib AIVDM decoder verified vs canonical vectors). **Zero-config key:** `ais_key.txt` (gitignored) or `$AISSTREAM_KEY`; `--source auto` picks aisstream if a key exists else digitraffic; `--bbox` needs `=` for a leading minus. Feeds + key live in the service, never the browser. **The console AUTO-STARTS `ais_service.py`** as a child in `main()` (`_start_ais_service`, after `apply_vessel` so the spawn is current): scopes `--bbox` to the operating area (whole lake via `_lake_of`, else a box around `SPAWN_LAT/LON`), reuses an already-running one, and passes `--parent-pid` so the service watchdog reaps itself on console exit — robust to a hard kill. `--no-ais-service` opts out. Same generic `ais_service.py` in the Z-Boat console. MarineTraffic scraping ruled out (ToS); no keyless US source. **LIVE-VERIFIED on Lake Erie (Z-Boat, 2026-07-25):** aisstream + the stdlib WS client work against the real server; whole-lake path returned `area: Lake Erie` with ~56 real vessels (lakers/tankers/tour/USCG). Gotcha: ship TYPE lags (~6-min AIS static cycle) — `cat` is "unknown" until a static msg arrives, then classifies right. Client draw/table still want a real-browser eyeball.
+- **AIS layer (2026-07-25):** selectable **AIS** on/off overlay of nearby vessels + an openable/closable draggable **AIS traffic table** (range/bearing/speed, nearest-first). Data from a **separate stdlib script `ais_service.py`** the console proxies at `/api/ais` (`--ais URL`, default `http://127.0.0.1:8788`). **Area is lake-aware, decided server-side** from the boat center via `_lake_of`/`GREAT_LAKES_BOXES`: whole lake on a Great Lake, else a 50 km box (response carries an `area` tag). Sources: **digitraffic** (keyless REST), **aisstream** (global WS, minimal stdlib WS client), **nmea** (RTL-SDR/AIS-catcher AIVDM; bundled stdlib AIVDM decoder verified vs canonical vectors). **Zero-config key:** `ais_key.txt` (gitignored) or `$AISSTREAM_KEY`; `--source auto` picks aisstream if a key exists else digitraffic; [2026-12-28: `auto` is Open Waters over the operating area now, with no key, and aisstream runs only where it is named - Where things stand has it;] `--bbox` needs `=` for a leading minus. Feeds + key live in the service, never the browser. **The console AUTO-STARTS `ais_service.py`** as a child in `main()` (`_start_ais_service`, after `apply_vessel` so the spawn is current): scopes `--bbox` to the operating area (whole lake via `_lake_of`, else a box around `SPAWN_LAT/LON`), reuses an already-running one, and passes `--parent-pid` so the service watchdog reaps itself on console exit — robust to a hard kill. `--no-ais-service` opts out. Same generic `ais_service.py` in the Z-Boat console. MarineTraffic scraping ruled out (ToS); no keyless US source. **LIVE-VERIFIED on Lake Erie (Z-Boat, 2026-07-25):** aisstream + the stdlib WS client work against the real server; whole-lake path returned `area: Lake Erie` with ~56 real vessels (lakers/tankers/tour/USCG). Gotcha: ship TYPE lags (~6-min AIS static cycle) — `cat` is "unknown" until a static msg arrives, then classifies right. Client draw/table still want a real-browser eyeball.
 
 ## Architecture
 
@@ -602,7 +652,7 @@ a channel (never out→in→out) is unaffected. Every commanded motion routes
 clear of a startup-built **nogo model**
 (shoreline + manmade features + water shallower than a 1 m corrected floor),
 with COLREGS Rule-9 keep-right in channels. Real-time water-level datum
-correction from NOAA CO-OPS; wind/wave sim from NOAA NDBC buoys.
+correction from NOAA CO-OPS; wind/wave sim from NOAA NDBC buoys, and NOAA's forecast for what no buoy reports.
 
 **Survey operational awareness & editing:** (1) hovering the survey line the ASV is
 currently on (running survey) shows a time-to-end-of-line tooltip (remaining dist /
@@ -615,7 +665,8 @@ as a `client:survey_lines` event on run end (`POST /api/logevent`).
 
 Public data sources (kept): NOAA ENC / ENCDirect ArcGIS, the Corps' and the Dutch and German Inland ENCs, Norway's depth data, NOAA CO-OPS water
 levels, NOAA NDBC buoys, NOAA chart tiles. All cached under `charts/`
-(gitignored, regenerated at runtime).
+(gitignored, regenerated at runtime). NOAA's forecasts - the National Weather Service's grid, and the global wind
+and wave models served by PacIOOS - are read as they are wanted and kept in memory alone (`wx_forecast.py`).
 
 ## Testing notes
 

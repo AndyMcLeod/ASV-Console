@@ -83,6 +83,7 @@ function mkWorld() {
     "const $ = (s) => (s === '#encbanner' ? slot : null);",
     "const aisWanted = () => true, aisCenter = () => ({lat: 43.07, lon: -70.71}), aisFloorQuery = () => '', aisHeldQuery = () => '';",
     "const renderAisTable = () => {}, render = () => {};",
+    "let aisCredits = []; const aisCreditLines = () => [], aisCreditPaint = () => {};",   // the credit lines: tests/ais_credit.js
     grabIn(UNITS, "fmtDur"),
     grabDecl("AIS_STALL_BANNER"), grab("aisStallNote"), grab("aisStallSay"), grab("pollAIS"), grab("aisHeard"),
     "return { poll: pollAIS, state: () => aisState, stall: () => aisStall, vessels: () => aisVessels,",

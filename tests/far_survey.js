@@ -145,6 +145,9 @@ function world(real = {}) {
   const surveyById = (id) => (mission.surveys || []).find((x) => x.id === id) || null;
   const setTimeout = (f) => { waits++; if (hook.onWait) hook.onWait(waits); f(); };   // the model's wait, a second at a time
   const lockEnd = () => {}, newMission = () => { calls.push("newMission"); }, lateKeeps = () => "";
+  // (the forecast along a passage, 2026-12-28, is not in this world: Sail passage's look at it goes ahead and none is
+  //  carried to the passage sailed - tests/passage_wx.js drives the page's own)
+  const sailWxCheck = async () => true, sailWxCarry = () => {}, passageWxSailed = () => {};
   const endWaitShown = () => null, rthPending = () => S.completion === "rth";
   const sailRejoinTick = () => { calls.push("rejoin"); }, sailBreakOff = () => { calls.push("breakoff"); };
   const sailGuardQuiet = () => true, sailAppend = async () => { calls.push("append"); };

@@ -18,6 +18,156 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE FORECAST ALONG A PASSAGE (step 2 of the weather)
+
+The operator, 2026-12-28: "Start step 2". The step as it was put to him, with step 1, when he asked whether a weather
+site's data could improve the simulator: "Put the forecast along a passage. Show wind and sea at each section's
+expected time, warn above limits you set, and allow for the wind in the fuel." It needed step 1's reader
+(`wx_forecast.py`, the entry below) and nothing else.
+
+**What the operator gets.** On the Passage tab, two settings kept with the plan, **Wind limit kn** and **Sea limit m**,
+blank (off) until set; a one-line forecast under the plan's status; and a row for each section with the time she is
+there, the wind and its gust, and the sea. Sections above a limit are counted on that line, marked in the rows and
+marked on the chart with an amber triangle and the figure. When the forecast is read it is also said with the plan, in
+the plan's banner while that banner still stands and in a note otherwise. The plan's own line says what the forecast
+costs her in fuel. **Sail passage** reads the forecast afresh, refuses as before if the fuel is short with the weather
+charged (saying when the weather alone is the cause), and asks first when the forecast is above a limit. **Continue
+passage** asks the same way. Under way the forecast is read again every 30 minutes from where she is, and one banner
+says when a section ahead is newly above a limit. Nothing is ever commanded by it.
+
+**The console's side** (`asv_console.py`). `GET /api/wx/along?kn=KN&pts=LAT,LON,EPOCH,COURSE:COURSE;...` is read by
+`_wx_along_query` (up to 48 places, 12 courses each, a time from an hour ago to 16 days ahead; a 400 with the reason
+otherwise) and answered by `fetch_wx_along`: a row a place in the order asked, each with the wind, the sea, who gives
+each (`by`), the leeway on each course asked (`lee`, m/s east and north), `why` and `late`; and for the whole answer
+`calm` (the simulator's weather is switched off) and `hand` (what is set by hand, laid over every row). Four places are
+read at once over every ask in hand (`_WX_ALONG_GATE`), an ask is answered within 25 s with the places not read marked
+late, and a place whose ask has gone is not read afterwards. What was read is kept by a reader of the passage's own
+(`WX_ALONG`, four asks' places), so the page's second ask is answered at once. A place with no wave forecast has the
+sea the simulator would make of the wind, marked `est`.
+
+**One law for her set, `leeway_en`.** The simulator's wind and wave drift was lifted out of `SimVcu.tick` into a
+function, unchanged, and the tick calls it. The forecast's rows call the same function with her heading the course and
+her speed the passage's, so what a plan allows for the weather is what the simulator then does to her. Checked in
+lockstep: 54 simulator runs gave identical track digests in step 1's tree and in this one.
+
+**The reader** (`wx_forecast.py`). A model whose forecast does not reach the time asked is said as that
+(`BeyondReach`, and `beyond` in `look`'s answer), never as a fault; any other refusal of the global models' server is
+given in its own words (`erddap_refusal`); and a reader is made with the number of reads it keeps (`keep`).
+
+**The page's side.** `static/js/passagewx.js` is pure: a limit as typed (`windLimitOf`, `seaLimitOf`), one sample a
+section (`wxSamples`: the middle of what she has left of it, at the middle of her time in it), the query (`wxQuery`),
+the answer laid on what was asked with nothing in it trusted to be a number (`wxRows`), what is above the limits
+(`wxOver`: strictly above; an estimated sea and a gust never), the weather's pieces along the sections and laid on a
+leg (`wxPieces`, `wxLay`), and the words. `static/js/fuel.js` `passageFuel(model, legs, twKn, level0, harbor, wind, sog)`
+charges each piece what it costs over still water (`windCharge`), cut where a harbor ring ends, and walks where she is
+down to the reserve through the pieces (`reachThrough`). With no `wind` handed in its answer is the old one, key for
+key. In `static/asv.html`: `passageWxAsk` (one ask, and one more for late rows, within 40 s), `planWind` and
+`passageJudge` (the plan's fuel), `passageLine` (the plan's line, with the charge), `passageWxPlan` (read once the plan
+is in, and again every 30 minutes while the page is on screen), `sailWxCheck` (Sail passage's look: read again unless
+read within 5 minutes, waited for 15 s and no longer), `sailWxCarry` and `passageWxSailed` (the plan's forecast goes
+with the passage, and is recorded), `sailWxFrom`, `sailWind` and `sailFuelAt` (under way), `passageWxSail` and
+`passageWxSay` (the read every 30 minutes by the window in charge, and its one banner), `passageWxFrame`,
+`renderPassageWx`, `drawPassageWx` and `setWxLimits`.
+
+**The record.** `client:passage_wx` at each read (`when`: plan, under way): the sections read and late, the strongest
+wind and highest sea and their sections, the limits, what is above them, each leg's charge and the line the tab showed.
+Each question put to the operator is one too (`sail`, `continue`, with `asked` and his answer), and each banner under
+way (`ahead`). Once her first section is sent there is one more, `sailed`: the forecast she sailed on, and whether he
+was asked. `client:passage_progress` gained `fuel_wind`, what the forecast costs her to the next port. Playback shows
+each as a row, by its rule for any record of the page's.
+
+**Decisions taken, each one line to change, and the operator's to change.**
+
+- *One sample a section*, at its middle, for the time she is expected there in still water at the passage's speed. No
+  current is counted and no wait at a fuel stop.
+- *At most 48 sections in one ask.* The rest are read as she nears them, and the tab says how many.
+- *The wind limit judges the sustained wind and the sea limit the significant wave height.* A gust is shown and not
+  judged. A sea estimated from the wind is shown as an estimate, charged, and not judged; it stays an estimate when
+  only its period or direction is set by hand.
+- *The weather is charged where it costs and never credited.* A following wind adds nothing and takes nothing off.
+- *Above a limit warns and asks. It never refuses.* A fuel leg left short of the RTH reserve is refused, as any is.
+- *A forecast that cannot be read blocks nothing.* Her fuel is judged in still water, no limit is checked, and it is
+  said. A forecast over 90 minutes old is no longer charged.
+- *A way home sailed along a passage is neither read nor charged*, and with the simulator's weather switched off the
+  forecast is shown and nothing is charged. Weather set by hand is laid over every sample and said.
+- *Only the window in charge reads for a sailed passage.* A far Go-To and a far survey, which sail a passage, get the
+  same look (up to 15 s more before they sail).
+- *At her top speed an order over the ground cannot be held*, so the weather there costs time, as it does through the
+  water. Below it, an order over the ground costs fuel and no time.
+
+**Proven by mutation.** 348 faults were seeded one at a time in sidecar copies of the tree, each suite first proven to
+pass there unmutated: 241 for `tests/passage_wx.js` (144 in the page, 27 in `static/js/fuel.js`, 70 in
+`static/js/passagewx.js`), 90 in `asv_console.py` for `tests/wx_along.py`, 12 in `wx_forecast.py` for
+`tests/wx_forecast.py` and 5 in the page for `tests/plan_save.js`. 345 are caught, each by a check that fails by name:
+339 by a check of the behavior, and six, all in how a sentence is put together, by the one exact list of words
+(`passage_wx.js` 17). The other three, all in the console's reading of the query, cannot change an answer. A place
+written with two numbers (`len(p) not in (2, 3, 4)`) raises an error that the same `except` answers with the same
+refusal. Without `math.isfinite(kn)` a speed that is not a number still fails `0 < kn <= 60`. And a pool of 48 workers
+in place of `WX_ALONG_WORKERS` reads no more at once, because `_WX_ALONG_GATE` is what limits the reads in hand. One
+fault in the walk to the reserve (`reachThrough` charging a piece she crosses whole at still water's burn) was caught
+by the list of words alone in the first full run, so check 7h was given a passage that crosses a whole piece, and it
+fails there by name.
+
+**Checked on a live page**, a simulator console run from the working copy with its page in a real browser, on a 74 km
+passage out of the default port. The tab showed the line and four rows from that night's forecast (wind to 28 kn, sea
+to 4.6 m). The two limits were saved with the plan and came back after a reload. The chart's marks were counted by
+their own color: 245 pixels with both limits set, 54 with a wind limit of 25 kn alone (one section over, one cell
+marked on the tab) and none with both cleared. Sail passage asked in the words above, Cancel sent nothing and said so,
+and Confirm sailed section 1 of 4. A reload under way read the forecast again from where she was, and what it found
+was said in a note, because an alarm held the banner.
+
+**What the live page showed, and what was changed for it.**
+
+- *The plan's banner does not stand.* A plan starts the chart read for its first section, and that read's status took
+  the banner's place 5 ms after the plan's sentence in two runs (`refreshNogo`) and 48 ms after in the third
+  (`scanChartInk`). The forecast, read seconds later, was said in a note each time, as designed for a banner that has
+  gone, and a note stands 4 s. The tab's line, its rows and the chart's marks stood throughout. What did not stand was
+  the fuel's charge, which only the banner gave, so **the plan's line on the tab now says it** (`passageLine`:
+  "... · 3.3 L allowed for the forecast's wind and sea"; check 9d3). The plan's own sentence is displaced the same
+  way, and was before this step: it is in the History and the record, and seldom on the screen. Not changed.
+- *The Sail's question was not in the record.* The recorder is quiet once a simulator's boat has lain idle at home for
+  ten minutes, and it then keeps nothing the page posts until she is commanded. The question and its answer are posted
+  before the command. So `passageWxSailed` posts the forecast she sailed on, and whether the operator was asked, once
+  her first section is sent (check 12d). The same quiet drops a passage's planning records, as it always has.
+- *Seen and not fixed: a supervision stand-down outlives a Stop and a Reset.* The page of the test sat in a hidden
+  browser pane, so the console stood her down, rightly. After a Stop and a Reset the frame still carried
+  `supervisor_held`: `Engine._clear_supervisor_hold` says it is called by every path that abandons the run, and it is
+  called by `start` alone. The page puts its SUPERVISION LOST banner back on every frame while the frame carries it,
+  over whatever else is said, and a Sail passage or a Go-To does not clear it. It is no part of this step and wants a
+  fix and a suite of its own.
+
+**Every suite run by hand.** A fresh clone has no hook set, so every suite in `tests/` was run on this tree outside
+the hook, three at a time: 231 of 233 passed in 24 min. `watch_circles.js` 20, a timing check, took 4.3 s against its
+3 s under that load and 2.5 s alone; step 1's tree takes 2.7 s. `state_dir.py` 1b failed rightly: the new
+`tests/wx_along.py` made a folder that its crash report did not remove. The crash report removes it now, and both
+suites pass. The suites that read the files touched after that run, those two and the ones that read these notes, were
+run again and pass. The documents were rebuilt in the clone first, and `tests/docs_valid.py`, `tests/manual_form.js`,
+`tests/spelling.js` and `tests/ask_manuals.py` passed on them.
+
+**Also corrected.** The technical manual's table of constants gave `TILING.MAX_TILES` as 100. The code has had 200
+since 2026-12-25, and the table says 200 now. Nothing else of that entry was touched.
+
+**Where it is.** Commit `0ffb8a5` on the branch `feat/passage-forecast`, cut from `feat/forecast-weather` at `97ff230`,
+and pushed to GitHub. Neither branch is merged to master: the operator asked for the commit and the push ("Yes"), not
+for a merge. The hook ran every suite, 233 of them, and all passed. The work was done in a clone on drive C:, because
+the project's drive is failing (the entry below).
+
+**Master moved while this was in the hook.** It took the session log's read-back (`9831ee6`, three commits from
+`c018f22`), so this branch no longer fast-forwards onto it. A trial merge of `0ffb8a5` with that master, no file
+touched, joins the code without a conflict (`asv_console.py`, `static/asv.html`, `static/playback.html`, the hook, the
+two builders, `README.md`) and stops on eight files: `CLAUDE.md`, `HANDOFF_ARCHIVE.md`, `README_SIM.md`, the two
+manuals' `.docx` and `.pdf`, and `docs/pdf_sources.json`. A merge is then the notes and that README joined by hand, the
+documents built again, and every suite run on the result: the two changes have not been run together.
+
+**Since then: merged to master (2026-12-29).** Both steps went to master in one merge with Open Waters AIS, at the
+operator's word ("Yes, merge them then"). The changes had been run together before it: the Open Waters entry below has
+that run and the merge.
+
+**Not done.** The times are still water's: a current is not counted in when she is in a section, though the fuel's
+own current allowance is unchanged. Each source reaches only so far ahead, and the console asks none past 16 days;
+past a source's last hour a section says that no forecast reaches that time yet. Nothing here has been tried on the
+water.
+
 ## 2026-12-28 — THE SESSION LOG IS READ BACK WHEN IT OPENS AGAIN
 
 Four hour-parts of two of the operator's recordings (26 and 28 December), each with one refused write (`OSError: [Errno 22]
@@ -300,6 +450,228 @@ Committed on the branch as `d173be5`, through the hook with all 230 suites passi
 and merged to master by a fast-forward at his word ("Merge to master").** A console started before the merge, or from a
 checkout that has not pulled it, does not read its file back. The project's own checkout on the removable drive is such a
 one until the merge is pulled there.
+
+## 2026-12-28 — OPEN WATERS AIS IS THE PUBLIC FEED
+
+The operator: "AIS data consistently fails to populate. Lets dig around for better and more robust data sources." Then, shown
+what was found and asked whether to add Open Waters as a source and make it the one `auto` picks: "Add Open Waters".
+
+**Why the card was empty.** The AIS service's log showed aisstream connected and sending no vessel report since 2026-12-22
+23:30:42, through 3,943 reconnects for a stall. The stall logic did what it was built to do, and the cause was upstream. A 60
+s listen to aisstream's whole-world box brought 2,703 frames from 2,341 vessels, 2,334 of them in Europe and none in any US
+water, and a box over Boston Harbor alone brought nothing. aisstream.io's own page says its stream ends on 2026-12-31 and
+that its keys stop working then.
+
+**What was tried in its place** (2026-12-28, reading only, and with no account made anywhere). Open Waters AIS, a network of
+volunteer receivers and open feeds, answers with no key: 254 vessels in the Gulf of Maine box, 72 in Boston Harbor, 263 in
+New York Harbor. Portsmouth Harbor (7), Delaware Bay (48) and Lake Erie (34) had vessels only from the list it relays from
+AISHub, and Eastport had none. Digitraffic covers Finland. AISHub's own feed needs a membership earned by sharing a receiver,
+the Coast Guard's NAIS is for government, and the paid services bill by the record. Norway's open TCP feed did not answer.
+
+**What its stream does** (213 s over New York Harbor and the Gulf of Maine together, 2,340 events). A connection opens with a
+replay of the last known state of every vessel in the box (986 events in 4 s): its relayed positions were 142 to 1,797 s old
+and its particulars up to ten and a half hours old. After it, a receiver's position arrives 0 to 2 s after its own time and a
+relayed one 28 to 348 s after (median 87 s), in bursts: none for 179 s, then one to five a second. Position reports were
+never more than 2.2 s apart. Every event carries its own time, its license and its credit line.
+
+**The source** (`OpenwatersSource` in `ais_service.py`, an `AreaFeed` as aisstream's is: the area, the heartbeat box and the
+sorting of the two are shared). A position is taken only from a position report's own coordinates and is **aged from the
+report's own time**; one whose time cannot be read is counted (`untimed`) and not taken; a time ahead of the clock is now.
+**A replay is not news** (`_newest`, `NEWS_HORIZON_S`): only a report newer than any heard from that vessel stamps the clock
+the stall check reads, so a feed whose reconnects only replay still reads stalled. A failure waits 5 s doubling to 60 s, and
+a connection's first event starts that over. **A refusal** (an HTTP status at the handshake, an `error` frame, a close for
+policy) waits 60 s doubling to 15 min, and a Retry-After is waited whole, up to a day; its note keeps the wait, the two areas
+and what to set however long the far end's words are (`_refusal_note`, `NOTE_MAX_CHARS`). The welcome frame names the
+connection by this PC's public address, so only its limits are kept. `--source auto` is `openwaters` where the service has an
+area, else `digitraffic`, with `aishub` beside either where its user is set. aisstream runs only where it is named. In the
+registry a receiver of the operator's own (`nmea`, `opencpn`) and AISHub's own feed outrank it, as they do the other public
+feeds.
+
+**The credit.** Open Waters' terms ask for its credit wherever its data is shown, in the words it gives. The service serves
+the credit lines of the positions it holds (`status["credits"]`): each once, eight at most, one printable line each, the
+network's own line left out where a longer line begins with it, and the network's own line for a position whose event names
+none. The page writes them whole at the foot of the AIS card, each address a link, and by name in the chart's corner while
+the chart uses the contacts (`#aisChartCredit`, above the chart's own credit). The playback page writes them under its
+Targets list, from the `health` of each `targets` record. `static/js/aiscredit.js` holds the rules, pure.
+
+**Who is calling.** Open Waters asks every client to name itself, its version and a URL or an email address in its
+User-Agent, and says it refuses those that do not from 1 February 2027. Where a contact is set (`--ais-contact` on the
+console, `AIS_CONTACT`, `--contact` on the service) the service sends `ais-service/1.0 (<contact>)`, the form the policy
+shows. With none it sends a generic name and says so once at its start, and a 403 met with none set says what to set. Nothing
+of the operator's is sent until he sets it.
+
+**What it does not do.** It covers the water its receivers hear. Where only the relayed list covers, a position arrives
+minutes old, and a vessel under way on such a fix reads NOT PLACED. Open Waters says it carries AISHub's list until 1 January
+2027 and does not say what follows: past that date such water may show nothing, and a receiver of his own (`--ais-nmea`) is
+the source that lasts there. A connection with no account takes at most 100 square degrees, a collected radius just under 400
+km at 43° N, and a subscription past that is refused with both numbers said. Its terms: free where the use is not commercial,
+coursework and published research counted as not commercial, a government agency's or a nonprofit's use counted as commercial
+unless agreed in writing, and nothing it publishes is for navigation. The key of an account, for higher limits, is not built.
+
+**Checks.** `tests/ais_openwaters.py` (45), `tests/ais_credit.js` (17), `tests/target_record.py` 15b; `tests/ais_sources.py`
+8d and the sandbox of `tests/ais_stall.js` brought to the new names. **Proven by mutation**: 58 planted faults, 39 in the
+service, 2 in the console and 17 in the page and the playback page, all caught, none by a crash. One fault, a time ahead left
+ahead, had been caught only when a tenth of a second turned over between the suite's start and its check, because the
+registry's own clamp hid it. Check 3c asks what the source's clamp is for, that her next report is still news, and catches it
+every time.
+
+**Tried on a console of my own** (the real feed, no contact set, off Portsmouth Harbor). It connected at once and read
+connected and not stalled at every look over six minutes, with no close counted: 1,315 reports, 449 on the Boston Harbor
+heartbeat, about 218 vessels held, 83 within the 150 km collected and 9 within 5 nm. Those nine were moored and their
+positions 326 to 581 s old, all from the relayed list. The card's foot read "AIS data: Open Waters AIS
+(https://openwaters.io/ais/). AISHub (https://www.aishub.net)" with both addresses as links, the chart's corner named the two
+above the chart's own credit and went away with the layer, the session's `targets` records carried the line, and the playback
+page showed it under its list. One fault was found there and mended: the links on the card's foot were the browser's own
+blue, which cannot be read on the card (4e).
+
+**On the way.** The README said that `ais_service.py` is a vendored copy to be changed elsewhere, against the file's own
+header: it says now that the file is this repository's own.
+
+**His to decide.** The contact to set, before 1 February 2027. Whether to fit a receiver for the water the relayed list
+covers. Whether the aisstream source is taken out once its service has closed. And the direct Digitraffic feed has never
+shown its publisher's credit: the same line could carry it.
+
+Made on the branch `feat/ais-openwaters`, from master `c018f22`, and committed there as `2370d2c`. **The pre-commit hook was
+skipped for that commit, at the operator's word.** He had asked that the suites be run once, together with two other pieces
+of work then in progress ("wait for the other context windows to finish and run suites together"), and, asked whether to
+commit with the hook skipped and push the branch so that the work was safe while it waited, he said "yes". The two new
+suites, the document checks and the mutation runs passed on that tree. The whole set had not been run on it when this was
+written: **it is not to be merged before that run.** Pushed to GitHub as that branch. Master is untouched.
+
+**The suites, run together (2026-12-29).** Once the other two pieces of work were finished, this branch, both steps of the
+forecast weather and the recorder's read-back were joined in a scratch copy on drive C:, and every suite was run on the
+joined tree by the hook's own script, with nothing committed. 234 of 235 passed. The one that failed was this entry's own:
+`tests/ais_avoid.js` lifts `pollAIS` and `setAIS` out of the page into a world of its own, both now write and paint the
+credit lines, and that world named none of `aisCredits`, `aisCreditLines` and `aisCreditPaint`, so the suite stopped at its
+first poll. It had not been run before the commit. Its world has the three names now, holding nothing, and its check 32d,
+which pins in the page's source that the layer turned off unarmed empties the vessels and sets the torn flag, no longer asks
+that the block end at the flag, because the credit lines are cleared there too. Two faults planted in a sidecar copy of the
+page, the flag not set and the vessels not emptied, are both caught by 32d. Run again on the joined tree with that one
+change, all 235 passed, in 40 minutes with no other suite running on the PC.
+
+**That change and the paragraph above are commit `b113a06`**, made with the hook skipped at the operator's word (asked
+whether to commit it so and push the branch: "Yes"), because the joined tree that holds it had passed in full. On this
+branch by itself `tests/ais_avoid.js` (327 checks), `tests/sanitization.py` and `tests/spelling.js` pass, and the whole
+set has not been run on it by itself. Pushed to GitHub, and not merged then. Of the other pieces the joined tree
+holds, the session log's read-back went to master the same morning, at `9831ee6`, and the forecast's second step was
+not on GitHub when this was written.
+
+**Merged to master (2026-12-29).** Asked whether to merge this branch and the forecast's second step into master once
+that step was on GitHub, through the pre-commit hook, and to push: "Yes, merge them then". One merge commit takes both
+branches, `feat/ais-openwaters` at `f2fec31` and `feat/passage-forecast` at `e0352b5` (which holds both steps of the
+forecast), onto master at `9831ee6`, which held the session log's read-back. Git joined every code and test file by
+itself. What it could not join was settled as in the joined run: every entry kept in `CLAUDE.md` and in this file, in
+date order; in `README_SIM.md` two neighboring rows of one table, each taken from the piece that changed it; and the
+two manuals, their PDFs and `docs/pdf_sources.json` taken as built from the joined sources. Outside `CLAUDE.md` and
+this file the merged tree is, file for file, the tree that passed all 235 suites in the joined run, and the manuals
+built again from the merged sources came out the same. The merge commit went through the hook.
+
+## 2026-12-28 — WHAT NO BUOY REPORTS IS NOAA'S FORECAST FOR THE HOUR
+
+The operator: "Can the data from Windy.com be used to enhance and improve the environmental data used on the
+simulation?" He was told no, and why, as that site's pages read that day: an account there is for looking, its terms
+forbid a program collecting from it, and the service it sells to programs is a separate product at about 990 euros a
+year, without the European model, whose terms bar keeping what it returns. What it draws is mostly NOAA's own
+forecasts, which are free to read. Two steps were offered: (1) fill the gaps in the present weather, the buoys first and a forecast only where
+none is in reach, labeled as a forecast; (2) put the forecast along a passage. The operator: "Start step 1".
+
+**What was missing.** `fetch_environment` blended the NDBC buoys within 120 km and returned no weather at all where there
+were none: the simulator was becalmed anywhere offshore. Where the buoys reported wind and no waves it estimated the sea
+from the wind, and it went on using a report however old it was.
+
+**The reader, `wx_forecast.py`.** Standard library only, the network a function handed to it (`Forecast(get, clock)`), so
+the suite reads pages it makes itself. `look(lat, lon, t, wind, sea)` answers `{"wind", "sea", "errors"}` and raises
+nothing. It asks two services, in this order, for whichever half is wanted:
+
+- **The National Weather Service's forecast grid** (api.weather.gov, about 2.5 km, the US coast and its waters): the cell
+  from `/points`, kept a day, a 404 meaning the place lies in none; then the cell's layers, kept half an hour. Wind speed,
+  gust and direction, wave height and period, each read by the span that holds the moment. Units are checked, not assumed.
+  A grid issued over 24 h ago is refused, and so is a grid page on any other host than the one `/points` belongs to.
+- **NOAA's global models on a 0.5 degree grid, served by PacIOOS's ERDDAP** (`ncep_global` for the wind, three-hourly;
+  `ww3_global` for the waves, hourly): the four grid points round the place at the two times either side of the moment,
+  blended in place and time. A square across the Greenwich meridian is two requests, its sides at the grid's two ends.
+
+**Three things a forecast is not allowed to say.**
+
+1. *A harbor cell published as one 0 is not a calm.* New Castle's wave layer is a single 0 for the whole week. A wave
+   layer with no value above 0 anywhere is read as not forecast.
+2. *A wave height with a grid point on land is not the harbor's.* The square beside New Castle is three empty points
+   and one of 5.91 m. The global wave height is taken only where all four points are water, at both hours.
+3. *A period too short for its height is not that sea's.* Found by the live check: on Jeffreys Ledge, in the day's
+   northeast gale, the Weather Service's grid gave 5.8 m at 3 s, a wave 14 m long. A period under `shortest_period(hs)`
+   (the wave steeper than one in seven, Michell 1893: 2.12 x sqrt(Hs)) is replaced by `period_from_height`
+   (5.0 x sqrt(Hs), from the Pierson-Moskowitz spectrum) and marked `tp_est`, as a missing period is.
+
+**The console's side** (`_forecast_fill`, `fetch_environment`, `EnvMonitor`). The buoys are blended first, as before. The
+forecast is asked for the wind, the sea or both only where no buoy in reach has reported that half within `ENV_STALE_S`
+(2 h). A half it fills carries `src: "forecast"`, `by` (whose), `issued_t` and `valid_t`; `source` is "forecast" when the
+wind is; the note says which half came from where; `forecast_age_s` on the snapshot ages it from the hour it is for. The
+gust beside a forecast wind is the forecast's own, held to the buoys' rule (none near calm, under the mean or over three
+times it). Waves with no direction of their own take the wind in force. A half set by hand over `/api/env` drops the
+label. The recorder does not take the ticking age for a change of weather (`ENV_KEY_SKIP`).
+
+**Three decisions taken, each one line to change, and the operator's to change.**
+
+- *A report over two hours old gives way to a forecast.* Before, the newest report stood however old. It still stands
+  where no forecast can be read, and the note says it is old.
+- *A wave forecast comes before the estimate from the wind.* A buoy's wind with no waves used to mean a fully developed
+  sea worked out from that wind; a forecast sea for the place is used first, and the estimate is what is left.
+- *Each half is judged on its own.* A buoy's wind can stand beside a forecast sea.
+
+**Said to the operator wherever the reading is shown.** The Wind and Sea rows end `· forecast` where a buoy's reading
+shows its age, and the forecast's own age shows only past 20 min (`isForecast`, `forecastTxt`, `FORECAST_AGE_SHOW_S`);
+the tooltips name whose forecast it is and why; the wind's line on the compass rose ends `~`, as a projected current's
+does; playback's Environment card and readouts say forecast and claim no buoy. With both halves a forecast there is no
+buoy, so the Weather pill is not offered (no station, no page: nothing changed there).
+
+**Measured live, on a console of its own from this branch** (port 8796, its own state folder, stopped after). Put down
+at 36.25 N 50.3 W, with no buoy within 120 km: wind 20.0 kn from 057, sea 3.38 m / 10.4 s from 101, both marked forecast,
+read in about 4 s. Off Annapolis: buoys for both, no forecast asked. At New Castle: the buoys' 27.1 kn, and the sea still
+the estimate from that wind, 2.5 m / 9.2 s, since neither forecast speaks for the harbor. That estimate is too high for
+a sheltered river and always was; nothing public resolves it. The reader alone, on the Weather Service's grid: off Long
+Island 13.0 kn from 330 with 3.96 m / 10 s; Jeffreys Ledge 38.0 kn from 070 with the 5.8 m / 3 s above.
+
+**Proven by mutation.** 68 faults planted one at a time in sidecar copies, the unmutated suites run there first, against
+`tests/wx_forecast.py` (15 checks, in-process, no network), `tests/reading_age.js` 6h, `tests/panel_drag.js` 27f and
+`tests/playback_env.js` 4b. The first run left three standing and one that only crashed the suite: a span of a day and
+more read as hours, the north-south blend reversed at the square's middle, the old-report note said with no old report
+kept, and `look` raising. Each got a check, and all 68 are caught by a named check now.
+
+**Every suite run by hand.** A fresh clone has no hook set, so every suite in `tests/` was run on this tree outside
+the hook, three at a time: 231 of 231 passed in 22 min. The six that read the files touched after that (wording only)
+were run again and pass.
+
+**Also corrected.** `README_SIM.md` said the weather is read again every 20 min. `EnvMonitor.POLL_S` is 10 min.
+
+**Where it is.** Commit `51842b1` on the branch `feat/forecast-weather`, cut from `c018f22`, and pushed to GitHub. It is
+not merged to master: the operator asked for the commit and the push ("yes"), not for a merge. The hook ran every suite,
+231 of them, and all passed. The work was done in a copy of the repository
+on drive C:, cloned from GitHub, because drive D: was dropping out during the session (below).
+
+**Since then: merged to master with step 2 (2026-12-29)**, in one merge with Open Waters AIS. That entry, above, has
+the merge.
+
+**The project's drive is failing, and the operator was told.** Windows marks the SD card the project lives on (drive
+D:) as needing a full repair. Its system log holds five "Delayed Write Failed ... data has been lost" entries from
+2026-12-26 to 2026-12-28: four name a part of a session log in `logs/`, and the fifth, in the same second as one of
+them, names no file. Nothing was written to D: in this work and no repair was tried: that is his to decide. Everything
+committed is on GitHub. What is not in git, and is not a cache the console fetches again (`charts/`, `data/`,
+`ofs_cache/`), was copied to drive C: at his word and compared with the card's by SHA-256, 618 files, all identical:
+`mission.json` with its side files and backups, `ports.json`, `roc_config.json`, `comms_config.json`, `logs/`
+(1.8 GB), `docs/ask_manuals.local.json`, `docs/.ask_manuals/`, `docs/presentations/`, `dist/` and the two settings
+files in `.claude/`.
+
+**Each of those failures cost the recording 10 to 24 seconds, and the recording does not say so.** Read that evening:
+in `asv_20261226-203204.part002` and `.part019`, and `asv_20261228-120609.part004` and `.part009`, the `log_gap` record
+gives `why` as `OSError: [Errno 22] Invalid argument`, 3 to 8 records held and written late, and `lost: 0`. Yet the
+record at its `last_t` is not in the file, and there is none in the 17.2, 23.9, 10.1 and 14.2 s before it, in logs that
+hold a record every second or so. Every line is whole and valid: the missing records are ones the recorder had handed
+over without an error (`_last_ok_t` is set when the write returns) and which never reached the card. Not fixed here: it
+is the recorder's, and the operator started it that evening as a task of its own.
+
+**Not done.** Step 2: the forecast at each section of a passage for the hour she is expected there, a warning above
+limits he sets, and the wind allowed for in the fuel. It needs this reader and nothing else. And the two services are
+read as they answer today: a change in either's page is refused in words (the note under the row), never guessed at.
 
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
