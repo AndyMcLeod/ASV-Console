@@ -2215,6 +2215,7 @@ c.push(STEPS([
   "If the page loads but its readouts still do not move, the console is running and sending no updates. Restart it when she is not under way (13.9.1), and report it with the time.",
 ]));
 c.push(P("The banner goes up when no update has reached this page for two seconds while the console is connected to a vessel, and the text beside the link dot then ends in `stale`. A lost link to the vessel is different: the console goes on sending updates, the autonomy pill reads FAILSAFE and the text ends in `lost` (13.1). The banner goes by itself on the next update."));
+c.push(P("**A loop that stood still says where.** If the console's window has a line that begins `[engine] the telemetry loop has stood still for 2.1 s`, one pass of the console's loop had not ended after that long. No update is sent while it lasts, so TELEMETRY STALE stands on the page. The line names the call the console was waiting in. A second line says when the loop runs again and how long that pass took. The recording holds both (`loop_stall`, `loop_stall_end`). Report it with those lines."));
 c.push(P("**What the console said is kept** in console.log, in the logs folder (14.3.1), each line with its time. Read it when the console's window has closed, or to find what it said before it stopped. A console ended from the Task Manager or by a loss of power can be missing its last second or so, and an error Python itself could not report is not in it."));
 c.push(H3("13.8.2  Clearing a CONSOLE FAULT"));
 c.push(P("When CONSOLE FAULT is up, read which failure it names, then:"));
@@ -2255,6 +2256,7 @@ c.push(STEPS([
   "RESTART CONSOLE means the program on disk has changed since this console started. Stop the console and start it again (13.9.1).",
   "RELOAD PAGE means the console was restarted with a different version than this page was loaded from. Reload the page (13.9.2).",
 ]));
+c.push(P("**While the program's drive cannot be read, the console keeps the last version it read.** If the drive that holds the console's program stops answering or is taken away, the pill does not change, and the console's window says `[build] the console's own program files cannot be read`, with the system's reason. Do not reload the page until the window says they are read again, because the page is read from the same drive."));
 
 c.push(H3("13.9.1  Restarting the console when it says RESTART CONSOLE"));
 c.push(P("To restart the console:"));

@@ -489,6 +489,22 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `Engine._clear_supervisor_hold` is called by `start` alone, so after a stand-down a Stop, a Reset, a Go-To or a Sail
   passage leaves `supervisor_held` on the frame, and the page puts its SUPERVISION LOST banner back on every frame,
   over whatever else is said. A task of its own.
+- **2026-12-29: the console's own files are looked at off the telemetry loop, and a loop that stands still says where**
+  (the operator: "Look into it", then "Build it"; on the branch `fix/loop-build-look`, not merged). Three recordings
+  each hold one pass of the 4 Hz loop of 5 to 10 s, at a drop-out of the drive the program ran from: the frame's
+  `build_on_disk` was a look at the program files, made on the loop's thread and on every command's, under one lock.
+  `BuildWatch.current()` and `unread()` answer from memory now. The files are looked at by `look()`, on the watch's own
+  thread (`build-watch`) and on a page request's (`BUILD_PAGE_WAIT_S` at most for a look in flight). **A look that
+  cannot read the program is not a new version**: with the drive gone every file read as missing, which is a
+  fingerprint too, and the page said RESTART CONSOLE. A refusal that is not `BUILD_ABSENT`, or a program folder that
+  cannot be listed before or after the files, keeps the last fingerprint: the frame carries `build_unread` (`since`,
+  `why`), the record `build_unread`, `build_read` and `build_look_slow`. The page shows nothing for it: his to decide.
+  `LoopWatch` (`loop-watch`, fed by `load_tick` and `load_work`) writes `loop_stall` once a pass has been seen in
+  flight for 2 s, with the call the loop's thread stands in and the calls that led there, then `loop_stall_end`; a
+  stall is counted in looks, never read off a clock, so a PC asleep is not one. **A call that reads a file does not
+  belong on the loop's thread or in `Engine.state()`**: `tests/build_look.py` 2c counts the loop's calls to the
+  program's drive (`tests/lib/held_drive_console.py` runs the real console behind a drive it holds). Not mended: a
+  request that reads or writes its own file still waits for the drive, on its own thread.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

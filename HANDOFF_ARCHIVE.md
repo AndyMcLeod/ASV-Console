@@ -18,6 +18,88 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE CONSOLE'S OWN FILES ARE LOOKED AT OFF THE TELEMETRY LOOP, AND A LOOP THAT STANDS STILL SAYS WHERE
+
+Three of the operator's recordings (26 and 28 December) each hold one pass of the 4 Hz loop of 5.2 s, 9.3 s and 10.0 s, at a
+drop-out of the removable drive the program was run from, and in one of them the frame said for about 15 s that the program
+on disk had changed. He said "Look into it", and of the mend that was then proposed, "Build it".
+
+**The cause.** Every frame is built by `Engine.state()`, and its `build_on_disk` was `BuildWatch.current()`, which listed the
+two page folders and asked the size and time of every program file (74 of them today) every `BUILD_RECHECK_S`, on whichever thread
+was building a frame and under one lock. That thread is the loop's nearly always, and it is also the thread that answers every
+command. A drive that did not answer therefore held the loop, every frame and the answer to a Stop until it answered or gave
+up. And when the drive refused at once, every file read as missing, which is a fingerprint too (`9b0ea27ac7ee`, the value in
+the recording): the page said RESTART CONSOLE of a program that had not changed. The recordings cannot say which request to
+the drive hung. They show each frame waiting inside its own building, where the look at the files is the one call that goes to
+the drive, and the console does the same when that call is held (the table below).
+
+**The frame reads from memory.** `BuildWatch.current()` and the new `unread()` each read one value: no lock, no call to the
+drive. The files are looked at by `look()`, on a thread of the watch's own (`build-watch`, started by `main()`, every
+`BUILD_RECHECK_S`) and on the thread of a request for the page, which waits `BUILD_PAGE_WAIT_S` (2 s) at most for a look in
+flight and is then stamped with the last fingerprint read. One look runs at a time (`_look_lock`, which `current()` never
+takes).
+
+**Not read is not a new version.** A file counts as missing only when the system says it is not there (`BUILD_ABSENT`) and
+the program's own folder can be listed, which `look()` asks before the files and again after them (`_folder_fault`), so a
+drive that goes away or comes back part way through a look has not been read. Every other refusal means the same: a folder of
+modules that cannot be listed, a file another program holds, a read the drive fails (`_fingerprint`'s `fault`). The watch then
+keeps the last fingerprint read. The frame carries `build_unread` (`since`, `why`: the system's words by `_oserr_words`, so
+without the path, cut at `BUILD_WHY_MAX`), and the record holds `build_unread {why}` once for each time the files go out of
+reach, `build_read {after_s, on_disk}` when they are read again, and `build_look_slow {s, read}` for a look that took
+`BUILD_LOOK_SLOW_S` (2 s). Each is one line on the console's window too. The first look, made as the console starts, has
+nothing to keep and stands as it reads.
+
+**The loop, watched.** `LoopWatch` (`loop-watch`, started by `main()`) looks at the loop every `LOOP_WATCH_S` (0.5 s). The
+loop tells it when a pass begins and ends through `load_tick` and `load_work`: two values set, no lock, nothing written. A
+pass seen in flight for `LOOP_STALL_S` (2 s) is one `loop_stall {s, in, where}`, written while the pass is still in flight:
+`in` is the call the loop's thread stands in and `where` that call and the calls that led to it, innermost first,
+`LOOP_WHERE_MAX` (12) at most, read off the thread's frames in memory and not through `traceback`, which reads the source
+from the drive. `loop_stall_end {s}` follows when the pass ends. A stall is counted in looks, never read off a clock, so a PC
+asleep in the middle of a pass is not one (that is `host_gap`'s). A pass the loop leaves without ending it (a tick with no
+link to read, or a pass that raised, which `_loop_faulted` then reports on the same thread) ends as that thread's next pass
+begins, so a stall said of it still gets its end. Both watches hand the record to the recorder before the line is said,
+because a window whose text is being selected takes no line until it is let go.
+
+**Measured, with the suite's own helper** (`tests/lib/held_drive_console.py` runs the console's `main()` over a stand-in
+program folder with Python's file calls to that folder held or refused, and measures only what the old console has too).
+Every call to the folder held for 7 s:
+
+| | master `f376aea` | with this change |
+|---|---|---|
+| the longest pass of the loop | 6.92 s | 0.04 s |
+| frames sent during the 7 s | 2 | 29 |
+| a Stop given 1 s in, answered after | 6.07 s | 0.01 s |
+| the page, asked 1 s in, served after | 6.06 s | 0.60 s |
+| calls to the drive by the loop's thread | 335 | 0 |
+| `build_on_disk` with the drive refusing | the true one, then that of a program with no file | the true one |
+
+**The decisions, each the operator's to change.** The page shows nothing for `build_unread`: whether it should say that the
+console's drive is not answering is his. The three thresholds are 2 s (the page's own TELEMETRY STALE is 2 s without a
+frame). A refusal that is not "this file is not there" means not read, which also covers a file another program holds for a
+moment: such a moment is then one `build_unread` and one `build_read` in the record. The five record kinds are rows on
+playback's timeline with the digest every other console event has, and have no wording of their own there.
+
+**Not done, and not looked at.** A request that reads or writes a file of its own (the page, a module, the plan, Upload, the
+vessel list, the logs list) still waits for the drive, on its own thread, holding nothing the loop or a Stop needs.
+`_loop_faulted` formats a traceback, which reads the source from the program's drive, on the loop's thread: only after a
+fault, and the loop watch would now name it. A survey, a passage, a moving HOME and the real link's own `tick` were not run
+with a held drive. The technical manual's 6.4.1 names five of the sixteen Python files that are fingerprinted (`BUILD_PY`):
+left as found.
+
+**The proof.** `tests/build_look.py`, 35 checks: 1 to 5c on a real console behind a held, then refusing, drive and with its
+loop made to stand still; 6 to 10d on the build watch over a drive the suite scripts call by call; 11 to 14b on the loop watch
+with a clock the suite steps; 15 to 17 the six lines, the five records' keys and the seven measures, each as one exact list.
+33 of the 35 fail on master, and the suite runs to its end there: 12 of part A's 14 by what the real console did (4 and 4b
+hold on both: a real change showed before too), and the 21 of parts B to D because master has no such watch to ask. 70 single
+changes to `asv_console.py` were run in sidecar copies, the unchanged copy first in each: all 70 are caught by a named check,
+none by a crash or a timeout (the suite's header lists each with the checks that caught it). `tests/playback_cards.js` has the
+five kinds in its synthetic log (37 of 37 kinds rendered).
+
+**The documents.** The technical manual (5.1, a new part on the loop watch; 6.4.1 and 6.4.2; the suite's two entries; the
+constants), the operations manual (13.8.1 and 13.9, one paragraph each: what the console's window says, and not to reload
+the page while the program's drive cannot be read), `README.md`, `README_SIM.md` (the record table), `README_PLAYBACK.md`
+and the hook's advice (`build_look.py`, and `build_id.py`'s, which named the forced look that is gone).
+
 ## 2026-12-29 — THE FORECAST ALONG A PASSAGE (step 2 of the weather)
 
 The operator, 2026-12-28: "Start step 2". The step as it was put to him, with step 1, when he asked whether a weather

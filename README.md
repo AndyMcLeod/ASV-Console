@@ -6771,7 +6771,10 @@ manual 9.8.3).
    logging it once; and the console's loop survives its own faults and reports them on the state
    (`loop_fault`: the latest error, a count and when it began) as **CONSOLE FAULT** too. A fault
    comes down only after 2 s without a failure, so one that fails on every other frame is a fault,
-   not a flicker.
+   not a flicker. A pass of the loop that does not end raises nothing, so it is recorded while it
+   is still in flight: after 2 s the console writes a `loop_stall` record and says on its window
+   where the loop's thread stands (the call it is in, and the calls that led there), and
+   `loop_stall_end` when the pass ends.
 
    **A page and a console of different versions say so.** The page and its modules are read from
    disk on every request, but the console's own program only when it starts - so a refresh after an
@@ -6780,7 +6783,11 @@ manual 9.8.3).
    the page with the version it was read at. A top-bar pill says **RESTART CONSOLE** when the program
    on disk has changed since the console started (or the console is too old to report a version), and
    **RELOAD PAGE** when the console was restarted with a version this page was not loaded from. A
-   checkout that only rewrites line endings is not a new version.
+   checkout that only rewrites line endings is not a new version. The console looks at its files on
+   a thread of its own and never while it builds a frame, so a drive that is slow to answer delays
+   no frame and no command. While the files cannot be read (the drive gone, or refusing), it keeps
+   the last version it read, shows no RESTART CONSOLE for that, and says so on its window and in the
+   record (`build_unread`, then `build_read`).
 
    **Pause is a toggle, and it flashes until it is answered.** A held run is a boat
    sitting in the tide with the prop stopped and a hole growing in its coverage, so the

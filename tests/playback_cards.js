@@ -99,6 +99,15 @@ const EVENTS = [
   { t: t0 + 34, kind: "storage_ok", free_mb: 429336 },
   { t: t0 + 35, kind: "loop_fault", error: "ZeroDivisionError", where: "line 1" },
   { t: t0 + 36, kind: "loop_recovered", error: "ZeroDivisionError", count: 3 },
+  // the console's own program files out of reach, read again, and a look at them that the drive held; a pass of the
+  // 4 Hz loop that did not end, and its end (tests/build_look.py). Each is a row on the timeline, like any of the
+  // console's own events.
+  { t: t0 + 36.2, kind: "build_unread", why: "FileNotFoundError: [Errno 2] No such file or directory" },
+  { t: t0 + 36.3, kind: "build_read", after_s: 12.0, on_disk: "041eab5ad6a5" },
+  { t: t0 + 36.4, kind: "build_look_slow", s: 6.6, read: true },
+  { t: t0 + 36.5, kind: "loop_stall", s: 2.1, in: "held_home (held_drive_console.py:383)",
+    where: "held_home (held_drive_console.py:383) < _run_loop (asv_console.py:14675) < _run (asv_console.py:14589)" },
+  { t: t0 + 36.6, kind: "loop_stall_end", s: 4.3 },
   { t: t0 + 37, kind: "logs_compressed", files: 4, raw_mb: 12.1 },
   { t: t0 + 38, kind: "ais_service_exit", code: 1, restart_in_s: 5 },
   { t: t0 + 39, kind: "client:page_stall", gap_ms: 5200, mode: "survey" },

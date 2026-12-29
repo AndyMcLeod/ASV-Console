@@ -235,61 +235,189 @@ BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "s
             "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "world_cells.py", "norway_depths.py",
             "notices.py", "sim_buoys.py", "wx_forecast.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
+BUILD_LOOK_SLOW_S = 2.0                 # a look that took this long is said: the program's drive was slow to answer
+BUILD_PAGE_WAIT_S = 2.0                 # a request for the page waits this long for a look in flight, then goes without
+BUILD_WHY_MAX = 160                     # the most of a drive's refusal that is kept, in characters
+BUILD_ABSENT = (FileNotFoundError, NotADirectoryError)   # what the system raises for a file that is not there
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
 
-def build_files(app_dir=None):
-    """The files that make this console what it is: its Python, and the pages and modules it serves."""
+def build_files(app_dir=None, faults=None):
+    """The files that make this console what it is: its Python, and the pages and modules it serves. A folder of
+    pages that is not there is passed over. One that cannot be listed for any other reason was refused by the drive,
+    and the list is then short of files that exist: `faults`, where the caller gives a list, takes each such refusal
+    (BuildWatch.look)."""
     app_dir = app_dir or APP_DIR
     files = [os.path.join(app_dir, n) for n in BUILD_PY]
     for sub, ext in (("static", ".html"), (os.path.join("static", "js"), ".js")):
         d = os.path.join(app_dir, sub)
         try:
             files += sorted(os.path.join(d, n) for n in os.listdir(d) if n.endswith(ext))
-        except OSError:
-            pass
+        except OSError as e:
+            if faults is not None and not isinstance(e, BUILD_ABSENT):
+                faults.append(e)
     return files
 
 
 class BuildWatch:
-    """The fingerprint of the console's files as they are on disk. Re-read only when a file's size or modification
-    time has changed (and those are looked at no more often than every BUILD_RECHECK_S); line endings are not part
-    of it, so a checkout that only rewrites them is the same build."""
+    """The fingerprint of the console's files as they are on disk. A file's contents are read again only when its
+    size or modification time has changed; line endings are not part of the fingerprint, so a checkout that only
+    rewrites them is the same build.
 
-    def __init__(self, app_dir=None):
+    ⚠ A STATE FRAME NEVER LOOKS AT THE FILES. current() answers from memory: one value read, no lock taken and no
+    call to the drive. The files are looked at by look(), on the watch's own thread (`build-watch`, started by
+    main(), every BUILD_RECHECK_S) and on the thread of a request for the page. A frame is built by the 4 Hz loop
+    and by the answer to every command, so a look made while one is built holds the loop, every frame and the
+    answer to a Stop for as long as the drive takes to answer: 10 s, of a drive that had dropped out, with no frame
+    sent and the link not read. tests/build_look.py holds the drive and shows the loop, a Stop and the state go on.
+
+    ⚠ A LOOK THAT CANNOT READ THE PROGRAM IS NOT A NEW VERSION. A file counts as missing only when the system says it
+    is not there (BUILD_ABSENT) and the program's own folder can be listed, which is asked before the files are
+    looked at and again after: a drive that goes away, or comes back, part way through a look has not been read.
+    Every other refusal means the look did not read the program: a folder that cannot be listed, a drive that is not
+    ready, a file another program holds, a read the drive fails. Counted as missing, each would make a fingerprint
+    too: with the drive gone, the page would say RESTART CONSOLE of a program that has not changed.
+    A look that did not read the program keeps the last fingerprint read and says so: unread() for the frame, one
+    line on the window, one `build_unread` record, and `build_read` when the files are read again. The first look
+    has no fingerprint to keep, and stands as it reads.
+
+    Where a line is said and where a record goes are the console's window and its recorder, unless a suite gives its
+    own (`say_fn`, `log_fn`)."""
+
+    def __init__(self, app_dir=None, say_fn=None, log_fn=None):
         self._app = app_dir or APP_DIR
-        self._lock = threading.Lock()
+        self._say_fn = say_fn
+        self._log_fn = log_fn
+        self._look_lock = threading.Lock()   # one look at a time. current() NEVER takes it: a frame waits for no look
         self._key = None
         self._digest = None
-        self._checked = 0.0
-        self.boot = self.current(force=True)
+        self._unread = None                  # {since, why} while the program cannot be read, None while it can
+        self._unread_at = None               # when that began, on the clock a duration is taken from
+        self.boot = self.look()
 
-    def current(self, force=False):
-        now = time.time()
-        with self._lock:
-            if not force and self._digest is not None and now - self._checked < BUILD_RECHECK_S:
-                return self._digest
-            self._checked = now
-            files = build_files(self._app)
-            key = []
-            for f in files:
-                try:
-                    st = os.stat(f)
-                    key.append((f, st.st_size, st.st_mtime_ns))
-                except OSError:
-                    key.append((f, None, None))
-            key = tuple(key)
-            if key != self._key:
-                h = hashlib.sha256()
-                for f in files:
-                    h.update(os.path.relpath(f, self._app).replace(os.sep, "/").encode("utf-8") + b"\0")
-                    try:
-                        with open(f, "rb") as fh:
-                            h.update(fh.read().replace(b"\r\n", b"\n"))
-                    except OSError:
-                        h.update(b"(missing)")
-                self._key, self._digest = key, h.hexdigest()[:12]
+    def current(self):
+        """The fingerprint for a state frame: the last one a look read. From memory: it never goes to the drive."""
+        return self._digest
+
+    def unread(self):
+        """{since, why} while the last look could not read the program, else None. From memory, as current()."""
+        held = self._unread
+        return dict(held) if held else None
+
+    def _tell(self, kind, fields, line):
+        """One record and one line on the console's window. THE RECORD FIRST: the recorder only queues, and a window
+        whose text is being selected takes no line until it is let go. TOTAL: a recorder that is not there, or a
+        window that has gone, must not end the watch, and neither keeps the other from being told. Both are looked up
+        when the line is said, never when the watch is made: the console's own watch is made, and its first look
+        taken, before either exists."""
+        try:
+            log = self._log_fn() if self._log_fn else LOG
+            if log is not None:
+                log.event(kind, **fields)
+        except Exception:                         # noqa: BLE001
+            pass
+        try:
+            (self._say_fn or _host_say)(line, True)
+        except Exception:                         # noqa: BLE001
+            pass
+
+    def _folder_fault(self):
+        """The drive's refusal, where the program's own folder cannot be listed; None where it can."""
+        try:
+            os.listdir(self._app)
+            return None
+        except OSError as e:
+            return e
+
+    def _fingerprint(self):
+        """(key, fingerprint, fault) of the files as they are now. The key is each file's size and time: where it is
+        the key of the last look kept, no file is read and the fingerprint is that look's. `fault` is the first
+        refusal that was not the system saying a file is not there, or None: with one, the files were not read."""
+        faults = []
+        files = build_files(self._app, faults)
+        key = []
+        for f in files:
+            try:
+                st = os.stat(f)
+                key.append((f, st.st_size, st.st_mtime_ns))
+            except OSError as e:
+                key.append((f, None, None))
+                if not isinstance(e, BUILD_ABSENT):
+                    faults.append(e)
+        key = tuple(key)
+        if key == self._key and not faults:
+            return key, self._digest, None
+        h = hashlib.sha256()
+        for f in files:
+            h.update(os.path.relpath(f, self._app).replace(os.sep, "/").encode("utf-8") + b"\0")
+            try:
+                with open(f, "rb") as fh:
+                    h.update(fh.read().replace(b"\r\n", b"\n"))
+            except OSError as e:
+                h.update(b"(missing)")
+                if not isinstance(e, BUILD_ABSENT):
+                    faults.append(e)
+        return key, h.hexdigest()[:12], (faults[0] if faults else None)
+
+    def look(self, wait_s=None):
+        """Look at the files now, on the caller's thread, and answer the fingerprint. One look at a time: a caller
+        waits for a look in flight - for `wait_s` seconds at most where it gives one, and is then answered with the
+        last fingerprint read, so a page is not held by a look that a slow drive holds."""
+        if wait_s is None:
+            self._look_lock.acquire()
+        elif not self._look_lock.acquire(timeout=max(0.0, float(wait_s))):
             return self._digest
+        to_say = []
+        try:
+            first = self._digest is None
+            began = time.monotonic()
+            # THE FOLDER IS ASKED FOR BEFORE THE FILES ARE LOOKED AT, AND AGAIN AFTER (the class's second paragraph)
+            fault = self._folder_fault()
+            if fault is None or first:
+                key, digest, file_fault = self._fingerprint()
+                fault = fault or file_fault or self._folder_fault()
+            took = time.monotonic() - began
+            if first:
+                fault = None                      # nothing to keep yet: the first look stands as it reads
+            if fault is not None:
+                if self._unread is None:          # said once for each time the files go out of reach, not once a look
+                    why = _oserr_words(fault)[:BUILD_WHY_MAX]
+                    self._unread = {"since": round(time.time(), 3), "why": why}
+                    self._unread_at = time.monotonic()
+                    to_say.append(("build_unread", {"why": why},
+                                   "[build] the console's own program files cannot be read (%s). The version on disk is "
+                                   "not known, and the last one read stands. Do not reload the page until they can be: "
+                                   "it is read from the same files." % why))
+            else:
+                self._key, self._digest = key, digest
+                if self._unread is not None:
+                    away_s = max(0.0, time.monotonic() - self._unread_at)
+                    self._unread = None
+                    to_say.append(("build_read", {"after_s": _rec_num(away_s, 1), "on_disk": digest},
+                                   "[build] the console's own program files are read again, after %.0f s" % away_s))
+            if took >= BUILD_LOOK_SLOW_S and not first:
+                to_say.append(("build_look_slow", {"s": _rec_num(took, 1), "read": fault is None},
+                               "[build] a look at the console's own program files took %.1f s: the drive that holds "
+                               "them was slow to answer. No state frame waited for it." % took))
+        finally:
+            self._look_lock.release()
+        for kind, fields, line in to_say:         # said with the lock let go: a window that blocks holds no look
+            self._tell(kind, fields, line)
+        return self._digest
+
+    def start(self):
+        """main()'s: the watch's own thread, which looks at the files every BUILD_RECHECK_S. Never started when this
+        module is imported: the suites import it by the dozen."""
+        threading.Thread(target=self._watch, name="build-watch", daemon=True).start()
+        return self
+
+    def _watch(self):
+        while True:
+            time.sleep(BUILD_RECHECK_S)
+            try:
+                self.look()
+            except Exception:                 # noqa: BLE001 - the watch outlives a look that went wrong
+                pass
 
 
 BUILD = BuildWatch()
@@ -15104,9 +15232,13 @@ class Engine:
             "boot_id": self.boot_id,
             # this process's clock as the frame goes out: a page that missed frames knows from it which (TrackHistory)
             "server_t": round(time.time(), 3),
-            # the version this process started from, and the one on disk now (review #15)
+            # the version this process started from, and the one on disk at the last look that could read it (review
+            # #15). ⚠ BOTH FROM MEMORY: a frame never goes to the drive for them (BuildWatch) - the 4 Hz loop builds
+            # this, and so does the answer to every command.
             "build": BUILD.boot,
             "build_on_disk": BUILD.current(),
+            # {since, why} while the program's own files cannot be read, so `build_on_disk` is the last one read
+            "build_unread": BUILD.unread(),
             "mode": self._mode,
             # the LINK's address (a real link's VCU; "" for the simulator). It was `host` until 2026-12-13 - read by
             # nothing on the page, in playback or in a suite - and that name is this PC's own block now (below)
@@ -16228,8 +16360,10 @@ class Handler(BaseHTTPRequestHandler):
                 html = load_static("asv.html")
             except OSError:
                 html = INDEX_HTML
-            # the fingerprint of the files as they are NOW, so the page knows what it was served from (review #15)
-            html = html.replace(PAGE_BUILD_TOKEN, BUILD.current(force=True))
+            # the fingerprint of the files as they are NOW, so the page knows what it was served from (review #15): a
+            # look made here, on this request's thread. It waits BUILD_PAGE_WAIT_S at most for a look in flight and is
+            # then stamped with the last fingerprint read - and no frame waits for it either way (BuildWatch).
+            html = html.replace(PAGE_BUILD_TOKEN, BUILD.look(wait_s=BUILD_PAGE_WAIT_S))
             html = html.replace(LISTENER_TOKEN, self._role())    # the read-only port's page commands nothing (VIEW_PORT)
             self._send(200, html, "text/html; charset=utf-8")
         elif root.startswith("/static/js/"):
@@ -21072,23 +21206,169 @@ class HostLoad:
                 pass
 
 
+# ── THE LOOP, WATCHED (loop_stall, 2026-12-29) ──────────────────────────────────────────────────────────────────────
+# A pass of the 4 Hz loop that does not end says nothing by itself. No frame is sent, nothing raises, and afterwards
+# the minute's host_load holds one figure (work_ms_worst) that does not say where the time went: the look at the
+# console's own files that held the loop for 10 s on a drive that did not answer took a harness to find. A thread of
+# the watch's own looks at the loop every LOOP_WATCH_S. A pass it has seen in flight for LOOP_STALL_S is a stall:
+# one line on the window and one `loop_stall` record, written WHILE THE PASS IS STILL IN FLIGHT, with where the loop's
+# thread stands; and one `loop_stall_end` when that pass ends, with how long it took.
+# ⚠ THE LOOP ITSELF ONLY SETS TWO VALUES (begin, end): it takes no lock, writes nothing and says nothing. Everything
+# that could wait - the window, the recorder - is on the watch's thread.
+# ⚠ A STALL IS COUNTED IN LOOKS, NEVER READ OFF A CLOCK. A PC that sleeps in the middle of a pass makes that pass
+# hours long by any clock, and the watch slept through it as well: it has not seen the pass in flight look after
+# look, so it says nothing, and the sleep is the host watch's to say (host_gap).
+LOOP_STALL_S = 2.0               # a pass seen in flight this long is a stall
+LOOP_WATCH_S = 0.5               # how often the watch looks at the loop
+LOOP_WHERE_MAX = 12              # how many of the thread's calls are named, innermost first
+
+
+class LoopWatch:
+    """Where the 4 Hz loop's thread stands when one pass of it does not end (see the paragraph above LOOP_STALL_S).
+    begin() and end() are the loop's, called through load_tick and load_work; look() is the watch's, on its own thread
+    (`loop-watch`, started by main()). The clock, the reader of the threads' frames and both ways of saying are
+    injected for the suite (tests/build_look.py)."""
+
+    def __init__(self, log_fn=None, say_fn=None, clock=None, frames_fn=None):
+        self._log_fn = log_fn or (lambda: LOG)
+        self._say_fn = say_fn or _host_say
+        self._clock = clock or time.perf_counter
+        self._frames_fn = frames_fn or sys._current_frames
+        # ONE PASS IS ONE TUPLE, (thread, began), made new by begin(). The watch tells two passes apart by which
+        # tuple it is, never by a count: two loops overlap for a moment at a reconnect, and each makes its own.
+        self._pass = None                          # the pass in flight; None between passes
+        self._done = collections.deque(maxlen=16)  # (pass, seconds) of each pass long enough to have been a stall
+        self._seen = (None, 0)                     # the pass the last look saw in flight, and in how many looks running
+        self._said = None                          # the pass a stall was said of
+
+    # -- the loop's two calls: values set, nothing else -------------------------------------------------------------- #
+    def begin(self, now):
+        """A pass begins at `now` (the watch's clock), on the loop's thread. A pass this thread began and left without
+        ending - a tick with no link to read, or a pass that raised - ended as this one begins: its end is kept as
+        end() keeps one, so a stall that was said of it is said to be over. Its seconds then take in the loop's own
+        wait between two passes."""
+        self.end(now)
+        self._pass = (threading.current_thread(), now)
+
+    def end(self, now):
+        """The pass in flight ends at `now`. Only the thread that began it ends it: a loop that is leaving (a
+        disconnect) must not end the first pass of the loop that replaces it."""
+        held = self._pass
+        if held is None or held[0] is not threading.current_thread():
+            return
+        self._pass = None
+        took = now - held[1]
+        # kept for look() from one wait SHORT of a stall: a stall is counted in looks, and the looks' own timing can
+        # put one a little under LOOP_STALL_S by this clock - its end must still be there to be said
+        if took >= LOOP_STALL_S - LOOP_WATCH_S:
+            self._done.append((held, took))
+
+    # -- the watch's ------------------------------------------------------------------------------------------------- #
+    def _where(self, thread):
+        """Where `thread` stands now: its calls, innermost first, each `function (file:line)`, LOOP_WHERE_MAX of them
+        at most. Read off the frames in memory, never through `traceback`: that reads the source file, from the drive
+        a stall may be waiting on. The file is named without its folder, and the calls that start every thread
+        (threading.py's own, outermost) are left off: they say nothing of where the loop is."""
+        try:
+            frame = self._frames_fn().get(thread.ident)
+        except Exception:                          # noqa: BLE001 - a stall is said even where its place cannot be
+            frame = None
+        calls = []
+        while frame is not None and len(calls) < LOOP_WHERE_MAX:
+            code = frame.f_code
+            calls.append((code.co_name, os.path.basename(code.co_filename), frame.f_lineno))
+            frame = frame.f_back
+        while calls and calls[-1][1] == "threading.py":
+            calls.pop()                            # outermost: the calls that start the thread
+        return ["%s (%s:%d)" % call for call in calls]
+
+    def _tell(self, kind, fields, line):
+        """One record and one line on the console's window. THE RECORD FIRST, and TOTAL, as BuildWatch._tell: a stall
+        is in the recording before a window that takes no line can hold this thread."""
+        try:
+            log = self._log_fn()
+            if log is not None:
+                log.event(kind, **fields)
+        except Exception:                          # noqa: BLE001
+            pass
+        try:
+            self._say_fn(line, True)
+        except Exception:                          # noqa: BLE001
+            pass
+
+    def look(self):
+        """One look at the loop. Says the end of a stall that was said, then asks whether the pass in flight is one.
+        Answers the record it wrote for a stall, or None."""
+        while self._done:
+            ended, took = self._done.popleft()
+            if ended is self._said:                # a long pass no stall was said of is a sleep's: not this watch's
+                self._tell("loop_stall_end", {"s": _rec_num(took, 1)},
+                           "[engine] the telemetry loop runs again: that pass took %.1f s" % took)
+        held = self._pass
+        if held is None or not held[0].is_alive():     # between two passes; or the loop that began it has ended
+            return None
+        thread, began = held
+        looks = self._seen[1] + 1 if self._seen[0] is held else 1
+        self._seen = (held, looks)
+        # seen in flight by `looks` looks running, so for (looks - 1) whole waits between them at the least
+        if (looks - 1) * LOOP_WATCH_S < LOOP_STALL_S or self._said is held:
+            return None
+        self._said = held
+        calls = self._where(thread)
+        if self._pass is not held:                 # it ended as it was looked at: where the thread stands now is not it
+            calls = []
+        rec = {"s": _rec_num(self._clock() - began, 1), "in": calls[0] if calls else None,
+               "where": " < ".join(calls) if calls else None}
+        self._tell("loop_stall", rec,
+                   "[engine] the telemetry loop has stood still for %.1f s%s. No state frame goes out until it moves.%s"
+                   % (rec["s"] or 0.0, (", in " + calls[0]) if calls else "",
+                      (" Its calls, innermost first: " + rec["where"]) if calls else ""))
+        return rec
+
+    def start(self):
+        """main()'s: the watch's own thread."""
+        threading.Thread(target=self._loop, name="loop-watch", daemon=True).start()
+        return self
+
+    def _loop(self):
+        while True:
+            time.sleep(LOOP_WATCH_S)
+            try:
+                self.look()
+            except Exception:                      # noqa: BLE001 - the watch outlives a look that went wrong
+                pass
+
+
+LOOP_WATCH = LoopWatch()
+
+
 def load_tick(clamped):
     """The telemetry loop's tick, counted into LOAD; answers the time now (perf_counter) for load_work. TOTAL: LOAD may
-    be None, or one that raises - the loop is never taken down by its own count."""
+    be None, or one that raises - the loop is never taken down by its own count. The pass that begins here is the
+    loop watch's to time (LoopWatch.begin)."""
     now = time.perf_counter()
     try:
         if LOAD is not None:
             LOAD.tick(now, clamped)
     except Exception:                         # noqa: BLE001
         pass
+    try:
+        LOOP_WATCH.begin(now)
+    except Exception:                         # noqa: BLE001
+        pass
     return now
 
 
 def load_work(since):
-    """The tick's work, from `since` (load_tick's answer), counted into LOAD. TOTAL, as load_tick."""
+    """The tick's work, from `since` (load_tick's answer), counted into LOAD. TOTAL, as load_tick. The pass ends here
+    for the loop watch (LoopWatch.end)."""
     try:
         if LOAD is not None:
             LOAD.work(time.perf_counter() - since)
+    except Exception:                         # noqa: BLE001
+        pass
+    try:
+        LOOP_WATCH.end(time.perf_counter())
     except Exception:                         # noqa: BLE001
         pass
 
@@ -21399,6 +21679,7 @@ def main():
     if swept:
         print("[state] %d temp file(s) a killed process had left were removed" % len(swept), file=sys.stderr)
     STORAGE.start()                               # sizes of logs/ and charts/, and a warning when a drive runs low
+    BUILD.start()                                 # the console's own files, looked at on a thread no frame waits for
     SUPERVISION.start()                           # says when the supervising tab stops reporting (review #14)
     STOFS.start()                                 # NOAA STOFS-3D's surge forecast, fetched for the domain she is in
     load_ask()                                    # the manuals' question box (the Ask card), its index read alongside
@@ -21494,6 +21775,7 @@ def main():
     # the targets of every registered sensor, round the boat, written by the console - only while recording (A10)
     targets_rec = TargetRecorder(LOG).start() if LOG.enabled else None
     host_load_start(LOG)        # the minute's load - the 4 Hz loop, the console's and the PC's CPU - only while recording
+    LOOP_WATCH.start()          # a pass of the loop that does not end is said, with where its thread stands
 
     print("ASV Simulator Console serving at %s" % url)
     print("  Vessel: %s (%s)" % (VESSEL["name"], VESSEL["id"]))

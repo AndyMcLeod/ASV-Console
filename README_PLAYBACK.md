@@ -184,7 +184,7 @@ as smoothly as a short one:
   `client:page_asleep`) that a PC's sleep covers by half or more is tagged
   `PC asleep` or `console stalled`: the PC's doing, not the page's.
 - **Every other kind** in the file — `spawn`, `log_quiet` / `log_resume`,
-  `supervisor_*`, `storage_*`, `loop_fault`, page stalls … — lands on the event
+  `supervisor_*`, `storage_*`, `loop_fault`, `loop_stall`, `build_unread`, page stalls … — lands on the event
   timeline with a one-line digest, so nothing recorded is dropped.
 
 Because the recorder taps the HTTP + Engine layers (not `SimVcu`), the exact same
