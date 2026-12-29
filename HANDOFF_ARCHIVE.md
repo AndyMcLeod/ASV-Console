@@ -102,9 +102,10 @@ and the hook's advice (`build_look.py`, and `build_id.py`'s, which named the for
 
 Committed on the branch `fix/loop-build-look` as `f6f2544`, through the hook with all 236 suites passing. **Pushed to
 GitHub as that branch at the operator's word ("Put it on GitHub", to "Shall I commit this and push it to GitHub as the
-branch fix/loop-build-look?"). It is not merged to master: that is his word too.** A console started from master does
-not have the mend. As with the read-back, the work was done in a clone on another drive, and nothing was written to the
-removable drive the project lives on: the checkout there has none of this until it is pulled.
+branch fix/loop-build-look?"), and merged to master by a fast-forward at his word ("Merge to master").** A console
+started before the merge, or from a checkout that has not pulled it, does not have the mend. As with the read-back, the
+work was done in a clone on another drive, and nothing was written to the removable drive the project lives on: the
+checkout there has none of this until the merge is pulled there.
 
 ## 2026-12-29 — THE FORECAST ALONG A PASSAGE (step 2 of the weather)
 

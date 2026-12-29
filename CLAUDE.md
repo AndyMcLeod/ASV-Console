@@ -490,8 +490,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   passage leaves `supervisor_held` on the frame, and the page puts its SUPERVISION LOST banner back on every frame,
   over whatever else is said. A task of its own.
 - **2026-12-29: the console's own files are looked at off the telemetry loop, and a loop that stands still says where**
-  (the operator: "Look into it", then "Build it"; `f6f2544`, on the branch `fix/loop-build-look`, pushed at his word and
-  not merged to master yet). Three recordings
+  (the operator: "Look into it", then "Build it"; `f6f2544`, merged to master from `fix/loop-build-look` at his word).
+  Three recordings
   each hold one pass of the 4 Hz loop of 5 to 10 s, at a drop-out of the drive the program ran from: the frame's
   `build_on_disk` was a look at the program files, made on the loop's thread and on every command's, under one lock.
   `BuildWatch.current()` and `unread()` answer from memory now. The files are looked at by `look()`, on the watch's own
