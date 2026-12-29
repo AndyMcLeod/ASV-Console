@@ -399,6 +399,22 @@ h = A._ais_health({"aisstream": {"state": "ok", "stalled": False, "quiet_s": 3.4
 check("15. the AIS feeds' health is WHITELISTED: state, stalled, quiet_s, n - no note, no URL, no key",
       lambda: h == {"aisstream": {"state": "ok", "stalled": False, "quiet_s": 3.0, "n": 12}}, lambda: json.dumps(h))
 
+# 15b. ... and the credit lines a feed names for its positions, which a replay has to show as the chart did
+_line = "Open Waters AIS (https://openwaters.io/ais/). AISHub (https://www.aishub.net)"
+hc = A._ais_health({"openwaters": {"state": "ok", "stalled": False, "quiet_s": 1, "reports": 7, "note": "connected",
+                                   "credits": [_line, _line, "two\r\nlines\x00 " + "y" * 400, 5, None, "", "  "]
+                                              + ["feed %d" % n for n in range(20)]},
+                    "nmea": {"state": "ok", "credits": "one line of text, not a list"},
+                    "digitraffic": {"state": "ok", "credits": []}})
+check("15b. a feed's CREDIT LINES are kept with its health - each once, as one line of printable text no longer than "
+      "300, eight at most, and only what is text - and a feed that names none has no such entry",
+      lambda: hc["openwaters"]["credits"][0] == _line and len(hc["openwaters"]["credits"]) == A.AIS_CREDITS_MAX == 8
+              and hc["openwaters"]["credits"][1].startswith("two lines y") and len(hc["openwaters"]["credits"][1]) == 300
+              and all(isinstance(c, str) and "\n" not in c and "\x00" not in c for c in hc["openwaters"]["credits"])
+              and "credits" not in hc["nmea"] and "credits" not in hc["digitraffic"]
+              and "note" not in hc["openwaters"] and hc["openwaters"]["n"] == 7,
+      lambda: json.dumps(hc)[:400])
+
 # 16. ais_traffic with the service DOWN
 _srv = __import__("socket").socket()
 _srv.bind(("127.0.0.1", 0))

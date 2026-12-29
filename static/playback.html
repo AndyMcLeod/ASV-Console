@@ -208,6 +208,7 @@
     <h3>Targets <span id="a_count" style="color:var(--ink-faint);font-weight:400;"></span></h3>
     <div class="ltab" id="a_list">—</div>
     <div class="vnote" id="a_sensors"></div>
+    <div class="vnote" id="a_credit" style="overflow-wrap:anywhere"></div>
     <div class="vnote" id="a_notice" style="color:#ff9682"></div>
   </div>
   <div class="vcard">
@@ -2118,6 +2119,7 @@ function applyAt(ptv){
   $("#a_count").textContent = live.length ? rows.length + " contact(s)" : "";
   setHtml($("#a_list"), rows.length ? rows.slice(0,12).map(r=>`<div${r.old ? ' style="opacity:.55"' : ""}>${escapeHtml(r.text)}</div>`).join("") : (live.length ? "no contacts" : "—"));
   $("#a_sensors").textContent = c.targets.map(sensorText).join(" · ");
+  $("#a_credit").textContent = targetCreditText(c.targets);
   $("#a_notice").textContent = targetNotices(c).join(" · ");
   setHtml($("#h_list"), c.history.length ? c.history.map(h=>`<div><span class="tt">${fmtDur(h.t-T0)}</span>${escapeHtml(h.text||"")}</div>`).join("") : "—");
 
@@ -2212,6 +2214,24 @@ function sensorText(S){
   const h = S.health && typeof S.health === "object" ? Object.keys(S.health).filter(k => S.health[k] && S.health[k].stalled) : [];
   return S.sensor + ": " + (S.stale ? (S.age_s != null ? "no record for " + fmtDur(S.age_s) : "none yet") : S.contacts.length + " held")
        + (S.ok === false && S.note ? " (" + String(S.note).slice(0, 60) + ")" : "") + (h.length ? " · stalled " + h.join(", ") : "");
+}
+
+/** WHOSE DATA THE REPLAYED CONTACTS ARE. A feed may ask for a credit wherever its positions are shown (Open Waters AIS
+ *  does), and the session record keeps the lines it named with each poll (`health[feed].credits`, asv_console.py
+ *  _ais_health), so a replay shows the credit the live chart showed. The lines are shown as the feed gave them: each once,
+ *  and without a line that another begins with, as the live page does (static/js/aiscredit.js creditsShown). "" for a
+ *  record that names none. Written as text, never as markup. */
+function targetCreditText(targets){
+  const lines = [];
+  for(const S of targets || []){
+    const health = S.health && typeof S.health === "object" ? S.health : {};
+    for(const feed of Object.keys(health)){
+      const credits = health[feed] && Array.isArray(health[feed].credits) ? health[feed].credits : [];
+      for(const line of credits) if(typeof line === "string" && line && !lines.includes(line)) lines.push(line);
+    }
+  }
+  const shown = lines.sort().filter(line => !lines.some(other => other !== line && other.startsWith(line)));
+  return shown.length ? "AIS data: " + shown.join(" · ") : "";
 }
 
 // ---- the Runs list (2026-11-05) ------------------------------------------- //

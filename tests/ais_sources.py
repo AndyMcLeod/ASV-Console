@@ -599,8 +599,9 @@ check("8c. aishub without a member username is SKIPPED, not half-started",
 a4 = Args()
 a4.source = "auto,opencpn"
 srcs_auto = m.build_sources(m.Registry(), a4)
+# (no --bbox here, so auto is the keyless feed that needs no area: tests/ais_openwaters.py holds what auto picks)
 check("8d. auto expands IN PLACE inside a list - auto,opencpn keeps both",
-      lambda: [s.name for s in srcs_auto] == ["aisstream", "opencpn"],
+      lambda: [s.name for s in srcs_auto] == ["digitraffic", "opencpn"],
       lambda: json.dumps([s.name for s in srcs_auto]))
 m._win_persisted_env = _orig_env
 

@@ -260,6 +260,10 @@
     background:rgba(5,8,12,.7);padding:2px 4px;border-radius:2px;}
   .attrib a{color:var(--ink-dim);text-decoration:none;}
   .attrib b{color:#e0a33f;}                        /* NOT A NOAA ENC (chartCredit) */
+  /* The AIS credit (aisCreditPaint) stands in the same column, above the chart's: a long word breaks to keep its width. */
+  #aisChartCredit{overflow-wrap:anywhere;}
+  /* ... and on the AIS card's foot its links take the card's ink: the browser's own link blue cannot be read there. */
+  #aisCreditLine a{color:var(--ink-dim);}
 
   .vcard{position:absolute;z-index:7;width:196px;background:rgba(10,17,25,.94);border:1px solid var(--line2);
     border-radius:4px;box-shadow:0 4px 18px rgba(0,0,0,.45);font-family:var(--mono);user-select:none;
@@ -1423,6 +1427,7 @@
   </div>
 
   <div class="attrib" id="chartCredit">Chart:<br><a href="https://www.charts.noaa.gov/" target="_blank" rel="noopener">NOAA ENC</a></div>
+  <div class="attrib" id="aisChartCredit" style="display:none"></div>
 
   <div class="rcbanner">RC TRANSMITTER IS MASTER &mdash; Sw A &amp; the RC E-STOP are the true failsafe</div>
 
@@ -1670,6 +1675,8 @@ import { ENC_CROSS_INK, ENC_CROSS_W, encCrossPath, encPointCoords } from "/stati
 // WHOSE CHART IT IS, where it is not a NOAA ENC (2026-12-14): another country's bands, the words said of them, their marks
 import { DEPTH_DATA, DEPTH_DATA_SAY, NOT_NOAA, PORT_HAND, STBD_HAND, anyMeanLevel, creditLines, datumSay, isEnc, isWorldBand, markInk, noPictureSay, sourceSay,
          worldCountries, worldWho } from "/static/js/chartsource.js";
+// WHOSE AIS DATA IT IS (aiscredit.js): the credit lines a feed asks to be shown with its positions (aisCreditPaint)
+import { aisCreditLines, creditParts, AIS_CREDIT_LABEL } from "/static/js/aiscredit.js";
 // CPA / TCPA and the hull footprint an AIS contact broadcasts. Pure kinematics, so
 // the numbers follow a maneuver by either vessel the moment the next report lands -
 // see the module header for why nothing is cached.
@@ -8914,6 +8921,10 @@ let nogoShow = true;                            // nogo overlay wash visibility
 // AIS layer: nearby vessels polled from the standalone AIS service via /api/ais.
 const AIS_KEY = "asv_ais_show_v1";
 let aisShow = false, aisVessels = [], aisTimer = null, aisNote = "", aisBusy = false;
+let aisCredits = [];            // the credit lines of the feeds the contacts held came from (pollAIS, aisCreditPaint)
+/** How far the AIS credit stands above the chart's foot before the height of the chart's own credit is added: that
+ *  credit's 12 px (.attrib) and a 3 px gap. */
+const AIS_CREDIT_FOOT_PX = 15;
 // A TORN PAIR IS NOT A QUIET SEA (this feature's review, C5): two writers empty aisVessels WITHOUT moving
 // aisPolledAt - the layer toggled off unarmed, and a failed poll inside the guard's 40 s grace - so a reader
 // of the pair alone sees a FRESH, EMPTY feed and claims water nobody checked. The guard's own grace is
@@ -9045,7 +9056,7 @@ function aisStallSay(){
       flashNote("AIS populating again" + (aisSrcName ? " — " + aisSrcName + ": vessels arriving." : "."));
   }
 }
-const AIS_SRC_COVER = {aisstream:"global", digitraffic:"Finland/Baltic only",
+const AIS_SRC_COVER = {openwaters:"volunteer receivers", aisstream:"global", digitraffic:"Finland/Baltic only",
                        aishub:"member pool", opencpn:"OpenCPN relay",
                        nmea:"local receiver"};
 // Prefix-matched: a multi-endpoint receiver source is named nmea-udp-10110 etc.,
@@ -25441,7 +25452,8 @@ async function pollAIS(){ if(UIROLE === "controls" || !aisWanted() || aisBusy) r
     // live one is a note, not an outage.
     const srcs = (d && d.sources) || {};
     const srcNames = Object.keys(srcs);
-    const pref = ["aisstream","aishub","opencpn","nmea","digitraffic"];
+    const pref = ["openwaters","aisstream","aishub","opencpn","nmea","digitraffic"];
+    aisCredits = aisCreditLines(srcs);        // whose data the contacts of this answer are (aisCreditPaint)
     const srcRank = n => { const i = pref.findIndex(p => n === p || n.indexOf(p + "-") === 0);
                            return i < 0 ? pref.length : i; };
     const live = srcNames.filter(n => srcs[n].state === "ok").sort((a,b)=>srcRank(a)-srcRank(b));
@@ -25463,8 +25475,9 @@ async function pollAIS(){ if(UIROLE === "controls" || !aisWanted() || aisBusy) r
     aisNote = (d && d.ok===false) ? (d.note || "AIS service offline")
             : (allErr ? ((aisSrc && aisSrc.note) || "all sources erroring") : "");
   }catch(e){ aisVessels=[]; aisTorn=true; aisBeyondRpts=[]; aisState="offline"; aisSrc=null; aisSrcName=null; aisStall=null;
+             aisCredits=[];
              aisNote = (e && e.name === "AbortError") ? "AIS query timed out" : "AIS query failed"; }
-  finally{ aisBusy=false; aisPollCtl=null; aisStallSay(); renderAisTable(); render(); }
+  finally{ aisBusy=false; aisPollCtl=null; aisStallSay(); renderAisTable(); aisCreditPaint(); render(); }
 }
 /** Is a poll due? Asked on every telemetry frame (onFrame) and by the timer: polls when AIS_POLL_MS have passed since the
  *  last one began, and aborts one still out after AIS_POLL_TIMEOUT_MS. */
@@ -25482,7 +25495,8 @@ function setAIS(on){ aisShow=on; const btn=$("#aisBtn"); if(btn) btn.classList.t
   if(on){ aisState="connecting"; aisSrc=null; aisSrcName=null; setAisTable(true); pollAIS(); }
   // ⚠ THE CONTACTS OUTLIVE THE LAYER WHILE THE GUARD WANTS THEM (2026-09-25): turning the glyphs
   // off must not empty the model the keep-outs are built from.
-  else { if(!aisGuardWanted()){ aisVessels=[]; aisTorn=true; } aisNote=""; $("#aisTip").style.display="none"; setAisTable(false); render(); } }
+  else { if(!aisGuardWanted()){ aisVessels=[]; aisTorn=true; aisCredits=[]; } aisNote=""; $("#aisTip").style.display="none"; setAisTable(false); render(); }
+  aisCreditPaint(); }
 // ONE CLOCK FOR BOTH CONSUMERS of the contacts - the layer and the guard's keep-outs - so the guard
 // is fed whether or not the layer is showing; pollAIS itself answers whether anyone wants a poll. The stream asks too
 // (onFrame), and is what keeps the guard fed in a window the browser has throttled - see AIS_POLL_TIMEOUT_MS.
@@ -25926,6 +25940,50 @@ function renderAisTable(){
   // Only a row no longer in the list goes: the operator's x, or a contact deleted out of range.
   for(const tr of existing.values()) tr.remove();
 }
+/** Write credit lines into `el`, one to a row. A line is a feed's own text (aiscredit.js), so it is built node by node and
+ *  nothing of it is read as markup. Each name that has an address is a link; `addresses` also writes the address out after
+ *  it, which makes the row the line exactly as the feed gave it. */
+function aisCreditFill(el, lines, addresses){
+  el.textContent = "";
+  lines.forEach((line, i) => {
+    const row = document.createElement("div");
+    if(i) row.style.marginTop = "3px";
+    for(const part of creditParts(line)){
+      if(!part.url){ row.appendChild(document.createTextNode(part.text)); continue; }
+      const link = document.createElement("a");
+      link.href = part.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = part.text;
+      row.appendChild(link);
+      if(addresses) row.appendChild(document.createTextNode(" (" + part.url + ")"));
+    }
+    el.appendChild(row);
+  });
+}
+/** WHOSE AIS DATA IS SHOWN, said where it is shown. A feed may ask for a credit with its positions (Open Waters AIS does:
+ *  the service's `credits`, aiscredit.js), so the lines stand in two places: at the foot of the AIS card, written out whole,
+ *  and in the chart's corner above the chart's own credit for as long as the contacts are in use on the chart - drawn, or held
+ *  for the guard. Written only when the lines change; the corner is seated again on every call, because the chart's credit
+ *  under it changes height with the chart in use. */
+function aisCreditPaint(){
+  const key = aisCredits.join("\n");
+  const foot = $("#aisCreditLine"), corner = $("#aisChartCredit");
+  if(foot && foot.dataset.credit !== key){
+    foot.dataset.credit = key;
+    aisCreditFill(foot, aisCredits, true);
+    if(key) foot.insertBefore(document.createTextNode(AIS_CREDIT_LABEL), foot.firstChild);
+    foot.style.display = key ? "" : "none";
+  }
+  if(!corner) return;
+  const cornerKey = aisWanted() ? key : "";
+  if(corner.dataset.credit !== cornerKey){
+    corner.dataset.credit = cornerKey;
+    aisCreditFill(corner, cornerKey ? aisCredits : [], false);
+    if(cornerKey) corner.insertBefore(document.createTextNode("AIS:"), corner.firstChild);
+    corner.title = cornerKey ? AIS_CREDIT_LABEL.trim() + "\n" + key : "";
+    corner.style.display = cornerKey ? "" : "none";
+  }
+  const chart = $("#chartCredit");
+  if(cornerKey && chart) corner.style.bottom = (AIS_CREDIT_FOOT_PX + (chart.offsetHeight || 0)) + "px";
+}
 // The card's fixed furniture, built once. Everything below it is patched, never replaced.
 function ensureAisSkeleton(el){
   if(el.querySelector("#aisRowsBody")) return;
@@ -25936,9 +25994,11 @@ function ensureAisSkeleton(el){
     +`<span id="aisStNote" style="color:var(--ink-faint)"></span></div>`
     +`<table id="aisRowsTable" style="border-collapse:collapse;width:100%">`
     +`<thead><tr id="aisHeadRow"></tr></thead>`
-    +`<tbody id="aisRowsBody"></tbody></table>`;
+    +`<tbody id="aisRowsBody"></tbody></table>`
+    +`<div id="aisCreditLine" style="display:none;margin-top:6px;color:var(--ink-faint);font-size:10px;line-height:1.35;overflow-wrap:anywhere"></div>`;
   aisRebuildHead = true;
   aisPaintHead(el);
+  aisCreditPaint();
   // THE OPERATOR'S HANDS ON THE LIST (2026-10-10), delegated on the body and bound once with it: the x removes a contact,
   // and a row's GRIP drags it (only the grip, so text in the rest of the row can still be selected to copy an MMSI). The
   // drop line shows where it will land - above the row under the pointer, or below the last.

@@ -306,6 +306,9 @@ AIS_BASE = "http://127.0.0.1:8788"
 AIS_SOURCE_ARG = "auto"
 AIS_NMEA_SPECS = []            # e.g. ["udp:10110", "tcp:127.0.0.1:2000"]
 AIS_OPENCPN = ""               # "[HOST:]PORT" for --source ...,opencpn
+# Where the operator can be reached (--ais-contact): a URL or an email address, handed to the service as its --contact
+# and sent by it to Open Waters alone, which asks every client to name one. Empty: nothing is sent in its place.
+AIS_CONTACT = ""
 # AIS display radius at sea (km). On a Great Lake the whole lake is used instead, so this
 # only applies to open water. Configurable because feed coverage is wildly uneven: the
 # aisstream receivers near the Delaware Bay are inland, so at Lewes a 50 km radius sees
@@ -334,7 +337,7 @@ AIS_SHOW_RADIUS_KM = 5 * 1852 / 1000.0          # 5 nm = 9.26 km
 # covers a box of busy water near the operating area, so a feed that has stopped can be told from a sea with nothing in
 # it: the heartbeat's reports keep a live feed from reading as stalled, and its vessels are never traffic - the service
 # counts them and keeps them out of its registry, so neither the card nor the guard ever holds one (ais_service.py,
-# AisstreamSource._sort). --ais-heartbeat sets it: "auto" (the default) takes the entry below nearest the operating area,
+# AreaFeed._sort). --ais-heartbeat sets it: "auto" (the default) takes the entry below nearest the operating area,
 # a key below takes that entry, "W,S,E,N" a box of the operator's own, and "off" none. The entries are major ports and
 # lanes, chosen for their traffic and NOT measured on this feed: where one proves quiet, name another.
 AIS_HEARTBEAT_ARG = "auto"
@@ -18541,7 +18544,7 @@ def _port_alive(host, port):
 def _start_ais_service(why=None):
     """Launch the bundled ais_service.py alongside the console so the AIS layer just
     works - no separate command. Skips a remote --ais or an already-running service,
-    scopes the aisstream subscription to the operating area (whole lake on a Great
+    scopes the feed's subscription to the operating area (whole lake on a Great
     Lake, else a box around spawn), and is reaped when the console exits (the service
     runs a --parent-pid watchdog, robust to a hard kill).
 
@@ -18582,6 +18585,8 @@ def _start_ais_service(why=None):
         cmd += ["--nmea", spec]
     if hb:
         cmd += ["--heartbeat=" + "%.4f,%.4f,%.4f,%.4f" % hb[1], "--heartbeat-name", hb[0]]
+    if AIS_CONTACT:
+        cmd += ["--contact", AIS_CONTACT]         # never printed: the lines below name the source, the box and no more
     if AIS_OPENCPN:
         # "[HOST:]PORT" - a bare port keeps the service's 127.0.0.1 default
         h, _, p = AIS_OPENCPN.rpartition(":")
@@ -20015,14 +20020,36 @@ def _ais_track(v, now):
             "info": {k: val for k, val in v.items() if k not in AIS_NOT_INFO and val is not None}}
 
 
+#: The most credit lines of one feed that are kept with a record, and the longest one is kept at.
+AIS_CREDITS_MAX = 8
+AIS_CREDIT_CHARS = 300
+
+
+def _ais_credits(lines):
+    """A feed's credit lines as they are kept with the record: each one line of printable text of a bounded length, and
+    a bounded number of them. They are the feed's own words for whose data its positions are, kept so a replay of the
+    session shows the same credit the chart showed (static/playback.html). Anything that is not a list of text is none."""
+    kept = []
+    for line in lines if isinstance(lines, list) else ():
+        if not isinstance(line, str):
+            continue
+        line = " ".join("".join(ch if ch.isprintable() else " " for ch in line).split())[:AIS_CREDIT_CHARS]
+        if line and line not in kept:
+            kept.append(line)
+    return kept[:AIS_CREDITS_MAX]
+
+
 def _ais_health(sources):
-    """The service's `sources`, WHITELISTED: per feed, its state, stalled, quiet_s and report count - no notes (they can
-    carry an address), no URLs, no keys."""
+    """The service's `sources`, WHITELISTED: per feed, its state, stalled, quiet_s and report count, and the credit lines
+    of the positions it holds (`credits`, only where a feed names any) - no notes (they can carry an address), no keys."""
     out = {}
     for name, s in (sources or {}).items() if isinstance(sources, dict) else ():
         if isinstance(s, dict):
             out[str(name)[:40]] = {"state": s.get("state"), "stalled": bool(s.get("stalled")),
                                    "quiet_s": _rec_num(s.get("quiet_s"), 0), "n": s.get("reports")}
+            credits = _ais_credits(s.get("credits"))
+            if credits:
+                out[str(name)[:40]]["credits"] = credits
     return out
 
 
@@ -20419,7 +20446,7 @@ def host_load_start(log):
 
 def main():
     global AIS_BASE, AIS_COLLECT_RADIUS_KM, AIS_SHOW_RADIUS_KM
-    global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN, AIS_HEARTBEAT_ARG
+    global AIS_SOURCE_ARG, AIS_NMEA_SPECS, AIS_OPENCPN, AIS_HEARTBEAT_ARG, AIS_CONTACT
     global PORTS_PATH, ENC_SOURCE, NOTICES
     ap = argparse.ArgumentParser(description="ASV Simulator Console (Phase 0, sim-first).")
     ap.add_argument("--host", default="127.0.0.1", help="bind address for the web UI")
@@ -20468,9 +20495,14 @@ def main():
     ap.add_argument("--no-ais-service", action="store_true",
                     help="don't auto-start the bundled ais_service.py (use an external one)")
     ap.add_argument("--ais-source", default=AIS_SOURCE_ARG, metavar="LIST",
-                    help="sources for the bundled AIS service (its --source): auto, or a "
-                         "comma list of aisstream,digitraffic,aishub,nmea,opencpn - every "
+                    help="sources for the bundled AIS service (its --source): auto (Open Waters over the "
+                         "operating area, which needs no key), or a comma list of "
+                         "openwaters,digitraffic,aisstream,aishub,nmea,opencpn - every "
                          "enabled source merges into the one displayed picture")
+    ap.add_argument("--ais-contact", default="", metavar="URL-OR-EMAIL",
+                    help="where you can be reached (or set $AIS_CONTACT): the AIS service sends it to Open Waters in "
+                         "the User-Agent of each connection, which Open Waters asks of every client. It is sent "
+                         "nowhere else, and nothing is sent in its place when it is not set")
     ap.add_argument("--ais-nmea", action="append", default=None, metavar="PROTO[:HOST]:PORT",
                     help="local NMEA AIVDM endpoint for --ais-source ...,nmea; repeatable "
                          "(udp:10110 binds for AIS-catcher / rtl-ais, tcp:host:port connects)")
@@ -20676,6 +20708,7 @@ def main():
     apply_port()
     AIS_NMEA_SPECS = list(args.ais_nmea or [])
     AIS_OPENCPN = (args.ais_opencpn or "").strip()
+    AIS_CONTACT = (args.ais_contact or "").strip()
     # Naming an endpoint IS asking for its source - don't make the operator say it twice.
     if AIS_NMEA_SPECS and "nmea" not in AIS_SOURCE_ARG:
         AIS_SOURCE_ARG += ",nmea"

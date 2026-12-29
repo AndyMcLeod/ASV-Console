@@ -639,7 +639,7 @@ null: a reader takes a `host` that is not an object as no block. Its records,
   either (2026-12-06): a console that had flown the simulator first used to go on
   reading the buoys at the simulator's last position and writing their rows.
 - **Raw AIS reports.** The record holds the AIS service's merged picture round the
-  boat, asked every 10 s, not the position reports or aisstream's static reports
+  boat, asked every 10 s, not the position reports or the feed's static reports
   themselves. A contact the service holds with no position yet (heard only by a
   static report) is not in it; her particulars are recorded once they reach a
   contact that has one. Only the display range is asked (a passage's widened range while a chart page

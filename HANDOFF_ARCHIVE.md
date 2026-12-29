@@ -18,6 +18,88 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-28 — OPEN WATERS AIS IS THE PUBLIC FEED
+
+The operator: "AIS data consistently fails to populate. Lets dig around for better and more robust data sources." Then, shown
+what was found and asked whether to add Open Waters as a source and make it the one `auto` picks: "Add Open Waters".
+
+**Why the card was empty.** The AIS service's log showed aisstream connected and sending no vessel report since 2026-12-22
+23:30:42, through 3,943 reconnects for a stall. The stall logic did what it was built to do, and the cause was upstream. A 60
+s listen to aisstream's whole-world box brought 2,703 frames from 2,341 vessels, 2,334 of them in Europe and none in any US
+water, and a box over Boston Harbor alone brought nothing. aisstream.io's own page says its stream ends on 2026-12-31 and
+that its keys stop working then.
+
+**What was tried in its place** (2026-12-28, reading only, and with no account made anywhere). Open Waters AIS, a network of
+volunteer receivers and open feeds, answers with no key: 254 vessels in the Gulf of Maine box, 72 in Boston Harbor, 263 in
+New York Harbor. Portsmouth Harbor (7), Delaware Bay (48) and Lake Erie (34) had vessels only from the list it relays from
+AISHub, and Eastport had none. Digitraffic covers Finland. AISHub's own feed needs a membership earned by sharing a receiver,
+the Coast Guard's NAIS is for government, and the paid services bill by the record. Norway's open TCP feed did not answer.
+
+**What its stream does** (213 s over New York Harbor and the Gulf of Maine together, 2,340 events). A connection opens with a
+replay of the last known state of every vessel in the box (986 events in 4 s): its relayed positions were 142 to 1,797 s old
+and its particulars up to ten and a half hours old. After it, a receiver's position arrives 0 to 2 s after its own time and a
+relayed one 28 to 348 s after (median 87 s), in bursts: none for 179 s, then one to five a second. Position reports were
+never more than 2.2 s apart. Every event carries its own time, its license and its credit line.
+
+**The source** (`OpenwatersSource` in `ais_service.py`, an `AreaFeed` as aisstream's is: the area, the heartbeat box and the
+sorting of the two are shared). A position is taken only from a position report's own coordinates and is **aged from the
+report's own time**; one whose time cannot be read is counted (`untimed`) and not taken; a time ahead of the clock is now.
+**A replay is not news** (`_newest`, `NEWS_HORIZON_S`): only a report newer than any heard from that vessel stamps the clock
+the stall check reads, so a feed whose reconnects only replay still reads stalled. A failure waits 5 s doubling to 60 s, and
+a connection's first event starts that over. **A refusal** (an HTTP status at the handshake, an `error` frame, a close for
+policy) waits 60 s doubling to 15 min, and a Retry-After is waited whole, up to a day; its note keeps the wait, the two areas
+and what to set however long the far end's words are (`_refusal_note`, `NOTE_MAX_CHARS`). The welcome frame names the
+connection by this PC's public address, so only its limits are kept. `--source auto` is `openwaters` where the service has an
+area, else `digitraffic`, with `aishub` beside either where its user is set. aisstream runs only where it is named. In the
+registry a receiver of the operator's own (`nmea`, `opencpn`) and AISHub's own feed outrank it, as they do the other public
+feeds.
+
+**The credit.** Open Waters' terms ask for its credit wherever its data is shown, in the words it gives. The service serves
+the credit lines of the positions it holds (`status["credits"]`): each once, eight at most, one printable line each, the
+network's own line left out where a longer line begins with it, and the network's own line for a position whose event names
+none. The page writes them whole at the foot of the AIS card, each address a link, and by name in the chart's corner while
+the chart uses the contacts (`#aisChartCredit`, above the chart's own credit). The playback page writes them under its
+Targets list, from the `health` of each `targets` record. `static/js/aiscredit.js` holds the rules, pure.
+
+**Who is calling.** Open Waters asks every client to name itself, its version and a URL or an email address in its
+User-Agent, and says it refuses those that do not from 1 February 2027. Where a contact is set (`--ais-contact` on the
+console, `AIS_CONTACT`, `--contact` on the service) the service sends `ais-service/1.0 (<contact>)`, the form the policy
+shows. With none it sends a generic name and says so once at its start, and a 403 met with none set says what to set. Nothing
+of the operator's is sent until he sets it.
+
+**What it does not do.** It covers the water its receivers hear. Where only the relayed list covers, a position arrives
+minutes old, and a vessel under way on such a fix reads NOT PLACED. Open Waters says it carries AISHub's list until 1 January
+2027 and does not say what follows: past that date such water may show nothing, and a receiver of his own (`--ais-nmea`) is
+the source that lasts there. A connection with no account takes at most 100 square degrees, a collected radius just under 400
+km at 43° N, and a subscription past that is refused with both numbers said. Its terms: free where the use is not commercial,
+coursework and published research counted as not commercial, a government agency's or a nonprofit's use counted as commercial
+unless agreed in writing, and nothing it publishes is for navigation. The key of an account, for higher limits, is not built.
+
+**Checks.** `tests/ais_openwaters.py` (45), `tests/ais_credit.js` (17), `tests/target_record.py` 15b; `tests/ais_sources.py`
+8d and the sandbox of `tests/ais_stall.js` brought to the new names. **Proven by mutation**: 58 planted faults, 39 in the
+service, 2 in the console and 17 in the page and the playback page, all caught, none by a crash. One fault, a time ahead left
+ahead, had been caught only when a tenth of a second turned over between the suite's start and its check, because the
+registry's own clamp hid it. Check 3c asks what the source's clamp is for, that her next report is still news, and catches it
+every time.
+
+**Tried on a console of my own** (the real feed, no contact set, off Portsmouth Harbor). It connected at once and read
+connected and not stalled at every look over six minutes, with no close counted: 1,315 reports, 449 on the Boston Harbor
+heartbeat, about 218 vessels held, 83 within the 150 km collected and 9 within 5 nm. Those nine were moored and their
+positions 326 to 581 s old, all from the relayed list. The card's foot read "AIS data: Open Waters AIS
+(https://openwaters.io/ais/). AISHub (https://www.aishub.net)" with both addresses as links, the chart's corner named the two
+above the chart's own credit and went away with the layer, the session's `targets` records carried the line, and the playback
+page showed it under its list. One fault was found there and mended: the links on the card's foot were the browser's own
+blue, which cannot be read on the card (4e).
+
+**On the way.** The README said that `ais_service.py` is a vendored copy to be changed elsewhere, against the file's own
+header: it says now that the file is this repository's own.
+
+**His to decide.** The contact to set, before 1 February 2027. Whether to fit a receiver for the water the relayed list
+covers. Whether the aisstream source is taken out once its service has closed. And the direct Digitraffic feed has never
+shown its publisher's credit: the same line could carry it.
+
+Made on the branch `feat/ais-openwaters`, from master `c018f22`.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this

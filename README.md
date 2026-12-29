@@ -1779,7 +1779,7 @@ apart from `vessels`, so the guard's model is untouched): one that sails out is 
 not left on her last report from just inside the line. One that falls silent inside the range
 is dimmed as *not reporting*. Nothing else leaves the list but by the operator's ×; there is no row cap, the
 card scrolls, and the order and the removals survive a reload. The table always carries a **status line naming
-the live feed and its coverage** — e.g. *connected · aisstream (global) · no vessels in
+the live feed and its coverage** — e.g. *connected · openwaters (volunteer receivers) · no vessels in
 5 nm yet*, or *connected · digitraffic (Finland/Baltic only)* — so an empty list tells
 you whether the service is down, still warming up, genuinely quiet, or simply on a feed
 that cannot cover where you are. **While a passage is being sailed the card shows at least
@@ -1793,16 +1793,19 @@ feed coverage, latency and gaps — not a navigation or collision-avoidance syst
 
 The data comes from a **separate service, `ais_service.py`**, which the console
 queries (proxied at `/api/ais`); the feeds and any API key stay out of the console
-and the browser. It is **vendored from `asv_core`** and shared with the sibling console —
-change it there, not here. **The console auto-starts it** — you never run it yourself. It's
+and the browser. It began as a copy vendored from `asv_core` and is this repository's own file now (its header lists what it has added): change it here. **The console auto-starts it** — you never run it yourself. It's
 scoped to your operating area (the whole lake, or a box around the boat) and is reaped
-when the console exits (a parent-PID watchdog, robust even to a hard kill). The only
-optional setup is a **free aisstream.io key for real US / Great Lakes coverage**, set
-up once (otherwise it falls back to keyless digitraffic, Finnish/Baltic waters):
+when the console exits (a parent-PID watchdog, robust even to a hard kill). It reads
+**[Open Waters AIS](https://openwaters.io/ais/) over the operating area, with no key**: a network of
+volunteer shore receivers and open government feeds. The one piece of setup is a way to reach
+you, which Open Waters asks of every client; it says it refuses a client without one from 1 February 2027:
 
 ```
-setx AISSTREAM_KEY YOUR_FREE_KEY    # one-time, machine-wide (or: echo KEY > ais_key.txt). Then just run the console.
+setx AIS_CONTACT https://example.org/my-boat    # a web address or an email address, one time (or: --ais-contact ...)
 ```
+
+The contact goes to Open Waters in the `User-Agent` of each connection and nowhere else, and
+nothing is sent in its place when it is not set.
 
 `--no-ais-service` disables the auto-start (to use an external one); `--ais URL` points
 at it.
@@ -1818,7 +1821,7 @@ sources for the auto-started service straight from the console:
 ```
 python asv_console.py --sim --ais-nmea udp:10110                                # + AIS-catcher / rtl-ais receiver
 python asv_console.py --sim --ais-opencpn 10110                                 # + OpenCPN relaying its inputs
-python asv_console.py --sim --ais-source aisstream,nmea --ais-nmea udp:10110 --ais-nmea udp:10111
+python asv_console.py --sim --ais-source openwaters,nmea --ais-nmea udp:10110 --ais-nmea udp:10111
 ```
 
 (Naming an endpoint is asking for its source — `--ais-nmea`/`--ais-opencpn` enable
@@ -1826,7 +1829,7 @@ python asv_console.py --sim --ais-source aisstream,nmea --ais-nmea udp:10110 --a
 advanced/standalone use:
 
 ```
-python ais_service.py --source aisstream,nmea --nmea udp:10110 --nmea tcp:127.0.0.1:2000
+python ais_service.py --source openwaters,nmea --bbox=-71.9,42.0,-69.5,44.1 --nmea udp:10110 --nmea tcp:127.0.0.1:2000
 ```
 
 Sources (any combination, comma-separated — all merge):
@@ -1834,11 +1837,24 @@ Sources (any combination, comma-separated — all merge):
 - **digitraffic** — Finland/Fintraffic open REST feed ([meri.digitraffic.fi](https://www.digitraffic.fi/en/marine-traffic/)),
   keyless, CC BY 4.0. Real live vessels in Finnish/Baltic waters — proves the pipeline
   out of the box.
-- **aisstream** — [aisstream.io](https://aisstream.io/) global real-time WebSocket; the
-  source for real **US / Great Lakes** coverage (a bundled stdlib WebSocket client — no
-  pip). Needs a **free API key**: set `AISSTREAM_KEY` once
-  (`setx AISSTREAM_KEY KEY` on Windows) and every console on the machine picks it up;
-  a per-project `ais_key.txt` or `--aisstream-key` also work. `--source auto` uses it. On a Great Lake the console pulls the
+- **openwaters** — [Open Waters AIS](https://openwaters.io/ais/), a network of volunteer shore
+  receivers and open government feeds, read over its real-time WebSocket (a bundled stdlib
+  WebSocket client — no pip) with **no key**. `--source auto` uses it, over the operating area.
+  Each position is aged from the time its report was transmitted, not from when it was heard.
+  **It covers the water one of its receivers hears.** Measured on 2026-12-28: the Gulf of Maine
+  box held 219 vessels three seconds after connecting, and 213 s over New York Harbor and the
+  Gulf of Maine together were never silent longer than 2.2 s. Portsmouth Harbor, Delaware Bay and
+  Lake Erie were covered only by a list it relays from AISHub. Relayed positions arrived 28 to
+  348 s old in that run, so a vessel under way in such water reads *not placed*. Open Waters says
+  it carries that list until 1 January 2027 and does not say what follows; past that date, expect
+  no public traffic in water none of its receivers hears, where a receiver of your own (**nmea**,
+  below) is the source. **Its credit is shown wherever
+  its traffic is**, as its terms ask: written out whole at the foot of the AIS card, in the
+  chart's lower right corner while contacts are on the chart or held for the guard, and under
+  the playback page's Targets list. Its terms allow free use that is not commercial and say none
+  of its data is for navigation ([terms](https://openwaters.io/terms/)). A refusal — too many
+  connections, an area over its cap — is shown in its own words and asked again after a wait,
+  never in a loop. On a Great Lake the console pulls the
   **whole lake and shows every contact in it**; at sea it **collects a wide area (150 km)
   and shows a narrower radius out of it — 5 nm (9.26 km) by default, changed LIVE from the
   range control on the AIS traffic card**. The card reads in nautical miles, to a tenth of a
@@ -1850,8 +1866,12 @@ Sources (any combination, comma-separated — all merge):
   thin: at the Delaware Bay mouth 50 km sees almost nothing because the receivers are
   inland, while 150 km picks up the Bay and river traffic. Scope a
   standalone service to your area with `--bbox W,S,E,N` — note the leading-minus form needs an `=`, e.g. Lake
-  Erie: `--bbox=-83.7,41.2,-78.7,43.05`. **Verified live on Lake Erie** — real lakers,
-  tankers, tour and Coast Guard boats; ship types fill in over the ~6 min AIS static cycle.
+  Erie: `--bbox=-83.7,41.2,-78.7,43.05`.
+- **aisstream** — [aisstream.io](https://aisstream.io/) real-time WebSocket, which needs an
+  API key (`AISSTREAM_KEY`, a per-project `ais_key.txt` or `--aisstream-key`). Its service says
+  it closes on 31 December 2026 and it issues no new keys, and it had stopped carrying North
+  American waters before that. It still runs where it is named (`--ais-source aisstream`);
+  `auto` no longer picks it.
 - **aishub** — the [AISHub](https://www.aishub.net/) member data-sharing pool, HTTP-polled
   at their one-request-per-minute limit. Access needs a **member username**
   (`setx AISHUB_USER AH_XXXX` or `--aishub-user`), and membership is earned by
@@ -1899,7 +1919,7 @@ AIS service is started again*.
 
 **A feed that is connected but not populating is said, and its connection made again** (2026-10-20, Andy: "generate an alert when the AIS card is not populating even though its connected to the given service. Force retry connection every minute if this condition persists."). A push feed can
 keep its connection open and send nothing, and the card then read "connected" over contacts that
-only aged. The aisstream source now times the silence from its last vessel report, across
+only aged. A push source (Open Waters, or aisstream where it is named) times the silence from its last vessel report, across
 reconnects, so a far end that accepts and hangs up counts too. After a minute with no vessel the
 source is *stalled*: the AIS card reads **connected, not populating**, with how long and how many
 tries, and a standing alert **AIS NOT POPULATING** names the source. The service then drops the
