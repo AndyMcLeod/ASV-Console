@@ -1107,6 +1107,7 @@ c.push(P("The vessel is told how much clear water it has where it stopped, so a 
 c.push(H2("8.4  Return-to-Home"));
 c.push(P("Return-to-Home drives to HOME on a routed path and station-keeps there. HOME is set automatically at the first fix, moved by SET HOME HERE on the chart menu (8.5), or taken from a Remote Operations Center (section 12). A ROC under way is a moving home, and the return chases it. One lying still is returned to like any other HOME, and chased once she gets under way (12.3)."));
 c.push(P("A HOME set at a berth, on a pier, on the shore, in water too tight to hold in or beside a ship moored there is held off when water she can hold in lies within reach of it (150 m, more on a wide buffer). The return then ends at the nearest clear water to it, and the banner says so (8.1.3). A HOME beyond that reach (well inland, say) is refused, as is one that no clear route reaches. That is why 8.5 asks you to read the banner when you place one."));
+c.push(P("A return refused because no way round was found can still have a way home, one that lies beyond the water the console searches (13.2). Send her to a point on the way with a Go-To, then press RTH there."));
 c.push(H3("8.4.1  Sending her home"));
 c.push(STEPS([
   "Make sure the vessel is armed: RTH, like every direct behavior, requires ARM.",
@@ -2115,6 +2116,7 @@ c.push(STEPS([
   ["Re-plan around it.", "Move the target.", "Widen or narrow the buffer deliberately.", "Take manual control."],
 ]));
 c.push(P("Do not repeat the command hoping for a different answer. The model has not changed."));
+c.push(P("**When no way round was found.** A refusal that names what the straight line crosses and says that no way round it was found does not mean that every way is closed. The console searches the water between her and the target and about 8 km beyond it on every side, and the way may lie further out, round a long headland or an island. Send her to a point on the way with GO-TO HERE, then give the command again from there. For a return, the banner offers this first, before moving HOME."));
 c.push(H2("13.2.1  Corner slowing has lapsed"));
 c.push(P("When you Upload, the console walks the routed plan and works out which corners the hull would round inside the keep-out buffer at the survey speed. It says how many in a banner, then commands the LOW speed at each of those corners by itself as the vessel reaches them. Everything else in the plan runs at the speed you set. That promise is tied to the exact plan it measured, by the waypoint numbering the vessel reports."));
 c.push(P("Four things change the plan underneath it, and all four end the promise: the clearance guard deviating around a hazard, a resume that backs the survey down the line to overlap what the hold missed, a resume of a remainder the guard had held, and any new Upload. The first three put up CORNER SLOWING HAS LAPSED and name which one it was. After that, nothing is slowed for a corner. The clearance guard is unchanged and still assesses the track ahead, but the corner speeds are gone."));

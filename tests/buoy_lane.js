@@ -226,6 +226,9 @@ eval("const M_PER_DEG_LAT=" + M_PER_DEG_LAT + ";\n" +
      // restated here -- a copy would drift from what the console searches with.
      grabDecl("HEURISTIC_WEIGHT") + "\n" + grabDecl("POP_CAP") + "\n"
        + grabDecl("MAX_DIM") + "\n"
+       // the widest region's margin, and the coarser grids it is asked on where the cap ended its search (2026-12-29):
+       // legPath's wider regions read both, so a check here that reaches them needs them in this scope
+       + grabDecl("WIDEST_M") + "\n" + grabDecl("COARSER_DIMS") + "\n"
        // NARROW_MAX_M is the COLREGS Rule 9 applicability bound (2026-08-31): how wide the
        // water may be and still be a narrow channel. Read from the module, never restated
        // here — a copy would let this suite agree with a threshold the console does not use.

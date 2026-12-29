@@ -506,6 +506,20 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   belong on the loop's thread or in `Engine.state()`**: `tests/build_look.py` 2c counts the loop's calls to the
   program's drive (`tests/lib/held_drive_console.py` runs the real console behind a drive it holds). Not mended: a
   request that reads or writes its own file still waits for the drive, on its own thread.
+- **2026-12-29: the way home round a headland** (the operator, of that day's run: "when commanded to RTH it couldn't find
+  a way home even when the home point was moved. It seems like it could follow the same path home"). She lay north of a
+  cape and HOME south of it, 23 km in a straight line and 37 km by water. The way round the point was inside the widest
+  region `legPath` searches (8,100 m beyond the two ends), and every grid search stopped at `POP_CAP` (900,000 cells
+  taken off its queue) with a wide sea still to look at. **A search the cap ends has not shown there is no way**, and it
+  answered like one that had. `routeAround` now says where the cap ended it (`tell.cut`), and `legPath`'s `region()` asks
+  the widest region again 1,000 cells a side, then 500 (`WIDEST_M`, `COARSER_DIMS`), only while the cap ended the
+  search before: in the ladder, its escape rungs and the search by regions, not in `opts.quick`. Both refused returns,
+  replayed on that chart, are routed home in about 6 s, and pressed on a page they are planned in 7 s and sent. The old
+  code finds the same leg from HOME's end in 3 s: the work depends on the end the search starts from. A refusal says what
+  is known (`noRouteSay`: the straight line crosses it, and no way round it was found), and the RTH's advice for it
+  starts with a Go-To to a point on the way home (`tests/wide_search.js`). **Not built: a retrace of the way she came**,
+  his to decide. Still refused: a way more than 8,100 m beyond the box of the two ends, and one only through a gap the
+  coarser grids close.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

@@ -18,6 +18,123 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE WAY HOME ROUND A HEADLAND: A SEARCH THE CAP ENDED IS ASKED AGAIN ON A COARSER GRID
+
+The operator, of his run of that day: "In the recent console run, the ASV went out to a survey but when commanded to RTH it
+couldn't find a way home even when the home point was moved. It seems like it could follow the same path home."
+
+**What the recording holds** (session `20261229-122138`, the diesel hull, off Provincetown). HOME lay in the harbor inside the
+hook of the cape and the survey in the bay north of it, with Race Point between: 23 km apart in a straight line, 37 km by
+water. The Upload routed the way out in 4 s and she sailed it. On the survey's first line he pressed RTH. The planner worked
+for 20.9 s and refused: "no clear route to the target — every path crosses water shallower than 3.1 m", with the advice
+"Reposition Home to clear water, or relax the nogo (Buffer m / enforce toggles)". He moved HOME 2.5 km, as advised, and
+pressed RTH again: 21.0 s, and the same refusal. He stopped the console soon after.
+
+**The cause is the cap on one search's work, not the chart, the tide or HOME.** `legPath` looks for a way round in regions
+about the box of the leg's two ends: a fine one, then 2,700 m and 8,100 m beyond the box. Each is a grid search
+(`routeAround`) that stops after `POP_CAP` (900,000) cells taken off its queue, and a search stopped there returned nothing,
+exactly as one that had looked at every cell and found no way. The leg was replayed in Node with the page's own modules, on
+the chart of that water and with the water level of that minute:
+
+| the search | its grid | as it was | with no cap |
+|---|---|---|---|
+| the fine region | 998 by 1,401 cells of 14.8 m | stopped at the cap | 2.85 M taken off the queue, and no way in it |
+| 2,700 m beyond the ends | 1,511 by 2,001 cells of 12.1 m | stopped at the cap | 5.48 M taken off, and no way in it |
+| 8,100 m beyond the ends | 1,662 by 2,001 cells of 17.5 m | stopped at the cap | the way home, after 2.54 M (2.37 M with HOME moved) |
+
+The way round the point was inside the widest region both times. The search goes for the target first, so from the bay it
+had the whole of the bay north of the cape to look at before it could round the point, and the cap is under a third of that
+grid. The ladder then spent the rest of its 9 s on the escape rungs, which ask the same regions, and the page ran the ladder
+twice (at the guard's standoff, then at the buffer): the 21 s. **The same leg asked from HOME's end is found by the old
+code**, `legPath` in 3.3 s and the plan in 7.0 s (647 waypoints, 41.9 km): the work depends on the end the search starts
+from, which is why the Upload routed the way out and the return was refused. So the operator's reading was right: the way
+existed, and the console had found it.
+
+**The mend.** `routeAround` says where the cap ended it: it sets `tell.cut` on an object handed to it as an optional last
+argument. `legPath` asks each wider region through `region()`, which asks the widest (`WIDEST_M`, 8,100 m) again on a grid
+1,000 cells a side and then 500 (`COARSER_DIMS`), only while the cap ended the search before it. Each grid has a quarter of
+the cells of the one before, so the same cap covers four times the water. What a coarser grid finds is refined by
+`compose()` like any wider region's path. A search that found a path, or ran to its end with none, is not asked again, so a
+leg found before is found as it was. The ladder's `wide()`, its escape rungs and the search by regions (`opts.regions`, the
+watch circles' model) all ask through `region()`; the quick search (`opts.quick`) is as it was. `legPath` lists what each
+wider search did as `opts.tell.wide` (`m`, `dim`, `cut`, `found`).
+
+**The cap counts every cell taken off the queue, and a cell is taken off more than once**: once for each shorter way
+found to it before it is settled, 2.1 to 2.3 times a settled cell on that chart (the widest region's search settled
+1.12 M of its 3.05 M open cells to find the way, taking 2.54 M off). So a grid's size is no promise that its search ends
+by itself. The grid 500 a side has 250,000 cells at most and has not been seen to reach the cap, on that chart or on the
+suite's closed sea 42 km wide (323,000 taken off).
+
+The widest region on coarser grids, on that chart (cells a side, cells taken off the queue): 1,400, 1.21 M and over the
+cap; 1,000, 617,896 and the way found in 0.4 s; 700, 305,938; 500, 159,411; 350, 80,335; at 250 the way was found for the
+first HOME and not for the moved one, which is why the list stops at 500.
+
+| | as it was | with this change |
+|---|---|---|
+| the first RTH, `legPath` | nothing, after 9.8 s | 26 waypoints, about 3 s |
+| the first RTH, `planNogoRoute` | refused, after 10.2 s (the page: 20.9 s) | 641 waypoints, 41.5 km, 5.1 to 6.3 s |
+| the second RTH, HOME moved | refused (the page: 21.0 s) | 614 waypoints, 39.8 km |
+
+Both routes round the point at the longitude she rounded it on the way out, every leg is clear at the 5 m buffer, and no leg
+comes within 200 m of a keep-out. Raising the cap is not the mend: with the cap lifted the leg takes 7.8 to 9.1 s and the
+plan 12.1 s, which on a slower PC is the ladder's whole clock.
+
+**On a page.** A console of the clone, in the simulator, with the diesel hull put down where she was at the first refusal
+and HOME where his was; the page opened in a browser, armed, and RTH pressed. The planner's worker answered in 7.3 s with
+641 waypoints and the return was sent ("RTH: routed around nogo zone(s) via 641 waypoints · open water first: a 1.00 km
+berth off charted dangers where the water allows, 4.16 km longer than the close-in route"). Stopped, HOME moved to where he
+moved it, and RTH pressed again: 7.6 s, 604 waypoints, sent. The water level that hour was the recorded one within 3 cm.
+From the press to under way took 46 s the first time, most of it the chart read wider and the chart image.
+
+**A refusal says what is known.** The sentence named the first thing on the straight line and said that every path crosses
+it, which the planner never knew. `noRouteSay` (passage.js) is the sentence now: "no clear route to the target — the
+straight line crosses <what>, and no way round it was found", or "no way there was found" with nothing on the line to name.
+The reason's mode is still `boxed`. The RTH's advice for it starts with a Go-To to a point on the way home, then moving
+HOME, then the nogo: moving HOME was the one advice, and he followed it into the same refusal. A HOME in a keep-out
+(`target`) keeps the advice to move it. The Go-To's and the Transit's advice are as they were. The new advice was tried
+on the old code, on that chart: a Go-To from where she was to a point 2.5 km north-west of the point is routed (24.9 km,
+2.2 s), and so is the return from there (17.4 km, 7.0 s). That is the way round by hand on a console without the mend.
+
+**Not built: the way she came.** His "it could follow the same path home" would be a retrace of the way out. It is not
+needed for this run, which now gets a route from wherever she is, with HOME moved too (a retrace alone ends at the old
+HOME). It would be a further net for a way home that lies beyond the search's regions. It needs each leg checked against the
+model in force at the return (the tide, a buoy now on the other hand), a leg from her to the way out, and a leg on to a HOME
+that has moved. His to decide.
+
+**Still refused, and said as "no way round it was found".** A way round that lies more than 8,100 m beyond the box of the
+two ends (past 50 km from HOME the way home is a passage, planned by the coarse search). A way that exists only through a
+gap narrower than the coarser grids resolve, in a region whose fine search the cap ends. A search the cap ends on the grid
+500 a side too, which has not been seen. And where the coarser grids find nothing either, the escape rungs have a second
+or two less of the ladder's clock than before.
+
+**The proof.** `tests/wide_search.js`, 12 checks over synthetic coasts in a local plane: a spit joined to the shore at one
+end, its tip inside the widest region, with a wide sea on her side of it (found on the grid 1,000 a side, in the ladder and
+by regions); a smaller spit (found 2,000 a side, no coarser grid asked); a closed basin (both searches run to their end, no
+coarser grid asked); a closed sound (cut at 2,000, run to its end at 1,000, 500 not asked); a closed sea 42 km wide (cut
+at 2,000 and 1,000, run to its end at 500); `tell.cut` set only where the cap ended a search; the planner's route round the
+spit; the refusal's two sentences and the RTH's advice, one exact list each. The code as it was fails all 12 (1 and 2 with
+no route, 8 with the old refusal). 13 single changes to `routing.js` and `passage.js` were run in sidecar copies, the
+unchanged copy first: each is caught by a named check, none by a crash (the suite's header lists them). Two of them are
+seen only in which searches were made, on a sea with no way: a way that the grid 1,000 a side cannot find and the one 500 a
+side can was not made with plain shapes. `tests/buoy_lane.js` lifts `legPath` by name, so the two new constants are in its
+list.
+
+**One check elsewhere held the old sentence's shape.** `tests/routing_measures.js` 11 (a refusal names the traffic lane
+that refused it) asked that the sentence END with the lane's kind. It asks for `noRouteSay` of that kind now. Two single
+changes were run against it in sidecar copies, the unchanged copy first: the refusal naming nothing, and the refusal not
+asking for the lane (`flowBlockAlong` dropped). Each fails check 11 and no other.
+
+**Not done.** The stand-in refusals in `tests/ais_avoid.js`, `tests/guard_resume.js` and `tests/pause_resume.js` still
+carry the old sentence as text a fake planner returns; nothing reads their words. She was not run all the way home on the
+page: the return was sent and she got under way on it, and the run was stopped there.
+
+**The documents.** The technical manual (7.4.1: the cap, the coarser grids, `tell`, and what a refusal says; the four
+models' note on the search by regions; the suite's two entries), the operations manual (8.4 and 13.2, one paragraph each:
+what to do when no way round was found), `README.md` and the hook's advice (`wide_search.js`).
+
+As with the two mends before it, the work was done in a clone on another drive, and nothing was written to the removable
+drive the project lives on.
+
 ## 2026-12-29 — THE CONSOLE'S OWN FILES ARE LOOKED AT OFF THE TELEMETRY LOOP, AND A LOOP THAT STANDS STILL SAYS WHERE
 
 Three of the operator's recordings (26 and 28 December) each hold one pass of the 4 Hz loop of 5.2 s, 9.3 s and 10.0 s, at a

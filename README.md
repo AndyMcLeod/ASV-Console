@@ -2541,6 +2541,22 @@ manual 9.8.3).
    2026-11-20 what she has *run* of a survey line is magenta too: what she has driven,
    never what she will.)
 
+   **A return round a headland (2026-12-29).** A Go-To, a return or a transit leg looks for a way
+   round what is in its way in regions about her and the target, the widest 8.1 km beyond the two,
+   and each search is bounded by a cap on its work. On a return from a survey north of a cape to a
+   harbor south of it (23 km in a straight line, 37 km by water) the way round the point lay inside
+   the widest region, but with a wide sea on her side of the cape the cap ended every search before
+   it got there. The return was refused as `every path crosses water shallower than 3.1 m`, and
+   refused again with HOME moved, as the banner advised. Where the cap ends the widest region's
+   search, the region is now searched again on a coarser grid (1,000 cells a side, then 500), where
+   the same cap covers four times the water, and what that finds is refined leg by leg like any wide
+   route. Both returns, replayed on the chart of that water, are routed home round the point in
+   about 6 s. A search that found its way, or ran to its end with none, is not asked again, so a
+   route found before is found as it was. A refusal now says what is known, `the straight line
+   crosses <what>, and no way round it was found`: the search looks within its regions, and a way
+   may lie beyond them. The RTH's advice for it starts with a Go-To to a point on the way home, then
+   moving HOME (`tests/wide_search.js`).
+
    **Search patterns.** The card's **Search** tab generates a canned search route (à la CCOM's
    Project 11 `track_patterns`): **Expanding box**, **Sector**, or **Parallel /
    creeping-line**. Click a datum, tune the params (leg / radius / spacing /

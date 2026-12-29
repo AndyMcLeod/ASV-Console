@@ -1324,6 +1324,16 @@ export function sidesSwapped(P, Q, ref, ko){
   return marks.some((m) => m.e >= x0 && m.e <= x1 && m.n >= y0 && m.n <= y1 && pinp(m, ring));
 }
 
+/** NO ROUTE WAS FOUND, IN WORDS (planNogoRoute's refusal; `kind`: what the straight line there crosses first, or nothing).
+ *  It says what the planner knows and no more. The search looks for a way round within its regions (routing.js legPath),
+ *  and finding none there does not show that every way is closed: the way may lie beyond them. This said "every path
+ *  crosses" what the straight line meets, and the banner advised moving home; an operator who did was refused again,
+ *  with a clear way home round a headland (2026-12-29). */
+export function noRouteSay(kind){
+  return "no clear route to the target — " + (kind ? "the straight line crosses " + kind + ", and no way round it was found"
+                                                    : "no way there was found");
+}
+
 export function planNogoRoute(from, to, opts){
   if(!nogo.ready) return chartFailedRefusal() || {route:[{lat:to.lat,lon:to.lon}], direct:true, degraded:true};
   const ref=nogo.frame, buf=nogo.buffer;
@@ -1362,7 +1372,7 @@ export function planNogoRoute(from, to, opts){
   const kP = got ? got.ko : koC;
   // (nothing on her straight line, in a passage: the traffic lane whose rule it breaks - keepouts.js flowBlockAlong)
   if(!leg){ const fb=firstBlockAlong(from, to, ref, ko, buf) || (passage ? flowBlockAlong(from, to, ref, ko) : null);
-    return {error:"no clear route to the target — every path crosses "+(fb?fb.info.kind:"a nogo zone"),
+    return {error:noRouteSay(fb ? fb.info.kind : null),
             reason:{mode:"boxed", info:fb?fb.info:null, at:fb?fb.at:null, target:to}}; }
   const circlesClosed = kP !== koC, circlesSide = !!(got && got.side);   // (... and why: legCircled `side`)
   ko = kP;

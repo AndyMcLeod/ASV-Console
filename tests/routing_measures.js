@@ -417,8 +417,10 @@ const NB = [600, 0, 1600, 8000], ZN = [-600, 0, 600, 8000], SB = [-1600, 0, -600
   check("11. A REFUSAL NAMES THE LANE THAT REFUSED IT, NOT A NOGO ZONE THAT IS NOT THERE (the review): a Go-To north across a "
         + "strait spanned shore to shore by a lane whose direction the chart copy does not carry, or by a south-bound lane - "
         + "the plan's error and reason, and the page's reason for a refused leg (chart.js legReason)",
-        () => !!rU.error && rU.error.endsWith(K.FLOW_KIND_UNREAD) && rU.reason && rU.reason.info && rU.reason.info.kind === K.FLOW_KIND_UNREAD
-              && !!rA.error && rA.error.endsWith(K.FLOW_KIND_AGAINST) && !!lrU && lrU.info.kind === K.FLOW_KIND_UNREAD
+        // (the refusal's sentence is passage.js noRouteSay's, which names what the straight line crosses in its middle
+        //  and not at its end, 2026-12-29; its words are held by tests/wide_search.js 9)
+        () => rU.error === P.noRouteSay(K.FLOW_KIND_UNREAD) && rU.reason && rU.reason.info && rU.reason.info.kind === K.FLOW_KIND_UNREAD
+              && rA.error === P.noRouteSay(K.FLOW_KIND_AGAINST) && !!lrU && lrU.info.kind === K.FLOW_KIND_UNREAD
               && !!lrA && lrA.info.kind === K.FLOW_KIND_AGAINST && near(en(lrA.at).n, 2000, 2),
         () => "unread: '" + rU.error + "', leg " + (lrU && lrU.info.kind) + "; south-bound: '" + rA.error + "', leg "
               + (lrA && lrA.info.kind) + " at n " + (lrA ? f0(en(lrA.at).n) : "-"));

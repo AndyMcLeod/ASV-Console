@@ -222,6 +222,19 @@ const POP_CAP = 900000;
 /** Default grid dimension cap — the cell coarsens only when the region is huge. */
 const MAX_DIM = 1400;
 
+/** The margin of the widest region `legPath` searches: meters beyond the box of the leg's two ends. */
+const WIDEST_M = 8100;
+
+/**
+ * The grids the widest region is asked on again where POP_CAP ended its search (`legPath`'s `region`): cells along
+ * the grid's longer side, after the 2000 it is asked on first. Each has a quarter of the cells of the one before,
+ * so the same cap covers four times the water. The cap counts every cell taken off the queue, and a cell is taken
+ * off once for each shorter way found to it (about twice a cell, measured on a chart), so a grid's size is no
+ * promise that its search ends by itself: the one 500 a side, 250,000 cells at most, has not been seen to reach the
+ * cap. Nothing coarser is asked: 250 a side found no way for one of the two recorded returns that 500 a side routed.
+ */
+const COARSER_DIMS = [1000, 500];
+
 // ── Occupancy raster ────────────────────────────────────────────────────────
 
 // ── The search ──────────────────────────────────────────────────────────────
@@ -267,8 +280,12 @@ export function flowRaster(flow, W, H, x0, y0, cell) {
  * @returns {Array|null} intermediate waypoints in lon/lat, EXCLUDING A and B —
  *   the shape `punchOut`'s `routeAround` option wants — or null when no clear
  *   route exists in a bounded region, in which case the transit stays flagged.
+ *
+ * `tell` (optional): an object the search writes how it ended on. `tell.cut` is set true where POP_CAP ended it
+ * with cells still to look at. Such a search has not shown that the region holds no way; it stopped looking, and
+ * `legPath` asks its widest region again on a coarser grid.
  */
-export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDivOv) {
+export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDivOv, tell) {
   const ae = frame.toEN(A), be = frame.toEN(B);
   let x0 = Math.min(ae.e, be.e), x1 = Math.max(ae.e, be.e);
   let y0 = Math.min(ae.n, be.n), y1 = Math.max(ae.n, be.n);
@@ -404,7 +421,8 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
               [1, 1, 1.41421], [1, -1, 1.41421], [-1, 1, 1.41421], [-1, -1, 1.41421]];
   let found = false, pops = 0;
   while (heapF.length) {
-    if (++pops > POP_CAP) break;
+    // (the cap: the queue still holds cells, so nothing is known of a way through them - said to a caller that asks)
+    if (++pops > POP_CAP) { if (tell) tell.cut = true; break; }
     const cur = hpop();
     if (closed[cur]) continue;
     closed[cur] = 1;
@@ -665,6 +683,20 @@ export function clearButEnds(P, Q, frame, ko, r, pIn, qIn) {
  * pruned. The whole thing is bounded by a time budget, because an unroutable
  * leg must cost a moment, not a minute.
  *
+ * ⚠ THE WIDEST REGION IS ASKED AGAIN ON A COARSER GRID WHERE THE CAP ENDED ITS SEARCH (`region`, 2026-12-29).
+ * A search POP_CAP ends has not shown there is no way: it stopped looking. Over the widest region that is the
+ * leg a headland stands across with a wide sea on her side of it. The search looks at most of that sea before it
+ * rounds the point, and the cap is under a third of a grid 2000 cells a side. Recorded: a return from a survey north
+ * of a cape to a harbor south of it, 23 km in a straight line and 37 km by water. The way round lay inside the
+ * widest region, every search of the ladder ended at the cap, and the return was refused, and refused again with
+ * home moved. On a grid 1000 a side the same region's search found the way under the cap, in 0.4 s. Coarser only
+ * where the cap ended the search before it: a search that found a path, or ran to its end with none, has its
+ * answer, so a leg the ladder found before is found as it was.
+ *
+ * `opts.tell` (optional): an object the ladder writes what its wider regions' searches did on, in order, as
+ * `tell.wide`: `{m, dim, cut, found}` for each - the region's margin, the grid's cells a side, whether the cap
+ * ended it, whether it found a path.
+ *
  * ⚠ AN ENDPOINT INSIDE THE MARGIN IS SNAPPED TO A FREE CELL, AND THE LEG FROM THAT CELL TO
  * IT IS ASKED (`ends`): it may run through no keep-out but the blocked water the endpoint
  * itself lies in (`clearButEnds`, at END_CLEAR_M). The cell nearest a goal 9.8 m off the shore,
@@ -696,10 +728,30 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
   const deadline = opts.deadline ?? (Date.now() + budgetMs);
   const spent = () => Date.now() > deadline;
 
+  // ONE WIDER REGION: the box of the two ends and `m` meters beyond it, on a grid 2000 cells a side - and the widest
+  // (WIDEST_M) again on each coarser grid of COARSER_DIMS while the cap ended the search before it and nothing is
+  // found. A search that ran to its end is not asked again: it found a path, or showed its grid holds none.
+  const region = (P0, P1, m) => {
+    const tell = {};
+    const said = (dim, c) => {
+      if (opts.tell) (opts.tell.wide = opts.tell.wide || []).push({ m, dim, cut: !!tell.cut, found: !!c });
+    };
+    let c = routeAround(P0, P1, frame, ko, buf, m, 2000, undefined, tell);
+    said(2000, c);
+    if (m !== WIDEST_M) return c;
+    for (const dim of COARSER_DIMS) {
+      if (!tell.cut) break;                   // (it found a path, or ran to its end with none)
+      tell.cut = false;                       // (each search says for itself whether the cap ended it)
+      c = routeAround(P0, P1, frame, ko, buf, m, dim, undefined, tell);
+      said(dim, c);
+    }
+    return c;
+  };
+
   const wide = (P0, P1) => {
-    for (const m of [2700, 8100]) {
+    for (const m of [2700, WIDEST_M]) {
       if (spent()) return null;
-      const c = routeAround(P0, P1, frame, ko, buf, m, 2000);
+      const c = region(P0, P1, m);
       if (c) return c;
     }
     return null;
@@ -745,9 +797,10 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
   // close her way, the escape ladder is what costs (a basin closed by its mooring's swing circle: 6.5 s); a long river leg
   // the circles leave open may need the widest region all the same (his RTH, Adams Point to New Castle: not found in the
   // 2,700 m region, found in the 8,100 m in 0.9 s). Not bounded by the clock: the same answer on a busy machine.
+  // (The widest region coarser where the cap ended its search, as in the ladder - `region`: bounded by its grids.)
   if (opts.regions) {
-    for (const m of [2700, 8100]) {
-      const q = routeAround(A, B, frame, ko, buf, m, 2000);
+    for (const m of [2700, WIDEST_M]) {
+      const q = region(A, B, m);
       const r = q ? ends(compose([A, ...q, B])) : null;
       if (r) return r;
     }

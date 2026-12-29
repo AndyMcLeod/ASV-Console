@@ -22437,9 +22437,15 @@ async function doRTH(opts){
   if(plan.error){
     if(chained) rthChainFailed=true;
     setViolation(plan.reason);
+    // (NO WAY ROUND WAS FOUND - `boxed`, planNogoRoute's noRouteSay: the first advice is to plan the way in two. The search
+    //  looks within its regions, and a point on the way home may have a way to it from her and a way on from it. Moving
+    //  home was the one advice, and a home moved as it said was refused again, 2026-12-29. A home in a keep-out -
+    //  `target` - keeps the advice to move it.)
     showBanner("RTH refused: "+plan.error+" — highlighted on the chart. "
       + (plan.reason && plan.reason.mode==="uncharted" ? unchartedTip(plan.uncharted, "Go-To a point on the way home first, or set Home nearer.")
          : plan.reason && plan.reason.mode==="chart_failed" ? CHART_FAILED_TIP
+         : plan.reason && plan.reason.mode==="boxed"
+           ? "Go-To a point on the way home first, or reposition Home to clear water, or relax the nogo (Buffer m / enforce toggles)."
                                                       : "Reposition Home to clear water, or relax the nogo (Buffer m / enforce toggles)."));
     flashNote("RTH refused: "+plan.error); render(); return;
   }
