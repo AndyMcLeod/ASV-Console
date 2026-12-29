@@ -295,6 +295,11 @@ each run by itself through `tests/lib/limit.py` as the hook runs them, and the m
 clone on another drive, because Windows had marked the removable drive the project lives on for repair that day. Nothing was
 written to that drive, and the four recordings were only read.
 
+Committed on the branch as `d173be5`, through the hook with all 230 suites passing. **Pushed to GitHub as the branch
+`fix/log-gap-readback` at the operator's word ("Yes", to "Shall I put this on GitHub as the branch fix/log-gap-readback?").
+It is not merged to master: that is his word too.** A console started from master, or before the merge, does not read its
+file back.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this
