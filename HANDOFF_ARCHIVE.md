@@ -100,6 +100,12 @@ constants), the operations manual (13.8.1 and 13.9, one paragraph each: what the
 the page while the program's drive cannot be read), `README.md`, `README_SIM.md` (the record table), `README_PLAYBACK.md`
 and the hook's advice (`build_look.py`, and `build_id.py`'s, which named the forced look that is gone).
 
+Committed on the branch `fix/loop-build-look` as `f6f2544`, through the hook with all 236 suites passing. **Pushed to
+GitHub as that branch at the operator's word ("Put it on GitHub", to "Shall I commit this and push it to GitHub as the
+branch fix/loop-build-look?"). It is not merged to master: that is his word too.** A console started from master does
+not have the mend. As with the read-back, the work was done in a clone on another drive, and nothing was written to the
+removable drive the project lives on: the checkout there has none of this until it is pulled.
+
 ## 2026-12-29 — THE FORECAST ALONG A PASSAGE (step 2 of the weather)
 
 The operator, 2026-12-28: "Start step 2". The step as it was put to him, with step 1, when he asked whether a weather
