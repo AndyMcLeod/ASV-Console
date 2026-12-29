@@ -566,6 +566,11 @@ two manuals, their PDFs and `docs/pdf_sources.json` taken as built from the join
 this file the merged tree is, file for file, the tree that passed all 235 suites in the joined run, and the manuals
 built again from the merged sources came out the same. The merge commit went through the hook.
 
+**The merge is commit `156a941`.** Its hook ran all 235 suites and all passed, in 54 minutes: two other sessions ran
+suites of their own on the PC through most of it. Pushed to GitHub as master at 09:40 on 2026-12-29. Another session
+had begun a merge of the forecast alone onto master at 09:02. This merge reached GitHub first and holds that branch,
+so that one has nothing left to bring.
+
 ## 2026-12-28 — WHAT NO BUOY REPORTS IS NOAA'S FORECAST FOR THE HOUR
 
 The operator: "Can the data from Windy.com be used to enhance and improve the environmental data used on the

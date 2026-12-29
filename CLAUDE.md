@@ -453,7 +453,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   Its terms: free where the use is not commercial, nothing for navigation (`tests/ais_openwaters.py`,
   `tests/ais_credit.js`, `tests/target_record.py` 15b). **A suite that lifts `pollAIS` or `setAIS` into a world of its
   own names `aisCredits`, `aisCreditLines` and `aisCreditPaint` there** (`tests/ais_stall.js`, `tests/ais_avoid.js`).
-  Its commits are `2370d2c` and `b113a06`.
+  Its commits are `2370d2c` and `b113a06`, and `156a941` is the merge that brought it and the forecast weather to
+  master.
 - **2026-12-28: the session log is read back when it opens again** (the task of another session: in four hour-parts of
   two passages the 10 to 24 s of records before a refused write were in no file, and each gap's record said `lost: 0`;
   `d173be5`, merged to master from `fix/log-gap-readback` at the operator's word). A write
