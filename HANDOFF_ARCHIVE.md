@@ -116,6 +116,12 @@ that the block end at the flag, because the credit lines are cleared there too. 
 page, the flag not set and the vessels not emptied, are both caught by 32d. Run again on the joined tree with that one
 change, all 235 passed, in 40 minutes with no other suite running on the PC.
 
+**That change and the paragraph above are commit `b113a06`**, made with the hook skipped at the operator's word (asked
+whether to commit it so and push the branch: "Yes"), because the joined tree that holds it had passed in full. On this
+branch by itself `tests/ais_avoid.js` (327 checks), `tests/sanitization.py` and `tests/spelling.js` pass, and the whole
+set has not been run on it by itself. Pushed to GitHub. Nothing is merged and master is untouched: the tree that passed
+holds the forecast's second step, which was not committed when this was written.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this

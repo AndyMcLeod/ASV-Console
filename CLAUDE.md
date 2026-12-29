@@ -444,6 +444,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   Its terms: free where the use is not commercial, nothing for navigation (`tests/ais_openwaters.py`,
   `tests/ais_credit.js`, `tests/target_record.py` 15b). **A suite that lifts `pollAIS` or `setAIS` into a world of its
   own names `aisCredits`, `aisCreditLines` and `aisCreditPaint` there** (`tests/ais_stall.js`, `tests/ais_avoid.js`).
+  Its commits are `2370d2c` and `b113a06`.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
