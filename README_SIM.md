@@ -64,9 +64,23 @@ real run-control flow will, so what you rehearse in sim is the real procedure.
 On the first GPS fix the console locates **real-time weather** near the vessel —
 the nearest **NOAA NDBC buoys** — and interpolates their **wind** (speed/direction)
 and **sea state** (significant wave height / period / direction) to the boat
-(inverse-distance weighted; refetched every 20 min / on a large move). When no buoy
-reports waves (e.g. winter, when Great Lakes buoys are pulled) it **estimates the
-sea from the wind**; offline it goes calm.
+(inverse-distance weighted; refetched every 10 min / on a large move).
+
+**What no buoy in reach reports is NOAA's forecast for the hour** (`wx_forecast.py`). It is
+asked for the wind and for the sea separately, wherever no buoy within 120 km has reported
+that one within two hours: the National Weather Service's forecast grid (about 2.5 km) near
+the US coast, and elsewhere NOAA's global wind and wave models on a 0.5 degree grid, served
+by PacIOOS. A forecast is always marked as one: the Wind or Sea row ends `· forecast` where a
+buoy's reading shows its age, the wind's line on the compass rose ends `~`, and `/api/env`
+gives `src: "forecast"` with who issued it. A report over two hours old stands where no
+forecast can be read.
+
+No wave forecast is taken where it would mislead. The global model's grid points are up to
+55 km apart, so a wave height is used only where all four points round the vessel are water,
+and a Weather Service cell published with no waves at all (a harbor) is read as not forecast,
+never as flat calm. There, and on a lake, it **estimates the sea from the wind** as before;
+offline it goes calm. A forecast wave period too short for a wave of that height to stand is
+replaced by one estimated from the height.
 
 `SimVcu` turns that into forces on the boat:
 

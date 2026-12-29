@@ -424,6 +424,15 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   under the manuals card", then "fix the moving base notice too"; in the same commit). `.cfmwrap` is at level 65, over every card and under the tooltip; it had been at 12, under the five pop-out
   cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
   every level the page names.
+- **2026-12-28: what no buoy reports is NOAA's forecast for the hour** (the operator asked whether data from Windy.com
+  could improve the simulator's weather; told that the site gives a program nothing it may read while NOAA's own forecasts
+  are free: "Start step 1"; on the branch `feat/forecast-weather`, not merged). `wx_forecast.py` reads the National Weather
+  Service's grid near the US coast and NOAA's global wind and wave models, served by PacIOOS, elsewhere.
+  `fetch_environment` asks it for the wind, the sea or both, only where no buoy in reach has reported that half within
+  `ENV_STALE_S`; the half says `src: "forecast"`, and the Wind and Sea rows, the rose and playback say so. **A wave height
+  is refused unless all four grid points round her are water, and a harbor cell published as one 0 is not a calm**: there
+  the sea is still estimated from the wind (`tests/wx_forecast.py`, `tests/reading_age.js` 6h, `tests/panel_drag.js` 27f,
+  `tests/playback_env.js` 4b). Step 2, the forecast along a passage and its fuel, waits on his word.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
@@ -588,7 +597,7 @@ a channel (never out→in→out) is unaffected. Every commanded motion routes
 clear of a startup-built **nogo model**
 (shoreline + manmade features + water shallower than a 1 m corrected floor),
 with COLREGS Rule-9 keep-right in channels. Real-time water-level datum
-correction from NOAA CO-OPS; wind/wave sim from NOAA NDBC buoys.
+correction from NOAA CO-OPS; wind/wave sim from NOAA NDBC buoys, and NOAA's forecast for what no buoy reports.
 
 **Survey operational awareness & editing:** (1) hovering the survey line the ASV is
 currently on (running survey) shows a time-to-end-of-line tooltip (remaining dist /
@@ -601,7 +610,8 @@ as a `client:survey_lines` event on run end (`POST /api/logevent`).
 
 Public data sources (kept): NOAA ENC / ENCDirect ArcGIS, the Corps' and the Dutch and German Inland ENCs, Norway's depth data, NOAA CO-OPS water
 levels, NOAA NDBC buoys, NOAA chart tiles. All cached under `charts/`
-(gitignored, regenerated at runtime).
+(gitignored, regenerated at runtime). NOAA's forecasts - the National Weather Service's grid, and the global wind
+and wave models served by PacIOOS - are read as they are wanted and kept in memory alone (`wx_forecast.py`).
 
 ## Testing notes
 

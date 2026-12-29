@@ -641,6 +641,7 @@ check("26c no call site hard-codes a display any more - every one derives it",
   const rgb = (c) => (String(c).match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).join(",");
   const hue = (c) => { const [r, g, b] = rgb(c).split(",").map(Number); return r > g && r > b ? (g > 80 ? "amber" : "red") : b > r ? "blue" : "gray"; };
   const lit = draw(env(), cur(), set), off = draw(env({ source: "off" }), cur(), set), est = draw(env(), cur({ projected_h: 12 }), set);
+  const fcst = look(draw(env({ wind: { speed_kn: 7, dir_from_deg: 190, src: "forecast" } }), cur(), set), 370, "wind");
   const W = look(lit, 370, "wind"), C = look(lit, 45, "current"), T = look(lit, 120, "set");
   const G = look(off, 370, "wind"), E = look(est, 45, "current");
   const whole = (q) => q.arrow.length >= 3 && q.arrow.every(x => rgb(x.style) === rgb(q.text.style));
@@ -648,6 +649,9 @@ check("26c no call site hard-codes a display any more - every one derives it",
   const lum = (c) => rgb(c).split(",").map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))
     .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const read = [W, C, T].map(q => 1.05 / (lum(q.text.style) + 0.05));
+  check("27f. a forecast wind carries the ~ a projected current does, in the wind's own color; a measured one does not",
+        () => fcst.text.t === "wind 7.0 kn 190° ~" && fcst.text.style === W.text.style && W.text.t === "wind 7.0 kn 190°",
+        () => fcst.text.t + " | " + W.text.t);
   check("27e. each reading on the rose is in its arrow's color - the wind's line and BOTH halves of its needle, the "
         + "current's, the set's - three colors apart, each dark enough to read; with no live wind the needle and its line "
         + "gray together; an estimated current stays hollow, its edge and its line the current's blue",

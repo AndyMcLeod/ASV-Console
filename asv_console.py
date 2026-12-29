@@ -85,6 +85,7 @@ import currents                            # NOAA OFS surface currents (vendored
 import stream_fusion                       # NOAA tidal current predictions + PacIOOS models, fused with the OFS
 import ofs_s3                              # the same OFS files from NOAA's S3 bucket, when its model server is down
 import stofs                               # NOAA STOFS-3D's surge forecast at the gauges (a passage's planning water)
+import wx_forecast                         # NOAA's wind and wave forecast, for the sim's weather where no buoy reports it
 import speed_zones                         # the states' no-wake / speed polygons, merged into the chart (/api/enc)
 import roc_tracks                          # Remote Operations Center tracking + moving HOME
 import s57                                 # NOAA's S-57 chart cells, read with the standard library (phase 1)
@@ -232,7 +233,7 @@ BOOT_ID = "%d-%d" % (os.getpid(), int(time.time() * 1000))
 # console dies at import (stream_fusion.py, 2026-10-07: both suites hung on a console that never came up).
 BUILD_PY = ("asv_console.py", "currents.py", "stream_fusion.py", "ofs_s3.py", "stofs.py", "roc_tracks.py", "ais_service.py",
             "gps_sim.py", "speed_zones.py", "s57.py", "enc_cells.py", "world_cells.py", "norway_depths.py",
-            "notices.py", "sim_buoys.py")
+            "notices.py", "sim_buoys.py", "wx_forecast.py")
 BUILD_RECHECK_S = 5.0                   # how often the files are looked at again (a stat of each, not a read)
 PAGE_BUILD_TOKEN = "__ASV_PAGE_BUILD__"  # replaced in asv.html with the fingerprint it was served at
 
@@ -1790,7 +1791,7 @@ class SessionLogger:
     # fetch stamps and page URLs are not values; a monitor_error IS one), in full at the first state after start and
     # after every wake, and the LOGGED state leaves them out. The SSE frame keeps them: the page reads them there.
     ENV_BLOCKS = ("env", "water", "current", "density")
-    ENV_KEY_SKIP = ("age_s", "fetched_at", "page", "page_for", "sampled_t")
+    ENV_KEY_SKIP = ("age_s", "forecast_age_s", "fetched_at", "page", "page_for", "sampled_t")
     # ⚠ A RESAMPLE THAT CHANGED NOTHING STILL SAYS SO, THIS OFTEN (review 2026-11-05). The current is computed again
     # every minute, and near max flood its 2 dp speed holds for 10-20 minutes - no change, no record, so the replay aged
     # the last block from its OWN sample: '12 min', '18 min', where the live card never read past a minute. A block whose
@@ -9744,6 +9745,7 @@ STOFS.on_new = WATER.refresh_now          # a new STOFS cycle held: the card's s
 # wave drift + oscillatory yaw. The net is a steady set (crab) plus a slight weave
 # the line-follower must continually steer out - i.e. a realistic "the boat never
 # tracks perfectly" feel. RealVcu is untouched: a real boat feels the real weather.
+# What no buoy in reach reports is taken from NOAA's forecast for the moment (wx_forecast.py, _forecast_fill).
 NDBC_STATIONS_CACHE = os.path.join(CHART_DIR, "ndbc_stations.json")
 NDBC_STATIONS_URL = "https://www.ndbc.noaa.gov/activestations.xml"
 # The operator-facing NDBC page for ONE buoy - the FOURTH browser window, the weather
@@ -9759,7 +9761,7 @@ def ndbc_station_url(station_id):
     return NDBC_PAGE_URL % sid if sid else None
 NDBC_OBS_URL = "https://www.ndbc.noaa.gov/data/realtime2/%s.txt"
 ENV_K = 3                      # IDW: blend up to this many nearest stations
-ENV_STALE_S = 2 * 3600         # a buoy report older than this is left out while a fresher one is in reach
+ENV_STALE_S = 2 * 3600         # a buoy report older than this is left out while a fresher one is in reach, or a forecast
 ENV_MAX_KM = 120.0             # ignore buoys farther than this
 ENV_IDW_POWER = 2.0
 _ENV_UA = {"User-Agent": "asv-console/1.0 (+sim environmental data)"}
@@ -10065,19 +10067,51 @@ def _sea_from_wind(speed_ms):
     return round(hs, 2), round(tp, 1)
 
 
+# NOAA'S FORECAST, asked only for what the buoys do not supply (wx_forecast.py says which sources, and what it refuses).
+# Its pages come through _env_http_get, looked up at each call: the one TLS context, and the one place a suite stubs.
+WX_FORECAST = wx_forecast.Forecast(lambda url, timeout: _env_http_get(url, timeout))
+
+
+def _gust_block(speed_ms, factor, src):
+    """The gust's fields on a wind reading: `factor` on its mean, and who says so."""
+    return {"gust_factor": round(factor, 3), "gust_ms": round(speed_ms * factor, 2),
+            "gust_kn": round(speed_ms * factor * 1.9438, 1), "gust_src": src}
+
+
+def _forecast_fill(lat, lon, want_wind, want_sea):
+    """NOAA's forecast for this moment, in the shape of a buoy reading's halves -> (wind or None, sea or None, errors).
+    Each half says it is one: `src` "forecast", `by` in words, when it was issued (None where the source does not say)
+    and the time it is for. The sea's direction is None where the forecast gives none (the caller takes the wind's)."""
+    got = WX_FORECAST.look(lat, lon, time.time(), wind=want_wind, sea=want_sea)
+    said = lambda f: {"stations": [], "src": "forecast", "by": wx_forecast.LABELS[f["by"]],
+                      "issued_t": f["issued_t"], "valid_t": round(f["valid_t"])}
+    wind = sea = None
+    w, s = got["wind"], got["sea"]
+    if w:
+        wind = dict({"speed_ms": round(w["speed_ms"], 2), "speed_kn": round(w["speed_ms"] * 1.9438, 1),
+                     "dir_from_deg": round(w["dir_from_deg"], 0)}, **said(w))
+        # the buoys' own rule for a gust: nothing near calm, and no factor below 1 or over GUST_FACTOR_MAX
+        if w["gust_ms"] is not None and w["speed_ms"] >= GUST_MIN_WSPD_MS \
+                and 1.0 <= w["gust_ms"] / w["speed_ms"] <= GUST_FACTOR_MAX:
+            wind.update(_gust_block(w["speed_ms"], w["gust_ms"] / w["speed_ms"], "forecast"))
+    if s:
+        sea = dict({"hs_m": round(s["hs_m"], 2), "tp_s": round(s["tp_s"], 1), "tp_est": s["tp_est"],
+                    "dir_from_deg": None if s["dir_from_deg"] is None else round(s["dir_from_deg"], 0),
+                    "derived": False}, **said(s))
+    return wind, sea, got["errors"]
+
+
 def fetch_environment(lat, lon):
-    """Nearest-buoy IDW wind + sea state at (lat,lon). Sea state falls back to a
-    wind-derived estimate when no buoy reports waves; wind-only if no waves at all;
-    honest 'no data' when nothing is reachable."""
+    """The wind and sea state at (lat, lon) now. The nearest buoys' own reports first, blended by inverse distance;
+    what none of them reports - or none has for ENV_STALE_S - is NOAA's forecast for this moment, and says so. A sea
+    neither gives is estimated from the wind, and with nothing at all it is an honest 'no data'."""
     stations = _load_ndbc_stations()
-    if not stations:
-        return {"ok": False, "source": "none", "note": "no NDBC station list (offline?)"}
     cand = sorted(((_haversine_km(lat, lon, s["lat"], s["lon"]), s) for s in stations),
                   key=lambda t: t[0])
     cand = [(d, s) for d, s in cand if d <= ENV_MAX_KM][:8]
-    if not cand:
-        return {"ok": False, "source": "none",
-                "note": "no NDBC buoy within %d km" % int(ENV_MAX_KM)}
+    why = ("no NDBC station list (offline?)" if not stations
+           else "no NDBC buoy within %d km" % int(ENV_MAX_KM) if not cand
+           else "buoys reachable but reporting no wind/wave right now")
     obs = []
     with ThreadPoolExecutor(max_workers=6) as ex:
         futs = {ex.submit(_fetch_ndbc_obs, s["id"]): (d, s) for d, s in cand}
@@ -10115,6 +10149,8 @@ def fetch_environment(lat, lon):
     all_stale = bool(obs) and not fresh
     if fresh:
         obs = fresh
+    if all_stale:
+        why = "every buoy report in reach is older than %d h" % (ENV_STALE_S // 3600)
     # --- wind: IDW the nearest ENV_K stations reporting WDIR+WSPD (as vectors) ---
     windset = [(d, sid, r) for d, sid, r in obs
                if r.get("WDIR") is not None and r.get("WSPD") is not None][:ENV_K]
@@ -10142,17 +10178,15 @@ def fetch_environment(lat, lon):
                 and 1.0 <= r["GST"] / r["WSPD"] <= GUST_FACTOR_MAX]
         if gset:
             gf = sum(w * f for w, f in gset) / sum(w for w, _ in gset)
-            wind.update({"gust_factor": round(gf, 3), "gust_ms": round(speed * gf, 2),
-                         "gust_kn": round(speed * gf * 1.9438, 1), "gust_src": "buoy"})
+            wind.update(_gust_block(speed, gf, "buoy"))
     # --- sea: IDW WVHT/DPD + MWD (as a direction vector) ------------------------
     seaset = [(d, sid, r) for d, sid, r in obs if r.get("WVHT") is not None][:ENV_K]
     sea = None
-    derived = False
+    derived = has_dir = False
     if seaset:
         ws = _idw_weights(seaset)
         hs = tp = 0.0
         du = dv = 0.0
-        has_dir = False
         for w, (d, sid, r) in zip(ws, seaset):
             hs += w * r["WVHT"]
             tp += w * (r.get("DPD") or r.get("APD") or 4.0)
@@ -10161,12 +10195,24 @@ def fetch_environment(lat, lon):
                 a = math.radians(r["MWD"])
                 du += w * math.sin(a)
                 dv += w * math.cos(a)
-        wdir = (math.degrees(math.atan2(du, dv)) % 360.0) if has_dir else \
-               (wind["dir_from_deg"] if wind else 0.0)
         sea = {"hs_m": round(hs, 2), "tp_s": round(tp, 1),
-               "dir_from_deg": round(wdir, 0), "derived": False,
+               "dir_from_deg": round(math.degrees(math.atan2(du, dv)) % 360.0, 0),      # none given: set below
+               "derived": False,
                "stations": [sid for _, sid, _ in seaset]}
-    elif wind:
+    # --- WHAT NO BUOY REPORTS IS NOAA'S FORECAST FOR NOW (2026-12-28) ------------
+    # Asked for each half on its own: many buoys measure waves and no wind, and most harbor stations the reverse. A
+    # report over ENV_STALE_S old counts as none here, since a forecast for this hour is nearer the weather of this
+    # hour - but it is kept, as it always was, where the forecast cannot be read. ⚠ A WAVE FORECAST COMES BEFORE THE
+    # ESTIMATE FROM THE WIND, which knows nothing of swell; the estimate remains for water no forecast covers.
+    fw, fs, fc_errors = (_forecast_fill(lat, lon, wind is None or all_stale, sea is None or all_stale)
+                         if all_stale or wind is None or sea is None else (None, None, []))
+    if fw:
+        wind, windset = fw, []
+    if fs:
+        sea, seaset, has_dir = fs, [], fs["dir_from_deg"] is not None
+    if sea and not has_dir:                               # waves with no direction run with the wind in force
+        sea["dir_from_deg"] = wind["dir_from_deg"] if wind else 0.0
+    if sea is None and wind:
         hs, tp = _sea_from_wind(wind["speed_ms"])         # no buoy waves -> derive
         sea = {"hs_m": hs, "tp_s": tp, "dir_from_deg": wind["dir_from_deg"],
                "derived": True, "stations": []}
@@ -10181,10 +10227,16 @@ def fetch_environment(lat, lon):
                       "stations": [{"id": sid, "dist_km": round(d, 1)} for d, sid, _ in tset]}
     if not wind and not sea:
         return {"ok": False, "source": "none",
-                "note": "buoys reachable but reporting no wind/wave right now", "buoys": buoys}
-    src = "derived" if (derived and not (sea and not sea["derived"])) else "buoy"
-    note = ("NDBC buoys" + (" (sea state estimated from wind)" if derived else "")
-            + (" - every report in reach is older than %d h" % (ENV_STALE_S // 3600) if all_stale else ""))
+                "note": why + ("; " + "; ".join(fc_errors) if fc_errors else ""), "buoys": buoys}
+    # `source` is the wind's, since the wind leads (a sea alone, the sea's); each half says its own in `src`
+    src = ("forecast" if (wind or sea).get("src") == "forecast" else "derived" if derived else "buoy")
+    given = [("wind", fw), ("sea", fs)]
+    note = "; ".join(
+        (["NDBC buoys"] if windset or seaset else [why])
+        + ["%s from %s" % (what, half["by"]) for what, half in given if half])
+    note += ((" (sea state estimated from wind)" if derived else "")
+             + (" - every report in reach is older than %d h" % (ENV_STALE_S // 3600)
+                if all_stale and (windset or seaset) else ""))
     # WHICH BUOYS, WITH DISTANCES. wind/sea each already carry their own id list, but an
     # id alone cannot say how much a station contributed, and the fourth browser window
     # has to name the PRIMARY (nearest reporting) and disclose the blend behind it - the
@@ -10203,7 +10255,8 @@ def fetch_environment(lat, lon):
 
 class EnvMonitor:
     """SIM-ONLY ambient environment. Locates the nearest NDBC buoys on the vessel
-    fix (IDW-interpolated), refreshing every 10 min / when she is put down (put_down) / on demand.
+    fix (IDW-interpolated), with NOAA's forecast for what they do not report (fetch_environment),
+    refreshing every 10 min / when she is put down (put_down) / on demand.
     SimVcu reads `field()` each tick for the wind + wave vectors it pushes the boat
     with. A manual override (set any of wind/sea by hand) and an enable toggle make
     it easy to demo the effect or run a deterministic (calm) sim. `snapshot()` rides
@@ -10330,6 +10383,11 @@ class EnvMonitor:
     def refresh_now(self):
         self._force.set()
 
+    @staticmethod
+    def _not_forecast(half):
+        """A wind or sea the operator has set any of is the operator's: it no longer says it is a forecast."""
+        return {k: v for k, v in half.items() if k not in ("src", "by", "issued_t", "valid_t", "tp_est")}
+
     def _effective(self):
         """Merge the manual override over the fetched observation -> the env in
         effect. Returns the display dict."""
@@ -10353,6 +10411,7 @@ class EnvMonitor:
                         wind.pop(k, None)
                 if "wind_from" in man:
                     wind["dir_from_deg"] = round(man["wind_from"], 0)
+                wind = self._not_forecast(wind)
             if "gust_kn" in man and wind and wind.get("speed_ms", 0.0) > 0.0:   # the operator's gust (2026-10-09)
                 gf = min(GUST_FACTOR_MAX, max(1.0, (man["gust_kn"] / 1.9438) / wind["speed_ms"]))
                 wind.update({"gust_factor": round(gf, 3), "gust_ms": round(wind["speed_ms"] * gf, 2),
@@ -10365,6 +10424,8 @@ class EnvMonitor:
                     sea["tp_s"] = round(man["tp_s"], 1)
                 if "wave_from" in man:
                     sea["dir_from_deg"] = round(man["wave_from"], 0)
+                sea = self._not_forecast(sea)
+        said = [h["valid_t"] for h in (wind, sea) if h and h.get("src") == "forecast"]
         return {"ok": bool(wind or sea) if (base.get("ok") or man) else False,
                 "enabled": enabled,
                 "source": "manual" if man else base.get("source", "none"),
@@ -10380,6 +10441,9 @@ class EnvMonitor:
                 # HOW OLD (review #13): from the oldest buoy observation in the blend, else from the
                 # fetch; none under a manual override, whose values are the operator's.
                 "age_s": (None if man or not base.get("ok") else _age_s(base.get("obs_t") or fetched)),
+                # ... and how long ago the hour of a FORECAST in it was: seconds after a read, and growing only while
+                # reads fail. Apart from age_s, which is the buoys' where the other half is theirs.
+                "forecast_age_s": _age_s(min(said)) if said else None,
                 # WHEN THE BUOYS SAW IT, and the water they measured - computed by fetch_environment and dropped here
                 # until 2026-11-05: an `env` record ages a block from its own observation, not from a frozen age_s
                 "obs_t": base.get("obs_t"),

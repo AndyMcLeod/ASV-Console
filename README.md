@@ -60,7 +60,8 @@ Sim mode drives the whole console with no hardware — see
 **[README_SIM.md](README_SIM.md)** for a full description and step-by-step
 operating instructions (GUI + headless API), the boat model, the command flow,
 and the safety gates. Sim mode also runs an **environmental simulator**: it pulls
-**real-time wind + sea state** from the nearest NOAA buoys and pushes the boat off
+**real-time wind + sea state** from the nearest NOAA buoys - and, for what no buoy in reach reports,
+**NOAA's forecast for the hour**, which the row then marks `· forecast` - and pushes the boat off
 course (a steady crab + a gust-driven wander the autopilot steers out) — toggle or
 read the effect on the vessel card's **Wind / Sea / Set·crab** rows (sim only; a real
 boat feels real weather). **On a real link neither the buoys nor the water's density is read at

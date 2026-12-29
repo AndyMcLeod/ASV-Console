@@ -18,6 +18,108 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-28 — WHAT NO BUOY REPORTS IS NOAA'S FORECAST FOR THE HOUR
+
+The operator: "Can the data from Windy.com be used to enhance and improve the environmental data used on the
+simulation?" He was told no, and why, as that site's pages read that day: an account there is for looking, its terms
+forbid a program collecting from it, and the service it sells to programs is a separate product at about 990 euros a
+year, without the European model, whose terms bar keeping what it returns. What it draws is mostly NOAA's own
+forecasts, which are free to read. Two steps were offered: (1) fill the gaps in the present weather, the buoys first and a forecast only where
+none is in reach, labeled as a forecast; (2) put the forecast along a passage. The operator: "Start step 1".
+
+**What was missing.** `fetch_environment` blended the NDBC buoys within 120 km and returned no weather at all where there
+were none: the simulator was becalmed anywhere offshore. Where the buoys reported wind and no waves it estimated the sea
+from the wind, and it went on using a report however old it was.
+
+**The reader, `wx_forecast.py`.** Standard library only, the network a function handed to it (`Forecast(get, clock)`), so
+the suite reads pages it makes itself. `look(lat, lon, t, wind, sea)` answers `{"wind", "sea", "errors"}` and raises
+nothing. It asks two services, in this order, for whichever half is wanted:
+
+- **The National Weather Service's forecast grid** (api.weather.gov, about 2.5 km, the US coast and its waters): the cell
+  from `/points`, kept a day, a 404 meaning the place lies in none; then the cell's layers, kept half an hour. Wind speed,
+  gust and direction, wave height and period, each read by the span that holds the moment. Units are checked, not assumed.
+  A grid issued over 24 h ago is refused, and so is a grid page on any other host than the one `/points` belongs to.
+- **NOAA's global models on a 0.5 degree grid, served by PacIOOS's ERDDAP** (`ncep_global` for the wind, three-hourly;
+  `ww3_global` for the waves, hourly): the four grid points round the place at the two times either side of the moment,
+  blended in place and time. A square across the Greenwich meridian is two requests, its sides at the grid's two ends.
+
+**Three things a forecast is not allowed to say.**
+
+1. *A harbor cell published as one 0 is not a calm.* New Castle's wave layer is a single 0 for the whole week. A wave
+   layer with no value above 0 anywhere is read as not forecast.
+2. *A wave height with a grid point on land is not the harbor's.* The square beside New Castle is three empty points
+   and one of 5.91 m. The global wave height is taken only where all four points are water, at both hours.
+3. *A period too short for its height is not that sea's.* Found by the live check: on Jeffreys Ledge, in the day's
+   northeast gale, the Weather Service's grid gave 5.8 m at 3 s, a wave 14 m long. A period under `shortest_period(hs)`
+   (the wave steeper than one in seven, Michell 1893: 2.12 x sqrt(Hs)) is replaced by `period_from_height`
+   (5.0 x sqrt(Hs), from the Pierson-Moskowitz spectrum) and marked `tp_est`, as a missing period is.
+
+**The console's side** (`_forecast_fill`, `fetch_environment`, `EnvMonitor`). The buoys are blended first, as before. The
+forecast is asked for the wind, the sea or both only where no buoy in reach has reported that half within `ENV_STALE_S`
+(2 h). A half it fills carries `src: "forecast"`, `by` (whose), `issued_t` and `valid_t`; `source` is "forecast" when the
+wind is; the note says which half came from where; `forecast_age_s` on the snapshot ages it from the hour it is for. The
+gust beside a forecast wind is the forecast's own, held to the buoys' rule (none near calm, under the mean or over three
+times it). Waves with no direction of their own take the wind in force. A half set by hand over `/api/env` drops the
+label. The recorder does not take the ticking age for a change of weather (`ENV_KEY_SKIP`).
+
+**Three decisions taken, each one line to change, and the operator's to change.**
+
+- *A report over two hours old gives way to a forecast.* Before, the newest report stood however old. It still stands
+  where no forecast can be read, and the note says it is old.
+- *A wave forecast comes before the estimate from the wind.* A buoy's wind with no waves used to mean a fully developed
+  sea worked out from that wind; a forecast sea for the place is used first, and the estimate is what is left.
+- *Each half is judged on its own.* A buoy's wind can stand beside a forecast sea.
+
+**Said to the operator wherever the reading is shown.** The Wind and Sea rows end `· forecast` where a buoy's reading
+shows its age, and the forecast's own age shows only past 20 min (`isForecast`, `forecastTxt`, `FORECAST_AGE_SHOW_S`);
+the tooltips name whose forecast it is and why; the wind's line on the compass rose ends `~`, as a projected current's
+does; playback's Environment card and readouts say forecast and claim no buoy. With both halves a forecast there is no
+buoy, so the Weather pill is not offered (no station, no page: nothing changed there).
+
+**Measured live, on a console of its own from this branch** (port 8796, its own state folder, stopped after). Put down
+at 36.25 N 50.3 W, with no buoy within 120 km: wind 20.0 kn from 057, sea 3.38 m / 10.4 s from 101, both marked forecast,
+read in about 4 s. Off Annapolis: buoys for both, no forecast asked. At New Castle: the buoys' 27.1 kn, and the sea still
+the estimate from that wind, 2.5 m / 9.2 s, since neither forecast speaks for the harbor. That estimate is too high for
+a sheltered river and always was; nothing public resolves it. The reader alone, on the Weather Service's grid: off Long
+Island 13.0 kn from 330 with 3.96 m / 10 s; Jeffreys Ledge 38.0 kn from 070 with the 5.8 m / 3 s above.
+
+**Proven by mutation.** 68 faults planted one at a time in sidecar copies, the unmutated suites run there first, against
+`tests/wx_forecast.py` (15 checks, in-process, no network), `tests/reading_age.js` 6h, `tests/panel_drag.js` 27f and
+`tests/playback_env.js` 4b. The first run left three standing and one that only crashed the suite: a span of a day and
+more read as hours, the north-south blend reversed at the square's middle, the old-report note said with no old report
+kept, and `look` raising. Each got a check, and all 68 are caught by a named check now.
+
+**Every suite run by hand.** A fresh clone has no hook set, so every suite in `tests/` was run on this tree outside
+the hook, three at a time: 231 of 231 passed in 22 min. The six that read the files touched after that (wording only)
+were run again and pass.
+
+**Also corrected.** `README_SIM.md` said the weather is read again every 20 min. `EnvMonitor.POLL_S` is 10 min.
+
+**Where it is.** On the branch `feat/forecast-weather`, cut from `c018f22`. The work was done in a copy of the repository
+on drive C:, cloned from GitHub, because drive D: was dropping out during the session (below).
+
+**The project's drive is failing, and the operator was told.** Windows marks the SD card the project lives on (drive
+D:) as needing a full repair. Its system log holds five "Delayed Write Failed ... data has been lost" entries from
+2026-12-26 to 2026-12-28: four name a part of a session log in `logs/`, and the fifth, in the same second as one of
+them, names no file. Nothing was written to D: in this work and no repair was tried: that is his to decide. Everything
+committed is on GitHub. What is not in git, and is not a cache the console fetches again (`charts/`, `data/`,
+`ofs_cache/`), was copied to drive C: at his word and compared with the card's by SHA-256, 618 files, all identical:
+`mission.json` with its side files and backups, `ports.json`, `roc_config.json`, `comms_config.json`, `logs/`
+(1.8 GB), `docs/ask_manuals.local.json`, `docs/.ask_manuals/`, `docs/presentations/`, `dist/` and the two settings
+files in `.claude/`.
+
+**Each of those failures cost the recording 10 to 24 seconds, and the recording does not say so.** Read that evening:
+in `asv_20261226-203204.part002` and `.part019`, and `asv_20261228-120609.part004` and `.part009`, the `log_gap` record
+gives `why` as `OSError: [Errno 22] Invalid argument`, 3 to 8 records held and written late, and `lost: 0`. Yet the
+record at its `last_t` is not in the file, and there is none in the 17.2, 23.9, 10.1 and 14.2 s before it, in logs that
+hold a record every second or so. Every line is whole and valid: the missing records are ones the recorder had handed
+over without an error (`_last_ok_t` is set when the write returns) and which never reached the card. Not fixed here: it
+is the recorder's, and the operator started it that evening as a task of its own.
+
+**Not done.** Step 2: the forecast at each section of a passage for the hour she is expected there, a warning above
+limits he sets, and the wind allowed for in the fuel. It needs this reader and nothing else. And the two services are
+read as they answer today: a change in either's page is refused in words (the note under the row), never guessed at.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this

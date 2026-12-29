@@ -1551,7 +1551,7 @@
            surge), the keep-out model, the run, her intent and the history. Her speed, heading, course, pitch, roll
            and the set are on the Navigation card; the fuel or battery, the shaft and the RTH point are on the
            Engineering card. Each value has one place: a row another card shows is not added here. -->
-      <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat (nearest NOAA buoy, IDW). Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat, from the nearest NOAA buoys or NOAA's forecast. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (wave height / period / direction) pushing the sim boat. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys</span><span class="vv" id="v_buoys" title="Sim only: each floating buoy lies where the modeled stream laid it in its watch circle, drawn orange. The last she passed: her hull's clearance from where it lay, and from its charted position.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
@@ -10907,6 +10907,7 @@ function drawWindRose(){
   // Wind row prints it as it comes.
   const txt = "wind " + (simOff ? "sim only"
     : kn != null ? kn.toFixed(1) + " kn" + (from != null ? " " + String(Math.round(from)).padStart(3,"0") + "°" : "")
+                   + (w.src === "forecast" ? " ~" : "")            // a forecast, as the current's line marks one below
     : (roseEnv && roseEnv.enabled ? "calm" : "off"));
   ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
   // In its arrow's color, over a LIGHT halo - the inverse of the chart's other labels.
@@ -38174,6 +38175,15 @@ $("#sp_water").onchange = ()=>{
 // disabled or overridden, now only over the API (POST /api/env), and the SRC card still
 // reports the water-level correction being applied to charted depths.
 function dirTxt(d){ return d==null ? "" : Math.round(d)+"°"; }
+// WHAT NO BUOY REPORTS IS NOAA'S FORECAST, AND THE ROW SAYS SO (2026-12-28): " · forecast" in place of the buoys'
+// age. The console reads it again every ten minutes for the hour it is, so its own age shows only once two of those
+// reads have been missed.
+const FORECAST_AGE_SHOW_S = 20 * 60;
+function isForecast(half){ return !!half && half.src === "forecast"; }
+function forecastTxt(env){
+  return " · forecast" + (typeof env.forecast_age_s === "number" && env.forecast_age_s > FORECAST_AGE_SHOW_S
+    ? " · " + fmtAge(env.forecast_age_s) : "");
+}
 function updateEnvUI(env, st){
   roseEnv = env;                                  // the chart's wind rose reads the same block
   roseSet = {kn: st.env_set_kn, deg: st.env_set_deg, src: st.env_set_src};   // ... and the SET row's value (2026-10-08)
@@ -38183,10 +38193,12 @@ function updateEnvUI(env, st){
   // observation in the blend. A manual override has none.
   const envAge = (!simOff && typeof env.age_s==="number") ? " · " + fmtAge(env.age_s) : "";
   $("#v_wind").textContent = simOff ? "-- (sim only)"
-    : (w && w.speed_kn!=null ? (w.speed_kn + (w.gust_kn!=null ? " G" + w.gust_kn : "") + " kn @ "+dirTxt(w.dir_from_deg)+envAge)
+    : (w && w.speed_kn!=null ? (w.speed_kn + (w.gust_kn!=null ? " G" + w.gust_kn : "") + " kn @ "+dirTxt(w.dir_from_deg)
+                                + (isForecast(w) ? forecastTxt(env) : envAge))
                              : (env.enabled ? "calm" : "off"));
   $("#v_sea").textContent = simOff ? "--"
-    : (sea && sea.hs_m!=null ? (sea.hs_m.toFixed(2)+" m / "+ (sea.tp_s!=null?sea.tp_s+"s":"?") +" @ "+dirTxt(sea.dir_from_deg) + (sea.derived?" ~":"")) : "--");
+    : (sea && sea.hs_m!=null ? (sea.hs_m.toFixed(2)+" m / "+ (sea.tp_s!=null?sea.tp_s+"s":"?") +" @ "+dirTxt(sea.dir_from_deg) + (sea.derived?" ~":"")
+                                    + (isForecast(sea) ? forecastTxt(env) : "")) : "--");
   // applied set + crab from the sim telemetry - or, on a link that reports no set of its own, the tidal-stream
   // FORECAST the console fills in (with_forecast_set, 2026-09-29), which the row says is a forecast and not the whole set
   const set = st.env_set_kn, sd = st.env_set_deg, crab = st.crab_deg;
@@ -38203,14 +38215,18 @@ function updateEnvUI(env, st){
   // there; with none reported the sim uses its own default size, and the row says nothing rather than invent one.
   const gustTip = (!simOff && w && w.speed_kn!=null)
     ? (w.gust_kn!=null
-       ? " G " + w.gust_kn + " kn is " + (w.gust_src==="manual" ? "the gust, set by hand" : "the buoys' own peak gust (NDBC GST)")
+       ? " G " + w.gust_kn + " kn is " + (w.gust_src==="manual" ? "the gust, set by hand"
+            : w.gust_src==="forecast" ? "the forecast's own gust" : "the buoys' own peak gust (NDBC GST)")
          + ", and the sim's gusts reach it."
        : " No gust reported: the sim's gusts use its default size.") : "";
-  if(vw) setTip(vw, "Wind pushing the sim boat (sim only), from the nearest NOAA buoys" + ageTip + "." + gustTip
+  if(vw) setTip(vw, "Wind pushing the sim boat (sim only), from "
+    + (!simOff && isForecast(w) ? w.by + ", as no buoy in reach has reported it in two hours." : "the nearest NOAA buoys" + ageTip + ".") + gustTip
     + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
   const vs=$("#v_sea");
   if(vs) setTip(vs, "Sea state pushing the sim boat (sim only): significant wave height / period / direction"
-    + ageTip + "." + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
+    + (!simOff && isForecast(sea) ? ", from " + sea.by + ", as no buoy in reach has reported it in two hours."
+         + (sea.tp_est ? " It gives no usable period, so that is estimated from the height." : "")
+       : ageTip + ".") + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
 }
 // THE WATER'S DENSITY at the boat (2026-10-09; Andy: "Water density is set to fresh water (1000 kg/m3) at every port,
 // salt water included. Estimate or find realtime sources..."). Salinity from a NOAA CO-OPS station within 25 km, 0 in
