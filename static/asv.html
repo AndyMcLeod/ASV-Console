@@ -37024,8 +37024,8 @@ function storageCheck(){
 // session log open on a removable drive, the first write after the wake was refused, and the recorder stopped for the
 // rest of the session - one line on the console's own window and nothing here. The recorder now opens the file again,
 // holding what happens meanwhile (asv_console.py SessionLogger, REOPEN_WAITS), and gives its own account on every
-// frame, S.log_state: on, wanted, fault {since, why, held, lost, lost_events, tries}, gaps, lost, last_gap {from, to,
-// why, lost, held}, prev.
+// frame, S.log_state: on, wanted, fault {since, why, held, lost, lost_events, tries, gone, gone_events}, gaps, lost,
+// last_gap {from, to, why, lost, held, again, gone}, prev.
 //   * A FAULT - wanted, and not on - STANDS IN TWO PLACES for as long as it lasts: a RED pill on the top bar, and a red
 //     bar in the ALERTS card - the card is what the controls window shows, and the top bar is the chart's. Their WORDS
 //     carry no count (the counts are in the pill's bubble) - the card is mirrored to the controls window whenever it
@@ -37036,6 +37036,13 @@ function storageCheck(){
 //     lost, commands and events still held" for any loss at all: it went on saying "now" after a file that came back
 //     for a moment had made room again, and "still held" after the events' own bound had been passed - the one time
 //     it mattered most. The console counts the events lost apart (fault.lost_events), and the bar says which it is.
+//   * ⚠ A RECORD THE FILE DID NOT KEEP IS NOT ONE THE HOLD LOST (2026-12-28). A drive that drops out loses lines the
+//     console had been told were written. The console reads the file back when it opens: those it still has are
+//     written again (last_gap.again), and those it no longer has are counted among the lost and apart (fault.gone,
+//     fault.gone_events, last_gap.gone). "Its hold has filled" is said only of the rest; the gone have a sentence of
+//     their own, and the note at the end says how many were written again. An older console counts neither. (So the
+//     bar's words change four times at most while it stands: each of those sentences comes once, and once more when
+//     the first command or event is among its records.)
 //   * A console started with --no-log says so on a dim pill: a fact, not an alarm.
 //   * A console that gives no account (an older one; log_state null) is shown as nothing - never as a fault.
 // And THE RECORDING BEFORE THIS ONE, when it ended without a close (log_state.prev): an amber pill that stays until it
@@ -37061,6 +37068,11 @@ function recordingCheck(){
   const f = ls && ls.fault && typeof ls.fault === "object" ? ls.fault : null;
   const lost = f && Number.isFinite(f.lost) ? f.lost : 0, held = f && Number.isFinite(f.held) ? f.held : 0;
   const lostEv = f && Number.isFinite(f.lost_events) ? f.lost_events : 0;
+  // of the lost, those written before the fault that the file did not keep (never more than the lost themselves), and
+  // what is left: the records the hold had no room for
+  const gone = f && Number.isFinite(f.gone) ? Math.max(0, Math.min(f.gone, lost)) : 0;
+  const goneEv = f && Number.isFinite(f.gone_events) ? Math.max(0, Math.min(f.gone_events, lostEv, gone)) : 0;
+  const lostHold = lost - gone, lostHoldEv = lostEv - goneEv;
   const since = f && Number.isFinite(f.since) ? clockHMS(f.since * 1000) : "--:--:--";
   const why = f ? String(f.why || "no reason given") : "";
   let text = "", tip = "", color = "", bar = "";
@@ -37071,9 +37083,11 @@ function recordingCheck(){
       + (lostEv ? ", " + recCount(lostEv, "command or event", "commands or events") + " among them" : "") + ".";
     bar = REC_WARN_PREFIX + " since " + since + " — the session log cannot be written (" + why + "). The console holds "
       + "what happens and keeps trying to open it again."
-      + (!lost ? "" : lostEv
+      + (!lostHold ? "" : lostHoldEv
         ? " Its hold has filled: records of her track and readings have been lost, and commands and events with them."
-        : " Its hold has filled: records of her track and readings have been lost; commands and events are still held.");
+        : " Its hold has filled: records of her track and readings have been lost; commands and events are still held.")
+      + (!gone ? "" : " Records written before this began are missing from the file"
+        + (goneEv ? ", commands or events among them," : ",") + " and the console no longer has them to write again.");
     color = "var(--bad)";
   } else if(ls && ls.wanted === false){
     text = "REC OFF";
@@ -37117,9 +37131,19 @@ function recordingCheck(){
     if(recGapsSeen != null && gaps > recGapsSeen && g && typeof g === "object"){
       const n = gaps - recGapsSeen;
       const lostIn = lostAll != null && recLostSeen != null && lostAll >= recLostSeen ? lostAll - recLostSeen : null;
+      // written again: the file had not kept them, and the console still had them. gone: of the lost, those it had
+      // not - never more than the lost, never fewer than none. (An older console counts neither: what is no number
+      // there reads as none here.)
+      const again = Number.isFinite(g.again) && g.again > 0 ? g.again : 0;
+      const goneIn = Number.isFinite(g.gone) ? Math.max(0, Math.min(g.gone, g.lost)) : 0;
       flashNote(n === 1
         ? "Recording again after " + recSpan(g.to - g.from) + ": " + recCount(g.held || 0, "record", "records")
-          + " written late, " + (g.lost ? g.lost + " lost" : "none lost") + ". The gap is marked in the session log."
+          + " written late, "
+          + (again ? again + " written again because the file had not kept " + (again === 1 ? "it" : "them") + ", " : "")
+          + (g.lost ? g.lost + " lost" : "none lost")
+          + (!goneIn ? "" : " (" + (goneIn === g.lost ? "" : goneIn + " of them ")
+                            + "written before the gap, and missing from the file)")
+          + ". The gap is marked in the session log."
         : "Recording again: " + n + " gaps in the recording have closed since this page last heard from the console"
           + (lostIn == null ? "" : lostIn ? ", " + recCount(lostIn, "record", "records") + " lost in them" : ", nothing lost in them")
           + ". Each is marked in the session log.");

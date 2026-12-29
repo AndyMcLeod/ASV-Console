@@ -401,5 +401,81 @@ check("8b. the bar is in the ALERTS card, above the banner slot, hidden until it
             && /\["#guardBar", "#trafficBar", "#guardOffBar", "#lockBar", "#awakeBar", "#batteryBar", "#planBar", "#recBar", "#encbanner", "#note"\]/.test(grab("alertCardTidy")),
       () => "in the card: " + /id="recBar"/.test(CARD) + "; styled: " + /\.recbar\{/.test(H));
 
+// 9. records the file did not keep (the console's half is tests/log_survives.py 25): a drive that drops out loses lines
+// the console had been told were written. Those it no longer has are counted among the lost and apart (fault.gone,
+// fault.gone_events, last_gap.gone); those it still had are written again (last_gap.again).
+const gone = (held, lost, lostEv, goneN, goneEv) => Object.assign({}, ON, { on: false, fault:
+  { since: T, why: WHY, held, lost, lost_events: lostEv, tries: 1, gone: goneN, gone_events: goneEv } });
+const HOLD_KEPT = " Its hold has filled: records of her track and readings have been lost; commands and events are still held.";
+const HOLD_LOST = " Its hold has filled: records of her track and readings have been lost, and commands and events with them.";
+const GONE = " Records written before this began are missing from the file, and the console no longer has them to write again.";
+const GONE_EV = " Records written before this began are missing from the file, commands or events among them, and the "
+  + "console no longer has them to write again.";
+const BAR0 = "⚠ NOT RECORDING since " + since + " — the session log cannot be written (" + WHY + "). "
+  + "The console holds what happens and keeps trying to open it again.";
+const barOf = (ls) => { const p = page(new Map()); p.frames(frame(ls), 2); return p; };
+const G9 = barOf(gone(4, 3, 0, 3, 0)), G9b = barOf(gone(4, 3, 1, 3, 1));
+check("9. records written before the fault that the file did not keep, and the console no longer has, are LOST - the "
+      + "pill says so - but the hold did not lose them: the bar does not say 'Its hold has filled' of them, it says "
+      + "what happened; and when a command or event is among them it says that",
+      () => G9.rec.textContent === "⚠ NOT RECORDING · RECORDS LOST" && G9.bar.textContent === BAR0 + GONE
+            && G9b.bar.textContent === BAR0 + GONE_EV && !/hold has filled/.test(G9.bar.textContent + G9b.bar.textContent)
+            && /4 records held to write when it opens, 3 lost\.$/.test(G9.rec.title.split("\nMore: ")[0])
+            && /3 lost, 1 command or event among them\.$/.test(G9b.rec.title.split("\nMore: ")[0])
+            && tipSentences(G9b.rec.title) === 2,
+      () => G9.bar.textContent.slice(BAR0.length) + " |" + G9b.bar.textContent.slice(BAR0.length) + " | "
+            + G9b.rec.title.split("\n")[0].slice(-70));
+const G9c = barOf(gone(31000, 95, 1, 5, 1)), G9d = barOf(gone(31400, 140, 46, 5, 1)), G9e = barOf(gone(31000, 95, 0, 5, 0));
+check("9b. a hold that has filled AS WELL is said as before, of the records it lost alone: 'commands and events are "
+      + "still held' stands while the only command lost was one the file did not keep, and gives way once the hold "
+      + "has lost one of its own",
+      () => G9c.bar.textContent === BAR0 + HOLD_KEPT + GONE_EV && G9d.bar.textContent === BAR0 + HOLD_LOST + GONE_EV
+            && G9e.bar.textContent === BAR0 + HOLD_KEPT + GONE,
+      () => [G9c, G9d, G9e].map((p) => p.bar.textContent.slice(BAR0.length)).join(" |"));
+const G9f = barOf(gone(4, 3, 1, 9, 9)), G9g = barOf(gone(4, 0, 0, 2, 1));
+const G9h = barOf(Object.assign({}, ON, { on: false, fault: { since: T, why: WHY, held: 4, lost: 3, lost_events: 0, tries: 1, gone: "x" } }));
+check("9c. a count of the gone that passes the count of the lost is not believed past it, one with nothing lost says "
+      + "nothing, and one that is no number is an older console's: the bar says what it said before",
+      () => G9f.bar.textContent === BAR0 + GONE_EV && G9g.bar.textContent === BAR0
+            && G9g.rec.textContent === "⚠ NOT RECORDING" && G9h.bar.textContent === BAR0 + HOLD_KEPT,
+      () => [G9f, G9g, G9h].map((p) => p.bar.textContent.slice(BAR0.length) || "(nothing more)").join(" |"));
+const noteOf = (lastGap, lostAll) => {
+  const p = page(new Map());
+  p.frames(frame(ON), 2);
+  p.frames(frame(Object.assign({}, ON, { gaps: 1, lost: lostAll, last_gap: Object.assign({ from: T, to: T + 14.2, why: WHY }, lastGap) })), 3);
+  return p.notes;
+};
+const N9 = [noteOf({ lost: 0, held: 1, again: 18, gone: 0 }, 0), noteOf({ lost: 0, held: 2, again: 1, gone: 0 }, 0),
+            noteOf({ lost: 3, held: 1, again: 2, gone: 3 }, 3), noteOf({ lost: 90, held: 31000, again: 0, gone: 12 }, 90),
+            noteOf({ lost: 0, held: 1, again: 0, gone: 0 }, 0), noteOf({ lost: 0, held: 1, again: "x", gone: 5 }, 0)];
+check("9d. recording again, the note says how many records were WRITTEN AGAIN because the file had not kept them, and "
+      + "of the lost how many had been written before the gap; a gap with neither reads as it always did, and a "
+      + "count of the gone with nothing lost is not said",
+      () => JSON.stringify(N9) === JSON.stringify([
+        ["Recording again after 14 s: 1 record written late, 18 written again because the file had not kept them, none lost. The gap is marked in the session log."],
+        ["Recording again after 14 s: 2 records written late, 1 written again because the file had not kept it, none lost. The gap is marked in the session log."],
+        ["Recording again after 14 s: 1 record written late, 2 written again because the file had not kept them, 3 lost (written before the gap, and missing from the file). The gap is marked in the session log."],
+        ["Recording again after 14 s: 31000 records written late, 90 lost (12 of them written before the gap, and missing from the file). The gap is marked in the session log."],
+        ["Recording again after 14 s: 1 record written late, none lost. The gap is marked in the session log."],
+        ["Recording again after 14 s: 1 record written late, none lost. The gap is marked in the session log."]]),
+      () => JSON.stringify(N9));
+// the bar: more events among the gone than events lost; more than records gone; fewer records gone than none; fewer
+// events among them than none
+const G9i = barOf(gone(4, 5, 1, 3, 4)), G9j = barOf(gone(4, 5, 3, 1, 3));
+const G9k = barOf(gone(4, 3, 0, -2, 0)), G9l = barOf(gone(4, 5, 1, 3, -1));
+// the note: more gone than lost; fewer of either than none; neither a number
+const N9e = [noteOf({ lost: 2, held: 1, again: 0, gone: 5 }, 2), noteOf({ lost: 2, held: 1, again: -1, gone: -1 }, 2),
+             noteOf({ lost: 9, held: 1, again: "7", gone: "7" }, 9)];
+check("9e. counts that do not add up are held to what can be: no more events among the gone than events lost, nor "
+      + "than records gone - so the hold is said to have lost the commands it did lose, and no others; the note counts "
+      + "no more gone than lost; and a count below nothing, or one that is no number, is none",
+      () => G9i.bar.textContent === BAR0 + HOLD_KEPT + GONE_EV && G9j.bar.textContent === BAR0 + HOLD_LOST + GONE_EV
+            && G9k.bar.textContent === BAR0 + HOLD_KEPT && G9l.bar.textContent === BAR0 + HOLD_LOST + GONE
+            && JSON.stringify(N9e) === JSON.stringify([
+              ["Recording again after 14 s: 1 record written late, 2 lost (written before the gap, and missing from the file). The gap is marked in the session log."],
+              ["Recording again after 14 s: 1 record written late, 2 lost. The gap is marked in the session log."],
+              ["Recording again after 14 s: 1 record written late, 9 lost. The gap is marked in the session log."]]),
+      () => [G9i, G9j, G9k, G9l].map((p) => p.bar.textContent.slice(BAR0.length)).join(" |") + " | " + JSON.stringify(N9e));
+
 console.log(fails ? "\n" + fails + " CHECK(S) FAILED (" + ran + " ran)" : "\nall checks passed (" + ran + ")");
 process.exit(fails ? 1 : 0);

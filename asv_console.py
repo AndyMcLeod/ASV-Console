@@ -1889,6 +1889,48 @@ class SessionLogger:
     QUEUE_WHY = "the session log was not taking records as fast as they were made: the recorder's queue was full"
     ROLL_S = 3600.0                 # a part of the session log is this long; the next one starts at the session's next hour
     ROLL_POLL_S = 1.0               # an idle writer looks at the clock this often, so an idle part closes at its hour
+    # ⚠ A WRITE THAT RETURNED IS NOT YET A RECORD IN THE FILE: THE FILE IS READ BACK WHEN IT OPENS AGAIN (2026-12-28).
+    # The system answers a write once the line is in its cache. A removable drive that drops out - at a wake, say -
+    # loses what the cache had not yet put on it, and says so only by refusing the NEXT write. In four recordings the
+    # 10 to 24 s of records before the refused write, 12 to 30 of them, were in no file, and each gap's record said
+    # `lost: 0`: the recorder asked what had become of the line that was refused (_open's `landed`), never of the lines
+    # it had been told were written.
+    #   * EVERY LINE WHOSE WRITE RETURNED IS REMEMBERED (_wrote): whole while it is among the newest RECENT_B bytes of
+    #     lines - about 24 minutes at the 1.4 KB/s of those recordings, against a loss of seconds - after that by its
+    #     fingerprint, its time and its kind, and past RECENT_N lines only as a count for its part, with when the first
+    #     and the last of them were made (_led_forgot).
+    #   * WHEN THE FILE OPENS AGAIN IT IS READ FROM ITS END (_settle, _file_keeps, _lines_back) for its last whole line
+    #     that the recorder wrote. Every line written after that one is not in the file. Those still whole are WRITTEN
+    #     AGAIN, in the order they were made and before anything the gap held, so the file stays in time order. Those
+    #     known only by their fingerprint cannot be written again, and are COUNTED: gone, and among the lost.
+    #     Each try reads the file again, because what one try wrote a drive that drops again can lose again.
+    #   * A PART THAT ROLLED MEANWHILE. A part closed before is read back too, while one of its lines is still whole,
+    #     and what it lacks is written into the OPEN part: a part closed is never written to. A closing that the drive
+    #     refuses at a roll is a refusal like a write's, so it opens a gap and the part is read back (_roll_check,
+    #     _roll_idle). A closed part that is not there has been moved by the operator, and nothing is said of it. One
+    #     that cannot be read in READ_TRIES tries is taken to hold none of the lines still whole: they are written
+    #     again, and counted as `unread`, because a record twice is better than a hole nobody can see.
+    #   * A FILE THAT CANNOT BE READ BACK is not taken as open. The gap stands and the file is tried again with the
+    #     same waits, because nothing may be added after an end that nobody saw.
+    #   * A LAST LINE CUT OFF MID-RECORD gets its end of line, as before (_open), and stays one line that does not
+    #     parse. It is not a whole line, so its record is among the missing and is written again whole. (A line cut at
+    #     its very end, the record whole, is a whole line once it has its end of line: it is not written again.)
+    #   * THE GAP'S RECORD SAYS IT: again, again_from and again_to (how many were written again, and when the first and
+    #     the last of them were made), unread, and gone, gone_from and gone_to. `lost` counts the gone together with
+    #     the records the hold could not keep, so it is never 0 for a record that is not in the file. And `ended`:
+    #     the session's own end is among the lines this gap put in the file. A line written again stands AFTER a
+    #     refused line that landed, so the session's end may no longer be the last record before the gap's own, and
+    #     the start after this one reads how the recording ended from here (_prev_tail).
+    #   * THE PAGE AND PLAYBACK FOLLOW: the frame's fault says how many of the lost were gone (status), the page says
+    #     them apart from what a full hold lost (recordingCheck), and playback's row for the gap says what was written
+    #     again and stands where the hole began - in a recording made before this, where the record says `lost: 0`
+    #     over such a hole, it finds the hole from the record's own last_t (gapRecord, gapUnkept).
+    # tests/log_survives.py 25-25y, tests/log_writer.py 9-9l, tests/rec_pill.js 9-9e, tests/playback_cards.js 9d2-9d6
+    RECENT_B = 2 << 20              # bytes of lines kept whole after their write returned, to be written again
+    RECENT_N = 8192                 # lines remembered as written, the whole ones among them; the oldest is forgotten
+    READ_BLOCK = 64 << 10           # the file is read back from its end this many bytes at a time
+    READ_TRIES = 3                  # tries a gap gives a part closed before that cannot be read back
+    TWIN_LINES = 64                 # lines read before a line that stands more than once among those written
     # ⚠ THE GUARD'S RUNGS, TOTALED PER RUN (2026-12-13; the plan of 2026-12-12, G2). The supervising page posts each change
     # of its clearance guard's rung as client:guard_level, and nothing added them up: a run that had the guard OFF for a
     # third of its time said nothing of it in its own run_end - the figure was one row among tens of thousands. Each
@@ -1963,7 +2005,12 @@ class SessionLogger:
         # thing under the name the frame uses. The gap's own state:
         #   _gap        None, or {from, why, tries, lost, lost_ev, kinds, lost_from, lost_to, held [the lines, oldest
         #               first], held_b, late, flying (how many of the batch being written are in the file), last_t,
-        #               dead (the handle the failure left, until it is let go)} - under _lock
+        #               dead (the handle the failure left, until it is let go)} - under _lock. For the read-back (see
+        #               RECENT_B) it also has: n (the gap's number), held_m [(t, kind) of each held line], again [the
+        #               lines to write again, oldest first] and again_m, again_n (written again so far), again_from,
+        #               again_to, unread, gone, gone_ev, gone_from, gone_to, shut {a closed part's path: the tries
+        #               that could not read it}, and end_in (the session's own end is among the lines this gap's
+        #               catching up put in the file)
         #   _closed     close() ran: nothing is written and no gap opens after it
         #   _ended      a `session_end` has been taken: no record follows it but a gap's own (_write)
         #   _reopener   the thread trying the file while a gap stands; None when there is none
@@ -1979,6 +2026,17 @@ class SessionLogger:
         self._drain_lock = threading.Lock()
         self._last_ok_t = None      # the time of the last record written (a gap's last_t)
         self._late_n = 0            # held lines written, ever: what close() watches to tell a slow file from a dead one
+        # WHAT THE RECORDER WAS TOLD IT WROTE, FOR THE READ-BACK (see RECENT_B) - under _lock, oldest first:
+        #   _led_lines   the newest lines whose write returned, whole: (part path, t, kind, tag, line), _led_b bytes
+        #   _led_marks   the lines before those, their text let go: (part path, t, kind, tag, fingerprint)
+        #   _led_forgot  {part path: [n, t of the first, t of the last]} - its lines let go altogether, past RECENT_N
+        #   _gap_n       the gaps opened so far. A line's `tag` is 0, or the number of the gap whose catching up wrote
+        #                it: positive for a line that gap held, negative for one it wrote again.
+        self._led_lines = collections.deque()
+        self._led_marks = collections.deque()
+        self._led_b = 0
+        self._led_forgot = {}
+        self._gap_n = 0
         self.gaps = 0               # gaps closed this session, and the records lost in them
         self.lost_total = 0
         self.last_gap = None        # {from, to, why, lost, held} of the last one closed
@@ -2212,11 +2270,7 @@ class SessionLogger:
                 self._between = True
                 self._roll_next(ck)
             nxt = (self._part + 1) if (self._f is None and self._between) else None
-        if old is not None:
-            try:
-                old.close()
-            except Exception:               # noqa: BLE001 - a handle the system has already let go: its lines are in
-                pass
+        shut = self._part_shut(old) if old is not None else None
         if nxt is None:
             return
         path = os.path.join(self._log_dir, log_part_name(os.path.basename(self.path), nxt))
@@ -2232,18 +2286,34 @@ class SessionLogger:
                 pass
             elif self._f is None and self._between and self._gap is None:
                 self._part, self.part_path, self._between = nxt, path, False
-                if f is not None:
+                if f is not None and shut is None:
                     self._f, f = f, None
                     self._roll_next(ck)
                 else:
-                    say = self._gap_open(err, round(time.time(), 3))
-        if f is not None:                   # the session closed meanwhile: this part is not the recorder's
+                    # ⚠ A CLOSING THE DRIVE REFUSED OPENS A GAP TOO, though the next part opened (see RECENT_B): the
+                    # lines the old part was given last may not be in it, and only the reopen thread reads a file
+                    # back. It opens the next part itself, so the handle opened here is let go below.
+                    say = self._gap_open(err if f is None else shut, round(time.time(), 3))
+        if f is not None:                   # the session closed meanwhile, or the reopen thread opens it: not kept
             try:
                 f.close()
             except Exception:               # noqa: BLE001
                 pass
         if say:
             self._say(say)
+
+    @staticmethod
+    def _part_shut(old):
+        """A part's handle let go at its hour: None, or the refusal its closing met. ⚠ A REFUSED CLOSING IS A REFUSED
+        WRITE (see RECENT_B): every line reaches the system as it is written, so a closing has nothing left to write,
+        and one that is refused is the system saying the handle had gone - with what its cache still held."""
+        try:
+            old.close()
+        except OSError as e:
+            return e
+        except Exception:                   # noqa: BLE001 - a handle that is no file's: nothing to ask after
+            pass
+        return None
 
     def _roll_idle(self):
         """The writer thread, the queue empty at the open part's hour: the part is closed now, so it can be copied, and
@@ -2254,10 +2324,20 @@ class SessionLogger:
             old, self._f = self._f, None
             self._between = True
             self._roll_next(self.clock())
-        try:
-            old.close()
-        except Exception:                   # noqa: BLE001
-            pass
+        shut = self._part_shut(old)
+        if shut is None:
+            return
+        # ⚠ THE CLOSING WAS REFUSED: A GAP, ON THE NEXT PART (see RECENT_B). The part just closed is read back by the
+        # reopen thread, and what it lacks is written into the next one with the gap's record - the one case in which an
+        # hour with no record of its own still makes a file.
+        say = None
+        with self._lock:
+            if not self._closed and self._gap is None and self._f is None and self._between:
+                self._part += 1
+                self.part_path = os.path.join(self._log_dir, log_part_name(os.path.basename(self.path), self._part))
+                say = self._gap_open(shut, round(time.time(), 3))
+        if say:
+            self._say(say)
 
     def _put(self, kind, t, line, rec, ck):
         """The writer thread: one record into the file - or, in a gap, into the hold (_gap_take). A loss's mark is
@@ -2279,6 +2359,7 @@ class SessionLogger:
                             err = e
                         else:
                             self._last_ok_t = t
+                            self._wrote(t, kind, line)
                             self._note_place(kind, rec)
                             return
                     # ⚠ THE WRITE WAS REFUSED: A GAP OPENS (see REOPEN_WAITS). It said so once and stopped for the rest
@@ -2303,18 +2384,24 @@ class SessionLogger:
             if self._closed:
                 return
             if self._gap is None:
+                # (again, unread, gone and ended: every gap's record has them. The queue's hole was never in the file,
+                # and a record of it puts nothing there but itself.)
                 rec = {"t": m["to"], "iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(m["to"])),
                        "kind": "log_gap", "from": m["from"], "to": m["to"], "last_t": self._last_ok_t,
                        "why": self.QUEUE_WHY, "held": 0, "lost": m["lost"], "lost_kinds": dict(m["kinds"]),
-                       "lost_from": m["lost_from"], "lost_to": m["lost_to"], "tries": 0}
+                       "lost_from": m["lost_from"], "lost_to": m["lost_to"], "tries": 0,
+                       "again": 0, "again_from": None, "again_to": None, "unread": 0,
+                       "gone": 0, "gone_from": None, "gone_to": None, "ended": False}
+                line = json.dumps(rec) + "\n"
                 err = None
                 if self._f is not None:
                     try:
-                        self._f.write(json.dumps(rec) + "\n")
+                        self._f.write(line)
                     except (OSError, ValueError) as e:
                         err = e
                     else:
                         self._last_ok_t = rec["t"]
+                        self._wrote(rec["t"], "log_gap", line)
                         done = self._gap_done(m["from"], m["to"], self.QUEUE_WHY, m["lost"], 0)
                 if done is None:
                     say = self._gap_open(err, round(time.time(), 3))
@@ -2351,9 +2438,12 @@ class SessionLogger:
         f, self._f = self._f, None
         self._between = False
         why = _oserr_words(err) if err is not None else "the file was not open"
+        self._gap_n += 1
         self._gap = {"from": now, "why": why, "tries": 0, "lost": 0, "lost_ev": 0, "kinds": {}, "lost_from": None,
                      "lost_to": None, "held": [], "held_b": 0, "late": 0, "flying": 0, "last_t": self._last_ok_t,
-                     "dead": f}
+                     "dead": f, "n": self._gap_n, "held_m": [], "again": [], "again_m": [], "again_n": 0,
+                     "again_from": None, "again_to": None, "unread": 0, "gone": 0, "gone_ev": 0, "gone_from": None,
+                     "gone_to": None, "shut": {}, "end_in": False}
         self._reopener_start()
         return ("[log] the session log cannot be written (%s): NOT RECORDING - the console holds what it can and "
                 "keeps trying to open %s again" % (why, self.part_path))
@@ -2384,6 +2474,7 @@ class SessionLogger:
         room = self.GAP_HOLD_B + (0 if kind in self.GAP_SAMPLE_KINDS else self.GAP_EVENT_B)
         if g["held_b"] + len(line) <= room:
             g["held"].append(line)
+            g["held_m"].append((rec["t"], kind))
             g["held_b"] += len(line)
             self._note_place(kind, rec)
             return
@@ -2396,13 +2487,73 @@ class SessionLogger:
         k = kind if (kind in g["kinds"] or len(g["kinds"]) < self.GAP_KINDS_MAX) else "other"
         g["kinds"][k] = g["kinds"].get(k, 0) + 1
 
-    def _held_done(self, g, n):
-        """Under the lock: the oldest `n` of the held are in the file - they leave the hold, and their bytes are room
-        in it again."""
-        for line in g["held"][:n]:
-            g["held_b"] -= len(line)
-        del g["held"][:n]
-        g["late"] += n
+    def _pend_done(self, g, src, n):
+        """Under the lock: the oldest `n` of the lines waiting in `src` - "again", the lines the file had not kept, or
+        "held", the gap's own - are in the file. They leave the gap and are counted (again_n, or late and room in the
+        hold again), and each is remembered as written, with the gap's number as its tag: the next look at the file
+        asks after these too, and a line found missing a second time goes back where it came from (_settle)."""
+        lines, marks = g[src], g[src + "_m"]
+        for line, (t, kind) in zip(lines[:n], marks[:n]):
+            if src == "held":
+                g["held_b"] -= len(line)
+                g["late"] += 1
+                tag = g["n"]
+            else:
+                g["again_n"] += 1
+                g["again_from"] = t if g["again_from"] is None else min(g["again_from"], t)
+                g["again_to"] = t if g["again_to"] is None else max(g["again_to"], t)
+                tag = -g["n"]
+            if kind == "session_end":
+                g["end_in"] = True          # the session's own end is in the file: the gap's record says so (`ended`)
+            self._wrote(t, kind, line, tag)
+        del lines[:n]
+        del marks[:n]
+
+    def _wrote(self, t, kind, line, tag=0):
+        """Under the lock, a write of `line` to the open part has just returned: the line is remembered (see RECENT_B)
+        - whole while it is among the newest RECENT_B bytes of lines, then by its fingerprint, and past RECENT_N lines
+        only as a count for its part, with when the first and the last of them were made (_led_forgot). `tag` is 0,
+        or the number of the gap whose catching up wrote it: positive for a line the gap held, negative for one it
+        wrote again (_pend_done)."""
+        path = self.part_path
+        lines, marks = self._led_lines, self._led_marks
+        lines.append((path, t, kind, tag, line))
+        self._led_b += len(line)
+        while lines and (self._led_b > self.RECENT_B or len(lines) > self.RECENT_N):
+            p, t0, k0, g0, ln0 = lines.popleft()
+            self._led_b -= len(ln0)
+            if p != path and not (lines and lines[0][0] == p):
+                # That was the last whole line of a part closed before: nothing of that part can be written again,
+                # so the recorder stops asking after it. Every mark is older than this line, so every mark is of that
+                # part or of one before it. (What was forgotten of those parts stays counted in _led_forgot and is not
+                # read again: only a part with a line still remembered is asked after, _settle.)
+                marks.clear()
+            else:
+                marks.append((p, t0, k0, g0, hash(ln0)))
+        while marks and len(marks) + len(lines) > self.RECENT_N:
+            p, t0 = marks.popleft()[:2]
+            f = self._led_forgot.get(p)
+            if f is None:
+                self._led_forgot[p] = [1, t0, t0]
+            else:
+                f[0] += 1
+                f[2] = t0
+
+    def _gone(self, g, kind, t_from, t_to, n=1):
+        """Under the lock: `n` record(s) made from `t_from` to `t_to`, which the recorder had written, are not in the
+        file and cannot be written again - their text was let go. They are counted in the gap `g` as LOST, by kind,
+        and apart as gone, so the gap's record never says `lost: 0` of them."""
+        g["gone"] += n
+        g["lost"] += n
+        if kind not in self.GAP_SAMPLE_KINDS:
+            g["gone_ev"] += n
+            g["lost_ev"] += n
+        k = kind if (kind in g["kinds"] or len(g["kinds"]) < self.GAP_KINDS_MAX) else "other"
+        g["kinds"][k] = g["kinds"].get(k, 0) + n
+        for key in ("gone_from", "lost_from"):
+            g[key] = t_from if g[key] is None else min(g[key], t_from)
+        for key in ("gone_to", "lost_to"):
+            g[key] = t_to if g[key] is None else max(g[key], t_to)
 
     def _open(self, first=None):
         """The session's file, opened to be added to again: (handle, landed). Raises OSError.
@@ -2462,7 +2613,7 @@ class SessionLogger:
             # with its own record as the FIRST line of the file, ahead of session_start, and the console's window
             # would say "recording again" of a recording it never said had stopped. Not a try: the head comes first.
             empty = not g["held"] and not g["lost"] and self._last_ok_t is None
-            first = g["held"][0] if g["held"] else None
+            first = g["again"][0] if g["again"] else (g["held"][0] if g["held"] else None)
         if dead is not None:
             # let go HERE, by this thread, and BEFORE the file is looked at (see _gap_open): what the close writes
             # is in the file by the time _open asks whether the first held line landed
@@ -2481,7 +2632,11 @@ class SessionLogger:
             return False
         closed = None
         try:
-            closed = self._drain(f, landed)
+            # ⚠ THE FILE IS READ BACK BEFORE ANYTHING IS ADDED TO IT (see RECENT_B). A read-back that fails is a try
+            # that failed: the gap stands, and this handle is let go. (So is one that raises: the handle is let go
+            # below, and both callers of a try take a raise for a try that failed - _reopen_loop, close.)
+            if self._settle(g, landed):
+                closed = self._drain(f)
         finally:
             if closed is None:              # the gap stands, or the session ended under it: this handle is not kept
                 try:
@@ -2491,8 +2646,12 @@ class SessionLogger:
         if closed is None:
             with self._lock:
                 return self._gap is None or self._closed
-        self._say("[log] recording again after %.1f s: %d record(s) written late, %d lost - %s"
-                  % (closed["to"] - closed["from"], closed["held"], closed["lost"], self.part_path))
+        self._say("[log] recording again after %.1f s: %d record(s) written late, %s%d lost%s - %s"
+                  % (closed["to"] - closed["from"], closed["held"],
+                     ("%d written again (the file had not kept them), " % closed["again"]) if closed["again"] else "",
+                     closed["lost"],
+                     (" (%d of them written before it stopped, and not in the file)" % closed["gone"])
+                     if closed["gone"] else "", self.part_path))
         self.prev_ask()
         if closed["lost"] and callable(self.mission_source) and not self._reopen_stop.is_set():
             # the plan on disk again, as at a wake - read off this thread's lock, on a thread of its own. ⚠ NOT WHEN
@@ -2501,22 +2660,200 @@ class SessionLogger:
             threading.Thread(target=self.write_mission, args=("log_gap",), daemon=True).start()
         return True
 
-    def _drain(self, f, landed):
-        """The held lines written to `f`, oldest first, then the gap's own record: the closed gap ({from, to, why,
-        lost, held}) when `f` has become the recorder's file, None when the gap stands or the session has ended (the
-        caller lets `f` go)."""
-        first = True
+    def _settle(self, g, landed):
+        """Under _drain_lock, the open part's file just opened (_open) and nothing added to it yet: WHAT THE FILES
+        REALLY HOLD of the lines this recorder was told it wrote (see RECENT_B). Each part with a line still remembered
+        is read from its end (_file_keeps). The lines the files do not hold leave the ledger: those still whole go to
+        the front of the lines waiting, to be written again before anything else, and those known only by their
+        fingerprint are counted gone (_gone). `landed`: the file already ends with the oldest line waiting (_open).
+        True when the files have been seen, and False when one could not be read - the try has failed, and nothing is
+        added to a file whose end nobody saw.
+        ⚠ THE FILES ARE READ OUTSIDE THE WRITE LOCK, as they are opened. Nothing else adds to the ledger meanwhile: in
+        a gap the writer only holds (_put), and one try runs at a time (_drain_lock)."""
+        with self._lock:
+            if self._gap is not g or self._closed:
+                return True                 # (_drain asks the same, and the caller lets the file go)
+            g["tries"] += 1
+            marks, lines = list(self._led_marks), list(self._led_lines)
+            cur = self.part_path
+        # the ledger as (part path, t, kind, tag, fingerprint, the line or None), and by part, the oldest part first
+        led = [(e[0], e[1], e[2], e[3], e[4], None) for e in marks]
+        led += [(e[0], e[1], e[2], e[3], hash(e[4]), e[4]) for e in lines]
+        parts, by = [], {}
+        for i, e in enumerate(led):
+            if e[0] not in by:
+                by[e[0]] = []
+                parts.append(e[0])
+            by[e[0]].append(i)
+        missing = []                        # indices into `led` of the lines no file holds, oldest first
+        moved, unread, none_of = set(), set(), []
+        for path in parts:
+            known = [led[i] for i in by[path]]
+            try:
+                kept = self._file_keeps(path, known, 1 if (landed and path == cur) else 0)
+            except Exception as e:          # noqa: BLE001 - OSError, and whatever else a read can raise
+                if path == cur:
+                    return False            # the open part cannot be read: the try has failed
+                if isinstance(e, FileNotFoundError):
+                    moved.add(path)         # a closed part that is not there: moved by the operator. Nothing is said.
+                    continue
+                with self._lock:
+                    tried = g["shut"][path] = g["shut"].get(path, 0) + 1
+                if tried < self.READ_TRIES:
+                    return False
+                unread.add(path)            # given up: taken to hold none of the lines still whole
+                kept = 0
+            if kept == 0 and path not in unread:
+                none_of.append(path)
+            missing.extend(by[path][kept:])
+        with self._lock:
+            if self._gap is not g or self._closed:
+                return True
+            if len(self._led_marks) + len(self._led_lines) != len(led):
+                return False                # the ledger moved under the read (it cannot): nothing is concluded from it
+            drop = set(missing)
+            for path in moved:
+                drop.update(by[path])
+            if drop:
+                n_marks = len(self._led_marks)
+                self._led_marks = collections.deque(e for i, e in enumerate(self._led_marks) if i not in drop)
+                self._led_lines = collections.deque(e for i, e in enumerate(self._led_lines) if n_marks + i not in drop)
+                self._led_b = sum(len(e[4]) for e in self._led_lines)
+            if landed:
+                # The oldest line waiting is already in the file, and is not written a second time. ⚠ ASKED HERE, after
+                # the files were read: the read passed this line over (`skip`), so a line that landed is never taken
+                # for the end of what the recorder wrote with no look at the lines before it. And before the missing
+                # go to the front of the lines waiting, while this one is still the first of them.
+                self._pend_done(g, "again" if g["again"] else "held", 1)
+            back_again, back_held = [], []  # (line, t, kind) for the front of each list of lines waiting
+            for i in missing:
+                path, t, kind, tag, _fp, line = led[i]
+                mine = abs(tag) == g["n"]   # this gap's own catching up wrote it, and counted it then: counted back
+                if mine and tag > 0:
+                    g["late"] -= 1
+                elif mine:
+                    g["again_n"] -= 1
+                if mine and kind == "session_end":
+                    g["end_in"] = False     # ... and it is not in the file after all
+                if line is None:
+                    if path not in unread:  # (of a part that could not be read, nothing is known: nothing is said)
+                        self._gone(g, kind, t, t)
+                elif mine and tag > 0:
+                    back_held.append((line, t, kind))
+                else:
+                    back_again.append((line, t, kind))
+                    if path in unread:
+                        g["unread"] += 1
+            if back_held:
+                g["held"][0:0] = [x[0] for x in back_held]
+                g["held_m"][0:0] = [(x[1], x[2]) for x in back_held]
+                g["held_b"] += sum(len(x[0]) for x in back_held)
+            if back_again:
+                g["again"][0:0] = [x[0] for x in back_again]
+                g["again_m"][0:0] = [(x[1], x[2]) for x in back_again]
+            for path in none_of:
+                # Not one remembered line of this part is in its file, so the lines forgotten before those are not
+                # vouched for either. They are counted gone, under "other": their kinds went with them. (Of a part
+                # moved away or not read, nothing is said: it has left the ledger, and is not asked after again.)
+                f = self._led_forgot.pop(path, None)
+                if f:
+                    self._gone(g, "other", f[1], f[2], f[0])
+        return True
+
+    def _file_keeps(self, path, known, skip=0):
+        """How many of `known` - the lines this recorder was told it wrote into the file at `path`, oldest first, as
+        (.., fingerprint, the line or None) - the file really holds. A file only grows at its end, so it holds the
+        first so many of them, and the answer is one more than the place in `known` of the file's last whole line
+        that is one of them. The file is read from its end (_lines_back), `skip` whole lines passed over first (the
+        line _open found already landed). A line that is not one of `known` - a line cut short, another program's -
+        is passed over. 0 when the file holds none. Raises OSError when the file cannot be read.
+        ⚠ A LINE THAT STANDS MORE THAN ONCE IN `known` - two records alike, made in the same millisecond - is told
+        apart by the lines before it, TWIN_LINES of them at most. Where that does not settle it the OLDEST is taken:
+        a record written a second time, never a record missing without a word."""
+        where = {}
+        for i, e in enumerate(known):
+            where.setdefault(e[4], []).append(i)
+
+        def is_line(i, text):
+            return text is not None and known[i][4] == hash(text) and known[i][5] in (None, text)
+
+        cands, depth = None, 0
+        back = self._lines_back(path)
+        try:
+            for raw in back:
+                if skip > 0:
+                    skip -= 1
+                    continue
+                try:
+                    # ⚠ EVERY CR AT THE LINE'S END IS ITS END OF LINE, NOT ITS TEXT. A write cut between the CR and
+                    # the LF of a line leaves the record whole and a CR after it; _open then gives the file an end
+                    # of line, a CR and an LF where the system writes both, and the line reads `...}` CR CR LF. With
+                    # one CR taken off it was not the line the recorder had written, so the record was written
+                    # again: twice in the file, and a command twice is two commands to a reader. (No line of the
+                    # recorder's ends in a CR of its own: json.dumps writes one as two characters.)
+                    text = raw.rstrip(b"\r").decode("utf-8") + "\n"
+                except UnicodeDecodeError:
+                    text = None
+                if cands is None:
+                    hits = [i for i in where.get(hash(text), ()) if is_line(i, text)] if text is not None else []
+                    if not hits:
+                        continue
+                    if len(hits) == 1:
+                        return hits[0] + 1
+                    cands, depth = hits, 1
+                    continue
+                # (a candidate with no line before it in `known` cannot be told apart by this line: it stays)
+                keep = [i for i in cands if i - depth < 0 or is_line(i - depth, text)]
+                if len(keep) == 1:
+                    return keep[0] + 1
+                if not keep or depth >= self.TWIN_LINES:
+                    return min(keep or cands) + 1
+                cands, depth = keep, depth + 1
+        finally:
+            back.close()
+        return (min(cands) + 1) if cands else 0
+
+    def _lines_back(self, path):
+        """The whole lines of the file at `path`, the LAST first, each as its bytes without its LF (a CR before
+        the LF, where the system writes both, is still on it: _file_keeps takes it off). What follows the file's last
+        LF - a write cut short - is not a whole line, and is not given. Read READ_BLOCK bytes at a time from the end,
+        so the lines at the end of a long file cost one read. Raises OSError."""
+        with open(path, "rb") as r:
+            pos = r.seek(0, os.SEEK_END)
+            carry = []                      # the pieces of the line whose start is not read yet, the later piece first
+            seen = False                    # an end of line has been met: what `carry` holds from here on is a whole line's
+            while pos > 0:
+                n = min(self.READ_BLOCK, pos)
+                pos -= n
+                r.seek(pos)
+                chunk = r.read(n)
+                if len(chunk) != n:
+                    raise OSError(errno.EIO, "the session log was shorter than its size")
+                if b"\n" not in chunk:
+                    carry.append(chunk)
+                    continue
+                pieces = chunk.split(b"\n")
+                found = pieces[1:-1] + [pieces[-1] + b"".join(reversed(carry))]
+                carry = [pieces[0]]
+                if not seen:
+                    seen = True
+                    found.pop()             # what follows the file's last end of line: nothing, or a line cut short
+                for ln in reversed(found):
+                    yield ln
+            if seen:
+                yield b"".join(reversed(carry))     # the file's first line
+
+    def _drain(self, f):
+        """The lines waiting written to `f`, oldest first - those the file had not kept (again), then those the gap
+        held - and then the gap's own record: the closed gap ({from, to, why, lost, held, again, gone}) when `f` has
+        become the recorder's file, None when the gap stands or the session has ended (the caller lets `f` go)."""
         while True:
             with self._lock:
                 g = self._gap
                 if g is None or self._closed:
                     return None
-                if first:
-                    first = False
-                    g["tries"] += 1
-                    if landed and g["held"]:
-                        self._held_done(g, 1)           # already in the file: not written a second time
-                batch = g["held"][:self.GAP_BATCH_N]
+                src = "again" if g["again"] else "held"
+                batch = g[src][:self.GAP_BATCH_N]
                 if not batch:
                     # caught up, and no writer can add to the hold while this lock is held: the gap closes here
                     return self._gap_close(g, f)
@@ -2530,40 +2867,44 @@ class SessionLogger:
                         break
                     f.write(line)
                     n += 1
-                    g["flying"] = n         # in the file, and still in the hold: close() counts them as written
+                    g["flying"] = n         # in the file, and still waiting: close() counts them as written
                     self._late_n += 1       # one try at a time: no other thread adds to it
             except (OSError, ValueError):
-                pass                        # it opened and would not take them all: what it took has left the hold
+                pass                        # it opened and would not take them all: what it took has left the gap
             with self._lock:
                 if self._gap is g:
-                    self._held_done(g, n)
+                    self._pend_done(g, src, n)
                     g["flying"] = 0
             if n < len(batch):
                 return None
 
     def _gap_close(self, g, f):
-        """Under the lock, the hold empty: the gap's own record is written and `f` is the recorder's file again.
+        """Under the lock, nothing left waiting: the gap's own record is written and `f` is the recorder's file again.
         None when the file would not take the record - the gap stands."""
         now = round(time.time(), 3)
         rec = {"t": now, "iso": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": "log_gap",
                "from": g["from"], "to": now, "last_t": g["last_t"], "why": g["why"], "held": g["late"],
                "lost": g["lost"], "lost_kinds": dict(g["kinds"]), "lost_from": g["lost_from"],
-               "lost_to": g["lost_to"], "tries": g["tries"]}
+               "lost_to": g["lost_to"], "tries": g["tries"],
+               "again": g["again_n"], "again_from": g["again_from"], "again_to": g["again_to"], "unread": g["unread"],
+               "gone": g["gone"], "gone_from": g["gone_from"], "gone_to": g["gone_to"], "ended": g["end_in"]}
+        line = json.dumps(rec) + "\n"
         try:
-            f.write(json.dumps(rec) + "\n")
+            f.write(line)
         except (OSError, ValueError):
             return None
         self._f = f
         self._gap = None
         self._last_ok_t = now
-        return self._gap_done(g["from"], now, g["why"], g["lost"], g["late"])
+        self._wrote(now, "log_gap", line)
+        return self._gap_done(g["from"], now, g["why"], g["lost"], g["late"], g["again_n"], g["gone"])
 
-    def _gap_done(self, frm, to, why, lost, held):
+    def _gap_done(self, frm, to, why, lost, held, again=0, gone=0):
         """Under the lock, a gap's record in the file: the gap counted on the frame (last_gap, gaps, lost), and after one
         that lost records the streams started whole again. Answers the gap closed. (The queue's losses too, _loss_put.)"""
         # ⚠ last_gap BEFORE gaps: status() reads both without the lock, and the page says "recording again" when the
         # count rises, from last_gap - raised first, one frame could carry the new count with the gap before's numbers.
-        self.last_gap = {"from": frm, "to": to, "why": why, "lost": lost, "held": held}
+        self.last_gap = {"from": frm, "to": to, "why": why, "lost": lost, "held": held, "again": again, "gone": gone}
         self.lost_total += lost
         self.gaps += 1
         if lost:
@@ -2620,9 +2961,11 @@ class SessionLogger:
     def status(self):
         """The recorder's own account of itself, for the 4 Hz frame (Engine.state: `log_state`) and so for the page:
         on - the file is open and the last write was taken (quiet is still on); wanted - not --no-log; fault - None,
-        or {since, why, held, lost, lost_events, tries} while it is wanted and NOT on (lost_events: how many of the
-        lost were events - commands, the page's records, a run's start or end); gaps and lost - the gaps closed this session
-        and the records lost in them; last_gap; prev - the recording before this one, when it ended without a close.
+        or {since, why, held, lost, lost_events, tries, gone, gone_events} while it is wanted and NOT on (lost_events:
+        how many of the lost were events - commands, the page's records, a run's start or end; gone and gone_events:
+        how many of the lost had been written before the gap and were not in the file, see RECENT_B); gaps and lost -
+        the gaps closed this session and the records lost in them; last_gap {from, to, why, lost, held, again, gone};
+        prev - the recording before this one, when it ended without a close.
         ⚠ NO PATH AND NO FOLDER IN IT: the frame is served to the read-only port's viewers too.
         ⚠ READ WITHOUT THE LOCK: the frame is built four times a second, and a writer may be holding the lock on a
         slow drive. Each value is read once; a count a moment old is the worst of it.
@@ -2634,11 +2977,14 @@ class SessionLogger:
                           and ql is None),
                "wanted": self.wanted, "fault": None, "gaps": self.gaps, "lost": self.lost_total}
         if g is not None:
-            out["fault"] = {"since": g["from"], "why": g["why"], "held": len(g["held"]), "lost": g["lost"],
-                            "lost_events": g["lost_ev"], "tries": g["tries"]}
+            # (held: every line waiting to be written when the file opens - the gap's own, and those the file had not
+            # kept. gone, of the lost: written before the gap, not in the file, and not to be written again.)
+            out["fault"] = {"since": g["from"], "why": g["why"], "held": len(g["held"]) + len(g["again"]),
+                            "lost": g["lost"], "lost_events": g["lost_ev"], "tries": g["tries"],
+                            "gone": g["gone"], "gone_events": g["gone_ev"]}
         elif ql is not None and not self._closed:
             out["fault"] = {"since": ql["from"], "why": self.QUEUE_WHY, "held": len(self._q), "lost": ql["lost"],
-                            "lost_events": ql["lost_ev"], "tries": 0}
+                            "lost_events": ql["lost_ev"], "tries": 0, "gone": 0, "gone_events": 0}
         lg = self.last_gap
         if lg is not None:
             out["last_gap"] = dict(lg)
@@ -3240,17 +3586,30 @@ class SessionLogger:
         if f is not None:
             try:
                 f.close()
-            except (OSError, ValueError):
+            except ValueError:
                 pass
+            except OSError as e:
+                # ⚠ A CLOSING THE DRIVE REFUSED IS SAID (see RECENT_B): the handle had gone, with what the system's
+                # cache still held of it, and no gap can open now to read the file back. The start after this one
+                # reads how the recording really ends (prev_unclosed_of).
+                self._say("[log] the session log would not close (%s): the last records made may not be in %s"
+                          % (_oserr_words(e), self.part_path))
         if not got:
             self._say("[log] the session ended with the session log not answering: a record was still being written "
                       "to %s, and what followed it was not written%s"
                       % (self.part_path, (" (%d record(s) more)" % left) if left else ""))
         elif g is not None:
-            # (what a try in flight had put in the file from the batch it was on is not among the never written)
+            # (what a try in flight had put in the file from the batch it was on is not among the never written.
+            # The lines the file had not kept are written first, so a batch in flight is theirs while any are left.)
+            ag, hd = len(g["again"]), len(g["held"])
+            fly_again = g["flying"] if ag else 0
+            before = max(0, ag - fly_again) + g["gone"]
+            since = max(0, hd - (g["flying"] - fly_again)) + (g["lost"] - g["gone"]) + left
             self._say("[log] the session ended NOT RECORDING: %d record(s) made since the session log could not be "
-                      "written were never written to %s"
-                      % (max(0, len(g["held"]) - g["flying"]) + g["lost"] + left, self.part_path))
+                      "written were never written to %s%s"
+                      % (since, self.part_path,
+                         (", and %d record(s) written before that are not in it either: the file had not kept them"
+                          % before) if before else ""))
         elif left:
             self._say("[log] the session ended with %d record(s) never written to %s: the session log was not taking "
                       "them" % (left, self.part_path))
@@ -19151,6 +19510,15 @@ def _prev_tail(log_dir, name):
     # FOLLOWS the late records. That session ended with a close, and read by its last record alone the next start
     # called it cut short. So how it ended is read from the last record that is not a gap's own.
     end = next((r for r in reversed(recs) if r.get("kind") != "log_gap"), last)
+    # ⚠ ... AND THE SESSION'S END MAY STAND BEFORE LINES WRITTEN AGAIN (2026-12-28, SessionLogger.RECENT_B). A refused
+    # line that reached the drive as its handle was let go is in the file already, and the lines the file had not kept
+    # are written again AFTER it, though they were made before it. Where that line is the session's own end the file
+    # ends [.., session_end, <lines written again>, log_gap] - megabytes of them, at the most - and that session ended
+    # with a close too. So the gap's record says it (`ended`): the session's end is among the lines its catching up
+    # put in the file. The end's own record is looked for in what was read, for its reason; a recording made before
+    # the record said so is read by the rule above.
+    if last.get("kind") == "log_gap" and last.get("ended") is True:
+        end = next((r for r in reversed(recs) if r.get("kind") == "session_end"), {"kind": "session_end"})
     out.update(last_t=last.get("t"), last_kind=last.get("kind"), ended_clean=end.get("kind") == "session_end")
     if end.get("kind") == "session_end" and end.get("reason") in NEVER_SERVED_REASONS:
         out["never_served"] = True

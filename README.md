@@ -6901,6 +6901,38 @@ write was tried. Now a refused write opens a **gap**, and the recording goes on:
 Keep the console's folder (or `--state-dir`) on a fixed drive: a memory card or a USB drive can drop
 out when the PC sleeps (`tests/log_survives.py`, `tests/rec_pill.js`, `tests/playback_cards.js` 9b-9d).
 
+**A write that returned is not yet a record in the file (2026-12-28).** In four hour-parts of two
+passages the 10 to 24 s of records made before a refused write were in no file, and each gap's record
+said `lost: 0`. Windows answers a write once the line is in its cache; a removable drive that drops out
+loses what the cache had not yet put on it, and says so only by refusing the next write. Now the file is
+read back when it opens again:
+
+- **What the file did not keep is written again.** The recorder remembers the lines it has written:
+  whole for the newest 2 MB of them (many minutes of a passage, against a loss of seconds), then by a
+  fingerprint, 8,192 lines in all. When the file opens it is read from its end, the last line it really
+  holds is found, and every line after it is written again, in the order made and ahead of the held
+  ones. A part closed at its hour is read the same way while one of its lines is still kept whole, and
+  what it lacks goes into the open part.
+- **`log_gap` never says `lost: 0` over a hole.** A line the recorder no longer has whole cannot be
+  written again: it is counted in `lost` and `lost_kinds`, and apart as `gone`, with `gone_from` and
+  `gone_to`. The record also gives `again` (the lines written again, made from `again_from` to
+  `again_to`), `unread` (how many of those came out of a closed part that could not be read, so they
+  may be in the recording twice) and `ended` (the session's own end is among the lines the gap's
+  catching up put in the file).
+- **A file whose end cannot be seen is not added to.** One that cannot be read back, or is shorter than
+  its size says, fails the try: NOT RECORDING stands and the file is tried again. A last line cut off
+  mid-record gets its end of line, and its record is written again whole. A closed part that cannot be
+  read is given three tries, then its lines still kept whole are written again (`unread`); one that is
+  not there has been moved by the operator, and nothing is said of it.
+- **The page, the console's window and playback follow.** The NOT RECORDING bar says its hold has
+  filled only of what the hold lost, and has a sentence of its own for records written before the gap
+  that are missing from the file; the note at the end says how many were written again. Playback's
+  RECORDING GAP row stands where the hole begins - at the first record gone, where that is before the
+  gap - and in a recording made before this it finds such a hole from the gap's `last_t` and says how
+  much is not in the file. Those recordings keep their holes: what a drive lost cannot be put back.
+- **Not read back**: a session that ends with no refused write (`tests/log_survives.py` 25,
+  `tests/log_writer.py` 9, `tests/rec_pill.js` 9, `tests/playback_cards.js` 9d2-9d6).
+
 **The console never waits on its recording, and the recording is kept in parts (2026-12-21).** On 20 Dec
 a 19-hour run grew its session log to 178 MB, and each time a watcher on the PC copied the open file the
 console's loop stood still for the length of the copy: 4.9, 5.3 and 6.4 s, telemetry gaps of 5.2 to

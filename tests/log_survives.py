@@ -15,11 +15,18 @@ THE RULE NOW:
     lifecycle record) are still held, to a second bound;
   * the held are written outside the lock, a batch at a time, each leaving the hold only when its write has returned;
     a line the file already ends with is not written twice; a file left mid-line gets an end of line first;
+  * A WRITE THAT RETURNED IS NOT YET A RECORD IN THE FILE (25): a drive that drops out loses lines it had taken, and
+    says so only by refusing the next one. The recorder remembers the lines it wrote - whole to a bound in bytes, then
+    by a fingerprint, to a bound in number - and when the file opens it is READ BACK from its end before anything is
+    added. Every line after the last one the file really holds is written again, in order, ahead of the held; a line
+    no longer kept whole is counted lost and, apart, gone - never `lost: 0` over a hole. A file that cannot be read
+    back is not added to, and the gap stands. (A part closed at its hour is read back too: tests/log_writer.py 9.);
   * ONE `log_gap` record closes the gap, after the late records: from, to, why, held, lost, lost_kinds, lost_from,
-    lost_to, tries, last_t. After a gap that lost records the streams start whole again (a full state, the
+    lost_to, tries, last_t - and what the read-back found: again, again_from, again_to, unread, gone, gone_from,
+    gone_to, ended. After a gap that lost records the streams start whole again (a full state, the
     environment in full, a targets keyframe, the plan on disk); after one that lost nothing, nothing is repeated;
   * a file that cannot be opened at startup is the same gap: the session's head is the first thing in it when it opens;
-  * the 4 Hz frame carries `log_state` - on, wanted, fault {since, why, held, lost, lost_events, tries}, gaps, lost,
+  * the 4 Hz frame carries `log_state` - on, wanted, fault {since, why, held, lost, lost_events, tries, gone, gone_events}, gaps, lost,
     last_gap, prev - so the page can say NOT RECORDING;
   * at startup the console says when the recording before this one ended without a close - read once, for that line
     and for the manifest; asked again of the file once the port is held, and asked for late when the logs folder
@@ -27,7 +34,8 @@ THE RULE NOW:
   * NOTHING FOLLOWS A SESSION'S END but a gap's own record, and a session ends with one when the console's WINDOW IS
     CLOSED, as at Ctrl-C: closing the window is how the launcher says to stop it.
 
-DRIVEN: SessionLogger in-process with a dead handle and a gate on its open (1-13); the frame through Engine.state (14);
+DRIVEN: SessionLogger in-process with a dead handle and a gate on its open (1-13), and with a handle that takes lines,
+loses them and refuses the next, as a drive that drops out does (25); the frame through Engine.state (14);
 the previous recording's end from files (15-16); the routine Windows calls when a console's window closes (23); real
 consoles, the first two killed hard (17-21), one whose log folder cannot be made when it starts (22), and one in a
 hidden console window of its own, closed (24 - Windows only; tests/lib/hidden_window.py).
@@ -36,7 +44,8 @@ hidden console window of its own, closed (24 - Windows only; tests/lib/hidden_wi
     ASV_APP=<a copy of the app> python tests/log_survives.py      # a mutation run against a copy
 
 PROVEN BY MUTATION: every check was run against a mutant of the code it guards, on a COPY of the app (ASV_APP), never
-the source in place. The list and the results are in the handoff entry of this change (HANDOFF_ARCHIVE.md).
+the source in place. The list and the results are in the handoff entry of this change (HANDOFF_ARCHIVE.md); those of
+section 25, with tests/log_writer.py 9, in the entry of 2026-12-28 (the session log is read back).
 """
 
 import argparse
@@ -372,6 +381,72 @@ class Slow:
         return self.f.close()
 
 
+class Forgets:
+    """The handle of a drive that drops out without a word, as a removable drive does when the PC wakes. The first
+    `keep` lines written reach the file. The lines after them are TAKEN - each write returns - and never reach it: they
+    were still in the system's cache. From write number `die` on every write is REFUSED. `shut`: closing it is refused
+    too, once it has lost a line (the system has taken the handle away). `cut`: of the first line that does not reach
+    the file this many characters do, with no end of line - a write cut short (-1: the whole record, and only its end
+    of line missing), and `cut_end` after them (a CR: the write was cut between the CR and the LF). `lands`: the line
+    that is refused reaches the file as the handle is let go."""
+
+    def __init__(self, f, keep, die, err=(22, "Invalid argument"), shut=True, cut=0, lands=False, cut_end=""):
+        self.f = f
+        self.keep = keep
+        self.die = die
+        self.err = tuple(err)
+        self.shut = shut
+        self.cut = cut
+        self.cut_end = cut_end
+        self.lands = lands
+        self.n = 0
+        self.dropped = []                   # the lines taken that never reached the file
+        self.refused = []
+        self.closed = False
+
+    def write(self, s):
+        if self.n >= self.die:
+            self.refused.append(s)
+            raise OSError(*self.err)
+        self.n += 1
+        if self.n <= self.keep:
+            return self.f.write(s)
+        if self.cut and not self.dropped:
+            self.f.write(s[:self.cut] + self.cut_end)
+            self.f.flush()
+        self.dropped.append(s)
+        return len(s)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        was, self.closed = self.closed, True
+        if self.lands and not was and self.refused:
+            self.f.write(self.refused[0])
+        try:
+            self.f.close()
+        except Exception:                  # noqa: BLE001
+            pass
+        if self.shut and not was and self.dropped:
+            raise OSError(*self.err)
+
+
+def forget(lg, keep, die, **kw):
+    """The recorder's open handle becomes one that forgets (Forgets), once what was handed over before is written."""
+    caught_up(lg)
+    lg._f = fg = Forgets(lg._f, keep, die, **kw)
+    return fg
+
+
+def twin(lg, kind, t, **payload):
+    """A record put on the recorder's queue with a time of the suite's choosing: two calls alike make the same line
+    twice, as two records alike made in one millisecond do."""
+    rec = dict({"t": t, "iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t)), "kind": kind}, **payload)
+    with lg._q_cv:
+        lg._enqueue(kind, rec, json.dumps(rec) + "\n")
+
+
 class Gate:
     """Stands where SessionLogger._open stands: refuses while shut, and keeps who asked. `delay` holds each asker that
     long first - an open the drive takes its time over."""
@@ -491,7 +566,8 @@ check("3e. a record held keeps the time it was made, inside the gap - not the ti
 after3 = st(L3)
 check("3f. recording again, the recorder says how many gaps and how many lost this session, and the last gap",
       lambda: after3["on"] is True and after3["fault"] is None and after3["gaps"] == 1 and after3["lost"] == 0
-      and after3["last_gap"] == {"from": g3["from"], "to": g3["to"], "why": g3["why"], "lost": 0, "held": 8},
+      and after3["last_gap"] == {"from": g3["from"], "to": g3["to"], "why": g3["why"], "lost": 0, "held": 8,
+                                 "again": 0, "gone": 0},
       lambda: json.dumps(after3))
 
 # ══ 4  THE FILE IS TRIED ON A THREAD OF ITS OWN, AND THE HOLD IS WRITTEN OUTSIDE THE LOCK ═══════════════════════════
@@ -1920,6 +1996,846 @@ check("16c. the recording before this one is read ONCE at a start: the manifest 
       and man16b["prev"] == {"name": "read.jsonl", "ended_clean": True} and len(_calls16) == 1 and man16c["prev"] is None,
       lambda: err16 or "%s; read %d then %d time(s); %s; %s" % (man16.get("prev"), n16, len(_calls16), man16b.get("prev"),
                                                                 man16c.get("prev")))
+
+# ══ 25  A WRITE THAT RETURNED IS NOT A RECORD IN THE FILE: THE FILE IS READ BACK WHEN IT OPENS AGAIN ════════════════
+# In four recordings the 10 to 24 s of records before a refused write were in no file, and each gap's record said
+# `lost: 0`. Windows answers a write once the line is in its cache; a drive that drops out loses what the cache had not
+# yet put on it, and says so only by refusing the next write (Forgets).
+_n25 = len(_LOGS)                            # the recorders made before this section: none of their files lost a line
+_said_n25 = len(_HUSH.said)                  # ... and what the console's window had been told by then
+_LEN25 = len(json.dumps({"t": 1767335419.123, "iso": "2026-01-02T03:30:19", "kind": "telemetry", "n": 0})) + 1
+
+
+def of25(recs, kind, key="n"):
+    """The `key` of every record of `kind`, in file order."""
+    return [r.get(key) for r in recs if r.get("kind") == kind]
+
+
+L25 = new_log()
+L25.event("before")
+w25 = L25.wakes
+fg25 = forget(L25, keep=3, die=8)            # three lines reach the file, five more are taken and lost, the ninth is refused
+_said25 = len(_HUSH.said)
+for _k in range(9):
+    L25._write("telemetry", {"n": _k})
+ok25 = settled(L25)
+L25.event("after")
+r25 = read(L25)
+g25 = (gaps_in(L25) or [{}])[0]
+t25 = [r["t"] for r in r25 if r["kind"] == "telemetry"]
+check("25. a drive that drops out LOSES LINES IT HAD TAKEN, and says so only by refusing the next write. When the file "
+      "opens again it is read back, and the five lines that were written and are not in it are WRITTEN AGAIN - in the "
+      "order they were made, before the line that was refused - so every record is in the file once, in order",
+      lambda: ok25 and len(fg25.dropped) == 5
+      and [r["kind"] for r in r25] == ["before"] + ["telemetry"] * 9 + ["log_gap", "after"]
+      and of25(r25, "telemetry") == list(range(9)),
+      lambda: "recording again %s; %d lines never reached the file; %s"
+      % (ok25, len(fg25.dropped), [(r.get("kind"), r.get("n")) for r in r25]))
+check("25b. the gap's record says it: five written again and when the first and the last of them were made, none gone, "
+      "none of an unread part, none lost, the one line refused written late, no session's end among them - and "
+      "last_t is still the last record the recorder had been told was written",
+      lambda: g25["again"] == 5 and g25["again_from"] == t25[3] and g25["again_to"] == t25[7] and g25["gone"] == 0
+      and g25["gone_from"] is None and g25["gone_to"] is None and g25["unread"] == 0 and g25["lost"] == 0
+      and g25["lost_kinds"] == {} and g25["held"] == 1 and g25["last_t"] == t25[7] and g25["from"] == t25[8]
+      and g25["ended"] is False,
+      lambda: json.dumps(g25) + " telemetry made at %s" % t25)
+s25 = st(L25)
+said25 = [ln for ln in _HUSH.said[_said25:] if "recording again" in ln]
+check("25c. ... and so do the recorder's own account and the console's window: the last gap wrote five again and lost "
+      "none - and since nothing was lost the streams are not started again",
+      lambda: s25["on"] is True and s25["gaps"] == 1 and s25["lost"] == 0 and s25["last_gap"]["again"] == 5
+      and s25["last_gap"]["gone"] == 0 and s25["last_gap"]["held"] == 1 and L25.wakes == w25 and len(said25) == 1
+      and "1 record(s) written late, 5 written again (the file had not kept them), 0 lost" in said25[0],
+      lambda: "%s; wakes %s -> %s; said %s" % (json.dumps(s25), w25, L25.wakes, said25))
+L25.event("session_end")
+L25.close()
+t25c = A._prev_tail(os.path.dirname(L25.path), os.path.basename(L25.path))
+check("25d. a recording whose gap wrote lines again and then ended with a close ENDED WITH A CLOSE: the start after it "
+      "says nothing of a recording cut short",
+      lambda: t25c.get("ended_clean") is True and A.prev_unclosed_of(t25c) is None, lambda: json.dumps(t25c))
+
+L25e = new_log()
+for _k in range(3000):
+    L25e._write("telemetry", {"n": _k, "pad": "x" * 100})     # half a megabyte: several blocks of a read from the end
+caught_up(L25e)
+_real25e = getattr(L25e, "_lines_back", None)
+_seen25e = []
+
+
+def _spy25e(path):
+    for _ln in _real25e(path):
+        _seen25e.append(len(_ln))
+        yield _ln
+
+
+if callable(_real25e):
+    L25e._lines_back = _spy25e
+kill(L25e)
+L25e.event("x")
+ok25e = settled(L25e)
+r25e = read(L25e)
+check("25e. the file is read from its END: where it kept every line the recorder looks at ONE line of three thousand, "
+      "and nothing is written again",
+      lambda: ok25e and callable(_real25e) and len(_seen25e) == 1 and of25(r25e, "telemetry") == list(range(3000))
+      and gaps_in(L25e)[0]["again"] == 0 and gaps_in(L25e)[0]["held"] == 1,
+      lambda: "read back %s; lines looked at: %d; %d records" % (callable(_real25e), len(_seen25e), len(r25e)))
+
+L25e2 = new_log()
+L25e2.READ_BLOCK = 37                        # shorter than any line: every line is read back in pieces
+L25e2.event("before", pad="p" * 300)         # ... and this one in nine of them
+fg25e2 = forget(L25e2, keep=3, die=8)
+for _k in range(9):
+    L25e2._write("telemetry", {"n": _k, "pad": "x" * (7 * _k)})     # lines of nine lengths: the pieces fall everywhere
+ok25e2 = settled(L25e2)
+r25e2 = read(L25e2)
+check("25e2. the read from the end goes BLOCK BY BLOCK, and a line is put together from its pieces whatever the block: "
+      "with a block shorter than a line the five lines the file lost are found and written again all the same",
+      lambda: ok25e2 and len(fg25e2.dropped) == 5 and of25(r25e2, "telemetry") == list(range(9))
+      and [r["kind"] for r in r25e2] == ["before"] + ["telemetry"] * 9 + ["log_gap"]
+      and r25e2[-1]["again"] == 5 and r25e2[-1]["held"] == 1 and r25e2[-1]["lost"] == 0,
+      lambda: [(r.get("kind"), r.get("n"), r.get("again")) for r in r25e2])
+
+L25e3 = new_log()
+L25e3.READ_BLOCK = 37                        # every line is read back in pieces
+fg25e3 = forget(L25e3, keep=1, die=3)        # ONE line reaches the file, and it is the file's first
+L25e3.event("a", k=0, pad="p" * 300)         # ... read in nine pieces
+for _k in range(1, 4):
+    L25e3.event("a", k=_k)                   # a1 and a2 taken and lost; a3 refused
+ok25e3 = settled(L25e3)
+r25e3 = read(L25e3)
+check("25e3. ... and the file's FIRST line is a line like any other, though no end of line stands before it: where it "
+      "is the last line the file kept it is found, and is not written a second time",
+      lambda: ok25e3 and len(fg25e3.dropped) == 2
+      and [(r["kind"], r.get("k")) for r in r25e3] == [("a", k) for k in range(4)] + [("log_gap", None)]
+      and r25e3[-1]["again"] == 2 and r25e3[-1]["held"] == 1 and r25e3[-1]["lost"] == 0 and r25e3[-1]["gone"] == 0,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("gone")) for r in r25e3])
+
+L25f = new_log()
+L25f.RECENT_B = 2 * _LEN25 + 2               # room for two lines whole
+L25f.event("before")
+w25f = L25f.wakes
+fg25f = forget(L25f, keep=1, die=6)          # one line reaches the file, five more are taken and lost
+_said25f = len(_HUSH.said)
+_b25f = []
+L25f._write("telemetry", {"n": 0})           # in the file
+L25f.event("ev", k=0)                        # lost: an EVENT, and by the time the file is back its text has been let go
+for _k in range(1, 5):
+    L25f._write("telemetry", {"n": _k})      # lost: the last two are still whole
+    caught_up(L25f)
+    _b25f.append(getattr(L25f, "_led_b", -1))
+    time.sleep(0.002)
+L25f._write("telemetry", {"n": 5})           # refused
+ok25f = settled(L25f)
+r25f = read(L25f)
+g25f = (gaps_in(L25f) or [{}])[0]
+d25f = [json.loads(x) for x in fg25f.dropped]
+check("25f. the lines kept to be written again are BOUNDED IN BYTES: with room for two, the newest two of the five the "
+      "file lost are written again, and the three before them - an event among them - cannot be",
+      lambda: ok25f and len(d25f) == 5 and all(0 <= b <= L25f.RECENT_B for b in _b25f) and max(_b25f) > 0
+      and [(r["kind"], r.get("n", r.get("k"))) for r in r25f]
+      == [("before", None), ("telemetry", 0), ("telemetry", 3), ("telemetry", 4), ("telemetry", 5), ("log_gap", None)],
+      lambda: "bytes kept whole %s of %s; %s" % (_b25f, L25f.RECENT_B, [(r.get("kind"), r.get("n", r.get("k"))) for r in r25f]))
+check("25g. ... and those three are COUNTED, never `lost: 0`: gone, and among the lost by their kinds, with when the "
+      "first and the last of them were made - before the gap began - and the two written again counted apart",
+      lambda: g25f["gone"] == 3 and g25f["lost"] == 3 and g25f["lost_kinds"] == {"ev": 1, "telemetry": 2}
+      and g25f["gone_from"] == d25f[0]["t"] and g25f["gone_to"] == d25f[2]["t"] and g25f["lost_from"] == d25f[0]["t"]
+      and g25f["lost_to"] == d25f[2]["t"] and g25f["gone_to"] < g25f["from"] and g25f["again"] == 2
+      and g25f["again_from"] == d25f[3]["t"] and g25f["again_to"] == d25f[4]["t"] and g25f["held"] == 1,
+      lambda: json.dumps(g25f) + " lost lines made at %s" % [d.get("t") for d in d25f])
+said25f = [ln for ln in _HUSH.said[_said25f:] if "recording again" in ln]
+check("25h. records that are not in the file are a HOLE, so the streams start whole again after it, the session's "
+      "count of the lost has them, and the console's window says how many of the lost they were",
+      lambda: st(L25f)["lost"] == 3 and st(L25f)["last_gap"]["gone"] == 3 and st(L25f)["last_gap"]["again"] == 2
+      and L25f.wakes == w25f + 1 and len(said25f) == 1
+      and ("1 record(s) written late, 2 written again (the file had not kept them), 3 lost (3 of them written before "
+           "it stopped, and not in the file) - ") in said25f[0],
+      lambda: "%s; wakes %s -> %s; said %s" % (json.dumps(st(L25f)), w25f, L25f.wakes, said25f))
+
+L25i = new_log()
+L25i.RECENT_B = 0                            # no line is kept whole ...
+L25i.RECENT_N = 3                            # ... and three are remembered at all
+fg25i = forget(L25i, keep=0, die=6)          # not one line reaches the file
+for _k in range(6):
+    L25i.event("a", k=_k)
+    time.sleep(0.002)
+L25i.event("a", k=6)                         # refused
+ok25i = settled(L25i)
+g25i = (gaps_in(L25i) or [{}])[0]
+d25i = [json.loads(x) for x in fg25i.dropped]
+check("25i. the lines remembered are BOUNDED IN NUMBER too. When the file holds not one line the recorder remembers, the "
+      "lines it has forgotten are not vouched for either: they are counted gone with them, under 'other', from the "
+      "first of them to the last - too many may be said of a file that kept some, never too few",
+      lambda: ok25i and len(d25i) == 6 and g25i["gone"] == 6 and g25i["lost"] == 6
+      and g25i["lost_kinds"] == {"a": 3, "other": 3} and g25i["gone_from"] == d25i[0]["t"]
+      and g25i["gone_to"] == d25i[5]["t"] and g25i["again"] == 0 and of25(read(L25i), "a", "k") == [6],
+      lambda: json.dumps(g25i) + " %s" % of25(read(L25i), "a", "k"))
+
+L25i2 = new_log()
+L25i2.RECENT_N = 3                           # three lines are remembered - and there is room to keep all three whole
+fg25i2 = forget(L25i2, keep=0, die=6)        # not one line reaches the file
+for _k in range(6):
+    L25i2.event("a", k=_k)
+    time.sleep(0.002)
+L25i2.event("a", k=6)                        # refused
+ok25i2 = settled(L25i2)
+g25i2 = (gaps_in(L25i2) or [{}])[0]
+d25i2 = [json.loads(x) for x in fg25i2.dropped]
+check("25i2. ... and the lines kept WHOLE are among that number, not beside it: of six the file lost, the three still "
+      "kept are written again, and the three forgotten before them are counted gone, from the first to the last",
+      lambda: ok25i2 and len(d25i2) == 6 and of25(read(L25i2), "a", "k") == [3, 4, 5, 6] and g25i2["again"] == 3
+      and g25i2["gone"] == 3 and g25i2["lost"] == 3 and g25i2["lost_kinds"] == {"other": 3}
+      and g25i2["gone_from"] == d25i2[0]["t"] and g25i2["gone_to"] == d25i2[2]["t"] and g25i2["held"] == 1,
+      lambda: json.dumps(g25i2) + " %s" % of25(read(L25i2), "a", "k"))
+
+L25i3 = new_log()
+L25i3.RECENT_N = 3                           # three lines are remembered
+fg25i3 = forget(L25i3, keep=5, die=6)        # five lines reach the file, three of them forgotten by now; the sixth is lost
+for _k in range(6):
+    L25i3.event("a", k=_k)
+    time.sleep(0.002)
+L25i3.event("a", k=6)                        # refused
+ok25i3 = settled(L25i3)
+g25i3 = (gaps_in(L25i3) or [{}])[0]
+check("25i3. ... while a file that HOLDS a line the recorder remembers vouches for every line before it: the lines "
+      "forgotten are not counted gone, and only the line the file lacks is written again",
+      lambda: ok25i3 and len(fg25i3.dropped) == 1 and of25(read(L25i3), "a", "k") == list(range(7))
+      and g25i3["again"] == 1 and g25i3["gone"] == 0 and g25i3["lost"] == 0 and g25i3["lost_kinds"] == {}
+      and g25i3["gone_from"] is None and g25i3["held"] == 1,
+      lambda: json.dumps(g25i3) + " %s" % of25(read(L25i3), "a", "k"))
+
+L25j = new_log()
+L25j.event("before")
+fg25j = forget(L25j, keep=1, die=3)          # one line reaches the file, two are taken and lost, the fourth is refused
+_blind25j = {"shut": True, "asked": 0}
+_real25j = getattr(L25j, "_lines_back", None)
+
+
+def _lines25j(path):
+    _blind25j["asked"] += 1
+    if _blind25j["shut"]:
+        raise OSError(5, "Input/output error")
+    return _real25j(path)
+
+
+if callable(_real25j):
+    L25j._lines_back = _lines25j
+L25j.event("a", k=0)
+caught_up(L25j)
+size25j = os.path.getsize(L25j.path)         # the file as the drive left it: two lines
+for _k in range(1, 4):
+    L25j.event("a", k=_k)
+until(lambda: _blind25j["asked"] >= 3 and fault(L25j).get("tries", 0) >= 3)
+mid25j = (fault(L25j), [(r["kind"], r.get("k")) for r in read(L25j)], os.path.getsize(L25j.path))
+_blind25j["shut"] = False
+ok25j = settled(L25j)
+r25j = read(L25j)
+check("25j. A FILE THAT CANNOT BE READ BACK is not taken as open: it opens, its end cannot be seen, and NOT ONE BYTE is "
+      "added to it - the gap stands, NOT RECORDING, and the file is tried again",
+      lambda: callable(_real25j) and mid25j[0].get("tries", 0) >= 3 and mid25j[0].get("held") == 1
+      and mid25j[1] == [("before", None), ("a", 0)] and mid25j[2] == size25j,
+      lambda: "%s; in the file %s; %d bytes then %d" % (json.dumps(mid25j[0]), mid25j[1], mid25j[2], size25j))
+check("25k. ... and once it can be read, what it lacks is written again and the gap closes: every record once, in order",
+      lambda: ok25j and [(r["kind"], r.get("k")) for r in r25j]
+      == [("before", None), ("a", 0), ("a", 1), ("a", 2), ("a", 3), ("log_gap", None)]
+      and r25j[-1]["again"] == 2 and r25j[-1]["held"] == 1 and r25j[-1]["lost"] == 0 and r25j[-1]["tries"] >= 4,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("tries")) for r in r25j])
+
+L25l = new_log()
+L25l.event("before")
+fg25l = forget(L25l, keep=1, die=4, cut=20)  # the second line is CUT SHORT in the file: twenty characters, no end of line
+for _k in range(5):
+    L25l.event("a", k=_k)
+ok25l = settled(L25l)
+ln25l = [x for x in lines_of(L25l) if x]
+r25l = read(L25l)
+check("25l. A LAST LINE CUT OFF MID-RECORD gets its end of line and stays one line that does not parse - and it is not "
+      "a whole line, so its record is among the missing and is written again WHOLE after it",
+      lambda: ok25l and len(fg25l.dropped) == 3 and ln25l[2] == fg25l.dropped[0][:20] and len(ln25l) == 8
+      and [(r["kind"], r.get("k")) for r in r25l]
+      == [("before", None)] + [("a", k) for k in range(5)] + [("log_gap", None)]
+      and r25l[-1]["again"] == 3 and r25l[-1]["held"] == 1 and r25l[-1]["lost"] == 0,
+      lambda: "%s; %s" % ([x[:24] for x in ln25l], [(r.get("kind"), r.get("k"), r.get("again")) for r in r25l]))
+
+out25l2 = []
+for _end in ("", "\r"):                      # the write cut before the line's end, and between its CR and its LF
+    _L = new_log()
+    _L.event("before")
+    _fg = forget(_L, keep=1, die=4, cut=-1, cut_end=_end)
+    for _k in range(5):
+        _L.event("a", k=_k)
+    _ok = settled(_L)
+    _r = read(_L)
+    out25l2.append((_ok, len(_fg.dropped), [(r["kind"], r.get("k")) for r in _r],
+                    (_r[-1].get("again"), _r[-1].get("held"), _r[-1].get("lost")) if _r else None))
+check("25l2. ... while a line cut AT ITS VERY END - the record whole, and its end of line missing or cut in two "
+      "between the CR and the LF - is a whole record once it has its end of line: it is in the file ONCE, and only "
+      "the two lines after it are written again",
+      lambda: all(o == (True, 3, [("before", None)] + [("a", k) for k in range(5)] + [("log_gap", None)], (2, 1, 0))
+                  for o in out25l2),
+      lambda: out25l2)
+
+L25m = new_log()
+L25m.event("before")
+T25m = round(time.time(), 3)
+fg25m = forget(L25m, keep=3, die=5)          # [a, x, x] reach the file; the third x and b are taken and lost
+twin(L25m, "a", T25m)
+for _k in range(3):
+    twin(L25m, "x", T25m)                    # three records alike, made in one millisecond: one line, three times
+twin(L25m, "b", T25m)
+twin(L25m, "c", T25m)                        # refused
+ok25m = settled(L25m)
+k25m = kinds(L25m)
+check("25m. a line that stands MORE THAN ONCE among those written is told apart by the lines before it: the file ends "
+      "with the second of three records alike, so the third is written again - three in the file, none twice, none "
+      "missing",
+      lambda: ok25m and len(fg25m.dropped) == 2 and k25m == ["before", "a", "x", "x", "x", "b", "c", "log_gap"]
+      and gaps_in(L25m)[0]["again"] == 2 and gaps_in(L25m)[0]["held"] == 1,
+      lambda: "%s %s" % (k25m, json.dumps((gaps_in(L25m) or [{}])[0])))
+
+L25m2 = new_log()
+L25m2.TWIN_LINES = 2                         # two lines before a line are read to tell it from its twins, and no more
+L25m2.event("before")
+T25m2 = round(time.time(), 3)
+fg25m2 = forget(L25m2, keep=4, die=5)        # four of five records alike reach the file; the fifth is taken and lost
+for _k in range(5):
+    twin(L25m2, "x", T25m2)
+twin(L25m2, "c", T25m2)                      # refused
+ok25m2 = settled(L25m2)
+k25m2 = kinds(L25m2)
+check("25m2. ... and where the lines before it do not settle which of them the file ends with, the OLDEST is taken: a "
+      "record is written a second time - here one of five alike - and never one left out without a word",
+      lambda: ok25m2 and len(fg25m2.dropped) == 1 and k25m2 == ["before"] + ["x"] * 6 + ["c", "log_gap"]
+      and gaps_in(L25m2)[0]["again"] == 2 and gaps_in(L25m2)[0]["lost"] == 0,
+      lambda: "%s %s" % (k25m2, json.dumps((gaps_in(L25m2) or [{}])[0])))
+
+L25m3 = new_log()
+L25m3.event("before")
+T25m3 = round(time.time(), 3)
+twin(L25m3, "x", T25m3)                      # written, and the file's last line
+kill(L25m3)
+twin(L25m3, "x", T25m3)                      # refused - a record alike, made in the same millisecond
+twin(L25m3, "c", T25m3)
+ok25m3 = settled(L25m3)
+k25m3 = kinds(L25m3)
+check("25m3. a refused record ALIKE to the last one the file holds is not taken for one that landed: the file ended "
+      "with its line, so the old recorder struck it as written already, and one of the two was in no file",
+      lambda: ok25m3 and k25m3 == ["before", "x", "x", "c", "log_gap"] and gaps_in(L25m3)[0]["lost"] == 0,
+      lambda: "%s %s" % (k25m3, json.dumps((gaps_in(L25m3) or [{}])[0])))
+
+L25m4 = new_log()
+T25m4 = round(time.time(), 3)
+fg25m4 = forget(L25m4, keep=2, die=3)        # the file holds two records alike and nothing else; the third is lost
+for _k in range(3):
+    twin(L25m4, "x", T25m4)
+twin(L25m4, "c", T25m4)                      # refused
+ok25m4 = settled(L25m4)
+k25m4 = kinds(L25m4)
+check("25m4. ... and the same where the FILE ENDS before the lines that would settle it - it begins with them: the "
+      "oldest is taken, so a record stands in the file twice, and none is left out",
+      lambda: ok25m4 and len(fg25m4.dropped) == 1 and k25m4 == ["x"] * 4 + ["c", "log_gap"]
+      and gaps_in(L25m4)[0]["again"] == 2 and gaps_in(L25m4)[0]["lost"] == 0,
+      lambda: "%s %s" % (k25m4, json.dumps((gaps_in(L25m4) or [{}])[0])))
+
+L25n = new_log()
+L25n.event("before")
+gate25n = Gate(L25n)                         # the file back takes one line for good, takes two more and LOSES them, and
+gate25n.wrap = lambda f: Forgets(f, keep=1, die=3, shut=False)      # refuses the fourth: the drive has gone again
+fg25n = forget(L25n, keep=1, die=3)
+for _k in range(5):
+    L25n.event("a", k=_k)                    # a0 in the file; a1, a2 lost; a3 refused, a4 held behind it
+until(lambda: gate25n.tries >= 1)
+gate25n.open()
+ok25n = settled(L25n)
+r25n = read(L25n)
+check("25n. what one try wrote, a drive that drops again can lose again: EVERY TRY READS THE FILE BACK. A line lost a "
+      "second time goes back where it came from and is written again, and the gap's record counts each record once: "
+      "two written again, two written late",
+      lambda: ok25n and gate25n.wrapped is not None and len(gate25n.wrapped.dropped) == 2
+      and [(r["kind"], r.get("k")) for r in r25n] == [("before", None)] + [("a", k) for k in range(5)] + [("log_gap", None)]
+      and r25n[-1]["again"] == 2 and r25n[-1]["held"] == 2 and r25n[-1]["lost"] == 0 and r25n[-1]["gone"] == 0
+      and r25n[-1]["tries"] >= 3,
+      lambda: "the file back lost %s; %s" % (len(getattr(gate25n.wrapped, "dropped", [])) if gate25n.wrapped else None,
+                                              [(r.get("kind"), r.get("k"), r.get("again"), r.get("held")) for r in r25n]))
+
+L25n2 = new_log()
+L25n2.event("before")
+gate25n2 = Gate(L25n2)                       # the file back keeps one line, loses the next and refuses the third
+gate25n2.wrap = lambda f: Forgets(f, keep=1, die=2, shut=False)
+fg25n2 = forget(L25n2, keep=1, die=5)        # a0 in the file; a1 to a4 lost; a5 refused, a6 held behind it
+for _k in range(7):
+    L25n2.event("a", k=_k)
+until(lambda: gate25n2.tries >= 1)
+gate25n2.open()
+ok25n2 = settled(L25n2)
+r25n2 = read(L25n2)
+check("25n2. ... and a line lost a second time goes back to the FRONT of those still waiting to be written again, not "
+      "behind them: the file stays in the order the records were made, whatever the drive does between two tries",
+      lambda: ok25n2 and gate25n2.wrapped is not None and len(gate25n2.wrapped.dropped) == 1
+      and [(r["kind"], r.get("k")) for r in r25n2] == [("before", None)] + [("a", k) for k in range(7)] + [("log_gap", None)]
+      and r25n2[-1]["again"] == 4 and r25n2[-1]["held"] == 2 and r25n2[-1]["lost"] == 0,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("held")) for r in r25n2])
+
+L25n3 = new_log()
+L25n3.event("before")
+
+
+def _cut25n3():
+    """The drive drops again, and takes the end of the file with it: a line the first try SAW in the file, and the
+    line that try wrote again."""
+    with open(L25n3.path, "rb") as _f:
+        _two = b"\n".join(_f.read().split(b"\n")[:2]) + b"\n"      # `before` and a0 are left
+    with open(L25n3.path, "r+b") as _f:
+        _f.truncate(len(_two))
+
+
+gate25n3 = Gate(L25n3)                       # the file back takes the one line written again, refuses the next - and
+gate25n3.wrap = lambda f: Flaky(f, 1, then=_cut25n3)     # is then shorter than the first try found it
+gate25n3.open()
+fg25n3 = forget(L25n3, keep=2, die=3)        # a0 and a1 in the file; a2 taken and lost; a3 refused
+for _k in range(4):
+    L25n3.event("a", k=_k)
+    time.sleep(0.002)
+ok25n3 = settled(L25n3)
+r25n3 = read(L25n3)
+check("25n3. ... and what one try SAW in the file the next may not find there: a line the file held at the first try "
+      "and has lost by the second is written again with the rest, ahead of them, and the gap's record says when the "
+      "OLDEST of the lines written again was made, whichever try wrote it",
+      lambda: ok25n3 and gate25n3.wrapped is not None
+      and [(r["kind"], r.get("k")) for r in r25n3] == [("before", None)] + [("a", k) for k in range(4)] + [("log_gap", None)]
+      and r25n3[-1]["again"] == 2 and r25n3[-1]["held"] == 1 and r25n3[-1]["lost"] == 0 and r25n3[-1]["tries"] == 2
+      and r25n3[-1]["again_from"] == r25n3[2]["t"] and r25n3[-1]["again_to"] == r25n3[3]["t"]
+      and r25n3[2]["t"] < r25n3[3]["t"],
+      lambda: [(r.get("kind"), r.get("k"), r.get("t"), r.get("again"), r.get("again_from"), r.get("tries")) for r in r25n3])
+
+L25o = new_log(waits=(0.0, 30.0))            # one try at once, the next half a minute off
+L25o.event("before")
+gate25o = Gate(L25o)                         # the file opens ONCE, refuses the first line written to it, and is gone
+gate25o.wrap = lambda f: Flaky(f, 0, then=lambda: setattr(gate25o, "shut", True))
+gate25o.open()
+fg25o = forget(L25o, keep=0, die=2)          # two lines taken and lost; the third refused
+for _k in range(4):
+    L25o.event("a", k=_k)
+until(lambda: gate25o.shut and fault(L25o).get("tries", 0) >= 1)
+mid25o = fault(L25o)
+_err25o = io.StringIO()
+with contextlib.redirect_stderr(_err25o):
+    L25o.close()                             # its last try: the file cannot be opened
+said25o = [ln for ln in _err25o.getvalue().splitlines() if "never written" in ln]
+check("25o. while the gap stands the account counts every line waiting to be written when the file opens, the two the "
+      "file had not kept among them - and a session that ends then says BOTH on the console's window: the records "
+      "made since the log could not be written, and those written before that which are not in it either",
+      lambda: mid25o.get("held") == 4 and mid25o.get("lost") == 0 and mid25o.get("gone") == 0 and len(said25o) == 1
+      and "ended NOT RECORDING" in said25o[0] and "2 record(s) made since" in said25o[0]
+      and "and 2 record(s) written before that are not in it either" in said25o[0] and kinds(L25o) == ["before"],
+      lambda: "%s; said %s; %s" % (json.dumps(mid25o), said25o, kinds(L25o)))
+
+L25o2 = new_log(waits=(0.0, 30.0))           # one try at once, the next half a minute off: the last try is the close's
+L25o2.CLOSE_WAIT_S = 0.3
+L25o2.event("before")
+gate25o2 = Gate(L25o2, wrap=lambda f: Stall(f, 3))    # the file back takes two lines and does not answer on the third
+fg25o2 = forget(L25o2, keep=0, die=4)        # a0 to a3 taken and lost; a4 refused, a5 held behind it
+for _k in range(6):
+    L25o2.event("a", k=_k)
+until(lambda: gate25o2.tries >= 1 and fault(L25o2).get("tries", 0) >= 1)
+gate25o2.open()
+_err25o2 = io.StringIO()
+with contextlib.redirect_stderr(_err25o2):
+    L25o2.close()                            # its last try reads the file back, writes two of the four again and stalls
+said25o2 = [ln for ln in _err25o2.getvalue().splitlines() if "never written" in ln]
+if gate25o2.wrapped is not None:
+    gate25o2.wrapped.go.set()                # the card answers - after the close
+time.sleep(0.4)
+check("25o2. ... counted from what is IN THE FILE: a last try that stalls among the lines being written again has put "
+      "two of the four in it, so two are said to be missing from the file, and both held records never written",
+      lambda: gate25o2.wrapped is not None and len(said25o2) == 1 and "2 record(s) made since" in said25o2[0]
+      and "and 2 record(s) written before that are not in it either" in said25o2[0]
+      and [(r["kind"], r.get("k")) for r in read(L25o2)] == [("before", None), ("a", 0), ("a", 1), ("a", 2)],
+      lambda: "%s; %s" % (said25o2, [(r.get("kind"), r.get("k")) for r in read(L25o2)]))
+
+L25p = new_log()
+L25p.RECENT_B = 0                            # no line is kept whole: nothing can be written again
+L25p.event("before")
+gate25p = Gate(L25p)
+gate25p.wrap = lambda f: Flaky(f, 0, then=lambda: setattr(gate25p, "shut", True))
+gate25p.open()
+fg25p = forget(L25p, keep=1, die=4)
+L25p.event("a", k=0)                         # in the file
+L25p.command("/api/cmd/arm", {}, 200)        # lost: an EVENT
+L25p._write("telemetry", {"n": 1})           # lost
+L25p._write("telemetry", {"n": 2})           # lost
+L25p.event("x")                              # refused: held
+until(lambda: gate25p.shut and fault(L25p).get("tries", 0) >= 1)
+mid25p = dict(fault(L25p))
+gate25p.open()
+ok25p = settled(L25p)
+g25p = (gaps_in(L25p) or [{}])[0]
+check("25p. the fault says how many of the lost were GONE - written before the gap and not in the file - and how many of "
+      "those were events, apart from what a full hold loses: the page may say 'its hold has filled' only of the rest",
+      lambda: mid25p.get("lost") == 3 and mid25p.get("lost_events") == 1 and mid25p.get("gone") == 3
+      and mid25p.get("gone_events") == 1 and mid25p.get("held") == 1 and ok25p and g25p["gone"] == 3
+      and g25p["lost"] == 3 and g25p["lost_kinds"] == {"command": 1, "telemetry": 2} and g25p["again"] == 0
+      and kinds(L25p) == ["before", "a", "x", "log_gap"],
+      lambda: "%s; %s; %s" % (json.dumps(mid25p), json.dumps(g25p), kinds(L25p)))
+
+L25p2 = new_log()
+L25p2.RECENT_B = 0                           # nothing can be written again ...
+L25p2.GAP_HOLD_B = 0                         # ... and the hold has no room for a sample
+L25p2.event("before")
+gate25p2 = Gate(L25p2)                       # the file opens once, is read back, refuses its first line and is gone
+gate25p2.wrap = lambda f: Flaky(f, 0, then=lambda: setattr(gate25p2, "shut", True))
+gate25p2.open()
+fg25p2 = forget(L25p2, keep=1, die=4)
+L25p2.event("a", k=0)                        # in the file
+for _k in range(1, 4):
+    L25p2._write("telemetry", {"n": _k})     # written before the gap, and lost: gone
+L25p2.event("x")                             # refused: held
+L25p2._write("telemetry", {"n": 9})          # made since, and no room for it: lost
+until(lambda: gate25p2.shut and fault(L25p2).get("gone", 0) >= 3 and fault(L25p2).get("lost", 0) >= 4)
+mid25p2 = dict(fault(L25p2))
+_err25p2 = io.StringIO()
+with contextlib.redirect_stderr(_err25p2):
+    L25p2.close()                            # the file cannot be opened: the session ends NOT RECORDING
+said25p2 = [ln for ln in _err25p2.getvalue().splitlines() if "never written" in ln]
+check("25p2. ... and a session that ends then says them apart on the console's window too: the record held and the one "
+      "the hold had no room for were made SINCE the log could not be written, and the three gone were written BEFORE "
+      "that",
+      lambda: mid25p2.get("lost") == 4 and mid25p2.get("gone") == 3 and mid25p2.get("held") == 1 and len(said25p2) == 1
+      and "2 record(s) made since" in said25p2[0]
+      and "and 3 record(s) written before that are not in it either" in said25p2[0],
+      lambda: "%s; said %s" % (json.dumps(mid25p2), said25p2))
+
+L25q = new_log()
+L25q.event("before")
+fg25q = forget(L25q, keep=1, die=3, lands=True)      # two lines lost - and the line REFUSED reaches the file all the same
+for _k in range(5):
+    L25q.event("a", k=_k)
+ok25q = settled(L25q)
+r25q = read(L25q)
+check("25q. a refused line that LANDED is not taken for the end of what the file kept: the lines before it that the "
+      "file lost are written again, and the landed line is not written a second time - every record once",
+      lambda: ok25q and sorted(of25(r25q, "a", "k")) == list(range(5)) and len(r25q) == 7
+      and of25(r25q, "a", "k")[:2] == [0, 3] and r25q[-1]["again"] == 2 and r25q[-1]["held"] == 2
+      and r25q[-1]["lost"] == 0,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("held")) for r in r25q])
+
+L25q2 = new_log()
+L25q2.event("before")
+fg25q2 = forget(L25q2, keep=1, die=3, lands=True)
+for _k in range(3):
+    L25q2.event("a", k=_k)                   # a0 in the file; a1 and a2 taken and lost
+    time.sleep(0.002)
+L25q2.event("session_end")                   # refused - and it reaches the file as the handle is let go
+with contextlib.redirect_stderr(io.StringIO()):
+    L25q2.close()                            # the last try: the file is read back, and the two lines written again
+r25q2 = read(L25q2)
+k25q2 = [(r["kind"], r.get("k")) for r in r25q2]
+t25q2 = A._prev_tail(os.path.dirname(L25q2.path), os.path.basename(L25q2.path))
+L25q3 = new_log()
+L25q3.event("before")
+fg25q3 = forget(L25q3, keep=1, die=3, lands=True)
+for _k in range(3):
+    L25q3.event("a", k=_k)
+    time.sleep(0.002)
+L25q3.event("a", k=3)                        # refused, and lands: NOT a session's end
+ok25q3 = settled(L25q3)                      # ... and the file is read as it stands, as after a console killed outright
+r25q3 = read(L25q3)
+t25q3 = A._prev_tail(os.path.dirname(L25q3.path), os.path.basename(L25q3.path))
+check("25q2. a SESSION'S END that landed stands in the file BEFORE the lines written again after it, though they were "
+      "made before it: that session ended with a close. The gap's record says so (`ended`), and the start after it "
+      "says nothing of a recording cut short. A gap that wrote lines again and no session's end says `ended: false`, "
+      "and that recording is still cut short",
+      lambda: k25q2 == [("before", None), ("a", 0), ("session_end", None), ("a", 1), ("a", 2), ("log_gap", None)]
+      and r25q2[-1]["ended"] is True and t25q2.get("ended_clean") is True and A.prev_unclosed_of(t25q2) is None
+      and ok25q3 and [r["kind"] for r in r25q3] == ["before", "a", "a", "a", "a", "log_gap"]
+      and r25q3[-1]["ended"] is False and r25q3[-1]["again"] == 2
+      and t25q3.get("ended_clean") is False and isinstance(A.prev_unclosed_of(t25q3), dict),
+      lambda: "%s -> %s; the one with no end: %s" % (k25q2, json.dumps(t25q2), json.dumps(t25q3)))
+
+L25q5 = new_log()
+L25q5.event("before")
+fg25q5 = forget(L25q5, keep=0, die=80, lands=True)   # eighty lines taken and lost; the session's end refused - and it lands
+for _k in range(80):
+    L25q5._write("telemetry", {"n": _k, "pad": "x" * 1000})     # more than the start after it reads of a recording's end
+L25q5.event("session_end")
+with contextlib.redirect_stderr(io.StringIO()):
+    L25q5.close()
+r25q5 = read(L25q5)
+t25q5 = A._prev_tail(os.path.dirname(L25q5.path), os.path.basename(L25q5.path))
+check("25q5. ... however much was written again after it: with more written again than the start after it reads of a "
+      "recording's end, the end's own record is out of its sight - and the gap's record still says the session ended",
+      lambda: [r["kind"] for r in r25q5[:2]] == ["before", "session_end"] and r25q5[-1]["kind"] == "log_gap"
+      and r25q5[-1]["again"] == 80 and r25q5[-1]["ended"] is True and of25(r25q5, "telemetry") == list(range(80))
+      and sum(len(json.dumps(r)) for r in r25q5[2:]) > A.PREV_TAIL_B
+      and t25q5.get("ended_clean") is True and A.prev_unclosed_of(t25q5) is None,
+      lambda: "%d records; %s; read of its end: %s" % (len(r25q5), json.dumps(r25q5[-1])[:300], json.dumps(t25q5)))
+
+L25q6 = new_log()
+L25q6.RECENT_B = 0                           # no line is kept whole: one the file loses cannot be written again
+L25q6.event("before")
+gate25q6 = Gate(L25q6)                       # the file back takes the session's end and LOSES it, and refuses the gap's
+gate25q6.wrap = lambda f: Forgets(f, keep=0, die=1, shut=False)     # own record: the drive has gone again
+gate25q6.open()
+kill(L25q6)
+L25q6.event("session_end")                   # refused and held; written late by the first try - and not in the file
+ok25q6 = until(lambda: st(L25q6).get("gaps") == 1 and st(L25q6).get("on") is True)
+r25q6 = read(L25q6)
+with contextlib.redirect_stderr(io.StringIO()):
+    L25q6.close()
+t25q6 = A._prev_tail(os.path.dirname(L25q6.path), os.path.basename(L25q6.path))
+check("25q6. ... and a session's end the file did NOT keep is not said to be in it: written late by one try, found "
+      "missing by the next and no longer held to write again, it is counted gone - and the start after this one is "
+      "told the recording ended without a close, which is the truth of the file",
+      lambda: ok25q6 and gate25q6.wrapped is not None and [r["kind"] for r in r25q6] == ["before", "log_gap"]
+      and r25q6[-1]["ended"] is False and r25q6[-1]["gone"] == 1 and r25q6[-1]["lost"] == 1
+      and r25q6[-1]["lost_kinds"] == {"session_end": 1} and r25q6[-1]["held"] == 0
+      and t25q6.get("ended_clean") is False and isinstance(A.prev_unclosed_of(t25q6), dict),
+      lambda: "%s; read of its end: %s" % ([(r.get("kind"), r.get("ended"), r.get("gone"), r.get("held")) for r in r25q6],
+                                           json.dumps(t25q6)))
+
+L25q7 = new_log()
+L25q7.event("before")
+gate25q7 = Gate(L25q7)                       # the file back REFUSES the first line written to it - and the line reaches it
+gate25q7.wrap = lambda f: Lands(f, 1)
+gate25q7.open()
+fg25q7 = forget(L25q7, keep=1, die=3)        # a0 in the file; a1 and a2 taken and lost; a3 refused
+for _k in range(4):
+    L25q7.event("a", k=_k)
+ok25q7 = settled(L25q7)
+r25q7 = read(L25q7)
+check("25q7. a line being WRITTEN AGAIN can be refused and land as well: the next try finds it at the end of the file "
+      "and does not write it a third time - every record once, and counted once",
+      lambda: ok25q7 and gate25q7.wrapped is not None
+      and [(r["kind"], r.get("k")) for r in r25q7] == [("before", None)] + [("a", k) for k in range(4)] + [("log_gap", None)]
+      and r25q7[-1]["again"] == 2 and r25q7[-1]["held"] == 1 and r25q7[-1]["lost"] == 0 and r25q7[-1]["tries"] == 2,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("held"), r.get("tries")) for r in r25q7])
+
+L25r = new_log()
+L25r.event("one")
+fg25r = forget(L25r, keep=0, die=99)         # every line after this is taken and lost, and NO write is ever refused
+L25r.event("two")
+L25r.event("session_end")
+_err25r = io.StringIO()
+with contextlib.redirect_stderr(_err25r):
+    L25r.close()                             # ... the closing is
+said25r = [ln for ln in _err25r.getvalue().splitlines() if "would not close" in ln]
+t25r = A._prev_tail(os.path.dirname(L25r.path), os.path.basename(L25r.path))
+check("25r. a closing the drive REFUSES as the session ends is said on the console's window - it was passed over - "
+      "and the start after it is told the truth of the file: a recording that ended without a close",
+      lambda: len(said25r) == 1 and "Invalid argument" in said25r[0] and "may not be in" in said25r[0]
+      and kinds(L25r) == ["one"] and t25r.get("ended_clean") is False
+      and isinstance(A.prev_unclosed_of(t25r), dict) and A.prev_unclosed_of(t25r).get("last_kind") == "one",
+      lambda: "said %s; %s; %s" % (said25r, kinds(L25r), json.dumps(t25r)))
+
+L25u = new_log()
+L25u.RECENT_B = 2 * _LEN25 + 2               # room for two lines whole
+for _k in range(5):
+    L25u._write("telemetry", {"n": _k})
+    time.sleep(0.002)
+kill(L25u)                                   # the handle has gone ...
+os.remove(L25u.path)                         # ... and the file with it: the folder was cleared, the card came back bare
+L25u._write("telemetry", {"n": 5})           # refused
+ok25u = settled(L25u)
+r25u = read(L25u)
+g25u = (gaps_in(L25u) or [{}])[0]
+check("25u. A FILE THAT IS NOT THERE ANY MORE is a new file that holds nothing: the lines still kept whole are written "
+      "into it again, and every line before them the recorder remembers is counted gone - the record of the gap is "
+      "the one place that says the recording once held them",
+      lambda: ok25u and of25(r25u, "telemetry") == [3, 4, 5] and g25u["again"] == 2 and g25u["gone"] == 3
+      and g25u["lost"] == 3 and g25u["lost_kinds"] == {"telemetry": 3} and g25u["held"] == 1
+      and g25u["gone_to"] < g25u["again_from"] < g25u["again_to"] <= g25u["from"],
+      lambda: "%s; %s" % ([(r.get("kind"), r.get("n")) for r in r25u], json.dumps(g25u)))
+
+L25v = new_log()
+L25v.event("before")
+fg25v = forget(L25v, keep=1, die=3)          # a0 in the file; a1 and a2 taken and lost; a3 refused
+_real25v = getattr(L25v, "_lines_back", None)
+_moved25v = []
+
+
+def _lines25v(path):
+    if not _moved25v:                        # as the file is first read back, a line leaves what the recorder remembers
+        with L25v._lock:
+            _moved25v.append(L25v._led_lines.popleft())
+            L25v._led_b -= len(_moved25v[0][4])
+    return _real25v(path)
+
+
+if callable(_real25v):
+    L25v._lines_back = _lines25v
+for _k in range(4):
+    L25v.event("a", k=_k)
+ok25v = settled(L25v)
+r25v = read(L25v)
+check("25v. what the recorder remembers is read WITH the file, and the two must be of one moment: where the lines "
+      "remembered changed while the file was being read - nothing in the recorder does that - nothing is concluded "
+      "from either. The try has failed, and the next one reads both again",
+      lambda: ok25v and len(_moved25v) == 1 and r25v[-1]["tries"] == 2
+      and [(r["kind"], r.get("k")) for r in r25v] == [("before", None)] + [("a", k) for k in range(4)] + [("log_gap", None)]
+      and r25v[-1]["again"] == 2 and r25v[-1]["held"] == 1 and r25v[-1]["lost"] == 0,
+      lambda: "moved %d; %s" % (len(_moved25v), [(r.get("kind"), r.get("k"), r.get("again"), r.get("tries")) for r in r25v]))
+
+L25w = new_log()
+L25w.event("before")
+gate25w = Gate(L25w)                         # the file back takes the line held, then takes the gap's own record and
+gate25w.wrap = lambda f: Forgets(f, keep=1, die=3, shut=False)      # the next line and LOSES them, and refuses the fourth
+gate25w.open()
+kill(L25w)
+L25w.event("a", k=0)                         # refused: the first gap. It is written late - and that gap's record is lost
+ok25w = settled(L25w)
+gaps25w = st(L25w).get("gaps")
+L25w.event("b", k=0)                         # taken and lost
+L25w.event("b", k=1)                         # refused: the second gap
+ok25w2 = until(lambda: st(L25w).get("gaps") == 2 and st(L25w).get("on") is True)
+r25w = read(L25w)
+g25w = [r for r in r25w if r["kind"] == "log_gap"]
+check("25w. A GAP'S OWN RECORD is a line like any other: where the file did not keep it, the next gap writes it again in "
+      "its place, so the recording still says of the first gap what it was",
+      lambda: ok25w and gaps25w == 1 and ok25w2 and gate25w.wrapped is not None and len(gate25w.wrapped.dropped) == 2
+      and [(r["kind"], r.get("k")) for r in r25w]
+      == [("before", None), ("a", 0), ("log_gap", None), ("b", 0), ("b", 1), ("log_gap", None)]
+      and g25w[0]["held"] == 1 and g25w[0]["again"] == 0 and g25w[1]["again"] == 2 and g25w[1]["held"] == 1
+      and g25w[1]["again_from"] == g25w[0]["t"] and g25w[1]["lost"] == 0,
+      lambda: "%s; the file back lost %s" % ([(r.get("kind"), r.get("k"), r.get("again"), r.get("held")) for r in r25w],
+                                             len(getattr(gate25w.wrapped, "dropped", [])) if gate25w.wrapped else None))
+
+
+def lose_end(lg, keep_lines):
+    """The drive drops out and takes the END of the file with it: the recorder's handle dies (kill), and the file is
+    left holding its first `keep_lines` lines - what was written after them, and counted as written, is in no file."""
+    caught_up(lg)
+    with open(lg.path, "rb") as f:
+        kept = b"\n".join(f.read().split(b"\n")[:keep_lines]) + b"\n"
+    dead = kill(lg)
+    with open(lg.path, "r+b") as f:
+        f.truncate(len(kept))
+    return dead
+
+
+L25w2 = new_log()
+L25w2.event("before")
+kill(L25w2)
+L25w2.event("a", k=0)                        # refused: the first gap, which writes it late and closes
+ok25w2a = settled(L25w2)
+lose_end(L25w2, 1)                           # `before` is left: the line that gap wrote late and its record are lost
+L25w2.event("b", k=0)                        # refused: the second gap
+ok25w2 = until(lambda: st(L25w2).get("gaps") == 2 and st(L25w2).get("on") is True)
+r25w2 = read(L25w2)
+g25w2 = [r for r in r25w2 if r["kind"] == "log_gap"]
+check("25w2. ... and so is a line the gap before WROTE LATE: lost after that gap closed, it is the next gap's to write "
+      "again, in its place, and is counted there as written again - not late a second time",
+      lambda: ok25w2a and ok25w2 and len(g25w2) == 2
+      and [(r["kind"], r.get("k")) for r in r25w2]
+      == [("before", None), ("a", 0), ("log_gap", None), ("b", 0), ("log_gap", None)]
+      and g25w2[0]["held"] == 1 and g25w2[1]["again"] == 2 and g25w2[1]["held"] == 1 and g25w2[1]["lost"] == 0
+      and g25w2[1]["again_from"] == r25w2[1]["t"] and g25w2[1]["again_to"] == g25w2[0]["t"],
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("held")) for r in r25w2])
+
+_PAD25y = "x" * 1000
+_LEN25y = len(json.dumps({"t": 1767335419.123, "iso": "2026-01-02T03:30:19", "kind": "a", "k": 0, "pad": _PAD25y})) + 1
+L25y = new_log()
+L25y.RECENT_B = 3 * _LEN25y + 700            # room for three of these lines whole, and a gap's record with them
+L25y.event("before")
+fg25y = forget(L25y, keep=1, die=4)          # a0 in the file; a1, a2 and a3 taken and lost; a4 refused
+for _k in range(5):
+    L25y.event("a", k=_k, pad=_PAD25y)
+    time.sleep(0.002)
+ok25ya = settled(L25y)                       # the first gap: three written again, one late
+lose_end(L25y, 3)                            # `before`, a0 and a1 are left: a2, a3, a4 and that gap's record are lost
+L25y.event("c")                              # refused: the second gap
+ok25y = until(lambda: st(L25y).get("gaps") == 2 and st(L25y).get("on") is True)
+r25y = read(L25y)
+g25y = [r for r in r25y if r["kind"] == "log_gap"]
+check("25y. the room for lines kept whole is counted from the lines STILL kept: those a read-back took out to write "
+      "again leave it. A second drop-out soon after the first finds as many lines whole as the bound allows - the "
+      "three it lost and the first gap's record are written again, and none is counted gone",
+      lambda: ok25ya and ok25y and len(g25y) == 2 and len(json.dumps(g25y[0])) + 1 <= 700
+      and [(r["kind"], r.get("k")) for r in r25y]
+      == [("before", None)] + [("a", k) for k in range(5)] + [("log_gap", None), ("c", None), ("log_gap", None)]
+      and g25y[0]["again"] == 3 and g25y[0]["held"] == 1 and g25y[1]["again"] == 4 and g25y[1]["gone"] == 0
+      and g25y[1]["lost"] == 0 and g25y[1]["held"] == 1,
+      lambda: [(r.get("kind"), r.get("k"), r.get("again"), r.get("gone"), r.get("held")) for r in r25y])
+
+
+class Shorter:
+    """A file being read back that is SHORTER THAN ITS SIZE SAYS: asked where its end is, it answers seven bytes past
+    what it holds - as a file does whose end went between the two."""
+
+    def __init__(self, f):
+        self.f = f
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()
+        return False
+
+    def seek(self, pos, whence=0):
+        at = self.f.seek(pos, whence)
+        return at + 7 if whence == os.SEEK_END else at
+
+    def read(self, n=-1):
+        return self.f.read(n)
+
+
+L25x = new_log()
+L25x.event("before")
+fg25x = forget(L25x, keep=1, die=3)          # a0 in the file; a1 and a2 taken and lost; a3 refused
+_short25x = {"on": True, "n": 0}
+
+
+def _open25x(path, mode="r", *a, **kw):
+    f = open(path, mode, *a, **kw)
+    if _short25x["on"] and mode == "rb" and os.path.abspath(path) == os.path.abspath(L25x.path):
+        _short25x["n"] += 1
+        return Shorter(f)
+    return f
+
+
+A.open = _open25x                            # the app's own `open`, for this one file read as bytes
+try:
+    L25x.event("a", k=0)
+    caught_up(L25x)
+    size25x = os.path.getsize(L25x.path)     # the file as the drive left it: two lines
+    for _k in range(1, 4):
+        L25x.event("a", k=_k)
+    until(lambda: fault(L25x).get("tries", 0) >= 3)
+    mid25x = (fault(L25x), os.path.getsize(L25x.path))
+    _short25x["on"] = False
+    ok25x = settled(L25x)
+finally:
+    del A.open
+r25x = read(L25x)
+check("25x. a file that is SHORTER THAN ITS SIZE SAYS has not been read to its end, and nothing is concluded from the "
+      "bytes that did come: the try has failed and not one byte is added. Once it reads whole, what it lacks is "
+      "written again",
+      lambda: _short25x["n"] >= 3 and mid25x[0].get("tries", 0) >= 3 and mid25x[0].get("held") == 1
+      and mid25x[1] == size25x and ok25x and r25x[-1]["again"] == 2
+      and [(r["kind"], r.get("k")) for r in r25x] == [("before", None)] + [("a", k) for k in range(4)] + [("log_gap", None)],
+      lambda: "short reads %d; %s; %d bytes then %d; %s"
+      % (_short25x["n"], json.dumps(mid25x[0]), mid25x[1], size25x,
+         [(r.get("kind"), r.get("k"), r.get("again")) for r in r25x]))
+
+_before25 = [lg for lg in _LOGS[:_n25] if lg.path and os.path.exists(lg.path)]
+_g25s = [g for lg in _before25 for g in gaps_in(lg)]
+check("25s. a file that kept every line says so: every gap's record of the recorders above this section - a dead "
+      "handle, a file that refuses, a line that landed - has again 0, gone 0 and unread 0, and none wrote a line twice",
+      lambda: len(_g25s) >= 40 and all(g.get("again") == 0 and g.get("gone") == 0 and g.get("unread") == 0 for g in _g25s),
+      lambda: "%d gap records; not so: %s" % (len(_g25s), [json.dumps(g)[:120] for g in _g25s
+                                                             if not (g.get("again") == 0 and g.get("gone") == 0
+                                                                     and g.get("unread") == 0)][:3]))
+_again25s = [ln for ln in _HUSH.said[:_said_n25] if "recording again after" in ln]
+check("25s2. ... and neither does the console's window: of the lines that said recording again above this section, not "
+      "one speaks of records written again, or of records written before it stopped that are not in the file",
+      lambda: len(_again25s) >= 20 and not any("written again" in ln or "not in the file" in ln for ln in _again25s),
+      lambda: "%d lines; not so: %s" % (len(_again25s), [ln[:170] for ln in _again25s
+                                                          if "written again" in ln or "not in the file" in ln][:3]))
+check("25t. the bounds the console runs with: megabytes of lines kept whole - many minutes of a passage, against a loss "
+      "of seconds - thousands of lines remembered, and a part closed before given a few tries",
+      lambda: (1 << 20) <= A.SessionLogger.RECENT_B <= (16 << 20) and 2000 <= A.SessionLogger.RECENT_N <= 100000
+      and 2 <= A.SessionLogger.READ_TRIES <= 10 and (4 << 10) <= A.SessionLogger.READ_BLOCK <= (1 << 20)
+      and A.SessionLogger.TWIN_LINES >= 8,
+      lambda: [getattr(A.SessionLogger, k, None) for k in ("RECENT_B", "RECENT_N", "READ_TRIES", "READ_BLOCK", "TWIN_LINES")])
 
 # ══ 23  THE CONSOLE'S WINDOW CLOSED: THE ROUTINE WINDOWS CALLS ═════════════════════════════════════════════════════
 

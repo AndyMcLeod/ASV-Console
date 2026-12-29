@@ -165,6 +165,13 @@ as smoothly as a short one:
   through it follow that row, each at the time it was made; what was lost is not
   in the file - the track is drawn straight across that span - and the row says
   how much. A gap record whose times are not numbers stands at its own time.
+  The row also says how many records were written again because the file had
+  not kept them (`again`, and `unread` of them out of a part that could not be
+  read). Where records written before the gap are gone (`gone`, `gone_from`),
+  the row stands where the first of them was made and is counted from there. In
+  a recording from a console that did not read its file back, the row stands at
+  the last record the file holds when that is older than the gap's `last_t`, and
+  says how much of the recording is not in the file.
 - **The console's PC** — a `host_gap` record is a row standing where the gap
   began: **THE PC WAS ASLEEP**, **THE PC WAS PROBABLY ASLEEP** (judged by its
   wall clock) or **THE CONSOLE STALLED**, with how long, that the console did not

@@ -419,6 +419,7 @@ async function loadLog(name, atS){
 
 function parseSession(){
   FIXES = []; STATES = []; MARKS = []; AIS = []; CLIENT = {}; PB = pbEmpty();
+  PB.unkept = gapUnkept(EVENTS);                      // before the rows are made: gapRecord reads it
   let lastStateKey = null;
   let mode = "—";
   let tmin = Infinity, tmax = -Infinity;
@@ -534,6 +535,7 @@ function pbEmpty(){
     incidents: [],      // {t, t0, t1, trigger, triggers, n}
     hostGaps: [],       // {from, to, how}: the console's PC asleep, or the console stalled (host_gap)
     pageGaps: [],       // the timeline rows of client:page_stall and client:page_asleep, for hostFinish
+    unkept: null,       // Map: a `log_gap` record -> the time of the last record the file holds before it (gapUnkept)
     strip: {wind: [], gust: [], hs: [], set: [], cur: [], water: []},   // [[t, value]] for the ENV strip
     tz: null,           // {offset_s, name, from}: the console's clock
     hl: {past: -1, n: -1, run: -2},   // what highlightEvents and the Runs list last painted
@@ -711,21 +713,61 @@ function hostPowerRow(t, e){
 // wrote late (they are in the file BEFORE this record, each at the time it was made), how many were lost and of which
 // kinds, and why. The row stands where the gap BEGAN, ahead of what was written late; a recording from before this
 // record existed simply stopped.
+// ⚠ ... AND WHAT THE FILE DID NOT KEEP (2026-12-28). A drive that drops out loses lines the console had been told were
+// written, and says so only by refusing the next write. The console reads the file back when it opens again: the lines
+// it still has are written again, ahead of what it held (`again` - `unread` of them out of a part that could not be
+// read, so those may be in the recording twice), and the lines it no longer has are counted among the lost (`gone`,
+// made from gone_from to gone_to). Those were made BEFORE the first refused write, so the hole begins before the gap
+// does, and the row stands THERE: it says how long the recording has nothing, counted from the row.
+// ⚠ A RECORDING MADE BEFORE THE CONSOLE COUNTED THEM says `lost: 0` over such a hole (gapUnkept finds it): the row
+// says how much of it is not in the file, and that the console of that day did not count it.
 function gapRecord(t, e){
   // a time is a NUMBER: +null, +"" and +[] are all 0, and a row at time zero stands at the head of the timeline
   const num = (v) => typeof v === "number" && Number.isFinite(v);
   const from = num(e.from) ? e.from : t, to = num(e.to) ? e.to : t;
   const lost = +e.lost || 0, held = +e.held || 0;
+  const again = +e.again || 0, unread = Math.min(+e.unread || 0, again), gone = Math.min(+e.gone || 0, lost);
+  // WHERE THE HOLE BEGINS: with the first record the file lost for good, or - an older recording - after the last
+  // record the file holds, when either is before the first refused write; else with the gap itself
+  const unkept = PB && PB.unkept ? PB.unkept.get(e) : undefined;
+  const start = gone && num(e.gone_from) && e.gone_from < from ? e.gone_from
+              : num(unkept) && unkept < from ? unkept : from;
   // WHERE in the gap the loss falls: the hold fills first, so what is lost is the gap's later part, and the track is
-  // drawn straight across it - the row says from when to when, counted from the gap's start
-  const span = lost && num(e.lost_from) && num(e.lost_to) && e.lost_from >= from && e.lost_to >= e.lost_from
-    ? ", from " + fmtDur(e.lost_from - from) + " to " + fmtDur(e.lost_to - from) + " into it" : "";
+  // drawn straight across it - the row says from when to when, counted from where the row stands
+  const span = lost && num(e.lost_from) && num(e.lost_to) && e.lost_from >= start && e.lost_to >= e.lost_from
+    ? ", from " + fmtDur(e.lost_from - start) + " to " + fmtDur(e.lost_to - start) + " into it" : "";
   const kinds = e.lost_kinds && typeof e.lost_kinds === "object"
     ? Object.keys(e.lost_kinds).sort().map(k => e.lost_kinds[k] + " " + k).join(", ") : "";
-  return {t: from, cls: "misc", lab: "RECORDING GAP", ev: e, lead: true,
-          det: [fmtDur(to - from), held + (held === 1 ? " record written late" : " records written late"),
-                lost ? lost + " lost" + (kinds ? " (" + kinds + ")" : "") + span : "none lost",
+  return {t: start, cls: "misc", lab: "RECORDING GAP", ev: e, lead: start === from,
+          det: [fmtDur(to - start), held + (held === 1 ? " record written late" : " records written late"),
+                again ? again + " written again, the file not having kept " + (again === 1 ? "it" : "them")
+                        + (unread ? " (" + unread + " out of a part that could not be read: "
+                                    + (unread === 1 ? "it" : "they") + " may be here twice)" : "") : null,
+                lost ? lost + " lost" + (kinds ? " (" + kinds + ")" : "") + span
+                       + (!gone ? "" : gone === lost ? ", written and not kept by the file"
+                                                     : ", " + gone + " of them written and not kept by the file")
+                     : "none lost",
+                start === unkept ? "its first " + fmtDur(from - start) + " not in the file: written, not kept, and not "
+                                   + "counted by the console that made this recording" : null,
                 e.why ? String(e.why).slice(0, 100) : null].filter(Boolean).join(" · ")};
+}
+/** For each `log_gap` record of `events` (file order) that does not say what was written again - a recording from before
+ *  the console read its file back - the time of the last record the file holds before the records that gap wrote late,
+ *  WHERE THAT IS OLDER than the last record the console had been told was written (`last_t`): a Map, record -> time.
+ *  The records written late stand straight before the gap's own, `held` of them, so the record before those is the
+ *  last one written before the refusal - and in a file that kept every line its time IS last_t. Where it is older, the
+ *  lines between were written and are not in the file: 10 to 24 s of them in four recordings of December 2026. */
+function gapUnkept(events){
+  const out = new Map();
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  for(let i = 0; i < events.length; i++){
+    const e = events[i];
+    if(!e || e.kind !== "log_gap" || "again" in e || !num(e.last_t)) continue;
+    const held = Number.isInteger(e.held) && e.held >= 0 ? e.held : 0;
+    const before = events[i - held - 1];
+    if(before && num(before.t) && before.t < e.last_t - 0.0005) out.set(e, before.t);
+  }
+  return out;
 }
 function missionDigest(m){ return ((m && m.waypoints) || []).length + " wpts, " + ((m && m.lines) || []).length + " lines"; }
 

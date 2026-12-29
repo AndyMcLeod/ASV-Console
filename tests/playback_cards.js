@@ -260,8 +260,11 @@ check("9. CMD_LABEL names all 13 commands the mission record added (amend ... en
 // record at the time it was made, and `log_gap` closes it: the LAST record of the gap in the file. Its row stands where
 // the gap BEGAN - ahead of the records written late, the one made at its first instant included.
 const g0 = t0 + 1000;
+const tel = (t) => ({ t, kind: "telemetry", run: "running", wp_index: 3,
+                      status: { lat_deg: 43.0733, lon_deg: -70.7103, heading_deg: 101, sog_kn: 3.0 } });
 const RG = W([
   state(g0),
+  tel(g0 + 8),                                                                         // the last record written before it
   { t: g0 + 9, kind: "command", path: "/api/cmd/stop", body: {}, code: 200 },          // the write refused: held
   { t: g0 + 12, kind: "command", path: "/api/cmd/hold", body: {}, code: 200 },         // held too
   { t: g0 + 30, kind: "log_gap", from: g0 + 9, to: g0 + 30, last_t: g0 + 8, why: "OSError: [Errno 22] Invalid argument",
@@ -302,6 +305,84 @@ check("9d. a gap whose times are not numbers - null, an empty string - stands at
             && gapRows3[1].t === g0 + 44 && gapRows3[1].det === "0:06 · 0 records written late · 3 lost (3 state)"
             && RG3.MARKS.indexOf(gapRows3[0]) > 0,
       () => gapRows3.map((r) => "@ +" + (r.t - g0) + " s: " + r.det).join(" | ") + "; first row at index " + RG3.MARKS.indexOf(gapRows3[0]));
+
+// 9d2. WHAT THE FILE DID NOT KEEP (2026-12-28). A drive that drops out loses lines the console had been told were
+// written, and says so only by refusing the next write. The console reads the file back when it opens: the lines it
+// still has are written again, ahead of what it held (`again`; `unread` of them out of a part that could not be read),
+// and those it no longer has are counted among the lost (`gone`, made from gone_from to gone_to - before the gap).
+const WHY9 = "OSError: [Errno 22] Invalid argument";
+const gapOf = (over) => Object.assign({ t: g0 + 30, kind: "log_gap", from: g0 + 12, to: g0 + 30, last_t: g0 + 10, why: WHY9,
+  held: 1, lost: 0, lost_kinds: {}, lost_from: null, lost_to: null, tries: 3, again: 0, again_from: null, again_to: null,
+  unread: 0, gone: 0, gone_from: null, gone_to: null }, over);
+const stop12 = { t: g0 + 12, kind: "command", path: "/api/cmd/stop", body: {}, code: 200 };       // the write refused: held
+const rowOf = (events) => { const w = W(events); const r = w.MARKS.find((m) => m.ev && m.ev.kind === "log_gap");
+                            return r ? { t: r.t - g0, lead: !!r.lead, det: r.det, at: w.MARKS.indexOf(r), marks: w.MARKS } : null; };
+const RA = rowOf([state(g0), tel(g0 + 8), tel(g0 + 9), tel(g0 + 10), stop12,
+                  gapOf({ again: 2, again_from: g0 + 9, again_to: g0 + 10 })]);
+const RA1 = rowOf([state(g0), tel(g0 + 10), stop12, gapOf({ again: 1, again_from: g0 + 10, again_to: g0 + 10, unread: 1 })]);
+const RA3 = rowOf([state(g0), tel(g0 + 10), stop12, gapOf({ again: 3, again_from: g0 + 8, again_to: g0 + 10, unread: 2 })]);
+check("9d2. a gap whose record says lines were WRITTEN AGAIN says so on its row - the file had not kept them, and they "
+      + "are in the recording, each at its own time - and, of those, how many came out of a part that could not be "
+      + "read and so may be here twice; nothing is missing, so the row stands where the gap began, as before",
+      () => RA && RA.t === 12 && RA.lead === true
+            && RA.det === "0:18 · 1 record written late · 2 written again, the file not having kept them · none lost · " + WHY9
+            && RA1.det === "0:18 · 1 record written late · 1 written again, the file not having kept it (1 out of a part "
+               + "that could not be read: it may be here twice) · none lost · " + WHY9
+            && RA3.det === "0:18 · 1 record written late · 3 written again, the file not having kept them (2 out of a part "
+               + "that could not be read: they may be here twice) · none lost · " + WHY9,
+      () => [RA, RA1, RA3].map((r) => (r ? "@ +" + r.t + " s: " + r.det : "no row")).join(" | "));
+const RGN = rowOf([state(g0), tel(g0 + 10), stop12,
+                   gapOf({ lost: 3, lost_kinds: { telemetry: 3 }, lost_from: g0 + 2, lost_to: g0 + 6, again: 1,
+                           again_from: g0 + 10, again_to: g0 + 10, gone: 3, gone_from: g0 + 2, gone_to: g0 + 6 })]);
+const RGN2 = rowOf([state(g0), tel(g0 + 10), stop12,
+                    gapOf({ lost: 5, lost_kinds: { command: 1, telemetry: 4 }, lost_from: g0 + 2, lost_to: g0 + 29,
+                            gone: 3, gone_from: g0 + 2, gone_to: g0 + 6 })]);
+check("9d3. records the file lost FOR GOOD - written before the first refused write, and no longer held by the console - "
+      + "are counted among the lost, and were made before the gap began: the row stands where THEY begin, after the "
+      + "last record before them, says how long the recording has a hole from there, and says which of the lost they are",
+      () => RGN && RGN.t === 2 && RGN.lead === false && RGN.at === 1
+            && RGN.det === "0:28 · 1 record written late · 1 written again, the file not having kept it · 3 lost (3 telemetry), "
+               + "from 0:00 to 0:04 into it, written and not kept by the file · " + WHY9
+            && RGN2.t === 2 && RGN2.det === "0:28 · 1 record written late · 5 lost (1 command, 4 telemetry), from 0:00 to 0:27 "
+               + "into it, 3 of them written and not kept by the file · " + WHY9,
+      () => [RGN, RGN2].map((r) => (r ? "@ +" + r.t + " s, row " + r.at + ": " + r.det : "no row")).join(" | "));
+// A RECORDING FROM BEFORE THE CONSOLE COUNTED THEM: its gap record says `lost: 0`, has no `again`, and names the last
+// record the console had written (last_t) - which is not in the file. Four recordings of December 2026 are so.
+const OLD = { t: g0 + 21, kind: "log_gap", from: g0 + 18, to: g0 + 21, last_t: g0 + 17, why: WHY9, held: 2, lost: 0,
+              lost_kinds: {}, lost_from: null, lost_to: null, tries: 3 };
+const stop18 = { t: g0 + 18, kind: "command", path: "/api/cmd/stop", body: {}, code: 200 };
+const RO = rowOf([state(g0), stop18, tel(g0 + 19), OLD, tel(g0 + 22)]);
+const ROK = rowOf([state(g0), tel(g0 + 17), stop18, tel(g0 + 19), OLD, tel(g0 + 22)]);         // the file kept last_t's record
+const ROQ = rowOf([state(g0), tel(g0 + 17), Object.assign({}, OLD, { held: 0, tries: 0, from: g0 + 20, lost: 4,
+                   lost_kinds: { telemetry: 4 }, lost_from: g0 + 20, lost_to: g0 + 21, why: "the recorder's queue was full" })]);
+const RON = rowOf([state(g0), stop18, tel(g0 + 19), Object.assign({}, OLD, { again: 0 }), tel(g0 + 22)]);
+check("9d4. a recording made BEFORE the console counted them says 'none lost' over a hole: its gap's record names the "
+      + "last record the console had written, and the file's last record before those written late is older. The "
+      + "row finds it: it stands after the last record the file holds, and says how much is not in the file and "
+      + "that the console of that day did not count it",
+      () => RO && RO.t === 0 && RO.lead === false && RO.at === 1
+            && RO.det === "0:21 · 2 records written late · none lost · its first 0:18 not in the file: written, not kept, "
+               + "and not counted by the console that made this recording · " + WHY9,
+      () => (RO ? "@ +" + RO.t + " s, row " + RO.at + ": " + RO.det : "no row"));
+check("9d5. ... and only there: a file that holds the record its gap names says nothing of the kind, nor does a hole in "
+      + "the queue, nor a record that says what was written again - the console that made it read the file back",
+      () => ROK.t === 18 && ROK.lead === true && ROK.det === "0:03 · 2 records written late · none lost · " + WHY9
+            && ROQ.det === "0:01 · 0 records written late · 4 lost (4 telemetry), from 0:00 to 0:01 into it · the recorder's queue was full"
+            && RON.t === 18 && RON.det === "0:03 · 2 records written late · none lost · " + WHY9,
+      () => [ROK, ROQ, RON].map((r) => (r ? "@ +" + r.t + " s: " + r.det : "no row")).join(" | "));
+const RX1 = rowOf([state(g0), tel(g0 + 10), stop12, gapOf({ again: 2, again_from: g0 + 9, again_to: g0 + 10, unread: 5 })]);
+const RX2 = rowOf([state(g0), tel(g0 + 10), stop12,
+                   gapOf({ lost: 2, lost_kinds: { telemetry: 2 }, lost_from: g0 + 2, lost_to: g0 + 6, gone: 5,
+                           gone_from: g0 + 2, gone_to: g0 + 6 })]);
+const RX3 = rowOf([state(g0), stop18, tel(g0 + 19), Object.assign({}, OLD, { last_t: String(g0 + 17) }), tel(g0 + 22)]);
+check("9d6. counts that do not add up are held to what can be - no more unread than were written again, no more gone "
+      + "than were lost - and a last_t that is no number is no time: nothing is concluded from it",
+      () => RX1.det === "0:18 · 1 record written late · 2 written again, the file not having kept them (2 out of a part "
+               + "that could not be read: they may be here twice) · none lost · " + WHY9
+            && RX2.t === 2 && RX2.det === "0:28 · 1 record written late · 2 lost (2 telemetry), from 0:00 to 0:04 into it, "
+               + "written and not kept by the file · " + WHY9
+            && RX3.t === 18 && RX3.lead === true && RX3.det === "0:03 · 2 records written late · none lost · " + WHY9,
+      () => [RX1, RX2, RX3].map((r) => (r ? "@ +" + r.t + " s: " + r.det : "no row")).join(" | "));
 
 // 9e. WHO GAVE THE ORDER (2026-12-13, the plan of 2026-12-12). A command's record says who gave it - `src`: the operator's
 // press, or the console's own (its governor, guard, passage, chain ...), or "unknown" where the POST named none - and why

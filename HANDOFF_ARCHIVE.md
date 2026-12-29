@@ -18,6 +18,283 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-28 — THE SESSION LOG IS READ BACK WHEN IT OPENS AGAIN
+
+Four hour-parts of two of the operator's recordings (26 and 28 December), each with one refused write (`OSError: [Errno 22]
+Invalid argument`, on a removable drive that Windows has since marked for repair). The 17.2, 23.9, 10.1 and 14.2 s of records
+made before the refused write are in no file, and each gap's record says `lost: 0`. The task came from another session: the
+recorder "reports `lost: 0` after a refused write, while records it had counted as written are missing from the file".
+
+**The cause.** `write()` returns when Windows has the line in its cache, and the recorder set `_last_ok_t` then. A drive that
+drops out loses what the cache had not yet put on it, and says so only by refusing the next write. The recorder held and
+counted from that refusal on, and never asked what had become of the lines before it. In all four files the hole is one run of
+whole lines at the end of what was written before the refusal: no zero bytes, no line cut short, nothing missing before it.
+
+**What it remembers.** `_wrote` keeps every line the recorder writes, with the part it went into: whole while it is among the
+newest `RECENT_B` bytes of lines (2 MB; those parts are about 5.3 MB an hour, so over twenty minutes), then by its fingerprint,
+time and kind, `RECENT_N` lines in all (8,192), and past that as a count and a span for its part (`_led_forgot`). A line
+written by a gap's catching up carries that gap's number (`tag`).
+
+**The read-back.** `_reopen_once` calls `_settle` after `_open` and before anything is added. Each part with a line still
+remembered is read from its end (`_file_keeps` over `_lines_back`, 64 KB at a time): a file only grows at its end, so it holds
+the remembered lines up to its last whole line that is one of them. What it lacks leaves the ledger. A line still whole goes to
+the FRONT of the lines waiting (`again`), and `_drain` writes those before the held ones, so the file stays in the order the
+records were made. A line known only by its fingerprint is counted lost and, apart, gone (`_gone`). Every try reads the file
+back, so a line one try wrote and the drive lost again goes back where it came from and is counted once.
+
+**The three answers the task asked to be decided**, each the operator's to change:
+
+- **A part that rolled meanwhile.** A closed part is read back while one of its lines is still kept whole, and what it lacks is
+  written into the OPEN part: a closed part is never written to. A closing the drive refuses at a roll (`_part_shut`) opens a
+  gap on the next part, so the part just closed is read back at once. A closed part that is not there is taken as moved by the
+  operator, and nothing is said of it. One that cannot be read fails the try `READ_TRIES` (3) times and is then taken to hold
+  none of its lines still whole: they are written again and counted `unread`, a record twice being better than a hole nobody
+  can see.
+- **A file that cannot be read back**, or is shorter than its size says, is not taken as open. The gap stands, not one byte is
+  added, and the file is tried again as one that cannot be opened is. NOT RECORDING stands for as long as that lasts: the
+  recorder does not move on to a new part by itself.
+- **A last line cut off mid-record** gets its end of line (as before), stays one line that does not parse, and its record is
+  written again whole after it. A line cut at its very end, its record whole and its end of line missing or cut in two
+  between the CR and the LF, is a whole line once it has that end of line, and is not written again.
+
+Two more: a file that is gone is a new, empty file, so the lines still kept are written into it and every remembered line
+before them is counted gone; and records alike made in one millisecond are told apart by the lines before them (`TWIN_LINES`),
+the oldest taken where that does not settle it - a record twice, never one left out.
+
+**What a `log_gap` record holds.** As before: `t`, `iso`, `kind`, `from`, `to`, `last_t`, `why`, `held`, `lost`, `lost_kinds`,
+`lost_from`, `lost_to`, `tries`. New: `again` (lines written again because the file had not kept them), `again_from` and
+`again_to` (when the first and the last of them were made), `unread` (how many of them came out of a part that could not be
+read), `gone` (written before the gap, not in the file and no longer kept: they are in `lost` and `lost_kinds` too),
+`gone_from`, `gone_to`, and `ended` (the session's own end is among the lines this gap's catching up put in the file). The
+queue's record of a hole has the same fields, at zero. It never says `lost: 0` of a record that is not in the file.
+
+**Who reads them.** `status()`: the fault's `held` counts the lines to be written again, and it has `gone` and `gone_events`;
+`last_gap` has `again` and `gone`. The console's window says them at "recording again" and at a close in a gap, where the
+records written before the gap are said apart from those made since; a closing the drive refuses at the session's end is said
+too. The page (`recordingCheck`) says its hold has filled only of what the hold lost, has a sentence of its own for the gone,
+and its note says the written again. Playback (`gapRecord`) stands the row where the hole begins, and `gapUnkept` finds the
+hole of a recording made before this from the gap's `last_t`. `_prev_tail` reads `ended`: a refused `session_end` that reached
+the drive stands in the file BEFORE the lines written again after it, megabytes of them at the most, and the start after it
+called that session cut short.
+
+**The four recordings keep their holes.** What the drive lost is in no file and in no memory. Playback now marks each: its
+RECORDING GAP row stands at the last record the file holds, where it had stood at the refused write, and says how much is
+missing ("its first 0:18 not in the file: written, not kept, and not counted by the console that made this recording"; 0:25,
+0:11 and 0:15 for the others). The files were read and never changed.
+
+**Not done, and said.** A session that ends with no refused write is never read back, and a closing the drive refuses at the
+session's end is said on the console's window and not mended. A hole in the middle of a file, with a kept line after it, is
+not looked for: the four files show one run at the end. A file that stays unreadable stays NOT RECORDING. Lines written again
+out of a closed part, or after a landed line, stand out of file order, which playback sorts by time. Where a file holds not
+one of the lines still remembered of its part, the lines of that part already forgotten are counted gone with them, under
+`other`: that is the most they can be, and exact only where the file itself is gone. The other recordings in `logs/` were not
+searched for older holes; playback says so of any it opens. And one thing that was so before: after a part that could not be
+opened at a roll made late, an idle hour or more after the last part closed, the hour of the next roll is not worked out
+again when the part does open, so that part may be closed at the first record after its gap. A short part, and nothing lost.
+
+**Seen in the four recordings, and not this task's.** Three of the four also have no telemetry for 7.3, 11.8 and 10.6 s
+around the gap's own record, where the gaps themselves lasted 4.0, 5.5 and 7.8 s, and in one of them the page's supervision
+lapsed (`supervisor_unwatched` with `quiet_s` 10.7, then `supervisor_lapsed`). The gap's record counts every record made in
+that time as written late, so none of it is missing from the file: the console made next to nothing. Each of these is under
+the 30 s at which the console records a stall of its own (`host_gap`). Why its loop stands still while a drive drops out has
+not been looked into.
+
+**For the next change here.** A new place that writes a line to the session file must call `_wrote`, or the read-back cannot
+vouch for it. A new thing a gap counts goes into `_gap_close`'s record and `_loss_put`'s, which `tests/log_writer.py` 9j holds
+to the same fields.
+
+**Checks.** `tests/log_survives.py` 25 to 25y (43 checks), `tests/log_writer.py` 9 to 9l (13), `tests/rec_pill.js` 9 to 9e (5)
+and `tests/playback_cards.js` 9d2 to 9d6 (5). On the recorder and the pages as they were: 41 of the 43 fail, and 3f with them,
+which reads the account's new fields (25d and 25s2 hold on both: a recording that ended with a close, and a window that says
+nothing of lines written again when none were); all 13 fail; all 5 fail; and 4 of the 5 fail (9d5 holds on both: a file that
+kept every line is not flagged). The file that loses lines is the suites' own `Forgets`: a handle that takes writes, keeps the
+first so many, loses the rest without a word and refuses a later one, so no check needs a real drive.
+
+**Proven by mutation.** 156 planted faults, one change each to a sidecar copy of the recorder, the page or the playback
+page, the suites run there with `ASV_APP`, `ASV_HTML` or `ASV_PLAYBACK`, the unchanged copy passing there first. Every one is
+caught by a named check, none by a crash or a timeout. The first run, of 147, let through sixteen. Eight wanted a case and
+have one (`tests/log_survives.py` 25e3, 25i3, 25q7, 25s2, 25w2 and 25y, `tests/log_writer.py` 9k). Six were counts held to
+what they can be, on the page and in playback, which no console of this kind sends: they have `tests/rec_pill.js` 9e and
+`tests/playback_cards.js` 9d6, fed counts that do not add up. Two were of lines that could change no result, and those were taken out: the forgotten count of a closed part cleared when
+its last whole line goes, and a test for nothing lost in the page's note that the limit beside it already made. Most of the
+faults were run before three small changes that followed (a line's end taken off in one place, and those two lines); every
+fault those changes touched was planted again on the tree as it stands, and more were planted for what they added. In the
+recorder's list `S` is `tests/log_survives.py` and `W` is `tests/log_writer.py`; the page's checks are `tests/rec_pill.js`'s
+and playback's are `tests/playback_cards.js`'s; `+n` counts the failing checks not shown. Each fault, and the checks that
+caught it:
+
+```
+the recorder (asv_console.py), 113 faults:
+
+    the missing lines are not written again                                        -> S 25, 25b, 25c, 25e2 +22 · W 9, 9b, 9c, 9e +2
+    no read-back: every remembered line taken as kept                              -> S 25, 25b, 25c, 25e +28 · W 9, 9b, 9c, 9e +5
+    the held are written before the lines written again                            -> S 25, 25e2, 25f, 25i2 +14 · W 9, 9c, 9h, 9h2
+    lines found missing go behind those waiting, not in front                      -> S 25n2
+    held lines lost again go behind the held, not in front                         -> S 25n
+    the landed line is not passed over by the read                                 -> S 25m3
+    the landed line is not struck from those waiting                               -> S 25m3, 25q, 25q2 +2
+    twins unresolved take the newest                                               -> S 25m2
+    twins at the file's start take the newest                                      -> S 25m4
+    twins are not told apart by the lines before them                              -> S 25m, 25m2
+    TWIN_LINES is not a bound                                                      -> S 25m2
+    what follows the last end of line is given as a line                           -> S 25e, 25m3
+    a line's pieces joined in the wrong order                                      -> S 25e2
+    a short read is not refused                                                    -> S 25x
+    a block with no end of line is dropped                                         -> S 25e2
+    the start of a block is dropped                                                -> S 25e2, 25m3, 25o, 25o2 +36 · W 9c, 9f, 9h, 9h2 +3
+    any line is taken for any remembered line (twins)                              -> S 25m, 25m2
+    the gone are not among the lost                                                -> S 25g, 25h, 25i, 25i2 +4
+    the gone are not counted by kind                                               -> S 25g, 25i, 25i2, 25p +2
+    lost_from is not widened by the gone                                           -> S 25g
+    lost_to is not widened by the gone                                             -> S 25g
+    gone_from is not kept                                                          -> S 25g, 25i, 25i2
+    gone_to is not kept                                                            -> S 25g, 25i, 25i2, 25u
+    the gone span's start is the last one counted                                  -> S 25g
+    the gone span's end is the first one counted                                   -> S 25g, 25i
+    gone events are not counted apart                                              -> S 25p
+    gone events are not among the lost events                                      -> S 25p
+    gone samples are counted as events                                             -> S 25p
+    a missing line known by its fingerprint is not counted gone                    -> S 25g, 25h, 25i, 25p +3
+    an unread part's fingerprints are counted gone                                 -> W 9h2
+    the forgotten lines of a file that holds none are not counted gone             -> S 25i, 25i2
+    the forgotten are counted gone though the file holds remembered lines          -> S 25i3
+    the forgotten lines of an unread part are counted gone                         -> W 9h2
+    lines out of an unread part are not counted                                    -> W 9h, 9h2
+    a line written again and lost again is counted twice                           -> S 25n, 25n2, 25n3
+    a held line lost again is counted late twice                                   -> S 25n, 25q6
+    a held line lost again is counted as written again                             -> S 25n
+    a line an earlier gap wrote late is taken for this gap's own                   -> S 25w2, 25y
+    again_from is the newest                                                       -> S 25g, 25n3, 25u, 25w · W 9b, 9c, 9h
+    again_to is the oldest                                                         -> S 25g, 25n3, 25u · W 9b, 9c, 9h
+    again_from is the last written                                                 -> S 25g, 25n3, 25u, 25w · W 9b, 9c, 9h
+    again_to is the first written                                                  -> S 25g, 25u · W 9b, 9c, 9h
+    again_from is the first written                                                -> S 25n3
+    lines written again are not counted                                            -> S 25b, 25c, 25e2, 25g +17 · W 9b, 9c, 9e, 9h +1
+    the record says again 0                                                        -> S 25b, 25e2, 25g, 25i2 +15 · W 9b, 9c, 9e, 9h +1
+    the record has no again_from                                                   -> S 25b, 25g, 25n3, 25u +1 · W 9b, 9c, 9h
+    the record has no again_to                                                     -> S 25b, 25g, 25n3, 25u · W 9b, 9c, 9h
+    the record says unread 0                                                       -> W 9h, 9h2
+    the record says gone 0                                                         -> S 25g, 25i, 25i2, 25p +2
+    the record has no gone_from                                                    -> S 25g, 25i, 25i2
+    the record has no gone_to                                                      -> S 25g, 25i, 25i2, 25u
+    the record never says the session ended                                        -> S 25q2, 25q5
+    the record's lost leaves the gone out: lost 0 over a hole                      -> S 25g, 25i, 25i2, 25p +2
+    last_gap says again 0                                                          -> S 25c, 25h
+    last_gap says gone 0                                                           -> S 25h
+    last_gap's again and gone swapped                                              -> S 25c, 25h
+    the fault's held leaves out the lines to write again                           -> S 25o
+    the fault says gone 0                                                          -> S 25p, 25p2
+    the fault says gone_events 0                                                   -> S 25p
+    a read-back is not counted as a try                                            -> S 25j, 25k, 25n, 25n3 +8 · W 9h
+    the window always says written again                                           -> S 25s2
+    the window never says how many were gone                                       -> S 25h
+    the window never says written again                                            -> S 25c, 25h
+    RECENT_B is not a bound                                                        -> S 25f, 25g, 25h, 25i +4 · W 9h2, 9i
+    RECENT_N does not bound the whole lines                                        -> S 25i2
+    the fingerprints are not bounded                                               -> S 25i, 25i2
+    a closed part's last whole line becomes a fingerprint like any other           -> W 9i
+    the forgotten are counted as one                                               -> S 25i, 25i2
+    the forgotten span ends with its first line                                    -> S 25i2
+    the bytes kept whole are never given back                                      -> S 25f, 25g, 25h, 25u · W 9h2, 9i
+    the bytes kept whole are not counted afresh after a read-back                  -> S 25y
+    a line past RECENT_B is forgotten outright                                     -> S 25g, 25h, 25i, 25i2 +4
+    a line the catching up wrote is not marked as the gap's                        -> S 25n, 25n2, 25n3, 25q6
+    a line the catching up wrote is not remembered                                 -> S 25n, 25n2, 25n3, 25q6
+    a line written is not remembered                                               -> S 25, 25b, 25c, 25e +27 · W 9, 9b, 9c, 9e +4
+    a gap's own record is not remembered                                           -> S 25w
+    the queue's record of a hole is not remembered                                 -> W 9k
+    every gap has the same number                                                  -> S 25b, 25c, 25e2, 25g +20 · W 9b, 9c, 9e, 9h +1
+    a refused closing at a roll is passed over                                     -> W 9, 9b, 9d, 9e
+    a refused closing of an idle part opens no gap                                 -> W 9e
+    a refused closing at a roll with a record opens no gap                         -> W 9, 9b, 9d
+    a part closed before is not read back                                          -> W 9, 9b, 9c, 9e +4
+    a closed part that is not there is taken for one that cannot be read           -> W 9f
+    a closed part that cannot be read is taken to hold every line                  -> W 9h, 9h2
+    an unreadable closed part is given up at once                                  -> W 9h
+    an unreadable closed part is never given up                                    -> W 9h, 9h2
+    an open part that cannot be read is treated as a closed one                    -> S 25j, 25k, 25x
+    a failed read-back does not fail the try                                       -> S 25j, 25k, 25v, 25x · W 9h, 9h2
+    a moved part's lines stay remembered                                           -> W 9g
+    the ledger changing under the read is not noticed                              -> S 25v
+    the tries at an unreadable closed part are not counted up                      -> W 9h, 9h2
+    the gap at a roll does not say why the closing was refused                     -> W 9, 9b
+    a line written again that landed is not looked for                             -> S 25q7
+    the gap never notes the session's end                                          -> S 25q2, 25q5
+    a session's end lost again is still said to be in the file                     -> S 25q6
+    the start-up note does not read `ended`                                        -> S 25q2, 25q5
+    every recording that ends with a gap's record is taken as ended                -> S 25q2, 25q6
+    an end out of the tail's sight is not taken on the record's word               -> S 25q5
+    the close does not say the gone                                                -> S 25p2
+    the close counts the gone as made since                                        -> S 25p2
+    a batch in flight is taken for held lines                                      -> S 25o2
+    lines written again by the last try are still said missing                     -> S 25o2
+    a closing refused at the session's end is not said                             -> S 25r
+    the close never says the lines written before                                  -> S 25o, 25o2, 25p2
+    held lines the last try wrote are still said never written                     -> S 10m
+    the file's first line is never given                                           -> S 25e3, 25m3, 25o, 25o2 +37 · W 9c, 9f, 9h, 9h2 +4
+    a line's CR is not taken off                                                   -> S 25, 25b, 25c, 25e +68 · W 9, 9b, 9c, 9d +11
+    one CR only is taken off a line's end                                          -> S 25l2
+    the first line's pieces joined in the wrong order                              -> S 25e3
+    a landed line being written again is struck from the held                      -> S 25q7
+    the landed line is passed over in every part                                   -> W 9l
+    twins: the oldest is taken with no look at the lines before                    -> S 25m, 25m2
+    a closed part's fingerprints are kept after its last whole line                -> W 9i
+
+the page (static/asv.html), 22 faults:
+
+    the bar says the hold has filled of the gone                                   -> 9, 9c
+    the bar says commands lost by the hold of the gone events                      -> 9b
+    gone is not held to the lost                                                   -> 9c
+    gone events are not held to the lost events                                    -> 9e
+    the bar never says the gone                                                    -> 9, 9b, 9c
+    the bar never says events among the gone                                       -> 9, 9b, 9c
+    the note never says written again                                              -> 9d
+    one record written again is `them`                                             -> 9d
+    the note never says the gone                                                   -> 9d, 9e
+    the note says `N of them` when all were gone                                   -> 9d, 9e
+    the note's again is taken as it comes                                          -> 9d
+    gone events are not held to the gone                                           -> 9e
+    the note's gone is not held to the lost                                        -> 9d, 9e
+    the note says every lost record was gone                                       -> 9d, 9e
+    the note's gone below nothing is said                                          -> 9e
+    the note's gone that is no number is counted                                   -> 9e
+    the note's again below nothing is said                                         -> 9e
+    the note's again that is no number is said                                     -> 9e
+    the bar's gone below nothing is counted                                        -> 9e
+    the bar's gone events below nothing are counted                                -> 9e
+    the bar's gone that is no number is counted                                    -> 9c
+    the bar's gone events that are no number are counted                           -> 2e
+
+playback (static/playback.html), 21 faults:
+
+    the row does not stand at gone_from                                            -> 9d3
+    the row does not stand at an older recording's hole                            -> 9d4
+    a row moved back is still a lead row                                           -> 9d3, 9d4
+    unread is not held to again                                                    -> 9d6
+    gone is not held to lost                                                       -> 9d6
+    the row never says written again                                               -> 9d2, 9d3
+    the row never says unread                                                      -> 9d2
+    the row never says the gone                                                    -> 9d3
+    the row says `N of them` when all were gone                                    -> 9d3
+    the row never says an older recording's hole                                   -> 9d4
+    a recording that counted its own is searched for holes too                     -> 9d5
+    a file that kept every line is flagged                                         -> 9b, 9d5
+    the held are not stepped over                                                  -> 9d4
+    last_t is not asked to be a number                                             -> 9d6
+    the session is not searched for holes                                          -> 9d4
+    the lost span is counted from the gap, not from the row                        -> 9d3
+    the row's length is the gap's, not the hole's                                  -> 9d3, 9d4
+    an older hole's length is the whole row's                                      -> 9d4
+    the row stands where the gap began, whatever was lost before                   -> 9d3, 9d4
+    the held are taken as none                                                     -> 9d4
+    a loss before the gap has no span said                                         -> 9d3
+```
+
+**Where it stands.** Branch `fix/log-gap-readback`, cut from `master` at `c018f22`. All 230 suites in `tests/` pass on it,
+each run by itself through `tests/lib/limit.py` as the hook runs them, and the manuals are rebuilt. The work was done in a
+clone on another drive, because Windows had marked the removable drive the project lives on for repair that day. Nothing was
+written to that drive, and the four recordings were only read.
+
 ## 2026-12-28 — THE RTH RESERVE, SET ON THE SURVEY CARD
 
 The operator: "RTH fuel levels appear to be hard coded at 30%. Add a control on the Survey card so the user may adjust this

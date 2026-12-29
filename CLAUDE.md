@@ -424,6 +424,19 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   under the manuals card", then "fix the moving base notice too"; in the same commit). `.cfmwrap` is at level 65, over every card and under the tooltip; it had been at 12, under the five pop-out
   cards, and `.portmove`, at 11, is at 50. **A new card's level goes below both**: `tests/panel_drag.js` 32a and 32a2 read
   every level the page names.
+- **2026-12-28: the session log is read back when it opens again** (the task of another session: in four hour-parts of
+  two passages the 10 to 24 s of records before a refused write were in no file, and each gap's record said `lost: 0`;
+  branch `fix/log-gap-readback`, cut from master, not merged yet). A write returns once Windows has the line, and a
+  removable drive that drops out loses what was not yet on it. The recorder remembers the lines it wrote (`_wrote`: whole
+  for the newest 2 MB, `RECENT_B`, then by a fingerprint, 8,192 lines in all, `RECENT_N`), and `_reopen_once` reads each
+  part back from its end (`_settle`) before anything is added: what the file lacks is written again ahead of the held
+  lines, and a line no longer kept whole is counted `lost` and `gone`. A file that cannot be read back is not added to
+  and stays NOT RECORDING. `log_gap` gains `again`, `again_from`, `again_to`, `unread`, `gone`, `gone_from`, `gone_to`
+  and `ended`; the frame's `log_state`, the console's window, the page's bar and note, playback's row and `_prev_tail`
+  follow. **A new place that writes a line to the session file must call `_wrote`**, or the read-back cannot vouch for
+  it. Recordings made before this keep their holes; playback marks each from the gap's `last_t` (`gapUnkept`). Not read
+  back: a session that ends with no refused write (`tests/log_survives.py` 25-25y, `tests/log_writer.py` 9-9l,
+  `tests/rec_pill.js` 9-9e, `tests/playback_cards.js` 9d2-9d6).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

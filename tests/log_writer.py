@@ -18,13 +18,20 @@ THE RULE NOW:
     nothing to write closes at its hour, and an hour with nothing in it makes no part; a PC that slept through hours
     opens one part when it wakes;
   * every record is in exactly one part, in the order it was made, across a roll and across a reopen;
+  * A PART IS READ BACK TOO (9): a write that returned is not yet a record in the file (tests/log_survives.py 25 holds
+    that rule for one file). When the file opens again after a refusal, every part with a line the recorder still
+    keeps whole is read from its end, and what a CLOSED part lacks is written into the OPEN one - a closed part is
+    never written to. A closing the drive refuses at a roll opens a gap on the next part. A closed part that is not
+    there was moved by the operator: nothing is said. One that cannot be read is given READ_TRIES tries, then its
+    lines still kept whole are written again and counted `unread`. The queue's own record of a hole is remembered as
+    any line is, and carries the read-back's fields at zero;
   * /api/logs lists a session in parts as ONE row, /api/log?file= serves its parts in order as one recording, playback
     reads it whole, and the recording before this one is read across its parts;
   * close() drains the queue first: the session's end is written; a writer that is not answering is given a moment,
     and what it never took is said.
 
 DRIVEN: SessionLogger in-process with a file whose writes can be held, a clock moved by hand and a gate on its open
-(1-4, 7-8); the Engine's own loop in-process, its frames timed while the file is held (1d-1e); the readers on a folder
+(1-4, 7-8), and with parts cut short behind it, a closing that is refused and a part that cannot be read (9); the Engine's own loop in-process, its frames timed while the file is held (1d-1e); the readers on a folder
 holding two sessions in parts (5-6c); a REAL console on that folder over its own HTTP routes (5d-6e), stopped by a
 terminate signal where the system has one (7e).
 
@@ -61,6 +68,8 @@ never the source in place, this suite run there as the hook runs it. 25 caught, 
 ⚠ EVERY HELD WRITE IS LET GO BY A TIMER (Hold.shut): the first run of the first mutant HUNG the suite - a caller that
 writes the file itself waited on a write nothing would release - and a hang is not a FAIL line. Now it is measured.
 The list is the handoff entry of this change too (HANDOFF_ARCHIVE.md, 2026-12-21, item 4).
+PROVEN BY MUTATION, 2026-12-28 (9-9l, with tests/log_survives.py 25): the planted faults and the checks that caught
+each are in that day's handoff entry (the session log is read back).
 """
 
 import io
@@ -316,6 +325,64 @@ def kill(lg):
     except Exception:                      # noqa: BLE001
         pass
     lg._f = Dead()
+
+
+class Forgets:
+    """The handle of a drive that drops out without a word (tests/log_survives.py 25 has the same). The first `keep`
+    lines written reach the file; the lines after them are TAKEN - each write returns - and never reach it; from write
+    number `die` on every write is refused. `shut`: closing it is refused once it has lost a line (True), whatever it
+    lost ("always"), or never (False)."""
+
+    def __init__(self, f, keep, die, shut=True):
+        self.f = f
+        self.keep = keep
+        self.die = die
+        self.shut = shut
+        self.n = 0
+        self.dropped = []
+        self.closed = False
+
+    def write(self, s):
+        if self.n >= self.die:
+            raise OSError(22, "Invalid argument")
+        self.n += 1
+        if self.n <= self.keep:
+            return self.f.write(s)
+        self.dropped.append(s)
+        return len(s)
+
+    def close(self):
+        was, self.closed = self.closed, True
+        try:
+            self.f.close()
+        except Exception:                  # noqa: BLE001
+            pass
+        if not was and (self.shut == "always" or (self.shut and self.dropped)):
+            raise OSError(22, "Invalid argument")
+
+
+def forget(lg, keep, die=10 ** 9, **kw):
+    """The recorder's open handle becomes one that forgets (Forgets), once what was handed over before is written."""
+    caught_up(lg)
+    lg._f = fg = Forgets(lg._f, keep, die, **kw)
+    return fg
+
+
+def asked_after(lg, refuse=()):
+    """A list that fills with the name of every file the recorder reads back, in order. A file named in `refuse`
+    cannot be read."""
+    real, asked = getattr(lg, "_lines_back", None), []
+
+    def lines_back(path):
+        name = os.path.basename(path)
+        asked.append(name)
+        if name in refuse:
+            raise OSError(5, "Input/output error")
+        return real(path)
+
+    if callable(real):
+        lg._lines_back = lines_back
+    return asked
 
 
 def records_in(path):
@@ -710,6 +777,303 @@ check("4b. a part that cannot be opened at the roll is a GAP, as a refused write
       and [(r["kind"], r.get("k")) for r in pr4b[1]] == [("b", 0), ("b", 1), ("log_gap", None), ("b", 2)]
       and pr4b[1][2]["held"] == 2,
       lambda: "%s; %s" % (json.dumps(mid4b.get("fault")), [[(r.get("kind"), r.get("k")) for r in p] for p in pr4b]))
+
+# ══ 9  A PART IS READ BACK TOO: WHAT A CLOSED PART LACKS IS WRITTEN INTO THE OPEN ONE ═══════════════════════════════
+# A write that returned is not a record in the file (tests/log_survives.py 25): a drive that drops out loses what the
+# system had not yet put on it. The lines it lost may be those of a part that has since closed.
+_len9 = len(json.dumps({"t": 1767335419.123, "iso": "2026-01-02T03:30:19", "kind": "a", "k": 0})) + 1
+
+
+def ks(recs):
+    """(kind, k) of every record, in file order."""
+    return [(r.get("kind"), r.get("k")) for r in recs]
+
+
+def gap_of(recs):
+    return ([r for r in recs if r.get("kind") == "log_gap"] or [{}])[-1]
+
+
+CK9 = Clock(9000.0)
+L9 = new_log(roll_s=60.0, clock=CK9)
+P9 = L9.path
+for _k in range(3):
+    L9.event("a", k=_k)
+fg9 = forget(L9, keep=1)                     # one more line reaches the part; the rest are taken and lost, none refused
+for _k in range(3, 7):
+    L9.event("a", k=_k)
+    time.sleep(0.002)
+caught_up(L9)
+size9 = os.path.getsize(P9)
+gate9 = Gate(L9)
+CK9.t += 60.0
+L9.event("b", k=0)                           # the roll: the drive REFUSES the closing of the part that lost its end
+L9.event("b", k=1)
+until(lambda: (L9.status().get("fault") or {}).get("held") == 2, 3.0)
+mid9 = L9.status()
+n9 = len(parts_of(L9))
+gate9.open()
+ok9 = settled(L9)
+pr9 = part_recs(L9)
+g9 = gap_of(pr9[-1]) if pr9 else {}
+t9 = [json.loads(x)["t"] for x in fg9.dropped]
+check("9. A CLOSING THE DRIVE REFUSES AT A ROLL is a refusal like a write's: NOT RECORDING, the next part tried by the "
+      "reopen thread - and the part just closed is READ BACK. The three lines it was given and does not hold are "
+      "written into the OPEN part, before the records made since: a part closed is never written to",
+      lambda: mid9["on"] is False and "Invalid argument" in mid9["fault"]["why"] and ok9 and len(pr9) == 2
+      and os.path.getsize(P9) == size9 and ks(pr9[0]) == [("a", k) for k in range(4)]
+      and ks(pr9[1]) == [("a", 4), ("a", 5), ("a", 6), ("b", 0), ("b", 1), ("log_gap", None)],
+      lambda: "%s; %d part(s) then %d; first part %d bytes then %d; %s"
+      % (json.dumps(mid9.get("fault")), n9, len(pr9), size9, os.path.getsize(P9), [ks(p) for p in pr9]))
+check("9b. ... and the gap's record says it: three written again and when the first and the last of them were made, "
+      "two written late, none lost, none gone",
+      lambda: len(t9) == 3 and g9["again"] == 3 and g9["again_from"] == t9[0] and g9["again_to"] == t9[2]
+      and g9["held"] == 2 and g9["lost"] == 0 and g9["gone"] == 0 and g9["unread"] == 0
+      and "Invalid argument" in g9["why"],
+      lambda: json.dumps(g9) + " lost lines made at %s" % t9)
+
+CK9c = Clock(9000.0)
+L9c = new_log(roll_s=60.0, clock=CK9c)
+L9c.event("a", k=0)
+fg9c = forget(L9c, keep=1, shut=False)       # this part's closing is NOT refused: nobody is told
+for _k in range(1, 4):
+    L9c.event("a", k=_k)
+    time.sleep(0.002)
+CK9c.t += 60.0
+L9c.event("b", k=0)                          # the roll, and all seems well
+mid9c = st(L9c)
+kill(L9c)
+L9c.event("b", k=1)                          # a write is refused, an hour-part later: both parts are read back
+ok9c = settled(L9c)
+pr9c = part_recs(L9c)
+g9c = gap_of(pr9c[-1]) if pr9c else {}
+t9c = [json.loads(x)["t"] for x in fg9c.dropped]
+check("9c. A PART THAT ROLLED MEANWHILE: a part closed with no refusal, short of its last two lines, is found out at the "
+      "next refused write, while its lines are still kept whole. They are written into the open part, after what "
+      "that part already holds, and the record says when they were made - before the part they now stand in began",
+      lambda: mid9c["on"] is True and mid9c["fault"] is None and ok9c and len(pr9c) == 2
+      and ks(pr9c[0]) == [("a", 0), ("a", 1)]
+      and ks(pr9c[1]) == [("b", 0), ("a", 2), ("a", 3), ("b", 1), ("log_gap", None)]
+      and g9c["again"] == 2 and g9c["again_from"] == t9c[0] and g9c["again_to"] == t9c[1]
+      and g9c["again_to"] < pr9c[1][0]["t"] and g9c["held"] == 1 and g9c["lost"] == 0,
+      lambda: "%s; %s; %s" % (json.dumps(mid9c), [ks(p) for p in pr9c], json.dumps(g9c)))
+
+CK9d = Clock(9000.0)
+L9d = new_log(roll_s=60.0, clock=CK9d)
+for _k in range(3):
+    L9d.event("a", k=_k)
+fg9d = forget(L9d, keep=10 ** 9, shut="always")      # every line reaches the part - and its closing is refused
+CK9d.t += 60.0
+L9d.event("b", k=0)
+ok9d = settled(L9d)
+pr9d = part_recs(L9d)
+check("9d. a refused closing of a part that kept every line costs a gap's record and nothing else: nothing is written "
+      "a second time",
+      lambda: ok9d and len(pr9d) == 2 and ks(pr9d[0]) == [("a", 0), ("a", 1), ("a", 2)]
+      and ks(pr9d[1]) == [("b", 0), ("log_gap", None)] and gap_of(pr9d[1])["again"] == 0
+      and gap_of(pr9d[1])["held"] == 1 and gap_of(pr9d[1])["lost"] == 0,
+      lambda: "%s; %s" % ([ks(p) for p in pr9d], json.dumps(gap_of(pr9d[-1]) if pr9d else {})))
+
+CK9e = Clock(9000.0)
+L9e = new_log(roll_s=60.0, clock=CK9e)
+L9e.event("a", k=0)
+fg9e = forget(L9e, keep=1)
+for _k in range(1, 4):
+    L9e.event("a", k=_k)
+caught_up(L9e)
+CK9e.t += 60.5                               # the hour is over, and nothing is being made
+ok9e = until(lambda: len(parts_of(L9e)) == 2 and st(L9e).get("on") is True and st(L9e).get("gaps") == 1,
+             3 * A.SessionLogger.ROLL_POLL_S + 3.0)
+pr9e = part_recs(L9e)
+check("9e. a part closed IDLE at its hour whose closing is refused is read back as well: what it lacks is written into "
+      "the next part with the gap's record - the one case in which an hour with no record of its own makes a file",
+      lambda: ok9e and len(pr9e) == 2 and ks(pr9e[0]) == [("a", 0), ("a", 1)]
+      and ks(pr9e[1]) == [("a", 2), ("a", 3), ("log_gap", None)] and gap_of(pr9e[1])["again"] == 2
+      and gap_of(pr9e[1])["held"] == 0 and gap_of(pr9e[1])["lost"] == 0,
+      lambda: "%s; %s" % ([ks(p) for p in pr9e], json.dumps(gap_of(pr9e[-1]) if pr9e else {})))
+
+CK9f = Clock(9000.0)
+L9f = new_log(roll_s=60.0, clock=CK9f)
+for _k in range(3):
+    L9f.event("a", k=_k)
+CK9f.t += 60.0
+L9f.event("b", k=0)
+caught_up(L9f)
+_away9f = STATE.path("moved_9f")
+os.makedirs(_away9f, exist_ok=True)
+os.replace(L9f.path, os.path.join(_away9f, os.path.basename(L9f.path)))     # the operator moves the closed part away
+asked9f = asked_after(L9f)
+kill(L9f)
+L9f.event("b", k=1)
+ok9f = settled(L9f)
+pr9f = part_recs(L9f)
+g9f = gap_of(pr9f[-1]) if pr9f else {}
+check("9f. a closed part that is NOT THERE has been moved by the operator: nothing is said of it - its lines are not "
+      "written again, and none is counted gone",
+      lambda: ok9f and os.path.basename(L9f.path) in asked9f and len(pr9f) == 1
+      and ks(pr9f[0]) == [("b", 0), ("b", 1), ("log_gap", None)] and g9f["again"] == 0 and g9f["gone"] == 0
+      and g9f["unread"] == 0 and g9f["lost"] == 0 and g9f["held"] == 1,
+      lambda: "asked after %s; %s; %s" % (asked9f, [ks(p) for p in pr9f], json.dumps(g9f)))
+_n9f = len(asked9f)
+kill(L9f)
+L9f.event("b", k=2)
+ok9f2 = settled(L9f)
+check("9g. ... and the recorder stops asking after it: at the next gap only the open part is read back",
+      lambda: ok9f2 and len(asked9f) > _n9f and os.path.basename(L9f.path) not in asked9f[_n9f:],
+      lambda: "asked after %s, then %s" % (asked9f[:_n9f], asked9f[_n9f:]))
+
+CK9h = Clock(9000.0)
+L9h = new_log(roll_s=60.0, clock=CK9h)
+for _k in range(3):
+    L9h.event("a", k=_k)
+    time.sleep(0.002)
+CK9h.t += 60.0
+L9h.event("b", k=0)
+caught_up(L9h)
+asked9h = asked_after(L9h, refuse=(os.path.basename(L9h.path),))    # the closed part cannot be read
+kill(L9h)
+L9h.event("b", k=1)
+until(lambda: (L9h.status().get("fault") or {}).get("tries", 0) >= 1, 3.0)
+mid9h = L9h.status()
+ok9h = settled(L9h)
+pr9h = part_recs(L9h)
+g9h = gap_of(pr9h[-1]) if pr9h else {}
+check("9h. A CLOSED PART THAT CANNOT BE READ BACK holds the gap for a few tries (READ_TRIES) and no longer - the open "
+      "part is fine, and the recording waits on it. Then it is taken to hold NONE of its lines still kept whole: "
+      "they are written again and counted as `unread`, a record twice being better than a hole nobody can see",
+      lambda: mid9h["on"] is False and ok9h and asked9h.count(os.path.basename(L9h.path)) == A.SessionLogger.READ_TRIES
+      and len(pr9h) == 2 and ks(pr9h[0]) == [("a", 0), ("a", 1), ("a", 2)]
+      and ks(pr9h[1]) == [("b", 0), ("a", 0), ("a", 1), ("a", 2), ("b", 1), ("log_gap", None)]
+      and g9h["again"] == 3 and g9h["unread"] == 3 and g9h["gone"] == 0 and g9h["lost"] == 0 and g9h["held"] == 1
+      and g9h["tries"] == A.SessionLogger.READ_TRIES and g9h["again_from"] == pr9h[0][0]["t"]
+      and g9h["again_to"] == pr9h[0][2]["t"],
+      lambda: "asked after %s; %s; %s" % (asked9h, [ks(p) for p in pr9h], json.dumps(g9h)))
+
+CK9h2 = Clock(9000.0)
+L9h2 = new_log(roll_s=60.0, clock=CK9h2)
+L9h2.RECENT_B = 2 * _len9 + 2                # two lines are kept whole ...
+L9h2.RECENT_N = 3                            # ... and three remembered at all
+for _k in range(3):
+    L9h2.event("a", k=_k)
+    time.sleep(0.002)
+CK9h2.t += 60.0
+L9h2.event("b", k=0)                         # whole now: the closed part's last line, and this one. Its first is forgotten
+caught_up(L9h2)
+asked9h2 = asked_after(L9h2, refuse=(os.path.basename(L9h2.path),))     # the closed part cannot be read
+kill(L9h2)
+L9h2.event("b", k=1)
+ok9h2 = settled(L9h2)
+pr9h2 = part_recs(L9h2)
+g9h2 = gap_of(pr9h2[-1]) if pr9h2 else {}
+check("9h2. ... and of its lines the recorder no longer keeps whole NOTHING IS SAID - the one known by its fingerprint, "
+      "and the one forgotten: they cannot be written again, and a part that could not be read was not seen to lack "
+      "them, so they are not counted gone",
+      lambda: ok9h2 and len(pr9h2) == 2 and ks(pr9h2[1]) == [("b", 0), ("a", 2), ("b", 1), ("log_gap", None)]
+      and g9h2["again"] == 1 and g9h2["unread"] == 1 and g9h2["gone"] == 0 and g9h2["lost"] == 0 and g9h2["held"] == 1,
+      lambda: "asked after %s; %s; %s" % (asked9h2, [ks(p) for p in pr9h2], json.dumps(g9h2)))
+
+CK9i = Clock(9000.0)
+L9i = new_log(roll_s=60.0, clock=CK9i)
+L9i.RECENT_B = 3 * _len9 + 2                 # three lines are kept whole
+for _k in range(4):
+    L9i.event("a", k=_k)
+CK9i.t += 60.0
+for _k in range(2):
+    L9i.event("b", k=_k)                     # the closed part's last line is still one of the three
+caught_up(L9i)
+asked9i = asked_after(L9i)
+kill(L9i)
+L9i.event("b", k=2)
+ok9i = settled(L9i)
+_n9i = len(asked9i)
+L9i.event("b", k=3)                          # ... and now it is not: the three are all the open part's
+kill(L9i)
+L9i.event("b", k=4)
+ok9i2 = settled(L9i)
+check("9i. a closed part is asked after only while one of its lines is still kept whole: nothing of it could be "
+      "written again after that, so it is read back at a gap that finds one of them, and not at the next",
+      lambda: ok9i and ok9i2 and sorted(set(asked9i[:_n9i])) == sorted(f for _n, f in parts_of(L9i))
+      and len(parts_of(L9i)) == 2 and set(asked9i[_n9i:]) == {os.path.basename(L9i.part_path)}
+      and ks(all_recs(L9i)) == [("a", k) for k in range(4)] + [("b", 0), ("b", 1), ("b", 2), ("log_gap", None),
+                                                               ("b", 3), ("b", 4), ("log_gap", None)],
+      lambda: "asked after %s, then %s; %s" % (asked9i[:_n9i], asked9i[_n9i:], ks(all_recs(L9i))))
+
+_g9j = g2 + g2g + gp4 + [r for r in pr4b[-1] if r.get("kind") == "log_gap"]
+check("9j. every gap's record has the same fields, the queue's hole among them - it was never in the file, so nothing "
+      "of it is written again or gone - and the gaps above this section, whose files kept every line, say so",
+      lambda: len(_g9j) == 5 and all(g.get("again") == 0 and g.get("unread") == 0 and g.get("gone") == 0
+                                    and "again_from" in g and g["again_from"] is None and g["again_to"] is None
+                                    and "gone_from" in g and g["gone_from"] is None and g["gone_to"] is None
+                                    and g.get("ended") is False for g in _g9j),
+      lambda: json.dumps(_g9j)[:480])
+
+L9k = new_log()
+L9k.QUEUE_B = 0                              # no room for a sample past one waiting
+h9k = hold(L9k)
+h9k.shut(4.0)
+L9k.event("first")                           # taken by the writer, and held in its write
+h9k.inside.wait(5.0)
+L9k._write("telemetry", {"n": 0})            # queued (the queue was empty)
+L9k._write("telemetry", {"n": 1})            # lost: the queue's own hole
+h9k.go.set()
+L9k.event("after")                           # the hole's record is written before it
+caught_up(L9k)
+k9k = [r["kind"] for r in all_recs(L9k)]
+with open(L9k.path, "rb") as _f:
+    _kept9k = b"\n".join(_f.read().split(b"\n")[:2]) + b"\n"       # `first` and the sample are left ...
+kill(L9k)
+with open(L9k.path, "r+b") as _f:
+    _f.truncate(len(_kept9k))                # ... the drive drops out, and takes the hole's record and `after` with it
+L9k.event("c")                               # refused
+ok9k = settled(L9k)
+r9k = all_recs(L9k)
+check("9k. THE QUEUE'S OWN RECORD OF A HOLE is a line like any other: where the file did not keep it the next gap "
+      "writes it again in its place, so the recording still says what the queue lost",
+      lambda: k9k == ["first", "telemetry", "log_gap", "after"] and ok9k
+      and [r["kind"] for r in r9k] == ["first", "telemetry", "log_gap", "after", "c", "log_gap"]
+      and r9k[2]["why"] == A.SessionLogger.QUEUE_WHY and r9k[2]["lost"] == 1 and r9k[5]["again"] == 2
+      and r9k[5]["again_from"] == r9k[2]["t"] and r9k[5]["held"] == 1 and r9k[5]["lost"] == 0,
+      lambda: "%s, then %s" % (k9k, [(r.get("kind"), r.get("again"), r.get("lost")) for r in r9k]))
+
+
+class LandsAtClose:
+    """A handle that reports its write REFUSED and keeps the line: it reaches the file when the handle is let go, as
+    a text file's buffer does (tests/log_survives.py has the same)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.kept = []
+        self.closed = False
+
+    def write(self, s):
+        self.kept.append(s)
+        raise OSError(5, "Input/output error")
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write("".join(self.kept[:1]))
+
+
+CK9l = Clock(9000.0)
+L9l = new_log(roll_s=60.0, clock=CK9l)
+for _k in range(3):
+    L9l.event("a", k=_k)
+CK9l.t += 60.0
+L9l.event("b", k=0)                          # the roll: the first part closed with every line in it
+caught_up(L9l)
+asked9l = asked_after(L9l)
+L9l._f.close()
+L9l._f = LandsAtClose(L9l.part_path)         # the open part's handle goes - and the line it refuses lands
+L9l.event("b", k=1)
+ok9l = settled(L9l)
+pr9l = part_recs(L9l)
+check("9l. A LINE THAT LANDED is the last line of the OPEN part, and of no other: a part closed before is read to its "
+      "own last line, and nothing of it is written a second time",
+      lambda: ok9l and len(pr9l) == 2 and len(set(asked9l)) == 2 and ks(pr9l[0]) == [("a", 0), ("a", 1), ("a", 2)]
+      and ks(pr9l[1]) == [("b", 0), ("b", 1), ("log_gap", None)] and gap_of(pr9l[1])["again"] == 0
+      and gap_of(pr9l[1])["held"] == 1 and gap_of(pr9l[1])["lost"] == 0,
+      lambda: "asked after %s; %s; %s" % (asked9l, [ks(p) for p in pr9l], json.dumps(gap_of(pr9l[-1]) if pr9l else {})))
 
 # ══ 5-6  THE READERS: A SESSION IN PARTS IS ONE RECORDING ═══════════════════════════════════════════════════════════
 LIVE = ConsoleState(prefix="asv_test_log_writer_live_")
