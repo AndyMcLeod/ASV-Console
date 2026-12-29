@@ -507,7 +507,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   program's drive (`tests/lib/held_drive_console.py` runs the real console behind a drive it holds). Not mended: a
   request that reads or writes its own file still waits for the drive, on its own thread.
 - **2026-12-29: the way home round a headland** (the operator, of that day's run: "when commanded to RTH it couldn't find
-  a way home even when the home point was moved. It seems like it could follow the same path home"). She lay north of a
+  a way home even when the home point was moved. It seems like it could follow the same path home"; `d1e26c1`, merged to
+  master from `fix/leg-search-cap` at his word). She lay north of a
   cape and HOME south of it, 23 km in a straight line and 37 km by water. The way round the point was inside the widest
   region `legPath` searches (8,100 m beyond the two ends), and every grid search stopped at `POP_CAP` (900,000 cells
   taken off its queue) with a wide sea still to look at. **A search the cap ends has not shown there is no way**, and it

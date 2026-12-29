@@ -132,8 +132,13 @@ page: the return was sent and she got under way on it, and the run was stopped t
 models' note on the search by regions; the suite's two entries), the operations manual (8.4 and 13.2, one paragraph each:
 what to do when no way round was found), `README.md` and the hook's advice (`wide_search.js`).
 
-As with the two mends before it, the work was done in a clone on another drive, and nothing was written to the removable
-drive the project lives on.
+Committed on the branch `fix/leg-search-cap` as `d1e26c1`, through the hook with all 237 suites passing. **Pushed to
+GitHub as that branch at the operator's word ("Put it on GitHub", to "Shall I commit this and push it to GitHub as the
+branch fix/leg-search-cap?"), and merged to master by a fast-forward at his word ("Merge to master").** A console
+started before the merge, or from a checkout that has not pulled it, does not have the mend and refuses such a return
+as before; the way round by hand is above. As with the two mends before it, the work was done in a clone on another
+drive, and nothing was written to the removable drive the project lives on: the checkout there has none of this until
+the merge is pulled there.
 
 ## 2026-12-29 — THE CONSOLE'S OWN FILES ARE LOOKED AT OFF THE TELEMETRY LOOP, AND A LOOP THAT STANDS STILL SAYS WHERE
 
