@@ -8,12 +8,15 @@ function: the Weather Service's spans, units and gust; a harbor cell published a
 flat calm; the global grid blended over four points and two times, and refused for waves unless all four are water; what
 cannot be read is said and never raised; nothing is fetched twice in half an hour. 10-15 the console: the forecast is
 asked only for the half the buoys do not supply, an old report gives way to it and stands where it cannot be read, a
-value set by hand is never called a forecast, and the simulator is pushed by it.
+value set by hand is never called a forecast, and the simulator is pushed by it. 16-17 what the forecast along a
+passage asks of the reader (tests/wx_along.py): a time no model reaches yet is an answer and not a fault, any other
+refusal is said in the server's own words, and a reader holds as many entries as it was built to.
 
     python tests/wx_forecast.py     # exit 0 = pass, 1 = fail   (in-process: no console, no network)
 """
 
 import importlib.util
+import io
 import json
 import math
 import os
@@ -425,6 +428,52 @@ check("15. in the session record an age that only ticks is not a change of weath
       "the files a copied console carries (BUILD_PY)",
       lambda: key(later) == key(snap) and key(dict(snap, wind=dict(snap["wind"], speed_kn=1.0))) != key(snap)
       and "wx_forecast.py" in A.BUILD_PY)
+
+# ── 16-17. A TIME NO MODEL REACHES YET, AND HOW MUCH A READER KEEPS ──────────────────────────
+def http(code, body):
+    """A global model's refusal: the status, and the page it sends with it (None: none at all)."""
+    return lambda url: urllib.error.HTTPError(url, code, "refused", {}, None if body is None else io.BytesIO(body.encode("utf-8")))
+
+
+MSG_PAST = ("Not Found: Your query produced no matching results. Query error: For variable=ugrd10m axis#0=time "
+            "Constraint=[(2027-01-09T18:00:00Z):1:(2027-01-09T21:00:00Z)]: Stop=2027-01-09T21:00:00Z is greater than the "
+            "axis maximum=2027-01-06T00:00:00Z.")
+PAST_END = 'Error {\n    code=404;\n    message="' + MSG_PAST + '";\n}\n'
+EMPTY = 'Error {\n    code=404;\n    message="Not Found: Your query produced no matching results. (nothing in that range)";\n}\n'
+LONG = 'Error {\n    code=500;\n    message="' + "x" * 260 + '";\n}\n'
+GOOD_SEA = erddap(lambda n, t, la, lo: {"Thgt": 2.0, "Tper": 8.0, "Tdir": 200.0}[n])
+far = fc(Net(points=not_found, wind=http(404, PAST_END), waves=GOOD_SEA))[0].look(36.25, -50.3, T)
+far2 = fc(Net(points=not_found, wind=http(404, PAST_END), waves=http(404, PAST_END)))[0].look(36.25, -50.3, T)
+said16 = [fc(Net(points=not_found, wind=http(code, body)))[0].look(36.25, -50.3, T, sea=False)
+          for code, body in ((404, EMPTY), (500, PAST_END), (500, LONG), (503, None), (502, "<html>Bad Gateway</html>"))]
+kinds16 = [type(F.erddap_refusal(urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body.encode()))))
+           for code, body in ((404, PAST_END), (404, EMPTY), (500, PAST_END))]
+check("16. a time past a global model's last hour (its 404: 'greater than the axis maximum') is an answer, not a fault: "
+      "nothing in `errors`, the model named in `beyond`, and the other half still read. Any other refusal is an error in "
+      "the server's own words, cut at 200 characters, or its status alone where it sends none",
+      lambda: far["wind"] is None and far["errors"] == [] and far["beyond"] == ["gfs"] and near(far["sea"]["hs_m"], 2.0)
+      and far2["wind"] is None and far2["sea"] is None and far2["errors"] == [] and sorted(far2["beyond"]) == ["gfs", "ww3"]
+      and [g["beyond"] for g in said16] == [[]] * 5 and [g["wind"] for g in said16] == [None] * 5
+      and [g["errors"] for g in said16] == [
+          [F.LABELS["gfs"] + ": HTTP 404: Not Found: Your query produced no matching results. (nothing in that range)"],
+          [F.LABELS["gfs"] + ": HTTP 500: " + MSG_PAST[:200]],
+          [F.LABELS["gfs"] + ": HTTP 500: " + "x" * 200], [F.LABELS["gfs"] + ": HTTP 503"], [F.LABELS["gfs"] + ": HTTP 502"]]
+      and len(MSG_PAST) > 200
+      and kinds16 == [F.BeyondReach, F.ForecastError, F.ForecastError] and issubclass(F.BeyondReach, F.ForecastError),
+      lambda: json.dumps([far["beyond"], far2["beyond"], [g["errors"] for g in said16]])[:900])
+
+clock17 = {"t": T}
+f17 = F.Forecast(Net(points=not_found, wind=GOOD_WIND), clock=lambda: clock17["t"], keep=3)
+for k in range(9):
+    clock17["t"] = T + k
+    f17.look(10.0 + k, -50.3, T, sea=False)
+check("17. a reader keeps as many entries in each cache as it was built to and lets the oldest go: one built to keep 3 "
+      "holds the last 3 of 9 places; the console's reader for now keeps KEEP, and its reader for a passage four asks' "
+      "places",
+      lambda: {k: len(v) for k, v in f17._kept.items()} == {"point": 3, "grid": 0, "global": 3}
+      and sorted(key[1] for key in f17._kept["global"]) == [16.0, 17.0, 18.0]
+      and A.WX_FORECAST._max == F.KEEP == 32 and A.WX_ALONG._max == 4 * A.WX_ALONG_MAX_PTS == 192,
+      lambda: "%s; %s" % ({k: len(v) for k, v in f17._kept.items()}, sorted(f17._kept["global"])[:3]))
 
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))
 sys.stdout.flush()

@@ -441,6 +441,14 @@
     gap:1px;padding:3px 6px 4px;background:#0c1722;}
   .ppread label{font-size:7.5px;}
   .ppread .phint{font-family:var(--mono);font-size:11px;line-height:1.2;}
+  /* THE FORECAST ALONG A PASSAGE (the Passage tab): a row a section - when she is expected in it, the wind, the sea. A
+     figure above one of the operator's limits is in the warning color. Class rules: no card needs one of its own. */
+  .wxrows{max-height:168px;overflow-y:auto;border:1px solid var(--line);border-radius:2px;}
+  .wxrows table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10.5px;line-height:1.3;}
+  .wxrows th{position:sticky;top:0;background:#0c1722;color:var(--ink-faint);font-weight:400;text-align:left;padding:1px 4px;}
+  .wxrows td{padding:1px 4px;white-space:nowrap;color:var(--ink);}
+  .wxrows td.hi{color:var(--warn);font-weight:700;}
+  .wxrows tr.over td:first-child{color:var(--warn);font-weight:700;}
   /* LARGER TYPE ON THE PATH PLANNING CARD (2026-11-21, the path card review, item 7): it read at 7.5-9.5 px - captions,
      notes, section lines, the survey rows - while its values change under the operator's eye. Every size on it one px
      larger, scoped to the card (the other panels keep theirs), each rule one step more specific than the one it lifts
@@ -491,6 +499,7 @@
   #pathPanel div.phint:empty{display:none;}
   #surveyPanel div.phint:empty{display:none;}
   #sv_reserve_note.warn{color:var(--warn);}
+  #ps_wx_st.warn{color:var(--warn);}
   .encbanner{position:absolute;left:50%;transform:translateX(-50%);bottom:120px;z-index:6;
     font-family:var(--mono);font-size:10px;color:#160d02;background:var(--warn);border-radius:3px;
     padding:4px 10px;max-width:80vw;text-align:center;display:none;}
@@ -1172,8 +1181,12 @@
         <button class="ctl small" id="ps_clr" title="Discard the passage's line" style="flex:1">Clear</button>
       </div>
       <div class="phint" id="ps_hint">Press Draw and click the chart to drop the passage's points (the last is the arrival), or type one and Add. Click a point again to make it a fuel stop. Then Plan passage.</div>
+      <div class="prow"><label>Wind limit kn</label><input type="number" id="ps_wind_lim" min="1" max="100" step="1" placeholder="off" title="The forecast's sustained wind above this along a passage is warned of, and Sail passage asks first. Blank is off; gusts are shown and not judged.&#10;More: Operations manual 8.7 Passages"/></div>
+      <div class="prow"><label>Sea limit m</label><input type="number" id="ps_sea_lim" min="0.1" max="15" step="0.1" placeholder="off" title="The forecast's significant wave height above this along a passage is warned of, and Sail passage asks first. Blank is off; a sea estimated from the wind is not judged.&#10;More: Operations manual 8.7 Passages"/></div>
       <button class="ctl small" id="tr_plan" disabled title="Plan the line as a passage (diesel hulls): read the chart along it, plan it coarse and check her fuel - each leg between fuel stops must arrive with the RTH reserve. Moves nothing.&#10;More: Operations manual 8.7 Passages">Plan passage</button>
       <div class="phint" id="tr_plan_st"></div>
+      <div class="phint" id="ps_wx_st" title="NOAA's forecast for each section at the time she is expected there, at the passage's speed in still water. It is read again every 30 minutes, and at Sail passage.&#10;More: Operations manual 8.7 Passages"></div>
+      <div class="wxrows" id="ps_wx" style="display:none"></div>
       <button class="ctl small punch" id="tr_sail" disabled title="Sail the planned passage section by section, each planned as she nears it; requires ARM. She HOLDS at the end of the last section sent and waits at fuel stops for Continue passage.&#10;More: Operations manual 8.7 Passages">Sail passage</button>
       <div class="phint" id="tr_sail_st"></div>
       <button class="ctl small" id="tr_read" disabled title="Read the chart within 5 km of the boat and the line's points and keep it, offline too; moves nothing. It shows water no chart covers - a route there is refused - before you plan.&#10;More: Operations manual 8.7 Passages">Read chart</button>
@@ -1766,6 +1779,10 @@ import { OUTBOUND, OUTBOUND_MODE, OUTBOUND_STATE, OUTBOUND_TITLE, outboundMode, 
          outboundStagedSay, outboundAskSay, outboundNotStagedSay, outboundRefusedSay, outboundStartRefusedSay,
          outboundUnderWaySay, outboundArrivedSay, outboundStartedSay, outboundFailedSay, outboundLeftSay,
          outboundLineSay } from "/static/js/outbound.js";
+// THE FORECAST ALONG A PASSAGE (2026-12-28): each section's wind and sea for the time she is expected there, the
+// operator's limits, and the weather's pieces for her fuel (passageWxPlan, sailWxCheck, passageWxSail).
+import { WX, windLimitOf, seaLimitOf, wxSamples, wxQuery, wxRows, wxOver, wxOverKeys, wxWorst, wxPieces, wxLay,
+         wxWindSay, wxSeaSay, wxOverSay, wxLine, wxBanner } from "/static/js/passagewx.js";
 // A PATTERN'S DEFAULT LINE SPACING (2026-11-28): 3 x the shallowest charted depth in its water (depthSpacingAsk).
 import { shoalestCharted, depthSpacingM, SPACING_PER_DEPTH } from "/static/js/depthspacing.js";
 // A BOUNDED SURVEY'S LINE DIRECTION OF SHORTEST TOTAL PATH (2026-12-18): the search dirShortestAsk runs.
@@ -2271,6 +2288,7 @@ let mission = {waypoints: [], lines: [], arrival_radius_m: 2, approach_radius_m:
                arrival_radius_set: false, approach_radius_set: false, speed: "survey",
                speeds: {transit:"survey", turn:"survey", survey:"survey"}, completion: "rth", buffer_m: 3,
                no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0, reserve_pct: RESERVE.DEFAULT_PCT,
+               wind_limit_kn: null, sea_limit_m: null,     // a passage's weather limits: off until set (setWxLimits)
                lead_mode: "m", lead_in: 0, lead_out: 0, turn_ease: "arc", surveys: []};
 // THE VESSEL'S OWN WAYPOINT RADII (2026-11-30, Andy: Arrival m and Approach m 2 m on the small-class boat and BEN, 4 m
 // on the DriX): her hull file's maneuvering.arrival_radius_m and approach_m. A plan's radius is hers until the operator
@@ -9310,6 +9328,8 @@ async function loadMission(){
                  end_wait_min:Number.isFinite(m.end_wait_min) ? m.end_wait_min : 0,
                  // ... and THE RTH RESERVE (2026-12-28), the default from a plan saved before it
                  reserve_pct:reservePctOf(m.reserve_pct) ?? RESERVE.DEFAULT_PCT,
+                 // ... and A PASSAGE'S WEATHER LIMITS (2026-12-28): off in a plan saved before them, or one holding a bad value
+                 wind_limit_kn:windLimitOf(m.wind_limit_kn) ?? null, sea_limit_m:seaLimitOf(m.sea_limit_m) ?? null,
                  min_depth_m:m.min_depth_m ?? 2,
                  // The lead settings are the operator's, in the unit they chose - so all
                  // three travel together or none of them mean anything (a stored 20 that
@@ -9371,6 +9391,8 @@ async function loadMission(){
       updateSpeedNote();
       $("#c_completion").value = mission.completion || "rth";
       if($("#c_endwait")) $("#c_endwait").value = mission.end_wait_min || "";
+      if($("#ps_wind_lim")) $("#ps_wind_lim").value = mission.wind_limit_kn ?? "";
+      if($("#ps_sea_lim")) $("#ps_sea_lim").value = mission.sea_limit_m ?? "";
       reserveSet = null; reserveShown();                      // the plan's own reserve now: a value set here before it is gone
       // Apply the persisted nogo buffer to the card's control + the shared model, but never
       // BELOW the active vessel's own planning.nogo_buffer_m - a plan saved against a
@@ -10353,6 +10375,7 @@ function render(){
   drawSail(toScreen);
   drawGotoTarget(toScreen);
   drawWaitPoint(toScreen);
+  drawPassageWx(toScreen);                       // the sections the forecast puts above the operator's limits, over the passage
   // the uploaded ENC-routed run path (approach from the boat + obstacle detours),
   // so the operator sees the real path the ASV will take, clear of land. Only the
   // portion STILL AHEAD of the boat is drawn (from the boat to the next unreached
@@ -22695,6 +22718,7 @@ function updateTransitPanel(){
   if(ph) ph.textContent = passageWps.length
     ? "P" + passageWps.length + " is the arrival. Click a point again to make it a fuel stop. " + (passage ? "Then Sail passage." : "Then Plan passage.")
     : "Press Draw and click the chart to drop the passage's points (the last is the arrival), or type one and Add. Then Plan passage.";
+  renderPassageWx();                                 // the forecast along the passage: its line, and a row a section
   pathReadings();
 }
 // ── THE CHART ALONG A ROUTE (2026-10-11, step 3 of the long-transit plan) ──────────────────────────────────────────
@@ -23122,11 +23146,13 @@ function passageAlong(plan, fl, m){
   return null;
 }
 /** A planned passage's fuel, judged against `model` and the reserve it carries: each fuel leg's arrival, and where a leg that
- *  falls short is down to the reserve. At the planning, and again when the RTH reserve changes (reserveFollows). */
+ *  falls short is down to the reserve. At the planning, again when the RTH reserve changes (reserveFollows), and again
+ *  when the forecast along it is read (passageWxPlan): what the weather costs her is charged (planWind), never credited. */
 function passageJudge(plan, model){
   plan.model = model;
   // a fuel leg part of which could not be planned has no length to judge its fuel by: not checked, and said so
-  plan.fuel = (passageFuel(model, plan.fuelLegs, plan.twKn, plan.level0, harborPlanned()) || []).map((x, k) => plan.fuelLegs[k].whole ? x : null);
+  plan.fuel = (passageFuel(model, plan.fuelLegs, plan.twKn, plan.level0, harborPlanned(), planWind(plan), passageSog()) || [])
+    .map((x, k) => plan.fuelLegs[k].whole ? x : null);
   plan.reserveAt = plan.fuel.map((x, k) => !x || x.ok ? null : passageAlong(plan, plan.fuelLegs[k], x.reachM));
 }
 const PASSAGE_LEG_WHY = {
@@ -23153,6 +23179,7 @@ function passageSummary(plan){
     t += Cap(fl.from) + " to " + passageName(fl.to) + ": " + fmtDist(fl.lengthM) + ", " + fmtDur(x.hours * 3600)
       + ", from " + (k === 0 && plan.level0 != null ? f(x.start) + " aboard now" : "a full tank (" + f(x.start) + ")")
       + ", arrives with " + f(x.arrive) + " (" + pct(x.arrive) + ")"
+      + (x.wind > 0 ? " after " + f(x.wind) + " for the forecast's wind and sea" : "")
       + (x.ok ? "" : " - BELOW THE " + reservePctSay(m) + " RESERVE: she is down to it " + fmtDist(x.reachM)
         + " along (marked red); make a point before there a fuel stop") + ". ";
   });
@@ -23175,9 +23202,13 @@ function passageSummary(plan){
 function passageLine(plan){
   const bad = plan.legs.filter(g => g.error).length, short = (plan.fuel || []).filter(x => x && !x.ok).length;
   const unchecked = (plan.fuelLegs || []).filter(fl => !fl.whole).length;
+  // (what the forecast's wind and sea cost her over every fuel leg. The plan's banner says it leg by leg, and the chart
+  //  read a plan starts for its first section takes that banner's place within moments: this line stands - passageWxSayPlan)
+  const wind = (plan.fuel || []).reduce((s, x) => s + (x && x.wind > 0 ? x.wind : 0), 0);
   return "passage: " + fmtDist(plan.lengthM) + (bad ? " planned" : "") + " · " + (plan.fuelLegs || []).length + " fuel leg(s)"
     + (bad ? " · " + bad + " leg(s) NOT planned" : "") + (short ? " · " + short + " short of the " + reservePctSay(plan.model) + " reserve" : "")
-    + (unchecked ? " · " + unchecked + " fuel leg(s) NOT checked" : short ? "" : " · all arrive above " + reservePctSay(plan.model));
+    + (unchecked ? " · " + unchecked + " fuel leg(s) NOT checked" : short ? "" : " · all arrive above " + reservePctSay(plan.model))
+    + (wind > 0 ? " · " + fuelFmt(plan.model, wind) + " allowed for the forecast's wind and sea" : "");
 }
 /** The plan, in the worker (coarse_worker.js): {legs, lengthM, ports, ms} or {error}. The grids are transferred.
  *  {error, late: true} when it has not answered in COARSE_WORKER_MS: the worker is STOPPED (terminated - it answers one
@@ -23419,11 +23450,15 @@ async function planPassageNow(again){
     //  hand-over's P8. A plan may be sailed hours after it is planned, and the vessels at its ends then are not the ones
     //  at its planning; each section sailed is laid round, and its end tested against, the vessels not under way in the
     //  read taken as it is sent - sailSend's passageHoldTarget. tests/passage_plan.js 16g2)
-    showBanner(passageSummary(plan) + (endsBad ? " ⚠ NOT SAILABLE - its ends could not be planned in detail: " + endsBad
+    // (its words kept with the plan: the forecast, read once the plan is in, is said in this banner while it still
+    //  stands - passageWxSayPlan)
+    plan.tail = endsBad ? " ⚠ NOT SAILABLE - its ends could not be planned in detail: " + endsBad
                                                    + (out.late ? " - given up, not judged: " + again + " to plan them again" : "") + "."
       : plan.ends ? " Both ends planned in detail (leaving " + fmtDist(plan.ends.dep.km * 1000, 1)
                      + (plan.ends.arr ? ", arriving " + fmtDist(plan.ends.arr.km * 1000, 1) : "") + ") on the chart alone: "
-                     + "the vessels not under way are laid round, and each section's end held off them, as it is sent." : ""));
+                     + "the vessels not under way are laid round, and each section's end held off them, as it is sent." : "";
+    plan.said = passageSummary(plan) + plan.tail;
+    showBanner(plan.said);
     if(!endsBad) passagePreRead = preReadFirstSection(plan);
   }catch(e){ if(run.by) yielded(null); else showBanner("Passage NOT planned: " + ((e && e.message) || e) + "."); }
   finally{
@@ -23655,13 +23690,376 @@ const PASSAGE_ONGOING = ["running", "holding", "at_port", "diverting", "diverted
 const PASSAGE_LOG_MS = 5 * 60 * 1000;          // client:passage_progress this often while she sails one, and at each new section
 let sailBusy = false, sailTriedAt = 0, sailSaid = null;
 let passageLogged = null;                      // the last client:passage_progress {at, id, sec, sent, made}; null: post at the next tick
+// ── THE FORECAST ALONG A PASSAGE (2026-12-28) ────────────────────────────────────────────────────────────────────
+// The operator: "Start step 2" - the second of the two steps he was offered for the weather: "Put the forecast along a
+// passage. Show wind and sea at each section's expected time, warn above limits you set, and allow for the wind in the
+// fuel." The timing, the limits and the words are static/js/passagewx.js; the console reads NOAA and works out the
+// leeway by the simulator's own law (asv_console.py fetch_wx_along, leeway_en); this is the page's part.
+//   READ ONCE A PLAN IS IN, for a start now (passageWxFrame -> passageWxPlan): after the plan's own banner, never
+//   before it, so a weather server that is slow delays no plan; then every WX.REREAD_MS while the plan is drawn and the
+//   page is on screen. Read again at Sail passage when it was read more than WX_SAIL_FRESH_MS ago, waited for
+//   WX_SAIL_WAIT_MS and no longer (sailWxCheck). And read every WX.REREAD_MS while she sails the passage or waits on
+//   it, from where she is (passageWxSail), by the supervising window alone.
+//   SHOWN on the Passage tab: one line, and a row a section - when she is expected in it, the wind, the sea. A section
+//   above a limit is marked there and on the chart (drawPassageWx).
+//   THE LIMITS (Wind limit kn, Sea limit m: this tab's, kept with the plan, off until set) WARN AND NEVER REFUSE. Above
+//   one, the plan's banner says so; Sail passage and Continue passage ask before they send anything, in the simulator
+//   too; and under way one banner says when a section ahead goes above one. Nothing is commanded.
+//   THE FUEL: passageJudge and sailFuelAt hand the weather's pieces to fuel.js passageFuel, which charges what the
+//   wind and sea cost her and never credits what they save. A leg that no longer arrives with the RTH reserve is
+//   refused as any such leg is - the one thing here that can stop a Sail or a Continue.
+//   NOT THE WAY HOME: a return sailed along a passage is judged as it always was. A way home refused is worse than a
+//   slow one, and the low-fuel monitor already reckons it in the set she feels where she is.
+// tests/passage_wx.js
+const WX_ASK_MS = 40000;                       // an ask the console has not answered is given up (its own limit is 25 s)
+const WX_SAIL_WAIT_MS = 15000;                 // Sail passage waits this long for a forecast it reads again
+const WX_SAIL_FRESH_MS = 5 * 60 * 1000;        // ... and reads none again that was read this lately
+const WX_RETRY_MS = 5 * 60 * 1000;             // a read that failed, or left sections not read, is asked again after this
+let passageWx = null;                          // the forecast held for the passage SAILED: {id, at, t0, k0, rows, more, calm, hand, said}
+let passageWxRun = null;                       // the read in flight: {of: the plan, or the passage's id; done}
+let passageWxTried = {of: null, at: 0, why: ""};   // the last read that failed: what it was for, when, and why
+let passageWxOk = null;                        // what Sail passage went ahead over: {plan, keys}
+let passageWxShown = null;                     // what the Passage tab's forecast shows, written only on a change
+let sailWxBusy = false;
+/** The operator's limits: {wind: knots or null, sea: meters or null} - null is off, and so is a value no plan holds. */
+function wxLimits(){
+  return {wind: windLimitOf(mission && mission.wind_limit_kn) ?? null, sea: seaLimitOf(mission && mission.sea_limit_m) ?? null};
+}
+/** How an order over the ground is held at the passage's speed (fuel.js legRun's `sog`), or null where the speed is one
+ *  through the water - as the way home's fuel asks it (fuelHomeNeed). */
+function passageSog(){
+  const key = roleSpeed("transit");
+  return (V.SPEED_KN[key] && isSogKey(key)) ? sogLimitsKn() : null;
+}
+/**
+ * ASK THE CONSOLE for the forecast along `sections` from section `k0`, with `firstM` meters to that section's end (null:
+ * the whole of it), at `kn`, for a start now: {at, t0, k0, rows, more, calm, hand}, or {error} in words. Never throws.
+ * Asked a second time when the console answered with sections it had not read yet: what it had read is kept there, so
+ * the second ask waits only for the rest. Both asks end within WX_ASK_MS of the first.
+ */
+async function passageWxAsk(sections, k0, firstM, kn){
+  const t0 = Date.now(), q = wxSamples(sections, k0, firstM, t0 / 1000, kn);
+  if(!q.samples.length) return {error: "there is no section to read it for"};
+  const url = "/api/wx/along?" + wxQuery(q.samples, kn);
+  let ans = null, why = "";
+  for(let round = 0; round < 2; round++){
+    const left = WX_ASK_MS - (Date.now() - t0);
+    if(left <= 0) break;
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = setTimeout(() => { if(ac) ac.abort(); }, left);
+    try{
+      const res = await fetch(url, ac ? {signal: ac.signal} : undefined);
+      const j = await res.json().catch(() => null);
+      if(!res.ok || !j || !Array.isArray(j.rows)){
+        why = (j && typeof j.error === "string" && j.error) || ("the console answered " + res.status); break; }
+      ans = j;
+      if(!j.rows.some(r => r && r.late)) break;
+    }catch(e){
+      why = ac && ac.signal.aborted ? "the console did not answer in " + Math.round(WX_ASK_MS / 1000) + " s" : String((e && e.message) || e);
+      break;
+    }finally{ clearTimeout(timer); }
+  }
+  if(!ans) return {error: why || "no answer"};
+  return {at: Date.now(), t0, k0, rows: wxRows(q.samples, ans), more: q.more, calm: !!ans.calm,
+          hand: Array.isArray(ans.hand) ? ans.hand.filter(x => typeof x === "string").slice(0, 8) : []};
+}
+/** The weather's pieces for each of a plan's fuel legs (fuel.js passageFuel's `wind`), or null with no forecast to
+ *  charge: none read, one older than WX.STALE_MS, or the simulator's weather off. A fuel leg is the sections up to the
+ *  next that ends at a port; where the sections do not make the plan's fuel legs, nothing is charged. */
+function planWind(plan){
+  const wx = plan && plan.wx, secs = plan && plan.sections;
+  if(!wx || !wx.rows || wx.calm || !secs || !secs.length || !plan.fuelLegs || Date.now() - wx.at > WX.STALE_MS) return null;
+  const legs = [];
+  for(let s = 0, s0 = 0; s < secs.length; s++){
+    if(secs[s].end !== "port" && s + 1 < secs.length) continue;
+    legs.push(wxPieces(secs, wx.rows, s0, s)); s0 = s + 1;
+  }
+  if(legs.length !== plan.fuelLegs.length) return null;
+  return legs.map((p, i) => wxLay(p, plan.fuelLegs[i].lengthM, "scale"));
+}
+/** A forecast read, for the record: its reach, its worst, what is above the limits. */
+function passageWxRecord(when, id, wx, extra){
+  const lim = wxLimits(), top = wxWorst(wx.rows), over = wxOver(wx.rows, lim.wind, lim.sea);
+  return {when, id: id || null, ok: true, k0: wx.k0, sections: wx.rows.length, more: wx.more,
+          read: wx.rows.filter(r => r.wind || r.sea).length, late: wx.rows.filter(r => r.late).length,
+          wind_kn: top.wind ? recNum(top.wind.wind.kn, 1) : null, wind_sec: top.wind ? top.wind.sec : null,
+          sea_m: top.sea ? recNum(top.sea.sea.hs, 2) : null, sea_sec: top.sea ? top.sea.sec : null,
+          wind_limit_kn: lim.wind, sea_limit_m: lim.sea, over: wxOverKeys(over), calm: wx.calm, hand: wx.hand,
+          ms: wx.at - wx.t0, ...(extra || {}), text: wxLine(wx, lim.wind, lim.sea, surgeWhen)};
+}
+/**
+ * READ THE FORECAST FOR THE PLAN DRAWN, for a start now, and judge the plan by it: its fuel again, and what is above
+ * the limits. One read at a time for a plan, the same promise to every asker. Resolves to the forecast, or null where
+ * it could not be read (passageWxTried says why) or the plan is no longer the one drawn. `mode`: "first" says the plan
+ * again with its forecast; "again" (the same plan, read again later) says it only where something changed - a section
+ * newly above a limit, a leg's fuel newly short or no longer short; "sail" says nothing (sailWxCheck does).
+ */
+function passageWxPlan(plan, mode){
+  if(passageWxRun && passageWxRun.of === plan) return passageWxRun.done;
+  const run = passageWxRun = {of: plan, done: null};
+  run.done = (async () => {
+    let wx;
+    try{ wx = await passageWxAsk(plan.sections, 0, null, plan.twKn); }
+    finally{ if(passageWxRun === run) passageWxRun = null; }
+    if(passage !== plan) return null;                    // edited, or sailed, while it was read: not this plan's any more
+    const lim = wxLimits(), model = plan.model || fuelModel();
+    const was = (plan.fuel || []).map(x => !!(x && x.ok));
+    if(wx.error){
+      passageWxTried = {of: plan, at: Date.now(), why: wx.error};
+      logClient("passage_wx", {when: "plan", ok: false, why: String(wx.error).slice(0, 200)});
+      // a forecast too old to charge by is let go: her fuel is still water's again, and the line says it was not read
+      if(plan.wx && Date.now() - plan.wx.at > WX.STALE_MS){ plan.wx = null; passageJudge(plan, model); }
+      if(mode === "first") flashNote("Passage: the forecast along it could not be read (" + wx.error + ") - her fuel is judged in "
+        + "still water. It is asked again in " + Math.round(WX_RETRY_MS / 60000) + " min, and at Sail passage.");
+      updateTransitPanel(); render();
+      return null;
+    }
+    const before = plan.wx ? wxOverKeys(wxOver(plan.wx.rows, lim.wind, lim.sea)) : [];
+    plan.wx = wx;
+    passageJudge(plan, model);
+    const over = wxOver(wx.rows, lim.wind, lim.sea), keys = wxOverKeys(over);
+    const now = (plan.fuel || []).map(x => !!(x && x.ok));
+    const nowShort = now.some((ok, k) => !ok && was[k]), changed = now.some((ok, k) => ok !== was[k]) || keys.some(k => !before.includes(k));
+    logClient("passage_wx", passageWxRecord("plan", null, wx, {
+      fuel_wind: (plan.fuel || []).map(x => x && x.wind != null ? recNum(x.wind, 1) : null), fuel_ok: (plan.fuel || []).map(x => x ? x.ok : null)}));
+    if(mode === "first" || (mode === "again" && changed))
+      passageWxSayPlan(plan, wxBanner(wx, lim.wind, lim.sea, surgeWhen, "leaving now")
+        + (nowShort ? " ⚠ NOT SAILABLE in this forecast: a leg no longer arrives with the " + reservePctSay(model) + " reserve." : ""));
+    updateTransitPanel(); render();
+    return wx;
+  })();
+  renderPassageWx();
+  return run.done;
+}
+/** A plan's forecast, said: in the plan's own banner while that is still the one standing (planPassageNow keeps its
+ *  words in `plan.said`), and in a note otherwise - the slot is one, and what has been raised since is not taken down
+ *  for a forecast. The Passage tab's line, the chart and Sail passage's question say it either way. */
+function passageWxSayPlan(plan, add){
+  const b = $("#encbanner");
+  if(b && b.style.display === "block" && plan.said && b.textContent === plan.said){
+    plan.said = passageSummary(plan) + (plan.tail || "") + add;
+    showBanner(plan.said);
+  } else flashNote("Passage planned." + add);
+}
+/**
+ * SAIL PASSAGE'S LOOK AT THE WEATHER, before anything is sent: true to go on, false when the Sail ends here (said).
+ * The forecast is read again for a start now unless it was read within WX_SAIL_FRESH_MS, and waited for no longer than
+ * WX_SAIL_WAIT_MS: a Sail is not held for a weather server. Then the plan's own refusal is asked again, since the read
+ * judged its fuel again; and above a limit the operator is asked, in the simulator too. A stop pressed, or the line
+ * edited, while any of that stands ends the Sail.
+ */
+async function sailWxCheck(plan){
+  if(sailWxBusy) return false;
+  sailWxBusy = true; updateSailButton();
+  const stopAt = routeStopGen;
+  const gone = (during) => {
+    if(routeStopGen !== stopAt){
+      showBanner("Passage NOT sailed: " + (routeStopName || "a stop") + " was pressed while " + during + ". Nothing was sent.");
+      logClient("plan_withdrawn", {what: "Sail passage", by: routeStopName});
+      return true;
+    }
+    if(passage !== plan){ showBanner("Passage NOT sailed: it was planned again, or its line edited, while " + during + ". Nothing was sent."); return true; }
+    return false;
+  };
+  try{
+    if(!plan.wx || Date.now() - plan.wx.at > WX_SAIL_FRESH_MS){
+      flashNote("Passage: reading the forecast along it for a start now…");
+      let timer = null;
+      await Promise.race([passageWxPlan(plan, "sail").catch(() => null), new Promise(r => { timer = setTimeout(r, WX_SAIL_WAIT_MS); })]);
+      clearTimeout(timer);
+      if(gone("the forecast along it was read")) return false;
+    }
+    // (one too old to charge her fuel by is let go: still water, and said)
+    if(plan.wx && Date.now() - plan.wx.at > WX.STALE_MS){ plan.wx = null; passageJudge(plan, plan.model || fuelModel()); }
+    if(!plan.wx) flashNote("Passage: the forecast along it could not be read"
+      + (passageWxTried.of === plan && passageWxTried.why ? " (" + passageWxTried.why + ")" : " in " + Math.round(WX_SAIL_WAIT_MS / 1000) + " s")
+      + " - her fuel is judged in still water, and no limit is checked. It is read again as she sails.");
+    let why = sailRefusal(plan);
+    if(why){ showBanner("Passage NOT sailed: " + why + "."); return false; }
+    const lim = wxLimits(), over = plan.wx ? wxOver(plan.wx.rows, lim.wind, lim.sea) : [];
+    if(over.length){
+      const what = wxOverSay(over, lim.wind, lim.sea, surgeWhen);
+      const yes = await guiConfirm("Sail the passage", "The forecast along it is above your limits: " + what + ". Sail it anyway?", {always: true});
+      logClient("passage_wx", {when: "sail", ok: true, asked: true, sailed: !!yes, over: wxOverKeys(over), text: what});
+      if(!yes){ flashNote("Passage not sailed: the forecast along it is above your limits. Nothing was sent."); return false; }
+      if(gone("the question stood")) return false;
+      why = sailRefusal(plan);                           // (a question can stand for minutes: she may be disarmed since)
+      if(why){ showBanner("Passage NOT sailed: " + why + "."); return false; }
+    }
+    passageWxOk = {plan, keys: wxOverKeys(over)};
+    return true;
+  }finally{ sailWxBusy = false; updateSailButton(); }
+}
+/** The plan's forecast goes with the passage sailed from it: what was read for the plan is the passage's own until it
+ *  is read again from where she is, and what Sail passage went ahead over is not said again. */
+function sailWxCarry(P, plan){
+  if(plan && plan.wx) passageWx = {id: P.id, ...plan.wx, said: passageWxOk && passageWxOk.plan === plan ? passageWxOk.keys.slice() : []};
+}
+/** WHAT SHE SAILED ON, in the record once her first section is sent: the forecast the Sail went ahead with, what it puts
+ *  above the limits, and whether the operator was asked first - or that none was read, and why. It is written after the
+ *  command because the question's own record (sailWxCheck) may not be kept: while a simulator's boat lies idle at home
+ *  the recorder is quiet, and it keeps nothing the page says until she is commanded. */
+function passageWxSailed(P, plan){
+  const wx = passageWx && passageWx.id === P.id ? passageWx : null;
+  logClient("passage_wx", wx ? passageWxRecord("sailed", P.id, wx, {asked: wx.said.length > 0})
+    : {when: "sailed", id: P.id, ok: false,
+       why: String((passageWxTried.of === plan && passageWxTried.why) || "not read in " + Math.round(WX_SAIL_WAIT_MS / 1000) + " s").slice(0, 200)});
+}
+/** Where a sailed passage's forecast starts: {k, m} - the section she is in, or goes on with, and the meters from her
+ *  to its end. Null with no fix, or when there is no section left. */
+function sailWxFrom(P){
+  if(!asv || !P || !Array.isArray(P.sections)) return null;
+  const run = P.state === "running", bo = run ? null : P.breakoff;
+  const k = run ? Math.max(0, Math.min(+P.sec || 0, P.sections.length - 1)) : bo ? bo.sec : P.sent + 1;
+  if(!(k >= 0 && k < P.sections.length)) return null;
+  const c = P.sections[k];
+  return {k, m: run ? sailRestM(c, asv) : bo ? distTo(asv, bo.at) + sailRestM(c, bo.at) : distTo(asv, c.from) + c.lengthM};
+}
+/** The weather's pieces for her way of `L` meters to the next port, through sections `k` to `j` (fuel.js passageFuel's
+ *  `wind`), or null: no forecast held for this passage, one too old to charge by, a way home, or the weather off.
+ *  `firstM`: of section `k` only its last `firstM` meters are still to sail (wxPieces). */
+function sailWind(P, k, j, L, firstM){
+  const wx = passageWx;
+  if(!wx || !P || wx.id !== P.id || wx.calm || P.kind === "rth" || Date.now() - wx.at > WX.STALE_MS) return null;
+  return wxLay(wxPieces(P.sections, wx.rows, k, j, firstM), L, "end");
+}
+/** What the forecast held for a sailed passage puts above the operator's limits, in words, or "": none held for it,
+ *  one too old to go by (WX.STALE_MS), or nothing above them. Continue passage's question. */
+function sailWxAhead(P){
+  const wx = passageWx;
+  if(!wx || !P || wx.id !== P.id || Date.now() - wx.at > WX.STALE_MS) return "";
+  const lim = wxLimits();
+  return wxOverSay(wxOver(wx.rows, lim.wind, lim.sea), lim.wind, lim.sea, surgeWhen);
+}
+/** What is above the limits in the forecast held for the passage sailed, said ONCE for each section and limit: one
+ *  banner when there is something new. Asked after a read, and after a change of the limits. */
+function passageWxSay(P){
+  const wx = passageWx;
+  if(!wx || !P || wx.id !== P.id) return;
+  const lim = wxLimits(), over = wxOver(wx.rows, lim.wind, lim.sea), keys = wxOverKeys(over);
+  const fresh = keys.filter(k => !wx.said.includes(k));
+  wx.said = keys;
+  if(!fresh.length) return;
+  const what = wxOverSay(over, lim.wind, lim.sea, surgeWhen);
+  sayUnlessAlarm("PASSAGE: THE FORECAST AHEAD IS ABOVE YOUR LIMITS - " + what + ". Nothing is commanded: she sails on unless you hold or divert her.");
+  logClient("passage_wx", {when: "ahead", id: P.id, ok: true, over: keys, fresh, text: what});
+}
+/** The forecast for the passage SAILED, read from where she is when none is held or the one held is WX.REREAD_MS old
+ *  (WX_RETRY_MS where it failed or left sections not read). One read at a time. */
+function passageWxSail(P){
+  const now = Date.now(), held = passageWx && passageWx.id === P.id ? passageWx : null;
+  if(passageWxRun) return;
+  if(held && now - held.at < (held.rows.some(r => r.late) ? WX_RETRY_MS : WX.REREAD_MS)) return;
+  if(passageWxTried.of === P.id && now - passageWxTried.at < WX_RETRY_MS) return;
+  const from = sailWxFrom(P);
+  if(!from) return;
+  const run = passageWxRun = {of: P.id, done: null};
+  run.done = (async () => {
+    let wx;
+    try{ wx = await passageWxAsk(P.sections, from.k, from.m, +P.kn > 0 ? +P.kn : V.SPEED_KN[roleSpeed("transit")]); }
+    finally{ if(passageWxRun === run) passageWxRun = null; }
+    if(!mission.passage || mission.passage.id !== P.id) return;       // dropped, or another passage, while it was read
+    if(wx.error){
+      passageWxTried = {of: P.id, at: Date.now(), why: wx.error};
+      logClient("passage_wx", {when: "under way", id: P.id, ok: false, why: String(wx.error).slice(0, 200)});
+      updateTransitPanel();
+      return;
+    }
+    // (what was said before is not said again: the read before this one's, which carries what Sail passage went ahead over)
+    passageWx = {id: P.id, ...wx, said: held ? held.said : []};
+    logClient("passage_wx", passageWxRecord("under way", P.id, wx));
+    passageWxSay(mission.passage);
+    updateTransitPanel(); render();
+  })().catch(e => { console.error("[asv] the passage's forecast failed:", e); });
+  renderPassageWx();
+}
+/** On every frame: the forecast for the passage sailed (the supervising window's alone), or for the plan drawn - read
+ *  when the plan has none, and again every WX.REREAD_MS while this page is on screen. */
+function passageWxFrame(){
+  const P = mission && mission.passage, now = Date.now();
+  if(P && P.kind !== "rth" && PASSAGE_ONGOING.includes(P.state)){ if(supervising()) passageWxSail(P); return; }
+  const plan = passage;
+  if(!plan || !plan.sections || !plan.sections.length || passageWxRun || passageBusy || sailBusy || sailWxBusy) return;
+  if(passageWxTried.of === plan && now - passageWxTried.at < WX_RETRY_MS) return;
+  const wx = plan.wx;
+  if(wx && (now - wx.at < (wx.rows.some(r => r.late) ? WX_RETRY_MS : WX.REREAD_MS) || document.visibilityState === "hidden")) return;
+  passageWxPlan(plan, wx ? "again" : "first").catch(e => { console.error("[asv] the plan's forecast failed:", e); });
+}
+/** The forecast the Passage tab shows: the passage sailed's, else the plan drawn's; null with neither. */
+function passageWxNow(){
+  const P = mission && mission.passage;
+  if(P && PASSAGE_ONGOING.includes(P.state)) return passageWx && passageWx.id === P.id ? passageWx : null;
+  return passage && passage.wx ? passage.wx : null;
+}
+/** The Passage tab's forecast: its line, and a row a section. Written only when what it shows has changed. */
+function renderPassageWx(){
+  const line = $("#ps_wx_st"), box = $("#ps_wx");
+  if(!line || !box) return;
+  const wx = passageWxNow(), lim = wxLimits(), P = mission && mission.passage;
+  const sailed = !!(P && PASSAGE_ONGOING.includes(P.state)), of = sailed ? P.id : passage;
+  const reading = !!passageWxRun && !!of && passageWxRun.of === of;
+  const tried = !wx && !!of && passageWxTried.of === of ? passageWxTried.why : "";
+  const say = wx ? wxLine(wx, lim.wind, lim.sea, surgeWhen) + (reading ? " · reading again…" : "")
+            : reading ? "forecast: reading…" : tried ? "forecast: NOT read - " + tried : "";
+  const over = wx ? wxOver(wx.rows, lim.wind, lim.sea) : [];
+  const rows = !wx ? "" : wx.rows.map(r => {
+    const o = over.find(x => x.row === r);
+    const tip = [r.wind ? "Wind: " + r.wind.by : "", r.sea ? "Sea: " + r.sea.by : "", r.why].filter(Boolean).join("\n");
+    return "<tr" + (o ? ' class="over"' : "") + ' title="' + rocEsc(tip) + '"><td>' + (r.sec + 1) + "</td><td>" + rocEsc(surgeWhen(r.t))
+      + "</td><td" + (o && o.wind ? ' class="hi"' : "") + ">" + rocEsc(wxWindSay(r.wind)) + "</td><td" + (o && o.sea ? ' class="hi"' : "") + ">"
+      + rocEsc(wxSeaSay(r.sea)) + "</td></tr>";
+  }).join("");
+  const key = say + "\u0001" + rows;
+  if(key === passageWxShown) return;
+  passageWxShown = key;
+  line.textContent = say;
+  line.classList.toggle("warn", over.length > 0);
+  box.innerHTML = rows ? "<table><thead><tr><th>#</th><th>there</th><th>wind</th><th>sea</th></tr></thead><tbody>" + rows + "</tbody></table>" : "";
+  box.style.display = rows ? "" : "none";
+}
+/** On the chart: each section the forecast puts above a limit, marked at the place it was read for with what is above
+ *  it there - the plan drawn's, or the passage sailed's. */
+function drawPassageWx(toScreen){
+  const wx = passageWxNow();
+  if(!wx) return;
+  const lim = wxLimits(), over = wxOver(wx.rows, lim.wind, lim.sea);
+  if(!over.length) return;
+  ctx.save();
+  ctx.font = "bold 11px Consolas,monospace";
+  for(const o of over){
+    const s = toScreen(o.row.lat, o.row.lon);
+    ctx.beginPath(); ctx.moveTo(s.x, s.y - 8); ctx.lineTo(s.x + 7, s.y + 5); ctx.lineTo(s.x - 7, s.y + 5); ctx.closePath();
+    ctx.fillStyle = "#ffb020"; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#0a141c"; ctx.stroke();
+    ctx.fillStyle = "#ffb020";
+    fillHaloed([o.wind ? Math.round(o.row.wind.kn) + " kn" : "", o.sea ? o.row.sea.hs.toFixed(1) + " m" : ""].filter(Boolean).join(" · "), s.x + 10, s.y + 4);
+  }
+  ctx.restore();
+}
+/** THE LIMITS (the Passage tab's Wind limit kn and Sea limit m): one writer, saved with the plan. A value the plan
+ *  cannot hold is refused and the field put back; a blank is off. What is held is judged again at once. */
+function setWxLimits(){
+  const wEl = $("#ps_wind_lim"), sEl = $("#ps_sea_lim");
+  const w = windLimitOf(wEl.value), s = seaLimitOf(sEl.value);
+  if(w === undefined || s === undefined){
+    wEl.value = windLimitOf(mission.wind_limit_kn) ?? ""; sEl.value = seaLimitOf(mission.sea_limit_m) ?? "";
+    flashNote(w === undefined ? "Wind limit refused: it is knots from " + WX.WIND_MIN_KN + " to " + WX.WIND_MAX_KN + " (blank is off) - nothing was changed."
+                              : "Sea limit refused: it is meters from " + WX.SEA_MIN_M + " to " + WX.SEA_MAX_M + " (blank is off) - nothing was changed.");
+    return;
+  }
+  mission.wind_limit_kn = w; mission.sea_limit_m = s;
+  wEl.value = w ?? ""; sEl.value = s ?? "";
+  saveMission();
+  if(mission.passage) passageWxSay(mission.passage);
+  renderPassageWx(); render();
+}
 /** The transit panel's Sail passage and its line - on every frame too (applyCmdState), as Follow is: arming her, or the
  *  passage moving on, changes them without the line being touched. */
 function updateSailButton(){
   const sb = $("#tr_sail"), ss = $("#tr_sail_st"), swhy = passage ? sailRefusal(passage) : null;
   if(sb){
-    sb.disabled = !passage || !!swhy || sailBusy || passageBusy;
-    sb.textContent = sailBusy ? "Sailing…" : "Sail passage";
+    sb.disabled = !passage || !!swhy || sailBusy || sailWxBusy || passageBusy;
+    sb.textContent = sailBusy || sailWxBusy ? "Sailing…" : "Sail passage";
     sb.dataset.why = swhy || "";
   }
   if(ss) ss.textContent = mission && mission.passage ? (mission.passage.kind === "rth" ? "" : "passage: ") + sailLine(mission.passage)
@@ -23686,8 +24084,16 @@ function sailRefusal(plan){
   if(plan.legs.some(g => g.error)) return "part of it could not be planned";
   if(!plan.sections || !plan.sections.length) return "it could not be cut into sections";
   const short = (plan.fuelLegs || []).findIndex((fl, k) => !plan.fuel || !plan.fuel[k] || !plan.fuel[k].ok);
-  if(short >= 0) return passageName(plan.fuelLegs[short].from) + " to " + passageName(plan.fuelLegs[short].to)
-    + " does not arrive with " + reservePctSay(plan.model) + " of the tank - make a point before it a fuel stop";
+  if(short >= 0){
+    // (short by the forecast's weather alone - she would arrive in still water - is said so: it may ease, and a fuel
+    //  stop is not the only answer)
+    const x = plan.fuel && plan.fuel[short], m = plan.model;
+    const byWx = !!(x && m && x.wind > 0 && x.arrive + x.wind >= m.floor + m.reserve);
+    return passageName(plan.fuelLegs[short].from) + " to " + passageName(plan.fuelLegs[short].to)
+      + " does not arrive with " + reservePctSay(plan.model) + " of the tank"
+      + (byWx ? " in the forecast's wind and sea, which cost her " + fuelFmt(m, x.wind) : "")
+      + " - make a point before it a fuel stop" + (byWx ? ", or sail when it eases" : "");
+  }
   if(!asv) return "she has no position fix";
   if(plan.points[0].t !== 0 || distTo(asv, plan.points[0]) > 1000)
     return "it was planned from somewhere she no longer is - plan it again from her position";
@@ -23852,6 +24258,8 @@ async function sailPassage(opts){
   const missionAt = Date.now();                  // a new mission's history opens here, at the press (newMission)
   const why = sailRefusal(passage);
   if(why){ showBanner("Passage NOT sailed: " + why + "."); return; }
+  // THE FORECAST ALONG IT, for a start now: read again, her fuel judged by it, and above a limit the operator asked
+  if(!await sailWxCheck(passage)) return;
   if(S.run === "running" && !(S.status || {}).holding
      && !await guiConfirm("Sail the passage", "She is under way on another plan. Sailing the passage replaces it.")) return;
   if(lockTransit) lockEnd("the passage replaces the lock transit");   // the gates back before its sections plan (2026-10-18 review)
@@ -23898,6 +24306,8 @@ async function sailPassage(opts){
     newMission(missionAt, "Sail passage");
     P.state = "running";
     mission.passage = P; saveMission();
+    sailWxCarry(P, passage);                     // the plan's forecast is the passage's, until it is read from where she is
+    passageWxSailed(P, passage);                 // ... and what she sailed on is in the record, now that she is commanded
     passage = null;                              // the plan is the passage now: drawn and said from it
     showBanner("PASSAGE UNDER WAY: section 1 of " + P.sections.length + " sent (" + r.route.length + " waypoints, planned at "
       + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next "
@@ -24083,13 +24493,16 @@ function sailFuelShort(P, k, bo){
   if(!asv) return null;
   const w = sailPortWalk(P, k, bo ? distTo(asv, bo.at) + sailRestM(P.sections[k], bo.at)
                                   : distTo(asv, P.sections[k].from) + P.sections[k].lengthM);
-  const f = sailFuelAt(P, w.L);
+  // (the forecast held for this passage is charged along the sections she has to sail - not along her way back to
+  //  where she left it, which no forecast was read for: sailWind)
+  const f = sailFuelAt(P, w.L, k, w.j, bo ? sailRestM(P.sections[k], bo.at) : null);
   if(!f || !f.x || f.ok) return null;                // no level reported: not held (as a survey's Continue)
   const {model, ovr, lv, low, x} = f, L = w.L, to = sailPortSay(P, w.j);
   return (ovr ? "too far for even a full " + (model.kind === "fuel" ? "tank" : "pack") + " (" + fuelFmt(model, lv)
                 + " - the energy override is on, so her level is not read): "
               : "refuel first: " + fuelFmt(model, lv) + " aboard, and ") + to + " is " + fmtDist(L) + " on - she needs "
     + fuelFmt(model, x[0].used + model.floor + (low ? 0 : model.reserve))
+    + (x[0].wind > 0 ? " (" + fuelFmt(model, x[0].wind) + " of it for the forecast's wind and sea)" : "")
     + (low ? " just to get there" : " to arrive with " + reservePctSay(model) + " of the tank");
 }
 /** THE WALK TO THE NEXT PORT: from section k - `startM`, the meters of it still to go, however its caller measures them
@@ -24109,15 +24522,19 @@ function sailPortSay(P, j){
 }
 /** The fuel for `L` meters by the passage's own rule, from what is aboard: {model, ovr, lv, low, x, ok}, or null when no
  *  level is reported (not held). `ok`: it arrives with the RTH reserve - or, for A WAY HOME THE LOW-FUEL MONITOR SENT
- *  (`P.lowFuel`), above the floor (the monitor's rule). */
-function sailFuelAt(P, L){
+ *  (`P.lowFuel`), above the floor (the monitor's rule). `k`, `j`: the sections those meters end with, `k` the first
+ *  and `j` the last - the forecast held for the passage is charged along them (sailWind; `firstM` as wxPieces takes
+ *  it). Without them, still water. */
+function sailFuelAt(P, L, k, j, firstM){
   // UNDER THE ENERGY OVERRIDE judged from a FULL tank - what Plan passage assumes - not "no level, not held" (2026-11-10
   // review: the forced-full gauge had kept this refusal; reading no level under the override had dropped it, so the
   // tank rule held at Sail and not at Continue). A vessel that reports no level is still not held.
   const model = fuelModel(), ovr = !!(S && S.status && S.status.unlimited_energy);
   const lv = !model ? null : ovr ? model.full : energyLevel(model, S && S.status);
   if(!model || lv == null) return null;
-  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv, harborPlanned());
+  const wind = k == null ? null : sailWind(P, k, j, L, firstM);
+  const x = passageFuel(model, [{lengthM: L}], P.kn || V.SPEED_KN[roleSpeed("transit")], lv, harborPlanned(),
+                        wind ? [wind] : null, passageSog());
   const low = P.lowFuel === true;
   return {model, ovr, lv, low, x, ok: !x ? null : low ? x[0].arrive >= model.floor : x[0].ok};
 }
@@ -24141,8 +24558,13 @@ async function continuePassage(){
   const why = continueRefusal(P);
   if(why){ flashNote("Continue passage: " + why + "."); return; }
   const bo = P.breakoff, k = bo ? bo.sec : P.sent + 1;
-  if(!await guiConfirm("Continue the passage", bo ? "Route her back to where she left the passage (section " + (k + 1)
-      + "), and sail on from there?" : "Plan section " + (k + 1) + " of " + P.sections.length + " from where she is, and sail it?")) return;
+  // (the forecast held for it puts a section ahead above a limit: said in the question, and asked in the simulator too)
+  const ahead = sailWxAhead(P);
+  const yes = await guiConfirm("Continue the passage", (bo ? "Route her back to where she left the passage (section " + (k + 1)
+      + "), and sail on from there?" : "Plan section " + (k + 1) + " of " + P.sections.length + " from where she is, and sail it?")
+      + (ahead ? " The forecast ahead is above your limits: " + ahead + ". Continue anyway?" : ""), ahead ? {always: true} : undefined);
+  if(ahead) logClient("passage_wx", {when: "continue", id: P.id, ok: true, asked: true, sailed: !!yes, text: ahead});
+  if(!yes) return;
   await continueSend(P, false);
 }
 /** Continue passage's send: the section she goes on with, from where she is. `auto`: at the end of a Go-To given while she
@@ -24272,7 +24694,9 @@ function passageProgress(P, now){
     const left = aboard == null ? null : aboard + unsent;
     const made = left == null ? null : Math.max(0, total - left);
     const walk = sailPortWalk(P, k, aboard == null ? 0 : aboard);
-    const fu = aboard == null ? null : sailFuelAt(P, walk.L);
+    // (her fuel to the next port with the forecast charged, from the section she is in: the sections behind her fall
+    //  off the start of what she has left - wxLay)
+    const fu = aboard == null ? null : sailFuelAt(P, walk.L, Math.max(0, Math.min(+P.sec || 0, walk.j)), walk.j, null);
     const span = last && last.sent === P.sent && last.made != null && made != null ? (t - last.at) / 1000 : 0;
     const madeKn = span > 0 ? (made - last.made) / span / 0.514444 : null;
     const planKn = +P.kn > 0 ? +P.kn : null;
@@ -24288,6 +24712,7 @@ function passageProgress(P, now){
       eta_plan_s: left != null && planKn ? recNum(left / (planKn * 0.514444), 0) : null,
       fuel: fu ? recNum(fu.lv, 1) : null, fuel_port: fu && fu.x ? recNum(fu.x[0].arrive, 1) : null,
       fuel_ok: fu && fu.x ? fu.ok : null, override: !!st.unlimited_energy,
+      fuel_wind: fu && fu.x && fu.x[0].wind != null ? recNum(fu.x[0].wind, 1) : null,
       fuel_route_end: memo ? recNum(memo.levelEnd, 1) : null,
       text: sailLine(P) + (toEnd && toEnd !== "--" ? " · route aboard to its end " + toEnd : "")
             + (fuelTxt && fuelTxt !== "--" ? " · fuel " + fuelTxt : "")};
@@ -30140,6 +30565,8 @@ function setEndWait(){
   saveMission();
 }
 $("#c_endwait").onchange = setEndWait;
+$("#ps_wind_lim").onchange = setWxLimits;         // a passage's weather limits (the Passage tab; THE FORECAST ALONG A PASSAGE)
+$("#ps_sea_lim").onchange = setWxLimits;
 // MIN DEPTH — a routing floor for EVERY behavior, edited under the Path planning card's Route rules (#sp_mindepth; the
 // command bar's copy went 2026-10-13). Same shape as setBuffer above, and for the same reason: one writer, persisted,
 // and the shared model rebuilt so Go-To / RTH / search / survey all re-route live.
@@ -36501,7 +36928,7 @@ async function resetMission(){
   mission = {waypoints: [], lines: [], arrival_radius_m: hullRadiusM("arrival"), approach_radius_m: hullRadiusM("approach"),
              arrival_radius_set: false, approach_radius_set: false,      // the vessel's own, and they follow her
              speed: "survey", completion: "rth", buffer_m: 3, no_wake_kn: NO_WAKE_DEFAULT_KN, harbor_kn: null, harbor_m: null, end_wait_min: 0,
-             reserve_pct: RESERVE.DEFAULT_PCT, surveys: []};
+             reserve_pct: RESERVE.DEFAULT_PCT, wind_limit_kn: null, sea_limit_m: null, surveys: []};
   boundary = []; boundaryClosed = false; boundaryHoles = [];
   // ... and the areas imported from a file (THE AREAS FROM A FILE), written before the reload
   areaList = null; areaPick = null; saveAreaList();
@@ -36727,6 +37154,7 @@ function onState(s){
   // the chart read ahead of her (step 3, 2026-10-11) - caught: a read is a convenience, never the frame's business
   try{ corridorAheadTick(s); }catch(e){ console.error(e); }
   try{ passageTick(s); }catch(e){ console.error(e); }      // the passage, sailed (2026-10-12)
+  try{ passageWxFrame(); }catch(e){ console.error(e); }    // ... and the forecast along it, read and read again (2026-12-28)
   try{ tileAutoTick(); }catch(e){ console.error(e); }      // Run all tiles: the next tile sent once she is home with the fuel for it
   try{ simBuoysTick(s); simBuoysShow(s); }catch(e){ console.error(e); }   // the simulator's drifting buoys (2026-12-04)
   // End-of-Plan RTH: the sim safely HOLDS at the last waypoint; the console chains the

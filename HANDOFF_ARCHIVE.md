@@ -18,6 +18,143 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE FORECAST ALONG A PASSAGE (step 2 of the weather)
+
+The operator, 2026-12-28: "Start step 2". The step as it was put to him, with step 1, when he asked whether a weather
+site's data could improve the simulator: "Put the forecast along a passage. Show wind and sea at each section's
+expected time, warn above limits you set, and allow for the wind in the fuel." It needed step 1's reader
+(`wx_forecast.py`, the entry below) and nothing else.
+
+**What the operator gets.** On the Passage tab, two settings kept with the plan, **Wind limit kn** and **Sea limit m**,
+blank (off) until set; a one-line forecast under the plan's status; and a row for each section with the time she is
+there, the wind and its gust, and the sea. Sections above a limit are counted on that line, marked in the rows and
+marked on the chart with an amber triangle and the figure. When the forecast is read it is also said with the plan, in
+the plan's banner while that banner still stands and in a note otherwise. The plan's own line says what the forecast
+costs her in fuel. **Sail passage** reads the forecast afresh, refuses as before if the fuel is short with the weather
+charged (saying when the weather alone is the cause), and asks first when the forecast is above a limit. **Continue
+passage** asks the same way. Under way the forecast is read again every 30 minutes from where she is, and one banner
+says when a section ahead is newly above a limit. Nothing is ever commanded by it.
+
+**The console's side** (`asv_console.py`). `GET /api/wx/along?kn=KN&pts=LAT,LON,EPOCH,COURSE:COURSE;...` is read by
+`_wx_along_query` (up to 48 places, 12 courses each, a time from an hour ago to 16 days ahead; a 400 with the reason
+otherwise) and answered by `fetch_wx_along`: a row a place in the order asked, each with the wind, the sea, who gives
+each (`by`), the leeway on each course asked (`lee`, m/s east and north), `why` and `late`; and for the whole answer
+`calm` (the simulator's weather is switched off) and `hand` (what is set by hand, laid over every row). Four places are
+read at once over every ask in hand (`_WX_ALONG_GATE`), an ask is answered within 25 s with the places not read marked
+late, and a place whose ask has gone is not read afterwards. What was read is kept by a reader of the passage's own
+(`WX_ALONG`, four asks' places), so the page's second ask is answered at once. A place with no wave forecast has the
+sea the simulator would make of the wind, marked `est`.
+
+**One law for her set, `leeway_en`.** The simulator's wind and wave drift was lifted out of `SimVcu.tick` into a
+function, unchanged, and the tick calls it. The forecast's rows call the same function with her heading the course and
+her speed the passage's, so what a plan allows for the weather is what the simulator then does to her. Checked in
+lockstep: 54 simulator runs gave identical track digests in step 1's tree and in this one.
+
+**The reader** (`wx_forecast.py`). A model whose forecast does not reach the time asked is said as that
+(`BeyondReach`, and `beyond` in `look`'s answer), never as a fault; any other refusal of the global models' server is
+given in its own words (`erddap_refusal`); and a reader is made with the number of reads it keeps (`keep`).
+
+**The page's side.** `static/js/passagewx.js` is pure: a limit as typed (`windLimitOf`, `seaLimitOf`), one sample a
+section (`wxSamples`: the middle of what she has left of it, at the middle of her time in it), the query (`wxQuery`),
+the answer laid on what was asked with nothing in it trusted to be a number (`wxRows`), what is above the limits
+(`wxOver`: strictly above; an estimated sea and a gust never), the weather's pieces along the sections and laid on a
+leg (`wxPieces`, `wxLay`), and the words. `static/js/fuel.js` `passageFuel(model, legs, twKn, level0, harbor, wind, sog)`
+charges each piece what it costs over still water (`windCharge`), cut where a harbor ring ends, and walks where she is
+down to the reserve through the pieces (`reachThrough`). With no `wind` handed in its answer is the old one, key for
+key. In `static/asv.html`: `passageWxAsk` (one ask, and one more for late rows, within 40 s), `planWind` and
+`passageJudge` (the plan's fuel), `passageLine` (the plan's line, with the charge), `passageWxPlan` (read once the plan
+is in, and again every 30 minutes while the page is on screen), `sailWxCheck` (Sail passage's look: read again unless
+read within 5 minutes, waited for 15 s and no longer), `sailWxCarry` and `passageWxSailed` (the plan's forecast goes
+with the passage, and is recorded), `sailWxFrom`, `sailWind` and `sailFuelAt` (under way), `passageWxSail` and
+`passageWxSay` (the read every 30 minutes by the window in charge, and its one banner), `passageWxFrame`,
+`renderPassageWx`, `drawPassageWx` and `setWxLimits`.
+
+**The record.** `client:passage_wx` at each read (`when`: plan, under way): the sections read and late, the strongest
+wind and highest sea and their sections, the limits, what is above them, each leg's charge and the line the tab showed.
+Each question put to the operator is one too (`sail`, `continue`, with `asked` and his answer), and each banner under
+way (`ahead`). Once her first section is sent there is one more, `sailed`: the forecast she sailed on, and whether he
+was asked. `client:passage_progress` gained `fuel_wind`, what the forecast costs her to the next port. Playback shows
+each as a row, by its rule for any record of the page's.
+
+**Decisions taken, each one line to change, and the operator's to change.**
+
+- *One sample a section*, at its middle, for the time she is expected there in still water at the passage's speed. No
+  current is counted and no wait at a fuel stop.
+- *At most 48 sections in one ask.* The rest are read as she nears them, and the tab says how many.
+- *The wind limit judges the sustained wind and the sea limit the significant wave height.* A gust is shown and not
+  judged. A sea estimated from the wind is shown as an estimate, charged, and not judged; it stays an estimate when
+  only its period or direction is set by hand.
+- *The weather is charged where it costs and never credited.* A following wind adds nothing and takes nothing off.
+- *Above a limit warns and asks. It never refuses.* A fuel leg left short of the RTH reserve is refused, as any is.
+- *A forecast that cannot be read blocks nothing.* Her fuel is judged in still water, no limit is checked, and it is
+  said. A forecast over 90 minutes old is no longer charged.
+- *A way home sailed along a passage is neither read nor charged*, and with the simulator's weather switched off the
+  forecast is shown and nothing is charged. Weather set by hand is laid over every sample and said.
+- *Only the window in charge reads for a sailed passage.* A far Go-To and a far survey, which sail a passage, get the
+  same look (up to 15 s more before they sail).
+- *At her top speed an order over the ground cannot be held*, so the weather there costs time, as it does through the
+  water. Below it, an order over the ground costs fuel and no time.
+
+**Proven by mutation.** 348 faults were seeded one at a time in sidecar copies of the tree, each suite first proven to
+pass there unmutated: 241 for `tests/passage_wx.js` (144 in the page, 27 in `static/js/fuel.js`, 70 in
+`static/js/passagewx.js`), 90 in `asv_console.py` for `tests/wx_along.py`, 12 in `wx_forecast.py` for
+`tests/wx_forecast.py` and 5 in the page for `tests/plan_save.js`. 345 are caught, each by a check that fails by name:
+339 by a check of the behavior, and six, all in how a sentence is put together, by the one exact list of words
+(`passage_wx.js` 17). The other three, all in the console's reading of the query, cannot change an answer. A place
+written with two numbers (`len(p) not in (2, 3, 4)`) raises an error that the same `except` answers with the same
+refusal. Without `math.isfinite(kn)` a speed that is not a number still fails `0 < kn <= 60`. And a pool of 48 workers
+in place of `WX_ALONG_WORKERS` reads no more at once, because `_WX_ALONG_GATE` is what limits the reads in hand. One
+fault in the walk to the reserve (`reachThrough` charging a piece she crosses whole at still water's burn) was caught
+by the list of words alone in the first full run, so check 7h was given a passage that crosses a whole piece, and it
+fails there by name.
+
+**Checked on a live page**, a simulator console run from the working copy with its page in a real browser, on a 74 km
+passage out of the default port. The tab showed the line and four rows from that night's forecast (wind to 28 kn, sea
+to 4.6 m). The two limits were saved with the plan and came back after a reload. The chart's marks were counted by
+their own color: 245 pixels with both limits set, 54 with a wind limit of 25 kn alone (one section over, one cell
+marked on the tab) and none with both cleared. Sail passage asked in the words above, Cancel sent nothing and said so,
+and Confirm sailed section 1 of 4. A reload under way read the forecast again from where she was, and what it found
+was said in a note, because an alarm held the banner.
+
+**What the live page showed, and what was changed for it.**
+
+- *The plan's banner does not stand.* A plan starts the chart read for its first section, and that read's status took
+  the banner's place 5 ms after the plan's sentence in two runs (`refreshNogo`) and 48 ms after in the third
+  (`scanChartInk`). The forecast, read seconds later, was said in a note each time, as designed for a banner that has
+  gone, and a note stands 4 s. The tab's line, its rows and the chart's marks stood throughout. What did not stand was
+  the fuel's charge, which only the banner gave, so **the plan's line on the tab now says it** (`passageLine`:
+  "... · 3.3 L allowed for the forecast's wind and sea"; check 9d3). The plan's own sentence is displaced the same
+  way, and was before this step: it is in the History and the record, and seldom on the screen. Not changed.
+- *The Sail's question was not in the record.* The recorder is quiet once a simulator's boat has lain idle at home for
+  ten minutes, and it then keeps nothing the page posts until she is commanded. The question and its answer are posted
+  before the command. So `passageWxSailed` posts the forecast she sailed on, and whether the operator was asked, once
+  her first section is sent (check 12d). The same quiet drops a passage's planning records, as it always has.
+- *Seen and not fixed: a supervision stand-down outlives a Stop and a Reset.* The page of the test sat in a hidden
+  browser pane, so the console stood her down, rightly. After a Stop and a Reset the frame still carried
+  `supervisor_held`: `Engine._clear_supervisor_hold` says it is called by every path that abandons the run, and it is
+  called by `start` alone. The page puts its SUPERVISION LOST banner back on every frame while the frame carries it,
+  over whatever else is said, and a Sail passage or a Go-To does not clear it. It is no part of this step and wants a
+  fix and a suite of its own.
+
+**Every suite run by hand.** A fresh clone has no hook set, so every suite in `tests/` was run on this tree outside
+the hook, three at a time: 231 of 233 passed in 24 min. `watch_circles.js` 20, a timing check, took 4.3 s against its
+3 s under that load and 2.5 s alone; step 1's tree takes 2.7 s. `state_dir.py` 1b failed rightly: the new
+`tests/wx_along.py` made a folder that its crash report did not remove. The crash report removes it now, and both
+suites pass. The suites that read the files touched after that run, those two and the ones that read these notes, were
+run again and pass. The documents were rebuilt in the clone first, and `tests/docs_valid.py`, `tests/manual_form.js`,
+`tests/spelling.js` and `tests/ask_manuals.py` passed on them.
+
+**Also corrected.** The technical manual's table of constants gave `TILING.MAX_TILES` as 100. The code has had 200
+since 2026-12-25, and the table says 200 now. Nothing else of that entry was touched.
+
+**Where it is.** On the branch `feat/passage-forecast`, cut from `feat/forecast-weather` at `97ff230`. Neither branch is
+merged to master. The work was done in a clone on drive C:, because the project's drive is failing (the entry below).
+
+**Not done.** The times are still water's: a current is not counted in when she is in a section, though the fuel's
+own current allowance is unchanged. Each source reaches only so far ahead, and the console asks none past 16 days;
+past a source's last hour a section says that no forecast reaches that time yet. Nothing here has been tried on the
+water.
+
 ## 2026-12-28 — WHAT NO BUOY REPORTS IS NOAA'S FORECAST FOR THE HOUR
 
 The operator: "Can the data from Windy.com be used to enhance and improve the environmental data used on the

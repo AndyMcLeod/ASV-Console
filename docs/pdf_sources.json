@@ -5,7 +5,7 @@
   },
   "asv-simulator-operations-manual.pdf": {
     "from": "asv-simulator-operations-manual.docx",
-    "content_sha256": "e3bb6c093d7b971976493df64fe54cf27aacc2fda65ab32d26326f8d7e4d3e5b"
+    "content_sha256": "c0d735d7e790eb302036412811dc8024ba0c5a35109655104df867b5be0b70a3"
   },
   "asv-simulator-quick-start-one-page.pdf": {
     "from": "asv-simulator-quick-start-one-page.docx",
@@ -17,6 +17,6 @@
   },
   "asv-simulator-technical-manual.pdf": {
     "from": "asv-simulator-technical-manual.docx",
-    "content_sha256": "3f0e9d0c3e421b7fe94b853cf56c49b843eda7f087c0008a9e7f974515d10e0d"
+    "content_sha256": "e4ffe723ac9e5ff9c385ddb7457677f584297e89be58262e6666c0d112bb61e2"
   }
 }

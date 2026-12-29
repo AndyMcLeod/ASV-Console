@@ -142,6 +142,7 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   const { noWakeKnOf, NO_WAKE_DEFAULT_KN } = require("../static/js/speedzones.js");   // its No-wake speed and resetMission's (2026-11-20): the REAL ones
   const { harborKnOf, harborMOf } = require("../static/js/speedzones.js");   // its harbor speed and radius (2026-12-13): the REAL ones
   const { RESERVE, reservePctOf } = require("../static/js/fuel.js");         // its RTH reserve (2026-12-28): the REAL ones
+  const { windLimitOf, seaLimitOf } = require("../static/js/passagewx.js");  // a passage's weather limits (2026-12-28): the REAL ones
   let reserveSet = null; const reserveShown = () => {};                      // the field and its note: tests/rth_reserve.js
   const pels = {}, $ = (sel) => pels[sel] || (pels[sel] = { value: 0, style: {} }), V = {}, nogo = {};
   const SPEED_ROLES = eval((H.match(/^const SPEED_ROLES = (\[[^\]]*\]);/m) || [])[1]);     // the page's own three
@@ -309,6 +310,21 @@ console.log("Saving the plan - against a revision, one at a time, and said when 
   check("5b3. a plan's load shows its speeds on their fields: the three it was saved with; an old plan's one speed for each "
         + "role it has none for; and the survey speed's name for a plan with none at all",
         () => sp5.join(" ") === "6/4/7 5/3/5 survey/survey/survey", () => "transit/turn/survey as shown: " + sp5.join(" "));
+
+  // 5b4. ... AND A PASSAGE'S WEATHER LIMITS (2026-12-28, the forecast along a passage): a load takes the plan's Wind limit
+  // and Sea limit as the plan holds them and shows them on their two fields, blank for off. A plan saved before them,
+  // or one holding what no plan can, has both OFF: no limit is ever made up.
+  const limitsOf = async (plan) => { await load(plan); const shown = (id) => (pels[id] ? pels[id].value : "not written");      // (a field never written is said by name)
+    return [mission.wind_limit_kn, mission.sea_limit_m, shown("#ps_wind_lim"), shown("#ps_sea_lim")]; };
+  const lim5 = [await limitsOf({ waypoints: [], lines: [], wind_limit_kn: 20, sea_limit_m: 1.5 }),
+                await limitsOf({ waypoints: [], lines: [], wind_limit_kn: 20.5, sea_limit_m: null }),
+                await limitsOf({ waypoints: [], lines: [] }),
+                await limitsOf({ waypoints: [], lines: [], wind_limit_kn: 400, sea_limit_m: "high" })];
+  check("5b4. a plan's load takes a passage's weather limits and shows them on their fields: both as saved; a half knot "
+        + "rounded up and a limit that is off shown blank; and both OFF for a plan saved before them or holding what no "
+        + "plan can",
+        () => JSON.stringify(lim5) === JSON.stringify([[20, 1.5, 20, 1.5], [21, null, 21, ""], [null, null, "", ""], [null, null, "", ""]]),
+        () => JSON.stringify(lim5));
 
   // 5c. THE AREA'S HOLES RIDE THE PLAN (2026-12-11, step 6 of the outstanding list; the operator's call, "Cut lines at
   // holes"): the save carries `boundary_holes` as the page holds them; a load takes them for a closed area - none for an

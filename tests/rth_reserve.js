@@ -176,6 +176,8 @@ const world = (o) => {
     "const saveMission = () => { w.saves++; if(!w.slow) w.console = mission.reserve_pct; };",
     "const boundaryActive = () => true, tileHomePct = (m) => 100 * (reserveFracOf(m) + (1 - reserveFracOf(m)) * 0.1);",
     "const harborPlanned = () => null, passageAlong = (plan, fl, m) => ({at: Math.round(m)}), updateTransitPanel = () => {}, render = () => { w.draws++; };",
+    // (no forecast is read for a plan in this world, so its fuel is still water's: tests/passage_wx.js)
+    "const planWind = () => null, passageSog = () => null;",
     ...FNS.map(grab),
     "return {fuelPillLine, setReserve, reservePctNow, reserveAsk, reserveShown, reserveFollows, fuelTick, fuelModel, passageJudge,",
     "  st: () => ({mission, reserveSet, fuelRth, fuelNow, passage}), set: (k, v) => { eval(k + ' = v'); }};",

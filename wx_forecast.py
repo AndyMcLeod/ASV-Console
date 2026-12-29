@@ -76,6 +76,10 @@ class ForecastError(ValueError):
     """An answer that is not what it should be. The text is shown to the operator."""
 
 
+class BeyondReach(ForecastError):
+    """The time asked is later than the model's last forecast hour. Not a fault: no forecast reaches that far yet."""
+
+
 def _num(v, low, high):
     """`v` as a float when it is a finite number within [low, high], else None. (json.loads accepts NaN and Infinity,
     and True is an int to Python.)"""
@@ -233,6 +237,20 @@ def parse_erddap(docs, names):
     return out
 
 
+def erddap_refusal(e):
+    """An HTTP refusal from ERDDAP (a urllib HTTPError) as a ForecastError in the server's own words - or BeyondReach
+    where it says the time asked is past the end of the dataset's time axis, which is how a model that does not
+    forecast that far ahead answers ("... is greater than the axis maximum=...")."""
+    try:
+        body = e.read(4000).decode("utf-8", "replace")
+    except Exception:                                    # noqa: BLE001 - a refusal with no body is still a refusal
+        body = ""
+    if e.code == 404 and "axis maximum" in body:
+        return BeyondReach("no forecast reaches that time yet")
+    said = re.search(r'message="([^"\\]{1,200})', body)
+    return ForecastError("HTTP %d%s" % (e.code, ": " + said.group(1).strip() if said else ""))
+
+
 def _corners(nodes, t, south, west, fy, fx):
     """The square's four points at one time as [(weight, values)], or None unless every one is there."""
     out = []
@@ -292,8 +310,8 @@ class Forecast:
     """NOAA's forecast at a place and time. `get(url, timeout)` returns a page's text and raises on failure, as
     urllib does. Every page read is kept for a while, so a poll each ten minutes does not fetch each ten minutes."""
 
-    def __init__(self, get, clock=time.time):
-        self._get, self._clock = get, clock
+    def __init__(self, get, clock=time.time, keep=KEEP):
+        self._get, self._clock, self._max = get, clock, keep       # `keep`: the entries each cache holds
         self._lock = threading.Lock()
         self._kept = {"point": {}, "grid": {}, "global": {}}       # each {key: (read at, value)}
 
@@ -308,7 +326,7 @@ class Forecast:
         with self._lock:
             kept = self._kept[cache]
             kept[key] = (now, value)
-            while len(kept) > KEEP:
+            while len(kept) > self._max:
                 del kept[min(kept, key=lambda k: kept[k][0])]
         return value
 
@@ -353,8 +371,13 @@ class Forecast:
         times, lats = (t0, t0 + step_s), (south, south + GLOBAL_STEP_DEG)
         lons = (west, (west + GLOBAL_STEP_DEG) % 360.0)
         urls = erddap_urls(dataset, names, times, lats, lons, depth)
-        nodes = self._keep("global", (dataset, south, west, t0), GRID_TTL_S,
-                           lambda: parse_erddap([self._json(u) for u in urls], names))
+
+        def read():
+            try:
+                return parse_erddap([self._json(u) for u in urls], names)
+            except urllib.error.HTTPError as e:
+                raise erddap_refusal(e) from None
+        nodes = self._keep("global", (dataset, south, west, t0), GRID_TTL_S, read)
         return nodes, t, times, (south, west, fy, fx)
 
     def _global_wind(self, lat, lon, t):
@@ -369,13 +392,18 @@ class Forecast:
         """What NOAA forecasts at (lat, lon) at `t`, of the wind and the sea asked for:
         {"wind": {speed_ms, dir_from_deg, gust_ms, by, issued_t, valid_t} or None,
          "sea": {hs_m, tp_s, tp_est, dir_from_deg, by, issued_t, valid_t} or None,
-         "errors": [what could not be read, in words]}
-        `by` is a key of LABELS. None with no error is an answer: no forecast covers the place."""
-        out = {"wind": None, "sea": None, "errors": []}
+         "errors": [what could not be read, in words],
+         "beyond": [the sources, keys of LABELS, whose forecast does not reach `t` yet]}
+        `by` is a key of LABELS. None with no error is an answer: no forecast covers the place, or none reaches the
+        time."""
+        out = {"wind": None, "sea": None, "errors": [], "beyond": []}
 
         def attempt(who, read):
             try:
                 return read()
+            except BeyondReach:                          # an answer, not a fault: said in `beyond`
+                out["beyond"].append(who)
+                return None
             except Exception as e:                       # noqa: BLE001 - said in `errors`, never raised to the monitor
                 out["errors"].append("%s: %s" % (LABELS[who], e if isinstance(e, ForecastError)
                                                  else "%s: %s" % (type(e).__name__, e)))

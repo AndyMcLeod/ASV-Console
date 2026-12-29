@@ -328,8 +328,19 @@ export function projectMission(model, legs, drift, level0, homeNeedAt) {
  * burn of the two speeds. In still water a slower speed burns less a mile on every shipped diesel file, so this changes
  * nothing but where the passage itself is flown slow and the harbor speed slower still; and the time in the rings, at the
  * harbor speed, is in `hours`. Null or absent: one speed, as before.
+ *
+ * THE WEATHER (`wind`; the operator, 2026-12-28: "allow for the wind in the fuel"). `wind[i]` is leg i's pieces of the
+ * forecast, [{at, m, u, drift}], in the order sailed and not overlapping (passagewx.js wxLay): `m` meters starting
+ * `at` meters into the leg, sailed along the unit vector `u` {e, n} in the leeway `drift` {e, n} m/s the simulator
+ * would set her by there. A piece is charged WHAT IT COSTS HER OVER STILL WATER at the speed she sails it - the fuel
+ * for its length over the ground she makes good in it, at the burn of her speed through the water (legRun) - AND IS
+ * NEVER CREDITED: a piece that helps her adds nothing, so no forecast is counted on to arrive with the reserve.
+ * `used`, `arrive`, `ok`, `arriveFrac` and `hours` then carry the charge, `reachM` is walked through the pieces, and
+ * the leg says what was charged: `wind` (the energy), `windS` (the seconds) and `windM` (the meters it cost her on).
+ * `sog` {floorKn, topKn}: the passage's speed is ordered over the ground, so a piece on her nose costs fuel and no
+ * time (legRun). A leg with no `wind[i]` is still water, exactly as before, and carries none of the three.
  */
-export function passageFuel(model, legs, twKn, level0, harbor) {
+export function passageFuel(model, legs, twKn, level0, harbor, wind, sog) {
   const ms = (twKn || 0) * FUEL_KN_MS;
   if (!model || !(ms > 0) || !legs) return null;
   const perM = legEnergy(model, 1, twKn, ms);
@@ -339,14 +350,69 @@ export function passageFuel(model, legs, twKn, level0, harbor) {
   return legs.map((g, i) => {
     const start = i === 0 && Number.isFinite(level0) ? Math.min(level0, model.full) : model.full;
     const L = g.lengthM || 0, ringed = hKn ? Math.min(L, 2 * harbor.m) : 0;
-    const used = perM * (L - ringed) + perRing * ringed, arrive = start - used;
-    return {
+    const pieces = wind && Array.isArray(wind[i]) ? wind[i] : null;
+    // (in a ring she sails at the harbor speed where that is the slower; half of what is ringed lies at each end)
+    const w = pieces ? windCharge(model, pieces, L, twKn, ringed ? { kn: Math.min(twKn, hKn), m: ringed / 2 } : null, sog) : null;
+    const still = perM * (L - ringed) + perRing * ringed, used = w ? still + w.used : still, arrive = start - used;
+    const base = Math.max(perM, perRing), stillHours = ((L - ringed) / ms + (ringed ? ringed / Math.min(ms, hMs) : 0)) / 3600;
+    const out = {
       start, used, arrive, ok: arrive >= reserveLevel,
-      reachM: start > reserveLevel ? (start - reserveLevel) / Math.max(perM, perRing) : 0,
-      hours: ((L - ringed) / ms + (ringed ? ringed / Math.min(ms, hMs) : 0)) / 3600,
+      reachM: !(start > reserveLevel) ? 0 : w && w.spans.length ? reachThrough(start - reserveLevel, base, w.spans)
+                                                                : (start - reserveLevel) / base,
+      hours: w ? stillHours + w.seconds / 3600 : stillHours,
       arriveFrac: span > 0 ? (arrive - model.floor) / span : null,
     };
+    if (w) { out.wind = w.used; out.windS = w.seconds; out.windM = w.meters; }
+    return out;
   });
+}
+
+/**
+ * WHAT THE WEATHER'S PIECES COST A LEG OF `L` METERS OVER STILL WATER (passageFuel's `wind`): {used, seconds, meters,
+ * spans}. Each piece is clipped to the leg and cut where a harbor ring ends (`ring` {kn, m}: the first and the last
+ * `m` meters are sailed at `kn`; null for none), and each span is charged the energy and the time by which legRun's
+ * run in its leeway exceeds still water at the same speed - never less than nothing. `spans` [{at, m, extra}] are the
+ * spans that cost energy, `extra` a meter, for the walk to the reserve (reachThrough).
+ */
+function windCharge(model, pieces, L, twKn, ring, sog) {
+  const spans = [];
+  let used = 0, seconds = 0, meters = 0;
+  for (const p of pieces) {
+    if (!p || !p.drift || !p.u || !(p.m > 0)) continue;
+    const a = Math.max(0, p.at), b = Math.min(L, p.at + p.m);
+    if (!(b > a)) continue;
+    const clamp = (x) => Math.min(b, Math.max(a, x));
+    const cuts = ring ? [a, clamp(ring.m), clamp(L - ring.m), b] : [a, b];
+    for (let c = 1; c < cuts.length; c++) {
+      const m = cuts[c] - cuts[c - 1], mid = (cuts[c] + cuts[c - 1]) / 2;
+      if (!(m > 0)) continue;
+      const kn = ring && (mid < ring.m || mid > L - ring.m) ? ring.kn : twKn, ms = kn * FUEL_KN_MS;
+      const run = legRun(kn, p.drift, p.u, sog);
+      const extra = Math.max(0, legEnergy(model, 1, run.twKn, run.groundMs) - legEnergy(model, 1, kn, ms));
+      const slower = Math.max(0, 1 / Math.max(FUEL_MIN_GROUND_MS, run.groundMs) - 1 / Math.max(FUEL_MIN_GROUND_MS, ms));
+      used += extra * m;
+      seconds += slower * m;
+      if (extra > 0) { meters += m; spans.push({ at: cuts[c - 1], m, extra }); }
+    }
+  }
+  return { used, seconds, meters, spans };
+}
+
+/** How far `budget` of energy takes her at `base` a meter, through `spans` [{at, m, extra}] that cost `extra` a meter
+ *  more, in order along the leg; past the last of them she goes on at `base`. */
+function reachThrough(budget, base, spans) {
+  let pos = 0, left = budget;
+  for (const s of spans) {
+    const gap = Math.max(0, s.at - pos);
+    if (left <= gap * base) return pos + left / base;
+    left -= gap * base;
+    pos += gap;
+    const m = Math.max(0, s.at + s.m - pos), rate = base + s.extra;
+    if (left <= m * rate) return pos + left / rate;
+    left -= m * rate;
+    pos += m;
+  }
+  return pos + left / base;
 }
 
 /**

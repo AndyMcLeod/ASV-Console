@@ -467,9 +467,10 @@ console.log("The plan's harbor speed - a ring round each port of the passage she
   check("9b. the page hands passageFuel the knots she RUNS in a ring (her fastest at or under it, her slowest where it is under "
         + "that) and the radius - at the plan's fuel and at Continue's - and nothing when Harbor kn is off",
         () => hp && hp.kn === 5 && hp.m === 1000 && below && below.kn === 4 && off === null
-              && /passageFuel\(model, plan\.fuelLegs, plan\.twKn, plan\.level0, harborPlanned\(\)\)/.test(H)
-              && /passageFuel\(model, \[\{lengthM: L\}\], P\.kn \|\| V\.SPEED_KN\[roleSpeed\("transit"\)\], lv, harborPlanned\(\)\)/.test(grab("sailFuelAt"))
-              && /sailFuelAt\(P, w\.L\)/.test(grab("sailFuelShort")),       // Continue's refusal and the progress record share it
+              // (the weather's pieces and the order over the ground follow the harbor speed, since 2026-12-28: tests/passage_wx.js)
+              && /passageFuel\(model, plan\.fuelLegs, plan\.twKn, plan\.level0, harborPlanned\(\), planWind\(plan\), passageSog\(\)\)/.test(H)
+              && /passageFuel\(model, \[\{lengthM: L\}\], P\.kn \|\| V\.SPEED_KN\[roleSpeed\("transit"\)\], lv, harborPlanned\(\),\s+wind \? \[wind\] : null, passageSog\(\)\)/.test(grab("sailFuelAt"))
+              && /sailFuelAt\(P, w\.L, k, w\.j, /.test(grab("sailFuelShort")),       // Continue's refusal and the progress record share it
         () => JSON.stringify({ hp, below, off }));
 }
 

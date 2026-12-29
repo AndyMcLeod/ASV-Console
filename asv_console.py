@@ -3421,6 +3421,31 @@ def _reserve_pct(v):
     return int(math.floor(v + 0.5))
 
 
+# THE PASSAGE'S WEATHER LIMITS (2026-12-28): the plan's `wind_limit_kn` and `sea_limit_m` - the sustained wind, whole
+# knots, and the significant wave height, meters to a tenth, above which the page warns along a passage's forecast and
+# asks before it sails or continues one (static/js/passagewx.js WX, windLimitOf, seaLimitOf). None is OFF, and a plan
+# saved before them reads as off. The console carries them and commands nothing by them. A save with a bad one is
+# refused (check_plan_body).
+WIND_LIMIT_MIN_KN = 1
+WIND_LIMIT_MAX_KN = 100
+SEA_LIMIT_MIN_M = 0.1
+SEA_LIMIT_MAX_M = 15.0
+
+
+def _wind_limit_kn(v):
+    """The plan's Wind limit, whole knots (halves up, as the page rounds), or None (off)."""
+    if not _finite_number(v) or not WIND_LIMIT_MIN_KN <= v <= WIND_LIMIT_MAX_KN:
+        return None
+    return int(math.floor(v + 0.5))
+
+
+def _sea_limit_m(v):
+    """The plan's Sea limit, meters to a tenth (halves up, as the page rounds), or None (off)."""
+    if not _finite_number(v) or not SEA_LIMIT_MIN_M <= v <= SEA_LIMIT_MAX_M:
+        return None
+    return math.floor(v * 10 + 0.5) / 10
+
+
 def _end_wait_rec(v):
     """The wait standing at her end as the page wrote it - {boot, run_seq, start, until} - or None when `v` is not one."""
     if not isinstance(v, dict):
@@ -3570,6 +3595,14 @@ def check_plan_body(m):
     if v is not None and (not _finite_number(v) or not RESERVE_MIN_PCT <= v <= RESERVE_MAX_PCT):
         raise PlanRefused("reserve_pct must be a percentage from %d to %d (got %s) - nothing was saved"
                           % (RESERVE_MIN_PCT, RESERVE_MAX_PCT, _got(v)))
+    v = m.get("wind_limit_kn")
+    if v is not None and (not _finite_number(v) or not WIND_LIMIT_MIN_KN <= v <= WIND_LIMIT_MAX_KN):
+        raise PlanRefused("wind_limit_kn must be a speed in knots from %d to %d, or none (got %s) - nothing was saved"
+                          % (WIND_LIMIT_MIN_KN, WIND_LIMIT_MAX_KN, _got(v)))
+    v = m.get("sea_limit_m")
+    if v is not None and (not _finite_number(v) or not SEA_LIMIT_MIN_M <= v <= SEA_LIMIT_MAX_M):
+        raise PlanRefused("sea_limit_m must be a height in meters from %g to %g, or none (got %s) - nothing was saved"
+                          % (SEA_LIMIT_MIN_M, SEA_LIMIT_MAX_M, _got(v)))
     rev = m.get("rev")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 0):
         raise PlanRefused("rev must be the revision of the plan this edit was made to (got %r) - "
@@ -4928,6 +4961,8 @@ def load_mission(refresh=True):
             "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),
             # the RTH reserve, percent (2026-12-28) - carried in both dicts, see plan_reserve_pct
             "reserve_pct": _reserve_pct(m.get("reserve_pct")),
+            # a passage's weather limits (2026-12-28), None for off - carried in both dicts
+            "wind_limit_kn": _wind_limit_kn(m.get("wind_limit_kn")), "sea_limit_m": _sea_limit_m(m.get("sea_limit_m")),
             # operator MIN DEPTH (m) - a routing floor for EVERY behavior, not just
             # survey coverage (2026-09-07). The client takes the deeper of this and the
             # hull's own navigability limit, so a value below what the hull needs cannot
@@ -4989,6 +5024,7 @@ def load_mission(refresh=True):
             "speeds": _norm_speeds(None), "completion": "rth",
             "buffer_m": NOGO_BUFFER_DEFAULT_M, "min_depth_m": 2.0, "no_wake_kn": NO_WAKE_DEFAULT_KN, "harbor_kn": None, "harbor_m": None,
             "end_wait_min": 0, "end_wait": None, "reserve_pct": RESERVE_DEFAULT_PCT,
+            "wind_limit_kn": None, "sea_limit_m": None,
             "lead_mode": "m", "lead_in": 0, "lead_out": 0, "turn_ease": "arc",
             "boundary": [], "boundary_holes": [], "boundary_closed": False, "survey_bounded": None, "surveys": [], "breaks": [], "strikes": [], "passage": None, "passage_hold": None,
             "save_id": None, "rev": 0}
@@ -5066,6 +5102,7 @@ def save_mission(m):
         "no_wake_kn": _no_wake_kn(m.get("no_wake_kn")), "harbor_kn": _harbor_kn(m.get("harbor_kn")), "harbor_m": _harbor_m(m.get("harbor_m")),
         "end_wait_min": _end_wait_min(m.get("end_wait_min")), "end_wait": _end_wait_rec(m.get("end_wait")),   # see load_mission
         "reserve_pct": _reserve_pct(m.get("reserve_pct")),      # the RTH reserve; checked above, see load_mission
+        "wind_limit_kn": _wind_limit_kn(m.get("wind_limit_kn")), "sea_limit_m": _sea_limit_m(m.get("sea_limit_m")),
         "min_depth_m": m.get("min_depth_m", 2.0),
         "lead_mode": ("s" if m.get("lead_mode") == "s" else "m"),
         "lead_in": m.get("lead_in", 0),
@@ -10083,6 +10120,11 @@ def _forecast_fill(lat, lon, want_wind, want_sea):
     Each half says it is one: `src` "forecast", `by` in words, when it was issued (None where the source does not say)
     and the time it is for. The sea's direction is None where the forecast gives none (the caller takes the wind's)."""
     got = WX_FORECAST.look(lat, lon, time.time(), wind=want_wind, sea=want_sea)
+    return _forecast_halves(got) + (got["errors"],)
+
+
+def _forecast_halves(got):
+    """A look() of wx_forecast.Forecast in the shape of a buoy reading's halves -> (wind or None, sea or None)."""
     said = lambda f: {"stations": [], "src": "forecast", "by": wx_forecast.LABELS[f["by"]],
                       "issued_t": f["issued_t"], "valid_t": round(f["valid_t"])}
     wind = sea = None
@@ -10098,7 +10140,150 @@ def _forecast_fill(lat, lon, want_wind, want_sea):
         sea = dict({"hs_m": round(s["hs_m"], 2), "tp_s": round(s["tp_s"], 1), "tp_est": s["tp_est"],
                     "dir_from_deg": None if s["dir_from_deg"] is None else round(s["dir_from_deg"], 0),
                     "derived": False}, **said(s))
-    return wind, sea, got["errors"]
+    return wind, sea
+
+
+# ── THE FORECAST ALONG A PASSAGE (2026-12-28) ────────────────────────────────────────────────────────────────────
+# The operator: "Start step 2" - of the two steps he was offered for the weather, the second: "Put the forecast along a
+# passage. Show wind and sea at each section's expected time, warn above limits you set, and allow for the wind in the
+# fuel." The page asks (static/js/passagewx.js wxSamples: the middle of each section, at the time she is expected
+# there, and the courses the section is sailed on); this answers each with NOAA's forecast there (wx_forecast.py) and
+# with the LEEWAY the simulator would set her by on each course (leeway_en), which is what the page charges her fuel
+# by. The wind and sea are shaped as the simulator shapes the weather in force, so the two cannot differ: a sea with
+# no direction runs with the wind, a sea no forecast gives is estimated from the wind (fetch_environment), and what
+# the operator has set by hand is laid over all of it (EnvMonitor._overlaid). GET /api/wx/along serves it; a read,
+# so the read-only port answers it too.
+#   ONE READER OF ITS OWN: an ask is up to WX_ALONG_MAX_PTS places, each with a forecast page of its own, and the
+#   reader of the weather in force keeps 32.
+#   BOUNDED: WX_ALONG_WORKERS places are read at once over every ask in hand, and an ask is answered within
+#   WX_ALONG_DEADLINE_S whatever the weather servers do. A place not read by then is `late`; the reads in hand go on
+#   and are kept, so the page's next ask finds them.
+WX_ALONG_MAX_PTS = 48                  # the places of one ask (static/js/passagewx.js WX.MAX_SECTIONS)
+WX_ALONG_MAX_COURSES = 12              # the courses asked of one place (WX.MAX_COURSES)
+WX_ALONG_WORKERS = 4                   # places read at once
+WX_ALONG_DEADLINE_S = 25.0             # an ask is answered by then
+WX_ALONG_MAX_AHEAD_S = 16 * 86400.0    # no forecast is asked for further ahead (the global models end at 16 days)
+WX_ALONG_MAX_BEHIND_S = 3600.0         # ... nor for longer ago: a page's clock an hour off is refused, in words
+WX_BY_HAND = "set by hand"             # who says a wind or a sea the operator set
+WX_BY_WIND = "estimated from the wind"
+WX_ALONG = wx_forecast.Forecast(lambda url, timeout: _env_http_get(url, timeout), keep=4 * WX_ALONG_MAX_PTS)
+_WX_ALONG_GATE = threading.BoundedSemaphore(WX_ALONG_WORKERS)
+
+
+def _wx_along_query(path):
+    """/api/wx/along?kn=KN&pts=LAT,LON,EPOCH,COURSE:COURSE...;LAT,LON,EPOCH,... -> (samples, kn), each sample
+    (lat, lon, epoch, [courses]); ValueError in words. A sample may ask no course."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
+    try:
+        kn = float(q["kn"][0])
+        raw = [p.split(",") for p in q["pts"][0].split(";") if p.strip()]
+        if any(len(p) not in (3, 4) for p in raw):
+            raise ValueError
+        pts = [(float(p[0]), float(p[1]), float(p[2]),
+                [float(c) for c in p[3].split(":") if c.strip()] if len(p) == 4 else []) for p in raw]
+    except (KeyError, ValueError, IndexError):
+        raise ValueError("usage: /api/wx/along?kn=KN&pts=LAT,LON,EPOCH,COURSE:COURSE...;LAT,LON,EPOCH,...") from None
+    if not (math.isfinite(kn) and 0 < kn <= 60):
+        raise ValueError("kn is her speed in knots, over 0 and at most 60")
+    if not 0 < len(pts) <= WX_ALONG_MAX_PTS:
+        raise ValueError("1 to %d points" % WX_ALONG_MAX_PTS)
+    now = time.time()
+    for lat, lon, t, courses in pts:
+        if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("each point LAT,LON,EPOCH, in range")
+        if not (math.isfinite(t) and now - WX_ALONG_MAX_BEHIND_S <= t <= now + WX_ALONG_MAX_AHEAD_S):
+            raise ValueError("each time an epoch from an hour ago to %d days ahead" % (WX_ALONG_MAX_AHEAD_S // 86400))
+        if len(courses) > WX_ALONG_MAX_COURSES or not all(math.isfinite(c) and 0 <= c < 360 for c in courses):
+            raise ValueError("at most %d courses a point, each from 0 to under 360" % WX_ALONG_MAX_COURSES)
+    return pts, kn
+
+
+def _wx_blank(sample, why, late=False):
+    """A row of /api/wx/along with nothing read: why, and whether it is only late."""
+    return {"lat": sample[0], "lon": sample[1], "t": sample[2], "wind": None, "sea": None, "lee": None,
+            "why": why, "late": late}
+
+
+def _wx_row(sample, kn, man, enabled, rho):
+    """One place and time of a passage -> its row of /api/wx/along (fetch_wx_along says what a row holds)."""
+    lat, lon, t, courses = sample
+    got = WX_ALONG.look(lat, lon, t)
+    wind, sea = _forecast_halves(got)
+    if sea and sea["dir_from_deg"] is None:               # waves with no direction run with the wind (fetch_environment)
+        sea["dir_from_deg"] = wind["dir_from_deg"] if wind else 0.0
+    if sea is None and wind:                              # no wave forecast: the sea the simulator derives from the wind
+        hs, tp = _sea_from_wind(wind["speed_ms"])
+        sea = {"hs_m": hs, "tp_s": tp, "dir_from_deg": wind["dir_from_deg"], "derived": True}
+    wind, sea = EnvMonitor._overlaid(man, wind, sea)
+    wind_hand = "wind_kn" in man or "wind_from" in man
+    sea_hand = "hs_m" in man or "tp_s" in man or "wave_from" in man
+    # (an estimate is of the HEIGHT, which is what a limit judges: a period or a direction set by hand leaves it one)
+    derived = bool(sea and sea.get("derived")) and "hs_m" not in man
+    why = list(got["errors"]) + ["%s does not reach that time yet" % wx_forecast.LABELS[who] for who in got["beyond"]]
+    if derived:
+        why.append("no wave forecast for this place and time: the sea is estimated from the wind")
+    if wind is None and sea is None and not why:
+        why.append("no forecast covers this place")
+    lee = None
+    if enabled and (wind or sea):
+        fld = _finite_env(EnvMonitor._field_of(wind, sea))
+        lee = []
+        for c in courses:
+            e, n = (0.0, 0.0) if fld is None else leeway_en(       # calm there is a reading, and no set
+                c, kn, fld["wind_speed_ms"], fld["wind_from_deg"], fld["hs_m"], fld["wave_from_deg"], rho)[:2]
+            lee.append([round(e, 4), round(n, 4)])
+    return {"lat": lat, "lon": lon, "t": t,
+            "wind": None if not wind else {
+                "kn": wind["speed_kn"], "from": wind["dir_from_deg"], "gust_kn": wind.get("gust_kn"),
+                "by": WX_BY_HAND if wind_hand else wind.get("by") or ""},
+            "sea": None if not sea else {
+                "hs_m": sea["hs_m"], "tp_s": sea["tp_s"], "tp_est": bool(sea.get("tp_est")),
+                "from": sea["dir_from_deg"], "est": derived,
+                "by": WX_BY_WIND if derived else WX_BY_HAND if sea_hand else sea.get("by") or ""},
+            "lee": lee, "why": "; ".join(why), "late": False}
+
+
+def fetch_wx_along(samples, kn):
+    """NOAA'S FORECAST AT EACH OF A PASSAGE'S PLACES, FOR THE TIME SHE IS EXPECTED THERE - `samples`
+    [(lat, lon, epoch, [courses])] at `kn` - and the leeway the simulator would set her by on each course:
+
+        {ok, at, kn, calm, hand, rho,
+         rows: [{lat, lon, t,
+                 wind: {kn, from, gust_kn, by} or None,
+                 sea: {hs_m, tp_s, tp_est, from, est, by} or None,
+                 lee: [[east, north] m/s for each course asked] or None,
+                 why, late}]}
+
+    `by` says in words who gives the value; `est` marks a sea estimated from the wind, which is not a forecast of the
+    sea and is not judged against a limit; `why` says what could not be read. `lee` is the MEAN wind's and the sea's,
+    with her heading the course and her speed `kn` (leeway_en) - None where nothing was read, and in every row while
+    the simulator's weather is switched off (`calm`): nothing is set by a weather that is off. `hand` lists what the
+    operator has set by hand, which is laid over every row. `late`: not read within WX_ALONG_DEADLINE_S; the page
+    asks again, and what was read meanwhile is answered at once (WX_ALONG keeps it). Never raises."""
+    man, enabled = ENV.hand()
+    rho = DENSITY.rho()
+    deadline = time.monotonic() + WX_ALONG_DEADLINE_S
+
+    def job(sample):
+        with _WX_ALONG_GATE:                               # (over every ask in hand: one page's two asks read 4 at once)
+            if time.monotonic() >= deadline:
+                return None                                # its ask was answered without it: not read, and asked again
+            return _wx_row(sample, kn, man, enabled, rho)
+    ex = ThreadPoolExecutor(max_workers=WX_ALONG_WORKERS)
+    futs = [ex.submit(job, s) for s in samples]
+    done, _late = futures_wait(futs, timeout=WX_ALONG_DEADLINE_S)
+    ex.shutdown(wait=False, cancel_futures=True)
+    rows = []
+    for s, f in zip(samples, futs):
+        row = None
+        if f in done:
+            try:
+                row = f.result()
+            except Exception as e:                         # noqa: BLE001 - that place is not read, and says why
+                row = _wx_blank(s, "%s: %s" % (type(e).__name__, e))
+        rows.append(row or _wx_blank(s, "not read within %g s: it is asked again" % WX_ALONG_DEADLINE_S, late=True))
+    return {"ok": any(r["wind"] or r["sea"] for r in rows), "at": time.time(), "kn": kn, "rows": rows,
+            "calm": not enabled, "hand": sorted(man), "rho": round(rho, 1)}
 
 
 def fetch_environment(lat, lon):
@@ -10388,6 +10573,63 @@ class EnvMonitor:
         """A wind or sea the operator has set any of is the operator's: it no longer says it is a forecast."""
         return {k: v for k, v in half.items() if k not in ("src", "by", "issued_t", "valid_t", "tp_est")}
 
+    @staticmethod
+    def _overlaid(man, wind, sea):
+        """The values set by hand, `man`, laid over a wind and a sea -> (wind, sea). Each may be None coming in, and is
+        made where the operator set any of it; the two dicts handed in are changed. One function for the weather in
+        force (_effective) and for a forecast at another place and time (fetch_wx_along), so the simulator's weather
+        is overridden the same way in both."""
+        if man:
+            if "wind_kn" in man or "wind_from" in man:
+                wind = wind or {"dir_from_deg": 0.0, "speed_kn": 0.0, "speed_ms": 0.0}
+                if "wind_kn" in man:
+                    wind["speed_kn"] = round(man["wind_kn"], 1)
+                    wind["speed_ms"] = round(man["wind_kn"] / 1.9438, 2)
+                    for k in ("gust_factor", "gust_ms", "gust_kn", "gust_src"):   # the buoys' gust was the buoys' wind's
+                        wind.pop(k, None)
+                if "wind_from" in man:
+                    wind["dir_from_deg"] = round(man["wind_from"], 0)
+                wind = EnvMonitor._not_forecast(wind)
+            if "gust_kn" in man and wind and wind.get("speed_ms", 0.0) > 0.0:   # the operator's gust (2026-10-09)
+                gf = min(GUST_FACTOR_MAX, max(1.0, (man["gust_kn"] / 1.9438) / wind["speed_ms"]))
+                wind.update({"gust_factor": round(gf, 3), "gust_ms": round(wind["speed_ms"] * gf, 2),
+                             "gust_kn": round(wind["speed_ms"] * gf * 1.9438, 1), "gust_src": "manual"})
+            if "hs_m" in man or "tp_s" in man or "wave_from" in man:
+                sea = sea or {"hs_m": 0.0, "tp_s": 4.0, "dir_from_deg": 0.0, "derived": False}
+                if "hs_m" in man:
+                    sea["hs_m"] = round(man["hs_m"], 2)
+                if "tp_s" in man:
+                    sea["tp_s"] = round(man["tp_s"], 1)
+                if "wave_from" in man:
+                    sea["dir_from_deg"] = round(man["wave_from"], 0)
+                sea = EnvMonitor._not_forecast(sea)
+        return wind, sea
+
+    @staticmethod
+    def _field_of(wind, sea):
+        """The wind and wave vectors the simulator is pushed with by a wind and a sea, or None when they are calm."""
+        ws = (wind or {}).get("speed_ms", 0.0)
+        hs = (sea or {}).get("hs_m", 0.0)
+        if ws < 0.1 and hs < 0.02:
+            return None
+        return {
+            "wind_from_deg": (wind or {}).get("dir_from_deg", 0.0),
+            "wind_speed_ms": ws,
+            "gust_factor": (wind or {}).get("gust_factor"),       # None = no gust measured (2026-10-09)
+            "wave_from_deg": (sea or {}).get("dir_from_deg", 0.0),
+            "hs_m": hs,
+            "tp_s": (sea or {}).get("tp_s", 4.0),
+        }
+
+    def hand(self):
+        """What is set by hand, and whether the simulator's weather is on: ({field: value}, enabled) - for a forecast
+        read for another place and time (fetch_wx_along), which the simulator would apply through the same two. On a
+        real link nothing is simulated, so nothing is set and the forecast stands as NOAA gives it."""
+        with self._lock:
+            if not self._active:
+                return {}, True
+            return dict(self._manual), self._enabled
+
     def _effective(self):
         """Merge the manual override over the fetched observation -> the env in
         effect. Returns the display dict."""
@@ -10401,30 +10643,7 @@ class EnvMonitor:
                             else self.READING_NOTE)
         wind = dict(base.get("wind") or {}) if base.get("wind") else None
         sea = dict(base.get("sea") or {}) if base.get("sea") else None
-        if man:
-            if "wind_kn" in man or "wind_from" in man:
-                wind = wind or {"dir_from_deg": 0.0, "speed_kn": 0.0, "speed_ms": 0.0}
-                if "wind_kn" in man:
-                    wind["speed_kn"] = round(man["wind_kn"], 1)
-                    wind["speed_ms"] = round(man["wind_kn"] / 1.9438, 2)
-                    for k in ("gust_factor", "gust_ms", "gust_kn", "gust_src"):   # the buoys' gust was the buoys' wind's
-                        wind.pop(k, None)
-                if "wind_from" in man:
-                    wind["dir_from_deg"] = round(man["wind_from"], 0)
-                wind = self._not_forecast(wind)
-            if "gust_kn" in man and wind and wind.get("speed_ms", 0.0) > 0.0:   # the operator's gust (2026-10-09)
-                gf = min(GUST_FACTOR_MAX, max(1.0, (man["gust_kn"] / 1.9438) / wind["speed_ms"]))
-                wind.update({"gust_factor": round(gf, 3), "gust_ms": round(wind["speed_ms"] * gf, 2),
-                             "gust_kn": round(wind["speed_ms"] * gf * 1.9438, 1), "gust_src": "manual"})
-            if "hs_m" in man or "tp_s" in man or "wave_from" in man:
-                sea = sea or {"hs_m": 0.0, "tp_s": 4.0, "dir_from_deg": 0.0, "derived": False}
-                if "hs_m" in man:
-                    sea["hs_m"] = round(man["hs_m"], 2)
-                if "tp_s" in man:
-                    sea["tp_s"] = round(man["tp_s"], 1)
-                if "wave_from" in man:
-                    sea["dir_from_deg"] = round(man["wave_from"], 0)
-                sea = self._not_forecast(sea)
+        wind, sea = self._overlaid(man, wind, sea)
         said = [h["valid_t"] for h in (wind, sea) if h and h.get("src") == "forecast"]
         return {"ok": bool(wind or sea) if (base.get("ok") or man) else False,
                 "enabled": enabled,
@@ -10476,20 +10695,7 @@ class EnvMonitor:
         eff = self._effective()
         if not eff["enabled"]:
             return None
-        wind = eff.get("wind")
-        sea = eff.get("sea")
-        ws = (wind or {}).get("speed_ms", 0.0)
-        hs = (sea or {}).get("hs_m", 0.0)
-        if ws < 0.1 and hs < 0.02:
-            return None
-        return {
-            "wind_from_deg": (wind or {}).get("dir_from_deg", 0.0),
-            "wind_speed_ms": ws,
-            "gust_factor": (wind or {}).get("gust_factor"),       # None = no gust measured (2026-10-09)
-            "wave_from_deg": (sea or {}).get("dir_from_deg", 0.0),
-            "hs_m": hs,
-            "tp_s": (sea or {}).get("tp_s", 4.0),
-        }
+        return self._field_of(eff.get("wind"), eff.get("sea"))
 
     def _loop(self):
         while not self._stop.is_set():
@@ -11575,6 +11781,48 @@ def _finite_env(env):
     return e
 
 
+def leeway_en(heading_deg, speed_kn, ws, wfrom, hs, wave_from, rho_w):
+    """THE LEEWAY THE WIND AND SEA SET HER BY: (drift east, drift north, force east, force north) - m/s and newtons -
+    on a hull heading `heading_deg` at `speed_kn`, in a wind of `ws` m/s from `wfrom` and a sea of significant height
+    `hs` m from `wave_from` (degrees true), in water of density `rho_w` kg/m3.
+
+    The wind's force is on the silhouette she shows the APPARENT wind (her own speed taken off it): side-on area at
+    a beam wind, frontal at a head wind. The sea's is the mean wave drift, as the square of the wave amplitude, toward
+    where the waves run. The two forces together are balanced against the quadratic drag of her hull moved sideways
+    through the water, which gives the speed she is set at, capped at LEEWAY_CAP_MS. A current is no part of this: it
+    moves the water she floats in (SimVcu.tick).
+
+    ONE LAW FOR TWO READERS. SimVcu.tick calls it each tick with the gusting, veering wind of that instant, and
+    fetch_wx_along with the mean wind NOAA forecasts for a passage's section, so what a plan allows for the weather is
+    what the simulator then does to her. It reads the hull's figures when called, so a vessel switch changes both."""
+    vb = speed_kn * 0.514444                             # boat speed m/s
+    hb = math.radians(heading_deg)
+    vbe, vbn = vb * math.sin(hb), vb * math.cos(hb)
+    fe = fn = 0.0
+    if ws > 0.05:                                        # WIND on apparent-wind silhouette
+        wt = math.radians(wfrom + 180.0)                 # blowing TOWARD
+        ae, an = ws * math.sin(wt) - vbe, ws * math.cos(wt) - vbn
+        arel = math.hypot(ae, an)
+        if arel > 0.05:
+            awdir = math.degrees(math.atan2(ae, an))
+            theta = math.radians(((awdir - heading_deg + 180.0) % 360.0) - 180.0)
+            a_eff = WIND_A_SIDE * abs(math.sin(theta)) + WIND_A_FRONT * abs(math.cos(theta))
+            fw = 0.5 * RHO_AIR * WIND_CD * a_eff * arel * arel
+            fe += fw * ae / arel
+            fn += fw * an / arel
+    if hs > 0.02:                                        # WAVE mean drift ~ Hs^2, toward propagation
+        wvt = math.radians(wave_from + 180.0)
+        fd = 0.5 * rho_w * G_ACCEL * (hs * 0.5) ** 2 * BOAT_BEAM_M * WAVE_DRIFT_CD
+        fe += fd * math.sin(wvt)
+        fn += fd * math.cos(wvt)
+    drift_e = drift_n = 0.0
+    fmag = math.hypot(fe, fn)
+    if fmag > 0.01:                                      # terminal leeway from quadratic hull drag
+        vdr = min(LEEWAY_CAP_MS, math.sqrt(fmag / (0.5 * rho_w * HULL_CD * HULL_A_LAT)))
+        drift_e, drift_n = vdr * fe / fmag, vdr * fn / fmag
+    return drift_e, drift_n, fe, fn
+
+
 class SimVcu(VcuLink):
     """A model of the ASV + VCU good enough to drive and validate the whole
     console with no hardware: a GPS fix from t0, a battery that drains under load,
@@ -12324,10 +12572,7 @@ class SimVcu(VcuLink):
         ws = wfrom = gust = rho_w = None                     # the forcing as APPLIED, for status.forcing below
         if env:
             rho_w = DENSITY.rho()                            # the water's own density at her position (2026-10-09)
-            vb = self.sog_kn * 0.514444                      # boat speed m/s
             hb = math.radians(self.heading)
-            vbe, vbn = vb * math.sin(hb), vb * math.cos(hb)
-            fe = fn = 0.0
             # Natural gustiness: a slowly-varying gust factor + directional veer on
             # the mean wind (sim-time). A CONSTANT wind gives a constant crab (flat
             # track); a gusty one makes the crab lag and the track meander - THIS is
@@ -12337,29 +12582,12 @@ class SimVcu(VcuLink):
             veer = GUST_VEER_DEG * (math.sin(tt / 23.0 + 0.5) + 0.4 * math.sin(tt / 8.0))
             ws = max(0.0, env["wind_speed_ms"] * gust)
             wfrom = env["wind_from_deg"] + veer
-            if ws > 0.05:                                    # WIND on apparent-wind silhouette
-                wt = math.radians(wfrom + 180.0)   # blowing TOWARD
-                ae, an = ws * math.sin(wt) - vbe, ws * math.cos(wt) - vbn
-                arel = math.hypot(ae, an)
-                if arel > 0.05:
-                    awdir = math.degrees(math.atan2(ae, an))
-                    theta = math.radians(((awdir - self.heading + 180.0) % 360.0) - 180.0)
-                    a_eff = WIND_A_SIDE * abs(math.sin(theta)) + WIND_A_FRONT * abs(math.cos(theta))
-                    fw = 0.5 * RHO_AIR * WIND_CD * a_eff * arel * arel
-                    fe += fw * ae / arel
-                    fn += fw * an / arel
             hs = env["hs_m"]
-            if hs > 0.02:                                    # WAVE mean drift ~ Hs^2, toward propagation
+            if hs > 0.02:                                    # the sea's angle on her, for the wave yaw, pitch and roll below
                 rel_w = math.radians(env["wave_from_deg"] - self.heading)
                 beam = abs(math.sin(rel_w))
-                wvt = math.radians(env["wave_from_deg"] + 180.0)
-                fd = 0.5 * rho_w * G_ACCEL * (hs * 0.5) ** 2 * BOAT_BEAM_M * WAVE_DRIFT_CD
-                fe += fd * math.sin(wvt)
-                fn += fd * math.cos(wvt)
-            fmag = math.hypot(fe, fn)
-            if fmag > 0.01:                                  # terminal leeway from quadratic hull drag
-                vdr = min(LEEWAY_CAP_MS, math.sqrt(fmag / (0.5 * rho_w * HULL_CD * HULL_A_LAT)))
-                drift_e, drift_n = vdr * fe / fmag, vdr * fn / fmag
+            # THE SET ITSELF IS leeway_en's: one law for her, and for the forecast along a passage (fetch_wx_along)
+            drift_e, drift_n, fe, fn = leeway_en(self.heading, self.sog_kn, ws, wfrom, hs, env["wave_from_deg"], rho_w)
         # THE MOTION - weathervane yaw, wave yaw, pitch and roll - only while deployed. A
         # boat lying stopped at a berth reports the set above and does none of this.
         if env and deployed:
@@ -15694,6 +15922,12 @@ class Handler(BaseHTTPRequestHandler):
             held, pts = TRACK_HISTORY.between(boot, since, until)
             self._send(200, json.dumps({"boot_id": held,
                                         "points": [[round(t, 3), round(la, 7), round(lo, 7)] for t, la, lo in pts]}))
+        elif self.path.startswith("/api/wx/along"):          # NOAA's forecast along a passage, a section a row
+            try:
+                samples, kn = _wx_along_query(self.path)
+            except ValueError as e:
+                return self._send(400, json.dumps({"error": str(e)}))
+            self._send(200, json.dumps(finite_only(fetch_wx_along(samples, kn))))
         elif self.path.startswith("/api/water/along"):       # a passage's section, while she sails it (step 6)
             try:
                 pts, t0, t1 = _water_along_query(self.path)

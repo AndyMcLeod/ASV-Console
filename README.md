@@ -4972,6 +4972,25 @@ manual 9.8.3).
    her back to where she left the passage. **One tile is built from NOAA at a time** (`ENC_TILE_BUILDS`): with
    every layer read, three at once lost layers on the same tiles on every read. `tests/passage_sail.js`.
 
+   **The forecast along a passage (2026-12-28, diesel hulls).** The operator: "Put the forecast along a
+   passage. Show wind and sea at each section's expected time, warn above limits you set, and allow
+   for the wind in the fuel." Once a passage is planned the console reads NOAA's forecast at each
+   section for the time she is expected there, leaving now (`GET /api/wx/along`, `fetch_wx_along`),
+   and the Passage tab shows one line and a row a section. **Wind limit kn** and **Sea limit m**, on
+   the tab, are off until set and kept with the plan (`wind_limit_kn`, `sea_limit_m`). Above one, the
+   tab and the chart mark the section, the plan's banner or a note says which and when, **Sail
+   passage** and **Continue passage** ask first (in the simulator too), and under way one banner says
+   when a section ahead goes above it. Nothing is commanded by it. **The fuel is charged what the
+   weather costs her and never credited**, and the plan's line on the tab says what was allowed.
+   The leeway is the simulator's own law (`leeway_en`, the function its tick calls),
+   so what the plan allows is what the simulator then does to her, and a leg that no longer arrives
+   with the RTH reserve is refused as any such leg is, saying when the weather alone is the cause.
+   The times are still water's at the passage's speed. A sea estimated from the wind is shown and
+   not judged, a forecast that cannot be read blocks nothing, and a way home is neither read nor
+   charged. `static/js/passagewx.js`, `passageFuel`'s `wind`, `passageWxPlan`, `sailWxCheck`,
+   `passageWxSail`; `tests/passage_wx.js`, `tests/wx_along.py`, `tests/wx_forecast.py` 16-17,
+   `tests/plan_save.js` 5b4.
+
    **Home along the passage, and each section at its own water (2026-10-12, step 6, diesel hulls).**
    An RTH with home more than 50 km away is refused: no chart box holds the water between. From a
    passage's water, with home at one end of it, **RTH now goes home along the passage**. If home is

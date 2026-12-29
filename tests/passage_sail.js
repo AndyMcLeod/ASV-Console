@@ -226,6 +226,9 @@ console.log("The passage, sailed:");
       "const clearance = {slowed: false}, EDGE_REASSESS_MS = 2000, M_PER_DEG_LAT = 111320;",
       "const distTo = w.distTo, reservePctSay = w.F.reservePctSay, passageFuel = w.F.passageFuel, energyLevel = w.F.energyLevel;",
       "const harborPlanned = () => null;",     // the plan's harbor speed off (2026-12-13): tests/harbor_speed.js 9b and 10 drive it
+      // THE FORECAST ALONG A PASSAGE (2026-12-28) is not in this world: Sail passage's look at it goes ahead, none is held
+      // for the passage sailed, and nothing is charged for one - tests/passage_wx.js drives the page's own
+      "const sailWxCheck = async () => true, sailWxCarry = () => {}, passageWxSailed = () => {}, sailWind = () => null, sailWxAhead = () => '', passageSog = () => null;",
       "const fuelModel = () => w.model, V = {SPEED_KN: {transit: 7}}, roleSpeed = () => 'transit';",
       "const fuelFmt = (m, x) => x.toFixed(1) + ' L', fmtDist = (m) => (m / 1000).toFixed(1) + ' km';",
       "const passageRefusal = () => w.refuse, passageName = (p) => p && p.t ? 'P' + p.t : 'her position';",
@@ -3221,7 +3224,7 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
     WT20.dom["#mi_fuel"] = { textContent: "~12.3 L · 180.0 L (72%) left" };
     const rT = WT20.api.passageProgress(WT20.mission.passage, T0);
     const KEYS20 = ["id", "way", "state", "sec", "sent", "n", "total_m", "left_m", "made_m", "port_m", "port", "sog_kn", "made_kn",
-                    "plan_kn", "eta_made_s", "eta_plan_s", "fuel", "fuel_port", "fuel_ok", "override", "fuel_route_end", "text"];
+                    "plan_kn", "eta_made_s", "eta_plan_s", "fuel", "fuel_port", "fuel_ok", "override", "fuel_wind", "fuel_route_end", "text"];
     check("20g. THE FIELDS AND THE WORDS, one fixed list: the record's keys exactly these (no `kind`, which the server renames; "
           + "no t or iso, the record's own stamp), and its text the passage's line with the card's to-end and fuel",
           () => rT && JSON.stringify(Object.keys(rT)) === JSON.stringify(KEYS20)
