@@ -589,7 +589,7 @@ const chart = () => {
     "const mission = {lines: [], waypoints: []}, nop = () => {}, mapEl = {clientWidth: 1200, clientHeight: 800, style: {},",
     "  classList: {add: nop, remove: nop}, getBoundingClientRect: () => ({left: 40, top: 30})};",
     "const $ = (id) => id === '#bnd_hint' ? hint : {textContent: '', style: {}};",
-    "const roseAt = () => false, updateLineTip = nop, updateAisTip = nop, fmtLL = () => '', setFollow = nop, renderSoon = nop,",
+    "const roseAt = () => false, updateLineTip = nop, updateAisTip = nop, updateRoseTip = nop, fmtLL = () => '', setFollow = nop, renderSoon = nop,",
     "      render = nop, pathRender = nop, updatePatReadout = nop, saveMission = nop, depthSpacingAsk = (w) => { asks.push(w); };",
     decl("MAX_SURVEY_LINES"), decl("AREA_EDGE_M"), decl("AREA_SLIVER_M"),
     ["viewSize", "originPx", "surveyPattern", "areaPattern", "clipToPoly", "boundaryActive", "currentPattern", "planRef",

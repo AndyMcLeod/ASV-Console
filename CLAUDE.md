@@ -530,6 +530,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   staged route, holding or paused, and the line's own tip is as it was. Only the transit under way speaks, as only the
   line being run does: his to change (`transitStretch`, `transitAtPx`, `transitTipText`, `updateLineTip`,
   `tests/survey_transit_roles.js` 19-19j).
+- **2026-12-29: the wind's gust and the sea under the compass rose, and no Wind, Sea or Buoys row on the Mission Status
+  card** (the operator: "move sea state data to the compass rose graphic and remove from mission status. Remove wind data
+  from mission status but add the gust value to the compass rose wind text. Remove buoys from mission status. Shrink
+  compass rose graphic and text by 20%"; branch `feat/rose-sea-state`). The rose is a fifth smaller (`ROSE_R` 73.6, every
+  size its own). Four lines hang under it, wind, sea, current, set (`ROSE_READ`), a missing one's place taken by the next
+  and the tide's curve under the last: `wind 8.2 G12.4 kn 270°` (`roseWindSay`), `sea 0.45 m 6.1 s 270°` (`roseSeaSay`),
+  a `~` ending a forecast or an estimate. **Where a reading is from and how old it is are in the rose's tip** (`#roseTip`,
+  `roseOver`, `updateRoseTip`, `roseTipRows`), no longer read at a glance. The card's rows are gone, `updateEnvUI` writes
+  the Set / crab row alone, and a simulator buoy strike is still said on the banner (`simBuoyStrikeSay`); the last pass is
+  on the frame and in the record, on no card. The rose's own place is still the bottom right corner, where the card
+  covers it during a run: his to move. 69 seeded faults, all caught (`tests/panel_drag.js` 27g-27n,
+  `tests/reading_age.js` 6-6h, `tests/watch_circles.js` 23-23b).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

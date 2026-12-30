@@ -589,8 +589,8 @@ check("26c no call site hard-codes a display any more - every one derives it",
   // THIS RUNS roseCentre RATHER THAN PATTERN-MATCHING IT. The first version asserted the
   // literal `Math.max(ROSE_R` and so failed the moment the clamp was IMPROVED - widened
   // to the rose's true drawn extent, which reaches past R (cardinal letters at 1.20 R,
-  // the wind, current and set lines hanging below them - ROSE_READ, to 2.00 R and 0.20 R tall
-  // since 2026-10-13, all three one format; moved down off the "S" 2026-10-08 - and the mission's tide curve
+  // the wind, sea, current and set lines hanging below them - ROSE_READ, to 2.30 R and 0.20 R tall,
+  // all four one format; moved down off the "S" 2026-10-08 - and the mission's tide curve
   // under those, ROSE_TIDE, 2026-12-15). A check that pins the shape
   // of an expression fails on correct changes and passes on wrong ones with the same
   // shape; the property is what matters, so drive the function and look at the answer.
@@ -598,7 +598,7 @@ check("26c no call site hard-codes a display any more - every one derives it",
     const VW = 900, VH = 700;
     // eslint-disable-next-line no-eval
     const centerAt = eval(
-      "(function(px, py){ " + grabDecl("ROSE_R") + "\n" + grabDecl("ROSE_READ") + "\n" + grabDecl("ROSE_TIDE") + "\n" +
+      "(function(px, py){ " + grabDecl("ROSE_R") + "\n" + grabDecl("ROSE_READ") + "\n" + grabDecl("ROSE_SIDE") + "\n" + grabDecl("ROSE_TIDE") + "\n" +
       "  var rosePos = {x:px, y:py};\n" +
       "  var viewSize = function(){ return {w:" + VW + ", h:" + VH + "}; };\n" +
       grab("roseCentre") + "\n  return roseCentre(); })");
@@ -608,9 +608,11 @@ check("26c no call site hard-codes a display any more - every one derives it",
     const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
     const num = (k) => parseFloat(grabDecl("ROSE_TIDE").match(new RegExp("\\b" + k + ":\\s*([\\d.]+)"))[1]);
     // to the foot of a dot (0.072 R) on the lowest water of the tide curve, under the last reading, 0.20 R tall
-    const below = R * (READ[READ.length - 1] + 0.20 + num("gap") + num("h") + 0.072), side = R * 1.20;
+    // ... and to the ends of its longest line: 25 characters (a wind with its gust and a forecast's mark, a set marked
+    // "(stream)") of type 0.20 R tall and 0.55 of that wide. The cardinal letters, at 1.20 R, are inside that.
+    const below = R * (READ[READ.length - 1] + 0.20 + num("gap") + num("h") + 0.072), side = R * (25 * 0.20 * 0.55 / 2);
     const inside = (p) => p.x - side >= -1 && p.x + side <= VW + 1
-                       && p.y - side >= -1 && p.y + below <= VH + 1;
+                       && p.y - R * 1.20 >= -1 && p.y + below <= VH + 1;
     check("27d. the position is clamped inside the viewport every time it is read",
           () => inside(farOut) && inside(farNeg),
           () => "bottom-right -> " + JSON.stringify(farOut) + ", top-left -> "
@@ -626,16 +628,18 @@ check("26c no call site hard-codes a display any more - every one derives it",
 // the line that names it.
 {
   const draw = eval("(function(roseEnv, roseCur, roseSet){ var out = [], turn = null, stack = [];\n"
-    + "  var put = function(k, style, t){ out.push({k: k, style: style, turn: turn, t: t}); };\n"
+    + "  var put = function(k, style, t, y, font){ out.push({k: k, style: style, turn: turn, t: t, y: y, font: font}); };\n"
     + "  var ctx = {save: function(){ stack.push(turn); }, restore: function(){ turn = stack.pop(); },\n"
     + "    rotate: function(a){ turn = Math.round(a*180/Math.PI); }, translate: function(){}, beginPath: function(){}, closePath: function(){},\n"
-    + "    moveTo: function(){}, lineTo: function(){}, arc: function(){}, strokeText: function(){},\n"
+    + "    moveTo: function(){}, lineTo: function(){}, arc: function(x, y, r){ out.push({k: 'arc', r: r}); }, strokeText: function(){},\n"
     + "    fill: function(){ put('fill', this.fillStyle); }, stroke: function(){ put('edge', this.strokeStyle); },\n"
-    + "    fillText: function(t){ put('text', this.fillStyle, t); }};\n"
-    + "  var roseDrag = null, roseCentre = function(){ return {x: 0, y: 0}; }, roseArm = function(){}, drawRoseTide = function(){};\n"
-    + ["ROSE_R", "ROSE_READ", "ROSE_INK", "ROSE_INK_SOFT", "ROSE_WIND", "ROSE_WIND_TAIL", "ROSE_OFF", "ROSE_TIDE"].map(grabDecl).join("\n") + "\n"
-    + grab("drawWindRose") + "\n  drawWindRose(); return out; })");
+    + "    fillText: function(t, x, y){ put('text', this.fillStyle, t, y, this.font); }};\n"
+    + "  var roseDrag = null, roseRows = 1, roseCentre = function(){ return {x: 0, y: 0}; }, roseArm = function(){};\n"
+    + "  var drawRoseTide = function(c, R, y){ out.push({k: 'tide', y: y, rows: roseRows}); };\n"
+    + ["ROSE_R", "ROSE_READ", "ROSE_INK", "ROSE_INK_SOFT", "ROSE_WIND", "ROSE_WIND_TAIL", "ROSE_SEA", "ROSE_OFF", "ROSE_TIDE"].map(grabDecl).join("\n") + "\n"
+    + ["roseDeg", "roseWindSay", "roseSeaSay", "drawWindRose"].map(grab).join("\n") + "\n  drawWindRose(); return out; })");
   const env = (o) => ({ enabled: true, source: "ndbc", wind: { speed_kn: 7, dir_from_deg: 190 }, ...o });   // toward 370
+  const num27 = (k) => parseFloat(grabDecl("ROSE_TIDE").match(new RegExp("\\b" + k + ":\\s*([\\d.]+)"))[1]);
   const cur = (o) => ({ ok: true, speed_kn: 0.3, set_deg: 45, ...o }), set = { kn: 0.5, deg: 120 };
   const look = (log, turn, word) => ({ arrow: log.filter(x => x.turn === turn), text: log.find(x => x.k === "text" && x.t.indexOf(word) === 0) });
   const rgb = (c) => (String(c).match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).join(",");
@@ -662,6 +666,146 @@ check("26c no call site hard-codes a display any more - every one derives it",
               && E.arrow.filter(x => x.k === "fill").every(x => rgb(x.style) === "255,255,255")
               && E.arrow.filter(x => x.k === "edge").every(x => x.style === C.text.style) && E.text.style === C.text.style && / ~$/.test(E.text.t),
         () => JSON.stringify({ wind: W.text.style, current: C.text.style, set: T.text.style, off: G.text.style, contrast: read.map(v => +v.toFixed(1)) }));
+
+  // --- 27g-27j. THE WIND'S GUST AND THE SEA, ON THE ROSE; AND THE ROSE A FIFTH SMALLER ------------------------------ //
+  // The operator: "move sea state data to the compass rose graphic and remove from mission status. Remove wind data from
+  // mission status but add the gust value to the compass rose wind text ... Shrink compass rose graphic and text by 20%".
+  // Driven on the same recording pen: what each line says, where it hangs and in what ink.
+  const R = parseFloat(grabDecl("ROSE_R").match(/=\s*([\d.]+)/)[1]);
+  const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
+  const texts = (log) => log.filter(x => x.k === "text" && !/^[NESW]$/.test(x.t));
+  const said = (log) => texts(log).map(x => x.t), rowOf = (log) => texts(log).map(x => +(x.y / R).toFixed(2));
+  const gusty = { speed_kn: 7, dir_from_deg: 190, gust_kn: 9.5, gust_src: "buoy" };
+  const seaOf = (o) => ({ hs_m: 0.45, tp_s: 6.1, dir_from_deg: 270, derived: false, ...o });
+  const g1 = said(draw(env({ wind: gusty }), cur(), set))[0];
+  const g2 = said(draw(env({ wind: { ...gusty, gust_kn: 12, src: "forecast", gust_src: "forecast" } }), cur(), set))[0];
+  const g3 = said(draw(env({ wind: { ...gusty, gust_kn: null } }), cur(), set))[0];
+  const g4 = said(draw(env({ source: "off", wind: gusty }), cur(), set))[0];
+  check("27g. the gust is on the wind's line after a G, to the tenth of a knot the wind is given to; before the ~ of a "
+        + "forecast; none where none is reported, and none on a link with no simulated weather",
+        () => g1 === "wind 7.0 G9.5 kn 190°" && g2 === "wind 7.0 G12.0 kn 190° ~" && g3 === "wind 7.0 kn 190°" && g4 === "wind sim only",
+        () => JSON.stringify([g1, g2, g3, g4]));
+  const full = draw(env({ sea: seaOf() }), cur(), set), fullT = texts(full);
+  const seaLine = fullT.find(x => /^sea /.test(x.t));
+  const seaEst = said(draw(env({ sea: seaOf({ derived: true }) }), cur(), set))[1];
+  const seaFc = said(draw(env({ sea: seaOf({ src: "forecast" }) }), cur(), set))[1];
+  const bare = said(draw(env({ sea: { hs_m: 1.5 } }), cur(), set))[1];
+  const noSea = said(draw(env({ sea: null }), cur(), set)), offSea = said(draw(env({ source: "off", sea: seaOf() }), cur(), set));
+  const stilled = texts(draw(env({ enabled: false, sea: seaOf() }), cur(), set));
+  check("27h. THE SEA HAS A LINE OF ITS OWN under the wind's: its height, its period and where it comes from, in the "
+        + "rose's own ink (it has no arrow to match), dark enough to read; ending ~ where it is an estimate from the wind "
+        + "or a forecast; no line with no sea or on a link with no simulated weather; gray with the wind's while the "
+        + "weather is switched off",
+        () => seaLine && seaLine.t === "sea 0.45 m 6.1 s 270°" && rgb(seaLine.style) === rgb(grabDecl("ROSE_INK").match(/"([^"]+)"/)[1])
+              && 1.05 / (lum(seaLine.style) + 0.05) >= 3 && ![W, C, T].some(q => rgb(q.text.style) === rgb(seaLine.style))
+              && seaEst === "sea 0.45 m 6.1 s 270° ~" && seaFc === "sea 0.45 m 6.1 s 270° ~" && bare === "sea 1.50 m"
+              && !noSea.some(t => /^sea/.test(t)) && !offSea.some(t => /^sea/.test(t))
+              && rgb(stilled[1].style) === rgb(stilled[0].style) && rgb(stilled[0].style) === rgb(G.text.style),
+        () => JSON.stringify({ sea: seaLine, seaEst, seaFc, bare, noSea, offSea, stilled: stilled.slice(0, 2).map(x => x.style) }));
+  const tideOf = (log) => log.find(x => x.k === "tide");
+  const windOnly = draw(env({ sea: null }), cur({ ok: false }), { kn: 0, deg: 0 });
+  const noCur = draw(env({ sea: seaOf() }), cur({ ok: false }), set), noSeaLog = draw(env({ sea: null }), cur(), set);
+  check("27i. FOUR LINES, TOP TO BOTTOM: wind, sea, current, set, each hung at the next of ROSE_READ's four places; a line "
+        + "with nothing to say gives its place to the next, and the tide curve hangs under the last line there is",
+        () => READ.length === 4 && JSON.stringify(said(full).map(t => t.split(" ")[0])) === JSON.stringify(["wind", "sea", "current", "set"])
+              && JSON.stringify(rowOf(full)) === JSON.stringify(READ) && tideOf(full).rows === 4
+              && Math.abs(tideOf(full).y / R - (READ[3] + 0.20 + num27("gap"))) < 1e-6
+              && JSON.stringify(said(noCur).map(t => t.split(" ")[0])) === JSON.stringify(["wind", "sea", "set"])
+              && JSON.stringify(rowOf(noCur)) === JSON.stringify(READ.slice(0, 3)) && tideOf(noCur).rows === 3
+              && JSON.stringify(said(noSeaLog).map(t => t.split(" ")[0])) === JSON.stringify(["wind", "current", "set"])
+              && JSON.stringify(rowOf(noSeaLog)) === JSON.stringify(READ.slice(0, 3))
+              && said(windOnly).length === 1 && rowOf(windOnly)[0] === READ[0] && tideOf(windOnly).rows === 1
+              && Math.abs(tideOf(windOnly).y / R - (READ[0] + 0.20 + num27("gap"))) < 1e-6,
+        () => JSON.stringify({ full: said(full), rows: rowOf(full), tide: tideOf(full), noCur: said(noCur), windOnly: said(windOnly) }));
+  // A FIFTH SMALLER, THE TYPE WITH IT. The radius was 92 px; the outer ring was drawn at 0.98 of it, the cardinal letters
+  // 0.24 of it tall and the lines 0.20. Each is held to four fifths of what it measured then, so the one number cannot be
+  // changed back, and no part of the drawing can be given a size of its own.
+  const px = (x) => parseFloat((x.font.match(/([\d.]+)px/) || [])[1]);
+  const ring = Math.max(...full.filter(x => x.k === "arc").map(x => x.r));
+  const letter = px(full.find(x => x.k === "text" && x.t === "N")), lineType = fullT.map(px);
+  check("27j. THE ROSE IS A FIFTH SMALLER THAN IT WAS, graphic and text together: its radius 73.6 px where it was 92, its "
+        + "outer ring, its letters and every line under it four fifths of their old size",
+        () => Math.abs(R - 0.8 * 92) < 1e-9 && Math.abs(ring - 0.8 * 92 * 0.98) < 1e-6 && Math.abs(letter - 0.8 * 92 * 0.24) < 0.06
+              && lineType.length === 4 && lineType.every(v => Math.abs(v - 0.8 * 92 * 0.20) < 0.06),
+        () => JSON.stringify({ R, ring, letter, lineType }));
+}
+
+// --- 27k-27n. THE ROSE'S TIP ----------------------------------------------------------------------------------- //
+// What the Mission Status card's Wind and Sea rows said beside their values - where each reading is from, how old it
+// is - went to a tip a pointer on the rose brings up (updateRoseTip; its words are tests/reading_age.js's). The page's
+// own functions, run in a window 1400 by 900 with the chart 20 px in and 30 px down, the rose left at (600, 300) on it.
+{
+  const mk = () => ({ style: { display: "none" }, textContent: "", offsetWidth: 420, offsetHeight: 96 });
+  const world = (o) => {
+    const st = Object.assign({ dragging: false, patDrag: null, boundDrag: null, searchDrag: false, wpDrag: null, roseDrag: null,
+                               rows: ["Wind from the nearest NOAA buoys.", "More: Operations manual 7.4 Wind and sea"], roseRows: 4,
+                               pos: { x: 600, y: 300 }, view: { w: 900, h: 700 }, map: { left: 20, top: 30 }, win: { w: 1400, h: 900 } }, o);
+    const tip = mk(), ais = { style: { display: "block" } }, line = { style: { display: "block" } };
+    const mapEl = { contains: (t) => t === "chart", getBoundingClientRect: () => st.map };
+    // eslint-disable-next-line no-eval
+    const page = eval("(function(st, tip, ais, line, mapEl){\n"
+      + ["ROSE_R", "ROSE_READ", "ROSE_SIDE", "ROSE_TIDE", "TIP_DELAY_MS"].map(grabDecl).join("\n") + "\n"
+      + "  var rosePos = st.pos, roseRows = st.roseRows, roseEnv = {}, viewSize = function(){ return st.view; };\n"
+      + "  var dragging = st.dragging, patDrag = st.patDrag, boundDrag = st.boundDrag, searchDrag = st.searchDrag, wpDrag = st.wpDrag, roseDrag = st.roseDrag;\n"
+      + "  var innerWidth = st.win.w, innerHeight = st.win.h;\n"
+      + "  var $ = function(q){ return q === '#roseTip' ? tip : q === '#aisTip' ? ais : q === '#lineTip' ? line : null; };\n"
+      + "  var roseTipRows = function(){ return st.rows; };\n"
+      + ["roseCentre", "roseAt", "roseOver", "tipPos", "updateRoseTip"].map(grab).join("\n")
+      + "\n  return {tip: updateRoseTip, center: roseCentre}; })")(st, tip, ais, line, mapEl);
+    return { tip, ais, line, st, center: page.center,
+             at: (x, y, target) => page.tip({ clientX: st.map.left + x, clientY: st.map.top + y, target: target || "chart" }) };
+  };
+  const R = parseFloat(grabDecl("ROSE_R").match(/=\s*([\d.]+)/)[1]);
+  const READ = JSON.parse(grabDecl("ROSE_READ").match(/=\s*(\[[^\]]*\])/)[1]);
+  const px = (v) => parseFloat(v);
+  const a = world({});
+  const onHub = a.at(600, 300), shown = { ...a.tip.style }, words = a.tip.textContent, others = [a.ais.style.display, a.line.style.display];
+  const b = world({}), onLine = b.at(600 + R * 1.2, 300 + R * (READ[3] + 0.1));           // on the fourth line, wide of the ring
+  const c = world({}), under = c.at(600, 300 + R * (READ[3] + 0.6));                       // below the last line: the tide's room
+  const d = world({ roseRows: 1 }), oneRow = d.at(600, 300 + R * (READ[1] + 0.1));         // where a second line would hang, with one
+  const e = world({}), clear = e.at(200, 200);
+  const ab = world({}), above = ab.at(600, 300 - R * 1.6);                                 // over the rose, clear of its ring
+  const SIDE = parseFloat(grabDecl("ROSE_SIDE").match(/=\s*([\d.]+)/)[1]);
+  const bs = world({}), beside = bs.at(600 + R * (SIDE + 0.3), 300 + R * READ[1]);         // level with a line, wide of its end
+  check("27k. a pointer on the rose, or on a line under it, brings up its tip - the rows one to a line - and takes down a "
+        + "vessel's and a survey line's under it; off the rose, above its ring, below its last line, wide of a line's "
+        + "end, or where a line there is not would hang, it does not",
+        () => onHub === true && shown.display === "block" && words === "Wind from the nearest NOAA buoys.\nMore: Operations manual 7.4 Wind and sea"
+              && others.every(v => v === "none") && onLine === true && b.tip.style.display === "block"
+              && under === false && c.tip.style.display === "none" && c.ais.style.display === "block"
+              && oneRow === false && clear === false && above === false && beside === false && e.tip.style.display === "none",
+        () => JSON.stringify({ onHub, shown, words, others, onLine, under, oneRow, clear, above, beside }));
+  const up = world({}); up.at(600, 300); up.at(200, 200);
+  const offChart = world({}), card = offChart.at(600, 300, "a card over the chart");
+  const held = ["dragging", "patDrag", "boundDrag", "searchDrag", "wpDrag", "roseDrag"].map(k => {
+    const w = world({ [k]: k === "boundDrag" ? 0 : true }); return [k, w.at(600, 300), w.tip.style.display]; });
+  const none = world({ rows: [] }), empty = none.at(600, 300);
+  check("27l. ... it comes down when the pointer leaves the rose; it is not shown through a card that lies over the rose, "
+        + "nor while the chart, the rose or a handle is being dragged, nor before any weather has been read",
+        () => up.tip.style.display === "none" && card === false && offChart.tip.style.display === "none"
+              && held.every(h => h[1] === false && h[2] === "none") && empty === false && none.tip.style.display === "none",
+        () => JSON.stringify({ up: up.tip.style.display, card, held, empty }));
+  // THE ROSE'S OWN PLACE IS THE BOTTOM RIGHT CORNER, where a tip hung below and right of the pointer is off the screen:
+  // the chart fills the window here, the rose is pushed into that corner, and the pointer is on its lowest line.
+  const k = world({ pos: { x: 99999, y: 99999 }, view: { w: 1400, h: 900 }, map: { left: 0, top: 0 } });
+  const kc = k.center(), ky = kc.y + R * (READ[3] + 0.1), kOn = k.at(kc.x, ky);
+  const edge = { left: px(k.tip.style.left), top: px(k.tip.style.top), w: k.tip.offsetWidth, h: k.tip.offsetHeight };
+  check("27m. the tip is placed beside the pointer and wholly inside the window: 14 px right of and below it where there "
+        + "is room, and with the rose in the bottom right corner drawn back from the right edge and put above the pointer",
+        () => px(shown.left) === 20 + 600 + 14 && px(shown.top) === 30 + 300 + 14
+              && kOn === true && kc.x > 1400 - 2 * R && ky > 900 - edge.h && edge.left >= 0 && edge.left + edge.w <= 1400
+              && edge.top >= 0 && edge.top + edge.h <= ky,
+        () => JSON.stringify({ roomy: [shown.left, shown.top], corner: kc, pointer: ky, edge }));
+  const md = H.slice(H.indexOf('mapEl.addEventListener("mousedown"'), H.indexOf('window.addEventListener("mouseup"'));
+  const grabRose = md.slice(md.indexOf("roseAt("), md.indexOf('mode === "survey"'));
+  check("27n. ... and the page asks for it on every move of the pointer, after the vessel's and the line's it takes the "
+        + "place of; takes it down as the rose is taken hold of and as the pointer leaves the chart; and the controls "
+        + "window, which has no chart, never shows it",
+        () => /updateLineTip\(e\);[^\n]*\n\s*updateAisTip\(e\);[^\n]*\n\s*updateRoseTip\(e\);/.test(H)
+              && /\$\("#roseTip"\)\.style\.display = "none";/.test(grabRose)
+              && /mapEl\.addEventListener\("mouseleave", \(\)=>\{[^}]*\$\("#roseTip"\)\.style\.display="none";/.test(H)
+              && /body\.ui-controls #roseTip/.test(H) && /<div id="roseTip" style="[^"]*pointer-events:none[^"]*white-space:pre;/.test(H),
+        () => "the mousemove, mousedown or mouseleave handler, the controls window's rule or the tip's own element");
 }
 
 // --- 28-31. THE ALERTS CARD ON THE CHART (Andy, 2026-09-29) ------------------------------ //
@@ -818,7 +962,7 @@ const moveRule = ruleOf(".portmove"), moveZ = zOf(".portmove");
 const overMove = LEVELS.filter(l => l.z >= moveZ && l.z < Z.cfmwrap && l.of !== ".portmove").map(l => l.of).sort();
 check("32a2. the MOVING BASE notice is over every card and under a question, with only the pointer's own tips between, and a "
       + "click goes through it to the card below",
-      () => popZ.every(z => z < moveZ) && moveZ < Z.cfmwrap && JSON.stringify(overMove) === JSON.stringify(["#aisTip", "#lineTip"])
+      () => popZ.every(z => z < moveZ) && moveZ < Z.cfmwrap && JSON.stringify(overMove) === JSON.stringify(["#aisTip", "#lineTip", "#roseTip"])
             && /(^|;)\s*pointer-events:\s*none/.test(moveRule),
       () => JSON.stringify({ notice: moveZ, question: Z.cfmwrap, popouts: popZ, between: overMove }));
 

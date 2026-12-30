@@ -77,7 +77,7 @@ console.log("Every reading on the card says how old it is:");
 
 const el = () => ({ textContent: "", title: "", value: "", placeholder: "", style: {} });
 const els = {};
-for (const id of ["#v_water", "#sp_water_note", "#sp_water", "#v_wind", "#v_sea", "#v_set", "#v_current", "#v_rho"]) els[id] = el();
+for (const id of ["#v_water", "#sp_water_note", "#sp_water", "#v_set", "#v_current", "#v_rho"]) els[id] = el();
 const world = { $: (s) => els[s], waterTrust, WATER_STALE_S, document: { activeElement: null },
                 fmtDist: (m) => Math.round(m / 1000) + " km" };
 // eslint-disable-next-line no-eval
@@ -89,8 +89,9 @@ function setTip(el, text){ if(el) el.title = text; }
 const page = eval("(function(){ \"use strict\"; const $ = world.$, waterTrust = world.waterTrust, WATER_STALE_S = world.WATER_STALE_S,"
   + " document = world.document, fmtDist = world.fmtDist; let roseEnv = null, roseCur = null, roseSet = null;\n"   // (roseSet: the rose's SET arrow, 2026-10-08)
   + decl("^const CURRENT_AGE_SHOW_S = [^;]*;") + "\n" + decl("^const FORECAST_AGE_SHOW_S = [^;]*;") + "\n"
-  + ["fmtAge", "monitorErrTxt", "dirTxt", "isForecast", "forecastTxt", "updateWaterUI", "updateEnvUI", "currentBasisTxt", "updateCurrentUI", "updateDensityUI"].map(grab).join("\n")
-  + "\nreturn { fmtAge, updateWaterUI, updateEnvUI, updateCurrentUI, updateDensityUI, CURRENT_AGE_SHOW_S, roseSet: () => roseSet }; })()");
+  + ["fmtAge", "monitorErrTxt", "dirTxt", "isForecast", "roseDeg", "roseWindSay", "roseSeaSay", "roseTipRows", "updateWaterUI", "updateEnvUI", "currentBasisTxt", "updateCurrentUI", "updateDensityUI"].map(grab).join("\n")
+  + "\nreturn { fmtAge, updateWaterUI, updateEnvUI, updateCurrentUI, updateDensityUI, CURRENT_AGE_SHOW_S, roseSet: () => roseSet,"
+  + " roseEnv: () => roseEnv, roseWindSay, roseSeaSay, roseTipRows }; })()");
 
 const station = (extra) => Object.assign({ ok: true, offset_m: 0.19, datum: "MLLW", method: "idw3", data_kind: "observed",
   name: "Eastport", source: "station", stations: [{ name: "Eastport", dist_km: 1.2, offset_m: 0.19 }], monitor_error: null }, extra);
@@ -167,22 +168,40 @@ check("5. a manual override shows no age; a failed update is in the tooltip, nam
 // 6. the weather
 const env = (extra) => Object.assign({ ok: true, enabled: true, source: "buoy", wind: { speed_kn: 4.8, dir_from_deg: 310 },
   sea: { hs_m: 0.09, tp_s: 2.9, dir_from_deg: 310 }, age_s: 50 * 60, monitor_error: null }, extra);
-page.updateEnvUI(env(), {});
-const wind = { row: els["#v_wind"].textContent, tip: els["#v_wind"].title, sea: els["#v_sea"].title };
-page.updateEnvUI(env({ source: "manual", age_s: null }), {});
-const windManual = els["#v_wind"].textContent;
-page.updateEnvUI(env({ source: "off", age_s: 50 * 60 }), {});
-const windOff = els["#v_wind"].textContent;
-page.updateEnvUI(env({ monitor_error: "KeyError: 'WSPD'" }), {});
-const windErr = els["#v_wind"].title;
-page.updateEnvUI(env({ wind: { speed_kn: 4.8, dir_from_deg: 310, gust_kn: 6.4, gust_factor: 1.333 } }), {});
-const windGust = { row: els["#v_wind"].textContent, tip: els["#v_wind"].title };
-check("6. the wind row says how old the buoy reports are, and both weather tooltips name it as the oldest in the blend; "
-      + "none under a manual override or with the simulator's weather off; a failed update is in the tooltip",
-      () => wind.row === "4.8 kn @ 310° · 50" + NB + "min" && /observed 50\u00a0min ago \(the oldest buoy report in the blend\)/i.test(wind.tip)
-            && /observed 50\u00a0min ago/i.test(wind.sea) && windManual === "4.8 kn @ 310°" && windOff === "-- (sim only)"
-            && /The last update failed: KeyError: 'WSPD'/.test(windErr),
-      () => "row '" + wind.row + "'; manual '" + windManual + "'; off '" + windOff + "'");
+// THE WIND AND THE SEA ARE ON THE CHART'S COMPASS ROSE. The Mission Status card had a Wind row and a Sea row, each with
+// its age and a tooltip; the operator had them taken off ("move sea state data to the compass rose graphic and remove
+// from mission status. Remove wind data from mission status but add the gust value to the compass rose wind text"). The
+// values are the two lines under the rose (roseWindSay, roseSeaSay), and what the rows said beside them - where each
+// reading is from and how old it is - is the tip a pointer on the rose brings up (roseTipRows, a row to a sentence).
+// `weather(block)` is what the page shows of a block: updateEnvUI hands it to the rose, and the lines and the tip are
+// read off what the rose was handed.
+const weather = (block) => { page.updateEnvUI(block, {}); const e = page.roseEnv();
+  return { wind: page.roseWindSay(e), sea: page.roseSeaSay(e), tip: page.roseTipRows(e) }; };
+const rowOf = (w, re) => w.tip.find((t) => re.test(t)) || "";
+const wind = weather(env()), windManual = weather(env({ source: "manual", age_s: null }));
+const windOff = weather(env({ source: "off", age_s: 50 * 60 })), windErr = weather(env({ monitor_error: "KeyError: 'WSPD'" }));
+const windGust = weather(env({ wind: { speed_kn: 4.8, dir_from_deg: 310, gust_kn: 6.4, gust_factor: 1.333 } }));
+const windStill = weather(env({ enabled: false })), windNone = weather(env({ wind: null, sea: null }));
+const MORE = "More: Operations manual 7.4 Wind and sea";
+const CARD = H.slice(H.indexOf('<div class="vcard" id="vcard">'), H.indexOf('id="v_nogo"'));
+check("6. the rose's tip says how old the buoy reports behind the wind and the sea are, each named as the oldest in the "
+      + "blend; no age under a manual override, which it says is set by hand; on a link with no simulated weather one "
+      + "sentence; a failed update is a row of it; and it ends with its manual section",
+      () => wind.wind === "wind 4.8 kn 310°" && wind.sea === "sea 0.09 m 2.9 s 310°"
+            && rowOf(wind, /^Wind /) === "Wind from the nearest NOAA buoys, observed 50" + NB + "min ago (the oldest buoy report in the blend)."
+            && rowOf(wind, /^Sea /) === "Sea from the nearest NOAA buoys, observed 50" + NB + "min ago (the oldest buoy report in the blend)."
+            && windManual.wind === "wind 4.8 kn 310°" && !/observed|NOAA buoys/.test(windManual.tip.join(" "))
+            && /^Set by hand, in part or in whole/.test(windManual.tip[0])
+            && windOff.wind === "wind sim only" && windOff.sea === null && windOff.tip.length === 2 && /this link reports neither/.test(windOff.tip[0])
+            && windErr.tip.some((t) => /^The last update failed: KeyError: 'WSPD'/.test(t))
+            && [wind, windManual, windOff, windErr].every((w) => w.tip[w.tip.length - 1] === MORE),
+      () => JSON.stringify({ lines: [wind.wind, wind.sea], tip: wind.tip, manual: windManual.tip, off: windOff }));
+check("6a. ... and the Mission Status card has no Wind row and no Sea row: none in its markup, and nothing the page "
+      + "writes; the weather block still reaches the rose, switched off or with no reading in it too",
+      () => CARD.length > 500 && !/>Wind<|>Sea<|v_wind|v_sea/.test(CARD) && !/[#"]v_wind|[#"]v_sea/.test(H)
+            && windStill.wind === "wind 4.8 kn 310°" && /^The simulator's weather is switched off/.test(windStill.tip[0])
+            && windNone.wind === "wind calm" && windNone.sea === null && windNone.tip.some((t) => /^No wind is reported/.test(t)),
+      () => JSON.stringify({ card: CARD.length, named: (H.match(/[#"]v_(wind|sea)/g) || []).length, still: windStill.tip[0], none: windNone }));
 // 6d. THE WATER'S DENSITY (2026-10-09): measured, estimated, and off
 page.updateDensityUI({ ok: true, rho: 1021.71, estimated: false, age_s: 12 * 60, obs_t: 1,
   salinity: { psu: 29.02, source: "measured", name: "Seavey Island", dist_km: 2.6 },
@@ -201,37 +220,44 @@ check("6d. the density row reads the water's density and its age, names where it
             && rhoEst.row === "1022.2 kg/m\u00b3 ~" && /salinity 35 PSU ESTIMATED/.test(rhoEst.tip)
             && /from the weather buoys/.test(rhoEst.tip) && /warn/.test(rhoEst.col) && rhoOff === "-- (sim only)",
       () => "measured '" + rhoMeas.row + "'; estimated '" + rhoEst.row + "' (" + rhoEst.col + "); off '" + rhoOff + "'");
-// 6g. THE BUOYS' GUST (2026-10-09): on the row as "G", and the tooltip says what it is - or that none was reported
-check("6g. a measured gust reads on the wind row (4.8 G6.4 kn) and the tooltip names it as the buoys' peak gust; "
-      + "with none reported the row has no G and the tooltip says the sim's own default size is in use",
-      () => windGust.row === "4.8 G6.4 kn @ 310° · 50" + NB + "min" && /the buoys' own peak gust \(NDBC GST\)/.test(windGust.tip)
-            && /No gust reported: the sim's gusts use its default size/.test(wind.tip) && !/ G/.test(wind.row),
-      () => "row '" + windGust.row + "'; tip '" + windGust.tip.slice(0, 160).replace(/\n/g, " ") + "'");
+// 6g. THE BUOYS' GUST (2026-10-09): on the wind's line as "G", and the tip says what it is - or that none was reported
+check("6g. a measured gust reads on the rose's wind line (wind 4.8 G6.4 kn 310°) and the tip names it as the buoys' peak "
+      + "gust; with none reported the line has no G and the tip says the sim's own default size is in use",
+      () => windGust.wind === "wind 4.8 G6.4 kn 310°"
+            && rowOf(windGust, /^G /) === "G 6.4 kn is the buoys' own peak gust (NDBC GST), and the sim's gusts reach it."
+            && wind.tip.includes("No gust reported: the sim's gusts use its default size.") && !/ G/.test(wind.wind),
+      () => "line '" + windGust.wind + "'; tip " + JSON.stringify(windGust.tip));
 
 // 6h. A FORECAST IS CALLED ONE (2026-12-28): where no buoy in reach reports the wind or the sea the console takes NOAA's
-// forecast for the hour. The row says so in place of the buoys' age, each half on its own, and its own age shows only
-// once reads have been missed.
+// forecast for the hour. Its line on the rose ends ~, each half on its own, and the tip says whose forecast it is in
+// place of the buoys' age, and its own age only once reads have been missed.
 const NWS = "the National Weather Service's forecast";
 const fcWind = { speed_kn: 19.4, dir_from_deg: 200, gust_kn: 29.2, gust_src: "forecast", src: "forecast", by: NWS };
 const fcSea = { hs_m: 1.5, tp_s: 6.1, tp_est: true, dir_from_deg: 200, src: "forecast", by: NWS };
-const rows = (extra) => { page.updateEnvUI(env(extra), {}); return { wind: els["#v_wind"].textContent, sea: els["#v_sea"].textContent,
-  wtip: els["#v_wind"].title, stip: els["#v_sea"].title }; };
-const fcBoth = rows({ source: "forecast", wind: fcWind, sea: fcSea, age_s: 40, forecast_age_s: 1200 });
-const fcOld = rows({ source: "forecast", wind: fcWind, sea: Object.assign({}, fcSea, { tp_est: false }), age_s: 1500, forecast_age_s: 1500 });
-const fcSeaOnly = rows({ sea: fcSea, forecast_age_s: 30 }), fcWindOnly = rows({ source: "forecast", wind: fcWind, forecast_age_s: 30 });
-const fcOff = rows({ source: "off", wind: fcWind, sea: fcSea, forecast_age_s: 30 });
-check("6h. a forecast wind or sea says forecast in place of the buoys' age, each on its own, and its age only past 20 min; "
-      + "the tooltip says whose forecast and why, that the gust is the forecast's, and that a period was estimated",
-      () => fcBoth.wind === "19.4 G29.2 kn @ 200° · forecast" && fcBoth.sea === "1.50 m / 6.1s @ 200° · forecast"
-            && fcOld.wind === "19.4 G29.2 kn @ 200° · forecast · 25" + NB + "min" && fcOld.sea.endsWith("· forecast · 25" + NB + "min")
-            && fcSeaOnly.wind === "4.8 kn @ 310° · 50" + NB + "min" && fcSeaOnly.sea.endsWith(" · forecast")
-            && /nearest NOAA buoys, observed 50/.test(fcSeaOnly.wtip) && !/observed/.test(fcSeaOnly.stip)
-            && fcWindOnly.wind.endsWith(" · forecast") && fcWindOnly.sea === "0.09 m / 2.9s @ 310°" && /observed 50/.test(fcWindOnly.stip)
-            && fcBoth.wtip.startsWith("Wind pushing the sim boat (sim only), from " + NWS + ", as no buoy in reach has reported it in two hours. G 29.2 kn is the forecast's own gust")
-            && !/observed|buoys'/.test(fcBoth.wtip) && /from the National Weather Service's forecast, as no buoy/.test(fcBoth.stip)
-            && /estimated from the height/.test(fcBoth.stip) && !/estimated/.test(fcOld.stip)
-            && fcOff.wind === "-- (sim only)" && !/forecast/.test(fcOff.wtip + fcOff.stip + fcOff.sea),
-      () => JSON.stringify([fcBoth, fcOld.wind, fcSeaOnly.wind, fcSeaOnly.sea, fcWindOnly.sea, fcOff.sea]));
+const NOBUOY = ", as no buoy in reach has reported it in two hours";
+const TILDE = "~ marks a forecast or an estimate, not a measurement.";
+const fcBoth = weather(env({ source: "forecast", wind: fcWind, sea: fcSea, age_s: 40, forecast_age_s: 1200 }));
+const fcOld = weather(env({ source: "forecast", wind: fcWind, sea: Object.assign({}, fcSea, { tp_est: false }), age_s: 1500, forecast_age_s: 1500 }));
+const fcSeaOnly = weather(env({ sea: fcSea, forecast_age_s: 30 })), fcWindOnly = weather(env({ source: "forecast", wind: fcWind, forecast_age_s: 30 }));
+const fcOff = weather(env({ source: "off", wind: fcWind, sea: fcSea, forecast_age_s: 30 }));
+const seaEst = weather(env({ sea: { hs_m: 0.3, tp_s: 2.5, dir_from_deg: 310, derived: true } }));
+check("6h. a forecast wind or sea ends ~ on the rose, each on its own, and the tip says whose forecast it is and why in "
+      + "place of the buoys' age, its own age only past 20 min, that the gust is the forecast's, and that a period was "
+      + "estimated; a sea estimated from the wind ends ~ and the tip says that; the ~ is explained only where one shows",
+      () => fcBoth.wind === "wind 19.4 G29.2 kn 200° ~" && fcBoth.sea === "sea 1.50 m 6.1 s 200° ~"
+            && rowOf(fcBoth, /^Wind /) === "Wind from " + NWS + NOBUOY + "."
+            && rowOf(fcBoth, /^G /) === "G 29.2 kn is the forecast's own gust, and the sim's gusts reach it."
+            && rowOf(fcBoth, /^Sea /) === "Sea from " + NWS + NOBUOY + ". It gives no usable period, so that is estimated from the height."
+            && !/observed|buoys'/.test(fcBoth.tip.join(" ")) && fcBoth.tip.includes(TILDE)
+            && rowOf(fcOld, /^Wind /) === "Wind from " + NWS + NOBUOY + ", last read 25" + NB + "min ago."
+            && rowOf(fcOld, /^Sea /) === "Sea from " + NWS + NOBUOY + ", last read 25" + NB + "min ago."
+            && fcSeaOnly.wind === "wind 4.8 kn 310°" && fcSeaOnly.sea.endsWith(" ~")
+            && /nearest NOAA buoys, observed 50/.test(rowOf(fcSeaOnly, /^Wind /)) && !/observed/.test(rowOf(fcSeaOnly, /^Sea /))
+            && fcWindOnly.wind.endsWith(" ~") && fcWindOnly.sea === "sea 0.09 m 2.9 s 310°" && /observed 50/.test(rowOf(fcWindOnly, /^Sea /))
+            && fcOff.wind === "wind sim only" && fcOff.sea === null && !/forecast/.test(fcOff.tip.join(" "))
+            && seaEst.sea === "sea 0.30 m 2.5 s 310° ~" && /^Sea estimated from the wind: no buoy in reach reports waves/.test(rowOf(seaEst, /^Sea /))
+            && seaEst.tip.includes(TILDE) && fcWindOnly.tip.includes(TILDE) && fcSeaOnly.tip.includes(TILDE) && !wind.tip.includes(TILDE),
+      () => JSON.stringify([fcBoth, fcOld.tip, fcSeaOnly, fcWindOnly.sea, fcOff, seaEst]));
 
 // 7. the current
 const cur = (extra) => Object.assign({ ok: true, source: "gomofs", tag: "t", speed_kn: 0.45, set_deg: 120, projected_h: 0,

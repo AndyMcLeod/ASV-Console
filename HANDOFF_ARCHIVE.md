@@ -18,6 +18,57 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE WIND'S GUST AND THE SEA ARE READ UNDER THE COMPASS ROSE, AND THE MISSION STATUS CARD HAS NO WIND, SEA OR BUOYS ROW
+
+The operator, in one message: "move sea state data to the compass rose graphic and remove from mission status. Remove wind
+data from mission status but add the gust value to the compass rose wind text. Remove buoys from mission status. Shrink
+compass rose graphic and text by 20%". Branch `feat/rose-sea-state`, on master at `085b729`.
+
+**The rose** (`static/asv.html`, `drawWindRose`). `ROSE_R` is 73.6, where it was 92: the ring, the points, the letters, the
+arrows, the lines of text and the tide's curve all derive from it, so one number made the whole of it a fifth smaller. Four
+lines hang under it at `ROSE_READ` (1.40, 1.70, 2.00 and 2.30 R), top to bottom the wind, the sea, the current and the set;
+a line with nothing to say gives its place to the next, and the mission's tide curve hangs under the last (`roseRows` is how
+many were drawn). `roseWindSay` writes `wind 8.2 G12.4 kn 270°`, the G and the gust only where one is reported, and
+`roseSeaSay` writes `sea 0.45 m 6.1 s 270°`, or nothing where no sea is read. A `~` ends a line that is a forecast or an
+estimate. The sea's line is in the rose's own black (`ROSE_SEA`) and has no arrow. `ROSE_SIDE` (1.40 R) is the half-width
+`roseCentre` keeps inside the chart; it was a literal 1.34, and the wind's line with a gust is up to 25 characters.
+
+**The tip.** What the card's two rows said beside their values has gone to a tip a pointer brings up on the rose or on a
+line under it (`#roseTip`, `roseOver`, `updateRoseTip`, `roseTipRows`): where the wind and the sea are from, how old the
+oldest buoy report behind each is, whose forecast stands in and why, whose gust the G is, what the `~` means where one
+shows, a failed update, and the manual's section. It follows the pointer like the vessel's and the survey line's tips, is
+kept wholly inside the window (`tipPos`), and comes down off the rose, under a card, and while the chart, the rose or a
+handle is dragged. It is not shown in the controls window.
+
+**The card.** The Wind row (`#v_wind`), the Sea row (`#v_sea`) and the Buoys row (`#r_buoys`, `#v_buoys`) are gone from the
+Mission Status card. `updateEnvUI` hands the weather block to the rose and writes the Navigation card's Set / crab row, and
+nothing else; `forecastTxt` is gone. `simBuoysShow` is now `simBuoyStrikeSay`: a strike in the simulator is still said once
+on the banner, and `simBuoyPassSaid` is gone.
+
+**Four things decided for him, each one line to change.** (1) The age of the wind and of the sea is no longer read at a
+glance: it is in the rose's tip. (2) The simulator's last buoy pass has no place on the page now: it is on the frame
+(`sim_buoys.last`) and in the record (`sim_buoy_pass`). (3) The sea has a line and no arrow. (4) The rose's own place is
+still the bottom right corner, where the Mission Status card covers its hub once a run fills that card; the manual's
+figure shows it dragged into open water, and the manual says to drag it.
+
+**Proven by mutation**: 69 seeded faults in a sidecar copy of the page, one at a time, all caught - 41 by
+`tests/panel_drag.js` (27g the gust, 27h the sea's line, 27i the four lines and the tide under the last, 27j every size
+from the one radius, 27k-27n the tip), 22 by `tests/reading_age.js` (6, 6a, 6g, 6h: the tip's words, and no Wind or Sea
+row) and 6 by `tests/watch_circles.js` (23, 23b: the strike, and no Buoys row). Three got through the first run. Two were
+real gaps and have checks now: a pointer level with a line but wide of its end brought the tip up (27k), and a forecast
+wind beside a measured sea left its `~` unexplained (6h). The third was the runner's: it had sent that fault to a suite
+that does not read the function.
+
+**The documents.** Operations manual 4.1 (two paragraphs on the rose, under no new heading), 4.3, 7.4, 7.4.1 and 7.4.3;
+the quick start's table; the technical manual's `sim_buoys` paragraph and its entries for the three suites; `README.md`,
+`README_SIM.md` and the hook's advice for `reading_age.js`, `panel_drag.js`, `watch_circles.js` and `wind_gust.py`. Two
+figures are re-made, `chart-window.jpg` and `vessel-status-card.png`.
+
+**Seen while the figures were taken, and not changed.** Off New Castle the forecast gave a wave height of 0 with a period
+of 11 s for the hour, so the sea's line read `sea 0.00 m 11.0 s 272° ~` in a 13 kn wind, and the chart window's figure
+shows that. `wx_forecast.nws_sea` keeps a height of 0 where the layer holds other hours above 0. Whether an hour of 0
+should fall back to the sea estimated from the wind is a question for the forecast's reader, not for the rose.
+
 ## 2026-12-29 — THE LINE TIP ON A TRANSIT: THE TIME AND THE DISTANCE TO THE END OF THE TRANSIT SHE IS ON
 
 The operator: "The survey line feature where the line duration is displayed when the cursor is hovering on the line should
@@ -79,7 +130,6 @@ pushed to GitHub at his word ("Merge it to master and push").** The work was don
 console was running from that clone, whose checkout is master's: the merge changes the page under it, the open page then
 says RESTART CONSOLE, and the tip is there once the console is restarted. Drive D: still reads Full Repair Needed and
 nothing was written to it: the checkout there has none of this until the merge is pulled there.
-
 
 ## 2026-12-29 — THE WAY HOME ROUND A HEADLAND: A SEARCH THE CAP ENDED IS ASKED AGAIN ON A COARSER GRID
 

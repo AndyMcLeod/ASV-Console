@@ -397,7 +397,7 @@ function pageWorld(opts) {
 // -- 13. THE CHART WINDOW'S CASE: a DIRECT title write, four times a second, under a still pointer --------------- //
 {
   const W = pageWorld();
-  const go = W.el("mi_speed", "Speed: 6.0 kn"), other = W.el("v_wind", "Wind 5 kn");
+  const go = W.el("mi_speed", "Speed: 6.0 kn"), other = W.el("v_set", "Set 0.4 kn");
   W.over(go); W.wait();
   const up = W.uiTip.style.display === "block" && W.uiTip.textContent === "Speed: 6.0 kn" && !go.hasAttribute("title");
   let present = 0;
@@ -407,8 +407,8 @@ function pageWorld(opts) {
     if (go.hasAttribute("title")) present++;
   }
   const words = W.uiTip.textContent, downs = W.downs;
-  other.title = "Wind 6 kn"; W.settle();              // ... and a control nobody is on keeps what is written to it
-  const otherKept = other.getAttribute("title") === "Wind 6 kn";
+  other.title = "Set 0.6 kn"; W.settle();              // ... and a control nobody is on keeps what is written to it
+  const otherKept = other.getAttribute("title") === "Set 0.6 kn";
   W.out(go, null);
   const back = go.getAttribute("title");
   check("13. DRIVEN: a title written DIRECTLY to the hovered control 40 times never stays on it, the tip follows "

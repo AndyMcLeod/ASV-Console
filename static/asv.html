@@ -682,6 +682,9 @@
   <div id="lineTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.94);color:#bfe8c8;border:1px solid #2a7a45;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
   <div id="uiTip" style="position:fixed;z-index:70;display:none;pointer-events:none;background:rgba(10,20,28,0.96);color:#c8dbe6;border:1px solid #3a6a8a;border-radius:4px;padding:5px 9px;font:11px/1.45 Consolas,monospace;max-width:340px;white-space:pre-line;box-shadow:0 2px 10px rgba(0,0,0,0.5);"></div>
   <div id="aisTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.95);color:#c8dbe6;border:1px solid #3a6a8a;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
+  <!-- THE COMPASS ROSE'S TIP (updateRoseTip): where its wind and sea lines are from and how old they are. The rose is
+       drawn on the chart's canvas, so it has no element to hang a title on; this follows the pointer as the AIS tip does. -->
+  <div id="roseTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.95);color:#e6dccb;border:1px solid #6a7480;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:pre;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
   <!-- CHART CONTEXT MENU. Right-click anywhere on the chart. Every row acts AT THE POINT
        the menu was opened over, so the menu carries a coordinate (its header shows which)
        as well as commands - which is what lets Go-To and Spawn drop the toolbar's "arm,
@@ -1565,14 +1568,12 @@
   <div class="vcard" id="vcard">
     <div class="vhead" id="vcardHead"><span>MISSION STATUS</span><span class="vclose" id="vcardClose" title="Hide (click MISSION to bring back)">&times;</span></div>
     <div class="vbody">
-      <!-- WHAT THIS CARD CARRIES: the water and the weather she is in (wind, sea, density, current, water level,
-           surge), the keep-out model, the run, her intent and the history. Her speed, heading, course, pitch, roll
-           and the set are on the Navigation card; the fuel or battery, the shaft and the RTH point are on the
-           Engineering card. Each value has one place: a row another card shows is not added here. -->
-      <div class="vrow"><span class="vk">Wind</span><span class="vv" id="v_wind" title="Ambient wind pushing the sim boat, from the nearest NOAA buoys or NOAA's forecast. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
-      <div class="vrow"><span class="vk">Sea</span><span class="vv" id="v_sea" title="Sea state (wave height / period / direction) pushing the sim boat. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
+      <!-- WHAT THIS CARD CARRIES: the water she is in (density, current, water level, surge), the keep-out model, the
+           run, her intent and the history. The wind and the sea are on the chart's compass rose, in the lines under
+           it (roseWindSay, roseSeaSay). Her speed, heading, course, pitch, roll and the set are on the Navigation
+           card; the fuel or battery, the shaft and the RTH point are on the Engineering card. Each value has one
+           place: a row another card or the rose shows is not added here. -->
       <div class="vrow"><span class="vk">Density</span><span class="vv" id="v_rho" title="Water density at the boat, used by the sim boat's hull drag and wave drift. Sim only.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
-      <div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys</span><span class="vv" id="v_buoys" title="Sim only: each floating buoy lies where the modeled stream laid it in its watch circle, drawn orange. The last she passed: her hull's clearance from where it lay, and from its charted position.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Current</span><span class="vv" id="v_current" title="Surface current FORECAST at the vessel's position: set is where the water GOES, degrees true. A model prediction: the Navigation card's Set / crab is what she is actually fighting.&#10;More: Operations manual 7.4 Wind and sea">--</span></div>
       <div class="vrow"><span class="vk">Water lvl</span><span class="vv" id="v_water" title="Live water level above chart datum, added to charted depths&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
       <div class="vrow"><span class="vk">Surge</span><span class="vv" id="v_surge" title="NOAA's surge forecast (STOFS-3D) at the boat's tide station against the tide prediction, next 24 h. A passage is planned on the lower of the two.&#10;More: Operations manual 7.2 How far away is the tide you are using">--</span></div>
@@ -2049,7 +2050,7 @@ document.body.classList.add("ui-" + UIROLE);
   // MOVING BASE belongs to the chart: it narrates a chart movement, and the port picker
   // that starts it lives on the .topbar, which this window hides.
   "body.ui-controls #portMove,"+
-  "body.ui-controls #vReopen,body.ui-controls #helpBtn,body.ui-controls #aisTip,body.ui-controls #r_draw,"+
+  "body.ui-controls #vReopen,body.ui-controls #helpBtn,body.ui-controls #aisTip,body.ui-controls #roseTip,body.ui-controls #r_draw,"+
   // the context menu belongs to the CHART: it is opened by a right-click on #map (hidden
   // here) and every row acts on a chart coordinate, so there is nothing for it to act on.
   "body.ui-controls #chartMenu{display:none!important;}"+
@@ -10490,15 +10491,22 @@ function render(){
 // WHAT IT SHOWS: the wind the sim is actually pushing the boat with, FROM-direction (the
 // meteorological convention the readouts already use), speed in knots at the center.
 const ROSE_KEY = "asv_windrose_v1";
-const ROSE_R = 92;                                    // the ONE dimension; everything derives
-// WHERE THE READINGS HANG BELOW THE HUB, in R: the wind's line, the current's, the vessel's SET (each the TOP of its
-// text). Below the "S" (Andy, 2026-10-08: "The south 'S' in the compass rose is being covered by the wind speed and
+// THE ONE DIMENSION; everything derives, the lettering too. It was 92 until 2026-12-29 (Andy: "Shrink compass rose
+// graphic and text by 20%"): one number changed, and the rings, the arrows, the lines of text and the tide curve all
+// went with it.
+const ROSE_R = 73.6;
+// WHERE THE READINGS HANG BELOW THE HUB, in R: the wind's line, the sea's, the current's, the vessel's SET (each the TOP
+// of its text). Below the "S" (Andy, 2026-10-08: "The south 'S' in the compass rose is being covered by the wind speed and
 // set notice. Move that down"): the letter is centered at 1.20 R, 0.24 R high, and the speed hung from 1.02 R.
-// roseCentre's clamp reads the same table, so the drawn extent and the clamp cannot part. THREE LINES, ONE FORMAT
+// roseCentre's clamp reads the same table, so the drawn extent and the clamp cannot part. FOUR LINES, ONE FORMAT
 // (Andy, 2026-10-13: "compass rose wind speed and direction should have the same format as the current and set"):
 // the wind was a large bold speed with its direction on a line of its own; it is now `wind N.N kn DDD°`, the same
-// size and spacing as the two below it.
-const ROSE_READ = [1.40, 1.70, 2.00];
+// size and spacing as the lines below it. The sea's line joined them on 2026-12-29 (roseSeaSay), when the Mission
+// Status card's Wind and Sea rows were taken off it.
+const ROSE_READ = [1.40, 1.70, 2.00, 2.30];
+// HALF THE WIDTH OF ITS LONGEST LINE, in R: 25 characters of the readings' type (0.20 R tall, 0.55 of that wide), which a
+// wind with its gust and a forecast's mark comes to, and a set marked (stream). roseCentre keeps that much inside the chart.
+const ROSE_SIDE = 1.40;
 // Ring + lettering ink (Andy, 2026-08-10: "make the rings and lettering black"). Kept as
 // named constants so the two are changed together and neither drifts into a literal.
 const ROSE_INK = "rgba(8,14,20,0.92)";                // rings, ticks, cardinal letters
@@ -10507,6 +10515,7 @@ const ROSE_INK_SOFT = "rgba(8,14,20,0.62)";           // the 5° minor ticks
 // match. i.e., the wind arrow and the text should be the same color"). Dark enough to read as text on the light halo.
 const ROSE_WIND = "rgba(200,58,52,0.95)", ROSE_CURRENT = "rgba(20,120,190,0.95)", ROSE_SET = "rgba(190,102,4,0.95)";
 const ROSE_WIND_TAIL = "rgba(200,58,52,0.35)";        // the needle's trailing half: the same red, pale
+const ROSE_SEA = ROSE_INK;                            // the sea's line: it has no arrow to match, so it is in the rose's own ink
 const ROSE_TIDE_INK = "rgba(124,30,220,1)";           // the tide curve: no reading's color, and none of the chart's (Andy, 2026-12-15:
                                                       // "Change the color so it punches up more"; it was a navy)
 const ROSE_OFF = "rgba(104,112,120,0.90)";            // the wind with nothing live behind it, needle and line
@@ -10522,13 +10531,46 @@ function roseCentre(){
   // below those (ROSE_TIDE; its room is kept with no mission too, so the rose does not jump when a plan is drawn).
   // Clamping to R alone let the wind's direction line - and then the current's - slide under
   // the bottom edge while the ring itself still looked correctly placed.
-  const below = ROSE_R*(ROSE_READ[ROSE_READ.length - 1] + 0.20 + ROSE_TIDE.gap + ROSE_TIDE.h + 0.08), side = ROSE_R*1.34;
+  const below = ROSE_R*(ROSE_READ[ROSE_READ.length - 1] + 0.20 + ROSE_TIDE.gap + ROSE_TIDE.h + 0.08), side = ROSE_R*ROSE_SIDE;
   const p = rosePos || {x: w - (side + 14), y: h - (below + 16)};      // default: clear of the scale bar
   return {x: Math.max(side, Math.min(w - side, p.x)),
           y: Math.max(ROSE_R*1.30, Math.min(h - below, p.y))};
 }
 function roseAt(cx, cy){ const c = roseCentre();
   return Math.hypot(cx - c.x, cy - c.y) <= ROSE_R; }
+/** How many lines hang under the rose as it was last drawn (drawWindRose): the wind's always, then the sea's, the
+ *  current's and the set's where there is one. */
+let roseRows = 1;
+/** Is the pointer on the rose or on the lines under it? Wider than roseAt, which is the ring alone and is what a press
+ *  takes hold of: this is what the tip reads (updateRoseTip). */
+function roseOver(cx, cy){
+  const c = roseCentre();
+  return roseAt(cx, cy) || (Math.abs(cx - c.x) <= ROSE_R*ROSE_SIDE && cy > c.y
+                            && cy <= c.y + ROSE_R*(ROSE_READ[Math.max(1, roseRows) - 1] + 0.20));
+}
+/** A direction as the rose's lines write it: three figures and the degree sign. */
+function roseDeg(d){ return String(Math.round(d)).padStart(3, "0") + "°"; }
+/** THE WIND'S LINE: `wind N.N kn DDD°`, FROM-direction. One decimal, not two: the console rounds the wind to 0.1 kn (the
+ *  current to 0.01). THE GUST IS ON IT after a G, as a weather report writes one (`wind 8.2 G12.4 kn 270°`; Andy,
+ *  2026-12-29: "add the gust value to the compass rose wind text"), and only where one is reported. A forecast ends ~, as a
+ *  projected current does. */
+function roseWindSay(env){
+  const w = env && env.wind;
+  if(env && env.source === "off") return "wind sim only";
+  if(!w || typeof w.speed_kn !== "number") return "wind " + (env && env.enabled ? "calm" : "off");
+  return "wind " + w.speed_kn.toFixed(1) + (typeof w.gust_kn === "number" ? " G" + w.gust_kn.toFixed(1) : "") + " kn"
+    + (w.dir_from_deg != null ? " " + roseDeg(w.dir_from_deg) : "") + (w.src === "forecast" ? " ~" : "");
+}
+/** THE SEA'S LINE (Andy, 2026-12-29: "move sea state data to the compass rose graphic"): `sea H.HH m T.T s DDD°`, the
+ *  significant wave height, the period and where the waves come FROM. It ends ~ where it is not a measurement: a
+ *  forecast, or an estimate made from the wind. Nothing to say - no reading, or a link with no simulated weather - is no
+ *  line at all (null), and the line below takes its place. */
+function roseSeaSay(env){
+  const sea = env && env.sea;
+  if(!sea || env.source === "off" || typeof sea.hs_m !== "number") return null;
+  return "sea " + sea.hs_m.toFixed(2) + " m" + (typeof sea.tp_s === "number" ? " " + sea.tp_s.toFixed(1) + " s" : "")
+    + (sea.dir_from_deg != null ? " " + roseDeg(sea.dir_from_deg) : "") + (sea.derived || sea.src === "forecast" ? " ~" : "");
+}
 // Draw one 4-point star arm (a kite: tip, two shoulders at the hub, back to the hub).
 function roseArm(ctx, ang, len, halfW, fill){
   ctx.save(); ctx.rotate(ang); ctx.beginPath();
@@ -10936,22 +10978,15 @@ function drawWindRose(){
   ctx.beginPath(); ctx.arc(0,0, R*0.13, 0, 2*Math.PI);
   ctx.fillStyle = "rgba(10,20,28,0.90)"; ctx.fill();
   ctx.lineWidth = R*0.030; ctx.strokeStyle = ROSE_INK; ctx.stroke();
-  // The wind's line, in the current's and the set's format: labeled, speed, direction (FROM, as the card's Wind row
-  // reads it). One decimal, not two: the console rounds the wind to 0.1 kn (the current to 0.01), and the card's
-  // Wind row prints it as it comes.
-  const txt = "wind " + (simOff ? "sim only"
-    : kn != null ? kn.toFixed(1) + " kn" + (from != null ? " " + String(Math.round(from)).padStart(3,"0") + "°" : "")
-                   + (w.src === "forecast" ? " ~" : "")            // a forecast, as the current's line marks one below
-    : (roseEnv && roseEnv.enabled ? "calm" : "off"));
-  ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-  // In its arrow's color, over a LIGHT halo - the inverse of the chart's other labels.
-  // A NOAA harbor tile is pale, so dark-on-light is the legible pairing here; the halo
-  // is what carries it across a dark depth-area fill or the boat's own track.
-  ctx.fillStyle = live ? ROSE_WIND : ROSE_OFF;
-  ctx.textAlign = "center"; ctx.textBaseline = "top";
-  ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
-  ctx.strokeText(txt, 0, R*ROSE_READ[0]); ctx.fillText(txt, 0, R*ROSE_READ[0]);
-  // The current's own line, BELOW the wind's and LABELED. Two speeds in knots stacked
+  // THE LINES UNDER THE ROSE, top to bottom: the wind's, the sea's, the current's, the set's, each [its words, its ink].
+  // One format - labeled, value, direction - and one with nothing to say gives its place to the next, so no line hangs
+  // under a gap. The wind's is always there (roseWindSay: with its gust, or calm, off, sim only), in its needle's color.
+  const lines = [[roseWindSay(roseEnv), live ? ROSE_WIND : ROSE_OFF]];
+  // The sea's, under the wind it comes with: the weather first, then what the water is doing. Gray, as the wind's is,
+  // while the simulator's weather is switched off.
+  const seaTxt = roseSeaSay(roseEnv);
+  if(seaTxt) lines.push([seaTxt, roseEnv.enabled ? ROSE_SEA : ROSE_OFF]);
+  // The current's own line, BELOW the weather's and LABELED. Two speeds in knots stacked
   // unlabeled would be a guessing game. A projected value keeps the same `~` it carries
   // in the vessel card.
   //   ⚠ LABELED "current", NOT "set" (Andy, 2026-10-08: "set data from the mission card and
@@ -10961,28 +10996,24 @@ function drawWindRose(){
   // leeway. In his evening session the two ran up to 0.6 kn and 32° apart in 6-9 kn of
   // westerly; labeled "set" here, the rose read as a second, disagreeing SET row. The arrow
   // still points where the water goes.
-  if(cs != null && cset != null){
-    const ct = "current " + cs.toFixed(2) + " kn " + String(Math.round(cset)).padStart(3,"0") + "°"
-             + (cproj ? " ~" : "");
-    ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-    ctx.fillStyle = ROSE_CURRENT;                      // (a projected one too: its hollow arrow's edge is this blue)
-    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
-    ctx.strokeText(ct, 0, R*ROSE_READ[1]); ctx.fillText(ct, 0, R*ROSE_READ[1]);
-  }
+  if(cs != null && cset != null)                       // (a projected one too: its hollow arrow's edge is this blue)
+    lines.push(["current " + cs.toFixed(2) + " kn " + roseDeg(cset) + (cproj ? " ~" : ""), ROSE_CURRENT]);
   // ... and the SET's, below it, in its arrow's amber, worded as the card's SET row reads ("stream" where the link
-  // reports no set of its own and the console fills in the forecast - with_forecast_set). With no current line it
-  // takes that line's place rather than hanging under a gap.
-  if(sk != null && sdeg != null){
-    const stx = "set " + sk.toFixed(2) + " kn " + String(Math.round(sdeg)).padStart(3,"0") + "°"
-              + (roseSet.src === "stream" ? " (stream)" : "");
-    const sy = R*ROSE_READ[(cs != null && cset != null) ? 2 : 1];
-    ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
-    ctx.fillStyle = ROSE_SET;
-    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
-    ctx.strokeText(stx, 0, sy); ctx.fillText(stx, 0, sy);
-  }
+  // reports no set of its own and the console fills in the forecast - with_forecast_set).
+  if(sk != null && sdeg != null)
+    lines.push(["set " + sk.toFixed(2) + " kn " + roseDeg(sdeg) + (roseSet.src === "stream" ? " (stream)" : ""), ROSE_SET]);
+  // Each in its own color over a LIGHT halo - the inverse of the chart's other labels.
+  // A NOAA harbor tile is pale, so dark-on-light is the legible pairing here; the halo
+  // is what carries it across a dark depth-area fill or the boat's own track.
+  ctx.font = "600 " + (R*0.20).toFixed(1) + "px Consolas,monospace";
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = R*0.070;
+  lines.forEach(([txt, ink], i) => {
+    ctx.fillStyle = ink;
+    ctx.strokeText(txt, 0, R*ROSE_READ[i]); ctx.fillText(txt, 0, R*ROSE_READ[i]);
+  });
   // the mission's tide, under the last reading there is
-  const rows = 1 + (cs != null && cset != null ? 1 : 0) + (sk != null && sdeg != null ? 1 : 0);
+  const rows = roseRows = lines.length;
   drawRoseTide(ctx, R, R*(ROSE_READ[rows - 1] + 0.20 + ROSE_TIDE.gap));
   ctx.restore();
 }
@@ -25785,8 +25816,9 @@ function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), 
 // ── BUOYS DRIFT IN THE SIMULATOR (2026-12-04, sim_buoys.py; his pick from the plan of 2026-12-03) ──────────────────────
 // The simulator is given the chart model's floating buoys (watchcircles.js simBuoyList: charted position, watch circle,
 // name) and lays each one near her where the modeled stream puts it within its circle; the planner and the guard keep the
-// charted positions. This page sends them, draws where they lie, and says her passes by them (the Buoys row, on the
-// vessel-status card beside the simulator's other rows - NOT the top bar, whose rows stay steady: tests/status_bar.js).
+// charted positions. This page sends them, draws where they lie, and says a STRIKE on the banner (simBuoyStrikeSay).
+// Her passes had a Buoys row on the Mission Status card until 2026-12-29 (Andy: "Remove buoys from mission status"):
+// every pass is still in the session record (`sim_buoy_pass`), and on the frame (`sim_buoys.last`).
 //   SENT BY A CHART PAGE ONLY, IN THE SIMULATOR ONLY, once a model is built, again when the model is built again or the
 // console restarts (its boot id), and only when the list has changed; a failed send is tried again after
 // SIM_BUOYS_RETRY_MS. Every chart tab sends the same list for the same chart, and the simulator keeps each buoy once.
@@ -25811,27 +25843,13 @@ function simBuoysTick(s){
 function simBuoyTrue(lat, lon, de, dn){
   return {lat: lat + dn / M_PER_DEG_LAT, lon: lon + de / (M_PER_DEG_LAT * Math.cos(lat * Math.PI / 180))};
 }
-/** A pass as the Buoys row says it: the buoy, her hull's clearance from where it lay, and from its charted position. */
-function simBuoyPassSaid(r){
-  const m = (x) => (Number.isFinite(+x) ? (+x).toFixed(1) : "?");
-  return (r.name || "a buoy") + " " + m(r.hull_m) + " m (charted " + m(r.chart_hull_m) + " m)";
-}
-/** The Buoys row, and a STRIKE said on the banner: her hull within a buoy's body of where it lay (sim_buoys.py
- *  BUOY_BODY_M). A page opened after a strike says nothing of it - the session log has every pass. */
-function simBuoysShow(s){
-  const row = $("#r_buoys"), txt = $("#v_buoys");
+/** A STRIKE said on the banner: her hull within a buoy's body of where it lay (sim_buoys.py BUOY_BODY_M). A page opened
+ *  after a strike says nothing of it - the session log has every pass. The count seen is kept across frames, and a
+ *  count that falls (the simulator put down again) starts it over without a word. */
+function simBuoyStrikeSay(s){
   const sb = s && s.mode === "sim" && s.status && s.status.sim_buoys;
-  if(!sb || !sb.held){
-    if(row && row.style.display !== "none") row.style.display = "none";
-    return;
-  }
-  const last = (sb.last || [])[(sb.last || []).length - 1], k = sb.strikes || 0;
-  const said = (k ? "⚠ " + k + " struck · " : "") + (last ? simBuoyPassSaid(last) : "no pass yet");
-  if(txt && txt.textContent !== said){
-    txt.textContent = said;
-    txt.style.color = k ? "var(--warn)" : "";
-  }
-  if(row && row.style.display === "none") row.style.display = "";
+  if(!sb || !sb.held) return;
+  const k = sb.strikes || 0;
   if(simBuoyStrikesSeen == null || k < simBuoyStrikesSeen){ simBuoyStrikesSeen = k; return; }
   if(k > simBuoyStrikesSeen){
     simBuoyStrikesSeen = k;
@@ -29622,6 +29640,7 @@ mapEl.addEventListener("mousedown", e=>{
     const cx = e.clientX - r0.left, cy = e.clientY - r0.top;
     if(roseAt(cx, cy)){ const c = roseCentre();
       roseDrag = {dx: cx - c.x, dy: cy - c.y}; downAt = {x:e.clientX, y:e.clientY};
+      $("#roseTip").style.display = "none";           // its tip is not carried along with it
       mapEl.style.cursor = "grabbing"; render(); return; } }
   if(mode === "survey"){ const h = patHandleAt(e.clientX, e.clientY);
     if(h){ patDrag = h; downAt={x:e.clientX,y:e.clientY};
@@ -29803,7 +29822,8 @@ window.addEventListener("mousemove", e=>{
   $("#r_cursor").textContent = fmtLL(ll.lat, ll.lon);
   updateLineTip(e);                              // the time to its end when hovering the line, or the transit, she is on
   updateAisTip(e);                               // AIS vessel identity/course on hover
-  if(roseDrag){                                  // chart-local, clamped on read by roseCentre()
+  updateRoseTip(e);                              // where the rose's wind and sea are from, and how old (it hides the two above)
+  if(roseDrag){                                 // chart-local, clamped on read by roseCentre()
     rosePos = {x: (e.clientX-r.left) - roseDrag.dx, y: (e.clientY-r.top) - roseDrag.dy};
     renderSoon(); return; }
   if(patDrag){
@@ -29832,7 +29852,7 @@ window.addEventListener("mousemove", e=>{
   center = worldToLatLon(c.x-(e.clientX-last.x), c.y-(e.clientY-last.y), zoom);
   last = {x:e.clientX,y:e.clientY}; renderSoon();
 });
-mapEl.addEventListener("mouseleave", ()=>{ $("#lineTip").style.display="none"; });
+mapEl.addEventListener("mouseleave", ()=>{ $("#lineTip").style.display="none"; $("#roseTip").style.display="none"; });
 mapEl.addEventListener("wheel", e=>{ e.preventDefault(); zoomAt(e.deltaY<0?1:-1, e.clientX, e.clientY); }, {passive:false});
 window.addEventListener("wheel", e=>{ if(e.ctrlKey) e.preventDefault(); }, {passive:false});
 function zoomAt(dz, sx, sy){
@@ -37297,7 +37317,7 @@ function onState(s){
   try{ passageTick(s); }catch(e){ console.error(e); }      // the passage, sailed (2026-10-12)
   try{ passageWxFrame(); }catch(e){ console.error(e); }    // ... and the forecast along it, read and read again (2026-12-28)
   try{ tileAutoTick(); }catch(e){ console.error(e); }      // Run all tiles: the next tile sent once she is home with the fuel for it
-  try{ simBuoysTick(s); simBuoysShow(s); }catch(e){ console.error(e); }   // the simulator's drifting buoys (2026-12-04)
+  try{ simBuoysTick(s); simBuoyStrikeSay(s); }catch(e){ console.error(e); }   // the simulator's drifting buoys (2026-12-04)
   // End-of-Plan RTH: the sim safely HOLDS at the last waypoint; the console chains the
   // existing Return-to-Home behavior (ENC-routed doRTH) exactly as if the operator had
   // pressed RTH. One-shot per run, and never re-chained off the RTH run itself.
@@ -38754,44 +38774,82 @@ $("#sp_water").onchange = ()=>{
       applyWaterOffset(water); updateWaterUI(water); render(); }}).catch(()=>{});
 };
 
-// --- environment READOUTS on the vessel-status card ----------------------- //
-// THE ENV CARD IS GONE (2026-08-08, Andy's call): no wind rose, no tide chart, no
-// override controls, no ENV button. What is NOT gone is the environment itself - the
-// server still locates NDBC buoys, still pushes the sim boat with wind and wave, and
-// still corrects charted depths to the live water level. Only the operator's window
-// onto it was deleted, so this function is what remains of that UI: the three rows on
-// the vessel-status card that report what the weather is DOING to the boat.
-//
-// Which is why WIND, SEA and SET/CRAB stay. They are not a duplicate of the deleted
-// card - they are the readouts that explain a boat sitting off its trackline, and with
-// the card gone they are the only place that says so. The env forces can still be
-// disabled or overridden, now only over the API (POST /api/env), and the SRC card still
-// reports the water-level correction being applied to charted depths.
+// --- the weather's READOUTS: the lines under the compass rose, and the Set / crab row ------------------------------- //
+// THE WIND AND THE SEA ARE ON THE ROSE (Andy, 2026-12-29: "move sea state data to the compass rose graphic and remove
+// from mission status. Remove wind data from mission status but add the gust value to the compass rose wind text"). The
+// Mission Status card's Wind and Sea rows are gone: roseWindSay and roseSeaSay write the two lines under the rose, and
+// what the rows' ages and tooltips said - where each reading is from, how old it is, what the G is - is the tip a
+// pointer on the rose brings up (roseTipRows, updateRoseTip). The weather can still be disabled or overridden over the
+// API alone (POST /api/env).
 function dirTxt(d){ return d==null ? "" : Math.round(d)+"°"; }
-// WHAT NO BUOY REPORTS IS NOAA'S FORECAST, AND THE ROW SAYS SO (2026-12-28): " · forecast" in place of the buoys'
-// age. The console reads it again every ten minutes for the hour it is, so its own age shows only once two of those
-// reads have been missed.
+// WHAT NO BUOY REPORTS IS NOAA'S FORECAST, AND THE ROSE SAYS SO (2026-12-28): its line ends ~, and the tip names whose
+// forecast it is. The console reads it again every ten minutes for the hour it is, so the tip gives its age only once
+// two of those reads have been missed.
 const FORECAST_AGE_SHOW_S = 20 * 60;
 function isForecast(half){ return !!half && half.src === "forecast"; }
-function forecastTxt(env){
-  return " · forecast" + (typeof env.forecast_age_s === "number" && env.forecast_age_s > FORECAST_AGE_SHOW_S
-    ? " · " + fmtAge(env.forecast_age_s) : "");
+/** WHAT THE ROSE'S WIND AND SEA LINES LEAVE OUT, a row to a sentence, for the tip (updateRoseTip): where each reading is
+ *  from, how old it is, what its G and its ~ stand for, and a monitor whose last update failed. Each half is judged
+ *  on its own: a buoy's wind can stand beside a forecast sea. No weather block yet is no rows, and no tip.
+ *    HOW OLD (review #13): buoys report hourly or so, so the age is said rather than judged - the oldest observation
+ *  in the blend. What is set by hand has none. */
+function roseTipRows(env){
+  const more = "More: Operations manual 7.4 Wind and sea";
+  if(!env) return [];
+  if(env.source === "off") return ["Wind and sea push the sim boat only: this link reports neither.", more];
+  const w = env.wind, sea = env.sea, rows = [];
+  const hasWind = !!w && typeof w.speed_kn === "number", hasSea = !!sea && typeof sea.hs_m === "number";
+  const byHand = env.source === "manual";
+  const age = typeof env.age_s === "number" ? ", observed " + fmtAge(env.age_s) + " ago (the oldest buoy report in the blend)" : "";
+  const fcAge = typeof env.forecast_age_s === "number" && env.forecast_age_s > FORECAST_AGE_SHOW_S
+    ? ", last read " + fmtAge(env.forecast_age_s) + " ago" : "";
+  const from = (half) => isForecast(half) ? half.by + ", as no buoy in reach has reported it in two hours" + fcAge
+                                           : "the nearest NOAA buoys" + age;
+  if(!env.enabled) rows.push("The simulator's weather is switched off (POST /api/env): none of this pushes her.");
+  if(byHand) rows.push("Set by hand, in part or in whole (POST /api/env): what is set by hand has no age.");
+  if(hasWind){
+    if(!byHand) rows.push("Wind from " + from(w) + ".");
+    // THE GUST IS THE BUOYS' (2026-10-09): G is their peak gust, blended like the wind, and the sim's gusts top out
+    // there; with none reported the sim uses its own default size, and the tip says so rather than invent one.
+    rows.push(typeof w.gust_kn === "number"
+      ? "G " + w.gust_kn.toFixed(1) + " kn is " + (w.gust_src === "manual" ? "the gust, set by hand"
+          : w.gust_src === "forecast" ? "the forecast's own gust" : "the buoys' own peak gust (NDBC GST)")
+        + ", and the sim's gusts reach it."
+      : "No gust reported: the sim's gusts use its default size.");
+  } else rows.push("No wind is reported" + (env.enabled ? ": the sim boat has calm air." : "."));
+  if(hasSea && sea.derived) rows.push("Sea estimated from the wind: no buoy in reach reports waves, and no wave forecast covers this water.");
+  else if(hasSea && !byHand) rows.push("Sea from " + from(sea) + "."
+    + (isForecast(sea) && sea.tp_est ? " It gives no usable period, so that is estimated from the height." : ""));
+  if((hasWind && isForecast(w)) || (hasSea && (sea.derived || isForecast(sea))))
+    rows.push("~ marks a forecast or an estimate, not a measurement.");
+  rows.push("Wind and sea are named by where they come from, current and set by where they go.");
+  const err = monitorErrTxt(env).trim();
+  if(err) rows.push(err);
+  rows.push(more);
+  return rows;
+}
+/** THE ROSE'S TIP. A pointer on the rose, or on the lines under it, brings up roseTipRows beside it. It follows the
+ *  pointer as the AIS tip does, and is kept inside the window (tipPos): the rose's own place is the chart's bottom
+ *  right corner, where a tip hung below and right of the pointer would be off the screen. The rose is drawn over the
+ *  chart, so its tip takes the place of a vessel's or a survey line's under it. -> whether it is showing. */
+function updateRoseTip(e){
+  const tip = $("#roseTip");
+  if(!tip) return false;
+  const hide = () => { if(tip.style.display !== "none") tip.style.display = "none"; return false; };
+  if(dragging || patDrag || boundDrag != null || searchDrag || wpDrag || roseDrag || !mapEl.contains(e.target)) return hide();
+  const r = mapEl.getBoundingClientRect();
+  if(!roseOver(e.clientX - r.left, e.clientY - r.top)) return hide();
+  const txt = roseTipRows(roseEnv).join("\n");
+  if(!txt) return hide();
+  if(tip.textContent !== txt) tip.textContent = txt;
+  tip.style.display = "block";
+  const p = tipPos({left: e.clientX + 14, top: e.clientY - 6, bottom: e.clientY + 6}, tip.offsetWidth, tip.offsetHeight, innerWidth, innerHeight);
+  tip.style.left = p.left + "px"; tip.style.top = p.top + "px";
+  $("#aisTip").style.display = "none"; $("#lineTip").style.display = "none";
+  return true;
 }
 function updateEnvUI(env, st){
-  roseEnv = env;                                  // the chart's wind rose reads the same block
+  roseEnv = env;                                  // the chart's rose reads this block: its wind and sea lines, and their tip
   roseSet = {kn: st.env_set_kn, deg: st.env_set_deg, src: st.env_set_src};   // ... and the SET row's value (2026-10-08)
-  const simOff = env.source==="off";
-  const w = env.wind, sea = env.sea;
-  // HOW OLD (review #13): buoys report hourly or so, so the age is shown rather than judged - the oldest
-  // observation in the blend. A manual override has none.
-  const envAge = (!simOff && typeof env.age_s==="number") ? " · " + fmtAge(env.age_s) : "";
-  $("#v_wind").textContent = simOff ? "-- (sim only)"
-    : (w && w.speed_kn!=null ? (w.speed_kn + (w.gust_kn!=null ? " G" + w.gust_kn : "") + " kn @ "+dirTxt(w.dir_from_deg)
-                                + (isForecast(w) ? forecastTxt(env) : envAge))
-                             : (env.enabled ? "calm" : "off"));
-  $("#v_sea").textContent = simOff ? "--"
-    : (sea && sea.hs_m!=null ? (sea.hs_m.toFixed(2)+" m / "+ (sea.tp_s!=null?sea.tp_s+"s":"?") +" @ "+dirTxt(sea.dir_from_deg) + (sea.derived?" ~":"")
-                                    + (isForecast(sea) ? forecastTxt(env) : "")) : "--");
   // applied set + crab from the sim telemetry - or, on a link that reports no set of its own, the tidal-stream
   // FORECAST the console fills in (with_forecast_set, 2026-09-29), which the row says is a forecast and not the whole set
   const set = st.env_set_kn, sd = st.env_set_deg, crab = st.crab_deg;
@@ -38801,25 +38859,6 @@ function updateEnvUI(env, st){
   { const vset = $("#v_set"); if(vset) setTip(vset, setFc
       ? "This link reports no set of its own, so this is NOAA's FORECAST of the tidal stream under the boat - what the guard and the planner are using. The wind's leeway is not in it.\nMore: Operations manual 7.4 Wind and sea"
       : "The set the vessel reports: the ground drift that would remain with the engines stopped, leeway and stream together.\nMore: Operations manual 7.4 Wind and sea"); }
-  const vw=$("#v_wind"); if(vw) vw.style.color = (!env.enabled||simOff)?"var(--ink-faint)":"";
-  const ageTip = (!simOff && typeof env.age_s==="number")
-    ? ", observed " + fmtAge(env.age_s) + " ago (the oldest buoy report in the blend)" : "";
-  // THE GUST IS THE BUOYS' (2026-10-09): G is their peak gust, blended like the wind, and the sim's gusts top out
-  // there; with none reported the sim uses its own default size, and the row says nothing rather than invent one.
-  const gustTip = (!simOff && w && w.speed_kn!=null)
-    ? (w.gust_kn!=null
-       ? " G " + w.gust_kn + " kn is " + (w.gust_src==="manual" ? "the gust, set by hand"
-            : w.gust_src==="forecast" ? "the forecast's own gust" : "the buoys' own peak gust (NDBC GST)")
-         + ", and the sim's gusts reach it."
-       : " No gust reported: the sim's gusts use its default size.") : "";
-  if(vw) setTip(vw, "Wind pushing the sim boat (sim only), from "
-    + (!simOff && isForecast(w) ? w.by + ", as no buoy in reach has reported it in two hours." : "the nearest NOAA buoys" + ageTip + ".") + gustTip
-    + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
-  const vs=$("#v_sea");
-  if(vs) setTip(vs, "Sea state pushing the sim boat (sim only): significant wave height / period / direction"
-    + (!simOff && isForecast(sea) ? ", from " + sea.by + ", as no buoy in reach has reported it in two hours."
-         + (sea.tp_est ? " It gives no usable period, so that is estimated from the height." : "")
-       : ageTip + ".") + monitorErrTxt(env) + "\nMore: Operations manual 7.4 Wind and sea");
 }
 // THE WATER'S DENSITY at the boat (2026-10-09; Andy: "Water density is set to fresh water (1000 kg/m3) at every port,
 // salt water included. Estimate or find realtime sources..."). Salinity from a NOAA CO-OPS station within 25 km, 0 in
@@ -38852,7 +38891,7 @@ function updateDensityUI(d){
     + ". The sim's hull drag and wave drift use it." + monitorErrTxt(d) + "\nMore: Operations manual 7.4 Wind and sea");
 }
 // SURFACE CURRENT at the boat's own position (NOAA OFS via /api/currents, on the state).
-// A FORECAST for real water, so unlike the wind rows it is NOT sim-gated. Every way this
+// A FORECAST for real water, so unlike the wind and the sea it is NOT sim-gated. Every way this
 // can fail to be a live reading is SAID rather than shown as a dash or a plausible
 // number: no cycle cached, no model water here, or a value the module projected by whole
 // tidal cycles because no forecast frame covers now (it flags that itself).

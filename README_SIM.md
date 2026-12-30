@@ -70,8 +70,8 @@ and **sea state** (significant wave height / period / direction) to the boat
 asked for the wind and for the sea separately, wherever no buoy within 120 km has reported
 that one within two hours: the National Weather Service's forecast grid (about 2.5 km) near
 the US coast, and elsewhere NOAA's global wind and wave models on a 0.5 degree grid, served
-by PacIOOS. A forecast is always marked as one: the Wind or Sea row ends `· forecast` where a
-buoy's reading shows its age, the wind's line on the compass rose ends `~`, and `/api/env`
+by PacIOOS. A forecast is always marked as one: its line under the compass rose ends `~`, the rose's
+tip names whose forecast it is where a buoy's reading gives its age, and `/api/env`
 gives `src: "forecast"` with who issued it. A report over two hours old stands where no
 forecast can be read.
 
@@ -136,7 +136,7 @@ nothing read yet (after a real link, or at a start) the reply says `reading the 
 until that first reading is in - `not read yet - the last read failed` if it failed - or
 `environment switched off - not read` while it is off; after a port switch the old water's
 reading stands until the new one lands.
-The vessel-status card shows **Wind / Sea / Set·crab**, which is where the effect is
+The chart's compass rose shows the **wind** and the **sea**, and the Navigation card **Set / crab**, which is where the effect is
 read. There is no ENV card: **disable** the forcing (deterministic clean tracking) or
 **manually override** wind/sea for demos and tuning over the API — `POST /api/env`
 with `enabled:false`, any of the wind/sea fields, or `auto:true` to restore live buoys.

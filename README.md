@@ -61,9 +61,9 @@ Sim mode drives the whole console with no hardware — see
 operating instructions (GUI + headless API), the boat model, the command flow,
 and the safety gates. Sim mode also runs an **environmental simulator**: it pulls
 **real-time wind + sea state** from the nearest NOAA buoys - and, for what no buoy in reach reports,
-**NOAA's forecast for the hour**, which the row then marks `· forecast` - and pushes the boat off
+**NOAA's forecast for the hour**, which its line under the compass rose then ends `~` - and pushes the boat off
 course (a steady crab + a gust-driven wander the autopilot steers out) — toggle or
-read the effect on the vessel card's **Wind / Sea / Set·crab** rows (sim only; a real
+read the wind and the sea under the chart's **compass rose** and the effect on the Navigation card's **Set / crab** row (sim only; a real
 boat feels real weather). **On a real link neither the buoys nor the water's density is read at
 all (2026-12-06):** both monitors stop when a real link connects and hold no reading, where they
 used to go on reading at the simulator's last position every ten minutes; the next simulator
@@ -89,11 +89,17 @@ minutes. A level typed in the Water m box, a wind set over the API and the on/of
 operator's own, not readings, and a Reset keeps them (`Engine.connect`, `put_down`,
 `tests/reading_age.py`, `tests/run_link_control.py`).
 A **wind rose** sits on the chart itself — a graduated
-compass ring with the wind needle and `wind N.N kn DDD°` (speed, from-direction) beneath it,
+compass ring with the wind needle and `wind N.N GN.N kn DDD°` (speed, the gust after a G where one is reported, from-direction) beneath it,
 both red (gray with no live wind), the needle's solid half pointing where the wind goes and its pale half where it is from,
 drawn with a transparent background (no card, no chip) and **draggable anywhere on
 the chart**; it remembers where you put it and is clamped back into view if the
-window shrinks.
+window shrinks. **The sea has the line under the wind's**, `sea H.HH m T.T s DDD°` (significant wave height, period,
+from-direction), in the rose's own ink since it has no arrow; a line ends `~` where it is a forecast or an estimate from
+the wind. The Mission Status card has no Wind row and no Sea row: the rose is where both are read, and **a pointer resting
+on the rose or its lines brings up a tip** that says where each was read from, the age of the oldest buoy report behind
+them, what the G is, and a monitor whose last update failed (`roseWindSay`, `roseSeaSay`, `roseTipRows`,
+`updateRoseTip`; `tests/panel_drag.js` 27g-27n, `tests/reading_age.js` 6-6h). The rose's radius is 73.6 px
+(`ROSE_R`, the one number its rings, arrows, lettering and tide curve are all sized from).
 
 **The status bar is one line on a screen 1,536 px wide, and two lines where the window has not
 the room** (2026-12-25, Andy: "Compress ASV Status bar to one line if possible."; 2026-12-26,
@@ -398,7 +404,7 @@ timeout, a refused connection, an HTTP status) and when it is asked again: after
 and 8 minutes, then every 15 (2026-11-30; it had waited the whole 15 from the first
 failure). `--no-stream-predictions` runs on the model
 alone, as before: a deterministic or offline rehearsal, and what every test harness's
-console is given, so no suite passes at slack water and fails at full ebb. Set is **where the water goes**, degrees true. Unlike the wind rows this is
+console is given, so no suite passes at slack water and fails at full ebb. Set is **where the water goes**, degrees true. Unlike the wind and the sea this is
 **not** simulator-only: a real hull sits in real water, and while the simulator invents
 the wind, nobody invents the tide. It is a *model prediction*, not a measurement, and a
 different question from the **Set / crab** row above it — that is the leeway the boat is
@@ -6334,10 +6340,10 @@ manual 9.8.3).
    chart draws each buoy that lies off its charted position as an orange ring, with a
    dashed line back to where it is charted. As she passes a buoy the simulator writes
    down her hull's least clearance from where it really lay, and from where it is
-   charted, in the session log (`sim_buoy_pass`). The Buoys row on the vessel-status card
-   reads the last pass; a pass within a meter of her hull is a strike, said on the banner. A
-   Reset, a Spawn here, and a port or vessel switch start her passes over (2026-12-14): the
-   row reads `no pass yet`, where it went on naming a buoy at the last port, and being lifted
+   charted, in the session log (`sim_buoy_pass`). A pass within a meter of her hull is a strike,
+   said on the banner (`simBuoyStrikeSay`); no card lists her passes (the Mission Status card's Buoys
+   row was taken off it). A Reset, a Spawn here, and a port or vessel switch start her passes over
+   (2026-12-14), where the simulator went on naming a buoy at the last port, and being lifted
    away from a buoy is no pass of it. A mooring
    buoy moves within its own circle, with no boat modeled on it, and a buoy with no
    charted depth stays put. The planner, the guard and the punch still use the charted
@@ -7212,7 +7218,7 @@ clears nothing, and nor does a switch to the port already in force, at the same 
 
 **And how old it is.** The water level, the weather and the surface current each carry their
 **age**. The WATER LVL row reads `+0.19 m · 11 min`, timed from the station's own observation
-(a live level is normally 5–17 minutes old); the wind row gives the age of its oldest buoy
+(a live level is normally 5–17 minutes old); the compass rose's tip gives the age of the wind's oldest buoy
 report — a buoy whose last report is over 2 hours old is left out of the blend while a fresher
 one is in reach (when none is, they are all used and the note says so), and the buoys are polled
 every 10 minutes; and the current, which is recomputed every minute, shows an age once it is more than

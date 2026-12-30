@@ -93,7 +93,7 @@ c.push(TBL(["Control", "Effect"], [
 c.push(H1("7  Worth trying next"));
 c.push(TBL(["Try", "Why"], [
   ["`SRC`", "The chart's own title block and the survey confidence under the vessel. Some water is charted far better than other water."],
-  ["Wind / Sea / Set on the vessel card", "Real wind and sea push the simulated vessel off track. Watch SET and the crab angle change as it steers out of the drift."],
+  ["Wind and sea under the compass rose", "Real wind and sea push the simulated vessel off track. Watch SET / CRAB on the Navigation card change as it steers out of the drift."],
   ["Switch vessel", "The picker in the top bar. A different hull changes speeds, turn radius and the depth floor. Watch the keep-out model change with it."],
   ["Passage tab", "On the Path planning card, a long passage (diesel hulls). Drop its points, press Plan passage (its two ends are planned in detail first), then Sail passage. A Go-To past 50 km on a diesel hull is planned as one."],
   ["Transit tab", "On the Path planning card: draw a multi-segment transit and Follow it, when you want a specific path rather than the router's."],

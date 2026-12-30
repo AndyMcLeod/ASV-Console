@@ -600,8 +600,9 @@ const O = { holdR: 20, setMs: 0 };
 
 // ── 21-24. THE SIMULATOR'S BUOYS (2026-12-04, his pick "Buoys drift in the sim"; sim_buoys.py, tests/sim_buoys.py) ───
 // The chart page sends the simulator its model's floating buoys (simBuoyList), draws where the stream has laid them and
-// says her passes on the vessel-status card (the page's simBuoysTick / simBuoysShow / drawSimBuoys, lifted from asv.html
-// and run here).
+// says a strike on the banner (the page's simBuoysTick / simBuoyStrikeSay / drawSimBuoys, lifted from asv.html and run
+// here). Her passes had a Buoys row on the Mission Status card; it was taken off at the operator's word ("Remove buoys
+// from mission status"), and 23b holds that it stays off.
 {
   const ko = model({
     marks: [mark(0, 0, RED, 4, "R", 12), mark(50, 0, GREEN, 3, "G", 200), { ...mark(100, 0, RED, 6, "R", 9), fixed: true },
@@ -634,7 +635,7 @@ function fnText(name) {
 const declOf = (re) => { const m = H.match(re); if (!m) throw new Error("no declaration " + re); return m[0]; };
 function pageWorld(env) {
   const decls = [declOf(/const SIM_BUOYS_RETRY_MS = [^;]+;/), declOf(/let simBuoysSent = [^;]+;/), declOf(/let simBuoyStrikesSeen = [^;]+;/)];
-  const names = ["simBuoysTick", "simBuoyTrue", "simBuoyPassSaid", "simBuoysShow", "drawSimBuoys"];
+  const names = ["simBuoysTick", "simBuoyTrue", "simBuoyStrikeSay", "drawSimBuoys"];
   const keys = Object.keys(env);
   const body = decls.join("\n") + "\n" + names.map(fnText).join("\n") + "\nreturn {" + names.join(", ")
              + ", get S(){ return S; }, set S(v){ S = v; } };";
@@ -675,28 +676,37 @@ function pageWorld(env) {
   P1.simBuoysTick({ mode: "sim", boot_id: "b2" }); await tick();
   check("22d. ... a send that fails is not tried again before SIM_BUOYS_RETRY_MS (15 s)",
         () => posts.length === 4, () => posts.length + " sent");
-  // the vessel-status card's Buoys row and the banner
-  const el = (id) => ({ id, style: { display: "none" }, textContent: "" });
-  const pill = el("r_buoys"), txt = el("v_buoys"), banners = [];
-  const PS = pageWorld({ ...env("main"), $: (q) => (q === "#r_buoys" ? pill : q === "#v_buoys" ? txt : null),
-                          showBanner: (t) => banners.push(t) });
+  // a strike, on the banner
+  const banners = [], asked = [];
+  const PS = pageWorld({ ...env("main"), $: (q) => { asked.push(q); return null; }, showBanner: (t) => banners.push(t) });
   const pass = (n, hull, strike) => ({ name: "R 8", hull_m: hull, chart_hull_m: 14, off_m: 9.5, r_m: 12, strike, n });
   const fr = (sb, mode) => ({ mode: mode || "sim", status: { sim_buoys: sb } });
-  PS.simBuoysShow(fr({ held: 3, passes: 1, strikes: 1, last: [pass(1, 0.4, true)] }));
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 1, strikes: 1, last: [pass(1, 0.4, true)] }));
   const opened = banners.length;
-  PS.simBuoysShow(fr({ held: 3, passes: 2, strikes: 1, last: [pass(1, 0.4, true), pass(2, 8.2, false)] }));
-  const shown = txt.textContent, vis = pill.style.display;
-  PS.simBuoysShow(fr({ held: 3, passes: 3, strikes: 2, last: [pass(2, 8.2, false), pass(3, 0.2, true)] }));
-  check("23. THE BUOYS ROW (the vessel-status card): the last pass - the buoy, her hull's clearance from where it lay and from its charted position "
-        + "- and the strikes; a page opened after a strike says nothing of it, a strike after says it on the banner",
-        () => opened === 0 && vis === "" && shown === "⚠ 1 struck · R 8 8.2 m (charted 14.0 m)" && txt.style.color === "var(--warn)"
-              && banners.length === 1
-              && /SHE STRUCK R 8 where the stream had laid it, 9\.5 m off its charted position/.test(banners[0]),
-        () => JSON.stringify({ opened, shown, banners }));
-  PS.simBuoysShow(fr({ held: 3, passes: 3, strikes: 2, last: [] }, "tcp"));
-  check("23b. ... and on a real link the row is gone; it is the card's, not the top bar's (whose rows stay steady)",
-        () => pill.style.display === "none" && /<div class="vrow" id="r_buoys" style="display:none"><span class="vk">Buoys<\/span><span class="vv" id="v_buoys"/.test(H)
-              && !/buoyPill/.test(H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'))));
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 2, strikes: 1, last: [pass(1, 0.4, true), pass(2, 8.2, false)] }));
+  const passed = banners.length;
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 3, strikes: 2, last: [pass(2, 8.2, false), pass(3, 0.2, true)] }));
+  const struck = banners.slice();
+  // the simulator put down again counts from nothing: said of no strike that was, and of the next one that is
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 0, strikes: 0, last: [] }));
+  const again = banners.length;
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 1, strikes: 1, last: [pass(1, 0.3, true)] }));
+  const afterReset = banners.length;
+  PS.simBuoyStrikeSay(fr({ held: 3, passes: 2, strikes: 2, last: [pass(2, 0.1, true)] }, "tcp"));
+  PS.simBuoyStrikeSay(fr({ held: 0, passes: 2, strikes: 2, last: [pass(2, 0.1, true)] }));
+  check("23. A STRIKE IS SAID ON THE BANNER: a page opened after a strike says nothing of it, a pass that is no strike says "
+        + "nothing, a strike after says it once, with the buoy and how far the stream had laid it; a count that falls starts "
+        + "over; a real link, and a simulator holding no buoys, say nothing",
+        () => opened === 0 && passed === 0 && struck.length === 1
+              && /SHE STRUCK R 8 where the stream had laid it, 9\.5 m off its charted position/.test(struck[0])
+              && again === 1 && afterReset === 2 && banners.length === 2,
+        () => JSON.stringify({ opened, passed, again, afterReset, banners }));
+  const card = H.slice(H.indexOf('<div class="vcard" id="vcard">'), H.indexOf('id="v_nogo"'));
+  check("23b. ... and the Mission Status card has no Buoys row: none in its markup, none written by the page, and no pill "
+        + "on the top bar (whose rows stay steady)",
+        () => card.length > 500 && !/Buoys|r_buoys|v_buoys/.test(card) && !/[#"]r_buoys|[#"]v_buoys/.test(H) && asked.length === 0
+              && !/buoyPill/.test(H.slice(H.indexOf('<div class="topbar">'), H.indexOf('<div class="controls">'))),
+        () => JSON.stringify({ card: card.length, asked, named: (H.match(/[#"][rv]_buoys/g) || []).length }));
   // the drawing
   const arcs = [];
   const ctx = { save() {}, restore() {}, setLineDash() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
@@ -713,8 +723,8 @@ function pageWorld(env) {
         + "numbers is not drawn",
         () => realArcs === 0 && arcs.length === 1 && Math.abs(arcs[0][0] - want.x) < 1e-6 && Math.abs(arcs[0][1] - want.y) < 1e-6,
         () => JSON.stringify({ realArcs, arcs, want }));
-  check("24b. ... and the page calls them: the post and the Buoys row on each frame, the drawing over the chart's marks",
-        () => /try\{ simBuoysTick\(s\); simBuoysShow\(s\); \}catch/.test(H) && /drawMarks\(toScreen\);\n\s*drawSimBuoys\(toScreen\);/.test(H)
+  check("24b. ... and the page calls them: the post and the strike's word on each frame, the drawing over the chart's marks",
+        () => /try\{ simBuoysTick\(s\); simBuoyStrikeSay\(s\); \}catch/.test(H) && /drawMarks\(toScreen\);\n\s*drawSimBuoys\(toScreen\);/.test(H)
               && /import \{ simBuoyList \} from "\/static\/js\/watchcircles\.js";/.test(H));
 })().then(() => {
   console.log(fails ? "\n" + fails + " CHECK(S) FAILED of " + ran : "\nall " + ran + " checks passed");
