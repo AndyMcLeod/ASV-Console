@@ -73,8 +73,12 @@ the chart in the page by script: the tip read `transit end · ~4m 35s · 991 m @
 Mission card's To end row read `991 m · ~4:35` beside it, and the tip was put away with the pointer off the line. A survey
 run was not flown live; its transits are the suite's.
 
-**Where the work is.** Branch `feat/transit-line-tip`, cut from master at `b857e8b`, in a worktree of the clone on C:. Drive
-D: still reads Full Repair Needed, and the operator's console was running from the clone itself, so neither was touched.
+**Where the work is.** Committed on the branch `feat/transit-line-tip`, cut from master at `b857e8b`, as `8bb6c07`, at the
+operator's word ("Commit it"), through the hook with all 237 suites passing. **Merged to master by a fast-forward and
+pushed to GitHub at his word ("Merge it to master and push").** The work was done in a worktree of the clone on C:. His
+console was running from that clone, whose checkout is master's: the merge changes the page under it, the open page then
+says RESTART CONSOLE, and the tip is there once the console is restarted. Drive D: still reads Full Repair Needed and
+nothing was written to it: the checkout there has none of this until the merge is pulled there.
 
 
 ## 2026-12-29 — THE WAY HOME ROUND A HEADLAND: A SEARCH THE CAP ENDED IS ASKED AGAIN ON A COARSER GRID

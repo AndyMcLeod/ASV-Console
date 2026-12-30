@@ -522,7 +522,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   his to decide. Still refused: a way more than 8,100 m beyond the box of the two ends, and one only through a gap the
   coarser grids close.
 - **2026-12-29: the line tip on a transit** (the operator: "The survey line feature where the line duration is displayed
-  when the cursor is hovering on the line should be expanded to transit lines"; on `feat/transit-line-tip`, not merged).
+  when the cursor is hovering on the line should be expanded to transit lines"; `8bb6c07`, merged to master from
+  `feat/transit-line-tip` at his word).
   The pointer over the transit she is on shows the time and the distance to its end: the route's last waypoint for a
   Go-To, an RTH or a Transit, and in a survey (the approach, a hop, a long leg between two lines) the start of the next
   line, which it names. At her speed over the ground, or stopped at the plan's transit speed. Nothing in a turn, on a
