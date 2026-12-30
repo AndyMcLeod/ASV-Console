@@ -22,7 +22,7 @@ Four spans, after the handoffs written since:
 
 The operator, in one message: "move sea state data to the compass rose graphic and remove from mission status. Remove wind
 data from mission status but add the gust value to the compass rose wind text. Remove buoys from mission status. Shrink
-compass rose graphic and text by 20%". Branch `feat/rose-sea-state`, on master at `085b729`.
+compass rose graphic and text by 20%".
 
 **The rose** (`static/asv.html`, `drawWindRose`). `ROSE_R` is 73.6, where it was 92: the ring, the points, the letters, the
 arrows, the lines of text and the tide's curve all derive from it, so one number made the whole of it a fifth smaller. Four
@@ -68,6 +68,15 @@ figures are re-made, `chart-window.jpg` and `vessel-status-card.png`.
 of 11 s for the hour, so the sea's line read `sea 0.00 m 11.0 s 272° ~` in a 13 kn wind, and the chart window's figure
 shows that. `wx_forecast.nws_sea` keeps a height of 0 where the layer holds other hours above 0. Whether an hour of 0
 should fall back to the sea estimated from the wind is a question for the forecast's reader, not for the rose.
+
+**Where the work is.** Committed on the branch `feat/rose-sea-state` as `405815f`, at the operator's word ("Commit through
+the hook"), with all 237 suites passing. The branch was cut from master at `b857e8b`; master gained the line tip on a
+transit (`8bb6c07`) while this was made, so before the commit the branch was moved up to master at `085b729`, both
+handoffs and both state bullets kept and the manuals built again from the merged text. **Merged to master by a
+fast-forward and pushed to GitHub at his word ("Merge to master and push when the hook passes").** The work was done in a
+worktree of the clone on C:, whose own checkout is master's: no console was running from it at the merge, and one started
+from it now serves this page. Drive D: still reads Full Repair Needed and nothing was written to it: the checkout there
+has none of this until the merge is pulled there.
 
 ## 2026-12-29 — THE LINE TIP ON A TRANSIT: THE TIME AND THE DISTANCE TO THE END OF THE TRANSIT SHE IS ON
 

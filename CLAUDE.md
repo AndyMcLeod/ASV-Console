@@ -533,7 +533,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
 - **2026-12-29: the wind's gust and the sea under the compass rose, and no Wind, Sea or Buoys row on the Mission Status
   card** (the operator: "move sea state data to the compass rose graphic and remove from mission status. Remove wind data
   from mission status but add the gust value to the compass rose wind text. Remove buoys from mission status. Shrink
-  compass rose graphic and text by 20%"; branch `feat/rose-sea-state`). The rose is a fifth smaller (`ROSE_R` 73.6, every
+  compass rose graphic and text by 20%"; `405815f`, merged to master from `feat/rose-sea-state` at his word).
+  The rose is a fifth smaller (`ROSE_R` 73.6, every
   size its own). Four lines hang under it, wind, sea, current, set (`ROSE_READ`), a missing one's place taken by the next
   and the tide's curve under the last: `wind 8.2 G12.4 kn 270°` (`roseWindSay`), `sea 0.45 m 6.1 s 270°` (`roseSeaSay`),
   a `~` ending a forecast or an estimate. **Where a reading is from and how old it is are in the rose's tip** (`#roseTip`,
