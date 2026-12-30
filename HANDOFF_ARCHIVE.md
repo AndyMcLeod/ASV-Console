@@ -18,6 +18,65 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-29 — THE LINE TIP ON A TRANSIT: THE TIME AND THE DISTANCE TO THE END OF THE TRANSIT SHE IS ON
+
+The operator: "The survey line feature where the line duration is displayed when the cursor is hovering on the line should
+be expanded to transit lines."
+
+**What it does.** The tip beside the pointer spoke only for the survey line being run (`line 3 end · ~4m 38s · 1000 m @
+7.0 kn`). It speaks for the transit she is on as well now, with the pointer anywhere on that transit as the chart draws it:
+from her, through the waypoints ahead, to its end, within 9 px, the line tip's own reach.
+
+- A Go-To, a Return-to-Home or a Transit: `transit end · ~6m 29s · 1.20 km @ 6.0 kn`, to the route's last waypoint. An RTH
+  reads `transit end, home`.
+- In a survey, on the approach, a hop to the next coverage region or a long leg between two lines: `transit to line 4 ·
+  ~3m 20s · 616 m @ 6.0 kn`, to the waypoint where the next coverage line begins (the route's end where no line is ahead).
+
+The time is at her speed over the ground while she makes more than 0.3 kn, and at the plan's TRANSIT speed otherwise, said
+as `(plan spd)`: `lineEndEta`, the chooser the line's tip uses. An hour or more reads in hours and minutes (`tipSpan`). The
+distance is `fmtDist`'s, so from a kilometer up it follows the units pill.
+
+**How it decides** (`transitStretch`, static/asv.html, above `updateLineTip`).
+
+- The route is `cardRoute()`'s, the array her waypoint index counts into. A plan staged behind the run in progress is drawn
+  on the page and is not what she is flying, so it has no tip.
+- A Go-To, an RTH and a Transit are decided by the behavior alone, so the tip shows from the first frame, through the swing
+  from rest and a departure from a berth.
+- In a survey the page's one classifier is asked: `currentActivity().role` must be "transit". That is the approach, a hop,
+  or the long leg of a reversal (`turnLegLong`). On a line the tip is the line's own; in a turn there is none.
+- The end is found by asking `lineOfLeg` of each leg ahead until one runs a line. `lineOfLeg` asks every committed line, so
+  the answer is kept (`_transitEnd`) while the route, its length, the line set (`lineSetKey`) and her place in the stretch
+  are the same. The pointer asks on every move.
+- Nothing while she is holding, paused, on a hold, a search pattern run as its own behavior or an escape, or with her
+  index past the route's end.
+
+**Decisions taken by best reading of the request, each his to change.**
+
+1. Only the transit under way speaks, as only the line being run does. A leg still to come says nothing.
+2. In a survey every transit ends where the next line begins, the long leg of a reversal included, so its distance takes
+   in the arc into that line. The tip is gone once she is in that arc, which is a turn.
+3. A survey run's first seconds from rest (the swing onto her first leg) and a departure under a launch grant are the
+   classifier's "swing" and "depart" roles, and the tip waits there until the role is transit.
+4. A committed search pattern is uploaded as a survey run with no lines. The classifier has always called its legs a
+   transit (the governor flies them at the transit speed), so the tip reads `transit end` for the whole pattern.
+
+**The checks.** `tests/survey_transit_roles.js` 19-19j, ten checks. They drive the page's own `updateLineTip` with its hit
+tests in the page's own projection, in the states the page's own `accumLineTime` and `currentActivity` produce as the boat
+is flown along the suite's two-region plan and check 18's long reversal. Proven by mutation, 46 one-change sidecar copies
+of the page, 46 killed; the list is at the foot of the suite. One survived the first cut: a walk begun a leg late was
+hidden by the end the earlier asks had kept, so check 19 asks on the approach's last leg of a route nothing has been asked
+of. `tests/drawn_lines.js` 8 reads the line tip's sentence in the page as `text=` where it read `tip.textContent=`, and
+the transit's beside it; its check 10 passes unchanged.
+
+**Seen on a live page.** A simulator console started from the worktree, a two-leg Go-To sent to it, and a pointer moved over
+the chart in the page by script: the tip read `transit end · ~4m 35s · 991 m @ 7.0 kn` on the route ahead of her, the
+Mission card's To end row read `991 m · ~4:35` beside it, and the tip was put away with the pointer off the line. A survey
+run was not flown live; its transits are the suite's.
+
+**Where the work is.** Branch `feat/transit-line-tip`, cut from master at `b857e8b`, in a worktree of the clone on C:. Drive
+D: still reads Full Repair Needed, and the operator's console was running from the clone itself, so neither was touched.
+
+
 ## 2026-12-29 — THE WAY HOME ROUND A HEADLAND: A SEARCH THE CAP ENDED IS ASKED AGAIN ON A COARSER GRID
 
 The operator, of his run of that day: "In the recent console run, the ASV went out to a survey but when commanded to RTH it

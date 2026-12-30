@@ -1967,6 +1967,7 @@ c.push(H2("11.4  What you should be watching"));
 c.push(FIG("survey-on-chart.jpg", "A survey under way: the committed lines in yellow with their turns, the route uploaded to her in green, and the boat on her approach to the first line."));
 c.push(B("**The water**, first. Everything below is secondary to that."));
 c.push(B("The RUN block's status line and percent, the fastest read on whether the run is progressing."));
+c.push(B("**The line tip:** hold the pointer over the survey line she is running, or over the transit she is on, and a tip beside it gives the time and the distance to its end. A Go-To, a Return-to-Home and a Transit end at the route's last waypoint. In a survey the approach, a hop to the next area and a long leg between two lines end where the next line begins, and the tip names that line. The time is at her speed over the ground. While she is stopped it is at the plan's speed for that leg, and the tip ends `(plan spd)`. A line or a leg still to come shows no tip."));
 c.push(B("Energy, against the distance still to run. The card gives endurance and range for fueled vessels."));
 c.push(B("The communications bar. A degrading link is visible before it is lost."));
 c.push(B("The Nogo row, if the vessel is transiting into an area the model was not built for. It re-extracts, and says so."));

@@ -60,8 +60,11 @@ const HTML = process.env.ASV_HTML || path.join(__dirname, "..", "static", "asv.h
 const H = fs.readFileSync(HTML, "utf8");
 // llEN and fmtDist join the list for check 15: linePhase measures the boat's along-track
 // position with the real geodesy, and the lead-in detail quotes the distance still to run.
-const { toEN, llEN, distTo, azTo, alignDeg, M_PER_DEG_LAT } = require("../static/js/geodesy.js");
-function fmtDist(m) { return Math.round(m) + " m"; }
+// worldPx and distPtSegPx join it for check 19: the tip's hit test is in chart pixels, and it is the page's own.
+const { toEN, llEN, distTo, azTo, alignDeg, M_PER_DEG_LAT, worldPx, distPtSegPx } = require("../static/js/geodesy.js");
+// The page's own formatters (check 19 reads the tip's whole sentence): under a kilometer fmtDist is whole meters, as
+// the stand-in this suite had was, so the lead-in detail of check 15 reads as it did.
+const { fmtDist, fmtETA, fmtDur } = require("../static/js/units.js");
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -98,6 +101,13 @@ var lineSwing = -1;   // the line she is swinging onto (2026-09-25) - written by
 var lineActual = [], lineClock = null, lineStatsKey = null;
 var clearance = { slowed: false }, commandedSpeedSent = [];
 function cmd(p, b) { commandedSpeedSent.push(b && b.speed); }
+// The chart, as the tip reads it (check 19): zoom 16 with its origin at the world's own, so a pointer's place is the
+// page's own projection of a point (worldPx); nothing is being dragged; and the tip's element is the one thing written.
+var zoom = 16, dragging = false, patDrag = null, boundDrag = null, searchDrag = false, roseDrag = false;
+var tipEl = { style: {}, textContent: "" };
+var mapEl = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+function $(sel) { if (sel !== "#lineTip") throw new Error("test setup: no element " + sel); return tipEl; }
+function originPx() { return { x: 0, y: 0 }; }
 globalThis.window = globalThis;
 globalThis.performance = globalThis.performance || { now: () => Date.now() };
 
@@ -125,6 +135,9 @@ eval([
   "let startSwing = null;",   // the swing onto her first leg from rest (2026-12-13): currentActivity reads its latch - none in this world
   grab("currentActivity"), grab("speedRole"), grab("roleSpeed"), grab("roleSpeedMS"),
   grab("committedRoleLengths"),
+  // the tip on the line or the transit she is on (check 19): the page's own, with its hit tests and its kept answer
+  grab("cardRoute"), grabDecl("_transitEnd"), grab("transitStretch"), grab("transitRemainM"), grab("transitAtPx"),
+  grab("tipSpan"), grab("transitTipText"), grab("lineEndEta"), grab("surveyLineAtPx"), grab("updateLineTip"),
   // A `const` declared inside a direct eval stays in the EVAL's scope; only the function
   // declarations bind out here. This is how check 15e reads the page's OWN tolerance
   // instead of restating 5 in this file, where it could drift from what ships.
@@ -801,6 +814,192 @@ plan();
                       + Rslow.turn.toFixed(0) + " m" : "null");
 }
 
+
+// --- 19-19j. THE TIP ON THE TRANSIT SHE IS ON (2026-12-29) -------------------------------------------------------- //
+// The operator: "The survey line feature where the line duration is displayed when the cursor is hovering on the line
+// should be expanded to transit lines." The pointer over the line she is running shows the time and distance to that
+// line's end; over the transit she is on it now shows them to the transit's end. A Go-To, a Return-to-Home and a
+// Transit are one transit to the route's last waypoint. In a survey the transit is the approach, a hop or a long leg
+// between two lines, and it ends where the next line begins.
+// DRIVEN: the page's own updateLineTip, with its hit tests (surveyLineAtPx, transitAtPx) in the page's own projection,
+// in the states the page's own accumLineTime and currentActivity produce as the boat is flown along the plan. The one
+// stand-in is the chart's origin, put at the world's own, so a pointer's place is worldPx of the point it is over.
+{
+  const px = (dn, de) => { const p = P(dn, de); return worldPx(p.lat, p.lon, zoom); };
+  // the tip's words with the pointer over a place on the chart, (dx, dy) pixels off it
+  const tipAt = (dn, de, dx, dy) => {
+    const p = px(dn, de);
+    tipEl.textContent = ""; tipEl.style = {};
+    updateLineTip({ clientX: p.x + (dx || 0), clientY: p.y + (dy || 0) });
+    return tipEl.style.display === "block" ? tipEl.textContent : "(hidden)";
+  };
+  // The route aboard for this suite's two-region plan: an approach of two legs (eastward 300 m south of line 1, then
+  // north to its start), the three lines of region A, a hop of two legs to region B, and its two lines. Waypoint 2 is
+  // line 1's start and waypoint 9 is line 4's.
+  const A0 = P(-300, -400), A1 = P(-300, 0), H1 = P(400, 320);
+  const routed = () => [A0, A1, ...LINES.slice(0, 3).flatMap(([a, b]) => [a, b]), H1, ...LINES.slice(3).flatMap(([a, b]) => [a, b])];
+  const survey = () => { plan(); runRoute = routed(); S.wp_total = runRoute.length; };
+
+  // 19. the approach: 200 m short of the corner, then 300 m north to line 1's start
+  survey();
+  const roleApp = tick(-300, -200, 90, 1);
+  const app = { own: tipAt(-300, -100), next: tipAt(-150, 0), near: tipAt(-300, -100, 0, 6), off: tipAt(-300, -100, 0, 12),
+                astern: tipAt(-300, -300), line: tipAt(0, 75), act: currentActivity().detail };
+  S.status.sog_kn = 0; const appStopped = tipAt(-300, -100);
+  S.status.sog_kn = 0.2; const appCreeping = tipAt(-300, -100);
+  // round the corner, on the leg that ends at line 1's start - asked of a route nothing has been asked of yet, so the
+  // end is walked from this leg and not read from what the asks above kept
+  survey();
+  const roleLast = tick(-150, 0, 0, 2), appLast = tipAt(-100, 0);
+  check("19. ON THE APPROACH THE TIP SAYS THE TIME AND THE DISTANCE TO THE LINE IT LEADS TO: 200 m to the corner and 300 m "
+        + "on to line 1's start is 500 m, 2m 42s at her 6.0 kn; the pointer over either leg of it reads the same, and "
+        + "within 6 px of the leg; 12 px off it, astern of her, or on line 1 beyond the transit's end, nothing; and on "
+        + "its last leg, 150 m short of the line, it still ends at line 1",
+        () => roleApp === "transit" && app.act === "approach to the survey area"
+              && app.own === "transit to line 1 · ~2m 42s · 500 m @ 6.0 kn" && app.next === app.own && app.near === app.own
+              && app.off === "(hidden)" && app.astern === "(hidden)" && app.line === "(hidden)"
+              && roleLast === "transit" && appLast === "transit to line 1 · ~49s · 150 m @ 6.0 kn",
+        () => "role " + roleApp + " (" + app.act + "); on her leg: '" + app.own + "'; on the next leg: '" + app.next
+              + "'; 6 px off: '" + app.near + "'; 12 px off: " + app.off + "; astern: " + app.astern + "; on line 1: " + app.line
+              + "; on the last leg: '" + appLast + "'");
+  check("19b. STOPPED, OR NOT MAKING WAY, THE TIME IS AT THE PLAN'S TRANSIT SPEED AND THE TIP SAYS SO: 500 m at the "
+        + "14 kn transit speed is 1m 09s (the survey speed's 7 kn would read 2m 19s)",
+        () => appStopped === "transit to line 1 · ~1m 09s · 500 m (plan spd)" && appCreeping === appStopped,
+        () => "stopped: '" + appStopped + "'; at 0.2 kn: '" + appCreeping + "'");
+
+  // 19c. on a line the tip is the line's, and the transits of the route still to come say nothing
+  survey(); fly([0, 5], [0, 70], 3);
+  const roleLine = tick(0, 75, 90, 3);
+  const onLine = { own: tipAt(0, 110), hop: tipAt(560, 160), approach: tipAt(-150, 0) };
+  // 19d. ... and in the reversal off its end, nothing: the pointer on the very leg she is steering
+  const roleTurn = tick(30, 152, 0, 4);
+  const inTurn = tipAt(45, 151);
+  check("19c. ON A LINE THE TIP IS THE LINE'S OWN, as it was: 75 m to line 1's end at 6.0 kn; and the hop still to "
+        + "come, and the approach behind her, say nothing",
+        () => roleLine === "survey" && onLine.own === "line 1 end · ~24s · 75 m @ 6.0 kn"
+              && onLine.hop === "(hidden)" && onLine.approach === "(hidden)",
+        () => "role " + roleLine + "; on line 1: '" + onLine.own + "'; on the hop: " + onLine.hop + "; on the approach: " + onLine.approach);
+  check("19d. A REVERSAL IS A TURN, NOT A TRANSIT: the pointer on the leg she is steering between line 1 and line 2 "
+        + "shows nothing",
+        () => roleTurn === "turn" && inTurn === "(hidden)",
+        () => "role " + roleTurn + "; on her leg: " + inTurn);
+
+  // 19e. the hop to region B: off line 3's end, half way to the hop's corner, then on to line 4's start
+  survey(); fly([120, 5], [120, 145], 7);
+  const roleHop = tick(260, 235, 31, 8);
+  const hop = { own: tipAt(330, 277.5), next: tipAt(560, 160), line4: tipAt(720, 75), line3: tipAt(120, 75),
+                act: currentActivity().detail };
+  check("19e. ON A HOP BETWEEN REGIONS THE TIP NAMES THE LINE THE HOP LEADS TO: 164 m to the hop's corner and 453 m on "
+        + "to line 4's start, 3m 20s at 6.0 kn; on line 4 itself, and on line 3 astern, nothing",
+        () => roleHop === "transit" && hop.act === "between coverage regions"
+              && hop.own === "transit to line 4 · ~3m 20s · 616 m @ 6.0 kn" && hop.next === hop.own
+              && hop.line4 === "(hidden)" && hop.line3 === "(hidden)",
+        () => "role " + roleHop + " (" + hop.act + "); on her leg: '" + hop.own + "'; on the next: '" + hop.next
+              + "'; on line 4: " + hop.line4 + "; on line 3: " + hop.line3);
+
+  // 19f. the long leg of a reversal (check 18's plan: 3 km lines 411 m apart, line 2 starting 1,400 m further east
+  // than line 1 ends): half way along the 1,400 m straight, then the arc into line 2
+  const long = (() => {
+    const L = [[P(0, 0), P(0, 3000)], [P(411, 4400), P(411, 0)], [P(822, 0), P(822, 3000)],
+               [P(1233, 3000), P(1233, 0)], [P(1644, 0), P(1644, 3000)]];
+    const turn = [P(36, 3036), P(36, 4436), P(100, 4500), P(250, 4520), P(380, 4450)].map((p) => ({ ...p, turn: true }));
+    const chain = [L[0][0], L[0][1], ...turn, L[1][0], L[1][1], ...L.slice(2).flatMap(([a, b]) => [a, b])];
+    plan({ lines: L.map(([a, b]) => ({ a, b })), waypoints: chain });
+    fly([0, 0], [0, 3000], 1, 16); tick(18, 3018, 45, 2);
+    const role = tick(36, 3736, 90, 3);
+    const leg = tipAt(36, 4000), arc = tipAt(175, 4510), line2 = tipAt(411, 3000);
+    const roleArc = tick(68, 4468, 45, 4);
+    return { role, leg, arc, line2, roleArc, inArc: tipAt(84, 4484) };
+  })();
+  check("19f. ON A LONG LEG BETWEEN TWO LINES THE TIP RUNS TO THE NEXT LINE'S START: 700 m of the straight left and "
+        + "448 m of arc beyond it, 1.15 km and 6m 12s at 6.0 kn, the pointer on the straight or on the arc ahead; and "
+        + "once she is in that arc, a turn, nothing",
+        () => long.role === "transit" && long.leg === "transit to line 2 · ~6m 12s · 1.15 km @ 6.0 kn" && long.arc === long.leg
+              && long.line2 === "(hidden)" && long.roleArc === "turn" && long.inArc === "(hidden)",
+        () => "role " + long.role + "; on the straight: '" + long.leg + "'; on the arc ahead: '" + long.arc
+              + "'; on line 2: " + long.line2 + "; then in the arc, role " + long.roleArc + ": " + long.inArc);
+
+  // 19g. the end of the transit is kept while the route, the lines and the transit are the same, and no longer
+  const kept = (() => {
+    const o = {};
+    survey(); tick(-300, -200, 90, 1); o.first = tipAt(-300, -100);
+    mission.lines = mission.lines.slice(1);                       // line 1 struck: the old line 2 is the next ahead
+    o.struck = tipAt(-300, -100);
+    survey(); tick(-300, -200, 90, 1); tipAt(-300, -100);
+    runRoute = [A0, A1, P(-300, 100), ...routed().slice(2, 12)];   // another route of the same length, a corner more
+    o.rerouted = tipAt(-300, -100);
+    survey(); tick(-300, -200, 90, 1); tipAt(-300, -100);
+    runRoute.splice(2, 0, P(-300, 100)); S.wp_total = runRoute.length;   // the same array, a corner spliced into it
+    o.spliced = tipAt(-300, -100);
+    survey(); tick(-300, -200, 90, 1); o.approach = tipAt(-300, -100);   // one route and one plan from here on
+    fly([120, 5], [120, 145], 7); tick(260, 235, 31, 8); o.hop = tipAt(560, 160);
+    tick(-300, -200, 90, 1); o.again = tipAt(-300, -100);                 // her waypoint index back before the kept span
+    return o;
+  })();
+  check("19g. THE KEPT END FOLLOWS THE PLAN, THE ROUTE AND HER PROGRESS: with line 1 struck the approach runs on to the "
+        + "next line (710 m); on another route of the same length, and on the same array with a corner spliced in, it "
+        + "is measured through the new corner (616 m); and from the approach to the hop and back, each names its own line",
+        () => kept.first === "transit to line 1 · ~2m 42s · 500 m @ 6.0 kn"
+              && kept.struck === "transit to line 1 · ~3m 50s · 710 m @ 6.0 kn"
+              && kept.rerouted === "transit to line 1 · ~3m 20s · 616 m @ 6.0 kn" && kept.spliced === kept.rerouted
+              && kept.approach === kept.first && kept.hop === "transit to line 4 · ~3m 20s · 616 m @ 6.0 kn"
+              && kept.again === kept.first,
+        () => "first '" + kept.first + "'; line 1 struck '" + kept.struck + "'; another route '" + kept.rerouted
+              + "'; spliced '" + kept.spliced + "'; approach '" + kept.approach + "', hop '" + kept.hop + "', approach again '" + kept.again + "'");
+
+  // 19h. a Go-To, a Return-to-Home and a Transit: 600 m east to the corner, then 600 m north to the end
+  const W = [P(0, -2500), P(0, -1400), P(600, -1400)];
+  const sent = (beh) => { plan(); S.behavior = beh; runRoute = W.slice(); S.wp_total = W.length; tick(0, -2000, 90, 1); };
+  sent("goto");
+  const go = { own: tipAt(0, -1700), last: tipAt(300, -1400), near: tipAt(300, -1400, 6, 0), off: tipAt(300, -1400, 12, 0),
+               astern: tipAt(0, -2250), role: speedRole() };
+  S.status.sog_kn = 0; const goStopped = tipAt(300, -1400);
+  sent("rth"); const home = tipAt(300, -1400);
+  sent("transit"); const drawn = tipAt(300, -1400);
+  check("19h. A GO-TO, A RETURN-TO-HOME AND A TRANSIT ARE ONE TRANSIT TO THE ROUTE'S END: 600 m to the corner and 600 m "
+        + "on is 1.20 km, 6m 29s at 6.0 kn, from either leg and within 6 px; the return says it ends at home; 12 px off, "
+        + "or astern of her, nothing; and stopped it is the plan's transit speed's 2m 47s",
+        () => go.role === "transit" && go.own === "transit end · ~6m 29s · 1.20 km @ 6.0 kn" && go.last === go.own
+              && go.near === go.own && go.off === "(hidden)" && go.astern === "(hidden)"
+              && goStopped === "transit end · ~2m 47s · 1.20 km (plan spd)"
+              && home === "transit end, home · ~6m 29s · 1.20 km @ 6.0 kn" && drawn === go.own,
+        () => "Go-To: '" + go.own + "' / last leg '" + go.last + "' / 6 px '" + go.near + "' / 12 px " + go.off + " / astern "
+              + go.astern + "; stopped '" + goStopped + "'; RTH '" + home + "'; Transit '" + drawn + "'");
+
+  // 19i. a transit of an hour or more reads in hours and minutes; one waypoint is a route
+  const one = (km) => { plan(); S.behavior = "goto"; runRoute = [P(0, km * 1000)]; S.wp_total = 1; tick(0, 0, 90, 0);
+                        return tipAt(0, km * 500); };
+  const under = one(10), over = one(40);
+  check("19i. A LONG TRANSIT READS IN HOURS AND MINUTES: 10 km at 6.0 kn is 54m 00s, as a line's time is written, and "
+        + "40 km is 3 h 36 min; and a route of one waypoint, which she steers for from the start, is a transit",
+        () => under === "transit end · ~54m 00s · 10.00 km @ 6.0 kn" && over === "transit end · ~3 h 36 min · 40.00 km @ 6.0 kn",
+        () => "10 km: '" + under + "'; 40 km: '" + over + "'");
+
+  // 19j. where it says nothing
+  const quiet = (() => {
+    const o = {}, at = () => tipAt(300, -1400);
+    sent("goto"); S.wp_total = W.length + 1; o.staged = at();          // the vessel counts into another route
+    sent("goto"); S.status.holding = true; o.holding = at();            // arrived, station-keeping
+    sent("goto"); S.run = "paused"; o.paused = at();
+    sent("goto"); window._wpIndex = W.length; o.past = at();            // her index past the route's end
+    sent("goto"); dragging = true; o.dragging = at(); dragging = false; // the chart being panned
+    sent("goto"); asv = null; o.noFix = at();
+    for (const beh of ["hold", "search", "escape"]) { sent(beh); o[beh] = at(); }
+    // ... and her index past the end of a SURVEY's route, where the walk to the next line would have no leg to read
+    survey(); tick(-300, -200, 90, runRoute.length);
+    try { o.pastSurvey = tipAt(-300, -100); } catch (e) { o.pastSurvey = "THREW: " + e.message; }
+    sent("goto"); o.control = at();                                     // and the same pointer on a Go-To under way
+    return o;
+  })();
+  check("19j. IT SAYS NOTHING WHERE THERE IS NO TRANSIT TO SPEAK OF: a route the vessel is not counting into (a staged "
+        + "plan), arrived and holding, paused, her index past the route's end (a Go-To's and a survey's), the chart "
+        + "being dragged, no fix, and a hold, a search pattern and an escape - with the same pointer speaking on a "
+        + "Go-To under way",
+        () => ["staged", "holding", "paused", "past", "dragging", "noFix", "hold", "search", "escape", "pastSurvey"].every((k) => quiet[k] === "(hidden)")
+              && quiet.control === "transit end · ~6m 29s · 1.20 km @ 6.0 kn",
+        () => Object.keys(quiet).map((k) => k + ": " + quiet[k]).join("; "));
+}
+
 console.log("\n" + (fails ? fails + " CHECK(S) FAILED" : "all " + ran + " checks passed"));
 process.exit(fails ? 1 : 0);
 
@@ -849,3 +1048,30 @@ process.exit(fails ? 1 : 0);
 //   routeSpeedKeys keys the leg as the turn / every turn leg as a transit / reads slow last -> 18g
 //   committedRoleLengths bills the leg as the turn / as survey / on a slow-radius reversal  -> 18h
 // 19 of 19 killed. (A twentieth, a second record opened for the long leg, crashed the suite and is not counted.)
+
+// AND FORTY-SIX MORE for 19-19j (2026-12-29, the tip on the transit she is on), each a one-change sidecar copy:
+//   no tip on a transit (the page before this)              -> 19, 19b, 19e, 19f, 19g, 19h, 19i, 19j
+//   her speed read from nowhere / never used                -> 19, 19c, 19e-19j / 19, 19e-19j
+//   holding not read / a run that is not running counts     -> 19j
+//   the route this page drew, not the one her index counts into; her index past the end not refused -> 19j
+//   a Go-To / a Return-to-Home / a drawn Transit is not a transit -> 19h, 19i, 19j / 19h / 19h
+//   a Go-To ends a waypoint early                           -> 19h, 19j
+//   every behavior asked of the classifier                  -> 19j
+//   a turn taken for a transit                              -> 19d, 19f
+//   the end kept across a change of the lines / another route / a splice / an index before or past its span -> 19g
+//   the walk runs on through the first line / stops at the first leg / keeps the end a waypoint on -> 19, 19b, 19e, 19f, 19g
+//   the walk starts a leg late                              -> 19
+//   the line found is not kept; line 1 not named; the segment's index for the line's number -> 19, 19b, 19g (and 19e, 19f)
+//   the distance only to her waypoint / a leg too many / from the waypoint before / the straight line -> 19, 19b, 19e-19h
+//   the part astern hit-tested / from the waypoint ahead / the last leg left out / every leg ahead -> 19, 19e, 19h, 19i
+//   a reach of 15 px / of 4 px / no hit test                -> 19, 19h (and 19e, 19f)
+//   the plan's survey speed / its turn speed                -> 19b, 19h
+//   home not said / said of a Go-To                         -> 19h (and 19i, 19j)
+//   the distance in bare meters                             -> 19f, 19h, 19i, 19j
+//   the time always in minutes and seconds / hours from 50 minutes -> 19i
+//   "plan spd" said while she makes way                     -> 19, 19b, 19e-19j
+//   the line's own tip lost / the transit asked in its place -> 19c
+// 46 of 46 killed. ("The walk starts a leg late" survived the first cut: the asks before it had kept the end, so the
+// walk was never made from the approach's last leg. Check 19 asks there of a route nothing has been asked of.)
+// NOT COUNTED, each unable to change a result alone: the two tests for a fix (updateLineTip's and transitStretch's
+// cover each other), and a walk begun one leg early (her own leg is never a line while she is on a transit).

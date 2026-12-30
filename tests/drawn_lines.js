@@ -212,10 +212,13 @@ check("7. on the second part of the cut line the activity says line 2 of 3, part
 //  before drawBoundary, which moved under the marks and the plan on 2026-11-30)
 const LBEND = H.indexOf("drawSurveyLabels(toScreen);");
 const draw = H.slice(H.lastIndexOf("mission.lines.forEach((L,i)=>{", LBEND), LBEND);
-check("8. the chart's labels, the turn table, the line tip, the held-survey bar and the resume notes all speak drawn lines, "
-      + "and nothing in the page shadows lineNo",
+// (the line tip's sentence is `text` since the tip also speaks on a transit, and that sentence names the line the
+//  transit leads to the same way)
+check("8. the chart's labels, the turn table, the line tip and the transit's, the held-survey bar and the resume notes all "
+      + "speak drawn lines, and nothing in the page shadows lineNo",
       () => /ctx\.fillText\("L"\+lineNo\(i\)/.test(draw) && /const no=n=>n>=1\?lineNo\(n-1\):n;/.test(H)
-            && /tip\.textContent="line "\+lineNo\(runLineIdx\)\+linePartTxt\(runLineIdx\)/.test(H)
+            && /text="line "\+lineNo\(runLineIdx\)\+linePartTxt\(runLineIdx\)/.test(H)
+            && /"transit to line " \+ lineNo\(t\.line\) \+ linePartTxt\(t\.line\)/.test(H)
             && /", on line " \+ lineNo\(g\.mark\.line\)/.test(H) && /down line " \+ lineNo\(pauseMark\.line\)/.test(H)
             && !/\b(const|let|var)\s+(lineNo|lineCount|drawnLines)\b/.test(H),
       () => "shadowing declarations: " + ((H.match(/\b(const|let|var)\s+(lineNo|lineCount|drawnLines)\b/g) || []).join(", ") || "none"));

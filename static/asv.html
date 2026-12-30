@@ -11030,24 +11030,99 @@ function lineEndEta(distM, sogKn, planMs){
   const live = sogKn > 0.3, ms = live ? sogKn * 0.514444 : planMs;
   return {live, sec: ms > 0 ? distM / ms : 0};
 }
-// Operational awareness: hovering the survey line the ASV is CURRENTLY on (during a
-// running survey) shows the time to the end of that line. Only the active line.
+// THE SAME TIP ON A TRANSIT (2026-12-29; the operator: "The survey line feature where the line duration is displayed
+// when the cursor is hovering on the line should be expanded to transit lines"). A transit line is the part of the
+// route aboard she is transiting along, as the chart draws it: from her, through the waypoints still ahead, to where
+// the transit ends.
+//   * A Go-To, a Return-to-Home and a Transit are one transit, to the route's last waypoint.
+//   * In a survey run the transit is the approach, a hop between coverage regions or a long leg between two lines,
+//     and it ends where the next coverage line begins (at the route's end where no line is ahead). Whether she is on
+//     a transit at all is currentActivity's answer, the classifier the speed governor and the recorder read, so the
+//     tip cannot name a transit while the Doing row names a turn.
+//   * The route is cardRoute's: the array her waypoint index counts into, or none. A plan staged behind the run in
+//     progress is drawn on this page and is not what she is flying, so it has no tip.
+// The first line ahead is found by asking lineOfLeg of each leg in turn, and lineOfLeg asks every committed line, so
+// the answer is kept while the route, the lines and the transit she is on are the same: the pointer asks it on every
+// move. tests/survey_transit_roles.js 19-19j drive the functions below through updateLineTip.
+let _transitEnd = {route: null, n: 0, lines: null, from: -1, end: -1, line: -1};
+/** The transit she is on - {route, idx, end, line}: the route aboard, the waypoint she steers for, the waypoint the
+ *  transit ends at, and the coverage line that begins there (-1: none, it ends with the route) - or null. */
+function transitStretch(){
+  const st = (S && S.status) || {};
+  if(!S || S.run !== "running" || st.holding || !asv) return null;
+  const route = cardRoute(), idx = window._wpIndex || 0;
+  if(!route || idx >= route.length) return null;
+  const beh = S.behavior || "";
+  if(beh === "goto" || beh === "rth" || beh === "transit") return {route, idx, end: route.length - 1, line: -1};
+  if(beh !== "survey") return null;
+  if(currentActivity().role !== "transit") return null;   // on a line, in a turn, or swinging onto her first leg
+  const m = _transitEnd, lines = lineSetKey();
+  if(!(m.route === route && m.n === route.length && m.lines === lines && idx >= m.from && idx <= m.end)){
+    let end = idx, line = -1;
+    for(; end < route.length - 1; end++){
+      const hit = lineOfLeg(route[end], route[end + 1]);
+      if(hit){ line = hit.line; break; }          // this leg runs a line: the transit ends where it begins
+    }
+    _transitEnd = {route, n: route.length, lines, from: idx, end, line};
+  }
+  return {route, idx, end: _transitEnd.end, line: _transitEnd.line};
+}
+/** What she has left to run of that transit, in meters: to the waypoint she steers for, then leg by leg to its end. */
+function transitRemainM(t){
+  let m = distTo({lat: asv.lat, lon: asv.lon}, t.route[t.idx]);
+  for(let i = t.idx; i < t.end; i++) m += distTo(t.route[i], t.route[i + 1]);
+  return m;
+}
+/** Is the chart point (cx, cy), in pixels, within `tol` px of that transit as it is drawn: from her, through the
+ *  waypoints ahead, to its end? The part astern of her is not drawn, and is not the transit. */
+function transitAtPx(t, cx, cy, tol){
+  const o = originPx(), px = p => { const w = worldPx(p.lat, p.lon, zoom); return {x: w.x - o.x, y: w.y - o.y}; };
+  let a = px(asv);
+  for(let i = t.idx; i <= t.end; i++){
+    const b = px(t.route[i]);
+    if(distPtSegPx(cx, cy, a.x, a.y, b.x, b.y) < tol) return true;
+    a = b;
+  }
+  return false;
+}
+/** A time to run as the tip says it: minutes and seconds under an hour, as a line's is (fmtETA), and hours and
+ *  minutes from there on (fmtDur). A line is minutes long; a transit can be a day. */
+function tipSpan(sec){ return Math.round(sec) < 3600 ? fmtETA(sec) : fmtDur(sec); }
+/** The tip's sentence for a pointer at the chart point (cx, cy) over the transit she is on, or null: where the
+ *  transit ends, the time and the distance to there, and the speed the time is reckoned at - her own over the ground
+ *  while she makes way, else the plan's TRANSIT speed (lineEndEta, as the line's tip chooses). */
+function transitTipText(cx, cy, sogKn){
+  const t = transitStretch();
+  if(!t || !transitAtPx(t, cx, cy, 9)) return null;
+  const dist = transitRemainM(t), eta = lineEndEta(dist, sogKn, roleSpeedMS("transit"));
+  const to = t.line >= 0 ? "transit to line " + lineNo(t.line) + linePartTxt(t.line)
+           : S.behavior === "rth" ? "transit end, home" : "transit end";
+  return to + " · ~" + tipSpan(eta.sec) + " · " + fmtDist(dist)
+       + (eta.live ? " @ " + sogKn.toFixed(1) + " kn" : " (plan spd)");
+}
+// Operational awareness: hovering the survey line the ASV is CURRENTLY on (during a running survey) shows the time
+// to the end of that line, and hovering the transit she is on shows the time to the end of that transit. Only the
+// line or the transit under way: a line she is merely near, and a leg still to come, say nothing.
 function updateLineTip(e){
   const tip=$("#lineTip"); const hide=()=>{ tip.style.display="none"; };
   if(dragging||patDrag||boundDrag!=null||searchDrag||roseDrag){ return hide(); }
-  const running = S && S.run==="running" && S.behavior==="survey";
-  if(!running || !asv || runLineIdx<0 || !mission.lines.length){ return hide(); }
+  if(!asv){ return hide(); }
   const r=mapEl.getBoundingClientRect(), cx=e.clientX-r.left, cy=e.clientY-r.top;
-  const hovered = surveyLineAtPx(cx, cy, 9);
-  if(hovered<0 || hovered!==runLineIdx){ return hide(); }   // only the line being RUN (sequence-keyed)
-  const L=mission.lines[runLineIdx];
-  const hd=(asv.hdg!=null?asv.hdg:0)*Math.PI/180, fe=Math.sin(hd), fn=Math.cos(hd);
-  const aE=toEN(L.a,asv), bE=toEN(L.b,asv);
-  const end=(aE.e*fe+aE.n*fn) > (bE.e*fe+bE.n*fn) ? L.a : L.b;   // endpoint ahead of the boat
-  const dist=distTo({lat:asv.lat,lon:asv.lon}, end);
-  const sog=(S.status&&S.status.sog_kn)||0;
-  const eta=lineEndEta(dist, sog, roleSpeedMS("survey"));   // this is a COVERAGE line, by construction
-  tip.textContent="line "+lineNo(runLineIdx)+linePartTxt(runLineIdx)+" end · ~"+fmtETA(eta.sec)+" · "+Math.round(dist)+" m"+(eta.live?" @ "+sog.toFixed(1)+" kn":" (plan spd)");
+  const sog=(S&&S.status&&S.status.sog_kn)||0;
+  let text=null;
+  if(S && S.run==="running" && S.behavior==="survey" && runLineIdx>=0 && mission.lines.length){
+    if(surveyLineAtPx(cx, cy, 9)===runLineIdx){               // only the line being RUN (sequence-keyed)
+      const L=mission.lines[runLineIdx];
+      const hd=(asv.hdg!=null?asv.hdg:0)*Math.PI/180, fe=Math.sin(hd), fn=Math.cos(hd);
+      const aE=toEN(L.a,asv), bE=toEN(L.b,asv);
+      const end=(aE.e*fe+aE.n*fn) > (bE.e*fe+bE.n*fn) ? L.a : L.b;   // endpoint ahead of the boat
+      const dist=distTo({lat:asv.lat,lon:asv.lon}, end);
+      const eta=lineEndEta(dist, sog, roleSpeedMS("survey"));   // this is a COVERAGE line, by construction
+      text="line "+lineNo(runLineIdx)+linePartTxt(runLineIdx)+" end · ~"+fmtETA(eta.sec)+" · "+Math.round(dist)+" m"+(eta.live?" @ "+sog.toFixed(1)+" kn":" (plan spd)");
+    }
+  } else text=transitTipText(cx, cy, sog);                    // not on a line: the transit she is on, if any
+  if(text==null){ return hide(); }
+  tip.textContent=text;
   tip.style.left=(e.clientX+14)+"px"; tip.style.top=(e.clientY+14)+"px"; tip.style.display="block";
 }
 // --- per-component timing: coverage LINES and the TURNS between them ------------
@@ -29726,7 +29801,7 @@ window.addEventListener("mousemove", e=>{
   const o = originPx(), r = mapEl.getBoundingClientRect();
   const ll = worldToLatLon(o.x + (e.clientX-r.left), o.y + (e.clientY-r.top), zoom);
   $("#r_cursor").textContent = fmtLL(ll.lat, ll.lon);
-  updateLineTip(e);                              // time-to-end-of-line when hovering the active line
+  updateLineTip(e);                              // the time to its end when hovering the line, or the transit, she is on
   updateAisTip(e);                               // AIS vessel identity/course on hover
   if(roseDrag){                                  // chart-local, clamped on read by roseCentre()
     rosePos = {x: (e.clientX-r.left) - roseDrag.dx, y: (e.clientY-r.top) - roseDrag.dy};

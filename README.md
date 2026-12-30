@@ -2436,6 +2436,16 @@ manual 9.8.3).
    goes back to the start that stands and a note says what was not read. Durations keep their own forms ("1 h 09 min", "3m 05s"). One formatter
    (`clockHMS`, with `surgeWhen` and `dateHMS`), `tests/clock_hms.js`.
 
+   **The line tip.** Hold the pointer over the survey line she is running and a tip beside it gives the
+   time and the distance to that line's end (`line 3 end · ~4m 38s · 1000 m @ 7.0 kn`). Over the transit
+   she is on it gives them to the transit's end: the route's last waypoint for a Go-To, a
+   Return-to-Home or a Transit (`transit end · ~6m 29s · 1.20 km @ 6.0 kn`), and in a survey - the
+   approach, a hop to the next coverage region, a long leg between two lines - the start of the next
+   line, which it names (`transit to line 4 · ...`). The time is at her speed over the ground, or at
+   the plan's speed for that leg while she is stopped, and the tip says which. Only the line or the
+   transit under way speaks: not a turn, not a leg still to come, not a plan staged behind the run in
+   progress (`updateLineTip`, `transitStretch`, `tests/survey_transit_roles.js` 19-19j).
+
    **The Lines card (`LINES`).** A per-survey-line table: each line's length, its
    planned time at the plan speed, and the actual time once flown (actuals accrue
    while the survey runs and land in the session log, with the turns timed as their

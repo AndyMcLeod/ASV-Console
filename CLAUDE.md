@@ -521,6 +521,14 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   starts with a Go-To to a point on the way home (`tests/wide_search.js`). **Not built: a retrace of the way she came**,
   his to decide. Still refused: a way more than 8,100 m beyond the box of the two ends, and one only through a gap the
   coarser grids close.
+- **2026-12-29: the line tip on a transit** (the operator: "The survey line feature where the line duration is displayed
+  when the cursor is hovering on the line should be expanded to transit lines"; on `feat/transit-line-tip`, not merged).
+  The pointer over the transit she is on shows the time and the distance to its end: the route's last waypoint for a
+  Go-To, an RTH or a Transit, and in a survey (the approach, a hop, a long leg between two lines) the start of the next
+  line, which it names. At her speed over the ground, or stopped at the plan's transit speed. Nothing in a turn, on a
+  staged route, holding or paused, and the line's own tip is as it was. Only the transit under way speaks, as only the
+  line being run does: his to change (`transitStretch`, `transitAtPx`, `transitTipText`, `updateLineTip`,
+  `tests/survey_transit_roles.js` 19-19j).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
@@ -689,7 +697,8 @@ correction from NOAA CO-OPS; wind/wave sim from NOAA NDBC buoys, and NOAA's fore
 
 **Survey operational awareness & editing:** (1) hovering the survey line the ASV is
 currently on (running survey) shows a time-to-end-of-line tooltip (remaining dist /
-live SOG); (2) WPT mode edits a punched plan before Upload — drag a waypoint (its
+live SOG), and hovering the transit she is on shows the same to that transit's end
+(`transitStretch`, 2026-12-29); (2) WPT mode edits a punched plan before Upload — drag a waypoint (its
 line endpoint follows), click a waypoint to delete, click a line to delete it (+ its
 endpoints), click open water to add; (3) the **LINES** panel shows a per-line table
 (length, planned time = length/speed, and ACTUAL time accrued while running — keyed
