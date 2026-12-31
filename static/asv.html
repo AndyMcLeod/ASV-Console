@@ -10515,7 +10515,16 @@ const ROSE_INK_SOFT = "rgba(8,14,20,0.62)";           // the 5° minor ticks
 // match. i.e., the wind arrow and the text should be the same color"). Dark enough to read as text on the light halo.
 const ROSE_WIND = "rgba(200,58,52,0.95)", ROSE_CURRENT = "rgba(20,120,190,0.95)", ROSE_SET = "rgba(190,102,4,0.95)";
 const ROSE_WIND_TAIL = "rgba(200,58,52,0.35)";        // the needle's trailing half: the same red, pale
-const ROSE_SEA = ROSE_INK;                            // the sea's line: it has no arrow to match, so it is in the rose's own ink
+// THE SEA'S, its arrow and its line (Andy, 2026-12-31, shown the line in the rose's own black with no arrow: "sea arrow with
+// its own color"). A green: the one hue left that is none of the wind's red, the current's blue, the set's amber and the
+// tide's purple, and darker against the halo's white than the amber is.
+const ROSE_SEA = "rgba(18,128,82,0.95)";
+// THE SEA'S ARROW, in R (drawWindRose). It rides the ring as the current's does, and is a different SHAPE from it, for
+// the reason the current's differs from the wind's needle: both are the water's, and the sea is named by where it comes
+// FROM while a current's set is where it GOES, so two arrows alike but for their color would be read one for the other.
+// A shaft with TWO open heads, one behind the other, as wave crests follow each other: `tail` to `tip` is the shaft,
+// the heads' points are at `tip` and `gap` behind it, each head `wing` to either side and `back` along the shaft.
+const ROSE_SEA_ARROW = {tip: 0.985, tail: 0.62, gap: 0.15, wing: 0.11, back: 0.11, line: 0.045};
 const ROSE_TIDE_INK = "rgba(124,30,220,1)";           // the tide curve: no reading's color, and none of the chart's (Andy, 2026-12-15:
                                                       // "Change the color so it punches up more"; it was a navy)
 const ROSE_OFF = "rgba(104,112,120,0.90)";            // the wind with nothing live behind it, needle and line
@@ -10570,6 +10579,17 @@ function roseSeaSay(env){
   if(!sea || env.source === "off" || typeof sea.hs_m !== "number") return null;
   return "sea " + sea.hs_m.toFixed(2) + " m" + (typeof sea.tp_s === "number" ? " " + sea.tp_s.toFixed(1) + " s" : "")
     + (sea.dir_from_deg != null ? " " + roseDeg(sea.dir_from_deg) : "") + (sea.derived || sea.src === "forecast" ? " ~" : "");
+}
+/** THE WAY THE SEA'S ARROW POINTS, in degrees: where the waves are GOING, which is the direction on its line turned
+ *  about, since a sea is named by where it comes from. Every solid point on the rose is the way a thing pushes her: the
+ *  needle's dark half, the current's arrow, the set's, and this. Null where there is no arrow to draw: no line for the
+ *  sea (roseSeaSay), or no direction reported with it. AN ARROW WHEREVER ITS LINE GIVES A DIRECTION, whatever the height
+ *  beside it: the rose draws what it is given, as it does for the other three, whose arrows are no longer for more wind
+ *  or more stream. A forecast that gives a harbor a sea of 0.00 m with a direction has its line and its arrow both. */
+function roseSeaToward(env){
+  const sea = env && env.sea;
+  if(roseSeaSay(env) == null || !Number.isFinite(sea.dir_from_deg)) return null;
+  return (((sea.dir_from_deg + 180) % 360) + 360) % 360;
 }
 // Draw one 4-point star arm (a kite: tip, two shoulders at the hub, back to the hub).
 function roseArm(ctx, ang, len, halfW, fill){
@@ -10908,6 +10928,26 @@ function drawWindRose(){
     const a = d*Math.PI/180, rr = R*1.20;
     ctx.fillText(ch, Math.sin(a)*rr, -Math.cos(a)*rr);
   });
+  // --- the SEA ARROW: the way the waves are GOING (roseSeaToward), in the sea's green, on the ring. Drawn FIRST of the
+  // four, under the needle and the current's arrow: a sea estimated from the wind has the wind's own direction, so the
+  // two lie along one line more often than not, and the needle's thin point stays whole on top of this shaft while the
+  // two heads show to either side of it. Lines only, nothing filled, so the ring's graduations show through.
+  const seaTo = roseSeaToward(roseEnv);
+  const seaInk = (roseEnv && roseEnv.enabled) ? ROSE_SEA : ROSE_OFF;     // gray with the wind's while the weather is off
+  if(seaTo != null){
+    const A = ROSE_SEA_ARROW;
+    ctx.save(); ctx.rotate(seaTo * Math.PI/180);
+    ctx.strokeStyle = seaInk; ctx.lineWidth = R*A.line; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();                                                // shaft
+    ctx.moveTo(0, -R*A.tail); ctx.lineTo(0, -R*A.tip);
+    ctx.stroke();
+    for(const point of [A.tip, A.tip - A.gap]){                     // the two heads, the leading one first
+      ctx.beginPath();
+      ctx.moveTo(-R*A.wing, -R*(point - A.back)); ctx.lineTo(0, -R*point); ctx.lineTo(R*A.wing, -R*(point - A.back));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // --- the WIND NEEDLE: the solid half points the way the wind is GOING, the pale half at the side it blows FROM (the
   // operator reads "it is pushing me that way"). Both halves are the wind's red: the trailing one was a blue beside the
   // current's until 2026-12-15.
@@ -10982,10 +11022,10 @@ function drawWindRose(){
   // One format - labeled, value, direction - and one with nothing to say gives its place to the next, so no line hangs
   // under a gap. The wind's is always there (roseWindSay: with its gust, or calm, off, sim only), in its needle's color.
   const lines = [[roseWindSay(roseEnv), live ? ROSE_WIND : ROSE_OFF]];
-  // The sea's, under the wind it comes with: the weather first, then what the water is doing. Gray, as the wind's is,
-  // while the simulator's weather is switched off.
+  // The sea's, under the wind it comes with: the weather first, then what the water is doing. In its arrow's green, and
+  // gray, as the wind's is, while the simulator's weather is switched off.
   const seaTxt = roseSeaSay(roseEnv);
-  if(seaTxt) lines.push([seaTxt, roseEnv.enabled ? ROSE_SEA : ROSE_OFF]);
+  if(seaTxt) lines.push([seaTxt, seaInk]);
   // The current's own line, BELOW the weather's and LABELED. Two speeds in knots stacked
   // unlabeled would be a guessing game. A projected value keeps the same `~` it carries
   // in the vessel card.

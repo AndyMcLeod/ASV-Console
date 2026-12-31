@@ -94,7 +94,10 @@ both red (gray with no live wind), the needle's solid half pointing where the wi
 drawn with a transparent background (no card, no chip) and **draggable anywhere on
 the chart**; it remembers where you put it and is clamped back into view if the
 window shrinks. **The sea has the line under the wind's**, `sea H.HH m T.T s DDD°` (significant wave height, period,
-from-direction), in the rose's own ink since it has no arrow; a line ends `~` where it is a forecast or an estimate from
+from-direction), **and an arrow of its own on the ring, in a green that is its line's color too**: a shaft with two open
+heads, pointing where the waves are going (the line's direction turned about), drawn under the needle so a wind along it
+stays whole, and there wherever the line gives a direction (`roseSeaToward`, `ROSE_SEA_ARROW`;
+`tests/panel_drag.js` 27o-27r). A line ends `~` where it is a forecast or an estimate from
 the wind. The Mission Status card has no Wind row and no Sea row: the rose is where both are read, and **a pointer resting
 on the rose or its lines brings up a tip** that says where each was read from, the age of the oldest buoy report behind
 them, what the G is, and a monitor whose last update failed (`roseWindSay`, `roseSeaSay`, `roseTipRows`,

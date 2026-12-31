@@ -543,6 +543,14 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   on the frame and in the record, on no card. The rose's own place is still the bottom right corner, where the card
   covers it during a run: his to move. 69 seeded faults, all caught (`tests/panel_drag.js` 27g-27n,
   `tests/reading_age.js` 6-6h, `tests/watch_circles.js` 23-23b).
+- **2026-12-31: the sea has an arrow of its own on the compass rose** (the operator, shown the four calls the change of
+  2026-12-29 took for him: "1. leave alone. 2. record buoy data, do not display. 3. sea arrow with its own color. 4. leave
+  alone."; branch `feat/rose-sea-arrow`). A green no other reading has (`ROSE_SEA`), its line's color too. It points where
+  the waves are GOING, its line's direction turned about (`roseSeaToward`): a shaft with two open heads on the ring
+  (`ROSE_SEA_ARROW`), drawn first of the four, so the needle and the current's arrow lie whole on top of it. **An arrow
+  wherever its line gives a direction**, a sea written `0.00 m` included: his to change. The buoys needed nothing: every
+  pass is in the record (`sim_buoy_pass`, `tests/sim_buoys.py` 7g-7h) and on no card, and a strike is still said on the
+  banner. The tip and the rose's own place are as they were. 30 seeded faults, all caught (`tests/panel_drag.js` 27o-27r).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And

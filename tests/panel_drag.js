@@ -627,23 +627,26 @@ check("26c no call site hard-codes a display any more - every one derives it",
 // arrows. DRIVEN, not read: the rose is drawn on a recording pen, and each arrow (told by its rotation) is held against
 // the line that names it.
 {
-  const draw = eval("(function(roseEnv, roseCur, roseSet){ var out = [], turn = null, stack = [];\n"
-    + "  var put = function(k, style, t, y, font){ out.push({k: k, style: style, turn: turn, t: t, y: y, font: font}); };\n"
+  const draw = eval("(function(roseEnv, roseCur, roseSet){ var out = [], turn = null, stack = [], path = [];\n"
+    + "  var put = function(k, style, t, y, font, pts){ out.push({k: k, style: style, turn: turn, t: t, y: y, font: font, pts: pts}); };\n"
     + "  var ctx = {save: function(){ stack.push(turn); }, restore: function(){ turn = stack.pop(); },\n"
-    + "    rotate: function(a){ turn = Math.round(a*180/Math.PI); }, translate: function(){}, beginPath: function(){}, closePath: function(){},\n"
-    + "    moveTo: function(){}, lineTo: function(){}, arc: function(x, y, r){ out.push({k: 'arc', r: r}); }, strokeText: function(){},\n"
-    + "    fill: function(){ put('fill', this.fillStyle); }, stroke: function(){ put('edge', this.strokeStyle); },\n"
+    + "    rotate: function(a){ turn = Math.round(a*180/Math.PI); }, translate: function(){}, closePath: function(){},\n"
+    + "    beginPath: function(){ path = []; }, moveTo: function(x, y){ path.push([x, y]); }, lineTo: function(x, y){ path.push([x, y]); },\n"
+    + "    arc: function(x, y, r){ out.push({k: 'arc', r: r}); }, strokeText: function(){},\n"
+    + "    fill: function(){ put('fill', this.fillStyle, undefined, undefined, undefined, path.slice()); },\n"
+    + "    stroke: function(){ put('edge', this.strokeStyle, undefined, undefined, undefined, path.slice()); },\n"
     + "    fillText: function(t, x, y){ put('text', this.fillStyle, t, y, this.font); }};\n"
     + "  var roseDrag = null, roseRows = 1, roseCentre = function(){ return {x: 0, y: 0}; }, roseArm = function(){};\n"
     + "  var drawRoseTide = function(c, R, y){ out.push({k: 'tide', y: y, rows: roseRows}); };\n"
-    + ["ROSE_R", "ROSE_READ", "ROSE_INK", "ROSE_INK_SOFT", "ROSE_WIND", "ROSE_WIND_TAIL", "ROSE_SEA", "ROSE_OFF", "ROSE_TIDE"].map(grabDecl).join("\n") + "\n"
-    + ["roseDeg", "roseWindSay", "roseSeaSay", "drawWindRose"].map(grab).join("\n") + "\n  drawWindRose(); return out; })");
+    + ["ROSE_R", "ROSE_READ", "ROSE_INK", "ROSE_INK_SOFT", "ROSE_WIND", "ROSE_WIND_TAIL", "ROSE_SEA", "ROSE_SEA_ARROW", "ROSE_OFF", "ROSE_TIDE"].map(grabDecl).join("\n") + "\n"
+    + ["roseDeg", "roseWindSay", "roseSeaSay", "roseSeaToward", "drawWindRose"].map(grab).join("\n") + "\n  drawWindRose(); return out; })");
   const env = (o) => ({ enabled: true, source: "ndbc", wind: { speed_kn: 7, dir_from_deg: 190 }, ...o });   // toward 370
   const num27 = (k) => parseFloat(grabDecl("ROSE_TIDE").match(new RegExp("\\b" + k + ":\\s*([\\d.]+)"))[1]);
   const cur = (o) => ({ ok: true, speed_kn: 0.3, set_deg: 45, ...o }), set = { kn: 0.5, deg: 120 };
   const look = (log, turn, word) => ({ arrow: log.filter(x => x.turn === turn), text: log.find(x => x.k === "text" && x.t.indexOf(word) === 0) });
   const rgb = (c) => (String(c).match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).join(",");
-  const hue = (c) => { const [r, g, b] = rgb(c).split(",").map(Number); return r > g && r > b ? (g > 80 ? "amber" : "red") : b > r ? "blue" : "gray"; };
+  const hue = (c) => { const [r, g, b] = rgb(c).split(",").map(Number);
+    return r > g && r > b ? (g > 80 ? "amber" : "red") : g > r && g > b ? "green" : b > r ? "blue" : "gray"; };
   const lit = draw(env(), cur(), set), off = draw(env({ source: "off" }), cur(), set), est = draw(env(), cur({ projected_h: 12 }), set);
   const fcst = look(draw(env({ wind: { speed_kn: 7, dir_from_deg: 190, src: "forecast" } }), cur(), set), 370, "wind");
   const W = look(lit, 370, "wind"), C = look(lit, 45, "current"), T = look(lit, 120, "set");
@@ -692,11 +695,11 @@ check("26c no call site hard-codes a display any more - every one derives it",
   const bare = said(draw(env({ sea: { hs_m: 1.5 } }), cur(), set))[1];
   const noSea = said(draw(env({ sea: null }), cur(), set)), offSea = said(draw(env({ source: "off", sea: seaOf() }), cur(), set));
   const stilled = texts(draw(env({ enabled: false, sea: seaOf() }), cur(), set));
-  check("27h. THE SEA HAS A LINE OF ITS OWN under the wind's: its height, its period and where it comes from, in the "
-        + "rose's own ink (it has no arrow to match), dark enough to read; ending ~ where it is an estimate from the wind "
+  check("27h. THE SEA HAS A LINE OF ITS OWN under the wind's: its height, its period and where it comes from, in a "
+        + "color no other line has, dark enough to read; ending ~ where it is an estimate from the wind "
         + "or a forecast; no line with no sea or on a link with no simulated weather; gray with the wind's while the "
         + "weather is switched off",
-        () => seaLine && seaLine.t === "sea 0.45 m 6.1 s 270°" && rgb(seaLine.style) === rgb(grabDecl("ROSE_INK").match(/"([^"]+)"/)[1])
+        () => seaLine && seaLine.t === "sea 0.45 m 6.1 s 270°"
               && 1.05 / (lum(seaLine.style) + 0.05) >= 3 && ![W, C, T].some(q => rgb(q.text.style) === rgb(seaLine.style))
               && seaEst === "sea 0.45 m 6.1 s 270° ~" && seaFc === "sea 0.45 m 6.1 s 270° ~" && bare === "sea 1.50 m"
               && !noSea.some(t => /^sea/.test(t)) && !offSea.some(t => /^sea/.test(t))
@@ -728,6 +731,61 @@ check("26c no call site hard-codes a display any more - every one derives it",
         () => Math.abs(R - 0.8 * 92) < 1e-9 && Math.abs(ring - 0.8 * 92 * 0.98) < 1e-6 && Math.abs(letter - 0.8 * 92 * 0.24) < 0.06
               && lineType.length === 4 && lineType.every(v => Math.abs(v - 0.8 * 92 * 0.20) < 0.06),
         () => JSON.stringify({ R, ring, letter, lineType }));
+
+  // --- 27o-27r. THE SEA'S ARROW ------------------------------------------------------------------------------------ //
+  // The operator, shown the sea's line in the rose's own black with no arrow: "sea arrow with its own color". Driven on
+  // the recording pen, which keeps each path's points: what color it is, which way it points, when there is none, and
+  // its shape. The suite's sea comes from 270, so it goes 090: a turn no other arrow of these scenes has.
+  const inkOf = (name) => rgb(grabDecl(name).match(/"([^"]+)"/)[1]);
+  const drawn = (log) => log.filter(x => x.turn != null && ![370, 45, 120].includes(x.turn));     // all but wind, current, set
+  const S = look(full, 90, "sea"), stilledLog = draw(env({ enabled: false, sea: seaOf() }), cur(), set);
+  const St = look(stilledLog, 90, "sea");
+  const apart = [W.text.style, C.text.style, T.text.style].map(rgb).concat([inkOf("ROSE_INK"), inkOf("ROSE_TIDE_INK"), inkOf("ROSE_OFF")]);
+  check("27o. THE SEA HAS AN ARROW IN A COLOR OF ITS OWN: every stroke of it and its line the one green, which is none of "
+        + "the wind's red, the current's blue, the set's amber, the tide's purple, the rose's black and the gray of a "
+        + "reading that is off, and dark enough to read; gray with its line while the weather is switched off",
+        () => S.arrow.length === 3 && S.arrow.every(x => x.k === "edge" && x.style === S.text.style) && hue(S.text.style) === "green"
+              && rgb(S.text.style) === inkOf("ROSE_SEA") && !apart.includes(rgb(S.text.style)) && new Set(apart).size === apart.length
+              && 1.05 / (lum(S.text.style) + 0.05) >= 3
+              && St.arrow.length === 3 && St.arrow.every(x => rgb(x.style) === inkOf("ROSE_OFF")) && rgb(St.text.style) === inkOf("ROSE_OFF"),
+        () => JSON.stringify({ arrow: S.arrow.map(x => x.k + " " + x.style), line: S.text, apart, off: St.arrow.map(x => x.style) }));
+  // WHICH WAY. The line gives where the sea comes FROM; the arrow points where it is GOING, as the needle's dark half
+  // does for the wind. And it is drawn before the needle and the other arrows, so one lying along it is not hidden.
+  const goes = (from) => [...new Set(drawn(draw(env({ sea: seaOf({ dir_from_deg: from }) }), cur(), set)).map(x => ((x.turn % 360) + 360) % 360))];
+  const order = (turn) => full.findIndex(x => x.turn === turn), lastSea = full.lastIndexOf(S.arrow[S.arrow.length - 1]);
+  check("27p. IT POINTS THE WAY THE SEA IS GOING, the direction on its line turned about: from 270 it points 090, from 010 "
+        + "190, from 350 170, from 180 north; and it is drawn before the needle, the current's arrow and the set's",
+        () => JSON.stringify([270, 10, 350, 180].map(goes)) === JSON.stringify([[90], [190], [170], [0]])
+              && lastSea >= 0 && lastSea < order(370) && lastSea < order(45) && lastSea < order(120),
+        () => JSON.stringify({ goes: [270, 10, 350, 180].map(goes), lastSea, wind: order(370), current: order(45), set: order(120) }));
+  // WHEN THERE IS NONE, AND WHEN THERE IS. An arrow for nothing would point somewhere: with no sea, with no simulated
+  // weather, and with a height and no direction (a turn of NaN is counted here too). But wherever its line gives a
+  // direction it has its arrow, whatever the height beside it: a forecast gives a harbor a sea of 0.00 m with a direction,
+  // and the rose draws what it is given, line and arrow both.
+  const none = [env({ sea: null }), env({ source: "off", sea: seaOf() }), env({ sea: { hs_m: 1.5 } }), env({ sea: seaOf({ dir_from_deg: null }) })].map(e => drawn(draw(e, cur(), set)).length);
+  const flatLog = draw(env({ sea: seaOf({ hs_m: 0, src: "forecast" }) }), cur(), set);
+  check("27q. AN ARROW WHEREVER ITS LINE GIVES A DIRECTION, AND NOWHERE ELSE: none with no sea, on a link with no "
+        + "simulated weather, or with no direction reported; a sea its line writes as 0.00 m with a direction has its "
+        + "arrow, pointing the way that direction goes",
+        () => none.every(n => n === 0) && said(flatLog)[1] === "sea 0.00 m 6.1 s 270° ~"
+              && drawn(flatLog).length === 3 && drawn(flatLog).every(x => x.turn === 90),
+        () => JSON.stringify({ none, flat: [said(flatLog)[1], drawn(flatLog).map(x => x.turn)] }));
+  // ITS SHAPE. A shaft and two open heads one behind the other, where the current's arrow has one filled head: both are
+  // the water's and they follow opposite conventions, so they are not to be told apart by color alone. Measured in R.
+  const pts = S.arrow.map(x => x.pts.map(p => [p[0] / R, -p[1] / R]));                 // [across, along the way it goes]
+  const shaft = pts.find(p => p.length === 2) || [[NaN, NaN], [NaN, NaN]], heads = pts.filter(p => p.length === 3);
+  const reach = [].concat(...pts).map(p => Math.hypot(p[0], p[1]));
+  const headOk = (h) => h[1][0] === 0 && Math.abs(h[0][0] + h[2][0]) < 1e-9 && Math.abs(h[0][0]) > 0.08 && h[0][1] === h[2][1] && h[1][1] > h[0][1] + 0.05;
+  check("27r. A SHAPE OF ITS OWN ON THE RING: a shaft along the way it goes and two heads on it, one behind the other, "
+        + "each as wide to either side and pointing outward, the leading one at the shaft's end; lines only, nothing "
+        + "filled, where the current's arrow has a filled head; all of it outside the set's arrow and inside the ring's "
+        + "outer edge, clear of the cardinal letters",
+        () => pts.length === 3 && heads.length === 2 && shaft.every(p => p[0] === 0) && shaft[1][1] > shaft[0][1] + 0.25
+              && heads.every(headOk) && Math.abs(Math.max(heads[0][1][1], heads[1][1][1]) - shaft[1][1]) < 1e-9
+              && Math.abs(heads[0][1][1] - heads[1][1][1]) > 0.10 && Math.min(heads[0][1][1], heads[1][1][1]) > shaft[0][1]
+              && !S.arrow.some(x => x.k === "fill") && C.arrow.some(x => x.k === "fill")
+              && Math.min(...reach) > 0.56 && Math.max(...reach) <= 1.0,
+        () => JSON.stringify({ pts: pts.map(p => p.map(q => q.map(v => +v.toFixed(3)))), reach: [Math.min(...reach), Math.max(...reach)].map(v => +v.toFixed(3)) }));
 }
 
 // --- 27k-27n. THE ROSE'S TIP ----------------------------------------------------------------------------------- //

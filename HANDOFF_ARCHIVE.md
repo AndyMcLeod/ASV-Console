@@ -18,6 +18,64 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-31 — THE SEA HAS AN ARROW OF ITS OWN ON THE COMPASS ROSE, IN A COLOR OF ITS OWN
+
+The operator had asked to see the four calls the rose change of 2026-12-29 took for him, was sent them on one sheet, and
+answered each: "1. leave alone. 2. record buoy data, do not display. 3. sea arrow with its own color. 4. leave alone." So
+where the wind and the sea are from, and how old they are, stays in the rose's tip (1), and the rose's own place stays the
+bottom right corner of the chart, under the Mission Status card during a run (4).
+
+**2, the buoys: nothing to change.** Each pass of a simulator buoy was already written to the session record as
+`sim_buoy_pass`: the buoy's name and charted position, her hull's least clearance from where it really lay and from where
+it is charted, how far off its charted position it lay, its circle, whether it was a strike, and the pass's number. The
+frame carries the last three (`sim_buoys.last`), and no card of the chart page or the playback page shows them.
+`tests/sim_buoys.py` 7g and 7h hold the frame and the record. **A strike is still said once on the banner**
+(`simBuoyStrikeSay`). It was left because the question he answered named it as staying, and his answer was to the offer of
+a new place for the pass readout; it is one line to take off if he means the strike too.
+
+**3, the sea's arrow** (`static/asv.html`, `drawWindRose`). The sea's line had been in the rose's own black because it had
+no arrow to match.
+
+- **Its color.** `ROSE_SEA` is a green, `rgba(18,128,82,0.95)`: the one hue left that is none of the wind's red, the
+  current's blue, the set's amber and the tide's purple. Its contrast with the halo's white is 5.0, where the amber's is
+  4.1. The arrow and the line are the one color, and both are gray while the simulator's weather is switched off.
+- **Which way.** `roseSeaToward` gives where the waves are going: the direction on the line turned about, since a sea is
+  named by where it comes from. Every solid point on the rose is now the way a thing pushes her: the needle's dark half,
+  the current's arrow, the set's and the sea's.
+- **Its shape and its place** (`ROSE_SEA_ARROW`). A shaft with two open heads, one behind the other, on the ring from
+  0.62 to 0.985 of the radius: lines only, nothing filled. It is a different shape from the current's arrow for the
+  reason the current's differs from the needle: the sea and the current are both the water's and follow opposite
+  conventions, so color alone is not what tells them apart.
+- **Drawn first of the four.** A sea estimated from the wind has the wind's own direction, so the two lie along one line
+  more often than not. The needle's thin point is drawn over the shaft and stays whole, and the two heads show to either
+  side of it. The current's arrow lies over it the same way.
+- **An arrow wherever its line gives a direction.** It was first written to leave the arrow out for a sea the line writes
+  as `0.00 m`, as the set has no arrow under 0.01 kn. That was changed before anything was built on it. The forecast for
+  the harbor on the sheet he was sent gives a sea of 0.00 m with a direction, there and on this day too, so he would have
+  asked for an arrow and seen none. The set's arrow goes with its line, and the sea's line stays at 0.00 m; so does its
+  arrow. The rose draws what it is given, and whether a forecast with no wave height should give way to the sea estimated
+  from the wind is still the forecast reader's question. One condition in `roseSeaToward` changes it: his to change.
+
+**Tests** (`tests/panel_drag.js`, 65 checks). The recording pen keeps each path's points now, so a shape is measured.
+27o: the arrow and its line are one green, none of six other inks, dark enough to read, and gray together. 27p: it points
+the way the sea goes, for four directions, and is drawn before the needle, the current's arrow and the set's. 27q: none
+with no sea, with no simulated weather or with no direction, and one for a sea of 0.00 m with a direction. 27r: the shaft,
+the two heads on it, each as wide to either side and pointing outward, nothing filled, all of it outside the set's arrow
+and inside the ring's outer edge. 27h no longer asks for the rose's black. **Proven by mutation**: 30 seeded faults, one
+at a time in a sidecar copy of the page, the unchanged copy passing first; all 30 were caught, each by a named check.
+
+**Documents.** The operations manual (4.1, 7.4.1), the technical manual's entry for the suite, the README and the hook's
+advice say it. The figure of the chart window is re-made on a scratch console started from the worktree, she on line 1
+of 18 of the same pattern as before. **Its sea was set by hand over the API** (0.60 m, 7 s, from 150°): the forecast's sea
+there is 0.00 m along the wind, and its arrow would have lain under the needle. The caption calls nothing in it a reading.
+
+**Seen on a live page.** With the live weather the line read `sea 0.00 m 10.0 s 293° ~` in green, and the green arrow lay
+on the ring at the needle's point, its two heads to either side of it. With the sea set by hand it stood alone on the
+ring at 330°, the line reading `sea 0.60 m 7.0 s 150°`.
+
+**Where the work is.** On the branch `feat/rose-sea-arrow`, cut from master at `c69d403`, in the worktree of the clone on
+C: that the last change was made in. Drive D: still reads Full Repair Needed and nothing was written to it.
+
 ## 2026-12-29 — THE WIND'S GUST AND THE SEA ARE READ UNDER THE COMPASS ROSE, AND THE MISSION STATUS CARD HAS NO WIND, SEA OR BUOYS ROW
 
 The operator, in one message: "move sea state data to the compass rose graphic and remove from mission status. Remove wind
