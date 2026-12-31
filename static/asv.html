@@ -647,6 +647,33 @@
   .portmove .sub{display:block;font-size:10px;margin-top:4px;color:var(--ink-dim);}
   .portmove .bar{margin-top:9px;height:3px;background:rgba(255,255,255,.13);border-radius:2px;overflow:hidden;}
   .portmove .bar i{display:block;height:100%;width:0;background:var(--bronze);}
+  /* THE BUSY WHEEL (static/js/busy.js): one small sign, always in the same place, that turns while the console has
+     work in hand. In the chart window it sits under the left end of the top bar (the page writes its `top` from the
+     bar's own height); in the controls window, top center.
+     THE BROWSER TURNS IT, NOT THE PAGE. Both of its animations move only `transform` and `opacity`, which the browser
+     runs off the page's own thread: so it comes up, and goes on turning, while that thread is held by the work it
+     stands for - a route search or a tile cut run on this page - when nothing else on the page can move. For that the
+     wait before it is seen has to be the stylesheet's too (the .4s below, BUSY.SHOW_MS in busy.js): the page puts the
+     wheel up at the press, and the browser shows it 0.4 s on by itself if it is still up. Nothing here may animate a
+     property that needs layout, or the wheel stops with the page.
+     Its level is over every card, the pop-outs (40 and 41) and the controls window's stack among them, and under the
+     MOVING BASE notice and a question. It takes no click (pointer-events:none): what lies under it still answers. */
+  .busywheel{position:fixed;left:14px;top:46px;z-index:45;display:none;align-items:center;gap:8px;pointer-events:none;
+    padding:4px 11px 4px 7px;border-radius:13px;background:rgba(6,14,22,.93);border:1px solid var(--bronze);
+    font-family:var(--mono);font-size:11px;letter-spacing:.02em;color:var(--ink);white-space:nowrap;
+    box-shadow:0 2px 12px rgba(0,0,0,.55);}
+  .busywheel.on{display:flex;animation:busyIn .15s linear .4s both;}
+  .busywheel i{display:block;flex:none;width:14px;height:14px;box-sizing:border-box;border-radius:50%;
+    border:2px solid rgba(255,255,255,.16);border-top-color:var(--bronze);will-change:transform;
+    animation:busySpin .9s linear infinite;}
+  .busywheel #busySecs{color:var(--ink-dim);}
+  .busywheel #busySecs:empty{display:none;}
+  @keyframes busySpin{to{transform:rotate(360deg);}}
+  @keyframes busyIn{from{opacity:0;}to{opacity:1;}}
+  /* (with the system's animations turned down the wheel still turns, in eight steps a turn: it is the one sign that
+     the console is at work, and a still ring would read as a console that has stopped) */
+  @media (prefers-reduced-motion: reduce){ .busywheel i{animation:busySpin 1.6s steps(8,end) infinite;} }
+  body.ui-controls .busywheel{left:50%;top:36px;transform:translateX(-50%);}
   /* in-GUI confirmation (does not depend on native confirm(), which some
      embedded browsers suppress; auto-skipped in simulator mode). Its level is above every card: the
      pop-outs (40 and 41, the Tiles card that asks questions of its own among them) and, though a
@@ -685,6 +712,11 @@
   <!-- THE COMPASS ROSE'S TIP (updateRoseTip): where its wind and sea lines are from and how old they are. The rose is
        drawn on the chart's canvas, so it has no element to hang a title on; this follows the pointer as the AIS tip does. -->
   <div id="roseTip" style="position:fixed;z-index:60;display:none;pointer-events:none;background:rgba(10,20,28,0.95);color:#e6dccb;border:1px solid #6a7480;border-radius:4px;padding:3px 7px;font:11px Consolas,monospace;white-space:pre;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>
+  <!-- THE BUSY WHEEL (static/js/busy.js, busyTick): up while the console has work in hand, with a few words for the
+       work and, from three seconds on, a count. One element for both windows: it is in no mirrored panel, so each
+       window writes its own - the chart window from the page's own flags, the controls window from the chart
+       window's word. Only the words are read out by a screen reader; the count would be read every second. -->
+  <div id="busyWheel" class="busywheel"><i aria-hidden="true"></i><span id="busyWords" role="status"></span><span id="busySecs" aria-hidden="true"></span></div>
   <!-- CHART CONTEXT MENU. Right-click anywhere on the chart. Every row acts AT THE POINT
        the menu was opened over, so the menu carries a coordinate (its header shows which)
        as well as commands - which is what lets Go-To and Spawn drop the toolbar's "arm,
@@ -1777,6 +1809,9 @@ import { TILING, planTiles, sortieSplit, sortieNext, sortieSkippedSay, oldCutAsk
 import { TILE_STATE, TILE_AUTO, TILE_REST_BEHAVIORS, tileCardRows, tileCardHead, tileCardSteps, tilePlanDoneSay, tileAutoStep, tileAutoAskSay,
          tileAutoSentSay, tileAutoFailedSay, tileMarks } from "/static/js/tilecard.js";
 import { surveySteps } from "/static/js/surveysteps.js";
+// THE BUSY WHEEL: which work is in hand, the words for it, and whether the wheel is up. Pure; the page hands in its
+// own flags (busyFlags) and writes the answer (busyTick).
+import { BUSY, busyJobs, busyLabel, busyPressKeep, busyArmNew, busyArmKeep, busyHeard, busyStep, busySay } from "/static/js/busy.js";
 // THE SURVEY CARD KEPT THROUGH A RELOAD (2026-12-27): what is handed to the console, and what of it is believed when it
 // comes back (cardNow, cardPutBack).
 import { PUNCH_MAX_CHARS, GONE, canonical, digestText, digestRings, standChange, packCard, unpackCard, cardKey, packPunch,
@@ -31849,6 +31884,225 @@ $("#c_completion").onchange = ()=>{
 };
 window.addEventListener("resize", render);
 
+// --- THE BUSY WHEEL (static/js/busy.js) ----------------------------------------------------------------------------- //
+// One sign that the console has work in hand: #busyWheel, up while any of the work below is, with a few words for it.
+// What is in hand is READ, never kept here. Every kind of work on this page already has a flag of its own, set and
+// cleared by the function that does the work, and busyFlags reads them on every pass. So the wheel changes nothing
+// about how any of that work runs, and it cannot stay up after work whose own flag has gone down.
+//
+// THREE THINGS COUNT BESIDE THE FLAGS:
+//   1. A PRESS, from the moment a button goes down until its handler has returned (busyPress). This is what covers
+//      work run on this page's own thread, a tile cut or a route search with no worker: the wheel is put up at the
+//      press, while the page can still draw, and the browser shows it 0.4 s on and turns it by itself (the stylesheet
+//      says how). A press that starts nothing is over before the wheel is seen.
+//   2. A CALL of one of the functions wrapped below, from its start to its end. Go-To, RTH, Transit, Set Home, Start
+//      and the others have no flag for their whole length: each is a chain of chart reads, searches and posts with
+//      waits between them. Each is counted by wrapping the function where this section begins (busyCall), which leaves
+//      its body, and every suite that reads that body, as they were.
+//   3. A QUESTION ends all of it. While one is on the screen the console is waiting for the operator, and the wheel
+//      is down (busyAsking).
+//
+// THE CONTROLS WINDOW has no work of its own. Its wheel shows the chart window's, which the supervising chart sends
+// it as the names of the work in hand ({t: "busy"} on the bridge's channel) whenever they change and whenever it is
+// asked ({t: "busy?"}). The controls window asks about once a second, and BUSY.ASK_MS apart while its wheel is up:
+// a chart window that lies behind another has its timers slowed by the browser, and its answer to a message is not.
+// A press in the controls window turns its wheel at once (busyArm), as one in the chart window does, and stands
+// until the chart window answers the question sent at its release. The bridge hands the press to the chart window
+// before that question, so the answer comes only once the chart window has carried the press out, however long its
+// thread was held by it.
+const busyCalls = new Map();                      // name -> how many calls of that function are in hand
+/** `fn`, counted as work named `name` from its call to its end. The wheel must never cost the call: its own pass is
+ *  tried, and what `fn` answers or throws is handed on as it was. */
+function busyCall(name, fn){
+  return async function(...args){
+    busyCalls.set(name, (busyCalls.get(name) || 0) + 1);
+    try{ busyTick(); }catch(e){}
+    try{ return await fn.apply(this, args); }
+    finally{
+      busyCalls.set(name, Math.max(0, (busyCalls.get(name) || 0) - 1));
+      try{ busyTick(); }catch(e){}
+    }
+  };
+}
+// THE WRAPPED FUNCTIONS. Each line replaces the function of that name with one that counts it, so every caller on
+// this page - a button, the chart's menu, the end-of-plan chain, the low-fuel monitor - is counted alike. (`cmd` is
+// every command to the console: its count is the wheel's "waiting for the console's answer".)
+doGoTo = busyCall("goto", doGoTo);
+doRTH = busyCall("rth", doRTH);
+doTransit = busyCall("transit", doTransit);
+doSetHome = busyCall("sethome", doSetHome);
+startRun = busyCall("start", startRun);
+doSpawn = busyCall("spawn", doSpawn);
+switchVessel = busyCall("vessel", switchVessel);
+resetMission = busyCall("reset", resetMission);
+cmd = busyCall("cmd", cmd);
+
+/** The page's work in hand, under the names busy.js gives it (BUSY_JOBS): each is true while that work is in hand. */
+function busyFlags(){
+  const call = (name) => (busyCalls.get(name) || 0) > 0;
+  // Punch Out's clearing strikes a line and punches again, over and over: in hand while it punches or checks, not
+  // once it is ready, stopped, or asking whether to go on.
+  const clearing = ["punching", "running", "checking"].includes(clr && clr.phase);
+  // A direction search or a spacing read that was left behind keeps the state it had. Each is in hand only while it
+  // is still the one the card is waiting on, which is the test the card's own note makes (renderDirMode).
+  const searching = !!(dirFind && dirFind.of === pat && dirShortestOn && !pat.dirManual && dirFind.state === "searching");
+  const sounding = !!(depthSp && depthSp.state === "reading" && depthSp.seq === depthSpSeq);
+  return {
+    tileplan: !!tilePlanRun,
+    tiles: !!tileBusy,
+    upload: !!(uploadBusy || tileUploadBusy),
+    start: call("start"),
+    run: !!(goToSurveyBusy || continueHoldBusy || continueBusy || reflyBusy || heldResuming),
+    goto: call("goto"),
+    rth: call("rth"),
+    transit: call("transit"),
+    sethome: call("sethome"),
+    spawn: call("spawn"),
+    vessel: call("vessel"),
+    reset: call("reset"),
+    port: !!portMoving,
+    passage: !!(passageBusy || homeFlight),
+    sail: !!(sailBusy || outboundBusy),
+    weather: !!sailWxBusy,
+    corridor: !!corridorBusy,
+    punch: !!(punchBusy || punchAllBusy || patRepunchT || clearing),
+    direction: searching,
+    spacing: sounding,
+    tide: !!tideStripBusy,
+    route: routeLanes.cmd.jobs.size > 0,
+    ink: !!chartInk.busy,
+    chart: !!(nogo.busy || nogoPending),
+    cmd: call("cmd"),
+  };
+}
+/** A question to the operator is on the screen (guiConfirm): the console is waiting for an answer, not working. */
+function busyAsking(){
+  const ask = $("#confirm");
+  return !!(ask && ask.style.display === "flex");
+}
+let busyWas = {on: false};                        // busyStep's last answer
+let busyPress = null;                             // chart window: {label, at} - a press being carried out
+let busyArm = null;                               // controls window: a press there (busy.js busyArmNew)
+let busyWord = {jobs: [], at: 0};                 // controls window: the chart window's last word, and when it came
+let busyToldKey = null;                           // chart window: the word last sent, so the same one is not sent again
+let busyAskedAt = 0;                              // controls window: when it last asked
+const BUSY_TICK_MS = 200;
+/** The control a press landed on, or null. A button; a label's own words, which press its box; or what the page styles
+ *  as a button (a pointer cursor). The chart is never one - a pan is a press held - and neither is a field or a list,
+ *  inside a label or not: its work starts at its change, and a press held in one is a selection being dragged. */
+function busyControl(target){
+  const el = target && target.nodeType === 1 ? target : target && target.parentElement;
+  if(!el || !el.closest) return null;
+  const button = el.closest("button, summary, [role=button], a[href], input[type=checkbox], input[type=radio], input[type=button]");
+  if(button) return button;
+  if(el.closest("#map, input, select, textarea")) return null;
+  const label = el.closest("label");
+  if(label) return label;
+  return getComputedStyle(el).cursor === "pointer" ? el : null;
+}
+/** A press began on `target`. The wheel is put up now, while the page can draw: see the stylesheet. */
+function busyPressed(target){
+  const el = busyControl(target);
+  if(!el) return;
+  const now = Date.now(), label = busyLabel(el.textContent);
+  if(UIROLE === "controls"){ busyArm = busyArmNew(label, busyWord.at, now); busyAsk(0); }
+  else busyPress = {label, at: now};
+  busyTick();
+}
+/** The press is released. Its handler runs in the same turn as the release, so one turn later it has returned: the
+ *  chart window's press is over, and the controls window's has been handed to the chart window by the bridge - its
+ *  question goes after it, numbered by the time so that no two presses share a number. */
+function busyReleased(){
+  const press = busyPress, arm = busyArm;
+  if(!press && !(arm && !arm.sent)) return;
+  setTimeout(() => {
+    if(press && busyPress === press) busyPress = null;
+    if(arm && busyArm === arm && !arm.sent){ arm.sent = Date.now(); busyAsk(arm.sent); }
+    busyTick();
+  }, 0);
+}
+/** Controls window: ask the chart window for its word. `number` is handed back with the answer (0: any answer will do). */
+function busyAsk(number){
+  busyAskedAt = Date.now();
+  if(!uiBus || uiYielded) return;
+  try{ uiBus.postMessage({t: "busy?", n: number || 0}); }catch(e){}
+}
+/** Chart window: the word to the controls window, the names of the work in hand. The supervising chart alone, as for
+ *  the cards' own picture (pushUISync). Sent when the names change, and always in answer to a question (`answer`,
+ *  its number). */
+function busyTell(jobs, answer){
+  if(!uiBus || UIROLE === "controls" || !supervising()) return;
+  const key = JSON.stringify(jobs);
+  if(answer == null && key === busyToldKey) return;
+  busyToldKey = key;
+  try{ uiBus.postMessage({t: "busy", from: CLIENT_ID, jobs, ack: answer || 0}); }catch(e){}
+}
+/** The bridge's channel, heard for the wheel alone: a question in the chart window, the word in the controls window.
+ *  The answer to a numbered question ends the press it was sent after. */
+function busyBus(ev){
+  const m = ev && ev.data;
+  if(!m) return;
+  if(UIROLE !== "controls"){ if(m.t === "busy?") busyTick(+m.n || 0); return; }
+  if(m.t !== "busy" || uiYielded || !Array.isArray(m.jobs)) return;
+  busyWord = {jobs: m.jobs, at: Date.now()};
+  if(busyArm){
+    busyArm.live = true;
+    if(busyArm.sent && +m.ack >= busyArm.sent) busyArm = null;
+  }
+  busyTick();
+}
+/** The wheel written: up or down, its words and its count, each only where it changed. */
+function busyDraw(step, now){
+  const el = $("#busyWheel"), words = $("#busyWords"), seconds = $("#busySecs");
+  if(!el || !words || !seconds) return;
+  if(el.classList.contains("on") !== !!step.on){
+    // under the top bar, whatever its height: one line, two in a narrow window, three with long warnings up
+    if(step.on && UIROLE !== "controls"){
+      const bar = $(".topbar");
+      if(bar) el.style.top = Math.round(bar.getBoundingClientRect().bottom + 6) + "px";
+    }
+    el.classList.toggle("on", !!step.on);
+  }
+  const say = busySay(step, now);
+  if(words.textContent !== say.words) words.textContent = say.words;
+  if(seconds.textContent !== say.seconds) seconds.textContent = say.seconds;
+}
+/** One pass: what is in hand in this window, the wheel stepped on and written, and the other window told or asked.
+ *  `answer`: the number of the controls window's question this pass answers, in the chart window. */
+function busyTick(answer){
+  const now = Date.now();
+  let jobs, press, asking = false;
+  if(UIROLE === "controls"){
+    busyArm = busyArmKeep(busyArm, now);
+    jobs = busyHeard(busyWord, now);
+    press = busyArm ? busyArm.label : null;
+  } else {
+    busyPress = busyPressKeep(busyPress, now);
+    asking = busyAsking();
+    jobs = asking ? [] : busyJobs(busyFlags());
+    press = busyPress ? busyPress.label : null;
+  }
+  busyWas = busyStep(busyWas, {jobs, press, asking}, now);
+  busyDraw(busyWas, now);
+  if(UIROLE !== "controls") busyTell(jobs, answer);
+  else if(now - busyAskedAt >= (busyWas.on ? BUSY.ASK_MS : BUSY.IDLE_ASK_MS)) busyAsk(0);
+}
+/** Both windows: the presses watched, the channel heard, and a pass every BUSY_TICK_MS. A press is the main button on
+ *  a control, or Enter or the space bar on one; it ends at its release, or when the window loses the pointer.
+ *  The key listener stands aside for every field before it looks at the key, so nothing typed in one (the Ask card's
+ *  question among them) is taken for a press. It commands nothing in any case: a press only puts the wheel up. */
+function busyStart(){
+  document.addEventListener("pointerdown", (e) => { if(e.isTrusted && e.button === 0) busyPressed(e.target); }, true);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if(t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)) return;
+    if(e.isTrusted && !e.repeat && (e.key === "Enter" || e.key === " ")) busyPressed(t); }, true);
+  for(const name of ["pointerup", "pointercancel", "keyup"]) document.addEventListener(name, busyReleased, true);
+  window.addEventListener("blur", busyReleased);
+  if(uiBus) uiBus.addEventListener("message", busyBus);
+  setInterval(() => busyTick(), BUSY_TICK_MS);
+}
+
 // --- UI SPLIT BRIDGE (multi-monitor: main window <-> controls window) ----- //
 // The controls window is a mirror: it renders the control column + panels but runs no
 // app logic. It forwards the operator's clicks/edits to the main window and blocks its
@@ -39392,6 +39646,7 @@ if(UIROLE === "main"){ setFollow(); pathRender(); render();
   loadPorts().then(loadVessel).then(loadMission).then(loadAreaList).finally(() => { cardOpen = true; });
   applyNogoControls(); updateNogoUI(); connect(); }
 setupUISplit();
+busyStart();                                      // the busy wheel, in both windows
 // the controls window asks the console whether the chart is still running (chartWatchVerdict)
 if(UIROLE === "controls") chartWatchStart();
 </script>

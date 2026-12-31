@@ -1004,6 +1004,38 @@ the other cards, and **ON CHART** brings it back. Every reading and setting kept
 code that writes and reads it is unchanged (`STATUS_CARDS`, `statusCardSet`, `statusCardWhereSet`,
 `engBtnState`; `tests/status_cards.js`; operations manual 4.8 and 4.9).
 
+### The Working wheel
+
+A small pill with a turning ring comes up under the left end of the top status bar while the
+console works on something the operator asked for, and says what: `Working: reading the chart`,
+`Working: uploading the plan`, and from three seconds on a count of the seconds (2026-12-31, Andy:
+"I need the GUI to display a rotating wheel to let the user know the application is still
+calculating or working on the last user click/request/etc.").
+
+- **What turns it.** The page's own flags for its work, read and never kept (`busyFlags`): a chart
+  read, a route search for a command, Punch Out and its clearing, the direction and spacing reads,
+  an upload, a passage plan and its weather and chart reads, a tile cut and Plan all tiles, a base
+  move. Go-To, RTH, Transit, Set Home, Start, Spawn, a vessel change, Reset and every command to
+  the console are counted from call to end (`busyCall`). A press on a button counts until its
+  handler has returned, which is what covers work done on the page's own thread.
+- **What does not.** Work the console starts by itself on a clock: the AIS poll, the tide under
+  the compass rose, the Notices read, the hold's upkeep. `tests/busy_wheel.js` 17 lists each
+  with its reason, and fails for a new flag that is in neither list.
+- **It is not seen for work under 0.4 s**, it is down while a question waits for an answer, and
+  where several things are in hand it names what was asked for, not each step inside it.
+- **It turns while the page is held.** The ring's turn and the wheel's fade-in are CSS animations
+  of `transform` and `opacity` alone, which the browser runs off the page's thread, and the 0.4 s
+  is the fade's delay. Watched once in a real browser: with the chart page's thread held for five
+  seconds, the wheel changed in every frame the browser made and nothing else on the page did.
+- **The controls window** shows the chart window's work at its top center: the supervising chart
+  sends the names in hand when they change and in answer to a question, and a press there stands
+  until the chart window has carried it out. **The playback page** has the same wheel while the
+  list of recordings or a recording is read (`busyWhile`).
+
+`static/js/busy.js` is pure (`BUSY_JOBS`, `busyJobs`, `busyStep`, `busySay`); the page's side is
+`busyFlags`, `busyCall`, `busyPressed`, `busyTell`, `busyBus`, `busyTick` and `busyStart`
+(`tests/busy_wheel.js`; operations manual 4.4.4).
+
 ### Notices to Mariners (a card of its own)
 
 The **NOTICES TO MARINERS** card (2026-12-02, Andy: "In the Alert card add a subsection

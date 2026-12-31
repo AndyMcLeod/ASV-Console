@@ -18,6 +18,83 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-31 — THE WORKING WHEEL: A RING THAT TURNS WHILE THE CONSOLE HAS WORK IN HAND
+
+The operator: "I need the GUI to display a rotating wheel to let the user know the application is still calculating or
+working on the last user click/request/etc."
+
+**What he sees.** A small pill, `#busyWheel`: a turning ring, `Working:` and what the work is, and from three seconds a
+count of the seconds. In the chart window it stands under the left end of the top status bar (6 px under it, whatever the
+bar's height); in the controls window at the top center. It is not seen for work shorter than 0.4 s, it is down while a
+question waits for him, and where several things are in hand it names what he asked for, not each step inside it.
+
+**The browser turns it, not the page** (`static/asv.html`, the `.busywheel` rules). The work the wheel stands for runs on
+the thread that would draw it, so a wheel drawn by script stops exactly when it is needed. The ring's turn and the wheel's
+fade-in are CSS animations of `transform` and `opacity` alone, which a browser runs on its compositor, and the 0.4 s
+before it is seen is the fade's delay (`BUSY.SHOW_MS` is the same number, and the suite holds the two together). The
+element is put up at the press, a frame before the control's own handler runs. Watched once in headless Edge on the real
+chart page: a click handler held the thread for 5 s, the browser made 9 frames meanwhile, the wheel's box changed between
+every two of them and not one pixel changed anywhere else. With the system's animations turned down it turns in eight
+steps instead of standing still.
+
+**What is in hand is read, never kept** (`busyFlags`). Every kind of work on the page already has a flag that the function
+doing it sets and clears. The wheel reads them on each pass, under the names of `BUSY_JOBS` in `static/js/busy.js`, whose
+order is the order of preference. Three things count beside the flags. A press on a control (`busyControl`, `busyPressed`)
+counts from the pointer going down until one turn after its release, which covers work done on the page's own thread. The
+functions with no flag for their whole length (`doGoTo`, `doRTH`, `doTransit`, `doSetHome`, `startRun`, `doSpawn`,
+`switchVessel`, `resetMission` and `cmd`) are replaced under their own names by `busyCall`, which counts a call from its
+start to its end; no function body was edited, so every suite that lifts one reads what it read before. And a question on
+the screen takes it all down (`busyAsking`). `punchInFlight` is not read: it is never cleared.
+
+**The step** (`busyStep`). Up while work or a press is in hand. Down at once after work that was up for less than 0.4 s,
+since nobody saw it. Held 0.6 s after work that was seen, so that one job after another does not blink it, the count
+carried on. Never held after a press that no named work followed: a slow press shows the wheel while the button is down
+and no longer.
+
+**The controls window** runs none of the work. The supervising chart sends the names in hand, `{t: "busy", from, jobs,
+ack}` on the bridge's channel, when they change and in answer to `{t: "busy?", n}` (`busyTell`, `busyBus`); the handlers
+are a listener of their own on `uiBus`, and the bridge's code is as it was. The controls window asks every second, and
+every 0.3 s while its wheel is up, because a chart window behind another has its timers slowed and its message handlers
+are not. A press there (`busyArm`) puts the wheel up at once and stands until the answer to the question numbered at its
+release: the bridge hands the press over first, so that answer comes only when the chart window has carried the press
+out. Watched in headless Edge with two windows: the relayed press held the chart window's thread from 165 to 3,217 ms
+after the press, the controls window's wheel was fully seen from 0.6 s, and it went down on the numbered answer at
+3,227 ms. With no chart window behind it a press there shows nothing.
+
+**The playback page** (`static/playback.html`) has the same element and rules, and `busyWhile` wraps `loadList` and
+`loadLog`: a recording is fetched whole and then parsed, and nothing on the page had moved meanwhile.
+
+**Decided for him, each one rule to change.** (1) Its place, and that in the controls window it lies over the head of
+whatever card is at the top center. (2) Its words, one list in `BUSY_JOBS`. (3) The 0.4 s before it is seen and the
+0.6 s hold. (4) What does not turn it, because the console starts it by itself on a clock: the AIS poll, the vessel read,
+the tide under the rose, the route read after a reload, the simulator's buoys, the hold's upkeep, the chart-source card's
+read, the Notices read, the ETA rows' route searches, the saves of the plan, the card and the lines record. (5) A press
+is named by its button until the work has a name. (6) Until a press's work is known, a button held down longer than
+0.4 s shows the wheel while it is down. (7) Every command to the console counts, the console's own included: an order
+from the governor or the guard that the console takes longer than 0.4 s to answer reads `waiting for the console's
+answer`.
+
+**The suite** is `tests/busy_wheel.js`, 51 checks: the module, the stylesheet's rules, the page's functions in worlds of
+their own as each window, and the playback page. Its check 17 reads every top-level `...Busy`, `...InFlight` and
+`...Flight` the page declares and fails for one that is neither read by `busyFlags` nor named in `NOT_SHOWN` with its
+reason, so work he waits on is not left without the wheel by oversight. 178 seeded faults in sidecar copies of the
+three files, one change each, the unmutated copy proven to pass there first: every one fails a named check. The first
+run left two standing and three that failed a check and then crashed the suite. One survivor was a seeded fault that
+changed nothing; the other was real (the press's own question in the controls window was indistinguishable from the
+timed one), and check 15c now asks a moment after a timed question.
+
+**What the hook found.** The first run through the hook failed `tests/ask_card.py` 15, which lists every key handler the
+page has and wants each one scoped to its own fields or standing aside for a text field. The wheel's key listener was
+new to it. It could not have acted on a question being typed, since a field is no control and a press commands nothing,
+but it now stands aside for every field before it looks at the key (`busyStart`), that check's list names it, and
+`tests/busy_wheel.js` 16a holds it.
+
+**Not checked.** Firefox and Safari: the turn during a held thread was watched in Edge alone. A slow job end to end on
+real water beyond the first chart read, which showed `Working: reading the chart` and its count for 29 s.
+
+**State.** On `feat/busy-wheel`, on top of `origin/master` at `b66b451`; nothing is merged or pushed. A console serves the
+page's files as they are on disk, so his console shows the wheel after the merge and a reload of the page.
+
 ## 2026-12-31 — THE SEA HAS AN ARROW OF ITS OWN ON THE COMPASS ROSE, IN A COLOR OF ITS OWN
 
 The operator had asked to see the four calls the rose change of 2026-12-29 took for him, was sent them on one sheet, and

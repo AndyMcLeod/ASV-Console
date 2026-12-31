@@ -103,6 +103,25 @@
     background:rgba(10,17,25,.96);border:1px solid var(--line2);border-radius:3px;padding:6px 12px;color:var(--ink-dim);opacity:0;transition:opacity .2s;}
   .toast.show{opacity:1;}
 
+  /* THE BUSY WHEEL, the live console page's own: a ring the browser turns and a few words, up while a recording or the
+     list of them is read. Only `transform` and `opacity` are animated, which the browser runs off the page's thread, so
+     the ring still turns while this page parses a long recording. The 0.4 s wait before it is seen is the delay on
+     `.on`, so a read that is over sooner shows nothing. Its rules are the live page's but for its place, and
+     tests/busy_wheel.js holds the two together. */
+  .busywheel{position:fixed;left:14px;top:70px;z-index:45;display:none;align-items:center;gap:8px;pointer-events:none;
+    padding:4px 11px 4px 7px;border-radius:13px;background:rgba(6,14,22,.93);border:1px solid var(--bronze);
+    font-family:var(--mono);font-size:11px;letter-spacing:.02em;color:var(--ink);white-space:nowrap;
+    box-shadow:0 2px 12px rgba(0,0,0,.55);}
+  .busywheel.on{display:flex;animation:busyIn .15s linear .4s both;}
+  .busywheel i{display:block;flex:none;width:14px;height:14px;box-sizing:border-box;border-radius:50%;
+    border:2px solid rgba(255,255,255,.16);border-top-color:var(--bronze);will-change:transform;
+    animation:busySpin .9s linear infinite;}
+  .busywheel #busySecs{color:var(--ink-dim);}
+  .busywheel #busySecs:empty{display:none;}
+  @keyframes busySpin{to{transform:rotate(360deg);}}
+  @keyframes busyIn{from{opacity:0;}to{opacity:1;}}
+  @media (prefers-reduced-motion: reduce){ .busywheel i{animation:busySpin 1.6s steps(8,end) infinite;} }
+
   /* the mission record (2026-11-05): runs, targets, the environment strip */
   .runs div{padding:3px 0;border-top:1px solid var(--line);cursor:pointer;}
   .runs div:hover{color:var(--bronze);} .runs div.cur{color:var(--track);}
@@ -118,6 +137,10 @@
 </head>
 <body>
   <div id="map"><div id="tiles"></div><canvas id="overlay"></canvas></div>
+
+  <!-- THE BUSY WHEEL: up while a recording, or the list of them, is read (busyWhile, at the foot of the script). It
+       takes no click, and the stylesheet keeps it unseen for the first 0.4 s. -->
+  <div id="busyWheel" class="busywheel"><i aria-hidden="true"></i><span id="busyWords" role="status"></span><span id="busySecs" aria-hidden="true"></span></div>
 
   <div class="topbar">
     <span class="brand">ASV Playback<span class="sub">session review — read-only</span></span>
@@ -2411,6 +2434,50 @@ window.addEventListener("resize", ()=>{ stripBuild(); render(); });
 // the module bridge below loads after this script: once it has, redraw with the live page's own pointing rule
 window.pbkReady = ()=>{ if(EVENTS.length){ applyAt(pt); render(); } };
 window.pbtReady = ()=>{ render(); };       // the tile layer has loaded: the chart is drawn through it from here on
+
+// ---- the busy wheel ------------------------------------------------------- //
+// A recording is fetched whole and then every line of it is parsed, and a long one takes many seconds. #busyWheel is up
+// from the call of a function wrapped here to its end, whether that function answers, returns early or throws. The
+// ring is turned by the browser (the stylesheet's animation), so it goes on turning while the parse holds this page's
+// thread; only the count of seconds stands still then, and it is brought up to date when the parse lets go.
+const BUSY_COUNT_FROM_S = 3;                // a count of the seconds is written once the read has run this long
+const BUSY_TICK_MS = 500;                   // how often the count is brought up to date
+let busyWork = [];                          // what is being read now, the latest begun last: [{words, at}]
+function busyBegin(words){ const job = {words, at: Date.now()}; busyWork.push(job); busyShow(); return job; }
+function busyEnd(job){ busyWork = busyWork.filter(j => j !== job); busyShow(); }
+// The wheel written as things stand: the words of the latest read begun, and the seconds since the first one still in
+// hand began. Each part is written only where it changed. A page without the wheel's elements is passed over, because
+// the wheel must never cost the read it stands for.
+function busyShow(){
+  const el = $("#busyWheel"), words = $("#busyWords"), secs = $("#busySecs");
+  if(!el || !words || !secs) return;
+  const job = busyWork.length ? busyWork[busyWork.length - 1] : null;
+  const on = !!job, say = on ? "Working: " + job.words : "";
+  const ranS = on ? Math.floor((Date.now() - busyWork[0].at) / 1000) : 0;
+  const count = ranS >= BUSY_COUNT_FROM_S ? ranS + " s" : "";
+  if(on && !el.classList.contains("on")){                   // going up: placed under the top bar, one line or two
+    const bar = $(".topbar");
+    if(bar) el.style.top = Math.round(bar.getBoundingClientRect().bottom + 6) + "px";
+  }
+  if(el.classList.contains("on") !== on) el.classList.toggle("on", on);
+  if(words.textContent !== say) words.textContent = say;
+  if(secs.textContent !== count) secs.textContent = count;
+}
+// `fn`, with the wheel up under `words` from its call to its end. Its arguments, its answer and what it throws pass
+// through as they were.
+function busyWhile(words, fn){
+  return async function(...args){
+    let job = null;
+    try{ job = busyBegin(words); }catch(e){}
+    try{ return await fn.apply(this, args); }
+    finally{ try{ busyEnd(job); }catch(e){} }
+  };
+}
+// Both reads, replaced under their own names before the first call below: the picker's handler and loadList's own
+// call of loadLog find the wrapped ones.
+loadList = busyWhile("reading the list of recordings", loadList);
+loadLog = busyWhile("reading the recording", loadLog);
+setInterval(busyShow, BUSY_TICK_MS);
 
 loadList();
 </script>

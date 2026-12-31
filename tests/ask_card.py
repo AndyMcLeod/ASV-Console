@@ -467,6 +467,10 @@ KNOWN = [
     # the controls window's relay of those two fields' Enter
     (r'document\.addEventListener\("keydown", rc\.key, true\);',
      "the controls window's relay: rc.key acts only on rc.ids"),
+    # the busy wheel's press: the FIELD GUARD first, and a press commands nothing (it puts the wheel up)
+    (r'document\.addEventListener\("keydown", \(e\) => \{\s*const t = e\.target;\s*'
+     r'if\(t && \(/\^\(INPUT\|SELECT\|TEXTAREA\)\$/\.test\(t\.tagName\) \|\| t\.isContentEditable\)\) return;',
+     "the busy wheel's press (busyStart): stands aside for a text field"),
 ]
 srcs = [("static/asv.html", H)]
 JS_DIR = os.path.join(APP, "static", "js")
