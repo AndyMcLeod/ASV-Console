@@ -92,10 +92,10 @@ but it now stands aside for every field before it looks at the key (`busyStart`)
 **Not checked.** Firefox and Safari: the turn during a held thread was watched in Edge alone. A slow job end to end on
 real water beyond the first chart read, which showed `Working: reading the chart` and its count for 29 s.
 
-**State.** Commit `24993a0` on `feat/busy-wheel`, on top of `origin/master` at `b66b451`; nothing is merged or pushed.
+**State.** Commit `24993a0`, merged to master from `feat/busy-wheel` and pushed at the operator's word ("Merge and
+push"), a fast-forward from `b66b451`.
 The hook's second run passed every one of its 238 suites; its first had stopped on `tests/ask_card.py` 15, above. A
-console serves the page's files as they are on disk, so his console shows the wheel after the merge and a reload of the
-page.
+console serves the page's files as they are on disk, so his console shows the wheel after a reload of the page.
 
 ## 2026-12-31 — THE SEA HAS AN ARROW OF ITS OWN ON THE COMPASS ROSE, IN A COLOR OF ITS OWN
 
