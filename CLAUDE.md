@@ -553,8 +553,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   pass is in the record (`sim_buoy_pass`, `tests/sim_buoys.py` 7g-7h) and on no card, and a strike is still said on the
   banner. The tip and the rose's own place are as they were. 30 seeded faults, all caught (`tests/panel_drag.js` 27o-27r).
 - **2026-12-31: the Working wheel** (the operator: "I need the GUI to display a rotating wheel to let the user know
-  the application is still calculating or working on the last user click/request/etc."; on `feat/busy-wheel`, not
-  merged: it waits on his word).
+  the application is still calculating or working on the last user click/request/etc."; `24993a0`, on
+  `feat/busy-wheel`, not merged: it waits on his word).
   `#busyWheel`, under the left end of the top bar and at the top center of the controls window: a ring, `Working:` and
   what the work is, a count from 3 s. Unseen for work under 0.4 s, down while a question waits. What is in hand is READ,
   never kept: `busyFlags` reads the page's own flags, and Go-To, RTH, Transit, Set Home, Start, Spawn, a vessel change,
@@ -564,8 +564,10 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   in a real browser). Another animated property, a transition, or a timer that shows it would stop it then. **A new
   `...Busy` flag must be placed**: read in `busyFlags`, or named in the suite's `NOT_SHOWN` with the reason
   (`tests/busy_wheel.js` 17). The controls window shows the supervising chart's work (`{t: "busy"}`, sent on a change
-  and in answer to `{t: "busy?"}` on `uiBus`); the playback page has the wheel for its two reads (`busyWhile`). His to
-  change: its place, its words, the 0.4 s, and which of the console's own work is left out (`static/js/busy.js`).
+  and in answer to `{t: "busy?"}` on `uiBus`); the playback page has the wheel for its two reads (`busyWhile`). Its
+  key listener stands aside for every field: **a new key listener on the page must, and `tests/ask_card.py` 15 lists
+  each one.** His to change: its place, its words, the 0.4 s, and which of the console's own work is left out
+  (`static/js/busy.js`).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
