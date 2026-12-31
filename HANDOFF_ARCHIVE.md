@@ -73,8 +73,13 @@ there is 0.00 m along the wind, and its arrow would have lain under the needle. 
 on the ring at the needle's point, its two heads to either side of it. With the sea set by hand it stood alone on the
 ring at 330°, the line reading `sea 0.60 m 7.0 s 150°`.
 
-**Where the work is.** On the branch `feat/rose-sea-arrow`, cut from master at `c69d403`, in the worktree of the clone on
-C: that the last change was made in. Drive D: still reads Full Repair Needed and nothing was written to it.
+**Where the work is.** Committed on the branch `feat/rose-sea-arrow`, cut from master at `c69d403`, as `7178155`, at the
+operator's word ("Commit, merge, push"), through the hook with all 237 suites passing. **Merged to master by a
+fast-forward and pushed to GitHub at the same word.** The work was done in a worktree of the clone on C:, whose own
+checkout is master's. His console was running from that clone at the merge, armed and on a simulated run. The merge
+changed the page's file under it and no program file, so the run goes on, the open page says RESTART CONSOLE, and the
+arrow is there once the console is restarted. Drive D: still reads Full Repair Needed and nothing was written to it:
+the checkout there has none of this until the merge is pulled there.
 
 ## 2026-12-29 — THE WIND'S GUST AND THE SEA ARE READ UNDER THE COMPASS ROSE, AND THE MISSION STATUS CARD HAS NO WIND, SEA OR BUOYS ROW
 
