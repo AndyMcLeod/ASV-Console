@@ -18,6 +18,50 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2026-12-31 — THE FIVE MANUALS IN PLAINER WORDS, AND THE TECHNICAL MANUAL'S 2.3 BROUGHT UP TO DATE
+
+The operator attached the five generated documents: "Use the humanizer skill on these documents. i want a full rewrite on
+each". Told the size of the two manuals (about 95,000 and 238,000 words), he chose "targeted" for them. He was
+sent the results as Word files, and then: "connect and move the edits". Wording only: no behavior, page, server or suite is changed.
+
+**What changed in the text.** Shorter sentences, one idea each. Out went slogans and closing lines made for effect,
+contrasts that only add weight, and words that make a person of the software (a readout that is "honest", a feed that
+"lies", a guard that "believes"). The vessel is still "she". Sentences of the form "X, not Y" that prevent an operator's
+mistake were left.
+
+- **The Quick Start, the Quick Start on one page and the Development Guide** were rewritten throughout (54, 25 and 222
+  paragraphs).
+- **The Operations and Technical Manuals** had passages found by a word scan and then read (105 and 209 paragraphs). Not
+  every page of either was read. The technical manual's 13.1.4 had the most of it.
+
+**How it was held.** Each edit was made in the builders' own strings (`tools/build_*.js`), and the documents rebuilt from
+them were compared paragraph by paragraph with the files he was sent: no difference but the ones below. Every number,
+section reference and code term in an edited paragraph was compared with the original.
+
+**Headings were renamed, at his word.** CLAUDE.md says that no manual heading is renamed. He was told, and kept the new
+names. Renamed in the operations manual: 1, 1.1, 2.4, 2.5, 4.5, 13.7 and 15.2; in the technical manual 2.1, 2.3, 4, 5.3.10,
+5.3.11, 5.3.14 and some unnumbered ones; and many in the development guide and the quick start. No section was renumbered.
+**Four kept their old names because the page's help bubbles quote them word for word** ("More: Operations manual 7.2 ..."):
+6.3, 7.2, 11.5 and 15.1. An older note or comment may quote a title that has changed; its number still finds it.
+
+**Words the suites hold were put back**, and no suite was changed: the Quick Start's Survey card, `?` and Hold rows
+(`tests/doc_buttons.js` 6 and 7b), and the development guide's "Four mechanics lie behind this" and "one command to build
+and four to check" (`tests/manual_form.js` 7).
+
+**Two corrections of fact.** (1) The technical manual's 2.3 said that the client is one HTML file and that routing was not
+split out. It is "No build step" now: one page and the ES modules in `static/js/`, routing in `routing.js`, and the server's
+main program with the Python files beside it. The opening of chapter 2 and the table in chapter 3 said the same and are
+corrected, and the table has a row for `static/js/`. (2) The development guide's chapter 6 said that defects fall into one
+of four shapes, and lists seven; it gives no number now.
+
+**Checked.** Before the commit, 16 suites were run on Linux, every one that reads the manuals among them, and all passed;
+after the correction of 2.3, 12 of them again. The operator's PC rebuilt the five documents and their PDFs with its own
+LibreOffice. Page counts are as they were (5, 1, 15, 152 and 341, counted on Linux).
+
+**Not checked.** The manuals were not read against the program for other statements that have gone out of date.
+
+**State.** Committed on `docs/manual-plain-text`, on top of master at `e51c28f`; nothing is merged or pushed.
+
 ## 2026-12-31 — THE WORKING WHEEL: A RING THAT TURNS WHILE THE CONSOLE HAS WORK IN HAND
 
 The operator: "I need the GUI to display a rotating wheel to let the user know the application is still calculating or

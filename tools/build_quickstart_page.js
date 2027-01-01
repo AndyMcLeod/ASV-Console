@@ -40,57 +40,57 @@ function grid(rows, first) {
 }
 
 const c = [];
-c.push(new Paragraph({ children: [new TextRun({ text: "ASV Simulator — Quick Start on one page", bold: true, size: 34, color: ACCENT })],
+c.push(new Paragraph({ children: [new TextRun({ text: "ASV Simulator: Quick Start on one page", bold: true, size: 34, color: ACCENT })],
                        spacing: { after: 40 } }));
-c.push(p("Everything here runs against the simulator, and the console drives a real vessel the same way. QUICK on the command bar opens the full Quick Start, and OPS opens the Operations Manual, which goes into depth (Ops 9.5 is its section 9.5).", { italics: true, after: 60 }));
+c.push(p("These steps run against the simulator. The console drives a real vessel the same way. On the command bar, QUICK opens the full Quick Start and OPS the detailed Operations Manual (Ops 9.5 is its section 9.5).", { italics: true, after: 60 }));
 
 c.push(h("Run it"));
-c.push(p("From the project folder: `python asv_console.py --sim`. A browser opens on the console, connected to the simulator, with a second window for the controls (`--single-window` keeps them together). Before you plan, wait for the vessel card's Nogo row to report its zone count (or `clear — none charted`) and depth floor: the chart has been read and the keep-out model built. (Ops 3, 6.2.1)"));
+c.push(p("From the project folder: `python asv_console.py --sim`. A browser opens on the console, connected to the simulator. A second window holds the controls (`--single-window` keeps them together). Do not plan until the vessel card's Nogo row reports its zone count (or `clear — none charted`) and depth floor. By then the chart is read and the keep-out model built. (Ops 3, 6.2.1)"));
 
 c.push(h("The screen"));
 c.push(grid([
-  ["Top bar", "Position, the vessel picker, and the safety state, SAFE until you arm"],
-  ["Right-hand cards", "The vessel's state and a RUN block; `NAV`: speed and heading; `ENG`: fuel and the speeds she is run at"],
+  ["Top bar", "Position, the vessel picker, and the safety state (SAFE until you arm)"],
+  ["Right-hand cards", "The vessel's state and a RUN block. `NAV`: speed and heading. `ENG`: fuel and the speeds she is run at"],
   ["Button column, right", "`AIS` traffic, `ROC` and HOME, `CLR` (clears the track), `LINES` (the line table), `SURV`, `TILES`, `SRC` (the chart source)"],
   ["Command bar, bottom", "The chart's `+` / `−`, BOAT, CHRT and NOGO; the manuals QUICK, OPS, TECH and DEV; the commands, Arm to E-STOP"],
   ["Survey card", "Kind: Bounded, Pattern or Search"],
   ["Path planning card", "The Transit, Passage and Go-To tabs, Route rules, and Waypoints and end of plan"],
-  ["Right-click the chart", "The point commands: Go-To here, Set Home, Spawn and the measuring tool"],
+  ["Right-click the chart", "The point commands: Go-To here, Set Home, Spawn, and the measuring tool"],
 ], 2000));
-c.push(p("Drag to pan. BOAT re-centers on her, and NOGO shows the keep-out zones she will refuse to cross. (Ops 4)", { after: 0 }));
+c.push(p("Drag to pan. BOAT re-centers the chart on the vessel. NOGO shows the keep-out zones she will not cross. (Ops 4)", { after: 0 }));
 
-c.push(h("Nothing moves until you arm"));
-c.push(p("Press `Arm`, and the safety pill changes from SAFE. The RC transmitter is master: its Sw A and the RC E-STOP are the true failsafe. The console's E-STOP is a command-side motor cut and force-disarm. (Ops 2)"));
+c.push(h("Arm before you command"));
+c.push(p("The vessel does not move until you press `Arm`. The safety pill then changes from SAFE. The RC transmitter is master: its Sw A and the RC E-STOP are the true failsafe. The console's E-STOP is a command-side motor cut and force-disarm. (Ops 2)"));
 
 c.push(h("A first Go-To"));
-c.push(p("Once armed, right-click open water a few hundred meters away and choose GO-TO HERE. The banner says whether the route went direct or round obstacles, or that it was refused, with the feature in the way pulsed. A refusal is a result, not a failure. She station-keeps on arrival and then, with End of plan RTH (the default), comes home. (Ops 8.1)"));
+c.push(p("Arm, then right-click open water a few hundred meters away and choose GO-TO HERE. The banner reports a direct route, a route around obstacles, or a refusal, with the feature in the way pulsed. A refusal is a normal response, not a fault. She station-keeps on arrival, then comes home if End of plan is RTH (the default). (Ops 8.1)"));
 
 c.push(h("A first survey"));
-c.push(b("DRAW. With the Survey card's Kind row on Pattern, press Draw (Esc stops). Click the start corner, the opposite corner, then a third point. Its distance from the start sets the line spacing, and its bearing the line direction. Drag any point to adjust. To keep inside a set area, choose Bounded and draw the area or Import it. (Ops 9.1, 9.3)"));
-c.push(b("PUNCH OUT. It trims every line out of land, structures, hazards and water outside your depth limits, so read what it reports. UNTRACKABLE means the spacing is tighter than she can turn at the plan speed: widen it or slow down. Whatever blocks Add to plan, it clears for you a line at a time. (Ops 9.5)"));
-c.push(b("COMMIT AND RUN. Press `Add to plan`, then, armed, `Upload` (it routes the approach clear of obstacles) and `Start`. The RUN block shows the progress, and `LINES` each line's planned and actual time. (Ops 9.8, 11.2)"));
+c.push(b("DRAW. Set the Survey card's Kind row to Pattern and press Draw (Esc stops). Click the start corner, the opposite corner, then a third point. Its distance from the start sets the line spacing, and its bearing the line direction. Drag any point to adjust. To stay inside a set area, choose Bounded and draw the area or Import it. (Ops 9.1, 9.3)"));
+c.push(b("PUNCH OUT. Trims every line out of land, structures, hazards and water outside your depth limits. Read its report. UNTRACKABLE: the spacing is tighter than she can turn at the plan speed, so widen it or slow down. Lines that block Add to plan are removed one at a time. (Ops 9.5)"));
+c.push(b("COMMIT AND RUN. Press `Add to plan`. Once armed, press `Upload` (it routes the approach clear of obstacles), then `Start`. The RUN block shows progress. `LINES` shows each line's planned and actual time. (Ops 9.8, 11.2)"));
 
-c.push(h("Other ways to plan, on the two cards"));
+c.push(h("Other ways to plan on the two cards"));
 c.push(grid([
-  ["Search", "An expanding box, sector or parallel search round a datum you click: Add to plan, then Upload and Start (Ops 10)"],
-  ["Transit", "Draw a line of one leg or more and Follow it, clear of charted obstacles (Ops 8.2)"],
-  ["Go-To", "Click or type a point: its bearing, range and time show before Go moves anything (Ops 8.1)"],
-  ["Passage", "A long passage on a diesel hull: drop its points, Plan passage, Sail passage (Ops 8.7)"],
-  ["Waypoints", "On the Survey card's head: Edit, to move, remove or add the plan's waypoints (Ops 9.6)"],
+  ["Search", "An expanding box, sector or parallel search around a datum you click: Add to plan, Upload, Start (Ops 10)"],
+  ["Transit", "Draw a line of one or more legs and Follow it, clear of charted obstacles (Ops 8.2)"],
+  ["Go-To", "Click or type a point. Its bearing, range and time show before you press Go (Ops 8.1)"],
+  ["Passage", "A long passage on a diesel hull. Drop its points, then Plan passage and Sail passage (Ops 8.7)"],
+  ["Waypoints", "Edit, on the Survey card's head, moves, removes or adds the plan's waypoints (Ops 9.6)"],
 ], 2000));
 
 c.push(h("Where the run ends"));
-c.push(p("End of plan, under Waypoints and end of plan on every tab, is RTH (home, then station-keep; the default), Complete (stop), Loiter (hold at the last waypoint) or Repeat (loop until you stop it). The RUN block's End mode row says where this run will leave her. (Ops 11.5)"));
+c.push(p("End of plan is under Waypoints and end of plan on every tab. Choose RTH (home, then station-keep; the default), Complete (stop), Loiter (hold at the last waypoint) or Repeat (loop until stopped). The RUN block's End mode row shows where the run will leave her. (Ops 11.5)"));
 
 c.push(h("Stopping"));
 c.push(grid([
-  ["`Pause`", "Takes the way off and keeps her place (`Start` resumes). Nothing holds her: she drifts with any current or wind"],
+  ["`Pause`", "Takes the way off and keeps her place (`Start` resumes). Not held on station: she drifts with current or wind"],
   ["`Hold`", "Station-keeps where she is, against current and wind"],
   ["`Stop`", "Aborts the run"],
-  ["`E-STOP`", "Command-side motor cut and force-disarm. It is not the true failsafe, which is the transmitter"],
-  ["`Reset`", "Simulator only: power-cycle back to a clean slate"],
+  ["`E-STOP`", "Command-side motor cut and force-disarm. The true failsafe is the transmitter"],
+  ["`Reset`", "Simulator only: power-cycles to a clean state"],
 ], 2000));
 
-c.push(NOTE("BEFORE A REAL VESSEL", "Read the Operations Manual's safety model (section 2) and its checklists (section 16) in full. The simulator forgives everything; the water forgives nothing."));
+c.push(NOTE("BEFORE A REAL VESSEL", "Read the Operations Manual's safety model (section 2) and its checklists (section 16) in full. Mistakes that are harmless in the simulator can have consequences on the water."));
 
 write("asv-simulator-quick-start-one-page.docx", c, { margin: MARGIN });

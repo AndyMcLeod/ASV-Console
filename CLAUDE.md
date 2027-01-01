@@ -568,6 +568,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   key listener stands aside for every field: **a new key listener on the page must, and `tests/ask_card.py` 15 lists
   each one.** His to change: its place, its words, the 0.4 s, and which of the console's own work is left out
   (`static/js/busy.js`).
+- **2026-12-31: the five manuals in plainer words** (the operator: "Use the humanizer skill on these documents", then
+  "targeted" for the two long ones; on `docs/manual-plain-text`, not merged: it waits on his word). Wording only, made in
+  the builders. **New manual text follows it**: short sentences, one idea each; no slogans or closing lines made for effect;
+  no human qualities given to a device or the software (the vessel is still "she"). Some headings were renamed at his
+  word and none renumbered; the operations manual's 6.3, 7.2, 11.5 and 15.1 were not, because the page's help bubbles
+  quote them. The technical manual's 2.3 is "No build step" now: it had said the client was one file.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
