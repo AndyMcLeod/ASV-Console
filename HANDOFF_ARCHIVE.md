@@ -119,7 +119,13 @@ with no sounding and not one pixel of the three deep ones. No error on the page'
 `enc_cache.js` 11b holds it. A Punch Out over a sounded area was not pressed on a live page: check 3 runs the page's own
 `clipLine`. No hull but the default was on the live page.
 
-**State.** On `feat/area-hazard-soundings`, cut from master at `6defa13`. Not merged and not pushed: his word.
+**State.** Commit `c175c3e`, merged to master from `feat/area-hazard-soundings` and pushed at the operator's word
+("Merge to master and push once the hook passes"), a fast-forward from `6defa13`. The hook's second run passed every one
+of its 239 suites, in 43 minutes. Its first had stopped on `tests/turn_geometry.js` 30, which wants the crash guard in
+every suite: the new suite had none, and the other 238 passed. It has the guard now, and a crash in its setup is reported
+as `FAIL 0`. The merge was made in the clone on C:, whose own master stood two commits behind GitHub's, at `e51c28f`. No
+console was running on the PC at the merge; one started from the clone serves this page. Drive D: still reads Full Repair
+Needed and nothing was written to it: the checkout there has none of this until the merge is pulled there.
 
 ## 2026-12-31 — THE FIVE MANUALS IN PLAINER WORDS, AND THE TECHNICAL MANUAL'S 2.3 BROUGHT UP TO DATE
 

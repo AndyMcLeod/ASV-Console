@@ -576,7 +576,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   quote them. The technical manual's 2.3 is "No build step" now: it had said the client was one file.
 - **2027-01-01: a wreck, an obstruction or a rock charted as an area is passed over on its sounding, as a point is**
   (the operator asked whether she avoids a wreck or a rock deep enough not to matter; told that a point passes on a
-  trusted sounding and an area never did: "Pass them over"; on `feat/area-hazard-soundings`, his word to merge).
+  trusted sounding and an area never did: "Pass them over"; `c175c3e`, merged to master from
+  `feat/area-hazard-soundings` at his word).
   `hazPassable` answers for `HAZ_SOUNDED_AREA` (`Wreck_area`, `Obstruction_area`, `Underwater_Awash_Rock_area`) by the
   point's own test. `buildKeepouts` leaves such an area out and counts it once in `passed`; one with less than 2 m over
   the floor is margin water for deep water first, over its own extent with no berth (`deepKeepouts`,
