@@ -569,8 +569,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   each one.** His to change: its place, its words, the 0.4 s, and which of the console's own work is left out
   (`static/js/busy.js`).
 - **2026-12-31: the five manuals in plainer words** (the operator: "Use the humanizer skill on these documents", then
-  "targeted" for the two long ones; on `docs/manual-plain-text`, not merged: it waits on his word). Wording only, made in
-  the builders. **New manual text follows it**: short sentences, one idea each; no slogans or closing lines made for effect;
+  "targeted" for the two long ones; `a7782e5`, merged to master and pushed at his word). Wording only, made in the
+  builders. **New manual text follows it**: short sentences, one idea each; no slogans or closing lines made for effect;
   no human qualities given to a device or the software (the vessel is still "she"). Some headings were renamed at his
   word and none renumbered; the operations manual's 6.3, 7.2, 11.5 and 15.1 were not, because the page's help bubbles
   quote them. The technical manual's 2.3 is "No build step" now: it had said the client was one file.

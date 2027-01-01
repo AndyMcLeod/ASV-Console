@@ -60,7 +60,8 @@ LibreOffice. Page counts are as they were (5, 1, 15, 152 and 341, counted on Lin
 
 **Not checked.** The manuals were not read against the program for other statements that have gone out of date.
 
-**State.** Committed on `docs/manual-plain-text`, on top of master at `e51c28f`; nothing is merged or pushed.
+**State.** Commit `a7782e5`, merged to master from `docs/manual-plain-text` and pushed at the operator's word, a
+fast-forward from `e51c28f`. The hook ran all 238 suites and passed them on its first run, in about 57 minutes.
 
 ## 2026-12-31 — THE WORKING WHEEL: A RING THAT TURNS WHILE THE CONSOLE HAS WORK IN HAND
 
