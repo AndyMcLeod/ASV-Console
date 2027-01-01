@@ -589,10 +589,19 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   punch kept from before keeps its cuts until Punch Out is pressed again. **A new place that draws or judges a hazard
   area asks `hazPassable`**, or it parts from the model. 49 seeded faults, all caught (`tests/area_soundings.js`,
   `tests/layer_worker.js` 1 and 4, `tests/enc_cache.js` 11b).
+- **2027-01-01: the outstanding items, reviewed and put in order** (the operator: "Review your response and generate a
+  plan to address all these issues one at a time with commit, merge push. Go for critical first. Then iterate.").
+  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items, the critical first, each with its State, which the
+  commit that lands the item changes.** His word there is the word to merge and push each of its items as it passes the
+  hook, and it covers nothing else. What deletes, posts in his name or reads what is his still waits for him (the
+  plan's section 7). **Checked that day: Open Waters no longer relays AISHub's list.** Portsmouth Harbor, Delaware Bay
+  and Lake Erie show no vessel where Boston Harbor shows 25, and with the heartbeat box such water reads as a clear
+  sea. That is the plan's item 1.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
-  a route across the 180th meridian is refused, said in words - it matters only near the dateline.
+  a route across the 180th meridian is refused, said in words - it matters only near the dateline. All of these are
+  items of the plan of 2027-01-01, with the eleven that review also suspected.
 
 ## How work is done here
 

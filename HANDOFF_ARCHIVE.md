@@ -18,6 +18,49 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-01 — THE OUTSTANDING ITEMS, REVIEWED AND PUT IN ORDER: A PLAN OF 47 ITEMS, THE CRITICAL FIRST
+
+The operator: "is there any outstanding items for this application?" Shown the list, he said: "Review your response and
+generate a plan to address all these issues one at a time with commit, merge push. Go for critical first. Then iterate."
+
+**The plan is `docs/outstanding-plan-2027-01-01.md`**, and it is kept up to date: the commit that lands an item changes
+that item's State there. It holds the review of the first list (its section 3), the order and why (4), the 47 items in
+nine groups (5), what is not the console's to do (6) and what is asked of the operator (7). **His word above is the word
+to merge and push each item of that plan as it passes the hook.** It covers those items and nothing else.
+
+**How the list was made.** `CLAUDE.md`'s Where things stand; the plan of 2026-12-21, whose list is in the operator's own
+document "ASV Console corrective action plan" and in no tracked file; section 8 of
+`docs/survey-planning-review-2026-12-25.md`; GitHub's open issues and pull requests; the branches and worktrees of the
+clone; and Windows' own report on the two drives. For the review, a second pass read what the first had not: the six
+design documents at the repository's root, the three earlier reviews in `docs/`, the code's own markers, and the entries
+of this file since 2026-12-25.
+
+**What the review added to the first list** (the plan's section 3). The review of 2026-11-29 lists fifteen suspected
+faults where `CLAUDE.md` carries four, and by reading nine of them stand today. That review left a belt undone under its
+finding 2: `gateLegClear` returns its fallback unchecked. The second stage of `DEPARTURE_PARADIGM.md` is not built. And
+handoffs since 2026-12-25 marked a number of things not checked or left as they were. Nothing in that second pass was
+run. It is a reading, and each suspicion is shown failing on a check before anything is changed for it.
+
+**The AIS feed, checked that day, is the plan's first item.** Open Waters said it would carry AISHub's list until
+2027-01-01. Through a scratch copy of `ais_service.py`, 80 s a box with no heartbeat box and no contact set: Boston
+Harbor 25 vessels, ten of them under a minute old, credited to Open Waters alone; Portsmouth Harbor, Delaware Bay and
+Lake Erie no vessel and no credit line, each reading stalled after 72 s. On 2026-12-28 those three had 7, 48 and 34
+vessels, all from the relayed list. The console runs a heartbeat box beside her own, so that water now reads as a live
+feed over an empty sea, and the guard reads clear where no vessel can be heard.
+
+**Decided here, each his to change.** Critical is what could mislead her operator about what is round her, leave her
+unguarded, or plan her through a keep-out. The order within a group is the sure and the small before the large. A
+suspicion that cannot be shown is struck off with the evidence. An item that needs a decision is built on the
+recommendation written beside it. What deletes, posts in his name or reads what is his waits for his word (the plan's
+section 7). One item is one commit, as he said, and the plan says where two or three small findings could share a hook
+run if he prefers.
+
+**Not done here.** No code changed. The two task cards offered with the first list, for the stand-down fault and for the
+hook on Linux, were withdrawn: both are items of the plan, worked in its order.
+
+**State.** Made on the branch `plan/outstanding-2027-01-01`, from master `3a1691b`, in a worktree on C:. Markdown only,
+so the hook ran no suite. Merged to master and pushed on the operator's word above.
+
 ## 2027-01-01 — A WRECK, AN OBSTRUCTION OR A ROCK CHARTED AS AN AREA IS PASSED OVER ON ITS SOUNDING, AS THE POINT IS
 
 The operator: "Check code and behavior: during path planning if there is a wreck or rock on the path, but it is deep enough
