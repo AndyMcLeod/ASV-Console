@@ -73,6 +73,13 @@
  *          yielded. The page believes an EMPTY model only when that is zero
  *          (asv.html rebuildNogo). asv_core has no such count. Covered by
  *          tests/guard_open_water.js.
+ *      13. A SOUNDING PASSES AN AREA AS IT PASSES A POINT (2027-01-01, Andy: "Pass
+ *          them over"): hazPassable takes a wreck, an obstruction or a rock
+ *          charted as an AREA (HAZ_SOUNDED_AREA) by the points' own test, so
+ *          buildKeepouts drops one the chart proves passable and counts it in
+ *          `passed`, and deepKeepouts holds as margin water one whose sounding
+ *          does not clear the margin too. asv_core keeps every hazard area
+ *          whatever its sounding. Covered by tests/area_soundings.js.
  *
  * The fix is covered by tests/clearance_guard.js, which runs in this repo's own
  * pre-commit hook. If it is ever wanted upstream, carry it there as its own
@@ -255,6 +262,19 @@ export const HAZ_UNKNOWN_EXTENT = new Set([
 export const HAZ_SURFACE_SIZED = new Set([
   'Land_Area_point', 'Offshore_Platform_point', 'Marine_Farm_Culture_point', 'Fishing_Facility_point',
 ]);
+
+/**
+ * The wreck, the obstruction and the rock charted as an AREA. The chart draws the extent of each, so none takes the
+ * assumed radius, and the sounding charted over one is the least depth over it, as it is over the point. hazPassable
+ * judges these three by the test it gives the points, so a fish haven charted with 19.8 m over it is water to a hull
+ * whose floor is 3.15 m.
+ *
+ * The other hazard areas are not here, and a sounding never passes them: an offshore platform, an aquaculture site
+ * and a fishing facility stand at the surface (their point forms are HAZ_SURFACE_SIZED). A hazard charted as a LINE
+ * is not here either: an obstruction line is a barrier (a boom, a ruined training wall), and it stays a keep-out
+ * whatever its sounding.
+ */
+export const HAZ_SOUNDED_AREA = new Set(['Wreck_area', 'Obstruction_area', 'Underwater_Awash_Rock_area']);
 
 /**
  * What a class IS, where the role's own word would say less (2026-10-12): a refusal names the thing that refused it.
@@ -499,6 +519,12 @@ export function soundingUntrusted(props) {
  * ever reaches the sounding test. The four that do are the ones the chart sizes
  * by assumption, which is exactly the set a charted sounding can settle.
  *
+ * ⚠ AND THE SAME THREE OBJECTS CHARTED AS AREAS (HAZ_SOUNDED_AREA): a wreck, an
+ * obstruction, a rock. The chart gives the extent of each, so there is no assumed
+ * radius to collapse; what the sounding settles is the same question, whether she
+ * may be over it. An area that passes here is left out of the model by
+ * buildKeepouts, as the point is. No other area and no line reaches the test.
+ *
  * ⚠ AND ONLY ON A CHARTED SOUNDING, TIDE-CORRECTED, WITH A MARGIN. Absent
  * VALSOU is UNKNOWN and unknown stays a hazard at the full assumed radius -- the
  * conservative case, unchanged. The water has to beat the floor by
@@ -515,7 +541,7 @@ export function soundingUntrusted(props) {
  */
 export function hazPassable(f, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
-  if (!HAZ_UNKNOWN_EXTENT.has(f.cls)) return false;
+  if (!HAZ_UNKNOWN_EXTENT.has(f.cls) && !HAZ_SOUNDED_AREA.has(f.cls)) return false;
   // ⚠ AND ONLY ON A SOUNDING THE CHART STANDS BEHIND (2026-10-12). The quality and water-level attributes were never
   // kept, so a VALSOU the chart itself calls doubtful, unreliable or only reported passed a rock exactly as a surveyed
   // least depth did, and a rock the chart says is always dry needed only a number beside it.
@@ -1606,8 +1632,9 @@ export function flowBlockAlong(a, b, frame, ko) {
  * @returns {{polys:Array, lines:Array, points:Array, marks:Array, passed:number,
  *            wrecksOff:number, classed:number, sys:Array, chans:Array}} in the frame's meters. `passed`
  *          counts the charted hazards a charted sounding proved passable, and which are
- *          therefore absent from `points` -- a model that drops something has to
- *          be able to say how much. `wrecksOff` counts, for the same reason, the charted
+ *          therefore absent from `points` (a point hazard, each of its points) and from
+ *          `polys` (a wreck, an obstruction or a rock charted as an area, once) -- a model
+ *          that drops something has to be able to say how much. `wrecksOff` counts, for the same reason, the charted
  *          wrecks the operator's `wreck` toggle dropped that the model would otherwise hold.
  *          `classed` (2026-12-13) counts the features this build CLASSED as keep-outs - past
  *          every gate the enforcement and the depth window in force set, into a branch that
@@ -1761,6 +1788,11 @@ export function buildKeepouts(frame, feats, opts = {}) {
     // extent was never enough: with r = 0 the operator's buffer still leaves a dot,
     // and a dot on a survey line splits that line in two.
     if (isHaz && hazPassable(f, o)) { eachPoint(g, () => passed++); continue; }
+    // ⚠ ... AND NEITHER IS AN AREA THE CHART PROVES PASSABLE: a wreck, an obstruction or a rock charted as an area
+    // (HAZ_SOUNDED_AREA) whose sounding passes the point's own test. Counted once, however many rings it has. It stands
+    // after the land gate, as the point's test stands after the hazard gate, so `passed` counts only what this model
+    // would otherwise hold.
+    if (r === 'hazard_area' && hazPassable(f, o)) { passed++; continue; }
     // ⚠ A DISREGARDED WRECK, AFTER EVERY GATE THAT WOULD HAVE DROPPED IT ANYWAY (2026-09-30).
     // So the count is of wrecks the toggle ITSELF took out: one a sounding proves passable
     // is counted as passed, one whose own class is switched off is not counted at all, and
@@ -1927,7 +1959,9 @@ export function riverChannelRings(frame, feats) {
  *   polys   each depth or dredged area legal at the floor whose SHALLOWEST depth is under floor + DEEP_MARGIN_M (the
  *           floor's own test, depthExcluded, reads a band by its DEEPEST value: a 5.4-9.1 m band is legal at 4.0) -
  *           and whose band is no wider than DEEP_BAND_MAX_M (a 0-18.2 m coastal band is not; an area with one bound
- *           is judged by it, as before);
+ *           is judged by it, as before); and each wreck, obstruction or rock charted as an AREA (HAZ_SOUNDED_AREA) that
+ *           the floor's model passes over on a sounding which does not clear floor + DEEP_MARGIN_M (hazPassable at
+ *           each), over the extent the chart draws, with no berth;
  *   points  each rock, obstruction, wreck and hulk no charted sounding clears floor + DEEP_MARGIN_M over (hazPassable at
  *           that floor), and each SOUNDING shallower than it, at `berth: DEEP_BERTH_M` - the radius is set where the
  *           layer is armed, as the berth less the margin the plan keeps, so the berth is the distance kept whatever the
@@ -1936,10 +1970,11 @@ export function riverChannelRings(frame, feats) {
  *   sayOnly a RIVER'S CHANNEL that is margin water by the same test (riverChannelArea): never avoided - it is the
  *           deepest water the river has - and said wherever her route runs in it (passage.js marginRuns), as every
  *           area above is.
- * Follows the toggles: depth (the areas and soundings), haz (the rocks and obstructions), wreck (the wrecks).
+ * Follows the toggles: depth (the areas and soundings), haz (the rocks and obstructions), wreck (the wrecks, a point
+ * or an area), land (the wrecks, obstructions and rocks charted as areas, which it arms in the floor's model too).
  * `opts.floorPolys`: the areas of the model built at the floor (buildKeepouts' polys), which the soundings are read
  * against - built here when not given.
- * {polys, lines: [], points, sayOnly, counts: {areas, rocks, soundings, channel}}.
+ * {polys, lines: [], points, sayOnly, counts: {areas, rocks, soundings, channel, hazAreas}}.
  */
 export function deepKeepouts(frame, feats, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
@@ -1952,7 +1987,7 @@ export function deepKeepouts(frame, feats, opts = {}) {
   const bandMax = opts.bandMaxM ?? DEEP_BAND_MAX_M;
   const deepTo = floor + marginM;
   const polys = [], points = [], snd = [], sayOnly = [];
-  const counts = { areas: 0, rocks: 0, soundings: 0, channel: 0 };
+  const counts = { areas: 0, rocks: 0, soundings: 0, channel: 0, hazAreas: 0 };
   for (const f of feats || []) {
     const g = f.geometry, r = f.role;
     if (!g) continue;
@@ -1978,6 +2013,19 @@ export function deepKeepouts(frame, feats, opts = {}) {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
         points.push({ e: q.e, n: q.n, r: 0, berth, kind: berth + ' m off ' + what, cls: f.cls });
         counts.rocks++;
+      });
+    } else if (r === 'hazard_area' && HAZ_SOUNDED_AREA.has(f.cls)) {
+      // A WRECK, AN OBSTRUCTION OR A ROCK CHARTED AS AN AREA, PASSED OVER AT HER FLOOR (hazPassable, as buildKeepouts asks
+      // it) ON A SOUNDING THAT DOES NOT CLEAR THE MARGIN TOO: margin water over the area the chart draws, as a depth area
+      // under the margin is. It takes no berth: the chart gives its extent, where it gives a point none. One the floor's
+      // model holds is a keep-out already, and one the margin is kept over adds nothing.
+      if (!enf.land || (f.cls === 'Wreck_area' && !enf.wreck)) continue;
+      if (!hazPassable(f, o) || hazPassable(f, { ...o, minDepthM: deepTo })) continue;
+      const what = f.cls === 'Wreck_area' ? 'a charted wreck' : f.cls === 'Obstruction_area' ? 'a charted obstruction' : 'a charted rock';
+      const kind = what + ' with less than ' + marginM + ' m over her floor';
+      eachRing(g, (rg) => {
+        const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
+        if (ring.length > 2) { polys.push({ ring, bb: bbOf(ring), kind, cls: f.cls }); counts.hazAreas++; }
       });
     } else if (r === 'sounding') {
       if (!enf.depth) continue;

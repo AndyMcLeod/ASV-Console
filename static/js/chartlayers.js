@@ -266,7 +266,8 @@ export const NOGO_KEY = [
 ];
 
 /** THE KEEP-OUT LAYER. `D`: {show, ready, features (the model's: the extract's and the seabed's gaps), enf, floorDr, surveyDr,
- *  hasPat, airNeed, depthExcluded (chart.js's), unreadAll (the extract's and the corridor's squares), chartInk {lines, areas}}. */
+ *  hasPat, airNeed, depthExcluded and hazPassable (chart.js's), unreadAll (the extract's and the corridor's squares),
+ *  chartInk {lines, areas}}. */
 export function drawNogo(toScreen, ctx, D){
   if(!D || !D.show || !D.ready || !D.features) return;
   const floorDr=D.floorDr;                         // < 1 m corrected -> nogo
@@ -290,6 +291,9 @@ export function drawNogo(toScreen, ctx, D){
     if(!sees(f)) continue;
     // A wreck AREA the operator disregards (Shipwrecks unchecked) is not a keep-out, so it is not drawn as one.
     if(f.cls==="Wreck_area" && enf.wreck===false) continue;
+    // Nor is a wreck, an obstruction or a rock charted as an area that a charted sounding passes: the model leaves it out
+    // by this same test (chart.js hazPassable), so the drawing cannot disagree. The chart layer still draws it.
+    if(r==="hazard_area" && D.hazPassable(f)) continue;
     if(enf.land && (r==="land"||r==="dock"||r==="hazard_area"||r==="bridge"||lowOver(f))){ keep(g); continue; }
     // The seabed's other Group 1 objects (2026-10-12): a dredged channel by its maintained depth, unsurveyed water always.
     if(r==="depth_area"||r==="dredged"||r==="unsurveyed"){

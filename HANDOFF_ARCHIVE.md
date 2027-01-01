@@ -18,6 +18,109 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-01 — A WRECK, AN OBSTRUCTION OR A ROCK CHARTED AS AN AREA IS PASSED OVER ON ITS SOUNDING, AS THE POINT IS
+
+The operator: "Check code and behavior: during path planning if there is a wreck or rock on the path, but it is deep enough
+to not interfere with the ASV, does the ASV still act to avoid running it over?"
+
+**What was found, and told him.** A wreck, a rock, an obstruction or a hulk charted as a POINT has been out of the
+keep-out model since 2026-09-09 where a charted sounding the chart stands behind clears her floor by a meter at the live
+water level (`hazPassable`): the route, the guard and the survey clip do not see it, the chart still draws it, and the Nogo
+row's tooltip counts it. One with less than floor + 2 m over it keeps the 50 m berth deep water first prefers. With no
+sounding, a sounding the chart calls doubtful (QUASOU 3, 4, 8 or 9) or an object at the surface (WATLEV 1, 2 or 7) it is
+kept out at `planning.wreck_radius_m` (10 m) and the buffer. **The same objects charted as AREAS or LINES were kept out
+always**: `buildKeepouts` took every `hazard_area` as land and never read its sounding.
+
+Counted over the 200 chart tiles cached on his PC that day, by the page's own rule:
+
+| class | charted | with a sounding | the sounding clears the floor by the meter (zboat_1800hs, ben_cworker4, drix08, drix08_em712) |
+|---|---|---|---|
+| `Obstruction_area` | 1,610 | 72 (3 not trusted) | 62, 61, 33, 33 |
+| `Wreck_area` | 60 | 11 | 5, 5, 3, 3 |
+| `Obstruction_line` | 163 | 2 | 0, 0, 0, 0 |
+
+No `Underwater_Awash_Rock_area` is in those tiles. Asked "Do you want wrecks and obstructions charted as areas to be passed
+over on a trusted sounding, as the points are?", he answered: "Pass them over".
+
+**What changed.**
+
+- **The rule.** `hazPassable` (keepouts.js) answers for the three classes of the new `HAZ_SOUNDED_AREA` (`Wreck_area`,
+  `Obstruction_area`, `Underwater_Awash_Rock_area`) by the test it gives a point: a sounding that is a number, that
+  `soundingUntrusted` does not refuse, as the chart gives it (`asCharted`: the tide on a chart at the tide's datum, nothing
+  on a river chart, less 0.5 m below a mean level), clearing the floor in force by `WRECK_CLEAR_MARGIN_M`.
+- **The model.** `buildKeepouts` leaves out an area the rule passes and counts it once in `passed`, however many rings the
+  chart draws it in. The test stands after the `land` gate, so `passed` counts only what the model would otherwise hold,
+  and before the `wreck` gate, so a wreck area a sounding passes is counted as passed and not as disregarded.
+- **The margin layer.** `deepKeepouts` holds an area the floor passes and floor + `DEEP_MARGIN_M` does not: its own rings,
+  no berth, `counts.hazAreas`, under `land` and, for a wreck, under `wreck`. Its `kind` is "a charted wreck / obstruction /
+  rock with less than 2 m over her floor". An area the model holds is a keep-out already and is not in the layer.
+- **The drawing.** `drawNogo` (chartlayers.js) skips a `hazard_area` that `D.hazPassable` passes. `D.hazPassable` is
+  required, as `D.depthExcluded` is: the page's wrapper and `skin_worker.js` each hand it chart.js's `hazPassable`. The
+  layer's key already named the floor and the water level. `drawENC` is not changed: the chart layer draws every hazard area.
+- **The tooltip** needed no change: it reads `ko.passed`.
+
+**Run on the default hull** (floor 3.15 m, buffer 5 m), a Go-To whose line crosses a fish haven 400 m square with 19.8 m
+charted over it: 3,928 m before, 834 m off the area's edge at its nearest; 3,000 m now, 400 m of it inside the area. A
+1,000 m survey line across it was cut into two runs of 293 m and is one run now.
+
+**A figure in the first answer was wrong.** He was told the old route ran "590 m off its edge". That came from a cruder
+measure in a scratch script. Measured to the area's edge it is 834 m. The 3,928 m was right.
+
+**Decisions taken, each one line and his to change.**
+
+1. **The three classes and no other.** The area of a platform, an aquaculture site or a fishing facility stands at the
+   surface and never passes.
+2. **A hazard charted as a line stays a keep-out**, whatever is charted over it: a line is a barrier across the water, and
+   none of the 163 in his tiles carries a sounding deep enough for any hull.
+3. **The live water level counts, as it does for a point and a depth area.** On the live check a fish haven charted with
+   2.7 m over it passed for the default hull on a tide of +1.57 m: 4.27 m against the 4.15 m needed. It is margin water
+   then, so she is planned round it where there is a deeper way. At datum it is a keep-out.
+4. **Margin water is the area as charted, with no berth.** A point gets 50 m because the chart gives it no extent.
+5. **The passage grid is not changed.** `_grid_danger` (asv_console.py) reads the sounding over any hazard, less
+   `GRID_HAZ_MARGIN_M`, and asks nothing of its class or of the chart's word on the sounding. So the coarse plan already
+   crossed these areas, and it still crosses a hazard line or an untrusted sounding that the model holds. Each section of
+   a passage is planned in detail against the model, which refuses or routes round what the grid let through.
+6. **A punch kept from before keeps its cuts** (`cardStand` has no version of the rules): lines cut round a sounded area
+   stay cut until Punch Out is pressed again.
+
+**Proven by mutation.** 49 seeded faults, one at a time in a sidecar copy of `static/` and `tests/`, the baseline proven
+there first. Each is caught by a check that names it.
+
+- **The rule, 15**: the rule as it was (1, 1d-1g, 2-2c, 2g, 2h, 3, 4, 4b, 4c, 4e, 4f, 5, 5c, 5d, 6); each class out of the
+  set (1, 1b and what stands on that class); a platform, an aquaculture site or a fishing facility in the set (1b, 1c, 2f);
+  every hazard area whatever its class (1c, 2f, 4d); a hazard line reaching the test (1c); an area's sounding not asked
+  whether the chart stands behind it (1, 4d); no margin for an area (1, 1d-1g, 2h, 4 and on); `>` for `>=` (1, 1f, 4c); an
+  area judged at datum (1d, 1f, 2h, 4f); the tide added on a river chart and a mean-level one (1e, 1f); a sounding that is
+  text counted (1).
+- **The model, 5**: the area kept (2, 2b, 2c, 2e, 2g, 2h, 3, 4, 4c, 5, 5c, 5d, 6c); not counted (2b, 2c, 2e, 2g, 4); counted
+  once a ring (2c); counted before the land gate (2g); the wreck gate before the sounding (2g).
+- **The margin layer, 16**: no area in it (4, 4b, 4c, 4e, 4f, 4h, 5c, 5d); an area the model holds in it too (4c, 4d); every
+  area passed over in it (4c, 4f, 4g, 5); the margin asked at the floor (4 and on); the land toggle ignored, the wreck
+  toggle ignored, the wreck toggle taking every area, the hazards toggle taking them (4e, each); marked as a river's water
+  (4); said and never avoided (4, 5c, 5d and on); not counted, or counted as depth areas (4); given a berth (4); its words
+  changed, and a wreck called an obstruction (4b); added to the layer after the soundings are judged (4h).
+- **The drawing, 4** (chartlayers.js): the skip removed, inverted, or for a wreck area alone (6, 6c, `enc_cache.js` 11b,
+  `layer_worker.js` 1); the chart layer no longer drawing a hazard area (6b).
+- **The chart worker, 5**: not handing the drawing the test, or handing it one that passes nothing or everything (6d,
+  `layer_worker.js` 1); drawing at datum whatever tide the request carries, or for its own hull (`layer_worker.js` 1).
+- **The page, 4**: the wrapper not handing the test (6d, `layer_worker.js` 4, `enc_cache.js` 11b) or handing one that
+  passes nothing (the same three); the layer's key without the tide (6d, `enc_cache.js` 11 and 11b) or without the floor
+  (6d, `enc_cache.js` 11).
+
+**Checked on a live page**, the changed console run from a copy on a spare port, on the chart of Santa Monica Bay from the
+tiles already cached. The model: 9 hazard areas, 13 hazards passed over, the tooltip "Passed over: 13 charted hazards".
+Two fish havens with no sounding are keep-outs, named "a charted hazard". Three with 18.2 m and 21.9 m are out of the
+model: a Go-To across the 18.2 m one is planned 1,988 m for a 1,988 m line, 205 m of it inside the area. Four with 2.7 m
+pass on that tide (decision 3); the middle of each is kept out by the pier or the land there. The two layers the page drew
+were read back from the chart worker's own pictures: the chart layer draws all nine, and the keep-out layer draws the two
+with no sounding and not one pixel of the three deep ones. No error on the page's console.
+
+**Not checked.** The page's own drawing of the layer where the worker gives no answer was not watched in a browser:
+`enc_cache.js` 11b holds it. A Punch Out over a sounded area was not pressed on a live page: check 3 runs the page's own
+`clipLine`. No hull but the default was on the live page.
+
+**State.** On `feat/area-hazard-soundings`, cut from master at `6defa13`. Not merged and not pushed: his word.
+
 ## 2026-12-31 — THE FIVE MANUALS IN PLAINER WORDS, AND THE TECHNICAL MANUAL'S 2.3 BROUGHT UP TO DATE
 
 The operator attached the five generated documents: "Use the humanizer skill on these documents. i want a full rewrite on

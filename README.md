@@ -2750,6 +2750,21 @@ manual 9.8.3).
    of track across 16 waypoints to collect 7.8 m of coverage**. A hazard the console has
    decided is passable is now simply not in the model.
 
+   **A wreck, an obstruction or a rock charted as an AREA passes on the same test
+   (2027-01-01, Andy: "Pass them over").** Until then every hazard area was a keep-out
+   whatever was charted over it: a fish haven 400 m square with 19.8 m on it turned a
+   3,000 m Go-To into 3,928 m and cut a survey line across it in two. Of the hazard areas
+   in 200 cached chart tiles, 72 obstruction areas and 11 wreck areas carry a sounding,
+   and 62 and 5 of them clear the small-class boat's floor (33 and 3 the DriX's). Such an
+   area is now left out of the model and counted once in the tooltip's *Passed over*. Its
+   red keep-out hatching goes with it and its chart symbol stays. One with less than 2 m
+   over the floor is margin water for *deep water first*, over its own charted extent,
+   with no berth added. Still keep-outs: an area with no sounding or one the chart calls
+   doubtful, the area of a platform, an aquaculture site or a fishing facility, and every
+   hazard charted as a line. The passage planner's coarse grid has its own, older rule
+   (any hazard's sounding less a meter); each section is still planned against the model
+   (`tests/area_soundings.js`).
+
    It is **still drawn on the chart** — the overlay reads the extract, not the keep-out
    model — so you can see what you are passing over, and the Nogo row's tooltip says how
    many were dropped and why. Two questions, deliberately separate: *may the vessel be

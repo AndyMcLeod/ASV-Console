@@ -21,7 +21,7 @@ import { skinOverHarbour, skinGapFeature } from "./skin.js";
 import { drawENC, drawNogo, drawLawBands } from "./chartlayers.js";
 import { worldPx } from "./geodesy.js";
 import { V, sea } from "./state.js";
-import { hazExtent, depthExcluded } from "./chart.js";
+import { hazExtent, hazPassable, depthExcluded } from "./chart.js";
 import { lawZones, noaaZones } from "./speedzones.js";
 
 const EXTRACTS_KEPT = 2;
@@ -51,7 +51,7 @@ function draw(m) {
     const toScreen = (lat, lon) => { const p = worldPx(lat, lon, v.zoom); return { x: p.x - v.ox, y: p.y - v.oy }; };
     const D = m.D || {};
     if (m.layer === "enc") drawENC(toScreen, ctx, { ...D, features: ex.features, hazExtent });
-    else if (m.layer === "nogo") drawNogo(toScreen, ctx, { ...D, features: nogoFeatures(ex), depthExcluded });
+    else if (m.layer === "nogo") drawNogo(toScreen, ctx, { ...D, features: nogoFeatures(ex), depthExcluded, hazPassable });
     else if (m.layer === "law") {
       if (!scratch) scratch = new OffscreenCanvas(1, 1);
       drawLawBands(lawOf(ex), toScreen, ctx, { features: ex.features, scratch });

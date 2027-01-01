@@ -129,6 +129,9 @@ function depthRange() { return { min: SD.min, max: SD.max }; }
 function currentPattern() { return PAT; }
 // the page's depthExcluded corrects a feature's depth by the tide; so does this one, so the tide matters
 function depthExcluded(f, dr) { return (f.d + (sea.waterOffset || 0)) < dr.min; }
+// the page's hazPassable asks the sounding charted over a hazard area (`vs` here) of the floor and the tide; so does this
+// one, so the keep-out layer's key has to name both (check 11b)
+function hazPassable(f) { return typeof f.vs === "number" && f.vs + (sea.waterOffset || 0) >= nogoDR().min + 1; }
 // THE CLEARANCE SHE NEEDS OVERHEAD (2026-10-12): drawNogo fills a span too low for her - asked of the real keepouts.js -
 // and the zones layer's key names her need, so a hull switch at the same floor redraws it (check 11).
 let AIR = 0;
@@ -388,6 +391,36 @@ check("6. a refetch of the same water is a MISS - the data is compared by identi
         + "both ways, a pattern being up, the tide, the zoom and the clearance she needs overhead each redraw it",
         () => stale.length === 0,
         () => stale.length ? "HELD across: " + stale.join(", ") : inputs.length + " inputs, every one redraws");
+
+  // 11b. A HAZARD AREA A CHARTED SOUNDING PASSES IS LEFT OUT OF THE LAYER, and it comes back with the water that passed
+  //      it: through the page's own wrapper (which hands the drawing hazPassable) and the layer's own key. A layer held
+  //      across the fall would show clear water over an area the model had just taken back.
+  {
+    const wasFeats = nogo.features, wasInk = chartInk;
+    // 4.5 m over it: passed at the 3 m floor (it needs 4.0), and not with the water a meter down. It is the only thing
+    // in this world, so every vertex the layer traces is its own.
+    const area = { role: "hazard_area", cls: "Obstruction_area", vs: 4.5, geometry: { type: "Polygon", coordinates: [[[5,5],[5,6],[6,6],[5,5]]] } };
+    const traced = () => { rec = []; drawNogoCached(toScreen, 800, 600, o); const r = rec; rec = null; return r.length; };
+    // a drawing that throws (the wrapper handing drawNogo no test) fails this check by its name, and the suite goes on
+    let high, low, held, back, threw = null;
+    try {
+      nogo.features = [area]; chartInk = { lines: [], areas: [] }; nogoLayer = makeLayer(); sea.waterOffset = 0;
+      high = traced();                                            // passed: the layer is drawn, and the area is not in it
+      sea.waterOffset = -1;
+      low = traced();                                             // the water falls: drawn again, with the area
+      held = traced();                                            // (and held: nothing traced twice for the same water)
+      sea.waterOffset = 0;
+      back = traced();                                            // and rises: drawn again, without it
+    } catch (e) { threw = e && e.message || String(e); }
+    rec = null; sea.waterOffset = 0;
+    nogo.features = wasFeats; chartInk = wasInk; nogoLayer = makeLayer(); primeN();
+    check("11b. A HAZARD AREA A CHARTED SOUNDING PASSES IS NOT IN THE LAYER, AND THE FALLING TIDE PUTS IT BACK: drawn through "
+          + "the page's own wrapper, the area is traced at no vertex while its sounding passes, at its three corners and its "
+          + "closing one once the water is a meter down, and at none again when the water rises",
+          () => threw === null && high === 0 && low === 4 && held === 0 && back === 0,
+          () => threw !== null ? "THE DRAWING THREW: " + threw
+                : "vertices traced: at datum " + high + ", a meter down " + low + " (then held: " + held + "), back at datum " + back);
+  }
 
   const srcCases = [
     movesIt("a refetch (a new feature list, the same features)", () => { nogo.features = nogo.features.slice(); }, () => {}),

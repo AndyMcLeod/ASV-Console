@@ -1834,7 +1834,7 @@ import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, i
          NO_WAKE_DEFAULT_KN, harborKnOf, harborMOf, harborRings, HARBOR_M_DEFAULT, zoneKey } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
          WRECK_CLEAR_MARGIN_M, airNeedM, blocked, blockedInfo, bufferFloor, buildKeepouts, buildMargin, clearanceM,
-         channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, overheadBlocks, trackChans,
+         channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, hazPassable, overheadBlocks, trackChans,
          legClear, legCrossesEN, legReason, legReasons, markId, markSystems, nogoDR, nogoKind,
          nogoKindCounts, pairGates, qualityAt, riverChannelRings, snapClearLL, systemCenterline, waterTrust } from "/static/js/chart.js";
 // THE SURVEYS IN THE PLAN (sequenced surveys, phase 1, 2026-10-02): which survey each line and waypoint belongs to,
@@ -21797,6 +21797,7 @@ function nogoReadout(){
   // the console deciding it may drive over something the chart draws, which is not a
   // decision to make silently. It is not on the face of the row because in charted water
   // it would be up permanently, and a chip that is always up is a chip nobody reads.
+  // (A wreck, an obstruction or a rock charted as an AREA is passed and counted the same way, once each: 2027-01-01.)
   const past = (nogo.ko && nogo.ko.passed) || 0;
   const one = past === 1;
   const pastTxt = past
@@ -25867,6 +25868,8 @@ function nogoLayerKeyNow(){
   const dr = nogoDR(), sd = depthRange(), enf = nogo.enf || {};
   // `wreck` too (2026-09-30): drawNogo leaves a disregarded wreck AREA unfilled, so the toggle changes the picture.
   // The clearance she needs overhead too (2026-10-12): a hull switch at the same floor changes which spans are drawn.
+  // A hazard area a charted sounding passes is left undrawn (2027-01-01, chart.js hazPassable): that reads the floor and
+  // the tide, and both are named here already (dr.min, sea.waterOffset). A new input to that test must be named here too.
   return [zoom, !!enf.land, !!enf.depth, enf.wreck !== false, dr.min, dr.max, sd.min, sd.max, !!currentPattern(),
           (sea.waterOffset || 0).toFixed(3), airNeedM().toFixed(2)].join("|");
 }
@@ -25877,14 +25880,14 @@ function drawNogoCached(toScreen, w, h, o){
                drawNogo, toScreen, w, h, o, nogoIdForWorker(), nogoDrawData);
 }
 // THE KEEP-OUT LAYER'S STATE (chartlayers.js drawNogo's `D`), every input drawNogoCached's key names: plain data, so the
-// chart worker can be sent it - the features and depthExcluded are each side's own.
+// chart worker can be sent it - the features, depthExcluded and hazPassable are each side's own.
 function nogoDrawData(){
   return {show: nogoShow, ready: !!nogo.ready, enf: {...(nogo.enf || {})}, floorDr: nogoDR(), surveyDr: depthRange(),
           hasPat: !!currentPattern(), airNeed: airNeedM(),
           unreadAll: [...(nogo.unread || []), ...((corridorRead && corridorRead.unread) || [])],   // + the corridor's (step 3)
           chartInk: {lines: chartInk.lines || [], areas: chartInk.areas || []}};
 }
-function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), features: nogo.features, depthExcluded}); }
+function drawNogo(toScreen, ctx){ clDrawNogo(toScreen, ctx, {...nogoDrawData(), features: nogo.features, depthExcluded, hazPassable}); }
 // Lateral channel marks (buoys/beacons) the console uses to define the channel:
 // green = port-hand (CATLAM 1/3), red = starboard-hand (CATLAM 2/4), amber = other - and the two hands' colors the other way
 // round on a European chart, as its marks are (chartsource.js markInk).

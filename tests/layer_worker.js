@@ -10,8 +10,9 @@
 //      RECORDING OffscreenCanvas: every call and every property set on its contexts is logged. The same layer is drawn
 //      on this side by chartlayers.js with the same inputs - the page's own state for it - into a recording context.
 //      The two logs must be the same, call for call and number for number, for all three layers over a New Castle
-//      world (land, shoreline, a dock, depth areas, a wreck, soundings, a dredged channel, New Hampshire's water, its
-//      shore rule's band) - which is the same picture, because the canvas is the same.
+//      world (land, shoreline, a dock, depth areas, a wreck, two hazard areas, soundings, a dredged channel, New
+//      Hampshire's water, its shore rule's band) - which is the same picture, because the canvas is the same. The
+//      keep-out layer leaves out the hazard area a charted sounding passes, on both sides.
 //   2. THE PAGE'S SIDE (drawLayerOff, layerAnswer, layerStale - the page's own, lifted): a miss asks the worker - the
 //      view and margin, the extract, the state - and draws nothing itself; a render while it is out asks nothing more;
 //      the answer becomes the layer, and is blitted at the view's offset from then on; a zoom asks again and shows the
@@ -102,6 +103,11 @@ const FEATS = [
   F("depth_contour", "Depth_Contour", { type: "LineString", coordinates: [ll(-600, -600), ll(600, -600)] }),
   F("dredged", "Dredged_Area", { type: "Polygon", coordinates: [rect(-300, -500, 200, 400)] }, { DRVAL1: 2 }),
   F("hazard_point", "Wreck_point", { type: "Point", coordinates: ll(150, -200) }, { CATWRK: 2 }),
+  // two hazard areas: the keep-out layer leaves out the obstruction, which a charted sounding passes (chart.js hazPassable,
+  // at this hull's floor and this water), and draws the wreck, which has none. The obstruction passes only WITH the water
+  // the request carries: 3.9 m charted and WATER's 0.4 m make 4.3 m, and the 3.15 m floor needs 4.15 m.
+  F("hazard_area", "Obstruction_area", { type: "Polygon", coordinates: [rect(300, -560, 80, 60)] }, { VALSOU: 3.9 }),
+  F("hazard_area", "Wreck_area", { type: "Polygon", coordinates: [rect(420, -560, 60, 40)] }),
   F("sounding", "Sounding", { type: "Point", coordinates: ll(-100, -300) }, { DEPTH: 4.1 }),
   F("sounding", "Sounding", { type: "Point", coordinates: ll(250, -350) }, { DEPTH: 7.3 }),
   F("state_water", "State_Water", { type: "Polygon", coordinates: [rect(-2000, -2000, 4000, 4000)] }, { state: "NH", unread: [] }),
@@ -129,7 +135,7 @@ const NOGO_D = { show: true, ready: true, enf: { land: true, depth: true, wreck:
   { const c = new RecCanvas(VIEW.W, VIEW.H); CL.drawENC(toScreen, c.getContext("2d"), { wreckOff: false, features: FEATS, hazExtent: CH.hazExtent }); here.enc = c.log; }
   { const c = new RecCanvas(VIEW.W, VIEW.H); CL.drawENC(toScreen, c.getContext("2d"), { wreckOff: true, features: FEATS, hazExtent: CH.hazExtent }); here.encOff = c.log; }
   { const c = new RecCanvas(VIEW.W, VIEW.H);
-    CL.drawNogo(toScreen, c.getContext("2d"), { ...NOGO_D, features: FEATS.concat(skin.gaps.map(SK.skinGapFeature)), depthExcluded: CH.depthExcluded });
+    CL.drawNogo(toScreen, c.getContext("2d"), { ...NOGO_D, features: FEATS.concat(skin.gaps.map(SK.skinGapFeature)), depthExcluded: CH.depthExcluded, hazPassable: CH.hazPassable });
     here.nogo = c.log; }
   { const c = new RecCanvas(VIEW.W, VIEW.H), scratch = new RecCanvas(1, 1);
     CL.drawLawBands(zs, toScreen, c.getContext("2d"), { features: FEATS, scratch }); here.law = c.log.concat([["scratch"], ...scratch.log]); }
@@ -168,14 +174,21 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
                           lawLayerCalls.map(x => x[0] === "drawImage" ? ["drawImage", "scratch", ...x.slice(2)] : x));
   const miss = got.get(4);
   const n = (a) => (a || []).length;
+  // the worker's keep-out layer starts a path at the wreck area's first corner and none at the obstruction's, which a
+  // charted sounding passes: the worker asks chart.js's hazPassable with the V and the tide it was sent
+  const startsAt = (log, e, nn) => { const c = ll(e, nn), s = toScreen(c[1], c[0]);
+    return (log || []).some(x => x[0] === "moveTo" && Math.abs(x[1] - s.x) < 1e-6 && Math.abs(x[2] - s.y) < 1e-6); };
+  const areasRight = startsAt(there(2), 420, -560) && !startsAt(there(2), 300, -560);
   check("1. THE WORKER DRAWS WHAT THE PAGE DREW: skin_worker.js, run for real on the extract's bytes, issues the same drawing "
         + "calls, number for number, as chartlayers.js does on this side for the same view and state - the ENC layer (with "
         + "Shipwrecks on and off), the keep-out layer (the extract's features and its seabed gaps, the floor, the survey window, an unread square, a "
-        + "chart-read mark) and New Hampshire's shore band - and an extract it does not hold is answered as that, no picture",
+        + "chart-read mark; a hazard area with no sounding drawn and one a charted sounding passes left out) and New Hampshire's "
+        + "shore band - and an extract it does not hold is answered as that, no picture",
         () => ready && ready.ready && n(here.enc) > 50 && n(here.nogo) > 20 && zs.length > 0 && n(lawLayerCalls) > 3 && skin.gaps.length === 1
-              && encSame && encOffSame && nogoSame && lawSame && miss && miss.ok === false && /holds no extract 99/.test(miss.error),
+              && encSame && encOffSame && nogoSame && areasRight && lawSame && miss && miss.ok === false && /holds no extract 99/.test(miss.error),
         () => JSON.stringify({ ready, calls: { enc: [n(there(1)), n(here.enc)], nogo: [n(there(2)), n(here.nogo)], law: [n(lawThere), n(lawLayerCalls)] },
-                               same: { encSame, encOffSame, nogoSame, lawSame }, zones: zs.length, gaps: skin.gaps.length, miss: miss && miss.error }));
+                               same: { encSame, encOffSame, nogoSame, lawSame }, areasRight, nogoError: (got.get(2) || {}).error,
+                               zones: zs.length, gaps: skin.gaps.length, miss: miss && miss.error }));
 
   // ── 2. THE PAGE'S SIDE ────────────────────────────────────────────────────────────────────────────────────────────
   const decl = (re) => { const m = H.match(re); if (!m) throw new Error("not found: " + re); return m[0]; };
@@ -287,7 +300,7 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
               && /workerId: skinJob \? skinJob\.id : null/.test(H) && /nogo\.featuresFrom = enc\.workerState === "ok" && !keptN \? enc\.workerId : null;/.test(H)
               && /if\(m\.type === "drawn"\)\{ layerAnswer\(m\); return; \}/.test(H)
               && /clDrawENC\(toScreen, ctx, \{\.\.\.encDrawData\(\), features: sea\.enc\.features, hazExtent\}\)/.test(grab("drawENC"))
-              && /clDrawNogo\(toScreen, ctx, \{\.\.\.nogoDrawData\(\), features: nogo\.features, depthExcluded\}\)/.test(grab("drawNogo"))
+              && /clDrawNogo\(toScreen, ctx, \{\.\.\.nogoDrawData\(\), features: nogo\.features, depthExcluded, hazPassable\}\)/.test(grab("drawNogo"))
               && !/\nfunction (featureBox|layerSees|tracePx)\(/.test(H),
         "drawENCCached / drawNogoCached / drawLawBandsCached / fetchENCBbox / refreshNogo / skinWorkerGet / the wrappers");
 
