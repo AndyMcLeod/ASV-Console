@@ -132,9 +132,10 @@ Three of the five manuals did not change and are as they were.
 - The scratch check used a two-minute window. The shipped 15 minutes is held by the suites and was not waited for on
   a page.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 2 of the plan, the supervision stand-down that outlives
-a Stop and a Reset.
+**Its state:** commit `754aebf` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 240 suites, none
+failing, 46 minutes. Merged to master and pushed together with the Markdown-only commit that put this line here, at
+the operator's word for the plan. Next is item 2 of the plan, the supervision stand-down that outlives a Stop and a
+Reset.
 
 ## 2027-01-01 — THE OUTSTANDING ITEMS, REVIEWED AND PUT IN ORDER: A PLAN OF 47 ITEMS, THE CRITICAL FIRST
 

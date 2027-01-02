@@ -597,8 +597,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   plan's section 7). **Checked that day: Open Waters no longer relays AISHub's list.** Portsmouth Harbor, Delaware Bay
   and Lake Erie show no vessel where Boston Harbor shows 25, and with the heartbeat box such water reads as a clear
   sea. That is the plan's item 1.
-- **2027-01-01: her own water not heard is said** (item 1 of the plan of 2027-01-01; merged to master at the operator's
-  word for that plan). A feed of shore receivers hears only where a receiver is, and with the heartbeat such water read
+- **2027-01-01: her own water not heard is said** (item 1 of the plan of 2027-01-01; `754aebf`, merged to master at the
+  operator's word for that plan). A feed of shore receivers hears only where a receiver is, and with the heartbeat such water read
   as a live feed over a clear sea, the guard reading clear. The service serves how long each source has been hearing
   (`Source.listen_s`), and every AIS answer's area carries `heard` (`_ais_heard_here`): whether any vessel has reported
   within 10 nm of her in 15 minutes while a source was hearing for all of it (`AIS_HEARD_KM`, `AIS_UNHEARD_S`; 0 turns

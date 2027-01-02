@@ -75,7 +75,8 @@ State is one of: open, in hand, landed (with its commit), struck off (with why),
    run stands the amber bar as TRAFFIC NOT HEARD HERE with one banner for as long as her water stays unheard, a note
    says when a vessel is heard there again, and the record carries it. Said and recorded, and nothing commanded, as a
    silent feed is. The two numbers, the standing bar and the one banner are the operator's to change, and the
-   handoff's entry says where. The cure is a receiver of the operator's own (section 6). State: landed 2027-01-01.
+   handoff's entry says where. The cure is a receiver of the operator's own (section 6). State: landed 2027-01-01
+   (`754aebf`).
 2. **A supervision stand-down outlives a Stop and a Reset.** `Engine._clear_supervisor_hold` is called by Start
    alone, so the frame carries `supervisor_held` after the run it stood down is gone, and the page puts SUPERVISION
    LOST back over whatever else is said. Done is: the latch ends with the run it stood down, while a paused run that
