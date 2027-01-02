@@ -18,6 +18,105 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-01 — ITEM 2 OF THE PLAN: A SUPERVISION STAND-DOWN ENDS WITH THE RUN IT HELD
+
+**The fault** (seen on a live page on 2026-12-29 and left for a task of its own). When no browser tab supervises an
+armed, running boat the console pauses her and latches that pause, so that no page coming back can resume her. The
+latch was cleared by `Engine.start` alone. So after a stand-down a Stop, an E-STOP, a disarm, a Reset, a lost link, a
+Go-To, an RTH, a Hold or a Transit left `supervisor_held` on every frame, and the page put SUPERVISION LOST back on
+every frame, over whatever else it had to say, until the next Start. The comment where the latch was made had always
+said that a Stop, an E-STOP and a disarm clear it. No line did. And the stale latch refused the operator's next
+ordinary pause-and-continue.
+
+**Built.**
+
+- **`Engine.run` is a property, and its setter ends the latch whenever the run becomes anything but "paused".** Fifteen
+  lines assign the run, and another will be written one day, so the rule is the run's own and is asked of none of
+  them. The run staying paused keeps the latch: the telemetry loop writes "paused" again on every frame a paused
+  vessel sends.
+- **The latch is one value**, `_sup_hold = (when, why)` or None, set in `pause()` alone. `supervisor_held`,
+  `supervisor_held_t` and `supervisor_held_why` are read-only views of it. `state()` is built outside the lock, and
+  from three fields a frame could have carried half a stand-down; `_held_frame` reads the one value once. The frame's
+  `paused` is always true from this console. The key stays, for the page.
+- **`start()` no longer clears the latch before it asks the link.** A released Start that the link refused had left
+  her paused with nothing holding the pause. The latch ends one line after the link's answer now, where the run stops
+  being paused. `_clear_supervisor_hold` is gone: no command clears the latch with a line of its own.
+- **The page**: `supHeldSay` keeps the held run's number while the latch stands, and `supHeldOver` words the one note
+  at its end. The same run (`run_seq`) running again was released. Anything else ended with the run it held.
+
+**What the operator sees.** After a stand-down, a Stop (or an E-STOP, a disarm, a Reset, a new order) takes SUPERVISION
+LOST down on the next frame, with the note `The supervision stand-down ended with the run it held.` A resume still
+reads `Supervision is back and the stand-down is released.` The history keeps the alert and the note.
+
+**What it rests on.** A frame read before a command is never applied after it (`_commanded`, `_run_loop`). `pause()`
+marks itself, so a frame that still says "running" cannot put the run back and end the latch with it.
+`tests/run_link_control.py` 15c2 puts a stand-down in that window of the real loop, and 15c3 its release.
+
+**Decisions taken for him, each one line to change.**
+
+1. How the end is said: two sentences, and a resume is told from everything else by the run's number being the same.
+2. The alert comes down for an order of the console's own too (the low-fuel return, below). The history keeps it.
+3. The page's words for a boat that is no longer paused are kept, for a console of an older build that is still
+   running: its latch can outlive the pause.
+4. The Start gate still asks `run == "paused"`. It is a second belt now.
+5. Nothing is recorded at the latch's end beyond the command that ended it, which the record already holds.
+
+**Found on the way, and left as they were: two new items of the plan.**
+
+- **Item 48. An order that is not a Start is taken while she is stood down, from whoever sends it.** Only Start asks
+  for the release. The page's low-fuel return is such an order (`rthDecision` does not ask whether she is paused), so
+  a page that comes back sends her home at the RTH point with nobody having looked at the water. It did before this
+  change; what is new is that the alert comes down when it does. The operations manual's 15.2.1 says it now.
+- **Item 49. The stand-down's words name a control the page does not have.** The alert says "press Continue", the
+  console's refusal says "press CONTINUE THE SURVEY on the SUPERVISION LOST alert", and the manual says Press Continue.
+  On the page the control that resumes her reads Resume (the Pause button while she is paused), and Start releases it
+  too. The Continue beside Start is the broken-off survey's and is hidden. Seen on the live check below.
+
+**Proven by mutation**, 37 seeded faults, one at a time in a sidecar copy of the tree: 36 caught by a named check, none
+only by a crash, and one shown unable to change a result.
+
+- The console, 27: the code as it shipped, a Start alone clearing the latch (`tests/supervision_standdown.py` 15b-15j,
+  and `tests/run_link_control.py` 18b, 18c, 18d); the setter never ending it, always ending it, ending it only for a
+  stopped or only for an idle run, or not for a run that is running again; every pause latched, or none; the time or
+  the reason lost; `pause()` not marking itself (run_link_control 15b, 15c2); a released Start spending the latch
+  before the link is asked (15i); the Start gate dropped; the frame's block empty, not paused, without its time or its
+  reason; the run written behind its setter by each of Stop, E-STOP, a disarm, a disconnect, a lost link heard from
+  or never, a new route (15b to 15g, each with 15k) and by the loop for the vessel's own E-STOP (15k, and
+  run_link_control 18c).
+- **The one that cannot change a result**: the gate not keyed on `run == "paused"`. The latch is never up over a run
+  that is not paused.
+- The page, 10: every ending said as released (the page's one sentence before this) or as ended; the run's number or
+  its state not asked; the number never kept; the banner left up; no note, or one on every frame after; a page that
+  never saw the stand-down saying its end; the not-paused words dropped (`tests/host_page.js` 7d-7g).
+- **And against the console as it was committed**: the stand-down suite fails 15b through 15k, ten checks by name,
+  and the run-and-link suite fails 18d, 18c and 18b and nothing else.
+
+**Two suites were made to fail by name where they had crashed.** A Start the engine refuses is reported by the check
+that asked for it (`started()` in the stand-down suite): uncaught, it ended the suite at that line and left the checks
+below it unasked. And the run-and-link suite asks each ending from a stand-down of its own, followed by no Start: on
+the old code a stand-down left standing refused the pause-and-continue of its check 15g, which is setup.
+
+**Seen on a real page**, a scratch copy of the program on a spare port at New Castle, the chart page closed for 50 s
+twice with her armed and on a Go-To. The console stood her down both times and the page that came back showed
+SUPERVISION LOST. A Stop took it down within a quarter of a second, the note read that the stand-down ended with the
+run it held, and the state carried no `supervisor_held`. The second time the Pause button, which reads Resume while
+she is paused, took it down with the released note, and she ran on as the same run.
+
+**The documents.** Operations manual: 15.2.1 says what ends a stand-down beside a resume, and that a new order is taken
+while she is stood down, the low-fuel return included; the run-state table's row says a Stop ends it. Technical
+manual: two paragraphs under "No tab at all", and the notes for the three suites. `README.md`, and the hook's advice
+for the three suites. Three of the five manuals did not change and are as they were.
+
+**Not done.**
+
+- The two new items above.
+- A record of its own at the latch's end (decision 5).
+- The hook's advice cannot hold a backtick: sh would run it. `tests/precommit_hook.py` 9 and 10 caught one of mine.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 3 of the plan, a keep-out shape with a corner that is
+not a number.
+
 ## 2027-01-01 — ITEM 1 OF THE PLAN: HER OWN WATER NOT HEARD IS SAID, ON THE CARD, ON THE GUARD'S BAR AND IN THE RECORD
 
 Item 1 of `docs/outstanding-plan-2027-01-01.md`, under the operator's word for that plan: "generate a plan to address all

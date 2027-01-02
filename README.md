@@ -2047,7 +2047,9 @@ off, the plan and her place in it held, nothing commanded to move — **latches*
 `supervisor_stand_down`, and raises a standing SUPERVISION LOST alert on the chart; and at
 120 s it opens **one** fresh chart window, whose first beats restore the guard with nobody
 there. She does not resume by herself and a returning page cannot resume her: the operator's
-**Continue** is the one Start that carries the release. `planning.supervisor_lost_action` is
+**Continue** is the one Start that carries the release. The latch holds that pause and no
+more: a Stop, an E-STOP, a disarm, a Reset, a lost link or a new order ends the run it held,
+and the alert comes down with it. `planning.supervisor_lost_action` is
 `pause` or `none` per hull (`none` is the behavior above this paragraph). **A hold is
 deliberately not offered** — with no page there is no certified clear disc, so it would
 command a direct bearing through whatever lies between with no ladder watching; a pause is

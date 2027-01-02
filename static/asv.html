@@ -9048,7 +9048,7 @@ function aisFeedHeard(src){
     + (hb && hb.name ? " · heartbeat " + hb.name + (hb.quiet_s != null ? " " + fmtDur(hb.quiet_s) + " ago" : " not heard yet") : "");
 }
 const SUP_HELD_BANNER = "⚠⚠ SUPERVISION LOST — ";
-let supHeldSaid = false;
+let supHeldSaid = false, supHeldSeq = null;
 /** THE STAND-DOWN SAID ON THE CHART. The console takes the way off when no tab has supervised an armed running boat
  *  for the vessel's `supervisor_lost_s`, and publishes `supervisor_held` so this can say so.
  *  ⚠ IT HAS TO BE A BANNER, NOT THE SERVER'S `note`. The standing note is deliberately not painted on the chart page
@@ -9057,10 +9057,16 @@ let supHeldSaid = false;
  *  and did not say it. Raised again if another banner covers it, exactly as aisStallSay is, and for the same reason:
  *  the banner is one slot.
  *  ⚠ AND IT NAMES THE BUTTON. Engine.start refuses every Start that carries no release while the latch is up, so a
- *  sentence that did not say which control releases it would be a dead end - see SUP_RELEASE. */
+ *  sentence that did not say which control releases it would be a dead end - see SUP_RELEASE.
+ *  ⚠ AND IT COMES DOWN WITH THE RUN IT HELD (2027-01-01). The console ends its latch where the run stops being paused
+ *  (Engine.run's setter), so a Stop, an E-STOP, a disarm, a Reset, a lost link or a new route takes this down as a
+ *  Continue does, and the note says which of the two it was (supHeldOver). Before that a Start alone ended the latch,
+ *  and this banner was put back on every frame over whatever else the page had to say. The not-paused words below are
+ *  for a console from before that change which is still running: its latch can outlive the pause. */
 function supHeldSay(){
   const held = S && S.supervisor_held;
   if(held){
+    supHeldSeq = S.run_seq;             // the run it holds, so its end can be told from a Continue (supHeldOver)
     const b = $("#encbanner");
     const up = !!(b && b.style.display === "block" && (b.textContent || "").indexOf(SUP_HELD_BANNER) === 0);
     if(!supHeldSaid || !up){
@@ -9077,8 +9083,17 @@ function supHeldSay(){
   } else if(supHeldSaid){
     supHeldSaid = false;
     takeDownBanner(/^⚠⚠ SUPERVISION LOST/);
-    flashNote("Supervision is back and the stand-down is released.");
+    flashNote(supHeldOver(S, supHeldSeq));
   }
+}
+/** HOW THE STAND-DOWN ENDED, in the one sentence the note says. A Continue resumes the run that was held: the frame
+ *  shows that same run (`run_seq`, which a resume keeps and a new motion raises) running again. Anything else took
+ *  the run away - a Stop, an E-STOP, a disarm, a Reset, a lost link, a new route - and "released" would be the wrong
+ *  word for a boat that was stopped. `seq` is the held run's, kept by supHeldSay while the latch stood. */
+function supHeldOver(s, seq){
+  return (s && s.run === "running" && s.run_seq === seq)
+    ? "Supervision is back and the stand-down is released."
+    : "The supervision stand-down ended with the run it held.";
 }
 /** WHAT THE CONSOLE SAID STOOD HER DOWN, when it named a cause (2026-12-13): a sleep or a stall of its PC that covers the
  *  silence, in its own words in `supervisor_held.why` (asv_console.py host_gap_cause) - given back in the page's voice,
@@ -18322,8 +18337,9 @@ function waitTick(s, st){
       + ". Press RTH when the way home is clear; Continue on its row flies it from wherever she holds.",
       L + " was to wait at home, and no return is coming: press RTH when the way home is clear.");
   }
-  // (the console's stand-down is its own standing alert - while it PAUSES her. Its latch outlives the pause: a Stop to
-  //  refuel leaves it set, and gated on the latch the alert was silent for the rest of the wait.)
+  // (the console's stand-down is its own standing alert - while it PAUSES her. The latch used to outlive the pause: a
+  //  Stop to refuel left it set, and gated on the latch alone the alert was silent for the rest of the wait. Since
+  //  2027-01-01 the console ends the latch with the pause; `paused` is still asked, for a console from before that.)
   if(start == null || !rec.ahead || (s.supervisor_held && s.supervisor_held.paused)){ waitAlertDown(); return; }
   const leave = waitLeaveT(rec, sv);
   if(leave == null || now < leave) return;

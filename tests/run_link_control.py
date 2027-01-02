@@ -185,6 +185,21 @@ suite, each one change in a sidecar copy of the app (ASV_APP), 4 caught:
   * the monitors told after her loop has started                   -> 25b
   * a real link told too                                           -> 25c
 
+15c2, 15c3, 18b-18d PROVEN BY MUTATION, 2027-01-01 (a supervision stand-down's latch ends with the pause it is about:
+a Start alone cleared it, so a Stop and a Reset left SUPERVISION LOST on every frame) - 7 mutations RUN against this
+suite, each one change in a sidecar copy of the tree, 5 caught here:
+  * THE CODE AS IT SHIPPED (a Start alone clears the latch)        -> 18b, 18c, 18d
+  * the run leaving paused never ends the latch                    -> 15c3 (the suite then ends at 15g, whose
+                                                                      pause-and-continue that latch refuses)
+  * a run that is running again does not end it                    -> 15c3
+  * pause() does not mark itself (_commanded dropped)              -> 15b, 15c2
+  * the loop writes the vessel's own E-STOP behind run's setter    -> 18c
+  * an E-STOP, or a disconnect, writes the run behind its setter   -> NOT HERE: the real loop's next frame, or
+    connect()'s own write, mends it. tests/supervision_standdown.py 15c, 15e and 15k catch the two.
+And run whole against the console as committed before this: 18d, 18c and 18b fail by name, nothing else, no crash.
+The endings are each asked from a stand-down of their own and followed by no Start: on that code a stand-down
+left standing refuses the next ordinary pause-and-continue, which is setup here and would end the suite.
+
 Harness rules as estop_chain: every condition is a THUNK and a throw is a failed check;
 the server's output goes to a temp file and the last check reads it.
 """
@@ -862,6 +877,29 @@ try:
     seen = _states_after(E, E.start)
     check("15c. ... a Start from that pause reads RUNNING", lambda: seen == ["running"],
           "run after the Start: %s" % seen)
+    # 15c2, 15c3. THE STAND-DOWN'S LATCH UNDER THE REAL LOOP (2027-01-01). The latch ends where the run stops being
+    # paused (Engine.run's setter), so it rests on 15b's rule: a frame read before the stand-down, which still says
+    # "running", is never applied after it. Applied, it would put the run back for one frame and end the latch with
+    # it, and the next page to come back could resume her by itself. The loop then writes "paused" on every frame:
+    # that keeps it. tests/supervision_standdown.py 15-15k drive each command without a loop, and 18b-18d below
+    # ask the endings the code got wrong, each from a stand-down of its own.
+    STOOD = "SUPERVISION LOST - the way is off and the plan is held."
+
+    def held_of():
+        return (E.supervisor_held, E.state().get("supervisor_held") is not None)
+
+    seen = _states_after(E, lambda: E.pause(STOOD, supervisor_held=True))
+    held_raced = held_of()
+    check("15c2. A CONSOLE STAND-DOWN landing between the link's frame and its use keeps its latch: she reads PAUSED "
+          "from then on, and the frames the loop applies after it leave SUPERVISION LOST standing",
+          lambda: seen == ["paused"] and held_raced == (True, True),
+          "run after the stand-down: %s; the latch, and on the frame: %s" % (seen, held_raced))
+    seen = _states_after(E, lambda: E.start(release=True))
+    held_released = held_of()
+    check("15c3. ... and the operator's RELEASED START, landing in that window too, reads RUNNING and ends it: no "
+          "frame from before it brings the pause or the stand-down back",
+          lambda: seen == ["running"] and held_released == (False, False),
+          "run after the released Start: %s; the latch, and on the frame: %s" % (seen, held_released))
     seen = _states_after(E, lambda: E.set_estop(True))
     check("15d. ... an E-STOP reads IDLE", lambda: seen == ["idle"], "run after the E-STOP: %s" % seen)
     E.set_estop(False)
@@ -1404,6 +1442,49 @@ try:
           "alive=%s" % (None if home_off is None else round(home_off), dist_m((home0["lat"], home0["lon"]),
                                                                              (SP["lat"], SP["lon"])),
                         None if pos_off is None else round(pos_off), old_alive))
+
+    # 18b-18d. THE STAND-DOWN'S LATCH ENDS WITH THE PAUSE, ON THE REAL SIMULATOR (2027-01-01). A Start alone used to
+    # clear it, so a Stop and a Reset left SUPERVISION LOST on every frame (seen on a live page, 2026-12-29). Three
+    # endings, each from a stand-down of its own: a Stop, with the loop's frames after it; the vessel's OWN E-STOP,
+    # which no command of this console gives and the loop reads off a frame; and a Reset, which brings up a fresh
+    # simulator through connect(). None of them is followed by a Start, so on the code before this they FAIL BY
+    # NAME and the suite runs on.
+    def stand_her_down():
+        E.set_armed(True)
+        E.go_to(E.status["lat_deg"] + 0.003, E.status["lon_deg"])
+        t0 = time.time()
+        while not (E.run == "running" and (E.status.get("sog_kn") or 0.0) > 0.2) and time.time() - t0 < 15:
+            time.sleep(0.05)
+        E.pause("SUPERVISION LOST - the way is off and the plan is held.", supervisor_held=True)
+        time.sleep(0.8)                     # three frames of the real loop, each writing "paused" again
+        return (E.run, E.supervisor_held, E.state().get("supervisor_held") is not None)
+
+    down_d = stand_her_down()
+    E.stop()
+    time.sleep(0.8)                         # three frames of the real loop after the Stop
+    after_d = (E.run, E.supervisor_held, E.state().get("supervisor_held") is not None)
+    check("18d. A STOP ends a supervision stand-down, and the frames after it bring nothing back: she reads "
+          "stopped with no SUPERVISION LOST on the frame",
+          lambda: down_d == ("paused", True, True) and after_d == ("stopped", False, False),
+          "stood down %s; after the Stop %s" % (down_d, after_d))
+    down_c = stand_her_down()
+    E._link._estop = True                   # the VESSEL reports an E-STOP this console did not command
+    t0 = time.time()
+    while E.run != "idle" and time.time() - t0 < 10:
+        time.sleep(0.05)
+    after_c = (E.run, E.supervisor_held, E.state().get("supervisor_held") is not None)
+    check("18c. THE VESSEL'S OWN E-STOP, read off a frame, ends a supervision stand-down: the run it held is gone, "
+          "though no command of this console took it",
+          lambda: down_c == ("paused", True, True) and after_c == ("idle", False, False),
+          "stood down %s; after her E-STOP %s" % (down_c, after_c))
+    E._link._estop = False
+    down_b = stand_her_down()
+    E.reset()
+    after_b = (E.run, E.armed, E.supervisor_held, E.state().get("supervisor_held") is not None)
+    check("18b. A RESET ends a supervision stand-down: a fresh simulator, SAFE and idle, with no SUPERVISION LOST "
+          "left standing over it (it stood until the next Start)",
+          lambda: down_b == ("paused", True, True) and after_b == ("idle", False, False, False),
+          "stood down %s; after the Reset %s" % (down_b, after_b))
 finally:
     try:
         E.disconnect()

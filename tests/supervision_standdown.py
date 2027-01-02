@@ -29,6 +29,11 @@ WHAT THIS SUITE OWNS.
   * the WINDOW: one try, after she is already stopped.
   * the vessel setting, both validated at load and defaulted at read.
   * `Engine.start`'s refusal while the latch is up, and the one thing that releases it.
+  * where the latch ENDS (15-15k, 2027-01-01): with the pause it is about. A Stop, an E-STOP, a disarm, a disconnect
+    (so a Reset), a lost link and a new route each end it; the run staying paused keeps it; a pause that follows is
+    an ordinary pause; and a released Start the link refuses spends nothing. A Start alone cleared it before, so the
+    frame carried `supervisor_held` over a run that was gone and the page put SUPERVISION LOST back on every frame.
+    The real simulator under the real telemetry loop is tests/run_link_control.py's (15c2, 15c3, 18b-18d).
   * the stand-down's WORDS when this PC slept or the console stalled (14-14e, 2026-12-13): she is still stood down
     at the wake - a console that was not running was not supervising - and where a gap HostWatch measured covers
     the silence (it began after the last beat, and without it the silence would not have reached the limit) the
@@ -65,13 +70,37 @@ PROVEN BY MUTATION - the mutations run against a sidecar copy of asv_console.py 
     supervisor_lost_setting returns the raw value, unvalidated       -> 8
     an unknown supervisor_lost_action reads as "none"                -> 8
     Engine.start's latch gate dropped                                -> 9
-    the latch gate not keyed on run == "paused"                      -> 9c
+    the latch gate not keyed on run == "paused"                      -> 9c then; no result since 2027-01-01 (below)
     the latch not spent on a Start that gets through                 -> 9c
     Supervision and StandDown aged on time.time() again (2026-11-29) -> 13, 13b (run on 1f63658, the code before)
     the stand-down never names the PC's sleep (2026-12-13)           -> 14, 14b, 14e
     a sleep named that did not cover the silence (the rule dropped)  -> 14c
     gaps sought after the stand-down, not after the last beat        -> 14, 14e
     gap_in without its live measure (the stand-down ticks first)     -> 14b (and tests/host_watch.py 25)
+
+WHERE THE LATCH ENDS, PROVEN BY MUTATION (2027-01-01): 27 seeded faults in asv_console.py, one at a time in a
+sidecar copy of the tree. 26 were caught by a named check, none only by a crash (RL: tests/run_link_control.py):
+    THE CODE AS IT SHIPPED, a Start alone clearing the latch         -> 15b-15j; RL 18b, 18c, 18d
+    the run leaving paused never ends the latch                      -> 9c, 9e, 10b, 15b-15k; RL 15c3
+    every write of the run ends it, "paused" included                -> 15
+    only a stopped run ends it                                       -> 9c, 10b, 15c-15i
+    only an idle run ends it                                         -> 9c, 9e, 10b, 15b, 15f-15j
+    a run that is running again does not end it                      -> 9c, 10b, 15g, 15h, 15i; RL 15c3
+    every pause is latched, the operator's own too                   -> 9e, 15h
+    the stand-down's pause is never latched                          -> 9, 9b, 10, 15, 15i, 15j
+    the time kept is not a time / the reason kept is lost            -> 9, 15j, 15k / 10, 15j, 15k
+    pause() not marking itself: a frame from before it applied after -> RL 15b, 15c2
+    a released Start spends the latch before the link is asked       -> 15i, 15k
+    Engine.start's gate dropped                                      -> 9b, 15
+    the frame never carries it / says not paused / no when / no why  -> 10, 15, 15i, 15j / 10, 15j / 15j / 10, 15j
+    the engine never reads as held                                   -> 9, 9b, 15, 15i
+    the run written behind its setter by Stop / E-STOP / a disarm /
+      a disconnect / a lost link, heard from or never / a new route  -> 15b / 15c / 15d / 15e / 15f / 15g, and 15k
+    ... and by the loop, for the vessel's own E-STOP                 -> 15k; RL 18c
+  ONE CANNOT CHANGE A RESULT: the gate not keyed on run == "paused". The latch is never up over a run that is not
+  paused, so the key is a second belt. (An E-STOP or a disconnect written behind the setter is mended under the
+  real loop by the next frame or by connect()'s own write: those two show here, in 15c, 15e and 15k.)
+  And the suite run whole against the console as committed before this: 15b through 15k fail, ten checks by name.
 """
 
 import importlib.util as _ilu
@@ -478,6 +507,16 @@ def engine_paused_by_console():
     return e
 
 
+def started(e, **kw):
+    """Start her: None if the engine took it, else the refusal's words. A refusal where none is expected is a FAILED
+    CHECK, said by name. Uncaught, it ended the suite at that line and left every check below it unasked."""
+    try:
+        e.start(**kw)
+        return None
+    except Exception as ex:                      # the engine's own refusal: the check that asked reports it
+        return str(ex) or type(ex).__name__
+
+
 e9 = engine_paused_by_console()
 check("9. the console's stand-down LATCHES: run is paused, the latch is set, and the reason is the note a page "
       "catches on the first frame - not a second one",
@@ -496,26 +535,28 @@ check("9b. a Start carrying no release is REFUSED while the latch is up - every 
       and "CONTINUE" in refusal.upper(),
       "refusal=%r" % ((refusal or "")[:110],))
 
-e9.start(release=True)
+no9c = started(e9, release=True)
 check("9c. ... taken with the release, and the latch is then spent",
-      e9.run == "running" and e9.supervisor_held is False and e9.supervisor_held_t is None,
-      "run=%r held=%r" % (e9.run, e9.supervisor_held))
+      no9c is None and e9.run == "running" and e9.supervisor_held is False and e9.supervisor_held_t is None,
+      "run=%r held=%r refusal=%r" % (e9.run, e9.supervisor_held, (no9c or "")[:60]))
 
 # ⚠ 9d IS THE GATE'S OWN KEY. A latch alone would have six other writers to audit - connect, disconnect,
 # disarm, stop, estop and _link_lost all abandon the run - and a gate keyed on the flag refuses a Start the
 # operator is entitled to the first one of them that was missed.
+# (2027-01-01: the latch itself ends with the pause now - section 15 - so this holds by two belts. The gate's key
+#  alone can no longer change a result: the latch is never up over a run that is not paused.)
 e9b = engine_paused_by_console()
 e9b.stop()
-e9b.start()                                      # no release: she is "stopped", not "paused"
+no9d = started(e9b)                              # no release: she is "stopped", not "paused"
 check("9d. the gate is keyed on run == \"paused\", so every path that abandons the run already clears it: "
       "after a Stop an ordinary Start is taken with no release at all",
-      e9b.run == "running", "run=%r after stop+start" % (e9b.run,))
+      no9d is None and e9b.run == "running", "run=%r after stop+start, refusal=%r" % (e9b.run, (no9d or "")[:60]))
 e9b.pause()                                      # the operator's own pause, afterwards
-e9b.start()
+no9e = started(e9b)
 check("9e. ... and the latch was SPENT on the Start that got through, so the operator's next ordinary "
       "pause-and-continue is not refused by a flag left set",
-      e9b.run == "running" and e9b.supervisor_held is False,
-      "run=%r held=%r" % (e9b.run, e9b.supervisor_held))
+      no9e is None and e9b.run == "running" and e9b.supervisor_held is False,
+      "run=%r held=%r refusal=%r" % (e9b.run, e9b.supervisor_held, (no9e or "")[:60]))
 
 e9c = engine_paused_by_console()
 st = e9c.state()
@@ -525,7 +566,7 @@ check("10. the latch is PUBLISHED, because the server's standing note is deliber
       isinstance(st.get("supervisor_held"), dict) and st["supervisor_held"].get("paused") is True
       and "SUPERVISION LOST" in (st["supervisor_held"].get("why") or ""),
       "supervisor_held=%r" % (st.get("supervisor_held"),))
-e9c.start(release=True)
+started(e9c, release=True)
 check("10b. ... and is None again once it is released, so the alert comes down by itself",
       e9c.state().get("supervisor_held") is None, "%r" % (e9c.state().get("supervisor_held"),))
 
@@ -701,6 +742,202 @@ check("14e. a STALL of the console (the PC awake, the clocks agreeing) is named 
                               % (hms(ends14e[0]), hms(ends14e[1]), q14e)) in why14e
       and "ASLEEP" not in why14e, why14e)
 restore_vessel()
+
+# ── 15. THE LATCH ENDS WITH THE PAUSE IT IS ABOUT (2027-01-01) ──────────────────────────────────────
+# A Start alone used to clear the latch. So a Stop, an E-STOP, a disarm, a Reset, a lost link and a new route each left
+# it standing over a run that was gone: the frame kept `supervisor_held`, and the page put SUPERVISION LOST back on
+# every frame, over whatever else it had to say, until the next Start (seen on a live page, 2026-12-29). `run`'s setter
+# ends it now: the run becoming anything but "paused" ends the latch, whoever made it so. Each command is still driven
+# for itself here, because a path that went round the setter would leave the rule standing and break only here.
+# The real simulator under the real telemetry loop is tests/run_link_control.py's (15c2, 15c3, 18b-18d): a stand-down
+# and its release landing between a frame's read and its use, a Stop, the vessel's own E-STOP read off a frame, and
+# a Reset.
+import re as _re              # noqa: E402
+import shutil as _shutil      # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+
+
+class FullLink(StubLink):
+    """What the commands that take a run away touch, beside StubLink's three."""
+    speed_key = "survey"
+    refuse_start = False
+
+    def start(self):
+        if self.refuse_start:
+            raise _C.VcuProtocolError("the link did not take the start")
+        super().start()
+
+    def estop(self, on):
+        self.calls.append("estop %s" % bool(on))
+
+    def set_neutral(self):
+        self.calls.append("neutral")
+
+    def close(self):
+        self.calls.append("close")
+
+    def upload_plan(self, route, *a, **kw):
+        self.calls.append("upload")
+        self.plan_points = [dict(p) for p in route]
+        self.plan_total = len(route)
+        self.loaded_name = kw.get("name") or "goto"
+        self.loaded_completion = kw.get("completion") or "loiter"
+
+
+WHY15 = "SUPERVISION LOST - the way is off and the plan is held."
+
+
+def stood_down(link=None):
+    """A real Engine, armed and running a plan, that this console has just stood down."""
+    e = _C.Engine()
+    e._link = link or FullLink()
+    e.armed, e.plan_uploaded, e.run = True, True, "running"
+    e.status = {"lat_deg": 21.3, "lon_deg": -157.86}
+    e.pause(WHY15, supervisor_held=True)
+    return e
+
+
+def latch(e):
+    """The latch as the engine holds it, and as the frame carries it to the page."""
+    return (e.supervisor_held, e.state().get("supervisor_held") is not None)
+
+
+UP, GONE = (True, True), (False, False)
+STATE15 = _tempfile.mkdtemp(prefix="asv_standdown_")
+try:
+    # a Go-To and a Hold read the plan's settings: from a folder of this suite's own, never the operator's plan
+    _C.use_state_dir(STATE15)
+
+    e = stood_down()
+    kept = [latch(e)]
+    e.run = "paused"                                  # what the telemetry loop writes on every frame a paused vessel sends
+    kept.append(latch(e))
+    e.pause()                                         # the operator's own Pause, pressed over it
+    kept.append(latch(e))
+    e.set_armed(True)
+    kept.append(latch(e))
+    e.set_estop(False)                                # an E-STOP RELEASE changes no run
+    kept.append(latch(e))
+    refused15 = None
+    try:
+        e.start()
+    except Exception as ex:
+        refused15 = str(ex)
+    kept.append(latch(e))
+    check("15. WHAT KEEPS IT: the run staying paused. The loop's own write of \"paused\", the operator's Pause pressed "
+          "over it, an ARM, an E-STOP release and a Start refused for want of the release all leave the latch up and "
+          "on the frame",
+          kept == [UP] * 6 and e.run == "paused" and refused15 is not None and "STOOD DOWN" in refused15,
+          "latch after each %r, run %r, refusal %r" % (kept, e.run, (refused15 or "")[:40]))
+
+    e = stood_down()
+    e.stop()
+    check("15b. a STOP ends it: the run is aborted, so there is no pause left to hold (it stood until the next Start, "
+          "and the page put SUPERVISION LOST back on every frame)",
+          latch(e) == GONE and e.run == "stopped", "latch %r, run %r" % (latch(e), e.run))
+
+    e = stood_down()
+    e.set_estop(True)
+    check("15c. an E-STOP ends it", latch(e) == GONE and e.run == "idle" and e.estop is True,
+          "latch %r, run %r" % (latch(e), e.run))
+
+    e = stood_down()
+    e.set_armed(False)
+    check("15d. a DISARM ends it", latch(e) == GONE and e.run == "idle" and e.armed is False,
+          "latch %r, run %r" % (latch(e), e.run))
+
+    e = stood_down()
+    e.disconnect()
+    check("15e. a DISCONNECT ends it (a Reset, a Spawn, a port switch and a vessel switch each begin with one)",
+          latch(e) == GONE and e.run == "idle", "latch %r, run %r" % (latch(e), e.run))
+
+    e = stood_down()
+    with e._lock:                                     # as the telemetry loop calls it
+        e._frames_seen = True
+        e._link_lost(e._link)
+    lost_seen = (latch(e), e.run)
+    e = stood_down()
+    with e._lock:
+        e._frames_seen = False
+        e._link_lost(e._link)
+    lost_never = (latch(e), e.run)
+    check("15f. a LOST LINK ends it, whether the vessel had been heard from (stopped) or never was (idle)",
+          lost_seen == (GONE, "stopped") and lost_never == (GONE, "idle"), "%r | %r" % (lost_seen, lost_never))
+
+    def rth15(x):
+        x.home = {"lat": 21.30, "lon": -157.87}
+        x.return_home()
+
+    routes = {}
+    for name15, order in (("go_to", lambda x: x.go_to(21.31, -157.86)),
+                          ("return_home", rth15),
+                          ("hold", lambda x: x.hold()),
+                          ("transit", lambda x: x.transit([{"lat": 21.31, "lon": -157.86}, {"lat": 21.32, "lon": -157.86}])),
+                          ("escape", lambda x: x.escape(21.305, -157.86))):
+        e = stood_down()
+        seq0 = e.run_seq
+        order(e)
+        routes[name15] = (latch(e), e.run, e.run_seq - seq0)
+    check("15g. a NEW ROUTE ends it - a Go-To, an RTH, a Hold, a Transit and the guard's own escape each replace the "
+          "run that was held, and each is a new motion (run_seq + 1), which is how the page tells it from a Continue",
+          sorted(routes) == ["escape", "go_to", "hold", "return_home", "transit"]
+          and all(v == (GONE, "running", 1) for v in routes.values()), "%r" % (routes,))
+
+    e = stood_down()
+    e.stop()
+    e.pause()                                         # an ordinary Pause, after the stand-down ended
+    after_stop = latch(e)
+    no_stop = started(e)                              # no release
+    e2 = stood_down()
+    e2.go_to(21.31, -157.86)
+    e2.pause()
+    after_route = latch(e2)
+    no_route = started(e2)
+    check("15h. AND A PAUSE THAT FOLLOWS IS AN ORDINARY PAUSE: after a Stop or a Go-To ended the stand-down, a Pause "
+          "raises no SUPERVISION LOST and the Start after it needs no release",
+          after_stop == GONE and no_stop is None and e.run == "running"
+          and after_route == GONE and no_route is None and e2.run == "running",
+          "after a Stop %r, then refusal %r, run %r; after a Go-To %r, then refusal %r, run %r"
+          % (after_stop, (no_stop or "")[:40], e.run, after_route, (no_route or "")[:40], e2.run))
+
+    lk = FullLink()
+    lk.refuse_start = True
+    e = stood_down(lk)
+    err15 = None
+    try:
+        e.start(release=True)
+    except Exception as ex:
+        err15 = str(ex)
+    mid15 = (latch(e), e.run)
+    lk.refuse_start = False
+    taken15 = started(e, release=True)
+    check("15i. A RELEASED START THE LINK REFUSES SPENDS NOTHING: she is still paused, so the latch still holds the "
+          "pause (it was cleared before the link was asked); the Start the link takes is the one that ends it",
+          err15 is not None and mid15 == (UP, "paused") and taken15 is None and latch(e) == GONE and e.run == "running",
+          "refused %r, then %r; after the Start taken: refusal %r, latch %r, run %r"
+          % ((err15 or "")[:40], mid15, (taken15 or "")[:40], latch(e), e.run))
+
+    e = stood_down()
+    blk15 = e.state()["supervisor_held"]
+    whole = (isinstance(blk15, dict) and set(blk15) == {"t", "why", "paused"} and isinstance(blk15["t"], float)
+             and blk15["why"] == WHY15 and blk15["paused"] is True
+             and e.supervisor_held_t == blk15["t"] and e.supervisor_held_why == WHY15)
+    e.stop()
+    check("15j. THE FRAME CARRIES IT WHOLE OR NOT AT ALL: when, why and paused together while it stands, and once it "
+          "has ended no time and no reason are left behind",
+          whole and e.state()["supervisor_held"] is None and e.supervisor_held_t is None and e.supervisor_held_why == "",
+          "block %r; after: t %r, why %r" % (blk15, e.supervisor_held_t, e.supervisor_held_why))
+
+    writes_run = _re.findall(r"^.*\b_run_state\s*=[^=].*$", _SRC, _re.M)
+    writes_hold = _re.findall(r"^.*\b_sup_hold\s*=[^=].*$", _SRC, _re.M)
+    check("15k. THE RULE IS `run`'s OWN: nothing writes the run behind its setter (the class's start value and the "
+          "setter are the two writers), and the latch is set in pause() alone",
+          len(writes_run) == 2 and sum("self._run_state = value" in w for w in writes_run) == 1
+          and sorted(w.split("=", 1)[1].split("#")[0].strip() for w in writes_hold)
+          == ['(time.time(), why or "")', "None", "None", "None"],
+          "writes of _run_state %d, of _sup_hold %r" % (len(writes_run), [w.strip()[:60] for w in writes_hold]))
+finally:
+    _shutil.rmtree(STATE15, ignore_errors=True)
 
 print("")
 print(("%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails else "all checks passed (%d)" % ran)

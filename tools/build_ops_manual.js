@@ -79,7 +79,7 @@ c.push(TBL(["Safety state", "What it means", "How you leave it"], [
   ["`auto`", "Running an autonomous survey / search / transit.", "Pause, Stop, or let it finish"],
   ["`hold`", "Station-keeping, at a point she has arrived at or in a loiter.", "Command something else"],
   ["`paused`", "Mid-run, holding the next waypoint.", "Start resumes; Stop aborts"],
-  ["`paused` STOOD DOWN", "The console paused her itself because no browser tab was supervising an armed, running boat (section 15.2). The plan and her place in it are held, and a standing SUPERVISION LOST alert on the chart says when and why.", "Look at the water, then Continue. No other Start releases it. Stop aborts"],
+  ["`paused` STOOD DOWN", "The console paused her itself because no browser tab was supervising an armed, running boat (section 15.2). The plan and her place in it are held, and a standing SUPERVISION LOST alert on the chart says when and why.", "Look at the water, then Continue. No other Start releases it. Stop aborts and ends the stand-down"],
   ["`e-stop`", "A command-side motor cut is latched and the console is force-disarmed. It latches on the console even when the vessel does not take the command, and the note then says so. A release the vessel does not take leaves it latched.", "Clear E-STOP, then re-arm. If the vessel did not take it, use the transmitter"],
   ["`failsafe`", "Telemetry lost for about 3 s. The console has disarmed itself and shows the vessel's failsafe.", "Take the transmitter"],
 ], [1500, 5560, 2300]));
@@ -2486,6 +2486,8 @@ c.push(STEPS([
   "Look at the water.",
   "Press Continue. That is the one Start that releases the stand-down.",
 ]));
+c.push(P("A stand-down holds the run it paused and nothing else. A Stop, an E-STOP, a disarm, a Reset, a lost link or a new order ends that run, and the stand-down ends with it. A new order is a Go-To, an RTH, a Hold or a Transit. The SUPERVISION LOST alert then comes down, and a note says that the stand-down ended with the run it held. A pause pressed after that is an ordinary pause."));
+c.push(P("The console takes a new order while she is stood down, and it does not ask who sent it. The low-fuel return (4.3.2) is such an order. A supervising page sends it when her fuel comes down to the RTH point, whether or not she is stood down."));
 c.push(P("A hold is not offered. Station-keeping means commanding her back onto a point, and with no page there is no certified clear water around it. A hold would drive her along a direct bearing through whatever lies between, with no clearance ladder watching. Of the possible responses, only a pause commands less motion. The others command different motion. She will drift on the set while she is paused, which is the cost of that choice."));
 c.push(P("The timer and the action are set per vessel, by `supervisor_lost_s` and `supervisor_lost_action` in the hull file. Setting the action to `none` gives an alarm only, and nothing is stopped."));
 c.push(P("On a real vessel link the console can only say so. The link refuses a pause, as it refuses every command until the wire protocol is implemented. The console then repeats the message every sixty seconds and does not report her as stopped."));

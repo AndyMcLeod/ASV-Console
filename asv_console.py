@@ -13496,6 +13496,50 @@ class Engine:
     DT_MAX_S = 1.0                       # the most one tick may advance her (clamp_dt)
     MISS_LOST = 12          # ticks with no telemetry -> link lost
 
+    # ⚠⚠ THE STAND-DOWN'S LATCH ENDS WITH THE PAUSE IT IS ABOUT, AND `run` IS WHERE THAT IS HELD (2027-01-01).
+    # The latch says one thing: THIS CONSOLE paused her because nobody was supervising, so that pause is not resumed by
+    # whoever asks first (start()'s gate). It was three fields that a Start alone cleared, so a Stop, an E-STOP, a
+    # disarm, a Reset, a lost link and a new route each left it standing over a run that was gone. The frame went on
+    # carrying `supervisor_held`, and the page put SUPERVISION LOST back on every frame, over whatever else it had to
+    # say, until the next Start (seen on a live page, 2026-12-29).
+    # Many lines assign `run`, and another will be written one day. So the rule is not asked of each of them: it is
+    # `run`'s own. THE RUN BECOMING ANYTHING BUT "paused" ENDS THE LATCH, whoever made it so. A pause that follows is
+    # an ordinary pause, so the next Continue is not refused for a stand-down that ended an hour ago. The run staying
+    # paused keeps it: the telemetry loop writes "paused" again on every frame a paused vessel sends.
+    # ⚠ IT RESTS ON A FRAME READ BEFORE A COMMAND NEVER BEING APPLIED AFTER IT (_commanded, _run_loop). pause() marks
+    # itself, so a frame that still says "running" cannot put the run back and end the latch with it.
+    # ⚠ ONE VALUE, NOT THREE. state() is built outside the lock, and from three fields a frame could carry a stand-down
+    # with no time and no reason. (when, why), or None: both or neither.
+    # tests/supervision_standdown.py 15-15k; under the real loop, tests/run_link_control.py 15c2, 15c3, 18b-18d.
+    _run_state = "idle"
+    _sup_hold = None
+
+    @property
+    def run(self):
+        """idle | running | paused | stopped | complete"""
+        return self._run_state
+
+    @run.setter
+    def run(self, value):
+        if value != "paused":
+            self._sup_hold = None
+        self._run_state = value
+
+    @property
+    def supervisor_held(self):
+        """Whether a stand-down by this console holds the paused run: the latch (see `run`, above)."""
+        return self._sup_hold is not None
+
+    @property
+    def supervisor_held_t(self):
+        held = self._sup_hold
+        return held[0] if held is not None else None
+
+    @property
+    def supervisor_held_why(self):
+        held = self._sup_hold
+        return held[1] if held is not None else ""
+
     def __init__(self):
         self._lock = threading.Lock()
         self._link = None
@@ -13514,13 +13558,13 @@ class Engine:
         self.plan_uploaded = False
         self.run = "idle"          # idle | running | paused | stopped | complete
         # ⚠ THE SUPERVISION STAND-DOWN'S LATCH (2026-11-02, HONOLULU). Set when THIS CONSOLE took the way off
-        # because no browser tab was supervising an armed running boat; cleared only by a Start that carries the
-        # operator's release, or by a Stop / E-STOP / disarm. It exists because "we never auto-resume" (line 34)
-        # has to be true of a returning PAGE too: the page that comes back after a crash must not start her
-        # before the operator has seen why she stopped. Published in state() so the page can say so on the chart.
-        self.supervisor_held = False
-        self.supervisor_held_t = None
-        self.supervisor_held_why = ""
+        # because no browser tab was supervising an armed running boat. It ends with that pause: a Start that
+        # carries the operator's release resumes her, and anything else that takes the run out of "paused" - a
+        # Stop, an E-STOP, a disarm, a Reset, a lost link, a new route - has taken the run away (`run`'s setter,
+        # above). It exists because "we never auto-resume" (line 34) has to be true of a returning PAGE too: the
+        # page that comes back after a crash must not start her before the operator has seen why she stopped.
+        # Published in state() so the page can say so on the chart. Read as supervisor_held, _t and _why.
+        self._sup_hold = None
         # ⚠ THE LIST WAS STALE: `escape` has been a behavior since the guard was given the
         # helm, and `/api/cmd/escape` sets it (see the escape route). A comment that omits the
         # one behavior the CONSOLE commands on its own authority is the one worth having.
@@ -14078,6 +14122,7 @@ class Engine:
             # abandon the run - and a gate keyed on a flag those six do not clear refuses a Start the operator is
             # entitled to the first one of them I missed. The stand-down IS a pause; the moment she is anything
             # else, every one of those paths has already taken the run away and there is nothing to refuse.
+            # (2027-01-01: the latch itself ends there now, in `run`'s setter, so this key is the second belt.)
             self._require(not (self.supervisor_held and self.run == "paused") or release,
                           self.SUPERVISOR_HELD_REFUSAL)
             # ⚠ A RESUME IS THE SAME RUN, AND KEEPS ITS NAME (review #8). Every Start used to rename
@@ -14091,10 +14136,10 @@ class Engine:
             if self.run == "running" and not link.plan_staged:
                 self.note = "Already running - Start changes nothing (Pause or Stop first, or upload a new plan)."
                 return
-            # ⚠ SPENT ON EVERY START THAT GETS THROUGH, released or not, so the latch can never go stale. The gate
-            # above is keyed on `run == "paused"`, so a Start after a Stop passes it without a release - and a flag
-            # left set there would refuse the operator's NEXT ordinary pause-and-continue for no reason at all.
-            self._clear_supervisor_hold()
+            # ⚠ THE LATCH IS SPENT BY THE START THAT GETS THROUGH, AND BY NO OTHER (2027-01-01). It was cleared here,
+            # before the link was asked, so a released Start that the link refused left her paused with nothing
+            # holding the pause. It ends one line below the link's answer now, where the run stops being paused
+            # (`run`'s setter). tests/supervision_standdown.py 15i.
             link.start()
             self.run = "running"
             self._commanded()
@@ -14573,9 +14618,7 @@ class Engine:
                 link.pause()
             self.run = "paused"
             if supervisor_held:
-                self.supervisor_held = True
-                self.supervisor_held_t = time.time()
-                self.supervisor_held_why = why or ""
+                self._sup_hold = (time.time(), why or "")    # when and why, as one value (see `run`)
             self._commanded()
             self.note = why or "Paused (next waypoint held)."
         self._push_state()
@@ -14595,14 +14638,8 @@ class Engine:
                     "behavior": self.behavior, "run": self.run, "run_seq": self.run_seq,
                     "staged": bool(link is not None and getattr(link, "plan_staged", False))}
 
-    def _clear_supervisor_hold(self):
-        """Called under the lock by every path that abandons or re-authorizes the run. The latch is NOT a
-        second E-STOP: a Stop, an E-STOP or a disarm has already taken the run away, so holding it after
-        them would only refuse the operator a Start she is entitled to."""
-        self.supervisor_held = False
-        self.supervisor_held_t = None
-        self.supervisor_held_why = ""
-
+    # (The stand-down's latch is not cleared by a method of its own any more: it ends where the run stops being
+    #  paused, in `run`'s setter, so a Stop, an E-STOP or a disarm below needs no line for it.)
     def stop(self):
         with self._lock:
             link = self._link
@@ -15174,6 +15211,11 @@ class Engine:
         self.link = self.LINK_OK
 
     # -- state snapshot for SSE ------------------------------------------- #
+    def _held_frame(self):
+        """The frame's `supervisor_held`: {t, why, paused} while a stand-down holds the paused run, else None."""
+        held = self._sup_hold                # read ONCE: state() is not built under the lock
+        return None if held is None else {"t": held[0], "why": held[1], "paused": True}
+
     def _autonomy_label(self):
         if self.link == self.LINK_LOST:
             return "failsafe"
@@ -15291,8 +15333,10 @@ class Engine:
             # is deliberately not painted on the chart page (see its own comment there), so a stand-down whose only
             # output was `note` would leave the operator looking at a paused boat with no reason given. Published
             # as its own field for the page to raise as a standing alert, the way the AIS stall is.
-            "supervisor_held": ({"t": self.supervisor_held_t, "why": self.supervisor_held_why,
-                                 "paused": self.run == "paused"} if self.supervisor_held else None),
+            # ⚠ ONE READ (2027-01-01): when and why are one value, so no frame carries half a stand-down. And
+            # `paused` is always true now: the latch ends with the pause (`run`'s setter). The key stays for the
+            # page, which also has words for a console from before this, whose latch outlived the pause.
+            "supervisor_held": self._held_frame(),
             # Two DIFFERENT things, deliberately both published:
             #   completion      - the operator's END-OF-PLAN SETTING (the mission store).
             #                     The command-bar selector and the end-of-plan RTH chain

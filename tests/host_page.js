@@ -11,6 +11,8 @@
 //   * AT A WAKE (`asleep` new, known by its `from`), ONE banner: in place of the page's own stall or tab-asleep banner for
 //     the same event, whichever is heard of first, and a history note under an alarm - the stand-down's SUPERVISION LOST,
 //     whose words now name the sleep themselves;
+//   * AT THE STAND-DOWN'S END (7d-7g, 2027-01-01), when the frame stops carrying it, the alert comes down and ONE note
+//     says how: released when the run that was held is running again, ended with the run it held otherwise;
 //   * and the supervising chart page holds a Screen Wake Lock while a run is in progress: asked again when the page is
 //     shown again, let go when the run ends, never on the read-only port, silent where the browser has none.
 // DRIVEN: the page's own hostCheck and its helpers, the wake-lock tick, supHeldSay, stallWatch, supervisorSlept, the
@@ -48,6 +50,16 @@
 //     the other PC, "so no browser tab ...", the old words (9)                                   -> 7, 7b
 //   * one event, one banner: the stall watch's and the tab-sleep watch's guards, onFrame (3)    -> 6b, 6c, 10, rec_pill 8
 // The 54 of playback are caught by tests/playback_mission.js 8b-8g and tests/playback_cards.js 6 (the list is theirs).
+//
+// THE STAND-DOWN'S END, PROVEN BY MUTATION (2027-01-01): 10 mutants of supHeldSay and supHeldOver on a sidecar copy
+// of the page, 10 killed by a named check, none only by a crash:
+//   * every ending said as released (the page's one sentence before this)                       -> 7e
+//   * every ending said as ended with its run                                                   -> 7d
+//   * the run's number not asked (a new route reads as a Continue), its state not asked (2)     -> 7e
+//   * the held run's number never kept                                                          -> 7d
+//   * the banner left up, no note, a note on every frame after (3)                              -> 7d, 7e
+//   * a page that never saw the stand-down saying its end                                       -> 7, 7d, 7e, 7f
+//   * the not-paused words dropped, so Continue is named for a boat that is not paused          -> 7g
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT; the functions are evaluated strict here.
 
@@ -94,7 +106,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 // ── one chart page ────────────────────────────────────────────────────────────────────────────────────────────────────
 const FUNCS = ["hostBlock", "hostPc", "hostDur", "hostSpan", "hostWakeWords", "hostAwakeWords", "hostBatteryWords",
   "hostArmWords", "hostBar", "hostSleepCovers", "hostCheck", "wakeLockWanted", "wakeLockTick", "wakeLockShown",
-  "supHeldCause", "supHeldSay", "supervising", "showBanner", "takeDownBanner", "swapBanner", "sayUnlessAlarm", "flashNote",
+  "supHeldCause", "supHeldSay", "supHeldOver", "supervising", "showBanner", "takeDownBanner", "swapBanner", "sayUnlessAlarm", "flashNote",
   "alertCardTidy", "clockHMS", "stallWatch", "supervisorSlept"];
 const SURFACES = ["guardBar", "trafficBar", "guardOffBar", "lockBar", "awakeBar", "batteryBar", "recBar", "encbanner", "note"];
 const T = 1790300000;                          // when the PC went to sleep (epoch seconds)
@@ -494,6 +506,52 @@ const UNWATCHED = ", and no clearance guard or speed governor watched her meanwh
               && !!downFn && /"SUPERVISION LOST - the way is off and the plan is held\. %s browser tab has supervised/.test(downFn[0])
               && /\(host_gap_cause\(gap\) \+ ": no"\) if named else "No"/.test(downFn[0]),
         () => "host_gap_cause " + (causeFn ? "found" : "MISSING") + ", _take_the_way_off " + (downFn ? "found" : "MISSING"));
+
+  // ── 7d-7g. THE STAND-DOWN'S END (2027-01-01) ──────────────────────────────────────────────────────────────────────
+  // The console ends its latch with the pause it is about (Engine.run's setter), so the alert comes down on the frame
+  // after a Stop, an E-STOP, a disarm, a Reset, a lost link or a new route, as it does after a Continue. The note says
+  // which of the two it was: the same run running again was RELEASED, and anything else ended with its run.
+  const RELEASED = "Supervision is back and the stand-down is released.";
+  const ENDED = "The supervision stand-down ended with the run it held.";
+  const ended = (after) => {
+    const W = page();
+    W.frame(fr(true, blk(), { run: "paused", run_seq: 7, supervisor_held: held(null) }));
+    const up = W.banner().indexOf("⚠⚠ SUPERVISION LOST — ") === 0;
+    W.frame(fr(true, blk(), Object.assign({ run_seq: 7 }, after)));
+    W.frame(fr(true, blk(), Object.assign({ run_seq: 7 }, after)));           // and the frame after says nothing more
+    return { up, banner: W.banner(), notes: W.notes.slice(), inHistory: W.history.filter(([k]) => k === "note").map(([, l]) => l) };
+  };
+  const one = (r, words) => r.up && r.banner === "" && r.notes.length === 1 && r.notes[0] === words
+                            && r.inHistory.length === 1 && r.inHistory[0] === words;
+  const cont = ended({ run: "running" });
+  check("7d. a CONTINUE - the run that was held, running again - takes SUPERVISION LOST down and says it was released, "
+        + "once, in the history too",
+        () => one(cont, RELEASED), () => JSON.stringify(cont));
+  const stopd = ended({ run: "stopped" }), idled = ended({ armed: false, run: "idle" }),
+        routed = ended({ run: "running", run_seq: 8, behavior: "goto" });
+  check("7e. a STOP (stopped), an E-STOP, a disarm or a Reset (idle) and a NEW ROUTE (running, but another run) each "
+        + "take it down as well, and the note does not call a stopped boat released: it ended with the run it held",
+        () => one(stopd, ENDED) && one(idled, ENDED) && one(routed, ENDED),
+        () => JSON.stringify({ stopd, idled, routed }));
+  const W7 = page();
+  W7.frame(fr(true, blk(), { run: "paused", run_seq: 7, supervisor_held: held(null) }));
+  W7.frame(fr(true, blk(), { run: "paused", run_seq: 7, supervisor_held: held(null) }));
+  const standing = [W7.banner().indexOf("⚠⚠ SUPERVISION LOST — ") === 0, W7.notes.length];
+  const fresh = page();
+  fresh.frame(fr(true, blk(), { run: "stopped", run_seq: 7 }));
+  check("7f. while the latch stands the banner stands and nothing is noted; and a page that never saw the stand-down "
+        + "says nothing of its end",
+        () => standing[0] === true && standing[1] === 0 && fresh.banner() === "" && fresh.notes.length === 0,
+        () => JSON.stringify({ standing, fresh: [fresh.banner(), fresh.notes] }));
+  const elder = page();
+  elder.frame(fr(true, blk(), { run: "stopped", run_seq: 7, supervisor_held: { t: T + 61, why: WHY(null), paused: false } }));
+  check("7g. a console from before this, still running, whose latch outlived the pause: the banner does not tell the "
+        + "operator to press Continue for a boat that is not paused",
+        () => elder.banner() === "⚠⚠ SUPERVISION LOST — this console took the way off at " + hms(T + 61)
+              + " because no browser tab was supervising her: the clearance guard and the speed governor run in the page, "
+              + "and neither was running anywhere. The plan and her place in it are held. She is no longer paused, so "
+              + "Continue is not what she needs; command her from here.",
+        () => elder.banner().slice(-120));
 
   // ── 8. THIS PC, OR THE CONSOLE'S PC ───────────────────────────────────────────────────────────────────────────────────
   const names = ["localhost", "127.0.0.1", "127.4.5.6", "[::1]", "asv.localhost", "192.168.1.20", "survey-pc", "localhost.example.org", ""]

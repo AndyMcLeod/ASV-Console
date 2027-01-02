@@ -62,6 +62,8 @@ Within a group the order is the sure and the small before the large.
 
 State is one of: open, in hand, landed (with its commit), struck off (with why), or waits (with what for).
 
+Items 48 and 49 were added on 2027-01-01. Both were found while item 2 was built.
+
 ### A. Critical: misled, unguarded, or planned through a keep-out
 
 1. **Water the AIS feed does not hear reads as a clear sea.** Open Waters hears only where its receivers are. Until
@@ -80,7 +82,9 @@ State is one of: open, in hand, landed (with its commit), struck off (with why),
 2. **A supervision stand-down outlives a Stop and a Reset.** `Engine._clear_supervisor_hold` is called by Start
    alone, so the frame carries `supervisor_held` after the run it stood down is gone, and the page puts SUPERVISION
    LOST back over whatever else is said. Done is: the latch ends with the run it stood down, while a paused run that
-   was stood down still refuses Start until it is released. State: open.
+   was stood down still refuses Start until it is released. Built: the run's own setter ends the latch whenever the
+   run becomes anything but paused, and the page's note says whether she was released or the run was ended. State:
+   landed 2027-01-01.
 3. **A keep-out shape with a corner that is not a number is taken as clear water.** Suspected on 2026-11-29 and never
    shown. `buildKeepouts` makes each ring with no check of its corners, and every comparison with a value that is not
    a number is false, so such a ring would block nothing. Done is: shown on a check; then such a shape is never read as
@@ -188,6 +192,15 @@ Each is built on the recommendation beside it unless he says otherwise.
 38. **The feeds that are left.** aisstream's service said it would close on 2026-12-31: is its source taken out?
     The Digitraffic feed shows no publisher's credit and its reports' own times are not read. State: waits for his
     word on the first; the second is open.
+48. **An order that is not a Start is taken while she is stood down.** Only a Start asks for the stand-down's
+    release. The page's low-fuel return is such an order: a page that comes back sends her home at the RTH point
+    with nobody having looked at the water. The operations manual says so since item 2. Recommended: the low-fuel
+    return is kept, because a boat left paused until her tank is empty is worse, and its banner says that she had
+    been stood down. State: open.
+49. **The stand-down's words name a control the page does not have.** The alert says "press Continue", the
+    console's refusal says "press CONTINUE THE SURVEY on the SUPERVISION LOST alert", and the manual says Press
+    Continue. The page's control reads Resume (the Pause button while she is paused), and Start releases it too.
+    Recommended: the alert, the refusal and the manual say Resume. State: open.
 
 ### H. Notes that earlier handoffs left
 

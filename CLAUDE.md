@@ -485,10 +485,6 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   is shown, charged and not judged. What she sailed on is recorded after the command (`passageWxSailed`): a quiet
   recorder keeps nothing the page posts before it (`tests/passage_wx.js`, `tests/wx_along.py`, `tests/wx_forecast.py`
   16-17, `tests/plan_save.js` 5b4).
-- **2026-12-29, seen on a live page and not fixed: a supervision stand-down outlives a Stop and a Reset.**
-  `Engine._clear_supervisor_hold` is called by `start` alone, so after a stand-down a Stop, a Reset, a Go-To or a Sail
-  passage leaves `supervisor_held` on the frame, and the page puts its SUPERVISION LOST banner back on every frame,
-  over whatever else is said. A task of its own.
 - **2026-12-29: the console's own files are looked at off the telemetry loop, and a loop that stands still says where**
   (the operator: "Look into it", then "Build it"; `f6f2544`, merged to master from `fix/loop-build-look` at his word).
   Three recordings
@@ -591,12 +587,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/layer_worker.js` 1 and 4, `tests/enc_cache.js` 11b).
 - **2027-01-01: the outstanding items, reviewed and put in order** (the operator: "Review your response and generate a
   plan to address all these issues one at a time with commit, merge push. Go for critical first. Then iterate.").
-  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items, the critical first, each with its State, which the
-  commit that lands the item changes.** His word there is the word to merge and push each of its items as it passes the
-  hook, and it covers nothing else. What deletes, posts in his name or reads what is his still waits for him (the
-  plan's section 7). **Checked that day: Open Waters no longer relays AISHub's list.** Portsmouth Harbor, Delaware Bay
-  and Lake Erie show no vessel where Boston Harbor shows 25, and with the heartbeat box such water reads as a clear
-  sea. That is the plan's item 1.
+  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items then, 49 since item 2 found two more, the critical
+  first, each with its State, which the commit that lands the item changes.** His word there is the word to merge and
+  push each of its items as it passes the hook, and it covers nothing else. What deletes, posts in his name or reads
+  what is his still waits for him (the plan's section 7). **Checked that day: Open Waters no longer relays AISHub's
+  list.** Portsmouth Harbor, Delaware Bay and Lake Erie show no vessel where Boston Harbor shows 25, and with the
+  heartbeat box such water reads as a clear sea. That is the plan's item 1.
 - **2027-01-01: her own water not heard is said** (item 1 of the plan of 2027-01-01; `754aebf`, merged to master at the
   operator's word for that plan). A feed of shore receivers hears only where a receiver is, and with the heartbeat such water read
   as a live feed over a clear sea, the guard reading clear. The service serves how long each source has been hearing
@@ -609,6 +605,18 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   read this way since Open Waters stopped relaying AISHub's list; the cure is a receiver of his own (`--ais-nmea`).
   **A suite that lifts `trafficSay` or `renderAisTable` into a world of its own names `aisUnheard` and `aisHereSay`
   there** (`tests/ais_heard.py`, `tests/ais_stall.js` 11-11i).
+- **2027-01-01: a supervision stand-down ends with the run it held** (item 2 of the plan of 2027-01-01; merged to
+  master at the operator's word for that plan). A Start alone cleared the stand-down's latch, so a Stop, an E-STOP, a
+  disarm, a Reset, a lost link or a new order left `supervisor_held` on the frame, and the page put SUPERVISION LOST
+  back on every frame over whatever else it said. `Engine.run` is a property now, and its setter ends the latch
+  whenever the run becomes anything but "paused". **A line that writes `_run_state` anywhere but that setter goes
+  round the rule** (`tests/supervision_standdown.py` 15k counts them). The latch is one value (`_sup_hold`, set in
+  `pause()` alone, read once by `_held_frame`), and a released Start the link refuses spends nothing. The page's note
+  says released when the run that was held is running again, and ended with the run it held otherwise
+  (`supHeldOver`; `tests/supervision_standdown.py` 15-15k, `tests/run_link_control.py` 15c2, 15c3, 18b-18d,
+  `tests/host_page.js` 7d-7g). **Not changed, and his to decide** (the plan's items 48 and 49): an order that is not
+  a Start is taken while she is stood down, the page's low-fuel return included; and the stand-down's words say
+  "press Continue" where the page's control reads Resume.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
   sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
