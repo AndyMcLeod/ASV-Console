@@ -234,6 +234,35 @@ console.log("The page records what each decision was made against:");
                 && m0.not_noaa_enc === false && JSON.stringify(m0.world) === "[]",
           () => JSON.stringify(R));
   }
+  // 2d (2027-01-01): what the chart read held that could not be read whole (keepouts.js readableFeatures, `damaged`)
+  {
+    const Q = world();
+    Q.W.logNogoModel();                                          // a builder that gave no count
+    Q.nogo.ko = { ...Q.nogo.ko, damaged: { shapes: 2, lost: 1, corners: 3, keepouts: 1, at: [
+      { role: "land", cls: "Land_Area", shapes: 1, lost: 0, lat: 21.3000004, lon: -157.8800004 },
+      { role: "sounding", cls: "Sounding_point", shapes: 1, lost: 1, lat: null, lon: null }] } };
+    Q.W.logNogoModel(); Q.W.logNogoModel();
+    // the same shapes with one fewer a keep-out (a class switched off), then with none lost: each is another model
+    Q.nogo.ko = { ...Q.nogo.ko, damaged: { ...Q.nogo.ko.damaged, keepouts: 0 } };
+    Q.W.logNogoModel(); Q.W.logNogoModel();
+    Q.nogo.ko = { ...Q.nogo.ko, damaged: { ...Q.nogo.ko.damaged, lost: 0 } };
+    Q.W.logNogoModel(); Q.W.logNogoModel();
+    Q.nogo.ko = { ...Q.nogo.ko, damaged: { shapes: 0, lost: 0, corners: 0, keepouts: 0, at: [] } };
+    Q.W.logNogoModel(); Q.W.logNogoModel();
+    const D = of(Q.posts, "model").map((p) => p.body.data.damaged);
+    const AT2D = [{ role: "land", cls: "Land_Area", lost: 0, lat: 21.3, lon: -157.88 },
+                  { role: "sounding", cls: "Sounding_point", lost: 1, lat: null, lon: null }];
+    check("2d. ... and WHAT OF THE CHART COULD NOT BE READ WHOLE: the shapes, the ones nothing is left of, the corners, how many "
+          + "were keep-outs, and where the first few are, rounded - null from a builder that gave no count; damage that appears, "
+          + "a change in how much of it is a keep-out or is lost, and damage that clears, is each a post of its own, and the "
+          + "same damage again is none",
+          () => D.length === 5 && D[0] === null
+                && JSON.stringify(D[1]) === JSON.stringify({ shapes: 2, lost: 1, corners: 3, keepouts: 1, at: AT2D })
+                && JSON.stringify(D[2]) === JSON.stringify({ shapes: 2, lost: 1, corners: 3, keepouts: 0, at: AT2D })
+                && JSON.stringify(D[3]) === JSON.stringify({ shapes: 2, lost: 0, corners: 3, keepouts: 0, at: AT2D })
+                && JSON.stringify(D[4]) === JSON.stringify({ shapes: 0, lost: 0, corners: 0, keepouts: 0, at: [] }),
+          () => JSON.stringify(D));
+  }
   // the other things that change WHICH model the guard holds without a rebuild of the extract
   const n0 = of(posts, "model").length;
   W.set.lockWaiver({ id: "w7", keys: new Set(["a", "b"]) });   W.logNogoModel();   // a lock transit waives its walls

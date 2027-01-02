@@ -465,6 +465,11 @@ function featuresBboxRef() { return { lat: 38.7896, lon: -75.1609 }; }
 function setTip(el, text){ if(el) el.title = text; }
 function render() {}
 function showBanner(t) { banners.push(t); }
+// ... and a banner of its own that a later read takes down (damagedNotice, 2027-01-01): recorded, by its pattern.
+// fmtLL is what the damage's words place it with - the real one.
+var takenDown = [];
+function takeDownBanner(re) { takenDown.push(re); }
+const { fmtLL } = require("../static/js/units.js");
 // The row element records EVERY paint, so the test can assert both what was shown during
 // the fetch and what the operator is left with afterwards.
 var ROW = { title: "", className: "", _t: "--" };
@@ -475,8 +480,14 @@ var FAKE = { "#v_nogo": ROW,
              "#nogoBtn": { classList: { toggle() {} }, disabled: false },
              "#chrtBtn": { classList: { add() {} } } };
 function $(sel) { return FAKE[sel] || null; }
-function buildKeepouts() { return { polys: [{ kind: "land" }], lines: [],
-                                    points: [{ kind: "a charted hazard" }] }; }
+// WHAT THE BUILDER SAYS IT COULD NOT READ WHOLE (2027-01-01; keepouts.js readableFeatures, `damaged`). null: a builder
+// that gave no count, which is every check before 40. KO_EMPTY: a model that built NOTHING from one feature that
+// should be a keep-out (`classed`), which rebuildNogo does not trust and does not put in force (40e).
+var KO_DAMAGED = null, KO_EMPTY = false;
+function buildKeepouts() { return { polys: KO_EMPTY ? [] : [{ kind: "land" }], lines: [],
+                                    points: KO_EMPTY ? [] : [{ kind: "a charted hazard" }],
+                                    ...(KO_EMPTY ? { classed: 1 } : {}),
+                                    ...(KO_DAMAGED ? { damaged: KO_DAMAGED } : {}) }; }
 // (deep water first's margin layer, hung beside the model by rebuildNogo, 2026-10-12 - tests/deep_first.js is its suite)
 function buildMargin() { return { polys: [], lines: [], points: [] }; }
 var FETCH = null;
@@ -538,6 +549,9 @@ eval("const NOGO_QUEUE_MAX_MS = " + NOGO_QUEUE_MAX_MS + ";" + "\n" +
      // rebuildNogo builds from modelFeatures since 2026-10-18 (less a waived lock's gates - tests/lock_transit.js): the real one
      "var lockWaiver = null; function lockFeatureKey(f){ return String(f); }" + "\n" + grab("modelFeatures") + "\n" +
      // (rebuildNogo records what it folded - inkFoldNow, 2026-11-14: a read that changes nothing rebuilds nothing)
+     // (what a chart read could not read whole, said by rebuildNogo and on the row - 2027-01-01: the page's own)
+     grab("damagedSay") + "\n" + H.match(/^const DAMAGED_BANNER = [^;\n]*;/m)[0] + "\n" +
+     H.match(/^let damagedSaid = [^;\n]*;/m)[0] + "\n" + grab("damagedNotice") + "\n" +
      grab("foldChartInk") + "\n" + grab("inkFoldNow") + "\n" + grab("rebuildNogo") + "\n" + grab("nogoStatus") + "\n" +
      grab("updateNogoUI") + "\n" + grab("refreshNogo") + "\n" +
      // a read given up is logged with its bound (encReadMs, 2026-11-16) - the page's own, and its constants READ from the page;
@@ -605,6 +619,84 @@ async function drive(fetchResult) {
   check("38. THE BANNER a chart read ends with says NOT A NOAA ENC and whose it is - and says neither of NOAA's",
         /Nogo established/.test(bNL) && bNL.endsWith(sourceSay([NL38])) && /Nogo established/.test(bUS) && !/NOT A NOAA/.test(bUS),
         JSON.stringify([bNL.slice(0, 60), bUS.slice(-60)]));
+
+  // 40-40c. A CHART READ THAT WAS NOT WHOLE IS SAID (2027-01-01). keepouts.js counts what it could not read whole
+  // (`damaged`, readableFeatures) and tests/damaged_shapes.js holds that count and the words. Here the page's own
+  // rebuildNogo, updateNogoUI and nogoReadout run over a builder that says what it met (KO_DAMAGED, above).
+  const HURT = { shapes: 2, lost: 1, corners: 3, keepouts: 1,
+                 at: [{ role: "land", cls: "Land_Area", shapes: 1, lost: 0, lat: 38.79, lon: -75.16 }] };
+  const dmgBanners = () => banners.filter((b) => /^⚠ CHART DAMAGED/.test(b));
+  const lastOf = (list) => list[list.length - 1] || "";
+  KO_DAMAGED = HURT; takenDown = [];
+  const dmg1 = await drive(() => ({ band: "enc_5" }));
+  const dmgB1 = dmgBanners(), dmgAll1 = banners.slice(), dmgNote1 = nogo.note, dmgRow1 = { cls: ROW.className, title: ROW.title };
+  const dmg2 = await drive(() => ({ band: "enc_5" }));             // the same damage, read again
+  const dmgB2 = dmgBanners(), dmgLast2 = lastOf(banners), dmgDown2 = takenDown.length;
+  KO_DAMAGED = { shapes: 1, lost: 0, corners: 1, keepouts: 0, at: [] };   // damage, none of it a keep-out
+  const dmg3 = await drive(() => ({ band: "enc_5" }));
+  const dmgB3 = dmgBanners(), dmgDown3 = takenDown.slice(), dmgRow3 = { cls: ROW.className, title: ROW.title };
+  KO_DAMAGED = null;
+  const dmg4 = await drive(() => ({ band: "enc_5" }));
+  check("40. A CHART READ THAT WAS NOT WHOLE is on the Nogo row: DAMAGED after its zones, the row amber, and its tip says "
+        + "how many shapes, how many of them keep-outs, and where the first is",
+        dmg1.last === "2 zones · floor 2.3 m · DAMAGED" && /warn/.test(dmgRow1.cls)
+          && /DAMAGED CHART: 2 charted shape\(s\) could not be read whole/.test(dmgRow1.title)
+          && /1 of them keep-out\(s\)/.test(dmgRow1.title) && /The first is near 38\.79000° N {2}75\.16000° W/.test(dmgRow1.title),
+        JSON.stringify([dmg1.last, dmgRow1.cls, dmgRow1.title.slice(-330)]));
+  check("40b. ... in the model's note, and ONCE on the banner: the same damage read again raises no second one",
+        / · CHART DAMAGED: 2 shape\(s\) not read whole, 1 of them keep-out\(s\)/.test(dmgNote1) && dmgB1.length === 1
+          && /check the chart by eye before she goes near it\.$/.test(dmgB1[0]) && dmgB2.length === 0 && dmgDown2 === 0
+          && dmg2.last === dmg1.last,
+        JSON.stringify([dmgNote1.slice(-90), dmgB1.length, dmgB2.length, dmgDown2]));
+  check("40c. ... damage that is no keep-out stays on the row and raises no banner, and the keep-out's banner is taken "
+        + "down by its own words; a read that lands whole says nothing of damage, on the row, in its tip or in the note",
+        dmg3.last === "2 zones · floor 2.3 m · DAMAGED" && /warn/.test(dmgRow3.cls)
+          && /None of them is a keep-out under the rules in force/.test(dmgRow3.title) && dmgB3.length === 0
+          && dmgDown3.length === 1 && dmgDown3[0].test("⚠ CHART DAMAGED — x") && !dmgDown3[0].test("⚠ CHART IMAGE NOT COMPARED — x")
+          && dmg4.last === "2 zones · floor 2.3 m" && !/DAMAGED/.test(ROW.title) && !/CHART DAMAGED/.test(nogo.note)
+          && !/warn/.test(ROW.className) && takenDown.length === 1,
+        JSON.stringify([dmg3.last, dmgRow3.cls, dmgB3.length, dmgDown3.length, dmg4.last, ROW.className, nogo.note.slice(-60)]));
+  // 40d-40e. WHERE IT IS SAID, AND OF WHAT. The banner's slot is ONE, and a chart read raises a banner of its own after
+  // the model is built: said from rebuildNogo there, the damaged chart's banner was gone in the frame that raised it,
+  // and on a first read nothing of it was left standing. The read says it LAST. And it is said of a model in force
+  // alone: over a model that built nothing, NOT established is the graver word (KO_EMPTY, above).
+  check("40d. THE DAMAGE IS THE BANNER LEFT STANDING by the chart read that found it: said LAST, after the read's own "
+        + "banner - which carries it in the model's note - and the same damage read again leaves the read's own standing",
+        lastOf(dmgAll1) === dmgB1[0] && /^Nogo established \(/.test(dmgAll1[dmgAll1.length - 2] || "")
+          && /CHART DAMAGED: 2 shape\(s\) not read whole, 1 of them keep-out\(s\)\)/.test(dmgAll1[dmgAll1.length - 2] || "")
+          && /^Nogo established \(/.test(dmgLast2),
+        JSON.stringify(dmgAll1.slice(-2).map((b) => b.slice(0, 40)).concat(dmgLast2.slice(0, 40))));
+  const down0 = takenDown.length;
+  KO_DAMAGED = HURT; KO_EMPTY = true;                               // a damaged keep-out, and a model that built nothing
+  await drive(() => ({ band: "enc_5" }));
+  const nf1 = { ready: nogo.ready, last: lastOf(banners), dmg: dmgBanners().length, down: takenDown.length - down0 };
+  KO_EMPTY = false;                                                 // in force, the same damage: said, as it had not been
+  await drive(() => ({ band: "enc_5" }));
+  const nf2 = { ready: nogo.ready, last: lastOf(banners), dmg: dmgBanners().length };
+  KO_EMPTY = true;                                                  // out of force again: its banner is taken down
+  await drive(() => ({ band: "enc_5" }));
+  const nf3 = { ready: nogo.ready, last: lastOf(banners), dmg: dmgBanners().length, down: takenDown.length - down0 };
+  KO_EMPTY = false; KO_DAMAGED = null;
+  await drive(() => ({ band: "enc_5" }));                           // a whole read: nothing standing, nothing to say
+  // ... and THE MODEL BUILT AGAIN WITH NO CHART READ (a toggle, a tide step): rebuildNogo says it itself
+  banners = []; const down1 = takenDown.length;
+  KO_DAMAGED = HURT; rebuildNogo(); rebuildNogo();
+  const rb1 = { n: banners.length, last: lastOf(banners), down: takenDown.length - down1 };
+  KO_EMPTY = true; rebuildNogo();
+  const rb2 = { ready: nogo.ready, n: banners.length, down: takenDown.length - down1 };
+  KO_EMPTY = false; rebuildNogo();
+  const rb3 = { ready: nogo.ready, n: banners.length };
+  KO_DAMAGED = null; rebuildNogo();                                 // (left as it was found: nothing damaged, nothing said)
+  check("40e. ... AND OF A MODEL IN FORCE ALONE: over a model that built nothing the read's NOT established stands, the "
+        + "damage in its note, and no damaged banner is raised; in force again it is said; out of force again its banner "
+        + "is taken down. A model built again with no chart read says it itself, once, by the same rule",
+        nf1.ready === false && nf1.dmg === 0 && nf1.down === 0 && /^Nogo NOT established \(NOT trusted/.test(nf1.last)
+          && /CHART DAMAGED: 2 shape\(s\) not read whole, 1 of them keep-out\(s\)\)/.test(nf1.last)
+          && nf2.ready === true && nf2.dmg === 1 && /^⚠ CHART DAMAGED — 2 charted shape/.test(nf2.last)
+          && nf3.ready === false && nf3.dmg === 0 && nf3.down === 1 && /^Nogo NOT established/.test(nf3.last)
+          && rb1.n === 1 && /^⚠ CHART DAMAGED — 2 charted shape/.test(rb1.last) && rb1.down === 0
+          && rb2.ready === false && rb2.n === 1 && rb2.down === 1 && rb3.ready === true && rb3.n === 2,
+        JSON.stringify([nf1, nf2, nf3, rb1, rb2, rb3].map((x) => ({ ...x, last: x.last ? x.last.slice(0, 34) : undefined }))));
 
   const off = await drive(() => ({ band: null }));
   check("13. an extract that returns no coverage lands on the no-chart warning",

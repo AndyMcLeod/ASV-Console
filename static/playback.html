@@ -1429,6 +1429,9 @@ function fmtModel(e){
   if(+e.ink_n) bits.push("+" + e.ink_n + " off the chart image");
   if(+e.skin_gaps) bits.push(e.skin_gaps + " seabed gap(s)");
   if(+e.unread_n) bits.push(e.unread_n + " unread square(s)");
+  // a chart read that was not whole (2027-01-01, the record's `damaged`): the shapes, and how many were keep-outs
+  if(e.damaged && +e.damaged.shapes) bits.push("CHART DAMAGED: " + (+e.damaged.shapes) + " shape(s) not read whole, "
+                                               + (+e.damaged.keepouts || 0) + " of them keep-out(s)");
   if((e.partial || []).length) bits.push("INCOMPLETE: " + e.partial.slice(0, 4).join(", "));
   if((e.stale || []).length) bits.push("stale: " + e.stale.slice(0, 4).join(", "));
   if(e.lock_waiver_id) bits.push("lock waiver " + e.lock_waiver_id);

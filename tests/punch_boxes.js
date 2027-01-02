@@ -341,7 +341,7 @@ const PAGE_FUNCS = ["punchOut", "lateKeeps", "currentPattern", "surveyPattern", 
   "patSourceAll", "patOnlyIdx", "patSourceIdx",
   // THE CHART IN BOXES (2026-12-21), the model's own read beside it, and an area's lines
   "encBbox", "ensureNogoArea", "encSpanRefusal", "encReadMs", "corridorAsk", "corridorReply", "corridorFailure",
-  "punchOwnDrop", "punchOwnNote", "punchNotTrimmed", "punchOwnAskAgain", "punchBoxAsk", "punchChartOwn",
+  "punchOwnDrop", "punchOwnNote", "punchNotTrimmed", "punchOwnAskAgain", "punchBoxAsk", "chartFeatures", "punchChartOwn",
   "untrimmedSurveys", "untrimmedRefusal",
   "clipToPoly", "planRef", "areaRingGrid", "areaHoleGrids", "deferOutlineKo", "deferHighDR", "patUnpunchedRuns", "areaPattern"];
 const PAGE_DECLS = [/^let areaList = null, [^;]*;/m, /^const NO_LEAD = [^;]*;/m, /^const LEAD_GIVE = [^;]*;/m, /^const MAX_SURVEY_LINES = [^;]*;/m,
@@ -390,7 +390,7 @@ function makeWorld(opts) {
     + "const {turnWithRetry, joinBreaches} = T; const {acrossTrackM, bboxContains, ringGrid, segInt, pinp, lerpLL} = GEOM; const {slowLaw, slowLeadM} = CO;\n"
     + "const {channelLaneRoute, channelSpanKeepouts, channelTurnKeepouts, junctionKnot, pruneJunctionKnots,"
     + " regionOrder, routeAround, routePlan} = PS;\n"
-    + "const {blocked, buildKeepouts, firstBlockAlong, legReason, legReasons, effectiveWaterOffset, nogoDR} = C;\n"
+    + "const {blocked, buildKeepouts, firstBlockAlong, legReason, legReasons, effectiveWaterOffset, nogoDR, readableFeatures} = C;\n"
     + "const {surveyEntries, surveyLabel} = SV; const {skinOverHarbour, skinGapFeature} = SK; const {sourceSay} = CS;\n"
     + "const {PUNCH_MAX_BOXES, punchBoxes, mergeBoxFeatures, mergeSquares, linesThrough, widerThanRead, punchReadingSay,"
     + " punchReadingLine, punchOverSay, punchBoxFailedSay, punchPartLine, punchPartSay, untrimmedSay, untrimmedTip, UNTRIMMED_TAG} = PB;\n"

@@ -1836,7 +1836,8 @@ import { zoneDecision, zoneLeadM, zoneRuleTxt, zoneId, zoneApplies, noaaZones, i
          NO_WAKE_DEFAULT_KN, harborKnOf, harborMOf, harborRings, HARBOR_M_DEFAULT, zoneKey } from "/static/js/speedzones.js";
 import { HAZ_UNKNOWN_EXTENT, MARK_TAIL, WATER_FAR_KM, WATER_REMOTE_KM, WATER_STALE_S,
          WRECK_CLEAR_MARGIN_M, airNeedM, blocked, blockedInfo, bufferFloor, buildKeepouts, buildMargin, clearanceM,
-         channelPolys, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, hazPassable, overheadBlocks, trackChans,
+         channelPolys, cornerReadable, depthExcluded, effectiveWaterOffset, firstBlockAlong, hazExtent, hazPassable, overheadBlocks, readableFeatures,
+         trackChans,
          legClear, legCrossesEN, legReason, legReasons, markId, markSystems, nogoDR, nogoKind,
          nogoKindCounts, pairGates, qualityAt, riverChannelRings, snapClearLL, systemCenterline, waterTrust } from "/static/js/chart.js";
 // THE SURVEYS IN THE PLAN (sequenced surveys, phase 1, 2026-10-02): which survey each line and waypoint belongs to,
@@ -12309,7 +12310,9 @@ function nogoModelSig(){
           f ? f.lat + "," + f.lon : "",
           (enc.world || []).map(w => w.band + (w.issued || []).join()).join(),    // whose chart, and which issue (2026-12-14)
           // (whether its read landed whole, and how many features it holds: an empty model's whole story - 2026-12-13)
-          nogo.read ? 1 : 0, Array.isArray(nogo.features) ? nogo.features.length : ""].join("|");
+          nogo.read ? 1 : 0, Array.isArray(nogo.features) ? nogo.features.length : "",
+          // (what it could not read whole, 2027-01-01: a change in it is a change in the model)
+          ko.damaged ? [ko.damaged.shapes, ko.damaged.lost, ko.damaged.keepouts].join(",") : ""].join("|");
 }
 /** The merged chart read's identity: the reads in it, the water not read (2026-12-13: a list - how many, and each one's
  *  box, count and words, so a second refusal in the same words, or an entry dropped, is a change), and whether the model
@@ -12357,6 +12360,13 @@ function logNogoModel(){
         n_polys: (ko.polys || []).length, n_lines: (ko.lines || []).length, n_points: (ko.points || []).length,
         ink_n: nogoInkN(), skin_gaps: nogo.skin && !nogo.skin.refused ? (nogo.skin.gaps || []).length : null,
         unread_n: (nogo.unread || []).length, failed: nogo.failed ? String(nogo.failed.why).slice(0, 200) : null,
+        // WHAT THE CHART READ HELD THAT COULD NOT BE READ WHOLE (2027-01-01, keepouts.js readableFeatures): the shapes,
+        // the ones nothing is left of, the corners, how many were keep-outs, and where the first few are. null: a
+        // builder that gave no count.
+        damaged: ko.damaged ? {shapes: recNum(ko.damaged.shapes, 0), lost: recNum(ko.damaged.lost, 0),
+                               corners: recNum(ko.damaged.corners, 0), keepouts: recNum(ko.damaged.keepouts, 0),
+                               at: (ko.damaged.at || []).slice(0, 5).map(a => ({role: a.role || null, cls: a.cls || null,
+                                 lost: recNum(a.lost, 0), lat: recNum(a.lat, 6), lon: recNum(a.lon, 6)}))} : null,
         partial: (enc.partial || []).slice(0, 40), stale: (enc.stale || []).slice(0, 10).map(s => String(s).slice(0, 200)),
         lock_waiver_id: lockWaiver ? lockWaiver.id : null,
         frame_origin: f ? {lat: recNum(f.lat, 6), lon: recNum(f.lon, 6)} : null,
@@ -18980,7 +18990,7 @@ async function depthSpacingAsk(why){
         if(!resp.ok) fail = "the chart read failed (the console answered " + resp.status + ")";
         else {
           const d = await resp.json();
-          feats = (d && Array.isArray(d.features)) ? d.features : [];
+          feats = chartFeatures(d && d.features);
           unread = ((d && d.unread) || []).length + ((d && d.unread_failed) || []).length;
         }
       }catch(e){
@@ -19172,7 +19182,7 @@ async function dirShortestAsk(why, again){
         const resp = await fetch(`/api/enc?bbox=${W.toFixed(5)},${S.toFixed(5)},${E.toFixed(5)},${N.toFixed(5)}&min_depth=${depthWindow.min}`,
                                  {signal: ender.signal});
         if(!resp.ok) chartWhy = "the console answered " + resp.status;
-        else { const d = await resp.json(); features = (d && Array.isArray(d.features)) ? d.features : []; }
+        else { const d = await resp.json(); features = chartFeatures(d && d.features); }
       }catch(e){
         chartWhy = e && e.name === "AbortError" ? "no answer in " + Math.round(waitMs / 60000) + " min" : String((e && e.message) || e);
       }finally{ clearTimeout(timer); if(dirFindAbort === ender) dirFindAbort = null; }
@@ -21188,6 +21198,18 @@ function encReadMs(b){
   const d = ENC_READ_TILE_DEG, n = (lo, hi) => Math.max(1, Math.floor(hi / d - 1e-12) - Math.floor(lo / d) + 1);
   return Math.max(ENC_READ_MIN_MS, n(b.W, b.E) * n(b.S, b.N) * ENC_READ_TILE_MS);
 }
+/** A CHART REPLY'S FEATURES, AS THE PAGE TAKES THEM (2027-01-01; keepouts.js readableFeatures): made readable ONCE, here,
+ *  where they enter. Every reader after this - the drawing, the seabed walk, the depth under a point, the zones, the
+ *  locks, the model - is handed corners that are two numbers on the Earth. Seen on a live page before this: ONE corner
+ *  written [null, null] threw in the chart's drawing on every telemetry frame, the page said CONSOLE FAULT, and no
+ *  frame was processed after it. A damaged feature is replaced by its mended copy: the list keeps its length and its
+ *  order, as the chart worker's does (skin_worker.js), so the two still count alike. The model built from this list
+ *  knows each mended feature again, covers what it lost and counts it (keepouts.js MENDED). A `features` that is no
+ *  list is an empty one, as it was.
+ *  ⚠ EVERY PLACE THAT TAKES `features` OFF A CHART REPLY GOES THROUGH HERE: tests/damaged_shapes.js 7 counts them. */
+function chartFeatures(list){
+  return readableFeatures(Array.isArray(list) ? list : []).feats;
+}
 /** THE CHART OVER `b`, READ (refreshNogo): the console's answer, written to `sea.enc` - or null when there is none to take,
  *  and then `note.why` says why (corridorAsk), and `note.gone` that `gone()` withdrew it. */
 async function fetchENCBbox(b, minDepth, note, gone){
@@ -21218,7 +21240,7 @@ async function fetchENCBbox(b, minDepth, note, gone){
   // The chart's AGE and its older copies (2026-10-12): `read_at` the oldest tile's read (epoch s), `aged` the tiles past
   // a week (being read again behind the copy served), `stale` why a tile is an older reader's copy; `supplement` the
   // berthing chart where it reaches.
-  sea.enc={features:d.features||[], band:d.band, bands:(d && d.bands) || [], minDepth, partial:(d && d.partial) || [], layered: !!(d && d.layered),
+  sea.enc={features:chartFeatures(d.features), band:d.band, bands:(d && d.bands) || [], minDepth, partial:(d && d.partial) || [], layered: !!(d && d.layered),
            unread: [...sq(d && d.unread, false), ...sq(d && d.unread_failed, true)],
            readAt: (d && typeof d.read_at === "number") ? d.read_at : null, aged: (d && d.aged) || 0,
            agedRiver: (d && d.aged_river) || 0,     // ... of them the river chart's, past a day (2026-11-23)
@@ -21251,7 +21273,12 @@ function clipLine(a, b, ref, ko, buf){
    // fixed 1 m corrected
 function featuresBboxRef(feats){                // ENU reference = centroid of the fetched features' extent
   let s0=1e9,n0=-1e9,w0=1e9,e0=-1e9, any=false;
-  const scan=c=>{ any=true; const lon=c[0],lat=c[1];
+  // ⚠ FROM THE CORNERS THAT READ (2027-01-01, keepouts.js cornerReadable). A null corner compares as 0: one of them,
+  // anywhere in the read, took the south and the east edge of this box to 0, 0, and the model's plane was laid out
+  // from half her latitude - every east-west distance in it about a quarter too long at 43 N, so a 5 m buffer east
+  // of a pier was 3.9 m of water. (typeof-guarded, as logNogoModel is below: suites lift this with no such name.)
+  const reads = typeof cornerReadable === "function" ? cornerReadable : () => true;
+  const scan=c=>{ if(!reads(c)) return; any=true; const lon=c[0],lat=c[1];
     if(lat<s0)s0=lat; if(lat>n0)n0=lat; if(lon<w0)w0=lon; if(lon>e0)e0=lon; };
   for(const f of feats){ const g=f.geometry;
     eachRing(g,r=>r.forEach(scan)); eachPath(g,p=>p.forEach(scan)); eachPoint(g,scan); }
@@ -21292,7 +21319,43 @@ function modelFeatures(){
   const all = nogo.features || sea.enc.features || [];
   return lockWaiver ? all.filter(f => !(lockWaiver.keys.has(lockFeatureKey(f)) || waivedGate(f, lockWaiver.mids))) : all;
 }
-function rebuildNogo(){                         // (re)build the keep-out model from nogo.features + shared config
+/** THE CHART'S DAMAGE, IN WORDS (2027-01-01; keepouts.js readableFeatures). A charted shape with a corner that is not a
+ *  position used to stop being a keep-out, with nothing said. The model now keeps what reads of it, covers each gap in a
+ *  keep-out, and counts what it met (`ko.damaged`); this is what the page says of that count. Null for a chart read whole.
+ *  `k`: the damaged shapes that are keep-outs under the rules in force - the banner speaks for those alone, so a damaged
+ *  depth contour raises no alarm; `note`: the short form, for the model's note; `text`: all of it. */
+function damagedSay(d){
+  if(!d || !(d.shapes > 0)) return null;
+  const n = d.shapes, k = d.keepouts || 0, lost = d.lost || 0;
+  const at = (d.at || []).find(a => a && Number.isFinite(a.lat) && Number.isFinite(a.lon));
+  const text = n + " charted shape(s) could not be read whole: a corner of each is not a position. "
+    + (k ? k + " of them keep-out(s). " : "None of them is a keep-out under the rules in force. ")
+    + "What could be read of each is kept"
+    + (k ? ", and each gap in a keep-out is covered by a circle on the two corners beside it. " : ". ")
+    + (lost ? lost + " had no corner that could be read, and nothing of them is in this model. " : "")
+    + (at ? "The first is near " + fmtLL(at.lat, at.lon) + ". " : "")
+    + (k ? "The water by a damaged keep-out is not known to be clear: check the chart by eye before she goes near it."
+         : "The keep-outs are as the chart gives them.");
+  return {k, lost, note: "CHART DAMAGED: " + n + " shape(s) not read whole, " + k + " of them keep-out(s)", text};
+}
+const DAMAGED_BANNER = "⚠ CHART DAMAGED";
+let damagedSaid = "";
+/** ONE BANNER FOR A DAMAGED KEEP-OUT OF A MODEL IN FORCE, at each change of what is damaged, and taken down when a read
+ *  lands whole. The model is built again at every tide step and every toggle, so the words are the key: said once, not
+ *  at each build. With no model in force it is not said here (its callers hand in null): the row and the read's own
+ *  banner say that, the graver word, and the model's note carries the damage.
+ *  ⚠ A CHART READ SAYS IT LAST. The banner's slot is ONE, and a read raises a banner of its own after the model is
+ *  built: said from rebuildNogo there, this one was taken down in the frame that raised it. So the read builds with
+ *  `later` (rebuildNogo) and asks here after its own banner (refreshNogo): the damage is the banner left standing, and
+ *  the read's own is in the history. */
+function damagedNotice(dmg){
+  const key = dmg && dmg.k ? dmg.text : "";
+  if(key === damagedSaid) return;
+  damagedSaid = key;
+  if(key) showBanner(DAMAGED_BANNER + " — " + key);
+  else takeDownBanner(new RegExp("^" + DAMAGED_BANNER));
+}
+function rebuildNogo(later){                    // (re)build the keep-out model from nogo.features + shared config
   const feats = modelFeatures();                  // less a waived lock's gates (2026-10-18)
   // A FRAME, not a bare point (Andy, 2026-08-20: "use frame"). It still carries lat/lon,
   // so every function below that takes a `ref` keeps working unchanged -- and it now also
@@ -21356,6 +21419,13 @@ function rebuildNogo(){                         // (re)build the keep-out model 
                      + (n > 0 ? ": these zones are the earlier read's" : nogo.ready ? ": this is the earlier read's model, which found "
                                 + "nothing to keep out of" : "")
                      + "; reading it again every " + Math.round(NOGO_RETRY_MS / 1000) + " s while she has a position fix" : "");
+  // ⚠ A CHART READ THAT WAS NOT WHOLE IS SAID (2027-01-01): in the note, on the row (nogoReadout), in the record
+  // (logNogoModel) and, where a keep-out of a model in force is among them, once on the banner - here, unless the
+  // caller is a chart read, which says it after its own banner (`later`; damagedNotice). (typeof-guarded: suites
+  // lift this with neither name.)
+  const dmg = typeof damagedSay === "function" ? damagedSay(nogo.ko.damaged) : null;
+  if(dmg) nogo.note += " · " + dmg.note;
+  if(!later && typeof damagedNotice === "function") damagedNotice(nogo.ready ? dmg : null);
   updateNogoUI();
 }
 // THE MODEL FOLLOWS THE TIDE. buildKeepouts reads sea.waterOffset once, when it runs: depth
@@ -21738,7 +21808,7 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
     // built and every behavior routed off it correctly; only the readout was stuck,
     // which is the worst kind of stale: it says "not ready" about something that is.
     nogo.busy=false;
-    rebuildNogo();
+    rebuildNogo(true);                   // (`true`: a damaged chart is said after this read's own banner, below)
     // AN EMPTY READ THAT WAS NOT WHOLE says what it lacked - rebuildNogo knows only that it was not (2026-12-13)
     if(!nogo.ready && !nogo.read){
       nogo.note = "read NOT whole - no model: " + [unF ? unF + " square(s) whose chart could not be read" : "",
@@ -21765,6 +21835,9 @@ async function refreshNogo(centerLL, bbox, ask){     // extract ENC for the oper
                                                            + " chart's coverage could not be read") + "." : "")
                + (encS.length ? " OLDER CHART IN USE: " + encS[0] : "")
                + ((enc.world || []).length ? " ⚠ " + sourceSay(enc.world) : ""));
+    // ⚠ A DAMAGED KEEP-OUT IS SAID LAST (2027-01-01), so its banner is the one left standing and this read's own is in
+    // the history, as a punch says its unread water last (punchOut). Of a model in force alone (damagedNotice).
+    if(typeof damagedNotice === "function") damagedNotice(nogo.ready ? damagedSay(nogo.ko && nogo.ko.damaged) : null);
     render();
   }catch(e){
     if(keep) keptOn("chart read failed: " + e);
@@ -21963,6 +22036,9 @@ function nogoReadout(){
   const offEnf = [["land", "Land / shore / docks"], ["depth", "Water shallower than floor"], ["haz", "Aids & hazards"]]
     .filter(([k]) => enfNow[k] === false).map(([, w]) => w);
   const lead = n ? n + " zones" : offEnf.length ? "nothing enforced" : "clear — none charted";
+  // A CHART READ THAT WAS NOT WHOLE (2027-01-01, damagedSay): on the row's face, and all of it in the row's tip.
+  const dmg = typeof damagedSay === "function" ? damagedSay(nogo.ko && nogo.ko.damaged) : null;
+  const dmgTxt = dmg ? "\n\nDAMAGED CHART: " + dmg.text : "";
   const said = n ? brk + "."
     : (nogo.features || []).length + " chart feature(s), none of them a keep-out at the " + floor + " floor"
       + (offEnf.length ? " with " + offEnf.join(", ") + " switched OFF: NOTHING of " + (offEnf.length === 1 ? "that class" : "those classes")
@@ -21971,9 +22047,10 @@ function nogoReadout(){
   return {text: lead + " · floor " + floor + (skinN ? " · +" + skinN + " seabed" : "")
                 + (inkN ? " · +" + inkN + " chart" : "") + (wOff ? " · wrecks off" : "") + (un.length ? " · unread" : "")
                 + (abroad.length ? " · " + NOT_NOAA : "")
-                + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : "") + (reTxt ? " · NOT re-read" : ""),
-    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length || reTxt || abroad.length || (!n && offEnf.length)) ? "warn" : "",
-    title: (abroad.length ? sourceSay(abroad) + "\n\n" : "") + "Chart read (ENC band " + band + bandsTxt + "): " + said + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + offTxt + reTxt + why};
+                + (staleL.length ? " · old chart" : "") + (partL.length ? " · incomplete" : "") + (reTxt ? " · NOT re-read" : "")
+                + (dmg ? " · DAMAGED" : ""),
+    cls: (inkN || (sk && sk.refused) || un.length || staleL.length || partL.length || reTxt || abroad.length || (!n && offEnf.length) || dmg) ? "warn" : "",
+    title: (abroad.length ? sourceSay(abroad) + "\n\n" : "") + "Chart read (ENC band " + band + bandsTxt + "): " + said + ageTxt + pastTxt + skinTxt + inkTxt + unTxt + dmgTxt + offTxt + reTxt + why};
 }
 // ── THE NOGO KEY (Andy, 2026-10-18: "Need a NOGO key so the user knows what color is representing what component.") ──
 // One row for each thing the NOGO overlay draws (chartlayers.js NOGO_KEY), its swatch in the overlay's own colors on a
@@ -23800,7 +23877,7 @@ async function passageEndWorld(pts){
   // this tile)" - which was dropped, the refusal naming no cause: the 2026-11-15 review)
   if(d.error || !d.band) return {error: "its chart could not be read" + (d.error ? " (" + d.error + ")" : d.note ? " (" + d.note + ")" : "")};
   if((d.partial || []).length) return {error: "its chart arrived without " + d.partial.join(", ")};
-  const feats = d.features || [];
+  const feats = chartFeatures(d.features);
   const frame = planeFrame(featuresBboxRef(feats) || {lat: mid, lon: (b.W + b.E) / 2});
   const ko = buildKeepouts(frame, nogo.enf, nogoDR(), feats);
   ko.margin = buildMargin(frame, nogo.enf, nogoDR(), feats, undefined, ko);
@@ -27821,7 +27898,7 @@ async function punchChartOwn(ask){
   }
   // ONE CHART: every feature once, the seabed's gaps walked over the whole of it, the unread squares one list
   const sq = (rs, failed) => (rs || []).map(r => ({W: r[0], S: r[1], E: r[2], N: r[3], failed}));
-  const m = mergeBoxFeatures(got.map(d => d.features || []));
+  const m = mergeBoxFeatures(got.map(d => chartFeatures(d.features)));
   const area = {W: plan.boxes[0].W, S: plan.boxes[0].S, E: plan.boxes[n - 1].E, N: plan.boxes[n - 1].N};
   await punchYield();
   const tSkin = Date.now();

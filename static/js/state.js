@@ -165,6 +165,8 @@ export const nogo = {ready:false, busy:false, frame:null, ko:null, band:null, no
             // (passage.js chartFailedRefusal); a sea no chart covers is `ready` false with this null, routed direct
             failed:null,
             read:false};
+// (What a model met that it could not read whole is the model's own, `nogo.ko.damaged` - keepouts.js readableFeatures,
+//  2027-01-01 - and is read there, never kept beside it: a second copy would outlive the model it was counted for.)
 
 // --- live chart state ------------------------------------------------------------------
 // These three ARE reassigned, so they are fields on an object rather than exported bindings

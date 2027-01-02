@@ -80,6 +80,17 @@
  *          `passed`, and deepKeepouts holds as margin water one whose sounding
  *          does not clear the margin too. asv_core keeps every hazard area
  *          whatever its sounding. Covered by tests/area_soundings.js.
+ *      14. A CORNER THAT CANNOT BE READ IS NEVER CLEAR WATER (2027-01-01):
+ *          buildKeepouts and deepKeepouts read every chart corner through
+ *          readableFeatures, and channelPolys, riverSailingLines and
+ *          riverChannelRings the features they take. A shape with a corner
+ *          that is not two numbers on the Earth is kept from the corners that
+ *          read, each gap in a keep-out is covered by a circle on the two
+ *          corners beside it, and the model counts what it met (`damaged`).
+ *          The page and its chart worker read a chart through the same
+ *          function where it arrives, and a feature mended there is known
+ *          again here (MENDED). asv_core makes each ring as it comes.
+ *          Covered by tests/damaged_shapes.js.
  *
  * The fix is covered by tests/clearance_guard.js, which runs in this repo's own
  * pre-commit hook. If it is ever wanted upstream, carry it there as its own
@@ -823,7 +834,7 @@ export function channelPolys(frame, feats, marks) {
     // `charted` (2026-10-03) is what tells a channel the CHART draws from a corridor swept
     // between two buoys below. The Rule 9 lane rides the first by its own polygon
     // (`chartedChannelLane`); the second is still only where a rule applies.
-    eachRing(f.geometry, (rg) => {
+    eachRing(readGeometry(f), (rg) => {       // (each corner read first: readableFeatures)
       const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
       if (ring.length >= 3) chans.push({ ring, bb: bbOf(ring), charted: true, src: f.role });   // src: 'fairway' | 'dredged'
     });
@@ -972,7 +983,7 @@ export function riverSailingLines(frame, feats, take = isRiverLine) {
   const pieces = [], seen = new Set();
   for (const f of feats || []) {
     if (!take(f)) continue;
-    eachPath(f.geometry, (p) => {
+    eachPath(readGeometry(f), (p) => {        // (each corner read first: readableFeatures - a null is not 0, 0)
       const pts = [];
       for (const c of p || []) {
         if (!Array.isArray(c)) continue;             // (a vertex that is not one: the model is built without it)
@@ -1619,6 +1630,192 @@ export function flowBlockAlong(a, b, frame, ko) {
            info: { kind: c.zone ? FLOW_KIND_ZONE : c.orient == null ? FLOW_KIND_UNREAD : FLOW_KIND_AGAINST, type: 'poly', ring: c.ring } };
 }
 
+// ── A CORNER THAT CANNOT BE READ (2027-01-01) ───────────────────────────────────────────────────────────────────────
+//
+// A chart corner is a longitude and a latitude. The model trusted each one as it came, and a ring with ONE corner that
+// is not a number stopped being a keep-out: every comparison with a NaN is false, so the two edges at that corner
+// answered no test, the crossing count lost them, and the MIDDLE of a 100 m island read as clear water with 50 m of
+// room. A `null` is worse in its own way: arithmetic reads it as 0, so a corner that was never written became a corner
+// at 0, 0, the shape a sliver thousands of kilometers long, and the list's grid ran out of memory filing it. Suspected
+// in the review of 2026-11-29 and shown on 2027-01-01 (tests/damaged_shapes.js 1-1f).
+//
+// What is kept of a damaged shape is what the chart still says, and one rule covers what it no longer says:
+//   * the corners that read stay, in their order: a ring of three or more is still a ring, a line of two still a line.
+//     (Every reader of a ring joins its last corner to its first, so a ring that lost its closing corner is closed;)
+//   * A GAP IN A KEEP-OUT IS COVERED by a keep-out of its own kind (GAP_KIND): the circle that has the two corners
+//     beside the gap on its edge. ONE lost corner that was square or blunter lies inside that circle (Thales), which is
+//     a pier's corner and every bend of a coast.
+//     ⚠ IT IS NOT A BOUND. A sharper corner, or several lost in a row on a long thin shape, can reach beyond the
+//     circle, and nothing in the chart says how far. So the model also SAYS what it met, and the page tells the
+//     operator the water by a damaged keep-out is not known to be clear (asv.html damagedSay);
+//   * a shape too short to keep (a ring of fewer than three corners, a line of fewer than two) leaves a dot at each
+//     corner that reads, and a shape with none is LOST: the model holds nothing of it and can only say so;
+//   * a LINE that lost its end has one corner beside the gap and no circle to draw: it is shorter by what was lost;
+//   * THE MODEL SAYS WHAT IT MET: `damaged` counts the shapes, the ones lost, the corners, how many were keep-outs
+//     under the rules in force, and where the first few are.
+// Not judged here: a corner that IS two numbers and is wrong. Nothing in a chart says so.
+/** The kind a gap's cover is refused as. */
+export const GAP_KIND = 'a gap in a charted shape that could not be read whole';
+/** The damaged features a model names, at most: the first it met. */
+export const DAMAGED_AT_MAX = 5;
+
+/** Can this chart corner be read: a longitude and a latitude, both NUMBERS, and a place on the Earth? */
+export function cornerReadable(c) {
+  return Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number'
+    && Math.abs(c[0]) <= 360 && Math.abs(c[1]) <= 90;       // (a NaN fails both comparisons, an infinity the first)
+}
+
+/** One ring (`closed`) or one line of chart corners as it can be read: null when every corner reads - the shape is
+ *  used as it is, and nothing is copied - else {pts, cover, bad}. `pts`: the corners that read, in order, or [] where
+ *  too few are left to keep the shape. `cover`: [a, b] for each gap (the two corners beside it) and [a] for each corner
+ *  left alone. `bad`: the corners that do not read. */
+function readShape(src, closed) {
+  if (!Array.isArray(src)) return { pts: [], cover: [], bad: 1 };
+  let bad = 0;
+  for (const c of src) if (!cornerReadable(c)) bad++;
+  if (!bad) return null;
+  const pts = [], cover = [];
+  let last = null, open = false, lead = false;    // the last corner read; corners lost since it; corners lost before any
+  for (const c of src) {
+    if (!cornerReadable(c)) { if (last) open = true; else lead = true; continue; }
+    if (open) cover.push([last, c]);
+    open = false;
+    pts.push(c);
+    last = c;
+  }
+  // (a ring runs on round its end: the corners lost after the last that reads and before the first are ONE gap, between
+  //  those two. A ring's last corner repeats its first, so where that one alone is lost the circle lies on a whole
+  //  edge: more than is needed, and nothing is guessed. A line's end has one corner beside it and no circle to draw.)
+  if (closed && pts.length > 1 && (open || lead)) cover.push([last, pts[0]]);
+  if (pts.length >= (closed ? 3 : 2)) return { pts, cover, bad };
+  for (const c of pts) cover.push([c]);
+  return { pts: [], cover, bad };
+}
+
+/** The first corner in a geometry's mended coordinates, or null: every corner left in them reads. */
+function firstCorner(x) {
+  if (!Array.isArray(x)) return null;
+  if (typeof x[0] === 'number') return x;
+  for (const y of x) { const c = firstCorner(y); if (c) return c; }
+  return null;
+}
+
+/** Each geometry readableFeatures mended -> what its feature lost, by the mended geometry object itself (see there). */
+const MENDED = new WeakMap();
+
+/**
+ * The chart's features as they can be read.
+ *
+ * @param {Array} feats  features from the chart extract ({role, cls, props, geometry} in lon/lat)
+ * @returns {{feats:Array, hurt:Map, damaged:object}}
+ *   `feats`    the list handed in where every corner of it reads (nothing is copied); else a copy of the list in
+ *              which each damaged feature is a copy with its geometry mended - the corners that read, a ring or a
+ *              line too short to keep left empty in its place, a point that does not read left out;
+ *   `hurt`     each mended feature -> {shapes, lost, corners, cover, at}: its damaged shapes, the ones nothing is
+ *              left of, its corners that do not read, the circles that cover what was lost ([a, b]: on the two
+ *              corners beside a gap; [a]: a dot) and a corner of it that reads, or null - all in lon/lat;
+ *   `damaged`  {shapes, lost, corners, keepouts, at}: the totals, and the first DAMAGED_AT_MAX features
+ *              ({role, cls, shapes, lost, lat, lon} - a corner of the damaged shape that reads, else one of the
+ *              feature's other shapes; lat and lon null where nothing of the feature reads). `keepouts` is 0
+ *              here: buildKeepouts counts it, where it knows which features its rules keep out of.
+ *
+ * ⚠ A LIST READ HERE ONCE IS READ THE SAME AGAIN. A chart read is made readable where it enters the page and its
+ * chart worker (asv.html chartFeatures, skin_worker.js), so that no reader after that door - the drawing, the depth
+ * under a point, the seabed walk - meets a corner it cannot read: the drawing threw on one, on every telemetry frame
+ * (seen on a live page, 2027-01-01). The model is built from that mended list, and must still cover and count what
+ * was lost. So each geometry mended here is remembered, by the object itself (MENDED): a feature that carries it,
+ * handed in again, reads whole, nothing is copied, and `hurt` and `damaged` say what they said the first time.
+ * ⚠ A MENDED FEATURE IS KNOWN BY ITS GEOMETRY OBJECT. The page hands its features on as the objects they are - a list
+ * sliced, joined or merged keeps them - and a copy of a feature that keeps its geometry (a spread with a field added)
+ * is known as well. A feature whose GEOMETRY was copied (through JSON, a structured clone, a worker and back) is not:
+ * it reads as the whole shape it now is, and its cover and its count are gone. So the model is built on the side the
+ * chart's own list is on; a list that must cross such a copy first carries `hurt` across by hand.
+ */
+export function readableFeatures(feats) {
+  const damaged = { shapes: 0, lost: 0, corners: 0, keepouts: 0, at: [] };
+  const hurt = new Map();
+  if (!Array.isArray(feats)) feats = Array.from(feats || []);     // (any list: read as one, never passed by)
+  let out = feats;
+  for (let i = 0; i < feats.length; i++) {
+    const f = feats[i], g = f && f.geometry;
+    if (!g) continue;
+    let h = MENDED.get(g);               // (mended by an earlier read: it reads whole now, and counts as it did then)
+    if (!h) {
+      h = { shapes: 0, lost: 0, corners: 0, cover: [], at: null };
+      const met = (bad, cover, kept) => {
+        h.shapes++;
+        h.corners += bad;
+        if (!kept && !cover.length) h.lost++;
+        for (const c of cover) h.cover.push(c);
+        if (!h.at) h.at = kept || (cover[0] && cover[0][0]) || null;
+      };
+      // one ring or line: the array that stands in its place
+      const shape = (src, closed) => {
+        const r = readShape(src, closed);
+        if (!r) return src;
+        met(r.bad, r.cover, r.pts[0]);
+        return r.pts;
+      };
+      // a list of rings or of lines: the list itself where every one reads whole
+      const shapes = (list, closed) => {
+        if (!Array.isArray(list)) { met(1, [], null); return []; }
+        let copy = null;
+        list.forEach((src, k) => {
+          const p = shape(src, closed);
+          if (p !== src && !copy) copy = list.slice();
+          if (copy) copy[k] = p;
+        });
+        return copy || list;
+      };
+      const co = g.coordinates;
+      let fresh = co;
+      if (g.type === 'Point') {
+        if (!cornerReadable(co)) { met(1, [], null); fresh = null; }
+      } else if (g.type === 'MultiPoint') {
+        if (!Array.isArray(co)) { met(1, [], null); fresh = []; }
+        else if (!co.every(cornerReadable)) {
+          fresh = co.filter((c) => { if (cornerReadable(c)) return true; met(1, [], null); return false; });
+        }
+      } else if (g.type === 'LineString') fresh = shape(co, false);
+      else if (g.type === 'MultiLineString') fresh = shapes(co, false);
+      else if (g.type === 'Polygon') fresh = shapes(co, true);
+      else if (g.type === 'MultiPolygon') {
+        if (!Array.isArray(co)) { met(1, [], null); fresh = []; }
+        else {
+          let copy = null;
+          co.forEach((poly, k) => {
+            const p = shapes(poly, true);
+            if (p !== poly && !copy) copy = co.slice();
+            if (copy) copy[k] = p;
+          });
+          fresh = copy || co;
+        }
+      }
+      if (!h.shapes) continue;
+      if (!h.at) h.at = firstCorner(fresh);  // (nothing is left of the damaged shape: a corner of the feature's others)
+      // (a point that does not read is a set of no points: every walker passes it by)
+      const geometry = fresh === null ? { type: 'MultiPoint', coordinates: [] } : { ...g, coordinates: fresh };
+      const mended = { ...f, geometry };
+      if (out === feats) out = feats.slice();
+      out[i] = mended;
+      MENDED.set(geometry, h);
+    }
+    const m = out[i];
+    hurt.set(m, h);
+    damaged.shapes += h.shapes;
+    damaged.lost += h.lost;
+    damaged.corners += h.corners;
+    if (damaged.at.length < DAMAGED_AT_MAX) {
+      damaged.at.push({ role: m.role || null, cls: m.cls || null, shapes: h.shapes, lost: h.lost,
+                        lat: h.at ? h.at[1] : null, lon: h.at ? h.at[0] : null });
+    }
+  }
+  return { feats: out, hurt, damaged };
+}
+/** ONE feature's geometry as it can be read - for a builder that takes a few features of the many and is also called
+ *  with the chart's features as they came (channelPolys, riverSailingLines, riverChannelRings). */
+const readGeometry = (f) => readableFeatures([f]).feats[0].geometry;
+
 // ── The model ───────────────────────────────────────────────────────────────
 
 /**
@@ -1643,6 +1840,10 @@ export function flowBlockAlong(a, b, frame, ko) {
  *          handed in is a keep-out under them; more than zero beside empty lists means
  *          features that ARE keep-outs built none (a ring of two points, a geometry of the
  *          wrong type). The page believes an empty model only when it is zero (drift 12).
+ *          `damaged` (2027-01-01) is what it met that could not be read whole: {shapes, lost,
+ *          corners, keepouts, at} - readableFeatures, above. Each such shape is kept from the
+ *          corners that read, and each gap in a keep-out is covered by a circle in `points`
+ *          (`gap: true`, GAP_KIND). All zeros for a chart read whole.
  */
 export function buildKeepouts(frame, feats, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
@@ -1650,6 +1851,23 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const enf = enforcement(opts.enforce);
 
   const polys = [], lines = [], points = [], marks = [], aids = [];
+  // EVERY CORNER IS READ BEFORE ANYTHING IS BUILT FROM IT (2027-01-01, readableFeatures): the loops below, and every
+  // builder this hands the features to, see only corners that are two numbers on the Earth.
+  const rd = readableFeatures(feats);
+  feats = rd.feats;
+  const damaged = rd.damaged;
+  /** A damaged feature this model keeps out of: counted, and the gaps in it covered. Asked where a feature is classed
+   *  a keep-out, so a shape the rules in force do not keep out of covers nothing. */
+  const keepHurt = (f) => {
+    const h = rd.hurt.get(f);
+    if (!h) return;
+    damaged.keepouts += h.shapes;
+    for (const c of h.cover) {
+      const a = frame.toEN({ lon: c[0][0], lat: c[0][1] }), b = c[1] ? frame.toEN({ lon: c[1][0], lat: c[1][1] }) : a;
+      points.push({ e: (a.e + b.e) / 2, n: (a.n + b.n) / 2, r: Math.hypot(b.e - a.e, b.n - a.n) / 2,
+                    kind: GAP_KIND, cls: f.cls, gap: true });
+    }
+  };
   let passed = 0;              // hazards the chart proves passable, and this drops
   let wrecksOff = 0;           // wrecks the operator disregards, and this drops
   let classed = 0;             // features classed as keep-outs, whatever their geometry yields (drift 12)
@@ -1710,6 +1928,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
     if (r === 'bridge_span' || r === 'overhead') {
       if (!enf.land || !overheadBlocks(f, o.airNeedM)) continue;
       classed++;
+      keepHurt(f);
       const clr = overheadClearance(f);
       const kind = clr == null
         ? (r === 'bridge_span' ? 'a bridge with no charted clearance' : 'an overhead line with no charted clearance')
@@ -1750,7 +1969,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
       // (numberRiverBuoys, below the loop).
       const riverBuoy = f.band === RIVER_BAND && f.cls === 'Buoy_Lateral_point' && !(f.props && f.props.OBJNAM)
         && side !== 0 && !junction;
-      if (enf.haz) classed++;                  // (a keep-out point at each of its points, below)
+      if (enf.haz) { classed++; keepHurt(f); }  // (a keep-out point at each of its points, below)
       eachPoint(g, (c) => {
         const q = frame.toEN({ lon: c[0], lat: c[1] });
         const m = { e: q.e, n: q.n, side, num: id.num, sys: id.sys };
@@ -1809,7 +2028,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
     // A KEEP-OUT BY THE RULES IN FORCE, counted HERE - past every gate above, before its geometry is drawn - so a feature
     // whose geometry draws nothing is still counted, and an empty model can tell "nothing to keep out of" from "keep-outs
     // that built nothing" (drift 12).
-    if (isLand || depthbad || isArea || isShore || isHaz || isLandPt) classed++;
+    if (isLand || depthbad || isArea || isShore || isHaz || isLandPt) { classed++; keepHurt(f); }
     if (isLand || depthbad || isArea) {
       eachRing(g, (rg) => {
         const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
@@ -1884,7 +2103,7 @@ export function buildKeepouts(frame, feats, opts = {}) {
   const chans = channelPolys(frame, feats, marks);
   const tChans = trackChans(frame, feats, { polys, lines, points, marks, aids }, chans);
   return {
-    polys, lines, points, marks, aids, passed, wrecksOff, classed,
+    polys, lines, points, marks, aids, passed, wrecksOff, classed, damaged,
     sys: markSystems(marks.filter((m) => !m.river)),
     chans,
     // (the chart's lane on a recommended track or a range, 2026-12-04: trackChans - read by the lane alone)
@@ -1946,7 +2165,7 @@ export function riverChannelRings(frame, feats) {
   const out = [];
   for (const f of feats || []) {
     if (!riverChannelArea(f) || !f.geometry) continue;
-    eachRing(f.geometry, (rg) => {
+    eachRing(readGeometry(f), (rg) => {       // (each corner read first: readableFeatures)
       const ring = rg.map((c) => frame.toEN({ lon: c[0], lat: c[1] }));
       if (ring.length > 2) out.push({ ring, bb: bbOf(ring) });
     });
@@ -1977,6 +2196,9 @@ export function riverChannelRings(frame, feats) {
  * {polys, lines: [], points, sayOnly, counts: {areas, rocks, soundings, channel, hazAreas}}.
  */
 export function deepKeepouts(frame, feats, opts = {}) {
+  // (each corner read first, as buildKeepouts reads them. No cover here: the margin is a preference of the search,
+  //  and the floor's model holds the keep-out.)
+  feats = readableFeatures(feats).feats;
   const o = { ...DEFAULTS, ...opts };
   const enf = enforcement(opts.enforce);
   const floor = (opts.depthRange && opts.depthRange.min) ?? o.minDepthM;

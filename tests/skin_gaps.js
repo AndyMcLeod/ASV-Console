@@ -43,7 +43,7 @@ process.on("uncaughtException", (e) => {
 });
 
 const S = require("../static/js/skin.js");
-const { buildKeepouts } = require("../static/js/keepouts.js");
+const { buildKeepouts, readableFeatures } = require("../static/js/keepouts.js");
 const { planeFrame } = require("../static/js/geodesy.js");
 
 let fails = 0, ran = 0;
@@ -299,11 +299,11 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
     const src = "const SKIN_WORKER_TIMEOUT_MS = 60;\nlet skinWorker = null, skinWorkerOff = false, skinJobSeq = 0;\nconst skinJobWaiting = new Map();\n"
       + "const encLayer = {}, nogoLayer = {}, lawLayer = {};\n"           // the layers the worker draws (none asked here)
       + READ_BOUND
-      + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "fetchENCBbox"].map(grabFn).join("\n")
+      + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "fetchENCBbox"].map(grabFn).join("\n")
       + "\nreturn {fetchENCBbox, skinOffThread};";
-    const api = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", src)(
+    const api = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", "readableFeatures", src)(
       opts.noWorker ? undefined : FakeWorker, TextDecoder, fetchStub, sea, S.skinOverHarbour, (k, d) => w.logged.push([k, d]),
-      { parse: (t) => { w.parsed = true; return realParse(t); }, stringify: JSON.stringify });
+      { parse: (t) => { w.parsed = true; return realParse(t); }, stringify: JSON.stringify }, readableFeatures);
     await api.fetchENCBbox(BOX, 3);
     const hadJob = !!sea.enc.skinJob;
     const skin = await api.skinOffThread(sea.enc, BOX, sea.enc.features.slice());
@@ -321,11 +321,11 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
       const src2 = "const SKIN_WORKER_TIMEOUT_MS = 60;\nlet skinWorker = null, skinWorkerOff = false, skinJobSeq = 0;\nconst skinJobWaiting = new Map();\n"
         + "const encLayer = {}, nogoLayer = {}, lawLayer = {};\n"
         + READ_BOUND
-        + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "fetchENCBbox"].map(grabFn).join("\n")
+        + ["skinWorkerUsable", "skinWorkerDown", "skinWorkerGet", "skinJobStart", "skinOffThread", "chartFeatures", "fetchENCBbox"].map(grabFn).join("\n")
         + "\nreturn {fetchENCBbox, skinOffThread};";
-      const api2 = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", src2)(
+      const api2 = new Function("Worker", "TextDecoder", "fetch", "sea", "skinOverHarbour", "logClient", "JSON", "readableFeatures", src2)(
         Worker2, TextDecoder, async () => ({ json: async () => JSON.parse(JSON.stringify(PLAIN)), arrayBuffer: async () => bytes(PLAIN) }),
-        sea2, S.skinOverHarbour, (k, d) => w2.logged.push([k, d]), JSON);
+        sea2, S.skinOverHarbour, (k, d) => w2.logged.push([k, d]), JSON, readableFeatures);
       await api2.fetchENCBbox(BOX, 3);
       const own = sea2.enc.features.length;
       sea2.enc.features = [...sea2.enc.features, { cls: "Land_Area", oid: 777, role: "land", geometry: { type: "Polygon", coordinates: [[[0, 0], [0, 1], [1, 1], [0, 0]]] } }];   // a kept class

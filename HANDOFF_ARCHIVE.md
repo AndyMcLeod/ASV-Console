@@ -18,6 +18,188 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEM 3 OF THE PLAN: A CHART CORNER THAT CANNOT BE READ IS NEVER CLEAR WATER, THE MODEL SAYS WHAT IT MET, AND THE PAGE STILL DRAWS THE CHART
+
+**The fault** (suspected in the review of 2026-11-29 and never shown; `tests/damaged_shapes.js` 1 to 1f and 6 show it,
+and each of them fails on the code as it was). The keep-out model made each shape from the chart's corners as they
+came. No chart read is known to have held a corner like these. The fault is what the page did with one.
+
+- **A corner that is not a number.** Every comparison with it is false, so the two edges at that corner answered no
+  test and the crossing count lost them. The middle of an island 100 m square with one such corner read as clear
+  water with 50 m of room. So did every point of it taken 5 m apart, and a leg straight across it was clear.
+- **A ring with no corner that reads** built nothing, and nothing said it was missing.
+- **A corner written `null`.** Arithmetic reads it as 0, so it became a corner at 0, 0. The ring's box ran 5,750 km
+  east and 4,794 km south, and filing it in the model's grid ended in "Map maximum size exceeded". The same `null`
+  anywhere in a chart read took the page's frame of reference to half her latitude (`featuresBboxRef`).
+- **A geometry that cannot be walked** (coordinates that are no list, or nested a level off its type) ended the build
+  with a throw. The page called that a chart read that failed, and routed nothing while the tile was kept.
+- **And the page's drawing, found on a live page with the model already mended.** A scratch console served one land
+  polygon with one corner written `[null, null]`. The model, the row and the banner were right. The chart's drawing
+  threw on that corner (`chartlayers.js` `featureBox`), in the chart worker and then on the page, which draws what the
+  worker cannot, on every telemetry frame. The page said CONSOLE FAULT in place of the damage, processed no frame
+  after it, and the console saw no tab supervising her. No suite had drawn a damaged chart.
+
+**Built.**
+
+- **Every chart corner is read before anything is built from it** (`static/js/keepouts.js`: `cornerReadable`,
+  `readableFeatures`). A corner reads when it is a list whose first two entries are numbers, the first within 360
+  degrees and the second within 90. A chart read whole is handed back as it came: the same list, nothing copied.
+- **A damaged shape is kept from the corners that read** (`readShape`). Each run of lost corners between two that
+  read is one gap, round a ring's end too. A shape left with too few corners to keep (three for a ring, two for a
+  line) leaves a dot at each corner that reads, and a shape with none is lost.
+- **Each gap in a keep-out is covered by a keep-out of its own kind**, "a gap in a charted shape that could not be
+  read whole" (`GAP_KIND`): the circle with the two corners beside the gap on its edge. `buildKeepouts` adds it at
+  each of the three places a feature is classed a keep-out (`keepHurt`). A shape that is no keep-out under the rules
+  in force gets no cover and is not counted as one.
+- **The model says what it met**: `ko.damaged = {shapes, lost, corners, keepouts, at}`. `at` names the first five
+  damaged features, each with its role, its class and a corner of it.
+- **A chart read is made readable once, where it enters the page** (the door). The page's `chartFeatures` stands at
+  each of its five chart reads: `fetchENCBbox`, `depthSpacingAsk`, `dirShortestAsk`, `passageEndWorld` and
+  `punchChartOwn`. The chart worker does the same where it parses the reply's bytes (`static/js/skin_worker.js`).
+  Both call `readableFeatures`. A damaged feature is replaced in the list by its mended copy, so the list keeps its
+  length and the page's count of an extract still matches the worker's. Every reader after the door is handed
+  corners that read: the drawing, the seabed walk, the depth under a point, the zones, the locks, the preflight.
+- **The model is built from that list, and still covers and counts what was lost.** `readableFeatures` remembers each
+  geometry it mended, by the geometry object (`MENDED`, a WeakMap). A feature that carries one is handed back as it
+  is, nothing is copied, and `hurt` and `damaged` say what they said the first time. A copy of a feature that keeps
+  its geometry object is known too. One whose geometry was itself copied, through JSON or a structured clone, is
+  not: it reads as the whole shape it now is. Nothing on the page copies a chart feature that way today.
+- **The other builders of `keepouts.js` read the same way** (`readGeometry`): the margin layer (`deepKeepouts`),
+  `channelPolys`, `riverSailingLines` and `riverChannelRings`.
+- **A launch grant never covers a gap** (`static/js/berth.js`, `UNGRANTABLE_KINDS`, five kinds now). The circle
+  stands for what the chart no longer says, and the shape it is a gap in may itself be one that is never granted.
+- **The page's frame of reference passes an unreadable corner by** (`featuresBboxRef`, both places a frame is laid
+  out from features).
+- **The page says it** (`damagedSay`, `damagedNotice`, `DAMAGED_BANNER`). The Nogo row ends in `· DAMAGED`, in amber,
+  for any damaged shape, and its tip says the whole of it. The model's note carries it, so every refusal that quotes
+  the note does. The session record's `client:model` carries `damaged`, a change in it is a new record
+  (`nogoModelSig`), and the playback page's model line says it.
+- **One banner, ⚠ CHART DAMAGED, for a damaged keep-out of a model in force**, at each change of what is damaged, and
+  taken down when a read lands whole. The banner's slot is one, and a chart read raises a banner of its own after the
+  model is built. Said from `rebuildNogo` there, the warning was replaced in the frame that raised it. So the read
+  builds with `rebuildNogo(true)` and says the damage after its own banner (`refreshNogo`). The damage is the banner
+  left standing, and the read's own is in the history. My first build had this wrong, and no check had looked at the
+  order: `tests/nogo_readout.js` 40d and 40e do now.
+
+**The cover is not a bound.** One lost corner that was square or blunter lies inside its circle. A sharper corner,
+or several lost in a row on a long thin shape, can reach beyond it, and nothing in a chart says how far. That is why
+the operator is told, and why the words end "check the chart by eye before she goes near it".
+
+**What the operator sees.** On a chart read whole, nothing new. On one that is not: the chart drawn from the corners
+that read, `· DAMAGED` at the end of the Nogo row, and where a keep-out is among the damaged shapes one banner, which
+reads for example `⚠ CHART DAMAGED — 2 charted shape(s) could not be read whole: a corner of each is not a position.
+1 of them keep-out(s). What could be read of each is kept, and each gap in a keep-out is covered by a circle on the
+two corners beside it. The first is near <position>. The water by a damaged keep-out is not known to be clear: check
+the chart by eye before she goes near it.` A route that would cross a cover is refused as a gap in a charted shape
+that could not be read whole. The circle itself is not drawn.
+
+**Decisions taken for him, each one line to change.**
+
+1. What reads as a corner: two numbers, a longitude within 360 degrees (a chart that writes its longitudes past 180 is
+   no fault) and a latitude within 90. A third entry is ignored, as it was.
+2. The cover is the circle on the two corners beside the gap, a keep-out that no toggle of its own turns off. It goes
+   with the shape's class: a damaged shape that is not a keep-out under the rules in force has none.
+3. The model stays in force. A damaged keep-out does not make the model untrusted: the rest of the chart still guards
+   her. A model that built nothing from features that should be keep-outs is not trusted, as before.
+4. `· DAMAGED` is on the row for any damaged shape. The banner is for a damaged keep-out of a model in force, once at
+   each change of its words, and a chart read says it last.
+5. A launch grant never covers a gap.
+6. A line's lost end has no cover: nothing says where the line went on to.
+7. Five damaged features are named in the count (`DAMAGED_AT_MAX`), and the words give the position of the first.
+8. The chart is mended where it arrives, and the reply as it came is not kept. What was lost is kept as counts, as the
+   covers, and as the place of the first five.
+9. A mended feature is known by its geometry object, so a feature copied with a field added is still covered.
+
+**Found on the way, and left as they were: four new items of the plan.**
+
+- **Item 50. A corner that reads, and is far from the chart it came with.** A corner is two numbers on the Earth,
+  wherever it lies. A keep-out ring with one corner hundreds of kilometers off is filed in every cell its box covers,
+  and a wide enough box ends the filing in "Map maximum size exceeded", as the corner at 0, 0 did. The circle over a
+  gap between two corners far apart is filed the same way.
+- **Item 51. The console's own readers of chart corners.** The passage grid (`_tile_grid`) does arithmetic on each
+  corner as it comes, and a corner that is not a number raises there. What catches that was not traced. And the
+  console writes a value that is not a number into its JSON as a word a browser refuses, so a chart read that holds
+  one fails whole on the page.
+- **Item 52. What this left on the page.** The cover over a gap is in the model and is not drawn on the chart. A
+  Punch Out over chart boxes of its own (`punchChartOwn`) is trimmed against the covers, and does not say the damage
+  its boxes met: only the model in force is said. An entry of a chart's feature list that is no feature is not looked
+  at, and a reply whose feature list is no list reads as a chart with nothing in it, unsaid.
+- **Item 53. A throw in the chart's drawing is a failed telemetry frame.** Seen on the live page above. The page
+  counted each frame as failed, said CONSOLE FAULT and stopped reporting to the console, which is what stands her
+  down: the safe answer. What is open is whether a fault in what is only displayed should stop the frame's other
+  work, the guard and the governor among it. Which of that work had run before the throw was not traced.
+
+**Proven by mutation**: 146 mutants in a sidecar copy of the tree, one change at a time, never the real files. The
+new suite and the five it shares checks with were proven to pass in the sidecar first, and again after the last
+mutant. All 146 were killed by a named check, and none by a crash alone.
+
+- 12 of the rule (`cornerReadable`), 17 of one shape's read (`readShape`) and 4 of the first corner found.
+- 41 of the mend (`readableFeatures`) and 7 of its memory (`MENDED`).
+- 16 of the model's cover and count (`buildKeepouts`, `keepHurt`), 1 of the margin layer and 3 of the other builders.
+- 1 of the launch grant (`tests/berth_grant.js` 4d, 4e).
+- 2 of what `chart.js` hands on, 8 of the door and its five places, and 3 of the chart worker
+  (`tests/damaged_shapes.js` 7 and `tests/layer_worker.js` 1b).
+- 28 of the page: 9 caught by `tests/damaged_shapes.js` 6 to 6c, 12 by `tests/nogo_readout.js` 40 to 40e alone and
+  7 by `tests/page_model_posts.js` 2d alone.
+- 3 of the playback page's line (`tests/playback_mission.js` 4c3).
+
+The build before the door had its own run: 126 mutants, 126 killed. On the code as it was, all 36 checks of the new
+suite fail, each by name.
+
+**The new suite fails by name where it could have crashed.** Five of the nine ways a corner fails made the old
+builder throw, and the old page has no `damagedSay` or `chartFeatures` to lift. Everything asked of the code is asked
+through `tryIt` or `tryVal`, so a throw fails the check that wanted the answer, by name.
+
+**Nine older suites were brought along.** Two matched the text of a line this changed: `tests/chart_ink.js` 14f
+(`rebuildNogo(true);`) and `tests/lock_transit.js` (`function rebuildNogo(later){`). Seven lift one of the five
+chart reads into a world of their own, and such a world now names `chartFeatures` and `readableFeatures`:
+`tests/depth_spacing.js`, `tests/guard_open_water.js`, `tests/line_direction.js`, `tests/passage_tab.js`,
+`tests/punch_boxes.js`, `tests/skin_gaps.js` and `tests/unread_water.js`. A run of every JavaScript suite against
+the build found the seven: 145 of 152 passed, and each of the seven failed on the missing name alone.
+
+**Seen on a real page, twice.** A scratch copy of the console served the chart of New Castle with ONE corner of one
+land polygon written `[null, null]` (feature 4,309 of 6,056, a ring of 16 corners), and a page was opened on it in
+the browser pane. Nothing of the program's own files was changed for it: the chart read's function was wrapped in
+that one process.
+
+- **The first time, with the model mended and the page's other readers as they were.** The row, the tip, the note and
+  the banner were right. The chart's drawing threw on that corner on every telemetry frame. The page said CONSOLE
+  FAULT in the banner's place and counted 2,417 failed frames before it was closed, and the console logged that the
+  supervising tab had not reported for 10 s. That is what sent the mend to where a chart read enters.
+- **The second time, with the chart made readable where it arrives.** The Nogo row read `1987 zones · floor 3.1 m ·
+  DAMAGED`, in amber. Its tip listed `1 × gap in a charted shape that could not be read whole` and said the damage in
+  words, with the place of the shape. The alerts held `Nogo established (1987 nogo zone(s) · band harbor · CHART
+  DAMAGED: 1 shape(s) not read whole, 1 of them keep-out(s))` and after it `⚠ CHART DAMAGED — …`, which was the
+  banner left standing. The browser's console held no error, the chart was drawn, the chart worker answered the
+  seabed walk for all 6,056 features, and the console logged a tab supervising and no loss of one. The session record's
+  `client:model` held `damaged: {shapes: 1, lost: 0, corners: 1, keepouts: 1}` and the shape's role, class and place.
+  A reload said the banner once more, not twice.
+- **Then the chart was served whole and read again** (a change of vessel). The row read `1986 zones · floor 2.9 m`,
+  not amber. The tip said nothing of damage, the banner was the read's own, and the record's `damaged` was all
+  zeros. The playback page's model line said `CHART DAMAGED: 1 shape(s) not read whole, 1 of them keep-out(s)` for
+  each damaged model and nothing for the whole one.
+
+Not looked at on a page: a route refused across a cover (`tests/damaged_shapes.js` 4b holds it), and a damaged chart
+met while she is under way.
+
+**The documents.** Operations manual: 6.2.1 says what `· DAMAGED` means on the Nogo row and what to do, and 16.5 has
+the banner's row. Technical manual: the paragraphs on a damaged chart and on where a chart read enters, under the
+keep-out model, and the notes for the new suite and the five it shares checks with. `README.md`,
+`DEPARTURE_PARADIGM.md` (the gap is never granted), and the hook's advice for the suites. Both manuals and their
+PDFs were rebuilt. The quick start, its one page and the development guide rebuilt to the same text and were put
+back as they were.
+
+**Not done.**
+
+- The four new items above.
+- A line's lost end has no cover (decision 6).
+- A corner that is two numbers, on the Earth, and wrong is not judged: nothing in one chart read says it is wrong
+  (item 50 is the far-off case of it).
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 4 of the plan, a fallback route returned without its
+clearance being asked.
+
 ## 2027-01-01 — ITEM 2 OF THE PLAN: A SUPERVISION STAND-DOWN ENDS WITH THE RUN IT HELD
 
 **The fault** (seen on a live page on 2026-12-29 and left for a task of its own). When no browser tab supervises an

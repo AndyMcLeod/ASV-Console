@@ -21,7 +21,7 @@ import { skinOverHarbour, skinGapFeature } from "./skin.js";
 import { drawENC, drawNogo, drawLawBands } from "./chartlayers.js";
 import { worldPx } from "./geodesy.js";
 import { V, sea } from "./state.js";
-import { hazExtent, hazPassable, depthExcluded } from "./chart.js";
+import { hazExtent, hazPassable, depthExcluded, readableFeatures } from "./chart.js";
 import { lawZones, noaaZones } from "./speedzones.js";
 
 const EXTRACTS_KEPT = 2;
@@ -69,7 +69,11 @@ self.onmessage = (ev) => {
   const t0 = Date.now();
   try {
     const d = JSON.parse(new TextDecoder().decode(m.raw));
-    const feats = (d && d.features) || [];
+    // MADE READABLE HERE, AS THE PAGE'S COPY IS (2027-01-01; asv.html chartFeatures, keepouts.js readableFeatures): the
+    // walk and the drawing are handed corners that are two numbers on the Earth. Before this, ONE corner that was not
+    // threw in every layer drawn here, and again on the page, which draws what this cannot. A damaged feature is
+    // replaced by its mended copy, so the list keeps its length and `n` still counts as the page's does.
+    const feats = readableFeatures(Array.isArray(d && d.features) ? d.features : []).feats;
     // `enc` as the page's fetchENCBbox makes it from the same answer: layered, and the classes that failed to arrive
     const skin = skinOverHarbour(feats, m.b, { layered: !!(d && d.layered), partial: (d && d.partial) || [] });
     keep(m.id, { features: feats, skin });

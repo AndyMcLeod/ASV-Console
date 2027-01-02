@@ -13,6 +13,12 @@
 //      world (land, shoreline, a dock, depth areas, a wreck, two hazard areas, soundings, a dredged channel, New
 //      Hampshire's water, its shore rule's band) - which is the same picture, because the canvas is the same. The
 //      keep-out layer leaves out the hazard area a charted sounding passes, on both sides.
+//  1b. A DAMAGED CHART IS DRAWN, HERE AND THERE THE SAME (2027-01-01). The same world with corners that cannot be read -
+//      a corner written [null, null] in the land, the shoal water, the shoreline, New Hampshire's water, and a sounding
+//      with no position - goes to the worker as bytes. The worker makes it readable where it parses it, as the page does
+//      where the reply arrives (asv.html chartFeatures; keepouts.js readableFeatures), so it answers the seabed walk and
+//      draws all three layers, call for call what this side draws from the page's list. Before: every layer answered an
+//      error ("Cannot read properties of null"), the page drew them itself, and threw on every telemetry frame.
 //   2. THE PAGE'S SIDE (drawLayerOff, layerAnswer, layerStale - the page's own, lifted): a miss asks the worker - the
 //      view and margin, the extract, the state - and draws nothing itself; a render while it is out asks nothing more;
 //      the answer becomes the layer, and is blitted at the view's offset from then on; a zoom asks again and shows the
@@ -159,7 +165,21 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
   const ask = (seq, layer, D) => w.postMessage({ type: "draw", seq, layer, encId: 7, view: VIEW, D, V: VBLOCK, waterOffset: WATER });
   ask(1, "enc", { wreckOff: false }); ask(2, "nogo", NOGO_D); ask(3, "law", {}); ask(5, "enc", { wreckOff: true });
   w.postMessage({ type: "draw", seq: 4, layer: "enc", encId: 99, view: VIEW, D: {}, V: VBLOCK, waterOffset: WATER });   // not held
-  await new Promise((res) => { const t0 = Date.now(), t = setInterval(() => { if (got.size >= 6 || Date.now() - t0 > 20000) { clearInterval(t); res(); } }, 10); });
+  // A DAMAGED CHART (check 1b): the same world with corners that cannot be read, as the bytes the console would send
+  const NONE = [null, null];
+  const lost = (f, at, ring) => { const g = JSON.parse(JSON.stringify(f.geometry));
+    if (ring == null) g.coordinates[at] = NONE; else g.coordinates[ring][at] = NONE;
+    return { ...f, geometry: g }; };
+  const HURT = FEATS.map((f, i) => i === 0 ? lost(f, 2, 0)                                   // the land: a corner
+    : i === 1 ? lost(f, 1)                                                                    // the shoreline: a corner in its middle
+    : i === 4 ? lost(f, 1, 0)                                                                 // the shoal water: a corner of its outer ring
+    : i === 11 ? { ...f, geometry: { type: "Point", coordinates: NONE } }                     // a sounding with no position
+    : i === 13 ? lost(f, 3, 0) : f);                                                          // New Hampshire's water: a corner
+  const uD = new TextEncoder().encode(JSON.stringify({ band: "enc_harbour", features: HURT }));
+  w.postMessage({ id: 8, raw: uD.buffer.slice(uD.byteOffset, uD.byteOffset + uD.byteLength), b: B });
+  for (const [seq, layer, D] of [[11, "enc", { wreckOff: false }], [12, "nogo", NOGO_D], [13, "law", {}]])
+    w.postMessage({ type: "draw", seq, layer, encId: 8, view: VIEW, D, V: VBLOCK, waterOffset: WATER });
+  await new Promise((res) => { const t0 = Date.now(), t = setInterval(() => { if (got.size >= 10 || Date.now() - t0 > 20000) { clearInterval(t); res(); } }, 10); });
   await w.terminate();
   const there = (seq) => { const m = got.get(seq); return m && m.ok && m.bitmap ? m.bitmap.recorded : null; };
   // the shore band's scratch canvas is the worker's own (its log rides on the layer's drawImage of it): compare the layer's
@@ -189,6 +209,41 @@ import(${JSON.stringify(pathToFileURL(WPATH).href)}).then(() => parentPort.postM
         () => JSON.stringify({ ready, calls: { enc: [n(there(1)), n(here.enc)], nogo: [n(there(2)), n(here.nogo)], law: [n(lawThere), n(lawLayerCalls)] },
                                same: { encSame, encOffSame, nogoSame, lawSame }, areasRight, nogoError: (got.get(2) || {}).error,
                                zones: zs.length, gaps: skin.gaps.length, miss: miss && miss.error }));
+
+  // ── 1b. A DAMAGED CHART IS DRAWN, HERE AND THERE THE SAME ──────────────────────────────────────────────────────────
+  // this side: the page's list - the chart made readable where it arrived - and the same drawing of it
+  const hereD = {};
+  try {
+    const MEND = CH.readableFeatures(HURT).feats;
+    hereD.n = MEND.length;
+    hereD.skin = SK.skinOverHarbour(MEND, B, { layered: false, partial: [] });
+    const zsD = [...MEND.filter(x => x.role === "speed_zone"), ...SZ.noaaZones(MEND), ...SZ.lawZones(MEND)].filter(z => z.law && z.law.within > 0 && z.law.pick);
+    { const c = new RecCanvas(VIEW.W, VIEW.H); CL.drawENC(toScreen, c.getContext("2d"), { wreckOff: false, features: MEND, hazExtent: CH.hazExtent }); hereD.enc = c.log; }
+    { const c = new RecCanvas(VIEW.W, VIEW.H);
+      CL.drawNogo(toScreen, c.getContext("2d"), { ...NOGO_D, features: MEND.concat(hereD.skin.gaps.map(SK.skinGapFeature)), depthExcluded: CH.depthExcluded, hazPassable: CH.hazPassable });
+      hereD.nogo = c.log; }
+    { const c = new RecCanvas(VIEW.W, VIEW.H), scratch = new RecCanvas(1, 1);
+      CL.drawLawBands(zsD, toScreen, c.getContext("2d"), { features: MEND, scratch }); hereD.law = c.log; }
+  } catch (e) { hereD.error = String((e && e.message) || e); }
+  const skin8 = got.get("skin8") || {};
+  const noScratch = (log) => (log || []).map(x => x[0] === "drawImage" ? ["drawImage", "scratch", ...x.slice(2)] : x);
+  const drawnD = [11, 12, 13].map((seq) => { const m = got.get(seq) || {}; return m.ok ? true : String(m.error || "no answer"); });
+  // every number the drawing was handed is one: a corner read as 0, 0 or as nothing would show here
+  const numbers = (log) => (log || []).every(x => !/^(moveTo|lineTo|arc|rect|fillRect|strokeRect)$/.test(x[0]) || x.slice(1).every(v => typeof v !== "number" || Number.isFinite(v)));
+  const farOff = (log) => (log || []).some(x => (x[0] === "moveTo" || x[0] === "lineTo") && (Math.abs(x[1]) > 1e6 || Math.abs(x[2]) > 1e6));
+  check("1b. A DAMAGED CHART IS DRAWN, HERE AND THERE THE SAME: with corners written [null, null] in the land, the shoal "
+        + "water, the shoreline and a state's water, and a sounding with no position, the worker answers the seabed walk - "
+        + "the list's own length, this side's gaps - and draws all three layers, call for call what this side draws from the "
+        + "page's list; no call is handed a number that is not one, none runs to 0, 0, and the picture is not the whole chart's",
+        () => !hereD.error && skin8.ok === true && skin8.n === HURT.length && hereD.n === HURT.length
+              && JSON.stringify(skin8.skin.gaps) === JSON.stringify(hereD.skin.gaps)
+              && drawnD.every(x => x === true)
+              && sameLog(there(11), hereD.enc) && sameLog(there(12), hereD.nogo)
+              && sameLog(noScratch(there(13)), noScratch(hereD.law))
+              && n(hereD.enc) > 50 && n(hereD.nogo) > 20 && !sameLog(hereD.enc, here.enc) && !sameLog(hereD.nogo, here.nogo)
+              && [hereD.enc, hereD.nogo, hereD.law].every(l => numbers(l) && !farOff(l)),
+        () => JSON.stringify({ here: hereD.error || null, skin: { ok: skin8.ok, n: skin8.n, error: skin8.error }, drawn: drawnD,
+                               calls: { enc: [n(there(11)), n(hereD.enc)], nogo: [n(there(12)), n(hereD.nogo)], law: [n(there(13)), n(hereD.law)] } }));
 
   // ── 2. THE PAGE'S SIDE ────────────────────────────────────────────────────────────────────────────────────────────
   const decl = (re) => { const m = H.match(re); if (!m) throw new Error("not found: " + re); return m[0]; };

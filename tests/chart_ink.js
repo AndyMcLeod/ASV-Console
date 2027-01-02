@@ -1114,7 +1114,7 @@ check("20e. ... and a SMALL comb is not a footprint either — a keep-out area h
           /const wider = !!\(nogo\.bbox && bboxContains\(b, nogo\.bbox\) && nogo\.band === enc\.band\s*&& encWas && encWas\.minDepth === enc\.minDepth\);/.test(rn)
           && /chartInk = \{key:null, lines:\[\], areas:\[\], detached:\[\], note:null, z:null, ms:0, busy:false\};\s*if\(!wider\)\{ chartReads = \[\]; inkRefused = \[\]; \}/.test(rn)
           && (rn.match(/inkRefused = /g) || []).length === 1
-          && /if\(wider\) refoldInk\(\);[^\n]*\n[\s\S]{0,700}?rebuildNogo\(\);/.test(rn),
+          && /if\(wider\) refoldInk\(\);[^\n]*\n[\s\S]{0,700}?rebuildNogo\(true\);/.test(rn),
           "refreshNogo in static/asv.html");
 
     // 14g. THE ADVICE FITS THE REFUSAL (2026-10-12, Andy: "fix the chart image warning on long sections"). "Command it

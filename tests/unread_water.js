@@ -57,6 +57,8 @@ const P = require(path.join(APP, "static", "js", "passage.js"));
 const SK = require(path.join(APP, "static", "js", "skin.js"));
 const G = require(path.join(APP, "static", "js", "geometry.js"));
 const CG = require(path.join(APP, "static", "js", "core_geometry.js"));
+// (the chart read's door, asv.html chartFeatures, reads through the model's own mend)
+const { readableFeatures } = require(path.join(APP, "static", "js", "keepouts.js"));
 const H = fs.readFileSync(process.env.ASV_HTML || path.join(APP, "static", "asv.html"), "utf8");
 const PV = fs.readFileSync(path.join(APP, "static", "js", "passage.js"), "utf8");
 
@@ -315,9 +317,9 @@ function encReader(sea, fetchImpl, consts) {
   const src = (c ? "const ENC_READ_MIN_MS = " + c.min + ", ENC_READ_TILE_MS = " + c.tile + ";" : declOf(/^const ENC_READ_MIN_MS = [^\n]*;/m)) + "\n"
     + declOf(/^const ENC_READ_TILE_DEG = [^;]*;/m) + "\n"
     + (c ? "const CHART_READ_GONE_MS = " + c.gone + ";" : declOf(/^const CHART_READ_GONE_MS = [^;]*;/m)) + "\n"
-    + ["encReadMs", "corridorFailure", "corridorReply", "corridorAsk", "fetchENCBbox"].map(grab).join("\n")
+    + ["encReadMs", "corridorFailure", "corridorReply", "corridorAsk", "chartFeatures", "fetchENCBbox"].map(grab).join("\n")
     + "\nreturn fetchENCBbox;";
-  return new Function("sea", "fetch", "skinWorkerUsable", "skinJobStart", src)(sea, fetchImpl, () => false, () => null);
+  return new Function("sea", "fetch", "skinWorkerUsable", "skinJobStart", "readableFeatures", src)(sea, fetchImpl, () => false, () => null, readableFeatures);
 }
 // a fetch that never answers - but lets go when its signal is aborted, as the browser's does
 function hanging(rec) {

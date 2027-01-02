@@ -206,7 +206,7 @@ function readWorld() {
   const planOffThread = (job, f) => f();
   const planInsideChart = async (pts, ask, plan) => plan();
   const holdOpts = () => ({ holdR: 20, setMs: 0 }), transitStandoffM = () => nogo.buffer;
-  const { buildKeepouts: realBuild, buildMargin, nogoDR, nogoKindCounts, airNeedM } = CH;
+  const { buildKeepouts: realBuild, buildMargin, nogoDR, nogoKindCounts, airNeedM, readableFeatures } = CH;
   let buildKeepouts = realBuild;
   const { skinGapFeature, SKIN_KIND, skinOverHarbour } = SK;
   const { coveringRead, mergeReads, INK_READS_MAX } = IR;
@@ -225,7 +225,7 @@ function readWorld() {
     // (a command's chart image reads, 2026-12-13: the budget and the water not read - the page's own)
     decl(/^const CHART_INK_BUDGET_MS = [^;]*;/m), decl(/^const CHART_INK_PAD_M = [^;]*;/m),
     ...["inkClock", "inkWait", "inkWhy", "inkUnread", "inkGone", "inkSpent", "inkTimed"].map(grab),
-    ...["bandWord", "encSpanRefusal", "keepEarlierClasses", "encReadMs", "commandReads", "fetchENCBbox", "skinOffThread",
+    ...["bandWord", "encSpanRefusal", "keepEarlierClasses", "encReadMs", "commandReads", "chartFeatures", "fetchENCBbox", "skinOffThread",
         "refoldInk", "inkNote", "inkFoldNow", "inkFoldMoved", "inkTileGrid", "foldChartInk", "modelFeatures",
         "featuresBboxRef", "rebuildNogo", "nogoReadout", "updateNogoUI", "nogoStatus", "refreshNogo", "resetForNewArea",
         "chartForSpawn", "applyWaterOffset", "maybeLatchBerth", "ensureChartInk", "readPlanInk", "ensureNogoCovers",

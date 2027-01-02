@@ -70,6 +70,7 @@ const GM = require("../static/js/geometry.js");
 const CT = require("../static/js/core_turns.js");
 const RS = require("../static/js/raster.js");
 const UN = require("../static/js/units.js");
+const KO = require("../static/js/keepouts.js");   // (the chart read's door, asv.html chartFeatures, reads through it)
 const CORE_TURNS_SRC = fs.readFileSync(path.join(__dirname, "..", "static", "js", "core_turns.js"), "utf8");
 
 let fails = 0, ran = 0;
@@ -476,6 +477,7 @@ function gridOver(e0, n0, e1, n1, cellM, blockedAt) {
       grab("planRef"), grab("patSourceAll"), grab("areaRingGrid"), grab("areaHoleGrids"), grab("encReadMs"), grab("encSpanRefusal"),
       grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"),
       grab("dirShortestRefusal"), grab("dirIsShortest"), grab("dirSettingsKey"), grab("setDirShortest"), grab("setSpacingAuto"),
+      "const {readableFeatures} = KO;", grab("chartFeatures"),
       grab("dirShortestAsk"), grab("renderDirMode"),
       "const typedSpacing = " + handler("sp_spacing") + ";",
       "const typedDir = " + handler("sp_dir") + ";",
@@ -488,7 +490,7 @@ function gridOver(e0, n0, e1, n1, cellM, blockedAt) {
     ].join("\n");
     w.els = els;
     // eslint-disable-next-line no-new-func
-    w.api = new Function("w", "GD", "GM", "LD", "RS", "UN", src)(w, GD, GM, LD, RS, UN);
+    w.api = new Function("w", "GD", "GM", "LD", "RS", "UN", "KO", src)(w, GD, GM, LD, RS, UN, KO);
     return w;
   };
   const areaLL = (cornersEN) => cornersEN.map(([e, n]) => ll(e, n));

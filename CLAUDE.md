@@ -587,7 +587,7 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/layer_worker.js` 1 and 4, `tests/enc_cache.js` 11b).
 - **2027-01-01: the outstanding items, reviewed and put in order** (the operator: "Review your response and generate a
   plan to address all these issues one at a time with commit, merge push. Go for critical first. Then iterate.").
-  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items then, 49 since item 2 found two more, the critical
+  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items then, 53 since items 2 and 3 found six more, the critical
   first, each with its State, which the commit that lands the item changes.** His word there is the word to merge and
   push each of its items as it passes the hook, and it covers nothing else. What deletes, posts in his name or reads
   what is his still waits for him (the plan's section 7). **Checked that day: Open Waters no longer relays AISHub's
@@ -617,11 +617,33 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/host_page.js` 7d-7g). **Not changed, and his to decide** (the plan's items 48 and 49): an order that is not
   a Start is taken while she is stood down, the page's low-fuel return included; and the stand-down's words say
   "press Continue" where the page's control reads Resume.
+- **2027-01-02: a chart corner that cannot be read is never clear water** (item 3 of the plan of 2027-01-01; merged to
+  master at the operator's word for that plan). The keep-out model made each shape from the chart's corners as they
+  came: the middle of an island with one corner that is not a number read as clear water with 50 m of room, and a
+  corner written null became a corner at 0, 0. `static/js/keepouts.js` reads every corner first (`cornerReadable`,
+  `readableFeatures`): a damaged shape is kept from the corners that read, each gap in a keep-out is covered by a
+  keep-out circle on the two corners beside it (`GAP_KIND`, `keepHurt`), and the model counts what it met
+  (`ko.damaged`). **The cover is not a bound**: a sharp corner, or several lost in a row, can reach beyond it, so the
+  operator is told - `· DAMAGED` on the Nogo row, the model's note, the record's `damaged`, playback's line, and ONE
+  banner (⚠ CHART DAMAGED) at each change for a damaged keep-out of a model in force, said last by a chart read
+  (`damagedSay`, `damagedNotice`, `rebuildNogo(true)`). A launch grant never covers a gap (`UNGRANTABLE_KINDS`).
+  **A chart read is made readable once where it enters the page**, since the drawing, the seabed walk and the depth
+  under a point check no corner (one corner written null threw in the drawing on every telemetry frame of a live
+  page): `chartFeatures` at the page's five chart reads, and the chart worker's parse (`skin_worker.js`). The model
+  is built from that list and knows each mended geometry again (`MENDED`). **A new place that takes `features` off a
+  chart reply goes through `chartFeatures`; a new builder in `keepouts.js` that walks a chart feature's corners reads
+  them through `readableFeatures` or `readGeometry`; a new place that classes a feature a keep-out calls `keepHurt`;
+  and a chart feature is never deep-copied before the model is built from it. A suite that lifts one of the five
+  chart reads into a world of its own names `chartFeatures` and `readableFeatures` there** (`tests/damaged_shapes.js`,
+  `tests/layer_worker.js` 1b, `tests/nogo_readout.js` 40-40e, `tests/page_model_posts.js` 2d, `tests/berth_grant.js`
+  4e, `tests/playback_mission.js` 4c3). **Not done** (the plan's items 50 to 53): a corner that reads and is far off,
+  the console's own readers of chart corners, the cover not drawn and a punch's own damage not said, and a drawing
+  fault that fails the telemetry frame.
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
-  read as water; a keep-out shape with a non-number corner taken as clear water rather than refused; two consoles
-  sharing `charts/` deleting each other's files; two chart tabs editing the survey areas, the last save winning. And
-  a route across the 180th meridian is refused, said in words - it matters only near the dateline. All of these are
-  items of the plan of 2027-01-01, with the eleven that review also suspected.
+  read as water; two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
+  areas, the last save winning. (The keep-out shape with a corner that is not a number was shown, and mended, as
+  item 3 above.) And a route across the 180th meridian is refused, said in words - it matters only near the
+  dateline. All of these are items of the plan of 2027-01-01, with the eleven that review also suspected.
 
 ## How work is done here
 

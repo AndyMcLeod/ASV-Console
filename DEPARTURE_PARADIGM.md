@@ -51,7 +51,7 @@ MEMBERSHIP IS RE-DERIVED EVERY FRAME, NEVER REMEMBERED. A feature `f` of the LIV
 
 ### R4
 
-SOME KINDS CAN NEVER BE GRANTED. `a charted hazard`, `a channel buoy`, `a dredged area` and `a restricted area` (static/js/keepouts.js:591-602) are excluded by name, permanently, and the operator cannot name them either. A wreck at a berth is still a wreck, and none of those four is a thing a person standing on a float certified by looking at the water. Grantable: `a dock / pier`, `the shoreline`, `land`, `a bridge support`, and the depth kinds `water shallower than N m`. Checkable: if the ONLY reason the launch water is uncertifiable is an un-grantable kind, the Upload is REFUSED by name.
+SOME KINDS CAN NEVER BE GRANTED. `a charted hazard`, `a channel buoy`, `a dredged area` and `a restricted area` (static/js/keepouts.js:591-602) are excluded by name, permanently, and the operator cannot name them either. A wreck at a berth is still a wreck, and none of those four is a thing a person standing on a float certified by looking at the water. Nor is `a gap in a charted shape that could not be read whole` (keepouts.js `GAP_KIND`, 2027-01-01): the circle that covers a corner the chart lost stands for what the chart no longer says, so it is never granted, whatever shape it is a gap in. Grantable: `a dock / pier`, `the shoreline`, `land`, `a bridge support`, and the depth kinds `water shallower than N m`. Checkable: if the ONLY reason the launch water is uncertifiable is an un-grantable kind, the Upload is REFUSED by name.
 
 ### R5
 

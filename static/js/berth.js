@@ -36,7 +36,7 @@
 //
 // The rule numbers below are DEPARTURE_PARADIGM.md's, which is the design and the evidence.
 
-import { blockedInfo, clearanceM, featureClearanceM } from "./keepouts.js";
+import { blockedInfo, clearanceM, featureClearanceM, GAP_KIND } from "./keepouts.js";
 import { holdClearM, holdMarginM, snapCapM } from "./hold.js";
 
 /**
@@ -47,9 +47,15 @@ import { holdClearM, holdMarginM, snapCapM } from "./hold.js";
  * rests on - and the operator cannot name them either, which is why this is a list and not
  * a setting. `buildKeepouts` produces exactly nine kind strings (see `nogoKind`); these four
  * are excluded permanently and the other five are grantable.
+ *
+ * ⚠ AND THE COVER OF A GAP IN A CHARTED SHAPE THAT COULD NOT BE READ WHOLE (2027-01-01,
+ * keepouts.js GAP_KIND). The circle over a corner the chart lost is not a thing anybody looked
+ * at: it stands for what the chart no longer says, and the shape it is a gap in may itself be
+ * one of the four. So it is never granted, whatever it is a gap in. Left out of this list it
+ * would be granted as a structure is, a wreck area's lost corner with a pier's.
  */
 export const UNGRANTABLE_KINDS = ["a charted hazard", "a channel buoy",
-                                  "a dredged area", "a restricted area"];
+                                  "a dredged area", "a restricted area", GAP_KIND];
 
 /** The depth kinds carry their own threshold in the string, so they are matched by prefix. */
 export const DEPTH_KIND_PREFIX = "water shallower than";

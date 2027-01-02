@@ -2789,6 +2789,16 @@ manual 9.8.3).
    empty to a naïve query — the console fetches them by object-id so they aren't
    silently missed.)
 
+   **A charted shape with a corner that is not a position is never read as clear water.**
+   Every chart corner is read before the model is built from it. A shape is kept from the
+   corners that read, each gap in a keep-out is covered by a circle on the two corners
+   beside the gap, and the Nogo row reads `· DAMAGED` in amber. Its tooltip says how many
+   shapes, how many of them are keep-outs and where the first is, and one `⚠ CHART DAMAGED`
+   banner is raised for a damaged keep-out. The circle is a cover, not a bound: the water
+   by a damaged keep-out is not known to be clear, so check the chart there by eye. The
+   chart is made readable where it arrives, on the page and in its chart worker, so the
+   drawing is handed the same corners the model is (`tests/damaged_shapes.js`).
+
    **How the plan becomes the route the boat runs.** The plan runs in the order its
    waypoints were committed, and nothing re-orders it afterwards — not Upload, not the
    boat. Five steps decide that order (the operations manual's 9.9 is the operator's

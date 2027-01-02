@@ -62,7 +62,8 @@ Within a group the order is the sure and the small before the large.
 
 State is one of: open, in hand, landed (with its commit), struck off (with why), or waits (with what for).
 
-Items 48 and 49 were added on 2027-01-01. Both were found while item 2 was built.
+Items 48 to 53 were added after the plan was written: 48 and 49 were found while item 2 was built, and 50 to 53
+while item 3 was. Each stands in its group, under a line that says so.
 
 ### A. Critical: misled, unguarded, or planned through a keep-out
 
@@ -88,13 +89,52 @@ Items 48 and 49 were added on 2027-01-01. Both were found while item 2 was built
 3. **A keep-out shape with a corner that is not a number is taken as clear water.** Suspected on 2026-11-29 and never
    shown. `buildKeepouts` makes each ring with no check of its corners, and every comparison with a value that is not
    a number is false, so such a ring would block nothing. Done is: shown on a check; then such a shape is never read as
-   clear water, and the model says what it met. State: open.
+   clear water, and the model says what it met. Shown: the middle of an island with one such corner read as clear
+   water with 50 m of room, and a corner written null became a corner at 0, 0. Built: every chart corner is read
+   before anything is built from it; a damaged shape is kept from the corners that read; each gap in a keep-out is
+   covered by a keep-out circle on the two corners beside it; the model counts what it met, and the page says it on
+   the Nogo row, in the model's note, in the record and, for a damaged keep-out of a model in force, on one banner.
+   A live page then showed the chart's drawing throwing on such a corner on every telemetry frame, so a chart read
+   is made readable once where it enters the page and its chart worker. The cover is not a bound on where the lost
+   corner was, which is why the operator is told. What it left is items 50 to 53. State: landed 2027-01-02.
 4. **A fallback route is returned without its clearance being asked.** The belt left under finding 2 of the review of
    2026-11-29: `gateLegClear` returns its fallback as it is, and the leg is not counted in `insideStandoff`. Done is:
    the fallback asked at the clearance it was asked for, and counted. State: open.
 5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test
    in `currents.py` lets such a value through, and a fill written as a large positive number would be read as a
    current. Done is: shown on a check; then neither reaches her set. State: open.
+
+Added while item 3 was built. None has been shown failing on a chart that was read. They come before item 6 in the
+order.
+
+50. **A corner that reads, and is far from the chart it came with.** A corner reads when it is two numbers on the
+    Earth, wherever it lies. A keep-out ring with one corner hundreds of kilometers off is filed in every cell its
+    box covers, and a wide enough box ends the filing in "Map maximum size exceeded" (`fileList`): the build
+    throws, the page says the chart read failed, and nothing is routed. The circle over a gap between two corners
+    far apart is filed the same way. Done is: shown on a check; then such a shape is said as damaged and the model
+    is built. State: open.
+51. **The console's own readers of chart corners.** The passage grid (`_tile_grid`) does arithmetic on each corner
+    as it comes, and a corner that is not a number raises there. What catches that, and what the passage is told,
+    was not traced. And the console writes a value that is not a number into its JSON as a word a browser refuses,
+    so a chart read that holds one fails whole on the page. Done is: each traced and shown; then a damaged shape
+    is passed by or covered there as on the page, and said. State: open.
+52. **What item 3 left on the page.** A chart read is made readable where it enters the page, so every reader
+    there is handed corners that read. Left: the cover over a gap is in the model and is not drawn on the chart,
+    so the operator is given a position and told to check by eye. A Punch Out over chart boxes of its own is
+    trimmed against the covers and does not say the damage its boxes met. An entry of a chart's feature list that
+    is no feature is not looked at, and a reply whose feature list is no list reads as a chart with nothing in
+    it, unsaid. Done is: the cover drawn, the punch's damage said, and the other two shown on a check and mended
+    or shown harmless. State: open.
+53. **A throw in the chart's drawing is a failed telemetry frame.** Seen on a live page while item 3 was built:
+    the chart's drawing threw on every frame, the page counted each as failed and said CONSOLE FAULT, and it
+    stopped reporting to the console, which is what stands her down. That answer is the safe one. What is open is
+    whether a fault in what is only displayed should stop the frame's other work, the guard and the governor
+    among it. Which of that work had run before the throw was not traced. Item 6 would take the guard out of the
+    page's frame, which answers most of this. Done is: traced; then a throw in the drawing is caught and said,
+    and the rest of the frame runs. State: open.
+
+The largest item of this group, and its last.
+
 6. **The clearance guard and the speed governor in the console**, item 16 of the plan of 21 December and the largest
    item here. Both run in the page today. The console's own protection is the stand-down after 45 s with no page
    supervising her. First a design with the decisions that are the operator's, as a document; then the build in
@@ -192,6 +232,9 @@ Each is built on the recommendation beside it unless he says otherwise.
 38. **The feeds that are left.** aisstream's service said it would close on 2026-12-31: is its source taken out?
     The Digitraffic feed shows no publisher's credit and its reports' own times are not read. State: waits for his
     word on the first; the second is open.
+
+Added while item 2 was built.
+
 48. **An order that is not a Start is taken while she is stood down.** Only a Start asks for the stand-down's
     release. The page's low-fuel return is such an order: a page that comes back sends her home at the RTH point
     with nobody having looked at the water. The operations manual says so since item 2. Recommended: the low-fuel

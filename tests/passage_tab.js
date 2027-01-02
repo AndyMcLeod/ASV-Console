@@ -50,6 +50,8 @@ const fs = require("fs");
 const path = require("path");
 const APP = process.env.ASV_APP || path.join(__dirname, "..");
 const H = fs.readFileSync(process.env.ASV_HTML || path.join(APP, "static", "asv.html"), "utf8").split("\r\n").join("\n");
+// (the chart read's door, asv.html chartFeatures, reads through the model's own mend)
+const { readableFeatures } = require(path.join(APP, "static", "js", "keepouts.js"));
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -333,7 +335,7 @@ function gotoWorld(o) {
     const w = { urls: [], built: [], opts: [], bounds: [] };
     o = o || {};
     // eslint-disable-next-line no-new-func
-    const f = new Function("w", "reply", "o", `"use strict";
+    const f = new Function("w", "reply", "o", "readableFeatures", `"use strict";
       const V = {NOGO_MIN_DEPTH_M: 3.15}, M_PER_DEG_LAT = 111320, nogo = {enf: {land: true}, buffer: 3};
       ${decl("PASSAGE_END_PAD_M")}
       ${decl("ENC_MAX_SPAN_DEG")}
@@ -347,8 +349,9 @@ function gotoWorld(o) {
       const buildKeepouts = (fr, enf, dr, feats) => { w.built.push(feats.length); return {polys: feats}; };
       const buildMargin = () => "MARGIN";
       ${grab("corridorReply")} ${grab("corridorFailure")} ${grab("corridorAsk")}
+      ${grab("chartFeatures")}
       ${grab("passageEndWorld")}
-      return passageEndWorld;`)(w, reply, o);
+      return passageEndWorld;`)(w, reply, o, readableFeatures);
     const p = f(pts);
     // (the ask is made a turn after its bound is set: fired only once the fetch itself is out, its signal not yet aborted)
     if (o.fire) { for (let i = 0; i < 50 && !w.opts.length; i++) await new Promise((r) => setTimeout(r, 0)); w.heldAt = w.opts[0] && w.opts[0].signal && w.opts[0].signal.aborted; w.bounds.filter((t) => !t.cleared).forEach((t) => t.fn()); }

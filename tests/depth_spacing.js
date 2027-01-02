@@ -57,6 +57,7 @@ const H = fs.readFileSync(ASV_HTML, "utf8").split("\r\n").join("\n");
 const DS = require(DEPTHSPACING_JS);
 const GD = require("../static/js/geodesy.js");
 const GM = require("../static/js/geometry.js");
+const KO = require("../static/js/keepouts.js");   // (the chart read's door, asv.html chartFeatures, reads through it)
 
 let fails = 0, ran = 0;
 function check(name, cond, detail) {
@@ -221,6 +222,7 @@ const pageWorld = (o) => {
     "const areaPattern = () => null;", decl("MAX_SURVEY_LINES"), grab("surveyPattern"),
     "const currentPattern = () => surveyPattern(pat.A, pat.B, pat.C, pat.align, null, pat.defSp);",
     grab("encSpanRefusal"), grab("spacingIsDefault"), grab("spacingNowM"), grab("fitDefaultSpacing"), grab("fileSpacingApply"), grab("depthSpacingRing"), grab("depthSpacingDR"),
+    "const {readableFeatures} = KO;", grab("chartFeatures"),
     grab("depthSpacingAsk"), grab("renderDepthSpacing"),
     "const typedSpacing = " + handler("sp_spacing") + ";",
     "const typedDir = " + handler("sp_dir") + ";",
@@ -232,7 +234,7 @@ const pageWorld = (o) => {
     "        set: (o) => { if ('pat' in o) pat = o.pat; if ('patClip' in o) patClip = o.patClip; if ('boundary' in o) boundary = o.boundary;",
     "                      if ('bounded' in o) surveyBounded = o.bounded; if ('areaSeed' in o) areaSeed = o.areaSeed; }};",
   ].join("\n");
-  w.api = new Function("w", "GD", "GM", "DS", src)(w, GD, GM, DS);
+  w.api = new Function("w", "GD", "GM", "DS", "KO", src)(w, GD, GM, DS, KO);
   return w;
 };
 const A0 = ll(0, 0), B0 = ll(1000, 1000);

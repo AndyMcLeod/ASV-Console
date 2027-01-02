@@ -187,6 +187,20 @@ check("4c2. ... and a model read from a chart that is NOT A NOAA ENC says that, 
             && /^Germany · /.test(modDE) && !/NOT A NOAA/.test(modDE + mod4) && !/depth data/.test(modNL)
             && /^Norway · /.test(modNO) && / · NOT A NOAA ENC: Norway \(Agency K\) - depth data, not a chart(?: ·|$)/.test(modNO),
       () => modNL + " | " + modDE + " | " + modNO);
+// 4c3 (2027-01-01, item 3 of the plan of that day): a model built from a chart read that was not whole says so - the
+// shapes that could not be read whole, and how many of them were keep-outs. A read that was whole says nothing, and nor
+// does a record from before the count.
+const DMG = { ready: true, band: "enc_harbour", n_polys: 3 };
+const modDmg = F.fmtModel(Object.assign({ damaged: { shapes: 2, lost: 1, corners: 3, keepouts: 1, at: [] } }, DMG));
+const modDmgN = F.fmtModel(Object.assign({ damaged: { shapes: 1 } }, DMG));
+const modDmg0 = F.fmtModel(Object.assign({ damaged: { shapes: 0, lost: 0, corners: 0, keepouts: 0, at: [] } }, DMG));
+const modDmgNull = F.fmtModel(Object.assign({ damaged: null }, DMG));
+check("4c3. ... and a model whose chart read held shapes that could not be read whole says how many, and how many of them "
+      + "were keep-outs; a read that was whole, and a record from before the count, say nothing",
+      () => / · CHART DAMAGED: 2 shape\(s\) not read whole, 1 of them keep-out\(s\)(?: ·|$)/.test(modDmg)
+            && / · CHART DAMAGED: 1 shape\(s\) not read whole, 0 of them keep-out\(s\)(?: ·|$)/.test(modDmgN)
+            && !/DAMAGED/.test(modDmg0 + modDmgNull + mod4),
+      () => modDmg + " | " + modDmgN + " | " + modDmg0 + " | " + modDmgNull);
 // 4d (2026-12-13; the plan of 2026-12-12, G2): the console's run_end carries guard_s, the run's seconds by the clearance
 // guard's rung, and the run's line says the time the guard was OFF, BLIND or reported by no tab - each when it reads at
 // least a second; nothing for a run assessed throughout, nothing for a record without the block (an old recording's

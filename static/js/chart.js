@@ -50,10 +50,11 @@ import { HAZ_UNKNOWN_EXTENT, WRECK_CLEAR_MARGIN_M, MARK_TAIL, CL_EXTEND_CAP_M,
          buildKeepouts as coreBuildKeepouts, hazExtent as coreHazExtent,
          hazPassable as coreHazPassable, overheadBlocks, overheadClearance,
          depthExcluded as coreDepthExcluded, nogoKind as coreNogoKind,
-         deepKeepouts as coreDeepKeepouts, trackChans, flowBlockAlong } from "./keepouts.js";
+         deepKeepouts as coreDeepKeepouts, trackChans, flowBlockAlong, cornerReadable, readableFeatures } from "./keepouts.js";
 export { HAZ_UNKNOWN_EXTENT, WRECK_CLEAR_MARGIN_M, MARK_TAIL, CL_EXTEND_CAP_M,
          blocked, blockedInfo, clearanceM, legClear, legCrossesEN, firstBlockAlong,
-         markId, markSystems, systemCenterline, extendCenterline, pairGates, channelPolys, riverChannelRings, trackChans };
+         markId, markSystems, systemCenterline, extendCenterline, pairGates, channelPolys, riverChannelRings, trackChans,
+         cornerReadable, readableFeatures };
 
 // THE ONE SEAM WHERE THIS CONSOLE'S STATE BECOMES THE CORE'S OPTIONS. Built per call
 // rather than cached because every field is live: V.* is rewritten when the operator

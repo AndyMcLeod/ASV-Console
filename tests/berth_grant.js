@@ -27,7 +27,7 @@ process.on("unhandledRejection", __crash);
 const fs = require("fs");
 const path = require("path");
 
-const { blocked, clearanceM, featureClearanceM } = require("../static/js/keepouts.js");
+const { blocked, clearanceM, featureClearanceM, GAP_KIND } = require("../static/js/keepouts.js");
 const { planeFrame } = require("../static/js/geodesy.js");
 const { bbOf } = require("../static/js/geometry.js");
 const { holdClearM, holdMarginM, snapCapM } = require("../static/js/hold.js");
@@ -152,11 +152,31 @@ check("4c. the model the ladder is handed keeps the wreck and the far bank, and 
   + "; the wreck and the far bank still earn every rung on the same frame");
 
 check("4d. PROVEN BY MUTATION: emptying UNGRANTABLE_KINDS would grant the wreck at a berth",
-  () => B.UNGRANTABLE_KINDS.length === 4
+  () => B.UNGRANTABLE_KINDS.length === 5
         && B.UNGRANTABLE_KINDS.every(k => !B.grantableKind(k))
         && B.grantableKind("a dock / pier") && B.grantableKind("the shoreline"),
   "un-grantable: " + B.UNGRANTABLE_KINDS.join(" · ")
   + " — a list, not a setting, so the operator cannot name them either");
+
+// ── A GAP IN A DAMAGED CHART IS NEVER GRANTED (2027-01-01, keepouts.js GAP_KIND) ───────
+// The slip again with no wreck, and the cover of a corner the chart lost lying over the berth: a circle of 4 m at
+// (3, 5), 1.83 m off her. Then the same cover with no pier at all: the only reason the water is uncertifiable.
+const koGap = slip({ wreck: false });
+koGap.points.push({ e: 3, n: 5, r: 4, kind: GAP_KIND, cls: "Shoreline_Construction_area", gap: true });
+const memGap = B.grantedFeatures(koGap, BERTH, BUF, NEED0);
+const koGapG = B.grantFilter(koGap, memGap.all);
+const memOnlyGap = B.grantedFeatures({ polys: [], lines: [], points: [koGap.points[0]] }, BERTH, BUF, NEED0);
+check("4e. THE COVER OF A GAP IN A CHARTED SHAPE THAT COULD NOT BE READ WHOLE IS NEVER GRANTED: at a berth it is named "
+      + "un-grantable beside the two piers that are granted, the model the ladder is handed still holds it, and where "
+      + "it is the only reason the launch is refused by name (R4)",
+  () => !B.grantableKind(GAP_KIND) && !B.isDepthKind(GAP_KIND)
+        && memGap.ungrantable.length === 1 && memGap.ungrantable[0] === koGap.points[0]
+        && memGap.all.length === 2 && !memGap.all.some(f => f.gap)
+        && (koGapG.points || []).length === 1 && koGapG.points[0].gap === true
+        && memOnlyGap.all.length === 0 && memOnlyGap.ungrantable.length === 1
+        && memOnlyGap.ungrantable[0].kind === GAP_KIND,
+  "the cover is " + featureClearanceM(BERTH, koGap.points[0]).toFixed(2) + " m off the berth; un-grantable: "
+  + memGap.ungrantable.map(f => f.kind).join(", ") + "; granted: " + memGap.all.map(f => f.kind).join(", "));
 
 // ── R5: THE CORRIDOR, AND ITS BUFFER-INDEPENDENCE ──────────────────────────────────────
 const HALF = B.corridorHalfM(7.71, 8.25);
