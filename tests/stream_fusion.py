@@ -33,7 +33,12 @@ What this suite holds, all OFFLINE (every fetch is injected; caches go to a temp
   * (2026-11-30, Andy at Pago Pago: "fix it") a model window or a station list that could not be read is asked again
     after 1, 2, 4 and 8 min, then every POLL_S, and a read that works starts the waits over; the note names what
     failed - the cause a URLError wraps, an HTTP status - and when it is asked again (23-23c). PROVEN BY MUTATION: on a374416 the
-    wait was POLL_S after every failure and the note said "(URLError)".
+    wait was POLL_S after every failure and the note said "(URLError)";
+  * (2027-01-02) what a source holds that is no current is no value: a station's sample that is not a number or is
+    faster than any water runs leaves the stretch either side of it without a value, in a 6-minute series and between
+    events, and is never bridged; a flood or ebb direction that is not a number is no direction, and that station
+    neither fits nor rejects the model; and a node of a model window that holds no current is passed over as land is
+    (24-24e).
 
     python tests/stream_fusion.py      # exit 0 = pass, 1 = fail   (stdlib only, no network)
 """
@@ -985,6 +990,159 @@ check("23d. fail_why: the wrapped cause, held to FAIL_WHY_CHARS; an HTTP status;
       and SF.fail_why(urllib.error.URLError("unknown url type: x")) == "URLError: unknown url type: x"
       and SF.fail_why(TimeoutError("timed out")) == "TimeoutError: timed out" and SF.fail_why(ValueError()) == "ValueError",
       lambda: "long %r" % long23)
+
+# ── 24. WHAT A SOURCE HOLDS THAT IS NO CURRENT IS NO VALUE (2027-01-02) ──────────────────────────────────────────────
+# A station's sample that was not a number, or a fill written as a large number, was drawn through like any other: the
+# station's vector was not a number, or thousands of knots, and so was the fused stream wherever that station was in
+# reach. A flood direction that was not a number did the same, and the station rejected the model round it. A node of a
+# model window that was not a number was read as that node's current.
+NAN, INF = float("nan"), float("inf")
+NC_FILL = 9.969209968386869e36                                       # the netCDF library's default fill for a float
+BOUND_KN = getattr(SF, "MAX_CURRENT_KN", None)
+STEP = 360
+
+
+def tried(fn):
+    """What `fn` answers, or a throw's words: a throw is an answer too, and a wrong one."""
+    try:
+        return fn()
+    except Exception as ex:
+        return "THREW %s: %s" % (type(ex).__name__, ex)
+
+
+def holed(bad):
+    """A 6-minute series of 1.0, 1.2, `bad`, 1.6, 1.8 kn at a station on a 090 / 270 axis."""
+    return table("N", 43.10, -70.80, 90.0, 270.0, [T0 + k * STEP for k in range(5)], [1.0, 1.2, bad, 1.6, 1.8])
+
+
+def reads(tab):
+    """major_at before the hole, in the stretch before it, at it, in the stretch after it, and after the hole."""
+    return [tab.major_at(T0 + s) for s in (180, 540, 720, 900, 1260)]
+
+
+def is_hole(got):
+    return (len(got) == 5 and got[0] is not None and abs(got[0] - 1.1) < 1e-9 and got[1] is None and got[2] is None
+            and got[3] is None and got[4] is not None and abs(got[4] - 1.7) < 1e-9)
+
+
+NO_SPEED = [("not a number", NAN), ("an infinity", INF), ("minus infinity", -INF), ("the netCDF library's fill", NC_FILL),
+            ("9999", 9999.0), ("-9999", -9999.0), ("999", 999.0), ("99", 99.0), ("-99", -99.0)]
+holes = [(name, reads(holed(bad))) for name, bad in NO_SPEED]
+wrong24 = ["%s read as %s" % (name, got) for name, got in holes if not is_hole(got)]
+fast24 = reads(holed(20.0))                                          # a real stream, and a fast one: drawn through
+kept24 = reads(SF.StationTable.from_json(json.loads(json.dumps(holed(NAN).to_json()))))
+at_bound24 = holed(BOUND_KN).major_at(T0 + 540) if BOUND_KN else None
+past_bound24 = holed(BOUND_KN * 1.001).major_at(T0 + 540) if BOUND_KN else "no bound"
+reply24 = SF.parse_coops_series({"current_predictions": {"cp": [
+    {"Time": "2026-10-07 00:00", "Velocity_Major": "1.0", "meanFloodDir": 238, "meanEbbDir": 78},
+    {"Time": "2026-10-07 00:06", "Velocity_Major": "NaN"},
+    {"Time": "2026-10-07 00:12", "Velocity_Major": "2.0"},
+    {"Time": "2026-10-07 00:18", "Velocity_Major": "2.2"}]}}, {"id": "R", "lat": 43.1, "lon": -70.8})
+check("24. A STATION'S SAMPLE THAT IS NO SPEED leaves the stretch either side of it with NO value - not a number, an "
+      "infinity, a fill written as a large number of either sign - while the samples clear of it read as before; a "
+      "fast stream (20 kn) is drawn through; the bound is the reader's own 50 m/s, in knots, a sample AT it read and "
+      "one past it not; a table keeps its hole through the copy on disk; and NOAA's reply holding the text NaN is read "
+      "with the hole in it",
+      lambda: len(holes) == 9 and not wrong24
+      and abs(fast24[1] - 10.6) < 1e-9 and abs(fast24[2] - 20.0) < 1e-9 and abs(fast24[3] - 10.8) < 1e-9
+      and BOUND_KN is not None and abs(BOUND_KN * KN - 50.0) < 1e-9
+      and at_bound24 is not None and abs(at_bound24 - (1.2 + BOUND_KN) / 2) < 1e-9 and past_bound24 is None
+      and is_hole(kept24)
+      and reply24 is not None and reply24.major_at(T0 + 180) is None and reply24.major_at(T0 + 540) is None
+      and abs(reply24.major_at(T0 + 900) - 2.1) < 1e-9,
+      lambda: "%s; 20 kn %s; the bound %r kn, at it %r, past it %r; from disk %s; NOAA's reply %s" % (
+          "; ".join(wrong24) or "all 9 leave a hole", fast24, BOUND_KN, at_bound24, past_bound24, kept24,
+          reply24 and [reply24.major_at(T0 + s) for s in (180, 540, 900)]))
+
+ev24 = table("E", 0, 0, 0, 180, [T0, T0 + H, T0 + 2 * H, T0 + 3 * H, T0 + 4 * H], [0.0, NAN, 0.0, -2.0, 1.0])
+ev24_got = [ev24.major_at(T0 + f * H) for f in (0.5, 1.5, 2.5, 3.5)]
+check("24b. ... AND BETWEEN EVENTS IT IS NOT BRIDGED: a maximum flood that is not a number leaves the slack before it "
+      "to the slack after it with no value - drawn from slack to slack it would read slack water through the whole "
+      "flood - and the ebb after it is read as before (a quarter sine to -2.0, then the half cosine)",
+      lambda: ev24_got[0] is None and ev24_got[1] is None and abs(ev24_got[2] - (-2.0 * math.sin(math.pi / 4))) < 1e-9
+      and abs(ev24_got[3] - (-0.5)) < 1e-9,
+      lambda: "slack to the hole %r, the hole to slack %r, slack to the ebb %r, the ebb on %r" % tuple(ev24_got))
+
+A24 = table("A", 43.10, -70.80, 90.0, 270.0, [T0, T0 + 3600], [NAN, 2.0])         # no value for the hour
+B24 = table("B", 43.10, -70.79, 0.0, 180.0, [T0, T0 + 3600], [1.0, 1.0])          # 1 kn north, 812 m east of A
+both24 = tried(lambda: SF.stations_field([A24, B24], 43.10, -70.80, T0 + 60))
+alone24 = tried(lambda: SF.stations_field([A24], 43.10, -70.80, T0 + 60))
+f_model24 = tried(lambda: SF.fuse(43.10, -70.80, T0 + 60, [A24], model_north, {}, "testofs"))
+f_none24 = tried(lambda: SF.fuse(43.10, -70.80, T0 + 60, [A24], None, {}, None))
+check("24c. THE OTHER STATIONS, AND THE MODEL, ANSWER: on a station with no value for the hour the layer is the "
+      "station beside it alone (1 kn north, its weight 1); with no other station in reach the layer is None, the fused "
+      "stream is the model's alone (1 kn north), and with no model there is no stream - None, not a number",
+      lambda: isinstance(both24, dict) and [u[0] for u in both24["used"]] == ["B"] and both24["used"][0][3] == 1.0
+      and abs(both24["u"]) < 1e-9 and abs(both24["v"] - KN) < 1e-9 and alone24 is None
+      and isinstance(f_model24, dict) and f_model24["source"] == "testofs" and f_model24["w_stations"] == 0.0
+      and abs(f_model24["speed_kn"] - 1.0) < 1e-9 and abs(f_model24["set_deg"]) < 1e-9 and f_none24 is None,
+      lambda: "beside another %s; alone %s; with the model %s; with none %s" % (
+          (both24["used"], both24["u"], both24["v"]) if isinstance(both24, dict) else both24,
+          (alone24["used"], alone24["u"], alone24["v"]) if isinstance(alone24, dict) else alone24,
+          (f_model24["source"], f_model24["speed_kn"], f_model24["set_deg"], f_model24["w_stations"])
+          if isinstance(f_model24, dict) else f_model24,
+          (f_none24["source"], f_none24["speed_kn"]) if isinstance(f_none24, dict) else f_none24))
+
+D24 = table("D", 43.10, -70.80, NAN, 270.0, [T0, T0 + 3600], [2.0, 2.0])          # flooding, the flood's direction unknown
+E24 = table("D", 43.10, -70.80, NAN, 270.0, [T0, T0 + 3600], [-2.0, -2.0])        # ebbing, on the ebb direction it has
+I24 = table("I", 43.10, -70.80, INF, -INF, [T0, T0 + 3600], [2.0, 2.0])
+ebb24 = tried(lambda: E24.vec_at(T0 + 60))
+flood24 = tried(lambda: D24.vec_at(T0 + 60))
+dir24 = tried(lambda: SF.stations_field([D24, B24], 43.10, -70.80, T0 + 60))
+stX = sine_table("X", 43.10, -70.80, NAN, 225.0, 2.0)
+why24 = {}
+cal24 = tried(lambda: SF.calibrate(model_weak_late, stX, T0 + 3 * 3600, T0 + 30 * 3600, rejected=why24))
+rej24 = {}
+acc24 = tried(lambda: SF.calibrate_all(model_weak_late, [st, stX], T0 + 3 * 3600, T0 + 30 * 3600, rejected=rej24))
+check("24d. A FLOOD OR EBB DIRECTION THAT IS NOT A NUMBER IS NO DIRECTION: the station has no vector on that side "
+      "(None), its ebb still runs on the ebb direction it has (2 kn toward 270), the layer is the station beside it "
+      "alone, an infinity is no direction either, and such a station neither fits the model nor REJECTS it - the "
+      "station beside it calibrates as before",
+      lambda: D24.flood_deg is None and flood24 is None and I24.flood_deg is None and I24.ebb_deg is None
+      and isinstance(ebb24, tuple) and abs(SF.speed_set(*ebb24)[0] - 2.0) < 1e-9
+      and abs(SF.speed_set(*ebb24)[1] - 270.0) < 1e-9
+      and isinstance(dir24, dict) and [u[0] for u in dir24["used"]] == ["B"] and abs(dir24["v"] - KN) < 1e-9
+      and cal24 is None and why24 == {} and isinstance(acc24, dict) and set(acc24) == {"S"} and rej24 == {}
+      and acc24["S"]["gain"] == cal["gain"],
+      lambda: "flood %r, its vector %r; ebb %r; the layer %s; calibrated %r, rejected %r; of the two %s / %s" % (
+          D24.flood_deg, flood24, ebb24, (dir24["used"], dir24["u"], dir24["v"]) if isinstance(dir24, dict) else dir24,
+          cal24, why24, sorted(acc24) if isinstance(acc24, dict) else acc24, rej24))
+
+WLAT, WLON, WT = [21.29, 21.30, 21.31, 21.32], [-157.88, -157.87, -157.86, -157.85], [T0, T0 + 3600]
+
+
+def window(bad, cells=((1, 1),)):
+    """A 4 by 4 window of water, 0.2 m/s east then 0.4 an hour on, but `cells` (row, column), which hold `bad` east."""
+    u = [[[(bad if (y, x) in cells else s) for x in range(4)] for y in range(4)] for s in (0.2, 0.4)]
+    v = [[[0.0] * 4 for _ in range(4)] for _ in (0, 1)]
+    return SF.GridPatch(WLAT, WLON, WT, u, v, label="test", key="t")
+
+
+def in_cell(patch):
+    """The window in the middle of the cell whose four nodes are rows 1-2, columns 1-2, half way in time."""
+    try:
+        return patch.at(21.305, -157.865, T0 + 1800)
+    except Exception as ex:                                          # a throw is an answer too, and a wrong one
+        return "THREW %s: %s" % (type(ex).__name__, ex)
+
+
+def is_east(got, east):
+    return isinstance(got, tuple) and abs(got[0] - east) < 1e-9 and abs(got[1]) < 1e-9
+
+
+win24 = [(name, in_cell(window(bad))) for name, bad in NO_SPEED]
+wrong_win = ["%s read as %s" % (name, got) for name, got in win24 if not is_east(got, 0.3)]
+all24 = in_cell(window(NAN, ((1, 1), (1, 2), (2, 1), (2, 2))))
+fast_win = in_cell(window(10.0))
+bound_win = [in_cell(window(50.0)), in_cell(window(-50.0)), in_cell(window(50.5)), in_cell(window(-50.5))]
+check("24e. A NODE OF A MODEL WINDOW THAT HOLDS NO CURRENT is passed over as a land node is: the other three answer, "
+      "0.3 m/s east half way in time; all four and the cell is None; a node at 10 m/s is a quarter of the answer; and "
+      "the bound is the reader's, a node AT 50 m/s read and one past it not",
+      lambda: len(win24) == 9 and not wrong_win and all24 is None and is_east(fast_win, (0.9 + 10.0) / 4)
+      and is_east(bound_win[0], (0.9 + 50.0) / 4) and is_east(bound_win[1], (0.9 - 50.0) / 4)
+      and is_east(bound_win[2], 0.3) and is_east(bound_win[3], 0.3),
+      lambda: "%s; all four %s; 10 m/s %s; at the bound and past it %s" % (
+          "; ".join(wrong_win) or "all 9 read 0.3 m/s east", all24, fast_win, bound_win))
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n%s (%d ran)" % ("%d CHECK(S) FAILED" % fails if fails else "all checks passed", ran))

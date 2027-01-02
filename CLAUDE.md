@@ -678,8 +678,16 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   the lane's gate gives up an arrival it could mend; and a last leg 3 cm inside the standoff was seen once
   (`tests/berth_way_out.js`, `tests/gate_endpoint.js` 25e, 28-28p, `tests/local_tracks.js` 4b, `tests/wide_search.js`
   9).
-- **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
-  read as water; two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
+- **2027-01-02: what the operator is told** (items 5, 48, 49 and 55 of the plan of 2027-01-01, in one commit: "yes,
+  group them"). **A value that is no current is no value**: a forecast node, a station's sample or a model window's node
+  that is not a number, or is past 50 m/s, is passed over as land is (`is_current` in `stream_fusion.py`; `read_cycle`
+  screens the forecast cycle and leaves `currents.py` as asv_core has it). NOAA's files held none when they were read.
+  **A new source of the stream asks `is_current`** (`tests/currents.py` 6g-6j, H2, J, `tests/stream_fusion.py` 24-24e).
+  **A passage says where a section has legs inside the transit standoff**, on its banners, on the Passage tab and in its
+  records (`sectionInside`, `c.inside`; `tests/passage_sail.js` 18c). **A low-fuel return sent while she is stood down
+  says so** (`stoodDownAt`, `tests/fuel_rth.js` 8z). **The stand-down's words say Resume**, the label its button has
+  (`tests/host_page.js` 7h).
+- **For the next review** (the 2026-11-29 review suspected these but never showed one failing): two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
   areas, the last save winning. (The keep-out shape with a corner that is not a number was shown, and mended, as
   item 3 above.) And a route across the 180th meridian is refused, said in words - it matters only near the
   dateline. All of these are items of the plan of 2027-01-01, with the eleven that review also suspected.

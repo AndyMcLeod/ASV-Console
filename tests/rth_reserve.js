@@ -143,7 +143,7 @@ const highOf = (v) => v.propulsion.speeds_kn.high;
 // ── the page, over a stubbed world ──────────────────────────────────────────────────────────────
 const num = (re) => +(re.exec(H) || [])[1];
 const AT_HOME_M = num(/^const FUEL_AT_HOME_M = ([\d.]+);/m), RTH_MAX_M = 10 * num(/^const NOGO_RADIUS_M = ([\d.]+);/m);
-const FNS = ["reservePctNow", "fuelModel", "fuelWatchAt", "fuelTick", "fuelOutOfRangeSay", "fuelReserveOf", "homeHowSay", "fuelFmt",
+const FNS = ["reservePctNow", "fuelModel", "fuelWatchAt", "fuelTick", "stoodDownAt", "fuelOutOfRangeSay", "fuelReserveOf", "homeHowSay", "fuelFmt",
              "fuelSay", "fuelPillLine", "reserveAsk", "setReserve", "reserveShown", "reserveFollows", "passageJudge"];
 /**
  * A window of the page: the DriX (250 L) with `need` liters to get home, `m` meters away. `frame(level, o)` is one state

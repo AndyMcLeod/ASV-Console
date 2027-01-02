@@ -18,6 +18,53 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEMS 5, 48, 49 AND 55 OF THE PLAN, IN ONE COMMIT: WHAT THE OPERATOR IS TOLD
+
+**Why four at once.** The operator asked on 2027-01-02: "Over 14hours on an item seems excessive. What's going on?" The
+answer: each item pays for a hook run of about 47 minutes, and what an item turned up had been put ahead of his list.
+Asked whether to land the small items together, he said: "yes, group them." So small items that touch different things
+land three or four to a commit, and one that changes how she steers or what she keeps clear of lands alone. What an item
+turns up goes to the end of the plan's list unless it could put her in danger. The checking is sized to the risk.
+
+**Item 5, a value that is no current.** The forecast reader passes over a grid node only where it holds NOAA's own fill,
+-99999. A node that held a value that is not a number made the whole answer not a number: the simulator then had no
+stream, and a real link's frame claimed slack water, 0.00 kn. A node that held a fill written as a large number was
+averaged in: with 9999 at one of the four nodes round her, a stopped boat was carried 5.7 km in 20 s. A station's
+sample, a station's flood direction and a node of a PacIOOS window did the same. It is latent: one frame of each of
+NOAA's thirteen regulargrid models, read on 2027-01-02, held no such value. Now one rule answers for all, `is_current`
+in `stream_fusion.py`: both components are numbers, and neither is past 50 m/s (the fastest read in those frames was
+9.28). `read_cycle` in the console screens the forecast cycle node by node and hands the reader its own fill, so
+`currents.py` stays as asv_core has it. A station's sample that fails leaves the stretch either side of it with no
+value, and is not bridged: between events that would read slack water through a whole flood. `with_forecast_set` puts no
+set on a real link's frame from a reading that is not a number. `tests/currents.py` 6g to 6j, H2 and J,
+`tests/stream_fusion.py` 24 to 24e.
+
+**Item 55, a passage's section inside the transit standoff.** The planner counts the legs of every route that lie inside
+the standoff, and a Go-To, an RTH, a Transit and an Upload say so. `planPassageEnd` and `sailSend` dropped the count.
+Now `sectionInside` keeps it as plain data: with the plan's two ends, with each section sent, and in the records
+`passage_plan`, `passage_sail`, `passage_section`, `passage_continue`, `passage_rejoin` and `passage_rth` (`inside`,
+null for none). It is said on the plan's banner, on the banner of each send and on the Passage tab's line.
+`tests/passage_tab.js` 4e, `tests/passage_plan.js` 16g3, `tests/passage_sail.js` 18c.
+
+**Item 48, the low-fuel return from a stand-down.** She is still sent home, as the plan recommended. Its banner now says
+that she was stood down, when, and to look at the water. So does the return's own banner, which takes its place, a way
+home sailed as a passage included, and the `fuel_rth` record has `stood_down`. `tests/fuel_rth.js` 8z,
+`tests/passage_sail.js` 17c2.
+
+**Item 49, the button's name.** The alert said "press Continue" and the console's refusal "press CONTINUE THE SURVEY on
+the SUPERVISION LOST alert". The button is Pause, which reads Resume while she is paused. The alert, the refusal, the
+pause's note, the console's window and the operations manual say Resume. `tests/host_page.js` 7h reads the button's
+label off the page and the words off both files.
+
+**Proven by mutation.** Item 5's eleven checks fail by name on the code as it was. The others ask functions that are
+new, so each was shown by a change that puts the old behavior back. 48 changes to the code, one at a time on copies,
+each caught by a named check. Two more of item 5's first round survived: each took the screen off one of the two
+components, and either half alone does the job, so the second half was taken out.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next are items 50 to 52, the damaged chart corners, in one commit:
+they touch the keep-out model.
+
 ## 2027-01-02 — ITEM 54 OF THE PLAN: A WAY OUT OF A BERTH INSIDE THE BUFFER KEEPS THE BUFFER OFF EVERYTHING ELSE, OR THE REFUSAL SAYS THE BUFFER IS WHY
 
 **The fault** (found and measured by item 4's count; `tests/berth_way_out.js` shows it on the router itself, and 27 of

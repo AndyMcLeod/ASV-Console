@@ -33,6 +33,12 @@ CONVENTIONS: speed in knots on the wire, m/s inside; SET is where the water GOES
 are epoch seconds UTC. Every answer that is not a value is None, never a zero: a zero current and no data are different
 answers, and the console says which (the same rule as currents.py and the water level).
 
+WHAT A SOURCE HOLDS THAT IS NO CURRENT IS NO VALUE (is_current): a number that is not one, an infinity, a
+speed faster than any water runs. A node of the model window that holds one is passed over as land is. A station's
+sample that is one leaves the stretch either side of it without a value, since the curve between two samples is drawn
+from both. A flood or ebb direction that is not a number is no direction. The other nodes, and the other stations,
+answer.
+
 Standard library only, like the rest of the console. Network fetches happen ONLY in the methods named fetch_* / ensure*
 and are called from the monitor's background thread; the evaluation functions (field, at, fuse) never touch the network
 and never raise on missing data.
@@ -50,6 +56,12 @@ import urllib.parse
 import urllib.request
 
 KN = 0.514444                     # m/s per knot
+# No water runs this fast, so a value past it is how a file says "no value here" (is_current). The strongest tidal
+# streams charted run at about 10 m/s. Read on 2027-01-02, one frame of each of NOAA's thirteen regulargrid models held
+# no component past 9.28 m/s at a water node. Every fill in use is far past it: NOAA's -99999, the netCDF library's
+# 9.97e36, and 99, 999 and 9999 of either sign.
+MAX_CURRENT_MS = 50.0
+MAX_CURRENT_KN = MAX_CURRENT_MS / KN   # the same bound for a station's speed: NOAA predicts in knots
 COOPS_STATIONS_URL = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=currentpredictions"
 COOPS_DATA_URL = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
 APPLICATION = "asv_console"       # CO-OPS asks every caller to name itself
@@ -101,6 +113,17 @@ def axis_vector(v_kn, flood_deg, ebb_deg):
     s = abs(v_kn) * KN
     a = math.radians(d)
     return s * math.sin(a), s * math.cos(a)
+
+
+def _direction(deg):
+    """A flood or ebb direction as it is, or None where it is not a finite number: a station with no direction."""
+    return deg if isinstance(deg, (int, float)) and not isinstance(deg, bool) and math.isfinite(deg) else None
+
+
+def is_current(u, v):
+    """Whether (u, v), east and north in m/s, can be a velocity of water. A value that is not a number fails too: every
+    comparison with one is false."""
+    return abs(u) <= MAX_CURRENT_MS and abs(v) <= MAX_CURRENT_MS
 
 
 def speed_set(u, v):
@@ -188,7 +211,7 @@ class StationTable:
     def __init__(self, sid, bin_, name, lat, lon, depth_ft, kind, flood_deg, ebb_deg, ts, v, fetched=None):
         self.id, self.bin, self.name = sid, bin_, name
         self.lat, self.lon, self.depth_ft, self.kind = float(lat), float(lon), depth_ft, kind
-        self.flood_deg, self.ebb_deg = flood_deg, ebb_deg
+        self.flood_deg, self.ebb_deg = _direction(flood_deg), _direction(ebb_deg)
         self.ts, self.v = [float(t) for t in ts], [float(x) for x in v]
         self.fetched = fetched
 
@@ -211,6 +234,8 @@ class StationTable:
         k = min(max(k, 0), len(self.ts) - 2)
         ta, tb = self.ts[k], self.ts[k + 1]
         a, b = self.v[k], self.v[k + 1]
+        if not (abs(a) <= MAX_CURRENT_KN and abs(b) <= MAX_CURRENT_KN):
+            return None                                  # a sample that is no speed: no value either side of it
         f = (t - ta) / (tb - ta) if tb > ta else 0.0
         f = min(1.0, max(0.0, f))
         if tb - ta <= EVENT_GAP_S:
@@ -536,7 +561,7 @@ class GridPatch:
         for yy, wy in ((y, 1 - fy), (y + 1, fy)):
             for xx, wx in ((x, 1 - fx), (x + 1, fx)):
                 uu, vv = self.u[k][yy][xx], self.v[k][yy][xx]
-                if uu is None or vv is None:
+                if uu is None or vv is None or not is_current(uu, vv):
                     continue
                 w = wy * wx
                 su += w * uu

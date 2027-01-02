@@ -532,7 +532,7 @@ except Exception as ex:
 check("9b. a Start carrying no release is REFUSED while the latch is up - every automatic resume in the page "
       "is this same POST, so without this a page that comes back after a crash starts her on its first frame",
       refusal is not None and "STOOD DOWN" in refusal and e9.run == "paused"
-      and "CONTINUE" in refusal.upper(),
+      and "press Resume" in refusal,
       "refusal=%r" % ((refusal or "")[:110],))
 
 no9c = started(e9, release=True)
@@ -713,7 +713,7 @@ def hms(t):
 
 
 OLD_WORDS = ("SUPERVISION LOST - the way is off and the plan is held. No browser tab has supervised for %.0f s, so no "
-             "clearance guard or speed governor has been running. Press Continue when a chart window is back and you "
+             "clearance guard or speed governor has been running. Press Resume when a chart window is back and you "
              "have looked at the water.")
 
 why14, q14, ends14 = stand_down_words(60.0)

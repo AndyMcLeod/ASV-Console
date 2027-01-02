@@ -487,6 +487,7 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
       // (the page's own answer to "withdrawn, but not called off" - home moved, the guard's escape - which the end-of-plan
       // chain asks too: 8x, passage_sail 16h and 17w)
       + "\n" + grab("rthNotCalledOff")
+      + "\nconst clockHMS = (ms) => \"<\" + ms + \">\";\n" + grab("stoodDownAt")      // (8z: when she was stood down)
       + "\nreturn {tick: fuelTick, latch: () => ({...fuelRth}), now: () => fuelNow, flight: () => fuelFlight, setAsv: (v) => { asv = v; },"
       + " guard: (lv, at) => { guardLevel = lv; guardEscapeAt = at; }};");
     // (2026-11-10 review) .then is handed `w.outcome` when it settles - what became of the post, as doRTH answers it
@@ -943,6 +944,29 @@ console.log("The mission's fuel, the RTH point, and the shift home at it:");
         () => JSON.stringify({ first, rearmed, held, landed, retried, heldNotCounted: notCounted, answeredByLanding: answeredByIt,
                                sentAfterHerChange: Fg.sent.length,
                                neverSettles: { held: stillHeld, sentPastTheBound: Fh.sent.length, secondStands } }));
+  // 8z (2027-01-02). SENT HOME FROM A STAND-DOWN, AND SAID. The console pauses her when no browser tab supervises her; the
+  // page that comes back sends her home at the RTH point whether or not anyone has looked at the water, and its banner
+  // said nothing of the stand-down it ended. She is still sent (a boat left paused until her tank is empty is worse).
+  const held8z = (o) => ({ behavior: "survey", run: "paused", supervisor_held: { t: 5, why: "x", paused: true, ...(o || {}) } });
+  const Sd = world(); Sd.frame(60, held8z());
+  const Sn = world(); Sn.frame(60, held8z({ t: null }));
+  const Sp = world(); Sp.frame(60, held8z({ paused: false }));            // (an older console's latch, outliving the pause)
+  const Sq = world(); Sq.frame(60, { run: "paused" });                     // (the operator's own pause)
+  const Sv = world(); Sv.sup = false; Sv.frame(60, held8z());              // (a window that does not send says who will)
+  const HOME8Z = "⚠ LOW FUEL — THE RTH POINT: the sentence Returning home now.", WHY8Z = "⚠ LOW FUEL, at the RTH point (60.0 L aboard)";
+  const LOOK8Z = (at) => "⚠ LOW FUEL — THE RTH POINT: the sentence She was stood down" + at
+                         + " because no browser tab was supervising her: look at the water. Returning home now.";
+  const one8z = (w, banner, why, stood, logged) => w.sent.length === 1 && w.banners.length === 1 && w.banners[0] === banner
+    && w.sent[0].why === why && w.sent[0].stood === stood && w.logs.length === 1 && w.logs[0][1].stood_down === logged && w.logs[0][1].sent === true;
+  check("8z. SENT HOME WHILE SHE IS STOOD DOWN, the low-fuel banner says she had been, and when, and to look at the water; "
+        + "the RTH's own banner says it too (its `why`, and `stood` for a way home sailed as a passage), and the record; a "
+        + "stand-down with no time is said without one; a latch that outlived its pause, an operator's own pause and a "
+        + "window that does not send say nothing of one",
+        () => one8z(Sd, LOOK8Z(" at <5000>"), WHY8Z + ", from the stand-down at <5000>", " at <5000>", true)
+              && one8z(Sn, LOOK8Z(""), WHY8Z + ", from the stand-down", "", true)
+              && one8z(Sp, HOME8Z, WHY8Z, null, undefined) && one8z(Sq, HOME8Z, WHY8Z, null, undefined)
+              && Sv.sent.length === 0 && Sv.banners.length === 1 && !/stood down/.test(Sv.banners[0]),
+        () => JSON.stringify([Sd, Sn, Sp, Sq, Sv].map((w) => ({ banners: w.banners, sent: w.sent, logs: w.logs.map((l) => l[1].stood_down) }))));
 }
 
 // ── 9. THE WIRING ─────────────────────────────────────────────────────────────────────────────────────────────────

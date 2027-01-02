@@ -9061,13 +9061,13 @@ let supHeldSaid = false, supHeldSeq = null;
  *  sentence that did not say which control releases it would be a dead end - see SUP_RELEASE.
  *  ⚠ AND IT COMES DOWN WITH THE RUN IT HELD (2027-01-01). The console ends its latch where the run stops being paused
  *  (Engine.run's setter), so a Stop, an E-STOP, a disarm, a Reset, a lost link or a new route takes this down as a
- *  Continue does, and the note says which of the two it was (supHeldOver). Before that a Start alone ended the latch,
+ *  Resume does, and the note says which of the two it was (supHeldOver). Before that a Start alone ended the latch,
  *  and this banner was put back on every frame over whatever else the page had to say. The not-paused words below are
  *  for a console from before that change which is still running: its latch can outlive the pause. */
 function supHeldSay(){
   const held = S && S.supervisor_held;
   if(held){
-    supHeldSeq = S.run_seq;             // the run it holds, so its end can be told from a Continue (supHeldOver)
+    supHeldSeq = S.run_seq;             // the run it holds, so its end can be told from a Resume (supHeldOver)
     const b = $("#encbanner");
     const up = !!(b && b.style.display === "block" && (b.textContent || "").indexOf(SUP_HELD_BANNER) === 0);
     if(!supHeldSaid || !up){
@@ -9078,8 +9078,8 @@ function supHeldSay(){
         + (cause ? " because " + cause + ", so no browser tab was supervising her" : " because no browser tab was supervising her")
         + ": the clearance guard and the speed governor run in the page, "
         + "and neither was running anywhere. The plan and her place in it are held. "
-        + (held.paused ? "Look at the water, then press Continue to resume the survey - nothing else restarts her."
-                       : "She is no longer paused, so Continue is not what she needs; command her from here."));
+        + (held.paused ? "Look at the water, then press Resume. She does not carry on by herself."
+                       : "She is no longer paused, so Resume is not what she needs; command her from here."));
     }
   } else if(supHeldSaid){
     supHeldSaid = false;
@@ -9087,7 +9087,7 @@ function supHeldSay(){
     flashNote(supHeldOver(S, supHeldSeq));
   }
 }
-/** HOW THE STAND-DOWN ENDED, in the one sentence the note says. A Continue resumes the run that was held: the frame
+/** HOW THE STAND-DOWN ENDED, in the one sentence the note says. Resume carries on the run that was held: the frame
  *  shows that same run (`run_seq`, which a resume keeps and a new motion raises) running again. Anything else took
  *  the run away - a Stop, an E-STOP, a disarm, a Reset, a lost link, a new route - and "released" would be the wrong
  *  word for a boat that was stopped. `seq` is the held run's, kept by supHeldSay while the latch stood. */
@@ -9095,6 +9095,12 @@ function supHeldOver(s, seq){
   return (s && s.run === "running" && s.run_seq === seq)
     ? "Supervision is back and the stand-down is released."
     : "The supervision stand-down ended with the run it held.";
+}
+/** WHEN SHE WAS STOOD DOWN, " at 12:34:56", while the stand-down holds her paused run; "" with a stand-down that
+ *  carries no time, and null with none. For the low-fuel return, which is taken while she is stood down (fuelTick). */
+function stoodDownAt(s){
+  const held = s && s.supervisor_held;
+  return !held || !held.paused ? null : held.t ? " at " + clockHMS(held.t * 1000) : "";
 }
 /** WHAT THE CONSOLE SAID STOOD HER DOWN, when it named a cause (2026-12-13): a sleep or a stall of its PC that covers the
  *  silence, in its own words in `supervisor_held.why` (asv_console.py host_gap_cause) - given back in the page's voice,
@@ -13643,10 +13649,16 @@ function fuelTick(s){
     if(flying) return;                 // the one in flight answers this crossing, if it lands (unlatched above)
     fuelRth.afterEscape = false;       // (the guard quiet: above)
     const sentAt = fuelFlight = Date.now(), bootAt = fuelBoot;
-    showBanner("⚠ LOW FUEL — THE RTH POINT: " + say + " Returning home now.");
-    logClient("fuel_rth", {...rec, sent: true});
+    // ⚠ FROM A STAND-DOWN SHE IS SENT HOME ALL THE SAME, AND IT IS SAID (2027-01-02): a boat left paused until her tank is
+    // empty is worse, and nobody has looked at the water since her way was taken off. On this banner, and on the
+    // return's own, which takes its place (`why`, and `stood` for a way home sailed as a passage).
+    const stood = stoodDownAt(s);
+    showBanner("⚠ LOW FUEL — THE RTH POINT: " + say + (stood == null ? "" : " She was stood down" + stood
+      + " because no browser tab was supervising her: look at the water.") + " Returning home now.");
+    logClient("fuel_rth", {...rec, sent: true, ...(stood == null ? {} : {stood_down: true})});
     // ⚠ CAUGHT, NOT FIRED AND FORGOTTEN: an async command that throws must say so (doRTH's own refusals say themselves)
-    doRTH({why: "⚠ LOW FUEL, at the RTH point (" + fuelFmt(model, level) + (model.kind === "fuel" ? " aboard" : " on the pack") + ")", breakWhy: "fuel"}).catch(e => showBanner("⚠ LOW FUEL — the RTH could not be commanded: "
+    doRTH({why: "⚠ LOW FUEL, at the RTH point (" + fuelFmt(model, level) + (model.kind === "fuel" ? " aboard" : " on the pack") + ")"
+           + (stood == null ? "" : ", from the stand-down" + stood), breakWhy: "fuel", stood}).catch(e => showBanner("⚠ LOW FUEL — the RTH could not be commanded: "
       + ((e && e.message) || e) + ". Command RTH by hand.")).then((out) => {
       // ⚠ NOT TAKEN, FOR A REASON THE DECISION ITSELF GATES, IS NOT AN ANSWER (2026-11-10 review). The latch is set at
       // the ask, and doRTH routes for seconds: an RTH this window never sent (supervision passed to another tab
@@ -22681,7 +22693,7 @@ async function doRTH(opts){
       if(chained && !supervising()) return;      // (as above: the supervising tab plans it and sends her)
       // THE PRESS, KEPT (the 2026-11-13 review): planning takes minutes, and its send is judged against what was asked
       // (rthFence); the low-fuel rule, the lock transit this press ended, and how to take the survey's break-off again
-      const how = {lowFuel: !!why, chained, fence: rthFence(chained), lockWas, brkAgain: () => surveyBreakNow(opts && opts.breakWhy), issuer};
+      const how = {lowFuel: !!why, stood: opts && opts.stood, chained, fence: rthFence(chained), lockWas, brkAgain: () => surveyBreakNow(opts && opts.breakWhy), issuer};
       const out = await sailHomeFresh(brk, far, missionAt, how);
       // (one plan at a time, or a chart read along the way home not finished - the passage plan's in CORRIDOR_WAIT_MAX_MS,
       // the first section's at fetchENCBbox's bound - or the post's reply lost: the chain fires again shortly - none is a
@@ -23582,10 +23594,12 @@ function passageLine(plan){
   // (what the forecast's wind and sea cost her over every fuel leg. The plan's banner says it leg by leg, and the chart
   //  read a plan starts for its first section takes that banner's place within moments: this line stands - passageWxSayPlan)
   const wind = (plan.fuel || []).reduce((s, x) => s + (x && x.wind > 0 ? x.wind : 0), 0);
+  const e = plan.ends || {}, tight = [["leaving", e.dep], ["arriving", e.arr]].filter(([, x]) => x && x.inside).map(([w]) => w);
   return "passage: " + fmtDist(plan.lengthM) + (bad ? " planned" : "") + " · " + (plan.fuelLegs || []).length + " fuel leg(s)"
     + (bad ? " · " + bad + " leg(s) NOT planned" : "") + (short ? " · " + short + " short of the " + reservePctSay(plan.model) + " reserve" : "")
     + (unchecked ? " · " + unchecked + " fuel leg(s) NOT checked" : short ? "" : " · all arrive above " + reservePctSay(plan.model))
-    + (wind > 0 ? " · " + fuelFmt(plan.model, wind) + " allowed for the forecast's wind and sea" : "");
+    + (wind > 0 ? " · " + fuelFmt(plan.model, wind) + " allowed for the forecast's wind and sea" : "")
+    + (tight.length ? " · ⚠ legs inside the standoff " + tight.join(" and ") : "");
 }
 /** The plan, in the worker (coarse_worker.js): {legs, lengthM, ports, ms} or {error}. The grids are transferred.
  *  {error, late: true} when it has not answered in COARSE_WORKER_MS: the worker is STOPPED (terminated - it answers one
@@ -23757,7 +23771,8 @@ async function passagePlanFor(points, say, gone){
     legs: res.legs.length, not_planned: res.legs.filter(x => x.error).map(x => ({i: x.i, why: x.error})),
     fuel: plan.fuel.map((x, k) => ({from: passageName(fuelLegs[k].from), to: passageName(fuelLegs[k].to),
       nm: +(fuelLegs[k].lengthM / 1852).toFixed(1), arrive: x ? +x.arrive.toFixed(1) : null, ok: x ? x.ok : null})),
-    narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms});
+    narrow: res.legs.reduce((s, x) => s + (x.narrow ? x.narrow.length : 0), 0), tiles: plan.tiles, ms: res.ms,
+    inside: [plan.ends && plan.ends.dep, plan.ends && plan.ends.arr].map(e => (e && e.inside) || null)});
   return {plan, id: st.id};
 }
 // ⚠ THE OPERATOR'S PLAN MAKES WAY FOR THE WAY HOME (2026-12-11; open since the 2026-11-13 review). The planner takes one
@@ -23833,7 +23848,8 @@ async function planPassageNow(again){
                                                    + (out.late ? " - given up, not judged: " + again + " to plan them again" : "") + "."
       : plan.ends ? " Both ends planned in detail (leaving " + fmtDist(plan.ends.dep.km * 1000, 1)
                      + (plan.ends.arr ? ", arriving " + fmtDist(plan.ends.arr.km * 1000, 1) : "") + ") on the chart alone: "
-                     + "the vessels not under way are laid round, and each section's end held off them, as it is sent." : "";
+                     + "the vessels not under way are laid round, and each section's end held off them, as it is sent."
+                     + passageEndsInsideSay(plan.ends) : "";
     plan.said = passageSummary(plan) + plan.tail;
     showBanner(plan.said);
     if(!endsBad) passagePreRead = preReadFirstSection(plan);
@@ -23942,7 +23958,32 @@ function portSectionLine(P, c, bo, pts, model){
   const v = rest ? via.filter(p => rest.has(p.lat + "," + p.lon)) : via;
   return {line: bo ? [bo.at, ...v, c.to] : [...v, c.to], ow: "detours"};
 }
-/** One section planned in detail on its own chart read: {ok: true, km, wpts} or {ok: false, why}. (Its ends are a
+/** WHAT A SECTION'S PLAN HAS INSIDE THE TRANSIT STANDOFF (2027-01-02), or null: the planner counts such legs, a Go-To, an
+ *  RTH, a Transit and an Upload say them, and a passage dropped the count. Plain data, kept with the section on the plan
+ *  and in the record: `legs`; `unclear`, those of them where the planner's own route does not keep the standoff
+ *  (passage.js routePlan `unclearLegs`); `buffer_m`, the keep-clear buffer where that route passes inside it too. */
+function sectionInside(plan){
+  if(!plan || !plan.insideStandoff) return null;
+  const unclear = plan.unclearLegs || 0;
+  return {legs: +plan.insideStandoff, standoff_m: +(+plan.standoffM).toFixed(1), unclear,
+          buffer_m: unclear > 0 && plan.unclearM <= plan.bufferM + 0.05 ? +(+plan.bufferM).toFixed(1) : null};
+}
+/** ... in words, those a Transit's banner has: "" for none. */
+function sectionInsideSay(x){
+  if(!x) return "";
+  return x.legs + " leg(s) inside the " + x.standoff_m.toFixed(1) + " m transit standoff ("
+    + (x.unclear > 0
+       ? (x.unclear < x.legs ? "no route at that clearance; on " + x.unclear + " of them " : "") + "the planner's own route does not keep it"
+         + (x.buffer_m != null ? ", and passes inside your " + x.buffer_m.toFixed(1) + " m keep-clear buffer" : "")
+       : "no route at that clearance") + ")";
+}
+const SECTION_INSIDE_TAIL = " — expect the guard to slow or hold her there.";
+/** ... and of a plan's two ends, for its banner: "" when neither has one. */
+function passageEndsInsideSay(ends){
+  const tight = ends ? [["leaving", ends.dep], ["arriving", ends.arr]].filter(([, e]) => e && e.ok && e.inside) : [];
+  return tight.length ? " ⚠ " + tight.map(([w, e]) => w + ": " + sectionInsideSay(e.inside)).join("; ") + SECTION_INSIDE_TAIL : "";
+}
+/** One section planned in detail on its own chart read: {ok: true, km, wpts, inside} or {ok: false, why}. (Its ends are a
  *  port's: the harbor as a Go-To is, the passage line from its join point - portSectionLine.) {ok: false, why, late:
  *  true} for a GIVE-UP, not a judgment of the water (2026-11-15): its chart not answered (passageEndWorld), or its route
  *  search run past ROUTE_WORKER_TIMEOUT_MS (planOffThread hands `here` that reason) - it had made the end "not planned in
@@ -23973,7 +24014,7 @@ async function planPassageEnd(c, plan){
   if(pl.uncharted) return {ok: false, why: pl.uncharted.say || "the chart is not read over all of it"};
   if(pl.unroutable && pl.unroutable.length) return {ok: false, why: "no route clear of the chart's keep-outs on " + pl.unroutable.length + " leg(s)"
                                                                        + (pl.shutIn ? "; " + pl.shutIn : "")};
-  return {ok: true, km: routeLenM(c.from, pl.route) / 1000, wpts: pl.route.length};
+  return {ok: true, km: routeLenM(c.from, pl.route) / 1000, wpts: pl.route.length, inside: sectionInside(pl)};
 }
 /** The passage's first and last sections planned in detail: {dep, arr} (arr null for a passage of one section - and
  *  where the first was GIVEN UP (`late`: the plan is asked for again whole) or `gone()` no longer wants the plan: the
@@ -24621,14 +24662,16 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt, issuer){
   planIntent.why.push((home ? "home along the passage, section " : "the passage's section ") + (k + 1) + " of " + P.sections.length);
   legStartsHere(0, r);
   P.sent = k; P.base = prefix.length; P.end = route[route.length - 1]; P.route = route; P.note = "";
-  c.water_m = lv.m; c.water = lv.say;
+  c.water_m = lv.m; c.water = lv.say; c.inside = sectionInside(plan);
   if(!append) P.sec = k;
   // ... AND AN END HELD OFF IS SAID (2026-12-06): moved to the nearest clear water - off a pier, or off the clear water kept
   // round a ship moored there - it was on the Intent card alone. Each caller's banner carries this sentence (`held`):
   // Sail passage, the next section sent ahead of her, Continue passage, the way home. (tests/passage_sail.js 18b)
-  const held = plan.heldOff ? "The end of section " + (k + 1) + " " + heldOffWhy(plan.heldOff) + " — held "
-                              + fmtDist(plan.heldOff.m) + " off it, at the nearest clear water." : "";
-  return {ok: true, route, water: lv, held};
+  // ... AND SO ARE ITS LEGS INSIDE THE STANDOFF (2027-01-02), in the same sentence's place. (tests/passage_sail.js 18c)
+  const held = [plan.heldOff ? "The end of section " + (k + 1) + " " + heldOffWhy(plan.heldOff) + " — held "
+                               + fmtDist(plan.heldOff.m) + " off it, at the nearest clear water." : "",
+                c.inside ? "⚠ Section " + (k + 1) + " has " + sectionInsideSay(c.inside) + SECTION_INSIDE_TAIL : ""].filter(Boolean).join(" ");
+  return {ok: true, route, water: lv, held, inside: c.inside};
 }
 /** SAIL PASSAGE: the coarse plan becomes the passage she sails, and its first section is sent from where she is. A press
  *  always - the Sail passage button, or a Go-To past RTH_MAX_M (`opts.why` names that press for the record: cmd). */
@@ -24692,7 +24735,7 @@ async function sailPassage(opts){
       + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next "
       + "section is planned by the console against its own chart and sent a whole section ahead of her; at a fuel stop "
       + "or wherever the next could not be sent, she HOLDS and waits for Continue passage." + (then ? outboundUnderWaySay(then.what) : ""));
-    logClient("passage_sail", {id: P.id, ok: true, sections: P.sections.length, wpts: r.route.length, ...(then ? {then: then.fromSv || "plan"} : {})});
+    logClient("passage_sail", {id: P.id, ok: true, sections: P.sections.length, wpts: r.route.length, inside: r.inside, ...(then ? {then: then.fromSv || "plan"} : {})});
     return true;
   }catch(e){ showBanner("Passage NOT sailed: " + ((e && e.message) || e) + "."); }
   finally{ sailBusy = false; updateTransitPanel(); applyCmdState(S); render(); }
@@ -24719,11 +24762,11 @@ async function sailAppend(P, k){
       saveMission(); return;
     }
     saveMission();
-    // (a passing note - unless its end was held off, which is said where it stands: on the banner, 2026-12-06)
+    // (a passing note - unless its end was held off or it has legs inside the standoff, said where it stands: the banner)
     const sent = (P.kind === "rth" ? "Home along the passage" : "Passage") + ": section " + (k + 1) + " of " + P.sections.length
       + " planned at " + r.water.say + ", and sent ahead of her.";
     if(r.held) showBanner(sent + " " + r.held); else flashNote(sent);
-    logClient("passage_section", {id: P.id, k, ok: true, wpts: r.route.length, water_m: r.water.m});
+    logClient("passage_section", {id: P.id, k, ok: true, wpts: r.route.length, water_m: r.water.m, inside: r.inside});
   }catch(e){ P.note = "section " + (k + 1) + ": " + ((e && e.message) || e); }
   finally{ sailBusy = false; updateTransitPanel(); }
 }
@@ -24970,7 +25013,7 @@ async function continueSend(P, auto){
     showBanner((P.kind === "rth" ? "HOME ALONG THE PASSAGE" : "PASSAGE") + (auto ? " REJOINED at the end of the Go-To" : " CONTINUED")
       + ": section " + (k + 1) + " of " + P.sections.length + " sent" + (bo ? ", rejoining where she left it" : "")
       + ", planned at " + r.water.say + "." + (r.held ? " " + r.held : ""));
-    logClient(auto ? "passage_rejoin" : "passage_continue", {id: P.id, k, ok: true, rejoin: !!bo, wpts: r.route.length});
+    logClient(auto ? "passage_rejoin" : "passage_continue", {id: P.id, k, ok: true, rejoin: !!bo, wpts: r.route.length, inside: r.inside});
   }catch(e){ sayFail((e && e.message) || String(e)); }
   finally{ sailBusy = false; applyCmdState(S); updateTransitPanel(); render(); }
 }
@@ -25031,7 +25074,8 @@ function sailLine(P){
   const n = P.sections.length, k = Math.max(0, P.sec), c = P.sections[k];
   return (P.kind === "rth" ? "home along the passage: " : "")
     + (P.state === "running" ? "sailing section " + (k + 1) + " of " + n + (P.sent > k ? " (the next one sent)" : "")
-    + (c && c.water ? " · planned at " + c.water : "") + (P.note ? " · " + P.note : "")
+    + (c && c.water ? " · planned at " + c.water : "") + (c && c.inside ? " · ⚠ " + c.inside.legs + " leg(s) inside the standoff" : "")
+    + (P.note ? " · " + P.note : "")
     : P.state === "holding" ? "holding at the end of section " + (P.sent + 1) + " of " + n
     : P.state === "at_port" ? "at fuel stop " + sailPortName(P, P.sections[P.sent].port) + " - refuel, then Continue"
     : P.state === "diverted" ? "diverted from section " + (P.breakoff.sec + 1) + " - Continue rejoins it there"
@@ -25300,10 +25344,12 @@ async function sailHome(H, brk, far, missionAt = null, how = null){
                         + "boxed return is planned for, so the way home was read along its way and planned as a passage - "
                       : "RTH ALONG THE PASSAGE: home is " + fmtDist(far.m) + " away, so she goes home the way the passage runs - ")
       + H.sections.length + " section" + (H.sections.length === 1 ? "" : "s") + ", the first sent (" + r.route.length
-      + " waypoints, planned at " + r.water.say + "). " + (r.held ? r.held + " " : "") + "Each next is planned and sent as she nears the end of the last; "
+      + " waypoints, planned at " + r.water.say + "). " + (r.held ? r.held + " " : "")
+      + (how && how.stood != null ? "⚠ She was stood down" + how.stood + " when her fuel came to the RTH point: look at the water. " : "")
+      + "Each next is planned and sent as she nears the end of the last; "
       + (fresh ? "wherever" : "at a port, or wherever") + " the next could not be sent, she HOLDS for Continue passage.");
     logClient("passage_rth", {id: H.id, ok: true, from_here: fresh, from: H.from, homeEnd: H.homeEnd, sections: H.sections.length,
-                              wpts: r.route.length, water_m: r.water.m});
+                              wpts: r.route.length, water_m: r.water.m, inside: r.inside});
     return "sent";
   }catch(e){ showBanner("RTH refused: " + ((e && e.message) || e) + "."); return "refused"; }
   finally{ sailBusy = false; applyCmdState(S); updateTransitPanel(); render(); }

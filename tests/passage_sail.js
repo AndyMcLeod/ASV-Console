@@ -252,7 +252,7 @@ console.log("The passage, sailed:");
       // why it is refused, `w.ht`: 18-18b)
       "const passageHoldTarget = (to, o) => (w.ht ? {to, heldOff: null, holdClear: 40, ...w.ht} : holdTarget(to, o));",
       "const holdClearWithContacts = (p, m) => m, routeTooLong = () => false, solveCoastFor = () => ({groundM: 55});",
-      "const routePlan = (from, line, kr, std, ta, ro) => { w.planned.push({from, line, ow: ro && ro.openWater}); return {route: line.map((p) => ({lat: p.lat, lon: p.lon})), unroutable: Array(w.unroutable).fill(0)}; };",
+      "const routePlan = (from, line, kr, std, ta, ro) => { w.planned.push({from, line, ow: ro && ro.openWater}); return {route: line.map((p) => ({lat: p.lat, lon: p.lon})), unroutable: Array(w.unroutable).fill(0), ...(w.tight || {})}; };",   // (`tight`: legs inside the standoff, 18c)
       // (the command's answer is the world's `post` when it sets one - refused, lost, never sent (16g) - and taken otherwise;
       // took and notTookSay are the page's own, which keep those three apart)
       // (`defer(path)`: that command's answer is held until the check calls `w.release(reply)` - a slow link's, 16k)
@@ -346,7 +346,8 @@ console.log("The passage, sailed:");
         + " w.homeAsked = (w.homeAsked || []).concat([{points, busy: passageBusy}]); say('reading');"
         + " if (w.duringHomePlan) w.duringHomePlan(w, api); if (gone()) return {gone: true};"
         + " return w.homePlan ? (typeof w.homePlan === 'function' ? w.homePlan(points) : {plan: w.homePlan}) : {error: 'no chart in this world'}; };",
-      ["passageEndsSay", "sailRecord", "sailPortName", "sailRefusal", "sailSegM", "sectionRest", "sailOwns", "sailGuardQuiet", "sailLeftM", "sailSend",
+      decl("SECTION_INSIDE_TAIL"),
+      ["sectionInside", "sectionInsideSay", "passageEndsInsideSay", "passageEndsSay", "sailRecord", "sailPortName", "sailRefusal", "sailSegM", "sectionRest", "sailOwns", "sailGuardQuiet", "sailLeftM", "sailSend",
        "sailPassage", "sailAppend", "sailEndKind", "sailEndSay", "sailEndNoteFor", "sailAtEnd", "sailBreakOff", "sailRejoinHere", "sailRejoinTick", "passageTick", "sailRestM",
        "sailPortWalk", "sailPortSay", "sailFuelAt", "passageProgress", "passageProgressTick", "passageProgressWake", "logWakeTick",
        "sailFuelShort", "continueRefusal", "continuePassage", "continueSend", "divertPassage", "dropPassage", "renderPassageControls", "sailLine", "sailOwnsHold", "sailArrival", "sailArrived", "drawSail",
@@ -2060,6 +2061,16 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
               && D17c.cmds.length === 0 && D17c.banked.length === 0 && outD17c && outD17c.notTaken && outD17c.notTaken.refused === true
               && /needs [\d.]+ L just to get there; she has 30\.0 L aboard - find a port to refuel\./.test(D17c.banners.join(" ")),
         () => JSON.stringify({ fuel: [W17c.cmds.length, W17c.banked.length], button: [B17c.cmds.length, B17c.banners.slice(-1)], dry: [D17c.cmds.length, D17c.banners.slice(-1)] }));
+  // 17c2 (2027-01-02). ... SENT FROM A STAND-DOWN, the banner of a way home sailed as a passage says it too: that banner takes
+  // the low-fuel alert's place, and carries no `why` (tests/fuel_rth.js 8z: the alert, and what it hands doRTH).
+  const Z17c = farWorld17({ homePlan: homePlanFor17({ fuel: under17 }), S: { armed: true, estop: false, run: "paused", status: { holding: false, fuel_l: 60 }, wp_total: 9, home: { ...HERE }, home_source: null } });
+  await Z17c.api.doRTH({ why: "⚠ LOW FUEL", breakWhy: "fuel", stood: " at 01:02:03" });
+  const STOOD17 = "⚠ She was stood down at 01:02:03 when her fuel came to the RTH point: look at the water. Each next is planned";
+  check("17c2. ... and SENT FROM A STAND-DOWN, its banner says she had been stood down, when, and to look at the water; one "
+        + "sent from no stand-down says nothing of it",
+        () => Z17c.cmds.length === 1 && (Z17c.banners.slice(-1)[0] || "").startsWith("RTH AS A PASSAGE HOME: ")
+              && Z17c.banners.slice(-1)[0].includes(STOOD17) && !/stood down/.test(W17c.banners.join(" ")) && /Each next is planned/.test(W17c.banners.slice(-1)[0]),
+        () => JSON.stringify([Z17c.cmds.length, Z17c.banners.slice(-1), W17c.banners.slice(-1)]));
 
   // 17d. REFUSED, SAID, NOTHING SENT: its ends not planned in detail; part of it not planned; a Stop pressed while it was
   // planned (withdrawn, and the stop named back for the monitor); a passage being planned on the Passage tab (the worker
@@ -2953,6 +2964,36 @@ const CHART_READ_GONE_MS = +(/const CHART_READ_GONE_MS = (\d+);/.exec(H) || [])[
               && / the first sent \(\d+ waypoints, planned at /.test(last18(W18e))
               && last18(W18e).includes(", planned at " + LV18 + "). " + SAY18(1) + " Each next "),
         () => JSON.stringify({ sail: last18(W18b), ahead: [W18c.banners, W18c.notes], cont: last18(W18d), home: last18(W18e) }));
+  // 18c (2027-01-02). A SECTION WITH LEGS INSIDE THE STANDOFF IS SAID, KEPT AND RECORDED. The planner counts them for every
+  // route; a Go-To, an RTH, a Transit and an Upload say it, and a passage's sections dropped the count.
+  const TIGHT18 = { tight: { insideStandoff: 2, unclearLegs: 1, unclearM: 3, standoffM: 12, bufferM: 3 } };
+  const IN18 = { legs: 2, standoff_m: 12, unclear: 1, buffer_m: 3 };
+  const SAYIN18 = (k) => "⚠ Section " + k + " has 2 leg(s) inside the 12.0 m transit standoff (no route at that clearance; on 1 of them the "
+    + "planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer) — expect the guard to slow or hold her there.";
+  const X18b = world({ ...TIGHT18 }); await X18b.api.sailPassage();
+  const X18c = running({ ...TIGHT18, ht: HELD18 }); X18c.api.passageTick(X18c.S); await settle(); await settle();
+  const X18d = waiting("holding", { ...TIGHT18 }); await X18d.api.continuePassage();
+  const X18e = outbound({ ...TIGHT18 }); await X18e.api.doRTH({});
+  const kept18 = (w, k) => { const P = w.api.st().mission.passage; return P && P.sections[k] && JSON.stringify(P.sections[k].inside); };
+  const rec18 = (w, name) => w.logs.filter(([n, d]) => n === name && d.ok === true).map(([, d]) => JSON.stringify(d.inside));
+  const same18 = JSON.stringify(IN18), line18 = X18b.api.sailLine(X18b.api.st().mission.passage);
+  check("18c. A SECTION WITH LEGS INSIDE THE TRANSIT STANDOFF says so on the banner of each send - Sail's, the next section's "
+        + "sent ahead of her (a banner, after where its end is held), Continue's and the way home's - on the Passage tab's "
+        + "line while she sails it, on the plan's section and in each record; a section with none says and keeps nothing",
+        () => [X18b, X18c, X18d, X18e].every((w) => w.cmds.length === 1)
+              && last18(X18b).includes(", planned at " + LV18 + "). " + SAYIN18(1) + " Each next ")
+              && X18c.banners.includes("Passage: section 2 of 3 planned at " + LV18 + ", and sent ahead of her. " + SAY18(2) + " " + SAYIN18(2))
+              && last18(X18d) === "PASSAGE CONTINUED: section 2 of 3 sent, planned at " + LV18 + ". " + SAYIN18(2)
+              && last18(X18e).includes(", planned at " + LV18 + "). " + SAYIN18(1) + " Each next ")
+              && kept18(X18b, 0) === same18 && kept18(X18c, 1) === same18 && kept18(X18d, 1) === same18 && kept18(X18e, 0) === same18
+              && rec18(X18b, "passage_sail").join() === same18 && rec18(X18c, "passage_section").join() === same18
+              && rec18(X18d, "passage_continue").join() === same18 && rec18(X18e, "passage_rth").join() === same18
+              && line18 === "sailing section 1 of 3 · planned at " + LV18 + " · ⚠ 2 leg(s) inside the standoff"
+              && kept18(W18b, 0) === "null" && rec18(W18b, "passage_sail").join() === "null" && !/inside the/.test(last18(W18b))
+              && !/standoff/.test(W18b.api.sailLine(W18b.api.st().mission.passage)),
+        () => JSON.stringify({ sail: last18(X18b), ahead: X18c.banners, cont: last18(X18d), home: last18(X18e), line18,
+                               kept: [kept18(X18b, 0), kept18(X18c, 1), kept18(X18d, 1), kept18(X18e, 0), kept18(W18b, 0)],
+                               rec: [rec18(X18b, "passage_sail"), rec18(X18c, "passage_section"), rec18(X18d, "passage_continue"), rec18(X18e, "passage_rth")] }));
 
   // ── 19. WHO SENT EACH SECTION, AND WHAT HAPPENS AT THE END OF THE ROUTE IT SENT (2026-12-13, the plan of 2026-12-12) ──
   // TWO THINGS EVERY SECTION'S POST NOW CARRIES. (1) WHO SENT IT - routeCmd's third argument, the request headers the console

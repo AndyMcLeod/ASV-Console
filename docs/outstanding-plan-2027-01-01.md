@@ -26,8 +26,11 @@ Three rules for what does not fit that.
 - **An item that needs his word before it can be done at all** waits for it and is passed over meanwhile: something
   deleted, something posted in his name, something of his read. Section 7 lists them.
 
-A hook run takes about 45 minutes on this PC, and the plan is about 80 of them as written. The smaller findings of
-items 26, 28, 30 and 33 could land two or three to a run if the operator prefers that to one at a time.
+**From 2027-01-02, small items land together.** A hook run takes about 47 minutes on this PC, and the operator, asked
+whether the small items should share one, said "yes, group them." Small items that touch different things land three or
+four to a commit. An item that changes how she steers, or what she keeps clear of, lands alone or with its own kind.
+What an item turns up goes to the end of this list, unless it could put her in danger. The groups decided so far: 5, 48,
+49 and 55; then 50 to 52; then 53 alone; then 7 to 10; and item 6's design by itself.
 
 ## 3. The review of the first list
 
@@ -106,7 +109,9 @@ was, 54 to 56 while item 4 was, and 57 to 62 while item 54 was. Each stands in i
    State: landed 2027-01-02 (`f3627c7`).
 5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test
    in `currents.py` lets such a value through, and a fill written as a large positive number would be read as a
-   current. Done is: shown on a check; then neither reaches her set. State: open.
+   current. Done is: shown on a check; then neither reaches her set. Landed as: one rule at each source of the
+   stream, and `currents.py` left as it is. NOAA's files held no such value when read, so the fault was latent.
+   State: landed 2027-01-02.
 
 Added while item 4 was built. Item 54 is measured, so it comes next in the order, before item 5. Item 55 comes
 before item 6.
@@ -131,7 +136,7 @@ before item 6.
 55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and
     a Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner,
     and nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage
-    says it where one of its sections is inside the standoff, and its record holds it. State: open.
+    says it where one of its sections is inside the standoff, and its record holds it. State: landed 2027-01-02.
 
 Added while item 3 was built. None has been shown failing on a chart that was read. They come before item 6 in the
 order.
@@ -305,11 +310,11 @@ Added while item 2 was built.
     release. The page's low-fuel return is such an order: a page that comes back sends her home at the RTH point
     with nobody having looked at the water. The operations manual says so since item 2. Recommended: the low-fuel
     return is kept, because a boat left paused until her tank is empty is worse, and its banner says that she had
-    been stood down. State: open.
+    been stood down. State: landed 2027-01-02, as recommended.
 49. **The stand-down's words name a control the page does not have.** The alert says "press Continue", the
     console's refusal says "press CONTINUE THE SURVEY on the SUPERVISION LOST alert", and the manual says Press
     Continue. The page's control reads Resume (the Pause button while she is paused), and Start releases it too.
-    Recommended: the alert, the refusal and the manual say Resume. State: open.
+    Recommended: the alert, the refusal and the manual say Resume. State: landed 2027-01-02, as recommended.
 
 ### H. Notes that earlier handoffs left
 

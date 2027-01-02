@@ -221,10 +221,11 @@ function gotoWorld(o) {
       ${grab("sectionPorts")} ${grab("sectionAtPort")} ${grab("portSectionLine")}
       const passageJoinVia = (line, ends, frame, ko, std) => { w.joins.push({ends, frame, ko, std}); return w.joinVia === undefined ? null : w.joinVia; };
       const sectionRest = () => [];
+      ${decl("SECTION_INSIDE_TAIL")} ${grab("sectionInside")} ${grab("sectionInsideSay")} ${grab("passageEndsInsideSay")}
       ${grab("planPassageEnd")}
       ${grab("planPassageEnds")}
       ${grab("passageEndsSay")}
-      return {planPassageEnd, planPassageEnds, passageEndsSay};`)(w);
+      return {planPassageEnd, planPassageEnds, passageEndsSay, sectionInside, sectionInsideSay, passageEndsInsideSay};`)(w);
     return w;
   };
   const S1 = { from: { lat: 1, lon: 1 }, via: [{ lat: 1.1, lon: 1.1 }], to: { lat: 1.2, lon: 1.2 } };
@@ -297,6 +298,25 @@ function gotoWorld(o) {
               && okW.api.passageEndsSay({ dep: { ok: true }, arr: r.hold }) === "arriving: " + HOLD4C
               && okW.api.passageEndsSay({ dep: r.err, arr: r.hold }) === "leaving: no clear route to the target; arriving: " + HOLD4C,
         () => JSON.stringify(r).slice(0, 600));
+  // 4e (2027-01-02). AN END'S LEGS INSIDE THE TRANSIT STANDOFF come back with it, as plain data, and in the words a Transit's
+  // banner has: the planner's count was dropped here, so a harbor left inside the standoff was offered as any other.
+  const tight = (o) => ({ route: [1, 2], insideStandoff: 2, unclearLegs: 0, unclearM: null, standoffM: 20.04, bufferM: 3, ...o });
+  const inW = async (pl) => (await endWorld({ reply: { ht: {}, plan: pl } }).api.planPassageEnd(S3, { points: [] }));
+  const t4 = { none: await inW({ route: [1, 2], insideStandoff: 0, standoffM: 20, bufferM: 3 }), found: await inW(tight()),
+               some: await inW(tight({ unclearLegs: 1, unclearM: 8 })), all: await inW(tight({ unclearLegs: 2, unclearM: 3.04 })) };
+  const say4 = okW.api.sectionInsideSay, NOWAY = "2 leg(s) inside the 20.0 m transit standoff (no route at that clearance";
+  check("4e. AN END'S LEGS INSIDE THE STANDOFF: none is null; else how many, the standoff, those the planner's own route does "
+        + "not keep, and the buffer only where that route passes inside it too - and the words of each",
+        () => t4.none.ok && t4.none.inside === null && say4(t4.none.inside) === ""
+              && JSON.stringify(t4.found.inside) === JSON.stringify({ legs: 2, standoff_m: 20, unclear: 0, buffer_m: null })
+              && JSON.stringify(t4.some.inside) === JSON.stringify({ legs: 2, standoff_m: 20, unclear: 1, buffer_m: null })
+              && JSON.stringify(t4.all.inside) === JSON.stringify({ legs: 2, standoff_m: 20, unclear: 2, buffer_m: 3 })
+              && say4(t4.found.inside) === NOWAY + ")"
+              && say4(t4.some.inside) === NOWAY + "; on 1 of them the planner's own route does not keep it)"
+              && say4(t4.all.inside) === "2 leg(s) inside the 20.0 m transit standoff (the planner's own route does not keep it, and passes inside your 3.0 m keep-clear buffer)"
+              && okW.api.passageEndsInsideSay(null) === "" && okW.api.passageEndsInsideSay({ dep: t4.none, arr: null }) === ""
+              && okW.api.passageEndsInsideSay({ dep: t4.found, arr: t4.found }) === " ⚠ leaving: " + NOWAY + "); arriving: " + NOWAY + ") — expect the guard to slow or hold her there.",
+        () => JSON.stringify({ t4, words: [t4.found, t4.some, t4.all].map((x) => say4(x.inside)) }));
   // 4d. A GIVE-UP IS NOT A JUDGMENT OF THE WATER (2026-11-15, residual 2 of the corridor wait's reviews): an end whose chart
   // the console did not answer, or whose route search ran past its limit, is {late} - the plan is asked for again (the far
   // RTH answers "late", not "refused": tests/passage_plan.js 16z) - where no route worker at all, and every refusal of 4c,

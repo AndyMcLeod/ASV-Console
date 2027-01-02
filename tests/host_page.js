@@ -55,11 +55,11 @@
 // of the page, 10 killed by a named check, none only by a crash:
 //   * every ending said as released (the page's one sentence before this)                       -> 7e
 //   * every ending said as ended with its run                                                   -> 7d
-//   * the run's number not asked (a new route reads as a Continue), its state not asked (2)     -> 7e
+//   * the run's number not asked (a new route reads as a Resume), its state not asked (2)     -> 7e
 //   * the held run's number never kept                                                          -> 7d
 //   * the banner left up, no note, a note on every frame after (3)                              -> 7d, 7e
 //   * a page that never saw the stand-down saying its end                                       -> 7, 7d, 7e, 7f
-//   * the not-paused words dropped, so Continue is named for a boat that is not paused          -> 7g
+//   * the not-paused words dropped, so Resume is named for a boat that is not paused          -> 7g
 //
 // NOTE: the page's script is <script type="module">, which runs STRICT; the functions are evaluated strict here.
 
@@ -459,7 +459,7 @@ const UNWATCHED = ", and no clearance guard or speed governor watched her meanwh
   // ── 7. UNDER AN ALARM, AND THE STAND-DOWN'S OWN WORDS ─────────────────────────────────────────────────────────────────
   const span = "(" + hms(T) + " to " + hms(T + 60) + ")";
   const WHY = (cause) => "SUPERVISION LOST - the way is off and the plan is held. " + (cause ? cause + ": no" : "No")
-    + " browser tab has supervised for 66 s, so no clearance guard or speed governor has been running. Press Continue when a "
+    + " browser tab has supervised for 66 s, so no clearance guard or speed governor has been running. Press Resume when a "
     + "chart window is back and you have looked at the water.";
   const CAUSE = { suspend: "THIS PC WAS ASLEEP for 1 min 0 s " + span + " and the console did not run",
                   wall: "THIS PC WAS PROBABLY ASLEEP for 1 min 0 s (" + hms(T) + " to " + hms(T + 60) + ", by its wall clock) and the console did not run",
@@ -467,7 +467,7 @@ const UNWATCHED = ", and no clearance guard or speed governor watched her meanwh
   const held = (cause) => ({ t: T + 61, why: WHY(cause), paused: true });
   const SUP = (because) => "⚠⚠ SUPERVISION LOST — this console took the way off at " + hms(T + 61) + " because " + because
     + ": the clearance guard and the speed governor run in the page, and neither was running anywhere. The plan and her "
-    + "place in it are held. Look at the water, then press Continue to resume the survey - nothing else restarts her.";
+    + "place in it are held. Look at the water, then press Resume. She does not carry on by herself.";
   const X1 = page();
   X1.frame(fr(true, blk(), { run: "paused" }));
   X1.frame(fr(true, blk({ asleep: nap, gaps: 1 }), { run: "paused", supervisor_held: held(CAUSE.suspend) }));
@@ -546,12 +546,25 @@ const UNWATCHED = ", and no clearance guard or speed governor watched her meanwh
   const elder = page();
   elder.frame(fr(true, blk(), { run: "stopped", run_seq: 7, supervisor_held: { t: T + 61, why: WHY(null), paused: false } }));
   check("7g. a console from before this, still running, whose latch outlived the pause: the banner does not tell the "
-        + "operator to press Continue for a boat that is not paused",
+        + "operator to press Resume for a boat that is not paused",
         () => elder.banner() === "⚠⚠ SUPERVISION LOST — this console took the way off at " + hms(T + 61)
               + " because no browser tab was supervising her: the clearance guard and the speed governor run in the page, "
               + "and neither was running anywhere. The plan and her place in it are held. She is no longer paused, so "
-              + "Continue is not what she needs; command her from here.",
+              + "Resume is not what she needs; command her from here.",
         () => elder.banner().slice(-120));
+  // 7h (2027-01-02). THE WORDS NAMED A BUTTON THE PAGE DOES NOT HAVE: the banner said "press Continue", the console's
+  // refusal "press CONTINUE THE SURVEY on the SUPERVISION LOST alert". The one button is Pause, which reads Resume while
+  // she is paused; Continue, beside Start, is for a survey broken off or a passage, and releases nothing here.
+  const label = (/\$\("#b_pause"\)\.textContent = held \? "([^"]+)" : "Pause";/.exec(H) || [])[1];
+  const said = PY.replace(/"\s*\n\s*"/g, "");               // (a Python sentence written over several lines, as one)
+  const words = { banner: SUP("x"), page: (/"([^"]*then press [^"]*)"/.exec(grab("supHeldSay")) || [])[1],
+                  refusal: (/SUPERVISOR_HELD_REFUSAL = \("([^"]*)"\)/.exec(said) || [])[1],
+                  note: (/why = \("(SUPERVISION LOST - [^"]*)"/.exec(said) || [])[1],
+                  back: (/"([^"]*She stays paused until you [^"]*)"/.exec(said) || [])[1] };
+  check("7h. THE STAND-DOWN'S WORDS NAME THE BUTTON THE PAGE HAS: Pause reads Resume while she is paused, and the banner, "
+        + "the console's refusal of a Start, its note and its window's line each say to press Resume, none of them Continue",
+        () => label === "Resume" && Object.values(words).every((t) => t && /\bpress Resume\b/i.test(t) && !/continue/i.test(t)),
+        () => JSON.stringify({ label, words }));
 
   // ── 8. THIS PC, OR THE CONSOLE'S PC ───────────────────────────────────────────────────────────────────────────────────
   const names = ["localhost", "127.0.0.1", "127.4.5.6", "[::1]", "asv.localhost", "192.168.1.20", "survey-pc", "localhost.example.org", ""]

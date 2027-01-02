@@ -433,7 +433,8 @@ does the model-server path**: the vendored `currents.py` (fixed in `asv_core`) t
 model as counting from 2016, so it cached Erie's model a year late and Bellingham's two
 years early and no frame ever covered now. It reads the units from each file's own
 attributes now, and a cycle whose frames land outside the hours its file names give is
-refused in words rather than cached misdated. `GET /api/currents` (`?force=1` to
+refused in words rather than cached misdated. A grid point or a station's sample whose value cannot be a
+current (not a number, or a placeholder written as a very large number) is passed over, as land is. `GET /api/currents` (`?force=1` to
 kick a refresh) serves the same reading headlessly. The **chart's wind rose carries it
 too**: a single-headed **sea-blue arrow** riding the ring, pointing where the water goes,
 with `current N.NN kn DDD°` beneath the wind's line, in the same format - the **Current** row's reading, labeled

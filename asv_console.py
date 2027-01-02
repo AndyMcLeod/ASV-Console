@@ -11522,6 +11522,27 @@ def current_page(snap, ofs):
 NO_OFS_NOTE = "no forecast model named for this port"
 
 
+class _ScreenedFrame:
+    """The east component of one forecast frame, read node by node: `u[j]`, or the reader's own fill where the node
+    holds no current (stream_fusion.is_current). The reader passes a node over where either component is its fill."""
+    __slots__ = ("u", "v")
+
+    def __init__(self, u, v):
+        self.u, self.v = u, v
+
+    def __getitem__(self, j):
+        return self.u[j] if stream_fusion.is_current(self.u[j], self.v[j]) else currents.FILL
+
+
+def read_cycle(tag):
+    """The cached forecast cycle `tag`, every node screened. The reader knows NOAA's fill of -99999 and no other: a value
+    that is not a number, or a fill written as a large number, was averaged into her stream. Screened as it is read,
+    since a cycle can hold millions of values and a query reads four of them."""
+    cur = currents.Currents(tag=tag)
+    cur.u = [_ScreenedFrame(u, v) for u, v in zip(cur.u, cur.v)]
+    return cur
+
+
 class CurrentsMonitor:
     """Surface CURRENT at the vessel's own position, from a NOAA Operational
     Forecast System (`currents.py`, vendored — see its header).
@@ -11852,7 +11873,7 @@ class CurrentsMonitor:
         read = self._cycle_file(tag)
         if tag != self._tag or self._cur is None or read != self._read:
             try:
-                self._cur = currents.Currents(tag=tag)
+                self._cur = read_cycle(tag)
                 self._tag = tag
                 self._read = read
                 self._box_at = (lat, lon)
@@ -12033,16 +12054,20 @@ def with_forecast_set(telem, snap=None):
     the real fix too), so a frame with no set of its own carries that, marked `env_set_src: "stream"`, and the card
     says it is a forecast. What it is NOT is the whole set: the wind's leeway is the simulator's model only, and in a
     blow it can be most of it (1.75 kn of the small-class boat's set in 29 kn, with no stream at all). No forecast,
-    no set: absent stays absent rather than becoming a claim of slack water.
+    no set: absent stays absent rather than becoming a claim of slack water. A reading whose speed or set is not a
+    number is no forecast either: max(0.0, NaN) is 0.0, which is that claim.
     """
     if not isinstance(telem, dict) or telem.get("env_set_kn") is not None:
         return telem
     snap = CURRENTS.snapshot() if snap is None else snap
     if not (snap and snap.get("ok") and snap.get("speed_kn") is not None):
         return telem
+    kn, deg = _finite_or(snap.get("speed_kn"), None), _finite_or(snap.get("set_deg") or 0.0, None)
+    if kn is None or deg is None:
+        return telem
     out = dict(telem)
-    out["env_set_kn"] = round(max(0.0, float(snap["speed_kn"])), 2)
-    out["env_set_deg"] = round(float(snap.get("set_deg") or 0.0) % 360.0, 1)
+    out["env_set_kn"] = round(max(0.0, kn), 2)
+    out["env_set_deg"] = round(deg % 360.0, 1)
     out["env_set_src"] = "stream"
     return out
 
@@ -13489,8 +13514,7 @@ class Engine:
     # alone: ARM, an upload and a Stop are all still taken, because the latch is about RESUMING THIS RUN
     # unsupervised, not about taking the boat away from the operator.
     SUPERVISOR_HELD_REFUSAL = ("STOOD DOWN: this console took the way off because no browser tab was supervising "
-                               "her. Look at the water, then press CONTINUE THE SURVEY on the SUPERVISION LOST "
-                               "alert - that is the one Start that releases it")
+                               "her. Look at the water, then press Resume on the page, which releases it")
 
     TICK_HZ = 4.0
     DT_MAX_S = 1.0                       # the most one tick may advance her (clamp_dt)
@@ -13504,7 +13528,7 @@ class Engine:
     # say, until the next Start (seen on a live page, 2026-12-29).
     # Many lines assign `run`, and another will be written one day. So the rule is not asked of each of them: it is
     # `run`'s own. THE RUN BECOMING ANYTHING BUT "paused" ENDS THE LATCH, whoever made it so. A pause that follows is
-    # an ordinary pause, so the next Continue is not refused for a stand-down that ended an hour ago. The run staying
+    # an ordinary pause, so the next Resume is not refused for a stand-down that ended an hour ago. The run staying
     # paused keeps it: the telemetry loop writes "paused" again on every frame a paused vessel sends.
     # ⚠ IT RESTS ON A FRAME READ BEFORE A COMMAND NEVER BEING APPLIED AFTER IT (_commanded, _run_loop). pause() marks
     # itself, so a frame that still says "running" cannot put the run back and end the latch with it.
@@ -14606,7 +14630,7 @@ class Engine:
         the operator must be told WHICH pause this was - setting `note` afterwards would publish "Paused (next
         waypoint held)" first and the reason on a later frame, and the first of the two is the one a page
         catches - and it must LATCH, because this file's rule from line 34 is that we never auto-resume. A page
-        coming back must not start her; the operator presses Continue, having seen why she stopped.
+        coming back must not start her; the operator presses Resume, having seen why she stopped.
         Every other caller passes neither argument and reads exactly as before.
         ⚠ THE LINK IS TOLD FIRST AND NOTHING IS LATCHED IF IT REFUSES, which is _link_lost's ordering. A RealVcu
         raises for pause (RealVcu._blocked), so on a real link the stand-down can only be SAID - and a latch that
@@ -18194,7 +18218,7 @@ def host_awake_flags(run, armed):
     ⚠ WHAT AN E-STOP AND A STAND-DOWN DO, by the flags and not by a branch of their own: latching the E-STOP disarms her
     and puts the run idle (Engine.set_estop), so both flags drop and the PC is let go; the supervision stand-down
     pauses her and leaves her armed (Engine.pause), so the system AND the display stay held - the operator has to come
-    back to a page and press Continue. A Stop leaves her armed: the system stays held, the display is let go."""
+    back to a page and press Resume. A Stop leaves her armed: the system stays held, the display is let go."""
     active = str(run or "") in SessionLogger.RUN_ACTIVE
     if not (armed or active):
         return ES_CONTINUOUS
@@ -18665,13 +18689,13 @@ def host_gap_in(since_mono):
 #
 # ⚠ IT TAKES THE WAY OFF; IT COMMANDS NO MOTION. `pause` is the only one of the four answers that commands LESS
 # motion rather than DIFFERENT motion: the vessel's own pause zeroes her speed and `run="paused"` keeps the plan and
-# her place in it ("Paused (next waypoint held)"), so the operator's Continue resumes the survey with nothing lost.
+# her place in it ("Paused (next waypoint held)"), so the operator's Resume carries the survey on with nothing lost.
 # A `hold` was considered and REFUSED: ENGINE.hold replaces the plan with a one-waypoint route, and with no page
 # there is no certified clear disc (hold.js), so the vessel re-approaches DIRECT - a new commanded motion, through
 # whatever is in the way, with no ladder running. Commanding motion with nothing watching the water is the fault
 # being repaired; the repair must not do it. For the same reason "hold" is not offered as a setting value.
 # ⚠ AND IT NEVER AUTO-RESUMES, which is this file's rule from line 34: a page coming back does not start her. The
-# operator presses Continue. The latch is cleared only by that - see StandDown.
+# operator presses Resume. The latch is cleared only by that - see StandDown.
 # ⚠ AND IT IS KEYED ON `tabs == 0`, NOT ON `stale`. _prune clears the holder when it forgets it, so the moment the
 # prune moved onto the watch loop (below) a dead holder stops being a holder at SUPERVISOR_FORGET_S and `stale`
 # goes FALSE - the condition would evaporate exactly when it mattered most. "No tab has reported within
@@ -19141,7 +19165,7 @@ def reopen_chart_window(quiet_s):
             LOG.event("supervisor_window", opened=False, why="%s: %s" % (type(e).__name__, e))
         return False
     print("[supervisor] opened a fresh chart window after %.0f s with no supervisor - its first beats take the post "
-          "and the clearance guard runs again. She stays paused until you press Continue." % quiet_s, flush=True)
+          "and the clearance guard runs again. She stays paused until you press Resume." % quiet_s, flush=True)
     if LOG is not None:
         LOG.event("supervisor_window", opened=True, quiet_s=round(quiet_s, 1))
     return True
@@ -19155,7 +19179,7 @@ class StandDown:
         2. at SUPERVISOR_UI_RETRY_S, ask ONCE for a fresh chart window, so the guard comes back with no human there.
     The episode ends when a tab reports again or she is no longer an armed running boat - and ENDING IT DOES NOT
     START HER. That is this file's rule from line 34, and it is the whole reason the pause is latched: the operator
-    presses Continue, having seen why she stopped."""
+    presses Resume, having seen why she stopped."""
 
     def __init__(self):
         # all three on the MONOTONIC clock, as Supervision's ages are (see its class note): a step of the wall clock
@@ -19165,7 +19189,7 @@ class StandDown:
         self._ui_at = 0.0        # when a window was asked for (0: not this episode)
 
     def rearm(self):
-        """The episode is over. ⚠ THIS DOES NOT RESUME HER: the pause stands until Continue."""
+        """The episode is over. ⚠ THIS DOES NOT RESUME HER: the pause stands until Resume."""
         self._at = self._tried_at = self._ui_at = 0.0
 
     def state(self):
@@ -19200,7 +19224,7 @@ class StandDown:
         gap = host_gap_in(now - quiet_s)
         named = gap is not None and quiet_s - gap["s"] < secs
         why = ("SUPERVISION LOST - the way is off and the plan is held. %s browser tab has supervised for %.0f s, "
-               "so no clearance guard or speed governor has been running. Press Continue when a chart window is "
+               "so no clearance guard or speed governor has been running. Press Resume when a chart window is "
                "back and you have looked at the water." % ((host_gap_cause(gap) + ": no") if named else "No",
                                                            quiet_s))
         try:

@@ -16,7 +16,11 @@ third copy to drift. What it tests is THE CONSOLE'S OWN WIRING, which is new:
   * the reading is fed the VESSEL'S position, and travels on the state so the card
     and any future consumer read the same answer;
   * it is NOT sim-gated. A real hull sits in real water; the wind rows are sim-only
-    because the simulator invents the wind, but nobody invents the tide.
+    because the simulator invents the wind, but nobody invents the tide;
+  * a node of the model that holds NO CURRENT - a value that is not a number, an
+    infinity, a fill written as a large number of either sign - is passed over as
+    land is, so it reaches neither the reading nor the simulator's set (6g to 6j, J),
+    and a reading that is not a number puts no set on a real link's frame (H2).
 
     python tests/currents.py      # exit 0 = pass, 1 = fail
 
@@ -79,6 +83,8 @@ def _crash_report(t, e, tb):
         shutil.rmtree(_cache_dir, ignore_errors=True)
     if "_box_dir" in globals():            # 6f's, the same
         shutil.rmtree(_box_dir, ignore_errors=True)
+    if "_bad_dir" in globals():            # 6g's, the same
+        shutil.rmtree(_bad_dir, ignore_errors=True)
     os._exit(1)
 
 
@@ -406,6 +412,129 @@ check("6f. MOVED OUT OF THE BOX, the same cycle fetched again for where she is n
       and tag_b == BOX_TAG and at_b.get("ok") is True and abs(at_b["speed_kn"] - 0.39) < 0.02 and key_a != key_b,
       "at A %r; read %d time(s) there; fetched %d; at B %r; keys %r / %r" % (at_a, opened_a, len(fetches), at_b, key_a, key_b))
 
+# ── 6g-6j. A NODE THAT HOLDS NO CURRENT IS NOT READ AS ONE (2027-01-02) ──────────────────────────────────────────────
+# The reader passed over a node only where it held NOAA's own fill, -99999. A value that is not a number, an infinity,
+# or a fill written as a large number of either sign (the netCDF library's own default is 9.97e36) was taken for that
+# node's current. One such node of the four round her made the answer not a number, or a stream of thousands of knots.
+# NOAA's files held none of these when one frame of each of its thirteen regulargrid models was read on 2027-01-02, so
+# the fault waits for a file that does. The REAL look and reader here, over boxes written to a folder of this suite's own: every
+# node 0.5 m/s east in both frames, but the nodes named, which hold something else. She lies in the middle of a cell, so
+# each of its four nodes weighs a quarter.
+_bad_dir = tempfile.mkdtemp(prefix="asv-ofs-bad-")
+BAD_LAT0, BAD_LON0, BAD_D, BAD_N = 42.0, -70.0, 0.1, 10
+BAD_AT = (BAD_LAT0 + 4.5 * BAD_D, BAD_LON0 + 4.5 * BAD_D)
+CELL = ((4, 4), (4, 5), (5, 4), (5, 5))                               # the four nodes round her, as (row, column)
+NAN, INF = float("nan"), float("inf")
+NC_FILL = 9.969209968386869e36                                       # the netCDF library's default fill for a float
+_bad_made = []
+
+
+def _bad_box(u_bad=None, v_bad=None, nodes=CELL[:1]):
+    """A monitor (no thread, no network) whose own look has read a 10 by 10 box of water: 0.5 m/s east at every node,
+    but `nodes`, which hold `u_bad` east and `v_bad` north (None: as the other nodes)."""
+    tag = "bad%02d_20270102_t00z" % len(_bad_made)
+    _bad_made.append(tag)
+    folder = _Path(_bad_dir) / tag                                   # one cycle to a folder: a look takes the newest it finds
+    folder.mkdir()
+    now_s = (_dt.now(_tz.utc) - A.currents.EPOCH).total_seconds()
+    n = BAD_N * BAD_N
+    meta = {"date": "20270102", "cycle": "00z", "lat0": BAD_LAT0, "lon0": BAD_LON0, "dlat": BAD_D, "dlon": BAD_D,
+            "ny": BAD_N, "nx": BAD_N, "times": [now_s - 6 * 3600, now_s + 6 * 3600], "mask": [1] * n}
+    (folder / ("%s_meta.json" % tag)).write_text(json.dumps(meta), encoding="utf8")
+    u, v = [0.5] * n, [0.0] * n
+    for row, col in nodes:
+        if u_bad is not None:
+            u[row * BAD_N + col] = u_bad
+        if v_bad is not None:
+            v[row * BAD_N + col] = v_bad
+    frame = u + v
+    with _gzip.open(folder / ("%s_uv.bin.gz" % tag), "wb") as fh:
+        fh.write(_struct.pack(">%df" % (2 * len(frame)), *(frame * 2)))
+    m = _bare_monitor("gomofs")
+    A.currents.CACHE = folder
+    m._ensure_cycle(*BAD_AT)
+    return m
+
+
+def _read(mon):
+    """What the reader answers where she lies, now: (east, north) in m/s, None for no water there, or a throw's words."""
+    try:
+        got = mon._cur.at(BAD_AT[0], BAD_AT[1], _dt.now(_tz.utc))
+    except Exception as e:                                           # a throw is an answer too, and a wrong one
+        return "THREW %s: %s" % (type(e).__name__, e)
+    return None if got is None else (got[2], got[3])
+
+
+def _is_uv(got, east, north):
+    return isinstance(got, tuple) and abs(got[0] - east) <= 1e-6 and abs(got[1] - north) <= 1e-6
+
+
+NO_CURRENT = [("not a number", NAN, None), ("not a number, north alone", None, NAN), ("an infinity", INF, None),
+              ("minus infinity, north alone", None, -INF), ("NOAA's own fill, -99999", -99999.0, -99999.0),
+              ("the netCDF library's fill, 9.97e36", NC_FILL, NC_FILL), ("1e20", 1e20, 1e20), ("9999", 9999.0, 9999.0),
+              ("999", 999.0, None), ("99", 99.0, None), ("-9999", -9999.0, -9999.0), ("-999, north alone", None, -999.0),
+              ("-99", -99.0, None)]
+_keep_bad = (A.currents.CACHE, A.currents.remote_cycle_covering)
+try:
+    A.currents.remote_cycle_covering = _no_remote
+    one_bad = [(name, _read(_bad_box(bu, bv))) for name, bu, bv in NO_CURRENT]
+    two_bad = _read(_bad_box(NAN, NAN, (CELL[0], CELL[3])))
+    fast = _read(_bad_box(10.0, None))
+    at_bound = [_read(_bad_box(50.0, None)), _read(_bad_box(-50.0, None)),
+                _read(_bad_box(None, 50.0)), _read(_bad_box(None, -50.0))]
+    past_bound = [_read(_bad_box(50.5, None)), _read(_bad_box(-50.5, None)),
+                  _read(_bad_box(None, 50.5)), _read(_bad_box(None, -50.5))]
+    none_nan, none_fill = _read(_bad_box(NAN, NAN, CELL)), _read(_bad_box(NC_FILL, NC_FILL, CELL))
+    M_none = (_bad_box(NAN, NAN, CELL))
+    said_none, field_none = M_none._ofs_sample(*BAD_AT), M_none.field_at(*BAD_AT)
+    M_clean, M_fill, M_nan = (_bad_box()), (_bad_box(NC_FILL, NC_FILL)), (_bad_box(NAN, None))
+    read_clean, read_fill, read_nan = (m._ofs_sample(*BAD_AT) for m in (M_clean, M_fill, M_nan))
+    field_clean, field_fill, field_nan = (m.field_at(*BAD_AT) for m in (M_clean, M_fill, M_nan))
+    MON_CLEAN, MON_NAN, MON_9999, MON_FILL = _bad_box(), _bad_box(NAN, None), _bad_box(9999.0, 9999.0), _bad_box(NC_FILL, NC_FILL)
+finally:
+    A.currents.CACHE, A.currents.remote_cycle_covering = _keep_bad
+    shutil.rmtree(_bad_dir, ignore_errors=True)
+wrong_g = ["%s read as %s" % (name, got) for name, got in one_bad if not _is_uv(got, 0.5, 0.0)]
+check("6g. ONE NODE OF THE FOUR ROUND HER HOLDING NO CURRENT is passed over, and the other three answer, 0.5 m/s east: "
+      "a value that is not a number, an infinity, NOAA's own fill, the netCDF library's, and a fill written as a large "
+      "number of either sign, east or north alone or both; two such nodes of the four, and the other two answer",
+      len(one_bad) == 13 and not wrong_g and _is_uv(two_bad, 0.5, 0.0),
+      "%s; two of the four %s" % ("; ".join(wrong_g) or "all 13 read 0.5 m/s east", two_bad))
+check("6h. ... AND A REAL STREAM IS STILL READ, HOWEVER FAST: a node at 10 m/s is a quarter of her answer (2.875 m/s); "
+      "the bound on a current is 50 m/s either way, east or north - a node AT it is read, and one half a meter a "
+      "second past it is passed over",
+      getattr(A.stream_fusion, "MAX_CURRENT_MS", None) == 50.0 and _is_uv(fast, 2.875, 0.0)
+      and _is_uv(at_bound[0], 12.875, 0.0) and _is_uv(at_bound[1], -12.125, 0.0)
+      and _is_uv(at_bound[2], 0.5, 12.5) and _is_uv(at_bound[3], 0.5, -12.5)
+      and all(_is_uv(got, 0.5, 0.0) for got in past_bound),
+      "the bound %r; 10 m/s %s; at the bound %s; past it %s"
+      % (getattr(A.stream_fusion, "MAX_CURRENT_MS", None), fast, at_bound, past_bound))
+check("6i. ALL FOUR NODES HOLDING NO CURRENT IS NO WATER THERE, never a zero and never a number: the reader answers "
+      "None, the monitor's reading refuses in words, and the field the simulator asks is None",
+      none_nan is None and none_fill is None and said_none.get("ok") is False
+      and said_none.get("note") == "no model water at this position" and field_none is None,
+      "not a number at all four %s; the fill at all four %s; the reading %r; the field %r"
+      % (none_nan, none_fill, {k: said_none.get(k) for k in ("ok", "speed_kn", "note")}, field_none))
+
+
+def _same_reading(read):
+    return (read.get("ok") is True and read.get("speed_kn") == read_clean.get("speed_kn") == 0.97
+            and read.get("set_deg") == read_clean.get("set_deg") == 90.0)
+
+
+def _same_field(fld):
+    return isinstance(fld, tuple) and abs(fld[0] - 0.5 / 0.514444) < 1e-6 and abs(fld[1] - 90.0) < 1e-6
+
+
+check("6j. THE MONITOR OVER SUCH A NODE reads what it reads over clean water, 0.97 kn toward 090, and gives the "
+      "simulator that field: with the netCDF library's fill at one node of the four, and with a value that is not a "
+      "number there",
+      _same_reading(read_fill) and _same_reading(read_nan) and _same_field(field_clean) and _same_field(field_fill)
+      and _same_field(field_nan),
+      "clean %s kn toward %s, field %r; the fill %s kn toward %s, field %r; not a number %s kn toward %s, field %r"
+      % (read_clean.get("speed_kn"), read_clean.get("set_deg"), field_clean, read_fill.get("speed_kn"),
+         read_fill.get("set_deg"), field_fill, read_nan.get("speed_kn"), read_nan.get("set_deg"), field_nan))
+
 # --- 7-10: the real console ---------------------------------------------------------- #
 port = free_port()
 srvlog = tempfile.TemporaryFile(mode="w+")
@@ -624,6 +753,25 @@ check("H. ... a frame with a set of its own - the simulator's - is left exactly 
       "own %s; no forecast %s" % (_own, sorted(_none.keys())))
 
 
+def _set_from(speed_kn, set_deg):
+    """The frame a link with no set of its own gets from a reading of (speed_kn, set_deg), or a throw's words."""
+    try:
+        return _C.with_forecast_set(dict(_tel), {"ok": True, "speed_kn": speed_kn, "set_deg": set_deg, "source": "test"})
+    except Exception as e:
+        return "THREW %s: %s" % (type(e).__name__, e)
+
+
+_unset = [_set_from(NAN, 90.0), _set_from(1.2, NAN), _set_from(INF, 90.0), _set_from(1.2, INF)]
+_north = _set_from(1.2, None)
+check("H2. ... and A READING THAT IS NOT A NUMBER IS NO FORECAST: a speed or a set that is not one, or is an infinity, "
+      "leaves the frame as it was handed over, with no set on it (a speed that was not a number became 0.00 kn, slack "
+      "water claimed); a reading with a speed and no direction still reads toward 000, as it did",
+      all(f == _tel for f in _unset)
+      and isinstance(_north, dict) and _north.get("env_set_kn") == 1.2 and _north.get("env_set_deg") == 0.0,
+      "speed not a number %s; set not a number %s; speed an infinity %s; set an infinity %s; no direction %s"
+      % tuple({k: f[k] for k in f if k.startswith("env_set")} if isinstance(f, dict) else f for f in _unset + [_north]))
+
+
 class _NoSetLink(_C.VcuLink):
     """A link whose frames carry a position and a heading and no set - a real VCU's, once its codec exists."""
     def open(self): pass
@@ -652,6 +800,45 @@ check("I. ... and the ENGINE publishes it: a link whose frames carry a position 
       "page with the stream forecast on its status",
       _st.get("env_set_kn") == 1.2 and _st.get("env_set_deg") == 45.0 and _st.get("env_set_src") == "stream",
       "status set %s kn toward %s, source %s" % (_st.get("env_set_kn"), _st.get("env_set_deg"), _st.get("env_set_src")))
+
+
+# ── J. ... AND NEITHER REACHES HER SET (2027-01-02) ──────────────────────────────────────────────────────────────────
+# 6g's boxes, read by the real monitor, under the simulator. On the code before, a node that was not a number left her
+# with no stream at all (the tick takes a stream that is not a number for none), and a node holding 9999 carried a
+# stopped boat 5.7 km in 20 s.
+def _carried(mon, secs=20.0):
+    """Where the stream carries a stopped boat in `secs`, the real monitor `mon` under her."""
+    _C.CURRENTS = mon
+    v = _C.SimVcu()
+    v.lat, v.lon = BAD_AT
+    v._running, v._estop, v.sog_kn = True, False, 0.0
+    v._holding, v._plan = False, []
+    tel = {}
+    try:
+        for _ in range(int(secs / 0.25)):
+            tel = v.tick(0.25)
+        dn = (v.lat - BAD_AT[0]) * _C.M_PER_DEG_LAT
+        de = (v.lon - BAD_AT[1]) * _C.M_PER_DEG_LAT * _math.cos(_math.radians(BAD_AT[0]))
+        return {"m": _math.hypot(de, dn), "brg": (_math.degrees(_math.atan2(de, dn)) + 360) % 360,
+                "set_kn": tel.get("env_set_kn"), "set_deg": tel.get("env_set_deg")}
+    except Exception as e:                                           # a throw is an answer too, and a wrong one
+        return {"m": None, "brg": None, "set_kn": None, "set_deg": None, "threw": "%s: %s" % (type(e).__name__, e)}
+
+
+def _by_the_three(c):
+    """Carried at the other three nodes' 0.5 m/s east: 10.0 m on 090 in 20 s, the frame's set saying so."""
+    return (c["m"] is not None and abs(c["m"] - 10.0) < 0.3 and abs(c["brg"] - 90.0) < 2.0
+            and c["set_kn"] is not None and abs(c["set_kn"] - 0.97) < 0.03 and abs((c["set_deg"] or 0) - 90.0) < 2.0)
+
+
+_j = [("clean water", _carried(MON_CLEAN)), ("not a number", _carried(MON_NAN)), ("9999", _carried(MON_9999)),
+      ("the netCDF library's fill", _carried(MON_FILL))]
+check("J. ... AND NEITHER REACHES HER SET: a stopped boat where one node of the four round her holds no current is "
+      "carried as she is over clean water, by the other three nodes' stream - 10.0 m on 090 in 20 s, the frame's set "
+      "0.97 kn toward 090 - whether that node holds a value that is not a number, 9999 or the netCDF library's fill",
+      all(_by_the_three(c) for _, c in _j),
+      "; ".join("%s: %s" % (name, c.get("threw") or "%.4g m on %.0f, set %s kn toward %s"
+                            % (c["m"], c["brg"], c["set_kn"], c["set_deg"])) for name, c in _j))
 
 
 print(("\n%d CHECK(S) FAILED (%d ran)" % (fails, ran)) if fails

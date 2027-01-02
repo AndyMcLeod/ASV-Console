@@ -583,7 +583,8 @@ const FLOOR = 30;
       + "const PASSAGE_LEG_WHY = " + /const PASSAGE_LEG_WHY = (\{[\s\S]*?\});/.exec(H)[1] + ";\n"
       + fuelSrc + "\n"
       + /const PASSAGE_CASING = [^;]*;/.exec(H)[0] + "\n"
-      + ["strokeCased", "fillHaloed", "passageEdited", "passagePointAt", "toggleFuelStop", "passageRefusal", "passagePoints", "passageName", "passageFuelLegs",
+      + /const SECTION_INSIDE_TAIL = [^\n]*/.exec(H)[0] + "\n"
+      + ["sectionInside", "sectionInsideSay", "passageEndsInsideSay", "strokeCased", "fillHaloed", "passageEdited", "passagePointAt", "toggleFuelStop", "passageRefusal", "passagePoints", "passageName", "passageFuelLegs",
          "passageAlong", "passageJudge", "passageSummary", "passageLine", "passageGrids", "passageHalfKm", "passageEndsSay", "passagePlanFor", "planPassageNow",
          "drawPassage", "preReadFirstSection"].map(grab).join("\n")
       + "\nlet passagePreRead = null;"
@@ -745,6 +746,21 @@ const FLOOR = 30;
         () => / Both ends planned in detail \(leaving 1\.3 nm, arriving 1\.7 nm\) on the chart alone: the vessels not under way are laid round, and each section's end held off them, as it is sent\.$/.test(banner16)
               && !/on the chart alone/.test(b16g),
         () => JSON.stringify({ b16: banner16.slice(-200), b16g: b16g.slice(-80) }));
+  // 16g3 (2027-01-02). AN END WITH LEGS INSIDE THE STANDOFF: the plan's banner says which end, the tab's line names it and the
+  // record holds both ends' answers; neither end, nothing said (16g2 ends its sentence there)
+  const in16 = { legs: 1, standoff_m: 12, unclear: 0, buffer_m: null };
+  const W16g3 = world({ transit: T3.map((p) => ({ ...p })), ends: { dep: { ok: true, km: 2.5, wpts: 40, inside: null }, arr: { ok: true, km: 3.1, wpts: 55, inside: in16 } } });
+  W16g3.seq = [{ id: "g1", state: "done", total: 3, done: 3, tiles: tiles16, failed: [] }];
+  W16g3.worker = W16.worker;
+  await W16g3.api.planPassageNow();
+  const b16g3 = W16g3.banners[W16g3.banners.length - 1] || "", planned16 = (w) => (w.logs.filter((l) => l[1].state === "planned")[0] || [])[1] || {};
+  const line16g3 = W16g3.api.passageLine(W16g3.api.state().passage), line16 = W16g3.api.passageLine(pl);
+  check("16g3. ... and an end with LEGS INSIDE THE TRANSIT STANDOFF is said: on the banner with which end, how many legs and "
+        + "why, on the Passage tab's line, and in the record with the other end's none",
+        () => b16g3.endsWith("held off them, as it is sent. ⚠ arriving: 1 leg(s) inside the 12.0 m transit standoff (no route at that clearance) — expect the guard to slow or hold her there.")
+              && line16g3.endsWith(" · ⚠ legs inside the standoff arriving") && !/standoff/.test(line16)
+              && JSON.stringify(planned16(W16g3).inside) === JSON.stringify([null, in16]) && JSON.stringify(planned16(W16).inside) === "[null,null]",
+        () => JSON.stringify({ b: b16g3.slice(-220), line16g3, line16, rec: planned16(W16g3).inside, rec16: planned16(W16).inside }));
   // 16h. SECTION 1'S CHART IMAGE, READ WHEN THE PASSAGE IS PLANNED (2026-10-15: "On goto transition to passage ... there
   // should be no pause"): over the water Sail will read - her position and section 1's points, as a route - once the plan
   // is in and its ends could be planned; kept beside the plan for Sail to wait on. NOT for a plan whose ends could not be.
