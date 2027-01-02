@@ -97,8 +97,9 @@ fails with what the plan says now.
 each planner call. Only the new checks' own harbors said a leg was unclear: no harbor of any suite that stood
 before says something new.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 54 of the plan, the departure from a berth inside the
+**Its state:** commit `f3627c7` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 241 suites, none
+failing, 47 minutes, at the first run. Merged to master and pushed together with the Markdown-only commit that put this
+line here, at the operator's word for the plan. Next is item 54 of the plan, the departure from a berth inside the
 buffer.
 
 ## 2027-01-02 — ITEM 3 OF THE PLAN: A CHART CORNER THAT CANNOT BE READ IS NEVER CLEAR WATER, THE MODEL SAYS WHAT IT MET, AND THE PAGE STILL DRAWS THE CHART

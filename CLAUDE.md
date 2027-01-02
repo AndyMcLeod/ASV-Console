@@ -639,23 +639,22 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   4e, `tests/playback_mission.js` 4c3). **Not done** (the plan's items 50 to 53): a corner that reads and is far off,
   the console's own readers of chart corners, the cover not drawn and a punch's own damage not said, and a drawing
   fault that fails the telemetry frame.
-- **2027-01-02: a route the lane gate gives up on is asked and counted** (item 4 of the plan of 2027-01-01; merged to
-  master at the operator's word for that plan). Where the gate cannot mend a route it hands back the search's own,
-  and that was neither asked nor counted. `gateUnclear` (`static/js/routing.js`) lists the legs of a route that do not
-  pass the gate's law and the clearance they do not keep. The gate says it of a fallback it ships (`unclear`,
+- **2027-01-02: a route the lane gate gives up on is asked and counted** (item 4 of the plan of 2027-01-01; `f3627c7`,
+  merged to master at the operator's word for that plan). Where the gate cannot mend a route it hands back the search's
+  own, and that was neither asked nor counted. `gateUnclear` (`static/js/routing.js`) lists the legs of a route that do
+  not pass the gate's law and the clearance they do not keep. The gate says it of a fallback it ships (`unclear`,
   `unclearM`), `channelLaneRoute` and `keepStandoff` of the route they ship after their prune, and `planNogoRoute` and
   `routePlan` count such a leg as one inside the standoff, once (`unclear`, `unclearLegs`, `unclearM`, `bufferM`).
   **Nothing is mended by it: the route that ships is the same, and now it is said.** A Go-To's, a return's, a drawn
-  transit's and an Upload's banner say why she is inside the standoff: "no route at that clearance", or "the
-  planner's own route does not keep it", on how many legs, and that it passes inside the buffer where it does. A
-  transit's banner had said nothing of the standoff, nor a Go-To's or a return's held off. The two way-in notes say
-  it and record `unclear_legs`. It is said where the standoff is no more than the buffer too, which the planners
-  never answered before. **A new place that reads `insideStandoff` off a plan says which of the two it is
-  (`unclear`); a new pipeline that prunes a fallback the gate shipped asks the route it ships again; and a suite that
-  lifts `gateLegClear` into a world of its own names `gateUnclear` there.** Measured: out of a berth 1 m off a pier,
-  in a set, she is sent through a row of piles 0.71 m off one of them with a 3 m buffer. That is the plan's item 54,
-  next (`tests/gate_endpoint.js` 28-28l, `tests/command_result.js` 59-59d, `tests/pause_resume.js` 1j3,
-  `tests/ais_avoid.js` 5t2, 5s3).
+  transit's and an Upload's banner say why she is inside the standoff: "no route at that clearance", or "the planner's
+  own route does not keep it", on how many legs, and that it passes inside the buffer where it does. A transit's banner
+  had said nothing of the standoff, nor a Go-To's or a return's held off. The two way-in notes say it and record
+  `unclear_legs`. It is said where the standoff is no more than the buffer too, which the planners never answered
+  before. **A new place that reads `insideStandoff` off a plan says which of the two it is (`unclear`); a new pipeline
+  that prunes a fallback the gate shipped asks the route it ships again; and a suite that lifts `gateLegClear` into a
+  world of its own names `gateUnclear` there.** Measured: out of a berth 1 m off a pier, in a set, she is sent through a
+  row of piles 0.71 m off one of them with a 3 m buffer. That is the plan's item 54, next (`tests/gate_endpoint.js`
+  28-28l, `tests/command_result.js` 59-59d, `tests/pause_resume.js` 1j3, `tests/ais_avoid.js` 5t2, 5s3).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
   areas, the last save winning. (The keep-out shape with a corner that is not a number was shown, and mended, as

@@ -103,7 +103,7 @@ item 3 was, and 54 to 56 while item 4 was. Each stands in its group, under a lin
    the fallback asked at the clearance it was asked for, and counted. Landed as: a fallback that ships is asked
    under the gate's own law (`gateUnclear`), counted by the planners as a leg inside the standoff, and said by its
    cause on the banners, a drawn transit's among them. Nothing is mended by it. What it found is items 54 to 56.
-   State: landed 2027-01-02.
+   State: landed 2027-01-02 (`f3627c7`).
 5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test
    in `currents.py` lets such a value through, and a fill written as a large positive number would be read as a
    current. Done is: shown on a check; then neither reaches her set. State: open.
