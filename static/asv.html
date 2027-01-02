@@ -23971,7 +23971,8 @@ async function planPassageEnd(c, plan){
   if(!pl) return {ok: false, why: "no plan"};
   if(pl.error) return {ok: false, why: pl.error};
   if(pl.uncharted) return {ok: false, why: pl.uncharted.say || "the chart is not read over all of it"};
-  if(pl.unroutable && pl.unroutable.length) return {ok: false, why: "no route clear of the chart's keep-outs on " + pl.unroutable.length + " leg(s)"};
+  if(pl.unroutable && pl.unroutable.length) return {ok: false, why: "no route clear of the chart's keep-outs on " + pl.unroutable.length + " leg(s)"
+                                                                       + (pl.shutIn ? "; " + pl.shutIn : "")};
   return {ok: true, km: routeLenM(c.from, pl.route) / 1000, wpts: pl.route.length};
 }
 /** The passage's first and last sections planned in detail: {dep, arr} (arr null for a passage of one section - and
@@ -24573,7 +24574,8 @@ async function sailSend(P, k, from, bo, append, fence, own, pressedAt, issuer){
   if(!plan) return {error: "no plan"};
   if(plan.error) return {error: plan.error, late: !!plan.late, why: plan.late ? rd.late : null};
   if(plan.uncharted) return {error: plan.uncharted.say || "the chart is not read over all of it", late: !!plan.late, why: plan.late ? rd.late : null};
-  if(plan.unroutable && plan.unroutable.length) return {error: "no route clear of the chart's keep-outs on " + plan.unroutable.length + " leg(s)"};
+  if(plan.unroutable && plan.unroutable.length) return {error: "no route clear of the chart's keep-outs on " + plan.unroutable.length + " leg(s)"
+                                                               + (plan.shutIn ? "; " + plan.shutIn : "")};
   plan.heldOff = ht.heldOff; plan.holdClear = holdClearWithContacts(ht.to, ht.holdClear);
   let prefix = [], cut = 0;
   if(append){
@@ -25905,6 +25907,12 @@ function surveyLegKos(wps, card){
   // built from (planLegReasons asks afresh when it has been replaced since)
   return Object.keys(svKo).length ? {svKo, levels, cuts, base: nogo.ko} : null;
 }
+/** What a refused plan adds where the buffer's law alone shut an end of a leg in (passage.js routePlan's `shutIn`), as a
+ *  sentence after the banner's own, or "". */
+function planShutIn(plan){
+  const s = plan && plan.shutIn;
+  return s ? " " + s.charAt(0).toUpperCase() + s.slice(1) + "." : "";
+}
 /** What blocks each leg routePlan could not route, found on the chart that REFUSED it: a survey's own leg on its
  *  survey's (`plan.unroutableSv`, surveyLegKos' `lk`), every other leg on the chart's own (legReason). A reason looked
  *  for on the chart at the water now would find nothing on a hop clear at the water now and shoal at the survey's. */
@@ -25992,7 +26000,8 @@ async function doTransit(opts){
     // for a transit this console had itself refused: setPlanIntent, at sentGen.
     runRoute = plan.route; runUnsafe = plan.unroutable; setPlanIntent("transit", plan, plan.route, "unsent"); updateMissionCard();
     const reasons=legReasons(plan.unroutable); setViolations(reasons); render();
-    showBanner(plan.unroutable.length+" transit leg(s) blocked by "+kindsSummary(reasons)+" with NO clear detour (highlighted) — NOT started. Edit the line.");
+    showBanner(plan.unroutable.length+" transit leg(s) blocked by "+kindsSummary(reasons)+" with NO clear detour (highlighted) — NOT started. Edit the line."
+               + planShutIn(plan));
     flashNote("Transit blocked: "+plan.unroutable.length+" leg(s) — "+kindsSummary(reasons)+".");
     return;
   }
@@ -34672,7 +34681,7 @@ async function doUpload(opts){
                   + (svB.length > 1 ? "their" : "its") + " own lines: Unblock on " + (svB.length > 1 ? "their rows" : "its row")
                   + " strikes the lines beside them off one at a time and checks Upload's route, then press Update and Upload."
                   : "")
-               + planLegLevelsSay(plan, lk));
+               + planLegLevelsSay(plan, lk) + planShutIn(plan));
     renderSurveyTable();
     flashNote("Upload blocked: "+unsafe.length+" transit(s) — "+kindsSummary(reasons)+".");
     return;

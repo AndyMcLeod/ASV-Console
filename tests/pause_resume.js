@@ -886,8 +886,8 @@ function cmd(p, b) { sent.push({ p, speed: b && b.speed });
     let svLegs = null, reasonHook = null;
     const sea = { waterOffset: 0 }, legReason = (a, b) => reasonHook ? reasonHook(a, b) : null;
     // eslint-disable-next-line no-eval
-    const [surveyCutM, surveyRouteLevel, koAtLevel, surveyLegKosPage, atWaterLevel, planLegReasons, planLegLevelsSay] =
-      ["surveyCutM", "surveyRouteLevel", "koAtLevel", "surveyLegKos", "atWaterLevel", "planLegReasons", "planLegLevelsSay"]
+    const [surveyCutM, surveyRouteLevel, koAtLevel, surveyLegKosPage, atWaterLevel, planLegReasons, planLegLevelsSay, planShutIn] =
+      ["surveyCutM", "surveyRouteLevel", "koAtLevel", "surveyLegKos", "atWaterLevel", "planLegReasons", "planLegLevelsSay", "planShutIn"]
         .map((f) => eval("(" + grab(f) + ")"));
     const surveyLegKos = (wps, card) => svLegs ? svLegs(wps, card) : surveyLegKosPage(wps, card);
     // Upload's refusal offers Unblock for a survey's own blocked legs (the page's own), and redraws the survey table

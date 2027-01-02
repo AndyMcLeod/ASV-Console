@@ -21,7 +21,11 @@
 // her more than MAX_TURN_DEG, it leaves no lateral mark on its wrong hand (nor an offshore mark inside its berth) that
 // the route kept, and it lies inside the water the chart was read over. Otherwise the route stands as planned and the
 // plan says the track was not taken, and why (trackWhy).
-import { blocked, flowLegClear } from "./keepouts.js";
+//   ⚠ AND EACH LEG OF THE NEW STRETCH IS ASKED WHOLE (2027-01-02, item 54 of the plan of 2027-01-01). A track is laid
+// after the lane gate, so nothing asked its legs but the points 2 m apart, and between two of them a leg can pass a
+// pile up to 0.17 m inside a 3 m buffer. Each leg is asked as the gate asks a leg (keepouts.js legClear), so a
+// track that is taken adds no leg the gate would not pass.
+import { blocked, flowLegClear, legClear } from "./keepouts.js";
 
 export const LOCAL_TRACK = Object.freeze({
   CATCH_M: 60,        // her route passes within this of the track's first point, and (after it) of its last
@@ -104,6 +108,9 @@ function spliceTrack(routeLL, frame, ko, clr, tk, verdicts, beyond) {
     // (and, in a passage that holds a traffic lane's flow, each leg of it with the flow - keepouts.js flowLegClear; the
     //  review, 2026-12-04: a track spliced in was asked its keep-outs alone)
     if (ko && ko.flow && !flowLegClear(p, q, ko.flow)) return { why: "lane" };
+    // (... and the leg whole, as the lane gate asks a leg: see the note at the top. After the flow, which it asks too:
+    //  a leg against a lane's flow is refused for the lane, as it was)
+    if (!legClear(route[v - 1], route[v], frame, ko, clr)) return { why: "blocked" };
   }
   if (verdicts) {
     const was = verdicts(routeLL), now = verdicts(route);

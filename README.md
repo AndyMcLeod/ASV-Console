@@ -6288,7 +6288,9 @@ manual 9.8.3).
    starting or arriving **inside the buffer** is led out of the water she lies in
    without a splice, as long as the leg does not close on what she lies beside; past
    that water the leg is checked like any other, so a pile or a dolphin a few meters
-   beyond her berth is not waved through with it. In a set, the standoff's re-gate lets
+   beyond her berth is not waved through with it. **Only what she lies beside is let
+   off:** a pile, a float or the next pier that does not block her own berth keeps the
+   whole buffer along that leg (`lessBlockers`). In a set, the standoff's re-gate lets
    that water come as near as the buffer (the law the route has already passed), and
    routes a patch out of her start, or into her goal, at that endpoint's own clearance,
    so it neither hooks round her nor jumps to the far side of a point of land. A leg
@@ -6299,7 +6301,21 @@ manual 9.8.3).
    legs are asked under the gate's law too (`gateUnclear`). A leg that does not keep the
    clearance it was found at counts as inside the standoff. The banner of a Go-To, a
    return, a drawn transit or an Upload then says on how many legs, and whether it
-   passes inside the buffer (`tests/gate_endpoint.js` 28-28l).
+   passes inside the buffer (`tests/gate_endpoint.js` 28-28p).
+
+   **A way out of a berth inside the buffer keeps the buffer off everything else.** The
+   search's own leg out of such a berth, or into it, keeps the gate's law too, so the
+   two cannot come to differ. Measured from a berth 1 m off a pier with a row of piles
+   14 m out and a 3 m buffer: in a 19.5 m standoff the route that shipped passed 0.71 m
+   off a pile, and it is 3 m or more off every pile now. Where the only water out is
+   too narrow for the search's grid (2.8 m of clear water between a finger pier and a
+   float), the way is found on a fine grid about the berth (`berthLead`), one way for
+   each open water in reach. Where no way keeps the buffer, the command is refused and
+   the refusal says why: `she lies inside your 3.0 m buffer, and no leg out of that
+   water was found that keeps the buffer`. Lower **Buffer m**, or move her clear by
+   hand, and give the command again. A local track is laid after the lane's gate, so
+   each of its legs is asked whole and the route with a track in it is asked again
+   (`tests/berth_way_out.js`, `tests/local_tracks.js` 4b).
    And every shipped route is **flyable**: a splice seam can fold a reversal a few
    meters long — a turn no hull can make, which a vessel answers by orbiting the
    waypoint — so the producer prunes any such fold whose neighbors connect clear (a

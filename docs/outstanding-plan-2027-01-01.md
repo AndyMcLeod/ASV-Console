@@ -62,8 +62,8 @@ Within a group the order is the sure and the small before the large.
 
 State is one of: open, in hand, landed (with its commit), struck off (with why), or waits (with what for).
 
-Items 48 to 56 were added after the plan was written: 48 and 49 were found while item 2 was built, 50 to 53 while
-item 3 was, and 54 to 56 while item 4 was. Each stands in its group, under a line that says so.
+Items 48 to 62 were added after the plan was written: 48 and 49 were found while item 2 was built, 50 to 53 while item 3
+was, 54 to 56 while item 4 was, and 57 to 62 while item 54 was. Each stands in its group, under a line that says so.
 
 ### A. Critical: misled, unguarded, or planned through a keep-out
 
@@ -121,7 +121,13 @@ before item 6.
     a berth: 10 of 3,000, the one looked at 2.72 m off a pile. Since item 4 the plan says so and the banner
     warns, and the guard is what holds her. Done is: the route that ships keeps the buffer wherever a route that
     keeps it exists, or the command is refused with the reason; and a local track laid after the lane pass is
-    asked again. State: open.
+    asked again. Landed as: along a run only the features that block the endpoint itself are let off, by the gate
+    and by the search's own leg; a gate given a floor leads a start inside it out as the floor's gate does; a
+    berth the search's grid cannot see is led out on a fine grid; a berth with no way that keeps the buffer is
+    refused, and the refusal says the buffer is why; a local track's legs are asked whole, and the route with a
+    track in it is asked again. On 100 made-up berths and 30 at a charted harbor's docks no route breaks the law,
+    and none of the made-up berths refused in calm water had a way. A way that exists and is not found is items
+    59 and 60. What it leaves is items 57 to 62. State: landed 2027-01-02.
 55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and
     a Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner,
     and nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage
@@ -247,6 +253,35 @@ Added while item 4 was built.
     a pier's north face, with a row of piles 14 m north of it, was held 21 m off, south of the pier. The banner
     says the distance and not the side. Not examined. Done is: traced and shown on a check; then held off on the
     side asked for, or the side said. State: open.
+
+Added while item 54 was built. None is critical: in each the route that ships keeps the buffer off what she does not lie
+beside, or the command is refused.
+
+57. **In a set, a run out of a start inside the standoff keeps only the buffer off other things.** The standoff's gate
+    asks the stretch from such a start to the first water clear at the standoff as the buffer's own gate asks it. A pile
+    beside that stretch is kept the buffer from, not the standoff. It was so before item 54. Done is: measured on
+    made-up berths; then the standoff kept off what she does not lie inside the standoff of, or the stretch said on the
+    banner. State: open.
+58. **The whole of the feature she lies beside is let off.** The rule is by feature and not by distance, so a way out
+    may run the length of her own pier's face as near it as she lies, less a quarter of the buffer. A rule by distance
+    turned her square out of a long shore (the note in `gateLegClear`). Done is: measured how far such runs go along
+    charted piers; then a bound on the run if they go far. State: open.
+59. **A narrow way beyond the fine grid's reach is not found.** The search's grid has cells of 3 m or more, and water
+    only a little wider than twice the buffer may hold none of them. The fine grid leads her only about a berth: 15
+    buffers from it, 30 to 90 m. A way out that stays that narrow beyond it, or narrow water between two ends clear of
+    the buffer, is refused with "no way round it was found". It was so before item 54. Done is: shown on a check; then
+    led through, or the refusal says the water is too narrow for the search. State: open.
+60. **More than three open waters about a berth.** The fine grid hands back one way for each open water in reach, the
+    three nearest her target (`LEAD_EXITS`). Where a fourth is the only one with a way on, the leg is refused. The
+    sweeps met no such berth, made up or charted. Done is: a check where the fourth water alone has the way on; then
+    every water handed back, or the refusal says it. State: open.
+61. **The lane's gate gives up an arrival it could mend.** Into a berth inside the buffer, where a vertex of the lane's
+    route lies in the blocked water before the goal, the gate runs to its splice cap and gives the route up. The
+    search's own route ships, which keeps the law, and the keep-right lane is lost for that leg. The start's side does
+    not have it. Done is: traced; then the arrival mended as the departure is. State: open.
+62. **A last leg 3 cm inside the standoff, seen once.** A Go-To in a set, to a target held off, ended 19.468 m and
+    19.495 m off a pile at a 19.5 m standoff, and nothing was said. Seen on a draft of item 54 in one probe, and not
+    looked for on the code before it. Done is: shown on a check, or struck off; then the leg kept, or said. State: open.
 
 ### G. Features, and calls that are the operator's
 

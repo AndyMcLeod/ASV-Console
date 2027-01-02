@@ -27,6 +27,8 @@
 //        is left; one that keeps within the corridor is spliced, its vertices outside the stretch kept;
 //   4    BLOCKED: a track through land is refused "blocked" and the route stands; a track 15 m off land is taken at a
 //        5 m clearance and refused at 20 m (planNogoRoute asks it at the clearance THE LEG WAS FOUND AT: 6c);
+//   4b   ... EACH LEG ASKED WHOLE: a pile that stands between two of the points asked, inside the clearance of the
+//        leg, is refused "blocked" too;
 //   5    TURN: a track whose join turns her more than MAX_TURN_DEG is refused "turn";
 //   6    MARK / BERTH: a lateral mark the route kept on its proper hand and the track leaves wrong is refused "mark"; a
 //        mark the route left wrong that the track keeps is no refusal; an offshore mark the track passes inside its
@@ -169,6 +171,23 @@ check("2. NOT HER WAY: the same water south-bound - the track's last point first
   // (planNogoRoute asks it at the clearance the leg was FOUND at, `found` - the standoff, where her route was found at
   //  it - which 6c pins: a plan cannot show it here, the search keeping farther off land than the corridor allows a
   //  track to bulge - two islands mirrored 215 m either side of her route took her round the outside of both)
+
+  // ⚠ EACH LEG OF THE NEW STRETCH IS ASKED WHOLE (2027-01-02, item 54 of the plan of 2027-01-01). The stretch was asked
+  // at points STEP_M apart, and a keep-out no wider than a pile can stand between two of them: 4.95 m off the leg, it
+  // is more than 5 m from the point asked either side of it. The pile is put at 11 places along 2 m of the track's
+  // second leg, so that the check does not depend on where the points fall.
+  const U = { e: 50 / Math.hypot(50, 200), n: 200 / Math.hypot(50, 200) };          // (along the leg (150,-200) -> (200,0))
+  const pileAt = (s, d) => ({ e: 150 + U.e * s + U.n * d, n: -200 + U.n * s - U.e * d, r: 0, kind: "a pile" });
+  const withPile = (q) => ({ ...W, points: [...W.points, q] });
+  const scan = (d) => Array.from({ length: 11 }, (_, k) => LT.localTrackPass(straight, GF, withPile(pileAt(100 + 0.2 * k, d)), 5, [TK]));
+  const near = scan(4.95), clear = scan(5.1);
+  check("4b. ⚠ EACH LEG OF THE TRACK IS ASKED WHOLE, not only at points " + LT.LOCAL_TRACK.STEP_M + " m apart: a pile 4.95 m "
+        + "off the track's second leg, at a 5 m clearance, is refused 'blocked' at each of 11 places along 2 m of the leg "
+        + "(was: taken where the pile stood between two of the points asked); and a pile 5.1 m off it is taken at each",
+        () => near.every((r) => r.route === straight && !r.taken.length && r.refused.length === 1 && r.refused[0].why === "blocked")
+              && clear.every((r) => r.taken.length === 1 && !r.refused.length),
+        () => "4.95 m off: " + near.map((r) => (r.taken.length ? "TAKEN" : r.refused[0].why)).join(" ") + " | 5.1 m off: "
+              + clear.map((r) => (r.taken.length ? "taken" : "REFUSED " + r.refused[0].why)).join(" "));
 }
 
 // ── 5. TURN ──────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -356,6 +356,7 @@ const PRELUDE = [
   "const distTo = (a, b) => Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));",
   "const legReasons = (u) => u.map(() => ({kind:'land'}));",
   "const kindsSummary = () => 'land';",
+  "const planShutIn = () => '';",
   // setViolation RECORDS what it was handed (2026-10-03): an uncharted refusal must mark the spot, mode and all (51-52)
   "const setViolation = (r) => { out.violation = r || null; }; const setViolations = () => { out.violations++; };",
   "const clearViolation = () => {}; const render = () => { out.renders++; };",

@@ -1543,6 +1543,32 @@ function flowAreasOf(ko) {
   return all;
 }
 /**
+ * THE KEEP-CLEAR BUFFER, ARMED ON THE MODEL A PLANNER LAYS ROUTES ON (2027-01-02): `ko` with `bufferM` set, as a traffic
+ * lane's flow is armed on it (armFlow). A planner searches at the guard's standoff first, a margin above the operator's
+ * buffer, and several stages search after it, each on this model or on one derived from it. The search reads `bufferM`
+ * (routing.js routeAround, its snap): her leg out of a berth inside the buffer, or into one, keeps the buffer's own
+ * law however wide the search's margin is. A model derived from this one carries it, because each is made by a
+ * spread; one built field by field would drop it, and tests/berth_way_out.js 3b asks each derivation. `ko` itself is
+ * not changed, and is handed back where it is armed with that buffer already.
+ * THE ARMED MODEL IS KEPT ON THE MODEL IT WAS MADE FROM, one buffer at a time, so a plan asked again is handed the same
+ * object and what is kept on that (the watch circles, a lane's flow) is found again. It is handed back only while it
+ * still holds every list the model holds now: a model whose list was replaced since is armed afresh.
+ */
+const BUFFER_ARMED = new WeakMap();
+const sameLists = (armed, ko) => {
+  let n = 0;
+  for (const k of Object.keys(ko)) { if (k === "bufferM") continue; if (armed[k] !== ko[k]) return false; n++; }
+  return Object.keys(armed).length === n + 1;
+};
+export function armBuffer(ko, bufM) {
+  if (!ko || ko.bufferM === bufM) return ko;
+  const hit = BUFFER_ARMED.get(ko);
+  if (hit && hit.bufferM === bufM && sameLists(hit, ko)) return hit;
+  const out = { ...ko, bufferM: bufM };
+  BUFFER_ARMED.set(ko, out);
+  return out;
+}
+/**
  * `ko` with its flow ARMED for a passage from and to the points `ends` (frame meters): `ko.flow` = {areas, bb, released}
  * - `released` the unread lanes her route starts or ends in, the rule lifted in them (a route out of one has no
  * direction to keep, and kept out of it, she could not leave). `ko` itself where it has no flow area. Cached per model
@@ -2757,6 +2783,80 @@ export function featureClearanceM(p, f, cap = 500) {
   else if (f.pts) one.lines.push(f);
   else one.points.push(f);
   return clearanceM(p, one, cap);
+}
+
+// ---- A MODEL LESS WHAT BLOCKS A POINT (2027-01-02, item 54 of the plan of 2027-01-01) ----------------------------------
+/** How many points a model keeps its answers for (lessBlockers): a search asks the same two endpoints of every cell. */
+export const LESS_KEPT = 4;
+const LESS = new WeakMap();
+/** The lists a kept answer was made from, and their lengths: a model that holds others now is answered afresh. */
+function lessStamp(ko) {
+  const D = ko.deep || null, n = (l) => (l ? l.length : -1);
+  return [ko.polys, n(ko.polys), ko.lines, n(ko.lines), ko.points, n(ko.points), D,
+          D && D.polys, D ? n(D.polys) : -1, D && D.lines, D ? n(D.lines) : -1, D && D.points, D ? n(D.points) : -1,
+          D && D.release, D ? n(D.release) : -1, D && D.soft, D ? n(D.soft) : -1];
+}
+/** The features of `m` ({polys, lines, points}) that block `p` at `buf`, each by `blocked`'s own test of it, into `own`. */
+function blockersInto(own, p, m, buf) {
+  for (const poly of nearIn(m.polys, p, buf)) {
+    if (!inBB(p, poly.bb, buf)) continue;
+    if (ringInside(p, poly.ring) || ringDist(p, poly.ring, true, buf) < buf) own.add(poly);
+  }
+  for (const ln of nearIn(m.lines, p, buf)) {
+    if (!inBB(p, ln.bb, buf)) continue;
+    if (ringDist(p, ln.pts, false, buf) < buf) own.add(ln);
+  }
+  for (const pt of nearIn(m.points, p, buf)) {
+    const R = buf + (pt.r || 0);
+    if (Math.abs(p.e - pt.e) > R || Math.abs(p.n - pt.n) > R) continue;
+    if (Math.hypot(p.e - pt.e, p.n - pt.n) < R) own.add(pt);
+  }
+}
+/**
+ * `ko` WITHOUT THE FEATURES THAT BLOCK `p` (frame meters) AT `buf`: {polys, lines, points, deep}, each list less the
+ * features that answer for `blocked(p, ko, buf)` on their own. `ko` itself where none does, or where `p` or `buf` is
+ * not a number (unknown is blocked, and nothing is let off for it).
+ *
+ * IT IS WHAT A LEG OUT OF A BERTH IS ASKED THE WHOLE MARGIN OF (routing.js gateLegClear). A vessel that lies inside
+ * the margin is let off the features she lies inside the margin of, and no other: the pier she is alongside, not the
+ * pile ten meters down its face. The launch grant draws the same line for the guard (berth.js grantedFeatures).
+ *
+ * A FILTER, as berth.js grantFilter is. What reads the result is what reads any model (`blocked`, `legClear`), so
+ * there is no second copy of what a keep-out is. The three tests above are `blocked`'s own, feature by feature, and
+ * tests/berth_way_out.js 2b holds the two together: the result never blocks `p`, and it holds every feature that does
+ * not. The armed margin layer (`ko.deep`) is filtered as `blocked` reads it about `p`: nothing of it where `p` lies
+ * in a released region, and its river's water at a softened region's own buffer. A traffic lane's flow is not
+ * carried: it is no feature, and the leg's own test asks it.
+ *
+ * KEPT ON THE MODEL for the last LESS_KEPT points asked, each with the lists it was made from (lessStamp).
+ */
+export function lessBlockers(ko, p, buf) {
+  if (!ko || unknownAt(p, buf)) return ko;
+  const stamp = lessStamp(ko);
+  let kept = LESS.get(ko);
+  if (kept) {
+    for (const k of kept) {
+      if (k.e === p.e && k.n === p.n && k.buf === buf && k.stamp.every((v, i) => v === stamp[i])) return k.out;
+    }
+  }
+  const own = new Set(), dOwn = new Set();
+  blockersInto(own, p, ko, buf);
+  const D = ko.deep;
+  if (D && !deepReleased(p, D.release)) {
+    const at = deepSoftAt(p, D.soft);
+    if (at == null || !(at < buf)) blockersInto(dOwn, p, D, buf);
+    else { const s = deepSplit(D); blockersInto(dOwn, p, s.other, buf); blockersInto(dOwn, p, s.river, at); }
+  }
+  let out = ko;
+  if (own.size || dOwn.size) {
+    const less = (list, drop) => (drop.size ? (list || NO_FEATURES).filter((f) => !drop.has(f)) : list || NO_FEATURES);
+    out = { polys: less(ko.polys, own), lines: less(ko.lines, own), points: less(ko.points, own),
+            deep: dOwn.size ? { ...D, polys: less(D.polys, dOwn), lines: less(D.lines, dOwn), points: less(D.points, dOwn) } : D };
+  }
+  if (!kept) LESS.set(ko, kept = []);
+  kept.unshift({ e: p.e, n: p.n, buf, stamp, out });
+  if (kept.length > LESS_KEPT) kept.length = LESS_KEPT;
+  return out;
 }
 
 /** Like `blocked`, but returns the offending keep-out so a refusal can name it. */

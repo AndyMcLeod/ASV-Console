@@ -66,7 +66,7 @@ import { LOCAL_TRACKS, localTrackPass } from "./localtracks.js";
 import { SPECIAL_NEAR_M, specialNear } from "./aids.js";
 // WATCH CIRCLES (2026-12-03): each floating buoy a circle of its charted depth, in a passage's model.
 import { circleEnds, circleKo, circlesSaid } from "./watchcircles.js";
-import { DEEP_BERTH_M, DEEP_MARGIN_M, FLOW_MIN_LEG_M, FLOW_WITH_DEG, armFlow, bbOf, blocked, clearanceM, deepSplit, flowBlockAlong, flowDirOk } from "./keepouts.js";
+import { DEEP_BERTH_M, DEEP_MARGIN_M, FLOW_MIN_LEG_M, FLOW_WITH_DEG, armBuffer, armFlow, bbOf, blocked, clearanceM, deepSplit, flowBlockAlong, flowDirOk } from "./keepouts.js";
 import { dSeg, inBB, pinp } from "./core_geometry.js";
 // The shared routing layer. `legPath` is used below by planNogoRoute and routePlan; the
 // rest pass straight through to this console's importers, which are untouched.
@@ -1305,8 +1305,9 @@ export function channelGainShipped(S, own, plain, outrank, ref, ko){
 // leg. So where any lateral or safe-water mark lies between the circles' leg and today's - one passes it on one hand
 // and the other on the other - today's leg is planned (`side`), whichever hand is the proper one: today's is what the
 // stages after it were built to bring to the proper hand.
-export function legCircled(A, B, ref, ko, koC, r){
-  const g0 = legPath(A, B, ref, ko, r);
+//   (`tell`: legPath's `opts.tell`, of today's search - what a refusal reads.)
+export function legCircled(A, B, ref, ko, koC, r, tell){
+  const g0 = legPath(A, B, ref, ko, r, {tell});
   if(!g0) return null;
   const P0 = [A, ...g0];
   if(P0.every((p, i) => i === 0 || legClear(P0[i - 1], p, ref, koC, r))) return {leg: g0, ko: koC};
@@ -1328,10 +1329,27 @@ export function sidesSwapped(P, Q, ref, ko){
  *  It says what the planner knows and no more. The search looks for a way round within its regions (routing.js legPath),
  *  and finding none there does not show that every way is closed: the way may lie beyond them. This said "every path
  *  crosses" what the straight line meets, and the banner advised moving home; an operator who did was refused again,
- *  with a clear way home round a headland (2026-12-29). */
-export function noRouteSay(kind){
+ *  with a clear way home round a headland (2026-12-29).
+ *  `law` (legPath's `tell.law`, of the last clearance searched at: the buffer) and `bufM`: where no search took a
+ *  first point for the start, or a last one for the target, and each passed points over because the leg to them
+ *  does not keep the buffer's law, that is said too (2027-01-02). It is why a berth whose only ways out run inside
+ *  the buffer of something else is refused, and lowering the buffer or moving her by hand is the operator's to do. */
+export function noRouteSay(kind, law, bufM){
+  const shut = shutInSay(law, bufM);
   return "no clear route to the target — " + (kind ? "the straight line crosses " + kind + ", and no way round it was found"
-                                                    : "no way there was found");
+                                                    : "no way there was found")
+       + (shut ? "; " + shut : "");
+}
+/** THE BUFFER'S LAW ALONE SHUT AN END OF A LEG IN, in words, or "" (`law`: legPath's `tell.law`, of the search at the
+ *  buffer; `bufM`: the buffer). No search took a first point for the leg's start, or a last one for its end, and each
+ *  passed points over because the leg to them does not keep the buffer's law (routing.js routeAround's note on its
+ *  snap). `from`, `to`: what lies at the leg's start and at its end, as the refusal calls them; `both`: the two
+ *  together, where the one and the other would read as the same thing twice (two waypoints). */
+export function shutInSay(law, bufM, from = "she", to = "the target", both = from + " and " + to){
+  const s = !!(law && law.start && !law.startTaken), g = !!(law && law.goal && !law.goalTaken), m = (+bufM).toFixed(1);
+  return s && g ? both + " both lie inside your " + m + " m buffer, and no leg out or in was found that keeps the buffer"
+       : s ? from + " lies inside your " + m + " m buffer, and no leg out of that water was found that keeps the buffer"
+       : g ? to + " lies inside your " + m + " m buffer, and no leg in to it was found that keeps the buffer" : "";
 }
 
 export function planNogoRoute(from, to, opts){
@@ -1362,17 +1380,27 @@ export function planNogoRoute(from, to, opts){
   // with a traffic lane's flow ARMED, and every stage below plans on it; a maneuver is not held to it (the way round a
   // contact, the way back onto a line or onto station - a few hundred meters of avoidance).
   if(passage) ko = armFlow(ko, [ref.toEN(from), ref.toEN(to)]);
+  // ⚠ THE BUFFER IS ARMED ON THE MODEL (2027-01-02, item 54; keepouts.js armBuffer, routing.js routeAround's note on
+  // its snap), so every search below - this planner's, and each stage's after it - leads her out of a berth inside
+  // the buffer by the buffer's own law, at the standoff too. The search's route is the lane gate's fallback, and a
+  // fallback that ships is then one the gate passes at its ends.
+  ko = armBuffer(ko, buf);
   const koC = passage ? circleEnds(circleKo(ko, buf, want), [ref.toEN(from), ref.toEN(to)]) : ko;
   const hasC = koC !== ko && !!koC.circleR && koC.circleR.size > 0;
-  const at = (r) => { if(hasC) return legCircled(from, to, ref, ko, koC, r);
-                      const g = legPath(from, to, ref, koC, r); return g ? {leg: g, ko: koC} : null; };
+  // (`tell`: what the last search said, for a refusal. `opts.search`: the suite's, in place of the search, so that a
+  //  route no gate can mend is made to ship.)
+  const search = (opts && opts.search) || legPath;
+  let tell = {};
+  const at = (r) => { tell = {};
+                      if(hasC) return legCircled(from, to, ref, ko, koC, r, tell);
+                      const g = search(from, to, ref, koC, r, {tell}); return g ? {leg: g, ko: koC} : null; };
   let got = at(want), insideStandoff = false;
   if(!got && want > buf){ got = at(buf); insideStandoff = !!got; }
   let leg = got ? got.leg : null;
   const kP = got ? got.ko : koC;
   // (nothing on her straight line, in a passage: the traffic lane whose rule it breaks - keepouts.js flowBlockAlong)
   if(!leg){ const fb=firstBlockAlong(from, to, ref, ko, buf) || (passage ? flowBlockAlong(from, to, ref, ko) : null);
-    return {error:noRouteSay(fb ? fb.info.kind : null),
+    return {error:noRouteSay(fb ? fb.info.kind : null, tell.law, buf),
             reason:{mode:"boxed", info:fb?fb.info:null, at:fb?fb.at:null, target:to}}; }
   const circlesClosed = kP !== koC, circlesSide = !!(got && got.side);   // (... and why: legCircled `side`)
   ko = kP;
@@ -1455,6 +1483,12 @@ export function planNogoRoute(from, to, opts){
       const cw = chartWrongSaid(lt.route, ref, kr.marks || []);
       kr = {...kr, route: lt.route, partial: kr.partial || (kr.lane && cw.length > 0),
             how: {...(kr.how || {}), marks: marksKept(lt.route, ref, kr.marks || []), chartWrong: cw, tracks: lt.taken.map((t) => t.name)}};
+      // ⚠ AND THE ROUTE WITH THE TRACK IN IT IS ASKED AGAIN (2027-01-02): what ships is what is asked. A leg the track
+      // replaced was still counted, and the plan said she was inside the standoff on a stretch she no longer sails.
+      // Asked on the model the track was judged on, at the clearance the leg was found at - whether or not the route
+      // before the track had a leg listed. (A track that is taken adds none: localtracks.js asks each of its legs.)
+      const u = gateUnclear(lt.route, ref, ko, found, {floor: buf});
+      kr = {...kr, unclear: u.legs.length, unclearM: u.m};
     }
   }
   const routed = (df ? df.path : [{lat:from.lat,lon:from.lon}, ...leg]).length > 2;
@@ -1475,8 +1509,7 @@ export function planNogoRoute(from, to, opts){
   // (the buffer, or the standoff), as the lane pass said them of the route it shipped, on the model it planned on.
   // `bufferM` is the keep-clear buffer the plan was laid at, so the page can tell which of the two it is - also where
   // the standoff is no more than the buffer, and the gate that gave the route up was the buffer's own.
-  // ⚠ NOT YET: a local track laid after it (below) is not asked again. It is clear at that clearance by its own rule,
-  // so a leg it replaced would still be counted.
+  // (A local track laid after the lane pass: the route with the track in it is asked again, above.)
   const unclear = kr.unclear || 0;
   return {route, direct: !routed, routed, lane: kr.lane, partial: kr.partial,
           how: kr.how, marks: kr.marks,
@@ -1842,8 +1875,13 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // (... and a traffic lane's flow ARMED on them - TRAFFIC LANES WITH THE FLOW, 2026-12-04, as planNogoRoute's - released
   //  only in an unread lane the plan starts in or has a waypoint in: keepouts.js armFlow)
   const tKo = Date.now();                              // (the read's age judged once, as planNogoRoute's: `aisStale` below)
-  const koT = armFlow(passageKo(ko, tKo), [ref.toEN(start), ...wps.map((p) => ref.toEN(p))]);
+  // (... and the buffer ARMED on it, as planNogoRoute's: keepouts.js armBuffer)
+  const koT = armBuffer(armFlow(passageKo(ko, tKo), [ref.toEN(start), ...wps.map((p) => ref.toEN(p))]), buf);
+  // (`ropts.search`: the suite's, in place of the search, as planNogoRoute's `opts.search`)
+  const search = (ropts && ropts.search) || legPath;
   const out=[]; const unroutable=[], unroutableSv=[]; let prev={lat:start.lat, lon:start.lon};
+  // (where the buffer's law alone shut an end of a leg in, the clause that says so, of the first such leg: shutInSay)
+  let shutIn = null;
   // ANY leg riding a lane makes it true for the plan. Accumulated here rather than read
   // back afterwards: this runs channelLaneRoute once per leg, so a per-call flag would
   // report only whichever leg happened to be last.
@@ -1894,14 +1932,18 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
     let atStandoff = transit && want > buf + 0.05;               // ... and whether the leg was FOUND there
     // (with the watch circles drawn: today's model searched first, the circles' where it found a leg - legCircled)
     const viaC = transit && circledT;
-    let leg = viaC ? null : legPath(prev, wp, ref, kL, transit ? want : buf);  // the standoff first (2026-09-26)
+    // (`told`: what the leg's last search said of its two ends, for a refusal - legPath's `opts.tell`)
+    let told = {};
+    let leg = viaC ? null : search(prev, wp, ref, kL, transit ? want : buf, {tell: told});  // the standoff first (2026-09-26)
     if(viaC){
-      let f = legCircled(prev, wp, ref, koT, koTC, want);
-      if(!f && want > buf){ f = legCircled(prev, wp, ref, koT, koTC, buf); if(f){ insideStandoff++; atStandoff = false; } }
+      let f = legCircled(prev, wp, ref, koT, koTC, want, told);
+      if(!f && want > buf){ told = {}; f = legCircled(prev, wp, ref, koT, koTC, buf, told); if(f){ insideStandoff++; atStandoff = false; } }
       if(f){ leg = f.leg; kL = f.ko; if(f.side) cSide++; }
     }
-    else if(!leg && transit && want > buf){ leg = legPath(prev, wp, ref, kL, buf); if(leg){ insideStandoff++; atStandoff = false; } }
+    else if(!leg && transit && want > buf){ told = {}; leg = search(prev, wp, ref, kL, buf, {tell: told}); if(leg){ insideStandoff++; atStandoff = false; } }
     if(!leg){
+      // (the plan's own start is where it starts from: the vessel for an Upload or a Transit, a section's start for a passage)
+      if(!shutIn) shutIn = shutInSay(told.law, buf, i === 0 ? "the start" : "a waypoint", "a waypoint", i === 0 ? undefined : "two waypoints") || null;
       unroutable.push([prev, {lat:wp.lat,lon:wp.lon}]); unroutableSv.push(kSv ? wp.sv : null);
       out.push({lat:wp.lat,lon:wp.lon}); prev=wp; return;
     }
@@ -2025,6 +2067,7 @@ export function routePlan(start, wps, keepRightAll, standoffM, transitAt, ropts)
   // or what beyondChart found; the route is still returned, and the page refuses it (doTransit, doUpload).
   const uncharted = beyondChart([{lat: start.lat, lon: start.lon}, ...out], nogo.bbox, undefined, nogo.unread);
   return {route: out, unroutable, lane, partial, how, insideStandoff, unclear, unclearLegs, unclearM, standoffM: want, bufferM: buf,
+          shutIn,                                            // (null, or why the first leg with no route has none: shutInSay)
           uncharted, openWater: owLegs,
           moored: mooredPassed([{lat: start.lat, lon: start.lon}, ...out], ref, koT.moored),
           aisStale: passageAisStale(tKo),                   // (a read of the vessels too old to lay round, said: planNogoRoute's)

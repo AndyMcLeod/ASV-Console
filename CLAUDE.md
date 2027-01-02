@@ -66,7 +66,7 @@ written.
 maintainer has to be able to find it — which is why the check above filters by source
 extension. Don't "finish the job" by scrubbing the maintainer notes.
 
-## Where things stand (2027-01-01)
+## Where things stand (2027-01-02)
 
 - **Phase 0: everything runs against the simulator.** The real link refuses to actuate until the boat's control
   protocol is captured: a live session recorded between the boat and its existing control software.
@@ -587,12 +587,12 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `tests/layer_worker.js` 1 and 4, `tests/enc_cache.js` 11b).
 - **2027-01-01: the outstanding items, reviewed and put in order** (the operator: "Review your response and generate a
   plan to address all these issues one at a time with commit, merge push. Go for critical first. Then iterate.").
-  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items then, 56 since items 2, 3 and 4 found nine more, the critical
-  first, each with its State, which the commit that lands the item changes.** His word there is the word to merge and
-  push each of its items as it passes the hook, and it covers nothing else. What deletes, posts in his name or reads
-  what is his still waits for him (the plan's section 7). **Checked that day: Open Waters no longer relays AISHub's
-  list.** Portsmouth Harbor, Delaware Bay and Lake Erie show no vessel where Boston Harbor shows 25, and with the
-  heartbeat box such water reads as a clear sea. That is the plan's item 1.
+  **`docs/outstanding-plan-2027-01-01.md` is the plan: 47 items then, 62 since items 2, 3, 4 and 54 found fifteen more,
+  the critical first, each with its State, which the commit that lands the item changes.** His word there is the word to
+  merge and push each of its items as it passes the hook, and it covers nothing else. What deletes, posts in his name or
+  reads what is his still waits for him (the plan's section 7). **Checked that day: Open Waters no longer relays
+  AISHub's list.** Portsmouth Harbor, Delaware Bay and Lake Erie show no vessel where Boston Harbor shows 25, and with
+  the heartbeat box such water reads as a clear sea. That is the plan's item 1.
 - **2027-01-01: her own water not heard is said** (item 1 of the plan of 2027-01-01; `754aebf`, merged to master at the
   operator's word for that plan). A feed of shore receivers hears only where a receiver is, and with the heartbeat such water read
   as a live feed over a clear sea, the guard reading clear. The service serves how long each source has been hearing
@@ -652,9 +652,32 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   `unclear_legs`. It is said where the standoff is no more than the buffer too, which the planners never answered
   before. **A new place that reads `insideStandoff` off a plan says which of the two it is (`unclear`); a new pipeline
   that prunes a fallback the gate shipped asks the route it ships again; and a suite that lifts `gateLegClear` into a
-  world of its own names `gateUnclear` there.** Measured: out of a berth 1 m off a pier, in a set, she is sent through a
-  row of piles 0.71 m off one of them with a 3 m buffer. That is the plan's item 54, next (`tests/gate_endpoint.js`
-  28-28l, `tests/command_result.js` 59-59d, `tests/pause_resume.js` 1j3, `tests/ais_avoid.js` 5t2, 5s3).
+  world of its own names `gateUnclear` there.** Measured then: out of a berth 1 m off a pier, in a set, she was sent
+  through a row of piles 0.71 m off one of them with a 3 m buffer. Item 54, below, mended that, so the checks of the
+  count make such a route with a search of their own (`tests/gate_endpoint.js` 28-28p, `tests/command_result.js`
+  59-59d, `tests/pause_resume.js` 1j3, `tests/ais_avoid.js` 5t2, 5s3).
+- **2027-01-02: a way out of a berth inside the buffer keeps the buffer off everything else** (item 54 of the plan of
+  2027-01-01; merged to master at the operator's word for that plan). The search led her out of such a berth by one leg
+  asked only to come no nearer what blocked her than she lay, the gate's run let every feature off, and in a set the
+  standoff's re-gate gave every such route up: she was sent through a row of piles 0.71 m off one of them with a 3 m
+  buffer. **Only what blocks the endpoint itself is let off now** (`lessBlockers` in `static/js/keepouts.js`;
+  `gateLegClear`'s `exempt`, and `underFloor` in a gate given a floor). The search asks the gate's own law of its leg to
+  its first cell (`endLegLaw`), on a model the planner arms with the buffer first (`armBuffer`, `ko.bufferM`). A berth
+  the search's grid cannot see, its cells being 3 m or more, is led out on a fine one, one way for each open water in
+  reach and three at most (`berthLead`, `legPath`'s `led`, `tell.lead`). A refusal says when the buffer is why: "she
+  lies inside your 3.0 m buffer, and no leg out of that water was found that keeps the buffer" (`shutInSay`, a plan's
+  `shutIn`, the page's `planShutIn`). A local track's legs are asked whole, and the route with a track in it is asked
+  again. `gateUnclear` is one ask, and `opts.runsFree` is gone. On 100 made-up berths and 30 at a charted harbor's docks
+  no route breaks the law, and none of the made-up berths refused in calm water had a way. **A planner that searches
+  arms the buffer on its model first, and a model it derives carries `bufferM`; a new test in `blocked` goes into
+  `blockersInto` too (`tests/berth_way_out.js` 2b holds the two together); a suite that lifts the search into a world of
+  its own names `endLegLaw`, `gatherLaw`, `lessBlockers`, `lessStamp`, `blockersInto` and `berthLead` there, with their
+  constants (`tests/buoy_lane.js` does); and one that lifts `doTransit` or `doUpload` names `planShutIn`.** **Not done**
+  (the plan's items 57 to 62): in a set a run out of a start inside the standoff keeps only the buffer off other things;
+  her own pier's whole face is let off; a narrow way beyond the fine grid's reach, or a fourth open water, is refused;
+  the lane's gate gives up an arrival it could mend; and a last leg 3 cm inside the standoff was seen once
+  (`tests/berth_way_out.js`, `tests/gate_endpoint.js` 25e, 28-28p, `tests/local_tracks.js` 4b, `tests/wide_search.js`
+  9).
 - **For the next review** (the 2026-11-29 review suspected these but never showed one failing): a NaN current value
   read as water; two consoles sharing `charts/` deleting each other's files; two chart tabs editing the survey
   areas, the last save winning. (The keep-out shape with a corner that is not a number was shown, and mended, as

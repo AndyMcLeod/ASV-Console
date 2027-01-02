@@ -332,7 +332,10 @@ check("8. Upload routes mission.waypoints IN ORDER from the fix, laning only leg
             // (2026-12-03: a transit leg in that model with the watch circles drawn, `koTC` - today's where they close
             //  her way: tests/watch_circles.js)
             && /let kL = transit \? koTC : \(kSv \|\| ko\);/.test(routePlan)
-            && /legPath\(prev, wp, ref, kL, transit \? want : buf\)/.test(routePlan)
+            // (2027-01-02, item 54 of the plan of 2027-01-01: the search says what shut an end in, `told`, and a suite
+            //  may stand in for it, `ropts.search` - tests/gate_endpoint.js 28n, tests/berth_way_out.js 6b)
+            && /const search = \(ropts && ropts\.search\) \|\| legPath;/.test(routePlan)
+            && /search\(prev, wp, ref, kL, transit \? want : buf, \{tell: told\}\)/.test(routePlan)
             && /const transit = keepRightAll \|\| i===0 \|\| !!\(transitAt && transitAt\.has\(i\)\);/.test(routePlan)
             && /if\(transit\)\{/.test(routePlan)
             && /out\.push\(\{lat:seg\[k\]\.lat, lon:seg\[k\]\.lon\}\)/.test(routePlan),

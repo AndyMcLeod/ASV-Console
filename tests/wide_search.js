@@ -45,7 +45,8 @@
 //     the `regions` search asks routeAround as it did                                      2, 3, 4, 5, 6 FAIL
 //   passage.js planNogoRoute
 //     the refusal names nothing (noRouteSay(null))                                         9b FAIL
-//   The words themselves (noRouteSay's two sentences, the RTH's advice) are held by checks 9 and 10, one exact list each.
+//   The words themselves (noRouteSay's two sentences and its clauses for an end the buffer shut in, the RTH's advice) are
+//   held by checks 9 and 10, one exact list each.
 //   Two of the changes are seen only in what was searched, on a sea with no way (check 6): a way that the grid 1000 a
 //   side cannot find and the one 500 a side can was not made with plain shapes, so the descent to 500 is held by the
 //   list of searches made, not by a route.
@@ -221,12 +222,37 @@ const plan = (W) => { const was = { ...V }; Object.assign(V, SWITCHES);
 }
 {
   const WATER = "water shallower than 3.1 m";
+  // (what the last search said of its ends, routing.js legPath's `tell.law`: `start` / `goal` - a point was passed over
+  //  for that end because the leg to it does not keep the buffer's law; `startTaken` / `goalTaken` - a point was taken)
+  const S = { start: true }, G = { goal: true }, B = { start: true, goal: true };
+  const LINE = "no clear route to the target — the straight line crosses " + WATER + ", and no way round it was found";
+  const NONE = "no clear route to the target — no way there was found";
+  const OUT = " lies inside your 3.0 m buffer, and no leg out of that water was found that keeps the buffer";
+  const IN = " lies inside your 4.5 m buffer, and no leg in to it was found that keeps the buffer";
+  const BOTH = " both lie inside your 3.0 m buffer, and no leg out or in was found that keeps the buffer";
   check("9. A REFUSAL SAYS WHAT THE PLANNER KNOWS (noRouteSay): what the straight line crosses, and that no way round it "
-        + "was found - never that every path crosses it; and, with nothing on the line to name, that no way was found",
-        () => P.noRouteSay(WATER) === "no clear route to the target — the straight line crosses " + WATER + ", and no way round it was found"
-              && P.noRouteSay(null) === "no clear route to the target — no way there was found"
-              && !/every path/.test(P.noRouteSay(WATER) + P.noRouteSay(null)),
-        () => JSON.stringify([P.noRouteSay(WATER), P.noRouteSay(null)]));
+        + "was found - never that every path crosses it; with nothing on the line to name, that no way was found; and, "
+        + "where the buffer's law alone shut an end in, that too, after a semicolon: she, the target, or both - never of "
+        + "an end a search took a point for. A plan's leg says it of the start and a waypoint, or of two waypoints "
+        + "(shutInSay)",
+        () => P.noRouteSay(WATER) === LINE && P.noRouteSay(null) === NONE
+              && !/every path/.test(P.noRouteSay(WATER) + P.noRouteSay(null))
+              && P.noRouteSay(WATER, S, 3) === LINE + "; she" + OUT
+              && P.noRouteSay(null, G, 4.5) === NONE + "; the target" + IN
+              && P.noRouteSay(WATER, B, 3) === LINE + "; she and the target" + BOTH
+              && P.noRouteSay(WATER, { start: true, startTaken: true }, 3) === LINE
+              && P.noRouteSay(WATER, { goal: true, goalTaken: true }, 3) === LINE
+              && P.noRouteSay(WATER, { start: true, goal: true, goalTaken: true }, 3) === LINE + "; she" + OUT
+              && P.noRouteSay(WATER, { start: true, startTaken: true, goal: true }, 4.5) === LINE + "; the target" + IN
+              && P.noRouteSay(WATER, {}, 3) === LINE && P.noRouteSay(WATER, null, 3) === LINE
+              && P.shutInSay(S, 3) === "she" + OUT && P.shutInSay(null, 3) === "" && P.shutInSay({}, 3) === ""
+              && P.shutInSay(S, 3, "the start", "a waypoint") === "the start" + OUT
+              && P.shutInSay(G, 4.5, "a waypoint", "a waypoint") === "a waypoint" + IN
+              && P.shutInSay(B, 3, "the start", "a waypoint") === "the start and a waypoint" + BOTH
+              && P.shutInSay(B, 3, "a waypoint", "a waypoint", "two waypoints") === "two waypoints" + BOTH
+              && P.shutInSay(S, 3, "a waypoint", "a waypoint", "two waypoints") === "a waypoint" + OUT,
+        () => JSON.stringify([P.noRouteSay(WATER), P.noRouteSay(null), P.noRouteSay(WATER, S, 3), P.noRouteSay(null, G, 4.5),
+                              P.noRouteSay(WATER, B, 3), P.shutInSay(B, 3, "the start", "a waypoint")]));
   const shut = plan(BASIN);
   check("9b. ... and the planner's refusal is that sentence, naming what her straight line meets: out of the closed basin, land",
         () => shut.error === P.noRouteSay("land") && shut.reason && shut.reason.mode === "boxed" && shut.reason.info && shut.reason.info.kind === "land",

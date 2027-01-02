@@ -168,6 +168,11 @@ const HELPERS = ["bandIndex", "indexFor", "ringIndexed", "ringInside", "ringDist
                  // AN ENDPOINT INSIDE THE BUFFER IS LED OUT NO NEARER WHAT BLOCKS IT (the review of 2026-11-29): routeAround's
                  // way out and legPath's ends ask the endpoint's own clearance of it
                  "endClearEN",
+                 // A BERTH'S WAY OUT KEEPS THE BUFFER (2027-01-02): the snap asks the gate's own law of the leg out of an
+                 // endpoint (endLegLaw), of every feature that does not block that endpoint itself (lessBlockers); a berth
+                 // the search's grid shuts in is led out on a finer one (berthLead); and a search says why it found no
+                 // leg (gatherLaw)
+                 "endLegLaw", "gatherLaw", "lessBlockers", "lessStamp", "blockersInto", "berthLead",
                  "smoothTrack", "systemCenterline", "extendCenterline",
                  // A PRIVATE HELPER OF asv_core's routing module. The lane bodies grabbed
                  // above call it; this console's old copy inlined the same arc-length
@@ -216,7 +221,10 @@ const LANE_DECLS = ["chartRings", "CHART_MARCH_MAX_M", "CHART_BRIDGE_REACH_M", "
                     "markNotWall", "safeAids",
                     // THE CHART'S LANES FIRST (2026-12-04): how far along her path the chart's lane gives way to a mark on
                     // its wrong hand, and how near a track's line a safe-water mark is one the track's corridor closes
-                    "CHART_GIVE_WAY_M", "TRACK_HALF_MAX_M"];
+                    "CHART_GIVE_WAY_M", "TRACK_HALF_MAX_M",
+                    // A BERTH'S WAY OUT KEEPS THE BUFFER (2027-01-02): the models lessBlockers keeps, and the fine grid's
+                    // cell, reach, seed ring and count of exits
+                    "LESS_KEPT", "LESS", "LEAD_CELL_MIN_M", "leadCellM", "leadReachM", "leadSeedM", "LEAD_EXITS"];
 const M_PER_DEG_LAT = 111320.0;
 
 // One classic scope, exactly like the browser (routing.js + the inline script share

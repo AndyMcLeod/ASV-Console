@@ -18,6 +18,119 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEM 54 OF THE PLAN: A WAY OUT OF A BERTH INSIDE THE BUFFER KEEPS THE BUFFER OFF EVERYTHING ELSE, OR THE REFUSAL SAYS THE BUFFER IS WHY
+
+**The fault** (found and measured by item 4's count; `tests/berth_way_out.js` shows it on the router itself, and 27 of
+its 30 checks fail on the code as it was). A vessel alongside a pier lies inside the keep-clear buffer, and she must
+still be led out. She was led out wrongly in three ways.
+
+- **The search's leg out was asked too little.** The search leads her out of such a berth by one straight leg to its
+  first grid cell. That leg was asked to come no nearer what blocks her than she lies, less a quarter of the buffer, and
+  it was asked that all along it, whatever it passed. In a search at a standoff the radius fell to 0.05 m.
+- **The gate's run let every feature off.** Along the run out of a blocked start, or into a blocked goal, the lane gate
+  asked that same radius against everything, so the blocked water of any feature that touched her own was hers too.
+  Behind a picket of piles closed to the pier at both ends, a berth 1 m off the pier was led 83 m along the pier's face
+  and out past the end pile, 0.47 m off it with a 3 m buffer, and the gate passed the leg.
+- **In a set the gate had no law she could pass.** The standoff's re-gate asked the run to be clear at the buffer with
+  nothing let off, and no leg out of a berth inside the buffer is. It spliced the run, then the patch, until its cap
+  gave the route up, and the search's own route shipped. From a berth 1 m off a pier with a row of piles 14 m out, that
+  route passed 0.71 m off a pile.
+
+Measured on the code as it was, by the new suite's two sweeps. Of 100 made-up berths among piles, finger piers and
+floats, 16 of the Go-Tos out in calm water and 44 of those in a 19.5 m standoff passed inside the buffer of a feature
+she did not lie inside the buffer of, 14 of the 60 with nothing said. So did 63 of the 199 searches into those berths.
+None was refused. Out of 30 berths alongside the docks of a charted harbor, in calm water, one route passed 2.80 m off a
+dock she did not lie at, and nothing was said.
+
+**Built.**
+
+- **Only what blocks the endpoint itself is let off.** `lessBlockers(ko, p, buf)` (`static/js/keepouts.js`) is the model
+  less the features that block a point at a margin, by `blocked`'s own three tests, feature by feature (`blockersInto`),
+  with the armed margin layer read as `blocked` reads it about that point. The gate asks each run twice
+  (`gateLegClear`'s `exempt`): against everything at the endpoint's radius, as it did, and against the model less what
+  blocks the endpoint, at the whole margin. By feature and not by distance: the whole of the pier she lies at is let
+  off, and the pile down its face is not. The launch grant draws the same line for the guard (`berth.js`
+  `grantedFeatures`).
+- **A gate given a floor asks a run as the floor's own gate asks it** (`underFloor`, asked again after a splice). A
+  start outside the floor is asked what it was. A start inside it, a vessel at a berth in a set, is led out as the
+  buffer's gate leads her, so the standoff's re-gate mends such a route and keeps it where it gave every one up.
+- **`gateUnclear` is one ask where it was two.** It asks the gate's own law with the floor, and the floor's gate once
+  more only to say which clearance is not kept. `opts.runsFree` is gone.
+- **The search keeps the gate's law on its own leg** (`endLegLaw`, asked by `routeAround`'s snap). A cell is taken for
+  an end inside the margin only where the leg to it passes the gate, asked by the gate itself in its ask mode, so the
+  two cannot come to differ. The leg is asked the way she sails it, so a one-way lane's flow is judged by her course.
+  What the snap passed over is said (`tell.law`: `start`, `startTaken`, `goal`, `goalTaken`).
+- **The buffer is armed on the model** (`armBuffer`, `ko.bufferM`) by `planNogoRoute` and `routePlan` before they
+  search, and every model they derive from it carries it. A search at a standoff then keeps the buffer's law at its
+  ends, as a gate given that floor does.
+- **A berth the search's grid cannot see is led out on a fine one** (`berthLead`). The search's cell is 3 m or more, and
+  a slip with 2.8 m of clear water holds none. The fine grid's cell is a sixth of the buffer and no less than 0.5 m, and
+  it reaches 15 buffers from the berth, 30 to 90 m. Her first point is asked the law. One way is handed back for each
+  open water in reach, the nearest her target first, three at most (`LEAD_EXITS`).
+- **`legPath` leads her where its search cannot** (`led`). At once where the first search took no cell for an end inside
+  the margin, and last of all, on a clock of its own (`LEAD_LATE_MS`), where one was. It searches on from each exit by
+  the quick search before any by the whole ladder, leads the end that is shut in, and passes an exit over only for water
+  a search was made from. It is not tried under `opts.quick`. It says what it did (`tell.lead`).
+- **A refusal says the buffer is why**, where the law alone shut an end in and no cell was taken for it (`shutInSay`,
+  `noRouteSay`): "...; she lies inside your 3.0 m buffer, and no leg out of that water was found that keeps the buffer",
+  or the target, or both. A plan says it of the first leg it could not route (`routePlan`'s `shutIn`: the start, a
+  waypoint, or two waypoints), read off the search at the buffer. The page adds it to the Transit and Upload banners and
+  to a passage section's refusal (`planShutIn`).
+- **A local track's legs are asked whole** (`spliceTrack`). It asked points `STEP_M` apart, and a pile between two of
+  them went unseen. `planNogoRoute` asks the route with a track in it again, at the clearance the route was found at, so
+  a leg the track replaced is no longer counted and one it made is.
+- **Two seams for the suites**: `planNogoRoute`'s `opts.search` and `routePlan`'s `ropts.search`, a search of the
+  suite's own in place of the planner's. The router no longer ships a route no gate can mend, so item 4's checks of the
+  count (`tests/gate_endpoint.js` 28m to 28o) make one that way.
+
+**Measured after.** On the 100 made-up berths no route breaks the law by plain geometry: 192 Go-Tos are routed and 8
+refused, 6 of them naming the buffer, and no berth refused in calm water has a way on a grid of half a meter. On the
+charted harbor 22 of the 30 are routed and 8 refused, as before, and none passes inside the buffer of a feature that
+blocks neither end.
+
+**What the operator sees.** A Go-To, a return, a transit or an Upload out of or into a berth inside the buffer is routed
+clear of everything she does not lie beside, or it is refused. The refusal's new clause says when the buffer is the
+cause, and the operations manual says what to do then: lower Buffer m, or move her clear by hand, and give the command
+again.
+
+**Found while it was built, and not mended** (the plan's new items 57 to 62). In each the route that ships keeps the
+buffer off what she does not lie beside, or the command is refused, so none is critical.
+
+- **57.** In a set, the stretch from a start inside the standoff to the first water clear at the standoff is asked as
+  the buffer's gate asks it. A pile beside that stretch is kept the buffer from, not the standoff. It was so before this
+  item.
+- **58.** The whole of the feature she lies beside is let off, so a way out may run the length of her own pier's face as
+  near it as she lies, less a quarter of the buffer.
+- **59.** The fine grid leads her only about a berth. A way out that stays too narrow for the search's grid beyond the
+  lead's reach, or narrow water between two ends clear of the buffer, is refused with "no way round it was found". It
+  was so before this item.
+- **60.** More than three open waters about a berth: the three nearest her target are handed back, and a way on through
+  a fourth alone is not found. The sweeps met no such berth.
+- **61.** Into a berth inside the buffer, where a vertex of the lane's route lies in the blocked water before the goal,
+  the lane's gate runs to its splice cap and gives the route up. The search's own route ships, which keeps the law, and
+  the keep-right lane is lost for that leg. The start's side does not have it.
+- **62.** A last leg 3 cm inside the standoff, seen once: a Go-To in a set to a target held off ended 19.468 m and
+  19.495 m off a pile at a 19.5 m standoff, and nothing was said. Seen on a draft of this item in one probe, and not
+  looked for on the code before it.
+
+**Proven by mutation.** 90 mutants in sidecar copies, one change each: the gate's run and its floor, the search's law
+and its snap, the fine grid, the lead in `legPath`, `lessBlockers` and `armBuffer`, the planners' arming and their
+refusal, the page's places, and the two changes to a local track. 89 are caught by a check that fails by its own name.
+Six of those survived the checks as first written, and each got a check: an area she lies inside, deeper than the buffer
+(2); the leg judged the way she sails it (4d, a one-way lane's flow); an exit passed over with no search made from its
+water (5j, two mutants, on a slip found by trying made-up ones); the lead's clock (5k, on a clock of the suite's own);
+and a plan in a set reading the search at the buffer (6b). One mutant first only crashed the suite, which is no catch,
+and was replaced by two. **One changes no result**: the search's cheaper test, asked before the gate's. The gate asks
+the same test of the same leg first, and 1,000 legs routed with it and without it came out the same. Item 4's mutants of
+the router and the planners were run again on the gate suite as this item left it: 35 of its 44 still apply
+(`gateUnclear`'s two asks are gone), with three new ones of the one ask, and all 38 are caught by name. Its 53 mutants
+of the page were not run again: the lines they change are as they were. The checks: `tests/berth_way_out.js` (30, new),
+`tests/gate_endpoint.js` 25e and 28 to 28p, `tests/local_tracks.js` 4b, `tests/wide_search.js` 9. In the gate suite 28h
+to 28l are the routes that once shipped unclear, which now keep their clearance with nothing said.
+
+**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
+follows this one in time (a Markdown-only commit). Next is item 5 of the plan, a current value that is not a number.
+
 ## 2027-01-02 — ITEM 4 OF THE PLAN: A ROUTE THE LANE GATE GIVES UP ON IS ASKED AND COUNTED, AND THE BANNERS SAY WHICH WAY SHE IS INSIDE THE STANDOFF
 
 **The fault** (the belt left under finding 2 of the review of 2026-11-29; `tests/gate_endpoint.js` 28h to 28l show it on

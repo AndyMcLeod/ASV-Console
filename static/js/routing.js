@@ -193,7 +193,7 @@
 // `chart.js` re-export from those. tests/geometry.py asserts that hop BY IDENTITY.
 import { inBB, pinp, segSamplesEN } from './geometry.js';
 import {
-  blocked, legClear, legClearEN, firstBlockAlong, clearanceM, legCrosses, legCrossesEN,
+  blocked, legClear, legClearEN, firstBlockAlong, clearanceM, legCrosses, legCrossesEN, lessBlockers,
   extendCenterline, systemCenterline, channelPolys, deepSoftAt, TRACK_HALF_MAX_M, flowDirOk,
 } from './keepouts.js';
 import { stampSeg, dilateGrid, rasterKeepouts } from './raster.js';
@@ -283,7 +283,13 @@ export function flowRaster(flow, W, H, x0, y0, cell) {
  *
  * `tell` (optional): an object the search writes how it ended on. `tell.cut` is set true where POP_CAP ended it
  * with cells still to look at. Such a search has not shown that the region holds no way; it stopped looking, and
- * `legPath` asks its widest region again on a coarser grid.
+ * `legPath` asks its widest region again on a coarser grid. `tell.law` is what the two snaps came to (below):
+ * `startTaken` (`goalTaken`) where a cell was taken for the start (the goal), and `start` (`goal`) where none was
+ * taken though cells were passed over that the gate's law alone refused.
+ *
+ * `ko.bufferM` (keepouts.js armBuffer): the operator's keep-clear buffer, armed on the model by a planner. Where
+ * `buffer`, this search's margin, is a standoff above it, the leg out of an endpoint inside the standoff keeps the
+ * law of a gate given that buffer as its floor (gateLegClear `opts.floor`).
  */
 export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDivOv, tell) {
   const ae = frame.toEN(A), be = frame.toEN(B);
@@ -347,26 +353,59 @@ export function routeAround(A, B, frame, ko, buffer, marginOv, maxDimOv, cellDiv
   //  one 40 m square at 1e8 m, where this search took 11.8 s, about tenfold for each tenfold buffer from 1e6 m up. The
   //  page loads a plan's buffer under that cap (min_depth_floor 18i), but a hull file's own planning.nogo_buffer_m,
   //  which the console takes at any size, still floors the buffer above it.)
+  // ⚠⚠⚠ AND THE LEG TO THE CELL KEEPS THE GATE'S LAW (2027-01-02, item 54 of the plan of 2027-01-01). The radius above
+  // was asked of the whole leg, and it is the radius for the blocked water the endpoint itself lies in. Beyond that
+  // water the lane gate asks the margin of the same leg (gateLegClear), so a cell was taken that the gate then
+  // refused. The gate spliced the leg, the patch was this search again with the same cell, and at its splice cap the
+  // route was given up and shipped as it came. Measured: a berth 2 m off a pier among five piles, in calm water,
+  // shipped 2.72 m off a pile with a 3 m buffer.
+  // And in a search at a standoff above the buffer the radius falls with the standoff. From a berth 1 m off a pier it
+  // is END_CLEAR_M at a 19.5 m standoff, asked all the way to the first cell clear at the standoff. Measured on 3,000
+  // made-up berths with one to eight piles near: 369 first legs inside the buffer of a pile, the nearest 0.05 m off
+  // it, and 34 more inside the standoff beyond the water she lay in.
+  // A cell is taken only where the leg to it also passes the gate's own law at this margin, asked by the gate itself
+  // (`lawful`). With no buffer armed under the margin: through the blocked water the endpoint lies in, no nearer
+  // what blocks it than it lies, less a quarter of the margin; beyond it, the margin. With one armed (`ko.bufferM`)
+  // it is the law of a gate given that buffer as its floor: the buffer's own law of the whole leg, and the margin
+  // beyond the water the margin blocks about the endpoint. The radius above is asked first, as it was. It is the
+  // cheaper test, and with no floor the law passes no leg it refuses. None within reach, and the endpoint is
+  // unroutable at this rung, as above; `tell.law` then says cells were passed over, so a refusal can say why.
+  // ⚠ AND ONLY WHAT BLOCKS THE ENDPOINT ITSELF IS LET OFF (gateLegClear's note on its runs): the pier she lies
+  // alongside, not a pile down its face. Every other feature keeps the buffer's margin along the whole leg (`lawM`:
+  // the armed buffer, else this search's own margin). That half of the law is one leg test on the model less what
+  // blocks the endpoint (keepouts.js lessBlockers), so it is asked before the gate: an endpoint shut in by other
+  // features passes every cell in reach over, and each costs that one test. (endLegLaw, below, is the law; legPath
+  // leads such an endpoint out on a finer grid than this one: berthLead.)
   const snapR = Math.max(6, Math.ceil(90 / cell));
+  const lawAt = endLegLaw(frame, ko, buffer);
+  const lawOnly = { start: false, goal: false };     // (an end with cells passed over for the law alone)
   // (`toEnd`: the goal's snap - she sails that leg from the cell TO the goal, and a traffic lane's flow is judged that
   //  way: legClearEN(c, goal), the review 2026-12-04)
   const freeNear = (gx, gy, from, toEnd = false) => {
     const held = !blocked(from, ko, buffer);
     const rIn = held ? buffer : endClearEN(from, ko, buffer), touching = !held && blocked(from, ko, rIn);
+    const law = held ? null : lawAt(from);
+    let passedOver = false;
     for (let r = 0; r <= snapR; r++) {
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx += (dy === -r || dy === r || dx === r) ? 1 : 2 * r) {
           const x = gx + dx, y = gy + dy;
           if (x < 0 || y < 0 || x >= W || y >= H || blk[y * W + x]) continue;
           const c = { e: EX(x), n: NY(y) };
-          if (!legCrossesEN(from, c, ko) && (touching || (toEnd ? legClearEN(c, from, ko, rIn) : legClearEN(from, c, ko, rIn)))) return [x, y];
+          if (legCrossesEN(from, c, ko) || !(touching || (toEnd ? legClearEN(c, from, ko, rIn) : legClearEN(from, c, ko, rIn)))) continue;
+          // (an endpoint clear at the margin: its leg was asked the margin whole, which is the gate's law of it)
+          if (held || law(c, toEnd)) return [x, y];
+          passedOver = true;
         }
       }
     }
+    if (passedOver) lawOnly[toEnd ? "goal" : "start"] = true;
     return null;
   };
   const s = freeNear(Math.round((ae.e - x0) / cell), Math.round((ae.n - y0) / cell), ae);
   const g = freeNear(Math.round((be.e - x0) / cell), Math.round((be.n - y0) / cell), be, true);
+  // (what the two snaps came to, for a caller that asks: legPath gathers it over its searches, for a refusal)
+  if (tell) tell.law = { start: !s && lawOnly.start, startTaken: !!s, goal: !g && lawOnly.goal, goalTaken: !!g };
   if (!s || !g) return null;
 
   const gS = s[1] * W + s[0], gG = g[1] * W + g[0], N = W * H;
@@ -546,13 +585,21 @@ export function snapClearLL(p, frame, ko, buf, pe, pn) {
  *
  * Falls back to a single `routeAround` whenever a split point cannot be cleared
  * or any sub-leg is unroutable, so it can never do worse than not splitting.
+ *
+ * `tell`: what the searches made here say of this leg's own two ends is gathered on it (`tell.law`, gatherLaw).
  */
-export function routeAroundSeg(A, B, frame, ko, buf) {
+export function routeAroundSeg(A, B, frame, ko, buf, tell) {
+  const around = (P0, P1) => {
+    const t = tell ? {} : undefined;
+    const via = routeAround(P0, P1, frame, ko, buf, undefined, undefined, undefined, t);
+    if (t) gatherLaw(tell, t.law, P0 === A, P1 === B);
+    return via;
+  };
   const ae = frame.toEN(A), be = frame.toEN(B);
   const dist = Math.hypot(be.e - ae.e, be.n - ae.n);
   const margin = Math.max(40, buf * 4, Math.min(dist, 900));
   const cellSingle = Math.max(3, buf / 2, (dist + 2 * margin) / 1400);
-  if (cellSingle <= 4.5) return routeAround(A, B, frame, ko, buf);   // already fine enough
+  if (cellSingle <= 4.5) return around(A, B);   // already fine enough
 
   let te = be.e - ae.e, tn = be.n - ae.n;
   const tl = Math.hypot(te, tn) || 1;
@@ -565,20 +612,34 @@ export function routeAroundSeg(A, B, frame, ko, buf) {
     const t = i / K;
     const raw = frame.fromEN(ae.e + (be.e - ae.e) * t, ae.n + (be.n - ae.n) * t);
     const snapped = snapClearLL(raw, frame, ko, buf, pe, pn);
-    if (!snapped) return routeAround(A, B, frame, ko, buf);
+    if (!snapped) return around(A, B);
     bpts.push(snapped);
   }
   bpts.push(B);
 
   const out = [];
   for (let i = 0; i < bpts.length - 1; i++) {
-    const via = routeAround(bpts[i], bpts[i + 1], frame, ko, buf);
-    if (via === null) return routeAround(A, B, frame, ko, buf);
+    const via = around(bpts[i], bpts[i + 1]);
+    if (via === null) return around(A, B);
     out.push(...via);
     if (i < bpts.length - 2) out.push(bpts[i + 1]);      // the shared split point
   }
   // The split points leave hairpins where two sub-legs meet; prune them.
   return pruneStitch([A, ...out, B], frame, ko, buf).slice(1, -1);
+}
+
+/**
+ * WHAT A LEG'S SEARCHES SAID OF ITS OWN TWO ENDS, gathered: one search's `tell.law` (`from`, routeAround's) into the
+ * leg's (`into.law`), and only for an end that is the leg's own. A search between two of a leg's split points, or
+ * out to an escape point, says nothing of the leg's end at its other end. `start` (`goal`): some search passed
+ * cells over for the law alone and took none. `startTaken` (`goalTaken`): some search took a cell for it. A refusal
+ * reads the two together (passage.js noRouteSay).
+ */
+function gatherLaw(into, from, ownStart, ownGoal) {
+  if (!into || !from) return;
+  const L = into.law = into.law || {};
+  if (ownStart) { if (from.start) L.start = true; if (from.startTaken) L.startTaken = true; }
+  if (ownGoal) { if (from.goal) L.goal = true; if (from.goalTaken) L.goalTaken = true; }
 }
 
 /**
@@ -629,6 +690,161 @@ export function pruneStitch(full, frame, ko, buf, opts = {}) {
     }
   }
   return out;
+}
+
+/**
+ * THE LAW OF THE LEG BETWEEN AN ENDPOINT INSIDE THE MARGIN AND A POINT CLEAR OF IT, for a search at `buffer` on `ko`:
+ * the lane gate's own, asked by the gate itself (gateLegClear under `opts.ask`), so the search and the gate cannot
+ * come to differ. With a buffer armed on the model under `buffer` (`ko.bufferM`, keepouts.js armBuffer) it is the law
+ * of a gate given that buffer as its floor. The cheaper half is asked first: every feature the endpoint does not lie
+ * inside the buffer's margin of keeps that margin along the whole leg (keepouts.js lessBlockers).
+ * @returns a function of the endpoint `from` (frame meters), whose answer is the test of a point `c`: `(c, toEnd)`,
+ *   `toEnd` where she sails the leg from `c` to the endpoint (a traffic lane's flow is judged that way).
+ */
+function endLegLaw(frame, ko, buffer) {
+  const lawOpts = Number.isFinite(ko.bufferM) && ko.bufferM < buffer ? { ask: true, floor: ko.bufferM } : { ask: true };
+  const lawM = lawOpts.floor != null ? lawOpts.floor : buffer;
+  return (from) => {
+    const P = frame.fromEN(from.e, from.n);
+    // (the endpoint as the gate reads it, there and back through the frame: one kept answer serves both)
+    const others = lessBlockers(ko, frame.toEN(P), lawM);
+    return (c, toEnd) => {
+      if (!(toEnd ? legClearEN(c, from, others, lawM) : legClearEN(from, c, others, lawM))) return false;
+      const C = frame.fromEN(c.e, c.n);
+      return gateLegClear(toEnd ? [C, P] : [P, C], null, frame, ko, buffer, lawOpts).bad.length === 0;
+    };
+  };
+}
+
+/** berthLead's grid: its cell (a sixth of the margin, never under LEAD_CELL_MIN_M), how far it reaches from the berth,
+ *  how far off her first point is looked for, and how many ways out are handed back. */
+export const LEAD_CELL_MIN_M = 0.5;
+export const leadCellM = (buf) => Math.max(LEAD_CELL_MIN_M, buf / 6);
+export const leadReachM = (buf) => Math.min(90, Math.max(30, 15 * buf));
+export const leadSeedM = (buf) => Math.min(leadReachM(buf), Math.max(15, 10 * buf));
+export const LEAD_EXITS = 3;
+/** The clock of a lead tried last of all, where the rungs before it have spent the leg's own (legPath's `led`). */
+export const LEAD_LATE_MS = 3000;
+
+/**
+ * THE WAY OUT OF A TIGHT BERTH, ON A FINE GRID (2027-01-02, item 54 of the plan of 2027-01-01).
+ *
+ * The search's grid is no finer than 3 m, and its raster blocks a cell that any keep-out's margin touches. So water
+ * narrower than a cell or two is closed to it: the 2.8 m of clear water between a finger pier and the end of a float
+ * 8.8 m apart, at a 3 m buffer. Until her leg out of a berth was held to the gate's law the search jumped such water:
+ * the snap took a cell beyond it, and the leg to that cell passed the float's end inside the buffer. Held to the law,
+ * the snap finds no cell, and a berth with a narrow lawful way out would be refused (measured on 300 made-up berths
+ * among piles, finger piers and floats: 5, beside the 17 with no way out at all).
+ *
+ * So the way out is searched here on a grid of leadCellM about the endpoint `E0`, as far as leadReachM from it:
+ *   - a cell is free where its middle is clear at the margin and half a cell's diagonal more, so that a step between
+ *     two free cells, side by side or corner to corner, is clear at the margin along its whole length;
+ *   - her first point is a free cell, the nearest first and no farther than leadSeedM, whose leg from `E0` keeps the
+ *     gate's law (endLegLaw);
+ *   - from it the free cells are flooded as far as water clear at TWICE the margin, which is an exit: the search's own
+ *     grid holds such water, and goes on from there.
+ * Up to LEAD_EXITS exits are handed back, ONE FOR EACH OPEN WATER the grid holds (the cells clear at twice the margin
+ * that join each other on it): of each water the exit nearest `toward`, and the nearest of those first. By distance
+ * alone every exit handed back could lie in one pool beside the berth with no way on, and the way out through
+ * another water was never asked.
+ * Each comes with the points that lead to it: her first leg run as far along that way as the law lets it, then each
+ * leg as far as it is clear at the margin.
+ *
+ * `toEnd`: `E0` is where she arrives, and the legs are judged as she sails them, from the exit in.
+ * @returns {Array<{pts:Array, open:Object}>|null} `pts` (lat/lon) from her first point out to the exit, `open` the
+ *   exit itself; null where no first point keeps the law, or none is joined to such water within reach.
+ */
+export function berthLead(E0, toward, frame, ko, buf, toEnd = false) {
+  const e0 = frame.toEN(E0), tw = frame.toEN(toward);
+  if (![e0.e, e0.n, tw.e, tw.n].every(Number.isFinite) || !(buf > 0) || !Number.isFinite(buf)) return null;
+  const g = leadCellM(buf), pad = g * Math.SQRT1_2, N = Math.ceil(leadReachM(buf) / g), W = 2 * N + 1;
+  const at = (i) => ({ e: e0.e + ((i % W) - N) * g, n: e0.n + (((i / W) | 0) - N) * g });
+  const st = new Uint8Array(W * W);                    // 0 not asked, 1 free, 2 not
+  const free = (i) => (st[i] || (st[i] = blocked(at(i), ko, buf + pad) ? 2 : 1)) === 1;
+  const law = endLegLaw(frame, ko, buf)(e0);
+  const from = new Int32Array(W * W).fill(-1), seen = new Uint8Array(W * W), exits = [];
+  const flood = (seed) => {
+    const q = [seed];
+    seen[seed] = 1;
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h];
+      if (!blocked(at(i), ko, 2 * buf)) { exits.push(i); continue; }      // (an exit: not flooded past)
+      const x = i % W, y = (i / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Y = y + dy;
+          if ((!dx && !dy) || X < 0 || Y < 0 || X >= W || Y >= W) continue;
+          const j = Y * W + X;
+          if (seen[j] || !free(j)) continue;
+          seen[j] = 1;
+          from[j] = i;
+          q.push(j);
+        }
+      }
+    }
+  };
+  // (a cell the flood has reached is joined to a first point already, and is not asked the law; once there is an exit
+  //  only the cells within a margin more are looked at, for another way out beside it)
+  const seedR = Math.ceil(leadSeedM(buf) / g), more = Math.ceil(buf / g);
+  let lastR = seedR;
+  for (let r = 1; r <= lastR; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx += (dy === -r || dy === r || dx === r) ? 1 : 2 * r) {
+        const i = (N + dy) * W + (N + dx);
+        if (seen[i] || !free(i) || !law(at(i), toEnd)) continue;
+        flood(i);
+        if (exits.length) lastR = Math.min(lastR, r + more);
+      }
+    }
+  }
+  if (!exits.length) return null;
+  const dTo = (i) => { const p = at(i); return Math.hypot(p.e - tw.e, p.n - tw.n); };
+  exits.sort((a, b) => dTo(a) - dTo(b) || a - b);
+  // (one for each open water: an exit picked marks every cell of its own water, and an exit in marked water is the
+  //  same way out, farther from `toward`)
+  const wide = new Uint8Array(W * W);                  // 0 not asked, 1 clear at twice the margin, 2 not
+  const isWide = (i) => (wide[i] || (wide[i] = blocked(at(i), ko, 2 * buf) ? 2 : 1)) === 1;
+  const marked = new Uint8Array(W * W), picked = [];
+  for (const x of exits) {
+    if (marked[x]) continue;
+    picked.push(x);
+    if (picked.length >= LEAD_EXITS) break;
+    const q = [x];
+    marked[x] = 1;
+    for (let h = 0; h < q.length; h++) {
+      const X0 = q[h] % W, Y0 = (q[h] / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const X = X0 + dx, Y = Y0 + dy;
+          if ((!dx && !dy) || X < 0 || Y < 0 || X >= W || Y >= W) continue;
+          const j = Y * W + X;
+          if (marked[j] || !isWide(j)) continue;
+          marked[j] = 1;
+          q.push(j);
+        }
+      }
+    }
+  }
+  const clear = (a, b) => (toEnd ? legClearEN(b, a, ko, buf) : legClearEN(a, b, ko, buf));
+  return picked.map((x) => {
+    const chain = [];
+    for (let i = x; i !== -1; i = from[i]) chain.push(at(i));
+    chain.reverse();                                   // (from her first point out to the exit)
+    const end = chain.length - 1;
+    let k = 0;
+    for (const f of [1, 0.75, 0.5, 0.25]) {
+      const j = Math.round(end * f);
+      if (j > 0 && law(chain[j], toEnd)) { k = j; break; }
+    }
+    const pts = [chain[k]];
+    while (k < end) {
+      let j = end;
+      while (j > k + 1 && !clear(chain[k], chain[j])) j = k + Math.max(1, (j - k) >> 1);
+      pts.push(chain[j]);
+      k = j;
+    }
+    return { pts: pts.map((p) => frame.fromEN(p.e, p.n)), open: frame.fromEN(chain[end].e, chain[end].n) };
+  });
 }
 
 /** How near a keep-out a leg into (or out of) an endpoint inside the margin may come, beyond the blocked water the
@@ -704,6 +920,36 @@ export function clearButEnds(P, Q, frame, ko, r, pIn, qIn) {
  * over 12 m of it - shipped to the vessel as a resume-from-here. Refused here, the search goes
  * on up the ladder; refused at every rung, the leg is unroutable at this margin, and the
  * planners route it at the buffer.
+ *
+ * ⚠ AND THE LEG OUT OF SUCH AN ENDPOINT KEEPS THE LANE GATE'S LAW (2027-01-02, routeAround's note on its snap), so a
+ * route this search returns is one the gate at this margin passes at both its ends. Where the model is armed with
+ * the operator's buffer (keepouts.js armBuffer) and `buf` is a standoff above it, the law is that of a gate given the
+ * buffer as its floor. On a model that is not armed, a search at a standoff leads her out of a berth inside the buffer
+ * by a leg asked no nearer than END_CLEAR_M within the standoff's own water.
+ * `opts.tell.law` ({start, startTaken, goal, goalTaken}, gatherLaw): what the searches made here said of A and of B,
+ * over every rung. `start` with no `startTaken`: no search took a cell for A, and cells were passed over for the
+ * law alone. Read it only of a leg that was not found.
+ *
+ * ⚠ AND AN END THE GRID SHUTS IN IS LED OUT ON A FINER ONE (`led`, berthLead). Held to the law, the snap finds no cell
+ * for a berth whose lawful way out is narrower than the grid can see. Such an end is led to water clear at twice the
+ * margin on berthLead's grid, and the search goes on from there by this same ladder. It is tried at once where the
+ * first search took no cell for an end inside the margin (no rung after it is finer, and each asks the same of a
+ * cell), and last of all for any leg with an end inside the margin that nothing else found. A leg the ladder found
+ * before is found as it was. Not under `opts.quick`. A way out found counts as a point taken for that end
+ * (`startTaken`, `goalTaken`). The end led is one no search took a cell for, the start before the goal; where a cell
+ * was taken for each, the start where it is inside, else the goal. Tried last, it has LEAD_LATE_MS of its own where
+ * the rungs before it spent the leg's budget: into a basin with room for the search's cells they spend all of it.
+ *   The search from an exit is a whole ladder, so it is not run from water this ladder has searched from already. An
+ * exit is passed over where the search's own grid joins it to the berth and some search took a cell for that berth,
+ * and where that grid joins it to an exit taken before it. So a leg with no way at all costs about what it did.
+ * Measured on a harbor chart, eight refusals out of closed water: 1.0 to 1.4 s before the lead, 4.8 to 5.1 s with
+ * every exit searched from, 1.1 to 1.4 s with those passed over.
+ *   And each exit is searched on from by the QUICK search (the fine region and one wider, no escape) before any is by
+ * the whole ladder. A ladder that finds no way on can spend the leg's whole budget: into a pool with no way on, from
+ * open water, it does. The exit after it, into the water that has the way, was then never asked.
+ * `opts.tell.lead` ({end, exits, tried, found, quick}): what the lead did, where it ran. Which end it led ("start" or
+ * "goal"), how many exits berthLead handed it, how many of them it took to search on from, whether one made the leg,
+ * and, where one did, whether the quick search from it made it.
  */
 export function legPath(A, B, frame, ko, buf, opts = {}) {
   if (legClear(A, B, frame, ko, buf)) return [{ lon: B.lon, lat: B.lat }];
@@ -717,8 +963,22 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
     if (bIn && !clearButEnds(pts.length > 1 ? pts[pts.length - 2] : A, B, frame, ko, rB, false, true)) return null;
     return pts;
   };
+  // (every search below is one of these two, so what the snaps say of A and of B is gathered from all of them)
+  const told = opts.tell || {};
+  const seg = (P0, P1) => {
+    const t = {};
+    const via = routeAroundSeg(P0, P1, frame, ko, buf, t);
+    gatherLaw(told, t.law, P0 === A, P1 === B);
+    return via;
+  };
+  const grid = (P0, P1, m, dim, cellDiv, tell) => {
+    const t = tell || {};
+    const via = routeAround(P0, P1, frame, ko, buf, m, dim, cellDiv, t);
+    gatherLaw(told, t.law, P0 === A, P1 === B);
+    return via;
+  };
 
-  const via = routeAroundSeg(A, B, frame, ko, buf);
+  const via = seg(A, B);
   if (via && via.length) {
     const r = ends([...via.map((p) => ({ lon: p.lon, lat: p.lat })), { lon: B.lon, lat: B.lat }]);
     if (r) return r;
@@ -728,6 +988,59 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
   const deadline = opts.deadline ?? (Date.now() + budgetMs);
   const spent = () => Date.now() > deadline;
 
+  // AN END INSIDE THE MARGIN, LED OUT ON THE FINE GRID (see the note above). The search from the exit is this ladder
+  // again, under the same clock; the other end, where it is shut in too, is led by that search in its turn
+  // (`leadDepth` bounds it), so both ends are led where both are shut in. Tried once.
+  const depth = opts.leadDepth || 0;
+  let ledOnce = false;
+  const led = () => {
+    if (ledOnce || opts.quick || depth >= 2 || !(aIn || bIn)) return null;
+    ledOnce = true;
+    // (a clock of its own where the ladder has spent the leg's: tried last of all, it is not starved by the rungs
+    //  before it. A goal in a basin with room for the search's cells costs those rungs the whole budget.)
+    const until = Math.max(deadline, Date.now() + LEAD_LATE_MS);
+    const onward = { ...opts, tell: undefined, deadline: until, leadDepth: depth + 1 };
+    const law = told.law = told.law || {};
+    const ll = (r) => r.slice(1).map((p) => ({ lon: p.lon, lat: p.lat }));
+    // (the end led: see the note above)
+    const goalShut = bIn && !law.goalTaken;
+    const fromA = aIn && (!law.startTaken || !goalShut);
+    const ways = fromA ? berthLead(A, B, frame, ko, buf, false) : berthLead(B, A, frame, ko, buf, true);
+    const did = told.lead = { end: fromA ? "start" : "goal", exits: ways ? ways.length : 0, tried: 0, found: false };
+    if (!ways) return null;
+    // (had a search taken a cell for this end, this ladder has searched from the water that cell lies in)
+    const searched = !!(fromA ? law.startTaken : law.goalTaken);
+    if (fromA) law.startTaken = true; else law.goalTaken = true;
+    const joined = (P, Q) => routeAround(P, Q, frame, ko, buf) !== null;
+    // (water the search's own grid joins to the berth, or to an exit taken before it: a search from it has been made,
+    //  or is about to be)
+    const taken = [];
+    for (const w of ways) {
+      if ((searched && (fromA ? joined(A, w.open) : joined(w.open, B))) || taken.some((T) => joined(T.open, w.open))) continue;
+      taken.push(w);
+    }
+    did.tried = taken.length;
+    // (from each by the quick search, then from each by the whole ladder: see the note above)
+    for (const quick of [true, false]) {
+      for (const w of taken) {
+        if (Date.now() > until) return null;
+        const o = quick ? { ...onward, quick: true } : onward;
+        const rest = fromA ? legPath(w.open, B, frame, ko, buf, o) : legPath(A, w.open, frame, ko, buf, o);
+        if (!rest) continue;
+        const full = fromA ? [A, ...w.pts, ...rest] : [A, ...rest, ...w.pts.slice(0, -1).reverse(), B];
+        const r = ends(ll(pruneStitch(full, frame, ko, buf)));
+        if (r) { did.found = true; did.quick = quick; return r; }
+      }
+    }
+    return null;
+  };
+  // (at once where the first search took no cell for an end inside the margin. That search asks a cell for each end:
+  //  routeAroundSeg's pieces own the two between them, and where one fails it searches the whole leg.)
+  {
+    const law = told.law || {};
+    if ((aIn && !law.startTaken) || (bIn && !law.goalTaken)) { const r = led(); if (r) return r; }
+  }
+
   // ONE WIDER REGION: the box of the two ends and `m` meters beyond it, on a grid 2000 cells a side - and the widest
   // (WIDEST_M) again on each coarser grid of COARSER_DIMS while the cap ended the search before it and nothing is
   // found. A search that ran to its end is not asked again: it found a path, or showed its grid holds none.
@@ -736,13 +1049,13 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
     const said = (dim, c) => {
       if (opts.tell) (opts.tell.wide = opts.tell.wide || []).push({ m, dim, cut: !!tell.cut, found: !!c });
     };
-    let c = routeAround(P0, P1, frame, ko, buf, m, 2000, undefined, tell);
+    let c = grid(P0, P1, m, 2000, undefined, tell);
     said(2000, c);
     if (m !== WIDEST_M) return c;
     for (const dim of COARSER_DIMS) {
       if (!tell.cut) break;                   // (it found a path, or ran to its end with none)
       tell.cut = false;                       // (each search says for itself whether the cap ended it)
-      c = routeAround(P0, P1, frame, ko, buf, m, dim, undefined, tell);
+      c = grid(P0, P1, m, dim, undefined, tell);
       said(dim, c);
     }
     return c;
@@ -778,7 +1091,7 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
     const fine = [pts[0]];
     for (let i = 0; i < pts.length - 1; i++) {
       if (i) fine.push(pts[i]);
-      const sub = routeAroundSeg(pts[i], pts[i + 1], frame, ko, buf);
+      const sub = seg(pts[i], pts[i + 1]);
       if (sub && sub.length) fine.push(...sub);
     }
     fine.push(pts[pts.length - 1]);
@@ -790,7 +1103,7 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
   // regions, not by a clock, gives the same answer on a busy machine as on an idle one.
   // `opts.cellDiv` passes routeAround its cell's share of the buffer (deep water first's search).
   if (opts.quick) {
-    const q = routeAround(A, B, frame, ko, buf, 2700, 2000, opts.cellDiv);
+    const q = grid(A, B, 2700, 2000, opts.cellDiv);
     return q ? ends(compose([A, ...q, B])) : null;
   }
   // `opts.regions` (passage.js legCircled, the watch circles' model): BOTH wider regions, and no escape. Where the circles
@@ -804,7 +1117,7 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
       const r = q ? ends(compose([A, ...q, B])) : null;
       if (r) return r;
     }
-    return null;
+    return led();
   }
   let c = wide(A, B);                                        // (1) wider regions
   if (c) { const r = ends(compose([A, ...c, B])); if (r) return r; }
@@ -822,11 +1135,11 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
   const ringA = openRing(A, B), ringB = openRing(B, A);
   const startLeg = new Map(), goalLeg = new Map();
   const toE = (E) => {
-    if (!startLeg.has(E)) startLeg.set(E, routeAround(A, E, frame, ko, buf));
+    if (!startLeg.has(E)) startLeg.set(E, grid(A, E));
     return startLeg.get(E);
   };
   const fromF = (F) => {
-    if (!goalLeg.has(F)) goalLeg.set(F, routeAround(F, B, frame, ko, buf));
+    if (!goalLeg.has(F)) goalLeg.set(F, grid(F, B));
     return goalLeg.get(F);
   };
 
@@ -856,7 +1169,7 @@ export function legPath(A, B, frame, ko, buf, opts = {}) {
       if (c2) { const r = ends(compose([A, ...e1, E, ...c2, F, ...f1, B])); if (r) return r; }
     }
   }
-  return null;
+  return led();                                              // (5) an end the grids shut in, on the fine one
 }
 
 /** How far off the centerline the lane rides, as a fraction of the half-width. */
@@ -5022,16 +5335,18 @@ export const GATE_PATCH_SLACK_M = 200;
  * ⚠ A FALLBACK THAT SHIPS IS ASKED TOO, AND COUNTED (2027-01-02; the belt left under finding 2 of the review of
  * 2026-11-29). The fallback was handed back as it came: "router-clear by construction". It is not always. The
  * search once returned a leg 10.9 m off a pier inside a 23.1 m standoff, the standoff's re-gate gave its lane up and
- * handed that leg back, and the plan said nothing of it. That cause is mended. Another stands: in a set, the search
- * leads her out of a berth inside the buffer by a leg asked no nearer than END_CLEAR_M, and the standoff's re-gate
- * gives every such route up (gateUnclear's note). Measured: a first leg 0.71 m off a pile with a 3 m buffer set,
- * through a row of piles the buffer's own route goes round, and nothing said.
- *   The belt is here: the legs of a fallback that ships are asked under this gate's law (gateUnclear, below), and
- * `unclear` is how many do not pass. NOTHING IS MENDED BY IT. The planner counts such a leg as one inside the
- * standoff, and the page says so (channelLaneRoute, and passage.js keepStandoff, planNogoRoute, routePlan).
+ * handed that leg back, and the plan said nothing of it. That cause is mended. So is the next one found: in a set,
+ * the search led her out of a berth inside the buffer by a leg asked no nearer than END_CLEAR_M, and the standoff's
+ * re-gate gave every such route up. Measured: a first leg 0.71 m off a pile with a 3 m buffer set, through a row of
+ * piles the buffer's own route goes round, and nothing said. The search's leg out of such a berth now keeps this
+ * gate's law (routeAround's note on its snap), and a gate given a floor asks a start inside the floor as the
+ * floor's own gate does (`underFloor`, below).
+ *   The belt is here all the same: the legs of a fallback that ships are asked under this gate's law (gateUnclear,
+ * below), and `unclear` is how many do not pass. NOTHING IS MENDED BY IT. The planner counts such a leg as one
+ * inside the standoff, and the page says so (channelLaneRoute, and passage.js keepStandoff, planNogoRoute, routePlan).
  *
- * `opts.ask` (gateUnclear's): the legs that do not pass are listed (`bad`), and nothing is spliced.
- * `opts.runsFree`, with it: the run out of a blocked start (into a blocked goal) is not asked at all.
+ * `opts.ask` (gateUnclear's, and the search's of the leg to a cell): the legs that do not pass are listed (`bad`),
+ * and nothing is spliced.
  *
  * @returns {{route:Array, abandoned:boolean, splices:number, unclear:number, unclearM:?number, bad:number[]}}
  *   `unclear`: the legs of the route handed back that do not pass the gate's law - 0 for a route the gate kept,
@@ -5040,7 +5355,7 @@ export const GATE_PATCH_SLACK_M = 200;
  */
 export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
   if (!route || route.length < 2) return { route, abandoned: false, splices: 0, unclear: 0, unclearM: null, bad: [] };
-  const ask = opts.ask === true, runsFree = ask && opts.runsFree === true;
+  const ask = opts.ask === true;
   const start = route[0], goal = route[route.length - 1];
   // Asked ONCE, and they are the whole of the exemption's warrant - see the note above.
   const startIn = blocked(frame.toEN(start), ko, buf);
@@ -5068,12 +5383,37 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
   // stretch from the endpoint to its first sample clear at the buffer, asked as legPath's `ends` ask theirs: clearButEnds
   // at the endpoint's endClearEN, exact to LEG_SLACK_M - the same law, run again on what the smoothing made.
   const sRun = startIn ? Math.max(END_CLEAR_M, sNear) : 0, gRun = goalIn ? Math.max(END_CLEAR_M, gNear) : 0;
+  // ⚠⚠ ... AND ONLY WHAT BLOCKS THE ENDPOINT ITSELF IS LET OFF (2027-01-02, item 54 of the plan of 2027-01-01). The run
+  // was asked at the endpoint's radius against everything, so the blocked water of any feature that touched her own
+  // was hers too. Behind a picket of piles closed to the pier at both ends, a berth 1 m off the pier was led 83 m
+  // along the pier's face and out past the end pile, 0.47 m off it with a 3 m buffer, and the gate passed the leg.
+  // A run is now asked twice. Against everything, at the endpoint's radius, as it was. And against the model less
+  // the features that block the endpoint itself (keepouts.js lessBlockers), at the whole margin: the pier she lies
+  // alongside is let off, the pile down its face is not. The launch grant draws the same line for the guard
+  // (berth.js grantedFeatures), so the way out the planner lays is one the guard will let her sail.
+  // BY FEATURE, NOT BY DISTANCE: the whole of a feature she lies inside the margin of is let off, its far end too.
+  // A start 11 m off a long shore inside a 19.5 m standoff leaves that shore's water 51 m along it, and a rule that
+  // let off only what lies near her would turn her square out of it (the note on the 2 x buf cap, above).
+  let lessS = null, lessG = null;
+  const othersS = () => lessS || (lessS = lessBlockers(ko, S0, buf));
+  const othersG = () => lessG || (lessG = lessBlockers(ko, G0, buf));
   // ... and in a gate whose margin stands above the law the route has already passed (the
   // standoff's re-gate, `opts.floor` the buffer), the run may come as near as that law: asked
   // there no nearer than the endpoint less a quarter of the standoff, a start 10.8 m off land
   // whose leg came in to 4.9 m was spliced into a 3 m dog-leg and a 101 degree turn.
   const lowFloor = opts.floor != null && opts.floor < buf;
-  const sLim = lowFloor ? opts.floor : sRun, gLim = lowFloor ? opts.floor : gRun;
+  // ⚠⚠ ... AND THE FLOOR'S OWN GATE ASKS IT (2027-01-02, item 54 of the plan of 2027-01-01). The run was asked to be
+  // clear at the floor with nothing let off, so a start INSIDE the floor - a vessel at a berth inside the buffer, in a
+  // set - had no leg this gate could pass. It spliced the run, then the patch, until the cap gave the route up, and
+  // for every such departure the search's own route shipped. Each leg in a run is now asked as the floor's own gate
+  // asks it, of the route as it stands (`underFloor`, asked again after a splice). A start outside the floor is asked
+  // what it was: its leg clear at the floor. One inside it is led out as the buffer's gate leads her out: no nearer
+  // what blocks her than she lies, less a quarter of the floor, and clear at the floor from where that water ends.
+  let under = null;
+  const underFloor = (i) => {
+    if (!under) under = new Set(gateLegClear(out, null, frame, ko, opts.floor, { ask: true }).bad);
+    return under.has(i);
+  };
   // the search's own way from (near) A to (near) B, joined to them by clear legs, or null
   const fbEN = (fallback || []).map((p) => frame.toEN(p)), fbCum = fbEN.length > 1 ? cumEN(fbEN) : null;
   const lenLL = (r) => { let L = 0; for (let k = 1; k < r.length; k++) L += frame.distTo(r[k - 1], r[k]); return L; };
@@ -5107,10 +5447,14 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
     if (lo === 0 && hi === last) return false;                           // in neither run
     const LL = (k) => frame.fromEN(s[k].e, s[k].n);
     // each run asked whole at its endpoint's radius (see sRun): only her own start (goal) may lie within it, where she
-    // touches what blocks it (clearButEnds' own run) - and never under a floor the gate is given, as before
-    // (`runsFree`: not asked here - gateUnclear asks them of a fallback as the floor's own gate would)
-    if (!runsFree && lo > 0 && !clearButEnds(out[i - 1], LL(Math.min(lo, last)), frame, ko, sLim, i === 1 && !lowFloor, false)) return false;
-    if (!runsFree && hi < last && !clearButEnds(LL(Math.max(hi, 0)), out[i], frame, ko, gLim, false, i === out.length - 1 && !lowFloor)) return false;
+    // touches what blocks it (clearButEnds' own run) - and in a gate given a floor, as the floor's own gate asks the leg
+    // (and the features that do not block that endpoint keep the margin along its run: othersS, othersG)
+    if (lowFloor) { if (underFloor(i)) return false; }
+    else {
+      const toS = LL(Math.min(lo, last)), fromG = LL(Math.max(hi, 0));
+      if (lo > 0 && !(clearButEnds(out[i - 1], toS, frame, ko, sRun, i === 1, false) && legClear(out[i - 1], toS, frame, othersS(), buf))) return false;
+      if (hi < last && !(clearButEnds(fromG, out[i], frame, ko, gRun, false, i === out.length - 1) && legClear(fromG, out[i], frame, othersG(), buf))) return false;
+    }
     if (lo > hi) return true;                                            // all of it is
     return legClear(LL(lo), LL(hi), frame, ko, buf);
   };
@@ -5156,6 +5500,7 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
       patch = [...fb.pts, out[j]];
     }
     out.splice(i, j - i + 1, ...patch);
+    under = null;                                    // (the floor's law is asked of the route as it stands)
     // (the loop goes on from the patch's own first leg - see the note above)
   }
   return { route: out, abandoned: false, splices, unclear: bad.length, unclearM: null, bad };
@@ -5166,17 +5511,10 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
  * route[i]. What gateLegClear asks of a fallback it ships, and what a caller that prunes that fallback asks of the
  * route it ships itself (channelLaneRoute, passage.js keepStandoff).
  *
- * With no floor it is the gate's own law, leg for leg: a leg the gate would splice is a leg listed.
- *
- * ⚠ WITH A FLOOR (`opts.floor` under `buf`: the standoff's re-gate, the buffer its floor) IT IS TWO ASKS, and a leg
- * either does not pass is listed. At `buf`, with the run out of a blocked start (into a blocked goal) left out. And
- * the whole route again at the floor, as the floor's own gate asks it. For an end outside the floor that is the
- * gate's law to the letter: its run clear at the floor, the rest clear at `buf`.
- * For an end INSIDE the floor the gate has no law a leg can pass. It splices the run, and splices the patch, until
- * the cap gives the route up, so every departure from a berth inside the buffer in a set ships the search's own
- * route. Her own berth is not news, and a leg that leaves it as the buffer's gate would let it is not listed: no
- * nearer what blocks her than she lies, less a quarter of the floor, and clear at the floor from where that water
- * ends.
+ * It is the gate's own law, leg for leg, with a floor (`opts.floor` under `buf`: the standoff's re-gate, the buffer
+ * its floor) or with none: a leg the gate would splice is a leg listed. With a floor, a leg in the run out of a
+ * blocked start (into a blocked goal) passes where the floor's own gate passes it and the rest of it is clear at
+ * `buf`. Her own berth is not news: a leg that leaves it as the buffer's gate would let it is not listed.
  *
  * @returns {{legs:number[], m:?number}}  `legs`: every leg listed. `m`: THE CLEARANCE THEY DO NOT KEEP - the floor
  *   where one of them does not pass the floor's own law, else `buf`; null where none is listed. It is what the
@@ -5184,10 +5522,9 @@ export function gateLegClear(route, fallback, frame, ko, buf, opts = {}) {
  */
 export function gateUnclear(route, frame, ko, buf, opts = {}) {
   if (!route || route.length < 2) return { legs: [], m: null };
-  const asked = (at, how) => gateLegClear(route, null, frame, ko, at, { ...how, ask: true }).bad;
-  if (!(opts.floor != null && opts.floor < buf)) { const legs = asked(buf, {}); return { legs, m: legs.length ? buf : null }; }
-  const under = asked(opts.floor, {});
-  const legs = [...new Set([...asked(buf, { runsFree: true }), ...under])].sort((a, b) => a - b);
+  const floored = opts.floor != null && opts.floor < buf;
+  const legs = gateLegClear(route, null, frame, ko, buf, floored ? { ask: true, floor: opts.floor } : { ask: true }).bad;
+  const under = floored ? gateLegClear(route, null, frame, ko, opts.floor, { ask: true }).bad : [];
   return { legs, m: under.length ? opts.floor : legs.length ? buf : null };
 }
 
