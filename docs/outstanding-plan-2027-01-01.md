@@ -107,11 +107,11 @@ was, 54 to 56 while item 4 was, and 57 to 62 while item 54 was. Each stands in i
    under the gate's own law (`gateUnclear`), counted by the planners as a leg inside the standoff, and said by its
    cause on the banners, a drawn transit's among them. Nothing is mended by it. What it found is items 54 to 56.
    State: landed 2027-01-02 (`f3627c7`).
-5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test
-   in `currents.py` lets such a value through, and a fill written as a large positive number would be read as a
-   current. Done is: shown on a check; then neither reaches her set. Landed as: one rule at each source of the
-   stream, and `currents.py` left as it is. NOAA's files held no such value when read, so the fault was latent.
-   State: landed 2027-01-02.
+5. **A current value that is not a number is read as water.** Suspected on 2026-11-29 and never shown. The fill test in
+   `currents.py` lets such a value through, and a fill written as a large positive number would be read as a current.
+   Done is: shown on a check; then neither reaches her set. Landed as: one rule at each source of the stream, and
+   `currents.py` left as it is. NOAA's files held no such value when read, so the fault was latent. State: landed
+   2027-01-02 (`dcc79cb`).
 
 Added while item 4 was built. Item 54 is measured, so it comes next in the order, before item 5. Item 55 comes
 before item 6.
@@ -133,10 +133,10 @@ before item 6.
     track in it is asked again. On 100 made-up berths and 30 at a charted harbor's docks no route breaks the law,
     and none of the made-up berths refused in calm water had a way. A way that exists and is not found is items
     59 and 60. What it leaves is items 57 to 62. State: landed 2027-01-02 (`85a05d2`).
-55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and
-    a Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner,
-    and nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage
-    says it where one of its sections is inside the standoff, and its record holds it. State: landed 2027-01-02.
+55. **A passage says nothing of a section that lies inside the standoff.** The planners count such a section, and a
+    Go-To, a return, a drawn transit and an Upload say it. A passage's sections are planned by the same planner, and
+    nothing on the Passage tab, the banner or the record reads that answer. Done is: traced; then a passage says it
+    where one of its sections is inside the standoff, and its record holds it. State: landed 2027-01-02 (`dcc79cb`).
 
 Added while item 3 was built. None has been shown failing on a chart that was read. They come before item 6 in the
 order.
@@ -172,7 +172,9 @@ The largest item of this group, and its last.
 6. **The clearance guard and the speed governor in the console**, item 16 of the plan of 21 December and the largest
    item here. Both run in the page today. The console's own protection is the stand-down after 45 s with no page
    supervising her. First a design with the decisions that are the operator's, as a document; then the build in
-   stages, each an item of its own added here. State: open.
+   stages, each an item of its own added here. The design is `docs/console-guard-design-2027-01-02.md`: it recommends
+   a small guard in the console that can only slow her and pause her, in five stages, and the page's guard left as it
+   is. State: waits for the operator's answers to its seven questions.
 
 ### B. Work or a record lost
 
@@ -306,15 +308,15 @@ Each is built on the recommendation beside it unless he says otherwise.
 
 Added while item 2 was built.
 
-48. **An order that is not a Start is taken while she is stood down.** Only a Start asks for the stand-down's
-    release. The page's low-fuel return is such an order: a page that comes back sends her home at the RTH point
-    with nobody having looked at the water. The operations manual says so since item 2. Recommended: the low-fuel
-    return is kept, because a boat left paused until her tank is empty is worse, and its banner says that she had
-    been stood down. State: landed 2027-01-02, as recommended.
-49. **The stand-down's words name a control the page does not have.** The alert says "press Continue", the
-    console's refusal says "press CONTINUE THE SURVEY on the SUPERVISION LOST alert", and the manual says Press
-    Continue. The page's control reads Resume (the Pause button while she is paused), and Start releases it too.
-    Recommended: the alert, the refusal and the manual say Resume. State: landed 2027-01-02, as recommended.
+48. **An order that is not a Start is taken while she is stood down.** Only a Start asks for the stand-down's release.
+    The page's low-fuel return is such an order: a page that comes back sends her home at the RTH point with nobody
+    having looked at the water. The operations manual says so since item 2. Recommended: the low-fuel return is kept,
+    because a boat left paused until her tank is empty is worse, and its banner says that she had been stood down.
+    State: landed 2027-01-02 (`dcc79cb`), as recommended.
+49. **The stand-down's words name a control the page does not have.** The alert says "press Continue", the console's
+    refusal says "press CONTINUE THE SURVEY on the SUPERVISION LOST alert", and the manual says Press Continue. The
+    page's control reads Resume (the Pause button while she is paused), and Start releases it too. Recommended: the
+    alert, the refusal and the manual say Resume. State: landed 2027-01-02 (`dcc79cb`), as recommended.
 
 ### H. Notes that earlier handoffs left
 
@@ -364,3 +366,5 @@ None of these stops the items above them in the order. Each unlocks the item nam
 5. Is the aisstream source taken out of the code? (Item 38.)
 6. May the merged branches, the unfinished branch and the finished worktrees be deleted? (Items 45 and 46.)
 7. The repair of drive D:, the AIS contact and a receiver are his to do. (Items 1 and 47, and section 6.)
+8. The seven questions of `docs/console-guard-design-2027-01-02.md`, each with a recommendation. "Go with the
+   recommendations" answers all of them. (Item 6.)

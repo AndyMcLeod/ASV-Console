@@ -18,6 +18,20 @@ Four spans, after the handoffs written since:
 
 <!-- new handoffs go here, the newest first -->
 
+## 2027-01-02 — ITEM 6 OF THE PLAN, THE DESIGN: A GUARD IN THE CONSOLE
+
+A document and no code: `docs/console-guard-design-2027-01-02.md`. The guard, the governor and the answers to traffic run
+in the page, and the console pauses her after 45 s with no page reporting. In those 45 s the 7.7 m hull makes 162 m at
+its survey speed with nothing watching the water. Three ways were compared: the whole guard written again in Python, a
+second hidden browser, and a small guard in the console that can only slow her and pause her. **The third is
+recommended**, in five stages, the first of which is to slow her at 10 s of silence and needs no chart. A look 45 s ahead
+in plain Python was timed at about 20 ms with 12,000 edges near her, so one a second is affordable. The console cannot
+use its own grid of the chart for it: its cells are about 100 m, and the buffer is 5 m. The page hands over the keep-outs
+it has.
+
+Seven choices are the operator's, each with a recommendation. Nothing is built until he answers, and the plan goes on
+with its next items meanwhile.
+
 ## 2027-01-02 — ITEMS 5, 48, 49 AND 55 OF THE PLAN, IN ONE COMMIT: WHAT THE OPERATOR IS TOLD
 
 **Why four at once.** The operator asked on 2027-01-02: "Over 14hours on an item seems excessive. What's going on?" The
@@ -61,9 +75,10 @@ new, so each was shown by a change that puts the old behavior back. 48 changes t
 each caught by a named check. Two more of item 5's first round survived: each took the screen off one of the two
 components, and either half alone does the job, so the second half was taken out.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next are items 50 to 52, the damaged chart corners, in one commit:
-they touch the keep-out model.
+**Its state:** commit `dcc79cb` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 242 suites, none
+failing, 68 minutes, at the first run. Merged to master and pushed together with the Markdown-only commit that put this
+line here, at the operator's word for the plan. Next are items 50 to 52, the damaged chart corners, in one commit: they
+touch the keep-out model.
 
 ## 2027-01-02 — ITEM 54 OF THE PLAN: A WAY OUT OF A BERTH INSIDE THE BUFFER KEEPS THE BUFFER OFF EVERYTHING ELSE, OR THE REFUSAL SAYS THE BUFFER IS WHY
 
