@@ -605,8 +605,8 @@ extension. Don't "finish the job" by scrubbing the maintainer notes.
   read this way since Open Waters stopped relaying AISHub's list; the cure is a receiver of his own (`--ais-nmea`).
   **A suite that lifts `trafficSay` or `renderAisTable` into a world of its own names `aisUnheard` and `aisHereSay`
   there** (`tests/ais_heard.py`, `tests/ais_stall.js` 11-11i).
-- **2027-01-01: a supervision stand-down ends with the run it held** (item 2 of the plan of 2027-01-01; merged to
-  master at the operator's word for that plan). A Start alone cleared the stand-down's latch, so a Stop, an E-STOP, a
+- **2027-01-01: a supervision stand-down ends with the run it held** (item 2 of the plan of 2027-01-01; `82ca76f`, merged
+  to master at the operator's word for that plan). A Start alone cleared the stand-down's latch, so a Stop, an E-STOP, a
   disarm, a Reset, a lost link or a new order left `supervisor_held` on the frame, and the page put SUPERVISION LOST
   back on every frame over whatever else it said. `Engine.run` is a property now, and its setter ends the latch
   whenever the run becomes anything but "paused". **A line that writes `_run_state` anywhere but that setter goes

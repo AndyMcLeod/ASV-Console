@@ -84,7 +84,7 @@ Items 48 and 49 were added on 2027-01-01. Both were found while item 2 was built
    LOST back over whatever else is said. Done is: the latch ends with the run it stood down, while a paused run that
    was stood down still refuses Start until it is released. Built: the run's own setter ends the latch whenever the
    run becomes anything but paused, and the page's note says whether she was released or the run was ended. State:
-   landed 2027-01-01.
+   landed 2027-01-01 (`82ca76f`).
 3. **A keep-out shape with a corner that is not a number is taken as clear water.** Suspected on 2026-11-29 and never
    shown. `buildKeepouts` makes each ring with no check of its corners, and every comparison with a value that is not
    a number is false, so such a ring would block nothing. Done is: shown on a check; then such a shape is never read as

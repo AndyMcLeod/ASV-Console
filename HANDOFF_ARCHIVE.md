@@ -113,9 +113,11 @@ for the three suites. Three of the five manuals did not change and are as they w
 - A record of its own at the latch's end (decision 5).
 - The hook's advice cannot hold a backtick: sh would run it. `tests/precommit_hook.py` 9 and 10 caught one of mine.
 
-**Its state:** on branch `plan/outstanding-2027-01-01`; the commit and the hook's run are named in the entry that
-follows this one in time (a Markdown-only commit). Next is item 3 of the plan, a keep-out shape with a corner that is
-not a number.
+**Its state:** commit `82ca76f` on branch `plan/outstanding-2027-01-01`, through the pre-commit hook: 240 suites, none
+failing, 46 minutes. A first run of the hook was stopped after `tests/watch_circles.js` 20, a timing check, failed:
+4,765 ms where the other runs of that day measured 900 to 1,550 ms. That suite passes alone, and passed in the run
+that made the commit. Merged to master and pushed together with the Markdown-only commit that put this line here, at
+the operator's word for the plan. Next is item 3 of the plan, a keep-out shape with a corner that is not a number.
 
 ## 2027-01-01 — ITEM 1 OF THE PLAN: HER OWN WATER NOT HEARD IS SAID, ON THE CARD, ON THE GUARD'S BAR AND IN THE RECORD
 
